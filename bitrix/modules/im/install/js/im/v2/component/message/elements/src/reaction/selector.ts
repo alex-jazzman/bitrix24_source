@@ -277,6 +277,7 @@ export const ReactionSelector = defineComponent({
 					class="bx-im-reaction-selector__icon"
 					:key="currentReaction"
 					:name="currentReaction"
+					use-alternative-image
 				>
 				</Reaction>
 			</div>

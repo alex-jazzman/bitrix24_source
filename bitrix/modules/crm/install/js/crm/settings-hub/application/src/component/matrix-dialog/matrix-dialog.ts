@@ -90,6 +90,8 @@ export const CrmSettingsHubMatrixDialog = defineComponent({
 				closeByEsc: true,
 				autoHide: true,
 				closeIcon: true,
+				// The ui.a11y default enables the trap on dev installs only; without it focus is lost on close.
+				focusTrap: true,
 				cacheable: false,
 				padding: 0,
 				animation: 'fading-slide',

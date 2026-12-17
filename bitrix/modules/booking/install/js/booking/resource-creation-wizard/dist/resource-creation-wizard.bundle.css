@@ -239,6 +239,13 @@
 	background: var(--ui-color-palette-white-base);
 }
 
+.resource-creation-wizard__form-settings-header-row {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+	justify-content: space-between;
+}
+
 .resource-creation-wizard__form-settings .ui-ctl-element {
 	border-radius: var(--ui-border-radius-xs);
 }
@@ -443,9 +450,218 @@
 }
 
 .booking--rcw--resource-name-description {
-	color: var(--ui-color-palette-gray-60);
+	color: var(--ui-color-base-2);
 	font-size: var(--ui-font-size-sm);
 	margin-top: var(--ui-space-stack-xs);
+}
+
+/* The footer of the search of `ui.entity-selector` is drawn in one line: the label of the creation,
+   the name the user has typed and the ⌘+Enter hint share the width of the list, and the name — the
+   only part of it written by the user — is the one cut by the ellipsis. In the list of the «Тип»
+   field the name is given a line of its own under the label.
+
+   The footer keeps the 54px the library gives it: the room for the second line is taken out of the
+   density of the text, not out of the height of the plaque. The scale is the one the item of this
+   same list is built on — it holds two lines in 48px — and the line height is
+   `--ui-font-line-height-3xs`, the tightest step the product has. Three lines at their worst — the
+   label and two of the name — come to 48px, which the 54px of the footer holds with room to spare,
+   so the block of text stands in the middle of it, against the middle of the plus on the left.
+
+   `ui.entity-selector` draws its footers for everyone, so the rules hang on a mark the field puts
+   on its own dialog — the same way the rules of the item hang on `booking--rcw--type-item`. */
+
+.booking--rcw--type-selector .ui-selector-search-footer-box {
+	position: relative;
+	display: block;
+	min-width: 0;
+	white-space: normal;
+	/* The line of the footer used to be laid out by a flex box, which packs what is on it to the
+	   left whatever the text alignment of the list around it says. The lines below are laid out as
+	   text, so the alignment has to be named: otherwise they are centred by the stub of the empty
+	   search above them and stand under nothing. */
+	text-align: start;
+	/* The strut of a line box is as tall as the line height of its own container: left at the 16px
+	   of the library it would make the first line taller than the text standing on it. */
+	font-size: var(--ui-font-size-xs);
+	line-height: var(--ui-font-line-height-3xs);
+}
+
+/* The label names the action and keeps the first line; the name under it is the content, and it
+   stays the larger of the two. */
+.booking--rcw--type-selector .ui-selector-search-footer-label {
+	display: block;
+	margin-right: 0;
+	font-size: var(--ui-font-size-xs);
+	line-height: var(--ui-font-line-height-3xs);
+}
+
+/* The name goes under the label, under its first letter, over two lines at most: a longer one is
+   cut by the ellipsis of the second line instead of running out of the list. */
+.booking--rcw--type-selector .ui-selector-search-footer-query {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	max-height: calc(var(--ui-font-size-md) * var(--ui-font-line-height-3xs) * 2);
+	margin-left: 31px;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	white-space: normal;
+	font-size: var(--ui-font-size-md);
+	line-height: var(--ui-font-line-height-3xs);
+}
+
+/* The library draws the slot of the spinner last and gives it 45x48: in the flow it would stand
+   under the name as a line of its own, eat the width of the name and take the block of text off
+   the middle of the plus. It is pinned to the end of the first line instead, out of the flow
+   altogether, so the height of the block is the two lines of text and nothing else. The 17px
+   spinner the library puts inside centres itself on the slot. */
+.booking--rcw--type-selector .ui-selector-search-footer-loader {
+	position: absolute;
+	top: 0;
+	right: 0;
+	width: 20px;
+	height: calc(var(--ui-font-size-xs) * var(--ui-font-line-height-3xs));
+}
+
+/* The hint of the keyboard keeps its place on the right of both lines and is not squeezed by the
+   name next to it. */
+.booking--rcw--type-selector .ui-selector-search-footer-cmd {
+	flex: none;
+	align-self: center;
+	margin-left: 8px;
+}
+
+/* The actions and the inline editor live inside an `ui.entity-selector` item node: the selector
+   has no contract for them, so the rules hook onto its own item classes. */
+
+.booking--rcw--type-item-hosts {
+	display: none;
+}
+
+.booking--rcw--type-item-actions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 2px;
+	margin-left: 8px;
+	opacity: 0;
+	transition: opacity 0.2s ease;
+}
+
+.ui-selector-item:hover > .booking--rcw--type-item-actions,
+.ui-selector-item:focus-within > .booking--rcw--type-item-actions {
+	opacity: 1;
+}
+
+/* The pair of the editing answers for the input next to it, so it is shown all the time the name is
+   edited and does not wait for the cursor to come back to the item. */
+.booking--rcw--type-item-actions.--editing {
+	opacity: 1;
+}
+
+.booking--rcw--type-item-action {
+	display: grid;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	/* Nothing is painted behind the glyph, so the radius shapes the ring of the focus below and
+	   nothing else. The 24px box stays: it is the area the cursor and the finger aim at. */
+	border-radius: 4px;
+	cursor: pointer;
+
+	--ui-icon-set__icon-size: 20px;
+	--ui-icon-set__icon-color: var(--ui-color-design-plain-content-icon-secondary);
+}
+
+/* An icon action standing inside a row answers the cursor with the colour of its glyph and with
+   nothing else: so does the button of `ui.system.hint`, and so does the cross of a client in
+   `booking.component.actions-popup`. A square of its own behind the glyph would be a second
+   highlight over the one the row already wears, and on the chosen item — painted blue — it would
+   read as a third. The change of the colour is carried over the same 150ms by the transition
+   `ui.icon-set` draws the glyph with, so the timing of the answer is unchanged. */
+.booking--rcw--type-item-action:hover,
+.booking--rcw--type-item-action:focus-visible {
+	--ui-icon-set__icon-color: var(--ui-color-design-plain-content-icon);
+}
+
+/* The keyboard is told apart from the cursor by the ring alone, and that is enough: the ring is
+   drawn in the colour of the focus over whatever the row is painted with, so it reads on the plain
+   item and on the chosen one alike. A backdrop kept for the focus only would say nothing that the
+   ring does not say already — the cursor used to wear the very same one — and would bring back the
+   plaque this list is done with (AC-069). */
+.booking--rcw--type-item-action:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: -2px;
+}
+
+/* The number of resources lives in the `subtitle` slot — the one the provider of the first page and
+   `prepareTypeToDialog()` both fill — so it is a line of its own under the name and is read whole,
+   while the whole width the actions and the check mark leave over belongs to the name: a long name
+   is cut with an ellipsis and stops before the actions instead of running over them (AC-071). The
+   item still holds two lines of text and keeps its 48px. */
+.booking--rcw--type-item .ui-selector-item-titles {
+	flex: 1 1 0;
+	min-width: 0;
+}
+
+.booking--rcw--type-item .ui-selector-item-title-box {
+	min-width: 0;
+}
+
+.booking--rcw--type-item .ui-selector-item-title {
+	flex: 0 1 auto;
+	min-width: 0;
+}
+
+.booking--rcw--type-titles--editing > *:not(.booking--rcw--type-name-editor) {
+	display: none;
+}
+
+/* The check mark is hidden while the name is edited, so the 45px the item reserves for it on the
+   right go to the input; the item is 48px tall either way and the neighbours stay where they are. */
+.ui-selector-item.booking--rcw--type-item--editing {
+	padding-right: 10px;
+}
+
+.booking--rcw--type-name-editor {
+	display: flex;
+	flex: 1;
+	min-width: 0;
+	flex-direction: column;
+	justify-content: center;
+	gap: 1px;
+	padding: 0;
+}
+
+/* The input and the hint together are shorter than the 48px of the item: the editor has to fit the
+   item, not stretch it. The hint is one line of the size of the subtitle it replaces. */
+.booking--rcw--type-name-editor-hint {
+	overflow: hidden;
+	font-size: var(--ui-font-size-4xs);
+	line-height: 1.2;
+	color: var(--ui-color-base-4);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.booking--rcw--type-name-editor .booking__ui-error-message_container {
+	padding-top: 1px;
+	overflow: hidden;
+}
+
+.booking--rcw--type-name-editor .booking__ui-error-message {
+	font-size: var(--ui-font-size-4xs);
+	line-height: 1.2;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	overflow: hidden;
+}
+
+.booking--rcw--type-name-editor .booking__ui-error-message .ui-icon-set {
+	flex: none;
+	height: 12px;
+
+	--ui-icon-set__icon-size: 12px;
 }
 
 .booking--rcw--description-field {
@@ -489,6 +705,17 @@
 .resource-creation-wizard__form-settings-text {
 	color: var(--ui-color-palette-gray-90);
 	font-size: var(--ui-font-size-sm);
+}
+
+.booking--rcw--deal-category .ui-ctl-label-text {
+	margin-bottom: var(--ui-space-stack-2xs);
+}
+
+.booking--rcw--deal-hint,
+.booking--rcw--deal-empty {
+	margin-top: var(--ui-space-stack-xs);
+	font-size: var(--ui-font-size-sm);
+	color: var(--ui-color-text-secondary);
 }
 
 .resource-creation-wizard__integration-block {
@@ -552,6 +779,14 @@
 }
 
 .booking--rcw--integration-calendar.--disabled .resource-creation-wizard__integration-block-description {
+	color: var(--ui-color-gray-40);
+}
+
+.booking--rcw--overbooking.--disabled .resource-creation-wizard__form-settings-title {
+	color: var(--ui-color-gray-50);
+}
+
+.booking--rcw--overbooking.--disabled .resource-creation-wizard__form-settings-text {
 	color: var(--ui-color-gray-40);
 }
 

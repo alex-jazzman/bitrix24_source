@@ -1,10 +1,10 @@
 <?php
+/** @var CMain $APPLICATION */
+/** @var array $arRubric */
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 {
 	die();
 }
-/* @var CMain $APPLICATION */
-/* @var array $arRubric */
 global $SUBSCRIBE_TEMPLATE_RUBRIC;
 $SUBSCRIBE_TEMPLATE_RUBRIC = $arRubric;
 global $APPLICATION;

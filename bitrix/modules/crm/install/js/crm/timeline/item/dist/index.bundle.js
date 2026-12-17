@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Crm = this.BX.Crm || {};
-(function (exports, crm_timeline_tools, main_core, ui_vue3, main_loader, ui_iconSet_api_vue, main_date, rest_client, ui_analytics, ui_notification, ui_infoHelper, ui_system_menu, ui_buttons, ui_vue3_directives_hint, main_popup, ui_iconSet_api_core, ui_vue3_components_button, crm_field_colorSelector, main_core_events, ui_designTokens, ui_system_label, ui_cnt, crm_timeline_dialog, crm_router, ui_entitySelector, crm_common, ui_imageStackSteps, ui_iconSet_main, ui_iconSet_solid, main_sidepanel, calendar_sharing_interface, calendar_util, ui_feedback_form, crm_ai_call, ai_ajaxErrorHandler, crm_ai_nameService, ui_a11y, ui_system_chip_vue, location_core, location_widget, ui_system_typography_vue, crm_timeline_editors_commentEditor, ui_system_skeleton_vue, ui_bbcode_formatter_htmlFormatter, ui_textEditor, ui_lottie, main_lazyload, crm_integration_analytics, ui_progressround, ui_avatar, crm_activity_fileUploaderPopup, ui_icons_generator, crm_audioPlayer, ui_iconSet_actions, ui_designTokens_air, crm_field_itemSelector, currency_currencyCore, ui_alerts, crm_field_pingSelector, bizproc_types, ui_hint, crm_entityEditor, pull_client, ui_system_dialog, crm_entityEditor_field_paymentDocuments, ui_sidepanel) {
+(function (exports, crm_timeline_tools, main_core, ui_vue3, main_loader, ui_iconSet_api_vue, main_date, rest_client, ui_analytics, ui_notification, ui_infoHelper, ui_system_menu, ui_buttons, ui_vue3_directives_hint, main_popup, ui_iconSet_api_core, ui_vue3_components_button, crm_field_colorSelector, main_core_events, ui_designTokens, ui_system_label, ui_cnt, crm_timeline_dialog, crm_router, ui_entitySelector, crm_common, ui_imageStackSteps, ui_iconSet_main, ui_iconSet_solid, main_sidepanel, calendar_sharing_interface, calendar_util, ui_feedback_form, crm_ai_call, ai_ajaxErrorHandler, crm_ai_launchAvailability, crm_ai_nameService, ui_a11y, ui_system_chip_vue, location_core, location_widget, ui_system_typography_vue, crm_timeline_editors_commentEditor, ui_system_skeleton_vue, ui_bbcode_formatter_htmlFormatter, ui_textEditor, ui_lottie, main_lazyload, crm_integration_analytics, ui_progressround, ui_avatar, crm_activity_fileUploaderPopup, ui_icons_generator, crm_audioPlayer, ui_iconSet_actions, ui_designTokens_air, crm_field_itemSelector, currency_currencyCore, ui_alerts, crm_field_pingSelector, bizproc_types, ui_hint, crm_entityEditor, pull_client, ui_system_dialog, crm_entityEditor_field_paymentDocuments, ui_sidepanel) {
 	'use strict';
 
 	const StreamType = {
@@ -2220,10 +2220,15 @@ this.BX.Crm = this.BX.Crm || {};
 	};
 
 	const User = {
+		directives: {
+			hint: ui_vue3_directives_hint.hint
+		},
 		props: {
 			title: String,
 			detailUrl: String,
-			imageUrl: String
+			imageUrl: String,
+			// the author is hidden from the viewer by a setting of the fields: no user, a hint that one is hidden
+			isHidden: Boolean
 		},
 		inject: ['isLogMessage'],
 		computed: {
@@ -2240,11 +2245,24 @@ this.BX.Crm = this.BX.Crm || {};
 				return ['ui-icon', 'ui-icon-common-user', 'crm-timeline__user-icon', {
 					'--muted': this.isLogMessage
 				}];
+			},
+			hintOptions() {
+				if (!this.isHidden) {
+					return null;
+				}
+				return {
+					text: main_core.Text.encode(main_core.Loc.getMessage('CRM_TIMELINE_ITEM_USER_HIDDEN')),
+					popupOptions: {
+						offsetTop: 5
+					}
+				};
 			}
 		},
 		// language=Vue
-		template: `<a :class="className" :href="detailUrl"
-					target="_blank" :title="title"><i :style="styles"></i></a>`
+		template: `
+		<span v-if="isHidden" :class="className" v-hint="hintOptions" data-hidden-user><i></i></span>
+		<a v-else :class="className" :href="detailUrl" target="_blank" :title="title"><i :style="styles"></i></a>
+	`
 	};
 
 	const Header = {
@@ -2266,6 +2284,7 @@ this.BX.Crm = this.BX.Crm || {};
 			changeStreamButton: Object | null,
 			tags: Object,
 			user: Object,
+			isUserHidden: Boolean,
 			infoHelper: Object,
 			colorSettings: {
 				type: Object,
@@ -2347,7 +2366,7 @@ this.BX.Crm = this.BX.Crm || {};
 					:selectedValueId="colorSettings.selectedValueId"
 					:readOnlyMode="colorSettings.readOnlyMode"
 				/>
-				<User v-bind="user"></User>
+				<User v-bind="user" :is-hidden="isUserHidden"></User>
 			</div>
 		</div>
 	`
@@ -2834,8 +2853,15 @@ this.BX.Crm = this.BX.Crm || {};
 		getContentBlockComponents(item) {
 			return {};
 		}
+
+		/**
+		 * May change the copy of the item layout the card shows, on the first render and on every refresh.
+		 * The layout of the item itself stays as the server sent it.
+		 */
+		prepareLayout(item, layout) {}
 		onAfterItemRefreshLayout(item) {}
 		onAfterItemLayout(item, options) {}
+		onAfterDeleteAction(recordId, ownerTypeId, ownerId) {}
 
 		/**
 		 * Will be executed before item node deleted from DOM
@@ -2856,11 +2882,12 @@ this.BX.Crm = this.BX.Crm || {};
 		 * @protected
 		 */
 		runDeleteAction(recordId, ownerTypeId, ownerId, animationCallbacks) {
-			if (animationCallbacks.onStart) {
+			if (animationCallbacks?.onStart) {
 				animationCallbacks.onStart();
 			}
 			return main_core.ajax.runAction(this.getDeleteActionMethod(), this.getDeleteActionCfg(recordId, ownerTypeId, ownerId)).then(() => {
-				if (animationCallbacks.onStop) {
+				this.onAfterDeleteAction(recordId, ownerTypeId, ownerId);
+				if (animationCallbacks?.onStop) {
 					animationCallbacks.onStop();
 				}
 				return true;
@@ -2869,7 +2896,7 @@ this.BX.Crm = this.BX.Crm || {};
 					content: response.errors[0].message,
 					autoHideDelay: 5000
 				});
-				if (animationCallbacks.onStop) {
+				if (animationCallbacks?.onStop) {
 					animationCallbacks.onStop();
 				}
 				return true;
@@ -3041,6 +3068,7 @@ this.BX.Crm = this.BX.Crm || {};
 		#streamType = null;
 		#color = null;
 		#isCommentTextEditorEnabled = false;
+		#activityId = null;
 		initialize(id, settings) {
 			this._setId(id);
 			settings = settings || {};
@@ -3066,6 +3094,20 @@ this.BX.Crm = this.BX.Crm || {};
 			this.#layout = new Layout(data.layout || {});
 			this.#dataPayload = data.payload || {};
 			this.#color = data.color ?? null;
+			this.#activityId = this.#normalizeActivityId(data.activityId);
+		}
+		#normalizeActivityId(activityId) {
+			if (!main_core.Type.isNumber(activityId) && !main_core.Type.isString(activityId)) {
+				return null;
+			}
+			const id = Number(activityId);
+			return main_core.Type.isInteger(id) && id > 0 ? id : null;
+		}
+		getActivityId() {
+			return this.#activityId;
+		}
+		getTimelineId() {
+			return this.#timelineId;
 		}
 		getColor() {
 			return this.#color;
@@ -3135,7 +3177,7 @@ this.BX.Crm = this.BX.Crm || {};
 			// try to refresh layout via vue reactivity, if possible:
 			if (this.#layoutComponent) {
 				this.#layoutComponent.setColor(this.getColor());
-				this.#layoutComponent.setLayout(this.getLayout().asPlainObject());
+				this.#layoutComponent.setLayout(this.#getLayoutForApp());
 				for (const controller of this.#controllers) {
 					controller.onAfterItemRefreshLayout(this);
 				}
@@ -3206,7 +3248,7 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 		#getLayoutAppProps() {
 			return {
-				initialLayout: this.getLayout().asPlainObject(),
+				initialLayout: this.#getLayoutForApp(),
 				initialColor: this.#streamType === StreamType.scheduled ? this.#color : null,
 				id: String(this.getId()),
 				useShortTimeFormat: this.#useShortTimeFormat,
@@ -3216,6 +3258,13 @@ this.BX.Crm = this.BX.Crm || {};
 				isCommentTextEditorEnabled: this.#isCommentTextEditorEnabled,
 				onAction: this.#onLayoutAppAction.bind(this)
 			};
+		}
+		#getLayoutForApp() {
+			const layout = this.getLayout().asPlainObject();
+			for (const controller of this.#controllers) {
+				controller.prepareLayout(this, layout);
+			}
+			return layout;
 		}
 		#onLayoutAppAction(eventData) {
 			for (const controller of this.#controllers) {
@@ -3253,6 +3302,12 @@ this.BX.Crm = this.BX.Crm || {};
 		getOwnerTypeId() {
 			return this.#ownerTypeId;
 		}
+		getOwnerId() {
+			return this.#ownerId;
+		}
+		isScheduled() {
+			return this.#streamType === StreamType.scheduled;
+		}
 		isCommentTextEditorEnabled() {
 			return this.#isCommentTextEditorEnabled;
 		}
@@ -3270,7 +3325,8 @@ this.BX.Crm = this.BX.Crm || {};
 					type: this.#type,
 					timestamp: this.#timestamp,
 					sort: this.#sort,
-					layout: this.getLayout().asPlainObject()
+					layout: this.getLayout().asPlainObject(),
+					activityId: this.#activityId
 				}
 			});
 		}
@@ -3312,6 +3368,7 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 	}
 
+	const ORIGIN_ACTIVITY_EVENT = 'crm:timeline:item:showOriginActivity';
 	const ALLOWED_MOVE_TO_ITEM_TYPES = ['Activity:Call', 'Activity:Email', 'Activity:OpenLine'];
 	class Activity extends Base {
 		#moveToSelectorDialog = null;
@@ -3358,6 +3415,9 @@ this.BX.Crm = this.BX.Crm || {};
 				actionData,
 				animationCallbacks
 			} = actionParams;
+			if (actionType === 'ajaxActionFinished' && ['crm.timeline.activity.complete', 'crm.timeline.activity.setDeadline', 'crm.activity.todo.updateDeadline'].includes(action) && main_core.Type.isPlainObject(actionData)) {
+				this.#notifyOwnerUpdate(actionData.ownerTypeId, actionData.ownerId);
+			}
 			if (actionType !== 'jsEvent') {
 				return;
 			}
@@ -3405,6 +3465,34 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 			if (action === 'Activity:FilterRelated' && main_core.Type.isPlainObject(actionData)) {
 				this.#filterRelated(actionData);
+			}
+			if (action === 'Activity:ShowOrigin' && main_core.Type.isPlainObject(actionData)) {
+				this.#showOriginActivity(item, actionData.activityId);
+			}
+		}
+		#showOriginActivity(item, activityId) {
+			if (!main_core.Type.isNumber(activityId) && !main_core.Type.isString(activityId)) {
+				return;
+			}
+			const id = Number(activityId);
+			if (!main_core.Type.isInteger(id) || id <= 0) {
+				return;
+			}
+			main_core_events.EventEmitter.emit(ORIGIN_ACTIVITY_EVENT, new main_core_events.BaseEvent({
+				data: {
+					timelineId: item.getTimelineId(),
+					activityId: id
+				}
+			}));
+		}
+		onAfterDeleteAction(recordId, ownerTypeId, ownerId) {
+			this.#notifyOwnerUpdate(ownerTypeId, ownerId);
+		}
+		#notifyOwnerUpdate(ownerTypeId, ownerId) {
+			if (main_core.Type.isInteger(ownerTypeId) && ownerTypeId > 0 && main_core.Type.isInteger(ownerId) && ownerId > 0) {
+				BX.Crm.EntityEvent.fireUpdate(ownerTypeId, ownerId, '', {
+					updateSource: BX.Crm.EntityEvent.updateSources.activity
+				});
 			}
 		}
 		#viewActivity(id) {
@@ -4399,6 +4487,14 @@ this.BX.Crm = this.BX.Crm || {};
 	class CopilotBase extends Base {
 		#copilotConfig;
 		#waitingStickyReleaseList = new Set();
+		#launchItem = null;
+		#launchContextGeneration = 0;
+		#launchContexts = new Map();
+		#launchBindings = new Map();
+		#launchPopups = new Set();
+		#launchObserver = null;
+		#launchInteraction = false;
+		#restoreTimers = new Set();
 		constructor() {
 			super();
 			this.#copilotConfig = this.getCopilotConfig();
@@ -4413,13 +4509,237 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 		// endregion
 
-		onAfterItemRefreshLayout(item) {
+		onInitialize(item) {
+			if (this.#isLaunchGuarded()) {
+				this.#launchItem = item;
+			}
+		}
+		onAfterItemLayout(item) {
+			if (!this.#isLaunchGuarded()) {
+				return;
+			}
+			this.#launchItem = item;
+			main_core.Event.bind(document, 'click', this.#trackLaunchInteraction, true);
+			main_core.Event.bind(document, 'keydown', this.#trackLaunchInteraction, true);
+			main_core.Event.bind(document, 'mouseover', this.#trackLaunchInteraction, true);
+			main_core_events.EventEmitter.subscribe('BX.Main.Popup:onShow', this.#onLaunchPopupShow);
+			main_core_events.EventEmitter.subscribe('BX.Main.Popup:onClose', this.#onLaunchPopupClose);
+			main_core_events.EventEmitter.subscribe('BX.Main.Popup:onDestroy', this.#onLaunchPopupClose);
+			this.#launchObserver = new MutationObserver(() => this.#applyLaunchControls());
+			this.#launchObserver.observe(item.getWrapper(), {
+				childList: true,
+				subtree: true
+			});
+			this.#refreshLaunchAvailability();
+		}
+		onBeforeItemClearLayout(item) {
+			this.#launchItem = null;
+			this.#launchObserver?.disconnect();
+			this.#launchObserver = null;
+			main_core.Event.unbind(document, 'click', this.#trackLaunchInteraction, true);
+			main_core.Event.unbind(document, 'keydown', this.#trackLaunchInteraction, true);
+			main_core.Event.unbind(document, 'mouseover', this.#trackLaunchInteraction, true);
+			main_core_events.EventEmitter.unsubscribe('BX.Main.Popup:onShow', this.#onLaunchPopupShow);
+			main_core_events.EventEmitter.unsubscribe('BX.Main.Popup:onClose', this.#onLaunchPopupClose);
+			main_core_events.EventEmitter.unsubscribe('BX.Main.Popup:onDestroy', this.#onLaunchPopupClose);
+			this.#launchPopups.clear();
+			this.#releaseLaunchContexts();
+			for (const timer of this.#restoreTimers) {
+				clearTimeout(timer);
+			}
+			this.#restoreTimers.clear();
 			for (const release of this.#waitingStickyReleaseList) {
 				release();
 			}
 			this.#waitingStickyReleaseList.clear();
 		}
+		#isLaunchGuarded() {
+			return crm_ai_launchAvailability.LaunchAvailability.isEnabled() && this.#copilotConfig.actionEndpoint === 'crm.timeline.ai.launchCopilot';
+		}
+		#contextKey(data) {
+			return `${data.activityId}:${data.ownerTypeId}:${data.ownerId}`;
+		}
+		#getLaunchActions() {
+			const actions = [];
+			const visit = value => {
+				if (!main_core.Type.isPlainObject(value) && !main_core.Type.isArray(value)) {
+					return;
+				}
+				if (value.action?.type === 'jsEvent' && ['Call:LaunchCopilot', 'Email:LaunchCopilot', 'Openline:LaunchCopilot'].includes(value.action.value)) {
+					actions.push(value);
+				}
+				Object.values(value).forEach(child => visit(child));
+			};
+			visit(this.#launchItem?.getLayout().asPlainObject());
+			return actions;
+		}
+		#releaseLaunchContexts() {
+			for (const entry of this.#launchContexts.values()) {
+				entry.client.dispose();
+			}
+			this.#launchContexts.clear();
+			for (const binding of this.#launchBindings.values()) {
+				binding.control.dispose();
+			}
+			this.#launchBindings.clear();
+		}
+		#refreshLaunchAvailability() {
+			if (!this.#launchItem) {
+				return;
+			}
+			const previousContexts = new Map(this.#launchContexts);
+			this.#releaseLaunchContexts();
+			const contexts = this.#getLaunchActions().map(entry => entry.action.actionParams);
+			contexts.push(this.#launchItem.getDataPayload());
+			for (const data of contexts) {
+				if (!data || !this.#validateCopilotParams(data) || this.#launchContexts.has(this.#contextKey(data))) {
+					continue;
+				}
+				const key = this.#contextKey(data);
+				const entry = {
+					generation: previousContexts.get(key)?.generation ?? ++this.#launchContextGeneration,
+					loading: true,
+					client: new crm_ai_launchAvailability.LaunchAvailability(),
+					scenarios: null
+				};
+				this.#launchContexts.set(key, entry);
+				entry.client.load({
+					activityId: data.activityId,
+					ownerTypeId: data.ownerTypeId,
+					ownerId: data.ownerId
+				}).then(response => {
+					if (this.#launchContexts.get(key) === entry && this.#launchItem && entry.loading) {
+						entry.loading = false;
+						entry.scenarios = response.scenarios;
+						this.#applyLaunchControls();
+					}
+				}).catch(() => {
+					if (this.#launchContexts.get(key) === entry && this.#launchItem && entry.loading) {
+						entry.loading = false;
+						entry.scenarios = null;
+						this.#applyLaunchControls();
+					}
+				});
+			}
+			this.#applyLaunchControls();
+		}
+		#scenarioAvailability(data) {
+			return this.#launchContexts.get(this.#contextKey(data))?.scenarios?.[data.scenario] ?? null;
+		}
+		bindLaunchControl(element, data) {
+			if (!main_core.Type.isElementNode(element) || !this.#launchItem) {
+				return;
+			}
+			const availability = this.#scenarioAvailability(data);
+			const previous = this.#launchBindings.get(element);
+			if (previous && previous.availability === availability) {
+				return;
+			}
+			previous?.control.dispose();
+			const control = new crm_ai_launchAvailability.LaunchControl();
+			this.#launchBindings.set(element, {
+				control,
+				availability
+			});
+			const target = control.apply(element, availability);
+			if (target !== element && element.matches('[role="menuitem"]')) {
+				target.setAttribute('role', 'menuitem');
+			}
+		}
+		releaseLaunchControl(element) {
+			this.#launchBindings.get(element)?.control.dispose();
+			this.#launchBindings.delete(element);
+		}
+		applyAdditionalLaunchControls() {}
+		#applyLaunchControls() {
+			const item = this.#launchItem;
+			if (!item) {
+				return;
+			}
+			for (const [element, binding] of this.#launchBindings) {
+				if (!element.isConnected) {
+					binding.control.dispose();
+					this.#launchBindings.delete(element);
+				}
+			}
+			const buttons = item.getLayout().asPlainObject().footer?.buttons ?? {};
+			for (const [id, descriptor] of Object.entries(buttons)) {
+				const data = descriptor.action?.actionParams;
+				if (!data || !['Call:LaunchCopilot', 'Email:LaunchCopilot', 'Openline:LaunchCopilot'].includes(descriptor.action.value)) {
+					continue;
+				}
+				const button = item.getLayoutFooterButtonById(id)?.getUiButton();
+				this.bindLaunchControl(button?.getMainButton?.().getContainer() ?? button?.getContainer(), data);
+			}
+			this.#applyPopupLaunchControls();
+			this.applyAdditionalLaunchControls(item);
+		}
+		#applyPopupLaunchControls() {
+			const actions = this.#getLaunchActions();
+			for (const container of this.#launchPopups) {
+				for (const element of container.querySelectorAll('[role="menuitem"], .menu-popup-item')) {
+					const title = element.getAttribute('title') || element.querySelector('.menu-popup-item-text')?.textContent;
+					const matches = actions.filter(entry => entry.title === title);
+					if (matches.length > 0) {
+						const data = matches[0].action.actionParams;
+						const sameContext = matches.every(entry => this.#contextKey(entry.action.actionParams) === this.#contextKey(data) && entry.action.actionParams.scenario === data.scenario);
+						this.bindLaunchControl(element, sameContext ? data : {
+							activityId: 0,
+							ownerTypeId: 0,
+							ownerId: 0,
+							scenario: ''
+						});
+					}
+				}
+			}
+		}
+		#trackLaunchInteraction = event => {
+			const target = event.target;
+			this.#launchInteraction = Boolean(this.#launchItem?.getWrapper()?.contains(target) || [...this.#launchPopups].some(container => container.contains(target)));
+			setTimeout(() => {
+				this.#launchInteraction = false;
+			}, 0);
+		};
+		#onLaunchPopupShow = event => {
+			const popup = event.getTarget();
+			const container = popup.getContentContainer();
+			const triggerId = popup.getPopupContainer().getAttribute('aria-labelledby');
+			const trigger = triggerId ? document.getElementById(triggerId) : null;
+			const ownedTrigger = trigger && (this.#launchItem?.getWrapper()?.contains(trigger) || [...this.#launchPopups].some(surface => surface.contains(trigger)));
+			if (!this.#launchInteraction && !ownedTrigger || !container.querySelector('[role="menuitem"], .menu-popup-item')) {
+				return;
+			}
+			this.#launchPopups.add(container);
+			this.#refreshLaunchAvailability();
+		};
+		#onLaunchPopupClose = event => {
+			const container = event.getTarget().getContentContainer();
+			this.#launchPopups.delete(container);
+			for (const [element, binding] of this.#launchBindings) {
+				if (container.contains(element)) {
+					binding.control.dispose();
+					this.#launchBindings.delete(element);
+				}
+			}
+		};
+		#canLaunch(item, data) {
+			return !this.#isLaunchGuarded() || this.#launchItem === item && this.#scenarioAvailability(data)?.allowed === true;
+		}
+		#isCurrentLaunch(item, data, generation) {
+			return !this.#isLaunchGuarded() || this.#launchItem === item && this.#launchContexts.get(this.#contextKey(data))?.generation === generation;
+		}
+		onAfterItemRefreshLayout(item) {
+			for (const release of this.#waitingStickyReleaseList) {
+				release();
+			}
+			this.#waitingStickyReleaseList.clear();
+			this.#refreshLaunchAvailability();
+		}
 		async handleCopilotLaunch(item, actionData) {
+			if (!this.#canLaunch(item, actionData)) {
+				this.#applyLaunchControls();
+				return;
+			}
 			const isCopilotAgreementNeedShow = actionData.isCopilotAgreementNeedShow || false;
 			if (isCopilotAgreementNeedShow) {
 				await this.#showCopilotAgreement(item, actionData);
@@ -4443,7 +4763,7 @@ this.BX.Crm = this.BX.Crm || {};
 			});
 		}
 		getFooterCopilotButton(item, scenario = null) {
-			const buttonId = main_core.Type.isStringFilled(scenario) && scenario === 'call_scoring' ? 'aiSecondaryScenarioButton' : 'aiPrimaryScenarioButton';
+			const buttonId = main_core.Type.isStringFilled(scenario) && ['call_scoring', 'call_scoring_v2'].includes(scenario) ? 'aiSecondaryScenarioButton' : 'aiPrimaryScenarioButton';
 			let copilotBtn = item.getLayoutFooterButtonById(buttonId);
 			if (copilotBtn === null) {
 				copilotBtn = item.getLayoutFooterButtonById('aiPrimaryScenarioButton');
@@ -4474,6 +4794,10 @@ this.BX.Crm = this.BX.Crm || {};
 			if (!this.#validateCopilotParams(actionData)) {
 				throw new Error('Invalid "actionData" parameters');
 			}
+			if (!this.#canLaunch(item, actionData)) {
+				return;
+			}
+			const generation = this.#launchContexts.get(this.#contextKey(actionData))?.generation;
 			const aiCopilotBtn = this.getFooterCopilotButton(item, actionData.scenario);
 			const aiCopilotBtnUI = aiCopilotBtn?.getUiButton();
 			if (aiCopilotBtnUI?.getState() === ui_buttons.ButtonState.AI_WAITING) {
@@ -4488,11 +4812,17 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 			try {
 				const response = await this.#executeCopilotRequest(actionData);
+				if (!this.#isCurrentLaunch(item, actionData, generation)) {
+					return;
+				}
 				this.#copilotConfig.onPostLaunch?.(item, actionData, response);
+				this.#refreshLaunchAvailability();
 			} catch (response) {
 				releaseSticky?.();
 				this.#waitingStickyReleaseList.delete(releaseSticky);
-				this.#handleCopilotError(item, actionData, response, aiCopilotBtnUI, previousButtonState);
+				if (this.#isCurrentLaunch(item, actionData, generation)) {
+					this.#handleCopilotError(item, actionData, response, aiCopilotBtnUI, previousButtonState);
+				}
 			}
 		}
 		#keepWaitingSticky(clickedElement) {
@@ -4572,11 +4902,33 @@ this.BX.Crm = this.BX.Crm || {};
 					activityId: actionData.activityId,
 					ownerTypeId: actionData.ownerTypeId,
 					ownerId: actionData.ownerId,
-					scenario: isValidScenario ? actionData.scenario : null
+					scenario: isValidScenario ? actionData.scenario : null,
+					...(Object.hasOwn(actionData, 'analyticsSource') ? {
+						analyticsSource: actionData.analyticsSource
+					} : {})
 				}
 			});
 		}
 		#handleCopilotError(item, actionData, response, btnUI, previousButtonState) {
+			const entry = this.#launchContexts.get(this.#contextKey(actionData));
+			if (entry) {
+				entry.loading = false;
+			}
+			const denial = response?.errors?.every(error => error.customData?.scenario === actionData.scenario) ? entry?.client.fromErrors(response.errors) : null;
+			if (this.#isLaunchGuarded() && denial) {
+				entry.scenarios = {
+					...entry.scenarios,
+					[actionData.scenario]: denial
+				};
+				this.#restoreButtonState(btnUI, previousButtonState);
+				this.#copilotConfig.onError?.(item, actionData, response);
+				this.#applyLaunchControls();
+				return;
+			}
+			if (this.#isLaunchGuarded() && entry) {
+				entry.scenarios = null;
+				this.#applyLaunchControls();
+			}
 			const error = response?.errors?.[0];
 			const customData = error?.customData;
 			if (error?.code === 'AI_FILL_FIELDS_ENTITY_DISABLED') {
@@ -4591,6 +4943,7 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 		#restoreButtonState(btnUI, previousButtonState) {
 			btnUI?.setState(main_core.Type.isStringFilled(previousButtonState) ? previousButtonState : ui_buttons.ButtonState.ACTIVE);
+			this.#applyLaunchControls();
 		}
 		#showGenericError(response, btnUI, previousButtonState) {
 			btnUI?.setState(ui_buttons.ButtonState.DISABLED);
@@ -4598,9 +4951,11 @@ this.BX.Crm = this.BX.Crm || {};
 				content: main_core.Text.encode(response?.errors?.[0]?.message ?? main_core.Loc.getMessage('CRM_COMMON_ERROR')),
 				autoHideDelay: COPILOT_BUTTON_DISABLE_DELAY
 			});
-			setTimeout(() => {
+			const timer = setTimeout(() => {
+				this.#restoreTimers.delete(timer);
 				this.#restoreButtonState(btnUI, previousButtonState);
 			}, COPILOT_BUTTON_DISABLE_DELAY);
+			this.#restoreTimers.add(timer);
 		}
 		#showAdditionalInfo(data, item) {
 			const technicalLimitMessage = ai_ajaxErrorHandler.AjaxErrorHandler.getVibePlusTechnicalLimitMessage(data);
@@ -4738,10 +5093,12 @@ this.BX.Crm = this.BX.Crm || {};
 
 		// region Base overridden methods
 		onInitialize(item) {
+			super.onInitialize(item);
 			this.#showCopilotWelcomeTour(item);
 			this.#bindAdditionalCopilotActions(item);
 		}
 		onAfterItemLayout(item, options) {
+			super.onAfterItemLayout(item, options);
 			this.#markCallClient(item);
 			this.#emitCallScoringV2TourEvent(item);
 		}
@@ -4759,6 +5116,7 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 		}
 		onBeforeItemClearLayout(item) {
+			super.onBeforeItemClearLayout(item);
 			this.#unbindCallScoringV2ScrollHandler();
 			this.#unbindCopilotWelcomeTourScrollHandler();
 		}
@@ -5093,6 +5451,18 @@ this.BX.Crm = this.BX.Crm || {};
 				delay
 			});
 		}
+		applyAdditionalLaunchControls(item) {
+			const player = this.#getAudioPlayer(item);
+			const element = player?.$el.querySelector('.crm-audio-player-additional-buttons-container button');
+			if (player?.getTranscriptionState() === 'empty') {
+				this.bindLaunchControl(element, {
+					...item.getDataPayload(),
+					scenario: 'transcribe_record'
+				});
+			} else {
+				this.releaseLaunchControl(element);
+			}
+		}
 		#getAudioPlayer(item) {
 			return item?.getLayoutContentBlockById('callGroupOfBlocks')?.getBlockById('audio');
 		}
@@ -5113,6 +5483,13 @@ this.BX.Crm = this.BX.Crm || {};
 					ownerId: ownerId
 				}
 			};
+		}
+		prepareLayout(item, layout) {
+			// the server gives the footer button "Edit" to the author whatever the flag is:
+			// the flag controls writing, not the output of comments
+			if (!item.isCommentTextEditorEnabled() && main_core.Type.isPlainObject(layout.footer?.buttons)) {
+				delete layout.footer.buttons.edit;
+			}
 		}
 		onItemAction(item, actionParams) {
 			const {
@@ -6134,6 +6511,7 @@ this.BX.Crm = this.BX.Crm || {};
 	 */
 	var CommentContent = ui_vue3.BitrixVue.cloneComponent(EditableDescription, {
 		components: {
+			BCircle: ui_system_skeleton_vue.BCircle,
 			BLine: ui_system_skeleton_vue.BLine
 		},
 		props: {
@@ -6141,6 +6519,11 @@ this.BX.Crm = this.BX.Crm || {};
 				type: Number,
 				required: false,
 				default: 0
+			},
+			filesKey: {
+				type: String,
+				required: false,
+				default: ''
 			},
 			hasInlineFiles: {
 				type: Boolean,
@@ -6164,6 +6547,7 @@ this.BX.Crm = this.BX.Crm || {};
 				isMoving: false,
 				isFilesBlockDisplayed: this.filesCount > 0,
 				filesHtmlBlock: null,
+				viewerGroupPrefix: main_core.Text.getRandom(16),
 				textEditorConfig: null,
 				textEditorComponent: null,
 				isTextEditorLoading: false,
@@ -6197,8 +6581,19 @@ this.BX.Crm = this.BX.Crm || {};
 			isTextViewVisible() {
 				return !this.isEdit && !this.isTextEditorSkeletonVisible;
 			},
+			// with the text editor the pencil of a long comment stands after the text, as the one of a short comment
 			hasCornerButtonPair() {
-				return this.isLongText && this.isCopied && this.isEditable && this.isEditButtonVisible;
+				return this.isLongText && this.isCopied && this.isEditable && this.isEditButtonVisible && !this.isTextEditorMode;
+			},
+			isCornerEditVisible() {
+				return this.isLongText && this.isTextViewVisible && this.isEditable && this.isEditButtonVisible && !this.isTextEditorMode;
+			},
+			hasInlineButtons() {
+				return this.isTextViewVisible && (!this.isLongText || this.isTextEditorMode);
+			},
+			// with the text editor the copy stays in the top right corner whatever the length of the text
+			isCornerCopyVisible() {
+				return this.isCopied && this.isTextViewVisible && (this.isLongText || this.isTextEditorMode);
 			},
 			saveTextButtonState() {
 				if (this.isTextEditorUploading) {
@@ -6511,6 +6906,7 @@ this.BX.Crm = this.BX.Crm || {};
 				if (!main_core.Type.isDomNode(node)) {
 					return;
 				}
+				this.registerViewerGroups(node);
 				const idsList = [];
 				const commentImages = node.querySelectorAll('[data-viewer-type="image"]');
 				const commentImagesLength = commentImages.length;
@@ -6529,6 +6925,18 @@ this.BX.Crm = this.BX.Crm || {};
 				}
 				BX.LazyLoad.registerImages(idsList, null, {
 					dataSrcName: 'thumbSrc'
+				});
+			},
+			registerViewerGroups(node) {
+				if (!main_core.Type.isDomNode(node)) {
+					return;
+				}
+				const prefix = `${this.viewerGroupPrefix}-`;
+				node.querySelectorAll('[data-viewer][data-viewer-group-by]').forEach(item => {
+					const group = item.dataset.viewerGroupBy;
+					if (group && !item.dataset.viewerSeparateItem && !group.startsWith(prefix)) {
+						item.setAttribute('data-viewer-group-by', `${prefix}${group}`);
+					}
 				});
 			},
 			showLoader(showLoader) {
@@ -6585,9 +6993,18 @@ this.BX.Crm = this.BX.Crm || {};
 				this.$nextTick(() => {
 					this.executeLoadAction(TYPE_LOAD_FILES_BLOCK, this.$refs.files);
 				});
+			},
+			filesKey() {
+				if (this.isMoving) {
+					return;
+				}
+				this.$nextTick(() => {
+					this.executeLoadAction(TYPE_LOAD_FILES_BLOCK, this.$refs.files);
+				});
 			}
 		},
 		mounted() {
+			this.registerViewerGroups(this.$refs.text);
 			if (!this.isTextEditorMode) {
 				this.createEditor();
 			}
@@ -6597,6 +7014,8 @@ this.BX.Crm = this.BX.Crm || {};
 			});
 		},
 		updated() {
+			this.registerViewerGroups(this.$refs.text);
+			this.registerViewerGroups(this.$refs.files);
 			if (!this.isTextEditorMode) {
 				this.createEditor();
 			}
@@ -6607,29 +7026,37 @@ this.BX.Crm = this.BX.Crm || {};
 				ref="rootElement"
 				:class="[
 					className,
-					{ '--with-copy-pair': hasCornerButtonPair, '--is-text-editor': hasTextEditorFrame },
+					{
+						'--with-copy-pair': hasCornerButtonPair,
+						'--is-text-editor': hasTextEditorFrame,
+						'--is-text-editor-mode': isTextEditorMode,
+					},
 				]"
 			>
 				<button
-					v-if="isLongText && isTextViewVisible && isEditable && isEditButtonVisible"
+					v-if="isCornerEditVisible"
 					:disabled="isSaving"
 					@click="startEditing"
 					:aria-label="editButtonLabel"
 					class="crm-timeline__editable-text_edit-btn"
+					:class="{ '--ui-hoverable-overlay': isTextEditorMode }"
 					data-testid="crm-timeline-comment-corner-edit-btn"
 				>
-					<i class="crm-timeline__editable-text_edit-icon"></i>
+					<span v-if="isTextEditorMode" class="ui-icon-set --edit-l" aria-hidden="true"></span>
+					<i v-else class="crm-timeline__editable-text_edit-icon"></i>
 				</button>
 				<button
-					v-if="isLongText && isCopied && isTextViewVisible"
+					v-if="isCornerCopyVisible"
 					ref="copyTextBtn"
 					type="button"
 					@click="copyText"
 					:aria-label="copyButtonLabel"
 					class="crm-timeline__text_copy-btn"
+					:class="{ '--ui-hoverable-overlay': isTextEditorMode }"
 					data-testid="crm-timeline-comment-corner-copy-btn"
 				>
-					<i class="crm-timeline__editable-text_fixed-icon --copy"></i>
+					<span v-if="isTextEditorMode" class="ui-icon-set --o-copy" aria-hidden="true"></span>
+					<i v-else class="crm-timeline__editable-text_fixed-icon --copy"></i>
 				</button>
 				<div class="crm-timeline__editable-text_inner" @keydown="onEditKeyDown">
 					<div :class="textWrapperClassName">
@@ -6640,6 +7067,7 @@ this.BX.Crm = this.BX.Crm || {};
 							:config="textEditorConfig"
 							:disabled="isSaving"
 							:editor-events="textEditorEvents"
+							layout="message"
 							@upload-state-change="onTextEditorUploadStateChange"
 						/>
 						<div
@@ -6654,21 +7082,15 @@ this.BX.Crm = this.BX.Crm || {};
 							data-testid="crm-timeline-comment-edit-skeleton"
 						>
 							<div class="crm-timeline__editable-text_skeleton-frame">
-								<div class="crm-timeline__editable-text_skeleton-toolbar">
-									<BLine :width="126" :height="16" :radius="8"/>
-									<BLine :width="58" :height="16" :radius="8"/>
-									<BLine :width="24" :height="16" :radius="8"/>
-								</div>
 								<div class="crm-timeline__editable-text_skeleton-body"></div>
 								<div class="crm-timeline__editable-text_skeleton-footer">
-									<BLine :width="56" :height="10" :radius="8"/>
-									<BLine :width="126" :height="10" :radius="8"/>
 									<BLine :width="84" :height="10" :radius="8"/>
+									<BCircle :size="24"/>
 								</div>
 							</div>
 							<div class="crm-timeline__editable-text_skeleton-actions">
 								<BLine :width="100" :height="34" :radius="8"/>
-								<BLine :width="79" :height="34" :radius="8"/>
+								<BLine :width="56" :height="10" :radius="8"/>
 							</div>
 						</div>
 						<span 
@@ -6679,7 +7101,7 @@ this.BX.Crm = this.BX.Crm || {};
 						>
 						</span>
 						<span
-							v-if="isTextViewVisible && !isLongText"
+							v-if="hasInlineButtons"
 							class="crm-timeline__editable-text_text-buttons"
 							data-testid="crm-timeline-comment-inline-buttons"
 						>
@@ -6689,12 +7111,14 @@ this.BX.Crm = this.BX.Crm || {};
 								@click="startEditing"
 								:aria-label="editButtonLabel"
 								class="crm-timeline__editable-text_text-edit-icon"
+								:class="{ '--ui-hoverable-overlay': isTextEditorMode }"
 								data-testid="crm-timeline-comment-inline-edit-btn"
 							>
-								<span class="crm-timeline__editable-text_edit-icon"></span>
+								<span v-if="isTextEditorMode" class="ui-icon-set --edit-l" aria-hidden="true"></span>
+								<span v-else class="crm-timeline__editable-text_edit-icon"></span>
 							</button>
 							<button
-								v-if="isCopied"
+								v-if="isCopied && !isTextEditorMode"
 								ref="copyTextBtn"
 								type="button"
 								@click="copyText"
@@ -7281,6 +7705,9 @@ this.BX.Crm = this.BX.Crm || {};
 					withFullMonth: true
 				};
 				const converter = this.getDatetimeConverter();
+				if (!this.withTime) {
+					return converter.toDateString();
+				}
 				const dateFrom = converter.toDatetimeString(converterOptions);
 				if (!main_core.Type.isNumber(this.duration) || this.duration <= 0) {
 					return dateFrom;
@@ -7332,8 +7759,9 @@ this.BX.Crm = this.BX.Crm || {};
 				BX.calendar({
 					node: event.target,
 					callback_after: newDate => {
-						// we assume that user selected time in his timezone
-						this.currentTimestamp = main_date.Timezone.UserTime.toUTCTimestamp(newDate);
+						// we assume that user selected time in his timezone; the shown value comes from
+						// DatetimeConverter, so the reverse conversion must go through it as well
+						this.currentTimestamp = crm_timeline_tools.DatetimeConverter.toServerTimestamp(newDate);
 						this.executeAction();
 					},
 					...this.calendarParams
@@ -7530,6 +7958,12 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 		},
 		methods: {
+			onKeyDown(event) {
+				if (this.action && event.key === 'Enter') {
+					event.preventDefault();
+					this.executeAction();
+				}
+			},
 			executeAction() {
 				if (this.action) {
 					const action = new Action(this.action);
@@ -7548,6 +7982,9 @@ this.BX.Crm = this.BX.Crm || {};
 		<span
 			v-else
 			@click="executeAction"
+			@keydown="onKeyDown"
+			:role="action ? 'link' : null"
+			:tabindex="action ? 0 : null"
 			:class="className"
 			:title="title"
 			:style="rowLimitStyle"
@@ -7871,7 +8308,17 @@ this.BX.Crm = this.BX.Crm || {};
 				<span>{{ titleLastPart }}</span>
 			</a>
 			<div class="crm-timeline__file_audio-player" v-if="this.hasAudioPlayer">
-				<TimelineAudio :id="id" :mini="true" :src="href"></TimelineAudio>
+				<TimelineAudio
+					:id="id"
+					:src="href"
+					:compact-height="20"
+					:show-seek-bar="false"
+					:show-playback-rate="false"
+					:show-record-name="false"
+					:show-additional-action="false"
+					:show-current-time-before-start="false"
+					:show-close-button="false"
+				/>
 			</div>
 		</div>
 		`
@@ -9969,6 +10416,7 @@ this.BX.Crm = this.BX.Crm || {};
 
 		// region Base overridden methods
 		onInitialize(item) {
+			super.onInitialize(item);
 			if (item) {
 				this.#showCopilotWelcomeTour(item);
 			}
@@ -10402,7 +10850,7 @@ this.BX.Crm = this.BX.Crm || {};
 			};
 		}
 		static isItemSupported(item) {
-			return item.getType() === 'Modification' || item.getType() === 'TasksTaskModification' || item.getType() === 'RestartAutomation';
+			return item.getType() === 'Modification' || item.getType() === 'TasksTaskModification' || item.getType() === 'RestartAutomation' || item.getType() === 'StaffTrackVisitDateChanged' || item.getType() === 'StaffTrackVisitWindowChanged';
 		}
 	}
 
@@ -10425,6 +10873,7 @@ this.BX.Crm = this.BX.Crm || {};
 
 		// region Base overridden methods
 		onInitialize(item) {
+			super.onInitialize(item);
 			if (item) {
 				this.#showCopilotWelcomeTour(item);
 			}
@@ -10565,6 +11014,11 @@ this.BX.Crm = this.BX.Crm || {};
 					ownerId
 				}
 			}).then(() => {
+				if (main_core.Type.isInteger(ownerTypeId) && ownerTypeId > 0 && main_core.Type.isInteger(ownerId) && ownerId > 0) {
+					BX.Crm.EntityEvent.fireUpdate(ownerTypeId, ownerId, '', {
+						updateSource: BX.Crm.EntityEvent.updateSources.activity
+					});
+				}
 				if (animationCallbacks.onStop) {
 					animationCallbacks.onStop();
 				}
@@ -11406,6 +11860,90 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 	}
 
+	const EDIT_EVENT = 'StaffTrackVisit:Edit';
+	const COMPLETE_WITH_RESULT_ACTION = 'crm.timeline.stafftrackvisit.completeWithResult';
+	const RESULT_FAILED = 'failed';
+	const VISIT_FORM_EXTENSION = 'stafftrack.delivery-visit';
+	const MENU_BAR_ITEM_ID = 'stafftrack_visit';
+	const NOTIFICATION_HIDE_DELAY = 5000;
+
+	/**
+	 * The card of the activity «Visit» of a deal: the form of the module of visits (stafftrack) edits a visit not issued
+	 * in a popup. The card itself is refreshed by the pull event of the timeline after the visit is saved.
+	 */
+	class StaffTrackVisit extends Base {
+		#isFormLoading = false;
+		onItemAction(item, actionParams) {
+			const {
+				action,
+				actionType,
+				actionData
+			} = actionParams;
+			if (ActionType.isJsEvent(actionType) && action === EDIT_EVENT) {
+				void this.#openVisitForm(Number(actionData?.visitId ?? 0));
+				return;
+			}
+			if (actionType === ActionType.AJAX_ACTION.FINISHED && action === COMPLETE_WITH_RESULT_ACTION && actionData?.result === RESULT_FAILED) {
+				this.#showFailedResultNotification();
+			}
+		}
+		async #openVisitForm(visitId) {
+			if (visitId <= 0 || this.#isFormLoading) {
+				return;
+			}
+			this.#isFormLoading = true;
+			const VisitForm = await this.#loadVisitForm();
+			this.#isFormLoading = false;
+			if (!VisitForm) {
+				ui_notification.UI.Notification.Center.notify({
+					content: main_core.Loc.getMessage('CRM_TIMELINE_ITEM_STAFFTRACK_VISIT_LOAD_ERROR'),
+					autoHideDelay: NOTIFICATION_HIDE_DELAY
+				});
+				return;
+			}
+
+			// the action of the card carries no element, the form is shown in the middle of the page
+			new VisitForm({
+				visitId
+			}).openPopup(null);
+		}
+		async #loadVisitForm() {
+			try {
+				const exports = await main_core.Runtime.loadExtension(VISIT_FORM_EXTENSION);
+				return main_core.Type.isFunction(exports?.VisitForm) ? exports.VisitForm : null;
+			} catch (error) {
+				console.error(error);
+				return null;
+			}
+		}
+		#showFailedResultNotification() {
+			ui_notification.UI.Notification.Center.notify({
+				content: main_core.Loc.getMessage('CRM_TIMELINE_ITEM_STAFFTRACK_VISIT_COMPLETED_FAILED'),
+				autoHideDelay: NOTIFICATION_HIDE_DELAY,
+				actions: [{
+					title: main_core.Loc.getMessage('CRM_TIMELINE_ITEM_STAFFTRACK_VISIT_CREATE'),
+					events: {
+						click: (event, balloon) => {
+							balloon?.close();
+							this.#openCreateVisitItem();
+						}
+					}
+				}]
+			});
+		}
+		#openCreateVisitItem() {
+			const menuBar = BX.Crm?.Timeline?.MenuBar?.getDefault();
+			if (!menuBar?.getItemById(MENU_BAR_ITEM_ID)) {
+				return;
+			}
+			menuBar.setActiveItemById(MENU_BAR_ITEM_ID);
+			menuBar.scrollIntoView();
+		}
+		static isItemSupported(item) {
+			return item.getType() === 'Activity:StaffTrackVisit';
+		}
+	}
+
 	function buildCallsMenuItems(data, handlers) {
 		const items = main_core.Type.isArrayFilled(data.items) ? data.items.map(call => buildCallItem(call, handlers)) : [buildDisabledItem(main_core.Loc.getMessage('CRM_TIMELINE_ITEM_ACTIVITY_SYNC_CALLS_MENU_EMPTY'))];
 		if (data.hasOlderCalls && data.canOpenChat) {
@@ -11415,6 +11953,11 @@ this.BX.Crm = this.BX.Crm || {};
 			});
 		}
 		return items;
+	}
+
+	// The menu opens at once: the calls come in place of this item.
+	function buildCallsLoadingItems() {
+		return [buildDisabledItem(main_core.Loc.getMessage('CRM_TIMELINE_ITEM_ACTIVITY_SYNC_CALLS_MENU_LOADING'))];
 	}
 	function buildCallItem(call, handlers) {
 		const title = formatCallTitle(call.startDate);
@@ -11448,12 +11991,280 @@ this.BX.Crm = this.BX.Crm || {};
 		});
 	}
 
+	const ROW_STYLE = Object.freeze({
+		display: 'flex',
+		flexWrap: 'wrap',
+		alignItems: 'center',
+		gap: 'var(--ui-space-inline-xs, 6px)',
+		minWidth: 0
+	});
+
+	// A long link is cut with an ellipsis: the copy action copies it in full.
+	const URL_STYLE = Object.freeze({
+		flex: '0 1 auto',
+		minWidth: 0,
+		overflow: 'hidden',
+		textOverflow: 'ellipsis',
+		whiteSpace: 'nowrap'
+	});
+	// The text of a template goes into a format of main.date as a literal, around the time of #TIME#.
+	function toTimeFormat(template, timeFormat) {
+		if (!main_core.Type.isStringFilled(template)) {
+			return '';
+		}
+		return template.split('#TIME#').map(part => part === '' ? '' : `{{${part}}}`).join(timeFormat);
+	}
+	const SyncGuestLinkAction = Object.freeze({
+		GET: 'Activity:Sync:GetGuestLink',
+		COPY: 'Activity:Sync:CopyGuestLink'
+	});
+
+	// @vue/component
+	const SyncGuestLink = {
+		name: 'SyncGuestLink',
+		components: {
+			UiButton: ui_vue3_components_button.Button
+		},
+		props: {
+			activityId: {
+				type: Number,
+				required: true
+			},
+			title: {
+				type: String,
+				default: ''
+			},
+			getLinkText: {
+				type: String,
+				default: ''
+			},
+			expiresAtTemplate: {
+				type: String,
+				default: ''
+			},
+			expiresTodayTemplate: {
+				type: String,
+				default: ''
+			},
+			expiresTomorrowTemplate: {
+				type: String,
+				default: ''
+			},
+			expiredText: {
+				type: String,
+				default: ''
+			},
+			copyAriaLabel: {
+				type: String,
+				default: ''
+			},
+			copyErrorText: {
+				type: String,
+				default: ''
+			},
+			copiedTemplate: {
+				type: String,
+				default: ''
+			},
+			copiedTodayTemplate: {
+				type: String,
+				default: ''
+			},
+			copiedTomorrowTemplate: {
+				type: String,
+				default: ''
+			}
+		},
+		data() {
+			return {
+				url: '',
+				expiresAt: null,
+				isExpired: false,
+				isLoading: false,
+				expiredTextId: `crm-timeline-sync-guest-link-expired-${main_core.Text.getRandom()}`
+			};
+		},
+		computed: {
+			ButtonSize: () => ui_vue3_components_button.ButtonSize,
+			AirButtonStyle: () => ui_vue3_components_button.AirButtonStyle,
+			Outline: () => ui_iconSet_api_core.Outline,
+			rowStyle: () => ROW_STYLE,
+			urlStyle: () => URL_STYLE,
+			expiresText() {
+				return this.formatExpiry(this.expiresAt, {
+					today: this.expiresTodayTemplate,
+					tomorrow: this.expiresTomorrowTemplate,
+					other: this.expiresAtTemplate
+				});
+			}
+		},
+		created() {
+			this.isFocusRequested = false;
+		},
+		methods: {
+			showLink(url, expiresAt) {
+				const shouldFocus = this.shouldKeepFocus();
+				this.url = url;
+				this.expiresAt = expiresAt;
+				this.isExpired = false;
+				this.isLoading = false;
+				if (shouldFocus) {
+					void this.$nextTick(() => this.getButtonElement('copyButton')?.focus());
+				}
+			},
+			showExpired() {
+				const shouldFocus = this.shouldKeepFocus();
+				this.url = '';
+				this.expiresAt = null;
+				this.isExpired = true;
+				this.isLoading = false;
+				void this.$nextTick(() => {
+					const button = this.getButtonElement('getButton');
+					main_core.Dom.attr(button, 'aria-describedby', this.expiredTextId);
+					if (shouldFocus) {
+						button?.focus();
+					}
+				});
+			},
+			setLoading(isLoading) {
+				const shouldFocus = !isLoading && this.shouldKeepFocus();
+				this.isLoading = isLoading;
+				if (shouldFocus) {
+					void this.$nextTick(() => this.getButtonElement('getButton')?.focus());
+				}
+			},
+			reset() {
+				this.isFocusRequested = false;
+				main_core.Dom.attr(this.getButtonElement('getButton'), 'aria-describedby', null);
+				this.url = '';
+				this.expiresAt = null;
+				this.isExpired = false;
+				this.isLoading = false;
+			},
+			getLink() {
+				if (!this.isLoading) {
+					this.isFocusRequested = this.hasFocusWithin();
+					this.emitAction(SyncGuestLinkAction.GET);
+				}
+			},
+			copyLink() {
+				this.emitAction(SyncGuestLinkAction.COPY);
+			},
+			getCopiedText(expiresAt) {
+				return this.formatExpiry(expiresAt, {
+					today: this.copiedTodayTemplate,
+					tomorrow: this.copiedTomorrowTemplate,
+					other: this.copiedTemplate
+				});
+			},
+			// Today and tomorrow are told by the intervals of main.date in the time zone of the user.
+			formatExpiry(expiresAt, templates) {
+				const timestamp = main_core.Type.isStringFilled(expiresAt) ? Date.parse(expiresAt) : Number.NaN;
+				if (Number.isNaN(timestamp) || !main_core.Type.isStringFilled(templates.other)) {
+					return '';
+				}
+				const datetime = crm_timeline_tools.DatetimeConverter.createFromServerTimestamp(timestamp / 1000).toUserTime();
+				const timeFormat = main_date.DateTimeFormat.getFormat('SHORT_TIME_FORMAT');
+				const relativeText = main_date.DateTimeFormat.format([['today', toTimeFormat(templates.today, timeFormat)], ['tomorrow', toTimeFormat(templates.tomorrow, timeFormat)], ['', '']], datetime.getValue(), main_date.Timezone.UserTime.getDate()).replaceAll('\\', '');
+				if (relativeText !== '') {
+					return relativeText;
+				}
+				return templates.other.replace('#DATE#', datetime.toDatetimeString({
+					delimiter: ', '
+				}));
+			},
+			// The focused action is replaced on a state change: the focus follows it to the new action,
+			// unless it has already gone outside the block (a background update, a menu action).
+			shouldKeepFocus() {
+				const isFocusRequested = this.isFocusRequested;
+				this.isFocusRequested = false;
+				const activeElement = document.activeElement;
+				const isFocusLost = !activeElement || activeElement === document.body;
+				return this.hasFocusWithin() || isFocusRequested && isFocusLost;
+			},
+			hasFocusWithin() {
+				return Boolean(this.$el?.contains(document.activeElement));
+			},
+			getButtonElement(ref) {
+				return this.$refs[ref]?.button?.getContainer() ?? null;
+			},
+			emitAction(action) {
+				void new Action({
+					type: 'jsEvent',
+					value: action,
+					actionParams: {
+						activityId: this.activityId
+					}
+				}).execute(this);
+			}
+		},
+		template: `
+		<div
+			class="crm-timeline__sync-guest-link"
+			:style="rowStyle"
+			data-testid="crm-timeline-sync-guest-link"
+		>
+			<span class="crm-timeline__text-block --color-base-70">{{ title }}</span>
+			<template v-if="url">
+				<span
+					class="crm-timeline__text-block"
+					:style="urlStyle"
+					:title="url"
+					data-testid="crm-timeline-sync-guest-link-url"
+				>{{ url }}</span>
+				<span
+					v-if="expiresText"
+					class="crm-timeline__text-block --color-base-70"
+					data-testid="crm-timeline-sync-guest-link-expires"
+				>{{ expiresText }}</span>
+				<UiButton
+					ref="copyButton"
+					:text="copyAriaLabel"
+					:leftIcon="Outline.COPY"
+					:size="ButtonSize.EXTRA_SMALL"
+					:style="AirButtonStyle.PLAIN_NO_ACCENT"
+					:dataset="{ testid: 'crm-timeline-sync-guest-link-copy' }"
+					collapsed
+					@click="copyLink"
+				/>
+			</template>
+			<template v-else>
+				<span
+					v-if="isExpired"
+					:id="expiredTextId"
+					class="crm-timeline__text-block --color-base-70"
+					data-testid="crm-timeline-sync-guest-link-expired"
+				>{{ expiredText }}</span>
+				<UiButton
+					ref="getButton"
+					:text="getLinkText"
+					:size="ButtonSize.EXTRA_SMALL"
+					:style="AirButtonStyle.OUTLINE"
+					:loading="isLoading"
+					:dataset="{ testid: 'crm-timeline-sync-guest-link-get' }"
+					@click="getLink"
+				/>
+			</template>
+		</div>
+	`
+	};
+
 	class Sync extends Base {
 		#menu = null;
 		#isLoading = false;
+		#callsGeneration = 0;
+		#isStartingCall = false;
 		#layoutGeneration = 0;
+		#guestLink = null;
+		#guestLinkGeneration = 0;
+		#guestLinkRequest = null;
 		static isItemSupported(item) {
 			return item.getType() === 'Activity:Sync';
+		}
+		getContentBlockComponents(item) {
+			return {
+				SyncGuestLink
+			};
 		}
 		onItemAction(item, actionParams) {
 			const {
@@ -11464,18 +12275,149 @@ this.BX.Crm = this.BX.Crm || {};
 			if (actionType !== 'jsEvent' || !main_core.Type.isPlainObject(actionData)) {
 				return;
 			}
-			if (action === 'Activity:Sync:OpenChat') {
-				this.#openChat(actionData.dialogId);
-			} else if (action === 'Activity:Sync:ShowCalls') {
-				this.#showCalls(item, main_core.Text.toInteger(actionData.activityId), actionData.dialogId);
+			switch (action) {
+				case 'Activity:Sync:OpenChat':
+					this.#openChat(actionData.dialogId);
+					break;
+				case 'Activity:Sync:StartCall':
+					this.#startCall(actionData.dialogId, main_core.Text.toInteger(actionData.invitePeriod));
+					break;
+				case 'Activity:Sync:ShowCalls':
+					this.#showCalls(item, main_core.Text.toInteger(actionData.activityId), actionData.dialogId);
+					break;
+				case SyncGuestLinkAction.GET:
+					void this.#requestGuestLink(item, main_core.Text.toInteger(actionData.activityId));
+					break;
+				case SyncGuestLinkAction.COPY:
+					this.#copyGuestLink(item, main_core.Text.toInteger(actionData.activityId));
+					break;
 			}
+		}
+		onAfterItemLayout(item, options) {
+			super.onAfterItemLayout(item, options);
+			this.#loadGuestLink(item);
+		}
+		onAfterItemRefreshLayout(item) {
+			super.onAfterItemRefreshLayout(item);
+			this.#resetGuestLink();
+			this.#getGuestLinkBlock(item)?.reset();
+			this.#loadGuestLink(item);
+			this.#resetCalls();
 		}
 		onBeforeItemClearLayout(item) {
 			super.onBeforeItemClearLayout(item);
 			this.#menu?.destroy();
 			this.#menu = null;
 			this.#isLoading = false;
+			this.#isStartingCall = false;
 			this.#layoutGeneration++;
+			this.#resetGuestLink();
+			this.#resetCalls();
+		}
+		#resetCalls() {
+			this.#callsGeneration++;
+		}
+		#resetGuestLink() {
+			this.#guestLink = null;
+			this.#guestLinkRequest = null;
+			this.#guestLinkGeneration++;
+		}
+
+		// The block is drawn for the author of an open Sync only: the card shows the link at once, as a Zoom card does.
+		// A failure is not told here: the block offers the get action, and a click on it tells the error.
+		#loadGuestLink(item) {
+			const block = this.#getGuestLinkBlock(item);
+			if (block) {
+				void this.#requestGuestLink(item, main_core.Text.toInteger(block.activityId), {
+					silent: true
+				});
+			}
+		}
+		#getGuestLinkBlock(item) {
+			return item.getLayoutContentBlockById('syncGroupOfBlocks')?.getBlockById('guestLink') ?? null;
+		}
+		#copyGuestLink(item, activityId) {
+			if (activityId <= 0) {
+				return;
+			}
+			if (this.#guestLink) {
+				if (this.#isGuestLinkActive(this.#guestLink)) {
+					// Copied right in the click: the browser lets a page write to the clipboard only then.
+					this.#copyToClipboard(item, this.#guestLink);
+				} else {
+					this.#guestLink = null;
+					this.#getGuestLinkBlock(item)?.showExpired();
+				}
+				return;
+			}
+			void this.#requestGuestLink(item, activityId).then(guestLink => {
+				if (guestLink) {
+					this.#copyToClipboard(item, guestLink);
+				}
+			});
+		}
+		#requestGuestLink(item, activityId, options = {}) {
+			if (activityId <= 0) {
+				return Promise.resolve(null);
+			}
+			if (this.#guestLinkRequest) {
+				return this.#guestLinkRequest;
+			}
+			const generation = this.#guestLinkGeneration;
+			this.#getGuestLinkBlock(item)?.setLoading(true);
+			this.#guestLinkRequest = main_core.ajax.runAction('crm.activity.sync.getGuestLink', {
+				data: {
+					activityId
+				}
+			}).then(response => {
+				if (generation !== this.#guestLinkGeneration) {
+					return null;
+				}
+				this.#guestLinkRequest = null;
+				const url = response?.data?.url;
+				if (!main_core.Type.isStringFilled(url)) {
+					this.#getGuestLinkBlock(item)?.setLoading(false);
+					return null;
+				}
+				const expiresAt = response.data.expiresAt;
+				this.#guestLink = {
+					url,
+					expiresAt: main_core.Type.isStringFilled(expiresAt) ? expiresAt : null
+				};
+				this.#getGuestLinkBlock(item)?.showLink(this.#guestLink.url, this.#guestLink.expiresAt);
+				return this.#guestLink;
+			}, response => {
+				if (generation !== this.#guestLinkGeneration) {
+					return null;
+				}
+				this.#guestLinkRequest = null;
+				this.#getGuestLinkBlock(item)?.setLoading(false);
+				if (options.silent !== true) {
+					ui_notification.UI.Notification.Center.notify({
+						content: main_core.Text.encode(response?.errors?.[0]?.message ?? ''),
+						autoHideDelay: 5000
+					});
+				}
+				return null;
+			});
+			return this.#guestLinkRequest;
+		}
+		#isGuestLinkActive(guestLink) {
+			return guestLink.expiresAt === null || Date.now() < Date.parse(guestLink.expiresAt);
+		}
+		#copyToClipboard(item, guestLink) {
+			if (BX.clipboard.copy(guestLink.url)) {
+				const copiedText = this.#getGuestLinkBlock(item)?.getCopiedText(guestLink.expiresAt) ?? '';
+				ui_notification.UI.Notification.Center.notify({
+					content: main_core.Type.isStringFilled(copiedText) ? main_core.Text.encode(copiedText) : main_core.Loc.getMessage('CRM_COMMON_ACTION_COPY_TO_CLIPBOARD_SUCCESS'),
+					autoHideDelay: 2000
+				});
+				return;
+			}
+			ui_notification.UI.Notification.Center.notify({
+				content: main_core.Text.encode(this.#getGuestLinkBlock(item)?.copyErrorText ?? ''),
+				autoHideDelay: 5000
+			});
 		}
 		#openChat(dialogId) {
 			if (!main_core.Type.isStringFilled(dialogId)) {
@@ -11487,12 +12429,43 @@ this.BX.Crm = this.BX.Crm || {};
 				console.error('Error loading "im.public.iframe":', exception);
 			});
 		}
+		#startCall(dialogId, invitePeriod) {
+			if (!main_core.Type.isStringFilled(dialogId) || this.#isStartingCall) {
+				return;
+			}
+			this.#isStartingCall = true;
+			const layoutGeneration = this.#layoutGeneration;
+			main_core.Runtime.loadExtension('im.public.iframe').then(exports => {
+				if (layoutGeneration !== this.#layoutGeneration) {
+					return null;
+				}
+				return exports.Messenger.startVideoCall(dialogId, true, {
+					invitePeriod
+				});
+			}).then(() => {
+				if (layoutGeneration === this.#layoutGeneration) {
+					this.#isStartingCall = false;
+				}
+			}).catch(exception => {
+				if (layoutGeneration !== this.#layoutGeneration) {
+					return;
+				}
+				this.#isStartingCall = false;
+				console.error('Error starting a call of the sync:', exception);
+				ui_notification.UI.Notification.Center.notify({
+					content: main_core.Loc.getMessage('CRM_COMMON_ERROR_GENERAL'),
+					autoHideDelay: 5000
+				});
+			});
+		}
 		#showCalls(item, activityId, dialogId) {
 			if (activityId <= 0 || this.#isLoading) {
 				return;
 			}
+			const menu = this.#openCallsMenu(item, activityId, buildCallsLoadingItems());
 			this.#isLoading = true;
 			const layoutGeneration = this.#layoutGeneration;
+			const callsGeneration = this.#callsGeneration;
 
 			// eslint-disable-next-line promise/catch-or-return
 			main_core.ajax.runAction('crm.activity.sync.listCalls', {
@@ -11504,44 +12477,108 @@ this.BX.Crm = this.BX.Crm || {};
 					return;
 				}
 				this.#isLoading = false;
-				this.#openCallsMenu(item, activityId, dialogId, response.data);
+				if (callsGeneration !== this.#callsGeneration) {
+					return;
+				}
+				if (menu && menu === this.#menu && menu.getPopup()?.isShown()) {
+					menu.updateItems(this.#buildCallsItems(response.data, dialogId));
+					// The card may have changed under the open menu meanwhile, as the guest link came.
+					menu.adjustPositionTree();
+				}
 			}, response => {
 				if (layoutGeneration !== this.#layoutGeneration) {
 					return;
 				}
 				this.#isLoading = false;
+				if (callsGeneration !== this.#callsGeneration) {
+					return;
+				}
+				if (menu && menu === this.#menu) {
+					this.#menu.destroy();
+					this.#menu = null;
+				}
 				ui_notification.UI.Notification.Center.notify({
 					content: main_core.Text.encode(response?.errors?.[0]?.message ?? ''),
 					autoHideDelay: 5000
 				});
 			});
 		}
-		#openCallsMenu(item, activityId, dialogId, data) {
-			const container = item.getLayoutContentBlockById('syncGroupOfBlocks')?.getBlockById('callsActionBar')?.getContainer();
+		#openCallsMenu(item, activityId, items) {
+			const container = item.getLayoutContentBlockById('callsActionBar')?.getContainer();
 			const bindElement = container?.querySelector('.crm-timeline__action-bar-item .ui-chip');
 			if (!bindElement) {
-				return;
+				return null;
 			}
 			this.#menu?.destroy();
 			this.#menu = new ui_system_menu.Menu({
 				id: `crm-timeline-activity-sync-calls-${activityId}-${main_core.Text.getRandom()}`,
 				bindElement,
 				autoHide: true,
-				items: buildCallsMenuItems(data, {
-					openCall: detailUrl => {
-						void crm_router.Router.openSlider(detailUrl);
-						this.#menu?.close();
-					},
-					openChat: () => this.#openChat(dialogId)
-				})
+				items
 			});
 			this.#menu.show();
+			return this.#menu;
+		}
+		#buildCallsItems(data, dialogId) {
+			return buildCallsMenuItems(data, {
+				openCall: detailUrl => {
+					void crm_router.Router.openSlider(detailUrl);
+					this.#menu?.close();
+				},
+				openChat: () => this.#openChat(dialogId)
+			});
 		}
 	}
 
 	class Task extends Base {
+		#linkWrapper = null;
+		#linkHandler = null;
+		#trackedSliders = new WeakSet();
+		#closeChecks = new Map();
 		static isItemSupported(item) {
 			return item.getType() === 'Activity:TasksTask' || item.getType() === 'TasksTaskCreation' || item.getType() === 'TasksTaskModification' || item.getType() === 'Activity:TasksTaskComment';
+		}
+		onAfterItemLayout(item) {
+			this.onBeforeItemClearLayout(item);
+			this.#linkWrapper = item.getWrapper();
+			this.#linkHandler = event => this.#trackTitleSlider(item, event);
+			main_core.Event.bind(this.#linkWrapper, 'click', this.#linkHandler);
+		}
+		onBeforeItemClearLayout() {
+			if (this.#linkWrapper && this.#linkHandler) {
+				main_core.Event.unbind(this.#linkWrapper, 'click', this.#linkHandler);
+			}
+			this.#linkWrapper = null;
+			this.#linkHandler = null;
+		}
+		#trackTitleSlider(item, event) {
+			if (!event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !main_core.Type.isElementNode(event.target)) {
+				return;
+			}
+			const layout = item.getLayout().asPlainObject();
+			const titleAction = layout?.body?.blocks?.Title?.properties?.contentBlock?.properties?.action;
+			const openAction = layout?.footer?.buttons?.Open?.action;
+			const taskId = openAction?.actionParams?.taskId;
+			const path = titleAction?.value;
+			if (titleAction?.type !== 'redirect' || !main_core.Type.isStringFilled(path) || openAction?.type !== 'jsEvent' || openAction.value !== 'Task:View' || Number(path.match(/\/tasks\/task\/(?:view|edit)\/([1-9]\d*)\//)?.[1]) !== Number(taskId)) {
+				return;
+			}
+			const link = event.target.closest('a');
+			if (!link || !this.#linkWrapper.contains(link) || link.getAttribute('href') !== path || link.getAttribute('target') && link.getAttribute('target') !== '_self') {
+				return;
+			}
+
+			// SidePanel autobinding opens the slider in the document capture phase.
+			const slider = BX.SidePanel.Instance.getSlider(path);
+			const check = this.#getCloseHandler(item, taskId);
+			if (!slider?.isOpen() || !check || this.#trackedSliders.has(slider)) {
+				return;
+			}
+			this.#trackedSliders.add(slider);
+			main_core.Page.getRootWindow().BX.Event.EventEmitter.subscribeOnce(slider, 'SidePanel.Slider:onCloseComplete', () => {
+				this.#trackedSliders.delete(slider);
+				void check();
+			});
 		}
 		onItemAction(item, actionParams) {
 			const {
@@ -11568,10 +12605,10 @@ this.BX.Crm = this.BX.Crm || {};
 					this.changeDeadline(item, actionData);
 					break;
 				case 'Task:View':
-					this.view(actionData);
+					this.view(actionData, item);
 					break;
 				case 'Task:Edit':
-					this.edit(actionData);
+					this.edit(actionData, item);
 					break;
 				case 'Task:Delete':
 					this.delete(item, actionData);
@@ -11623,27 +12660,166 @@ this.BX.Crm = this.BX.Crm || {};
 				}
 			});
 		}
-		view(actionData) {
+		view(actionData, item = null) {
 			if (!actionData.path) {
 				return;
 			}
+			const onCloseComplete = this.#getCloseHandler(item, actionData.taskId);
 			BX.SidePanel.Instance.open(actionData.path, {
-				cacheable: false
+				cacheable: false,
+				...(onCloseComplete ? {
+					events: {
+						onCloseComplete
+					}
+				} : {})
 			});
 		}
-		edit(actionData) {
-			if (!actionData.path) {
-				return;
+		edit(actionData, item = null) {
+			this.view(actionData, item);
+		}
+		#getCloseHandler(item, taskId) {
+			if (!item || item.getType() !== 'Activity:TasksTask' || !item.isScheduled() || !main_core.Type.isInteger(Number(taskId)) || Number(taskId) <= 0) {
+				return null;
 			}
-			BX.SidePanel.Instance.open(actionData.path, {
-				cacheable: false
-			});
+			const activityId = item.getId();
+			const ownerTypeId = item.getOwnerTypeId();
+			const ownerId = item.getOwnerId();
+			if (!main_core.Type.isString(activityId) || !/^ACTIVITY_[1-9]\d*$/.test(activityId) || !main_core.Type.isInteger(ownerTypeId) || !BX.CrmEntityType.isDefined(ownerTypeId) || !main_core.Type.isInteger(ownerId) || ownerId <= 0) {
+				return null;
+			}
+			const rootWindow = main_core.Page.getRootWindow();
+			const rootBx = rootWindow.BX;
+			const notify = this.#getOwnerUpdateHandler(ownerTypeId, ownerId);
+			if (!main_core.Type.isFunction(rootBx?.ajax?.runAction) || !notify) {
+				return null;
+			}
+			const load = rootBx.ajax.runAction.bind(rootBx.ajax);
+			const retryDelays = [250, 500, 1000, 2000, 4000];
+			let attempt = 0;
+			let checked = false;
+			let cancelled = false;
+			let timer = null;
+			let taskSynchronizationRequired = null;
+			this.#closeChecks.get(activityId)?.();
+			const cleanup = () => {
+				cancelled = true;
+				rootWindow.clearTimeout(timer);
+				if (this.#closeChecks.get(activityId) === cleanup) {
+					this.#closeChecks.delete(activityId);
+				}
+			};
+			const scheduleRetry = shouldRetry => {
+				if (cancelled || !shouldRetry || attempt >= retryDelays.length) {
+					cleanup();
+					return null;
+				}
+				timer = rootWindow.setTimeout(check, retryDelays[attempt++]);
+				return null;
+			};
+			const checkTask = () => {
+				if (taskSynchronizationRequired !== null) {
+					return scheduleRetry(taskSynchronizationRequired);
+				}
+				return load('tasks.task.list', {
+					data: {
+						filter: {
+							ID: Number(taskId)
+						},
+						select: ['ID', 'STATUS'],
+						__calculateTotalCount: false
+					}
+				}).then(response => {
+					taskSynchronizationRequired = this.#requiresTaskSynchronization(response, taskId);
+					return scheduleRetry(taskSynchronizationRequired);
+				});
+			};
+			const check = () => {
+				return load('crm.timeline.item.load', {
+					data: {
+						ownerTypeId,
+						ownerId,
+						activityIds: [activityId]
+					}
+				}).then(response => {
+					if (cancelled || response?.status !== 'success' || response.errors && (!rootBx.Type.isArray(response.errors) || response.errors.length > 0) || !rootBx.Type.isArray(response.data) && !rootBx.Type.isPlainObject(response.data)) {
+						cleanup();
+						return null;
+					}
+					const itemIdPattern = /^(ACTIVITY|WAIT)_[1-9]\d*$/;
+					const items = Object.entries(response.data);
+					if (items.some(([id, entry]) => !rootBx.Type.isPlainObject(entry) || !itemIdPattern.test(id) && (!rootBx.Type.isString(entry.id) || !itemIdPattern.test(entry.id)))) {
+						cleanup();
+						return null;
+					}
+					if (items.some(([id, entry]) => id === activityId || entry.id === activityId)) {
+						return checkTask();
+					}
+					notify();
+					cleanup();
+					return null;
+				}).catch(cleanup);
+			};
+			return () => {
+				if (checked || cancelled) {
+					return null;
+				}
+				checked = true;
+				this.#closeChecks.set(activityId, cleanup);
+				return check();
+			};
+		}
+		#requiresTaskSynchronization(response, taskId) {
+			const tasks = response?.data?.tasks;
+			if (response?.status !== 'success' || !main_core.Type.isArray(tasks) || response.errors && (!main_core.Type.isArray(response.errors) || response.errors.length > 0)) {
+				return false;
+			}
+			return tasks.length === 0 || tasks.length === 1 && Number(tasks[0]?.id) === Number(taskId) && [4, 5].includes(Number(tasks[0]?.status));
+		}
+		#getOwnerUpdateHandler(ownerTypeId, ownerId) {
+			if (!main_core.Type.isInteger(ownerTypeId) || !BX.CrmEntityType.isDefined(ownerTypeId) || !main_core.Type.isInteger(ownerId) || ownerId <= 0) {
+				return null;
+			}
+			const rootWindow = main_core.Page.getRootWindow();
+			const rootBx = rootWindow.BX;
+			const entityEvent = rootBx?.Crm?.EntityEvent;
+			if (!main_core.Type.isFunction(entityEvent?.fireUpdate) || !main_core.Type.isFunction(rootBx?.localStorage?.get) || !main_core.Type.isFunction(rootBx?.onCustomEvent)) {
+				return null;
+			}
+			const eventName = entityEvent.names.update;
+			const updateSource = entityEvent.updateSources.activity;
+			const sliderUrl = BX.SidePanel?.Instance?.getSliderByWindow?.(window)?.getUrl();
+			return () => {
+				const currentUpdate = rootBx.localStorage.get(eventName);
+				entityEvent.fireUpdate(ownerTypeId, ownerId, '', {
+					updateSource,
+					...(sliderUrl ? {
+						sliderUrl
+					} : {})
+				});
+				const update = rootBx.localStorage.get(eventName);
+				if (rootBx.Type.isPlainObject(update) && update.notificationId && update.notificationId !== currentUpdate?.notificationId) {
+					const localUpdate = {
+						...update
+					};
+					if (sliderUrl && !rootBx.SidePanel?.Instance?.getSlider(sliderUrl)) {
+						delete localUpdate.sliderUrl;
+					}
+					rootBx.onCustomEvent(rootWindow, 'onLocalStorageSet', [{
+						key: eventName,
+						value: localUpdate,
+						oldValue: currentUpdate
+					}]);
+				}
+			};
 		}
 		delete(item, actionData) {
 			if (!actionData.taskId) {
 				return;
 			}
 			const entityTypeName = this.#getEntityTypeName(item);
+			const notify = this.#getOwnerUpdateHandler(item.getOwnerTypeId(), item.getOwnerId());
+			const rootBx = main_core.Page.getRootWindow().BX;
+			const taskAjax = main_core.Type.isFunction(rootBx?.ajax?.runAction) ? rootBx.ajax : main_core.ajax;
 
 			// eslint-disable-next-line @bitrix24/bitrix24-rules/no-native-dialogs
 			crm_timeline_dialog.confirm({
@@ -11651,7 +12827,7 @@ this.BX.Crm = this.BX.Crm || {};
 				preset: 'YES_NO',
 				destructive: true,
 				onConfirm: () => {
-					return main_core.ajax.runAction('tasks.V2.Task.delete', {
+					return taskAjax.runAction('tasks.V2.Task.delete', {
 						json: {
 							taskId: actionData.taskId
 						},
@@ -11664,11 +12840,21 @@ this.BX.Crm = this.BX.Crm || {};
 							c_sub_section: entityTypeName,
 							c_element: 'context_menu'
 						}
+					}).then(response => {
+						if (response?.status === 'success' && (!response.errors || main_core.Type.isArray(response.errors) && response.errors.length === 0)) {
+							try {
+								notify?.();
+							} catch (error) {
+								console.error(error);
+							}
+						}
+						return response;
 					}).catch(error => {
 						ui_notification.UI.Notification.Center.notify({
-							content: error.errors[0].message ?? 'Error',
+							content: error?.errors?.[0]?.message ?? 'Error',
 							autoHideDelay: 3000
 						});
+						throw error;
 					});
 				}
 			});
@@ -11911,6 +13097,12 @@ this.BX.Crm = this.BX.Crm || {};
 			};
 			main_core.ajax.runAction('crm.activity.todo.updateResponsibleUser', {
 				data
+			}).then(() => {
+				if (main_core.Type.isInteger(ownerTypeId) && ownerTypeId > 0 && main_core.Type.isInteger(ownerId) && ownerId > 0) {
+					BX.Crm.EntityEvent.fireUpdate(ownerTypeId, ownerId, '', {
+						updateSource: BX.Crm.EntityEvent.updateSources.activity
+					});
+				}
 			}).catch(response => {
 				ui_notification.UI.Notification.Center.notify({
 					content: response.errors[0].message,
@@ -11983,6 +13175,7 @@ this.BX.Crm = this.BX.Crm || {};
 	}
 
 	class WhatsApp extends Base {
+		#isResendInProgress = false;
 		getDeleteActionMethod() {
 			return 'crm.timeline.activity.delete';
 		}
@@ -12000,56 +13193,93 @@ this.BX.Crm = this.BX.Crm || {};
 			const {
 				action,
 				actionType,
-				actionData
+				actionData,
+				animationCallbacks
 			} = actionParams;
 			if (actionType !== 'jsEvent') {
 				return;
 			}
 			if (action === 'Activity:Whatsapp:Resend' && main_core.Type.isPlainObject(actionData.params)) {
-				void this.#resendWhatsApp(actionData.params);
+				void this.#resendWhatsApp(actionData.params, animationCallbacks);
 			}
 		}
-		async #resendWhatsApp(params) {
-			const messageParams = {
-				backend: {
-					senderCode: params.senderCode,
-					id: params.senderId
-				},
-				fromId: params.from,
-				client: params.client,
-				template: params.template
-			};
-			if (await tryToResendWithMessage(messageParams)) {
+		async #resendWhatsApp(params, animationCallbacks) {
+			if (this.#isResendInProgress) {
 				return;
 			}
-			const menuBar = BX.Crm?.Timeline?.MenuBar?.getDefault();
-			if (!menuBar) {
-				throw new Error('"BX.Crm?.Timeline.MenuBar" component not found');
+			this.#isResendInProgress = true;
+			try {
+				const messageItem = BX.Crm?.Timeline?.MenuBar?.getDefault()?.getItemById('message');
+				const template = messageItem ? await this.#loadResendTemplate(params, animationCallbacks) : undefined;
+				const messageParams = {
+					backend: {
+						senderCode: params.senderCode,
+						id: params.senderId
+					},
+					fromId: params.from,
+					client: params.client,
+					template
+				};
+				if (await tryToResendWithMessage(messageParams)) {
+					return;
+				}
+				const menuBar = BX.Crm?.Timeline?.MenuBar?.getDefault();
+				if (!menuBar) {
+					throw new Error('"BX.Crm?.Timeline.MenuBar" component not found');
+				}
+				const whatsAppItem = menuBar.getItemById('whatsapp');
+				if (!whatsAppItem) {
+					throw new Error('"BX.Crm.Timeline.MenuBar.WhatsApp" component not found');
+				}
+				const goToEditor = () => {
+					menuBar.scrollIntoView();
+					menuBar.setActiveItemById('whatsapp');
+					whatsAppItem.tryToResend(template, params.from, params.client);
+				};
+				const templateId = template?.ORIGINAL_ID;
+				const filledPlaceholders = template?.FILLED_PLACEHOLDERS ?? [];
+				const currentTemplateId = whatsAppItem.getTemplate()?.ORIGINAL_ID;
+				const currentFilledPlaceholders = whatsAppItem.getTemplate()?.FILLED_PLACEHOLDERS ?? [];
+				if (main_core.Type.isNumber(templateId) && templateId > 0 && main_core.Type.isNumber(currentTemplateId) && currentTemplateId > 0 && (templateId !== currentTemplateId || JSON.stringify(filledPlaceholders) !== JSON.stringify(currentFilledPlaceholders))) {
+					// eslint-disable-next-line @bitrix24/bitrix24-rules/no-native-dialogs
+					crm_timeline_dialog.confirm({
+						title: main_core.Loc.getMessage('CRM_TIMELINE_ITEM_ACTIVITY_WHATSAPP_RESEND_CONFIRM_DIALOG_TITLE'),
+						content: main_core.Tag.render`<div>${main_core.Text.encode(main_core.Loc.getMessage('CRM_TIMELINE_ITEM_ACTIVITY_WHATSAPP_RESEND_CONFIRM_DIALOG_MESSAGE'))}</div>`,
+						preset: 'OK_CANCEL',
+						confirmText: main_core.Loc.getMessage('CRM_TIMELINE_ITEM_ACTIVITY_SMS_RESEND_CONFIRM_DIALOG_OK_BTN'),
+						onConfirm: () => goToEditor()
+					});
+				} else {
+					goToEditor();
+				}
+			} finally {
+				this.#isResendInProgress = false;
 			}
-			const whatsAppItem = menuBar.getItemById('whatsapp');
-			if (!whatsAppItem) {
-				throw new Error('"BX.Crm.Timeline.MenuBar.WhatsApp" component not found');
-			}
-			const goToEditor = () => {
-				menuBar.scrollIntoView();
-				menuBar.setActiveItemById('whatsapp');
-				whatsAppItem.tryToResend(params.template, params.from, params.client);
-			};
-			const templateId = params.template?.ORIGINAL_ID;
-			const filledPlaceholders = params.template?.FILLED_PLACEHOLDERS ?? [];
-			const currentTemplateId = whatsAppItem.getTemplate()?.ORIGINAL_ID;
-			const currentFilledPlaceholders = whatsAppItem.getTemplate()?.FILLED_PLACEHOLDERS ?? [];
-			if (main_core.Type.isNumber(templateId) && templateId > 0 && main_core.Type.isNumber(currentTemplateId) && currentTemplateId > 0 && (templateId !== currentTemplateId || JSON.stringify(filledPlaceholders) !== JSON.stringify(currentFilledPlaceholders))) {
-				// eslint-disable-next-line @bitrix24/bitrix24-rules/no-native-dialogs
-				crm_timeline_dialog.confirm({
-					title: main_core.Loc.getMessage('CRM_TIMELINE_ITEM_ACTIVITY_WHATSAPP_RESEND_CONFIRM_DIALOG_TITLE'),
-					content: main_core.Tag.render`<div>${main_core.Text.encode(main_core.Loc.getMessage('CRM_TIMELINE_ITEM_ACTIVITY_WHATSAPP_RESEND_CONFIRM_DIALOG_MESSAGE'))}</div>`,
-					preset: 'OK_CANCEL',
-					confirmText: main_core.Loc.getMessage('CRM_TIMELINE_ITEM_ACTIVITY_SMS_RESEND_CONFIRM_DIALOG_OK_BTN'),
-					onConfirm: () => goToEditor()
+		}
+		async #loadResendTemplate(params, animationCallbacks) {
+			try {
+				animationCallbacks?.onStart?.();
+				const {
+					activityId,
+					ownerTypeId,
+					ownerId
+				} = params;
+				const response = await main_core.ajax.runAction('crm.activity.sms.getResendTemplate', {
+					data: {
+						activityId,
+						ownerTypeId,
+						ownerId
+					}
 				});
-			} else {
-				goToEditor();
+				if (response?.status === 'error' || response?.errors?.length > 0) {
+					return undefined;
+				}
+				const template = response?.data?.template;
+				return main_core.Type.isPlainObject(template) ? template : undefined;
+			} catch {
+				return undefined;
+			} finally {
+				animationCallbacks?.onStop?.();
 			}
 		}
 		static isItemSupported(item) {
@@ -12152,6 +13382,7 @@ this.BX.Crm = this.BX.Crm || {};
 	ControllerManager.registerController(WaitListItem);
 	ControllerManager.registerController(RepeatSale);
 	ControllerManager.registerController(EntityExclusion);
+	ControllerManager.registerController(StaffTrackVisit);
 
 	exports.Action = Action;
 	exports.BaseController = Base;
@@ -12159,7 +13390,8 @@ this.BX.Crm = this.BX.Crm || {};
 	exports.ControllerManager = ControllerManager;
 	exports.Item = Item;
 	exports.ItemAction = Action;
+	exports.ORIGIN_ACTIVITY_EVENT = ORIGIN_ACTIVITY_EVENT;
 	exports.StreamType = StreamType;
 
-})(this.BX.Crm.Timeline = this.BX.Crm.Timeline || {}, BX.Crm.Timeline, BX, BX.Vue3, BX, BX.UI.IconSet, BX.Main, BX, BX.UI.Analytics, BX.UI.Notification, BX.UI, BX.UI.System, BX.UI, BX.Vue3.Directives, BX.Main, BX.UI.IconSet, BX.Vue3.Components, BX.Crm.Field, BX.Event, window, BX.UI.System.Label, BX.UI, BX.Crm.Timeline, BX.Crm, BX.UI.EntitySelector, BX, BX.UI, window, window, BX.SidePanel, BX.Calendar.Sharing, BX.Calendar, BX.UI.Feedback, BX.Crm.AI, BX.AI, BX.Crm.AI, BX.UI.Accessibility, BX.UI.System.Chip.Vue, BX.Location.Core, BX.Location.Widget, BX.UI.System.Typography.Vue, BX.Crm.Timeline.Editors, BX.UI.System.Skeleton.Vue, BX.UI.BBCode.Formatter, BX.UI.TextEditor, BX.UI, BX, BX.Crm.Integration.Analytics, BX.UI, BX.UI, BX.Crm.Activity, BX.UI.Icons.Generator, BX.Crm, window, window, BX.Crm.Field, BX.Currency, BX.UI, BX.Crm.Field, BX.Bizproc, BX.UI, BX, BX, BX.UI.System, BX.Crm, BX);
+})(this.BX.Crm.Timeline = this.BX.Crm.Timeline || {}, BX.Crm.Timeline, BX, BX.Vue3, BX, BX.UI.IconSet, BX.Main, BX, BX.UI.Analytics, BX.UI.Notification, BX.UI, BX.UI.System, BX.UI, BX.Vue3.Directives, BX.Main, BX.UI.IconSet, BX.Vue3.Components, BX.Crm.Field, BX.Event, window, BX.UI.System.Label, BX.UI, BX.Crm.Timeline, BX.Crm, BX.UI.EntitySelector, BX, BX.UI, window, window, BX.SidePanel, BX.Calendar.Sharing, BX.Calendar, BX.UI.Feedback, BX.Crm.AI, BX.AI, BX.Crm.AI, BX.Crm.AI, BX.UI.Accessibility, BX.UI.System.Chip.Vue, BX.Location.Core, BX.Location.Widget, BX.UI.System.Typography.Vue, BX.Crm.Timeline.Editors, BX.UI.System.Skeleton.Vue, BX.UI.BBCode.Formatter, BX.UI.TextEditor, BX.UI, BX, BX.Crm.Integration.Analytics, BX.UI, BX.UI, BX.Crm.Activity, BX.UI.Icons.Generator, BX.Crm, window, window, BX.Crm.Field, BX.Currency, BX.UI, BX.Crm.Field, BX.Bizproc, BX.UI, BX, BX, BX.UI.System, BX.Crm, BX);
 //# sourceMappingURL=index.bundle.js.map

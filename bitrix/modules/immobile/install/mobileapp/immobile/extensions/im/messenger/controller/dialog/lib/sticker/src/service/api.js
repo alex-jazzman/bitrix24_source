@@ -5,7 +5,7 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/service/api', (require
 	const { Type } = require('type');
 	const { RestMethod } = require('im/messenger/const');
 	const { createPromiseWithResolvers } = require('im/messenger/lib/utils');
-	const { runAction } = require('im/messenger/lib/rest');
+	const { runAction, runActionWithResponse } = require('im/messenger/lib/rest');
 
 	/**
 	 * @class StickerApiService
@@ -60,14 +60,18 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/service/api', (require
 			return runAction(RestMethod.imV2StickerRecentDeleteAll, { data: {} });
 		}
 
-		async createPack(title, fileIds, packType = 'custom')
+		/**
+		 * @param {string} title
+		 * @param {Array<StickerUploadItem>} items
+		 * @param {StickerPackType} [packType]
+		 * @return {Promise<StickerUploadOutcome>}
+		 */
+		async createPack(title, items, packType = 'custom')
 		{
-			return runAction(RestMethod.imV2StickerPackAdd, {
-				data: {
-					name: title,
-					type: packType,
-					uuids: fileIds,
-				},
+			return this.#sendItems(RestMethod.imV2StickerPackAdd, {
+				name: title,
+				type: packType,
+				items,
 			});
 		}
 
@@ -129,18 +133,6 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/service/api', (require
 				});
 			}
 
-			if (!Type.isNil(changedFields.addedStickers))
-			{
-				requestData.push({
-					method: RestMethod.imV2StickerAdd,
-					params: {
-						packId: pack.id,
-						packType: pack.type,
-						uuids: changedFields.addedStickers,
-					},
-				});
-			}
-
 			if (!Type.isNil(changedFields.deletedStickers))
 			{
 				requestData.push({
@@ -178,24 +170,18 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/service/api', (require
 						};
 					}
 
-					if (ajaxResult.query.method === RestMethod.imV2StickerAdd)
-					{
-						data.addStickers = {
-							error: ajaxResult.error(),
-							data: {
-								stickers: ajaxResult.data().stickers,
-							},
-						};
-					}
-
 					if (ajaxResult.query.method === RestMethod.imV2StickerDelete)
 					{
+						const error = ajaxResult.error();
+
 						data.deleteStickers = {
-							error: ajaxResult.error(),
+							error,
 							data: {
 								packId: pack.id,
 								packType: pack.type,
-								ids: changedFields.deletedStickers,
+								// the removal answers with the stickers it did take, and a refused
+								// one took none of them: the pack still holds every one it was asked about
+								ids: Type.isNil(error) ? changedFields.deletedStickers : [],
 							},
 						};
 					}
@@ -207,11 +193,52 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/service/api', (require
 			return promise;
 		}
 
-		async addStickers(packId, packType, fileIds)
+		/**
+		 * @param {StickerPackId} packId
+		 * @param {StickerPackType} packType
+		 * @param {Array<StickerUploadItem>} items
+		 * @return {Promise<StickerUploadOutcome>}
+		 */
+		async addStickers(packId, packType, items)
 		{
-			return runAction(RestMethod.imV2StickerAdd, {
-				data: { uuids: fileIds, packId, packType },
-			});
+			return this.#sendItems(RestMethod.imV2StickerAdd, { items, packId, packType });
+		}
+
+		/**
+		 * Uploads are judged file by file, so the answer can carry the pack and the refusals at
+		 * once - and the transport brings such an answer rejected. The data the server did accept
+		 * is kept either way, and every refusal goes to the caller.
+		 *
+		 * Only an answer that did judge the files is read as one: it names its verdicts, and a
+		 * request that never reached a verdict - a broken connection, an exception, an answer of an
+		 * unforeseen shape - names none. Such a failure stays a failure and is passed on to the
+		 * caller, because an outcome carrying neither a pack nor a single reason leaves the form
+		 * with nothing to show for a save that did not happen.
+		 *
+		 * The items are kept out of the device log: every one of them carries the signed upload
+		 * tokens of a file and of its frame.
+		 *
+		 * @param {string} action
+		 * @param {object} data
+		 * @return {Promise<StickerUploadOutcome>}
+		 */
+		async #sendItems(action, data)
+		{
+			const response = await runActionWithResponse(action, { data }, { maskDataKeysInLog: ['items'] })
+				.catch((refusedResponse) => {
+					if (!Type.isArrayFilled(refusedResponse?.errors))
+					{
+						throw refusedResponse;
+					}
+
+					return refusedResponse;
+				})
+			;
+
+			return {
+				data: response?.data ?? null,
+				refusals: response?.errors ?? [],
+			};
 		}
 	}
 

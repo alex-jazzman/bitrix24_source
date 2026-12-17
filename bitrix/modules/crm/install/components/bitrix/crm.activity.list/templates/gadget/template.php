@@ -4,7 +4,7 @@ global $APPLICATION;
 $APPLICATION->SetAdditionalCSS("/bitrix/themes/.default/crm-gadget.css");
 if(!function_exists('__CrmActivityListRenderGadgetItem'))
 {
-	function __CrmActivityListRenderGadgetItem(&$item, $displayClient, $editorID, $prefix)
+	function __CrmActivityListRenderGadgetItem(&$item, $displayClient, $editorID, $prefix, $concealment = null)
 	{
 		static $ownerDataCache = array();
 
@@ -168,8 +168,21 @@ if(!function_exists('__CrmActivityListRenderGadgetItem'))
 				$comms = CCrmActivity::GetCommunications($item['~ID'], 3);
 			}
 
+			// A client closed to the reader in a record the activity is bound to is a hidden client.
+			$comms = is_array($comms) ? $comms : array();
+			if($concealment !== null)
+			{
+				$comms = $concealment->communicationsOfActivity((int)$item['~ID'], $comms);
+			}
+
 			foreach($comms as &$comm)
 			{
+				if(!empty($comm['IS_HIDDEN']))
+				{
+					$clientHtml = htmlspecialcharsbx($comm['TITLE'] ?? '');
+					break;
+				}
+
 				$commOwnerTypeID = isset($comm['ENTITY_TYPE_ID']) ? intval($comm['ENTITY_TYPE_ID']) : 0;
 				$commOwnerID = isset($comm['ENTITY_ID']) ? intval($comm['ENTITY_ID']) : 0;
 
@@ -229,8 +242,17 @@ $editorID = $lcPrefix !== '' ? "{$lcPrefix}_crm_gadget_activity_editor" : 'crm_g
 $displayClient = $arResult['DISPLAY_CLIENT']
 	&& (empty($arResult['SELECTED_FIELDS']) || in_array('CLIENT', $arResult['SELECTED_FIELDS'], true));
 
+// One reading of the bindings for the page: the client of an activity is cut by the records it is bound to.
+$concealment = \Bitrix\Crm\V2\Internal\Service\Activity\Read\FormActivityConcealment::forHitReader(
+	(int)CCrmSecurityHelper::GetCurrentUserID()
+);
+if($displayClient)
+{
+	$concealment->closedClientTypeIdsOfActivities(array_column($arResult['ITEMS'], '~ID'));
+}
+
 foreach($arResult['ITEMS'] as &$item):
-	__CrmActivityListRenderGadgetItem($item, $displayClient, $editorID, $arResult['PREFIX']);
+	__CrmActivityListRenderGadgetItem($item, $displayClient, $editorID, $arResult['PREFIX'], $concealment);
 endforeach;
 unset($item);
 

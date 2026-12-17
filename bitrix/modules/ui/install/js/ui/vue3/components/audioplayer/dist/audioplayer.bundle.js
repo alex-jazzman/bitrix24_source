@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Vue3 = this.BX.Vue3 || {};
-(function (exports, ui_fonts_opensans, ui_designTokens_air, ui_iconSet_outline, main_polyfill_intersectionobserver, main_core, main_popup, ui_vue3, main_core_events, ui_iconSet_api_core, ui_vue3_components_button) {
+(function (exports, ui_fonts_opensans, ui_designTokens_air, ui_iconSet_outline, main_core, main_popup, ui_vue3, main_core_events, ui_iconSet_api_core, ui_vue3_components_button) {
 	'use strict';
 
 	const TranscriptionState = {
@@ -931,5 +931,5 @@ this.BX.Vue3 = this.BX.Vue3 || {};
 	exports.AudioPlayerState = State;
 	exports.TranscriptionState = TranscriptionState;
 
-})(this.BX.Vue3.Components = this.BX.Vue3.Components || {}, BX, window, window, BX, BX, BX.Main, BX.Vue3, BX.Event, BX.UI.IconSet, BX.Vue3.Components);
+})(this.BX.Vue3.Components = this.BX.Vue3.Components || {}, BX, window, window, BX, BX.Main, BX.Vue3, BX.Event, BX.UI.IconSet, BX.Vue3.Components);
 //# sourceMappingURL=audioplayer.bundle.js.map

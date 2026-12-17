@@ -10,6 +10,32 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true)die();
  * @global CDatabase $DB
  */
 
+use Bitrix\Crm\Export;
+
+$exportMetadata = Export\ListCellMetadata::forLegacy(CCrmOwnerType::Contact);
+$exportHtmlCell = static function (
+	$value,
+	string $fieldName = '',
+	bool $isHeader = false,
+	?Export\FormattedMoneyContext $money = null,
+	bool $formatAsText = false,
+) use ($exportMetadata): string {
+	$formatAsText = $formatAsText || $exportMetadata->isTextColumn($fieldName);
+	$cell = Export\CellPolicy::prepareHtmlCell(
+		(string)$value,
+		$exportMetadata->getKind($fieldName),
+		$money,
+		$isHeader,
+		$formatAsText,
+		true,
+	);
+	$tag = $isHeader ? 'th' : 'td';
+	$class = $cell['textStyle'] ? ' class="crm-export-text"' : '';
+	$style = $cell['textStyle'] ? ' style="mso-number-format:\@"' : '';
+
+	return '<' . $tag . $class . $style . '>' . $cell['value'] . '</' . $tag . '>';
+};
+
 $isStExport = (isset($arResult['STEXPORT_MODE']) && $arResult['STEXPORT_MODE'] === 'Y');
 $isRequisiteMultiline = ($isStExport && isset($arResult['STEXPORT_REQUISITE_MULTILINE'])
 	&& $arResult['STEXPORT_REQUISITE_MULTILINE'] === 'Y');
@@ -40,6 +66,7 @@ else
 	if (!$isStExport || $isStExportFirstPage)
 	{
 		?><meta http-equiv="Content-type" content="text/html;charset=<?echo LANG_CHARSET?>" />
+		<style>.crm-export-text { mso-number-format:"\@"; }</style>
 		<table border="1">
 		<thead>
 			<tr><?
@@ -48,7 +75,7 @@ else
 			{
 				$arHead = isset($arHeaders[$headerID]) ? $arHeaders[$headerID] : null;
 				if($arHead):
-					?><th><?=$arHead['name']?></th><?
+					echo $exportHtmlCell(htmlspecialcharsbx($arHead['name']), '', true);
 				endif;
 			}
 			if ($isRequisiteMultiline)
@@ -57,7 +84,7 @@ else
 				{
 					if (isset($rqHeaders[$rqHeaderId]))
 					{
-						?><th><?=htmlspecialcharsbx($rqHeaders[$rqHeaderId]['name'])?></th><?
+						echo $exportHtmlCell(htmlspecialcharsbx($rqHeaders[$rqHeaderId]['name']), '', true);
 					}
 				}
 			}
@@ -68,6 +95,7 @@ else
 
 	foreach ($arResult['CONTACT'] as $i => &$arContact)
 	{
+		$moneyContexts = $exportMetadata->getMoneyContexts($arContact, $arResult['SELECTED_HEADERS']);
 		?><tr><?
 		foreach($arResult['SELECTED_HEADERS'] as $headerID)
 		{
@@ -119,7 +147,7 @@ else
 						$result = strval($arContact[$headerID]);
 					endif;
 			}
-			?><td><?=$result?></td><?
+			echo $exportHtmlCell($result, $headerID, false, $moneyContexts[$headerID] ?? null);
 		}
 		if ($isRequisiteMultiline)
 		{
@@ -168,7 +196,7 @@ else
 				{
 					foreach ($rqRows[$rowIndex] as $rqValue)
 					{
-						?><td><?= htmlspecialcharsbx($rqValue) ?></td><?
+						echo $exportHtmlCell(htmlspecialcharsbx($rqValue), '', false, null, true);
 					}
 				}
 

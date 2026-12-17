@@ -1,6 +1,6 @@
 import { CloseIconSize } from 'main.popup';
 import { Tooltip } from 'ui.dialogs.tooltip';
-import { CollabEntityType, PromoId } from 'im.v2.const';
+import { CollabEntityType, PromoId, type PromoIdType } from 'im.v2.const';
 import { Feature, FeatureManager } from 'im.v2.lib.feature';
 import { PromoManager } from 'im.v2.lib.promo';
 
@@ -100,7 +100,7 @@ export const EntitiesPanel = {
 				void this.showCollabEntitiesPromo(promoId, promoParams);
 			}
 		},
-		async showCollabEntitiesPromo(promoId: $Values<typeof PromoId>, promoParams: PromoParams): Promise<void>
+		async showCollabEntitiesPromo(promoId: PromoIdType, promoParams: PromoParams): Promise<void>
 		{
 			const tooltip = new Tooltip({
 				bindElement: this.$refs['collab-entities'],

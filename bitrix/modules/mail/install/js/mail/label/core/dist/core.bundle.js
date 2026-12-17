@@ -7,6 +7,7 @@ this.BX.Mail.Label = this.BX.Mail.Label || {};
 
 	class ApiClient {
 		#controller = 'mail.label';
+		#ruleController = 'mail.labelrule';
 		async list(mailboxId = null) {
 			const config = {
 				method: 'GET'
@@ -36,21 +37,27 @@ this.BX.Mail.Label = this.BX.Mail.Label || {};
 			});
 			return response.data.labelIds;
 		}
-		async add(name, mailboxId = 0) {
+		async add(name, mailboxId = 0, color = '', rules = []) {
 			const response = await main_core.ajax.runAction(`${this.#controller}.add`, {
 				data: {
 					name,
-					mailboxId
+					mailboxId,
+					color,
+					rules
 				}
 			});
 			return response.data.label;
 		}
-		async update(id, name) {
+		async update(id, name, color = null) {
+			const data = {
+				id,
+				name
+			};
+			if (color !== null) {
+				data.color = color;
+			}
 			const response = await main_core.ajax.runAction(`${this.#controller}.update`, {
-				data: {
-					id,
-					name
-				}
+				data
 			});
 			return response.data.label;
 		}
@@ -79,8 +86,73 @@ this.BX.Mail.Label = this.BX.Mail.Label || {};
 			});
 			return response.data.processedIds;
 		}
+		async rules(labelId) {
+			const response = await main_core.ajax.runAction(`${this.#ruleController}.list`, {
+				method: 'GET',
+				getParameters: {
+					labelId
+				}
+			});
+			return response.data.rules;
+		}
+		async saveRule(labelId, conditions, id = 0) {
+			const response = await main_core.ajax.runAction(`${this.#ruleController}.save`, {
+				data: {
+					labelId,
+					conditions,
+					id
+				}
+			});
+			return response.data.rule;
+		}
+		async deleteRule(id) {
+			await main_core.ajax.runAction(`${this.#ruleController}.delete`, {
+				data: {
+					id
+				}
+			});
+		}
+		async ruleConditionTypes() {
+			const response = await main_core.ajax.runAction(`${this.#ruleController}.conditionTypes`, {
+				method: 'GET'
+			});
+			return response.data.types;
+		}
 	}
 	const apiClient = new ApiClient();
+
+	const LABEL_COLOR_PHRASE_KEYS = Object.freeze({
+		green: 'MAIL_LABEL_CORE_COLOR_GREEN',
+		blue: 'MAIL_LABEL_CORE_COLOR_BLUE',
+		cyan: 'MAIL_LABEL_CORE_COLOR_CYAN',
+		teal: 'MAIL_LABEL_CORE_COLOR_TEAL',
+		orange: 'MAIL_LABEL_CORE_COLOR_ORANGE',
+		brown: 'MAIL_LABEL_CORE_COLOR_BROWN',
+		red: 'MAIL_LABEL_CORE_COLOR_RED',
+		pink: 'MAIL_LABEL_CORE_COLOR_PINK',
+		violet: 'MAIL_LABEL_CORE_COLOR_VIOLET',
+		gray: 'MAIL_LABEL_CORE_COLOR_GRAY'
+	});
+	const FALLBACK_LABEL_COLOR = 'var(--ui-color-base-3)';
+	const DEFAULT_LABEL_COLOR = 'blue';
+	function getLabelColorCodes() {
+		return Object.keys(LABEL_COLOR_PHRASE_KEYS);
+	}
+	function resolveLabelColor(code) {
+		return `var(--mail-label-color-${resolveCode(code)}, ${FALLBACK_LABEL_COLOR})`;
+	}
+	function getLabelColorPhraseKey(code) {
+		return LABEL_COLOR_PHRASE_KEYS[resolveCode(code)];
+	}
+	function resolveCode(code) {
+		return Object.prototype.hasOwnProperty.call(LABEL_COLOR_PHRASE_KEYS, code) ? code : DEFAULT_LABEL_COLOR;
+	}
+
+	function renderColorIndicator(code) {
+		const indicator = main_core.Tag.render`<span class="mail-label-color-indicator" aria-hidden="true"></span>`;
+		main_core.Dom.style(indicator, 'background-color', resolveLabelColor(code));
+		return indicator;
+	}
 
 	class LabelCollection {
 		#labels = new Map();
@@ -127,8 +199,13 @@ this.BX.Mail.Label = this.BX.Mail.Label || {};
 		}
 	}
 
+	exports.DEFAULT_LABEL_COLOR = DEFAULT_LABEL_COLOR;
 	exports.LabelCollection = LabelCollection;
 	exports.apiClient = apiClient;
+	exports.getLabelColorCodes = getLabelColorCodes;
+	exports.getLabelColorPhraseKey = getLabelColorPhraseKey;
+	exports.renderColorIndicator = renderColorIndicator;
+	exports.resolveLabelColor = resolveLabelColor;
 
 })(this.BX.Mail.Label.Core = this.BX.Mail.Label.Core || {}, BX);
 //# sourceMappingURL=core.bundle.js.map

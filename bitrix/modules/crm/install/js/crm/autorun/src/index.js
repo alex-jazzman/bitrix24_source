@@ -1,5 +1,6 @@
 import { Reflection } from 'main.core';
 import { BatchAssignmentManager } from './managers/batch-assignment-manager';
+import { BatchManager } from './managers/batch-manager';
 import { BatchClientUnbindManager } from './managers/batch-client-unbind-manager';
 import { BatchConversionManager } from './managers/batch-conversion-manager';
 import { BatchDeletionManager } from './managers/batch-deletion-manager';
@@ -41,6 +42,7 @@ export {
 	SummaryPanel,
 	ProgressBarRepository,
 	BatchAssignmentManager,
+	BatchManager,
 	BatchDeletionManager,
 	BatchConversionManager,
 	BatchSetCategoryManager,

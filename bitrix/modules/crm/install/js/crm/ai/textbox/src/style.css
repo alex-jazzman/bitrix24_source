@@ -8,9 +8,9 @@
 	box-sizing: border-box;
 	border-radius: var(--ui-border-radius-md);
 	font-family: var(--ui-font-family-open-sans);
-	background: white;
+	background: var(--ui-color-raw-bg-fff, white);
 
-	--crm-copilot-font-color: #333333;
+	--crm-copilot-font-color: var(--ui-color-raw-text-333, #333333);
 }
 
 /* header */
@@ -60,7 +60,7 @@
 }
 
 .crm-copilot-textbox__search-input {
-	color: black;
+	color: var(--ui-color-raw-text-000, black);
 	font-size: var(--ui-font-size-md);
 	font-weight: var(--ui-font-weight-normal);
 	font-style: normal;
@@ -70,7 +70,7 @@
 }
 
 .crm-copilot-textbox__search-input::placeholder {
-	color: #C4C4C4;
+	color: var(--ui-color-raw-text-ccc, #C4C4C4);
 	font-size: var(--ui-font-size-md);
 	font-weight: var(--ui-font-weight-normal);
 	font-style: normal;
@@ -81,7 +81,7 @@
 }
 
 .with-input-node {
-	background: #F3F3F3;
+	background: var(--ui-color-raw-bg-fff, #F3F3F3);
 }
 
 .crm-copilot-textbox__search-btn {
@@ -112,13 +112,13 @@
 }
 
 .crm-copilot-textbox__content::-webkit-scrollbar-thumb {
-	background: #EDEEF0;
+	background: var(--ui-color-raw-bg-eef, #EDEEF0);
 	border-radius: 22px;
 }
 
 .crm-copilot-textbox__text-container {
 	padding: 0 10px;
-	border-left: 1px solid #DED0F4;
+	border-left: 1px solid var(--ui-color-raw-border-ddf, #DED0F4);
 	color: var(--crm-copilot-font-color);
 	font-feature-settings: 'clig' off, 'liga' off;
 	font-size: var(--ui-font-size-lg);
@@ -131,19 +131,19 @@
 .crm-copilot-textbox__text-container::selection,
 .search-item::selection,
 .crm-copilot-textbox__text-container br::selection {
-	background: #B4D7FF;
+	background: var(--ui-color-raw-bg-bdf, #B4D7FF);
 	caret-color: transparent;
 }
 
 .search-item {
-	background: #FFEC91;
+	background: var(--ui-color-raw-bg-fe9, #FFEC91);
 	caret-color: transparent;
 }
 
 .crm-copilot-textbox__text-container:active,
 .crm-copilot-textbox__text-container:focus {
 	border: none;
-	border-left: 1px solid #DED0F4;
+	border-left: 1px solid var(--ui-color-raw-border-ddf, #DED0F4);
 	outline: none;
 	caret-color: transparent;
 }
@@ -192,16 +192,16 @@
 
 /** copilot attention preset */
 .crm-textbox-attention.--crm-textbox-attention-copilot .crm-textbox-attention__content {
-	color: #B6AAC8;
+	color: var(--ui-color-raw-text-bac, #B6AAC8);
 }
 
 .crm-textbox-attention.--crm-textbox-attention-copilot .crm-textbox-attention__content a {
-	color: #B095DC;
+	color: var(--ui-color-raw-text-b9d, #B095DC);
 }
 
 .crm-textbox-attention.--crm-textbox-attention-copilot .crm-textbox-attention__content a:hover,
 .crm-textbox-attention.--crm-textbox-attention-copilot .crm-textbox-attention__content a:active {
-	color: #8E52EC;
+	color: var(--ui-color-raw-text-85e, #8E52EC);
 }
 
 .crm-copilot-textbox__wrapper {

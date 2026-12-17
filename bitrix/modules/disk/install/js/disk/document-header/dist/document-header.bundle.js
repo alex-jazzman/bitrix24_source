@@ -86,6 +86,17 @@ this.BX = this.BX || {};
 			editorSynchronized: dto.editorSynchronized === true
 		};
 	}
+	function mapUnifiedLinkRenameDto(response) {
+		if (!main_core.Type.isPlainObject(response)) {
+			return null;
+		}
+		const object = asRecord(response).object;
+		const name = main_core.Type.isPlainObject(object) ? readString(asRecord(object), 'name') : '';
+		return name === '' ? null : {
+			name,
+			editorSynchronized: true
+		};
+	}
 	function mapParticipant(participant) {
 		return {
 			id: main_core.Text.toInteger(participant.id),
@@ -289,7 +300,7 @@ this.BX = this.BX || {};
 		return name;
 	}
 
-	const SessionBoundElements = new Set([HeaderElement.Rename, HeaderElement.Presence]);
+	const SessionBoundElements = new Set([HeaderElement.Presence]);
 	function requiresDocumentSession(response) {
 		const composition = mapCompositionDtoToModel(response);
 		return composition === null || composition.elements.some(element => SessionBoundElements.has(element));
@@ -478,6 +489,7 @@ this.BX = this.BX || {};
 		Unexpected: 'UNEXPECTED',
 		InvalidResponse: 'INVALID_RESPONSE'
 	});
+	const UnifiedLinkActionPrefix = 'disk.api.unifiedlinkactions';
 	class DocumentHeaderService {
 		#actionPrefix = 'disk.api.documentHeader';
 		async getComposition(documentSessionHash, unifiedLinkSignature, shortLinkCode) {
@@ -519,18 +531,28 @@ this.BX = this.BX || {};
 				newName
 			};
 			const response = await this.#runAction('rename', request);
+			return mapRenameResponse(response);
+		}
+		async renameByUnifiedLink(uniqueCode, newName) {
+			const request = {
+				uniqueCode,
+				newName,
+				autoCorrect: true,
+				generateUniqueName: true
+			};
+			const response = await this.#runAction('rename', request, UnifiedLinkActionPrefix);
 			if (!response.success) {
 				return response;
 			}
-			const renamed = mapRenameDto(response.data);
+			const renamed = mapUnifiedLinkRenameDto(response.data);
 			return renamed === null ? refuseInvalidResponse() : {
 				success: true,
 				data: renamed
 			};
 		}
-		async #runAction(action, data) {
+		async #runAction(action, data, actionPrefix = this.#actionPrefix) {
 			try {
-				const response = await main_core.ajax.runAction(`${this.#actionPrefix}.${action}`, {
+				const response = await main_core.ajax.runAction(`${actionPrefix}.${action}`, {
 					data
 				});
 				return {
@@ -549,6 +571,16 @@ this.BX = this.BX || {};
 		return main_core.Type.isStringFilled(unifiedLinkSignature) ? {
 			_uls: unifiedLinkSignature
 		} : {};
+	}
+	function mapRenameResponse(response) {
+		if (!response.success) {
+			return response;
+		}
+		const renamed = mapRenameDto(response.data);
+		return renamed === null ? refuseInvalidResponse() : {
+			success: true,
+			data: renamed
+		};
 	}
 	function refuseInvalidResponse() {
 		return {
@@ -650,34 +682,8 @@ this.BX = this.BX || {};
 		}
 	}
 
-	async function showBoost(request) {
-		const button = await loadButton(request.containerId);
-		if (button === null || request.isCancelled()) {
-			return;
-		}
-		button.init();
-		button.setOverlayToWidget();
-		const boost = request.sessionBoost;
-		if (boost === null || !boost.shouldShowWidgetInstantly) {
-			return;
-		}
-		button.showWidget();
-		markWidgetShown(boost.widgetViewOption);
-	}
-	async function loadButton(containerId) {
-		try {
-			const extension = await main_core.Runtime.loadExtension('disk.promo-boost');
-			return extension.Factory.getSessionBoostButton(containerId);
-		} catch {
-			return null;
-		}
-	}
-	function markWidgetShown(option) {
-		const {
-			userOptions
-		} = BX;
-		userOptions.save(option.category, option.name, null, Math.floor(Date.now() / 1000));
-		userOptions.send(null);
+	function showBoost(_request) {
+		return Promise.resolve();
 	}
 
 	const PromoGateLoadLimit = 3000;

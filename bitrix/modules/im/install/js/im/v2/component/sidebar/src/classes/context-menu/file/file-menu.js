@@ -87,7 +87,7 @@ export class FileMenu extends SidebarMenu
 
 	getDeleteFileItem(): ?MenuItemOptions
 	{
-		if (this.getCurrentUserId() !== this.context.sidebarFile.authorId)
+		if (!this.canDeleteOwnItem(this.context.sidebarFile.authorId))
 		{
 			return null;
 		}

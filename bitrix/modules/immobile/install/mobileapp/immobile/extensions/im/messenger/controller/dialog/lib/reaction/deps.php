@@ -10,6 +10,7 @@ return [
 		'im:messenger/lib/di/service-locator',
 		'im:messenger/lib/logger',
 		'im:messenger/lib/feature',
+		'im:messenger/lib/permission-manager',
 		'im:messenger/provider/services/analytics',
 		'im:messenger/controller/reaction-viewer',
 	],

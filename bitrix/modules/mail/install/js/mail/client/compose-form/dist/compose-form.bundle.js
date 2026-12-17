@@ -4955,9 +4955,13 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 		});
 	}
 	function getRecipientEntities() {
-		return [{
+		return [
+		{
 			id: 'address_book',
-			dynamicLoad: true
+			dynamicLoad: true,
+			options: {
+				senderAvatars: true
+			}
 		}, ...getCrmEntities(), {
 			id: 'mail_crm_recipient',
 			dynamicLoad: true

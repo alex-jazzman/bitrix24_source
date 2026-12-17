@@ -1,8 +1,8 @@
 import { Type } from 'main.core';
 
-import type { TranscriptTurn } from '../types';
+import { type TranscriptTurn } from '../types';
 
-export function normalizeTranscriptTime(value: unknown): string | null
+export function parseTranscriptTime(value: unknown): number | null
 {
 	if (!Type.isString(value))
 	{
@@ -15,17 +15,31 @@ export function normalizeTranscriptTime(value: unknown): string | null
 		return null;
 	}
 
-	const firstPart = Number(match[1]);
-	const hasHours = match[3] !== undefined;
-	const minutes = hasHours ? firstPart * 60 + Number(match[2]) : firstPart;
-	if (!Number.isSafeInteger(minutes))
+	const seconds = match[3] === undefined
+		? Number(match[1]) * 60 + Number(match[2])
+		: Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3])
+	;
+
+	return Number.isSafeInteger(seconds) ? seconds : null;
+}
+
+export function formatTranscriptTime(seconds: number): string
+{
+	const minutes = Math.floor(seconds / 60);
+	const remainder = String(seconds % 60).padStart(2, '0');
+	if (seconds < 3600)
 	{
-		return null;
+		return `${String(minutes).padStart(2, '0')}:${remainder}`;
 	}
 
-	const seconds = hasHours ? match[3] : match[2];
+	return `${Math.floor(seconds / 3600)}:${String(minutes % 60).padStart(2, '0')}:${remainder}`;
+}
 
-	return `${String(minutes).padStart(2, '0')}:${seconds}`;
+export function normalizeTranscriptTime(value: unknown): string | null
+{
+	const seconds = parseTranscriptTime(value);
+
+	return seconds === null ? null : formatTranscriptTime(seconds);
 }
 
 export function prepareTranscriptSegments(segments: unknown): TranscriptTurn[] | null
@@ -35,10 +49,7 @@ export function prepareTranscriptSegments(segments: unknown): TranscriptTurn[] |
 		return null;
 	}
 
-	const participants = new Map<string | null, Map<string, number>>();
 	const turns: TranscriptTurn[] = [];
-	let participantCount = 0;
-
 	for (const segment of segments)
 	{
 		if (!Type.isObjectLike(segment) || Type.isArray(segment))
@@ -46,44 +57,20 @@ export function prepareTranscriptSegments(segments: unknown): TranscriptTurn[] |
 			return null;
 		}
 
-		const { speaker, text, startTime, trackId = null } = segment;
-		if (!Type.isString(speaker) || speaker.trim() === ''
-			|| !Type.isString(text) || text.trim() === ''
-			|| (trackId !== null && !Type.isString(trackId)))
+		const { text, startTime, endTime } = segment;
+		if (!Type.isString(text) || text.trim() === '')
 		{
 			return null;
 		}
 
-		const normalizedTime = normalizeTranscriptTime(startTime);
-		if (normalizedTime === null)
+		const startSeconds = parseTranscriptTime(startTime);
+		const endSeconds = parseTranscriptTime(endTime);
+		if (startSeconds === null || endSeconds === null)
 		{
 			return null;
 		}
 
-		let trackParticipants = participants.get(trackId);
-		if (trackParticipants === undefined)
-		{
-			trackParticipants = new Map();
-			participants.set(trackId, trackParticipants);
-		}
-
-		let participantNumber = trackParticipants.get(speaker);
-		if (participantNumber === undefined)
-		{
-			participantCount++;
-			participantNumber = participantCount;
-			trackParticipants.set(speaker, participantNumber);
-		}
-
-		const previousTurn = turns[turns.length - 1];
-		if (previousTurn?.participantNumber === participantNumber)
-		{
-			previousTurn.text += ` ${text}`;
-		}
-		else
-		{
-			turns.push({ participantNumber, startTime: normalizedTime, text });
-		}
+		turns.push({ startSeconds, endSeconds, text });
 	}
 
 	return turns;

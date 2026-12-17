@@ -86,11 +86,12 @@ this.BX.UI = this.BX.UI || {};
 		}, {
 			key: "isPullConnected",
 			value: function isPullConnected() {
-				if (top.BX.PULL) {
-					if (main_core.Type.isFunction(top.BX.PULL.isConnected)) {
-						return top.BX.PULL.isConnected();
+				const pull = main_core.Page.getRootWindow().BX?.PULL;
+				if (pull) {
+					if (main_core.Type.isFunction(pull.isConnected)) {
+						return pull.isConnected();
 					}
-					const debugInfo = top.BX.PULL.getDebugInfoArray();
+					const debugInfo = pull.getDebugInfoArray();
 					return debugInfo.connected;
 				}
 				return false;
@@ -264,6 +265,11 @@ this.BX.UI = this.BX.UI || {};
 				return this.linkUrl;
 			}
 		}, {
+			key: "getCopyableText",
+			value: function getCopyableText() {
+				return null;
+			}
+		}, {
 			key: "getDownloadUrl",
 			value: function getDownloadUrl() {
 				return this.downloadUrl === null ? this.src : this.downloadUrl;
@@ -306,6 +312,11 @@ this.BX.UI = this.BX.UI || {};
 				return Promise.resolve(this);
 			}
 		}, {
+			key: "prepareToShow",
+			value: function prepareToShow() {
+				return Promise.resolve();
+			}
+		}, {
 			key: "render",
 			value: function render(options) {}
 		}, {
@@ -322,6 +333,11 @@ this.BX.UI = this.BX.UI || {};
 		}, {
 			key: "handleKeyPress",
 			value: function handleKeyPress(event) {}
+		}, {
+			key: "isSwipeTakenByTarget",
+			value: function isSwipeTakenByTarget(target) {
+				return false;
+			}
 		}, {
 			key: "handleClickOnItemContainer",
 			value: function handleClickOnItemContainer(event) {}
@@ -944,6 +960,9 @@ this.BX.UI = this.BX.UI || {};
 				copyLinkIcon: null,
 				copyLinkButton: null,
 				copyLinkHint: null,
+				copyTextIcon: null,
+				copyTextButton: null,
+				copyTextHint: null,
 				downloadBtn: null,
 				moreBtn: null,
 				error: null,
@@ -971,6 +990,7 @@ this.BX.UI = this.BX.UI || {};
 			this.safariGestureScale = null;
 			this.safariGestureTime = 0;
 			this.showGeneration = 0;
+			this.copyHintTimers = {};
 			this.closeCleanupHandler = null;
 			this.init();
 		}
@@ -1098,17 +1118,21 @@ this.BX.UI = this.BX.UI || {};
 				this.handlers.showPrev = this.showPrev.bind(this);
 				this.handlers.close = this.close.bind(this);
 				this.handlers.copyLink = this.copyLink.bind(this);
+				this.handlers.copyText = this.copyText.bind(this);
 				this.handlers.handleClickOnItemContainer = this.handleClickOnItemContainer.bind(this);
 				this.handlers.handleSliderCloseByEsc = this.handleSliderCloseByEsc.bind(this);
 				main_core.Event.bind(document, 'keydown', this.handlers.keyPress);
 				main_core.Event.bind(window, 'resize', this.handlers.resize);
-				main_core.Event.bind(this.getItemContainer(), 'touchstart', this.handlers.touchStart);
+				main_core.Event.bind(this.getItemContainer(), 'touchstart', this.handlers.touchStart, {
+					passive: true
+				});
 				main_core.Event.bind(this.getItemContainer(), 'touchend', this.handlers.touchEnd);
 				main_core.Event.bind(this.getItemContainer(), 'click', this.handlers.handleClickOnItemContainer);
 				main_core.Event.bind(this.getNextButton(), 'click', this.handlers.showNext);
 				main_core.Event.bind(this.getPrevButton(), 'click', this.handlers.showPrev);
 				main_core.Event.bind(this.getCloseButton(), 'click', this.handlers.close);
 				main_core.Event.bind(this.getCopyLinkButton(), 'click', this.handlers.copyLink);
+				main_core.Event.bind(this.getCopyTextButton(), 'click', this.handlers.copyText);
 				main_core.addCustomEvent(window, 'SidePanel.Slider:onCloseByEsc', this.handlers.handleSliderCloseByEsc);
 			}
 		}, {
@@ -1236,6 +1260,7 @@ this.BX.UI = this.BX.UI || {};
 				main_core.Event.unbind(this.getPrevButton(), 'click', handlers.showPrev);
 				main_core.Event.unbind(this.getCloseButton(), 'click', handlers.close);
 				main_core.Event.unbind(this.getCopyLinkButton(), 'click', handlers.copyLink);
+				main_core.Event.unbind(this.getCopyTextButton(), 'click', handlers.copyText);
 				main_core.removeCustomEvent(window, 'SidePanel.Slider:onCloseByEsc', handlers.handleSliderCloseByEsc);
 			}
 		}, {
@@ -1385,6 +1410,9 @@ this.BX.UI = this.BX.UI || {};
 				newItem.setController(this);
 				newItem.applyReloadOptions(options);
 				this.items[index] = newItem;
+				if (index === this.currentIndex) {
+					this.updateCopyTextButton(newItem);
+				}
 			}
 		}, {
 			key: "show",
@@ -1403,6 +1431,7 @@ this.BX.UI = this.BX.UI || {};
 					return;
 				}
 				const generation = ++this.showGeneration;
+				this.hideCopyResultHints();
 				const isStale = () => !this._isOpen || generation !== this.showGeneration || this.getCurrentItem() !== item;
 				this.unbindImageGestures();
 				if (item instanceof Image) {
@@ -1423,17 +1452,30 @@ this.BX.UI = this.BX.UI || {};
 				item.load().then(loadedItem => {
 					this.unobserveItemLoading(item);
 					if (isStale() || loadedItem !== item) {
-						return;
+						return null;
 					}
-					this.processShowItem(loadedItem, options);
-					if (isStale()) {
-						return;
-					}
-					if (options.asFirstToShow) {
-						loadedItem.asFirstToShow();
-					}
-					this.bindImageGestures(loadedItem);
-					this.processPreload(index, direction);
+					return new Promise(resolve => {
+						resolve(loadedItem.prepareToShow());
+					}).catch(inputReason => {
+						const reason = main_core.Type.isObject(inputReason) ? inputReason : {
+							type: 'error'
+						};
+						reason.item ??= loadedItem;
+						throw reason;
+					}).then(() => {
+						if (isStale()) {
+							return;
+						}
+						this.processShowItem(loadedItem, options);
+						if (isStale()) {
+							return;
+						}
+						if (options.asFirstToShow) {
+							loadedItem.asFirstToShow();
+						}
+						this.bindImageGestures(loadedItem);
+						this.processPreload(index, direction);
+					});
 				}).catch(reason => {
 					this.unobserveItemLoading(item);
 					if (isStale()) {
@@ -1698,6 +1740,7 @@ this.BX.UI = this.BX.UI || {};
 				this.hideCurrentItem();
 				this.hideLoading();
 				this.unlockExtraActions();
+				this.updateCopyTextButton(item);
 				const contentWrapper = main_core.Dom.create('div', {
 					props: {
 						className: 'ui-viewer-inner-content-wrapper'
@@ -1764,6 +1807,7 @@ this.BX.UI = this.BX.UI || {};
 				this.hideCurrentItem();
 				this.hideLoading();
 				this.cleanExtraActions();
+				main_core.Dom.style(this.getCopyTextButton(), 'display', 'none');
 				const contentWrapper = main_core.Dom.create('div', {
 					props: {
 						className: 'ui-viewer-inner-content-wrapper'
@@ -1987,6 +2031,8 @@ this.BX.UI = this.BX.UI || {};
 					});
 					main_core.Event.bind(prev, 'wheel', event => {
 						this.handleMouseWheelOnControlButton(prev, event);
+					}, {
+						passive: true
 					});
 					this.layout.prev = prev;
 				}
@@ -2003,6 +2049,8 @@ this.BX.UI = this.BX.UI || {};
 					});
 					main_core.Event.bind(next, 'wheel', event => {
 						this.handleMouseWheelOnControlButton(next, event);
+					}, {
+						passive: true
 					});
 					this.layout.next = next;
 				}
@@ -2061,6 +2109,44 @@ this.BX.UI = this.BX.UI || {};
 			`;
 				}
 				return this.layout.copyLinkButton;
+			}
+		}, {
+			key: "getCopyTextIcon",
+			value: function getCopyTextIcon() {
+				if (!this.layout.copyTextIcon) {
+					this.layout.copyTextIcon = new ui_iconSet_api_core.Icon({
+						icon: ui_iconSet_api_core.Outline.COPY
+					}).render();
+					main_core.Dom.addClass(this.layout.copyTextIcon, 'ui-viewer-action-btn-icon');
+				}
+				return this.layout.copyTextIcon;
+			}
+		}, {
+			key: "getCopyTextButton",
+			value: function getCopyTextButton() {
+				if (!this.layout.copyTextButton) {
+					const title = main_core.Text.encode(main_core.Loc.getMessage('JS_UI_VIEWER_ITEM_ACTION_COPY_TEXT'));
+					this.layout.copyTextButton = main_core.Tag.render`
+				<button class="ui-viewer-action-btn" title="${title}" aria-label="${title}">
+					${this.getCopyTextIcon()}
+				</button>
+			`;
+				}
+				return this.layout.copyTextButton;
+			}
+		}, {
+			key: "getCopyableText",
+			value: function getCopyableText(item) {
+				if (!item || item.isDownloadDisabled()) {
+					return null;
+				}
+				return item.getCopyableText();
+			}
+		}, {
+			key: "updateCopyTextButton",
+			value: function updateCopyTextButton(item) {
+				const isVisible = this.getCopyableText(item) !== null;
+				main_core.Dom.style(this.getCopyTextButton(), 'display', isVisible ? 'flex' : 'none');
 			}
 		}, {
 			key: "getDownloadButton",
@@ -2206,6 +2292,7 @@ this.BX.UI = this.BX.UI || {};
 				if (!this.layout.defaultActions) {
 					this.layout.defaultActions = main_core.Tag.render`
 				<div class="ui-viewer-default-actions">
+					${this.getCopyTextButton()}
 					${this.getCopyLinkButton()}
 					${this.getDownloadButton()}
 					${this.getMoreButton()}
@@ -2270,6 +2357,7 @@ this.BX.UI = this.BX.UI || {};
 					main_core.Dom.style(copyLinkButton, 'display', 'none');
 					delete copyLinkButton.dataset.url;
 				}
+				this.updateCopyTextButton(item);
 			}
 		}, {
 			key: "getCarouselContainer",
@@ -2567,6 +2655,7 @@ this.BX.UI = this.BX.UI || {};
 			value: function close() {
 				this._isOpen = false;
 				this.showGeneration++;
+				this.hideCopyResultHints();
 				this.unbindImageGestures();
 				this.unbindPageZoomGuard();
 				main_core.onCustomEvent('BX.UI.Viewer.Controller:onClose', [this]);
@@ -2610,6 +2699,7 @@ this.BX.UI = this.BX.UI || {};
 				if (!main_core.Type.isStringFilled(url)) {
 					return;
 				}
+				const generation = this.showGeneration;
 				let isSuccess = false;
 				if (navigator.clipboard && window.isSecureContext) {
 					try {
@@ -2624,6 +2714,89 @@ this.BX.UI = this.BX.UI || {};
 					}
 					isSuccess = Boolean(BX.clipboard?.copy(url));
 				}
+				const hintText = isSuccess ? main_core.Loc.getMessage('JS_UI_VIEWER_ITEM_ACTION_COPY_LINK_SUCCESS') : main_core.Loc.getMessage('JS_UI_VIEWER_ITEM_ACTION_COPY_LINK_ERROR');
+				await this.showCopyResultHint('copyLinkHint', this.getCopyLinkIcon(), hintText, generation);
+			}
+		}, {
+			key: "copyText",
+			value: async function copyText() {
+				const text = this.getCopyableText(this.getCurrentItem());
+				if (text === null) {
+					return;
+				}
+				const generation = this.showGeneration;
+				const isSuccess = await this.writeTextToClipboard(text);
+				const hintText = isSuccess ? main_core.Loc.getMessage('JS_UI_VIEWER_ITEM_ACTION_COPY_TEXT_SUCCESS') : main_core.Loc.getMessage('JS_UI_VIEWER_ITEM_ACTION_COPY_TEXT_ERROR');
+				await this.showCopyResultHint('copyTextHint', this.getCopyTextIcon(), hintText, generation);
+			}
+		}, {
+			key: "writeTextToClipboard",
+			value: async function writeTextToClipboard(text) {
+				if (navigator.clipboard && window.isSecureContext) {
+					try {
+						await navigator.clipboard.writeText(text);
+						return true;
+					} catch {
+					}
+				}
+				return this.copyWithTextarea(text);
+			}
+		}, {
+			key: "copyWithTextarea",
+			value: function copyWithTextarea(text) {
+				const activeElement = document.activeElement;
+				const selection = window.getSelection();
+				const ranges = [];
+				for (let index = 0; index < (selection?.rangeCount ?? 0); index++) {
+					ranges.push(selection.getRangeAt(index));
+				}
+				const textarea = main_core.Dom.create('textarea', {
+					attrs: {
+						readonly: 'readonly',
+						'aria-hidden': 'true'
+					},
+					style: {
+						position: 'fixed',
+						top: '-1000px',
+						left: '-1000px',
+						opacity: '0',
+						fontSize: '16px'
+					}
+				});
+				textarea.value = text;
+				const putOriginalText = event => {
+					if (event.clipboardData) {
+						event.clipboardData.setData('text/plain', text);
+						event.preventDefault();
+					}
+				};
+				main_core.Event.bind(textarea, 'copy', putOriginalText);
+				main_core.Dom.append(textarea, document.body);
+				textarea.select();
+				textarea.setSelectionRange(0, textarea.value.length);
+				let isSuccess = false;
+				try {
+					isSuccess = document.execCommand('copy');
+				} catch {
+					isSuccess = false;
+				}
+				main_core.Event.unbind(textarea, 'copy', putOriginalText);
+				main_core.Dom.remove(textarea);
+				if (activeElement instanceof HTMLElement) {
+					activeElement.focus({
+						preventScroll: true
+					});
+				}
+				if (selection) {
+					selection.removeAllRanges();
+					ranges.forEach(range => selection.addRange(range));
+				}
+				return isSuccess;
+			}
+		}, {
+			key: "showCopyResultHint",
+			value: async function showCopyResultHint(hintKey, target, text, generation) {
+				ui_a11y.LiveAnnouncer.announce(text, 'polite');
 				const hintExports = await main_core.Runtime.loadExtension('ui.hint').catch(() => null);
 				if (!hintExports) {
 					return;
@@ -2631,14 +2804,34 @@ this.BX.UI = this.BX.UI || {};
 				const {
 					Hint
 				} = hintExports;
-				if (!this.layout.copyLinkHint) {
-					this.layout.copyLinkHint = Hint.createInstance();
+				if (!this.layout[hintKey]) {
+					this.layout[hintKey] = Hint.createInstance();
 				}
-				const copyLinkHint = this.layout.copyLinkHint;
-				const copyLinkIcon = this.getCopyLinkIcon();
-				const hintText = isSuccess ? main_core.Loc.getMessage('JS_UI_VIEWER_ITEM_ACTION_COPY_LINK_SUCCESS') : main_core.Loc.getMessage('JS_UI_VIEWER_ITEM_ACTION_COPY_LINK_ERROR');
-				copyLinkHint.show(copyLinkIcon, hintText);
-				setTimeout(() => copyLinkHint.hide(copyLinkIcon), 500);
+				if (generation !== this.showGeneration || target.getClientRects().length === 0) {
+					return;
+				}
+				const hint = this.layout[hintKey];
+				hint.show(target, text);
+				clearTimeout(this.copyHintTimers[hintKey]);
+				this.copyHintTimers[hintKey] = setTimeout(() => hint.hide(target), 500);
+			}
+		}, {
+			key: "hideCopyResultHints",
+			value: function hideCopyResultHints() {
+				const targets = {
+					copyLinkHint: this.layout.copyLinkIcon,
+					copyTextHint: this.layout.copyTextIcon
+				};
+				Object.entries(targets).forEach(([hintKey, target]) => {
+					const key = hintKey;
+					const hint = this.layout[key];
+					if (!hint || !target) {
+						return;
+					}
+					clearTimeout(this.copyHintTimers[key]);
+					delete this.copyHintTimers[key];
+					hint.hide(target);
+				});
 			}
 		}, {
 			key: "showLoading",
@@ -2791,6 +2984,7 @@ this.BX.UI = this.BX.UI || {};
 				this.startX = touchObject.pageX;
 				this.startY = touchObject.pageY;
 				this.startTime = Date.now();
+				this.isSwipeTaken = this.getCurrentItem()?.isSwipeTakenByTarget(event.target) === true;
 			}
 		}, {
 			key: "handleTouchEnd",
@@ -2802,7 +2996,7 @@ this.BX.UI = this.BX.UI || {};
 				const distanceX = touchObject.pageX - this.startX;
 				const distanceY = touchObject.pageY - this.startY;
 				const elapsedTime = Date.now() - this.startTime;
-				if (elapsedTime <= allowedTime && Math.abs(distanceX) >= threshold && Math.abs(distanceY) <= restraint) {
+				if (!this.isSwipeTaken && elapsedTime <= allowedTime && Math.abs(distanceX) >= threshold && Math.abs(distanceY) <= restraint) {
 					this.swipeDirection = distanceX < 0 ? 'left' : 'right';
 				}
 				switch (this.swipeDirection) {
@@ -2841,6 +3035,9 @@ this.BX.UI = this.BX.UI || {};
 				}
 				const handled = this.getCurrentItem().handleKeyPress(event);
 				if (handled === true) {
+					return;
+				}
+				if (event.code === 'Space' && event.target instanceof Element && this.layout.container?.contains(event.target) && event.target.closest('button, [role="button"]')) {
 					return;
 				}
 				switch (event.code) {
@@ -2892,8 +3089,9 @@ this.BX.UI = this.BX.UI || {};
 	}();
 	let instance = null;
 	function getInstance() {
-		if (window.top !== window && main_core.Reflection.getClass('window.top.BX.UI.Viewer.Instance')) {
-			return top.BX.UI.Viewer.Instance;
+		const rootWindow = main_core.Page.getRootWindow();
+		if (rootWindow !== window && rootWindow.BX?.UI?.Viewer?.Instance) {
+			return rootWindow.BX.UI.Viewer.Instance;
 		}
 		if (instance === null) {
 			instance = new Controller({});
@@ -2919,7 +3117,8 @@ this.BX.UI = this.BX.UI || {};
 			typeCode = 'image';
 		}
 		BX.UI.Viewer.triggerEventToFindTypeClass(typeCode);
-		const className = types[typeCode];
+		const isSeparateMarkdown = typeCode === 'markdown' && Boolean(node.dataset.viewerSeparateItem) && Boolean(node.dataset.viewerTypeClass);
+		const className = isSeparateMarkdown ? undefined : types[typeCode];
 		if (className) {
 			return BX.UI.Viewer.buildItemByTypeAndNode(main_core.Reflection.getClass(className), node);
 		}
@@ -2940,7 +3139,8 @@ this.BX.UI = this.BX.UI || {};
 		video: 'BX.UI.Viewer.Video',
 		audio: 'BX.UI.Viewer.Audio',
 		document: 'BX.UI.Viewer.Document',
-		code: 'BX.UI.Viewer.HightlightCode'
+		code: 'BX.UI.Viewer.HightlightCode',
+		markdown: 'BX.UI.Viewer.Markdown'
 	};
 	const addType = function (type, className) {
 		types[type] = className;
@@ -2965,20 +3165,21 @@ this.BX.UI = this.BX.UI || {};
 			if (targetNode.tagName !== 'A' && targetNode.closest('a[target="_blank"]')) {
 				return false;
 			}
+			const rootWindow = main_core.Page.getRootWindow();
 			const openViewer = () => {
 				const items = nodes.map((node, index) => {
 					if (node === targetNode) {
 						indexToShow = index;
 					}
-					return top.BX.UI.Viewer.buildItemByNode(node);
+					return rootWindow.BX.UI.Viewer.buildItemByNode(node);
 				});
-				top.BX.UI.Viewer.Instance.setItems(items).then(() => {
-					top.BX.UI.Viewer.Instance.open(indexToShow);
+				rootWindow.BX.UI.Viewer.Instance.setItems(items).then(() => {
+					rootWindow.BX.UI.Viewer.Instance.open(indexToShow);
 				}).catch(() => {
 				});
 			};
-			if (window.top !== window && !main_core.Reflection.getClass('window.top.BX.UI.Viewer.Instance')) {
-				top.BX.loadExt('ui.viewer').then(() => {
+			if (rootWindow !== window && !rootWindow.BX?.UI?.Viewer?.Instance) {
+				rootWindow.BX.loadExt('ui.viewer').then(() => {
 					openViewer();
 				}).catch(() => {
 				});
@@ -3006,16 +3207,18 @@ this.BX.UI = this.BX.UI || {};
 			if (event.button !== 0) {
 				return;
 			}
-			if (window.top !== window && !main_core.Reflection.getClass('window.top.BX.UI.Viewer.Instance')) {
-				void top.BX.loadExt('ui.viewer').then(() => {
-					top.BX.UI.Viewer.Instance.handleDocumentClick(event);
+			const rootWindow = main_core.Page.getRootWindow();
+			if (rootWindow !== window && !rootWindow.BX?.UI?.Viewer?.Instance) {
+				void rootWindow.BX.loadExt('ui.viewer').then(() => {
+					rootWindow.BX.UI.Viewer.Instance.handleDocumentClick(event);
 				});
 			} else {
-				top.BX.UI.Viewer.Instance.handleDocumentClick(event);
+				rootWindow.BX.UI.Viewer.Instance.handleDocumentClick(event);
 			}
 		}, true);
-		if (window.top !== window && !main_core.Reflection.getClass('window.top.BX.UI.Viewer.Instance')) {
-			top.BX.loadExt('ui.viewer');
+		const rootWindow = main_core.Page.getRootWindow();
+		if (rootWindow !== window && !rootWindow.BX?.UI?.Viewer?.Instance) {
+			rootWindow.BX.loadExt('ui.viewer');
 		}
 	}
 	function initializeViewer() {
@@ -3233,6 +3436,9 @@ this.BX.UI = this.BX.UI || {};
 			super.setPropertiesByNode(node);
 			this.content = node.dataset.content;
 		}
+		getCopyableText() {
+			return this.isLoaded && main_core.Type.isStringFilled(this.content) ? this.content : null;
+		}
 		listContainerModifiers() {
 			return ['ui-viewer-document', 'ui-viewer-document-hlcode'];
 		}
@@ -3312,6 +3518,336 @@ this.BX.UI = this.BX.UI || {};
 		afterRender() {
 			hljs.highlightBlock(this.codeNode);
 		}
+	}
+
+	const WIDE_BLOCK_SELECTOR = '.ui-typography-code, .ui-typography-table-scroll';
+	const SCROLLED_BLOCK_SELECTOR = `${WIDE_BLOCK_SELECTOR}, .ui-typography-diagram`;
+	const TAB_STOP_ATTRIBUTE = 'data-viewer-tab-stop';
+	const ARROW_SCROLL_STEP = 40;
+	const blocksAwaitingBlur = new WeakSet();
+	class Markdown extends Item {
+		constructor(rawOptions) {
+			const options = rawOptions || {};
+			super(rawOptions);
+			this.content = options.content;
+		}
+		setPropertiesByNode(node) {
+			super.setPropertiesByNode(node);
+			this.content = node.dataset.content;
+		}
+		getCopyableText() {
+			return this.isLoaded && main_core.Type.isStringFilled(this.content) ? this.content : null;
+		}
+		isSeparateItem() {
+			return false;
+		}
+		listContainerModifiers() {
+			return ['ui-viewer-document', 'ui-viewer-document-markdown'];
+		}
+		loadData() {
+			return new Promise((resolve, reject) => {
+				const fail = () => {
+					reject({
+						item: this,
+						type: 'error'
+					});
+				};
+				let isCancelled = false;
+				this.rejectRequest = () => {
+					isCancelled = true;
+					fail();
+				};
+				const loading = main_core.Runtime.loadExtension('ui.markdown.to-html');
+				loading.then(exports => {
+					if (isCancelled) {
+						return;
+					}
+					if (!main_core.Type.isFunction(exports?.MarkdownToHtmlRenderer)) {
+						this.rejectRequest = null;
+						fail();
+						return;
+					}
+					this.rendererClass = exports.MarkdownToHtmlRenderer;
+					if (main_core.Type.isString(this.content)) {
+						this.rejectRequest = null;
+						resolve(this);
+						return;
+					}
+					const xhr = new XMLHttpRequest();
+					this.xhr = xhr;
+					xhr.onreadystatechange = () => {
+						if (xhr.readyState !== XMLHttpRequest.DONE) {
+							return;
+						}
+						this.xhr = null;
+						this.rejectRequest = null;
+						const isSuccess = xhr.status >= 200 && xhr.status < 300 || Boolean(xhr.status === 0 && xhr.response);
+						if (isSuccess) {
+							this.content = main_core.Type.isString(xhr.response) ? xhr.response : '';
+							resolve(this);
+						} else {
+							fail();
+						}
+					};
+					xhr.open('GET', main_core.Uri.addParam(String(this.src), {
+						ts: 'bxviewerText'
+					}), true);
+					xhr.responseType = 'text';
+					xhr.send();
+				}).catch(() => {
+					if (!isCancelled) {
+						this.xhr = null;
+						this.rejectRequest = null;
+						fail();
+					}
+				});
+			});
+		}
+		prepareToShow() {
+			if (this.contentNode && this.isSheetComplete) {
+				return Promise.resolve();
+			}
+			const content = this.content ?? '';
+			const signal = this.startRender();
+			return this.renderDocumentInChunks(content, signal).then(result => {
+				if (signal.aborted) {
+					throw getAbortReason(signal);
+				}
+				this.buildSheet(content, result, signal);
+				this.isSheetPending = true;
+			});
+		}
+		render() {
+			if (this.contentNode && (this.isSheetPending || this.isSheetComplete)) {
+				this.isSheetPending = false;
+				return this.contentNode;
+			}
+			const content = this.content ?? '';
+			const signal = this.startRender();
+			this.buildSheet(content, this.renderWholeDocument(content, signal), signal);
+			return this.contentNode;
+		}
+		startRender() {
+			this.abortController?.abort();
+			this.abortController = new AbortController();
+			this.isSheetComplete = false;
+			this.isSheetPending = false;
+			return this.abortController.signal;
+		}
+		buildSheet(content, result, signal) {
+			this.sheetNode = main_core.Dom.create('div', {
+				attrs: {
+					className: 'ui-viewer-markdown__sheet ui-typography-container --ui-context-content-light'
+				}
+			});
+			if (result?.status === 'rendered') {
+				this.sheetNode.append(result.fragment);
+				void result.diagramsReady.then(isFinal => {
+					if (isFinal && !signal.aborted) {
+						this.isSheetComplete = true;
+					}
+				});
+			} else {
+				this.isSheetComplete = true;
+				main_core.Dom.append(this.createSourceNode(content), this.sheetNode);
+			}
+			const title = this.getTitle();
+			const attrs = {
+				className: 'ui-viewer-item-document-content ui-viewer-markdown',
+				tabindex: '0'
+			};
+			if (main_core.Type.isStringFilled(title)) {
+				attrs.role = 'region';
+				attrs['aria-label'] = title;
+			}
+			this.contentNode = main_core.Dom.create('div', {
+				attrs,
+				children: [this.sheetNode]
+			});
+		}
+		createSourceNode(text) {
+			return main_core.Dom.create('pre', {
+				attrs: {
+					className: 'ui-viewer-markdown__source'
+				},
+				text
+			});
+		}
+		async renderDocumentInChunks(content, signal) {
+			const Renderer = this.rendererClass;
+			try {
+				const renderer = new Renderer({
+					budget: 'document',
+					smileys: false
+				});
+				return await renderer.renderDocument(content, {
+					signal,
+					renderRefused: text => this.createSourceNode(text),
+					imageReferrerPolicy: 'no-referrer'
+				});
+			} catch (error) {
+				if (signal.aborted) {
+					throw getAbortReason(signal);
+				}
+				console.error('BX.UI.Viewer.Markdown: the document could not be rendered', error);
+				return null;
+			}
+		}
+		renderWholeDocument(content, signal) {
+			const Renderer = this.rendererClass;
+			try {
+				const renderer = new Renderer({
+					budget: 'document',
+					smileys: false
+				});
+				const result = renderer.render(content, {
+					signal
+				});
+				if (result.status === 'rendered') {
+					for (const image of result.fragment.querySelectorAll('img')) {
+						image.setAttribute('referrerpolicy', 'no-referrer');
+					}
+				}
+				return result;
+			} catch (error) {
+				console.error('BX.UI.Viewer.Markdown: the document could not be rendered', error);
+				return null;
+			}
+		}
+		handleKeyPress(event) {
+			const area = this.contentNode;
+			if (!this.isLoaded || !area) {
+				return false;
+			}
+			const isInside = event.target instanceof Node && area.contains(event.target);
+			if (isInside && event.code === 'Space') {
+				return true;
+			}
+			const wideBlock = isInside && ['ArrowLeft', 'ArrowRight'].includes(event.code) ? this.getWideBlock(event.target) : null;
+			if (wideBlock) {
+				event.preventDefault();
+				wideBlock.scrollBy({
+					left: event.code === 'ArrowRight' ? ARROW_SCROLL_STEP : -ARROW_SCROLL_STEP
+				});
+				return true;
+			}
+			if (!isInside && ['PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.code) && !this.isKeyTakenByTarget(event.target)) {
+				area.focus({
+					preventScroll: true
+				});
+			}
+			return false;
+		}
+		isSwipeTakenByTarget(target) {
+			return this.getWideBlock(target) !== null;
+		}
+		getWideBlock(target) {
+			const block = target instanceof Element ? target.closest(SCROLLED_BLOCK_SELECTOR) : null;
+			return block !== null && block.scrollWidth > block.clientWidth ? block : null;
+		}
+		isKeyTakenByTarget(target) {
+			if (!(target instanceof Element)) {
+				return false;
+			}
+			return target instanceof HTMLElement && target.isContentEditable || target.closest('input, textarea, select, [role="menu"], [role="listbox"], .popup-window') !== null;
+		}
+		abort() {
+			const reject = this.rejectRequest;
+			if (!reject || this.isLoaded) {
+				return false;
+			}
+			const xhr = this.xhr;
+			this.xhr = null;
+			this.rejectRequest = null;
+			if (xhr) {
+				xhr.onreadystatechange = null;
+				xhr.abort();
+			}
+			reject();
+			return true;
+		}
+		afterRender() {
+			this.watchWideBlocks();
+		}
+		watchWideBlocks() {
+			this.unwatchWideBlocks();
+			const sheet = this.sheetNode;
+			if (!sheet) {
+				return;
+			}
+			this.updateWideBlocks();
+			if (!main_core.Type.isUndefined(window.ResizeObserver)) {
+				this.resizeObserver = new ResizeObserver(() => this.updateWideBlocks());
+				this.resizeObserver.observe(sheet);
+			}
+		}
+		unwatchWideBlocks() {
+			this.resizeObserver?.disconnect();
+			this.resizeObserver = null;
+		}
+		updateWideBlocks() {
+			const sheet = this.sheetNode;
+			if (!sheet?.isConnected) {
+				return;
+			}
+			for (const block of sheet.querySelectorAll(WIDE_BLOCK_SELECTOR)) {
+				const isWide = block.scrollWidth > block.clientWidth;
+				if (isWide && !block.hasAttribute('tabindex')) {
+					main_core.Dom.attr(block, {
+						tabindex: '0',
+						[TAB_STOP_ATTRIBUTE]: 'true'
+					});
+				} else if (!isWide && block.hasAttribute(TAB_STOP_ATTRIBUTE)) {
+					if (block.contains(document.activeElement)) {
+						this.dropTabStopOnBlur(block);
+					} else {
+						main_core.Dom.attr(block, {
+							tabindex: null,
+							[TAB_STOP_ATTRIBUTE]: null
+						});
+					}
+				}
+			}
+		}
+		dropTabStopOnBlur(block) {
+			if (blocksAwaitingBlur.has(block)) {
+				return;
+			}
+			blocksAwaitingBlur.add(block);
+			const handleFocusOut = event => {
+				if (event.relatedTarget instanceof Node && block.contains(event.relatedTarget)) {
+					return;
+				}
+				main_core.Event.unbind(block, 'focusout', handleFocusOut);
+				blocksAwaitingBlur.delete(block);
+				if (block.hasAttribute(TAB_STOP_ATTRIBUTE) && block.scrollWidth <= block.clientWidth) {
+					main_core.Dom.attr(block, {
+						tabindex: null,
+						[TAB_STOP_ATTRIBUTE]: null
+					});
+				}
+			};
+			main_core.Event.bind(block, 'focusout', handleFocusOut);
+		}
+		beforeHide() {
+			this.unwatchWideBlocks();
+			if (!this.isSheetPending) {
+				this.abortController?.abort();
+			}
+			super.beforeHide();
+		}
+		destroy() {
+			this.abort();
+			this.abortController?.abort();
+			this.unwatchWideBlocks();
+			super.destroy();
+		}
+		getContentWidth() {
+			return Promise.resolve(this.sheetNode.offsetWidth);
+		}
+	}
+	function getAbortReason(signal) {
+		return main_core.Type.isUndefined(signal.reason) ? new DOMException('Aborted', 'AbortError') : signal.reason;
 	}
 
 	class Unknown extends Item {
@@ -4842,6 +5378,7 @@ this.BX.UI = this.BX.UI || {};
 	exports.Image = Image;
 	exports.InlineController = InlineController;
 	exports.Item = Item;
+	exports.Markdown = Markdown;
 	exports.PlainText = PlainText;
 	exports.PrintService = PrintService;
 	exports.SingleDocumentController = SingleDocumentController;

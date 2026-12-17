@@ -1,0 +1,2 @@
+<?php
+$MESS['CRM_KANBAN_DATA_PROVIDER_OTHER_CONTACTS'] = 'Other contacts';

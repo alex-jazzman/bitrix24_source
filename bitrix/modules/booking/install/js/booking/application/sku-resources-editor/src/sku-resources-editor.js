@@ -47,6 +47,7 @@ export class SkuResourcesEditor
 		});
 
 		application.mixin(locMixin);
+		// @chef-ignore Vue3 plugin API, not browser .use()
 		application.use(Core.getStore());
 		application.mount(container);
 

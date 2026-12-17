@@ -7,5 +7,6 @@ $MESS["CRM_ENTITY_MERGER_EXCEPTION_DELETE_DENIED"] = "Отсуствует пр�
 $MESS["CRM_ENTITY_MERGER_EXCEPTION_NOT_FOUND"] = "Не удалось найти элемент [#ID#].";
 $MESS["CRM_ENTITY_MERGER_EXCEPTION_UPDATE_FAILED"] = "Не удалось сохранить \"#TITLE#\" [#ID#].";
 $MESS["CRM_ENTITY_MERGER_EXCEPTION_DELETE_FAILED"] = "Не удалось удалить \"#TITLE#\" [#ID#].";
+$MESS["CRM_ENTITY_MERGER_EXCEPTION_MISMATCH_DENIED"] = "Не получится отметить записи как не дубликаты: часть их полей скрыта от вас настройками видимости полей";
 $MESS["CRM_ENTITY_MERGER_EXCEPTION_ERROR"] = "При выполнении объединения произошла ошибка. Сведения об ошибке: #ERROR#";
 ?>

@@ -808,6 +808,18 @@ if ($arResult["SHOW_SECTION_GRID"] == "Y" && !array_key_exists("*SEARCHABLE_CONT
 	}
 }
 
+if (
+	!array_key_exists('SECTION_ID', $arFilter)
+	&& !empty($arParams['SECTION_ID'])
+	&& array_key_exists((int)$arParams['SECTION_ID'], $arResult['SECTIONS'])
+)
+{
+	$arResult['ANY_SECTION'] = false;
+	$arResult['SECTION_ID'] = $arParams['SECTION_ID'];
+	CLists::getChildSection($arResult['SECTION_ID'], $arResult['SECTIONS'], $listChildSection);
+	$arFilter['SECTION_ID'] = $listChildSection;
+}
+
 if ($arParams["CAN_EDIT"])
 {
 	$arFilter["SHOW_NEW"] = "Y";

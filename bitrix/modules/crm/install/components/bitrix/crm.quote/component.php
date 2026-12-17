@@ -257,6 +257,16 @@ elseif ($componentPage === 'list')
 }
 elseif ($componentPage === 'deadlines')
 {
+	$quoteFactory = Container::getInstance()->getFactory(\CCrmOwnerType::Quote);
+	if ($quoteFactory && !$quoteFactory->isListViewSupported($router::LIST_VIEW_DEADLINES))
+	{
+		$fallbackUrl = $router->getFallbackItemListUrl(\CCrmOwnerType::Quote);
+		if ($fallbackUrl !== null)
+		{
+			LocalRedirect($fallbackUrl->getUri());
+		}
+	}
+
 	$router->checkAndUpdateCurrentListView($router::LIST_VIEW_DEADLINES, \CCrmOwnerType::Quote);
 }
 

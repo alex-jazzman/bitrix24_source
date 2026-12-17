@@ -14,7 +14,7 @@ export const Note = {
 		NotePopup,
 	},
 	inject: {
-		/** @type{ AbstractCardDataService } */
+		/** @type{ AbstractCardData } */
 		cardDataService: {},
 		autoHideContext: {
 			default: null,

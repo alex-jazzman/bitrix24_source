@@ -11,6 +11,72 @@
 	padding: 0;
 }
 
+@media (max-width: 480px) {
+	.tasks-task-list-grid .main-grid-bottom-panels .main-grid-panel-table,
+	.tasks-task-list-grid .main-grid-bottom-panels .main-grid-panel-table tbody,
+	.tasks-task-list-grid .main-grid-bottom-panels .main-grid-control-panel-table,
+	.tasks-task-list-grid .main-grid-bottom-panels .main-grid-control-panel-table tbody {
+		display: block;
+		width: 100%;
+	}
+
+	.tasks-task-list-grid .main-grid-bottom-panels .main-grid-panel-table tr,
+	.tasks-task-list-grid .main-grid-bottom-panels .main-grid-control-panel-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		height: auto;
+	}
+
+	.tasks-task-list-grid .main-grid-bottom-panels .main-grid-panel-cell,
+	.tasks-task-list-grid .main-grid-bottom-panels .main-grid-control-panel-cell {
+		display: block;
+		min-width: 0;
+		max-width: 100%;
+		box-sizing: border-box;
+	}
+
+	.tasks-task-list-grid .main-grid-bottom-panels .main-grid-panel-counter {
+		min-width: 0;
+		width: auto;
+	}
+
+	.tasks-task-list-grid .main-grid-bottom-panels .main-grid-panel-cell-pagination {
+		flex-basis: 100%;
+	}
+
+	.tasks-task-list-grid .main-grid-bottom-panels .main-grid-control-panel-cell {
+		flex-basis: 100%;
+		height: auto;
+	}
+
+	.tasks-task-list-grid .main-grid-bottom-panels .main-grid-panel-content {
+		white-space: normal;
+	}
+
+	.tasks-task-list-grid .main-grid-bottom-panels .modern-page-navigation {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		row-gap: 8px;
+	}
+
+	.tasks-task-list-grid .main-grid-bottom-panels .modern-page-navigation a {
+		white-space: nowrap;
+	}
+
+	.tasks-task-list-grid .main-grid-bottom-panels .main-grid-panel-limit .main-grid-panel-content {
+		display: inline-flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.tasks-task-list-grid .main-grid-bottom-panels .main-grid-panel-limit .main-grid-panel-content-title {
+		top: auto;
+	}
+}
+
 .transparent-workarea #workarea-content {
     background-color: transparent!important;
 }
@@ -639,6 +705,10 @@
 	padding: 0;
 	font: inherit;
 	text-align: inherit;
+}
+
+.task-timer-block .task-timer-inner {
+	white-space: nowrap;
 }
 
 .task-timer-block:focus-visible {

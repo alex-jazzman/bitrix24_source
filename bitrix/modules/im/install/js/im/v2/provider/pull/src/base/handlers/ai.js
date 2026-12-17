@@ -1,9 +1,10 @@
 import { Loc, Type } from 'main.core';
+import { EventEmitter } from 'main.core.events';
 import { LiveAnnouncer } from 'ui.a11y';
 import { type Store } from 'ui.vue3.vuex';
 
 import { Core } from 'im.v2.application.core';
-import { AiTaskStatus, CopilotGenerationStatus, type AiTaskStatusValue } from 'im.v2.const';
+import { AiTaskStatus, CopilotGenerationStatus, EventType, type AiTaskStatusValue } from 'im.v2.const';
 import { CopilotManager } from 'im.v2.lib.copilot';
 import { Logger } from 'im.v2.lib.logger';
 import { Notifier } from 'im.v2.lib.notifier';
@@ -15,6 +16,7 @@ import {
 } from 'im.v2.model';
 
 import {
+	type DictationParams,
 	type EngineUpdateParams,
 	type FileTranscriptionParams,
 	type CopilotRoleParams,
@@ -122,17 +124,65 @@ export class AiPullHandler
 		this.#store.dispatch('files/setTranscription', params);
 	}
 
+	/**
+	 * The recognized text is published as it arrived and goes nowhere else - neither to the store nor
+	 * to a draft. Whether anybody is still waiting for THIS dictation is known to the input panel
+	 * alone, and it is the panel that decides: a wait of its own that ran out leaves the result with
+	 * nobody at all.
+	 */
+	handleDictation(params: DictationParams)
+	{
+		Logger.warn('AiPullHandler: handleDictation', params);
+
+		const { dictationId, status, text, errorCode, customData } = params;
+
+		EventEmitter.emit(EventType.textarea.dictationResult, {
+			dictationId,
+			status,
+			text,
+			errorCode,
+			customData: customData ?? null,
+		});
+	}
+
 	handleSetCopilotTitle(params: AiAssistantTitleParams)
 	{
 		Logger.warn('AiPullHandler: handleSetCopilotTitle', params);
-		const { dialogId } = params;
+		const { dialogId, name, isDefault } = params;
 
 		if (!dialogId)
 		{
 			return;
 		}
 
-		void this.#store.dispatch('copilot/chats/setTitleIsCustom', { dialogId, titleIsCustom: true });
+		const automatic = Type.isBoolean(isDefault);
+		if (!automatic && !Type.isBoolean(params.titleIsDefault) && params.titleIsCustom === false)
+		{
+			void this.#store.dispatch('copilot/chats/setTitleIsCustom', { dialogId, titleIsCustom: false });
+
+			return;
+		}
+
+		const titleIsDefault = automatic ? isDefault === true : params.titleIsDefault === true;
+		const titleIsCustom = automatic || params.titleIsCustom !== false;
+		if (titleIsDefault && !this.#store.getters['copilot/chats/canApplyDefaultTitle'](dialogId))
+		{
+			return;
+		}
+
+		const hasTitle = Type.isString(name);
+		const hasConfirmedTitle = !titleIsDefault && titleIsCustom && hasTitle;
+		const canApplyTitle = !automatic || this.#store.getters['copilot/chats/canApplyDefaultTitle'](dialogId);
+		void this.#store.dispatch('copilot/chats/setTitleIsDefault', {
+			dialogId,
+			titleIsDefault,
+			titleIsCustom,
+			...(hasConfirmedTitle ? { confirmedTitle: name, titleIsAutomatic: automatic } : {}),
+		});
+		if (hasTitle && canApplyTitle)
+		{
+			void this.#store.dispatch('chats/update', { dialogId, fields: { name } });
+		}
 	}
 
 	handleCopilotGenerationState(params: CopilotGenerationStateParams)

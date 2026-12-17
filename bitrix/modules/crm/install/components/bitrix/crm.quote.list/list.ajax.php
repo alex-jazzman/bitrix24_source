@@ -30,6 +30,8 @@ if (!CModule::IncludeModule('crm'))
 	return;
 }
 
+use Bitrix\Crm\V2\Internal\Service\SystemField\HiddenRequiredFieldGuard;
+
 $userPerms = CCrmPerms::GetCurrentUserPermissions();
 if(!CCrmPerms::IsAuthorized())
 {
@@ -62,10 +64,17 @@ if (isset($_REQUEST['MODE']) && $_REQUEST['MODE'] === 'SEARCH')
 	$search = trim($_REQUEST['VALUE']);
 	$multi = isset($_REQUEST['MULTI']) && $_REQUEST['MULTI'] == 'Y'? true: false;
 	$arFilter = array();
+	$rowConcealment = new \Bitrix\Crm\V2\Internal\Service\SystemField\LegacyRowConcealment();
+	$readerId = (int)CCrmSecurityHelper::GetCurrentUserID();
+	// A number closed to the reader is no condition of the search: a quote found by it would tell the number.
+	$isNumberClosed = isset($rowConcealment->closedRowKeys(CCrmOwnerType::Quote, null, $readerId)['QUOTE_NUMBER']);
 	if (is_numeric($search))
 	{
 		$arFilter['ID'] = (int) $search;
-		$arFilter['%QUOTE_NUMBER'] = $search;
+		if (!$isNumberClosed)
+		{
+			$arFilter['%QUOTE_NUMBER'] = $search;
+		}
 		$arFilter['%TITLE'] = $search;
 		$arFilter['LOGIC'] = 'OR';
 	}
@@ -82,7 +91,10 @@ if (isset($_REQUEST['MODE']) && $_REQUEST['MODE'] === 'SEARCH')
 	}
 	else
 	{
-		$arFilter['%QUOTE_NUMBER'] = $search;
+		if (!$isNumberClosed)
+		{
+			$arFilter['%QUOTE_NUMBER'] = $search;
+		}
 		$arFilter['%TITLE'] = $search;
 		$arFilter['LOGIC'] = 'OR';
 	}
@@ -101,10 +113,16 @@ if (isset($_REQUEST['MODE']) && $_REQUEST['MODE'] === 'SEARCH')
 	$arFiles = array();
 	while ($arRes = $obRes->Fetch())
 	{
+		// Nothing of the row is shown before the values closed to the reader are cut out of it.
+		$arRes = $rowConcealment->withoutClosedValues($arRes, CCrmOwnerType::Quote, null, $readerId);
+
 		$clientTitle = (!empty($arRes['COMPANY_TITLE'])) ? $arRes['COMPANY_TITLE'] : '';
 		$clientTitle .= (($clientTitle !== '' && !empty($arRes['CONTACT_FULL_NAME'])) ? ', ' : '').$arRes['CONTACT_FULL_NAME'];
 
-		$quoteTitle = empty($arRes['TITLE']) ? $arRes['QUOTE_NUMBER'] : $arRes['QUOTE_NUMBER'].' - '.$arRes['TITLE'];
+		$quoteTitle = implode(' - ', array_filter(
+			[(string)$arRes['QUOTE_NUMBER'], (string)$arRes['TITLE']],
+			static fn (string $part): bool => $part !== '',
+		));
 
 		$arData[] =
 			array(
@@ -185,6 +203,10 @@ elseif ($action === 'SAVE_PROGRESS' && check_bitrix_sessid())
 		{
 			foreach ($lastErrors as $error)
 			{
+				if ($error->getCode() === HiddenRequiredFieldGuard::ERROR_CODE)
+				{
+					$response['ERROR_CODE'] = HiddenRequiredFieldGuard::ERROR_CODE;
+				}
 				if (
 					$error->getCode() === \Bitrix\Crm\Field::ERROR_CODE_REQUIRED_FIELD_ATTRIBUTE
 					&& isset($error->getCustomData()['fieldName'])

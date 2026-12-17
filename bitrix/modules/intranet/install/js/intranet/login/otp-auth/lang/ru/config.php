@@ -65,3 +65,4 @@ $MESS['INTRANET_AUTH_OTP_MESSENGER_CONFIRM_TIMER'] = 'Запрос действ�
 $MESS['INTRANET_AUTH_OTP_MESSENGER_CONFIRM_TITLE'] = 'Подтвердите вход в чате Битрикс24';
 $MESS['INTRANET_AUTH_OTP_MESSENGER_CONFIRM_UNAVAILABLE'] = 'Подтвердить вход в чате сейчас не получится, выберите другой способ входа';
 $MESS["INTRANET_AUTH_OTP_SMS_COUNTDOWN"] = "Запросить повторно можно через #SEC# секунд";
+$MESS['INTRANET_AUTH_OTP_SMS_SEND_ERROR'] = 'Не удалось отправить СМС, попробуйте ещё раз позже';

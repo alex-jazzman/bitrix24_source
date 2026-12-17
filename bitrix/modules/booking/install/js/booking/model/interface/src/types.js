@@ -45,6 +45,7 @@ export type InterfaceModelState = {
 	draggedBookingResourceId: number,
 	draggedDataTransfer: DraggedDataTransfer,
 	resizedBookingId: number,
+	isResourceDragging: boolean,
 	mousePosition: MousePosition,
 	isShownTrialPopup: boolean,
 	animationPause: boolean,
@@ -106,6 +107,12 @@ export type DraggedDataTransfer = {
 	id: number,
 	resourceId: number,
 	kind: $Values<typeof DraggedElementKind> | null,
+}
+
+export type MoveResourcePayload = {
+	resourceId: number,
+	targetResourceId: number,
+	insertAfter: boolean,
 }
 
 export type EnabledFeatures = {

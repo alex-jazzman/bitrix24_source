@@ -1,25 +1,54 @@
 /* eslint-disable */
-/** TPL-01: the options the template of `bitrix:disk.file.viewer-markdown` encodes for the page. */
-type MarkdownPageOptions = {
-	name: string;
-	contentUrl: string;
-	downloadUrl: string;
-	portalUrl: string;
-	composition: unknown | null;
-	document: DocumentState;
-	mode: 'view';
-	theme?: 'light' | 'dark';
-};
+declare global {
+	namespace BX.Disk.Viewer {
+		/** TPL-01: the options the template of `bitrix:disk.file.viewer-markdown` encodes for the page. */
+		type MarkdownPageOptions = {
+			name: string;
+			contentUrl: string;
+			downloadUrl: string;
+			portalUrl: string;
+			composition: unknown | null;
+			document: DocumentState;
+			mode: 'view';
+		};
 
-/** The opened revision as the server described it (TPL-01, DTO-02 `DOCUMENT_STATE`). */
-type DocumentState = {
-	versionId: number | null;
-	canEdit: boolean;
-	lock: DocumentLock;
-	editRefusal: EditRefusal | null;
-	edit: EditOptions | null;
-	pullTag: string | null;
-};
+		/** The opened revision as the server described it (TPL-01, DTO-02 `DOCUMENT_STATE`). */
+		type DocumentState = {
+			versionId: number | null;
+			canEdit: boolean;
+			lock: DocumentLock;
+			editRefusal: EditRefusal | null;
+			edit: EditOptions | null;
+			pullTag: string | null;
+			watch: WatchOptions | null;
+		};
+
+		type PageState = {
+			mode: PageMode;
+			status: PageStatus;
+			errorCode: string | null;
+			document: DocumentState;
+		};
+
+		/**
+		 * The page of a Markdown file opened in a tab of its own: the header of documents on top and, under
+		 * it, the area which shows the loading, the document in its sandboxed frame or the failure with a way
+		 * to download the same revision. The document itself never becomes a part of this page.
+		 */
+		class MarkdownPage {
+			constructor(root: HTMLElement, options: MarkdownPageOptions, deps?: MarkdownPageDeps);
+			mount(): void;
+			/**
+			 * @internal Not a part of the page contract; exposed for the tests of the extension.
+			 */
+			getState(): PageState;
+			/**
+			 * @internal Not a part of the page contract; exposed for the tests of the extension.
+			 */
+			getEditMode(): EditModeController | null;
+		}
+	}
+}
 
 type DocumentLock = {
 	isLocked: boolean;
@@ -46,6 +75,12 @@ type EditOptions = {
 	previewMaxSize?: number;
 };
 
+/** The target of `disk.markdownEditor.watch` (DTO-02 `watch`). */
+type WatchOptions = {
+	fileId: number;
+	uniqueCode: string | null;
+};
+
 /** @internal What the tests of the page replace in the editing mode; the page fills in the view itself. */
 type MarkdownPageDeps = Omit<EditModeDeps, 'view' | 'onDocument'>;
 
@@ -59,10 +94,11 @@ type EditModeDeps = {
 	notice?: EditModeNotice;
 	win?: EventTarget;
 	doc?: Document;
-	onDocument?: (document: DocumentState) => void;
+	onDocument?: (document: BX.Disk.Viewer.DocumentState) => void;
 	checkReadiness?: (target: EditTarget) => Promise<ServiceResult<ReadinessModel>>;
 	createPreview?: (options: EditModePreviewOptions) => EditModePreview;
 	previewService?: SplitPreviewService;
+	themePreference?: EditorThemePreference;
 };
 
 /**
@@ -79,7 +115,7 @@ type EditModeView = {
 	readDocumentAnchor(): DocumentAnchor | null;
 	applyDocumentAnchor(anchor: DocumentAnchor): void;
 	getDocumentMeasurement(): Measurement | null;
-	getDocumentArea(): BX.Disk.Viewer.DocumentArea | null;
+	getDocumentArea(): DocumentArea | null;
 	setDocumentAreaVisible?(isVisible: boolean): void;
 	mountPreview?(content: (host: HTMLElement) => void): void;
 	revealEditor?(): void;
@@ -204,7 +240,7 @@ type SavedRevisionModel = {
 
 type ReleaseData = {
 	released: boolean;
-	document: DocumentState;
+	document: BX.Disk.Viewer.DocumentState;
 	contentUrl: string | null;
 };
 
@@ -240,7 +276,7 @@ type ReadinessModel = {
 
 /** What the controller gives the split view: the area as the view has it. */
 type EditModePreviewOptions = Omit<SplitPreviewOptions, 'area'> & {
-	area: BX.Disk.Viewer.DocumentArea | null;
+	area: DocumentArea | null;
 };
 
 type SplitPreviewOptions = {
@@ -251,7 +287,7 @@ type SplitPreviewOptions = {
 	hasBom: boolean;
 	service: SplitPreviewService;
 	scheduler: Scheduler;
-	area: BX.Disk.Viewer.DocumentArea;
+	area: DocumentArea;
 	onAreaVisibility: (isVisible: boolean) => void;
 	mediaQuery?: string;
 	initialRender?: PreviewData | null;
@@ -304,12 +340,12 @@ type EditModePreview = {
 	stop(): void;
 };
 
-type PageState = {
-	mode: PageMode;
-	status: PageStatus;
-	errorCode: string | null;
-	document: DocumentState;
+type EditorThemePreferenceOptions = {
+	win: Window;
+	storageKey?: string;
 };
+
+type EditorTheme = 'light' | 'dark';
 
 type PageMode = 'view' | 'edit';
 
@@ -317,96 +353,84 @@ type PageStatus = 'loading' | 'ready' | 'error';
 
 type EditModeOptions = {
 	edit: EditOptions;
-	document: DocumentState;
+	document: BX.Disk.Viewer.DocumentState;
 	contentUrl: string;
 	name?: string;
-	theme?: EditorTheme;
 };
 
 /**
- * EXT-03 as the page uses it. Described here rather than imported: the editor is loaded only on "Edit",
- * and an import would make it a static dependency of the page.
+ * The area of the document: one region for the whole life of the page, which shows the document in the view and the
+ * preview in the editing. A new render loads in a second frame behind the shown one and takes its place on `load`;
+ * a frame is never moved in the tree, moved it would load once more. In the area model the frame is as high as the
+ * document measured by an invisible copy and the region scrolls it.
  */
-type EditorTheme = 'light' | 'dark';
-
-declare namespace BX.Disk.Viewer {
+declare class DocumentArea {
+	constructor(options: DocumentAreaOptions);
+	getElement(): HTMLElement;
+	setLabel(text: string): void;
 	/**
-	 * The page of a Markdown file opened in a tab of its own: the header of documents on top and, under
-	 * it, the area which shows the loading, the document in its sandboxed frame or the failure with a way
-	 * to download the same revision. The document itself never becomes a part of this page.
+	 * Resolves true once the render is shown, false if another render or a clear took its place first.
+	 * In the area model the frame is shown on its `load` and the first measurement.
 	 */
-	class MarkdownPage {
-		constructor(root: HTMLElement, options: MarkdownPageOptions, deps?: MarkdownPageDeps);
-		mount(): void;
-		/**
-		 * @internal Not a part of the page contract; exposed for the tests of the extension.
-		 */
-		getState(): PageState;
-		/**
-		 * @internal Not a part of the page contract; exposed for the tests of the extension.
-		 */
-		getEditMode(): EditModeController | null;
-	}
-
-	/**
-	 * The area of the document: one region for the whole life of the page, which shows the document in the view and the
-	 * preview in the editing. A new render loads in a second frame behind the shown one and takes its place on `load`;
-	 * a frame is never moved in the tree, moved it would load once more. In the area model the frame is as high as the
-	 * document measured by an invisible copy and the region scrolls it.
-	 */
-	class DocumentArea {
-		constructor(options: DocumentAreaOptions);
-		getElement(): HTMLElement;
-		setLabel(text: string): void;
-		/**
-		 * Resolves true once the render is shown, false if another render or a clear took its place first.
-		 * In the area model the frame is shown on its `load` and the first measurement.
-		 */
-		show(render: DocumentRender, model: DocumentModel): Promise<boolean>;
-		getFrame(): HTMLIFrameElement | null;
-		getModel(): DocumentModel | null;
-		getMeasurement(): Measurement | null;
-		/** Returns the way to stop listening: the area outlives each preview that listens to it. */
-		onMeasured(listener: (measurement: Measurement) => void): () => void;
-		/** The shown render is measured at the current width of the region, or taken from the measurement made ahead. */
-		remeasure(): Promise<void>;
-		/** The copy measures the shown render at the width the region is about to get; the frame is not touched. */
-		premeasure(width: number): Promise<void>;
-		readAnchor(): DocumentAnchor | null;
-		applyAnchor(anchor: DocumentAnchor): void;
-		/** What scrolls the document: the region in the area model, the frame itself in the frame model. */
-		getScroller(): HTMLElement;
-		setHidden(isHidden: boolean): void;
-		setInert(isInert: boolean): void;
-		/** No render is shown and none is on its way. */
-		clear(): void;
-		destroy(): void;
-	}
-
-	/**
-	 * The editing mode of the page (EXT-04): "Edit" loads the editor and takes the exclusive session of the
-	 * file in parallel, the source replaces the document; "View" writes what is left and releases the
-	 * session, the saved revision is shown again. The header only asks and draws what it is told.
-	 */
-	class EditModeController implements BX.Disk.EditModeAdapter {
-		readonly editorAdapter: BX.Disk.EditorAdapter;
-		constructor(options: EditModeOptions, deps: EditModeDeps);
-		/**
-		 * A reload of the editing tab releases its own session first (AC-061); a duplicated tab does not.
-		 * "Edit" stays pressable meanwhile: a press made during the release waits for it.
-		 */
-		start(): Promise<void>;
-		/**
-		 * @internal For the tests of the page: whether the page waits for the file to be let go of.
-		 */
-		isWaitingForUnlock(): boolean;
-		enter(): void;
-		exit(): void;
-		getState(): BX.Disk.EditModeState;
-		subscribeToState(listener: (state: BX.Disk.EditModeState) => void): () => void;
-		/**
-		 * @internal For the tests of the page: the save status the header is told.
-		 */
-		getSaveStatus(): BX.Disk.SaveStatus;
-	}
+	show(render: DocumentRender, model: DocumentModel): Promise<boolean>;
+	getFrame(): HTMLIFrameElement | null;
+	getModel(): DocumentModel | null;
+	getMeasurement(): Measurement | null;
+	/** Returns the way to stop listening: the area outlives each preview that listens to it. */
+	onMeasured(listener: (measurement: Measurement) => void): () => void;
+	/** The shown render is measured at the current width of the region, or taken from the measurement made ahead. */
+	remeasure(): Promise<void>;
+	/** The copy measures the shown render at the width the region is about to get; the frame is not touched. */
+	premeasure(width: number): Promise<void>;
+	readAnchor(): DocumentAnchor | null;
+	applyAnchor(anchor: DocumentAnchor): void;
+	/** What scrolls the document: the region in the area model, the frame itself in the frame model. */
+	getScroller(): HTMLElement;
+	setHidden(isHidden: boolean): void;
+	setInert(isInert: boolean): void;
+	/** No render is shown and none is on its way. */
+	clear(): void;
+	destroy(): void;
 }
+
+/**
+ * The theme of the code editor only (ADR "Тема редактора"): the choice the user saved in the browser, else the
+ * scheme of the system. The theme of the portal is not read. Until a choice is made, a change of the system scheme
+ * is applied at once; a storage that throws keeps the choice for the life of the page.
+ */
+declare class EditorThemePreference {
+	constructor(options: EditorThemePreferenceOptions);
+	current(): EditorTheme;
+	hasChoice(): boolean;
+	choose(theme: EditorTheme): void;
+	subscribe(listener: (theme: EditorTheme) => void): () => void;
+}
+
+/**
+ * The editing mode of the page (EXT-04): "Edit" loads the editor and takes the exclusive session of the
+ * file in parallel, the source replaces the document; "View" writes what is left and releases the
+ * session, the saved revision is shown again. The header only asks and draws what it is told.
+ */
+declare class EditModeController implements BX.Disk.EditModeAdapter {
+	readonly editorAdapter: BX.Disk.EditorAdapter;
+	constructor(options: EditModeOptions, deps: EditModeDeps);
+	/**
+	 * A reload of the editing tab releases its own session first (AC-061); a duplicated tab does not.
+	 * "Edit" stays pressable meanwhile: a press made during the release waits for it.
+	 */
+	start(): Promise<void>;
+	/**
+	 * @internal For the tests of the page: whether the page waits for the file to be let go of.
+	 */
+	isWaitingForUnlock(): boolean;
+	enter(): void;
+	exit(): void;
+	getState(): BX.Disk.EditModeState;
+	subscribeToState(listener: (state: BX.Disk.EditModeState) => void): () => void;
+	/**
+	 * @internal For the tests of the page: the save status the header is told.
+	 */
+	getSaveStatus(): BX.Disk.SaveStatus;
+}
+
+export {};

@@ -3,7 +3,7 @@ import { EventEmitter } from 'main.core.events';
 import { Runtime } from 'main.core';
 import { EventName, Model } from 'booking.const';
 import { ButtonSize, ButtonColor, Button } from 'booking.component.button';
-import { yandexIntegrationWizardService } from 'booking.provider.service.yandex-integration-wizard-service';
+import { yandexIntegrationWizardFeature } from 'booking.feature.yandex-integration-wizard';
 
 import { DeactivateConfirmation } from './deactivate-confirmation';
 
@@ -45,7 +45,7 @@ export const YandexIntegrationWizardDeactivateButton = {
 
 			try
 			{
-				await yandexIntegrationWizardService.deactivateIntegration();
+				await yandexIntegrationWizardFeature.deactivateIntegration();
 				EventEmitter.emit(EventName.CloseYandexIntegrationWizard);
 			}
 			catch (error)

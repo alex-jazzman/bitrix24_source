@@ -34,6 +34,18 @@ export const SendButton = {
 				type: Boolean,
 				default: false,
 			},
+			// what the stop stops, where the consumer has a stop of its own to name; empty leaves the
+			// button with the name it has by itself - the stop of a generation
+			stopHint: {
+				type: String,
+				default: '',
+			},
+			// the button is still there and still says what it is, only quieter: it is waiting on
+			// something of its own and takes no press until that is over
+			dimmed: {
+				type: Boolean,
+				default: false,
+			},
 		},
 	// `click` is a semantic "send" emit (not the native DOM click event):
 	// handleClick routes to `stop` while generating, otherwise emits `click`
@@ -63,7 +75,9 @@ export const SendButton = {
 			{
 				if (this.isStopGenerationState)
 				{
-					return this.loc('IM_ELEMENTS_SEND_BUTTON_STOP_GENERATION');
+					return this.stopHint === ''
+						? this.loc('IM_ELEMENTS_SEND_BUTTON_STOP_GENERATION')
+						: this.stopHint;
 				}
 
 				// the press is already taken: what the button is for matters less than that it is working on it
@@ -92,6 +106,11 @@ export const SendButton = {
 		{
 			handleClick(event: PointerEvent)
 			{
+				if (this.dimmed)
+				{
+					return;
+				}
+
 				if (this.isStopGenerationState)
 				{
 					this.$emit('stop');
@@ -129,8 +148,10 @@ export const SendButton = {
 				'--loading': isLoading,
 				'--copilot-2026': hasCopilot2026Styles,
 				'--stop': isStopGenerationState,
+				'--dimmed': dimmed,
 			}, dialogTypeClass]"
 			:disabled="isDisabled && !isStopGenerationState"
+			:aria-disabled="dimmed ? 'true' : null"
 			:aria-busy="isLoading"
 			@click="handleClick"
 		>

@@ -5,10 +5,11 @@ import { Label as UiLabel } from 'ui.system.label.vue';
 import { TextMd } from 'ui.system.typography.vue';
 import { defineComponent, type PropType } from 'ui.vue3';
 
-import { VerdictReason } from '../../const/destination';
+import { NameConflictPolicy, VerdictReason } from '../../const/destination';
 import { expandFolder } from '../../feature/expand-folder/expand-folder';
 import { onIntent, onIntentCancelled } from '../../feature/prefetch-level/prefetch-level';
 import { isTargetableFolder, selectFolder } from '../../feature/select-folder/select-folder';
+import { submitOperation } from '../../feature/submit-operation/submit-operation';
 import { type DestinationFolder, useFolderTreeStore } from '../../model/folder-tree/folder-tree';
 import { useSessionStore } from '../../model/session/session';
 
@@ -267,6 +268,20 @@ export const FolderNode = defineComponent({
 
 			void selectFolder(this.folder.id);
 		},
+		// The focus stays on the row after a pick, so Enter on the folder already picked is
+		// the confirmation the person means: picking it once more changed nothing (#259849).
+		// While the operation may not run, Enter picks the folder again as before, and the
+		// precheck that comes with the pick is asked anew.
+		handleEnter(event: KeyboardEvent): void
+		{
+			if (!this.selected || !useSessionStore().canConfirm)
+			{
+				return;
+			}
+
+			event.preventDefault();
+			void submitOperation(NameConflictPolicy.Report);
+		},
 		handleTogglePress(): void
 		{
 			this.toggling = true;
@@ -317,6 +332,7 @@ export const FolderNode = defineComponent({
 			:aria-selected="selected"
 			:aria-disabled="selectable ? null : 'true'"
 			@click="handleSelect"
+			@keydown.enter="handleEnter"
 			@mouseenter="handleIntent"
 			@mouseleave="handleIntentCancelled"
 		>

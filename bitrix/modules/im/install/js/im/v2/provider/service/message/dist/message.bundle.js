@@ -2,171 +2,342 @@
 this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
-(function (exports, im_v2_application_core, im_v2_lib_rest, im_v2_lib_user, im_v2_lib_logger, im_v2_const, im_v2_lib_copilot, im_v2_lib_analytics, im_v2_lib_feature, im_v2_lib_notifier, main_core, main_core_events, im_v2_lib_utils, im_v2_lib_permission, im_v2_lib_channel) {
+(function (exports, im_v2_application_core, im_v2_lib_rest, im_v2_lib_user, im_v2_lib_logger, im_v2_const, im_v2_lib_copilot, im_v2_lib_analytics, im_v2_lib_feature, im_v2_lib_notifier, main_core, im_v2_lib_copilotSimpleStatus, main_core_events, im_v2_lib_utils, im_v2_lib_permission, im_v2_lib_channel) {
 	'use strict';
+
+	// A page fetched in reserve belongs in a list that still holds the message it was asked from: a jump
+	// into the history replaces the list with a window of its own
+	// (im/.ai/knowledge-base/notes/message-feed-pagination.md)
+
+	const getEmptyPreparedPage = () => ({
+		messages: [],
+		requestLastId: 0,
+		pagination: {}
+	});
+	class BasePageManager {
+		#chatId;
+		#preparedPage = getEmptyPreparedPage();
+		constructor(chatId) {
+			this.#chatId = chatId;
+		}
+		getLogName() {
+			throw new Error('BasePageManager: getLogName');
+		}
+		hasMorePages() {
+			throw new Error('BasePageManager: hasMorePages');
+		}
+		getRequestLastId() {
+			throw new Error('BasePageManager: getRequestLastId');
+		}
+		getOrder() {
+			throw new Error('BasePageManager: getOrder');
+		}
+		getPagination(result) {
+			throw new Error('BasePageManager: getPagination');
+		}
+		isStaleAfterNewMessage() {
+			throw new Error('BasePageManager: isStaleAfterNewMessage');
+		}
+		getChatId() {
+			return this.#chatId;
+		}
+		getDialog() {
+			return im_v2_application_core.Core.getStore().getters['chats/getByChatId'](this.getChatId());
+		}
+		getRawData(result) {
+			return {
+				...result,
+				hasPrevPage: null,
+				hasNextPage: null,
+				...this.getPagination(result)
+			};
+		}
+		getFieldsForEmptyAnswer(rawData, lastId) {
+			// an answer may outlive its question: a verdict about the message the list no longer continues from
+			// would close a direction that still has messages
+			// (im/.ai/knowledge-base/notes/message-feed-pagination.md)
+			const hasSameMessageToContinueFrom = this.getRequestLastId() === lastId;
+			if (hasSameMessageToContinueFrom) {
+				return rawData;
+			}
+			return {
+				...rawData,
+				hasNextPage: null,
+				hasPrevPage: null
+			};
+		}
+		storePage(result, lastId) {
+			this.#preparedPage = {
+				messages: result.messages,
+				requestLastId: lastId,
+				pagination: this.getPagination(result)
+			};
+		}
+		forgetPreparedPage() {
+			this.#preparedPage = getEmptyPreparedPage();
+		}
+		getPreparedPageMessages() {
+			return this.#preparedPage.messages;
+		}
+		getPreparedPagePagination() {
+			return this.#preparedPage.pagination;
+		}
+		hasPreparedPage() {
+			const {
+				messages,
+				requestLastId
+			} = this.#preparedPage;
+			if (messages.length === 0) {
+				return false;
+			}
+
+			// On an emptied feed the two directions answer differently - history with nothing, unread with a
+			// zero - so the question is whether there is a message to continue from, not whether it is a zero
+			const hasMessageToContinueFrom = Boolean(this.getRequestLastId());
+			if (!hasMessageToContinueFrom) {
+				return true;
+			}
+			return im_v2_application_core.Core.getStore().getters['messages/hasMessage']({
+				chatId: this.getChatId(),
+				messageId: requestLastId
+			});
+		}
+		drawPreparedPage() {
+			if (!this.hasPreparedPage()) {
+				this.#preparedPage = getEmptyPreparedPage();
+				return Promise.resolve();
+			}
+			const {
+				messages,
+				pagination
+			} = this.#preparedPage;
+			const acceptedMessages = messages.map(message => im_v2_application_core.Core.getStore().getters['messages/getById'](message.id)).filter(Boolean);
+			const fields = this.isStaleAfterNewMessage() ? {
+				hasNextPage: null,
+				hasPrevPage: null
+			} : pagination;
+			return im_v2_application_core.Core.getStore().dispatch('messages/setChatCollection', {
+				messages: acceptedMessages
+			}).then(() => im_v2_application_core.Core.getStore().dispatch('chats/update', {
+				dialogId: this.getDialog().dialogId,
+				fields
+			})).then(() => {
+				this.#preparedPage = getEmptyPreparedPage();
+				return true;
+			});
+		}
+
+		// messages loaded but not drawn yet are gone from the server, drawing them would resurrect them;
+		// a message that arrived above the border of the cleanup is still there and keeps its place.
+		// An absent or zero border means the whole history is gone, the way the models read it
+		keepMessagesAboveBorder(lastId) {
+			const isBorderKnown = lastId > 0;
+			if (!isBorderKnown) {
+				this.#preparedPage.messages = [];
+				return;
+			}
+			this.#preparedPage.messages = this.#preparedPage.messages.filter(message => {
+				return message.id > lastId;
+			});
+		}
+	}
+
+	class HistoryPageManager extends BasePageManager {
+		getLogName() {
+			return 'loadHistory';
+		}
+		hasMorePages() {
+			return this.getDialog().hasPrevPage;
+		}
+		getRequestLastId() {
+			return im_v2_application_core.Core.getStore().getters['messages/getFirstId'](this.getChatId());
+		}
+		getOrder() {
+			return {
+				id: 'DESC'
+			};
+		}
+		getPagination(result) {
+			return {
+				hasPrevPage: result.hasNextPage
+			};
+		}
+		isStaleAfterNewMessage() {
+			// the conversation does not grow upwards, no new message ever arrives from that side
+			return false;
+		}
+	}
+
+	class UnreadPageManager extends BasePageManager {
+		getLogName() {
+			return 'loadUnread';
+		}
+		hasMorePages() {
+			return this.getDialog().hasNextPage;
+		}
+		getRequestLastId() {
+			return im_v2_application_core.Core.getStore().getters['messages/getLastId'](this.getChatId());
+		}
+		getOrder() {
+			return {
+				id: 'ASC'
+			};
+		}
+		getPagination(result) {
+			return {
+				hasNextPage: result.hasNextPage
+			};
+		}
+		isStaleAfterNewMessage() {
+			// only an answer that closes the direction can be overtaken by a message: while the direction stays
+			// open the chat goes down to the server again anyway, and that request brings the message along
+			const {
+				hasNextPage
+			} = this.getPreparedPagePagination();
+			if (hasNextPage !== false) {
+				return false;
+			}
+
+			// a mistake here falls on the safe side on purpose: the direction simply stays open and the next
+			// approach to the end of the list spends one request, whose empty answer closes it the ordinary way
+			return this.getDialog().lastMessageId > this.#getPreparedPageLastMessageId();
+		}
+
+		// only server numbers take part: a message of our own still being sent lives under a temporary string one
+		#getPreparedPageLastMessageId() {
+			const serverMessageIds = this.getPreparedPageMessages().map(message => message.id).filter(messageId => main_core.Type.isNumber(messageId));
+			if (serverMessageIds.length === 0) {
+				return 0;
+			}
+			return Math.max(...serverMessageIds);
+		}
+	}
 
 	class LoadService {
 		static MESSAGE_REQUEST_LIMIT = 25;
 		#store;
 		#chatId;
 		#userManager;
-		#preparedHistoryMessages = [];
-		#preparedUnreadMessages = [];
+		#historyPageManager;
+		#unreadPageManager;
 		#isLoading = false;
+		#contextLoadsInFlight = 0;
 		constructor(chatId) {
 			this.#store = im_v2_application_core.Core.getStore();
 			this.#userManager = new im_v2_lib_user.UserManager();
 			this.#chatId = chatId;
+			this.#historyPageManager = new HistoryPageManager(chatId);
+			this.#unreadPageManager = new UnreadPageManager(chatId);
 		}
 		async loadUnread() {
-			if (this.#isLoading || !this.#getDialog().hasNextPage) {
-				return Promise.resolve(false);
-			}
-			im_v2_lib_logger.Logger.warn('MessageService: loadUnread');
-			const lastUnreadMessageId = this.#store.getters['messages/getLastId'](this.#chatId);
-			if (!lastUnreadMessageId) {
-				im_v2_lib_logger.Logger.warn('MessageService: no lastUnreadMessageId, cant load unread');
-				return Promise.resolve(false);
-			}
-			this.#isLoading = true;
-			const query = {
-				chatId: this.#chatId,
-				filter: {
-					lastId: lastUnreadMessageId
-				},
-				order: {
-					id: 'ASC'
-				},
-				limit: LoadService.MESSAGE_REQUEST_LIMIT
-			};
-			const result = await im_v2_lib_rest.runAction(im_v2_const.RestMethod.imV2ChatMessageTail, {
-				data: query
-			}).catch(error => {
-				console.error('MessageService: loadUnread error:', error);
-				this.#isLoading = false;
-			});
-			im_v2_lib_logger.Logger.warn('MessageService: loadUnread result', result);
-			this.#preparedUnreadMessages = result.messages;
-			const rawData = {
-				...result,
-				tariffRestrictions: this.#prepareTariffRestrictions(result.tariffRestrictions)
-			};
-			await this.#updateModels(rawData);
-			this.#isLoading = false;
-			return Promise.resolve();
+			return this.#loadDirection(this.#unreadPageManager);
 		}
 		async loadHistory() {
-			if (this.#isLoading || !this.#getDialog().hasPrevPage) {
+			return this.#loadDirection(this.#historyPageManager);
+		}
+		async #loadDirection(pageManager) {
+			if (this.#isLoading || !pageManager.hasMorePages()) {
 				return Promise.resolve(false);
 			}
-			im_v2_lib_logger.Logger.warn('MessageService: loadHistory');
-			const lastHistoryMessageId = this.#store.getters['messages/getFirstId'](this.#chatId);
-			if (!lastHistoryMessageId) {
-				im_v2_lib_logger.Logger.warn('MessageService: no lastHistoryMessageId, cant load unread');
-				return Promise.resolve();
+			if (pageManager.hasPreparedPage()) {
+				return Promise.resolve(false);
+			}
+			im_v2_lib_logger.Logger.warn(`MessageService: ${pageManager.getLogName()}`);
+			const lastId = pageManager.getRequestLastId();
+			if (!lastId) {
+				im_v2_lib_logger.Logger.warn(`MessageService: no message to continue from, cant ${pageManager.getLogName()}`);
+				return Promise.resolve(false);
 			}
 			this.#isLoading = true;
-			const query = {
-				chatId: this.#chatId,
-				filter: {
-					lastId: lastHistoryMessageId
-				},
-				order: {
-					id: 'DESC'
-				},
-				limit: LoadService.MESSAGE_REQUEST_LIMIT
-			};
-			const result = await im_v2_lib_rest.runAction(im_v2_const.RestMethod.imV2ChatMessageTail, {
-				data: query
-			}).catch(error => {
-				console.error('MessageService: loadHistory error:', error);
-				this.#isLoading = false;
-			});
-			im_v2_lib_logger.Logger.warn('MessageService: loadHistory result', result);
-			this.#preparedHistoryMessages = result.messages;
-			const hasPrevPage = result.hasNextPage;
-			const rawData = {
-				...result,
-				hasPrevPage,
-				hasNextPage: null
-			};
-			await this.#updateModels(rawData);
-			this.#isLoading = false;
-			return Promise.resolve();
+			let loadToken = null;
+			try {
+				loadToken = await this.#store.dispatch('messages/beginRecentGenerationLoad');
+				const query = {
+					chatId: this.#chatId,
+					filter: {
+						lastId
+					},
+					order: pageManager.getOrder(),
+					limit: LoadService.MESSAGE_REQUEST_LIMIT
+				};
+				const result = await im_v2_lib_rest.runAction(im_v2_const.RestMethod.imV2ChatMessageTail, {
+					data: query
+				}).catch(error => {
+					console.error(`MessageService: ${pageManager.getLogName()} error:`, error);
+					throw error;
+				});
+				im_v2_lib_logger.Logger.warn(`MessageService: ${pageManager.getLogName()} result`, result);
+				const rawData = pageManager.getRawData(result);
+				if (result.messages.length === 0) {
+					await this.#updateModels(pageManager.getFieldsForEmptyAnswer(rawData, lastId), loadToken);
+					return Promise.resolve();
+				}
+				pageManager.storePage(result, lastId);
+				await this.#updateModels({
+					...rawData,
+					hasNextPage: null,
+					hasPrevPage: null
+				}, loadToken);
+				return Promise.resolve();
+			} finally {
+				this.#isLoading = this.#contextLoadsInFlight > 0;
+				await this.#store.dispatch('messages/endRecentGenerationLoad', loadToken);
+			}
 		}
 		hasPreparedHistoryMessages() {
-			return this.#preparedHistoryMessages.length > 0;
+			return this.#historyPageManager.hasPreparedPage();
 		}
 		drawPreparedHistoryMessages() {
-			if (!this.hasPreparedHistoryMessages()) {
-				return Promise.resolve();
-			}
-			return this.#store.dispatch('messages/setChatCollection', {
-				messages: this.#preparedHistoryMessages
-			}).then(() => {
-				this.#preparedHistoryMessages = [];
-				return true;
-			});
+			return this.#historyPageManager.drawPreparedPage();
 		}
 		hasPreparedUnreadMessages() {
-			return this.#preparedUnreadMessages.length > 0;
+			return this.#unreadPageManager.hasPreparedPage();
 		}
 		drawPreparedUnreadMessages() {
-			if (!this.hasPreparedUnreadMessages()) {
-				return Promise.resolve();
-			}
-			return this.#store.dispatch('messages/setChatCollection', {
-				messages: this.#preparedUnreadMessages
-			}).then(() => {
-				this.#preparedUnreadMessages = [];
-				return true;
-			});
+			return this.#unreadPageManager.drawPreparedPage();
 		}
-
-		// messages loaded but not drawn yet are gone from the server, drawing them would resurrect them;
-		// a message that arrived above the border of the cleanup is still there and keeps its place
 		clearPreparedMessages(lastId) {
-			this.#preparedHistoryMessages = this.#keepMessagesAboveBorder(this.#preparedHistoryMessages, lastId);
-			this.#preparedUnreadMessages = this.#keepMessagesAboveBorder(this.#preparedUnreadMessages, lastId);
-		}
-
-		// an absent or zero border means the whole history is gone, the way the models read it
-		#keepMessagesAboveBorder(messages, lastId) {
-			const isBorderKnown = lastId > 0;
-			if (!isBorderKnown) {
-				return [];
-			}
-			return messages.filter(message => message.id > lastId);
+			this.#historyPageManager.keepMessagesAboveBorder(lastId);
+			this.#unreadPageManager.keepMessagesAboveBorder(lastId);
 		}
 		async loadFirstPage() {
 			im_v2_lib_logger.Logger.warn('MessageService: loadFirstPage for: ', this.#chatId);
 			this.#isLoading = true;
-			const payload = {
-				data: {
-					chatId: this.#chatId,
-					limit: LoadService.MESSAGE_REQUEST_LIMIT,
-					order: {
-						id: 'ASC'
+			let loadToken = null;
+			try {
+				loadToken = await this.#store.dispatch('messages/beginRecentGenerationLoad');
+				const payload = {
+					data: {
+						chatId: this.#chatId,
+						limit: LoadService.MESSAGE_REQUEST_LIMIT,
+						order: {
+							id: 'ASC'
+						}
 					}
-				}
-			};
-			const restResult = await im_v2_lib_rest.runAction(im_v2_const.RestMethod.imV2ChatMessageTail, payload).catch(([error]) => {
-				console.error('MessageService: loadFirstPage error:', error);
-				this.#isLoading = false;
-				throw error;
-			});
-			im_v2_lib_logger.Logger.warn('MessageService: loadFirstPage result', restResult);
-			await this.#handleLoadedMessages(restResult);
-			await this.#store.dispatch('chats/update', {
-				dialogId: this.#getDialog().dialogId,
-				fields: {
-					hasPrevPage: false,
-					hasNextPage: restResult.hasNextPage
-				}
-			});
-			this.#isLoading = false;
+				};
+				const restResult = await im_v2_lib_rest.runAction(im_v2_const.RestMethod.imV2ChatMessageTail, payload).catch(([error]) => {
+					console.error('MessageService: loadFirstPage error:', error);
+					throw error;
+				});
+				im_v2_lib_logger.Logger.warn('MessageService: loadFirstPage result', restResult);
+				await this.#handleLoadedMessages(restResult, loadToken);
+				await this.#store.dispatch('chats/update', {
+					dialogId: this.#getDialog().dialogId,
+					fields: {
+						hasPrevPage: false,
+						hasNextPage: restResult.hasNextPage
+					}
+				});
+			} finally {
+				this.#isLoading = this.#contextLoadsInFlight > 0;
+				await this.#store.dispatch('messages/endRecentGenerationLoad', loadToken);
+			}
 		}
-		loadContext(messageId) {
+		async loadContext(messageId, options = {}) {
+			const {
+				isActual = () => true
+			} = options;
+			this.#contextLoadsInFlight++;
 			const query = {
 				[im_v2_const.RestMethod.imV2ChatMessageGetContext]: {
 					id: messageId,
@@ -179,48 +350,61 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			};
 			im_v2_lib_logger.Logger.warn('MessageService: loadContext for: ', messageId);
 			this.#isLoading = true;
-			return im_v2_lib_rest.callBatch(query).then(data => {
-				im_v2_lib_logger.Logger.warn('MessageService: loadContext result', data);
-				return this.#handleLoadedMessages(data[im_v2_const.RestMethod.imV2ChatMessageGetContext]);
-			}).catch(error => {
-				this.#sendAnalytics(error);
-				console.error('MessageService: loadContext error:', error);
-
-				// The history window of the tariff has an answer of its own - the upsell of that window.
-				// Every other refusal leaves the list where it was, and that is said on screen.
-				if (error.code === im_v2_const.ErrorCode.message.accessDeniedByTariff) {
-					const {
-						dialogId
-					} = this.#getDialog();
-					im_v2_lib_analytics.Analytics.getInstance().historyLimit.onGoToContextLimitExceeded({
-						dialogId
-					});
-					im_v2_lib_feature.TariffManager.chatHistory.openFeatureSlider();
-					return;
-				}
-				im_v2_lib_notifier.Notifier.message.handleLoadContextError(error);
-			}).finally(() => {
-				this.#isLoading = false;
-			});
+			let loadToken = null;
+			try {
+				loadToken = await this.#store.dispatch('messages/beginRecentGenerationLoad');
+				return await im_v2_lib_rest.callBatch(query).then(data => {
+					im_v2_lib_logger.Logger.warn('MessageService: loadContext result', data);
+					if (!isActual()) {
+						im_v2_lib_logger.Logger.warn('MessageService: loadContext for', messageId, 'is not wanted any more');
+						return null;
+					}
+					return this.#handleLoadedMessages(data[im_v2_const.RestMethod.imV2ChatMessageGetContext], loadToken);
+				}).catch(error => {
+					this.#sendAnalytics(error);
+					console.error('MessageService: loadContext error:', error);
+					if (error.code === im_v2_const.ErrorCode.message.accessDeniedByTariff) {
+						const {
+							dialogId
+						} = this.#getDialog();
+						im_v2_lib_analytics.Analytics.getInstance().historyLimit.onGoToContextLimitExceeded({
+							dialogId
+						});
+						im_v2_lib_feature.TariffManager.chatHistory.openFeatureSlider();
+						return;
+					}
+					im_v2_lib_notifier.Notifier.message.handleLoadContextError(error);
+				});
+			} finally {
+				this.#contextLoadsInFlight--;
+				this.#isLoading = this.#contextLoadsInFlight > 0;
+				await this.#store.dispatch('messages/endRecentGenerationLoad', loadToken);
+			}
 		}
 		async loadContextByChatId(chatId) {
-			const queryParams = {
-				data: {
-					commentChatId: chatId
-				}
-			};
-			const result = await im_v2_lib_rest.runAction(im_v2_const.RestMethod.imV2ChatMessageGetContext, queryParams).catch(([error]) => {
-				console.error('MessageService: loadContextByChatId error:', error);
-				throw error;
-			});
-			const commentInfo = result.commentInfo;
-			const targetCommentInfo = commentInfo.find(item => {
-				return item.chatId === chatId;
-			});
-			const targetMessageId = targetCommentInfo?.messageId;
-			im_v2_lib_logger.Logger.warn('MessageService: loadContextByChatId result', result);
-			void this.#handleLoadedMessages(result);
-			return targetMessageId;
+			let loadToken = null;
+			try {
+				loadToken = await this.#store.dispatch('messages/beginRecentGenerationLoad');
+				const queryParams = {
+					data: {
+						commentChatId: chatId
+					}
+				};
+				const result = await im_v2_lib_rest.runAction(im_v2_const.RestMethod.imV2ChatMessageGetContext, queryParams).catch(([error]) => {
+					console.error('MessageService: loadContextByChatId error:', error);
+					throw error;
+				});
+				const commentInfo = result.commentInfo;
+				const targetCommentInfo = commentInfo.find(item => {
+					return item.chatId === chatId;
+				});
+				const targetMessageId = targetCommentInfo?.messageId;
+				im_v2_lib_logger.Logger.warn('MessageService: loadContextByChatId result', result);
+				await this.#handleLoadedMessages(result, loadToken);
+				return targetMessageId;
+			} finally {
+				await this.#store.dispatch('messages/endRecentGenerationLoad', loadToken);
+			}
 		}
 		reloadMessageList() {
 			im_v2_lib_logger.Logger.warn('MessageService: loadChatOnExit for: ', this.#chatId);
@@ -239,6 +423,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				void this.loadContext(targetMessageId).finally(() => {
 					this.#setDialogInited(true, wasInitedBefore);
 				});
+
+				// one load and no more: with both of them under way the list keeps whichever answer came last,
+				// and the piece around the message the user stopped on loses to the first page as often as not
+				return;
 			}
 			void this.loadInitialMessages().finally(() => {
 				this.#setDialogInited(true, wasInitedBefore);
@@ -247,22 +435,27 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		async loadInitialMessages() {
 			im_v2_lib_logger.Logger.warn('MessageService: loadInitialMessages for: ', this.#chatId);
 			this.#isLoading = true;
-			const payload = {
-				data: {
-					chatId: this.#chatId,
-					limit: LoadService.MESSAGE_REQUEST_LIMIT
-				}
-			};
-			const restResult = await im_v2_lib_rest.runAction(im_v2_const.RestMethod.imV2ChatMessageList, payload).catch(([error]) => {
-				console.error('MessageService: loadInitialMessages error:', error);
-				this.#isLoading = false;
-				throw error;
-			});
-			im_v2_lib_logger.Logger.warn('MessageService: loadInitialMessages result', restResult);
-			restResult.messages = this.#prepareInitialMessages(restResult.messages);
-			await this.#handleLoadedMessages(restResult);
-			this.#isLoading = false;
-			return Promise.resolve();
+			let loadToken = null;
+			try {
+				loadToken = await this.#store.dispatch('messages/beginRecentGenerationLoad');
+				const payload = {
+					data: {
+						chatId: this.#chatId,
+						limit: LoadService.MESSAGE_REQUEST_LIMIT
+					}
+				};
+				const restResult = await im_v2_lib_rest.runAction(im_v2_const.RestMethod.imV2ChatMessageList, payload).catch(([error]) => {
+					console.error('MessageService: loadInitialMessages error:', error);
+					throw error;
+				});
+				im_v2_lib_logger.Logger.warn('MessageService: loadInitialMessages result', restResult);
+				restResult.messages = this.#prepareInitialMessages(restResult.messages);
+				await this.#handleLoadedMessages(restResult, loadToken);
+				return Promise.resolve();
+			} finally {
+				this.#isLoading = this.#contextLoadsInFlight > 0;
+				await this.#store.dispatch('messages/endRecentGenerationLoad', loadToken);
+			}
 		}
 		#prepareInitialMessages(rawMessages) {
 			if (rawMessages.length === 0) {
@@ -283,18 +476,27 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		isLoading() {
 			return this.#isLoading;
 		}
-		#handleLoadedMessages(restResult) {
+		async #handleLoadedMessages(restResult, loadToken) {
+			// The check at drawing time does not catch this: the message the page continues from often lands
+			// inside the new window too, so a page fetched for the window that is going away is dropped here
+			this.#historyPageManager.forgetPreparedPage();
+			this.#unreadPageManager.forgetPreparedPage();
 			const {
-				messages
-			} = restResult;
-			const messagesPromise = this.#store.dispatch('messages/setChatCollection', {
 				messages,
-				clearCollection: true
+				additionalMessages
+			} = restResult;
+			await this.#updateModels(restResult, loadToken);
+			return this.#store.dispatch('messages/setChatCollection', {
+				messages: this.#getAcceptedMessages(messages),
+				clearCollection: true,
+				preservePreviewEvidence: true,
+				previewEvidenceMessageIds: this.#getAcceptedMessages(additionalMessages ?? []).map(message => message.id)
 			});
-			const updateModelsPromise = this.#updateModels(restResult);
-			return Promise.all([messagesPromise, updateModelsPromise]);
 		}
-		#updateModels(rawData) {
+		#getAcceptedMessages(messages) {
+			return messages.map(message => this.#store.getters['messages/getById'](message.id)).filter(Boolean);
+		}
+		async #updateModels(rawData, loadToken) {
 			const {
 				files,
 				users,
@@ -309,6 +511,13 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				stickers,
 				messages
 			} = rawData;
+			await Promise.all([...messages, ...(additionalMessages ?? [])].map(message => this.#store.dispatch('messages/applyRecentGenerationSnapshot', {
+				message,
+				block: message.block,
+				source: 'rest',
+				loadToken,
+				addToChatCollection: false
+			})));
 			const dialogPromise = this.#store.dispatch('chats/update', {
 				dialogId: this.#getDialog().dialogId,
 				fields: {
@@ -320,13 +529,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			const usersPromise = Promise.all([this.#userManager.setUsersToModel(users), this.#userManager.addUsersToModel(usersShort)]);
 			const filesPromise = this.#store.dispatch('files/set', files);
 			const reactionsPromise = this.#store.dispatch('messages/reactions/set', reactions);
-			const additionalMessagesPromise = this.#store.dispatch('messages/store', additionalMessages);
 			const commentInfoPromise = this.#store.dispatch('messages/comments/set', commentInfo);
 			const copilotManager = new im_v2_lib_copilot.CopilotManager();
 			const copilotPromise = copilotManager.handleChatLoadResponse(copilot);
 			const stickersPromise = Promise.all([this.#store.dispatch('stickers/messages/set', this.#getStickerMessages(rawData)), this.#store.dispatch('stickers/set', stickers)]);
-			const builderPromise = this.#store.dispatch('messages/builder/set', messages);
-			return Promise.all([dialogPromise, filesPromise, usersPromise, reactionsPromise, additionalMessagesPromise, commentInfoPromise, copilotPromise, stickersPromise, builderPromise]);
+			return Promise.all([dialogPromise, filesPromise, usersPromise, reactionsPromise, commentInfoPromise, copilotPromise, stickersPromise]);
 		}
 		#setDialogInited(flag, wasInitedBefore = true) {
 			const fields = {
@@ -340,25 +547,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				dialogId: this.#getDialog().dialogId,
 				fields
 			});
-		}
-		#prepareTariffRestrictions(restrictions) {
-			const dialogId = this.#getDialog().dialogId;
-			const chat = this.#store.getters['chats/get'](dialogId);
-			if (!chat) {
-				return restrictions;
-			}
-			const {
-				tariffRestrictions: {
-					isHistoryLimitExceeded
-				}
-			} = chat;
-			if (isHistoryLimitExceeded === true) {
-				return {
-					...restrictions,
-					isHistoryLimitExceeded: true
-				};
-			}
-			return restrictions;
 		}
 		#getDialog() {
 			return this.#store.getters['chats/getByChatId'](this.#chatId);
@@ -376,7 +564,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		#getStickerMessages(rawData) {
 			const stickerMessages = [];
 			rawData.messages.forEach(message => {
-				const isSticker = Boolean(message.params.STICKER_PARAMS);
+				const isSticker = Boolean(message.params?.STICKER_PARAMS);
 				if (!isSticker) {
 					return;
 				}
@@ -386,6 +574,172 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				});
 			});
 			return stickerMessages;
+		}
+	}
+
+	class PreviewMessageLoader {
+		#store;
+		#references = new Map();
+		#pending = new Set();
+		#processing = null;
+		#disposed = false;
+		constructor(store) {
+			this.#store = store;
+		}
+		retain(id) {
+			if (this.#disposed || !Number.isInteger(id) || id <= 0) {
+				return () => {};
+			}
+			this.#references.set(id, (this.#references.get(id) ?? 0) + 1);
+			void this.ensure([id]);
+			let released = false;
+			return () => {
+				if (released) {
+					return;
+				}
+				released = true;
+				const count = this.#references.get(id) ?? 0;
+				if (count <= 1) {
+					this.#references.delete(id);
+					this.#pending.delete(id);
+				} else {
+					this.#references.set(id, count - 1);
+				}
+			};
+		}
+		dispose() {
+			this.#disposed = true;
+			this.#references.clear();
+			this.#pending.clear();
+		}
+		ensure(ids) {
+			if (this.#disposed) {
+				return Promise.resolve();
+			}
+			ids.forEach(id => {
+				if (this.#references.has(id)) {
+					this.#pending.add(id);
+				}
+			});
+			if (!this.#processing) {
+				this.#processing = Promise.resolve().then(() => this.#drain()).finally(() => {
+					this.#processing = null;
+					return this.#pending.size > 0 ? this.ensure([...this.#pending]) : undefined;
+				});
+			}
+			return this.#processing;
+		}
+		async #drain() {
+			const sent = new Set();
+			const probedAuthors = new Set();
+			while (!this.#disposed && this.#pending.size > 0) {
+				const batch = [];
+				const batchAuthors = new Set();
+				for (const id of this.#pending) {
+					if (sent.has(id) || !this.#isCandidate(id)) {
+						this.#pending.delete(id);
+						continue;
+					}
+					const authorId = this.#store.getters['messages/getById'](id).authorId;
+					const classification = this.#classifyAuthor(authorId);
+					if (classification === 'unknown' && batchAuthors.has(authorId)) {
+						continue;
+					}
+					if (classification === 'other' || classification === 'unknown' && probedAuthors.has(authorId)) {
+						this.#pending.delete(id);
+						continue;
+					}
+					if (classification === 'unknown') {
+						probedAuthors.add(authorId);
+						batchAuthors.add(authorId);
+					}
+					batch.push(id);
+					this.#pending.delete(id);
+					sent.add(id);
+					if (batch.length === 50) {
+						break;
+					}
+				}
+				if (batch.length > 0) {
+					// Apply each package before rechecking retained demand and author classification.
+					// eslint-disable-next-line no-await-in-loop
+					await this.#request(batch);
+				}
+			}
+		}
+		#isCandidate(id) {
+			if (!Number.isInteger(id) || id <= 0 || !this.#references.has(id) || !this.#store.getters['messages/getById'](id) || this.#store.getters['messages/isRecentGenerationDeleted'](id)) {
+				return false;
+			}
+			const message = this.#store.getters['messages/getById'](id);
+			const supportedComponent = message.componentId === im_v2_const.MessageComponent.aiAssistantMessage || message.componentId === im_v2_const.MessageComponent.copilotMessage;
+			const generationState = im_v2_lib_copilotSimpleStatus.prepareRecentGenerationState(message.componentParams?.aiAssistantRecentState);
+			const phaseNeedsBlocks = generationState && ['active', 'stopping', 'stopped'].includes(generationState.phase);
+			const legacyNeedsBlocks = !generationState && (message.componentParams?.copilotProcess === true || message.componentParams?.copilotStopped === true || Boolean(message.copilotSimpleReasoningPlan));
+			if (!supportedComponent || !phaseNeedsBlocks && !legacyNeedsBlocks) {
+				return false;
+			}
+			const state = this.#store.getters['messages/getPreviewLoadState'](id);
+			return state.blockPresence === 'present' && !state.blocksComplete;
+		}
+		#classifyAuthor(id) {
+			if (!this.#store.getters['users/hasLoadedType'](id)) {
+				return 'unknown';
+			}
+			if (this.#store.getters['users/get'](id)?.type !== im_v2_const.UserType.bot) {
+				return 'other';
+			}
+			if (!this.#store.getters['users/bots/hasLoadedCode'](id)) {
+				return 'unknown';
+			}
+			return this.#store.getters['users/bots/isCopilot'](id) || this.#store.getters['users/bots/isAiAssistant'](id) ? 'ai' : 'other';
+		}
+		async #request(ids) {
+			let token = null;
+			try {
+				token = await this.#store.dispatch('messages/beginRecentGenerationLoad');
+				const requestedIds = this.#disposed ? [] : ids.filter(id => this.#isCandidate(id));
+				if (requestedIds.length === 0) {
+					return;
+				}
+				const query = {};
+				requestedIds.forEach(id => {
+					query[`preview_${id}`] = [im_v2_const.RestMethod.imV2ChatMessageGetContext, {
+						id,
+						range: 0
+					}];
+				});
+				const results = await new Promise(resolve => {
+					im_v2_application_core.Core.getRestClient().callBatch(query, resolve);
+				});
+				await Promise.allSettled(requestedIds.map(async id => {
+					const result = results[`preview_${id}`];
+					if (!result || result.error()) {
+						return;
+					}
+					await this.#apply(id, result.data(), token);
+				}));
+			} catch (error) {
+				console.error('MessageService: preview request error', error);
+			} finally {
+				await this.#store.dispatch('messages/endRecentGenerationLoad', token);
+			}
+		}
+		async #apply(id, data, token) {
+			const target = data.messages?.find(message => message.id === id);
+			if (!target) {
+				return;
+			}
+			const authorId = target.authorId ?? target.author_id ?? target.senderId;
+			const fileIds = target.files ?? target.params?.FILE_ID ?? [];
+			await Promise.all([this.#store.dispatch('users/set', (data.users ?? []).filter(user => user.id === authorId)), this.#store.dispatch('users/add', (data.usersShort ?? []).filter(user => user.id === authorId)), this.#store.dispatch('files/set', (data.files ?? []).filter(file => fileIds.includes(file.id)))]);
+			await this.#store.dispatch('messages/applyRecentGenerationSnapshot', {
+				message: target,
+				block: target.block,
+				source: 'rest',
+				loadToken: token,
+				addToChatCollection: false
+			});
 		}
 	}
 
@@ -1312,6 +1666,17 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	}
 
 	class MessageService {
+		static #previewLoader;
+		static #previewStore;
+		static getPreviewLoader() {
+			const store = im_v2_application_core.Core.getStore();
+			if (this.#previewStore !== store) {
+				this.#previewLoader?.dispose();
+				this.#previewStore = store;
+				this.#previewLoader = new PreviewMessageLoader(store);
+			}
+			return this.#previewLoader;
+		}
 		#loadService;
 		#pinService;
 		#personalPinService;
@@ -1368,8 +1733,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		// endregion 'pagination'
 
 		// region 'context'
-		loadContext(messageId) {
-			return this.#loadService.loadContext(messageId);
+		loadContext(messageId, options = {}) {
+			return this.#loadService.loadContext(messageId, options);
 		}
 		loadContextByChatId(chatId) {
 			return this.#loadService.loadContextByChatId(chatId);
@@ -1461,5 +1826,5 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	exports.PinService = PinService;
 	exports.canDeleteMessageCompletely = canDeleteMessageCompletely;
 
-})(this.BX.Messenger.v2.Service = this.BX.Messenger.v2.Service || {}, BX.Messenger.v2.Application, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX, BX.Event, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib);
+})(this.BX.Messenger.v2.Service = this.BX.Messenger.v2.Service || {}, BX.Messenger.v2.Application, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX, BX.Messenger.v2.Lib, BX.Event, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib);
 //# sourceMappingURL=message.bundle.js.map

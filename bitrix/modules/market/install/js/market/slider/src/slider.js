@@ -57,6 +57,7 @@ export const Slider = {
 
 			if (this.countItems === 1) {
 				this.arrows = false;
+				this.controls = false;
 			}
 
 			this.create();

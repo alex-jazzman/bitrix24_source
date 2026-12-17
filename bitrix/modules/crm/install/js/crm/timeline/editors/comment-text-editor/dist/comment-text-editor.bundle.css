@@ -6,3 +6,194 @@
 .crm-timeline-comment-text-area .disk-user-field-panel + .ui-tile-uploader-drop-area {
 	margin-top: 24px;
 }
+
+/*
+ * The message layout (the add form and the comment edited in the feed) has the row of the editor of the message tab
+ * under the text: "Add" at the start, the smiley at the end.
+ * 35px and 7px are the height and the inset of that row, the design system has no tokens of them, see
+ * messageservice/install/js/messageservice/message/editor/src/css/base.css, .messageservice-message-editor__content__body__actions.
+ * The row is content-box as there: the buttons stand off the frame by the inset and its border.
+ * The row of ui clips its content, the focus ring of the buttons would be cut.
+ */
+.crm-timeline-comment-text-area.--layout-message .ui-rich-text-area-actions {
+	box-sizing: content-box;
+	justify-content: space-between;
+	flex-wrap: nowrap;
+	overflow: visible;
+	height: 35px;
+	margin: 0;
+	padding: 0 7px 7px;
+}
+
+/* the former buttons stay in the document for their actions, out of sight, of Tab and of the accessibility tree */
+.crm-timeline-comment-text-area.--layout-message .ui-rich-text-area-action {
+	display: none;
+}
+
+.crm-timeline-comment-text-area.--layout-message .crm-timeline-comment-text-area__row-start,
+.crm-timeline-comment-text-area.--layout-message .crm-timeline-comment-text-area__row-end {
+	display: flex;
+	align-items: center;
+}
+
+.crm-timeline-comment-text-area.--layout-message .crm-timeline-comment-text-area__row-start {
+	gap: var(--ui-space-inline-xs);
+}
+
+/*
+ * The collapsed add form is one row, as the collapsed field of the todo tab: the frame keeps the height ui.text-editor
+ * gives an empty text with its hint, the row of "Add" and the smiley under the text comes with the expanded form.
+ */
+.crm-timeline-comment-text-area.--layout-message.--collapsed .ui-text-editor-footer {
+	display: none;
+}
+
+/*
+ * The floating toolbar of the message layout (the add form and the comment edited in the feed) looks as the format
+ * panel of the chat, see
+ * im/install/js/im/v2/component/textarea/src/components/format-toolbar/css/format-toolbar.css: the radius of the popup
+ * of the messenger, the insets 12 and 16, the icons of 24 in full color 12 apart, the divider 1 x 18.
+ * The popup lives in the body, only the mark the field puts on it tells it from the toolbar of the todo tab.
+ * Every rule outweighs the rule of ui it changes, whatever the order of the styles.
+ */
+.popup-window.crm-timeline-comment-text-area__floating-toolbar {
+	--popup-window-border-radius: var(--ui-border-radius-md);
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-md);
+}
+
+.popup-window.crm-timeline-comment-text-area__floating-toolbar .ui-text-editor-toolbar-items {
+	height: var(--ui-size-xl);
+	column-gap: var(--ui-space-inline-sm);
+}
+
+/* the radius of the plate of a pressed button and of its focus ring: the one of the AIR button of the same height 24 */
+.popup-window.crm-timeline-comment-text-area__floating-toolbar .ui-text-editor-toolbar-button {
+	height: var(--ui-size-xl);
+	margin: 0;
+	border-radius: var(--ui-border-radius-xs);
+}
+
+/* a disabled button keeps the pale view of ui */
+.popup-window.crm-timeline-comment-text-area__floating-toolbar .ui-text-editor-toolbar-button:not([disabled]) {
+	opacity: var(--ui-opacity-full);
+}
+
+/*
+ * The icon lightens on hover and more on a press, as the icons of the chat panel: the formula of --hoverable-alt,
+ * ui/install/js/ui/icon-set/src/icon-base.css. The own color of an icon, as the one of CoPilot, is mixed the same way.
+ * The buttons of the link dialog of the message layout, see below, do the same as the icons of the link input of the chat.
+ */
+.popup-window.crm-timeline-comment-text-area__floating-toolbar .ui-text-editor-toolbar-button:hover .ui-icon-set,
+.popup-window.crm-timeline-comment-text-area__link-dialog .ui-text-editor-link-form-button:hover .ui-icon-set {
+	background: color-mix(in srgb, var(--ui-icon-set__icon-color, var(--ui-icon-set__icon-base-color)) 100%, var(--ui-color-bg-state-hover-alt-overlay-hex) var(--ui-color-bg-state-hover-alt-overlay-opacity));
+}
+
+.popup-window.crm-timeline-comment-text-area__floating-toolbar .ui-text-editor-toolbar-button:active .ui-icon-set,
+.popup-window.crm-timeline-comment-text-area__link-dialog .ui-text-editor-link-form-button:active .ui-icon-set {
+	background: color-mix(in srgb, var(--ui-icon-set__icon-color, var(--ui-icon-set__icon-base-color)) 100%, var(--ui-color-bg-state-click-alt-overlay-hex) var(--ui-color-bg-state-click-alt-overlay-opacity));
+}
+
+/* the chat has no pressed state, the format of the selection is shown by the selection colors of the design system */
+.popup-window.crm-timeline-comment-text-area__floating-toolbar .ui-text-editor-toolbar-button.--active:not([disabled]) {
+	--ui-icon-set__icon-color: var(--ui-color-design-selection-content-icon);
+	background-color: var(--ui-color-design-selection-bg);
+}
+
+.popup-window.crm-timeline-comment-text-area__floating-toolbar .ui-text-editor-toolbar-separator {
+	height: var(--ui-size-md2);
+	margin: 0;
+	background-color: var(--ui-color-divider-accent);
+}
+
+/*
+ * The link dialog of the message layout (the add form and the comment edited in the feed) looks as the link input
+ * of the chat, see
+ * im/install/js/im/v2/component/textarea/src/components/format-toolbar/components/link-input/css/link-input.css:
+ * the radius of the popup of the messenger, the insets 6 and 12, the field of ui.system.input of the size m with its
+ * label on the frame, ui/install/js/ui/system/input/src/input.css, the icons 36 apart in full color.
+ * The dialog is the one of ui.text-editor, the popup lives in the body, only the mark the field puts on it when it is
+ * shown tells it from the link dialog of the todo tab.
+ * Every rule outweighs the rule of ui it changes, whatever the order of the styles.
+ */
+.popup-window.crm-timeline-comment-text-area__link-dialog {
+	--popup-window-border-radius: var(--ui-border-radius-md);
+}
+
+.popup-window.crm-timeline-comment-text-area__link-dialog .ui-text-editor-link-editor {
+	padding: var(--ui-space-inset-2xs2) var(--ui-space-inset-sm);
+}
+
+/* 34px = .ui-system-input.--m, ui/install/js/ui/system/input/src/input.css; there is no token */
+.popup-window.crm-timeline-comment-text-area__link-dialog .ui-text-editor-link-textbox {
+	--ui-field-size: 34px;
+}
+
+/*
+ * The frame is in the active color of ui.system.input in every state: this rule outweighs :hover and :focus of ui.forms.
+ * The field of ui grows in the column of .ui-ctl, with the label in the column it keeps its own height.
+ */
+.popup-window.crm-timeline-comment-text-area__link-dialog .ui-text-editor-link-textbox .ui-ctl-element {
+	flex: none;
+	padding: 0 var(--ui-space-inline-sm);
+	border-color: var(--ui-color-accent-main-link);
+	border-radius: var(--ui-border-radius-sm);
+	color: var(--ui-color-base-1);
+	transition: none;
+}
+
+.popup-window.crm-timeline-comment-text-area__link-dialog .ui-text-editor-link-textbox .ui-ctl-element::placeholder {
+	color: var(--ui-color-base-4);
+}
+
+/*
+ * The label on the frame at the start, as .ui-system-input-label.--inline: in the column over the field, its lower part
+ * lies on the frame by the negative margin. It keeps z-index and pointer-events of ui: it is drawn over the field and
+ * a click on it reaches the field.
+ */
+.popup-window.crm-timeline-comment-text-area__link-dialog .ui-text-editor-link-textbox .ui-ctl-tag {
+	position: static;
+	height: auto;
+	margin: 0 0 var(--ui-space-stack-2xs2-neg) var(--ui-space-inline-xs);
+	padding: 0 var(--ui-space-inline-2xs);
+	border-radius: var(--ui-border-radius-2xs);
+	background-color: var(--ui-color-bg-content-primary);
+	color: var(--ui-color-base-3);
+	font-weight: var(--ui-font-weight-normal);
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-2xs);
+	text-transform: var(--ui-text-transform-none);
+}
+
+/* the buttons of the form and of the view of a link: the icons of the chat in a box of 36, in full color */
+.popup-window.crm-timeline-comment-text-area__link-dialog .ui-text-editor-link-form-button {
+	height: var(--ui-size-4xl);
+	min-width: var(--ui-size-4xl);
+	margin-left: 0;
+	opacity: var(--ui-opacity-full);
+}
+
+/*
+ * The check is blue when the field has a text and gray without it, as in the chat. The gray one outweighs the formula
+ * of the hover above, so it does not lighten under the pointer.
+ */
+.popup-window.crm-timeline-comment-text-area__link-dialog .ui-text-editor-link-form .ui-icon-set.--check-l {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary);
+}
+
+.popup-window.crm-timeline-comment-text-area__link-dialog .ui-text-editor-link-form:has(.ui-ctl-element:placeholder-shown) .ui-icon-set.--check-l {
+	background: var(--ui-color-gray-50);
+}
+
+/* the view of a link the dialog is opened on: the address in the color of the link of AIR */
+.popup-window.crm-timeline-comment-text-area__link-dialog .ui-text-editor-link-label {
+	color: var(--ui-color-accent-main-link);
+}
+
+/*
+ * The selection the editor draws itself while the focus is in its dialog, the one of a link or of CoPilot: blue of the
+ * tone of the native selection instead of gray. The highlight lies over the letters, so its color is translucent only.
+ * The selection of table cells takes the same color.
+ */
+.crm-timeline-comment-text-area.--layout-message .ui-text-editor {
+	--ui-text-editor-color-selection: color-mix(in srgb, var(--ui-color-accent-main-primary) calc(var(--ui-opacity-30) * 100%), transparent);
+}

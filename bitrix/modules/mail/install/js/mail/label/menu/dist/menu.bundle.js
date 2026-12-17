@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Mail = this.BX.Mail || {};
 this.BX.Mail.Label = this.BX.Mail.Label || {};
-(function (exports, main_core, main_core_events, ui_buttons, ui_iconSet_api_core) {
+(function (exports, main_core, main_core_events, ui_buttons, ui_iconSet_api_core, ui_designTokens, ui_fonts_opensans, ui_iconSet_outline, mail_label_core) {
 	'use strict';
 
 	const ACTIVE_CLASS = 'mail-menu-directory-item--active';
@@ -50,6 +50,8 @@ this.BX.Mail.Label = this.BX.Mail.Label || {};
 		}
 		#render(label) {
 			const name = main_core.Text.encode(label.name);
+			const icon = main_core.Tag.render`<span class="ui-icon-set --o-sale-tag mail-menu-directory-item-icon" aria-hidden="true"></span>`;
+			main_core.Dom.style(icon, '--ui-icon-set__icon-color', mail_label_core.resolveLabelColor(label.color));
 			return main_core.Tag.render`
 			<div class="mail-menu-directory-item-container" title="${name}">
 				<li tabindex="0" class="ui-sidepanel-menu-item ui-sidepanel-menu-counter-white">
@@ -59,7 +61,7 @@ this.BX.Mail.Label = this.BX.Mail.Label || {};
 						data-label-id="${this.#id}"
 					>
 						<div class="ui-sidepanel-menu-link-text">
-							<span class="ui-icon-set --o-sale-tag mail-menu-directory-item-icon" aria-hidden="true"></span>
+							${icon}
 							<span class="ui-sidepanel-menu-link-text-item">${name}</span>
 						</div>
 						<span class="ui-sidepanel-menu-link-text-counter" aria-hidden="true"></span>
@@ -116,6 +118,9 @@ this.BX.Mail.Label = this.BX.Mail.Label || {};
 		}
 		setLabels(labels) {
 			this.#labels = labels;
+			if (this.#activeLabelId !== null && !labels.some(label => label.id === this.#activeLabelId)) {
+				this.#activeLabelId = null;
+			}
 			this.#renderBody();
 		}
 		updateCounters(counters) {
@@ -151,7 +156,7 @@ this.BX.Mail.Label = this.BX.Mail.Label || {};
 			main_core.Dom.remove(this.#bodyElement);
 			this.#bodyElement = null;
 			this.#items.clear();
-			this.#bodyElement = this.#labels.length > 0 ? this.#renderList() : this.#renderEmptyState();
+			this.#bodyElement = this.#labels.length > 0 ? this.#renderFilledState() : this.#renderEmptyState();
 			if (this.#bodyElement) {
 				main_core.Dom.append(this.#bodyElement, this.#root);
 			}
@@ -166,7 +171,31 @@ this.BX.Mail.Label = this.BX.Mail.Label || {};
 			}
 			return list;
 		}
+		#renderFilledState() {
+			const list = this.#renderList();
+			const createNode = this.#renderCreateButton('mail-label-menu-create');
+			if (!createNode) {
+				return list;
+			}
+			return main_core.Tag.render`
+			<div class="mail-label-menu__body">
+				${list}
+				<div class="mail-label-menu__create">${createNode}</div>
+			</div>
+		`;
+		}
 		#renderEmptyState() {
+			const buttonNode = this.#renderCreateButton('mail-label-menu-empty-create');
+			if (!buttonNode) {
+				return null;
+			}
+			return main_core.Tag.render`
+			<div class="mail-label-menu__empty">
+				${buttonNode}
+			</div>
+		`;
+		}
+		#renderCreateButton(testId) {
 			const onCreate = this.#onCreate;
 			if (!onCreate) {
 				return null;
@@ -174,21 +203,17 @@ this.BX.Mail.Label = this.BX.Mail.Label || {};
 			const createButton = new ui_buttons.Button({
 				text: main_core.Loc.getMessage('MAIL_LABEL_MENU_CREATE') ?? '',
 				useAirDesign: true,
-				style: ui_buttons.AirButtonStyle.FILLED_SUCCESS,
+				style: ui_buttons.AirButtonStyle.OUTLINE,
 				icon: ui_iconSet_api_core.Outline.PLUS_M,
 				collapsedIcon: ui_buttons.ButtonIcon.ADD,
 				wide: true,
 				dataset: {
-					testid: 'mail-label-menu-empty-create'
+					testid: testId
 				}
 			});
 			const buttonNode = createButton.render();
 			main_core.Event.bind(buttonNode, 'click', () => onCreate());
-			return main_core.Tag.render`
-			<div class="mail-label-menu__empty">
-				${buttonNode}
-			</div>
-		`;
+			return buttonNode;
 		}
 		#renderDivider() {
 			return createSectionDivider();
@@ -205,5 +230,5 @@ this.BX.Mail.Label = this.BX.Mail.Label || {};
 
 	exports.LabelsMenu = LabelsMenu;
 
-})(this.BX.Mail.Label.Menu = this.BX.Mail.Label.Menu || {}, BX, BX.Event, BX.UI, BX.UI.IconSet);
+})(this.BX.Mail.Label.Menu = this.BX.Mail.Label.Menu || {}, BX, BX.Event, BX.UI, BX.UI.IconSet, window, BX, window, BX.Mail.Label.Core);
 //# sourceMappingURL=menu.bundle.js.map

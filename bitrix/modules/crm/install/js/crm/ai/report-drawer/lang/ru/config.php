@@ -59,3 +59,4 @@ $MESS['CRM_AI_REPORT_DRAWER_SEARCH_CLEAR'] = 'Очистить поиск';
 $MESS['CRM_AI_REPORT_DRAWER_TRANSCRIPT_HELP'] = 'Подробнее';
 $MESS['CRM_AI_REPORT_DRAWER_TRANSCRIPT_HINT'] = 'Не удалось разделить расшифровку по участникам. Возможно, запись монофоническая или звонок слишком короткий.';
 $MESS['CRM_AI_REPORT_DRAWER_TRANSCRIPT_PARTICIPANT'] = 'Участник #NUMBER#, #TIMESTAMP#:';
+$MESS['CRM_AI_REPORT_DRAWER_TRANSCRIPT_TIMECODE_ARIA_PLAY'] = 'Воспроизвести запись с начала фрагмента #RANGE#';

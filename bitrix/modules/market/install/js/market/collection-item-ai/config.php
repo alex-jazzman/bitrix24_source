@@ -17,5 +17,6 @@ return [
 	'skip_core' => false,
 	'settings' => [
 		'copilotName' => (new CopilotNameProxy())->getCopilotName(),
+		'isAgentRenamed' => (new CopilotNameProxy())->isAgentRenamed(),
 	]
 ];

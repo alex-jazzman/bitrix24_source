@@ -3,9 +3,13 @@ declare global {
 	namespace BX.UI.Markdown.ToHtml {
 		type MarkdownToHtmlOptions = {
 			readonly lossPolicy?: 'simplify' | 'reject';
+			readonly budget?: MarkdownToHtmlBudget;
 			readonly limits?: Partial<MarkdownToHtmlLimits>;
 			readonly diagrams?: boolean;
+			readonly smileys?: boolean;
 		};
+
+		type MarkdownToHtmlBudget = 'default' | 'document';
 
 		type MarkdownToHtmlLimits = {
 			readonly maxSourceLength: number;
@@ -34,7 +38,7 @@ declare global {
 		} & ({
 			readonly status: 'rendered';
 			readonly fragment: DocumentFragment;
-			readonly diagramsReady: Promise<void>;
+			readonly diagramsReady: Promise<boolean>;
 		} | {
 			readonly status: 'unsupported' | 'limit-exceeded' | 'invalid-source';
 			readonly fragment: null;
@@ -56,12 +60,25 @@ declare global {
 
 		type MarkdownToHtmlNodeName = 'root' | 'paragraph' | 'heading' | 'blockquote' | 'list' | 'listItem' | 'codeBlock' | 'htmlBlock' | 'htmlInline' | 'thematicBreak' | 'table' | 'tableRow' | 'tableCell' | 'text' | 'softBreak' | 'hardBreak' | 'strong' | 'emphasis' | 'strikethrough' | 'inlineCode' | 'link' | 'image';
 
+		type MarkdownToHtmlDocumentOptions = {
+			readonly signal?: AbortSignal;
+			readonly renderRefused?: (source: string) => Node;
+			readonly imageReferrerPolicy?: ReferrerPolicy;
+		};
+
 		/**
 		 * Renders Markdown (GFM) into a DOM fragment through to-bbcode and html-formatter.
 		 */
 		class MarkdownToHtmlRenderer {
 			constructor(options?: MarkdownToHtmlOptions);
 			render(source: MarkdownToHtmlSource, options?: MarkdownToHtmlRenderOptions): MarkdownToHtmlResult;
+			/**
+			 * Renders a document of up to maxDocumentLength characters chunk by chunk, giving the page a task between
+			 * chunks. Each chunk is held to the limits of the renderer; a chunk past them is shown by renderRefused.
+			 * One renderer must not run render() or renderDocument() while its renderDocument() is still running:
+			 * they share the highlight budget and the diagrams of the document. Use a renderer per document.
+			 */
+			renderDocument(source: string, options?: MarkdownToHtmlDocumentOptions): Promise<MarkdownToHtmlResult>;
 		}
 	}
 }

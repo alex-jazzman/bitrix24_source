@@ -4,6 +4,8 @@
 jn.define('im/messenger/lib/parser/markdown/rules/inline-rules', (require, exports, module) => {
 	const { Loc } = require('im/messenger/loc');
 	const { MARKDOWN_INLINE_CODE_PREFIX, MARKDOWN_PLACEHOLDER_SUFFIX } = require('im/messenger/lib/parser/const');
+	const { BbTagProtector } = require('im/messenger/lib/parser/markdown/utils/bb-tag-protector');
+	const { UrlProtector } = require('im/messenger/lib/parser/markdown/utils/url-protector');
 	const { isSafeUrl } = require('im/messenger/lib/parser/markdown/utils/url-safety');
 	const { replaceAsteriskItalic } = require('im/messenger/lib/parser/markdown/utils/asterisk-italic-scanner');
 	const {
@@ -32,25 +34,15 @@ jn.define('im/messenger/lib/parser/markdown/rules/inline-rules', (require, expor
 	const boldUnderscorePattern = new RegExp(`_{2}([^_](?:[^_\n]*[^_])?)_{2}(?!${WORD_CHAR})`, 'g');
 	const italicUnderscorePattern = new RegExp(`_([^\\s_](?:[^_\n]*[^\\s_])?)_(?!${WORD_CHAR})`, 'g');
 
-	// Characters that would let a URL value escape the tag it is emitted into: ']' closes
-	// [URL=...] early, '[' opens a tag of the sender's choosing right after it, and a line break
-	// splits the tag. An emphasis delimiter ('*', '_', '~') does not break out but is eaten from
-	// inside: the emphasis rules run after the tag is written and read the address as ordinary text,
-	// so they pair such a character with another one - a later delimiter in the message, or the
-	// address' own second one - and drop [i]/[b]/[s] into the finished attribute. '_' reaches this
-	// despite its word-boundary guard: a path segment like /_assets_/ has a non-word '/' before the
-	// '_', so the italic rule fires. The percent-encoded form of all of these is what a URL is
-	// supposed to carry anyway.
+	// Structural characters that would let a URL value escape the tag it is emitted into. Markdown
+	// emphasis delimiters stay literal in the URL and are hidden from later rules by UrlProtector.
 	const URL_TAG_ESCAPES = {
 		'\n': '%0A',
 		'\r': '%0D',
-		'*': '%2A',
 		'[': '%5B',
 		']': '%5D',
-		'_': '%5F',
-		'~': '%7E',
 	};
-	const urlTagEscapePattern = /[\n\r*[\]_~]/g;
+	const urlTagEscapePattern = /[\n\r\[\]]/g;
 	// A numeric HTML reference for one of those same characters (`&#91;`, `&#x5D;`, `&#10;`, ...).
 	// Entities are decoded AFTER the tag is emitted, so such a reference would grow a real bracket
 	// inside the finished attribute; percent-encoding its '&' keeps it visible but undecodable.
@@ -97,6 +89,9 @@ jn.define('im/messenger/lib/parser/markdown/rules/inline-rules', (require, expor
 	{
 		const { mode = 'decode', renderMode = 'fallback', skipImage = false, resolveEscapes = null } = options;
 
+		const bbTagProtector = new BbTagProtector();
+		const urlProtector = new UrlProtector();
+		text = bbTagProtector.protect(text);
 		const inlineCodeBlocks = [];
 		text = protectInlineCode(text, inlineCodeBlocks);
 		// Image (before link - `![` is more specific than `[`). Skipped for table cells: with the
@@ -104,23 +99,21 @@ jn.define('im/messenger/lib/parser/markdown/rules/inline-rules', (require, expor
 		// cell keeps the literal text instead of gaining a block image.
 		if (!skipImage)
 		{
-			text = applyImage(text, resolveEscapes, mode);
+			text = applyImage(text, resolveEscapes, mode, urlProtector, bbTagProtector);
 		}
 		// Link before bold/italic so [**text**](url) keeps the link
-		text = applyLink(text, resolveEscapes);
-		// URL autolink before the emphasis rules: an address like <https://h/_a_/x> carries its own
-		// '_'/'*'/'~' pair that applyItalic/applyBold/applyStrikethrough would otherwise splice
-		// [i]/[b]/[s] into (the address' word-boundary guard does not cover a '/_a_/'). Running it first
-		// lets encodeUrlForTag percent-encode those delimiters, so the emphasis rules find no pair to act
-		// on. Email autolink stays after emphasis: its address may hold a legitimate '_' that must not be
-		// percent-encoded, and it emits no '<', so the URL move leaves its behaviour unchanged.
-		text = applyAutolinkUrl(text, resolveEscapes);
+		text = applyLink(text, resolveEscapes, urlProtector, bbTagProtector);
+		text = applyAutolinkUrl(text, resolveEscapes, urlProtector);
 		text = applyBoldItalic(text);
 		text = applyBold(text);
 		text = applyItalic(text);
 		text = applyStrikethrough(text);
 		text = applyAutolinkEmail(text);
 		text = restoreInlineCode(text, inlineCodeBlocks, renderMode);
+		text = bbTagProtector.restore(text);
+		// Mobile decodes HTML entities after this inline pass, so URL values must be restored here,
+		// before the outer HTML rules (unlike the web converter, which owns one protector per render).
+		text = urlProtector.restore(text);
 
 		return text;
 	}
@@ -298,7 +291,7 @@ jn.define('im/messenger/lib/parser/markdown/rules/inline-rules', (require, expor
 	 * @param {string} [mode] - 'decode' | 'simplify' (default 'decode')
 	 * @return {string}
 	 */
-	function applyImage(text, resolveEscapes = null, mode = 'decode')
+	function applyImage(text, resolveEscapes = null, mode = 'decode', urlProtector, bbTagProtector)
 	{
 		// A Markdown image always contains "](" — bail early without it, which also caps
 		// cost: a crafted run of unmatched "[" can drive [^\]]+ into quadratic backtracking.
@@ -311,6 +304,16 @@ jn.define('im/messenger/lib/parser/markdown/rules/inline-rules', (require, expor
 		// `(https://ru.wikipedia.org/wiki/Foo_(bar))` is captured whole, not cut at the first ')'.
 		// Alt is bounded ({0,500}) so crafted "[" runs + "](" can't go quadratic.
 		return text.replaceAll(/!\[([^\]]{0,500})]\(([^\s()]*(?:\([^\s()]*\)[^\s()]*)*)\)/g, (match, alt, url) => {
+			if (bbTagProtector.containsPlaceholder(alt))
+			{
+				return match;
+			}
+
+			if (bbTagProtector.containsPlaceholder(url))
+			{
+				return match;
+			}
+
 			// The server wraps a bare URL into [URL]...[/URL] before delivery, so the address arrives
 			// wrapped inside the destination too - strip it exactly as applyLink does. Left in place,
 			// isSafeUrl reads `[URL]https://...` as a schemeless (and therefore safe) address and
@@ -334,7 +337,7 @@ jn.define('im/messenger/lib/parser/markdown/rules/inline-rules', (require, expor
 				return `[${Loc.getMessage('IMMOBILE_PARSER_EMOJI_TYPE_IMAGE')}]`;
 			}
 
-			return `[img]${encodeUrlForTag(finalUrl)}[/img]`;
+			return `[img]${urlProtector.protect(encodeUrlForTag(finalUrl))}[/img]`;
 		});
 	}
 
@@ -466,7 +469,7 @@ jn.define('im/messenger/lib/parser/markdown/rules/inline-rules', (require, expor
 	 * Link: [text](url) → [URL=url]text[/URL]
 	 * Must not match images (preceded by !)
 	 */
-	function applyLink(text, resolveEscapes = null)
+	function applyLink(text, resolveEscapes = null, urlProtector, bbTagProtector)
 	{
 		// A Markdown link always contains "](" — bail early without it, which also caps cost:
 		// a crafted run of unmatched "[" can drive [^\]]+ into quadratic backtracking (DoS).
@@ -482,6 +485,15 @@ jn.define('im/messenger/lib/parser/markdown/rules/inline-rules', (require, expor
 			{
 				return match;
 			}
+			if (bbTagProtector.containsPlaceholder(linkText))
+			{
+				return match;
+			}
+
+			if (bbTagProtector.containsPlaceholder(url))
+			{
+				return match;
+			}
 
 			url = toFinalUrl(stripUrlBBWrapper(url), resolveEscapes);
 
@@ -492,14 +504,14 @@ jn.define('im/messenger/lib/parser/markdown/rules/inline-rules', (require, expor
 				return defangDroppedText(linkText);
 			}
 
-			return `[URL=${encodeUrlForTag(url)}]${linkText}[/URL]`;
+			return `[URL=${urlProtector.protect(encodeUrlForTag(url))}]${linkText}[/URL]`;
 		});
 	}
 
 	/**
 	 * Autolink URL: <https://example.com> → [URL]https://example.com[/URL]
 	 */
-	function applyAutolinkUrl(text, resolveEscapes = null)
+	function applyAutolinkUrl(text, resolveEscapes = null, urlProtector)
 	{
 		return text.replaceAll(/<(https?:\/\/[^>]+)>/g, (match, rawUrl) => {
 			const url = toFinalUrl(rawUrl, resolveEscapes);
@@ -514,7 +526,7 @@ jn.define('im/messenger/lib/parser/markdown/rules/inline-rules', (require, expor
 				return match;
 			}
 
-			return `[URL]${encodeUrlForTag(url)}[/URL]`;
+			return `[URL]${urlProtector.protect(encodeUrlForTag(url))}[/URL]`;
 		});
 	}
 

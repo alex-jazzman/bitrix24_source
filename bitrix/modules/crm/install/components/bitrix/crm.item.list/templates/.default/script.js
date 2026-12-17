@@ -1,5 +1,5 @@
 /* eslint-disable */
-(function (main_core, main_core_events, ui_dialogs_messagebox, ui_notification, crm_entityList_panel, crm_router, crm_settingsButtonExtender) {
+(function (main_core, main_core_events, ui_dialogs_messagebox, ui_notification, crm_entityList_panel, crm_router, crm_settingsButtonExtender, crm_duplicateSearchOnboarding) {
 	'use strict';
 
 	/**
@@ -49,6 +49,9 @@
 		// is the list is embedded in another entity detail tab
 		#isEmbedded = false;
 		#settingsButtonExtenderParams;
+		#duplicateSearchOnboardingConfig = null;
+		#duplicateSearchOnboarding = null;
+		#settingsButtonExtender = null;
 		#unsubscribers = [];
 		#isDestroyed = false;
 		constructor(params) {
@@ -101,6 +104,9 @@
 				if (main_core.Type.isPlainObject(params.settingsButtonExtenderParams)) {
 					this.#settingsButtonExtenderParams = params.settingsButtonExtenderParams;
 				}
+				if (main_core.Type.isPlainObject(params.duplicateSearchOnboarding)) {
+					this.#duplicateSearchOnboardingConfig = params.duplicateSearchOnboarding;
+				}
 				this.isLinkWithProductsEnabled = params.isLinkWithProductsEnabled === true;
 			}
 			this.reloadGridTimeoutId = 0;
@@ -108,6 +114,7 @@
 		init() {
 			// releases the previous instance of the same grid, so it stops reacting to global events
 			instances.register(this);
+			this.#configureDuplicateSearchOnboarding();
 			this.bindEvents();
 			this.#initSettingsButtonExtender();
 			this.#initGridPanel();
@@ -117,6 +124,15 @@
 				return;
 			}
 			this.#isDestroyed = true;
+			this.#settingsButtonExtender?.destroy();
+			this.#settingsButtonExtender = null;
+			if (this.gridId) {
+				crm_entityList_panel.dispose(this.gridId);
+			}
+			if (this.#duplicateSearchOnboarding && this.gridId) {
+				this.#duplicateSearchOnboarding.disposeGrid(this.gridId);
+				this.#duplicateSearchOnboarding = null;
+			}
 			this.#unsubscribers.forEach(unsubscribe => unsubscribe());
 			this.#unsubscribers = [];
 			if (this.reloadGridTimeoutId > 0) {
@@ -211,19 +227,30 @@
 				console.error('BX.Crm.ToolbarComponent not found');
 				return;
 			}
-			const settingsMenu = toolbar.getSettingsButton()?.getMenuWindow();
+			const settingsButton = toolbar.getSettingsButton();
+			const settingsMenu = settingsButton?.getMenuWindow();
 			if (settingsMenu) {
 				this.#settingsButtonExtenderParams.grid = this.grid;
 				this.#settingsButtonExtenderParams.rootMenu = settingsMenu;
+				this.#settingsButtonExtenderParams.onboardingTarget = settingsButton?.getContainer() ?? null;
 
 				/** @see BX.Crm.SettingsButtonExtender */
-				new crm_settingsButtonExtender.SettingsButtonExtender(this.#settingsButtonExtenderParams);
+				this.#settingsButtonExtender = new crm_settingsButtonExtender.SettingsButtonExtender(this.#settingsButtonExtenderParams);
 			}
+		}
+		#configureDuplicateSearchOnboarding() {
+			if (!this.gridId || !this.#duplicateSearchOnboardingConfig) {
+				return;
+			}
+			crm_settingsButtonExtender.SettingsButtonExtender.destroyInstance(this.gridId);
+			this.#duplicateSearchOnboarding = crm_duplicateSearchOnboarding.DuplicateSearchOnboarding.getInstance();
+			this.#duplicateSearchOnboarding.configure(this.gridId, this.#duplicateSearchOnboardingConfig);
 		}
 		#initGridPanel() {
 			crm_entityList_panel.init({
 				gridId: this.gridId,
-				progressBarContainerId: this.progressBarContainerId
+				progressBarContainerId: this.progressBarContainerId,
+				entityTypeId: this.entityTypeId
 			});
 		}
 		reloadGridAfterTimeout() {
@@ -235,6 +262,17 @@
 				this.reloadGridTimeoutId = 0;
 			}
 			this.reloadGridTimeoutId = setTimeout(() => {
+				if (BX.CrmEntityType.isDynamicTypeByTypeId(this.entityTypeId)) {
+					const currentPage = this.grid.getCurrentPage();
+					this.grid.reloadTable('POST', {
+						page: currentPage
+					}, () => {
+						if (!this.#isDestroyed && currentPage > 1 && this.grid.getCurrentPage() === currentPage && this.grid.getRows().getCountDisplayed() === 0) {
+							this.grid.reload();
+						}
+					});
+					return;
+				}
 				this.grid.reload();
 			}, 1000);
 		}
@@ -312,7 +350,7 @@
 			if (this.exportPopups[exportType]) {
 				return Promise.resolve(this.exportPopups[exportType]);
 			}
-			return main_core.Runtime.loadExtension('ui.stepprocessing').then(exports => {
+			return main_core.Runtime.loadExtension('ui.stepprocessing').then(exports$1 => {
 				const optionsFields = {};
 				if (this.isLinkWithProductsEnabled) {
 					optionsFields.EXPORT_PRODUCT_FIELDS = {
@@ -332,7 +370,7 @@
 				if (this.exportSignedParameters) {
 					exportParams.signedParameters = this.exportSignedParameters;
 				}
-				this.exportPopups[exportType] = exports.ProcessManager.create({
+				this.exportPopups[exportType] = exports$1.ProcessManager.create({
 					id: `crm.item.list.export.${exportType}`,
 					controller: 'bitrix:crm.api.itemExport',
 					queue: [{
@@ -368,5 +406,5 @@
 	}
 	namespace.ItemListComponent = ItemListComponent;
 
-})(BX, BX.Event, BX.UI.Dialogs, BX.UI.Notification, BX.Crm.EntityList.Panel, BX.Crm, BX.Crm);
+})(BX, BX.Event, BX.UI.Dialogs, BX.UI.Notification, BX.Crm.EntityList.Panel, BX.Crm, BX.Crm, BX.Crm);
 //# sourceMappingURL=script.js.map

@@ -32,8 +32,11 @@ const RESULT_OPTION_SELECTOR = '[role="option"]';
 // The numeric keypad carries its own code for Enter, and the helper compares event.code.
 const ENTER_KEYS = ['Enter', 'NumpadEnter'];
 
+// The key that toggles the focused recipient, the keyboard twin of the checkbox of the row.
+const TOGGLE_OPTION_KEY = 'Space';
+
 // Every key that confirms the focused recipient. Exact, so Ctrl+Enter and Shift+Space stay native.
-const SELECT_OPTION_KEYS = [...ENTER_KEYS, 'Space'];
+const SELECT_OPTION_KEYS = [...ENTER_KEYS, TOGGLE_OPTION_KEY];
 
 // An id may not carry every character a dialogId may (ALG-01).
 const UNSAFE_ID_CHARS = /[^\w-]/g;
@@ -88,7 +91,7 @@ export const ForwardSearch = {
 			default: false,
 		},
 	},
-	emits: ['clickItem', 'toggleItem', 'loading', 'returnFocusToSearch'],
+	emits: ['clickItem', 'toggleItem', 'selectionLimit', 'loading', 'returnFocusToSearch'],
 	data(): JsonObject
 	{
 		return {
@@ -112,6 +115,12 @@ export const ForwardSearch = {
 		};
 	},
 	computed: {
+		// The list is in the picking mode once anything is checked: a click on a row toggles it from then on
+		// instead of taking the user to the chat, so a miss cannot lose the set.
+		hasSelection(): boolean
+		{
+			return this.multiple && this.selectedDialogIds.length > 0;
+		},
 		showLatestSearchResult(): boolean
 		{
 			return this.query.length === 0;
@@ -425,10 +434,12 @@ export const ForwardSearch = {
 
 			this.isLoading = false;
 		},
-		onClickItem(event: {dialogId: string, nativeEvent: KeyboardEvent}, itemIndex: number)
+		onClickItem(event: {dialogId: string, nativeEvent: KeyboardEvent}, itemIndex: number, toggle: boolean = false)
 		{
 			if (this.isOptionDisabled(event.dialogId))
 			{
+				this.$emit('selectionLimit');
+
 				return;
 			}
 
@@ -439,12 +450,18 @@ export const ForwardSearch = {
 					position: itemIndex + 1,
 				});
 			}
-			this.emitSelectItem(event);
+			this.emitSelectItem(event, toggle);
 		},
-		onClickRecentItem(event: {dialogId: string, nativeEvent: KeyboardEvent}, itemIndex: number)
+		onClickRecentItem(
+			event: {dialogId: string, nativeEvent: KeyboardEvent},
+			itemIndex: number,
+			toggle: boolean = false,
+		)
 		{
 			if (this.isOptionDisabled(event.dialogId))
 			{
+				this.$emit('selectionLimit');
+
 				return;
 			}
 
@@ -456,15 +473,16 @@ export const ForwardSearch = {
 					section: this.currentSection,
 				});
 			}
-			this.emitSelectItem(event);
+			this.emitSelectItem(event, toggle);
 		},
 		isRemovingSelection(dialogId: string): boolean
 		{
 			return this.multiple && this.selectedDialogIds.includes(dialogId);
 		},
-		emitSelectItem(event: {dialogId: string, nativeEvent: KeyboardEvent})
+		emitSelectItem(event: {dialogId: string, nativeEvent: KeyboardEvent}, toggle: boolean = false)
 		{
-			this.$emit(this.multiple ? 'toggleItem' : 'clickItem', event);
+			const isToggle = this.multiple && (toggle || this.hasSelection);
+			this.$emit(isToggle ? 'toggleItem' : 'clickItem', event);
 		},
 		enableFocusZone()
 		{
@@ -691,13 +709,13 @@ export const ForwardSearch = {
 			// Space would otherwise scroll the page behind the window; Enter is cancelled with it, so
 			// neither key reaches anything above the list.
 			event.preventDefault();
-			this.selectOption(dialogId, event);
+			this.selectOption(dialogId, event, Utils.key.isExactCombination(event, TOGGLE_OPTION_KEY));
 		},
 		getOptionDialogId(target: ?EventTarget): ?string
 		{
 			return target?.closest?.(RESULT_OPTION_SELECTOR)?.dataset.id ?? null;
 		},
-		selectOption(dialogId: string, keyboardEvent: KeyboardEvent)
+		selectOption(dialogId: string, keyboardEvent: KeyboardEvent, toggle: boolean = false)
 		{
 			// The path of a click on the very same row, analytics included: the position of a recipient is
 			// its place in the list the user sees.
@@ -710,12 +728,12 @@ export const ForwardSearch = {
 			const event = { dialogId, nativeEvent: keyboardEvent };
 			if (this.showLatestSearchResult)
 			{
-				void this.onClickRecentItem(event, itemIndex);
+				void this.onClickRecentItem(event, itemIndex, toggle);
 
 				return;
 			}
 
-			void this.onClickItem(event, itemIndex);
+			void this.onClickItem(event, itemIndex, toggle);
 		},
 		// Public: ForwardContent calls this on ArrowDown in the search zone. The last response may have
 		// replaced the rows, so the zone re-collects them before the first one takes the focus.
@@ -797,10 +815,12 @@ export const ForwardSearch = {
 							:key="item.dialogId"
 							:dialogId="item.dialogId"
 							:selected="multiple && selectedDialogIds.includes(item.dialogId)"
+							:withCheckbox="multiple"
 							role="option"
 							tabindex="-1"
 							v-bind="optionAttrs(item.dialogId)"
 							@clickItem="onClickRecentItem($event, index)"
+							@toggleItem="onClickRecentItem($event, index, true)"
 						/>
 					</template>
 					<template v-else>
@@ -812,10 +832,12 @@ export const ForwardSearch = {
 							:dateMessage="item.dateMessage"
 							:withDate="true"
 							:query="query"
+							:withCheckbox="multiple"
 							role="option"
 							tabindex="-1"
 							v-bind="optionAttrs(item.dialogId)"
 							@clickItem="onClickItem($event, index)"
+							@toggleItem="onClickItem($event, index, true)"
 						/>
 					</template>
 				</div>

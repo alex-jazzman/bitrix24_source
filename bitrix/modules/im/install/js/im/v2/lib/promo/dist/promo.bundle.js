@@ -13,11 +13,19 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		static createFromRawPromoData(data) {
 			return new Promo(data.id, data.params);
 		}
-		isEmptyParams() {
-			return Object.keys(this.params).length === 0;
-		}
+
+		// a promo without params matches the promo of every chat
 		isEqual(promo) {
-			return this.id === promo.id && this.#isParamsEqual(promo.params);
+			if (this.id !== promo.id) {
+				return false;
+			}
+			if (this.#isEmptyParams()) {
+				return true;
+			}
+			return this.#isParamsEqual(promo.params);
+		}
+		#isEmptyParams() {
+			return Object.keys(this.params).length === 0;
 		}
 		#isParamsEqual(params) {
 			return Number(this.params.chatId ?? null) === Number(params.chatId ?? null);
@@ -42,7 +50,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	class PromoManager {
 		static #instance;
 		#promoList;
-		#claimedPromos = [];
+		#watchedPromos = [];
 		static getInstance() {
 			if (!this.#instance) {
 				this.#instance = new this();
@@ -61,54 +69,39 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 		needToShow(promoId, promoParams = {}) {
 			const promo = new Promo(promoId, promoParams);
-			return Boolean(this.#get(promo)) && !this.#hasClaimed(promo);
-		}
-		confirmShown(promoId, promoParams = {}) {
-			const promo = new Promo(promoId, promoParams);
-			if (!this.#get(promo) || this.#hasClaimed(promo)) {
-				return false;
-			}
-			this.#claimedPromos.push(promo);
-			this.#remove(promo);
-			void PromoService.markAsWatched(promo);
-			return true;
+			return Boolean(this.#get(promo));
 		}
 		async markAsWatched(promoId, promoParams = {}) {
 			const promo = new Promo(promoId, promoParams);
-			if (this.#get(promo)) {
-				await PromoService.markAsWatched(promo);
-				this.#remove(promo);
+			if (!this.#get(promo)) {
+				return;
 			}
+			this.#remove(promo);
+			this.#watchedPromos.push(promo);
+			void PromoService.markAsWatched(promo);
 		}
 		onPromotionUpdated(params) {
-			const deletedPromotions = params.deletedPromotions.map(promoData => Promo.createFromRawPromoData(promoData));
-			this.#removeByPromotionList(deletedPromotions);
-			const addedPromotions = params.addedPromotions.map(promoData => Promo.createFromRawPromoData(promoData)).filter(promo => !this.#hasClaimed(promo));
-			this.#promoList = [...this.#promoList, ...addedPromotions];
+			const deletedPromotions = this.#createPromoList(params.deletedPromotions);
+			const addedPromotions = this.#createPromoList(params.addedPromotions);
+			this.#promoList = [...this.#promoList.filter(promo => !this.#isDeleted(promo, deletedPromotions)), ...addedPromotions.filter(promo => !this.#hasWatched(promo))];
 		}
 		#init(promoList) {
-			this.#promoList = promoList.map(promoData => Promo.createFromRawPromoData(promoData));
+			this.#promoList = this.#createPromoList(promoList);
+		}
+		#createPromoList(promoList) {
+			return promoList.map(promoData => Promo.createFromRawPromoData(promoData));
 		}
 		#get(promo) {
 			return this.#promoList.find(item => item.isEqual(promo));
 		}
-		#hasClaimed(promo) {
-			return this.#claimedPromos.some(claimedPromo => claimedPromo.isEqual(promo));
+		#hasWatched(promo) {
+			return this.#watchedPromos.some(watchedPromo => watchedPromo.isEqual(promo));
 		}
 		#remove(promo) {
 			this.#promoList = this.#promoList.filter(item => !item.isEqual(promo));
 		}
-		#removeByPromotionList(promoList) {
-			this.#promoList = this.#promoList.filter(promo => {
-				const deletedPromo = promoList.find(deleted => deleted.id === promo.id);
-				if (!deletedPromo) {
-					return true;
-				}
-				if (deletedPromo.isEmptyParams()) {
-					return false;
-				}
-				return !promo.isEqual(deletedPromo);
-			});
+		#isDeleted(promo, deletedPromotions) {
+			return deletedPromotions.some(deleted => deleted.isEqual(promo));
 		}
 	}
 

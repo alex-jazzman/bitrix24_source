@@ -1,3 +1,10 @@
+import { type ScenarioAvailability } from 'crm.ai.launch-availability';
+
+export type DrawerLaunchState = {
+	availability: ScenarioAvailability | null;
+	disabled: boolean;
+};
+
 export type AppParams = {
 	drawerRequest: DrawerRequest;
 	ajaxAction: string;
@@ -214,8 +221,8 @@ export type TranscriptSegment = {
 };
 
 export type TranscriptTurn = {
-	participantNumber: number;
-	startTime: string;
+	startSeconds: number;
+	endSeconds: number;
 	text: string;
 };
 
@@ -249,6 +256,7 @@ export type ResponseData = {
 };
 
 export type ResponseError = {
+	customData?: { scenario?: string };
 	code?: string;
 	message: string;
 };

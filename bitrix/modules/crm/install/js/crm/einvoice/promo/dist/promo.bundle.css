@@ -5,7 +5,7 @@
 	width: 820px;
 	min-height: 515px;
 	border-radius: var(--ui-border-radius-4xl, 32px);
-	background: linear-gradient(205.9deg, #c4e6ff -5.86%, #ffffff 34.47%);
+	background: linear-gradient(205.9deg, var(--ui-color-raw-bg-cef, #c4e6ff) -5.86%, var(--ui-color-raw-bg-fff, #ffffff) 34.47%);
 }
 
 .crm__einvoice-promo_close {

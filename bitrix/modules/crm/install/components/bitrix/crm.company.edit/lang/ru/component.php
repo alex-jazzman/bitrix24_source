@@ -6,7 +6,6 @@ $MESS["UNKNOWN_ERROR"] = "Неизвестная ошибка";
 $MESS["CRM_DELETE_ERROR"] = "Ошибка удаления";
 $MESS["CRM_FIELD_FIND"] = "Найти";
 $MESS["CRM_FIELD_ID"] = "ID";
-$MESS["CRM_FIELD_OPENED"] = "Доступна для всех";
 $MESS["CRM_FIELD_IS_MY_COMPANY"] = "Компания продавец";
 $MESS["CRM_FIELD_TITLE"] = "Название компании";
 $MESS["CRM_FIELD_TITLE_COMPANY"] = "Название компании";
@@ -62,5 +61,6 @@ $MESS["CRM_FIELD_OPENED_TITLE"] = "Все пользователи могут п
 $MESS["CRM_FIELD_IS_MY_COMPANY_TITLE"] = "Компания может быть выбрана в качестве продавца";
 $MESS["CRM_COMPANY_EDIT_FIELD_DATE_CREATE"] = "Дата создания";
 $MESS["CRM_COMPANY_EDIT_FIELD_DATE_MODIFY"] = "Дата последнего изменения";
+$MESS['CRM_COMPANY_EDIT_INDUSTRY_NOT_SELECTED'] = 'Не выбрана';
 $MESS["CRM_SECTION_REQUISITE"] = "Реквизиты";
 ?>

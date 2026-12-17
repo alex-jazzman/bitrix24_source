@@ -18,6 +18,7 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager', (requir
 		AssistantButtonDesign,
 		AssistantButtonSize,
 		AssistantButtonMode,
+		DICTATION_INPUT_BUTTON_ID,
 	} = require('im/messenger/controller/dialog/lib/assistant-button-manager/src/const/type');
 
 	if (!Feature.isBitrixGptV2Enabled)
@@ -28,6 +29,7 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager', (requir
 			ReasoningButton,
 			ResearchButton,
 			MCPButton,
+			DICTATION_INPUT_BUTTON_ID,
 		};
 
 		return;
@@ -41,6 +43,7 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager', (requir
 	const { AgentManager } = require('im/messenger/controller/dialog/lib/assistant-button-manager/src/button-managers/agent');
 	const { MarketManager } = require('im/messenger/controller/dialog/lib/assistant-button-manager/src/button-managers/market');
 	const { RequestTemplateManager } = require('im/messenger/controller/dialog/lib/assistant-button-manager/src/button-managers/request-template');
+	const { DictationManager } = require('im/messenger/controller/dialog/lib/assistant-button-manager/src/button-managers/dictation');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 
 	const { getLogger } = require('im/messenger/lib/logger');
@@ -76,6 +79,9 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager', (requir
 		/** @type {RequestTemplateManager} */
 		#requestTemplateManager;
 
+		/** @type {DictationManager} */
+		#dictationManager;
+
 		/** @type {Set<object>} */
 		#visibleManagers = new Set();
 
@@ -88,16 +94,21 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager', (requir
 		/** @type {?string} */
 		#previousRoleCode = null;
 
+		/** @type {?(() => ({left: object[], right: object[]}|undefined))} */
+		#getInputButtons;
+
 		/**
 		 * @param {DialogLocator} dialogLocator
 		 * @param {string} dialogType
+		 * @param {() => ({left: object[], right: object[]}|undefined)} [getInputButtons]
 		 */
-		constructor({ dialogLocator, dialogType })
+		constructor({ dialogLocator, dialogType, getInputButtons = null })
 		{
 			this.dialogLocator = dialogLocator;
 			this.dialogId = dialogLocator.get('dialogId');
 			this.view = this.dialogLocator.get('view');
 			this.#previousRoleCode = this.#getCurrentRoleCode();
+			this.#getInputButtons = getInputButtons;
 
 			const onActiveStateChange = (buttonType, isActive) => {
 				this.#syncButtonCollapse();
@@ -110,6 +121,44 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager', (requir
 			this.#agentManager = new AgentManager(subManagerParams);
 			this.#marketManager = new MarketManager(subManagerParams);
 			this.#requestTemplateManager = new RequestTemplateManager(subManagerParams);
+			this.#dictationManager = new DictationManager({
+				...subManagerParams,
+				onButtonsChange: () => {
+					this.#scheduleFlush();
+					this.#updateInputButtons();
+				},
+			});
+		}
+
+		/**
+		 * @returns {boolean}
+		 */
+		get isDictationEnabled()
+		{
+			return this.#dictationManager.isEnabled;
+		}
+
+		/**
+		 * @desc The dictation session is not idle: it records or waits for the recognised text.
+		 * @returns {boolean}
+		 */
+		get isDictationBusy()
+		{
+			return this.#dictationManager.isActive;
+		}
+
+		/**
+		 * @desc The recorded speech is being recognised.
+		 * @returns {boolean}
+		 */
+		get isDictationTranscribing()
+		{
+			return this.#dictationManager.isTranscribing;
+		}
+
+		cancelDictationIfUnavailable()
+		{
+			this.#dictationManager.cancelIfUnavailable();
 		}
 
 		get isResearchActive()
@@ -188,6 +237,12 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager', (requir
 					.finally(() => this.#scheduleFlush())
 				;
 			});
+
+			// the widget opens before the managers exist, so the dictation button joins the input panel here
+			if (this.isDictationEnabled)
+			{
+				this.#updateInputButtons();
+			}
 		}
 
 		subscribeViewEvents()
@@ -198,6 +253,7 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager', (requir
 		unsubscribeViewEvents()
 		{
 			this.view.textField.off(EventType.dialog.textField.assistantButtonTap, this.#assistantButtonTapHandler);
+			this.#dictationManager.destroy();
 		}
 
 		subscribeStoreEvents()
@@ -218,6 +274,24 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager', (requir
 			;
 		}
 
+		#updateInputButtons()
+		{
+			const inputButtons = this.#getInputButtons?.();
+			if (inputButtons)
+			{
+				this.view.textField.updateButtons(inputButtons);
+				this.onInputButtonsUpdated(inputButtons);
+			}
+		}
+
+		/**
+		 * @param {{ left: object[], right: object[] }} model
+		 */
+		onInputButtonsUpdated(model)
+		{
+			this.#dictationManager.onInputButtonsUpdated(model);
+		}
+
 		#scheduleFlush()
 		{
 			if (this.#flushScheduled)
@@ -235,12 +309,13 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager', (requir
 		#flush()
 		{
 			const buttons = [...this.#visibleManagers]
-				.map((manager) => manager.buildCurrentButton())
+				.flatMap((manager) => manager.buildCurrentButtons?.() ?? [manager.buildCurrentButton()])
 				.sort((a, b) => ASSISTANT_BUTTON_PRIORITY[a.id] - ASSISTANT_BUTTON_PRIORITY[b.id]);
 
 			void this.view.textField.showAssistantButtons(buttons);
 
 			this.#syncButtonCollapse();
+			this.#syncDictationDim();
 
 			// keep the analytics baseline in sync with the rendered button set
 			this.#previousModesState = this.getSettingsSnapshot();
@@ -252,6 +327,31 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager', (requir
 		#hasAnyActiveButton()
 		{
 			return [...this.#visibleManagers].some((manager) => manager.isActive);
+		}
+
+		/**
+		 * @desc Applied after the collapse overlay so the disabled-alike design wins.
+		 */
+		#syncDictationDim()
+		{
+			if (!this.#dictationManager.isActive)
+			{
+				return;
+			}
+
+			this.#visibleManagers.forEach((manager) => {
+				if (manager === this.#dictationManager)
+				{
+					return;
+				}
+
+				const button = manager.buildCurrentButton();
+				void this.view.textField.updateAssistantButton(button.id, {
+					...button,
+					text: '',
+					design: AssistantButtonDesign.disabledAlike,
+				});
+			});
 		}
 
 		#syncButtonCollapse()
@@ -330,6 +430,12 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager', (requir
 		};
 
 		#assistantButtonTapHandler = (buttonId) => {
+			// dimming alone does not lock the buttons
+			if (this.#dictationManager.isActive)
+			{
+				return;
+			}
+
 			switch (buttonId)
 			{
 				case AssistantButtonType.menu:
@@ -366,6 +472,7 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager', (requir
 				this.#agentManager,
 				this.#requestTemplateManager,
 				this.#marketManager,
+				this.#dictationManager,
 			];
 		}
 	}
@@ -383,5 +490,6 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager', (requir
 		AssistantButtonDesign,
 		AssistantButtonSize,
 		AssistantButtonMode,
+		DICTATION_INPUT_BUTTON_ID,
 	};
 });

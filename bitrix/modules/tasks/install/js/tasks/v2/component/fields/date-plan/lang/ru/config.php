@@ -28,4 +28,5 @@ $MESS['TASKS_V2_DATE_PLAN_ARIA_LABEL'] = 'Планирование сроков'
 $MESS['TASKS_V2_DATE_PLAN_ADD_ARIA_LABEL'] = 'Добавить планируемые сроки';
 $MESS['TASKS_V2_DATE_PLAN_SHEET_CLOSE_ARIA_LABEL'] = 'Закрыть';
 $MESS['TASKS_V2_DATE_PLAN_LOCK_ARIA_DESCRIPTION'] = 'Доступно на других тарифах';
+$MESS['TASKS_V2_DATE_PLAN_DURATION_ERROR'] = 'Срок задачи слишком большой, сократите его';
 $MESS['TASKS_V2_DATE_PLAN_DURATION_UNIT_ARIA_LABEL'] = 'Единица измерения длительности';

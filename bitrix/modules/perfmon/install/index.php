@@ -35,10 +35,10 @@ class perfmon extends CModule
 		global $APPLICATION;
 		$this->errors = false;
 
-		$this->installMigrations();
-		if (CUpdater::$migrationErrors)
+		$migrationResult = $this->installMigrations();
+		if (!$migrationResult->isSuccess())
 		{
-			$this->errors = CUpdater::$migrationErrors;
+			$this->errors = $migrationResult->getErrorMessages();
 		}
 
 		if ($this->errors !== false)

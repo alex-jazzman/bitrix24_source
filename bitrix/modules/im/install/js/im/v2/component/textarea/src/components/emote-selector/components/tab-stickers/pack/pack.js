@@ -95,10 +95,9 @@ export const Pack = {
 	methods: {
 		onStickerClick({ sticker }: { sticker: ImModelSticker })
 		{
-			const draft = DraftManager.getInstance().drafts[this.dialogId] ?? {};
 			const isReplyWithMediaAvailable = FeatureManager.isFeatureAvailable(Feature.isReplyWithMediaAvailable);
-			const replyId = (isReplyWithMediaAvailable && draft.panelType === TextareaPanelType.reply)
-				? draft.panelContext?.messageId
+			const replyId = isReplyWithMediaAvailable
+				? DraftManager.getInstance().getReplyMessageId(this.dialogId)
 				: undefined;
 
 			void SendingService.getInstance().sendMessageWithSticker({

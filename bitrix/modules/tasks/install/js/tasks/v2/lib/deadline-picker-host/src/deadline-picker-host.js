@@ -252,7 +252,7 @@ export class DeadlinePickerHost
 			: await deadlineRules.clearDeadline(this.#taskId, { changeReason })
 		;
 
-		if (result.status === DeadlineSaveStatus.Failed)
+		if (result.status === DeadlineSaveStatus.Failed && result.errors?.[0]?.message)
 		{
 			Notifier.notifyViaBrowserProvider({
 				id: 'task-notify-deadline-update-error',

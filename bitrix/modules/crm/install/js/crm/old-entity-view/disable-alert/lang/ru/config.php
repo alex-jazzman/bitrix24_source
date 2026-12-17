@@ -29,5 +29,12 @@ $MESS['CRM_OLD_INVOICE_SUNSET_READONLY_CONFIRM_MESSAGE'] = 'Перейти на 
 
 $MESS['CRM_OLD_INVOICE_SUNSET_BUTTON_TEXT'] = 'Перейти на новые счета';
 $MESS['CRM_OLD_INVOICE_SUNSET_CONFIRM_OK'] = 'Да, перейти';
+$MESS['CRM_OLD_INVOICE_EXPORT_ONLY_CONFIRM_MESSAGE'] = 'Перейти на новые счета? Раздел «Старые счета» будет скрыт из меню CRM. Данные старых счетов сохранятся';
+$MESS['CRM_OLD_INVOICE_EXPORT_ONLY_WARNING_TEXT_LESS_THAN_DAY'] = 'Скоро старые счета нельзя будет создавать, открывать и изменять. Данные сохранятся: при наличии прав их можно будет выгрузить, а затем импортировать в новые счета. [helpdeskLink]Подробнее[/helpdeskLink]';
+$MESS['CRM_OLD_INVOICE_EXPORT_ONLY_WARNING_TEXT_PLURAL_0'] = 'Через #DAYS_UNTIL_DISABLE# день старые счета нельзя будет создавать, открывать и изменять. Данные сохранятся: при наличии прав их можно будет выгрузить, а затем импортировать в новые счета. [helpdeskLink]Подробнее[/helpdeskLink]';
+$MESS['CRM_OLD_INVOICE_EXPORT_ONLY_WARNING_TEXT_PLURAL_1'] = 'Через #DAYS_UNTIL_DISABLE# дня старые счета нельзя будет создавать, открывать и изменять. Данные сохранятся: при наличии прав их можно будет выгрузить, а затем импортировать в новые счета. [helpdeskLink]Подробнее[/helpdeskLink]';
+$MESS['CRM_OLD_INVOICE_EXPORT_ONLY_WARNING_TEXT_PLURAL_2'] = 'Через #DAYS_UNTIL_DISABLE# дней старые счета нельзя будет создавать, открывать и изменять. Данные сохранятся: при наличии прав их можно будет выгрузить, а затем импортировать в новые счета. [helpdeskLink]Подробнее[/helpdeskLink]';
+$MESS['CRM_OLD_INVOICE_EXPORT_ONLY_WARNING_TITLE'] = 'Старые счета скоро будут доступны только для выгрузки';
 $MESS['CRM_OLD_INVOICE_SUNSET_CONFIRM_CANCEL'] = 'Отмена';
 $MESS['CRM_OLD_INVOICE_SUNSET_ERROR'] = 'Не удалось выполнить действие, попробуйте чуть позже';
+$MESS['CRM_OLD_INVOICE_SUNSET_WARNING_CLOSE_ARIA'] = 'Закрыть';

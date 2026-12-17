@@ -2,7 +2,7 @@
 $MESS["ERROR_TASKS_GUID_NON_UNIQUE"] = "GUID value must be unique";
 $MESS["TASKS_BAD_ASSIGNEE_EX"] = "User specified as assignee was not found.";
 $MESS["TASKS_BAD_ASSIGNEE_ID"] = "Assignee not specified.";
-$MESS["TASKS_BAD_ASSIGNEE_IN_COLLAB"] = "Task assignee is not a member of the selected collab.";
+$MESS["TASKS_BAD_ASSIGNEE_IN_COLLAB"] = "Task assignee is not a member of the selected project.";
 $MESS["TASKS_BAD_ASSIGNEE_IN_GROUP"] = "Task assignee is not a member of the selected project.";
 $MESS["TASKS_BAD_CREATED_BY"] = "Task creator is not specified.";
 $MESS["TASKS_BAD_DURATION"] = "The planned task duration period is too long";

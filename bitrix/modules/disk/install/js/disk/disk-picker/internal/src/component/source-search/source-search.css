@@ -1,0 +1,11 @@
+.disk-picker-source-search {
+	flex-shrink: 0;
+	min-width: 0;
+}
+
+/* The collapsed rail has no room for a field: the disks stay, the search goes. */
+@media (max-width: 999px) {
+	.disk-picker-source-search {
+		display: none;
+	}
+}

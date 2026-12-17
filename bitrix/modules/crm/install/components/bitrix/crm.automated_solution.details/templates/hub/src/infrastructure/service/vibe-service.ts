@@ -49,13 +49,12 @@ export class VibeService
 
 // Server keys of the solution with their mapping; a key missing in the answer is left out, not defaulted.
 const FIELD_MAPPERS: Record<string, (value: unknown) => unknown> = {
+	code: (value) => (Type.isStringFilled(value) ? value : null),
+	url: (value) => (Type.isStringFilled(value) ? value : null),
 	title: (value) => (Type.isNil(value) ? null : String(value)),
 	description: (value) => (Type.isNil(value) ? '' : String(value)),
-	typeIds: (value) => {
-		const typeIds = Array.isArray(value) ? value : [];
-
-		return typeIds.map((typeId: unknown) => Text.toInteger(typeId)).filter((typeId) => typeId > 0);
-	},
+	typeIds: (value) => mapTypeIds(value),
+	additionalTypeIds: (value) => mapTypeIds(value),
 	isVibeEnabled: (value) => Text.toBoolean(value),
 	vibeId: (value) => Math.max(Text.toInteger(value), 0),
 	intranetCustomSectionId: (value) => {
@@ -64,6 +63,13 @@ const FIELD_MAPPERS: Record<string, (value: unknown) => unknown> = {
 		return sectionId > 0 ? sectionId : null;
 	},
 };
+
+function mapTypeIds(value: unknown): number[]
+{
+	const typeIds = Array.isArray(value) ? value : [];
+
+	return typeIds.map((typeId: unknown) => Text.toInteger(typeId)).filter((typeId) => typeId > 0);
+}
 
 export function mapSolutionDto(dto: unknown): SolutionReadBack | null
 {

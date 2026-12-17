@@ -140,6 +140,8 @@ export const AnalyticsEvent = Object.freeze({
 	clickShow: 'click_show',
 	goToDate: 'go_to_date',
 	record: 'record',
+	clickCreate: 'click_create',
+	openApp: 'open_app',
 });
 
 export const AnalyticsTool = Object.freeze({
@@ -150,6 +152,7 @@ export const AnalyticsTool = Object.freeze({
 	inform: 'inform',
 	notification: 'notification',
 	tasks: 'tasks',
+	intranet: 'intranet',
 });
 
 export const AnalyticsCategory = Object.freeze({
@@ -174,6 +177,7 @@ export const AnalyticsCategory = Object.freeze({
 	popups: 'popups',
 	taskOperations: 'task_operations',
 	folders: 'folders',
+	leftPannel: 'left_pannel',
 });
 
 export const AnalyticsType = Object.freeze({
@@ -245,6 +249,8 @@ export const AnalyticsSection = Object.freeze({
 	readAllButton: 'read_all_button',
 	search: 'search',
 	dateDivider: 'dateDivider',
+	emptyState: 'empty_state',
+	chatTopBar: 'chat_top_bar',
 });
 
 export const AnalyticsSubSection = Object.freeze({

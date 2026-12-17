@@ -1,7 +1,8 @@
 import { locMixin } from 'booking.component.mixin.loc-mixin';
 
+import { createOccupancy } from '../../lib/create-occupancy';
 import { SlotsCreator } from '../../lib/slots-creator';
-import { Occupancy, createOccupancy } from '../../occupancy';
+import { Occupancy } from '../../occupancy';
 import { ResourceSlotsUiBlock } from '../resource-slots-ui-block/resource-slots-ui-block';
 // eslint-disable-next-line no-unused-vars
 import type { Resource, ResourceSlot, ResourceOccupancy } from '../../types';
@@ -158,6 +159,7 @@ export const TimeSelectorBlock = {
 			:slot="slot"
 			:resource="resource"
 			:date="date"
+			:timezone="timezone"
 			:resourceSlots="resourceSlots"
 			:loading="fetching"
 			@select="changeSlot"

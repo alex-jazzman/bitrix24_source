@@ -42,6 +42,25 @@ $APPLICATION->IncludeComponent(
 
 ?>
 <script>
+	var propertyForm = BX('form_' + '<?=CUtil::JSEscape($arResult['FORM_ID'])?>');
+	var cancelButton = propertyForm && propertyForm.querySelector('[name="cancel"]');
+	if (cancelButton)
+	{
+		cancelButton.onclick = function()
+		{
+			var panel = top.BX && top.BX.SidePanel && top.BX.SidePanel.Instance;
+			var slider = panel && panel.getSliderByWindow(window);
+			if (slider)
+			{
+				slider.close();
+			}
+			else
+			{
+				window.location = '<?=CUtil::JSEscape($arResult['BACK_URL'])?>';
+			}
+		};
+	}
+
 	function reloadForm()
 	{
 		var _form = BX('form_' + '<?=CUtil::JSEscape($arResult['FORM_ID'])?>');

@@ -2,6 +2,7 @@ import { Text, Runtime, Extension } from 'main.core';
 
 import { Loader } from 'im.v2.component.elements.loader';
 import { Feature, FeatureManager } from 'im.v2.lib.feature';
+import { SidebarManager } from 'im.v2.lib.sidebar';
 import { SidebarFileTabGroups, SidebarDetailBlock, EventType } from 'im.v2.const';
 
 import { File } from '../../../classes/panels/file';
@@ -60,7 +61,9 @@ export const FilePanel = {
 		tabs(): string[]
 		{
 			const tabTypes = Object.values(SidebarFileTabGroups);
-			const canShowBriefs = FeatureManager.isFeatureAvailable(Feature.sidebarBriefs);
+			const canShowBriefs = FeatureManager.isFeatureAvailable(Feature.sidebarBriefs)
+				&& SidebarManager.getInstance().getConfig(this.dialogId).areCallsEnabled()
+			;
 			if (!canShowBriefs)
 			{
 				return tabTypes.filter((tab) => tab !== SidebarDetailBlock.brief);
@@ -203,6 +206,7 @@ export const FilePanel = {
 				:secondLevel="secondLevel"
 				:isSearchHeaderOpened="isSearchHeaderOpened"
 				:delayForFocusOnStart="0"
+				:searchInputTestId="'im-sidebar-file-search-input'"
 				@changeQuery="onChangeQuery"
 				@toggleSearchPanelOpened="toggleSearchPanelOpened"
 				withSearch

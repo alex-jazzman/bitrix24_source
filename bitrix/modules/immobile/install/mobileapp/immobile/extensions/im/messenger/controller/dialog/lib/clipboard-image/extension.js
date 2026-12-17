@@ -156,7 +156,7 @@ jn.define('im/messenger/controller/dialog/lib/clipboard-image', (require, export
 			if (!isEditInProcess)
 			{
 				this.view.clearInput();
-				this.draftManager.clearDraft(this.dialog.getDialogId());
+				this.draftManager.clearDraft({ isSent: true });
 			}
 
 			this.#widget.close();

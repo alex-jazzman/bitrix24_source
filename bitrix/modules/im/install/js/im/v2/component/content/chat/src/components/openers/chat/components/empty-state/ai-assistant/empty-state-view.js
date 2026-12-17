@@ -114,6 +114,7 @@ export const AiAssistantEmptyStateView = {
 					:isFileUploadEnabled="isFileUploadEnabled"
 					:heightConfig="heightConfig"
 					:withKeyboardNavigation="withKeyboardNavigation"
+					:withDictation="true"
 				/>
 			</div>
 			<div

@@ -27,6 +27,7 @@ return [
 		'im.v2.component.content.openlinesV2',
 		'im.v2.component.content.settings',
 		'im.v2.component.desktop.mode-selection-banner',
+		'im.v2.component.elements.bitrix-gpt-agent-promo',
 		'im.v2.component.elements.popup',
 		'im.v2.component.list.container.ai-assistant',
 		'im.v2.component.list.container.channel',

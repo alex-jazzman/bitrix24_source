@@ -26,7 +26,7 @@ jn.define('im/messenger/api/dialog-opener', (require, exports, module) => {
 	{
 		static getVersion()
 		{
-			return 4;
+			return 5;
 		}
 
 		static get context()
@@ -133,7 +133,8 @@ jn.define('im/messenger/api/dialog-opener', (require, exports, module) => {
 		 * @param {string} [options.dialogTitleParams.avatar]
 		 * @param {string} [options.dialogTitleParams.color]
 		 *
-		 * @param {object} [options.parentWidget]
+		 * @param {object} [options.parentWidget] used by the WebView only: the native chat opens
+		 * 	through {@link DialogOpener.open} in the navigation stack of the calling component
 		 *
 		 * @return {Promise}
 		 */
@@ -186,49 +187,120 @@ jn.define('im/messenger/api/dialog-opener', (require, exports, module) => {
 
 					const openLineParamsEvent = `${EventType.messenger.openLineParams}::${requestId}`;
 
-					const onOpenLineParams = (params) => {
+					const onOpenLineParams = async (response) => {
 						BX.removeCustomEvent(openLineParamsEvent, onOpenLineParams);
 
-						if (!params.data.DIALOG_ID)
+						try
 						{
-							reject({
-								text: 'Failed to load the chat.',
-								code: 'LOADING_ERROR',
-							});
-
-							return;
+							await DialogOpener.handleOpenLineResponse(response, options);
+							resolve();
 						}
-
-						if (options.parentWidget)
+						catch (error)
 						{
-							PageManager.openWebComponent(params, options.parentWidget);
+							reject(error);
 						}
-						else
-						{
-							PageManager.openWebComponent(params);
-						}
-
-						resolve();
 					};
 
 					BX.addCustomEvent(openLineParamsEvent, onOpenLineParams);
 
-					const getOpenLineParams = {
-						dialogTitleParams: options.dialogTitleParams,
-					};
-
-					if (shouldOpenByUserCode)
-					{
-						getOpenLineParams.userCode = options.userCode;
-					}
-					else if (shouldOpenBySessionId)
-					{
-						getOpenLineParams.sessionId = options.sessionId;
-					}
-
-					BX.postComponentEvent(EventType.messenger.getOpenLineParams, [getOpenLineParams], ComponentCode.imMessenger);
+					BX.postComponentEvent(
+						EventType.messenger.getOpenLineParams,
+						[DialogOpener.buildOpenLineRequest(options)],
+						ComponentCode.imMessenger,
+					);
 				});
 			});
+		}
+
+		/**
+		 * The request declares that the opener understands the native dialog answer.
+		 * The parent widget stays in this context: the messenger cannot use it.
+		 *
+		 * @param {{ userCode?: string, sessionId?: number, dialogTitleParams?: DialogTitleParams }} options
+		 * @return {OpenLineParamsRequest}
+		 */
+		static buildOpenLineRequest(options)
+		{
+			const request = {
+				dialogTitleParams: options.dialogTitleParams,
+				nativeDialogSupported: true,
+			};
+
+			if (Type.isStringFilled(options.userCode))
+			{
+				request.userCode = options.userCode;
+			}
+			else if (Type.isNumber(options.sessionId))
+			{
+				request.sessionId = options.sessionId;
+			}
+
+			return request;
+		}
+
+		/**
+		 * Resolves once the chat has started opening: the native dialog is not awaited, like the WebView.
+		 *
+		 * @param {OpenLineParamsResponse} response
+		 * @param {{ dialogTitleParams?: DialogTitleParams, parentWidget?: object }} options
+		 * @return {Promise<void>}
+		 */
+		static handleOpenLineResponse(response, options)
+		{
+			const dialogId = response?.nativeDialog?.dialogId;
+			if (Type.isStringFilled(dialogId))
+			{
+				DialogOpener.open({
+					dialogId,
+					dialogTitleParams: { ...options.dialogTitleParams, chatType: 'lines' },
+					context: OpenDialogContextType.link,
+				}).catch((error) => {
+					console.error('DialogOpener.openLine: native dialog open error', error);
+				});
+
+				return Promise.resolve();
+			}
+
+			if (response?.error)
+			{
+				return DialogOpener.#rejectOpenLine(response.error.code || 'LOADING_ERROR', response.error.text ?? '');
+			}
+
+			if (!response?.data?.DIALOG_ID)
+			{
+				return DialogOpener.#rejectOpenLine('LOADING_ERROR', 'Failed to load the chat.');
+			}
+
+			DialogOpener.openWebComponent(response, options.parentWidget);
+
+			return Promise.resolve();
+		}
+
+		/**
+		 * @param {object} params
+		 * @param {object} [parentWidget]
+		 */
+		static openWebComponent(params, parentWidget)
+		{
+			if (parentWidget)
+			{
+				PageManager.openWebComponent(params, parentWidget);
+
+				return;
+			}
+
+			PageManager.openWebComponent(params);
+		}
+
+		/**
+		 * @param {string} code
+		 * @param {string} text
+		 * @return {Promise<never>}
+		 */
+		static #rejectOpenLine(code, text)
+		{
+			// eslint-disable-next-line prefer-promise-reject-errors -- the callers read a plain { code, text }
+			return Promise.reject({ code, text });
 		}
 	}
 

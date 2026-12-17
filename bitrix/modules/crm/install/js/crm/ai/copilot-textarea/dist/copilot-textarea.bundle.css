@@ -4,7 +4,7 @@
 	align-items: center;
 	border: none;
 	padding: 0 10px 0 5px;
-	background-color: #8e52ec;
+	background-color: var(--ui-color-raw-bg-85e, #8e52ec);
 	height: var(--ui-size-3xl);
 	color: var(--ui-color-palette-white-base);
 	border-radius: var(--ui-border-radius-2xs);
@@ -22,4 +22,3 @@
 	--ui-icon-set__icon-color: var(--ui-color-palette-white-base);;
 	margin-right: 3px;
 }
-

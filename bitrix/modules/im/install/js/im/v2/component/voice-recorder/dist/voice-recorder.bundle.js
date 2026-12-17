@@ -403,6 +403,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			return this.#state;
 		}
 
+		// the dictation of the agent chat draws the level of what it is recording, and the level is read
+		// off this very stream: a second getUserMedia would take the microphone twice over
+		getStream() {
+			return this.#stream;
+		}
+
 		// every interval here is measured with the monotonic clock: a system clock moved by the user, by NTP
 		// or by the laptop waking up would jump the shown duration and trip the stop by the limit at once
 		getDurationMs() {
@@ -1992,6 +1998,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	};
 
 	exports.RecordingPanel = RecordingPanel;
+	exports.RecordingSession = RecordingSession;
 
 })(this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {}, BX, BX.UI.Accessibility, BX.UI.IconSet, window, window, window, BX.UI.System.Typography.Vue, BX.Vue3, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Event, BX.Messenger.v2.Application, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.UI.System.Chip.Vue);
 //# sourceMappingURL=voice-recorder.bundle.js.map

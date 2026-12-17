@@ -28,9 +28,39 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 ]);
 if (!empty($arResult['LABELS_ENABLED']))
 {
-	\Bitrix\Main\UI\Extension::load(['mail.label.view-button']);
+	\Bitrix\Main\UI\Extension::load(['mail.label.core', 'mail.label.view-button']);
 }
 \Bitrix\UI\Toolbar\Facade\Toolbar::deleteFavoriteStar();
+
+// The labels of the message follow its subject: the subject is the page title, so they go right
+// after it. Putting a label on the message stays with the action panel, which is where the rest of
+// what can be done to a message lives.
+if (!empty($arResult['LABELS_ENABLED']))
+{
+	$labelChips = '';
+	foreach (($arResult['MESSAGE_LABELS'] ?? []) as $label)
+	{
+		$labelName = (string)($label['name'] ?? '');
+		if ($labelName === '')
+		{
+			continue;
+		}
+
+		$labelChips .= '<span class="mail-msg-view-title-label" title="' . htmlspecialcharsbx($labelName, ENT_QUOTES) . '">'
+			. '<span class="mail-label-color-indicator --'
+			. \Bitrix\Mail\Internal\Service\Label\LabelColor::resolve((string)($label['color'] ?? ''))->value
+			. '" aria-hidden="true"></span>'
+			. '<span class="mail-msg-view-title-label-text">' . htmlspecialcharsbx($labelName) . '</span>'
+			. '</span>';
+	}
+
+	\Bitrix\UI\Toolbar\Facade\Toolbar::addAfterTitleHtml(
+		'<span class="mail-msg-view-title-labels" data-testid="mail-label-view-title-labels">'
+		. $labelChips
+		. '</span>'
+	);
+}
+
 $bodyClass = $APPLICATION->getPageProperty('BodyClass', false);
 $APPLICATION->setPageProperty('BodyClass', trim(sprintf('%s %s', $bodyClass, 'pagetitle-toolbar-field-view pagetitle-mail-view')));
 

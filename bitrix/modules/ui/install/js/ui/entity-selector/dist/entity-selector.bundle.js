@@ -7324,13 +7324,14 @@ this.BX.UI = this.BX.UI || {};
 			value: function hideLoader() {
 				if (this.loader !== null) {
 					void this.getLoader().hide();
-					main_core.Dom.attr(this.getTabsContainer(), 'aria-busy', 'false');
 				}
+				main_core.Dom.attr(this.getTabsContainer(), 'aria-busy', 'false');
 			}
 		}, {
 			key: "destroyLoader",
 			value: function destroyLoader() {
 				if (this.loader !== null) {
+					this.hideLoader();
 					this.getLoader().destroy();
 				}
 				this.loader = null;

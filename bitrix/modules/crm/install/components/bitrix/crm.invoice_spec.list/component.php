@@ -6,6 +6,11 @@ if (!CModule::IncludeModule('crm'))
 	ShowError(GetMessage('CRM_MODULE_NOT_INSTALLED'));
 	return;
 }
+
+if (\Bitrix\Crm\Component\DisableHelpers\OldInvoiceAccess::shouldCloseUi())
+{
+	return;
+}
 if (!CModule::IncludeModule('catalog'))
 {
 	ShowError(GetMessage('CRM_MODULE_NOT_INSTALLED_CATALOG'));

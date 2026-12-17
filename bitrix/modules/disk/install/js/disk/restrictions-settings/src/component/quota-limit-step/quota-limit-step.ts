@@ -5,8 +5,11 @@ import { AlertDesign } from 'ui.system.alert';
 import { Alert } from 'ui.system.alert.vue';
 import { Checkbox, CheckboxSize } from 'ui.system.checkbox.vue';
 import { BInput, InputDesign, InputSize } from 'ui.system.input.vue';
-import { Text2Xs, TextSm, TextXs } from 'ui.system.typography.vue';
+import { HeadlineSm, Text2Xs, TextSm, TextXs } from 'ui.system.typography.vue';
+import { BIcon, Outline } from 'ui.icon-set.api.vue';
+import 'ui.icon-set.outline';
 import { AirButtonStyle, Button as UiButton, ButtonSize } from 'ui.vue3.components.button';
+import { hint, type HintParams } from 'ui.vue3.directives.hint';
 
 import { MAX_QUOTA_GB, MIN_QUOTA_GB } from '../../const/quota-limit';
 import { assignQuotas, REQUEST_FAILED_CODE } from '../../feature/assign-quotas/assign-quotas';
@@ -34,14 +37,15 @@ const PREVIEW_DELAY = 400;
 const LIMIT_INPUT_ID = 'disk-restrictions-quota-limit-input';
 const LIMIT_ERROR_ID = 'disk-restrictions-quota-limit-fault';
 const LIMIT_HINT_ID = 'disk-restrictions-quota-limit-hint';
-const CONFIRM_REPLACE_ID = 'disk-restrictions-quota-confirm-replace';
+const REPLACE_NOTE_ID = 'disk-restrictions-quota-replace-note';
+const APPLY_TEST_ID = 'disk-restrictions-quota-limit-apply-btn';
+const SLIDER_CONTAINER_SELECTOR = '.side-panel-content-container';
 const CONFIRM_BELOW_USAGE_ID = 'disk-restrictions-quota-confirm-below-usage';
 const CONFIRM_UNKNOWN_USAGE_ID = 'disk-restrictions-quota-confirm-unknown-usage';
 
 const RETRY_TEST_ID = 'disk-restrictions-quota-limit-retry-btn';
 
 type Confirmations = {
-	replace: boolean,
 	belowUsage: boolean,
 	unknownUsage: boolean,
 };
@@ -67,8 +71,10 @@ export const QuotaLimitStep = defineComponent({
 	name: 'DiskRestrictionsSettingsQuotaLimitStep',
 	components: {
 		Alert,
+		BIcon,
 		BInput,
 		Checkbox,
+		HeadlineSm,
 		Text2Xs,
 		TextSm,
 		TextXs,
@@ -104,7 +110,9 @@ export const QuotaLimitStep = defineComponent({
 		},
 	},
 	emits: ['applied', 'close', 'busy'],
+	directives: { hint },
 	setup(): {
+		Outline: typeof Outline,
 		AirButtonStyle: typeof AirButtonStyle,
 		AlertDesign: typeof AlertDesign,
 		ButtonSize: typeof ButtonSize,
@@ -114,7 +122,6 @@ export const QuotaLimitStep = defineComponent({
 		limitInputId: string,
 		limitErrorId: string,
 		limitHintId: string,
-		confirmReplaceId: string,
 		confirmBelowUsageId: string,
 		confirmUnknownUsageId: string,
 		previewTimer: number | null,
@@ -122,6 +129,7 @@ export const QuotaLimitStep = defineComponent({
 	}
 	{
 		return {
+			Outline,
 			AirButtonStyle,
 			AlertDesign,
 			ButtonSize,
@@ -131,7 +139,6 @@ export const QuotaLimitStep = defineComponent({
 			limitInputId: LIMIT_INPUT_ID,
 			limitErrorId: LIMIT_ERROR_ID,
 			limitHintId: LIMIT_HINT_ID,
-			confirmReplaceId: CONFIRM_REPLACE_ID,
 			confirmBelowUsageId: CONFIRM_BELOW_USAGE_ID,
 			confirmUnknownUsageId: CONFIRM_UNKNOWN_USAGE_ID,
 			previewTimer: null,
@@ -165,7 +172,7 @@ export const QuotaLimitStep = defineComponent({
 			isPreviewing: false,
 			hasPreviewError: false,
 			excluded: [],
-			confirmations: { replace: false, belowUsage: false, unknownUsage: false },
+			confirmations: { belowUsage: false, unknownUsage: false },
 			isApplying: false,
 			progress: null,
 			assignError: null,
@@ -177,12 +184,47 @@ export const QuotaLimitStep = defineComponent({
 		};
 	},
 	computed: {
-		// Limits being changed are changed, and limits being given are set: the button says which.
+		// The hint is put inside the slider of the wizard: on the body of the page it stays under the slider.
+		totalNoteHint(): () => HintParams
+		{
+			return (): HintParams => ({
+				text: phrase('DISK_RESTRICTIONS_SETTINGS_QUOTA_LIMIT_TOTAL_NOTE'),
+				popupOptions: {
+					maxWidth: 280,
+					targetContainer: (this.$el as HTMLElement).closest<HTMLElement>(SLIDER_CONTAINER_SELECTOR) ?? document.body,
+				},
+			});
+		},
+		limitHint(): () => HintParams
+		{
+			return (): HintParams => ({
+				text: phrase('DISK_RESTRICTIONS_SETTINGS_QUOTA_LIMIT_HINT'),
+				popupOptions: {
+					maxWidth: 280,
+					targetContainer: (this.$el as HTMLElement).closest<HTMLElement>(SLIDER_CONTAINER_SELECTOR) ?? document.body,
+				},
+			});
+		},
+		/**
+		 * Limits being changed are changed, and limits being given are set: the button says which.
+		 * Where limits in place would be replaced, the button says so with their number, and pressing
+		 * it is the consent (AC-009): no box of its own is asked to be checked.
+		 */
 		applyText(): string
 		{
-			return phrase(this.replaceImplied
-				? 'DISK_RESTRICTIONS_SETTINGS_QUOTA_EDIT_SUBMIT'
-				: 'DISK_RESTRICTIONS_SETTINGS_QUOTA_ADD_SUBMIT');
+			if (this.replaceImplied)
+			{
+				return phrase('DISK_RESTRICTIONS_SETTINGS_QUOTA_EDIT_SUBMIT');
+			}
+
+			if (this.needsReplace)
+			{
+				return Loc.getMessage('DISK_RESTRICTIONS_SETTINGS_QUOTA_ADD_SUBMIT_REPLACE', {
+					'#COUNT#': formatInteger(this.currentPreview?.existingCount ?? 0),
+				}) ?? '';
+			}
+
+			return phrase('DISK_RESTRICTIONS_SETTINGS_QUOTA_ADD_SUBMIT');
 		},
 		limitFault(): string | null
 		{
@@ -284,8 +326,7 @@ export const QuotaLimitStep = defineComponent({
 		},
 		isConfirmed(): boolean
 		{
-			return (!this.needsReplace || this.confirmations.replace)
-				&& (!this.needsBelowUsage || this.confirmations.belowUsage)
+			return (!this.needsBelowUsage || this.confirmations.belowUsage)
 				&& (!this.needsUnknownUsage || this.confirmations.unknownUsage);
 		},
 		// The employees left out stay named while a chip of the first section still names them.
@@ -377,6 +418,12 @@ export const QuotaLimitStep = defineComponent({
 		this.previewRequest++;
 	},
 	methods: {
+		formatInteger,
+		sizeText(gigabytes: number | null): string
+		{
+			return phrase('DISK_RESTRICTIONS_SETTINGS_QUOTA_LIMIT_STAT_SIZE')
+				.replace('#SIZE#', formatInteger(gigabytes ?? 0));
+		},
 		handleLimitChange(limit: string): void
 		{
 			this.limit = limit;
@@ -429,7 +476,7 @@ export const QuotaLimitStep = defineComponent({
 				}
 
 				this.preview = preview;
-				this.confirmations = { replace: false, belowUsage: false, unknownUsage: false };
+				this.confirmations = { belowUsage: false, unknownUsage: false };
 				this.previewedKey = this.previewKey;
 			}
 			catch
@@ -463,7 +510,8 @@ export const QuotaLimitStep = defineComponent({
 			await this.send({
 				userIds: this.selection.userIds,
 				quotaGb: this.quotaGb,
-				confirmReplace: this.replaceImplied || this.confirmations.replace,
+				// The button named the replacement, so pressing it agreed to it.
+				confirmReplace: this.replaceImplied || this.needsReplace,
 				// An employee whose space is counted only after the assignment may turn out to be
 				// over the limit as well; the administrator accepted that too.
 				confirmBelowUsage: this.confirmations.belowUsage || this.confirmations.unknownUsage,
@@ -556,6 +604,8 @@ export const QuotaLimitStep = defineComponent({
 			const input = Type.isElementNode(box) ? box.querySelector('input') : null;
 			Dom.attr(input, 'id', LIMIT_INPUT_ID);
 			Dom.attr(input, 'inputmode', 'numeric');
+			// A limit is no value of the browser to remember: its suggestions would paint the field over.
+			Dom.attr(input, 'autocomplete', 'off');
 			Dom.attr(input, 'aria-invalid', this.limitError === null ? null : 'true');
 			Dom.attr(
 				input,
@@ -572,6 +622,12 @@ export const QuotaLimitStep = defineComponent({
 					'#COUNT#': formatInteger(this.failures.length),
 				})
 				: null);
+
+			// The button names the replacement; the note over it tells whose limits go.
+			const apply = Type.isElementNode(footer)
+				? footer.querySelector<HTMLElement>(`[data-testid="${APPLY_TEST_ID}"]`)
+				: null;
+			Dom.attr(apply, 'aria-describedby', this.needsReplace ? REPLACE_NOTE_ID : null);
 		},
 	},
 	template: `
@@ -603,14 +659,30 @@ export const QuotaLimitStep = defineComponent({
 				</div>
 			</template>
 			<template v-else>
+				<!-- The wizard puts the choice of employees here: both fields stand in one card. -->
+				<div class="disk-restrictions-settings-quota-limit-step__card" data-testid="disk-restrictions-quota-limit-card">
+				<slot name="recipients"/>
 				<div
 					ref="limitField"
 					class="disk-restrictions-settings-quota-limit-step__field"
 					data-testid="disk-restrictions-quota-limit-field"
 				>
-					<TextSm tag="label" class="disk-restrictions-settings-quota-limit-step__label" :for="limitInputId">
-						{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_ADD_LIMIT_LABEL') }}
-					</TextSm>
+					<div class="disk-restrictions-settings-quota-limit-step__label-row">
+						<TextSm tag="label" class="disk-restrictions-settings-quota-limit-step__label" :for="limitInputId">
+							{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_ADD_LIMIT_LABEL') }}
+						</TextSm>
+						<BIcon
+							v-hint="limitHint"
+							class="disk-restrictions-settings-quota-limit-step__hint-icon"
+							:name="Outline.QUESTION"
+							:size="18"
+							color="var(--ui-color-base-4)"
+							tabindex="0"
+							role="img"
+							:aria-label="loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_LIMIT_HINT')"
+							data-testid="disk-restrictions-quota-limit-hint-icon"
+						/>
+					</div>
 					<div class="disk-restrictions-settings-quota-limit-step__limit">
 						<BInput
 							ref="limitInput"
@@ -636,23 +708,72 @@ export const QuotaLimitStep = defineComponent({
 					>
 						{{ limitError }}
 					</Text2Xs>
-					<Text2Xs
-						:id="limitHintId"
-						class="disk-restrictions-settings-quota-limit-step__hint"
-						data-testid="disk-restrictions-quota-limit-hint"
-					>
+					<visually-hidden :id="limitHintId" data-testid="disk-restrictions-quota-limit-hint">
 						{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_LIMIT_HINT') }}
-					</Text2Xs>
+					</visually-hidden>
+				</div>
 				</div>
 				<div
 					v-if="totalText !== ''"
 					class="disk-restrictions-settings-quota-limit-step__total"
 					data-testid="disk-restrictions-quota-limit-total"
 				>
-					<TextSm accent>{{ totalText }}</TextSm>
-					<Text2Xs class="disk-restrictions-settings-quota-limit-step__hint">
-						{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_LIMIT_TOTAL_NOTE') }}
-					</Text2Xs>
+					<div class="disk-restrictions-settings-quota-limit-step__stats" aria-hidden="true">
+						<div class="disk-restrictions-settings-quota-limit-step__stat">
+							<span class="disk-restrictions-settings-quota-limit-step__stat-icon">
+								<BIcon :name="Outline.GROUP" :size="20" color="var(--ui-color-accent-main-primary)"/>
+							</span>
+							<div class="disk-restrictions-settings-quota-limit-step__stat-text">
+								<TextXs class="disk-restrictions-settings-quota-limit-step__stat-label">
+									{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_LIMIT_STAT_EMPLOYEES') }}
+								</TextXs>
+								<HeadlineSm data-testid="disk-restrictions-quota-limit-stat-employees">
+									{{ formatInteger(count) }}
+								</HeadlineSm>
+							</div>
+						</div>
+						<div class="disk-restrictions-settings-quota-limit-step__stat">
+							<span class="disk-restrictions-settings-quota-limit-step__stat-icon">
+								<BIcon :name="Outline.STORAGE" :size="20" color="var(--ui-color-accent-main-primary)"/>
+							</span>
+							<div class="disk-restrictions-settings-quota-limit-step__stat-text">
+								<TextXs class="disk-restrictions-settings-quota-limit-step__stat-label">
+									{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_LIMIT_STAT_EACH') }}
+								</TextXs>
+								<HeadlineSm data-testid="disk-restrictions-quota-limit-stat-each">
+									{{ sizeText(quotaGb) }}
+								</HeadlineSm>
+							</div>
+						</div>
+						<div class="disk-restrictions-settings-quota-limit-step__stat">
+							<span class="disk-restrictions-settings-quota-limit-step__stat-icon">
+								<BIcon :name="Outline.DATABASE" :size="20" color="var(--ui-color-accent-main-primary)"/>
+							</span>
+							<div class="disk-restrictions-settings-quota-limit-step__stat-text">
+								<div class="disk-restrictions-settings-quota-limit-step__stat-label-row">
+									<TextXs class="disk-restrictions-settings-quota-limit-step__stat-label">
+										{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_LIMIT_STAT_TOTAL') }}
+									</TextXs>
+									<BIcon
+										v-hint="totalNoteHint"
+										class="disk-restrictions-settings-quota-limit-step__hint-icon"
+										:name="Outline.INFO_CIRCLE"
+										:size="16"
+										color="var(--ui-color-base-4)"
+										tabindex="0"
+										role="img"
+										:aria-label="loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_LIMIT_TOTAL_NOTE')"
+										data-testid="disk-restrictions-quota-limit-total-note-icon"
+									/>
+							</div>
+							<HeadlineSm data-testid="disk-restrictions-quota-limit-stat-total">
+								{{ sizeText(count * quotaGb) }}
+							</HeadlineSm>
+							</div>
+						</div>
+					</div>
+					<visually-hidden>{{ totalText }}</visually-hidden>
+					<visually-hidden>{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_LIMIT_TOTAL_NOTE') }}</visually-hidden>
 				</div>
 				<Alert
 					v-if="shownExcluded.length > 0"
@@ -699,72 +820,55 @@ export const QuotaLimitStep = defineComponent({
 						</div>
 					</div>
 				</Alert>
-				<Alert
-					v-if="needsReplace"
-					:design="AlertDesign.tintedWarning"
-					data-testid="disk-restrictions-quota-limit-replace"
+				<div
+					v-if="needsBelowUsage || needsUnknownUsage"
+					class="disk-restrictions-settings-quota-limit-step__confirmations"
 				>
-					<div class="disk-restrictions-settings-quota-limit-step__warning">
-						<TextSm>{{ replaceText }}</TextSm>
-						<div class="disk-restrictions-settings-quota-limit-step__confirm">
-							<Checkbox
-								:id="confirmReplaceId"
-								:modelValue="confirmations.replace"
-								:disabled="isApplying"
-								:size="CheckboxSize.Md"
-								data-testid="disk-restrictions-quota-limit-confirm-replace"
-								@update:modelValue="handleConfirm('replace', $event)"
-							/>
-							<TextXs tag="label" :for="confirmReplaceId">
-								{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_REPLACE_CONFIRM') }}
-							</TextXs>
+					<Alert
+						v-if="needsBelowUsage"
+						:design="AlertDesign.tintedWarning"
+						data-testid="disk-restrictions-quota-limit-below-usage"
+					>
+						<div class="disk-restrictions-settings-quota-limit-step__warning">
+							<TextSm>{{ belowUsageText }}</TextSm>
+							<div class="disk-restrictions-settings-quota-limit-step__confirm">
+								<Checkbox
+									:id="confirmBelowUsageId"
+									:modelValue="confirmations.belowUsage"
+									:disabled="isApplying"
+									:size="CheckboxSize.Md"
+									data-testid="disk-restrictions-quota-limit-confirm-below-usage"
+									@update:modelValue="handleConfirm('belowUsage', $event)"
+								/>
+								<TextXs tag="label" :for="confirmBelowUsageId">
+									{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_BELOW_USAGE_CONFIRM') }}
+								</TextXs>
+							</div>
 						</div>
-					</div>
-				</Alert>
-				<Alert
-					v-if="needsBelowUsage"
-					:design="AlertDesign.tintedWarning"
-					data-testid="disk-restrictions-quota-limit-below-usage"
-				>
-					<div class="disk-restrictions-settings-quota-limit-step__warning">
-						<TextSm>{{ belowUsageText }}</TextSm>
-						<div class="disk-restrictions-settings-quota-limit-step__confirm">
-							<Checkbox
-								:id="confirmBelowUsageId"
-								:modelValue="confirmations.belowUsage"
-								:disabled="isApplying"
-								:size="CheckboxSize.Md"
-								data-testid="disk-restrictions-quota-limit-confirm-below-usage"
-								@update:modelValue="handleConfirm('belowUsage', $event)"
-							/>
-							<TextXs tag="label" :for="confirmBelowUsageId">
-								{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_BELOW_USAGE_CONFIRM') }}
-							</TextXs>
+					</Alert>
+					<Alert
+						v-if="needsUnknownUsage"
+						:design="AlertDesign.tintedWarning"
+						data-testid="disk-restrictions-quota-limit-unknown-usage"
+					>
+						<div class="disk-restrictions-settings-quota-limit-step__warning">
+							<TextSm>{{ unknownUsageText }}</TextSm>
+							<div class="disk-restrictions-settings-quota-limit-step__confirm">
+								<Checkbox
+									:id="confirmUnknownUsageId"
+									:modelValue="confirmations.unknownUsage"
+									:disabled="isApplying"
+									:size="CheckboxSize.Md"
+									data-testid="disk-restrictions-quota-limit-confirm-unknown-usage"
+									@update:modelValue="handleConfirm('unknownUsage', $event)"
+								/>
+								<TextXs tag="label" :for="confirmUnknownUsageId">
+									{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_UNKNOWN_USAGE_CONFIRM') }}
+								</TextXs>
+							</div>
 						</div>
-					</div>
-				</Alert>
-				<Alert
-					v-if="needsUnknownUsage"
-					:design="AlertDesign.tintedWarning"
-					data-testid="disk-restrictions-quota-limit-unknown-usage"
-				>
-					<div class="disk-restrictions-settings-quota-limit-step__warning">
-						<TextSm>{{ unknownUsageText }}</TextSm>
-						<div class="disk-restrictions-settings-quota-limit-step__confirm">
-							<Checkbox
-								:id="confirmUnknownUsageId"
-								:modelValue="confirmations.unknownUsage"
-								:disabled="isApplying"
-								:size="CheckboxSize.Md"
-								data-testid="disk-restrictions-quota-limit-confirm-unknown-usage"
-								@update:modelValue="handleConfirm('unknownUsage', $event)"
-							/>
-							<TextXs tag="label" :for="confirmUnknownUsageId">
-								{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_UNKNOWN_USAGE_CONFIRM') }}
-							</TextXs>
-						</div>
-					</div>
-				</Alert>
+					</Alert>
+				</div>
 			</template>
 			<div
 				v-if="progress !== null"
@@ -814,7 +918,18 @@ export const QuotaLimitStep = defineComponent({
 						@click="$emit('close')"
 					/>
 				</div>
-				<div v-else class="disk-restrictions-settings-quota-wizard__actions">
+				<div v-else class="disk-restrictions-settings-quota-wizard__panel">
+				<!-- The replacement is told beside the button that does it, not in the body of the slider. -->
+				<div
+					v-if="needsReplace"
+					id="disk-restrictions-quota-replace-note"
+					class="disk-restrictions-settings-quota-wizard__note"
+					data-testid="disk-restrictions-quota-limit-replace"
+				>
+					<BIcon :name="Outline.INFO_CIRCLE" :size="18" color="var(--ui-color-base-3)" aria-hidden="true"/>
+					<TextSm>{{ replaceText }}</TextSm>
+				</div>
+				<div class="disk-restrictions-settings-quota-wizard__actions">
 					<UiButton
 						:text="applyText"
 						:style="AirButtonStyle.FILLED"
@@ -832,6 +947,7 @@ export const QuotaLimitStep = defineComponent({
 						:dataset="{ testid: 'disk-restrictions-quota-wizard-cancel-btn' }"
 						@click="$emit('close')"
 					/>
+				</div>
 				</div>
 			</Teleport>
 		</div>

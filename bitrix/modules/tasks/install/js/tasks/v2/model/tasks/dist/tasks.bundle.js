@@ -63,7 +63,6 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				maxDeadlineChanges: null,
 				requireDeadlineChangeReason: false
 			});
-			const currentUserId = this.getVariable('currentUserId', 0);
 			return {
 				id: 0,
 				groupId: 0,
@@ -73,7 +72,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				descriptionChecksum: '',
 				forceUpdateDescription: false,
 				creator: {
-					id: currentUserId,
+					id: this.getVariable('currentUserId', 0),
 					isDeleted: false
 				},
 				createdTs: Date.now(),
@@ -89,6 +88,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				fileIds: [],
 				checklist: [],
 				containsChecklist: false,
+				checkListItemId: 0,
 				storyPoints: '',
 				epicId: 0,
 				canCreateEpic: false,
@@ -143,6 +143,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				isFavorite: false,
 				isMuted: false,
 				requireResult: stateFlags.defaultRequireResult,
+				checklistAutonumbering: false,
 				userFields: [],
 				permissions: null,
 				replicateTemplateDeleted: false

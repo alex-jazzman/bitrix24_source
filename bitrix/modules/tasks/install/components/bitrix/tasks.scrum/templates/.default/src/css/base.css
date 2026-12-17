@@ -476,3 +476,21 @@
 	0% {transform: translateY(0);}
 	100% {transform: translateY(-150%);}
 }
+
+@media (max-width: 375px) {
+	body:has(#tasks-scrum-methodology-button) .ui-toolbar {
+		height: auto;
+		flex-wrap: wrap;
+	}
+
+	body:has(#tasks-scrum-methodology-button) .ui-toolbar-filter-box {
+		min-width: 0;
+		flex-basis: 100%;
+	}
+
+	body:has(#tasks-scrum-methodology-button) .ui-toolbar-filter-box .main-ui-filter-search,
+	body:has(#tasks-scrum-methodology-button) .ui-toolbar-filter-box .main-ui-filter-search-wrap {
+		min-width: 0;
+		max-width: 100%;
+	}
+}

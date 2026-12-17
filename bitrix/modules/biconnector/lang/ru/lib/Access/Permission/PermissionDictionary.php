@@ -42,6 +42,7 @@ $MESS['BIC_TABLE_GROUP_VARIABLES_HINT'] = 'Права доступа влияю�
 $MESS['BIC_TABLE_INHERIT'] = 'Наследует';
 $MESS['BIC_TABLE_INHERIT_DESCRIPTION'] = 'Таблица наследует права доступа группы:';
 $MESS['BIC_TABLE_NO_ACCESS'] = 'Нет доступа';
+$MESS['BIC_TABLE_ROW_RULES_MARKER'] = 'Правила на строки';
 $MESS['BIC_TABLE_VIEW'] = 'Просмотр';
 $MESS['BIC_EXTERNAL_DATA_ADD'] = 'Добавление внешних данных';
 $MESS['HINT_BIC_EXTERNAL_DATA_ADD'] = 'Все участники роли смогут управлять подключениями, созданными любым из них: менять настройки, удалять их и настраивать доступ. Для узкого круга сотрудников создайте отдельную роль';

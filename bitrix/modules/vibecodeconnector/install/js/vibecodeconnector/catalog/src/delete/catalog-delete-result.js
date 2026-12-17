@@ -1,8 +1,8 @@
 import { Loc, Type } from 'main.core';
 import { Center as NotificationCenter } from 'ui.notification';
+import { openPlatformUrl } from 'vibecodeconnector.open-platform';
 
 import { type CatalogItem } from '../tab-controller';
-import { openUrl } from '../utils/links';
 import { type CatalogDeleteGroup, type CatalogDeleteOutcome } from './catalog-delete-api';
 
 const MESSAGE_BY_GROUP: { [CatalogDeleteGroup]: string } = {
@@ -43,7 +43,7 @@ function buildPlatformActions(outcome: CatalogDeleteOutcome, item: CatalogItem):
 			events: {
 				click: (event, balloon) => {
 					balloon?.close();
-					openUrl(editUrl);
+					openPlatformUrl(editUrl);
 				},
 			},
 		},

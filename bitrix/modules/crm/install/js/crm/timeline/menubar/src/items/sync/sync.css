@@ -1,39 +1,51 @@
-.crm-timeline-menubar-sync {
-	padding: 0 var(--ui-space-inset-xl, 24px) var(--ui-space-inset-md, 16px);
+/* the second class outweighs padding-bottom: 0 of crm.timeline, the bottom padding makes room for the footer */
+.crm-entity-stream-content-new-detail.crm-timeline-menubar-sync {
+	padding: 0 var(--ui-space-inset-xl, 24px) 58px;
+}
+
+/* the footer of crm.timeline is shown always, as in the comment editor, and lines up with the card */
+.crm-timeline-menubar-sync .crm-timeline-menubar-sync__footer {
+	left: 0;
+	padding-right: var(--ui-space-inset-xl, 24px);
+	padding-left: var(--ui-space-inset-xl, 24px);
+	height: 58px;
+	opacity: 1;
 }
 
 .crm-timeline-menubar-sync__card {
-	display: flex;
+	display: grid;
 	position: relative;
-	align-items: flex-end;
-	gap: var(--ui-space-inline-lg, 20px);
+	grid-template-areas:
+		'illustration header'
+		'. form';
+	grid-template-columns: auto minmax(0, 1fr);
+	column-gap: var(--ui-space-inline-md, 16px);
+	row-gap: var(--ui-space-stack-sm, 12px);
 	box-sizing: border-box;
-	min-height: 132px;
-	padding: var(--ui-space-inset-lg, 20px) var(--ui-space-inset-xl, 24px) 0 var(--ui-space-inset-2xl, 28px);
+	margin-bottom: var(--ui-space-stack-sm, 12px);
+	padding: var(--ui-space-inset-lg, 20px) var(--ui-space-inset-xl, 24px);
 	overflow: hidden;
 	border-radius: var(--ui-border-radius-2xl, 16px);
 	background: var(--ui-color-bg-content-secondary, #f6fafb);
 }
 
+/* The illustration takes the height of the title and the text beside it, never more. */
 .crm-timeline-menubar-sync__illustration {
-	flex-shrink: 0;
-	width: 132px;
-	height: 128px;
+	grid-area: illustration;
+	width: 72px;
+	min-height: 0;
 	background-image: url(./images/illustration.webp);
 	background-repeat: no-repeat;
-	background-position: center bottom;
+	background-position: center top;
 	background-size: contain;
 }
 
-.crm-timeline-menubar-sync__content {
+.crm-timeline-menubar-sync__header {
 	display: flex;
-	position: relative;
-	flex: 1 1 0;
+	grid-area: header;
 	flex-direction: column;
-	align-items: flex-start;
 	gap: var(--ui-space-stack-2xs, 4px);
 	min-width: 0;
-	padding-bottom: var(--ui-space-inset-lg, 20px);
 }
 
 .crm-timeline-menubar-sync__title {
@@ -47,8 +59,61 @@
 	color: var(--ui-color-base-2, #525c69);
 	font-size: var(--ui-font-size-md, 14px);
 	line-height: var(--ui-font-line-height-sm, 1.35);
+	overflow-wrap: anywhere;
 }
 
-.crm-timeline-menubar-sync__content .ui-btn {
-	margin-top: var(--ui-space-stack-xs, 8px);
+.crm-timeline-menubar-sync__exists-info {
+	color: var(--ui-color-base-2, #525c69);
+	font-size: var(--ui-font-size-md, 14px);
+	line-height: var(--ui-font-line-height-sm, 1.35);
+	overflow-wrap: anywhere;
+}
+
+.crm-timeline-menubar-sync__card:not(.--existing) .crm-timeline-menubar-sync__exists-info,
+.crm-timeline-menubar-sync__footer:not(.--existing) .crm-timeline-menubar-sync__exists,
+.crm-timeline-menubar-sync__card.--existing .crm-timeline-menubar-sync__description,
+.crm-timeline-menubar-sync__card.--existing .crm-timeline-menubar-sync__form,
+.crm-timeline-menubar-sync__footer.--existing .crm-timeline-menubar-sync__form-buttons {
+	display: none;
+}
+
+/* the existing view has no form, so the empty row of the grid takes no gap */
+.crm-timeline-menubar-sync__card.--existing {
+	row-gap: 0;
+}
+
+.crm-timeline-menubar-sync__form {
+	display: flex;
+	grid-area: form;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm, 12px);
+	min-width: 0;
+}
+
+.crm-timeline-menubar-sync__form .ui-ctl-container {
+	margin: 0;
+}
+
+.crm-timeline-menubar-sync__form .ui-ctl-element {
+	border-radius: var(--ui-border-radius-md, 10px);
+}
+
+.crm-timeline-menubar-sync__buttons {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-inline-xs, 8px);
+}
+
+@media (max-width: 1280px) {
+	.crm-timeline-menubar-sync__card {
+		grid-template-areas:
+			'header'
+			'form';
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.crm-timeline-menubar-sync__illustration {
+		display: none;
+	}
 }

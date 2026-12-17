@@ -24,10 +24,27 @@
 /* button reset end */
 
 .tasks-field-reminders-sheet-close {
+	position: relative;
+	isolation: isolate;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+}
+
+/* The hover background reaches past the button without taking room in the layout; the isolated
+   button keeps it under the icon and over the background of the sheet. */
+.tasks-field-reminders-sheet-close::before {
+	content: '';
+	position: absolute;
+	inset: calc(-1 * var(--ui-space-inset-2xs));
+	z-index: -1;
+	border-radius: var(--ui-border-radius-sm);
+	pointer-events: none;
+}
+
+.tasks-field-reminders-sheet-close:hover::before {
+	background: var(--ui-color-bg-state-hover-default);
 }
 
 .tasks-field-reminders-sheet-close:focus-visible {
@@ -91,7 +108,7 @@
 }
 
 .tasks-field-reminders-column.--header .ui-text {
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-2);
 }
 
 .tasks-field-reminders-row {
@@ -160,7 +177,7 @@
 }
 
 .tasks-field-reminders-date-content .ui-text.--xs {
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-2);
 }
 
 .tasks-field-reminders-row-summary {
@@ -224,18 +241,19 @@
 }
 
 .tasks-field-reminders-column.--action {
-	/* room for the focus ring of the buttons; Safari has no overflow-clip-margin and drops the clip instead */
+	/* Room for the 2px focus ring and 2px offset; Safari without overflow-clip-margin drops the clip. */
 	overflow: hidden;
 	overflow: clip;
-	overflow-clip-margin: 3px;
+	overflow-clip-margin: 4px;
 	flex: 0 0 52px;
 	margin-left: auto;
 	gap: var(--ui-space-inline-sm);
 	opacity: 0;
 	pointer-events: none;
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
 }
 
-@supports not (overflow-clip-margin: 3px) {
+@supports not (overflow-clip-margin: 4px) {
 	.tasks-field-reminders-column.--action {
 		overflow: visible;
 	}
@@ -248,6 +266,8 @@
 }
 
 .tasks-field-reminders-action-button {
+	position: relative;
+	isolation: isolate;
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -256,6 +276,21 @@
 	border-radius: var(--ui-border-radius-sm);
 	background: transparent;
 	cursor: pointer;
+}
+
+/* The hover background reaches past the button as far as the focus ring does, so the clip margin
+   of the column and the reserve of the sheet keep it whole; the isolated button keeps it under the icon. */
+.tasks-field-reminders-action-button::before {
+	content: '';
+	position: absolute;
+	inset: calc(-1 * var(--ui-space-inset-2xs));
+	z-index: -1;
+	border-radius: var(--ui-border-radius-sm);
+	pointer-events: none;
+}
+
+.tasks-field-reminders-action-button:not(:disabled):hover::before {
+	background: var(--ui-color-bg-state-hover-default);
 }
 
 .tasks-field-reminders-action-button:focus-visible {

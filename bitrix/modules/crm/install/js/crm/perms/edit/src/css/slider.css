@@ -3,7 +3,7 @@
 }
 
 .bx-crm-perms-edit-entity-permissions {
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 	border-radius: var(--ui-border-radius-md);
 	padding: 0 20px;
 	font-size: 16px;
@@ -15,7 +15,7 @@
 	flex-direction: row;
 	flex-wrap: wrap;
 	width: 100%;
-	border-top: 1px solid #e3e3e3;
+	border-top: 1px solid var(--ui-color-raw-border-eee, #e3e3e3);
 	padding: 15px 0;
 }
 

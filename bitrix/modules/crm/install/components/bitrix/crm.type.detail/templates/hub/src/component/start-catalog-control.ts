@@ -209,13 +209,15 @@ export const CrmTypeHubStartCatalogControl = defineComponent({
 	},
 	template: `
 		<div class="crm-type-hub-start-catalog" data-testid="crm-type-hub-start-catalog">
-			<TextSm class="crm-type-hub-start-catalog__title">{{ loc(descriptor.title) }}</TextSm>
 			<div
 				v-if="warning"
 				class="ui-alert ui-alert-warning crm-type-hub-start-catalog__warning"
 				data-testid="crm-type-hub-start-catalog-warning"
 			>
 				<span class="ui-alert-message">{{ warning }}</span>
+			</div>
+			<div v-if="!error" class="crm-type-hub-cards-intro">
+				<TextSm class="crm-type-hub-card-intro">{{ note }}</TextSm>
 			</div>
 			<div class="crm-type-hub-start-catalog__controls">
 				<div ref="trigger" class="crm-type-hub-start-catalog__choice">
@@ -239,7 +241,6 @@ export const CrmTypeHubStartCatalogControl = defineComponent({
 				/>
 			</div>
 			<TextSm v-if="error" class="crm-type-hub-start-catalog__error">{{ error }}</TextSm>
-			<TextSm v-else class="crm-type-hub-start-catalog__note">{{ note }}</TextSm>
 			<BMenu
 				v-if="isMenuShown"
 				:options="menuOptions"

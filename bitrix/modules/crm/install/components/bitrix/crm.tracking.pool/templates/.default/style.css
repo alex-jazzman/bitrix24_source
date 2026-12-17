@@ -6,10 +6,10 @@
 	border-radius: 9px;
 }
 .crm-tracking-channel-pool-item-status-gray {
-	background: #b7b7b7;
+	background: var(--ui-color-raw-bg-bbb, #b7b7b7);
 }
 .crm-tracking-channel-pool-item-status-green {
-	background: #a1e071;
+	background: var(--ui-color-raw-bg-ae7, #a1e071);
 }
 
 .crm-tracking-channel-pool-block {
@@ -23,7 +23,7 @@
 .crm-tracking-channel-pool-header {
 	font: 22px/28px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-light, 300);
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 	margin: 0 0 19px;
 }
 
@@ -34,17 +34,17 @@
 .crm-tracking-channel-pool-desc-text {
 	font-size: 14px;
 	line-height: 20px;
-	color: #525c69;
+	color: var(--ui-color-raw-text-556, #525c69);
 }
 
 .crm-tracking-channel-pool-inner-title {
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	margin-bottom: 12px;
 }
 
 .crm-tracking-channel-pool-inner {
 	border-radius: 2px;
-	background: #f8f9fa;
+	background: var(--ui-color-raw-bg-fff, #f8f9fa);
 	padding: 11px 14px 18px 15px;
 	margin-bottom: 27px;
 }
@@ -56,7 +56,7 @@
 }
 
 .crm-tracking-channel-pool-inner-add {
-	color: #1069c3;
+	color: var(--ui-color-raw-text-16c, #1069c3);
 	font-weight: 600;
 	font-size: 13px;
 	line-height: 19px;
@@ -81,7 +81,7 @@
 }
 
 .crm-tracking-channel-pool-section-title-text {
-	color: #525c69;
+	color: var(--ui-color-raw-text-556, #525c69);
 	font: 14px/22px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-bold, 700);
 	padding-left: 29px;
@@ -133,7 +133,7 @@
 }
 
 .crm-tracking-channel-format-title {
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 	font-size: 15px;
 	line-height: 21px;
 	margin-bottom: 16px;
@@ -144,7 +144,7 @@
 	flex-direction: column;
 	padding-bottom: 26px;
 	margin-bottom: 32px;
-	border-bottom: 1px solid rgba(82, 92, 105, .1);
+	border-bottom: 1px solid var(--ui-color-raw-border-556-a1, rgba(82, 92, 105, .1));
 }
 
 .crm-tracking-channel-format-select {
@@ -152,12 +152,12 @@
 	padding: 5px 30px 6px 10px;
 	height: 39px;
 	width: 334px;
-	border: 1px solid #c6cdd3;
+	border: 1px solid var(--ui-color-raw-border-ccd, #c6cdd3);
 	border-radius: 2px;
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 	overflow: hidden;
 	box-sizing: border-box;
-	color: #525c69;
+	color: var(--ui-color-raw-text-556, #525c69);
 	font-size: 14px;
 	line-height: 20px;
 	cursor: pointer;

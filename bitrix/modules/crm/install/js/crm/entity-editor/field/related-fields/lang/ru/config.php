@@ -1,0 +1,26 @@
+<?php
+$MESS["CRM_RELATED_FIELDS_ADD_INFO"] = "Добавить информацию";
+$MESS["CRM_RELATED_FIELDS_SAVE"] = "Сохранить";
+$MESS["CRM_RELATED_FIELDS_CANCEL"] = "Отмена";
+$MESS["CRM_RELATED_FIELDS_SET_TITLE"] = "Какие поля показывать";
+$MESS["CRM_RELATED_FIELDS_SET_SEARCH"] = "Поиск";
+$MESS["CRM_RELATED_FIELDS_SET_DEFAULT"] = "По умолчанию";
+$MESS["CRM_RELATED_FIELDS_SET_CANCEL"] = "Отменить";
+$MESS["CRM_RELATED_FIELDS_SET_EMPTY_TITLE"] = "Ничего не найдено";
+$MESS["CRM_RELATED_FIELDS_SET_EMPTY_TEXT"] = "Попробуйте изменить запрос — поиск идёт по названию поля";
+$MESS["CRM_RELATED_FIELDS_SET_ALL_HIDDEN"] = "Все секции скрыты";
+$MESS["CRM_RELATED_FIELDS_SCOPE_PERSONAL"] = "Набор сохранится в вашем виде карточки: другие сотрудники его не увидят";
+$MESS["CRM_RELATED_FIELDS_SCOPE_COMMON"] = "Набор сохранится в общем виде карточки: его увидят все сотрудники";
+$MESS["CRM_RELATED_FIELDS_SCOPE_CUSTOM"] = "Набор сохранится в виде карточки для группы сотрудников";
+$MESS["CRM_RELATED_FIELDS_SAVE_ERROR"] = "Не удалось сохранить изменения, попробуйте ещё раз";
+$MESS["CRM_RELATED_FIELDS_LOAD_ERROR"] = "Не удалось загрузить поле";
+$MESS["CRM_RELATED_FIELDS_NOT_SELECTED"] = "Не выбрано";
+$MESS["CRM_RELATED_FIELDS_YES"] = "Да";
+$MESS["CRM_RELATED_FIELDS_NO"] = "Нет";
+$MESS["CRM_RELATED_FIELDS_SELECT"] = "Выбрать";
+$MESS["CRM_RELATED_FIELDS_CHANGE"] = "Изменить";
+$MESS["CRM_RELATED_FIELDS_ADD_MORE"] = "Добавить ещё";
+$MESS["CRM_RELATED_FIELDS_WINDOW_CLOSE_ARIA"] = "Закрыть";
+$MESS["CRM_RELATED_FIELDS_LOADING_ARIA"] = "Поле загружается";
+$MESS["CRM_RELATED_FIELDS_CURRENCY_ARIA"] = "#TITLE#: валюта";
+$MESS["CRM_RELATED_FIELDS_VALUE_TYPE_ARIA"] = "#TITLE#: тип";

@@ -80,8 +80,8 @@ this.BX.UI = this.BX.UI || {};
 
 	const UI = BX.UI;
 	const SidePanel = BX.SidePanel;
-	function getTopRuntime() {
-		return top.BX.Runtime;
+	function getRootRuntime() {
+		return main_core.Page.getRootWindow().BX.Runtime;
 	}
 	function prepareOptions(sourceOptions = {}) {
 		const options = {
@@ -110,11 +110,11 @@ this.BX.UI = this.BX.UI || {};
 	class Layout {
 		static createContent(options = {}) {
 			const preparedOptions = prepareOptions(options);
-			return getTopRuntime().loadExtension(preparedOptions.extensions).then(() => new Layout(preparedOptions).render());
+			return getRootRuntime().loadExtension(preparedOptions.extensions).then(() => new Layout(preparedOptions).render());
 		}
 		static createLayout(options = {}) {
 			const preparedOptions = prepareOptions(options);
-			return getTopRuntime().loadExtension(preparedOptions.extensions).then(() => new Layout(preparedOptions));
+			return getRootRuntime().loadExtension(preparedOptions.extensions).then(() => new Layout(preparedOptions));
 		}
 		#container;
 		#containerFooter;
@@ -239,7 +239,7 @@ this.BX.UI = this.BX.UI || {};
 				return Promise.reject(error);
 			}
 			const options = prepareOptions(fallbackOptions);
-			return getTopRuntime().loadExtension(options.extensions).then(() => {
+			return getRootRuntime().loadExtension(options.extensions).then(() => {
 				this.#setOptions(options);
 				this.#footerVisible = true;
 				return this.render();
@@ -461,7 +461,7 @@ this.BX.UI = this.BX.UI || {};
 			const container = this.getContainer();
 			const openSliders = SidePanel.Instance.getOpenSliders();
 			const slider = openSliders.find(openSlider => openSlider.getOverlay()?.contains(container));
-			return slider ?? (window === top ? null : SidePanel.Instance.getSliderByWindow(window));
+			return slider ?? (window === main_core.Page.getRootWindow() ? null : SidePanel.Instance.getSliderByWindow(window));
 		}
 		#getScrollWidth() {
 			const style = ['overflow-y: scroll', 'width: 50px', 'height: 50px', 'opacity: 0', 'pointer-events: none', 'position: absolute'].join('; ');

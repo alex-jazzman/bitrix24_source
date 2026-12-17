@@ -5,7 +5,7 @@ import { BIcon, Outline } from 'ui.icon-set.api.vue';
 
 import { HeaderAction, HeaderActionShape, HeaderControlKey } from 'im.v2.component.content.elements';
 import { AddToCollab } from 'im.v2.component.entity-selector';
-import { PromoId } from 'im.v2.const';
+import { PromoId, type PromoIdType } from 'im.v2.const';
 import { Analytics } from 'im.v2.lib.analytics';
 import { PromoManager } from 'im.v2.lib.promo';
 import { type ImModelChat } from 'im.v2.model';
@@ -83,7 +83,7 @@ export const AddToChatButton = {
 		{
 			const promoManager = PromoManager.getInstance();
 
-			Object.keys(PromoMessages).forEach((promoId: $Values<typeof PromoId>): void => {
+			Object.keys(PromoMessages).forEach((promoId: PromoIdType): void => {
 				const promoParams = { chatId: this.dialog.chatId };
 
 				if (promoManager.needToShow(promoId, promoParams))
@@ -92,7 +92,7 @@ export const AddToChatButton = {
 				}
 			});
 		},
-		showMembersNotInvitedPromo(promoId: $Values<typeof PromoId>, promoParams: PromoParams): Promise<void>
+		showMembersNotInvitedPromo(promoId: PromoIdType, promoParams: PromoParams): Promise<void>
 		{
 			const tooltip = new Tooltip({
 				bindElement: this.getPopupBindElement(),
@@ -110,7 +110,7 @@ export const AddToChatButton = {
 			tooltip.show();
 			void PromoManager.getInstance().markAsWatched(promoId, promoParams);
 		},
-		renderTooltipContent(promoId: $Values<typeof PromoId>): HTMLElement
+		renderTooltipContent(promoId: PromoIdType): HTMLElement
 		{
 			const tooltipContent = new CollabTooltipContent({
 				title: this.loc(PromoMessages[promoId].title),

@@ -102,7 +102,8 @@ export type ChatMuteNotifyParams = {
 
 export type ChatRenameParams = {
 	chatId: number,
-	name: string
+	name: string,
+	isDefault?: boolean
 };
 
 export type ChatAvatarParams = {

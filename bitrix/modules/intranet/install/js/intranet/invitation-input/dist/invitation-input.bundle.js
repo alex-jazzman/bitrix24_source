@@ -118,11 +118,11 @@ this.BX = this.BX || {};
 		}
 	}
 
-	const InvitationInputType = Object.freeze({
+	const InvitationInputType = {
 		PHONE: 'phone',
 		EMAIL: 'email',
 		ALL: 'all'
-	});
+	};
 	class InvitationInput extends main_core_events.EventEmitter {
 		#cache = new main_core.Cache.MemoryCache();
 		#invalidPhoneNumbersTagIds = [];
@@ -135,6 +135,7 @@ this.BX = this.BX || {};
 		#minHeight = null;
 		#showErrorBeforeSubmit;
 		#showErrorAfterSubmit;
+		#formatServerErrorMessage;
 		#onReadySave;
 		#onUnreadySave;
 		#id;
@@ -145,6 +146,7 @@ this.BX = this.BX || {};
 			this.#minHeight = options?.minHeight;
 			this.#showErrorBeforeSubmit = main_core.Type.isBoolean(options?.showErrorBeforeSubmit) ? options.showErrorBeforeSubmit : false;
 			this.#showErrorAfterSubmit = main_core.Type.isBoolean(options?.showErrorAfterSubmit) ? options.showErrorAfterSubmit : true;
+			this.#formatServerErrorMessage = main_core.Type.isFunction(options?.formatServerErrorMessage) ? options.formatServerErrorMessage : null;
 			const settings = main_core.Extension.getSettings('intranet.invitation-input');
 			if (this.#inputType === InvitationInputType.PHONE && !settings?.isInvitationByPhoneAvailable) {
 				throw new Error('Incorrect component operation parameters.');
@@ -244,6 +246,14 @@ this.BX = this.BX || {};
 		isEmptyTags() {
 			return this.getTagSelector().getTags().length === 0;
 		}
+		addContact(value) {
+			this.getTagSelector().addTag({
+				id: value,
+				title: value,
+				entityId: 'invitation-tag',
+				entityType: this.#getEntityTypeByValue(value)
+			});
+		}
 		#invite(invitationProvider) {
 			return new Promise((resolve, reject) => {
 				this.#removeErrorBlock();
@@ -259,10 +269,13 @@ this.BX = this.BX || {};
 						this.#setUnreadySaveState();
 						resolve(response);
 					}).catch(response => {
-						const serverMessage = response?.errors?.[0]?.message;
-						const message = main_core.Type.isStringFilled(serverMessage) && serverMessage.trim().length > 0 ? serverMessage : main_core.Loc.getMessage('INTRANET_CONTROLLER_INVITE_ERROR_INVALID_RESPONSE');
+						const errors = main_core.Type.isArray(response?.errors) ? response.errors : [];
+						const serverMessage = errors[0]?.message;
+						const fallbackMessage = main_core.Loc.getMessage('INTRANET_CONTROLLER_INVITE_ERROR_INVALID_RESPONSE');
+						const message = main_core.Type.isStringFilled(serverMessage) && serverMessage.trim().length > 0 ? serverMessage : fallbackMessage;
 						if (this.#showErrorAfterSubmit) {
-							this.#addErrorBlockByMessage(message);
+							const displayMessage = this.#formatServerErrorMessage ? this.#formatServerError(errors) ?? fallbackMessage : message;
+							this.#addErrorBlockByMessage(displayMessage);
 						} else {
 							this.getTagSelector().removeTags();
 						}
@@ -270,6 +283,15 @@ this.BX = this.BX || {};
 					});
 				}
 			});
+		}
+		#formatServerError(errors) {
+			for (const error of errors) {
+				const message = this.#formatServerErrorMessage(main_core.Type.isString(error?.message) ? error.message : '', error?.code);
+				if (main_core.Type.isStringFilled(message)) {
+					return document.createTextNode(message);
+				}
+			}
+			return null;
 		}
 		#getPreparedUserList() {
 			this.#removeErrorBlock();
@@ -439,17 +461,11 @@ this.BX = this.BX || {};
 			return 'error';
 		}
 		#addTagByValue(value) {
-			const selector = this.getTagSelector();
 			const parsedValues = this.#parseValue(value);
 			parsedValues.forEach(part => {
-				selector.addTag({
-					id: part,
-					title: part,
-					entityId: 'invitation-tag',
-					entityType: this.#getEntityTypeByValue(part)
-				});
+				this.addContact(part);
 			});
-			selector.clearTextBox();
+			this.getTagSelector().clearTextBox();
 		}
 		#parseValue(value) {
 			const parts = value.split(/[\s,]+/);
@@ -485,6 +501,7 @@ this.BX = this.BX || {};
 			}
 		}
 		#createErrorBlockByMessage(message) {
+			const text = main_core.Type.isString(message) ? document.createTextNode(message) : message;
 			return main_core.Tag.render`
 			<div
 				id="${this.#id}-error"
@@ -493,7 +510,7 @@ this.BX = this.BX || {};
 				aria-atomic="true"
 				data-testid="${this.#id}-error"
 			>
-				<span class="intranet-invitation-input-error__text">${main_core.Text.encode(message)}</span>
+				<span class="intranet-invitation-input-error__text">${text}</span>
 			</div>
 		`;
 		}

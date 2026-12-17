@@ -45,7 +45,6 @@ export const TestId = Object.freeze({
 	AttachIcon: 'mail-list-attach-icon',
 	Attachments: 'mail-list-attachments',
 	AttachmentChip: 'mail-list-attachment-chip',
-	AttachmentChipLoading: 'mail-list-attachment-chip-loading',
 	AttachmentChipOpen: 'mail-list-attachment-chip-open',
 	AttachmentChipType: 'mail-list-attachment-chip-type',
 	AttachmentChipDownload: 'mail-list-attachment-chip-download',
@@ -122,7 +121,6 @@ export const Phrase = Object.freeze({
 	SyncLoaderLabel: 'MAIL_CLIENT_MESSAGE_GRID_SYNC_LOADER_LABEL',
 
 	AttachIconHint: 'MAIL_CLIENT_MESSAGE_GRID_ATTACH_ICON_HINT',
-	AttachmentLoading: 'MAIL_CLIENT_MESSAGE_GRID_ATTACHMENT_LOADING',
 	AttachmentsMore: 'MAIL_CLIENT_MESSAGE_GRID_ATTACHMENTS_MORE',
 	/** Extends the visible text of the "+N" chip instead of replacing it. */
 	AttachmentsMoreLabel: 'MAIL_CLIENT_MESSAGE_GRID_ATTACHMENTS_MORE_LABEL',
@@ -253,17 +251,15 @@ export const BindingKind = Object.freeze({
 	Action: 'action',
 } as const);
 
-/**
- * Three states rather than a flag: a summary still on its way and a summary without a single live
- * file are different answers.
- */
+/** What the cell of the subject shows of the files of a message. */
 export const AttachmentsView = Object.freeze({
 	/** The message carries no files at all. */
 	None: 'none',
-	/** The paperclip alone: the improvements are off, or the summary came back with nothing live. */
+	/**
+	 * The paperclip alone: the improvements are off, the files are not fetched yet, or the summary came
+	 * back with nothing live.
+	 */
 	Paperclip: 'paperclip',
-	/** The message carries files and the summary of them has not arrived yet. */
-	Loading: 'loading',
 	Chips: 'chips',
 } as const);
 

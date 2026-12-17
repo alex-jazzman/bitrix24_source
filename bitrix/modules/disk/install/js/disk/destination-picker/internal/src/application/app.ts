@@ -1,4 +1,4 @@
-import { Event, Loc } from 'main.core';
+import { Event, Extension, Loc } from 'main.core';
 import { FocusNavigator, InteractivityChecker, RESTORE_FOCUS_EVENT } from 'ui.a11y';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import { IllustrationName } from 'ui.system.illustration.vue';
@@ -317,6 +317,16 @@ export const App = defineComponent({
 		Event.unbind(this.$el, RESTORE_FOCUS_EVENT, this.handleRestoreFocus as EventListener);
 	},
 	methods: {
+		getStoragePickerTitle(): string
+		{
+			const code = 'DISK_DESTINATION_PICKER_STORAGES';
+			const settings = Extension.getSettings('disk.destination-picker.internal');
+			const filesTitle = settings.get('filesTerminologyEnabled', false)
+				? Loc.getMessage(`${code}_FILES`)
+				: null;
+
+			return filesTitle ?? Loc.getMessage(code) ?? '';
+		},
 		// The focus has nowhere to stay: it fell onto <body>, stays on an element that
 		// can no longer take it (hidden or disabled, until the next paint), or stands on
 		// a container of the picker, which has no name and no action. A focus the person
@@ -561,7 +571,7 @@ export const App = defineComponent({
 						<TextSm
 							class="disk-destination-picker__disks-name"
 							wrap="truncate"
-						>{{ storageName || loc('DISK_DESTINATION_PICKER_STORAGES') }}</TextSm>
+						>{{ storageName || getStoragePickerTitle() }}</TextSm>
 						<BIcon
 							:name="Outline.CHEVRON_DOWN_M"
 							:size="DISKS_CHEVRON_SIZE"

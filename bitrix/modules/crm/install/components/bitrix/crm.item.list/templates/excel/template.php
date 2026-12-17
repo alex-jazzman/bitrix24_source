@@ -19,6 +19,37 @@ Header('Content-Disposition: attachment;filename=crm_items.xls');
 Header('Content-Type: application/octet-stream');
 Header('Content-Transfer-Encoding: binary');
 
+use Bitrix\Crm\Export;
+use Bitrix\Crm\Service\Container;
+
+$exportMetadata = $arResult['EXPORT_CELL_METADATA'] ?? Export\ListCellMetadata::forItem(
+	Container::getInstance()->getFactory((int)($arParams['entityTypeId'] ?? 0)),
+);
+$isDynamicTypeExport = \CCrmOwnerType::isPossibleDynamicTypeId((int)($arParams['entityTypeId'] ?? 0));
+$exportHtmlCell = static function (
+	$value,
+	string $fieldName = '',
+	bool $isHeader = false,
+	?Export\FormattedMoneyContext $money = null,
+	string $className = '',
+) use ($exportMetadata, $isDynamicTypeExport): string {
+	$formatAsText = $isDynamicTypeExport && $exportMetadata->isTextColumn($fieldName);
+	$cell = Export\CellPolicy::prepareHtmlCell(
+		(string)$value,
+		$exportMetadata->getKind($fieldName),
+		$money,
+		$isHeader,
+		$formatAsText,
+		$isDynamicTypeExport,
+	);
+	$tag = $isHeader ? 'th' : 'td';
+	$style = $cell['textStyle'] ? ' style="mso-number-format:\@"' : '';
+	$classes = array_filter([$className, $cell['textStyle'] ? 'crm-export-text' : '']);
+	$class = $classes !== [] ? ' class="' . implode(' ', $classes) . '"' : '';
+
+	return '<' . $tag . $class . $style . '>' . $cell['value'] . '</' . $tag . '>';
+};
+
 $showProductRows = !empty($arResult['EXPORT_PRODUCT_FIELDS']);
 $productColumnId = \Bitrix\Crm\Item::FIELD_NAME_PRODUCTS . '.PRODUCT_ID';
 $opportunityField = \Bitrix\Crm\Item::FIELD_NAME_OPPORTUNITY;
@@ -31,6 +62,7 @@ if ($arResult['FIRST_EXPORT_PAGE'])
 	<meta http-equiv="Content-Type" content="text/html; charset=<?=LANG_CHARSET;?>">
 	<style>
 		.number2 {mso-number-format:Fixed;}
+		.crm-export-text { mso-number-format:"\@"; }
 	</style>
 	<title></title>
 </head>
@@ -46,15 +78,15 @@ if ($arResult['FIRST_EXPORT_PAGE'])
 			continue;
 		}
 		?>
-			<th><?=htmlspecialcharsbx($header['name'])?></th>
+			<?= $exportHtmlCell(htmlspecialcharsbx($header['name']), '', true) ?>
 		<?php
 	}
 	if ($showProductRows)
 	{
 		?>
-			<th><?=htmlspecialcharsbx(GetMessage('CRM_COLUMN_PRODUCT_NAME'))?></th>
-			<th><?=htmlspecialcharsbx(GetMessage('CRM_COLUMN_PRODUCT_PRICE'))?></th>
-			<th><?=htmlspecialcharsbx(GetMessage('CRM_COLUMN_PRODUCT_QUANTITY'))?></th>
+			<?= $exportHtmlCell(htmlspecialcharsbx(GetMessage('CRM_COLUMN_PRODUCT_NAME')), '', true) ?>
+			<?= $exportHtmlCell(htmlspecialcharsbx(GetMessage('CRM_COLUMN_PRODUCT_PRICE')), '', true) ?>
+			<?= $exportHtmlCell(htmlspecialcharsbx(GetMessage('CRM_COLUMN_PRODUCT_QUANTITY')), '', true) ?>
 		<?php
 	}
 	?></tr>
@@ -62,13 +94,21 @@ if ($arResult['FIRST_EXPORT_PAGE'])
 	<tbody><?php
 }
 
-foreach ($arResult['ITEMS'] as $item)
+foreach ($arResult['ITEMS'] as $itemIndex => $item)
 {
 	$hasProducts = $showProductRows && !empty($item['EXPORT_PRODUCT_ROWS']);
 	$productRows = $hasProducts ? $item['EXPORT_PRODUCT_ROWS'] : [[]];
 
 	foreach ($productRows as $productRow)
 	{
+		$moneyContexts = $arResult['EXPORT_MONEY_CONTEXTS'][$itemIndex] ?? [];
+		$exportMoney = !empty($productRow)
+			? $exportMetadata->getMoneyContext(
+				CCrmProductRow::GetRowSum($productRow),
+				(string)($item['EXPORT_CURRENCY_ID'] ?? ''),
+			)
+			: ($moneyContexts[$opportunityWithCurrencyField] ?? null);
+
 		?>
 		<tr><?php
 		foreach ($arResult['HEADERS'] as $header)
@@ -80,19 +120,39 @@ foreach ($arResult['ITEMS'] as $item)
 			if ($showProductRows && $header['id'] === $opportunityField)
 			{
 				?>
-			<td class="number2"><?=CCrmProductRow::ResolveExportRowSum($productRow, $item[$header['id']] ?? '')?></td>
+			<?= $exportHtmlCell(
+				CCrmProductRow::ResolveExportRowSum($productRow, $item[$header['id']] ?? ''),
+				$opportunityField,
+				false,
+				null,
+				'number2',
+			) ?>
 			<?php
 				continue;
 			}
 			if ($showProductRows && $header['id'] === $opportunityWithCurrencyField)
 			{
 				?>
-			<td><?=CCrmProductRow::ResolveExportRowSumWithCurrency($productRow, (string)($item['EXPORT_CURRENCY_ID'] ?? ''), $item[$header['id']] ?? '')?></td>
+			<?= $exportHtmlCell(
+				CCrmProductRow::ResolveExportRowSumWithCurrency(
+					$productRow,
+					(string)($item['EXPORT_CURRENCY_ID'] ?? ''),
+					$item[$header['id']] ?? '',
+				),
+				$opportunityWithCurrencyField,
+				false,
+				$exportMoney,
+			) ?>
 			<?php
 				continue;
 			}
 			?>
-			<td><?=($item[$header['id']] ?? '')?></td>
+			<?= $exportHtmlCell(
+				($item[$header['id']] ?? ''),
+				$header['id'],
+				false,
+				$moneyContexts[$header['id']] ?? null,
+			) ?>
 		<?php
 		}
 		if ($showProductRows)
@@ -101,9 +161,9 @@ foreach ($arResult['ITEMS'] as $item)
 				? htmlspecialcharsbx($productRow['PRODUCT_NAME'])
 				: '';
 			?>
-			<td><?=$name?></td>
-			<td class="number2"><?=CCrmProductRow::GetPrice($productRow, '')?></td>
-			<td><?=CCrmProductRow::GetQuantity($productRow, '')?></td>
+			<?= $exportHtmlCell($name) ?>
+			<?= $exportHtmlCell(CCrmProductRow::GetPrice($productRow, ''), 'PRODUCT_PRICE', false, null, 'number2') ?>
+			<?= $exportHtmlCell(CCrmProductRow::GetQuantity($productRow, ''), 'PRODUCT_QUANTITY') ?>
 		<?php
 		}
 		?></tr>

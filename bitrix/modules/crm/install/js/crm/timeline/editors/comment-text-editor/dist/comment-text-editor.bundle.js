@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Crm = this.BX.Crm || {};
 this.BX.Crm.Timeline = this.BX.Crm.Timeline || {};
-(function (exports, main_core, ui_textEditor, main_popup, ui_richTextArea, ui_uploader_core, ui_vue3) {
+(function (exports, main_core, ui_textEditor, main_core_events, main_popup, ui_cnt, ui_iconSet_api_core, ui_iconSet_outline, ui_richTextArea, ui_system_menu_vue, ui_uploader_core, ui_vue3, ui_vue3_components_button) {
 	'use strict';
 
 	const NETWORK_ERROR_CODE = 'NETWORK_ERROR';
@@ -57,9 +57,14 @@ this.BX.Crm.Timeline = this.BX.Crm.Timeline || {};
 
 	const COMMENT_EXTRA_PLUGINS = ['Quote', 'Code', 'Table', 'Video', 'Spoiler', 'Smiley', 'InlineCode'];
 	const COMMENT_MENTION_ENTITIES = ['user', 'department', 'project'];
+	const COMMENT_LAYOUT_DEFAULT = 'default';
+	const COMMENT_LAYOUT_MESSAGE = 'message';
+	const COMMENT_TOOLBAR = ['bold', 'italic', 'underline', 'strikethrough', '|', 'bulleted-list', 'numbered-list', '|', 'link'];
+	const COMMENT_FLOATING_TOOLBAR = ['bold', 'italic', 'underline', 'strikethrough', '|', 'link'];
 	function buildCommentEditorOptions(config, overrides = {}) {
 		const hasCopilot = main_core.Type.isPlainObject(config.copilot);
-		const floatingToolbar = ['bold', 'italic', 'underline', 'strikethrough', '|', 'link'];
+		const isMessageLayout = overrides?.layout === COMMENT_LAYOUT_MESSAGE;
+		const floatingToolbar = isMessageLayout ? [...COMMENT_TOOLBAR, 'inline-code'] : [...COMMENT_FLOATING_TOOLBAR];
 		if (hasCopilot) {
 			floatingToolbar.push('copilot');
 		}
@@ -67,7 +72,7 @@ this.BX.Crm.Timeline = this.BX.Crm.Timeline || {};
 			content: config.text,
 			removePlugins: ['BlockToolbar'],
 			maxHeight: 600,
-			toolbar: ['bold', 'italic', 'underline', 'strikethrough', '|', 'bulleted-list', 'numbered-list', '|', 'link'],
+			toolbar: [...COMMENT_TOOLBAR],
 			hideToolbar: false,
 			floatingToolbar,
 			placeholder: main_core.Loc.getMessage('CRM_TIMELINE_COMMENT_PLACEHOLDER') ?? undefined,
@@ -85,10 +90,22 @@ this.BX.Crm.Timeline = this.BX.Crm.Timeline || {};
 			},
 			extraPlugins: [...COMMENT_EXTRA_PLUGINS]
 		};
+		if (isMessageLayout) {
+			options.toolbar = [];
+			options.placeholder = getMessageLayoutPlaceholder();
+			delete options.paragraphPlaceholder;
+		}
 		if (main_core.Type.isPlainObject(overrides?.events)) {
 			options.events = overrides.events;
 		}
 		return options;
+	}
+	function getMessageLayoutPlaceholder() {
+		const placeholder = main_core.Loc.getMessage('CRM_TIMELINE_COMMENT_EDITOR_PLACEHOLDER');
+		if (main_core.Type.isStringFilled(placeholder)) {
+			return placeholder;
+		}
+		return main_core.Loc.getMessage('CRM_TIMELINE_COMMENT_PLACEHOLDER') ?? undefined;
 	}
 	function buildMentionOptions(mention) {
 		const options = main_core.Type.isPlainObject(mention) ? mention : {};
@@ -145,10 +162,19 @@ this.BX.Crm.Timeline = this.BX.Crm.Timeline || {};
 	const DISK_RICH_TEXT_AREA_CLASS = 'BX.Disk.RichTextArea.DiskRichTextAreaComponent';
 	const ADAPTER_ITEM_EVENTS = ['Item:onAdd', 'Item:onComplete', 'Item:onRemove'];
 	const FILE_MENU_BUTTON = '[data-testid="ui-tile-uploader-item-menu-btn"]';
+	const SMILEY_DIALOG_EVENTS = 'BX.UI.TextEditor.SmileyDialog';
+	const ADD_MENU_TEST_ID = 'crm-timeline-comment-text-editor-add';
+	const FLOATING_TOOLBAR_CLASS = 'crm-timeline-comment-text-area__floating-toolbar';
+	const LINK_DIALOG_SHOW_EVENT = 'BX.UI.TextEditor.LinkEditor:onShow';
+	const LINK_DIALOG_CLASS = 'crm-timeline-comment-text-area__link-dialog';
+	const FLOATING_TOOLBAR_KEYS = 'Alt+F10';
+	const FLOATING_TOOLBAR_FOCUS_WAIT = 1500;
 	const CommentTextArea = {
 		name: 'CrmTimelineCommentTextArea',
 		components: {
-			ActionButton: ui_richTextArea.ActionButton
+			ActionButton: ui_richTextArea.ActionButton,
+			AirButton: ui_vue3_components_button.Button,
+			BMenu: ui_system_menu_vue.BMenu
 		},
 		props: {
 			config: {
@@ -162,12 +188,34 @@ this.BX.Crm.Timeline = this.BX.Crm.Timeline || {};
 			editorEvents: {
 				type: Object,
 				default: () => ({})
+			},
+			layout: {
+				type: String,
+				default: COMMENT_LAYOUT_DEFAULT,
+				validator: value => value === COMMENT_LAYOUT_DEFAULT || value === COMMENT_LAYOUT_MESSAGE
+			},
+			collapsed: {
+				type: Boolean,
+				default: false
 			}
 		},
-		emits: ['uploadStateChange'],
+		emits: ['uploadStateChange', 'popupVisibilityChange'],
+		setup() {
+			return {
+				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
+				Outline: ui_iconSet_api_core.Outline
+			};
+		},
+		data() {
+			return {
+				isAddMenuShown: false,
+				isSmileyDialogShown: false
+			};
+		},
 		beforeCreate() {
 			this.textEditor = ui_vue3.markRaw(createCommentTextEditor(this.config, {
-				events: this.editorEvents
+				events: this.editorEvents,
+				layout: this.layout
 			}));
 			const diskTextArea = main_core.Reflection.getClass(DISK_RICH_TEXT_AREA_CLASS);
 			this.isDiskTextArea = diskTextArea !== null;
@@ -181,6 +229,23 @@ this.BX.Crm.Timeline = this.BX.Crm.Timeline || {};
 			this.ownMenus = new Set();
 			this.menusBeforeClick = null;
 			this.focusBeforeLock = null;
+			this.floatingToolbarPopup = null;
+			this.floatingToolbarFocusRequestedAt = 0;
+			this.floatingToolbarShowHandler = () => {
+				const popup = this.floatingToolbarPopup;
+				if (this.tearingDown || popup === null) {
+					return;
+				}
+				popup.getFocusTrap()?.activate({
+					initialFocus: false
+				});
+				const requestedAt = this.floatingToolbarFocusRequestedAt;
+				this.floatingToolbarFocusRequestedAt = 0;
+				if (requestedAt > 0 && Date.now() - requestedAt < FLOATING_TOOLBAR_FOCUS_WAIT && this.textEditor.hasFocus()) {
+					this.focusFloatingToolbar();
+				}
+			};
+			this.floatingToolbarKeyDownHandler = event => this.onFloatingToolbarKeyDown(event);
 			this.richTextAreaEvents = {
 				'Item:onComplete': event => {
 					if (!this.tearingDown) {
@@ -212,8 +277,85 @@ this.BX.Crm.Timeline = this.BX.Crm.Timeline || {};
 					this.syncUploadState();
 				}
 			};
+			const onSmileyDialogVisibility = (event, isShown) => {
+				const targetNode = event.getTarget()?.getTargetNode?.() ?? null;
+				if (!this.tearingDown && targetNode !== null && targetNode === this.$refs.smiley) {
+					this.isSmileyDialogShown = isShown;
+				}
+			};
+			this.smileyDialogHandlers = {
+				[`${SMILEY_DIALOG_EVENTS}:onShow`]: event => onSmileyDialogVisibility(event, true),
+				[`${SMILEY_DIALOG_EVENTS}:onClose`]: event => onSmileyDialogVisibility(event, false),
+				[`${SMILEY_DIALOG_EVENTS}:onDestroy`]: event => onSmileyDialogVisibility(event, false)
+			};
+			this.linkDialogShowHandler = event => {
+				if (this.tearingDown) {
+					return;
+				}
+				const linkPlugin = this.textEditor.getPlugin(ui_textEditor.Plugins.Link.LinkPlugin);
+				const dialog = event.getTarget();
+				if (linkPlugin !== null && dialog !== null && dialog === linkPlugin.getDialog()) {
+					main_core.Dom.addClass(dialog.getPopup().getPopupContainer(), LINK_DIALOG_CLASS);
+				}
+			};
 		},
 		computed: {
+			isMessageLayout() {
+				return this.layout === COMMENT_LAYOUT_MESSAGE;
+			},
+			isCollapsed() {
+				return this.collapsed && this.isMessageLayout;
+			},
+			isRowPopupShown() {
+				return this.isAddMenuShown && !this.disabled || this.isSmileyDialogShown;
+			},
+			addButtonText() {
+				return getPhrase('CRM_TIMELINE_COMMENT_EDITOR_ADD');
+			},
+			addMenuItems() {
+				const items = [];
+				if (this.canAttachFiles()) {
+					const fileCount = this.getFileCount();
+					items.push({
+						id: 'file',
+						dataset: {
+							testid: `${ADD_MENU_TEST_ID}-file`
+						},
+						title: getPhrase('UI_RICH_TEXT_AREA_UPLOAD_FILE'),
+						icon: ui_iconSet_api_core.Outline.ATTACH,
+						...(fileCount > 0 ? {
+							counter: {
+								value: fileCount,
+								useAirDesign: true,
+								style: ui_cnt.CounterStyle.FILLED_NO_ACCENT
+							}
+						} : {}),
+						onClick: () => this.toggleFilePanel()
+					});
+				}
+				if (this.canCreateDocuments()) {
+					items.push({
+						id: 'create-document',
+						dataset: {
+							testid: `${ADD_MENU_TEST_ID}-create-document`
+						},
+						title: getPhrase('UI_RICH_TEXT_AREA_CREATE_DOCUMENT'),
+						icon: ui_iconSet_api_core.Outline.FILE,
+						onClick: () => {
+							if (!this.tearingDown) {
+								this.$refs.richTextArea?.handleCreateDocumentClick?.();
+							}
+						}
+					});
+				}
+				return items;
+			},
+			addMenuOptions() {
+				return {
+					bindElement: this.$refs.addButton?.button.getContainer() ?? null,
+					items: this.addMenuItems
+				};
+			},
 			uploaderOptions() {
 				return {
 					controller: UPLOADER_CONTROLLER,
@@ -247,6 +389,7 @@ this.BX.Crm.Timeline = this.BX.Crm.Timeline || {};
 					if (disabled) {
 						this.focusBeforeLock = document.activeElement;
 						this.closeOwnMenus();
+						this.isAddMenuShown = false;
 					} else if (this.focusBeforeLock !== null) {
 						const focusBeforeLock = this.focusBeforeLock;
 						this.focusBeforeLock = null;
@@ -254,6 +397,9 @@ this.BX.Crm.Timeline = this.BX.Crm.Timeline || {};
 					}
 				},
 				immediate: true
+			},
+			isRowPopupShown(isShown) {
+				this.$emit('popupVisibilityChange', isShown);
 			}
 		},
 		mounted() {
@@ -264,11 +410,42 @@ this.BX.Crm.Timeline = this.BX.Crm.Timeline || {};
 			Object.entries(this.uploaderHandlers).forEach(([eventName, handler]) => {
 				uploader.subscribe(eventName, handler);
 			});
+			if (this.isMessageLayout) {
+				const smileyLabel = getPhrase('TEXT_EDITOR_BTN_SMILEYS');
+				this.$refs.smileyButton?.button.setProps({
+					'aria-label': smileyLabel === '' ? null : smileyLabel
+				});
+				Object.entries(this.smileyDialogHandlers).forEach(([eventName, handler]) => {
+					main_core_events.EventEmitter.subscribe(eventName, handler);
+				});
+				main_core_events.EventEmitter.subscribe(LINK_DIALOG_SHOW_EVENT, this.linkDialogShowHandler);
+				const floatingToolbar = this.textEditor.getPlugin(ui_textEditor.Plugins.FloatingToolbar.FloatingToolbarPlugin);
+				if (floatingToolbar !== null) {
+					const popup = floatingToolbar.getPopup();
+					const popupContainer = popup.getPopupContainer();
+					this.floatingToolbarPopup = ui_vue3.markRaw(popup);
+					main_core.Dom.addClass(popupContainer, FLOATING_TOOLBAR_CLASS);
+					main_core.Dom.attr(popupContainer.querySelector('[role="toolbar"]'), 'aria-keyshortcuts', FLOATING_TOOLBAR_KEYS);
+					popup.subscribe('onAfterShow', this.floatingToolbarShowHandler);
+					main_core.Event.bind(popupContainer, 'keydown', this.floatingToolbarKeyDownHandler);
+				}
+			}
 			this.syncUploadState();
 		},
 		beforeUnmount() {
 			this.tearingDown = true;
 			this.ownMenus.clear();
+			if (this.isMessageLayout) {
+				Object.entries(this.smileyDialogHandlers).forEach(([eventName, handler]) => {
+					main_core_events.EventEmitter.unsubscribe(eventName, handler);
+				});
+				main_core_events.EventEmitter.unsubscribe(LINK_DIALOG_SHOW_EVENT, this.linkDialogShowHandler);
+			}
+			if (this.floatingToolbarPopup !== null) {
+				this.floatingToolbarPopup.unsubscribe('onAfterShow', this.floatingToolbarShowHandler);
+				main_core.Event.unbind(this.floatingToolbarPopup.getPopupContainer(), 'keydown', this.floatingToolbarKeyDownHandler);
+				this.floatingToolbarPopup = null;
+			}
 			const uploader = this.getUploader();
 			if (uploader !== null) {
 				Object.entries(this.uploaderHandlers).forEach(([eventName, handler]) => {
@@ -312,6 +489,53 @@ this.BX.Crm.Timeline = this.BX.Crm.Timeline || {};
 				this.textEditor.focus(() => {
 					this.textEditor.dispatchCommand(ui_textEditor.Plugins.Mention.INSERT_MENTION_DIALOG_COMMAND);
 				});
+			},
+			hasFocus() {
+				return this.textEditor.hasFocus();
+			},
+			isPopupShown() {
+				return this.isRowPopupShown;
+			},
+			openAddMenu() {
+				if (!this.disabled) {
+					this.isAddMenuShown = true;
+				}
+			},
+			onAddMenuClose() {
+				this.isAddMenuShown = false;
+			},
+			openSmileyDialog() {
+				const targetNode = this.$refs.smiley;
+				if (this.disabled || !targetNode) {
+					return;
+				}
+				this.textEditor.focus(() => {
+					this.textEditor.dispatchCommand(ui_textEditor.Plugins.Smiley.INSERT_SMILEY_DIALOG_COMMAND, {
+						targetNode
+					});
+				}, {
+					defaultSelection: 'rootEnd'
+				});
+			},
+			canAttachFiles() {
+				return this.$refs.richTextArea?.getRichTextArea().isFilePluginEnabled() === true;
+			},
+			canCreateDocuments() {
+				return this.isDiskTextArea && this.$refs.richTextArea?.canCreateDocuments === true;
+			},
+			getFileCount() {
+				return this.isDiskTextArea ? Number(this.$refs.richTextArea?.fileCount ?? 0) : 0;
+			},
+			toggleFilePanel() {
+				const richTextArea = this.tearingDown ? null : this.$refs.richTextArea ?? null;
+				if (richTextArea === null) {
+					return;
+				}
+				if (this.isDiskTextArea) {
+					richTextArea.handleFileClick?.();
+					return;
+				}
+				richTextArea.$refs.fileButton?.$el.click();
 			},
 			getAttachmentIds() {
 				return resolveAttachmentIds(this.config.attachedIds, this.removedIds, this.addedIds);
@@ -360,6 +584,60 @@ this.BX.Crm.Timeline = this.BX.Crm.Timeline || {};
 				if (menusBefore !== null) {
 					setTimeout(() => this.collectOwnMenus(menusBefore));
 				}
+				if (this.isCollapsed && !this.disabled && !this.textEditor.hasFocus()) {
+					this.focusEnd();
+				}
+			},
+			onRootKeyDown(event) {
+				this.floatingToolbarFocusRequestedAt = 0;
+				if (!this.isMessageLayout || this.disabled || this.floatingToolbarPopup === null || !isFloatingToolbarKeys(event) || !this.textEditor.getEditableContainer().contains(event.target)) {
+					return;
+				}
+				event.preventDefault();
+				if (this.floatingToolbarPopup.isShown()) {
+					this.focusFloatingToolbar();
+					return;
+				}
+				const selection = window.getSelection();
+				if (selection === null || selection.isCollapsed) {
+					return;
+				}
+				this.floatingToolbarFocusRequestedAt = Date.now();
+				const floatingToolbar = this.textEditor.getPlugin(ui_textEditor.Plugins.FloatingToolbar.FloatingToolbarPlugin);
+				this.textEditor.getEditorState().read(() => {
+					floatingToolbar?.update();
+				});
+			},
+			focusFloatingToolbar() {
+				const popup = this.floatingToolbarPopup;
+				if (popup !== null) {
+					getFloatingToolbarButtons(popup.getPopupContainer())[0]?.focus();
+				}
+			},
+			onFloatingToolbarKeyDown(event) {
+				const popupContainer = this.floatingToolbarPopup?.getPopupContainer();
+				if (this.tearingDown || !popupContainer) {
+					return;
+				}
+				if (event.key === 'Escape') {
+					event.stopPropagation();
+					this.textEditor.focus();
+					return;
+				}
+				if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) {
+					return;
+				}
+				const buttons = getFloatingToolbarButtons(popupContainer);
+				if (buttons.length === 0) {
+					return;
+				}
+				event.preventDefault();
+				const index = buttons.indexOf(document.activeElement);
+				let next = event.shiftKey ? index - 1 : index + 1;
+				if (index === -1) {
+					next = event.shiftKey ? buttons.length - 1 : 0;
+				}
+				buttons[(next + buttons.length) % buttons.length].focus();
 			},
 			collectOwnMenus(menusBefore) {
 				if (this.tearingDown) {
@@ -405,10 +683,11 @@ this.BX.Crm.Timeline = this.BX.Crm.Timeline || {};
 		template: `
 		<div
 			class="crm-timeline-comment-text-area"
-			:class="{ '--locked': disabled }"
+			:class="{ '--locked': disabled, '--layout-message': layout === 'message', '--collapsed': isCollapsed }"
 			:inert="disabled"
 			@click.capture="onRootClickCapture"
 			@click="onRootClick"
+			@keydown="onRootKeyDown"
 		>
 			<component
 				:is="textAreaComponent"
@@ -419,7 +698,36 @@ this.BX.Crm.Timeline = this.BX.Crm.Timeline || {};
 				:widget-options="widgetOptions"
 			>
 				<template #after-buttons>
+					<template v-if="isMessageLayout">
+						<div class="crm-timeline-comment-text-area__row-start">
+							<AirButton
+								ref="addButton"
+								:text="addButtonText"
+								:style="AirButtonStyle.PLAIN"
+								:left-icon="Outline.PLUS_M"
+								:disabled="disabled"
+								:dataset="{ testid: 'crm-timeline-comment-text-editor-add' }"
+								@click="openAddMenu"
+							/>
+							<BMenu
+								v-if="isAddMenuShown && !disabled"
+								:options="addMenuOptions"
+								@close="onAddMenuClose"
+							/>
+						</div>
+						<div ref="smiley" class="crm-timeline-comment-text-area__row-end">
+							<AirButton
+								ref="smileyButton"
+								:style="AirButtonStyle.PLAIN"
+								:left-icon="Outline.SMILE"
+								:disabled="disabled"
+								:dataset="{ testid: 'crm-timeline-comment-text-editor-smile' }"
+								@click="openSmileyDialog"
+							/>
+						</div>
+					</template>
 					<ActionButton
+						v-else
 						icon="--mention"
 						:title="$Bitrix.Loc.getMessage('TEXT_EDITOR_BTN_MENTION')"
 						@click="openMentionDialog"
@@ -429,6 +737,16 @@ this.BX.Crm.Timeline = this.BX.Crm.Timeline || {};
 		</div>
 	`
 	};
+	function getPhrase(code) {
+		return main_core.Loc.hasMessage(code) ? String(main_core.Loc.getMessage(code)) : '';
+	}
+	function isFloatingToolbarKeys(event) {
+		return event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && (event.key === 'F10' || event.code === 'F10');
+	}
+	function getFloatingToolbarButtons(popupContainer) {
+		const buttons = [...popupContainer.querySelectorAll('[role="toolbar"] button')];
+		return buttons.filter(button => !button.disabled && button.closest('[inert]') === null && button.getClientRects().length > 0);
+	}
 	function guardLateUploaderCalls(uploader) {
 		Object.assign(uploader, {
 			addFile: () => null,
@@ -458,7 +776,8 @@ this.BX.Crm.Timeline = this.BX.Crm.Timeline || {};
 	exports.fetchCommentEditorConfig = fetchCommentEditorConfig;
 	exports.isEditBlocked = isEditBlocked;
 	exports.mapConfigDto = mapConfigDto;
+	exports.mapConfigError = mapConfigError;
 	exports.resolveAttachmentIds = resolveAttachmentIds;
 
-})(this.BX.Crm.Timeline.Editors = this.BX.Crm.Timeline.Editors || {}, BX, BX.UI.TextEditor, BX.Main, BX.UI.RichTextArea, BX.UI.Uploader, BX.Vue3);
+})(this.BX.Crm.Timeline.Editors = this.BX.Crm.Timeline.Editors || {}, BX, BX.UI.TextEditor, BX.Event, BX.Main, BX.UI, BX.UI.IconSet, window, BX.UI.RichTextArea, BX.UI.System.Menu, BX.UI.Uploader, BX.Vue3, BX.Vue3.Components);
 //# sourceMappingURL=comment-text-editor.bundle.js.map

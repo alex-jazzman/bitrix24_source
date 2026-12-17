@@ -19,6 +19,8 @@ export type UploadRegistryData = {
 	taskId: TemporallyFileId | string,
 	status: FileStatus,
 	uploadStarted?: boolean,
+	/** Read back by the commit of the set: it is where as_file takes its value */
+	asFile?: boolean,
 }
 
 export type PreparedTasks = {
@@ -47,6 +49,8 @@ export type PreparedUploadFile = {
 	deviceFile: DeviceFile,
 	diskFolderId: DiskFolderId,
 	dialogId: DialogId,
+	/** "Send without compression": absent on every path but the attach surface, and then it is off */
+	asFile?: boolean,
 }
 
 export type PreparedMessage = {
@@ -56,6 +60,24 @@ export type PreparedMessage = {
 	dialogId: DialogId,
 	diskFolderId: number,
 	previousId: number,
+}
+
+export type PreviewSendMessageParams = {
+	dialogId: DialogId,
+	temporaryMessageId: string,
+	fileIds: Array<string>,
+	text: string | null,
+	diskFolderId: DiskFolderId,
+	replyId: number | null,
+	/** "Send without compression": kept on the message so a repeat of a failed send does not lose it */
+	asFile?: boolean,
+}
+
+/** The set waiting for the commit of its message: what the success metric is sent with */
+export type AttachSetAnalyticsData = {
+	dialogId: DialogId,
+	filesCount: number,
+	compositionChanged: boolean,
 }
 
 export type SendMessageParams = {
@@ -77,13 +99,18 @@ export type ForwardTransportResponse = {
 	failureMap?: Record<string, string>,
 }
 
+/**
+ * Form of the file object the media library hands over. `previewUrl` is empty whenever the preview
+ * could not be built, and `size` is the third component of the identity key of an attachment.
+ */
 export type DeviceFile = {
 	height: number,
 	id: string,
 	name: string,
 	previewHeight: number,
-	previewUrl: string,
+	previewUrl: string | null,
 	previewWidth: number,
+	size: number,
 	type: string,
 	url: string,
 	width: number,

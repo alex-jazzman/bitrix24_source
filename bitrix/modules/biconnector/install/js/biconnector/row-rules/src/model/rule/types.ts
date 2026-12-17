@@ -2,8 +2,8 @@ export type FieldType = 'int' | 'double' | 'string' | 'date' | 'datetime';
 
 export type FieldKind = '' | 'employee' | 'department' | 'dictionary';
 
-export type RuleOperator = 'equal' | 'in';
-
+// A user picked in the selector of an employee column is stored as a constant with the ID.
+// A department of an employee column opens its own members, or its whole subtree.
 export type RuleValue = {
 	type: 'token',
 	code: string,
@@ -11,6 +11,11 @@ export type RuleValue = {
 } | {
 	type: 'constant',
 	value: string,
+	title: string,
+} | {
+	type: 'department',
+	value: string,
+	subtree: boolean,
 	title: string,
 };
 
@@ -27,7 +32,6 @@ export type Rule = {
 	fieldName: string,
 	fieldType: FieldType | null,
 	fieldKind: FieldKind | null,
-	operator: RuleOperator,
 	values: RuleValue[],
 	description: string,
 	isUsed: boolean,
@@ -51,7 +55,7 @@ export type RulePlace = {
 	isLast: boolean,
 };
 
-export type RuleDraft = Pick<Rule, 'tableCode' | 'fieldCode' | 'operator' | 'values' | 'description'>;
+export type RuleDraft = Pick<Rule, 'tableCode' | 'fieldCode' | 'values' | 'description'>;
 
 export type FieldToken = {
 	code: string,
@@ -64,9 +68,13 @@ export type Field = {
 	type: FieldType,
 	kind: FieldKind,
 	tokens: FieldToken[],
+	// A column of a 1C table: a rule on it takes one value.
+	isSingleValue: boolean,
+	// The column holds an employee.
+	isPerson: boolean,
 };
 
-export type DraftErrorCode = 'required' | 'equal_many' | 'in_few' | 'invalid' | 'server';
+export type DraftErrorCode = 'required' | 'invalid' | 'server' | 'single_many';
 
 export type DraftError = {
 	code: DraftErrorCode,
@@ -75,7 +83,7 @@ export type DraftError = {
 	message?: string,
 };
 
-export type DraftErrorField = 'tableCode' | 'fieldCode' | 'operator' | 'values' | 'description';
+export type DraftErrorField = 'tableCode' | 'fieldCode' | 'values' | 'description';
 
 export type DraftErrors = Partial<Record<DraftErrorField, DraftError>>;
 
@@ -85,12 +93,15 @@ export type RuleFieldsValue = {
 } | {
 	type: 'constant',
 	value: string,
+} | {
+	type: 'department',
+	value: string,
+	subtree: boolean,
 };
 
 export type RuleFields = {
 	tableCode: string,
 	fieldCode: string,
-	operator: RuleOperator,
 	values: RuleFieldsValue[],
 	description: string,
 };

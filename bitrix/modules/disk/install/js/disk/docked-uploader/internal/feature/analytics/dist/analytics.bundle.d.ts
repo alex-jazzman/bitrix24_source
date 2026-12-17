@@ -3,6 +3,8 @@ type LimitPopupEventValue = typeof BX.Disk.DockedUploaderInternal.Feature.LimitP
 
 type LimitPopupSurface = 'disk' | 'portal';
 
+type UploadSelectionType = 'files' | 'folders' | 'mixed';
+
 declare namespace BX.Disk.DockedUploaderInternal.Feature {
 	const LimitPopupAnalytics: LimitPopupAnalyticsManager;
 
@@ -32,4 +34,16 @@ declare namespace BX.Disk.DockedUploaderInternal.Feature {
 		Show: "show";
 		Close: "close";
 	}>;
+
+	const StartUploadAnalytics: StartUploadAnalyticsManager;
+
+	class StartUploadAnalyticsManager {
+		constructor(send?: typeof BX.UI.Analytics.sendData);
+		remember(queueId: string, type: UploadSelectionType): void;
+		completeLive(queueId: string): void;
+		confirmReplacement(queueId: string): void;
+		storedQueueIds(): string[];
+		forgetMissing(storedQueueIds: string[], restoredQueueIds: string[]): void;
+		forget(queueId: string): void;
+	}
 }

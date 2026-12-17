@@ -1,3 +1,4 @@
+import { Event } from 'main.core';
 import { type Popup } from 'main.popup';
 import { FocusTrap } from 'ui.a11y';
 import { type UploaderFile } from 'ui.uploader.core';
@@ -5,7 +6,6 @@ import { mapState } from 'ui.vue3.vuex';
 
 import { Spinner } from 'im.v2.component.elements.loader';
 import { MessengerAirPopup } from 'im.v2.component.elements.air-popup';
-import { DraftManager } from 'im.v2.lib.draft';
 import { Utils } from 'im.v2.lib.utils';
 import { type ImModelFile } from 'im.v2.model';
 import { UploadingService } from 'im.v2.provider.service.uploading';
@@ -54,6 +54,10 @@ export const UploadPreviewPopup = {
 			type: Boolean,
 			default: true,
 		},
+		withSmileSelector: {
+			type: Boolean,
+			default: true,
+		},
 		// the message whose attachments are being edited; without it the batch is a new message
 		editedMessageId: {
 			type: [Number, null],
@@ -79,6 +83,7 @@ export const UploadPreviewPopup = {
 			batchFilesCount: null,
 			// a shared DOM id would collide the teleport targets of two mounted textareas
 			popupId: `${POPUP_ID}-${Utils.text.getUuidV4()}`,
+			isEmotePanelOpen: false,
 		};
 	},
 	computed:
@@ -139,6 +144,12 @@ export const UploadPreviewPopup = {
 				this.isContentReady = true;
 			}
 		},
+		// the emoji panel is a layer nested in the window: while it is open, a click on the overlay is left
+		// to the auto hide of the panel and must not take the window down with it
+		isEmotePanelOpen(isOpen: boolean)
+		{
+			this.$refs.airPopup?.getPopup()?.setAutoHide(!isOpen);
+		},
 	},
 	created()
 	{
@@ -147,6 +158,8 @@ export const UploadPreviewPopup = {
 		this.isContentReady = this.isReady;
 		// a class with private fields: Vue's reactive proxy would break them
 		this.focusTrap = null;
+		this.windowContainer = null;
+		this.windowSizeObserver = null;
 	},
 	mounted()
 	{
@@ -160,10 +173,12 @@ export const UploadPreviewPopup = {
 
 		this.markAsModalDialog(popup.getPopupContainer());
 		this.holdFocusInside(popup);
+		this.bindEmotePanelListeners(popup.getPopupContainer());
 	},
 	beforeUnmount()
 	{
 		this.destroyFocusTrap();
+		this.unbindEmotePanelListeners();
 	},
 	methods:
 	{
@@ -178,11 +193,6 @@ export const UploadPreviewPopup = {
 		onClose()
 		{
 			this.destroyFocusTrap();
-			if (this.isEditMode)
-			{
-				DraftManager.getInstance().setDraftText(this.draftKey, '');
-			}
-
 			this.$emit('close');
 		},
 		markAsModalDialog(container: HTMLElement)
@@ -216,6 +226,53 @@ export const UploadPreviewPopup = {
 			});
 			this.focusTrap.activate();
 		},
+		// Files dragged in from the OS bring no click for the auto hide of the emoji panel to catch. The size
+		// observer of the wrapper is created earlier, so the panel is placed against the window already moved.
+		bindEmotePanelListeners(container: HTMLElement)
+		{
+			this.windowContainer = container;
+			Event.bind(container, 'dragenter', this.onWindowDragEnter, { capture: true });
+			Event.bind(container, 'click', this.onWindowClickCapture, { capture: true });
+
+			this.windowSizeObserver = new ResizeObserver(this.onWindowResize);
+			this.windowSizeObserver.observe(container);
+		},
+		unbindEmotePanelListeners()
+		{
+			Event.unbind(this.windowContainer, 'dragenter', this.onWindowDragEnter, { capture: true });
+			Event.unbind(this.windowContainer, 'click', this.onWindowClickCapture, { capture: true });
+			this.windowContainer = null;
+
+			this.windowSizeObserver?.disconnect();
+			this.windowSizeObserver = null;
+		},
+		onWindowDragEnter()
+		{
+			this.$refs.content?.closeEmotePanel();
+		},
+		// the close button of the dialog closes the window right away, so with the panel open its click is
+		// caught on the way down and closes the panel instead
+		onWindowClickCapture(event: MouseEvent)
+		{
+			if (!this.isEmotePanelOpen)
+			{
+				return;
+			}
+
+			const closeButton = this.$refs.airPopup?.getCloseButtonNode();
+			if (!closeButton?.contains(event.target))
+			{
+				return;
+			}
+
+			event.stopImmediatePropagation();
+			event.preventDefault();
+			this.$refs.content?.closeEmotePanel();
+		},
+		onWindowResize()
+		{
+			this.$refs.content?.adjustEmotePanelPosition();
+		},
 		destroyFocusTrap()
 		{
 			this.focusTrap?.destroy();
@@ -242,16 +299,19 @@ export const UploadPreviewPopup = {
 		>
 			<UploadPreviewContent
 				v-if="isContentReady"
+				ref="content"
 				:dialogId="dialogId"
 				:sessionId="sessionId"
 				:textareaValue="textareaValue"
 				:draftKey="draftKey"
 				:mentionReplacementMap="mentionReplacementMap"
 				:withCopilot="withCopilot"
+				:withSmileSelector="withSmileSelector"
 				:editedMessageId="editedMessageId"
 				:isSaving="isSaving"
 				:canRemoveFilesFromServer="canRemoveFilesFromServer"
 				@update:filesCount="batchFilesCount = $event"
+				@emotePanelToggle="isEmotePanelOpen = $event"
 				@close="onClose"
 				@sendFiles="onSendFiles"
 				@saveFiles="$emit('saveFiles', $event)"

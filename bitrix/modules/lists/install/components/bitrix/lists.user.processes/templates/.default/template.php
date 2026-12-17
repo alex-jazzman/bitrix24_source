@@ -24,6 +24,19 @@ use Bitrix\Main\Localization\Loc;
 CJSCore::Init(['lists', 'ui.fonts.opensans', 'bp_starter']);
 \Bitrix\Main\Page\Asset::getInstance()->addJs('/bitrix/js/bizproc/tools.js');
 \Bitrix\Main\Page\Asset::getInstance()->addCss('/bitrix/components/bitrix/bizproc.workflow.faces/templates/.default/style.css');
+
+$useAirDesign = (bool)($arResult['viewData']['useAirDesign'] ?? false);
+if ($useAirDesign)
+{
+	\Bitrix\Main\UI\Extension::load([
+		'ui.system.typography',
+		'ui.system.label',
+		'ui.icon-set.outline',
+		'bizproc.workflow.faces.compact',
+	]);
+	$this->addExternalCss($templateFolder . '/air.css');
+	$airCells = include __DIR__ . '/air/cells.php';
+}
 ?>
 
 <div id="bx-lists-store_items" class="bx-lists-store-items"></div>
@@ -37,6 +50,10 @@ if (is_array($arResult["RECORDS"] ?? null))
 		if ($record['data']["DOCUMENT_URL"] <> '' && $record['data']["DOCUMENT_NAME"] <> '')
 		{
 			$record['data']['DOCUMENT_NAME'] = '<a href="'.htmlspecialcharsbx($record['data']["DOCUMENT_URL"]).'" class="lists-folder-title-link">'.htmlspecialcharsbx($record['data']['DOCUMENT_NAME']).'</a>';
+			if ($useAirDesign)
+			{
+				$record['data']['DOCUMENT_NAME'] = $airCells['document']($record['data']['DOCUMENT_NAME']);
+			}
 		}
 
 		if($record['data']['WORKFLOW_ID'])
@@ -46,13 +63,24 @@ if (is_array($arResult["RECORDS"] ?? null))
 				.'</a></div>';
 
 			$record['data']["NAME"] = ($record['data']["NAME"] ?? '') . '<span class="bp-status"><span class="bp-status-inner"><span>'.htmlspecialcharsbx($record['data']["WORKFLOW_STATE"]).'</span></span></span>';
+			if ($useAirDesign)
+			{
+				$record['data']['COMMENTS'] = $airCells['comments'](
+					(string)$record['data']['WORKFLOW_ID'],
+					(int)($arResult['COMMENTS_COUNT']['WF_' . $record['data']['WORKFLOW_ID']] ?? 0),
+				);
+				$record['data']['WORKFLOW_STATE'] = $airCells['state'](
+					(string)$record['data']['WORKFLOW_STATE'],
+					(bool)($record['data']['WORKFLOW_IS_RUNNING'] ?? false),
+				);
+			}
 			ob_start();
 			$APPLICATION->IncludeComponent(
 				"bitrix:bizproc.workflow.faces",
 				"",
 				array(
 					"WORKFLOW_ID" => $record['data']["WORKFLOW_ID"]
-				),
+				) + ($useAirDesign ? ['AIR_DESIGN' => 'Y'] : []),
 				$component
 			);
 			$record['data']['WORKFLOW_PROGRESS'] = ob_get_clean();
@@ -91,6 +119,11 @@ $addButton->addAttribute('id', 'lists-title-action-add');
 	\Bitrix\UI\Toolbar\ButtonLocation::AFTER_TITLE
 );
 
+if ($useAirDesign)
+{
+	echo '<div class="lists-user-processes --air">';
+}
+
 $APPLICATION->IncludeComponent(
 	"bitrix:main.ui.grid",
 	"",
@@ -124,6 +157,11 @@ $APPLICATION->IncludeComponent(
 	),
 	$component, array("HIDE_ICONS" => "Y")
 );
+
+if ($useAirDesign)
+{
+	echo '</div>';
+}
 ?>
 
 <script>

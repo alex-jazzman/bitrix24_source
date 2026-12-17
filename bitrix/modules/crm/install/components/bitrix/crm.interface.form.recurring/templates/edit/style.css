@@ -27,7 +27,7 @@
 	display: inline-block;
 	vertical-align: middle;
 	font-size: 13px;
-	color: rgba(0,0,0,0.5);
+	color: var(--ui-color-raw-text-000-a8, rgba(0,0,0,0.5));
 	padding-right: 20px;
 }
 
@@ -65,7 +65,7 @@
 	content: '';
 	height: 0;
 	border: 3px solid transparent;
-	border-left: 3px solid #c6cacf;
+	border-left: 3px solid var(--ui-color-raw-border-ccc, #c6cacf);
 	border-right: none;
 	display: inline-block;
 	vertical-align: middle;
@@ -78,7 +78,7 @@
 	width: 0;
 	height: 0;
 	border: 3px solid transparent;
-	border-top: 3px solid #c6cacf;
+	border-top: 3px solid var(--ui-color-raw-border-ccc, #c6cacf);
 	border-bottom: none;
 	display: inline-block;
 	vertical-align: middle;
@@ -106,7 +106,7 @@
 .mode-unit-selected-days [data-unit="days"],
 .mode-unit-selected-hours [data-unit="hours"],
 .mode-unit-selected-mins [data-unit="mins"] {
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	font-weight: var(--ui-font-weight-bold);
 	border-bottom: 1px dashed transparent;
 	cursor: default;
@@ -169,7 +169,7 @@
 .crm-recur-options-crm-recur-other thead td {
 	padding: 10px 5px;
 	font-size: 13px;
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 }
 
 .crm-recur-options-crm-recur-other td:first-child {
@@ -178,7 +178,7 @@
 }
 
 .crm-recur-options-crm-recur-other td {
-	border-bottom: 1px solid #e6e9ec;
+	border-bottom: 1px solid var(--ui-color-raw-border-eee, #e6e9ec);
 	padding: 7px 1px;
 	white-space: nowrap;
 }
@@ -192,7 +192,7 @@
 
 .crm-recur-options-crm-recur-other tbody td:last-child .crm-recur-option-fn {
 	padding-left: 10px;
-	border-left: 1px solid #dfe4e6;
+	border-left: 1px solid var(--ui-color-raw-border-dee, #dfe4e6);
 	line-height: 48px;
 }
 
@@ -229,8 +229,8 @@
 	width: 200px;
 	height: 36px;
 	line-height: 36px;
-	background: #fff;
-	border: 1px solid #c6cdd3;
+	background: var(--ui-color-raw-bg-fff, #fff);
+	border: 1px solid var(--ui-color-raw-border-ccd, #c6cdd3);
 	font-size: 15px;
 	display: inline-block;
 	vertical-align: middle;
@@ -262,7 +262,7 @@
 	width: 8px;
 	height: 8px;
 	border-radius: 50%;
-	background: #a2b1ba;
+	background: var(--ui-color-raw-bg-abb, #a2b1ba);
 	position: absolute;
 	top: 0;
 	bottom: 0;
@@ -282,7 +282,7 @@
 .crm-recur-field-label {
 	display: inline-block;
 	font-size: 14px;
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	vertical-align: middle;
 	line-height: 18px;
 	margin-right: 5px;
@@ -341,7 +341,7 @@
 
 .crm-recur-options-day-container {
 	line-height: 38px;
-	background: #eeeff1;
+	background: var(--ui-color-raw-bg-eef, #eeeff1);
 	display: inline-block;
 	border-radius: 2px;
 }
@@ -388,7 +388,7 @@
 	background: transparent;
 	z-index: 2;
 	outline: none;
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	height: 36px;
 }
 
@@ -403,7 +403,7 @@ select.crm-recur-options-inp {
 	bottom: 0;
 	margin: auto;
 	z-index: 2;
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 }
 
 .crm-recur-options-inp-container-time .crm-recur-options-inp-container {
@@ -415,7 +415,7 @@ select.crm-recur-options-inp {
 	display: inline-block;
 	vertical-align: middle;
 	font-size: 14px;
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	margin-right: 5px;
 	line-height: 38px;
 }
@@ -439,8 +439,8 @@ select.crm-recur-options-inp {
 
 .crm-recur-options-field-fn{
 	font-size: 14px;
-	color: #5e6675;
-	background: #ebf5b5;
+	color: var(--ui-color-raw-text-567, #5e6675);
+	background: var(--ui-color-raw-bg-efb, #ebf5b5);
 	line-height: 17px;
 	padding: 11px 15px;
 	position: relative;
@@ -458,11 +458,11 @@ select.crm-recur-options-inp {
 	margin-left:25px;
 }
 .crm-recur-options-field-ok {
-	background: #d5f9af;
+	background: var(--ui-color-raw-bg-dfa, #d5f9af);
 }
 
 .crm-recur-options-field-norm{
-	background: #ffeca8;
+	background: var(--ui-color-raw-bg-fea, #ffeca8);
 }
 
 .crm-recur-options-field-ok:before {
@@ -487,7 +487,7 @@ select.crm-recur-options-inp {
 .crm-recur-options-repeat .crm-recur-options-field-nol .crm-recur-options-field {
 	display: block;
 	padding: 7px 12px 7px 7px;
-	background: #edf1f2;
+	background: var(--ui-color-raw-bg-eff, #edf1f2);
 	margin: 0 1px 3px 0;
 }
 
@@ -532,11 +532,11 @@ select.crm-recur-options-inp {
 }
 
 .crm-recur-options-destination-wrap.readonly .crm-recur-options-destination a {
-	color: #F8F9FA;
+	color: var(--ui-color-raw-text-fff, #F8F9FA);
 }
 
 .crm-recur-option-tab-container {
-	background: #eeeff1;
+	background: var(--ui-color-raw-bg-eef, #eeeff1);
 	border-radius: 2px;
 	font-size: 0;
 	display: inline-block;
@@ -545,11 +545,11 @@ select.crm-recur-options-inp {
 .crm-recur-option-tab {
 	display: inline-block;
 	line-height: 35px;
-	background: #eeeff1;
+	background: var(--ui-color-raw-bg-eef, #eeeff1);
 	padding: 0 17px;
 	border-radius: 2px;
 	font-size: 14px;
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	cursor: pointer;
 
 	-webkit-transition: background 0.3s linear;
@@ -557,7 +557,7 @@ select.crm-recur-options-inp {
 }
 .crm-recur-option-tab.active-recur
 {
-	background: #bceefc;
+	background: var(--ui-color-raw-bg-bef, #bceefc);
 }
 .crm-recur-replication-panel {
 	-webkit-transition: height 0.2s linear;
@@ -630,7 +630,7 @@ select.crm-recur-options-inp {
 	display: inline-block;
 	font-family: var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	font-size:13px;
-	color:#0b66c3;
+	color:var(--ui-color-raw-text-06c, #0b66c3);
 	line-height:14px;
 	text-align:left;
 	vertical-align: middle;
@@ -642,7 +642,7 @@ select.crm-recur-options-inp {
 	position: relative;
 }
 .crm-recur-options-client-email-list.selected{
-	color:#0b66c3;
+	color:var(--ui-color-raw-text-06c, #0b66c3);
 	font-weight: var(--ui-font-weight-bold);
 }
 .crm-recur-template-field
@@ -651,8 +651,8 @@ select.crm-recur-options-inp {
 }
 .crm-recur-custom-radio
 {
-	background: #fff;
-	border: 1px solid rgba(178, 179, 181, 0.73);
+	background: var(--ui-color-raw-bg-fff, #fff);
+	border: 1px solid var(--ui-color-raw-border-bbb-ab, rgba(178, 179, 181, 0.73));
 	display: inline-block;
 	width: 13px;
 	height: 13px;
@@ -664,7 +664,7 @@ select.crm-recur-options-inp {
 }
 .crm-recur-options-radio:checked + .crm-recur-custom-radio
 {
-	background: #3b99fc;
+	background: var(--ui-color-raw-bg-39f, #3b99fc);
 	border: none;
 	margin: 0 7px 0 12px;
 }
@@ -675,14 +675,14 @@ select.crm-recur-options-inp {
 	width: 3px;
 	height: 3px;
 	border-radius: 50%;
-	background: #ffffff;
+	background: var(--ui-color-raw-bg-fff, #ffffff);
 	left: 37.5%;
 	top: 37.5%;
 }
 .crm-recur-custom-checkbox
 {
-	background: #fff;
-	border: 1px solid rgba(178, 179, 181, 0.73);
+	background: var(--ui-color-raw-bg-fff, #fff);
+	border: 1px solid var(--ui-color-raw-border-bbb-ab, rgba(178, 179, 181, 0.73));
 	display: inline-block;
 	width: 12px;
 	height: 12px;
@@ -697,7 +697,7 @@ select.crm-recur-options-inp {
 }
 .crm-recur-options-checkbox:checked  + .crm-recur-custom-checkbox
 {
-	background: #3b99fc;
+	background: var(--ui-color-raw-bg-39f, #3b99fc);
 	border: none;
 	margin: -2px 5px 0 11px;
 }
@@ -720,6 +720,6 @@ select.crm-recur-options-inp {
 	bottom: -1px;
 }
 #crm-recurring-empty-owner-email.errortext{
-	color:red;
+	color:var(--ui-color-raw-text-f00, red);
 	margin: 10px;
 }

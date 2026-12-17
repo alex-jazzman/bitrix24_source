@@ -8,7 +8,7 @@
 	height: 100%;
 	width: 369px;
 	box-shadow: 0 0 5px 0 rgba(0,0,0,0.25);
-	background: rgba(255,255,255, .98);
+	background: var(--ui-color-raw-bg-fff, rgba(255,255,255, .98));
 	overflow: hidden;
 	transition: opacity .5s ease;
 	box-sizing: border-box;
@@ -56,9 +56,9 @@
 	padding: 0 20px;
 	height: 60px;
 	width: 100%;
-	border-bottom: 1px solid #e6e6e7;
+	border-bottom: 1px solid var(--ui-color-raw-border-eee, #e6e6e7);
 	box-shadow: 0 1px 0 0 rgba(0,0,0,0.03);
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 	-webkit-box-sizing: border-box;
 	-moz-box-sizing: border-box;
 	box-sizing: border-box;
@@ -104,7 +104,7 @@
 	display: inline-block;
 	max-width: 310px;
 	font: var(--ui-font-weight-bold) 10px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #424956;
+	color: var(--ui-color-raw-text-445, #424956);
 	text-transform: uppercase;
 	text-overflow: ellipsis;
 	overflow: hidden;
@@ -128,7 +128,7 @@
 	width: 100%;
 	-webkit-height: calc(100% - 130px);
 	height: calc(100% - 130px);
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 	transition: opacity .6s ease;
 	overflow: auto;
 	opacity: 1;
@@ -149,7 +149,7 @@
 	position: absolute;
 	bottom: 0;
 	width: 100%;
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 	box-sizing: border-box;
 	z-index: 4;
 }
@@ -162,10 +162,10 @@
 
 .bx-crm-widget-form-config-sidebar-chat-border {
 	height: 3px;
-	background: #2fc7f7; /* Old browsers */
-	background: -moz-linear-gradient(left,  #2fc7f7 0%, #35e8f6 50%, #7ce3a7 74%, #bcf664 100%); /* FF3.6-15 */
-	background: -webkit-linear-gradient(left,  #2fc7f7 0%,#35e8f6 50%,#7ce3a7 74%,#bcf664 100%); /* Chrome10-25,Safari5.1-6 */
-	background: linear-gradient(to right,  #2fc7f7 0%,#35e8f6 50%,#7ce3a7 74%,#bcf664 100%); /* W3C, IE10+, FF16+, Chrome26+, Opera12+, Safari7+ */
+	background: var(--ui-color-raw-bg-2cf, #2fc7f7); /* Old browsers */
+	background: -moz-linear-gradient(left,  var(--ui-color-raw-bg-2cf, #2fc7f7) 0%, var(--ui-color-raw-bg-3ef, #35e8f6) 50%, var(--ui-color-raw-bg-7ea, #7ce3a7) 74%, var(--ui-color-raw-bg-bf6, #bcf664) 100%); /* FF3.6-15 */
+	background: -webkit-linear-gradient(left,  var(--ui-color-raw-bg-2cf, #2fc7f7) 0%,var(--ui-color-raw-bg-3ef, #35e8f6) 50%,var(--ui-color-raw-bg-7ea, #7ce3a7) 74%,var(--ui-color-raw-bg-bf6, #bcf664) 100%); /* Chrome10-25,Safari5.1-6 */
+	background: linear-gradient(to right,  var(--ui-color-raw-bg-2cf, #2fc7f7) 0%,var(--ui-color-raw-bg-3ef, #35e8f6) 50%,var(--ui-color-raw-bg-7ea, #7ce3a7) 74%,var(--ui-color-raw-bg-bf6, #bcf664) 100%); /* W3C, IE10+, FF16+, Chrome26+, Opera12+, Safari7+ */
 }
 
 /* Logo */
@@ -182,20 +182,20 @@
 	display: inline-block;
 	margin: 0 0 0 -2px;
 	font: 12px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #b2b6bd;
+	color: var(--ui-color-raw-text-bbb, #b2b6bd);
 }
 
 .bx-crm-widget-form-config-sidebar-logo-bx {
 	display: inline-block;
 	margin: 0 -2px 0 0;
 	font: var(--ui-font-weight-bold) 14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #2fc7f7;
+	color: var(--ui-color-raw-text-2cf, #2fc7f7);
 }
 
 .bx-crm-widget-form-config-sidebar-logo-24 {
 	display: inline-block;
 	font: var(--ui-font-weight-bold) 15px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #215f98;
+	color: var(--ui-color-raw-text-259, #215f98);
 }
 
 /* MEDIA QUERIES */

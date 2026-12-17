@@ -10,6 +10,7 @@ use Bitrix\Intranet\Entity\Type\Phone;
 use Bitrix\Intranet\Internal\Integration\Main\OtpSigner;
 use Bitrix\Intranet\Internal\Integration\Main\VerifyEmailService;
 use Bitrix\Intranet\Internal\Integration\Security\PersonalOtp;
+use Bitrix\Intranet\Internal\Integration\Security\DeferredSmsSendState;
 use Bitrix\Intranet\Internal\Service\Otp\MobilePush;
 use Bitrix\Intranet\Public\Service\OtpSettingsService;
 use Bitrix\Intranet\Repository\UserRepository;
@@ -36,6 +37,7 @@ $arResult['CAN_USE_MESSENGER_CONFIRM'] = false;
 $arResult['CURRENT_STEP'] = '';
 $arResult['USER_MASKED_AUTH_PHONE_NUMBER'] = null;
 $arResult['USER_MASKED_AUTH_EMAIL'] = null;
+$arResult['SMS_SEND_STATE'] = null;
 
 /**
  * Pre-auth availability of the confirmation call: the portal channel must accept the login scenario
@@ -144,6 +146,7 @@ if (Loader::includeModule('intranet'))
 			if ($arResult['CAN_LOGIN_BY_SMS'] && $userAuthPhoneNumber)
 			{
 				$arResult['USER_MASKED_AUTH_PHONE_NUMBER'] = (new Phone($userAuthPhoneNumber))->getMaskedNumber();
+				$arResult['SMS_SEND_STATE'] = (new DeferredSmsSendState())->read($user)?->toArray();
 			}
 
 			if ($arResult['CAN_LOGIN_BY_EMAIL'] && $userBackupEmail)

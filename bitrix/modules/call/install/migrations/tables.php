@@ -206,12 +206,14 @@ $migration->table('b_call_userlog_index')->create(function (\Bitrix\Main\UpdateS
 	// journal b_call_userlog itself, in a migration of its own (installJournalSchema()), and the owner
 	// column and index of this table (installSearchSchema()) - both ahead of this file, since on
 	// PostgreSQL IX_CALL_USERLOG_DIRECTION_USER_TIME and IX_CALL_USERLOG_INDEX_USER would otherwise
-	// name a column a kept table lacks. The rest of this table and the other tables are reconciled by
-	// the site checker (which reads this same declaration) and by the versioned updaters; see
-	// call/dev/updates/25/25.1400.0/updater.php, which already backfills IXF_CALL_USERLOG_INDEX_1 for
-	// portals that installed before it shipped.
-	// SEARCH_CONTENT is read by CallLogService::searchCallLogs(); SEARCH_TITLE's fulltext twin has no
-	// query of its own here.
+	// name a column a kept table lacks. installJournalSchema() does not read the declaration of the
+	// journal: it brings only the column DIRECTION and the indexes of update 26.1100.0, so a later index
+	// of the journal is not reconciled there until it is added to that step by hand. The rest of this
+	// table and the other tables are reconciled by the site checker (which reads this same declaration)
+	// and by the versioned updaters; see call/dev/updates/25/25.1400.0/updater.php, which already
+	// backfills IXF_CALL_USERLOG_INDEX_1 for portals that installed before it shipped.
+	// SEARCH_CONTENT is read by the first source of the journal search
+	// (\Bitrix\Call\Service\CallLog\JournalIndexSearch); SEARCH_TITLE's fulltext twin has no query of its own here.
 	$table->addIndex('IX_CALL_USERLOG_INDEX_1', ['SEARCH_TITLE(128)']);
 	$table->addFulltextIndex('IXF_CALL_USERLOG_INDEX_1', ['SEARCH_CONTENT']);
 	$table->addFulltextIndex('IXF_CALL_USERLOG_INDEX_2', ['SEARCH_TITLE']);

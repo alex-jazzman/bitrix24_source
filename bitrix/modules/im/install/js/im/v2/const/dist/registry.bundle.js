@@ -86,6 +86,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		imV2CopilotMessageRegenerate: 'im.v2.Copilot.Message.regenerate',
 		imV2CopilotDraftChatGet: 'im.v2.Copilot.DraftChat.get',
 		imV2CopilotGenerationStop: 'im.v2.Copilot.Generation.stop',
+		imV2ChatDictationTranscribe: 'im.v2.Chat.Dictation.transcribe',
 		imV2AccessCheck: 'im.v2.Access.check',
 		imV2ChatMemberEntitiesList: 'im.v2.Chat.MemberEntities.list',
 		imV2ChatMemberCheckMembership: 'im.v2.Chat.Member.checkMembership',
@@ -114,6 +115,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		imV2FolderUpdate: 'im.v2.Folder.update',
 		imV2FolderDelete: 'im.v2.Folder.delete',
 		imV2FolderHide: 'im.v2.Folder.hide',
+		imV2FolderShow: 'im.v2.Folder.show',
 		imV2FolderReadAll: 'im.v2.Folder.readAll',
 		imV2FolderMute: 'im.v2.Folder.mute',
 		imV2FolderUnmute: 'im.v2.Folder.unmute',
@@ -234,7 +236,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			onCloseChat: 'IM:Dialog:onCloseChat',
 			onHistoryCleared: 'IM:Dialog:onHistoryCleared',
 			scrollToBottom: 'IM:Dialog:scrollToBottom',
-			pinQuestion: 'IM:Dialog:pinQuestion',
 			/**
 			 * Asks the chat to jump to a message. Nothing answers.
 			 * Payload: { dialogId: string, messageId: number, highlightDate?: boolean }.
@@ -292,7 +293,18 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			 * and only the one of that chat may answer. It is the chat that is ALREADY open that needs asking --
 			 * a chat opened anew mounts its input, and the input focuses itself on mount.
 			 */
-			focusInput: 'IM:Textarea:focusInput'
+			focusInput: 'IM:Textarea:focusInput',
+			/**
+			 * The outcome of a dictation sent for recognition, carried as
+			 * `{ dictationId, status: 'Success' | 'Error', text: ?string, errorCode: ?string }` from the
+			 * pull handler to the input panel that started it.
+			 *
+			 * Addressed by `dictationId` and not by chat, and the panel decides what to do with it: only
+			 * the panel knows whether it is still waiting for THIS dictation - a wait of its own that ran
+			 * out leaves the result with nobody, and a recognition started from another tab belongs to
+			 * that tab alone.
+			 */
+			dictationResult: 'IM:Textarea:dictationResult'
 		},
 		sidebar: {
 			open: 'IM:Sidebar:open',
@@ -511,11 +523,25 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		completed: 'completed',
 		error: 'error'
 	};
+
+	// restoring is the set of the chat being read on its opening, saving is a choice of the user being
+	// written: both are a request in flight, but only the first one leaves the user without a set to edit
 	const CopilotMcpSelectionStatus = {
 		restoring: 'restoring',
+		saving: 'saving',
 		ready: 'ready',
+		partial: 'partial',
 		error: 'error',
 		unavailable: 'unavailable'
+	};
+
+	// Refusal codes of the MCP selection saving. They come from aiassistant as plain strings: the
+	// constants behind them are private there, so im keeps its own dictionary of the codes it reacts to.
+	const CopilotMcpSelectionError = {
+		authIdsInvalid: 'MCP_AUTH_IDS_INVALID',
+		authNotAvailable: 'MCP_AUTH_NOT_AVAILABLE',
+		featureUnavailable: 'MCP_FEATURE_UNAVAILABLE',
+		persistenceFailed: 'PERSISTENCE_FAILED'
 	};
 	const AiAssistantSearchBlockName = 'aiAssistantSearch';
 
@@ -808,7 +834,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		selfChat: 'selfChat',
 		user: 'user',
 		copilot: 'copilot',
-		copilotInfo: 'copilotInfo',
 		info: 'info',
 		post: 'post',
 		fileList: 'fileList',
@@ -1162,7 +1187,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		voiceMessageRecording: 'im:voice-message-recording:26082026:old',
 		checkInFromChat: 'im:check-in-from-chat:28082026:all',
 		soundVolume: 'im:sound-volume:14092026:all',
-		folderAllSettingsBanner: 'im:folder-all-settings-banner:19102026:all'
+		folderAllSettingsBanner: 'im:folder-all-settings-banner:19102026:all',
+		// one record for the web and for the app: the onboarding walked through on one of them is done
+		copilotDictation: 'im:copilot-dictation:22092026:all'
 	});
 
 	const ActionByRole = Object.freeze({
@@ -1201,6 +1228,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		manageGuestLink: 'manageGuestLink',
 		createDocumentSign: 'createDocumentSign',
 		createCalendarSlots: 'createCalendarSlots',
+		createCheckIn: 'createCheckIn',
 		changeMessagesAutoDeleteDelay: 'changeMessagesAutoDeleteDelay',
 		attachToParent: 'attachToParent',
 		deleteHistoryForSelf: 'deleteHistoryForSelf',
@@ -1387,7 +1415,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		},
 		sticker: {
 			maxPacks: 'MAX_PACKS_ERROR',
-			maxStickers: 'MAX_STICKERS_ERROR'
+			maxStickers: 'MAX_STICKERS_ERROR',
+			wrongFileFormat: 'WRONG_FILE_FORMAT',
+			wrongVideoCodec: 'WRONG_VIDEO_CODEC',
+			fileLimitExceeded: 'FILE_LIMIT_EXCEEDED',
+			brokenFile: 'BROKEN_FILE',
+			previewRequired: 'PREVIEW_REQUIRED'
 		},
 		scheduledMessage: {
 			sendAtOutOfRange: 'SCHEDULED_MESSAGE_SEND_AT_OUT_OF_RANGE',
@@ -1466,8 +1499,42 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		custom: 'custom'
 	};
 	const StickerType = {
-		image: 'image'
+		image: 'image',
+		webm: 'webm'
 	};
+
+	// Single source of the sticker file limits: the client cuts off obvious violations with them,
+	// and the form describes them in its texts. Every value repeats the server-side check
+	// (StickerFileValidator), which weighs an animation and a picture by rules of their own; the
+	// server stays the final judge, so a limit that moves there has to move here as well.
+	const StickerFileLimit = Object.freeze({
+		webmMaxSize: 262_144,
+		webmMaxResolution: 512,
+		webmMaxDuration: 3000,
+		// nothing on this side counts the frames, but a refusal has to name the limit the server counts by
+		webmMaxFrameRate: 30,
+		// every raster the form takes is held to these, whatever of webp, png and jpeg it is: the
+		// server weighs and measures them all alike (StickerFileValidator::MAX_IMAGE_FILE_SIZE, MAX_SIDE)
+		imageMaxSize: 512_000,
+		imageMaxResolution: 512,
+		// the frame of an animated sticker is judged by the upload channel alone
+		// (StickerUploader::MAX_FILE_SIZE), the server leaves its weight to it
+		previewMaxSize: 512_000
+	});
+
+	/**
+	 * Where an animated sticker plays, by the order the surfaces stack on the screen. The players of
+	 * the page are shared by every surface at once, so the surface is what decides who gives a player
+	 * up: a sticker of the feed underneath yields to a cell of the picker drawn over it, and both yield
+	 * to the enlarged view opened over the picker. Surfaces that never cover one another - the picker
+	 * and the form of a pack - stand level, and among equals the oldest sticker yields as before.
+	 */
+	const PlaybackSurface = Object.freeze({
+		feed: 0,
+		picker: 1,
+		form: 1,
+		preview: 2
+	});
 
 	const TabId = Object.freeze({
 		guests: 'guests',
@@ -1636,6 +1703,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	exports.ColorToken = ColorToken;
 	exports.CommentsLayout = CommentsLayout;
 	exports.CopilotGenerationStatus = CopilotGenerationStatus;
+	exports.CopilotMcpSelectionError = CopilotMcpSelectionError;
 	exports.CopilotMcpSelectionStatus = CopilotMcpSelectionStatus;
 	exports.CopilotRole = CopilotRole;
 	exports.CopilotSimpleReasoningPlanField = CopilotSimpleReasoningPlanField;
@@ -1686,6 +1754,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	exports.ParentChatScope = ParentChatScope;
 	exports.Path = Path;
 	exports.PlacementType = PlacementType;
+	exports.PlaybackSurface = PlaybackSurface;
 	exports.PlaybackTrackState = PlaybackTrackState;
 	exports.PlaylistScope = PlaylistScope;
 	exports.PopupType = PopupType;
@@ -1711,6 +1780,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	exports.SoundType = SoundType;
 	exports.SoundTypeCategory = SoundTypeCategory;
 	exports.SpecialMentionDialogId = SpecialMentionDialogId;
+	exports.StickerFileLimit = StickerFileLimit;
 	exports.StickerPackType = StickerPackType;
 	exports.StickerType = StickerType;
 	exports.SystemFolderCode = SystemFolderCode;

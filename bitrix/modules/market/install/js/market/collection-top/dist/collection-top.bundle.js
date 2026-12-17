@@ -11,6 +11,7 @@ this.BX = this.BX || {};
 		data() {
 			return {
 				placement: '',
+				favoriteRequests: new Set(),
 				MarketLinks: market_marketLinks.MarketLinks
 			};
 		},
@@ -30,6 +31,39 @@ this.BX = this.BX || {};
 			BX.addCustomEvent("SidePanel.Slider:onMessage", this.onMessageSlider);
 		},
 		methods: {
+			handleFavoriteClick(appCode) {
+				if (this.favoriteRequests.has(appCode)) {
+					return null;
+				}
+				const appItem = this.item.APPS.find(app => app.CODE === appCode);
+				if (!appItem) {
+					return null;
+				}
+				this.favoriteRequests.add(appCode);
+				const action = appItem.IS_FAVORITE === 'Y' ? 'rmFavorite' : 'addFavorite';
+				return BX.ajax.runAction(`market.Favorites.${action}`, {
+					data: {
+						appCode: appItem.CODE
+					},
+					analyticsLabel: {
+						viewMode: 'main',
+						appCode: appItem.CODE
+					}
+				}).then(response => {
+					this.favoriteRequests.delete(appItem.CODE);
+					if (response.data && !main_core.Type.isUndefined(response.data.total) && main_core.Type.isString(response.data.currentValue)) {
+						appItem.IS_FAVORITE = response.data.currentValue;
+						this.$root.favNumbers = response.data.total;
+						BX.SidePanel.Instance.postMessageAll(window, 'total-fav-number', {
+							total: response.data.total,
+							appCode: appItem.CODE,
+							currentValue: response.data.currentValue
+						});
+					}
+				}, () => {
+					this.favoriteRequests.delete(appItem.CODE);
+				});
+			},
 			getDetailLink: function (appItem) {
 				const params = {
 					from: 'main',
@@ -56,7 +90,8 @@ this.BX = this.BX || {};
 				if (this.isSiteTemplate(appItem)) {
 					return appItem.SITE_PREVIEW;
 				}
-				return "/bitrix/js/market/images/backgrounds/" + this.getIndex(index) + ".png";
+				const backgroundIndex = this.getIndex(index);
+				return `/bitrix/js/market/images/backgrounds/${backgroundIndex}.webp`;
 			},
 			getIndex: function (index) {
 				return parseInt(this.offsetIndex(index), 10) % 30 + 1;
@@ -162,7 +197,7 @@ this.BX = this.BX || {};
 									 alt=""
 								>
 							</div>
-							<span class="market-topset-item-labels-status" >
+							<span v-if="appItem.PRICE_POLICY_NAME" class="market-topset-item-labels-status">
 								<span class="market-topset-item-label-status"
 										:class="{'--blue': appItem.PRICE_POLICY_BLUE}"
 								>
@@ -181,13 +216,17 @@ this.BX = this.BX || {};
 								>
 									{{ appItem.NAME }}
 								</a>
-								<div class="market-topset-item-info-favorites"
+								<button type="button" class="market-topset-item-info-favorites"
+									 :data-testid="'market-collection-favorite-' + appItem.CODE"
 									 :class="{'--selected': appItem.IS_FAVORITE === 'Y'}"
+									 :aria-label="$Bitrix.Loc.getMessage('MARKET_COLLECTIONS_TOP_JS_FAVORITE_ARIA', { '#APP_NAME#': appItem.NAME })"
+									 :aria-pressed="appItem.IS_FAVORITE === 'Y'"
+									 @click.stop="handleFavoriteClick(appItem.CODE)"
 								>
-									<svg xmlns="http://www.w3.org/2000/svg" width="17" height="16" viewBox="0 0 17 16" fill="none">
+									<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="17" height="16" viewBox="0 0 17 16" fill="none">
 										<path d="M2.06479 2.77573L2.06478 2.77574C1.30373 3.51052 0.94519 4.29791 0.898939 5.26294L0.898938 5.26295C0.845606 6.37547 1.29931 7.62581 2.51765 9.15845C2.93744 9.68652 4.06258 10.8338 4.58536 11.2667C5.09058 11.685 6.1463 12.4694 7.11223 13.1591C7.5919 13.5016 8.03948 13.8136 8.37453 14.0381C8.41818 14.0674 8.45939 14.0948 8.49807 14.1203C8.53705 14.0945 8.57861 14.0668 8.62262 14.0373C8.95825 13.8118 9.40665 13.4987 9.88677 13.1555C10.8537 12.4644 11.9091 11.68 12.4082 11.2667L12.4082 11.2667C12.9308 10.834 14.056 9.68667 14.4761 9.15838L14.4761 9.15837C15.4027 7.99295 15.8938 6.96575 16.0594 6.01422C16.1927 5.2479 16.0297 4.33737 15.6507 3.68805L15.6507 3.68804C14.8535 2.32233 13.4589 1.6101 12.0616 1.76241C11.4906 1.82466 11.0592 1.95681 10.6701 2.17688C10.2735 2.40112 9.87318 2.74355 9.40037 3.29085L9.40033 3.29089L9.17381 3.55306L8.49678 4.33665L7.81975 3.55306L7.59323 3.29089L7.5932 3.29086C6.70885 2.26722 6.01623 1.89315 5.03305 1.77207L5.03301 1.77207C4.61762 1.72089 4.37316 1.72575 4.01486 1.78417L2.06479 2.77573ZM2.06479 2.77573C2.63117 2.22887 3.27616 1.90467 4.0148 1.78418L2.06479 2.77573ZM8.84241 14.3362C8.8422 14.3361 8.84196 14.336 8.84169 14.3359L8.84241 14.3362Z" stroke="#C7CCD0" stroke-width="1.78947"/>
 									</svg>
-								</div>
+								</button>
 							</h3>
 							<div class="market-topset-item-info-description"
 								 :title="appItem.SHORT_DESC"

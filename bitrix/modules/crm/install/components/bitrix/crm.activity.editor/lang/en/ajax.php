@@ -2,6 +2,8 @@
 $MESS["CRM_ACTION_DEFAULT_SUBJECT"] = "New activity (#DATE#)";
 $MESS["CRM_ACTIVITY_COULD_NOT_CREATE_POSTING"] = "Cannot register the e-mail message.";
 $MESS["CRM_ACTIVITY_COULD_NOT_SAVE_POSTING_FILE"] = "Cannot attach the \"#FILE_NAME#\" to the message.";
+$MESS['CRM_ACTIVITY_EDITOR_CLOSED_CALL'] = 'Cannot open call because its content is hidden by field visibility settings.';
+$MESS['CRM_ACTIVITY_EDITOR_CLOSED_LETTER'] = 'Cannot open email because its content is hidden by field visibility settings.';
 $MESS["CRM_ACTIVITY_EDITOR_MAIL_MODULE_NOT_INSTALLED"] = "The Mail module is not installed.";
 $MESS["CRM_ACTIVITY_EMAIL_BLACKLISTED"] = "Email message canceled. The following addresses are %link_start% blacklisted %link_end%: %emails%";
 $MESS["CRM_ACTIVITY_EMAIL_CREATION_CANCELED"] = "E-mail message canceled.";

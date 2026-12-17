@@ -7,13 +7,10 @@ import {
 } from '../../../model/format-policy/types';
 
 import {
-	mapDepartmentsAvailableToModel,
 	mapDraftToDto,
 	mapPresetMapToModel,
 	mapRejectionToModel,
-	mapRulesLimitToModel,
 	mapSnapshotToModel,
-	mapTeamsAvailableToModel,
 	type RestrictionsRejection,
 } from './mappers';
 import {
@@ -28,14 +25,10 @@ const SAVE_FORMAT_POLICY_ACTION = 'disk.api.restrictions.saveFormatPolicy';
 const TRANSPORT_ERROR_CODE = 'transport';
 
 // Availability is decided before the section is rendered, so the answer carries it and the read
-// does not: what crosses is the saved policy, the reference book of the presets, whether
-// departments and teams can be addressees of private rules and how many private rules the portal may have.
+// does not: what crosses is the saved policy and the reference book of the presets.
 export type FormatPolicyLoad = {
 	policy: FormatPolicySnapshot,
 	presetMap: FormatPreset[],
-	departmentsAvailable: boolean,
-	teamsAvailable: boolean,
-	rulesLimit: number,
 };
 
 // A refusal the controller named keeps its code, its own text and the items it named back;
@@ -105,9 +98,6 @@ export async function getFormatPolicy(): Promise<FormatPolicyLoad>
 	return {
 		policy: mapSnapshotToModel(answer.policy),
 		presetMap: mapPresetMapToModel(answer.presetMap),
-		departmentsAvailable: mapDepartmentsAvailableToModel(answer.departmentsAvailable),
-		teamsAvailable: mapTeamsAvailableToModel(answer.teamsAvailable),
-		rulesLimit: mapRulesLimitToModel(answer.rulesLimit),
 	};
 }
 

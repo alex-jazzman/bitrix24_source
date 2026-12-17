@@ -10,10 +10,16 @@ import { type PageRegistry } from '../load-next-page/load-next-page';
  * rows it has acted on and waits for this reload to bring them back or leave them out, so a dropped
  * ask leaves the reader looking at messages that have gone. Several asks make one reload.
  */
-export async function reloadList(registry: PageRegistry, announceUpdated: () => void): Promise<void>
+export async function reloadList(
+	registry: PageRegistry,
+	announceUpdated: () => void,
+	complete?: () => void,
+): Promise<void>
 {
 	if (registry.screen === null)
 	{
+		complete?.();
+
 		return;
 	}
 
@@ -45,9 +51,13 @@ export async function reloadList(registry: PageRegistry, announceUpdated: () => 
 	finally
 	{
 		registry.setPageLoading(false);
+		if (!registry.reloadPending)
+		{
+			complete?.();
+		}
 	}
 
-	await drainPendingReload(registry, announceUpdated);
+	await drainPendingReload(registry, announceUpdated, complete);
 }
 
 /**
@@ -56,12 +66,16 @@ export async function reloadList(registry: PageRegistry, announceUpdated: () => 
  * nothing about that. The two scenarios of paging never run at once, so this walks no further than
  * the one reload it was kept for.
  */
-export async function drainPendingReload(registry: PageRegistry, announceUpdated: () => void): Promise<void>
+export async function drainPendingReload(
+	registry: PageRegistry,
+	announceUpdated: () => void,
+	complete?: () => void,
+): Promise<void>
 {
 	if (!registry.reloadPending)
 	{
 		return;
 	}
 
-	await reloadList(registry, announceUpdated);
+	await reloadList(registry, announceUpdated, complete);
 }

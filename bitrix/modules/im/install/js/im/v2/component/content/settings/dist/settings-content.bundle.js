@@ -358,6 +358,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 								:key="currentReaction"
 								:name="currentReaction"
 								class="bx-im-settings-quick-reaction__selector-icon"
+								use-alternative-image
 							/>
 						</div>
 					</div>

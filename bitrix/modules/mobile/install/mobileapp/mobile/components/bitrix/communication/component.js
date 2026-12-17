@@ -42,6 +42,14 @@
 			this.firstSetBadge = true;
 
 			this.applicationCounterConfig = {};
+			this.isCounterConfigLoaded = false;
+			this.isCounterConfigUpToDate = false;
+			this.counterConfigRequestStartedAt = 0;
+			this.counterConfigRevision = 0;
+			// BX.rest sets no timeout of its own, the default URLSession one drops a request idle for 60 s
+			this.counterConfigRequestTimeout = 90000;
+			this.counterConfigServerFailures = 0;
+			this.counterConfigServerFailureLimit = 3;
 
 			this.tabNameMapConfigName = {
 				stream: 'socialnetwork_livefeed',
@@ -74,6 +82,8 @@
 				total_invitation: 'total_invitation',
 				mail_unseen: 'mail_unseen',
 				check_in_work_report: 'check-in',
+				// the Sync hub tab is built on its first opening: until then its badge comes from here
+				call_list: 'sync',
 			};
 
 			this.tabNameMapOldUserCounter = {
@@ -96,7 +106,10 @@
 			const userCountersDates = this.sharedStorage.get('userCountersDates');
 			this.userCountersDates = userCountersDates ? JSON.parse(userCountersDates) : {};
 
-			BX.addCustomEvent('onUpdateConfig', this.onUpdateApplicationCounterConfig.bind(this));
+			BX.addCustomEvent('onUpdateConfig', (config) => {
+				this.counterConfigRevision++;
+				this.onUpdateApplicationCounterConfig(config);
+			});
 			BX.addCustomEvent('onSetUserCounters', this.onSetUserCounters.bind(this));
 			BX.addCustomEvent('onClearLiveFeedCounter', this.onClearLiveFeedCounter.bind(this));
 			BX.addCustomEvent('onPullEvent-main', this.onPullEvent.bind(this));
@@ -109,13 +122,22 @@
 
 			this.databaseMessenger = new ReactDatabase(ChatDatabaseName, CONFIG.USER_ID, CONFIG.LANGUAGE_ID, CONFIG.SITE_ID);
 
-			BX.addCustomEvent('onAppActive', () => this.update());
+			BX.addCustomEvent('onAppActive', this.onAppActive.bind(this));
 
 			this.loadFromCache();
 		}
 
 		async loadFromServer()
 		{
+			if (this.isCounterConfigRequestInFlight())
+			{
+				return;
+			}
+
+			const requestStartedAt = Date.now();
+			const configRevision = this.counterConfigRevision;
+			this.counterConfigRequestStartedAt = requestStartedAt;
+
 			try
 			{
 				const {
@@ -125,7 +147,41 @@
 					pushConfig,
 					counterTypes,
 					counterConfig,
-				} = await NotificationLoadService.fetchAll();
+					isNetworkError,
+					isServerFailure,
+				} = await NotificationLoadService.fetchAll({
+					shouldCacheResponse: () => this.counterConfigRequestStartedAt === requestStartedAt
+						&& this.counterConfigRevision === configRevision,
+				});
+
+				if (
+					this.counterConfigRequestStartedAt !== requestStartedAt
+					|| this.counterConfigRevision !== configRevision
+				)
+				{
+					return;
+				}
+
+				if (!Type.isArray(counterConfig))
+				{
+					console.error(
+						'loadFromServer counters error: no counter config',
+						{ isNetworkError, isServerFailure },
+					);
+
+					if (!this.canRetryCounterConfigRequest(isNetworkError, isServerFailure))
+					{
+						this.stopWaitingForCounterConfig();
+					}
+
+					return;
+				}
+
+				const preparedConfig = Object.fromEntries(
+					counterConfig.map((item) => [item.type, item.value]),
+				);
+
+				this.onUpdateApplicationCounterConfig(preparedConfig);
 
 				await (new MessengerDBService()).setNotifyConfig({
 					pushStatus,
@@ -135,17 +191,66 @@
 					counterTypes,
 					counterConfig,
 				});
-
-				const preparedConfig = Object.fromEntries(
-					counterConfig.map((item) => [item.type, item.value]),
-				);
-
-				this.onUpdateApplicationCounterConfig(preparedConfig);
 			}
 			catch (e)
 			{
 				console.error('loadFromServer counters error', e);
+				this.stopWaitingForCounterConfig();
 			}
+			finally
+			{
+				if (this.counterConfigRequestStartedAt === requestStartedAt)
+				{
+					this.counterConfigRequestStartedAt = 0;
+				}
+			}
+		}
+
+		isCounterConfigRequestInFlight()
+		{
+			// a request older than the timeout lost its callback, the next app resume may send another one
+			return this.counterConfigRequestStartedAt > 0
+				&& Date.now() - this.counterConfigRequestStartedAt < this.counterConfigRequestTimeout
+			;
+		}
+
+		// a network failure is retried on every app resume, a server failure a few times, any other refusal is final
+		canRetryCounterConfigRequest(isNetworkError, isServerFailure)
+		{
+			if (isNetworkError)
+			{
+				return true;
+			}
+
+			if (isServerFailure)
+			{
+				this.counterConfigServerFailures++;
+
+				return this.counterConfigServerFailures < this.counterConfigServerFailureLimit;
+			}
+
+			return false;
+		}
+
+		stopWaitingForCounterConfig()
+		{
+			if (this.isCounterConfigLoaded)
+			{
+				return;
+			}
+
+			this.isCounterConfigLoaded = true;
+			this.update();
+		}
+
+		onAppActive()
+		{
+			if (!this.isCounterConfigLoaded)
+			{
+				this.loadFromServer();
+			}
+
+			this.update();
 		}
 
 		onSetUserCounters(counters, time)
@@ -272,6 +377,8 @@
 				this.applicationCounterConfig[counterName] = Boolean(config[counterName]);
 			}
 
+			this.isCounterConfigLoaded = true;
+			this.isCounterConfigUpToDate = true;
 			this.update();
 		}
 
@@ -430,7 +537,8 @@
 
 			Application.setBadges(this.counters);
 
-			if (!Application.isBackground())
+			// until the counter settings are known the total is a false zero, keep the push badge instead
+			if (this.isCounterConfigLoaded && !Application.isBackground())
 			{
 				Application.setIconBadge(this.total);
 			}
@@ -487,29 +595,33 @@
 
 		loadFromCache()
 		{
+			const refreshFromServer = () => {
+				this.update();
+
+				if (!this.isCounterConfigUpToDate)
+				{
+					this.loadFromServer();
+				}
+			};
+
 			this.databaseMessenger.table(ChatTables.notifyConfig).then((table) => {
 				table.get().then((items) => {
-					if (items.length <= 0)
+					// an app resume may have brought the server settings before the cache was read
+					if (items.length > 0 && !this.isCounterConfigUpToDate)
 					{
-						this.update();
+						const cacheData = JSON.parse(items[0].VALUE);
+						for (const counterType of cacheData.counterTypes)
+						{
+							this.applicationCounterConfig[counterType.type] = counterType.value;
+						}
 
-						return false;
+						this.isCounterConfigLoaded = true;
+						console.info('SettingsNotify.loadCache: config load from cache', cacheData.counterTypes);
 					}
 
-					const cacheData = JSON.parse(items[0].VALUE);
-					for (const counterType of cacheData.counterTypes)
-					{
-						this.applicationCounterConfig[counterType.type] = counterType.value;
-					}
-
-					console.info('SettingsNotify.loadCache: config load from cache', cacheData.counterTypes);
-
-					this.update();
-					this.loadFromServer();
-				}).catch(() => {
-					this.update();
-				});
-			});
+					refreshFromServer();
+				}).catch(refreshFromServer);
+			}, refreshFromServer);
 
 			return true;
 		}

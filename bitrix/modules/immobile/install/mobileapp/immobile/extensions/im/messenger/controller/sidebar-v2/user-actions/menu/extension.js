@@ -19,7 +19,8 @@ jn.define('im/messenger/controller/sidebar-v2/user-actions/menu', (require, expo
 
 	/**
 	 * The download target comes in as data: these are plain factories, not methods,
-	 * so there is no instance to read the file from.
+	 * so there is no instance to read the file from. A video note is named the way the menu
+	 * of a message names it.
 	 *
 	 * @param {DownloadToDeviceActionParams} params
 	 * @returns {SidebarMenuActionItem}
@@ -27,7 +28,11 @@ jn.define('im/messenger/controller/sidebar-v2/user-actions/menu', (require, expo
 	const onDownloadFileToDevice = ({ testId, fileId, fileUrl, isVideoNote }) => ({
 		id: SidebarActionType.downloadFileToDevice,
 		testId: createTestIdGenerator({ prefix: testId })(SidebarActionType.downloadFileToDevice),
-		title: Loc.getMessage('IMMOBILE_SIDEBAR_V2_FILE_ACTION_MENU_DOWNLOAD_TO_DEVICE'),
+		title: Loc.getMessage(
+			isVideoNote
+				? 'IMMOBILE_MESSENGER_DIALOG_MESSAGE_MENU_DOWNLOAD_TO_DEVICE'
+				: 'IMMOBILE_SIDEBAR_V2_FILE_ACTION_MENU_DOWNLOAD_TO_DEVICE',
+		),
 		iconName: Icon.DOWNLOAD,
 		onItemSelected: () => {
 			void downloadFileToDevice({ fileId, fileUrl, isVideoNote });

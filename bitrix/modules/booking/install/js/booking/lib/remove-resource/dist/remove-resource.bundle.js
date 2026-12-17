@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Booking = this.BX.Booking || {};
-(function (exports, main_core, ui_notification, booking_const, booking_core, booking_provider_service_resourcesService, main_popup, ui_dialogs_messagebox) {
+(function (exports, main_core, ui_notification, booking_const, booking_lib_store, booking_feature_resources, main_popup, ui_dialogs_messagebox) {
 	'use strict';
 
 	class RemoveConfirmation {
@@ -101,11 +101,11 @@ this.BX.Booking = this.BX.Booking || {};
 		}
 		async run() {
 			await this.#cancelRemovingResource();
-			const hasFutureBookings = await booking_provider_service_resourcesService.resourceService.hasFutureBookings(this.#resourceId);
+			const hasFutureBookings = await booking_feature_resources.resourceFeature.hasFutureBookings(this.#resourceId);
 			if (hasFutureBookings) {
 				const shouldMoveFutureBookings = await RemoveConfirmation.confirmMoveFutureBooking(this.#resourceId);
 				if (shouldMoveFutureBookings) {
-					await booking_core.Core.getStore().dispatch(`${booking_const.Model.Filter}/setDeletingResourceFilter`, {
+					await booking_lib_store.bookingStore.get().dispatch(`${booking_const.Model.Filter}/setDeletingResourceFilter`, {
 						resourceId: this.#resourceId
 					});
 				} else {
@@ -121,11 +121,11 @@ this.BX.Booking = this.BX.Booking || {};
 		}
 		async runAfterMoveBookings() {
 			await this.#cancelRemovingResource();
-			const hasFutureBookings = await booking_provider_service_resourcesService.resourceService.hasFutureBookings(this.#resourceId);
+			const hasFutureBookings = await booking_feature_resources.resourceFeature.hasFutureBookings(this.#resourceId);
 			if (hasFutureBookings) {
 				return;
 			}
-			const resource = booking_core.Core.getStore().getters[`${booking_const.Model.Resources}/getById`](this.#resourceId);
+			const resource = booking_lib_store.bookingStore.get().getters[`${booking_const.Model.Resources}/getById`](this.#resourceId);
 			const isDeletionConfirmed = await RemoveConfirmation.confirmAfterMoveFutureBooking(resource);
 			if (isDeletionConfirmed) {
 				this.#runCancellableDeletion();
@@ -149,12 +149,12 @@ this.BX.Booking = this.BX.Booking || {};
 			this.#runCountdown();
 		}
 		#runCountdown() {
-			void booking_core.Core.getStore().dispatch(`${booking_const.Model.Interface}/addDeletingResource`, this.#resourceId);
+			void booking_lib_store.bookingStore.get().dispatch(`${booking_const.Model.Interface}/addDeletingResource`, this.#resourceId);
 			if (this.#shouldRemoveFutureBookings) {
-				const futureBookings = booking_core.Core.getStore().getters[`${booking_const.Model.Bookings}/getFutureByResourceId`](this.#resourceId);
+				const futureBookings = booking_lib_store.bookingStore.get().getters[`${booking_const.Model.Bookings}/getFutureByResourceId`](this.#resourceId);
 				this.#futureBookingIds = futureBookings.map(booking => booking.id);
 				if (this.#futureBookingIds.length > 0) {
-					void booking_core.Core.getStore().dispatch(`${booking_const.Model.Interface}/addDeletingBooking`, this.#futureBookingIds);
+					void booking_lib_store.bookingStore.get().dispatch(`${booking_const.Model.Interface}/addDeletingBooking`, this.#futureBookingIds);
 				}
 			}
 			this.#countdownInterval = setInterval(() => {
@@ -175,9 +175,9 @@ this.BX.Booking = this.BX.Booking || {};
 		#cancelDeletion = () => {
 			this.#isDeletionCancelled = true;
 			this.#balloon.close();
-			void booking_core.Core.getStore().dispatch(`${booking_const.Model.Interface}/removeDeletingResource`, this.#resourceId);
+			void booking_lib_store.bookingStore.get().dispatch(`${booking_const.Model.Interface}/removeDeletingResource`, this.#resourceId);
 			if (this.#futureBookingIds.length > 0) {
-				void booking_core.Core.getStore().dispatch(`${booking_const.Model.Interface}/removeDeletingBooking`, this.#futureBookingIds);
+				void booking_lib_store.bookingStore.get().dispatch(`${booking_const.Model.Interface}/removeDeletingBooking`, this.#futureBookingIds);
 			}
 		};
 		#onBalloonClose = () => {
@@ -186,10 +186,10 @@ this.BX.Booking = this.BX.Booking || {};
 				this.#isDeletionCancelled = false;
 				return;
 			}
-			void booking_provider_service_resourcesService.resourceService.delete(this.#resourceId, this.#shouldRemoveFutureBookings);
+			void booking_feature_resources.resourceFeature.delete(this.#resourceId, this.#shouldRemoveFutureBookings);
 		};
 		async #cancelRemovingResource() {
-			const $store = booking_core.Core.getStore();
+			const $store = booking_lib_store.bookingStore.get();
 			if ($store.getters[`${booking_const.Model.Filter}/isDeletingResourceFilterMode`]) {
 				await Promise.all([$store.dispatch(`${booking_const.Model.Filter}/clearFilter`), $store.dispatch(`${booking_const.Model.Interface}/setPinnedResourceIds`, [])]);
 			}
@@ -198,5 +198,5 @@ this.BX.Booking = this.BX.Booking || {};
 
 	exports.RemoveResource = RemoveResource;
 
-})(this.BX.Booking.Lib = this.BX.Booking.Lib || {}, BX, BX.UI.Notification, BX.Booking.Const, BX.Booking, BX.Booking.Provider.Service, BX.Main, BX.UI.Dialogs);
+})(this.BX.Booking.Lib = this.BX.Booking.Lib || {}, BX, BX.UI.Notification, BX.Booking.Const, BX.Booking.Lib, BX.Booking.Feature, BX.Main, BX.UI.Dialogs);
 //# sourceMappingURL=remove-resource.bundle.js.map

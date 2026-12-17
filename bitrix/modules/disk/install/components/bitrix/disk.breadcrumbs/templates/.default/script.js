@@ -30,7 +30,6 @@ BX.Disk.BreadcrumbsClass = (function ()
 		this.container.style.opacity = 1;
 
 		this.setEvents();
-		this.initTreeButton();
 	};
 
 	BreadcrumbsClass.prototype.setEvents = function ()
@@ -52,22 +51,6 @@ BX.Disk.BreadcrumbsClass = (function ()
 		BX.addCustomEvent("Disk.TrashCanClass:openFolderAfterFilter", this.reloadByPath.bind(this));
 		BX.addCustomEvent("Disk.TrashCanClass:onPopState", this.reloadByPath.bind(this));
 		BX.addCustomEvent("Disk.TrashCanClass:onFolderOpen", this.onOpenGridFolder.bind(this));
-	};
-
-	/**
-	 * The tree button stays hidden where the tree modal is not on the page (public link list) or where
-	 * dropdowns are off (trashcan): there it would be an unreachable stop in the tab order.
-	 */
-	BreadcrumbsClass.prototype.initTreeButton = function ()
-	{
-		var button = this.container.querySelector('.js-disk-breadcrumbs-tree');
-		if (!button || !this.enableDropdown || !this.hasTreeModal())
-		{
-			return;
-		}
-
-		button.hidden = false;
-		BX.bind(button, 'click', this.openFolderTree.bind(this));
 	};
 
 	BreadcrumbsClass.prototype.hasTreeModal = function ()
@@ -521,7 +504,6 @@ BX.Disk.BreadcrumbsClass = (function ()
 
 				this.container.innerHTML = newContainer.innerHTML;
 
-				this.initTreeButton();
 				this.syncCrumbsState();
 
 				var currentLink = this.getCurrentLink();
@@ -553,12 +535,6 @@ BX.Disk.BreadcrumbsClass = (function ()
 		link.removeAttribute('aria-current');
 		newCrumb.setAttribute('title', folder.name);
 		newCrumb.setAttribute('alt', folder.name);
-
-		var treeButton = newCrumb.querySelector('.js-disk-breadcrumbs-tree');
-		if (treeButton)
-		{
-			BX.remove(treeButton);
-		}
 
 		this.setArrowLabel(newCrumb, folder.name);
 

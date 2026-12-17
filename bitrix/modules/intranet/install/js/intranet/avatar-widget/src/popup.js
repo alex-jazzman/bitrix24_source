@@ -6,6 +6,7 @@ import { PopupComponentsMaker } from 'ui.popupcomponentsmaker';
 import { Analytics } from './analytics';
 import { AnnualSummaryContent } from './content/annual-summary-content';
 import { ApplicationContent } from './content/application-content';
+import { CoworkContent } from './content/cowork-content';
 import { ExtranetSecondaryContent } from './content/extranet-secondary-content';
 import { FooterContent } from './content/footer-content';
 import { MainContent } from './content/main-content';
@@ -47,6 +48,7 @@ export class Popup extends EventEmitter
 
 		if (isShown)
 		{
+			this.emit('show');
 			if (focusFirst && !this.focusFirst())
 			{
 				popup.getPopup().subscribeOnce('onAfterShow', () => this.focusFirst());
@@ -102,7 +104,6 @@ export class Popup extends EventEmitter
 					popup.getPopup().showOverlay();
 				}
 			};
-			setOverlay();
 			popup.getPopup().subscribe('onClose', () => {
 				this.#popupsShowAfterBasePopup = [];
 				popup.getPopup().setAutoHide(true);
@@ -111,10 +112,25 @@ export class Popup extends EventEmitter
 				Dom.style(popup.getPopup().getPopupContainer(), 'visibility', null);
 				popup.getPopup().removeOverlay();
 			});
+			popup.getPopup().subscribe('onDestroy', () => {
+				this.#cache.get('mainContent')?.destroy();
+				this.#cache.delete('mainContent');
+				this.emit('destroy');
+			});
 			popup.getPopup().subscribe('onAfterClose', () => {
+				this.emit('close');
 				popup.getPopup().setContent(this.#cache.get('contentWrapper') ?? popup.getContentWrapper());
 			});
 			popup.getPopup().subscribe('onBeforeShow', setOverlay);
+			if (this.getOptions().content.promo)
+			{
+				const refreshArtwork = () => this.#getAnnualSummaryContent().onProfileShow();
+				popup.getPopup().subscribe('onBeforeShow', refreshArtwork);
+				if (popup.isShown())
+				{
+					refreshArtwork();
+				}
+			}
 			this.#cache.set('popup', popup);
 			this.#cache.set('contentWrapper', popup.getContentWrapper());
 
@@ -415,6 +431,18 @@ export class Popup extends EventEmitter
 
 	#setSubsectionEventHandlers(): void
 	{
+		EventEmitter.subscribe('BX.Intranet.AvatarWidget.Cowork:open', (event) => {
+			const { focusTarget, options } = event.getData();
+			const popup = this.getBasePopup().getPopup();
+			const subsection = this.#cache.remember('coworkSubsection', () => {
+				return new PopupComponentsMaker({ content: [new CoworkContent(options).getConfig()] })
+					.getContentWrapper();
+			});
+			this.#subsectionFocusTarget = focusTarget;
+			FocusNavigator.focusContainer(popup.getPopupContainer());
+			popup.setContent(subsection);
+			FocusNavigator.focusBySelector(subsection, '.intranet-avatar-widget-item-subsection__header button');
+		});
 		const openFastMobileAuthSubsection = (focusTarget: ?HTMLElement = null) => {
 			const popup = this.getBasePopup().getPopup();
 			const subsection = this.#getFastMobileAuthSubsection();

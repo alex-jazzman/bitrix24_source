@@ -1,4 +1,3 @@
-import 'main.polyfill.intersectionobserver';
 import { toValue } from 'ui.vue3';
 import { useBlockDiagram } from './block-diagram';
 

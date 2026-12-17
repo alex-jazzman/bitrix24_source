@@ -132,6 +132,9 @@ if ($_REQUEST['MODE'] == 'SEARCH')
 		$arCompanyTypeList = CCrmStatus::GetStatusListEx('COMPANY_TYPE');
 		$arCompanyIndustryList = CCrmStatus::GetStatusListEx('INDUSTRY');
 
+		$rowConcealment = new \Bitrix\Crm\V2\Internal\Service\SystemField\LegacyRowConcealment();
+		$readerId = (int)CCrmSecurityHelper::GetCurrentUserID();
+
 		if ($onlyMyCompanies)
 		{
 			$arFilter = array(
@@ -149,15 +152,28 @@ if ($_REQUEST['MODE'] == 'SEARCH')
 			);
 		}
 
-		$arSelect = array('ID', 'TITLE', 'COMPANY_TYPE', 'INDUSTRY', 'LOGO');
+		$arSelect = array('ID', 'TITLE', 'COMPANY_TYPE', 'INDUSTRY', 'LOGO', 'CATEGORY_ID');
+		$categoryIds = [];
 		$arOrder = array('TITLE' => 'ASC', 'LAST_NAME' => 'ASC', 'NAME' => 'ASC');
 		$obRes = CCrmCompany::GetList($arOrder, $arFilter, $arSelect, $nPageTop);
+		$rows = [];
+		while ($arRes = $obRes->Fetch())
+		{
+			$rows[] = $arRes;
+		}
+		// The rules of the pipelines of the rows are read at once, before any row is cut.
+		$rowConcealment->readPipelines(CCrmOwnerType::Company, array_column($rows, 'CATEGORY_ID'), $readerId);
 		$arImages = array();
 		$arLargeImages = array();
 		$i = 0;
 		$companyIndex = array();
-		while ($arRes = $obRes->Fetch())
+		foreach ($rows as $arRes)
 		{
+			// Nothing of the row is shown before the values closed to the reader are cut out of it.
+			$categoryId = isset($arRes['CATEGORY_ID']) ? (int)$arRes['CATEGORY_ID'] : null;
+			$categoryIds[$arRes['ID']] = $categoryId;
+			$arRes = $rowConcealment->withoutClosedValues($arRes, CCrmOwnerType::Company, $categoryId, $readerId);
+
 			$logoID = intval($arRes['LOGO']);
 			if ($logoID > 0 && !isset($arImages[$logoID]))
 			{
@@ -202,11 +218,20 @@ if ($_REQUEST['MODE'] == 'SEARCH')
 				['ID' => 'asc'],
 				['ENTITY_ID' => 'COMPANY', 'ELEMENT_ID' => array_keys($companyIndex)]
 			);
+			$closedTypeIds = [];
 			while ($arRes = $obRes->Fetch())
 			{
+				// The communications of a record go by the pipeline of the record, as its other values do.
+				$categoryId = $categoryIds[$arRes['ELEMENT_ID']] ?? null;
+				$closedTypeIds[$categoryId ?? 'all'] ??= $rowConcealment->closedMultifieldTypeIds(
+					CCrmOwnerType::Company,
+					$categoryId,
+					$readerId,
+				);
 				if (
 					isset($companyIndex[$arRes['ELEMENT_ID']])
 					&& ($arRes['TYPE_ID'] === 'PHONE' || $arRes['TYPE_ID'] === 'EMAIL')
+					&& !isset($closedTypeIds[$categoryId ?? 'all'][$arRes['TYPE_ID']])
 				)
 				{
 					$item = &$companyIndex[$arRes['ELEMENT_ID']];

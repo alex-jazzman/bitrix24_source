@@ -145,6 +145,7 @@ const TASK_ACCESS_LABELS: { [value: string]: string } = {
 	disk_access_edit: 'DISK_AUDIT_LOG_CARD_ACCESS_EDIT',
 	disk_access_sharing: 'DISK_AUDIT_LOG_CARD_ACCESS_SHARING',
 	disk_access_full: 'DISK_AUDIT_LOG_CARD_ACCESS_FULL',
+	disk_access_read_sharing: 'DISK_AUDIT_LOG_CARD_ACCESS_READ_SHARING',
 };
 const UNIFIED_LINK_ACCESS_LABELS: { [value: string]: string } = {
 	R: 'DISK_AUDIT_LOG_CARD_ACCESS_VIEW',

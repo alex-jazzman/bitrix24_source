@@ -10,7 +10,6 @@
 }
 
 .crm-form-fields-mapper-row-label-error {
-	color: #ff7a7a;
+	color: var(--ui-color-raw-text-f77, #ff7a7a);
 	font-weight: normal;
 }
-

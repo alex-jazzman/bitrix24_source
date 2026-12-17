@@ -10,7 +10,6 @@ $MESS["CRM_COLUMN_ASSIGNED_BY"] = "Ответственный";
 $MESS["CRM_COLUMN_DATE_START"] = "Дата начала";
 $MESS["CRM_COLUMN_DATE_END"] = "Дата окончания";
 $MESS["CRM_COLUMN_DESCRIPTION"] = "Описание";
-$MESS["CRM_COLUMN_DESCRIPTION"] = "Описание";
 $MESS["CRM_COLUMN_UF_CRM_CAL_EVENT"] = "Элемент CRM";
 $MESS["CRM_PRESET_NEW"] = "Новые звонки";
 $MESS["CRM_PRESET_MY"] = "Мои звноки";

@@ -254,7 +254,7 @@ Tools for charts. A chart is built on a dataset and shown in reports. Common ref
 - `temporalColumn`: string, required. The date column the chart uses to respond to the report\'s date filter.
 - `metrics`: list of `{column, aggregate, label}`; `aggregate` is `SUM`, `AVG`, `COUNT`, `COUNT_DISTINCT`, `MIN` or `MAX`. Required for all types except a `table` without aggregation; `pie` and `big_number` take exactly one metric.
 - `dimensions`: list of grouping columns. `pie` needs at least one.
-- `xAxis`: date column for `bar`, `line`, `scatter`; usually the same as `temporalColumn`. If omitted, the first column from `dimensions` is used.
+- `xAxis`: dataset column for the X axis of `bar`, `line`, and `scatter`. Use a date for trends or a category for comparisons. If omitted, the first column from `dimensions` is used. Set `temporalColumn` separately.
 - `filters`: list of `{column, operator, value}`. Operators: `=`, `!=`, `<`, `>`, `<=`, `>=`, `in`, `not_in`, `like`, `is_null`, `is_not_null`, `between`. Filter date columns only with `between`.
 - `description`: string, chart description.
 - `rowLimit`: integer from 1 to 50000. Defaults: 100 for `pie`, 1000 for `table`, 10000 for other types.
@@ -338,14 +338,14 @@ A dashboard is a BI Builder dashboard; get its Bitrix24 `id` from `list_dashboar
 
 ### `get_dashboard_meta`
 
-**Purpose.** Dashboard structure: charts with aggregates and available filters, without data rows. Use after `list_dashboards`.
+**Purpose.** Reads dashboard structure, aggregates and filters without data rows. Use after `list_dashboards`. Set an explicit period from the first call as in `start`.
 
 **Parameters.**
 - `dashboardId`: required integer ≥1.
-- `appliedFilters`: list of `{name, value}`. Period: `name` is `period`, `value` is `{"from":"YYYY-MM-DD","to":"YYYY-MM-DD"}`, at most 366 days. Column filter: `name` is a column from `available_filters[].column`, `value` is a value list.
+- `appliedFilters`: list of `{name, value}`. Period: `name` is `period`, `value` is `{"from":"YYYY-MM-DD","to":"YYYY-MM-DD"}`, at most 366 days. Column filter: `name` is a column from `available_filters[].column`, `value` is a value list. See `start` for the period rule.
 - `urlParams`: object with dashboard parameter values, such as `{"tasks_flows_flow_id": 28}`. The server supplies global parameters such as `current_user`.
 
-**Result.** `dashboard`: `{id, title}`; `caller_filters`: applied filters; `charts`: charts with `id`, `name`, `kind`, `viz_label`, `tab_path`, `description`, `stats`, `stats_omitted`, `column_descriptions`; `available_filters`: filters with `name`, `kind`, `column`, `default`, `passthrough`, `allowed_values`. Filter `kind`: `date_range`, `values_list` or `grain`. There may be `meta` with `period`, `charts_with_stats` and `charts_total`, plus top-level `filter_coverage`.
+**Result.** `dashboard`: `{id, title}`; `caller_filters`: applied filters; `charts`: charts with `id`, `name`, `kind`, `viz_label`, `tab_path`, `description`, `stats`, `stats_omitted`, `column_descriptions`; `available_filters`: filters with `name`, `kind`, `column`, `default`, `passthrough`, `allowed_values`. Filter `kind`: `date_range`, `values_list` or `grain`. There may be `meta` with `period`, `charts_with_stats` and `charts_total`, plus top-level `filter_coverage`. Each filter can have `chartIds`, the IDs from the response in the UI scope. `[]` means the scope is empty. The field is omitted if the scope is unknown. A supplied `period` applies to all charts requested with `get_chart_data`.
 
 **Errors.**
 - Missing dashboard or access denied: as for `search_dashboard_parameters`.
@@ -368,14 +368,14 @@ A dashboard is a BI Builder dashboard; get its Bitrix24 `id` from `list_dashboar
 
 ### `apply_dashboard_layout`
 
-**Purpose.** Atomically replaces the layout with a batch from `start`, without `confirm`/user approval.
+**Purpose.** Saves a batch from `start` with no `confirm` step. Get approval before writing.
 
-**Parameters.** `dashboardId`: required integer ≥1; `operations`: required list of 1..50, ≤10 additions; `version`: string, required for writing; `dryRun`: boolean, default false; true predicts without writing, version optional. Schema: `start`.
+**Parameters.** `dashboardId`: integer ≥1; `operations`: 1..50, ≤10 adds; `version`: string for writes; `dryRun`: boolean, false by default. See `start`.
 
 **Result.** `id`, `published`, `version`, `layout`, `warnings`, `dryRun`, `changed`, `baseVersion`, `summary` as in `start`: when writing, `version` matches the version returned by the next read; with `dryRun` it is a forecast, and the stored version does not change.
 
-**Errors.** Missing dashboard/BI access/edit permission, plan/feature disabled, built-in/Market dashboard, BI unavailable. To write a published dashboard, create REST `biconnector.builder.dashboard.copy`; dryRun is allowed. Source/structure/limits, operation: `index`, `operation`, `reason`; missing/inaccessible chart gives the same refusal; `version_required`, `no_changes`. For `stale`/`busy` and `write_unknown`, reread before retrying. All errors and UI overwrite risk: `start`.';
-$MESS["BICONNECTOR_AGENT_GUIDE_REF_MCP_DASHBOARDS_2"] = "## MCP reference: dashboard data and editing
+**Errors.** BI and report permissions, plan, system or Market report, or BI not ready. For a published report, write to a draft via `biconnector.builder.dashboard.copy`; dryRun works. Operation errors: `index`, `operation`, `reason`. Other refusals, including `version_required`, `no_changes`, `stale`/`busy` and `write_unknown`, are in `start`.';
+$MESS["BICONNECTOR_AGENT_GUIDE_REF_MCP_DASHBOARDS_2"] = '## MCP reference: dashboard data and editing
 
 ### `get_chart_data`
 
@@ -384,7 +384,7 @@ $MESS["BICONNECTOR_AGENT_GUIDE_REF_MCP_DASHBOARDS_2"] = "## MCP reference: dashb
 **Parameters.**
 - `dashboardId`: required integer ≥1.
 - `chartIds`: required list of 1 to 5 chart `id` values from `get_dashboard_meta`.
-- `appliedFilters`: required list of `{name, value}`. Same filters as in `get_dashboard_meta`; if the user did not specify a period, omit `period` to use the dashboard's default period.
+- `appliedFilters`: required list of `{name, value}` as in `get_dashboard_meta`. Choose an explicit `period` using `skill-data`.
 - `urlParams`: same as in `get_dashboard_meta`.
 - `rowLimit`: integer 1..300, default 20. Rows per chart.
 - `offset`: integer ≥0, default 0. Next page: +`rowLimit` while `has_more: true`.
@@ -393,7 +393,7 @@ $MESS["BICONNECTOR_AGENT_GUIDE_REF_MCP_DASHBOARDS_2"] = "## MCP reference: dashb
 
 **Result.** `applied_filters`, `dashboard` with `title`, `charts` and `filter_coverage`. Each chart has `id`, `name`, `kind`, `viz_label`, `tab_path`, `description`, `column_descriptions`, `stats`, `slice_stable`, `columns`, `data`, `offset`, `row_limit`, `total_rows`, `has_more`. `stats`: `full` covers the whole chart, `slice` the response rows. `slice_stable: false` means an undefined order; warn about the incomplete selection. Charts not found: `missing_chart_ids`.
 
-**Errors.** Same as `get_dashboard_meta`. More than 5 charts: \"Too many charts requested\". None found: \"None of the requested charts were found\". A chart query failure in BI: \"Dashboard is temporarily unavailable\".
+**Errors.** Same as `get_dashboard_meta`. More than 5 charts: "Too many charts requested". None found: "None of the requested charts were found". A chart query failure in BI: "Dashboard is temporarily unavailable".
 
 ### `get_filter_values`
 
@@ -401,26 +401,26 @@ $MESS["BICONNECTOR_AGENT_GUIDE_REF_MCP_DASHBOARDS_2"] = "## MCP reference: dashb
 
 **Parameters.**
 - `dashboardId`: required integer ≥1.
-- `filterColumn`: required string. Column from `available_filters[].column`, not the filter's display name.
+- `filterColumn`: required string. Column from `available_filters[].column`, not the filter\'s display name.
 - `search`: string ≤200 characters. Case-insensitive substring of the value.
-- `appliedFilters`: as in `get_dashboard_meta`; narrow the values.
+- `appliedFilters`: as in `get_dashboard_meta`; narrow the values. See `start` for the period rule.
 - `urlParams`: as in `get_dashboard_meta`.
 - `limit`: integer 1..50, default 20.
 
 **Result.** `column`, `values_for_display` for display, `values_for_filter` with exact values, `has_more`. Use `values_for_filter` unchanged in `appliedFilters[].value`.
 
-**Errors.** Same as `get_dashboard_meta`. Empty `filterColumn`: \"filterColumn is required\". Unknown column: `unknown_filter_names`.
+**Errors.** Same as `get_dashboard_meta`. Empty `filterColumn`: "filterColumn is required". Unknown column: `unknown_filter_names`.
 
 ### `create_dashboard`
 
-**Purpose.** Creates an empty draft dashboard. Hidden from others until `publish_dashboard`; charts/filters: `set_dashboard_content`.
+**Purpose.** Creates an empty draft dashboard. Use `set_dashboard_content` for charts and filters and `publish_dashboard` to publish. Get approval before creating the draft.
 
 **Parameters.**
 - `name`: required nonempty string. Dashboard name. `description`: as in REST `dashboard.add`, for new dashboards only. A reused dashboard keeps its description.
 
 **Result.** `id`, `name`, `published: false` for a new dashboard. An existing custom dashboard by the same author with the same name returns `reused: true`, without a duplicate; `published` reflects its current status. If BI is not ready, the dashboard is created in Bitrix24 and linked to BI later.
 
-**Errors.** Plan does not include BI Builder: \"BI Builder feature is not enabled on this portal.\" Empty `name`. No BI access or dashboard edit permission. No dashboard groups the user can edit. BI did not respond: \"The BI request could not be completed right now\".
+**Errors.** Plan does not include BI Builder: "BI Builder feature is not enabled on this portal." Empty `name`. No BI access or dashboard edit permission. No dashboard groups the user can edit. BI did not respond: "The BI request could not be completed right now".
 
 ### `update_dashboard_metadata`
 
@@ -433,9 +433,9 @@ $MESS["BICONNECTOR_AGENT_GUIDE_REF_MCP_DASHBOARDS_2"] = "## MCP reference: dashb
 
 **Result.** Without confirmation: preview with `name` as `{old, new}` and `impact`. With confirmation: `id`, `name`, `published`.
 
-**Errors.** Published dashboard is refused at preview: \"Dashboard is published and cannot be edited in place\". Create a draft copy only through REST `biconnector.builder.dashboard.copy`. Alternative with explicit approval: `unpublish_dashboard`, edit, then `publish_dashboard`.
+**Errors.** Published dashboard is refused at preview: "Dashboard is published and cannot be edited in place". Create a draft copy only through REST `biconnector.builder.dashboard.copy`. Alternative with explicit approval: `unpublish_dashboard`, edit, then `publish_dashboard`.
 
-Common MCP write errors: `start`.";
+Common MCP write errors: `start`.';
 $MESS['BICONNECTOR_AGENT_GUIDE_REF_MCP_DASHBOARDS_3'] = '## MCP reference: dashboard content, publication and deletion
 
 ### `set_dashboard_content`
@@ -445,10 +445,10 @@ $MESS['BICONNECTOR_AGENT_GUIDE_REF_MCP_DASHBOARDS_3'] = '## MCP reference: dashb
 **Parameters.**
 - `dashboardId`: required integer ≥1.
 - `charts`: full dashboard chart list. Item: `chartId` required; `width` 1..12, default 6; `height` 10..200, default 50; `sliceName` is the chart label in the dashboard. Order is left to right; a width sum >12 starts a new row.
-- `filters`: full filter list. Item: `name` required; `filterType` required: `time_range`, `value` or `range`; `datasetId` and `column` for `value` and `range`; `chartIds` lists charts covered by the filter, defaulting to all charts in the call; `defaultValue` required for `time_range`, for example `Last quarter` or `2024-01-01 : 2024-03-31`.
+- `filters`: full filter list. Item: `name` required; `filterType` required: `time_range`, `value` or `range`; `datasetId` and `column` for `value` and `range`; `chartIds` lists charts covered by the filter, defaulting to all charts in the call; `defaultValue` required for `time_range`, for example `Last day` or `2024-01-01 : 2024-01-02`.
 - `confirm`: as in `start`.
 
-Requires `charts` and/or `filters`, always `time_range`. For the first charts, supply `charts` and `filters` together; unspecified period: `Last quarter`.
+Requires `charts` and/or `filters`, always with `time_range`. Supply `charts` and `filters` together for the first charts. If the user did not specify a period, choose one using `skill-data`.
 
 **Result.** Without confirmation: preview with `name`, `impact`, `charts_count` and `filters_count`. With confirmation: `id`, `name`, `published`, `charts_count`, `filters_count` (null for an omitted part).
 
@@ -501,7 +501,7 @@ Requires `charts` and/or `filters`, always `time_range`. For the first charts, s
 
 **Errors.** Unknown section: text lists the allowed sections. Broken section in this module revision: retrying will not help; read other sections. The tool is not listed if the guide is disabled or the user has no BI access.';
 $MESS['BICONNECTOR_AGENT_GUIDE_REF_MCP_DASHBOARDS_TITLE'] = 'MCP reference: reports';
-$MESS["BICONNECTOR_AGENT_GUIDE_REF_MCP_DATASETS_1"] = "## MCP reference: `bi_datasets` tool set
+$MESS["BICONNECTOR_AGENT_GUIDE_REF_MCP_DATASETS_1"] = '## MCP reference: `bi_datasets` tool set
 
 Tools for datasets. A dataset is the data source of a chart: a physical BI table or a virtual dataset based on SQL. Common refusals and the two-step confirmation with `confirm` are described in the `start` section.
 
@@ -515,7 +515,7 @@ Tools for datasets. A dataset is the data source of a chart: a physical BI table
 
 **Result.** `datasets`: a list of `{id, table_name, schema, is_virtual, description, sql_preview}`. `schema` and `sql_preview` are not always present; descriptions and SQL are cut to 200 characters. Also `total`, `limit`, `offset` and `has_more`.
 
-**Errors.** No BI access permission: \"Access denied: ACTION_BIC_ACCESS is required.\" BI did not respond: \"The BI request could not be completed right now\".
+**Errors.** No BI access permission: "Access denied: ACTION_BIC_ACCESS is required." BI did not respond: "The BI request could not be completed right now".
 
 ### `get_dataset`
 
@@ -526,21 +526,21 @@ Tools for datasets. A dataset is the data source of a chart: a physical BI table
 
 **Result.** `id`, `table_name`, `description`, `is_virtual`, `sql` and `columns`: a list of `{name, type, is_dttm, verbose_name, description}`; the last two fields are not always present. `is_dttm: true` marks a date column.
 
-**Errors.** BI Builder is not available on the current plan. No BI access permission. Empty `datasetId`. The dataset does not exist: \"Dataset with id=… was not found\". BI did not respond: \"The BI request could not be completed right now\".
+**Errors.** BI Builder is not available on the current plan. No BI access permission. Empty `datasetId`. The dataset does not exist: "Dataset with id=… was not found". BI did not respond: "The BI request could not be completed right now".
 
 ### `create_virtual_dataset`
 
-**Purpose.** Creates a virtual dataset that selects columns from one physical BI table. Steps: find the table with `list_bi_tables`, check its columns with `get_bi_table_schema` and make sure the name is not taken with `list_datasets`.
+**Purpose.** Creates a virtual dataset that selects columns from one physical BI table. Steps: find the table with `list_bi_tables`, check its columns with `get_bi_table_schema` and make sure the name is not taken with `list_datasets`. Stop if the table is missing or inaccessible. A refusal for one table does not mean BI is down. If the schema lookup worked but creation reports BI is unavailable (REST: `BI_UNAVAILABLE`), retry at most once, following `retryAfter` if present. If the retry fails, report the reason.
 
 **Parameters.**
 - `datasetName`: string, required. The name must be unique in this Bitrix24.
 - `sourceTable`: string, required. A table from `list_bi_tables`.
-- `columns`: required list of strings naming columns from the table schema. Builder trims surrounding whitespace and drops blank strings; at least one string must remain. An additional BI check requires names matching `^[A-Za-z_][A-Za-z0-9_]*\$`: an invalid name causes refusal; duplicates are removed. This is a runtime rule, not a `pattern` in the catalog schema.
+- `columns`: required list of strings naming columns from the table schema. Builder trims surrounding whitespace and drops blank strings; at least one string must remain. An additional BI check requires names matching `^[A-Za-z_][A-Za-z0-9_]*$`: an invalid name causes refusal; duplicates are removed. This is a runtime rule, not a `pattern` in the catalog schema.
 - `sourceSchema`: string. The table schema; if omitted, the default BI schema is used.
 
 **Result.** `id`, `name`, `sql`, `source_table`, `source_schema`, `columns` of the new dataset.
 
-**Errors.** BI Builder is not available on the current plan. No BI access permission or no report edit permission. Empty `datasetName`, `sourceTable` or column list. A dataset with this name already exists: the message gives its `id`, so choose another name or use that dataset. BI did not respond: \"The BI request could not be completed right now\".
+**Errors.** BI Builder is not available on the current plan. No BI access permission or no report edit permission. Empty `datasetName`, `sourceTable` or column list. A dataset with this name already exists: the message gives its `id`, so choose another name or use that dataset. BI did not respond: "The BI request could not be completed right now".
 
 ### `create_dataset_from_sql`
 
@@ -548,16 +548,16 @@ Tools for datasets. A dataset is the data source of a chart: a physical BI table
 
 **Parameters.**
 - `datasetName`: string, required. The name must be unique in this Bitrix24.
-- `sql`: string, required. A single SELECT for the BI database on Trino. Write table names as `\"bitrix24\".\"TABLE_NAME\"`.
+- `sql`: string, required. A single SELECT for the BI database on Trino. Write table names as `"bitrix24"."TABLE_NAME"`.
 
 **Result.** `id`, `name` and the saved `sql` of the new dataset.
 
-**Errors.** Same as for `create_virtual_dataset`, except that an empty `sql` replaces an empty `sourceTable`.";
-$MESS["BICONNECTOR_AGENT_GUIDE_REF_MCP_DATASETS_2"] = "## MCP reference: dataset editing and deletion
+**Errors.** Same as for `create_virtual_dataset`, except that an empty `sql` replaces an empty `sourceTable`.';
+$MESS["BICONNECTOR_AGENT_GUIDE_REF_MCP_DATASETS_2"] = '## MCP reference: dataset editing and deletion
 
 ### `update_dataset`
 
-**Purpose.** Changes the SQL, name or column set of a dataset the user owns. The new list replaces the old one completely: columns missing from the list are removed, and charts that use them may break. Read the dataset with `get_dataset` first. Works in two steps with `confirm`.
+**Purpose.** Changes the SQL, name or column set of a dataset the user owns. The new list replaces the old one completely: columns missing from the list are removed, and charts that use them may break. Read the dataset with `get_dataset` first. Works in two steps with `confirm`. Before replacing the SQL or column list, read the configurations of the dependent charts. Preserve names and compatible types for the columns used in metrics, dimensions, axes, and filters, including the date column. If they need to change, agree on the corresponding chart updates.
 
 **Parameters.**
 - `datasetId`: integer from 1, required.
@@ -568,7 +568,7 @@ $MESS["BICONNECTOR_AGENT_GUIDE_REF_MCP_DATASETS_2"] = "## MCP reference: dataset
 
 **Result.** Without confirmation: a preview with `name`, `columns` and `impact`. With confirmation: `{updated: true, id, name, columns}`. If `sql` is supplied, the response also contains the saved `sql`. When `sql` is supplied, the preview also contains `sql`.
 
-**Errors.** BI Builder is not available on the current plan. No BI access permission or no report edit permission. Empty `datasetId` or column list. A column has no name or an unsupported type. The dataset does not exist: \"Dataset with id=… was not found\". The user does not own the dataset: \"You can modify or delete only datasets you own.\" BI did not respond: \"The BI request could not be completed right now\". Invalid SQL, incompatible chart dependencies, a taken or overlong name, unconfirmed saving or restoration cause refusal; see details below.
+**Errors.** BI Builder is not available on the current plan. No BI access permission or no report edit permission. Empty `datasetId` or column list. A column has no name or an unsupported type. The dataset does not exist: "Dataset with id=… was not found". The user does not own the dataset: "You can modify or delete only datasets you own." BI did not respond: "The BI request could not be completed right now". Invalid SQL, incompatible chart dependencies, a taken or overlong name, unconfirmed saving or restoration cause refusal; see details below.
 
 The service saves and verifies `sql` first, then `datasetName`, then supplied `columns` replaces the entire column set after SQL refresh. Omit `columns` when only changing the query. Dataset names allow at most 250 characters. Column names are trimmed on update and must be nonempty; identifier restrictions for creation from a table do not apply here. When `sql` or `datasetName` changes, a successful response contains the saved name and columns and, when `sql` is supplied, the saved query. When only `columns` changes, the response lists the requested set; existing columns keep their types. Read the dataset again to verify the actual types and letter case of names. If BI does not support saving SQL or the name, the operation refuses and verifies restoration. After a write error or an unknown outcome, read the dataset first: restoration is unconfirmed without a successful read. There is no automatic protection against concurrent changes.
 
@@ -588,7 +588,7 @@ For REST: `INVALID_ARGUMENT` means an invalid SELECT, SQL or renaming a physical
 
 **Result.** Without confirmation: a preview with `name` and `impact`. With confirmation: `{deleted: true, id, name}`. If the dataset is already deleted: `deleted: true` and `already_deleted: true`.
 
-**Errors.** BI Builder is not available on the current plan. No BI access permission or no report edit permission. The user does not own the dataset. The limit of irreversible operations is exceeded: \"Destructive limit exceeded\". BI did not respond: \"The BI request could not be completed right now\".";
+**Errors.** BI Builder is not available on the current plan. No BI access permission or no report edit permission. The user does not own the dataset. The limit of irreversible operations is exceeded: "Destructive limit exceeded". BI did not respond: "The BI request could not be completed right now".';
 $MESS['BICONNECTOR_AGENT_GUIDE_REF_MCP_DATASETS_TITLE'] = 'MCP reference: datasets';
 $MESS['BICONNECTOR_AGENT_GUIDE_REF_MCP_TABLES_1'] = '## MCP reference: `bi_tables` tool set
 
@@ -617,11 +617,11 @@ Tools for BI tables and SQL queries. All three tools require report edit permiss
 
 **Result.** `tableName`, `schema` and `columns`: a list of `{name, type, nullable}`.
 
-**Errors.** No report edit permission. Empty `tableName`. BI did not respond: "The BI request could not be completed right now".
+**Errors.** No report edit permission. Empty `tableName`. BI did not respond: "The BI request could not be completed right now". If BI confirms the table is missing, the error names the requested table as unavailable in BI. If BI cannot distinguish a missing table from restricted access, the error gives both possibilities.
 
 ### `execute_sql`
 
-**Purpose.** Runs a read-only SELECT query on the BI database through SQL Lab and returns the rows. Use it for one-off questions about the data when you don\'t need a dataset or chart. First, look up tables and columns with `list_bi_tables` and `get_bi_table_schema`.
+**Purpose.** Runs a read-only SELECT query on the BI database through SQL Lab and returns the rows. Use it for one-off questions about the data when you don\'t need a dataset or chart. First, look up tables and columns with `list_bi_tables` and `get_bi_table_schema`. Use an explicit period for every source read, including CTEs, subqueries, and UNION branches. See `skill-data`.
 
 **Parameters.**
 - `sql`: string, required. A single SELECT for the BI database on Trino, up to 50000 characters. Write table names as `"bitrix24"."TABLE_NAME"`.
@@ -631,10 +631,10 @@ Tools for BI tables and SQL queries. All three tools require report edit permiss
 
 **Errors.** No report edit permission. Empty or too long `sql`. No BI user to run the query. An SQL Lab error, such as a syntax error, a timeout or no access to a table, comes with the reason text: fix the query and try again.';
 $MESS['BICONNECTOR_AGENT_GUIDE_REF_MCP_TABLES_TITLE'] = 'MCP reference: BI tables and SQL';
-$MESS['BICONNECTOR_AGENT_GUIDE_REF_PLACEMENT_1'] = '## Dashboard groups and visibility scopes
+$MESS['BICONNECTOR_AGENT_GUIDE_REF_PLACEMENT_1'] = '## Dashboard groups and scopes
 
 ### `get_dashboard_placement`
-**Purpose.** Read a dashboard\'s groups and visibility scopes as the current user.
+**Purpose.** Read a dashboard\'s groups and scopes as the current user.
 **Parameters.** Required `dashboardId` is a positive dashboard ID. Optional `contextGroupId` is a positive context ID; it does not change the dashboard view permission check when reading placement.
 **Result.** `dashboardId`, `groups: [{id, name, type}]`, `scopes: [{code, name}]`. Only groups and scopes accessible to the user are returned. A hidden link missing from the response does not grant permission to remove it.
 **Errors.** `NOT_FOUND`, `ACCESS_DENIED`, `INVALID_ARGUMENT`, `FEATURE_DISABLED`, `BI_UNAVAILABLE`, `RATE_LIMIT_EXCEEDED`.
@@ -646,7 +646,7 @@ $MESS['BICONNECTOR_AGENT_GUIDE_REF_PLACEMENT_1'] = '## Dashboard groups and visi
 **Errors.** `NOT_FOUND`, `ACCESS_DENIED`, `INVALID_ARGUMENT`, `FEATURE_DISABLED`, `BI_UNAVAILABLE`, `RATE_LIMIT_EXCEEDED`.
 
 ### `set_dashboard_placement`
-**Purpose.** Change groups or visibility scopes using the same permissions as the UI. This tool does not create or publish a dashboard.
+**Purpose.** Change groups or scopes using the same permissions as the UI. This tool does not create or publish a dashboard.
 **Parameters.** Required `dashboardId`. Provide at least one change:
 - `groupIds: [id, ...]` sets the complete selected group set;
 - `membership: {groupId, action: "add" | "remove"}` changes one link. It cannot be combined with `groupIds`;
@@ -656,10 +656,12 @@ Optional `confirm` is boolean. Omitting a change field preserves its previous st
 **Result.** With `confirm: false` or without `confirm`, the tool returns `requiresConfirmation: true`, `action`, `id`, a safe `diff` and `confirmHint`; nothing is written. Show the user the plan and ask for confirmation. After approval, repeat the command with `confirm: true`: permissions and state are checked again. Success returns the actual accessible groups and scopes with `dashboardId` and `changed`. Without view permission, or if reading after saving is unavailable, only `dashboardId` and the confirmed `changed` are returned. Reapplying an applicable explicit set returns `changed: false`. Repeating removal of a link that is already absent is refused with `DOMAIN_RULE`.
 **Errors.** The read errors above and `DOMAIN_RULE` with a safe proposal. If a group change requires a scope decision, inspect the proposal and choose `scopeSelection`; do not repeat the command blindly. The server preserves existing hidden links. In `explicit` mode, a required scope of a remaining group cannot be removed; do not guess a hidden new code and pass it explicitly — use `groups` mode. Obsolete scopes are cleaned up only on an explicit write. URL parameter values do not change.
 
-### Goal: “Create a dashboard and show it in CRM”
+### Goal: "Create a dashboard and show it in CRM"
+Get approval before calling the creation tool.
+
 Create the dashboard with the usual tool and keep its ID. Read its placement and options. Find an available group and CRM scope in the returned catalog; do not guess an ID or code. Prepare the change with `set_dashboard_placement`, show the plan, then apply it after confirmation. Adding requires dashboard view permission and availability under the plan; removing an existing link and setting explicit scopes from a group may be allowed without dashboard view permission. General BI access, the license and group permissions are checked through the native rules. The agent has no more access than the user. Publishing, renaming, deleting and creating without an explicitly selected group retain their existing behavior.
 ';
-$MESS['BICONNECTOR_AGENT_GUIDE_REF_PLACEMENT_2'] = '## Dashboard groups and visibility scopes
+$MESS['BICONNECTOR_AGENT_GUIDE_REF_PLACEMENT_2'] = '## Dashboard groups and scopes
 
 ### `biconnector.builder.dashboard.placement.get`
 **Purpose.** Read a dashboard\'s placement as the calling user.
@@ -686,21 +688,21 @@ An omitted change field is preserved exactly. An empty array explicitly clears t
 
 Permissions match the UI: the dashboard form checks permission to edit CUSTOM or modify the settings of a legacy type; the group context checks section management and group view permission. Adding also requires dashboard view permission and plan availability; removing an existing link and setting explicit scopes from a group do not require additional dashboard view permission. Existing hidden links are preserved. In `explicit` mode, required scopes of linked groups cannot be removed; new hidden codes cannot be passed explicitly, so use `mode: "groups"` for derived scopes. Obsolete scopes are cleaned up on explicit writes; URL parameter values are preserved. For the CRM goal, get options first, then use an available group and scope from the response. Existing create, rename, publish and delete methods are unchanged.
 ';
-$MESS['BICONNECTOR_AGENT_GUIDE_REF_PLACEMENT_TITLE'] = 'Dashboard groups and visibility scopes';
-$MESS["BICONNECTOR_AGENT_GUIDE_REF_REST_CATALOG_1"] = "## REST reference: `catalog` resource
+$MESS['BICONNECTOR_AGENT_GUIDE_REF_PLACEMENT_TITLE'] = 'Dashboard groups and scopes';
+$MESS["BICONNECTOR_AGENT_GUIDE_REF_REST_CATALOG_1"] = '## REST reference: `catalog` resource
 
 The general rules for responses and error codes are described at the beginning of the `ref-rest-dashboard` section.
 
 ### `biconnector.builder.catalog.get`
 
-**Purpose.** Lists the `biconnector.builder.*` methods with the error codes of each method. `parameters` is a standalone JSON Schema of the arguments for each method; resolve local `\$ref` inside that object. Check `required`, `additionalProperties` and `x-domain-rule`. `error_codes` lists codes; the method reference describes their conditions. REST writes immediately and does not accept the MCP parameter `confirm`. The method describes the API, not the account data, so it requires neither BI Builder nor user permissions. Methods of a feature that is disabled for the user are not listed. The schema defines structural constraints and `x-domain-rule`; the guide describes additional runtime checks. For example, the operation enforces the 250-character name limit on update, but the schema has no `maxLength`.
+**Purpose.** Lists the `biconnector.builder.*` methods with the error codes of each method. `parameters` is a standalone JSON Schema of the arguments for each method; resolve local `$ref` inside that object. Check `required`, `additionalProperties` and `x-domain-rule`. `error_codes` lists codes; the method reference describes their conditions. REST writes immediately and does not accept the MCP parameter `confirm`. The method describes the API, not the account data, so it requires neither BI Builder nor user permissions. Methods of a feature that is disabled for the user are not listed. The schema defines structural constraints and `x-domain-rule`; the guide describes additional runtime checks. For example, the operation enforces the 250-character name limit on update, but the schema has no `maxLength`. The catalog describes the portal API. An external client may block individual publishing, placement, or SQL calls. Check availability on the current connection. If the client blocks a call, do not retry it. Offer the action in the BI Builder interface or another route you have verified is available.
 
 **Parameters.** None.
 
-**Result.** `methods`: a list of `{method, error_codes, parameters}` sorted by method name. Field methods and `biconnector.builder.catalog.get` itself are not listed.
+**Result.** `methods`: a list of `{method, error_codes, parameters}` sorted by method name. Field methods and `biconnector.builder.catalog.get` itself are not listed. `scope: portal_rest` and `clientRestrictionsApplied: false` indicate that the catalog describes the portal\'s direct REST API without applying external client restrictions. Check your client\'s method list for callable methods.
 
 **Errors.**
-- `RATE_LIMIT_EXCEEDED` (429): the call limit is exceeded. Try again later.";
+- `RATE_LIMIT_EXCEEDED` (429): the call limit is exceeded. Try again later.';
 $MESS['BICONNECTOR_AGENT_GUIDE_REF_REST_CATALOG_TITLE'] = 'REST reference: method catalog';
 $MESS['BICONNECTOR_AGENT_GUIDE_REF_REST_CHART_1'] = '## REST reference: `chart` resource
 
@@ -738,7 +740,7 @@ General rules for responses and error codes are described at the beginning of th
 - `datasetId`: positive integer, required. An `id` from `biconnector.builder.dataset.list`.
 - `vizType`: required. One of `bar`, `line`, `scatter`, `pie`, `table` or `big_number`.
 - `temporalColumn`: string, required. The date column that the report date filter applies to.
-- `metrics`, `dimensions`, `xAxis`, `filters`, `rowLimit`, `sortBy`, `sortDirection`, `xAxisTitle`, `yAxisTitle`, `showLegend`, `legendPosition`, `numberFormat`: same as for `create_chart`.
+- `metrics`, `dimensions`, `xAxis`, `filters`, `rowLimit`, `sortBy`, `sortDirection`, `xAxisTitle`, `yAxisTitle`, `showLegend`, `legendPosition`, `numberFormat`: same as for `create_chart`. The X axis can use a category. Set the date column separately in `temporalColumn`.
 - `description`: string, empty by default. Chart description.
 
 **Result.** `id`, `name`, `viz_type`, `dataset_id` of the new chart.
@@ -792,35 +794,35 @@ Pass at least one of `name` and `description`.
 **Parameters.**
 - `dashboardId`: integer, minimum 1, required.
 - `chartIds`: list of 1 to 5 integer chart `id` values from `biconnector.builder.dashboard.get`, required.
-- `appliedFilters`: same as in `biconnector.builder.dashboard.get`, empty by default. If the user did not specify a period, do not pass `period`: the server applies the dashboard\'s default period.
+- `appliedFilters`: same as in `biconnector.builder.dashboard.get`, empty by default. Pass an explicit `period` of up to 366 days. If the user did not specify dates, choose a short range as described in `skill-data`.
 - `urlParams`: same as in `biconnector.builder.dashboard.get`. For a dashboard with parameters, pass them explicitly.
 - `rowLimit`: integer from 1 to 300, default 20. Rows per chart.
 - `offset`: integer, minimum 0, default 0. To get the next page, increase it by `rowLimit` while `has_more: true`.
 - `sortBy`: string up to 255 characters, empty by default. The column to sort by before the rows are truncated. If empty, the server order is kept.
 - `sortOrder`: `asc` or `desc`, default `desc`.
 
-**Result.** `applied_filters`, `dashboard`, `charts`, `filter_coverage` and sometimes `missing_chart_ids`. The fields are described for `get_chart_data` in the `ref-mcp-dashboards` section.
+**Result.** `applied_filters`, `dashboard`, `charts`, `filter_coverage` and sometimes `missing_chart_ids`. The fields are described for `get_chart_data` in the `ref-mcp-dashboards` section. For a `table` chart, compare the returned `columns` with the requested `dimensions`. If the columns differ, explain the discrepancy and report the result as incomplete.
 
 **Errors.** `NOT_FOUND` (the dashboard does not exist), `ACCESS_DENIED`, `FEATURE_DISABLED`, `BI_UNAVAILABLE`, `INVALID_ARGUMENT` (empty `chartIds`, more than 5 charts, an `id` less than 1, none of the charts were found, plus the same reasons as for `biconnector.builder.dashboard.get`), `DOMAIN_RULE`, `RATE_LIMIT_EXCEEDED`.';
 $MESS['BICONNECTOR_AGENT_GUIDE_REF_REST_CHART_TITLE'] = 'REST reference: charts';
-$MESS['BICONNECTOR_AGENT_GUIDE_REF_REST_DASHBOARD_1'] = '## REST reference: `dashboard` resource
+$MESS["BICONNECTOR_AGENT_GUIDE_REF_REST_DASHBOARD_1"] = '## REST reference: `dashboard` resource
 
-Call REST `biconnector.builder.*` methods as a webhook or OAuth application user with the `biconnector` scope. A successful response has data in `result`. A refusal has `error` with `code`, `message` and sometimes `data`. REST rejects arguments with invalid types or ranges before calling the method. If BI Builder methods are disabled for the user, the method responds as nonexistent.
+Call REST `biconnector.builder.*` methods as a webhook or OAuth application user with the `biconnector` scope. A successful response has data in `result`. A refusal has `error` with `code`, `message` and sometimes `data`. REST rejects arguments with invalid types or ranges before calling the method. If BI Builder methods are disabled for the user, the method responds as if it does not exist.
 
-REST methods have no confirmation step: a write call changes data immediately. Get explicit user approval before changing or deleting data; the exception is the `biconnector.builder.dashboard.layout.apply` batch, which requires no approval.
+A normal REST write changes data immediately. This includes `biconnector.builder.dashboard.layout.apply` when called without preview. Get explicit user approval for the proposed work before creating, copying, editing, deleting, publishing, or unpublishing.
 
-General layout rules and 15 operations: `start`. layout.get has Read quota, layout.apply has Write quota, including dryRun; feature/BI/access and quota checks remain. With `BuilderAgentSkill` disabled, new MCP calls are absent from the list/agent tool index, and new REST calls return 404 before quota; REST also requires `BuilderRest`.
+See `start` for the layout and its 15 operations. layout.get uses the Read quota; layout.apply uses Write, including dryRun. Without `BuilderAgentSkill`, MCP layout calls are hidden and REST returns 404 before quota checks. REST requires `BuilderRest`.
 
 Error codes:
 - `ACCESS_DENIED` (403): administrator disabled the BI tool; no BI access, object or action permission; Market subscription expired; dashboard unavailable on the plan.
 - `FEATURE_DISABLED` (403): plan does not include BI Builder. Retrying will not help.
-- `NOT_FOUND` (404): object does not exist, dashboard or dataset.
+- `NOT_FOUND` (404): object does not exist: dashboard or dataset.
 - `NOT_CUSTOM` (409): built-in or Market dashboard. Only dashboards created in Bitrix24 can be edited.
 - `PUBLISHED_REPORT` (409): published dashboard; only drafts can be edited. Create a copy with `biconnector.builder.dashboard.copy` and edit it.
-- `BI_UNAVAILABLE` (409): portal not linked to BI yet, BI or dashboard is preparing, dashboard temporarily unavailable or BI did not respond. Read the cause: if the connection or query needs fixing, retrying without a fix will not help. After an unknown write outcome, read the state first.
+- `BI_UNAVAILABLE` (409): Bitrix24 not linked to BI yet, BI or dashboard is preparing, dashboard temporarily unavailable or BI did not respond. Read the reason: if the connection or query needs fixing, retrying without a fix will not help. After an unknown write outcome, read the state first.
 - `INVALID_ARGUMENT` (400): invalid argument; text gives the reason.
 - `DOMAIN_RULE` (400): BI or BI Builder refused the request; text gives the reason.
-- `DESTRUCTIVE_BUDGET_EXCEEDED` (429): irreversible operation limit exceeded: at most 10 distinct objects per minute. Repeating the same object does not consume the limit. Wait `retryAfter` seconds and repeat the same call, without reporting a failure to the user.
+- `DESTRUCTIVE_BUDGET_EXCEEDED` (429): irreversible operation limit exceeded: at most 10 distinct objects per minute. A retry for the same object does not count toward the limit. Wait `retryAfter` seconds and retry the same call, without reporting the refusal to the user.
 - `RATE_LIMIT_EXCEEDED` (429): call limit exceeded. Retry later.
 
 ### `biconnector.builder.dashboard.list`
@@ -837,14 +839,14 @@ Error codes:
 
 ### `biconnector.builder.dashboard.get`
 
-**Purpose.** Dashboard structure: charts with aggregates and filters, without data rows. Response as in `get_dashboard_meta`.
+**Purpose.** Reads dashboard structure, aggregates and filters without data rows. Response as in `get_dashboard_meta`. Set an explicit period from the first call as in `start`.
 
 **Parameters.**
 - `dashboardId`: required integer ≥1.
-- `appliedFilters`: list of `{name, value}`; `name` is a string, `value` an object or array. Period: `{"name": "period", "value": {"from": "YYYY-MM-DD", "to": "YYYY-MM-DD"}}`.
+- `appliedFilters`: list of `{name, value}`; `name` is a string, `value` an object or array. Period: `{"name": "period", "value": {"from": "YYYY-MM-DD", "to": "YYYY-MM-DD"}}`. See `start` for the period rule.
 - `urlParams`: object containing dashboard parameter values.
 
-**Result.** `dashboard`, `caller_filters`, `charts`, `available_filters` and sometimes `meta` and `filter_coverage`; fields described in `get_dashboard_meta` under `ref-mcp-dashboards`.
+**Result.** `dashboard`, `caller_filters`, `charts`, `available_filters` and sometimes `meta` and `filter_coverage`; fields described in `get_dashboard_meta` under `ref-mcp-dashboards`. `available_filters[].chartIds` describes the UI scope when it is known.
 
 **Errors.** `NOT_FOUND`, `ACCESS_DENIED`, `FEATURE_DISABLED`, `BI_UNAVAILABLE`, `INVALID_ARGUMENT`: malformed `appliedFilters`, unknown filter, invalid period, missing/invalid dashboard parameter value; `DOMAIN_RULE`, `RATE_LIMIT_EXCEEDED`.
 
@@ -857,7 +859,7 @@ Error codes:
 - `filterColumn`: required string. Column from `available_filters[].column`.
 - `search`: string ≤200 characters, empty by default.
 - `limit`: integer 1..50, default 20.
-- `appliedFilters`: as in `biconnector.builder.dashboard.get`.
+- `appliedFilters`: as in `biconnector.builder.dashboard.get`. See `start` for the period rule.
 - `urlParams`: as in `biconnector.builder.dashboard.get`.
 
 **Result.** `column`, `values_for_display`, `values_for_filter`, `has_more`. Pass values from `values_for_filter` to filters.
@@ -886,85 +888,106 @@ Error codes:
 **Result.** `id`, `published`, `version`, `layout`, `warnings`; nested fields and limits: `start`; REST envelope: start of this section.
 
 **Errors.** `NOT_FOUND`, `ACCESS_DENIED`, `INVALID_ARGUMENT`: `dashboardId` is not an integer greater than 0; `DOMAIN_RULE`: broken source/no layout despite existing charts or limit exceeded, `data: {rule, problems, limit, value}` depending on the reason; `FEATURE_DISABLED`, `BI_UNAVAILABLE`, `RATE_LIMIT_EXCEEDED`. Existing structural problems: `warnings`.';
-$MESS["BICONNECTOR_AGENT_GUIDE_REF_REST_DASHBOARD_2"] = "## REST reference: editing dashboards
+$MESS["BICONNECTOR_AGENT_GUIDE_REF_REST_DASHBOARD_2"] = '## REST reference: editing dashboards
 
-REST: metadata, content and deletion are restricted to custom drafts. MCP refuses metadata and content edits on published dashboards but allows confirmed deletion. Edit a copy: `biconnector.builder.dashboard.copy`.
+REST: metadata, content and deletion are available only for your own drafts. MCP: the metadata and content of a published dashboard cannot be edited, but confirmed deletion is allowed. Edit a copy instead: `biconnector.builder.dashboard.copy`.
 
 ### `biconnector.builder.dashboard.add`
 
-**Purpose.** Creates an empty draft dashboard. Response as in `create_dashboard`. Add charts and filters with `biconnector.builder.dashboard.content.set`.
+**Purpose.** Creates an empty draft. Response as in `create_dashboard`. Charts/filters: `biconnector.builder.dashboard.content.set`.
 
 **Parameters.**
-- `name`: required string, 1..128 characters. Dashboard name.
-- `description`: optional string up to 2000 characters. Description of a new dashboard, as in the \"About the report\" form; also returned in the response. With `reused: true`, the existing description stays unchanged.
+- `name`: required string, 1 to 128 characters. Dashboard title.
+- `description`: optional string up to 2000 characters. Only for a new dashboard; the same as in the "General" form of the dashboard, returned in the response. With `reused: true`, the previous description is kept.
 
-**Result.** `id`, `name`, `published: false` for a new dashboard. If the user already has a custom dashboard with this name, returns it with `reused: true` without creating another; `published` reflects the existing dashboard's current status. First completes BI creation for a dashboard left unfinished by an earlier call.
+**Result.** New dashboard: `id`, `name`, `published: false`. If you already have your own dashboard with the same title: `reused: true`, no duplicate is created; `published` is its current status. The method first finishes setting up in BI any dashboard that a previous call left incomplete.
 
-**Errors.** `ACCESS_DENIED`: no BI access/dashboard edit permission, no dashboard groups the user can edit; `FEATURE_DISABLED`, `BI_UNAVAILABLE`, `INVALID_ARGUMENT`: empty `name`; `RATE_LIMIT_EXCEEDED`.
+**Errors.** `ACCESS_DENIED`: no BI access permission or dashboard edit permission, or no dashboard groups the user can edit; `FEATURE_DISABLED`, `BI_UNAVAILABLE`, `INVALID_ARGUMENT`: empty `name`; `RATE_LIMIT_EXCEEDED`.
 
 ### `biconnector.builder.dashboard.update`
 
-**Purpose.** Renames a draft dashboard or changes its description. Preserves charts, filters and publication. Response as in confirmed `update_dashboard_metadata`.
+**Purpose.** Renames a draft dashboard or changes its description. Does not change charts, filters or publication. Response as in `update_dashboard_metadata` with confirmation.
 
 **Parameters.**
 - `dashboardId`: required integer ≥1.
-- `name`: optional string, 1..128 characters. New name.
-- `description`: optional string up to 2000 characters. New description, as in the \"About the report\" form; an empty string clears it. At least one of `name` and `description` is required, otherwise `INVALID_ARGUMENT` \"Nothing to update\". A changed description is in the response; `biconnector.builder.dashboard.get` returns a nonempty description in `dashboard.description`.
+- `name`: optional string, 1 to 128 characters. New title.
+- `description`: optional string up to 2000 characters. New description, as in the "General" form of the dashboard; an empty string clears it. At least one of `name` and `description` is required, otherwise `INVALID_ARGUMENT` "Nothing to update". The changed description is returned in the response; `biconnector.builder.dashboard.get` returns a non-empty description in `dashboard.description`.
 
 **Result.** `id`, `name`, `published`.
 
-**Errors.** `NOT_FOUND`, `ACCESS_DENIED`: no dashboard edit permission; `NOT_CUSTOM`, `PUBLISHED_REPORT`, `FEATURE_DISABLED`, `BI_UNAVAILABLE`, `INVALID_ARGUMENT`: empty `name`; `RATE_LIMIT_EXCEEDED`.
+**Errors.** `NOT_FOUND`, `ACCESS_DENIED`: no permission to edit the dashboard; `NOT_CUSTOM`, `PUBLISHED_REPORT`, `FEATURE_DISABLED`, `BI_UNAVAILABLE`, `INVALID_ARGUMENT`: empty `name`; `RATE_LIMIT_EXCEEDED`.
 
 ### `biconnector.builder.dashboard.content.set`
 
-**Purpose.** Replaces a draft's chart layout, filters or both. This is a full replacement, not an append: always supply the full list. Preserves name and publication. Response as in confirmed `set_dashboard_content`.
+**Purpose.** Replaces the chart layout, the filters or both in a draft dashboard. The replacement is complete: pass the whole list every time. Does not change the title or publication. Response as in `set_dashboard_content` with confirmation.
 
 **Parameters.**
 - `dashboardId`: required integer ≥1.
-- `charts`: full dashboard chart list, up to 50 items. Item as in `set_dashboard_content`: `chartId`, `width`, `height`, `sliceName`.
-- `filters`: full filter list, up to 20 items. Item as in `set_dashboard_content`: `name`, `filterType`, `datasetId`, `column`, `chartIds`, `defaultValue`.
+- `charts`: the whole list of dashboard charts, up to 50 items. Item as in `set_dashboard_content`: `chartId`, `width`, `height`, `sliceName`.
+- `filters`: the whole list of filters, up to 20 items. Item as in `set_dashboard_content`: `name`, `filterType`, `datasetId`, `column`, `chartIds`, `defaultValue`.
 
-Supply at least one of `charts` and `filters`; both must be lists, not objects. The dashboard must always have a `time_range` filter with nonempty `defaultValue`. For the first charts, supply `charts` and `filters` together. To rename a dashboard, call `biconnector.builder.dashboard.update`.
+Pass at least one of `charts` and `filters`; both are lists, not objects. The dashboard must always have a `time_range` filter with a non-empty `defaultValue`. When you add the first charts, pass `charts` and `filters` together. To rename the dashboard, call `biconnector.builder.dashboard.update`.
 
-**Result.** `id`, `name`, `published`, `charts_count` and `filters_count`: supplied chart/filter counts or `null` for an omitted part.
+**Result.** `id`, `name`, `published`, `charts_count` and `filters_count`: the number of charts and filters passed, or `null` if that part was not passed.
 
-**Errors.** `NOT_FOUND`, `ACCESS_DENIED`, `NOT_CUSTOM`, `PUBLISHED_REPORT`, `FEATURE_DISABLED`, `BI_UNAVAILABLE`, `INVALID_ARGUMENT`: neither `charts` nor `filters`, a part is an object, more than 50 charts or 20 filters, missing `time_range`, invalid item: text identifies item number and reason; `RATE_LIMIT_EXCEEDED`.
+**Errors.** `NOT_FOUND`, `ACCESS_DENIED`, `NOT_CUSTOM`, `PUBLISHED_REPORT`, `FEATURE_DISABLED`, `BI_UNAVAILABLE`, `INVALID_ARGUMENT`: neither `charts` nor `filters` passed, a part passed as an object, more than 50 charts or 20 filters, no `time_range` filter, invalid item (the text gives the item number and the reason); `RATE_LIMIT_EXCEEDED`.
 
 ### `biconnector.builder.dashboard.copy`
 
-**Purpose.** Copies a dashboard the user can open into a new draft. The copy gets the source's tags, scopes, dashboard parameters and groups. Source permissions transfer only for the user's roles, as when copying in the interface.
+**Purpose.** Copies a dashboard the user can open into a new draft. The copy gets the tags, scopes, parameters and groups of the source dashboard. Permissions of the source dashboard are carried over to the copy only for the user\'s roles, as when copying in the interface.
 
-A dashboard copy shares its charts with the original: `dashboard.copy` does not duplicate charts. Changing the data, configuration or appearance of a shared chart changes it in every dashboard. To change charts only in the copied dashboard, first create separate charts and replace the shared ones with `dashboard.content.set` or the layout. Do not modify shared charts before replacing them.
+The copy uses the same charts as the original: `dashboard.copy` does not copy them, and any edit to a shared chart changes it in all dashboards. To change only the copy, first replace the shared charts with separate ones via `dashboard.content.set` or the layout; do not change the shared charts until they are replaced.
 
 **Parameters.**
 - `dashboardId`: required integer ≥1.
 
-**Result.** The copy's `id`, `name`, `published: false`. Its name is generated as when copying in the interface.
+**Result.** `id`, `name`, `published: false` of the copy. The copy title is built the same way as when copying in the interface.
 
-**Errors.** `NOT_FOUND`: missing dashboard or user cannot open it; `ACCESS_DENIED`: no copy permission; `FEATURE_DISABLED`, `BI_UNAVAILABLE`: dashboard not yet linked to BI or BI did not respond; `INVALID_ARGUMENT`, `RATE_LIMIT_EXCEEDED`.
+**Errors.** `NOT_FOUND`: the dashboard does not exist or the user cannot open it; `ACCESS_DENIED`: no permission to copy the dashboard; `FEATURE_DISABLED`, `BI_UNAVAILABLE`: the dashboard is not linked to BI yet or BI did not respond; `INVALID_ARGUMENT`; `RATE_LIMIT_EXCEEDED`.
 
 ### `biconnector.builder.dashboard.delete`
 
-**Purpose.** Permanently deletes a custom portal draft dashboard. Charts remain. The user deletes published dashboards in the BI Builder interface. Response as in confirmed `delete_dashboard`.
+**Purpose.** Permanently deletes a draft dashboard created in this Bitrix24. The dashboard charts are kept. A published dashboard can be deleted only by a user in the BI Builder interface. Response as in `delete_dashboard` with confirmation.
 
 **Parameters.**
 - `dashboardId`: required integer ≥1.
 
-**Result.** `{deleted: true, id, name}`. Already deleted: `deleted: true` and `already_deleted: true`.
+**Result.** `{deleted: true, id, name}`. If the dashboard is already deleted: `deleted: true` and `already_deleted: true`.
 
-**Errors.** `ACCESS_DENIED`: no dashboard delete permission; `FEATURE_DISABLED`, `NOT_CUSTOM`, `PUBLISHED_REPORT`: dashboard is published; `BI_UNAVAILABLE`, `DOMAIN_RULE`: dashboard has copies, `data` contains `reason: \"has_copies\"`, delete the copies first; `DESTRUCTIVE_BUDGET_EXCEEDED`: `data` contains `retryAfter`, seconds to wait; `INVALID_ARGUMENT`, `RATE_LIMIT_EXCEEDED`.
+**Errors.** `ACCESS_DENIED`: no permission to delete the dashboard; `FEATURE_DISABLED`, `NOT_CUSTOM`, `PUBLISHED_REPORT`: the dashboard is published; `BI_UNAVAILABLE`, `DOMAIN_RULE`: the dashboard has copies, `data` contains `reason: "has_copies"`, delete the copies first; `DESTRUCTIVE_BUDGET_EXCEEDED`: `data` contains `retryAfter`, the number of seconds to wait before retrying; `INVALID_ARGUMENT`; `RATE_LIMIT_EXCEEDED`.
 
 ### `biconnector.builder.dashboard.layout.apply`
 
-**Purpose.** Atomic batch of the 15 layout operations from `start`, without user approval. `dryRun` predicts without writing and allows published dashboards.
+**Purpose.** An atomic batch of 15 layout operations from `start`. Get approval for the batch before writing. `dryRun` previews without writing and also works for published dashboards.
 
-**Parameters.** `dashboardId`: required integer ≥1; `operations`: required list of 1..50, ≤10 additions; `version`: string, required for writing; `dryRun`: boolean, default false. Schema, selectors and defaults: `start`.
+**Parameters.** `dashboardId`: required integer ≥1; `operations`: required list of 1..50 items, at most 10 additions; `version`: string, required for writing; `dryRun`: boolean, false by default. Schema, selectors and defaults: `start`.
 
-**Result.** `id`, `published`, `version`, `layout`, `warnings`, `dryRun`, `changed`, `baseVersion`, `summary`; nested fields: `start`. After writing, the result version matches the next read; dryRun leaves the stored version unchanged.
+**Result.** `id`, `published`, `version`, `layout`, `warnings`, `dryRun`, `changed`, `baseVersion`, `summary`; nested fields: `start`. After a write, the result version matches the next read; dryRun leaves the saved version unchanged.
 
-**Errors.** `NOT_FOUND`, `ACCESS_DENIED`, `NOT_CUSTOM`, `PUBLISHED_REPORT`: only when writing; create a draft through `biconnector.builder.dashboard.copy`; `INVALID_ARGUMENT` (400): operation `data: {index, operation, reason}`; missing version/no change without operation: `validation[]` with a message, no `data.reason`; `VERSION_CONFLICT` (409): `data: {reason, version}`, `stale`/`busy`: reread; `DOMAIN_RULE`: `data: {rule, problems, limit, value}` depending on the reason; `FEATURE_DISABLED`, `BI_UNAVAILABLE`: `reason: write_unknown`: reread first, write outcome unknown; `RATE_LIMIT_EXCEEDED` with `retryAfter`. All conditions and atomicity: `start`.";
+**Errors.** `NOT_FOUND`, `ACCESS_DENIED`, `NOT_CUSTOM`, `PUBLISHED_REPORT`: only when writing, create a draft with `biconnector.builder.dashboard.copy`; `INVALID_ARGUMENT` (400): `data: {index, operation, reason}` for an operation; missing version or no changes, not tied to an operation: `validation[]` with a message, without `data.reason`; `VERSION_CONFLICT` (409): `data: {reason, version}`, `stale`/`busy`: read the layout again; `DOMAIN_RULE`: `data: {rule, problems, limit, value}` depending on the reason; `FEATURE_DISABLED`, `BI_UNAVAILABLE`: `reason: write_unknown`: read the layout again first, the write outcome is unknown; `RATE_LIMIT_EXCEEDED` with `retryAfter`. All conditions and atomicity: `start`.';
+$MESS["BICONNECTOR_AGENT_GUIDE_REF_REST_DASHBOARD_3"] = "## REST reference: publishing dashboards
+
+### `biconnector.builder.dashboard.publish`
+
+**Purpose.** Publishes a dashboard created in this Bitrix24, making it available to other users. The response is the same as for a confirmed `publish_dashboard`; calling it again for a published dashboard returns the same response.
+
+**Parameters.** `dashboardId`: required integer ≥1.
+
+**Result.** `id`, `name`, `published: true`.
+
+**Errors.** `NOT_FOUND`, `ACCESS_DENIED` (no permission to edit the dashboard), `NOT_CUSTOM`, `FEATURE_DISABLED`, `BI_UNAVAILABLE`, `INVALID_ARGUMENT`, `DOMAIN_RULE` (the dashboard has no `time_range` filter; add it with `biconnector.builder.dashboard.content.set`), `RATE_LIMIT_EXCEEDED`.
+
+### `biconnector.builder.dashboard.unpublish`
+
+**Purpose.** Returns the dashboard to drafts and permanently revokes all its public links. The response is the same as for a confirmed `unpublish_dashboard`.
+
+**Parameters.** `dashboardId`: required integer ≥1.
+
+**Result.** `id`, `name`, `published: false`.
+
+**Errors.** `NOT_FOUND`, `ACCESS_DENIED`, `NOT_CUSTOM`, `FEATURE_DISABLED`, `BI_UNAVAILABLE`, `INVALID_ARGUMENT`, `DOMAIN_RULE` (unpublishing was only partially completed: the completed steps are in `data.completed`; retry the request), `DESTRUCTIVE_BUDGET_EXCEEDED` (the limit is shared with MCP; `data` contains `retryAfter`), `RATE_LIMIT_EXCEEDED`.";
 $MESS['BICONNECTOR_AGENT_GUIDE_REF_REST_DASHBOARD_TITLE'] = 'REST reference: reports';
-$MESS["BICONNECTOR_AGENT_GUIDE_REF_REST_DATASET_1"] = "## REST reference: `dataset` resource
+$MESS["BICONNECTOR_AGENT_GUIDE_REF_REST_DATASET_1"] = '## REST reference: `dataset` resource
 
 The general rules for responses and error codes are described at the beginning of the `ref-rest-dashboard` section. Read methods check only the BI access permission. Creating a dataset requires the report editing permission, and a user can change or delete only their own dataset.
 
@@ -997,7 +1020,7 @@ The general rules for responses and error codes are described at the beginning o
 
 **Parameters.**
 - `datasetName`: string, required. A name unique within the account.
-- `sql`: string, required. A single SELECT for the BI database on Trino. Reference tables as `\"bitrix24\".\"TABLE_NAME\"`.
+- `sql`: string, required. A single SELECT for the BI database on Trino. Reference tables as `"bitrix24"."TABLE_NAME"`.
 
 **Result.** `id`, `name` and the saved `sql` of the new dataset.
 
@@ -1005,12 +1028,12 @@ The general rules for responses and error codes are described at the beginning o
 
 ### `biconnector.builder.dataset.addfromtable`
 
-**Purpose.** Creates a virtual dataset that selects columns of one BI table. The response is the same as for `create_virtual_dataset`. Find the table with `biconnector.builder.table.list` and its columns with `biconnector.builder.table.schema.get`.
+**Purpose.** Selects columns from one BI table, like `create_virtual_dataset`. Find the table with `biconnector.builder.table.list` and its schema with `biconnector.builder.table.schema.get`. Stop if the table is missing or inaccessible. For BI unavailability, follow the MCP retry rules.
 
 **Parameters.**
 - `datasetName`: string, required. A name unique within the account.
 - `sourceTable`: string, required. A table from `biconnector.builder.table.list`.
-- `columns`: required list of strings naming columns from the table schema. Builder trims surrounding whitespace and drops blank strings; at least one string must remain. An additional BI check requires names matching `^[A-Za-z_][A-Za-z0-9_]*\$`: an invalid name causes refusal; duplicates are removed. This is a runtime rule, not a `pattern` in the catalog schema.
+- `columns`: required list of strings naming columns from the table schema. Builder trims surrounding whitespace and drops blank strings; at least one string must remain. An additional BI check requires names matching `^[A-Za-z_][A-Za-z0-9_]*$`: an invalid name causes refusal; duplicates are removed. This is a runtime rule, not a `pattern` in the catalog schema.
 - `sourceSchema`: string, empty by default. The table schema; empty means the default BI schema.
 
 **Result.** `id`, `name`, `sql`, `source_table`, `source_schema`, `columns` of the new dataset.
@@ -1019,7 +1042,7 @@ The general rules for responses and error codes are described at the beginning o
 
 ### `biconnector.builder.dataset.update`
 
-**Purpose.** Changes the SQL, name or column set of a dataset the user owns. The list replaces the previous one completely: columns missing from the list are removed, and charts based on them may break. Read the dataset with `biconnector.builder.dataset.get` first. The response is the same as for a confirmed `update_dataset`.
+**Purpose.** Changes a dataset the user owns, like a confirmed `update_dataset`. Read `biconnector.builder.dataset.get` and the dependent charts first. If you pass a column list, include compatible column types for their metrics, axes, dimensions, and filters, including the date column.
 
 **Parameters.**
 - `datasetId`: integer from 1, required.
@@ -1031,24 +1054,24 @@ The general rules for responses and error codes are described at the beginning o
 
 **Errors.** `NOT_FOUND` (the dataset does not exist), `ACCESS_DENIED` (including when the user does not own the dataset), `FEATURE_DISABLED`, `BI_UNAVAILABLE`, `INVALID_ARGUMENT` (empty column list, a column without a name or with an unsupported type), `DOMAIN_RULE` (a name conflict or unconfirmed saving of SQL/name), `RATE_LIMIT_EXCEEDED`.
 
-Order: save and verify `sql`, then `datasetName`, then fully replace with supplied `columns`. Omit `columns` when only changing SQL. Names allow up to 250 characters. Column names are trimmed and must be nonempty; the creation regex does not apply. With `sql` or `datasetName`, the response contains the saved name and columns. With only `columns`, it lists the requested set; existing columns keep their types. Verify actual types and letter case by reading. After an error or unknown outcome, read the dataset first: restoration is unconfirmed without reading. There is no concurrency control.
+Writes `sql` first, then `datasetName`, then `columns` if supplied. For SQL only, omit `columns`. Names are up to 250 characters. Column names are trimmed and cannot be empty. The creation regex does not apply. With `sql` or `datasetName`, the response gives the saved name and columns. With `columns` only, it gives the requested set with existing types retained. Read again after an error to verify types, case, and restoration. Concurrent changes are not controlled.
 
 `COUNT(*)` does not require a physical `*` column. `COUNT` of a real field requires that field; `SUM` requires the field to exist and have a numeric type.
 
 The source check for new `sql` before writing and restoration confirmed by reading follow `update_dataset` in `ref-mcp-datasets`.
 
-For REST: `INVALID_ARGUMENT` means an invalid SELECT, SQL or renaming a physical dataset, an overlong name or incompatible chart dependencies; dependency failures set `validation[].field` to `sql`. `DOMAIN_RULE` means a name conflict or BI did not save the requested SQL/name. `FEATURE_DISABLED` also covers an old BI proxy without restore support. `BI_UNAVAILABLE` means a BI failure or unconfirmed restoration. Read the message and `retryAfter`, if present, first; repeating the same write before reading the state is unsafe.
+`INVALID_ARGUMENT`: invalid SELECT, SQL or rename for a physical dataset, a name that is too long, or incompatible chart dependencies (`validation[].field` is `sql`). `DOMAIN_RULE`: name taken or write unverified. `FEATURE_DISABLED`: includes a proxy without restoration support. `BI_UNAVAILABLE`: failure or unverified restoration. Read the reason and `retryAfter` if present. Read the object before retrying a write.
 
 ### `biconnector.builder.dataset.delete`
 
-**Purpose.** Permanently deletes the user's own dataset. Charts based on this dataset will break: delete them or switch them to another dataset beforehand. The response is the same as for a confirmed `delete_dataset`.
+**Purpose.** Permanently deletes the user\'s own dataset. Charts based on this dataset will break: delete them or switch them to another dataset beforehand. The response is the same as for a confirmed `delete_dataset`.
 
 **Parameters.**
 - `datasetId`: integer from 1, required.
 
 **Result.** `{deleted: true, id, name}`. If the dataset is already deleted: `deleted: true` and `already_deleted: true`.
 
-**Errors.** `ACCESS_DENIED` (including when the user does not own the dataset), `FEATURE_DISABLED`, `BI_UNAVAILABLE`, `DESTRUCTIVE_BUDGET_EXCEEDED`, `INVALID_ARGUMENT`, `RATE_LIMIT_EXCEEDED`.";
+**Errors.** `ACCESS_DENIED` (including when the user does not own the dataset), `FEATURE_DISABLED`, `BI_UNAVAILABLE`, `DESTRUCTIVE_BUDGET_EXCEEDED`, `INVALID_ARGUMENT`, `RATE_LIMIT_EXCEEDED`.';
 $MESS['BICONNECTOR_AGENT_GUIDE_REF_REST_DATASET_TITLE'] = 'REST reference: datasets';
 $MESS['BICONNECTOR_AGENT_GUIDE_REF_REST_GUIDE_1'] = '## REST reference: `guide` resource
 
@@ -1071,6 +1094,22 @@ The general response rules and error codes are described at the beginning of the
 - `INVALID_ARGUMENT` (400): `section` is longer than 64 characters.
 - `RATE_LIMIT_EXCEEDED` (429): the call limit is exceeded.';
 $MESS['BICONNECTOR_AGENT_GUIDE_REF_REST_GUIDE_TITLE'] = 'REST reference: guide';
+$MESS["BICONNECTOR_AGENT_GUIDE_REF_REST_SQL_1"] = '## REST reference: `sql` resource
+
+The general rules for responses and error codes are described at the beginning of the `ref-rest-dashboard` section.
+
+### `biconnector.builder.sql.execute`
+
+**Purpose.** Runs one read-only query against the BI database through SQL Lab and returns the rows. The response is the same as for `execute_sql`. Use it for one-off questions about the data without a dataset or a chart. Look up tables and columns with `biconnector.builder.table.list` and `biconnector.builder.table.schema.get`. The method requires the dashboard editing permission and an enabled `SqlLabRest`. Send it as a separate request, not in a `batch`: inside a batch, the Bitrix24 Proactive Filter can distort the query text. Use an explicit period for every source read, including CTEs, subqueries, and UNION branches. See `skill-data`.
+
+**Parameters.**
+- `sql`: required string. One `SELECT` or `WITH … SELECT` for the BI database on Trino, up to 50000 characters. Specify tables as `"bitrix24"."TABLE_NAME"`.
+- `limit`: integer from 1 to 10000, default 1000. The maximum number of rows.
+
+**Result.** `columns` (column names and types), `rows`, `rowCount`, the applied `limit` and `truncated`: `true` means the rows were cut off by the limit, `null` means this is unknown.
+
+**Errors.** `ACCESS_DENIED` (`SqlLabRest` is disabled, no dashboard editing permission, no BI user or the call came neither through a webhook nor through an app; if the query uses a table the user has no permission to access, remove that table), `FEATURE_DISABLED`, `BI_UNAVAILABLE` (`data.reason` is `sql_timeout`: the query ran too long, simplify it or reduce `limit`; or `sql_unavailable`: SQL Lab is unavailable right now, try again later), `INVALID_ARGUMENT` (empty `sql` or longer than 50000 characters, `limit` outside 1..10000, a query that is not read-only or has an error: the text gives the reason, fix the query), `RATE_LIMIT_EXCEEDED` (the SQL Lab limit shared with `biconnector.sqllab.execute`: 10 queries per minute and one at a time per user, 20 and 2 per app or webhook, 30 and 3 per Bitrix24; try again later).';
+$MESS["BICONNECTOR_AGENT_GUIDE_REF_REST_SQL_TITLE"] = "REST reference: SQL query";
 $MESS['BICONNECTOR_AGENT_GUIDE_REF_REST_TABLE_1'] = '## REST reference: `table` resource
 
 The general rules for responses and error codes are described at the beginning of the `ref-rest-dashboard` section. Tables are physical tables of the BI database, the sources of new datasets. Both methods require the report editing permission.
@@ -1098,17 +1137,19 @@ The general rules for responses and error codes are described at the beginning o
 
 **Result.** `tableName`, `schema` and `columns`: a list of `{name, type, nullable}`.
 
-**Errors.** `ACCESS_DENIED` (no report editing permission), `FEATURE_DISABLED`, `BI_UNAVAILABLE` (BI did not respond), `INVALID_ARGUMENT` (empty `tableName`), `RATE_LIMIT_EXCEEDED`.';
+**Errors.** `ACCESS_DENIED`: no report edit permission, or the table was not found or is unavailable to the user. `FEATURE_DISABLED`; `BI_UNAVAILABLE`: BI did not respond; `INVALID_ARGUMENT`: empty `tableName`, or BI confirmed the table is missing and the error names the requested table as unavailable in BI; `RATE_LIMIT_EXCEEDED`.';
 $MESS['BICONNECTOR_AGENT_GUIDE_REF_REST_TABLE_TITLE'] = 'REST reference: BI tables';
 $MESS['BICONNECTOR_AGENT_GUIDE_RULES'] = '## Rules
 
-- Read the guide before you change a report, chart, or dataset for the first time. Start with the `start` section and follow `next`.
-- Change only what the user asks for. Don\'t delete or publish reports unless the user explicitly asks you to.
-- Read the current state of an object before you change it. Rely on the latest response, not on earlier ones.
-- Take report, chart, dataset, and field IDs only from the responses of tools and methods. Never make them up.
+- Read the guide before you change a dashboard, chart, or dataset for the first time. Start with the `start` section and follow `next`.
+- First look for a suitable existing dashboard, including system dashboards, and offer to use it. Read a system dashboard directly. If changes are needed, offer to make a copy.
+- Before the first write, show what will change and which objects the proposed work affects. Get explicit approval before creating, editing, copying, saving a layout, or deleting anything. "I need a lead dashboard" gives you the topic and does not authorize a write.
+- Set an explicit date range before reading data, for example with `get_dashboard_meta`, `biconnector.builder.dashboard.get`, `get_filter_values` or validation queries. In SQL, apply it to each source read within every CTE, subquery, and UNION branch. For a table without a date, use a verified join to a dated entity within the same branch. Stop if there is no verified join. "Without a date" can mean hiding the date from the output while keeping the date range on reads. Reuse structure; `stats` depend on `appliedFilters` and `urlParams`. Do not repeat identical arguments; read fresh data after they change.
+- Read the current state of an object before you change it. Rely on the latest response, not on earlier ones. Change only the objects the user approved.
+- Take dashboard, chart, dataset, and field IDs only from the responses of tools and methods. Never make them up.
 - Name parameters exactly as the method reference does, without synonyms: `dashboardId`, `chartId`, `datasetId`, `tableName`, not `id`, `dashboard_id` or `table_name`; a title is `name`, not `title`; a search string is `search`; the charts of `chart.data.get` are the list `chartIds`. A refusal with `validation[].field` names the parameter to fix.
-- If a call is refused, read the error code and message. Retry only if the refusal says that retrying may help.
-- Tell the user what you did and share the report link if the response contains one.';
+- If a call is refused, read the error code and message. Retry only if the refusal says that retrying may help. After two or three refusals for the same reason, stop trying alternatives and tell the user what is blocking progress.
+- Tell the user what you did and share the dashboard link if the response contains one.';
 $MESS['BICONNECTOR_AGENT_GUIDE_SKILL_CHANGE_1'] = '## Skill: changing an existing report
 
 Use this section for any change to an existing report, chart, filter or dataset. The rules of the `skill-flow` section (period, data, confirmation, acceptance) remain required. The goal is to do only the needed scope and keep the user\'s familiar workflow.
@@ -1206,18 +1247,18 @@ If you can\'t state the contract, don\'t design the chart: fix the meaning of th
 |---|---|---|---|---|
 | What is the current value? | `big_number` | One named measure, an explicit period | A figure without a period; sum mixed up with count; no unit | Compare with a reference SQL query, check an empty period |
 | How does the value change over time? | `line` | A real date column in `xAxis`, one or more comparable measures | Month as text on the axis and alphabetical sorting; too many points | Chronology, period boundaries, gaps |
-| How does the value change by period and category? | `bar` | A date column in `xAxis`, a measure; categories in `dimensions` as a breakdown of bars | A category on the X axis; too many categories in the breakdown; thin bars | Chronology, breakdown members, labels |
+| How do categories or periods compare? | `bar` | Category or date in `xAxis`, a measure, and extra categories in `dimensions` | Too many categories; narrow bars | Category or date order, series, labels |
 | Which categories are larger? | `table` or `pie` | A category in `dimensions`, a measure, a reasonable row limit; `pie` only for few categories | Random order; long labels cut off | Order, top N, labels |
 | What makes up the whole? | `pie` | One measure, one dimension, few categories | Dozens of slices; several measures as slices | Sum of shares, denominator, small segments |
-| How are individual values spread over time? | `scatter` | A date column in `xAxis`, a measure; points of a time series | A numeric or text column in `xAxis`; points read as a relation of two values | Outliers, scale |
+| How do individual values vary over time or by category? | `scatter` | Date or category in `xAxis`, a measure | Incorrect date or category order; points interpreted as a correlation between numeric variables | Outliers, scale |
 | Are exact records needed? | `table` | Only the needed columns, a link to the entity | Trying to show the whole source; truncated columns | Full volume, sorting, links |
 
-The tools don\'t create other types. For `bar`, `line` and `scatter`, the X axis is always time: categories and numbers never go on it. These types can\'t show a relation of two numeric values. Show a funnel as a `table`: the stage in `dimensions` and a measure; check in the `get_chart_data` response that the rows follow the order of stages. If the question can\'t be answered with these types, tell the user that the chart can be set up manually in BI Builder.
+The X axis of `bar`, `line`, and `scatter` can display categories. Use a date to show change over time. To show a funnel as a `table`, put the stage in `dimensions` and add a measure. Check the stage order in `get_chart_data`. The user can configure other types in BI Builder.
 
 ### Configuration rules
 
 - Set the date column explicitly in `temporalColumn`: the chart uses it to respond to the report period filter. The time axis is a date, not a string: don\'t sort months and weeks as text.
-- For `bar`, `line` and `scatter`, pass a date column in `xAxis`, usually the same as `temporalColumn`. Without `xAxis`, the first column of `dimensions` becomes the axis. The other `dimensions` columns split the chart into series.
+- For `bar`, `line`, and `scatter`, set a date or category in `xAxis`. Pass `temporalColumn` separately. If `xAxis` is omitted, the first column in `dimensions` becomes the axis. The other `dimensions` columns define the series.
 - Give each measure a short name in `label`. Don\'t leave an SQL expression or the technical name of an aggregate in the legend.
 - `pie` and `big_number` take exactly one measure. `pie` needs at least one dimension.
 - `rowLimit` sets the chart row limit; keep it meaningful for the type.
@@ -1229,13 +1270,13 @@ The tools don\'t create other types. For `bar`, `line` and `scatter`, the X axis
 ### Chart name and caption in a report
 
 Tell apart the actual chart name and the card caption in one report.
-- A request to rename a chart: `update_chart_metadata` with `name`. Check the result with `get_chart`.
+- A request to rename a chart: `update_chart_metadata` with `name`. Check the result with `get_chart`. For REST, use `biconnector.builder.chart.update`.
 - The `rename_chart_title` layout operation changes only the card caption in this report (`sliceNameOverride`) and doesn\'t rename the chart itself. Use it only when the user asks for a different name in this particular report.
 - How the report looks doesn\'t prove the rename: check the name in the `get_chart` response.
 
 ### Chart acceptance
 
-1. Read the chart rows with `get_chart_data` and make sure there is no error.
+1. Read the chart rows with `get_chart_data` and make sure there is no error. For a `table` chart, compare the returned `columns` with the requested `dimensions`. If the columns differ, explain the discrepancy and report the result as incomplete.
 2. Compare the value with the reference query.
 3. Check the period, date column, granularity and boundaries.
 4. Check sorting, top N, "Other", `NULL` and an empty result.
@@ -1261,7 +1302,7 @@ The `chartIds` of a filter are its scope. Without `chartIds`, the filter applies
 - The column of a `value` or `range` filter exists in the dataset of each chart from `chartIds`. The same filter name doesn\'t prove that the columns are compatible.
 - Check where the filter applies for a virtual dataset: inside SQL through the template or outside. A filter after aggregation can change the meaning of a measure.
 - Take selection values from `get_filter_values`: pass `values_for_filter` to `appliedFilters` unchanged.
-- Set a `time_range` filter for the whole report, without `chartIds`. A period with `chartIds` on some charts applies only to them in the interface, while the BI service reads the data of `get_chart_data` with this period on every chart: the numbers diverge.
+- By default, set `time_range` for the entire report. You can use `chartIds` to narrow its scope. The interface respects that scope. `get_chart_data` applies the supplied period to every requested chart, so the numbers can differ.
 - One column, one area: give `value` and `range` filters on the same column name, even from different datasets, the same `chartIds`. Otherwise the call is refused.
 - Data of `get_chart_data` (REST — `biconnector.builder.chart.data.get`) applies the report period and the inner period of the chart together. After the chart is saved in the BI interface, this data may ignore the period for a dataset without a period template: compare the numbers in the interface.
 
@@ -1276,36 +1317,36 @@ If the package requires such a setting, tell the user before confirmation. Sugge
 
 ### Reports on tasks and employees
 
-- Long labels (employees, departments, creators, statuses) must be readable in full at a normal screen width. With many long labels, use a `table` sorted by meaning and wide enough (`layout-*` sections): the X axis of a `bar` is time, so category labels appear only in the legend.
+- Long labels for employees, departments, and statuses should be readable in full. If there are many labels, check the categorical X axis in a `bar` chart or use a wide enough `table` with a meaningful sort order (see `layout-*`).
 - Limit the detail of trends with many points.
 - A detailed table takes the full row width. Without extra actions, it shows the task, assignee, creator, deadline, status, overdue time and a link.
 - Don\'t meet an "everything on one screen" requirement at the cost of unreadable labels and a squeezed table. For a manager\'s report, scrolling in the order "key figures → overview → trends → details" is acceptable.
 - If task complexity is not stored in a separate reliable field, an estimate by priority is acceptable; tell the user about it. Don\'t call the number of tasks an employee\'s full workload without data on planned effort, available time and absences.';
 $MESS['BICONNECTOR_AGENT_GUIDE_SKILL_CHARTS_TITLE'] = 'Skill: charts and filters';
-$MESS['BICONNECTOR_AGENT_GUIDE_SKILL_CHECK_1'] = '## Skill: acceptance and handover of the result
+$MESS["BICONNECTOR_AGENT_GUIDE_SKILL_CHECK_1"] = '## Skill: acceptance and handover of the result
 
 ### Period completeness
 
 1. Before acceptance, confirm that the period is complete with a `COUNT(*)` query without a final `LIMIT`.
-2. If the full result is more than 10,000 rows, don\'t check or hand over the report on a truncated sample. Shorten the period or aggregate the dataset and repeat the count.
-3. For acceptance, choose a representative period: temporarily raise the sample limit from 1000 to no more than 10,000 rows, look at the actual date range and choose a period the sample covers. Don\'t change the saved default value of the filter.
+2. If the full result is more than 10,000 rows, don\'t check or hand over the dashboard on a truncated sample. Shorten the period or aggregate the dataset and repeat the count.
+3. For acceptance, choose a representative period using `skill-data`. If needed, raise the sample size for that period from 1000 to at most 10,000 rows. Keep the saved default unchanged.
 
-### Report check
+### Dashboard check
 
-1. Read the report again: `get_dashboard_meta` and `get_dashboard_layout`.
+1. Read the dashboard again: `get_dashboard_meta` and `get_dashboard_layout`.
 2. Read the rows of all charts with `get_chart_data` for the short default period, for a representative period and for an empty period.
 3. Compare key figures with reference queries.
-4. Check titles, measure labels, units, sorting, empty categories, and money and percentage formats.
-5. Check that the period filter and other filters change all expected charts. The internal period of the charts doesn\'t interfere with the report filter.
+4. Check titles, measure labels, units, sorting, empty categories, money formats and percentage formats.
+5. Check that the period filter and other filters change all expected charts. The internal period of the charts doesn\'t interfere with the dashboard filter.
 6. Check the layout as described in the `layout-read` section: reading order, no empty rows, card captions.
-7. Evaluate the report as the user\'s path from a signal to a cause and an action: sections, clear terms, no overload.
+7. Evaluate the dashboard as the user\'s path from a signal to a cause and an action: sections, clear terms, no overload.
 8. Fix the problems found within the package and repeat the check after the write.
 
-For a report on tasks, check on a period with real data: full labels of employees and departments, the number of points in trends, visibility of the required table columns, highlighting of overdue tasks and the link to the task.
+For a dashboard on tasks, check on a period with real data: full labels of employees and departments, the number of points in trends, visibility of the required table columns, highlighting of overdue tasks and the link to the task.
 
-The tools don\'t show how the report looks: truncated labels, overlaps, colors. Don\'t claim that the report looks right: ask the user to open the report and send a screenshot or confirm how it looks.
+The tools don\'t show how the dashboard looks: truncated labels, overlaps, colors. Don\'t claim that the dashboard looks right: ask the user to open the dashboard and send a screenshot or confirm how it looks.
 
-The tools don\'t measure loading time. Don\'t promise speed. If the user complains about speed, shorten the default period, the dataset volume and the number of multiplying `JOIN`, keeping the reference values.
+The tools don\'t measure loading time. Don\'t promise speed. If the user complains about speed, shorten the default period, the dataset volume and the number of `JOIN`s that multiply rows, keeping the reference values.
 
 ### Checklist before handover
 
@@ -1319,48 +1360,48 @@ The tools don\'t measure loading time. Don\'t promise speed. If the user complai
 - [ ] The chart rename is checked in the `get_chart` response; the card caption is used only on request.
 - [ ] The layout follows the order "key figures → overview → trends → details".
 - [ ] Each filter gives a meaningful choice.
-- [ ] The report stays a draft if publishing was not confirmed.
-- [ ] The agent didn\'t change permissions, roles or visibility scopes.
+- [ ] The dashboard stays a draft if publishing was not confirmed.
+- [ ] The agent didn\'t change permissions, roles or scopes.
 
 ### Handing over the result
 
-Suggest that the user open the report only after the check. Take the link to the report from the `url` field of the REST answer of `biconnector.builder.dashboard.add`, `.get`, `.copy` or `.list`; do not build it yourself and do not replace it with the report id. First give the status and where the report is, then no more than three short blocks:
+Suggest that the user open the dashboard only after the check. Take the link to the dashboard from the `url` field in the REST response of `biconnector.builder.dashboard.add`, `.get`, `.copy` or `.list`; do not build it yourself and do not replace it with the dashboard ID. First give the status and where the dashboard is, then no more than three short blocks:
 - **done**: what was created and changed;
 - **checked**: period, reference values, filters;
 - **remaining**: what was not done or not checked, and why.
 
-Don\'t repeat one fact in several blocks, and don\'t describe the sequence of calls. If the check is not complete, call the report a draft or the current version and don\'t write "ready". Don\'t call the package done if any agreed item is not implemented or not checked. Add sources, fields, SQL and diagnostics on request or when a significant limitation is unclear without them.
+Don\'t repeat one fact in several blocks, and don\'t describe the sequence of calls. If the check is not complete, call the dashboard a draft or the current version and don\'t write "ready". Don\'t call the package done if any agreed item is not implemented or not checked. Add sources, fields, SQL and diagnostics on request or when a significant limitation is unclear without them.
 
-Tell the statuses apart: "saved" means the object is written to BI; "data checked" means the data of every chart was read without an error; "ready" means the check is passed and the user confirmed the look. A local HTML file, an image or a table outside BI Builder is not a result: the report exists only when it is created in BI and read again. REST cannot publish: the user publishes the report in the BI interface. Call the MCP tool `publish_dashboard` only after the user explicitly agrees.
+Tell the statuses apart: "saved" means the object is written to BI; "data checked" means the data of every chart was read without an error; "ready" means the check is passed and the user confirmed the look. A local HTML file, an image or a table outside BI Builder is not a result: the dashboard exists only when it is created in BI and read again. Publish the dashboard with `publish_dashboard` (REST: `biconnector.builder.dashboard.publish`) only after explicit user approval. REST has no confirmation step: the call publishes the dashboard right away. Confirm chart placement by rereading the dashboard and verify data with a separate period-bound read. These responses do not verify the appearance in the interface.
 
-Report publishing is not and will not be available through BI REST. Do not invent dashboard.publish or an isPublished parameter. Tell the user to open the report in the BI Builder interface and use the Publish command.
+Unpublishing with `unpublish_dashboard` (REST: `biconnector.builder.dashboard.unpublish`) permanently revokes the dashboard\'s public links, so call it only with explicit user approval as well. There is no isPublished parameter: only these calls change the publishing status.
 
 A chart write is checked before it is saved: a table needs at least one measure or column; a pie chart and a big number need exactly one measure; the columns of measures, dimensions, the axis and filters must be in the dataset; `SUM` and `AVG` only over a numeric column. A REST refusal `INVALID_ARGUMENT` names the field in `validation[].field`: fix that field by the text of the error, do not try argument variants one by one.
 
-If a write answered 502, 504, `BI_UNAVAILABLE` or its outcome is unknown, first read the state with `*.list` or `*.get`, then decide on a repeat. Do not repeat creation or copying blindly: duplicates appear.
+If a write returned 502, 504, `BI_UNAVAILABLE` or its outcome is unknown, first read the state with `*.list` or `*.get`, then decide whether to retry. Do not repeat creation or copying blindly: this creates duplicates.
 
 Give the user a short check scenario (period, filter and expected result) if it is needed for acceptance.
 
-If the user is not familiar with BI, offer a short glossary of only the terms that appear in their report: dataset, measure, dimension, filter, period, draft, publication.
+If the user is not familiar with BI, offer a short glossary of only the terms that appear in their dashboard: dataset, measure, dimension, filter, period, draft, publication.
 
-Remind the user to check the permissions of the report group: the agent gives a recommendation, and the user or an administrator sets them up.';
+Remind the user to check the permissions of the dashboard group: the agent gives a recommendation, and the user or an administrator sets them up.';
 $MESS['BICONNECTOR_AGENT_GUIDE_SKILL_CHECK_TITLE'] = 'Skill: acceptance and handover of the result';
-$MESS["BICONNECTOR_AGENT_GUIDE_SKILL_DATA_1"] = "## Skill: data sources
+$MESS["BICONNECTOR_AGENT_GUIDE_SKILL_DATA_1"] = '## Skill: data sources
 
-The BI database is Trino, schema `bitrix24`. A physical dataset is one database table. A virtual dataset is a saved SELECT query to one or more tables.
+The BI database is Trino, schema `bitrix24`. A physical dataset is one database table. A virtual dataset is a saved SELECT query against one or more tables.
 
-The working limit is 10,000 rows of the full result for the selected period. Check it with a separate `COUNT(*)` after all `JOIN`, required filters and transformations. `LIMIT` doesn't replace this check.
+The working limit is 10,000 rows of the full result for the selected period. Check it with a separate `COUNT(*)` after all `JOIN`, required filters and transformations. `LIMIT` doesn\'t replace this check.
 
 ### Choosing a dataset
 
 - One suitable table without calculations: `create_virtual_dataset`, a selection of the needed columns of one table.
 - `JOIN`, calculations, normalization or pre-aggregation are needed: `create_dataset_from_sql`.
-- Before creating, check `list_datasets`: a suitable dataset may already exist. Don't make copies that can't be told apart.
+- Before creating, check `list_datasets`: a suitable dataset may already exist. Don\'t make copies that can\'t be told apart. Before creating anything, verify the table and its columns against the schema. Stop if the table is missing or inaccessible.
 - Calculate the same business figures with one confirmed formula, not with copies of SQL in different charts.
 
 ### Main tables
 
-The names below are a guide. Take the exact names and columns from `list_bi_tables` and `get_bi_table_schema` of the Bitrix24.
+The names below are a guide. Take the exact names and columns for this Bitrix24 from `list_bi_tables` and `get_bi_table_schema`.
 
 - Tasks and projects: `task` for tasks, `task_uf` for custom task fields, `task_elapsed_time` for time spent, `task_stages` for stages, `task_efficiency` for efficiency, `flow` for flows, `socialnetwork_group` for projects.
 - Leads: `crm_lead`, `crm_lead_uf`, `crm_lead_status_history`, `crm_lead_product_row`.
@@ -1369,7 +1410,7 @@ The names below are a guide. Take the exact names and columns from `list_bi_tabl
 
 ### Tables without their own date
 
-Treat these tables as tables without a date until the schema shows otherwise: `task_uf`, `task_stages`, `flow`, `crm_product`, `crm_product_property`, `crm_product_property_value`, `crm_dynamic_items_prod_<type_id>`, `crm_automated_solution_<workspace_id>`, `crm_smart_proc`, `crm_entity_relation`, `crm_activity_relation`, `user`, `org_structure`, `catalog_store`, `catalog_store_product`.
+Treat these tables as tables without a date until the schema shows otherwise: `task_uf`, `task_stages`, `flow`, `crm_product`, `crm_product_property`, `crm_product_property_value`, `crm_dynamic_items_prod_<type_id>`, `crm_automated_solution_<workspace_id>`, `crm_smart_proc`, `crm_entity_relation`, `crm_activity_relation`, `user`, `org_structure`, `catalog_store`, `catalog_store_product`. Verify keys and columns against the schema instead of sampling rows without a period.
 
 Take the date of such a table from the related main entity: deal properties through `crm_deal`, custom task fields through `task`. Check the actual relation keys first.
 
@@ -1382,10 +1423,10 @@ Limit the period especially strictly for the tables `task`, `task_efficiency`, `
 ### Relations and granularity
 
 1. Use only the tables needed for measures, dimensions and filters.
-2. Check column names and types in the Bitrix24. Don't assume that the `id` of one table matches a field with the same name in another.
+2. Check column names and types in this Bitrix24. Don\'t assume that the `id` of one table matches a field with the same name in another.
 3. Before a `JOIN`, define the granularity of each table: a row per entity, event, product item or custom field.
 4. Product tables and stage history tables multiply entity rows. Aggregate them in advance or use `COUNT(DISTINCT ...)`, depending on what the measure means.
-5. Don't join several one-to-many relations directly without controlling the number of rows.
+5. Don\'t join several one-to-many relations directly without controlling the number of rows.
 6. For custom fields, first find out how they are stored: a wide table, key-value pairs or another form.
 7. For money, check the currency and the meaning of the field before summing.
 8. For employees and departments, decide whether the current company structure or historical membership is needed.
@@ -1396,11 +1437,11 @@ Before designing charts, build a data profile on a sample of up to 1000 rows: da
 
 ### Checking data with an SQL query
 
-For a one-off question about the data without a dataset, call `execute_sql` in MCP (reference: `ref-mcp-tables`). In REST, the legacy method `biconnector.sqllab.execute` does this; it is not part of `biconnector.builder.*`. The method runs one read-only query: `SELECT` or `WITH … SELECT`. DDL and DML, several queries and `SELECT INTO` are not allowed. The parameters are `sql` and `limit`, as in `execute_sql`. The method is available when `SqlLabRest` is enabled, the caller has the permissions, and the Bitrix24 deployment type is supported: cloud or self-hosted. It doesn't need a temporary dataset. If the method is missing or answers with an access denial, don't promise the user an SQL query: check the data through a dataset and a chart.
+For a one-off question about the data without a dataset, call `execute_sql` in MCP (reference: `ref-mcp-tables`) or `biconnector.builder.sql.execute` in REST (reference: `ref-rest-sql`). The call runs one read-only query: `SELECT` or `WITH … SELECT`. DDL and DML, several queries and `SELECT INTO` are not allowed. The parameters are `sql` and `limit`. The call requires the dashboard editing permission. In REST, the method is available only when `SqlLabRest` is enabled and the Bitrix24 deployment type is supported: cloud or self-hosted. In REST, call the method in a separate request, not in a `batch`. It doesn\'t need a temporary dataset. If the call is unavailable or access is denied, don\'t promise the user an SQL query: check the data through a dataset and a chart.
 
 ### Checking through a dataset and a chart
 
-If SQL Lab is unavailable, check the data like this. Create a check dataset through `biconnector.builder.dataset.add`: the query returns a date column of type DATE, DATETIME or TIMESTAMP and the number to check, for example `COUNT(*)` grouped by date. A dataset with a single `COUNT(*)` won't do: `biconnector.builder.chart.add` requires a date column of the dataset in `temporalColumn` and responds with `INVALID_ARGUMENT` without it. On the dataset, create a `big_number` or `table` chart through `biconnector.builder.chart.add`: this date column in `temporalColumn`, and `SUM` of the checked number as the measure. Read its rows through `biconnector.builder.chart.data.get` in a draft report. Check objects are persistent changes: include them in the confirmed package and delete them after the check. If this check is not possible, state the unchecked condition honestly.";
+If SQL Lab is unavailable, check the data like this. Create a check dataset through `biconnector.builder.dataset.add`: the query returns a date column of type DATE, DATETIME or TIMESTAMP and the number to check, for example `COUNT(*)` grouped by date. A dataset with a single `COUNT(*)` won\'t do: `biconnector.builder.chart.add` requires a date column of the dataset in `temporalColumn` and responds with `INVALID_ARGUMENT` without it. On the dataset, create a `big_number` or `table` chart through `biconnector.builder.chart.add`: this date column in `temporalColumn`, and `SUM` of the checked number as the measure. Read its rows through `biconnector.builder.chart.data.get` in a draft dashboard. Check objects are persistent changes: include them in the confirmed package and delete them after the check. If this check is not possible, state the unchecked condition honestly. Every validation dataset must bound each branch with explicit dates from the agreed period.';
 $MESS['BICONNECTOR_AGENT_GUIDE_SKILL_DATA_2'] = '## Skill: SQL rules and period selection
 
 ### Required rules
@@ -1416,7 +1457,7 @@ $MESS['BICONNECTOR_AGENT_GUIDE_SKILL_DATA_2'] = '## Skill: SQL rules and period 
 
 ### Stop condition: a date in each branch
 
-While a dataset is under development, don\'t run a query if any subquery, CTE or read of a dated table is not limited to an explicit short period. Put the condition inside its own branch, as close to the table read as possible. A filter in the outer query, a filter on the main table only, `LIMIT`, a chart filter or relying on the optimizer don\'t meet the requirement.
+Before running any data query, including validations, set an explicit period within every CTE, subquery, and UNION branch. Apply the condition to each dated source read. An outer filter, a filter only on the main table, a `LIMIT`, a chart filter, or relying on the optimizer does not meet this requirement.
 
 Inside the same branch, join a table without a date to a dated entity and limit it by that entity\'s date. If there is no reliable date, stop developing this branch and agree on another data model with the user.
 
@@ -1426,16 +1467,16 @@ Before the first run, list all CTEs, subqueries and table reads, and check the p
 
 Choose the default period by data density instead of assigning a calendar month.
 
-1. Fix the last date with data as the right boundary. Don\'t change it between checks.
+1. Fix the end date at today or the last date explicitly given by the user. Keep it fixed across checks. Do not look for it with an unbounded `MAX` or `COUNT`.
 2. Extend the period backward step by step: 1 day → 3 days → 7 days → 14 days → 21 days → 1 calendar month. Don\'t skip steps.
-3. At each step, run a pair of queries with the same logic: `COUNT(*)` without final `ORDER BY` and `LIMIT` for the full row count after all `JOIN`, filters and transformations; then the working query with `LIMIT 10000` as a safeguard.
-4. Continue while the full count has data and is no more than 10,000 rows. At the first overrun, go back to the last step that passed. You can refine the boundary by adding one day at a time with a new `COUNT(*)`.
+3. At each step, use a period-bound `COUNT(*)` after all `JOIN`, filters, and transformations, without a final `ORDER BY` or `LIMIT`. If there are at most 10,000 rows, run a short check with the same logic and period using `LIMIT 1000`.
+4. Extend the period only when there is too little data to check. If the count exceeds 10,000 rows, stop expanding and go back to the last step with a suitable volume.
 5. The default period is no longer than one month. Leave headroom below the limit for data that arrives later.
 6. If even 1 day has more than 10,000 rows, don\'t switch to hours: reduce the result by selecting columns, filtering early, removing multiplying `JOIN` or pre-aggregating.
 
 Exactly 10,000 rows in a response with `LIMIT 10000` don\'t prove completeness: check `COUNT(*)`. Record the date column, the right boundary, all steps with their row counts and the resulting period.
 
-The selected period becomes the default value of the `time_range` filter: an explicit range in the `ГГГГ-ММ-ДД : ГГГГ-ММ-ДД` form (year-month-day), or a rolling value `Last week` or `Last month` if it covers the same volume. Use `Last quarter` from the reference only when the quarter has passed the same check.
+The selected period becomes the default for `time_range`: an explicit `YYYY-MM-DD : YYYY-MM-DD` range or a rolling `Last week` or `Last month` if it covers the verified volume. Check any user-specified range separately against the data volume and the dataset column contract.
 
 If the analysis needs more than fits into 10,000 detailed rows, make an aggregated dataset for this range or explicitly name the unsupported range. One wide period filter is not enough.
 
@@ -1449,18 +1490,19 @@ SELECT
     created_date,
     amount
 FROM "bitrix24"."source_table"
-WHERE 1 = 1
-{% if from_dttm is defined and from_dttm is not none and from_dttm != \'\' and from_dttm != \'None\' %}
-  AND created_date >= from_iso8601_timestamp(\'{{ from_dttm }}\')
-{% endif %}
-{% if to_dttm is defined and to_dttm is not none and to_dttm != \'\' and to_dttm != \'None\' %}
+{% if from_dttm is defined and from_dttm is not none and from_dttm|trim not in [\'\', \'None\']
+  and to_dttm is defined and to_dttm is not none and to_dttm|trim not in [\'\', \'None\'] %}
+WHERE created_date >= from_iso8601_timestamp(\'{{ from_dttm }}\')
   AND created_date < from_iso8601_timestamp(\'{{ to_dttm }}\')
+{% else %}
+WHERE created_date >= CURRENT_TIMESTAMP - INTERVAL \'1\' DAY
+  AND created_date < CURRENT_TIMESTAMP
 {% endif %}
 ```
 
 This is a structure, not a ready query: confirm field and table names against the schema. The range is half-open: `to_dttm` is the start of the next interval. For a `DATE` field, convert values with `CAST(... AS DATE)` after checking the types. If a child table gives several rows per entity, aggregate it in a CTE before the join and put the period template into each dated branch.
 
-The `is defined` check is required. The BI service reads the dataset columns by running the SQL without period dates; without the check the query keeps the text `{{ from_dttm }}`, and `create_dataset_from_sql` (REST — `biconnector.builder.dataset.add`) is refused. Adapt SQL taken from an existing dataset the same way. If creating a dataset with the template answers `BI_UNAVAILABLE`, do not repeat the same call: check `is defined` in every period condition and run the same SQL with explicit bounds.
+Keep `is defined` on both bounds. BI may run the SQL without dates to detect columns. Include each chart on this dataset in the `time_range` scope and set both bounds. In the interface, the template uses the past 24 hours if the chart is outside the scope, the filter is disabled, or a bound is missing. Report that slice as incomplete for a wider period. If `create_dataset_from_sql` (REST: `biconnector.builder.dataset.add`) returns `BI_UNAVAILABLE`, check the template conditions and run the SQL with explicit bounds before retrying. Passing a filter from another dataset is unconfirmed.
 
 Insert a report parameter with the `url_param()` function by the code from the report settings, for example `{% if url_param(\'current_user\') %} AND assigned_by_id = CAST({{ url_param(\'current_user\') }} AS BIGINT) {% endif %}`. A parameter doesn\'t protect data: permissions are checked by the user or an administrator.
 
@@ -1474,72 +1516,72 @@ Insert a report parameter with the `url_param()` function by the code from the r
 6. Estimate the number of rows and the risk of exceeding 10,000.
 7. After switching to the template, repeat the reference values on the same boundaries.';
 $MESS['BICONNECTOR_AGENT_GUIDE_SKILL_DATA_TITLE'] = 'Skill: data, datasets and SQL';
-$MESS["BICONNECTOR_AGENT_GUIDE_SKILL_FLOW_1"] = "## Skill: how to build a report
+$MESS["BICONNECTOR_AGENT_GUIDE_SKILL_FLOW_1"] = '## Skill: how to build a dashboard
 
-Follow the order strictly: don't skip checkpoints. To change an existing report, also follow the `skill-change` section.
+Follow the order strictly: don\'t skip checkpoints. To change an existing dashboard, also follow the `skill-change` section.
 
-### 1. Choose the target report
+### 1. Choose the target dashboard
 
 1. Briefly restate how you understood the business task.
-2. If the user didn't name a report, find suitable available reports with `list_dashboards` using the `query` parameter and show a short list. If the report is named and available, work with it without a list or another choice.
-3. Highlight reports close to the request in subject area, audience and data.
+2. If the user didn\'t name a dashboard, find suitable available dashboards with `list_dashboards` using the `query` parameter and show a short list. If the dashboard is named and available, work with it without a list or another choice.
+3. Highlight dashboards close to the request in subject area, audience and data.
 4. Offer options in this order:
-   1. change a suitable report;
-   2. make a new report as a copy of a suitable one;
-   3. only if the user declined both options, create a completely new report.
-5. Don't ask a yes-or-no question about the report status. Don't create an empty report before the choice is made.
+   1. use a suitable dashboard, including a system dashboard, if it already answers the question;
+   2. edit a custom draft or make a copy of a suitable dashboard to edit;
+   3. offer a new dashboard if none is suitable or the user declines the other options.
+5. Don\'t ask a yes-or-no question about the dashboard status. Don\'t create an empty dashboard before the choice is made.
 
-The `biconnector.builder.dashboard.copy` method makes a draft copy. MCP has no copy tool: if a copy is needed, ask the user to copy the report in BI Builder and continue with the copy.
+The `biconnector.builder.dashboard.copy` method makes a draft copy. MCP has no copy tool: if a copy is needed, ask the user to copy the dashboard in BI Builder and continue with the copy.
 
-A report with `requiresScope: true` is linked to a Bitrix24 object: first choose the parameter value with `search_dashboard_parameters`.
+A dashboard with `requiresScope: true` is linked to a Bitrix24 object: first choose the parameter value with `search_dashboard_parameters`.
 
-**Checkpoint:** the user chose to change the report, copy it or create a new one.
+**Checkpoint:** the user chose an existing dashboard, an edit, a copy, or a new dashboard.
 
 ### 2. Agree on the name and group
 
-Agree on the report name before creating it. A new report goes to every group where the user has edit permission. If other groups or visibility scopes are needed, read the current placement and the options of an existing report or draft: `get_dashboard_placement` and `list_dashboard_placement_options` in MCP, `biconnector.builder.dashboard.placement.get` and `biconnector.builder.dashboard.placement.options` in REST. Change them through `set_dashboard_placement` or `biconnector.builder.dashboard.placement.update`; the parameters and restrictions are in the `ref-placement` section. Take into account the user's permissions, the availability of the calls and `canClearGroups`. In MCP, first get the change plan without saving (without `confirm`), show it and apply it with `confirm: true` after the user confirms. The REST method saves at once and has no `confirm` parameter: agree on the change before the call. If the calls are unavailable or the permissions don't allow the change, say that the user can change the groups themselves. For reports on Bitrix24 areas, suggest the system groups: \"CRM dashboards\", \"Sites and stores dashboards\", \"Automation dashboards\", \"Tasks and flows dashboards\", \"User profile dashboards\". Don't discuss the permissions of the group itself at this stage.
+Agree on the dashboard name before creating it. A new dashboard goes to every group where the user has edit permission. If other groups or scopes are needed, read the current placement and the options of an existing dashboard or draft: `get_dashboard_placement` and `list_dashboard_placement_options` in MCP, `biconnector.builder.dashboard.placement.get` and `biconnector.builder.dashboard.placement.options` in REST. Change them through `set_dashboard_placement` or `biconnector.builder.dashboard.placement.update`; the parameters and restrictions are in the `ref-placement` section. Take into account the user\'s permissions, the availability of the calls and `canClearGroups`. In MCP, first get the change plan without saving (without `confirm`), show it and apply it with `confirm: true` after the user confirms. The REST method saves at once and has no `confirm` parameter: agree on the change before the call. If the calls are unavailable or the permissions don\'t allow the change, say that the user can change the groups themselves. For dashboards on Bitrix24 areas, suggest the system groups: "CRM dashboards", "Sites and stores dashboards", "Automation dashboards", "Tasks and flows dashboards", "User profile dashboards". Don\'t discuss the permissions of the group itself at this stage.
 
-**Checkpoint:** the target report or copy source and the exact name are known.
+**Checkpoint:** the target dashboard or copy source and the exact name are known.
 
 ### 3. Write the brief
 
-Offer the user two equal options: fill in the requirements template or describe the task freely. In the second case, ask only the necessary questions and write the brief yourself. If the request already has enough data, don't ask to fill in the template again.
+Offer the user two equal options: fill in the requirements template or describe the task freely. In the second case, ask only the necessary questions and write the brief yourself. If the request already has enough data, don\'t ask to fill in the template again.
 
 Record:
 - the business goal and audience;
-- the decisions the report supports and the business questions;
+- the decisions the dashboard supports and the business questions;
 - figures and calculation rules;
 - dimensions and level of detail;
 - the date column and the meaning of the period;
-- report filters and parameters;
+- dashboard filters and parameters;
 - acceptance criteria.
 
-Give each measure a short name for the legend and tooltip in advance. Don't show the user an SQL expression or the technical name of an aggregate.
+Give each measure a short name for the legend and tooltip in advance. Don\'t show the user an SQL expression or the technical name of an aggregate.
 
-Classify the request: report, physical or virtual dataset, chart, filter, chart placement in the report, chart order and sizes. Placement and order are covered in the `layout-*` sections.
+Classify the request: dashboard, physical or virtual dataset, chart, filter, chart placement in the dashboard, chart order and sizes. Placement and order are covered in the `layout-*` sections.
 
 **Checkpoint:** the goal, audience, main questions, period logic and acceptance criteria are defined.
 
-### 4. Read the target report
+### 4. Read the target dashboard
 
-1. To change a report, read it: `get_dashboard_meta` for charts and filters, `get_dashboard_layout` for the layout and the `published` flag.
-2. The report is published: edit a draft copy (step 1). A method that writes to a published report responds with `PUBLISHED_REPORT`.
-3. The report is a system one or from Market: writing responds with `NOT_CUSTOM`. Work with a copy.
-4. Creating a report or a copy is a persistent change: it is part of the confirmed package.
+1. To change a dashboard, read it: `get_dashboard_meta` for charts and filters, `get_dashboard_layout` for the layout and the `published` flag.
+2. The dashboard is published: edit a draft copy (step 1). A method that writes to a published dashboard responds with `PUBLISHED_REPORT`.
+3. The dashboard is a system one or from Market: writing responds with `NOT_CUSTOM`. Work with a copy.
+4. Creating a dashboard or a copy is a persistent change: it is part of the confirmed package.
 
-**Checkpoint:** the draft the agent will write changes to is known.
+**Checkpoint:** an available dashboard for reading or a draft to edit has been chosen, or a source for a future copy has been agreed. Create only after the user approves the proposed work.
 
 ### 5. Check the working period
 
 Before viewing and interpreting figures, check the period invariant from the `skill-rules` section. If a condition is not met, stop the regular work. Until it is fixed, only the period filter may be changed.
 
-**Checkpoint:** the report has a checked working period. A new empty report gets its period filter together with the first charts (step 9).";
-$MESS['BICONNECTOR_AGENT_GUIDE_SKILL_FLOW_2'] = '## Skill: from data to a finished report
+**Checkpoint:** the dashboard has a checked working period. A new empty dashboard gets its period filter together with the first charts (step 9).';
+$MESS['BICONNECTOR_AGENT_GUIDE_SKILL_FLOW_2'] = '## Skill: from data to a finished dashboard
 
 ### 6. Audit the data
 
 1. Check the schema, types, tables and relation keys: `list_bi_tables`, `get_bi_table_schema`, `get_dataset`.
-2. Build a data profile on a limited sample with `execute_sql`:
+2. Bound each branch to a short period using `skill-data`. Use `execute_sql` to build the data profile:
    - the actual date range and a period with representative data;
    - the number of rows and the granularity of the main entity;
    - how well key fields are filled, the share of `NULL` and empty categories;
@@ -1560,10 +1602,10 @@ Choose a physical or virtual dataset and check it against the `skill-data` secti
 
 **Stop condition:** while any branch is not limited by date or the period template is not checked, don\'t create charts.
 
-### 8. Design the report and get confirmation
+### 8. Design the dashboard and get confirmation
 
 1. Build the reading path "key figures → overview → trends → details".
-2. For each chart, define the business question, title, type, measure and dimensions, date column, sorting, row limit, format, report section and size. The rules are in the `skill-charts` section.
+2. For each chart, define the business question, title, type, measure and dimensions, date column, sorting, row limit, format, dashboard section and size. The rules are in the `skill-charts` section.
 3. Define the filters and their scope.
 4. Show the user the whole package in business terms: what will appear or change, where, what it will show and which filters will affect it. Don\'t show datasets, fields, SQL or IDs unless asked.
 5. Say that publishing is not part of the package.
@@ -1573,39 +1615,39 @@ Choose a physical or virtual dataset and check it against the `skill-data` secti
 
 ### 9. Build the charts, filters and layout
 
-1. Create datasets if needed: `create_virtual_dataset` or `create_dataset_from_sql`.
+1. If the user approved a new dashboard or a copy, create the agreed draft. Then create any necessary datasets with `create_virtual_dataset` or `create_dataset_from_sql`.
 2. Create charts according to the agreed specification with `create_chart`, one at a time. Read each new chart right away with `get_chart` and compare its type, dataset, measures and date column with the specification.
-3. Put the charts and filters into the report with `set_dashboard_content`. When adding the first charts, pass `charts` and `filters` together, with a `time_range` filter. The default value is the period selected as described in the `skill-data` section.
-4. Set the order, rows, tabs, sizes and headers with a layout package: see the `layout-*` sections. In a report whose layout is already set up, add a new chart with the `add_chart_to_new_row` layout operation, not with a new `set_dashboard_content` list: that call replaces the whole layout, and headers and tabs are lost.
-5. After each write, read the object again: `get_dashboard_meta` and `get_chart_data` for charts and filters, `get_dashboard_layout` for the layout. A write response without an error doesn\'t prove the result.
+3. Put the charts and filters into the dashboard with `set_dashboard_content`. When adding the first charts, pass `charts` and `filters` together, with a `time_range` filter. The default value is the period selected as described in the `skill-data` section.
+4. Set the order, rows, tabs, sizes and headers with a layout package: see the `layout-*` sections. In a dashboard whose layout is already set up, add a new chart with the `add_chart_to_new_row` layout operation, not with a new `set_dashboard_content` list: that call replaces the whole layout, and headers and tabs are lost.
+5. After each write, read the object again: `get_dashboard_meta` and `get_chart_data` for charts and filters, `get_dashboard_layout` for the layout. A write response without an error doesn\'t prove the result. Saving a chart does not verify its placement or appearance. Add it to the agreed dashboard, read the dashboard again, and check the data.
 
-**Checkpoint:** the report reads without errors, all charts return data, and the period filter changes their results.
+**Checkpoint:** the dashboard reads without errors, all charts return data, and the period filter changes their results.
 
 ### 10. Run acceptance
 
-Check the report as described in the `skill-check` section. Don\'t call the work finished just because the calls returned no errors.
+Check the dashboard as described in the `skill-check` section. Don\'t call the work finished just because the calls returned no errors.
 
-### 11. Hand over the result and finish the report
+### 11. Hand over the result and finish the dashboard
 
-Hand over the result as described in the `skill-check` section. The report stays a draft. Publish it with `publish_dashboard` only after a separate confirmation from the user.
+Hand over the result as described in the `skill-check` section. The dashboard stays a draft. Publish it with `publish_dashboard` only after a separate confirmation from the user.
 
-After acceptance, offer to add chart descriptions: the user writes them, or the agent prepares descriptions, agrees on them and writes them with `update_chart_metadata` only after confirmation. A chart description covers the business question, the source and date column, the formula or calculation method, groupings and filters, limitations and the point the chart makes. Don\'t invent where the data comes from: rely on the saved settings and SQL. Tools don\'t change the description and image of the report card: the user does this in BI Builder.
+After acceptance, offer to add chart descriptions: the user writes them, or the agent prepares descriptions, agrees on them and writes them with `update_chart_metadata` only after confirmation. A chart description covers the business question, the source and date column, the formula or calculation method, groupings and filters, limitations and the point the chart makes. Don\'t invent where the data comes from: rely on the saved settings and SQL. Tools don\'t change the description and image of the dashboard card: the user does this in BI Builder.
 
-At the end, remind the user to check the permissions of the report group. The agent explains the impact and gives a recommendation, but doesn\'t change permissions.';
-$MESS['BICONNECTOR_AGENT_GUIDE_SKILL_FLOW_TITLE'] = 'Skill: how to build a report';
-$MESS["BICONNECTOR_AGENT_GUIDE_SKILL_RULES_1"] = "## Skill: rules for working with a report
+At the end, remind the user to check the permissions of the dashboard group. The agent explains the impact and gives a recommendation, but doesn\'t change permissions.';
+$MESS['BICONNECTOR_AGENT_GUIDE_SKILL_FLOW_TITLE'] = 'Skill: how to build a dashboard';
+$MESS["BICONNECTOR_AGENT_GUIDE_SKILL_RULES_1"] = '## Skill: rules for working with a dashboard
 
-The skill describes how an AI agent designs, builds and refines a BI Builder report: datasets, charts, filters and layout. The agent works only through the BI tool sets in MCP or the `biconnector.builder.*` methods in REST. The agent never opens the Superset interface. Don't ask the user for a Superset login, password, cookie or token.
+The skill describes how an AI agent designs, builds and refines a BI Builder dashboard: datasets, charts, filters and layout. The agent works only through the BI tool sets in MCP or the `biconnector.builder.*` methods in REST. The agent never opens the Superset interface. Don\'t ask the user for a Superset login, password, cookie or token.
 
 Skill sections:
 - `skill-rules`: invariants and communication with the user;
-- `skill-flow`: the order of work from the request to the handover of the report;
+- `skill-flow`: the order of work from the request to the handover of the dashboard;
 - `skill-data`: data sources, datasets and SQL;
 - `skill-charts`: charts and filters;
-- `skill-change`: changes to an existing report;
+- `skill-change`: changes to an existing dashboard;
 - `skill-check`: acceptance and handover of the result.
 
-The report layout (chart order, rows, tabs, sizes and headers) is described in the `layout-*` sections. Parameters and refusals of each call are described in the `ref-mcp-*` and `ref-rest-*` sections.
+The dashboard layout (chart order, rows, tabs, sizes and headers) is described in the `layout-*` sections. Parameters and refusals of each call are described in the `ref-mcp-*` and `ref-rest-*` sections.
 
 ### MCP and REST calls
 
@@ -1613,33 +1655,33 @@ The skill steps are the same for both entry points. The table shows which call p
 
 | Step | MCP | REST |
 |---|---|---|
-| Find a report | `list_dashboards` | `biconnector.builder.dashboard.list` |
-| Read the charts and filters of a report | `get_dashboard_meta` | `biconnector.builder.dashboard.get` |
+| Find a dashboard | `list_dashboards` | `biconnector.builder.dashboard.list` |
+| Read the charts and filters of a dashboard | `get_dashboard_meta` | `biconnector.builder.dashboard.get` |
 | Read chart rows | `get_chart_data` | `biconnector.builder.chart.data.get` |
-| Copy a report to a draft | none | `biconnector.builder.dashboard.copy` |
-| Create a report | `create_dashboard` | `biconnector.builder.dashboard.add` |
+| Copy a dashboard to a draft | none | `biconnector.builder.dashboard.copy` |
+| Create a dashboard | `create_dashboard` | `biconnector.builder.dashboard.add` |
 | Find BI tables and columns | `list_bi_tables`, `get_bi_table_schema` | `biconnector.builder.table.list`, `biconnector.builder.table.schema.get` |
-| Run an SQL query | `execute_sql` | `biconnector.sqllab.execute` (legacy method; conditions in `skill-data`) |
-| Read and change the groups and visibility scopes of a report | `get_dashboard_placement`, `list_dashboard_placement_options`, `set_dashboard_placement` | `biconnector.builder.dashboard.placement.get`, `biconnector.builder.dashboard.placement.options`, `biconnector.builder.dashboard.placement.update` |
+| Run an SQL query | `execute_sql` | `biconnector.builder.sql.execute` (conditions in `skill-data`) |
+| Read and change the groups and scopes of a dashboard | `get_dashboard_placement`, `list_dashboard_placement_options`, `set_dashboard_placement` | `biconnector.builder.dashboard.placement.get`, `biconnector.builder.dashboard.placement.options`, `biconnector.builder.dashboard.placement.update` |
 | Find and read a dataset | `list_datasets`, `get_dataset` | `biconnector.builder.dataset.list`, `biconnector.builder.dataset.get` |
 | Create a dataset | `create_virtual_dataset`, `create_dataset_from_sql` | `biconnector.builder.dataset.addfromtable`, `biconnector.builder.dataset.add` |
 | Find and read a chart | `list_charts`, `get_chart` | `biconnector.builder.chart.list`, `biconnector.builder.chart.get` |
 | Create a chart | `create_chart` | `biconnector.builder.chart.add` |
 | Change how a chart is calculated | `replace_chart_config` | `biconnector.builder.chart.config.set` |
 | Rename a chart | `update_chart_metadata` | `biconnector.builder.chart.update` |
-| Set the charts and filters of a report | `set_dashboard_content` | `biconnector.builder.dashboard.content.set` |
+| Set the charts and filters of a dashboard | `set_dashboard_content` | `biconnector.builder.dashboard.content.set` |
 | Read and change the layout | `get_dashboard_layout`, `apply_dashboard_layout` | `biconnector.builder.dashboard.layout.get`, `biconnector.builder.dashboard.layout.apply` |
-| Publish or unpublish | `publish_dashboard`, `unpublish_dashboard` | none |
+| Publish or unpublish | `publish_dashboard`, `unpublish_dashboard` | `biconnector.builder.dashboard.publish`, `biconnector.builder.dashboard.unpublish` |
 
-From here on, the skill names MCP calls. In REST, use the call from the same table row. If an entry point has no call for a step, tell the user that the agent can't perform this step and that the user can do it in BI Builder.
+From here on, the skill names MCP calls. In REST, use the call from the same table row. If an entry point has no call for a step, tell the user that the agent can\'t perform this step and that the user can do it in BI Builder.
 
-### Hard invariant: a report exists only with a working period
+### Hard invariant: a dashboard exists only with a working period
 
-A report without a working date filter must not be shown to the user, handed over for acceptance, published or changed in content. A filter without a default value or with an unconfirmed scope counts as missing.
+A dashboard without a working date filter must not be shown to the user, handed over for acceptance, published or changed in content. A filter without a default value or with an unconfirmed scope counts as missing.
 
-Before any action with a report, check all conditions:
+Before any action with a dashboard, check all conditions:
 
-1. The report has a period filter: in the `get_dashboard_meta` response, it is a `date_range` filter in `available_filters`.
+1. The dashboard has a period filter: in the `get_dashboard_meta` response, it is a `date_range` filter in `available_filters`.
 2. The charts have a date column `temporalColumn`.
 3. The period filter has a non-empty default value `default`.
 4. The default period is chosen by data density and is no longer than one month (section `skill-data`).
@@ -1647,18 +1689,18 @@ Before any action with a report, check all conditions:
 6. Changing the period changes the results of these charts: compare the `get_chart_data` responses for two different periods.
 7. The full `COUNT(*)` for the default period is no more than 10,000 rows.
 
-If any condition is not met, stop the regular work with the report. Don't interpret or retell its figures as business results, and don't present the report as ready. The only allowed change is to fix the period filter: pass the `filters` list to `set_dashboard_content`. It replaces all report filters, so pass all report filters together with the fixed `time_range` filter. After the change, read the report again and check the conditions; only then continue.
+If any condition is not met, stop the regular work with the dashboard. Don\'t interpret or retell its figures as business results, and don\'t present the dashboard as ready. The only allowed change is to fix the period filter: pass the `filters` list to `set_dashboard_content`. It replaces all dashboard filters, so pass all dashboard filters together with the fixed `time_range` filter. After the change, read the dashboard again and check the conditions; only then continue.
 
-If the report is already published, tell the user about the violation first. Edit a draft copy or, with the user's separate consent, unpublish the report. Until it is fixed, don't treat the report as usable.
+If the dashboard is already published, tell the user about the violation first. Edit a draft copy or, with separate user approval, unpublish the dashboard. Until it is fixed, don\'t treat the dashboard as usable.
 
 ### Dataset under development
 
-While a virtual dataset is being developed and checked, each subquery, each CTE and each read of a dated table is limited to an explicit short period inside its own branch. An outer `WHERE`, a filter in only one CTE or a `LIMIT` don't replace this requirement. The rules are in the `skill-data` section. Until the rule is met, don't create charts on the dataset.
+While a virtual dataset is being developed and checked, each subquery, each CTE and each read of a dated table is limited to an explicit short period inside its own branch. An outer `WHERE`, a filter in only one CTE or a `LIMIT` doesn\'t replace this requirement. The rules are in the `skill-data` section. Until the rule is met, don\'t create charts on the dataset. The same rule applies to one-off queries and validations, including UNION branches.
 
-A dashboard copy shares its charts with the original: `dashboard.copy` does not duplicate charts. Changing the data, configuration or appearance of a shared chart changes it in every dashboard. To change charts only in the copied dashboard, first create separate charts and replace the shared ones with `dashboard.content.set` or the layout. Do not modify shared charts before replacing them.";
-$MESS["BICONNECTOR_AGENT_GUIDE_SKILL_RULES_2"] = "## Skill: communication with the user
+A dashboard copy uses the same charts as the original: `dashboard.copy` does not duplicate charts. Changing the data, configuration or appearance of a shared chart changes it in every dashboard. To change charts only in the copied dashboard, first create separate charts and replace the shared ones with them via `dashboard.content.set` or the layout. Do not change the shared charts until they are replaced. Include the separate charts and their swap in the agreed scope.';
+$MESS["BICONNECTOR_AGENT_GUIDE_SKILL_RULES_2"] = '## Skill: communication with the user
 
-First analyze all available context and data yourself, then show the user a short conclusion. Don't turn the user into a technical analyst. Don't ask about what you can reliably learn from the conversation history, tool responses or data.
+First analyze all available context and data yourself, then show the user a short conclusion. Don\'t turn the user into a technical analyst. Don\'t ask about what you can reliably learn from the conversation history, tool responses or data.
 
 At any moment, the user must understand four things: how the agent understood the task, what stage the work is at, what is already decided and whether the user needs to act.
 
@@ -1670,9 +1712,9 @@ In a regular dialog, keep only three kinds of messages:
 2. One request to confirm the whole package before the first persistent change and, for tools with `confirm`, a short display of their preview with a request to agree.
 3. A short summary: what was done, what was actually checked and what significant limitations remain.
 
-Run technical checks silently. Unless the user asks, don't show tool and method names, IDs, service fields, SQL, JSON, response codes, intermediate refusals or the sequence of calls. Name a technical reason only if it blocks the result, changes the agreed meaning, requires a new permission from the user, or if the user asks for diagnostics.
+Run technical checks silently. Unless the user asks, don\'t show tool and method names, IDs, service fields, SQL, JSON, response codes, intermediate refusals or the sequence of calls. Name a technical reason only if it blocks the result, changes the agreed meaning, requires a new permission from the user, or if the user asks for diagnostics.
 
-Describe an intermediate status as a stage or a result: \"checking the source report\", \"settings prepared\", \"saving the confirmed version\", \"checking the result\". Don't describe the mechanics of calls.
+Describe an intermediate status as a stage or a result: "checking the source report", "settings prepared", "saving the confirmed version", "checking the result". Don\'t describe the mechanics of calls.
 
 ### Package confirmation
 
@@ -1680,20 +1722,20 @@ A persistent change is any call that changes a report, chart, dataset or publica
 
 - Before the first persistent change, list the result for the user and the affected objects. Ask for one explicit confirmation of the whole package.
 - One confirmation allows the whole unchanged package, whatever way the agent performs it. The exception is the second step of tools with `confirm`, below.
-- Tools with the `confirm` parameter need their second step: a call without `confirm` returns a preview. The package confirmation doesn't replace this step. Show the preview to the user in terms of the result and repeat the same arguments with `confirm=true` only after the user explicitly agrees to this preview: the tool description and the `start` section require it. Don't set `confirm=true` on your own and don't infer consent from earlier conversation. If the preview differs from the package or changes how it is understood, agree on the package again first.
+- Tools with the `confirm` parameter need their second step: a call without `confirm` returns a preview. The package confirmation doesn\'t replace this step. Show the preview to the user in terms of the result and repeat the same arguments with `confirm=true` only after the user explicitly agrees to this preview: the tool description and the `start` section require it. Don\'t set `confirm=true` on your own and don\'t infer consent from earlier conversation. If the preview differs from the package or changes how it is understood, agree on the package again first.
 - REST methods and `apply_dashboard_layout` apply the change at once, with no second step. Call them only within a confirmed package.
-- A new confirmation is needed if the amount of work grows, the target object or the business meaning changes, and also for deleting, publishing, unpublishing and overwriting other people's changes.
-- After confirmation, work on your own until you get the result. Switching to another technical method with the same result, object and risk doesn't need a new confirmation.
+- A new confirmation is needed if the amount of work grows, the target object or the business meaning changes, and also for deleting, publishing, unpublishing and overwriting other people\'s changes.
+- After confirmation, work on your own until you get the result. Switching to another technical method with the same result, object and risk doesn\'t need a new confirmation.
 
-Don't start implementation until the goal, audience, main business questions and target report are defined. Optional preferences don't hold up the work: state a reasonable assumption and move on, if it is reversible and doesn't change the meaning of the report.
+Don\'t start implementation until the goal, audience, main business questions and target report are defined. Optional preferences don\'t hold up the work: state a reasonable assumption and move on, if it is reversible and doesn\'t change the meaning of the report.
 
-### What the agent doesn't do
+### What the agent doesn\'t do
 
-- Doesn't assign, change or remove permissions and roles of report groups, even on a direct request. Group permissions are set by the user or an administrator; the agent can explain what to check. The agent changes the groups and visibility scopes of a specific report only through the calls from `ref-placement` and with the user's consent.
-- Doesn't publish a report without a separate confirmation.
-- Doesn't start a global data refresh: it affects all reports of the Bitrix24. BI data can be cached for up to an hour; keep this in mind when comparing values.
-- Doesn't change CSS styling or create public links: there are no such calls. If the user needs this, say that they can do it in BI Builder.
-- Doesn't claim an action is done if it only gave instructions.
+- Doesn\'t assign, change or remove permissions and roles of report groups, even on a direct request. Group permissions are set by the user or an administrator; the agent can explain what to check. The agent changes the groups and scopes of a specific report only through the calls from `ref-placement` and with the user\'s consent.
+- Doesn\'t publish a report without a separate confirmation.
+- Doesn\'t start a global data refresh: it affects all reports of the Bitrix24. BI data can be cached for up to an hour; keep this in mind when comparing values.
+- Doesn\'t change CSS styling or create public links: there are no such calls. If the user needs this, say that they can do it in BI Builder.
+- Doesn\'t claim an action is done if it only gave instructions.
 
 ### No access
 
@@ -1701,7 +1743,7 @@ Don't start implementation until the goal, audience, main business questions and
 - Reading works, but writing returns a permission refusal: there is no permission to edit reports. Ask the user to request this permission.
 - `FEATURE_DISABLED`: BI Builder is not available on the Bitrix24 plan.
 
-Don't work around these refusals with other calls, and don't treat them as BI failures.
+Don\'t work around these refusals with other calls, and don\'t treat them as BI failures. After two or three refusals for the same reason, stop trying alternatives and tell the user what is blocking progress.
 
 ### Instructions instead of actions
 
@@ -1712,37 +1754,36 @@ If the user asks only for instructions, not for the work itself, answer in this 
 3. SQL: a ready Trino query with an explanation, if a virtual dataset is needed.
 4. Steps: calls and parameter values.
 5. Filters: type, default value and scope.
-6. Checks and limitations: how to verify the result and a warning about the 10,000-row limit.";
+6. Checks and limitations: how to verify the result and a warning about the 10,000-row limit.';
 $MESS['BICONNECTOR_AGENT_GUIDE_SKILL_RULES_TITLE'] = 'Skill: rules for working with a report';
-$MESS["BICONNECTOR_AGENT_GUIDE_START_1"] = "## How to read the guide
+$MESS["BICONNECTOR_AGENT_GUIDE_START_1"] = '## How to read the guide
 
-Get the BI Builder guide through MCP `get_bi_guide` or REST `biconnector.builder.guide.get`. Omit `section` to get the table of contents: rules, section IDs, titles and sizes in bytes. Supply `section` to get one section. Both return the same text; there is no single response containing everything. Start with `start`, then request `next` until it is `null` in REST or `—` in MCP. You can request any section by its ID from the table of contents.
-
-Sections `ref-mcp-*` cover MCP sets: `ref-mcp-dashboards` for dashboards, `ref-mcp-charts` for charts, `ref-mcp-datasets` for datasets and `ref-mcp-tables` for BI tables and SQL. REST sections: `ref-rest-dashboard` for dashboards, `ref-rest-chart` for charts, `ref-rest-dataset` for datasets, `ref-rest-table` for BI tables, `ref-rest-catalog` for the method catalog and `ref-rest-guide` for the guide. Each call has Purpose, Parameters, Result and Errors blocks. REST error codes are at the start of `ref-rest-dashboard`.
+Get the BI Builder guide through MCP `get_bi_guide` or REST `biconnector.builder.guide.get`. Omit `section` to get the table of contents: rules, section IDs, titles and sizes in bytes. Supply `section` to get one section. Both return the same text; there is no single response containing everything. Start with `start`, then request `next` until it is `null` in REST or `—` in MCP. Sections can also be requested out of order.
+Before reading data, set a date range, for each source in each SQL branch. The first `get_dashboard_meta`/`biconnector.builder.dashboard.get` reads aggregates: include `period` in the `appliedFilters` list even to inspect structure. Without dates, use one day without a SQL period ladder. Tell the user the period; it may differ from the interface. Before writing, show the proposed work and get explicit approval. Offer a suitable existing or system dashboard first. Check whether the call is available on your connection. See the table of contents rules and `skill-data`.
 
 ### General MCP rules
 
 - A refusal is an MCP error with a reason and JSON details, when available.
-- Each user can make 60 BI calls per minute. Exceeding this returns \"Rate limit exceeded\" and the number of seconds to wait.
-- BI tools are not listed if the plan does not include BI Builder, an administrator has disabled the tool, Bitrix24 is not connected to BI or the connection has no BI set.
+- Each user can make 60 BI calls per minute. Exceeding this returns "Rate limit exceeded" and the number of seconds to wait.
+- BI tools are not listed if the plan does not include BI Builder, an administrator has disabled the tool, Bitrix24 is not connected to BI or the connection has no BI tool set.
 - For methods with a `confirm` parameter, a call without it or with `confirm=false` writes nothing. The preview contains `requiresConfirmation: true`, `action`, `id`, `confirmHint` and call-specific fields. Show the preview to the user. Only after explicit approval, repeat the same arguments with `confirm=true`.
-- Irreversible operations allow up to 10 distinct objects per minute. Exceeding this returns \"Destructive limit exceeded\" and seconds to wait; repeating the same object does not consume the limit.
+- Irreversible operations allow up to 10 distinct objects per minute. Exceeding this returns "Destructive limit exceeded" and seconds to wait; a retry for the same object does not count toward the limit.
 
-In responses, `revision` identifies the text revision and `language` its language. After a change, read the table of contents and relevant sections again. The guide uses the user's language; if unavailable, `language` identifies the default language used.
+In responses, `revision` identifies the text revision and `language` its language. After the revision changes, read the table of contents and relevant sections again. The guide uses the user\'s language; if unavailable, `language` identifies the default language used.
 
 Unknown section: `NOT_FOUND`; allowed IDs are in REST `allowed` or the MCP error text. Choose from the table of contents. Broken section: `BI_UNAVAILABLE`; retrying will not help. Read other sections and tell the user which is unavailable. Other BI Builder calls keep working.
 
-### Common MCP write errors
+### Common MCP write refusals
 
-For metadata/content/publish/unpublish/delete: plan does not include BI Builder: \"BI Builder feature is not enabled on this portal.\"; missing dashboard: \"Dashboard not found.\"; built-in or Market dashboard: \"Only custom dashboards can be updated.\"; no edit permission: \"Access denied.\"; status is neither draft nor published, or BI is not connected: \"Dashboard is temporarily unavailable\"; BI did not respond: \"The BI request could not be completed right now\". The restriction on editing published dashboards applies only to metadata/content, not publish/unpublish/delete. `failed`: REST `BI_UNAVAILABLE`, MCP refuses.
+For metadata/content/publish/unpublish/delete: plan does not include BI Builder: "BI Builder feature is not enabled on this portal."; missing dashboard: "Dashboard not found."; built-in or Market dashboard: "Only custom dashboards can be updated."; no edit permission: "Access denied."; status is neither draft nor published, or BI is not connected: "Dashboard is temporarily unavailable"; BI did not respond: "The BI request could not be completed right now". The restriction on editing published dashboards applies only to metadata/content, not publish/unpublish/delete. `failed`: REST `BI_UNAVAILABLE`, MCP refuses.
 
-### Layout operation schema for MCP and REST
+### MCP and REST layout
 
-The following is the shared contract for reading and applying a layout via MCP and REST, described in `ref-mcp-dashboards` and `ref-rest-dashboard`. A dashboard is a BI Builder dashboard; `dashboardId` is its local ID from the dashboard list or creation response, an integer ≥1. Reading requires view permission; a batch, including `dryRun`, requires permission to edit a custom dashboard. `get` and `dryRun` allow published dashboards; writing requires a draft. Create one with `biconnector.builder.dashboard.copy`. A batch requires neither `confirm` nor user approval.
+See `ref-mcp-dashboards` and `ref-rest-dashboard` for the calls. `dashboardId` is an integer ≥1 from the dashboard list or creation response. Reading requires view permission and a batch requires edit permission for a custom dashboard. `get` and `dryRun` work for published reports. Write only to drafts. Copy with `biconnector.builder.dashboard.copy`. A write applies the batch immediately without `confirm`. Get approval first.
 
 `operations` is a list of 1..50 items; at most 10 can be `add_chart_to_new_row`. Each item contains `operation`; extra fields are forbidden. In the table: chart means exactly one of `componentId`/`chartId`; reference means exactly one of `referenceComponentId`/`referenceChartId`; header means exactly one of `componentId`/`currentText`. A pair uses `firstComponentId`/`firstChartId` and `secondComponentId`/`secondChartId`, one selector in each. A chart selector must resolve to exactly one CHART; a header selector to exactly one HEADER other than `HEADER_ID`.
 
-Integer fields accept an int or digit string matching `^[0-9]+\$` within PHP_INT_MAX; bool/float are forbidden; chart IDs must be >0. Strings are trimmed, nonempty and ≤250 characters; component IDs match `^[A-Za-z0-9_-]{1,64}\$`. `currentText` is a string matched in full using `mb_convert_case(..., MB_CASE_FOLD)`: `ß` = `SS`. `headerSize`: `SMALL_HEADER`, `MEDIUM_HEADER`, `LARGE_HEADER`. `index` defaults to the end and is clamped to [0, child count] within the selected container. For a new row, `parentId` must be GRID or TAB; ROW membership in a tab is checked through `children`.
+Integer fields accept an int or digit string matching `^[0-9]+$` within PHP_INT_MAX; bool/float are forbidden; chart IDs must be >0. Strings are trimmed, nonempty and ≤250 characters; component IDs match `^[A-Za-z0-9_-]{1,64}$`. `currentText` is a string matched in full using `mb_convert_case(..., MB_CASE_FOLD)`: `ß` = `SS`. `headerSize`: `SMALL_HEADER`, `MEDIUM_HEADER`, `LARGE_HEADER`. `index` defaults to the end and must be within [0, child count] of the selected container. For a new row, `parentId` must be GRID or TAB; ROW membership in a tab is checked through `children`.
 
 In `add_chart_to_new_row`/`move_chart_to_new_row` without `parentId`: ROOT→TABS selects the first TAB in `TABS.children` order, not by ID or JSON order; ROOT→GRID selects `GRID_ID`. An explicit parent is preserved; an unreachable GRID is refused. Without a valid first TAB, a structural error is returned without creating a TAB.
 
@@ -1758,13 +1799,13 @@ Only an empty `GRID_ID` of type GRID with no incoming `children` references is a
 | `move_chart_to_tab` | chart, `tabId` | `rowId`, `index`; creates a row if no ROW is specified; ROW outside TAB: `row_not_in_tab`. |
 | `swap_charts` | pair | Swaps charts in ROWs; the same chart makes no change; a parent other than ROW is refused. |
 | `resize_chart` | chart, `width` and/or `height` | Changes only the supplied dimensions. |
-| `rename_chart_title` | chart, `title` | Changes `meta.sliceNameOverride`, not the chart's own name. |
-| `add_header_before_chart` | reference, `text` | `headerSize`=`MEDIUM_HEADER`; creates a HEADER before the chart's ROW in GRID/TAB. Chart in COLUMN: `chart_not_in_row`; other container: `invalid_parent`. |
+| `rename_chart_title` | chart, `title` | Changes `meta.sliceNameOverride`, not the chart\'s own name. |
+| `add_header_before_chart` | reference, `text` | `headerSize`=`MEDIUM_HEADER`; creates a HEADER before the chart\'s ROW in GRID/TAB. Chart in COLUMN: `chart_not_in_row`; other container: `invalid_parent`. |
 | `upsert_header_before_chart` | reference, `text` | `headerSize`=`MEDIUM_HEADER`; finds a HEADER by fully case-folded text and moves it before the ROW; creates one if absent; multiple matches: `ambiguous_header`. Omitting the size resets even an existing HEADER to medium. |
 | `update_header` | header, `text` and/or `headerSize` | Changes supplied fields; missing/ambiguous header: `header_not_found`. |
 | `delete_header` | header | Deletes the HEADER; same selection rules; no unique parent: `parent_not_found`. |
 | `delete_empty_rows` | none | Deletes empty ROWs. |
-| `repair_parent_paths` | none | Rebuilds `parents` from `ROOT_ID` through `children`. |";
+| `repair_parent_paths` | none | Rebuilds `parents` from `ROOT_ID` through `children`. |';
 $MESS['BICONNECTOR_AGENT_GUIDE_START_2'] = '## Layout validation, versions and responses
 
 Shared layout contract for `ref-mcp-dashboards` and `ref-rest-dashboard`; the 15 operations and their parameters are at the start of `start`.

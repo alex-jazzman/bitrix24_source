@@ -19,7 +19,43 @@ export function mapTasksToLevels(tasks: RightsTasksDto): RightsLevel[]
 	return Object.values(tasks).map((task: RightsTaskDto): RightsLevel => ({
 		id: String(task.ID),
 		title: task.TITLE,
+		isAssignable: true,
 	}));
+}
+
+function getLastRight(rightsOfCode: RightOnObjectDto[] | Record<string, RightOnObjectDto>): RightOnObjectDto | undefined
+{
+	const list: RightOnObjectDto[] = Object.values(rightsOfCode);
+
+	return list[list.length - 1];
+}
+
+/**
+ * The levels of the granted rights that `tasks` does not offer, such as "Share": they keep the title of the row
+ * and go back to the server as they are, but a member cannot be given them anew.
+ */
+export function mapGrantedLevels(rights: RightsByAccessCodeDto, levels: RightsLevel[]): RightsLevel[]
+{
+	const known = new Set(levels.map((level: RightsLevel) => level.id));
+	const granted: RightsLevel[] = [];
+
+	Object.values(rights).forEach((rightsOfCode) => {
+		const task: RightsTaskDto | null | undefined = getLastRight(rightsOfCode)?.TASK;
+
+		if (Type.isNil(task) || known.has(String(task.ID)))
+		{
+			return;
+		}
+
+		known.add(String(task.ID));
+		granted.push({
+			id: String(task.ID),
+			title: task.TITLE,
+			isAssignable: false,
+		});
+	});
+
+	return granted;
 }
 
 function getFullName(accessCode: string, accessCodeName: AccessCodeNameDto | undefined): string
@@ -52,9 +88,8 @@ export function mapRightsToMembers(
 	const members: RightsMember[] = [];
 
 	Object.entries(rights).forEach(([accessCode, rightsOfCode]) => {
-		const list: RightOnObjectDto[] = Object.values(rightsOfCode);
 		// the legacy popup overwrote the row with every right of the code, so the last one wins
-		const right = list[list.length - 1];
+		const right = getLastRight(rightsOfCode);
 
 		if (Type.isNil(right))
 		{

@@ -144,8 +144,9 @@ this.BX.Mail.Grid = this.BX.Mail.Grid || {};
 			if (!this.#crmSettingsRef) {
 				return;
 			}
+			const question = main_core.Loc.getMessage('MAIL_MAILBOX_CRM_MASS_APPLY_CONFIRM');
 			const messageBox = ui_dialogs_messagebox.MessageBox.create({
-				message: main_core.Loc.getMessage('MAIL_MAILBOX_CRM_MASS_APPLY_CONFIRM'),
+				message: question,
 				okCaption: main_core.Loc.getMessage('MAIL_MAILBOX_CRM_MASS_APPLY_CONFIRM_OK'),
 				cancelCaption: main_core.Loc.getMessage('MAIL_MAILBOX_CRM_MASS_APPLY_CONFIRM_CANCEL'),
 				buttons: ui_dialogs_messagebox.MessageBoxButtons.OK_CANCEL,
@@ -156,6 +157,9 @@ this.BX.Mail.Grid = this.BX.Mail.Grid || {};
 				onCancel: () => {
 					messageBox.close();
 					this.#resetApplyButtonWait();
+				},
+				popupOptions: {
+					ariaLabel: question
 				}
 			});
 			messageBox.show();

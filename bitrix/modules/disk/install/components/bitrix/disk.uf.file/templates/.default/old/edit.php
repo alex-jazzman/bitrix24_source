@@ -4,6 +4,7 @@ if(!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true) die();
 $this->IncludeLangFile("edit.php");
 use \Bitrix\Main;
 use \Bitrix\Main\Localization\Loc;
+use Bitrix\Disk\Internal\Ui\FilesTerminology;
 /** @var array $arParams */
 /** @var array $arResult */
 /** @global CMain $APPLICATION */
@@ -39,6 +40,7 @@ Main\Page\Asset::getInstance()->addCss('/bitrix/js/disk/css/legacy_uf_common.css
 //Main\Page\Asset::getInstance()->addJs($templateFolder.'/edit.js');
 $hideSelectDialog = isset($arParams['PARAMS']['HIDE_SELECT_DIALOG']) ?
 	$arParams['PARAMS']['HIDE_SELECT_DIALOG'] == 'Y' : false;
+$myStorageTitle = FilesTerminology::getMessage('WDUF_MY_DISK');
 
 if (empty($arResult['FILES']) || $hideSelectDialog)
 {
@@ -66,12 +68,16 @@ if (empty($arResult['FILES']) || $hideSelectDialog)
 					</div>
 				</div>
 			</label>
-			<div class="disk-file-control-panel-card-box disk-file-control-panel-card-file" data-bx-role="file-local-controller">
+			<div
+				class="disk-file-control-panel-card-box disk-file-control-panel-card-file"
+				data-bx-role="file-local-controller"
+				data-storage-title="<?= htmlspecialcharsbx($myStorageTitle ?? '') ?>"
+			>
 				<div class="disk-file-control-panel-card disk-file-control-panel-card-icon--b24">
 					<div class="disk-file-control-panel-card-content">
 						<div class="disk-file-control-panel-card-icon"></div>
 						<div class="disk-file-control-panel-card-btn"></div>
-						<div class="disk-file-control-panel-card-name"><?=Loc::getMessage('WDUF_MY_DISK')?></div>
+						<div class="disk-file-control-panel-card-name"><?= htmlspecialcharsbx($myStorageTitle ?? '') ?></div>
 					</div>
 				</div>
 			</div>

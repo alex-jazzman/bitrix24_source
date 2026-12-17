@@ -38,18 +38,18 @@ export class CreatedEvent extends EventEmitter
 		const eventNameId = `${idPrefix}-name`;
 		const eventTimeId = `${idPrefix}-time`;
 		const eventRepetitionId = `${idPrefix}-repetition`;
+		const formattedTime = this.getFormattedTime(event.from, event.to);
 
 		this.node = Tag.render`
 			<button
 				type="button"
 				class="tasks-scrum__widget-meetings--timetable-content"
 				style="background: ${colorBackground}; --meetings-border-color: ${colorBorder};"
-				aria-labelledby="${eventNameId} ${eventTimeId}"
 				data-testid="scrum-meetings-event-${event.id}"
 			>
 				<div class="tasks-scrum__widget-meetings--timetable-navigation">
 					<div class="tasks-scrum__widget-meetings--timetable-time" id="${eventTimeId}">
-						${this.getFormattedTime(event.from, event.to)}
+						${formattedTime}
 					</div>
 					${this.renderVideoCallButton()}
 				</div>
@@ -59,6 +59,11 @@ export class CreatedEvent extends EventEmitter
 				${event.repeatable ? this.renderRepetition(eventRepetitionId) : ''}
 			</button>
 		`;
+		Dom.attr(this.node, 'aria-label', Loc.getMessage('TSM_MEETINGS_EVENT_ACCESSIBLE_NAME', {
+			'#EVENT_DATE#': BX.date.format(Culture.getInstance().getLongDateFormat(), event.from, null, true),
+			'#EVENT_TIME#': formattedTime,
+			'#EVENT_NAME#': event.name,
+		}));
 		if (event.repeatable)
 		{
 			Dom.attr(this.node, 'aria-describedby', eventRepetitionId);

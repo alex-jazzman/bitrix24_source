@@ -32,4 +32,3 @@ $MESS["CRM_DEAL_NAV_TITLE_LIST"] = "Воронка продаж";
 $MESS["CRM_FUNNEL_TYPE_CLASSICAL"] = "Классическая";
 $MESS["CRM_FUNNEL_TYPE_CUMULATIVE"] = "Накопительная";
 $MESS["CRM_FUNNEL_TYPE_CUMULATIVE2"] = "Конверсионная";
-?>

@@ -1,6 +1,6 @@
 import { Dom, Event, Tag, Text } from 'main.core';
 
-import { type LabelDto } from 'mail.label.core';
+import { type LabelDto, resolveLabelColor } from 'mail.label.core';
 
 const ACTIVE_CLASS = 'mail-menu-directory-item--active';
 const COUNTER_HIDDEN_CLASS = 'ui-sidepanel-menu-link-text-counter-hidden';
@@ -69,6 +69,9 @@ export class LabelMenuItem
 	#render(label: LabelDto): HTMLElement
 	{
 		const name = Text.encode(label.name);
+		// The row already carries a tag glyph, so the label color paints it instead of adding a second mark.
+		const icon = Tag.render`<span class="ui-icon-set --o-sale-tag mail-menu-directory-item-icon" aria-hidden="true"></span>`;
+		Dom.style(icon, '--ui-icon-set__icon-color', resolveLabelColor(label.color));
 
 		return Tag.render`
 			<div class="mail-menu-directory-item-container" title="${name}">
@@ -79,7 +82,7 @@ export class LabelMenuItem
 						data-label-id="${this.#id}"
 					>
 						<div class="ui-sidepanel-menu-link-text">
-							<span class="ui-icon-set --o-sale-tag mail-menu-directory-item-icon" aria-hidden="true"></span>
+							${icon}
 							<span class="ui-sidepanel-menu-link-text-item">${name}</span>
 						</div>
 						<span class="ui-sidepanel-menu-link-text-counter" aria-hidden="true"></span>

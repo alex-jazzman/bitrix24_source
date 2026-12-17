@@ -1,6 +1,9 @@
 <?php
 
+$MESS['CRM_TIMELINE_DOCUMENT_UNAVAILABLE_TITLE'] = 'Документ недоступен';
 $MESS['CRM_TIMELINE_DOCUMENT_TITLE'] = 'Подготовлен документ';
 $MESS['CRM_TIMELINE_DOCUMENT_MY_COMPANY'] = 'Ваша компания';
 $MESS['CRM_TIMELINE_DOCUMENT_REQUISITE_CAPTION'] = '#ORGANIZATION_NAME#, #SHORT_REQUISITE#';
 $MESS['CRM_TIMELINE_DOCUMENT_DELETION_CONFIRM'] = 'Вы действительно хотите удалить этот документ?';
+$MESS['CRM_TIMELINE_BLOCK_DOCUMENT_CLOSED'] = 'Содержание документа скрыто';
+$MESS['CRM_TIMELINE_DOCUMENT_SIGN_DISABLED_ARIA'] = 'Подписать — недоступно. #REASON#';

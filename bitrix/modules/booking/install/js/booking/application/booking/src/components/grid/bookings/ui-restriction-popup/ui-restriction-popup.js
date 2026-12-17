@@ -34,6 +34,7 @@ export const UiRestrictionPopup = {
 
 			return {
 				bindElement: this.mousePosition,
+				className: 'booking-booking-restriction-popup-window',
 				width,
 				background: '#2878ca',
 				offsetTop: -5,

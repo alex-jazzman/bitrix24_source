@@ -9,8 +9,10 @@ jn.define('im/messenger/controller/dialog/lib/header/title/title', (require, exp
 	const { ChatAvatar } = require('im/messenger/lib/element/chat-avatar');
 	const {
 		DialogHelper,
+		OpenlineHelper,
 		UserHelper,
 	} = require('im/messenger/lib/helper');
+	const { Loc } = require('im/messenger/controller/dialog/lib/loc');
 	const { applyAppStatusToTitleParams } = require('im/messenger/controller/dialog/lib/header/title/status');
 
 	/**
@@ -78,9 +80,54 @@ jn.define('im/messenger/controller/dialog/lib/header/title/title', (require, exp
 				}
 			}
 
+			const dialog = this.getDialog();
+			if (DialogHelper.createByModel(dialog)?.isOpenlines)
+			{
+				// The connector image replaces the chat avatar, so the legacy avatar fields must not override it.
+				delete result.imageUrl;
+				delete result.imageColor;
+				this.applyOpenlineTitleParams(result, dialog);
+			}
+
 			applyAppStatusToTitleParams(result);
 
 			return result;
+		}
+
+		/**
+		 * @protected
+		 * @param {JNWidgetTitleParams} result
+		 * @param {DialoguesModelState} dialog
+		 * @return {void}
+		 */
+		applyOpenlineTitleParams(result, dialog)
+		{
+			const store = serviceLocator.get('core').getStore();
+			const storedSession = store.getters['dialoguesModel/openlinesModel/getSession'](dialog.chatId);
+			const session = storedSession?.id > 0 ? storedSession : null;
+			const source = OpenlineHelper.getConnectorSource(session, dialog);
+
+			const openlineParams = {
+				avatar: {
+					...result.avatar,
+					uri: '',
+					placeholder: {
+						type: 'svg',
+						backgroundColor: result.avatar?.placeholder?.backgroundColor,
+						svg: {
+							named: `status_${OpenlineHelper.getAvatarImageCode(source)}`,
+						},
+					},
+				},
+			};
+
+			if (!result.hasInputActions)
+			{
+				openlineParams.detailText = OpenlineHelper.getLineName(session)
+					|| Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_OPENLINE_HEADER_SUBTITLE');
+			}
+
+			Object.assign(result, openlineParams);
 		}
 	}
 

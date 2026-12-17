@@ -46,9 +46,22 @@ export const Button = {
 		waiting: Boolean,
 		dataset: Object,
 		buttonClass: [String, Array],
+		// The real button is built by ui.buttons and replaces the root of this component, so an
+		// attribute put on the component lands on its wrapper and never reaches the control that
+		// the keyboard and the screen reader work with. These two travel all the way down.
+		ariaLabel: String,
+		ariaHasPopup: String,
 	},
 	computed:
-	{},
+	{
+		accessibilityProps(): Object
+		{
+			return {
+				...(this.ariaLabel ? { 'aria-label': this.ariaLabel } : {}),
+				...(this.ariaHasPopup ? { 'aria-haspopup': this.ariaHasPopup } : {}),
+			};
+		},
+	},
 	created(): void
 	{
 		this.button = new UIButton({
@@ -66,6 +79,7 @@ export const Button = {
 				this.$emit('click');
 			},
 			dataset: this.dataset,
+			props: this.accessibilityProps,
 			className: Type.isArray(this.buttonClass) ? this.buttonClass.join(' ') : this.buttonClass,
 		});
 
@@ -167,6 +181,17 @@ export const Button = {
 				}
 			},
 			immediate: true,
+		},
+		dataset: {
+			handler(dataset: ?Object, oldDataset: ?Object): void
+			{
+				const removed = Object.keys(oldDataset ?? {}).filter((key) => !Object.hasOwn(dataset ?? {}, key));
+
+				this.button?.setDataSet({
+					...Object.fromEntries(removed.map((key) => [key, null])),
+					...dataset,
+				});
+			},
 		},
 	},
 	template: `

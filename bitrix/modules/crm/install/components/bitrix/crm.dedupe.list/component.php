@@ -424,6 +424,17 @@ else
 	}
 	$arResult['HAS_PREV_PAGE'] = $pageNum > 1;
 
+	$duplicateSearchConcealment = new \Bitrix\Crm\V2\Internal\Service\SystemField\DuplicateSearchConcealment();
+	$matches = [];
+	foreach ($items as $itemIndex => $item)
+	{
+		$matches[$itemIndex] = [$item->getCriterion(), (int)$item->getRootEntityID()];
+	}
+	$items = array_values(array_diff_key(
+		$items,
+		$duplicateSearchConcealment->closedMatches($entityTypeID, $matches, (int)$userID),
+	));
+
 	$arResult['ITEMS'] = $items;
 	$entityInfos = array();
 	/** @var Integrity\Duplicate $item **/
@@ -447,8 +458,10 @@ else
 	}
 
 	\CCrmOwnerType::PrepareEntityInfoBatch($entityTypeID, $entityInfos, $enablePermissionCheck, $entityInfoOptions);
+	$duplicateSearchConcealment->concealEntityInfos($entityTypeID, $entityInfos, (int)$userID);
 	\CCrmFieldMulti::PrepareEntityInfoBatch('PHONE', $entityTypeName, $entityInfos, array('ENABLE_NORMALIZATION' => true));
 	\CCrmFieldMulti::PrepareEntityInfoBatch('EMAIL', $entityTypeName, $entityInfos);
+	$duplicateSearchConcealment->concealMultifields($entityTypeID, $entityInfos, (int)$userID);
 	foreach ($typeScopeMap as $typeID => $scopes)
 	{
 		foreach (array_keys($scopes) as $scope)

@@ -274,7 +274,7 @@
 	transition: 1s;
 }
 
-.market-detail__feedback-item:last-of-type {
+.market-detail__feedback-item:last-child {
 	margin-right: 0;
 }
 

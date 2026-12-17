@@ -18,9 +18,17 @@ const START_CATALOG_RECORD_IDS = new Set([
 export function resolveHubRecords(
 	isCustomSectionsAvailable: boolean,
 	isSmartProcessStartFormsEnabled: boolean = false,
+	personUnavailableReason?: unknown,
 ): SettingsRecord[]
 {
+	const shouldHidePersonRecord = personUnavailableReason === 'featureOff'
+		|| personUnavailableReason === 'schemaNotReady';
 	const records = SP_HUB_RECORDS.filter((record) => {
+		if (shouldHidePersonRecord && record.id === 'sp-person')
+		{
+			return false;
+		}
+
 		if (!isCustomSectionsAvailable && record.id === 'sp-custom-section')
 		{
 			return false;

@@ -17,7 +17,7 @@
 }
 
 .b24-form-click-btn-wrapper.--b24-mod-outlined > button {
-	border: 1px solid #3bc8f5;
+	border: 1px solid var(--ui-color-raw-border-3cf, #3bc8f5);
 }
 
 .b24-form-click-btn-wrapper.--b24-mod-rounded > button {

@@ -34,6 +34,7 @@ export type SettingPageDataRequestParams = Record<string, unknown> & {
 		settingsData: unknown,
 		options?: SettingPageDataChangeOptions,
 	) => Promise<boolean>;
+	addCloseHandler?: (handler: () => void) => void;
 };
 
 export type SettingPageDataChangeOptions = {
@@ -59,6 +60,8 @@ export type NativeSetting = {
 	id: string;
 	value?: unknown;
 	reloadOnChanged?: boolean;
+	optionData?: Record<string, unknown>;
+	options?: unknown[];
 	set: (value: unknown) => Promise<void>;
 };
 
@@ -121,7 +124,7 @@ interface BaseSettingController
 
 	isDisabled?(): boolean;
 
-	setOnChange(callback: (value: unknown) => void): BaseSettingController;
+	setOnChange(callback: ((value: unknown) => void | Promise<void>) | null): BaseSettingController;
 }
 
 export interface SettingItem

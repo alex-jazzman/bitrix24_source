@@ -9,6 +9,7 @@ this.BX.Booking = this.BX.Booking || {};
 		const dateTo = new Date(dateTs).setDate(new Date(dateTs).getDate() + 1);
 		return [dateFrom, dateTo];
 	}
+
 	function getIntersectionBookings(booking, resourceId, bookings) {
 		return bookings.filter(b => {
 			return b.id !== booking.id && b.resourcesIds.includes(resourceId) && booking.dateFromTs < b.dateToTs && booking.dateToTs > b.dateFromTs;

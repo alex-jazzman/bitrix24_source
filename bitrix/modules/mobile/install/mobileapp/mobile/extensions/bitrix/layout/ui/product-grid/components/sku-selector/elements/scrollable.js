@@ -2,13 +2,13 @@
  * @module layout/ui/product-grid/components/sku-selector/elements/scrollable
  */
 jn.define('layout/ui/product-grid/components/sku-selector/elements/scrollable', (require, exports, module) => {
-	const AppTheme = require('apptheme');
+	const { Color } = require('tokens');
 	function Scrollable(...children)
 	{
 		return ScrollView(
 			{
 				style: {
-					backgroundColor: AppTheme.colors.bgPrimary,
+					backgroundColor: Color.bgPrimary.toHex(),
 					flexDirection: 'column',
 					flexGrow: 1,
 				},
@@ -16,7 +16,7 @@ jn.define('layout/ui/product-grid/components/sku-selector/elements/scrollable', 
 			View(
 				{
 					style: {
-						backgroundColor: AppTheme.colors.bgContentPrimary,
+						backgroundColor: Color.bgContentPrimary.toHex(),
 						borderRadius: 12,
 						padding: 16,
 						paddingBottom: 195,

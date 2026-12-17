@@ -5,6 +5,8 @@ jn.define('in-app-url/routes/vibecode', (require, exports, module) => {
 	const { Loc } = require('loc');
 	const { requireLazy } = require('require-lazy');
 	const { openPortalPage } = require('in-app-url/portal-page');
+	const { Url } = require('in-app-url/url');
+	const { RunActionExecutor } = require('rest/run-action-executor');
 	const { VibeCodeAppSource } = require('vibecode/app-opener/source');
 
 	// The legacy web link of a VibeCode application (vibecodeconnector.Catalog.openAppPage): the keyboard
@@ -16,6 +18,8 @@ jn.define('in-app-url/routes/vibecode', (require, exports, module) => {
 	// The canonical page of the application (vibecodeconnector routes: /vibecode/app/{id}/).
 	const APP_PAGE_PATTERN = '/vibecode/app/:catalogItemId(/|\\?|#|$)';
 	const CATALOG_ITEM_ID_PATTERN = /[&?](amp;)?catalogItemId=(\d+)(?=[#&]|$)/;
+	const APP_LINK_PATTERN = '^https?://app-[^./?#]+\\.[^/?#]+/?([?#]|$)';
+	const RESOLVE_APP_LINK_ACTION = 'vibecodeconnector.Catalog.resolveAppLink';
 
 	const toCatalogItemId = (value) => {
 		const catalogItemId = Number(value);
@@ -31,11 +35,10 @@ jn.define('in-app-url/routes/vibecode', (require, exports, module) => {
 	// the keyboard hands the link over still HTML-escaped: the portal must not receive `amp;` query keys
 	const unescapeUrl = (url) => String(url ?? '').replaceAll('&amp;', '&');
 
-	const openAppPage = (params, { context, url }) => {
-		const catalogItemId = getCatalogItemId(params, url);
+	const openCatalogApp = (catalogItemId, context, fallback) => {
 		if (catalogItemId === null)
 		{
-			return openPortalPage(unescapeUrl(url), context);
+			return fallback();
 		}
 
 		// no loader: the real requireLazy turns a cancelled or failed load into `undefined`, and a tap on the
@@ -44,7 +47,7 @@ jn.define('in-app-url/routes/vibecode', (require, exports, module) => {
 			.then((appOpener) => {
 				if (typeof appOpener?.VibeCodeAppOpener?.open !== 'function')
 				{
-					return openPortalPage(unescapeUrl(url), context);
+					return fallback();
 				}
 
 				return appOpener.VibeCodeAppOpener.open({
@@ -56,8 +59,26 @@ jn.define('in-app-url/routes/vibecode', (require, exports, module) => {
 			.catch((error) => {
 				console.error('in-app-url/routes/vibecode: unable to open the application page', error);
 
-				return openPortalPage(unescapeUrl(url), context);
+				return fallback();
 			});
+	};
+
+	const openAppPage = (params, { context, url }) => openCatalogApp(
+		getCatalogItemId(params, url),
+		context,
+		() => openPortalPage(unescapeUrl(url), context),
+	);
+
+	const openAppLink = (params, { context, url }) => {
+		if (new Url(url).isLocal)
+		{
+			return openPortalPage(url, context);
+		}
+
+		return (new RunActionExecutor(RESOLVE_APP_LINK_ACTION, { url }))
+			.call(false)
+			.then((response) => toCatalogItemId(response?.data?.catalogItemId), () => null)
+			.then((catalogItemId) => openCatalogApp(catalogItemId, context, () => Application.openUrl(url)));
 	};
 
 	/**
@@ -69,6 +90,13 @@ jn.define('in-app-url/routes/vibecode', (require, exports, module) => {
 			.addRoute(APP_PAGE_PATTERN)
 			.handler(openAppPage)
 			.name('vibecode:openAppPage')
+		;
+
+		inAppUrl
+			.addRoute(APP_LINK_PATTERN)
+			.handler(openAppLink)
+			.allowExternalUrl()
+			.name('vibecode:openAppLink')
 		;
 	};
 });

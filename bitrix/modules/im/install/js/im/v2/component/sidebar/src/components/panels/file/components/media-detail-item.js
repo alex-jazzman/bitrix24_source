@@ -143,6 +143,7 @@ export const MediaDetailItem = {
 	template: `
 		<div 
 			class="bx-im-sidebar-file-media-detail-item__container bx-im-sidebar-file-media-detail-item__scope"
+			data-testid="im-sidebar-media-detail-item"
 			@mouseover="showContextButton = true"
 			@mouseleave="showContextButton = false"
 		>

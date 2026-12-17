@@ -31,10 +31,10 @@ export const prepareKeyboard = (rawKeyboardButtons: KeyboardButtonConfig[]): Key
 	return rawKeyboardButtons.map((rawButton) => {
 		return {
 			...rawButton,
-			block: rawButton.block === 'Y',
-			disabled: rawButton.disabled === 'Y',
-			vote: rawButton.vote === 'Y',
-			wait: rawButton.wait === 'Y',
+			block: rawButton.block === 'Y' || rawButton.block === true,
+			disabled: rawButton.disabled === 'Y' || rawButton.disabled === true,
+			vote: rawButton.vote === 'Y' || rawButton.vote === true,
+			wait: rawButton.wait === 'Y' || rawButton.wait === true,
 		};
 	});
 };

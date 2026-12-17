@@ -1,5 +1,5 @@
 .crm-timeline-card__money-pill {
-	--money-pill-background-color: #59BD51;
+	--money-pill-background-color: var(--ui-color-raw-bg-5b5, #59BD51);
 	display: inline-block;
 	box-sizing: border-box;
 	margin-left: 5px;
@@ -37,7 +37,7 @@
 .crm-timeline-card__money-pill_amount,
 .crm-timeline-card__money-pill_amount::before {
 	font-size: var(--ui-font-size-2xl, 19px);
-	color: #FFF;
+	color: var(--ui-color-raw-text-fff, #FFF);
 	line-height: var(--ui-font-line-height-reset, 1);
 	font-weight: var(--ui-font-weight-semi-bold, 600);
 }

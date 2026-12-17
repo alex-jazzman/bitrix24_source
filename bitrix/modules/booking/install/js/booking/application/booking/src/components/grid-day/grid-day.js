@@ -16,6 +16,7 @@ import { ScalePanel } from '../grid/scale-panel/scale-panel';
 import { DragDelete } from './drag-delete/drag-delete';
 import { expandOffHours } from '../../lib/expand-off-hours/expand-off-hours';
 import { DragMixin } from '../../lib/drag-mixin/drag-mixin';
+import { scrollFellShort } from '../../lib/scroll-sync/scroll-sync';
 
 import './grid-day.css';
 
@@ -65,7 +66,14 @@ export const GridDay = {
 	watch: {
 		scroll(value): void
 		{
-			this.$refs.columnsContainer.scrollLeft = value;
+			const container = this.$refs.columnsContainer;
+
+			container.scrollLeft = value;
+
+			if (scrollFellShort(container.scrollLeft, value))
+			{
+				this.handleScroll();
+			}
 		},
 		editingBooking(): void
 		{
@@ -130,6 +138,10 @@ export const GridDay = {
 		EventEmitter.unsubscribe('BX.Main.Popup:onDestroy', this.tryShowAhaMoment);
 	},
 	methods: {
+		handleScroll(): void
+		{
+			void this.$store.dispatch(`${Model.Interface}/setScroll`, this.$refs.columnsContainer.scrollLeft);
+		},
 		updateEars(): void
 		{
 			this.ears.toggleEars();
@@ -185,7 +197,7 @@ export const GridDay = {
 						id="booking-booking-grid-columns"
 						class="booking-booking-grid-columns booking-horizontal-scroll-bar"
 						ref="columnsContainer"
-						@scroll="$store.dispatch('interface/setScroll', $refs.columnsContainer.scrollLeft)"
+						@scroll="handleScroll"
 					>
 						<Bookings/>
 						<TransitionGroup

@@ -1,4 +1,6 @@
 <?php
+$MESS['CRM_DOCUMENT_VIEW_CLOSED_CREATION'] = 'Cannot create document';
+$MESS['CRM_DOCUMENT_VIEW_CLOSED_DOCUMENT'] = 'Document content is hidden';
 $MESS["CRM_DOCUMENT_VIEW_COMPONENT_BODY_MSGVER_1"] = "View document: #LINK#";
 $MESS["CRM_DOCUMENT_VIEW_COMPONENT_CSRF_ERROR"] = "Invalid session ID";
 $MESS["CRM_DOCUMENT_VIEW_COMPONENT_FULL_BODY_MSGVER_1"] = "Hello! Use this link to view the document: #LINK#";

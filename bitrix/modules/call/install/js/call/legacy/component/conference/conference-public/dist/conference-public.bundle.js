@@ -1665,13 +1665,14 @@
 				}
 			},
 			changeName() {
-				if (this.user.name === this.newName.trim() || this.newName === '') {
+				const newName = this.newName.trim();
+				if (this.user.name === newName || newName === '') {
 					this.renameMode = false;
 					return false;
 				}
 				this.$emit('userChangeName', {
 					user: this.user,
-					newName: this.newName
+					newName
 				});
 				this.$nextTick(() => {
 					this.renameMode = false;
@@ -2235,7 +2236,7 @@
 		<div class="bx-im-component-call-user-list-header">
 			<div class="bx-im-component-call-user-list-header-top-actions">
 				<div class="bx-im-component-call-user-list-header-left">
-					<div @click="onCloseUsers" class="bx-im-component-call-user-list-header-close" :title="$Bitrix.Loc.getMessage['BX_IM_COMPONENT_CALL_CHAT_CLOSE_TITLE']"></div>
+					<div @click="onCloseUsers" class="bx-im-component-call-user-list-header-close" :title="$Bitrix.Loc.getMessage('BX_IM_COMPONENT_CALL_USERS_LIST_CLOSE_TITLE')"></div>
 				</div>
 				<div class="bx-im-component-call-user-list-header-right">
 					<div @click="openMenu" class="bx-im-component-call-user-list-header-more" ref="user-list-header-menu"></div>
@@ -2417,8 +2418,14 @@
 			callContainerClasses() {
 				return [this.conference.common.callEnded ? 'with-clouds' : ''];
 			},
+			callLeftClasses() {
+				return ['bx-im-component-call-left', this.errorCode === call_const.ConferenceErrorCode.userLeftCall ? 'bx-im-component-call-left--waiting-page' : ''];
+			},
 			wrapClasses() {
 				const classes = ['bx-im-component-call-wrap'];
+				if (this.errorCode === call_const.ConferenceErrorCode.userLeftCall) {
+					classes.push('bx-im-component-call-wrap--waiting-page');
+				}
 				if (this.isMobile() && this.isBroadcast && !this.isCurrentUserPresenter && this.isPreparationStep) {
 					classes.push('bx-im-component-call-mobile-viewer-mode');
 				}
@@ -2605,7 +2612,7 @@
 		template: `
 	<div :class="wrapClasses">
 		<div :class="callComponentClasses">
-			<div class="bx-im-component-call-left">
+			<div :class="callLeftClasses">
 				<div id="bx-im-component-call-container" :class="callContainerClasses"></div>
 				<div v-if="isPreparationStep" class="bx-im-component-call-left-preparation" v-show="!hasErrorInCall">
 					<!-- Step 1: Errors page -->

@@ -5,6 +5,7 @@ if(!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true) die();
 /** @global CMain $APPLICATION */
 /** @var CBitrixComponent $component */
 /** @var CBitrixComponentTemplate $this */
+use Bitrix\Disk\Internal\Ui\FilesTerminology;
 use \Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Web\Json;
 use \Bitrix\UI;
@@ -95,7 +96,7 @@ if ($arResult['STORAGE'])
 			<div class="disk-documents-control-panel-card disk-documents-control-panel-card-icon--desktop">
 				<div class="disk-documents-control-panel-card-icon" aria-hidden="true"></div>
 				<div class="disk-documents-control-panel-card-btn" aria-hidden="true"></div>
-				<div class="disk-documents-control-panel-card-name"><?=Loc::getMessage('DISK_DOCUMENTS_TOOLBAR_OPEN_DISK')?></div>
+				<div class="disk-documents-control-panel-card-name"><?=FilesTerminology::getMessage('DISK_DOCUMENTS_TOOLBAR_OPEN_DISK')?></div>
 			</div>
 		</div>
 		<div class="disk-documents-control-panel-card-box disk-documents-control-panel-card-box--inactive">

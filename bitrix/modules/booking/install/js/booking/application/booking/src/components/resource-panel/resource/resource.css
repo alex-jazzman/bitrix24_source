@@ -11,6 +11,73 @@
 
 	overflow: hidden;
 	box-sizing: border-box;
+	cursor: pointer;
+}
+
+.booking-booking-header-resource.--draggable {
+	cursor: grab;
+}
+
+/* while the gesture runs the cursor reports the gesture itself, not whatever it happens to fly
+   over: the parts that refuse to start a drag would flicker their own cursor back otherwise */
+.booking-booking__resource-panel.--dragging .booking-booking-header-resource,
+.booking-booking__resource-panel.--dragging .booking-booking-header-resource-actions .ui-icon-set,
+.booking-booking__resource-panel.--dragging .booking-booking-header-resource-intersection-counter {
+	cursor: grabbing;
+}
+
+/* the layer of the highlight sinks under the content of the row, but stays above its background */
+.booking-booking-header-resource.--highlighted {
+	position: relative;
+	isolation: isolate;
+}
+
+/* the colors of a field highlighted in the task card in the rectangle of the cell, one layer for one animationend */
+.booking-booking-header-resource.--highlighted::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	border: var(--ui-border-width-thick) solid transparent;
+	background:
+		linear-gradient(var(--ui-color-base-8), var(--ui-color-base-8)) padding-box,
+		conic-gradient(
+			from 0deg at 50% 51.19%,
+			var(--ui-color-accent-main-primary) 0deg,
+			var(--ui-color-green-25) 180deg,
+			var(--ui-color-accent-main-primary) 360deg
+		) border-box;
+	pointer-events: none;
+	animation: booking-booking-header-resource-highlight 3s ease-in-out forwards;
+}
+
+/* lights up together with the ride of the panel, then lingers and fades out slowly */
+@keyframes booking-booking-header-resource-highlight {
+	from {
+		opacity: 0;
+	}
+
+	15%,
+	45% {
+		opacity: 1;
+	}
+
+	to {
+		opacity: 0;
+	}
+}
+
+@keyframes booking-booking-header-resource-highlight-still {
+	from,
+	to {
+		opacity: 1;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.booking-booking-header-resource.--highlighted::after {
+		animation-name: booking-booking-header-resource-highlight-still;
+	}
 }
 
 .booking-booking-header-resource-title {
@@ -26,10 +93,22 @@
 	gap: calc(8px * var(--half-zoom));
 }
 
+.booking-booking-header-resource-name-row {
+	display: flex;
+	align-items: center;
+	gap: calc(4px * var(--half-zoom));
+	overflow: hidden;
+}
+
 .booking-booking-header-resource-name {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	font-size: calc(var(--ui-font-size-lg) * var(--quater-zoom));
+}
+
+.booking-booking-header-resource-unavailable-icon {
+	flex: none;
+	cursor: default;
 }
 
 .booking-booking-header-resource-type {
@@ -83,6 +162,10 @@
 	flex-direction: column-reverse;
 	align-items: flex-end;
 	gap: 8px;
+}
+
+.booking-booking__base-component.--week-mode .booking-booking-header-resource-name-row {
+	gap: 4px;
 }
 
 .booking-booking__base-component.--week-mode .booking-booking-header-resource-name {

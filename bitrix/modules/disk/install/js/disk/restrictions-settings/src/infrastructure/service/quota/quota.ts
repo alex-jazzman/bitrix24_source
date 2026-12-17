@@ -4,7 +4,6 @@ import { MAX_QUOTA_GB, MIN_QUOTA_GB } from '../../../const/quota-limit';
 import {
 	type AssignBatchRequest,
 	type AssignmentPreview,
-	type BatchOutcome,
 	type CoveredDepartment,
 	type RecipientEntity,
 	type RecipientResolution,
@@ -12,6 +11,7 @@ import {
 
 import {
 	mapBatchOutcomeToModel,
+	type BatchAssignmentResult,
 	mapCoverageToModel,
 	mapPreviewToModel,
 	mapRemovalToModel,
@@ -266,7 +266,7 @@ export async function previewAssignment(userIds: number[], quotaGb: number): Pro
  * transaction: an employee the limit did not reach is named with a reason, and only they are worth
  * sending again.
  */
-export async function assignBatch(request: AssignBatchRequest): Promise<BatchOutcome>
+export async function assignBatch(request: AssignBatchRequest): Promise<BatchAssignmentResult>
 {
 	if (!isQuotaWithinTheContract(request.quotaGb))
 	{

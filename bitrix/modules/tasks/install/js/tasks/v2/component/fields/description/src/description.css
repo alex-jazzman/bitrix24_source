@@ -10,7 +10,7 @@
 	display: flex;
 	gap: 4px;
 	cursor: pointer;
-	opacity: 0.7;
+	opacity: 1;
 	max-width: max-content;
 	column-gap: 4px;
 	transition: .4s;
@@ -47,9 +47,13 @@
 	cursor: text;
 }
 
+.tasks-card-change-description-mini-btn > .tasks-full-card-field-container {
+	position: static;
+}
+
 .tasks-card-change-description-mini-btn:focus-visible {
 	outline: 1px solid var(--ui-color-accent-main-link);
-	outline-offset: 2px;
+	outline-offset: -2px;
 	border-radius: 4px;
 }
 
@@ -64,7 +68,7 @@
 
 .tasks-card-change-description-mini-text {
 	font-size: var(--ui-font-size-lg);
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-2);
 }
 
 .tasks-card-change-description-mini-text-files {
@@ -126,6 +130,11 @@
 	cursor: pointer;
 }
 /* close button reset end */
+
+.tasks-card-description-header-close .tasks-card-description-field-icon {
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+	opacity: 1;
+}
 
 .tasks-card-description-header-close:focus-visible {
 	outline: 1px solid var(--ui-color-accent-main-link);

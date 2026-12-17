@@ -7,7 +7,7 @@ import 'ui.icon-set.main';
 import 'ui.icon-set.outline';
 import { TextXs } from 'ui.system.typography.vue';
 import { defineComponent, inject, markRaw } from 'ui.vue3';
-import { AirButtonStyle, Button as UiButton, ButtonSize } from 'ui.vue3.components.button';
+import { AirButtonStyle, Button as UiButton, ButtonSize, ButtonState } from 'ui.vue3.components.button';
 import { mapState } from 'ui.vue3.pinia';
 
 import {
@@ -22,7 +22,6 @@ import {
 } from 'disk.document-header';
 
 import { HeaderTestId } from '../../const/testid';
-import { ButtonSpinner } from '../../lib/button-spinner/button-spinner';
 import { useCompositionStore } from '../../model/composition/composition';
 
 import './save-status-indicator.css';
@@ -43,17 +42,19 @@ type Spinner = {
 type IndicatorState = {
 	spinner: Spinner | null,
 	isRetrying: boolean,
-	retrySpinner: ButtonSpinner | null,
+	// the focus was moved from the retry onto the status when the retry went away under it
+	isFocusParked: boolean,
 };
 
 type IndicatorContext = {
 	AirButtonStyle: typeof AirButtonStyle,
 	ButtonSize: typeof ButtonSize,
+	ButtonState: typeof ButtonState,
 	HeaderTestId: typeof HeaderTestId,
 	IconSize: number,
 	RetryControl: string,
 	adapter: EditorAdapter | null,
-	// a page which edits in place says the outcome and its reason apart; any other opening shows the reason alone
+	// a page which edits in place names a refusal by the phrase; an editor of documents names it by its own state
 	editsInPlace: boolean,
 	status: SaveStatus,
 };
@@ -78,6 +79,7 @@ export const SaveStatusIndicator = defineComponent({
 		return {
 			AirButtonStyle,
 			ButtonSize,
+			ButtonState,
 			HeaderTestId,
 			IconSize,
 			RetryControl,
@@ -91,7 +93,7 @@ export const SaveStatusIndicator = defineComponent({
 		return {
 			spinner: null,
 			isRetrying: false,
-			retrySpinner: null,
+			isFocusParked: false,
 		};
 	},
 	computed: {
@@ -131,7 +133,12 @@ export const SaveStatusIndicator = defineComponent({
 		{
 			return !this.isSaving;
 		},
-		/** The reason of a refusal comes from the editor; the text of the phrase is the fallback. */
+		/**
+		 * A page which edits in place names a refusal by the phrase; the reason it gave is announced, and shown
+		 * beside the phrase only when the page asks for it: the user has to act upon that reason. An editor of
+		 * documents names the refusal by a state of its own (OnlyOffice: the save is not confirmed), which stays
+		 * the label once its hint is gone, as before.
+		 */
 		message(): string
 		{
 			if (this.isSaving)
@@ -149,29 +156,26 @@ export const SaveStatusIndicator = defineComponent({
 				return Loc.getMessage('DISK_DOCUMENT_HEADER_SAVE_STATUS_SAVED') ?? '';
 			}
 
-			if (this.editsInPlace)
+			if (!this.editsInPlace && Type.isStringFilled(this.status.errorMessage))
 			{
-				return this.failedLabel;
+				return this.status.errorMessage;
 			}
 
-			return Type.isStringFilled(this.status.errorMessage)
-				? this.status.errorMessage
-				: this.failedLabel
-			;
-		},
-		failedLabel(): string
-		{
 			return Loc.getMessage('DISK_DOCUMENT_HEADER_SAVE_STATUS_FAILED') ?? '';
 		},
-		/** Told next to the outcome, only on a page which edits in place; elsewhere it is the message itself. */
+		/** The reason the label does not carry itself. */
 		reason(): string
 		{
-			if (!this.isFailed || !this.editsInPlace || !Type.isStringFilled(this.status.errorMessage))
-			{
-				return '';
-			}
+			return this.isFailed && this.editsInPlace && Type.isStringFilled(this.status.errorMessage)
+				? this.status.errorMessage
+				: ''
+			;
+		},
+		visibleReason(): string
+		{
+			const isShown = this.isFailed && this.status.isReasonVisible === true;
 
-			return this.status.errorMessage;
+			return isShown ? this.reason : '';
 		},
 		announcement(): string
 		{
@@ -191,6 +195,23 @@ export const SaveStatusIndicator = defineComponent({
 		{
 			this.announceOutcome();
 		},
+		/**
+		 * Runs before the node of the retry leaves the DOM: the focus it holds is moved onto the status, so it
+		 * does not fall to the body; once the retry is back, a focus still parked on the status returns to it.
+		 */
+		canRetry(isOffered: boolean): void
+		{
+			if (!isOffered)
+			{
+				this.parkFocus();
+
+				return;
+			}
+
+			void this.$nextTick(() => {
+				this.restoreFocus();
+			});
+		},
 	},
 	mounted(): void
 	{
@@ -199,13 +220,12 @@ export const SaveStatusIndicator = defineComponent({
 	updated(): void
 	{
 		this.syncSpinner();
-		this.syncRetrySpinner();
+		this.syncRetryBusy();
 	},
 	beforeUnmount(): void
 	{
 		this.spinner?.destroy();
 		this.spinner = null;
-		this.destroyRetrySpinner();
 	},
 	methods: {
 		handleRetry(): void
@@ -213,10 +233,10 @@ export const SaveStatusIndicator = defineComponent({
 			void this.retry();
 		},
 		/**
-		 * One press starts one attempt: while an attempt is being started the button keeps its place
-		 * and answers nothing, so a row of presses does not turn into a row of attempts. The editor
-		 * reports the outcome as the next status, and by then the button is gone unless the refusal
-		 * repeated itself.
+		 * One press starts one attempt: while an attempt is being started the button waits in its place,
+		 * keeping the focus, and answers nothing, so a row of presses does not turn into a row of attempts.
+		 * The editor reports the outcome as the next status, and by then the button is gone unless the
+		 * refusal repeated itself.
 		 */
 		async retry(): Promise<void>
 		{
@@ -226,7 +246,7 @@ export const SaveStatusIndicator = defineComponent({
 			}
 
 			this.isRetrying = true;
-			this.syncRetrySpinner();
+			this.syncRetryBusy();
 
 			try
 			{
@@ -235,40 +255,56 @@ export const SaveStatusIndicator = defineComponent({
 			finally
 			{
 				this.isRetrying = false;
-				this.syncRetrySpinner();
+				this.syncRetryBusy();
 			}
 		},
-		/** The wait is laid over the button itself, so it keeps its place in the tab order and the focus. */
-		syncRetrySpinner(): void
+		/** The button is drawn by ui.buttons outside of the template, so its attribute is set on the node. */
+		syncRetryBusy(): void
+		{
+			const control = this.findRetryControl();
+			if (control !== null)
+			{
+				Dom.attr(control, 'aria-busy', String(this.isRetrying));
+			}
+		},
+		findRetryControl(): HTMLElement | null
 		{
 			const control = this.$el instanceof HTMLElement
 				? this.$el.querySelector(`[data-header-action="${RetryControl}"]`)
 				: null
 			;
 
-			if (!(control instanceof HTMLElement))
-			{
-				this.destroyRetrySpinner();
-
-				return;
-			}
-
-			Dom.attr(control, 'aria-busy', String(this.isRetrying));
-
-			if (this.isRetrying)
-			{
-				this.retrySpinner ??= markRaw(new ButtonSpinner());
-				this.retrySpinner.showOver(control);
-
-				return;
-			}
-
-			this.destroyRetrySpinner();
+			return control instanceof HTMLElement ? control : null;
 		},
-		destroyRetrySpinner(): void
+		parkFocus(): void
 		{
-			this.retrySpinner?.destroy();
-			this.retrySpinner = null;
+			const control = this.findRetryControl();
+			const focused = document.activeElement;
+			if (control === null || focused === null || !control.contains(focused))
+			{
+				return;
+			}
+
+			// the status stays while the retry goes: whether it is saving or saved, it is the place of the outcome
+			if (this.$el instanceof HTMLElement && this.isPresent)
+			{
+				this.$el.focus({ preventScroll: true });
+				this.isFocusParked = document.activeElement === this.$el;
+			}
+		},
+		restoreFocus(): void
+		{
+			const isParkedHere = this.isFocusParked && this.$el instanceof HTMLElement
+				&& document.activeElement === this.$el;
+			this.isFocusParked = false;
+			if (isParkedHere)
+			{
+				this.findRetryControl()?.focus({ preventScroll: true });
+			}
+		},
+		handleBlur(): void
+		{
+			this.isFocusParked = false;
 		},
 		/**
 		 * The indicator appears together with the very message it would have to announce, and a live
@@ -305,6 +341,8 @@ export const SaveStatusIndicator = defineComponent({
 			class="disk-document-header-save-status"
 			:class="{ '--failed': isFailed }"
 			:data-testid="HeaderTestId.SaveStatus"
+			tabindex="-1"
+			@blur="handleBlur"
 		>
 			<div v-if="isSaving" ref="spinnerBox" class="disk-document-header-save-status__spinner"></div>
 			<BIcon
@@ -313,19 +351,21 @@ export const SaveStatusIndicator = defineComponent({
 				:name="icon"
 				:color="iconColor"
 				:size="IconSize"
+				aria-hidden="true"
 			/>
 			<TextXs class="disk-document-header-save-status__text">{{ message }}</TextXs>
 			<TextXs
-				v-if="reason !== ''"
+				v-if="visibleReason !== ''"
 				class="disk-document-header-save-status__text disk-document-header-save-status__reason"
-			>{{ reason }}</TextXs>
+			>{{ visibleReason }}</TextXs>
 			<UiButton
 				v-if="canRetry"
 				class="disk-document-header-save-status__retry"
 				:text="retryCaption"
 				:dataset="{ headerAction: RetryControl, testid: HeaderTestId.SaveStatusRetry }"
-				:size="ButtonSize.EXTRA_SMALL"
-				:style="AirButtonStyle.PLAIN_ACCENT"
+				:size="ButtonSize.SMALL"
+				:style="AirButtonStyle.FILLED"
+				:state="isRetrying ? ButtonState.WAITING : null"
 				@click="handleRetry"
 			/>
 		</div>

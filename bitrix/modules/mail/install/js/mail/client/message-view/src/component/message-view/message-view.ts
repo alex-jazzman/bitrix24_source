@@ -1,5 +1,7 @@
 import { Dom, Runtime, Type } from 'main.core';
 import { markRaw, type Component, type ComponentOptions, type PropType } from 'ui.vue3';
+// the chips of the recipients are laid out by the classes of the chip of the design system
+import 'ui.system.chip';
 
 import {
 	type SenderAvatarEditorLabels,
@@ -62,6 +64,7 @@ type MessageViewComponentData = {
 	failedAvatarUrls: Set<string>,
 	senderAvatarEditor: Component | null,
 	senderAvatarEditorState: SenderAvatarEditorLoadState,
+	senderAvatarEditorOpen: boolean,
 	disposed: boolean,
 };
 
@@ -84,6 +87,27 @@ const DarkThemeClass = 'bitrix24-dark-theme';
 const SenderAvatarVersionConflict = 'MAIL_SENDER_AVATAR_VERSION_CONFLICT';
 const SenderAvatarEditorExtension = 'mail.client.message-view.sender-avatar-editor';
 const surfaceContextObservers = new WeakMap<object, MutationObserver>();
+
+// The rule the read template script draws the letters of the thread by. The initials a mail contact keeps
+// are not used first: they date from the address the contact was saved from, often before it had a name.
+function getNameInitials(name: string): string
+{
+	const words = name
+		.trim()
+		.split(/\s+/)
+		.map((word) => word.match(/\p{L}/gu)?.join('') ?? '')
+		.filter(Boolean);
+	if (words.length === 0)
+	{
+		return '';
+	}
+
+	const first = [...words[0]][0] ?? '';
+	const lastLetters = [...words[words.length - 1]];
+	const last = (words.length > 1 ? lastLetters[0] : lastLetters[1]) ?? '';
+
+	return `${first}${last}`.toLocaleUpperCase();
+}
 
 function loadSenderAvatarEditor(): Promise<Component>
 {
@@ -296,6 +320,9 @@ export const MessageViewComponent = {
 		'action-menu': (payload?: ActionMenuIntent): boolean => Boolean(payload),
 		mailto: (payload?: MailtoIntent): boolean => Boolean(payload?.email),
 		'attachments-refresh': (payload?: AttachmentsRefreshIntent): boolean => Boolean(payload),
+		// The thread, its recipients and the opened letters are drawn by the server with the photo they
+		// had, so a saved change asks the host to draw the whole view again.
+		'sender-avatar-change': (): boolean => true,
 		'attachments-intent': (payload?: AttachmentsIntent): boolean => Boolean(payload),
 		'load-side': (payload?: ThreadLoadSideIntent): boolean => {
 			return payload?.side === 'before' || payload?.side === 'after';
@@ -326,6 +353,7 @@ export const MessageViewComponent = {
 			failedAvatarUrls: new Set(),
 			senderAvatarEditor: null,
 			senderAvatarEditorState: 'idle',
+			senderAvatarEditorOpen: false,
 			disposed: false,
 		};
 	},
@@ -333,6 +361,15 @@ export const MessageViewComponent = {
 		hasThread(): boolean
 		{
 			return Boolean(this.threadState && this.threadLabels);
+		},
+		hasThreadItems(): boolean
+		{
+			if (!this.hasThread)
+			{
+				return false;
+			}
+
+			return this.threadState.before.items.length > 0 || this.threadState.after.items.length > 0;
 		},
 		recipientGroups(): RecipientGroup[]
 		{
@@ -458,7 +495,8 @@ export const MessageViewComponent = {
 		},
 		getAvatarText(address: MailAddressViewModel): string
 		{
-			const initials = address.avatar.initials || this.getAddressText(address).slice(0, 1);
+			const text = this.getAddressText(address);
+			const initials = getNameInitials(text) || address.avatar.initials || text.slice(0, 1);
 
 			return initials.toUpperCase();
 		},
@@ -489,11 +527,11 @@ export const MessageViewComponent = {
 				this.failedAvatarUrls.add(imageUrl);
 			}
 		},
-		getAvatarStyle(address: MailAddressViewModel): Record<string, string>
+		// An avatar without a photo is the same green circle with initials everywhere on the screen, as the thread
+		// rows and the letters of the thread draw it: the color of a contact is not stable between visits.
+		getAvatarStyle(): Record<string, string>
 		{
-			const color = address.avatar.color;
-
-			return color && /^#[\da-f]{6}$/i.test(color) ? { backgroundColor: color } : {};
+			return {};
 		},
 		getRecipientListId(group: RecipientGroup): string
 		{
@@ -610,6 +648,10 @@ export const MessageViewComponent = {
 		{
 			return openSenderAvatarEditor(this.state.senderAvatar);
 		},
+		handleSenderAvatarToggle(open: boolean): void
+		{
+			this.senderAvatarEditorOpen = open;
+		},
 		handleSenderAvatarSelect(selection: SenderAvatarEditorSelection): void
 		{
 			const previousPreviewUrl = this.state.senderAvatar.selection?.previewUrl ?? '';
@@ -656,6 +698,7 @@ export const MessageViewComponent = {
 						URL.revokeObjectURL(previewUrl);
 					}
 					applyConfirmedSenderAvatar(this.state, data);
+					this.$emit('sender-avatar-change');
 				}
 			}
 			catch (error)
@@ -752,6 +795,11 @@ export const MessageViewComponent = {
 					>
 						<SendErrorComponent :text="state.currentMessage.sendError" />
 					</div>
+					<div
+						class="mail-message-view-conversation"
+						:class="{ '--thread': hasThreadItems, '--sender-avatar-open': senderAvatarEditorOpen }"
+						data-testid="mail-message-view-conversation"
+					>
 					<ThreadComponent
 						v-if="hasThread"
 						:side-state="threadState.before"
@@ -777,6 +825,7 @@ export const MessageViewComponent = {
 									@cancel="handleSenderAvatarCancel"
 									@retry="handleSenderAvatarRetry"
 									@image-error="markAvatarImageFailed"
+									@toggle="handleSenderAvatarToggle"
 								>
 									<span
 										class="mail-msg-view-header-userpic mail-message-view-avatar"
@@ -842,6 +891,15 @@ export const MessageViewComponent = {
 												data-testid="mail-message-view-read-confirmed"
 											>, {{ state.currentMessage.date.readConfirmedFormatted }}</span>
 										</span>
+										<ActionBarComponent
+											v-if="state.hosts.actions.enabled && actionsState && actionLabels"
+											compact
+											:state="actionsState"
+											:labels="actionLabels"
+											:legacy-action-attributes="actionLegacyAttributes"
+											@action="handleAction"
+											@menu="handleActionMenu"
+										/>
 									</span>
 									<div class="mail-msg-view-rcpt-wrapper">
 										<span
@@ -856,30 +914,36 @@ export const MessageViewComponent = {
 												class="mail-msg-view-rcpt-block mail-msg-list-cell-flex"
 												:data-testid="state.domContracts.testIds.recipient"
 											>
-												<span
-													class="mail-message-view-recipient-avatar"
-													:style="getAvatarStyle(recipient)"
-													aria-hidden="true"
-												>
-													<img
-														v-if="getAvatarImageUrl(recipient)"
-														class="mail-message-view-avatar-image"
-														:src="getAvatarImageUrl(recipient)"
-														alt=""
-														@error="handleAvatarImageError(recipient)"
-													>
-													<template v-else>{{ getAvatarText(recipient) }}</template>
+												<span class="ui-chip --xs --tinted --rounded mail-message-view-recipient-chip">
+													<span class="ui-chip-icon">
+														<span
+															class="mail-message-view-recipient-avatar"
+															:style="getAvatarStyle(recipient)"
+															aria-hidden="true"
+														>
+															<img
+																v-if="getAvatarImageUrl(recipient)"
+																class="mail-message-view-avatar-image"
+																:src="getAvatarImageUrl(recipient)"
+																alt=""
+																@error="handleAvatarImageError(recipient)"
+															>
+															<template v-else>{{ getAvatarText(recipient) }}</template>
+														</span>
+													</span>
+													<span class="ui-chip-text">
+														<a
+															v-if="getAddressHref(recipient)"
+															class="mail-msg-view-rcpt-link js-mailto-link"
+															:href="getAddressHref(recipient)"
+															:title="recipient.title"
+															:aria-label="group.label + ': ' + getAddressText(recipient)"
+															:data-testid="state.domContracts.testIds.recipientEmail"
+															@click.prevent="handleMailto(recipient)"
+														>{{ getAddressText(recipient) }}</a>
+														<span v-else class="mail-msg-view-rcpt">{{ getAddressText(recipient) }}</span>
+													</span>
 												</span>
-												<a
-													v-if="getAddressHref(recipient)"
-													class="mail-msg-view-rcpt-link js-mailto-link"
-													:href="getAddressHref(recipient)"
-													:title="recipient.title"
-													:aria-label="group.label + ': ' + getAddressText(recipient)"
-													:data-testid="state.domContracts.testIds.recipientEmail"
-													@click.prevent="handleMailto(recipient)"
-												>{{ getAddressText(recipient) }}</a>
-												<span v-else class="mail-msg-view-rcpt">{{ getAddressText(recipient) }}</span>
 											</span>
 											<button
 												v-if="group.hiddenItems.length > 0"
@@ -902,30 +966,36 @@ export const MessageViewComponent = {
 													class="mail-msg-view-rcpt-block mail-msg-list-cell-flex"
 													:data-testid="state.domContracts.testIds.recipient"
 												>
-													<span
-														class="mail-message-view-recipient-avatar"
-														:style="getAvatarStyle(recipient)"
-														aria-hidden="true"
-													>
-														<img
-															v-if="getAvatarImageUrl(recipient)"
-															class="mail-message-view-avatar-image"
-															:src="getAvatarImageUrl(recipient)"
-															alt=""
-															@error="handleAvatarImageError(recipient)"
-														>
-														<template v-else>{{ getAvatarText(recipient) }}</template>
+													<span class="ui-chip --xs --tinted --rounded mail-message-view-recipient-chip">
+														<span class="ui-chip-icon">
+															<span
+																class="mail-message-view-recipient-avatar"
+																:style="getAvatarStyle(recipient)"
+																aria-hidden="true"
+															>
+																<img
+																	v-if="getAvatarImageUrl(recipient)"
+																	class="mail-message-view-avatar-image"
+																	:src="getAvatarImageUrl(recipient)"
+																	alt=""
+																	@error="handleAvatarImageError(recipient)"
+																>
+																<template v-else>{{ getAvatarText(recipient) }}</template>
+															</span>
+														</span>
+														<span class="ui-chip-text">
+															<a
+																v-if="getAddressHref(recipient)"
+																class="mail-msg-view-rcpt-link js-mailto-link"
+																:href="getAddressHref(recipient)"
+																:title="recipient.title"
+																:aria-label="group.label + ': ' + getAddressText(recipient)"
+																:data-testid="state.domContracts.testIds.recipientEmail"
+																@click.prevent="handleMailto(recipient)"
+															>{{ getAddressText(recipient) }}</a>
+															<span v-else class="mail-msg-view-rcpt">{{ getAddressText(recipient) }}</span>
+														</span>
 													</span>
-													<a
-														v-if="getAddressHref(recipient)"
-														class="mail-msg-view-rcpt-link js-mailto-link"
-														:href="getAddressHref(recipient)"
-														:title="recipient.title"
-														:aria-label="group.label + ': ' + getAddressText(recipient)"
-														:data-testid="state.domContracts.testIds.recipientEmail"
-														@click.prevent="handleMailto(recipient)"
-													>{{ getAddressText(recipient) }}</a>
-													<span v-else class="mail-msg-view-rcpt">{{ getAddressText(recipient) }}</span>
 												</span>
 											</span>
 										</span>
@@ -946,15 +1016,6 @@ export const MessageViewComponent = {
 							>
 								<span class="ui-alert-message">{{ senderAvatarLabels.uploaderError }}</span>
 							</div>
-							<ActionBarComponent
-								v-if="state.hosts.actions.enabled && actionsState && actionLabels"
-								v-show="state.body.status !== 'loading'"
-								:state="actionsState"
-								:labels="actionLabels"
-								:legacy-action-attributes="actionLegacyAttributes"
-								@action="handleAction"
-								@menu="handleActionMenu"
-							/>
 							<div
 								v-if="state.currentMessage.flags.isSyncError"
 								class="mail-message-view-sync-warning"
@@ -1012,6 +1073,7 @@ export const MessageViewComponent = {
 							:id="state.hosts.attachments.id"
 							class="mail-msg-view-file-block mail-msg-view-border-bottom mail-message-view-host"
 							:class="getHostStatusClass(state.attachments.status)"
+							:data-attachments-view="state.hosts.attachments.view ?? 'tile'"
 							:data-testid="state.domContracts.testIds.attachment"
 							:data-status="state.attachments.status"
 							:aria-busy="state.attachments.status === 'loading' ? 'true' : 'false'"
@@ -1056,6 +1118,7 @@ export const MessageViewComponent = {
 						@toggle-item="handleThreadToggleItem"
 						@retry-item="handleThreadRetryItem"
 					/>
+					</div>
 				</div>
 			</div>
 		</div>

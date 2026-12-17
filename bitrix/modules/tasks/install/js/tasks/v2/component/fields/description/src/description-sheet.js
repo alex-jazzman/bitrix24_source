@@ -1,4 +1,5 @@
-import { Text } from 'main.core';
+import { Event, Text } from 'main.core';
+import { PopupManager } from 'main.popup';
 
 import { Core } from 'tasks.v2.core';
 import { EntityTypes } from 'tasks.v2.provider.service.file-service';
@@ -9,6 +10,8 @@ import type { TaskModel } from 'tasks.v2.model.tasks';
 import { DescriptionEditor } from './description-editor';
 
 import './description.css';
+
+const expandedSheetWidth = 800;
 
 // @vue/component
 export const DescriptionSheet = {
@@ -44,6 +47,7 @@ export const DescriptionSheet = {
 	{
 		return {
 			uniqueKey: Text.getRandom(),
+			targetContainerWidth: 0,
 		};
 	},
 	computed: {
@@ -57,7 +61,61 @@ export const DescriptionSheet = {
 		},
 		isExpanded(): boolean
 		{
-			return !this.embedded;
+			return !this.embedded && this.targetContainerWidth >= expandedSheetWidth;
+		},
+	},
+	created(): void
+	{
+		this.isUnmounted = false;
+		this.observedContainer = null;
+		this.resizeObserver = new ResizeObserver(this.handleResize);
+		this.handleResize();
+	},
+	mounted(): void
+	{
+		this.handleResize();
+		Event.bind(window, 'resize', this.handleResize);
+	},
+	updated(): void
+	{
+		this.handleResize();
+	},
+	beforeUnmount(): void
+	{
+		this.isUnmounted = true;
+		this.resizeObserver.disconnect();
+		Event.unbind(window, 'resize', this.handleResize);
+	},
+	methods: {
+		handleOpened(): void
+		{
+			this.$nextTick(() => {
+				if (this.isUnmounted)
+				{
+					return;
+				}
+
+				const popup = PopupManager.getPopupById(`b24-bottom-sheet-${this.uniqueKey}`);
+				if (popup?.isShown())
+				{
+					popup.getFocusTrap()?.setPreventScroll(false);
+				}
+			});
+		},
+		handleResize(): void
+		{
+			const container = this.sheetBindProps.getTargetContainer?.();
+			if (container !== this.observedContainer)
+			{
+				this.resizeObserver.disconnect();
+				this.observedContainer = container;
+				if (container)
+				{
+					this.resizeObserver.observe(container);
+				}
+			}
+
+			this.targetContainerWidth = container?.clientWidth ?? 0;
 		},
 	},
 	template: `
@@ -68,6 +126,7 @@ export const DescriptionSheet = {
 			:sheetBindProps
 			:ariaLabel="loc('TASKS_V2_DESCRIPTION_TITLE')"
 			:uniqueKey
+			@opened="handleOpened"
 			@close="$emit('close')"
 		>
 			<DescriptionEditor

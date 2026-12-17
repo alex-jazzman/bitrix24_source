@@ -1,0 +1,6 @@
+/* The visit form renders its own buttons, so the place kept for the buttons of the menu bar is not needed */
+.crm-entity-stream-content-new-detail.crm-entity-stream-content-new-stafftrack-visit,
+.crm-entity-stream-content-new-detail.crm-entity-stream-content-new-stafftrack-visit.--focus
+{
+	padding: 0 21px 15px;
+}

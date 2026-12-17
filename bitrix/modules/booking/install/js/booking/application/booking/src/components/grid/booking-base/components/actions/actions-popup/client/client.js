@@ -1,7 +1,7 @@
 import 'ui.icon-set.main';
 
 import { Client } from 'booking.component.actions-popup';
-import { bookingService } from 'booking.provider.service.booking-service';
+import { bookingFeature } from 'booking.feature.booking';
 import type { BookingModel } from 'booking.model.bookings';
 import type {
 	AddClientsPayload,
@@ -31,21 +31,21 @@ export const BookingClient = {
 	methods: {
 		async addClients({ clients }: AddClientsPayload): Promise<void>
 		{
-			await bookingService.update({
+			await bookingFeature.update({
 				id: this.booking.id,
 				clients,
 			});
 		},
 		async updateClients({ clients }: UpdateClientsPayload): Promise<void>
 		{
-			await bookingService.update({
+			await bookingFeature.update({
 				id: this.booking.id,
 				clients,
 			});
 		},
 		async updateNote({ note }: UpdateNotePayload): Promise<void>
 		{
-			await bookingService.update({
+			await bookingFeature.update({
 				id: this.booking.id,
 				note,
 			});

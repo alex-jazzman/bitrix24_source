@@ -23,12 +23,7 @@ import { useItemStore } from '../../model/item/item';
 import { useSelectionStore } from '../../model/selection/selection';
 import { useSessionStore } from '../../model/session/session';
 import { type PickerConstraints, type PickerFeed, type SessionFilters } from '../../model/session/types';
-import { useSourceStore } from '../../model/source/source';
-import {
-	getSourceCache,
-	setSourceCache,
-	type SourceCacheSnapshot,
-} from '../../model/source/source-cache';
+import { loadSourceOverview, reloadSources } from '../source-list/source-list';
 
 export const FOLDER_NOT_FOUND_MESSAGE = 'DISK_PICKER_NOTIFY_FOLDER_NOT_FOUND';
 
@@ -41,7 +36,6 @@ export type InitialStageDeps = {
 
 type SessionStore = ReturnType<typeof useSessionStore>;
 type ItemStore = ReturnType<typeof useItemStore>;
-type SourceStore = ReturnType<typeof useSourceStore>;
 
 // A feed this feature can load: every feed but the one of an external drive.
 type DiskFeed = PickerFeed & { stageType: StageTypeValue };
@@ -120,129 +114,6 @@ function applySearchResult(
 	session.markInitialized();
 }
 
-function sourceSnapshot(source: SourceStore): SourceCacheSnapshot | null
-{
-	if (source.sourcesRevision === null)
-	{
-		return null;
-	}
-
-	return {
-		sources: source.sources,
-		page: source.sourcesPage,
-		hasMore: source.sourcesHasMore,
-		revision: source.sourcesRevision,
-	};
-}
-
-function persistSources(source: SourceStore): void
-{
-	const snapshot = sourceSnapshot(source);
-	if (snapshot !== null)
-	{
-		setSourceCache(snapshot);
-	}
-}
-
-function prepareSourcesLoading(source: SourceStore): SourceCacheSnapshot | null
-{
-	const cached = getSourceCache();
-	source.setError(null);
-	source.setPageError(null);
-	if (cached === null)
-	{
-		source.setLoading(true);
-		source.setValidating(false);
-
-		return null;
-	}
-
-	source.hydrate(cached);
-	source.setLoading(false);
-	source.setValidating(true);
-
-	return cached;
-}
-
-function applySourcesResult(
-	source: SourceStore,
-	result: InitialStageResult,
-	cached: SourceCacheSnapshot | null,
-): void
-{
-	const revision = result.sourceRevision;
-	if (revision === null)
-	{
-		throw new Error('DiskPicker: sources response has no catalogue revision');
-	}
-
-	if (cached === null || cached.revision !== revision)
-	{
-		source.replacePage(result.sources, 1, result.pagination.hasMore, revision);
-		persistSources(source);
-	}
-	source.setLoading(false);
-	source.setValidating(false);
-}
-
-function applySourcesError(
-	source: SourceStore,
-	code: string,
-	cached: SourceCacheSnapshot | null,
-): void
-{
-	if (cached === null && source.sources.length === 0)
-	{
-		source.setError(code);
-	}
-	source.setLoading(false);
-	source.setValidating(false);
-}
-
-async function loadSources(deps: InitialStageDeps, session: SessionStore): Promise<void>
-{
-	if (!session.isSessionActive())
-	{
-		return;
-	}
-
-	const source = useSourceStore();
-	const cached = prepareSourcesLoading(source);
-
-	try
-	{
-		const result = await requestInitialStage({
-			initialStage: { type: StageType.Sources, storageId: null, folderId: null },
-			filters: { objectTypeFilter: ObjectTypeFilter.All, fileTypeFilters: [] },
-			allowedFileTypes: session.constraints.allowedFileTypes,
-			page: 1,
-			pageSize: PageSize.Default,
-			signedConfig: session.constraints.signedConfig,
-		});
-		if (!session.isSessionActive())
-		{
-			return;
-		}
-		applySourcesResult(source, result, cached);
-	}
-	catch (error)
-	{
-		if (pickerErrorCode(error) === ErrorCode.InvalidContext)
-		{
-			session.invalidateRequests();
-			deps.onContextInvalid();
-
-			return;
-		}
-
-		if (!session.isSessionActive())
-		{
-			return;
-		}
-		applySourcesError(source, pickerErrorCode(error), cached);
-	}
-}
-
 // A vanished folder costs the feed, not the picked set: it belongs to the picker
 // session, so only the active preview object is reset with the feed.
 async function runRecovery(deps: InitialStageDeps, session: SessionStore, item: ItemStore): Promise<void>
@@ -300,8 +171,12 @@ async function handleMainError(
 	const code = pickerErrorCode(error);
 	if (code === ErrorCode.InvalidContext)
 	{
-		session.invalidateRequests();
-		deps.onContextInvalid();
+		// The sidebar request may have closed the session on the same context already.
+		if (session.isSessionActive())
+		{
+			session.invalidateRequests();
+			deps.onContextInvalid();
+		}
 
 		return;
 	}
@@ -342,13 +217,6 @@ async function runMainStart(
 	session.clearContentError();
 
 	const searchActive = [...query].length >= SearchQueryLength.Min;
-	const sharesSourcesRequest = !searchActive && startFeed.stageType === StageType.Sources;
-	const source = sharesSourcesRequest ? useSourceStore() : null;
-	let sourceCache: SourceCacheSnapshot | null = null;
-	if (source !== null)
-	{
-		sourceCache = prepareSourcesLoading(source);
-	}
 
 	try
 	{
@@ -375,11 +243,6 @@ async function runMainStart(
 		}
 
 		const result = await requestStagePage(session, startFeed);
-		if (source !== null && session.isSessionActive())
-		{
-			applySourcesResult(source, result, sourceCache);
-		}
-
 		if (session.isCurrentRequest(token))
 		{
 			const localFilters = startFeed.stageType === StageType.Recent ? session.filters : null;
@@ -388,17 +251,12 @@ async function runMainStart(
 	}
 	catch (error)
 	{
-		const code = pickerErrorCode(error);
-		if (source !== null && code !== ErrorCode.InvalidContext && session.isSessionActive())
-		{
-			applySourcesError(source, code, sourceCache);
-		}
 		await handleMainError(deps, session, item, error, { token, searchActive, startFeed, allowRecovery });
 	}
 }
 
-// Raises the picker from closed to working. Sources load in parallel with another
-// feed or search; a plain sources stage shares its single response with the sidebar.
+// Raises the picker from closed to working. The sidebar loads its overview by its own
+// request in parallel with the feed or search, the sources stage included.
 // The main request is chosen by the restored filter (length >= 3 searches,
 // otherwise the start stage loads).
 export async function loadInitialStage(deps: InitialStageDeps): Promise<void>
@@ -419,18 +277,12 @@ export async function loadInitialStage(deps: InitialStageDeps): Promise<void>
 	const startFeed = resolveStartFeed(deps.constraints.initialStage);
 	session.setFeed(startFeed);
 
+	void loadSourceOverview(deps.onContextInvalid);
+
 	// The main feed of a start on an external drive belongs to the drive: only the sidebar loads here.
 	if (Type.isStringFilled(deps.constraints.cloudSources?.initialServiceId))
 	{
-		void loadSources(deps, session);
-
 		return;
-	}
-
-	const searchActive = [...query].length >= SearchQueryLength.Min;
-	if (searchActive || startFeed.stageType !== StageType.Sources)
-	{
-		void loadSources(deps, session);
 	}
 
 	await runMainStart(deps, session, item, startFeed, query, true);
@@ -438,17 +290,7 @@ export async function loadInitialStage(deps: InitialStageDeps): Promise<void>
 
 export async function retrySources(): Promise<void>
 {
-	const session = useSessionStore();
-	await loadSources({
-		constraints: session.constraints,
-		restoredFilter: {
-			find: session.searchQuery,
-			objectTypeFilter: session.objectTypeFilter,
-			fileTypeFilters: session.fileTypeFilters,
-		},
-		notify: session.callbacks.notify,
-		onContextInvalid: session.callbacks.onContextInvalid,
-	}, session);
+	await reloadSources();
 }
 
 export async function retryInitialStage(): Promise<void>

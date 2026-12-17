@@ -1,7 +1,7 @@
 import { Loc } from 'main.core';
 import { MessageBox, MessageBoxButtons } from 'ui.dialogs.messagebox';
 
-import { waitListService } from 'booking.provider.service.wait-list-service';
+import { waitListFeature } from 'booking.feature.wait-list';
 
 export const useDeleteWaitListGroup = () => {
 	const confirmDelete = async (): Promise<boolean> => {
@@ -29,7 +29,7 @@ export const useDeleteWaitListGroup = () => {
 		// eslint-disable-next-line @bitrix24/bitrix24-rules/no-native-dialogs
 		if (await confirmDelete())
 		{
-			await waitListService.deleteList(waitListItemsIds);
+			await waitListFeature.deleteList(waitListItemsIds);
 		}
 	};
 

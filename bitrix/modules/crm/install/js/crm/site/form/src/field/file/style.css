@@ -1,8 +1,8 @@
 .b24-form-control-file {
 	border-radius: 4px;
-	border: 1px solid rgba(0, 0, 0, 0.05);
+	border: 1px solid var(--ui-color-raw-border-000-a0, rgba(0, 0, 0, 0.05));
 	border: 1px solid var(--b24-field-border-color);
-	background-color: rgba(0, 0, 0, 0.07);
+	background-color: var(--ui-color-raw-bg-000-a1, rgba(0, 0, 0, 0.07));
 	background-color: var(--b24-field-background-color);
 	width: 100%;
 	padding: 9px 10px;
@@ -23,10 +23,10 @@
 	margin: 2px 9px 0 0;
 	padding: 8px 10px 8px 30px !important;
 	border-radius: 3px;
-	border: 1px solid #000;
+	border: 1px solid var(--ui-color-raw-border-000, #000);
 	border: 1px solid var(--b24-text-color);
 	font-size: 15px;
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 	color: var(--b24-text-color);
 	opacity: 0.71;
 	display: inline-block;
@@ -43,12 +43,12 @@
 	outline-offset: 2px;
 }
 
-.b24-form-control-file .b24-form-control:hover { background-color: rgba(0, 0, 0, 0.12); }
+.b24-form-control-file .b24-form-control:hover { background-color: var(--ui-color-raw-bg-000-a1, rgba(0, 0, 0, 0.12)); }
 
 .b24-form-control-file .b24-form-control:after,
 .b24-form-control-file .b24-form-control:before {
 	content: '';
-	background-color: #000;
+	background-color: var(--ui-color-raw-bg-000, #000);
 	background-color: var(--b24-text-color);
 	top: 50%;
 	display: block;
@@ -72,18 +72,18 @@
 
 .b24-form-control-file .b24-form-control-string {
 	font-size: 15px;
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 	color: var(--b24-text-color);
 }
 
-.b24-form-control-checked .b24-form-control-string { color: #fff; }
+.b24-form-control-checked .b24-form-control-string { color: var(--ui-color-raw-text-fff, #fff); }
 
 .b24-form-control-filelist { margin-top: 5px; }
 
 .b24-form-control-file-item {
-	border: 1px solid rgba(0, 0, 0, 0.15);
+	border: 1px solid var(--ui-color-raw-border-000-a2, rgba(0, 0, 0, 0.15));
 	border-radius: 3px;
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 	background-color: var(--b24-field-background-color);
 	height: 35px;
 	position: relative;
@@ -105,7 +105,7 @@
 }
 
 .b24-form-control-file-item-preview-file {
-	background: rgba(216, 216, 216, 0.2) url(file.svg) no-repeat center;
+	background: var(--ui-color-raw-bg-ddd-a3, rgba(216, 216, 216, 0.2)) url(file.svg) no-repeat center;
 	width: 33px;
 	height: 33px;
 }
@@ -117,8 +117,8 @@
 	max-width: 300px;
 	width: 100%;
 	padding: 4px;
-	background-color: #fff;
-	border: 1px solid rgba(0, 0, 0, 0.15);
+	background-color: var(--ui-color-raw-bg-fff, #fff);
+	border: 1px solid var(--ui-color-raw-border-000-a2, rgba(0, 0, 0, 0.15));
 	z-index: 10;
 	display: none;
 	pointer-events: none;
@@ -156,7 +156,7 @@
 	align-items: center;
 	padding-left: 10px;
 	position: relative;
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 	color: var(--b24-text-color);
 }
 .b24-form-control-file-item-size-text {
@@ -165,9 +165,9 @@
 
 .b24-form-control-file-item-name-string {
 	font-size: 12px;
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 	color: var(--b24-text-color);
-	border-bottom: 1px dashed #c4c4c4;
+	border-bottom: 1px dashed var(--ui-color-raw-border-ccc, #c4c4c4);
 }
 
 .b24-form-control-file-item-remove {
@@ -200,7 +200,7 @@
 	top: 50%;
 	transform-origin: 0 0;
 	display: block;
-	background-color: #000;
+	background-color: var(--ui-color-raw-bg-000, #000);
 	background-color: var(--b24-text-color);
 }
 

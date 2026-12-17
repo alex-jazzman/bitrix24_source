@@ -1,5 +1,6 @@
 import { ajax as Ajax, Dom, Loc, Tag, Text, Type } from 'main.core';
-import { type BaseEvent } from 'main.core.events';
+import { type BaseEvent, EventEmitter } from 'main.core.events';
+import { LaunchAvailability, LaunchControl, type LaunchContext } from 'crm.ai.launch-availability';
 import { DateTimeFormat } from 'main.date';
 import { Popup } from 'main.popup';
 import { SidePanel } from 'main.sidepanel';
@@ -12,7 +13,7 @@ import { Dialog } from 'ui.entity-selector';
 import { TextSm } from 'ui.system.typography.vue';
 import 'crm_common';
 
-import { type App as VueApp, BitrixVue } from 'ui.vue3';
+import { type App as VueApp, BitrixVue, reactive } from 'ui.vue3';
 import { locMixin } from 'ui.vue3.mixins.loc-mixin';
 
 import { App } from './components/app';
@@ -20,6 +21,7 @@ import { Pull } from './pull';
 
 import {
 	type AppParams,
+	type DrawerLaunchState,
 	type AssessmentSettingData,
 	type BlockData,
 	type ViewData,
@@ -65,6 +67,34 @@ export class ReportDrawer
 	private isAssessmentInProgress: boolean = false;
 	private pendingAssessmentSettingsId: null | number = null;
 	private readonly sliderId: string;
+	#availabilityClient: LaunchAvailability = new LaunchAvailability();
+	#confirmationControl: LaunchControl | null = null;
+	#confirmationButton: Button | null = null;
+	#launchState: DrawerLaunchState = reactive({ availability: null, disabled: true });
+	#contextKey: string = '';
+	#contextGeneration: number = 0;
+	#availabilityReadId: number = 0;
+	#reloadReadId: number = 0;
+	#confirmationIntentId: number = 0;
+	#selectedScriptId: number | null = null;
+	#priorDrawerRequest: DrawerRequest | null = null;
+	#settingsSubscribed: boolean = false;
+	#settingsEvents: typeof EventEmitter = (
+		window.top as Window & { BX?: { Event?: { EventEmitter?: typeof EventEmitter } } }
+	)?.BX?.Event?.EventEmitter ?? EventEmitter;
+
+	#onSettingsChange = (): void => {
+		if (!this.isDestroyed)
+		{
+			this.destroyConfirmationPopup();
+			this.destroyScriptSelectorDialog();
+			if (!this.isAssessmentInProgress)
+			{
+				this.#selectedScriptId = null;
+			}
+			void this.refreshLaunchAvailability();
+		}
+	};
 
 	public constructor(
 		private params: AppParams,
@@ -130,6 +160,18 @@ export class ReportDrawer
 		}
 
 		this.isDestroyed = true;
+		this.#contextGeneration++;
+		this.#availabilityReadId++;
+		this.#reloadReadId++;
+		this.#availabilityClient.dispose();
+		this.#launchState.availability = null;
+		this.#launchState.disabled = true;
+		if (this.#settingsSubscribed)
+		{
+			this.#settingsEvents.unsubscribe('crm:copilot:callAssessment:save', this.#onSettingsChange);
+			this.#settingsEvents.unsubscribe('crm:copilot:callAssessment:beforeSave', this.#onSettingsChange);
+			this.#settingsSubscribed = false;
+		}
 
 		this.destroyScriptSelectorDialog();
 		this.destroyConfirmationPopup();
@@ -197,7 +239,7 @@ export class ReportDrawer
 
 	private mountApp(data: ViewData): void
 	{
-		if (Type.isNull(this.container))
+		if (this.isDestroyed || Type.isNull(this.container))
 		{
 			return;
 		}
@@ -208,11 +250,13 @@ export class ReportDrawer
 			App,
 			{
 				viewData: data,
+				launchState: this.#launchState,
 				ownerTypeId: Number(this.params.drawerRequest.ownerTypeId),
 				shareLink: this.getSliderLink(),
 				targetBlock: this.hasHandledInitialNavigation ? null : this.params.drawerRequest.targetBlock ?? null,
 				onShowReassessmentPopup: this.onShowReassessmentPopup.bind(this),
 				onChooseNewScript: this.onChooseNewScript.bind(this),
+				onRefreshLaunchAvailability: this.refreshLaunchAvailability.bind(this),
 			},
 		);
 		this.app.mixin(locMixin);
@@ -226,6 +270,7 @@ export class ReportDrawer
 			this.isDestroyed
 			|| this.isAssessmentInProgress
 			|| this.isReloading
+			|| !this.canLaunch()
 			|| !Type.isInteger(assessmentSetting?.id)
 		)
 		{
@@ -234,7 +279,7 @@ export class ReportDrawer
 
 		this.destroyConfirmationPopup();
 		this.destroyScriptSelectorDialog();
-		this.showConfirmationPopup(assessmentSetting, Dictionary.ELEMENT_UPDATED_SCRIPT);
+		void this.prepareConfirmation(assessmentSetting, Dictionary.ELEMENT_UPDATED_SCRIPT);
 	}
 
 	private onChooseNewScript(bindElement: HTMLElement): void
@@ -243,6 +288,7 @@ export class ReportDrawer
 			this.isDestroyed
 			|| this.isAssessmentInProgress
 			|| this.isReloading
+			|| !this.canLaunch()
 			|| !Type.isDomNode(bindElement)
 		)
 		{
@@ -260,7 +306,8 @@ export class ReportDrawer
 			preselectedItems.push([scriptSelectorEntityId, currentAssessmentSettingsId]);
 		}
 
-		this.scriptSelectorDialog = new Dialog({
+		void this.refreshLaunchAvailability();
+		const dialog = new Dialog({
 			targetNode: bindElement,
 			context: 'CRM_AI_REPORT_DRAWER_CALL_SCRIPT_SELECTOR',
 			multiple: false,
@@ -275,28 +322,32 @@ export class ReportDrawer
 			}],
 			events: {
 				'Item:onSelect': (event: BaseEvent) => {
-					void this.onScriptSelected(event);
-				},
-				'Item:onDeselect': (event: BaseEvent) => {
-					void this.onScriptSelected(event);
+					void this.onScriptSelected(event, dialog);
 				},
 				onHide: () => {
-					this.destroyScriptSelectorDialog();
+					if (this.scriptSelectorDialog === dialog)
+					{
+						this.destroyScriptSelectorDialog();
+					}
 				},
 			},
 		});
-		this.scriptSelectorDialog.show();
+		this.scriptSelectorDialog = dialog;
+		dialog.show();
 	}
 
-	private async onScriptSelected(event: BaseEvent): Promise<void>
+	private async onScriptSelected(event: BaseEvent, dialog: Dialog): Promise<void>
 	{
+		if (this.scriptSelectorDialog !== dialog || !this.canLaunch())
+		{
+			return;
+		}
+
 		const { item } = event.getData();
 		if (!Type.isFunction(item?.getId) || !Type.isFunction(item?.getTitle))
 		{
 			return;
 		}
-
-		this.scriptSelectorDialog?.hide();
 
 		const assessmentSettingsId = item.getId();
 		if (!Type.isInteger(assessmentSettingsId))
@@ -310,7 +361,15 @@ export class ReportDrawer
 			return;
 		}
 
-		this.showConfirmationPopup(assessmentSetting, Dictionary.ELEMENT_OTHER_SCRIPT);
+		const generation = this.#contextGeneration;
+		await Promise.resolve();
+		if (this.scriptSelectorDialog !== dialog || !this.isCurrentContext(generation))
+		{
+			return;
+		}
+
+		this.destroyScriptSelectorDialog();
+		await this.prepareConfirmation(assessmentSetting, Dictionary.ELEMENT_OTHER_SCRIPT);
 	}
 
 	private prepareAssessmentSettingFromItem(item: any): AssessmentSettingData | null
@@ -349,9 +408,39 @@ export class ReportDrawer
 		};
 	}
 
+	private async prepareConfirmation(
+		assessmentSetting: AssessmentSettingData,
+		source: ReassessmentSource,
+	): Promise<void>
+	{
+		if (!this.canLaunch())
+		{
+			return;
+		}
+
+		this.#selectedScriptId = assessmentSetting.id;
+		const generation = this.synchronizeLaunchContext();
+		const intentId = ++this.#confirmationIntentId;
+		await this.refreshLaunchAvailability();
+		if (
+			intentId === this.#confirmationIntentId
+			&& this.isCurrentContext(generation)
+			&& this.canLaunch(assessmentSetting.id)
+		)
+		{
+			this.showConfirmationPopup(assessmentSetting, source);
+		}
+	}
+
 	private showConfirmationPopup(assessmentSetting: AssessmentSettingData, source: ReassessmentSource): void
 	{
+		if (!this.canLaunch(assessmentSetting.id))
+		{
+			return;
+		}
+
 		this.destroyConfirmationPopup();
+		const generation = this.#contextGeneration;
 
 		const buttons = [
 			new Button(({
@@ -360,8 +449,17 @@ export class ReportDrawer
 				useAirDesign: true,
 				style: AirButtonStyle.FILLED,
 				onclick: () => {
-					popup.close();
+					if (
+						this.confirmationPopup !== popup
+						|| !this.isCurrentContext(generation)
+						|| !this.canLaunch(assessmentSetting.id)
+					)
+					{
+						return {};
+					}
+
 					void this.doAssessment(assessmentSetting.id, source);
+					popup.close();
 
 					return {};
 				},
@@ -394,7 +492,7 @@ export class ReportDrawer
 			titleBar: Loc.getMessage(
 				'CRM_AI_REPORT_DRAWER_CONFIRM_SCRIPT_TITLE',
 				{
-					'#SCRIPT_NAME#': assessmentSetting.title,
+					'#SCRIPT_NAME#': Text.encode(assessmentSetting.title),
 				},
 			) ?? '',
 			content: this.renderConfirmationPopupContent(assessmentSetting),
@@ -403,12 +501,21 @@ export class ReportDrawer
 					if (this.confirmationPopup === popup)
 					{
 						this.confirmationPopup = null;
+						this.releaseConfirmationControl();
+						if (!this.isAssessmentInProgress && !this.isDestroyed)
+						{
+							this.#selectedScriptId = null;
+							void this.refreshLaunchAvailability();
+						}
 					}
 				},
 				onDestroy: () => {
 					if (this.confirmationPopup === popup)
 					{
 						this.confirmationPopup = null;
+						this.releaseConfirmationControl();
+						this.#selectedScriptId = null;
+						void this.refreshLaunchAvailability();
 					}
 				},
 			},
@@ -417,6 +524,8 @@ export class ReportDrawer
 
 		this.confirmationPopup = popup;
 		popup.show();
+		this.#confirmationButton = buttons[0];
+		this.updateConfirmationControl();
 	}
 
 	private renderConfirmationPopupContent(assessmentSetting: AssessmentSettingData): HTMLElement
@@ -455,18 +564,21 @@ export class ReportDrawer
 
 	private async doAssessment(assessmentSettingsId: number, source: ReassessmentSource): Promise<void>
 	{
-		if (this.isDestroyed || this.isAssessmentInProgress)
+		if (!this.canLaunch(assessmentSettingsId))
 		{
 			return;
 		}
 
+		const generation = this.#contextGeneration;
 		const {
 			activityId,
 			ownerTypeId,
 			ownerId,
 		} = this.params.drawerRequest;
 
+		this.#priorDrawerRequest = { ...this.params.drawerRequest };
 		this.isAssessmentInProgress = true;
+		this.updateLaunchDisabled();
 		this.pendingAssessmentSettingsId = assessmentSettingsId;
 		this.params.drawerRequest.jobId = null;
 		this.syncContentVisibility();
@@ -488,6 +600,11 @@ export class ReportDrawer
 				},
 			);
 
+			if (!this.isCurrentContext(generation))
+			{
+				return;
+			}
+
 			if (response?.status !== 'success')
 			{
 				this.finishAssessmentWithError(response, 'ReportDrawer doAssessment failed');
@@ -504,7 +621,10 @@ export class ReportDrawer
 		}
 		catch (error)
 		{
-			this.finishAssessmentWithError(error, 'ReportDrawer doAssessment error');
+			if (this.isCurrentContext(generation))
+			{
+				this.finishAssessmentWithError(error, 'ReportDrawer doAssessment error');
+			}
 		}
 	}
 
@@ -538,10 +658,13 @@ export class ReportDrawer
 			return;
 		}
 
-		if (params.status === 'error')
+		if (
+			this.isAssessmentInProgress
+			&& Type.isInteger(params.jobId)
+			&& (params.jobId === this.#priorDrawerRequest?.jobId
+				|| (Type.isInteger(this.params.drawerRequest.jobId) && params.jobId !== this.params.drawerRequest.jobId))
+		)
 		{
-			this.finishAssessmentWithError(null, 'ReportDrawer pull returned error');
-
 			return;
 		}
 
@@ -557,6 +680,13 @@ export class ReportDrawer
 			return;
 		}
 
+		if (params.status === 'error')
+		{
+			this.finishAssessmentWithError(null, 'ReportDrawer pull returned error');
+
+			return;
+		}
+
 		this.params.drawerRequest.jobId = Type.isInteger(params.jobId) ? params.jobId : null;
 		if (Type.isInteger(params.assessmentSettingsId))
 		{
@@ -564,6 +694,11 @@ export class ReportDrawer
 		}
 
 		this.pendingAssessmentSettingsId = null;
+		this.isReloading = false;
+		this.#selectedScriptId = null;
+		this.#priorDrawerRequest = null;
+		this.synchronizeLaunchContext();
+		void this.refreshLaunchAvailability();
 
 		void this.reloadData();
 	}
@@ -575,13 +710,22 @@ export class ReportDrawer
 			return;
 		}
 
+		const generation = this.synchronizeLaunchContext();
+		const readId = ++this.#reloadReadId;
+		let loaded = false;
 		const drawer = SidePanel.Instance.getSlider(this.sliderId);
 		drawer?.showLoader();
 		this.isReloading = true;
+		this.updateLaunchDisabled();
+		void this.refreshLaunchAvailability();
 
 		try
 		{
-			const response: ResponseData = await this.loadData(this.params.drawerRequest);
+			const response: ResponseData = await this.loadData({ ...this.params.drawerRequest });
+			if (!this.isCurrentContext(generation) || readId !== this.#reloadReadId)
+			{
+				return;
+			}
 			const errors: ResponseError[] = Type.isArray(response.errors) ? response.errors : [];
 
 			if (errors.length !== 0)
@@ -597,12 +741,18 @@ export class ReportDrawer
 				return;
 			}
 
+			loaded = true;
 			this.viewData = this.parseData(response);
 			this.initializePull();
 			this.mountApp(this.viewData);
 		}
 		catch (error)
 		{
+			if (!this.isCurrentContext(generation) || readId !== this.#reloadReadId)
+			{
+				return;
+			}
+
 			if (this.mountNotFoundPlaceholder(error))
 			{
 				return;
@@ -613,18 +763,44 @@ export class ReportDrawer
 		}
 		finally
 		{
-			this.isReloading = false;
-			if (this.isAssessmentInProgress)
-			{
-				this.isAssessmentInProgress = false;
-				this.syncContentVisibility();
-			}
-			drawer?.closeLoader();
+			this.finishReload(readId, loaded);
+		}
+	}
+
+	private finishReload(readId: number, loaded: boolean): void
+	{
+		if (this.isDestroyed || readId !== this.#reloadReadId)
+		{
+			return;
+		}
+
+		this.isReloading = false;
+		this.isAssessmentInProgress = false;
+		this.syncContentVisibility();
+		this.#priorDrawerRequest = null;
+		this.updateLaunchDisabled();
+		SidePanel.Instance.getSlider(this.sliderId)?.closeLoader();
+		if (loaded)
+		{
+			void this.refreshLaunchAvailability();
+		}
+		else
+		{
+			this.#availabilityReadId++;
+			this.#launchState.availability = null;
+			this.updateLaunchDisabled();
 		}
 	}
 
 	private initializePull(): void
 	{
+		if (!this.#settingsSubscribed)
+		{
+			this.#settingsEvents.subscribe('crm:copilot:callAssessment:save', this.#onSettingsChange);
+			this.#settingsEvents.subscribe('crm:copilot:callAssessment:beforeSave', this.#onSettingsChange);
+			this.#settingsSubscribed = true;
+		}
+
 		if (
 			this.pull === null
 			&& this.params.ajaxAction === 'crm.timeline.aireportdrawer.loadCallAssessmentDrawer'
@@ -694,7 +870,7 @@ export class ReportDrawer
 	private getCurrentAssessmentSettingsId(): null | number
 	{
 		const currentId = this.viewData?.assessmentSetting?.id ?? this.params.drawerRequest.assessmentSettingsId;
-		if (Type.isInteger(currentId))
+		if (Type.isInteger(currentId) && currentId > 0)
 		{
 			return currentId;
 		}
@@ -704,12 +880,27 @@ export class ReportDrawer
 
 	private finishAssessmentWithError(error: any, logMessage: string): void
 	{
+		this.#availabilityReadId++;
+		this.#reloadReadId++;
+		this.#availabilityClient.dispose();
+		this.#availabilityClient = new LaunchAvailability();
+		this.#launchState.availability = this.getLaunchDenial(error);
+		if (this.#priorDrawerRequest)
+		{
+			Object.assign(this.params.drawerRequest, this.#priorDrawerRequest);
+		}
+		this.#priorDrawerRequest = null;
 		this.pendingAssessmentSettingsId = null;
+		this.isReloading = false;
 		this.isAssessmentInProgress = false;
+		this.updateLaunchDisabled();
 		this.syncContentVisibility();
 		SidePanel.Instance.getSlider(this.sliderId)?.closeLoader();
 
-		this.showRequestError(error, logMessage);
+		if (this.#launchState.availability === null)
+		{
+			this.showRequestError(error, logMessage);
+		}
 	}
 
 	private syncContentVisibility(): void
@@ -745,7 +936,7 @@ export class ReportDrawer
 		{
 			const topWindow = window.top ?? window;
 			(topWindow as any).BX?.UI?.Notification?.Center?.notify?.({
-				content: message,
+				content: Text.encode(message),
 				autoHideDelay: 5000,
 			});
 		}
@@ -755,14 +946,153 @@ export class ReportDrawer
 	{
 		const dialog = this.scriptSelectorDialog;
 		this.scriptSelectorDialog = null;
-		dialog?.hide();
+		dialog?.destroy();
 	}
 
 	private destroyConfirmationPopup(): void
 	{
+		this.#confirmationIntentId++;
 		const popup = this.confirmationPopup;
 		this.confirmationPopup = null;
+		this.releaseConfirmationControl();
 		popup?.destroy();
+	}
+
+	private getLaunchContext(): LaunchContext
+	{
+		const { activityId, ownerTypeId, ownerId } = this.params.drawerRequest;
+		const assessmentSettingsId = this.#selectedScriptId ?? this.getCurrentAssessmentSettingsId();
+		const mode = this.viewData?.assessmentBlocks.length ? 'reassess' : 'launch';
+
+		return {
+			activityId,
+			ownerTypeId,
+			ownerId,
+			mode,
+			...(Type.isInteger(assessmentSettingsId) && assessmentSettingsId > 0 ? { assessmentSettingsId } : {}),
+		};
+	}
+
+	private getLaunchContextKey(): string
+	{
+		const jobId = this.#priorDrawerRequest === null
+			? this.params.drawerRequest.jobId
+			: this.#priorDrawerRequest.jobId
+		;
+
+		return JSON.stringify([this.getLaunchContext(), jobId]);
+	}
+
+	private synchronizeLaunchContext(): number
+	{
+		const key = this.getLaunchContextKey();
+		if (key !== this.#contextKey)
+		{
+			this.#contextKey = key;
+			this.#contextGeneration++;
+			this.#availabilityReadId++;
+			this.#reloadReadId++;
+			this.#launchState.availability = null;
+			this.destroyConfirmationPopup();
+		}
+
+		return this.#contextGeneration;
+	}
+
+	private isCurrentContext(generation: number): boolean
+	{
+		return !this.isDestroyed
+			&& generation === this.#contextGeneration
+			&& this.#contextKey === this.getLaunchContextKey()
+		;
+	}
+
+	private canLaunch(assessmentSettingsId: number | null = null): boolean
+	{
+		this.synchronizeLaunchContext();
+
+		return !this.isDestroyed
+			&& !this.isReloading
+			&& !this.isAssessmentInProgress
+			&& (!LaunchAvailability.isEnabled() || this.#launchState.availability?.allowed === true)
+			&& (assessmentSettingsId === null || this.getLaunchContext().assessmentSettingsId === assessmentSettingsId)
+		;
+	}
+
+	private async refreshLaunchAvailability(): Promise<void>
+	{
+		if (this.isDestroyed)
+		{
+			return;
+		}
+
+		const generation = this.synchronizeLaunchContext();
+		const readId = ++this.#availabilityReadId;
+		this.#launchState.availability = null;
+		this.updateLaunchDisabled();
+		try
+		{
+			const response = await this.#availabilityClient.load(this.getLaunchContext());
+			if (this.isCurrentContext(generation) && readId === this.#availabilityReadId)
+			{
+				this.#launchState.availability = response.scenarios.call_scoring ?? response.scenarios.call_scoring_v2 ?? null;
+			}
+		}
+		catch
+		{
+			if (this.isCurrentContext(generation) && readId === this.#availabilityReadId)
+			{
+				this.#launchState.availability = null;
+			}
+		}
+
+		if (this.isCurrentContext(generation) && readId === this.#availabilityReadId)
+		{
+			this.updateLaunchDisabled();
+		}
+	}
+
+	private getLaunchDenial(error: any): DrawerLaunchState['availability']
+	{
+		const errors = error?.errors;
+		if (!Type.isArrayFilled(errors) || !errors.every((entry) => (
+			['call_scoring', 'call_scoring_v2'].includes((entry as ResponseError)?.customData?.scenario ?? '')
+		)))
+		{
+			return null;
+		}
+
+		return this.#availabilityClient.fromErrors(errors);
+	}
+
+	private updateLaunchDisabled(): void
+	{
+		this.#launchState.disabled = this.isDestroyed || this.isReloading || this.isAssessmentInProgress;
+		this.updateConfirmationControl();
+	}
+
+	private updateConfirmationControl(): void
+	{
+		if (!this.#confirmationButton)
+		{
+			return;
+		}
+
+		this.#confirmationControl?.dispose();
+		this.#confirmationControl = new LaunchControl();
+		this.#confirmationButton.setDisabled(this.#launchState.disabled);
+		const availability = this.#launchState.disabled && this.#launchState.availability?.allowed
+			? null
+			: this.#launchState.availability
+		;
+		this.#confirmationControl.apply(this.#confirmationButton.getContainer(), availability);
+	}
+
+	private releaseConfirmationControl(): void
+	{
+		this.#confirmationControl?.dispose();
+		this.#confirmationControl = null;
+		this.#confirmationButton = null;
 	}
 
 	private loadData(params: DrawerRequest): Promise<ResponseData>

@@ -348,8 +348,18 @@ jn.define('testing/catalog/mobile', (require, exports, module) => {
 			'mobile.settings-v2',
 		],
 		[
+			'mobile.settings-v2.controller-native',
+			'testing/tests/settings-v2/controller-native',
+			'mobile.settings-v2',
+		],
+		[
 			'mobile.settings-v2.controller-reaction',
 			'testing/tests/settings-v2/controller-reaction',
+			'mobile.settings-v2',
+		],
+		[
+			'mobile.settings-v2.font-size-item',
+			'testing/tests/settings-v2/font-size-item',
 			'mobile.settings-v2',
 		],
 		[
@@ -365,6 +375,11 @@ jn.define('testing/catalog/mobile', (require, exports, module) => {
 		[
 			'mobile.settings-v2.theme-page',
 			'testing/tests/settings-v2/theme-page',
+			'mobile.settings-v2',
+		],
+		[
+			'mobile.settings-v2.toggle-item',
+			'testing/tests/settings-v2/toggle-item',
 			'mobile.settings-v2',
 		],
 		[

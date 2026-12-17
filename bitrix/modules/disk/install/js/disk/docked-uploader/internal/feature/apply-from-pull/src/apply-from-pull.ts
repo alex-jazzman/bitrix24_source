@@ -5,6 +5,7 @@ import { useQueueStore, type QueueQuota } from 'disk.docked-uploader.internal.mo
 import { mapItemDtoToModel, type ItemDto } from 'disk.docked-uploader.internal.infrastructure.service.queue-service';
 import { GridRefresh } from 'disk.docked-uploader.internal.feature.grid-refresh';
 import { MountSingleton } from 'disk.docked-uploader.internal.feature.mount-singleton';
+import { StartUploadAnalytics } from 'disk.docked-uploader.internal.feature.analytics';
 
 /**
  * EVENT-01 payload: a queue status transition plus the changed elements (subset of
@@ -63,6 +64,7 @@ export class ApplyFromPull
 		// the visit, summed up as a running upload over rows that all read "cancelled".
 		if (payload.queueStatus === QueueDisplayStatus.Dismissed)
 		{
+			StartUploadAnalytics.forget(payload.queueId);
 			store.removeQueue(payload.queueId);
 
 			return;

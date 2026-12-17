@@ -16,6 +16,7 @@ $MESS['CALL_SYNC_PAGE_JOIN_POPUP_BUTTON'] = 'Подключиться';
 $MESS['CALL_SYNC_PAGE_GUEST_LINK_COPIED'] = 'Ссылка на звонок скопирована';
 $MESS['CALL_SYNC_PAGE_GUEST_LINK_COPY_ERROR'] = 'Не удалось скопировать ссылку, попробуйте ещё раз';
 $MESS['CALL_SYNC_PAGE_START_CALL_ERROR'] = 'Не удалось начать звонок, попробуйте ещё раз';
+$MESS['CALL_SYNC_PAGE_START_CALL_CLICK_AGAIN'] = 'Нажмите ещё раз';
 $MESS['CALL_SYNC_PAGE_SCHEDULE_MEETING_ERROR'] = 'Не удалось открыть форму встречи, попробуйте ещё раз';
 $MESS['CALL_SYNC_PAGE_FREE_SLOTS_ERROR'] = 'Не удалось открыть свободные слоты, попробуйте ещё раз';
 $MESS['CALL_SYNC_PAGE_BLOCK_BADGE_SOON'] = 'Скоро';

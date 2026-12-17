@@ -1,14 +1,15 @@
-import { Loc } from 'main.core';
-import 'main.polyfill.intersectionobserver';
-import { BIcon, Solid } from 'ui.icon-set.api.vue';
+import { Extension, Loc } from 'main.core';
+import { LiveAnnouncer } from 'ui.a11y';
+import { BIcon, Outline, Solid } from 'ui.icon-set.api.vue';
 import { defineComponent, h, type VNode } from 'ui.vue3';
 import { Avatar } from 'ui.vue3.components.avatar';
 import { Text3Xs, TextSm, TextXs } from 'ui.system.typography.vue';
 
-import { CLOUD_STAGE, StageType, StorageType } from '../../const/picker';
+import { CLOUD_STAGE, SourceGroupId, StageType, StorageType } from '../../const/picker';
+import { type SourceGroupIdValue } from '../../const/types';
 import { retrySources } from '../../feature/load-initial-stage/load-initial-stage';
-import { loadNextSourcePage, retrySourcePage } from '../../feature/load-source-page/load-source-page';
 import { openCloudService } from '../../feature/open-cloud/open-cloud';
+import { loadMoreSources } from '../../feature/source-list/source-list';
 import { switchSource } from '../../feature/switch-source/switch-source';
 import { switchToRecent } from '../../feature/switch-to-recent/switch-to-recent';
 import { type CloudService } from '../../infrastructure/service/cloud/cloud';
@@ -24,29 +25,87 @@ import { resolveAvatarInitials, resolveAvatarTint } from '../../lib/source-avata
 import { useCloudStore } from '../../model/cloud/cloud';
 import { useSessionStore } from '../../model/session/session';
 import { useSourceStore } from '../../model/source/source';
-import { type PickerSource } from '../../model/source/types';
+import {
+	type PickerSource,
+	type SourceGroups,
+	type SourceGroupState,
+	type SourceSearchState,
+} from '../../model/source/types';
+import { ConnectCloud, holdsMenuFocus } from '../connect-cloud/connect-cloud';
 import { SourceRowSkeleton } from '../source-row-skeleton/source-row-skeleton';
+import { SourceSearch } from '../source-search/source-search';
 
 import './source-sidebar.css';
+
+const FILES_TERMINOLOGY_CODES = new Set([
+	'DISK_PICKER_SOURCE_GROUP_COMPANY',
+	'DISK_PICKER_SOURCE_GROUP_GROUPS',
+	'DISK_PICKER_SOURCE_GROUP_COLLABS',
+	'DISK_PICKER_SOURCE_GROUP_GROUPS_SHORT',
+	'DISK_PICKER_SOURCE_GROUP_COLLABS_SHORT',
+]);
 
 // Row and group advances are not declared here: they are read off the layout at mount, from the
 // same custom properties the stylesheet lays the rows out with (see lib/metrics).
 const SOURCE_VIEWPORT_HEIGHT = 640;
 const SOURCE_OVERSCAN = 200;
-const SOURCE_PAGINATION_ROOT_MARGIN = '120px 0px';
 const SOURCE_SKELETON_WIDTHS = Object.freeze([126, 110, 122]);
+const MORE_SKELETON_WIDTH = 110;
+// A failed "More" takes two rows: the message and its Retry.
+const MORE_ERROR_ROWS = 2;
 // Retry closes the axis: it is rendered below every row, the external drives included.
 const RETRY_KEY = 'retry';
 const CLOUD_KEY_PREFIX = 'cloud-';
+// Not under the prefix above: that one belongs to the rows of the drives.
+const CONNECT_CLOUD_KEY = 'connect-cloud';
+const MORE_KEY_PREFIX = 'more-';
 const CLOUD_GROUP_TITLE_KEY = 'DISK_PICKER_SOURCE_GROUP_CLOUD';
 const VERTICAL_KEYS = ['ArrowDown', 'ArrowUp', 'Home', 'End', 'PageDown', 'PageUp'];
 
-type SourceGroup = {
+type SourceGroupDefinition = {
+	id: SourceGroupIdValue,
+	// Empty for personal disks: they stand outside groups.
 	titleKey: string,
 	// The collapsed rail shows the short title: the full one does not fit 56px.
 	shortTitleKey: string,
-	sources: PickerSource[],
+	moreAriaKey: string,
 };
+
+const PERSONAL_GROUP: SourceGroupDefinition = Object.freeze({
+	id: SourceGroupId.Personal as SourceGroupIdValue,
+	titleKey: '',
+	shortTitleKey: '',
+	moreAriaKey: 'DISK_PICKER_SOURCE_MORE_PERSONAL_ARIA',
+});
+
+const COMPANY_GROUP: SourceGroupDefinition = Object.freeze({
+	id: SourceGroupId.Common as SourceGroupIdValue,
+	titleKey: 'DISK_PICKER_SOURCE_GROUP_COMPANY',
+	shortTitleKey: 'DISK_PICKER_SOURCE_GROUP_COMPANY_SHORT',
+	moreAriaKey: 'DISK_PICKER_SOURCE_MORE_COMPANY_ARIA',
+});
+
+// Disk groups after the external drives, in the order they are shown.
+const LATER_GROUPS: readonly SourceGroupDefinition[] = Object.freeze([
+	{
+		id: SourceGroupId.Groups as SourceGroupIdValue,
+		titleKey: 'DISK_PICKER_SOURCE_GROUP_GROUPS',
+		shortTitleKey: 'DISK_PICKER_SOURCE_GROUP_GROUPS_SHORT',
+		moreAriaKey: 'DISK_PICKER_SOURCE_MORE_GROUPS_ARIA',
+	},
+	{
+		id: SourceGroupId.Collabs as SourceGroupIdValue,
+		titleKey: 'DISK_PICKER_SOURCE_GROUP_COLLABS',
+		shortTitleKey: 'DISK_PICKER_SOURCE_GROUP_COLLABS_SHORT',
+		moreAriaKey: 'DISK_PICKER_SOURCE_MORE_COLLABS_ARIA',
+	},
+]);
+
+const GROUP_DEFINITIONS: readonly SourceGroupDefinition[] = Object.freeze([
+	PERSONAL_GROUP,
+	COMPANY_GROUP,
+	...LATER_GROUPS,
+]);
 
 type SourceAvatarOptions = {
 	title: string,
@@ -56,7 +115,7 @@ type SourceAvatarOptions = {
 
 type SourceEntry = {
 	key: string,
-	type: 'group' | 'source' | 'cloud',
+	type: 'group' | 'source' | 'cloud' | 'connect' | 'more',
 	titleKey: string,
 	// Empty when the collapsed rail shows no title for the group.
 	shortTitleKey: string,
@@ -64,6 +123,8 @@ type SourceEntry = {
 	groupTitleKey: string,
 	source: PickerSource | null,
 	service: CloudService | null,
+	// The disk group a "More" entry loads.
+	group: SourceGroupIdValue | null,
 	top: number,
 	height: number,
 };
@@ -128,28 +189,36 @@ export function sourceWindow(entries: SourceEntry[], scrollTop: number): {
 	};
 }
 
-// Sources are grouped by storage type: personal, company, group and project, and collab.
+// Sources are grouped by storage type: personal, company, group and project, and collab. Each group
+// shows the disks loaded so far and a "More" for the rest; a disk search replaces the overview.
 export const SourceSidebar = defineComponent({
 	name: 'DiskPickerSourceSidebar',
 	components: {
 		Avatar,
 		BIcon,
+		ConnectCloud,
 		Text3Xs,
 		TextSm,
 		TextXs,
 		SourceRowSkeleton,
 		SourceGroupFrame,
+		SourceSearch,
 	},
 	setup(): Object
 	{
-		return { recentIcon: Solid.CLOCK, personalIcon: Solid.STORAGE, cloudIcon: Solid.CLOUD };
+		return {
+			recentIcon: Solid.CLOCK,
+			personalIcon: Solid.STORAGE,
+			cloudIcon: Solid.CLOUD,
+			moreIcon: Outline.MORE_M,
+			moreSkeletonWidth: MORE_SKELETON_WIDTH,
+		};
 	},
 	data(): {
 		focusedSourceKey: string | null,
 		scrollTop: number,
 		pendingScrollTop: number,
 		scrollFrame: number | null,
-		sourcePaginationObserver: IntersectionObserver | null,
 		metrics: PickerMetrics,
 		}
 	{
@@ -158,31 +227,42 @@ export const SourceSidebar = defineComponent({
 			scrollTop: 0,
 			pendingScrollTop: 0,
 			scrollFrame: null,
-			sourcePaginationObserver: null,
 			metrics: { ...DEFAULT_METRICS },
 		};
 	},
 	mounted(): void
 	{
 		this.metrics = readMetrics(this.$el as Element);
-		this.sourcePaginationObserver = new IntersectionObserver(
-			(entries) => {
-				if (entries.some((entry) => entry.isIntersecting))
-				{
-					void loadNextSourcePage();
-				}
-			},
-			{
-				root: this.$refs.sourceScroll as HTMLElement,
-				rootMargin: SOURCE_PAGINATION_ROOT_MARGIN,
-			},
-		);
-		this.observeSourceSentinel();
 	},
 	computed: {
 		isRecentActive(): boolean
 		{
 			return useSessionStore().stageType === StageType.Recent;
+		},
+		searchState(): SourceSearchState | null
+		{
+			return useSourceStore().search;
+		},
+		// A disk search is shown instead of the overview; Recent is not a search result.
+		searching(): boolean
+		{
+			return this.searchState !== null;
+		},
+		searchLoading(): boolean
+		{
+			return this.searchState?.loading === true;
+		},
+		searchFailed(): boolean
+		{
+			return Boolean(this.searchState?.error);
+		},
+		searchEmpty(): boolean
+		{
+			return this.searching && !this.searchLoading && !this.searchFailed && useSourceStore().searchCount === 0;
+		},
+		groupStates(): SourceGroups
+		{
+			return this.searchState?.groups ?? useSourceStore().overview;
 		},
 		error(): string | null
 		{
@@ -192,78 +272,34 @@ export const SourceSidebar = defineComponent({
 		{
 			return useSourceStore().sourcesLoading;
 		},
-		loadingMore(): boolean
-		{
-			return useSourceStore().sourcesLoadingMore;
-		},
-		pageError(): string | null
-		{
-			return useSourceStore().sourcesPageError;
-		},
-		hasMore(): boolean
-		{
-			return useSourceStore().sourcesHasMore;
-		},
 		skeletonWidths(): readonly number[]
 		{
 			return SOURCE_SKELETON_WIDTHS;
 		},
 		sourceCount(): number
 		{
-			return useSourceStore().sources.length;
+			return GROUP_DEFINITIONS.reduce((count, group) => count + this.groupStates[group.id].sources.length, 0);
 		},
 		activeStorageId(): number | null
 		{
 			return useSessionStore().storageId;
 		},
-		personal(): PickerSource[]
-		{
-			return useSourceStore().sources.filter((source) => source.storageType === StorageType.User);
-		},
-		groups(): SourceGroup[]
-		{
-			const sources = useSourceStore().sources;
-
-			return [
-				{
-					titleKey: 'DISK_PICKER_SOURCE_GROUP_COMPANY',
-					shortTitleKey: 'DISK_PICKER_SOURCE_GROUP_COMPANY_SHORT',
-					sources: sources.filter((source) => source.storageType === StorageType.Common),
-				},
-				{
-					titleKey: 'DISK_PICKER_SOURCE_GROUP_GROUPS',
-					shortTitleKey: 'DISK_PICKER_SOURCE_GROUP_GROUPS_SHORT',
-					sources: sources.filter(
-						(source) => source.storageType === StorageType.Group || source.storageType === StorageType.Project,
-					),
-				},
-				{
-					titleKey: 'DISK_PICKER_SOURCE_GROUP_COLLABS',
-					shortTitleKey: 'DISK_PICKER_SOURCE_GROUP_COLLABS_SHORT',
-					sources: sources.filter((source) => source.storageType === StorageType.Collab),
-				},
-			].filter((group) => group.sources.length > 0);
-		},
 		sourceEntries(): SourceEntry[]
 		{
 			const entries: SourceEntry[] = [];
+			if (this.searchFailed)
+			{
+				return entries;
+			}
+
 			let top = 0;
-			const addSource = (source: PickerSource, groupTitleKey: string): void => {
-				entries.push({
-					key: `source-${source.storageId}`,
-					type: 'source',
-					titleKey: '',
-					shortTitleKey: '',
-					groupTitleKey,
-					source,
-					service: null,
-					top,
-					height: this.metrics.sourceRow,
-				});
-				top += this.metrics.sourceRow;
+			const push = (entry: Omit<SourceEntry, 'top'>): void => {
+				entries.push({ ...entry, top });
+				top += entry.height;
 			};
+
 			const addHeading = (titleKey: string, shortTitleKey: string): void => {
-				entries.push({
+				push({
 					key: `group-${titleKey}`,
 					type: 'group',
 					titleKey,
@@ -271,103 +307,117 @@ export const SourceSidebar = defineComponent({
 					groupTitleKey: titleKey,
 					source: null,
 					service: null,
-					top,
+					group: null,
 					height: this.metrics.sourceGroup,
 				});
-				top += this.metrics.sourceGroup;
 			};
-			// The external drives stand after the company disks, so their place is known only once the
-			// loaded pages hold a disk of another kind or nothing more; a failed page puts them after the tail.
-			// Without any disk loaded the group stands alone under the skeleton or the error of the catalogue.
-			let cloudPending = this.cloudPlaced
-				|| this.cloudOutsideList
-				|| (this.cloudServices.length > 0 && this.pageError !== null);
-			const addCloud = (): void => {
-				if (!cloudPending)
+
+			const addGroup = (definition: SourceGroupDefinition): void => {
+				const state: SourceGroupState = this.groupStates[definition.id];
+				if (state.sources.length === 0)
 				{
 					return;
 				}
 
-				cloudPending = false;
+				if (definition.titleKey !== '')
+				{
+					addHeading(definition.titleKey, definition.shortTitleKey);
+				}
+				state.sources.forEach((source) => push({
+					key: `source-${source.storageId}`,
+					type: 'source',
+					titleKey: '',
+					shortTitleKey: '',
+					groupTitleKey: definition.titleKey,
+					source,
+					service: null,
+					group: definition.id,
+					height: this.metrics.sourceRow,
+				}));
+				if (state.hasMore || state.loadingMore || state.error !== null)
+				{
+					push({
+						key: `${MORE_KEY_PREFIX}${definition.id}`,
+						type: 'more',
+						titleKey: definition.moreAriaKey,
+						shortTitleKey: '',
+						groupTitleKey: definition.titleKey,
+						source: null,
+						service: null,
+						group: definition.id,
+						height: this.metrics.sourceRow * (state.error === null ? 1 : MORE_ERROR_ROWS),
+					});
+				}
+			};
+
+			// The external drives follow the company disks. Without any disk loaded the group is
+			// rendered outside the list, under the skeleton or the error of the catalogue.
+			const addCloud = (): void => {
+				if (!this.cloudGroupShown)
+				{
+					return;
+				}
+
 				addHeading(CLOUD_GROUP_TITLE_KEY, '');
-				this.cloudServices.forEach((service) => {
-					entries.push({
-						key: `${CLOUD_KEY_PREFIX}${service.serviceId}`,
-						type: 'cloud',
+				this.cloudServices.forEach((service) => push({
+					key: `${CLOUD_KEY_PREFIX}${service.serviceId}`,
+					type: 'cloud',
+					titleKey: '',
+					shortTitleKey: '',
+					groupTitleKey: CLOUD_GROUP_TITLE_KEY,
+					source: null,
+					service,
+					group: null,
+					height: this.metrics.sourceRow,
+				}));
+				if (this.connectButtonShown)
+				{
+					push({
+						key: CONNECT_CLOUD_KEY,
+						type: 'connect',
 						titleKey: '',
 						shortTitleKey: '',
 						groupTitleKey: CLOUD_GROUP_TITLE_KEY,
 						source: null,
-						service,
-						top,
+						service: null,
+						group: null,
 						height: this.metrics.sourceRow,
 					});
-					top += this.metrics.sourceRow;
-				});
-			};
-			this.personal.forEach((source) => addSource(source, ''));
-			this.groups.forEach((group) => {
-				if (group.titleKey !== 'DISK_PICKER_SOURCE_GROUP_COMPANY')
-				{
-					addCloud();
 				}
-				addHeading(group.titleKey, group.shortTitleKey);
-				group.sources.forEach((source) => addSource(source, group.titleKey));
-			});
+			};
+			addGroup(PERSONAL_GROUP);
+			addGroup(COMPANY_GROUP);
 			addCloud();
+			LATER_GROUPS.forEach((definition) => addGroup(definition));
 
 			return entries;
 		},
-		// The last company disk is known: a disk of another kind is loaded, or there is nothing more.
-		commonBoundaryKnown(): boolean
-		{
-			return !this.hasMore || useSourceStore().sources.some(
-				(source) => source.storageType !== StorageType.User && source.storageType !== StorageType.Common,
-			);
-		},
 		initialLoading(): boolean
 		{
+			if (this.searching)
+			{
+				return this.searchLoading && this.sourceCount === 0 && this.cloudServices.length === 0;
+			}
+
 			return this.loading && this.sourceCount === 0;
 		},
 		showSourcesError(): boolean
 		{
-			return !this.initialLoading && Boolean(this.error);
+			return !this.searching && !this.initialLoading && Boolean(this.error);
 		},
 		// The virtual list is not rendered while the catalogue is first loading or has failed,
 		// so the external drives already known are rendered after the skeleton or before the error.
 		cloudOutsideList(): boolean
 		{
-			return this.cloudServices.length > 0 && (this.initialLoading || this.showSourcesError);
+			return !this.searching && this.cloudGroupShown && (this.initialLoading || this.showSourcesError);
 		},
-		cloudPlaced(): boolean
+		listShown(): boolean
 		{
-			return this.cloudServices.length > 0 && this.commonBoundaryKnown;
-		},
-		// The sidebar loads the next pages itself only to find the place of the external drives.
-		awaitingCloudPlace(): boolean
-		{
-			return this.cloudServices.length > 0
-				&& !this.commonBoundaryKnown
-				&& this.pageError === null
-				&& !this.cloudOutsideList;
-		},
-		shouldLoadToCloudPlace(): boolean
-		{
-			const sources = useSourceStore();
-
-			return this.awaitingCloudPlace
-				&& !this.loading
-				&& !this.loadingMore
-				&& !sources.sourcesValidating
-				&& sources.sourcesRevision !== null;
-		},
-		showMoreSkeleton(): boolean
-		{
-			return this.loadingMore || this.awaitingCloudPlace;
+			return !this.initialLoading && !this.showSourcesError && !this.searchFailed && !this.searchEmpty;
 		},
 		visibleSourceEntries(): ReturnType<typeof sourceWindow>
 		{
-			return sourceWindow(this.sourceEntries, Math.max(0, this.scrollTop - this.metrics.sourceRow));
+			return sourceWindow(this.sourceEntries, Math.max(0, this.scrollTop - this.listOffset()));
 		},
 		sourceBlocks(): SourceBlock[]
 		{
@@ -404,10 +454,29 @@ export const SourceSidebar = defineComponent({
 				.filter((block) => block.groupTitleKey !== '')
 				.map((block) => block.groupTitleKey));
 		},
-		// External drives in the order the server gave them; the group is not shown without any.
+		// External drives in the order the server gave them, or those the disk search found;
+		// the group is not shown without any.
 		cloudServices(): CloudService[]
 		{
-			return useCloudStore().services;
+			return this.searchState?.cloudServices ?? useCloudStore().services;
+		},
+		connectServices(): CloudService[]
+		{
+			return useCloudStore().connectServices;
+		},
+		// In the overview the group also holds the button that connects a drive; the search
+		// only lists the drives it found.
+		cloudGroupShown(): boolean
+		{
+			return this.cloudServices.length > 0 || this.connectButtonShown;
+		},
+		connectButtonShown(): boolean
+		{
+			return !this.searching && this.connectServices.length > 0;
+		},
+		connectKey(): string
+		{
+			return CONNECT_CLOUD_KEY;
 		},
 		activeCloudServiceId(): string | null
 		{
@@ -420,10 +489,11 @@ export const SourceSidebar = defineComponent({
 		},
 		sourceNavigationKeys(): string[]
 		{
-			const keys = ['recent', ...this.sourceEntries
+			const keys = this.searching ? [] : ['recent'];
+			keys.push(...this.sourceEntries
 				.filter((entry) => entry.type !== 'group')
-				.map((entry) => entry.key)];
-			if (this.error || this.pageError)
+				.map((entry) => entry.key));
+			if (this.showSourcesError || this.searchFailed)
 			{
 				keys.push(RETRY_KEY);
 			}
@@ -443,26 +513,18 @@ export const SourceSidebar = defineComponent({
 				activeKey = `${CLOUD_KEY_PREFIX}${this.activeCloudServiceId}`;
 			}
 
-			return this.sourceNavigationKeys.includes(activeKey) ? activeKey : 'recent';
+			if (this.sourceNavigationKeys.includes(activeKey))
+			{
+				return activeKey;
+			}
+
+			return this.searching ? (this.sourceNavigationKeys[0] ?? '') : 'recent';
 		},
 	},
 	watch: {
 		sourceCount(): void
 		{
 			this.$nextTick(() => this.revealActiveSource());
-			this.$nextTick(() => this.observeSourceSentinel());
-		},
-		hasMore(): void
-		{
-			this.$nextTick(() => this.observeSourceSentinel());
-		},
-		loadingMore(): void
-		{
-			this.$nextTick(() => this.observeSourceSentinel());
-		},
-		pageError(): void
-		{
-			this.$nextTick(() => this.observeSourceSentinel());
 		},
 		activeStorageId(): void
 		{
@@ -472,19 +534,18 @@ export const SourceSidebar = defineComponent({
 		{
 			this.$nextTick(() => this.revealActiveSource());
 		},
-		cloudPlaced(): void
+		// A drive connected while it is open joins the list only now.
+		cloudServices(): void
 		{
 			this.$nextTick(() => this.revealActiveSource());
 		},
-		shouldLoadToCloudPlace: {
-			handler(shouldLoad: boolean): void
+		// One announcement per answer of the disk search: typing in between is not announced.
+		searchLoading(loading: boolean, wasLoading: boolean): void
+		{
+			if (wasLoading && !loading)
 			{
-				if (shouldLoad)
-				{
-					void loadNextSourcePage();
-				}
-			},
-			immediate: true,
+				this.announceSearch();
+			}
 		},
 		// ALG-01 when the focused row leaves the axis, e.g. Retry after a load succeeded.
 		sourceNavigationKeys(keys: string[], previousKeys: string[]): void
@@ -497,20 +558,25 @@ export const SourceSidebar = defineComponent({
 
 			const root = this.$el as HTMLElement | undefined;
 			const active = document.activeElement;
-			if (!root || !(active === document.body || root.contains(active)))
+			if (!root || !(active === document.body || this.listContains(active)))
 			{
 				return;
 			}
 
 			const fallbackKey = resolveFallbackId(keys, null, previousKeys.indexOf(focusedKey));
-			this.$nextTick(() => this.moveFocusTo(fallbackKey as string));
+			if (fallbackKey !== null)
+			{
+				this.$nextTick(() => this.moveFocusTo(fallbackKey as string));
+			}
 		},
 		// The focused drive of the group outside the list is re-created in the virtual list: the focus follows it.
 		// A drive that left the axis is handled by the watcher above.
 		cloudOutsideList(outside: boolean, wasOutside: boolean): void
 		{
+			this.$nextTick(() => this.revealActiveSource());
 			const focusedKey = this.focusedSourceKey;
-			if (outside || !wasOutside || focusedKey === null || !focusedKey.startsWith(CLOUD_KEY_PREFIX)
+			if (outside || !wasOutside || focusedKey === null
+				|| !(focusedKey.startsWith(CLOUD_KEY_PREFIX) || focusedKey === CONNECT_CLOUD_KEY)
 				|| !this.sourceNavigationKeys.includes(focusedKey))
 			{
 				return;
@@ -520,7 +586,12 @@ export const SourceSidebar = defineComponent({
 			const active = document.activeElement as HTMLElement | null;
 			const focusedRow = active?.closest<HTMLElement>('[data-composite-id]') ?? null;
 			const onFocusedRow = Boolean(root?.contains(active)) && focusedRow?.dataset.compositeId === focusedKey;
-			if (!root || !(active === document.body || onFocusedRow))
+			// The menu of the outgoing button goes with it, so the focus it holds belongs to the button.
+			const connectButton = focusedKey === CONNECT_CLOUD_KEY
+				? root?.querySelector<HTMLElement>(`[data-composite-id="${CONNECT_CLOUD_KEY}"]`) ?? null
+				: null;
+			const inConnectMenu = connectButton !== null && holdsMenuFocus(connectButton);
+			if (!root || !(active === document.body || onFocusedRow || inConnectMenu))
 			{
 				return;
 			}
@@ -531,7 +602,26 @@ export const SourceSidebar = defineComponent({
 	methods: {
 		loc(messageCode: string): string
 		{
-			return Loc.getMessage(messageCode) ?? '';
+			const settings = Extension.getSettings('disk.disk-picker.internal');
+			const filesTitle = settings.get('filesTerminologyEnabled', false)
+				&& FILES_TERMINOLOGY_CODES.has(messageCode)
+				? Loc.getMessage(`${messageCode}_FILES`)
+				: null;
+
+			return filesTitle ?? Loc.getMessage(messageCode) ?? '';
+		},
+		// The list starts under Recent, which the disk search hides.
+		listOffset(): number
+		{
+			const metrics = this.metrics ?? DEFAULT_METRICS;
+
+			return this.searching === true ? 0 : metrics.sourceRow;
+		},
+		listContains(element: Element | null): boolean
+		{
+			const scroll = this.$refs.sourceScroll as HTMLElement | undefined;
+
+			return Boolean(scroll && element && scroll.contains(element));
 		},
 		avatarType(source: PickerSource): string
 		{
@@ -586,9 +676,13 @@ export const SourceSidebar = defineComponent({
 		{
 			return `${CLOUD_KEY_PREFIX}${service.serviceId}`;
 		},
+		// A drive keeps its tint in the search: the position is taken from all the drives.
 		cloudTintClass(service: CloudService): string
 		{
-			return `--tint-${resolveAvatarTint(this.cloudServices.indexOf(service) + 1)}`;
+			const all = useCloudStore().services;
+			const index = all.findIndex((entry) => entry.serviceId === service.serviceId);
+
+			return `--tint-${resolveAvatarTint((index < 0 ? this.cloudServices.indexOf(service) : index) + 1)}`;
 		},
 		isCloudCurrent(service: CloudService): boolean
 		{
@@ -601,6 +695,96 @@ export const SourceSidebar = defineComponent({
 		handleSelectRecent(): void
 		{
 			void switchToRecent(useSessionStore().callbacks);
+		},
+		moreState(entry: SourceEntry): SourceGroupState
+		{
+			return this.groupStates[entry.group as SourceGroupIdValue];
+		},
+		moreTestId(entry: SourceEntry): string
+		{
+			return `universal-disk-picker-source-more-${entry.group}`;
+		},
+		// "More" of one group; once loaded, the focus goes to the first new disk, or stays on
+		// "More" (or the last disk of the group) when nothing came.
+		async handleMore(group: SourceGroupIdValue): Promise<void>
+		{
+			if (this.groupStates[group].loadingMore)
+			{
+				return;
+			}
+
+			const before = this.groupStates[group].sources.length;
+			const query = this.searchState?.query ?? null;
+			const loading = loadMoreSources(group);
+			// Retry of a failed "More" leaves with the error: the focus goes to the pending "More".
+			const moreKey = `${MORE_KEY_PREFIX}${group}`;
+			this.$nextTick(() => {
+				if (document.activeElement === document.body && this.sourceNavigationKeys.includes(moreKey))
+				{
+					this.moveFocusTo(moreKey);
+				}
+			});
+			await loading;
+			if ((this.searchState?.query ?? null) !== query)
+			{
+				return;
+			}
+
+			if (this.groupStates[group].error !== null)
+			{
+				LiveAnnouncer.announce(this.loc('DISK_PICKER_SOURCE_LOAD_FAILED'), 'assertive');
+			}
+
+			this.focusAfterMore(group, before);
+		},
+		focusAfterMore(group: SourceGroupIdValue, before: number): void
+		{
+			const root = this.$el as HTMLElement | undefined;
+			const active = document.activeElement;
+			const moreKey = `${MORE_KEY_PREFIX}${group}`;
+			const focusedRow = active?.closest<HTMLElement>('[data-composite-id]') ?? null;
+			const onMore = Boolean(root?.contains(active)) && focusedRow?.dataset.compositeId === moreKey;
+			// The focus moved on while the answer was on its way: it stays where the user put it.
+			if (!root || !(active === null || active === document.body || onMore))
+			{
+				return;
+			}
+
+			const sources = this.groupStates[group].sources;
+			let key = sources.length > before ? `source-${sources[before].storageId}` : moreKey;
+			if (!this.sourceNavigationKeys.includes(key) && sources.length > 0)
+			{
+				key = `source-${sources[sources.length - 1].storageId}`;
+			}
+
+			if (this.sourceNavigationKeys.includes(key))
+			{
+				this.moveFocusTo(key);
+			}
+		},
+		announceSearch(): void
+		{
+			const search = useSourceStore().search;
+			if (search === null)
+			{
+				return;
+			}
+
+			if (search.error !== null)
+			{
+				LiveAnnouncer.announce(this.loc('DISK_PICKER_SOURCE_SEARCH_FAILED'), 'assertive');
+
+				return;
+			}
+
+			const count = useSourceStore().searchCount;
+			const text = count === 0
+				? this.loc('DISK_PICKER_SOURCE_SEARCH_EMPTY')
+				: Loc.getMessagePlural('DISK_PICKER_SOURCE_SEARCH_COUNT_ARIA', count, { '#COUNT#': String(count) });
+			if (text)
+			{
+				LiveAnnouncer.announce(text);
+			}
 		},
 		handleScroll(event: Event): void
 		{
@@ -639,6 +823,12 @@ export const SourceSidebar = defineComponent({
 			}
 
 			event.preventDefault();
+			// The field stands above the list: ArrowUp from the first row goes back to it.
+			if (event.key === 'ArrowUp' && currentIndex === 0 && this.isSearchVisible() && this.focusSearch())
+			{
+				return;
+			}
+
 			const scroll = this.$refs.sourceScroll as HTMLElement;
 			const metrics = this.metrics ?? DEFAULT_METRICS;
 			const pageSize = Math.max(1, Math.floor((scroll.clientHeight || SOURCE_VIEWPORT_HEIGHT) / metrics.sourceRow));
@@ -650,10 +840,38 @@ export const SourceSidebar = defineComponent({
 			);
 			this.moveFocusTo(this.sourceNavigationKeys[nextIndex]);
 		},
-		// Entry point of the storage group for Tab: the roving row.
-		focusEntry(): boolean
+		// Tab from the field goes on to the roving row of the list, even one out of the virtual window.
+		handleSearchKeydown(event: KeyboardEvent): void
 		{
-			if (!this.$refs.sourceScroll)
+			if (event.key !== 'Tab' || event.shiftKey || !this.focusList())
+			{
+				return;
+			}
+
+			event.preventDefault();
+		},
+		searchFieldElement(): HTMLElement | null
+		{
+			const root = this.$el as HTMLElement | undefined;
+
+			return root?.querySelector<HTMLElement>('.disk-picker-source-search') ?? null;
+		},
+		// The field is hidden on the collapsed rail.
+		isSearchVisible(): boolean
+		{
+			const field = this.searchFieldElement();
+
+			return field !== null && field.getClientRects().length > 0;
+		},
+		focusSearch(): boolean
+		{
+			const search = this.$refs.search as { focus?: () => boolean } | undefined;
+
+			return search?.focus?.() === true;
+		},
+		focusList(): boolean
+		{
+			if (!this.$refs.sourceScroll || this.sourceNavigationKeys.length === 0)
 			{
 				return false;
 			}
@@ -661,6 +879,37 @@ export const SourceSidebar = defineComponent({
 			this.moveFocusTo(this.sourceFocusKey);
 
 			return true;
+		},
+		// Entry point of the storage group for Tab: the search field forward, the roving row backward.
+		focusEntry(direction: 1 | -1 = 1): boolean
+		{
+			if (direction > 0 && this.isSearchVisible() && this.focusSearch())
+			{
+				return true;
+			}
+
+			if (this.focusList())
+			{
+				return true;
+			}
+
+			return this.isSearchVisible() && this.focusSearch();
+		},
+		// Native Tab still has a stop inside the group: the list after the field, or the field before the list.
+		isAwayFromEdge(active: Element | null, backwards: boolean): boolean
+		{
+			const root = this.$el as HTMLElement | undefined;
+			if (!root || !(active instanceof Element) || !root.contains(active))
+			{
+				return false;
+			}
+
+			if (this.searchFieldElement()?.contains(active))
+			{
+				return !backwards && this.sourceNavigationKeys.length > 0;
+			}
+
+			return backwards && this.listContains(active) && this.isSearchVisible();
 		},
 		// Scrolls a row into the virtual window and focuses it once mounted.
 		moveFocusTo(key: string): void
@@ -670,7 +919,8 @@ export const SourceSidebar = defineComponent({
 			// A method may be called on a bare object in a test, where no data is set up.
 			const metrics = this.metrics ?? DEFAULT_METRICS;
 			const entry = this.sourceEntries.find((sourceEntry) => sourceEntry.key === key);
-			const entryTop = key === 'recent' ? 0 : metrics.sourceRow + (entry?.top ?? 0);
+			const listOffset = this.listOffset?.() ?? metrics.sourceRow;
+			const entryTop = key === 'recent' ? 0 : listOffset + (entry?.top ?? 0);
 			const nextScrollTop = key === RETRY_KEY
 				? Math.max(0, scroll.scrollHeight - viewportHeight)
 				: scrollOffsetForEntry(entryTop, metrics.sourceRow, scroll.scrollTop, viewportHeight);
@@ -684,17 +934,16 @@ export const SourceSidebar = defineComponent({
 		{
 			void retrySources();
 		},
-		handleRetrySourcePage(): void
+		// Retry of the disk search leaves with its error block: the focus waits in the field,
+		// or, on the rail without the field, goes to the list once the answer is in.
+		async handleRetrySearch(): Promise<void>
 		{
-			void retrySourcePage();
-		},
-		observeSourceSentinel(): void
-		{
-			const sentinel = this.$refs.sourceSentinel as HTMLElement | undefined;
-			this.sourcePaginationObserver?.disconnect();
-			if (sentinel)
+			const inField = this.isSearchVisible() && this.focusSearch();
+			await retrySources();
+			const active = document.activeElement;
+			if (!inField && (active === null || active === document.body))
 			{
-				this.sourcePaginationObserver?.observe(sentinel);
+				this.focusList();
 			}
 		},
 		revealActiveSource(): void
@@ -719,7 +968,7 @@ export const SourceSidebar = defineComponent({
 			}
 
 			const metrics = this.metrics ?? DEFAULT_METRICS;
-			const activeTop = metrics.sourceRow + active.top;
+			const activeTop = (this.listOffset?.() ?? metrics.sourceRow) + active.top;
 			if (activeTop < scroll.scrollTop || activeTop + active.height > scroll.scrollTop + scroll.clientHeight)
 			{
 				let nextScrollTop = activeTop - metrics.sourceGroup;
@@ -727,7 +976,7 @@ export const SourceSidebar = defineComponent({
 				{
 					// The drive is shown under its heading when both fit, otherwise the row alone.
 					const heading = this.sourceEntries.find((entry) => entry.key === `group-${CLOUD_GROUP_TITLE_KEY}`);
-					const headingTop = metrics.sourceRow + (heading?.top ?? active.top);
+					const headingTop = activeTop - active.top + (heading?.top ?? active.top);
 					const bothFit = activeTop + active.height - headingTop <= scroll.clientHeight;
 					nextScrollTop = bothFit ? headingTop : activeTop;
 				}
@@ -739,8 +988,6 @@ export const SourceSidebar = defineComponent({
 	},
 	beforeUnmount(): void
 	{
-		this.sourcePaginationObserver?.disconnect();
-		this.sourcePaginationObserver = null;
 		if (this.scrollFrame !== null)
 		{
 			cancelAnimationFrame(this.scrollFrame);
@@ -753,6 +1000,11 @@ export const SourceSidebar = defineComponent({
 			data-disk-picker-group="storage"
 			data-testid="universal-disk-picker-sidebar"
 		>
+			<SourceSearch
+				ref="search"
+				@navigateDown="focusList"
+				@keydown="handleSearchKeydown"
+			/>
 			<div
 				ref="sourceScroll"
 				class="disk-picker-source-sidebar__scroll"
@@ -761,6 +1013,7 @@ export const SourceSidebar = defineComponent({
 				@scroll.passive="handleScroll"
 			>
 				<button
+					v-if="!searching"
 					type="button"
 					class="disk-picker-source-sidebar__item --recent"
 					:class="{ '--active': isRecentActive }"
@@ -824,6 +1077,11 @@ export const SourceSidebar = defineComponent({
 							</span>
 							<TextSm class="disk-picker-source-sidebar__name">{{ service.title }}</TextSm>
 						</button>
+						<ConnectCloud
+							v-if="connectButtonShown"
+							:tabindex="sourceFocusKey === connectKey ? 0 : -1"
+							:composite-id="connectKey"
+						/>
 					</SourceGroupFrame>
 				</template>
 				<div v-if="showSourcesError" class="disk-picker-source-sidebar__error">
@@ -840,7 +1098,32 @@ export const SourceSidebar = defineComponent({
 						<TextXs>{{ loc('DISK_PICKER_RETRY') }}</TextXs>
 					</button>
 				</div>
-				<template v-else-if="!initialLoading">
+				<div
+					v-else-if="searchFailed"
+					class="disk-picker-source-sidebar__error"
+					data-testid="universal-disk-picker-source-search-error"
+				>
+					<TextXs>{{ loc('DISK_PICKER_SOURCE_SEARCH_FAILED') }}</TextXs>
+					<button
+						type="button"
+						class="disk-picker-source-sidebar__retry"
+						:disabled="searchLoading"
+						:tabindex="sourceFocusKey === 'retry' ? 0 : -1"
+						data-composite-id="retry"
+						data-testid="universal-disk-picker-source-search-retry"
+						@click="handleRetrySearch"
+					>
+						<TextXs>{{ loc('DISK_PICKER_RETRY') }}</TextXs>
+					</button>
+				</div>
+				<div
+					v-else-if="searchEmpty"
+					class="disk-picker-source-sidebar__empty"
+					data-testid="universal-disk-picker-source-search-empty"
+				>
+					<TextXs>{{ loc('DISK_PICKER_SOURCE_SEARCH_EMPTY') }}</TextXs>
+				</div>
+				<template v-else-if="listShown">
 					<div
 						class="disk-picker-source-sidebar__spacer"
 						:style="{ height: visibleSourceEntries.top + 'px' }"
@@ -859,6 +1142,60 @@ export const SourceSidebar = defineComponent({
 							v-if="entry.shortTitleKey !== ''"
 							class="disk-picker-source-sidebar__group-title-short"
 						>{{ loc(entry.shortTitleKey) }}</span></TextXs>
+						<div
+							v-else-if="entry.type === 'more' && moreState(entry).error"
+							class="disk-picker-source-sidebar__error --more"
+						>
+							<TextXs>{{ loc('DISK_PICKER_SOURCE_LOAD_FAILED') }}</TextXs>
+							<button
+								type="button"
+								class="disk-picker-source-sidebar__retry"
+								:tabindex="sourceFocusKey === entry.key ? 0 : -1"
+								:data-composite-id="entry.key"
+								:data-testid="moreTestId(entry) + '-retry'"
+								@click="handleMore(entry.group)"
+							>
+								<TextXs>{{ loc('DISK_PICKER_RETRY') }}</TextXs>
+							</button>
+						</div>
+						<div
+							v-else-if="entry.type === 'more'"
+							class="disk-picker-source-sidebar__more"
+						>
+							<button
+								type="button"
+								class="disk-picker-source-sidebar__item --more"
+								:class="{ '--loading': moreState(entry).loadingMore }"
+								:aria-label="loc(entry.titleKey)"
+								:aria-busy="moreState(entry).loadingMore ? 'true' : null"
+								:aria-disabled="moreState(entry).loadingMore ? 'true' : null"
+								:title="loc(entry.titleKey)"
+								:tabindex="sourceFocusKey === entry.key ? 0 : -1"
+								:data-composite-id="entry.key"
+								:data-testid="moreTestId(entry)"
+								@click="handleMore(entry.group)"
+							>
+								<template v-if="!moreState(entry).loadingMore">
+									<span class="disk-picker-source-sidebar__more-icon" aria-hidden="true">
+										<BIcon :name="moreIcon" :size="20"/>
+									</span>
+									<TextSm class="disk-picker-source-sidebar__more-text">{{
+										loc('DISK_PICKER_SOURCE_MORE')
+									}}</TextSm>
+								</template>
+							</button>
+							<SourceRowSkeleton
+								v-if="moreState(entry).loadingMore"
+								class="disk-picker-source-sidebar__more-skeleton"
+								:width="moreSkeletonWidth"
+								:data-testid="moreTestId(entry) + '-skeleton'"
+							/>
+						</div>
+						<ConnectCloud
+							v-else-if="entry.type === 'connect'"
+							:tabindex="sourceFocusKey === entry.key ? 0 : -1"
+							:composite-id="entry.key"
+						/>
 						<button
 							v-else-if="entry.type === 'cloud'"
 							type="button"
@@ -930,36 +1267,6 @@ export const SourceSidebar = defineComponent({
 					<div
 						class="disk-picker-source-sidebar__spacer"
 						:style="{ height: visibleSourceEntries.bottom + 'px' }"
-						aria-hidden="true"
-					></div>
-					<div
-						v-if="showMoreSkeleton"
-						class="disk-picker-source-sidebar__skeleton"
-						data-testid="universal-disk-picker-source-more-skeleton"
-					>
-						<SourceRowSkeleton
-							v-for="(width, index) in skeletonWidths"
-							:key="index"
-							:width="width"
-						/>
-					</div>
-					<div v-else-if="pageError" class="disk-picker-source-sidebar__error --page">
-						<button
-							type="button"
-							class="disk-picker-source-sidebar__retry"
-							:tabindex="sourceFocusKey === 'retry' ? 0 : -1"
-							data-composite-id="retry"
-							data-testid="universal-disk-picker-source-page-retry"
-							@click="handleRetrySourcePage"
-						>
-							<TextXs>{{ loc('DISK_PICKER_RETRY') }}</TextXs>
-						</button>
-					</div>
-					<div
-						v-if="hasMore && !pageError"
-						ref="sourceSentinel"
-						class="disk-picker-source-sidebar__sentinel"
-						data-testid="universal-disk-picker-source-sentinel"
 						aria-hidden="true"
 					></div>
 				</template>

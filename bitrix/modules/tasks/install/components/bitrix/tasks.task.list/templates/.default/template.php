@@ -51,6 +51,7 @@ $extensions = [
 	'ui.counter',
 	'ui.buttons',
 	'ui.entity-selector',
+	'tasks.entity-selector',
 	'ui.a11y',
 	'ui.icons.b24',
 	'ui.label',
@@ -265,7 +266,7 @@ $rowCountHtml = str_replace(
 	});
 </script>
 
-<div class="--ui-context-content-light ui-icon-set__scope">
+<div class="tasks-task-list-grid --ui-context-content-light ui-icon-set__scope">
 	<?php
 	$APPLICATION->IncludeComponent(
 		'bitrix:main.ui.grid',
@@ -475,6 +476,12 @@ if (ProjectLimit::canTurnOnTrial())
 			?>
 				BX.Tasks.MemberListPopup.init();
 			<?php endif; ?>
+
+			BX.Tasks.PaginationFocusInstance?.destroy();
+			BX.Tasks.PaginationFocusInstance = new BX.Tasks.PaginationFocus(
+				BX.Main.gridManager.getInstanceById('<?= CUtil::JSEscape($arParams['GRID_ID']) ?>'),
+			);
+			BX.Tasks.PaginationFocusInstance.init();
 
 			new BX.Tasks.Grid.Sorting({
 				gridId: '<?=$arParams['GRID_ID']?>',

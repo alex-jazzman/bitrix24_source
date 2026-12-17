@@ -5,16 +5,11 @@ import { MenuItemDesign, type MenuItemOptions, type MenuOptions, type MenuSectio
 
 import { Messenger } from 'im.public';
 import { Core } from 'im.v2.application.core';
-import { ActionByRole, ChatType, RestMethod } from 'im.v2.const';
+import { ChatType, RestMethod } from 'im.v2.const';
 import { Feature, FeatureManager } from 'im.v2.lib.feature';
 import { BaseMenu } from 'im.v2.lib.menu';
-import { PermissionManager } from 'im.v2.lib.permission';
 import { runAction } from 'im.v2.lib.rest';
 import { type ImModelChat, type ImModelUser } from 'im.v2.model';
-
-import { CallManager } from 'call.lib.call-manager';
-
-import { SyncCall } from './sync-call';
 
 const MenuSectionCode = Object.freeze({
 	main: 'main',
@@ -82,41 +77,8 @@ export class CallMenu extends BaseMenu
 
 	#getCallItems(): Array<Partial<MenuItemOptions> | null>
 	{
-		// The main button starts the call of Sync itself, so the calls of this module and Sync leave the menu
-		if (SyncCall.isPrimary(this.context))
-		{
-			return [this.#getZoomItem()];
-		}
-
-		// Sync 2.0 is the only call the menu offers
-		return [
-			this.#getSyncCallItem(),
-			this.#getZoomItem(),
-		];
-	}
-
-	#getSyncCallItem(): Partial<MenuItemOptions> | null
-	{
-		if (!SyncCall.isMenuItemEnabled())
-		{
-			return null;
-		}
-
-		const isAvailable = this.#isCallAvailable(this.context.dialogId);
-
-		return {
-			title: Loc.getMessage('CALL_CONTENT_CHAT_HEADER_CALL_MENU_SYNC_MSGVER_1') ?? '',
-			design: isAvailable ? MenuItemDesign.Default : MenuItemDesign.Disabled,
-			onClick: () => {
-				if (!isAvailable)
-				{
-					return;
-				}
-
-				SyncCall.start(this.context);
-				this.menuInstance.close();
-			},
-		};
+		// The main button starts the call itself, Sync or the call of this module, so the menu offers no call
+		return [this.#getZoomItem()];
 	}
 
 	#getPersonalPhoneItem(): Partial<MenuItemOptions> | null
@@ -218,24 +180,6 @@ export class CallMenu extends BaseMenu
 				this.menuInstance.close();
 			},
 		};
-	}
-
-	#isCallAvailable(dialogId: string): boolean
-	{
-		if (CallManager.getInstance().hasActiveCurrentCall(dialogId))
-		{
-			return true;
-		}
-
-		if (CallManager.getInstance().hasActiveAnotherCall(dialogId))
-		{
-			return false;
-		}
-
-		const chatCanBeCalled = CallManager.getInstance().chatCanBeCalled(dialogId);
-		const chatIsAllowedToCall = PermissionManager.getInstance().canPerformActionByRole(ActionByRole.call, dialogId);
-
-		return chatCanBeCalled && chatIsAllowedToCall;
 	}
 
 	#getUser(): ImModelUser | null

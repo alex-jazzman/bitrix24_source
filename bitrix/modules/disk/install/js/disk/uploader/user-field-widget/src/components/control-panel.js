@@ -19,6 +19,7 @@ export const ControlPanel = {
 		return {
 			DocumentService,
 			importServices: userFieldSettings.getImportServices(),
+			myDriveTitle: userFieldSettings.getFilesTerminologyMessage('DISK_UF_WIDGET_MY_DRIVE'),
 		};
 	},
 	data: () => ({
@@ -102,7 +103,7 @@ export const ControlPanel = {
 							<Loader v-if="showDialogLoader" :offset="{ top: '-7px' }" />
 							<div class="disk-user-field-panel-card-icon"></div>
 							<div class="disk-user-field-panel-card-btn"></div>
-							<div class="disk-user-field-panel-card-name">{{ getMessage('DISK_UF_WIDGET_MY_DRIVE') }}</div>
+							<div class="disk-user-field-panel-card-name">{{ myDriveTitle }}</div>
 						</div>
 					</div>
 				</div>

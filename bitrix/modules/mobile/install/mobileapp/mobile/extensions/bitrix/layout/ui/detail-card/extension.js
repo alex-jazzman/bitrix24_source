@@ -81,8 +81,7 @@ jn.define('layout/ui/detail-card', (require, exports, module) => {
 
 			this.isFloatingButtonEnabled = false;
 			this.floatingButtonProvider = null;
-			/** @type {FloatingButton} */
-			this.floatingButtonRef = null;
+			this.floatingButton = null;
 
 			this.readOnly = true;
 			this.entityModel = null;

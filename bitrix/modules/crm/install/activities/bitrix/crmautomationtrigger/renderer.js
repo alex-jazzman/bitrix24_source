@@ -8,6 +8,7 @@
 	class CrmAutomationTriggerRenderer {
 		#form = null;
 		#conditionFields = [];
+		#conditionControls = [];
 		#conditionField = null;
 		#triggerConditionField;
 		#triggerConditionNode = null;
@@ -18,12 +19,14 @@
 		#onDocumentChangeHandler;
 		#onDocumentRemoveHandler;
 		#onConditionChangeHandler;
+		#onConditionClickHandler;
 		constructor() {
 			this.#setDefaultContext();
 			this.#onNodeSettingsSaveHandler = this.#onNodeSettingsSave.bind(this);
 			this.#onDocumentChangeHandler = this.#onDocumentChange.bind(this);
 			this.#onDocumentRemoveHandler = this.#onDocumentRemove.bind(this);
 			this.#onConditionChangeHandler = this.#syncConditionValue.bind(this);
+			this.#onConditionClickHandler = this.#onConditionClick.bind(this);
 		}
 		afterFormRender(form) {
 			this.#form = form;
@@ -35,6 +38,7 @@
 			// The panel reads the form right after this call and keeps that read as its pristine state.
 			this.#syncConditionValue();
 			this.#observeConditionRow();
+			main_core.Event.bind(this.#form, 'click', this.#onConditionClickHandler);
 			main_core_events.EventEmitter.subscribe('Bizproc.NodeSettings:nodeSettingsSaving', this.#onNodeSettingsSaveHandler);
 			main_core_events.EventEmitter.subscribe('BX.UI.EntitySelector.Dialog:Item:onSelect', this.#onDocumentChangeHandler);
 			main_core_events.EventEmitter.subscribe('BX.UI.EntitySelector.Dialog:Item:onDeselect', this.#onDocumentRemoveHandler);
@@ -63,13 +67,19 @@
 		#syncConditionValue() {
 			main_core.Dom.remove(this.#conditionValueNode);
 			this.#conditionValueNode = null;
-
-			// A node whose parameter the panel withholds carries an input of the panel under the same name.
-			if (!this.#form || main_core.Type.isNil(this.#conditionSelector)) {
+			if (!this.#form) {
 				return;
 			}
+			const formData = main_core.ajax.prepareForm(this.#form).data;
 			this.#conditionValueNode = main_core.Tag.render`<div hidden></div>`;
-			this.#renderValueInputs(this.#conditionValueNode, CONDITION_FIELD_NAME, this.#serializeCondition(main_core.ajax.prepareForm(this.#form).data));
+			for (const property of this.#conditionFields) {
+				this.#renderValueInputs(this.#conditionValueNode, property, bizproc_automation.ConditionGroup.createFromForm(formData, property).serialize());
+			}
+
+			// A withheld parameter already has an input supplied by the panel.
+			if (!main_core.Type.isNil(this.#conditionSelector)) {
+				this.#renderValueInputs(this.#conditionValueNode, CONDITION_FIELD_NAME, this.#serializeCondition(formData));
+			}
 			main_core.Dom.append(this.#conditionValueNode, this.#form);
 		}
 
@@ -81,16 +91,31 @@
 		#observeConditionRow() {
 			this.#conditionObserver?.disconnect();
 			this.#conditionObserver = null;
-			if (!main_core.Type.isDomNode(this.#conditionField)) {
+			const conditionNodes = [this.#conditionField, ...this.#conditionControls.map(({
+				node
+			}) => node)].filter(node => main_core.Type.isDomNode(node));
+			if (conditionNodes.length === 0) {
 				return;
 			}
 
-			// The value lives in the form and outside this row, so rebuilding it raises no mutation here.
+			// Mirrors live outside the observed controls, so rebuilding them cannot loop.
 			this.#conditionObserver = new MutationObserver(() => this.#syncConditionValue());
-			this.#conditionObserver.observe(this.#conditionField, {
-				childList: true,
-				subtree: true
+			conditionNodes.forEach(node => {
+				this.#conditionObserver.observe(node, {
+					childList: true,
+					subtree: true
+				});
 			});
+		}
+		#onConditionClick(event) {
+			const conditionNodes = [this.#conditionField, ...this.#conditionControls.map(({
+				node
+			}) => node)];
+			if (conditionNodes.some(node => node?.contains(event.target))) {
+				// The legacy AND/OR switcher writes input.value without emitting onChange. Bubbling runs
+				// after that write, before a synchronous form read; mutation delivery would be too late.
+				this.#syncConditionValue();
+			}
 		}
 		#renderValueInputs(container, name, value) {
 			if (main_core.Type.isNil(value)) {
@@ -179,7 +204,13 @@
 				},
 				isExpanded: true
 			});
-			return selector.createNode();
+			selector.subscribe('onChange', this.#onConditionChangeHandler);
+			const node = selector.createNode();
+			this.#conditionControls.push({
+				selector,
+				node
+			});
+			return node;
 		}
 
 		/**
@@ -266,8 +297,18 @@
 			}));
 		}
 		destroy() {
+			if (this.#form) {
+				main_core.Event.unbind(this.#form, 'click', this.#onConditionClickHandler);
+			}
 			this.#form = null;
 			this.#conditionFields = [];
+			this.#conditionControls.forEach(({
+				selector
+			}) => {
+				selector.unsubscribe('onChange', this.#onConditionChangeHandler);
+				selector.destroy();
+			});
+			this.#conditionControls = [];
 			this.#conditionObserver?.disconnect();
 			this.#conditionObserver = null;
 			main_core.Dom.remove(this.#conditionValueNode);

@@ -1,3 +1,4 @@
+import { Type, type JsonObject } from 'main.core';
 import { BuilderModel, type GetterTree, type ActionTree, type MutationTree } from 'ui.vue3.vuex';
 
 import { BotCode, BotType, RawBotType } from 'im.v2.const';
@@ -6,16 +7,17 @@ import { formatFieldsWithConfig } from 'im.v2.model';
 import { botFieldsConfig } from '../format/field-config';
 import { convertObjectKeysToCamelCase } from '../../utils/format';
 
-import type { JsonObject } from 'main.core';
 import type { ImModelBot } from 'im.v2.model';
 
 type BotsState = {
+	loadedCodeIds: Set<string>,
 	collection: {[dialogId: string]: ImModelBot},
 };
 
 type BotPayload = {
 	userId: string | number,
 	botData: ImModelBot,
+	hasLoadedCode?: boolean,
 };
 
 export class BotsModel extends BuilderModel
@@ -24,6 +26,7 @@ export class BotsModel extends BuilderModel
 	{
 		return {
 			collection: {},
+			loadedCodeIds: new Set(),
 		};
 	}
 
@@ -43,6 +46,10 @@ export class BotsModel extends BuilderModel
 	getGetters(): GetterTree
 	{
 		return {
+			/** @function users/bots/hasLoadedCode */
+			hasLoadedCode: (state: BotsState) => (userId: string | number): boolean => {
+				return state.loadedCodeIds.has(String(userId));
+			},
 			/** @function users/bots/getByUserId */
 			getByUserId: (state: BotsState) => (userId: string | number): ?ImModelBot => {
 				return state.collection[userId];
@@ -99,9 +106,11 @@ export class BotsModel extends BuilderModel
 				{
 					return;
 				}
+				const fields = this.formatFields(botData);
 				store.commit('set', {
 					userId,
-					botData: { ...this.getElementState(), ...this.formatFields(botData) },
+					botData: { ...this.getElementState(), ...fields },
+					hasLoadedCode: Type.isString(fields.code),
 				});
 			},
 		};
@@ -111,9 +120,17 @@ export class BotsModel extends BuilderModel
 	{
 		return {
 			set: (state: BotsState, payload: BotPayload) => {
-				const { userId, botData } = payload;
+				const { userId, botData, hasLoadedCode } = payload;
 				// eslint-disable-next-line no-param-reassign
 				state.collection[userId] = botData;
+				if (hasLoadedCode)
+				{
+					state.loadedCodeIds.add(String(userId));
+				}
+				else
+				{
+					state.loadedCodeIds.delete(String(userId));
+				}
 			},
 		};
 	}

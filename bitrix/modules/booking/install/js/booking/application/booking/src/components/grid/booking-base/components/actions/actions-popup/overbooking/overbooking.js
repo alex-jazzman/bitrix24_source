@@ -7,7 +7,7 @@ import 'ui.icon-set.outline';
 
 import { Model, LimitFeatureId } from 'booking.const';
 import { limit } from 'booking.lib.limit';
-import { bookingService } from 'booking.provider.service.booking-service';
+import { bookingFeature } from 'booking.feature.booking';
 import { BookingAnalytics } from 'booking.lib.analytics';
 import type { ClientData } from 'booking.model.clients';
 import type { BookingModel, DealData } from 'booking.model.bookings';
@@ -36,6 +36,10 @@ export const Overbooking = {
 			type: Boolean,
 			default: false,
 		},
+		disabledHint: {
+			type: String,
+			default: '',
+		},
 	},
 	emits: ['close'],
 	setup(): Object
@@ -61,16 +65,13 @@ export const Overbooking = {
 		{
 			return this.$store.state[Model.Interface].enabledFeature.bookingOverbooking;
 		},
-		hasOverbookingHint(): Object | undefined
+		hintId(): string
 		{
-			if (!this.disabled)
-			{
-				return undefined;
-			}
-
-			return {
-				text: this.loc('BB_ACTIONS_POPUP_OVERBOOKING_DISABLED_HINT'),
-			};
+			return `booking-card-overbooking-hint-${this.bookingId}`;
+		},
+		hintOptions(): Object | undefined
+		{
+			return this.disabledHint === '' ? undefined : { text: this.disabledHint };
 		},
 		iconColor(): string
 		{
@@ -140,7 +141,7 @@ export const Overbooking = {
 			};
 			delete overbooking.name;
 
-			const result = await bookingService.add(overbooking);
+			const result = await bookingFeature.add(overbooking);
 			if (result.success && result.booking)
 			{
 				BookingAnalytics.sendAddBooking({ isOverbooking: true });
@@ -151,7 +152,7 @@ export const Overbooking = {
 	},
 	template: `
 		<div
-			v-hint="hasOverbookingHint"
+			v-hint="hintOptions"
 			class="booking-actions-popup__item-overbooking-button"
 			:class="{
 				'--disabled': disabled,
@@ -159,6 +160,9 @@ export const Overbooking = {
 			}"
 			role="button"
 			tabindex="0"
+			:aria-disabled="disabled"
+			:aria-describedby="hintOptions ? hintId : null"
+			:data-testid="'booking-card-overbooking-button-' + bookingId"
 			@click="addOverbooking"
 		>
 			<Icon
@@ -169,6 +173,13 @@ export const Overbooking = {
 			<div class="booking-actions-popup__item-overbooking-label">
 				{{ loc('BB_ACTIONS_POPUP_OVERBOOKING_LABEL') }}
 			</div>
+			<span
+				v-if="hintOptions"
+				:id="hintId"
+				class="booking-actions-popup__item-overbooking-visually-hidden"
+			>
+				{{ disabledHint }}
+			</span>
 		</div>
 	`,
 };

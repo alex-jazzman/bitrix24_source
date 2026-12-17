@@ -6,7 +6,6 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 }
 
 use Bitrix\Crm\Integration\Calendar;
-use Bitrix\Crm\UserField\Visibility\VisibilityManager;
 use Bitrix\Main\Localization\Loc;
 
 //show the crm type popup (with or without leads)
@@ -59,8 +58,8 @@ elseif (\Bitrix\Main\Loader::includeModule('calendar'))
 
 	$APPLICATION->ShowViewContent('crm-grid-filter');
 
-	$settingsFilterSelect = CUserOptions::GetOption("calendar", "resourceBooking");
-	$filterSelect = $settingsFilterSelect[CCrmOwnerType::LeadName];
+	$calendarUserFields = Calendar::getCalendarViewUserFields(CCrmOwnerType::Lead);
+	$filterSelect = Calendar::resolveCalendarViewField(CCrmOwnerType::Lead, -1, $calendarUserFields);
 
 	$modeList = [];
 	$settingsParams = array(
@@ -71,61 +70,18 @@ elseif (\Bitrix\Main\Loader::includeModule('calendar'))
 		'filterSelect' => $filterSelect
 	);
 
-	$userFields = $GLOBALS['USER_FIELD_MANAGER']->GetUserFields("CRM_LEAD", 0, LANGUAGE_ID);
-	$selectedField = $filterSelect == 'DATE_CREATE';
-
-	$editorConfig = \Bitrix\Crm\Entity\EntityEditorConfig::createWithCurrentScope(CCrmOwnerType::Lead);
-
-	$notAccessibleFields = VisibilityManager::getNotAccessibleFields(CCrmOwnerType::Lead);
-
-	foreach ($userFields as $userField)
+	foreach ($calendarUserFields as $userField)
 	{
-		$isResourceBookingShownInFilter =
-			$userField['USER_TYPE_ID'] === 'resourcebooking'
-			&& $userField['SHOW_FILTER'] !== 'N'
-		;
+		$settingsParams['filterSelectValues'][] = array(
+			'TEXT' => Loc::getMessage('CRM_CALENDAR_SETTINGS_PROPERTY', array('#USERFIELD_NAME#' => $userField['EDIT_FORM_LABEL'])),
+			'VALUE' => Calendar::getUserfieldKey($userField)
+		);
 
-		if (
-			$userField['USER_TYPE_ID'] === 'resourcebooking' && $userField['MULTIPLE'] === 'Y'
-			|| $userField['USER_TYPE_ID'] === 'date' && $userField['MULTIPLE'] === 'N'
-			|| $userField['USER_TYPE_ID'] === 'datetime' && $userField['MULTIPLE'] === 'N'
-		)
-		{
-			if (
-				in_array($userField['FIELD_NAME'], $notAccessibleFields, true)
-				|| (
-					!$isResourceBookingShownInFilter
-					&& !$editorConfig->isFormFieldVisible($userField['FIELD_NAME'])
-				)
-			)
-			{
-				continue;
-			}
-
-			$settingsParams['filterSelectValues'][] = array(
-				'TEXT' => Loc::getMessage('CRM_CALENDAR_SETTINGS_PROPERTY', array('#USERFIELD_NAME#' => $userField['EDIT_FORM_LABEL'])),
-				'VALUE' => Calendar::getUserfieldKey($userField)
-			);
-
-			$modeList[] = array(
-				'id' => Calendar::getUserfieldKey($userField),
-				'label' => Loc::getMessage('CRM_CALENDAR_VIEW_MODE_USERFIELD', array('#USERFIELD_NAME#' => $userField['EDIT_FORM_LABEL'])),
-				'selected' => $filterSelect == Calendar::getUserfieldKey($userField)
-			);
-
-			if (!$selectedField)
-			{
-				$selectedField = $filterSelect == Calendar::getUserfieldKey($userField);
-			}
-		}
-	}
-
-	if (!$selectedField)
-	{
-		$filterSelect = 'DATE_CREATE';
-		$settingsParams['filterSelect'] = $filterSelect;
-		$settingsFilterSelect[CCrmOwnerType::LeadName] = $filterSelect;
-		CUserOptions::SetOption("calendar", "resourceBooking", $settingsFilterSelect);
+		$modeList[] = array(
+			'id' => Calendar::getUserfieldKey($userField),
+			'label' => Loc::getMessage('CRM_CALENDAR_VIEW_MODE_USERFIELD', array('#USERFIELD_NAME#' => $userField['EDIT_FORM_LABEL'])),
+			'selected' => $filterSelect == Calendar::getUserfieldKey($userField)
+		);
 	}
 
 	$modeList = array_merge(array(
@@ -180,16 +136,6 @@ elseif (\Bitrix\Main\Loader::includeModule('calendar'))
 	{
 		$calendarDateFrom = \CCalendar::Date(mktime(0, 0, 0, date("m") - 1, 1, date("Y")), false);
 		$calendarDateTo = \CCalendar::Date(mktime(0, 0, 0, date("m") + 2, 0, date("Y")), false);
-	}
-
-	if (!isset($filterSelect))
-	{
-		$settingsFilterSelect = CUserOptions::GetOption("calendar", "resourceBooking");
-		$filterSelect = $settingsFilterSelect[CCrmOwnerType::LeadName];
-		if (empty($filterSelect))
-		{
-			$filterSelect = 'DATE_CREATE';
-		}
 	}
 
 	$leadCount = COption::GetOptionInt('crm', 'lead_calendar_count_limit', 3000);

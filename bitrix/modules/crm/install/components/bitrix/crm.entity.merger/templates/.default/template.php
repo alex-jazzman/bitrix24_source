@@ -17,6 +17,7 @@ if(!defined("B_PROLOG_INCLUDED") || B_PROLOG_INCLUDED!==true)die();
 	'ui.design-tokens',
 	'ui.fonts.opensans',
 	'ui.notification',
+	'ui.dialogs.messagebox',
 	'main.date',
 	'main.loader',
 	'ui.progressround',
@@ -74,7 +75,9 @@ $APPLICATION->SetPageProperty('BodyClass', ($bodyClass ? $bodyClass.' ' : '').'n
 							{
 								unresolvedConflictsFound: "<?=GetMessageJS('CRM_ENTITY_MERGER_UNRESOLVED_CONFLICTS_FOUND')?>",
 								primaryEntityNotFound: "<?=GetMessageJS('CRM_ENTITY_MERGER_PRIMARY_ENTITY_NOT_FOUND')?>",
-								entitiesNotFound: "<?=GetMessageJS('CRM_ENTITY_MERGER_ENTITIES_NOT_FOUND')?>"
+								entitiesNotFound: "<?=GetMessageJS('CRM_ENTITY_MERGER_ENTITIES_NOT_FOUND')?>",
+								systemFieldsClosed: "<?=GetMessageJS('CRM_ENTITY_MERGER_SYSTEM_FIELDS_CLOSED')?>",
+								mergeButton: "<?=GetMessageJS('CRM_ENTITY_MERGER_PROCESS')?>"
 							};
 
 						BX.Crm.EntityMerger.create(
@@ -87,6 +90,7 @@ $APPLICATION->SetPageProperty('BodyClass', ($bodyClass ? $bodyClass.' ' : '').'n
 								editorConfigId: "<?=CUtil::JSEscape($arResult['ENTITY_EDITOR_CONFIGURATION_ID'])?>",
 								entityTypeId: <?=$arResult['ENTITY_TYPE_ID']?>,
 								entityIds: <?=CUtil::PhpToJSObject($arResult['ENTITY_IDS'])?>,
+								duplicateSearch: <?=CUtil::PhpToJSObject($arResult['DUPLICATE_SEARCH'] ?? null)?>,
 								entityInfos: <?=CUtil::PhpToJSObject($arResult['ENTITY_INFOS'])?>,
 								dedupeQueueInfo: <?=CUtil::PhpToJSObject($arResult['DEDUPE_QUEUE_INFO'])?>,
 								dedupeConfig: <?=CUtil::PhpToJSObject($arResult['DEDUPE_CONFIG'])?>,
@@ -97,6 +101,9 @@ $APPLICATION->SetPageProperty('BodyClass', ($bodyClass ? $bodyClass.' ' : '').'n
 								previouslyProcessedCount: <?=(isset($arResult['PROCESSED_COUNT']) ? (int)$arResult['PROCESSED_COUNT'] : 0)?>,
 								entityEditorUrl: "<?=CUtil::JSEscape($arResult['PATH_TO_EDITOR'])?>",
 								externalContextId: "<?=CUtil::JSEscape($arResult['EXTERNAL_CONTEXT_ID'])?>",
+								closedFieldsConfirmed: <?=
+									($arResult['CLOSED_FIELDS_CONFIRMED'] ?? false) ? 'true' : 'false'
+								?>,
 								headerTitleTemplate: "<?=CUtil::JSEscape($arResult['HEADER_TEMPLATE'])?>",
 								isReceiveEntityEditorFromController: <?= $arResult['IS_RECEIVE_ENTITY_EDITOR_FROM_CONTROLLER'] ? 'true' : 'false' ?>,
 							}

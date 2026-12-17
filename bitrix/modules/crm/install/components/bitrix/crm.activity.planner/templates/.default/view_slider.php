@@ -148,6 +148,10 @@ $APPLICATION->restartBuffer();
 										<span class="crm-task-list-person-user-info">
 						<?if ($communication['VIEW_URL']):?>
 							<a href="<?=htmlspecialcharsbx($communication['VIEW_URL'])?>" target="<?=!$arResult['IS_SLIDER_ENABLED'] ? '_top' : ''?>" class="crm-task-list-person-info-name"><?=htmlspecialcharsbx($communication['TITLE'])?></a>
+						<?elseif (!empty($communication['IS_HIDDEN'])):?>
+							<span class="crm-task-list-person-info-name --hidden"><?=
+								htmlspecialcharsbx($communication['TITLE'])
+							?></span>
 						<?endif;?>
 						<div class="crm-task-list-person-info-description"><?=htmlspecialcharsbx($communication['DESCRIPTION'])?></div>
 						<div class="crm-task-list-person-info-contacts">

@@ -1,6 +1,7 @@
 import { Loc, Text, Type } from 'main.core';
 
 import { ChatNotifier } from './functions/chat';
+import { CopilotNotifier } from './functions/copilot';
 import { MessageNotifier } from './functions/message';
 import { CollabNotifier } from './functions/collab';
 import { FileNotifier } from './functions/file';
@@ -41,6 +42,7 @@ export const Notifier = {
 	folder: FolderNotifier,
 	scheduledMessage: ScheduledMessageNotifier,
 	forward: ForwardNotifier,
+	copilot: CopilotNotifier,
 
 	onCopyTextComplete(): void
 	{

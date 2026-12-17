@@ -1,13 +1,15 @@
 import { Loc } from 'main.core';
 
 import { RightsPopupMode } from '../../const/rights-popup';
-import { mapRightsToMembers, mapTasksToLevels } from '../../infrastructure/service/rights/mappers';
+import { mapGrantedLevels, mapRightsToMembers, mapTasksToLevels } from '../../infrastructure/service/rights/mappers';
 import { rightsService } from '../../infrastructure/service/rights/rights';
 import {
 	type ObjectRightsDto,
+	type RightsByAccessCodeDto,
+	type RightsTasksDto,
 	type StorageRightsDto,
 } from '../../infrastructure/service/rights/types';
-import { type RightsMember, type RightsSnapshot } from '../../model/rights/types';
+import { type RightsLevel, type RightsMember, type RightsSnapshot } from '../../model/rights/types';
 
 export type RightsPopupClosedResult = {
 	isExtendedRightsChanged: boolean,
@@ -58,6 +60,16 @@ function toErrorMessage(status: 'error' | 'denied', errorMessage: string): strin
 	return Loc.getMessage(FallbackPhrase[status]) ?? '';
 }
 
+/**
+ * The levels the server offers, followed by the ones of the granted rights it no longer offers.
+ */
+function getLevels(tasks: RightsTasksDto, rights: RightsByAccessCodeDto): RightsLevel[]
+{
+	const assignable = mapTasksToLevels(tasks);
+
+	return [...assignable, ...mapGrantedLevels(rights, assignable)];
+}
+
 function toStorageSnapshot(data: StorageRightsDto, isBitrix24: boolean): RightsSnapshot
 {
 	return {
@@ -65,7 +77,7 @@ function toStorageSnapshot(data: StorageRightsDto, isBitrix24: boolean): RightsS
 		title: getTitle(data.storage.name),
 		objectName: data.storage.name,
 		isFolder: false,
-		levels: mapTasksToLevels(data.tasks),
+		levels: getLevels(data.tasks, data.rights),
 		members: mapRightsToMembers(data.rights, data.accessCodeNames, isBitrix24),
 		showExtendedRights: Boolean(data.showExtendedRights),
 		systemFolderNames: data.systemFolders?.show ? [...data.systemFolders.names] : [],
@@ -89,7 +101,7 @@ function toObjectSnapshot(
 		title: getTitle(data.object.name),
 		objectName: params.objectName,
 		isFolder: params.isFolder,
-		levels: mapTasksToLevels(data.tasks),
+		levels: getLevels(data.tasks, data.rights),
 		members,
 		showExtendedRights: false,
 		systemFolderNames: [],

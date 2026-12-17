@@ -34,6 +34,7 @@ return [
 		'main.core',
 		'ui.design-tokens',
 		'ui.fonts.opensans',
+		'ui.system.checkbox',
 	],
 	'settings' => [
 		'minTokenSize' => \Bitrix\Main\ORM\Query\Filter\Helper::getMinTokenSize(),

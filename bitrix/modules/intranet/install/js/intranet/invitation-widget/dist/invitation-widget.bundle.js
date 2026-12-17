@@ -882,18 +882,11 @@ this.BX = this.BX || {};
 			if (!offices) {
 				return null;
 			}
-			const {
-				count,
-				url
-			} = offices;
 			const renderTilePlaceholder = () => main_core.Tag.render`<div></div>`;
 			return {
 				html: main_core.Runtime.loadExtension('stafftrack.offices-tile').then(({
 					OfficesTile
-				}) => OfficesTile.create({
-					count,
-					url
-				})?.getLayout() ?? renderTilePlaceholder()).catch(renderTilePlaceholder),
+				}) => OfficesTile.create(offices)?.getLayout() ?? renderTilePlaceholder()).catch(renderTilePlaceholder),
 				minHeight: `${OFFICES_TILE_HEIGHT}px`,
 				marginBottom: 24
 			};

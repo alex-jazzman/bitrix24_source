@@ -12,6 +12,7 @@ return [
 		'ui.a11y',
 		'ui.design-tokens',
 		'ui.design-tokens.air',
+		'ui.system.typography',
 	],
     'skip_core' => false,
 ];

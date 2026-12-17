@@ -93,6 +93,12 @@ jn.define('im/messenger/db/repository/sticker', (require, exports, module) => {
 				result.uri = withCurrentDomain(fields.uri);
 			}
 
+			// the static frame of an animated sticker, absent for an image one
+			if (Type.isStringFilled(fields.previewUri))
+			{
+				result.previewUri = withCurrentDomain(fields.previewUri);
+			}
+
 			if (Type.isNumber(fields.height))
 			{
 				result.height = fields.height;

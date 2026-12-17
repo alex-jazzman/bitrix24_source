@@ -9,8 +9,8 @@ return [
 	'js' => 'dist/remove-booking.bundle.js',
 	'rel' => [
 		'booking.const',
-		'booking.core',
-		'booking.provider.service.booking-service',
+		'booking.feature.booking',
+		'booking.lib.store',
 		'main.core',
 		'ui.notification',
 	],

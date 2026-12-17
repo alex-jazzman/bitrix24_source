@@ -2644,7 +2644,9 @@ export class ServerPlainCall extends AbstractCall
 	#onPullEventAnswerSelf(params)
 	{
 		this.runCallback('onGetUserMediaEnded', {});
-		if (params.callInstanceId === this.instanceId)
+		// The echo of our own answer, from this episode or from one we have already left, is not
+		// an answer from another device.
+		if (this.isOwnInstanceId(params.callInstanceId))
 		{
 			return;
 		}
@@ -2716,7 +2718,7 @@ export class ServerPlainCall extends AbstractCall
 		// Removal from the chat is not such a path: there the hangup is addressed after the user
 		// is dropped from the call, so it never reaches them, and their client is taken out of
 		// the call by `im` instead (ChatUserLeave -> onChatAccessLost -> leaveCurrentCall).
-		const isOwnSession = !callInstanceId || callInstanceId === this.instanceId;
+		const isOwnSession = this.isOwnInstanceId(callInstanceId);
 
 		if (!this.ready)
 		{
@@ -2740,9 +2742,10 @@ export class ServerPlainCall extends AbstractCall
 			return;
 		}
 
-		if (!isOwnSession)
+		if (!this.isCurrentInstanceId(callInstanceId))
 		{
-			// Another device of ours left, this session stays.
+			// Another device of ours, or an episode of ours that has already ended: either way the
+			// decision is not about the episode we are in now, and this one stays.
 			return;
 		}
 

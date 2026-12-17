@@ -12,4 +12,5 @@ $MESS["WDUF_FILE_REVISION_HISTORY"] = "Revision history";
 $MESS["WDUF_FILE_ONLINE_EDIT_IN_SERVICE"] = "is currently being edited in #SERVICE#";
 $MESS["WDUF_FILE_EDIT"] = "Edit";
 $MESS["WDUF_HISTORY_FILE"] = "Version #NUMBER#:";
+$MESS['WD_MY_LIBRARY_FILES'] = 'My files';
 ?>

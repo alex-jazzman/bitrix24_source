@@ -297,7 +297,7 @@
 	--margin-button: 0 0 0 4px;
 	--padding-button: 2px 2px 2px 2px;
 	--size-icon: 26px;
-	--color-icon: var(--ui-color-base-4);
+	--color-icon: var(--ui-color-base-2);
 	--padding-bottom: 12px;
 	display: flex;
 	align-items: flex-start;
@@ -314,10 +314,30 @@
 
 .tasks-full-card-header__control-panel-opener {
 	flex-shrink: 0;
+	position: relative;
 	margin: var(--margin-button);
 	padding: var(--padding-button);
 	line-height: 0;
 	cursor: pointer;
+	isolation: isolate;
+}
+
+/* Same hover layer as .tasks-field-importance::before, so the neighbouring buttons match. */
+.tasks-full-card-header__control-panel-opener::before {
+	content: "";
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	z-index: -1;
+	width: calc(var(--size-icon, 24px) + 2 * var(--ui-space-inset-2xs2));
+	height: calc(var(--size-icon, 24px) + 2 * var(--ui-space-inset-2xs2));
+	border-radius: var(--ui-border-radius-md);
+	translate: -50% -50%;
+	transition: background-color 150ms ease;
+}
+
+.tasks-full-card-header__control-panel-opener:hover::before {
+	background-color: var(--ui-color-bg-state-hover-default);
 }
 
 .tasks-full-card-header__control-panel-opener:focus-visible {
@@ -380,6 +400,12 @@
 	margin: var(--margin-button);
 	padding: var(--padding-button);
 	line-height: 0;
+	border-radius: var(--ui-border-radius-md);
+	transition: background-color 150ms ease;
+}
+
+.tasks-closer-embedded:hover {
+	background: var(--ui-color-bg-state-hover-default);
 }
 
 .tasks-closer-embedded:focus-visible {
@@ -417,7 +443,7 @@
 .tasks-task-settings-hint-icon {
 	width: 78px;
 	height: 78px;
-	background: url("images/component/aha/task-settings-hint.png") no-repeat center center;
+	background: url("images/component/aha/task-settings-hint.webp") no-repeat center center;
 	background-size: contain;
 	opacity: 0.9;
 }
@@ -436,6 +462,7 @@
 	line-height: var(--ui-font-size-2xl);
 	color: var(--ui-color-base-white-fixed);
 }
+
 .tasks-full-card-chat {
 	width: 60%;
 	flex: 1;
@@ -646,7 +673,7 @@
 	gap: 4px;
 	padding: 2px 6px 2px 6px;
 	min-height: 28px;
-	color: var(--ui-color-design-plain-na-content);
+	color: var(--ui-color-base-2);
 	font-weight: var(--ui-font-weight-normal);
 }
 

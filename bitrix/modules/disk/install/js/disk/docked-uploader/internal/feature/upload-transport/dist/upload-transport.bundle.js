@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Disk = this.BX.Disk || {};
 this.BX.Disk.DockedUploaderInternal = this.BX.Disk.DockedUploaderInternal || {};
-(function (exports, main_core, ui_notification, disk_dockedUploader_internal_const_transport, disk_dockedUploader_internal_const_ownership, disk_dockedUploader_internal_const_status, disk_dockedUploader_internal_lib_chunk, disk_dockedUploader_internal_model, disk_dockedUploader_internal_infrastructure_service_queueService, disk_dockedUploader_internal_feature_a11yAnnouncer, disk_dockedUploader_internal_feature_gridRefresh, disk_dockedUploader_internal_feature_ownership, disk_dockedUploader_internal_feature_fileHandleResume, disk_dockedUploader_internal_feature_bizprocParams, disk_dockedUploader_internal_feature_bizprocGate) {
+(function (exports, main_core, ui_notification, disk_dockedUploader_internal_const_transport, disk_dockedUploader_internal_const_ownership, disk_dockedUploader_internal_const_status, disk_dockedUploader_internal_lib_chunk, disk_dockedUploader_internal_model, disk_dockedUploader_internal_infrastructure_service_queueService, disk_dockedUploader_internal_feature_a11yAnnouncer, disk_dockedUploader_internal_feature_gridRefresh, disk_dockedUploader_internal_feature_ownership, disk_dockedUploader_internal_feature_fileHandleResume, disk_dockedUploader_internal_feature_bizprocParams, disk_dockedUploader_internal_feature_bizprocGate, disk_dockedUploader_internal_feature_analytics) {
 	'use strict';
 
 	const TRANSPORT_CONTROLLER = 'disk.controller.dockedUploader.transport';
@@ -11,6 +11,7 @@ this.BX.Disk.DockedUploaderInternal = this.BX.Disk.DockedUploaderInternal || {};
 	const CORE_UNAVAILABLE_ERROR_CODE = 'transport_core_unavailable';
 	const NETWORK_ERROR_CODE = 'NETWORK_ERROR';
 	const ABORT_ERROR_CODES = new Set(['FILE_UPLOAD_ABORTED', 'FILE_LOAD_ABORTED']);
+	const NAME_CHECKED_STATUSES = new Set([disk_dockedUploader_internal_const_status.DisplayStatus.Success, disk_dockedUploader_internal_const_status.DisplayStatus.Error, disk_dockedUploader_internal_const_status.DisplayStatus.ErrorEmpty, disk_dockedUploader_internal_const_status.DisplayStatus.ErrorFormat]);
 	const TERMINAL_REFUSAL_CODES = new Set(['DISK_DOCKED_ITEM_NOT_FOUND', 'DISK_DOCKED_ITEM_TERMINAL', 'DISK_DOCKED_ITEM_STATUS_FORBIDDEN', 'DISK_DOCKED_ITEM_TRANSITION_INVALID']);
 	const RATE_LIMIT_ERROR_CODE = 'DISK_DOCKED_RATE_LIMIT';
 	const CORE_PARALLEL_UPLOADS = 2;
@@ -22,6 +23,7 @@ this.BX.Disk.DockedUploaderInternal = this.BX.Disk.DockedUploaderInternal || {};
 		#coreUnavailable = false;
 		#itemIdByFileId = new Map();
 		#fileIdByItemId = new Map();
+		#frameItemIds = new Set();
 		#escalationTimers = new Map();
 		#escalationCodes = new Map();
 		#escalationDueAt = new Map();
@@ -140,6 +142,24 @@ this.BX.Disk.DockedUploaderInternal = this.BX.Disk.DockedUploaderInternal || {};
 				removeFromServer: false
 			});
 		}
+		#sendVideoFrame(item) {
+			const file = item.localFile;
+			const diskObjectId = item.diskObjectId ?? null;
+			if (item.displayStatus !== disk_dockedUploader_internal_const_status.DisplayStatus.Success || file === null || !main_core.Type.isInteger(diskObjectId) || diskObjectId <= 0 || this.#frameItemIds.has(item.itemId)) {
+				return;
+			}
+			this.#frameItemIds.add(item.itemId);
+			this.#loadModule().then(core => {
+				if (!core.isSupportedVideo(item.name, main_core.Type.isStringFilled(file.type) ? file.type : null)) {
+					return null;
+				}
+				return main_core.Runtime.loadExtension('disk.thumbnail');
+			}).then(thumbnail => {
+				void thumbnail?.VideoFrameSender.send(file, item.name, diskObjectId);
+			}).catch(error => {
+				console.warn('DockedUploader: the video frame was not sent', error);
+			});
+		}
 		#resumeCore() {
 			const uploader = this.#uploader;
 			if (uploader === null || uploader.getUploadingFileCount() >= uploader.getMaxParallelUploads()) {
@@ -174,15 +194,12 @@ this.BX.Disk.DockedUploaderInternal = this.BX.Disk.DockedUploaderInternal || {};
 		}
 		async #createUploader() {
 			const core = await this.#loadModule();
-			const settings = main_core.Extension.getSettings('disk.docked-uploader.internal.feature.upload-transport');
 			const uploader = new core.Uploader({
 				autoUpload: false,
 				multiple: true,
 				controller: TRANSPORT_CONTROLLER,
 				controllerOptions: {},
-				...(settings.get('unlimitedFileSize', false) === true ? {
-					maxFileSize: Number.MAX_SAFE_INTEGER
-				} : {}),
+				maxFileSize: Number.MAX_SAFE_INTEGER,
 				imagePreviewFilter: () => false,
 				ignoreUnknownImageTypes: true,
 				treatOversizeImageAsFile: true
@@ -432,7 +449,10 @@ this.BX.Disk.DockedUploaderInternal = this.BX.Disk.DockedUploaderInternal || {};
 			this.#inFlight.delete(itemId);
 			store.setItemWaitingForNetwork(itemId, false);
 			this.#clearEscalation(itemId);
-			await this.#deliverCommit(itemId, this.#buildCommit(itemId, String(tempToken)));
+			await this.#deliverCommit(itemId, {
+				...this.#buildCommit(itemId, String(tempToken)),
+				trackStart: true
+			});
 		}
 		#buildCommit(itemId, tempToken) {
 			const store = disk_dockedUploader_internal_model.useQueueStore();
@@ -462,7 +482,10 @@ this.BX.Disk.DockedUploaderInternal = this.BX.Disk.DockedUploaderInternal || {};
 						resolvers: [resolve]
 					});
 				} else {
-					joined.commit = commit;
+					joined.commit = {
+						...commit,
+						trackStart: joined.commit.trackStart || commit.trackStart
+					};
 					joined.resolvers.push(resolve);
 				}
 			});
@@ -547,7 +570,10 @@ this.BX.Disk.DockedUploaderInternal = this.BX.Disk.DockedUploaderInternal || {};
 			const commitRows = entries.map(([itemId, joined]) => ({
 				itemId,
 				status: 'uploaded_to_temp',
-				...joined.commit
+				tempToken: joined.commit.tempToken,
+				...(joined.commit.bizProcParameters === undefined ? {} : {
+					bizProcParameters: joined.commit.bizProcParameters
+				})
 			}));
 			const [error, result] = await disk_dockedUploader_internal_infrastructure_service_queueService.QueueService.updateItems([...admission.rows, ...commitRows]);
 			const returnedMarkIds = marks.map(item => item.itemId);
@@ -584,8 +610,13 @@ this.BX.Disk.DockedUploaderInternal = this.BX.Disk.DockedUploaderInternal || {};
 			store.applyItem(row.item);
 			disk_dockedUploader_internal_feature_ownership.Ownership.untrack(itemId);
 			void disk_dockedUploader_internal_feature_fileHandleResume.FileHandleResume.forget(itemId);
+			this.#sendVideoFrame(store.getItem(itemId) ?? row.item);
 			this.#releaseTransferredFile(itemId, row.item);
 			disk_dockedUploader_internal_feature_gridRefresh.GridRefresh.onCommitted(row.item);
+			const queueId = store.queueIdByItem[itemId];
+			if (joined.commit.trackStart && queueId !== undefined && NAME_CHECKED_STATUSES.has(row.item.displayStatus)) {
+				disk_dockedUploader_internal_feature_analytics.StartUploadAnalytics.completeLive(queueId);
+			}
 			joined.resolvers.forEach(resolve => resolve(row.item));
 		}
 		#applyAdmission(marks, outcomes) {
@@ -695,11 +726,16 @@ this.BX.Disk.DockedUploaderInternal = this.BX.Disk.DockedUploaderInternal || {};
 		}
 		async #reportTransportError(itemId, error, precomputedCode) {
 			this.#clearEscalation(itemId);
+			const store = disk_dockedUploader_internal_model.useQueueStore();
+			const queueId = store.queueIdByItem[itemId];
+			if (queueId !== undefined && !this.#pendingCommits.has(itemId) && !this.#cancelled.has(itemId)) {
+				disk_dockedUploader_internal_feature_analytics.StartUploadAnalytics.completeLive(queueId);
+			}
 			this.#pendingCommits.delete(itemId);
 			this.#inFlight.delete(itemId);
 			this.#stopBytes(itemId);
 			this.#untrack(itemId);
-			disk_dockedUploader_internal_model.useQueueStore().setItemWaitingForNetwork(itemId, false);
+			store.setItemWaitingForNetwork(itemId, false);
 			await this.#deliverTransportError(itemId, precomputedCode ?? this.#errorCode(error));
 			this.#scheduleCommitFlush();
 		}
@@ -927,5 +963,5 @@ this.BX.Disk.DockedUploaderInternal = this.BX.Disk.DockedUploaderInternal || {};
 
 	exports.UploadTransport = UploadTransport;
 
-})(this.BX.Disk.DockedUploaderInternal.Feature = this.BX.Disk.DockedUploaderInternal.Feature || {}, BX, BX.UI.Notification, BX.Disk.DockedUploaderInternal.Const, BX.Disk.DockedUploaderInternal.Const, BX.Disk.DockedUploaderInternal.Const, BX.Disk.DockedUploaderInternal.Lib, BX.Disk.DockedUploaderInternal, BX.Disk.DockedUploaderInternal.Infrastructure.Service, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature);
+})(this.BX.Disk.DockedUploaderInternal.Feature = this.BX.Disk.DockedUploaderInternal.Feature || {}, BX, BX.UI.Notification, BX.Disk.DockedUploaderInternal.Const, BX.Disk.DockedUploaderInternal.Const, BX.Disk.DockedUploaderInternal.Const, BX.Disk.DockedUploaderInternal.Lib, BX.Disk.DockedUploaderInternal, BX.Disk.DockedUploaderInternal.Infrastructure.Service, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature);
 //# sourceMappingURL=upload-transport.bundle.js.map

@@ -7,6 +7,7 @@ import type {
 	AccessRightSectionAction,
 	AccessRightSectionIcon,
 	Preset,
+	ValueMarker,
 	Variable,
 	VariablesSource,
 } from '../../access-rights-model';
@@ -59,6 +60,7 @@ export type ExternalAccessRightItem = {
 	iconClass: ?any,
 	isClickable: ?any,
 	isValueClickable: ?any,
+	valueMarker: ?any,
 	isDeletable: ?any,
 	isNew: ?any,
 	isModified: ?any,
@@ -150,6 +152,58 @@ export class AccessRightsInternalizer implements Transformer<ExternalAccessRight
 		return null;
 	}
 
+	// A dictionary of the titles: the strings of it are kept, anything else of it is dropped.
+	internalizeValueMarkerTitles(externalTitles: any): { [value: string]: string }
+	{
+		const titles = {};
+		if (!Type.isPlainObject(externalTitles))
+		{
+			return titles;
+		}
+
+		for (const [value, title] of Object.entries(externalTitles))
+		{
+			if (Type.isStringFilled(title))
+			{
+				titles[value] = title;
+			}
+		}
+
+		return titles;
+	}
+
+	#internalizeValueMarker(externalMarker: any): ?ValueMarker
+	{
+		if (
+			!Type.isPlainObject(externalMarker)
+			|| !Type.isStringFilled(externalMarker.pattern)
+			|| !Type.isStringFilled(externalMarker.icon)
+			|| !Type.isStringFilled(externalMarker.title)
+		)
+		{
+			return null;
+		}
+
+		try
+		{
+			// eslint-disable-next-line no-new
+			new RegExp(externalMarker.pattern);
+		}
+		catch
+		{
+			// a pattern the browser does not read marks nothing rather than breaking the whole matrix
+			return null;
+		}
+
+		return {
+			pattern: externalMarker.pattern,
+			icon: externalMarker.icon,
+			color: Type.isStringFilled(externalMarker.color) ? externalMarker.color : null,
+			title: externalMarker.title,
+			valueTitles: this.internalizeValueMarkerTitles(externalMarker.valueTitles),
+		};
+	}
+
 	#internalizeExternalSectionAction(externalSectionAction: ExternalAccessRightSectionAction): ?AccessRightSectionAction
 	{
 		if (Type.isStringFilled(externalSectionAction?.buttonText))
@@ -203,6 +257,7 @@ export class AccessRightsInternalizer implements Transformer<ExternalAccessRight
 			iconClass: Type.isStringFilled(externalItem.iconClass) ? externalItem.iconClass : null,
 			isClickable: Type.isBoolean(externalItem.isClickable) ? externalItem.isClickable : false,
 			isValueClickable: Type.isBoolean(externalItem.isValueClickable) ? externalItem.isValueClickable : false,
+			valueMarker: this.#internalizeValueMarker(externalItem.valueMarker),
 			isDeletable: Type.isBoolean(externalItem.isDeletable) ? externalItem.isDeletable : false,
 			isNew: Type.isBoolean(externalItem.isNew) ? externalItem.isNew : false,
 			isModified: Type.isBoolean(externalItem.isModified) ? externalItem.isModified : false,

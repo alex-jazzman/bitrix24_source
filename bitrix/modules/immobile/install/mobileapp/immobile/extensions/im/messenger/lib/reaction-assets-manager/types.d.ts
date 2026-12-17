@@ -56,5 +56,10 @@ export interface ReactionAssetsManagerInterface {
 
 	getTopReactions(): Promise<Array<ReactionData>>;
 
+	getMessageMenuReactions(allowedReactionIds?: Array<string> | null): Promise<{
+		reactions: Array<ReactionData | LegacyReactionData>;
+		isMoreAvailable: boolean;
+	}>;
+
 	prewarmFavoriteReactionsCache(): void;
 }

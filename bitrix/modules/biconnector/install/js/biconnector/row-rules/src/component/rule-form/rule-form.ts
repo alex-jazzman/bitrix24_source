@@ -1,15 +1,15 @@
 import { Dom, Loc } from 'main.core';
 import { Loader } from 'main.loader';
-import { TagSelector, type DialogOptions, type Item, type TagSelectorOptions } from 'ui.entity-selector';
-import { RadioButton, RadioButtonSize } from 'ui.system.radiobutton.vue';
-import 'ui.system.radiobutton';
+import { type DialogOptions, type Item } from 'ui.entity-selector';
+import { BHint } from 'ui.system.hint.vue';
 import type { BitrixVueComponentProps, PropType } from 'ui.vue3';
 import { markRaw } from 'ui.vue3';
 import { AirButtonStyle, Button as UiButton, ButtonSize, ButtonState } from 'ui.vue3.components.button';
 
 import { isDraftComplete, validateDraft } from '../../feature/validate-rule/validate-rule';
 import type { RuleDraftState } from '../../model/rule-draft/rule-draft';
-import type { DraftError, DraftErrorField, DraftErrors, Field, RuleOperator } from '../../model/rule/types';
+import type { DraftError, DraftErrorField, DraftErrors, Field } from '../../model/rule/types';
+import { SelectField } from '../select-field/select-field';
 import { ValuesField } from '../values-field/values-field';
 
 import './rule-form.css';
@@ -21,27 +21,25 @@ const RULE_FORM_DIALOG_CLASS = 'biconnector-row-rules-form-dialog';
 
 const DESCRIPTION_MAX_LENGTH = 2000;
 
-const OPERATORS: ReadonlyArray<{ id: RuleOperator, phrase: string }> = [
-	{ id: 'equal', phrase: 'BICONNECTOR_ROW_RULES_OPERATOR_EQUAL' },
-	{ id: 'in', phrase: 'BICONNECTOR_ROW_RULES_OPERATOR_IN' },
-];
+// One object for every hint: a new object each render would build the hints anew.
+// The bubble waits a moment: a cursor that passes over the "?" on its way does not open it.
+const HINT_OPTIONS = Object.freeze({ maxWidth: 300, showDelay: 600 });
 
 const REQUIRED_PHRASES: Partial<Record<DraftErrorField, string>> = {
 	tableCode: 'BICONNECTOR_ROW_RULES_FORM_ERROR_TABLE',
 	fieldCode: 'BICONNECTOR_ROW_RULES_FORM_ERROR_FIELD',
-	operator: 'BICONNECTOR_ROW_RULES_FORM_ERROR_OPERATOR',
 };
 
 type SelectorKey = 'tableSelector' | 'fieldSelector';
 
 /**
- * The form of a rule: a table, then a column of this table, the operator, the values and the description.
+ * The form of a rule: a table, then a column of this table, the values and the description.
  * While the draft is incomplete "Save" stays in the Tab order with aria-disabled; pressing it marks what is missing.
  */
 export const RuleForm: BitrixVueComponentProps = {
 	name: 'BIConnectorRowRulesForm',
 	components: {
-		RadioButton,
+		BHint,
 		UiButton,
 		ValuesField,
 	},
@@ -64,7 +62,7 @@ export const RuleForm: BitrixVueComponentProps = {
 			type: Boolean,
 			default: false,
 		},
-		// The rule is used: its table, column and operator do not change.
+		// The rule is used: its table and column do not change.
 		isFieldLocked: {
 			type: Boolean,
 			default: false,
@@ -76,18 +74,17 @@ export const RuleForm: BitrixVueComponentProps = {
 		},
 	},
 	emits: [
-		'table', 'field', 'operator', 'values', 'description', 'save', 'copy',
+		'table', 'field', 'values', 'typed', 'description', 'save', 'copy',
 		'loading', 'loaded', 'loadError', 'reload', 'saveBlocked',
 	],
 	setup(): Object
 	{
 		return {
-			operators: OPERATORS,
 			descriptionMaxLength: DESCRIPTION_MAX_LENGTH,
+			hintOptions: HINT_OPTIONS,
 			AirButtonStyle,
 			ButtonSize,
 			ButtonState,
-			RadioButtonSize,
 		};
 	},
 	data(): Object
@@ -123,26 +120,24 @@ export const RuleForm: BitrixVueComponentProps = {
 		{
 			return isDraftComplete(this.draft);
 		},
-		isOperatorDisabled(): boolean
-		{
-			return this.saving || this.isFieldLocked || this.isReadOnly;
-		},
 		selectedField(): Field | null
 		{
 			return this.field?.code === this.draft.fieldCode ? this.field : null;
 		},
+		isPersonField(): boolean
+		{
+			return this.selectedField?.isPerson === true;
+		},
 		shownErrors(): DraftErrors
 		{
 			const errors: DraftErrors = { ...this.draft.errors };
-			if (!this.isMissingShown)
-			{
-				return errors;
-			}
-
-			const missing = validateDraft(this.draft, this.selectedField);
-			(Object.keys(missing) as DraftErrorField[]).forEach((key) => {
-				const error = missing[key];
-				if (error?.code === 'required' && errors[key] === undefined)
+			const found = validateDraft(this.draft, this.selectedField);
+			(Object.keys(found) as DraftErrorField[]).forEach((key) => {
+				const error = found[key];
+				// Several values on a column of one value come with a stored rule: they are told at once,
+				// a missing input only after an attempt to save.
+				const isShown = error?.code === 'single_many' || (error?.code === 'required' && this.isMissingShown);
+				if (isShown && errors[key] === undefined)
 				{
 					errors[key] = error;
 				}
@@ -183,6 +178,10 @@ export const RuleForm: BitrixVueComponentProps = {
 			this.$nextTick(() => this.applyA11y());
 		},
 		isComplete(): void
+		{
+			this.$nextTick(() => this.applyA11y());
+		},
+		isPersonField(): void
 		{
 			this.$nextTick(() => this.applyA11y());
 		},
@@ -228,6 +227,10 @@ export const RuleForm: BitrixVueComponentProps = {
 		{
 			return Loc.getMessage(code) ?? '';
 		},
+		hintAria(labelCode: string): string
+		{
+			return this.getMessage('BICONNECTOR_ROW_RULES_FORM_HINT_ARIA').replace('#FIELD#', this.getMessage(labelCode));
+		},
 		elementId(name: string): string
 		{
 			return `${this.idPrefix}-${name}`;
@@ -253,11 +256,11 @@ export const RuleForm: BitrixVueComponentProps = {
 
 			return phrase ? this.getMessage(phrase) : (error.message ?? '');
 		},
-		selectedCode(selector: TagSelector | null): string
+		selectedCode(selector: SelectField | null): string
 		{
-			const [tag] = selector?.getTags() ?? [];
+			const item = selector?.getSelectedItem() ?? null;
 
-			return tag ? String(tag.getId()) : '';
+			return item ? String(item.getId()) : '';
 		},
 		createSelector(
 			key: SelectorKey,
@@ -266,17 +269,18 @@ export const RuleForm: BitrixVueComponentProps = {
 			code: string,
 			onChange: (code: string, item: Item | null) => void,
 			isLocked: boolean,
+			labelId: string,
 			isReadonly: boolean = false,
 		): void
 		{
-			this[key]?.getDialog()?.destroy();
+			this[key]?.destroy();
 			this.setSelectorLoading(key, code !== '');
 			if (code === '')
 			{
 				this.setSelectorFailed(key, false);
 			}
 
-			const dialogOptions: Omit<DialogOptions, 'targetNode'> = {
+			const dialogOptions: Omit<DialogOptions, 'targetNode' | 'multiple'> = {
 				id: this.elementId(`${key}-dialog`),
 				dropdownMode: true,
 				enableSearch: true,
@@ -294,8 +298,6 @@ export const RuleForm: BitrixVueComponentProps = {
 							this.setSelectorFailed(key, false);
 						}
 
-						// The dialog unlocks its selector once loaded, whatever locked it.
-						this.toggleLocked(this.saving);
 						const [item] = event.getTarget().getSelectedItems();
 						if (item)
 						{
@@ -317,7 +319,7 @@ export const RuleForm: BitrixVueComponentProps = {
 					'Item:onDeselect': (): void => {
 						// In the single mode a new choice deselects the previous item first.
 						setTimeout(() => {
-							if (this[key] === selector && (selector.getDialog()?.getSelectedItems().length ?? 0) === 0)
+							if (this[key] === selector && selector.getSelectedItem() === null)
 							{
 								onChange('', null);
 							}
@@ -325,26 +327,24 @@ export const RuleForm: BitrixVueComponentProps = {
 					},
 				},
 			};
-			const options: TagSelectorOptions = {
-				multiple: false,
-				addButtonCaption: this.getMessage('BICONNECTOR_ROW_RULES_FORM_SELECT'),
-				addButtonCaptionMore: this.getMessage('BICONNECTOR_ROW_RULES_FORM_CHANGE'),
-				dialogOptions: dialogOptions as DialogOptions,
-				// A fixed choice is read-only rather than locked: a locked selector is inert, unheard by a reader.
-				readonly: isReadonly,
-			};
 
-			const selector = new TagSelector(options);
-			// The option `locked` renders the button before the caption is set, so the selector is locked afterwards.
+			const selector = new SelectField({
+				dialogOptions,
+				placeholder: this.getMessage('BICONNECTOR_ROW_RULES_FORM_SELECT'),
+				labelId,
+				dataTestId: `biconnector-row-rules-form-${key}`,
+				// A fixed choice is read-only rather than locked: a locked field is inert, unheard by a reader.
+				readonly: isReadonly,
+			});
+
+			Dom.clean(container);
+			selector.renderTo(container);
 			if (isLocked)
 			{
 				selector.lock();
 			}
 
-			Dom.clean(container);
-			selector.renderTo(container);
-
-			// The selector stays out of the reactive state: its private fields break through the proxy of Vue.
+			// The field stays out of the reactive state: its private fields break through the proxy of Vue.
 			this[key] = markRaw(selector);
 		},
 		setSelectorLoading(key: SelectorKey, isLoading: boolean): void
@@ -421,6 +421,7 @@ export const RuleForm: BitrixVueComponentProps = {
 					}
 				},
 				this.saving,
+				this.elementId('table-label'),
 				this.isTableLocked || this.isFieldLocked || this.isReadOnly,
 			);
 			this.applyA11y();
@@ -443,13 +444,14 @@ export const RuleForm: BitrixVueComponentProps = {
 					this.$emit('field', next, descriptor);
 				},
 				this.saving || tableCode === '',
+				this.elementId('field-label'),
 				this.isFieldLocked || this.isReadOnly,
 			);
 			this.applyA11y();
 		},
 		toggleLocked(isLocked: boolean): void
 		{
-			const lock = (selector: TagSelector | null, locked: boolean): void => {
+			const lock = (selector: SelectField | null, locked: boolean): void => {
 				if (locked)
 				{
 					selector?.lock();
@@ -462,13 +464,6 @@ export const RuleForm: BitrixVueComponentProps = {
 
 			lock(this.tableSelector, isLocked);
 			lock(this.fieldSelector, isLocked || this.draft.tableCode === '');
-		},
-		selectOperator(operator: RuleOperator): void
-		{
-			if (this.draft.operator !== operator && !this.isOperatorDisabled)
-			{
-				this.$emit('operator', operator);
-			}
 		},
 		copy(): void
 		{
@@ -488,6 +483,11 @@ export const RuleForm: BitrixVueComponentProps = {
 				return;
 			}
 
+			if (this.$refs.values?.commitTyped() === false)
+			{
+				return;
+			}
+
 			if (!this.isComplete)
 			{
 				this.isMissingShown = true;
@@ -504,22 +504,24 @@ export const RuleForm: BitrixVueComponentProps = {
 		// Selectors and the button of the platform render their own nodes, so the links to errors are set on them.
 		applyA11y(): void
 		{
-			const describe = (nodes: Array<HTMLElement | null>, key: DraftErrorField): void => {
+			const describe = (nodes: Array<HTMLElement | null>, key: DraftErrorField, hints: string[] = []): void => {
 				const hasError = this.errorOf(key) !== null;
+				const describedBy = [...(hasError ? [this.elementId(`${key}-error`)] : []), ...hints].join(' ');
 				nodes.forEach((node) => {
 					Dom.attr(node, {
 						'aria-invalid': hasError ? 'true' : null,
-						'aria-describedby': hasError ? this.elementId(`${key}-error`) : null,
+						'aria-describedby': describedBy === '' ? null : describedBy,
 					});
 				});
 			};
 
-			const selectorNodes = (selector: TagSelector | null): Array<HTMLElement | null> => {
-				return selector === null ? [] : [selector.getTextBox(), selector.getAddButtonLink()];
+			const selectorNodes = (selector: SelectField | null): Array<HTMLElement | null> => {
+				return selector === null ? [] : [selector.getControl()];
 			};
 
 			describe(selectorNodes(this.tableSelector), 'tableCode');
-			describe(selectorNodes(this.fieldSelector), 'fieldCode');
+			const fieldHints: string[] = this.isPersonField ? [this.elementId('field-hint')] : [];
+			describe(selectorNodes(this.fieldSelector), 'fieldCode', fieldHints);
 
 			let saveHint: string | null = null;
 			if (this.isLoadFailed)
@@ -552,6 +554,11 @@ export const RuleForm: BitrixVueComponentProps = {
 				class="biconnector-row-rules-form__loader"
 				data-testid="biconnector-row-rules-form-loader"
 			></div>
+			<p
+				v-if="draft.id === null"
+				class="biconnector-row-rules-form__intro"
+				data-testid="biconnector-row-rules-form-intro"
+			>{{ getMessage('BICONNECTOR_ROW_RULES_FORM_INTRO') }}</p>
 			<div
 				class="biconnector-row-rules-form__field"
 				:class="{ '--invalid': errorOf('tableCode') !== null }"
@@ -559,9 +566,14 @@ export const RuleForm: BitrixVueComponentProps = {
 				:aria-labelledby="elementId('table-label')"
 				data-testid="biconnector-row-rules-form-table"
 			>
-				<span :id="elementId('table-label')" class="biconnector-row-rules-form__label">
-					{{ getMessage('BICONNECTOR_ROW_RULES_FORM_TABLE') }}
-				</span>
+				<div class="biconnector-row-rules-form__label-row">
+					<span :id="elementId('table-label')" class="biconnector-row-rules-form__label">
+						{{ getMessage('BICONNECTOR_ROW_RULES_FORM_TABLE') }}
+					</span>
+					<BHint :tooltipOptions="hintOptions" :ariaLabel="hintAria('BICONNECTOR_ROW_RULES_FORM_TABLE')">
+						{{ getMessage('BICONNECTOR_ROW_RULES_FORM_TABLE_HINT') }}
+					</BHint>
+				</div>
 				<div ref="tableSelector"></div>
 				<div
 					v-if="errorOf('tableCode') !== null"
@@ -577,10 +589,24 @@ export const RuleForm: BitrixVueComponentProps = {
 				:aria-labelledby="elementId('field-label')"
 				data-testid="biconnector-row-rules-form-field"
 			>
-				<span :id="elementId('field-label')" class="biconnector-row-rules-form__label">
-					{{ getMessage('BICONNECTOR_ROW_RULES_FORM_FIELD') }}
-				</span>
+				<div class="biconnector-row-rules-form__label-row">
+					<span :id="elementId('field-label')" class="biconnector-row-rules-form__label">
+						{{ getMessage('BICONNECTOR_ROW_RULES_FORM_FIELD') }}
+					</span>
+					<BHint :tooltipOptions="hintOptions" :ariaLabel="hintAria('BICONNECTOR_ROW_RULES_FORM_FIELD')">
+						{{ getMessage('BICONNECTOR_ROW_RULES_FORM_FIELD_HINT') }}
+					</BHint>
+				</div>
 				<div ref="fieldSelector"></div>
+				<div
+					v-if="isPersonField"
+					:id="elementId('field-hint')"
+					class="biconnector-row-rules-form__hint"
+				>
+					<div data-testid="biconnector-row-rules-form-field-person-hint">
+						{{ getMessage('BICONNECTOR_ROW_RULES_FIELD_PERSON_HINT') }}
+					</div>
+				</div>
 				<div
 					v-if="errorOf('fieldCode') !== null"
 					:id="elementId('fieldCode-error')"
@@ -588,51 +614,27 @@ export const RuleForm: BitrixVueComponentProps = {
 					data-testid="biconnector-row-rules-form-field-error"
 				>{{ errorText('fieldCode') }}</div>
 			</div>
-			<fieldset
-				class="biconnector-row-rules-form__field biconnector-row-rules-form__operators"
-				:class="{ '--invalid': errorOf('operator') !== null }"
-				data-testid="biconnector-row-rules-form-operator"
-			>
-				<legend class="biconnector-row-rules-form__label">
-					{{ getMessage('BICONNECTOR_ROW_RULES_FORM_OPERATOR') }}
-				</legend>
-				<div class="biconnector-row-rules-form__options">
-					<div v-for="operator in operators" :key="operator.id" class="biconnector-row-rules-form__option">
-						<RadioButton
-							:id="elementId('operator-' + operator.id)"
-							:group="elementId('operator')"
-							:modelValue="draft.operator === operator.id"
-							:disabled="isOperatorDisabled"
-							:size="RadioButtonSize.Md"
-							:aria-invalid="errorOf('operator') === null ? null : 'true'"
-							:aria-describedby="errorOf('operator') === null ? null : elementId('operator-error')"
-							:data-operator="operator.id"
-							@update:modelValue="selectOperator(operator.id)"
-						/>
-						<label :for="elementId('operator-' + operator.id)">{{ getMessage(operator.phrase) }}</label>
-					</div>
-				</div>
-				<div
-					v-if="errorOf('operator') !== null"
-					:id="elementId('operator-error')"
-					class="biconnector-row-rules-form__error"
-					data-testid="biconnector-row-rules-form-operator-error"
-				>{{ errorText('operator') }}</div>
-			</fieldset>
 			<ValuesField
+				ref="values"
 				:field="selectedField"
 				:values="draft.values"
 				:error="errorOf('values')"
 				:disabled="saving || isReadOnly"
 				@update:values="$emit('values', $event)"
+				@update:typed="$emit('typed', $event)"
 			/>
 			<div
 				class="biconnector-row-rules-form__field"
 				:class="{ '--invalid': errorOf('description') !== null }"
 			>
-				<label :for="elementId('description')" class="biconnector-row-rules-form__label">
-					{{ getMessage('BICONNECTOR_ROW_RULES_FORM_DESCRIPTION') }}
-				</label>
+				<div class="biconnector-row-rules-form__label-row">
+					<label :for="elementId('description')" class="biconnector-row-rules-form__label">
+						{{ getMessage('BICONNECTOR_ROW_RULES_FORM_DESCRIPTION') }}
+					</label>
+					<BHint :tooltipOptions="hintOptions" :ariaLabel="hintAria('BICONNECTOR_ROW_RULES_FORM_DESCRIPTION')">
+						{{ getMessage('BICONNECTOR_ROW_RULES_FORM_DESCRIPTION_HINT') }}
+					</BHint>
+				</div>
 				<textarea
 					:id="elementId('description')"
 					class="biconnector-row-rules-form__description"

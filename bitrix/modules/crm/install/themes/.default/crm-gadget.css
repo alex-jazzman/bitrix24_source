@@ -1,7 +1,7 @@
 .crm-gadg-block {
-	background-color:#fff;
-	border:1px solid #bcd0d5;
-	border-color:#bcd0d5 #b9cdd3 #b2c6cc;
+	background-color:var(--ui-color-raw-bg-fff, #fff);
+	border:1px solid var(--ui-color-raw-border-bdd, #bcd0d5);
+	border-color:var(--ui-color-raw-border-bdd, #bcd0d5) var(--ui-color-raw-border-bcd, #b9cdd3) var(--ui-color-raw-border-bcc, #b2c6cc);
 	border-radius:2px;
 	webkit-box-shadow:0 1px 3px 0 rgba(88,112,118,0.2);
 	box-shadow:0 1px 3px 0 rgba(88,112,118,0.2);
@@ -11,14 +11,14 @@
 }
 
 .crm-gadg-red {
-	background-color:#faeded;
-	border-color:#e7b6b7;
+	background-color:var(--ui-color-raw-bg-fee, #faeded);
+	border-color:var(--ui-color-raw-border-ebb, #e7b6b7);
 	webkit-box-shadow:inset 0 1px 0 #fcf5f5, 0 1px 3px 0 rgba(88,112,118,0.2);
 	box-shadow:inset 0 1px 0 #fcf5f5, 0 1px 3px 0 rgba(88,112,118,0.2);
 }
 
 .crm-gadg-to-do-important {
-	background-color: #fff8d3;
+	background-color: var(--ui-color-raw-bg-ffd, #fff8d3);
 }
 
 .crm-gadg-to-do-important-icon {
@@ -70,11 +70,11 @@
 }
 
 .crm-gadg-to-do .crm-gadg-title {
-	border-bottom:1px solid #edeeef;
+	border-bottom:1px solid var(--ui-color-raw-border-eee, #edeeef);
 }
 
 .crm-gadg-red .crm-gadg-title {
-	border-color:#e9dedf;
+	border-color:var(--ui-color-raw-border-edd, #e9dedf);
 	text-shadow:0 1px #fef9f9;
 }
 
@@ -99,7 +99,7 @@
 }
 
 .crm-gadg-link {
-	color:#1f67b0!important;
+	color:var(--ui-color-raw-text-16b, #1f67b0)!important;
 	box-shadow:0 1px #fef9f9;
 	display:inline-block;
 	font-size:14px;
@@ -107,7 +107,7 @@
 	text-decoration:underline;
 }
 
-.crm-gadg-link:hover { color:#6089bf!important; }
+.crm-gadg-link:hover { color:var(--ui-color-raw-text-68b, #6089bf)!important; }
 
 .crm-gadg-to-do .crm-gadg-link {
 	font-size:16px;
@@ -119,7 +119,7 @@
 }
 
 .crm-gadg-title-deadline {
-	color:#6d747e;
+	color:var(--ui-color-raw-text-677, #6d747e);
 	font-size:13px;
 	font-weight:bold;
 	vertical-align: bottom;
@@ -129,26 +129,26 @@
 }
 
 .crm-gadg-red .crm-gadg-title-deadline {
-	color:#ba0000;
+	color:var(--ui-color-raw-text-b00, #ba0000);
 }
 
 .crm-gadg-title-status {
-	color:#000;
+	color:var(--ui-color-raw-text-000, #000);
 	font-size:12px;
 	font-weight:bold;
 }
 
 .crm-gadg-to-do .crm-gadg-title-status {
-	color: #6D747E;
+	color: var(--ui-color-raw-text-677, #6D747E);
 	vertical-align: bottom;
 }
 
 .crm-gadg-red .crm-gadg-title-status {
-	color:#ba0000;
+	color:var(--ui-color-raw-text-b00, #ba0000);
 }
 
 .crm-gadg-text {
-	color:#515a65;
+	color:var(--ui-color-raw-text-556, #515a65);
 	font-size:13px;
 	padding:14px 0 8px;
 }
@@ -161,14 +161,14 @@
 
 .crm-gadg-footer-left {
 	display:inline-block;
-	color:#5b646f;
+	color:var(--ui-color-raw-text-566, #5b646f);
 	font-size:13px;
 	font-weight:bold;
 }
 
 .crm-gadg-footer-right {
 	display:inline-block;
-	color:#000;
+	color:var(--ui-color-raw-text-000, #000);
 	font-size:13px;
 	font-weight:bold;
 	margin-left:22px;
@@ -185,12 +185,12 @@
 
 .crm-gadg-stage-left{
 	display:inline-block;
-	color:#6d747e;
+	color:var(--ui-color-raw-text-677, #6d747e);
 	font-size:13px;
 }
 
 .crm-gadg-stage-right {
-	color:#343434;
+	color:var(--ui-color-raw-text-333, #343434);
 	/*border-bottom:1px dashed #343434;*/
 	display:inline-block;
 	font-size:13px;
@@ -199,11 +199,11 @@
 }
 
 .crm-gadg-description {
-	color:#000;
+	color:var(--ui-color-raw-text-000, #000);
 	font-size:14px;
 }
 
-.crm-gadg-description-grey{color:#5c5c5c;}
+.crm-gadg-description-grey{color:var(--ui-color-raw-text-555, #5c5c5c);}
 
 .crm-gadg-lead {
 	padding:12px 20px 23px;

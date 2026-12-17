@@ -1,0 +1,10 @@
+.crm-duplicate-search-strictness-popover {
+	display: inline-flex;
+}
+
+/* The popup draws its own surface; this only lays the choice out inside it. */
+.crm-duplicate-search-strictness-popover__panel {
+	display: flex;
+	flex-direction: column;
+	padding: var(--ui-space-inset-xs);
+}

@@ -82,8 +82,16 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/participants/src/content', (r
 			this.state.searchText = '';
 
 			// Guard against launching the all-pages fetch in parallel on a repeated
-			// search focus while the previous loadPage chain is still in flight.
+			// search input while the previous loadPage chain is still in flight.
 			this.isLoadingAllPages = false;
+
+			// The single in-flight page request shared by onLoadMore, loadAllPages and onRetryLoad:
+			// the cursor lives in the model, so a parallel loadPage would request the same page twice.
+			this.pageRequest = null;
+
+			// Last filter result keyed by (searchText, items): one query change over an unchanged
+			// list is rendered and reconciled several times, the filter must run once.
+			this.visibleItemsCache = null;
 
 			// Serialization of reconciles: while a pass is in flight (async
 			// deleteRowsByKeys callback), a repeated request only sets reconcilePending -
@@ -134,7 +142,7 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/participants/src/content', (r
 				pending: shouldShowPending,
 			});
 
-			this.dataProvider.loadPage(this.getItems().length)
+			this.loadNextPage()
 				.then(() => {
 					// A retry while search is active resumes the full fetch-more, so the
 					// filter again runs over the complete set rather than the partial list
@@ -154,29 +162,62 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/participants/src/content', (r
 		}
 
 		/**
-		 * @desc Failure fetching the next page: keep what was loaded and
-		 * show the error screen with retry.
+		 * @desc Loads the next page when the list is scrolled to the end. Skipped while
+		 * the full fetch or another page request is running. On failure the loaded rows
+		 * are kept and "Retry" is shown.
 		 */
 		onLoadMore()
 		{
-			if (this.isLastPage() || this.state.hasLoadError)
+			// The full fetch drives the pagination itself; a request already in flight
+			// would be repeated with the same cursor.
+			if (
+				this.isLastPage()
+				|| this.state.hasLoadError
+				|| this.isLoadingAllPages
+				|| this.pageRequest
+			)
 			{
 				return;
 			}
 
 			this.enablePaginationLoader();
 
-			this.dataProvider.loadPage(this.getItems().length)
+			this.loadNextPage()
 				.then((data) => {
 					this.logger.info('onLoadMore', data);
 				})
 				.catch((error) => {
 					this.logger.error('onLoadMore', error);
-					this.setState({ hasLoadError: true });
+					// loadAllPages may share the failed request and has already set the error.
+					if (!this.state.hasLoadError)
+					{
+						this.setState({ hasLoadError: true });
+					}
 				})
 				.finally(() => {
-					this.disablePaginationLoader();
+					// The full fetch may have joined this request and keeps the loader on.
+					if (!this.isLoadingAllPages)
+					{
+						this.disablePaginationLoader();
+					}
 				});
+		}
+
+		/**
+		 * @desc Requests the next participants page, reusing the request already in flight.
+		 * @return {Promise}
+		 */
+		loadNextPage()
+		{
+			if (!this.pageRequest)
+			{
+				this.pageRequest = this.dataProvider.loadPage(this.getItems().length)
+					.finally(() => {
+						this.pageRequest = null;
+					});
+			}
+
+			return this.pageRequest;
 		}
 
 		subscribeStoreEvents()
@@ -543,14 +584,13 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/participants/src/content', (r
 		}
 
 		/**
-		 * @desc Focus in the search field: collapse the sidebar header and fetch
-		 * the rest of the list so the filter runs over the complete set. The header state
-		 * is tied to focus/blur, not to the text.
+		 * @desc Focus in the search field: collapse the sidebar header. The header state
+		 * is tied to focus/blur, not to the text. The rest of the list is fetched only on
+		 * the first non-empty query (onSearchTextChange), not on focus.
 		 */
 		onSearchShow()
 		{
 			this.requestCollapseHeader();
-			void this.loadAllPages();
 		}
 
 		/**
@@ -583,6 +623,13 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/participants/src/content', (r
 
 			this.state.searchText = searchText;
 
+			// The filter must run over the complete set, so the first meaningful query fetches
+			// the rest of the list; once it is fetched, loadAllPages sends nothing.
+			if (searchText.trim() !== '')
+			{
+				void this.loadAllPages();
+			}
+
 			// A transition between "has rows" and "search empty state" requires a full
 			// re-render (the renderList subtree changes); otherwise - a non-destructive
 			// diff of the visible rows without rebuilding the entire list.
@@ -614,7 +661,7 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/participants/src/content', (r
 		 */
 		async loadAllPages()
 		{
-			if (this.isLoadingAllPages || this.state.hasLoadError)
+			if (this.isLoadingAllPages || this.state.hasLoadError || this.isLastPage())
 			{
 				return;
 			}
@@ -628,14 +675,19 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/participants/src/content', (r
 				{
 					// Pages are fetched strictly one after another: each request needs the
 					// cursor returned by the previous page, so parallelizing is impossible.
+					// A page already requested by onLoadMore is awaited instead of being sent again.
 					// eslint-disable-next-line no-await-in-loop
-					await this.dataProvider.loadPage(this.getItems().length);
+					await this.loadNextPage();
 				}
 			}
 			catch (error)
 			{
 				logger.error(`${this.constructor.name}.loadAllPages.error`, error);
-				this.setState({ hasLoadError: true });
+				// onLoadMore may share the failed request and has already set the error.
+				if (!this.state.hasLoadError)
+				{
+					this.setState({ hasLoadError: true });
+				}
 			}
 			finally
 			{
@@ -924,12 +976,23 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/participants/src/content', (r
 				return this.getItems();
 			}
 
-			return SidebarParticipantsTabContent.filterParticipants(
-				this.getItems(),
-				this.state.searchText,
+			const items = this.getItems();
+			const { searchText } = this.state;
+			const cache = this.visibleItemsCache;
+			if (cache && cache.items === items && cache.searchText === searchText)
+			{
+				return cache.result;
+			}
+
+			const result = SidebarParticipantsTabContent.filterParticipants(
+				items,
+				searchText,
 				(userId) => this.getUserName(userId),
 				(userId) => this.getUserPosition(userId),
 			);
+			this.visibleItemsCache = { items, searchText, result };
+
+			return result;
 		}
 
 		/**

@@ -24,12 +24,13 @@ type CopilotChat = {
 	role: string,
 	aiModel: string,
 	titleIsCustom: boolean,
+	titleIsDefault: boolean,
 	reasoningEnabled: boolean,
 	researchEnabled: boolean,
 	forceSearchEnabled: boolean,
 	agentModeEnabled: boolean,
-	mcpAuth: ?ImModelCopilotMcpAuth,
-	mcpAuthConfirmed: boolean,
+	mcpAuths: ImModelCopilotMcpAuth[],
+	mcpAuthsConfirmed: boolean,
 	mcpSelectionStatus: string,
 	mcpSelectionLoaded: boolean,
 	generationState: ?ImModelCopilotGenerationState,
@@ -50,13 +51,30 @@ type SetRegenerateLockPayload = {
 	attemptId: string,
 }
 
-type SetMcpAuthPayload = {
+type SetMcpAuthsPayload = {
 	dialogId: string,
-	mcpAuth: ImModelCopilotMcpAuth,
+	mcpAuths: ImModelCopilotMcpAuth[],
 	confirmed: boolean,
 }
 
 const AI_MODEL_DEFAULT_NAME = 'none';
+
+const EMPTY_MCP_AUTHS: ImModelCopilotMcpAuth[] = Object.freeze([]);
+
+const withoutDuplicateIds = (mcpAuths: ImModelCopilotMcpAuth[]): ImModelCopilotMcpAuth[] => {
+	const takenIds = new Set();
+
+	return mcpAuths.filter((mcpAuth) => {
+		if (takenIds.has(mcpAuth.id))
+		{
+			return false;
+		}
+
+		takenIds.add(mcpAuth.id);
+
+		return true;
+	});
+};
 
 /* eslint-disable no-param-reassign */
 export class ChatsModel extends BuilderModel
@@ -76,12 +94,13 @@ export class ChatsModel extends BuilderModel
 			role: '',
 			aiModel: '',
 			titleIsCustom: false,
+			titleIsDefault: false,
 			reasoningEnabled: false,
 			researchEnabled: false,
 			forceSearchEnabled: false,
 			agentModeEnabled: false,
-			mcpAuth: null,
-			mcpAuthConfirmed: false,
+			mcpAuths: [],
+			mcpAuthsConfirmed: false,
 			mcpSelectionStatus: CopilotMcpSelectionStatus.ready,
 			mcpSelectionLoaded: false,
 			generationState: null,
@@ -128,13 +147,13 @@ export class ChatsModel extends BuilderModel
 			},
 			/** @function copilot/chats/titleIsCustom */
 			titleIsCustom: (state: ChatsState) => (dialogId: string): boolean => {
+				return state.collection[dialogId]?.titleIsCustom ?? false;
+			},
+			/** @function copilot/chats/canApplyDefaultTitle */
+			canApplyDefaultTitle: (state: ChatsState) => (dialogId: string): boolean => {
 				const chat = state.collection[dialogId];
-				if (!chat)
-				{
-					return false;
-				}
 
-				return state.collection[dialogId].titleIsCustom;
+				return !chat?.titleIsCustom || chat.titleIsDefault === true;
 			},
 			/** @function copilot/chats/isResearchEnabled */
 			isReasoningEnabled: (state: ChatsState) => (dialogId: string): boolean => {
@@ -177,19 +196,13 @@ export class ChatsModel extends BuilderModel
 			getRegenerateLock: (state: ChatsState) => (dialogId: string): ?RegenerateLock => {
 				return state.collection[dialogId]?.regenerateLock ?? null;
 			},
-			/** @function copilot/chats/getMcpAuth */
-			getMcpAuth: (state: ChatsState) => (dialogId: string): ?ImModelCopilotMcpAuth => {
-				const chat = state.collection[dialogId];
-				if (!chat)
-				{
-					return null;
-				}
-
-				return chat.mcpAuth;
+			/** @function copilot/chats/getMcpAuths */
+			getMcpAuths: (state: ChatsState) => (dialogId: string): ImModelCopilotMcpAuth[] => {
+				return state.collection[dialogId]?.mcpAuths ?? EMPTY_MCP_AUTHS;
 			},
-			/** @function copilot/chats/isMcpAuthConfirmed */
-			isMcpAuthConfirmed: (state: ChatsState) => (dialogId: string): boolean => {
-				return state.collection[dialogId]?.mcpAuthConfirmed === true;
+			/** @function copilot/chats/areMcpAuthsConfirmed */
+			areMcpAuthsConfirmed: (state: ChatsState) => (dialogId: string): boolean => {
+				return state.collection[dialogId]?.mcpAuthsConfirmed === true;
 			},
 			/** @function copilot/chats/getMcpSelectionStatus */
 			getMcpSelectionStatus: (state: ChatsState) => (dialogId: string): string => {
@@ -277,13 +290,39 @@ export class ChatsModel extends BuilderModel
 
 				store.commit('setTitleIsCustom', payload);
 			},
-			/** @function copilot/chats/toggleResearch */
+			/** @function copilot/chats/setTitleIsDefault */
+			setTitleIsDefault: (store: Store, payload: {
+				dialogId: string, titleIsDefault: boolean, titleIsCustom?: boolean,
+				confirmedTitle?: string, titleIsAutomatic?: boolean,
+			}) => {
+				if (!payload || !Type.isStringFilled(payload.dialogId))
+				{
+					return;
+				}
+
+				this.#addChatIfMissing(store, payload.dialogId);
+				store.commit('update', {
+					dialogId: payload.dialogId,
+					...(Type.isString(payload.confirmedTitle) ? {
+						confirmedTitle: payload.confirmedTitle,
+						titleIsAutomatic: payload.titleIsAutomatic === true,
+					} : {}),
+					fields: {
+						titleIsDefault: payload.titleIsDefault,
+						titleIsCustom: payload.titleIsCustom ?? (payload.titleIsDefault
+							? store.state.collection[payload.dialogId].titleIsCustom
+							: true),
+					},
+				});
+			},
+			/** @function copilot/chats/toggleReasoning */
 			toggleReasoning: (store: Store, dialogId: string) => {
 				if (store.state.collection[dialogId])
 				{
 					store.commit('toggleReasoning', dialogId);
 				}
 			},
+			/** @function copilot/chats/toggleResearch */
 			toggleResearch: (store: Store, dialogId: string) => {
 				if (!store.state.collection[dialogId])
 				{
@@ -311,7 +350,9 @@ export class ChatsModel extends BuilderModel
 				store.commit('toggleAgentMode', dialogId);
 			},
 			/** @function copilot/chats/setGenerationState */
-			setGenerationState: (store: Store, payload: { dialogId: string, generationState: ?ImModelCopilotGenerationState }) => {
+			setGenerationState: (store: Store, payload: {
+				dialogId: string, generationState: ?ImModelCopilotGenerationState,
+			}) => {
 				const { dialogId, generationState } = payload ?? {};
 				if (!Type.isStringFilled(dialogId))
 				{
@@ -398,26 +439,30 @@ export class ChatsModel extends BuilderModel
 
 				store.commit('setRegenerateLock', { dialogId, regenerateLock: null });
 			},
-			/** @function copilot/chats/setMcpAuth */
-			setMcpAuth: (store: Store, payload: SetMcpAuthPayload) => {
-				const { dialogId } = payload ?? {};
+			/** @function copilot/chats/setMcpAuths */
+			setMcpAuths: (store: Store, payload: SetMcpAuthsPayload) => {
+				const { dialogId, mcpAuths, confirmed } = payload ?? {};
 				if (!Type.isStringFilled(dialogId))
 				{
 					return;
 				}
 
 				this.#addChatIfMissing(store, dialogId);
-				store.commit('setMcpAuth', payload);
+				store.commit('setMcpAuths', {
+					dialogId,
+					mcpAuths: withoutDuplicateIds(mcpAuths ?? []),
+					confirmed,
+				});
 			},
-			/** @function copilot/chats/clearMcpAuth */
-			clearMcpAuth: (store: Store, dialogId: string) => {
+			/** @function copilot/chats/clearMcpAuths */
+			clearMcpAuths: (store: Store, dialogId: string) => {
 				if (!Type.isStringFilled(dialogId))
 				{
 					return;
 				}
 
 				this.#addChatIfMissing(store, dialogId);
-				store.commit('clearMcpAuth', dialogId);
+				store.commit('clearMcpAuths', dialogId);
 			},
 			/** @function copilot/chats/setMcpSelectionStatus */
 			setMcpSelectionStatus: (store: Store, payload: { dialogId: string, status: string }) => {
@@ -453,8 +498,8 @@ export class ChatsModel extends BuilderModel
 					researchEnabled: source.researchEnabled,
 					forceSearchEnabled: source.forceSearchEnabled,
 					agentModeEnabled: source.agentModeEnabled,
-					mcpAuth: source.mcpAuth,
-					mcpAuthConfirmed: source.mcpAuthConfirmed,
+					mcpAuths: source.mcpAuths,
+					mcpAuthsConfirmed: source.mcpAuthsConfirmed,
 					// the migrated selection is all there is to restore for the created chat
 					mcpSelectionLoaded: true,
 				};
@@ -538,18 +583,25 @@ export class ChatsModel extends BuilderModel
 		return {
 			add: (state: ChatsState, payload) => {
 				const { dialogId, fields } = payload;
-				state.collection[dialogId] = fields;
+				state.collection[dialogId] = this.#withTitleState(state.collection[dialogId], fields);
 			},
 			update: (state: ChatsState, payload) => {
 				const { dialogId, fields } = payload;
-				state.collection[dialogId] = { ...state.collection[dialogId], ...fields };
+				state.collection[dialogId] = {
+					...state.collection[dialogId],
+					...this.#withTitleState(state.collection[dialogId], fields),
+				};
 			},
 			updateModel: (state: ChatsState, payload) => {
 				const { dialogId, aiModel } = payload;
 				state.collection[dialogId].aiModel = aiModel;
 			},
 			setTitleIsCustom: (state: ChatsState, payload: { dialogId: string, titleIsCustom: boolean }) => {
-				state.collection[payload.dialogId].titleIsCustom = payload.titleIsCustom;
+				const chat = state.collection[payload.dialogId];
+				Object.assign(chat, this.#withTitleState(chat, {
+					titleIsCustom: payload.titleIsCustom,
+					...(payload.titleIsCustom ? { titleIsDefault: false } : {}),
+				}));
 			},
 			toggleReasoning: (state: ChatsState, dialogId: string) => {
 				state.collection[dialogId].reasoningEnabled = !state.collection[dialogId].reasoningEnabled;
@@ -563,19 +615,21 @@ export class ChatsModel extends BuilderModel
 			toggleAgentMode: (state: ChatsState, dialogId: string) => {
 				state.collection[dialogId].agentModeEnabled = !state.collection[dialogId].agentModeEnabled;
 			},
-			setGenerationState: (state: ChatsState, payload: { dialogId: string, generationState: ?ImModelCopilotGenerationState }) => {
+			setGenerationState: (state: ChatsState, payload: {
+				dialogId: string, generationState: ?ImModelCopilotGenerationState,
+			}) => {
 				state.collection[payload.dialogId].generationState = payload.generationState;
 			},
 			setRegenerateLock: (state: ChatsState, payload: { dialogId: string, regenerateLock: ?RegenerateLock }) => {
 				state.collection[payload.dialogId].regenerateLock = payload.regenerateLock;
 			},
-			setMcpAuth: (state: ChatsState, payload: SetMcpAuthPayload) => {
-				state.collection[payload.dialogId].mcpAuth = payload.mcpAuth;
-				state.collection[payload.dialogId].mcpAuthConfirmed = payload.confirmed === true;
+			setMcpAuths: (state: ChatsState, payload: SetMcpAuthsPayload) => {
+				state.collection[payload.dialogId].mcpAuths = payload.mcpAuths;
+				state.collection[payload.dialogId].mcpAuthsConfirmed = payload.confirmed === true;
 			},
-			clearMcpAuth: (state: ChatsState, dialogId: string) => {
-				state.collection[dialogId].mcpAuth = null;
-				state.collection[dialogId].mcpAuthConfirmed = false;
+			clearMcpAuths: (state: ChatsState, dialogId: string) => {
+				state.collection[dialogId].mcpAuths = [];
+				state.collection[dialogId].mcpAuthsConfirmed = false;
 			},
 			setMcpSelectionStatus: (state: ChatsState, payload: { dialogId: string, status: string }) => {
 				state.collection[payload.dialogId].mcpSelectionStatus = payload.status;
@@ -599,6 +653,16 @@ export class ChatsModel extends BuilderModel
 		return formatFieldsWithConfig(fields, chatFieldsConfig);
 	}
 
+	#withTitleState(current: ?CopilotChat, fields: JsonObject): JsonObject
+	{
+		if (current?.titleIsCustom && !current.titleIsDefault)
+		{
+			return { ...fields, titleIsCustom: true, titleIsDefault: false };
+		}
+
+		return fields;
+	}
+
 	// a selection dropped for a chat whose data has not arrived would stay restoring forever
 	#addChatIfMissing(store: Store, dialogId: string): void
 	{
@@ -613,10 +677,10 @@ export class ChatsModel extends BuilderModel
 		});
 	}
 
-	// a payload without the mcpAuth field says nothing about the selection saved on the server
+	// a payload without the mcpAuths field says nothing about the selection saved on the server
 	#withServerSelectionState(chat: JsonObject): JsonObject
 	{
-		if (Type.isUndefined(chat.mcpAuth))
+		if (Type.isUndefined(chat.mcpAuths))
 		{
 			return { ...chat };
 		}
@@ -624,7 +688,7 @@ export class ChatsModel extends BuilderModel
 		return {
 			...chat,
 			mcpSelectionLoaded: true,
-			mcpAuthConfirmed: Boolean(chat.mcpAuth)
+			mcpAuthsConfirmed: chat.mcpAuths.length > 0
 				&& chat.mcpSelectionStatus === CopilotMcpSelectionStatus.ready,
 		};
 	}

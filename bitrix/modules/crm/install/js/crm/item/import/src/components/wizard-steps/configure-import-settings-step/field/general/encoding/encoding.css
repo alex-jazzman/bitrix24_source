@@ -7,10 +7,10 @@
 }
 
 .crm-item-import__detect-encoding-popup {
-	background: #ffffff;
+	background: var(--ui-color-raw-bg-fff, #ffffff);
 	border-radius: 10px;
 	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
-	border: 1px solid #e6e6e6;
+	border: 1px solid var(--ui-color-raw-border-eee, #e6e6e6);
 	overflow: hidden;
 	width: 100%;
 }
@@ -25,14 +25,14 @@
 	display: flex;
 	align-items: center;
 	padding: 12px 16px;
-	border-bottom: 1px solid #f0f0f0;
+	border-bottom: 1px solid var(--ui-color-raw-border-fff, #f0f0f0);
 	cursor: pointer;
 	transition: all 0.2s ease;
 	position: relative;
 }
 
 .crm-item-import__detect-encoding-popup-encoding-item:hover {
-	background-color: #f8f9fa;
+	background-color: var(--ui-color-raw-bg-fff, #f8f9fa);
 }
 
 .crm-item-import__detect-encoding-popup-encoding-item:last-child {
@@ -40,15 +40,15 @@
 }
 
 .crm-item-import__detect-encoding-popup-encoding-item.selected {
-	background-color: #f0f7ff;
-	border-left: 3px solid #2a6fd7;
+	background-color: var(--ui-color-raw-bg-fff, #f0f7ff);
+	border-left: 3px solid var(--ui-color-raw-border-26d, #2a6fd7);
 }
 
 .crm-item-import__detect-encoding-popup-encoding-value {
 	flex: 0 0 180px;
 	font-size: 13px;
 	font-weight: 500;
-	color: #1f1f1f;
+	color: var(--ui-color-raw-text-111, #1f1f1f);
 	line-height: 1.4;
 	padding-right: 16px;
 }
@@ -56,11 +56,11 @@
 .crm-item-import__detect-encoding-popup-encoding-preview {
 	flex: 1;
 	font-size: 12px;
-	color: #666;
-	background: #fafafa;
+	color: var(--ui-color-raw-text-666, #666);
+	background: var(--ui-color-raw-bg-fff, #fafafa);
 	padding: 8px 12px;
 	border-radius: 4px;
-	border: 1px solid #e8e8e8;
+	border: 1px solid var(--ui-color-raw-border-eee, #e8e8e8);
 	font-family: 'Courier New', 'Monaco', 'Menlo', monospace;
 	line-height: 1.3;
 	min-height: 32px;

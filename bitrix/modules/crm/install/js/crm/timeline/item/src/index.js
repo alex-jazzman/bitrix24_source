@@ -1,6 +1,7 @@
 import ConfigurableItem from './configurable-item';
 import ControllerManager from './controller-manager';
 import { Base as BaseController } from './controllers/base';
+import { ORIGIN_ACTIVITY_EVENT } from './controllers/activity';
 import './controller-registry';
 import 'crm_common';
 import 'crm.entity-editor';
@@ -56,4 +57,5 @@ export {
 	StreamType,
 	ControllerManager,
 	BaseController,
+	ORIGIN_ACTIVITY_EVENT,
 };

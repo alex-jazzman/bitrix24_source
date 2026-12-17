@@ -1,5 +1,4 @@
 import { Loc } from 'main.core';
-import { type BBCodeNodeOptions } from 'ui.bbcode.model';
 import { Outline } from 'ui.icon-set.api.core';
 import {
 	$caretFromPoint,
@@ -129,7 +128,7 @@ export class HorizontalRulePlugin extends BasePlugin
 	{
 		return {
 			'horizontal-rule': (lexicalNode: LexicalNode): BBCodeExportOutput => ({
-				node: this.getEditor().getBBCodeScheme().createElement({ name: 'hr' } as BBCodeNodeOptions),
+				node: this.getEditor().getBBCodeScheme().createElement({ name: 'hr' }),
 			}),
 		};
 	}

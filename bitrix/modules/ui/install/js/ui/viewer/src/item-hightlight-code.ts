@@ -1,4 +1,4 @@
-import { Dom, Runtime, Uri } from 'main.core';
+import { Dom, Runtime, Type, Uri } from 'main.core';
 
 import { type Controller } from './controller';
 import { Item, type ItemOptions, type ViewerNode } from './item';
@@ -31,6 +31,11 @@ export class HightlightCode extends Item
 		super.setPropertiesByNode(node);
 
 		this.content = node.dataset.content;
+	}
+
+	getCopyableText(): string | null
+	{
+		return this.isLoaded && Type.isStringFilled(this.content) ? this.content : null;
 	}
 
 	listContainerModifiers(): string[]

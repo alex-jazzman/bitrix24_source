@@ -1,6 +1,11 @@
 import { Type } from 'main.core';
 
-import { type DocumentState, type EditOptions, type EditRefusal } from '../../../model/page-state/types';
+import {
+	type DocumentState,
+	type EditOptions,
+	type EditRefusal,
+	type WatchOptions,
+} from '../../../model/page-state/types';
 import {
 	type EditTarget,
 	type ErrorDto,
@@ -95,6 +100,7 @@ export function mapDocumentStateDtoToModel(dto: unknown): DocumentState
 		editRefusal: mapEditRefusal(document.editRefusal),
 		edit: mapEditOptions(document.edit),
 		pullTag: Type.isStringFilled(document.pullTag) ? document.pullTag : null,
+		watch: mapWatchOptions(document.watch),
 	};
 }
 
@@ -134,6 +140,21 @@ export function mapErrorResponseToModel(response: unknown): ServiceError
 export function createNetworkError(): ServiceError
 {
 	return { code: NetworkErrorCode, message: '', customData: null };
+}
+
+function mapWatchOptions(dto: unknown): WatchOptions | null
+{
+	if (!Type.isPlainObject(dto))
+	{
+		return null;
+	}
+
+	const watch = dto as Record<string, unknown>;
+	const fileId = toPositiveInteger(watch.fileId);
+
+	return fileId === null
+		? null
+		: { fileId, uniqueCode: Type.isStringFilled(watch.uniqueCode) ? watch.uniqueCode : null };
 }
 
 function mapEditOptions(dto: unknown): EditOptions | null

@@ -1,6 +1,6 @@
 import { Messenger } from 'im.public';
 import { RestClient } from 'rest.client';
-import { Type, Loc } from 'main.core';
+import { Type, Loc, Browser } from 'main.core';
 import { CallManager } from 'call.lib.call-manager';
 import { Util } from 'call.core';
 import { CompactFormLauncher } from 'calendar.compacteventform-launcher';
@@ -8,11 +8,18 @@ import { UserSharingController } from 'calendar.sharing.interface';
 import { Analytics } from 'call.lib.analytics';
 import { Logger } from 'call.adapter.logger';
 import { Clipboard } from 'call.adapter.clipboard';
+import { fetchControllerAction } from '../lib/fetch-controller-action';
+
+const CREATE_CHAT_ACTION = 'call.Call.createChatForCall';
+// A repeated click within this time after a started Sync call goes to the same chat instead of a new empty one
+const SYNC_CHAT_KEEP_TIMEOUT_MS = 30000;
 
 export class SyncPageService
 {
 	#actionMap;
 	#isStarting = false;
+	#syncChat = null;
+	#syncChatForgetTimeoutId = null;
 	#isOpeningMeetingForm = false;
 	#isOpeningFreeSlots = false;
 	#meetingFormLauncher = null;
@@ -43,6 +50,153 @@ export class SyncPageService
 			return;
 		}
 
+		// Decided in the click, before any request: the tab of Sync opens only while the click is in effect
+		if (!this.#isSyncCallChosen())
+		{
+			// A legacy call of the user elsewhere is seen only by this check, not by startSyncCall in the kept chat
+			this.#forgetSyncChat();
+			await this.#startLegacyCall();
+
+			return;
+		}
+
+		if (this.#syncChat)
+		{
+			try
+			{
+				this.#startSyncCallInChat(this.#syncChat);
+			}
+			catch (error)
+			{
+				Logger.error('SyncPage: failed to start Sync call', error);
+				this.#notifyStartCallError();
+			}
+
+			return;
+		}
+
+		await this.#startSyncCallInNewChat();
+	}
+
+	#isSyncCallChosen(): boolean
+	{
+		return (
+			Type.isFunction(Messenger?.isSyncPrimaryCall)
+			&& Type.isFunction(Messenger?.startSyncCall)
+			&& Messenger.isSyncPrimaryCall('chat', { beforeRequest: true }) === true
+		);
+	}
+
+	async #startSyncCallInNewChat()
+	{
+		this.#isStarting = true;
+
+		try
+		{
+			const chatPromise = this.#requestSyncChat();
+			// Started before any await, as on the legacy path: the clipboard write needs the click's activation
+			const copyResultPromise = this.#copyGuestLink(chatPromise.then((chat) => chat?.guestLink));
+
+			const chat = await chatPromise;
+			const chatId = Number(chat?.chatId);
+			if (!Number.isInteger(chatId) || chatId <= 0 || chat.dialogId !== `chat${chatId}`)
+			{
+				this.#notifyStartCallError();
+
+				return;
+			}
+
+			// Nothing is awaited between the response and the start: the click's activation must still be in effect
+			this.#startSyncCallInChat({
+				chatId,
+				dialogId: chat.dialogId,
+				copyResultPromise,
+				isCopyResultNotified: false,
+			});
+		}
+		catch (error)
+		{
+			Logger.error('SyncPage: failed to start Sync call', error);
+			this.#notifyStartCallError();
+		}
+		finally
+		{
+			this.#isStarting = false;
+		}
+	}
+
+	#requestSyncChat(): Promise
+	{
+		// WebKit does not carry the click's activation through an XMLHttpRequest callback, so the tab of Sync
+		// would be blocked as a popup; Safari and any browser on iOS ask the chat over fetch
+		if (Browser.isSafari() || Browser.isIOS())
+		{
+			return fetchControllerAction(CREATE_CHAT_ACTION, {}).then((answer) => answer.data);
+		}
+
+		// The rest client returns BX.Promise, its result is taken over by a native promise
+		return Promise.resolve(new RestClient().callMethod(CREATE_CHAT_ACTION, {}))
+			.then((response) => response.data());
+	}
+
+	#startSyncCallInChat(syncChat): void
+	{
+		if (!Messenger.startSyncCall(syncChat.chatId))
+		{
+			// The click is no longer in effect: the chat is kept until a started call, without a new request
+			this.#keepSyncChat(syncChat, false);
+			this.#notifyClickAgain();
+
+			return;
+		}
+
+		// The copy result is reported once per chat: a repeated start within the kept time does not repeat it
+		this.#keepSyncChat({ ...syncChat, isCopyResultNotified: true }, true);
+		this.#openSyncChat(syncChat.dialogId);
+
+		if (!syncChat.isCopyResultNotified)
+		{
+			void syncChat.copyResultPromise.then((result) => this.#notifyGuestLinkCopyResult(result));
+		}
+	}
+
+	#keepSyncChat(syncChat, isStarted: boolean): void
+	{
+		this.#forgetSyncChat();
+		this.#syncChat = syncChat;
+
+		if (isStarted)
+		{
+			this.#syncChatForgetTimeoutId = setTimeout(() => this.#forgetSyncChat(), SYNC_CHAT_KEEP_TIMEOUT_MS);
+		}
+	}
+
+	#forgetSyncChat(): void
+	{
+		clearTimeout(this.#syncChatForgetTimeoutId);
+		this.#syncChatForgetTimeoutId = null;
+		this.#syncChat = null;
+	}
+
+	#openSyncChat(dialogId: string): void
+	{
+		// Sync has already started: a failure to open the chat is not a failure to start the call
+		const logError = (error) => {
+			Logger.error('SyncPage: failed to open the chat of Sync call', error);
+		};
+
+		try
+		{
+			Messenger.openChat(dialogId).catch(logError);
+		}
+		catch (error)
+		{
+			logError(error);
+		}
+	}
+
+	async #startLegacyCall()
+	{
 		this.#isStarting = true;
 
 		try
@@ -151,6 +305,14 @@ export class SyncPageService
 			content: Loc.getMessage('CALL_SYNC_PAGE_GUEST_LINK_COPIED'),
 			autoHideDelay: 5000,
 			useAirDesign: true,
+		});
+	}
+
+	#notifyClickAgain()
+	{
+		BX.UI.Notification.Center.notify({
+			content: Loc.getMessage('CALL_SYNC_PAGE_START_CALL_CLICK_AGAIN'),
+			autoHideDelay: 5000,
 		});
 	}
 

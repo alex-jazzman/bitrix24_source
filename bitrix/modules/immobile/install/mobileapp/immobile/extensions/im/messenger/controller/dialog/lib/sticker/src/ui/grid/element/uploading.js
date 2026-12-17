@@ -14,6 +14,21 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/ui/grid/element/upload
 		StickerEventType,
 		UploadStatus,
 	} = require('im/messenger/controller/dialog/lib/sticker/src/const');
+	const {
+		AnimatedStickerView,
+	} = require('im/messenger/controller/dialog/lib/sticker/src/ui/grid/element/animated-sticker');
+
+	const STICKER_SIZE = 72;
+	const CORNER_RADIUS = 6;
+
+	/** A file that is not in the pack yet is shown faded; the ring above says how far it got. */
+	const PENDING_OPACITY = 0.6;
+
+	/**
+	 * The veil of a refusal lies over the file, so it has to be seen against a picture and against
+	 * a video playing under it, and the file has to stay recognizable through it.
+	 */
+	const REFUSAL_VEIL_OPACITY = 0.4;
 
 	/**
 	 * @class UploadingStickerView
@@ -21,6 +36,17 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/ui/grid/element/upload
 	 */
 	class UploadingStickerView extends LayoutComponent
 	{
+		/**
+		 * @type {Partial<UploadingStickerViewProps>}
+		 */
+		static defaultProps = {
+			uri: null,
+			animatedUri: null,
+			canAnimate: false,
+			refusalCode: null,
+			onAnimationError: () => {},
+		};
+
 		/**
 		 * @param {UploadingStickerViewProps} props
 		 */
@@ -69,30 +95,183 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/ui/grid/element/upload
 						this.ref = ref;
 					},
 				},
-				SafeImage({
-					withShimmer: true,
-					uri: this.props.uri,
-					wrapperStyle: {
-						width: 72,
-						height: 72,
-						borderRadius: 6,
-					},
-					style: {
-						width: 72,
-						height: 72,
-						borderRadius: 4,
-						opacity: this.state.uploadStatus === UploadStatus.complete ? 1 : 0.6,
-					},
-					resizeMode: 'contain',
-					clickable: false,
-				}),
+				this.#canPlay() ? null : this.#renderStillPicture(),
+				this.#renderAnimation(),
+				this.#renderRefusal(),
 				this.#renderUploadProcess(),
 			);
 		}
 
+		/**
+		 * The still picture of the file: the frame of an animated one, the picture itself of a
+		 * plain one. A file that has neither - a video the native layer could not read to the
+		 * end - gets a square of its own: an empty tile in the grid reads as a hole in the form.
+		 * The square carries the kind of the file only while nothing else is drawn on it; a
+		 * refused tile wears the sign of a refusal, and two signs in 72 points is one too many.
+		 *
+		 * The dimming of a file waiting for its upload lies on a wrapper, never on the picture
+		 * itself: SafeImage keeps its image hidden until the native layer reports the load, and
+		 * every change of its props starts that wait anew - while the load of an address that has
+		 * already been shown is never reported a second time. A picture dimmed through its own
+		 * props would go out the moment the upload ends and stay out.
+		 *
+		 * @return {BaseMethods}
+		 */
+		#renderStillPicture()
+		{
+			if (Type.isStringFilled(this.props.uri))
+			{
+				return View(
+					{
+						style: {
+							opacity: this.#getContentOpacity(),
+						},
+					},
+					SafeImage({
+						withShimmer: true,
+						uri: this.props.uri,
+						wrapperStyle: {
+							width: STICKER_SIZE,
+							height: STICKER_SIZE,
+							borderRadius: CORNER_RADIUS,
+						},
+						style: {
+							width: STICKER_SIZE,
+							height: STICKER_SIZE,
+							borderRadius: 4,
+						},
+						resizeMode: 'contain',
+						clickable: false,
+					}),
+				);
+			}
+
+			return View(
+				{
+					style: {
+						width: STICKER_SIZE,
+						height: STICKER_SIZE,
+						borderRadius: CORNER_RADIUS,
+						backgroundColor: Color.base7.toHex(),
+						alignItems: 'center',
+						justifyContent: 'center',
+					},
+				},
+				(this.#canPlay() || this.#isRefused()) ? null : IconView({
+					icon: Icon.VIDEO_RECORD,
+					size: 32,
+					color: Color.base4,
+					style: {
+						width: 32,
+						height: 32,
+					},
+				}),
+			);
+		}
+
+		/**
+		 * The form is the only place a file is seen before it becomes a sticker, so it is shown
+		 * the way it will look in the pack - playing, and from the very first render rather than
+		 * after the upload: the upload of a sticker is over in a moment, and waiting for it would
+		 * turn the first sight of the pack into a still picture that then jumps into motion.
+		 *
+		 * @return {?BaseMethods}
+		 */
+		#renderAnimation()
+		{
+			if (!this.#canPlay())
+			{
+				return null;
+			}
+
+			return AnimatedStickerView({
+				testId: `uploading-sticker-animation-${this.props.id}`,
+				uri: this.props.animatedUri,
+				size: STICKER_SIZE,
+				opacity: this.#getContentOpacity(),
+				onError: () => this.props.onAnimationError(this.props.animatedUri),
+			});
+		}
+
+		/**
+		 * @return {boolean}
+		 */
+		#canPlay()
+		{
+			return this.props.canAnimate && Type.isStringFilled(this.props.animatedUri);
+		}
+
+		/**
+		 * A file this side refused for what it is: the reason cannot change, so the tile wears the
+		 * sign of a refusal instead of the ring of an upload. The sign says that the file was not
+		 * taken, and a tap says why: a reason of any length is either cut short in 72 points or
+		 * buries the file under itself. The file stays visible under the veil - a video refused
+		 * for being too heavy or too long plays just fine, and seeing which file was not taken is
+		 * the whole point of leaving its tile in the form.
+		 *
+		 * @return {?BaseMethods}
+		 */
+		#renderRefusal()
+		{
+			if (!this.#isRefused())
+			{
+				return null;
+			}
+
+			return View(
+				{
+					style: {
+						position: 'absolute',
+						width: STICKER_SIZE,
+						height: STICKER_SIZE,
+						borderRadius: CORNER_RADIUS,
+						borderWidth: 1,
+						borderColor: Color.accentMainAlert.toHex(),
+						backgroundColor: Color.accentMainAlert.toHex(REFUSAL_VEIL_OPACITY),
+						alignItems: 'center',
+						justifyContent: 'center',
+					},
+				},
+				IconView({
+					testId: `uploading-sticker-refusal-${this.props.id}`,
+					icon: Icon.SOLID_ALERT,
+					size: 28,
+					color: Color.baseWhiteFixed,
+					style: {
+						width: 28,
+						height: 28,
+					},
+				}),
+			);
+		}
+
+		/**
+		 * @return {boolean}
+		 */
+		#isRefused()
+		{
+			return this.state.uploadStatus === UploadStatus.error
+				&& Type.isStringFilled(this.props.refusalCode)
+			;
+		}
+
+		/**
+		 * @return {number}
+		 */
+		#getContentOpacity()
+		{
+			if (this.#isRefused())
+			{
+				// the veil above is what says the file is not in the pack; dimming it twice only hides the file
+				return 1;
+			}
+
+			return this.state.uploadStatus === UploadStatus.complete ? 1 : PENDING_OPACITY;
+		}
+
 		#renderUploadProcess()
 		{
-			if (this.state.uploadStatus === UploadStatus.complete)
+			if (this.state.uploadStatus === UploadStatus.complete || this.#isRefused())
 			{
 				return null;
 			}
@@ -141,13 +320,22 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/ui/grid/element/upload
 							},
 							size: 8,
 							color: Color.base2,
-							icon: this.state.uploadStatus === UploadStatus.progress
-								? Icon.CROSS
-								: Icon.REFRESH,
+							icon: this.#getStatusIcon(),
 						},
 					),
 				),
 			);
+		}
+
+		/**
+		 * An upload in flight is cancelled, a failed one is retried. A file refused for what it
+		 * is never reaches here - it wears the sign of a refusal instead of the ring.
+		 *
+		 * @return {Icon}
+		 */
+		#getStatusIcon()
+		{
+			return this.state.uploadStatus === UploadStatus.progress ? Icon.CROSS : Icon.REFRESH;
 		}
 
 		#getContainerStyle()
@@ -174,6 +362,14 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/ui/grid/element/upload
 
 			if (this.state.uploadStatus === UploadStatus.error)
 			{
+				// the tile only signs that the file was refused; the tap is where the reason is told
+				if (this.#isRefused())
+				{
+					this.props.onShowRefusal(this.props.id);
+
+					return;
+				}
+
 				this.setState(
 					{
 						uploadStatus: UploadStatus.progress,

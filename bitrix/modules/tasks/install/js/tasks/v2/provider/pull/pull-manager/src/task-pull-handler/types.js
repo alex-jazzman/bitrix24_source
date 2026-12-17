@@ -4,6 +4,7 @@ export type PushData = {
 	USER_ID: number,
 	TASK_ID: number,
 	FROM_AI?: boolean,
+	FROM_GROUP_ACTION?: boolean,
 	AFTER: TaskPush,
 	BEFORE: TaskPush,
 };
@@ -53,6 +54,7 @@ export type TaskPush = {
 	MARK: string,
 	TASK_CONTROL: boolean,
 	taskRequireResult: string,
+	taskChecklistAutonumbering?: 'Y' | 'N',
 	taskRequireDeadlineChangeReason: boolean,
 };
 

@@ -27,6 +27,7 @@ jn.define('feature-flag', (require, exports, module) => {
 		TASK_EMAIL: 'TaskEmailFeature',
 		SELF_DELETE_V2: 'SelfDeleteV2Feature',
 		BITRIX_ANSWERS_PERSISTENT_SCREEN: 'BitrixAnswersPersistentScreenFeature',
+		BANNER_SLOT: 'BannerSlotFeature',
 		UPLOAD_IDLE_WATCHDOG: 'UploadIdleWatchdogFeature',
 	};
 

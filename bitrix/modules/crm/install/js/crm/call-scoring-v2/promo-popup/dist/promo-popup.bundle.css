@@ -1,7 +1,7 @@
 .crm-tour-csv2-promo__layout {
 	overflow: hidden;
 	display: flex;
-	background: linear-gradient(106deg, #FEF8FE 3.92%, #FDF8FC 98.87%);
+	background: linear-gradient(106deg, var(--ui-color-raw-bg-fff, #FEF8FE) 3.92%, var(--ui-color-raw-bg-fff, #FDF8FC) 98.87%);
 	align-items: center;
 }
 
@@ -16,7 +16,7 @@
 .crm-tour-csv2-promo__title {
 	margin: 0 -40px var(--ui-space-inset-md2) 0;
 	padding: 0 0 0 4px;
-	color: #1d1e1f;
+	color: var(--ui-color-raw-text-111, #1d1e1f);
 	font-size: 32px;
 	font-weight: var(--ui-font-weight-semi-bold);
 	line-height: 1.1;
@@ -24,7 +24,7 @@
 }
 
 .crm-tour-csv2-promo__title-accent {
-	background: linear-gradient(255deg, #f96269 2.92%, #f046b7 25.99%, #9d48ff 49.07%, #3f68ff 76.77%, #0098ea 86%);
+	background: linear-gradient(255deg, var(--ui-color-raw-bg-f66, #f96269) 2.92%, var(--ui-color-raw-bg-f4b, #f046b7) 25.99%, var(--ui-color-raw-bg-94f, #9d48ff) 49.07%, var(--ui-color-raw-bg-36f, #3f68ff) 76.77%, var(--ui-color-raw-bg-09e, #0098ea) 86%);
 	-webkit-background-clip: text;
 	        background-clip: text;
 	color: transparent;
@@ -42,7 +42,7 @@
 	padding: 19px var(--ui-space-inset-lg);
 	margin: 0 -40px var(--ui-space-inset-md2) 0;
 	border-radius: 16px;
-	background: linear-gradient(90deg, #00a6ff 0%, #3f68ff 25%, #9d48ff 50%, #fc83d4 75%, #ff7438 100%);
+	background: linear-gradient(90deg, var(--ui-color-raw-bg-0af, #00a6ff) 0%, var(--ui-color-raw-bg-36f, #3f68ff) 25%, var(--ui-color-raw-bg-94f, #9d48ff) 50%, var(--ui-color-raw-bg-f8d, #fc83d4) 75%, var(--ui-color-raw-bg-f73, #ff7438) 100%);
 	box-shadow: 0 4px 5px rgba(0, 0, 0, 0.05);
 	box-sizing: border-box;
 }
@@ -58,7 +58,7 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--ui-space-inset-xs);
-	color: #fff;
+	color: var(--ui-color-raw-text-fff, #fff);
 }
 
 .crm-tour-csv2-promo__banner-title {

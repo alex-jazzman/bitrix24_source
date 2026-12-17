@@ -2,6 +2,7 @@
 type AssignMenuChange = {
 	labelId: number;
 	assigned: boolean;
+	messageIds: string[];
 };
 
 type AssignMenuOptions = {

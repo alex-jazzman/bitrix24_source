@@ -129,6 +129,28 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		return navigationToGetParameterMap[navigationItem] ?? im_v2_const.GetParameter.openChat;
 	};
 
+	function isConferenceWindow(targetWindow, code) {
+		const expectedUrl = new URL(im_v2_lib_utils.Utils.conference.getUrlByCode(code), window.location.href);
+		const actualUrl = new URL(targetWindow.location.href, window.location.href);
+		return targetWindow.name === im_v2_lib_utils.Utils.conference.getWindowNameByCode(code) && actualUrl.origin === expectedUrl.origin && actualUrl.pathname.replace(/\/$/, '') === expectedUrl.pathname.replace(/\/$/, '');
+	}
+	function openConferenceWindow(conferenceWindow, code, isReservation) {
+		const targetWindow = conferenceWindow;
+		if (targetWindow.closed) {
+			throw new Error('Closed conference window');
+		}
+		if (isConferenceWindow(targetWindow, code)) {
+			targetWindow.focus();
+			return;
+		}
+		const windowName = im_v2_lib_utils.Utils.conference.getWindowNameByCode(code);
+		if (targetWindow.location.href !== 'about:blank' || !isReservation && targetWindow.name !== windowName) {
+			throw new Error('Invalid conference window');
+		}
+		targetWindow.name = windowName;
+		targetWindow.location.replace(im_v2_lib_utils.Utils.conference.getUrlByCode(code));
+	}
+
 	// One source of the layout for every regular chat opened by this module: the epic of folders replaces
 	// it with the layout of the folder the user came from, and a second hardcoded constant would take them
 	// out of that folder.
@@ -313,10 +335,33 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			});
 			return Promise.resolve();
 		},
-		openConference(code = '') {
+		openConference(code = '', conferenceWindow, options) {
 			im_v2_lib_logger.Logger.warn('Slider: openConference', code);
 			if (!im_v2_lib_utils.Utils.conference.isValidCode(code)) {
 				return Promise.reject();
+			}
+			if (conferenceWindow) {
+				try {
+					if (conferenceWindow.closed) {
+						return Promise.reject();
+					}
+					if (isConferenceWindow(conferenceWindow, code)) {
+						conferenceWindow.focus();
+						return Promise.resolve();
+					}
+					if (conferenceWindow.location.href !== 'about:blank') {
+						return Promise.reject();
+					}
+					const windowName = im_v2_lib_utils.Utils.conference.getWindowNameByCode(code);
+					const targetWindow = window.open('', windowName) || conferenceWindow;
+					openConferenceWindow(targetWindow, code, targetWindow === conferenceWindow);
+					if (targetWindow !== conferenceWindow && (options?.windowOwned === true || options?.windowOwned === undefined && !conferenceWindow.name) && conferenceWindow.location.href === 'about:blank') {
+						conferenceWindow.close();
+					}
+					return Promise.resolve();
+				} catch {
+					return Promise.reject();
+				}
 			}
 			const url = im_v2_lib_utils.Utils.conference.getUrlByCode(code);
 			im_v2_lib_utils.Utils.browser.openLink(url, im_v2_lib_utils.Utils.conference.getWindowNameByCode(code));

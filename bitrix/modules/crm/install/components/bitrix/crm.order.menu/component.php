@@ -192,7 +192,10 @@ if ($arParams['TYPE'] === 'details')
 		'ICON' => 'btn-edit'
 	);
 
-	if (\Bitrix\Crm\Integration\DocumentGeneratorManager::getInstance()->isDocumentButtonAvailable())
+	if (\Bitrix\Crm\Integration\DocumentGeneratorManager::getInstance()->isDocumentButtonAvailableFor(
+		\Bitrix\Crm\Integration\DocumentGenerator\DataProvider\Order::class,
+		$arParams['ELEMENT_ID'],
+	))
 	{
 		$arResult['BUTTONS'][] = [
 			'CODE' => 'document',

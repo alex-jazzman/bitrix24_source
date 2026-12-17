@@ -77,4 +77,3 @@ $MESS["interface_form_add_btn_contact"] = "контакт";
 $MESS["interface_form_common"] = "Общие настройки";
 $MESS["interface_form_common_set"] = "Установить данные настройки по умолчанию";
 $MESS["interface_form_common_del"] = "Заменить все настройки пользователей данными настройками";
-?>

@@ -73,7 +73,7 @@
 	height: 295px;
 	padding-bottom: 1px;
 	border-radius: var(--ui-border-radius-sm);
-	background-color: #D0CBD74D;
+	background-color: var(--ui-color-raw-bg-dcd-a4, #D0CBD74D);
 	overflow: hidden;
 }
 

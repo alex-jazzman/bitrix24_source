@@ -15,7 +15,7 @@ export type RecentCallData = {
 	uuid?: string | null,
 }
 
-export type RecentCallStatus = 'local' | 'none' | 'remote';
+export type RecentCallStatus = 'local' | 'none' | 'remote' | 'otherDevice';
 
 export type RecentWidgetCallItem = {
 	backgroundColor: string,

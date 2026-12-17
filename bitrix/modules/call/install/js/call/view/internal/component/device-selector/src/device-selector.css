@@ -1,0 +1,297 @@
+:root {
+	--call-view__device-selector-device-text-line-height: 1.35;
+	--call-view__device-selector-device-text-letter-spacing: var(--call-view__letter-spacing);
+	--call-view__device-selector-switcher-backgroud-color-on: #24B547;
+	--call-view__device-selector-footer-devider-color: rgba(255, 255, 255, 0.2);
+	--call-view__device-selector-device-item-line-height: 1.35;
+	--call-view__device-selector-device-item-letter-spacing: var(--call-view__letter-spacing);
+	--call-view__device-selector-checkbox-backgroud-color: rgba(255, 255, 255, 0.16);
+	--call-view__device-selector-checkbox-border-color: rgba(255, 255, 255, 0.14);
+	--call-view__device-selector-checkbox-backgroud-color-on: #1CAE6A;
+	--call-view__device-selector-footer-item-label-text-line-height: 1.35;
+	--call-view__device-selector-footer-item-label-text-letter-spacing: var(--call-view__letter-spacing);
+	--call-view__device-selector-footer-item-action-text-line-height: 1.35;
+	--call-view__device-selector-footer-item-action-text-letter-spacing: var(--call-view__letter-spacing);
+	--call-view__device-selector-footer-item-action-border-color:  rgba(255, 255, 255, 0.2);
+}
+
+.call-view-device-selector-popup,
+.call-view-device-selector-popup .popup-window-angly--arrow {
+	background-color: var(--call-view__popup-backgroud-color);
+}
+
+.call-view-device-selector-popup .menu-popup-item-text {
+	color: var(--ui-color-palette-white-base);
+	background-color: var(--call-view__popup-backgroud-color);
+}
+
+.call-view-device-selector-popup .menu-popup-item:hover {
+	background-color: var(--call-view__popup-backgroud-color-hover);
+}
+
+.call-view-device-selector-popup .menu-popup-item:hover .menu-popup-item-text {
+	color: var(--ui-color-palette-white-base);
+	background-color: var(--call-view__popup-backgroud-color-hover);
+}
+
+/* region: device_selector */
+.bx-call-view-device-selector {
+	padding: 0;
+}
+
+.bx-call-view-device-selector-top {
+	display: flex;
+	flex-direction: row;
+}
+
+.call-view-device-selector-popup {
+	padding: 18px 24px 12px 24px;
+}
+
+.bx-call-view-device-selector-menu-container:not(:last-child) {
+	padding-right: 25px;
+	margin-right: 25px;
+}
+
+/* the block dims the switch and the quality slider; the device list stays live */
+.bx-call-view-device-selector-menu-container-blocked .bx-call-view-device-selector-device-switch,
+.bx-call-view-device-selector-menu-container-blocked .bx-call-view-device-selector-quality {
+	opacity: 0.5;
+	pointer-events: none;
+}
+
+.bx-call-view-device-selector-switch-wrapper {
+	display: flex;
+	flex-direction: row;
+	padding-bottom: 11px;
+	align-items: center;
+}
+
+.bx-call-view-device-selector-device-icon {
+	width: 28px;
+	height: 28px;
+	margin-right: 12px;
+	background-repeat: no-repeat;
+	background-position: center;
+	background-size: contain;
+	flex-shrink: 0;
+}
+
+.bx-call-view-device-selector-device-icon.microphone {
+	background-image: url('data:image/svg+xml,<svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M10.0669 7.22935C10.0669 5.05764 11.8274 3.29712 13.9992 3.29712C16.1709 3.29712 17.9314 5.05764 17.9314 7.22935V13.537C17.9314 15.7087 16.1709 17.4693 13.9992 17.4693C11.8274 17.4693 10.0669 15.7087 10.0669 13.537V7.22935ZM13.9992 4.69712C12.6006 4.69712 11.4669 5.83084 11.4669 7.22935V13.537C11.4669 14.9355 12.6006 16.0693 13.9992 16.0693C15.3977 16.0693 16.5314 14.9355 16.5314 13.537V7.22935C16.5314 5.83084 15.3977 4.69712 13.9992 4.69712ZM6.30078 13.6555C6.30078 13.2689 6.61418 12.9555 7.00078 12.9555C7.38738 12.9555 7.70078 13.2689 7.70078 13.6555C7.70078 17.1349 10.5214 19.9555 14.0008 19.9555C17.4802 19.9555 20.3008 17.1349 20.3008 13.6555C20.3008 13.2689 20.6142 12.9555 21.0008 12.9555C21.3874 12.9555 21.7008 13.2689 21.7008 13.6555C21.7008 17.6721 18.6254 20.9703 14.7008 21.3241V23.2933H16.8008C17.1874 23.2933 17.5008 23.6067 17.5008 23.9933C17.5008 24.3799 17.1874 24.6933 16.8008 24.6933H11.2008C10.8142 24.6933 10.5008 24.3799 10.5008 23.9933C10.5008 23.6067 10.8142 23.2933 11.2008 23.2933H13.3008V21.3241C9.37617 20.9703 6.30078 17.6721 6.30078 13.6555Z" fill="white"/></svg>');
+}
+
+.bx-call-view-device-selector-device-icon.microphone-off {
+	background-image: url('data:image/svg+xml,<svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M16.5209 13.5394V7.23462C16.5209 5.83765 15.3885 4.70518 13.9915 4.70518C12.5945 4.70518 11.462 5.83765 11.462 7.23462V8.7224L10.062 7.3224V7.23462C10.062 5.06445 11.8213 3.30518 13.9915 3.30518C16.1617 3.30518 17.9209 5.06445 17.9209 7.23462V13.5394C17.9209 14.0285 17.8316 14.4967 17.6683 14.9287L16.5105 13.7708C16.5174 13.6946 16.5209 13.6175 16.5209 13.5394Z" fill="%23FF5752"/><path fill-rule="evenodd" clip-rule="evenodd" d="M10.062 11.0523L6.50475 7.495C6.23139 7.22164 6.23139 6.77842 6.50475 6.50505C6.77812 6.23169 7.22133 6.23169 7.4947 6.50505L21.4947 20.5051C21.7681 20.7784 21.7681 21.2216 21.4947 21.495C21.2213 21.7684 20.7781 21.7684 20.5048 21.495L18.7431 19.7334C17.6678 20.5826 16.3116 21.178 14.6949 21.3134V23.293H16.7701C17.1567 23.293 17.4701 23.6064 17.4701 23.993C17.4701 24.3796 17.1567 24.693 16.7701 24.693H11.2201C10.8335 24.693 10.5201 24.3796 10.5201 23.993C10.5201 23.6064 10.8335 23.293 11.2201 23.293H13.2949V21.315C8.62677 20.9357 6.23251 16.7465 6.30023 13.6406C6.30865 13.2541 6.62881 12.9476 7.01532 12.9561C7.40182 12.9645 7.70832 13.2846 7.69989 13.6711C7.64192 16.3303 9.82498 19.9427 13.9869 19.9427C15.4963 19.9427 16.7552 19.4646 17.7415 18.7318L15.9541 16.9444C15.3766 17.278 14.7064 17.4689 13.9915 17.4689C11.8213 17.4689 10.062 15.7096 10.062 13.5394V11.0523ZM11.462 12.4523V13.5394C11.462 14.9364 12.5945 16.0689 13.9915 16.0689C14.3146 16.0689 14.6236 16.0083 14.9076 15.8979L11.462 12.4523Z" fill="%23FF5752"/><path d="M20.507 17.7674C21.3499 16.436 21.7579 14.9317 21.6942 13.6243C21.6753 13.2381 21.3471 12.9404 20.9609 12.9592C20.5748 12.978 20.277 13.3063 20.2958 13.6924C20.3423 14.6453 20.0659 15.7431 19.4899 16.7502L20.507 17.7674Z" fill="%23FF5752"/></svg>');
+}
+
+.bx-call-view-device-selector-device-icon.camera {
+	background-image: url('data:image/svg+xml,<svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M21.526 9.21667L18.9594 11.0133V9.33333C18.9594 8.05 17.9094 7 16.626 7H6.94271C5.65938 7.01167 4.60938 8.06167 4.60938 9.345V18.6433C4.60938 19.9267 5.65938 20.9767 6.94271 20.9767H16.626C17.9094 20.9767 18.9594 19.9267 18.9594 18.6433V16.9517L21.5144 18.76C22.8327 19.6933 24.641 18.76 24.641 17.1383V10.8383C24.641 9.22833 22.8327 8.295 21.5144 9.21667H21.526ZM17.5594 18.6433C17.5594 19.1567 17.1394 19.5767 16.626 19.5767H6.94271C6.42938 19.5767 6.00938 19.1567 6.00938 18.6433V9.345C6.00938 8.83167 6.42938 8.41167 6.94271 8.41167H16.626C17.1394 8.41167 17.5594 8.83167 17.5594 9.345V18.6433ZM23.2527 17.1383C23.2527 17.6167 22.716 17.885 22.331 17.6167L18.971 15.2483V12.7283L22.331 10.3717C22.716 10.1033 23.2527 10.3717 23.2527 10.85V17.15V17.1383Z" fill="white"/></svg>');
+}
+
+.bx-call-view-device-selector-device-icon.camera-off {
+	background-image: url('data:image/svg+xml,<svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M5.32325 5.53745L5.04257 5.25677C4.72365 4.93785 4.20656 4.93785 3.88763 5.25677C3.56871 5.5757 3.56871 6.09279 3.88763 6.41172L5.23757 7.76166C4.84961 8.17832 4.61228 8.73711 4.61228 9.35133V18.6504C4.61228 19.939 5.65695 20.9837 6.94562 20.9837H16.6303C17.146 20.9837 17.6227 20.8164 18.009 20.533L20.221 22.745C20.5399 23.064 21.057 23.064 21.3759 22.745C21.6725 22.4485 21.6933 21.9806 21.4383 21.66L5.38073 5.60242C5.35999 5.58169 5.34084 5.55999 5.32325 5.53745ZM6.39499 8.91907C6.30142 9.03809 6.24562 9.18819 6.24562 9.35133V18.6504C6.24562 19.037 6.55902 19.3504 6.94562 19.3504H16.6303C16.6904 19.3504 16.7488 19.3428 16.8045 19.3285L6.39499 8.91907Z" fill="%23FF5752"/><path fill-rule="evenodd" clip-rule="evenodd" d="M19.1043 17.3461L21.3874 18.9597C22.8557 19.9973 24.8834 18.9473 24.8834 17.1494V10.8478C24.8834 9.05271 22.8612 8.00208 21.3924 9.03409L18.9636 10.7406V9.35133C18.9636 8.06267 17.919 7.018 16.6303 7.018H8.7762L10.4095 8.65133H16.6303C17.0169 8.65133 17.3303 8.96474 17.3303 9.35133V15.5721L19.1043 17.3461ZM18.9718 12.7311L18.9718 15.2524L22.3301 17.6258C22.7165 17.8989 23.2501 17.6226 23.2501 17.1494V10.8478C23.2501 10.3754 22.7179 10.0989 22.3314 10.3705L18.9718 12.7311Z" fill="%23FF5752"/></svg>');
+}
+
+.bx-call-view-device-selector-device-icon.speaker {
+	background-image: url('data:image/svg+xml,<svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M15.9487 7.5362C15.9487 7.25474 15.6334 7.0884 15.4011 7.24735L10.3869 10.6785C10.2702 10.7583 10.1321 10.8009 9.99078 10.8008C8.99415 10.7996 8.15338 10.8 7.26296 10.8004C7.12736 10.8004 6.99061 10.8005 6.85198 10.8005C6.65833 10.8006 6.5016 10.9576 6.5016 11.1508L6.50156 16.8373C6.50156 17.0305 6.65829 17.1874 6.85193 17.1875C6.99042 17.1876 7.12704 17.1876 7.26252 17.1877C8.1531 17.1881 8.994 17.1884 9.99081 17.1873C10.13 17.1871 10.266 17.2285 10.3816 17.306L15.4037 20.6757C15.6362 20.8318 15.9487 20.6651 15.9487 20.3851V7.5362ZM14.6105 6.09196C15.7719 5.29721 17.3487 6.12888 17.3487 7.5362V20.3851C17.3487 21.7852 15.7863 22.6184 14.6237 21.8383L9.77883 18.5875C8.8727 18.5884 8.08814 18.588 7.26177 18.5877C7.12634 18.5876 6.98979 18.5876 6.8514 18.5875C5.88524 18.5872 5.10156 17.8039 5.10156 16.8373L5.1016 11.1508C5.10161 10.1841 5.88528 9.40092 6.85143 9.40054C6.98997 9.40049 7.12667 9.40043 7.26225 9.40037C8.08737 9.40001 8.87086 9.39968 9.77535 9.40055L14.6105 6.09196Z" fill="white"/><path fill-rule="evenodd" clip-rule="evenodd" d="M20.8132 7.19249C21.0599 6.89478 21.5011 6.85337 21.7988 7.10001C23.9761 8.90374 25.2329 11.3816 25.2329 14.0003C25.2329 16.619 23.9761 19.0968 21.7989 20.9006C21.5012 21.1473 21.0599 21.1059 20.8132 20.8082C20.5666 20.5105 20.608 20.0692 20.9057 19.8226C22.8013 18.252 23.8329 16.1535 23.8329 14.0003C23.8329 11.8471 22.8013 9.7485 20.9057 8.17811C20.608 7.93147 20.5666 7.49019 20.8132 7.19249Z" fill="white"/><path fill-rule="evenodd" clip-rule="evenodd" d="M18.8867 9.70081C19.1333 9.4031 19.5746 9.3617 19.8723 9.60833C21.2466 10.7469 22.0522 12.3225 22.0522 14.0004C22.0522 15.6784 21.2466 17.2539 19.8723 18.3925C19.5746 18.6392 19.1333 18.5978 18.8867 18.3001C18.64 18.0024 18.6814 17.5611 18.9791 17.3144C20.0718 16.4091 20.6522 15.2128 20.6522 14.0004C20.6522 12.788 20.0718 11.5916 18.9791 10.6864C18.6814 10.4398 18.64 9.99852 18.8867 9.70081Z" fill="white"/></svg>');
+}
+
+.bx-call-view-device-selector-device-icon.speaker-off {
+	background-image: url('data:image/svg+xml,<svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M15.2745 6.04541C16.5134 5.19767 18.1953 6.08479 18.1953 7.58593V20.4348C18.1953 21.9282 16.5287 22.817 15.2886 21.9849L10.4733 18.7539C9.58324 18.7547 8.8092 18.7544 7.99482 18.7541L7.5813 18.7539C6.55076 18.7535 5.71484 17.9181 5.71484 16.887L5.71488 11.2005C5.71489 10.1694 6.55081 9.33401 7.58133 9.3336L7.99236 9.33343C8.80639 9.33308 9.57998 9.33275 10.4693 9.33357L15.2745 6.04541ZM16.562 7.58593C16.562 7.39829 16.3518 7.2874 16.1969 7.39336L11.1827 10.8245C11.0466 10.9176 10.8855 10.9674 10.7206 10.9672C9.72408 10.966 8.88344 10.9664 7.99303 10.9668L7.58197 10.9669C7.4527 10.967 7.34822 11.0718 7.34822 11.2005L7.34818 16.887C7.34818 17.0157 7.45266 17.1205 7.58192 17.1206L7.99378 17.1207C8.88349 17.1211 9.72479 17.1215 10.7206 17.1204C10.883 17.1202 11.0417 17.1684 11.1766 17.2589L16.1987 20.6286C16.3537 20.7326 16.562 20.6215 16.562 20.4348V7.58593Z" fill="%23F2473D"/><path d="M25.5387 11.1392C25.8576 11.4581 25.8576 11.9752 25.5387 12.2941L23.7828 14.05L25.5387 15.8058C25.8576 16.1248 25.8576 16.6419 25.5387 16.9608C25.2197 17.2797 24.7027 17.2797 24.3837 16.9608L22.6279 15.2049L20.872 16.9608C20.5531 17.2797 20.036 17.2797 19.7171 16.9608C19.3981 16.6419 19.3981 16.1248 19.7171 15.8058L21.4729 14.05L19.7171 12.2941C19.3981 11.9752 19.3981 11.4581 19.7171 11.1392C20.036 10.8203 20.5531 10.8203 20.872 11.1392L22.6279 12.895L24.3837 11.1392C24.7027 10.8203 25.2197 10.8203 25.5387 11.1392Z" fill="%23F2473D"/></svg>');
+}
+
+.bx-call-view-device-selector-device-text {
+	font-size: var(--ui-font-size-md);
+	font-family: var(--ui-font-family-primary, var(--ui-font-family-helvetica));
+	color: var(--ui-color-palette-white-base);
+	font-style: normal;
+	font-weight: var(--ui-font-weight-medium, 500);
+	line-height: var(--call-view__device-selector-device-text-line-height);
+	letter-spacing: var(--call-view__device-selector-device-text-letter-spacing);
+}
+
+.bx-call-view-device-selector-device-switch {
+	margin-left: 18px;
+	display: flex;
+	flex-grow: 1;
+	justify-content: flex-end;
+}
+
+.bx-call-view-device-selector-device-switch .ui-switcher-enabled,
+.bx-call-view-device-selector-device-switch .ui-switcher-disabled{
+	display: none;
+}
+
+.bx-call-view-device-selector-device-switch .ui-switcher .ui-switcher-cursor{
+	width: 10px;
+	height: 10px;
+	transform: translate(14px, -50%);
+}
+
+.bx-call-view-device-selector-device-switch .ui-switcher {
+	width: 27px;
+	height: 14px;
+	background-color: var(--call-view__device-selector-switcher-backgroud-color-on);
+}
+
+.bx-call-view-device-selector-device-switch .ui-switcher.ui-switcher-off .ui-switcher-cursor{
+	transform: translate(2px, -50%);
+}
+
+.bx-call-view-device-selector-device-switch .ui-switcher.ui-switcher-off{
+	background-color: var(--ui-color-palette-gray-35);
+}
+
+.bx-call-view-device-selector-device-switch .ui-switcher:focus-visible {
+	outline: 2px solid var(--ui-color-palette-white-base);
+	outline-offset: 2px;
+}
+
+.bx-call-view-device-selector-menu-item {
+	/* reset native <button>: the item is a <button> for a11y, but stays a full-width row */
+	appearance: none;
+	padding: 0;
+	background: none;
+	border: none;
+	font: inherit;
+	color: inherit;
+	width: 100%;
+	text-align: left;
+	display: flex;
+	flex-direction: row;
+	cursor: pointer;
+	align-items: center;
+	margin: 9px 0;
+}
+
+.bx-call-view-device-selector-menu-item:focus-visible {
+	outline: 2px solid var(--ui-color-palette-white-base);
+	outline-offset: 2px;
+}
+
+.bx-call-view-device-selector-menu-item-icon {
+	width: 24px;
+	height: 24px;
+	background-repeat: no-repeat;
+	background-position: center;
+	margin-right: 16px;
+}
+
+.bx-call-view-device-selector-menu-item-icon.selected {
+	background-image: url('data:image/svg+xml,<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M17.6466 8.07702C17.8804 8.31183 17.8796 8.69173 17.6448 8.92555L10.6152 15.9255C10.3811 16.1587 10.0026 16.1587 9.76846 15.9255L6.57702 12.7475C6.34221 12.5137 6.34141 12.1338 6.57524 11.899C6.80906 11.6641 7.18896 11.6633 7.42376 11.8972L10.1918 14.6536L16.7981 8.07523C17.0329 7.84141 17.4128 7.84221 17.6466 8.07702Z" fill="white"/></svg>');
+}
+
+.bx-call-view-device-selector-menu-item-text {
+	font-size: var(--ui-font-size-md);
+	font-family: var(--ui-font-family-primary, var(--ui-font-family-helvetica));
+	color: var(--ui-color-palette-white-base);
+	text-align: left;
+	font-style: normal;
+	font-weight: var(--ui-font-weight-normal, 400);
+	line-height: var(--call-view__device-selector-device-item-line-height);
+	letter-spacing: var(--call-view__device-selector-device-item-letter-spacing);
+}
+
+.bx-call-view-device-selector-bottom {
+	display: flex;
+	border-top: 1px solid var(--call-view__device-selector-footer-devider-color);
+	margin-top: 3px;
+	padding-top: 19px;
+}
+
+.bx-call-view-device-selector-bottom-item {
+	display: flex;
+	margin-right: 8px;
+	position: relative;
+}
+
+.bx-call-view-device-selector-bottom-item-checkbox {
+	background: var(--call-view__device-selector-checkbox-backgroud-color);
+	border-radius: 3px;
+	border: 1px solid var(--call-view__device-selector-checkbox-border-color);
+	margin: auto 0;
+	cursor: pointer;
+	height: 12px;
+	width: 12px;
+	appearance: none;
+}
+
+.bx-call-view-device-selector-bottom-item-checkbox:focus-visible {
+	outline: 2px solid var(--ui-color-palette-white-base);
+	outline-offset: 2px;
+}
+
+.bx-call-view-device-selector-bottom-item-checkbox-checked{
+	background-image: url('data:image/svg+xml,<svg width="8" height="6" viewBox="0 0 8 6" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M7.52593 0.616976C7.66914 0.760796 7.66865 0.993484 7.52483 1.1367L3.25618 5.38737C3.11279 5.53016 2.88095 5.53016 2.73756 5.38737L0.799591 3.45752C0.655772 3.31431 0.655283 3.08162 0.7985 2.9378C0.941716 2.79398 1.1744 2.79349 1.31822 2.93671L2.99687 4.60833L7.00621 0.61588C7.15003 0.472665 7.38271 0.473156 7.52593 0.616976Z" fill="white"/></svg>');
+	background-repeat: no-repeat;
+	background-position: center;
+	background-size: 8px 6px;
+	position: absolute;
+	border-radius: 3px;
+	top: 4px;
+	left: 0;
+	height: 12px;
+	width: 12px;
+	user-select: none;
+	background-color: var(--call-view__device-selector-checkbox-backgroud-color-on);
+	pointer-events: none;
+}
+
+.bx-call-view-device-selector-bottom-item-checkbox:not(:checked) + .bx-call-view-device-selector-bottom-item-checkbox-checked {
+	display: none;
+}
+
+.bx-call-view-device-selector-bottom-item-label {
+	font-size: var(--ui-font-size-md);
+	font-family: var(--ui-font-family-primary, var(--ui-font-family-helvetica));
+	color: var(--ui-color-palette-white-base);
+	font-style: normal;
+	font-weight: var(--ui-font-weight-normal, 400);
+	line-height: var(--call-view__device-selector-footer-item-label-text-line-height);
+	margin: 0 0 0 4px;
+	cursor: pointer;
+	letter-spacing: var(--call-view__device-selector-footer-item-label-text-letter-spacing);
+}
+
+.bx-call-view-device-selector-bottom-item-action {
+	/* reset native <button>: only the dashed underline below stays visible */
+	appearance: none;
+	padding: 0;
+	background: none;
+	border: none;
+	text-align: left;
+	font-size: var(--ui-font-size-md);
+	font-family: var(--ui-font-family-primary, var(--ui-font-family-helvetica));
+	border-bottom: 1px dashed var(--call-view__device-selector-footer-item-action-border-color);
+	margin: 0;
+	cursor: pointer;
+	color: var(--ui-color-palette-white-base);
+	font-style: normal;
+	font-weight: var(--ui-font-weight-normal, 400);
+	line-height: var(--call-view__device-selector-footer-item-action-text-line-height);
+	letter-spacing: var(--call-view__device-selector-footer-item-action-text-letter-spacing);
+}
+
+.bx-call-view-device-selector-bottom-item-action:focus-visible {
+	outline: 2px solid var(--ui-color-palette-white-base);
+	outline-offset: 2px;
+}
+
+.bx-call-view-device-selector-bottom-item:not(:first-child) {
+	margin-left: 21px;
+}
+
+/* endregion */
+
+.call-view-device-selector-popup {
+	top: unset !important;
+	bottom: 96px;
+	left: 23px !important;
+}
+
+.bx-call-view-device-selector-menu-container {
+	position: relative;
+	padding-bottom: 20px;
+	min-width: 200px;
+}

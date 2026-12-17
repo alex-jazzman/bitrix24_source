@@ -1,0 +1,113 @@
+.mail-label-color-select {
+	display: flex;
+	flex-direction: column;
+}
+
+.mail-label-color-select__label {
+	margin-bottom: var(--ui-space-stack-2xs2, 6px);
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-sm, 13px);
+	line-height: var(--ui-font-line-height-2xs);
+}
+
+/* Geometry follows the input fields of the same form, which the design system draws from its own tokens. */
+.mail-label-color-select__trigger {
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs, 8px);
+	width: 100%;
+	min-height: 38px;
+	margin: 0;
+	padding: 0 var(--ui-space-inline-sm, 12px);
+	border: 1px solid var(--ui-color-base-5);
+	border-radius: var(--ui-border-radius-sm, 8px);
+	background: var(--ui-color-bg-content-primary);
+	color: var(--ui-color-base-1);
+	font-family: inherit;
+	font-size: var(--ui-font-size-lg, 15px);
+	line-height: var(--ui-font-line-height-sm);
+	text-align: left;
+	cursor: pointer;
+	transition: border-color 200ms ease;
+}
+
+.mail-label-color-select__trigger:hover,
+.mail-label-color-select__trigger[aria-expanded="true"] {
+	border-color: var(--ui-color-accent-main-link);
+}
+
+.mail-label-color-select__value {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.mail-label-color-select__swatch {
+	flex-shrink: 0;
+	width: 16px;
+	height: 16px;
+	border-radius: var(--ui-border-radius-circle, 50%);
+	/* Keeps a light sample apart from the light field it sits on. */
+	box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+
+/* The palette is a field of colors, four to a row: the eye picks a color by position, not by reading a list. */
+.mail-label-color-palette {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	gap: var(--ui-space-inline-xs, 8px);
+	padding: var(--ui-space-inset-xs, 8px);
+}
+
+.mail-label-color-palette__item {
+	box-sizing: border-box;
+	width: 36px;
+	height: 36px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--ui-border-radius-circle, 50%);
+	background: none;
+	cursor: pointer;
+	/* The ring of the selection lives outside the color, so the color itself stays the full circle. */
+	box-shadow: inset 0 0 0 2px transparent;
+	transition: box-shadow 150ms ease;
+}
+
+.mail-label-color-palette__item::before {
+	content: "";
+	display: block;
+	width: 24px;
+	height: 24px;
+	margin: auto;
+	border-radius: var(--ui-border-radius-circle, 50%);
+	background: var(--mail-label-swatch, var(--ui-color-base-3));
+	/* Keeps a light sample apart from the light surface of the popup. */
+	box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+
+.mail-label-color-palette__item:hover {
+	box-shadow: inset 0 0 0 2px var(--ui-color-base-6);
+}
+
+.mail-label-color-palette__item.--selected {
+	box-shadow: inset 0 0 0 2px var(--ui-color-accent-main-primary);
+}
+
+.mail-label-color-palette__item:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset, 2px);
+}
+
+.mail-label-color-select__arrow {
+	flex-shrink: 0;
+	width: 7px;
+	height: 7px;
+	margin-bottom: 3px;
+	border-right: 1.5px solid var(--ui-color-base-3);
+	border-bottom: 1.5px solid var(--ui-color-base-3);
+	transform: rotate(45deg);
+}

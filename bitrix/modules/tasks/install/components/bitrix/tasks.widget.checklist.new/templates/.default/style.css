@@ -1,3 +1,15 @@
+:root {
+	--tasks-checklist-light-base-1: var(--ui-color-base-1, #333333);
+	--tasks-checklist-light-base-2: var(--ui-color-base-2, #525c69);
+	--tasks-checklist-light-accent-soft-element-orange: var(--ui-color-accent-soft-element-orange, #a56300);
+	--tasks-checklist-light-accent-main-alert: var(--ui-color-accent-main-alert, #ff5752);
+	--tasks-checklist-important-gradient: radial-gradient(
+		100.66% 100.66% at 50% 100.66%,
+		var(--tasks-checklist-light-accent-soft-element-orange) 0%,
+		var(--tasks-checklist-light-accent-main-alert) 67.91%
+	);
+}
+
 .tasks-checklist-zone-noselect * {
 	-webkit-touch-callout: none; /* iOS Safari */
 	-webkit-user-select: none; /* Safari */
@@ -516,6 +528,7 @@
 }
 
 .tasks-checklist-item-important {
+	--tasks-checklist-important-paint: var(--tasks-checklist-important-gradient);
 	width: 17px;
 	height: 17px;
 	min-width: 17px;
@@ -528,7 +541,12 @@
 	display: inline-block;
 	line-height: 22px;
 	vertical-align: top;
-	background: no-repeat center url(images/important.svg);
+	background: none;
+}
+
+.tasks-checklist-item-important-icon {
+	position: absolute;
+	inset: 0;
 }
 
 .tasks-checklist-item-important:focus-visible {
@@ -733,6 +751,19 @@
 }
 
 .tasks-checklist-item-flag-sub-checklist-progress .ui-progressround-track { margin: 0; }
+
+.tasks-checklist-item-inner:not(.tasks-checklist-item-new):not(.tasks-checklist-item-solved)
+> .tasks-checklist-item-flag-block:not(.tasks-checklist-item-group-editor-expand *)
+.tasks-checklist-item-flag-sub-checklist-progress {
+	box-shadow: none;
+}
+
+.tasks-checklist-item-inner:not(.tasks-checklist-item-new):not(.tasks-checklist-item-solved)
+> .tasks-checklist-item-flag-block:not(.tasks-checklist-item-group-editor-expand *)
+.tasks-checklist-item-flag-sub-checklist-progress .ui-progressround-track-bar-bg {
+	stroke: var(--tasks-checklist-light-base-2);
+	stroke-width: 1.5px;
+}
 
 /*endregion*/
 
@@ -1229,7 +1260,7 @@
 	padding: 0;
 	border: 0;
 	background: none;
-	color: #858c96;
+	color: var(--tasks-checklist-light-base-2);
 	font: inherit;
 	box-sizing: border-box;
 	cursor: pointer;
@@ -1253,13 +1284,14 @@
 
 .tasks-checklist-item-editor-panel-text {
 	order: 2;
-	color: #858c96;
+	color: var(--tasks-checklist-light-base-2);
 	font: 13px/18px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	vertical-align: middle;
 }
 
 .tasks-checklist-item-editor-panel-icon {
 	display: inline-block;
+	flex-shrink: 0;
 	height: 20px;
 	-webkit-box-ordinal-group: 2;
 	-ms-flex-order: 1;
@@ -1276,13 +1308,21 @@
 }
 
 .tasks-checklist-item-editor-panel-btn-important .tasks-checklist-item-editor-panel-icon {
-	background: no-repeat center url(images/important_not.svg);
-	width: 13px;
+	--tasks-checklist-important-paint: var(--tasks-checklist-light-base-1);
+	width: 20px;
 }
 
 .tasks-checklist-item-editor-panel-btn-important-selected .tasks-checklist-item-editor-panel-icon {
-	background: no-repeat center url(images/important.svg);
-	width: 13px;
+	--tasks-checklist-important-paint: var(--tasks-checklist-important-gradient);
+}
+
+@media (forced-colors: active) {
+	.tasks-checklist-item-editor-panel-btn-important .tasks-checklist-item-editor-panel-icon,
+	.tasks-checklist-item-editor-panel-btn-important-selected .tasks-checklist-item-editor-panel-icon,
+	.tasks-checklist-item-important-icon {
+		--tasks-checklist-important-paint: ButtonText;
+		forced-color-adjust: none;
+	}
 }
 
 .tasks-checklist-item-editor-panel-btn-checklist .tasks-checklist-item-editor-panel-icon {

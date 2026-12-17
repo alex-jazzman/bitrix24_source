@@ -3,6 +3,7 @@
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) die();
 
 use Bitrix\Main\Web\Uri;
+use Bitrix\Crm\Service\Router\Page\Tax\TaxUrlProvider;
 
 if (!CModule::IncludeModule('crm'))
 {
@@ -25,12 +26,25 @@ if (!$arResult['CAN_EDIT'])
 	return;
 }
 
+$arParams = TaxUrlProvider::withDefaults($arParams, 'TAX');
 $arParams['PATH_TO_TAX_LIST'] = CrmCheckPath('PATH_TO_TAX_LIST', $arParams['PATH_TO_TAX_LIST'], '');
 $arParams['PATH_TO_TAX_SHOW'] = CrmCheckPath('PATH_TO_TAX_SHOW', $arParams['PATH_TO_TAX_SHOW'], '?tax_id=#tax_id#&show');
 $arParams['PATH_TO_TAX_ADD'] = CrmCheckPath('PATH_TO_TAX_ADD', $arParams['PATH_TO_TAX_ADD'], '?add');
 $arParams['PATH_TO_TAX_EDIT'] = CrmCheckPath('PATH_TO_TAX_EDIT', $arParams['PATH_TO_TAX_EDIT'], '?tax_id=#tax_id#&edit');
 
 $isSettingsHub = ($arParams['IS_SETTINGS_HUB'] ?? false) === true;
+$useSliderNavigation = $isSettingsHub || ($arParams['USE_SLIDER_NAVIGATION'] ?? false) === true;
+$request = \Bitrix\Main\Context::getCurrent()->getRequest();
+$sliderQueryParameters = [];
+if (
+	$useSliderNavigation
+	&& $request->getQuery('IFRAME') === 'Y'
+	&& $request->getQuery('IFRAME_TYPE') === 'SIDE_SLIDER'
+)
+{
+	$sliderQueryParameters = ['IFRAME' => 'Y', 'IFRAME_TYPE' => 'SIDE_SLIDER'];
+}
+$sliderTaxListUrl = (string)(new Uri($arParams['PATH_TO_TAX_LIST']))->addParams($sliderQueryParameters);
 
 $arResult['GRID_ID'] = 'CRM_TAX_LIST';
 $arResult['FORM_ID'] = isset($arParams['FORM_ID']) ? $arParams['FORM_ID'] : '';
@@ -101,7 +115,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && check_bitrix_sessid() && isset($_PO
 
 	if(!isset($_POST['AJAX_CALL']))
 	{
-		LocalRedirect($isSettingsHub ? $arParams['PATH_TO_TAX_LIST'] : $APPLICATION->GetCurPage());
+		LocalRedirect($useSliderNavigation ? $sliderTaxListUrl : $APPLICATION->GetCurPage());
 	}
 }
 elseif ($_SERVER['REQUEST_METHOD'] == 'GET' && check_bitrix_sessid() && isset($_GET['action_'.$arResult['GRID_ID']]))
@@ -128,9 +142,9 @@ elseif ($_SERVER['REQUEST_METHOD'] == 'GET' && check_bitrix_sessid() && isset($_
 
 	if (!isset($_GET['AJAX_CALL']))
 	{
-		if ($isSettingsHub)
+		if ($useSliderNavigation)
 		{
-			LocalRedirect($arParams['PATH_TO_TAX_LIST']);
+			LocalRedirect($sliderTaxListUrl);
 		}
 		else
 		{
@@ -189,7 +203,10 @@ foreach($allTaxies as $k => $v)
 		(string)(new Uri(CComponentEngine::MakePathFromTemplate(
 				$arParams['PATH_TO_TAX_LIST'],
 				array('tax_id' => $k)
-			)))->addParams(array('action_'.$arResult['GRID_ID'] => 'delete', 'ID' => $k, 'sessid' => bitrix_sessid()));
+		)))->addParams(array_merge(
+			array('action_'.$arResult['GRID_ID'] => 'delete', 'ID' => $k, 'sessid' => bitrix_sessid()),
+			$sliderQueryParameters
+		));
 
 	$rateNum = 0;
 	$dbRes = CSaleTaxRate::GetList(array(), array("TAX_ID" => $tax['ID']));
@@ -198,17 +215,8 @@ foreach($allTaxies as $k => $v)
 
 	if ($rateNum > 0)
 	{
-		if ($isSettingsHub)
-		{
-			$rateNumShow = '<a data-testid="crm-config-tax-list-rates-link-' . (int)$tax['ID'] . '"'
-				. ' data-slider-ignore-autobinding="true" target="_self" href="'
-				. htmlspecialcharsbx($tax['PATH_TO_TAX_SHOW_RATES']) . '">' . $rateNum . '</a>'
-			;
-		}
-		else
-		{
-			$rateNumShow = "<a href=\"".$tax['PATH_TO_TAX_SHOW_RATES']."\">".$rateNum."</a>";
-		}
+		$rateNumShow = '<a data-testid="crm-config-tax-list-rates-link-' . (int)$tax['ID'] . '" href="'
+			. htmlspecialcharsbx($tax['PATH_TO_TAX_SHOW_RATES']) . '">' . $rateNum . '</a>';
 	}
 	else
 		$rateNumShow = "0";

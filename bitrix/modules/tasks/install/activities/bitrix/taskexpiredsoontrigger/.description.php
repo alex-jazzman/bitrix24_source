@@ -64,5 +64,6 @@ $arActivityDescription =
 		])
 		->setIcon(Outline::ALARM->name)
 		->setColorIndex(ActivityColorIndex::BLUE->value)
+		->set('TEST_RUN_DOCUMENT', Task::getTestRunDeclaration())
 		->toArray()
 ;

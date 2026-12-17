@@ -16,6 +16,12 @@ const NODE_SETTINGS_SAVING_EVENT = 'Bizproc.NodeSettings:nodeSettingsSaving';
 
 const SETTINGS_BOX_SELECTOR = '.node-settings-edit-box';
 const SETTINGS_CAPTION_SELECTOR = '.node-settings-edit-caption';
+// A hint node may precede the cell inside the row, so the control is looked up in the cell only.
+const FIELDS_CELL_SELECTOR = '.field-row';
+const FIELDS_CELL_FALLBACK_SELECTOR = 'td:last-child';
+const FOCUSABLE_SELECTOR = 'select, textarea, button, input:not([type="hidden"]), [tabindex]:not([tabindex="-1"])';
+// The fields framework draws the tracked fields as a widget of several controls and names it with a group.
+const FIELDS_GROUP_SELECTOR = '[role="group"]';
 
 // No form carries this id, and an unmatched form attribute leaves the element without a form owner.
 const DETACHED_FORM_ID = 'crm-trigger-reaction-mode-detached';
@@ -54,17 +60,20 @@ type ReactionModeOption = {
  * visibility of the tracked fields block and the client-side check for an empty selection.
  *
  * The select stays the value holder and is only hidden once the radio is rendered: a failed switcher
- * leaves the user with a working control and does not lose the mode on save.
+ * leaves the user with a working control and does not lose the mode on save. Radios drawn by the fields
+ * framework need no switcher: only the behaviour that depends on the mode is applied to them.
  */
 export class ReactionModeControl
 {
-	#select: HTMLSelectElement = null;
+	#modeField: HTMLSelectElement | RadioNodeList | HTMLInputElement = null;
+	#select: ?HTMLSelectElement = null;
+	#modeEventTarget: ?HTMLElement = null;
 	#fieldsRow: ?HTMLElement = null;
-	#fieldsControl: ?HTMLElement = null;
 	#requiredErrorMessage: string = '';
 	#radioButtonExtension: ?Promise<RadioButtonExports> = null;
 	#switcher: ?HTMLElement = null;
 	#fieldsError: ?HTMLElement = null;
+	#invalidFieldsNode: ?HTMLElement = null;
 	#options: ReactionModeOption[] = [];
 	#isDestroyed: boolean = false;
 	#onModeChangeHandler: Function = null;
@@ -77,24 +86,27 @@ export class ReactionModeControl
 		radioButtonExtension: Promise<RadioButtonExports>,
 	): ?ReactionModeControl
 	{
-		const select = form?.querySelector(`[name="${REACTION_MODE_FIELD_NAME}"]`) ?? null;
+		const modeField = form?.elements?.namedItem(REACTION_MODE_FIELD_NAME) ?? null;
 
-		return select
-			? new ReactionModeControl(form, select, activityFields?.[FIELDS_FIELD_NAME], radioButtonExtension)
+		return modeField
+			? new ReactionModeControl(form, modeField, activityFields?.[FIELDS_FIELD_NAME], radioButtonExtension)
 			: null;
 	}
 
 	constructor(
 		form: HTMLFormElement,
-		select: HTMLSelectElement,
+		modeField: HTMLSelectElement | RadioNodeList | HTMLInputElement,
 		fieldsField: ?ActivityField,
 		radioButtonExtension: Promise<RadioButtonExports>,
 	)
 	{
-		this.#select = select;
+		this.#modeField = modeField;
+		this.#select = modeField instanceof HTMLSelectElement ? modeField : null;
+		// The select hears the change the switcher writes into it, which does not bubble; the change of
+		// a radio of the framework bubbles, so the form listens for it.
+		this.#modeEventTarget = this.#select ?? form;
 		// Rows are addressed inside the own form only: several settings panels may share row ids.
 		this.#fieldsRow = form.querySelector(`[id="${FIELDS_ROW_ID}"]`);
-		this.#fieldsControl = this.#fieldsRow?.querySelector('select, input, textarea') ?? null;
 		this.#requiredErrorMessage = fieldsField?.property?.Settings?.requiredErrorMessage ?? '';
 		this.#radioButtonExtension = radioButtonExtension;
 		this.#onModeChangeHandler = this.#onModeChange.bind(this);
@@ -136,9 +148,23 @@ export class ReactionModeControl
 		}
 
 		this.#fieldsError = null;
+		this.#invalidFieldsNode = null;
+		this.#modeField = null;
 		this.#select = null;
+		this.#modeEventTarget = null;
 		this.#fieldsRow = null;
-		this.#fieldsControl = null;
+	}
+
+	/**
+	 * The fields block may be redrawn with a new control while the required error is on screen: the error
+	 * still holds for the empty value, so the new control is marked with it.
+	 */
+	refreshFieldsError(): void
+	{
+		if (this.#fieldsError)
+		{
+			this.#markFieldsControlInvalid();
+		}
 	}
 
 	/**
@@ -149,25 +175,76 @@ export class ReactionModeControl
 	{
 		Dom.attr(this.#select, 'data-testid', SELECT_TEST_ID);
 		Dom.attr(this.#fieldsRow, 'data-testid', FIELDS_ROW_TEST_ID);
-		Dom.attr(this.#fieldsControl, 'data-testid', FIELDS_CONTROL_TEST_ID);
+		Dom.attr(this.#getFieldsControl(), 'data-testid', FIELDS_CONTROL_TEST_ID);
+	}
+
+	/**
+	 * Looked up on every call: the fields block may be redrawn and replace its control.
+	 */
+	#getFieldsControl(): ?HTMLElement
+	{
+		return this.#getFieldsCell()?.querySelector(FOCUSABLE_SELECTOR) ?? null;
+	}
+
+	#getFieldsCell(): ?HTMLElement
+	{
+		return this.#fieldsRow?.querySelector(FIELDS_CELL_SELECTOR)
+			?? this.#fieldsRow?.querySelector(FIELDS_CELL_FALLBACK_SELECTOR);
+	}
+
+	/**
+	 * The node the required error is put on: the group the framework names the field with, otherwise the
+	 * single control of the server render. A control inside the group may be hidden or out of the Tab order.
+	 */
+	#getFieldsErrorNode(): ?HTMLElement
+	{
+		return this.#getFieldsCell()?.querySelector(FIELDS_GROUP_SELECTOR) ?? this.#getFieldsControl();
+	}
+
+	#isFieldsGroup(node: ?HTMLElement): boolean
+	{
+		return Boolean(node?.matches(FIELDS_GROUP_SELECTOR));
+	}
+
+	/**
+	 * A group takes no focus of its own, so its first control the user can reach with Tab and see is focused.
+	 */
+	#focusInvalidFields(): void
+	{
+		const node = this.#invalidFieldsNode;
+		const target = this.#isFieldsGroup(node)
+			? [...node.querySelectorAll(FOCUSABLE_SELECTOR)].find((control) => this.#isTabbable(control))
+			: node;
+
+		target?.focus();
+	}
+
+	#isTabbable(control: HTMLElement): boolean
+	{
+		return control.tabIndex >= 0 && !control.disabled && control.getClientRects().length > 0;
 	}
 
 	#bindEvents(): void
 	{
-		Event.bind(this.#select, 'change', this.#onModeChangeHandler);
-		Event.bind(this.#fieldsControl, 'change', this.#onFieldsChangeHandler);
+		Event.bind(this.#modeEventTarget, 'change', this.#onModeChangeHandler);
+		Event.bind(this.#fieldsRow, 'change', this.#onFieldsChangeHandler);
 		Event.EventEmitter.subscribe(NODE_SETTINGS_SAVING_EVENT, this.#onSettingsSavingHandler);
 	}
 
 	#unbindEvents(): void
 	{
-		Event.unbind(this.#select, 'change', this.#onModeChangeHandler);
-		Event.unbind(this.#fieldsControl, 'change', this.#onFieldsChangeHandler);
+		Event.unbind(this.#modeEventTarget, 'change', this.#onModeChangeHandler);
+		Event.unbind(this.#fieldsRow, 'change', this.#onFieldsChangeHandler);
 		Event.EventEmitter.unsubscribe(NODE_SETTINGS_SAVING_EVENT, this.#onSettingsSavingHandler);
 	}
 
 	async #renderSwitcher(): Promise<void>
 	{
+		if (!this.#select)
+		{
+			return;
+		}
+
 		const { RadioButton } = await this.#radioButtonExtension;
 		if (this.#isDestroyed || !Type.isFunction(RadioButton))
 		{
@@ -290,7 +367,7 @@ export class ReactionModeControl
 
 	#getMode(): string
 	{
-		return this.#select?.value ?? '';
+		return this.#modeField?.value ?? '';
 	}
 
 	#selectMode(mode: string): void
@@ -304,8 +381,13 @@ export class ReactionModeControl
 		this.#select.dispatchEvent(new window.Event('change'));
 	}
 
-	#onModeChange(): void
+	#onModeChange(event: Event): void
 	{
+		if (event.target?.name !== REACTION_MODE_FIELD_NAME)
+		{
+			return;
+		}
+
 		this.#syncOptions();
 		this.#applyFieldsVisibility();
 		this.#clearFieldsError();
@@ -361,7 +443,7 @@ export class ReactionModeControl
 		}
 
 		this.#showFieldsError();
-		this.#fieldsControl?.focus();
+		this.#focusInvalidFields();
 
 		// The editor offers no way to refuse a save from a listener: its own required check is disabled
 		// (`validateForm()`) and what a listener returns is dropped, so raising is what keeps the request
@@ -400,9 +482,6 @@ export class ReactionModeControl
 			return;
 		}
 
-		Dom.addClass(this.#fieldsControl, 'has-error');
-		Dom.attr(this.#fieldsControl, 'aria-invalid', 'true');
-
 		const errorId = `crm-trigger-reaction-mode-fields-error-${Text.getRandom()}`;
 		this.#fieldsError = Tag.render`
 			<div
@@ -415,19 +494,39 @@ export class ReactionModeControl
 		// The text is written once the alert is in the document, so its appearance is announced.
 		Dom.append(this.#fieldsError, this.#fieldsRow);
 		this.#fieldsError.textContent = this.#requiredErrorMessage;
-		Dom.attr(this.#fieldsControl, 'aria-describedby', errorId);
+		this.#markFieldsControlInvalid();
+	}
+
+	/**
+	 * The marked node is remembered: the error is taken off the node it was put on, whatever the widget
+	 * has drawn inside the group since.
+	 */
+	#markFieldsControlInvalid(): void
+	{
+		const node = this.#getFieldsErrorNode();
+		Dom.addClass(node, 'has-error');
+		// ARIA 1.2 does not support aria-invalid on a group.
+		if (!this.#isFieldsGroup(node))
+		{
+			Dom.attr(node, 'aria-invalid', 'true');
+		}
+
+		Dom.attr(node, 'aria-describedby', this.#fieldsError.id);
+		this.#invalidFieldsNode = node;
 	}
 
 	#clearFieldsError(): void
 	{
-		Dom.removeClass(this.#fieldsControl, 'has-error');
-		Dom.attr(this.#fieldsControl, 'aria-invalid', null);
+		const node = this.#invalidFieldsNode ?? this.#getFieldsControl();
+		Dom.removeClass(node, 'has-error');
+		Dom.attr(node, 'aria-invalid', null);
 
 		if (this.#fieldsError)
 		{
-			Dom.attr(this.#fieldsControl, 'aria-describedby', null);
+			Dom.attr(node, 'aria-describedby', null);
 			Dom.remove(this.#fieldsError);
 			this.#fieldsError = null;
+			this.#invalidFieldsNode = null;
 		}
 	}
 }

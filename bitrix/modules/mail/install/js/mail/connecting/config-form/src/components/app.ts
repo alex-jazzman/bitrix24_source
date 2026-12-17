@@ -1,7 +1,7 @@
 import { Loc, Runtime, Type } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import { defineComponent, markRaw } from 'ui.vue3';
-import { MessageBox } from 'ui.dialogs.messagebox';
+import { MessageBox, MessageBoxButtons } from 'ui.dialogs.messagebox';
 import { HeadlineSm } from 'ui.system.typography.vue';
 import { BIcon, Set as IconSet } from 'ui.icon-set.api.vue';
 import { Button as UiButton, AirButtonStyle, ButtonSize } from 'ui.vue3.components.button';
@@ -43,7 +43,9 @@ import type {
 	MailboxAvatarData,
 	MailboxAvatarSaveSnapshot,
 	MailboxAvatarSelection,
+	MailboxAvatarSource,
 	OauthCompletionUser,
+	ProviderAvatarSource,
 	ResponsibleQueueItem,
 } from '../types';
 import { mapMailboxCrmOptionsToStatePatch } from '../utils/crm-options';
@@ -54,20 +56,28 @@ import { showProviderRestrictionPopup } from '../utils/provider-restriction-popu
 import {
 	acceptGeneralSettingsPatch,
 	acceptMailboxAvatarRead,
+	acceptMailboxAvatarRefresh,
 	acceptMailboxAvatarSave,
 	beginMailboxAvatarRead,
+	beginMailboxAvatarRefresh,
 	buildGeneralSettingsPatch,
+	canRefreshMailboxAvatar,
 	createMailboxAvatarSaveSnapshot,
 	deleteMailboxAvatar,
 	getMailboxAvatarUrl,
 	getSourceGenerationPrecondition,
 	invalidateMailboxAvatarRead,
+	isMailboxAvatarProviderPortraitOutdated,
 	isMailboxAvatarSaveBlocked,
 	isMailboxAvatarSaveCurrent,
 	rejectMailboxAvatarRead,
+	rejectMailboxAvatarRefresh,
 	rejectMailboxAvatarUpload,
 	requireMailboxAvatarRefresh,
 	resetMailboxAvatarIntent,
+	resetMailboxAvatarProviderPortrait,
+	selectManualAvatarSource,
+	selectProviderAvatar,
 	setGeneralSettingsBaseline,
 	setMailboxAvatarSelection,
 	setSourceGeneration,
@@ -87,6 +97,10 @@ const SYNC_FAILURE_GUIDE_TARGETS: Record<SyncFailureMode, string> = {
 	password: '[data-id="mail-config-form-password-field"]',
 };
 
+// The page the settings were opened from draws the mailbox image itself (mail.client.mailboxselector), and
+// neither a save of the same mailbox nor a refresh reloads it.
+const MAILBOX_AVATAR_CHANGED_MESSAGE = 'mail-mailbox-avatar-changed';
+
 // Scenario id from the server side: see Mail\Helper\OAuth::ERROR_SCENARIO_ADMIN_CONSENT.
 const OAUTH_DENIED_ADMIN_CONSENT_SCENARIO = 'admin_consent';
 
@@ -97,6 +111,16 @@ const AVATAR_UPLOAD_REFUSAL_CODES: ReadonlySet<string> = new Set([
 	'MAIL_AVATAR_FORMAT_INVALID',
 	'MAIL_AVATAR_IMAGE_INVALID',
 	'MAIL_AVATAR_LIMIT_EXCEEDED',
+]);
+
+// Refusals of the import and of the detach: the operation cannot be sent again as it stands,
+// so the choice goes away and the stored image keeps its place.
+const AVATAR_SOURCE_REFUSAL_CODES: ReadonlySet<string> = new Set([
+	'MAIL_AVATAR_PROVIDER_ACCOUNT_CHANGED',
+	'MAIL_AVATAR_PROVIDER_UNAVAILABLE',
+	'MAIL_AVATAR_PROVIDER_NO_IMAGE',
+	'MAIL_AVATAR_PROVIDER_URL_REJECTED',
+	'MAIL_AVATAR_INVALID_CHANGE',
 ]);
 
 /**
@@ -335,6 +359,17 @@ const providerDisplayNameMap: Record<string, string> = {
 	icloud: 'iCloud',
 };
 
+// Empty for the providers named by a phrase of their own rather than by a name of the kit.
+function getProviderDisplayName(name: string | null | undefined): string
+{
+	if (!name || name === 'other' || name === 'imap' || name === 'mailhost')
+	{
+		return '';
+	}
+
+	return providerDisplayNameMap[name] ?? `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+}
+
 function getRootBX(): RootBX
 {
 	return BX as unknown as RootBX;
@@ -441,6 +476,7 @@ function mapOauthUser(user: OauthCompletionUser | null | undefined)
 		lastName: user.last_name ?? '',
 		fullName: user.full_name ?? '',
 		picture: user.image ?? '',
+		...(user.image_is_stub === true ? { pictureIsStub: true } : {}),
 	};
 }
 
@@ -455,6 +491,23 @@ function extractAjaxErrors(error: unknown): AjaxError[]
 	return candidate.filter((item): item is AjaxError => {
 		return typeof item === 'object' && item !== null && 'message' in item;
 	});
+}
+
+function describeAvatarRefreshRefusal(code: string, message: string | undefined): string
+{
+	// The refusal of the save speaks of settings left unsaved, which a refresh never touches.
+	if (code === 'MAIL_AVATAR_VERSION_CONFLICT')
+	{
+		return loc('MAIL_CONFIG_FORM_AVATAR_REFRESH_CONFLICT');
+	}
+
+	// A lost connection is reported by core in English, so the form speaks of it in its own words.
+	if (code === 'NETWORK_ERROR' || !message)
+	{
+		return loc('MAIL_CONFIG_FORM_ERROR_AJAX');
+	}
+
+	return message;
 }
 
 function isConnectionRequestResult(result: SaveResult): result is ConnectByConnectionRequestResult
@@ -555,6 +608,7 @@ export const App = defineComponent({
 			// Held outside reactivity, as the popup above: a promise has nothing to render and Vue
 			// would only wrap it in a proxy.
 			oauthUserProfileRequest: markRaw({ current: null as Promise<void> | null }),
+			providerPortraitRequest: markRaw({ current: null as Promise<void> | null }),
 		};
 	},
 
@@ -689,11 +743,8 @@ export const App = defineComponent({
 				return Loc.getMessage('MAIL_CONFIG_FORM_PROVIDER_TITLE_MAILHOST') ?? '';
 			}
 
-			const displayName = providerDisplayNameMap[name]
-				?? `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
-
 			return Loc.getMessage('MAIL_CONFIG_FORM_PROVIDER_TITLE_PREFIXED', {
-				'#NAME#': displayName,
+				'#NAME#': getProviderDisplayName(name),
 			}) ?? '';
 		},
 		providerEmail(): string
@@ -709,6 +760,35 @@ export const App = defineComponent({
 		{
 			return isMailboxAvatarSaveBlocked(this.state);
 		},
+		avatarRefreshAvailable(): boolean
+		{
+			return canRefreshMailboxAvatar(this.state);
+		},
+		providerAvatarSource(): ProviderAvatarSource
+		{
+			// The account of the connection is what the server checks the import against, and the
+			// portrait comes from the profile of that same account: without either the account picture
+			// is not offered. The server knows only the saved connection, so an
+			// account of a fresh OAuth pass waits for its own save before its picture can be imported.
+			const account = this.state.connection.oauthUid ?? '';
+			const oauthUser = this.state.connection.oauthUser;
+			// A stub stands for no portrait: it may be shown on the badge, never imported.
+			const pictureUrl = oauthUser?.pictureIsStub ? '' : (oauthUser?.picture ?? '');
+			const available = this.state.permissions.isProviderAvatarAvailable
+				&& this.isEditMode
+				&& this.isOAuthService
+				&& Boolean(account)
+				&& account === this.connectionSettingsBaseline?.oauthUid
+				&& Boolean(pictureUrl)
+			;
+
+			return {
+				available,
+				title: getProviderDisplayName(this.state.service?.name),
+				pictureUrl,
+				account,
+			};
+		},
 		providerAvatar(): string
 		{
 			const avatarUrl = this.isEditMode ? getMailboxAvatarUrl(this.state) : '';
@@ -717,7 +797,9 @@ export const App = defineComponent({
 				return avatarUrl;
 			}
 
-			if (this.isOAuthService && this.isOAuthConnected)
+			// After a refresh the portrait read with the profile is older than what the account answered.
+			const portraitOutdated = isMailboxAvatarProviderPortraitOutdated(this.state.avatar);
+			if (this.isOAuthService && this.isOAuthConnected && !portraitOutdated)
 			{
 				return this.state.connection.oauthUser?.picture || '';
 			}
@@ -792,8 +874,20 @@ export const App = defineComponent({
 			this.state.connection.oauthUid = null;
 			this.state.connection.userPrincipalName = null;
 			this.oauthUserProfileRequest.current = null;
+			this.providerPortraitRequest.current = null;
 			this.bindMigrationState();
 			void this.loadMailboxAvatar();
+		},
+		'state.avatar.providerPortraitRevision': function(): void {
+			// A read asked before this refresh cannot answer for it, so it does not hold a new one back.
+			this.providerPortraitRequest.current = null;
+		},
+		'state.connection.oauthUid': function(): void {
+			// The import names the account it was chosen for, and another connection is another account.
+			if (this.state.avatar.intent?.operation === 'provider')
+			{
+				this.cancelAvatarChange();
+			}
 		},
 	},
 
@@ -1053,6 +1147,54 @@ export const App = defineComponent({
 			}
 		},
 
+		// The check against the account is a request of its own: it neither waits for nor joins the save.
+		async onAvatarRefresh(): Promise<void>
+		{
+			const confirmed = this.state.avatar.confirmed;
+			const mailboxId = this.state.mailboxId;
+			if (this.formDisposed || !mailboxId || !confirmed || !canRefreshMailboxAvatar(this.state))
+			{
+				return;
+			}
+
+			const requestId = beginMailboxAvatarRefresh(this.state);
+			try
+			{
+				const response = await Api.refreshMailboxAvatar(mailboxId, confirmed.revision);
+				if (this.formDisposed)
+				{
+					return;
+				}
+
+				if (response.status !== 'success' || response.errors?.length)
+				{
+					throw response;
+				}
+
+				if (acceptMailboxAvatarRefresh(this.state, requestId, response.data)
+					&& response.data.refresh !== 'unchanged')
+				{
+					this.announceMailboxAvatarChange(response.data);
+				}
+			}
+			catch (error)
+			{
+				if (this.formDisposed || this.state.mailboxId !== mailboxId)
+				{
+					return;
+				}
+
+				const firstError = extractAjaxErrors(error)[0];
+				const code = String(firstError?.code ?? '');
+				const message = describeAvatarRefreshRefusal(code, firstError?.message);
+				rejectMailboxAvatarRefresh(this.state, requestId, code, message);
+				if (this.state.avatar.needsRefresh)
+				{
+					void this.loadMailboxAvatar();
+				}
+			}
+		},
+
 		onAvatarSelectionChange(selection: MailboxAvatarSelection): void
 		{
 			if (!this.formDisposed)
@@ -1069,11 +1211,43 @@ export const App = defineComponent({
 			}
 		},
 
+		onAvatarSourceChange(source: MailboxAvatarSource): void
+		{
+			if (this.formDisposed)
+			{
+				return;
+			}
+
+			if (source === 'provider')
+			{
+				if (this.providerAvatarSource.available)
+				{
+					selectProviderAvatar(this.state, this.providerAvatarSource.account);
+					const confirmed = this.state.avatar.confirmed;
+					if (!confirmed?.hasAvatar || confirmed.source !== 'provider' || !getMailboxAvatarUrl(this.state))
+					{
+						this.rereadOutdatedProviderPortrait();
+					}
+				}
+
+				return;
+			}
+
+			selectManualAvatarSource(this.state);
+		},
+
+		// The chosen source belongs to the intent that carries it, so it goes back with it.
+		cancelAvatarChange(): void
+		{
+			resetMailboxAvatarIntent(this.state);
+			this.state.avatar.source = this.state.avatar.confirmed?.source ?? 'manual';
+		},
+
 		onAvatarReset(): void
 		{
 			if (!this.formDisposed && !this.state.loading)
 			{
-				resetMailboxAvatarIntent(this.state);
+				this.cancelAvatarChange();
 			}
 		},
 
@@ -1082,7 +1256,28 @@ export const App = defineComponent({
 			if (!this.formDisposed && url === getMailboxAvatarUrl(this.state))
 			{
 				this.state.avatar.imageErrorUrl = url;
+				if (this.state.avatar.source === 'provider')
+				{
+					this.rereadOutdatedProviderPortrait();
+				}
 			}
+		},
+
+		// With no refreshed copy to show, only a fresh read of the profile tells what the account holds now.
+		rereadOutdatedProviderPortrait(): void
+		{
+			if (!isMailboxAvatarProviderPortraitOutdated(this.state.avatar) || this.providerPortraitRequest.current)
+			{
+				return;
+			}
+
+			const request = this.loadOauthUserProfile().finally((): void => {
+				if (this.providerPortraitRequest.current === request)
+				{
+					this.providerPortraitRequest.current = null;
+				}
+			});
+			this.providerPortraitRequest.current = request;
 		},
 
 		async loadMailboxData(): Promise<void>
@@ -1176,6 +1371,7 @@ export const App = defineComponent({
 
 			const requestSeq = this.mailboxLoadSeq;
 			const principalNameBeforeRequest = this.state.connection.userPrincipalName;
+			const portraitRevision = this.state.avatar.providerPortraitRevision;
 
 			try
 			{
@@ -1185,10 +1381,14 @@ export const App = defineComponent({
 				{
 					return;
 				}
-				this.applyOauthUserProfile(response.data, {
+				const applied = this.applyOauthUserProfile(response.data, {
 					oauthUid,
 					principalName: principalNameBeforeRequest,
 				});
+				if (applied)
+				{
+					resetMailboxAvatarProviderPortrait(this.state, portraitRevision);
+				}
 			}
 			catch (error)
 			{
@@ -1201,12 +1401,12 @@ export const App = defineComponent({
 		applyOauthUserProfile(
 			profile: OauthCompletionUser | null,
 			requested: { oauthUid: string, principalName: string | null },
-		): void
+		): boolean
 		{
 			// A disconnect or a fresh OAuth pass replaces the account this answer describes.
 			if (this.state.connection.oauthUid !== requested.oauthUid)
 			{
-				return;
+				return false;
 			}
 
 			// The action answers with null when the provider refused - a revoked or expired token, and
@@ -1215,7 +1415,7 @@ export const App = defineComponent({
 			// name here would be a claim that this mailbox has none.
 			if (profile === null)
 			{
-				return;
+				return false;
 			}
 
 			this.state.connection.oauthUser = mapOauthUser(profile);
@@ -1230,6 +1430,8 @@ export const App = defineComponent({
 					this.connectionSettingsBaseline.userPrincipalName = this.state.connection.userPrincipalName;
 				}
 			}
+
+			return true;
 		},
 
 		mapMailboxData(data: MailboxData): void
@@ -1699,7 +1901,7 @@ export const App = defineComponent({
 			}
 
 			const refusal = errors.find((item) => AVATAR_UPLOAD_REFUSAL_CODES.has(String(item.code)));
-			if (refusal)
+			if (refusal && snapshot.change.operation === 'replace')
 			{
 				const reason = refusal.message || loc('MAIL_CONFIG_FORM_AVATAR_UPLOAD_RETRY');
 				rejectMailboxAvatarUpload(this.state, snapshot, reason);
@@ -1707,8 +1909,21 @@ export const App = defineComponent({
 				return error;
 			}
 
+			// The portrait of the account goes through the same image processor as an uploaded file,
+			// so its refusal ends the import the way a refusal of the import itself does.
+			const sourceRefusal = Boolean(refusal)
+				|| errors.some((item) => AVATAR_SOURCE_REFUSAL_CODES.has(String(item.code)));
+			const sourceChange = snapshot.change.operation === 'provider' || snapshot.change.operation === 'detach';
+			if (sourceChange && sourceRefusal)
+			{
+				// The refusal left the stored image and its source untouched, so the form goes back to
+				// naming the saved source: any other choice is a change the user makes and the save carries.
+				this.cancelAvatarChange();
+			}
+
+			const accountChanged = errors.some((item) => item.code === 'MAIL_AVATAR_PROVIDER_ACCOUNT_CHANGED');
 			const conflict = errors.some((item) => item.code === 'MAIL_AVATAR_VERSION_CONFLICT');
-			if (conflict || unknownResult)
+			if (conflict || accountChanged || unknownResult)
 			{
 				requireMailboxAvatarRefresh(this.state);
 				await this.loadMailboxAvatar();
@@ -1741,6 +1956,11 @@ export const App = defineComponent({
 
 			if (acceptMailboxAvatarSave(this.state, snapshot, avatar))
 			{
+				if (this.state.avatar.confirmed)
+				{
+					this.announceMailboxAvatarChange(this.state.avatar.confirmed);
+				}
+
 				return;
 			}
 
@@ -2172,6 +2392,25 @@ export const App = defineComponent({
 			getTopSidePanel()?.postMessage?.(window, eventId, data);
 		},
 
+		/**
+		 * An empty address stands for a mailbox left without an image. The image is already stored, so a
+		 * listener of the page that fails must not turn the change into a refusal.
+		 */
+		announceMailboxAvatarChange(avatar: MailboxAvatarData): void
+		{
+			try
+			{
+				this.postSliderMessage(MAILBOX_AVATAR_CHANGED_MESSAGE, {
+					mailboxId: avatar.mailboxId,
+					avatarUrl: avatar.hasAvatar ? (avatar.url ?? '') : '',
+				});
+			}
+			catch (error)
+			{
+				console.error('Mail: cannot announce the changed mailbox image', error);
+			}
+		},
+
 		bindSidePanelListeners(): void
 		{
 			const onSliderMessage = (event: SliderMessageEvent): void => {
@@ -2259,18 +2498,22 @@ export const App = defineComponent({
 
 		confirmDelete(): void
 		{
-			MessageBox.confirm(
-				Loc.getMessage('MAIL_CONFIG_FORM_DELETE_CONFIRM_TITLE') ?? '',
-				null,
-				(messageBox: { close(): void }) => {
+			const question = Loc.getMessage('MAIL_CONFIG_FORM_DELETE_CONFIRM_TITLE') ?? '';
+
+			// MessageBox.confirm() takes no popup options, and without a title the dialog has no name.
+			MessageBox.show({
+				message: question,
+				okCaption: Loc.getMessage('MAIL_CONFIG_FORM_DELETE_CONFIRM_OK') ?? '',
+				buttons: MessageBoxButtons.OK_CANCEL,
+				useAirDesign: true,
+				onOk: (messageBox: { close(): void }) => {
 					messageBox.close();
 					void this.onDelete();
 				},
-				Loc.getMessage('MAIL_CONFIG_FORM_DELETE_CONFIRM_OK') ?? '',
-				null,
-				null,
-				true,
-			);
+				popupOptions: {
+					ariaLabel: question,
+				},
+			});
 		},
 
 		async startOAuth(): Promise<void>
@@ -2470,6 +2713,8 @@ export const App = defineComponent({
 			}
 
 			this.state.connection.oauthUser = mapOauthUser(user);
+			// The account has just been read through the provider window, after any refresh of the copy.
+			resetMailboxAvatarProviderPortrait(this.state, this.state.avatar.providerPortraitRevision);
 			this.state.connection.userPrincipalName = user.userPrincipalName || '';
 			this.state.connection.oauthEmailNeedsConfirmation = false;
 			this.state.connection.oauthEmailCheckStatus = 'idle';
@@ -2643,11 +2888,16 @@ export const App = defineComponent({
 							v-if="isEditMode && state.permissions.isAvatarAvailable"
 							:key="state.mailboxId"
 							:avatar="state.avatar"
+							:provider-source="providerAvatarSource"
+							:source-choice-available="state.permissions.isProviderAvatarAvailable"
 							:disabled="state.loading || formDisposed"
+							:can-refresh="avatarRefreshAvailable"
 							@selection-change="onAvatarSelectionChange"
+							@source-change="onAvatarSourceChange"
 							@delete="onAvatarDelete"
 							@reset="onAvatarReset"
 							@retry="loadMailboxAvatar"
+							@refresh="onAvatarRefresh"
 							@image-error="onAvatarImageError"
 						/>
 						<ConnectionRequestOwner v-if="isConnectionRequestMode" />

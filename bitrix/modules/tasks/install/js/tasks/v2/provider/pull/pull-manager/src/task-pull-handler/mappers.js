@@ -17,6 +17,7 @@ export function mapInstantFields(model: TaskModel): TaskModel
 		canUpdateScrumFields: model.canUpdateScrumFields,
 		needsControl: model.needsControl,
 		requireResult: model.requireResult,
+		checklistAutonumbering: model.checklistAutonumbering,
 		requireDeadlineChangeReason: model.requireDeadlineChangeReason,
 	};
 
@@ -61,6 +62,7 @@ export function mapPushToModel(id: number, data: TaskPush): TaskModel
 		estimatedTime: data.TIME_ESTIMATE,
 		needsControl: data.TASK_CONTROL,
 		requireResult: mapValue(data.taskRequireResult, data.taskRequireResult === 'Y'),
+		checklistAutonumbering: mapValue(data.taskChecklistAutonumbering, data.taskChecklistAutonumbering === 'Y'),
 		requireDeadlineChangeReason: data.taskRequireDeadlineChangeReason,
 	};
 

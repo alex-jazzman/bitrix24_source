@@ -6,7 +6,6 @@ $MESS["UNKNOWN_ERROR"] = "Неизвестная ошибка";
 $MESS["CRM_DELETE_ERROR"] = "Ошибка удаления";
 $MESS["CRM_QUOTE_FIELD_TITLE_QUOTE"] = "Тема";
 $MESS["CRM_QUOTE_FIELD_QUOTE_NUMBER"] = "№ предложения";
-$MESS["CRM_QUOTE_FIELD_OPENED"] = "Доступно для всех";
 $MESS["CRM_QUOTE_FIELD_COMMENTS"] = "Комментарий (не будет виден в предложении)";
 $MESS["CRM_QUOTE_FIELD_OPPORTUNITY"] = "Сумма";
 $MESS["CRM_QUOTE_FIELD_COMPANY_ID"] = "Компания";

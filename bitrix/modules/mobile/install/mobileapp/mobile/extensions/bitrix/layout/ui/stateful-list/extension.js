@@ -1035,6 +1035,15 @@ jn.define('layout/ui/stateful-list', (require, exports, module) => {
 			}));
 		}
 
+		/**
+		 * Asks the banner slot of the list anew, for a refresh the list does not see: the pull on an empty screen
+		 * of the consumer.
+		 */
+		refreshBannerSlot()
+		{
+			this.simpleList?.refreshBannerSlot();
+		}
+
 		reloadList()
 		{
 			const initialStateParams = {

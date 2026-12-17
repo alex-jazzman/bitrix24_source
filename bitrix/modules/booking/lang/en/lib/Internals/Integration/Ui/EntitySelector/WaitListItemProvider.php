@@ -1,0 +1,2 @@
+<?php
+$MESS['BOOKING_ENTITY_SELECTOR_WAIT_LIST_ITEM_TITLE'] = 'Waiting list entry #DATE#';

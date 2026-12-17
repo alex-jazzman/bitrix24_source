@@ -10,6 +10,27 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true)die();
  * @global CDatabase $DB
  */
 
+use Bitrix\Crm\Export;
+
+$exportMetadata = $arResult['EXPORT_CELL_METADATA'] ?? Export\OutputCellMetadata::forOrder();
+$exportHtmlCell = static function (
+	$value,
+	string $fieldName = '',
+	bool $isHeader = false,
+	?Export\FormattedMoneyContext $money = null,
+) use ($exportMetadata): string {
+	$cell = Export\CellPolicy::prepareHtmlCell(
+		(string)$value,
+		$exportMetadata->getKind($fieldName, true),
+		$money,
+		$isHeader,
+	);
+	$tag = $isHeader ? 'th' : 'td';
+	$style = $cell['textStyle'] ? ' style="mso-number-format:\@"' : '';
+
+	return '<' . $tag . $style . '>' . $cell['value'] . '</' . $tag . '>';
+};
+
 $isStExport = (isset($arResult['STEXPORT_MODE']) && $arResult['STEXPORT_MODE'] === 'Y');
 $isStExportFirstPage = (isset($arResult['STEXPORT_IS_FIRST_PAGE']) && $arResult['STEXPORT_IS_FIRST_PAGE'] === 'Y');
 $isStExportLastPage = (isset($arResult['STEXPORT_IS_LAST_PAGE']) && $arResult['STEXPORT_IS_LAST_PAGE'] === 'Y');
@@ -53,7 +74,7 @@ else
 					continue;
 				}
 				?>
-				<th><?=$arHead['name']?></th>
+				<?= $exportHtmlCell(htmlspecialcharsbx($arHead['name']), '', true) ?>
 				<?
 			}
 			?>
@@ -73,6 +94,11 @@ else
 
 	foreach ($arResult['ORDER'] as $orderId => $orderFields)
 	{
+		$moneyContexts = $arResult['EXPORT_MONEY_CONTEXTS'][$orderId] ?? $exportMetadata->getOrderMoneyContexts(
+			$orderFields,
+			$arResult['SELECTED_HEADERS'],
+		);
+
 		$productRows = $showProductRows && isset($orderFields['PRODUCT_ROWS']) ? $orderFields['PRODUCT_ROWS'] : array();
 		if(count($productRows) == 0)
 		{
@@ -218,7 +244,7 @@ else
 				}
 				if(isset($orderData[$headerID]))
 				{
-					?><td><?=$orderData[$headerID]?></td><?
+					echo $exportHtmlCell($orderData[$headerID], $headerID, false, $moneyContexts[$headerID] ?? null);
 				}
 			}
 			?></tr><?

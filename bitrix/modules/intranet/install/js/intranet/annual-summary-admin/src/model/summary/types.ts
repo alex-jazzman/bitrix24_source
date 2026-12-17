@@ -8,11 +8,20 @@ export type Metric = {
 	details: Metric[],
 };
 
+export type SavedCard = {
+	type: string,
+	title: string | null,
+	statistic: string | null,
+	description: string | null,
+	theme: string | null,
+};
+
 export type UserSummary = {
 	user: { id: number, name: string },
 	region: string,
 	metrics: Metric[],
 	winnerCodes: string[],
+	cards: SavedCard[],
 };
 
 export type SummaryState =

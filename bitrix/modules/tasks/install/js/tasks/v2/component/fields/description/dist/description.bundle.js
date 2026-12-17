@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
 this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
-(function (exports, main_core, ui_textEditor, ui_vue3_components_button, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_core, tasks_v2_provider_service_fileService, tasks_v2_component_entityText, tasks_v2_lib_focusVisible, main_core_events, tasks_v2_const, ui_a11y, ui_dialogs_messagebox, tasks_v2_lib_analytics, tasks_v2_provider_service_taskService, tasks_v2_lib_promotion, tasks_v2_component_tasksPopupButtonQuote, tasks_v2_component_elements_userFieldWidgetComponent, tasks_v2_component_elements_bottomSheet, tasks_v2_component_dropZone) {
+(function (exports, main_core, ui_textEditor, ui_vue3_components_button, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_core, tasks_v2_provider_service_fileService, tasks_v2_component_entityText, tasks_v2_lib_focusVisible, main_core_events, tasks_v2_const, ui_a11y, ui_dialogs_messagebox, tasks_v2_lib_analytics, tasks_v2_provider_service_taskService, tasks_v2_lib_promotion, tasks_v2_component_tasksPopupButtonQuote, tasks_v2_component_elements_userFieldWidgetComponent, main_popup, tasks_v2_component_elements_bottomSheet, tasks_v2_component_dropZone, tasks_v2_lib_idUtils) {
 	'use strict';
 
 	const emitAddCheckListDebounced = main_core.Runtime.debounce((component, payload) => {
@@ -211,19 +211,58 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				return tasks_v2_core.Core.getParams().features.isCopilotEnabled;
 			}
 		},
+		created() {
+			this.cancelInitialFocus = null;
+		},
 		mounted() {
 			this.$emit('show');
 			if (!main_core.Type.isStringFilled(this.task.description) || this.taskId === 0) {
-				setTimeout(this.focusToEnd, 500);
+				this.scheduleInitialFocus();
 			}
 		},
+		beforeUnmount() {
+			this.cancelInitialFocus?.();
+		},
 		methods: {
-			focusToEnd() {
-				this.editor.focus(null, {
-					defaultSelection: 'rootEnd'
-				});
+			scheduleInitialFocus() {
+				this.cancelInitialFocus?.();
+				const editor = this.editor;
+				const owner = this.$refs.wrapper;
+				const initialActiveElement = document.activeElement;
+				const ownsFocus = target => {
+					const root = editor.getRootElement();
+					return target === document.body || root?.contains(target) || target?.contains(owner);
+				};
+				const handleFocus = ({
+					target
+				}) => {
+					if (!ownsFocus(target)) {
+						cancelInitialFocus();
+					}
+				};
+				const cancelInitialFocus = () => {
+					clearTimeout(timeout);
+					main_core.Event.unbind(document, 'focusin', handleFocus, true);
+					main_core.Event.unbind(document, 'keydown', cancelInitialFocus, true);
+					main_core.Event.unbind(document, 'pointerdown', cancelInitialFocus, true);
+					this.cancelInitialFocus = null;
+				};
+				const timeout = setTimeout(() => {
+					cancelInitialFocus();
+					const active = document.activeElement;
+					if (this.editor === editor && owner.isConnected && owner.contains(editor.getRootElement()) && (active === initialActiveElement || ownsFocus(active))) {
+						editor.focus(null, {
+							defaultSelection: 'rootEnd'
+						});
+					}
+				}, 500);
+				this.cancelInitialFocus = cancelInitialFocus;
+				main_core.Event.bind(document, 'focusin', handleFocus, true);
+				main_core.Event.bind(document, 'keydown', cancelInitialFocus, true);
+				main_core.Event.bind(document, 'pointerdown', cancelInitialFocus, true);
 			},
 			handleClose() {
+				this.cancelInitialFocus?.();
 				this.$emit('close');
 			}
 		},
@@ -446,19 +485,30 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				this.handleTeleport(newValue);
 			}
 		},
+		created() {
+			this.cancelInitialFocus = null;
+			this.teleportTimeout = null;
+		},
 		mounted() {
 			if (!this.isEdit && this.title.length > 0) {
 				this.handleEditorFocus(100);
 			}
 			this.showTasksAiPromo();
 		},
+		beforeUnmount() {
+			this.cancelInitialFocus?.();
+			clearTimeout(this.teleportTimeout);
+		},
 		methods: {
 			handleExpand() {
 				this.$emit('expand');
 			},
 			handleTeleport(isSheetShown) {
+				this.cancelInitialFocus?.();
+				clearTimeout(this.teleportTimeout);
 				if (isSheetShown === true) {
-					setTimeout(() => {
+					this.teleportTimeout = setTimeout(() => {
+						this.teleportTimeout = null;
 						this.isNeedTeleport = true;
 						this.editor.setVisualOptions({
 							blockSpaceInline: 'var(--ui-space-stack-xl)'
@@ -474,11 +524,46 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				}
 			},
 			handleEditorFocus(timeout) {
-				setTimeout(() => {
-					this.editor.focus(null, {
-						defaultSelection: 'rootEnd'
-					});
+				this.cancelInitialFocus?.();
+				const editor = this.editor;
+				const owner = this.$refs.descriptionTextArea.$el;
+				const initialActiveElement = document.activeElement;
+				const ownsFocus = target => {
+					const root = editor.getRootElement();
+					return target === document.body || root?.contains(target) || target?.contains(owner);
+				};
+				const handleFocus = ({
+					target
+				}) => {
+					if (!ownsFocus(target)) {
+						cancelInitialFocus();
+					}
+				};
+				const cancelInitialFocus = () => {
+					clearTimeout(focusTimeout);
+					main_core.Event.unbind(document, 'focusin', handleFocus, true);
+					main_core.Event.unbind(document, 'keydown', cancelInitialFocus, true);
+					main_core.Event.unbind(document, 'pointerdown', cancelInitialFocus, true);
+					this.cancelInitialFocus = null;
+				};
+				const focusTimeout = setTimeout(() => {
+					cancelInitialFocus();
+					const active = document.activeElement;
+					if (this.editor === editor && owner.isConnected && owner.contains(editor.getRootElement()) && (active === initialActiveElement || ownsFocus(active))) {
+						editor.focus(null, {
+							defaultSelection: 'rootEnd'
+						});
+					}
 				}, timeout);
+				this.cancelInitialFocus = cancelInitialFocus;
+				// The popup may focus its container before the editor is teleported into it.
+				this.$nextTick(() => {
+					if (this.cancelInitialFocus === cancelInitialFocus) {
+						main_core.Event.bind(document, 'focusin', handleFocus, true);
+					}
+				});
+				main_core.Event.bind(document, 'keydown', cancelInitialFocus, true);
+				main_core.Event.bind(document, 'pointerdown', cancelInitialFocus, true);
 			},
 			showTasksAiPromo() {
 				if (this.isEdit || !this.isCopilotEnabled) {
@@ -621,7 +706,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					tileWidgetOptions: {
 						compact: true,
 						hideDropArea: true,
-						readonly: true,
+						readonly: this.readonly,
 						enableDropzone: false,
 						autoCollapse: false,
 						removeFromServer: !this.isEdit
@@ -710,6 +795,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	`
 	};
 
+	const expandedSheetWidth = 800;
+
 	// @vue/component
 	const DescriptionSheet = {
 		name: 'TaskDescriptionSheet',
@@ -741,7 +828,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		},
 		data() {
 			return {
-				uniqueKey: main_core.Text.getRandom()
+				uniqueKey: main_core.Text.getRandom(),
+				targetContainerWidth: 0
 			};
 		},
 		computed: {
@@ -752,7 +840,49 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				return tasks_v2_core.Core.getParams().features.disk;
 			},
 			isExpanded() {
-				return !this.embedded;
+				return !this.embedded && this.targetContainerWidth >= expandedSheetWidth;
+			}
+		},
+		created() {
+			this.isUnmounted = false;
+			this.observedContainer = null;
+			this.resizeObserver = new ResizeObserver(this.handleResize);
+			this.handleResize();
+		},
+		mounted() {
+			this.handleResize();
+			main_core.Event.bind(window, 'resize', this.handleResize);
+		},
+		updated() {
+			this.handleResize();
+		},
+		beforeUnmount() {
+			this.isUnmounted = true;
+			this.resizeObserver.disconnect();
+			main_core.Event.unbind(window, 'resize', this.handleResize);
+		},
+		methods: {
+			handleOpened() {
+				this.$nextTick(() => {
+					if (this.isUnmounted) {
+						return;
+					}
+					const popup = main_popup.PopupManager.getPopupById(`b24-bottom-sheet-${this.uniqueKey}`);
+					if (popup?.isShown()) {
+						popup.getFocusTrap()?.setPreventScroll(false);
+					}
+				});
+			},
+			handleResize() {
+				const container = this.sheetBindProps.getTargetContainer?.();
+				if (container !== this.observedContainer) {
+					this.resizeObserver.disconnect();
+					this.observedContainer = container;
+					if (container) {
+						this.resizeObserver.observe(container);
+					}
+				}
+				this.targetContainerWidth = container?.clientWidth ?? 0;
 			}
 		},
 		template: `
@@ -763,6 +893,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			:sheetBindProps
 			:ariaLabel="loc('TASKS_V2_DESCRIPTION_TITLE')"
 			:uniqueKey
+			@opened="handleOpened"
 			@close="$emit('close')"
 		>
 			<DescriptionEditor
@@ -1153,6 +1284,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 							moduleId: 'tasks',
 							category: 'tasks',
 							contextId: `tasks_${this.taskId}`,
+							feature: tasks_v2_lib_idUtils.idUtils.isTemplate(this.taskId) ? 'tasks_template_description' : 'tasks_description',
 							menuForceTop: false,
 							responseFormat: 'html'
 						},
@@ -1240,5 +1372,5 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	exports.DescriptionInline = DescriptionInline;
 	exports.DescriptionSheet = DescriptionSheet;
 
-})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX, BX.UI.TextEditor, BX.Vue3.Components, BX.UI.IconSet, window, BX.Tasks.V2, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Component, BX.Tasks.V2.Lib, BX.Event, BX.Tasks.V2.Const, BX.UI.Accessibility, BX.UI.Dialogs, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Lib.Promotion, BX.Tasks.V2.Component, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component);
+})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX, BX.UI.TextEditor, BX.Vue3.Components, BX.UI.IconSet, window, BX.Tasks.V2, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Component, BX.Tasks.V2.Lib, BX.Event, BX.Tasks.V2.Const, BX.UI.Accessibility, BX.UI.Dialogs, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Lib.Promotion, BX.Tasks.V2.Component, BX.Tasks.V2.Component.Elements, BX.Main, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component, BX.Tasks.V2.Lib);
 //# sourceMappingURL=description.bundle.js.map

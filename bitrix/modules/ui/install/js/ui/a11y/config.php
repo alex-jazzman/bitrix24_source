@@ -21,6 +21,7 @@ if (isset($configuration['a11y']) && is_array($configuration['a11y']) && count($
 
 return [
 	'js' => 'dist/a11y.bundle.js',
+	'namespace' => 'BX.UI.Accessibility',
 	'rel' => [
 		'main.core',
 	],

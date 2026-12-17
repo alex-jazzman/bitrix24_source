@@ -7,14 +7,23 @@ jn.define('qrauth/src/scanner', (require, exports, module) => {
 	const { Notify } = require('notify');
 	const { authorizeByUrl } = require('qrauth/utils');
 	const { AnalyticsEvent } = require('analytics');
+	const { Indent } = require('tokens');
+	const { Button, ButtonSize, ButtonDesign } = require('ui-system/form/buttons/button');
+	const { Box, BoxFooter } = require('ui-system/layout/box');
+	const { withCurrentDomain } = require('utils/url');
+	const { Text1 } = require('ui-system/typography/text');
+	const { Link1 } = require('ui-system/blocks/link');
 
-	const pathToExtension = '/bitrix/mobileapp/mobile/extensions/bitrix/qrauth/';
+	const pathToAssets = `/bitrix/mobileapp/mobile/extensions/bitrix/qrauth/images`;
 
 	/**
-	 * @class QRCodeScannerComponent
+	 * @extends {LayoutComponent<QRCodeScannerProps, QRCodeScannerState>}
 	 */
 	class QRCodeScannerComponent extends LayoutComponent
 	{
+		/**
+		 * @param {QRCodeScannerProps} props
+		 */
 		constructor(props)
 		{
 			super(props);
@@ -28,6 +37,7 @@ jn.define('qrauth/src/scanner', (require, exports, module) => {
 			} = props;
 
 			this.redirectUrl = redirectUrl;
+			/** @type {LayoutWidget|null} */
 			this.parentLayout = ui;
 			this.analyticsSection = analyticsSection;
 			this.url = url;
@@ -43,78 +53,6 @@ jn.define('qrauth/src/scanner', (require, exports, module) => {
 			{
 				onsuccess();
 			}
-		}
-
-		renderAcceptDialog(resolve)
-		{
-			const action = new PrimaryButton({});
-			action.props = {
-				text: Loc.getMessage('ACCEPT_QR_AUTH'),
-				style: {
-					button: this.getStyle().button,
-					text: this.getStyle().buttonText,
-				},
-				onClick: () => {
-					if (resolve)
-					{
-						resolve(true);
-					}
-				},
-			};
-
-			const cancel = new CancelButton({});
-			cancel.props = {
-				text: Loc.getMessage('DECLINE_QR_AUTH'),
-				style: {
-					button: this.getStyle().button,
-					text: this.getStyle().buttonText,
-				},
-				onClick: () => {
-					if (resolve)
-					{
-						resolve(false);
-					}
-				},
-			};
-
-			return View(
-				{
-					style: {
-						justifyContent: 'flex-start',
-						alignItems: 'center',
-					},
-				},
-				View(
-					{ style: { flex: 1, alignItems: 'center' } },
-					View({ style: { marginTop: 28 } }, Image({
-						style: {
-							opacity: 0.5,
-							width: 140,
-							height: 140,
-						},
-						svg: { uri: `${currentDomain}${pathToExtension}images/qr.svg` },
-					})),
-					View(
-						{
-							style: {
-								margin: 20,
-								padding: 20,
-							},
-						},
-						BBCodeText({
-							style: {
-								fontSize: 19,
-								fontWeight: 'bold',
-								color: AppTheme.colors.base1,
-							},
-							value: Loc.getMessage('QR_WARNING').replace('#DOMAIN#', currentDomain),
-						}),
-					),
-
-					action,
-					cancel,
-				),
-			);
 		}
 
 		render()
@@ -138,13 +76,13 @@ jn.define('qrauth/src/scanner', (require, exports, module) => {
 								selfAlign: 'center',
 								height: 200,
 							},
-							svg: { uri: `${currentDomain}${pathToExtension}images/qr.svg` },
+							svg: { uri: withCurrentDomain(`${pathToAssets}/qr.svg`) },
 						})),
 						this.successView(),
 					);
 				}
 
-				return this.renderAcceptDialog((accepted) => {
+				return this.renderAcceptBox((accepted) => {
 					if (accepted)
 					{
 						this.setState({ accepted }, () => {
@@ -164,6 +102,125 @@ jn.define('qrauth/src/scanner', (require, exports, module) => {
 			return View({}, this.cameraView());
 		}
 
+		renderAcceptBox(resolve)
+		{
+			return Box(
+				{
+					footer: this.renderAcceptBoxFooter(resolve),
+					withScroll: true,
+				},
+				View(
+					{
+						style: {
+							flexDirection: 'column',
+							alignItems: 'center',
+							paddingVertical: Indent.XL3.toNumber(),
+							paddingHorizontal: Indent.XL4.toNumber(),
+						},
+					},
+					this.renderAcceptBoxImage(),
+					this.renderAcceptBoxDescription(),
+				)
+			)
+		}
+
+		renderAcceptBoxFooter(resolve)
+		{
+			return BoxFooter(
+				{},
+				View(
+					{
+						style: {
+							flexDirection: 'column',
+							alignItems: "center",
+						}
+					},
+					this.renderAcceptDialogAgreeButton(resolve),
+					this.renderAcceptDialogCancelButton(resolve),
+				),
+			);
+		}
+
+		renderAcceptBoxImage()
+		{
+			return Image({
+				style: {
+					alignSelf: 'center',
+					marginVertical: Indent.L.toNumber(),
+					width: 124,
+					height: 142,
+				},
+				uri: withCurrentDomain(`${pathToAssets}/${AppTheme.id}/qr_authorization.webp`),
+			});
+		}
+
+		renderAcceptBoxDescription()
+		{
+			return View(
+				{
+					style: {
+						alignItems: 'center',
+						marginTop: Indent.XL3.toNumber(),
+						paddingHorizontal: Indent.XL4.toNumber(),
+					},
+				},
+				Text1({
+					style: {
+						textAlign: 'center',
+					},
+					text: Loc.getMessage('QR_WARNING_DESCRIPTION_PART_1'),
+				}),
+				Link1({
+					text: Loc.getMessage('QR_WARNING_DOMAIN_LINK', {
+						'#DOMAIN#': currentDomain,
+					}),
+				}),
+				Text1({
+					style: {
+						textAlign: 'center',
+					},
+					text: Loc.getMessage('QR_WARNING_DESCRIPTION_PART_2'),
+				}),
+			);
+		}
+
+		renderAcceptDialogAgreeButton(resolve)
+		{
+			return Button({
+				text: Loc.getMessage('ACCEPT_QR_AUTH'),
+				design: ButtonDesign.FILLED,
+				size: ButtonSize.L,
+				stretched: true,
+				onClick: () => {
+					if (resolve)
+					{
+						resolve(true);
+					}
+				},
+			});
+		}
+
+		renderAcceptDialogCancelButton(resolve)
+		{
+			return Button({
+				text: Loc.getMessage('DECLINE_QR_AUTH'),
+				design: ButtonDesign.PLAN_ACCENT,
+				size: ButtonSize.L,
+				style: {
+					marginTop: Indent.L.toNumber(),
+				},
+				onClick: () => {
+					if (resolve)
+					{
+						resolve(false);
+					}
+				},
+			});
+		}
+
+		/**
+		 * @returns {ReturnType<typeof View>}
+		 */
 		cameraView()
 		{
 			return View(
@@ -195,6 +252,9 @@ jn.define('qrauth/src/scanner', (require, exports, module) => {
 			);
 		}
 
+		/**
+		 * @returns {ReturnType<typeof View>}
+		 */
 		successView()
 		{
 			return View({
@@ -218,10 +278,13 @@ jn.define('qrauth/src/scanner', (require, exports, module) => {
 					width: 180,
 					height: 180,
 				},
-				svg: { uri: `${currentDomain}${pathToExtension}images/success.svg?2` },
+				svg: { uri: withCurrentDomain(`${pathToAssets}/success.svg?2`)},
 			}));
 		}
 
+		/**
+		 * @param {{ value: string }} result
+		 */
 		onResult({ value })
 		{
 			clearTimeout(this.loadingTimeout);
@@ -284,21 +347,6 @@ jn.define('qrauth/src/scanner', (require, exports, module) => {
 						setTimeout(() => this.cameraRef.setScanEnabled(true), 3000);
 					}
 				});
-		}
-
-		getStyle()
-		{
-			return {
-				buttonText: {
-					fontSize: 18,
-				},
-				button: {
-
-					marginTop: 14,
-					width: 220,
-					height: 54,
-				},
-			};
 		}
 	}
 

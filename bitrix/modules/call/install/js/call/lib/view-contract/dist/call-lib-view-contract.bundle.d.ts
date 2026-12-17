@@ -186,7 +186,6 @@ interface CallView {
 	subscribe(eventName: string, listener: Function): any;
 	unsubscribe(eventName: string, listener: Function): any;
 	setCallback(name: string, cb: Function): void;
-	removeCallback(name: string, cb: Function): void;
 }
 
 type CallWindowNameTypeValue = typeof BX.Call.Lib.ViewContract.CallWindowNameType[keyof typeof BX.Call.Lib.ViewContract.CallWindowNameType];

@@ -8,7 +8,7 @@ const NON_TEXT_INPUT_TYPES = new Set(['button', 'submit', 'reset', 'checkbox', '
  * field: Ctrl+Shift+V pastes without formatting, a select picks an option by the letters typed into it.
  * The same rule as the text entry check of call.lib.push-to-talk, plus the select.
  */
-export function isHotKeyTypingTarget(event: KeyboardEvent): boolean
+export function isHotKeyTypingTarget(event)
 {
 	// an event that crossed a shadow boundary arrives retargeted to the host, whose tag says nothing
 	// about the element the focus is actually on

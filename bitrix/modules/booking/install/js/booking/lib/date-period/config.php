@@ -9,7 +9,7 @@ return [
 	'rel' => [
 		'main.polyfill.core',
 		'booking.const',
-		'booking.core',
+		'booking.lib.store',
 	],
 	'skip_core' => true,
 ];

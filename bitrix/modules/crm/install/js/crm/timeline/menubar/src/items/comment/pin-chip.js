@@ -58,6 +58,11 @@ export class PinChip
 		return this.#node;
 	}
 
+	destroy(): void
+	{
+		EventEmitter.unsubscribe(PINNED_ITEMS_COUNT_CHANGE_EVENT, this.#handlePinnedItemsCountChange);
+	}
+
 	isActive(): boolean
 	{
 		return this.#isActive;

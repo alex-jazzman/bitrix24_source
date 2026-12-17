@@ -15,6 +15,7 @@ import { type TaskModel } from 'tasks.v2.model.tasks';
 import { hasOpenPopups } from 'tasks.v2.component.tasks-popup';
 
 import { App } from './component/app';
+import { toCardAppProps } from './lib/card-app-props';
 import { ClosePopup } from './lib/close-popup';
 import { isSameTaskId } from './lib/is-same-task-id';
 import { openedCards } from './lib/opened-cards';
@@ -233,40 +234,9 @@ export class TaskFullCard
 			return null;
 		}
 
-		const {
-			taskId,
-			checkListItemId,
-			analytics,
-			url,
-			link,
-			closeCompleteUrl,
-			embedded,
-			onCloseEmbedded,
-			openReplicationSheet,
-			replicationSheetSection,
-			openReplicationAgenda,
-			replicationAgendaRange,
-			filledFields,
-			focusVisible,
-			isScrumContext,
-			...initialTask
-		} = this.#params;
-
 		const application = BitrixVue.createApp(App, {
-			id: taskId,
-			initialTask: Object.fromEntries(Object.entries(initialTask).filter(([, value]) => !Type.isNil(value))),
-			checkListItemId,
-			analytics,
-			embedded,
-			onCloseEmbedded,
-			openReplicationSheet,
-			replicationSheetSection,
-			openReplicationAgenda,
-			replicationAgendaRange,
-			filledFields,
+			...toCardAppProps(this.#params),
 			popupTeleportTarget,
-			focusVisible,
-			isScrumContext,
 		});
 
 		application.mixin(locMixin);

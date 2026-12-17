@@ -12,6 +12,7 @@ return [
 		'im.v2.component.list.items.elements.active-call-list',
 		'im.v2.component.list.items.elements.empty-state',
 		'im.v2.const',
+		'im.v2.lib.analytics',
 		'im.v2.lib.draft',
 		'im.v2.lib.logger',
 		'im.v2.lib.menu',

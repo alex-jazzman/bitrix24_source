@@ -1,10 +1,7 @@
 import { type CardsSectionLayout } from './cards-section';
 
-// The form control and both settings render as ordered records inside this section.
 export const START_CATALOG_FORM_RECORD_ID = 'sp-start-catalog-form';
 
-// 'o-crm-form' verified verbatim in the Outline set. No collision with the two row glyphs of this
-// section.
 export const START_CATALOG_SECTION_ICON = 'o-crm-form';
 
 export const START_CATALOG_SECTION_LAYOUT: CardsSectionLayout = {
@@ -13,7 +10,11 @@ export const START_CATALOG_SECTION_LAYOUT: CardsSectionLayout = {
 	cardId: 'start-catalog',
 	title: 'CRM_TYPE_DETAIL_HUB_SECTION_START_CATALOG',
 	icon: START_CATALOG_SECTION_ICON,
-	cards: [],
+	cards: [
+		{ recordId: 'sp-start-catalog', icon: 'o-business-process' },
+		{ recordId: 'sp-create-by-form', icon: 'o-circle-plus' },
+	],
+	beforeCardsRecordIds: [START_CATALOG_FORM_RECORD_ID],
 	layoutRecordIds: [
 		START_CATALOG_FORM_RECORD_ID,
 		'sp-start-catalog',

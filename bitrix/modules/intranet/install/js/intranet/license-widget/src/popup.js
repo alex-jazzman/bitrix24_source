@@ -1,8 +1,12 @@
 import { Cache } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import { PopupComponentsMaker } from 'ui.popupcomponentsmaker';
+import { SidePanel } from 'main.sidepanel';
+import { AiLimitsContent } from './contents/ai-limits-content';
 
 import { BaasContent } from './contents/baas-content';
+import { createCoworkAdminLink, createCoworkSubscriptionRow } from 'vibecodeconnector.cowork-admin';
+import { ImplementationSectionContent } from './contents/implementation-section-content';
 import { ConsultationContent } from './contents/consultation-content';
 import { IntegratorContent } from './contents/integrator-content';
 import { LicenseContent } from './contents/license-content';
@@ -37,9 +41,25 @@ export class Popup extends EventEmitter
 		return this.#cache.get('options', {});
 	}
 
+	updateImplementationSection(implementationSection: Object): void
+	{
+		this.setOptions({
+			...this.getOptions(),
+			content: {
+				...this.getOptions().content,
+				implementationSection,
+			},
+		});
+
+		const implementationSectionContent = this.#cache.get('implementation-section-content', null);
+		implementationSectionContent?.updateProgress(implementationSection);
+	}
+
 	show(): void
 	{
 		this.getBasePopup().show();
+		this.#cache.get('ai-limits-content')?.show();
+		this.#cache.get('personal-ai-limits')?.show();
 		this.emit('show');
 	}
 
@@ -53,12 +73,24 @@ export class Popup extends EventEmitter
 		return this.#cache.remember('popup', () => {
 			this.emit('init');
 
-			return new PopupComponentsMaker({
+			const popup = new PopupComponentsMaker({
 				target: this.getOptions().target,
 				width: 374,
 				content: this.#getContent(),
 				popupLoader: this.getOptions().loader,
 			});
+			popup.getPopup().subscribe('onAfterClose', () => {
+				this.#cache.get('ai-limits-content')?.close();
+				this.#cache.get('personal-ai-limits')?.close();
+				this.emit('close');
+			});
+			popup.getPopup().subscribe('onDestroy', () => {
+				this.#cache.get('ai-limits-content')?.destroy();
+				this.#cache.get('personal-ai-limits')?.destroy();
+				this.emit('destroy');
+			});
+
+			return popup;
 		});
 	}
 
@@ -72,19 +104,60 @@ export class Popup extends EventEmitter
 				content.push(this.#getLicenseContent().getConfig());
 			}
 
-			if (isVibeBalanceVisible(this.getOptions().content.vibeBalance))
-			{
-				content.push(this.#getVibeBalanceContent().getConfig());
-			}
-
+			const rows = [];
+			const company = this.#getAiLimitsContent();
 			if (this.getOptions().content.market.isAvailable)
 			{
-				content.push(this.#getMarketContent(false).getConfig());
+				const market = this.#getMarketContent(false).getConfig();
+				if (company)
+				{
+					rows.push({ ...market, minHeight: '48px' });
+				}
+				else
+				{
+					content.push(market);
+				}
+			}
+
+			if (company)
+			{
+				rows.push(company.getConfig());
+			}
+			if (isVibeBalanceVisible(this.getOptions().content.vibeBalance))
+			{
+				rows.push(this.#getVibeBalanceContent().getConfig());
+			}
+
+			const cowork = this.getOptions().content.cowork;
+			const personal = cowork?.personalAiLimits;
+			if (personal?.scope === 'personal' && personal.ui?.eligible === true)
+			{
+				const limits = new AiLimitsContent({ view: personal, host: this });
+				this.#cache.set('personal-ai-limits', limits);
+				rows.push(createCoworkSubscriptionRow(limits.getConfig(), cowork.isAdminAvailable));
+			}
+			else if (cowork?.isAdminAvailable)
+			{
+				rows.push({ html: createCoworkAdminLink(), padding: 0 });
+			}
+
+			if (rows.length > 0)
+			{
+				content.push({
+					html: rows.map((row) => ({ ...row, withoutBackground: true })),
+					className: 'intranet-license-widget-subscription-group',
+					attrs: { 'data-testid': 'license-widget-subscription-group' },
+				});
 			}
 
 			if (this.getOptions().content.baas.isAvailable)
 			{
 				content.push(this.#getBaasContent(false).getConfig());
+			}
+
+			if (this.getOptions().content.implementationSection?.isAvailable)
+			{
+				content.push(this.#getImplementationSectionContent().getConfig());
 			}
 
 			if (this.getOptions().content.integrator?.isAvailable)
@@ -124,6 +197,24 @@ export class Popup extends EventEmitter
 			}
 
 			return content;
+		});
+	}
+
+	#getAiLimitsContent(): ?AiLimitsContent
+	{
+		return this.#cache.remember('ai-limits-content', () => {
+			const view = this.getOptions().content.aiLimits;
+			if (view?.scope !== 'company' || view.ui?.eligible !== true)
+			{
+				return null;
+			}
+
+			return new AiLimitsContent({
+				view,
+				onHintVisibility: (shown, sliderOpening) => {
+					this.getBasePopup().getPopup().setAutoHide(!shown && !sliderOpening && !SidePanel.Instance.isOpen());
+				},
+			});
 		});
 	}
 
@@ -175,6 +266,15 @@ export class Popup extends EventEmitter
 		});
 	}
 
+	#getImplementationSectionContent(): ImplementationSectionContent
+	{
+		return this.#cache.remember('implementation-section-content', () => {
+			return new ImplementationSectionContent({
+				...this.getOptions().content.implementationSection,
+			});
+		});
+	}
+
 	#getPurchaseHistoryContent(): PurchaseHistoryContent
 	{
 		return this.#cache.remember('purchase-history-content', () => {
@@ -222,13 +322,47 @@ export class Popup extends EventEmitter
 
 	setEventHandlers(): void
 	{
+		let openSliders = 0;
 		const close = () => {
 			this.close();
 		};
+		const keepOpenForSlider = () => {
+			const popup = this.getBasePopup().getPopup();
+			if (popup.isShown())
+			{
+				openSliders++;
+				popup.setAutoHide(false);
+				popup.setClosingByEsc(false);
+			}
+		};
+		const restoreAutoHide = () => {
+			if (openSliders === 0)
+			{
+				return;
+			}
+			openSliders--;
+			if (openSliders === 0)
+			{
+				setTimeout(() => {
+					if (openSliders === 0)
+					{
+						const popup = this.getBasePopup().getPopup();
+						popup.setAutoHide(true);
+						popup.setClosingByEsc(true);
+					}
+				}, 0);
+			}
+		};
 
 		this.subscribe('init', () => {
-			EventEmitter.subscribe(EventEmitter.GLOBAL_TARGET, 'SidePanel.Slider:onOpenStart', close);
+			EventEmitter.subscribe(EventEmitter.GLOBAL_TARGET, 'SidePanel.Slider:onOpenStart', keepOpenForSlider);
+			EventEmitter.subscribe(EventEmitter.GLOBAL_TARGET, 'SidePanel.Slider:onCloseComplete', restoreAutoHide);
 			EventEmitter.subscribe(EventEmitter.GLOBAL_TARGET, 'BX.Intranet.LicenseWidget.Popup:openChild', close);
+		});
+		this.subscribe('destroy', () => {
+			EventEmitter.unsubscribe(EventEmitter.GLOBAL_TARGET, 'SidePanel.Slider:onOpenStart', keepOpenForSlider);
+			EventEmitter.unsubscribe(EventEmitter.GLOBAL_TARGET, 'SidePanel.Slider:onCloseComplete', restoreAutoHide);
+			EventEmitter.unsubscribe(EventEmitter.GLOBAL_TARGET, 'BX.Intranet.LicenseWidget.Popup:openChild', close);
 		});
 	}
 }

@@ -13,6 +13,12 @@ return [
 		],
 		'readonly' => true,
 	],
+	'feature-flags' => [
+		'value' => [
+			\Bitrix\Intranet\Internal\Config\Feature\ImplementationSectionFlag::class,
+		],
+		'readonly' => true,
+	],
 	'ui.selector' => [
 		'value' => [
 			'intranet.selector'
@@ -21,6 +27,13 @@ return [
 	],
 	'ui.entity-selector' => [
 		'value' => [
+			'filters' => [
+				[
+					'id' => 'intranet.implementationSectionResponsibleFilter',
+					'entityId' => 'user',
+					'className' => \Bitrix\Intranet\Internal\Integration\UI\EntitySelector\ImplementationSection\ResponsibleFilter::class,
+				],
+			],
 			'entities' => [
 				[
 					'entityId' => 'department',

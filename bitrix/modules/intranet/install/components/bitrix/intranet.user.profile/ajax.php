@@ -23,6 +23,18 @@ class CIntranetUserProfileComponentAjaxController extends \Bitrix\Main\Engine\Co
 {
 	protected $userId;
 
+	public function configureActions(): array
+	{
+		return [
+			...parent::configureActions(),
+			'confirmNotifyUser' => [
+				'+prefilters' => [
+					new \Bitrix\Intranet\ActionFilter\AdminUser(),
+				],
+			],
+		];
+	}
+
 	protected function processBeforeAction(\Bitrix\Main\Engine\Action $action)
 	{
 		parent::processBeforeAction($action);

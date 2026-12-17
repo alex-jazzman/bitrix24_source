@@ -89,6 +89,7 @@ return [
 		'vibecodeconnector.app-creation',
 		'vibecodeconnector.catalog-analytics',
 		'vibecodeconnector.open-app',
+		'vibecodeconnector.open-platform',
 	],
 	'skip_core' => false,
 	'settings' => $settings,

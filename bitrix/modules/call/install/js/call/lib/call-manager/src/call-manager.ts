@@ -17,8 +17,10 @@ import { CallState, ControllerEvent } from 'call.mapping';
 import { engineRegistry } from 'call.engine.registry';
 import type { CallEngine as CallEngineContract, EngineContext } from 'call.engine.registry';
 import { CallSliderManager } from 'call.lib.call-slider-manager';
+import { EmbeddedChatHostRegistry } from 'call.lib.embedded-chat-host';
 
-import { createMessengerFacade } from './adapter/messenger-facade';
+import { createMessengerFacade, isRecentCallJoined } from './adapter/messenger-facade';
+import { createEmbeddedCallSource } from './adapter/embedded-call-source';
 import { ImUiAdapter } from './adapter/im-ui';
 import { ImStoreAdapter } from './adapter/im-store';
 import { createGuestLinkCheck } from './adapter/im-guest';
@@ -32,6 +34,7 @@ import { RecentReconcile } from './service/recent-reconcile';
 import { GuestJoinHandler } from './service/guest-join-handler';
 import { ActiveCallStateSync } from './service/active-call-state-sync';
 import { SoloCallStart } from './service/solo-call-start';
+import { EmbeddedChatRouter } from './service/embedded-chat-router';
 
 const RECONCILE_MIN_INTERVAL_MS = 3000;
 const RECONCILE_FRESH_PRELOAD_MS = 5000;
@@ -428,6 +431,7 @@ export class CallManager
 				getDialog: (dialogId) => this.#getDialog(dialogId),
 				getRecentCalls: () => ImStoreAdapter.getRecentCalls(),
 				showUserSelector: openCallUserSelector,
+				embeddedChatRouter: this.#buildEmbeddedChatRouter(),
 			}),
 			events: {
 				[ControllerEvent.onPromoViewed]: (event: { getData: () => { code: string } }) => {
@@ -442,6 +446,27 @@ export class CallManager
 				},
 			},
 		};
+	}
+
+	// The engine does not exist yet while its context is built: every port reads it at call time.
+	#buildEmbeddedChatRouter(): EmbeddedChatRouter
+	{
+		return new EmbeddedChatRouter({
+			getHost: () => EmbeddedChatHostRegistry.get(),
+			calls: createEmbeddedCallSource({
+				getActiveCall: () => this.#engine?.getActiveCall() ?? null,
+				events: EventEmitter,
+				recentSource: () => engineRegistry.getRecentCallsSource(),
+			}),
+			isCallWindowFull: () => this.hasVisibleCall(),
+			isCallWindowFolded: () => this.#engine.hasActiveCall() && this.#engine.hasFoldedCall(),
+			isJoined: (uuid) => isRecentCallJoined(ImStoreAdapter.getRecentCalls(), uuid),
+			setTimer: (ms, callback) => {
+				const timer = setTimeout(callback, ms);
+
+				return () => clearTimeout(timer);
+			},
+		});
 	}
 
 	// region call events

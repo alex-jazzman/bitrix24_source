@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
-(function (exports, im_v2_const, im_public, im_v2_provider_service_sending, im_v2_lib_phone, im_v2_lib_notifier, im_v2_application_core, main_core, im_v2_lib_logger) {
+(function (exports, im_v2_const, im_v2_lib_analytics, im_public, im_v2_provider_service_sending, im_v2_lib_phone, im_v2_lib_notifier, im_v2_application_core, main_core, im_v2_lib_logger) {
 	'use strict';
 
 	class ActionManager {
@@ -269,6 +269,12 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				this.getBotService().sendCommand(event);
 				this.$emit('click', event);
 			},
+			onButtonLinkClick(button) {
+				if (!button.link || this.keyboardBlocked || button.disabled || button.wait) {
+					return;
+				}
+				im_v2_lib_analytics.Analytics.getInstance().messageKeyboard.onLinkClick(this.dialogId);
+			},
 			getActionManager() {
 				if (!this.actionManager) {
 					this.actionManager = new ActionManager({
@@ -303,6 +309,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					@blockKeyboard="keyboardBlocked = true"
 					@action="onButtonActionClick"
 					@customCommand="onButtonCustomCommandClick"
+					@click="onButtonLinkClick(button)"
+					@auxclick.middle="onButtonLinkClick(button)"
 				/>
 				<KeyboardSeparator v-else-if="button.type === ButtonType.newLine" />
 			</template>
@@ -312,5 +320,5 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 
 	exports.Keyboard = Keyboard;
 
-})(this.BX.Messenger.v2.Component.Elements = this.BX.Messenger.v2.Component.Elements || {}, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Application, BX, BX.Messenger.v2.Lib);
+})(this.BX.Messenger.v2.Component.Elements = this.BX.Messenger.v2.Component.Elements || {}, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Application, BX, BX.Messenger.v2.Lib);
 //# sourceMappingURL=keyboard.bundle.js.map

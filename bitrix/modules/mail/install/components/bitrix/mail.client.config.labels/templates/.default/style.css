@@ -5,14 +5,32 @@
 .mail-label-config__name-cell {
 	display: inline-flex;
 	align-items: center;
-	gap: var(--ui-space-inline-sm, 12px);
+	gap: var(--ui-space-inline-xs, 8px);
 	max-width: 100%;
 }
 
 .mail-label-config__name {
 	overflow: hidden;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+	cursor: pointer;
+}
+
+.mail-label-config__name:hover {
+	color: var(--ui-color-accent-main-link);
+}
+
+.mail-label-config__name:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset, 2px);
+	border-radius: var(--ui-border-radius-2xs, 4px);
 }
 
 .mail-label-config__mailbox {
@@ -70,4 +88,37 @@
 .mail-label-config-form__controls {
 	display: flex;
 	gap: var(--ui-space-inline-xs, 8px);
+}
+
+.mail-label-config-form__rules-switch-row {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-md, 16px);
+}
+
+.mail-label-config-form__rules-switch-text {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs, 2px);
+}
+
+.mail-label-config-form__rules-switch-title {
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-md, 14px);
+	font-weight: var(--ui-font-weight-medium, 500);
+}
+
+.mail-label-config-form__rules-switch-description {
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-sm, 13px);
+}
+
+.mail-label-config-form__rules-switch-hint:empty {
+	display: none;
+}
+
+.mail-label-config-form__rules-switch-hint {
+	color: var(--ui-color-accent-main-warning);
+	font-size: var(--ui-font-size-sm, 13px);
 }

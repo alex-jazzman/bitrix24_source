@@ -1,0 +1,2 @@
+<?php
+$MESS['BOOKING_ENTITY_SELECTOR_BOOKING_TITLE'] = 'Booking on #DATE#';

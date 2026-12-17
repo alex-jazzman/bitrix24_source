@@ -78,19 +78,23 @@ class Router
 				return preparedOptions;
 			}
 
+			const options = {
+				...preparedOptions,
+				data: Type.isPlainObject(preparedOptions.data)
+					? Runtime.clone(preparedOptions.data)
+					: preparedOptions.data,
+			};
+
 			if (
-				preparedOptions.copyLinkLabel === true
-				&& !Type.isStringFilled(preparedOptions.newWindowUrl)
+				options.copyLinkLabel === true
+				&& !Type.isStringFilled(options.newWindowUrl)
 				&& Type.isStringFilled(link?.url)
 			)
 			{
-				return {
-					...preparedOptions,
-					newWindowUrl: link.url,
-				};
+				options.newWindowUrl = link.url;
 			}
 
-			return preparedOptions;
+			return options;
 		};
 	}
 }

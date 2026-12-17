@@ -3,7 +3,16 @@ import { type CustomSectionEntry, type RelationEntry } from '../../model/type-hu
 // What the imperative controls read: the store values plus the static params meta, composed by the app.
 // On the render path it arrives as the `snapshot` prop; on the cancel path it is handed to the control
 // explicitly, because the prop still holds the pre-revert render.
-export type HubBaseline = Record<string, unknown>;
+export type PersonSettingViewMeta = {
+	isPersonAvailable: boolean;
+	savedIsPersonEnabled: boolean;
+	personUnavailableReason: unknown;
+	isWaiting: boolean;
+};
+
+// Read-only person metadata is composed beside the live values by app.ts. It must never be a store
+// value: the save adapter serializes only keys owned by the descriptor's raw type fields.
+export type HubBaseline = Record<string, unknown> & Partial<PersonSettingViewMeta>;
 
 export type RelationCatalogEntry = {
 	entityTypeId: number;
@@ -54,6 +63,21 @@ export function readCustomSections(baseline: HubBaseline): CustomSectionEntry[]
 	const raw = baseline.customSections;
 
 	return Array.isArray(raw) ? (raw as CustomSectionEntry[]).map((section) => ({ ...section })) : [];
+}
+
+// The additional workplaces in their saved order: the store key, or the one of the type itself when the
+// baseline is a server answer ({ type: {...} }).
+export function readAdditionalCustomSectionIds(baseline: HubBaseline): Array<number | string>
+{
+	let raw = baseline.additionalCustomSectionIds;
+	if (raw === undefined && isObjectLike(baseline.type))
+	{
+		raw = (baseline.type as Record<string, unknown>).additionalCustomSectionIds;
+	}
+
+	return Array.isArray(raw)
+		? raw.filter((id) => id !== null && id !== undefined && !isObjectLike(id)) as Array<number | string>
+		: [];
 }
 
 export function hasSelectedCustomSection(sections: CustomSectionEntry[]): boolean

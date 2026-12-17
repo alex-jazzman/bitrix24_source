@@ -1,4 +1,5 @@
 import { Text, Loc, Type, Dom } from 'main.core';
+import { type Slider } from 'main.sidepanel';
 
 import { Notifier } from 'ui.notification-manager';
 import type { Store } from 'ui.vue3.vuex';
@@ -22,97 +23,128 @@ export type UserFieldsSliderOpenParams = {
 
 class UserFieldsSlider
 {
-	#cacheContent: Map<number, HTMLElement>;
-	#cacheRequest: Map<number, string>;
+	#cacheContent: Map<number | string, HTMLElement>;
+	#cacheRequest: Map<number | string, string>;
 	#currentParams: UserFieldsSliderOpenParams;
+	#isActive: boolean;
 
 	constructor()
 	{
 		this.#cacheContent = new Map();
 		this.#cacheRequest = new Map();
 		this.#currentParams = {};
+		this.#isActive = false;
 	}
 
 	async open(params: UserFieldsSliderOpenParams): void
 	{
-		this.#currentParams = params;
-
-		if (this.#cacheContent.has(this.#currentTaskId))
+		if (this.#isActive)
 		{
-			const userFieldsElement = this.#cacheContent.get(this.#currentTaskId);
-			if (userFieldsElement)
-			{
-				this.#openSlider(userFieldsElement);
-			}
-
 			return;
 		}
 
-		const content = await this.#getContent();
-
-		const userFieldsElement = document.createElement('div');
-		BX.Runtime.html(userFieldsElement, content, { useAdjacentHTML: true });
-
-		this.#cacheContent.set(this.#currentTaskId, userFieldsElement);
-		this.#openSlider(userFieldsElement);
-	}
-
-	async #getContent(): Promise<string>
-	{
-		if (this.#cacheRequest.has(this.#currentTaskId))
-		{
-			return this.#cacheRequest.get(this.#currentTaskId);
-		}
+		this.#isActive = true;
+		this.#currentParams = { ...params };
+		let sliderOpened = false;
 
 		try
 		{
-			let html = '';
-			if (this.#currentCopiedFromId)
-			{
-				if (this.#currentIsTemplate)
-				{
-					const id = idUtils.unbox(this.#currentCopiedFromId);
-
-					html = await this.#getTemplateContent(id);
-				}
-				else
-				{
-					const id = Type.isNumber(this.#currentCopiedFromId) ? this.#currentCopiedFromId : 0;
-
-					html = await this.#getTasksContent(id);
-				}
-			}
-			else if (this.#currentIsTemplate)
-			{
-				const id = idUtils.unbox(this.#currentTaskId);
-
-				html = await this.#getTemplateContent(id);
-			}
-			else if (this.#currentTemplateId)
-			{
-				const id = this.#currentTemplateId ?? 0;
-
-				html = await this.#getTaskFromTemplateContent(id);
-			}
-			else
-			{
-				const id = Type.isNumber(this.#currentTaskId) ? this.#currentTaskId : 0;
-
-				html = await this.#getTasksContent(id);
-			}
-
-			const content = this.#render(html);
-
-			this.#cacheRequest.set(this.#currentTaskId, content);
-
-			return content;
+			sliderOpened = this.#openSlider();
 		}
-		catch (error)
+		finally
 		{
-			console.error('UserFieldsSlider.#getContent error', error);
+			if (!sliderOpened)
+			{
+				this.#isActive = false;
+			}
+		}
+	}
+
+	async #loadContent(slider: Slider, params: UserFieldsSliderOpenParams): Promise<HTMLElement | string>
+	{
+		try
+		{
+			const cachedContent = this.#cacheContent.get(params.taskId);
+			if (cachedContent)
+			{
+				return cachedContent;
+			}
+
+			const content = await this.#getContent(params);
+			if (this.#currentParams !== params || !slider.isOpen())
+			{
+				return '';
+			}
+
+			const element = document.createElement('div');
+			Dom.append(element, slider.getContentContainer());
+			await BX.Runtime.html(element, content, { useAdjacentHTML: true });
+			if (this.#currentParams !== params || !slider.isOpen())
+			{
+				return '';
+			}
+
+			this.#cacheRequest.set(params.taskId, content);
+			this.#cacheContent.set(params.taskId, element);
 
 			return '';
 		}
+		catch (error)
+		{
+			if (this.#currentParams === params && slider.isOpen())
+			{
+				this.#showError(error?.errors?.[0] ?? error);
+				slider.close();
+			}
+
+			return '';
+		}
+	}
+
+	async #getContent(params: UserFieldsSliderOpenParams): Promise<string>
+	{
+		const { taskId, isTemplate, templateId, copiedFromId } = params;
+		if (this.#cacheRequest.has(taskId))
+		{
+			return this.#cacheRequest.get(taskId);
+		}
+
+		let html = '';
+		if (copiedFromId)
+		{
+			if (isTemplate)
+			{
+				const id = idUtils.unbox(copiedFromId);
+
+				html = await this.#getTemplateContent(id);
+			}
+			else
+			{
+				const id = Type.isNumber(copiedFromId) ? copiedFromId : 0;
+
+				html = await this.#getTasksContent(id);
+			}
+		}
+		else if (isTemplate)
+		{
+			const id = idUtils.unbox(taskId);
+
+			html = await this.#getTemplateContent(id);
+		}
+		else if (templateId)
+		{
+			const id = templateId ?? 0;
+
+			html = await this.#getTaskFromTemplateContent(id);
+		}
+		else
+		{
+			const id = Type.isNumber(taskId) ? taskId : 0;
+
+			html = await this.#getTasksContent(id);
+		}
+
+		return this.#render(html);
 	}
 
 	async #getTasksContent(id): Promise<string>
@@ -136,20 +168,33 @@ class UserFieldsSlider
 		return data?.html ?? '';
 	}
 
-	#openSlider(content: HTMLElement): void
+	#openSlider(): boolean
 	{
+		const params = this.#currentParams;
 		const sidePanelId = `tasks-task-legacy-user-fields-${Text.getRandom()}`;
 		const maxWidth = 800;
 
-		BX.SidePanel.Instance.open(sidePanelId, {
+		return BX.SidePanel.Instance.open(sidePanelId, {
 			customLeftBoundary: 0,
 			width: maxWidth,
 			cacheable: false,
 			customRightBoundary: 0,
-			contentCallback: () => content,
+			contentCallback: (slider: Slider) => this.#loadContent(slider, params),
 			events: {
-				onClose: this.#handleSliderClose,
+				onClose: (event) => {
+					if (event.getSlider().isLoaded())
+					{
+						this.#handleSliderClose();
+					}
+				},
 				onCloseComplete: () => this.#handleSliderCloseComplete(),
+				onDestroy: () => {
+					if (this.#currentParams === params)
+					{
+						this.#isActive = false;
+						this.#currentParams = {};
+					}
+				},
 			},
 		});
 	}
@@ -188,6 +233,8 @@ class UserFieldsSlider
 
 	#handleSliderCloseComplete(): void
 	{
+		this.#isActive = false;
+
 		// Hacks for BX.calendar
 		const calendar = BX.calendar?.get();
 
@@ -497,16 +544,6 @@ class UserFieldsSlider
 	get #currentIsTemplate(): boolean
 	{
 		return this.#currentParams.isTemplate;
-	}
-
-	get #currentTemplateId(): number | null
-	{
-		return this.#currentParams.templateId;
-	}
-
-	get #currentCopiedFromId(): number | string | null
-	{
-		return this.#currentParams.copiedFromId;
 	}
 
 	get $store(): Store

@@ -39,6 +39,7 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 			isCrmAvailable: rawPermissions?.isCrmAvailable ?? mapped.crmAvailable,
 			isCalendarAvailable: rawPermissions?.isCalendarAvailable ?? false,
 			isAvatarAvailable: rawPermissions?.isAvatarAvailable ?? false,
+			isProviderAvatarAvailable: rawPermissions?.isProviderAvatarAvailable ?? false,
 			syncOldLimit: rawPermissions?.syncOldLimit ?? 90,
 			sharedMailboxLimit,
 			sharedMailboxLimitReached: rawPermissions?.sharedMailboxLimitReached ?? false,
@@ -58,10 +59,14 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 			expectedSourceGenerationId: state.sourceGenerationId
 		} : {};
 	}
+	function toMailboxAvatarSource(value) {
+		return value === 'provider' ? 'provider' : 'manual';
+	}
 	function createMailboxAvatarState(mailboxId = null) {
 		return {
 			mailboxId,
 			confirmed: null,
+			source: 'manual',
 			intent: null,
 			selection: null,
 			loading: false,
@@ -72,8 +77,21 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 			error: '',
 			imageErrorUrl: '',
 			requestId: 0,
-			resetKey: 0
+			resetKey: 0,
+			refreshing: false,
+			refreshRequestId: 0,
+			refreshNotice: null,
+			refreshError: '',
+			providerPortraitRevision: 0,
+			providerPortraitReadRevision: 0
 		};
+	}
+	const MAILBOX_AVATAR_REREAD_CODES = new Set(['MAIL_AVATAR_VERSION_CONFLICT', 'MAIL_AVATAR_PROVIDER_ACCOUNT_CHANGED']);
+	function clearMailboxAvatarRefreshResult(state) {
+		Object.assign(state.avatar, {
+			refreshNotice: null,
+			refreshError: ''
+		});
 	}
 	function beginMailboxAvatarRead(state) {
 		const requestId = state.avatar.requestId + 1;
@@ -87,6 +105,13 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 			loading: true,
 			error: ''
 		});
+		if (state.avatar.needsRefresh) {
+			Object.assign(state.avatar, {
+				refreshNotice: null
+			});
+		} else {
+			clearMailboxAvatarRefreshResult(state);
+		}
 		return requestId;
 	}
 	function invalidateMailboxAvatarRead(state) {
@@ -108,6 +133,11 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 			error: '',
 			imageErrorUrl: ''
 		});
+		if (!state.avatar.intent) {
+			Object.assign(state.avatar, {
+				source: toMailboxAvatarSource(data.source)
+			});
+		}
 		return true;
 	}
 	function rejectMailboxAvatarRead(state, requestId, message) {
@@ -123,15 +153,17 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 	}
 	function setMailboxAvatarSelection(state, selection) {
 		const confirmed = state.avatar.confirmed;
-		if (!confirmed || !canEditMailboxAvatar(state) || state.avatar.saving || selection.id === state.avatar.rejectedUploadId || state.loading && (!state.avatar.selection || state.avatar.selection.id !== selection.id)) {
+		if (!confirmed || !canEditMailboxAvatar(state) || state.avatar.saving || state.avatar.refreshing || selection.id === state.avatar.rejectedUploadId || state.loading && (!state.avatar.selection || state.avatar.selection.id !== selection.id)) {
 			return;
 		}
 		const expectedRevision = state.avatar.intent?.expectedRevision ?? confirmed.revision;
+		clearMailboxAvatarRefreshResult(state);
 		Object.assign(state.avatar, {
 			selection: {
 				...selection
 			},
 			rejectedUploadId: null,
+			source: 'manual',
 			intent: {
 				operation: 'replace',
 				expectedRevision,
@@ -149,25 +181,90 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 			resetKey: state.avatar.resetKey + 1
 		});
 	}
+	function canChangeMailboxAvatarSource(state) {
+		return canEditMailboxAvatar(state) && !state.loading && !state.avatar.loading && !state.avatar.error && !state.avatar.refreshing;
+	}
 	function deleteMailboxAvatar(state) {
 		const confirmed = state.avatar.confirmed;
-		if (!confirmed?.hasAvatar || !canEditMailboxAvatar(state) || state.loading || state.avatar.loading || state.avatar.error) {
+		if (!confirmed?.hasAvatar || !canChangeMailboxAvatarSource(state)) {
 			return;
 		}
 		const expectedRevision = state.avatar.intent?.expectedRevision ?? confirmed.revision;
 		resetMailboxAvatarIntent(state);
+		clearMailboxAvatarRefreshResult(state);
 		Object.assign(state.avatar, {
+			source: 'manual',
 			intent: {
 				operation: 'delete',
 				expectedRevision
 			}
 		});
 	}
+	function selectProviderAvatar(state, account) {
+		const confirmed = state.avatar.confirmed;
+		if (!confirmed || !canChangeMailboxAvatarSource(state)) {
+			return;
+		}
+		const expectedRevision = state.avatar.intent?.expectedRevision ?? confirmed.revision;
+		resetMailboxAvatarIntent(state);
+		clearMailboxAvatarRefreshResult(state);
+		Object.assign(state.avatar, {
+			source: 'provider',
+			intent: {
+				operation: 'provider',
+				expectedRevision,
+				expectedAccount: account
+			}
+		});
+	}
+	function selectManualAvatarSource(state) {
+		const confirmed = state.avatar.confirmed;
+		if (!confirmed || !canChangeMailboxAvatarSource(state)) {
+			return;
+		}
+		const detachesStoredImage = confirmed.hasAvatar && confirmed.source === 'provider';
+		const expectedRevision = state.avatar.intent?.expectedRevision ?? confirmed.revision;
+		resetMailboxAvatarIntent(state);
+		clearMailboxAvatarRefreshResult(state);
+		Object.assign(state.avatar, {
+			source: 'manual',
+			intent: detachesStoredImage ? {
+				operation: 'detach',
+				expectedRevision
+			} : null
+		});
+	}
 	function isMailboxAvatarSaveBlocked(state) {
 		if (!state.avatar.intent) {
 			return false;
 		}
-		return !canEditMailboxAvatar(state) || state.avatar.loading || Boolean(state.avatar.error) || state.avatar.intent.operation === 'replace' && (state.avatar.selection?.status !== 'complete' || !state.avatar.intent.uploadToken);
+		return !canEditMailboxAvatar(state) || state.avatar.loading || Boolean(state.avatar.error) || state.avatar.intent.operation === 'replace' && (state.avatar.selection?.status !== 'complete' || !state.avatar.intent.uploadToken) || state.avatar.intent.operation === 'provider' && !state.avatar.intent.expectedAccount;
+	}
+	function toAvatarChange(intent) {
+		switch (intent.operation) {
+			case 'delete':
+				return {
+					operation: 'delete',
+					expectedRevision: intent.expectedRevision
+				};
+			case 'detach':
+				return {
+					operation: 'detach',
+					expectedRevision: intent.expectedRevision
+				};
+			case 'provider':
+				return {
+					operation: 'provider',
+					expectedRevision: intent.expectedRevision,
+					expectedAccount: intent.expectedAccount
+				};
+			default:
+				return {
+					operation: 'replace',
+					expectedRevision: intent.expectedRevision,
+					uploadToken: String(intent.uploadToken)
+				};
+		}
 	}
 	function createMailboxAvatarSaveSnapshot(state) {
 		const intent = state.avatar.intent;
@@ -177,20 +274,12 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 		if (isMailboxAvatarSaveBlocked(state)) {
 			throw new Error('Mailbox avatar is not ready to save.');
 		}
-		const change = intent.operation === 'delete' ? {
-			operation: 'delete',
-			expectedRevision: intent.expectedRevision
-		} : {
-			operation: 'replace',
-			expectedRevision: intent.expectedRevision,
-			uploadToken: String(intent.uploadToken)
-		};
 		return {
 			mailboxId: state.mailboxId,
 			requestId: state.avatar.requestId,
 			resetKey: state.avatar.resetKey,
 			selectionId: state.avatar.selection?.id ?? null,
-			change
+			change: toAvatarChange(intent)
 		};
 	}
 	function isMailboxAvatarSaveCurrent(state, snapshot) {
@@ -199,7 +288,7 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 	function matchesMailboxAvatarIntent(state, snapshot) {
 		const intent = state.avatar.intent;
 		const change = snapshot.change;
-		return state.avatar.resetKey === snapshot.resetKey && (state.avatar.selection?.id ?? null) === snapshot.selectionId && intent?.operation === change.operation && intent.expectedRevision === change.expectedRevision && (change.operation === 'delete' || intent.operation === 'replace' && intent.uploadToken === change.uploadToken);
+		return state.avatar.resetKey === snapshot.resetKey && (state.avatar.selection?.id ?? null) === snapshot.selectionId && intent?.operation === change.operation && intent.expectedRevision === change.expectedRevision && (change.operation !== 'replace' || intent.operation === 'replace' && intent.uploadToken === change.uploadToken);
 	}
 	function acceptMailboxAvatarSave(state, snapshot, data) {
 		if (!isMailboxAvatarSaveCurrent(state, snapshot) || !data || data.mailboxId !== snapshot.mailboxId || !main_core.Type.isInteger(data.revision) || data.revision <= snapshot.change.expectedRevision) {
@@ -217,6 +306,11 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 			error: '',
 			imageErrorUrl: ''
 		});
+		if (!state.avatar.intent) {
+			Object.assign(state.avatar, {
+				source: toMailboxAvatarSource(data.source)
+			});
+		}
 		return true;
 	}
 	function requireMailboxAvatarRefresh(state) {
@@ -224,6 +318,67 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 		invalidateMailboxAvatarRead(state);
 		Object.assign(state.avatar, {
 			needsRefresh: true
+		});
+	}
+	function canRefreshMailboxAvatar(state) {
+		const avatar = state.avatar;
+		return canEditMailboxAvatar(state) && state.permissions.isProviderAvatarAvailable && avatar.confirmed?.hasAvatar === true && avatar.confirmed.source === 'provider' && !avatar.intent && !avatar.selection && !avatar.saving && !avatar.loading && !avatar.refreshing && !state.loading;
+	}
+	function beginMailboxAvatarRefresh(state) {
+		const refreshRequestId = state.avatar.refreshRequestId + 1;
+		Object.assign(state.avatar, {
+			refreshRequestId,
+			refreshing: true
+		});
+		clearMailboxAvatarRefreshResult(state);
+		return refreshRequestId;
+	}
+	function isMailboxAvatarRefreshCurrent(state, requestId) {
+		return state.avatar.refreshRequestId === requestId && state.avatar.mailboxId === state.mailboxId;
+	}
+	function acceptMailboxAvatarRefresh(state, requestId, data) {
+		if (!isMailboxAvatarRefreshCurrent(state, requestId) || data.mailboxId !== state.mailboxId) {
+			return false;
+		}
+		const {
+			refresh,
+			...confirmed
+		} = data;
+		invalidateMailboxAvatarRead(state);
+		Object.assign(state.avatar, {
+			confirmed,
+			refreshing: false,
+			refreshNotice: refresh,
+			providerPortraitRevision: state.avatar.providerPortraitRevision + (refresh === 'unchanged' ? 0 : 1),
+			needsRefresh: false,
+			error: '',
+			imageErrorUrl: ''
+		});
+		if (!state.avatar.intent) {
+			Object.assign(state.avatar, {
+				source: toMailboxAvatarSource(data.source)
+			});
+		}
+		return true;
+	}
+	function isMailboxAvatarProviderPortraitOutdated(avatar) {
+		return avatar.providerPortraitRevision !== avatar.providerPortraitReadRevision;
+	}
+	function resetMailboxAvatarProviderPortrait(state, portraitRevision) {
+		Object.assign(state.avatar, {
+			providerPortraitReadRevision: Math.max(state.avatar.providerPortraitReadRevision, portraitRevision)
+		});
+	}
+	function rejectMailboxAvatarRefresh(state, requestId, code, message) {
+		if (!isMailboxAvatarRefreshCurrent(state, requestId)) {
+			return;
+		}
+		if (MAILBOX_AVATAR_REREAD_CODES.has(code)) {
+			requireMailboxAvatarRefresh(state);
+		}
+		Object.assign(state.avatar, {
+			refreshing: false,
+			refreshError: message
 		});
 	}
 	function rejectMailboxAvatarUpload(state, snapshot, message) {
@@ -973,10 +1128,25 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 	`
 	});
 
+	function loadRadioButton() {
+		return main_core.Runtime.loadExtension('ui.system.radiobutton').then(exports => {
+			const component = exports?.Vue?.RadioButton;
+			if (!component) {
+				throw new Error('ui.system.radiobutton has no Vue component');
+			}
+			return component;
+		});
+	}
+
 	function loadUploaderStack() {
 		return main_core.Runtime.loadExtension('ui.uploader.core', 'ui.uploader.vue', 'ui.uploader.tile-widget');
 	}
 
+	const REFRESH_NOTICE_PHRASES = {
+		updated: 'MAIL_CONFIG_FORM_AVATAR_REFRESH_UPDATED',
+		unchanged: 'MAIL_CONFIG_FORM_AVATAR_REFRESH_UNCHANGED',
+		removed: 'MAIL_CONFIG_FORM_AVATAR_REFRESH_REMOVED'
+	};
 	const TileWidgetComponent = ui_vue3.defineAsyncComponent({
 		loader: () => loadUploaderStack().then(stack => stack.TileWidgetComponent)
 	});
@@ -1008,12 +1178,29 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 				type: Object,
 				required: true
 			},
+			providerSource: {
+				type: Object,
+				default: () => ({
+					available: false,
+					title: '',
+					pictureUrl: '',
+					account: ''
+				})
+			},
+			sourceChoiceAvailable: {
+				type: Boolean,
+				default: false
+			},
 			disabled: {
+				type: Boolean,
+				default: false
+			},
+			canRefresh: {
 				type: Boolean,
 				default: false
 			}
 		},
-		emits: ['selection-change', 'delete', 'reset', 'retry', 'image-error'],
+		emits: ['selection-change', 'source-change', 'delete', 'reset', 'retry', 'image-error', 'refresh'],
 		setup() {
 			return {
 				loc,
@@ -1026,10 +1213,15 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 				adapter: null,
 				uploaderStack: null,
 				editorState: 'idle',
+				radioButton: null,
+				radioButtonState: 'idle',
 				activeFileId: '',
 				disposed: false,
 				focusRestoreRequest: null,
+				refreshFocusMailboxId: null,
+				refreshFocusAfterRead: false,
 				browseNode: null,
+				failedPortraitUrl: '',
 				widgetOptions: {
 					compact: true,
 					autoCollapse: false,
@@ -1048,14 +1240,72 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 			hasPendingSelection() {
 				return Boolean(this.avatar.selection);
 			},
+			showSourceSwitch() {
+				return this.canEdit && (this.providerSource.available || this.avatar.intent?.operation === 'provider'
+				|| this.sourceChoiceAvailable && this.storedFromProvider);
+			},
+			storedFromProvider() {
+				return this.avatar.confirmed?.hasAvatar === true && this.avatar.confirmed.source === 'provider';
+			},
+			providerOptionDisabled() {
+				return this.controlsDisabled || !this.providerSource.available;
+			},
+			showRefreshButton() {
+				return this.canRefresh || this.avatar.refreshing;
+			},
+			showRefreshHint() {
+				return this.sourceChoiceAvailable && this.storedFromProvider && !this.avatar.intent;
+			},
+			showReadError() {
+				return Boolean(this.avatar.error) || this.imageUnavailable;
+			},
+			sourceSwitchShown() {
+				return this.showSourceSwitch && Boolean(this.radioButton);
+			},
+			sourceControlPending() {
+				return this.canEdit && (this.editorState === 'pending' || this.showSourceSwitch && this.radioButtonState === 'pending');
+			},
+			providerChosen() {
+				return this.showSourceSwitch && this.radioButtonState !== 'failed' && this.avatar.source === 'provider';
+			},
+			providerPortraitOutdated() {
+				return isMailboxAvatarProviderPortraitOutdated(this.avatar);
+			},
+			providerPortraitUrl() {
+				const url = this.providerSource.available && !this.providerPortraitOutdated ? this.providerSource.pictureUrl : '';
+				return url === this.failedPortraitUrl ? '' : url;
+			},
+			providerOptionTitle() {
+				return loc('MAIL_CONFIG_FORM_AVATAR_SOURCE_PROVIDER', {
+					'#PROVIDER#': this.providerSource.title
+				}).trim();
+			},
+			refreshHintId() {
+				return `mail-config-form-avatar-refresh-hint-${this.avatar.mailboxId ?? 0}`;
+			},
+			sourceGroupName() {
+				return `mail-config-form-avatar-source-${this.avatar.mailboxId ?? 0}`;
+			},
 			showSavedImage() {
-				return this.avatar.confirmed?.hasAvatar === true && Boolean(this.avatar.confirmed.url) && !this.avatar.intent && !this.avatar.selection && !this.avatar.imageErrorUrl;
+				return this.avatar.confirmed?.hasAvatar === true && Boolean(this.avatar.confirmed?.url)
+				&& (!this.avatar.intent || this.avatar.intent.operation === 'detach') && !this.avatar.selection && !this.avatar.imageErrorUrl;
+			},
+			showProviderCopy() {
+				if (this.showSavedImage && !this.avatar.intent) {
+					return true;
+				}
+				return this.providerPortraitOutdated && this.avatar.intent?.operation === 'provider' && this.storedFromProvider && Boolean(this.avatar.confirmed?.url) && !this.avatar.selection && !this.avatar.imageErrorUrl;
+			},
+			showProviderEmpty() {
+				return !this.providerPortraitOutdated;
 			},
 			imageUnavailable() {
-				return Boolean(this.avatar.imageErrorUrl) || this.avatar.confirmed?.hasAvatar === true && !this.avatar.confirmed.url && !this.avatar.intent;
+				const imageFailed = Boolean(this.avatar.imageErrorUrl) && !(this.providerChosen && this.providerPortraitUrl);
+				return imageFailed || this.avatar.confirmed?.hasAvatar === true && !this.avatar.confirmed.url && !this.avatar.intent;
 			},
 			controlsDisabled() {
-				return this.disabled || this.avatar.loading || this.avatar.needsRefresh || Boolean(this.avatar.error);
+				return this.disabled || this.avatar.loading || this.avatar.needsRefresh || Boolean(this.avatar.error)
+				|| this.avatar.refreshing;
 			},
 			statusMessage() {
 				if (this.avatar.error && !this.avatar.confirmed) {
@@ -1064,14 +1314,23 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 				if (this.avatar.loading) {
 					return loc('MAIL_CONFIG_FORM_AVATAR_LOADING');
 				}
+				if (this.avatar.refreshing) {
+					return loc('MAIL_CONFIG_FORM_AVATAR_REFRESH_PROGRESS');
+				}
 				if (this.avatar.intent?.operation === 'delete') {
 					return loc('MAIL_CONFIG_FORM_AVATAR_DELETE_PENDING');
+				}
+				if (this.avatar.intent?.operation === 'detach') {
+					return loc('MAIL_CONFIG_FORM_AVATAR_SOURCE_DETACH_PENDING');
 				}
 				if (this.avatar.selection?.status === 'loading') {
 					return loc('MAIL_CONFIG_FORM_AVATAR_UPLOADING');
 				}
 				if (this.avatar.intent) {
 					return loc('MAIL_CONFIG_FORM_AVATAR_UNSAVED');
+				}
+				if (this.avatar.refreshNotice) {
+					return loc(REFRESH_NOTICE_PHRASES[this.avatar.refreshNotice]);
 				}
 				return loc(this.avatar.confirmed?.hasAvatar ? 'MAIL_CONFIG_FORM_AVATAR_SAVED' : 'MAIL_CONFIG_FORM_AVATAR_EMPTY');
 			}
@@ -1080,9 +1339,19 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 			disabled(disabled) {
 				if (disabled) {
 					this.cancelFocusRestore();
+					this.cancelRefreshFocus();
 				}
 			},
-			'avatar.mailboxId': 'cancelFocusRestore',
+			'avatar.mailboxId': function () {
+				this.cancelFocusRestore();
+				this.cancelRefreshFocus();
+			},
+			'avatar.refreshing': function (refreshing) {
+				if (!refreshing) {
+					this.refreshFocusAfterRead = this.avatar.loading;
+					void this.$nextTick(this.restoreRefreshFocus);
+				}
+			},
 			'avatar.requestId': function (requestId) {
 				if (this.focusRestoreRequest?.requestId !== requestId) {
 					this.cancelFocusRestore();
@@ -1090,7 +1359,16 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 			},
 			'avatar.loading': function (loading) {
 				if (!loading) {
-					void this.$nextTick(this.restoreFocus);
+					this.refreshFocusAfterRead = false;
+					void this.$nextTick(() => {
+						this.restoreFocus();
+						this.restoreRefreshFocus();
+					});
+				}
+			},
+			sourceControlPending(pending) {
+				if (!pending) {
+					void this.$nextTick(this.restoreRefreshFocus);
 				}
 			},
 			controlsDisabled: {
@@ -1107,9 +1385,20 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 			hasPendingSelection(pending) {
 				this.widgetOptions.hideDropArea = this.controlsDisabled || pending;
 			},
+			'providerSource.pictureUrl': function () {
+				this.failedPortraitUrl = '';
+			},
 			'avatar.resetKey': function () {
 				if (!this.avatar.selection) {
 					this.clearSelection();
+				}
+			},
+			showSourceSwitch: {
+				immediate: true,
+				handler(shown) {
+					if (shown) {
+						void this.loadSourceSwitch();
+					}
 				}
 			},
 			canEdit: {
@@ -1123,9 +1412,11 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 		},
 		mounted() {
 			this.bindBrowseButton();
+			this.describeRefreshButton();
 		},
 		updated() {
 			this.bindBrowseButton();
+			this.describeRefreshButton();
 		},
 		beforeUnmount() {
 			this.disposed = true;
@@ -1154,10 +1445,68 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 			cancelFocusRestore() {
 				this.focusRestoreRequest = null;
 			},
+			cancelRefreshFocus() {
+				this.refreshFocusMailboxId = null;
+				this.refreshFocusAfterRead = false;
+			},
 			onRootFocusOut(event) {
 				if (event.target === event.currentTarget) {
 					this.cancelFocusRestore();
+					this.cancelRefreshFocus();
 				}
+			},
+			handleRefresh() {
+				if (this.disabled || !this.canRefresh || this.avatar.refreshing) {
+					return;
+				}
+				const root = this.$refs.avatar;
+				if (root?.contains(ui_a11y.FocusNavigator.getActiveElement(root))) {
+					ui_a11y.FocusNavigator.focusContainer(root, {
+						preventScroll: true
+					});
+					this.refreshFocusMailboxId = this.avatar.mailboxId;
+				}
+				this.$emit('refresh');
+			},
+			restoreRefreshFocus() {
+				const mailboxId = this.refreshFocusMailboxId;
+				const root = this.$refs.avatar;
+				if (mailboxId === null || this.avatar.refreshing || this.refreshFocusAfterRead) {
+					return;
+				}
+				if (this.avatar.refreshNotice === 'removed' && this.sourceControlPending) {
+					return;
+				}
+				this.cancelRefreshFocus();
+				if (this.disposed || this.disabled || mailboxId !== this.avatar.mailboxId || !root?.isConnected || ui_a11y.FocusNavigator.getActiveElement(root) !== root) {
+					return;
+				}
+				const target = this.avatar.refreshNotice === 'removed' ? this.findSourceControl() : this.$refs.refreshButton?.querySelector('button');
+				if (target && !target.disabled) {
+					target.focus({
+						preventScroll: true
+					});
+					return;
+				}
+				const actions = this.$refs.actions;
+				ui_a11y.FocusNavigator.focusFirst(actions?.querySelector('button') ? actions : root, {
+					preventScroll: true
+				});
+			},
+			describeRefreshButton() {
+				const button = this.$refs.refreshButton?.querySelector('button');
+				if (!button) {
+					return;
+				}
+				if (this.$refs.refreshHint) {
+					button.setAttribute('aria-describedby', this.refreshHintId);
+				} else {
+					button.removeAttribute('aria-describedby');
+				}
+			},
+			findSourceControl() {
+				const root = this.$refs.avatar;
+				return root?.querySelector('[data-testid="mail-avatar-source"] input:checked:not(:disabled)') ?? this.$refs.selectButton?.querySelector('button') ?? null;
 			},
 			isFocusRestoreCurrent(request) {
 				return !this.disposed && !this.disabled && request.mailboxId === this.avatar.mailboxId && request.requestId === this.avatar.requestId;
@@ -1223,6 +1572,20 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 				this.adapter = ui_vue3.markRaw(new stack.VueUploaderAdapter(uploader));
 				this.editorState = 'ready';
 			},
+			async loadSourceSwitch() {
+				if (this.radioButtonState !== 'idle') {
+					return;
+				}
+				this.radioButtonState = 'pending';
+				const component = await loadRadioButton().catch(() => null);
+				if (this.disposed) {
+					return;
+				}
+				if (component) {
+					this.radioButton = ui_vue3.markRaw(component);
+				}
+				this.radioButtonState = component ? 'ready' : 'failed';
+			},
 			bindBrowseButton() {
 				const node = this.$refs.selectButton;
 				if (!node || !this.adapter || this.browseNode === node) {
@@ -1247,6 +1610,22 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 				const url = event.target?.src ?? '';
 				if (!this.disposed && url) {
 					this.$emit('image-error', url);
+				}
+			},
+			sourceOptionId(source) {
+				return `${this.sourceGroupName}-${source}`;
+			},
+			chooseSource(source) {
+				if (source === 'provider' && !this.providerSource.available) {
+					return;
+				}
+				if (!this.controlsDisabled && this.avatar.source !== source) {
+					this.$emit('source-change', source);
+				}
+			},
+			onProviderPortraitError(event) {
+				if (!this.disposed) {
+					this.failedPortraitUrl = event.target?.getAttribute('src') ?? '';
 				}
 			},
 			handleBeforeFilesAdd(event) {
@@ -1344,7 +1723,8 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 			v-if="avatar.loading || avatar.error || canEdit"
 			ref="avatar"
 			class="mail-config-form__mailbox-avatar"
-			data-test-id="mail_config-form__mailbox-avatar"
+			role="group"
+			:aria-label="loc('MAIL_CONFIG_FORM_AVATAR_TITLE')"
 			data-testid="mail-avatar"
 			@focusout="onRootFocusOut"
 		>
@@ -1352,21 +1732,98 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 			<div v-if="statusMessage" role="status" aria-live="polite" data-testid="mail-avatar-status">
 				<TextXs>{{ statusMessage }}</TextXs>
 			</div>
-			<div v-if="avatar.error || imageUnavailable" role="alert" data-testid="mail-avatar-error">
-				<TextXs className="mail-config-form__mailbox-avatar-error">
-					{{ avatar.error || loc('MAIL_CONFIG_FORM_AVATAR_IMAGE_ERROR') }}
+			<div v-if="showReadError || avatar.refreshError" role="alert" data-testid="mail-avatar-error">
+				<TextXs v-if="avatar.refreshError" className="mail-config-form__mailbox-avatar-error">
+					{{ avatar.refreshError }}
 				</TextXs>
-				<UiButton
-					:dataset="{ testid: 'mail-avatar-retry' }"
-					:text="loc('MAIL_CONFIG_FORM_AVATAR_RETRY')"
-					:style="AirButtonStyle.PLAIN"
-					:size="ButtonSize.SMALL"
-					:disabled="disabled || avatar.loading"
-					@click="handleRetry"
-				/>
+				<template v-if="showReadError">
+					<TextXs className="mail-config-form__mailbox-avatar-error">
+						{{ avatar.error || loc('MAIL_CONFIG_FORM_AVATAR_IMAGE_ERROR') }}
+					</TextXs>
+					<UiButton
+						:dataset="{ testid: 'mail-avatar-retry' }"
+						:text="loc('MAIL_CONFIG_FORM_AVATAR_RETRY')"
+						:style="AirButtonStyle.PLAIN"
+						:size="ButtonSize.SMALL"
+						:disabled="disabled || avatar.loading"
+						@click="handleRetry"
+					/>
+				</template>
 			</div>
 			<template v-if="canEdit">
-				<div v-if="editorState === 'failed'" role="alert" data-testid="mail-avatar-editor-error">
+				<div
+					v-if="sourceSwitchShown"
+					class="mail-config-form__mailbox-avatar-source"
+					role="radiogroup"
+					:aria-label="loc('MAIL_CONFIG_FORM_AVATAR_TITLE')"
+					data-testid="mail-avatar-source"
+				>
+					<div class="mail-config-form__mailbox-avatar-source-option">
+						<component
+							:is="radioButton"
+							:id="sourceOptionId('manual')"
+							:group="sourceGroupName"
+							:modelValue="avatar.source === 'manual'"
+							:disabled="controlsDisabled"
+							data-testid="mail-avatar-source-manual"
+							@update:modelValue="chooseSource('manual')"
+						/>
+						<label :for="sourceOptionId('manual')" class="mail-config-form__mailbox-avatar-source-label">
+							<TextSm>{{ loc('MAIL_CONFIG_FORM_AVATAR_SOURCE_MANUAL') }}</TextSm>
+						</label>
+					</div>
+					<div class="mail-config-form__mailbox-avatar-source-option">
+						<component
+							:is="radioButton"
+							:id="sourceOptionId('provider')"
+							:group="sourceGroupName"
+							:modelValue="avatar.source === 'provider'"
+							:disabled="providerOptionDisabled"
+							data-testid="mail-avatar-source-provider"
+							@update:modelValue="chooseSource('provider')"
+						/>
+						<label :for="sourceOptionId('provider')" class="mail-config-form__mailbox-avatar-source-label">
+							<TextSm>{{ providerOptionTitle }}</TextSm>
+						</label>
+					</div>
+				</div>
+				<template v-if="providerChosen">
+					<img
+						v-if="providerPortraitUrl"
+						:key="providerPortraitUrl"
+						class="mail-config-form__mailbox-avatar-image"
+						:src="providerPortraitUrl"
+						alt=""
+						data-testid="mail-avatar-provider-image"
+						@error="onProviderPortraitError"
+					>
+					<img
+						v-else-if="showProviderCopy"
+						:key="avatar.confirmed.url"
+						class="mail-config-form__mailbox-avatar-image"
+						:src="avatar.confirmed.url"
+						alt=""
+						data-testid="mail-avatar-image"
+						@error="onPreviewError"
+					>
+					<TextXs v-else-if="showProviderEmpty" className="mail-config-form__mailbox-avatar-hint">
+						{{ loc('MAIL_CONFIG_FORM_AVATAR_SOURCE_PROVIDER_EMPTY') }}
+					</TextXs>
+					<TextXs className="mail-config-form__mailbox-avatar-hint">
+						{{ loc('MAIL_CONFIG_FORM_AVATAR_SOURCE_PROVIDER_HINT') }}
+					</TextXs>
+					<div
+						v-if="showRefreshHint"
+						:id="refreshHintId"
+						ref="refreshHint"
+						data-testid="mail-avatar-refresh-hint"
+					>
+						<TextXs className="mail-config-form__mailbox-avatar-hint">
+							{{ loc('MAIL_CONFIG_FORM_AVATAR_REFRESH_HINT') }}
+						</TextXs>
+					</div>
+				</template>
+				<div v-else-if="editorState === 'failed'" role="alert" data-testid="mail-avatar-editor-error">
 					<TextXs className="mail-config-form__mailbox-avatar-error">
 						{{ loc('MAIL_CONFIG_FORM_ERROR_AJAX') }}
 					</TextXs>
@@ -1381,7 +1838,17 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 						data-testid="mail-avatar-image"
 						@error="onPreviewError"
 					>
-					<template v-else>
+					<div
+						v-if="showSavedImage && showRefreshHint"
+						:id="refreshHintId"
+						ref="refreshHint"
+						data-testid="mail-avatar-refresh-hint"
+					>
+						<TextXs className="mail-config-form__mailbox-avatar-hint">
+							{{ loc('MAIL_CONFIG_FORM_AVATAR_REFRESH_HINT') }}
+						</TextXs>
+					</div>
+					<template v-if="!showSavedImage">
 						<TextXs className="mail-config-form__mailbox-avatar-hint">
 							{{ loc('MAIL_CONFIG_FORM_AVATAR_HINT') }}
 						</TextXs>
@@ -1403,8 +1870,19 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 				<div
 					ref="actions"
 					class="mail-config-form__mailbox-avatar-actions"
-					data-test-id="mail_config-form__mailbox-avatar-actions"
+					data-testid="mail-avatar-actions"
 				>
+					<span v-if="showRefreshButton" ref="refreshButton">
+						<UiButton
+							:dataset="{ testid: 'mail-avatar-refresh' }"
+							:text="loc('MAIL_CONFIG_FORM_AVATAR_REFRESH')"
+							:style="AirButtonStyle.PLAIN"
+							:size="ButtonSize.SMALL"
+							:disabled="disabled || avatar.refreshing"
+							:loading="avatar.refreshing"
+							@click="handleRefresh"
+						/>
+					</span>
 					<UiButton
 						v-if="avatar.confirmed.hasAvatar && avatar.intent?.operation !== 'delete'"
 						:dataset="{ testid: 'mail-avatar-delete' }"
@@ -2109,6 +2587,15 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 				}
 			});
 		},
+		refreshMailboxAvatar(mailboxId, expectedRevision) {
+			return main_core.ajax.runAction('mail.api.mailboxavatar.refresh', {
+				method: 'POST',
+				data: {
+					mailboxId,
+					expectedRevision
+				}
+			});
+		},
 		getOauthUser(mailboxId) {
 			return runAction('getOauthUser', {
 				mailboxId
@@ -2351,10 +2838,13 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 			'#PROVIDER#': providerName
 		};
 		const message = key => main_core.Loc.getMessage(key, replace) ?? '';
+		const titleId = `mail-provider-restriction-popup-title-${main_core.Text.getRandom(8)}`;
 		const content = main_core.Tag.render`
 		<div class="mail-provider-restriction-popup__content">
 			<div class="mail-provider-restriction-popup__icon"></div>
-			<div class="mail-provider-restriction-popup__title">${message('MAIL_CONFIG_FORM_PROVIDER_RESTRICTION_TITLE')}</div>
+			<div class="mail-provider-restriction-popup__title" id="${titleId}">
+				${message('MAIL_CONFIG_FORM_PROVIDER_RESTRICTION_TITLE')}
+			</div>
 			<p class="mail-provider-restriction-popup__text">${message('MAIL_CONFIG_FORM_PROVIDER_RESTRICTION_TEXT_1')}</p>
 			<p class="mail-provider-restriction-popup__text">${message('MAIL_CONFIG_FORM_PROVIDER_RESTRICTION_TEXT_2')}</p>
 			<div class="mail-provider-restriction-popup__subtitle">${message('MAIL_CONFIG_FORM_PROVIDER_RESTRICTION_WHAT_TODO')}</div>
@@ -2382,7 +2872,8 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 			maxWidth: 620,
 			buttons: [okButton],
 			popupOptions: {
-				className: 'mail-provider-restriction-popup'
+				className: 'mail-provider-restriction-popup',
+				ariaLabelledBy: titleId
 			}
 		});
 		box.show();
@@ -2394,8 +2885,10 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 		oauth: PROVIDER_REAUTHORIZATION_GUIDE_TARGET,
 		password: '[data-id="mail-config-form-password-field"]'
 	};
+	const MAILBOX_AVATAR_CHANGED_MESSAGE = 'mail-mailbox-avatar-changed';
 	const OAUTH_DENIED_ADMIN_CONSENT_SCENARIO = 'admin_consent';
 	const AVATAR_UPLOAD_REFUSAL_CODES = new Set(['MAIL_AVATAR_UPLOAD_INVALID', 'MAIL_AVATAR_FORMAT_INVALID', 'MAIL_AVATAR_IMAGE_INVALID', 'MAIL_AVATAR_LIMIT_EXCEEDED']);
+	const AVATAR_SOURCE_REFUSAL_CODES = new Set(['MAIL_AVATAR_PROVIDER_ACCOUNT_CHANGED', 'MAIL_AVATAR_PROVIDER_UNAVAILABLE', 'MAIL_AVATAR_PROVIDER_NO_IMAGE', 'MAIL_AVATAR_PROVIDER_URL_REJECTED', 'MAIL_AVATAR_INVALID_CHANGE']);
 	async function notifyFallback(text) {
 		const topBX = getTopBX();
 		let center = topBX?.UI?.Notification?.Center ?? getRootBX().UI?.Notification?.Center ?? null;
@@ -2456,6 +2949,12 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 		yahoo: 'Yahoo!',
 		icloud: 'iCloud'
 	};
+	function getProviderDisplayName(name) {
+		if (!name || name === 'other' || name === 'imap' || name === 'mailhost') {
+			return '';
+		}
+		return providerDisplayNameMap[name] ?? `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+	}
 	function getRootBX() {
 		return BX;
 	}
@@ -2517,7 +3016,10 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 			firstName: user.first_name ?? '',
 			lastName: user.last_name ?? '',
 			fullName: user.full_name ?? '',
-			picture: user.image ?? ''
+			picture: user.image ?? '',
+			...(user.image_is_stub === true ? {
+				pictureIsStub: true
+			} : {})
 		};
 	}
 	function extractAjaxErrors(error) {
@@ -2528,6 +3030,15 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 		return candidate.filter(item => {
 			return typeof item === 'object' && item !== null && 'message' in item;
 		});
+	}
+	function describeAvatarRefreshRefusal(code, message) {
+		if (code === 'MAIL_AVATAR_VERSION_CONFLICT') {
+			return loc('MAIL_CONFIG_FORM_AVATAR_REFRESH_CONFLICT');
+		}
+		if (code === 'NETWORK_ERROR' || !message) {
+			return loc('MAIL_CONFIG_FORM_ERROR_AJAX');
+		}
+		return message;
 	}
 	function isConnectionRequestResult(result) {
 		return 'connectionRequestCompleted' in result;
@@ -2614,6 +3125,9 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 				}),
 				oauthPopupWatcher: null,
 				oauthUserProfileRequest: ui_vue3.markRaw({
+					current: null
+				}),
+				providerPortraitRequest: ui_vue3.markRaw({
 					current: null
 				})
 			};
@@ -2711,9 +3225,8 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 				if (name === 'mailhost') {
 					return main_core.Loc.getMessage('MAIL_CONFIG_FORM_PROVIDER_TITLE_MAILHOST') ?? '';
 				}
-				const displayName = providerDisplayNameMap[name] ?? `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
 				return main_core.Loc.getMessage('MAIL_CONFIG_FORM_PROVIDER_TITLE_PREFIXED', {
-					'#NAME#': displayName
+					'#NAME#': getProviderDisplayName(name)
 				}) ?? '';
 			},
 			providerEmail() {
@@ -2725,12 +3238,28 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 			avatarSaveBlocked() {
 				return isMailboxAvatarSaveBlocked(this.state);
 			},
+			avatarRefreshAvailable() {
+				return canRefreshMailboxAvatar(this.state);
+			},
+			providerAvatarSource() {
+				const account = this.state.connection.oauthUid ?? '';
+				const oauthUser = this.state.connection.oauthUser;
+				const pictureUrl = oauthUser?.pictureIsStub ? '' : oauthUser?.picture ?? '';
+				const available = this.state.permissions.isProviderAvatarAvailable && this.isEditMode && this.isOAuthService && Boolean(account) && account === this.connectionSettingsBaseline?.oauthUid && Boolean(pictureUrl);
+				return {
+					available,
+					title: getProviderDisplayName(this.state.service?.name),
+					pictureUrl,
+					account
+				};
+			},
 			providerAvatar() {
 				const avatarUrl = this.isEditMode ? getMailboxAvatarUrl(this.state) : '';
 				if (avatarUrl) {
 					return avatarUrl;
 				}
-				if (this.isOAuthService && this.isOAuthConnected) {
+				const portraitOutdated = isMailboxAvatarProviderPortraitOutdated(this.state.avatar);
+				if (this.isOAuthService && this.isOAuthConnected && !portraitOutdated) {
 					return this.state.connection.oauthUser?.picture || '';
 				}
 				return '';
@@ -2787,8 +3316,17 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 				this.state.connection.oauthUid = null;
 				this.state.connection.userPrincipalName = null;
 				this.oauthUserProfileRequest.current = null;
+				this.providerPortraitRequest.current = null;
 				this.bindMigrationState();
 				void this.loadMailboxAvatar();
+			},
+			'state.avatar.providerPortraitRevision': function () {
+				this.providerPortraitRequest.current = null;
+			},
+			'state.connection.oauthUid': function () {
+				if (this.state.avatar.intent?.operation === 'provider') {
+					this.cancelAvatarChange();
+				}
 			}
 		},
 		mounted() {
@@ -2962,6 +3500,37 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 					}
 				}
 			},
+			async onAvatarRefresh() {
+				const confirmed = this.state.avatar.confirmed;
+				const mailboxId = this.state.mailboxId;
+				if (this.formDisposed || !mailboxId || !confirmed || !canRefreshMailboxAvatar(this.state)) {
+					return;
+				}
+				const requestId = beginMailboxAvatarRefresh(this.state);
+				try {
+					const response = await Api.refreshMailboxAvatar(mailboxId, confirmed.revision);
+					if (this.formDisposed) {
+						return;
+					}
+					if (response.status !== 'success' || response.errors?.length) {
+						throw response;
+					}
+					if (acceptMailboxAvatarRefresh(this.state, requestId, response.data) && response.data.refresh !== 'unchanged') {
+						this.announceMailboxAvatarChange(response.data);
+					}
+				} catch (error) {
+					if (this.formDisposed || this.state.mailboxId !== mailboxId) {
+						return;
+					}
+					const firstError = extractAjaxErrors(error)[0];
+					const code = String(firstError?.code ?? '');
+					const message = describeAvatarRefreshRefusal(code, firstError?.message);
+					rejectMailboxAvatarRefresh(this.state, requestId, code, message);
+					if (this.state.avatar.needsRefresh) {
+						void this.loadMailboxAvatar();
+					}
+				}
+			},
 			onAvatarSelectionChange(selection) {
 				if (!this.formDisposed) {
 					setMailboxAvatarSelection(this.state, selection);
@@ -2972,15 +3541,49 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 					deleteMailboxAvatar(this.state);
 				}
 			},
+			onAvatarSourceChange(source) {
+				if (this.formDisposed) {
+					return;
+				}
+				if (source === 'provider') {
+					if (this.providerAvatarSource.available) {
+						selectProviderAvatar(this.state, this.providerAvatarSource.account);
+						const confirmed = this.state.avatar.confirmed;
+						if (!confirmed?.hasAvatar || confirmed.source !== 'provider' || !getMailboxAvatarUrl(this.state)) {
+							this.rereadOutdatedProviderPortrait();
+						}
+					}
+					return;
+				}
+				selectManualAvatarSource(this.state);
+			},
+			cancelAvatarChange() {
+				resetMailboxAvatarIntent(this.state);
+				this.state.avatar.source = this.state.avatar.confirmed?.source ?? 'manual';
+			},
 			onAvatarReset() {
 				if (!this.formDisposed && !this.state.loading) {
-					resetMailboxAvatarIntent(this.state);
+					this.cancelAvatarChange();
 				}
 			},
 			onAvatarImageError(url) {
 				if (!this.formDisposed && url === getMailboxAvatarUrl(this.state)) {
 					this.state.avatar.imageErrorUrl = url;
+					if (this.state.avatar.source === 'provider') {
+						this.rereadOutdatedProviderPortrait();
+					}
 				}
+			},
+			rereadOutdatedProviderPortrait() {
+				if (!isMailboxAvatarProviderPortraitOutdated(this.state.avatar) || this.providerPortraitRequest.current) {
+					return;
+				}
+				const request = this.loadOauthUserProfile().finally(() => {
+					if (this.providerPortraitRequest.current === request) {
+						this.providerPortraitRequest.current = null;
+					}
+				});
+				this.providerPortraitRequest.current = request;
 			},
 			async loadMailboxData() {
 				const mailboxId = this.state.mailboxId;
@@ -3045,25 +3648,29 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 				}
 				const requestSeq = this.mailboxLoadSeq;
 				const principalNameBeforeRequest = this.state.connection.userPrincipalName;
+				const portraitRevision = this.state.avatar.providerPortraitRevision;
 				try {
 					const response = await Api.getOauthUser(mailboxId);
 					if (this.formDisposed || mailboxId !== this.state.mailboxId || requestSeq !== this.mailboxLoadSeq || this.connectionSettingsLocked) {
 						return;
 					}
-					this.applyOauthUserProfile(response.data, {
+					const applied = this.applyOauthUserProfile(response.data, {
 						oauthUid,
 						principalName: principalNameBeforeRequest
 					});
+					if (applied) {
+						resetMailboxAvatarProviderPortrait(this.state, portraitRevision);
+					}
 				} catch (error) {
 					console.error('Failed to load OAuth user profile:', error);
 				}
 			},
 			applyOauthUserProfile(profile, requested) {
 				if (this.state.connection.oauthUid !== requested.oauthUid) {
-					return;
+					return false;
 				}
 				if (profile === null) {
-					return;
+					return false;
 				}
 				this.state.connection.oauthUser = mapOauthUser(profile);
 				if (this.state.connection.userPrincipalName === requested.principalName) {
@@ -3072,6 +3679,7 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 						this.connectionSettingsBaseline.userPrincipalName = this.state.connection.userPrincipalName;
 					}
 				}
+				return true;
 			},
 			mapMailboxData(data) {
 				this.state.connection.password = '';
@@ -3369,13 +3977,19 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 					this.state.avatar.preservedUploadId = null;
 				}
 				const refusal = errors.find(item => AVATAR_UPLOAD_REFUSAL_CODES.has(String(item.code)));
-				if (refusal) {
+				if (refusal && snapshot.change.operation === 'replace') {
 					const reason = refusal.message || loc('MAIL_CONFIG_FORM_AVATAR_UPLOAD_RETRY');
 					rejectMailboxAvatarUpload(this.state, snapshot, reason);
 					return error;
 				}
+				const sourceRefusal = Boolean(refusal) || errors.some(item => AVATAR_SOURCE_REFUSAL_CODES.has(String(item.code)));
+				const sourceChange = snapshot.change.operation === 'provider' || snapshot.change.operation === 'detach';
+				if (sourceChange && sourceRefusal) {
+					this.cancelAvatarChange();
+				}
+				const accountChanged = errors.some(item => item.code === 'MAIL_AVATAR_PROVIDER_ACCOUNT_CHANGED');
 				const conflict = errors.some(item => item.code === 'MAIL_AVATAR_VERSION_CONFLICT');
-				if (conflict || unknownResult) {
+				if (conflict || accountChanged || unknownResult) {
 					requireMailboxAvatarRefresh(this.state);
 					await this.loadMailboxAvatar();
 				}
@@ -3393,6 +4007,9 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 					return;
 				}
 				if (acceptMailboxAvatarSave(this.state, snapshot, avatar)) {
+					if (this.state.avatar.confirmed) {
+						this.announceMailboxAvatarChange(this.state.avatar.confirmed);
+					}
 					return;
 				}
 				requireMailboxAvatarRefresh(this.state);
@@ -3686,6 +4303,16 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 			postSliderMessage(eventId, data) {
 				getTopSidePanel()?.postMessage?.(window, eventId, data);
 			},
+			announceMailboxAvatarChange(avatar) {
+				try {
+					this.postSliderMessage(MAILBOX_AVATAR_CHANGED_MESSAGE, {
+						mailboxId: avatar.mailboxId,
+						avatarUrl: avatar.hasAvatar ? avatar.url ?? '' : ''
+					});
+				} catch (error) {
+					console.error('Mail: cannot announce the changed mailbox image', error);
+				}
+			},
 			bindSidePanelListeners() {
 				const onSliderMessage = event => {
 					if (event.getEventId() === 'mail-mailbox-config-dirs-success') {
@@ -3744,10 +4371,20 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 				void this.startOAuth();
 			},
 			confirmDelete() {
-				ui_dialogs_messagebox.MessageBox.confirm(main_core.Loc.getMessage('MAIL_CONFIG_FORM_DELETE_CONFIRM_TITLE') ?? '', null, messageBox => {
-					messageBox.close();
-					void this.onDelete();
-				}, main_core.Loc.getMessage('MAIL_CONFIG_FORM_DELETE_CONFIRM_OK') ?? '', null, null, true);
+				const question = main_core.Loc.getMessage('MAIL_CONFIG_FORM_DELETE_CONFIRM_TITLE') ?? '';
+				ui_dialogs_messagebox.MessageBox.show({
+					message: question,
+					okCaption: main_core.Loc.getMessage('MAIL_CONFIG_FORM_DELETE_CONFIRM_OK') ?? '',
+					buttons: ui_dialogs_messagebox.MessageBoxButtons.OK_CANCEL,
+					useAirDesign: true,
+					onOk: messageBox => {
+						messageBox.close();
+						void this.onDelete();
+					},
+					popupOptions: {
+						ariaLabel: question
+					}
+				});
 			},
 			async startOAuth() {
 				if (this.oauthPending || this.state.loading || this.formDisposed || this.connectionSettingsLocked) {
@@ -3860,6 +4497,7 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 					return;
 				}
 				this.state.connection.oauthUser = mapOauthUser(user);
+				resetMailboxAvatarProviderPortrait(this.state, this.state.avatar.providerPortraitRevision);
 				this.state.connection.userPrincipalName = user.userPrincipalName || '';
 				this.state.connection.oauthEmailNeedsConfirmation = false;
 				this.state.connection.oauthEmailCheckStatus = 'idle';
@@ -3989,11 +4627,16 @@ this.BX.Mail.Connecting = this.BX.Mail.Connecting || {};
 							v-if="isEditMode && state.permissions.isAvatarAvailable"
 							:key="state.mailboxId"
 							:avatar="state.avatar"
+							:provider-source="providerAvatarSource"
+							:source-choice-available="state.permissions.isProviderAvatarAvailable"
 							:disabled="state.loading || formDisposed"
+							:can-refresh="avatarRefreshAvailable"
 							@selection-change="onAvatarSelectionChange"
+							@source-change="onAvatarSourceChange"
 							@delete="onAvatarDelete"
 							@reset="onAvatarReset"
 							@retry="loadMailboxAvatar"
+							@refresh="onAvatarRefresh"
 							@image-error="onAvatarImageError"
 						/>
 						<ConnectionRequestOwner v-if="isConnectionRequestMode" />

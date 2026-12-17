@@ -38,7 +38,7 @@
 .crm-repeat-sale__segment-section-feedback.ui-btn {
 	font-weight: var(--ui-font-weight-normal);
 	font-size: var(--ui-font-size-lg);
-	color: #555555;
+	color: var(--ui-color-raw-text-555, #555555);
 	--ui-btn-radius: 10px;
 }
 
@@ -51,7 +51,7 @@
 }
 
 .crm-repeat-sale__segment-section-description {
-	color: #4F4F4F;
+	color: var(--ui-color-raw-text-444, #4F4F4F);
 	font-size: var(--ui-font-size-md);
 	line-height: 19px;
 	padding-top: 3px;
@@ -79,7 +79,7 @@
 }
 
 .crm-repeat-sale__segment-field-title {
-	color: #909090;
+	color: var(--ui-color-raw-text-999, #909090);
 	font-size: var(--ui-font-size-xs);
 	line-height: 15px;
 	margin-bottom: 6px;
@@ -101,7 +101,7 @@
 	align-items: flex-start;
 	border-radius: 20px;
 	box-shadow: 0 2px 4px 0 rgba(0, 0, 0, 0.02), 0 5px 16px 0 rgba(0, 0, 0, 0.03);
-	background: #E6F4FF url('../images/copilot.webp') no-repeat 12px 12px;
+	background: var(--ui-color-raw-bg-eff, #E6F4FF) url('../images/copilot.webp') no-repeat 12px 12px;
 	padding: 11px 17px 17px 63px;
 }
 
@@ -133,7 +133,7 @@
 }
 
 .crm-repeat-sale__segment-ai-switcher-title span.--enabled {
-	background: #1BCE7B;
+	background: var(--ui-color-raw-bg-1c7, #1BCE7B);
 	color: var(--ui-color-palette-white-base);
 }
 
@@ -152,13 +152,13 @@
 .crm-repeat-sale__segment-field .ui-text-editor {
 	border-radius: 20px;
 	position: relative;
-	background-color: white;
+	background-color: var(--ui-color-raw-bg-fff, white);
 	margin-bottom: 5px;
 }
 
 .crm-repeat-sale__segment-field-info{
 	padding-top: 14px;
-	color: #0075FF;
+	color: var(--ui-color-raw-text-07f, #0075FF);
 	font-size: var(--ui-font-size-sm);
 	line-height: 17px;
 }
@@ -168,9 +168,9 @@
 }
 
 .crm-repeat-sale__segment_call-assessment {
-	background: #E6F4FF;
-	color: #0154C8;
-	border: 1px solid #E6F4FF;
+	background: var(--ui-color-raw-bg-eff, #E6F4FF);
+	color: var(--ui-color-raw-text-05c, #0154C8);
+	border: 1px solid var(--ui-color-raw-border-eff, #E6F4FF);
 	border-radius: var(--ui-border-radius-md);
 	font-weight: var(--ui-font-weight-medium);
 	font-size: 14px;
@@ -182,7 +182,7 @@
 }
 
 .crm-repeat-sale__segment_call-assessment:hover {
-	background: rgba(230, 243, 255, 0.5);
+	background: var(--ui-color-raw-bg-eff-a8, rgba(230, 243, 255, 0.5));
 }
 
 .crm-repeat-sale__segment-dialog-field {
@@ -191,7 +191,7 @@
 	position: absolute;
 	height: 32px;
 	margin: 3px 0 3px -7px;
-	background: #EDF7FF;
+	background: var(--ui-color-raw-bg-eff, #EDF7FF);
 	border-radius: var(--ui-border-radius-xs);
 	align-items: center;
 	max-width: calc(100% - 37px);
@@ -252,7 +252,7 @@
 }
 
 .crm-repeat-sale__segment-fields-row .ui-tag-selector-tag--has-avatar {
-	background: #EDF7FF !important;
+	background: var(--ui-color-raw-bg-eff, #EDF7FF) !important;
 	border-radius: var(--ui-border-radius-xs);
 }
 

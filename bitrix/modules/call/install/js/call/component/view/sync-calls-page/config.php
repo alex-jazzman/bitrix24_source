@@ -11,6 +11,8 @@ return [
 		'main.polyfill.core',
 		'call.component.ui.avatar',
 		'call.component.ui.icon',
+		'call.component.ui.popup',
+		'main.polyfill.intersectionobserver',
 		'ui.design-tokens',
 		'ui.design-tokens.air',
 		'ui.vue3',

@@ -9,7 +9,7 @@ return [
 	'js' => 'dist/mouse-position.bundle.js',
 	'rel' => [
 		'booking.const',
-		'booking.core',
+		'booking.lib.store',
 		'main.core',
 	],
 	'skip_core' => false,

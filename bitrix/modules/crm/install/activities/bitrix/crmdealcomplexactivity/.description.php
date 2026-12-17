@@ -141,6 +141,10 @@ $arActivityDescription = (new ActivityDescription(
 					sort: 1150,
 				),
 				new Bitrix\Bizproc\Activity\Dto\Complex\NodeAction(
+					activityCode: 'crmfindproductrowactivity',
+					sort: 1160,
+				),
+				new Bitrix\Bizproc\Activity\Dto\Complex\NodeAction(
 					activityCode: 'crmremoveproductrow',
 					sort: 1200,
 				),

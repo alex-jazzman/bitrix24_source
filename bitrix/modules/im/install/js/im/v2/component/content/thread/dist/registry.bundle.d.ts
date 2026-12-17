@@ -172,9 +172,9 @@ declare namespace BX.Messenger.v2.Component.Content {
 		onToggleExpand?: ((...args: any[]) => any) | undefined;
 	}>, {
 		dialogId: string;
-		isExpanded: boolean;
 		titleId: string;
 		secondLevel: boolean;
+		isExpanded: boolean;
 	}, {}, {
 		BIcon: {
 			props: {
@@ -253,8 +253,8 @@ declare namespace BX.Messenger.v2.Component.Content {
 				default: string;
 			};
 		}>> & Readonly<{}>, {
-			source: string;
 			withLabel: boolean;
+			source: string;
 		}, {}, {
 			BIcon: {
 				props: {
@@ -465,8 +465,8 @@ declare namespace BX.Messenger.v2.Component.Content {
 		}>> & Readonly<{}>, {
 			dialogId: string;
 		}, {}, {
-			ChatAvatar: typeof import("../../../../elements/avatar/src/chat-avatar").ChatAvatar;
-			UserListPopup: typeof import("../../../../elements/user-list-popup/src/user-list-popup").UserListPopup;
+			ChatAvatar: BX.Messenger.v2.Component.Elements.ChatAvatar;
+			UserListPopup: BX.Messenger.v2.Component.Elements.UserListPopup;
 		}, {}, string, BX.Vue3.ComponentProvideOptions, true, {}, any>;
 	}, {}, string, BX.Vue3.ComponentProvideOptions, true, {}, any>;
 
@@ -667,8 +667,8 @@ declare namespace BX.Messenger.v2.Component.Content {
 			default: string;
 		};
 	}>> & Readonly<{}>, {
-		source: string;
 		withLabel: boolean;
+		source: string;
 	}, {}, {
 		BIcon: {
 			props: {

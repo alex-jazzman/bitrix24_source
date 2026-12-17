@@ -21,6 +21,9 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 		isFromAi(data) {
 			return data?.FROM_AI === true;
 		}
+		isFromGroupAction(data) {
+			return data?.FROM_GROUP_ACTION === true;
+		}
 	}
 
 	/**
@@ -257,6 +260,7 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 			canUpdateScrumFields: model.canUpdateScrumFields,
 			needsControl: model.needsControl,
 			requireResult: model.requireResult,
+			checklistAutonumbering: model.checklistAutonumbering,
 			requireDeadlineChangeReason: model.requireDeadlineChangeReason
 		};
 		return Object.fromEntries(Object.entries(task).filter(([, value]) => !main_core.Type.isUndefined(value)));
@@ -295,6 +299,7 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 			estimatedTime: data.TIME_ESTIMATE,
 			needsControl: data.TASK_CONTROL,
 			requireResult: mapValue(data.taskRequireResult, data.taskRequireResult === 'Y'),
+			checklistAutonumbering: mapValue(data.taskChecklistAutonumbering, data.taskChecklistAutonumbering === 'Y'),
 			requireDeadlineChangeReason: data.taskRequireDeadlineChangeReason
 		};
 		return Object.fromEntries(Object.entries(task).filter(([field, value]) => !main_core.Type.isUndefined(value) && (field !== 'creatorId' || main_core.Type.isInteger(value) && value > 0)));
@@ -383,8 +388,11 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 		#handleTaskUpdated = data => {
 			data.AFTER.UF_CRM_TASK_DELETED = data.BEFORE.UF_CRM_TASK_DELETED;
 			data.AFTER.taskRequireResult = data.taskRequireResult;
+			Object.assign(data.AFTER, {
+				taskChecklistAutonumbering: data.taskChecklistAutonumbering
+			});
 			data.AFTER.taskRequireDeadlineChangeReason = data.requireDeadlineChangeReason;
-			const task = mapPushToModel(data.TASK_ID, data.AFTER);
+			const task = this.#mapUpdatedTask(data, true);
 			const taskBefore = mapPushToModel(data.TASK_ID, data.BEFORE);
 			if (!main_core.Type.isUndefined(task.groupId) && task.groupId !== taskBefore.groupId) {
 				if (!this.#tasksWithChangedGroup.has(task.id)) {
@@ -406,6 +414,24 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 				void tasks_v2_provider_service_userService.userService.list(task.auditorsIds);
 			}
 		};
+		#mapUpdatedTask(data, reconcile = false) {
+			const task = mapPushToModel(data.TASK_ID, data.AFTER);
+			if (reconcile && !main_core.Type.isUndefined(task.checklistAutonumbering)) {
+				const revision = Symbol('checklistAutonumbering');
+				this.#checklistAutonumberingRevisions.set(task.id, revision);
+				this.#checklistAutonumberingNotifications.set(data, revision);
+			}
+			if (!main_core.Type.isUndefined(task.checklistAutonumbering) && tasks_v2_provider_service_taskService.taskService.getChecklistAutonumberingVersion(task.id) > 0) {
+				const isOwnUpdate = data.USER_ID === this.#currentUserId && !this.isFromAi(data) && !this.isFromGroupAction(data);
+				if (reconcile) {
+					void tasks_v2_provider_service_taskService.taskService.reconcileChecklistAutonumbering(task.id, task.checklistAutonumbering, isOwnUpdate);
+				}
+				if (isOwnUpdate) {
+					delete task.checklistAutonumbering;
+				}
+			}
+			return task;
+		}
 		#applyPartialTaskSideEffects(data, task, taskBefore) {
 			this.#upsertStage(data.AFTER.STAGE_INFO);
 			if (taskBefore.parentId) {
@@ -483,17 +509,22 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 		#groupIdsBeforeChangedGroup = new Map();
 		#taskUpdateSequences = new Map();
 		#taskUpdateVersions = new Map();
+		#checklistAutonumberingRevisions = new Map();
+		#checklistAutonumberingNotifications = new WeakMap();
+		#pushedChecklistAutonumberingVersions = new Map();
 		#handleTaskUpdatedDelayed = async data => {
 			if (!tasks_v2_provider_service_taskService.taskService.hasStoreTask(data.TASK_ID)) {
 				this.#tasksWithChangedGroup.delete(data.TASK_ID);
 				this.#groupIdsBeforeChangedGroup.delete(data.TASK_ID);
 				return;
 			}
-			const task = mapPushToModel(data.TASK_ID, data.AFTER);
+			const task = this.#mapUpdatedTask(data);
+			const checklistAutonumberingVersion = tasks_v2_provider_service_taskService.taskService.getChecklistAutonumberingVersion(task.id);
+			const checklistAutonumberingRevision = this.#checklistAutonumberingNotifications.get(data) ?? this.#checklistAutonumberingRevisions.get(task.id);
 			const taskBefore = mapPushToModel(data.TASK_ID, data.BEFORE);
 			const updateSequence = (this.#taskUpdateSequences.get(task.id) ?? 0) + 1;
 			this.#taskUpdateSequences.set(task.id, updateSequence);
-			if (!this.isFromAi(data) && data.USER_ID === this.#currentUserId) {
+			if (!this.isFromAi(data) && !this.isFromGroupAction(data) && data.USER_ID === this.#currentUserId) {
 				const {
 					TaskFullCard
 				} = await main_core.Runtime.loadExtension('tasks.v2.application.task-full-card');
@@ -515,6 +546,12 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 					groupId: pendingTask.groupId
 				} : {})
 			};
+			if (!main_core.Type.isUndefined(task.checklistAutonumbering)) {
+				this.#pushedChecklistAutonumberingVersions.set(task.id, {
+					version: checklistAutonumberingVersion,
+					revision: checklistAutonumberingRevision
+				});
+			}
 			if (!this.#taskUpdateDebouncers.has(task.id)) {
 				this.#taskUpdateDebouncers.set(task.id, main_core.Runtime.debounce((pushData, version) => {
 					this.#taskUpdateDebouncers.delete(task.id);
@@ -528,9 +565,12 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 			if (!task || this.#taskUpdateVersions.get(task.id) !== updateVersion) {
 				return;
 			}
+			const checklistAutonumbering = this.#pushedChecklistAutonumberingVersions.get(task.id);
 			const shouldRefreshScrumInfo = this.#tasksWithChangedGroup.has(task.id);
 			if (this.#needToLoadTask(data)) {
-				await tasks_v2_provider_service_taskService.taskService.get(task.id);
+				const checklistAutonumberingRevision = this.#checklistAutonumberingRevisions.get(task.id);
+				const isChecklistAutonumberingActual = () => checklistAutonumberingRevision === this.#checklistAutonumberingRevisions.get(task.id);
+				await tasks_v2_provider_service_taskService.taskService.get(task.id, undefined, false, isChecklistAutonumberingActual);
 				await this.#loadViewersQuantity(task);
 			} else {
 				await Promise.all([this.#loadGroup(task), this.#loadFlow(task), tasks_v2_provider_service_userService.userService.list(this.#getUsersIds(task)), tasks_v2_provider_service_taskService.taskService.getRights(task.id), this.#loadViewersQuantity(task)]);
@@ -538,8 +578,11 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 					id,
 					...fields
 				} = task;
+				if (checklistAutonumbering?.version !== tasks_v2_provider_service_taskService.taskService.getChecklistAutonumberingVersion(id) || checklistAutonumbering?.revision !== this.#checklistAutonumberingRevisions.get(id)) {
+					delete fields.checklistAutonumbering;
+				}
 				const currentGroupId = tasks_v2_provider_service_taskService.taskService.getStoreTask(id)?.groupId;
-				const groupIdBeforeChangedGroup = this.#groupIdsBeforeChangedGroup.get(task.id);
+				const groupIdBeforeChangedGroup = this.#groupIdsBeforeChangedGroup.get(id);
 				if (task.groupId > 0 && groupIdBeforeChangedGroup > 0 && currentGroupId === 0) {
 					for (const field of ['groupId', 'epicId', 'storyPoints', 'canCreateEpic', 'canUpdateScrumFields', 'stageId', 'flowId']) {
 						delete fields[field];
@@ -557,6 +600,7 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 				return;
 			}
 			delete this.#pushedTasks[task.id];
+			this.#pushedChecklistAutonumberingVersions.delete(task.id);
 			this.#tasksWithChangedGroup.delete(task.id);
 			if (shouldRefreshScrumInfo) {
 				await this.#refreshScrumInfo(task.id);
@@ -568,6 +612,8 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 		#handleTaskViewed = data => {};
 		#handleTaskDeleted = data => {
 			const taskId = data.TASK_ID;
+			this.#checklistAutonumberingRevisions.delete(taskId);
+			this.#pushedChecklistAutonumberingVersions.delete(taskId);
 			tasks_v2_provider_service_taskService.taskService.noteStagePulled?.(taskId);
 			void tasks_v2_provider_service_taskService.taskService.deleteStore(taskId);
 			main_core_events.EventEmitter.emit(tasks_v2_const.EventName.CloseFullCard, {

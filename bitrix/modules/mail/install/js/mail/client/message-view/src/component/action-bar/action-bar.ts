@@ -1,5 +1,9 @@
 import { Event, Type } from 'main.core';
-import { type ComponentOptions, type PropType } from 'ui.vue3';
+import { markRaw, type ComponentOptions, type PropType } from 'ui.vue3';
+import { Button as UiButton, ButtonSize, AirButtonStyle } from 'ui.vue3.components.button';
+import { Menu, type MenuItemOptions, type MenuOptions } from 'ui.system.menu';
+import { Outline } from 'ui.icon-set.api.core';
+import 'ui.icon-set.outline';
 
 import {
 	type ActionInvokeIntent,
@@ -46,18 +50,20 @@ export type ActionBarReturnFocusIntent = {
 	readonly target: 'more',
 };
 
+// Every action of a letter stands in the row on its own: the menu keeps only the integrations
+// that show up in a few contexts.
 const PrimaryActionNames: readonly MenuActionName[] = [
 	'reply',
 	'replyAll',
 	'forward',
-];
-
-const MoreActionNames: readonly MenuActionName[] = [
-	'assignLabels',
 	'discussInChat',
+	'assignLabels',
 	'unbind',
 	'markSpam',
 	'delete',
+];
+
+const MoreActionNames: readonly MenuActionName[] = [
 	'crm',
 	'task',
 	'chat',
@@ -89,6 +95,51 @@ const LegacyPrimaryActionClasses: Readonly<Partial<Record<MenuActionName, string
 	replyAll: 'mail-msg-view-control-replyall',
 	forward: 'mail-msg-view-control-forward',
 };
+const ActionIcons: Readonly<Partial<Record<MenuActionName, string>>> = {
+	// the set has no mirrored arrow of its own: the reply turns the forward one around
+	reply: Outline.FORWARD,
+	replyAll: Outline.REPLY_ALL,
+	forward: Outline.FORWARD,
+	discussInChat: Outline.CHATS,
+	assignLabels: Outline.SALE_TAG,
+	unbind: Outline.UNLINK,
+	markSpam: Outline.BAN_M,
+	delete: Outline.TRASHCAN,
+};
+const MirroredIconClass = 'mail-msg-view-mirrored-icon';
+// The compact bar of a letter header: the reply and the chat stand as icons, everything else is in the menu
+const CompactIconActionNames: readonly MenuActionName[] = [
+	'reply',
+	'discussInChat',
+];
+const CompactMenuActionNames: readonly MenuActionName[] = [
+	'reply',
+	'replyAll',
+	'forward',
+	'assignLabels',
+	'unbind',
+	'markSpam',
+	'delete',
+	'crm',
+	'task',
+	'chat',
+	'calendar',
+	'feed',
+	'pull',
+	'iCal',
+];
+const CompactIcons: Readonly<Partial<Record<MenuActionName, string>>> = {
+	reply: Outline.REPLY,
+	replyAll: Outline.REPLY_ALL,
+	forward: Outline.FORWARD,
+	discussInChat: Outline.CHATS,
+	assignLabels: Outline.SALE_TAG,
+	unbind: Outline.UNLINK,
+	markSpam: Outline.BAN_M,
+	delete: Outline.TRASHCAN,
+};
+// Opening the compose slider for a forward takes a while, and the button shows it is busy meanwhile.
+const ForwardWaitingTimeout = 10000;
 const TestId = {
 	root: 'mail-message-view-action-bar',
 	menu: 'mail-message-view-action-menu',
@@ -99,6 +150,13 @@ export function removeActionTestIds(root: HTMLElement): void
 	root.removeAttribute('data-testid');
 	root.querySelectorAll('[data-testid]').forEach((element) => element.removeAttribute('data-testid'));
 }
+
+type ActionBarData = {
+	outsideCloseRequested: boolean,
+	forwardWaiting: boolean,
+	forwardWaitingTimer: ReturnType<typeof setTimeout> | null,
+	compactMenu: Menu | null,
+};
 
 function isRetryableActionName(action: ActionName): action is RetryableActionName
 {
@@ -155,6 +213,9 @@ function isActionMenuIntent(payload?: ActionMenuIntent): boolean
 // @vue/component
 export const ActionBarComponent = {
 	name: 'MailMessageViewActionBar',
+	components: {
+		UiButton,
+	},
 	props: {
 		state: {
 			type: Object as PropType<ActionsState>,
@@ -167,6 +228,14 @@ export const ActionBarComponent = {
 		legacyActionAttributes: {
 			type: Object as PropType<ActionBarLegacyAttributes>,
 			default: () => ({}),
+		},
+		compact: {
+			type: Boolean,
+			default: false,
+		},
+		moreLabel: {
+			type: String,
+			default: '',
 		},
 	},
 	emits: {
@@ -190,18 +259,33 @@ export const ActionBarComponent = {
 	{
 		return {
 			TestId,
+			ButtonSize,
+			AirButtonStyle,
+			Outline,
+			CompactIcons,
 		};
 	},
-	data(): { outsideCloseRequested: boolean }
+	data(): ActionBarData
 	{
 		return {
 			outsideCloseRequested: false,
+			forwardWaiting: false,
+			forwardWaitingTimer: null,
+			compactMenu: null,
 		};
 	},
 	computed: {
 		primaryActions(): MenuActionName[]
 		{
 			return PrimaryActionNames.filter((action) => this.state.visibility[action]);
+		},
+		compactIconActions(): MenuActionName[]
+		{
+			return CompactIconActionNames.filter((action) => this.state.visibility[action]);
+		},
+		compactMenuActions(): MenuActionName[]
+		{
+			return CompactMenuActionNames.filter((action) => this.state.visibility[action]);
 		},
 		moreActions(): MenuActionName[]
 		{
@@ -264,10 +348,20 @@ export const ActionBarComponent = {
 	mounted(): void
 	{
 		Event.bind(document, 'pointerdown', this.handleDocumentPointerDown);
+		this.syncButtonAttributes();
+	},
+	updated(): void
+	{
+		this.syncButtonAttributes();
 	},
 	beforeUnmount(): void
 	{
 		Event.unbind(document, 'pointerdown', this.handleDocumentPointerDown);
+		if (this.forwardWaitingTimer)
+		{
+			clearTimeout(this.forwardWaitingTimer);
+		}
+		this.compactMenu?.destroy();
 	},
 	methods: {
 		getHostAttribute(hostId: string): Record<string, string>
@@ -330,8 +424,142 @@ export const ActionBarComponent = {
 		{
 			return isRetryableActionName(action) && this.state.requests[action].status === 'pending';
 		},
+		isActionWaiting(action: MenuActionName): boolean
+		{
+			return this.isActionDisabled(action) || (action === 'forward' && this.forwardWaiting);
+		},
+		getActionStyle(action: MenuActionName): string
+		{
+			return action === 'reply' ? AirButtonStyle.FILLED : AirButtonStyle.PLAIN;
+		},
+		getActionIcon(action: MenuActionName): string | null
+		{
+			return ActionIcons[action] ?? null;
+		},
+		getActionClass(action: MenuActionName): string
+		{
+			return [
+				'mail-message-view-action-bar-button',
+				this.getLegacyPrimaryActionClass(action),
+				action === 'reply' ? MirroredIconClass : '',
+			].filter(Boolean).join(' ');
+		},
+		getActionDataset(action: MenuActionName): Record<string, string>
+		{
+			const dataset: Record<string, string> = {
+				action,
+			};
+			const testId = this.getActionTestId(action);
+			if (testId)
+			{
+				dataset.testid = testId;
+			}
+
+			// the label picker finds its button and the letter by these attributes
+			for (const [name, value] of Object.entries(this.getLegacyActionAttributes(action) as Record<string, string>))
+			{
+				if (name.startsWith('data-'))
+				{
+					dataset[name.slice(5).replaceAll(/-([a-z])/g, (match, letter) => letter.toUpperCase())] = value;
+				}
+			}
+
+			return dataset;
+		},
+		// The design system button keeps its markup outside the virtual DOM, so the attributes it has no
+		// props for are put on the rendered element.
+		syncButtonAttributes(): void
+		{
+			const root = this.$refs.root as HTMLElement | undefined;
+			if (!root)
+			{
+				return;
+			}
+
+			if (this.compact)
+			{
+				this.syncCompactButtonAttributes(root);
+
+				return;
+			}
+
+			for (const action of this.primaryActions)
+			{
+				const button = root.querySelector(`.ui-btn[data-action="${action}"]`);
+				if (!(button instanceof HTMLElement))
+				{
+					continue;
+				}
+
+				button.setAttribute('aria-busy', this.isActionWaiting(action) ? 'true' : 'false');
+				for (const [name, value] of Object.entries(this.getLegacyActionAttributes(action) as Record<string, string>))
+				{
+					if (name.startsWith('aria-') && !button.hasAttribute(name))
+					{
+						button.setAttribute(name, value);
+					}
+				}
+			}
+		},
+		// an icon-only button speaks through its title and its accessible name
+		syncCompactButtonAttributes(root: HTMLElement): void
+		{
+			for (const button of root.querySelectorAll('.ui-btn[data-action]'))
+			{
+				const action = (button as HTMLElement).dataset.action as ActionName;
+				const label = action === 'more' ? (this.getActionLabel('more') || this.moreLabel) : this.getActionLabel(action);
+				button.setAttribute('title', label);
+				button.setAttribute('aria-label', label);
+			}
+		},
+		openCompactMenu(): void
+		{
+			const root = this.$refs.root as HTMLElement | undefined;
+			const moreButton = root?.querySelector('.ui-btn[data-action="more"]');
+			if (!(moreButton instanceof HTMLElement))
+			{
+				return;
+			}
+
+			// the options of the menu are typed in full, while an item and the menu need only a part of them
+			const items = (this.compactMenuActions as MenuActionName[]).map((action: MenuActionName) => ({
+				id: `mail-message-view-header-action-${action}`,
+				title: this.getActionLabel(action),
+				icon: CompactIcons[action],
+				onClick: () => {
+					this.compactMenu?.close();
+					if (action === 'assignLabels')
+					{
+						// the label picker opens at the element clicked: the anchor stands at the menu button
+						(this.$refs.labelsAnchor as HTMLElement | undefined)?.click();
+
+						return;
+					}
+
+					this.handleAction(action);
+				},
+			}));
+			if (this.compactMenu)
+			{
+				this.compactMenu.updateItems(items as unknown as MenuItemOptions[]);
+			}
+			else
+			{
+				// the menu keeps private fields, which a reactive proxy cannot reach
+				this.compactMenu = markRaw(new Menu({ bindElement: moreButton, items } as unknown as MenuOptions));
+			}
+			this.compactMenu.show(moreButton);
+		},
 		handleAction(action: MenuActionName): void
 		{
+			if (action === 'forward' && !this.forwardWaiting)
+			{
+				this.forwardWaiting = true;
+				this.forwardWaitingTimer = setTimeout(() => {
+					this.forwardWaiting = false;
+				}, ForwardWaitingTimeout);
+			}
+
 			if (isRetryableActionName(action) && this.state.requests[action].status === 'error')
 			{
 				this.$emit('action', {
@@ -458,7 +686,39 @@ export const ActionBarComponent = {
 		},
 	},
 	template: `
-		<div class="mail-message-view-action-bar-wrapper mail-msg-view-control-wrapper">
+		<div
+			v-if="compact && labels"
+			ref="root"
+			class="mail-message-view-header-actions"
+			:data-testid="TestId.root"
+		>
+			<UiButton
+				v-for="action in compactIconActions"
+				:key="action"
+				:size="ButtonSize.SMALL"
+				:style="AirButtonStyle.PLAIN_NO_ACCENT"
+				:left-icon="CompactIcons[action]"
+				:dataset="getActionDataset(action)"
+				:loading="isActionWaiting(action)"
+				@click="handleAction(action)"
+			/>
+			<UiButton
+				v-if="compactMenuActions.length > 0"
+				:size="ButtonSize.SMALL"
+				:style="AirButtonStyle.PLAIN_NO_ACCENT"
+				:left-icon="Outline.MORE_VERTICAL_M"
+				:dataset="{ action: 'more', testid: 'mail-message-view-more' }"
+				@click="openCompactMenu"
+			/>
+			<span
+				v-if="state.visibility.assignLabels"
+				ref="labelsAnchor"
+				class="mail-message-view-header-labels-anchor"
+				aria-hidden="true"
+				v-bind="getLegacyActionAttributes('assignLabels')"
+			></span>
+		</div>
+		<div v-else-if="!compact" class="mail-message-view-action-bar-wrapper mail-msg-view-control-wrapper">
 			<nav
 				v-if="labels"
 				ref="root"
@@ -467,17 +727,18 @@ export const ActionBarComponent = {
 				@keydown.esc="handleEscape"
 				@focusout="handleOutside"
 			>
-				<button
+				<UiButton
 					v-for="action in primaryActions"
 					:key="action"
-					type="button"
-					:class="['mail-message-view-action-bar-button', 'mail-msg-view-control', getLegacyPrimaryActionClass(action)]"
-					:data-action="action"
-					:data-testid="getActionTestId(action)"
-					:disabled="isActionDisabled(action)"
-					:aria-busy="getRequestStatus(action) === 'pending' ? 'true' : 'false'"
+					:text="getActionLabel(action)"
+					:size="ButtonSize.MEDIUM"
+					:style="getActionStyle(action)"
+					:left-icon="getActionIcon(action)"
+					:class="getActionClass(action)"
+					:dataset="getActionDataset(action)"
+					:loading="isActionWaiting(action)"
 					@click="handleAction(action)"
-				>{{ getActionLabel(action) }}</button>
+				/>
 				<div
 					v-if="canShowMenu"
 					class="mail-msg-view-control-more-wrapper"

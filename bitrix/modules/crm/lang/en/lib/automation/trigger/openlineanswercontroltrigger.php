@@ -6,6 +6,6 @@ $MESS["CRM_AUTOMATION_TRIGGER_OPENLINE_ANSWER_CTRL_FIELD_ANSWER_TIME"] = "Respon
 $MESS["CRM_AUTOMATION_TRIGGER_OPENLINE_ANSWER_CTRL_FIELD_CONFIG_ID"] = "Open Channel";
 $MESS["CRM_AUTOMATION_TRIGGER_OPENLINE_ANSWER_CTRL_NAME"] = "Agent accepted chat (reaction time)";
 $MESS["CRM_AUTOMATION_TRIGGER_OPENLINE_ANSWER_CTRL_NAME_1"] = "Open Channel first message response is overdue";
-$MESS["CRM_AUTOMATION_TRIGGER_OPENLINE_ANSWER_CTRL_NODE_DESCRIPTION"] = 'Starts the workflow when an operator accepts a chat if the wait time meets the configured condition';
+$MESS["CRM_AUTOMATION_TRIGGER_OPENLINE_ANSWER_CTRL_NODE_DESCRIPTION"] = 'Triggered when the sales agent accepts a chat and the wait time does not exceed the specified value.';
 $MESS["CRM_AUTOMATION_TRIGGER_OPENLINE_ANSWER_CTRL_RETURN_DATE_LAST_MESSAGE"] = "Last message time";
 $MESS["CRM_AUTOMATION_TRIGGER_OPENLINE_ANSWER_CTRL_RETURN_OPERATOR_ID"] = "Agent";

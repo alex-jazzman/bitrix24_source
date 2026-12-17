@@ -1,311 +1,56 @@
-import { Type } from 'main.core';
-import { sendData } from 'ui.analytics';
-
-import { ChatType } from 'im.v2.const';
-import { getCollabId, getUserType } from 'im.v2.lib.analytics';
-
+import {
+	Background,
+	type BackgroundBaseParams,
+	type BackgroundEffectParams,
+	type BackgroundErrorParams,
+	type BackgroundUnavailableParams,
+} from './classes/background';
+import {
+	CallLifecycle,
+	type DisconnectCallParams,
+	type FinishCallParams,
+	type JoinCallErrorParams,
+	type JoinCallParams,
+	type JoinVideoconfParams,
+	type StartCallErrorParams,
+	type StartCallParams,
+	type StartVideoconfParams,
+} from './classes/call-lifecycle';
+import {
+	CallWindow,
+	type ClickUserParams,
+	type InviteUserParams,
+	type ToggleCameraParams,
+	type ToggleMicrophoneParams,
+} from './classes/call-window';
+import {
+	ChatCallClick,
+	type ChatCallClickParams,
+	type ChatMessageCallClickParams,
+	type ConferenceClickParams,
+	type ContextMenuCallClickParams,
+} from './classes/chat-call-click';
+import { Copilot } from './classes/copilot';
+import { Documents, type DocumentWithTypeParams } from './classes/documents';
+import { Moderation, type SettingTypeParams, type StreamTypeParams } from './classes/moderation';
+import { Reconnect, type ReconnectParams, type ReconnectResultParams } from './classes/reconnect';
+import { Recording, type RecordStartParams, type RecordStateParams, type RecordStopParams } from './classes/recording';
+import { ScreenShare, type ScreenShareStoppedParams } from './classes/screen-share';
 import { Sync } from './classes/sync';
 import { SyncTabBanner } from './classes/sync-tab-banner';
-import { CallTypes } from 'call.const';
-import { getCallTool } from './utils';
-
-import { Copilot } from './classes/copilot';
 import {
-	AnalyticsEvent,
-	AnalyticsTool,
-	AnalyticsCategory,
 	AnalyticsType,
 	AnalyticsSection,
 	AnalyticsElement,
 	AnalyticsStatus,
-	AnalyticsDeviceStatus,
 	AnalyticsSubSection,
-	AnalyticsAIStatus,
-	AnalyticsVpnStatus,
 	AnalyticsStorageType,
-	AnalyticsBackgroundEffect,
-	type AnalyticsElementValue,
 } from './const';
+import { type BaseCallParams, type BaseCallTypeParams } from './types';
+import { normalizeChatId, safeDecode } from './utils';
 
 export { shouldSendToggleMicrophone, toAnalyticsErrorStatus } from './utils';
 export type { ToggleMicrophoneCommand } from './utils';
-
-const CALL_ALREADY_FINISHED_STATUS = 'call_already_finished';
-
-type MediaParams = {
-	video: boolean;
-	audio?: boolean;
-};
-
-type DialogData = {
-	readonly type: string;
-	readonly chatId?: number;
-	readonly entityLink?: { readonly id: string | number };
-};
-
-type AssociatedEntity = {
-	id?: string;
-	userCounter?: number;
-	advanced: { chatType: string; entityId?: string | number };
-};
-
-type BaseCallParams = { callId: string };
-
-type BaseCallTypeParams = BaseCallParams & { callType: string };
-
-type ScreenShareStoppedParams = BaseCallTypeParams & {
-	status: string;
-	screenShareLength: number;
-};
-
-type StartVideoconfParams = BaseCallParams & {
-	withVideo: boolean;
-	status: string;
-	mediaParams: MediaParams;
-	userCounter: number;
-	isCopilotActive: boolean;
-	isVpnActive: boolean;
-};
-
-type JoinVideoconfParams = BaseCallParams & {
-	withVideo: boolean;
-	status: string;
-	mediaParams: Required<MediaParams>;
-	isVpnActive: boolean;
-};
-
-type StartCallParams = BaseCallTypeParams & {
-	status: string;
-	mediaParams: MediaParams;
-	associatedEntity: AssociatedEntity;
-	isCopilotActive: boolean;
-	isVpnActive: boolean;
-};
-
-type CallIdentifier = string | number;
-
-type StartCallErrorParams = {
-	callType: string;
-	callId?: CallIdentifier;
-	errorCode: string;
-	errorMessage?: string;
-	errorName: string;
-	isVpnActive: boolean;
-	isOffline?: boolean;
-};
-
-type JoinCallParams = BaseCallTypeParams & {
-	status: string;
-	isVpnActive: boolean;
-	section?: string;
-	element?: string;
-	mediaParams?: Required<MediaParams>;
-	associatedEntity: AssociatedEntity;
-};
-
-type CallErrorParams = BaseCallTypeParams & {
-	errorCode: string;
-	errorMessage?: string;
-	isVpnActive: boolean;
-};
-
-type JoinCallErrorParams = Omit<CallErrorParams, 'callId'> & {
-	callId?: CallIdentifier;
-	errorName: string;
-	isRoomClosed?: boolean;
-	isOffline?: boolean;
-};
-
-type ReconnectParams = BaseCallTypeParams & {
-	reconnectionReason?: string;
-	reconnectionReasonInfo?: string;
-	isVpnActive: boolean;
-};
-
-type ReconnectResultParams = BaseCallTypeParams & {
-	status: string;
-	reconnectionReason?: string;
-	attemptCount: number;
-	isVpnActive: boolean;
-};
-
-type InviteUserParams = BaseCallTypeParams & { chatId: string };
-
-type DisconnectCallParams = BaseCallTypeParams & {
-	subSection?: string;
-	mediaParams: Required<MediaParams>;
-};
-
-type FinishCallParams = BaseCallTypeParams & {
-	status: string;
-	callLength: number;
-	callUsersCount: number;
-	chatId: string;
-};
-
-type AnalyticsStorageTypeValue = typeof AnalyticsStorageType[keyof typeof AnalyticsStorageType];
-type RecordWithErrorParams = BaseCallTypeParams & { errorCode?: string };
-type RecordStateParams = RecordWithErrorParams & { storageType?: AnalyticsStorageTypeValue };
-type RecordStartParams = RecordWithErrorParams & {
-	recordType: string;
-	storageType?: AnalyticsStorageTypeValue;
-};
-type RecordStopParams = BaseCallTypeParams & {
-	subSection?: string;
-	element?: string;
-	recordTime?: number;
-	storageType?: AnalyticsStorageTypeValue;
-};
-
-type ToggleCameraParams = BaseCallTypeParams & { video: boolean };
-type ToggleMicrophoneParams = BaseCallTypeParams & {
-	muted: boolean;
-	source?: AnalyticsElementValue;
-};
-type ClickUserParams = BaseCallTypeParams & { layout: string };
-type DocumentWithTypeParams = BaseCallTypeParams & { type: string };
-
-type ChatCallClickParams = { callType: string; dialog: DialogData };
-type ChatMessageCallClickParams = { dialog: DialogData };
-type ContextMenuCallClickParams = { callType: string; context: DialogData };
-
-type ConferenceClickParams = { chatId: string };
-type RecentStartCallClickParams = { chatId: string; isGroupChat: boolean };
-
-type StreamTypeParams = BaseCallTypeParams & { typeOfStream: 'mic' | 'cam' | 'screenshare' };
-type SettingTypeParams = BaseCallTypeParams & { typeOfSetting: 'mic' | 'cam' | 'screenshare' };
-
-// The background effect lives outside a call as well (lobby, device settings), so its events carry
-// the call identifier only when there is a call around them. The type field of these events is the
-// effect or the reason the feature is unavailable, not the type of the call.
-type BackgroundBaseParams = { callId?: string };
-type BackgroundUnavailableParams = BackgroundBaseParams & {
-	reason: string;
-	rendererString?: string;
-	cores?: number;
-	memory?: number | null;
-	avgFrameMs?: number;
-};
-type BackgroundEffectParams = BackgroundBaseParams & { mode: string };
-type BackgroundErrorParams = BackgroundBaseParams & { errorType: string };
-
-// string values mirror BlurMode / GateReason of call.lib.background-blur; kept as local
-// literals so the analytics bundle does not pull that extension into every page graph
-const BlurMode = Object.freeze({
-	Soft: 'soft',
-	Hard: 'hard',
-	Image: 'image',
-});
-
-const GateReason = Object.freeze({
-	Flag: 'flag',
-	Desktop: 'desktop',
-	Browser: 'browser',
-});
-
-const BackgroundEffectByMode: Record<string, string> = Object.freeze({
-	[BlurMode.Soft]: AnalyticsBackgroundEffect.blurSoft,
-	[BlurMode.Hard]: AnalyticsBackgroundEffect.blurHard,
-	[BlurMode.Image]: AnalyticsBackgroundEffect.image,
-});
-/**
- * An entry that failed before the call existed has no identifier, and a placeholder one
- * (`callId_0`, `callId_null`) links the event to nothing. Omit the key instead of passing
- * undefined: ui.analytics puts every own key of the object into the query string.
- */
-function buildCallIdParam(callId?: CallIdentifier | null): { p5?: string }
-{
-	// `0` and `''` are the shapes a missing identifier takes on its way here, not calls of their own.
-	const hasIdentifier = !Type.isNil(callId) && callId !== '' && callId !== 0;
-
-	return hasIdentifier ? { p5: `callId_${callId}` } : {};
-}
-
-/**
- * The one code whose message is not a reason of its own but the body of a non-OK response from the
- * media server, taken whole (`getCallConnectionData` of call.core). Free-form content of an
- * external service does not belong in a dimension that travels in the query string, so the key is
- * left out for it: the code itself still reaches the data as the status, and the body stays in the
- * accident log, where it is read for diagnostics. The literal repeats `JoinRequestFailedCodes` of
- * call.core because call.core depends on this library: importing the dictionary back would close
- * a dependency cycle. `call/tests/static/analytics-raw-body-code-matches-core.mjs` guards the two
- * copies against drifting apart.
- */
-const RAW_RESPONSE_BODY_ERROR_CODE = 'UnexpectedResponse';
-
-/**
- * A failure that says nothing is still a failure of some kind, and its name is what tells the kinds
- * apart: without it the event arrives with an empty text field and dissolves in the bulk of
- * `CLIENT_UNCLASSIFIED`. The prefix keeps the two sources of p3 apart, so a name is never read as
- * a message of the same wording.
- */
-const ERROR_NAME_PARAM_PREFIX = 'errorName_';
-
-/**
- * Underscores of the message become hyphens: a value of p1-p5 with two of them drops the whole
- * event, and the `msg_` prefix already spends the only one allowed. The limit counts the prefix
- * in - the reconnect series prefixes after cutting, and copying that here would move the tail of
- * long values already in the data. A message empty of its own, or empty once the lone halves of
- * surrogate pairs are gone, leaves the key out for the reason `buildCallIdParam` gives.
- */
-function buildErrorMessageParam(
-	errorMessage: string | undefined,
-	errorCode: string,
-	errorName: string,
-): { p3?: string }
-{
-	if (errorCode === RAW_RESPONSE_BODY_ERROR_CODE)
-	{
-		return {};
-	}
-
-	// A text of nothing but lone halves is empty once they are gone, and an empty one yields to the name.
-	const message = errorMessage ? dropUnpairedSurrogates(errorMessage.replaceAll('_', '-')) : '';
-
-	if (message)
-	{
-		return { p3: cutKeepingSurrogatePairWhole(`msg_${message}`, 100) };
-	}
-
-	const name = errorName ? dropUnpairedSurrogates(errorName.replaceAll('_', '-')) : '';
-
-	if (!name)
-	{
-		return {};
-	}
-
-	return { p3: cutKeepingSurrogatePairWhole(`${ERROR_NAME_PARAM_PREFIX}${name}`, 100) };
-}
-
-/**
- * A half of a surrogate pair left alone is a valid string everywhere but in
- * `encodeURIComponent`, which throws on it - and ui.analytics encodes the payload inside the
- * handler that reports a failed call, so the throw aborts the handler before it releases the
- * local stream. The text comes from the media server through JSON, and JSON may spell an
- * unpaired half (`"\uD800"`) that survives parsing, so the halves go before the cut: the cut
- * itself can only split a pair at the boundary, never in the middle.
- */
-function dropUnpairedSurrogates(value: string): string
-{
-	// Spreading walks code points: a whole pair arrives as one two-unit string, a lone half as one.
-	return [...value]
-		.filter((character) => character.length > 1 || !/[\uD800-\uDFFF]/.test(character))
-		.join('');
-}
-
-/**
- * `slice` cuts by UTF-16 code units, so the limit can fall between the halves of a surrogate
- * pair - an emoji on the boundary - and leave a lone surrogate in the value. `encodeURIComponent`
- * throws on such a string, and ui.analytics encodes the payload inside the handler that reports
- * a failed call: the throw would abort the handler instead of merely losing the event. The
- * orphaned half is dropped, so a cut through a pair yields one character less than the limit.
- * Halves the value carried on its own are already gone by here - `dropUnpairedSurrogates`.
- */
-function cutKeepingSurrogatePairWhole(value: string, maxLength: number): string
-{
-	// A trailing high surrogate is the opening half of a pair whose closing half was just cut off.
-	return value.slice(0, maxLength).replace(/[\uD800-\uDBFF]$/, '');
-}
 
 export class Analytics
 {
@@ -321,6 +66,16 @@ export class Analytics
 	sync: Sync = new Sync();
 	syncTabBanner: SyncTabBanner = new SyncTabBanner();
 
+	#callLifecycle: CallLifecycle = new CallLifecycle();
+	#reconnect: Reconnect = new Reconnect();
+	#screenShare: ScreenShare = new ScreenShare();
+	#recording: Recording = new Recording();
+	#callWindow: CallWindow = new CallWindow();
+	#moderation: Moderation = new Moderation();
+	#documents: Documents = new Documents();
+	#chatCallClick: ChatCallClick = new ChatCallClick();
+	#background: Background = new Background();
+
 	static getInstance(): Analytics
 	{
 		if (!this.#instance)
@@ -333,330 +88,67 @@ export class Analytics
 
 	safeDecode(str: string): string
 	{
-		if (!str || !Type.isString(str))
-		{
-			return str;
-		}
-
-		if (!str.includes('%'))
-		{
-			return str;
-		}
-
-		try
-		{
-			const decoded = decodeURIComponent(str);
-
-			if (decoded.includes('%25') || (decoded !== str && decoded.includes('%')))
-			{
-				return decodeURIComponent(decoded);
-			}
-
-			return decoded;
-		}
-		catch
-		{
-			return str;
-		}
+		return safeDecode(str);
 	}
 
-	// The whitespace of a server code is normalized at the source (Util.getCallConnectionErrorCode), but a
-	// code that arrives percent-encoded ('internal%20error') passes that step untouched and safeDecode turns
-	// it back into a space. Normalizing here, after decoding, keeps one code to one status on the dashboard.
-	#buildErrorStatus(errorCode: string): string
+	onScreenShareBtnClick(params: BaseCallTypeParams): void
 	{
-		return this.safeDecode(`error_${errorCode}`).replaceAll(/\s+/g, '_');
+		this.#screenShare.onScreenShareBtnClick(params);
 	}
 
-	// Outcome of a failed connect. A closed room is a normal result (`call_already_finished`), sent as
-	// an outcome and not an `error_*` code so it stays off the connection-errors dashboard. Everything
-	// else keeps `error_${errorCode}`. An offline failure is not reported at all — see onJoinCallError.
-	// Agreed with analytics; do not "unify" this with the CamelCase server codes.
-	#buildJoinErrorStatus(params: JoinCallErrorParams): string
+	onScreenShareStarted(params: BaseCallTypeParams): void
 	{
-		if (params.isRoomClosed)
-		{
-			return CALL_ALREADY_FINISHED_STATUS;
-		}
-
-		return this.#buildErrorStatus(params.errorCode);
+		this.#screenShare.onScreenShareStarted(params);
 	}
 
-	onScreenShareBtnClick({ callId, callType }: BaseCallTypeParams)
+	onScreenShareStopped(params: ScreenShareStoppedParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.clickScreenshare,
-			type: callType,
-			c_section: AnalyticsSection.callWindow,
-			p5: `callId_${callId}`,
-		});
+		this.#screenShare.onScreenShareStopped(params);
 	}
 
-	onScreenShareStarted({ callId, callType }: BaseCallTypeParams)
+	onAnswerConference(params: BaseCallParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.startScreenshare,
-			type: callType,
-			c_section: AnalyticsSection.callWindow,
-			p5: `callId_${callId}`,
-		});
+		this.#callLifecycle.onAnswerConference(params);
 	}
 
-	onScreenShareStopped({ callId, callType, status, screenShareLength }: ScreenShareStoppedParams)
+	onDeclineConference(params: BaseCallParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.finishScreenshare,
-			type: callType,
-			c_section: AnalyticsSection.callWindow,
-			// @ts-expect-error [call-ts] wait AnalyticsOptions from ui.analytics to ts
-			status,
-			p1: `shareLength_${screenShareLength}`,
-			p5: `callId_${callId}`,
-		});
+		this.#callLifecycle.onDeclineConference(params);
 	}
 
-	onAnswerConference(params: BaseCallParams)
+	onStartVideoconf(params: StartVideoconfParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.clickAnswer,
-			type: AnalyticsType.videoconf,
-			c_section: AnalyticsSection.callPopup,
-			p5: `callId_${params.callId}`,
-		});
+		this.#callLifecycle.onStartVideoconf(params);
 	}
 
-	onDeclineConference(params: BaseCallParams)
+	onJoinVideoconf(params: JoinVideoconfParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.clickDeny,
-			type: AnalyticsType.videoconf,
-			c_section: AnalyticsSection.callPopup,
-			p5: `callId_${params.callId}`,
-		});
+		this.#callLifecycle.onJoinVideoconf(params);
 	}
 
-	onStartVideoconf(params: StartVideoconfParams)
+	onStartCall(params: StartCallParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.startCall,
-			type: AnalyticsType.videoconf,
-			c_element: params.withVideo ? AnalyticsElement.videoButton : AnalyticsElement.audioButton,
-			// @ts-expect-error [call-ts] AnalyticsOptions.status is too narrow; wait ui.analytics to ts
-			status: params.status,
-			p1: params.mediaParams.video ? AnalyticsDeviceStatus.videoOn : AnalyticsDeviceStatus.videoOff,
-			p2: `chatUserCount_${params.userCounter}`,
-			p3: params.isCopilotActive ? AnalyticsAIStatus.aiOn : AnalyticsAIStatus.aiOff,
-			p4: params.isVpnActive ? AnalyticsVpnStatus.vpnOn : AnalyticsVpnStatus.vpnOff,
-			p5: `callId_${params.callId}`,
-		});
+		this.#callLifecycle.onStartCall(params);
 	}
 
-	onJoinVideoconf(params: JoinVideoconfParams)
+	onStartCallError(params: StartCallErrorParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.connect,
-			type: AnalyticsType.videoconf,
-			c_element: params.withVideo ? AnalyticsElement.videoButton : AnalyticsElement.audioButton,
-			// @ts-expect-error [call-ts] AnalyticsOptions.status is too narrow; wait ui.analytics to ts
-			status: params.status,
-			p1: params.mediaParams.video ? AnalyticsDeviceStatus.videoOn : AnalyticsDeviceStatus.videoOff,
-			p2: params.mediaParams.audio ? AnalyticsDeviceStatus.micOn : AnalyticsDeviceStatus.micOff,
-			p4: params.isVpnActive ? AnalyticsVpnStatus.vpnOn : AnalyticsVpnStatus.vpnOff,
-			p5: `callId_${params.callId}`,
-		});
+		this.#callLifecycle.onStartCallError(params);
 	}
 
-	onStartCall(params: StartCallParams)
+	onJoinCall(params: JoinCallParams): void
 	{
-		const chatType = params.associatedEntity?.advanced?.chatType;
-
-		const resultData = {
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.startCall,
-			type: params.callType,
-			status: params.status,
-			p1: params.mediaParams.video ? AnalyticsDeviceStatus.videoOn : AnalyticsDeviceStatus.videoOff,
-			p2: `chatUserCount_${params.associatedEntity?.userCounter}`,
-			p3: params.isCopilotActive ? AnalyticsAIStatus.aiOn : AnalyticsAIStatus.aiOff,
-			p4: params.isVpnActive ? AnalyticsVpnStatus.vpnOn : AnalyticsVpnStatus.vpnOff,
-			p5: `callId_${params.callId}`,
-		};
-
-		if (chatType === ChatType.collab && params.status === AnalyticsStatus.success)
-		{
-			const resultDataCollab = {
-				tool: getCallTool(),
-				category: AnalyticsCategory.collabCall,
-				event: AnalyticsEvent.startCallCollab,
-				type: params.callType,
-				status: params.status,
-				p4: getCollabId(Number(this.normalizeChatId(params.associatedEntity.id))) ?? undefined,
-				p5: `callId_${params.callId}`,
-			};
-
-			sendData(resultDataCollab);
-		}
-		else if (chatType === ChatType.collab && params.status !== AnalyticsStatus.success)
-		{
-			return;
-		}
-
-		// @ts-expect-error [call-ts] AnalyticsOptions.status is too narrow; wait ui.analytics to ts
-		sendData(resultData);
+		this.#callLifecycle.onJoinCall(params);
 	}
 
-	onStartCallError(params: StartCallErrorParams)
+	onJoinCallError(params: JoinCallErrorParams): void
 	{
-		// A network failure while the client is confirmed offline is the user's own connectivity, not a
-		// server/infra error: it is not reported to analytics at all, so it never reaches the dashboard.
-		if (params.isOffline)
-		{
-			return;
-		}
-
-		const resultData = {
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.startCall,
-			type: params.callType,
-			status: this.#buildErrorStatus(params.errorCode),
-			p4: params.isVpnActive ? AnalyticsVpnStatus.vpnOn : AnalyticsVpnStatus.vpnOff,
-			...buildCallIdParam(params.callId),
-			...buildErrorMessageParam(params.errorMessage, params.errorCode, params.errorName),
-		};
-
-		// @ts-expect-error [call-ts] AnalyticsOptions.status is too narrow; wait ui.analytics to ts
-		sendData(resultData);
+		this.#callLifecycle.onJoinCallError(params);
 	}
 
-	onJoinCall(params: JoinCallParams)
+	onReconnect(params: ReconnectParams): void
 	{
-		const chatType = params.associatedEntity?.advanced?.chatType;
-
-		const sendParams = {
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.connect,
-			type: params.callType,
-			status: params.status,
-			p3: getUserType(),
-			p4: params.isVpnActive ? AnalyticsVpnStatus.vpnOn : AnalyticsVpnStatus.vpnOff,
-			p5: `callId_${params.callId}`,
-		};
-
-		if (params.section)
-		{
-			// @ts-expect-error [call-ts] property not in inferred sendParams type; wait ui.analytics to ts
-			sendParams.c_section = params.section;
-		}
-
-		if (params.element)
-		{
-			// @ts-expect-error [call-ts] property not in inferred sendParams type; wait ui.analytics to ts
-			sendParams.c_element = params.element;
-		}
-
-		if (params.mediaParams)
-		{
-			// @ts-expect-error [call-ts] property not in inferred sendParams type; wait ui.analytics to ts
-			sendParams.p1 = params.mediaParams.video ? AnalyticsDeviceStatus.videoOn : AnalyticsDeviceStatus.videoOff;
-			// @ts-expect-error [call-ts] property not in inferred sendParams type; wait ui.analytics to ts
-			sendParams.p2 = params.mediaParams.audio ? AnalyticsDeviceStatus.micOn : AnalyticsDeviceStatus.micOff;
-		}
-
-		if (chatType === ChatType.collab && params.status === AnalyticsStatus.success)
-		{
-			const collabId = params.associatedEntity.advanced.entityId;
-
-			const resultDataCollab = {
-				tool: getCallTool(),
-				category: AnalyticsCategory.collabCall,
-				event: AnalyticsEvent.connectCallCollab,
-				type: params.callType,
-				status: params.status,
-				p4: `collabId_${collabId}`,
-				p5: `callId_${params.callId}`,
-			};
-
-			sendData(resultDataCollab);
-		}
-		else if (chatType === ChatType.collab && params.status !== AnalyticsStatus.success)
-		{
-			return;
-		}
-
-		// @ts-expect-error [call-ts] property not in inferred sendParams type; wait ui.analytics to ts
-		sendData(sendParams);
-	}
-
-	onJoinCallError(params: JoinCallErrorParams)
-	{
-		// A network failure while the client is confirmed offline is the user's own connectivity, not a
-		// server/infra error: it is not reported to analytics at all, so it never reaches the dashboard.
-		// A closed room is a real server response (not an offline failure) and is still reported below.
-		if (params.isOffline && !params.isRoomClosed)
-		{
-			return;
-		}
-
-		const resultData = {
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.connect,
-			type: params.callType,
-			status: this.#buildJoinErrorStatus(params),
-			p4: params.isVpnActive ? AnalyticsVpnStatus.vpnOn : AnalyticsVpnStatus.vpnOff,
-			...buildCallIdParam(params.callId),
-			...buildErrorMessageParam(params.errorMessage, params.errorCode, params.errorName),
-		};
-
-		// @ts-expect-error [call-ts] AnalyticsOptions.status is too narrow; wait ui.analytics to ts
-		sendData(resultData);
-	}
-
-	onReconnect(params: ReconnectParams)
-	{
-		const reconnectionReasonInfo = params.reconnectionReasonInfo
-			?.replace('Handling a remote offer failed: InvalidAccessError: ', '*')
-			.replaceAll('_', '-')
-			.slice(0, 100);
-
-		const sendParams = {
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.reconnect,
-			type: params.callType,
-			status: params.reconnectionReason || '',
-			p2: params.isVpnActive ? AnalyticsVpnStatus.vpnOn : AnalyticsVpnStatus.vpnOff,
-			p5: `callId_${params.callId}`,
-		};
-
-		if (reconnectionReasonInfo)
-		{
-			// The key is left out rather than held with an undefined value: ui.analytics puts every key
-			// of the payload into the query string, so an undefined p3 would travel as the text
-			// `undefined`.
-			// @ts-expect-error [call-ts] property not in inferred sendParams type; wait ui.analytics to ts
-			sendParams.p3 = `msg_${reconnectionReasonInfo}`;
-		}
-
-		// @ts-expect-error [call-ts] AnalyticsOptions.status is too narrow; wait ui.analytics to ts
-		sendData(sendParams);
+		this.#reconnect.onReconnect(params);
 	}
 
 	/**
@@ -667,768 +159,213 @@ export class Analytics
 	 * only one allowed. A series that started without a reason leaves the key out altogether, the
 	 * same way the initiation does.
 	 */
-	onReconnectResult(params: ReconnectResultParams)
+	onReconnectResult(params: ReconnectResultParams): void
 	{
-		const reconnectionReason = params.reconnectionReason?.replaceAll('_', '-').slice(0, 100);
-
-		const sendParams = {
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.reconnectResult,
-			type: params.callType,
-			// Whitespace is collapsed after decoding, the same way #buildErrorStatus does it for the
-			// connect event: a refusal that arrives percent-encoded must not split one status in two.
-			status: this.safeDecode(params.status).replaceAll(/\s+/g, '_'),
-			p2: params.isVpnActive ? AnalyticsVpnStatus.vpnOn : AnalyticsVpnStatus.vpnOff,
-			p4: `attemptCount_${params.attemptCount}`,
-			p5: `callId_${params.callId}`,
-		};
-
-		if (reconnectionReason)
-		{
-			// @ts-expect-error [call-ts] property not in inferred sendParams type; wait ui.analytics to ts
-			sendParams.p3 = `msg_${reconnectionReason}`;
-		}
-
-		// @ts-expect-error [call-ts] AnalyticsOptions.status is too narrow; wait ui.analytics to ts
-		sendData(sendParams);
+		this.#reconnect.onReconnectResult(params);
 	}
 
-	onInviteUser(params: InviteUserParams)
+	onInviteUser(params: InviteUserParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.addUser,
-			type: params.callType,
-			c_section: AnalyticsSection.callWindow,
-			p4: `chatId_${this.normalizeChatId(params.chatId)}`,
-			p5: `callId_${params.callId}`,
-		});
+		this.#callWindow.onInviteUser(params);
 	}
 
-	onDisconnectCall(params: DisconnectCallParams)
+	onDisconnectCall(params: DisconnectCallParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.disconnect,
-			type: params.callType,
-			c_section: AnalyticsSection.callWindow,
-			c_sub_section: params.subSection,
-			// @ts-expect-error [call-ts] AnalyticsStatus.quit is not in AnalyticsOptions.status union;
-			// wait ui.analytics to ts
-			status: AnalyticsStatus.quit,
-			p1: params.mediaParams.video ? AnalyticsDeviceStatus.videoOn : AnalyticsDeviceStatus.videoOff,
-			p2: params.mediaParams.audio ? AnalyticsDeviceStatus.micOn : AnalyticsDeviceStatus.micOff,
-			p5: `callId_${params.callId}`,
-		});
+		this.#callLifecycle.onDisconnectCall(params);
 	}
 
-	onFinishCall(params: FinishCallParams)
+	onFinishCall(params: FinishCallParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.finishCall,
-			type: params.callType,
-			c_section: AnalyticsSection.callWindow,
-			// @ts-expect-error [call-ts] AnalyticsOptions.status is too narrow; wait ui.analytics to ts
-			status: params.status,
-			p1: `callLength_${params.callLength}`,
-			p3: `maxUserCount_${params.callUsersCount}`,
-			p4: `chatId_${this.normalizeChatId(params.chatId)}`,
-			p5: `callId_${params.callId}`,
-		});
+		this.#callLifecycle.onFinishCall(params);
 	}
 
-	onRecordBtnClick(params: BaseCallTypeParams)
+	onRecordBtnClick(params: BaseCallTypeParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.clickRecord,
-			type: params.callType,
-			c_section: AnalyticsSection.callWindow,
-			c_element: AnalyticsElement.recordButton,
-			p5: `callId_${params.callId}`,
-		});
+		this.#recording.onRecordBtnClick(params);
 	}
 
-	onRecordStart(params: RecordStartParams)
+	onRecordStart(params: RecordStartParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.recordStart,
-			type: params.callType,
-			c_section: AnalyticsSection.callWindow,
-			// @ts-expect-error [call-ts] AnalyticsOptions.status is too narrow; wait ui.analytics to ts
-			status: params.errorCode ? this.#buildErrorStatus(params.errorCode) : AnalyticsStatus.success,
-			p1: `recordType_${params.recordType}`,
-			p3: params.storageType ? `recordType_${params.storageType}` : undefined,
-			p5: `callId_${params.callId}`,
-		});
+		this.#recording.onRecordStart(params);
 	}
 
-	onRecordPaused(params: RecordStateParams)
+	onRecordPaused(params: RecordStateParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.recordPaused,
-			type: params.callType,
-			c_section: AnalyticsSection.callWindow,
-			// @ts-expect-error [call-ts] AnalyticsOptions.status is too narrow; wait ui.analytics to ts
-			status: params.errorCode ? this.#buildErrorStatus(params.errorCode) : AnalyticsStatus.success,
-			p3: params.storageType ? `recordType_${params.storageType}` : undefined,
-			p5: `callId_${params.callId}`,
-		});
+		this.#recording.onRecordPaused(params);
 	}
 
-	onRecordResumed(params: RecordStateParams)
+	onRecordResumed(params: RecordStateParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.recordResumed,
-			type: params.callType,
-			c_section: AnalyticsSection.callWindow,
-			// @ts-expect-error [call-ts] AnalyticsOptions.status is too narrow; wait ui.analytics to ts
-			status: params.errorCode ? this.#buildErrorStatus(params.errorCode) : AnalyticsStatus.success,
-			p3: params.storageType ? `recordType_${params.storageType}` : undefined,
-			p5: `callId_${params.callId}`,
-		});
+		this.#recording.onRecordResumed(params);
 	}
 
-	onRecordDelete(params: RecordStateParams)
+	onRecordDelete(params: RecordStateParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.recordDelete,
-			type: params.callType,
-			// @ts-expect-error [call-ts] AnalyticsOptions.status is too narrow; wait ui.analytics to ts
-			status: params.errorCode ? this.#buildErrorStatus(params.errorCode) : AnalyticsStatus.success,
-			p3: params.storageType ? `recordType_${params.storageType}` : undefined,
-			p5: `callId_${params.callId}`,
-		});
+		this.#recording.onRecordDelete(params);
 	}
 
-	onRecordStop(params: RecordStopParams)
+	onRecordStop(params: RecordStopParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.recordStop,
-			type: params.callType,
-			c_section: AnalyticsSection.callWindow,
-			c_sub_section: params.subSection,
-			c_element: params.element,
-			p1: `recordLength_${params?.recordTime}`,
-			p3: params.storageType ? `recordType_${params.storageType}` : undefined,
-			p5: `callId_${params.callId}`,
-		});
+		this.#recording.onRecordStop(params);
 	}
 
-	onCloudRecordPopupShow(params: BaseCallParams & { popupType: string })
+	onCloudRecordPopupShow(params: BaseCallParams & { popupType: string }): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.callRecord,
-			event: AnalyticsEvent.viewPopup,
-			type: params.popupType,
-			p5: `callId_${params.callId}`,
-		});
+		this.#recording.onCloudRecordPopupShow(params);
 	}
 
-	onToggleCamera(params: ToggleCameraParams)
+	onToggleCamera(params: ToggleCameraParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: params.video ? AnalyticsEvent.cameraOn : AnalyticsEvent.cameraOff,
-			type: params.callType,
-			c_section: AnalyticsSection.callWindow,
-			p5: `callId_${params.callId}`,
-		});
+		this.#callWindow.onToggleCamera(params);
 	}
 
-	onToggleMicrophone(params: ToggleMicrophoneParams)
+	onToggleMicrophone(params: ToggleMicrophoneParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: params.muted ? AnalyticsEvent.micOff : AnalyticsEvent.micOn,
-			type: params.callType,
-			c_section: AnalyticsSection.callWindow,
-			c_element: params.source ?? AnalyticsElement.micButton,
-			p5: `callId_${params.callId}`,
-		});
+		this.#callWindow.onToggleMicrophone(params);
 	}
 
-	onClickUser(params: ClickUserParams)
+	onClickUser(params: ClickUserParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.clickUserFrame,
-			type: params.callType,
-			c_section: AnalyticsSection.callWindow,
-			c_sub_section: params.layout.toLowerCase(),
-			p5: `callId_${params.callId}`,
-		});
+		this.#callWindow.onClickUser(params);
 	}
 
-	onFloorRequest(params: BaseCallTypeParams)
+	onFloorRequest(params: BaseCallTypeParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.handOn,
-			type: params.callType,
-			c_section: AnalyticsSection.callWindow,
-			p5: `callId_${params.callId}`,
-		});
+		this.#callWindow.onFloorRequest(params);
 	}
 
-	onShowChat(params: BaseCallTypeParams)
+	onShowChat(params: BaseCallTypeParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.clickChat,
-			type: params.callType,
-			c_section: AnalyticsSection.callWindow,
-			p5: `callId_${params.callId}`,
-		});
+		this.#callWindow.onShowChat(params);
 	}
 
-	onDocumentBtnClick(params: BaseCallTypeParams)
+	onDocumentBtnClick(params: BaseCallTypeParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.callDocs,
-			event: AnalyticsEvent.click,
-			p4: `callType_${params.callType}`,
-			p5: `callId_${params.callId}`,
-		});
+		this.#documents.onDocumentBtnClick(params);
 	}
 
-	onDocumentCreate(params: DocumentWithTypeParams)
+	onDocumentCreate(params: DocumentWithTypeParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.callDocs,
-			event: AnalyticsEvent.create,
-			type: params.type,
-			p4: `callType_${params.callType}`,
-			p5: `callId_${params.callId}`,
-		});
+		this.#documents.onDocumentCreate(params);
 	}
 
-	onDocumentClose(params: DocumentWithTypeParams)
+	onDocumentClose(params: DocumentWithTypeParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.callDocs,
-			event: AnalyticsEvent.save,
-			type: params.type,
-			p4: `callType_${params.callType}`,
-			p5: `callId_${params.callId}`,
-		});
+		this.#documents.onDocumentClose(params);
 	}
 
-	onDocumentUpload(params: DocumentWithTypeParams)
+	onDocumentUpload(params: DocumentWithTypeParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.callDocs,
-			event: AnalyticsEvent.upload,
-			type: params.type,
-			p4: `callType_${params.callType}`,
-			p5: `callId_${params.callId}`,
-		});
+		this.#documents.onDocumentUpload(params);
 	}
 
-	onLastResumeOpen(params: BaseCallTypeParams)
+	onLastResumeOpen(params: BaseCallTypeParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.callDocs,
-			event: AnalyticsEvent.openResume,
-			p4: `callType_${params.callType}`,
-			p5: `callId_${params.callId}`,
-		});
+		this.#documents.onLastResumeOpen(params);
 	}
 
 	normalizeChatId(chatId: string | undefined): string | number
 	{
-		if (!chatId)
-		{
-			return 0;
-		}
-
-		return chatId.includes('chat') ? chatId.replace('chat', '') : chatId;
+		return normalizeChatId(chatId);
 	}
 
-	onChatHeaderStartCallClick(params: ChatCallClickParams)
+	onChatHeaderStartCallClick(params: ChatCallClickParams): void
 	{
-		const resultData = {
-			tool: getCallTool(),
-			category: AnalyticsCategory.messenger,
-			event: AnalyticsEvent.clickCallButton,
-			c_section: this.#getSectionParamByChatType(params.dialog.type),
-			c_sub_section: AnalyticsSubSection.window,
-			p5: `chatId_${params.dialog.chatId}`,
-		};
-
-		// @ts-expect-error [call-ts] wait AnalyticsOptions from ui.analytics to ts
-		resultData.type = this.#getCallTypeParam(params.dialog.type);
-		// @ts-expect-error [call-ts] wait AnalyticsOptions from ui.analytics to ts
-		resultData.c_element = this.#getCallElementParam(params.callType);
-
-		if (params.dialog.type === ChatType.collab)
-		{
-			// @ts-expect-error [call-ts] wait AnalyticsOptions from ui.analytics to ts
-			resultData.p4 = getCollabId(params.dialog.chatId) ?? undefined;
-		}
-
-		this.#sendTaskCardCallClick(params.dialog, params.callType);
-
-		sendData(resultData);
+		this.#chatCallClick.onChatHeaderStartCallClick(params);
 	}
 
-	onContextMenuStartCallClick(params: ContextMenuCallClickParams)
+	onContextMenuStartCallClick(params: ContextMenuCallClickParams): void
 	{
-		const resultData = {
-			tool: getCallTool(),
-			category: AnalyticsCategory.messenger,
-			event: AnalyticsEvent.clickCallButton,
-			c_section: this.#getSectionParamByChatType(params.context.type),
-			c_sub_section: AnalyticsSubSection.contextMenu,
-			p5: `chatId_${params.context.chatId}`,
-		};
-
-		// @ts-expect-error [call-ts] wait AnalyticsOptions from ui.analytics to ts
-		resultData.type = this.#getCallTypeParam(params.context.type);
-		// @ts-expect-error [call-ts] wait AnalyticsOptions from ui.analytics to ts
-		resultData.c_element = this.#getCallElementParam(params.callType);
-
-		if (params.context.type === ChatType.collab)
-		{
-			// @ts-expect-error [call-ts] wait AnalyticsOptions from ui.analytics to ts
-			resultData.p4 = getCollabId(params.context.chatId) ?? undefined;
-		}
-
-		this.#sendTaskCardCallClick(params.context, params.callType);
-
-		sendData(resultData);
+		this.#chatCallClick.onContextMenuStartCallClick(params);
 	}
 
-	#getCallElementParam(callType: string): string
+	onStartConferenceClick(params: ConferenceClickParams): void
 	{
-		return callType === CallTypes.video.id ? AnalyticsElement.videocall : AnalyticsElement.audiocall;
+		this.#chatCallClick.onStartConferenceClick(params);
 	}
 
-	#getCallTypeParam(type: string): string
+	onChatCreationMessageStartCallClick(params: ConferenceClickParams): void
 	{
-		return type === ChatType.user ? AnalyticsType.private : AnalyticsType.group;
+		this.#chatCallClick.onChatCreationMessageStartCallClick(params);
 	}
 
-	#getSectionParamByChatType(chatType: string): string
+	onChatStartConferenceClick(params: ConferenceClickParams): void
 	{
-		const isTaskChat = chatType === ChatType.taskComments;
-		if (!isTaskChat)
-		{
-			return AnalyticsSection.chatWindow;
-		}
-
-		return this.#isTaskCardSliderOpen() ? AnalyticsSection.taskCard : AnalyticsSection.taskChat;
+		this.#chatCallClick.onChatStartConferenceClick(params);
 	}
 
-	#isTaskCardSliderOpen(): boolean
+	onJoinConferenceClick(params: BaseCallParams): void
 	{
-		const topSlider = (BX as any).SidePanel?.Instance?.getTopSlider();
-
-		return topSlider !== null && topSlider !== undefined && /\/tasks\/task\/view\/\d+\//.test(topSlider.getUrl());
-	}
-
-	#getTaskIdParam(dialogData: DialogData): string
-	{
-		const isTaskChat = dialogData?.type === ChatType.taskComments;
-		if (!isTaskChat)
-		{
-			return '';
-		}
-
-		const taskId = Number.parseInt(String(dialogData?.entityLink?.id), 10);
-		if (!Number.isInteger(taskId))
-		{
-			return 'taskId_0';
-		}
-
-		return `taskId_${taskId}`;
-	}
-
-	#sendTaskCardCallClick(dialogData: DialogData, callType: string): void
-	{
-		const isTaskChat = dialogData?.type === ChatType.taskComments;
-		if (!isTaskChat)
-		{
-			return;
-		}
-
-		const taskIdParam = this.#getTaskIdParam(dialogData);
-		if (!taskIdParam)
-		{
-			return;
-		}
-
-		const isTaskCard = this.#isTaskCardSliderOpen();
-
-		const resultData = {
-			tool: AnalyticsTool.task,
-			category: AnalyticsCategory.chatOperations,
-			event: AnalyticsEvent.clickCallButton,
-			type: callType === CallTypes.audio.id ? AnalyticsType.audio : AnalyticsType.video,
-			p1: taskIdParam,
-		};
-
-		if (isTaskCard)
-		{
-			// @ts-expect-error [call-ts] wait AnalyticsOptions from ui.analytics to ts
-			resultData.c_sub_section = AnalyticsSubSection.taskCard;
-		}
-		else
-		{
-			// @ts-expect-error [call-ts] wait AnalyticsOptions from ui.analytics to ts
-			resultData.c_section = AnalyticsSection.chatTasks;
-		}
-
-		sendData(resultData);
-	}
-
-	onStartConferenceClick(params: ConferenceClickParams)
-	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.clickStartConf,
-			type: AnalyticsType.videoconf,
-			c_section: AnalyticsSection.chatWindow,
-			c_element: AnalyticsElement.startButton,
-			p5: `chatId_${params.chatId}`,
-		});
-	}
-
-	onChatCreationMessageStartCallClick(params: ConferenceClickParams)
-	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.messenger,
-			event: AnalyticsEvent.clickCallButton,
-			type: AnalyticsType.groupCall,
-			c_section: AnalyticsSection.chatWindow,
-			c_sub_section: AnalyticsSubSection.window,
-			c_element: AnalyticsElement.initialBanner,
-			p5: `chatId_${params.chatId}`,
-		});
-	}
-
-	onRecentStartCallClick(params: RecentStartCallClickParams)
-	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.messenger,
-			event: AnalyticsEvent.clickCallButton,
-			type: params.isGroupChat
-				? AnalyticsType.groupCall
-				: AnalyticsType.privateCall,
-			c_section: AnalyticsSection.chatList,
-			c_sub_section: AnalyticsSubSection.contextMenu,
-			c_element: AnalyticsElement.videocall,
-			p5: `chatId_${params.chatId}`,
-		});
-	}
-
-	onChatStartConferenceClick(params: ConferenceClickParams)
-	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.clickStartConf,
-			type: AnalyticsType.videoconf,
-			c_section: AnalyticsSection.chatWindow,
-			c_element: AnalyticsElement.initialBanner,
-			p5: `chatId_${params.chatId}`,
-		});
-	}
-
-	onJoinConferenceClick(params: BaseCallParams)
-	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.clickJoin,
-			type: AnalyticsType.videoconf,
-			c_section: AnalyticsSection.chatList,
-			p5: `callId_${params.callId}`,
-		});
+		this.#chatCallClick.onJoinConferenceClick(params);
 	}
 
 	onStartCallMessageClick(params: ChatMessageCallClickParams): void
 	{
-		this.#onCallMessageClick(params, AnalyticsElement.startMessage);
+		this.#chatCallClick.onStartCallMessageClick(params);
 	}
 
 	onFinishCallMessageClick(params: ChatMessageCallClickParams): void
 	{
-		this.#onCallMessageClick(params, AnalyticsElement.finishMessage);
+		this.#chatCallClick.onFinishCallMessageClick(params);
 	}
 
-	onOpenCallSettings(params: BaseCallTypeParams)
+	onOpenCallSettings(params: BaseCallTypeParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.openSettings,
-			type: params.callType,
-			p5: `callId_${params.callId}`,
-		});
+		this.#callWindow.onOpenCallSettings(params);
 	}
 
-	onDeleteUser(params: BaseCallTypeParams)
+	onCallSettingsChanged(params: SettingTypeParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.deleteUser,
-			type: params.callType,
-			p5: `callId_${params.callId}`,
-		});
+		this.#moderation.onCallSettingsChanged(params);
 	}
 
-	onCallSettingsChanged(params: SettingTypeParams)
+	onTurnOffAllParticipansStream(params: StreamTypeParams): void
 	{
-		let event = '';
-
-		switch (params.typeOfSetting)
-		{
-			case 'mic':
-				event = AnalyticsEvent.restrictMic;
-				break;
-			case 'cam':
-				event = AnalyticsEvent.restrictCamera;
-				break;
-			case 'screenshare':
-				event = AnalyticsEvent.restrictScreenshare;
-				break;
-			default:
-				break;
-		}
-
-		if (event)
-		{
-			sendData({
-				tool: getCallTool(),
-				category: AnalyticsCategory.call,
-				event,
-				type: params.callType,
-				/* p1: params.settingEnabled, */
-				p5: `callId_${params.callId}`,
-			});
-		}
+		this.#moderation.onTurnOffAllParticipansStream(params);
 	}
 
-	onTurnOffAllParticipansStream(params: StreamTypeParams)
+	onTurnOffParticipantStream(params: SettingTypeParams): void
 	{
-		let event = '';
-
-		switch (params.typeOfStream)
-		{
-			case 'mic':
-				event = AnalyticsEvent.allMicOff;
-				break;
-			case 'cam':
-				event = AnalyticsEvent.allCamerasOff;
-				break;
-			case 'screenshare':
-				event = AnalyticsEvent.allScreenshareOff;
-				break;
-			default:
-				break;
-		}
-
-		if (event)
-		{
-			sendData({
-				tool: getCallTool(),
-				category: AnalyticsCategory.call,
-				event,
-				type: params.callType,
-				p5: `callId_${params.callId}`,
-			});
-		}
+		this.#moderation.onTurnOffParticipantStream(params);
 	}
 
-	onTurnOffParticipantStream(params: SettingTypeParams)
+	onAllowPermissionToSpeakResponse(params: BaseCallTypeParams): void
 	{
-		let event = '';
-
-		switch (params.typeOfSetting)
-		{
-			case 'mic':
-				event = AnalyticsEvent.userMicOff;
-				break;
-			case 'cam':
-				event = AnalyticsEvent.userCameraOff;
-				break;
-			case 'screenshare':
-				event = AnalyticsEvent.userScreenshareOff;
-				break;
-			default:
-				break;
-		}
-
-		if (event)
-		{
-			sendData({
-				tool: getCallTool(),
-				category: AnalyticsCategory.call,
-				event,
-				type: params.callType,
-				p5: `callId_${params.callId}`,
-			});
-		}
+		this.#moderation.onAllowPermissionToSpeakResponse(params);
 	}
 
-	onAllowPermissionToSpeakResponse(params: BaseCallTypeParams)
+	onDisallowPermissionToSpeakResponse(params: BaseCallTypeParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.approveRequest,
-			type: params.callType,
-			p5: `callId_${params.callId}`,
-		});
+		this.#moderation.onDisallowPermissionToSpeakResponse(params);
 	}
 
-	onDisallowPermissionToSpeakResponse(params: BaseCallTypeParams)
+	onBackgroundUnavailable(params: BackgroundUnavailableParams): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.call,
-			event: AnalyticsEvent.denyRequest,
-			type: params.callType,
-			p5: `callId_${params.callId}`,
-		});
+		this.#background.onBackgroundUnavailable(params);
 	}
 
-	// The background item is missing on this machine: which criterion rejected it and what it saw.
-	// The flag being off and the desktop app are not reported - nothing was measured there.
-	onBackgroundUnavailable(params: BackgroundUnavailableParams)
+	onBackgroundEffectChange(params: BackgroundEffectParams): void
 	{
-		if (params.reason === GateReason.Flag || params.reason === GateReason.Desktop)
-		{
-			return;
-		}
-
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.callBackground,
-			event: params.reason === GateReason.Browser
-				? AnalyticsEvent.backgroundHiddenBrowser
-				: AnalyticsEvent.backgroundHiddenPerformance,
-			type: params.reason,
-			p1: `cores_${params.cores ?? 0}`,
-			p2: `memoryGb_${params.memory ?? 0}`,
-			p3: `avgFrameMs_${Math.round(params.avgFrameMs ?? 0)}`,
-			...buildCallIdParam(params.callId),
-		});
+		this.#background.onBackgroundEffectChange(params);
 	}
 
-	onBackgroundEffectChange(params: BackgroundEffectParams)
+	onBackgroundError(params: BackgroundErrorParams): void
 	{
-		const effect = BackgroundEffectByMode[params.mode];
-
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.callBackground,
-			event: effect ? AnalyticsEvent.backgroundEffectOn : AnalyticsEvent.backgroundEffectOff,
-			type: effect ?? params.mode,
-			...buildCallIdParam(params.callId),
-		});
+		this.#background.onBackgroundError(params);
 	}
 
-	onBackgroundError(params: BackgroundErrorParams)
+	onBackgroundPromoShow(params: BackgroundBaseParams = {}): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.callBackground,
-			event: AnalyticsEvent.backgroundError,
-			type: params.errorType,
-			...buildCallIdParam(params.callId),
-		});
+		this.#background.onBackgroundPromoShow(params);
 	}
 
-	onBackgroundPromoShow(params: BackgroundBaseParams = {})
+	onBackgroundPromoClose(params: BackgroundBaseParams = {}): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.callBackground,
-			event: AnalyticsEvent.backgroundPromoShow,
-			c_section: AnalyticsSection.callWindow,
-			...buildCallIdParam(params.callId),
-		});
+		this.#background.onBackgroundPromoClose(params);
 	}
 
-	onBackgroundPromoClose(params: BackgroundBaseParams = {})
+	onBackgroundPromoSettingsOpen(params: BackgroundBaseParams = {}): void
 	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.callBackground,
-			event: AnalyticsEvent.backgroundPromoClose,
-			c_section: AnalyticsSection.callWindow,
-			...buildCallIdParam(params.callId),
-		});
-	}
-
-	// the device settings were opened after the promo was shown: the funnel reached the feature
-	onBackgroundPromoSettingsOpen(params: BackgroundBaseParams = {})
-	{
-		sendData({
-			tool: getCallTool(),
-			category: AnalyticsCategory.callBackground,
-			event: AnalyticsEvent.backgroundPromoSettings,
-			c_section: AnalyticsSection.callWindow,
-			...buildCallIdParam(params.callId),
-		});
-	}
-
-	#onCallMessageClick(params: ChatMessageCallClickParams, element: string): void
-	{
-		// @ts-expect-error [call-ts] wait AnalyticsOptions from ui.analytics to ts
-		const resultData: Parameters<typeof sendData>[0] = {
-			tool: AnalyticsTool.im,
-			category: AnalyticsCategory.messenger,
-			event: AnalyticsEvent.clickCallButton,
-			c_section: this.#getSectionParamByChatType(params.dialog.type),
-			c_element: element,
-			p5: `chatId_${params.dialog.chatId}`,
-		};
-
-		// @ts-expect-error [call-ts] wait AnalyticsOptions from ui.analytics to ts
-		resultData.type = this.#getCallTypeParam(params.dialog.type);
-
-		if (params.dialog.type === ChatType.collab)
-		{
-			// @ts-expect-error [call-ts] wait AnalyticsOptions from ui.analytics to ts
-			resultData.p4 = getCollabId(params.dialog.chatId) ?? undefined;
-		}
-
-		this.#sendTaskCardCallClick(params.dialog, CallTypes.video.id);
-
-		sendData(resultData);
+		this.#background.onBackgroundPromoSettingsOpen(params);
 	}
 }

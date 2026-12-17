@@ -10,6 +10,7 @@ define('NO_AGENT_CHECK', (!isset($_REQUEST['ACTION']) || $_REQUEST['ACTION'] !==
 
 use Bitrix\Crm\Search\SearchEnvironment;
 use Bitrix\Crm\Agent\Search\InvoiceSearchContentRebuildAgent;
+use Bitrix\Crm\Component\DisableHelpers\OldInvoiceAccess;
 
 require_once($_SERVER['DOCUMENT_ROOT'].'/bitrix/modules/main/include/prolog_before.php');
 global $DB, $APPLICATION, $USER;
@@ -37,6 +38,11 @@ $userPerms = CCrmPerms::GetCurrentUserPermissions();
 if(!CCrmPerms::IsAuthorized())
 {
 	return;
+}
+
+if (OldInvoiceAccess::shouldCloseUi())
+{
+	__CrmInvoiceListEndResponse(OldInvoiceAccess::getAjaxError());
 }
 
 $action = isset($_REQUEST['ACTION']) ? $_REQUEST['ACTION'] : '';

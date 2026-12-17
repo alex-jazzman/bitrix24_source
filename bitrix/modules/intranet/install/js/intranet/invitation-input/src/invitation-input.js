@@ -1,30 +1,40 @@
-import { Cache, Dom, Extension, Loc, Tag, Text, Type, Validation } from 'main.core';
-import type { MemoryCache } from 'main.core.cache';
+import { Cache, Dom, Extension, Loc, Tag, Type, Validation } from 'main.core';
+import { type MemoryCache } from 'main.core.cache';
 import { EventEmitter, type BaseEvent } from 'main.core.events';
 import { TagSelector } from 'ui.entity-selector';
 import 'phone_number';
 import './style.css';
-import type { InvitationProvider } from './provider/invitation-provider';
+import { type InvitationProvider } from './provider/invitation-provider';
 import { InvitationToGroup } from './provider/invitation-to-group';
 import { InvitationToPortal } from './provider/invitation-to-portal';
 import { InvitationToDepartment } from './provider/invitation-to-department';
 import { InvitationToDepartmentGroup } from './provider/invitation-to-department-group';
 
-export type InvitationInputOptionType = {
-	placeholder: ?string,
-	minHeight: ?number,
-	showErrorBeforeSubmit: ?boolean,
-	showErrorAfterSubmit: ?boolean,
-	onReadySave: ?Function,
-	onUnreadySave: ?Function,
-	id: ?string,
-};
-
-export const InvitationInputType = Object.freeze({
+export const InvitationInputType: {
+	PHONE: InvitationInputTypeValue,
+	EMAIL: InvitationInputTypeValue,
+	ALL: InvitationInputTypeValue,
+} = {
 	PHONE: 'phone',
 	EMAIL: 'email',
 	ALL: 'all',
-});
+};
+
+export type InvitationInputTypeValue = 'phone' | 'email' | 'all';
+
+type ServerErrorMessageFormatter = (message: string, code?: string | number) => string;
+
+export type InvitationInputOptionType = {
+	inputType?: InvitationInputTypeValue,
+	placeholder?: ?string,
+	minHeight?: ?number,
+	showErrorBeforeSubmit?: ?boolean,
+	showErrorAfterSubmit?: ?boolean,
+	formatServerErrorMessage?: ServerErrorMessageFormatter,
+	onReadySave?: () => void,
+	onUnreadySave?: () => void,
+	id?: ?string,
+};
 
 export class InvitationInput extends EventEmitter
 {
@@ -32,13 +42,14 @@ export class InvitationInput extends EventEmitter
 	#invalidPhoneNumbersTagIds: Array<string> = [];
 	#isReadySendInvitation: boolean = false;
 	#placeholder: string;
-	#inputType: InvitationInputType;
+	#inputType: InvitationInputTypeValue;
 	#isPhoneEnabled: boolean;
 	#isEmailEnabled: boolean;
 	#userLang: string = null;
 	#minHeight: ?number = null;
 	#showErrorBeforeSubmit: boolean;
 	#showErrorAfterSubmit: boolean;
+	#formatServerErrorMessage: ?ServerErrorMessageFormatter;
 	#onReadySave: ?Function;
 	#onUnreadySave: ?Function;
 	#id: string;
@@ -56,6 +67,9 @@ export class InvitationInput extends EventEmitter
 		this.#showErrorAfterSubmit = Type.isBoolean(options?.showErrorAfterSubmit)
 			? options.showErrorAfterSubmit
 			: true;
+		this.#formatServerErrorMessage = Type.isFunction(options?.formatServerErrorMessage)
+			? options.formatServerErrorMessage
+			: null;
 
 		const settings = Extension.getSettings('intranet.invitation-input');
 		if (this.#inputType === InvitationInputType.PHONE && !settings?.isInvitationByPhoneAvailable)
@@ -202,6 +216,16 @@ export class InvitationInput extends EventEmitter
 		return this.getTagSelector().getTags().length === 0;
 	}
 
+	addContact(value: string): void
+	{
+		this.getTagSelector().addTag({
+			id: value,
+			title: value,
+			entityId: 'invitation-tag',
+			entityType: this.#getEntityTypeByValue(value),
+		});
+	}
+
 	#invite(invitationProvider: InvitationProvider): Promise
 	{
 		return new Promise((resolve, reject) => {
@@ -224,15 +248,21 @@ export class InvitationInput extends EventEmitter
 					this.#setUnreadySaveState();
 					resolve(response);
 				}).catch((response) => {
-					const serverMessage = response?.errors?.[0]?.message;
+					const errors = Type.isArray(response?.errors) ? response.errors : [];
+					const serverMessage = errors[0]?.message;
+					const fallbackMessage = Loc.getMessage('INTRANET_CONTROLLER_INVITE_ERROR_INVALID_RESPONSE');
 					const message = Type.isStringFilled(serverMessage) && serverMessage.trim().length > 0
 						? serverMessage
-						: Loc.getMessage('INTRANET_CONTROLLER_INVITE_ERROR_INVALID_RESPONSE')
+						: fallbackMessage
 					;
 
 					if (this.#showErrorAfterSubmit)
 					{
-						this.#addErrorBlockByMessage(message);
+						const displayMessage = this.#formatServerErrorMessage
+							? (this.#formatServerError(errors) ?? fallbackMessage)
+							: message
+						;
+						this.#addErrorBlockByMessage(displayMessage);
 					}
 					else
 					{
@@ -243,6 +273,23 @@ export class InvitationInput extends EventEmitter
 				});
 			}
 		});
+	}
+
+	#formatServerError(errors: Array): ?Text
+	{
+		for (const error of errors)
+		{
+			const message = this.#formatServerErrorMessage(
+				Type.isString(error?.message) ? error.message : '',
+				error?.code,
+			);
+			if (Type.isStringFilled(message))
+			{
+				return document.createTextNode(message);
+			}
+		}
+
+		return null;
 	}
 
 	#getPreparedUserList(): Array
@@ -509,18 +556,12 @@ export class InvitationInput extends EventEmitter
 
 	#addTagByValue(value: string): void
 	{
-		const selector = this.getTagSelector();
 		const parsedValues = this.#parseValue(value);
 
 		parsedValues.forEach((part) => {
-			selector.addTag({
-				id: part,
-				title: part,
-				entityId: 'invitation-tag',
-				entityType: this.#getEntityTypeByValue(part),
-			});
+			this.addContact(part);
 		});
-		selector.clearTextBox();
+		this.getTagSelector().clearTextBox();
 	}
 
 	#parseValue(value: string): Array<string>
@@ -535,7 +576,7 @@ export class InvitationInput extends EventEmitter
 		return BX.PhoneNumber.getValidNumberRegex().test(value);
 	}
 
-	#addErrorBlockByMessage(message: string): void
+	#addErrorBlockByMessage(message: string | Text): void
 	{
 		if (this.getWrapper().querySelector('.intranet-invitation-input-error__wrapper'))
 		{
@@ -576,8 +617,10 @@ export class InvitationInput extends EventEmitter
 		}
 	}
 
-	#createErrorBlockByMessage(message: string): HTMLElement
+	#createErrorBlockByMessage(message: string | Text): HTMLElement
 	{
+		const text = Type.isString(message) ? document.createTextNode(message) : message;
+
 		return Tag.render`
 			<div
 				id="${this.#id}-error"
@@ -586,7 +629,7 @@ export class InvitationInput extends EventEmitter
 				aria-atomic="true"
 				data-testid="${this.#id}-error"
 			>
-				<span class="intranet-invitation-input-error__text">${Text.encode(message)}</span>
+				<span class="intranet-invitation-input-error__text">${text}</span>
 			</div>
 		`;
 	}

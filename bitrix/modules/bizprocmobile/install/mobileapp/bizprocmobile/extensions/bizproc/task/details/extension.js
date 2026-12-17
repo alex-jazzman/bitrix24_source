@@ -31,6 +31,10 @@ jn.define('bizproc/task/details', (require, exports, module) => {
 	const { TaskUserStatus } = require('bizproc/task/task-constants');
 	const { TaskFields } = require('bizproc/task/fields');
 	const {
+		resolveAnswerValidation,
+		validateRequiredControls,
+	} = require('bizproc/task/details/src/required-fields');
+	const {
 		WorkflowComments,
 		isWorkflowChatKnown,
 		readWorkflowChatPayload,
@@ -494,16 +498,30 @@ jn.define('bizproc/task/details', (require, exports, module) => {
 				return Promise.resolve(null);
 			}
 
-			const userStatus = button.TARGET_USER_STATUS;
-			const commentRequired = this.task.parameters?.CommentRequired;
-			const isDecline = TaskUserStatus.isDecline(userStatus);
-			const isCommentRequired = commentRequired === 'Y'
-				|| (commentRequired === 'YA' && !isDecline)
-				|| (commentRequired === 'YR' && isDecline)
-			;
-			const isValid = userStatus === TaskUserStatus.CANCEL || this.fieldList.isValid();
-			const isCommentValid = this.fieldList.validateComment(isCommentRequired);
-			if (isValid && isCommentValid)
+			const validation = resolveAnswerValidation(button, {
+				taskFields: this.task.fields,
+				commentRequired: this.task.parameters?.CommentRequired,
+				isDeclineStatus: TaskUserStatus.isDecline,
+				cancelStatus: TaskUserStatus.CANCEL,
+			});
+
+			let isValid = false;
+			if (validation.requiredControlIds)
+			{
+				isValid = validateRequiredControls(
+					this.fieldList.editor,
+					validation.requiredControlIds,
+					(fieldView) => this.fieldList.handleScrollToInvalidField(fieldView),
+				);
+			}
+			else
+			{
+				const areFieldsValid = validation.skipFields || this.fieldList.isValid();
+				const isCommentValid = this.fieldList.validateComment(validation.isCommentRequired);
+				isValid = areFieldsValid && isCommentValid;
+			}
+
+			if (isValid)
 			{
 				let errors = null;
 				const data = await this.fieldList.getData().catch((err) => {

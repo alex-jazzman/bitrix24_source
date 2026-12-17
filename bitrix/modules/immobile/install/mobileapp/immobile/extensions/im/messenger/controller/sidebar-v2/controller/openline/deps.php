@@ -1,0 +1,37 @@
+<?php
+
+return [
+	'extensions' => [
+		'type',
+		'tokens',
+		'alert',
+		'in-app-url',
+		'assets/icons',
+		'layout/ui/menu',
+		'device/connection',
+		'ui-system/typography',
+		'im:messenger/const',
+		'im:messenger/lib/helper',
+		'im:messenger/lib/params',
+		'im:messenger/lib/di/service-locator',
+		'im:messenger/lib/permission-manager',
+		'im:messenger/lib/ui/notification',
+		'im:messenger/provider/services/openline',
+		'im:messenger/controller/dialog/lib/helper/text',
+		'im:messenger/controller/sidebar-v2/const',
+		'im:messenger/controller/sidebar-v2/loc',
+		'im:messenger/controller/sidebar-v2/controller/base',
+		'im:messenger/controller/sidebar-v2/controller/group-chat',
+		'im:messenger/controller/sidebar-v2/tabs/participants',
+		'im:messenger/controller/sidebar-v2/tabs/media',
+		'im:messenger/controller/sidebar-v2/tabs/files',
+		'im:messenger/controller/sidebar-v2/tabs/links',
+		'im:messenger/controller/sidebar-v2/ui/sidebar-avatar',
+	],
+	'bundle' => [
+		'./src/crm-block',
+		'./src/header-menu',
+		'./src/session-card',
+		'./src/view',
+	],
+];

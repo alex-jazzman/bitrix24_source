@@ -7,10 +7,10 @@
 	margin-bottom: 27px;
 	padding-bottom: 14px;
 	width: 100%;
-	border-bottom: 1px solid rgba(82, 92, 105, .1);
+	border-bottom: 1px solid var(--ui-color-raw-border-556-a1, rgba(82, 92, 105, .1));
 	font: 22px/28px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-light, 300);
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 }
 
 .crm-automated-solution-details .ui-title-3 {
@@ -25,7 +25,7 @@
 .crm-automated-solution-details .ui-form-label {
 	margin-bottom: 5px;
 	font-size: 14px;
-	color: #67707c;
+	color: var(--ui-color-raw-text-677, #67707c);
 }
 
 .crm-automated-solution-details-vibe-switcher:focus-visible {
@@ -54,16 +54,16 @@
 }
 
 .crm-automated-solution-details-form-label-xs .ui-ctl-element::-webkit-input-placeholder {
-	color: rgba(51,51,51,.3);
+	color: var(--ui-color-raw-text-333-a4, rgba(51,51,51,.3));
 }
 .crm-automated-solution-details-form-label-xs .ui-ctl-element::-moz-placeholder {
-	color: rgba(51,51,51,.3);
+	color: var(--ui-color-raw-text-333-a4, rgba(51,51,51,.3));
 }
 .crm-automated-solution-details-form-label-xs .ui-ctl-element:-ms-input-placeholder {
-	color: rgba(51,51,51,.3);
+	color: var(--ui-color-raw-text-333-a4, rgba(51,51,51,.3));
 }
 .crm-automated-solution-details-form-label-xs .ui-ctl-element:-moz-placeholder {
-	color: rgba(51,51,51,.3);
+	color: var(--ui-color-raw-text-333-a4, rgba(51,51,51,.3));
 }
 
 .crm-automated-solution-details .ui-ctl-label-text {
@@ -88,7 +88,7 @@
 	padding: 23px 40px 15px 24px;
 	margin: 0 0 14px 0;
 	border-radius: var(--ui-border-radius-sm, 4px);
-	background: #eefafe;
+	background: var(--ui-color-raw-bg-eff, #eefafe);
 }
 
 .crm-type-ui-card-message .crm-type-ui-card-header {
@@ -102,7 +102,7 @@
 	height: 39px;
 	margin-right: 11px;
 	border-radius: 50%;
-	background-color: #2fc6f6;
+	background-color: var(--ui-color-raw-bg-2cf, #2fc6f6);
 	background-position: center;
 	background-repeat: no-repeat;
 }
@@ -114,13 +114,13 @@
 .crm-type-ui-card-message-title {
 	font: 21px/28px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-light, 300);
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 	margin-top: -5px;
 }
 
 .crm-type-ui-card-message-description {
 	font: 13px/20px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #525c69;
+	color: var(--ui-color-raw-text-556, #525c69);
 	margin-bottom: 14px;
 }
 
@@ -144,7 +144,7 @@
 	position: absolute;
 	content: '';
 	display: block;
-	background-color: #515e68;
+	background-color: var(--ui-color-raw-bg-556, #515e68);
 	top: 50%;
 	left: 50%;
 	width: 10px;

@@ -8,6 +8,7 @@ $MESS["TASKS_ACTION_GROUP_CANNOT_BE_EMPTY"] = "Workgroup is not selected.";
 $MESS["TASKS_ACTION_NOT_ALLOWED"] = "This action is not available.";
 $MESS["TASKS_ACTION_NOT_ALLOWED_IN_TASKS"] = "This action is not available for these tasks: #TASK_LIST#.";
 $MESS["TASKS_ACTION_RESULT_REQUIRED"] = "Some of the tasks have not been completed because they require task status summary. Add status summary to the tasks #TASK_LIST# and try again.";
+$MESS['TASKS_ACTION_TAG_CANNOT_BE_EMPTY'] = 'The tag is not specified.';
 $MESS["TASKS_ACTION_USER_ACCOMPLICE_CANNOT_BE_EMPTY"] = "New task participant is not selected.";
 $MESS["TASKS_ACTION_USER_AUDITOR_CANNOT_BE_EMPTY"] = "New task observer is not selected.";
 $MESS["TASKS_ACTION_USER_ORIGINATOR_CANNOT_BE_EMPTY"] = "New task creator is not selected.";

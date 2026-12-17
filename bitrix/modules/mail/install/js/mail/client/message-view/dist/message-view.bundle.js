@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Mail = this.BX.Mail || {};
 this.BX.Mail.Client = this.BX.Mail.Client || {};
-(function (exports, main_core, ui_vue3) {
+(function (exports, main_core, ui_vue3, ui_system_chip, ui_vue3_components_button, ui_system_menu, ui_iconSet_api_core, ui_iconSet_outline, ui_iconSet_api_vue, ui_system_skeleton_vue) {
 	'use strict';
 
 	const CONTROLLER = 'mail.api.senderavatar';
@@ -457,8 +457,8 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 		return Number.isSafeInteger(normalized) ? normalized : null;
 	}
 
-	const PrimaryActionNames = ['reply', 'replyAll', 'forward'];
-	const MoreActionNames = ['assignLabels', 'discussInChat', 'unbind', 'markSpam', 'delete', 'crm', 'task', 'chat', 'calendar', 'feed', 'pull', 'iCal'];
+	const PrimaryActionNames = ['reply', 'replyAll', 'forward', 'discussInChat', 'assignLabels', 'unbind', 'markSpam', 'delete'];
+	const MoreActionNames = ['crm', 'task', 'chat', 'calendar', 'feed', 'pull', 'iCal'];
 	const RetryableActionNames = new Set(['markSpam', 'delete']);
 	const LegacyHostAttribute$4 = 'data-mail-message-view-host';
 	const ActionTestIds = {
@@ -477,6 +477,30 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 		replyAll: 'mail-msg-view-control-replyall',
 		forward: 'mail-msg-view-control-forward'
 	};
+	const ActionIcons = {
+		reply: ui_iconSet_api_core.Outline.FORWARD,
+		replyAll: ui_iconSet_api_core.Outline.REPLY_ALL,
+		forward: ui_iconSet_api_core.Outline.FORWARD,
+		discussInChat: ui_iconSet_api_core.Outline.CHATS,
+		assignLabels: ui_iconSet_api_core.Outline.SALE_TAG,
+		unbind: ui_iconSet_api_core.Outline.UNLINK,
+		markSpam: ui_iconSet_api_core.Outline.BAN_M,
+		delete: ui_iconSet_api_core.Outline.TRASHCAN
+	};
+	const MirroredIconClass = 'mail-msg-view-mirrored-icon';
+	const CompactIconActionNames = ['reply', 'discussInChat'];
+	const CompactMenuActionNames = ['reply', 'replyAll', 'forward', 'assignLabels', 'unbind', 'markSpam', 'delete', 'crm', 'task', 'chat', 'calendar', 'feed', 'pull', 'iCal'];
+	const CompactIcons = {
+		reply: ui_iconSet_api_core.Outline.REPLY,
+		replyAll: ui_iconSet_api_core.Outline.REPLY_ALL,
+		forward: ui_iconSet_api_core.Outline.FORWARD,
+		discussInChat: ui_iconSet_api_core.Outline.CHATS,
+		assignLabels: ui_iconSet_api_core.Outline.SALE_TAG,
+		unbind: ui_iconSet_api_core.Outline.UNLINK,
+		markSpam: ui_iconSet_api_core.Outline.BAN_M,
+		delete: ui_iconSet_api_core.Outline.TRASHCAN
+	};
+	const ForwardWaitingTimeout = 10000;
 	const TestId$2 = {
 		root: 'mail-message-view-action-bar',
 		menu: 'mail-message-view-action-menu'
@@ -514,6 +538,9 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 	}
 	const ActionBarComponent = {
 		name: 'MailMessageViewActionBar',
+		components: {
+			UiButton: ui_vue3_components_button.Button
+		},
 		props: {
 			state: {
 				type: Object,
@@ -526,6 +553,14 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			legacyActionAttributes: {
 				type: Object,
 				default: () => ({})
+			},
+			compact: {
+				type: Boolean,
+				default: false
+			},
+			moreLabel: {
+				type: String,
+				default: ''
 			}
 		},
 		emits: {
@@ -547,17 +582,30 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 		},
 		setup() {
 			return {
-				TestId: TestId$2
+				TestId: TestId$2,
+				ButtonSize: ui_vue3_components_button.ButtonSize,
+				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
+				Outline: ui_iconSet_api_core.Outline,
+				CompactIcons
 			};
 		},
 		data() {
 			return {
-				outsideCloseRequested: false
+				outsideCloseRequested: false,
+				forwardWaiting: false,
+				forwardWaitingTimer: null,
+				compactMenu: null
 			};
 		},
 		computed: {
 			primaryActions() {
 				return PrimaryActionNames.filter(action => this.state.visibility[action]);
+			},
+			compactIconActions() {
+				return CompactIconActionNames.filter(action => this.state.visibility[action]);
+			},
+			compactMenuActions() {
+				return CompactMenuActionNames.filter(action => this.state.visibility[action]);
 			},
 			moreActions() {
 				return MoreActionNames.filter(action => this.state.visibility[action]);
@@ -597,9 +645,17 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 		},
 		mounted() {
 			main_core.Event.bind(document, 'pointerdown', this.handleDocumentPointerDown);
+			this.syncButtonAttributes();
+		},
+		updated() {
+			this.syncButtonAttributes();
 		},
 		beforeUnmount() {
 			main_core.Event.unbind(document, 'pointerdown', this.handleDocumentPointerDown);
+			if (this.forwardWaitingTimer) {
+				clearTimeout(this.forwardWaitingTimer);
+			}
+			this.compactMenu?.destroy();
 		},
 		methods: {
 			getHostAttribute(hostId) {
@@ -644,7 +700,99 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			isActionDisabled(action) {
 				return isRetryableActionName(action) && this.state.requests[action].status === 'pending';
 			},
+			isActionWaiting(action) {
+				return this.isActionDisabled(action) || action === 'forward' && this.forwardWaiting;
+			},
+			getActionStyle(action) {
+				return action === 'reply' ? ui_vue3_components_button.AirButtonStyle.FILLED : ui_vue3_components_button.AirButtonStyle.PLAIN;
+			},
+			getActionIcon(action) {
+				return ActionIcons[action] ?? null;
+			},
+			getActionClass(action) {
+				return ['mail-message-view-action-bar-button', this.getLegacyPrimaryActionClass(action), action === 'reply' ? MirroredIconClass : ''].filter(Boolean).join(' ');
+			},
+			getActionDataset(action) {
+				const dataset = {
+					action
+				};
+				const testId = this.getActionTestId(action);
+				if (testId) {
+					dataset.testid = testId;
+				}
+				for (const [name, value] of Object.entries(this.getLegacyActionAttributes(action))) {
+					if (name.startsWith('data-')) {
+						dataset[name.slice(5).replaceAll(/-([a-z])/g, (match, letter) => letter.toUpperCase())] = value;
+					}
+				}
+				return dataset;
+			},
+			syncButtonAttributes() {
+				const root = this.$refs.root;
+				if (!root) {
+					return;
+				}
+				if (this.compact) {
+					this.syncCompactButtonAttributes(root);
+					return;
+				}
+				for (const action of this.primaryActions) {
+					const button = root.querySelector(`.ui-btn[data-action="${action}"]`);
+					if (!(button instanceof HTMLElement)) {
+						continue;
+					}
+					button.setAttribute('aria-busy', this.isActionWaiting(action) ? 'true' : 'false');
+					for (const [name, value] of Object.entries(this.getLegacyActionAttributes(action))) {
+						if (name.startsWith('aria-') && !button.hasAttribute(name)) {
+							button.setAttribute(name, value);
+						}
+					}
+				}
+			},
+			syncCompactButtonAttributes(root) {
+				for (const button of root.querySelectorAll('.ui-btn[data-action]')) {
+					const action = button.dataset.action;
+					const label = action === 'more' ? this.getActionLabel('more') || this.moreLabel : this.getActionLabel(action);
+					button.setAttribute('title', label);
+					button.setAttribute('aria-label', label);
+				}
+			},
+			openCompactMenu() {
+				const root = this.$refs.root;
+				const moreButton = root?.querySelector('.ui-btn[data-action="more"]');
+				if (!(moreButton instanceof HTMLElement)) {
+					return;
+				}
+				const items = this.compactMenuActions.map(action => ({
+					id: `mail-message-view-header-action-${action}`,
+					title: this.getActionLabel(action),
+					icon: CompactIcons[action],
+					onClick: () => {
+						this.compactMenu?.close();
+						if (action === 'assignLabels') {
+							this.$refs.labelsAnchor?.click();
+							return;
+						}
+						this.handleAction(action);
+					}
+				}));
+				if (this.compactMenu) {
+					this.compactMenu.updateItems(items);
+				} else {
+					this.compactMenu = ui_vue3.markRaw(new ui_system_menu.Menu({
+						bindElement: moreButton,
+						items
+					}));
+				}
+				this.compactMenu.show(moreButton);
+			},
 			handleAction(action) {
+				if (action === 'forward' && !this.forwardWaiting) {
+					this.forwardWaiting = true;
+					this.forwardWaitingTimer = setTimeout(() => {
+						this.forwardWaiting = false;
+					}, ForwardWaitingTimeout);
+				}
 				if (isRetryableActionName(action) && this.state.requests[action].status === 'error') {
 					this.$emit('action', {
 						type: 'retry',
@@ -742,7 +890,39 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			}
 		},
 		template: `
-		<div class="mail-message-view-action-bar-wrapper mail-msg-view-control-wrapper">
+		<div
+			v-if="compact && labels"
+			ref="root"
+			class="mail-message-view-header-actions"
+			:data-testid="TestId.root"
+		>
+			<UiButton
+				v-for="action in compactIconActions"
+				:key="action"
+				:size="ButtonSize.SMALL"
+				:style="AirButtonStyle.PLAIN_NO_ACCENT"
+				:left-icon="CompactIcons[action]"
+				:dataset="getActionDataset(action)"
+				:loading="isActionWaiting(action)"
+				@click="handleAction(action)"
+			/>
+			<UiButton
+				v-if="compactMenuActions.length > 0"
+				:size="ButtonSize.SMALL"
+				:style="AirButtonStyle.PLAIN_NO_ACCENT"
+				:left-icon="Outline.MORE_VERTICAL_M"
+				:dataset="{ action: 'more', testid: 'mail-message-view-more' }"
+				@click="openCompactMenu"
+			/>
+			<span
+				v-if="state.visibility.assignLabels"
+				ref="labelsAnchor"
+				class="mail-message-view-header-labels-anchor"
+				aria-hidden="true"
+				v-bind="getLegacyActionAttributes('assignLabels')"
+			></span>
+		</div>
+		<div v-else-if="!compact" class="mail-message-view-action-bar-wrapper mail-msg-view-control-wrapper">
 			<nav
 				v-if="labels"
 				ref="root"
@@ -751,17 +931,18 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 				@keydown.esc="handleEscape"
 				@focusout="handleOutside"
 			>
-				<button
+				<UiButton
 					v-for="action in primaryActions"
 					:key="action"
-					type="button"
-					:class="['mail-message-view-action-bar-button', 'mail-msg-view-control', getLegacyPrimaryActionClass(action)]"
-					:data-action="action"
-					:data-testid="getActionTestId(action)"
-					:disabled="isActionDisabled(action)"
-					:aria-busy="getRequestStatus(action) === 'pending' ? 'true' : 'false'"
+					:text="getActionLabel(action)"
+					:size="ButtonSize.MEDIUM"
+					:style="getActionStyle(action)"
+					:left-icon="getActionIcon(action)"
+					:class="getActionClass(action)"
+					:dataset="getActionDataset(action)"
+					:loading="isActionWaiting(action)"
 					@click="handleAction(action)"
-				>{{ getActionLabel(action) }}</button>
+				/>
 				<div
 					v-if="canShowMenu"
 					class="mail-msg-view-control-more-wrapper"
@@ -1170,6 +1351,7 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			:id="state.host.id"
 			class="mail-msg-view-file-block mail-msg-view-border-bottom mail-message-view-host"
 			:class="'mail-message-view-host-' + state.status"
+			:data-attachments-view="state.host.view ?? 'tile'"
 			:data-testid="TestId.root"
 			:data-status="state.status"
 			:aria-busy="state.status === 'loading' ? 'true' : 'false'"
@@ -1312,6 +1494,11 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 	};
 	const ThreadComponent = {
 		name: 'MailMessageViewThread',
+		components: {
+			BIcon: ui_iconSet_api_vue.BIcon,
+			BCircle: ui_system_skeleton_vue.BCircle,
+			BLine: ui_system_skeleton_vue.BLine
+		},
 		props: {
 			sideState: {
 				type: Object,
@@ -1335,7 +1522,8 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 		},
 		setup() {
 			return {
-				TestId
+				TestId,
+				Outline: ui_iconSet_api_vue.Outline
 			};
 		},
 		computed: {
@@ -1350,9 +1538,6 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			},
 			separatorLabel() {
 				return this.side === 'before' ? this.labels.beforeSeparator : this.labels.afterSeparator;
-			},
-			loadLabel() {
-				return this.side === 'before' ? this.labels.loadBefore : this.labels.loadAfter;
 			},
 			loadingLabel() {
 				return this.side === 'before' ? this.labels.loadingBefore : this.labels.loadingAfter;
@@ -1369,14 +1554,14 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			sideContentHostId() {
 				return `mail-message-view-thread-${this.side}-content`;
 			},
-			canLoadSide() {
-				return this.sideState.hasMore && this.sideState.status === 'idle';
-			},
 			canRetrySide() {
 				return this.sideState.status === 'error' && this.sideState.canRetry;
 			},
 			isSideLoading() {
 				return this.sideState.status === 'loading';
+			},
+			hasSideControls() {
+				return this.isSideLoading || this.sideState.status === 'error';
 			}
 		},
 		methods: {
@@ -1390,13 +1575,23 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 					side: this.side
 				});
 			},
-			handleToggleItem(item) {
+			async handleToggleItem(item, event) {
+				const heading = event?.currentTarget instanceof HTMLElement ? event.currentTarget : null;
 				this.$emit('toggle-item', {
 					id: item.pair.id,
 					side: item.side,
 					rowHostId: item.pair.rowKey,
 					detailsHostId: item.pair.detailsKey
 				});
+				if (!heading) {
+					return;
+				}
+				await this.$nextTick();
+				const current = this.items.find(candidate => candidate.pair.id === item.pair.id);
+				const collapse = heading.parentElement?.querySelector('.mail-message-view-thread-collapse');
+				if (current?.expanded && collapse instanceof HTMLElement) {
+					collapse.focus();
+				}
 			},
 			handleRetryItem(item) {
 				this.$emit('retry-item', {
@@ -1424,25 +1619,30 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			<div
 				v-if="shouldPlaceControlsBeforeItems"
 				class="mail-message-view-thread-separator"
+				:class="{ '--empty': !hasSideControls }"
 			>
 				<div
 					class="mail-message-view-thread-separator-line"
 					role="separator"
 					:aria-label="separatorLabel"
 				></div>
-				<button
-					v-if="canLoadSide"
-					type="button"
-					class="mail-message-view-thread-load"
-					:data-testid="loadButtonTestId"
-					@click="handleLoadSide"
-				>{{ loadLabel }}</button>
-				<span
+				<div
 					v-if="isSideLoading"
-					class="mail-message-view-thread-state"
+					class="mail-message-view-thread-skeleton"
 					:data-testid="TestId.loading"
 					aria-live="polite"
-				>{{ loadingLabel }}</span>
+				>
+					<BCircle :size="40"/>
+					<div class="mail-message-view-thread-skeleton-lines">
+						<div class="mail-message-view-thread-skeleton-line">
+							<BLine :width="140" :height="14" :radius="6"/>
+							<span class="mail-message-view-thread-skeleton-spacer"></span>
+							<BLine :width="96" :height="10" :radius="5"/>
+						</div>
+						<BLine :height="10" :radius="5"/>
+					</div>
+					<span class="mail-message-view-visually-hidden">{{ loadingLabel }}</span>
+				</div>
 				<span
 					v-if="sideState.status === 'error'"
 					class="mail-message-view-thread-state"
@@ -1461,6 +1661,7 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 					v-for="item in items"
 					:key="item.pair.id"
 					class="mail-message-view-thread-item"
+					:class="{ '--expanded': item.expanded }"
 					:data-testid="TestId.item"
 					:data-id="item.pair.id"
 					:data-message-id="item.pair.id"
@@ -1475,17 +1676,25 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 							:aria-expanded="item.expanded ? 'true' : 'false'"
 							:aria-controls="item.pair.detailsKey"
 							:aria-busy="isItemLoading(item) ? 'true' : 'false'"
-							@click="handleToggleItem(item)"
+							@click="handleToggleItem(item, $event)"
 						></button>
 						<button
 							type="button"
 							class="mail-message-view-thread-collapse"
 							:data-testid="TestId.collapse"
+							:title="getItemToggleLabel(item)"
 							:aria-expanded="item.expanded ? 'true' : 'false'"
 							:aria-controls="item.pair.detailsKey"
 							:aria-busy="isItemLoading(item) ? 'true' : 'false'"
 							@click="handleToggleItem(item)"
-						>{{ getItemToggleLabel(item) }}</button>
+						>
+							<BIcon
+								:name="item.expanded ? Outline.CHEVRON_TOP_S : Outline.CHEVRON_DOWN_S"
+								:size="20"
+								color="currentColor"
+							/>
+							<span class="mail-message-view-visually-hidden">{{ getItemToggleLabel(item) }}</span>
+						</button>
 						<div
 							:id="item.pair.rowKey"
 							class="mail-message-view-host mail-message-view-thread-row-host"
@@ -1505,12 +1714,40 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 							class="mail-message-view-host mail-message-view-thread-details-host"
 							v-bind="getHostAttribute(item.pair.detailsKey)"
 						></div>
-						<span
+						<div
 							v-if="isItemLoading(item)"
-							class="mail-message-view-thread-state"
+							class="mail-message-view-thread-item-skeleton"
 							:data-testid="TestId.loading"
 							aria-live="polite"
-						>{{ labels.loadingItem }}</span>
+						>
+							<div class="mail-message-view-thread-skeleton --letter">
+								<BCircle :size="40"/>
+								<div class="mail-message-view-thread-skeleton-lines">
+									<div class="mail-message-view-thread-skeleton-line">
+										<BLine :width="110" :height="14" :radius="6"/>
+										<BLine :width="170" :height="10" :radius="5"/>
+										<span class="mail-message-view-thread-skeleton-spacer"></span>
+										<BLine :width="130" :height="10" :radius="5"/>
+										<div class="mail-message-view-thread-skeleton-actions">
+											<BCircle :size="20"/>
+											<BCircle :size="20"/>
+											<BCircle :size="20"/>
+										</div>
+									</div>
+									<div class="mail-message-view-thread-skeleton-line">
+										<BLine :width="34" :height="10" :radius="5"/>
+										<BLine :width="110" :height="20" :radius="10"/>
+										<BLine :width="124" :height="20" :radius="10"/>
+									</div>
+								</div>
+							</div>
+							<div class="mail-message-view-thread-skeleton-body">
+								<BLine :width="260" :height="10" :radius="5"/>
+								<BLine :height="10" :radius="5"/>
+								<BLine :height="10" :radius="5"/>
+							</div>
+							<span class="mail-message-view-visually-hidden">{{ labels.loadingItem }}</span>
+						</div>
 						<span
 							v-if="isItemError(item)"
 							class="mail-message-view-thread-state"
@@ -1528,25 +1765,30 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			<div
 				v-if="!shouldPlaceControlsBeforeItems"
 				class="mail-message-view-thread-separator"
+				:class="{ '--empty': !hasSideControls }"
 			>
 				<div
 					class="mail-message-view-thread-separator-line"
 					role="separator"
 					:aria-label="separatorLabel"
 				></div>
-				<button
-					v-if="canLoadSide"
-					type="button"
-					class="mail-message-view-thread-load"
-					:data-testid="loadButtonTestId"
-					@click="handleLoadSide"
-				>{{ loadLabel }}</button>
-				<span
+				<div
 					v-if="isSideLoading"
-					class="mail-message-view-thread-state"
+					class="mail-message-view-thread-skeleton"
 					:data-testid="TestId.loading"
 					aria-live="polite"
-				>{{ loadingLabel }}</span>
+				>
+					<BCircle :size="40"/>
+					<div class="mail-message-view-thread-skeleton-lines">
+						<div class="mail-message-view-thread-skeleton-line">
+							<BLine :width="140" :height="14" :radius="6"/>
+							<span class="mail-message-view-thread-skeleton-spacer"></span>
+							<BLine :width="96" :height="10" :radius="5"/>
+						</div>
+						<BLine :height="10" :radius="5"/>
+					</div>
+					<span class="mail-message-view-visually-hidden">{{ loadingLabel }}</span>
+				</div>
 				<span
 					v-if="sideState.status === 'error'"
 					class="mail-message-view-thread-state"
@@ -1569,6 +1811,16 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 	const SenderAvatarVersionConflict = 'MAIL_SENDER_AVATAR_VERSION_CONFLICT';
 	const SenderAvatarEditorExtension = 'mail.client.message-view.sender-avatar-editor';
 	const surfaceContextObservers = new WeakMap();
+	function getNameInitials(name) {
+		const words = name.trim().split(/\s+/).map(word => word.match(/\p{L}/gu)?.join('') ?? '').filter(Boolean);
+		if (words.length === 0) {
+			return '';
+		}
+		const first = [...words[0]][0] ?? '';
+		const lastLetters = [...words[words.length - 1]];
+		const last = (words.length > 1 ? lastLetters[0] : lastLetters[1]) ?? '';
+		return `${first}${last}`.toLocaleUpperCase();
+	}
 	function loadSenderAvatarEditor() {
 		return main_core.Runtime.loadExtension(SenderAvatarEditorExtension).then(exports => {
 			return exports.SenderAvatarEditor;
@@ -1727,6 +1979,7 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			'action-menu': payload => Boolean(payload),
 			mailto: payload => Boolean(payload?.email),
 			'attachments-refresh': payload => Boolean(payload),
+			'sender-avatar-change': () => true,
 			'attachments-intent': payload => Boolean(payload),
 			'load-side': payload => {
 				return payload?.side === 'before' || payload?.side === 'after';
@@ -1745,12 +1998,19 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 				failedAvatarUrls: new Set(),
 				senderAvatarEditor: null,
 				senderAvatarEditorState: 'idle',
+				senderAvatarEditorOpen: false,
 				disposed: false
 			};
 		},
 		computed: {
 			hasThread() {
 				return Boolean(this.threadState && this.threadLabels);
+			},
+			hasThreadItems() {
+				if (!this.hasThread) {
+					return false;
+				}
+				return this.threadState.before.items.length > 0 || this.threadState.after.items.length > 0;
 			},
 			recipientGroups() {
 				return [{
@@ -1839,7 +2099,8 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 				return null;
 			},
 			getAvatarText(address) {
-				const initials = address.avatar.initials || this.getAddressText(address).slice(0, 1);
+				const text = this.getAddressText(address);
+				const initials = getNameInitials(text) || address.avatar.initials || text.slice(0, 1);
 				return initials.toUpperCase();
 			},
 			getAvatarImageUrl(address) {
@@ -1860,11 +2121,8 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 					this.failedAvatarUrls.add(imageUrl);
 				}
 			},
-			getAvatarStyle(address) {
-				const color = address.avatar.color;
-				return color && /^#[\da-f]{6}$/i.test(color) ? {
-					backgroundColor: color
-				} : {};
+			getAvatarStyle() {
+				return {};
 			},
 			getRecipientListId(group) {
 				return `mail-message-view-current-recipients-${this.state.currentMessage.id}-${group.code}`;
@@ -1948,6 +2206,9 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			beginSenderAvatarEditing() {
 				return openSenderAvatarEditor(this.state.senderAvatar);
 			},
+			handleSenderAvatarToggle(open) {
+				this.senderAvatarEditorOpen = open;
+			},
 			handleSenderAvatarSelect(selection) {
 				const previousPreviewUrl = this.state.senderAvatar.selection?.previewUrl ?? '';
 				if (setSenderAvatarSelection(this.state.senderAvatar, selection) && previousPreviewUrl !== selection.previewUrl && previousPreviewUrl.startsWith('blob:')) {
@@ -1977,6 +2238,7 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 							URL.revokeObjectURL(previewUrl);
 						}
 						applyConfirmedSenderAvatar(this.state, data);
+						this.$emit('sender-avatar-change');
 					}
 				} catch (error) {
 					if (isSenderAvatarVersionConflict(error)) {
@@ -2053,6 +2315,11 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 					>
 						<SendErrorComponent :text="state.currentMessage.sendError" />
 					</div>
+					<div
+						class="mail-message-view-conversation"
+						:class="{ '--thread': hasThreadItems, '--sender-avatar-open': senderAvatarEditorOpen }"
+						data-testid="mail-message-view-conversation"
+					>
 					<ThreadComponent
 						v-if="hasThread"
 						:side-state="threadState.before"
@@ -2078,6 +2345,7 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 									@cancel="handleSenderAvatarCancel"
 									@retry="handleSenderAvatarRetry"
 									@image-error="markAvatarImageFailed"
+									@toggle="handleSenderAvatarToggle"
 								>
 									<span
 										class="mail-msg-view-header-userpic mail-message-view-avatar"
@@ -2143,6 +2411,15 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 												data-testid="mail-message-view-read-confirmed"
 											>, {{ state.currentMessage.date.readConfirmedFormatted }}</span>
 										</span>
+										<ActionBarComponent
+											v-if="state.hosts.actions.enabled && actionsState && actionLabels"
+											compact
+											:state="actionsState"
+											:labels="actionLabels"
+											:legacy-action-attributes="actionLegacyAttributes"
+											@action="handleAction"
+											@menu="handleActionMenu"
+										/>
 									</span>
 									<div class="mail-msg-view-rcpt-wrapper">
 										<span
@@ -2157,30 +2434,36 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 												class="mail-msg-view-rcpt-block mail-msg-list-cell-flex"
 												:data-testid="state.domContracts.testIds.recipient"
 											>
-												<span
-													class="mail-message-view-recipient-avatar"
-													:style="getAvatarStyle(recipient)"
-													aria-hidden="true"
-												>
-													<img
-														v-if="getAvatarImageUrl(recipient)"
-														class="mail-message-view-avatar-image"
-														:src="getAvatarImageUrl(recipient)"
-														alt=""
-														@error="handleAvatarImageError(recipient)"
-													>
-													<template v-else>{{ getAvatarText(recipient) }}</template>
+												<span class="ui-chip --xs --tinted --rounded mail-message-view-recipient-chip">
+													<span class="ui-chip-icon">
+														<span
+															class="mail-message-view-recipient-avatar"
+															:style="getAvatarStyle(recipient)"
+															aria-hidden="true"
+														>
+															<img
+																v-if="getAvatarImageUrl(recipient)"
+																class="mail-message-view-avatar-image"
+																:src="getAvatarImageUrl(recipient)"
+																alt=""
+																@error="handleAvatarImageError(recipient)"
+															>
+															<template v-else>{{ getAvatarText(recipient) }}</template>
+														</span>
+													</span>
+													<span class="ui-chip-text">
+														<a
+															v-if="getAddressHref(recipient)"
+															class="mail-msg-view-rcpt-link js-mailto-link"
+															:href="getAddressHref(recipient)"
+															:title="recipient.title"
+															:aria-label="group.label + ': ' + getAddressText(recipient)"
+															:data-testid="state.domContracts.testIds.recipientEmail"
+															@click.prevent="handleMailto(recipient)"
+														>{{ getAddressText(recipient) }}</a>
+														<span v-else class="mail-msg-view-rcpt">{{ getAddressText(recipient) }}</span>
+													</span>
 												</span>
-												<a
-													v-if="getAddressHref(recipient)"
-													class="mail-msg-view-rcpt-link js-mailto-link"
-													:href="getAddressHref(recipient)"
-													:title="recipient.title"
-													:aria-label="group.label + ': ' + getAddressText(recipient)"
-													:data-testid="state.domContracts.testIds.recipientEmail"
-													@click.prevent="handleMailto(recipient)"
-												>{{ getAddressText(recipient) }}</a>
-												<span v-else class="mail-msg-view-rcpt">{{ getAddressText(recipient) }}</span>
 											</span>
 											<button
 												v-if="group.hiddenItems.length > 0"
@@ -2203,30 +2486,36 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 													class="mail-msg-view-rcpt-block mail-msg-list-cell-flex"
 													:data-testid="state.domContracts.testIds.recipient"
 												>
-													<span
-														class="mail-message-view-recipient-avatar"
-														:style="getAvatarStyle(recipient)"
-														aria-hidden="true"
-													>
-														<img
-															v-if="getAvatarImageUrl(recipient)"
-															class="mail-message-view-avatar-image"
-															:src="getAvatarImageUrl(recipient)"
-															alt=""
-															@error="handleAvatarImageError(recipient)"
-														>
-														<template v-else>{{ getAvatarText(recipient) }}</template>
+													<span class="ui-chip --xs --tinted --rounded mail-message-view-recipient-chip">
+														<span class="ui-chip-icon">
+															<span
+																class="mail-message-view-recipient-avatar"
+																:style="getAvatarStyle(recipient)"
+																aria-hidden="true"
+															>
+																<img
+																	v-if="getAvatarImageUrl(recipient)"
+																	class="mail-message-view-avatar-image"
+																	:src="getAvatarImageUrl(recipient)"
+																	alt=""
+																	@error="handleAvatarImageError(recipient)"
+																>
+																<template v-else>{{ getAvatarText(recipient) }}</template>
+															</span>
+														</span>
+														<span class="ui-chip-text">
+															<a
+																v-if="getAddressHref(recipient)"
+																class="mail-msg-view-rcpt-link js-mailto-link"
+																:href="getAddressHref(recipient)"
+																:title="recipient.title"
+																:aria-label="group.label + ': ' + getAddressText(recipient)"
+																:data-testid="state.domContracts.testIds.recipientEmail"
+																@click.prevent="handleMailto(recipient)"
+															>{{ getAddressText(recipient) }}</a>
+															<span v-else class="mail-msg-view-rcpt">{{ getAddressText(recipient) }}</span>
+														</span>
 													</span>
-													<a
-														v-if="getAddressHref(recipient)"
-														class="mail-msg-view-rcpt-link js-mailto-link"
-														:href="getAddressHref(recipient)"
-														:title="recipient.title"
-														:aria-label="group.label + ': ' + getAddressText(recipient)"
-														:data-testid="state.domContracts.testIds.recipientEmail"
-														@click.prevent="handleMailto(recipient)"
-													>{{ getAddressText(recipient) }}</a>
-													<span v-else class="mail-msg-view-rcpt">{{ getAddressText(recipient) }}</span>
 												</span>
 											</span>
 										</span>
@@ -2247,15 +2536,6 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 							>
 								<span class="ui-alert-message">{{ senderAvatarLabels.uploaderError }}</span>
 							</div>
-							<ActionBarComponent
-								v-if="state.hosts.actions.enabled && actionsState && actionLabels"
-								v-show="state.body.status !== 'loading'"
-								:state="actionsState"
-								:labels="actionLabels"
-								:legacy-action-attributes="actionLegacyAttributes"
-								@action="handleAction"
-								@menu="handleActionMenu"
-							/>
 							<div
 								v-if="state.currentMessage.flags.isSyncError"
 								class="mail-message-view-sync-warning"
@@ -2313,6 +2593,7 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 							:id="state.hosts.attachments.id"
 							class="mail-msg-view-file-block mail-msg-view-border-bottom mail-message-view-host"
 							:class="getHostStatusClass(state.attachments.status)"
+							:data-attachments-view="state.hosts.attachments.view ?? 'tile'"
 							:data-testid="state.domContracts.testIds.attachment"
 							:data-status="state.attachments.status"
 							:aria-busy="state.attachments.status === 'loading' ? 'true' : 'false'"
@@ -2357,6 +2638,7 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 						@toggle-item="handleThreadToggleItem"
 						@retry-item="handleThreadRetryItem"
 					/>
+					</div>
 				</div>
 			</div>
 		</div>
@@ -2796,7 +3078,7 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			return {
 				code,
 				hasMore: bootstrap.hasMore,
-				loadedCount: bootstrap.loadedCount,
+				loadedCount: Number(bootstrap.loadedCount) || 0,
 				status: 'idle',
 				error: null,
 				canRetry: false,
@@ -3128,6 +3410,38 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 		}
 	}
 
+	const ReplyFormSelector = 'form[id^="mail_msg_reply_"][id$="_form"]';
+	const EmptyTextPattern = /^[\s\u200B]*$/;
+	const ImageTagPattern = /<img\b/i;
+	function hasUnsavedLegacyReply(root, getForm) {
+		return [...root.querySelectorAll(ReplyFormSelector)].some(node => {
+			const form = getForm(node.id);
+			return form ? hasUserInput(form) : false;
+		});
+	}
+	function hasUserInput(form) {
+		try {
+			if (main_core.Type.isFunction(form.hasAttachment) && form.hasAttachment()) {
+				return true;
+			}
+			if (main_core.Type.isFunction(form.getNewMessageText)) {
+				return !EmptyTextPattern.test(String(form.getNewMessageText() ?? '')) || hasBodyImage(form);
+			}
+			const html = String(form.editor?.GetContent?.() ?? '');
+			if (ImageTagPattern.test(html)) {
+				return true;
+			}
+			const content = html.replaceAll(/<[^>]*>/g, ' ').replaceAll(/&nbsp;/gi, ' ');
+			return !EmptyTextPattern.test(content);
+		} catch {
+			return true;
+		}
+	}
+	function hasBodyImage(form) {
+		const body = main_core.Type.isFunction(form.getNewMessageBody) ? form.getNewMessageBody() : null;
+		return Boolean(body?.querySelector('img'));
+	}
+
 	class LegacyViewRegistry {
 		#screen;
 		#entries = new Map();
@@ -3169,6 +3483,12 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 				throw cleanupError;
 			}
 		}
+	}
+
+	const MESSAGE_LIST_RELOAD_EVENT = 'mail-message-reload-grid';
+	function askMessageListReload(source = window) {
+		const topWindow = source.top ?? source;
+		topWindow.BX?.SidePanel?.Instance?.postMessage?.(source, MESSAGE_LIST_RELOAD_EVENT, {});
 	}
 
 	function createOnceCleanup(cleanup) {
@@ -3706,6 +4026,10 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 				type: Function,
 				required: true
 			},
+			onSenderAvatarChange: {
+				type: Function,
+				required: true
+			},
 			onLoadSide: {
 				type: Function,
 				required: true
@@ -3733,6 +4057,7 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			@action-menu="onActionMenu"
 			@mailto="onMailto"
 			@attachments-refresh="onAttachmentsRefresh"
+			@sender-avatar-change="onSenderAvatarChange"
 			@attachments-intent="onAttachmentsIntent"
 			@load-side="onLoadSide"
 			@toggle-item="onToggleItem"
@@ -3825,6 +4150,7 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			island.mountThreadPairs([...beforePairs.inserted, ...afterPairs.inserted], container, screen.captureGeneration());
 			this.#registerMenuListeners(integrations);
 			this.#subscribeLegacyViews();
+			void this.#loadWholeThread();
 		}
 		#createThread(screen) {
 			const api = new ComponentApi({
@@ -3929,8 +4255,12 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 				onAttachmentsIntent: intent => {
 					this.#handleAttachmentsIntent(intent);
 				},
+				onSenderAvatarChange: () => {
+					askMessageListReload();
+					this.#reloadView();
+				},
 				onLoadSide: intent => {
-					void this.#loadSide(intent);
+					void this.#loadWholeSide(intent.side);
 				},
 				onToggleItem: intent => {
 					void this.#toggleItem(intent);
@@ -4027,6 +4357,19 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 				return;
 			}
 			await attachments.refresh();
+		}
+		#reloadView() {
+			const legacyWindow = window;
+			if (hasUnsavedLegacyReply(document, formId => legacyWindow.BXMainMailForm?.getForm?.(formId))) {
+				return;
+			}
+			const topWindow = window.top ?? window;
+			const slider = topWindow.BX?.SidePanel?.Instance?.getSliderByWindow?.(window);
+			if (slider?.reload) {
+				slider.reload();
+				return;
+			}
+			window.location.reload();
 		}
 		#handleAttachmentsIntent(intent) {
 			if (intent.messageId !== this.#options.bootstrap.currentMessage.id) {
@@ -4226,18 +4569,32 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 				this.#getCurrentLegacyView()?.finalizeAttachmentsIntegration?.();
 			}
 		}
+		async #loadWholeThread() {
+			await this.#loadWholeSide('before');
+			await this.#loadWholeSide('after');
+		}
+		async #loadWholeSide(side) {
+			let loaded = await this.#loadSide({
+				side
+			});
+			while (loaded) {
+				loaded = await this.#loadSide({
+					side
+				});
+			}
+		}
 		async #loadSide(intent) {
 			const thread = this.#thread;
 			const island = this.#island;
 			const container = this.#container;
 			const screen = this.#screen;
 			if (!thread || !island || !container || !screen) {
-				return;
+				return false;
 			}
 			const generation = screen.captureGeneration();
 			const result = await thread.loadSide(intent.side);
 			if (result.status !== 'success') {
-				return;
+				return false;
 			}
 			const pairs = island.createThreadPairsFromTrustedComponentResponse(result.content, intent.side);
 			const anchor = container.querySelector(`#${this.#options.bootstrap.domContracts.ids.currentDetails}`);
@@ -4253,6 +4610,7 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 				const anchorAfter = anchor.getBoundingClientRect().top;
 				scrollable.scrollTop += anchorAfter - anchorBefore;
 			}
+			return true;
 		}
 		async #toggleItem(intent) {
 			const action = this.#thread?.toggleItem(intent.id);
@@ -4534,5 +4892,5 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 
 	exports.MessageView = MessageView;
 
-})(this.BX.Mail.Client.MessageView = this.BX.Mail.Client.MessageView || {}, BX, BX.Vue3);
+})(this.BX.Mail.Client.MessageView = this.BX.Mail.Client.MessageView || {}, BX, BX.Vue3, BX.UI.System.Chip, BX.Vue3.Components, BX.UI.System, BX.UI.IconSet, window, BX.UI.IconSet, BX.UI.System.Skeleton.Vue);
 //# sourceMappingURL=message-view.bundle.js.map

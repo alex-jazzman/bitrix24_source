@@ -1369,8 +1369,8 @@
 	position: absolute;
 	bottom: -12px;
 	right: -25px;
-	width: 37px;
-	height: 36px;
+	width: 28px;
+	height: 28px;
 	opacity: 0;
 	transition: opacity .3s;
 	z-index: 3;
@@ -1410,12 +1410,13 @@
 }
 
 .bx-im-reaction-selector__selector .ui-reaction__inner {
-	transform: scale(1.4);
+	display: block;
+	transform: scale(1.2);
 	transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .bx-im-reaction-selector__selector:hover .ui-reaction__inner {
-	transform: scale(1.85);
+	transform: scale(1.4);
 	transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -1808,7 +1809,8 @@
 	width: var(--im-message-base__offset_context-menu);
 	align-self: stretch;
 	flex-shrink: 0;
-	padding: 3px 0;
+	/* The sticky button stops above the quick reaction plate, which rises 16px into the bubble */
+	padding: 3px 0 16px;
 }
 
 .bx-im-message-context-menu__button {
@@ -2216,6 +2218,25 @@
 
 .bx-im-media-audio__container {
 	position: relative;
+}
+
+.bx-im-media-audio__container .bx-im-audio-player__container {
+	width: fit-content;
+	max-width: 100%;
+}
+
+.bx-im-media-audio__container .bx-im-audio-player__content-container {
+	min-width: 0;
+}
+
+.bx-im-media-audio__container .bx-im-player-timeline__container {
+	max-width: 100%;
+}
+
+.bx-im-media-audio__container .bx-im-audio-player__control-container,
+.bx-im-media-audio__container .bx-im-audio-player__transcription,
+.bx-im-media-audio__container .bx-im-audio-player__rate-button-container {
+	flex-shrink: 0;
 }
 
 .bx-im-media-audio__container .ui-vue-audioplayer-timers-container {
@@ -2661,6 +2682,15 @@
 	position: relative;
 	border: 1px solid var(--ui-color-divider-vibrant-default);
 	border-radius: 12px;
+}
+
+.bx-im-message-block-map__image-container.--clickable {
+	cursor: pointer;
+}
+
+.bx-im-message-block-map__image-container.--clickable:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
 }
 
 .bx-im-message-block-map__image {

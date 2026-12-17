@@ -217,3 +217,26 @@
 	outline: 1px solid var(--ui-color-accent-main-link);
 	outline-offset: 1px;
 }
+
+/* Forced colours paint every border and background with a colour of the system. The pill in focus would be
+   told by nothing -- its accent border turns the colour of any other -- and the picture of the filter, a mask
+   painted by its background, would take the colour of the canvas under it and leave the button empty. The
+   focus gets a ring of the colour of the selection, and the picture keeps the colour of the text of a button
+   in every state of the button. */
+@media (forced-colors: active) {
+	.call-sync-calls-list-header__search:focus-within {
+		outline: 2px solid Highlight;
+		outline-offset: 1px;
+	}
+
+	.call-sync-calls-list-header__filter-button:focus-visible {
+		outline: 2px solid Highlight;
+	}
+
+	.call-sync-calls-list-header__filter-icon,
+	.call-sync-calls-list-header__filter-button.--filtered .call-sync-calls-list-header__filter-icon,
+	.call-sync-calls-list-header__filter-button.--open .call-sync-calls-list-header__filter-icon {
+		forced-color-adjust: none;
+		background-color: ButtonText;
+	}
+}

@@ -49,6 +49,7 @@ export type CopilotModelActions =
 	'dialoguesModel/copilotModel/update'
 	| 'dialoguesModel/copilotModel/updateRole'
 	| 'dialoguesModel/copilotModel/updateTitleIsCustom'
+	| 'dialoguesModel/copilotModel/updateTitleFlags'
 	| 'dialoguesModel/copilotModel/setCollection'
 	| 'dialoguesModel/copilotModel/setFromSync'
 	| 'dialoguesModel/copilotModel/updateVote'
@@ -65,6 +66,8 @@ export type CopilotUpdateActions =
 	| 'update'
 	| 'updateRole'
 	| 'updateTitleIsCustom'
+	| 'updateTitleFlags'
+	| 'restoreTitleFlags'
 	| 'updateVote'
 
 export interface CopilotUpdateData extends PayloadData
@@ -116,6 +119,7 @@ export interface ChatsCopilotDataItem
 	role: string;
 	engine: string;
 	titleIsCustom: boolean;
+	titleIsDefault: boolean;
 }
 
 export interface CopilotPayloadDataItem

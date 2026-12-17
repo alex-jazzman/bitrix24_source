@@ -1,6 +1,7 @@
 import { ItemIdentifier } from 'crm.data-structures';
-import { Type } from 'main.core';
+import { Text, Type } from 'main.core';
 import { BaseEvent, EventEmitter } from 'main.core.events';
+import { loadCommunications } from './internal/communications-loader';
 import { extractReceivers } from './internal/extract-receivers';
 import { ensureIsItemIdentifier, ensureIsReceiver } from './internal/validation';
 import { Receiver } from './receiver';
@@ -16,6 +17,7 @@ const OBSERVED_EVENTS = new Set([
  * @mixes EventEmitter
  *
  * @emits BX.Crm.MessageSender.ReceiverRepository:OnReceiversChanged
+ * @emits BX.Crm.MessageSender.ReceiverRepository:OnCommunicationHeaderChanged
  * @emits BX.Crm.MessageSender.ReceiverRepository:OnItemDeleted
  *
  * Currently, this class is supposed to work only in the context of entity details tab.
@@ -30,6 +32,12 @@ export class ReceiverRepository
 	#storage: {[itemHash: string]: Receiver[]} = {};
 
 	#observedItems: {[entityTypeId: number]: Set<number>} = {};
+
+	#lastRequestToken: number = 0;
+
+	#requestTokens: {[itemHash: string]: number} = {};
+
+	#pinnedHeaderItems: Set<string> = new Set();
 
 	static get Instance(): ReceiverRepository
 	{
@@ -111,26 +119,42 @@ export class ReceiverRepository
 			|| eventType.toLowerCase() === 'onCrmEntityUpdate'.toLowerCase()
 		)
 		{
+			// any next change of the item makes the response of a previously sent request obsolete
+			this.#lastRequestToken++;
+			const requestToken = this.#lastRequestToken;
+			this.#requestTokens[item.hash] = requestToken;
+
+			if (hasInvisibleContacts(entityData))
+			{
+				// the response contains only a part of the contacts, keep current receivers until the server answers
+				void this.#requestCommunications(item, requestToken);
+
+				return;
+			}
+
 			const oldReceivers = this.#storage[item.hash] ?? [];
 			const newReceivers = extractReceivers(item, entityData);
 
 			this.#storage[item.hash] = newReceivers;
 
-			const added = newReceivers.filter((newReceiver) => {
-				return Type.isNil(oldReceivers.find((oldReceiver) => oldReceiver.isEqualTo(newReceiver)));
-			});
-			const deleted = oldReceivers.filter((oldReceiver) => {
-				return Type.isNil(newReceivers.find((newReceiver) => newReceiver.isEqualTo(oldReceiver)));
-			});
-
-			if (added.length > 0 || deleted.length > 0)
+			const wasHeaderPinned = this.#pinnedHeaderItems.has(item.hash);
+			if (wasHeaderPinned)
 			{
-				this.emit('OnReceiversChanged', { item, previous: oldReceivers, current: newReceivers, added, deleted });
+				this.#pinnedHeaderItems.delete(item.hash);
+				this.emit('OnCommunicationHeaderChanged', { item, header: null, receivers: newReceivers });
+			}
+
+			const receiversChanged = this.#emitReceiversChangedIfNeeded(item, oldReceivers, newReceivers);
+			if (!wasHeaderPinned && !receiversChanged)
+			{
+				this.emit('OnCommunicationHeaderChanged', { item, header: null, receivers: newReceivers });
 			}
 		}
 		else if (eventType.toLowerCase() === 'onCrmEntityDelete'.toLowerCase())
 		{
 			delete this.#storage[item.hash];
+			delete this.#requestTokens[item.hash];
+			this.#pinnedHeaderItems.delete(item.hash);
 			this.#observedItems[item.entityTypeId].delete(item.entityId);
 			this.emit('OnItemDeleted', { item });
 		}
@@ -138,6 +162,52 @@ export class ReceiverRepository
 		{
 			console.error('unknown event type', eventType);
 		}
+	}
+
+	async #requestCommunications(item: ItemIdentifier, requestToken: number): Promise<void>
+	{
+		let communications = null;
+		try
+		{
+			communications = await loadCommunications(item);
+		}
+		catch
+		{
+			// current receivers and header stay as they are, no retry
+			return;
+		}
+
+		if (this.#requestTokens[item.hash] !== requestToken)
+		{
+			return;
+		}
+
+		const { receivers, header } = communications;
+		const oldReceivers = this.#storage[item.hash] ?? [];
+		this.#storage[item.hash] = receivers;
+		this.#pinnedHeaderItems.add(item.hash);
+
+		this.emit('OnCommunicationHeaderChanged', { item, header, receivers });
+		this.#emitReceiversChangedIfNeeded(item, oldReceivers, receivers);
+	}
+
+	#emitReceiversChangedIfNeeded(item: ItemIdentifier, oldReceivers: Receiver[], newReceivers: Receiver[]): boolean
+	{
+		const added = newReceivers.filter((newReceiver) => {
+			return Type.isNil(oldReceivers.find((oldReceiver) => oldReceiver.isEqualTo(newReceiver)));
+		});
+		const deleted = oldReceivers.filter((oldReceiver) => {
+			return Type.isNil(newReceivers.find((newReceiver) => newReceiver.isEqualTo(oldReceiver)));
+		});
+
+		if (added.length > 0 || deleted.length > 0)
+		{
+			this.emit('OnReceiversChanged', { item, previous: oldReceivers, current: newReceivers, added, deleted });
+
+			return true;
+		}
+
+		return false;
 	}
 
 	/**
@@ -222,4 +292,17 @@ export class ReceiverRepository
 
 		return this.#storage[item.hash] ?? [];
 	}
+}
+
+function hasInvisibleContacts(entityData: ?Object): boolean
+{
+	const contactsWindow = entityData?.CLIENT_INFO?.CONTACTS_WINDOW;
+	if (!Type.isPlainObject(contactsWindow) || contactsWindow.ENABLED !== true)
+	{
+		return false;
+	}
+
+	const windowIds = Type.isArray(contactsWindow.IDS) ? contactsWindow.IDS : [];
+
+	return Text.toInteger(contactsWindow.TOTAL) > windowIds.length;
 }

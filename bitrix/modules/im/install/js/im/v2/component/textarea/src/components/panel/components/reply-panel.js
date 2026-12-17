@@ -4,7 +4,7 @@ import { Outline as OutlineIcons } from 'ui.icon-set.api.vue';
 import { IconButton } from 'im.v2.component.elements.icon-button';
 import { Utils } from 'im.v2.lib.utils';
 import { Parser } from 'im.v2.lib.parser';
-import { Color, FileType, MessageComponent } from 'im.v2.const';
+import { Color, FileType, StickerType, MessageComponent } from 'im.v2.const';
 import { AvatarSize, BaseUiAvatar } from 'im.v2.component.elements.avatar';
 
 import '../css/message-panel.css';
@@ -165,7 +165,10 @@ export const ReplyPanel = {
 		{
 			return this.$store.getters['stickers/messages/isSticker'](this.message.id);
 		},
-		/** Sticker image URI of the quoted message (null if not a sticker or sticker data is not in store) */
+		/**
+		 * Static image of the quoted sticker (null if not a sticker or sticker data is not in store).
+		 * An animated sticker is shown by its frame: the thumbnail is tiny and needs no playback.
+		 */
 		stickerImageUri(): ?string
 		{
 			if (!this.isSticker)
@@ -175,8 +178,12 @@ export const ReplyPanel = {
 
 			const stickerId = this.$store.getters['stickers/messages/getStickerByMessageId'](this.message.id);
 			const sticker = this.$store.getters['stickers/get'](stickerId);
+			if (!sticker)
+			{
+				return null;
+			}
 
-			return sticker?.uri ?? null;
+			return sticker.type === StickerType.webm ? sticker.previewUri : sticker.uri;
 		},
 		messageText(): string
 		{

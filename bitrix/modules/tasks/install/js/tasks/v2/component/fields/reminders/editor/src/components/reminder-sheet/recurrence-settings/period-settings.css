@@ -40,7 +40,7 @@
 .tasks-field-reminder-action-row:not(.--active) .tasks-field-reminder-row.--text,
 .tasks-field-reminder-action-row:not(.--active) .tasks-field-reminder-action-row__text,
 .tasks-field-reminder-action-row:not(.--active) {
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 }
 
 .tasks-field-reminder-action-row .tasks-card-checkbox {
@@ -104,7 +104,7 @@
 }
 
 .tasks-field-reminder-week-title {
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-2);
 	text-transform: uppercase;
 }
 
@@ -132,7 +132,7 @@
 }
 
 .tasks-field-reminder-period-settings .tasks-field-reminder-action-row:not(.--active) {
-	color: var(--ui-color-base-5);
+	color: var(--ui-color-base-2);
 }
 
 .tasks-field-reminder-period-settings .tasks-field-reminder-action-row.--active {

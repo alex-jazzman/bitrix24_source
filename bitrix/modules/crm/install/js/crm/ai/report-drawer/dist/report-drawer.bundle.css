@@ -1,9 +1,9 @@
 .crm-ai-report-drawer-slider {
 	background-image:
-		linear-gradient(rgba(10, 18, 58, 0.08), rgba(10, 18, 58, 0.08)),
-		linear-gradient(rgba(128, 128, 128, 0.08), rgba(128, 128, 128, 0.08)),
+		linear-gradient(var(--ui-color-raw-bg-013-a1, rgba(10, 18, 58, 0.08)), var(--ui-color-raw-bg-013-a1, rgba(10, 18, 58, 0.08))),
+		linear-gradient(var(--ui-color-raw-bg-888-a1, rgba(128, 128, 128, 0.08)), var(--ui-color-raw-bg-888-a1, rgba(128, 128, 128, 0.08))),
 		url("images/css/icons/bg/bg.webp"),
-		linear-gradient(135deg, #3248D7 0%, #154183 100%);
+		linear-gradient(135deg, var(--ui-color-raw-bg-34d, #3248D7) 0%, var(--ui-color-raw-bg-148, #154183) 100%);
 	background-blend-mode: normal, saturation, normal, normal;
 	background-repeat: no-repeat;
 	background-size: cover;
@@ -38,10 +38,10 @@ body.ui-page-slider-wrapper.crm-ai-report-drawer-frame {
 	overflow: hidden !important;
 	background-color: transparent !important;
 	background-image:
-		linear-gradient(rgba(10, 18, 58, 0.08), rgba(10, 18, 58, 0.08)),
-		linear-gradient(rgba(128, 128, 128, 0.08), rgba(128, 128, 128, 0.08)),
+		linear-gradient(var(--ui-color-raw-bg-013-a1, rgba(10, 18, 58, 0.08)), var(--ui-color-raw-bg-013-a1, rgba(10, 18, 58, 0.08))),
+		linear-gradient(var(--ui-color-raw-bg-888-a1, rgba(128, 128, 128, 0.08)), var(--ui-color-raw-bg-888-a1, rgba(128, 128, 128, 0.08))),
 		url("images/css/icons/bg/bg.webp"),
-		linear-gradient(135deg, #3248D7 0%, #154183 100%) !important;
+		linear-gradient(135deg, var(--ui-color-raw-bg-34d, #3248D7) 0%, var(--ui-color-raw-bg-148, #154183) 100%) !important;
 	background-blend-mode: normal, saturation, normal, normal !important;
 	background-repeat: no-repeat !important;
 	background-size: cover !important;
@@ -59,7 +59,7 @@ body.ui-page-slider-wrapper.crm-ai-report-drawer-frame::before {
 	width: 745px;
 	height: 418px;
 	border-radius: 50%;
-	background: linear-gradient(180deg, #C9187F 0%, #093690 100%);
+	background: linear-gradient(180deg, var(--ui-color-raw-bg-c17, #C9187F) 0%, var(--ui-color-raw-bg-039, #093690) 100%);
 	filter: blur(88px);
 	pointer-events: none;
 	z-index: -1;
@@ -112,30 +112,15 @@ body.crm-ai-report-drawer-frame #workarea-content > .crm-ai-report-drawer__slide
 	gap: 10px;
 	height: 60px;
 	padding: 0 var(--ui-space-inset-lg2, 22px);
-	background: white;
+	background: var(--ui-color-raw-bg-fff, white);
 	-webkit-backdrop-filter: blur(8px);
 	        backdrop-filter: blur(8px);
-	border-top: 1px solid rgba(255, 255, 255, 0.12);
+	border-top: 1px solid var(--ui-color-raw-border-fff-a1, rgba(255, 255, 255, 0.12));
 	z-index: 10;
 }
 
 .crm-ai-report-drawer__bottom-player .ui-vue-audioplayer-container {
 	flex: 1;
-}
-
-.crm-ai-report-drawer__bottom-player-close {
-	width: 34px;
-	height: 34px;
-	cursor: pointer;
-	background-repeat: no-repeat;
-	background-position: center;
-	background-size: 34px 34px;
-	background-image: var(--o-ui-icon-set__path_cross-m);
-	opacity: 0.7;
-}
-
-.crm-ai-report-drawer__bottom-player-close:hover {
-	opacity: 1;
 }
 
 .crm-ai-report-drawer {
@@ -169,11 +154,11 @@ body.crm-ai-report-drawer-frame #workarea-content > .crm-ai-report-drawer__slide
 
 /* Fix for black buttons */
 .crm-ai-report-drawer .ui-btn.--style-outline {
-	background: rgba(255, 255, 255, 0.2);
+	background: var(--ui-color-raw-bg-fff-a3, rgba(255, 255, 255, 0.2));
 }
 
 .crm-ai-report-drawer .ui-btn.--style-outline-no-accent {
-	background: rgba(255, 255, 255, 0.14);
+	background: var(--ui-color-raw-bg-fff-a2, rgba(255, 255, 255, 0.14));
 }
 
 /* region spoiler */
@@ -359,10 +344,6 @@ body.crm-ai-report-drawer-frame #workarea-content > .crm-ai-report-drawer__slide
 	margin-bottom: var(--ui-space-stack-2xs);
 }
 
-.crm-ai-report-drawer__transcript-participant {
-	font-weight: var(--ui-font-weight-medium);
-}
-
 .crm-ai-report-drawer__transcript-time,
 .crm-ai-report-drawer__transcript-hint {
 	color: var(--ui-color-base-3);
@@ -382,6 +363,16 @@ body.crm-ai-report-drawer-frame #workarea-content > .crm-ai-report-drawer__slide
 	cursor: pointer;
 }
 
+.crm-ai-report-drawer__transcript-time.--action {
+	padding: 0;
+	border: none;
+	background: transparent;
+	font: inherit;
+	color: var(--ui-color-accent-main-primary);
+	cursor: pointer;
+}
+
+.crm-ai-report-drawer__transcript-time.--action:focus-visible,
 .crm-ai-report-drawer__transcript-help:focus-visible {
 	outline: 2px solid var(--ui-color-accent-main-primary);
 	outline-offset: 2px;
@@ -568,7 +559,7 @@ body.crm-ai-report-drawer-frame #workarea-content > .crm-ai-report-drawer__slide
 }
 
 .crm-ai-report-drawer__content-block.crm-ai-report-drawer__assessment-block {
-	background: rgba(255, 255, 255, 0.09);
+	background: var(--ui-color-raw-bg-fff-a1, rgba(255, 255, 255, 0.09));
 	display: flex;
 	flex-direction: column;
 	gap: var(--ui-space-stack-sm, 12px);
@@ -663,7 +654,7 @@ body.crm-ai-report-drawer-frame #workarea-content > .crm-ai-report-drawer__slide
 	height: 45px;
 	width: 45px;
 	border-radius: 50%;
-	background-color: rgba(255, 255, 255, 0.06);
+	background-color: var(--ui-color-raw-bg-fff-a0, rgba(255, 255, 255, 0.06));
 	position: sticky;
 	top: var(--ui-space-stack-xs, 8px);
 }

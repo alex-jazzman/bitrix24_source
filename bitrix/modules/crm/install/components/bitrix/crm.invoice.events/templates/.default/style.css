@@ -45,15 +45,15 @@ table.bx-interface-grid td {
 .event-detail-files * { font-size:12px!important;}
 .event-detail-files-title { float: left; white-space: nowrap; margin-right: 5px; font-weight: bold;}
 .event-detail-files-list { /*overflow:hidden;*/    margin: 0 0 0 0; padding: 0;}
-.event-detail-file {  color: #616161; /*overflow: hidden;*/ margin: 0 0 2px 0;}
+.event-detail-file {  color: var(--ui-color-raw-text-666, #616161); /*overflow: hidden;*/ margin: 0 0 2px 0;}
 .event-detail-file-number { margin: 0 5px 0 0; float: left;}
 .event-detail-file-info { /*overflow: hidden;*/ display: block; }
-.event-detail-file .event-detail-file-link { color: #0069c4; text-decoration: underline; vertical-align: top; }
-.event-detail-file .event-detail-file-link:hover { color: #1c91e7; }
-.event-detail-file-size { color: #919191; margin: 0 0 0 6px;  vertical-align: top; white-space: nowrap; }
+.event-detail-file .event-detail-file-link { color: var(--ui-color-raw-text-06c, #0069c4); text-decoration: underline; vertical-align: top; }
+.event-detail-file .event-detail-file-link:hover { color: var(--ui-color-raw-text-19e, #1c91e7); }
+.event-detail-file-size { color: var(--ui-color-raw-text-999, #919191); margin: 0 0 0 6px;  vertical-align: top; white-space: nowrap; }
 .crm_notice_message {
-    background: url(./images/info.webp) no-repeat 10px 7px #FFFDC3;
-    border: 1px solid #FFCA63;
+    background: url(./images/info.webp) no-repeat 10px 7px var(--ui-color-raw-bg-ffc, #FFFDC3);
+    border: 1px solid var(--ui-color-raw-border-fc6, #FFCA63);
     margin: 1.117em 0;
     padding: 0.4em 1.117em;
 	padding-left: 2.4em;

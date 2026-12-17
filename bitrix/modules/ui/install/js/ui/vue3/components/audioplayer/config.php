@@ -11,10 +11,10 @@ return [
 	'css' => [
 		'./dist/audioplayer.bundle.css',
 	],
+	'namespace' => 'BX.Vue3.Components',
 	'rel' => [
 		'main.core',
 		'main.core.events',
-		'main.polyfill.intersectionobserver',
 		'main.popup',
 		'ui.design-tokens.air',
 		'ui.fonts.opensans',

@@ -15,9 +15,11 @@ class BookingDateCountFilter extends BookingFilter
 	public prepareFutureOnlyFilter(fields: BookingUIFilter, withinMonth = false): BookingListFilter
 	{
 		const filter: BookingListFilter = super.prepareFilter(fields, withinMonth);
+		const untilTs = this.getTransferUntilTs();
 
 		filter.WITHIN = {
-			DATE_FROM: Math.trunc(Date.now() / 1000),
+			DATE_FROM: this.getTransferFromTs(),
+			...(untilTs === null ? {} : { DATE_TO: untilTs }),
 		};
 
 		return filter;
@@ -27,11 +29,19 @@ class BookingDateCountFilter extends BookingFilter
 	{
 		const filter = super.prepareFilter(fields, withinMonth);
 		const dateFrom = filter.WITHIN.DATE_FROM;
-		const today = Math.trunc(Date.now() / 1000);
+		const windowStartTs = this.getTransferFromTs();
+		const untilTs = this.getTransferUntilTs();
 
-		if (dateFrom < today)
+		if (dateFrom < windowStartTs)
 		{
-			filter.WITHIN.DATE_FROM = today;
+			filter.WITHIN.DATE_FROM = windowStartTs;
+		}
+
+		const dateTo = filter.WITHIN.DATE_TO;
+
+		if (untilTs !== null && (dateTo === undefined || untilTs < dateTo))
+		{
+			filter.WITHIN.DATE_TO = untilTs;
 		}
 
 		return filter;

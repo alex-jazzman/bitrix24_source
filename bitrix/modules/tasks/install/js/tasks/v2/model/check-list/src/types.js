@@ -7,6 +7,7 @@ export type CheckListModelState = {
 export type CheckListModel = {
 	id: number | string,
 	nodeId: number | string,
+	copiedId: ?number,
 	title: string,
 	creator: ?UserModel,
 	toggledBy: ?UserModel,

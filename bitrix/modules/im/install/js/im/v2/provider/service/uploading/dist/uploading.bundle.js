@@ -1459,6 +1459,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				sendAsFile = false,
 				uploadingId = null
 			} = params;
+			// the page the message was sent from, not the one the user is on when the commit goes out
+			const {
+				copilot = im_v2_provider_service_sending.SendingService.getCopilotParams(dialogId)
+			} = params;
 			if (!main_core.Type.isArrayFilled(files)) {
 				return null;
 			}
@@ -1492,7 +1496,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					dialogId,
 					text,
 					replyId,
-					sendAsFile
+					sendAsFile,
+					copilot
 				});
 				await this.#commitSendBatch(batch);
 			} catch (error) {
@@ -1541,7 +1546,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				dialogId,
 				text,
 				replyId,
-				sendAsFile
+				sendAsFile,
+				copilot
 			} = params;
 			for (const [index, file] of files.entries()) {
 				const temporaryFileId = file.getId();
@@ -1575,7 +1581,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					fromDisk: true,
 					messageText,
 					sendAsFile,
-					replyId
+					replyId,
+					copilot
 				});
 			}
 		}
@@ -1865,6 +1872,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				reply_id: replyId
 			} : payload;
 		}
+		#appendCopilotParams(payload, copilot) {
+			return copilot ? {
+				...payload,
+				copilot
+			} : payload;
+		}
 		async commitFile(params, throwOnError = false) {
 			const {
 				temporaryFileId,
@@ -1874,7 +1887,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				fromDisk,
 				messageText = '',
 				sendAsFile = false,
-				replyId
+				replyId,
+				copilot
 			} = params;
 			const fileIdParams = {};
 			if (fromDisk) {
@@ -1891,7 +1905,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				...fileIdParams
 			};
 			try {
-				await this.#restClient.callMethod(im_v2_const.RestMethod.imDiskFileCommit, this.#appendReplyId(payload, replyId));
+				await this.#restClient.callMethod(im_v2_const.RestMethod.imDiskFileCommit, this.#appendCopilotParams(this.#appendReplyId(payload, replyId), copilot));
 			} catch (result) {
 				if (!throwOnError) {
 					this.#setMessageError(tempMessageId);
@@ -1932,6 +1946,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			const text = uploader.getCustomData('text');
 			const tempMessageId = uploader.getCustomData('tempMessageId');
 			const replyId = uploader.getCustomData('replyId');
+			const copilot = uploader.getCustomData('copilot');
 			const fileIds = uploader.getServerFilesIds();
 			const payload = {
 				chat_id: chatId,
@@ -1942,7 +1957,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				...this.#getFileParamsPayload(uploader)
 			};
 			try {
-				await this.#restClient.callMethod(im_v2_const.RestMethod.imDiskFileCommit, this.#appendReplyId(payload, replyId));
+				await this.#restClient.callMethod(im_v2_const.RestMethod.imDiskFileCommit, this.#appendCopilotParams(this.#appendReplyId(payload, replyId), copilot));
 			} catch (result) {
 				if (!throwOnError) {
 					this.#handleMessageCommitError(uploader, result);
@@ -2028,7 +2043,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		#failVoiceRecordSend(uploader, failure) {
 			const uploaderId = uploader.getId();
 			this.#releasePreviewFiles(uploader.getFiles());
-			this.#removeMessageFromFeed(uploader.getCustomData('tempMessageId'));
+			this.#removeTempMessage(uploader.getCustomData('tempMessageId'));
 			this.#destroyUploader(uploaderId);
 			this.emit(UploadingService.event.voiceRecordSendFailed, {
 				dialogId: uploader.getCustomData('dialogId'),
@@ -2088,14 +2103,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			void this.#store.dispatch('files/delete', {
 				id: tempFileId
 			});
-			this.#removeMessageFromFeed(tempMessageId);
+			this.#removeTempMessage(tempMessageId);
 		}
 
 		/**
 		 * Takes the message shown to the sender out of the feed and leaves the recent item on the message
 		 * before it - or hides the item altogether, when the chat is left with no messages at all.
 		 */
-		#removeMessageFromFeed(tempMessageId) {
+		#removeTempMessage(tempMessageId) {
 			const message = this.#store.getters['messages/getById'](tempMessageId);
 			if (!message) {
 				return;
@@ -2237,15 +2252,28 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				this.#uploaderWrappers.get(uploaderId).setCustomData('replyId', replyId);
 			}
 		}
+
+		// the commit goes out after the upload, when the user may be on another page already
+		#setMessagesCopilotParams(uploaderId, sentCopilot) {
+			const uploader = this.#uploaderWrappers.get(uploaderId);
+			const copilot = sentCopilot === undefined ? im_v2_provider_service_sending.SendingService.getCopilotParams(uploader.getCustomData('dialogId')) : sentCopilot;
+			if (copilot) {
+				uploader.setCustomData('copilot', copilot);
+			}
+		}
+
+		// a caller that awaits between the send and this call hands over the copilot params taken at the send
 		sendMessageWithFiles(params) {
 			const {
 				uploaderId,
 				text,
-				replyId
+				replyId,
+				copilot
 			} = params;
 			this.#getSendBatchByUploaderId(uploaderId)?.setMessageContext(text, replyId);
 			this.#setMessagesText(uploaderId, text);
 			this.#setMessagesReplyId(uploaderId, replyId);
+			this.#setMessagesCopilotParams(uploaderId, copilot);
 			this.#tryToSendMessage(uploaderId);
 		}
 		#createMessageFromFiles(uploaderId) {
@@ -2590,6 +2618,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			if (!main_core.Type.isNumber(chatId)) {
 				throw new TypeError('UploadingService: the repeated send batch has no chat');
 			}
+			const copilot = im_v2_provider_service_sending.SendingService.getCopilotParams(batch.getDialogId());
 			for (const [index, entry] of batch.getDiskEntries().entries()) {
 				const tempMessageId = im_v2_lib_utils.Utils.text.getUuidV4();
 				const messageText = batch.getUploaderIds().length === 0 && index === 0 ? text : '';
@@ -2610,7 +2639,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					fromDisk: true,
 					messageText,
 					sendAsFile,
-					replyId
+					replyId,
+					copilot
 				});
 			}
 		}

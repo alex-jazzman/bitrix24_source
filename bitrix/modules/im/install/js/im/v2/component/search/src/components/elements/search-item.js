@@ -1,4 +1,5 @@
 import { Text } from 'main.core';
+import { Vue as CheckboxVue } from 'ui.system.checkbox';
 
 import { ChatAvatar, AvatarSize, ChatAvatarType } from 'im.v2.component.elements.avatar';
 import { ChatTitleWithHighlighting, ChatTitleType } from 'im.v2.component.elements.chat-title';
@@ -13,10 +14,14 @@ import { getChatTypeSubtitle } from '../../helpers/get-chat-type-subtitle';
 
 import '../css/search-item.css';
 
+// The Vue component is taken from the parent extension: a direct import of ui.system.checkbox.vue
+// crashes at runtime, it has an empty rel.
+const { Checkbox, CheckboxSize } = CheckboxVue;
+
 // @vue/component
 export const SearchItem = {
 	name: 'SearchItem',
-	components: { ChatAvatar, ChatTitleWithHighlighting, SearchItemLayout },
+	components: { ChatAvatar, ChatTitleWithHighlighting, SearchItemLayout, Checkbox },
 	props: {
 		dialogId: {
 			type: String,
@@ -54,11 +59,18 @@ export const SearchItem = {
 			type: Number,
 			default: null,
 		},
+		// An always visible checkbox at the end of the row, a click target of its own: it toggles the row
+		// instead of running the action of the row itself.
+		withCheckbox: {
+			type: Boolean,
+			default: false,
+		},
 	},
-	emits: ['clickItem', 'openContextMenu'],
+	emits: ['clickItem', 'toggleItem', 'openContextMenu'],
 	computed:
 	{
 		AvatarSize: () => AvatarSize,
+		CheckboxSize: () => CheckboxSize,
 		dialog(): ImModelChat
 		{
 			return this.$store.getters['chats/get'](this.dialogId, true);
@@ -164,6 +176,13 @@ export const SearchItem = {
 				nativeEvent: event,
 			});
 		},
+		onToggle(event: PointerEvent)
+		{
+			this.$emit('toggleItem', {
+				dialogId: this.dialogId,
+				nativeEvent: event,
+			});
+		},
 		onRightClick(event: PointerEvent)
 		{
 			if (event.altKey && event.shiftKey)
@@ -217,6 +236,19 @@ export const SearchItem = {
 			</template>
 			<template #subtitle>
 				<span v-if="itemText" :title="itemTextForTitle" v-html="itemText"></span>
+			</template>
+			<!-- Pointer target only: the state is carried by aria-selected of the row, and the keyboard
+			     toggles the row with Space. The native input of the checkbox is inert, so the option holds
+			     no control of its own (nested-interactive); the click is taken by the wrapper. -->
+			<template v-if="withCheckbox" #end>
+				<div
+					class="bx-im-search-item__checkbox"
+					aria-hidden="true"
+					data-testid="im-search-item-checkbox"
+					@click.stop="onToggle"
+				>
+					<Checkbox :modelValue="selected" :size="CheckboxSize.Lg" inert />
+				</div>
 			</template>
 		</SearchItemLayout>
 	`,

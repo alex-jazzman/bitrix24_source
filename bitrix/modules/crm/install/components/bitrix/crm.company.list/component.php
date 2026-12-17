@@ -21,8 +21,15 @@ use Bitrix\Crm\Service\Container;
 use Bitrix\Crm\Settings\CompanySettings;
 use Bitrix\Crm\Settings\HistorySettings;
 use Bitrix\Crm\Tracking;
+use Bitrix\Crm\V2\Internal\Entity\SystemField\NameDictionary;
+use Bitrix\Crm\V2\Internal\Service\SystemField\LegacyListStateGuard;
+use Bitrix\Crm\V2\Internal\Service\SystemField\LegacySurfaceGuard;
+use Bitrix\Crm\V2\Internal\Service\SystemField\Multifield\MultifieldAvailability;
+use Bitrix\Crm\V2\Internal\Service\SystemField\SavedColumnsCleaner;
+use Bitrix\Crm\V2\Public\EntityType;
 use Bitrix\Crm\WebForm\Manager as WebFormManager;
 use Bitrix\Main;
+use Bitrix\Main\DI\ServiceLocator;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Web\Uri;
 
@@ -99,6 +106,10 @@ if ($isClientTab)
 	}
 }
 //endregion
+
+// A list shows one category and is cut by its rules; the client tab lists the companies of every category at
+// once, so its columns, conditions, sorting and values are cut by the union of them (null).
+$systemFieldCategoryIds = $clientTabContext !== null ? null : [$arResult['CATEGORY_ID']];
 
 if (
 	!$isErrorOccured
@@ -510,8 +521,20 @@ if (!$bInternal || $clientTabContext !== null)
 }
 //endregion
 
+// The columns of a system field closed to the reader leave the set saved for this grid (API-10). Before
+// the options are read: they take a snapshot of the saved state in their constructor.
+ServiceLocator::getInstance()->get(SavedColumnsCleaner::class)->cleanColumns(
+	$arResult['GRID_ID'],
+	EntityType::company(),
+	$systemFieldCategoryIds,
+	$userID
+);
+
 $gridOptions = new \Bitrix\Main\Grid\Options($arResult['GRID_ID'], $arResult['FILTER_PRESETS']);
 $filterOptions = new \Bitrix\Crm\Filter\UiFilterOptions($arResult['GRID_ID'], $arResult['FILTER_PRESETS']);
+// A saved condition over a closed system field is dropped where it is applied, not on the disk (API-61).
+$filterOptions->setSystemFieldContext(EntityType::company(), $systemFieldCategoryIds, $userID);
+$legacySurfaceGuard = new LegacySurfaceGuard();
 
 //region Navigation Params
 if (($arParams['COMPANY_COUNT'] ?? 0) <= 0)
@@ -678,10 +701,17 @@ foreach ($utmList as $utmCode => $utmName)
 	);
 }
 
-$CCrmFieldMulti->PrepareListHeaders($arResult['HEADERS'], ['LINK']);
+// The types of a multifield closed to the reader lose the column, its kinds in the export and the values (API-30).
+$multifieldAvailability = ServiceLocator::getInstance()->get(MultifieldAvailability::class);
+$closedMultifieldTypeIds = $multifieldAvailability->unavailableTypeIds(
+	EntityType::company(),
+	$systemFieldCategoryIds,
+	$userID
+);
+$CCrmFieldMulti->PrepareListHeaders($arResult['HEADERS'], ['LINK', ...$closedMultifieldTypeIds]);
 if ($isInExportMode)
 {
-	$CCrmFieldMulti->ListAddHeaders($arResult['HEADERS']);
+	$CCrmFieldMulti->ListAddHeaders($arResult['HEADERS'], $closedMultifieldTypeIds);
 }
 
 Crm\Service\Container::getInstance()->getParentFieldManager()->prepareGridHeaders(
@@ -740,7 +770,19 @@ if($enableOutmodedFields)
 
 $arResult['HEADERS'] = array_merge($arResult['HEADERS'], array(
 	array('id' => 'BANKING_DETAILS', 'name' => GetMessage('CRM_COLUMN_BANKING_DETAILS'), 'sort' => false, 'editable' => false),
-	array('id' => 'INDUSTRY', 'name' => GetMessage('CRM_COLUMN_INDUSTRY'), 'sort' => 'industry', 'editable' => array('items' => CCrmStatus::GetStatusList('INDUSTRY')), 'type' => 'list'),
+	[
+		'id' => 'INDUSTRY',
+		'name' => GetMessage('CRM_COLUMN_INDUSTRY'),
+		'sort' => 'industry',
+		'editable' => [
+			'items' => ['' => GetMessage('CRM_COMPANY_LIST_INDUSTRY_NOT_SELECTED')]
+				+ CCrmStatus::GetStatusList('INDUSTRY'),
+			'DATA' => [
+				'EMPTY_VALUE_CAPTION' => GetMessage('CRM_COMPANY_LIST_INDUSTRY_NOT_SELECTED'),
+			],
+		],
+		'type' => 'list',
+	],
 	array('id' => 'REVENUE', 'name' => GetMessage('CRM_COLUMN_REVENUE'), 'sort' => 'revenue', 'editable' => true),
 	array('id' => 'CURRENCY_ID', 'name' => GetMessage('CRM_COLUMN_CURRENCY_ID'), 'sort' => 'currency_id', 'editable' => array('items' => CCrmCurrencyHelper::PrepareListItems()), 'type' => 'list'),
 	array('id' => 'COMMENTS', 'name' => GetMessage('CRM_COLUMN_COMMENTS'), 'sort' => false, 'editable' => false),
@@ -840,6 +882,15 @@ if ($isBizProcInstalled)
 
 $observersDataProvider = new \Bitrix\Crm\Component\EntityList\UserDataProvider\Observers(CCrmOwnerType::Company);
 
+// The columns of the system fields closed to the reader go before anything is built from the headers: the
+// list of all the fields of the export and the white list of the inline editing (API-60).
+$arResult['HEADERS'] = $legacySurfaceGuard->filterGridHeaders(
+	$arResult['HEADERS'],
+	EntityType::company(),
+	$systemFieldCategoryIds,
+	$userID
+);
+
 //region Check and fill fields restriction
 $params = [
 	$arResult['GRID_ID'],
@@ -858,6 +909,16 @@ if ($isInExportMode && $isStExportAllFields)
 	{
 		$exportAllFieldsList[$arHeader['id']] = true;
 	}
+	$exportAllFieldsList = array_fill_keys(
+		$legacySurfaceGuard->filterNames(
+			array_keys($exportAllFieldsList),
+			EntityType::company(),
+			$systemFieldCategoryIds,
+			$userID,
+			NameDictionary::Export
+		),
+		true
+	);
 }
 unset($arHeader);
 
@@ -867,7 +928,7 @@ if (!($isInExportMode && $isStExport && $isStExportRequisiteMultiline))
 	$requisite->prepareEntityListHeaderFields($arResult['HEADERS']);
 	if (
 		\Bitrix\Main\Config\Feature::isEnabled(
-			\Bitrix\Crm\Public\Features\RequisiteGridSections::class
+			\Bitrix\Crm\Feature\RequisiteGridSections::class
 		)
 	)
 	{
@@ -880,6 +941,14 @@ if (!($isInExportMode && $isStExport && $isStExportRequisiteMultiline))
 			)
 		;
 	}
+	// The requisites join after the list of all the fields is taken, so they are cut once more; the second
+	// call reads nothing new.
+	$arResult['HEADERS'] = $legacySurfaceGuard->filterGridHeaders(
+		$arResult['HEADERS'],
+		EntityType::company(),
+		$systemFieldCategoryIds,
+		$userID
+	);
 }
 //endregion Headers initialization
 
@@ -950,6 +1019,7 @@ if(!$arResult['IS_EXTERNAL_FILTER'])
 {
 	$arFilter += $filterOptions->getFilter($arResult['FILTER']);
 }
+$arResult['IS_ANY_SYSTEM_FIELD_CONDITION_DROPPED'] = $filterOptions->isAnySystemFieldConditionDropped();
 
 $relatedEntitiesParameters = ['filter' => $arFilter];
 RelatedEntity\GridFilterApplier::getDefault()->apply($relatedEntitiesParameters, CCrmOwnerType::Company);
@@ -963,6 +1033,16 @@ if ($clientTabContext === null)
 {
 	$arFilter['@CATEGORY_ID'] = $arResult['CATEGORY_ID'];
 }
+
+// A condition over a closed type is dropped before the name of the field is turned into anything else
+// (API-30): the search takes the condition of a phone into the key of the full text index, and the rest
+// of the types become the service key FM - after either step the name of the type is gone.
+$arFilter = $multifieldAvailability->withoutClosedTypeKeys(
+	$arFilter,
+	EntityType::company(),
+	$systemFieldCategoryIds,
+	$userID
+);
 
 //region Apply Search Restrictions
 $searchRestriction = \Bitrix\Crm\Restriction\RestrictionManager::getSearchLimitRestriction();
@@ -1103,6 +1183,12 @@ foreach ($arFilter as $k => $v)
 		}
 		foreach($v as $commTypeID)
 		{
+			if (in_array($commTypeID, $closedMultifieldTypeIds, true))
+			{
+				// The flag of a closed type is a derived view of it and narrows nothing (API-30).
+				continue;
+			}
+
 			if($commTypeID === CCrmFieldMulti::PHONE)
 			{
 				$arFilter['=HAS_PHONE'] = 'Y';
@@ -1183,12 +1269,33 @@ if($actionData['ACTIVE'])
 }
 //endregion POST & GET actions processing
 
+$defaultSort = array('title' => 'asc');
 $_arSort = $gridOptions->GetSorting(array(
-	'sort' => array('title' => 'asc'),
+	'sort' => $defaultSort,
 	'vars' => array('by' => 'by', 'order' => 'order')
 ));
 
 $arResult['SORT'] = !empty($arSort) ? $arSort : $_arSort['sort'];
+// A key of the sorting over a closed type is rejected while the parameters are parsed (API-30); a
+// sorting left empty by that falls back to the default one of this list.
+$arResult['SORT'] = $multifieldAvailability->withoutClosedTypeKeys(
+	$arResult['SORT'],
+	EntityType::company(),
+	$systemFieldCategoryIds,
+	$userID
+);
+if (empty($arResult['SORT']))
+{
+	$arResult['SORT'] = $defaultSort;
+}
+// A key over a closed system field is dropped, and a sorting left without keys falls back by ALG-61.
+$arResult['SORT'] = ServiceLocator::getInstance()->get(LegacyListStateGuard::class)->applyToOrder(
+	$arResult['SORT'],
+	EntityType::company(),
+	$systemFieldCategoryIds,
+	$userID,
+	$defaultSort
+);
 $arResult['SORT_VARS'] = $_arSort['vars'];
 
 $arSelect = $gridOptions->GetVisibleColumns();
@@ -1357,7 +1464,9 @@ if ($isInExportMode)
 				'COMPANY_TYPE'
 			),
 			'ACTIVITY_ID' => []
-		)
+		),
+		true,
+		$closedMultifieldTypeIds
 	);
 
 	if(!in_array('ID', $arSelectedHeaders))
@@ -1981,8 +2090,13 @@ $parentFieldValues = Crm\Service\Container::getInstance()->getParentFieldManager
 	$arResult['COMPANY']
 );
 
+// The values of a closed system field leave every row; the list shows one pipeline.
+$closedRowKeys = $legacySurfaceGuard->closedRowKeys(EntityType::company(), $systemFieldCategoryIds, $userID);
+
 foreach($arResult['COMPANY'] as &$arCompany)
 {
+	// Cut before the row is formatted, so nothing is derived from a closed value, and once more at the end.
+	$arCompany = array_diff_key($arCompany, $closedRowKeys);
 	$entityID =  $arCompany['ID'];
 	if($enableExportEvent)
 	{
@@ -2366,7 +2480,7 @@ foreach($arResult['COMPANY'] as &$arCompany)
 		}
 	}
 
-	$arResult['COMPANY'][$entityID] = $arCompany;
+	$arResult['COMPANY'][$entityID] = array_diff_key($arCompany, $closedRowKeys);
 	$arResult['COMPANY_UF'][$entityID] = [];
 	$arResult['COMPANY_ID'][$entityID] = $entityID;
 }
@@ -2407,6 +2521,13 @@ if (isset($arResult['COMPANY_ID']) && !empty($arResult['COMPANY_ID']))
 	$res = CCrmFieldMulti::GetList(array('ID' => 'asc'), array('ENTITY_ID' => 'COMPANY', 'ELEMENT_ID' => $arResult['COMPANY_ID']));
 	while($ar = $res->Fetch())
 	{
+		// The set of the headers serves here too, and a closed type leaves in the stream: an export
+		// without a limit would otherwise hold every row of the storage in memory before cutting.
+		if (in_array($ar['TYPE_ID'], $closedMultifieldTypeIds, true))
+		{
+			continue;
+		}
+
 		if (!$isInExportMode)
 			$arFmList[$ar['ELEMENT_ID']][$ar['COMPLEX_ID']][] = CCrmFieldMulti::GetTemplateByComplex($ar['COMPLEX_ID'], $ar['VALUE']);
 		else
@@ -2434,7 +2555,21 @@ if (is_array($arResult['COMPANY_ID']) && !empty($arResult['COMPANY_ID']))
 	{
 		$requisiteExportInfo =
 			$requisite->prepareEntityListRequisiteExportData(CCrmOwnerType::Company, $arResult['COMPANY_ID']);
-		$arResult['STEXPORT_RQ_HEADERS'] = $requisiteExportInfo['HEADERS'];
+		// The multiline export of the requisites assembles headers of its own, past the headers of the list.
+		$requisiteColumns = array_fill_keys(
+			$legacySurfaceGuard->filterNames(
+				array_column($requisiteExportInfo['HEADERS'], 'id'),
+				EntityType::company(),
+				$systemFieldCategoryIds,
+				$userID,
+				NameDictionary::Export
+			),
+			true
+		);
+		$arResult['STEXPORT_RQ_HEADERS'] = array_values(array_filter(
+			$requisiteExportInfo['HEADERS'],
+			static fn (array $header): bool => isset($requisiteColumns[$header['id'] ?? ''])
+		));
 		$requisiteExportData = $requisiteExportInfo['EXPORT_DATA'];
 		unset($requisiteExportInfo);
 		$arResult['STEXPORT_RQ_DATA'] = $requisite->entityListRequisiteExportDataFormatMultiline(

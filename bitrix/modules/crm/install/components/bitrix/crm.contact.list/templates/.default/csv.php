@@ -10,6 +10,21 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true)die();
  * @global CDatabase $DB
  */
 
+use Bitrix\Crm\Export;
+
+$exportMetadata = Export\ListCellMetadata::forLegacy(CCrmOwnerType::Contact);
+$exportCsvCell = static function (
+	$value,
+	string $fieldName = '',
+	?Export\FormattedMoneyContext $money = null,
+) use ($exportMetadata): string {
+	return str_replace(
+		'"',
+		'""',
+		Export\CellPolicy::protectCsvCell((string)$value, $exportMetadata->getKind($fieldName), $money),
+	);
+};
+
 $isStExport = (isset($arResult['STEXPORT_MODE']) && $arResult['STEXPORT_MODE'] === 'Y');
 $isRequisiteMultiline = ($isStExport && isset($arResult['STEXPORT_REQUISITE_MULTILINE'])
 	&& $arResult['STEXPORT_REQUISITE_MULTILINE'] === 'Y');
@@ -45,7 +60,7 @@ else
 			$arHead = isset($arHeaders[$headerID]) ? $arHeaders[$headerID] : null;
 			if ($arHead)
 			{
-				echo '"', str_replace('"', '""', $arHead['name']),'";';
+				echo '"', $exportCsvCell($arHead['name']),'";';
 			}
 		}
 		if ($isRequisiteMultiline)
@@ -54,7 +69,7 @@ else
 			{
 				if (isset($rqHeaders[$rqHeaderId]))
 				{
-					echo '"', str_replace('"', '""', $rqHeaders[$rqHeaderId]['name']),'";';
+					echo '"', $exportCsvCell($rqHeaders[$rqHeaderId]['name']),'";';
 				}
 			}
 		}
@@ -64,6 +79,7 @@ else
 	// Display data
 	foreach ($arResult['CONTACT'] as $i => &$arContact)
 	{
+		$moneyContexts = $exportMetadata->getMoneyContexts($arContact, $arResult['SELECTED_HEADERS']);
 		foreach($arResult['SELECTED_HEADERS'] as $headerID)
 		{
 			$arHead = isset($arHeaders[$headerID]) ? $arHeaders[$headerID] : null;
@@ -134,7 +150,11 @@ else
 					}
 				}
 			}
-			echo '"', str_replace('"', '""', htmlspecialcharsback($result)), '";';
+			echo '"', $exportCsvCell(
+				htmlspecialcharsback($result),
+				$headerID,
+				$moneyContexts[$headerID] ?? null,
+			), '";';
 		}
 		if ($isRequisiteMultiline)
 		{
@@ -179,7 +199,7 @@ else
 				{
 					foreach ($rqRows[$rowIndex] as $rqValue)
 					{
-						echo '"', str_replace('"', '""', $rqValue), '";';
+						echo '"', $exportCsvCell($rqValue), '";';
 					}
 				}
 

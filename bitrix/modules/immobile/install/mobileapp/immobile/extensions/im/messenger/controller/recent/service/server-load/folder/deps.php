@@ -4,6 +4,7 @@ return [
 	'extensions' => [
 		'type',
 		'im:messenger/const',
+		'im:messenger/model/dialogues',
 		'im:messenger/lib/di/service-locator',
 		'im:messenger/provider/services/folder',
 		'im:messenger/controller/recent/service/lib/folder-pin',

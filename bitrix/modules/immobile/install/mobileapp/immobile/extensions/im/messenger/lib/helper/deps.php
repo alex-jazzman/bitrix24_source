@@ -33,6 +33,7 @@ return [
 		'./src/sticker',
 		'./src/copilot-mention',
 		'./src/guest-call',
+		'./src/openline',
 		'./src/freshness',
 	],
 ];

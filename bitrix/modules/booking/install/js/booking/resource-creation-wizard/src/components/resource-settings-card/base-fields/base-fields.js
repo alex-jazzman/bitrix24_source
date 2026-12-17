@@ -58,6 +58,7 @@ export const BaseFields = {
 	{
 		return {
 			additionalInfoExpanded: this.initialAdditionalInfoExpanded(),
+			selectedTypeRemoved: false,
 		};
 	},
 	computed: {
@@ -68,6 +69,26 @@ export const BaseFields = {
 		invalidResourceType(): boolean
 		{
 			return this.$store.state[Model.ResourceCreationWizard].invalidResourceType;
+		},
+		selectedTypeId(): number | null
+		{
+			const typeId = Number(this.initialResourceType.typeId);
+
+			// The category «none» of the first step leaves 0 for «no type chosen yet», as the rest of
+			// the wizard reads it, and a type never chosen is not a removed one.
+			return typeId > 0 ? typeId : null;
+		},
+		// The type chosen in the wizard can be removed while it is open — by this user, by another
+		// one through a push, or the server can say so in answer to the saving — and the store is
+		// the only place that knows about it.
+		selectedTypeMissing(): boolean
+		{
+			if (this.selectedTypeId === null)
+			{
+				return false;
+			}
+
+			return !this.$store.getters[`${Model.ResourceTypes}/getById`](this.selectedTypeId);
 		},
 	},
 	watch: {
@@ -85,8 +106,60 @@ export const BaseFields = {
 				this.scrollToBaseFieldsForm();
 			}
 		},
+		// `immediate`: only the current card of the wizard is mounted, so the step comes back to
+		// the settings with the type already gone from the store.
+		selectedTypeMissing: {
+			immediate: true,
+			handler(missing: boolean): void
+			{
+				if (missing)
+				{
+					this.followRemovedType();
+				}
+			},
+		},
 	},
 	methods: {
+		// A type is removed either with a transfer of its resources into another one or without
+		// any. With a transfer the resource of the wizard has travelled together with the rest of
+		// them, so the field shows the type they landed in — no error and nothing for the user to
+		// do. A resource that has never been saved has no identifier to travel with, but the
+		// intent «a resource of this type» moves into the merged type all the same, so it follows
+		// the transfer too. Without a transfer there is nowhere to follow and the field is cleared
+		// and marked (AC-082, AC-059, ERR-003).
+		followRemovedType(): void
+		{
+			const movedToTypeId = this.$store.getters[`${Model.ResourceTypes}/getMovedToId`](this.selectedTypeId);
+
+			if (movedToTypeId === null || movedToTypeId === undefined)
+			{
+				this.forgetRemovedType();
+
+				return;
+			}
+
+			this.selectedTypeRemoved = false;
+
+			// The mutation and not the action of the same name: the transfer repoints the resource
+			// and leaves everything else of it alone, exactly as the server does, while the action
+			// would re-seed the notification settings from the type the way a choice of the user
+			// does and lose what the user has set in the wizard.
+			this.$store.commit(`${Model.ResourceCreationWizard}/updateResource`, { typeId: movedToTypeId });
+			void this.$store.dispatch(`${Model.ResourceCreationWizard}/setInvalidResourceType`, false);
+		},
+		forgetRemovedType(): void
+		{
+			this.selectedTypeRemoved = true;
+
+			void this.$store.dispatch(`${Model.ResourceCreationWizard}/updateResource`, { typeId: null });
+			void this.$store.dispatch(`${Model.ResourceCreationWizard}/setInvalidResourceType`, true);
+		},
+		onTypeUpdate(typeId: number | null): void
+		{
+			this.selectedTypeRemoved = false;
+
+			this.$emit('typeUpdate', typeId);
+		},
 		scrollToBaseFieldsForm(): void
 		{
 			this.$refs.baseFieldsForm?.scrollIntoView(true, { behavior: 'smooth', block: 'center' });
@@ -120,7 +193,8 @@ export const BaseFields = {
 					:initialTypeId="initialResourceType.typeId"
 					:initialTypeName="initialResourceType.typeName"
 					:invalid="invalidResourceType"
-					@typeUpdate="$emit('typeUpdate', $event)"
+					:deleted="selectedTypeRemoved"
+					@typeUpdate="onTypeUpdate"
 				/>
 			</div>
 			<div class="booking--rcw--additional-info">

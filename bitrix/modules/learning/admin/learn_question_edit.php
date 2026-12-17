@@ -57,10 +57,11 @@ else
 	if ($arQuestionData)
 	{
 		$LESSON_ID = $arQuestionData['LESSON_ID'];
-		if (isset($_POST['LESSON_ID']) && ($_POST['LESSON_ID'] >= 1) && ($_POST['LESSON_ID'] != $LESSON_ID))
-			$NEW_LESSON_ID = (int) $_POST['LESSON_ID'];
 	}
 }
+
+if (isset($_POST['LESSON_ID']) && ($_POST['LESSON_ID'] >= 1) && ($_POST['LESSON_ID'] != $LESSON_ID))
+	$NEW_LESSON_ID = (int) $_POST['LESSON_ID'];
 
 if ($LESSON_ID === false)
 {

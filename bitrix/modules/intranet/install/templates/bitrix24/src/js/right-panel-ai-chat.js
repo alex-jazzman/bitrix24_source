@@ -33,7 +33,7 @@ export class RightPanelAiChat extends EventEmitter
 		return this.#isExpanded;
 	}
 
-	expand(params: { chatId?: number, dialogId?: string }): void
+	expand(params: { chatId?: number, dialogId?: string, openUnread?: boolean }): void
 	{
 		if (this.#isExpanded)
 		{
@@ -156,7 +156,7 @@ export class RightPanelAiChat extends EventEmitter
 		`;
 	}
 
-	async #mountVueApp(initialChat: { chatId?: number, dialogId?: string }, avatarBg: string): void
+	async #mountVueApp(initialChat: { chatId?: number, dialogId?: string, openUnread?: boolean }, avatarBg: string): void
 	{
 		try
 		{
@@ -171,6 +171,7 @@ export class RightPanelAiChat extends EventEmitter
 
 			await application.mount({
 				dialogId: initialChat.dialogId,
+				openUnread: initialChat.openUnread === true,
 				chatId: initialChat.chatId,
 				aiAssistantBotId: initialChat.chatId,
 				rootContainer: this.#contentContainer,

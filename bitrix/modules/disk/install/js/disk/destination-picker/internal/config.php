@@ -1,4 +1,9 @@
 <?php
+
+use Bitrix\Disk\Public\Features\FilesTerminologyFlag;
+use Bitrix\Main\Config\Feature;
+use Bitrix\Main\Loader;
+
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 {
 	die();
@@ -32,4 +37,9 @@ return [
 		'ui.vue3.pinia',
 	],
 	'skip_core' => false,
+	'settings' => [
+		'filesTerminologyEnabled' => Loader::includeModule('disk')
+			&& class_exists(FilesTerminologyFlag::class)
+			&& Feature::isEnabled(FilesTerminologyFlag::class),
+	],
 ];

@@ -6,5 +6,10 @@ $MESS["CRM_MAIL_TEMPLATE_FIELD_OWNER_ID"] = "Владелец";
 $MESS["CRM_MAIL_TEMPLATE_FIELD_ENTITY_TYPE_ID"] = "Сущность";
 $MESS["CRM_MAIL_TEMPLATE_FIELD_TITLE"] = "Название";
 $MESS["CRM_MAIL_TEMPLATE_ERROR_NOT_EXISTS"] = "Не удалось найти элемент с ID = #ID#.";
+$MESS['CRM_MAIL_TEMPLATE_ERROR_ENCODED_FIELD_TOO_LONG'] = 'Сократите значение поля «#FIELD#»: после обработки его размер превышает #LIMIT#';
 $MESS["CRM_MAIL_TEMPLATE_ERROR_FIELD_NOT_SPECIFIED"] = "Пожалуйста, задайте значение для поля \"#FIELD#\".";
+$MESS['CRM_MAIL_TEMPLATE_FIELD_BODY'] = 'Текст письма';
+$MESS['CRM_MAIL_TEMPLATE_FIELD_SUBJECT'] = 'Тема';
+$MESS['CRM_MAIL_TEMPLATE_LIMIT_BODY'] = '#LIMIT# байт';
+$MESS['CRM_MAIL_TEMPLATE_LIMIT_SUBJECT'] = '#LIMIT# символов';
 ?>

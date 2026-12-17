@@ -4,8 +4,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true){
 	die();
 }
 
-use Bitrix\Crm\Component\EntityDetails\TimelineMenuBar\MenuIdResolver;
-use Bitrix\Crm\Entity\EntityEditorConfigScope;
+use Bitrix\Crm\Component\EntityDetails\TimelineMenuBar\ComponentParams;
 use Bitrix\Crm\Integration;
 use Bitrix\Crm\Integration\AI\AIManager;
 use Bitrix\Crm\Integration\AI\Operation\Autostart\FillFieldsSettings;
@@ -203,31 +202,18 @@ if (!empty($arResult['ERRORS']))
 			<div class="crm-entity-stream-section-icon crm-entity-stream-section-icon-new"></div>
 			<div class="crm-entity-stream-section-content">
 				<?php
-				$mode = true;
-				if ($arParams['ENTITY_CONFIG_SCOPE'] !== EntityEditorConfigScope::PERSONAL)
-				{
-					$mode = Container::getInstance()->getUserPermissions()->isAdminForEntity($entityTypeId, $categoryId);
-				}
-
-				$menuId = MenuIdResolver::getMenuId($entityTypeId, $arResult['USER_ID'], $categoryId);
 				$APPLICATION->IncludeComponent(
 					'bitrix:crm.timeline.menubar',
 					'',
-					[
-						'GUID' => $arResult['GUID'],
-						'MENU_ID' => $menuId,
-						'ALLOW_MOVE_ITEMS' => $mode,
-						'ENTITY_TYPE_ID' => $entityTypeId,
-						'ENTITY_ID' => $arResult['ENTITY_ID'],
-						'ENTITY_CATEGORY_ID' => $categoryId,
-						'ENTITY_CONFIG_SCOPE' => $arParams['ENTITY_CONFIG_SCOPE'],
-						'READ_ONLY' => $arResult['READ_ONLY'] ?? false,
-						'COMMENT_TEXT_EDITOR_ENABLED' => ($arResult['COMMENT_TEXT_EDITOR_ENABLED'] ?? false) === true,
-						'EXTRAS' => [
-							'IS_MY_COMPANY' => $arResult['EXTRAS']['IS_MY_COMPANY'] ?? 'N',
-							'ANALYTICS' => $arResult['EXTRAS']['ANALYTICS'] ?? [],
-						],
-					]
+					ComponentParams::build(
+						$entityTypeId,
+						$entityId,
+						$categoryId,
+						(string)$arParams['ENTITY_CONFIG_SCOPE'],
+						$arResult['GUID'],
+						($arResult['READ_ONLY'] ?? false) === true,
+						$arResult['EXTRAS'] ?? [],
+					)
 				);
 ?>
 			</div>

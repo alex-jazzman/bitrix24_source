@@ -38,7 +38,7 @@
 }
 
 .crm-fake-widget {
-	border: 1px solid #b3b8be;
+	border: 1px solid var(--ui-color-raw-border-bbb, #b3b8be);
 	-moz-box-sizing: border-box;
 	-webkit-box-sizing: border-box;
 	font-family: var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
@@ -49,8 +49,8 @@
 }
 
 .crm-fake-widget.crm-fake-widget-number {
-	border: 1px solid #fff;
-	background: #50c5d3;
+	border: 1px solid var(--ui-color-raw-border-fff, #fff);
+	background: var(--ui-color-raw-bg-5cd, #50c5d3);
 	max-height: 180px;
 }
 
@@ -65,11 +65,11 @@
 }
 
 .crm-fake-widget-number .crm-fake-widget-head {
-	background: rgba(0,0,0,0.17);
+	background: var(--ui-color-raw-bg-000-a2, rgba(0,0,0,0.17));
 }
 
 .crm-fake-widget-number .crm-fake-widget-content-period {
-	color: #fff;
+	color: var(--ui-color-raw-text-fff, #fff);
 }
 
 .crm-fake-widget-number .crm-fake-widget-content-period span  {
@@ -85,7 +85,7 @@
 }
 
 .crm-fake-widget-total-top {
-	background: #05d215;
+	background: var(--ui-color-raw-bg-0d1, #05d215);
 }
 
 .crm-fake-widget-total-left,
@@ -96,41 +96,41 @@
 }
 
 .crm-fake-widget-total-left {
-	background: #4fc3f7;
+	background: var(--ui-color-raw-bg-4cf, #4fc3f7);
 }
 
 .crm-fake-widget-total-right {
-	background: #f7d622;
+	background: var(--ui-color-raw-bg-fd2, #f7d622);
 }
 
 .crm-fake-widget.crm-fake-widget-total {
-	border: 1px solid #fff;
+	border: 1px solid var(--ui-color-raw-border-fff, #fff);
 	border-radius: 0;
 }
 
 .crm-fake-widget-total-top .crm-fake-widget-head {
-	background: rgba(0,0,0,0.17);
+	background: var(--ui-color-raw-bg-000-a2, rgba(0,0,0,0.17));
 	border-radius: 0;
 }
 
 .crm-fake-widget-total-left .crm-fake-widget-head {
-	background: rgba(0,0,0,0.17);
+	background: var(--ui-color-raw-bg-000-a2, rgba(0,0,0,0.17));
 	border-radius: 0;
 }
 
 .crm-fake-widget-total-right .crm-fake-widget-head {
-	background: rgba(0,0,0,0.17);
+	background: var(--ui-color-raw-bg-000-a2, rgba(0,0,0,0.17));
 	border-radius: 0;
 }
 
 .crm-fake-widget-number .crm-fake-widget-content-amt a,
 .crm-fake-widget-total .crm-fake-widget-content-amt a {
-	color: #fff !important;
+	color: var(--ui-color-raw-text-fff, #fff) !important;
 }
 
 .crm-fake-widget-number .crm-fake-widget-content-amt span,
 .crm-fake-widget-total .crm-fake-widget-content-amt span {
-	color: #fff !important;
+	color: var(--ui-color-raw-text-fff, #fff) !important;
 }
 
 .crm-fake-widget-total.crm-fake-widget .crm-fake-widget {
@@ -139,16 +139,16 @@
 	border: none;
 	border-radius: 0;
 	width: 50%;
-	background: #05d215;
+	background: var(--ui-color-raw-bg-0d1, #05d215);
 }
 
 .crm-fake-widget-total.crm-fake-widget .crm-fake-widget .crm-fake-widget-head {
-	background: rgba(0,0,0,0.1);
+	background: var(--ui-color-raw-bg-000-a1, rgba(0,0,0,0.1));
 	cursor: default;
 }
 
 .crm-fake-widget-total.crm-fake-widget .crm-fake-widget:last-child {
-	background: #f8d800;
+	background: var(--ui-color-raw-bg-fd0, #f8d800);
 }
 
 
@@ -164,7 +164,7 @@
 	position: absolute;
 	top: 5px;
 	right: 10px;
-	color: #404b56;
+	color: var(--ui-color-raw-text-445, #404b56);
 	font-size: 11px;
 }
 
@@ -173,14 +173,14 @@
 	padding: 0 3px;
 	display: inline-block;
 	vertical-align: middle;
-	border: 2px solid rgba(255,255,255,0.3);
+	border: 2px solid var(--ui-color-raw-border-fff-a4, rgba(255,255,255,0.3));
 	border-radius: 2px;
 	margin-left: 5px;
-	background: #e6e7e9;
+	background: var(--ui-color-raw-bg-eee, #e6e7e9);
 }
 
 .crm-fake-widget-total .crm-fake-widget-content-period {
-	color: #fff;
+	color: var(--ui-color-raw-text-fff, #fff);
 }
 
 .crm-fake-widget-total .crm-fake-widget-content-period span {
@@ -190,11 +190,11 @@
 
 .crm-fake-widget-head {
 	position: relative;
-	color: #FFF;
+	color: var(--ui-color-raw-text-fff, #FFF);
 	font-size: 13px;
 	text-transform: uppercase;
 	padding: 0 0 0 17px;
-	background: #818992;
+	background: var(--ui-color-raw-bg-889, #818992);
 	border-radius: 2px 2px 0 0;
 }
 
@@ -253,7 +253,7 @@
 	border: none;
 	height: 28px;
 	line-height: 28px;
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	padding: 0 6px;
 	box-sizing: border-box;
 	width: 100%;
@@ -306,7 +306,7 @@
 }
 
 .crm-fake-widget-content-amt {
-	color: #1a6397;
+	color: var(--ui-color-raw-text-169, #1a6397);
 	font-family: var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-bold, 700);
 	text-align: center;
@@ -317,7 +317,7 @@
 .crm-fake-widget-content-amt .value {
 	overflow: hidden;
 	display: block;
-	color: #2067b0;
+	color: var(--ui-color-raw-text-26b, #2067b0);
 	-webkit-animation: appearance 1s ease-in-out;
 	-moz-animation: appearance 1s ease-in-out;
 	-ms-animation: appearance 1s ease-in-out;
@@ -329,7 +329,7 @@
 }
 
 .crm-fake-widget-total .crm-fake-widget-content-amt .value {
-	color: #fff;
+	color: var(--ui-color-raw-text-fff, #fff);
 }
 
 .crm-fake-widget-content-text  {
@@ -344,7 +344,7 @@
 }
 
 a.crm-fake-widget-content-text {
-	border-bottom: 3px solid rgba(255,255,255, 0.5);
+	border-bottom: 3px solid var(--ui-color-raw-border-fff-a8, rgba(255,255,255, 0.5));
 	-webkit-transition: border-bottom-color 0.2s linear;
 	transition: border-bottom-color 0.2s linear;
 	text-decoration: none;
@@ -366,7 +366,7 @@ a.crm-fake-widget-content-text {
 }
 
 .crm-portrait-settings {
-	background: #e9edef;
+	background: var(--ui-color-raw-bg-eee, #e9edef);
 	position: relative;
 	min-width: 40px;
 	margin: 0 -40px 0 0;
@@ -402,7 +402,7 @@ a.crm-fake-widget-content-text {
 .crm-portrait-load-bar {
 	width: 5px;
 	box-shadow: none;
-	background: rgba(83,92,104,.5);
+	background: var(--ui-color-raw-bg-556-a8, rgba(83,92,104,.5));
 	-webkit-border-radius: 2px;
 	-moz-border-radius: 2px;
 	border-radius: 2px;
@@ -418,7 +418,7 @@ a.crm-fake-widget-content-text {
 
 .crm-portrait-load-item-text {
 	line-height: normal;
-	color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
 	top: 0;
 	padding: 45px 0 0 0;
 	white-space: nowrap;
@@ -433,15 +433,15 @@ a.crm-fake-widget-content-text {
 	margin: 0 0 20px 0;
 	max-width: 500px;
 	font-size: 15px;
-	color: #80868e;
-	border-bottom: 1px solid #d8d8d8;
+	color: var(--ui-color-raw-text-888, #80868e);
+	border-bottom: 1px solid var(--ui-color-raw-border-ddd, #d8d8d8);
 }
 
 .crm-portriat-popup-label {
 	display: inline-block;
 	vertical-align: middle;
 	font-size: 15px;
-	color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
 	cursor: pointer;
 	padding: 0 0 0 10px;
 	position: relative;
@@ -474,14 +474,14 @@ a.crm-fake-widget-content-text {
 	font-family: var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	display: inline-block;
 	vertical-align: middle;
-	background: #fff;
-	border: 1px solid #c6cdd3;
+	background: var(--ui-color-raw-bg-fff, #fff);
+	border: 1px solid var(--ui-color-raw-border-ccd, #c6cdd3);
 	border-radius: var(--ui-field-border-radius, 2px);
 	width: 49px;
 	height: 35px;
 	text-align: center;
 	font-size: 21px;
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	margin: 0 0 0 15px;
 	opacity: .5;
 }
@@ -493,7 +493,7 @@ a.crm-fake-widget-content-text {
 .crm-portrait-item-title {
 	font-size: 14px;
 	font-weight: var(--ui-font-weight-bold);
-	color: #293139;
+	color: var(--ui-color-raw-text-233, #293139);
 	margin: 0 0 37px 0;
 }
 
@@ -505,16 +505,16 @@ a.crm-fake-widget-content-text {
 .crm-portrait-title-small {
 	float: left;
 	font-size: 18px;
-	color: #293139;
+	color: var(--ui-color-raw-text-233, #293139);
 	margin: 0 0 35px 0;
 }
 
 .crm-portrait-direction {
 	float: right;
 	font-size: 13px;
-	color: #29619b;
+	color: var(--ui-color-raw-text-269, #29619b);
 	text-decoration: none;
-	border-bottom: 1px dashed #29619b;
+	border-bottom: 1px dashed var(--ui-color-raw-border-269, #29619b);
 	margin: 20px 15px 20px 0;
 	position: relative;
 	cursor: pointer;
@@ -529,7 +529,7 @@ a.crm-fake-widget-content-text {
 	width: 8px;
 	height: 8px;
 	border: 4px solid transparent;
-	border-bottom: 4px solid #29619b;
+	border-bottom: 4px solid var(--ui-color-raw-border-269, #29619b);
 	-webkit-box-sizing: border-box;
 	-moz-box-sizing: border-box;
 	box-sizing: border-box;
@@ -637,7 +637,7 @@ a.crm-fake-widget-content-text {
 	right: -5px;
 	bottom: 5px;
 	height: 22px;
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 	-webkit-border-radius: 3px;
 	-moz-border-radius: 3px;
 	border-radius: 3px;
@@ -650,7 +650,7 @@ a.crm-fake-widget-content-text {
 .crm-portriat-load-tem-text-inner  {
 	display: inline-block;
 	position: relative;
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 	padding: 0 5px 0 0;
 	-webkit-box-shadow: 0 0 10px #fff;
 	-moz-box-shadow: 0 0 10px #fff;

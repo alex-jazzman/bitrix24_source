@@ -1,4 +1,4 @@
-import { defineComponent, useId } from 'ui.vue3';
+import { defineComponent, onBeforeUnmount, onMounted, type Ref, ref, useId } from 'ui.vue3';
 
 import { type LocFunction } from 'call.plugin.loc';
 
@@ -9,6 +9,16 @@ import '../../css/promo.css';
 type PromoFeature = {
 	id: string;
 	text: string;
+};
+
+type PromoSetup = {
+	titleId: string;
+	// the block, bound by the template
+	block: Ref<HTMLElement | null>;
+	// The content does not fit the block, and the block scrolls.
+	isScrollable: Ref<boolean>;
+	// the focus stands on the block
+	isFocused: Ref<boolean>;
 };
 
 const FEATURE_PHRASES = {
@@ -28,11 +38,61 @@ export const Promo = defineComponent({
 	},
 	// The block takes focus as a whole, so it has to name itself. The name is a reference to the title
 	// it already draws; the id comes from useId(): a literal would repeat with a second copy of the block.
-	setup(): { titleId: string }
+	//
+	// The block is measured on mount and whenever it or its content changes size: the column follows the
+	// window of the browser, and the text wraps anew with it.
+	setup(): PromoSetup
 	{
-		return { titleId: useId() };
+		const block = ref<HTMLElement | null>(null);
+		const isScrollable = ref(false);
+
+		function measure(): void
+		{
+			const node = block.value;
+
+			if (node === null)
+			{
+				return;
+			}
+
+			isScrollable.value = node.scrollHeight > node.clientHeight || node.scrollWidth > node.clientWidth;
+		}
+
+		const resizeObserver = new ResizeObserver((): void => {
+			measure();
+		});
+
+		onMounted((): void => {
+			measure();
+
+			const node = block.value;
+
+			if (node === null)
+			{
+				return;
+			}
+
+			resizeObserver.observe(node);
+
+			if (node.firstElementChild !== null)
+			{
+				resizeObserver.observe(node.firstElementChild);
+			}
+		});
+
+		onBeforeUnmount((): void => {
+			resizeObserver.disconnect();
+		});
+
+		return { titleId: useId(), block, isScrollable, isFocused: ref(false) };
 	},
 	computed: {
+		// A region without a tabindex takes no focus: a block that stopped scrolling under the focus of the reader
+		// would drop it onto the body, so the stop goes once the focus has left.
+		hasTabStop(): boolean
+		{
+			return this.isScrollable || this.isFocused;
+		},
 		titlePhrase(): string
 		{
 			return this.getMessage('CALL_SYNC_CALLS_PROMO_TITLE');
@@ -62,14 +122,20 @@ export const Promo = defineComponent({
 	// compiler would turn a line break there into a space inside the word.
 	//
 	// The block scrolls once its content stops fitting, and nothing inside it takes focus, so without
-	// a stop of its own the hidden part is out of reach of the keyboard.
+	// a stop of its own the hidden part is out of reach of the keyboard. A block that fits takes no stop:
+	// the walk would halt on it with nothing to scroll and nothing to act on.
+	//
+	// role="list" is spelled out because list-style: none takes the semantics of the list away in Safari.
 	template: /* HTML */ `
 		<div
+			ref="block"
 			class="call-sync-calls-promo"
 			data-testid="call-sync-calls-promo"
-			tabindex="0"
+			:tabindex="hasTabStop ? 0 : null"
 			role="region"
 			:aria-labelledby="titleId"
+			@focusin="isFocused = true"
+			@focusout="isFocused = false"
 		>
 			<div class="call-sync-calls-promo__content">
 				<h2 :id="titleId" class="call-sync-calls-promo__title" data-testid="call-sync-calls-promo-title">
@@ -80,7 +146,11 @@ export const Promo = defineComponent({
 					<template v-else>{{ plainTitle }}</template>
 				</h2>
 				<div class="call-sync-calls-promo__body">
-					<ul class="call-sync-calls-promo__features" data-testid="call-sync-calls-promo-features">
+					<ul
+						class="call-sync-calls-promo__features"
+						data-testid="call-sync-calls-promo-features"
+						role="list"
+					>
 						<li
 							v-for="feature in features"
 							:key="feature.id"

@@ -14,7 +14,7 @@
 	margin: 0 0 0 8px;
 	width: 4px;
 	height: 4px;
-	background: #82868c;
+	background: var(--ui-color-raw-bg-888, #82868c);
 	opacity: var(--ui-opacity-60);
 	box-shadow: 6px 0 0 #82868c, 12px 0 0 #82868c;
 	border-radius:50%;
@@ -31,4 +31,3 @@
 	overflow: hidden;
 	margin: 0 0 11px 0;
 }
-

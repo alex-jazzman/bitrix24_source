@@ -8,7 +8,6 @@ $MESS['CRM_FIELD_DESCRIPTION'] = 'Описание';
 $MESS['CRM_FIELD_ACTIVE'] = 'Активен';
 $MESS["CRM_FIELD_CURRENCY"] = "Валюта";
 $MESS['CRM_FIELD_PRICE'] = 'Цена';
-$MESS['CRM_FIELD_MEASURE'] = 'Единица измерения';
 $MESS['CRM_FIELD_VAT_ID'] = 'Ставка НДС';
 $MESS['CRM_FIELD_MEASURE'] = 'Единица измерения';
 $MESS['CRM_FIELD_VAT_INCLUDED'] = 'НДС включён в цену';

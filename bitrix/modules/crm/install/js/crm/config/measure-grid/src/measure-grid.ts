@@ -19,8 +19,11 @@ import {
 	type BatchDeleteResult,
 	type GridInstance,
 	type MeasureGridOptions,
+	type RootBaseEvent,
+	type RootEventEmitter,
 	type SidePanelEvent,
 	type SidePanelInstance,
+	type SidePanelSlider,
 	type StepProcess,
 } from './types';
 
@@ -30,6 +33,8 @@ const ALL_SCOPE = 'all';
 const FOR_ALL_VALUE = 'Y';
 const MEASURE_ID_PLACEHOLDER = '#measure_id#';
 const SLIDER_SAVE_STATUS_KEY = 'crmMeasureSaveSucceeded';
+const SLIDER_CLOSE_EVENT = 'SidePanel.Slider:onCloseStart';
+const URL_MARKER = 'MEASURE_ID_PLACEHOLDER';
 
 export class MeasureGrid
 {
@@ -44,6 +49,10 @@ export class MeasureGrid
 	#originalSendRowAction: GridInstance['sendRowAction'] | null = null;
 	#singleDeletePending: boolean = false;
 	#batchDeletePending: boolean = false;
+	#rootWindow: Window = window.top ?? window;
+	#sidePanelManager: SidePanelInstance | null = null;
+	#rootEventEmitter: RootEventEmitter | null = null;
+	#gridSlider: SidePanelSlider | null = null;
 
 	private constructor(options: MeasureGridOptions, grid: GridInstance)
 	{
@@ -80,7 +89,7 @@ export class MeasureGrid
 	static handleEditAction(gridId: string, url: string): boolean
 	{
 		const instance = MeasureGrid.#instances.get(gridId);
-		if (!instance || !instance.#options.isSlider)
+		if (!instance || instance.#options.routingMode !== 'legacy' || !instance.#options.isSlider)
 		{
 			return true;
 		}
@@ -95,6 +104,7 @@ export class MeasureGrid
 			|| !Type.isStringFilled(options.gridId)
 			|| !Type.isStringFilled(options.componentName)
 			|| !Type.isString(options.editUrlTemplate)
+			|| !['page', 'legacy'].includes(options.routingMode)
 			|| !Type.isBoolean(options.isSlider)
 		)
 		{
@@ -114,15 +124,24 @@ export class MeasureGrid
 
 	#reinitialize(options: MeasureGridOptions, grid: GridInstance): void
 	{
-		this.#options = options;
-		if (this.#grid === grid)
+		const modeChanged = this.#options.routingMode !== options.routingMode;
+		if (modeChanged)
 		{
-			return;
+			this.#unbindPageEvents();
 		}
 
-		this.#unbindGridActions();
-		this.#grid = grid;
-		this.#bindGridActions();
+		this.#options = options;
+		if (this.#grid !== grid)
+		{
+			this.#unbindGridActions();
+			this.#grid = grid;
+			this.#bindGridActions();
+		}
+
+		if (modeChanged)
+		{
+			this.#bindPageEvents();
+		}
 	}
 
 	#bindGridActions(): void
@@ -151,13 +170,42 @@ export class MeasureGrid
 
 	#bindPageEvents(): void
 	{
-		Event.bind(document, 'click', this.#handleDocumentClick);
+		if (this.#options.routingMode === 'page')
+		{
+			this.#rootWindow = window.top ?? window;
+			const root = this.#rootWindow as Window & {
+				BX?: {
+					SidePanel?: { Instance?: SidePanelInstance };
+					Event?: { EventEmitter?: RootEventEmitter };
+				};
+			};
+			this.#sidePanelManager = root.BX?.SidePanel?.Instance ?? null;
+			this.#rootEventEmitter = root.BX?.Event?.EventEmitter ?? null;
+			this.#gridSlider = this.#sidePanelManager?.getSliderByWindow(window) ?? null;
+			this.#rootEventEmitter?.subscribe(SLIDER_CLOSE_EVENT, this.#handlePageSliderClose);
+		}
+		else
+		{
+			Event.bind(document, 'click', this.#handleDocumentClick);
+		}
+
 		Event.bind(window, 'unload', this.#destroy);
 	}
 
 	#unbindPageEvents(): void
 	{
-		Event.unbind(document, 'click', this.#handleDocumentClick);
+		if (this.#options.routingMode === 'page')
+		{
+			this.#rootEventEmitter?.unsubscribe(SLIDER_CLOSE_EVENT, this.#handlePageSliderClose);
+			this.#rootEventEmitter = null;
+			this.#sidePanelManager = null;
+			this.#gridSlider = null;
+		}
+		else
+		{
+			Event.unbind(document, 'click', this.#handleDocumentClick);
+		}
+
 		Event.unbind(window, 'unload', this.#destroy);
 	}
 
@@ -169,7 +217,8 @@ export class MeasureGrid
 
 	#handleDocumentClick = (event: MouseEvent): void => {
 		if (
-			!this.#options.isSlider
+			this.#options.routingMode !== 'legacy'
+			|| !this.#options.isSlider
 			|| event.defaultPrevented
 			|| event.button !== 0
 			|| event.altKey
@@ -253,6 +302,73 @@ export class MeasureGrid
 			this.#grid.reload();
 		}
 	};
+
+	#handlePageSliderClose = (event: RootBaseEvent): void => {
+		const formSlider = event.getData()[0]?.getSlider();
+		const manager = this.#sidePanelManager;
+		if (
+			!formSlider
+			|| !manager
+			|| !this.#isPageEditUrl(formSlider.getUrl())
+			|| manager.getPreviousSlider(formSlider) !== this.#gridSlider
+			|| (this.#gridSlider === null && window !== this.#rootWindow)
+		)
+		{
+			return;
+		}
+
+		const data = formSlider.getData();
+		if (data.get(SLIDER_SAVE_STATUS_KEY) === true)
+		{
+			data.delete(SLIDER_SAVE_STATUS_KEY);
+			this.#grid.reload();
+		}
+	};
+
+	#isPageEditUrl(url: string): boolean
+	{
+		try
+		{
+			const template = new URL(
+				this.#options.editUrlTemplate.replace(MEASURE_ID_PLACEHOLDER, URL_MARKER),
+				this.#rootWindow.location.href,
+			);
+			const actual = new URL(url, this.#rootWindow.location.href);
+			if (actual.origin !== template.origin || actual.searchParams.get('c') !== template.searchParams.get('c'))
+			{
+				return false;
+			}
+
+			const templateQueryId = template.searchParams.get('cp[measureId]');
+			if (templateQueryId === URL_MARKER)
+			{
+				return actual.pathname === template.pathname
+					&& /^\d+$/.test(actual.searchParams.get('cp[measureId]') ?? '')
+				;
+			}
+
+			const markerPosition = template.pathname.indexOf(URL_MARKER);
+			if (markerPosition < 0)
+			{
+				return false;
+			}
+
+			const prefix = template.pathname.slice(0, markerPosition);
+			const suffix = template.pathname.slice(markerPosition + URL_MARKER.length);
+			if (!actual.pathname.startsWith(prefix) || !actual.pathname.endsWith(suffix))
+			{
+				return false;
+			}
+
+			const id = actual.pathname.slice(prefix.length, suffix === '' ? undefined : -suffix.length);
+
+			return /^\d+$/.test(id);
+		}
+		catch
+		{
+			return false;
+		}
+	}
 
 	#handleRemoveSelected = (): void => {
 		if (

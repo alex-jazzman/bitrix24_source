@@ -28,11 +28,15 @@
 			state: 'none',
 			formId: 0
 		};
+		personSettingAvailable = false;
+		personSettingBaseline = false;
 		#isCancelEventRegistered = false;
 		#isStartCatalogFormCreating = false;
 		constructor(params) {
 			if (main_core.Type.isPlainObject(params)) {
 				this.type = params.type;
+				this.personSettingAvailable = this.isPersonSettingAvailable(params.isPersonAvailable, params.personUnavailableReason);
+				this.personSettingBaseline = this.type.getIsPersonEnabled() === true;
 				this.isNew = !this.type.isSaved();
 				this.form = params.form;
 				this.container = params.container;
@@ -66,6 +70,7 @@
 		init() {
 			this.bindEvents();
 			this.fillTabs();
+			this.updatePersonSettingControlState();
 			if (this.type.getId()) {
 				// const customPreset = this.getPresetById('bitrix:empty');
 				// const presetSelector = document.querySelector('[data-role="crm-type-preset-selector"]');
@@ -100,6 +105,10 @@
 			const userFieldOption = this.getBooleanFieldNodeByName('isUseInUserfieldEnabled');
 			if (userFieldOption) {
 				main_core.Event.bind(userFieldOption, 'click', this.disableLinkedUserFieldsIfNotAvailable.bind(this));
+			}
+			const personSetting = this.getBooleanFieldNodeByName('isPersonEnabled');
+			if (personSetting && personSetting.nodeName === 'INPUT') {
+				main_core.Event.bind(personSetting, 'change', () => this.updatePersonSettingControlState());
 			}
 			this.form.querySelectorAll('[data-name*="linkedUserFields"]').forEach(linkedUserFieldNode => {
 				main_core.Event.bind(linkedUserFieldNode, 'click', this.enableUserFieldIfAnyLinkedChecked.bind(this));
@@ -203,6 +212,7 @@
 		}
 		startProgress() {
 			this.isProgress = true;
+			this.updatePersonSettingControlState();
 			if (!this.getLoader().isShown()) {
 				this.getLoader().show(this.form);
 			}
@@ -210,6 +220,7 @@
 		}
 		stopProgress() {
 			this.isProgress = false;
+			this.updatePersonSettingControlState();
 			this.getLoader().hide();
 			setTimeout(() => {
 				main_core.Dom.removeClass(this.saveButton, 'ui-btn-wait');
@@ -273,6 +284,8 @@
 				const customSectionData = this.customSectionController.getData();
 				this.type.setCustomSectionId(customSectionData.customSectionId);
 				this.type.setCustomSections(customSectionData.customSections);
+				// an empty list is dropped by the form encoding, and then the server would see no snapshot at all
+				this.type.data.customSectionsSnapshot = main_core.Type.isArrayFilled(customSectionData.customSectionsSnapshot) ? customSectionData.customSectionsSnapshot : '';
 				this.type.setIsExternalDynamicalType(this.isExternal);
 				this.type.setIsSaveFromTypeDetail(this.isSaveFromTypeDetail);
 			}
@@ -281,6 +294,8 @@
 			this.type.save().then(response => {
 				ui_analytics.sendData(analyticsBuilder.setStatus(crm_integration_analytics.Dictionary.STATUS_SUCCESS).setId(this.type.getId()).buildData());
 				this.#isCancelEventRegistered = true;
+				this.personSettingBaseline = this.type.getIsPersonEnabled() === true;
+				this.updatePersonSettingControlState();
 				this.stopProgress();
 				this.afterSave(response);
 				this.isNew = false;
@@ -317,6 +332,8 @@
 		}
 		afterSave(response) {
 			this.addDataToSlider('response', response);
+
+			// a form that stays open still shows the workplaces of its editor, so it keeps their snapshot as well
 			if (Object.hasOwn(response.data, 'urlTemplates')) {
 				crm_router.Router.Instance.setUrlTemplates(response.data.urlTemplates);
 			}
@@ -463,6 +480,20 @@
 				daysBeforeCloseInput.value = String(data.daysBeforeClose);
 			}
 			this.disableLinkedUserFieldsIfNotAvailable();
+			this.updatePersonSettingControlState();
+		}
+		updatePersonSettingControlState() {
+			const node = this.getBooleanFieldNodeByName('isPersonEnabled');
+			if (!node || !(node instanceof HTMLInputElement)) {
+				return;
+			}
+			node.disabled = this.isPersonSettingDisabled(node.checked);
+		}
+		isPersonSettingAvailable(isPersonAvailable, personUnavailableReason) {
+			return isPersonAvailable === true && main_core.Type.isNil(personUnavailableReason);
+		}
+		isPersonSettingDisabled(isChecked) {
+			return this.isProgress || this.personSettingAvailable !== true && this.personSettingBaseline !== true && !isChecked;
 		}
 		toggleBooleanField(fieldName) {
 			const node = this.getBooleanFieldNodeByName(fieldName);
@@ -794,6 +825,7 @@
 		}
 	}
 	class CustomSectionsController {
+		customSectionsSnapshot = [];
 		permissionsResetAlert = null;
 		isPermissionsResetAlertShown = false;
 		permissionsUrl = null;
@@ -806,6 +838,7 @@
 			} else {
 				this.customSections = [];
 			}
+			this.setCustomSectionsSnapshot(this.customSections);
 			this.originallySelectedCustomSection = this.customSections.find(section => section.isSelected) ?? null;
 			this.isNew = main_core.Type.isBoolean(options.isNew) ? options.isNew : false;
 			if (main_core.Type.isBoolean(options.isCreateSectionsViaAutomatedSolutionDetails)) {
@@ -965,6 +998,12 @@
 					title
 				});
 			}
+
+			// the title is saved already, so the snapshot takes it; a new workplace stays out of the snapshot
+			const snapshotSection = this.customSectionsSnapshot.find(section => section.id === id);
+			if (snapshotSection) {
+				snapshotSection.title = title;
+			}
 			this.reInitSelector();
 			this.selectCustomSectionById(id);
 		}
@@ -1100,10 +1139,30 @@
 			}
 			return null;
 		}
+
+		/**
+		 * The workplaces the editor of the form shows when it is opened. The save deletes or renames only these,
+		 * so the workplaces created or renamed in another tab meanwhile are left as they are.
+		 */
+		setCustomSectionsSnapshot(sections) {
+			this.customSectionsSnapshot = [];
+			sections.forEach(section => {
+				const id = /^\d+$/.test(String(section?.id ?? '')) ? main_core.Text.toInteger(section.id) : 0;
+				if (id > 0 && !this.customSectionsSnapshot.some(entry => entry.id === id)) {
+					this.customSectionsSnapshot.push({
+						id,
+						title: String(section.title ?? '')
+					});
+				}
+			});
+		}
 		getData() {
 			const data = {
 				customSectionId: 0,
-				customSections: this.customSections
+				customSections: this.customSections,
+				customSectionsSnapshot: this.customSectionsSnapshot.map(section => ({
+					...section
+				}))
 			};
 			if (this.switcher.isChecked()) {
 				const selectedSection = this.getSelectedSection();

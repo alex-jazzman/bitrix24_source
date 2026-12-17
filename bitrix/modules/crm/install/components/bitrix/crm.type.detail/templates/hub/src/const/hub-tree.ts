@@ -37,6 +37,8 @@ export const HUB_TREE_SECTION_BY_RECORD: Record<string, string> = {
 	'sp-days-before-close': HubTreeSectionId.Card,
 	'sp-observers': HubTreeSectionId.Card,
 	'sp-source': HubTreeSectionId.Card,
+	'sp-multifields': HubTreeSectionId.Card,
+	'sp-person': HubTreeSectionId.Card,
 	// Moves out of "Возможности": counters are a column of the item list and of its card.
 	'sp-counters': HubTreeSectionId.Card,
 	// Уезжает из «Связей» (?-04, D-59): sp-client — это скаляр isClientEnabled, то есть поле
@@ -66,18 +68,14 @@ export const HUB_TREE_SECTION_BY_RECORD: Record<string, string> = {
 	'sp-recurring': HubTreeSectionId.Automation,
 };
 
-// Menu of the recomposed tree: five sections in scope plus the two left alone. Order and labels come
-// from the Figma of the wizard, mirrored in template.php — "Связи" come after "Товары и документы"
-// and "Автоматизация" last of the five, which is NOT the order D-26 shipped. "CRM-форма" sits right
-// after the card, where the settings of .default put its menu item. "Связи по порталу" carries its
-// own phrase code so the legacy tree keeps saying "Связи".
+// The PHP-rendered menu mirrors this order; the CRM form precedes access permissions.
 export const HUB_TREE_SECTIONS: HubSectionDescriptor[] = [
 	{ id: HubTreeSectionId.Card, title: 'CRM_TYPE_DETAIL_HUB_SECTION_CARD', hideTitle: true },
-	{ id: HubTreeSectionId.StartCatalog, title: 'CRM_TYPE_DETAIL_HUB_SECTION_START_CATALOG', hideTitle: true },
 	{ id: HubTreeSectionId.Process, title: 'CRM_TYPE_DETAIL_HUB_SECTION_PROCESS', hideTitle: true },
 	{ id: HubTreeSectionId.Relations, title: 'CRM_TYPE_DETAIL_HUB_SECTION_RELATIONS_V2', hideTitle: true },
 	{ id: HubTreeSectionId.Products, title: 'CRM_TYPE_DETAIL_HUB_SECTION_PRODUCTS', hideTitle: true },
 	{ id: HubTreeSectionId.Automation, title: 'CRM_TYPE_DETAIL_HUB_SECTION_AUTOMATION', hideTitle: true },
+	{ id: HubTreeSectionId.StartCatalog, title: 'CRM_TYPE_DETAIL_HUB_SECTION_START_CATALOG', hideTitle: true },
 	{ id: HubTreeSectionId.Permissions, title: 'CRM_TYPE_DETAIL_HUB_SECTION_PERMISSIONS', hideTitle: true },
 ];
 

@@ -40,7 +40,8 @@ export const AiAssistantBotContent = {
 					:placeholder="loc('IM_CONTENT_AIASSISTANT_TEXTAREA_PLACEHOLDER_MSGVER_1')"
 					:withMarket="false"
 					:withEdit="false"
-					:withUploadMenu="false"
+					:withFileUpload="false"
+					:withQuickActions="false"
 					:withSmileSelector="false"
 					:withKeyboardNavigation="withKeyboardNavigation"
 				>

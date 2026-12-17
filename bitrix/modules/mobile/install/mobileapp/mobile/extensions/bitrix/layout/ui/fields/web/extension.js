@@ -17,6 +17,26 @@ jn.define('layout/ui/fields/web', (require, exports, module) => {
 	 */
 	class WebField extends StringFieldClass
 	{
+		constructor(props)
+		{
+			super(props);
+
+			this.state.valueExpanded = false;
+		}
+
+		getReadOnlyTextProps()
+		{
+			// a collapsed address is expanded by the first tap, and only the full one is opened
+			const expandedProps = this.state.valueExpanded ? { maxLettersCount: Infinity, maxNewLineCount: 0 } : {};
+
+			return {
+				testId: `${this.testId}_VALUE`,
+				onClick: this.isDisabled() ? null : this.getContentClickHandler(),
+				onAfterExpand: (expanded) => this.setState({ valueExpanded: expanded }),
+				...expandedProps,
+			};
+		}
+
 		renderLeftIcons()
 		{
 			const { valueType, valueLink } = this.props;

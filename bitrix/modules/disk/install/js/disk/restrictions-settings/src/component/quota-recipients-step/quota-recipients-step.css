@@ -10,9 +10,13 @@
 	gap: var(--ui-space-stack-2xs);
 }
 
-.disk-restrictions-settings-quota-recipients-step__label,
+/* The name of the field reads as a title, the count under it as a note. */
+.disk-restrictions-settings-quota-recipients-step__label {
+	color: var(--ui-color-base-1);
+}
+
 .disk-restrictions-settings-quota-recipients-step__count {
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 }
 
 .disk-restrictions-settings-quota-recipients-step__notice {

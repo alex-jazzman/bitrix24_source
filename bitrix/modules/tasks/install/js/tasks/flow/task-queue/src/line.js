@@ -1,10 +1,12 @@
 import { Tag, Text } from 'main.core';
-import { Member, MemberData } from './member';
+import { Member, type MemberData } from './member';
+
+import './css/line.css';
 
 export type LineData = {
 	serial: number,
-	title: string;
-	url: string;
+	title: string,
+	url: string,
 	createdBy: number,
 	creator: MemberData,
 	responsibleId: number,
@@ -13,18 +15,14 @@ export type LineData = {
 		formatted: string,
 	},
 	canRead: boolean,
-}
-
-import './css/line.css';
+};
 
 export class Line
 {
 	#serial: number;
 	#title: string;
 	#url: string;
-	#createdBy: number;
 	#creator: Member;
-	#responsibleId: number;
 	#responsible: Member;
 	#timeInStatus: string;
 	#canRead: boolean;
@@ -32,9 +30,7 @@ export class Line
 	constructor(lineData: LineData)
 	{
 		this.#serial = parseInt(lineData.serial, 10);
-		this.#createdBy = parseInt(lineData.createdBy, 10);
 		this.#creator = new Member(lineData.creator);
-		this.#responsibleId = parseInt(lineData.responsibleId, 10);
 		this.#responsible = new Member(lineData.responsible);
 		this.#timeInStatus = lineData.timeInStatus.formatted;
 		this.#title = lineData.title;
@@ -44,18 +40,19 @@ export class Line
 
 	render(): HTMLElement
 	{
+		const timeInStatus = Text.encode(this.#timeInStatus);
+
 		return Tag.render`
-			<div class="tasks-flow__task-queue-line-container">
+			<div class="tasks-flow__task-queue-line-container" role="listitem">
 				<div class="tasks-flow__task-queue-line">
-					${this.#getSerialElement()}
+					<span class="tasks-flow__task-queue-line_number">${this.#getSerial()}</span>
 					${this.#getTitleElement()}
-					<div class="tasks-flow__task-queue-line_time" title="${this.#timeInStatus}">${this.#timeInStatus}</div>
+					<span class="tasks-flow__task-queue-line_time" title="${timeInStatus}">${timeInStatus}</span>
 				</div>
-				
 				<div class="tasks-flow__task-queue-line-avatars">
-					<div class="tasks-flow__task-queue-line_avatar">${this.#creator.render()}</div>
-					<div class="ui-icon-set --chevron-right" style="--ui-icon-set__icon-size: 14px; color: #A8ADB4"></div>
-					<div class="tasks-flow__task-queue-line_avatar">${this.#responsible.render()}</div>
+					<div class="tasks-flow__task-queue-line_avatar">${this.#creator.render('TASKS_FLOW_TASK_QUEUE_POPUP_ARIA_CREATOR')}</div>
+					<span class="ui-icon-set --chevron-right tasks-flow__task-queue-line_arrow" aria-hidden="true"></span>
+					<div class="tasks-flow__task-queue-line_avatar">${this.#responsible.render('TASKS_FLOW_TASK_QUEUE_POPUP_ARIA_RESPONSIBLE')}</div>
 				</div>
 			</div>
 		`;
@@ -63,23 +60,14 @@ export class Line
 
 	#getTitleElement(): HTMLElement
 	{
+		const title = Text.encode(this.#title);
+
 		if (this.#canRead)
 		{
-			return Tag.render`
-				<a class="tasks-flow__task-queue-line_title-access" href="${this.#url}">${Text.encode(this.#title)}</a>
-			`;
+			return Tag.render`<a class="tasks-flow__task-queue-line_title-access" href="${Text.encode(this.#url)}">${title}</a>`;
 		}
 
-		return Tag.render`
-			<div class="tasks-flow__task-queue-line_title">${Text.encode(this.#title)}</div>
-		`;
-	}
-
-	#getSerialElement(): HTMLElement
-	{
-		return Tag.render`
-			<div class="tasks-flow__task-queue-line_number">${this.#getSerial()}</div>
-		`;
+		return Tag.render`<span class="tasks-flow__task-queue-line_title">${title}</span>`;
 	}
 
 	#getSerial(): string
@@ -89,6 +77,6 @@ export class Line
 			return `0${this.#serial}`;
 		}
 
-		return this.#serial;
+		return String(this.#serial);
 	}
 }

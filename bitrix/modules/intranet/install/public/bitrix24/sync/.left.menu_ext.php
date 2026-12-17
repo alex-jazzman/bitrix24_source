@@ -47,7 +47,11 @@ if (Loader::includeModule('call'))
 
 		// Checked apart from the condition above: were it folded in, a portal whose call module lags behind
 		// would lose the whole tab instead of the number on it.
-		if (class_exists(SyncMenuCounter::class))
+		if (
+			class_exists(SyncMenuCounter::class)
+			&& method_exists(SyncMenuCounter::class, 'isAvailable')
+			&& SyncMenuCounter::isAvailable()
+		)
 		{
 			$callsItemParams['counter_id'] = SyncMenuCounter::getCounterId();
 			$callsItemParams['counter_num'] = SyncMenuCounter::getCounterValue((int)CurrentUser::get()->getId());

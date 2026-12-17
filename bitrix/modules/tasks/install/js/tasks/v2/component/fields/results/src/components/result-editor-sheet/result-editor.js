@@ -3,6 +3,7 @@ import { Type, Event, Runtime } from 'main.core';
 import { FileStatus } from 'ui.uploader.core';
 import { Notifier } from 'ui.notification-manager';
 
+import { shallowRef } from 'ui.vue3';
 import { mapGetters } from 'ui.vue3.vuex';
 import { type TextEditor } from 'ui.text-editor';
 import { Button as UiButton, ButtonColor, ButtonSize } from 'ui.vue3.components.button';
@@ -89,7 +90,7 @@ export const ResultEditor = {
 		},
 	},
 	emits: ['close', 'resize'],
-	setup(props): { task: TaskModel, fileService: FileService, entityTextEditor: EntityTextEditor }
+	setup(): { task: TaskModel, fileService: FileService, entityTextEditor: EntityTextEditor }
 	{
 		return {
 			ButtonSize,
@@ -97,19 +98,22 @@ export const ResultEditor = {
 			Outline,
 			EntityTypes,
 			EntityTextTypes,
-			fileService: fileService.get(props.resultId, EntityTypes.Result),
-			entityTextEditor: entityTextEditor.get(
-				props.resultId,
-				EntityTextTypes.Result,
-				{
-					content: props.content,
-					blockSpaceInline: 'var(--ui-space-stack-xl)',
-				},
-			),
+			fileService: shallowRef(null),
+			entityTextEditor: shallowRef(null),
 		};
 	},
 	data(): Object
 	{
+		this.fileService = fileService.get(this.resultId, EntityTypes.Result);
+		this.entityTextEditor = entityTextEditor.get(
+			this.resultId,
+			EntityTextTypes.Result,
+			{
+				content: this.content,
+				blockSpaceInline: 'var(--ui-space-stack-xl)',
+			},
+		);
+
 		return {
 			isSaving: false,
 			hasChanges: false,
@@ -359,7 +363,7 @@ export const ResultEditor = {
 			let preparedText = text
 				.replaceAll(/\[p]\n|\[p]\s*\[\/p]|\[\/p]/gi, '')
 			;
-			let previousText: string;
+			let previousText = preparedText;
 			let passes = 0;
 			do
 			{

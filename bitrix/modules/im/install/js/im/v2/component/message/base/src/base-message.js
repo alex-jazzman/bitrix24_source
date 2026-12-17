@@ -137,6 +137,10 @@ export const BaseMessage = {
 				'--is-bulk-actions-mode': this.isBulkActionsMode,
 			};
 		},
+		hasReactions(): boolean
+		{
+			return this.$store.getters['messages/reactions/getTotalCountByMessageId'](this.message.id) > 0;
+		},
 		shouldForceBackground(): boolean
 		{
 			return this.$store.getters['messages/builder/forceBackground'](this.message.id);
@@ -269,9 +273,23 @@ export const BaseMessage = {
 		{
 			return this.$Bitrix.eventEmitter;
 		},
+		/**
+		 * Reactions of a message with a block under the bubble are the list that lies under the quick reaction
+		 * plate. A method, not a computed: $slots is not reactive, and a block may appear later
+		 * (the first reaction under a media).
+		 */
+		hasExternalReactions(): boolean
+		{
+			return Boolean(this.$slots['after-message']) && this.hasReactions;
+		},
 	},
 	template: `
-		<div class="bx-im-message-base__wrap bx-im-message-base__scope" :class="containerClasses" :data-id="message.id" data-testid="im-message-base-root">
+		<div
+			class="bx-im-message-base__wrap bx-im-message-base__scope"
+			:class="[containerClasses, { '--has-external-reactions': hasExternalReactions() }]"
+			:data-id="message.id"
+			data-testid="im-message-base-root"
+		>
 			<div
 				class="bx-im-message-base__container" 
 				@click="onContainerClick"

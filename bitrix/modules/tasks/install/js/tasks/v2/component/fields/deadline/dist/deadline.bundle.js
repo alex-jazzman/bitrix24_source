@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
 this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
-(function (exports, main_core, main_date, main_core_events, ui_vue3, ui_vue3_vuex, ui_a11y, ui_notificationManager, ui_vue3_directives_hint, ui_system_typography_vue, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_core, tasks_v2_const, tasks_v2_component_taskSettingsPopup, tasks_v2_component_elements_settingsLabel, tasks_v2_component_elements_hint, tasks_v2_component_elements_hoverPill, tasks_v2_lib_idUtils, tasks_v2_lib_calendar, tasks_v2_lib_deadlineRules, tasks_v2_lib_analytics, tasks_v2_lib_onboardingBanners, tasks_v2_lib_fieldHighlighter, tasks_v2_lib_heightTransition, tasks_v2_provider_service_taskService, ui_system_chip_vue, ui_vue3_components_popup, ui_datePicker, tasks_v2_lib_timezone, ui_system_input_vue, ui_vue3_components_button, ui_forms, tasks_v2_component_elements_questionMark, tasks_v2_component_elements_duration) {
+(function (exports, main_core, main_date, main_core_events, ui_vue3, ui_vue3_vuex, ui_a11y, ui_notificationManager, ui_vue3_directives_hint, ui_system_typography_vue, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_core, tasks_v2_const, tasks_v2_component_taskSettingsPopup, tasks_v2_component_elements_settingsLabel, tasks_v2_component_elements_hint, tasks_v2_component_elements_hoverPill, tasks_v2_lib_idUtils, tasks_v2_lib_calendar, tasks_v2_lib_deadlineRules, tasks_v2_lib_analytics, tasks_v2_lib_onboardingBanners, tasks_v2_lib_fieldHighlighter, tasks_v2_lib_heightTransition, tasks_v2_provider_service_taskService, ui_system_chip_vue, ui_datePicker, tasks_v2_lib_timezone, ui_system_input_vue, ui_vue3_components_button, ui_vue3_components_popup, ui_forms, tasks_v2_component_elements_questionMark, tasks_v2_component_elements_duration) {
 	'use strict';
 
 	const unitDurations$2 = main_date.DurationFormat.getUnitDurations();
@@ -376,15 +376,46 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	`
 	};
 
+	const BASE_OFFSET_LEFT = -100;
+	function getPopupOffsetLeft(bindRect, coordinates) {
+		return BASE_OFFSET_LEFT + (coordinates?.x ? coordinates.x - bindRect.left : 0);
+	}
+
+	// A popup larger than the viewport is pinned to its start, so the top and left edges stay visible.
+	function clampAxis(position, size, viewportStart, viewportSize) {
+		if (size > viewportSize) {
+			return viewportStart;
+		}
+		return Math.min(Math.max(position, viewportStart), viewportStart + viewportSize - size);
+	}
+	function clampPopupPosition(position, size, viewport) {
+		return {
+			left: clampAxis(position.left, size.width, viewport.left, viewport.width),
+			top: clampAxis(position.top, size.height, viewport.top, viewport.height)
+		};
+	}
+
+	// clientWidth and clientHeight leave out the scrollbars, which would otherwise cover the popup edge
+	function getDocumentViewport() {
+		return {
+			left: window.scrollX,
+			top: window.scrollY,
+			width: document.documentElement.clientWidth,
+			height: document.documentElement.clientHeight
+		};
+	}
+
 	const DUPLICATE_PRESET_PRIORITY_STEP_MS = 1000;
 
 	// The picker's presets column has a hard min-width and does not wrap under the calendar, so below
 	// this width the popup would push the page into horizontal scrolling (WCAG 1.4.10) and gets the
-	// calendar alone. deadline-popup-content.css repeats the breakpoint to shrink --picker-width.
+	// calendar alone.
 	const NARROW_VIEWPORT_QUERY = '(max-width: 480px)';
 
+	// The popup, its focus trap, Esc and closing by an outside click belong to DatePicker in popup mode:
+	// this component only configures it and translates its events into update:deadlineTs and close.
 	// @vue/component
-	const DeadlinePopupContent = {
+	const DeadlinePopup = {
 		inject: {
 			analytics: {},
 			cardType: {},
@@ -396,21 +427,31 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			taskId: {
 				type: [Number, String],
 				required: true
+			},
+			deadlineTs: {
+				type: [Number, null],
+				required: true
+			},
+			bindElement: {
+				type: HTMLElement,
+				required: true
+			},
+			coordinates: {
+				type: Object,
+				default: null
 			}
 		},
-		emits: ['update', 'close'],
+		emits: ['update:deadlineTs', 'close'],
 		setup() {
 			const viewportMediaQuery = window.matchMedia(NARROW_VIEWPORT_QUERY);
 			return {
 				today: new Date(),
 				viewportMediaQuery,
 				isNarrowViewport: ui_vue3.ref(viewportMediaQuery.matches),
-				/** @type DatePicker */
+				/** @type ?DatePicker */
 				datePicker: null,
-				/** @type ?HTMLElement */
-				describedDialog: null,
-				dateTs: null,
-				hour: null
+				hour: null,
+				isClosing: false
 			};
 		},
 		computed: {
@@ -485,16 +526,13 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				return this.loc('TASKS_V2_DEADLINE_CAN_MAX_CHANGE_DATE_HINT', {
 					'#DATE#': date
 				});
-			},
-			limitReasonId() {
-				return `tasks-deadline-limit-reason-${this.taskId}`;
 			}
 		},
 		watch: {
 			maxDeadlineDate(maxDeadlineDate, previousDate) {
 				// the computed builds a new Date on every evaluation, so without this comparison any task
 				// update would re-render the calendar with the very same limit
-				if (maxDeadlineDate?.getTime() === previousDate?.getTime()) {
+				if (this.datePicker === null || maxDeadlineDate?.getTime() === previousDate?.getTime()) {
 					return;
 				}
 				const wasFocused = this.datePicker.isFocused();
@@ -503,32 +541,24 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				// recalculated by setPresets alone
 				this.syncPickerPresets(wasFocused);
 			},
-			limitHintText: {
-				// post-flush: the dialog may only point at the reason once Vue has put it in the tree
-				flush: 'post',
-				handler() {
-					this.syncLimitDescription();
-				}
+			limitHintText(limitHintText) {
+				this.datePicker?.setMaxDateHint(limitHintText || null);
 			}
 		},
 		created() {
-			this.datePicker = this.createDatePicker();
-			this.viewportMediaQuery.addEventListener('change', this.handleViewportChange);
 			const date = new Date(this.task.deadlineTs + tasks_v2_lib_timezone.timezone.getOffset(this.task.deadlineTs));
-			this.dateTs = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 			this.hour = date.getHours();
+			this.datePicker = this.createDatePicker();
+			main_core.Event.bind(this.viewportMediaQuery, 'change', this.handleViewportChange);
 		},
 		mounted() {
-			this.datePicker.setTargetNode(this.$refs.picker);
 			this.datePicker.show();
-			this.syncLimitDescription();
 		},
 		beforeUnmount() {
-			// the dialog can outlive this content: main.popup keeps its container, so the link has to be
-			// taken back while $el is still in the tree
-			this.syncLimitDescription(false);
-			this.viewportMediaQuery.removeEventListener('change', this.handleViewportChange);
+			this.isClosing = true;
+			main_core.Event.unbind(this.viewportMediaQuery, 'change', this.handleViewportChange);
 			this.datePicker.destroy();
+			this.datePicker = null;
 		},
 		methods: {
 			resolveDeadlineDate(date) {
@@ -538,8 +568,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				return presetIndex === -1 ? date : this.presets[presetIndex].value;
 			},
 			handleViewportChange(event) {
+				if (this.datePicker === null) {
+					return;
+				}
 				this.isNarrowViewport = event.matches;
 				this.syncPickerPresets();
+				this.datePicker.adjustPosition();
 			},
 			syncPickerPresets(wasFocused = this.datePicker.isFocused()) {
 				this.datePicker.setPresets(this.pickerPresets);
@@ -547,19 +581,43 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					this.datePicker.focus();
 				}
 			},
-			// not annotated DatePickerOptions: that type requires targetNode, which an inline picker only
-			// gets in mounted(), and selectionMode, which stays at the picker's own default
+			handleBeforeAdjustPosition(event) {
+				const popupContainer = event.getTarget().getPopupContainer();
+				const position = clampPopupPosition({
+					left: event.left,
+					top: event.top
+				}, {
+					width: popupContainer.offsetWidth,
+					height: popupContainer.offsetHeight
+				}, getDocumentViewport());
+
+				// main.popup writes the position it reads back from the event
+				Object.assign(event, position);
+			},
+			// not annotated DatePickerOptions: selectionMode stays at the picker's own default
 			createDatePickerOptions() {
 				const offset = tasks_v2_lib_timezone.timezone.getOffset(this.task.deadlineTs);
 				return {
+					targetNode: this.bindElement,
 					selectedDates: this.task.deadlineTs ? [this.task.deadlineTs + offset] : null,
 					defaultTime: tasks_v2_lib_calendar.calendar.dayEndTime,
-					inline: true,
 					enableTime: true,
+					// the picker would otherwise hide itself before the selection handlers below decide on closing
+					hideOnSelect: false,
 					maxDate: this.maxDeadlineDate,
+					maxDateHint: this.limitHintText || null,
 					// the limit forbids selection, not browsing: months past it stay reachable
 					restrictNavigation: false,
 					presets: this.pickerPresets,
+					popupOptions: {
+						id: `tasks-field-deadline-popup-${this.taskId}`,
+						ariaLabel: this.loc('TASKS_V2_DEADLINE_ARIA_LABEL'),
+						offsetLeft: getPopupOffsetLeft(this.bindElement.getBoundingClientRect(), this.coordinates),
+						targetContainer: document.body,
+						events: {
+							onBeforeAdjustPosition: this.handleBeforeAdjustPosition
+						}
+					},
 					events: {
 						[ui_datePicker.DatePickerEvent.SELECT]: event => {
 							const {
@@ -567,63 +625,52 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 							} = event.getData();
 							const deadlineDate = this.resolveDeadlineDate(date);
 							const dateTs = tasks_v2_lib_calendar.calendar.createDateFromUtc(deadlineDate).getTime();
-							this.$emit('update', dateTs - tasks_v2_lib_timezone.timezone.getOffset(dateTs));
+							this.$emit('update:deadlineTs', dateTs - tasks_v2_lib_timezone.timezone.getOffset(dateTs));
 						},
 						[ui_datePicker.DatePickerEvent.PRESET_SELECT]: () => {
 							this.sendAnalytics(tasks_v2_const.Analytics.Element.DeadlinePreset);
-							this.close();
+							this.requestClose();
 						}
 					}
 				};
 			},
+			// the day and time subscriptions come after the constructor, so the picker's own selection
+			// handlers run first and SELECT has already reported the picked date
 			createDatePicker() {
 				const picker = new ui_datePicker.DatePicker(this.createDatePickerOptions());
-				picker.getPicker('day').subscribe('onSelect', event => {
-					const {
-						year,
-						month,
-						day
-					} = event.getData();
-					const dateTs = new Date(year, month, day).getTime();
-					this.close();
-					this.sendAnalytics(tasks_v2_const.Analytics.Element.Calendar);
-					this.dateTs = dateTs;
-				});
-				picker.getPicker('time').subscribe('onSelect', event => {
-					const {
-						hour,
-						minute
-					} = event.getData();
-					if (Number.isInteger(minute) || hour === this.hour) {
-						this.close();
-					}
-					this.hour = hour;
-				});
+				picker.subscribe('onHide', this.requestClose);
+				picker.getPicker('day').subscribe('onSelect', this.handleDaySelect);
+				picker.getPicker('time').subscribe('onSelect', this.handleTimeSelect);
 				return picker;
 			},
-			// main.popup reads ariaDescribedBy once, while building the dialog — that happens before this
-			// content mounts, so the link to the reason is written on the live dialog instead
-			syncLimitDescription(isDescribed = Boolean(this.limitHintText)) {
-				// the dialog is remembered while the content is still in the tree: by the time the link is
-				// taken back the root can already be detached, and $el would no longer reach the dialog
-				//
-				// no dialog at all means the content was mounted outside main.popup: the reason itself
-				// stays visible, only the programmatic link to it is lost
-				const dialog = this.$el?.closest('[role="dialog"]') ?? this.describedDialog;
-				if (!dialog) {
+			handleDaySelect() {
+				this.sendAnalytics(tasks_v2_const.Analytics.Element.Calendar);
+				this.requestClose();
+			},
+			handleTimeSelect(event) {
+				const {
+					hour,
+					minute
+				} = event.getData();
+				if (Number.isInteger(minute) || hour === this.hour) {
+					this.requestClose();
+				}
+				this.hour = hour;
+			},
+			// A selection hides the popup, and hiding reports onHide back here, so the flag lets a single
+			// close through. The close is deferred: a consumer unmounting on it destroys the picker, which
+			// must not happen while the picker is still inside its own event handler.
+			requestClose() {
+				if (this.isClosing) {
 					return;
 				}
-				this.describedDialog = isDescribed ? dialog : null;
-
-				// the dialog may be described by something else, so only our own id is added and removed
-				const describedBy = (dialog.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(id => id !== '' && id !== this.limitReasonId);
-				if (isDescribed) {
-					describedBy.push(this.limitReasonId);
-				}
-				main_core.Dom.attr(dialog, 'aria-describedby', describedBy.length > 0 ? describedBy.join(' ') : null);
-			},
-			close() {
-				this.$emit('close');
+				this.isClosing = true;
+				this.datePicker.hide();
+				queueMicrotask(() => {
+					if (this.datePicker !== null) {
+						this.$emit('close');
+					}
+				});
 			},
 			sendAnalytics(element) {
 				tasks_v2_lib_analytics.analytics.sendDeadlineSet(this.analytics, {
@@ -636,85 +683,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				});
 			}
 		},
-		template: `
-		<div class="tasks-field-deadline-popup" data-testid="tasks-deadline-popup">
-			<div class="tasks-field-deadline-picker-container">
-				<div
-					class="tasks-field-deadline-picker"
-					ref="picker"
-					data-testid="tasks-deadline-date-picker"
-				/>
-			</div>
-			<div
-				v-if="limitHintText"
-				:id="limitReasonId"
-				class="tasks-field-deadline-limit-reason"
-				role="note"
-				data-testid="tasks-deadline-limit-reason"
-			>
-				{{ limitHintText }}
-			</div>
-			<div v-if="false" class="tasks-field-deadline-settings">
-			</div>
-		</div>
-	`
-	};
-
-	// @vue/component
-	const DeadlinePopup = {
-		components: {
-			Popup: ui_vue3_components_popup.Popup,
-			DeadlinePopupContent
-		},
-		props: {
-			taskId: {
-				type: [Number, String],
-				required: true
-			},
-			deadlineTs: {
-				type: [Number, null],
-				required: true
-			},
-			bindElement: {
-				type: HTMLElement,
-				required: true
-			},
-			coordinates: {
-				type: Object,
-				default: null
-			}
-		},
-		emits: ['update:deadlineTs', 'close'],
-		computed: {
-			options() {
-				const baseOptions = {
-					id: `tasks-field-deadline-popup-${this.taskId}`,
-					bindElement: this.bindElement,
-					padding: 24,
-					offsetTop: 5,
-					offsetLeft: -100,
-					targetContainer: document.body,
-					focusTrap: true,
-					closeByEsc: true,
-					ariaLabel: this.loc('TASKS_V2_DEADLINE_ARIA_LABEL')
-				};
-				if (this.coordinates?.x) {
-					const bindElementRect = this.bindElement.getBoundingClientRect();
-					baseOptions.offsetLeft += this.coordinates.x - bindElementRect.left;
-				}
-				return baseOptions;
-			}
-		},
-		methods: {
-			handleUpdate(dateTs) {
-				this.$emit('update:deadlineTs', dateTs);
-			}
-		},
-		template: `
-		<Popup :options @close="$emit('close')">
-			<DeadlinePopupContent :taskId @update="handleUpdate" @close="$emit('close')"/>
-		</Popup>
-	`
+		render: () => null
 	};
 
 	// @vue/component
@@ -1698,6 +1667,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				this.selectedPreset = getPresets(this.hasRepeatRule).find(preset => this.taskDeadline === getPresetDuration(preset, dayDuration)) ?? null;
 			},
 			showError(error) {
+				if (!error?.message) {
+					return;
+				}
 				ui_notificationManager.Notifier.notifyViaBrowserProvider({
 					id: 'task-notify-deadline-update-error',
 					text: error?.message
@@ -1835,5 +1807,5 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	exports.DeadlinePopup = DeadlinePopup;
 	exports.deadlineMeta = deadlineMeta;
 
-})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX, BX.Main, BX.Event, BX.Vue3, BX.Vue3.Vuex, BX.UI.Accessibility, BX.UI.NotificationManager, BX.Vue3.Directives, BX.UI.System.Typography.Vue, BX.UI.IconSet, window, BX.Tasks.V2, BX.Tasks.V2.Const, BX.Tasks.V2.Component, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.UI.System.Chip.Vue, BX.UI.Vue3.Components, BX.UI.DatePicker, BX.Tasks.V2.Lib, BX.UI.System.Input.Vue, BX.Vue3.Components, BX, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements);
+})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX, BX.Main, BX.Event, BX.Vue3, BX.Vue3.Vuex, BX.UI.Accessibility, BX.UI.NotificationManager, BX.Vue3.Directives, BX.UI.System.Typography.Vue, BX.UI.IconSet, window, BX.Tasks.V2, BX.Tasks.V2.Const, BX.Tasks.V2.Component, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.UI.System.Chip.Vue, BX.UI.DatePicker, BX.Tasks.V2.Lib, BX.UI.System.Input.Vue, BX.Vue3.Components, BX.UI.Vue3.Components, BX, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements);
 //# sourceMappingURL=deadline.bundle.js.map

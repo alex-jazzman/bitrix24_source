@@ -3,9 +3,9 @@ import { Text, Type } from 'main.core';
 import { AttachmentsView, type AttachmentsViewValue } from '../../const';
 
 /**
- * What the cell of the subject knows about the files of one message. `count` is `null` while the
- * summary has not arrived - a different thing from a summary that came back with nothing live in
- * it, which is `0`.
+ * What the cell of the subject knows about the files of one message. `count` is `null` when the row
+ * carries no summary - the files of the message are not fetched yet - and `0` when the summary came
+ * back with nothing live in it.
  */
 export type AttachmentsFacts = {
 	count: number | null,
@@ -23,12 +23,11 @@ export type AttachmentsDecision = {
 
 const Nothing: AttachmentsDecision = { kind: AttachmentsView.None, restCount: 0 };
 const Paperclip: AttachmentsDecision = { kind: AttachmentsView.Paperclip, restCount: 0 };
-const Loading: AttachmentsDecision = { kind: AttachmentsView.Loading, restCount: 0 };
 
 /**
- * Which of the four the cell of the subject shows. A summary that names a count but no file lands
- * on the paperclip: there is nothing to build a chip from, and the message still says it carries
- * files.
+ * Which of the three the cell of the subject shows. A message with files and no chip to build lands
+ * on the paperclip, whether the summary named a count but no file or the row came without a summary:
+ * the grid never asks for one later, so a placeholder would wait forever.
  */
 export function resolveAttachments(facts: AttachmentsFacts): AttachmentsDecision
 {
@@ -45,12 +44,7 @@ export function resolveAttachments(facts: AttachmentsFacts): AttachmentsDecision
 		};
 	}
 
-	if (!facts.hasAttachments)
-	{
-		return Nothing;
-	}
-
-	return facts.count === null ? Loading : Paperclip;
+	return facts.hasAttachments ? Paperclip : Nothing;
 }
 
 /** The viewer names nothing but data attributes, and only those are allowed onto a node. */

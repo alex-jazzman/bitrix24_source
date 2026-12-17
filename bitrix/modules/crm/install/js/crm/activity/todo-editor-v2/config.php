@@ -39,6 +39,7 @@ return [
 		'crm.field.color-selector',
 		'crm.field.ping-selector',
 		'crm.timeline.tools',
+		'crm_common',
 		'location.core',
 		'location.widget',
 		'main.core',

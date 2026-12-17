@@ -17,6 +17,11 @@ use Bitrix\Main\Web\Uri;
 if (!CModule::IncludeModule('crm'))
 	return;
 
+if (\Bitrix\Crm\Component\DisableHelpers\OldInvoiceAccess::shouldCloseUi())
+{
+	return;
+}
+
 \Bitrix\Crm\Service\Container::getInstance()->getLocalization()->loadMessages();
 
 $userPermissionsService = \Bitrix\Crm\Service\Container::getInstance()->getUserPermissions();
@@ -263,7 +268,10 @@ if ($arParams['TYPE'] == 'show' && !empty($arParams['ELEMENT_ID']) && $arParams[
 {
 	\CJSCore::init(["sidepanel", "documentpreview"]);
 
-	if(\Bitrix\Crm\Integration\DocumentGeneratorManager::getInstance()->isDocumentButtonAvailable())
+	if(\Bitrix\Crm\Integration\DocumentGeneratorManager::getInstance()->isDocumentButtonAvailableFor(
+		\Bitrix\Crm\Integration\DocumentGenerator\DataProvider\Invoice::class,
+		$arParams['ELEMENT_ID'],
+	))
 	{
 		$arResult['BUTTONS'][] = [
 			'CODE' => 'document',

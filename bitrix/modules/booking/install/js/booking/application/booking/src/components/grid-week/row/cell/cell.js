@@ -2,17 +2,18 @@ import { mapGetters } from 'ui.vue3.vuex';
 import { Event } from 'main.core';
 
 import { BusySlot as BusySlotType, DateFormat, DraggedElementKind, Model } from 'booking.const';
-import { cellService } from 'booking.lib.cell';
+import { generateCellId } from 'booking.lib.cell';
 import { SlotRanges } from 'booking.lib.slot-ranges';
 import { Duration } from 'booking.lib.duration';
 import { gridTokens, GridTokenKey } from 'booking.lib.grid';
+import { resourceUnavailability } from 'booking.lib.resource-unavailability';
 
 import { type ResourceModel } from 'booking.model.resources';
 import { type Cell, type HoveredPlacementSlot } from 'booking.model.interface';
 
 import { type OpenDayColumnPopupParams } from '../../types';
-import { weekCellService } from '../../lib/cell';
-import { cellStatsService } from '../../lib/cell-stats';
+import { weekCellPolicy } from '../../lib/cell-policy';
+import { cellStatsCalculator } from '../../lib/cell-stats';
 import { CellStatsOverlay } from './cell-stats-overlay/cell-stats-overlay';
 
 import './cell.css';
@@ -53,6 +54,7 @@ export const WeekGridCell = {
 			resizedBookingId: `${Model.Interface}/resizedBookingId`,
 			draggedDataTransfer: `${Model.Interface}/draggedDataTransfer`,
 			overbookingMap: `${Model.Bookings}/overbookingMap`,
+			isOverbookingAllowed: `${Model.Resources}/isOverbookingAllowed`,
 			draggedBookingId: `${Model.Interface}/draggedBookingId`,
 			timezone: `${Model.Interface}/timezone`,
 			disabledBusySlots: `${Model.Interface}/disabledBusySlots`,
@@ -67,7 +69,7 @@ export const WeekGridCell = {
 		},
 		id(): string
 		{
-			return cellService.generateId(this.resourceId, this.dayStartTs, this.dayEndTs);
+			return generateCellId(this.resourceId, this.dayStartTs, this.dayEndTs);
 		},
 		dayEndTs(): number
 		{
@@ -102,7 +104,7 @@ export const WeekGridCell = {
 		},
 		isCreationAvailable(): boolean
 		{
-			return weekCellService.isCreationAvailableForSlotSize(this.slotSize);
+			return weekCellPolicy.isCreationAvailableForSlotSize(this.slotSize);
 		},
 		slotSize(): number
 		{
@@ -115,6 +117,10 @@ export const WeekGridCell = {
 		hoveredTs(): number
 		{
 			return this.dayStartTs + this.hoveredHour * Duration.getUnitDurations().H;
+		},
+		resourceOverbookingAllowed(): boolean
+		{
+			return this.isOverbookingAllowed(this.resourceId);
 		},
 		colliding(): { fromTs: number, toTs: number }[]
 		{
@@ -222,6 +228,20 @@ export const WeekGridCell = {
 				bindElement: this.$refs.cellContainer,
 			});
 		},
+		isUnavailableTime(): boolean
+		{
+			if (!this.resource)
+			{
+				return false;
+			}
+
+			// Without creation the cell stands for the whole day, so the hovered hour says nothing about it.
+			const [fromTs, toTs] = this.isCreationAvailable
+				? [this.hoveredTs, this.hoveredTs + this.slotDuration]
+				: [this.dayStartTs, this.dayEndTs];
+
+			return resourceUnavailability.hits(fromTs, toTs, this.resource, Date.now());
+		},
 		syncHoveredCell(): void
 		{
 			if (this.isBookingDragged)
@@ -229,10 +249,17 @@ export const WeekGridCell = {
 				return;
 			}
 
+			if (this.isUnavailableTime())
+			{
+				void this.$store.dispatch(`${Model.Interface}/setHoveredPlacementSlot`, null);
+
+				return;
+			}
+
 			if (!this.isCreationAvailable)
 			{
 				const hoveredCell = {
-					id: cellService.generateId(this.resourceId, this.dayStartTs, this.dayEndTs),
+					id: generateCellId(this.resourceId, this.dayStartTs, this.dayEndTs),
 					fromTs: this.dayStartTs,
 					toTs: this.dayEndTs,
 					resourceId: this.resourceId,
@@ -252,7 +279,7 @@ export const WeekGridCell = {
 			}
 
 			void this.$store.dispatch(`${Model.Interface}/setHoveredPlacementSlot`, {
-				id: cellService.generateId(this.resourceId, this.createdFromTs, this.createdToTs),
+				id: generateCellId(this.resourceId, this.createdFromTs, this.createdToTs),
 				fromTs: this.createdFromTs,
 				toTs: this.createdToTs,
 				resourceId: this.resourceId,
@@ -268,7 +295,7 @@ export const WeekGridCell = {
 					return;
 				}
 
-				const stats = cellStatsService.calculate(cell);
+				const stats = cellStatsCalculator.calculate(cell);
 				void this.$store.dispatch(`${Model.Interface}/setHoveredPlacementSlotStats`, stats);
 
 				this.cellStatsTimeoutId = null;
@@ -332,6 +359,11 @@ export const WeekGridCell = {
 			if (booking.id === this.draggedBookingId)
 			{
 				return true;
+			}
+
+			if (!this.resourceOverbookingAllowed)
+			{
+				return false;
 			}
 
 			const overbooking = this.overbookingMap.get(booking.id);

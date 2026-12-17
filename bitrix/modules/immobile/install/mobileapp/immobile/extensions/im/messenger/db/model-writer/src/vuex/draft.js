@@ -47,7 +47,14 @@ jn.define('im/messenger/db/model-writer/src/vuex/draft', (require, exports, modu
 
 			if (Type.isNumber(dialogId) || Type.isStringFilled(dialogId))
 			{
-				this.repository.draft.deleteById(dialogId);
+				if (mutation.payload.actionName === 'setFromLocalDatabase')
+				{
+					this.repository.draft.deleteLegacyEditById(dialogId);
+				}
+				else
+				{
+					this.repository.draft.deleteById(dialogId);
+				}
 			}
 		}
 	}

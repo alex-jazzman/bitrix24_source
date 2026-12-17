@@ -27,6 +27,7 @@ jn.define('im/messenger/lib/element/dialog/message/block/handler', (require, exp
 			this.messageBuilderButtonTap = this.messageBuilderButtonTap.bind(this);
 			this.bbcodeSourceTap = this.bbcodeSourceTap.bind(this);
 			this.blockSourceTap = this.blockSourceTap.bind(this);
+			this.builderMapTap = this.builderMapTap.bind(this);
 		}
 
 		/**
@@ -38,6 +39,7 @@ jn.define('im/messenger/lib/element/dialog/message/block/handler', (require, exp
 				.on(EventType.dialog.messageBuilderButtonTap, this.messageBuilderButtonTap)
 				.on(EventType.dialog.bbcodeSourceTap, this.bbcodeSourceTap)
 				.on(EventType.dialog.builderSourceTap, this.blockSourceTap)
+				.on(EventType.dialog.builderMapTap, this.builderMapTap)
 			;
 		}
 
@@ -50,6 +52,7 @@ jn.define('im/messenger/lib/element/dialog/message/block/handler', (require, exp
 				.off(EventType.dialog.messageBuilderButtonTap, this.messageBuilderButtonTap)
 				.off(EventType.dialog.bbcodeSourceTap, this.bbcodeSourceTap)
 				.off(EventType.dialog.builderSourceTap, this.blockSourceTap)
+				.off(EventType.dialog.builderMapTap, this.builderMapTap)
 			;
 		}
 
@@ -223,6 +226,67 @@ jn.define('im/messenger/lib/element/dialog/message/block/handler', (require, exp
 			SourceViewer.show(sources).catch((error) => {
 				logger.error('blockSourceTap error', error);
 			});
+		}
+
+		/**
+		 * @param {number|string} messageId
+		 * @param {string} blockId
+		 * @return {void}
+		 */
+		builderMapTap(messageId, blockId)
+		{
+			logger.log(`${this.constructor.name}.builderMapTap:`, messageId, blockId);
+
+			const message = this.getMessageModel(messageId);
+			if (!message.id)
+			{
+				logger.warn('builderMapTap: message not found', messageId);
+
+				return;
+			}
+
+			const element = this.#findMapElement(message, blockId);
+			if (!element)
+			{
+				logger.warn('builderMapTap: map element not found', messageId, blockId);
+
+				return;
+			}
+
+			const { action } = element;
+			if (action?.type !== BlockButtonType.linkButton || typeof action.url !== 'string' || action.url === '')
+			{
+				logger.log('builderMapTap: map element has no openable action', messageId, blockId);
+
+				return;
+			}
+
+			try
+			{
+				inAppUrl.open(action.url, { messageId, blockId });
+			}
+			catch (error)
+			{
+				logger.warn('builderMapTap: action url is not opened', error);
+			}
+		}
+
+		/**
+		 * @param {MessagesModelState} message
+		 * @param {string} blockId
+		 * @return {MapBlockElementType|null}
+		 */
+		#findMapElement(message, blockId)
+		{
+			if (!blockId)
+			{
+				return null;
+			}
+
+			const elements = Array.isArray(message.block?.elements) ? message.block.elements : [];
+			const element = elements.find((item) => String(item.id) === String(blockId));
+
+			return element?.type === BlockElementType.map ? element : null;
 		}
 
 		/**

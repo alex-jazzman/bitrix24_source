@@ -10297,6 +10297,7 @@ if(typeof(BX.CrmEntityFieldSynchronizationEditor) === "undefined")
 			this._config = this.getSetting("config", {});
 			this._fieldNames = this.getSetting("fieldNames", []);
 			this._closingNotifier = BX.CrmNotifier.create(this);
+			this._isClosingNotified = true;
 		},
 		getSetting: function (name, defaultval)
 		{
@@ -10370,6 +10371,7 @@ if(typeof(BX.CrmEntityFieldSynchronizationEditor) === "undefined")
 			);
 
 			BX.CrmEntityFieldSynchronizationEditor.windows[id] = this._popup;
+			this._isClosingNotified = false;
 			this._popup.show();
 		},
 		close: function()
@@ -10540,15 +10542,26 @@ if(typeof(BX.CrmEntityFieldSynchronizationEditor) === "undefined")
 			this._fieldWrapper.classList.toggle("crm-p-s-f-block-open");
 			this._resizer.run();
 		},
+		// Esc and the close icon close the popup too: every closing ends the wait of the listeners, once a show
+		notifyClosing: function(isCanceled)
+		{
+			if (this._isClosingNotified)
+			{
+				return;
+			}
+
+			this._isClosingNotified = true;
+			this._closingNotifier.notify([{ isCanceled: isCanceled }]);
+		},
 		onContinueBtnClick: function()
 		{
 			this.saveConfig();
-			this._closingNotifier.notify([{ isCanceled: false }]);
+			this.notifyClosing(false);
 			this.close();
 		},
 		onCancelBtnClick: function()
 		{
-			this._closingNotifier.notify([{ isCanceled: true }]);
+			this.notifyClosing(true);
 			this.close();
 		},
 		onPopupShow: function()
@@ -10556,6 +10569,7 @@ if(typeof(BX.CrmEntityFieldSynchronizationEditor) === "undefined")
 		},
 		onPopupClose: function()
 		{
+			this.notifyClosing(true);
 			if(this._popup)
 			{
 				this._contentWrapper = null;
@@ -10569,6 +10583,7 @@ if(typeof(BX.CrmEntityFieldSynchronizationEditor) === "undefined")
 				return;
 			}
 
+			this.notifyClosing(true);
 			this._fieldWrapper = null;
 			this._foldButton = null;
 			this._contentWrapper = null;
@@ -14380,6 +14395,9 @@ if(typeof BX.Crm.EntityEvent === "undefined")
 {
 	BX.Crm.EntityEvent = {
 		handlers: new Map(),
+		updateSources: {
+			activity: 'activity'
+		},
 		names: {
 			create: "onCrmEntityCreate",
 			update: "onCrmEntityUpdate",
@@ -14412,6 +14430,17 @@ if(typeof BX.Crm.EntityEvent === "undefined")
 			if(BX.type.isPlainObject(additionalParams))
 			{
 				params = BX.mergeEx(params, additionalParams);
+			}
+
+			if(eventName === this.names.update)
+			{
+				const slider = BX.SidePanel?.Instance?.getSliderByWindow?.(window);
+				if (slider && !params.sliderUrl)
+				{
+					params.sliderUrl = slider.getUrl();
+				}
+
+				params.notificationId = BX.util.getRandomString(32);
 			}
 
 			BX.localStorage.set(eventName, params, 10);

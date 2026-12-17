@@ -38,7 +38,7 @@
 	left: 0;
 	z-index: 900;
 	padding: 10px 0 10px 0;
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 	text-align: center;
 }
 
@@ -46,7 +46,7 @@
 	padding: 5px 30px 5px 10px;
 	/*height: 38px;*/
 	width: 100%;
-	border: 1px solid #caced7;
+	border: 1px solid var(--ui-color-raw-border-ccd, #caced7);
 	border-radius: 0;
 	font: 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	-webkit-box-sizing: border-box;

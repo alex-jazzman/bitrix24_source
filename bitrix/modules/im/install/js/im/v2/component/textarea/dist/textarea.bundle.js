@@ -2,10 +2,10 @@
 this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
-(function (exports, main_core, main_core_events, ui_iconSet_api_vue, ui_iconSet_outline, ui_uploader_core, ui_vue3, im_v2_application_core, im_v2_component_elements_iconButton, im_v2_const, im_v2_lib_analytics, im_v2_lib_confirm, im_v2_lib_copilot, im_v2_lib_draft, im_v2_lib_escManager, im_v2_lib_feature, im_v2_lib_hotkey, im_v2_lib_inputAction, im_v2_lib_localStorage, im_v2_lib_logger, im_v2_lib_market, im_v2_lib_message, im_v2_lib_notifier, im_v2_lib_parser, im_v2_lib_scheduledMessage, im_v2_lib_permission, im_v2_lib_soundNotification, im_v2_lib_textarea, im_v2_lib_uploading, im_v2_lib_utils, im_v2_lib_voiceRecorder, im_v2_provider_service_message, im_v2_provider_service_sending, im_v2_provider_service_uploading, im_v2_lib_rest, im_v2_lib_desktopApi, im_v2_css_classes, im_v2_component_elements_autoDelete, im_v2_provider_service_chat, im_v2_lib_autoDelete, main_popup, ui_a11y, ui_system_chip_vue, im_v2_component_elements_popup, im_v2_lib_a11y, im_v2_lib_emojiSearch, im_v2_lib_smileManager, im_v2_lib_sticker, im_v2_component_sticker, im_v2_provider_service_sticker, im_v2_component_elements_loader, main_polyfill_intersectionobserver, im_v2_lib_menu, im_v2_lib_directives, im_v2_lib_quote, ui_system_input_vue, im_v2_lib_channel, im_v2_lib_search, im_v2_lib_collab, im_v2_lib_user, im_v2_component_elements_scrollWithGradient, im_v2_component_elements_avatar, im_v2_component_elements_chatTitle, im_v2_lib_textHighlighter, ui_iconSet_api_core, im_v2_lib_access, im_v2_provider_service_collabInvitation, im_public, ui_vue3_components_richLoc, im_v2_component_elements_scheduledMessagePicker, im_v2_provider_service_scheduledMessage, im_v2_component_elements_sendButton, ui_system_typography_vue, ui_vue3_components_button, im_v2_lib_promo, im_v2_provider_service_command, im_v2_component_elements_button, calendar_sharing_interface, vote_application, im_v2_component_elements_menu, im_v2_lib_entityCreator, file_dialog, disk_diskPicker, ui_vue3_vuex, im_v2_component_elements_airPopup, main_core_zIndexManager, ui_system_checkbox, ui_system_illustration_vue, im_v2_component_elements_mediaGallery, ui_system_tooltip_vue, im_v2_component_elements_progressbar, ui_icons, ui_iconSet_solid, im_v2_lib_call) {
+(function (exports, main_core, main_core_events, ui_iconSet_api_vue, ui_iconSet_outline, ui_uploader_core, ui_vue3, im_v2_application_core, im_v2_component_elements_iconButton, im_v2_const, im_v2_lib_analytics, im_v2_lib_confirm, im_v2_lib_copilot, im_v2_lib_draft, im_v2_lib_escManager, im_v2_lib_feature, im_v2_lib_hotkey, im_v2_lib_inputAction, im_v2_lib_localStorage, im_v2_lib_logger, im_v2_lib_market, im_v2_lib_message, im_v2_lib_notifier, im_v2_lib_parser, im_v2_lib_scheduledMessage, im_v2_lib_permission, im_v2_lib_soundNotification, im_v2_lib_textarea, im_v2_lib_uploading, im_v2_lib_utils, im_v2_lib_voiceRecorder, im_v2_provider_service_message, im_v2_provider_service_sending, im_v2_provider_service_uploading, im_v2_lib_rest, im_v2_lib_desktopApi, im_v2_css_classes, im_v2_component_elements_autoDelete, im_v2_provider_service_chat, im_v2_lib_autoDelete, main_popup, ui_a11y, ui_iconSet_api_core, ui_vue3_components_button, ui_system_typography_vue, im_v2_component_elements_popup, im_v2_lib_promo, ui_system_chip_vue, im_v2_lib_a11y, im_v2_lib_emojiSearch, im_v2_lib_smileManager, im_v2_lib_sticker, im_v2_component_sticker, im_v2_provider_service_sticker, im_v2_component_elements_loader, main_polyfill_intersectionobserver, im_v2_lib_menu, im_v2_lib_directives, im_v2_lib_quote, ui_system_input_vue, im_v2_lib_channel, im_v2_lib_search, im_v2_lib_collab, im_v2_lib_user, im_v2_component_elements_scrollWithGradient, im_v2_component_elements_avatar, im_v2_component_elements_chatTitle, im_v2_lib_textHighlighter, im_v2_lib_access, im_v2_provider_service_collabInvitation, im_public, ui_vue3_components_richLoc, ui_iconSet_solid, calendar_sharing_interface, vote_application, im_v2_lib_entityCreator, im_v2_component_elements_scheduledMessagePicker, im_v2_provider_service_scheduledMessage, im_v2_component_elements_sendButton, im_v2_provider_service_command, im_v2_component_elements_button, im_v2_component_elements_menu, file_dialog, disk_diskPicker, ui_vue3_vuex, im_v2_component_elements_airPopup, main_core_zIndexManager, ui_system_checkbox, ui_system_illustration_vue, im_v2_component_elements_mediaGallery, ui_system_tooltip_vue, im_v2_component_elements_progressbar, ui_icons, im_v2_lib_call) {
 	'use strict';
 
-	const EVENT_NAMESPACE$1 = 'BX.Messenger.v2.Textarea.FormatToolbarManager';
+	const EVENT_NAMESPACE$2 = 'BX.Messenger.v2.Textarea.FormatToolbarManager';
 	const FORMAT_TOOLBAR_DELAY = 0;
 	class FormatToolbarManager extends main_core_events.EventEmitter {
 		#timer = null;
@@ -15,7 +15,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		};
 		constructor() {
 			super();
-			this.setEventNamespace(EVENT_NAMESPACE$1);
+			this.setEventNamespace(EVENT_NAMESPACE$2);
 		}
 		handleTextSelect(event, textarea) {
 			this.#clearTimer();
@@ -772,7 +772,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		result: 'result',
 		start: 'start'
 	};
-	const EVENT_NAMESPACE = 'BX.Messenger.v2.CopilotAudioManager';
+	const EVENT_NAMESPACE$1 = 'BX.Messenger.v2.CopilotAudioManager';
 	class AudioManager extends main_core_events.EventEmitter {
 		static events = {
 			recognitionStart: 'recognitionStart',
@@ -789,7 +789,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 		constructor() {
 			super();
-			this.setEventNamespace(EVENT_NAMESPACE);
+			this.setEventNamespace(EVENT_NAMESPACE$1);
 			this.recognizer = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
 			this.#initSettings();
 			this.#bindEvents();
@@ -1091,6 +1091,1178 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		/>
 	`
 	};
+
+	// the states the input panel goes through while a dictation runs. `starting` is the wait for the
+	// browser to hand the microphone over: the panel draws it as a recording that has not ticked yet
+	const DictationState = {
+		idle: 'idle',
+		starting: 'starting',
+		recording: 'recording',
+		transcribing: 'transcribing'
+	};
+
+	// what the user is told about. The outcomes are kept apart because what to do next differs: a voice
+	// that was not made out is dictated again, an exhausted limit is answered by a subscription, and a
+	// recognition that never came back leaves the draft as it was
+	const DictationError = {
+		microphone: 'microphone',
+		unavailable: 'unavailable',
+		empty: 'empty',
+		connectionLost: 'connectionLost',
+		timeout: 'timeout',
+		limit: 'limit'
+	};
+
+	// how long the answer of the engine is waited for. There is no manual way out of the wait, so this
+	// is the only thing that ends it: a result that arrives later belongs to a dictation nobody is
+	// waiting for any more and is dropped (AC-026, ERR-012)
+	const TRANSCRIBE_TIMEOUT_MS = 90000;
+
+	// what the server puts into the data of a spent limit. The slider of the subscription differs by
+	// tariff and by zone, so which one to offer is named by the server and not by the messenger (ERR-005)
+
+	// a refusal as the session tells it: `code` is the reason the line of the record reads, and the two
+	// others are the refusal of the server as it came - the notification of a spent limit needs them
+
+	const EVENT_NAMESPACE = 'BX.Messenger.v2.DictationSession';
+
+	// the recorder arrives with the first press and not with the chat: only the user who dictates needs it
+	const VOICE_RECORDING_EXTENSION$1 = 'im.v2.component.voice-recorder';
+
+	// the outcome of a dictation as the server spells it (`Im\V2\Integration\AI\Dictation\DictationStatus`)
+	const SUCCESS_STATUS = 'Success';
+	const MAX_EARLY_RESULTS = 10;
+
+	// the reasons of the recorder that are not a dictation: a call or another tab took the microphone, and
+	// the fragment recorded up to there is dropped instead of being recognized (ERR-008). The values are
+	// spelled out because the extension that owns them is loaded lazily - importing them would bring the
+	// whole recorder in with the chat
+	const INTERRUPTED_STOP_REASONS = new Set(['callStarted', 'otherTab']);
+
+	// the shortest record the recognition takes, spelled out here for the same reason as the stop reasons
+	// above. It is the minimum length of a voice message, @see MIN_RECORDING_MS of the recorder: the floor
+	// of the recognition sits below it, so a record long enough to be a voice message is long enough to be
+	// recognized
+	const MINIMUM_RECORD_MS = 800;
+
+	// an exhausted limit is told by the prefix of the code and not by a list: the engine spells four kinds
+	// of it and the last one is built out of the code of a promo, so the list would never be full
+	const LIMIT_ERROR_PREFIX = 'LIMIT_IS_EXCEEDED';
+
+	// the rest of the refusals the engine and the transcribe method name by codes of their own. What is
+	// not listed here is a service that did not answer for the record
+	const ERROR_BY_CODE = {
+		TRANSCRIPTION_TEXT_ERROR: DictationError.empty,
+		EMPTY_RECORD: DictationError.empty
+	};
+
+	// how often the level of the microphone is read. One reading is one bar of the wave, so the step sets
+	// how fast the wave runs: at 35 ms the whole width of a composer holds about four seconds of speech
+	const METER_INTERVAL_MS = 35;
+	// speech sits at a root mean square of about 0.05-0.2, and the wave takes the whole of its height:
+	// the raw value is lifted and cut at one
+	const METER_GAIN = 9;
+	// the ear hears loudness as a curve, not as a straight line: without this the quiet half of speech
+	// stays a row of dots and only the shouting shows
+	const METER_CURVE = 0.7;
+	// a light hold on the previous reading: the wave keeps the shape of the voice and loses the flicker
+	const METER_SMOOTHING = 0.35;
+	const METER_FFT_SIZE = 512;
+
+	/**
+	 * One dictation from the press to the text: the record is made by the session of the voice recorder,
+	 * goes to the server as base64, and the recognized text comes back later by a pull event of its own.
+	 *
+	 * The answer of the method names the dictation, and the name is the only thing that ties the two
+	 * halves together: the pull event of another dictation - another tab of the same user, a wait that
+	 * has already run out - belongs to somebody else. The wait has no manual way out and is ended by its
+	 * own bound alone (AC-026): whatever arrives after it is dropped.
+	 */
+	class DictationSession extends main_core_events.EventEmitter {
+		static events = {
+			onStateChange: 'onStateChange',
+			onTick: 'onTick',
+			onLevel: 'onLevel',
+			onResult: 'onResult',
+			onError: 'onError'
+		};
+		#state = DictationState.idle;
+		#dialogId = '';
+		// the chat a dictation is started in is not always the one the record is sent to: the empty state of
+		// a new chat and the widget of the copilot open on a temp id and hold the promise of the real one
+		#deferredDialogPromise = null;
+		#recording = null;
+		#dictationId = '';
+		#earlyResults = new Map();
+		#waitTimer = null;
+		// which press a start belongs to. The way in is two awaits long - the extension and the microphone -
+		// and a cancel with a second press behind it lands in the middle of them: without this the first
+		// start would come back into the recording of the second one and leave its own recorder with the
+		// device still held
+		#startGeneration = 0;
+		// whether the recording has grown long enough to be recognized. The recorder measures that itself
+		// and says so by a tick published apart from the whole seconds, so the length the recognition is
+		// held by is the very one a voice message is held by, counted in one place
+		#hasReachedMinimum = false;
+		// which recognition a request belongs to. The way from the stop to the text is two awaits long - the
+		// conversion of the record and the answer of the method - and neither of them can be called back:
+		// the watchdog ends the wait, but the request it gave up on stays on its way. Without this the
+		// answer of an abandoned one would take the microphone of the recording that is running by then,
+		// and its refusal would free the panel of somebody else
+		#transcribeGeneration = 0;
+		#audioContext = null;
+		#meterSource = null;
+		#analyser = null;
+		#meterData = null;
+		#meterTimer = null;
+		#meterLevel = 0;
+		constructor() {
+			super();
+			this.setEventNamespace(EVENT_NAMESPACE);
+		}
+		getState() {
+			return this.#state;
+		}
+		getDurationMs() {
+			return this.#recording?.getDurationMs() ?? 0;
+		}
+		async start(dialogId, deferredDialogPromise = null) {
+			if (this.#state !== DictationState.idle) {
+				return;
+			}
+			this.#dialogId = dialogId;
+			this.#deferredDialogPromise = deferredDialogPromise;
+			this.#hasReachedMinimum = false;
+			this.#startGeneration++;
+			const generation = this.#startGeneration;
+			this.#setState(DictationState.starting);
+			const recording = await this.#loadRecordingSession();
+
+			// abandoned while the recorder was on its way: the device it may already hold is given back
+			// here, and the session it was started for is somebody else's business by now
+			if (this.#isStartAbandoned(generation)) {
+				this.#dropRecording(recording);
+				return;
+			}
+			if (!recording) {
+				this.#emitError(DictationError.unavailable);
+				return;
+			}
+			this.#recording = recording;
+			this.#bindRecordingEvents();
+			await recording.start();
+			if (this.#isStartAbandoned(generation)) {
+				this.#dropRecording(recording);
+				return;
+			}
+
+			// a refusal of the device says so by an event of its own and is already handled by then; a
+			// browser that cannot record at all returns from `start` without a word, and only the stream
+			// tells the two apart. Taken for a success, it would leave the panel in a recording that never
+			// began: the line says "listening", the timer stands at zero, and nothing is written
+			if (!recording.getStream()) {
+				this.#emitError(DictationError.microphone);
+				return;
+			}
+			this.#startMetering();
+			this.#setState(DictationState.recording);
+		}
+
+		/**
+		 * The press that ends a recording that has not begun ends the whole of it: the composer draws the
+		 * wait for the microphone as a recording already running, so the stop is offered there and has to
+		 * answer. Left to do nothing, it would let go of the button and the recording would start anyway.
+		 *
+		 * A recording that has begun but is still shorter than the minimum length of a record is not ended
+		 * at all: the press does nothing and the recording goes on, the way a hold released below that
+		 * minimum leaves the panel of a voice message recording (SC-003). The recognition refuses a record
+		 * below a floor of its own by a code that names no length, and the user would read that as a
+		 * recognition that is down.
+		 */
+		stop() {
+			if (this.#state === DictationState.starting) {
+				this.cancel();
+				return;
+			}
+			if (this.#state !== DictationState.recording || !this.#hasReachedMinimum) {
+				return;
+			}
+			this.#beginTranscribing();
+			this.#recording.stop();
+		}
+
+		/**
+		 * The record is dropped and nothing reaches the field; the draft the user already had stays.
+		 * A recognition is not cancelled: there is no way out of the wait but its own bound (AC-026).
+		 */
+		cancel() {
+			if (this.#state !== DictationState.starting && this.#state !== DictationState.recording) {
+				return;
+			}
+			this.#releaseRecording();
+			this.#setState(DictationState.idle);
+		}
+
+		// A chat can lose dictation while the composer stays mounted. Unlike a user cancellation, this
+		// also abandons recognition so its late result cannot write into a chat that no longer offers it.
+		abandon() {
+			if (this.#state === DictationState.idle) {
+				return;
+			}
+			this.#endWait();
+			this.#releaseRecording();
+			this.#setState(DictationState.idle);
+		}
+		destroy() {
+			this.#endWait();
+			this.#releaseRecording();
+			// the owner is going away with the session, so the last state is announced to nobody
+			this.#state = DictationState.idle;
+			this.unsubscribeAll();
+		}
+
+		// a start is abandoned both by a cancel that left it alone and by a press that started a new one
+		// over it: the first is told by the state, the second by the generation of the press
+		#isStartAbandoned(generation) {
+			return this.#startGeneration !== generation || this.#state !== DictationState.starting;
+		}
+		#dropRecording(recording) {
+			if (!recording) {
+				return;
+			}
+			recording.unsubscribeAll();
+			recording.cancel();
+			if (this.#recording === recording) {
+				this.#recording = null;
+			}
+		}
+		async #loadRecordingSession() {
+			try {
+				const {
+					RecordingSession
+				} = await main_core.Runtime.loadExtension(VOICE_RECORDING_EXTENSION$1);
+				return new RecordingSession();
+			} catch (error) {
+				im_v2_lib_logger.Logger.error('DictationSession: the recorder did not load', error);
+				return null;
+			}
+		}
+		#bindRecordingEvents() {
+			const {
+				events
+			} = this.#recording.constructor;
+			this.#recording.subscribe(events.onTick, event => {
+				const {
+					durationMs,
+					remainingMs
+				} = event.getData();
+				// the length is read off the tick itself and not off the fact that a tick came: the recorder
+				// publishes the crossing of the minimum apart from the whole seconds, so today that crossing
+				// is the first tick of a recording - but a rule of its publishing is a poor thing to hold a
+				// refusal by
+				this.#hasReachedMinimum = this.#hasReachedMinimum || durationMs >= MINIMUM_RECORD_MS;
+				this.emit(DictationSession.events.onTick, {
+					durationMs,
+					remainingMs
+				});
+			});
+			this.#recording.subscribe(events.onStopped, event => {
+				this.#onRecordingStopped(event.getData());
+			});
+			this.#recording.subscribe(events.onError, event => {
+				this.#emitError(DictationError.microphone, null, null, event.getData().code);
+			});
+		}
+
+		/**
+		 * The recorder stops for three reasons and two of them are still a dictation: the user ended it, or
+		 * the duration limit of the portal did - the fragment recorded up to the limit goes for recognition
+		 * all the same (ERR-010).
+		 */
+		#onRecordingStopped(record) {
+			if (INTERRUPTED_STOP_REASONS.has(this.#recording?.getState()?.stopReason)) {
+				// a call that took the microphone at the very moment of the stop finds the dictation past
+				// the recording already, and there is no way back out of the recognition (AC-026): the
+				// record is gone and nothing will come for it, so the panel is freed by a refusal
+				if (this.#state === DictationState.recording) {
+					this.cancel();
+				} else {
+					this.#emitError(DictationError.unavailable);
+				}
+				return;
+			}
+			if (this.#state === DictationState.recording) {
+				this.#beginTranscribing();
+			}
+			if (this.#state !== DictationState.transcribing) {
+				return;
+			}
+			void this.#transcribe(record);
+		}
+		async #transcribe(record) {
+			const generation = this.#transcribeGeneration;
+			const content = await this.#encodeRecord(record?.blob);
+			if (this.#isTranscribeAbandoned(generation)) {
+				return;
+			}
+			if (content === '') {
+				this.#emitError(DictationError.empty);
+				return;
+			}
+			const dialogId = await this.#resolveDialogId();
+			if (this.#isTranscribeAbandoned(generation)) {
+				return;
+			}
+
+			// the draft chat never opened and the dictation was started in a temp one: there is no chat to
+			// send the record to, and nothing will come for it
+			if (dialogId === '') {
+				this.#emitError(DictationError.unavailable);
+				return;
+			}
+
+			// the action and not the rest bridge: a refusal is needed whole, and the bridge leaves of it the
+			// code and the text alone - the `customData` that names the slider of the subscription is lost
+			try {
+				const response = await im_v2_lib_rest.runAction(im_v2_const.RestMethod.imV2ChatDictationTranscribe, {
+					data: {
+						dialogId,
+						fields: {
+							content
+						}
+					}
+				});
+				if (this.#isTranscribeAbandoned(generation)) {
+					return;
+				}
+				if (!response?.dictationId) {
+					this.#emitError(DictationError.unavailable);
+					return;
+				}
+				this.#beginWait(response.dictationId);
+			} catch (errors) {
+				if (this.#isTranscribeAbandoned(generation)) {
+					return;
+				}
+				im_v2_lib_logger.Logger.error('DictationSession: the record did not reach the recognition', errors);
+				this.#emitRequestError(errors);
+			}
+		}
+
+		/**
+		 * The chat the record goes to. A dictation started in the empty state of a new chat or in the
+		 * widget is started in a draft whose real identifier is still on its way, and the record belongs to
+		 * the chat that identifier names. The wait for it lies inside the wait for the recognition and is
+		 * bounded by it: a dictation abandoned in the middle of it sends nothing, because the generation of
+		 * the recognition is checked again on the way back.
+		 */
+		async #resolveDialogId() {
+			if (!this.#deferredDialogPromise) {
+				return this.#dialogId;
+			}
+			let realDialogId = null;
+			try {
+				realDialogId = await this.#deferredDialogPromise;
+			} catch (error) {
+				im_v2_lib_logger.Logger.error('DictationSession: the chat of the dictation did not open', error);
+			}
+			if (main_core.Type.isStringFilled(realDialogId)) {
+				return realDialogId;
+			}
+
+			// the promise brought nothing back: a chat that was real from the start is still there to send
+			// the record to, a temp one is not
+			return im_v2_lib_utils.Utils.dialog.isTempAiAssistantDialogId(this.#dialogId) ? '' : this.#dialogId;
+		}
+
+		// a recognition is abandoned both by the bound of its wait and by the dictation that was started
+		// over it: either way this session has left the recognition the request was sent for, and the
+		// request has nothing left to tell anybody
+		#isTranscribeAbandoned(generation) {
+			return this.#transcribeGeneration !== generation || this.#state !== DictationState.transcribing;
+		}
+		async #encodeRecord(blob) {
+			if (!blob || blob.size === 0) {
+				return '';
+			}
+			try {
+				return await im_v2_lib_utils.Utils.file.getBase64(blob);
+			} catch (error) {
+				im_v2_lib_logger.Logger.error('DictationSession: the record did not convert', error);
+				return '';
+			}
+		}
+
+		/**
+		 * The bound is set here and not at the pull event, because the way from the stop to the name of the
+		 * dictation is a wait of its own: the record is encoded and the method answers, and neither of the
+		 * two is quick or certain. Without a bound over them the panel would stay in "recognising" with
+		 * nothing left to end it.
+		 */
+		#beginTranscribing() {
+			this.#stopMetering();
+			this.#transcribeGeneration++;
+			this.#earlyResults.clear();
+			this.#setState(DictationState.transcribing);
+			main_core_events.EventEmitter.subscribe(im_v2_const.EventType.textarea.dictationResult, this.#onDictationResult);
+			this.#restartWaitTimer();
+		}
+
+		// the name of the dictation is the halfway mark: the engine is given the whole of the wait from
+		// there, and what the record spent on its way to the method is not counted against it
+		#beginWait(dictationId) {
+			this.#dictationId = dictationId;
+			this.#restartWaitTimer();
+			this.#applyEarlyResult(dictationId);
+		}
+		#restartWaitTimer() {
+			clearTimeout(this.#waitTimer);
+			this.#waitTimer = setTimeout(() => {
+				this.#waitTimer = null;
+				this.#emitError(DictationError.timeout);
+			}, TRANSCRIBE_TIMEOUT_MS);
+		}
+
+		// every way out of a recognition leads here, so the generation of it is turned over here as well:
+		// what the abandoned request brings back later belongs to a recognition that is over
+		#endWait() {
+			clearTimeout(this.#waitTimer);
+			this.#waitTimer = null;
+			this.#dictationId = '';
+			this.#earlyResults.clear();
+			this.#transcribeGeneration++;
+			main_core_events.EventEmitter.unsubscribe(im_v2_const.EventType.textarea.dictationResult, this.#onDictationResult);
+		}
+		#onDictationResult = event => {
+			this.#processDictationResult(event.getData());
+		};
+		#processDictationResult(params) {
+			const {
+				dictationId,
+				status,
+				text,
+				errorCode,
+				customData
+			} = params;
+			if (this.#dictationId === '') {
+				this.#keepEarlyResult(params);
+				return;
+			}
+
+			// the dictation of another tab, or one whose wait has already run out: the name of this session
+			// is dropped the moment it stops waiting, so a late result matches nothing
+			if (this.#dictationId === '' || dictationId !== this.#dictationId) {
+				return;
+			}
+			this.#endWait();
+			if (status !== SUCCESS_STATUS) {
+				this.#emitError(this.#resolveErrorCode(errorCode), errorCode ?? null, customData ?? null);
+				return;
+			}
+			const recognized = (text ?? '').trim();
+			if (recognized === '') {
+				this.#emitError(DictationError.empty);
+				return;
+			}
+			this.#releaseRecording();
+			this.#setState(DictationState.idle);
+			this.emit(DictationSession.events.onResult, {
+				text: recognized
+			});
+		}
+		#keepEarlyResult(params) {
+			const {
+				dictationId
+			} = params;
+			if (this.#state !== DictationState.transcribing || !main_core.Type.isStringFilled(dictationId) || this.#earlyResults.has(dictationId) || this.#earlyResults.size >= MAX_EARLY_RESULTS) {
+				return;
+			}
+			this.#earlyResults.set(dictationId, params);
+		}
+		#applyEarlyResult(dictationId) {
+			const params = this.#earlyResults.get(dictationId);
+			this.#earlyResults.clear();
+			if (params) {
+				this.#processDictationResult(params);
+			}
+		}
+
+		/**
+		 * A refusal of the server names itself and carries with it the data of the offer the user is to be
+		 * shown; a request that never got an answer names nothing at all, and that is the connection and
+		 * not the recognition (ERR-002).
+		 */
+		#emitRequestError(errors) {
+			const [error] = main_core.Type.isArray(errors) ? errors : [];
+			const serverCode = main_core.Type.isStringFilled(error?.code) ? error.code : '';
+			if (serverCode === '') {
+				this.#emitError(DictationError.connectionLost);
+				return;
+			}
+			this.#emitError(this.#resolveErrorCode(serverCode), serverCode, error.customData ?? null);
+		}
+		#resolveErrorCode(code) {
+			const serverCode = code ?? '';
+			if (serverCode.startsWith(LIMIT_ERROR_PREFIX)) {
+				return DictationError.limit;
+			}
+			return ERROR_BY_CODE[serverCode] ?? DictationError.unavailable;
+		}
+
+		/**
+		 * The server refusal keeps its code and data for limit notifications. A recorder refusal also keeps
+		 * its code so the composer can distinguish blocked access from a service failure.
+		 */
+		#emitError(code, serverCode = null, customData = null, recordingCode = null) {
+			this.#endWait();
+			this.#releaseRecording();
+			this.#setState(DictationState.idle);
+			const failure = {
+				code,
+				serverCode,
+				customData
+			};
+			if (recordingCode) {
+				failure.recordingCode = recordingCode;
+			}
+			this.emit(DictationSession.events.onError, failure);
+		}
+
+		/**
+		 * The level of the microphone, read off the very stream that is being recorded: a second
+		 * `getUserMedia` would take the microphone twice over. The analyser is connected to nothing but
+		 * itself - a source wired to the destination would play the voice back into the room.
+		 */
+		#startMetering() {
+			const stream = this.#recording?.getStream?.();
+			const AudioContextClass = window.AudioContext ?? window.webkitAudioContext;
+			if (!stream || !AudioContextClass) {
+				return;
+			}
+			try {
+				this.#audioContext = new AudioContextClass();
+				this.#meterSource = this.#audioContext.createMediaStreamSource(stream);
+				this.#analyser = this.#audioContext.createAnalyser();
+				this.#analyser.fftSize = METER_FFT_SIZE;
+				this.#meterSource.connect(this.#analyser);
+				this.#meterData = new Uint8Array(this.#analyser.fftSize);
+				// a context born outside a gesture starts suspended, and a suspended one reads silence:
+				// the press on the button is the gesture, so the resume goes through
+				void this.#audioContext.resume().catch(() => {});
+			} catch (error) {
+				im_v2_lib_logger.Logger.warn('DictationSession: the level of the microphone is not available', error);
+				this.#stopMetering();
+				return;
+			}
+
+			// an interval and not a frame: the wave is worth nothing in a hidden tab, and the reading has
+			// to keep its own pace rather than the pace of the screen
+			this.#meterTimer = setInterval(() => this.#readLevel(), METER_INTERVAL_MS);
+		}
+		#readLevel() {
+			if (!this.#analyser || !this.#meterData) {
+				return;
+			}
+			this.#analyser.getByteTimeDomainData(this.#meterData);
+			let sum = 0;
+			for (let index = 0; index < this.#meterData.length; index++) {
+				const value = (this.#meterData[index] - 128) / 128;
+				sum += value * value;
+			}
+			const rms = Math.sqrt(sum / this.#meterData.length);
+			const loudness = Math.min(1, (rms * METER_GAIN) ** METER_CURVE);
+			this.#meterLevel = this.#meterLevel * METER_SMOOTHING + loudness * (1 - METER_SMOOTHING);
+			this.emit(DictationSession.events.onLevel, {
+				level: this.#meterLevel
+			});
+		}
+		#stopMetering() {
+			this.#meterLevel = 0;
+			clearInterval(this.#meterTimer);
+			this.#meterTimer = null;
+			this.#meterSource?.disconnect();
+			this.#meterSource = null;
+			this.#analyser = null;
+			this.#meterData = null;
+			void this.#audioContext?.close().catch(() => {});
+			this.#audioContext = null;
+		}
+		#releaseRecording() {
+			this.#stopMetering();
+			if (!this.#recording) {
+				return;
+			}
+			this.#recording.unsubscribeAll();
+			this.#recording.cancel();
+			this.#recording = null;
+		}
+		#setState(state) {
+			this.#state = state;
+			this.emit(DictationSession.events.onStateChange, {
+				state
+			});
+		}
+	}
+
+	const PROMO_POPUP_ID$1 = 'im-dictation-promo';
+
+	// the chat is still settling down when the button appears, and a hint thrown at that moment reads as
+	// something that jumped out by itself: the promo waits for the place around it to stop moving
+	const PROMO_DELAY_MS = 1500;
+	const PROMO_POPUP_WIDTH$1 = 320;
+	// the distance from the left edge of the arrow box to the tip of the arrow inside it
+	const PROMO_ARROW_TIP_OFFSET = 17;
+
+	// The one button of the dictation: it starts the recording, and the line that takes the place of the
+	// field carries the stop and the cancel. The glyph is the microphone with the sound wave and the AI mark
+	// @vue/component
+	const DictationButton = {
+		name: 'DictationButton',
+		components: {
+			UiButton: ui_vue3_components_button.Button,
+			MessengerPopup: im_v2_component_elements_popup.MessengerPopup,
+			TextSm: ui_system_typography_vue.TextSm
+		},
+		props: {
+			isDisabled: {
+				type: Boolean,
+				default: false
+			}
+		},
+		emits: ['press'],
+		data() {
+			return {
+				// the promo hangs on the button itself, and the button exists as an element only once mounted
+				promoBindElement: null,
+				isPromoVisible: false,
+				promoTimeout: null
+			};
+		},
+		computed: {
+			ButtonSize: () => ui_vue3_components_button.ButtonSize,
+			AirButtonStyle: () => ui_vue3_components_button.AirButtonStyle,
+			OutlineIcons: () => ui_iconSet_api_core.Outline,
+			PROMO_POPUP_ID: () => PROMO_POPUP_ID$1,
+			buttonLabel() {
+				return this.loc('IM_TEXTAREA_DICTATION_START');
+			},
+			buttonCaption() {
+				return this.isDisabled || this.isPromoVisible ? '' : this.buttonLabel;
+			},
+			promoPopupConfig() {
+				return {
+					bindElement: this.promoBindElement,
+					bindOptions: {
+						position: 'top'
+					},
+					className: 'bx-im-dictation-promo-popup',
+					width: PROMO_POPUP_WIDTH$1,
+					padding: 0,
+					background: 'var(--ui-color-accent-soft-element-blue)',
+					designSystemContext: '--ui-context-content-dark',
+					angle: true,
+					closeIcon: false,
+					overlay: false,
+					ariaLabel: this.loc('IM_TEXTAREA_DICTATION_PROMO_TEXT'),
+					// a hint nobody asked for must neither take focus nor trap it
+					focusTrap: false
+				};
+			}
+		},
+		watch: {
+			buttonCaption() {
+				// The public text setter resets the collapsed state of an air button.
+				void this.$nextTick(() => this.$refs.button?.button.setCollapsed(true));
+			},
+			// the button comes up before the chat is ready, and the onboarding belongs to the first access
+			// to the dictation rather than to the first sight of a button that leads nowhere yet
+			isDisabled(isDisabled) {
+				if (isDisabled) {
+					// the showing is already spent, so nothing brings the popup back: a hint standing over a
+					// running recording is only noise
+					this.closePromo();
+					return;
+				}
+				this.showPromoIfDue();
+			}
+		},
+		mounted() {
+			this.promoBindElement = ui_vue3.markRaw(this.$refs.button.button.getContainer());
+			this.promoBindElement.setAttribute('aria-label', this.buttonLabel);
+			this.showPromoIfDue();
+		},
+		beforeUnmount() {
+			// the button is gone and its element with it: a wait left running would point the popup at nothing
+			this.cancelPromoWait();
+			this.$refs.button?.button.setText('');
+			this.promoBindElement = null;
+		},
+		methods: {
+			onClick() {
+				if (this.isDisabled) {
+					return;
+				}
+				this.closePromo();
+				this.$emit('press');
+			},
+			// the wait is started once and never restarted: a second call while it runs would either double
+			// the popup or push it further away every time the button is redrawn
+			showPromoIfDue() {
+				const canShow = Boolean(this.promoBindElement) && !this.isDisabled && !this.isPromoVisible && this.promoTimeout === null;
+				// who gets the promo is counted on the server; the client only asks whether this user is among them
+				if (!canShow || !im_v2_lib_promo.PromoManager.getInstance().needToShow(im_v2_const.PromoId.copilotDictation)) {
+					return;
+				}
+				this.promoTimeout = setTimeout(() => {
+					this.promoTimeout = null;
+					// the wait is long enough for the button to have gone or become unavailable meanwhile,
+					// and the promo is spent by the showing: it is not spent on a popup nobody will see
+					if (!this.promoBindElement || this.isDisabled) {
+						return;
+					}
+					this.showPromo();
+				}, PROMO_DELAY_MS);
+			},
+			showPromo() {
+				if (!im_v2_lib_promo.PromoManager.getInstance().needToShow(im_v2_const.PromoId.copilotDictation)) {
+					return;
+				}
+				this.isPromoVisible = true;
+				void this.$nextTick(() => this.confirmPromoShown());
+			},
+			confirmPromoShown() {
+				const popup = this.$refs.promoPopup?.instance;
+				if (!this.isPromoVisible || this.isDisabled || !this.promoBindElement?.isConnected || !popup?.isShown()) {
+					this.closePromo();
+					return;
+				}
+				if (!im_v2_lib_promo.PromoManager.getInstance().needToShow(im_v2_const.PromoId.copilotDictation)) {
+					this.closePromo();
+					return;
+				}
+				void im_v2_lib_promo.PromoManager.getInstance().markAsWatched(im_v2_const.PromoId.copilotDictation);
+
+				// the promo takes no focus, so a screen reader would pass it over: it is announced once instead
+				ui_a11y.LiveAnnouncer.announce(this.loc('IM_TEXTAREA_DICTATION_PROMO_TEXT'));
+				this.fitPromoToText();
+				this.pointPromoArrowAtButton();
+			},
+			// a wrapped text keeps its box as wide as the popup, leaving a blank tail after the longest line:
+			// the popup is narrowed to that line, and the given width stays the limit
+			fitPromoToText() {
+				const popup = main_popup.PopupManager.getPopupById(PROMO_POPUP_ID$1);
+				const textElement = this.$refs.promoText?.$el;
+				if (!popup || !textElement) {
+					return;
+				}
+				const range = document.createRange();
+				range.selectNodeContents(textElement);
+				const lineWidths = [...range.getClientRects()].map(rect => rect.width);
+				if (lineWidths.length === 0) {
+					return;
+				}
+				const paddingWidth = popup.getPopupContainer().getBoundingClientRect().width - textElement.getBoundingClientRect().width;
+				const width = Math.ceil(Math.max(...lineWidths) + paddingWidth);
+				popup.setWidth(Math.min(width, PROMO_POPUP_WIDTH$1));
+				popup.adjustPosition();
+			},
+			// the popup keeps its arrow near its own left edge, and a popup wider than the place left of
+			// the button gets moved away from it: the arrow is put back over the button it belongs to
+			pointPromoArrowAtButton() {
+				const popup = main_popup.PopupManager.getPopupById(PROMO_POPUP_ID$1);
+				if (!popup) {
+					return;
+				}
+				const buttonRect = this.promoBindElement.getBoundingClientRect();
+				const popupRect = popup.getPopupContainer().getBoundingClientRect();
+				popup.setAngle({
+					offset: Math.round(buttonRect.left + buttonRect.width / 2 - popupRect.left - PROMO_ARROW_TIP_OFFSET)
+				});
+			},
+			closePromo() {
+				this.cancelPromoWait();
+				this.isPromoVisible = false;
+			},
+			cancelPromoWait() {
+				if (this.promoTimeout === null) {
+					return;
+				}
+				clearTimeout(this.promoTimeout);
+				this.promoTimeout = null;
+			},
+			loc(phraseCode) {
+				return this.$Bitrix.Loc.getMessage(phraseCode);
+			}
+		},
+		// Explicit Tab stop: WebKit keeps a bare <button> out of the Tab order until full keyboard access is
+		// turned on in the OS.
+		template: `
+		<div class="bx-im-dictation__container">
+			<UiButton
+				ref="button"
+				:class="'bx-im-dictation__button bx-im-textarea__icon --focus-visible'"
+				:text="buttonCaption"
+				:leftIcon="OutlineIcons.MICROPHONE_SOUNDS_AI"
+				:size="ButtonSize.SMALL"
+				:style="AirButtonStyle.PLAIN"
+				:collapsed="true"
+				:disabled="isDisabled"
+				:dataset="{ testid: 'im-textarea-dictation-btn' }"
+				@click="onClick"
+			/>
+			<MessengerPopup
+				v-if="isPromoVisible"
+				ref="promoPopup"
+				:id="PROMO_POPUP_ID"
+				:config="promoPopupConfig"
+				@close="closePromo"
+			>
+				<div class="bx-im-dictation-promo" data-testid="im-textarea-dictation-promo">
+					<TextSm ref="promoText" tag="div">{{ loc('IM_TEXTAREA_DICTATION_PROMO_TEXT') }}</TextSm>
+				</div>
+			</MessengerPopup>
+		</div>
+	`
+	};
+
+	const MILLISECONDS_IN_SECOND$1 = 1000;
+
+	// the geometry of the wave is the `DotWave` of the mobile app: a bar of 3 with a gap of 4, so every
+	// bar takes 7 of the width. A dot is what a bar is when there is nothing to show
+	const DOT_PITCH = 7;
+	const DOT_MIN_HEIGHT = 3;
+	const DOT_MAX_HEIGHT = 18;
+	const DOT_MIN_COUNT = 9;
+	// the bell the wave is drawn into: the middle of the line answers the voice in full, the ends barely
+	// move
+	const WAVE_BELL = 2.3;
+	const WAVE_WOBBLE_MIN = 0.6;
+	const WAVE_DIM = 0.32;
+	// the height the bell stands at while the recognition goes on: the wave does not leave, it freezes at
+	// a little over half of its reach and a light runs along it
+	const WAVE_THINK_LEVEL = 0.62;
+	// the wave of the recognition is a third of the one of the recording: nothing is being measured any
+	// more, and a run across the whole field would promise a reading it no longer has
+	const WAVE_THINK_SHARE = 3;
+	const THINK_MIN_COUNT = 7;
+	// the bell of the recognition is the flatter one: over a third of the width the steep bell of the
+	// recording would leave the ends dead, and the light has to run along something
+	const THINK_BELL = 1.2;
+
+	// how long before the limit of the portal the line starts saying it: the same lead the panel of a
+	// voice message gives, and the same phrases - one recording, one warning, whatever it is recorded for
+	const LIMIT_WARNING_MS = 10000;
+
+	/**
+	 * The line of a dictation: it lies over the row of the field and says what is happening there while
+	 * the field itself has nothing to show. The cancel stands at the left end, the wave answers the voice
+	 * across the width, and the timer closes the line at the right edge.
+	 *
+	 * In the recognition the wave stays and only stops measuring - the cancel and the timer leave, the
+	 * loader takes the place of the cancel, and the word changes. Nothing in the line is swapped for
+	 * something else: every part of it either stays or closes up where it stands.
+	 */
+	// @vue/component
+	const DictationLine = {
+		name: 'DictationLine',
+		components: {
+			BIcon: ui_iconSet_api_vue.BIcon
+		},
+		props: {
+			state: {
+				type: String,
+				required: true
+			},
+			durationMs: {
+				type: Number,
+				default: 0
+			},
+			// the ceiling the portal sets for a record; zero where it sets none, and then nothing is warned about
+			maxDurationMs: {
+				type: Number,
+				default: 0
+			},
+			// the line takes the level of the microphone off the session itself and not off a property of
+			// the composer: the reading comes twenty nine times a second, and through a property every one
+			// of them would re-draw the whole of the input panel
+			session: {
+				type: Object,
+				default: null
+			}
+		},
+		emits: ['cancel'],
+		data() {
+			return {
+				dotCount: DOT_MIN_COUNT,
+				dotsMeasured: false,
+				// the last level read off the stream: the wave lays this one reading into a bell across all
+				// of its bars, so a history of them would be kept for nothing
+				level: 0
+			};
+		},
+		computed: {
+			OutlineIcons: () => ui_iconSet_api_vue.Outline,
+			// the wait for the microphone is drawn as the recording it is about to become
+			isRecording() {
+				return this.state === DictationState.starting || this.state === DictationState.recording;
+			},
+			// the run of the recognition: a third of the bars of the recording, never fewer than enough to
+			// read as a wave
+			thinkCount() {
+				return Math.max(THINK_MIN_COUNT, Math.round(this.dotCount / WAVE_THINK_SHARE));
+			},
+			barCount() {
+				return this.isRecording ? this.dotCount : this.thinkCount;
+			},
+			waveWidth() {
+				return this.barCount * DOT_PITCH;
+			},
+			/**
+			 * The wave answers the voice as a whole rather than scrolling a history through itself: the last
+			 * level read off the stream is laid into a bell, so the middle of the line breathes and the ends
+			 * stay a thin dotted rule. Every bar gets a wobble of its own, or the wave would rise and fall as
+			 * one flat arc and read as a drawing, not as a voice.
+			 *
+			 * In the recognition the very same wave stays on the screen and only stops measuring: the bars
+			 * stand up in the bell at a fixed height, evenly, and the light runs along them from the CSS.
+			 */
+			dotBars() {
+				const level = this.isRecording ? this.level : WAVE_THINK_LEVEL;
+				const bell = this.isRecording ? WAVE_BELL : THINK_BELL;
+				const count = this.barCount;
+				const bars = [];
+
+				// the bars are never taken out of the line and never put back into it: the run of the
+				// recognition is a third of the one of the recording, and the rest close up to nothing where
+				// they stand. Cut away instead, they would take the wave off the screen in one frame and put
+				// another one in its place
+				for (let index = 0; index < this.dotCount; index++) {
+					if (index >= count) {
+						bars.push({
+							height: `${DOT_MIN_HEIGHT}px`,
+							opacity: '0',
+							collapsed: true
+						});
+						continue;
+					}
+					const position = count === 1 ? 0 : index / (count - 1) * 2 - 1;
+					const envelope = Math.exp(-((bell * position) ** 2));
+					const wobble = this.isRecording ? WAVE_WOBBLE_MIN + Math.random() * (1 - WAVE_WOBBLE_MIN) : 1;
+					const height = DOT_MIN_HEIGHT + (DOT_MAX_HEIGHT - DOT_MIN_HEIGHT) * level * envelope * wobble;
+					bars.push({
+						height: `${Math.max(DOT_MIN_HEIGHT, height).toFixed(1)}px`,
+						opacity: (WAVE_DIM + (1 - WAVE_DIM) * envelope).toFixed(3),
+						collapsed: false
+					});
+				}
+				return bars;
+			},
+			// a portal with no limit sets no remainder, so the warning never comes
+			remainingMs() {
+				return this.maxDurationMs > 0 ? Math.max(this.maxDurationMs - this.durationMs, 0) : null;
+			},
+			isLimitApproaching() {
+				return this.isRecording && this.remainingMs !== null && this.remainingMs <= LIMIT_WARNING_MS;
+			},
+			duration() {
+				return this.formatTime(this.durationMs / MILLISECONDS_IN_SECOND$1);
+			},
+			// the notice is spelled out and not left to the colour of the timer alone, the way the panel of
+			// a voice message says it
+			limitLeftText() {
+				return this.loc('IM_TEXTAREA_VOICE_RECORDER_LIMIT_LEFT', {
+					'#TIME#': this.formatTime(Math.ceil(this.remainingMs / MILLISECONDS_IN_SECOND$1))
+				});
+			},
+			text() {
+				if (this.isLimitApproaching) {
+					return this.limitLeftText;
+				}
+				return this.isRecording ? this.loc('IM_TEXTAREA_DICTATION_RECORDING') : this.loc('IM_TEXTAREA_DICTATION_TRANSCRIBING');
+			},
+			cancelHint() {
+				return this.loc('IM_TEXTAREA_DICTATION_CANCEL');
+			}
+		},
+		watch: {
+			state(state) {
+				if (state === DictationState.transcribing) {
+					ui_a11y.LiveAnnouncer.announce(this.loc('IM_TEXTAREA_DICTATION_TRANSCRIBING'));
+				}
+			},
+			// the end of the record is announced once, at its crossing: the remaining seconds themselves are
+			// left out, or a screen reader would read the line out on every tick
+			isLimitApproaching(isApproaching) {
+				if (isApproaching) {
+					ui_a11y.LiveAnnouncer.announce(this.loc('IM_TEXTAREA_VOICE_RECORDER_ANNOUNCE_LIMIT_SOON'));
+				}
+			}
+		},
+		mounted() {
+			ui_a11y.LiveAnnouncer.announce(this.loc('IM_TEXTAREA_DICTATION_RECORDING'));
+
+			// the box is measured before the first paint, or the wave shows its nine bars of default for a
+			// frame and then jumps to the full run. On the very first mount the row around it can still be
+			// laid out, and the box answers zero - then the reading is taken again on the next tick, when
+			// there is something to read
+			this.measureDots();
+			if (!this.dotsMeasured) {
+				void this.$nextTick(() => this.measureDots());
+			}
+			main_core.Event.bind(window, 'resize', this.measureDots);
+			this.session?.subscribe(DictationSession.events.onLevel, this.onLevel);
+		},
+		beforeUnmount() {
+			main_core.Event.unbind(window, 'resize', this.measureDots);
+			this.session?.unsubscribe(DictationSession.events.onLevel, this.onLevel);
+		},
+		methods: {
+			onLevel(event) {
+				this.level = event.getData().level;
+			},
+			// how many bars the line has room for: the wave takes what is left of the width, and the step of
+			// a bar is fixed - the count follows the place, not the other way round
+			measureDots() {
+				// the place is read off the box of the mark and not off the wave inside it: the wave of the
+				// recognition is a third of that box, and measuring itself it would shrink every time
+				const width = this.$refs.mark?.offsetWidth ?? 0;
+				if (width === 0) {
+					return;
+				}
+				this.dotsMeasured = true;
+				this.dotCount = Math.max(DOT_MIN_COUNT, Math.floor(width / DOT_PITCH));
+			},
+			// the format of the layout: minutes without a leading zero, unlike the messenger's own `00:34`
+			// of a voice message. The count of the record and the count to the limit are written alike -
+			// they stand in the one line and are read one after the other
+			formatTime(seconds) {
+				return im_v2_lib_utils.Utils.date.formatMediaDurationTime(seconds).replace(/^0(\d:)/, '$1');
+			},
+			loc(phraseCode, replacements = {}) {
+				return this.$Bitrix.Loc.getMessage(phraseCode, replacements);
+			}
+		},
+		template: `
+		<div class="bx-im-dictation-line" data-testid="im-textarea-dictation-line">
+			<!-- one box at the left end of the line: the cancel while the record is taken, the loader
+				 while it is recognised. They swap inside it and nothing collapses, so the word beside them
+				 stands in the very same place from the first second to the last -->
+			<div class="bx-im-dictation-line__lead">
+				<Transition name="bx-im-dictation-line-mark" mode="out-in">
+					<button
+						v-if="isRecording"
+						type="button"
+						tabindex="0"
+						class="bx-im-dictation-line__cancel"
+						:aria-label="cancelHint"
+						data-testid="im-textarea-dictation-cancel"
+						@click="$emit('cancel')"
+					>
+						<BIcon :name="OutlineIcons.CROSS_M" :size="26" />
+					</button>
+					<div v-else class="bx-im-dictation-line__loader" aria-hidden="true"><i></i></div>
+				</Transition>
+			</div>
+			<!-- the word says the state, so the wave and the timer are kept out of the accessibility
+				 tree: neither of them means anything read out on its own -->
+			<Transition name="bx-im-dictation-line-word" mode="out-in">
+				<div
+					:key="text"
+					class="bx-im-dictation-line__text"
+					data-testid="im-textarea-dictation-status"
+				>{{ text }}</div>
+			</Transition>
+			<!-- the place of the wave is a box of its own, and the wave inside it draws the level of the
+				 microphone: one bar per reading of the bell, the widest in the middle -->
+			<div ref="mark" class="bx-im-dictation-line__mark">
+				<div
+					class="bx-im-dictation-line__dotwave"
+					:class="{ '--think': !isRecording }"
+					:style="{
+						width: waveWidth + 'px',
+						'--im-dictation-wave__width': waveWidth + 'px',
+					}"
+					aria-hidden="true"
+				>
+					<!-- every bar carries its own slice of one gradient laid across the whole wave, so the
+						 run of bars reads as one stroke and not as a row of sticks -->
+					<i
+						v-for="(bar, index) in dotBars"
+						:key="index"
+						:class="{ '--collapsed': bar.collapsed }"
+						:style="{
+							height: bar.height,
+							opacity: bar.opacity,
+							backgroundPosition: (index * -7) + 'px center',
+							'--im-dictation-wave__index': index,
+							'--im-dictation-wave__count': barCount,
+							backgroundSize: waveWidth + 'px 100%',
+						}"
+					></i>
+				</div>
+			</div>
+			<!-- the dot of a recording, the one the panel of a voice message lights: it says the record
+				 is being taken right now, and the count next to it says for how long -->
+			<div v-if="isRecording" class="bx-im-dictation-line__rec" aria-hidden="true"></div>
+			<Transition name="bx-im-dictation-line-side">
+				<div
+					v-if="isRecording"
+					class="bx-im-dictation-line__timer"
+					:class="{ '--limit': isLimitApproaching }"
+					aria-hidden="true"
+					data-testid="im-textarea-dictation-timer"
+				>{{ duration }}</div>
+			</Transition>
+		</div>
+	`
+	};
+
+	/**
+	 * Place of a popup rendered into a container, kept inside the screen.
+	 *
+	 * main.popup measures room against the container, not the screen, and flips a popup that does not fit
+	 * above the trigger inside a short container below it - past the bottom of the screen. Here the room is
+	 * the screen's: the popup goes `gap` pixels above the trigger (over the top of the container if need
+	 * be), else as far below it, else to the side with more room, cut to that room less `screenMargin`
+	 * (`maxHeight`; `null` when the popup keeps its own height). `top` is relative to the container.
+	 */
+	function getPanelPlacement(params) {
+		const {
+			triggerRect,
+			containerRect,
+			popupHeight,
+			gap,
+			screenHeight,
+			screenMargin
+		} = params;
+		const topAbove = triggerRect.top - gap - popupHeight;
+		if (topAbove >= 0) {
+			return {
+				top: topAbove - containerRect.top,
+				maxHeight: null
+			};
+		}
+		const topBelow = triggerRect.bottom + gap;
+		if (topBelow + popupHeight <= screenHeight) {
+			return {
+				top: topBelow - containerRect.top,
+				maxHeight: null
+			};
+		}
+		const roomAbove = triggerRect.top - gap - screenMargin;
+		const roomBelow = screenHeight - screenMargin - topBelow;
+		if (roomAbove >= roomBelow) {
+			const maxHeight = Math.max(Math.floor(roomAbove), 0);
+			return {
+				top: triggerRect.top - gap - maxHeight - containerRect.top,
+				maxHeight
+			};
+		}
+		return {
+			top: topBelow - containerRect.top,
+			maxHeight: Math.max(Math.floor(roomBelow), 0)
+		};
+	}
 
 	// Keeps a surface that never becomes visible from waiting forever.
 	const MAX_WAIT_FRAMES = 20;
@@ -4653,6 +5825,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			EmojiSearchInput,
 			EmojiSearchResults
 		},
+		// The nearest owner of the field the panel belongs to: the chat field or the caption of the upload window.
+		inject: ['insertText'],
 		props: {
 			dialogId: {
 				type: String,
@@ -4970,9 +6144,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				this.onEmojiClick(result.symbol);
 				this.returnFocusToSearch();
 			},
-			// The insert hands focus to the message field (im.v2.lib.textarea does it inside the handler of
-			// the event, synchronously), so the query the next keystroke belongs to would end up in the
-			// draft. The field takes focus back after that move, not before it.
+			// The insert hands focus to the field it writes into (im.v2.lib.textarea does it synchronously), so
+			// the query the next keystroke belongs to would end up in that field. The search takes focus back
+			// after that move, not before it.
 			returnFocusToSearch() {
 				void this.$nextTick(() => {
 					// Our own move: without the mark the popup reads the focusin it raises as the user
@@ -5048,10 +6222,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				this.pendingEscapeKeyupHandler = null;
 			},
 			insertInTextarea(emojiText) {
-				this.getEmitter().emit(im_v2_const.EventType.textarea.insertText, {
-					text: emojiText,
-					dialogId: this.dialogId
-				});
+				this.insertText(emojiText);
 			},
 			onRecentEmojiClick(emojiText) {
 				this.insertInTextarea(emojiText);
@@ -5080,9 +6251,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					return;
 				}
 				this.recentEmoji.add(symbol);
-			},
-			getEmitter() {
-				return this.$Bitrix.eventEmitter;
 			}
 		},
 		template: `
@@ -5357,9 +6525,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			onStickerClick({
 				sticker
 			}) {
-				const draft = im_v2_lib_draft.DraftManager.getInstance().drafts[this.dialogId] ?? {};
 				const isReplyWithMediaAvailable = im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isReplyWithMediaAvailable);
-				const replyId = isReplyWithMediaAvailable && draft.panelType === im_v2_const.TextareaPanelType.reply ? draft.panelContext?.messageId : undefined;
+				const replyId = isReplyWithMediaAvailable ? im_v2_lib_draft.DraftManager.getInstance().getReplyMessageId(this.dialogId) : undefined;
 				void im_v2_provider_service_sending.SendingService.getInstance().sendMessageWithSticker({
 					dialogId: this.dialogId,
 					stickerParams: {
@@ -5637,7 +6804,13 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	const HeaderItem = {
 		name: 'HeaderItem',
 		components: {
-			BIcon: ui_iconSet_api_vue.BIcon
+			BIcon: ui_iconSet_api_vue.BIcon,
+			AnimatedSticker: im_v2_component_sticker.AnimatedSticker
+		},
+		inject: {
+			stickersObserver: {
+				default: null
+			}
 		},
 		props: {
 			pack: {
@@ -5649,8 +6822,15 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				required: true
 			}
 		},
+		data() {
+			return {
+				visible: false,
+				failed: false
+			};
+		},
 		computed: {
 			OutlineIcons: () => ui_iconSet_api_vue.Outline,
+			PlaybackSurface: () => im_v2_const.PlaybackSurface,
 			packItem() {
 				return this.pack;
 			},
@@ -5660,11 +6840,56 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			packName() {
 				return this.packItem.name;
 			},
-			packCover() {
-				return this.$store.getters['stickers/getPackCover']({
+			coverSticker() {
+				return this.$store.getters['stickers/getPackCoverSticker']({
 					id: this.packItem.id,
 					type: this.packItem.type
 				});
+			},
+			isAnimatedCover() {
+				return this.coverSticker?.type === im_v2_const.StickerType.webm;
+			},
+			// an animated pack is represented by the frame of its cover, a static one by the cover itself
+			packCover() {
+				if (!this.coverSticker) {
+					return '';
+				}
+				return this.isAnimatedCover ? this.coverSticker.previewUri : this.coverSticker.uri;
+			},
+			isPlaying() {
+				return this.isAnimatedCover && this.visible && !this.failed;
+			}
+		},
+		watch: {
+			// a refusal belongs to the file that was refused: a new cover starts with a clean slate
+			coverSticker() {
+				this.failed = false;
+				this.syncVisibilityWatch();
+			}
+		},
+		mounted() {
+			this.syncVisibilityWatch();
+		},
+		beforeUnmount() {
+			this.stickersObserver?.unobserve(this.$el);
+		},
+		methods: {
+			// only a tab that has something to play takes a place in the observation; the cover sticker
+			// may reach the store later than the tab, hence the same call from the watcher
+			syncVisibilityWatch() {
+				if (!this.isAnimatedCover) {
+					this.stickersObserver?.unobserve(this.$el);
+					this.visible = false;
+					return;
+				}
+				this.stickersObserver?.observe(this.$el, this.setVisible);
+			},
+			setVisible(isVisible) {
+				this.visible = isVisible;
+			},
+			// the tab draws nothing but its frame from now on
+			onPlaybackFailed() {
+				this.failed = true;
 			}
 		},
 		template: `
@@ -5686,6 +6911,13 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				v-else-if="!packCover"
 				:name="OutlineIcons.STICKER"
 				:aria-hidden="true"
+			/>
+			<AnimatedSticker
+				v-else-if="isPlaying"
+				:uri="coverSticker.uri"
+				:frameUri="packCover"
+				:surface="PlaybackSurface.picker"
+				@playbackFailed="onPlaybackFailed"
 			/>
 			<img v-else :src="packCover" alt="" loading="lazy" draggable="false" />
 		</button>
@@ -5768,6 +7000,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			}
 		},
 		emits: ['changeActivePack', 'scrollNextPage'],
+		provide() {
+			this.stickersObserver = new im_v2_component_sticker.VisibleStickersObserver();
+			return {
+				stickersObserver: this.stickersObserver
+			};
+		},
 		computed: {
 			isLoading() {
 				return this.isLoadingFirstPage || this.isLoadingNextPage;
@@ -5795,6 +7033,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		},
 		beforeUnmount() {
 			this.destroyTabsFocusZone();
+		},
+		// the tabs give their observation up on their own, and they do it after their strip is unmounted
+		unmounted() {
+			this.stickersObserver.destroy();
 		},
 		methods: {
 			initTabsFocusZone() {
@@ -6170,6 +7412,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	// The two switcher chips share their container: horizontal arrows rove focus between them, selection
 	// stays on Enter/Space (deferred activation, matching the sticker pack toolbar below).
 	const TAB_SELECTOR = '[role="tab"]';
+
+	// Read by the emoji tab as its max-height: the panel in a short screen is cut to the room it has.
+	const MAX_HEIGHT_PROPERTY = '--im-emote-popup__max-height';
+	const SCREEN_MARGIN = 8;
 	const FOCUSABLE_SELECTOR = ['a[href]', 'button:not([disabled])', 'input:not([disabled])', 'select:not([disabled])', 'textarea:not([disabled])', '[tabindex]:not([tabindex="-1"])'].join(',');
 
 	// @vue/component
@@ -6193,6 +7439,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			autofocusSearch: {
 				type: Boolean,
 				default: false
+			},
+			isOnlyEmoji: {
+				type: Boolean,
+				default: false
+			},
+			targetContainer: {
+				type: Object,
+				default: null
 			}
 		},
 		emits: ['close', 'searchFocusOwner'],
@@ -6208,7 +7462,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			ChipDesign: () => ui_system_chip_vue.ChipDesign,
 			ChipSize: () => ui_system_chip_vue.ChipSize,
 			popupConfig() {
-				return {
+				const config = {
 					width: 365,
 					bindElement: this.bindElement,
 					bindOptions: {
@@ -6221,7 +7475,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					background: 'transparent',
 					// main.popup renders the shell as role="dialog" and puts this on it as its aria-label, so
 					// the dialog opened from the trigger has an accessible name.
-					ariaLabel: this.loc('IM_TEXTAREA_EMOTE_POPUP_ARIA'),
+					// With the tab switcher gone, this name is all that tells the emoji-only panel apart.
+					ariaLabel: this.isOnlyEmoji ? this.loc('IM_TEXTAREA_EMOJI_POPUP_ARIA') : this.loc('IM_TEXTAREA_EMOTE_POPUP_ARIA'),
 					// Initial focus inside the popup is ours: the keyboard path lands on a grid cell, and a
 					// mouse click has to leave the caret in the field, where the trap would park focus on the
 					// dialog shell. Conditional: a non-empty option would create a trap even where the setting
@@ -6230,6 +7485,13 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 						initialFocus: false
 					} : undefined
 				};
+				if (this.targetContainer) {
+					// Like the mention list: positioned inside the container. No disableScroll here - it would put
+					// overflow: hidden on the container and clip the panel sticking out of it.
+					config.targetContainer = this.targetContainer;
+					config.fixed = false;
+				}
+				return config;
 			}
 		},
 		created() {
@@ -6239,16 +7501,76 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			this.tabSwitcherFocusZone = null;
 			this.cancelTabSwitcherActivation = null;
 			this.ownFocusMovePending = false;
+			// The main.popup instance the placement listener is attached to.
+			this.placementPopup = null;
 		},
 		mounted() {
 			this.initTabSwitcherFocusZone();
 			main_core.Event.bind(document, 'focusin', this.onDocumentFocusIn, true);
+			this.initContainerPlacement();
 		},
 		beforeUnmount() {
 			main_core.Event.unbind(document, 'focusin', this.onDocumentFocusIn, true);
 			this.destroyTabSwitcherFocusZone();
+			this.destroyContainerPlacement();
 		},
 		methods: {
+			adjustPosition() {
+				this.$refs.popup?.adjustPosition();
+			},
+			initContainerPlacement() {
+				if (!this.targetContainer) {
+					return;
+				}
+
+				// Subscribed on the instance, not through config.events: those would replace the default
+				// onPopupClose handler of MessengerPopup.
+				this.placementPopup = this.$refs.popup.getPopupInstance();
+				this.placementPopup.subscribe('onBeforeAdjustPosition', this.onBeforeAdjustPosition);
+				// MessengerPopup made its first placement in its own mounted hook, before this subscription.
+				this.adjustPosition();
+			},
+			destroyContainerPlacement() {
+				this.placementPopup?.unsubscribe('onBeforeAdjustPosition', this.onBeforeAdjustPosition);
+				this.placementPopup = null;
+			},
+			/**
+			 * main.popup measures the room against the container, so in a short window it flips the panel below
+			 * the trigger - past the bottom of the window and of the screen. The panel keeps to the screen
+			 * instead: above the trigger, over the top of the window, while the screen has room; else below the
+			 * trigger; else on the side with more room, cut to it - the list inside scrolls. The cut is
+			 * dropped before measuring, so a recount in a tall screen gives the panel its own height back.
+			 */
+			onBeforeAdjustPosition(event) {
+				const popup = this.placementPopup;
+				const content = this.$refs.container;
+				if (!popup || !this.targetContainer || !content) {
+					return;
+				}
+				main_core.Dom.style(content, MAX_HEIGHT_PROPERTY, null);
+				const popupHeight = popup.getPopupContainer().offsetHeight;
+				const {
+					top,
+					maxHeight
+				} = getPanelPlacement({
+					triggerRect: this.bindElement.getBoundingClientRect(),
+					containerRect: this.targetContainer.getBoundingClientRect(),
+					popupHeight,
+					// The same distance main.popup keeps when the panel fits above the trigger.
+					gap: this.$refs.popup.getPopupConfig().offsetTop + main_popup.Popup.getOption('offsetTop', 0),
+					screenHeight: document.documentElement.clientHeight,
+					screenMargin: SCREEN_MARGIN
+				});
+				if (maxHeight !== null) {
+					// The limit is for the whole popup; the content gets it less the frame around it.
+					const frameHeight = popupHeight - content.offsetHeight;
+					main_core.Dom.style(content, MAX_HEIGHT_PROPERTY, `${Math.max(maxHeight - frameHeight, 0)}px`);
+				}
+
+				// The event is how main.popup takes the corrected place.
+				// eslint-disable-next-line no-param-reassign
+				event.top = top;
+			},
 			initTabSwitcherFocusZone() {
 				const container = this.$refs.tabSwitcher;
 				if (!container) {
@@ -6279,6 +7601,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				return this.isTabSelected(type) ? this.panelId(type) : null;
 			},
 			getInitialTab() {
+				if (this.isOnlyEmoji) {
+					return TabType.emoji;
+				}
 				return im_v2_lib_localStorage.LocalStorageManager.getInstance().get(im_v2_const.LocalStorageKey.emotePopupTab, TabType.emoji);
 			},
 			loc(phraseCode) {
@@ -6289,6 +7614,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					this.cancelPendingAutofocus();
 				}
 				this.currentTab = type;
+				if (this.isOnlyEmoji) {
+					return;
+				}
 				im_v2_lib_localStorage.LocalStorageManager.getInstance().set(im_v2_const.LocalStorageKey.emotePopupTab, type);
 				if (type === TabType.stickers) {
 					im_v2_lib_analytics.Analytics.getInstance().stickers.onOpenStickerTab(this.dialogId);
@@ -6334,6 +7662,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		},
 		template: `
 		<MessengerPopup
+			ref="popup"
 			:config="popupConfig"
 			:id="PopupType.emoteSelector"
 			@close="$emit('close')"
@@ -6349,15 +7678,15 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					:dialogId="dialogId"
 					:autofocusSearch="autofocusSearch && !autofocusCancelled"
 					:opener="bindElement"
-					role="tabpanel"
+					:role="isOnlyEmoji ? null : 'tabpanel'"
 					:id="panelId(TabType.emoji)"
-					:aria-labelledby="tabId(TabType.emoji)"
+					:aria-labelledby="isOnlyEmoji ? null : tabId(TabType.emoji)"
 					data-testid="im-textarea-emote-panel-emoji"
 					@searchFocusOwner="$emit('searchFocusOwner', $event)"
 					@ownFocusMove="markOwnFocusMove"
 				/>
 				<TabStickers
-					v-if="currentTab === TabType.stickers"
+					v-if="!isOnlyEmoji && currentTab === TabType.stickers"
 					:dialogId="dialogId"
 					role="tabpanel"
 					:id="panelId(TabType.stickers)"
@@ -6366,6 +7695,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					@close="$emit('close')"
 				/>
 				<div
+					v-if="!isOnlyEmoji"
 					class="bx-im-emote-popup__buttons-container"
 					role="tablist"
 					:aria-label="loc('IM_TEXTAREA_EMOTE_TABS_ARIA')"
@@ -6426,11 +7756,32 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			dialogId: {
 				type: String,
 				required: true
+			},
+			// A function and not the element: the container of a modal window appears after the first
+			// render of the button, so it is asked for at open time.
+			getTargetContainer: {
+				type: Function,
+				default: null
+			},
+			isOnlyEmoji: {
+				type: Boolean,
+				default: false
+			},
+			isDisabled: {
+				type: Boolean,
+				default: false
+			},
+			// The component has two roots, so attributes do not fall through to the button.
+			testId: {
+				type: String,
+				default: 'im-textarea-emote-btn'
 			}
 		},
+		emits: ['popupToggle'],
 		data() {
 			return {
 				showPopup: false,
+				targetContainer: null,
 				openedByKeyboard: false,
 				// Set by the emoji panel while the search is the surface a keyboard open belongs in. It is the
 				// panel that knows it: the feature flag, the tab it is rendered for and the fate of the search
@@ -6443,6 +7794,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			ICON_SIZE: () => ICON_SIZE$7,
 			iconColor() {
 				return im_v2_const.Color.gray40;
+			},
+			label() {
+				return this.isOnlyEmoji ? this.loc('IM_TEXTAREA_ICON_EMOJI') : this.loc('IM_TEXTAREA_ICON_EMOTE');
 			}
 		},
 		created() {
@@ -6462,7 +7816,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				}
 			},
 			openSelector(event) {
-				this.showPopup = true;
+				if (this.isDisabled) {
+					return;
+				}
+				if (!this.showPopup) {
+					this.targetContainer = this.getTargetContainer?.() ?? null;
+					this.showPopup = true;
+					this.$emit('popupToggle', true);
+				}
 				im_v2_lib_analytics.Analytics.getInstance().stickers.onOpenEmoteSelector(this.dialogId);
 
 				// A click without pointer data means the button was activated from the keyboard. Opening with
@@ -6543,6 +7904,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				});
 			},
 			onPopupClose() {
+				// The panel reports its close once more from its own unmount, after it is already down.
+				if (!this.showPopup) {
+					return;
+				}
+
 				// Closing while the popup is still fading leaves the wait for the grid entry alive, and out of
 				// frames it moves focus anyway - into a container that is already gone, off the trigger.
 				this.cancelPopupFocus?.();
@@ -6551,6 +7917,21 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				// The next opening asks the panel again: the tab, the flag and the state of the asset may all
 				// have changed by then.
 				this.searchOwnsInitialFocus = false;
+				this.$emit('popupToggle', false);
+			},
+			closePopup() {
+				if (!this.showPopup) {
+					return;
+				}
+				this.onPopupClose();
+			},
+			adjustPopupPosition() {
+				// Without an open panel there is nothing to place: reaching for the popup instance here would
+				// create a new one.
+				if (!this.showPopup) {
+					return;
+				}
+				this.$refs.popup?.adjustPosition();
 			},
 			returnFocusToTrigger() {
 				// Focus has to leave the popup while it is still alive: main.popup removes the whole subtree
@@ -6580,12 +7961,13 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			<IconButton
 				ref="trigger"
 				:iconName="OutlineIcons.SMILE"
-				:label="loc('IM_TEXTAREA_ICON_EMOTE')"
+				:label="label"
 				:iconSize="ICON_SIZE"
 				:iconColor="iconColor"
+				:disabled="isDisabled"
 				aria-haspopup="dialog"
 				class="bx-im-textarea__icon"
-				data-testid="im-textarea-emote-btn"
+				:data-testid="testId"
 				@pointerdown="onOpenerPointerDown"
 				@keydown="onOpenerKeyDown"
 				@click="openSelector"
@@ -6597,6 +7979,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			:bindElement="$refs.stickerSelectorIcon"
 			:dialogId="dialogId"
 			:autofocusSearch="openedByKeyboard"
+			:isOnlyEmoji="isOnlyEmoji"
+			:targetContainer="targetContainer"
 			@searchFocusOwner="onSearchFocusOwner"
 			@close="onPopupClose"
 		/>
@@ -9150,14 +10534,20 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			isSticker() {
 				return this.$store.getters['stickers/messages/isSticker'](this.message.id);
 			},
-			/** Sticker image URI of the quoted message (null if not a sticker or sticker data is not in store) */
+			/**
+			 * Static image of the quoted sticker (null if not a sticker or sticker data is not in store).
+			 * An animated sticker is shown by its frame: the thumbnail is tiny and needs no playback.
+			 */
 			stickerImageUri() {
 				if (!this.isSticker) {
 					return null;
 				}
 				const stickerId = this.$store.getters['stickers/messages/getStickerByMessageId'](this.message.id);
 				const sticker = this.$store.getters['stickers/get'](stickerId);
-				return sticker?.uri ?? null;
+				if (!sticker) {
+					return null;
+				}
+				return sticker.type === im_v2_const.StickerType.webm ? sticker.previewUri : sticker.uri;
 			},
 			messageText() {
 				if (this.isContactMessage) {
@@ -9898,6 +11288,584 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		<ReplyPanel v-if="type === PanelType.reply" :messageId="configContext.messageId" @close="$emit('close')" />
 		<ForwardPanel v-if="type === PanelType.forward" :context="configContext" @close="$emit('close')" />
 		<MarketAppsPanel v-if="type === PanelType.market" :dialogId="dialogId" />
+	`
+	};
+
+	// the set replaces the default one instead of adding to it, so Home and End have to be named here too
+	const BAR_BIND_KEYS = ui_a11y.FocusKeys.ArrowHorizontal | ui_a11y.FocusKeys.HomeAndEnd;
+
+	/**
+	 * One stop of the Tab walk leads into the bar, and the horizontal arrows carry focus between its buttons.
+	 * Home and End jump to the ends of the row, the way the other lists of the messenger answer them.
+	 */
+	class BarFocusZone {
+		#bar = null;
+		#zone = null;
+		#cancelActivation = null;
+
+		// Over a bar with no box yet the zone collects an empty set and stays dead, so it waits for the layout;
+		// a redraw hands the same element over, and a zone raised anew would drag the stop to the first button.
+		setBar(bar) {
+			if (this.#bar === bar) {
+				return;
+			}
+			this.clearBar();
+			this.#bar = bar;
+			this.#zone = im_v2_lib_a11y.createListFocusZone(bar, {
+				bindKeys: BAR_BIND_KEYS
+			});
+			this.#cancelActivation = activateWhenVisible(this.#zone, bar);
+		}
+		clearBar() {
+			// a frame left pending would wake the zone of a bar that is already out of the markup
+			this.#cancelActivation?.();
+			this.#cancelActivation = null;
+			this.#zone?.deactivate();
+			this.#zone = null;
+			this.#bar = null;
+		}
+		destroy() {
+			this.clearBar();
+		}
+	}
+
+	/**
+	 * Which buttons of the bar do not fit into it.
+	 *
+	 * The markup hands the bar over after its own buttons and takes it away before them, so a missing
+	 * frame is normal; a redraw hands the very same elements over again, so what is already watched is
+	 * left as it stands.
+	 */
+	class OverflowWatcher {
+		#onChange;
+		#bar = null;
+		#observer = null;
+		#buttons = new Map();
+		#hiddenIds = [];
+		constructor(onChange) {
+			this.#onChange = onChange;
+		}
+		setBar(bar) {
+			if (this.#bar === bar) {
+				return;
+			}
+			this.#observer?.disconnect();
+			this.#bar = bar;
+			this.#observer = new IntersectionObserver(() => this.#updateHiddenList(), {
+				root: bar,
+				threshold: [1]
+			});
+			this.#buttons.forEach(button => this.#observer.observe(button));
+		}
+		clearBar() {
+			this.#observer?.disconnect();
+			this.#observer = null;
+			this.#bar = null;
+		}
+		observeButton(actionId, button) {
+			const isAlreadyObserved = this.#buttons.get(actionId) === button;
+			if (isAlreadyObserved) {
+				return;
+			}
+			this.#buttons.set(actionId, button);
+			this.#observer?.observe(button);
+		}
+		unobserveButton(actionId) {
+			const button = this.#buttons.get(actionId);
+			if (!button) {
+				return;
+			}
+			this.#buttons.delete(actionId);
+			this.#observer?.unobserve(button);
+		}
+		destroy() {
+			this.clearBar();
+			this.#buttons.clear();
+		}
+
+		// the notification of the observer carries no verdict fit to use, neither the ratio of visibility
+		// nor the intersecting flag, so the geometry of the bar is read anew on every one of them
+		#updateHiddenList() {
+			const hiddenIds = this.#getHiddenIds();
+			const isHiddenListUnchanged = hiddenIds.join(',') === this.#hiddenIds.join(',');
+			if (isHiddenListUnchanged) {
+				return;
+			}
+			this.#hiddenIds = hiddenIds;
+			this.#onChange(hiddenIds);
+		}
+		#getHiddenIds() {
+			const hiddenIds = [];
+			this.#buttons.forEach((button, actionId) => {
+				if (!this.#fitsInBar(button)) {
+					hiddenIds.push(actionId);
+				}
+			});
+			return hiddenIds;
+		}
+		#fitsInBar(button) {
+			// a bar hidden by a display of an ancestor reports every offset as zero, and zero is not below
+			// the line; the row of group actions of the platform keeps the same guard for the same reason
+			if (button.offsetHeight === 0) {
+				return true;
+			}
+
+			// one line of buttons high, so a button the wrap carried below it starts past its own height
+			return button.offsetTop < button.offsetHeight;
+		}
+	}
+
+	class QuickActionMenu extends im_v2_lib_menu.BaseMenu {
+		// opening a menu closes whatever stands under the same id, and the base menu gives one id to every
+		// menu that names none, so the bar names its own
+		constructor(id) {
+			super();
+			this.id = id;
+		}
+
+		// the base menu asks for room below by default and lands above only when there is none
+		getMenuOptions() {
+			return {
+				...super.getMenuOptions(),
+				bindOptions: {
+					position: 'top'
+				}
+			};
+		}
+		getMenuItems() {
+			return this.context.actions.map(action => this.getActionItem(action));
+		}
+		getActionItem(action) {
+			return {
+				title: main_core.Loc.getMessage(action.labelCode),
+				icon: action.icon,
+				dataset: {
+					testid: action.testId
+				},
+				// the menu of the design system calls onClick with nothing, so the pressed item cannot be
+				// handed over - the button the menu stands on goes over instead
+				onClick: () => action.clickHandler(this.target)
+			};
+		}
+	}
+
+	// The key of the registry: whoever owns a kind of chat answers for it by a function of its own.
+
+	/**
+	 * Which actions the owner of a kind of chat adds to the bar of quick actions.
+	 *
+	 * The bar names no owner and no kind of chat: it hands over the chat it stands in and takes back
+	 * whatever answered for it. With nothing registered the row is the records of the messenger alone.
+	 *
+	 * The bar does not watch the registry and reads it while it builds its composition, so an owner
+	 * registers before the bar is drawn. A registration lives as long as the page, past the screen of
+	 * its owner.
+	 */
+	class QuickActionsManager {
+		static #instance = null;
+		#actionsByCallback = new Map();
+		static getInstance() {
+			if (!this.#instance) {
+				this.#instance = new QuickActionsManager();
+			}
+			return this.#instance;
+		}
+
+		// The same owner registering anew replaces what it registered before and does not pile up next to it
+		registerActions(callback, actions) {
+			this.#actionsByCallback.set(callback, actions);
+		}
+		unregisterActions(callback) {
+			this.#actionsByCallback.delete(callback);
+		}
+		getActions(dialogId) {
+			const chat = im_v2_application_core.Core.getStore().getters['chats/get'](dialogId, true);
+			const preparedActions = [];
+
+			// every owner that answers for this chat adds its own, in the order the owners registered
+			for (const [callback, actions] of this.#actionsByCallback.entries()) {
+				if (callback(chat)) {
+					preparedActions.push(...actions.map(action => this.#prepareAction(action, dialogId)));
+				}
+			}
+			return preparedActions;
+		}
+
+		// A record is registered once and knows no chat of its own, while the bar presses it with the
+		// control alone. So the chat the bar stands in reaches the handler here, as it is read.
+		#prepareAction(action, dialogId) {
+			return {
+				...action,
+				clickHandler: bindElement => action.clickHandler(bindElement, dialogId)
+			};
+		}
+	}
+
+	/**
+	 * One button of the bar: a glyph, a label and the action they stand for.
+	 *
+	 * A button of its own and not a chip of the design system, so the tag states the role, the browser
+	 * acts on Space and on Enter, and nothing here leans on the private variables of a foreign component.
+	 * The look is flat - no fill and no stroke - and the styles of the bar carry it.
+	 */
+	// @vue/component
+	const QuickActionButton = {
+		name: 'QuickActionButton',
+		components: {
+			BIcon: ui_iconSet_api_vue.BIcon,
+			Text2Xs: ui_system_typography_vue.Text2Xs
+		},
+		props: {
+			action: {
+				/** @type QuickAction */
+				type: Object,
+				required: true
+			}
+		},
+		computed: {
+			// the poll takes the path of its glyph by this class, and the show more button its own look
+			actionClass() {
+				return `--${this.action.id}`;
+			},
+			// the colour of the glow follows the place of the action in the composition, not its name
+			glowClass() {
+				return this.action.glowIndex ? `--glow-${this.action.glowIndex}` : null;
+			},
+			title() {
+				return this.loc(this.action.labelCode);
+			}
+		},
+		methods: {
+			loc(phraseCode) {
+				return this.$Bitrix.Loc.getMessage(phraseCode);
+			},
+			onActionClick() {
+				// The press hands nothing over, so the control itself goes to the handler: whatever an action
+				// opens binds to the button it was called from.
+				this.action.clickHandler(this.$refs.button);
+			}
+		},
+		template: `
+		<button
+			ref="button"
+			type="button"
+			class="bx-im-quick-actions-bar__button"
+			:class="[actionClass, glowClass]"
+			:data-testid="action.testId"
+			:aria-haspopup="action.withMenu ? 'menu' : undefined"
+			@click="onActionClick"
+		>
+			<span v-if="action.icon" class="bx-im-quick-actions-bar__button-icon">
+				<BIcon :name="action.icon"/>
+			</span>
+			<Text2Xs tag="span" accent className="bx-im-quick-actions-bar__button-text">{{ title }}</Text2Xs>
+		</button>
+	`
+	};
+
+	const QuickActionId = Object.freeze({
+		task: 'task',
+		meeting: 'meeting',
+		checkIn: 'checkIn',
+		vote: 'vote',
+		calendarSlot: 'calendarSlot',
+		documentSign: 'documentSign',
+		more: 'more'
+	});
+
+	// the glows are a set the row walks round, and a record takes its colour by its place in the
+	// composition - so an action keeps one colour in every chat and at every width
+	const GLOW_COLOR_COUNT = 7;
+	const DOCUMENT_SIGN_SLIDER_URL$1 = '/sign/doc/0/?chat_id=';
+	const CHECK_IN_EXTENSION$1 = 'stafftrack.user-statistics-link';
+
+	// @vue/component
+	const QuickActionsBar = {
+		name: 'QuickActionsBar',
+		components: {
+			QuickActionButton
+		},
+		props: {
+			dialogId: {
+				type: String,
+				required: true
+			}
+		},
+		data() {
+			return {
+				needAnimation: false,
+				hiddenActionIds: []
+			};
+		},
+		computed: {
+			quickActions() {
+				return [{
+					id: QuickActionId.task,
+					icon: ui_iconSet_api_vue.Solid.TASK,
+					labelCode: 'IM_TEXTAREA_SELECT_TASK',
+					clickHandler: this.onCreateTaskClick,
+					showCondition: !this.isCopilotChat && this.isTaskCreationAvailable,
+					testId: 'im-quick-actions-bar-item-task'
+				}, {
+					id: QuickActionId.meeting,
+					icon: ui_iconSet_api_vue.Solid.CALENDAR_WITH_SLOTS,
+					labelCode: 'IM_TEXTAREA_SELECT_MEETING',
+					clickHandler: this.onCreateMeetingClick,
+					showCondition: !this.isCopilotChat && this.isMeetingCreationAvailable,
+					testId: 'im-quick-actions-bar-item-meeting'
+				}, {
+					id: QuickActionId.checkIn,
+					icon: ui_iconSet_api_vue.Solid.LOCATION,
+					labelCode: 'IM_TEXTAREA_SELECT_CHECK_IN',
+					clickHandler: this.onCheckInClick,
+					// External users are left to the server: it drops isCheckInAvailable for them, and for guests
+					// as well.
+					showCondition: this.isCheckInAvailable && !this.isGuest,
+					testId: 'im-quick-actions-bar-item-check-in'
+				}, {
+					id: QuickActionId.vote,
+					// the solid set holds no poll; the styles of the panel put ours in the path of this one
+					icon: ui_iconSet_api_vue.Outline.POLL,
+					labelCode: 'IM_TEXTAREA_SELECT_VOTE',
+					clickHandler: this.onCreateVoteClick,
+					showCondition: this.isVoteCreationAvailable && !this.isGuest,
+					testId: 'im-quick-actions-bar-item-vote'
+				}, {
+					id: QuickActionId.calendarSlot,
+					icon: ui_iconSet_api_vue.Solid.CALENDAR_SHARE,
+					labelCode: 'IM_TEXTAREA_SELECT_CALENDAR_SLOT',
+					clickHandler: this.onCreateCalendarSlotClick,
+					showCondition: this.isCalendarSlotAvailable && !this.isGuest,
+					testId: 'im-quick-actions-bar-item-calendar-slot'
+				}, {
+					id: QuickActionId.documentSign,
+					icon: ui_iconSet_api_vue.Solid.DOCUMENT_SIGN,
+					labelCode: 'IM_TEXTAREA_SELECT_DOCUMENT_SIGN',
+					clickHandler: this.onCreateDocumentSignClick,
+					showCondition: this.isDocumentSignAvailable && !this.isGuest,
+					testId: 'im-quick-actions-bar-item-document-sign'
+				},
+				// Whatever the owner of this kind of chat registered for it. The bar knows no owner by
+				// name: with nothing registered the row is the records above and only them.
+				...QuickActionsManager.getInstance().getActions(this.dialogId)].map((action, index) => ({
+					...action,
+					glowIndex: index % GLOW_COLOR_COUNT + 1
+				}));
+			},
+			moreAction() {
+				return {
+					id: QuickActionId.more,
+					labelCode: 'IM_TEXTAREA_QUICK_ACTIONS_MORE_BUTTON',
+					clickHandler: this.onMoreClick,
+					testId: 'im-quick-actions-bar-item-more',
+					withMenu: true
+				};
+			},
+			availableQuickActions() {
+				return this.quickActions.filter(action => action.showCondition ?? true);
+			},
+			hiddenActions() {
+				return this.availableQuickActions.filter(action => {
+					return this.hiddenActionIds.includes(action.id);
+				});
+			},
+			dialog() {
+				return this.$store.getters['chats/get'](this.dialogId, true);
+			},
+			chatType() {
+				return this.dialog.type;
+			},
+			isCopilotChat() {
+				return this.chatType === im_v2_const.ChatType.copilot;
+			},
+			// A mark of being on the spot is sent to people, and a bot is not one of them: the chat carries
+			// the type of a private conversation, and only the user behind it tells the two apart.
+			isChatWithBot() {
+				if (this.chatType !== im_v2_const.ChatType.user) {
+					return false;
+				}
+				return this.$store.getters['users/isBot'](this.dialogId);
+			},
+			chatId() {
+				return this.dialog.chatId;
+			},
+			isTaskCreationAvailable() {
+				return im_v2_lib_entityCreator.EntityCreator.canCreateTaskForChat(this.dialogId);
+			},
+			isMeetingCreationAvailable() {
+				return im_v2_lib_entityCreator.EntityCreator.canCreateMeetingForChat(this.dialogId);
+			},
+			isCheckInAvailable() {
+				if (!im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isCheckInAvailable)) {
+					return false;
+				}
+
+				// The chats a check-in may be sent from are listed in the table of chat types of the server
+				// (Permission::getDefaultByChatTypes()), together with the reasons a type is left out of it.
+				return im_v2_lib_permission.PermissionManager.getInstance().canPerformActionByRole(im_v2_const.ActionByRole.createCheckIn, this.dialogId) && !this.isChatWithBot;
+			},
+			isVoteCreationAvailable() {
+				// a poll belongs in a thread exactly where the parent chat admits one, and until the parent
+				// is loaded the comment chat answers for itself, which the vote module refuses
+				const parentChat = this.$store.getters['chats/getParent'](this.dialogId);
+				const chat = im_v2_lib_channel.ThreadManager.isThread(this.dialogId) && parentChat ? parentChat : this.dialog;
+				if (!vote_application.VoteApplication?.canCreateVoteInChat(chat.type)) {
+					return false;
+				}
+				return im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.voteCreationAvailable);
+			},
+			isCalendarSlotAvailable() {
+				return im_v2_lib_permission.PermissionManager.getInstance().canPerformActionByRole(im_v2_const.ActionByRole.createCalendarSlots, this.dialogId);
+			},
+			isDocumentSignAvailable() {
+				if (!im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.documentSignAvailable)) {
+					return false;
+				}
+				return im_v2_lib_permission.PermissionManager.getInstance().canPerformActionByRole(im_v2_const.ActionByRole.createDocumentSign, this.dialogId);
+			},
+			isGuest() {
+				return this.$store.getters['users/isGuest'](im_v2_application_core.Core.getUserId());
+			}
+		},
+		created() {
+			// a computed answer would turn over as the chat loads and cut the slide off halfway
+			this.needAnimation = !this.dialog.inited;
+			this.moreMenu = new QuickActionMenu('im-quick-actions-bar-more-menu');
+			this.overflowWatcher = new OverflowWatcher(hiddenIds => {
+				this.hiddenActionIds = hiddenIds;
+			});
+			this.barFocusZone = new BarFocusZone();
+		},
+		beforeUnmount() {
+			this.barFocusZone.destroy();
+			this.overflowWatcher.destroy();
+			this.moreMenu.destroy();
+		},
+		methods: {
+			onBarChange(bar) {
+				if (bar) {
+					this.overflowWatcher.setBar(bar);
+					this.barFocusZone.setBar(bar);
+					return;
+				}
+				this.overflowWatcher.clearBar();
+				this.barFocusZone.clearBar();
+			},
+			onButtonChange(actionId, button) {
+				if (button) {
+					this.overflowWatcher.observeButton(actionId, button.$el);
+					return;
+				}
+				this.overflowWatcher.unobserveButton(actionId);
+			},
+			onMoreClick(bindElement) {
+				this.moreMenu.openMenu({
+					actions: this.hiddenActions
+				}, bindElement);
+			},
+			onCreateTaskClick() {
+				void new im_v2_lib_entityCreator.EntityCreator(this.chatId).createTaskForChat().catch(error => {
+					im_v2_lib_notifier.Notifier.onDefaultError();
+					console.error('ChatTextarea: QuickActionsBar: create task error', error);
+				});
+				im_v2_lib_analytics.Analytics.getInstance().chatEntities.onCreateTaskFromTextareaClick(this.dialogId);
+			},
+			onCreateMeetingClick() {
+				// the entity creator reads the refusal of the server itself and hands back an empty answer,
+				// so what arrives here is a broken answer rather than the reason
+				void new im_v2_lib_entityCreator.EntityCreator(this.chatId).createMeetingForChat().catch(error => {
+					im_v2_lib_notifier.Notifier.onDefaultError();
+					console.error('ChatTextarea: QuickActionsBar: create meeting error', error);
+				});
+				im_v2_lib_analytics.Analytics.getInstance().chatEntities.onCreateEventFromTextareaClick(this.dialogId);
+			},
+			async onCheckInClick() {
+				// the chat is taken before the first await, so the popup opens for the chat the press came
+				// from, whatever the props hold once the module has loaded
+				const dialogId = this.dialogId;
+				im_v2_lib_analytics.Analytics.getInstance().chatEntities.onCreateCheckInFromTextareaClick(dialogId);
+				try {
+					// The check-in module is optional on a portal, so its popup is pulled on demand
+					// instead of becoming a dependency of the whole textarea.
+					const {
+						UserStatisticsLink
+					} = await main_core.Runtime.loadExtension(CHECK_IN_EXTENSION$1);
+					new UserStatisticsLink({
+						dialogId
+					}).show();
+					im_v2_lib_analytics.Analytics.getInstance().checkIn.onOpenCheckInPopupFromTextarea();
+				} catch (error) {
+					im_v2_lib_notifier.Notifier.onDefaultError();
+					console.error('ChatTextarea: QuickActionsBar: open check-in popup error', error);
+				}
+			},
+			onCreateVoteClick() {
+				const analyticsInstance = im_v2_lib_analytics.Analytics.getInstance();
+				const analyticsParams = analyticsInstance.vote.getSerializedParams(this.dialogId);
+				const preparedUrl = `/bitrix/components/bitrix/voting.im.edit/slider.php?chatId=${this.chatId}&${analyticsParams}`;
+				BX.SidePanel.Instance.open(preparedUrl, {
+					cacheable: false,
+					width: 600,
+					allowChangeHistory: false
+				});
+				im_v2_lib_analytics.Analytics.getInstance().chatEntities.onCreateVoteFromTextareaClick(this.dialogId);
+			},
+			async onCreateCalendarSlotClick(bindElement) {
+				// the action stands in the bar of every collab chat, while the module of the sharing may be
+				// absent and the number of the project arrives with the chat - to the person, one refusal
+				const collabInfo = this.$store.getters['chats/collabs/getByChatId'](this.chatId);
+				if (!calendar_sharing_interface.GroupSharingController || !collabInfo?.collabId) {
+					im_v2_lib_notifier.Notifier.onDefaultError();
+					console.error('ChatTextarea: QuickActionsBar: select slots refused', calendar_sharing_interface.GroupSharingController ? 'no number of the project' : 'no sharing of the calendar');
+					return;
+				}
+				try {
+					const groupSharing = await calendar_sharing_interface.GroupSharingController.getGroupSharing(collabInfo.collabId, bindElement);
+					groupSharing.openDialog();
+				} catch (errors) {
+					im_v2_lib_notifier.Notifier.onDefaultError();
+					console.error('ChatTextarea: QuickActionsBar: select slots error', errors);
+				}
+			},
+			onCreateDocumentSignClick() {
+				const preparedUrl = DOCUMENT_SIGN_SLIDER_URL$1 + this.chatId;
+				BX.SidePanel.Instance.open(preparedUrl, {
+					cacheable: false
+				});
+			},
+			loc(phraseCode) {
+				return this.$Bitrix.Loc.getMessage(phraseCode);
+			}
+		},
+		template: `
+		<div
+			v-if="availableQuickActions.length > 0"
+			class="bx-im-quick-actions-bar__container --ui-context-edge-dark"
+			:class="{ '--animated': needAnimation }"
+			data-testid="im-quick-actions-bar"
+			role="toolbar"
+			:aria-label="loc('IM_TEXTAREA_QUICK_ACTIONS_ARIA')"
+			:ref="onBarChange"
+		>
+			<div class="bx-im-quick-actions-bar__items-container">
+				<!-- A button the bar carried below its line stays in the markup: inert takes it off the Tab
+						 walk and away from the screen reader, and leaves its box where the watcher measures it. -->
+				<QuickActionButton
+					v-for="action in availableQuickActions"
+					:key="action.id"
+					:action="action"
+					:inert="hiddenActionIds.includes(action.id) || null"
+					:ref="(button) => onButtonChange(action.id, button)"
+				/>
+			</div>
+			<div
+				class="bx-im-quick-actions-bar__more"
+				:class="{ '--empty': hiddenActions.length === 0 }"
+				:inert="hiddenActions.length === 0 || null"
+			>
+				<QuickActionButton :action="moreAction"/>
+			</div>
+		</div>
 	`
 	};
 
@@ -10958,17 +12926,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	const CHECK_IN_EXTENSION = 'stafftrack.user-statistics-link';
 	const CHECK_IN_PROMO_EXTENSION = 'im.v2.component.elements.check-in-promo';
 
-	// Chats a check-in may be sent from: private conversations, group chats - the ones visible in search
-	// among them - and channels (BRIEF, P-4). Collabs, open lines and copilot chats are absent from the
-	// list, and that absence keeps the item out of them (BRIEF, P-5); so are both places of the portal that
-	// hold the whole company - the general chat and the general channel - where an attendance mark of one
-	// person would reach everyone. The general channel is named next to the general chat on purpose: an
-	// ordinary channel lets only its managers write and so shows no paperclip to a subscriber, while the
-	// general one is open to every member by default (GeneralChannel::getDefaultManageMessages()).
-	// A chat with a bot is not kept out this way either - it shares the type of a private conversation -
-	// so it is refused by a verdict of its own.
-	const CHECK_IN_CHAT_TYPES = new Set([im_v2_const.ChatType.user, im_v2_const.ChatType.chat, im_v2_const.ChatType.open, im_v2_const.ChatType.channel, im_v2_const.ChatType.openChannel]);
-
 	// @vue/component
 	const UploadMenu = {
 		components: {
@@ -10984,6 +12941,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				required: true
 			},
 			disabled: {
+				type: Boolean,
+				default: false
+			},
+			// the bar of the quick actions stands above the field: it carries every action but the file ones,
+			// and the paperclip is left with the files alone
+			withQuickActions: {
 				type: Boolean,
 				default: false
 			}
@@ -11018,19 +12981,19 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					title: this.loc('IM_TEXTAREA_SELECT_TASK'),
 					testId: 'im-upload-menu-task-item',
 					clickHandler: this.onCreateTaskClick,
-					showCondition: () => !this.isCopilotChat && this.isTaskCreationAvailable
+					showCondition: () => !this.withQuickActions && !this.isCopilotChat && this.isTaskCreationAvailable
 				}, {
 					icon: im_v2_component_elements_menu.MenuItemIcon.meeting,
 					title: this.loc('IM_TEXTAREA_SELECT_MEETING'),
 					testId: 'im-upload-menu-meeting-item',
 					clickHandler: this.onCreateMeetingClick,
-					showCondition: () => !this.isCopilotChat && this.isMeetingCreationAvailable
+					showCondition: () => !this.withQuickActions && !this.isCopilotChat && this.isMeetingCreationAvailable
 				}, {
 					icon: im_v2_component_elements_menu.MenuItemIcon.calendarSlot,
 					title: this.loc('IM_TEXTAREA_SELECT_CALENDAR_SLOT'),
 					testId: 'im-upload-menu-calendar-slot-item',
 					clickHandler: this.onCreateCalendarSlotClick,
-					showCondition: () => this.isCalendarSlotAvailable && !this.isGuest
+					showCondition: () => !this.withQuickActions && this.isCalendarSlotAvailable && !this.isGuest
 				}, {
 					icon: im_v2_component_elements_menu.MenuItemIcon.checkIn,
 					title: this.loc('IM_TEXTAREA_SELECT_CHECK_IN'),
@@ -11038,19 +13001,19 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					// the choice opens the dialog with the code, and the item says so beforehand
 					ariaHasPopup: 'dialog',
 					clickHandler: this.onCheckInClick,
-					showCondition: () => this.isCheckInAvailable
+					showCondition: () => !this.withQuickActions && this.isCheckInAvailable
 				}, {
 					icon: im_v2_component_elements_menu.MenuItemIcon.documentSign,
 					title: this.loc('IM_TEXTAREA_SELECT_DOCUMENT_SIGN'),
 					testId: 'im-upload-menu-document-sign-item',
 					clickHandler: this.onCreateDocumentSignClick,
-					showCondition: () => this.isDocumentSignAvailable && !this.isGuest
+					showCondition: () => !this.withQuickActions && this.isDocumentSignAvailable && !this.isGuest
 				}, {
 					icon: im_v2_component_elements_menu.MenuItemIcon.vote,
 					title: this.loc('IM_TEXTAREA_SELECT_VOTE'),
 					testId: 'im-upload-menu-vote-item',
 					clickHandler: this.onCreateVoteClick,
-					showCondition: () => this.isVoteCreationAvailable && !this.isGuest
+					showCondition: () => !this.withQuickActions && this.isVoteCreationAvailable && !this.isGuest
 				}];
 			},
 			availableMenuItems() {
@@ -11114,11 +13077,17 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					return false;
 				}
 
-				// External users are not told apart here: the web has no such flag, and the server drops
-				// isCheckInAvailable for them and for guests alike (BRIEF, ERR-10).
-				return CHECK_IN_CHAT_TYPES.has(this.chatType) && !this.isGuest && !this.isChatWithBot;
+				// The chats a check-in may be sent from are listed in the table of chat types of the server
+				// (Permission::getDefaultByChatTypes()), together with the reasons a type is left out of it.
+				// External users are left to the server: it drops isCheckInAvailable for them, and for guests
+				// as well.
+				return im_v2_lib_permission.PermissionManager.getInstance().canPerformActionByRole(im_v2_const.ActionByRole.createCheckIn, this.dialogId) && !this.isGuest && !this.isChatWithBot;
 			},
 			needToShowCheckInPromo() {
+				// the hint points at the paperclip, and where the bar stands the item it speaks for is not behind it
+				if (this.withQuickActions) {
+					return false;
+				}
 				if (!this.isCheckInAvailable) {
 					return false;
 				}
@@ -11133,8 +13102,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				// comments of a channel post share that type and are no thread - they keep the answer they
 				// had before threads existed. Until the parent is loaded the chat answers for itself, and
 				// the whitelist refuses it, so the item waits.
-				const hostChat = im_v2_lib_channel.ThreadManager.isThread(this.dialogId) ? this.$store.getters['chats/getByChatId'](this.dialog.parentChatId) : this.dialog;
-				if (!hostChat || !vote_application.VoteApplication?.canCreateVoteInChat(hostChat.type)) {
+				const parentChat = this.$store.getters['chats/getParent'](this.dialogId);
+				const chat = im_v2_lib_channel.ThreadManager.isThread(this.dialogId) && parentChat ? parentChat : this.dialog;
+				if (!vote_application.VoteApplication?.canCreateVoteInChat(chat.type)) {
 					return false;
 				}
 				return im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.voteCreationAvailable);
@@ -12022,6 +13992,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			AddMoreButton,
 			BIcon: ui_iconSet_api_vue.BIcon,
 			Checkbox,
+			EmoteSelector,
 			FileItem,
 			FormatToolbar,
 			LineLoader: im_v2_component_elements_loader.LineLoader,
@@ -12033,6 +14004,13 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			TextMd: ui_system_typography_vue.TextMd,
 			TextXs: ui_system_typography_vue.TextXs,
 			UiIllustration: ui_system_illustration_vue.Illustration
+		},
+		provide() {
+			return {
+				insertText: text => {
+					this.insertIntoCaption(text);
+				}
+			};
 		},
 		props: {
 			dialogId: {
@@ -12061,6 +14039,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				type: Boolean,
 				default: true
 			},
+			// the window shows the emoji button only when the field it was opened from has one
+			withSmileSelector: {
+				type: Boolean,
+				default: true
+			},
 			// the message whose attachments are being edited; without it the batch is a new message
 			editedMessageId: {
 				type: [Number, null],
@@ -12078,7 +14061,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				default: true
 			}
 		},
-		emits: ['sendFiles', 'saveFiles', 'close', 'update:filesCount'],
+		emits: ['sendFiles', 'saveFiles', 'close', 'update:filesCount', 'emotePanelToggle'],
 		setup() {
 			return {
 				CheckboxSize: ui_system_checkbox.CheckboxSize,
@@ -12112,7 +14095,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				draggedFile: null,
 				axis: 'x',
 				insertPosition: null,
-				dropZoneContainer: null
+				dropZoneContainer: null,
+				isEmotePanelOpen: false
 			};
 		},
 		computed: {
@@ -12401,7 +14385,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		},
 		async mounted() {
 			this.text = this.textareaValue;
-			this.insertText('');
+			this.setMainTextareaText('');
 			this.dropZoneContainer = this.$refs.container;
 			this.initWindowResizeListener();
 
@@ -12418,11 +14402,20 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			this.initFocusZone();
 		},
 		beforeUnmount() {
+			// On chat switch the parent saves its cleared field first; the active edit text is here.
+			if (this.isEditMode && this.getDraftManager().getEditSession(this.draftKey)?.messageId === this.editedMessageId) {
+				this.getDraftManager().setEditSession(this.draftKey, {
+					messageId: this.editedMessageId,
+					text: this.text,
+					mentions: this.mentionReplacementMap?.getAll() ?? {}
+				});
+			}
+
 			// the caption of an edit is the text of the message: handing it to the field would leave it in the draft
 			if (!this.isEditMode) {
 				// the text goes back to the main field first: its watcher writes the draft text, and the
 				// replacements join the same draft before it is flushed to the storage
-				this.insertText(this.text);
+				this.setMainTextareaText(this.text);
 				this.saveMentionsWithText();
 			}
 			this.getEmitter().unsubscribe(im_v2_const.EventType.textarea.insertMention, this.onInsertMention);
@@ -12450,6 +14443,23 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				}
 				const message = this.$store.getters['messages/getById'](this.editedMessageId);
 				return (message?.files ?? []).map(fileId => this.$store.getters['files/get'](fileId)).filter(Boolean);
+			},
+			onEmotePanelToggle(isOpen) {
+				// a panel taken down by the button reports its close once more on the way out
+				if (this.isEmotePanelOpen === isOpen) {
+					return;
+				}
+				this.isEmotePanelOpen = isOpen;
+				this.$emit('emotePanelToggle', isOpen);
+			},
+			closeEmotePanel() {
+				this.$refs.emoteSelector?.closePopup();
+			},
+			adjustEmotePanelPosition() {
+				if (!this.isEmotePanelOpen) {
+					return;
+				}
+				this.$refs.emoteSelector?.adjustPopupPosition();
 			},
 			getMentionPopupTargetContainer() {
 				const targetContainer = this.$refs.container?.closest('[aria-modal="true"]') ?? null;
@@ -12546,6 +14556,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				if (this.isStopGenerationState || this.isSendDisabled) {
 					return;
 				}
+				this.closeEmotePanel();
 				if (this.isEditMode) {
 					this.saveEditedFiles();
 					return;
@@ -12746,7 +14757,15 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					}
 				});
 			},
-			insertText(text) {
+			insertIntoCaption(text) {
+				if (!this.$refs.messageText) {
+					return;
+				}
+				this.text = im_v2_lib_textarea.Textarea.insertText(this.$refs.messageText, {
+					text
+				});
+			},
+			setMainTextareaText(text) {
 				this.getEmitter().emit(im_v2_const.EventType.textarea.insertText, {
 					text,
 					dialogId: this.dialogId,
@@ -12899,6 +14918,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				});
 			},
 			onItemDragStart(event) {
+				this.closeEmotePanel();
 				if (!this.canChangeComposition) {
 					return;
 				}
@@ -13228,6 +15248,18 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 							<span aria-hidden="true">{{ allowedTextLimit }}</span>
 							<span class="bx-im-textarea__sr-only" role="status">{{ charsLeftLabel }}</span>
 						</div>
+						<!-- The container is handed over as a function: the window is not aria-modal yet when
+								 the button renders, and the panel has to go into it on its first open. -->
+						<EmoteSelector
+							v-if="withSmileSelector"
+							ref="emoteSelector"
+							:dialogId="dialogId"
+							:getTargetContainer="getMentionPopupTargetContainer"
+							isOnlyEmoji
+							testId="im-upload-preview-emote-btn"
+							:isDisabled="isSaving"
+							@popupToggle="onEmotePanelToggle"
+						/>
 						<SendButton
 							:dialogId="dialogId"
 							:editMode="isEditMode"
@@ -13309,6 +15341,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				type: Boolean,
 				default: true
 			},
+			withSmileSelector: {
+				type: Boolean,
+				default: true
+			},
 			// the message whose attachments are being edited; without it the batch is a new message
 			editedMessageId: {
 				type: [Number, null],
@@ -13332,7 +15368,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				isContentReady: false,
 				batchFilesCount: null,
 				// a shared DOM id would collide the teleport targets of two mounted textareas
-				popupId: `${POPUP_ID}-${im_v2_lib_utils.Utils.text.getUuidV4()}`
+				popupId: `${POPUP_ID}-${im_v2_lib_utils.Utils.text.getUuidV4()}`,
+				isEmotePanelOpen: false
 			};
 		},
 		computed: {
@@ -13377,6 +15414,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				if (isReady) {
 					this.isContentReady = true;
 				}
+			},
+			// the emoji panel is a layer nested in the window: while it is open, a click on the overlay is left
+			// to the auto hide of the panel and must not take the window down with it
+			isEmotePanelOpen(isOpen) {
+				this.$refs.airPopup?.getPopup()?.setAutoHide(!isOpen);
 			}
 		},
 		created() {
@@ -13385,6 +15427,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			this.isContentReady = this.isReady;
 			// a class with private fields: Vue's reactive proxy would break them
 			this.focusTrap = null;
+			this.windowContainer = null;
+			this.windowSizeObserver = null;
 		},
 		mounted() {
 			// the wrapper owns the markup of the popup and builds it while being created, so its getPopup
@@ -13395,9 +15439,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			}
 			this.markAsModalDialog(popup.getPopupContainer());
 			this.holdFocusInside(popup);
+			this.bindEmotePanelListeners(popup.getPopupContainer());
 		},
 		beforeUnmount() {
 			this.destroyFocusTrap();
+			this.unbindEmotePanelListeners();
 		},
 		methods: {
 			onSendFiles(event) {
@@ -13409,9 +15455,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			// isolation of the page by walking the ancestors of the container - a detached one has none
 			onClose() {
 				this.destroyFocusTrap();
-				if (this.isEditMode) {
-					im_v2_lib_draft.DraftManager.getInstance().setDraftText(this.draftKey, '');
-				}
 				this.$emit('close');
 			},
 			markAsModalDialog(container) {
@@ -13440,6 +15483,50 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				});
 				this.focusTrap.activate();
 			},
+			// Files dragged in from the OS bring no click for the auto hide of the emoji panel to catch. The size
+			// observer of the wrapper is created earlier, so the panel is placed against the window already moved.
+			bindEmotePanelListeners(container) {
+				this.windowContainer = container;
+				main_core.Event.bind(container, 'dragenter', this.onWindowDragEnter, {
+					capture: true
+				});
+				main_core.Event.bind(container, 'click', this.onWindowClickCapture, {
+					capture: true
+				});
+				this.windowSizeObserver = new ResizeObserver(this.onWindowResize);
+				this.windowSizeObserver.observe(container);
+			},
+			unbindEmotePanelListeners() {
+				main_core.Event.unbind(this.windowContainer, 'dragenter', this.onWindowDragEnter, {
+					capture: true
+				});
+				main_core.Event.unbind(this.windowContainer, 'click', this.onWindowClickCapture, {
+					capture: true
+				});
+				this.windowContainer = null;
+				this.windowSizeObserver?.disconnect();
+				this.windowSizeObserver = null;
+			},
+			onWindowDragEnter() {
+				this.$refs.content?.closeEmotePanel();
+			},
+			// the close button of the dialog closes the window right away, so with the panel open its click is
+			// caught on the way down and closes the panel instead
+			onWindowClickCapture(event) {
+				if (!this.isEmotePanelOpen) {
+					return;
+				}
+				const closeButton = this.$refs.airPopup?.getCloseButtonNode();
+				if (!closeButton?.contains(event.target)) {
+					return;
+				}
+				event.stopImmediatePropagation();
+				event.preventDefault();
+				this.$refs.content?.closeEmotePanel();
+			},
+			onWindowResize() {
+				this.$refs.content?.adjustEmotePanelPosition();
+			},
 			destroyFocusTrap() {
 				this.focusTrap?.destroy();
 				this.focusTrap = null;
@@ -13464,16 +15551,19 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		>
 			<UploadPreviewContent
 				v-if="isContentReady"
+				ref="content"
 				:dialogId="dialogId"
 				:sessionId="sessionId"
 				:textareaValue="textareaValue"
 				:draftKey="draftKey"
 				:mentionReplacementMap="mentionReplacementMap"
 				:withCopilot="withCopilot"
+				:withSmileSelector="withSmileSelector"
 				:editedMessageId="editedMessageId"
 				:isSaving="isSaving"
 				:canRemoveFilesFromServer="canRemoveFilesFromServer"
 				@update:filesCount="batchFilesCount = $event"
+				@emotePanelToggle="isEmotePanelOpen = $event"
 				@close="onClose"
 				@sendFiles="onSendFiles"
 				@saveFiles="$emit('saveFiles', $event)"
@@ -13663,6 +15753,23 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		mp4: 'm4a'
 	};
 	const VOICE_RECORD_DEFAULT_EXTENSION = 'm4a';
+	/*
+	 * The end of a dictation is several changes of the same size, and landing together they read as a jump
+	 * of the whole composer. They are given an order instead, and every one of them has the screen to
+	 * itself: the line of the state leaves first, the field and the attach come back behind it, and the
+	 * text lands last - into a field that is already there to take it.
+	 */
+	const DICTATION_RESULT_DELAY_MS = 300;
+	const DICTATION_UNLOCK_DELAY_MS = 300;
+	/*
+	 * How long the swap of the field and the line keeps its own transitions on the row of the field: the
+	 * longest of them is the fade of the field coming back, 280 of waiting and 180 of its own
+	 * (dictation.css), and the text lands in the middle of that. Outside this window the row carries no
+	 * transitions at all - they would otherwise animate the height the autosize and the drag handle set,
+	 * in every chat of the messenger and not only where a dictation can be started.
+	 */
+	const DICTATION_SWAP_MS = 460;
+	const MILLISECONDS_IN_SECOND = 1000;
 
 	// @vue/component
 	const ChatTextarea = {
@@ -13677,7 +15784,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			MentionPopup,
 			SlashCommandPopup,
 			TextareaPanel,
+			QuickActionsBar,
 			AudioInput,
+			DictationButton,
+			DictationLine,
 			AutoDeleteSelector,
 			IconButton: im_v2_component_elements_iconButton.IconButton,
 			FormatToolbar,
@@ -13705,7 +15815,13 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				type: [Boolean, Object],
 				default: true
 			},
-			withUploadMenu: {
+			withFileUpload: {
+				type: Boolean,
+				default: true
+			},
+			// the bar stands inside the field and cannot see the chat around it, so the surface answers
+			// for it: allowed everywhere until a surface that the actions do not suit says otherwise
+			withQuickActions: {
 				type: Boolean,
 				default: true
 			},
@@ -13728,6 +15844,13 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			withCopilot: {
 				type: Boolean,
 				default: true
+			},
+			// the dictation of the agent chat: the microphone records a fragment, the server recognises it
+			// and the text lands in the draft. Off everywhere else, where the microphone is the recognition
+			// of the browser itself
+			withDictation: {
+				type: Boolean,
+				default: false
 			},
 			// default off: untouched surfaces keep their existing input behavior; enabling surfaces opt in
 			withKeyboardNavigation: {
@@ -13759,14 +15882,20 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			}
 		},
 		emits: ['mounted', 'textChange'],
-		// The ids of the mention grid belong to this composer, not to the module: the field points at them
+		// The ids of the mention grid belong to this textarea, not to the module: the field points at them
 		// with aria-controls and aria-activedescendant, the grid renders them, and the manager resolves the
 		// action cell of the active row by them. Built here, where the field lives, and handed to the grid
 		// subtree - `provide` runs before `created`, so the set exists before any child asks for it.
 		provide() {
 			this.mentionGridIds = createMentionGridIds();
 			return {
-				mentionGridIds: this.mentionGridIds
+				mentionGridIds: this.mentionGridIds,
+				insertText: text => {
+					this.applyInsertText({
+						text,
+						dialogId: this.dialogId
+					});
+				}
 			};
 		},
 		data() {
@@ -13805,6 +15934,16 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				// the record shown by this field stays reactive; the queues and blobs behind it do not
 				shownVoiceRecord: null,
 				isAudioInputActive: false,
+				// the session is the transport of the dictation and keeps its state in private fields: a
+				// reactive proxy over it would put them out of its own reach
+				dictationSession: null,
+				dictationState: DictationState.idle,
+				dictationDurationMs: 0,
+				// the row of the request stays folded a little longer than the dictation itself lasts:
+				// everything that leaves the screen at the end of one leaves one thing at a time
+				isDictationChromeLocked: false,
+				// whether the row of the field is in the middle of the swap and carries its transitions
+				isDictationSwapRunning: false,
 				dialogReady: !this.deferredDialogPromise
 			};
 		},
@@ -13825,6 +15964,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			},
 			isMarkdownInputAvailable() {
 				return im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isMarkdownAvailable);
+			},
+			showQuickActionsBar() {
+				const isQuickActionsAvailable = im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isQuickActionsAvailable);
+				const isQuickActionsBarAvailable = im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isQuickActionsBarAvailable);
+				return this.withQuickActions && isQuickActionsAvailable && isQuickActionsBarAvailable;
 			},
 			dialog() {
 				return this.$store.getters['chats/get'](this.dialogId, true);
@@ -13906,7 +16050,81 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				if (this.disabled) {
 					return true;
 				}
+
+				// the request would go without the very words that are being dictated into it
+				if (this.isDictationActive) {
+					return true;
+				}
 				return this.text.trim() === '' && !this.editMode && !this.forwardMode;
+			},
+			isDictationActive() {
+				return this.dictationState !== DictationState.idle;
+			},
+			// the wait for the microphone is the recording as far as the composer is concerned: the line
+			// already stands in the place of the field, and the press that ends it is the same one
+			isDictationRecording() {
+				return this.isDictationActive && this.dictationState !== DictationState.transcribing;
+			},
+			isDictationAvailable() {
+				return this.withDictation && this.dialogReady && !this.disabled;
+			},
+			// the record of a dictation is made by the recorder of a voice message, so a browser that cannot
+			// record the target format has no dictation either. There it gets no button at all instead of
+			// one that answers a press by a refusal - the way the microphone of a voice message behaves,
+			// and the way AC-025 spells the same rule for the mobile app. Until the browser has answered
+			// there is no button either: it would blink and take a press into nothing on the way
+			showDictationButton() {
+				return this.withDictation && this.canRecordVoice;
+			},
+			canRecordVoice() {
+				return this.voiceCapability !== null && this.voiceCapability !== im_v2_lib_voiceRecorder.Capability.unavailable;
+			},
+			// the browser recognition and the dictation of the agent chat are one button in two places, and
+			// never both at once: where the server recognises the speech, the browser is not asked (AC-012).
+			// The exact complement is what keeps the composer from losing both at once
+			showAudioInput() {
+				return !this.showDictationButton;
+			},
+			// the field is out of reach from the first second of the recording until the text comes back:
+			// what it would take from the keyboard meanwhile is about to be overwritten anyway (AC-004)
+			isInputDisabled() {
+				return this.isEditingAttachments || this.isDictationActive;
+			},
+			isUploadMenuDisabled() {
+				return !this.dialogReady || this.isDictationActive;
+			},
+			// One circle carries both stops, and the dictation takes it over while it runs: the generation
+			// of the agent goes on behind it and gets its own stop back the moment the recording is over
+			// (AC-008). The look is the one the stop of a generation already wears - a square in a circle.
+			isSendButtonStopState() {
+				return this.isStopGenerationState || this.isDictationActive;
+			},
+			// the recognition holds the circle only while there is nothing else to stop: a generation still
+			// running takes it back the moment the recording is over (AC-008), and a dimmed button takes no
+			// press at all - the stop of the generation would be there and do nothing
+			isDictationHoldingButton() {
+				return this.isDictationActive && !this.isStopGenerationState;
+			},
+			// the wait for the text is the button's own, not the field's: it keeps its fill and its glyph
+			// and only steps back, so nothing in the circle jumps while the text travels
+			isSendButtonDimmed() {
+				return this.dictationState === DictationState.transcribing && this.isDictationHoldingButton;
+			},
+			// an empty hint leaves the button with the name it has of its own - the stop of a generation
+			sendButtonStopHint() {
+				if (this.isDictationRecording) {
+					return this.loc('IM_TEXTAREA_DICTATION_STOP');
+				}
+				return this.isDictationHoldingButton ? this.loc('IM_TEXTAREA_DICTATION_TRANSCRIBING') : '';
+			},
+			// the ceiling of a record is the portal's alone, and a portal that names none gets no warning
+			// about it either
+			dictationMaxDurationMs() {
+				const {
+					voiceMessage = {}
+				} = im_v2_application_core.Core.getApplicationData();
+				const maxDurationSeconds = main_core.Text.toNumber(voiceMessage.maxDurationSeconds);
+				return maxDurationSeconds > 0 ? maxDurationSeconds * MILLISECONDS_IN_SECOND : 0;
 			},
 			isAudioInputDisabled() {
 				if (!this.dialogReady) {
@@ -13940,7 +16158,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				return !isBotDialog;
 			},
 			showVoiceRecorderButton() {
-				if (this.voiceCapability === null || this.voiceCapability === im_v2_lib_voiceRecorder.Capability.unavailable) {
+				if (!im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isVoiceMessageRecordingAvailable) || !this.canRecordVoice) {
 					return false;
 				}
 
@@ -14060,6 +16278,17 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			}
 		},
 		watch: {
+			withDictation(enabled) {
+				if (enabled) {
+					return;
+				}
+				clearTimeout(this.dictationResultTimeout);
+				if (this.dictationState === DictationState.idle) {
+					return;
+				}
+				this.dictationSession?.abandon();
+				this.dictationDurationMs = 0;
+			},
 			dialogId() {
 				// a record shown in the chat the field is leaving goes back into the queue of that chat:
 				// it is offered again when the user comes back, and it exists nowhere else
@@ -14068,6 +16297,27 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				// the user has already left. The panel frees the microphone stream as it goes.
 				this.isVoiceRecording = false;
 				void this.showReturnedVoiceRecord();
+			},
+			// The field goes out of reach the moment a recording starts, and a disabled field drops the focus
+			// onto the document: a keyboard would start its next Tab from the top of the page. The stop is
+			// the one control that stays live through the recording, so the focus goes there.
+			dictationState(state, previous) {
+				clearTimeout(this.dictationUnlockTimeout);
+				clearTimeout(this.dictationSwapTimeout);
+				if (state === DictationState.idle) {
+					this.dictationUnlockTimeout = setTimeout(() => {
+						this.isDictationChromeLocked = false;
+					}, DICTATION_UNLOCK_DELAY_MS);
+					this.dictationSwapTimeout = setTimeout(() => {
+						this.isDictationSwapRunning = false;
+					}, DICTATION_SWAP_MS);
+				} else {
+					this.isDictationChromeLocked = true;
+					this.isDictationSwapRunning = true;
+				}
+				if (previous === DictationState.idle && state !== DictationState.idle) {
+					void this.$nextTick(() => this.focusDictationControl());
+				}
 			},
 			// the panel closes the same way whatever ended the recording, so the flag gives both edges
 			isVoiceRecording(isRecording) {
@@ -14093,9 +16343,15 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					return;
 				}
 				if (this.withDraft) {
-					this.getDraftManager().setDraftText(this.draftKey, newValue);
+					if (this.editMode) {
+						this.saveEditSession();
+					} else {
+						this.getDraftManager().setDraftText(this.draftKey, newValue);
+					}
 				}
-				if (main_core.Type.isStringFilled(newValue)) {
+
+				// a draft brought back after an edit is not typing: the chat must not be told the user writes
+				if (main_core.Type.isStringFilled(newValue) && !this.isRestoringDraftAfterEdit) {
 					this.getInputActionService().startAction(im_v2_lib_inputAction.InputAction.writing);
 				}
 				this.$emit('textChange', newValue);
@@ -14153,6 +16409,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		},
 		beforeUnmount() {
 			this.isUnmounted = true;
+			// frees the microphone whatever state the dictation is left in: leaving the chat ends it
+			clearTimeout(this.dictationResultTimeout);
+			clearTimeout(this.dictationUnlockTimeout);
+			clearTimeout(this.dictationSwapTimeout);
+			this.dictationSession?.destroy();
+			if (this.editMode && this.withDraft) {
+				this.saveEditSession();
+			}
 			this.destroyUnsentVoiceRecords();
 			this.resizeManager.destroy();
 			this.mentionDetector?.destroy();
@@ -14236,7 +16500,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					text: sentText
 				});
 				if (eventResult.includes(BeforeSendMessageAction.cancel)) {
-					if (this.text === sentText) {
+					if (this.text !== sentText) {
+						return;
+					}
+
+					// the field holds the text of an edit, not the draft: leaving the edit gives the draft back
+					if (this.editMode) {
+						this.closePanel();
+					} else {
 						this.resetTextarea();
 					}
 					return;
@@ -14261,7 +16532,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					if (editMode) {
 						this.handlePanelAction(text);
 						this.closePanel();
-						this.resetTextarea();
+						this.getInputActionService().stopAction(im_v2_lib_inputAction.InputAction.writing);
+						this.focus();
 						this.completeOptimisticSend();
 					} else {
 						this.resetTextarea();
@@ -14340,6 +16612,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				} = editContext;
 				if (!isVideoNote) {
 					im_v2_lib_logger.Logger.error('ChatTextarea: editing the message failed', outcome.reason);
+					im_v2_lib_notifier.Notifier.message.onEditError(outcome.reason);
 					return;
 				}
 				const message = this.$store.getters['messages/getById'](messageId);
@@ -14389,6 +16662,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					return;
 				}
 
+				// the caption of an edit never replaces a draft the user typed: it only fills an empty one
+				const {
+					text: draftText = ''
+				} = this.getDraftManager().peekDraft(draftKey);
+				if (draftText.trim() !== '') {
+					return;
+				}
+
 				// mentions live in the draft as a replacement map: prepareEdit leaves plain names in the
 				// text, and only that map turns them back into bbcode when the draft is sent
 				const mentions = this.mentionReplacementMap.extract(newText);
@@ -14424,13 +16705,15 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				this.closePanel();
 			},
 			closePanel() {
-				if (this.editMode) {
-					this.clear();
-				}
-
 				// the window of the attachments is the edit shown in the panel: the batch cannot outlive it
 				if (this.isEditingAttachments) {
 					this.discardPreviewSession();
+				}
+
+				// the edit never reached the draft, so the draft is not overwritten with an empty panel either
+				if (this.editMode) {
+					this.restoreDraftAfterEdit();
+					return;
 				}
 				this.panelType = im_v2_const.TextareaPanelType.none;
 				this.panelContext = {
@@ -14453,18 +16736,61 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					...message,
 					text: rawText
 				};
+
+				// the session goes first: from here on nothing the field shows reaches the draft of the chat
+				if (this.withDraft) {
+					this.getDraftManager().startEditSession(this.draftKey);
+				}
 				this.panelType = im_v2_const.TextareaPanelType.edit;
-				this.panelContext.messageId = messageId;
+				// a new object: the draft may still hold the context of a reply panel this one replaces
+				this.panelContext = {
+					messageId
+				};
 				const mentions = this.mentionReplacementMap.extract(messageToEdit.text);
 				this.mentionReplacementMap.set(mentions);
-				this.text = im_v2_lib_parser.Parser.prepareEdit(messageToEdit);
+
+				// setEditorText came with dictation: an update without dictation has no such method
+				if (main_core.Type.isFunction(ChatTextarea.methods.setEditorText)) {
+					ChatTextarea.methods.setEditorText.call(this, im_v2_lib_parser.Parser.prepareEdit(messageToEdit));
+				} else {
+					this.text = im_v2_lib_parser.Parser.prepareEdit(messageToEdit);
+				}
+				ChatTextarea.methods.saveEditSession.call(this);
 				this.focus();
-				this.getDraftManager().setDraftText(this.draftKey, this.text);
-				this.getDraftManager().setDraftPanel(this.draftKey, this.panelType, this.panelContext);
-				this.getDraftManager().setDraftMentions(this.draftKey, mentions);
 				if (this.panelEditedMessageId && this.messageHasFiles(messageId)) {
 					void this.openEditAttachmentsPreview();
 				}
+			},
+			// every way out of an edit ends here: the field gets back what the user had typed before it
+			restoreDraftAfterEdit() {
+				this.panelType = im_v2_const.TextareaPanelType.none;
+				this.panelContext = {
+					messageId: 0
+				};
+				if (!this.withDraft) {
+					this.clear();
+					return;
+				}
+				const draft = this.getDraftManager().finishEditSession(this.draftKey);
+				this.isRestoringDraftAfterEdit = true;
+				this.text = draft.text ?? '';
+				this.mentionReplacementMap?.clear();
+				this.mentionReplacementMap?.set(draft.mentions ?? {});
+				if (this.canRestoreDraftPanel(draft)) {
+					this.panelType = draft.panelType;
+					this.panelContext = draft.panelContext;
+				}
+				this.$nextTick(() => {
+					this.isRestoringDraftAfterEdit = false;
+					this.moveCaretToEnd();
+				});
+			},
+			canRestoreDraftPanel({
+				panelType,
+				panelContext
+			}) {
+				const isMessageActionPanel = MESSAGE_ACTION_PANELS.has(panelType) && panelType !== im_v2_const.TextareaPanelType.edit;
+				return isMessageActionPanel && main_core.Type.isPlainObject(panelContext) && this.verifyPanelContext(panelContext);
 			},
 			// the batch starts out empty: the window fills it with the files the message already carries
 			async openEditAttachmentsPreview() {
@@ -14489,7 +16815,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			},
 			openReplyPanel(messageId) {
 				if (this.editMode) {
-					this.clear();
+					this.restoreDraftAfterEdit();
 				}
 				this.panelType = im_v2_const.TextareaPanelType.reply;
 				this.panelContext.messageId = messageId;
@@ -14497,6 +16823,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				this.getDraftManager().setDraftPanel(this.draftKey, this.panelType, this.panelContext);
 			},
 			openForwardPanel(messagesIds) {
+				if (this.editMode) {
+					this.restoreDraftAfterEdit();
+				}
 				this.panelType = im_v2_const.TextareaPanelType.forward;
 				this.panelContext.messageId = 0;
 				this.panelContext.messagesIds = messagesIds;
@@ -14506,6 +16835,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			},
 			toggleMarketPanel() {
 				const shouldOpenMarket = !this.marketMode;
+				if (shouldOpenMarket && this.editMode) {
+					this.restoreDraftAfterEdit();
+				}
 				if (shouldOpenMarket) {
 					this.panelContext.messageId = 0;
 				}
@@ -14581,6 +16913,48 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				}
 				return this.checkMessageExists(panelContext.messageId);
 			},
+			saveEditSession() {
+				if (!this.withDraft || !this.editMode) {
+					return;
+				}
+				this.getDraftManager().setEditSession(this.draftKey, {
+					messageId: this.panelContext.messageId,
+					text: this.text,
+					mentions: this.mentionReplacementMap?.getAll() ?? {}
+				});
+			},
+			restoreEditSession() {
+				const draftManager = this.getDraftManager();
+				const session = draftManager.getEditSession(this.draftKey);
+				if (!session) {
+					return false;
+				}
+				if (!this.withEdit || this.text !== '' || this.panelType !== im_v2_const.TextareaPanelType.none) {
+					draftManager.finishEditSession(this.draftKey);
+					return false;
+				}
+				const message = this.$store.getters['messages/getById'](session.messageId);
+				const chat = this.$store.getters['chats/get'](this.dialogId);
+				if (!message || !chat || message.chatId !== chat.chatId || message.isDeleted || !im_v2_lib_message.MessageManager.isEditable(session.messageId)) {
+					draftManager.finishEditSession(this.draftKey);
+					return false;
+				}
+				draftManager.startEditSession(this.draftKey);
+				this.panelType = im_v2_const.TextareaPanelType.edit;
+				this.panelContext = {
+					messageId: session.messageId
+				};
+				if (!this.mentionReplacementMap) {
+					this.mentionReplacementMap = ui_vue3.markRaw(new MentionReplacementMap());
+				}
+				this.mentionReplacementMap.set(session.mentions);
+				if (main_core.Type.isFunction(ChatTextarea.methods.setEditorText)) {
+					ChatTextarea.methods.setEditorText.call(this, session.text);
+				} else {
+					this.text = session.text;
+				}
+				return true;
+			},
 			async restorePanel() {
 				const {
 					text = '',
@@ -14600,8 +16974,16 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				this.panelContext = panelContext;
 			},
 			async restorePanels() {
+				const hasEditSession = this.withDraft && Boolean(this.getDraftManager().getEditSession(this.draftKey));
+				if (this.withDraft && this.restoreEditSession()) {
+					return;
+				}
+
 				// the object form of withDraft owns both restores in restoreOwnDraft()
 				if (main_core.Type.isPlainObject(this.withDraft)) {
+					if (hasEditSession && this.text === '') {
+						await this.restorePanel();
+					}
 					return;
 				}
 
@@ -14693,7 +17075,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				const newLineCombination = im_v2_lib_hotkey.isNewLineCombination(event);
 				if (sendMessageCombination && !newLineCombination) {
 					event.preventDefault();
-					void this.sendMessage();
+					if (!event.repeat) {
+						void this.sendMessage();
+					}
 					return;
 				}
 				if (newLineCombination) {
@@ -14740,7 +17124,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			isNativeTextInputStart(event) {
 				return event.isComposing || event.key === 'Dead' || event.key === 'Process' || event.keyCode === 229;
 			},
-			// Esc leaves typing by moving focus from the field to the input area, which is the composer's own Tab
+			// Esc leaves typing by moving focus from the field to the input area, which is the textarea's own Tab
 			// stop. The field is out of the Tab order (tabindex="-1"), so nothing ever has to carry focus out of
 			// it with Tab - which is what lets Tab keep inserting a tab character while typing. Entering the
 			// field is always explicit: Enter, Space, a printable key or a click.
@@ -14822,13 +17206,16 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					text,
 					dialogId
 				} = event.getData();
-				if (this.dialogId !== dialogId) {
+				if (this.dialogId !== dialogId || this.copilotManager.isStopGenerationAvailable(dialogId)) {
 					return;
 				}
 				await this.getDialogReadyPromise();
+				if (this.isUnmounted || this.dialogId !== dialogId || this.copilotManager.isStopGenerationAvailable(dialogId)) {
+					return;
+				}
 				this.getSendingService().sendMessage({
 					text,
-					dialogId: this.dialogId
+					dialogId
 				});
 			},
 			onResizeStart(event) {
@@ -14838,7 +17225,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				event,
 				sendAsFile
 			}) {
-				await this.addFilesToPreviewSession(Object.values(event.target.files), sendAsFile);
+				const input = event.target;
+				const files = Object.values(input.files);
+				// without the reset picking the same file again fires no change event
+				input.value = '';
+				await this.addFilesToPreviewSession(files, sendAsFile);
 			},
 			async onDiskFileSelect({
 				files
@@ -14907,6 +17298,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				if (this.showMention) {
 					this.closeMentionPopup();
 				}
+				// the window covers the field: a panel of the field left open would hang over the window
+				this.$refs.emoteSelector?.closePopup();
 				// the toolbar shares its popup id with the caption one, so it has to go the same way
 				this.getToolbarManager().hide();
 
@@ -15035,7 +17428,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				if (!this.isOwnInsertEvent(event.getData())) {
 					return;
 				}
-				const data = event.getData();
+				this.applyInsertText(event.getData());
+			},
+			applyInsertText(data) {
 				const text = data.text.replaceAll(/\[user=(\d+)](.+?)\[\/user]/gi, (bbCode, userId, mentionText) => {
 					const token = this.mentionReplacementMap.addBounded(mentionText, bbCode, userId);
 					this.getDraftManager().setDraftMentions(this.draftKey, this.mentionReplacementMap.getAll());
@@ -15096,7 +17491,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			},
 			async onPaste(event) {
 				this.text = im_v2_lib_textarea.Textarea.handlePasteUrl(this.$refs.textarea, event, this.isMarkdownInputAvailable);
-				if (!this.withUploadMenu || !this.dialogReady) {
+				if (!this.withFileUpload || !this.dialogReady) {
 					return;
 				}
 				if (!event.clipboardData || !ui_uploader_core.isFilePasted(event.clipboardData)) {
@@ -15168,9 +17563,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				}
 				this.sendingService = im_v2_provider_service_sending.SendingService.getInstance();
 			},
-			// the browser is probed once per page, and only where the feature is switched on at all
+			// the browser is probed once per page, and only where one of the two records is switched on at
+			// all: what a browser can record belongs to the browser and not to a feature, so a portal with
+			// the voice messages off and the dictation on has to ask it just the same
 			async resolveVoiceCapability() {
-				if (!im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isVoiceMessageRecordingAvailable)) {
+				const isRecordAsked = im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isVoiceMessageRecordingAvailable) || im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isCopilotDictationAvailable);
+				if (!isRecordAsked) {
 					return;
 				}
 				this.voiceCapability = await im_v2_lib_voiceRecorder.CapabilityResolver.resolve();
@@ -15395,15 +17793,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			async restoreOwnDraft() {
 				// re-read storage first so a draft sent in another tab does not resurface
 				await this.getDraftManager().reloadDraftFromStorage(this.draftKey);
-				if (this.text === '') {
+				if (this.text === '' && !this.getDraftManager().getEditSession(this.draftKey)) {
 					await this.restorePanel();
 				}
 				this.restoreMarketPanel();
 			},
 			async initMentionReplacementMap() {
-				const {
-					mentions = {}
-				} = await this.getDraftManager().getDraft(this.draftKey);
+				const draft = await this.getDraftManager().getDraft(this.draftKey);
+				const mentions = this.editMode ? this.getDraftManager().getEditSession(this.draftKey)?.mentions ?? {} : draft.mentions ?? {};
 
 				// markRaw keeps the private fields of the map reachable: a reactive proxy would break them
 				this.mentionReplacementMap = ui_vue3.markRaw(new MentionReplacementMap());
@@ -15634,7 +18031,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				this.previewSessionId = null;
 				this.previewSessionMessageId = null;
 				this.closePanel();
-				this.resetTextarea();
+				this.getInputActionService().stopAction(im_v2_lib_inputAction.InputAction.writing);
 				uploadingService.destroyPreviewSession(sessionId);
 			},
 			// The caret goes back to the field on every way out of the preview dialog, and the move belongs to
@@ -15667,13 +18064,21 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 
 					// the caption is handed over to the sending pipeline right away, so the whole state goes
 					// down before the upload await: afterwards the field may hold the next typed message
-					this.closePanel();
-					this.resetTextarea();
+					if (this.editMode) {
+						// the caption was the text of the edit, not the draft: leaving the edit gives the draft back
+						this.closePanel();
+						this.getInputActionService().stopAction(im_v2_lib_inputAction.InputAction.writing);
+					} else {
+						this.closePanel();
+						this.resetTextarea();
+					}
 
 					// the upload is asynchronous, so its chat is taken before the prop moves on
 					const {
 						dialogId
 					} = this;
+					// and so is the page the message is sent from: the user may leave it while the files load
+					const copilot = im_v2_provider_service_sending.SendingService.getCopilotParams(dialogId);
 					const diskFiles = files.filter(file => file.getOrigin() === ui_uploader_core.FileOrigin.SERVER);
 					const localFiles = files.filter(file => file.getOrigin() !== ui_uploader_core.FileOrigin.SERVER);
 					let multiUploadingResult = null;
@@ -15695,7 +18100,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 							text: textWithMentions,
 							replyId,
 							sendAsFile,
-							uploadingId: multiUploadingResult?.uploadingId
+							uploadingId: multiUploadingResult?.uploadingId,
+							copilot
 						});
 						sentSomething = true;
 					}
@@ -15704,7 +18110,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 							this.getUploadingService().sendMessageWithFiles({
 								uploaderId,
 								text: index === 0 && diskFiles.length === 0 ? textWithMentions : '',
-								replyId
+								replyId,
+								copilot
 							});
 						});
 						sentSomething = sentSomething || main_core.Type.isArrayFilled(multiUploadingResult.uploaderIds);
@@ -15768,7 +18175,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				}
 			},
 			canRestorePanel(panel) {
-				if (panel.type === im_v2_const.TextareaPanelType.none) {
+				// the edit was left before the upload, so its caption comes back as plain text of the draft
+				if (panel.type === im_v2_const.TextareaPanelType.none || panel.type === im_v2_const.TextareaPanelType.edit) {
 					return false;
 				}
 
@@ -15926,6 +18334,118 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			loc(phraseCode) {
 				return this.$Bitrix.Loc.getMessage(phraseCode);
 			},
+			getDictationSession() {
+				if (!this.dictationSession) {
+					this.dictationSession = ui_vue3.markRaw(new DictationSession());
+					this.dictationSession.subscribe(DictationSession.events.onStateChange, event => {
+						this.dictationState = event.getData().state;
+					});
+					this.dictationSession.subscribe(DictationSession.events.onTick, event => {
+						this.dictationDurationMs = event.getData().durationMs;
+					});
+					// the level of the microphone is not taken here: it is read twenty nine times a second,
+					// and the whole of the input panel would be re-drawn with every one of them. The line
+					// of the dictation takes it off the session itself and re-draws alone
+					this.dictationSession.subscribe(DictationSession.events.onResult, event => {
+						this.onDictationResult(event.getData().text);
+					});
+					this.dictationSession.subscribe(DictationSession.events.onError, event => {
+						this.onDictationError(event.getData());
+					});
+				}
+				return this.dictationSession;
+			},
+			onDictationPress() {
+				if (this.dictationState !== DictationState.idle) {
+					return;
+				}
+				this.dictationDurationMs = 0;
+				// the promise goes with the chat and not instead of it: where a draft chat is still opening,
+				// the record is sent to the identifier it brings back
+				void this.getDictationSession().start(this.dialogId, this.deferredDialogPromise);
+			},
+			onDictationStop() {
+				// the wait for the microphone has nothing recorded to hand over: the press ends the whole
+				// dictation there, and the field takes the focus back the way it does after a cancel
+				const endsWithoutRecord = this.dictationState === DictationState.starting;
+				this.getDictationSession().stop();
+				if (endsWithoutRecord) {
+					void this.$nextTick(() => this.focus());
+				}
+			},
+			onDictationCancel() {
+				this.getDictationSession().cancel();
+				this.dictationDurationMs = 0;
+				void this.$nextTick(() => this.focus());
+			},
+			// The one circle of the composer carries two stops, and the recording is the one that answers
+			// first: the generation behind it keeps running and takes the button back the moment the
+			// recording is over, while the text is still being recognised (AC-008). The recognition itself
+			// takes no presses - there is no way out of the wait but its own bound (AC-026), and a press
+			// that did nothing but look pressed would promise one.
+			onSendButtonStop() {
+				if (this.isDictationRecording) {
+					this.onDictationStop();
+					return;
+				}
+				if (this.isDictationHoldingButton) {
+					return;
+				}
+				this.stopGeneration();
+			},
+			// the stop of the recording is where the focus of the composer goes while the field is locked
+			focusDictationControl() {
+				const control = this.$el?.querySelector?.('[data-testid="copilot-generation-stop-btn"]');
+				if (!control || control.disabled) {
+					return;
+				}
+
+				// only a focus that belonged to the composer is moved: one taken elsewhere meanwhile - the
+				// feed, the header, another window - is left where the user put it
+				const active = document.activeElement;
+				if (active === null || active === document.body || this.$el.contains(active)) {
+					control.focus();
+				}
+			},
+			// The fragment joins the draft instead of taking its place, so a second dictation adds to the
+			// first one and to whatever was typed by hand: one space in front of it if there is anything to
+			// separate, and always at the end (AC-002, AC-014). It is appended by the very methods the
+			// browser dictation of the other chats appends by - one behaviour, one place it is written.
+			onDictationResult(transcript) {
+				this.dictationDurationMs = 0;
+				clearTimeout(this.dictationResultTimeout);
+				// the pause is the leave of the line and nothing more: the state has already gone back to
+				// idle and the field takes the text once the place is free
+				this.dictationResultTimeout = setTimeout(() => {
+					this.onAudioInputStart();
+					this.onAudioInputResult(transcript);
+					void this.$nextTick(() => this.focus());
+				}, DICTATION_RESULT_DELAY_MS);
+			},
+			// The field is unlocked by the state the session has already returned to. A permission refusal
+			// needs the browser or system settings; service failures keep their own notification.
+			onDictationError(failure) {
+				this.dictationDurationMs = 0;
+				const {
+					code,
+					serverCode,
+					customData,
+					recordingCode
+				} = failure;
+				const isAccessDenied = ['accessDeniedInSession', 'accessDeniedPermanently', 'accessDeniedBySystem'].includes(recordingCode);
+				const notify = {
+					[DictationError.empty]: () => im_v2_lib_notifier.Notifier.speech.onDictationEmpty(),
+					[DictationError.unavailable]: () => im_v2_lib_notifier.Notifier.speech.onDictationUnavailable(),
+					[DictationError.connectionLost]: () => im_v2_lib_notifier.Notifier.speech.onDictationFailed(),
+					[DictationError.timeout]: () => im_v2_lib_notifier.Notifier.speech.onDictationTimeout(),
+					// the offer of the subscription is picked by the code of the server and its data, and
+					// not by the messenger: it differs by tariff and by zone (ERR-005)
+					[DictationError.limit]: () => im_v2_lib_notifier.Notifier.speech.onDictationLimitExceeded(serverCode, customData),
+					[DictationError.microphone]: () => isAccessDenied ? im_v2_lib_notifier.Notifier.speech.onDictationMicrophoneDenied(recordingCode) : im_v2_lib_notifier.Notifier.speech.onDictationUnavailable()
+				}[code];
+				notify?.();
+				void this.$nextTick(() => this.focus());
+			},
 			onAudioInputStart() {
 				if (this.isEmptyText) {
 					return;
@@ -15947,150 +18467,197 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			class="bx-im-send-panel__scope bx-im-send-panel__container --ui-context-content-light"
 			data-testid="im-textarea-panel"
 		>
-			<div class="bx-im-textarea__container">
-				<div
-					@mousedown="onResizeStart"
-					class="bx-im-textarea__drag-handle"
-					data-testid="im-textarea-drag-handle"
-				></div>
-				<TextareaPanel
-					:type="panelType"
-					:context="panelContext"
+			<!-- The bar of the quick actions is a neighbour of the field container, not its content:
+				 the container clips its own bounds, and this column is what lets the bar stand above
+				 the frame without touching it. -->
+			<div class="bx-im-textarea__stack">
+				<QuickActionsBar
+					v-if="showQuickActionsBar && dialogReady"
+					:inert="isDictationActive || null"
 					:dialogId="dialogId"
-					@close="onPanelClose"
 				/>
-				<component
-					:is="recordingPanel"
-					v-if="isVoiceRecording && recordingPanel"
-					:dialogId="dialogId"
-					:isLockedOnStart="isVoiceRecordingLocked"
-					:isStartedFromPointer="isVoiceStartedFromPointer"
-					:initialRecord="voiceRecordReturned"
-					:sendFailure="voiceSendFailure"
-					ref="voiceRecordingPanel"
-					@recorded="onVoiceRecorded"
-					@close="closeVoiceRecording"
-				/>
-				<!-- the field is hidden, not unmounted: the recording is over in seconds and the
-					 detectors bound to its element outlive it -->
-				<div
-					v-show="!isVoiceRecording"
-					class="bx-im-textarea__content"
-					:class="{ '--locked': isEditingAttachments, '--focus-outline': showAreaFocusOutline }"
-					ref="textarea-content"
-					:tabindex="withKeyboardNavigation ? 0 : null"
-					:role="withKeyboardNavigation ? 'region' : null"
-					:aria-label="withKeyboardNavigation ? loc('IM_TEXTAREA_AREA_ARIA') : null"
-					@click="onContentClick"
-					@keydown="onContentKeyDown"
-					data-testid="im-textarea-area"
-				>
-					<div class="bx-im-textarea__top">
+				<div class="bx-im-textarea__container">
+					<div
+						@mousedown="onResizeStart"
+						class="bx-im-textarea__drag-handle"
+						data-testid="im-textarea-drag-handle"
+					></div>
+					<TextareaPanel
+						:type="panelType"
+						:context="panelContext"
+						:dialogId="dialogId"
+						@close="onPanelClose"
+					/>
+					<component
+						:is="recordingPanel"
+						v-if="isVoiceRecording && recordingPanel"
+						:dialogId="dialogId"
+						:isLockedOnStart="isVoiceRecordingLocked"
+						:isStartedFromPointer="isVoiceStartedFromPointer"
+						:initialRecord="voiceRecordReturned"
+						:sendFailure="voiceSendFailure"
+						ref="voiceRecordingPanel"
+						@recorded="onVoiceRecorded"
+						@close="closeVoiceRecording"
+					/>
+					<!-- the field is hidden, not unmounted: the recording is over in seconds and the
+						 detectors bound to its element outlive it -->
+					<div
+						v-show="!isVoiceRecording"
+						class="bx-im-textarea__content"
+						:class="{ '--locked': isEditingAttachments, '--focus-outline': showAreaFocusOutline }"
+						ref="textarea-content"
+						:tabindex="withKeyboardNavigation ? 0 : null"
+						:role="withKeyboardNavigation ? 'region' : null"
+						:aria-label="withKeyboardNavigation ? loc('IM_TEXTAREA_AREA_ARIA') : null"
+						@click="onContentClick"
+						@keydown="onContentKeyDown"
+						data-testid="im-textarea-area"
+					>
 						<div
+							class="bx-im-textarea__top"
 							:class="{
-								'bx-im-textarea__upload-menu-wrapper': true,
-								'bx-im-textarea__upload-menu-wrapper--muted': !dialogReady,
+								'--dictation-line': isDictationActive,
+								'--dictation-swap': isDictationSwapRunning,
 							}"
-							v-if="withUploadMenu"
-							data-testid="im-textarea-upload-menu-wrapper"
 						>
-							<UploadMenu
+							<div
+								:class="{
+									'bx-im-textarea__upload-menu-wrapper': true,
+									'bx-im-textarea__upload-menu-wrapper--muted': isUploadMenuDisabled,
+								}"
+								v-if="withFileUpload"
+								:inert="isDictationActive || null"
+								data-testid="im-textarea-upload-menu-wrapper"
+							>
+								<UploadMenu
+									:dialogId="dialogId"
+									:disabled="isUploadMenuDisabled"
+									:withQuickActions="showQuickActionsBar"
+									@fileSelect="onFileSelect"
+									@diskFileSelect="onDiskFileSelect"
+								/>
+							</div>
+							<BIcon
+								v-if="showSlashCommandButton"
+								:name="OutlineIcons.COMMANDS"
+								:title="loc('IM_TEXTAREA_ICON_SLASH_COMMAND')"
+								:size="ICON_SIZE"
+								:color="slashCommandIconColor"
+								class="bx-im-textarea__slash-command-icon"
+								data-testid="im-textarea-slash-command-btn"
+								@click="onSlashCommandButtonClick"
+							/>
+							<textarea
+								v-model="text"
+								v-bind="mentionComboboxAttrs"
+								:style="textareaStyle"
+								:placeholder="textareaPlaceholder"
+								:disabled="isInputDisabled"
+								:aria-label="loc('IM_TEXTAREA_INPUT_ARIA')"
+								:aria-describedby="withKeyboardNavigation ? fieldDescriptionId : null"
+								:tabindex="withKeyboardNavigation ? -1 : null"
+								:maxlength="textareaMaxLength"
+								@keydown="onKeyDown"
+								@mouseup="onMouseUp"
+								@blur="rememberSelection"
+								@paste="onPaste"
+								class="bx-im-textarea__element"
+								ref="textarea"
+								rows="1"
+								data-testid="im-textarea-input"
+							></textarea>
+							<!-- the line of the dictation lies OVER the row of the field, not instead of it:
+								 the field keeps its place in the flow, so the height of the composer stays
+								 exactly what it was - a draft of three lines does not collapse to one when
+								 the recording starts -->
+							<Transition name="bx-im-dictation-line-swap">
+								<DictationLine
+									v-if="isDictationActive"
+									:state="dictationState"
+									:durationMs="dictationDurationMs"
+									:maxDurationMs="dictationMaxDurationMs"
+									:session="dictationSession"
+									@cancel="onDictationCancel"
+								/>
+							</Transition>
+						</div>
+						<div class="bx-im-textarea__bottom">
+							<!-- what stands in the row belongs to the request, and nothing of the request may
+								 change behind the back of a recording that is still going: the consumer of the
+								 slot takes the lock and draws it in its own way -->
+							<slot name="bottom-panel-buttons" :isLocked="isDictationChromeLocked"></slot>
+							<AutoDeleteSelector
+								v-if="isAutoDeleteEnabled"
+								:inert="isDictationActive || null"
 								:dialogId="dialogId"
-								:disabled="!dialogReady"
-								@fileSelect="onFileSelect"
-								@diskFileSelect="onDiskFileSelect"
+							/>
+							<ScheduledMessagesIcon
+								v-if="isScheduledMessagesEnabled"
+								:dialogId="dialogId"
+							/>
+							<IconButton
+								v-if="showMarketIcon"
+								ref="marketIcon"
+								:iconName="OutlineIcons.APPS"
+								:label="loc('IM_TEXTAREA_ICON_APPLICATION')"
+								:iconSize="ICON_SIZE"
+								:iconColor="marketIconColor"
+								:expanded="marketMode"
+								class="bx-im-textarea__icon"
+								:inert="isDictationActive || null"
+								data-testid="im-textarea-market-btn"
+								@click="onMarketIconClick"
+							/>
+							<EmoteSelector
+								v-if="withSmileSelector"
+								ref="emoteSelector"
+								:inert="isDictationActive || null"
+								:dialogId="dialogId"
+							/>
+							<DictationButton
+								v-if="showDictationButton"
+								:isDisabled="!isDictationAvailable || isDictationActive"
+								@press="onDictationPress"
+							/>
+							<AudioInput
+								v-if="showAudioInput"
+								:dialogId="dialogId"
+								:isDisabled="isAudioInputDisabled"
+								@inputStart="onAudioInputStart"
+								@inputResult="onAudioInputResult"
+								@activeChange="isAudioInputActive = $event"
+							/>
+							<VoiceRecorderButton
+								v-if="showVoiceRecorderButton"
+								:isDisabled="isVoiceRecorderDisabled"
+								:isAudioInputActive="isAudioInputActive"
+								@press="startVoiceRecording"
+							/>
+							<ScheduledSendButton
+								v-else
+								:dialogId="dialogId"
+								:editMode="editMode"
+								:isDisabled="isDisabled"
+								:isStopGenerationState="isSendButtonStopState"
+								:stopHint="sendButtonStopHint"
+								:dimmed="isSendButtonDimmed"
+								:data-testid="isSendButtonStopState ? 'copilot-generation-stop-btn' : 'im-textarea-send-btn'"
+								@click="sendMessage"
+								@stop="onSendButtonStop"
+								:canSchedule="canScheduleMessage"
+								@scheduleLater="onScheduleLater"
 							/>
 						</div>
-						<BIcon
-							v-if="showSlashCommandButton"
-							:name="OutlineIcons.COMMANDS"
-							:title="loc('IM_TEXTAREA_ICON_SLASH_COMMAND')"
-							:size="ICON_SIZE"
-							:color="slashCommandIconColor"
-							class="bx-im-textarea__slash-command-icon"
-							data-testid="im-textarea-slash-command-btn"
-							@click="onSlashCommandButtonClick"
-						/>
-						<textarea
-							v-model="text"
-							v-bind="mentionComboboxAttrs"
-							:style="textareaStyle"
-							:placeholder="textareaPlaceholder"
-							:disabled="isEditingAttachments"
-							:aria-label="loc('IM_TEXTAREA_INPUT_ARIA')"
-							:aria-describedby="withKeyboardNavigation ? fieldDescriptionId : null"
-							:tabindex="withKeyboardNavigation ? -1 : null"
-							:maxlength="textareaMaxLength"
-							@keydown="onKeyDown"
-							@mouseup="onMouseUp"
-							@blur="rememberSelection"
-							@paste="onPaste"
-							class="bx-im-textarea__element"
-							ref="textarea"
-							rows="1"
-							data-testid="im-textarea-input"
-						></textarea>
 					</div>
-					<div class="bx-im-textarea__bottom">
-						<slot name="bottom-panel-buttons"></slot>
-						<AutoDeleteSelector
-							v-if="isAutoDeleteEnabled"
-							:dialogId="dialogId"
-						/>
-						<ScheduledMessagesIcon
-							v-if="isScheduledMessagesEnabled"
-							:dialogId="dialogId"
-						/>
-						<IconButton
-							v-if="showMarketIcon"
-							ref="marketIcon"
-							:iconName="OutlineIcons.APPS"
-							:label="loc('IM_TEXTAREA_ICON_APPLICATION')"
-							:iconSize="ICON_SIZE"
-							:iconColor="marketIconColor"
-							:expanded="marketMode"
-							class="bx-im-textarea__icon"
-							data-testid="im-textarea-market-btn"
-							@click="onMarketIconClick"
-						/>
-						<EmoteSelector
-							v-if="withSmileSelector"
-							:dialogId="dialogId"
-						/>
-						<AudioInput
-							:dialogId="dialogId"
-							:isDisabled="isAudioInputDisabled"
-							@inputStart="onAudioInputStart"
-							@inputResult="onAudioInputResult"
-							@activeChange="isAudioInputActive = $event"
-						/>
-						<VoiceRecorderButton
-							v-if="showVoiceRecorderButton"
-							:isDisabled="isVoiceRecorderDisabled"
-							:isAudioInputActive="isAudioInputActive"
-							@press="startVoiceRecording"
-						/>
-						<ScheduledSendButton
-							v-else
-							:dialogId="dialogId"
-							:editMode="editMode"
-							:isDisabled="isDisabled"
-							:isStopGenerationState="isStopGenerationState"
-							:canSchedule="canScheduleMessage"
-							:data-testid="isStopGenerationState ? 'copilot-generation-stop-btn' : 'im-textarea-send-btn'"
-							@click="sendMessage"
-							@stop="stopGeneration"
-							@scheduleLater="onScheduleLater"
-						/>
-					</div>
+					<!-- outside the input area on purpose: aria-describedby resolves by id from anywhere, while a
+						node left inside the area becomes part of what a screen reader replays on entering it. -->
+					<span
+						v-if="withKeyboardNavigation"
+						:id="fieldDescriptionId"
+						class="bx-im-textarea__sr-only"
+					>{{ loc('IM_TEXTAREA_KEYBOARD_NAV_ARIA') }}</span>
 				</div>
-				<!-- outside the input area on purpose: aria-describedby resolves by id from anywhere, while a
-					node left inside the area becomes part of what a screen reader replays on entering it. -->
-				<span
-					v-if="withKeyboardNavigation"
-					:id="fieldDescriptionId"
-					class="bx-im-textarea__sr-only"
-				>{{ loc('IM_TEXTAREA_KEYBOARD_NAV_ARIA') }}</span>
 			</div>
 			<ScheduledMessageFlow
 				ref="scheduledMessageFlow"
@@ -16107,6 +18674,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				:draftKey="draftKey"
 				:mentionReplacementMap="mentionReplacementMap"
 				:withCopilot="withCopilot"
+				:withSmileSelector="withSmileSelector"
 				:editedMessageId="previewSessionMessageId"
 				:isSaving="isSavingEditedFiles"
 				:canRemoveFilesFromServer="!isEditedCompositionSent"
@@ -16146,7 +18714,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	exports.BeforeSendMessageAction = BeforeSendMessageAction;
 	exports.ChatTextarea = ChatTextarea;
 	exports.MentionAddUserService = MentionAddUserService;
+	exports.QuickActionsManager = QuickActionsManager;
 	exports.VoiceRecorderButton = VoiceRecorderButton;
 	exports.canAddToChat = canAddToChat;
-})(this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {}, BX??{}, BX?.Event??{}, BX?.UI?.IconSet??{}, window??{}, BX?.UI?.Uploader??{}, BX?.Vue3??{}, BX?.Messenger?.v2?.Application??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Const??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Css??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Main??{}, BX?.UI?.Accessibility??{}, BX?.UI?.System?.Chip?.Vue??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Component??{}, BX?.Messenger?.v2?.Provider?.Service??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.UI?.System?.Input?.Vue??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Lib??{}, BX?.UI?.IconSet??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Lib??{}, BX?.UI?.Vue3?.Components??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.UI?.System?.Typography?.Vue??{}, BX?.Vue3?.Components??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Calendar?.Sharing??{}, BX?.Vote??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Lib??{}, BX??{}, BX?.Disk??{}, BX?.Vue3?.Vuex??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX??{}, BX?.UI?.System?.Checkbox??{}, BX?.UI?.System?.Illustration?.Vue??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.UI?.System?.Tooltip?.Vue??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX??{}, window??{}, BX?.Messenger?.v2?.Lib??{});;
+})(this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {}, BX??{}, BX?.Event??{}, BX?.UI?.IconSet??{}, window??{}, BX?.UI?.Uploader??{}, BX?.Vue3??{}, BX?.Messenger?.v2?.Application??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Const??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Css??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Main??{}, BX?.UI?.Accessibility??{}, BX?.UI?.IconSet??{}, BX?.Vue3?.Components??{}, BX?.UI?.System?.Typography?.Vue??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Lib??{}, BX?.UI?.System?.Chip?.Vue??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Component??{}, BX?.Messenger?.v2?.Provider?.Service??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.UI?.System?.Input?.Vue??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Lib??{}, BX?.UI?.Vue3?.Components??{}, window??{}, BX?.Calendar?.Sharing??{}, BX?.Vote??{}, BX?.Messenger?.v2?.Lib??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Service??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX??{}, BX?.Disk??{}, BX?.Vue3?.Vuex??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX??{}, BX?.UI?.System?.Checkbox??{}, BX?.UI?.System?.Illustration?.Vue??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX?.UI?.System?.Tooltip?.Vue??{}, BX?.Messenger?.v2?.Component?.Elements??{}, BX??{}, BX?.Messenger?.v2?.Lib??{});;
 //# sourceMappingURL=textarea.bundle.js.map

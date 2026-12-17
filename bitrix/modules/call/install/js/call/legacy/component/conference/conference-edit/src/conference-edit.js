@@ -58,6 +58,7 @@ BitrixVue.component('bx-im-component-conference-edit',
 			},
 			invitation: {
 				value: '',
+				initialValue: '',
 				mode: ConferenceFieldState.view,
 				edited: false
 			},
@@ -149,6 +150,9 @@ BitrixVue.component('bx-im-component-conference-edit',
 	},
 	mounted()
 	{
+		// the invitation field encodes the text in its own created(), so the snapshot is taken after it
+		this.invitation.initialValue = this.invitation.value;
+
 		if (this.isFormCreateMode)
 		{
 			this.checkRequirements();
@@ -358,6 +362,14 @@ BitrixVue.component('bx-im-component-conference-edit',
 			this.selectedTime.currentValue = this.selectedTime.initialValue;
 			this.selectedDuration.currentValue = this.selectedDuration.initialValue;
 			this.selectedDurationType.currentValue = this.selectedDurationType.initialValue;
+			// the invitation field keeps its own draft for the block buttons; drop it before restoring the snapshot
+			if (this.$refs.invitation)
+			{
+				this.$refs.invitation.discardChanges();
+			}
+			this.invitation.value = this.invitation.initialValue;
+			this.invitation.edited = false;
+			this.invitation.mode = ConferenceFieldState.view;
 
 			this.switchModeForAllFields(ConferenceFieldState.view);
 		},
@@ -380,7 +392,7 @@ BitrixVue.component('bx-im-component-conference-edit',
 				link = Text.decode(this.publicLink);
 			}
 
-			let title = this.localize['BX_IM_COMPONENT_CONFERENCE_DEFAULT_TITLE'];
+			let title = this.title.defaultValue || this.localize['BX_IM_COMPONENT_CONFERENCE_DEFAULT_TITLE'];
 			if (this.title.currentValue)
 			{
 				title = this.title.currentValue;
@@ -634,7 +646,7 @@ BitrixVue.component('bx-im-component-conference-edit',
 				<template v-if="!isFormCreateMode">
 					<div class="im-conference-create-section im-conference-create-actions">
 						<button @click="openConference" class="ui-btn ui-btn-sm ui-btn-primary ui-btn-icon-camera">{{ localize['BX_IM_COMPONENT_CONFERENCE_BUTTON_START'] }}</button>
-						<button @click="copyInvitation" class="ui-btn ui-btn-sm ui-btn-light-border ui-btn-icon-share">{{ localize['BX_IM_COMPONENT_CONFERENCE_BUTTON_INVITATION_COPY'] }}</button>
+						<button @click="copyInvitation" data-testid="call-conference-edit-copy-invitation-btn" class="ui-btn ui-btn-sm ui-btn-light-border ui-btn-icon-share">{{ localize['BX_IM_COMPONENT_CONFERENCE_BUTTON_INVITATION_COPY'] }}</button>
 						<button @click="openChat" class="ui-btn ui-btn-sm ui-btn-light-border ui-btn-icon-chat">{{ localize['BX_IM_COMPONENT_CONFERENCE_BUTTON_CHAT'] }}</button>
 						<button @click="editAll" class="ui-btn ui-btn-sm ui-btn-light">{{ localize['BX_IM_COMPONENT_CONFERENCE_BUTTON_EDIT'] }}</button>
 					</div>
@@ -648,13 +660,14 @@ BitrixVue.component('bx-im-component-conference-edit',
 				</div>
 				<div v-else-if="isFormCreateMode" class="im-conference-create-button-panel-add ui-button-panel-wrapper ui-pinner ui-pinner-bottom ui-pinner-full-width">
 					<div class="ui-button-panel ui-button-panel-align-center">
-						<button @click="submitForm" id="ui-button-panel-save" name="save" value="Y" :class="submitFormButtonClasses">{{ localize['BX_IM_COMPONENT_CONFERENCE_BUTTON_CREATE'] }}</button>
+						<button @click="submitForm" id="ui-button-panel-save" name="save" value="Y" data-testid="call-conference-edit-create-btn" :class="submitFormButtonClasses">{{ localize['BX_IM_COMPONENT_CONFERENCE_BUTTON_CREATE'] }}</button>
 						<a @click="closeSlider" id="ui-button-panel-cancel" class="ui-btn ui-btn-link">{{ localize['BX_IM_COMPONENT_CONFERENCE_BUTTON_CANCEL'] }}</a>
 					</div>
 				</div>
 				<div class="im-conference-create-delimiter"></div>
 				<!-- Invitation -->
 				<conference-field-invitation
+					ref="invitation"
 					:invitation="invitation"
 					:chatHost="chatHost"
 					:title="title.currentValue"

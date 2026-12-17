@@ -2,9 +2,9 @@
 .btn-delete-field {background-image:url(images/delete_field.gif);}
 .btn-add-field {background-image:url(images/add_field.gif);}
 
-.href-action {text-decoration:none;border-bottom:1px dashed #2775C7;}
-.href-action:hover {text-decoration:none;border-bottom:1px dashed #CF1C3E;}
-.href-action:hover {text-decoration:none;border-bottom:1px dashed #CF1C3E;}
+.href-action {text-decoration:none;border-bottom:1px dashed var(--ui-color-raw-border-27c, #2775C7);}
+.href-action:hover {text-decoration:none;border-bottom:1px dashed var(--ui-color-raw-border-c13, #CF1C3E);}
+.href-action:hover {text-decoration:none;border-bottom:1px dashed var(--ui-color-raw-border-c13, #CF1C3E);}
 
 .value-input {width:100%;}
 .sort-up {background-image:url(images/sort_up.gif);}

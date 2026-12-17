@@ -14,7 +14,7 @@
 }
 
 .ui-side-panel-wrap-workarea {
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 	border-radius: var(--ui-side-panel-wrap-workarea-border-radius, var(--ui-border-radius-md));
 	margin-bottom: 20px;
 }

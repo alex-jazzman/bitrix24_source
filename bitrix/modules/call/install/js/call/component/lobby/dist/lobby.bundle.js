@@ -930,6 +930,7 @@ this.BX.Call = this.BX.Call || {};
 				});
 			},
 			onMicSelected(deviceId) {
+				BX.Call.Hardware.defaultMicrophone = deviceId;
 				this.$refs.deviceCheck?.selectMic(deviceId);
 			},
 			onCameraSelected(deviceId) {

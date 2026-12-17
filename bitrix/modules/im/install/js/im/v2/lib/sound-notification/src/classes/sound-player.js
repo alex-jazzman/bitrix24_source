@@ -5,6 +5,12 @@ import { SoundType } from 'im.v2.const';
 
 const MAX_VOLUME = 1;
 
+export const PlayResult = Object.freeze({
+	played: 'played',
+	blocked: 'blocked',
+	interrupted: 'interrupted',
+});
+
 const SoundFile = {
 	[SoundType.reminder]: '/bitrix/js/im/audio/reminder.mp3',
 	[SoundType.newMessage1]: '/bitrix/js/im/audio/new-message-1.mp3',
@@ -38,7 +44,7 @@ export class SoundPlayer
 		});
 	}
 
-	playSingle(type: $Keys<typeof SoundFile>, volume: number = MAX_VOLUME)
+	async playSingle(type: $Keys<typeof SoundFile>, volume: number = MAX_VOLUME): Promise<string>
 	{
 		if (this.#currentPlayingSound)
 		{
@@ -47,11 +53,20 @@ export class SoundPlayer
 
 		this.#notifyOtherTabs(type);
 
-		this.#currentPlayingSound = new Audio(SoundFile[type]);
-		this.#currentPlayingSound.volume = volume;
-		this.#currentPlayingSound.play().catch(() => {
-			this.#currentPlayingSound = null;
-		});
+		const sound = new Audio(SoundFile[type]);
+		sound.volume = volume;
+		this.#currentPlayingSound = sound;
+
+		return sound.play()
+			.then(() => PlayResult.played)
+			.catch((error) => {
+				if (this.#currentPlayingSound === sound)
+				{
+					this.#currentPlayingSound = null;
+				}
+
+				return error?.name === 'NotAllowedError' ? PlayResult.blocked : PlayResult.interrupted;
+			});
 	}
 
 	playLoop(type: $Keys<typeof SoundFile>, timeout: number = 5000, volume: number = MAX_VOLUME)

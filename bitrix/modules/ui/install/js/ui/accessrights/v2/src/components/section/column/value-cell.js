@@ -1,18 +1,22 @@
 import { Text } from 'main.core';
 import { computed } from 'ui.vue3';
 import { EventEmitter } from 'main.core.events';
+import { BIcon } from 'ui.icon-set.api.vue';
 import { mapState } from 'ui.vue3.vuex';
 
 import { ServiceLocator } from '../../../service/service-locator';
 import type { AccessRightItem, AccessRightLock } from '../../../store/model/access-rights-model';
 import type { AccessRightValue } from '../../../store/model/user-groups-model';
 import { CellLayout } from '../../layout/cell-layout';
+import { SelectedHint } from '../../util/selected-hint';
 import { Cells, getValueComponent } from '../value/registry';
 
 export const ValueCell = {
 	name: 'ValueCell',
 	components: {
 		CellLayout,
+		BIcon,
+		SelectedHint,
 		...Cells,
 	},
 	props: {
@@ -73,6 +77,48 @@ export const ValueCell = {
 		variablesCount(): number
 		{
 			return this.right.variables?.size ?? 0;
+		},
+		markedValues(): string[]
+		{
+			const marker = this.right.valueMarker;
+			if (!marker)
+			{
+				return [];
+			}
+
+			const pattern = new RegExp(marker.pattern);
+
+			return [...this.value.values].map(String).filter((value: string) => pattern.test(value));
+		},
+		markedValuesCount(): number
+		{
+			return this.markedValues.length;
+		},
+		valueMarkerHead(): string
+		{
+			return this.right.valueMarker?.title ?? '';
+		},
+		// a value the host has not named yet is left out of the list, the head still counts it
+		markedValueTitles(): string[]
+		{
+			const titles = this.right.valueMarker?.valueTitles ?? {};
+
+			return this.markedValues.map((value: string) => titles[value]).filter(Boolean);
+		},
+		// titles the host adds or changes later do not change the values: the memo of the cell watches this text
+		valueMarkerTitle(): string
+		{
+			return this.markedValueTitles.length > 0
+				? `${this.valueMarkerHead}: ${this.markedValueTitles.join('; ')}`
+				: this.valueMarkerHead
+			;
+		},
+		// the hint of the sign is laid out as the one of the values of the matrix, so both look alike
+		valueMarkerHintHtml(): string
+		{
+			const items = this.markedValueTitles.map((title: string) => `<li>${Text.encode(title)}</li>`).join('');
+
+			return `<p>${Text.encode(this.valueMarkerHead)}</p>${items ? `<ul>${items}</ul>` : ''}`;
 		},
 		isValueClickable(): boolean
 		{
@@ -174,11 +220,42 @@ export const ValueCell = {
 				'--locked': isLocked,
 			}"
 			v-bind="valueClickableBindings"
-			v-memo="[userGroup.id, value.values, value.isModified, isReadOnly, section.isReadOnly, variablesCount, isValueClickable, isLocked, lockHint, subtitle]"
+			v-memo="[
+				userGroup.id,
+				value.values,
+				value.isModified,
+				isReadOnly,
+				section.isReadOnly,
+				variablesCount,
+				isValueClickable,
+				valueMarkerTitle,
+				isLocked,
+				lockHint,
+				subtitle,
+			]"
 			@mouseenter="showLockHint"
 			@mouseleave="hideLockHint"
 		>
+			<div v-if="markedValuesCount > 0" class="ui-access-rights-v2-column-item-marked">
+				<Component
+					:is="cellComponent"
+					:value="value"
+					:data-accessrights-right-id="right.id"
+				/>
+				<div
+					class="ui-access-rights-v2-value-marker"
+					role="img"
+					:aria-label="valueMarkerTitle"
+					:style="right.valueMarker.color ? { '--ui-icon-set__icon-color': right.valueMarker.color } : null"
+					data-accessrights-value-marker
+				>
+					<SelectedHint :html="valueMarkerHintHtml">
+						<BIcon :name="right.valueMarker.icon" :size="16"/>
+					</SelectedHint>
+				</div>
+			</div>
 			<Component
+				v-else
 				:is="cellComponent"
 				:value="value"
 				:data-accessrights-right-id="right.id"

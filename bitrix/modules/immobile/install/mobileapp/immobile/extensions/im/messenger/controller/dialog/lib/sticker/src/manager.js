@@ -89,6 +89,8 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/manager', (require, ex
 				widget.showComponent(new StickerPackViewer({
 					dialogId: this.dialogLocator.get('dialogId'),
 					dialogLocator: this.dialogLocator,
+					// a toast is drawn inside the widget it is given: without it the reason stays under the sheet
+					parentWidget: widget,
 					packId: stickerData.packId,
 					packType: stickerData.packType,
 					canEditPack: this.#canEditPack(),
@@ -124,6 +126,7 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/manager', (require, ex
 			widget.showComponent(new StickerSelector({
 				dialogId: this.dialogLocator.get('dialogId'),
 				dialogLocator: this.dialogLocator,
+				parentWidget: widget,
 				canEditPack: this.#canEditPack(),
 				canCreatePack: this.#canCreatePack(),
 				close: () => {
@@ -162,6 +165,7 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/manager', (require, ex
 					title: creationParams.title,
 					files: creationParams.files,
 					dialogLocator: this.dialogLocator,
+					parentWidget: creationWidget,
 					onClose: () => {
 						creationWidget.close();
 					},
@@ -199,6 +203,7 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/manager', (require, ex
 					pack,
 					stickers,
 					dialogLocator: this.dialogLocator,
+					parentWidget: creationWidget,
 					onClose: () => {
 						creationWidget.close();
 					},

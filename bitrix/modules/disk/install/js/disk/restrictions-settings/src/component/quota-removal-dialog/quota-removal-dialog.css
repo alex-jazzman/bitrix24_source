@@ -53,7 +53,7 @@
 
 .disk-restrictions-settings-quota-removal-dialog__position,
 .disk-restrictions-settings-quota-removal-dialog__reason {
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-3);
 }
 
 .disk-restrictions-settings-quota-removal-dialog__actions {

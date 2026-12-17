@@ -1,5 +1,5 @@
 .crm-analytics-utm-editor-title-input, .crm-analytics-utm-editor-title {
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 	font: 16px/24px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
 	border: none;
@@ -13,12 +13,12 @@
 
 .crm-analytics-utm-editor-title-block {
 	padding: 7px 0 15px;
-	border-bottom: 1px solid #ebf1f4;
+	border-bottom: 1px solid var(--ui-color-raw-border-eff, #ebf1f4);
 	margin-bottom: 20px;
 }
 
 .crm-analytics-utm-editor-field-decs {
-	color: #b4b9bf;
+	color: var(--ui-color-raw-text-bbb, #b4b9bf);
 	font-size: 13px;
 	line-height: 19px;
 	font-style: italic;
@@ -31,17 +31,17 @@
 }
 
 .crm-analytics-utm-editor-field-title {
-	color: #828b95;
+	color: var(--ui-color-raw-text-889, #828b95);
 	font-size: 14px;
 	line-height: 22px;
 	margin-bottom: 12px;
 }
 
 .crm-analytics-utm-editor-field-input {
-	border: 1px solid #c6cdd3;
+	border: 1px solid var(--ui-color-raw-border-ccd, #c6cdd3);
 	outline: none;
 	border-radius: var(--ui-field-border-radius, 2px);
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 	padding: 7px 9px 9px;
 	width: 100%;
 	overflow: hidden;
@@ -57,10 +57,10 @@
 
 .crm-analytics-utm-editor-field-input-decs {
 	border-radius: var(--ui-border-radius-xs, 2px);
-	background: #d3f3fd;
+	background: var(--ui-color-raw-bg-dff, #d3f3fd);
 	font: 15px/21px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-bold, 700);
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	padding: 8px 11px 9px;
 	margin-right: 8px;
 }
@@ -74,12 +74,12 @@
 }
 
 .crm-analytics-utm-editor-addition-title {
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	font-weight: 600;
 	font-size: 14px;
 	line-height: 20px;
-	border-top: 1px solid #e3e6e9;
-	border-bottom: 1px solid #e3e6e9;
+	border-top: 1px solid var(--ui-color-raw-border-eee, #e3e6e9);
+	border-bottom: 1px solid var(--ui-color-raw-border-eee, #e3e6e9);
 	position: relative;
 	cursor: pointer;
 	padding: 19px 15px 20px 46px;
@@ -111,13 +111,13 @@
 }
 
 .crm-analytics-utm-editor-addition-list-inner {
-	background: #f8f9fa;
+	background: var(--ui-color-raw-bg-fff, #f8f9fa);
 	padding: 5px 22px 7px;
 }
 
 .crm-analytics-utm-editor-addition-item-code {
-	color: #535c69;
-	background: rgba(47, 198, 246, .21);
+	color: var(--ui-color-raw-text-556, #535c69);
+	background: var(--ui-color-raw-bg-2cf-a3, rgba(47, 198, 246, .21));
 	padding: 4px 8px;
 }
 
@@ -136,7 +136,7 @@
 }
 
 .crm-analytics-utm-editor-addition-item-decs {
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	opacity: .5;
 	font-size: 12px;
 	line-height: 18px;
@@ -145,7 +145,7 @@
 }
 
 .crm-analytics-utm-editor-addition-item + .crm-analytics-utm-editor-addition-item {
-	border-top: 1px solid #e6e9ec;
+	border-top: 1px solid var(--ui-color-raw-border-eee, #e6e9ec);
 }
 
 .crm-analytics-utm-editor-addition-item {

@@ -38,10 +38,17 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				closeByEsc: true,
 				autoHide: true,
 				// Keep and restore focus regardless of the server-side accessibility default (trap is off by default).
-				focusTrap: true,
+				focusTrap: {
+					looped: true,
+					restoreFocus: true,
+					startBoundary: () => card?.getParticipantsHintBoundary('last') ?? null,
+					endBoundary: () => card?.getParticipantsHintBoundary('first') ?? null
+				},
 				ariaLabel: main_core.Loc.getMessage('TASKS_V2_TC_COMPACT_DIALOG_LABEL'),
 				events: {
-					onAfterClose: () => card?.unmount()
+					onClose: () => card?.onClose(),
+					onAfterClose: () => card?.unmount(),
+					onDestroy: () => card?.unmount()
 				},
 				overlay: {
 					opacity: 100,
@@ -123,7 +130,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		// read would already report a different modality. Pointer and unknown suppress the initial ring.
 		static #captureInputModality(params) {
 			if (params.focusVisible === undefined && ui_a11y.FocusMonitor.Instance.getLastInputModality() !== 'keyboard') {
-				params.focusVisible = false;
+				const cardParams = params;
+				cardParams.focusVisible = false;
 			}
 		}
 	}

@@ -1,6 +1,7 @@
 import { Dom, Event, Loc, Tag, Text, Type } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import { Button, ButtonState } from 'ui.buttons';
+import { Tooltip, TooltipTrigger, TooltipPosition } from 'ui.system.tooltip';
 import 'main.polyfill.intersectionobserver';
 import 'ui.icon-set.main';
 import './style.css';
@@ -13,9 +14,9 @@ type Step = {
 	isFilled: ?Function,
 	titleNode: ?HTMLElement,
 	node: ?HTMLElement,
+	headingNode: ?HTMLElement,
 	fadeTop: ?HTMLElement,
 	fadeBottom: ?HTMLElement,
-	hintManager?: BX.UI.Hint.Manager,
 };
 
 type Params = {
@@ -40,6 +41,19 @@ export class Wizard
 	};
 
 	#steps: Step[];
+	#container: ?HTMLElement;
+	#destroyed: boolean = false;
+	#isContinuing: boolean = false;
+	#bindings: { node: EventTarget, event: string, handler: Function }[] = [];
+	#popupHandlers: Function[] = [];
+	#observers: IntersectionObserver[] = [];
+	#hintMarker: string = `tasks-wizard-${Text.getRandom()}`;
+	#hints: Map<HTMLElement, {
+		tooltip: Tooltip,
+		hadMarker: boolean,
+		marker: ?string,
+	}> = new Map();
+	#hintObserver: ?MutationObserver;
 
 	constructor(params: Params)
 	{
@@ -50,6 +64,11 @@ export class Wizard
 
 	render(): HTMLElement
 	{
+		if (this.#container || this.#destroyed)
+		{
+			return this.#container;
+		}
+
 		const wrap = Tag.render`
 			<div class="tasks-wizard__container tasks-wizard__scope">
 				${this.#renderStepHeader(this.#steps)}
@@ -57,7 +76,8 @@ export class Wizard
 			</div>
 		`;
 
-		this.#openStep(this.#steps[0]);
+		this.#container = wrap;
+		this.#openStep(this.#steps[0], false);
 
 		return wrap;
 	}
@@ -69,28 +89,128 @@ export class Wizard
 
 	update(): void
 	{
-		this.#updateStepsAvailability();
+		if (!this.#destroyed && this.#container)
+		{
+			this.#updateStepsAvailability();
+		}
+	}
+
+	openStep(stepId: string, focusTarget: ?HTMLElement): void
+	{
+		this.#openStep(this.#steps.find((step: Step) => step.id === stepId), true, focusTarget);
+	}
+
+	getStepHeading(stepId: string): HTMLElement | null
+	{
+		return this.#destroyed ? null : this.#steps.find((step: Step) => step.id === stepId)?.headingNode ?? null;
+	}
+
+	destroy(): void
+	{
+		if (this.#destroyed)
+		{
+			return;
+		}
+
+		this.#destroyed = true;
+		this.#popupHandlers.forEach((handler) => EventEmitter.unsubscribe('BX.Main.Popup:onInit', handler));
+		this.#popupHandlers = [];
+		this.#observers.forEach((observer) => observer.disconnect());
+		this.#observers = [];
+		this.#bindings.forEach(({ node, event, handler }) => Event.unbind(node, event, handler));
+		this.#bindings = [];
+		this.#hintObserver?.disconnect();
+		this.#hintObserver = null;
+		this.#hints.forEach(({ tooltip, hadMarker, marker }, node) => {
+			tooltip.destroy();
+			if (node.getAttribute('data-hint-init') === this.#hintMarker)
+			{
+				Dom.attr(node, 'data-hint-init', hadMarker ? marker : null);
+			}
+		});
+		this.#hints.clear();
+		[this.#layout.backButton, this.#layout.cancelButton, this.#layout.continueButton]
+			.forEach((button) => button?.unbindEvent('click'));
+	}
+
+	#bind(node: HTMLElement, event: string, handler: Function): void
+	{
+		Event.bind(node, event, handler);
+		this.#bindings.push({ node, event, handler });
 	}
 
 	initHints(): void
 	{
-		this.#steps.forEach((step: Step) => {
-			step.hintManager = top.BX.UI.Hint.createInstance({
-				id: `tasks-flow-edit-form-${step.id}-${Text.getRandom()}`,
-				className: 'skipInitByClassName',
-				popupParameters: {
-					targetContainer: step.node,
+		if (this.#destroyed || !this.#container)
+		{
+			return;
+		}
+
+		for (const node of this.#container.querySelectorAll('[data-hint]'))
+		{
+			if (this.#hints.has(node) || node.getAttribute('data-hint-init'))
+			{
+				continue;
+			}
+
+			const content = node.getAttribute('data-hint').trim();
+			if (content === '')
+			{
+				continue;
+			}
+
+			const hadMarker = node.hasAttribute('data-hint-init');
+			const marker = node.getAttribute('data-hint-init');
+			const html = node.hasAttribute('data-hint-html');
+			Dom.attr(node, 'data-hint-init', this.#hintMarker);
+			const tooltip = new Tooltip({
+				target: node,
+				content: html ? content.replaceAll(/\r?\n/g, '<br>') : content,
+				html,
+				position: TooltipPosition.Bottom,
+				trigger: [TooltipTrigger.Hover, TooltipTrigger.Focus],
+				events: {
+					onShow: (event) => {
+						if (
+							this.#destroyed
+							|| !node.getAttribute('data-hint')?.trim()
+							|| node.getAttribute('data-hint-init') !== this.#hintMarker
+						)
+						{
+							event.getTarget().hide();
+						}
+					},
 				},
 			});
-			step.hintManager.init(step.node);
-		});
+			this.#hints.set(node, { tooltip, hadMarker, marker });
+		}
+
+		if (!this.#hintObserver)
+		{
+			this.#hintObserver = new MutationObserver((mutations) => {
+				if (this.#destroyed)
+				{
+					return;
+				}
+
+				mutations.forEach(({ target }) => {
+					if (!target.getAttribute('data-hint')?.trim())
+					{
+						this.#hints.get(target)?.tooltip.hide();
+					}
+				});
+			});
+			this.#hintObserver.observe(this.#container, {
+				subtree: true,
+				attributes: true,
+				attributeFilter: ['data-hint'],
+			});
+		}
 	}
 
 	hideHints(): void
 	{
-		this.#steps.forEach((step: Step) => {
-			step.hintManager?.hide();
-		});
+		this.#hints.forEach(({ tooltip }) => tooltip.hide());
 	}
 
 	#getPreviousStep(): Step
@@ -104,6 +224,7 @@ export class Wizard
 
 		for (const step of this.#steps)
 		{
+			Dom.attr(step.titleNode, 'aria-disabled', String(!isAvailable));
 			if (isAvailable)
 			{
 				Dom.removeClass(step.titleNode, '--unavailable');
@@ -163,13 +284,14 @@ export class Wizard
 		`;
 
 		step.titleNode = Tag.render`
-			<span
+			<button
+				type="button"
 				class="tasks-wizard__step_name ${step.selected ? '--selected' : ''}"
 				data-id="tasks-wizard-step-${step.id}"
-			>${step.title}</span>
+			>${Text.encode(step.title)}</button>
 		`;
 
-		Event.bind(step.titleNode, 'click', () => this.#openStep(step));
+		this.#bind(step.titleNode, 'click', () => this.#requestStep(step));
 
 		return Tag.render`
 			<span class="tasks-wizard__step_name-container">
@@ -211,24 +333,30 @@ export class Wizard
 		}
 
 		const article = Tag.render`
-			<div class="tasks-wizard__article">
+			<button type="button" class="tasks-wizard__article">
 				<span class="ui-icon-set --help"></span>
 				${Loc.getMessage('TASKS_WIZARD_HELP')}
-			</div>
+			</button>
 		`;
 
-		Event.bind(article, 'click', this.#openHelpDesk.bind(this));
+		this.#bind(article, 'click', this.#openHelpDesk.bind(this));
 
 		return article;
 	}
 
 	#openHelpDesk(): void
 	{
+		if (this.#destroyed)
+		{
+			return;
+		}
+
 		top.BX.Helper.show(`redirect=detail&code=${this.#params.article}`);
 	}
 
-	#renderStep(step: Step): HTMLElement
+	#renderStep(stepOptions: Step): HTMLElement
 	{
+		const step = stepOptions;
 		const fadeTop = Tag.render`
 			<div class="tasks-wizard__step_fade --top"></div>
 		`;
@@ -237,25 +365,31 @@ export class Wizard
 			<div class="tasks-wizard__step_fade"></div>
 		`;
 
+		step.headingNode = Tag.render`
+			<h2 class="tasks-wizard__step_heading" tabindex="-1">${Text.encode(step.title)}</h2>
+		`;
+
 		step.node = Tag.render`
 			<div class="tasks-wizard__step ${step.selected ? '--selected' : ''}">
 				${fadeTop}
+				${step.headingNode}
 				${step.content}
 				${fadeBottom}
 			</div>
 		`;
 
 		const observer = new IntersectionObserver(() => {
-			if (step.node.offsetWidth > 0)
+			if (!this.#destroyed && step.node.offsetWidth > 0)
 			{
 				this.#updateFade(step.node, fadeTop, fadeBottom);
 
 				observer.disconnect();
 			}
 		});
+		this.#observers.push(observer);
 		observer.observe(step.node);
 
-		Event.bind(step.node, 'scroll', () => this.#updateFade(step.node, fadeTop, fadeBottom));
+		this.#bind(step.node, 'scroll', () => this.#updateFade(step.node, fadeTop, fadeBottom));
 
 		this.#subscribeToPopupInit(step.node);
 
@@ -264,24 +398,32 @@ export class Wizard
 
 	#subscribeToPopupInit(stepContainer: HTMLElement): void
 	{
-		EventEmitter.subscribe('BX.Main.Popup:onInit', (event) => {
+		const handler = (event) => {
 			const data = event.getCompatData();
 
 			const bindElement = data[1];
 			const params = data[2];
 
 			if (
-				Type.isDomNode(bindElement)
+				!this.#destroyed
+				&& Type.isDomNode(bindElement)
 				&& stepContainer.contains(bindElement)
 			)
 			{
 				params.targetContainer = stepContainer;
 			}
-		});
+		};
+		this.#popupHandlers.push(handler);
+		EventEmitter.subscribe('BX.Main.Popup:onInit', handler);
 	}
 
 	#updateFade(container, fadeTop, fadeBottom): void
 	{
+		if (this.#destroyed)
+		{
+			return;
+		}
+
 		const scrollTop = container.scrollTop;
 		const maxScroll = container.scrollHeight - container.offsetHeight;
 		const scrolledToBottom = Math.abs(scrollTop - maxScroll) < 1;
@@ -358,8 +500,14 @@ export class Wizard
 		return this.#layout.continueButton.render();
 	}
 
-	async #onContinueButtonClickHandler(): void
+	async #onContinueButtonClickHandler(): Promise<void>
 	{
+		if (this.#destroyed || this.#isContinuing)
+		{
+			return;
+		}
+
+		this.#updateStepsAvailability();
 		if (this.#layout.continueButton.getState() === ButtonState.DISABLED)
 		{
 			this.#params.onDisabledContinueButtonClick?.();
@@ -367,19 +515,60 @@ export class Wizard
 			return;
 		}
 
-		if (Type.isFunction(this.#params.onContinueHandler) && this.#layout.continueButton.getState() === null)
+		await this.#requestStep(this.#steps[this.getCurrentStepIndex() + 1], { byContinueButton: true });
+	}
+
+	async #requestStep(step: ?Step, { byContinueButton = false } = {}): Promise<void>
+	{
+		if (this.#destroyed || !step || !this.#isStepAvailable(step))
 		{
-			const canContinue = await this.#params.onContinueHandler();
-			if (!canContinue)
+			return;
+		}
+
+		const current = this.getCurrentStep();
+		const isForward = this.#steps.indexOf(step) > this.getCurrentStepIndex();
+		// A step left while the veto is pending discards its result, so only moving forward waits for it.
+		if (isForward && this.#isContinuing)
+		{
+			return;
+		}
+
+		if (isForward && Type.isFunction(this.#params.onContinueHandler))
+		{
+			this.#isContinuing = true;
+			try
 			{
-				return;
+				const canContinue = await this.#params.onContinueHandler({ byContinueButton });
+				if (!canContinue || this.#destroyed || this.getCurrentStep() !== current)
+				{
+					return;
+				}
+			}
+			finally
+			{
+				this.#isContinuing = false;
 			}
 		}
 
-		const currentStep = this.getCurrentStepIndex();
-		const nextStep = currentStep + 1;
+		this.#openStep(step);
+	}
 
-		this.#openStep(this.#steps[nextStep]);
+	#isStepAvailable(target: Step): boolean
+	{
+		for (const step of this.#steps)
+		{
+			if (step === target)
+			{
+				return true;
+			}
+
+			if (Type.isFunction(step.isFilled) && !step.isFilled())
+			{
+				return false;
+			}
+		}
+
+		return false;
 	}
 
 	#renderFinishButton(): HTMLElement
@@ -404,17 +593,25 @@ export class Wizard
 		return this.#layout.saveChangesButton?.render();
 	}
 
-	#openStep(currentStep: Step): void
+	#openStep(currentStep: ?Step, moveFocus: boolean = true, focusTarget: ?HTMLElement = null): void
 	{
+		if (this.#destroyed || !currentStep || !currentStep.node || !this.#isStepAvailable(currentStep))
+		{
+			return;
+		}
+
 		const index = this.#steps.findIndex((step: Step) => step.id === currentStep.id);
 
+		this.hideHints();
 		this.#steps.forEach((step: Step) => {
 			step.selected = false;
+			Dom.attr(step.titleNode, 'aria-current', null);
 			Dom.removeClass(step.titleNode, '--selected');
 			Dom.removeClass(step.node, '--selected');
 		});
 
 		currentStep.selected = true;
+		Dom.attr(currentStep.titleNode, 'aria-current', 'step');
 		Dom.addClass(currentStep.titleNode, '--selected');
 		Dom.addClass(currentStep.node, '--selected');
 
@@ -449,5 +646,21 @@ export class Wizard
 		}
 
 		this.#updateStepsAvailability();
+		if (moveFocus)
+		{
+			const target = this.#isFocusTarget(currentStep, focusTarget) ? focusTarget : currentStep.headingNode;
+			target.focus({ preventScroll: true });
+			// The step scrolls on its own and keeps its offset: the focused target has to be brought into view.
+			target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+		}
+	}
+
+	// The same availability EditForm requires from a target of the current step; keep both identical.
+	#isFocusTarget(step: Step, target: ?HTMLElement): boolean
+	{
+		return Type.isDomNode(target) && target.isConnected && step.node.contains(target)
+			&& !target.closest('[inert], [hidden]') && !target.matches(':disabled, [aria-disabled="true"]')
+			&& (target.tabIndex >= 0 || target.hasAttribute('tabindex'))
+			&& target.getClientRects().length > 0;
 	}
 }

@@ -36,6 +36,7 @@ Extension::load([
 	'ui.fonts.opensans',
 	'catalog.entity-card',
 	'catalog.document-card',
+	'catalog.store-a11y',
 	'catalog.store-enable-wizard',
 	'crm.entity-selector',
 	'spotlight',
@@ -172,13 +173,19 @@ $tabContainerClassName .= ' ui-entity-stream-section-planned-above-overlay';
 
 <div id="<?= htmlspecialcharsbx($containerId) ?>" class="catalog-entity-wrap catalog-wrapper">
 	<div class="<?= $tabContainerClassName ?>">
-		<ul id="<?= htmlspecialcharsbx($tabMenuContainerId) ?>" class="catalog-entity-section-tabs-container">
+		<ul
+			id="<?= htmlspecialcharsbx($tabMenuContainerId) ?>"
+			class="catalog-entity-section-tabs-container"
+			role="tablist"
+			aria-label="<?= htmlspecialcharsbx(Loc::getMessage('CRM_STORE_DOCUMENT_DETAIL_TABS_ARIA')) ?>"
+		>
 			<?php
 			foreach ($tabs as $tab)
 			{
 				$classNames = ['catalog-entity-section-tab'];
+				$isActiveTab = isset($tab['active']) && $tab['active'];
 
-				if (isset($tab['active']) && $tab['active'])
+				if ($isActiveTab)
 				{
 					$classNames[] = 'catalog-entity-section-tab-current';
 				}
@@ -186,9 +193,19 @@ $tabContainerClassName .= ' ui-entity-stream-section-planned-above-overlay';
 				{
 					$classNames[] = 'catalog-entity-section-tab-disabled';
 				}
+				$tabElementId = "{$guid}_tab_{$tab['id']}";
+				$panelElementId = "{$guid}_panel_{$tab['id']}";
 				?>
-				<li data-tab-id="<?= htmlspecialcharsbx($tab['id']) ?>" class="<?= implode(' ', $classNames) ?>">
-					<a class="catalog-entity-section-tab-link" href="#"><?= htmlspecialcharsbx($tab['name']) ?></a>
+				<li data-tab-id="<?= htmlspecialcharsbx($tab['id']) ?>" class="<?= implode(' ', $classNames) ?>" role="presentation">
+					<a
+						class="catalog-entity-section-tab-link"
+						href="#"
+						role="tab"
+						id="<?= htmlspecialcharsbx($tabElementId) ?>"
+						aria-controls="<?= htmlspecialcharsbx($panelElementId) ?>"
+						aria-selected="<?= ($isActiveTab ? 'true' : 'false') ?>"
+						tabindex="<?= ($isActiveTab ? '0' : '-1') ?>"
+					><?= htmlspecialcharsbx($tab['name']) ?></a>
 				</li>
 				<?php
 			}
@@ -209,7 +226,15 @@ $tabContainerClassName .= ' ui-entity-stream-section-planned-above-overlay';
 				$style = 'style="display: none;"';
 			}
 			?>
-			<div data-tab-id="<?= htmlspecialcharsbx($tabId) ?>" class="<?= $className ?>" <?= $style ?>>
+			<div
+				data-tab-panel-id="<?= htmlspecialcharsbx($tabId) ?>"
+				data-tab-id="<?= htmlspecialcharsbx($tabId) ?>"
+				class="<?= $className ?>"
+				role="tabpanel"
+				id="<?= htmlspecialcharsbx("{$guid}_panel_{$tabId}") ?>"
+				aria-labelledby="<?= htmlspecialcharsbx("{$guid}_tab_{$tabId}") ?>"
+				<?= $style ?>
+			>
 				<?php
 				$tabFolderPath = Application::getDocumentRoot() . $templateFolder . '/tabs/';
 				$file = new File($tabFolderPath . $tabId . '.php');

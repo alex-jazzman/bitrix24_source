@@ -6,13 +6,22 @@ this.BX = this.BX || {};
 	const CollectionItemAi = {
 		props: ['item'],
 		computed: {
+			isAgentRenamed() {
+				return main_core.Extension.getSettings('market.collection-item-ai')?.isAgentRenamed === true;
+			},
 			copilotNameClass() {
+				if (this.isAgentRenamed) {
+					return '--agent';
+				}
 				if (main_core.Extension.getSettings('market.collection-item-ai')?.copilotName === 'BitrixGPT') {
 					return '--bitrix-gpt';
 				}
 				return '--copilot';
 			},
 			itemTitle() {
+				if (this.isAgentRenamed) {
+					return main_core.Loc.getMessage('MARKET_COLLECTIONS_ITEM_AI_TITLE_AGENT');
+				}
 				return main_core.Loc.getMessage('MARKET_COLLECTIONS_ITEM_AI_TITLE_MSGVER_1', {
 					'#COPILOT_NAME#': main_core.Extension.getSettings('market.collection-item-ai')?.copilotName ?? ''
 				});
@@ -28,4 +37,4 @@ this.BX = this.BX || {};
 
 	exports.CollectionItemAi = CollectionItemAi;
 
-})(this.BX.Market = this.BX.Market || {}, BX, BX);
+})(this.BX.Market = this.BX.Market || {}, window, BX);

@@ -1,7 +1,7 @@
 import { mapGetters } from 'ui.vue3.vuex';
 
 import { DraggedElementKind, Model } from 'booking.const';
-import { cellService } from 'booking.lib.cell';
+import { generateCellId } from 'booking.lib.cell';
 import { type Cell } from 'booking.model.interface';
 import { type BookingModel } from 'booking.model.bookings';
 import { dragPolicy } from 'booking.lib.drag';
@@ -29,6 +29,7 @@ export const DayGridCell = {
 	computed: {
 		...mapGetters({
 			overbookingMap: `${Model.Bookings}/overbookingMap`,
+			isOverbookingAllowed: `${Model.Resources}/isOverbookingAllowed`,
 			isFilterMode: `${Model.Filter}/isFilterMode`,
 			isEditingBookingMode: `${Model.Interface}/isEditingBookingMode`,
 			draggedBookingId: `${Model.Interface}/draggedBookingId`,
@@ -110,6 +111,10 @@ export const DayGridCell = {
 
 			return { fromTs: maxFrom, toTs: minTo };
 		},
+		resourceOverbookingAllowed(): boolean
+		{
+			return this.isOverbookingAllowed(this.cell.resourceId);
+		},
 		colliding(): { fromTs: number, toTs: number }[]
 		{
 			return this.$store.getters[`${Model.Interface}/getColliding`](
@@ -132,6 +137,11 @@ export const DayGridCell = {
 			if (booking.id === this.draggedBookingId)
 			{
 				return true;
+			}
+
+			if (!this.resourceOverbookingAllowed)
+			{
+				return false;
 			}
 
 			const resourceId = this.cell.resourceId;
@@ -197,7 +207,7 @@ export const DayGridCell = {
 			}
 
 			this.hoverCell({
-				id: cellService.generateId(this.cell.resourceId, this.fromTs, this.toTs),
+				id: generateCellId(this.cell.resourceId, this.fromTs, this.toTs),
 				fromTs: this.fromTs,
 				toTs: this.toTs,
 				resourceId: this.cell.resourceId,

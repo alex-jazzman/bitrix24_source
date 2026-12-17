@@ -4,6 +4,7 @@ type CommentFormAppParams = {
 	host: HTMLElement,
 	config: Object,
 	editorEvents: Object,
+	collapsed: boolean,
 	onUploadStateChange(isUploading: boolean): void,
 };
 
@@ -12,6 +13,7 @@ export type CommentFormRoot = {
 	$nextTick(): Promise<void>,
 	recreate(): void,
 	setDisabled(value: boolean): void,
+	setCollapsed(value: boolean): void,
 };
 
 export function createCommentFormApp(
@@ -33,6 +35,7 @@ export function createCommentFormApp(
 				config,
 				editorEvents,
 				disabled: false,
+				collapsed: params.collapsed === true,
 				instanceKey: 1,
 			};
 		},
@@ -47,6 +50,10 @@ export function createCommentFormApp(
 			{
 				this.disabled = value;
 			},
+			setCollapsed(value: boolean): void
+			{
+				this.collapsed = value;
+			},
 			onUploadStateChange(isUploading: boolean): void
 			{
 				params.onUploadStateChange(isUploading);
@@ -60,6 +67,8 @@ export function createCommentFormApp(
 				:config="config"
 				:disabled="disabled"
 				:editor-events="editorEvents"
+				:collapsed="collapsed"
+				layout="message"
 				@upload-state-change="onUploadStateChange"
 			/>
 		`,

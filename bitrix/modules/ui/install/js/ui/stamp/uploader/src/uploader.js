@@ -1,5 +1,5 @@
 import {EventEmitter, BaseEvent} from 'main.core.events';
-import {Type, Cache, Tag, Dom, Reflection, Loc, Event} from 'main.core';
+import {Type, Cache, Tag, Dom, Reflection, Loc, Event, Page} from 'main.core';
 import {Uploader as FileUploader, UploaderFile, FileEvent, UploaderEvent, Helpers} from 'ui.uploader.core';
 import 'ui.dialogs.messagebox';
 import {Layout} from 'ui.sidepanel.layout';
@@ -129,22 +129,22 @@ export class Uploader extends EventEmitter
 
 	static showAlert(...args)
 	{
-		const TopMessageBox = Reflection.getClass('top.BX.UI.Dialogs.MessageBox');
-		if (!Type.isNil(TopMessageBox))
+		const MessageBox = Page.getRootWindow().BX?.UI?.Dialogs?.MessageBox;
+		if (!Type.isNil(MessageBox))
 		{
-			TopMessageBox.alert(...args);
+			MessageBox.alert(...args);
 		}
 	}
 
 	static showConfirm(options: {[key: string]: any})
 	{
-		const TopMessageBox = Reflection.getClass('top.BX.UI.Dialogs.MessageBox');
-		const TopMessageBoxButtons = Reflection.getClass('top.BX.UI.Dialogs.MessageBoxButtons');
-		if (!Type.isNil(TopMessageBox))
+		const Dialogs = Page.getRootWindow().BX?.UI?.Dialogs;
+		const MessageBox = Dialogs?.MessageBox;
+		if (!Type.isNil(MessageBox))
 		{
-			TopMessageBox.show({
+			MessageBox.show({
 				modal: true,
-				buttons: TopMessageBoxButtons.OK_CANCEL,
+				buttons: Dialogs.MessageBoxButtons?.OK_CANCEL,
 				...options,
 			});
 		}

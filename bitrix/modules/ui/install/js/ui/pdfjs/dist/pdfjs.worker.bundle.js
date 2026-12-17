@@ -58695,6 +58695,12 @@ class XRef {
 				continue;
 			}
 			if (ch === PERCENT) {
+				// Recover incremental objects appended directly after an EOF marker.
+				if (bufferStr.startsWith("%%EOF", position) &&
+						/^\d+\s+\d+\s+obj\b/.test(bufferStr.slice(position + 5, position + 64))) {
+					position += 5;
+					continue;
+				}
 				do {
 					++position;
 					if (position >= length) {

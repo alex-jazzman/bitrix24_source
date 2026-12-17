@@ -5,12 +5,27 @@
 // Common part of a journal item, the one CallLogService::formatCallLog() builds.
 type CallLogRawItemBase = {
 	id: number;
+	// the session of the call, not the record: the roster of the call is asked by it
+	sourceCallId: number;
+	// the uuid of the call, on the top level and not in callData: an attribute of the call, not of its chat;
+	// null for telephony and for a call without one, and an older server does not send it at all
+	callUuid?: string | null;
 	// role of the user in the call: initiated, answered, missed, declined
 	status: string;
 	// DateTime::ATOM with an offset, for example 2026-08-14T14:40:59+02:00
 	statusTime: string;
 	// direction as the server computed it: incoming or outgoing
 	type: string;
+	// a missed call the user has not looked at yet: always sent, true only on a missed record
+	isUnseen?: boolean;
+};
+
+export type CallLogRawParticipant = {
+	id: number;
+	name: string;
+	// the same empty values as the picture and the color of a chat
+	avatar: string;
+	color: string;
 };
 
 export type CallLogRawChatData = {
@@ -21,6 +36,11 @@ export type CallLogRawChatData = {
 	avatar: string;
 	color: string;
 	duration: number;
+	dialogId: string;
+	chatType: 'private' | 'group' | 'videoconf';
+	// the server puts the roster and its size on a group chat and a conference only
+	participants?: CallLogRawParticipant[];
+	participantsTotal?: number;
 	hasFollowUp?: boolean;
 };
 
@@ -49,6 +69,15 @@ type CallLogRawTelephonyItem = CallLogRawItemBase & {
 // Discriminated by sourceType on the top level of the record, so narrowing is the job of the
 // compiler, with no type assertions.
 export type CallLogRawItem = CallLogRawChatItem | CallLogRawTelephonyItem;
+
+// A push event of the journal: the record of the answer and what only the event carries. Both ways of reading
+// the journal go through one mapper, so the record of an event is composed of the item, not declared anew.
+export type CallLogPushItem = CallLogRawItem & {
+	// the recipient of the event; the row model does not carry it
+	userId: number;
+	// the status the record held before the change; only Call::callLogUpdate carries it
+	oldStatus?: string;
+};
 
 // The useful part of the answer, the one the action puts into the envelope of main.core.
 export type CallLogListPayload = {

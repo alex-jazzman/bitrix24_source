@@ -1,6 +1,6 @@
 :root {
-	--crm-product-list-dark-color: #525c69;
-	--crm-product-list-light-color: #6a737f;
+	--crm-product-list-dark-color: var(--ui-color-raw-text-556, #525c69);
+	--crm-product-list-light-color: var(--ui-color-raw-text-677, #6a737f);
 }
 
 .crm-product-list-payment-side-table {
@@ -33,7 +33,7 @@
 	right: 0;
 	width: 200%;
 	height: 1px;
-	background: #f0f3f5;
+	background: var(--ui-color-raw-bg-fff, #f0f3f5);
 }
 
 .crm-product-list-result-grid-item-currency-symbol {
@@ -79,13 +79,13 @@
 
 .crm-product-list-result-grid-benefit,
 .crm-product-list-result-grid-benefit .crm-product-list-result-grid-total {
-	color: #5c7010;
+	color: var(--ui-color-raw-text-571, #5c7010);
 }
 
 .crm-product-list-result-grid-benefit .crm-product-list-result-grid-item {
 	padding-bottom: 14px;
 	margin-bottom: 7px;
-	border-bottom: 1px solid #f0f3f5;
+	border-bottom: 1px solid var(--ui-color-raw-border-fff, #f0f3f5);
 }
 
 .crm-product-list-result-grid-total {

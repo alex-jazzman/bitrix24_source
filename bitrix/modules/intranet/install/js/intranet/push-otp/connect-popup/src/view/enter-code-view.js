@@ -5,6 +5,7 @@ import { AirButtonStyle, type BaseButton, Button } from 'ui.buttons';
 import { getRemainingSecondsFromNow, resolveResendAt } from 'intranet.phone-confirmation';
 
 import { Analytics } from '../analytics';
+import { getOtpErrorMessage, isOtpConnectionSuccessful } from '../otp-error.ts';
 import { CodeInput } from '../code-input';
 import { sendConfirmationCodeRequest } from '../request';
 import { BaseView, MOBILE_POPUP_WIDTH } from './base-view';
@@ -96,6 +97,7 @@ export class EnterCodeView extends BaseView
 		this.#errorContainer = Tag.render`
 			<div
 				class="intranet-push-otp-connect-popup__view-enter-code-errors"
+				role="alert"
 				id="enter-code-error-container"
 				data-testid="bx-intranet-push-otp-connect-popup-code-error"
 			></div>
@@ -259,9 +261,13 @@ export class EnterCodeView extends BaseView
 				return;
 			}
 
-			if (response.status === 'success')
+			if (isOtpConnectionSuccessful(response))
 			{
 				this.#applyResendDeadline(response.data);
+			}
+			else
+			{
+				this.#setError(response?.errors ?? []);
 			}
 			this.#button.setWaiting(false);
 		}, (response) => {
@@ -273,7 +279,10 @@ export class EnterCodeView extends BaseView
 			this.#setError(response.errors);
 			this.#applyResendDeadline(response.data);
 			this.#button.setWaiting(false);
-		}).catch((error) => console.error(error));
+		}).catch((response) => {
+			this.#setError(response?.errors ?? []);
+			this.#button.setWaiting(false);
+		});
 	}
 
 	#applyResendDeadline(data: ?Object): void
@@ -414,8 +423,10 @@ export class EnterCodeView extends BaseView
 						flowId,
 					},
 				});
-				if (response.status !== 'success')
+				if (!isOtpConnectionSuccessful(response))
 				{
+					this.#setError(response?.errors ?? []);
+
 					return;
 				}
 
@@ -423,7 +434,7 @@ export class EnterCodeView extends BaseView
 			}
 
 			response = await this.#onContactConfirmed(flowId) ?? response;
-			if (response?.status === 'success')
+			if (isOtpConnectionSuccessful(response))
 			{
 				this.#isPhoneNumberConfirmed = true;
 				this.emit(
@@ -437,6 +448,10 @@ export class EnterCodeView extends BaseView
 						},
 					},
 				);
+			}
+			else
+			{
+				this.#setError(response?.errors ?? []);
 			}
 		}
 		catch (response)
@@ -453,15 +468,23 @@ export class EnterCodeView extends BaseView
 	{
 		this.#input.setInputClass('confirm-code-input --danger');
 		Dom.clean(this.#errorContainer);
-		errors.forEach((error) => {
-			Dom.append(Tag.render`<span>${error.message}</span>`, this.#errorContainer);
+		const errorList = Type.isArrayFilled(errors) ? errors : [{}];
+		errorList.forEach((error) => {
+			const node = Dom.create('span', {
+				text: getOtpErrorMessage({ errors: [error] }),
+			});
+			if (Type.isStringFilled(error?.code))
+			{
+				node.dataset.errorCode = error.code;
+			}
+			Dom.append(node, this.#errorContainer);
 		});
 	}
 
 	#cleanError(): void
 	{
 		this.#input.setInputClass('confirm-code-input --primary');
-		Dom.clean(BX('enter-code-error-container'));
+		Dom.clean(this.#errorContainer);
 	}
 
 	isPhoneNumberConfirmed(): boolean

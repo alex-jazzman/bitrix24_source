@@ -147,6 +147,7 @@ this.BX.Booking = this.BX.Booking || {};
 		BusySlot["OffHours"] = "offHours";
 		BusySlot["Intersection"] = "intersection";
 		BusySlot["IntersectionOverbooking"] = "intersection-overbooking";
+		BusySlot["Unavailable"] = "unavailable";
 	})(exports.BusySlot || (exports.BusySlot = {}));
 
 	exports.CrmEntity = void 0;
@@ -182,6 +183,11 @@ this.BX.Booking = this.BX.Booking || {};
 		WeekDays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 	});
 
+	exports.DealErrorCode = void 0;
+	(function (DealErrorCode) {
+		DealErrorCode["CategoryNotFound"] = "CATEGORY_NOT_FOUND";
+	})(exports.DealErrorCode || (exports.DealErrorCode = {}));
+
 	exports.EntityDataAttribute = void 0;
 	(function (EntityDataAttribute) {
 		EntityDataAttribute["Booking"] = "booking";
@@ -211,6 +217,17 @@ this.BX.Booking = this.BX.Booking || {};
 		EntityTypeId["Lead"] = "LEAD";
 	})(exports.EntityTypeId || (exports.EntityTypeId = {}));
 
+	exports.ErrorCode = void 0;
+	(function (ErrorCode) {
+		ErrorCode[ErrorCode["ResourceTypeNotFound"] = 1013] = "ResourceTypeNotFound";
+		ErrorCode[ErrorCode["ResourceTypeNameTaken"] = 1053] = "ResourceTypeNameTaken";
+		ErrorCode[ErrorCode["ResourceTypeNameEmpty"] = 1054] = "ResourceTypeNameEmpty";
+		ErrorCode[ErrorCode["ResourceTypeNameTooLong"] = 1055] = "ResourceTypeNameTooLong";
+		ErrorCode[ErrorCode["ResourceTypeHasResources"] = 1057] = "ResourceTypeHasResources";
+		ErrorCode[ErrorCode["ResourceTypeTargetNotFound"] = 1058] = "ResourceTypeTargetNotFound";
+		ErrorCode[ErrorCode["ResourceCalendarAccessDenied"] = 1059] = "ResourceCalendarAccessDenied";
+	})(exports.ErrorCode || (exports.ErrorCode = {}));
+
 	exports.EventName = void 0;
 	(function (EventName) {
 		EventName["CloseWizard"] = "booking:resource-creation-wizard:close";
@@ -218,11 +235,13 @@ this.BX.Booking = this.BX.Booking || {};
 		EventName["CloseSkuResourcesEditor"] = "booking:sku-resources-editor:close";
 		EventName["CreateBookings"] = "booking:booking:create";
 		EventName["DeleteBooking"] = "booking:booking:delete";
+		EventName["DeleteBookings"] = "booking:booking:delete-list";
 		EventName["UpdateBooking"] = "booking:booking:update";
 		EventName["StartLockedBookingAnimation"] = "booking:booking:startLockedBookingAnimation";
 		EventName["BookingOpenSkusSettings"] = "booking:booking:open-skus-settings";
 		EventName["MultiBookingShowPreviousPeriod"] = "booking:booking:multi-booking-show-previous-period";
 		EventName["MultiBookingShowNextPeriod"] = "booking:booking:multi-booking-show-next-period";
+		EventName["ResourceCreated"] = "booking:resource:created";
 		EventName["AiCallBannerClosed"] = "booking:banner:ai-call:closed";
 	})(exports.EventName || (exports.EventName = {}));
 
@@ -398,6 +417,12 @@ this.BX.Booking = this.BX.Booking || {};
 		ScrollDirection["Vertical"] = "scrollTop";
 		ScrollDirection["Horizontal"] = "scrollLeft";
 	})(exports.ScrollDirection || (exports.ScrollDirection = {}));
+
+	exports.TransferIntent = void 0;
+	(function (TransferIntent) {
+		TransferIntent["Delete"] = "delete";
+		TransferIntent["Disable"] = "disable";
+	})(exports.TransferIntent || (exports.TransferIntent = {}));
 
 	exports.NavigationUnit = void 0;
 	(function (NavigationUnit) {

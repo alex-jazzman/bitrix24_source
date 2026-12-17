@@ -1161,9 +1161,12 @@ export class UploadingService extends EventEmitter
 		replyId?: number,
 		sendAsFile?: boolean,
 		uploadingId?: string,
+		copilot?: ?Object,
 	}): Promise<?string>
 	{
 		const { files, dialogId, text = '', replyId, sendAsFile = false, uploadingId = null } = params;
+		// the page the message was sent from, not the one the user is on when the commit goes out
+		const { copilot = SendingService.getCopilotParams(dialogId) } = params;
 		if (!Type.isArrayFilled(files))
 		{
 			return null;
@@ -1200,7 +1203,17 @@ export class UploadingService extends EventEmitter
 
 		try
 		{
-			await this.#prepareDiskMessages({ batch, files, diskEntries, chatId, dialogId, text, replyId, sendAsFile });
+			await this.#prepareDiskMessages({
+				batch,
+				files,
+				diskEntries,
+				chatId,
+				dialogId,
+				text,
+				replyId,
+				sendAsFile,
+				copilot,
+			});
 			await this.#commitSendBatch(batch);
 		}
 		catch (error)
@@ -1263,9 +1276,10 @@ export class UploadingService extends EventEmitter
 		text: string,
 		replyId: ?number,
 		sendAsFile: boolean,
+		copilot: ?Object,
 	}): Promise<void>
 	{
-		const { batch, files, diskEntries, chatId, dialogId, text, replyId, sendAsFile } = params;
+		const { batch, files, diskEntries, chatId, dialogId, text, replyId, sendAsFile, copilot } = params;
 		for (const [index, file] of files.entries())
 		{
 			const temporaryFileId: string = file.getId();
@@ -1305,6 +1319,7 @@ export class UploadingService extends EventEmitter
 				messageText,
 				sendAsFile,
 				replyId,
+				copilot,
 			});
 		}
 	}
@@ -1716,9 +1731,24 @@ export class UploadingService extends EventEmitter
 		return replyId > 0 ? { ...payload, reply_id: replyId } : payload;
 	}
 
+	#appendCopilotParams(payload: Object, copilot: ?Object): Object
+	{
+		return copilot ? { ...payload, copilot } : payload;
+	}
+
 	async commitFile(params: FileCommitParams, throwOnError: boolean = false): Promise<boolean>
 	{
-		const { temporaryFileId, tempMessageId, chatId, realFileId, fromDisk, messageText = '', sendAsFile = false, replyId } = params;
+		const {
+			temporaryFileId,
+			tempMessageId,
+			chatId,
+			realFileId,
+			fromDisk,
+			messageText = '',
+			sendAsFile = false,
+			replyId,
+			copilot,
+		} = params;
 
 		const fileIdParams = {};
 		if (fromDisk)
@@ -1741,7 +1771,10 @@ export class UploadingService extends EventEmitter
 
 		try
 		{
-			await this.#restClient.callMethod(RestMethod.imDiskFileCommit, this.#appendReplyId(payload, replyId));
+			await this.#restClient.callMethod(
+				RestMethod.imDiskFileCommit,
+				this.#appendCopilotParams(this.#appendReplyId(payload, replyId), copilot),
+			);
 		}
 		catch (result)
 		{
@@ -1797,6 +1830,7 @@ export class UploadingService extends EventEmitter
 		const text = uploader.getCustomData('text');
 		const tempMessageId = uploader.getCustomData('tempMessageId');
 		const replyId = uploader.getCustomData('replyId');
+		const copilot = uploader.getCustomData('copilot');
 
 		const fileIds = uploader.getServerFilesIds();
 
@@ -1811,7 +1845,10 @@ export class UploadingService extends EventEmitter
 
 		try
 		{
-			await this.#restClient.callMethod(RestMethod.imDiskFileCommit, this.#appendReplyId(payload, replyId));
+			await this.#restClient.callMethod(
+				RestMethod.imDiskFileCommit,
+				this.#appendCopilotParams(this.#appendReplyId(payload, replyId), copilot),
+			);
 		}
 		catch (result)
 		{
@@ -1931,7 +1968,7 @@ export class UploadingService extends EventEmitter
 		const uploaderId: string = uploader.getId();
 
 		this.#releasePreviewFiles(uploader.getFiles());
-		this.#removeMessageFromFeed(uploader.getCustomData('tempMessageId'));
+		this.#removeTempMessage(uploader.getCustomData('tempMessageId'));
 		this.#destroyUploader(uploaderId);
 
 		this.emit(UploadingService.event.voiceRecordSendFailed, {
@@ -2002,14 +2039,14 @@ export class UploadingService extends EventEmitter
 		}
 
 		void this.#store.dispatch('files/delete', { id: tempFileId });
-		this.#removeMessageFromFeed(tempMessageId);
+		this.#removeTempMessage(tempMessageId);
 	}
 
 	/**
 	 * Takes the message shown to the sender out of the feed and leaves the recent item on the message
 	 * before it - or hides the item altogether, when the chat is left with no messages at all.
 	 */
-	#removeMessageFromFeed(tempMessageId: string)
+	#removeTempMessage(tempMessageId: string)
 	{
 		const message: ImModelMessage = this.#store.getters['messages/getById'](tempMessageId);
 		if (!message)
@@ -2199,13 +2236,28 @@ export class UploadingService extends EventEmitter
 		}
 	}
 
-	sendMessageWithFiles(params: { uploaderId: string, text: string, replyId?: number })
+	// the commit goes out after the upload, when the user may be on another page already
+	#setMessagesCopilotParams(uploaderId: string, sentCopilot: ?Object | void)
 	{
-		const { uploaderId, text, replyId } = params;
+		const uploader: UploaderWrapper = this.#uploaderWrappers.get(uploaderId);
+		const copilot = sentCopilot === undefined
+			? SendingService.getCopilotParams(uploader.getCustomData('dialogId'))
+			: sentCopilot;
+		if (copilot)
+		{
+			uploader.setCustomData('copilot', copilot);
+		}
+	}
+
+	// a caller that awaits between the send and this call hands over the copilot params taken at the send
+	sendMessageWithFiles(params: { uploaderId: string, text: string, replyId?: number, copilot?: ?Object })
+	{
+		const { uploaderId, text, replyId, copilot } = params;
 		this.#getSendBatchByUploaderId(uploaderId)?.setMessageContext(text, replyId);
 
 		this.#setMessagesText(uploaderId, text);
 		this.#setMessagesReplyId(uploaderId, replyId);
+		this.#setMessagesCopilotParams(uploaderId, copilot);
 		this.#tryToSendMessage(uploaderId);
 	}
 
@@ -2659,6 +2711,8 @@ export class UploadingService extends EventEmitter
 			throw new TypeError('UploadingService: the repeated send batch has no chat');
 		}
 
+		const copilot = SendingService.getCopilotParams(batch.getDialogId());
+
 		for (const [index, entry] of batch.getDiskEntries().entries())
 		{
 			const tempMessageId: string = Utils.text.getUuidV4();
@@ -2682,6 +2736,7 @@ export class UploadingService extends EventEmitter
 				messageText,
 				sendAsFile,
 				replyId,
+				copilot,
 			});
 		}
 	}

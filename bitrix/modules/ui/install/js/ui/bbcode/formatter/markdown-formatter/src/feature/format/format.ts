@@ -1,7 +1,7 @@
 import { Type } from 'main.core';
 import { BBCodeParser, conversionBudget, findRawContents } from 'ui.bbcode.parser';
 import {
-	BBCodeNode, DefaultBBCodeScheme, type BBCodeContentNode, type BBCodeNodeOptions, type BBCodeScheme,
+	BBCodeNode, DefaultBBCodeScheme, type BBCodeContentNode, type BBCodeScheme,
 	type DefaultBBCodeSchemeOptions,
 } from 'ui.bbcode.model';
 
@@ -37,7 +37,7 @@ function replaceUnknown(node: BBCodeContentNode, scheme: BBCodeScheme, state: Fo
 	if (alignmentNames.has(name))
 	{
 		state.add('structure-simplified');
-		const paragraph = scheme.createElement({ name: 'p' } as BBCodeNodeOptions);
+		const paragraph = scheme.createElement({ name: 'p' });
 		node.replace(paragraph);
 		paragraph.setChildren(node.getChildren());
 	}

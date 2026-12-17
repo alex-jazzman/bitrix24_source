@@ -38,7 +38,7 @@ $MESS['BICONNECTOR_AGENT_GUIDE_REF_MCP_CHARTS_1'] = '## Справка MCP: на
 - `temporalColumn` — строка, обязательный. Колонка даты: по ней график реагирует на фильтр даты отчёта.
 - `metrics` — список `{column, aggregate, label}`; `aggregate` — `SUM`, `AVG`, `COUNT`, `COUNT_DISTINCT`, `MIN` или `MAX`. Нужен всем типам, кроме `table` без агрегации; `pie` и `big_number` берут ровно одну метрику.
 - `dimensions` — список колонок группировки. Для `pie` нужна хотя бы одна.
-- `xAxis` — колонка даты для `bar`, `line`, `scatter`; обычно равна `temporalColumn`. Без неё берётся первая колонка из `dimensions`.
+- `xAxis` — колонка датасета для оси X у `bar`, `line`, `scatter`: дата для динамики или категория для сравнения. Без неё берётся первая колонка из `dimensions`. `temporalColumn` задаётся отдельно.
 - `filters` — список `{column, operator, value}`. Операторы: `=`, `!=`, `<`, `>`, `<=`, `>=`, `in`, `not_in`, `like`, `is_null`, `is_not_null`, `between`. Колонки дат фильтруйте только через `between`.
 - `description` — строка, описание графика.
 - `rowLimit` — целое от 1 до 50000. По умолчанию 100 для `pie`, 1000 для `table`, иначе 10000.
@@ -122,14 +122,14 @@ $MESS['BICONNECTOR_AGENT_GUIDE_REF_MCP_DASHBOARDS_1'] = '## Справка MCP: 
 
 ### `get_dashboard_meta`
 
-**Назначение.** Структура отчёта: графики с агрегатами и доступные фильтры, без строк данных. После `list_dashboards`.
+**Назначение.** Читает структуру, агрегаты и фильтры отчёта без строк данных. После `list_dashboards`. Явный период с первого вызова — по `start`.
 
 **Параметры.**
 - `dashboardId` — обязательное целое ≥1.
-- `appliedFilters` — список `{name, value}`. Период: `name` — `period`, `value` — `{"from":"YYYY-MM-DD","to":"YYYY-MM-DD"}`, не длиннее 366 дней. Фильтр по колонке: `name` — колонка из `available_filters[].column`, `value` — список значений.
+- `appliedFilters` — список `{name, value}`. Период: `name` — `period`, `value` — `{"from":"YYYY-MM-DD","to":"YYYY-MM-DD"}`, не длиннее 366 дней. Фильтр по колонке: `name` — колонка из `available_filters[].column`, `value` — список значений. Период — по `start`.
 - `urlParams` — объект значений параметров отчёта, например `{"tasks_flows_flow_id": 28}`. Глобальные параметры, например `current_user`, сервер подставляет сам.
 
-**Результат.** `dashboard` — `{id, title}`; `caller_filters` — применённые фильтры; `charts` — графики с полями `id`, `name`, `kind`, `viz_label`, `tab_path`, `description`, `stats`, `stats_omitted`, `column_descriptions`; `available_filters` — фильтры с полями `name`, `kind`, `column`, `default`, `passthrough`, `allowed_values`. Вид фильтра `kind`: `date_range`, `values_list` или `grain`. Иногда есть `meta` с `period`, `charts_with_stats`, `charts_total`; ещё верхнеуровневый `filter_coverage`.
+**Результат.** `dashboard` — `{id, title}`; `caller_filters` — применённые фильтры; `charts` — графики с полями `id`, `name`, `kind`, `viz_label`, `tab_path`, `description`, `stats`, `stats_omitted`, `column_descriptions`; `available_filters` — фильтры с полями `name`, `kind`, `column`, `default`, `passthrough`, `allowed_values`. Вид фильтра `kind`: `date_range`, `values_list` или `grain`. Иногда есть `meta` с `period`, `charts_with_stats`, `charts_total`; ещё верхнеуровневый `filter_coverage`. `chartIds` — ID графиков ответа в области UI. `[]` — пустая область, поля нет при неизвестной. `period` действует на все графики запроса `get_chart_data`.
 
 **Ошибки.**
 - Отчёта нет или нет доступа — как у `search_dashboard_parameters`.
@@ -152,13 +152,13 @@ $MESS['BICONNECTOR_AGENT_GUIDE_REF_MCP_DASHBOARDS_1'] = '## Справка MCP: 
 
 ### `apply_dashboard_layout`
 
-**Назначение.** Атомарно перезаписывает раскладку пакетом из `start`, без `confirm`/согласия пользователя.
+**Назначение.** Записывает пакет из `start` без шага `confirm`. Согласуйте пакет до записи.
 
-**Параметры.** `dashboardId` — обязательное целое ≥1; `operations` — обязательный список 1..50, добавлений ≤10; `version` — строка, обязательна для записи; `dryRun` — boolean, false по умолчанию; true — прогноз без записи, версия необязательна. Схема — `start`.
+**Параметры.** `dashboardId` — целое ≥1; `operations` — 1..50, ≤10 добавлений; `version` — строка для записи; `dryRun` — boolean, по умолчанию false. Схема в `start`.
 
 **Результат.** `id`, `published`, `version`, `layout`, `warnings`, `dryRun`, `changed`, `baseVersion`, `summary` по `start`: при записи `version` совпадает с версией при следующем чтении; при `dryRun` это прогноз, сохранённая версия не меняется.
 
-**Ошибки.** Нет отчёта/прав BI/правки, выключены тариф/флаг, системный/Маркета, BI недоступен. Опубликованный при записи — создайте REST `biconnector.builder.dashboard.copy`; dryRun разрешён. Источник/структура/пределы, операция: `index`, `operation`, `reason`; нет/недоступен график — одинаково; `version_required`, `no_changes`. При `stale`/`busy` и `write_unknown` перечитайте перед повтором. Все отказы и риск перезаписи UI — `start`.';
+**Ошибки.** Права BI и отчёта, тариф, системный отчёт или отчёт Маркета, неготовность BI. Для опубликованного запись через черновик `biconnector.builder.dashboard.copy`; dryRun работает. Ошибки операции: `index`, `operation`, `reason`. Остальные отказы, включая `version_required`, `no_changes`, `stale`/`busy` и `write_unknown`, в `start`.';
 $MESS['BICONNECTOR_AGENT_GUIDE_REF_MCP_DASHBOARDS_2'] = '## Справка MCP: данные и правка отчётов
 
 ### `get_chart_data`
@@ -168,7 +168,7 @@ $MESS['BICONNECTOR_AGENT_GUIDE_REF_MCP_DASHBOARDS_2'] = '## Справка MCP: 
 **Параметры.**
 - `dashboardId` — обязательное целое ≥1.
 - `chartIds` — список от 1 до 5 `id` графиков из `get_dashboard_meta`, обязательный.
-- `appliedFilters` — список `{name, value}`, обязательный. Те же фильтры, что в `get_dashboard_meta`; без периода пользователя опустите `period` — действует период отчёта по умолчанию.
+- `appliedFilters` — обязательный список `{name, value}`, как у `get_dashboard_meta`. Явный `period` подберите по `skill-data`.
 - `urlParams` — те же, что в `get_dashboard_meta`.
 - `rowLimit` — целое от 1 до 300, по умолчанию 20. Строк на график.
 - `offset` — целое от 0, по умолчанию 0. Следующая страница: +`rowLimit`, пока `has_more: true`.
@@ -187,7 +187,7 @@ $MESS['BICONNECTOR_AGENT_GUIDE_REF_MCP_DASHBOARDS_2'] = '## Справка MCP: 
 - `dashboardId` — обязательное целое ≥1.
 - `filterColumn` — обязательная строка. Колонка из `available_filters[].column`, а не название фильтра на экране.
 - `search` — строка до 200 символов. Подстрока значения, без учёта регистра.
-- `appliedFilters` — как в `get_dashboard_meta`: сужают значения.
+- `appliedFilters` — как в `get_dashboard_meta`: сужают значения. Период — по `start`.
 - `urlParams` — как в `get_dashboard_meta`.
 - `limit` — целое от 1 до 50, по умолчанию 20.
 
@@ -197,7 +197,7 @@ $MESS['BICONNECTOR_AGENT_GUIDE_REF_MCP_DASHBOARDS_2'] = '## Справка MCP: 
 
 ### `create_dashboard`
 
-**Назначение.** Создаёт пустой черновик, скрытый до `publish_dashboard`. Графики/фильтры — `set_dashboard_content`.
+**Назначение.** Создаёт пустой черновик. Графики и фильтры — `set_dashboard_content`, публикация — `publish_dashboard`. Сначала получите согласие.
 
 **Параметры.**
 - `name` — обязательная непустая строка; `description` — как у `dashboard.add`, только новому отчёту.
@@ -229,10 +229,10 @@ $MESS['BICONNECTOR_AGENT_GUIDE_REF_MCP_DASHBOARDS_3'] = '## Справка MCP: 
 **Параметры.**
 - `dashboardId` — обязательное целое ≥1.
 - `charts` — весь список графиков отчёта. Элемент: `chartId` — обязательный; `width` — от 1 до 12, по умолчанию 6; `height` — от 10 до 200, по умолчанию 50; `sliceName` — подпись графика в отчёте. Порядок слева направо; при сумме ширин >12 — новая строка.
-- `filters` — весь список фильтров. Элемент: `name` — обязательный; `filterType` — обязательный: `time_range`, `value` или `range`; `datasetId` и `column` — для `value` и `range`; `chartIds` — графики фильтра, по умолчанию все графики вызова; `defaultValue` — для `time_range`, обязательный, например `Last quarter` или `2024-01-01 : 2024-03-31`.
+- `filters` — весь список фильтров. Элемент: `name` — обязательный; `filterType` — обязательный: `time_range`, `value` или `range`; `datasetId` и `column` — для `value` и `range`; `chartIds` — графики фильтра, по умолчанию все графики вызова; `defaultValue` — для `time_range`, обязательный, например `Last day` или `2024-01-01 : 2024-01-02`.
 - `confirm` — по правилам `start`.
 
-Нужны `charts` и/или `filters`, всегда `time_range`. Первые графики — `charts` и `filters` вместе; период не назван — `Last quarter`.
+Нужны `charts` и/или `filters`, всегда `time_range`. Первые графики — `charts` и `filters` вместе. Если пользователь не назвал период, подберите его по `skill-data`.
 
 **Результат.** Без подтверждения — предпросмотр с `name`, `impact`, `charts_count` и `filters_count`. С подтверждением — `id`, `name`, `published`, `charts_count`, `filters_count` (null для непереданной части).
 
@@ -314,7 +314,7 @@ $MESS['BICONNECTOR_AGENT_GUIDE_REF_MCP_DATASETS_1'] = '## Справка MCP: н
 
 ### `create_virtual_dataset`
 
-**Назначение.** Создаёт виртуальный датасет: выборку колонок одной физической таблицы BI. Порядок: найдите таблицу через `list_bi_tables`, посмотрите колонки через `get_bi_table_schema`, проверьте через `list_datasets`, что имя свободно.
+**Назначение.** Создаёт виртуальный датасет: выборку колонок одной физической таблицы BI. Порядок: найдите таблицу через `list_bi_tables`, посмотрите колонки через `get_bi_table_schema`, проверьте через `list_datasets`, что имя свободно. Если таблица не найдена или недоступна, остановитесь. Отказ по одной таблице не означает, что недоступен весь BI. Если схема прочиталась, а создание сообщило о недоступности BI (REST: `BI_UNAVAILABLE`), повторите не больше одного раза с учётом `retryAfter`, если он есть. При повторном отказе назовите его причину.
 
 **Параметры.**
 - `datasetName` — строка, обязательный. Имя, уникальное на портале.
@@ -341,7 +341,7 @@ $MESS['BICONNECTOR_AGENT_GUIDE_REF_MCP_DATASETS_2'] = '## Справка MCP: п
 
 ### `update_dataset`
 
-**Назначение.** Меняет SQL, имя или набор колонок своего датасета. Список заменяет прежний целиком: колонки, которых нет в списке, удаляются, и графики на них могут сломаться. Сначала прочитайте датасет через `get_dataset`. Работает в два шага с `confirm`.
+**Назначение.** Меняет SQL, имя или набор колонок своего датасета. Список заменяет прежний целиком: колонки, которых нет в списке, удаляются, и графики на них могут сломаться. Сначала прочитайте датасет через `get_dataset`. Работает в два шага с `confirm`. Перед заменой SQL или списка колонок прочитайте настройки зависимых графиков. Сохраните имена и совместимые типы колонок их мер, измерений, осей и фильтров, включая колонку даты. Если нужно их изменить, согласуйте обновление зависимых графиков.
 
 **Параметры.**
 - `datasetId` — целое от 1, обязательный.
@@ -401,11 +401,11 @@ $MESS['BICONNECTOR_AGENT_GUIDE_REF_MCP_TABLES_1'] = '## Справка MCP: на
 
 **Результат.** `tableName`, `schema` и `columns` — список `{name, type, nullable}`.
 
-**Ошибки.** Нет права на редактирование отчётов. Пустой `tableName`. BI не ответил — «The BI request could not be completed right now».
+**Ошибки.** Нет права на редактирование отчётов. Пустой `tableName`. BI не ответил — «The BI request could not be completed right now». Если BI подтвердил отсутствие таблицы, отказ называет запрошенную таблицу недоступной в BI. Если BI не различает отсутствие и закрытый доступ, отказ сообщает обе возможные причины.
 
 ### `execute_sql`
 
-**Назначение.** Выполняет запрос SELECT только на чтение в базе BI через SQL Lab и возвращает строки. Подходит для разовых вопросов к данным без создания датасета или графика. Сначала узнайте таблицы и колонки через `list_bi_tables` и `get_bi_table_schema`.
+**Назначение.** Выполняет запрос SELECT только на чтение в базе BI через SQL Lab и возвращает строки. Подходит для разовых вопросов к данным без создания датасета или графика. Сначала узнайте таблицы и колонки через `list_bi_tables` и `get_bi_table_schema`. Выполняйте запросы с явным периодом для каждого чтения, включая CTE, подзапросы и ветви UNION. Правила в `skill-data`.
 
 **Параметры.**
 - `sql` — строка, обязательный. Один SELECT для базы BI на Trino, до 50000 символов. Таблицы указывайте как `"bitrix24"."TABLE_NAME"`.
@@ -421,11 +421,11 @@ $MESS['BICONNECTOR_AGENT_GUIDE_REF_REST_CATALOG_1'] = '## Справка REST: �
 
 ### `biconnector.builder.catalog.get`
 
-**Назначение.** Перечень методов `biconnector.builder.*` с кодами отказа каждого метода. `parameters` — самостоятельная JSON Schema аргументов каждого метода; локальные `$ref` разрешаются внутри этого объекта. Проверяйте `required`, `additionalProperties` и `x-domain-rule`. `error_codes` перечисляет коды, а условия отказов описаны в справке метода. REST сразу пишет данные и не принимает MCP-параметр `confirm`. Метод описывает API, а не данные портала, поэтому не требует ни BI Конструктора, ни прав пользователя. Методы функции, выключенной для пользователя, в перечень не попадают. Схема задаёт структурные ограничения и `x-domain-rule`; справка описывает дополнительные проверки при выполнении. Например, ограничение имени при обновлении до 250 символов проверяет операция, но `maxLength` в схеме нет.
+**Назначение.** Перечень методов `biconnector.builder.*` с кодами отказа каждого метода. `parameters` — самостоятельная JSON Schema аргументов каждого метода; локальные `$ref` разрешаются внутри этого объекта. Проверяйте `required`, `additionalProperties` и `x-domain-rule`. `error_codes` перечисляет коды, а условия отказов описаны в справке метода. REST сразу пишет данные и не принимает MCP-параметр `confirm`. Метод описывает API, а не данные портала, поэтому не требует ни BI Конструктора, ни прав пользователя. Методы функции, выключенной для пользователя, в перечень не попадают. Схема задаёт структурные ограничения и `x-domain-rule`; справка описывает дополнительные проверки при выполнении. Например, ограничение имени при обновлении до 250 символов проверяет операция, но `maxLength` в схеме нет. Каталог описывает API портала. Внешний клиент может закрывать отдельные вызовы публикации, размещения или SQL. Проверьте доступность вызова в текущем подключении. Если клиент его блокирует, не повторяйте вызов: предложите действие в интерфейсе BI Конструктора или проверенный доступный путь.
 
 **Параметры.** Нет.
 
-**Результат.** `methods` — список `{method, error_codes, parameters}`, упорядоченный по имени метода. Методов полей и самого `biconnector.builder.catalog.get` в списке нет.
+**Результат.** `methods` — список `{method, error_codes, parameters}`, упорядоченный по имени метода. Методов полей и самого `biconnector.builder.catalog.get` в списке нет. `scope: portal_rest` и `clientRestrictionsApplied: false` означают, что каталог описывает прямые REST-вызовы портала. Ограничения внешнего клиента здесь не учтены. Проверяйте доступность по списку методов клиента.
 
 **Ошибки.**
 - `RATE_LIMIT_EXCEEDED` (429) — превышен лимит вызовов. Повторите позже.';
@@ -466,7 +466,7 @@ $MESS['BICONNECTOR_AGENT_GUIDE_REF_REST_CHART_1'] = '## Справка REST: р�
 - `datasetId` — целое от 1, обязательный. `id` из `biconnector.builder.dataset.list`.
 - `vizType` — обязательный: `bar`, `line`, `scatter`, `pie`, `table` или `big_number`.
 - `temporalColumn` — строка, обязательный. Колонка даты: по ней график реагирует на фильтр даты отчёта.
-- `metrics`, `dimensions`, `xAxis`, `filters`, `rowLimit`, `sortBy`, `sortDirection`, `xAxisTitle`, `yAxisTitle`, `showLegend`, `legendPosition`, `numberFormat` — как у `create_chart`.
+- `metrics`, `dimensions`, `xAxis`, `filters`, `rowLimit`, `sortBy`, `sortDirection`, `xAxisTitle`, `yAxisTitle`, `showLegend`, `legendPosition`, `numberFormat` — как у `create_chart`. Для оси X можно выбрать категорию. Колонку даты задайте отдельно в `temporalColumn`.
 - `description` — строка, по умолчанию пустая. Описание графика.
 
 **Результат.** `id`, `name`, `viz_type`, `dataset_id` нового графика.
@@ -520,14 +520,14 @@ $MESS['BICONNECTOR_AGENT_GUIDE_REF_REST_CHART_2'] = '## Справка REST: п�
 **Параметры.**
 - `dashboardId` — целое от 1, обязательный.
 - `chartIds` — список от 1 до 5 целых `id` графиков из `biconnector.builder.dashboard.get`, обязательный.
-- `appliedFilters` — как в `biconnector.builder.dashboard.get`, по умолчанию пустой. Если пользователь не назвал период, не передавайте `period`: сервер применит период отчёта по умолчанию.
+- `appliedFilters` — как в `biconnector.builder.dashboard.get`, по умолчанию пустой. Передавайте явный `period` не длиннее 366 дней. Если пользователь не назвал даты, выберите короткий период по правилам `skill-data`.
 - `urlParams` — как в `biconnector.builder.dashboard.get`. У отчёта с параметрами передавайте их явно.
 - `rowLimit` — целое от 1 до 300, по умолчанию 20. Строк на график.
 - `offset` — целое от 0, по умолчанию 0. Для следующей страницы увеличивайте на `rowLimit`, пока `has_more: true`.
 - `sortBy` — строка до 255 символов, по умолчанию пустая. Колонка для сортировки до обрезки; пустая — порядок сервера.
 - `sortOrder` — `asc` или `desc`, по умолчанию `desc`.
 
-**Результат.** `applied_filters`, `dashboard`, `charts`, `filter_coverage` и иногда `missing_chart_ids` — поля описаны у `get_chart_data` в разделе `ref-mcp-dashboards`.
+**Результат.** `applied_filters`, `dashboard`, `charts`, `filter_coverage` и иногда `missing_chart_ids` — поля описаны у `get_chart_data` в разделе `ref-mcp-dashboards`. Для типа `table` сверьте возвращённые `columns` с запрошенными `dimensions`. Если колонки различаются, назовите расхождение и не выдавайте результат за полный.
 
 **Ошибки.** `NOT_FOUND` — отчёта нет; `ACCESS_DENIED`, `FEATURE_DISABLED`, `BI_UNAVAILABLE`, `INVALID_ARGUMENT` — пустой `chartIds`, больше 5 графиков, `id` меньше 1, не нашёлся ни один график и те же причины, что у `biconnector.builder.dashboard.get`; `DOMAIN_RULE`, `RATE_LIMIT_EXCEEDED`.';
 $MESS['BICONNECTOR_AGENT_GUIDE_REF_REST_CHART_TITLE'] = 'Справка REST: графики';
@@ -535,9 +535,9 @@ $MESS['BICONNECTOR_AGENT_GUIDE_REF_REST_DASHBOARD_1'] = '## Справка REST:
 
 Методы REST `biconnector.builder.*` вызываются от имени пользователя вебхука или приложения OAuth с правом `biconnector`. Успешный ответ — `result` с данными. Отказ — `error` с `code`, `message` и иногда `data`. Аргументы, которые не прошли проверку типов и диапазонов, сам REST отклоняет до вызова метода. Если методы BI Конструктора для пользователя выключены, метод отвечает как несуществующий.
 
-У методов REST нет шага подтверждения: вызов записи сразу меняет данные. Перед изменением или удалением получите явное согласие пользователя; исключение — пакет `biconnector.builder.dashboard.layout.apply`, он не требует согласия.
+Обычный вызов записи REST меняет данные сразу. Это относится и к `biconnector.builder.dashboard.layout.apply` без предпросмотра. До создания, копирования, правки, удаления, публикации или снятия публикации согласуйте пакет с пользователем.
 
-Общие правила и 15 операций раскладки — в `start`. Квота layout.get — Read, layout.apply — Write, включая dryRun; проверки флага/BI/доступа и квоты сохраняются. При выключенном `BuilderAgentSkill` новых MCP-вызовов нет в списке/индексе инструментов агента, новые REST-вызовы отвечают 404 до квоты; REST требует также `BuilderRest`.
+Раскладка и 15 операций описаны в `start`. layout.get — квота Read, layout.apply — Write, включая dryRun. Без `BuilderAgentSkill` вызовы MCP раскладки скрыты, REST отвечает 404 до квоты. Для REST нужен `BuilderRest`.
 
 Коды отказа:
 - `ACCESS_DENIED` (403) — инструмент BI выключен администратором, у пользователя нет права доступа к BI, права на объект или на действие, подписка Маркета истекла, отчёт закрыт на тарифе.
@@ -565,14 +565,14 @@ $MESS['BICONNECTOR_AGENT_GUIDE_REF_REST_DASHBOARD_1'] = '## Справка REST:
 
 ### `biconnector.builder.dashboard.get`
 
-**Назначение.** Скелет отчёта: графики с агрегатами и фильтры, без строк данных. Ответ как у `get_dashboard_meta`.
+**Назначение.** Читает структуру, агрегаты и фильтры отчёта без строк данных. Ответ как у `get_dashboard_meta`. Явный период с первого вызова — по `start`.
 
 **Параметры.**
 - `dashboardId` — целое от 1, обязательный.
-- `appliedFilters` — список `{name, value}`; `name` — строка, `value` — объект или массив. Период: `{"name": "period", "value": {"from": "YYYY-MM-DD", "to": "YYYY-MM-DD"}}`.
+- `appliedFilters` — список `{name, value}`; `name` — строка, `value` — объект или массив. Период: `{"name": "period", "value": {"from": "YYYY-MM-DD", "to": "YYYY-MM-DD"}}`. Период — по `start`.
 - `urlParams` — объект значений параметров отчёта.
 
-**Результат.** `dashboard`, `caller_filters`, `charts`, `available_filters` и иногда `meta` и `filter_coverage` — поля описаны у `get_dashboard_meta` в разделе `ref-mcp-dashboards`.
+**Результат.** `dashboard`, `caller_filters`, `charts`, `available_filters` и иногда `meta` и `filter_coverage` — поля описаны у `get_dashboard_meta` в разделе `ref-mcp-dashboards`. `available_filters[].chartIds` описывает область в UI, если она известна.
 
 **Ошибки.** `NOT_FOUND`, `ACCESS_DENIED`, `FEATURE_DISABLED`, `BI_UNAVAILABLE`, `INVALID_ARGUMENT` — неверная форма `appliedFilters`, неизвестный фильтр, неверный период, нет или неверно значение параметра отчёта; `DOMAIN_RULE`, `RATE_LIMIT_EXCEEDED`.
 
@@ -585,7 +585,7 @@ $MESS['BICONNECTOR_AGENT_GUIDE_REF_REST_DASHBOARD_1'] = '## Справка REST:
 - `filterColumn` — строка, обязательный. Колонка из `available_filters[].column`.
 - `search` — строка до 200 символов, по умолчанию пустая.
 - `limit` — целое от 1 до 50, по умолчанию 20.
-- `appliedFilters` — как в `biconnector.builder.dashboard.get`.
+- `appliedFilters` — как в `biconnector.builder.dashboard.get`. Период — по `start`.
 - `urlParams` — как в `biconnector.builder.dashboard.get`.
 
 **Результат.** `column`, `values_for_display`, `values_for_filter`, `has_more`. В фильтры передавайте значения из `values_for_filter`.
@@ -645,7 +645,7 @@ REST: метаданные, содержимое и удаление — для 
 
 ### `biconnector.builder.dashboard.content.set`
 
-**Назначение.** Заменяет раскладку графиков, фильтры отчёта-черновика или и то, и другое. Замена полная, а не дополнение: каждый раз передавайте весь список. Название и публикацию не меняет. Ответ как у `set_dashboard_content` с подтверждением.
+**Назначение.** Заменяет раскладку графиков, фильтры отчёта-черновика или и то, и другое. Замена полная: каждый раз передавайте весь список. Название и публикацию не меняет. Ответ как у `set_dashboard_content` с подтверждением.
 
 **Параметры.**
 - `dashboardId` — целое от 1, обязательный.
@@ -660,9 +660,9 @@ REST: метаданные, содержимое и удаление — для 
 
 ### `biconnector.builder.dashboard.copy`
 
-**Назначение.** Копирует отчёт, который пользователь может открыть, в новый черновик. Копия получает теги, области, параметры отчёта и группы исходного отчёта. Права исходного отчёта переносятся на копию только для ролей пользователя, как при копировании в интерфейсе.
+**Назначение.** Копирует отчёт, который пользователь может открыть, в новый черновик. Копия получает теги, области, параметры и группы исходного отчёта. Права исходного отчёта переносятся на копию только для ролей пользователя, как при копировании в интерфейсе.
 
-Копия отчёта использует те же графики, что и оригинал: `dashboard.copy` не создаёт копии графиков. Изменение данных, конфигурации или оформления общего графика меняет его во всех отчётах. Если правки должны затронуть только копию отчёта, сначала создайте отдельные графики и замените ими общие через `dashboard.content.set` или раскладку. Пока замена не выполнена, не изменяйте общие графики.
+Копия использует те же графики, что и оригинал: `dashboard.copy` их не копирует, и любая правка общего графика меняет его во всех отчётах. Чтобы изменить только копию, сначала замените общие графики отдельными через `dashboard.content.set` или раскладку; до замены общие графики не меняйте.
 
 **Параметры.**
 - `dashboardId` — целое от 1, обязательный.
@@ -684,7 +684,7 @@ REST: метаданные, содержимое и удаление — для 
 
 ### `biconnector.builder.dashboard.layout.apply`
 
-**Назначение.** Атомарный пакет 15 операций раскладки из `start`, без подтверждения пользователя. `dryRun` предсказывает без записи и допускает опубликованный отчёт.
+**Назначение.** Атомарный пакет 15 операций раскладки из `start`. Согласуйте пакет до записи. `dryRun` предсказывает без записи и допускает опубликованный отчёт.
 
 **Параметры.** `dashboardId` — обязательное целое ≥1; `operations` — обязательный список 1..50, добавлений ≤10; `version` — строка, обязательна для записи; `dryRun` — boolean, false по умолчанию. Схема, селекторы и умолчания — `start`.
 
@@ -733,7 +733,7 @@ $MESS['BICONNECTOR_AGENT_GUIDE_REF_REST_DATASET_1'] = '## Справка REST: �
 
 ### `biconnector.builder.dataset.addfromtable`
 
-**Назначение.** Создаёт виртуальный датасет: выборку колонок одной таблицы BI. Ответ как у `create_virtual_dataset`. Таблицу найдите методом `biconnector.builder.table.list`, колонки — методом `biconnector.builder.table.schema.get`.
+**Назначение.** Выборка колонок одной таблицы BI, как у `create_virtual_dataset`. Найдите таблицу через `biconnector.builder.table.list` и схему через `biconnector.builder.table.schema.get`. Если таблица не найдена или недоступна, остановитесь. Повтор при недоступности BI — по правилам MCP.
 
 **Параметры.**
 - `datasetName` — строка, обязательный. Имя, уникальное на портале.
@@ -747,7 +747,7 @@ $MESS['BICONNECTOR_AGENT_GUIDE_REF_REST_DATASET_1'] = '## Справка REST: �
 
 ### `biconnector.builder.dataset.update`
 
-**Назначение.** Меняет свой датасет. Список заменяет набор целиком: пропущенные колонки удаляются, графики на них могут сломаться. Сначала `biconnector.builder.dataset.get`. Ответ как у `update_dataset` с подтверждением.
+**Назначение.** Меняет свой датасет, как `update_dataset` с подтверждением. Прочитайте `biconnector.builder.dataset.get` и настройки зависимых графиков. Если передаёте список колонок, включите колонки мер, осей, измерений и фильтров этих графиков, включая дату, с совместимыми типами.
 
 **Параметры.**
 - `datasetId` — целое от 1, обязательный.
@@ -759,13 +759,13 @@ $MESS['BICONNECTOR_AGENT_GUIDE_REF_REST_DATASET_1'] = '## Справка REST: �
 
 **Ошибки.** `NOT_FOUND` — датасета нет; `ACCESS_DENIED` — в том числе пользователь не владелец датасета; `FEATURE_DISABLED`, `BI_UNAVAILABLE`, `INVALID_ARGUMENT` — пустой список колонок, колонка без имени или с неподдерживаемым типом; `DOMAIN_RULE` — занятое имя или неподтверждённое сохранение SQL/имени; `RATE_LIMIT_EXCEEDED`.
 
-Порядок: проверенная запись `sql`, затем `datasetName`, затем замена переданным `columns`. Только SQL: без `columns`. Имя — до 250 символов. Имена колонок обрезаются; пустые запрещены; regex создания не применяется. При `sql` или `datasetName` — сохранённые имя и колонки; при одних `columns` — запрошенный набор, прежние типы существующих колонок. Типы и регистр проверьте чтением. После ошибки или неизвестного исхода перечитайте: без чтения восстановление не подтверждено. Параллельные правки не контролируются.
+Сначала пишется `sql`, затем `datasetName`, затем `columns`, если переданы. Только SQL: без `columns`. Имя — до 250 символов. Имена колонок обрезаются. Пустые запрещены. Regex создания не применяется. С `sql` или `datasetName` ответ отдаёт сохранённые имя и колонки; с одними `columns` — запрошенный набор с прежними типами существующих колонок. Перечитайте после ошибки, чтобы проверить типы, регистр и восстановление. Конкурентные правки не контролируются.
 
 `COUNT(*)` не требует физической колонки `*`. `COUNT` настоящего поля требует это поле; `SUM` требует его наличия и числового типа.
 
 Проверка источников нового `sql` до записи и подтверждение восстановления чтением — как у `update_dataset` в `ref-mcp-datasets`.
 
-Для REST: `INVALID_ARGUMENT` — неверный SELECT, SQL или смена имени физического датасета, слишком длинное имя или несовместимые зависимости графиков; при нарушении зависимостей поле `validation[].field` — `sql`. `DOMAIN_RULE` — занятое имя или BI не сохранил запрошенные SQL/имя. `FEATURE_DISABLED` — в том числе старый BI-прокси без поддержки восстановления. `BI_UNAVAILABLE` — сбой BI или неподтверждённое восстановление. Сначала прочитайте текст и `retryAfter`, если он есть; повтор той же записи до сверки чтением небезопасен.
+`INVALID_ARGUMENT` — неверный SELECT, SQL или имя для физического датасета, длинное имя либо несовместимые зависимости графиков (`validation[].field` — `sql`). `DOMAIN_RULE` — занятое имя или неподтверждённое сохранение. `FEATURE_DISABLED` — в том числе прокси без восстановления. `BI_UNAVAILABLE` — сбой или неподтверждённое восстановление. Прочитайте причину и `retryAfter`, если он есть. До повтора записи перечитайте объект.
 
 ### `biconnector.builder.dataset.delete`
 
@@ -826,26 +826,27 @@ $MESS['BICONNECTOR_AGENT_GUIDE_REF_REST_TABLE_1'] = '## Справка REST: р�
 
 **Результат.** `tableName`, `schema` и `columns` — список `{name, type, nullable}`.
 
-**Ошибки.** `ACCESS_DENIED` — нет права на редактирование отчётов; `FEATURE_DISABLED`, `BI_UNAVAILABLE` — BI не ответил; `INVALID_ARGUMENT` — пустой `tableName`; `RATE_LIMIT_EXCEEDED`.';
+**Ошибки.** `ACCESS_DENIED` — нет права редактировать отчёты либо таблица не найдена или недоступна пользователю. `FEATURE_DISABLED`; `BI_UNAVAILABLE` — BI не ответил; `INVALID_ARGUMENT` — пустой `tableName` или BI подтвердил отсутствие таблицы и ответ называет запрошенную таблицу недоступной в BI; `RATE_LIMIT_EXCEEDED`.';
 $MESS['BICONNECTOR_AGENT_GUIDE_REF_REST_TABLE_TITLE'] = 'Справка REST: таблицы BI';
 $MESS['BICONNECTOR_AGENT_GUIDE_RULES'] = '## Правила
 
 - Прочитайте гид до первого изменения отчёта, графика или датасета. Начните с раздела `start` и идите дальше по `next`.
-- Меняйте только то, о чём просит пользователь. Не удаляйте и не публикуйте отчёты без его явной просьбы.
-- Перед изменением прочитайте текущее состояние объекта. Опирайтесь на свежий ответ, а не на прошлые.
+- Сначала найдите подходящий существующий отчёт, в том числе системный. Предложите использовать его. Системный отчёт читайте, а для доработки предложите копию.
+- До первой записи покажите, что изменится и какие объекты затронет пакет. Получите явное согласие до создания, изменения, копирования, записи раскладки или удаления. Запрос «Нужен отчёт по лидам» задаёт тему и сам по себе не разрешает запись.
+- До чтения данных задайте явный период: это относится, например, к `get_dashboard_meta`, `biconnector.builder.dashboard.get`, `get_filter_values` и контрольным запросам. Для SQL задайте его в каждом CTE, подзапросе и ветви UNION у каждого чтения. Если у таблицы нет даты, используйте подтверждённую связь с датированной сущностью в той же ветке. Если связи нет, остановитесь. Просьба «без даты» может убрать дату с экрана, но не из условий чтения. Структуру переиспользуйте; `stats` зависят от `appliedFilters` и `urlParams`. Не повторяйте те же аргументы; после их смены перечитайте данные.
+- Перед изменением прочитайте текущее состояние объекта. Опирайтесь на свежий ответ, а не на прошлые. Меняйте только согласованные объекты.
 - Берите идентификаторы отчётов, графиков, датасетов и полей только из ответов инструментов и методов. Не придумывайте их.
 - Называйте параметры точно как в справке метода, без синонимов: `dashboardId`, `chartId`, `datasetId`, `tableName`, а не `id`, `dashboard_id` или `table_name`; название — `name`, а не `title`; строка поиска — `search`; графики для `chart.data.get` — список `chartIds`. Отказ с `validation[].field` называет параметр, который надо исправить.
-- Получили отказ — прочитайте его код и текст. Повторяйте вызов, только если отказ говорит, что повтор поможет.
+- Получили отказ — прочитайте его код и текст. Повторяйте вызов, только если отказ говорит, что повтор поможет. После двух или трёх однотипных отказов прекратите подбор и сообщите конкретную причину, которая мешает продолжить.
 - Расскажите пользователю, что сделано, и дайте ссылку на отчёт, если она есть в ответе.';
 $MESS['BICONNECTOR_AGENT_GUIDE_START_1'] = '## Как читать гид
 
-Гид BI Конструктора доступен через MCP `get_bi_guide` и REST `biconnector.builder.guide.get`. Без `section` придёт оглавление: правила, идентификаторы, названия и размеры разделов в байтах. С `section` придёт один раздел. Оба входа отдают один текст; режима «всё одним ответом» нет. Начните с `start`, затем передавайте `next`, до `null` в REST или `—` в MCP. Любой раздел можно запросить отдельно по идентификатору из оглавления.
-
-Разделы `ref-mcp-*` описывают наборы MCP: `ref-mcp-dashboards` — отчёты, `ref-mcp-charts` — графики, `ref-mcp-datasets` — датасеты, `ref-mcp-tables` — таблицы BI и SQL. Разделы REST: `ref-rest-dashboard` — отчёты, `ref-rest-chart` — графики, `ref-rest-dataset` — датасеты, `ref-rest-table` — таблицы BI, `ref-rest-catalog` — каталог методов, `ref-rest-guide` — гид. Каждый вызов имеет блоки «Назначение», «Параметры», «Результат», «Ошибки». Коды REST — в начале `ref-rest-dashboard`.
+Гид BI Конструктора доступен через MCP `get_bi_guide` и REST `biconnector.builder.guide.get`. Без `section` придёт оглавление: правила, идентификаторы, названия и размеры разделов в байтах. С `section` придёт один раздел. Оба входа отдают один текст; режима «всё одним ответом» нет. Начните с `start`, затем передавайте `next`, до `null` в REST или `—` в MCP. Разделы можно запрашивать и вне порядка.
+До чтения данных задайте период, в SQL — у каждого источника в каждой ветке. Первый `get_dashboard_meta`/`biconnector.builder.dashboard.get` читает агрегаты: передайте `period` в списке `appliedFilters` даже для структуры. Без дат выберите один день без SQL-лестницы. Назовите пользователю период: он может отличаться от интерфейса. До первой записи покажите пакет и получите явное согласие. Сначала предложите подходящий существующий или системный отчёт. Проверьте доступность вызова в текущем подключении. Подробности в правилах оглавления и `skill-data`.
 
 ### Общие правила MCP
 
-- Отказ — ошибка MCP с текстом причины и JSON подробностей, если они есть.
+- Отказ — ошибка MCP с причиной и подробностями в JSON, если они есть.
 - Лимит на пользователя: 60 вызовов BI в минуту. Превышение — «Rate limit exceeded» с числом секунд до повтора.
 - Инструментов BI нет в списке, если BI Конструктор выключен на тарифе, инструмент выключен администратором, Битрикс24 не связан с BI или у подключения нет набора BI.
 - У методов с параметром `confirm` вызов без него или с `confirm=false` ничего не записывает: предпросмотр содержит `requiresConfirmation: true`, `action`, `id`, `confirmHint` и поля вызова. Покажите предпросмотр пользователю. Только после явного согласия повторите те же аргументы с `confirm=true`.
@@ -859,9 +860,9 @@ $MESS['BICONNECTOR_AGENT_GUIDE_START_1'] = '## Как читать гид
 
 Для metadata/content/publish/unpublish/delete: BI Конструктор выключен на тарифе — «BI Builder feature is not enabled on this portal.»; отчёта нет — «Dashboard not found.»; системный или из Маркета — «Only custom dashboards can be updated.»; нет права правки — «Access denied.»; статус не черновик и не опубликованный либо нет связи с BI — «Dashboard is temporarily unavailable»; BI не ответил — «The BI request could not be completed right now». Запрет правки опубликованного относится только к metadata/content, не к publish/unpublish/delete. `failed`: REST `BI_UNAVAILABLE`, MCP — отказ.
 
-### Операции раскладки: схема для MCP и REST
+### Раскладка MCP и REST
 
-Далее общий контракт чтения и применения раскладки через MCP и REST, описанных в `ref-mcp-dashboards` и `ref-rest-dashboard`. Отчёт — дашборд BI Конструктора; `dashboardId` — местный id из списка или создания отчёта, целое ≥1. Чтение требует права просмотра; пакет, включая `dryRun`, — права правки собственного отчёта. `get` и `dryRun` допускают опубликованный отчёт; запись — только черновик. Создайте его через `biconnector.builder.dashboard.copy`. Пакет не требует `confirm` или согласия пользователя.
+Вызовы описаны в `ref-mcp-dashboards` и `ref-rest-dashboard`. `dashboardId` — целое ≥1 из списка или создания отчёта. Для чтения нужно право просмотра, для пакета — право правки своего отчёта. `get` и `dryRun` работают с опубликованным отчётом. Пишите только в черновик. Копия — `biconnector.builder.dashboard.copy`. Запись применяет пакет сразу, без `confirm`: сначала получите согласие.
 
 `operations` — список 1..50; добавлений `add_chart_to_new_row` ≤10. Каждый элемент содержит `operation`; лишние поля запрещены. Обозначения таблицы: график = ровно одно из `componentId`/`chartId`; опора = ровно одно из `referenceComponentId`/`referenceChartId`; заголовок = ровно одно из `componentId`/`currentText`. Пара = `firstComponentId`/`firstChartId` и `secondComponentId`/`secondChartId`, по одному селектору в каждой. Селектор графика разрешается ровно в один CHART; заголовка — ровно в один HEADER, кроме `HEADER_ID`.
 
@@ -958,8 +959,8 @@ $MESS['BICONNECTOR_AGENT_GUIDE_SKILL_RULES_1'] = '## Скилл: правила 
 | Скопировать отчёт в черновик | нет | `biconnector.builder.dashboard.copy` |
 | Создать отчёт | `create_dashboard` | `biconnector.builder.dashboard.add` |
 | Найти таблицы BI и колонки | `list_bi_tables`, `get_bi_table_schema` | `biconnector.builder.table.list`, `biconnector.builder.table.schema.get` |
-| Выполнить запрос SQL | `execute_sql` | `biconnector.sqllab.execute` — legacy-метод, условия в `skill-data` |
-| Прочитать и изменить группы и области видимости отчёта | `get_dashboard_placement`, `list_dashboard_placement_options`, `set_dashboard_placement` | `biconnector.builder.dashboard.placement.get`, `biconnector.builder.dashboard.placement.options`, `biconnector.builder.dashboard.placement.update` |
+| Выполнить запрос SQL | `execute_sql` | `biconnector.builder.sql.execute`, условия в `skill-data` |
+| Прочитать и изменить группы и зоны видимости отчёта | `get_dashboard_placement`, `list_dashboard_placement_options`, `set_dashboard_placement` | `biconnector.builder.dashboard.placement.get`, `biconnector.builder.dashboard.placement.options`, `biconnector.builder.dashboard.placement.update` |
 | Найти и прочитать датасет | `list_datasets`, `get_dataset` | `biconnector.builder.dataset.list`, `biconnector.builder.dataset.get` |
 | Создать датасет | `create_virtual_dataset`, `create_dataset_from_sql` | `biconnector.builder.dataset.addfromtable`, `biconnector.builder.dataset.add` |
 | Найти и прочитать график | `list_charts`, `get_chart` | `biconnector.builder.chart.list`, `biconnector.builder.chart.get` |
@@ -968,7 +969,7 @@ $MESS['BICONNECTOR_AGENT_GUIDE_SKILL_RULES_1'] = '## Скилл: правила 
 | Переименовать график | `update_chart_metadata` | `biconnector.builder.chart.update` |
 | Задать графики и фильтры отчёта | `set_dashboard_content` | `biconnector.builder.dashboard.content.set` |
 | Прочитать и изменить раскладку | `get_dashboard_layout`, `apply_dashboard_layout` | `biconnector.builder.dashboard.layout.get`, `biconnector.builder.dashboard.layout.apply` |
-| Опубликовать или снять публикацию | `publish_dashboard`, `unpublish_dashboard` | нет |
+| Опубликовать или снять публикацию | `publish_dashboard`, `unpublish_dashboard` | `biconnector.builder.dashboard.publish`, `biconnector.builder.dashboard.unpublish` |
 
 Дальше скилл называет вызовы MCP. В REST берите вызов из той же строки таблицы. Если шага нет во входе, скажите пользователю, что агент этот шаг не выполнит, и что пользователь может сделать его сам в BI Конструкторе.
 
@@ -992,9 +993,9 @@ $MESS['BICONNECTOR_AGENT_GUIDE_SKILL_RULES_1'] = '## Скилл: правила 
 
 ### Датасет в разработке
 
-Пока виртуальный датасет разрабатывается и проверяется, каждый подзапрос, каждое CTE и каждое чтение таблицы с датой ограничены явным коротким периодом внутри своей ветки. Внешний `WHERE`, фильтр только в одном CTE или `LIMIT` это требование не заменяют. Правила — в разделе `skill-data`. Пока правило не выполнено, графики на датасете не создавайте.
+Пока виртуальный датасет разрабатывается и проверяется, каждый подзапрос, каждое CTE и каждое чтение таблицы с датой ограничены явным коротким периодом внутри своей ветки. Внешний `WHERE`, фильтр только в одном CTE или `LIMIT` это требование не заменяют. Правила — в разделе `skill-data`. Пока правило не выполнено, графики на датасете не создавайте. То же правило действует для разовых запросов и проверок, включая ветви UNION.
 
-Копия отчёта использует те же графики, что и оригинал: `dashboard.copy` не создаёт копии графиков. Изменение данных, конфигурации или оформления общего графика меняет его во всех отчётах. Если правки должны затронуть только копию отчёта, сначала создайте отдельные графики и замените ими общие через `dashboard.content.set` или раскладку. Пока замена не выполнена, не изменяйте общие графики.';
+Копия отчёта использует те же графики, что и оригинал: `dashboard.copy` не создаёт копии графиков. Изменение данных, конфигурации или оформления общего графика меняет его во всех отчётах. Если правки должны затронуть только копию отчёта, сначала создайте отдельные графики и замените ими общие через `dashboard.content.set` или раскладку. Пока замена не выполнена, не изменяйте общие графики. Включите создание отдельных графиков и замену в согласованный пакет.';
 $MESS['BICONNECTOR_AGENT_GUIDE_SKILL_RULES_2'] = '## Скилл: общение с пользователем
 
 Сначала сами разберите весь доступный контекст и данные, затем покажите пользователю короткий вывод. Не превращайте пользователя в технического аналитика. Не спрашивайте то, что можно надёжно узнать из истории разговора, ответов инструментов или данных.
@@ -1028,7 +1029,7 @@ $MESS['BICONNECTOR_AGENT_GUIDE_SKILL_RULES_2'] = '## Скилл: общение 
 
 ### Чего агент не делает
 
-- Не назначает, не меняет и не удаляет права и роли групп отчётов, даже по прямой просьбе. Права группы настраивает пользователь или администратор; агент может объяснить, что проверить. Группы и области видимости конкретного отчёта агент меняет только вызовами из `ref-placement` и с согласия пользователя.
+- Не назначает, не меняет и не удаляет права и роли групп отчётов, даже по прямой просьбе. Права группы настраивает пользователь или администратор; агент может объяснить, что проверить. Группы и зоны видимости конкретного отчёта агент меняет только вызовами из `ref-placement` и с согласия пользователя.
 - Не публикует отчёт без отдельного подтверждения.
 - Не запускает глобальное обновление данных: оно влияет на все отчёты портала. Данные BI могут кешироваться до часа — учитывайте это при сверке.
 - Не меняет оформление CSS и не создаёт публичные ссылки: таких вызовов нет. Если пользователю это нужно, скажите, что он сделает это сам в BI Конструкторе.
@@ -1040,7 +1041,7 @@ $MESS['BICONNECTOR_AGENT_GUIDE_SKILL_RULES_2'] = '## Скилл: общение 
 - Чтение работает, а запись отвечает отказом прав — нет права на редактирование отчётов. Попросите запросить это право.
 - `FEATURE_DISABLED` — BI Конструктор выключен на тарифе портала.
 
-Не обходите эти отказы другими вызовами и не толкуйте их как сбой BI.
+Не обходите эти отказы другими вызовами и не толкуйте их как сбой BI. После двух или трёх однотипных отказов прекратите подбор и сообщите конкретную причину, которая мешает продолжить.
 
 ### Ответ-инструкция
 
@@ -1063,20 +1064,20 @@ $MESS['BICONNECTOR_AGENT_GUIDE_SKILL_FLOW_1'] = '## Скилл: порядок �
 2. Если пользователь не назвал отчёт, найдите подходящие доступные отчёты через `list_dashboards` с `query` и покажите короткий список. Если отчёт назван и доступен, работайте с ним без списка и повторного выбора.
 3. Выделите отчёты, близкие к запросу по предметной области, аудитории и данным.
 4. Предложите варианты в таком порядке:
-   1. доработать подходящий отчёт;
-   2. сделать новый отчёт копией подходящего;
-   3. только если пользователь отклонил оба варианта, создать полностью новый отчёт.
+   1. использовать подходящий отчёт, включая системный, если он уже отвечает на вопрос;
+   2. доработать собственный черновик или сделать копию подходящего отчёта для правок;
+   3. предложить новый отчёт, если подходящего нет или пользователь отказался от других вариантов.
 5. Не задавайте вопрос «да или нет» о статусе отчёта. Не создавайте пустой отчёт до выбора.
 
 Копию-черновик делает метод `biconnector.builder.dashboard.copy`. В MCP инструмента копирования нет: если нужна копия, попросите пользователя скопировать отчёт в BI Конструкторе и продолжайте с копией.
 
 Отчёт с `requiresScope: true` привязан к объекту портала: сначала выберите значение параметра через `search_dashboard_parameters`.
 
-**Контрольная точка:** пользователь выбрал доработку, копию или новый отчёт.
+**Контрольная точка:** пользователь выбрал существующий отчёт, доработку, копию или новый отчёт.
 
 ### 2. Согласовать название и группу
 
-Название отчёта согласуйте до создания. Новый отчёт попадает во все группы, где у пользователя есть право редактирования. Если нужны другие группы или области видимости, прочитайте текущее размещение и варианты у существующего отчёта или черновика: `get_dashboard_placement` и `list_dashboard_placement_options` в MCP, `biconnector.builder.dashboard.placement.get` и `biconnector.builder.dashboard.placement.options` в REST. Меняйте их через `set_dashboard_placement` или `biconnector.builder.dashboard.placement.update`; параметры и ограничения — в разделе `ref-placement`. Учитывайте права пользователя, доступность вызовов и `canClearGroups`. В MCP сначала получите план изменения без записи (без `confirm`), покажите его и примените с `confirm: true` после подтверждения пользователя. REST-метод записывает сразу и параметра `confirm` не имеет: согласуйте изменение до вызова. Если вызовы недоступны или права не позволяют изменение, скажите, что пользователь изменит группы сам. Для отчётов по разделам портала предложите системные группы: «Отчёты в CRM», «Отчёты в Сайтах и Магазинах», «Отчёты в Автоматизации», «Отчёты в Задачах и Потоках», «Отчёты в Профиле сотрудника». Права самой группы на этом этапе не обсуждайте.
+Название отчёта согласуйте до создания. Новый отчёт попадает во все группы, где у пользователя есть право редактирования. Если нужны другие группы или зоны видимости, прочитайте текущее размещение и варианты у существующего отчёта или черновика: `get_dashboard_placement` и `list_dashboard_placement_options` в MCP, `biconnector.builder.dashboard.placement.get` и `biconnector.builder.dashboard.placement.options` в REST. Меняйте их через `set_dashboard_placement` или `biconnector.builder.dashboard.placement.update`; параметры и ограничения — в разделе `ref-placement`. Учитывайте права пользователя, доступность вызовов и `canClearGroups`. В MCP сначала получите план изменения без записи (без `confirm`), покажите его и примените с `confirm: true` после подтверждения пользователя. REST-метод записывает сразу и параметра `confirm` не имеет: согласуйте изменение до вызова. Если вызовы недоступны или права не позволяют изменение, скажите, что пользователь изменит группы сам. Для отчётов по разделам портала предложите системные группы: «Отчёты в CRM», «Отчёты в Сайтах и Магазинах», «Отчёты в Автоматизации», «Отчёты в Задачах и Потоках», «Отчёты в Профиле сотрудника». Права самой группы на этом этапе не обсуждайте.
 
 **Контрольная точка:** известны целевой отчёт или источник копии и точное название.
 
@@ -1106,7 +1107,7 @@ $MESS['BICONNECTOR_AGENT_GUIDE_SKILL_FLOW_1'] = '## Скилл: порядок �
 3. Отчёт системный или из Маркета — запись отвечает `NOT_CUSTOM`. Работайте с копией.
 4. Создание отчёта или копии — постоянное изменение: оно входит в подтверждённый пакет.
 
-**Контрольная точка:** известен черновик, в который агент будет записывать изменения.
+**Контрольная точка:** выбран доступный отчёт для чтения, черновик для правок или согласован источник будущей копии. Создание выполните после подтверждения пакета.
 
 ### 5. Проверить рабочий период
 
@@ -1118,7 +1119,7 @@ $MESS['BICONNECTOR_AGENT_GUIDE_SKILL_FLOW_2'] = '## Скилл: от данны�
 ### 6. Провести аудит данных
 
 1. Проверьте схему, типы, таблицы и ключи связей: `list_bi_tables`, `get_bi_table_schema`, `get_dataset`.
-2. Составьте паспорт данных на ограниченной выборке через `execute_sql`:
+2. Ограничьте каждую ветку коротким периодом по `skill-data`. Составьте паспорт данных через `execute_sql`:
    - фактический диапазон дат и период с представительными данными;
    - число строк и гранулярность основной сущности;
    - заполненность ключевых полей, доля `NULL` и пустых категорий;
@@ -1152,11 +1153,11 @@ $MESS['BICONNECTOR_AGENT_GUIDE_SKILL_FLOW_2'] = '## Скилл: от данны�
 
 ### 9. Собрать графики, фильтры и раскладку
 
-1. Создайте датасеты, если они нужны: `create_virtual_dataset` или `create_dataset_from_sql`.
+1. Если пакет предполагает новый отчёт или копию, создайте согласованный черновик. Затем создайте нужные датасеты через `create_virtual_dataset` или `create_dataset_from_sql`.
 2. Создайте графики по согласованной спецификации через `create_chart`, по одному. Каждый новый график сразу прочитайте через `get_chart` и сверьте тип, датасет, меры и колонку даты со спецификацией.
 3. Поставьте графики и фильтры в отчёт через `set_dashboard_content`. Когда добавляете первые графики, передайте `charts` и `filters` вместе, с фильтром `time_range`. Значение по умолчанию — подобранный период из раздела `skill-data`.
 4. Задайте порядок, строки, вкладки, размеры и заголовки пакетом раскладки — разделы `layout-*`. В отчёт, где раскладку уже настроили, новый график добавляйте операцией раскладки `add_chart_to_new_row`, а не новым списком `set_dashboard_content`: тот заменяет раскладку целиком, и заголовки и вкладки пропадут.
-5. После каждой записи прочитайте объект заново: `get_dashboard_meta` и `get_chart_data` для графиков и фильтров, `get_dashboard_layout` для раскладки. Ответ записи без ошибки не доказывает результат.
+5. После каждой записи прочитайте объект заново: `get_dashboard_meta` и `get_chart_data` для графиков и фильтров, `get_dashboard_layout` для раскладки. Ответ записи без ошибки не доказывает результат. Запись графика не подтверждает его размещение или вид: добавьте его в согласованный отчёт, перечитайте отчёт и проверьте данные.
 
 **Контрольная точка:** отчёт читается без ошибок, все графики отдают данные, фильтр периода меняет их результат.
 
@@ -1182,7 +1183,7 @@ $MESS['BICONNECTOR_AGENT_GUIDE_SKILL_DATA_1'] = '## Скилл: источник
 
 - Одна подходящая таблица без вычислений — `create_virtual_dataset`: выборка нужных колонок одной таблицы.
 - Нужны `JOIN`, вычисления, нормализация или предварительная агрегация — `create_dataset_from_sql`.
-- Перед созданием проверьте `list_datasets`: возможно, подходящий датасет уже есть. Не делайте неразличимых копий.
+- Перед созданием проверьте `list_datasets`: возможно, подходящий датасет уже есть. Не делайте неразличимых копий. Перед созданием подтвердите таблицу и её колонки по схеме. Если таблица не найдена или недоступна, остановитесь.
 - Одинаковые показатели бизнеса считайте одной подтверждённой формулой, а не копиями SQL в разных графиках.
 
 ### Основные таблицы
@@ -1196,7 +1197,7 @@ $MESS['BICONNECTOR_AGENT_GUIDE_SKILL_DATA_1'] = '## Скилл: источник
 
 ### Таблицы без своей даты
 
-Считайте эти таблицы таблицами без даты, пока схема не покажет обратное: `task_uf`, `task_stages`, `flow`, `crm_product`, `crm_product_property`, `crm_product_property_value`, `crm_dynamic_items_prod_<type_id>`, `crm_automated_solution_<workspace_id>`, `crm_smart_proc`, `crm_entity_relation`, `crm_activity_relation`, `user`, `org_structure`, `catalog_store`, `catalog_store_product`.
+Считайте эти таблицы таблицами без даты, пока схема не покажет обратное: `task_uf`, `task_stages`, `flow`, `crm_product`, `crm_product_property`, `crm_product_property_value`, `crm_dynamic_items_prod_<type_id>`, `crm_automated_solution_<workspace_id>`, `crm_smart_proc`, `crm_entity_relation`, `crm_activity_relation`, `user`, `org_structure`, `catalog_store`, `catalog_store_product`. Ключи и колонки подтверждайте по схеме, а не неограниченной выборкой строк.
 
 Дату такой таблицы берите из связанной основной сущности: свойства сделки — через `crm_deal`, пользовательские поля задачи — через `task`. Сначала проверьте фактические ключи связи.
 
@@ -1223,11 +1224,11 @@ $MESS['BICONNECTOR_AGENT_GUIDE_SKILL_DATA_1'] = '## Скилл: источник
 
 ### Проверка данных запросом SQL
 
-Разовый вопрос к данным без датасета: в MCP вызывайте `execute_sql` (справка — `ref-mcp-tables`). В REST для этого есть legacy-метод `biconnector.sqllab.execute`; он не входит в `biconnector.builder.*`. Метод выполняет один запрос только на чтение: `SELECT` или `WITH … SELECT`. DDL и DML, несколько запросов и `SELECT INTO` не разрешены. Параметры — `sql` и `limit`, как у `execute_sql`. Метод доступен, если включён `SqlLabRest`, у вызывающего есть права и поддержан тип размещения портала: облако или self-hosted. Временный датасет для него не нужен. Если метода нет или он отвечает отказом доступа, не обещайте пользователю SQL-запрос: проверяйте данные через датасет и график.
+Разовый вопрос к данным без датасета: в MCP вызывайте `execute_sql` (справка — `ref-mcp-tables`), в REST — `biconnector.builder.sql.execute` (справка — `ref-rest-sql`). Вызов выполняет один запрос только на чтение: `SELECT` или `WITH … SELECT`. DDL и DML, несколько запросов и `SELECT INTO` не разрешены. Параметры — `sql` и `limit`. Вызов требует права на редактирование отчётов. В REST метод доступен, только если включён `SqlLabRest` и поддержан тип размещения портала: облако или self-hosted. В REST вызывайте метод отдельным запросом, не в `batch`. Временный датасет для него не нужен. Если вызова нет или он отвечает отказом доступа, не обещайте пользователю SQL-запрос: проверяйте данные через датасет и график.
 
 ### Проверка через датасет и график
 
-Если SQL Lab недоступен, проверяйте данные так. Создайте проверочный датасет через `biconnector.builder.dataset.add`: запрос возвращает колонку даты типа DATE, DATETIME или TIMESTAMP и проверяемое число, например `COUNT(*)` с группировкой по дате. Датасет из одного `COUNT(*)` не подходит: `biconnector.builder.chart.add` требует в `temporalColumn` колонку даты датасета и без неё отвечает `INVALID_ARGUMENT`. На датасете создайте график `big_number` или `table` через `biconnector.builder.chart.add`: в `temporalColumn` — эта колонка даты, мера — `SUM` по проверяемому числу. Строки читайте через `biconnector.builder.chart.data.get` в черновике отчёта. Проверочные объекты — постоянные изменения: включите их в подтверждённый пакет и удалите после проверки. Если так проверить нельзя, честно назовите непроверенное условие.';
+Если SQL Lab недоступен, проверяйте данные так. Создайте проверочный датасет через `biconnector.builder.dataset.add`: запрос возвращает колонку даты типа DATE, DATETIME или TIMESTAMP и проверяемое число, например `COUNT(*)` с группировкой по дате. Датасет из одного `COUNT(*)` не подходит: `biconnector.builder.chart.add` требует в `temporalColumn` колонку даты датасета и без неё отвечает `INVALID_ARGUMENT`. На датасете создайте график `big_number` или `table` через `biconnector.builder.chart.add`: в `temporalColumn` — эта колонка даты, мера — `SUM` по проверяемому числу. Строки читайте через `biconnector.builder.chart.data.get` в черновике отчёта. Проверочные объекты — постоянные изменения: включите их в подтверждённый пакет и удалите после проверки. Если так проверить нельзя, честно назовите непроверенное условие. Любой проверочный датасет должен ограничивать чтение в каждой ветке явными датами из согласованного периода.';
 $MESS['BICONNECTOR_AGENT_GUIDE_SKILL_DATA_2'] = '## Скилл: правила SQL и подбор периода
 
 ### Обязательные правила
@@ -1243,7 +1244,7 @@ $MESS['BICONNECTOR_AGENT_GUIDE_SKILL_DATA_2'] = '## Скилл: правила S
 
 ### Стоп-условие: дата в каждой ветке
 
-Пока датасет в разработке, нельзя выполнять запрос, если хоть один подзапрос, CTE или чтение таблицы с датой не ограничены явным коротким периодом. Условие ставьте внутри своей ветки, как можно ближе к чтению таблицы. Фильтр во внешнем запросе, фильтр только основной таблицы, `LIMIT`, фильтр графика или расчёт на оптимизатор требование не выполняют.
+Перед любым запросом к данным, включая проверки, задайте явный период в каждом CTE, подзапросе и ветви UNION. Ставьте условие у каждого чтения таблицы с датой. Фильтр во внешнем запросе, фильтр только основной таблицы, `LIMIT`, фильтр графика или расчёт на оптимизатор требование не выполняют.
 
 Таблицу без даты внутри той же ветки свяжите с датированной сущностью и ограничьте по её дате. Если надёжной даты нет, остановите разработку этой ветки и согласуйте с пользователем другую модель данных.
 
@@ -1253,16 +1254,16 @@ $MESS['BICONNECTOR_AGENT_GUIDE_SKILL_DATA_2'] = '## Скилл: правила S
 
 Период по умолчанию подбирайте по плотности данных, а не назначайте календарный месяц.
 
-1. Зафиксируйте последнюю дату с данными как правую границу. Между проверками её не меняйте.
+1. Зафиксируйте правую границу на текущей дате или последней дате, которую явно назвал пользователь. Между проверками её не меняйте. Не ищите границу неограниченным `MAX` или `COUNT`.
 2. Расширяйте период назад по ступеням: 1 день → 3 дня → 7 дней → 14 дней → 21 день → 1 календарный месяц. Ступени не пропускайте.
-3. На каждой ступени выполните пару запросов одной логики: `COUNT(*)` без итоговых `ORDER BY` и `LIMIT` — полное число строк после всех `JOIN`, фильтров и преобразований; затем рабочий запрос с `LIMIT 10000` как защита.
-4. Продолжайте, пока полный подсчёт содержит данные и не больше 10 000 строк. При первом превышении вернитесь к последней прошедшей ступени. Границу можно уточнить, добавляя по одному дню с новым `COUNT(*)`.
+3. На каждой ступени выполните ограниченный периодом `COUNT(*)` без итоговых `ORDER BY` и `LIMIT` после всех `JOIN`, фильтров и преобразований. Если строк не больше 10 000, выполните короткую проверку той же логики на том же периоде с `LIMIT 1000`.
+4. Расширяйте период только при недостатке данных для проверки. При превышении 10 000 строк остановите расширение и вернитесь к последней ступени с подходящим объёмом.
 5. Период по умолчанию не длиннее одного месяца. Оставляйте запас до предела на дозагрузку данных.
 6. Если уже 1 день больше 10 000 строк, не переходите к часам: сократите результат выбором колонок, ранними фильтрами, устранением размножающих `JOIN` или предварительной агрегацией.
 
 Ровно 10 000 строк в ответе с `LIMIT 10000` не доказывают полноту: проверьте `COUNT(*)`. Зафиксируйте колонку даты, правую границу, все ступени с числом строк и итоговый период.
 
-Подобранный период станет значением по умолчанию фильтра `time_range`: явный диапазон `ГГГГ-ММ-ДД : ГГГГ-ММ-ДД` или скользящее значение `Last week` или `Last month`, если оно покрывает тот же объём. `Last quarter` из справки берите, только когда квартал прошёл ту же проверку.
+Подобранный период станет значением по умолчанию фильтра `time_range`: явный диапазон `YYYY-MM-DD : YYYY-MM-DD` или скользящее значение `Last week` или `Last month`, если оно покрывает проверенный объём. Период, названный пользователем, проверяйте отдельно с учётом объёма и контракта колонок датасета.
 
 Нужен анализ шире, чем помещается в 10 000 детальных строк, — сделайте агрегированный датасет для этого диапазона или явно назовите неподдерживаемый диапазон. Одного широкого фильтра периода мало.
 
@@ -1276,18 +1277,19 @@ SELECT
     created_date,
     amount
 FROM "bitrix24"."source_table"
-WHERE 1 = 1
-{% if from_dttm is defined and from_dttm is not none and from_dttm != \'\' and from_dttm != \'None\' %}
-  AND created_date >= from_iso8601_timestamp(\'{{ from_dttm }}\')
-{% endif %}
-{% if to_dttm is defined and to_dttm is not none and to_dttm != \'\' and to_dttm != \'None\' %}
+{% if from_dttm is defined and from_dttm is not none and from_dttm|trim not in [\'\', \'None\']
+  and to_dttm is defined and to_dttm is not none and to_dttm|trim not in [\'\', \'None\'] %}
+WHERE created_date >= from_iso8601_timestamp(\'{{ from_dttm }}\')
   AND created_date < from_iso8601_timestamp(\'{{ to_dttm }}\')
+{% else %}
+WHERE created_date >= CURRENT_TIMESTAMP - INTERVAL \'1\' DAY
+  AND created_date < CURRENT_TIMESTAMP
 {% endif %}
 ```
 
 Это структура, а не готовый запрос: имена полей и таблиц подтвердите по схеме. Диапазон полуоткрытый: `to_dttm` — начало следующего интервала. Для поля типа `DATE` приводите значения через `CAST(... AS DATE)` после проверки типов. Если дочерняя таблица даёт несколько строк на сущность, агрегируйте её в CTE до соединения и ставьте шаблон периода в каждую ветку с датой.
 
-Проверка `is defined` обязательна. Колонки датасета BI-сервис получает, выполняя SQL без дат периода; без неё в запросе остаётся текст `{{ from_dttm }}`, и `create_dataset_from_sql` (REST — `biconnector.builder.dataset.add`) получает отказ. Так же адаптируйте SQL, взятый из готового датасета. Если создание датасета с шаблоном отвечает `BI_UNAVAILABLE`, не повторяйте тот же вызов: проверьте `is defined` в каждом условии периода и выполните тот же SQL на явных границах.
+Сохраняйте `is defined` у обеих границ. Для определения колонок BI может вызвать SQL без дат. Добавьте график на таком датасете в область `time_range` и задайте обе границы. В интерфейсе вне области, без фильтра или при открытом диапазоне шаблон оставит последние сутки. Не выдавайте их за полный результат широкого периода. Если `create_dataset_from_sql` (REST — `biconnector.builder.dataset.add`) вернул `BI_UNAVAILABLE`, проверьте условия шаблона и выполните SQL на явных границах перед повтором. Подстановка фильтра из другого датасета не подтверждена.
 
 Параметр отчёта подставляйте функцией `url_param()` по коду из настроек отчёта, например `{% if url_param(\'current_user\') %} AND assigned_by_id = CAST({{ url_param(\'current_user\') }} AS BIGINT) {% endif %}`. Параметр не защищает данные: права проверяет пользователь или администратор.
 
@@ -1324,18 +1326,18 @@ $MESS['BICONNECTOR_AGENT_GUIDE_SKILL_CHARTS_1'] = '## Скилл: графики
 |---|---|---|---|---|
 | Каково текущее значение? | `big_number` | Одна именованная мера, явный период | Показатель без периода; смешение суммы и количества; нет единицы | Сверить с контрольным SQL, проверить пустой период |
 | Как значение меняется во времени? | `line` | Настоящая колонка даты в `xAxis`, одна или несколько сопоставимых мер | Месяц текстом на оси и сортировка по алфавиту; слишком много точек | Хронология, границы периода, пропуски |
-| Как меняется значение по периодам и категориям? | `bar` | Колонка даты в `xAxis`, мера; категории — в `dimensions` как разбивка столбцов | Категория на оси X; слишком много категорий в разбивке; тонкие столбцы | Хронология, состав разбивки, подписи |
+| Как сравнить категории или периоды? | `bar` | Категория или дата в `xAxis`, мера; дополнительные категории в `dimensions` | Слишком много категорий; тонкие столбцы | Порядок категорий или дат, состав разбивки, подписи |
 | Какие категории больше? | `table` или `pie` | Категория в `dimensions`, мера, разумный предел строк; `pie` — только при немногих категориях | Случайный порядок; обрезанные длинные подписи | Порядок, верхние N, подписи |
 | Какова структура целого? | `pie` | Одна мера, одно измерение, немного категорий | Десятки секторов; несколько мер как секторы | Сумма долей, знаменатель, малые сегменты |
-| Как отдельные значения распределены во времени? | `scatter` | Колонка даты в `xAxis`, мера; точки временного ряда | Числовая или текстовая колонка в `xAxis`; точки толкуются как связь двух признаков | Выбросы, масштаб |
+| Как отдельные значения распределены по времени или категориям? | `scatter` | Дата или категория в `xAxis`, мера | Порядок категорий или дат искажается; точки толкуются как связь двух числовых признаков | Выбросы, масштаб |
 | Нужны точные записи? | `table` | Только нужные колонки, ссылка на сущность | Попытка показать весь источник; обрезанные колонки | Полный объём, сортировка, ссылки |
 
-Других типов инструменты не создают. У `bar`, `line` и `scatter` ось X всегда временная: категорий и чисел на ней не бывает. Связь двух числовых признаков этими типами не показать. Воронку покажите таблицей `table`: стадия в `dimensions` и мера; по ответу `get_chart_data` проверьте, что строки идут в порядке стадий. Если вопрос не решается этими типами, скажите пользователю, что график можно настроить в BI Конструкторе вручную.
+У `bar`, `line` и `scatter` ось X может быть категориальной. Для динамики используйте дату. Воронку покажите таблицей `table`: стадия в `dimensions` и мера. По ответу `get_chart_data` проверьте порядок стадий. Другие типы пользователь может настроить в BI Конструкторе.
 
 ### Правила настройки
 
 - Колонку даты задавайте явно в `temporalColumn`: по ней график реагирует на фильтр периода отчёта. Ось времени — дата, а не строка: не сортируйте месяцы и недели как текст.
-- У `bar`, `line` и `scatter` передавайте в `xAxis` колонку даты, обычно ту же, что `temporalColumn`. Без `xAxis` осью станет первая колонка `dimensions`. Остальные колонки `dimensions` делят график на серии.
+- У `bar`, `line` и `scatter` задавайте в `xAxis` дату или категорию. Колонку `temporalColumn` передавайте отдельно. Без `xAxis` осью станет первая колонка `dimensions`. Остальные колонки `dimensions` делят график на серии.
 - Каждой мере давайте короткое название в `label`. SQL-выражение и техническое имя агрегата в легенде не оставляйте.
 - `pie` и `big_number` берут ровно одну меру. `pie` требует хотя бы одно измерение.
 - `rowLimit` задаёт предел строк графика; держите его осмысленным для типа.
@@ -1347,13 +1349,13 @@ $MESS['BICONNECTOR_AGENT_GUIDE_SKILL_CHARTS_1'] = '## Скилл: графики
 ### Название графика и подпись в отчёте
 
 Различайте настоящее название графика и подпись карточки в одном отчёте.
-- Просьба переименовать график — `update_chart_metadata` с `name`. Проверьте результат через `get_chart`.
+- Просьба переименовать график — `update_chart_metadata` с `name`. Проверьте результат через `get_chart`. Для REST используйте `biconnector.builder.chart.update`.
 - Операция раскладки `rename_chart_title` меняет только подпись карточки в этом отчёте (`sliceNameOverride`), сам график не переименовывает. Используйте её, только когда пользователь просит другое название именно в этом отчёте.
 - Вид отчёта не доказывает переименование: проверяйте название ответом `get_chart`.
 
 ### Приёмка графика
 
-1. Прочитайте строки графика через `get_chart_data` и убедитесь, что ошибки нет.
+1. Прочитайте строки графика через `get_chart_data` и убедитесь, что ошибки нет. Для типа `table` сверьте возвращённые `columns` с запрошенными `dimensions`. Если колонки различаются, назовите расхождение и не выдавайте результат за полный.
 2. Сверьте значение с контрольным запросом.
 3. Проверьте период, колонку даты, гранулярность и границы.
 4. Проверьте сортировку, верхние N, «Прочее», `NULL` и пустой результат.
@@ -1379,7 +1381,7 @@ $MESS['BICONNECTOR_AGENT_GUIDE_SKILL_CHARTS_2'] = '## Скилл: фильтры
 - Колонка фильтра `value` или `range` есть в датасете каждого графика из `chartIds`. Одинаковое название фильтра не доказывает совместимость колонок.
 - Проверьте, где фильтр действует у виртуального датасета: внутри SQL через шаблон или снаружи. Фильтр после агрегации может менять смысл меры.
 - Значения выбора берите из `get_filter_values`: в `appliedFilters` передавайте `values_for_filter` без изменений.
-- Задавайте фильтр `time_range` на весь отчёт, без `chartIds`. Период с `chartIds` на часть графиков в интерфейсе действует только на них, а данные `get_chart_data` BI-сервис читает с этим периодом на всех графиках: числа разойдутся.
+- По умолчанию задавайте `time_range` для всего отчёта. Можно ограничить область через `chartIds`. Интерфейс учитывает область, а `get_chart_data` применяет переданный период ко всем запрошенным графикам. При частичной области числа могут различаться.
 - Одна колонка — одна область: фильтры `value` и `range` с одним именем колонки, даже из разных датасетов, задавайте с одинаковым `chartIds`. Иначе вызов получит отказ.
 - Данные `get_chart_data` (REST — `biconnector.builder.chart.data.get`) учитывают период отчёта и внутренний период графика вместе. После сохранения графика в интерфейсе BI эти данные для датасета без шаблона периода могут не учитывать период: сверяйте числа в интерфейсе.
 
@@ -1394,7 +1396,7 @@ $MESS['BICONNECTOR_AGENT_GUIDE_SKILL_CHARTS_2'] = '## Скилл: фильтры
 
 ### Отчёты по задачам и сотрудникам
 
-- Длинные подписи — сотрудники, отделы, постановщики, статусы — должны читаться целиком при обычной ширине экрана. При многих длинных подписях берите `table` с сортировкой по смыслу и достаточной шириной (разделы `layout-*`): у `bar` ось X временная, подписи категорий видны только в легенде.
+- Длинные подписи сотрудников, отделов и статусов должны читаться целиком. Если подписей много, проверьте читаемость категориальной оси X у `bar` или используйте `table` с достаточной шириной и сортировкой по смыслу (разделы `layout-*`).
 - У динамики с большим числом точек ограничьте детализацию.
 - Детальная таблица занимает всю ширину строки. В ней без дополнительных действий видны задача, ответственный, постановщик, срок, статус, просрочка и ссылка.
 - Требование «всё на одном экране» не выполняйте ценой нечитаемых подписей и сжатой таблицы. Для отчёта руководителя допустима прокрутка в порядке «показатели → обзор → динамика → детали».
@@ -1480,7 +1482,7 @@ $MESS['BICONNECTOR_AGENT_GUIDE_SKILL_CHECK_1'] = '## Скилл: приёмка 
 
 1. Перед приёмкой подтвердите полноту периода запросом `COUNT(*)` без итогового `LIMIT`.
 2. Полный результат больше 10 000 строк — не проверяйте и не передавайте отчёт на обрезанной выборке. Уменьшите период или агрегируйте датасет и повторите подсчёт.
-3. Для приёмки выберите представительный период: временно поднимите предел выборки с 1000 до не более 10 000 строк, посмотрите фактический диапазон дат и выберите период, который выборка покрывает. Сохранённое значение фильтра по умолчанию при этом не меняйте.
+3. Для приёмки выберите представительный период по `skill-data`. При необходимости увеличьте выборку за этот период с 1000 до не более 10 000 строк. Сохранённое значение по умолчанию не меняйте.
 
 ### Проверка отчёта
 
@@ -1523,9 +1525,9 @@ $MESS['BICONNECTOR_AGENT_GUIDE_SKILL_CHECK_1'] = '## Скилл: приёмка 
 
 Не повторяйте один факт в нескольких блоках и не описывайте хронологию вызовов. Если проверка не завершена, называйте отчёт черновиком или текущей версией и не пишите «готово». Не называйте пакет выполненным, если хоть один согласованный пункт не реализован или не проверен. Источники, поля, SQL и диагностику добавляйте по просьбе или когда без них непонятно существенное ограничение.
 
-Различайте статусы: «сохранён» — объект записан в BI; «данные проверены» — данные каждого графика прочитаны без ошибки; «готов» — проверка пройдена и пользователь подтвердил вид. Локальный HTML-файл, картинка или таблица вне BI Конструктора не результат: отчёт есть, только если он создан в BI и прочитан повторно. Через REST публикации нет: отчёт публикует пользователь в интерфейсе BI. MCP-инструмент `publish_dashboard` вызывайте только после явного согласия пользователя.
+Различайте статусы: «сохранён» — объект записан в BI; «данные проверены» — данные каждого графика прочитаны без ошибки; «готов» — проверка пройдена и пользователь подтвердил вид. Локальный HTML-файл, картинка или таблица вне BI Конструктора не результат: отчёт есть, только если он создан в BI и прочитан повторно. Публикуйте отчёт через `publish_dashboard` (REST — `biconnector.builder.dashboard.publish`) только после явного согласия пользователя. В REST подтверждения нет: вызов сразу публикует отчёт. Размещение графика подтверждайте повторным чтением отчёта, данные — отдельным чтением с периодом. Эти ответы не подтверждают вид в интерфейсе.
 
-Через BI REST публикации отчёта нет и не будет. Не придумывайте методы dashboard.publish и параметр isPublished. Чтобы опубликовать отчёт, предложите пользователю открыть его в интерфейсе BI Конструктора и выбрать команду «Опубликовать».
+Снятие с публикации через `unpublish_dashboard` (REST — `biconnector.builder.dashboard.unpublish`) безвозвратно отзывает публичные ссылки отчёта: вызывайте его тоже только с явного согласия пользователя. Параметра isPublished нет: публикацию меняют только эти вызовы.
 
 Запись графика проверяется до сохранения: таблице нужна хотя бы одна мера или колонка; круговой диаграмме и показателю — ровно одна мера; колонки мер, измерений, оси и фильтров должны быть в датасете; `SUM` и `AVG` — только по числовой колонке. Отказ REST `INVALID_ARGUMENT` называет поле в `validation[].field`: исправьте это поле по тексту ошибки, не перебирайте варианты аргументов.
 
@@ -1754,10 +1756,10 @@ $MESS['BICONNECTOR_AGENT_GUIDE_LAYOUT_REFUSALS_1'] = '## Раскладка: о�
 - `RATE_LIMIT_EXCEEDED` — превышен лимит вызовов. Повторите через `retryAfter` секунд.';
 
 
-$MESS['BICONNECTOR_AGENT_GUIDE_REF_PLACEMENT_1'] = '## Группы и области видимости отчёта
+$MESS['BICONNECTOR_AGENT_GUIDE_REF_PLACEMENT_1'] = '## Группы и зоны видимости отчёта
 
 ### `get_dashboard_placement`
-**Назначение.** Прочитать группы и области видимости отчёта от имени текущего пользователя.
+**Назначение.** Прочитать группы и зоны видимости отчёта от имени текущего пользователя.
 **Параметры.** Обязательный `dashboardId` — положительный ID отчёта. Необязательный `contextGroupId` — положительный ID контекста; в чтении размещения он не меняет проверку просмотра отчёта.
 **Результат.** `dashboardId`, `groups: [{id, name, type}]`, `scopes: [{code, name}]`. Возвращаются только доступные пользователю группы и области. Нельзя считать отсутствие скрытой связи разрешением удалить её.
 **Ошибки.** `NOT_FOUND`, `ACCESS_DENIED`, `INVALID_ARGUMENT`, `FEATURE_DISABLED`, `BI_UNAVAILABLE`, `RATE_LIMIT_EXCEEDED`.
@@ -1769,7 +1771,7 @@ $MESS['BICONNECTOR_AGENT_GUIDE_REF_PLACEMENT_1'] = '## Группы и обла�
 **Ошибки.** `NOT_FOUND`, `ACCESS_DENIED`, `INVALID_ARGUMENT`, `FEATURE_DISABLED`, `BI_UNAVAILABLE`, `RATE_LIMIT_EXCEEDED`.
 
 ### `set_dashboard_placement`
-**Назначение.** Изменить группы или области видимости по тем же правам, что и интерфейс. Инструмент не создаёт и не публикует отчёт.
+**Назначение.** Изменить группы или зоны видимости по тем же правам, что и интерфейс. Инструмент не создаёт и не публикует отчёт.
 **Параметры.** Обязательный `dashboardId`. Передай хотя бы одно изменение:
 - `groupIds: [id, ...]` задаёт полный выбранный набор групп;
 - `membership: {groupId, action: "add" | "remove"}` меняет одну связь. Вместе с `groupIds` запрещён;
@@ -1780,8 +1782,10 @@ $MESS['BICONNECTOR_AGENT_GUIDE_REF_PLACEMENT_1'] = '## Группы и обла�
 **Ошибки.** Ошибки чтения выше и `DOMAIN_RULE` с безопасным предложением. Если изменение групп требует решения об областях, изучи предложение и выбери `scopeSelection`; не повторяй команду вслепую. Скрытые прежние связи сохраняются сервером. В режиме `explicit` нельзя снять обязательную область оставшейся группы; скрытый новый код нельзя угадать и передать явно — используй режим `groups`. Устаревшие области очищаются только при явной записи. Значения URL-параметров не изменяются.
 
 ### Цель «создай отчёт и выведи его в CRM»
+Получите согласие до создания отчёта.
+
 Создай отчёт обычным инструментом, сохрани его ID. Прочитай размещение и варианты. Найди доступную группу и область CRM по полученному каталогу, не угадывай ID или код. Подготовь изменение через `set_dashboard_placement`, покажи план, затем примени после подтверждения. Для добавления нужны просмотр отчёта и тарифное разрешение; удаление существующей связи и явные области из группы могут быть разрешены без просмотра отчёта. Общий доступ BI, лицензия и права группы проверяются штатно. Доступ агента не шире доступа пользователя. Публикация, переименование, удаление и создание без явно заданной группы работают прежним образом.';
-$MESS['BICONNECTOR_AGENT_GUIDE_REF_PLACEMENT_2'] = '## Группы и области видимости отчёта
+$MESS['BICONNECTOR_AGENT_GUIDE_REF_PLACEMENT_2'] = '## Группы и зоны видимости отчёта
 
 ### `biconnector.builder.dashboard.placement.get`
 **Назначение.** Прочитать размещение отчёта от имени вызывающего пользователя.
@@ -1807,4 +1811,41 @@ $MESS['BICONNECTOR_AGENT_GUIDE_REF_PLACEMENT_2'] = '## Группы и обла�
 **Ошибки.** `NOT_FOUND`, `ACCESS_DENIED`, `INVALID_ARGUMENT`, `DOMAIN_RULE`, `FEATURE_DISABLED`, `BI_UNAVAILABLE`, `RATE_LIMIT_EXCEEDED`. У `DOMAIN_RULE` публичные данные могут содержать только безопасные `dashboardId`, `changed`, `groupIds`, `scopeCodes`. Если изменение групп требует выбора областей, используй безопасное предложение для следующей команды с явным `scopeSelection`. Не извлекай скрытые данные из отсутствующих полей.
 
 Права совпадают с интерфейсом: форма отчёта проверяет изменение CUSTOM или настройки старого типа; контекст группы — управление разделом и просмотр группы. Добавление отдельно требует просмотр отчёта и тариф; удаление существующей связи и явные области из группы не требуют дополнительного просмотра отчёта. Скрытые прежние связи сохраняются. В режиме `explicit` обязательные области связанных групп нельзя убрать; новые скрытые коды нельзя передавать явно, для производных областей используй `mode: "groups"`. Устаревшие области очищаются при явной записи; значения URL-параметров сохраняются. Для цели CRM сначала получи варианты, затем используй доступную группу и область из ответа. Старые методы создания, переименования, публикации и удаления не изменены.';
-$MESS['BICONNECTOR_AGENT_GUIDE_REF_PLACEMENT_TITLE'] = 'Группы и области видимости отчёта';
+$MESS['BICONNECTOR_AGENT_GUIDE_REF_PLACEMENT_TITLE'] = 'Группы и зоны видимости отчёта';
+$MESS['BICONNECTOR_AGENT_GUIDE_REF_REST_DASHBOARD_3'] = '## Справка REST: публикация отчётов
+
+### `biconnector.builder.dashboard.publish`
+
+**Назначение.** Публикует собственный отчёт Битрикс24 для других пользователей. Ответ как у подтверждённого `publish_dashboard`; повтор для опубликованного отчёта отвечает так же.
+
+**Параметры.** `dashboardId` — целое от 1, обязательный.
+
+**Результат.** `id`, `name`, `published: true`.
+
+**Ошибки.** `NOT_FOUND`, `ACCESS_DENIED` — нет права на редактирование отчёта; `NOT_CUSTOM`, `FEATURE_DISABLED`, `BI_UNAVAILABLE`, `INVALID_ARGUMENT`, `DOMAIN_RULE` — нет фильтра `time_range`, добавьте его через `biconnector.builder.dashboard.content.set`; `RATE_LIMIT_EXCEEDED`.
+
+### `biconnector.builder.dashboard.unpublish`
+
+**Назначение.** Возвращает отчёт в черновики и безвозвратно отзывает все его публичные ссылки. Ответ как у подтверждённого `unpublish_dashboard`.
+
+**Параметры.** `dashboardId` — целое от 1, обязательный.
+
+**Результат.** `id`, `name`, `published: false`.
+
+**Ошибки.** `NOT_FOUND`, `ACCESS_DENIED`, `NOT_CUSTOM`, `FEATURE_DISABLED`, `BI_UNAVAILABLE`, `INVALID_ARGUMENT`, `DOMAIN_RULE` — снятие прошло не полностью: выполненные шаги в `data.completed`, повторите запрос; `DESTRUCTIVE_BUDGET_EXCEEDED` — лимит общий с MCP, в `data` есть `retryAfter`; `RATE_LIMIT_EXCEEDED`.';
+$MESS['BICONNECTOR_AGENT_GUIDE_REF_REST_SQL_1'] = '## Справка REST: ресурс `sql`
+
+Общие правила ответа и кодов отказа описаны в начале раздела `ref-rest-dashboard`.
+
+### `biconnector.builder.sql.execute`
+
+**Назначение.** Выполняет один запрос только на чтение в базе BI через SQL Lab и возвращает строки. Ответ как у `execute_sql`. Подходит для разовых вопросов к данным без датасета и графика. Таблицы и колонки узнайте через `biconnector.builder.table.list` и `biconnector.builder.table.schema.get`. Метод требует права на редактирование отчётов и включённого `SqlLabRest`. Вызывайте его отдельным запросом, не в `batch`: в пакете проактивный фильтр портала может исказить текст запроса. Выполняйте запросы с явным периодом для каждого чтения, включая CTE, подзапросы и ветви UNION. Правила в `skill-data`.
+
+**Параметры.**
+- `sql` — строка, обязательный. Один `SELECT` или `WITH … SELECT` для базы BI на Trino, до 50000 символов. Таблицы указывайте как `"bitrix24"."TABLE_NAME"`.
+- `limit` — целое от 1 до 10000, по умолчанию 1000. Наибольшее число строк.
+
+**Результат.** `columns` — имя и тип колонок, `rows`, `rowCount`, применённый `limit` и `truncated`: `true` — строки обрезаны лимитом, `null` — это неизвестно.
+
+**Ошибки.** `ACCESS_DENIED` — выключен `SqlLabRest`, нет права на редактирование отчётов, нет пользователя BI, вызов пришёл не через вебхук или приложение либо запрос обращается к таблице, закрытой пользователю правами — уберите её; `FEATURE_DISABLED`; `BI_UNAVAILABLE` — `data.reason`: `sql_timeout` — запрос шёл слишком долго, упростите его или уменьшите `limit`; `sql_unavailable` — SQL Lab сейчас недоступен, повторите позже; `INVALID_ARGUMENT` — пустой `sql` или длиннее 50000 символов, `limit` вне 1..10000, запрос не только на чтение или с ошибкой: текст называет причину, исправьте запрос; `RATE_LIMIT_EXCEEDED` — лимит SQL Lab, общий с `biconnector.sqllab.execute`: на пользователя 10 запросов в минуту и один одновременно, на приложение или вебхук — 20 и 2, на портал — 30 и 3. Повторите позже.';
+$MESS['BICONNECTOR_AGENT_GUIDE_REF_REST_SQL_TITLE'] = 'Справка REST: SQL-запрос';

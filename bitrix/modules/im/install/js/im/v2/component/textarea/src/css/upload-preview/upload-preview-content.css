@@ -299,6 +299,15 @@ html[data-input-modality="keyboard"] .bx-im-upload-preview__message-text__wrappe
 	gap: var(--ui-space-inline-2xs);
 }
 
+/* the emoji button has two roots, so it is styled through the container it renders and not a class of its own */
+.bx-im-upload-preview__message-text__actions .bx-im-textarea__icon-container {
+	align-self: center;
+}
+
+.bx-im-upload-preview__message-text__actions .bx-im-textarea__icon-container .bx-im-textarea__icon:disabled {
+	opacity: 0.5;
+}
+
 .bx-im-upload-preview__message-text__drag-handle {
 	position: absolute;
 	left: calc(50% - 8px);

@@ -1,4 +1,6 @@
 <?php
+$MESS["CRM_BATCH_MERGER_MANAGER_SYSTEM_FIELDS_CLOSED"] = "У записей есть поля, скрытые от вас настройками видимости полей. Объединить записи?";
+$MESS["CRM_BATCH_MERGER_MANAGER_SYSTEM_FIELDS_CLOSED_MERGE"] = "Объединить";
 $MESS["CRM_BATCH_MERGER_MANAGER_LEAD_TITLE"] = "Объединение лидов";
 $MESS["CRM_BATCH_MERGER_MANAGER_LEAD_CONFIRMATION"] = "Будет произведено объединение выбранных лидов. Выполнение этой операции может занять продолжительное время.";
 $MESS["CRM_BATCH_MERGER_MANAGER_LEAD_SUMMARYCAPTION"] = "Объединение лидов завершено.";

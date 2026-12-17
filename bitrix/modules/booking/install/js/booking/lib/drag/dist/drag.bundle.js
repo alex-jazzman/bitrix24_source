@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Booking = this.BX.Booking || {};
-(function (exports, booking_lib_duration, main_core, main_popup, main_date, ui_draganddrop_draggable, booking_const, booking_core, booking_lib_busySlots, booking_component_nonDraggableBookingPopup, booking_lib_analytics, booking_lib_limit, booking_provider_service_bookingService, booking_provider_service_waitListService, booking_lib_isRealId) {
+(function (exports, booking_lib_duration, main_core, main_popup, main_date, ui_draganddrop_draggable, booking_const, booking_lib_store, booking_lib_busySlots, booking_component_nonDraggableBookingPopup, booking_lib_analytics, booking_lib_deepToRaw, booking_lib_limit, booking_feature_booking, booking_feature_waitList, booking_lib_isRealId) {
 	'use strict';
 
 	const MaxInteractionBookingDurationsMs = 12 * booking_lib_duration.Duration.getUnitDurations().H;
@@ -26,7 +26,7 @@ this.BX.Booking = this.BX.Booking || {};
 				void booking_lib_limit.limit.show(booking_const.LimitFeatureId.MultiResources);
 				return;
 			}
-			await booking_provider_service_bookingService.bookingService.update({
+			await booking_feature_booking.bookingFeature.update({
 				id: booking.id,
 				dateFromTs: cell.fromTs,
 				dateToTs: cell.toTs,
@@ -40,6 +40,9 @@ this.BX.Booking = this.BX.Booking || {};
 			if (!booking) {
 				return;
 			}
+
+			// Taken before the conversion runs: the event tells what left the resource, not what is left of it.
+			const bookingBeforeConversion = booking_lib_deepToRaw.deepToRaw(booking);
 			const editingState = {
 				editingBookingId: this.#editingBookingId,
 				editingWaitListItemId: this.#editingWaitListItemId
@@ -48,7 +51,7 @@ this.BX.Booking = this.BX.Booking || {};
 			if (this.#editingBookingId === bookingId) {
 				await this.#setEditingWaitListItemId(bookingId);
 			}
-			const result = await booking_provider_service_waitListService.waitListService.createFromBooking(bookingId, {
+			const result = await booking_feature_waitList.waitListFeature.createFromBooking(bookingId, {
 				id: this.#getTemporaryItemId(),
 				clients: booking.clients,
 				primaryClient: booking.primaryClient,
@@ -63,6 +66,11 @@ this.BX.Booking = this.BX.Booking || {};
 				});
 				return;
 			}
+
+			// On the server the conversion deletes the booking, so listeners of deletions must hear about it.
+			main_core.Event.EventEmitter.emit(booking_const.EventName.DeleteBooking, {
+				booking: bookingBeforeConversion
+			});
 			booking_lib_analytics.BookingAnalytics.sendAddWaitListItem();
 			if (this.#editingWaitListItemId === bookingId) {
 				await this.#setEditingWaitListItemId(result.waitListItem.id);
@@ -87,7 +95,7 @@ this.BX.Booking = this.BX.Booking || {};
 			if (this.#editingWaitListItemId === waitListItemId) {
 				await this.#setEditingBookingId(waitListItemId);
 			}
-			const result = await booking_provider_service_bookingService.bookingService.createFromWaitListItem(waitListItemId, {
+			const result = await booking_feature_booking.bookingFeature.createFromWaitListItem(waitListItemId, {
 				id: `wl${waitListItemId}`,
 				clients,
 				primaryClient: clients.length > 0 ? clients[0] : undefined,
@@ -133,7 +141,7 @@ this.BX.Booking = this.BX.Booking || {};
 			return `tmp-id-${Date.now()}-${main_core.Text.getRandom(4)}`;
 		}
 		get #store() {
-			return booking_core.Core.getStore();
+			return booking_lib_store.bookingStore.get();
 		}
 		get #editingBookingId() {
 			return this.#store.getters[`${booking_const.Model.Interface}/editingBookingId`];
@@ -179,7 +187,7 @@ this.BX.Booking = this.BX.Booking || {};
 			this.#params.element = 'booking-booking-card-container';
 			this.#draggedKind = dataset.kind;
 			this.#draggedId = parseInt(dataset.id, 10);
-			await booking_core.Core.getStore().dispatch(`${booking_const.Model.Interface}/setDraggedDataTransfer`, {
+			await booking_lib_store.bookingStore.get().dispatch(`${booking_const.Model.Interface}/setDraggedDataTransfer`, {
 				kind: this.#draggedKind,
 				id: this.#draggedId,
 				resourceId: parseInt(dataset.resourceId, 10) ?? 0
@@ -257,14 +265,14 @@ this.BX.Booking = this.BX.Booking || {};
 			}
 			if (this.#getResourceById(this.#draggedBookingResourceId)?.isDeleted) {
 				const bookingId = this.#draggedBooking.id;
-				if (booking_core.Core.getStore().getters[`${booking_const.Model.Interface}/deletingBookings`][bookingId]) {
+				if (booking_lib_store.bookingStore.get().getters[`${booking_const.Model.Interface}/deletingBookings`][bookingId]) {
 					return;
 				}
 				this.#showPopupOnNonDraggableBookingFromDeletedResource(event.data.source, bookingId);
 			}
 			this.#draggedKind = null;
 			this.#draggedId = null;
-			await booking_core.Core.getStore().dispatch(`${booking_const.Model.Interface}/clearDraggedDataTransfer`);
+			await booking_lib_store.bookingStore.get().dispatch(`${booking_const.Model.Interface}/clearDraggedDataTransfer`);
 			void booking_lib_busySlots.busySlots.loadBusySlots();
 		}
 		#getDraggedElements(container) {
@@ -333,25 +341,25 @@ this.BX.Booking = this.BX.Booking || {};
 			}, 5000);
 		}
 		#getResourceById(resourceId) {
-			return booking_core.Core.getStore().getters[`${booking_const.Model.Resources}/getById`](resourceId);
+			return booking_lib_store.bookingStore.get().getters[`${booking_const.Model.Resources}/getById`](resourceId);
 		}
 		get #draggedBooking() {
-			return booking_core.Core.getStore().getters[`${booking_const.Model.Bookings}/getById`](this.#draggedBookingId) ?? null;
+			return booking_lib_store.bookingStore.get().getters[`${booking_const.Model.Bookings}/getById`](this.#draggedBookingId) ?? null;
 		}
 		get #draggedDataTransfer() {
-			return booking_core.Core.getStore().getters[`${booking_const.Model.Interface}/draggedDataTransfer`];
+			return booking_lib_store.bookingStore.get().getters[`${booking_const.Model.Interface}/draggedDataTransfer`];
 		}
 		get #draggedBookingId() {
-			return booking_core.Core.getStore().getters[`${booking_const.Model.Interface}/draggedBookingId`];
+			return booking_lib_store.bookingStore.get().getters[`${booking_const.Model.Interface}/draggedBookingId`];
 		}
 		get #draggedBookingResourceId() {
-			return booking_core.Core.getStore().getters[`${booking_const.Model.Interface}/draggedBookingResourceId`];
+			return booking_lib_store.bookingStore.get().getters[`${booking_const.Model.Interface}/draggedBookingResourceId`];
 		}
 		get #hoveredPlacementSlot() {
-			return booking_core.Core.getStore().getters[`${booking_const.Model.Interface}/hoveredPlacementSlot`];
+			return booking_lib_store.bookingStore.get().getters[`${booking_const.Model.Interface}/hoveredPlacementSlot`];
 		}
 		get #offset() {
-			return booking_core.Core.getStore().getters[`${booking_const.Model.Interface}/offset`];
+			return booking_lib_store.bookingStore.get().getters[`${booking_const.Model.Interface}/offset`];
 		}
 		get #gridWrap() {
 			return BX('booking-booking-grid-wrap');
@@ -375,7 +383,7 @@ this.BX.Booking = this.BX.Booking || {};
 			return Boolean(draggedBookingId) && booking_lib_isRealId.isRealId(draggedBookingId) && !this.#store.getters[`${booking_const.Model.Resources}/isDeleted`](draggedBookingResourceId);
 		}
 		get #store() {
-			return booking_core.Core.getStore();
+			return booking_lib_store.bookingStore.get();
 		}
 		get #isWeekMode() {
 			return this.#store.getters[`${booking_const.Model.Interface}/isWeekMode`];
@@ -388,5 +396,5 @@ this.BX.Booking = this.BX.Booking || {};
 	exports.dragActions = dragActions;
 	exports.dragPolicy = dragPolicy;
 
-})(this.BX.Booking.Lib = this.BX.Booking.Lib || {}, BX.Booking.Lib, BX, BX.Main, BX.Main, BX.UI.DragAndDrop, BX.Booking.Const, BX.Booking, BX.Booking.Lib, BX.Booking.Component, BX.Booking.Lib, BX.Booking.Lib, BX.Booking.Provider.Service, BX.Booking.Provider.Service, BX.Booking.Lib);
+})(this.BX.Booking.Lib = this.BX.Booking.Lib || {}, BX.Booking.Lib, BX, BX.Main, BX.Main, BX.UI.DragAndDrop, BX.Booking.Const, BX.Booking.Lib, BX.Booking.Lib, BX.Booking.Component, BX.Booking.Lib, BX.Booking.Lib, BX.Booking.Lib, BX.Booking.Feature, BX.Booking.Feature, BX.Booking.Lib);
 //# sourceMappingURL=drag.bundle.js.map

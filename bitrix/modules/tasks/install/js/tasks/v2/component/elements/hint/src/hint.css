@@ -3,6 +3,7 @@
 	font-size: var(--ui-font-size-lg);
 }
 
+
 .tasks-hint-popup .popup-window-close-icon:after {
 	width: 18px;
 	height: 18px;

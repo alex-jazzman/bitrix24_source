@@ -20,7 +20,7 @@ $arActivityDescription = (new ActivityDescription(
 ))
 	->setClass('BookingAiCallResultActivity')
 	->setExcluded(!Loader::includeModule('booking'))
-	->setColorIndex(ActivityColorIndex::GREEN->value)
+	->setColorIndex(ActivityColorIndex::BLUE->value)
 	->setGroups([ActivityGroup::BOOKING->value])
 	->setExcluded(
 		!(
@@ -30,3 +30,9 @@ $arActivityDescription = (new ActivityDescription(
 	)
 	->toArray()
 ;
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

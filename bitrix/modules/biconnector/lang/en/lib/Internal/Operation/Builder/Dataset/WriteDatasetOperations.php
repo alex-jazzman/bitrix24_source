@@ -1,0 +1,2 @@
+<?php
+$MESS['BICONNECTOR_BUILDER_DATASET_TABLE_UNAVAILABLE'] = 'Table #TABLE_NAME# is unavailable in BI.';

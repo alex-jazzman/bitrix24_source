@@ -2,7 +2,7 @@ import type { PopupOptions } from 'main.popup';
 import { BIcon as Icon, Set as IconSet } from 'ui.icon-set.api.vue';
 import 'ui.icon-set.main';
 import 'ui.icon-set.actions';
-import { mainPageService } from 'booking.provider.service.main-page-service';
+import { mainPageFeature } from 'booking.feature.main-page';
 import { Popup } from 'booking.component.popup';
 import { Button, ButtonColor, ButtonSize } from 'booking.component.button';
 import './promo-banner.css';
@@ -116,7 +116,7 @@ export const PromoBanner = {
 		{
 			this.btnClocking = true;
 
-			await mainPageService.activateDemo();
+			await mainPageFeature.activateDemo();
 
 			this.$emit('setShown');
 

@@ -15,13 +15,25 @@ import {VoteMessageData} from "../../../src/dialog/message/vote/types/vote";
 import {CheckInMessageData} from "../../../src/dialog/message/check-in/types/check-in-configuration";
 import {CallMessageData} from "../../../src/dialog/message/call/types/call-configuration";
 import {MessageVideoNote} from "./element/video-note";
-import {StickerState} from "../../../../../model/sticker-pack/src/types";
+import {StickerState, StickerType} from "../../../../../model/sticker-pack/src/types";
 import {
 	AudioBlockElementType,
 	DialogWidgetBlockItem,
 	DialogWidgetBlockItemBlockType,
 	FileBlockElementType
 } from "../../../../../model/messages/src/types/block";
+
+declare type MessageSticker = {
+	id: string,
+	type: StickerType,
+	url: string | null,
+	// the still frame of an animated sticker, absent for an image one
+	previewUrl: string | null,
+	previewParams: {
+		height: number,
+		width: number,
+	},
+}
 
 declare type MessageRichLink = {
 	description: string,
@@ -231,7 +243,8 @@ export type AiBizprocDialogWidgetItem = BaseDialogWidgetItem & {
 }
 
 export type StickerDialogWidgetItem = BaseDialogWidgetItem & {
-	sticker: StickerState,
+	// null when the build draws the sticker as a message text instead
+	sticker: MessageSticker | null,
 }
 
 export type BlockDialogWidgetItem = BaseDialogWidgetItem & {

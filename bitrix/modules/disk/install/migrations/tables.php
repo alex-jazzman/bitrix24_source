@@ -1226,6 +1226,31 @@ $migration->table('b_disk_board_creation_backfill')->query(
 	},
 );
 
+$migration->table('b_disk_thumbnail_queue')->create(
+	function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+		$columns = $table->addColumn();
+		$columns->int('ID')->notNull()->autoincrement();
+		$columns->int('FILE_ID')->notNull();
+		$columns->int('OBJECT_ID')->notNull();
+		$columns->varchar('KIND', 16)->notNull();
+		$columns->tinyInt('PRIORITY')->notNull();
+		$columns->tinyInt('STATUS')->notNull();
+		$columns->tinyInt('ATTEMPTS')->notNull()->default('0');
+		$columns->datetime('NOT_BEFORE')->notNull();
+		$columns->datetime('SENT_AT');
+		$columns->int('ERROR_CODE');
+		$columns->datetime('CREATED_AT')->notNull();
+		$columns->datetime('UPDATED_AT')->notNull();
+		$table->addPrimaryKey('ID');
+		$table->addUniqueIndex('UX_DISK_THUMBNAIL_QUEUE_FILE', ['FILE_ID']);
+		$table->addIndex('IX_DISK_THUMBNAIL_QUEUE_PICK', ['STATUS', 'KIND', 'PRIORITY', 'NOT_BEFORE', 'ID']);
+		$table->addIndex('IX_DISK_THUMBNAIL_QUEUE_DUE', ['STATUS', 'NOT_BEFORE']);
+		$table->addIndex('IX_DISK_THUMBNAIL_QUEUE_SENT', ['STATUS', 'SENT_AT', 'KIND']);
+		$table->addIndex('IX_DISK_THUMBNAIL_QUEUE_OBJ', ['OBJECT_ID', 'STATUS']);
+		$table->addIndex('IX_DISK_THUMBNAIL_QUEUE_UPD', ['STATUS', 'UPDATED_AT']);
+	},
+);
+
 $migration->table('b_disk_favorite_object')->create(
 	function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
 		$columns = $table->addColumn();

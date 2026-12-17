@@ -503,6 +503,7 @@ jn.define('layout/ui/kanban', (require, exports, module) => {
 		{
 			return new StatefulList({
 				testId: 'KANBAN_STAGE',
+				bannerSlot: this.props.bannerSlot,
 				actions: this.actions,
 				actionParams: this.getPreparedActionParams(),
 				itemsLoadLimit: this.props.itemsLoadLimit,

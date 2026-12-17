@@ -142,6 +142,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		aiFileTranscriptionAvailable: 'aiFileTranscriptionAvailable',
 		isTasksRecentListAvailable: 'isTasksRecentListAvailable',
 		aiAssistantMcpSelectorAvailable: 'aiAssistantMcpSelectorAvailable',
+		aiAssistantMcpMultiSelectAvailable: 'aiAssistantMcpMultiSelectAvailable',
 		isAiAssistantMcpSelectionRestoreAvailable: 'isAiAssistantMcpSelectionRestoreAvailable',
 		videoNoteTranscriptionAvailable: 'videoNoteTranscriptionAvailable',
 		chatSharedLinkAvailable: 'chatSharingLinkAvailable',
@@ -193,12 +194,16 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		messageSearchAvailable: 'messageSearchAvailable',
 		isForwardMultipleRecipientsAvailable: 'isForwardMultipleRecipientsAvailable',
 		isChatThreadsAvailable: 'isChatThreadsAvailable',
+		animatedStickersAvailable: 'animatedStickersAvailable',
+		stickerPreviewWebpSupported: 'stickerPreviewWebpSupported',
 		isFolderMuteAvailable: 'isFolderMuteAvailable',
 		isCheckInAvailable: 'isCheckInAvailable',
 		isFolderScopedPinsAvailable: 'isFolderScopedPinsAvailable',
 		isPersonalPinAvailable: 'isPersonalPinAvailable',
 		isVideoNoteDownloadAvailable: 'isVideoNoteDownloadAvailable',
+		isCopilotDictationAvailable: 'isCopilotDictationAvailable',
 		isQuickActionsAvailable: 'isQuickActionsAvailable',
+		isQuickActionsBarAvailable: 'isQuickActionsBarAvailable',
 		isReadAllButtonAvailable: 'isReadAllButtonAvailable'
 	};
 	const FeatureManager = {

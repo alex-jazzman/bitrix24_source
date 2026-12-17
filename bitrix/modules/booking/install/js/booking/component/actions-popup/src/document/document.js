@@ -3,7 +3,7 @@ import 'ui.icon-set.main';
 
 import { Button, ButtonSize, ButtonColor, ButtonIcon } from 'booking.component.button';
 import { Loader } from 'booking.component.loader';
-import { bookingActionsService } from 'booking.provider.service.booking-actions-service';
+import { bookingActionsFeature } from 'booking.feature.booking-actions';
 
 import './document.css';
 
@@ -56,7 +56,7 @@ export const Document = {
 	},
 	async mounted()
 	{
-		await bookingActionsService.getDocData();
+		await bookingActionsFeature.getDocData();
 
 		this.isLoading = false;
 	},

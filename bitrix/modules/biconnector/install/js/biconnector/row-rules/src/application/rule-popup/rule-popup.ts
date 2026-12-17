@@ -1,4 +1,5 @@
 import { Loc, Tag, Text } from 'main.core';
+import { PopupManager } from 'main.popup';
 import { LiveAnnouncer } from 'ui.a11y';
 import { AlertDesign } from 'ui.system.alert';
 import { Alert } from 'ui.system.alert.vue';
@@ -14,13 +15,13 @@ import { confirmDialog } from '../../lib/confirm/confirm';
 import { closeFailure, notifyFailure } from '../../lib/notify-failure/notify-failure';
 import { useCatalogStore } from '../../model/catalog/catalog';
 import { useRuleDraftStore } from '../../model/rule-draft/rule-draft';
-import type { DraftErrorField, Rule, RuleOperator, RuleValue } from '../../model/rule/types';
+import type { DraftErrorField, Rule, RuleValue } from '../../model/rule/types';
 
 import './rule-popup.css';
 
 export type RowRulePopupParams = {
 	id?: number,
-	// A new rule of this table: the table is chosen already and cannot be changed.
+	// The rule is made or edited from this table: the table is chosen already and cannot be changed.
 	tableCode?: string,
 	// A new rule with the definition of this rule: "Create a copy" of a rule that is only shown.
 	copyOf?: number,
@@ -45,8 +46,8 @@ type SaveOutcome = {
 
 const DIALOG_WIDTH = 560;
 const ERROR_SELECTOR = '.biconnector-row-rules-form__error, .biconnector-row-rules-values__error';
-const INITIAL_FOCUS_SELECTOR = '[data-testid="biconnector-row-rules-form-table"] .ui-tag-selector-add-button-caption';
-const FIELD_FOCUS_SELECTOR = '[data-testid="biconnector-row-rules-form-field"] .ui-tag-selector-add-button-caption';
+const INITIAL_FOCUS_SELECTOR = '[data-testid="biconnector-row-rules-form-table"] .ui-system-input-value';
+const FIELD_FOCUS_SELECTOR = '[data-testid="biconnector-row-rules-form-field"] .ui-system-input-value';
 // The table and the column of a used rule are fixed: the input starts from the description.
 const USED_FOCUS_SELECTOR = '[data-testid="biconnector-row-rules-form-description"]';
 const COPY_FOCUS_SELECTOR = '[data-testid="biconnector-row-rules-form-copy"]';
@@ -108,7 +109,7 @@ const RulePopupContent: BitrixVueComponentProps = {
 	computed: {
 		isTableLocked(): boolean
 		{
-			return this.ruleId === null && this.tableCode !== '';
+			return this.tableCode !== '';
 		},
 		inUseText(): string
 		{
@@ -135,11 +136,13 @@ const RulePopupContent: BitrixVueComponentProps = {
 					await this.feature.openCopy(this.copyOf);
 				}
 
-				if (this.isTableLocked)
+				if (this.ruleId === null && this.copyOf === null && this.isTableLocked)
 				{
 					this.feature.selectTable(this.tableCode);
 					// The column selector is rendered for the table before the window shows and takes the focus.
 					await this.$nextTick();
+					// The table given beforehand is not a change of the user.
+					this.draft.takeBaseline();
 				}
 			}
 			catch (reason)
@@ -184,15 +187,6 @@ const RulePopupContent: BitrixVueComponentProps = {
 		selectField(code: string, descriptor: Record<string, unknown> | null): void
 		{
 			this.feature.selectField(code, descriptor);
-		},
-		selectOperator(operator: RuleOperator): void
-		{
-			this.draft.operator = operator;
-			this.clearError('operator');
-			if (this.draft.errors.values?.code === 'equal_many')
-			{
-				this.clearError('values');
-			}
 		},
 		changeValues(values: RuleValue[]): void
 		{
@@ -335,6 +329,7 @@ const RulePopupContent: BitrixVueComponentProps = {
 			<Alert
 				v-if="draft.isUsed"
 				:design="AlertDesign.tintedWarning"
+				class="biconnector-row-rules-popup__in-use"
 				data-testid="biconnector-row-rules-popup-in-use"
 			>
 				<span>{{ inUseText }}</span>
@@ -360,8 +355,8 @@ const RulePopupContent: BitrixVueComponentProps = {
 				@copy="copy"
 				@table="selectTable"
 				@field="selectField"
-				@operator="selectOperator"
 				@values="changeValues"
+				@typed="draft.setTypedValue($event)"
 				@description="changeDescription"
 				@save="save()"
 				@loading="$emit('formLoading')"
@@ -390,6 +385,7 @@ export class RowRulePopup
 	#dialog: Dialog | null = null;
 	#isClosed: boolean = false;
 	#pinia: Pinia | null = null;
+	#unsubscribeDraft: (() => void) | null = null;
 	// The toast with a retry of a failed save: it goes away with the window it would save from.
 	#retryFailure: number = 0;
 
@@ -442,7 +438,7 @@ export class RowRulePopup
 		this.#app = BitrixVue.createApp(RulePopupContent, {
 			ruleId,
 			copyOf,
-			tableCode: ruleId === null ? (this.#params.tableCode ?? '') : '',
+			tableCode: this.#params.tableCode ?? '',
 			outcome,
 			onReady: (): void => this.#show(),
 			onLoadFailed: (error: RuleError): void => this.#handleLoadFailed(error),
@@ -465,14 +461,13 @@ export class RowRulePopup
 			return;
 		}
 
-		const isNew = this.#params.id === undefined || this.#params.id === null;
 		// The width is read by the dialog, its options type does not list it.
 		const options = {
 			title: this.#getTitle(),
 			content: this.#contentNode,
 			width: DIALOG_WIDTH,
 			hasOverlay: true,
-			// The input is kept: a click outside does not throw it away.
+			// A click outside closes the window only while it has no input to lose: see #bindClickOutside.
 			closeByClickOutside: false,
 			closeByEsc: true,
 		};
@@ -484,12 +479,30 @@ export class RowRulePopup
 			// The form is inert while it loads: the focus waits on the window and goes to the form once it loads.
 			initialFocus: (): HTMLElement | null => (
 				this.#contentNode.querySelector('[aria-busy="true"]') === null
-					? this.#contentNode.querySelector(this.#getFocusSelector(isNew))
+					? this.#contentNode.querySelector(this.#getFocusSelector())
 					: null
 			),
 		});
 		this.#dialog.show();
+		this.#bindClickOutside();
 		this.#announceLoading();
+	}
+
+	// The input is kept: a click outside closes the window only while the rule is as it was loaded or saved.
+	#bindClickOutside(): void
+	{
+		const container = this.#contentNode.closest(DIALOG_SELECTOR);
+		const popup = container?.id ? PopupManager.getPopupById(container.id) : null;
+		if (!popup)
+		{
+			return;
+		}
+
+		const draft = useRuleDraftStore(this.#pinia);
+		popup.setAutoHide(!draft.isChanged);
+		this.#unsubscribeDraft = draft.$subscribe((): void => {
+			popup.setAutoHide(!draft.isChanged);
+		});
 	}
 
 	// The loader is drawn over an inert form, which a screen reader does not reach: the loading is told aloud.
@@ -541,8 +554,7 @@ export class RowRulePopup
 			return;
 		}
 
-		const isNew = this.#params.id === undefined || this.#params.id === null;
-		this.#contentNode.querySelector<HTMLElement>(this.#getFocusSelector(isNew))?.focus();
+		this.#contentNode.querySelector<HTMLElement>(this.#getFocusSelector())?.focus();
 	}
 
 	// Without its table and column a rule would be saved as something else: the toast offers to load them again.
@@ -584,7 +596,7 @@ export class RowRulePopup
 		}
 	}
 
-	#getFocusSelector(isNew: boolean): string
+	#getFocusSelector(): string
 	{
 		const draft = useRuleDraftStore(this.#pinia);
 		if (draft.isReadOnly)
@@ -597,7 +609,8 @@ export class RowRulePopup
 			return USED_FOCUS_SELECTOR;
 		}
 
-		return isNew && this.#params.tableCode ? FIELD_FOCUS_SELECTOR : INITIAL_FOCUS_SELECTOR;
+		// From its table the input starts from the column, the rule being new or edited.
+		return this.#params.tableCode ? FIELD_FOCUS_SELECTOR : INITIAL_FOCUS_SELECTOR;
 	}
 
 	// The window of the copy replaces this one; the copy is a new rule, so it is saved without a confirmation.
@@ -697,6 +710,8 @@ export class RowRulePopup
 		}
 
 		this.#isClosed = true;
+		this.#unsubscribeDraft?.();
+		this.#unsubscribeDraft = null;
 		closeFailure(this.#retryFailure);
 		this.#retryFailure = 0;
 		this.#app?.unmount();

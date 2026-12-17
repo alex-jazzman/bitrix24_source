@@ -280,6 +280,18 @@
 	margin-right: var(--im-message-base__offset_context-menu);
 }
 
+/*
+ * The reaction list under the bubble starts right at its bottom edge and lies over the quick reaction
+ * plate, so the plate stands on the bubble instead of hanging below it, and the sticky "..." stops above it
+ */
+.bx-im-message-base__wrap.--has-external-reactions .bx-im-reaction-selector__container {
+	bottom: 0;
+}
+
+.bx-im-message-base__wrap.--has-external-reactions .bx-im-message-context-menu__container {
+	padding-bottom: 28px;
+}
+
 /* bottom container */
 .bx-im-message-base__bottom {
 	display: flex;

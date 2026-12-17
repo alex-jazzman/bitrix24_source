@@ -22,4 +22,3 @@ $MESS["CRM_LEAD_BATCH_CONVERSION_COMPLETED"] = "Конвертация лидо�
 $MESS["CRM_LEAD_BATCH_CONVERSION_COUNT_SUCCEEDED"] = "Успешно сконвертировано: #number_leads#.";
 $MESS["CRM_LEAD_BATCH_CONVERSION_COUNT_FAILED"] = "Не удалось сконвертировать: #number_leads#.";
 $MESS["CRM_LEAD_BATCH_CONVERSION_NO_NAME"] = "Без имени";
-?>

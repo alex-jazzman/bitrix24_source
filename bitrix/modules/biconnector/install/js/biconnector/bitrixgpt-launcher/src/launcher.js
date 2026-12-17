@@ -25,6 +25,7 @@ type LauncherOptions = {
 	panelNode: HTMLElement,
 	initiallyOpen?: boolean,
 	bitrixGptName?: string,
+	isAgentRenamed?: boolean,
 	createPanel?: () => AiChatPanel,
 };
 
@@ -40,6 +41,7 @@ export class BitrixGptLauncher
 	#chatRenderObserver: ?MutationObserver = null;
 	#mountPromise: ?Promise<void> = null;
 	#bitrixGptName: string = '';
+	#isAgentRenamed: boolean;
 	#createPanel: ?() => AiChatPanel = null;
 	#pendingDialogId: ?string = null;
 	#stubNode: ?HTMLElement = null;
@@ -66,6 +68,7 @@ export class BitrixGptLauncher
 
 		this.#panelNode = options.panelNode;
 		this.#bitrixGptName = Type.isStringFilled(options.bitrixGptName) ? options.bitrixGptName : '';
+		this.#isAgentRenamed = options.isAgentRenamed === true;
 		this.#createPanel = Type.isFunction(options.createPanel) ? options.createPanel : null;
 
 		this.#initResizeHandle();
@@ -248,12 +251,20 @@ export class BitrixGptLauncher
 	{
 		if (Type.isStringFilled(this.#bitrixGptName))
 		{
-			return Loc.getMessage('BICONNECTOR_BITRIXGPT_LAUNCHER_PANEL_ARIA', {
-				'#BITRIXGPT_NAME#': this.#bitrixGptName,
-			});
+			return this.#getNamedMessage(
+				'BICONNECTOR_BITRIXGPT_LAUNCHER_PANEL_ARIA',
+				'BICONNECTOR_BITRIXGPT_LAUNCHER_AGENT_PANEL_ARIA',
+			);
 		}
 
 		return Loc.getMessage('BICONNECTOR_BITRIXGPT_LAUNCHER_PANEL_DEFAULT_ARIA');
+	}
+
+	#getNamedMessage(legacyKey: string, renamedKey: string): string
+	{
+		const key = this.#isAgentRenamed && Loc.hasMessage(renamedKey) ? renamedKey : legacyKey;
+
+		return Loc.getMessage(key, { '#BITRIXGPT_NAME#': this.#bitrixGptName });
 	}
 
 	#syncAccessibilityState(): void
@@ -476,7 +487,10 @@ export class BitrixGptLauncher
 				console.error('BitrixGptLauncher: failed to mount widget', error);
 				this.#collapse({ skipSync: true });
 				UI.Notification.Center.notify({
-					content: Loc.getMessage('BICONNECTOR_BITRIXGPT_LAUNCHER_MOUNT_ERROR', { '#BITRIXGPT_NAME#': this.#bitrixGptName }),
+					content: this.#getNamedMessage(
+						'BICONNECTOR_BITRIXGPT_LAUNCHER_MOUNT_ERROR',
+						'BICONNECTOR_BITRIXGPT_LAUNCHER_AGENT_MOUNT_ERROR',
+					),
 				});
 			});
 	}
@@ -605,9 +619,10 @@ export class BitrixGptLauncher
 	{
 		if (Type.isStringFilled(this.#bitrixGptName))
 		{
-			return Loc.getMessage('BICONNECTOR_BITRIXGPT_LAUNCHER_RESIZE_ARIA', {
-				'#BITRIXGPT_NAME#': this.#bitrixGptName,
-			});
+			return this.#getNamedMessage(
+				'BICONNECTOR_BITRIXGPT_LAUNCHER_RESIZE_ARIA',
+				'BICONNECTOR_BITRIXGPT_LAUNCHER_AGENT_RESIZE_ARIA',
+			);
 		}
 
 		return Loc.getMessage('BICONNECTOR_BITRIXGPT_LAUNCHER_RESIZE_DEFAULT_ARIA');

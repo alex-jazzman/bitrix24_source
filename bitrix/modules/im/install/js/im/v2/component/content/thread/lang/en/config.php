@@ -2,7 +2,7 @@
 $MESS['IM_CONTENT_THREAD_BACK_TO_LIST'] = 'Back';
 $MESS['IM_CONTENT_THREAD_CLOSE'] = 'Close';
 $MESS['IM_CONTENT_THREAD_CLOSED_ANNOUNCEMENT'] = 'Thread closed';
-$MESS['IM_CONTENT_THREAD_DISABLED_PANEL_HINT'] = 'Threads are disabled in this chat. You can no longer reply.';
+$MESS['IM_CONTENT_THREAD_DISABLED_PANEL_HINT'] = 'Threads are disabled in this chat. You cannot reply to any thread here.';
 $MESS['IM_CONTENT_THREAD_FOLLOW_CHIP_FOLLOWING'] = 'Following';
 $MESS['IM_CONTENT_THREAD_FOLLOW_CHIP_NOT_FOLLOWING'] = 'Not following';
 $MESS['IM_CONTENT_THREAD_FOLLOW_TOGGLE_TEXT'] = 'Follow';
@@ -16,5 +16,5 @@ $MESS['IM_CONTENT_THREAD_MENU'] = 'Open thread menu';
 $MESS['IM_CONTENT_THREAD_PARTICIPANTS'] = 'Thread followers';
 $MESS['IM_CONTENT_THREAD_PARTICIPANTS_COUNT'] = 'Thread followers: #COUNT#';
 $MESS['IM_CONTENT_THREAD_SUBSCRIBE_PANEL_BUTTON'] = 'Join';
-$MESS['IM_CONTENT_THREAD_SUBSCRIBE_PANEL_HINT'] = 'Join the discussion to reply in this thread.';
-$MESS['IM_CONTENT_THREAD_SUBSCRIBE_PANEL_HINT_READ_ONLY'] = 'Insufficient permissions to reply in this thread.';
+$MESS['IM_CONTENT_THREAD_SUBSCRIBE_PANEL_HINT'] = 'Join the discussion to reply to this thread.';
+$MESS['IM_CONTENT_THREAD_SUBSCRIBE_PANEL_HINT_READ_ONLY'] = 'Insufficient permissions to reply to this thread.';

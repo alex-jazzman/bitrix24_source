@@ -6,6 +6,6 @@ return [
 		'bbcode/model',
 		'bbcode/encoder',
 		'bbcode/ast-processor',
-		'linkify',
+		'link-parser',
 	],
 ];

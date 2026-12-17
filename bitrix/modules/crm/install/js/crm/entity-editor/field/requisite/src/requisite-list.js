@@ -130,7 +130,7 @@ export class RequisiteList extends EventEmitter
 		this._items.push(item);
 		if (!item.isAddressOnly())
 		{
-			this.setSelected(this._items.indexOf(item));
+			this.setSelected(this.getList().indexOf(item));
 		}
 		else
 		{

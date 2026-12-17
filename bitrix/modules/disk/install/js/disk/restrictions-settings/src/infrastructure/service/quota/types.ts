@@ -111,4 +111,5 @@ export type QuotaAssignFailureDto = {
 export type QuotaAssignBatchResponseDto = {
 	assigned: number[],
 	failed: QuotaAssignFailureDto[],
+	changedCount?: number,
 };

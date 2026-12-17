@@ -1,4 +1,4 @@
-import { Type, Event, Runtime, Reflection } from 'main.core';
+import { Type, Event, Runtime, Page } from 'main.core';
 import { BaseEvent } from 'main.core.events';
 import type { Player } from './player';
 
@@ -45,9 +45,10 @@ export class PlayerManager
 				this.#handleScroll();
 			}, 50);
 
+			const rootWindow = Page.getRootWindow();
 			/** @type {BX.SidePanel.Manager} */
-			const sliderManager = Reflection.getClass('top.BX.SidePanel.Instance');
-			if (window !== window.top && sliderManager !== null)
+			const sliderManager = rootWindow.BX?.SidePanel?.Instance ?? null;
+			if (rootWindow !== window && sliderManager !== null)
 			{
 				// When players are inside an iframe
 				const currentSlider = sliderManager.getSliderByWindow(window);

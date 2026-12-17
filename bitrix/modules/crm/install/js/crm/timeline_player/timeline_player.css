@@ -16,16 +16,16 @@
 	box-sizing: border-box;
 	max-width: 100%;
 	height: 32px;
-	border: 1px solid #DBE1E6;
+	border: 1px solid var(--ui-color-raw-border-dee, #DBE1E6);
 	border-radius: 15px;
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 }
 
 .vjs-text-track-display { display: none !important; }
 
 .video-js.vjs-timeline_player-skin .vjs-control-bar {
 	display: block;
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 }
 
 .video-js.vjs-timeline_player-skin .vjs-control-bar .vjs-mouse-display:after{
@@ -56,9 +56,9 @@
 	box-sizing: border-box;
 	width: 22px;
 	height: 22px;
-	border: 1px solid #ABCBF3;
+	border: 1px solid var(--ui-color-raw-border-acf, #ABCBF3);
 	border-radius: 50%;
-	color: #468ee5;
+	color: var(--ui-color-raw-text-48e, #468ee5);
 	transition: 220ms border ease;
 }
 .video-js.vjs-timeline_player-skin .vjs-icon-pause:hover,
@@ -66,7 +66,7 @@
 .video-js.vjs-timeline_player-skin .vjs-play-control.vjs-button:hover,
 .video-js.vjs-timeline_player-skin .vjs-play-control.vjs-playing:hover,
 .video-js.vjs-timeline_player-skin .vjs-play-control.vjs-paused:hover{
-	border-color: #468EE5;
+	border-color: var(--ui-color-raw-border-48e, #468EE5);
 }
 
 .video-js.vjs-timeline_player-skin .vjs-icon-pause:before,
@@ -109,7 +109,7 @@
 	line-height: 30px;
 }
 
-.video-js.vjs-timeline_player-skin .vjs-remaining-time-display { color: #979da4; }
+.video-js.vjs-timeline_player-skin .vjs-remaining-time-display { color: var(--ui-color-raw-text-99a, #979da4); }
 
 .video-js.vjs-timeline_player-skin .vjs-remaining-time .vjs-control-text { display: none; }
 
@@ -123,7 +123,7 @@
 
 .video-js.vjs-timeline_player-skin .vjs-play-progress {
 	height: 100%;
-	background: #468ee5 url(progress-mask.svg) left center repeat-x;
+	background: var(--ui-color-raw-bg-48e, #468ee5) url(progress-mask.svg) left center repeat-x;
 	background-size: auto 30px;
 }
 
@@ -138,7 +138,7 @@
 .video-js.vjs-timeline_player-skin .vjs-progress-control .vjs-progress-holder,
 .video-js.vjs-timeline_player-skin .vjs-progress-control:hover .vjs-progress-holder { height: 100%; }
 
-.video-js.vjs-timeline_player-skin .vjs-slider { background: #d2d5d9 url(progress-mask.svg) left center repeat-x; }
+.video-js.vjs-timeline_player-skin .vjs-slider { background: var(--ui-color-raw-bg-ddd, #d2d5d9) url(progress-mask.svg) left center repeat-x; }
 
 .video-js.vjs-timeline_player-skin .vjs-progress-holder .vjs-load-progress { display: none; }
 

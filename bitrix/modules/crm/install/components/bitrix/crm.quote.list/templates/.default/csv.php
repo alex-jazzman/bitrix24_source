@@ -10,6 +10,21 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true) die();
  * @global CDatabase $DB
  */
 
+use Bitrix\Crm\Export;
+
+$exportMetadata = Export\ListCellMetadata::forLegacy(CCrmOwnerType::Quote);
+$exportCsvCell = static function (
+	$value,
+	string $fieldName = '',
+	?Export\FormattedMoneyContext $money = null,
+) use ($exportMetadata): string {
+	return str_replace(
+		'"',
+		'""',
+		Export\CellPolicy::protectCsvCell((string)$value, $exportMetadata->getKind($fieldName), $money),
+	);
+};
+
 $isStExport = (isset($arResult['STEXPORT_MODE']) && $arResult['STEXPORT_MODE'] === 'Y');
 $isStExportFirstPage = (isset($arResult['STEXPORT_IS_FIRST_PAGE']) && $arResult['STEXPORT_IS_FIRST_PAGE'] === 'Y');
 
@@ -51,20 +66,20 @@ else
 			// Special logic for PRODUCT_ROWS and ENTITIES_LINKS headers: expand product in 3 columns
 			if ($headerID === 'PRODUCT_ID')
 			{
-				echo '"', GetMessage('CRM_COLUMN_PRODUCT_NAME'), '";';
-				echo '"', GetMessage('CRM_COLUMN_PRODUCT_PRICE'), '";';
-				echo '"', GetMessage('CRM_COLUMN_PRODUCT_QUANTITY'), '";';
+				echo '"', $exportCsvCell(GetMessage('CRM_COLUMN_PRODUCT_NAME')), '";';
+				echo '"', $exportCsvCell(GetMessage('CRM_COLUMN_PRODUCT_PRICE')), '";';
+				echo '"', $exportCsvCell(GetMessage('CRM_COLUMN_PRODUCT_QUANTITY')), '";';
 			}
 			elseif ($headerID === 'ENTITIES_LINKS')
 			{
-				echo '"', GetMessage('CRM_COLUMN_LEAD_ID'), '";';
-				echo '"', GetMessage('CRM_COLUMN_DEAL_ID'), '";';
-				echo '"', GetMessage('CRM_COLUMN_COMPANY_ID'), '";';
-				echo '"', GetMessage('CRM_COLUMN_CONTACT_ID'), '";';
+				echo '"', $exportCsvCell(GetMessage('CRM_COLUMN_LEAD_ID')), '";';
+				echo '"', $exportCsvCell(GetMessage('CRM_COLUMN_DEAL_ID')), '";';
+				echo '"', $exportCsvCell(GetMessage('CRM_COLUMN_COMPANY_ID')), '";';
+				echo '"', $exportCsvCell(GetMessage('CRM_COLUMN_CONTACT_ID')), '";';
 			}
 			else
 			{
-				echo '"', str_replace('"', '""', $arHead['name']), '";';
+				echo '"', $exportCsvCell($arHead['name']), '";';
 			}
 		}
 		echo "\n";
@@ -73,6 +88,7 @@ else
 	// Display data
 	foreach ($arResult['QUOTE'] as $i => &$arQuote)
 	{
+		$moneyContexts = $exportMetadata->getMoneyContexts($arQuote, $arResult['SELECTED_HEADERS']);
 		// Serialize each product row as quote with single product
 		$productRows = $showProductRows && isset($arQuote['PRODUCT_ROWS']) ? $arQuote['PRODUCT_ROWS'] : array();
 		if(count($productRows) == 0)
@@ -96,19 +112,29 @@ else
 				if ($headerID === 'PRODUCT_ID')
 				{
 					// Special logic for PRODUCT_ROWS: expand product in 3 columns
-					echo '"', isset($productRow['PRODUCT_NAME']) ? str_replace('"', '""', $productRow['PRODUCT_NAME']) : '', '";';
-					echo '"', CCrmProductRow::GetPrice($productRow, ''), '";';
-					echo '"', CCrmProductRow::GetQuantity($productRow, ''), '";';
+					echo '"',
+						isset($productRow['PRODUCT_NAME']) ? $exportCsvCell($productRow['PRODUCT_NAME']) : '',
+						'";';
+					echo '"', $exportCsvCell(CCrmProductRow::GetPrice($productRow, ''), 'PRODUCT_PRICE'), '";';
+					echo '"', $exportCsvCell(CCrmProductRow::GetQuantity($productRow, ''), 'PRODUCT_QUANTITY'), '";';
 
 					continue;
 				}
 				if ($headerID === 'ENTITIES_LINKS')
 				{
 					// Special logic for ENTITIES_LINKS: expand in 3 columns
-					echo ($arQuote['LEAD_TITLE'] != '') ? '"'.str_replace('"', '""', htmlspecialcharsback($arQuote['LEAD_TITLE'])).'";' : ';';
-					echo ($arQuote['DEAL_TITLE'] != '') ? '"'.str_replace('"', '""', htmlspecialcharsback($arQuote['DEAL_TITLE'])).'";' : ';';
-					echo ($arQuote['COMPANY_TITLE'] != '') ? '"'.str_replace('"', '""', htmlspecialcharsback($arQuote['COMPANY_TITLE'])).'";' : ';';
-					echo ($arQuote['CONTACT_FORMATTED_NAME'] != '') ? '"'.str_replace('"', '""', htmlspecialcharsback($arQuote['CONTACT_FORMATTED_NAME'])).'";' : ';';
+					echo ($arQuote['LEAD_TITLE'] != '') ? '"' . $exportCsvCell(
+						htmlspecialcharsback($arQuote['LEAD_TITLE']),
+					) . '";' : ';';
+					echo ($arQuote['DEAL_TITLE'] != '') ? '"' . $exportCsvCell(
+						htmlspecialcharsback($arQuote['DEAL_TITLE']),
+					) . '";' : ';';
+					echo ($arQuote['COMPANY_TITLE'] != '') ? '"' . $exportCsvCell(
+						htmlspecialcharsback($arQuote['COMPANY_TITLE']),
+					) . '";' : ';';
+					echo ($arQuote['CONTACT_FORMATTED_NAME'] != '') ? '"' . $exportCsvCell(
+						htmlspecialcharsback($arQuote['CONTACT_FORMATTED_NAME']),
+					) . '";' : ';';
 
 					continue;
 				}
@@ -117,11 +143,17 @@ else
 					// Special logic for OPPORTUNITY: replace it by product row sum if it specified
 					if(isset($productRow['ID']) && intval($productRow['ID']) > 0)
 					{
-						echo '"', round(CCrmProductRow::GetPrice($productRow) * CCrmProductRow::GetQuantity($productRow), 2), '";';
+						echo '"', $exportCsvCell(
+							round(CCrmProductRow::GetPrice($productRow) * CCrmProductRow::GetQuantity($productRow), 2),
+							'OPPORTUNITY',
+						), '";';
 					}
 					else
 					{
-						echo '"', isset($arQuote['OPPORTUNITY']) ? strval($arQuote['OPPORTUNITY']) : '', '";';
+						echo '"', $exportCsvCell(
+							isset($arQuote['OPPORTUNITY']) ? strval($arQuote['OPPORTUNITY']) : '',
+							'OPPORTUNITY',
+						), '";';
 					}
 
 					continue;
@@ -216,7 +248,11 @@ else
 
 				if(isset($quoteData[$headerID]))
 				{
-					echo '"', str_replace('"', '""', htmlspecialcharsback($quoteData[$headerID])), '";';
+					echo '"', $exportCsvCell(
+						htmlspecialcharsback($quoteData[$headerID]),
+						$headerID,
+						$moneyContexts[$headerID] ?? null,
+					), '";';
 				}
 			}
 			echo "\n";

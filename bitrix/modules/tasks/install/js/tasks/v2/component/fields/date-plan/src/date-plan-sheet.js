@@ -1,6 +1,7 @@
 import { Dom, Event, Runtime, Text, Type } from 'main.core';
 
 import { DatePicker, DatePickerEvent } from 'ui.date-picker';
+import { FocusNavigator, InteractivityChecker } from 'ui.a11y';
 import { Notifier } from 'ui.notification-manager';
 import { Button as UiButton, ButtonColor, ButtonSize } from 'ui.vue3.components.button';
 import { HeadlineMd, TextSm } from 'ui.system.typography.vue';
@@ -64,6 +65,10 @@ export const DatePlanSheet = {
 			type: Object,
 			required: true,
 		},
+		resolveOpener: {
+			type: Function,
+			default: null,
+		},
 	},
 	emits: ['close'],
 	setup(): { task: TaskModel }
@@ -75,6 +80,7 @@ export const DatePlanSheet = {
 			ButtonColor,
 			wasEmpty: false,
 			pickerPopupId: `tasks-date-plan-picker-${Text.getRandom()}`,
+			durationErrorId: `tasks-date-plan-duration-error-${Text.getRandom()}`,
 		};
 	},
 	data(): Object
@@ -267,6 +273,9 @@ export const DatePlanSheet = {
 	},
 	created(): void
 	{
+		this.opener = FocusNavigator.getActiveElement();
+		this.sheetDialog = null;
+		this.shouldRestoreOpener = null;
 		this.wasEmpty = !this.wasFilled;
 		this.updateDuration(this.task.startPlanTs, this.task.endPlanTs);
 		this.startDatePlanAfter = this.task.startDatePlanAfter;
@@ -284,9 +293,45 @@ export const DatePlanSheet = {
 	},
 	beforeUnmount(): void
 	{
+		this.captureRestoreEligibility();
 		Event.unbind(window, 'keyup', this.handleWindowKeyUp, true);
 	},
+	unmounted(): void
+	{
+		const opener = this.opener?.isConnected ? this.opener : this.resolveOpener?.();
+		const active = FocusNavigator.getActiveElement();
+		const activeDialog = active?.closest('[role="dialog"], [aria-modal="true"]');
+		const openerDialog = opener?.closest('[role="dialog"], [aria-modal="true"]');
+		if (
+			this.shouldRestoreOpener
+			&& opener?.isConnected
+			&& !InteractivityChecker.isDisabled(opener)
+			&& (!activeDialog || activeDialog === openerDialog || activeDialog === this.sheetDialog)
+		)
+		{
+			// Native focus reveals opacity-hidden hover buttons through their focus-visible style.
+			FocusNavigator.restoreFocus(opener, { preventScroll: true });
+		}
+	},
 	methods: {
+		captureRestoreEligibility(): void
+		{
+			if (this.shouldRestoreOpener === null)
+			{
+				this.sheetDialog = this.$refs.sheet?.closest('[role="dialog"], [aria-modal="true"]');
+				this.shouldRestoreOpener = FocusNavigator.isFocusLost()
+					|| this.$refs.sheet?.contains(FocusNavigator.getActiveElement())
+				;
+			}
+		},
+		handleDurationFocus(): void
+		{
+			this.isEndDuration = !this.startTs;
+		},
+		handleDurationBlur(): void
+		{
+			this.isEndDuration = false;
+		},
 		triggerEl(ref: string): ?HTMLElement
 		{
 			return this.$refs[ref]?.$el;
@@ -483,6 +528,7 @@ export const DatePlanSheet = {
 		{
 			this.startTs = startPlanTs;
 			this.endTs = endPlanTs;
+
 			if (this.maxDurationReached)
 			{
 				return;
@@ -534,6 +580,7 @@ export const DatePlanSheet = {
 		},
 		close(): void
 		{
+			this.captureRestoreEligibility();
 			if (this.isTemplate)
 			{
 				this.handleTemplateUpdate();
@@ -636,6 +683,11 @@ export const DatePlanSheet = {
 		},
 		showError(error): void
 		{
+			if (!error?.message)
+			{
+				return;
+			}
+
 			Notifier.notifyViaBrowserProvider({
 				id: 'tasks-date-plan-update-error',
 				text: error?.message,
@@ -648,7 +700,7 @@ export const DatePlanSheet = {
 			:ariaLabel="loc('TASKS_V2_DATE_PLAN_TITLE_SHEET')"
 			@close="close"
 		>
-			<div class="tasks-field-date-plan-sheet" data-testid="tasks-date-plan-sheet">
+			<div ref="sheet" class="tasks-field-date-plan-sheet" data-testid="tasks-date-plan-sheet">
 				<div class="tasks-field-date-plan-header">
 					<HeadlineMd>{{ loc('TASKS_V2_DATE_PLAN_TITLE_SHEET') }}</HeadlineMd>
 					<button
@@ -714,18 +766,34 @@ export const DatePlanSheet = {
 							@click="handleDateClick($event, { isEnd: true })"
 							@keydown="handleKeydown($event, 'end')"
 						/>
-						<Duration
-							v-model="duration"
-							:matchesWorkTime
-							:label="loc('TASKS_V2_DATE_PLAN_DURATION')"
-							:unitAriaLabel="loc('TASKS_V2_DATE_PLAN_DURATION_UNIT_ARIA_LABEL')"
-							data-testid="tasks-date-plan-duration"
-							:design="inputDesign"
-							:error="maxDurationReached ? ' ' : null"
-							:maxValue="Infinity"
-							@focus="isEndDuration = !startTs"
-							@blur="isEndDuration = false"
-						/>
+						<div
+							class="tasks-field-date-plan-duration-group"
+							role="group"
+							:aria-label="loc('TASKS_V2_DATE_PLAN_DURATION')"
+							:aria-describedby="durationErrorId"
+						>
+							<Duration
+								v-model="duration"
+								:matchesWorkTime
+								:label="loc('TASKS_V2_DATE_PLAN_DURATION')"
+								:unitAriaLabel="loc('TASKS_V2_DATE_PLAN_DURATION_UNIT_ARIA_LABEL')"
+								data-testid="tasks-date-plan-duration"
+								:design="inputDesign"
+								:error="maxDurationReached ? ' ' : null"
+								:maxValue="Infinity"
+								@focus="handleDurationFocus"
+								@blur="handleDurationBlur"
+							/>
+							<TextSm
+								:id="durationErrorId"
+								class="tasks-field-date-plan-duration-error"
+								tag="div"
+								role="alert"
+								aria-atomic="true"
+							>
+								{{ maxDurationReached ? loc('TASKS_V2_DATE_PLAN_DURATION_ERROR') : '' }}
+							</TextSm>
+						</div>
 					</template>
 				</div>
 				<div class="tasks-field-date-plan-switchers">

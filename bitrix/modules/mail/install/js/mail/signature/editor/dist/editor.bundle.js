@@ -1279,8 +1279,8 @@ this.BX.Mail.Signature = this.BX.Mail.Signature || {};
 			this.#context = context;
 			this.#button = new ui_buttons.Button({
 				text: main_core.Loc.getMessage('MAIL_SIGNATURE_MACRO_ADD') ?? '',
-				color: ui_buttons.ButtonColor.LIGHT_BORDER,
-				noCaps: true,
+				useAirDesign: true,
+				style: ui_buttons.AirButtonStyle.OUTLINE_NO_ACCENT,
 				systemMenu: buildSignatureMacroMenuOptions(this.#options.catalog.getGroups(), item => this.#insert(item))
 			});
 			this.#button.renderTo(this.#options.actionContainer);

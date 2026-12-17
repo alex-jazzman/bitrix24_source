@@ -236,8 +236,11 @@ export class OnboardingPopup
 
 		// eslint-disable-next-line @bitrix24/bitrix24-rules/no-native-events-binding
 		previewVideo.addEventListener('canplay', () => {
-			previewVideo.muted = true;
-			previewVideo.play();
+			if (previewVideo instanceof HTMLVideoElement)
+			{
+				previewVideo.muted = true;
+				previewVideo.play();
+			}
 		});
 
 		return previewVideo;

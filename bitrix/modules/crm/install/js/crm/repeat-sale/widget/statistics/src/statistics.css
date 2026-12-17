@@ -1,6 +1,6 @@
 .crm-repeat-sale-widget-popup.--statistics {
 	/* Live layer: blobs instead of bg2.png; padding and clipping move to .crm-rs__w-statistics-root. */
-	background: #3a2e8f;
+	background: var(--ui-color-raw-bg-328, #3a2e8f);
 	backdrop-filter: none;
 	padding: 0 !important;
 }
@@ -67,12 +67,12 @@
 
 .crm-rs__w-body-statistics-totals span {
 	display: inline;
-	color: rgba(255, 255, 255, 0.6);
+	color: var(--ui-color-raw-text-fff-a9, rgba(255, 255, 255, 0.6));
 }
 
 .crm-rs__w-body-statistics-totals span + span {
 	margin-left: 9px;
-	color: rgba(255, 255, 255, 0.92);
+	color: var(--ui-color-raw-text-fff-ae, rgba(255, 255, 255, 0.92));
 }
 
 /* The clickable header totals open the deal slider. */
@@ -82,7 +82,7 @@
 }
 
 .crm-rs__w-body-statistics-totals span.--clickable:hover {
-	color: rgba(255, 255, 255, 1);
+	color: var(--ui-color-raw-text-fff, rgba(255, 255, 255, 1));
 }
 
 .crm-rs__w-body-content.--statistics {
@@ -102,7 +102,7 @@
 
 .crm-rs__w-period-selector {
 	border-radius: 8px;
-	background: rgba(255, 255, 255, 0.20);
+	background: var(--ui-color-raw-bg-fff-a3, rgba(255, 255, 255, 0.20));
 	display: inline-flex;
 	height: 28px;
 	padding: 0 8px 0 10px;
@@ -190,7 +190,7 @@
 	padding: 0 8px 0 12px;
 	border-radius: 8px;
 	overflow: hidden;
-	background: linear-gradient(90deg, #2B3FBF 0%, #5B3FD6 60%, #7B54E8 100%);
+	background: linear-gradient(90deg, var(--ui-color-raw-bg-23b, #2B3FBF) 0%, var(--ui-color-raw-bg-53d, #5B3FD6) 60%, var(--ui-color-raw-bg-75e, #7B54E8) 100%);
 	color: var(--crm-repeat-sale-widget-popup-base-color);
 }
 
@@ -264,7 +264,7 @@
 
 /* Both parent rows are always highlighted the same way. */
 .crm-rs__w-row.--parent {
-	background: rgba(255, 255, 255, 0.20);
+	background: var(--ui-color-raw-bg-fff-a3, rgba(255, 255, 255, 0.20));
 	font-weight: var(--ui-font-weight-medium);
 }
 
@@ -276,7 +276,7 @@
 
 .crm-rs__w-row.--parent.--clickable:hover,
 .crm-rs__w-row.--parent.--expandable:hover {
-	background: rgba(255, 255, 255, 0.24);
+	background: var(--ui-color-raw-bg-fff-a3, rgba(255, 255, 255, 0.24));
 }
 
 .crm-rs__w-row-name {
@@ -327,8 +327,8 @@
 }
 
 .crm-rs__w-scenario {
-	background: rgba(255, 255, 255, 0.10);
-	color: rgba(255, 255, 255, 0.55);
+	background: var(--ui-color-raw-bg-fff-a1, rgba(255, 255, 255, 0.10));
+	color: var(--ui-color-raw-text-fff-a8, rgba(255, 255, 255, 0.55));
 	font-weight: var(--ui-font-weight-normal);
 }
 
@@ -342,7 +342,7 @@
 }
 
 .crm-rs__w-scenario.--clickable:hover {
-	background: rgba(255, 255, 255, 0.24);
+	background: var(--ui-color-raw-bg-fff-a3, rgba(255, 255, 255, 0.24));
 	color: var(--crm-repeat-sale-widget-popup-base-color);
 }
 
@@ -403,10 +403,10 @@
 
 /* b1 sits along the top edge, so it sets the first impression of the popup: the original #71018C read
    as a hard magenta there and is muted to a softer violet. */
-.crm-rs__w-blob.--b1 { width: 108%; height: 86%; left: -4%; top: -36%; background: radial-gradient(circle, #7A5C9E 0%, rgba(122, 92, 158, 0) 66%); animation: crm-rs-blob-1 13s ease-in-out infinite alternate; }
-.crm-rs__w-blob.--b2 { width: 124%; height: 110%; left: -26%; top: 12%; background: radial-gradient(circle, #7198FF 0%, #3a49cf 38%, #0229B5 72%, rgba(2, 41, 181, 0) 84%); animation: crm-rs-blob-2 13s ease-in-out infinite alternate; }
-.crm-rs__w-blob.--b3 { width: 22%; height: 22%; left: 54%; top: 82%; background: radial-gradient(circle, #43FFD2 0%, #47D0F9 58%, rgba(71, 208, 249, 0) 72%); animation: crm-rs-blob-3 10s ease-in-out infinite alternate; }
-.crm-rs__w-blob.--b4 { width: 30%; height: 30%; left: 64%; top: 82%; background: radial-gradient(circle, #00E86B 0%, #00E86B 16%, rgba(0, 232, 107, .5) 42%, rgba(0, 232, 107, 0) 70%); filter: blur(30px); animation: crm-rs-blob-4 10s ease-in-out infinite alternate; }
+.crm-rs__w-blob.--b1 { width: 108%; height: 86%; left: -4%; top: -36%; background: radial-gradient(circle, var(--ui-color-raw-bg-759, #7A5C9E) 0%, rgba(122, 92, 158, 0) 66%); animation: crm-rs-blob-1 13s ease-in-out infinite alternate; }
+.crm-rs__w-blob.--b2 { width: 124%; height: 110%; left: -26%; top: 12%; background: radial-gradient(circle, var(--ui-color-raw-bg-79f, #7198FF) 0%, var(--ui-color-raw-bg-34c, #3a49cf) 38%, var(--ui-color-raw-bg-02b, #0229B5) 72%, rgba(2, 41, 181, 0) 84%); animation: crm-rs-blob-2 13s ease-in-out infinite alternate; }
+.crm-rs__w-blob.--b3 { width: 22%; height: 22%; left: 54%; top: 82%; background: radial-gradient(circle, var(--ui-color-raw-bg-4fd, #43FFD2) 0%, var(--ui-color-raw-bg-4df, #47D0F9) 58%, rgba(71, 208, 249, 0) 72%); animation: crm-rs-blob-3 10s ease-in-out infinite alternate; }
+.crm-rs__w-blob.--b4 { width: 30%; height: 30%; left: 64%; top: 82%; background: radial-gradient(circle, var(--ui-color-raw-bg-0e6, #00E86B) 0%, var(--ui-color-raw-bg-0e6, #00E86B) 16%, var(--ui-color-raw-bg-0e6-a8, rgba(0, 232, 107, .5)) 42%, rgba(0, 232, 107, 0) 70%); filter: blur(30px); animation: crm-rs-blob-4 10s ease-in-out infinite alternate; }
 
 /* Drift only, no scale: a blurred layer has to be rasterized again on every scale step, while a
    translate stays on the compositor and the blur is rasterized once. */

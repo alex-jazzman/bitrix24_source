@@ -5,6 +5,7 @@ global $APPLICATION;
 $APPLICATION->SetAdditionalCSS('/bitrix/js/crm/css/crm.css');
 
 $isSettingsHub = ($arParams['IS_SETTINGS_HUB'] ?? false) === true;
+$useSliderNavigation = $isSettingsHub || ($arParams['USE_SLIDER_NAVIGATION'] ?? false) === true;
 
 $arResult['GRID_DATA'] = $arColumns = array();
 foreach ($arResult['HEADERS'] as $arHead)
@@ -29,9 +30,9 @@ foreach($arResult['TAXIES'] as $key => &$arTax)
 			'ICONCLASS' => 'view',
 			'TITLE' => GetMessage('CRM_TAX_EDIT_TITLE'),
 			'TEXT' => GetMessage('CRM_TAX_EDIT'),
-			'ONCLICK' => $isSettingsHub
-				? 'window.location.href = \'' . CUtil::JSEscape($arTax['PATH_TO_TAX_EDIT']) . '\';'
-				: 'jsUtils.Redirect([], \''.CUtil::JSEscape($arTax['PATH_TO_TAX_EDIT']).'\');',
+			'ONCLICK' => $useSliderNavigation
+				? 'BX.SidePanel.Instance.open(\'' . CUtil::JSEscape($arTax['PATH_TO_TAX_EDIT']) . '\');'
+				: 'jsUtils.Redirect([], \'' . CUtil::JSEscape($arTax['PATH_TO_TAX_EDIT']) . '\');',
 			'DEFAULT' => true
 		);
 	}
@@ -43,7 +44,19 @@ foreach($arResult['TAXIES'] as $key => &$arTax)
 			'ICONCLASS' => 'delete',
 			'TITLE' => GetMessage('CRM_TAX_DELETE_TITLE'),
 			'TEXT' => GetMessage('CRM_TAX_DELETE'),
-			'ONCLICK' => 'crm_tax_delete_grid(\''.CUtil::JSEscape(GetMessage('CRM_TAX_DELETE_TITLE')).'\', \''.CUtil::JSEscape(sprintf(GetMessage('CRM_TAX_DELETE_CONFIRM'), htmlspecialcharsbx($arTax['NAME']))).'\', \''.CUtil::JSEscape(GetMessage('CRM_TAX_DELETE')).'\', \''.CUtil::JSEscape($arTax['PATH_TO_TAX_DELETE']).'\')'
+			'ONCLICK' => $useSliderNavigation
+				? 'BX.Crm.TaxGridScreen.confirmDocumentDelete(\''
+					. CUtil::JSEscape(GetMessage('CRM_TAX_DELETE_TITLE')) . '\', \''
+					. CUtil::JSEscape(sprintf(GetMessage('CRM_TAX_DELETE_CONFIRM'), $arTax['NAME'])) . '\', \''
+					. CUtil::JSEscape($arTax['PATH_TO_TAX_DELETE']) . '\')'
+				: 'crm_tax_delete_grid(\''
+					. CUtil::JSEscape(GetMessage('CRM_TAX_DELETE_TITLE')) . '\', \''
+					. CUtil::JSEscape(sprintf(
+						GetMessage('CRM_TAX_DELETE_CONFIRM'),
+						htmlspecialcharsbx($arTax['NAME']),
+					)) . '\', \''
+					. CUtil::JSEscape(GetMessage('CRM_TAX_DELETE')) . '\', \''
+					. CUtil::JSEscape($arTax['PATH_TO_TAX_DELETE']) . '\')'
 		);
 	}
 
@@ -53,12 +66,9 @@ foreach($arResult['TAXIES'] as $key => &$arTax)
 		'data' => $arTax,
 		'editable' => $arResult['CAN_EDIT'] ? true : $arColumns,
 		'columns' => array(
-			'NAME' => $isSettingsHub
-				? '<a data-testid="crm-config-tax-list-edit-link-' . (int)$arTax['ID'] . '"'
-					. ' data-slider-ignore-autobinding="true" target="_self" href="'
+				'NAME' => '<a data-testid="crm-config-tax-list-edit-link-' . (int)$arTax['ID'] . '" href="'
 					. htmlspecialcharsbx($arTax['PATH_TO_TAX_EDIT']) . '">'
-					. htmlspecialcharsbx($arTax['NAME']) . '</a>'
-				: '<a target="_self" href="'.$arTax['PATH_TO_TAX_EDIT'].'">'.htmlspecialcharsbx($arTax['NAME']).'</a>',
+					. htmlspecialcharsbx($arTax['NAME']) . '</a>',
 			'TIMESTAMP_X' => $arTax['TIMESTAMP_X'],
 			'LID' => $arTax['LID'],
 			'CODE' => $arTax['CODE'],

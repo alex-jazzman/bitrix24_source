@@ -1,5 +1,4 @@
-import { Grid, Model, VisitStatus } from 'booking.const';
-import { Duration } from 'booking.lib.duration';
+import { Model, VisitStatus } from 'booking.const';
 import { type BookingModel } from 'booking.model.bookings';
 
 import { DotCounter } from './components/dot-counter/dot-counter';
@@ -13,11 +12,6 @@ export const Counter = {
 		DotCounter,
 		FullCounter,
 	},
-	inject: {
-		gridContext: {
-			default: null,
-		},
-	},
 	props: {
 		bookingId: {
 			type: [Number, String],
@@ -27,17 +21,12 @@ export const Counter = {
 			type: Number,
 			required: true,
 		},
+		minimal: {
+			type: Boolean,
+			required: true,
+		},
 	},
 	computed: {
-		isWeekMode(): boolean
-		{
-			if (this.gridContext)
-			{
-				return this.gridContext.gridMode === Grid.Mode.Week;
-			}
-
-			return this.$store.getters[`${Model.Interface}/isWeekMode`];
-		},
 		booking(): BookingModel
 		{
 			return this.$store.getters[`${Model.Bookings}/getById`](this.bookingId);
@@ -80,17 +69,11 @@ export const Counter = {
 
 			return (started && statusUnknown) || statusNotVisited;
 		},
-		isMinimalMode(): boolean
-		{
-			const bookingDuration = this.booking.dateToTs - this.booking.dateFromTs;
-
-			return this.isWeekMode && (bookingDuration <= Duration.getUnitDurations().H * 8);
-		},
 	},
 	template: `
 		<div class="booking-booking-booking__counter">
 			<DotCounter
-				v-if="isMinimalMode"
+				v-if="minimal"
 				:showConfirmed
 				:showCounter
 			/>

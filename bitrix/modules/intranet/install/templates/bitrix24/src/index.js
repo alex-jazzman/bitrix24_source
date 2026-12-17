@@ -1,4 +1,4 @@
-import { Reflection } from 'main.core';
+import { Loc, Reflection } from 'main.core';
 import { PartnerForm } from './js/partner-form/partner-form';
 import { SiteTemplate } from './js/site-template';
 import { SearchTitle } from './js/header/search-title';
@@ -21,6 +21,17 @@ export {
 	LicenseButton,
 	AvatarButton,
 };
+
+BX.ready(() => {
+	const intent = BX.Timeman?.resolveManualDayReport?.(
+		document.location.href,
+		document.location.origin,
+		Loc.getMessage('USER_ID'),
+	);
+	intent?.open({
+		bindElement: document.querySelector('[data-id="bx-avatar-widget"]'),
+	}).catch((error) => console.error(error));
+});
 
 // Compatibility
 /**

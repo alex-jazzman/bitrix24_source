@@ -35,7 +35,7 @@ if ($arParams['SET_TITLE'] !== 'N')
 $arResult['ERRORS'] = [];
 $bVarsFromForm = false;
 
-if (is_object($USER) && $USER->GetID() > 0)
+if ($USER->GetID() > 0)
 {
 	$USER_ID = $USER->GetID();
 }
@@ -45,7 +45,7 @@ else
 	return;
 }
 
-/* @var $request \Bitrix\Main\HttpRequest */
+/** @var \Bitrix\Main\HttpRequest $request */
 $request = \Bitrix\Main\Context::getCurrent()->getRequest();
 
 $arNewRubrics = [];

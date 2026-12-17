@@ -4,7 +4,7 @@ export type BookingInfoModel = {
 	id: number;
 	resources: ResourceInfo[];
 	services: ServiceInfo[];
-	client: ClientInfo;
+	client: ClientInfo | null;
 	note: string;
 }
 

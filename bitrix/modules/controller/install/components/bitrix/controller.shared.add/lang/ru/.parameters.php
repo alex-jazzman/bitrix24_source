@@ -1,4 +1,4 @@
-<?
+<?php
 $MESS['CSA_PARAM_CONTROLLER_URL'] = "URL контроллера сайтов";
 $MESS['CSA_PARAM_URL_SUBDOMAIN'] = "Домен верхнего уровня";
 $MESS['CSA_PARAM_PATH_VHOST'] = "Полный путь к папке для размещения арендуемых сайтов";
@@ -14,4 +14,3 @@ $MESS['CSA_PARAM_APACHE_ROOT'] = "Каталог конфигурационны�
 $MESS['CSA_PARAM_NGINX_ROOT'] = "Каталог конфигурационных файлов виртуальных сайтов для nginx";
 $MESS['CSA_PARAM_RELOAD_FILE'] = "Файл флажок для перезагрузки веб сервера";
 $MESS['CSA_PARAM_REGISTER_IMMEDIATE'] = "Регистрировать сайт сразу при создании";
-?>

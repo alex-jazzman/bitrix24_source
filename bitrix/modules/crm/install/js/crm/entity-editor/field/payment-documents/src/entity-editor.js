@@ -66,6 +66,7 @@ type EntityEditorPaymentDocumentsOptions = {
 	IS_INVENTORY_MANAGEMENT_RESTRICTED: boolean,
 	IS_WITH_ORDERS_MODE: boolean,
 	SHOULD_SHOW_CASHBOX_CHECKS: boolean,
+	IS_RECEIVE_PAYMENT_CLOSED?: boolean,
 	PHRASES: Phrases,
 	PAID_AMOUNT: number,
 	TOTAL_AMOUNT: number,
@@ -139,6 +140,7 @@ export class EntityEditorPaymentDocuments
 		this._isSalescenterToolEnabled = this._options.IS_SALESCENTER_TOOL_ENABLED;
 		this._isTerminalToolEnabled = this._options.IS_TERMINAL_TOOL_ENABLED;
 		this._shouldShowCashboxChecks = this._options.SHOULD_SHOW_CASHBOX_CHECKS;
+		this._isReceivePaymentClosed = this._options.IS_RECEIVE_PAYMENT_CLOSED === true;
 
 		this._subscribeToGlobalEvents();
 	}
@@ -830,19 +832,23 @@ export class EntityEditorPaymentDocuments
 		`;
 	}
 
-	_renderAddDocument(): HTMLElement
+	_renderAddDocument(): HTMLElement | string
 	{
 		const latestOrderId = this._latestOrderId();
 		let popupMenu;
 
-		const menuItems = [
-			{
+		const menuItems = [];
+
+		// A client closed to the reader is no one he receives a payment from: no payment is offered.
+		if (!this._isReceivePaymentClosed)
+		{
+			menuItems.push({
 				text: Loc.getMessage('CRM_ENTITY_ED_PAYMENT_DOCUMENTS_DOCUMENT_TYPE_PAYMENT'),
 				onclick: () => this._createPaymentSlider(latestOrderId),
-			}
-		];
+			});
+		}
 
-		if (this._isDeliveryAvailable)
+		if (this._isDeliveryAvailable && !this._isReceivePaymentClosed)
 		{
 			menuItems.push({
 				text: Loc.getMessage('CRM_ENTITY_ED_PAYMENT_DOCUMENTS_DOCUMENT_TYPE_PAYMENT_DELIVERY'),
@@ -850,7 +856,7 @@ export class EntityEditorPaymentDocuments
 			});
 		}
 
-		if (this._isTerminalAvailable)
+		if (this._isTerminalAvailable && !this._isReceivePaymentClosed)
 		{
 			menuItems.push({
 				text: Loc.getMessage('CRM_ENTITY_ED_PAYMENT_DOCUMENTS_DOCUMENT_TYPE_TERMINAL_PAYMENT'),
@@ -873,6 +879,11 @@ export class EntityEditorPaymentDocuments
 		if (realizationMenuItem)
 		{
 			menuItems.push(realizationMenuItem);
+		}
+
+		if (menuItems.length === 0)
+		{
+			return '';
 		}
 
 		// a11y (I1.B5): the add-menu items open a slider - unlike the action menu they never closed

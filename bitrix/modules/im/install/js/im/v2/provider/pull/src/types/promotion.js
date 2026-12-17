@@ -1,4 +1,4 @@
-import { PromoId } from 'im.v2.const';
+import { type PromoIdType } from 'im.v2.const';
 
 export type PromotionUpdatedParams = {
 	addedPromotions: RawPromoData[],
@@ -6,7 +6,7 @@ export type PromotionUpdatedParams = {
 };
 
 export type RawPromoData = {
-	id: $Values<typeof PromoId>,
+	id: PromoIdType,
 	params: PromoParams,
 };
 

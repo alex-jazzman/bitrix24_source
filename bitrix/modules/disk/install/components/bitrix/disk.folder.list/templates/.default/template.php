@@ -13,6 +13,7 @@ if(!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true) die();
 /** @var string $componentPath */
 /** @var BaseComponent $component */
 
+use Bitrix\Disk\Internal\Ui\FilesTerminology;
 use Bitrix\Disk\Integration\Bitrix24Manager;
 use Bitrix\Disk\Integration\BizProcManager;
 use Bitrix\Disk\Integration\Socialnetwork\Context\Context;
@@ -44,6 +45,35 @@ $isBitrix24Template = (SITE_TEMPLATE_ID === 'bitrix24');
 $isInIframe = Main\Context::getCurrent()->getRequest()->get('IFRAME') === 'Y';
 $componentId = (string)$component->getComponentId();
 $actionPanelContainerId = 'disk-folder-list-toolbar-' . $componentId;
+
+$diskPullRequest = Main\Context::getCurrent()->getRequest();
+if (
+	!defined('BX_PULL_SKIP_INIT')
+	&& !defined('PULL_USER_ID')
+	&& $USER instanceof CUser
+	&& (int)$USER->GetID() > 0
+	&& !$diskPullRequest->isAjaxRequest()
+	&& ($_REQUEST['AJAX_CALL'] ?? null) !== 'Y'
+	&& !Main\Grid\Context::isInternalRequest()
+	&& Main\Loader::includeModule('pull')
+	&& \CPullOptions::CheckNeedRun()
+)
+{
+	Extension::load('pull');
+	define('BX_PULL_SKIP_INIT', true);
+	Asset::getInstance()->addString(
+		'<script>(function() {'
+		. 'function startDiskPull() {'
+		. 'BX.unbind(window, "load", startDiskPull);'
+		. 'Promise.resolve(BX.PULL.start()).catch(function() {'
+		. 'console.warn("Pull: automatic start failed.");'
+		. '});'
+		. '}'
+		. 'if (document.readyState === "complete") {startDiskPull();}'
+		. 'else {BX.bind(window, "load", startDiskPull);}'
+		. '})();</script>'
+	);
+}
 
 CJSCore::Init(array(
 	'ui.design-tokens',
@@ -98,6 +128,12 @@ if ($isFavoritesEnabled)
 if ($arResult['ENABLED_DOCKED_UPLOADER'])
 {
 	\Bitrix\Main\UI\Extension::load(['disk.docked-uploader']);
+}
+
+$thumbnailPullTag = (string)($arResult['THUMBNAIL_PULL_TAG'] ?? '');
+if ($thumbnailPullTag !== '')
+{
+	Extension::load('disk.thumbnail');
 }
 
 $isDestinationPickerEnabled = (bool)($arResult['DESTINATION_PICKER_ENABLED'] ?? false);
@@ -228,8 +264,8 @@ $jsSettingsDropdown[] = array(
 if (!empty($arResult["PATH_TO_DISK_VOLUME"]))
 {
 	$jsSettingsDropdown[] = array(
-		'text' => Loc::getMessage('DISK_FOLDER_LIST_VOLUME_PURIFY'),
-		'title' => Loc::getMessage('DISK_FOLDER_LIST_VOLUME_PURIFY'),
+		'text' => FilesTerminology::getMessage('DISK_FOLDER_LIST_VOLUME_PURIFY'),
+		'title' => FilesTerminology::getMessage('DISK_FOLDER_LIST_VOLUME_PURIFY'),
 		'href' => $arResult["PATH_TO_DISK_VOLUME"],
 		'target' => $isInIframe? '_blank' : '',
 	);
@@ -245,8 +281,8 @@ if (
 		. "BX.PopupMenu.destroy('settings_disk');"
 	;
 	$jsSettingsDropdown[] = array(
-		'text' => Loc::getMessage('DISK_FOLDER_LIST_PAGE_TITLE_AUDIT_LOG'),
-		'title' => Loc::getMessage('DISK_FOLDER_LIST_PAGE_TITLE_AUDIT_LOG'),
+		'text' => FilesTerminology::getMessage('DISK_FOLDER_LIST_PAGE_TITLE_AUDIT_LOG'),
+		'title' => FilesTerminology::getMessage('DISK_FOLDER_LIST_PAGE_TITLE_AUDIT_LOG'),
 		'href' => $auditLogHref,
 	);
 }
@@ -264,12 +300,12 @@ if ($restrictionsMenuEntry !== null)
 	{
 		$restrictionsUrl = CUtil::JSEscape($restrictionsMenuEntry['URL']);
 		$restrictionsItem['text'] = $restrictionsTitle;
-		// The width is the one of the layout: the section holds a card of chips beside the rail of
-		// sections the quotas will bring, and a narrower slider wraps the card before that happens.
+		// The width is the one of the layout: the table of limits stands beside the rail of sections,
+		// and a narrower slider scrolls the table sideways.
 		// A cached slider brings the previous page back with its unsaved edits: the section is raised anew.
 		$restrictionsItem['href'] =
 			"javascript:BX.Disk['FolderListClass_{$component->getComponentId()}']"
-			. ".openSlider('{$restrictionsUrl}', {width: 1120, cacheable: false});"
+			. ".openSlider('{$restrictionsUrl}', {width: 1360, cacheable: false});"
 			. " BX.PopupMenu.destroy('settings_disk');"
 		;
 	}
@@ -356,11 +392,13 @@ if (empty($arResult['IS_TRASH_MODE']))
 	Toolbar::addButton($trashBtn);
 }
 
-Toolbar::addButton([
+$settingsBtn = new Button([
 	"className" => 'js-disk-settings-button',
 	"color" => Color::LIGHT_BORDER,
 	"icon" => Icon::SETTING,
 ]);
+$settingsBtn->addAttribute('aria-label', Loc::getMessage('DISK_FOLDER_LIST_SETTINGS_BUTTON_ARIA_LABEL'));
+Toolbar::addButton($settingsBtn);
 
 // Js action opening the tariff limit popup instead of adding files; empty when the common storage is available.
 $commonStorageBlockerJsAction = $arResult['STORAGE']['BLOCK_ADD_BUTTONS']
@@ -383,6 +421,8 @@ if (empty($arResult['IS_TRASH_MODE']))
 		// The button lives in the page toolbar, outside the component markup: the component
 		// id is what lets an instance find its own button instead of the first one.
 		$addBtn->addDataAttribute('disk-add-button', $component->getComponentId());
+		$addBtn->addAttribute('aria-haspopup', 'menu');
+		$addBtn->addAttribute('aria-expanded', 'false');
 	}
 
 	Toolbar::addButton($addBtn, ButtonLocation::AFTER_TITLE);
@@ -639,6 +679,7 @@ BX.message({
 	DISK_TRASHCAN_TRASH_RESTORE_DESCR_MULTIPLE: '<?= GetMessageJS('DISK_TRASHCAN_TRASH_RESTORE_DESCR_MULTIPLE')?>',
 	DISK_TRASHCAN_TRASH_RESTORE_SUCCESS: '<?= GetMessageJS('DISK_TRASHCAN_TRASH_RESTORE_SUCCESS')?>',
 	DISK_FOLDER_LIST_SEARCH_PROGRESS_LABEL: '<?= GetMessageJS('DISK_FOLDER_LIST_SEARCH_PROGRESS_LABEL')?>',
+	DISK_FOLDER_LIST_SEARCH_LOADING: '<?= GetMessageJS('DISK_FOLDER_LIST_SEARCH_LOADING')?>',
 	DISK_FOLDER_LIST_SEARCH_CONNECTED_DONE_ARIA: '<?= GetMessageJS('DISK_FOLDER_LIST_SEARCH_CONNECTED_DONE_ARIA')?>',
 	DISK_FOLDER_LIST_COLLABER_HINT: '<?= GetMessageJS('DISK_FOLDER_LIST_COLLABER_HINT')?>',
 	DISK_FOLDER_LIST_COLLABER_TOUR_ON_ADD_BUTTON_TITLE: '<?= GetMessageJS('DISK_FOLDER_LIST_COLLABER_TOUR_ON_ADD_BUTTON_TITLE')?>',
@@ -703,7 +744,9 @@ BX(function () {
 	BX.Disk['FolderListClass_<?= $component->getComponentId() ?>']?.unbindPrivateSharingRefresh?.();
 	BX.Disk['FolderListClass_<?= $component->getComponentId() ?>'] = new BX.Disk.FolderListClass({
 		showSearchNotice: <?= empty($arResult['SHOW_SEARCH_NOTICE'])? 0 : 1 ?>,
+		searchResultsStreamingEnabled: <?= Json::encode(($arResult['SEARCH_RESULTS_STREAMING_ENABLED'] ?? false) === true) ?>,
 		isTrashMode: <?= empty($arResult['IS_TRASH_MODE'])? 0 : 1 ?>,
+		trashCanCleanerBootstrap: <?= Json::encode($arResult['TRASHCAN_CLEANER_BOOTSTRAP'] ?? null) ?>,
 		relativePath: '<?= $arResult['RELATIVE_PATH_ENCODED'] ?>',
 		actionPanel: {
 			renderTo: document.getElementById('<?= CUtil::JSEscape($actionPanelContainerId) ?>'),
@@ -792,6 +835,7 @@ BX(function () {
 		analytics: <?= Bitrix\Main\Web\Json::encode($arResult['ANALYTICS'] ?? null) ?>,
 		showObject: <?= Bitrix\Main\Web\Json::encode($arResult['SHOW_OBJECT'] ?? null) ?>,
 		isViewByUnifiedLink: <?= Bitrix\Main\Web\Json::encode($arResult['IS_VIEW_BY_UNIFIED_LINK'] ?? false) ?>,
+		thumbnailPullTag: <?= Json::encode($thumbnailPullTag !== '' ? $thumbnailPullTag : null) ?>,
 		destinationPickerEnabled: <?= $isDestinationPickerEnabled? 'true' : 'false' ?>,
 		favorites: <?= Json::encode($isFavoritesEnabled ? $favorites : null) ?>,
 	});
@@ -836,25 +880,53 @@ BX(function () {
 	var menuItemsLists = [];
 
 	menuItemsLists.push({
+		delimiter: true,
+		className: 'disk-add-menu-section',
+		text: "<?= CUtil::JSEscape(Loc::getMessage('DISK_FOLDER_LIST_MENU_SECTION_UPLOAD')) ?>",
+	});
+	menuItemsLists.push({
 		className: "menu-popup-no-icon menu-popup-item-upload-file",
 		html: "<span id='menuItemsListsUpload_" + componentId + "'></span><?= CUtil::JSEscape(Loc::getMessage('DISK_FOLDER_LIST_TITLE_UPLOAD_FILE')) ?>",
 		onclick: function(){
 
 		}
 	});
+	<?php if ($arResult['ENABLED_DOCKED_UPLOADER']): ?>
+	menuItemsLists.push({
+		text: "<?= CUtil::JSEscape(Loc::getMessage('DISK_FOLDER_LIST_TITLE_UPLOAD_FOLDER')) ?>",
+		attrs: {
+			'aria-label': <?= Json::encode(Loc::getMessage('DISK_FOLDER_LIST_TITLE_UPLOAD_FOLDER_ARIA_LABEL')) ?>,
+		},
+		dataset: { testid: 'disk-menu-upload-folder' },
+		onclick: function(event, popupItem) {
+			BX.Disk['FolderListClass_' + componentId].openDockedUploaderFolderPicker();
+			popupItem.getMenuWindow().close();
+		},
+	});
+	<?php endif; ?>
+	menuItemsLists.push({
+		delimiter: true,
+		className: 'disk-add-menu-section',
+		text: "<?= CUtil::JSEscape(Loc::getMessage('DISK_FOLDER_LIST_MENU_SECTION_CREATE')) ?>",
+	});
 	menuItemsLists.push({
 		text: "<?= CUtil::JSEscape(Loc::getMessage('DISK_FOLDER_LIST_TITLE_ADD_FOLDER')) ?>",
+		attrs: {
+			'aria-label': <?= Json::encode(Loc::getMessage('DISK_FOLDER_LIST_EMPTY_BLOCK_CREATE_FOLDER')) ?>,
+		},
+		dataset: { testid: 'disk-menu-create-folder' },
 		onclick: function(){
 			BX.Disk['FolderListClass_<?= $component->getComponentId() ?>'].createFolder();
 		}
 	});
 
+	const documentItems = new Map();
 	<?
 	if (!empty($arResult['DOCUMENT_HANDLERS']))
 	{
 		foreach ($arResult['DOCUMENT_HANDLERS'] as $handler)
 		{ ?>
-			menuItemsLists.push({
+			documentItems.set(<?= Json::encode($handler['code']) ?>, {
 				text: "<?= CUtil::JSEscape($handler['name']) ?>",
 				items: [
 					{
@@ -884,11 +956,17 @@ BX(function () {
 	}
 	?>
 
+	if (documentItems.has('onlyoffice'))
+	{
+		menuItemsLists.push(documentItems.get('onlyoffice'));
+		documentItems.delete('onlyoffice');
+	}
+
 	<?php
 	if(\Bitrix\Disk\Document\Flipchart\Configuration::isBoardsEnabled())
 	{
 	?>
-	menuItemsLists.splice(3, 0,{
+	menuItemsLists.push({
 		text: "<?= CUtil::JSEscape(Loc::getMessage('DISK_FOLDER_LIST_TITLE_ADD_BOARD')) ?>",
 		onclick: function(event, popupItem){
 			popupItem.getMenuWindow().close();
@@ -914,6 +992,23 @@ BX(function () {
 	}
 	?>
 
+	for (const code of ['gdrive', 'onedrive', 'office365'])
+	{
+		if (documentItems.has(code))
+		{
+			menuItemsLists.push(documentItems.get(code));
+			documentItems.delete(code);
+		}
+	}
+
+	const localDocumentItem = documentItems.get('l');
+	documentItems.delete('l');
+	menuItemsLists.push(...documentItems.values());
+	if (localDocumentItem)
+	{
+		menuItemsLists.push(localDocumentItem);
+	}
+
 	<? if (empty($arResult['IS_TRASH_MODE']))
 		{
 			?>
@@ -931,12 +1026,21 @@ BX(function () {
 						menuItemsLists,
 						{
 							closeByEsc: true,
+							animation: false,
+							focusTrap: { initialFocus: 'container' },
+							ariaLabel: <?= Json::encode(Loc::getMessage('DISK_FOLDER_LIST_TITLE_ADD_COMPLEX')) ?>,
 							offsetLeft: buttonRect.width / 2,
 							angle: true,
-							events : {
-								onPopupShow : function() { BX.onCustomEvent(window, "onDiskUploadPopupShow", [BX(uploadItemId).parentNode, componentId]); },
-								onPopupClose : function() { BX.onCustomEvent(window, "onDiskUploadPopupClose", [BX(uploadItemId).parentNode, componentId]); }
-							}
+							events: {
+								onPopupShow: function() {
+									addButton.setAttribute('aria-expanded', 'true');
+									BX.onCustomEvent(window, 'onDiskUploadPopupShow', [BX(uploadItemId).parentNode, componentId]);
+								},
+								onPopupClose: function() {
+									addButton.setAttribute('aria-expanded', 'false');
+									BX.onCustomEvent(window, 'onDiskUploadPopupClose', [BX(uploadItemId).parentNode, componentId]);
+								},
+							},
 						}
 					);
 

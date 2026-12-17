@@ -1,0 +1,21 @@
+/* The row above the footer of the set popup: the native footer holds only its own buttons */
+.crm-related-fields .crm-related-fields-set-popup-row {
+	display: flex;
+	align-items: center;
+	gap: 24px;
+	padding: 0 24px 10px;
+}
+
+/* The caption of the place of the set */
+.crm-related-fields .crm-related-fields-set-popup-note {
+	color: var(--ui-color-base-60, #828b95);
+	font-size: 12px;
+	min-width: 0;
+}
+
+/* A refusal of the write: the look of an error in the field window */
+.crm-related-fields .crm-related-fields-set-popup-error {
+	color: var(--ui-color-text-alert, #e92f2a);
+	font-size: 13px;
+	line-height: 17px;
+}

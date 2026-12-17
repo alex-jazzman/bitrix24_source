@@ -4,7 +4,7 @@ import 'ui.icon-set.main';
 import { Model } from 'booking.const';
 import { Loader } from 'booking.component.loader';
 import { Visit } from 'booking.component.actions-popup';
-import { bookingService } from 'booking.provider.service.booking-service';
+import { bookingFeature } from 'booking.feature.booking';
 import type { BookingModel } from 'booking.model.bookings';
 import type { VisitUpdateVisitStatusPayload } from 'booking.component.actions-popup';
 
@@ -26,7 +26,7 @@ export const BookingVisit = {
 	methods: {
 		updateVisitStatus({ visitStatus }: VisitUpdateVisitStatusPayload): void
 		{
-			void bookingService.update({
+			void bookingFeature.update({
 				id: this.booking.id,
 				visitStatus,
 			});

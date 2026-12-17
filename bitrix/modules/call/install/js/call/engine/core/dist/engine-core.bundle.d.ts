@@ -11,6 +11,7 @@ declare namespace BX.Call.EngineProviders.Core {
 		releaseRingingCallSlot(): void;
 		hasActiveCall(): boolean;
 		hasVisibleCall(): boolean;
+		hasFoldedCall(): boolean;
 		fold(): void;
 		unfold(_options?: BX.Call.EngineProviders.Registry.UnfoldOptions): void;
 		getActiveCall(): BX.Call.EngineProviders.Registry.CallHandle | null;

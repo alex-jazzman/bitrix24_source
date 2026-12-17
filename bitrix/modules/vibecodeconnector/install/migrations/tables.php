@@ -215,6 +215,18 @@ $migration->table('b_vibecodeconnector_catalog_external_token')->create(function
 	$table->addIndex('ix_vibecodeconnector_catalog_external_token_fingerprint', ['FINGERPRINT']);
 });
 
+$migration->table('b_vibecodeconnector_vibe_api_key')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$columns = $table->addColumn();
+	$columns->int('ID')->notNull()->autoincrement();
+	$columns->int('USER_ID')->notNull();
+	$columns->varchar('CONSUMER', 50)->notNull();
+	$columns->text('API_KEY')->notNull();
+	$columns->varchar('API_BASE_URL', 255)->notNull();
+	$columns->datetime('EXPIRES_AT')->notNull();
+	$table->addPrimaryKey('ID');
+	$table->addUniqueIndex('ux_vibecodeconnector_vibe_api_key_user_consumer', ['USER_ID', 'CONSUMER']);
+});
+
 $databaseUpdateMode = $migration->context()->getDatabaseUpdateMode();
 if (
 	$databaseUpdateMode->usesRealDatabase()

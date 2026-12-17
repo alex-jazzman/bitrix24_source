@@ -3,6 +3,19 @@
 $migration = \Bitrix\Main\UpdateSystem\Migration::getInstance();
 $event = $migration->event();
 
+$migration->event()->register(
+	'ai',
+	'onQueueJobExecute',
+	\Bitrix\Intranet\Internal\Integration\AI\EventHandler\AnnualSummaryAIQueueHandler::class,
+	'onQueueJobExecute',
+);
+$migration->event()->register(
+	'ai',
+	'onQueueJobFail',
+	\Bitrix\Intranet\Internal\Integration\AI\EventHandler\AnnualSummaryAIQueueHandler::class,
+	'onQueueJobFail',
+);
+
 if ($migration->context()->isBox())
 {
 	$event->register(
@@ -14,6 +27,36 @@ if ($migration->context()->isBox())
 }
 
 $event
+	->register(
+		'humanresources',
+		'OnNodeAdded',
+		\Bitrix\Intranet\Internal\Integration\Humanresources\EventHandler\StructureConfiguredHandler::class,
+		'handle',
+	)
+	->register(
+		'im',
+		'onStatusSet',
+		\Bitrix\Intranet\Internal\Integration\Im\EventHandler\ApplicationActivityHandler::class,
+		'handleDesktop',
+	)
+	->register(
+		'im',
+		'onStatusSet',
+		\Bitrix\Intranet\Internal\Integration\Im\EventHandler\ApplicationActivityHandler::class,
+		'handleMobile',
+	)
+	->register(
+		'intranet',
+		'onUserInvited',
+		\Bitrix\Intranet\Internal\EventHandler\ImplementationSection\UsersInvitedHandler::class,
+		'handle',
+	)
+	->register(
+		'intranet',
+		'onLicenseHasChanged',
+		\Bitrix\Intranet\Internal\EventHandler\ImplementationSection\PaidPlanSelectedHandler::class,
+		'handle',
+	)
 	->registerCompatible('search', 'OnReindex', 'CIntranetSearch', 'OnSearchReindex')
 	->registerCompatible('search', 'OnSearchGetURL', 'CIntranetSearch', 'OnSearchGetURL')
 	->registerCompatible('main', 'OnAfterUserUpdate', 'CIntranetSearch', 'OnUserUpdate')
@@ -201,6 +244,12 @@ $event
 	->register('calendar', 'OnAfterCalendarEntryUpdate', '\Bitrix\Intranet\Integration\Calendar', 'onCalendarEventUpdate')
 	->register('calendar', 'OnAfterCalendarEventDelete', '\Bitrix\Intranet\Integration\Calendar', 'OnCalendarEventDelete')
 	->register('ui', 'OnSidepanelBelowPage', 'Bitrix\Intranet\UI\Sidepanel\EventHandler', 'onBelowPage')
+	->register(
+		'ui',
+		'onCopilotAgentNameChanged',
+		\Bitrix\Intranet\Internal\Integration\Ui\EventHandler\CopilotAgentNameChangedHandler::class,
+		'handle',
+	)
 	->register('crm', 'OnCrmEntityDetailsFrameBelowPage', 'Bitrix\Intranet\UI\Sidepanel\EventHandler', 'onBelowPage')
 	->register('main', 'MainSenderSmtpLimitDecrease', 'Bitrix\Intranet\Integration\Main\EventHandler', 'onSenderSmtpLimitDecrease')
 	->register('main', 'OnBuildFilterFactoryMethods', '\Bitrix\Intranet\User\Filter\FactoryIntranet', 'onBuildFilterFactoryMethods')

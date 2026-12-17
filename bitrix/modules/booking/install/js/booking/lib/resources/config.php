@@ -9,9 +9,9 @@ return [
 	'rel' => [
 		'main.polyfill.core',
 		'booking.const',
-		'booking.core',
-		'booking.provider.service.favorites-service',
-		'booking.provider.service.main-page-service',
+		'booking.feature.favorites',
+		'booking.feature.main-page',
+		'booking.lib.store',
 	],
 	'skip_core' => true,
 ];

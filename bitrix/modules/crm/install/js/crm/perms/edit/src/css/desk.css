@@ -7,8 +7,8 @@
 }
 
 .bx-crm-perms-edit-desk__head {
-	background-color: #f4f0d2;
-	border: 1px solid #ece8cb;
+	background-color: var(--ui-color-raw-bg-ffd, #f4f0d2);
+	border: 1px solid var(--ui-color-raw-border-eec, #ece8cb);
 	font-weight: bold;
 	text-align: center;
 }
@@ -36,7 +36,7 @@
 }
 
 .bx-crm-perms-edit-desk__body .bx-crm-perms-desk-row-item {
-	border-left: 1px solid #e3e3e3;
+	border-left: 1px solid var(--ui-color-raw-border-eee, #e3e3e3);
 }
 
 .bx-crm-perms-edit-desk__body .bx-crm-perms-desk-row-item:first-child {
@@ -44,7 +44,7 @@
 }
 
 .bx-crm-perms-edit-desk__body .bx-crm-perms-desk-row-item:last-child {
-	border-right: 1px solid #e3e3e3;
+	border-right: 1px solid var(--ui-color-raw-border-eee, #e3e3e3);
 }
 
 .bx-crm-perms-edit-desk__footer {
@@ -53,12 +53,12 @@
 
 .bx-crm-perms-edit-desk__footer .bx-crm-perms-desk-row-item:first-child {
 	text-align: left;
-	border: 1px solid #e3e3e3;
+	border: 1px solid var(--ui-color-raw-border-eee, #e3e3e3);
 	border-bottom-left-radius: var(--ui-border-radius-md);
 }
 
 .bx-crm-perms-edit-desk__footer .bx-crm-perms-desk-row-item:last-child {
-	border: 1px solid #e3e3e3;
+	border: 1px solid var(--ui-color-raw-border-eee, #e3e3e3);
 	border-bottom-right-radius: var(--ui-border-radius-md);
 }
 

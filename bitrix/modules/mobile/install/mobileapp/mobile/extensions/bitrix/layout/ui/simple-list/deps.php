@@ -24,5 +24,7 @@ return [
 		'utils/object',
 		'utils/function',
 		'utils/type',
+		'require-lazy',
+		'utils/test',
 	],
 ];

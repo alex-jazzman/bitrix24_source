@@ -40,7 +40,7 @@
 
 .tasks-field-results-more-text {
 	font-size: var(--ui-font-size-sm);
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-accent-main-link);
 }
 
 .tasks-field-results-empty-container {
@@ -95,11 +95,19 @@
 	-webkit-appearance: none;
 	background: none;
 	border: none;
-	padding: 0;
+	/* The hover background gets the inset of a collapsed air button; the negative margin keeps the layout. */
+	padding: var(--ui-space-inset-2xs2);
+	margin: calc(-1 * var(--ui-space-inset-2xs2));
 	color: inherit;
 	display: flex;
 	align-items: center;
 	cursor: pointer;
+	border-radius: var(--ui-border-radius-md);
+	transition: background-color 150ms ease;
+}
+
+.tasks-field-results-icon-button:hover {
+	background: var(--ui-color-bg-state-hover-default);
 }
 
 .tasks-field-results-title-main .ui-icon-set {
@@ -117,7 +125,7 @@
 
 .tasks-field-results-title-icon {
 	--ui-icon-set__icon-size: 20px;
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
 	cursor: pointer;
 }
 .tasks-field-results-title-icon.--big {
@@ -201,18 +209,20 @@
 	color: inherit;
 	font: inherit;
 	text-align: inherit;
+	border-radius: var(--ui-border-radius-pill);
+	transition: background-color 150ms ease;
 }
 
 .tasks-field-results-result-author-name {
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 	padding-right: var(--ui-space-inline-sm);
 	padding-left: var(--ui-space-inline-2xs2);
 	transition: .2s all;
 }
 
-.tasks-field-results-result-author-name:hover,
+.tasks-field-results-result-author:hover,
 .tasks-field-results-result-author-border-clickable:hover {
-	color: var(--ui-color-base-2);
+	background: var(--ui-color-accent-soft-blue-3);
 }
 
 .tasks-field-results-result-files {
@@ -362,7 +372,9 @@
 	-webkit-appearance: none;
 	background: none;
 	border: none;
-	padding: 0;
+	/* The hover background gets the inset of a collapsed air button; the negative margin keeps the layout. */
+	padding: var(--ui-space-inset-2xs2);
+	margin: calc(-1 * var(--ui-space-inset-2xs2));
 	color: inherit;
 	display: flex;
 	position: absolute;
@@ -370,10 +382,16 @@
 	z-index: 300;
 	right: var(--ui-space-inline-xl2);
 	top: var(--ui-space-stack-md2);
+	border-radius: var(--ui-border-radius-md);
+	transition: background-color 150ms ease;
 }
 
 .tasks-field-results-result-list-close-icon .ui-icon-set {
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+}
+
+.tasks-field-results-result-list-close-icon:hover {
+	background: var(--ui-color-bg-state-hover-default);
 }
 
 .tasks-field-results-result-list-footer {
@@ -459,15 +477,6 @@
 	font-weight: var(--ui-font-weight-medium);
 }
 
-.tasks-result-editor-header .ui-icon-set {
-	opacity: 0.7;
-	cursor: pointer;
-}
-
-.tasks-result-editor-header .ui-icon-set:hover {
-	opacity: 1;
-}
-
 .tasks-result-editor-field-actions {
 	margin-left: auto;
 	display: flex;
@@ -480,12 +489,20 @@
 	-webkit-appearance: none;
 	background: none;
 	border: none;
-	padding: 0;
+	/* The hover background gets the inset of a collapsed air button; the negative margin keeps the layout. */
+	padding: var(--ui-space-inset-2xs2);
+	margin: calc(-1 * var(--ui-space-inset-2xs2));
 	color: inherit;
 	display: flex;
 	align-items: center;
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
 	cursor: pointer;
+	border-radius: var(--ui-border-radius-md);
+	transition: background-color 150ms ease;
+}
+
+.tasks-result-editor-field-icon:hover {
+	background: var(--ui-color-bg-state-hover-default);
 }
 
 .tasks-result-editor-field-icon:focus-visible {

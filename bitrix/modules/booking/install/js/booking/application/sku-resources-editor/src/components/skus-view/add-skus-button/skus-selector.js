@@ -2,7 +2,7 @@ import { Type, Uri } from 'main.core';
 import { Dialog } from 'ui.entity-selector';
 
 import { SidePanelInstance } from 'booking.lib.side-panel-instance';
-import { catalogServiceSkuService } from 'booking.provider.service.catalog-service-sku-service';
+import { catalogServiceSkuFeature } from 'booking.feature.catalog-service-sku';
 
 import { EntitySelectorEntity, Model } from 'booking.const';
 import type { ResourceModel } from 'booking.model.resources';
@@ -140,7 +140,7 @@ export const SkusSelector = {
 			const serviceName = event.getData().searchQuery.getQuery();
 			const iblockId = this.catalogSkuEntityOptions?.iblockId;
 
-			const serviceId: number | null = await catalogServiceSkuService.create(iblockId, serviceName);
+			const serviceId: number | null = await catalogServiceSkuFeature.create(iblockId, serviceName);
 
 			const dialog = event.getTarget();
 			if (!Type.isNumber(serviceId))

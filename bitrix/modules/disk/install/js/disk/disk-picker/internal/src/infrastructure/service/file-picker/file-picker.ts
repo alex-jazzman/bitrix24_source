@@ -8,6 +8,7 @@ import {
 	mapListChildren,
 	mapResolveSelection,
 	mapSearch,
+	mapSourceList,
 	mapViewerAttributes,
 } from './mappers';
 import {
@@ -19,6 +20,8 @@ import {
 	type ResolveSelectionResult,
 	type SearchRequest,
 	type SearchResult,
+	type SourceListRequest,
+	type SourceListResult,
 	type ViewerAttributesRequest,
 	type ViewerAttributesResult,
 } from './types';
@@ -188,6 +191,21 @@ export function search(request: SearchRequest): Promise<SearchResult>
 	);
 
 	return callAction(FilePickerAction.Search, payload, mapSearch);
+}
+
+export function listSources(request: SourceListRequest): Promise<SourceListResult>
+{
+	const payload = withSignedConfig(
+		{
+			query: request.query,
+			...(request.group === null ? {} : { group: request.group }),
+			offset: request.offset,
+			limit: request.limit,
+		},
+		request.signedConfig,
+	);
+
+	return callAction(FilePickerAction.ListSources, payload, mapSourceList);
 }
 
 export function resolveSelection(request: ResolveSelectionRequest): Promise<ResolveSelectionResult>

@@ -460,8 +460,8 @@ function CreateTable($myConnection, $pgConnection, $tableName)
 						function($x)
 						{
 							return strtolower(unquote(preg_replace('/\s*(\(\d+\)|asc|desc)(?![a-z0-9_])\s*/i', '', $x)));
-						}, $index->columns))
-					, 0, 63);
+						}, $index->columns)),
+					0, 63);
 				if (array_key_exists($indexName, $indexes))
 				{
 					$i = ++$indexes[$indexName];

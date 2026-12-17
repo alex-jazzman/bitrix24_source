@@ -58,3 +58,28 @@ if (
 }
 
 $arActivityDescription = $description->toArray();
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [
+		[
+			'id' => 'responsible',
+			'path' => ['FieldValue', 'RESPONSIBLE_ID'],
+			'field' => 'RESPONSIBLE_ID',
+			'emptyValue' => [],
+		],
+		[
+			'id' => 'participants',
+			'path' => ['FieldValue', 'ACCOMPLICES'],
+			'field' => 'ACCOMPLICES',
+			'emptyValue' => [],
+		],
+		[
+			'id' => 'observers',
+			'path' => ['FieldValue', 'AUDITORS'],
+			'field' => 'AUDITORS',
+			'emptyValue' => [],
+		],
+	],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

@@ -6,6 +6,7 @@ if(!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true) die();
 
 // A group action answers over ajax with the grid alone, so what went wrong reaches the user
 // through the grid itself: the init script of the full template is not part of that answer.
+// The same goes for the tag the page listens to for the thumbnails of the folder it went to.
 $gridMessages = [];
 foreach ($arResult['ERRORS_IN_GRID_ACTIONS'] ?? [] as $error)
 {
@@ -25,6 +26,7 @@ foreach ($arResult['ERRORS_IN_GRID_ACTIONS'] ?? [] as $error)
 <div
 	class="bx-disk-interface-filelist <?= $arResult['IS_RUNNING_FILTER']? 'disk-running-filter' : '' ?>"
 	data-testid="disk-folder-list-grid"
+	data-thumbnail-pull-tag="<?= htmlspecialcharsbx((string)($arResult['THUMBNAIL_PULL_TAG'] ?? '')) ?>"
 >
 	<?
 	$generateEmptyBlock = 'function() { return BX.Disk.FolderListClass.buildEmptyBlock("'

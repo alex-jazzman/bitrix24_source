@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, ui_a11y, ui_system_alert, ui_system_alert_vue, ui_system_dialog, ui_vue3, ui_vue3_pinia, biconnector_dialogA11y, main_loader, ui_entitySelector, ui_system_radiobutton_vue, ui_system_radiobutton, ui_vue3_components_button, ui_dialogs_messagebox, ui_notification, main_core_events) {
+(function (exports, main_core, main_popup, ui_a11y, ui_system_alert, ui_system_alert_vue, ui_system_dialog, ui_vue3, ui_vue3_pinia, biconnector_dialogA11y, main_loader, ui_system_hint_vue, ui_vue3_components_button, ui_entitySelector, ui_system_input, ui_datePicker, ui_dialogs_messagebox, ui_notification, main_core_events) {
 	'use strict';
 
 	const INT = /^(-?)(\d+)$/;
@@ -35,8 +35,11 @@ this.BX = this.BX || {};
 		return match !== null && isCalendarDate(match[1], match[2], match[3]) && Number(match[4]) < 24 && Number(match[5]) < 60 && Number(match[6]) < 60;
 	}
 	const TRIMMED_TYPES = new Set(['int', 'double', 'date', 'datetime']);
+	function holdsPersonId(field) {
+		return field.kind === 'employee' || field.kind === 'department';
+	}
 	function normalizeConstant(value, field) {
-		const isTrimmed = field.kind === 'employee' || field.kind === 'department' || TRIMMED_TYPES.has(field.type);
+		const isTrimmed = holdsPersonId(field) || TRIMMED_TYPES.has(field.type);
 		return isTrimmed ? value.trim() : value;
 	}
 	function constantCanon(value, field) {
@@ -58,7 +61,7 @@ this.BX = this.BX || {};
 		});
 	}
 	function isConstantValid(value, field) {
-		if (field.kind === 'employee' || field.kind === 'department') {
+		if (holdsPersonId(field)) {
 			return isInt64(value, true);
 		}
 		switch (field.type) {
@@ -74,6 +77,16 @@ this.BX = this.BX || {};
 				return value.trim() !== '';
 		}
 	}
+	function isValueValid(value, field) {
+		switch (value.type) {
+			case 'constant':
+				return isConstantValid(value.value, field);
+			case 'department':
+				return field.kind === 'employee' && isInt64(value.value, true);
+			default:
+				return true;
+		}
+	}
 	function validateDraft(draft, field) {
 		const errors = {};
 		if (draft.tableCode === '') {
@@ -86,38 +99,149 @@ this.BX = this.BX || {};
 				code: 'required'
 			};
 		}
-		if (draft.operator === '') {
-			errors.operator = {
-				code: 'required'
-			};
-		}
 		if (draft.values.length === 0) {
 			errors.values = {
 				code: 'required'
 			};
 			return errors;
 		}
-		const invalidIndex = field === null ? -1 : draft.values.findIndex(value => {
-			return value.type === 'constant' && !isConstantValid(value.value, field);
-		});
+		const invalidIndex = field === null ? -1 : draft.values.findIndex(value => !isValueValid(value, field));
 		if (invalidIndex >= 0) {
 			errors.values = {
 				code: 'invalid',
 				index: invalidIndex
 			};
-		} else if (draft.operator === 'equal' && draft.values.length > 1) {
+		} else if (field?.isSingleValue === true && draft.values.length > 1) {
 			errors.values = {
-				code: 'equal_many'
-			};
-		} else if (draft.isUsed === true && draft.operator === 'in' && draft.values.length < 2) {
-			errors.values = {
-				code: 'in_few'
+				code: 'single_many'
 			};
 		}
 		return errors;
 	}
 	function isDraftComplete(draft) {
-		return draft.tableCode !== '' && draft.fieldCode !== '' && draft.operator !== '' && draft.values.length > 0;
+		return draft.tableCode !== '' && draft.fieldCode !== '' && draft.values.length > 0;
+	}
+
+	const OPEN_KEYS = new Set(['Enter', ' ', 'ArrowDown']);
+	class SelectField {
+		#input;
+		#dialog;
+		#readonly;
+		#locked = false;
+		constructor(options) {
+			this.#readonly = options.readonly === true;
+			this.#input = new ui_system_input.Input({
+				placeholder: options.placeholder,
+				dropdown: !this.#readonly,
+				readonly: true,
+				stretched: true,
+				dataTestId: options.dataTestId,
+				onClick: () => this.open()
+			});
+			const events = options.dialogOptions.events ?? {};
+			this.#dialog = new ui_entitySelector.Dialog({
+				...options.dialogOptions,
+				targetNode: this.#input.render().querySelector('.ui-system-input-container'),
+				multiple: false,
+				events: {
+					...events,
+					onLoad: event => {
+						this.#syncValue();
+						events.onLoad?.(event);
+					},
+					'Item:onSelect': event => {
+						this.#syncValue();
+						events['Item:onSelect']?.(event);
+					},
+					'Item:onDeselect': event => {
+						this.#syncValue();
+						events['Item:onDeselect']?.(event);
+					},
+					onHide: () => {
+						this.#setExpanded(false);
+						this.getControl()?.focus();
+					}
+				}
+			});
+			if ((options.dialogOptions.preselectedItems ?? []).length > 0) {
+				this.#dialog.load();
+			}
+			this.#bindControl(options.labelId);
+		}
+		renderTo(container) {
+			main_core.Dom.append(this.#input.render(), container);
+		}
+		open() {
+			if (this.#readonly || this.#locked || this.#dialog.isOpen()) {
+				return;
+			}
+			this.#dialog.show();
+			this.#setExpanded(true);
+			const popupId = this.#dialog.getPopup().getPopupContainer().id;
+			if (popupId) {
+				main_core.Dom.attr(this.getControl(), {
+					'aria-controls': popupId
+				});
+			}
+		}
+		getDialog() {
+			return this.#dialog;
+		}
+		getSelectedItem() {
+			return this.#dialog.getSelectedItems()[0] ?? null;
+		}
+		getControl() {
+			return this.#input.render().querySelector('.ui-system-input-value');
+		}
+		getValue() {
+			return this.#input.getValue();
+		}
+		isReadonly() {
+			return this.#readonly;
+		}
+		isLocked() {
+			return this.#locked;
+		}
+		lock() {
+			this.#locked = true;
+			this.#dialog.hide();
+			this.#input.setDesign(ui_system_input.InputDesign.Disabled);
+		}
+		unlock() {
+			this.#locked = false;
+			this.#input.setDesign(ui_system_input.InputDesign.Grey);
+		}
+		destroy() {
+			this.#dialog.destroy();
+		}
+		#bindControl(labelId) {
+			const control = this.getControl();
+			if (control === null) {
+				return;
+			}
+			main_core.Dom.attr(control, {
+				'aria-labelledby': labelId,
+				role: this.#readonly ? null : 'combobox',
+				'aria-haspopup': this.#readonly ? null : 'dialog',
+				'aria-expanded': this.#readonly ? null : 'false'
+			});
+			main_core.Event.bind(control, 'keydown', event => {
+				if (OPEN_KEYS.has(event.key)) {
+					event.preventDefault();
+					this.open();
+				}
+			});
+		}
+		#syncValue() {
+			this.#input.setValue(String(this.getSelectedItem()?.getTitle() ?? ''));
+		}
+		#setExpanded(isExpanded) {
+			if (!this.#readonly) {
+				main_core.Dom.attr(this.getControl(), {
+					'aria-expanded': isExpanded ? 'true' : 'false'
+				});
+			}
+		}
 	}
 
 	const VALUES_TOKEN_ENTITY_ID = 'biconnector-row-rules-token';
@@ -126,6 +250,10 @@ this.BX = this.BX || {};
 	const VALUES_USER_ENTITY_ID = 'user';
 	const VALUES_STRUCTURE_NODE_ENTITY_ID = 'structure-node';
 	const INVALID_TAG_CLASS = '--invalid';
+	const HINT_OPTIONS$1 = Object.freeze({
+		maxWidth: 300,
+		showDelay: 600
+	});
 	const TAG_CONTENT_SELECTOR = '.ui-tag-selector-tag-content';
 	const INVALID_PHRASES = {
 		int: 'BICONNECTOR_ROW_RULES_VALUES_ERROR_INT',
@@ -134,36 +262,98 @@ this.BX = this.BX || {};
 		datetime: 'BICONNECTOR_ROW_RULES_VALUES_ERROR_DATETIME',
 		string: 'BICONNECTOR_ROW_RULES_VALUES_ERROR_STRING'
 	};
+	const PLACEHOLDER_PHRASES = {
+		int: 'BICONNECTOR_ROW_RULES_VALUES_PLACEHOLDER_INT',
+		double: 'BICONNECTOR_ROW_RULES_VALUES_PLACEHOLDER_DOUBLE',
+		date: 'BICONNECTOR_ROW_RULES_VALUES_PLACEHOLDER_DATE',
+		datetime: 'BICONNECTOR_ROW_RULES_VALUES_PLACEHOLDER_DATETIME',
+		string: 'BICONNECTOR_ROW_RULES_VALUES_PLACEHOLDER_STRING'
+	};
+	const VALUES_RECENT_TAB_ID = 'recents';
+	const REQUESTER_TOKEN_CODE = 'ME';
+	const FLAT_NODE_SUFFIX = ':F';
+	const USER_ENTITY = {
+		id: VALUES_USER_ENTITY_ID,
+		options: {
+			inviteEmployeeLink: false,
+			intranetUsersOnly: true
+		}
+	};
 	const KIND_ENTITIES = {
-		employee: {
-			id: VALUES_USER_ENTITY_ID,
+		employee: [USER_ENTITY, {
+			id: VALUES_STRUCTURE_NODE_ENTITY_ID,
 			options: {
-				inviteEmployeeLink: false,
-				intranetUsersOnly: true
+				selectMode: 'usersAndDepartments',
+				allowFlatDepartments: true,
+				allowSelectRootDepartment: true
 			}
-		},
-		department: {
+		}],
+		department: [{
 			id: VALUES_STRUCTURE_NODE_ENTITY_ID,
 			options: {
 				selectMode: 'departmentsOnly',
 				allowSelectRootDepartment: true
 			}
-		}
+		}]
 	};
+	function kindEntitiesOf(field) {
+		return KIND_ENTITIES[field.kind] ?? [];
+	}
+	function isEmployeeField(field) {
+		return field.kind === 'employee';
+	}
 	function constantEntityOf(field) {
-		return KIND_ENTITIES[field.kind]?.id ?? VALUES_CONSTANT_ENTITY_ID;
+		if (!holdsPersonId(field)) {
+			return VALUES_CONSTANT_ENTITY_ID;
+		}
+		return isEmployeeField(field) ? VALUES_USER_ENTITY_ID : VALUES_STRUCTURE_NODE_ENTITY_ID;
+	}
+	function isDateField(field) {
+		return field !== null && !holdsPersonId(field) && (field.type === 'date' || field.type === 'datetime');
+	}
+	function pad(value, length = 2) {
+		return String(value).padStart(length, '0');
+	}
+	function formatPickedDate(date, withTime) {
+		const day = `${pad(date.getUTCFullYear(), 4)}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
+		if (!withTime) {
+			return day;
+		}
+		return `${day} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}`;
 	}
 	function valueKey(value) {
-		return value.type === 'token' ? `token:${value.code}` : `constant:${value.value}`;
+		switch (value.type) {
+			case 'token':
+				return `token:${value.code}`;
+			case 'department':
+				return `department:${value.value}:${value.subtree ? 'subtree' : 'node'}`;
+			default:
+				return `${value.type}:${value.value}`;
+		}
 	}
-	function tagToValue(tag) {
+	function tagToValue(tag, field) {
 		const id = String(tag.getId());
 		const title = tag.getTitle() || id;
-		return tag.getEntityId() === VALUES_TOKEN_ENTITY_ID ? {
-			type: 'token',
-			code: id,
-			title
-		} : {
+		const entityId = tag.getEntityId();
+		if (entityId === VALUES_TOKEN_ENTITY_ID) {
+			return {
+				type: 'token',
+				code: id,
+				title
+			};
+		}
+		if (field !== null && isEmployeeField(field)) {
+			if (entityId === VALUES_STRUCTURE_NODE_ENTITY_ID) {
+				const isFlat = id.endsWith(FLAT_NODE_SUFFIX);
+				return {
+					type: 'department',
+					value: isFlat ? id.slice(0, -FLAT_NODE_SUFFIX.length) : id,
+					subtree: !isFlat,
+					title
+				};
+			}
+		}
+		return {
 			type: 'constant',
 			value: id,
 			title
@@ -177,6 +367,9 @@ this.BX = this.BX || {};
 	}
 	const ValuesField = {
 		name: 'BIConnectorRowRulesValuesField',
+		components: {
+			BHint: ui_system_hint_vue.BHint
+		},
 		props: {
 			field: {
 				type: Object,
@@ -195,16 +388,26 @@ this.BX = this.BX || {};
 				default: false
 			}
 		},
-		emits: ['update:values'],
+		emits: ['update:values', 'update:typed'],
+		setup() {
+			return {
+				hintOptions: HINT_OPTIONS$1
+			};
+		},
 		data() {
 			return {
 				selector: null,
+				datePicker: null,
+				pickedDate: null,
 				inputError: ''
 			};
 		},
 		computed: {
 			idPrefix() {
 				return `biconnector-row-rules-values-${this.$.uid}`;
+			},
+			hintAria() {
+				return this.getMessage('BICONNECTOR_ROW_RULES_FORM_HINT_ARIA').replace('#FIELD#', this.getMessage('BICONNECTOR_ROW_RULES_VALUES_LABEL'));
 			},
 			labelId() {
 				return `${this.idPrefix}-label`;
@@ -214,7 +417,7 @@ this.BX = this.BX || {};
 			},
 			isManual() {
 				const field = this.field;
-				return field !== null && KIND_ENTITIES[field.kind] === undefined;
+				return field !== null && !holdsPersonId(field);
 			},
 			errorText() {
 				if (this.inputError !== '') {
@@ -227,12 +430,10 @@ this.BX = this.BX || {};
 				switch (error.code) {
 					case 'required':
 						return this.getMessage('BICONNECTOR_ROW_RULES_VALUES_ERROR_REQUIRED');
-					case 'equal_many':
-						return this.getMessage('BICONNECTOR_ROW_RULES_VALUES_ERROR_EQUAL_MANY');
-					case 'in_few':
-						return this.getMessage('BICONNECTOR_ROW_RULES_VALUES_ERROR_IN_USE_FEW');
 					case 'invalid':
 						return this.invalidMessage();
+					case 'single_many':
+						return this.getMessage('BICONNECTOR_ROW_RULES_VALUES_ERROR_SINGLE_MANY');
 					default:
 						return error.message ?? '';
 				}
@@ -244,8 +445,10 @@ this.BX = this.BX || {};
 		},
 		watch: {
 			field(next, previous) {
-				if (next?.code !== previous?.code || next?.kind !== previous?.kind || next?.type !== previous?.type) {
+				const isChanged = next?.code !== previous?.code || next?.kind !== previous?.kind || next?.type !== previous?.type || next?.isSingleValue !== previous?.isSingleValue;
+				if (isChanged) {
 					this.inputError = '';
+					this.destroyDatePicker();
 					this.renderSelector();
 				}
 			},
@@ -257,6 +460,8 @@ this.BX = this.BX || {};
 			disabled(disabled) {
 				if (disabled) {
 					this.selector?.lock();
+					this.pickedDate = null;
+					this.datePicker?.hide();
 				} else if (this.field !== null) {
 					this.selector?.unlock();
 				}
@@ -272,7 +477,9 @@ this.BX = this.BX || {};
 			this.renderSelector();
 		},
 		beforeUnmount() {
+			this.selector?.clearTextBox();
 			this.selector?.getDialog()?.destroy();
+			this.destroyDatePicker();
 		},
 		methods: {
 			getMessage(code) {
@@ -283,33 +490,51 @@ this.BX = this.BX || {};
 				if (field === null) {
 					return this.getMessage('BICONNECTOR_ROW_RULES_VALUES_ERROR_STRING');
 				}
-				if (field.kind === 'employee' || field.kind === 'department') {
+				const index = this.error?.index;
+				const invalidValue = index === undefined ? undefined : this.values[index];
+				if (holdsPersonId(field) || invalidValue?.type === 'department') {
 					return this.getMessage('BICONNECTOR_ROW_RULES_VALUES_ERROR_ID');
 				}
 				return this.getMessage(INVALID_PHRASES[field.type] ?? INVALID_PHRASES.string);
 			},
 			renderSelector() {
 				const field = this.field;
+				this.selector?.clearTextBox();
 				this.selector?.getDialog()?.destroy();
+				const isSingleValue = field?.isSingleValue === true;
 				const options = {
-					multiple: true,
+					multiple: !(isSingleValue && this.values.length <= 1),
 					items: field === null ? [] : this.values.map(value => this.toTagOptions(value, field)),
 					addButtonCaption: this.getMessage('BICONNECTOR_ROW_RULES_VALUES_ADD'),
-					addButtonCaptionMore: this.getMessage('BICONNECTOR_ROW_RULES_VALUES_ADD_MORE'),
+					addButtonCaptionMore: this.getMessage(isSingleValue ? 'BICONNECTOR_ROW_RULES_VALUES_ADD' : 'BICONNECTOR_ROW_RULES_VALUES_ADD_MORE'),
 					events: {
-						onTagAdd: () => this.reportValues(),
-						onTagRemove: () => this.reportValues(),
+						onTagAdd: () => {
+							this.reportValues();
+							this.reportTyped();
+						},
+						onTagRemove: () => {
+							this.inputError = '';
+							this.reportValues();
+							this.reportTyped();
+						},
 						onEnter: () => this.addTypedValue(),
+						onBlur: () => {
+							if (this.isManual) {
+								this.addTypedValue();
+							}
+						},
 						onInput: () => {
 							this.inputError = '';
-						}
+							this.reportTyped();
+						},
+						onAddButtonClick: () => this.openDatePicker()
 					}
 				};
 				if (field !== null && this.isManual) {
 					options.showTextBox = true;
 					options.textBoxAutoHide = false;
-					options.placeholder = this.getMessage('BICONNECTOR_ROW_RULES_VALUES_PLACEHOLDER');
-					options.showAddButton = field.tokens.length > 0;
+					options.placeholder = this.getMessage(PLACEHOLDER_PHRASES[field.type] ?? PLACEHOLDER_PHRASES.string);
+					options.showAddButton = field.tokens.length > 0 || isDateField(field);
 				}
 				const dialogOptions = field === null ? null : this.buildDialogOptions(field);
 				if (dialogOptions !== null) {
@@ -323,12 +548,22 @@ this.BX = this.BX || {};
 				main_core.Dom.clean(container);
 				selector.renderTo(container);
 				this.selector = ui_vue3.markRaw(selector);
+				if (selector.getPlaceholder() === '') {
+					main_core.Dom.attr(selector.getTextBox(), 'aria-labelledby', this.labelId);
+				}
+				if (field !== null && isDateField(field)) {
+					main_core.Dom.attr(selector.getAddButtonLink(), {
+						'aria-haspopup': 'dialog',
+						'aria-expanded': this.datePicker?.isOpen() ? 'true' : 'false',
+						'data-testid': 'biconnector-row-rules-values-date-picker'
+					});
+				}
 				this.applyA11y();
 			},
 			buildDialogOptions(field) {
-				const kindEntity = KIND_ENTITIES[field.kind];
+				const kindEntities = kindEntitiesOf(field);
 				const hasTokens = field.tokens.length > 0;
-				if (!hasTokens && kindEntity === undefined) {
+				if (!hasTokens && kindEntities.length === 0) {
 					return null;
 				}
 				const entities = [];
@@ -339,14 +574,12 @@ this.BX = this.BX || {};
 						dynamicSearch: false
 					});
 				}
-				if (kindEntity !== undefined) {
-					entities.push({
-						...kindEntity,
-						options: {
-							...kindEntity.options
-						}
-					});
-				}
+				kindEntities.forEach(entity => entities.push({
+					...entity,
+					options: {
+						...entity.options
+					}
+				}));
 				return {
 					id: `${this.idPrefix}-dialog`,
 					context: 'BICONNECTOR_ROW_RULES_VALUES',
@@ -358,14 +591,35 @@ this.BX = this.BX || {};
 						id: VALUES_TOKEN_TAB_ID,
 						title: this.getMessage('BICONNECTOR_ROW_RULES_VALUES_TOKENS_TAB')
 					}] : [],
-					items: field.tokens.map(token => ({
-						id: token.code,
-						entityId: VALUES_TOKEN_ENTITY_ID,
-						tabs: VALUES_TOKEN_TAB_ID,
-						title: token.title || token.code
-					})),
-					entities
+					items: field.tokens.map(token => {
+						const isRequester = token.code === REQUESTER_TOKEN_CODE && isEmployeeField(field);
+						return {
+							id: token.code,
+							entityId: VALUES_TOKEN_ENTITY_ID,
+							tabs: isRequester ? [VALUES_RECENT_TAB_ID, VALUES_TOKEN_TAB_ID] : VALUES_TOKEN_TAB_ID,
+							title: token.title || token.code,
+							sort: isRequester ? 1 : undefined
+						};
+					}),
+					entities,
+					events: {
+						onHide: () => this.reportTyped(),
+						'Item:onBeforeSelect': event => {
+							if (this.refuseExtraValue()) {
+								event.preventDefault();
+								event.getTarget().hide();
+							}
+						}
+					}
 				};
+			},
+			refuseExtraValue() {
+				const isRefused = this.field?.isSingleValue === true && (this.selector?.getTags().length ?? 0) > 0;
+				if (isRefused) {
+					this.inputError = this.getMessage('BICONNECTOR_ROW_RULES_VALUES_ERROR_SINGLE_MANY');
+					ui_a11y.LiveAnnouncer.announce(this.inputError, 'assertive');
+				}
+				return isRefused;
 			},
 			toTagOptions(value, field) {
 				if (value.type === 'token') {
@@ -376,6 +630,14 @@ this.BX = this.BX || {};
 						title: token?.title || value.title || value.code
 					};
 				}
+				if (value.type === 'department') {
+					const nodeId = constantTagId(value.value, VALUES_STRUCTURE_NODE_ENTITY_ID);
+					return {
+						id: value.subtree ? nodeId : `${value.value}${FLAT_NODE_SUFFIX}`,
+						entityId: VALUES_STRUCTURE_NODE_ENTITY_ID,
+						title: value.title || value.value
+					};
+				}
 				const entityId = constantEntityOf(field);
 				return {
 					id: constantTagId(value.value, entityId),
@@ -384,7 +646,7 @@ this.BX = this.BX || {};
 				};
 			},
 			currentValues() {
-				return (this.selector?.getTags() ?? []).map(tag => tagToValue(tag));
+				return (this.selector?.getTags() ?? []).map(tag => tagToValue(tag, this.field));
 			},
 			isSameValues(values) {
 				const current = this.currentValues().map(valueKey);
@@ -397,23 +659,46 @@ this.BX = this.BX || {};
 				this.$nextTick(() => this.applyA11y());
 			},
 			addTypedValue() {
+				const dialog = this.selector?.getDialog();
+				if (dialog?.isOpen() && dialog.getFocusedNode() !== null) {
+					return;
+				}
+				this.commitTyped();
+			},
+			commitTyped() {
 				const field = this.field;
 				const selector = this.selector;
 				if (field === null || selector === null || !this.isManual) {
-					return;
+					return true;
 				}
 				const typed = selector.getTextBoxValue();
 				if (typed.trim() === '') {
-					return;
+					return true;
+				}
+				if (this.refuseExtraValue()) {
+					return false;
 				}
 				const value = normalizeConstant(typed, field);
 				if (!isConstantValid(value, field)) {
 					this.inputError = this.invalidMessage();
 					ui_a11y.LiveAnnouncer.announce(this.inputError, 'assertive');
-					return;
+					return false;
 				}
 				this.inputError = '';
 				selector.clearTextBox();
+				this.reportTyped();
+				this.addConstant(value);
+				return true;
+			},
+			reportTyped() {
+				this.$emit('update:typed', this.selector?.getTextBoxValue() ?? '');
+			},
+			addConstant(value) {
+				const field = this.field;
+				const selector = this.selector;
+				if (field === null || selector === null) {
+					return;
+				}
 				const canon = constantCanon(value, field);
 				const isRepeated = selector.getTags().some(tag => {
 					return tag.getEntityId() === VALUES_CONSTANT_ENTITY_ID && constantCanon(String(tag.getId()), field) === canon;
@@ -426,6 +711,69 @@ this.BX = this.BX || {};
 					});
 				}
 			},
+			openDatePicker() {
+				const field = this.field;
+				const selector = this.selector;
+				if (field === null || selector === null || !isDateField(field) || this.disabled) {
+					return;
+				}
+				selector.showAddButton();
+				selector.getAddButtonLink().focus();
+				if (this.refuseExtraValue()) {
+					return;
+				}
+				if (this.datePicker?.isOpen()) {
+					this.datePicker.hide();
+					return;
+				}
+				this.datePicker ??= ui_vue3.markRaw(this.createDatePicker(field.type === 'datetime'));
+				this.datePicker.setTargetNode(selector.getAddButtonLink());
+				this.datePicker.deselectAll({
+					emitEvents: false
+				});
+				this.pickedDate = null;
+				this.datePicker.show();
+			},
+			createDatePicker(withTime) {
+				return new ui_datePicker.DatePicker({
+					selectionMode: 'single',
+					enableTime: withTime,
+					events: {
+						onSelect: event => {
+							this.pickedDate = formatPickedDate(event.getData().date, withTime);
+							this.$emit('update:typed', this.pickedDate);
+						},
+						onShow: () => {
+							main_core.Dom.attr(this.selector?.getAddButtonLink(), 'aria-expanded', 'true');
+						},
+						onHide: () => this.commitPickedDate()
+					}
+				});
+			},
+			commitPickedDate() {
+				main_core.Dom.attr(this.selector?.getAddButtonLink(), 'aria-expanded', 'false');
+				const value = this.pickedDate;
+				this.pickedDate = null;
+				this.reportTyped();
+				const active = document.activeElement;
+				const isFocusLost = active === null || active === document.body || this.datePicker?.getPopup().getPopupContainer().contains(active) === true;
+				const field = this.field;
+				if (value !== null && field !== null && !this.refuseExtraValue() && isConstantValid(value, field)) {
+					this.inputError = '';
+					this.addConstant(value);
+				}
+				if (isFocusLost) {
+					this.selector?.getAddButtonLink().focus();
+				}
+			},
+			destroyDatePicker() {
+				if (this.pickedDate !== null) {
+					this.pickedDate = null;
+					this.reportTyped();
+				}
+				this.datePicker?.destroy();
+				this.datePicker = null;
+			},
 			applyA11y() {
 				const selector = this.selector;
 				if (selector === null) {
@@ -436,6 +784,7 @@ this.BX = this.BX || {};
 					'aria-invalid': hasError ? 'true' : null,
 					'aria-describedby': hasError ? this.errorId : null
 				});
+				main_core.Dom.attr(selector.getAddButtonLink(), 'aria-describedby', hasError ? this.errorId : null);
 				selector.getTags().forEach((tag, index) => {
 					const isInvalid = hasError && index === this.invalidIndex;
 					const container = tag.getContainer();
@@ -455,9 +804,14 @@ this.BX = this.BX || {};
 			:aria-labelledby="labelId"
 			data-testid="biconnector-row-rules-values"
 		>
-			<span :id="labelId" class="biconnector-row-rules-values__label">
-				{{ getMessage('BICONNECTOR_ROW_RULES_VALUES_LABEL') }}
-			</span>
+			<div class="biconnector-row-rules-values__label-row">
+				<span :id="labelId" class="biconnector-row-rules-values__label">
+					{{ getMessage('BICONNECTOR_ROW_RULES_VALUES_LABEL') }}
+				</span>
+				<BHint :tooltipOptions="hintOptions" :ariaLabel="hintAria">
+					{{ getMessage('BICONNECTOR_ROW_RULES_VALUES_HINT') }}
+				</BHint>
+			</div>
 			<div ref="selector" class="biconnector-row-rules-values__selector"></div>
 			<div
 				v-if="errorText !== ''"
@@ -473,22 +827,18 @@ this.BX = this.BX || {};
 	const RULE_FORM_FIELD_ENTITY_ID = 'biconnector-table-field';
 	const RULE_FORM_DIALOG_CLASS = 'biconnector-row-rules-form-dialog';
 	const DESCRIPTION_MAX_LENGTH = 2000;
-	const OPERATORS = [{
-		id: 'equal',
-		phrase: 'BICONNECTOR_ROW_RULES_OPERATOR_EQUAL'
-	}, {
-		id: 'in',
-		phrase: 'BICONNECTOR_ROW_RULES_OPERATOR_IN'
-	}];
+	const HINT_OPTIONS = Object.freeze({
+		maxWidth: 300,
+		showDelay: 600
+	});
 	const REQUIRED_PHRASES = {
 		tableCode: 'BICONNECTOR_ROW_RULES_FORM_ERROR_TABLE',
-		fieldCode: 'BICONNECTOR_ROW_RULES_FORM_ERROR_FIELD',
-		operator: 'BICONNECTOR_ROW_RULES_FORM_ERROR_OPERATOR'
+		fieldCode: 'BICONNECTOR_ROW_RULES_FORM_ERROR_FIELD'
 	};
 	const RuleForm = {
 		name: 'BIConnectorRowRulesForm',
 		components: {
-			RadioButton: ui_system_radiobutton_vue.RadioButton,
+			BHint: ui_system_hint_vue.BHint,
 			UiButton: ui_vue3_components_button.Button,
 			ValuesField
 		},
@@ -518,15 +868,14 @@ this.BX = this.BX || {};
 				default: false
 			}
 		},
-		emits: ['table', 'field', 'operator', 'values', 'description', 'save', 'copy', 'loading', 'loaded', 'loadError', 'reload', 'saveBlocked'],
+		emits: ['table', 'field', 'values', 'typed', 'description', 'save', 'copy', 'loading', 'loaded', 'loadError', 'reload', 'saveBlocked'],
 		setup() {
 			return {
-				operators: OPERATORS,
 				descriptionMaxLength: DESCRIPTION_MAX_LENGTH,
+				hintOptions: HINT_OPTIONS,
 				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
 				ButtonSize: ui_vue3_components_button.ButtonSize,
-				ButtonState: ui_vue3_components_button.ButtonState,
-				RadioButtonSize: ui_system_radiobutton_vue.RadioButtonSize
+				ButtonState: ui_vue3_components_button.ButtonState
 			};
 		},
 		data() {
@@ -554,23 +903,21 @@ this.BX = this.BX || {};
 			isComplete() {
 				return isDraftComplete(this.draft);
 			},
-			isOperatorDisabled() {
-				return this.saving || this.isFieldLocked || this.isReadOnly;
-			},
 			selectedField() {
 				return this.field?.code === this.draft.fieldCode ? this.field : null;
+			},
+			isPersonField() {
+				return this.selectedField?.isPerson === true;
 			},
 			shownErrors() {
 				const errors = {
 					...this.draft.errors
 				};
-				if (!this.isMissingShown) {
-					return errors;
-				}
-				const missing = validateDraft(this.draft, this.selectedField);
-				Object.keys(missing).forEach(key => {
-					const error = missing[key];
-					if (error?.code === 'required' && errors[key] === undefined) {
+				const found = validateDraft(this.draft, this.selectedField);
+				Object.keys(found).forEach(key => {
+					const error = found[key];
+					const isShown = error?.code === 'single_many' || error?.code === 'required' && this.isMissingShown;
+					if (isShown && errors[key] === undefined) {
 						errors[key] = error;
 					}
 				});
@@ -604,6 +951,9 @@ this.BX = this.BX || {};
 			isComplete() {
 				this.$nextTick(() => this.applyA11y());
 			},
+			isPersonField() {
+				this.$nextTick(() => this.applyA11y());
+			},
 			isLoading(isLoading) {
 				if (isLoading) {
 					this.$nextTick(() => this.showLoader());
@@ -635,6 +985,9 @@ this.BX = this.BX || {};
 			getMessage(code) {
 				return main_core.Loc.getMessage(code) ?? '';
 			},
+			hintAria(labelCode) {
+				return this.getMessage('BICONNECTOR_ROW_RULES_FORM_HINT_ARIA').replace('#FIELD#', this.getMessage(labelCode));
+			},
 			elementId(name) {
 				return `${this.idPrefix}-${name}`;
 			},
@@ -653,11 +1006,11 @@ this.BX = this.BX || {};
 				return phrase ? this.getMessage(phrase) : error.message ?? '';
 			},
 			selectedCode(selector) {
-				const [tag] = selector?.getTags() ?? [];
-				return tag ? String(tag.getId()) : '';
+				const item = selector?.getSelectedItem() ?? null;
+				return item ? String(item.getId()) : '';
 			},
-			createSelector(key, container, entity, code, onChange, isLocked, isReadonly = false) {
-				this[key]?.getDialog()?.destroy();
+			createSelector(key, container, entity, code, onChange, isLocked, labelId, isReadonly = false) {
+				this[key]?.destroy();
 				this.setSelectorLoading(key, code !== '');
 				if (code === '') {
 					this.setSelectorFailed(key, false);
@@ -683,7 +1036,6 @@ this.BX = this.BX || {};
 								this.setSelectorLoading(key, false);
 								this.setSelectorFailed(key, false);
 							}
-							this.toggleLocked(this.saving);
 							const [item] = event.getTarget().getSelectedItems();
 							if (item) {
 								onChange(String(item.getId()), item);
@@ -704,26 +1056,25 @@ this.BX = this.BX || {};
 						},
 						'Item:onDeselect': () => {
 							setTimeout(() => {
-								if (this[key] === selector && (selector.getDialog()?.getSelectedItems().length ?? 0) === 0) {
+								if (this[key] === selector && selector.getSelectedItem() === null) {
 									onChange('', null);
 								}
 							});
 						}
 					}
 				};
-				const options = {
-					multiple: false,
-					addButtonCaption: this.getMessage('BICONNECTOR_ROW_RULES_FORM_SELECT'),
-					addButtonCaptionMore: this.getMessage('BICONNECTOR_ROW_RULES_FORM_CHANGE'),
-					dialogOptions: dialogOptions,
+				const selector = new SelectField({
+					dialogOptions,
+					placeholder: this.getMessage('BICONNECTOR_ROW_RULES_FORM_SELECT'),
+					labelId,
+					dataTestId: `biconnector-row-rules-form-${key}`,
 					readonly: isReadonly
-				};
-				const selector = new ui_entitySelector.TagSelector(options);
+				});
+				main_core.Dom.clean(container);
+				selector.renderTo(container);
 				if (isLocked) {
 					selector.lock();
 				}
-				main_core.Dom.clean(container);
-				selector.renderTo(container);
 				this[key] = ui_vue3.markRaw(selector);
 			},
 			setSelectorLoading(key, isLoading) {
@@ -779,7 +1130,7 @@ this.BX = this.BX || {};
 					if (next !== this.draft.tableCode) {
 						this.$emit('table', next);
 					}
-				}, this.saving, this.isTableLocked || this.isFieldLocked || this.isReadOnly);
+				}, this.saving, this.elementId('table-label'), this.isTableLocked || this.isFieldLocked || this.isReadOnly);
 				this.applyA11y();
 			},
 			renderFieldSelector() {
@@ -796,7 +1147,7 @@ this.BX = this.BX || {};
 						name: String(item.getTitle())
 					};
 					this.$emit('field', next, descriptor);
-				}, this.saving || tableCode === '', this.isFieldLocked || this.isReadOnly);
+				}, this.saving || tableCode === '', this.elementId('field-label'), this.isFieldLocked || this.isReadOnly);
 				this.applyA11y();
 			},
 			toggleLocked(isLocked) {
@@ -810,11 +1161,6 @@ this.BX = this.BX || {};
 				lock(this.tableSelector, isLocked);
 				lock(this.fieldSelector, isLocked || this.draft.tableCode === '');
 			},
-			selectOperator(operator) {
-				if (this.draft.operator !== operator && !this.isOperatorDisabled) {
-					this.$emit('operator', operator);
-				}
-			},
 			copy() {
 				this.$emit('copy');
 			},
@@ -824,6 +1170,9 @@ this.BX = this.BX || {};
 				}
 				if (this.isLoadFailed) {
 					this.$emit('saveBlocked', this.getMessage('BICONNECTOR_ROW_RULES_FORM_LOAD_ERROR'));
+					return;
+				}
+				if (this.$refs.values?.commitTyped() === false) {
 					return;
 				}
 				if (!this.isComplete) {
@@ -836,20 +1185,22 @@ this.BX = this.BX || {};
 				return this.$refs.saveButton?.button?.getContainer() ?? null;
 			},
 			applyA11y() {
-				const describe = (nodes, key) => {
+				const describe = (nodes, key, hints = []) => {
 					const hasError = this.errorOf(key) !== null;
+					const describedBy = [...(hasError ? [this.elementId(`${key}-error`)] : []), ...hints].join(' ');
 					nodes.forEach(node => {
 						main_core.Dom.attr(node, {
 							'aria-invalid': hasError ? 'true' : null,
-							'aria-describedby': hasError ? this.elementId(`${key}-error`) : null
+							'aria-describedby': describedBy === '' ? null : describedBy
 						});
 					});
 				};
 				const selectorNodes = selector => {
-					return selector === null ? [] : [selector.getTextBox(), selector.getAddButtonLink()];
+					return selector === null ? [] : [selector.getControl()];
 				};
 				describe(selectorNodes(this.tableSelector), 'tableCode');
-				describe(selectorNodes(this.fieldSelector), 'fieldCode');
+				const fieldHints = this.isPersonField ? [this.elementId('field-hint')] : [];
+				describe(selectorNodes(this.fieldSelector), 'fieldCode', fieldHints);
 				let saveHint = null;
 				if (this.isLoadFailed) {
 					saveHint = this.elementId('load-error');
@@ -876,6 +1227,11 @@ this.BX = this.BX || {};
 				class="biconnector-row-rules-form__loader"
 				data-testid="biconnector-row-rules-form-loader"
 			></div>
+			<p
+				v-if="draft.id === null"
+				class="biconnector-row-rules-form__intro"
+				data-testid="biconnector-row-rules-form-intro"
+			>{{ getMessage('BICONNECTOR_ROW_RULES_FORM_INTRO') }}</p>
 			<div
 				class="biconnector-row-rules-form__field"
 				:class="{ '--invalid': errorOf('tableCode') !== null }"
@@ -883,9 +1239,14 @@ this.BX = this.BX || {};
 				:aria-labelledby="elementId('table-label')"
 				data-testid="biconnector-row-rules-form-table"
 			>
-				<span :id="elementId('table-label')" class="biconnector-row-rules-form__label">
-					{{ getMessage('BICONNECTOR_ROW_RULES_FORM_TABLE') }}
-				</span>
+				<div class="biconnector-row-rules-form__label-row">
+					<span :id="elementId('table-label')" class="biconnector-row-rules-form__label">
+						{{ getMessage('BICONNECTOR_ROW_RULES_FORM_TABLE') }}
+					</span>
+					<BHint :tooltipOptions="hintOptions" :ariaLabel="hintAria('BICONNECTOR_ROW_RULES_FORM_TABLE')">
+						{{ getMessage('BICONNECTOR_ROW_RULES_FORM_TABLE_HINT') }}
+					</BHint>
+				</div>
 				<div ref="tableSelector"></div>
 				<div
 					v-if="errorOf('tableCode') !== null"
@@ -901,10 +1262,24 @@ this.BX = this.BX || {};
 				:aria-labelledby="elementId('field-label')"
 				data-testid="biconnector-row-rules-form-field"
 			>
-				<span :id="elementId('field-label')" class="biconnector-row-rules-form__label">
-					{{ getMessage('BICONNECTOR_ROW_RULES_FORM_FIELD') }}
-				</span>
+				<div class="biconnector-row-rules-form__label-row">
+					<span :id="elementId('field-label')" class="biconnector-row-rules-form__label">
+						{{ getMessage('BICONNECTOR_ROW_RULES_FORM_FIELD') }}
+					</span>
+					<BHint :tooltipOptions="hintOptions" :ariaLabel="hintAria('BICONNECTOR_ROW_RULES_FORM_FIELD')">
+						{{ getMessage('BICONNECTOR_ROW_RULES_FORM_FIELD_HINT') }}
+					</BHint>
+				</div>
 				<div ref="fieldSelector"></div>
+				<div
+					v-if="isPersonField"
+					:id="elementId('field-hint')"
+					class="biconnector-row-rules-form__hint"
+				>
+					<div data-testid="biconnector-row-rules-form-field-person-hint">
+						{{ getMessage('BICONNECTOR_ROW_RULES_FIELD_PERSON_HINT') }}
+					</div>
+				</div>
 				<div
 					v-if="errorOf('fieldCode') !== null"
 					:id="elementId('fieldCode-error')"
@@ -912,51 +1287,27 @@ this.BX = this.BX || {};
 					data-testid="biconnector-row-rules-form-field-error"
 				>{{ errorText('fieldCode') }}</div>
 			</div>
-			<fieldset
-				class="biconnector-row-rules-form__field biconnector-row-rules-form__operators"
-				:class="{ '--invalid': errorOf('operator') !== null }"
-				data-testid="biconnector-row-rules-form-operator"
-			>
-				<legend class="biconnector-row-rules-form__label">
-					{{ getMessage('BICONNECTOR_ROW_RULES_FORM_OPERATOR') }}
-				</legend>
-				<div class="biconnector-row-rules-form__options">
-					<div v-for="operator in operators" :key="operator.id" class="biconnector-row-rules-form__option">
-						<RadioButton
-							:id="elementId('operator-' + operator.id)"
-							:group="elementId('operator')"
-							:modelValue="draft.operator === operator.id"
-							:disabled="isOperatorDisabled"
-							:size="RadioButtonSize.Md"
-							:aria-invalid="errorOf('operator') === null ? null : 'true'"
-							:aria-describedby="errorOf('operator') === null ? null : elementId('operator-error')"
-							:data-operator="operator.id"
-							@update:modelValue="selectOperator(operator.id)"
-						/>
-						<label :for="elementId('operator-' + operator.id)">{{ getMessage(operator.phrase) }}</label>
-					</div>
-				</div>
-				<div
-					v-if="errorOf('operator') !== null"
-					:id="elementId('operator-error')"
-					class="biconnector-row-rules-form__error"
-					data-testid="biconnector-row-rules-form-operator-error"
-				>{{ errorText('operator') }}</div>
-			</fieldset>
 			<ValuesField
+				ref="values"
 				:field="selectedField"
 				:values="draft.values"
 				:error="errorOf('values')"
 				:disabled="saving || isReadOnly"
 				@update:values="$emit('values', $event)"
+				@update:typed="$emit('typed', $event)"
 			/>
 			<div
 				class="biconnector-row-rules-form__field"
 				:class="{ '--invalid': errorOf('description') !== null }"
 			>
-				<label :for="elementId('description')" class="biconnector-row-rules-form__label">
-					{{ getMessage('BICONNECTOR_ROW_RULES_FORM_DESCRIPTION') }}
-				</label>
+				<div class="biconnector-row-rules-form__label-row">
+					<label :for="elementId('description')" class="biconnector-row-rules-form__label">
+						{{ getMessage('BICONNECTOR_ROW_RULES_FORM_DESCRIPTION') }}
+					</label>
+					<BHint :tooltipOptions="hintOptions" :ariaLabel="hintAria('BICONNECTOR_ROW_RULES_FORM_DESCRIPTION')">
+						{{ getMessage('BICONNECTOR_ROW_RULES_FORM_DESCRIPTION_HINT') }}
+					</BHint>
+				</div>
 				<textarea
 					:id="elementId('description')"
 					class="biconnector-row-rules-form__description"
@@ -1101,6 +1452,14 @@ this.BX = this.BX || {};
 			};
 		}
 		const value = toText(dto.value);
+		if (dto.type === 'department') {
+			return {
+				type: 'department',
+				value,
+				subtree: dto.subtree === true,
+				title: toText(dto.title) || value
+			};
+		}
 		return {
 			type: 'constant',
 			value,
@@ -1119,7 +1478,6 @@ this.BX = this.BX || {};
 			fieldName: toText(dto.fieldName) || fieldCode,
 			fieldType: dto.fieldType ?? null,
 			fieldKind: dto.fieldKind ?? null,
-			operator: dto.operator ?? (values.length > 1 ? 'in' : 'equal'),
 			values,
 			description: toText(dto.description),
 			isUsed: dto.isUsed === true,
@@ -1143,22 +1501,29 @@ this.BX = this.BX || {};
 		};
 	}
 	function mapFieldsValue(value) {
-		if (value.type === 'token') {
-			return {
-				type: 'token',
-				code: value.code
-			};
+		switch (value.type) {
+			case 'token':
+				return {
+					type: 'token',
+					code: value.code
+				};
+			case 'department':
+				return {
+					type: 'department',
+					value: String(value.value),
+					subtree: value.subtree
+				};
+			default:
+				return {
+					type: 'constant',
+					value: String(value.value)
+				};
 		}
-		return {
-			type: 'constant',
-			value: String(value.value)
-		};
 	}
 	function mapRuleFields(draft) {
 		return {
 			tableCode: draft.tableCode,
 			fieldCode: draft.fieldCode,
-			operator: draft.operator,
 			values: draft.values.map(value => mapFieldsValue(value)),
 			description: draft.description
 		};
@@ -1177,7 +1542,9 @@ this.BX = this.BX || {};
 					code: tokenCode,
 					title: toText(token.title) || tokenCode
 				};
-			})
+			}),
+			isSingleValue: dto.isSingleValue === true,
+			isPerson: dto.isPerson === true
 		};
 	}
 
@@ -1271,32 +1638,67 @@ this.BX = this.BX || {};
 		}
 	});
 
+	function snapshot(draft) {
+		return JSON.stringify({
+			tableCode: draft.tableCode,
+			fieldCode: draft.fieldCode,
+			values: draft.values.map(value => {
+				switch (value.type) {
+					case 'token':
+						return ['token', value.code];
+					case 'department':
+						return ['department', value.value, value.subtree ? 'subtree' : 'node'];
+					default:
+						return [value.type, value.value];
+				}
+			}),
+			description: draft.description
+		});
+	}
 	function createEmptyDraft() {
 		return {
 			id: null,
 			tableCode: '',
 			fieldCode: '',
-			operator: '',
 			values: [],
 			description: '',
 			errors: {},
 			isUsed: false,
 			usageCount: 0,
-			isReadOnly: false
+			isReadOnly: false,
+			baseline: '',
+			typedValue: ''
 		};
 	}
 	const useRuleDraftStore = ui_vue3_pinia.defineStore('biconnector-row-rules-draft', {
-		state: () => createEmptyDraft(),
+		state: () => {
+			const draft = createEmptyDraft();
+			draft.baseline = snapshot(draft);
+			return draft;
+		},
+		getters: {
+			isChanged: state => {
+				return snapshot(state) !== state.baseline || state.typedValue.trim() !== '';
+			}
+		},
 		actions: {
+			takeBaseline() {
+				this.baseline = snapshot(this);
+			},
+			setTypedValue(text) {
+				this.typedValue = text;
+			},
 			setTable(code) {
 				this.tableCode = code;
 				this.fieldCode = '';
 				this.values = [];
+				this.typedValue = '';
 				this.errors = {};
 			},
 			setField(code) {
 				this.fieldCode = code;
 				this.values = [];
+				this.typedValue = '';
 				const errors = {
 					...this.errors
 				};
@@ -1308,7 +1710,6 @@ this.BX = this.BX || {};
 				this.id = rule.id;
 				this.tableCode = rule.tableCode;
 				this.fieldCode = rule.fieldType === null ? '' : rule.fieldCode;
-				this.operator = rule.operator;
 				this.values = rule.values.map(value => ({
 					...value
 				}));
@@ -1317,6 +1718,8 @@ this.BX = this.BX || {};
 				this.isUsed = rule.isUsed;
 				this.usageCount = rule.usageCount;
 				this.isReadOnly = rule.isReadOnly;
+				this.typedValue = '';
+				this.takeBaseline();
 			},
 			detach() {
 				this.id = null;
@@ -1335,13 +1738,13 @@ this.BX = this.BX || {};
 			},
 			reset() {
 				Object.assign(this, createEmptyDraft());
+				this.takeBaseline();
 			}
 		}
 	});
 
 	const DUPLICATE_CODE = 'ROW_RULE_DUPLICATE';
-	const IN_USE_TOO_FEW_VALUES_CODE = 'ROW_RULE_IN_USE_TOO_FEW_VALUES';
-	const DRAFT_ERROR_FIELDS = new Set(['tableCode', 'fieldCode', 'operator', 'values', 'description']);
+	const DRAFT_ERROR_FIELDS = new Set(['tableCode', 'fieldCode', 'values', 'description']);
 	function isDraftErrorField(field) {
 		return field !== null && DRAFT_ERROR_FIELDS.has(field);
 	}
@@ -1385,9 +1788,7 @@ this.BX = this.BX || {};
 			const errors = validateDraft({
 				tableCode: draft.tableCode,
 				fieldCode: draft.fieldCode,
-				operator: draft.operator,
-				values,
-				isUsed: draft.isUsed
+				values
 			}, field);
 			draft.errors = errors;
 			if (Object.keys(errors).length > 0) {
@@ -1398,7 +1799,6 @@ this.BX = this.BX || {};
 			const fields = mapRuleFields({
 				tableCode: draft.tableCode,
 				fieldCode: draft.fieldCode,
-				operator: draft.operator,
 				values,
 				description: draft.description
 			});
@@ -1460,9 +1860,6 @@ this.BX = this.BX || {};
 					existingId: error.existingId
 				};
 			}
-			if (error.code === IN_USE_TOO_FEW_VALUES_CODE) {
-				this.#draft.markUsed(error.usageCount);
-			}
 			if (isDraftErrorField(error.field)) {
 				const errors = {
 					...this.#draft.errors
@@ -1515,6 +1912,7 @@ this.BX = this.BX || {};
 		}
 	}
 
+	const CLASS_NAME = 'biconnector-row-rules-confirm';
 	const confirmDialog = {
 		ask(options) {
 			return new Promise(resolve => {
@@ -1548,9 +1946,11 @@ this.BX = this.BX || {};
 						}
 					}
 				});
+				const container = box.getPopupWindow().getPopupContainer();
+				container?.classList.add(CLASS_NAME);
 				box.show();
 				if (options.dataTestId) {
-					box.getPopupWindow().getPopupContainer()?.setAttribute('data-testid', options.dataTestId);
+					container?.setAttribute('data-testid', options.dataTestId);
 				}
 			});
 		}
@@ -1585,8 +1985,8 @@ this.BX = this.BX || {};
 
 	const DIALOG_WIDTH = 560;
 	const ERROR_SELECTOR = '.biconnector-row-rules-form__error, .biconnector-row-rules-values__error';
-	const INITIAL_FOCUS_SELECTOR = '[data-testid="biconnector-row-rules-form-table"] .ui-tag-selector-add-button-caption';
-	const FIELD_FOCUS_SELECTOR = '[data-testid="biconnector-row-rules-form-field"] .ui-tag-selector-add-button-caption';
+	const INITIAL_FOCUS_SELECTOR = '[data-testid="biconnector-row-rules-form-table"] .ui-system-input-value';
+	const FIELD_FOCUS_SELECTOR = '[data-testid="biconnector-row-rules-form-field"] .ui-system-input-value';
 	const USED_FOCUS_SELECTOR = '[data-testid="biconnector-row-rules-form-description"]';
 	const COPY_FOCUS_SELECTOR = '[data-testid="biconnector-row-rules-form-copy"]';
 	const SAVE_BUTTON_SELECTOR = '[data-testid="biconnector-row-rules-form-save"]';
@@ -1640,7 +2040,7 @@ this.BX = this.BX || {};
 		},
 		computed: {
 			isTableLocked() {
-				return this.ruleId === null && this.tableCode !== '';
+				return this.tableCode !== '';
 			},
 			inUseText() {
 				return getMessage$2('BICONNECTOR_ROW_RULES_IN_USE_NOTICE').replace('#CELL_COUNT#', String(this.draft.usageCount));
@@ -1658,9 +2058,10 @@ this.BX = this.BX || {};
 					} else {
 						await this.feature.openCopy(this.copyOf);
 					}
-					if (this.isTableLocked) {
+					if (this.ruleId === null && this.copyOf === null && this.isTableLocked) {
 						this.feature.selectTable(this.tableCode);
 						await this.$nextTick();
+						this.draft.takeBaseline();
 					}
 				} catch (reason) {
 					this.$emit('loadFailed', RuleError.from(reason));
@@ -1691,13 +2092,6 @@ this.BX = this.BX || {};
 			},
 			selectField(code, descriptor) {
 				this.feature.selectField(code, descriptor);
-			},
-			selectOperator(operator) {
-				this.draft.operator = operator;
-				this.clearError('operator');
-				if (this.draft.errors.values?.code === 'equal_many') {
-					this.clearError('values');
-				}
 			},
 			changeValues(values) {
 				this.draft.values = values;
@@ -1803,6 +2197,7 @@ this.BX = this.BX || {};
 			<Alert
 				v-if="draft.isUsed"
 				:design="AlertDesign.tintedWarning"
+				class="biconnector-row-rules-popup__in-use"
 				data-testid="biconnector-row-rules-popup-in-use"
 			>
 				<span>{{ inUseText }}</span>
@@ -1828,8 +2223,8 @@ this.BX = this.BX || {};
 				@copy="copy"
 				@table="selectTable"
 				@field="selectField"
-				@operator="selectOperator"
 				@values="changeValues"
+				@typed="draft.setTypedValue($event)"
 				@description="changeDescription"
 				@save="save()"
 				@loading="$emit('formLoading')"
@@ -1850,6 +2245,7 @@ this.BX = this.BX || {};
 		#dialog = null;
 		#isClosed = false;
 		#pinia = null;
+		#unsubscribeDraft = null;
 		#retryFailure = 0;
 		static open(params = {}) {
 			if (RowRulePopup.#current !== null) {
@@ -1887,7 +2283,7 @@ this.BX = this.BX || {};
 			this.#app = ui_vue3.BitrixVue.createApp(RulePopupContent, {
 				ruleId,
 				copyOf,
-				tableCode: ruleId === null ? this.#params.tableCode ?? '' : '',
+				tableCode: this.#params.tableCode ?? '',
 				outcome,
 				onReady: () => this.#show(),
 				onLoadFailed: error => this.#handleLoadFailed(error),
@@ -1906,7 +2302,6 @@ this.BX = this.BX || {};
 			if (this.#isClosed || this.#dialog !== null) {
 				return;
 			}
-			const isNew = this.#params.id === undefined || this.#params.id === null;
 			const options = {
 				title: this.#getTitle(),
 				content: this.#contentNode,
@@ -1919,10 +2314,23 @@ this.BX = this.BX || {};
 			this.#dialog.subscribe('onAfterHide', () => this.#destroy());
 			biconnector_dialogA11y.DialogA11y.bind(this.#dialog, this.#contentNode, {
 				opener: this.#opener,
-				initialFocus: () => this.#contentNode.querySelector('[aria-busy="true"]') === null ? this.#contentNode.querySelector(this.#getFocusSelector(isNew)) : null
+				initialFocus: () => this.#contentNode.querySelector('[aria-busy="true"]') === null ? this.#contentNode.querySelector(this.#getFocusSelector()) : null
 			});
 			this.#dialog.show();
+			this.#bindClickOutside();
 			this.#announceLoading();
+		}
+		#bindClickOutside() {
+			const container = this.#contentNode.closest(DIALOG_SELECTOR);
+			const popup = container?.id ? main_popup.PopupManager.getPopupById(container.id) : null;
+			if (!popup) {
+				return;
+			}
+			const draft = useRuleDraftStore(this.#pinia);
+			popup.setAutoHide(!draft.isChanged);
+			this.#unsubscribeDraft = draft.$subscribe(() => {
+				popup.setAutoHide(!draft.isChanged);
+			});
 		}
 		#announceLoading() {
 			if (!this.#isClosed && this.#dialog !== null && this.#contentNode.querySelector('[aria-busy="true"]') !== null) {
@@ -1953,8 +2361,7 @@ this.BX = this.BX || {};
 			if (this.#isClosed || this.#dialog === null || active !== null && this.#contentNode.contains(active)) {
 				return;
 			}
-			const isNew = this.#params.id === undefined || this.#params.id === null;
-			this.#contentNode.querySelector(this.#getFocusSelector(isNew))?.focus();
+			this.#contentNode.querySelector(this.#getFocusSelector())?.focus();
 		}
 		#handleSelectorsFailed(retry) {
 			if (this.#isClosed) {
@@ -1980,7 +2387,7 @@ this.BX = this.BX || {};
 				});
 			}
 		}
-		#getFocusSelector(isNew) {
+		#getFocusSelector() {
 			const draft = useRuleDraftStore(this.#pinia);
 			if (draft.isReadOnly) {
 				return COPY_FOCUS_SELECTOR;
@@ -1988,7 +2395,7 @@ this.BX = this.BX || {};
 			if (draft.isUsed) {
 				return USED_FOCUS_SELECTOR;
 			}
-			return isNew && this.#params.tableCode ? FIELD_FOCUS_SELECTOR : INITIAL_FOCUS_SELECTOR;
+			return this.#params.tableCode ? FIELD_FOCUS_SELECTOR : INITIAL_FOCUS_SELECTOR;
 		}
 		#handleCopy(id) {
 			this.close();
@@ -2052,6 +2459,8 @@ this.BX = this.BX || {};
 				RowRulePopup.#current = null;
 			}
 			this.#isClosed = true;
+			this.#unsubscribeDraft?.();
+			this.#unsubscribeDraft = null;
 			closeFailure(this.#retryFailure);
 			this.#retryFailure = 0;
 			this.#app?.unmount();
@@ -2111,6 +2520,7 @@ this.BX = this.BX || {};
 	const CREATE_BUTTON_SELECTOR = 'button[onclick*="RowRulesGrid.Instance.create"]';
 	const ROW_SELECTOR = '.main-grid-row-body[data-id]:not([hidden])';
 	const ROW_ACTION_SELECTOR = '.main-grid-row-action-button';
+	const ROW_CONTROL_SELECTOR = ['a, button, input, select, textarea, label, [role="button"], [data-bic-focus-role]', ROW_ACTION_SELECTOR].join(', ');
 	const AUTHOR_FIELD_ID = 'CREATED_BY_ID';
 	const EDITOR_FIELD_ID = 'UPDATED_BY_ID';
 	function getMessage(code) {
@@ -2126,6 +2536,10 @@ this.BX = this.BX || {};
 			this.#reloadPage = params.reloadPage ?? (() => window.location.reload());
 		}
 		bindGridEvents() {
+			const container = this.#gridContainer();
+			if (container) {
+				main_core.Event.bind(container, 'click', event => this.#handleRowClick(event));
+			}
 			main_core_events.EventEmitter.subscribe('Grid::beforeRequest', event => {
 				const [data] = event.getCompatData();
 				if (data?.getParent?.()?.getId() === this.#gridId) {
@@ -2215,6 +2629,18 @@ this.BX = this.BX || {};
 			}
 			grid.reload();
 		}
+		#handleRowClick(event) {
+			if (!(event.target instanceof Element) || event.target.closest(ROW_CONTROL_SELECTOR) !== null) {
+				return;
+			}
+			const row = event.target.closest(ROW_SELECTOR);
+			const id = Number.parseInt(row?.dataset.id ?? '', 10);
+			const isTextSelected = (window.getSelection()?.toString() ?? '') !== '';
+			if (!(id > 0) || isTextSelected) {
+				return;
+			}
+			this.open(id);
+		}
 		#gridContainer() {
 			const gridManager = main_core.Reflection.getClass('BX.Main.gridManager');
 			return gridManager?.getInstanceById(this.#gridId)?.getContainer() ?? null;
@@ -2297,5 +2723,5 @@ this.BX = this.BX || {};
 	exports.RowRulePopup = RowRulePopup;
 	exports.RowRulesGrid = RowRulesGrid;
 
-})(this.BX.BIConnector = this.BX.BIConnector || {}, BX, BX.UI.Accessibility, BX.UI.System.Alert, BX.UI.System.Alert.Vue, BX.UI.System, BX.Vue3, BX.Vue3.Pinia, BX.BIConnector, BX, BX.UI.EntitySelector, BX.UI.System.RadioButton.Vue, BX.UI.System.RadioButton, BX.Vue3.Components, BX.UI.Dialogs, BX.UI.Notification, BX.Event);
+})(this.BX.BIConnector = this.BX.BIConnector || {}, BX, BX.Main, BX.UI.Accessibility, BX.UI.System.Alert, BX.UI.System.Alert.Vue, BX.UI.System, BX.Vue3, BX.Vue3.Pinia, BX.BIConnector, BX, BX.UI.System.Hint.Vue, BX.Vue3.Components, BX.UI.EntitySelector, BX.UI.System.Input, BX.UI.DatePicker, BX.UI.Dialogs, BX.UI.Notification, BX.Event);
 //# sourceMappingURL=row-rules.bundle.js.map

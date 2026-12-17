@@ -226,11 +226,20 @@ $renderDiskFileControl = static function(array $fieldName, $fieldValue): string
 				return;
 			}
 
-			objFieldsULDA.GetFieldInputControl(
-				field,
-				(value || ''),
-				{'Field':field['FieldName'], 'Form':'<?= $formName ?>'},
-				function(v){
+			var data = {
+				'document_type': <?=Cutil::PhpToJSObject($dialog->getDocumentType())?>,
+				'activity': 'UpdateListsDocumentActivity',
+				'lists_document_type': select.value,
+				'field_id': field['Id'],
+				'field_value': value || '',
+				'form_name': '<?= CUtil::JSEscape($formName) ?>',
+				'content_type': 'html',
+				'sessid': BX.bitrix_sessid()
+			};
+			var templateContext = BX.Reflection.getClass('BX.Bizproc.EditorTemplateContext');
+			data = templateContext ? templateContext.appendTo(data) || data : data;
+
+			BX.ajax.post('/bitrix/tools/bizproc_activity_ajax.php', data, function(v){
 					if (v)
 					{
 						container.innerHTML = v;
@@ -240,9 +249,7 @@ $renderDiskFileControl = static function(array $fieldName, $fieldValue): string
 						}
 					}
 					BX.closeWait();
-				},
-				true
-			);
+				});
 		};
 
 		var BWFVCRenderDiskFileControl = function(field, value)

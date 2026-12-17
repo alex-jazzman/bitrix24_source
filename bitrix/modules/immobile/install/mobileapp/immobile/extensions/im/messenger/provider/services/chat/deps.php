@@ -27,6 +27,7 @@ return [
 		'im:messenger/provider/services/message',
 	],
 	'bundle' => [
+		'./src/title-update',
 		'./src/bot',
 		'./src/command',
 		'./src/comments',

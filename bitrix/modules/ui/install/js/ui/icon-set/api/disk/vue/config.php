@@ -5,6 +5,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 }
 
 return [
+	'namespace' => 'BX.UI.IconSet.Api.Disk.Vue',
 	'rel' => [
 		'ui.icon-set.api.disk',
 	],

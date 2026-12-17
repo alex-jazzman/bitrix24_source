@@ -189,7 +189,7 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/widget/selector', (req
 				})
 				.catch((error) => {
 					logger.error('loadNextPage error', error);
-					StickerNotifier.showUnknownError();
+					StickerNotifier.showUnknownError(this.props.parentWidget);
 				});
 		};
 

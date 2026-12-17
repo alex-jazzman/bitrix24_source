@@ -211,6 +211,12 @@ export function createRestCallHistoryGateway(options: RestGatewayOptions): CallH
 	}
 
 	return {
+		// the very constant a request below is cut down by
+		maxPageSize: SOURCE_MAX_LIMIT,
+		closePendingRequests: (): void => {
+			closePending('reload');
+			closePending('nextPage');
+		},
 		fetchPage: async (query: CallHistoryQuery): Promise<CallHistoryPage> => {
 			const path = pathOf(query);
 

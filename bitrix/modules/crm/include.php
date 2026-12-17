@@ -95,7 +95,16 @@ CJSCore::RegisterExt('crm_activity_planner', array(
 	'js' => array('/bitrix/js/crm/activity_planner.js', '/bitrix/js/crm/communication_search.js'),
 	'css' => '/bitrix/js/crm/css/crm-activity-planner.css',
 	'lang' => '/bitrix/modules/crm/lang/'.LANGUAGE_ID.'/install/js/activity_planner.php',
-	'rel' => array('core', 'popup', 'date', 'fx', 'socnetlogdest', 'ui.design-tokens', 'ui.fonts.opensans', 'intranet.old-interface.intranet-common'),
+	'rel' => array(
+		'core',
+		'popup',
+		'date',
+		'fx',
+		'socnetlogdest',
+		'ui.design-tokens',
+		'ui.fonts.opensans',
+		'intranet.old-interface.intranet-common',
+	),
 ));
 
 CJSCore::RegisterExt('crm_recorder', array(
@@ -139,3 +148,12 @@ if (IsModuleInstalled('disk'))
 \Bitrix\Main\Page\Asset::getInstance()->addJsKernelInfo("crm", array("/bitrix/js/crm/crm.js"));
 
 \Bitrix\Crm\Engine\AutoWire\Binder::registerDefaultAutoWirings();
+
+// Developer mode: one class, not the dev/ directory. The action resolver loads the class of any action
+// before the prefilters run, so a namespace over dev/ would let anyone include every script there.
+if (file_exists(__DIR__ . '/dev/e2e/SystemFieldMultifield.php'))
+{
+	\Bitrix\Main\Loader::registerAutoLoadClasses('crm', [
+		'Bitrix\Crm\Controller\Dev\E2e\SystemFieldMultifield' => 'dev/e2e/SystemFieldMultifield.php',
+	]);
+}

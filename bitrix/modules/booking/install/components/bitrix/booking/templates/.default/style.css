@@ -50,6 +50,7 @@
 .booking-toolbar-custom-html {
 	display: flex;
 	align-items: center;
+	flex-wrap: wrap;
 	gap: 12px;
 }
 
@@ -60,6 +61,43 @@
 .booking-page .ui-toolbar-right-custom-html {
 	margin-left: 0;
 }
+
+/* The day/week switch and the sale channels button move between rows as one group. */
+.booking-toolbar-actions {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+/** region toolbar reflow **/
+/* .page, not body: the air template prints BodyClass on div.page. Pairing both also outranks .ui-toolbar.--air. */
+.page.booking-page .ui-toolbar {
+	flex-wrap: wrap;
+	row-gap: 8px;
+}
+
+/*
+	Thresholds come from the content, not from breakpoints: the block grows up to its own
+	max-content, so the actions wrap to a second row only once the counters panel stops fitting
+	beside the filter. The factor is large on purpose - with equal factors the filter would take
+	half the free space and the block would wrap while the row is still wide.
+*/
+.page.booking-page .ui-toolbar-right-custom-html {
+	flex: 999 1 min-content;
+	max-width: max-content;
+}
+
+.page.booking-page .booking-toolbar-custom-html.--margin-left {
+	justify-content: flex-end;
+}
+
+/* Here the block already has a row of its own and wraps inside it, so both rows read from the title. */
+@media (max-width: 1000px) {
+	.page.booking-page .booking-toolbar-custom-html.--margin-left {
+		justify-content: flex-start;
+	}
+}
+/** endregion toolbar reflow **/
 
 /** region hide footer **/
 .bx-layout-inner-top-row tr:not(.bx-layout-inner-inner-top-row) .bx-layout-inner-inner-cont {

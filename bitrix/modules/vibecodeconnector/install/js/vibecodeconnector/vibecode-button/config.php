@@ -26,6 +26,7 @@ return [
     'rel' => [
 		'main.core',
 		'ui.buttons',
+		'vibecodeconnector.open-platform',
 	],
     'skip_core' => false,
 	'settings' => [

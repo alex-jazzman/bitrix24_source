@@ -13,7 +13,10 @@ return [
 		'main.core.events',
 		'main.loader',
 		'main.popup',
+		'main.sidepanel',
 		'tasks.side-panel-integration',
+		'ui.a11y',
+		'ui.buttons',
 	],
 	'skip_core' => false,
 ];

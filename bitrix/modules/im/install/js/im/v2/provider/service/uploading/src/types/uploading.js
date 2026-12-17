@@ -9,6 +9,7 @@ export type FileCommitParams = {
 	sendAsFile: boolean,
 	messageText: string,
 	replyId?: number,
+	copilot?: Object,
 }
 
 /**

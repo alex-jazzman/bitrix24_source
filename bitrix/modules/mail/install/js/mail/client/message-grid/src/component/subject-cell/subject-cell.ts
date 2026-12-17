@@ -6,6 +6,7 @@ import { type AttachmentsDecision, resolveAttachments } from '../../lib/attachme
 import { loc } from '../../lib/loc/loc';
 import { type AttachmentIcon, type MessageRow } from '../../model/grid/types';
 import { AttachmentChips } from '../attachment-chips/attachment-chips';
+import { LabelChips } from '../label-chips/label-chips';
 
 /**
  * The subject of a message and, under it, what the message carries. The paperclip shares the line
@@ -17,6 +18,7 @@ export const SubjectCell = defineComponent({
 
 	components: {
 		AttachmentChips,
+		LabelChips,
 	},
 
 	props: {
@@ -69,11 +71,6 @@ export const SubjectCell = defineComponent({
 			return this.attachments.kind === AttachmentsView.Chips;
 		},
 
-		isSummaryLoading(): boolean
-		{
-			return this.attachments.kind === AttachmentsView.Loading;
-		},
-
 		icons(): AttachmentIcon[]
 		{
 			return this.row.attachments?.icons ?? [];
@@ -99,14 +96,8 @@ export const SubjectCell = defineComponent({
 
 	template: `
 		<div :class="cellClass">
-			<a
-				v-if="!hasPaperclip"
-				class="mail-msg-list-subject"
-				:data-testid="subjectTestId"
-				:title="row.subject"
-				@click="handleOpen"
-			>{{ row.subject }}</a>
-			<span v-else class="mail-msg-list-subject-line mail-msg-list-cell-flex">
+			<span class="mail-msg-list-subject-line mail-msg-list-cell-flex">
+				<LabelChips v-if="row.labels?.length > 0" :labels="row.labels" :rowId="row.id"/>
 				<a
 					class="mail-msg-list-subject"
 					:data-testid="subjectTestId"
@@ -114,19 +105,20 @@ export const SubjectCell = defineComponent({
 					@click="handleOpen"
 				>{{ row.subject }}</a>
 				<span
+					v-if="hasPaperclip"
 					class="mail-msg-list-attach-icon"
 					role="img"
 					:data-testid="attachIconTestId"
 					:title="attachHint"
+					:aria-label="attachHint"
 				></span>
 			</span>
 			<AttachmentChips
-				v-if="hasChips || isSummaryLoading"
+				v-if="hasChips"
 				:messageId="row.messageId"
 				:icons="icons"
 				:restCount="attachments.restCount"
 				:totalCount="totalCount"
-				:loading="isSummaryLoading"
 			/>
 		</div>
 	`,

@@ -10,6 +10,32 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true)die();
  * @global \CDatabase $DB
  */
 
+use Bitrix\Crm\Export;
+
+$exportMetadata = Export\ListCellMetadata::forLegacy(CCrmOwnerType::Company);
+$exportHtmlCell = static function (
+	$value,
+	string $fieldName = '',
+	bool $isHeader = false,
+	?Export\FormattedMoneyContext $money = null,
+	bool $formatAsText = false,
+) use ($exportMetadata): string {
+	$formatAsText = $formatAsText || $exportMetadata->isTextColumn($fieldName);
+	$cell = Export\CellPolicy::prepareHtmlCell(
+		(string)$value,
+		$exportMetadata->getKind($fieldName),
+		$money,
+		$isHeader,
+		$formatAsText,
+		true,
+	);
+	$tag = $isHeader ? 'th' : 'td';
+	$class = $cell['textStyle'] ? ' class="crm-export-text"' : '';
+	$style = $cell['textStyle'] ? ' style="mso-number-format:\@"' : '';
+
+	return '<' . $tag . $class . $style . '>' . $cell['value'] . '</' . $tag . '>';
+};
+
 $isStExport = (isset($arResult['STEXPORT_MODE']) && $arResult['STEXPORT_MODE'] === 'Y');
 $isRequisiteMultiline = ($isStExport && isset($arResult['STEXPORT_REQUISITE_MULTILINE'])
 	&& $arResult['STEXPORT_REQUISITE_MULTILINE'] === 'Y');
@@ -40,6 +66,7 @@ else
 	if (!$isStExport || $isStExportFirstPage)
 	{
 		?><meta http-equiv="Content-type" content="text/html;charset=<?= LANG_CHARSET?>" />
+		<style>.crm-export-text { mso-number-format:"\@"; }</style>
 		<table border="1">
 		<thead>
 			<tr><?
@@ -47,7 +74,7 @@ else
 			foreach($arResult['SELECTED_HEADERS'] as $headerID):
 				$arHead = isset($arHeaders[$headerID]) ? $arHeaders[$headerID] : null;
 				if($arHead):
-					?><th><?=$arHead['name']?></th><?
+					echo $exportHtmlCell(htmlspecialcharsbx($arHead['name']), '', true);
 				endif;
 			endforeach;
 			if ($isRequisiteMultiline)
@@ -56,7 +83,7 @@ else
 				{
 					if (isset($rqHeaders[$rqHeaderId]))
 					{
-						?><th><?=htmlspecialcharsbx($rqHeaders[$rqHeaderId]['name'])?></th><?
+						echo $exportHtmlCell(htmlspecialcharsbx($rqHeaders[$rqHeaderId]['name']), '', true);
 					}
 				}
 			}
@@ -67,6 +94,7 @@ else
 
 	foreach ($arResult['COMPANY'] as $i => &$arCompany)
 	{
+		$moneyContexts = $exportMetadata->getMoneyContexts($arCompany, $arResult['SELECTED_HEADERS']);
 		?><tr><?
 		foreach($arResult['SELECTED_HEADERS'] as $headerID)
 		{
@@ -82,13 +110,13 @@ else
 			switch($headerID)
 			{
 				case 'COMPANY_TYPE':
-					$result = isset($arCompany['COMPANY_TYPE']) ? $arResult['COMPANY_TYPE_LIST'][$arCompany['COMPANY_TYPE']] : '';
+					$result = $arResult['COMPANY_TYPE_LIST'][$arCompany['COMPANY_TYPE']] ?? '';
 					break;
 				case 'EMPLOYEES':
-					$result = isset($arCompany['EMPLOYEES']) ? $arResult['EMPLOYEES_LIST'][$arCompany['EMPLOYEES']] : '';
+					$result = $arResult['EMPLOYEES_LIST'][$arCompany['EMPLOYEES']] ?? '';
 					break;
 				case 'INDUSTRY':
-					$result = isset($arCompany['INDUSTRY']) ? $arResult['INDUSTRY_LIST'][$arCompany['INDUSTRY']] : '';
+					$result = $arResult['INDUSTRY_LIST'][$arCompany['INDUSTRY']] ?? '';
 					break;
 				case 'CURRENCY_ID':
 					$result = isset($arCompany['CURRENCY_ID']) ? CCrmCurrency::GetEncodedCurrencyName($arCompany['CURRENCY_ID']) : '';
@@ -117,7 +145,7 @@ else
 						$result = $arCompany[$headerID];
 					endif;
 			}
-			?><td><?=$result?></td><?
+			echo $exportHtmlCell($result, $headerID, false, $moneyContexts[$headerID] ?? null);
 		}
 		if ($isRequisiteMultiline)
 		{
@@ -166,7 +194,7 @@ else
 				{
 					foreach ($rqRows[$rowIndex] as $rqValue)
 					{
-						?><td><?= htmlspecialcharsbx($rqValue) ?></td><?
+						echo $exportHtmlCell(htmlspecialcharsbx($rqValue), '', false, null, true);
 					}
 				}
 

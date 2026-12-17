@@ -12,6 +12,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	// Declared here and nowhere else: the shape belongs to the answer of the server, and the screen that
 	// draws it reads it from here.
 
+	// The answer of a hide: the folder list as a snapshot and the sources that hide switched on in the
+	// general list, counted by the server. The undo switches off exactly those.
+
 	// The order of the visible folders as the client knew it, the folders coming back to it and the
 	// folders leaving it: one screen, one save.
 
@@ -74,6 +77,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		// the same set, so one action applies the whole answer and no branch tells the two apart.
 		async hide(folderId) {
 			im_v2_lib_logger.Logger.warn('FolderService: hide', folderId);
+			const store = im_v2_application_core.Core.getStore();
+			const folder = store.getters['recent/folders/getById'](folderId);
 			const queryParams = {
 				data: {
 					folderId
@@ -91,7 +96,28 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			// registry the user was looking at, and the rail loses the folder only once the screen has moved.
 			im_v2_lib_folder.FolderManager.handleOpenedFolder(folderId);
 			await this.#applyFolderList(hideResult.folders);
-			im_v2_lib_notifier.Notifier.folder.onHideComplete();
+			im_v2_lib_notifier.Notifier.folder.onHideComplete(folder?.code, (event, balloon) => {
+				void this.#undoHide(folderId, hideResult.returnedSourceCodes, balloon).catch(() => {});
+			});
+		}
+
+		// The pair of the hide: the same answer, the whole folder list as a snapshot, applied the very same
+		// way. It carries no order and no source - the source the hide switched on is switched off apart.
+		async show(folderId) {
+			im_v2_lib_logger.Logger.warn('FolderService: show', folderId);
+			const queryParams = {
+				data: {
+					folderId
+				}
+			};
+			const showResult = await im_v2_lib_rest.runAction(im_v2_const.RestMethod.imV2FolderShow, queryParams).catch(([error]) => {
+				console.error('FolderService: show error:', error);
+				// The general phrase and not the reader the save of the list uses: that one speaks of a
+				// folder list the user of the notification never opened.
+				im_v2_lib_notifier.Notifier.onDefaultError();
+				throw error;
+			});
+			await this.#applyFolderList(showResult.folders);
 		}
 
 		// The rule of the folder goes to the model first and the request follows it: both menus and the card
@@ -251,6 +277,27 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			const storedFolders = im_v2_application_core.Core.getStore().getters['recent/folders/getList'];
 			storedFolders.filter(folder => !answerIds.has(folder.id)).forEach(folder => im_v2_lib_folder.FolderManager.handleOpenedFolder(folder.id));
 			await im_v2_application_core.Core.getStore().dispatch('recent/folders/replace', folders);
+		}
+
+		// The notice leaves with the press, and that is the whole guard against a second one: no element,
+		// no second click. The two steps go in this order and no other - while the folder stays hidden the
+		// server keeps the source of its section in the composition, so taking it out any earlier writes
+		// nothing.
+		async #undoHide(folderId, returnedSourceCodes, balloon) {
+			balloon?.close();
+			await this.show(folderId);
+			if (returnedSourceCodes.length === 0) {
+				return;
+			}
+			const allFolder = im_v2_application_core.Core.getStore().getters['recent/folders/getByCode'](im_v2_const.SystemFolderCode.all);
+			if (!allFolder) {
+				return;
+			}
+
+			// Read again and never taken from before the hide: the window of the undo has no upper bound,
+			// and a set from back then would overwrite whatever was changed meanwhile.
+			const remainingSources = (allFolder.definition?.sourceFolders ?? []).filter(code => !returnedSourceCodes.includes(code));
+			await this.updateSources(allFolder.id, remainingSources);
 		}
 	}
 	const prepareUpdateParams = (folderId, fields) => {

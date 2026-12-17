@@ -15,6 +15,7 @@ jn.define('im/messenger/controller/recent/config/src/global/vibecode-app', (requ
 		createItemButtonItemOptions,
 		createItemButtonServiceConfig,
 	} = require('im/messenger/controller/recent/config/src/lib/item-button');
+	const { VibeCodeAppSource } = require('im/messenger/lib/integration/mobile/vibecode');
 	const { createActiveCallServiceConfig } = require('im/messenger/controller/recent/config/src/lib/active-call');
 	const { RecentServiceName } = require('im/messenger/controller/recent/const');
 
@@ -90,7 +91,7 @@ jn.define('im/messenger/controller/recent/config/src/global/vibecode-app', (requ
 					},
 				},
 			},
-			[RecentServiceName.itemButton]: createItemButtonServiceConfig(),
+			[RecentServiceName.itemButton]: createItemButtonServiceConfig(VibeCodeAppSource.FOLDER_APPS),
 			[RecentServiceName.activeCall]: createActiveCallServiceConfig(),
 		},
 	};

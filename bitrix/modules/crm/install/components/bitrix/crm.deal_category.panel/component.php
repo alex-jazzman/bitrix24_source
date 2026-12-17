@@ -31,9 +31,11 @@ if (!\Bitrix\Crm\Service\Container::getInstance()->getUserPermissions()->entityT
 }
 
 use Bitrix\Crm\Category\DealCategory;
+use Bitrix\Crm\Category\DealCategoryVisitTracker;
 use Bitrix\Crm\Counter\EntityCounterFactory;
 use Bitrix\Crm\Counter\EntityCounterType;
 use Bitrix\Crm\Restriction\RestrictionManager;
+use Bitrix\Crm\Service\Container;
 use Bitrix\Main\Localization\Loc;
 
 $curPage = $APPLICATION->GetCurPage();
@@ -96,6 +98,7 @@ $map = array_fill_keys(
 	,
 	true
 );
+$isNewCategoryRuleEnabled = ($arParams['DISABLE_NEW_CATEGORY_RULE'] ?? 'N') !== 'Y';
 foreach (DealCategory::getAll(true) as $item)
 {
 	$ID = (int)$item['ID'];
@@ -117,13 +120,23 @@ foreach (DealCategory::getAll(true) as $item)
 		$arResult['CATEGORY_NAME'] = $item['NAME'] ?? "[{$ID}]";
 	}
 
+	$url = CComponentEngine::makePathFromTemplate($arParams['PATH_TO_DEAL_CATEGORY'] ?? '', ['category_id' => $ID]);
+	if ($isNewCategoryRuleEnabled && DealCategoryVisitTracker::isNewForUser($ID, $userID))
+	{
+		$kanbanUrl = (string)(Container::getInstance()->getRouter()->getKanbanUrl(\CCrmOwnerType::Deal, $ID) ?? '');
+		if ($kanbanUrl !== '')
+		{
+			$url = $kanbanUrl;
+		}
+	}
+
 	$arResult['ITEMS'][] = array(
 		'ID' => $ID,
 		'NAME' => $item['NAME'] ?? "[{$ID}]",
 		'IS_ACTIVE' => $isActive,
 		'COUNTER_CODE' => $counter->getCode(),
 		'COUNTER' => $counter->getValue(),
-		'URL' => CComponentEngine::makePathFromTemplate($arParams['PATH_TO_DEAL_CATEGORY'] ?? '', ['category_id' => $ID]),
+		'URL' => $url,
 		'CREATE_URL' => CCrmUrlUtil::AddUrlParams(
 			CComponentEngine::MakePathFromTemplate($arParams['PATH_TO_DEAL_EDIT'] ?? '', ['deal_id' => 0]),
 			array('category_id' => $ID)

@@ -1,0 +1,66 @@
+.disk-picker-cloud-auth {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-stack-sm);
+	height: 100%;
+	padding: var(--ui-space-inset-2xl) var(--ui-space-inset-lg);
+	text-align: center;
+	color: var(--ui-color-base-1);
+}
+
+.disk-picker-cloud-auth__logos {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+	margin-bottom: var(--ui-space-stack-xs);
+}
+
+.disk-picker-cloud-auth__logo {
+	--ui-icon-size: 48px;
+	flex: none;
+}
+
+/* The glyph is a mask over `background`, so its shade comes from the icon set's own variable. */
+.disk-picker-cloud-auth__fallback-logo {
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
+	flex: none;
+}
+
+.disk-picker-cloud-auth__arrow {
+	--ui-icon-set__icon-color: var(--ui-color-base-5);
+	flex: none;
+}
+
+.disk-picker-cloud-auth__text {
+	max-width: 440px;
+}
+
+/* The link sits inside the sentence: it takes the type of the text around it. */
+.disk-picker-cloud-auth__link {
+	display: inline;
+	padding: 0;
+	margin: 0;
+	border: none;
+	border-bottom: 1px dashed var(--ui-color-accent-main-link-underline);
+	background: none;
+	font: inherit;
+	color: var(--ui-color-accent-main-link);
+	cursor: pointer;
+}
+
+.disk-picker-cloud-auth__link:hover {
+	border-bottom-color: var(--ui-color-accent-main-link);
+}
+
+.disk-picker-cloud-auth__link:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+	border-radius: var(--ui-border-radius-3xs);
+}
+
+.disk-picker-cloud-auth__hint {
+	max-width: 440px;
+	color: var(--ui-color-base-3);
+}

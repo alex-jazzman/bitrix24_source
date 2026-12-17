@@ -9,10 +9,23 @@ export class VibeBalanceAction
 	#onActionChange;
 	#onError;
 	#purchaseUrl: ?string;
+	#refreshInProgress = false;
+	#onRefresh;
+	#onRefreshWaiting;
+	#onRefreshSettled;
 
-	constructor({ purchaseUrl = null, onWaiting, onSettled, onActionChange, onError } = {})
+	constructor({
+		purchaseUrl = null, onWaiting, onSettled, onActionChange, onError,
+		onRefresh = () => {}, onRefreshWaiting = () => {}, onRefreshSettled = () => {},
+	} = {})
 	{
 		this.#purchaseUrl = purchaseUrl;
+		this.#onRefresh = onRefresh;
+
+		this.#onRefreshWaiting = onRefreshWaiting;
+
+		this.#onRefreshSettled = onRefreshSettled;
+
 		this.#onWaiting = Type.isFunction(onWaiting) ? onWaiting : () => {};
 
 		this.#onSettled = Type.isFunction(onSettled) ? onSettled : () => {};
@@ -53,6 +66,33 @@ export class VibeBalanceAction
 		{
 			this.#operationInProgress = false;
 			this.#onSettled();
+		}
+	}
+
+	async refresh()
+	{
+		if (this.#refreshInProgress)
+		{
+			return;
+		}
+
+		this.#refreshInProgress = true;
+		this.#onRefreshWaiting();
+		try
+		{
+			const { data } = await ajax.runAction('vibecodeconnector.VibeBalance.refresh');
+			this.#onRefresh(data);
+		}
+		catch
+		{
+			const message = Loc.getMessage('INTRANET_VIBE_BALANCE_REFRESH_ERROR');
+			this.#onError(message);
+			LiveAnnouncer.announce(message, 'assertive');
+		}
+		finally
+		{
+			this.#refreshInProgress = false;
+			this.#onRefreshSettled();
 		}
 	}
 

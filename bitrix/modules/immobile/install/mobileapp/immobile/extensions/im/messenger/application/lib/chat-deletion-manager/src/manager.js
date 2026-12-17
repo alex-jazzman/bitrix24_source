@@ -7,6 +7,7 @@ jn.define('im/messenger/application/lib/chat-deletion-manager/src/manager', (req
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { DialogHelper } = require('im/messenger/lib/helper');
 	const { ChatDataProvider, RecentDataProvider } = require('im/messenger/provider/data');
+	const { RecentService } = require('im/messenger/provider/services/recent');
 	const { getLoggerWithContext } = require('im/messenger/lib/logger');
 	const {
 		ChatDeletionOrigin,
@@ -38,6 +39,7 @@ jn.define('im/messenger/application/lib/chat-deletion-manager/src/manager', (req
 		#queues = new Map();
 		#snapshot = new ChatDeletionSnapshot();
 		#announcer = new ChatDeletionAnnouncer();
+		#recentService = new RecentService();
 
 		get #store()
 		{
@@ -318,6 +320,9 @@ jn.define('im/messenger/application/lib/chat-deletion-manager/src/manager', (req
 			const targetParentChatId = this.#resolveHideParentChatId(dialogId, parentChatId);
 			const parentChatIdsToCheck = [...new Set([ROOT_PARENT_CHAT_ID, targetParentChatId])];
 
+			// hidden on another device is hidden here too: before the row leaves the sets,
+			// otherwise the draft of the chat on this device would put it back
+			this.#recentService.markChatHidden(dialogId);
 			await this.#hideRecentSections(dialogId, sections, targetParentChatId);
 
 			// If the chat still remains in at least one recent section, this is a partial

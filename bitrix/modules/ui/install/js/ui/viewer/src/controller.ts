@@ -3,6 +3,7 @@ import {
 	Dom,
 	Event,
 	Loc,
+	Page,
 	Reflection,
 	Runtime,
 	Tag,
@@ -23,7 +24,7 @@ import {
 import { type BaseEvent } from 'main.core.events';
 import { Loader } from 'main.loader';
 import { Menu, type MenuItemOptions } from 'main.popup';
-import { InteractivityChecker } from 'ui.a11y';
+import { InteractivityChecker, LiveAnnouncer } from 'ui.a11y';
 import { Icon, Outline } from 'ui.icon-set.api.core';
 import { FileIcon } from 'ui.icons.generator';
 
@@ -71,6 +72,9 @@ export type ControllerLayout = {
 	copyLinkIcon: ViewerElement | null,
 	copyLinkButton: ViewerElement | null,
 	copyLinkHint: ViewerHint | null,
+	copyTextIcon: ViewerElement | null,
+	copyTextButton: ViewerElement | null,
+	copyTextHint: ViewerHint | null,
 	downloadBtn: ViewerElement | null,
 	moreBtn: ViewerElement | null,
 	error: ViewerElement | null,
@@ -84,6 +88,7 @@ export type ControllerLayout = {
 	carouselScrollable: ViewerElement | null,
 };
 export type HintExports = { Hint: typeof import('ui.hint').Hint };
+export type CopyHintKey = 'copyLinkHint' | 'copyTextHint';
 export type SidePanelEvent = InstanceType<typeof import('main.sidepanel').Event>;
 export type SidePanelSlider = InstanceType<typeof import('main.sidepanel').Slider>;
 export type SidePanelManager = InstanceType<typeof import('main.sidepanel').SliderManager>;
@@ -137,6 +142,7 @@ export class Controller
 		showPrev?: () => void,
 		close?: () => void,
 		copyLink?: () => void,
+		copyText?: () => void,
 		handleClickOnItemContainer?: (event: MouseEvent) => void,
 		handleSliderCloseByEsc?: (event: SidePanelEvent) => void,
 	};
@@ -163,6 +169,7 @@ export class Controller
 	declare safariGestureScale: number | null;
 	declare safariGestureTime: number;
 	declare showGeneration: number;
+	declare copyHintTimers: Partial<Record<CopyHintKey, Timer>>;
 	declare closeCleanupHandler: ((event?: globalThis.Event) => void) | null;
 	// eslint-disable-next-line @bitrix24/bitrix24-rules/no-pseudo-private -- legacy public field
 	declare _timerIdReadingMode?: Timer;
@@ -176,6 +183,7 @@ export class Controller
 	declare startX?: number;
 	declare startY?: number;
 	declare startTime?: number;
+	declare isSwipeTaken?: boolean;
 
 	constructor(options: ControllerOptions)
 	{
@@ -211,6 +219,9 @@ export class Controller
 			copyLinkIcon: null,
 			copyLinkButton: null,
 			copyLinkHint: null,
+			copyTextIcon: null,
+			copyTextButton: null,
+			copyTextHint: null,
 			downloadBtn: null,
 			moreBtn: null,
 			error: null,
@@ -242,6 +253,7 @@ export class Controller
 		this.safariGestureScale = null;
 		this.safariGestureTime = 0;
 		this.showGeneration = 0;
+		this.copyHintTimers = {};
 		this.closeCleanupHandler = null;
 
 		this.init();
@@ -428,12 +440,13 @@ export class Controller
 		this.handlers.showPrev = this.showPrev.bind(this);
 		this.handlers.close = this.close.bind(this);
 		this.handlers.copyLink = this.copyLink.bind(this);
+		this.handlers.copyText = this.copyText.bind(this);
 		this.handlers.handleClickOnItemContainer = this.handleClickOnItemContainer.bind(this);
 		this.handlers.handleSliderCloseByEsc = this.handleSliderCloseByEsc.bind(this);
 
 		Event.bind(document, 'keydown', this.handlers.keyPress);
 		Event.bind(window, 'resize', this.handlers.resize);
-		Event.bind(this.getItemContainer(), 'touchstart', this.handlers.touchStart);
+		Event.bind(this.getItemContainer(), 'touchstart', this.handlers.touchStart, { passive: true });
 		Event.bind(this.getItemContainer(), 'touchend', this.handlers.touchEnd);
 
 		Event.bind(this.getItemContainer(), 'click', this.handlers.handleClickOnItemContainer);
@@ -441,6 +454,7 @@ export class Controller
 		Event.bind(this.getPrevButton(), 'click', this.handlers.showPrev);
 		Event.bind(this.getCloseButton(), 'click', this.handlers.close);
 		Event.bind(this.getCopyLinkButton(), 'click', this.handlers.copyLink);
+		Event.bind(this.getCopyTextButton(), 'click', this.handlers.copyText);
 
 		addCustomEvent(window, 'SidePanel.Slider:onCloseByEsc', this.handlers.handleSliderCloseByEsc);
 	}
@@ -619,6 +633,7 @@ export class Controller
 		Event.unbind(this.getPrevButton(), 'click', handlers.showPrev);
 		Event.unbind(this.getCloseButton(), 'click', handlers.close);
 		Event.unbind(this.getCopyLinkButton(), 'click', handlers.copyLink);
+		Event.unbind(this.getCopyTextButton(), 'click', handlers.copyText);
 		removeCustomEvent(window, 'SidePanel.Slider:onCloseByEsc', handlers.handleSliderCloseByEsc);
 	}
 
@@ -838,6 +853,12 @@ export class Controller
 		newItem.applyReloadOptions(options);
 
 		this.items[index] = newItem;
+
+		if (index === this.currentIndex)
+		{
+			// The new item loads its text again, the button must not stay for a text that is not there yet
+			this.updateCopyTextButton(newItem);
+		}
 	}
 
 	show(rawIndex?: number, rawOptions?: ShowOptions): void
@@ -864,6 +885,7 @@ export class Controller
 		}
 
 		const generation = ++this.showGeneration;
+		this.hideCopyResultHints();
 		const isStale = () => !this._isOpen || generation !== this.showGeneration || this.getCurrentItem() !== item;
 		this.unbindImageGestures();
 		if (item instanceof Image)
@@ -893,22 +915,37 @@ export class Controller
 
 				if (isStale() || loadedItem !== item)
 				{
-					return;
+					return null;
 				}
 
-				this.processShowItem(loadedItem, options);
-				if (isStale())
-				{
-					return;
-				}
+				return new Promise<void>((resolve) => {
+					resolve(loadedItem.prepareToShow());
+				}).catch((inputReason) => {
+					// Same reason shape as a failed Item.load(): the error block reads reason.item
+					const reason: ItemLoadError = Type.isObject(inputReason) ? inputReason : { type: 'error' };
+					reason.item ??= loadedItem;
 
-				if (options.asFirstToShow)
-				{
-					loadedItem.asFirstToShow();
-				}
+					throw reason;
+				}).then(() => {
+					if (isStale())
+					{
+						return;
+					}
 
-				this.bindImageGestures(loadedItem);
-				this.processPreload(index, direction);
+					this.processShowItem(loadedItem, options);
+					if (isStale())
+					{
+						return;
+					}
+
+					if (options.asFirstToShow)
+					{
+						loadedItem.asFirstToShow();
+					}
+
+					this.bindImageGestures(loadedItem);
+					this.processPreload(index, direction);
+				});
 			})
 			.catch((reason) => {
 				this.unobserveItemLoading(item as Item);
@@ -1309,6 +1346,7 @@ export class Controller
 		this.hideCurrentItem();
 		this.hideLoading();
 		this.unlockExtraActions();
+		this.updateCopyTextButton(item);
 
 		const contentWrapper = Dom.create('div', {
 			props: {
@@ -1404,6 +1442,7 @@ export class Controller
 		this.hideCurrentItem();
 		this.hideLoading();
 		this.cleanExtraActions();
+		Dom.style(this.getCopyTextButton(), 'display', 'none');
 
 		const contentWrapper = Dom.create('div', {
 			props: {
@@ -1703,7 +1742,7 @@ export class Controller
 			});
 			Event.bind(prev, 'wheel', (event) => {
 				this.handleMouseWheelOnControlButton(prev, event);
-			});
+			}, { passive: true });
 			this.layout.prev = prev;
 		}
 
@@ -1721,7 +1760,7 @@ export class Controller
 			});
 			Event.bind(next, 'wheel', (event) => {
 				this.handleMouseWheelOnControlButton(next, event);
-			});
+			}, { passive: true });
 			this.layout.next = next;
 		}
 
@@ -1795,6 +1834,56 @@ export class Controller
 		}
 
 		return this.layout.copyLinkButton;
+	}
+
+	getCopyTextIcon(): ViewerElement
+	{
+		if (!this.layout.copyTextIcon)
+		{
+			this.layout.copyTextIcon = new Icon({
+				icon: Outline.COPY,
+			}).render();
+
+			Dom.addClass(this.layout.copyTextIcon, 'ui-viewer-action-btn-icon');
+		}
+
+		return this.layout.copyTextIcon;
+	}
+
+	getCopyTextButton(): ViewerElement
+	{
+		if (!this.layout.copyTextButton)
+		{
+			const title = Text.encode(Loc.getMessage('JS_UI_VIEWER_ITEM_ACTION_COPY_TEXT') as string);
+
+			this.layout.copyTextButton = Tag.render`
+				<button class="ui-viewer-action-btn" title="${title}" aria-label="${title}">
+					${this.getCopyTextIcon()}
+				</button>
+			` as ViewerElement;
+		}
+
+		return this.layout.copyTextButton;
+	}
+
+	/**
+	 * The source text of a file is the file itself, so it is not copied when the download is disabled.
+	 */
+	getCopyableText(item: Item | null | undefined): string | null
+	{
+		if (!item || item.isDownloadDisabled())
+		{
+			return null;
+		}
+
+		return item.getCopyableText();
+	}
+
+	updateCopyTextButton(item: Item): void
+	{
+		const isVisible = this.getCopyableText(item) !== null;
+
+		Dom.style(this.getCopyTextButton(), 'display', isVisible ? 'flex' : 'none');
 	}
 
 	getDownloadButton(): ViewerElement
@@ -1983,6 +2072,7 @@ export class Controller
 		{
 			this.layout.defaultActions = Tag.render`
 				<div class="ui-viewer-default-actions">
+					${this.getCopyTextButton()}
 					${this.getCopyLinkButton()}
 					${this.getDownloadButton()}
 					${this.getMoreButton()}
@@ -2074,6 +2164,8 @@ export class Controller
 
 			delete copyLinkButton.dataset.url;
 		}
+
+		this.updateCopyTextButton(item);
 	}
 
 	getCarouselContainer(): ViewerElement
@@ -2481,6 +2573,7 @@ export class Controller
 		// eslint-disable-next-line @bitrix24/bitrix24-rules/no-pseudo-private -- legacy public field
 		this._isOpen = false;
 		this.showGeneration++;
+		this.hideCopyResultHints();
 		this.unbindImageGestures();
 		this.unbindPageZoomGuard();
 
@@ -2546,6 +2639,7 @@ export class Controller
 			return;
 		}
 
+		const generation = this.showGeneration;
 		let isSuccess = false;
 
 		if (navigator.clipboard && window.isSecureContext)
@@ -2573,8 +2667,127 @@ export class Controller
 			isSuccess = Boolean(BX.clipboard?.copy(url));
 		}
 
+		const hintText = isSuccess
+			? Loc.getMessage('JS_UI_VIEWER_ITEM_ACTION_COPY_LINK_SUCCESS') as string
+			: Loc.getMessage('JS_UI_VIEWER_ITEM_ACTION_COPY_LINK_ERROR') as string
+		;
+
+		await this.showCopyResultHint('copyLinkHint', this.getCopyLinkIcon(), hintText, generation);
+	}
+
+	async copyText(): Promise<void>
+	{
+		const text = this.getCopyableText(this.getCurrentItem());
+		if (text === null)
+		{
+			return;
+		}
+
+		const generation = this.showGeneration;
+		const isSuccess = await this.writeTextToClipboard(text);
+
+		const hintText = isSuccess
+			? Loc.getMessage('JS_UI_VIEWER_ITEM_ACTION_COPY_TEXT_SUCCESS') as string
+			: Loc.getMessage('JS_UI_VIEWER_ITEM_ACTION_COPY_TEXT_ERROR') as string
+		;
+
+		await this.showCopyResultHint('copyTextHint', this.getCopyTextIcon(), hintText, generation);
+	}
+
+	async writeTextToClipboard(text: string): Promise<boolean>
+	{
+		if (navigator.clipboard && window.isSecureContext)
+		{
+			try
+			{
+				await navigator.clipboard.writeText(text);
+
+				return true;
+			}
+			catch
+			{
+				// Fall back to the textarea copy below. Safari allows it only within the click,
+				// which is over after the await, so there the fallback fails as well and the error hint is shown
+			}
+		}
+
+		return this.copyWithTextarea(text);
+	}
+
+	/**
+	 * BX.clipboard copies a rendered selection, which collapses spaces and tabs,
+	 * while a textarea keeps the indentation of code. A textarea turns CR and CRLF into LF,
+	 * so the copy event puts the original text into the clipboard where the browser allows it.
+	 */
+	copyWithTextarea(text: string): boolean
+	{
+		const activeElement = document.activeElement;
+		const selection = window.getSelection();
+		const ranges: Range[] = [];
+		for (let index = 0; index < (selection?.rangeCount ?? 0); index++)
+		{
+			ranges.push((selection as Selection).getRangeAt(index));
+		}
+
+		const textarea = Dom.create('textarea', {
+			attrs: { readonly: 'readonly', 'aria-hidden': 'true' },
+			// iOS zooms the page into a focused field with a font smaller than 16px
+			style: { position: 'fixed', top: '-1000px', left: '-1000px', opacity: '0', fontSize: '16px' },
+		}) as HTMLTextAreaElement;
+		textarea.value = text;
+		const putOriginalText = (event: ClipboardEvent): void => {
+			if (event.clipboardData)
+			{
+				event.clipboardData.setData('text/plain', text);
+				event.preventDefault();
+			}
+		};
+		Event.bind(textarea, 'copy', putOriginalText);
+		Dom.append(textarea, document.body);
+		textarea.select();
+		// iOS Safari does not select the text of a readonly textarea by select() alone
+		textarea.setSelectionRange(0, textarea.value.length);
+
+		let isSuccess = false;
+		try
+		{
+			isSuccess = document.execCommand('copy');
+		}
+		catch
+		{
+			isSuccess = false;
+		}
+
+		Event.unbind(textarea, 'copy', putOriginalText);
+		Dom.remove(textarea);
+		if (activeElement instanceof HTMLElement)
+		{
+			activeElement.focus({ preventScroll: true });
+		}
+
+		if (selection)
+		{
+			selection.removeAllRanges();
+			ranges.forEach((range) => selection.addRange(range));
+		}
+
+		return isSuccess;
+	}
+
+	/**
+	 * @param generation The value of showGeneration at the click: the hint is shown only for the same item.
+	 */
+	async showCopyResultHint(
+		hintKey: CopyHintKey,
+		target: ViewerElement,
+		text: string,
+		generation: number,
+	): Promise<void>
+	{
+		LiveAnnouncer.announce(text, 'polite');
+
 		// ui.hint is needed only here, so the pages with the viewer do not load it upfront.
-		// The link is already copied, so a failed load only leaves the result without a hint
+		// The value is already copied, so a failed load only leaves the result without a hint
 		const hintExports = await (Runtime.loadExtension('ui.hint') as unknown as Promise<HintExports>)
 			.catch(() => null);
 		if (!hintExports)
@@ -2583,22 +2796,46 @@ export class Controller
 		}
 
 		const { Hint } = hintExports;
-		if (!this.layout.copyLinkHint)
+		if (!this.layout[hintKey])
 		{
-			this.layout.copyLinkHint = Hint.createInstance();
+			this.layout[hintKey] = Hint.createInstance();
 		}
 
-		const copyLinkHint = this.layout.copyLinkHint;
-		const copyLinkIcon = this.getCopyLinkIcon();
+		// The viewer may be closed or switched to another item while the value was copied or ui.hint was loading.
+		// The button is shared by all items, so the hint would belong to the other item,
+		// and a hint for a hidden target would show up in the corner of the page
+		if (generation !== this.showGeneration || target.getClientRects().length === 0)
+		{
+			return;
+		}
 
-		const hintText = isSuccess
-			? Loc.getMessage('JS_UI_VIEWER_ITEM_ACTION_COPY_LINK_SUCCESS') as string
-			: Loc.getMessage('JS_UI_VIEWER_ITEM_ACTION_COPY_LINK_ERROR') as string
-		;
+		const hint = this.layout[hintKey] as ViewerHint;
+		hint.show(target, text);
 
-		copyLinkHint.show(copyLinkIcon, hintText);
+		// A repeated click shows the hint again, the timer of the previous click must not hide it early
+		clearTimeout(this.copyHintTimers[hintKey]);
+		this.copyHintTimers[hintKey] = setTimeout(() => hint.hide(target), 500);
+	}
 
-		setTimeout(() => copyLinkHint.hide(copyLinkIcon), 500);
+	hideCopyResultHints(): void
+	{
+		const targets: Record<CopyHintKey, ViewerElement | null> = {
+			copyLinkHint: this.layout.copyLinkIcon,
+			copyTextHint: this.layout.copyTextIcon,
+		};
+
+		Object.entries(targets).forEach(([hintKey, target]) => {
+			const key = hintKey as CopyHintKey;
+			const hint = this.layout[key];
+			if (!hint || !target)
+			{
+				return;
+			}
+
+			clearTimeout(this.copyHintTimers[key]);
+			delete this.copyHintTimers[key];
+			hint.hide(target);
+		});
 	}
 
 	showLoading(rawOptions?: ShowOptions): void
@@ -2772,6 +3009,7 @@ export class Controller
 		this.startX = touchObject.pageX;
 		this.startY = touchObject.pageY;
 		this.startTime = Date.now();
+		this.isSwipeTaken = this.getCurrentItem()?.isSwipeTakenByTarget(event.target) === true;
 		// event.preventDefault();
 	}
 
@@ -2785,7 +3023,12 @@ export class Controller
 		const distanceY = touchObject.pageY - (this.startY as number);
 		const elapsedTime = Date.now() - (this.startTime as number);
 
-		if (elapsedTime <= allowedTime && Math.abs(distanceX) >= threshold && Math.abs(distanceY) <= restraint)
+		if (
+			!this.isSwipeTaken
+			&& elapsedTime <= allowedTime
+			&& Math.abs(distanceX) >= threshold
+			&& Math.abs(distanceY) <= restraint
+		)
 		{
 			this.swipeDirection = (distanceX < 0) ? 'left' : 'right';
 		}
@@ -2847,6 +3090,18 @@ export class Controller
 
 		const handled = (this.getCurrentItem() as Item).handleKeyPress(event);
 		if (handled === true)
+		{
+			return;
+		}
+
+		// Space presses a focused button of the viewer, as everywhere else, instead of moving to the next item.
+		// The focus may stay on a button of the page that opened the viewer, Space still moves to the next item there
+		if (
+			event.code === 'Space'
+			&& event.target instanceof Element
+			&& this.layout.container?.contains(event.target)
+			&& event.target.closest('button, [role="button"]')
+		)
 		{
 			return;
 		}
@@ -2915,9 +3170,10 @@ let instance: Controller | null = null;
 
 export function getInstance(): Controller
 {
-	if (window.top !== window && Reflection.getClass('window.top.BX.UI.Viewer.Instance'))
+	const rootWindow = Page.getRootWindow() as ViewerWindow;
+	if (rootWindow !== window && rootWindow.BX?.UI?.Viewer?.Instance)
 	{
-		return top.BX.UI.Viewer.Instance;
+		return rootWindow.BX.UI.Viewer.Instance;
 	}
 
 	if (instance === null)
@@ -2969,7 +3225,14 @@ export const buildItemByNode = function(node: HTMLElement): Item
 	// The namespace functions are taken at the call time, so that their overrides by modules work
 	BX.UI.Viewer.triggerEventToFindTypeClass(typeCode);
 
-	const className = types[typeCode as string];
+	// A markdown node that opens its page in a separate tab keeps the class it names;
+	// a separate node without the class is built by the built-in item
+	const isSeparateMarkdown = typeCode === 'markdown'
+		&& Boolean(node.dataset.viewerSeparateItem)
+		&& Boolean(node.dataset.viewerTypeClass)
+	;
+
+	const className = isSeparateMarkdown ? undefined : types[typeCode as string];
 	if (className)
 	{
 		return BX.UI.Viewer.buildItemByTypeAndNode(Reflection.getClass(className) as typeof Item, node);
@@ -3000,6 +3263,7 @@ const types: Record<string, string> = {
 	audio: 'BX.UI.Viewer.Audio',
 	document: 'BX.UI.Viewer.Document',
 	code: 'BX.UI.Viewer.HightlightCode',
+	markdown: 'BX.UI.Viewer.Markdown',
 };
 
 /**
@@ -3045,6 +3309,7 @@ export const bind = function(container: HTMLElement, rawFilter?: DelegateFilter)
 			return false;
 		}
 
+		const rootWindow = Page.getRootWindow() as ViewerWindow;
 		const openViewer = () => {
 			const items = nodes.map((node: HTMLElement, index: number) => {
 				if (node === targetNode)
@@ -3052,21 +3317,21 @@ export const bind = function(container: HTMLElement, rawFilter?: DelegateFilter)
 					indexToShow = index;
 				}
 
-				return top.BX.UI.Viewer.buildItemByNode(node);
+				return rootWindow.BX.UI.Viewer.buildItemByNode(node);
 			});
 
-			top.BX.UI.Viewer.Instance.setItems(items)
+			rootWindow.BX.UI.Viewer.Instance.setItems(items)
 				.then(() => {
-					top.BX.UI.Viewer.Instance.open(indexToShow);
+					rootWindow.BX.UI.Viewer.Instance.open(indexToShow);
 				})
 				.catch(() => {
 					// Fail silently
 				});
 		};
 
-		if (window.top !== window && !Reflection.getClass('window.top.BX.UI.Viewer.Instance'))
+		if (rootWindow !== window && !rootWindow.BX?.UI?.Viewer?.Instance)
 		{
-			top.BX.loadExt('ui.viewer')
+			rootWindow.BX.loadExt('ui.viewer')
 				.then(() => {
 					openViewer();
 				})

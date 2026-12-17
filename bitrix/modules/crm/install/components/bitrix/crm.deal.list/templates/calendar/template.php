@@ -400,7 +400,7 @@ if (!Bitrix\Main\Grid\Context::isInternalRequest()
 $uri = new \Bitrix\Main\Web\Uri(\Bitrix\Main\HttpApplication::getInstance()->getContext()->getRequest()->getRequestUri());
 $uri->deleteParams(\Bitrix\Main\HttpRequest::getSystemParameters());
 $currentUrl = $uri->getUri();
-$filterSelect = Calendar::getCalendarViewFieldOption(CCrmOwnerType::DealName, 'CLOSEDATE');
+$filterSelect = Calendar::resolveCalendarViewField(CCrmOwnerType::Deal, (int)($arParams['CATEGORY_ID'] ?? -1));
 
 $filterSelectArr = Calendar::parseUserfieldKey($filterSelect);
 $filterSelectId = $filterSelectArr[0];

@@ -53,14 +53,17 @@ export const MessageList = {
 	name: 'MessageList',
 	directives:
 	{
+		// The observer comes as the value of the binding and is never read off the component behind it:
+		// with anything exposed, `binding.instance` is a proxy over the exposed names alone
+		// (im/.ai/knowledge-base/notes/vue-expose-directive-binding.md)
 		'message-observer': {
 			mounted(element, binding)
 			{
-				binding.instance.observer.observeMessage(element);
+				binding.value.observeMessage(element);
 			},
 			beforeUnmount(element, binding)
 			{
-				binding.instance.observer.unobserveMessage(element);
+				binding.value.unobserveMessage(element);
 			},
 		},
 	},
@@ -87,28 +90,12 @@ export const MessageList = {
 			type: [Number, null],
 			default: null,
 		},
-		scrollPinEnabled: {
+		keepContentAtBottom: {
 			type: Boolean,
-			default: false,
-		},
-		spacerHeight: {
-			type: Number,
-			default: 0,
-		},
-		spacerAnimated: {
-			type: Boolean,
-			default: false,
-		},
-		// external inline styles for individual messages, keyed by message id.
-		// Keys are object keys and so always strings: a pending message addressed by its
-		// send-time temporaryId (a uuid) and one addressed by a numeric server id match alike
-		messageStyles: {
-			/** @type {{ [messageId: string]: Object }} */
-			type: Object,
-			default: () => ({}),
+			default: true,
 		},
 	},
-	emits: ['spacerRiseEnd'],
+	expose: ['getContainer'],
 	data(): JsonObject
 	{
 		return {
@@ -156,14 +143,6 @@ export const MessageList = {
 		},
 		showDialogStatus(): boolean
 		{
-			// DialogStatus renders inside the scroll content below the spacer; its height and
-			// late appearance disturb scroll-pin geometry (jerk the pinned question), so it is
-			// hidden in pin chats (ERR-007).
-			if (this.scrollPinEnabled)
-			{
-				return false;
-			}
-
 			return this.messageCollection.some((message) => {
 				return message.id === this.dialog.lastMessageId;
 			});
@@ -309,6 +288,10 @@ export const MessageList = {
 		{
 			this.collectionManager = new CollectionManager(this.dialogId);
 		},
+		getContainer(): ?HTMLElement
+		{
+			return this.$refs.container ?? null;
+		},
 		getCollectionManager(): CollectionManager
 		{
 			return this.collectionManager;
@@ -317,24 +300,18 @@ export const MessageList = {
 		{
 			return this.$Bitrix.eventEmitter;
 		},
-		getMessageStyle(message: ImModelMessage): ?Object
-		{
-			return this.messageStyles[message.id] ?? null;
-		},
-		onSpacerTransitionEnd(event: TransitionEvent): void
-		{
-			if (event.propertyName === 'height')
-			{
-				this.$emit('spacerRiseEnd');
-			}
-		},
 	},
 	template: `
 		<slot v-if="!dialogInited" name="loader">
 			<DialogLoader />
 		</slot>
 		<FadeAnimation :duration="200">
-			<div v-if="dialogInited" class="bx-im-message-list__container" data-testid="im-message-list">
+			<div
+				v-if="dialogInited"
+				ref="container"
+				:class="['bx-im-message-list__container', { '--content-at-bottom': keepContentAtBottom }]"
+				data-testid="im-message-list"
+			>
 				<EmptyState v-if="showEmptyState" :dialogId="dialogId" />
 				<slot name="before-messages" :getMessageComponentName="getMessageComponentName"></slot>
 				<HistoryLimitBanner v-if="isHistoryLimitExceeded" :dialogId="dialogId" :noMessages="noMessages" />
@@ -357,7 +334,7 @@ export const MessageList = {
 							<!-- Slot for every message -->
 							<template #message="{ message, index }">
 								<component
-									v-message-observer
+									v-message-observer="observer"
 									:is="getMessageComponentName(message)"
 									:withTitle="index === 0"
 									:item="message"
@@ -365,22 +342,12 @@ export const MessageList = {
 									:key="message.id"
 									:data-viewed="message.viewed"
 									:containerHeight="containerHeight"
-									:style="getMessageStyle(message)"
 								>
 								</component>
 							</template>
 						</AuthorGroup>
 					</template>
 				</DateGroup>
-				<div
-					v-if="scrollPinEnabled"
-					class="bx-im-dialog-chat__scroll-pin-spacer"
-					:class="{ '--rising': spacerAnimated }"
-					:style="{ height: spacerHeight + 'px' }"
-					data-testid="im-dialog-scroll-pin-spacer"
-					aria-hidden="true"
-					@transitionend="onSpacerTransitionEnd"
-				></div>
 				<DialogStatus v-if="showDialogStatus" :dialogId="dialogId" />
 			</div>
 		</FadeAnimation>

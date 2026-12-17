@@ -133,13 +133,16 @@ if ($from): ?>
 		'useDisk' => CModule::IncludeModule('disk'),
 		'label' => $attachment['Name'],
 		'labelFile' => $attachmentType['Options']['file'],
-		'labelDisk' => $attachmentType['Options']['disk']
+		'labelDisk' => $attachmentType['Options']['disk'],
+		'allowDiskExpressions' => true,
 	);
 
 	if ($dialog->getCurrentValue($attachmentType['FieldName']) === 'disk')
 	{
+		// an older bizproc takes no flag and ignores it
 		$config['selected'] = \Bitrix\Crm\Automation\Helper::prepareDiskAttachments(
-			$dialog->getCurrentValue($attachment['FieldName'])
+			$dialog->getCurrentValue($attachment['FieldName']),
+			true,
 		);
 	}
 	else

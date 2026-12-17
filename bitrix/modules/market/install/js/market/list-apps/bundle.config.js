@@ -1,5 +1,5 @@
 module.exports = {
-	input: 'src/list-apps.js',
+	input: 'src/index.ts',
 	output: 'dist/list-apps.bundle.js',
 	namespace: 'BX.Market',
 	browserslist: true,

@@ -12,6 +12,7 @@ return [
 		'type',
 		'ui-system/form/buttons/button',
 		'ui-system/layout/card',
+		'ui-system/typography/heading',
 		'ui-system/typography/text',
 		'utils/url',
 		'utils/test',
@@ -20,6 +21,7 @@ return [
 	'bundle' => [
 		'./src/analytics',
 		'./src/campaign-normalizer',
+		'./src/card',
 		'./src/dismissal-storage',
 	],
 ];

@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Disk = this.BX.Disk || {};
-(function (exports, main_core, main_loader, disk_users, main_polyfill_intersectionobserver, disk_externalLink, main_core_events, main_popup, clipboard, ui_buttons, disk_airMessageBox, ui_ears, ui_navigationpanel, disk_sharingEvents) {
+(function (exports, main_core, main_loader, disk_users, disk_externalLink, main_core_events, main_popup, clipboard, ui_buttons, disk_airMessageBox, ui_ears, ui_navigationpanel, disk_sharingEvents) {
 	'use strict';
 
 	let intersectionObserver;
@@ -2046,5 +2046,5 @@ this.BX.Disk = this.BX.Disk || {};
 	exports.showExternalLink = showExternalLink;
 	exports.showShared = showShared;
 
-})(this.BX.Disk.Documents = this.BX.Disk.Documents || {}, BX, BX, BX.Disk, BX, BX.Disk, BX.Event, BX.Main, BX, BX.UI, BX.Disk.AirMessageBox, BX.UI, BX.UI, BX.Disk.SharingEvents);
+})(this.BX.Disk.Documents = this.BX.Disk.Documents || {}, BX, BX, BX.Disk, BX.Disk, BX.Event, BX.Main, BX, BX.UI, BX.Disk.AirMessageBox, BX.UI, BX.UI, BX.Disk.SharingEvents);
 //# sourceMappingURL=script.js.map

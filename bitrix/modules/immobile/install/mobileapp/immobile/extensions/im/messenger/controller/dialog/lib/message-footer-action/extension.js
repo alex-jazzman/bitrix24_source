@@ -56,6 +56,7 @@ jn.define('im/messenger/controller/dialog/lib/message-footer-action', (require, 
 
 			/** @type {MessageFooterActionService} */
 			this.feedbackService = new MessageFooterActionService();
+			this.voteRequests = new Set();
 
 			this.handleLike = debounce(this.handleLike, 500, this, true);
 			this.handleDislike = debounce(this.handleDislike, 500, this, true);
@@ -168,15 +169,7 @@ jn.define('im/messenger/controller/dialog/lib/message-footer-action', (require, 
 		async handleLike(messageId)
 		{
 			logger.log('MessageFooterActionManager.handleLike', messageId);
-
-			await this.#updateVote(MessageActionVoteValue.like, messageId);
-
-			if (this.#getVote(MessageActionVoteValue.like, messageId))
-			{
-				this.feedbackService.sendVote(messageId, MessageActionVoteValue.like)
-					.catch(() => Notification.showErrorToast())
-				;
-			}
+			await this.#changeVote(MessageActionVoteValue.like, messageId);
 		}
 
 		/**
@@ -185,16 +178,94 @@ jn.define('im/messenger/controller/dialog/lib/message-footer-action', (require, 
 		async handleDislike(messageId)
 		{
 			logger.log('MessageFooterActionManager.handleDislike', messageId);
+			await this.#changeVote(MessageActionVoteValue.dislike, messageId);
+		}
 
-			await this.#updateVote(MessageActionVoteValue.dislike, messageId);
-
-			if (this.#getVote(MessageActionVoteValue.dislike, messageId))
+		async #changeVote(action, messageId)
+		{
+			const requestKey = String(messageId);
+			if (this.voteRequests.has(requestKey))
 			{
-				this.feedbackService.sendVote(messageId, MessageActionVoteValue.dislike)
-					.catch(() => Notification.showErrorToast())
-				;
+				return;
+			}
+
+			if (!isOnline())
+			{
+				Notification.showOfflineToast();
+
+				return;
+			}
+
+			const previousVote = this.store.getters['dialoguesModel/copilotModel/getVoteByMessageId'](
+				this.dialogId,
+				Number(messageId),
+			);
+			if (previousVote?.[action])
+			{
+				return;
+			}
+
+			const activeVote = previousVote?.like
+				? MessageActionVoteValue.like
+				: (previousVote?.dislike ? MessageActionVoteValue.dislike : null);
+			this.voteRequests.add(requestKey);
+			let updated = false;
+			try
+			{
+				this.#setVoteActionsDisabled(messageId, true);
+				updated = await this.#updateVote(action, messageId);
+				if (!updated)
+				{
+					throw new Error('Vote state is unavailable');
+				}
+
+				const response = await this.feedbackService.sendVote(messageId, action);
+				if (response?.result !== true)
+				{
+					throw new Error('Unexpected vote state');
+				}
+			}
+			catch (error)
+			{
+				if (updated)
+				{
+					await this.store.dispatch('dialoguesModel/copilotModel/updateVote', {
+						dialogId: this.dialogId,
+						messageId: Number(messageId),
+						vote: activeVote ?? action,
+						value: activeVote !== null,
+					});
+				}
+				Notification.showErrorToast();
+				logger.warn('MessageFooterActionManager: vote change failed', error);
+
+				return;
+			}
+			finally
+			{
+				this.voteRequests.delete(requestKey);
+				this.#setVoteActionsDisabled(messageId, false);
+			}
+
+			if (action === MessageActionVoteValue.dislike)
+			{
 				this.#openFeedbackForm(messageId);
 			}
+		}
+
+		#setVoteActionsDisabled(messageId, disabled)
+		{
+			const message = this.messageRenderer.viewMessageCollection[messageId];
+			if (!Type.isArrayFilled(message?.actions))
+			{
+				return;
+			}
+			message.actions = message.actions.map((item) => (
+				item.id === MessageActionType.like || item.id === MessageActionType.dislike
+					? { ...item, disabled }
+					: item
+			));
+			void this.view.updateMessageById(messageId, message, 'actions');
 		}
 
 		/**
@@ -646,6 +717,13 @@ jn.define('im/messenger/controller/dialog/lib/message-footer-action', (require, 
 			}
 
 			await this.messageRenderer.updateViewMessages(messageList);
+
+			messageIdList.forEach((messageId) => {
+				if (this.voteRequests.has(String(messageId)))
+				{
+					this.#setVoteActionsDisabled(messageId, true);
+				}
+			});
 		}
 	}
 

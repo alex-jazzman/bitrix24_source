@@ -1,39 +1,37 @@
-(() => {
-	const require = (ext) => jn.require(ext);
-	const AppTheme = require('apptheme');
+/**
+ * @module layout/ui/buttons/success
+ */
+jn.define('layout/ui/buttons/success', (require, exports, module) => {
+	const { BaseButton } = require('layout/ui/buttons');
 
-	/**
-	 * @class SuccessButton
-	 */
 	class SuccessButton extends BaseButton
 	{
-		getStyle()
+		/**
+		 * @override
+		 * @param {Parameters<BaseButton['getDesignProps']>[0]} enums
+		 * @returns {ReturnType<BaseButton['getDesignProps']>}
+		 */
+		getDesignProps({ ButtonDesign, Color })
 		{
 			if (this.isRounded())
 			{
 				return {
-					button: {
-						borderColor: AppTheme.colors.accentMainSuccess,
-						backgroundColor: AppTheme.colors.accentMainSuccess,
-					},
-					icon: {},
-					text: {
-						color: AppTheme.colors.baseWhiteFixed,
-					},
+					design: ButtonDesign.FILLED,
+					backgroundColor: Color.accentMainSuccess,
 				};
 			}
 
 			return {
-				button: {},
-				icon: {},
-				text: {
-					fontWeight: '500',
-					fontSize: 18,
-					color: AppTheme.colors.accentMainSuccess,
-				},
+				design: ButtonDesign.PLAIN,
+				color: Color.accentMainSuccess,
 			};
 		}
 	}
 
-	this.SuccessButton = SuccessButton;
+	module.exports = { SuccessButton };
+});
+
+// todo remove after all global usages in other modules will be cleaned
+(() => {
+	jnexport(jn.require('layout/ui/buttons/success').SuccessButton);
 })();

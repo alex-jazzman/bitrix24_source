@@ -23,8 +23,8 @@
 .crm-config-external-plugins-desc-container {
 	margin: 0 0 44px 0;
 	padding: 25px 13px 30px 30px;
-	border: 1px solid #F0EED0;
-	background: #FFFFFC;
+	border: 1px solid var(--ui-color-raw-border-fed, #F0EED0);
+	background: var(--ui-color-raw-bg-fff, #FFFFFC);
 }
 
 .crm-config-external-plugins-desc-head {
@@ -38,7 +38,7 @@
 
 .crm-config-external-plugins-desc-title-item {
 	font: 24px/30px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #31C2F3;
+	color: var(--ui-color-raw-text-3cf, #31C2F3);
 }
 
 .crm-config-external-plugins-desc-close-icon {
@@ -67,7 +67,7 @@
 
 .crm-config-external-plugins-desc-subtitle-item {
 	font: var(--ui-font-weight-bold) 14px/18px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #3F4B54;
+	color: var(--ui-color-raw-text-345, #3F4B54);
 }
 
 .crm-config-external-plugins-desc-list-block {
@@ -84,7 +84,7 @@
 	padding: 0 0 0 40px;
 	margin: 0 0 18px 0;
 	font: 14px/18px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #3F4B54;
+	color: var(--ui-color-raw-text-345, #3F4B54);
 	list-style: none;
 }
 
@@ -142,7 +142,7 @@
 .crm-config-external-plugins-platform-title-item {
 	display: inline-block;
 	font: 300 24px/28px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 }
 
 .crm-config-external-plugins-platform {
@@ -159,7 +159,7 @@
 	width: 202px;
 	height: 114px;
 	border: 2px solid transparent;
-	background: #F3FBFF;
+	background: var(--ui-color-raw-bg-fff, #F3FBFF);
 	box-sizing: border-box;
 	-webkit-transition: border .3s;
 	transition: border .3s;
@@ -171,11 +171,11 @@
 }
 
 .crm-config-external-plugins-platform-item:hover {
-	border: 2px solid #84DCFF;
+	border: 2px solid var(--ui-color-raw-border-8df, #84DCFF);
 }
 
 .crm-config-external-plugins-platform-item-active {
-	border: 2px solid #84DCFF;
+	border: 2px solid var(--ui-color-raw-border-8df, #84DCFF);
 	cursor: default;
 }
 
@@ -227,7 +227,7 @@
 /* MAIN PLUGINS */
 
 .crm-config-external-plugins-wrapper {
-	color: #535C69;
+	color: var(--ui-color-raw-text-556, #535C69);
 }
 
 .crm-config-external-plugins-title-main {
@@ -242,7 +242,7 @@
 .crm-config-external-plugins-main {
 	padding: 26px 20px 93px 20px;
 	border-radius: 3px;
-	background: #eef2f4;
+	background: var(--ui-color-raw-bg-eff, #eef2f4);
 }
 
 .crm-config-external-plugins-main-desc-item {
@@ -256,7 +256,7 @@
 	padding: 35px 40px;
 	border-radius: 4px;
 	font: 30px/35px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #535C69;
+	color: var(--ui-color-raw-text-556, #535C69);
 }
 
 .crm-config-external-plugins-block:before {
@@ -268,46 +268,46 @@
 	height: 43px;
 	line-height: 43px;
 	border-radius: 100%;
-	color: #fff;
+	color: var(--ui-color-raw-text-fff, #fff);
 	text-align: center;
 }
 
 .crm-config-external-plugins-blue-block {
 	padding: 50px 40px 46px 40px;
-	border: 2px solid #ACC9EC;
+	border: 2px solid var(--ui-color-raw-border-ace, #ACC9EC);
 }
 
 .crm-config-external-plugins-blue-block:before {
 	content: '1';
-	background: #2E95DD;
+	background: var(--ui-color-raw-bg-29d, #2E95DD);
 }
 
 .crm-config-external-plugins-green-block {
 	padding: 35px 40px 24px 40px;
-	border: 2px solid #C1DC87;
+	border: 2px solid var(--ui-color-raw-border-cd8, #C1DC87);
 }
 
 .crm-config-external-plugins-green-block:before {
 	content: '2';
-	background: #A3D40C;
+	background: var(--ui-color-raw-bg-ad0, #A3D40C);
 }
 
 .crm-config-external-plugins-aqua-block {
-	border: 2px solid #98DEE7;
+	border: 2px solid var(--ui-color-raw-border-9de, #98DEE7);
 }
 
 .crm-config-external-plugins-aqua-block:before {
 	content: '4';
-	background: #53CAD8;
+	background: var(--ui-color-raw-bg-5cd, #53CAD8);
 }
 
 .crm-config-external-plugins-grey-block {
-	border: 2px solid #BEC4C9;
+	border: 2px solid var(--ui-color-raw-border-bcc, #BEC4C9);
 }
 
 .crm-config-external-plugins-grey-block:before {
 	content: '3';
-	background: #8896A3;
+	background: var(--ui-color-raw-bg-89a, #8896A3);
 }
 
 .crm-config-external-plugins-block.crm-config-external-plugins-blue-block {
@@ -315,15 +315,15 @@
 }
 
 .crm-config-external-plugins-content-link {
-	border-bottom: 1px solid #228BDB;
-	color: #228BDB;
+	border-bottom: 1px solid var(--ui-color-raw-border-28d, #228BDB);
+	color: var(--ui-color-raw-text-28d, #228BDB);
 	-webkit-transition: border-bottom .3s;
 	transition: border-bottom .3s;
 }
 
 .crm-config-external-plugins-content-link:hover {
 	border-bottom: 1px solid transparent;
-	color: #228BDB;
+	color: var(--ui-color-raw-text-28d, #228BDB);
 }
 
 .crm-config-external-plugins-green-block .crm-config-external-plugins-content {
@@ -347,7 +347,7 @@
 .crm-config-external-plugins-content-button {
 	display: block;
 	height: 38px;
-	border: 1px solid #C6CDD3;
+	border: 1px solid var(--ui-color-raw-border-ccd, #C6CDD3);
 	border-radius: 2px;
 	-webkit-transition: background .3s;
 	transition: background .3s;
@@ -356,7 +356,7 @@
 }
 
 .crm-config-external-plugins-content-button:hover {
-	background: #cfd4d8;
+	background: var(--ui-color-raw-bg-cdd, #cfd4d8);
 }
 
 .crm-config-external-plugins-content-button-item {
@@ -391,10 +391,10 @@
 	padding: 0 10px;
 	height: 38px;
 	width: 100%;
-	border: 1px solid #C6CDD3;
+	border: 1px solid var(--ui-color-raw-border-ccd, #C6CDD3);
 	border-radius: 2px;
 	font: 20px/38px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #535C69;
+	color: var(--ui-color-raw-text-556, #535C69);
 	-webkit-transition: border .3s, box-shadow .3s;
 	transition: border .3s, box-shadow .3s;
 	box-sizing: border-box;
@@ -402,7 +402,7 @@
 
 .crm-config-external-plugins-content-input-item:focus {
 	box-shadow: 0 0 5px #8a9196;
-	border: 1px solid #8a9196;
+	border: 1px solid var(--ui-color-raw-border-899, #8a9196);
 }
 
 .crm-config-external-plugins-content-input-icon {
@@ -432,7 +432,7 @@
 	right: 0;
 	display: block;
 	font: 11px/12px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #B7BCC2;
+	color: var(--ui-color-raw-text-bbc, #B7BCC2);
 	text-align: right;
 	-webkit-transition: color .3s;
 	transition: color .3s;
@@ -440,7 +440,7 @@
 }
 
 .crm-config-external-plugins-content-input-link:hover {
-	color: #81868B;
+	color: var(--ui-color-raw-text-888, #81868B);
 }
 
 .crm-config-external-plugins-content-img {

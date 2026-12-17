@@ -167,4 +167,5 @@ $MESS["LEARNING_PREVENT_LANG_REMOVE"] = "There are courses bound to the site you
 $MESS["LEARNING_BAD_FILENAME"] = "The filename had invalid characters which has been removed.";
 $MESS["LEARNING_DATA_IN_DB_NEEDS_TO_BE_CONVERTED"] = "You have updated the e-Learning module. Please <a href=\"/bitrix/admin/learning_convert.php?lang=#LANG#\">convert the module data</a> now.";
 $MESS["LEARNING_LESSON_IS_PUBLISH_PROHIBITED"] = "unpublishable";
+$MESS['LEARNING_SCORM_BAD_PACKAGE'] = 'The selected file is not a SCORM course.';
 ?>

@@ -9,7 +9,7 @@ import { Button as UiButton, ButtonSize, ButtonColor, ButtonIcon } from 'booking
 import { Model } from 'booking.const';
 import { type DealData } from 'booking.model.bookings';
 import { type ClientData } from 'booking.model.clients';
-import { bookingService } from 'booking.provider.service.booking-service';
+import { bookingFeature } from 'booking.feature.booking';
 import { BookingAnalytics } from 'booking.lib.analytics';
 import { limit } from 'booking.lib.limit';
 import { GridFactory, type GridBase } from 'booking.lib.grid';
@@ -196,7 +196,7 @@ export const BaseCell = {
 
 			setTimeout(async (): Promise<void> => {
 				const creatingBooking = this.$store.getters[`${Model.Bookings}/getById`](this.creatingBookingId);
-				const result = await bookingService.add(creatingBooking);
+				const result = await bookingFeature.add(creatingBooking);
 
 				if (result.success && result.booking)
 				{

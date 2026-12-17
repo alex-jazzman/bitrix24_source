@@ -7,6 +7,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\UI\Extension;
+use Bitrix\UI\Buttons\AirButtonStyle;
 use Bitrix\UI\Buttons\Button;
 use Bitrix\UI\Buttons\Color;
 use Bitrix\UI\Toolbar\ButtonLocation;
@@ -34,7 +35,9 @@ $APPLICATION->setPageProperty('BodyClass', trim($bodyClass . ' workarea-transpar
 
 $createButton = new Button([
 	'text' => Loc::getMessage('MAIL_LABEL_CONFIG_CREATE_BUTTON'),
-	'color' => Color::PRIMARY,
+	'color' => Color::LIGHT_BORDER,
+	'style' => AirButtonStyle::OUTLINE,
+	'air' => true,
 ]);
 $createButton->addAttribute('onclick', 'BX.Mail.Label.Config.List.openForm()');
 $createButton->addAttribute('data-testid', 'mail-label-config-create-btn');
@@ -46,8 +49,11 @@ if (!empty($arResult['FILTER']))
 }
 
 $APPLICATION->setTitle($arResult['TITLE']);
+
+// The grid is white in every portal theme, but this screen drops the work area background and with it
+// the content context the site template puts there, so the white surface declares its context itself.
 ?>
-<div class="mail-label-config" data-testid="mail-label-config">
+<div class="mail-label-config --ui-context-content-light" data-testid="mail-label-config">
 	<?php $APPLICATION->IncludeComponent('bitrix:main.ui.grid', '', $arResult['GRID']); ?>
 </div>
 <script>
@@ -67,6 +73,7 @@ $APPLICATION->setTitle($arResult['TITLE']);
 		openForm: function(labelId)
 		{
 			var url = labelId ? this.formUrl + '&id=' + labelId : this.formUrl;
+
 			BX.SidePanel.Instance.open(url, { width: 680, cacheable: false });
 		},
 

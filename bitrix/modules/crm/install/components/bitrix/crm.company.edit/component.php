@@ -564,7 +564,12 @@ else
 
 			if(isset($_POST['REQUISITE']) && is_array($_POST['REQUISITE']))
 			{
-				foreach($_POST['REQUISITE'] as $requisiteID => $requisiteForm)
+				$requisiteForms = (new \Bitrix\Crm\Requisite\LegacyFormOwnershipFilter())->filter(
+					CCrmOwnerType::Company,
+					$isEditMode ? (int)$arResult['ELEMENT']['ID'] : 0,
+					$_POST['REQUISITE']
+				);
+				foreach($requisiteForms as $requisiteID => $requisiteForm)
 				{
 					$requisiteFields = \Bitrix\Crm\EntityRequisite::parseFormData($requisiteForm);
 					if(is_array($requisiteFields))
@@ -698,7 +703,17 @@ else
 					}
 					//endregion
 
-					$ID = $CCrmCompany->Add($arFields, true, array('REGISTER_SONET_EVENT' => true));
+					$save = static function () use ($CCrmCompany, &$arFields) {
+						return $CCrmCompany->Add($arFields, true, array('REGISTER_SONET_EVENT' => true));
+					};
+					$ID = $conversionWizard instanceof \Bitrix\Crm\Conversion\LeadConversionWizard
+						? $conversionWizard->runWithPreparedDiskCopy($save)
+						: ($isCopyMode
+							? (new \Bitrix\Crm\Integration\UI\RichTextFile\Disk\DiskCopyFromFields())->runSameTypeCopy(
+								\CCrmOwnerType::Company, (int)$arParams['ELEMENT_ID'], $arFields,
+								\CCrmSecurityHelper::GetCurrentUserID(), $save,
+							)
+							: $save());
 					$bSuccess = $ID !== false;
 					if($bSuccess)
 					{
@@ -968,6 +983,8 @@ $arResult['BACK_URL'] = $conversionWizard !== null && $conversionWizard->hasOrig
 
 $arResult['COMPANY_TYPE_LIST'] = CCrmStatus::GetStatusList('COMPANY_TYPE');
 $arResult['INDUSTRY_LIST'] = CCrmStatus::GetStatusList('INDUSTRY');
+$arResult['INDUSTRY_LIST'] = ['' => GetMessage('CRM_COMPANY_EDIT_INDUSTRY_NOT_SELECTED')]
+	+ $arResult['INDUSTRY_LIST'];
 $arResult['CURRENCY_LIST'] = CCrmCurrencyHelper::PrepareListItems();
 $arResult['EMPLOYEES_LIST'] = CCrmStatus::GetStatusList('EMPLOYEES');
 $arResult['EDIT'] = $isEditMode;

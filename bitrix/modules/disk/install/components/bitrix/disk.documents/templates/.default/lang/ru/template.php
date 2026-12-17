@@ -5,7 +5,6 @@ $MESS['DISK_DOCUMENTS_PAGE_TITLE_BOARDS'] = 'Доски';
 $MESS["DISK_DOCUMENTS_TOOLBAR_CREATE_DOC_TEXT"] = "Создать документ";
 $MESS["DISK_DOCUMENTS_TOOLBAR_CREATE_BOARD_TEXT"] = "Создать";
 $MESS["DISK_DOCUMENTS_TOOLBAR_TRASH"] = "Корзина";
-$MESS["DISK_DOCUMENTS_TOOLBAR_BOOST"] = "Бусты";
 $MESS["DISK_DOCUMENTS_TOOLBAR_SETTINGS"] = "Настройка работы с документами";
 $MESS["DISK_DOCUMENTS_MY_LIBRARY"] = "Мой диск";
 
@@ -53,5 +52,8 @@ $MESS['DISK_BOARD_TOUR_TITLE'] = 'Создайте первую доску';
 $MESS['DISK_BOARD_TOUR_DESCRIPTION'] = 'Выберите один из готовых шаблонов или создайте свою уникальную доску';
 $MESS['DISK_DOCUMENTS_CELL_LOAD_ERROR'] = 'Не удалось загрузить данные';
 $MESS['DISK_DOCUMENTS_GRID_VIEW_SWITCHER_LABEL'] = 'Режим отображения';
+$MESS['DISK_DOCUMENTS_MY_LIBRARY_FILES'] = 'Мои файлы';
 $MESS['DISK_DOCUMENTS_TILE_ACTIONS_BUTTON'] = 'Открыть действия с документом «#NAME#»';
 $MESS['DISK_DOCUMENTS_TILE_RENAME_INPUT_LABEL'] = 'Название документа';
+$MESS['DISK_DOCUMENTS_TOOLBAR_CHOOSE_DISK_FILES'] = 'Выбрать из файлов Битрикс24';
+$MESS['DISK_DOCUMENTS_TOOLBAR_OPEN_DISK_FILES'] = 'Открыть из файлов Битрикс24';

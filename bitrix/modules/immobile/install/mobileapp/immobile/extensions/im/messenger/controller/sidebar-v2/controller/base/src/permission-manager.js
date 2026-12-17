@@ -91,6 +91,38 @@ jn.define('im/messenger/controller/sidebar-v2/controller/base/src/permission-man
 			return this.dialogHelper.canCopyChatLink;
 		}
 
+		/**
+		 * @return {boolean}
+		 */
+		canDeleteOwnMessage()
+		{
+			const dialogModel = this.dialogHelper?.dialogModel;
+			if (!dialogModel)
+			{
+				return false;
+			}
+
+			// the model, not the dialog id: the shared ChatPermission keeps the dialog of its previous call
+			// when it gets a numeric dialog id
+			return this.chatPermission.canDeleteOwnMessage(dialogModel);
+		}
+
+		/**
+		 * Removal of an own file or link from the sidebar: only a copilot chat asks for the right to delete
+		 * own messages, elsewhere authorship alone decides.
+		 *
+		 * @return {boolean}
+		 */
+		canDeleteOwnSidebarItem()
+		{
+			if (!this.dialogHelper?.isCopilot)
+			{
+				return true;
+			}
+
+			return this.canDeleteOwnMessage();
+		}
+
 		canRemoveUserById(userId, dialogData)
 		{
 			return ChatPermission.canRemoveUserById(userId, dialogData);

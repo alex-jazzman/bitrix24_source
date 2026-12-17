@@ -13,6 +13,7 @@ $config = [
 	'rel' => [
 		'main.core',
 		'main.core.events',
+		'main.popup',
 		'tasks.v2.component.drop-zone',
 		'tasks.v2.component.elements.bottom-sheet',
 		'tasks.v2.component.elements.user-field-widget-component',
@@ -22,6 +23,7 @@ $config = [
 		'tasks.v2.core',
 		'tasks.v2.lib.analytics',
 		'tasks.v2.lib.focus-visible',
+		'tasks.v2.lib.id-utils',
 		'tasks.v2.lib.promotion',
 		'tasks.v2.provider.service.file-service',
 		'tasks.v2.provider.service.task-service',

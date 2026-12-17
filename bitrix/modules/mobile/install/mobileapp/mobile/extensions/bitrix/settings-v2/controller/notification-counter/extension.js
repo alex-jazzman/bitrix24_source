@@ -87,16 +87,13 @@ jn.define('settings-v2/controller/notification-counter', (require, exports, modu
 			counterConfig[itemIndex].value = value;
 			Application.storage.set(NotificationsCacheKey.counterConfig, counterConfig);
 
+			const configToEvent = Object.fromEntries(
+				counterConfig.map((item) => [item.type, item.value]),
+			);
+			BX.postComponentEvent('onUpdateConfig', [configToEvent], 'communication');
+
 			(new MessengerDBService())
 				.setNotifyConfig({ counterConfig })
-				.then(
-					() => {
-						const configToEvent = Object.fromEntries(
-							counterConfig.map((item) => [item.type, item.value]),
-						);
-						BX.postComponentEvent('onUpdateConfig', [configToEvent], 'communication');
-					},
-				)
 				.catch(console.error);
 		}
 	}

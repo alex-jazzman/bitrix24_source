@@ -37,7 +37,7 @@
 	border-radius: var(--ui-border-radius-xl);
 	padding: var(--ui-space-inset-md2) var(--ui-space-inset-lg);
 	color: var(--ui-color-base-white-fixed);
-	background: #40449c;
+	background: var(--ui-color-raw-bg-449, #40449c);
 }
 
 /* Static blob background in the spirit of the crm.repeat-sale.widget one (no animation): a light
@@ -63,7 +63,7 @@
 	left: -8%;
 	top: -40%;
 	filter: blur(46px);
-	background: radial-gradient(circle, #6f5fd6 0%, rgba(111, 95, 214, 0) 60%);
+	background: radial-gradient(circle, var(--ui-color-raw-bg-65d, #6f5fd6) 0%, rgba(111, 95, 214, 0) 60%);
 }
 
 .crm-timeline__repeat-sale-banner-blob.--b2 {
@@ -72,7 +72,7 @@
 	left: -24%;
 	top: 6%;
 	filter: blur(46px);
-	background: radial-gradient(circle, #5771e0 0%, #454fbf 46%, rgba(69, 79, 191, 0) 82%);
+	background: radial-gradient(circle, var(--ui-color-raw-bg-57e, #5771e0) 0%, var(--ui-color-raw-bg-44b, #454fbf) 46%, rgba(69, 79, 191, 0) 82%);
 }
 
 .crm-timeline__repeat-sale-banner-blob.--b3 {
@@ -81,7 +81,7 @@
 	left: 22%;
 	top: 74%;
 	filter: blur(44px);
-	background: radial-gradient(circle, #3ff0d6 0%, #3ab6e6 56%, rgba(58, 182, 230, 0) 74%);
+	background: radial-gradient(circle, var(--ui-color-raw-bg-3fd, #3ff0d6) 0%, var(--ui-color-raw-bg-3be, #3ab6e6) 56%, rgba(58, 182, 230, 0) 74%);
 }
 
 .crm-timeline__repeat-sale-banner-blob.--b4 {
@@ -90,7 +90,7 @@
 	left: 54%;
 	top: 72%;
 	filter: blur(34px);
-	background: radial-gradient(circle, #00E86B 0%, #00E86B 20%, rgba(0, 232, 107, .5) 48%, rgba(0, 232, 107, 0) 74%);
+	background: radial-gradient(circle, var(--ui-color-raw-bg-0e6, #00E86B) 0%, var(--ui-color-raw-bg-0e6, #00E86B) 20%, var(--ui-color-raw-bg-0e6-a8, rgba(0, 232, 107, .5)) 48%, rgba(0, 232, 107, 0) 74%);
 }
 
 /* banner content sits above the blobs */
@@ -173,7 +173,7 @@
 
 .crm-timeline__repeat-sale-panel {
 	border-radius: var(--ui-border-radius-md);
-	background: rgba(255, 255, 255, .12);
+	background: var(--ui-color-raw-bg-fff-a1, rgba(255, 255, 255, .12));
 	padding: var(--ui-space-inset-sm2) var(--ui-space-inset-md);
 }
 
@@ -204,7 +204,7 @@
 }
 
 .crm-timeline__repeat-sale-banner .crm-timeline__repeat-sale-panel-body {
-	color: rgba(255, 255, 255, .94);
+	color: var(--ui-color-raw-text-fff, rgba(255, 255, 255, .94));
 }
 
 /* HISTORY (own white area) */

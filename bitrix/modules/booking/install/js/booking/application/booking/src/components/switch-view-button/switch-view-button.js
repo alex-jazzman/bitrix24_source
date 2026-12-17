@@ -5,7 +5,7 @@ import 'ui.icon-set.main';
 
 import { ahaMoments } from 'booking.lib.aha-moments';
 import { limit } from 'booking.lib.limit';
-import { optionService } from 'booking.provider.service.option-service';
+import { optionFeature } from 'booking.feature.option';
 import { AhaMoment, Grid, LimitFeatureId, Model, Option } from 'booking.const';
 
 import './switch-view-button.css';
@@ -50,7 +50,7 @@ export const SwitchViewButton = {
 		{
 			if (newValue !== oldValue)
 			{
-				await optionService.set(Option.GridMode, newValue);
+				await optionFeature.set(Option.GridMode, newValue);
 			}
 		},
 		isLoaded(): void
@@ -60,7 +60,7 @@ export const SwitchViewButton = {
 	},
 	mounted(): void
 	{
-		this.container.after(this.$refs.dayWeekButton);
+		this.container.prepend(this.$refs.dayWeekButton);
 	},
 	methods: {
 		setGridMode(mode: $Values<typeof Grid.Mode>): void

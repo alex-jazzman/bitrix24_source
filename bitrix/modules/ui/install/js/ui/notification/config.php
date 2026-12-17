@@ -20,6 +20,7 @@ if (isset($configuration['notification']) && is_array($configuration['notificati
 return [
 	"css" => "./dist/notification.bundle.css",
 	"js" => "./dist/notification.bundle.js",
+	"namespace" => "BX.UI.Notification",
 	"rel" => [
 		"main.core",
 		"ui.a11y",

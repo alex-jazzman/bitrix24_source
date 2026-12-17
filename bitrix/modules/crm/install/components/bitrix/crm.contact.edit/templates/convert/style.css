@@ -17,8 +17,8 @@ div#CONTACT_form table.bx-edit-table td {
 div#CONTACT_form table.bx-edit-table td.bx-add-fields-section
 {
 	background-image: none;
-	border: 1px solid #b7b7b7;
-	background-color: #e8e8e8;	
+	border: 1px solid var(--ui-color-raw-border-bbb, #b7b7b7);
+	background-color: var(--ui-color-raw-bg-eee, #e8e8e8);	
 }
 
 div#CONTACT_form table.bx-edit-table td.bx-add-fields-section a
@@ -27,7 +27,7 @@ div#CONTACT_form table.bx-edit-table td.bx-add-fields-section a
 	background-repeat: no-repeat;
 	background-position: 10px 6px;
 	text-decoration: none;
-	color: #2e2e2e;
+	color: var(--ui-color-raw-text-222, #2e2e2e);
 	font-weight: bold;
 	margin-left: 15px;
 	padding-left: 25px; 
@@ -41,17 +41,17 @@ div#CONTACT_form table.bx-edit-table td.bx-add-fields-section a.close
 
 div#CONTACT_form table.bx-edit-table td.bx-add-name
 {	
-	border-left: 1px solid #b7b7b7;
+	border-left: 1px solid var(--ui-color-raw-border-bbb, #b7b7b7);
 }
 
 div#CONTACT_form table.bx-edit-table td.bx-add-value
 {	
-	border-right: 1px solid #b7b7b7;
+	border-right: 1px solid var(--ui-color-raw-border-bbb, #b7b7b7);
 }
 
 div#CONTACT_form table.bx-edit-table td.bx-add-bottom
 {	
-	border-bottom: 1px solid #b7b7b7;
+	border-bottom: 1px solid var(--ui-color-raw-border-bbb, #b7b7b7);
 }
 
 div#CONTACT_form table.crm-offer-info-table

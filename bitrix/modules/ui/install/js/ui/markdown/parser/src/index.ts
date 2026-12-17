@@ -1,6 +1,7 @@
 export { MarkdownParser } from './feature/parse/parse';
 export { mergeLimits, readLimits, defaultLimits } from './lib/limits/limits';
 export type { Limits, LimitSet } from './lib/limits/limits';
+export { normalizeReference } from './feature/inline/reference';
 export type { MarkdownSourceRange } from './const/source-types';
 export type { MarkdownDiagnosticCode } from './const/diagnostic-code';
 export type {

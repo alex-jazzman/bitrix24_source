@@ -25,6 +25,10 @@ type ConfirmationDialog = {
 	hide: () => void,
 };
 
+type ConfirmationButton = {
+	render: () => HTMLElement,
+};
+
 type ConfirmationButtonOptions = {
 	text: string,
 	size: string,
@@ -36,7 +40,7 @@ type ConfirmationButtonOptions = {
 type ConfirmationDialogOptions = {
 	title: string,
 	content: HTMLElement,
-	centerButtons: unknown[],
+	centerButtons: ConfirmationButton[],
 	hasOverlay: boolean,
 	hasCloseButton: boolean,
 	closeByEsc: boolean,
@@ -44,7 +48,7 @@ type ConfirmationDialogOptions = {
 
 type ConfirmationDialogDependencies = {
 	Dialog: new (options: ConfirmationDialogOptions) => ConfirmationDialog,
-	Button: new (options: ConfirmationButtonOptions) => unknown,
+	Button: new (options: ConfirmationButtonOptions) => ConfirmationButton,
 	buttonSizeLarge: string,
 	buttonStyleFilled: string,
 	buttonStyleOutline: string,
@@ -122,7 +126,10 @@ export class LocationGridManager
 
 	openImport(): void
 	{
-		this.#sliderManager.open(this.#config.importUrl, { width: 900 });
+		const importUrl = this.#config.importUrl;
+		const rule = BX.SidePanel.Instance.getUrlRule?.(importUrl) ?? null;
+		const options = rule === null ? { width: 900 } : {};
+		this.#sliderManager.open(importUrl, options);
 	}
 
 	deleteSelected(): void

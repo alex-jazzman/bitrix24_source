@@ -9,6 +9,7 @@ return [
     'css' => './dist/message-grid.bundle.css',
     'rel' => [
 		'mail.favorites-filter-state',
+		'mail.label.core',
 		'main.core',
 		'main.core.events',
 		'main.popup',

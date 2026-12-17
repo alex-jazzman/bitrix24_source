@@ -47,6 +47,7 @@ return [
 	],
 	'bundle' => [
 		'./src/button',
+		'./src/confirmed-value',
 		'./src/text-button',
 		'./src/link-button',
 		'./src/description',

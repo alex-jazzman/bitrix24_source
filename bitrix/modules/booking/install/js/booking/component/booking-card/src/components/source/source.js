@@ -10,7 +10,7 @@ export const Source = {
 		Icon,
 	},
 	inject: {
-		/** @type{ AbstractCardDataService } */
+		/** @type{ AbstractCardData } */
 		cardDataService: {},
 	},
 	setup(): { Outline: typeof Outline, BookingSource: typeof BookingSource }

@@ -1,0 +1,52 @@
+/*
+	Geometry of the label color indicator, shared by every surface that shows a label.
+	The properties below bind a color code to a value once: JavaScript builds a
+	var(--mail-label-color-{code}) reference from the code (src/label-color.ts), and the modifiers
+	serve server-rendered markup, which cannot call JavaScript. Neither of them holds a color.
+
+	The properties are declared on body rather than on :root because the theme context class sits on
+	body: a custom property is substituted where it is declared, so tokens read on :root would keep
+	the light theme values whatever the portal theme is.
+
+	A surface painted white whatever the theme declares the content context of the design system on its
+	own container, the way popups and sliders do. Such a container is listed here as well: a custom
+	property is substituted where it is declared, so a palette declared only on body would keep the
+	edge-context values of that body, where the tokens are translucent and a light indicator disappears.
+*/
+body,
+.--ui-context-content-light,
+.--ui-context-content-dark,
+.mail-label-color-indicator {
+	--mail-label-color-green: var(--ui-color-accent-brand-green);
+	--mail-label-color-blue: var(--ui-color-accent-extra-darkblue);
+	--mail-label-color-cyan: var(--ui-color-accent-extra-aqua);
+	--mail-label-color-teal: var(--ui-color-accent-soft-element-green);
+	--mail-label-color-orange: var(--ui-color-accent-extra-orange);
+	--mail-label-color-brown: var(--ui-color-accent-soft-element-orange);
+	--mail-label-color-red: var(--ui-color-accent-main-alert);
+	--mail-label-color-pink: var(--ui-color-accent-extra-pink);
+	--mail-label-color-violet: var(--ui-color-accent-soft-element-violet);
+	--mail-label-color-gray: var(--ui-color-base-3);
+}
+
+.mail-label-color-indicator {
+	display: inline-block;
+	flex: 0 0 auto;
+	width: 10px;
+	height: 10px;
+	border-radius: var(--ui-border-radius-circle, 50%);
+	/* Keeps a light indicator apart from the light surface it sits on. */
+	box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+	vertical-align: middle;
+}
+
+.mail-label-color-indicator.--green { background-color: var(--mail-label-color-green, var(--ui-color-base-3)); }
+.mail-label-color-indicator.--blue { background-color: var(--mail-label-color-blue, var(--ui-color-base-3)); }
+.mail-label-color-indicator.--cyan { background-color: var(--mail-label-color-cyan, var(--ui-color-base-3)); }
+.mail-label-color-indicator.--teal { background-color: var(--mail-label-color-teal, var(--ui-color-base-3)); }
+.mail-label-color-indicator.--orange { background-color: var(--mail-label-color-orange, var(--ui-color-base-3)); }
+.mail-label-color-indicator.--brown { background-color: var(--mail-label-color-brown, var(--ui-color-base-3)); }
+.mail-label-color-indicator.--red { background-color: var(--mail-label-color-red, var(--ui-color-base-3)); }
+.mail-label-color-indicator.--pink { background-color: var(--mail-label-color-pink, var(--ui-color-base-3)); }
+.mail-label-color-indicator.--violet { background-color: var(--mail-label-color-violet, var(--ui-color-base-3)); }
+.mail-label-color-indicator.--gray { background-color: var(--mail-label-color-gray, var(--ui-color-base-3)); }

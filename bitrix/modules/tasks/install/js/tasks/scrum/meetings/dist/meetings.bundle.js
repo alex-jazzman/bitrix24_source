@@ -43,17 +43,17 @@ this.BX.Tasks = this.BX.Tasks || {};
 			const eventNameId = `${idPrefix}-name`;
 			const eventTimeId = `${idPrefix}-time`;
 			const eventRepetitionId = `${idPrefix}-repetition`;
+			const formattedTime = this.getFormattedTime(event.from, event.to);
 			this.node = main_core.Tag.render`
 			<button
 				type="button"
 				class="tasks-scrum__widget-meetings--timetable-content"
 				style="background: ${colorBackground}; --meetings-border-color: ${colorBorder};"
-				aria-labelledby="${eventNameId} ${eventTimeId}"
 				data-testid="scrum-meetings-event-${event.id}"
 			>
 				<div class="tasks-scrum__widget-meetings--timetable-navigation">
 					<div class="tasks-scrum__widget-meetings--timetable-time" id="${eventTimeId}">
-						${this.getFormattedTime(event.from, event.to)}
+						${formattedTime}
 					</div>
 					${this.renderVideoCallButton()}
 				</div>
@@ -63,6 +63,11 @@ this.BX.Tasks = this.BX.Tasks || {};
 				${event.repeatable ? this.renderRepetition(eventRepetitionId) : ''}
 			</button>
 		`;
+			main_core.Dom.attr(this.node, 'aria-label', main_core.Loc.getMessage('TSM_MEETINGS_EVENT_ACCESSIBLE_NAME', {
+				'#EVENT_DATE#': BX.date.format(Culture.getInstance().getLongDateFormat(), event.from, null, true),
+				'#EVENT_TIME#': formattedTime,
+				'#EVENT_NAME#': event.name
+			}));
 			if (event.repeatable) {
 				main_core.Dom.attr(this.node, 'aria-describedby', eventRepetitionId);
 			}
@@ -702,6 +707,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 				overlay: true,
 				focusTrap: {
 					isolateOutside: true,
+					preventScroll: false,
 					initialFocus: () => this.getInitialFocusTarget(popup, surfaceGeneration),
 					restoreFocus: this.createRestoreFocusHandler(targetNode, () => popup.getPopupContainer())
 				},
@@ -755,8 +761,6 @@ this.BX.Tasks = this.BX.Tasks || {};
 						'aria-label': main_core.Loc.getMessage('TSM_MEETINGS_HEADER_TITLE')
 					},
 					html: [{
-						html: this.eventsStatusNode
-					}, {
 						html: meetingsContent
 					}]
 				}, {
@@ -767,8 +771,6 @@ this.BX.Tasks = this.BX.Tasks || {};
 						'aria-label': main_core.Loc.getMessage('TSM_CHATS_HEADER_TITLE')
 					},
 					html: [{
-						html: this.chatsStatusNode
-					}, {
 						html: chatsContent
 					}]
 				}]
@@ -783,6 +785,8 @@ this.BX.Tasks = this.BX.Tasks || {};
 			});
 			this.meetingsSectionNode = this.popupContentNode.querySelector('[data-role="meetings-section"]');
 			this.chatsSectionNode = this.popupContentNode.querySelector('[data-role="chats-section"]');
+			main_core.Dom.prepend(this.eventsStatusNode, this.meetingsSectionNode);
+			main_core.Dom.prepend(this.chatsStatusNode, this.chatsSectionNode);
 		}
 		connectSectionsToHeadings() {
 			const sections = [[this.meetingsSectionNode, this.eventsSectionTitleId], [this.chatsSectionNode, this.chatsSectionTitleId]];
@@ -870,7 +874,6 @@ this.BX.Tasks = this.BX.Tasks || {};
 								<button
 									type="button"
 									class="tasks-scrum__widget-meetings--chat-container"
-									aria-labelledby="${chatNameId}"
 									aria-describedby="${chatParticipantsId}"
 									data-testid="scrum-meetings-chat-${chat.id}"
 								>
@@ -896,6 +899,9 @@ this.BX.Tasks = this.BX.Tasks || {};
 							</li>
 						`;
 			const chatButton = chatNode.querySelector('button');
+			main_core.Dom.attr(chatButton, 'aria-label', main_core.Loc.getMessage('TSM_MEETINGS_CHAT_ACCESSIBLE_NAME', {
+				'#CHAT_NAME#': chat.name
+			}));
 			this.setIconBackground(chatNode.querySelector('.chat-icon'), chat.icon);
 			main_core.Event.bind(chatButton, 'click', this.openChat.bind(this, chat, chatButton));
 			return chatNode;
@@ -1090,7 +1096,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 					const firstTemplateButton = templatesNode.querySelector('.tasks-scrum__widget-meetings--create-element-action');
 					if (ui_a11y.InteractivityChecker.isFocusable(firstTemplateButton)) {
 						ui_a11y.FocusNavigator.focusTarget(firstTemplateButton, {
-							preventScroll: true
+							preventScroll: false
 						});
 					}
 				});
@@ -1588,7 +1594,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 			const target = this.getInitialFocusTarget(popup, surfaceGeneration);
 			if (target) {
 				ui_a11y.FocusNavigator.focusTarget(target, {
-					preventScroll: true
+					preventScroll: false
 				});
 			}
 		}
@@ -1621,7 +1627,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 			const createButton = this.popupContentNode?.querySelector('[data-role="create-default-event"]');
 			if (ui_a11y.InteractivityChecker.isFocusable(createButton)) {
 				ui_a11y.FocusNavigator.focusTarget(createButton, {
-					preventScroll: true
+					preventScroll: false
 				});
 			}
 		}

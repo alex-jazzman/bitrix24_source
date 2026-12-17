@@ -24,6 +24,7 @@ $extensionConfig = [
 		'MAIN_UL_TOOLBAR_HONORED' => Loc::getMessage('MAIN_UL_TOOLBAR_HONORED'),
 		'MAIN_UL_TOOLBAR_ABSENT' => Loc::getMessage('MAIN_UL_TOOLBAR_ABSENT'),
 	),
+	'namespace' => 'BX.UI',
 	'rel' => [
 		'main.core',
 		'main.core.events',

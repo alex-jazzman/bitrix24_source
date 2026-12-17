@@ -3,32 +3,26 @@ this.BX = this.BX || {};
 (function (exports, main_core, ui_fonts_opensans, ui_designTokens_air, ui_system_typography) {
 	'use strict';
 
-	/**
-	 * @namespace {BX.UI}
-	 */
 	class ProgressRoundColor {
 		static DEFAULT = 'ui-progressround-default';
-		static DANGER = "ui-progressround-danger";
-		static SUCCESS = "ui-progressround-success";
-		static PRIMARY = "ui-progressround-primary";
-		static WARNING = "ui-progressround-warning";
+		static DANGER = 'ui-progressround-danger';
+		static SUCCESS = 'ui-progressround-success';
+		static PRIMARY = 'ui-progressround-primary';
+		static WARNING = 'ui-progressround-warning';
 	}
 
-	/**
-	 * @namespace {BX.UI}
-	 */
 	class ProgressRoundStatus {
-		static COUNTER = "COUNTER";
-		static PERCENT = "PERCENT";
-		static INCIRCLE = "INCIRCLE";
-		static INCIRCLECOUNTER = "INCIRCLECOUNTER";
-		static NONE = "NONE";
+		static COUNTER = 'COUNTER';
+		static PERCENT = 'PERCENT';
+		static INCIRCLE = 'INCIRCLE';
+		static INCIRCLECOUNTER = 'INCIRCLECOUNTER';
+		static NONE = 'NONE';
 	}
 
-	class ProgressRound // extends BX.UI.ProgressRound
-	{
+	class ProgressRound {
 		static Color = ProgressRoundColor;
 		static Status = ProgressRoundStatus;
+		#finishTimer = null;
 		constructor(options) {
 			this.options = main_core.Type.isPlainObject(options) ? options : {};
 			this.value = main_core.Type.isNumber(this.options.value) ? this.options.value : 0;
@@ -39,9 +33,9 @@ this.BX = this.BX || {};
 			this.useAirDesign = this.options.useAirDesign === true;
 			this.lineSize = main_core.Type.isNumber(this.options.lineSize) ? this.options.lineSize : this.useAirDesign ? 8 : 5;
 			this.status = null;
-			this.statusType = main_core.Type.isString(this.options.statusType) ? this.options.statusType : BX.UI.ProgressRound.Status.NONE;
-			this.statusPercent = "0%";
-			this.statusCounter = "0 / 0";
+			this.statusType = main_core.Type.isString(this.options.statusType) ? this.options.statusType : ProgressRoundStatus.NONE;
+			this.statusPercent = '0%';
+			this.statusCounter = '0 / 0';
 			this.textBefore = main_core.Type.isString(this.options.textBefore) ? this.options.textBefore : null;
 			this.textBeforeContainer = null;
 			this.textAfter = main_core.Type.isString(this.options.textAfter) ? this.options.textAfter : null;
@@ -51,13 +45,11 @@ this.BX = this.BX || {};
 			this.rotation = main_core.Type.isBoolean(this.options.rotation) ? this.options.rotation : false;
 			this.colorTrack = main_core.Type.isString(this.options.colorTrack) ? this.options.colorTrack : null;
 			this.colorBar = main_core.Type.isString(this.options.colorBar) ? this.options.colorBar : null;
-			this.color = main_core.Type.isString(this.options.color) ? this.options.color : BX.UI.ProgressRound.Color.PRIMARY;
+			this.color = main_core.Type.isString(this.options.color) ? this.options.color : ProgressRoundColor.PRIMARY;
 		}
 		isAirDesign() {
 			return this.useAirDesign;
 		}
-
-		//region Parameters
 		setValue(value) {
 			if (main_core.Type.isNumber(value)) {
 				this.value = value > this.maxValue ? this.maxValue : value;
@@ -114,8 +106,7 @@ this.BX = this.BX || {};
 		setColorBar(color) {
 			if (main_core.Type.isStringFilled(color)) {
 				this.colorBar = color;
-				color = "--ui-current-round-color:" + color + ";";
-				this.#setCustomColors(color);
+				this.#setCustomColors(`--ui-current-round-color:${color};`);
 			}
 			return this;
 		}
@@ -123,8 +114,7 @@ this.BX = this.BX || {};
 			if (main_core.Type.isStringFilled(color)) {
 				this.colorTrack = color;
 				this.setFill(true);
-				color = "--ui-current-round-bg-track-color:" + color + ";";
-				this.#setCustomColors(color);
+				this.#setCustomColors(`--ui-current-round-bg-track-color:${color};`);
 			}
 			return this;
 		}
@@ -132,8 +122,8 @@ this.BX = this.BX || {};
 			if (this.container === null) {
 				this.createContainer();
 			}
-			let currentAttribute = this.container.getAttribute('style'),
-				customColorsValue = !currentAttribute ? value : currentAttribute + value;
+			const currentAttribute = this.container.getAttribute('style');
+			const customColorsValue = currentAttribute ? currentAttribute + value : value;
 			this.container.setAttribute('style', customColorsValue);
 		}
 		setFill(fill) {
@@ -143,9 +133,9 @@ this.BX = this.BX || {};
 			if (main_core.Type.isBoolean(fill)) {
 				this.fill = fill;
 				if (fill === true) {
-					main_core.Dom.addClass(this.container, "ui-progressround-bg");
+					main_core.Dom.addClass(this.container, 'ui-progressround-bg');
 				} else {
-					main_core.Dom.removeClass(this.container, "ui-progressround-bg");
+					main_core.Dom.removeClass(this.container, 'ui-progressround-bg');
 				}
 			}
 			return this;
@@ -157,30 +147,28 @@ this.BX = this.BX || {};
 			if (main_core.Type.isBoolean(rotation)) {
 				this.rotation = rotation;
 				if (rotation === true) {
-					main_core.Dom.addClass(this.container, "ui-progressround-rotation");
+					main_core.Dom.addClass(this.container, 'ui-progressround-rotation');
 				} else {
-					main_core.Dom.removeClass(this.container, "ui-progressround-rotation");
+					main_core.Dom.removeClass(this.container, 'ui-progressround-rotation');
 				}
 			}
 			return this;
 		}
-
-		//endregion
-
-		//region Text
 		setTextBefore(text) {
 			if (main_core.Type.isStringFilled(text)) {
 				this.textBefore = text;
-				if (!this.textBeforeContainer) {
-					this.createTextBefore(text);
-				} else {
+				if (this.textBeforeContainer) {
 					main_core.Dom.adjust(this.textBeforeContainer, this.useAirDesign ? {
 						text
 					} : {
 						html: text
 					});
+				} else {
+					this.createTextBefore(text);
+					this.#mountText(this.textBeforeContainer, this.textAfterContainer);
 				}
 			}
+			return this;
 		}
 		createTextBefore(text) {
 			if (!this.textBeforeContainer && main_core.Type.isStringFilled(text)) {
@@ -206,15 +194,27 @@ this.BX = this.BX || {};
 		setTextAfter(text) {
 			if (main_core.Type.isStringFilled(text)) {
 				this.textAfter = text;
-				if (!this.textAfterContainer) {
-					this.createTextAfter(text);
-				} else {
+				if (this.textAfterContainer) {
 					main_core.Dom.adjust(this.textAfterContainer, this.useAirDesign ? {
 						text
 					} : {
 						html: text
 					});
+				} else {
+					this.createTextAfter(text);
+					this.#mountText(this.textAfterContainer, null);
 				}
+			}
+			return this;
+		}
+		#mountText(node, previous) {
+			if (this.container === null || node === null) {
+				return;
+			}
+			if (previous !== null && previous.parentNode === this.container) {
+				main_core.Dom.insertAfter(node, previous);
+			} else {
+				main_core.Dom.prepend(node, this.container);
 			}
 		}
 		createTextAfter(text) {
@@ -238,74 +238,75 @@ this.BX = this.BX || {};
 			}
 			return this.textAfterContainer;
 		}
-
-		//endregion
-
-		// region Status
 		setStatus() {
 			if (this.useAirDesign) {
 				this.#updateAirStatus();
 				return;
 			}
-			if (this.getStatusType() === BX.UI.ProgressRound.Status.COUNTER) {
+			if (this.#getStatusClassName(this.getStatusType()) !== null) {
 				main_core.Dom.adjust(this.status, {
-					text: this.getStatusCounter()
-				});
-			} else if (this.getStatusType() === BX.UI.ProgressRound.Status.PERCENT) {
-				main_core.Dom.adjust(this.status, {
-					text: this.getStatusPercent()
-				});
-			} else if (this.getStatusType() === BX.UI.ProgressRound.Status.INCIRCLE) {
-				main_core.Dom.adjust(this.status, {
-					text: this.getStatusPercent()
-				});
-			} else if (this.getStatusType() === BX.UI.ProgressRound.Status.INCIRCLECOUNTER) {
-				main_core.Dom.adjust(this.status, {
-					text: this.getStatusCounter()
+					text: this.#getClassicStatusText()
 				});
 			}
 		}
 		getStatus() {
 			if (!this.status) {
-				if (this.useAirDesign) {
-					this.status = this.#createAirStatus();
-				} else if (this.getStatusType() === BX.UI.ProgressRound.Status.COUNTER) {
-					this.status = main_core.Tag.render`
-					<div class="ui-progressround-status">${this.getStatusCounter()}</div>
-				`;
-				} else if (this.getStatusType() === BX.UI.ProgressRound.Status.INCIRCLE) {
-					this.status = main_core.Tag.render`
-					<div class="ui-progressround-status-percent-incircle">${this.getStatusPercent()}</div>
-				`;
-				} else if (this.getStatusType() === BX.UI.ProgressRound.Status.INCIRCLECOUNTER) {
-					this.status = main_core.Tag.render`
-					<div class="ui-progressround-status-incircle">${this.getStatusCounter()}</div>
-				`;
-				} else if (this.getStatusType() === BX.UI.ProgressRound.Status.PERCENT) {
-					this.status = main_core.Tag.render`
-					<div class="ui-progressround-status-percent">${this.getStatusPercent()}</div>
-				`;
+				const className = this.#getStatusClassName(this.getStatusType());
+				if (className === null) {
+					this.status = main_core.Dom.create('span', {});
+				} else if (this.useAirDesign) {
+					this.status = main_core.Dom.create('div', {
+						props: {
+							className
+						},
+						children: this.#renderAirStatusContent()
+					});
 				} else {
-					this.status = main_core.Dom.create("span", {});
+					this.status = main_core.Dom.create('div', {
+						props: {
+							className
+						},
+						text: this.#getClassicStatusText()
+					});
 				}
 			}
 			return this.status;
 		}
+		#getStatusClassName(type) {
+			switch (type) {
+				case ProgressRoundStatus.COUNTER:
+					return 'ui-progressround-status';
+				case ProgressRoundStatus.PERCENT:
+					return 'ui-progressround-status-percent';
+				case ProgressRoundStatus.INCIRCLE:
+					return 'ui-progressround-status-percent-incircle';
+				case ProgressRoundStatus.INCIRCLECOUNTER:
+					return 'ui-progressround-status-incircle';
+				default:
+					return null;
+			}
+		}
+		#isCounterStatus(type) {
+			return type === ProgressRoundStatus.COUNTER || type === ProgressRoundStatus.INCIRCLECOUNTER;
+		}
+		#getClassicStatusText() {
+			return this.#isCounterStatus(this.getStatusType()) ? this.getStatusCounter() : this.getStatusPercent();
+		}
 		getStatusPercent() {
 			if (this.maxValue === 0) {
-				return "0%";
+				return '0%';
 			}
 			this.statusPercent = Math.round(this.getValue() / (this.getMaxValue() / 100));
 			if (this.statusPercent > 100) {
 				this.statusPercent = 100;
 			}
-			return this.statusPercent + "%";
+			return `${this.statusPercent}%`;
 		}
 		getStatusCounter() {
 			if (Math.round(this.getValue()) > Math.round(this.getMaxValue())) {
-				this.statusCounter = Math.round(this.getMaxValue()) + " / " + Math.round(this.getMaxValue());
+				this.statusCounter = `${Math.round(this.getMaxValue())} / ${Math.round(this.getMaxValue())}`;
 			} else {
-				this.statusCounter = Math.round(this.getValue()) + " / " + Math.round(this.getMaxValue());
+				this.statusCounter = `${Math.round(this.getValue())} / ${Math.round(this.getMaxValue())}`;
 			}
 			return this.statusCounter;
 		}
@@ -316,31 +317,10 @@ this.BX = this.BX || {};
 			if (main_core.Type.isStringFilled(type)) {
 				this.statusType = type;
 			}
-		}
-		#createAirStatus() {
-			const type = this.getStatusType();
-			let className = null;
-			if (type === BX.UI.ProgressRound.Status.COUNTER) {
-				className = 'ui-progressround-status';
-			} else if (type === BX.UI.ProgressRound.Status.PERCENT) {
-				className = 'ui-progressround-status-percent';
-			} else if (type === BX.UI.ProgressRound.Status.INCIRCLE) {
-				className = 'ui-progressround-status-percent-incircle';
-			} else if (type === BX.UI.ProgressRound.Status.INCIRCLECOUNTER) {
-				className = 'ui-progressround-status-incircle';
-			}
-			if (className === null) {
-				return main_core.Dom.create('span', {});
-			}
-			return main_core.Dom.create('div', {
-				props: {
-					className
-				},
-				children: this.#renderAirStatusContent()
-			});
+			return this;
 		}
 		#updateAirStatus() {
-			if (!this.status || this.getStatusType() === BX.UI.ProgressRound.Status.NONE) {
+			if (!this.status || this.getStatusType() === ProgressRoundStatus.NONE) {
 				return;
 			}
 			main_core.Dom.clean(this.status);
@@ -350,7 +330,7 @@ this.BX = this.BX || {};
 		}
 		#renderAirStatusContent() {
 			const type = this.getStatusType();
-			if (type === BX.UI.ProgressRound.Status.COUNTER || type === BX.UI.ProgressRound.Status.INCIRCLECOUNTER) {
+			if (this.#isCounterStatus(type)) {
 				const current = Math.min(Math.round(this.getValue()), Math.round(this.getMaxValue()));
 				const max = Math.round(this.getMaxValue());
 				return [ui_system_typography.Text.render(String(current), {
@@ -368,7 +348,7 @@ this.BX = this.BX || {};
 				})];
 			}
 			const percent = this.getMaxValue() === 0 ? 0 : Math.min(100, Math.round(this.getValue() / (this.getMaxValue() / 100)));
-			if (type === BX.UI.ProgressRound.Status.INCIRCLE) {
+			if (type === ProgressRoundStatus.INCIRCLE) {
 				return [ui_system_typography.Headline.render(String(percent), {
 					size: 'xl',
 					tag: 'span'
@@ -388,27 +368,23 @@ this.BX = this.BX || {};
 				className: 'ui-progressround-status-symbol'
 			})];
 		}
-
-		//endregion
-
-		// region ProgressRound
 		createContainer() {
 			if (this.container === null) {
-				this.container = main_core.Dom.create("div", {
+				this.container = main_core.Dom.create('div', {
 					props: {
-						className: "ui-progressround"
+						className: 'ui-progressround'
 					},
-					children: [this.getTextAfter(), this.getTextBefore(), main_core.Dom.create("div", {
+					children: [this.getTextAfter(), this.getTextBefore(), main_core.Dom.create('div', {
 						props: {
-							className: "ui-progressround-track"
+							className: 'ui-progressround-track'
 						},
 						children: [this.getStatus(), this.getBar()]
 					})]
 				});
 				if (this.useAirDesign) {
 					main_core.Dom.addClass(this.container, '--air');
-					this.container.style.setProperty('--ui-progressround-air-bg-inset', this.lineSize + 'px');
-					this.#setCustomColors('--ui-progressround-air-bar-stroke:url(#' + this.airBarGradientId + ');' + '--ui-progressround-air-track-stroke:url(#' + this.airTrackGradientId + ');');
+					main_core.Dom.style(this.container, '--ui-progressround-air-bg-inset', `${this.lineSize}px`);
+					this.#setCustomColors(`--ui-progressround-air-bar-stroke:url(#${this.airBarGradientId});` + `--ui-progressround-air-track-stroke:url(#${this.airTrackGradientId});`);
 				}
 				this.setStatusType(this.statusType);
 				this.setColor(this.color);
@@ -425,37 +401,37 @@ this.BX = this.BX || {};
 			return this.getCircleFerence() - this.getCircleFerence() / this.maxValue * this.value;
 		}
 		getBar() {
-			var factRadius = this.width / 2 - this.lineSize / 2;
+			const factRadius = this.width / 2 - this.lineSize / 2;
 			this.svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
 			this.svg.setAttributeNS(null, 'class', 'ui-progressround-track-bar');
-			this.svg.setAttributeNS(null, 'viewport', '0 0 ' + this.width + ' ' + this.width);
-			this.svg.setAttributeNS(null, 'width', this.width);
-			this.svg.setAttributeNS(null, 'height', this.width);
+			this.svg.setAttributeNS(null, 'viewport', `0 0 ${this.width} ${this.width}`);
+			this.svg.setAttributeNS(null, 'width', String(this.width));
+			this.svg.setAttributeNS(null, 'height', String(this.width));
 			if (this.useAirDesign) {
 				this.svg.appendChild(this.#createAirGradientDefs());
 			}
 			this.progressBg = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-			this.progressBg.setAttributeNS(null, 'r', factRadius);
-			this.progressBg.setAttributeNS(null, 'cx', this.width / 2);
-			this.progressBg.setAttributeNS(null, 'cy', this.width / 2);
-			this.progressBg.setAttributeNS(null, 'stroke-width', this.lineSize);
+			this.progressBg.setAttributeNS(null, 'r', String(factRadius));
+			this.progressBg.setAttributeNS(null, 'cx', String(this.width / 2));
+			this.progressBg.setAttributeNS(null, 'cy', String(this.width / 2));
+			this.progressBg.setAttributeNS(null, 'stroke-width', String(this.lineSize));
 			this.progressBg.setAttributeNS(null, 'class', 'ui-progressround-track-bar-bg');
 			this.svg.appendChild(this.progressBg);
 			this.progressMove = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-			this.progressMove.setAttributeNS(null, 'r', factRadius);
-			this.progressMove.setAttributeNS(null, 'cx', this.width / 2);
-			this.progressMove.setAttributeNS(null, 'cy', this.width / 2);
-			this.progressMove.setAttributeNS(null, 'stroke-width', this.lineSize);
-			this.progressMove.setAttributeNS(null, 'stroke-dasharray', this.getCircleFerence());
-			this.progressMove.setAttributeNS(null, 'stroke-dashoffset', this.getCircleFerence());
+			this.progressMove.setAttributeNS(null, 'r', String(factRadius));
+			this.progressMove.setAttributeNS(null, 'cx', String(this.width / 2));
+			this.progressMove.setAttributeNS(null, 'cy', String(this.width / 2));
+			this.progressMove.setAttributeNS(null, 'stroke-width', String(this.lineSize));
+			this.progressMove.setAttributeNS(null, 'stroke-dasharray', String(this.getCircleFerence()));
+			this.progressMove.setAttributeNS(null, 'stroke-dashoffset', String(this.getCircleFerence()));
 			this.progressMove.setAttributeNS(null, 'class', 'ui-progressround-track-bar-progress');
 			this.svg.appendChild(this.progressMove);
 			return this.svg;
 		}
 		#createAirGradientDefs() {
 			const ns = 'http://www.w3.org/2000/svg';
-			this.airBarGradientId = 'ui-progressround-air-bar-' + main_core.Text.getRandom(8);
-			this.airTrackGradientId = 'ui-progressround-air-track-' + main_core.Text.getRandom(8);
+			this.airBarGradientId = `ui-progressround-air-bar-${main_core.Text.getRandom(8)}`;
+			this.airTrackGradientId = `ui-progressround-air-track-${main_core.Text.getRandom(8)}`;
 			const defs = document.createElementNS(ns, 'defs');
 			const barGradient = document.createElementNS(ns, 'linearGradient');
 			barGradient.setAttributeNS(null, 'id', this.airBarGradientId);
@@ -495,8 +471,8 @@ this.BX = this.BX || {};
 		}
 		animateProgressBar() {
 			this.svg.setAttributeNS(null, 'class', 'task-report-circle-bar task-report-circle-bar-animate');
-			var progressDashoffset = this.maxValue === 0 ? this.getCircleFerence() : this.getCircleProgress();
-			this.progressMove.setAttributeNS(null, 'stroke-dashoffset', progressDashoffset);
+			const progressDashoffset = this.maxValue === 0 ? this.getCircleFerence() : this.getCircleProgress();
+			this.progressMove.setAttributeNS(null, 'stroke-dashoffset', String(progressDashoffset));
 		}
 		update(value) {
 			if (this.container === null) {
@@ -504,12 +480,16 @@ this.BX = this.BX || {};
 			}
 			this.setValue(value);
 			if (value >= this.maxValue) {
-				setTimeout(function () {
-					main_core.Dom.addClass(this.container, "ui-progressround-finished");
-				}.bind(this), 300);
+				if (this.#finishTimer === null && !main_core.Dom.hasClass(this.container, 'ui-progressround-finished')) {
+					this.#finishTimer = setTimeout(() => {
+						this.#finishTimer = null;
+						main_core.Dom.addClass(this.container, 'ui-progressround-finished');
+					}, 300);
+				}
 				this.finished = true;
 			} else {
-				main_core.Dom.removeClass(this.container, "ui-progressround-finished");
+				this.#clearFinishTimer();
+				main_core.Dom.removeClass(this.container, 'ui-progressround-finished');
 				this.finished = false;
 			}
 			this.setStatus();
@@ -518,9 +498,6 @@ this.BX = this.BX || {};
 			}
 			this.animateProgressBar();
 		}
-
-		//endregion
-
 		getContainer() {
 			if (this.container === null) {
 				this.createContainer();
@@ -530,11 +507,20 @@ this.BX = this.BX || {};
 		}
 		renderTo(node) {
 			if (main_core.Type.isDomNode(node)) {
-				return node.appendChild(this.getContainer());
+				const container = this.getContainer();
+				main_core.Dom.append(container, node);
+				return container;
 			}
 			return null;
 		}
+		#clearFinishTimer() {
+			if (this.#finishTimer !== null) {
+				clearTimeout(this.#finishTimer);
+				this.#finishTimer = null;
+			}
+		}
 		destroy() {
+			this.#clearFinishTimer();
 			main_core.Dom.remove(this.container);
 			this.container = null;
 			this.finished = false;
@@ -542,18 +528,14 @@ this.BX = this.BX || {};
 			this.textBeforeContainer = null;
 			this.bar = null;
 			this.svg = null;
-			for (const property in this) {
-				if (this.hasOwnProperty(property)) {
-					delete this[property];
-				}
-			}
+			Object.keys(this).forEach(property => {
+				delete this[property];
+			});
 			Object.setPrototypeOf(this, null);
 		}
 	}
 
 	const UI = main_core.Reflection.namespace('BX.UI');
-
-	/** @deprecated use BX.UI.ProgressRound or import { ProgressRound } from 'ui.progressround' */
 	UI.Progressround = ProgressRound;
 
 	exports.ProgressRound = ProgressRound;

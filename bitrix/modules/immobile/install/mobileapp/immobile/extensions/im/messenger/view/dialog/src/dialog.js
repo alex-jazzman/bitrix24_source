@@ -30,6 +30,7 @@ jn.define('im/messenger/view/dialog/dialog', (require, exports, module) => {
 	const { DialogActionPanel } = require('im/messenger/view/dialog/action-panel');
 	const { DialogStatusField } = require('im/messenger/view/dialog/status-field');
 	const { DialogJoinButton } = require('im/messenger/view/dialog/join-button');
+	const { DialogBottomButtonsPanel } = require('im/messenger/view/dialog/bottom-buttons-panel');
 	const { DialogSelector } = require('im/messenger/view/dialog/selector');
 	const { DialogRestrictions } = require('im/messenger/view/dialog/restrictions');
 	const { DialogNotifyPanel } = require('im/messenger/view/dialog/notify-panel');
@@ -267,6 +268,16 @@ jn.define('im/messenger/view/dialog/dialog', (require, exports, module) => {
 			this.joinButtonView ??= new DialogJoinButton(this.ui.chatJoinButton, this.eventFilter);
 
 			return this.joinButtonView;
+		}
+
+		/**
+		 * @return {DialogBottomButtonsPanel}
+		 */
+		get bottomButtonsPanel()
+		{
+			this.bottomButtonsPanelView ??= new DialogBottomButtonsPanel(this.ui.bottomButtonsPanel, this.eventFilter);
+
+			return this.bottomButtonsPanelView;
 		}
 
 		/**
@@ -1194,6 +1205,9 @@ jn.define('im/messenger/view/dialog/dialog', (require, exports, module) => {
 			textColor = AppTheme.colors.baseWhiteFixed,
 		})
 		{
+			// the native join button replaces the bottom buttons panel on its own
+			this.bottomButtonsPanelView?.markHidden();
+
 			this.chatJoinButton.show({
 				text,
 				backgroundColor,
@@ -1208,6 +1222,34 @@ jn.define('im/messenger/view/dialog/dialog', (require, exports, module) => {
 		hideChatJoinButton(isAnimated)
 		{
 			this.chatJoinButton.hide(isAnimated);
+		}
+
+		/**
+		 * @param {BottomButtonsPanelShowParams} params
+		 * @return {Promise<void>}
+		 */
+		showBottomButtonsPanel(params)
+		{
+			if (!Feature.isChatBottomButtonsPanelSupported)
+			{
+				return Promise.resolve();
+			}
+
+			return this.bottomButtonsPanel.show(params);
+		}
+
+		/**
+		 * @param {boolean} [isAnimated=false]
+		 * @return {Promise<void>}
+		 */
+		hideBottomButtonsPanel(isAnimated = false)
+		{
+			if (!Feature.isChatBottomButtonsPanelSupported)
+			{
+				return Promise.resolve();
+			}
+
+			return this.bottomButtonsPanel.hide(isAnimated);
 		}
 
 		/* endregion Input */

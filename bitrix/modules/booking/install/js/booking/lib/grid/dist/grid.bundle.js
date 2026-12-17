@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Booking = this.BX.Booking || {};
-(function (exports, booking_core, booking_const, booking_lib_duration, main_core) {
+(function (exports, booking_lib_store, booking_const, booking_lib_duration, main_core) {
 	'use strict';
 
 	class GridBase {
@@ -213,7 +213,7 @@ this.BX.Booking = this.BX.Booking || {};
 			this.#params = params;
 		}
 		get(key) {
-			return this.#params?.[key] ?? booking_core.Core.getStore().getters[`${booking_const.Model.Interface}/${key}`];
+			return this.#params?.[key] ?? booking_lib_store.bookingStore.get().getters[`${booking_const.Model.Interface}/${key}`];
 		}
 	}
 
@@ -223,7 +223,7 @@ this.BX.Booking = this.BX.Booking || {};
 	class GridFactory {
 		static getGrid(params = null) {
 			if (!params) {
-				const isWeekMode = booking_core.Core.getStore().getters[`${booking_const.Model.Interface}/isWeekMode`];
+				const isWeekMode = booking_lib_store.bookingStore.get().getters[`${booking_const.Model.Interface}/isWeekMode`];
 				return isWeekMode ? gridWeek : gridDay;
 			}
 			const paramsProvider = new GridParamsProvider(params);
@@ -238,5 +238,5 @@ this.BX.Booking = this.BX.Booking || {};
 	exports.HoursInDay = HoursInDay;
 	exports.gridTokens = gridTokens;
 
-})(this.BX.Booking.Lib = this.BX.Booking.Lib || {}, BX.Booking, BX.Booking.Const, BX.Booking.Lib, BX);
+})(this.BX.Booking.Lib = this.BX.Booking.Lib || {}, BX.Booking.Lib, BX.Booking.Const, BX.Booking.Lib, BX);
 //# sourceMappingURL=grid.bundle.js.map

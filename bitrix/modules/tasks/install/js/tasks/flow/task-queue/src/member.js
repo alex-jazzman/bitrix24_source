@@ -1,20 +1,19 @@
-import { Tag, Text } from 'main.core';
+import { Dom, Loc, Tag, Text } from 'main.core';
+
+import './css/member.css';
 
 export type MemberData = {
 	id: number,
 	name: string,
 	avatar: string,
 	pathToProfile: string,
-}
-
-import './css/member.css';
+};
 
 export class Member
 {
 	#id: number;
 	#name: string;
 	#avatar: string;
-	#workPosition: string;
 	#pathToProfile: string;
 
 	constructor(data: MemberData)
@@ -22,35 +21,38 @@ export class Member
 		this.#id = parseInt(data.id, 10);
 		this.#name = data.name;
 		this.#avatar = data.avatar;
-		this.#workPosition = data.workPosition;
 		this.#pathToProfile = data.pathToProfile;
 	}
 
-	render(): HTMLElement
+	render(roleMessageId: string = 'TASKS_FLOW_TASK_QUEUE_POPUP_ARIA_RESPONSIBLE'): HTMLElement
 	{
+		const label = Loc.getMessage(roleMessageId, { '#NAME#': this.#name ?? '' });
+
 		return Tag.render`
 			<div class="tasks-flow__task-queue-member" data-id="tasks-flow-task-queue-member-${this.getId()}">
-				${this.#renderAvatar()}
+				${this.#renderAvatar(label)}
 			</div>
 		`;
 	}
 
-	#renderAvatar(): HTMLElement
+	#renderAvatar(label: string): HTMLElement
 	{
-		let photoIcon = '<i></i>';
-		if (this.getAvatar())
-		{
-			photoIcon = `<i style="background-image: url('${encodeURI(this.getAvatar())}')"></i>`;
-		}
-
-		return Tag.render`
-			<a 
+		const { root, photo } = Tag.render`
+			<a
 				href="${Text.encode(this.getPathToProfile())}"
 				class="tasks-flow__task-queue-member_avatar ui-icon ui-icon-common-user"
+				aria-label="${Text.encode(label)}"
 			>
-				${photoIcon}
+				<i ref="photo" aria-hidden="true"></i>
 			</a>
 		`;
+
+		if (this.getAvatar())
+		{
+			Dom.style(photo, 'background-image', `url("${encodeURI(this.getAvatar())}")`);
+		}
+
+		return root;
 	}
 
 	getId(): number

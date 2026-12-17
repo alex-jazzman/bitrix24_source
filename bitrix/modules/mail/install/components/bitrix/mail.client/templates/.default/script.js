@@ -1499,7 +1499,6 @@
 	}
 
 	var siteDir = ('/' + (BX.message.SITE_DIR || '/').replace(/[\\*+?.()|[\]{}]/g, '\\$&') + '/').replace(/\/+/g, '/');
-	var readSkeleton = '/bitrix/components/bitrix/mail.client/templates/.default/read-skeleton.html';
 
 	this.mailLoader = BX.create("div", {
 		props: {
@@ -1548,44 +1547,6 @@
 			}
 		}
 	];
-
-	if (!top.BX.MailReadSkeletonHandlerBound)
-	{
-		top.BX.MailReadSkeletonHandlerBound = true;
-		top.BX.addCustomEvent('SidePanel.Slider:onOpenStart', function(event)
-		{
-			var slider = event.getSlider();
-			if (
-				BX.message('MAIL_READ_REDESIGN_ENABLED') === true
-				&& slider
-				&& slider.getUrl().match(new RegExp('^' + siteDir + 'mail/message(?:/|$)', 'i'))
-			)
-			{
-				var frame = slider.getFrame();
-				if (
-					frame
-					&& frame.contentDocument
-					&& frame.contentDocument.querySelector('.mail-msg-view-read')
-				)
-				{
-					setTimeout(slider.closeLoader.bind(slider), 0);
-					return;
-				}
-
-				slider.skeleton = readSkeleton;
-				setTimeout(function()
-				{
-					if (slider.layout.loader)
-					{
-						top.BX.addClass(
-							slider.layout.loader,
-							'side-panel-loader mail-msg-view-read-skeleton-loader',
-						);
-					}
-				}, 0);
-			}
-		});
-	}
 
 	top.BX.SidePanel.Instance.bindAnchors({
 		rules: sidePanelRules

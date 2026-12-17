@@ -1,7 +1,11 @@
-import { Dom, Loc, Page, Tag } from 'main.core';
-import { DateTimeFormat } from 'main.date';
+import { Dom, Loc, Tag, Text } from 'main.core';
+import { Center, Position } from 'ui.notification';
+import { DateTimeFormat, Timezone } from 'main.date';
+import { getPlatformUrl, openPlatform } from 'vibecodeconnector.open-platform';
 import { formatVibeBalance } from 'intranet.vibe-balance-format';
 import 'ui.system.tooltip';
+import 'ui.icon-set.actions';
+import 'ui.icon-set.outline';
 
 import { Content } from './content';
 import { VibeBalanceAction } from '../vibe-balance-action';
@@ -12,10 +16,10 @@ export class VibeBalanceContent extends Content
 {
 	#action;
 	#button = null;
-	#error = null;
 	#currentAction;
 	#balanceTooltip;
 	#formattedBalance;
+	#refreshButton = null;
 
 	constructor(options: VibeBalanceOptions)
 	{
@@ -29,6 +33,9 @@ export class VibeBalanceContent extends Content
 			onSettled: () => this.#setWaiting(false),
 			onActionChange: (action) => this.#setAction(action),
 			onError: (message) => this.#showError(message),
+			onRefresh: (data) => this.#updateBalance(data),
+			onRefreshWaiting: () => this.#setRefreshWaiting(true),
+			onRefreshSettled: () => this.#setRefreshWaiting(false),
 		});
 	}
 
@@ -48,8 +55,7 @@ export class VibeBalanceContent extends Content
 				<div class="license-widget-inner">
 					<div class="license-widget-vibe-balance__main">
 						${this.#getMain()}
-							<div class="license-widget-vibe-balance__error" role="status" aria-live="polite"></div>
-						</div>
+					</div>
 					${this.#getAction()}
 				</div>
 			</div>
@@ -58,7 +64,8 @@ export class VibeBalanceContent extends Content
 
 	#hasBalance(): boolean
 	{
-		return this.getOptions().balanceState === 'available' && this.getOptions().balance !== null;
+		return this.getOptions().balanceState === 'available' && this.getOptions().balance !== null
+			&& this.getOptions().balance !== undefined;
 	}
 
 	#getValue(): HTMLElement
@@ -91,7 +98,7 @@ export class VibeBalanceContent extends Content
 			return '';
 		}
 
-		const date = DateTimeFormat.format(format, timestamp);
+		const date = DateTimeFormat.format(format, Timezone.UserTime.getDate(timestamp));
 
 		return Loc.getMessage('INTRANET_LICENSE_WIDGET_VIBE_BALANCE_UPDATED_AT', { '#DATE#': date }) ?? '';
 	}
@@ -118,11 +125,60 @@ export class VibeBalanceContent extends Content
 							<span class="license-widget-item-info-text">
 								${this.#getPlatformButton(this.#getValue(), 'platform-balance')}
 							</span>
+							${this.#getRefreshButton()}
 						</div>
 					` : Tag.render`<div class="license-widget-item-link">${this.#getHelp(false)}</div>`}
 				</div>
 			</div>
 		`;
+	}
+
+	#getRefreshButton(): HTMLButtonElement
+	{
+		this.#refreshButton = Tag.render`
+			<button
+				type="button"
+				class="license-widget-vibe-balance__refresh"
+				data-testid="intranet-vibe-balance-refresh"
+				aria-label="${Loc.getMessage('INTRANET_VIBE_BALANCE_REFRESH_ARIA')}"
+				onclick="${() => this.#action.refresh()}"
+			>
+				<span class="ui-icon-set --o-refresh" aria-hidden="true"></span>
+			</button>
+		`;
+
+		return this.#refreshButton;
+	}
+
+	#setRefreshWaiting(waiting): void
+	{
+		Dom.attr(this.#refreshButton, 'aria-disabled', waiting ? 'true' : 'false');
+		Dom.attr(this.#refreshButton, 'aria-busy', waiting ? 'true' : 'false');
+		Dom.toggleClass(this.#refreshButton, '--waiting', waiting);
+	}
+
+	#updateBalance({ balance, lastFetchedAt, balanceAlert }): void
+	{
+		const options = this.getOptions();
+		this.setOptions({ ...options, balance, lastFetchedAt, balanceAlert });
+		this.#formattedBalance = formatVibeBalance(balance);
+		this.#balanceTooltip = this.#getBalanceTooltip(lastFetchedAt);
+		const layout = this.getLayout();
+		Dom.attr(layout, 'data-balance-alert', balanceAlert ?? 'none');
+		const value = layout.querySelector('[data-testid="intranet-vibe-balance-value"]');
+		Dom.replace(value.parentElement, this.#getValue());
+		const label = Loc.getMessage('INTRANET_LICENSE_WIDGET_VIBE_BALANCE_GO') ?? '';
+		const title = Loc.getMessage('INTRANET_LICENSE_WIDGET_VIBE_BALANCE_TITLE') ?? '';
+		for (const target of ['platform-icon', 'platform', 'platform-balance'])
+		{
+			const button = layout.querySelector(`[data-testid="intranet-vibe-balance-${target}"]`);
+			const name = [
+				`${label}: ${title}`,
+				target === 'platform-balance' ? this.#formattedBalance : null,
+				this.#balanceTooltip,
+			].filter(Boolean).join('. ');
+			Dom.attr(button, 'aria-label', name);
+		}
 	}
 
 	#getHelp(asIcon: boolean): HTMLButtonElement
@@ -162,7 +218,7 @@ export class VibeBalanceContent extends Content
 				${content}
 			</button>
 		`;
-		button.disabled = !this.getOptions().dashboardUrl;
+		button.disabled = !getPlatformUrl();
 
 		return button;
 	}
@@ -174,7 +230,7 @@ export class VibeBalanceContent extends Content
 			return null;
 		}
 
-		if (!this.#hasBalance() && !this.getOptions().dashboardUrl)
+		if (!this.#hasBalance() && !getPlatformUrl())
 		{
 			return null;
 		}
@@ -225,9 +281,7 @@ export class VibeBalanceContent extends Content
 
 	#openDashboard(): void
 	{
-		const url = this.getOptions().dashboardUrl;
-		const origin = new URL(url, Page.getRootWindow().location.href).origin;
-		Page.redirect(url, { allowedOrigins: [origin], newTab: true });
+		openPlatform();
 	}
 
 	#getActionLabel(action): string
@@ -277,7 +331,11 @@ export class VibeBalanceContent extends Content
 
 	#showError(message): void
 	{
-		this.#error ??= this.getLayout().querySelector('.license-widget-vibe-balance__error');
-		this.#error.textContent = message;
+		Center.notify({
+			content: Text.encode(message),
+			position: Position.TOP_RIGHT,
+			useAirDesign: true,
+			announce: false,
+		});
 	}
 }

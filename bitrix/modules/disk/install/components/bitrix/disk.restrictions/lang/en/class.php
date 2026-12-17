@@ -12,4 +12,5 @@ $MESS["DISK_RESTRICTIONS_GRID_FILTER_EMPTY"] = "No matching employees. Only empl
 $MESS["DISK_RESTRICTIONS_GRID_FILTER_RESET"] = "Reset filter";
 $MESS["DISK_RESTRICTIONS_GRID_LOAD_ERROR"] = "Could not load employee limits. Please refresh the page.";
 $MESS["DISK_RESTRICTIONS_GRID_LOAD_ERROR_TITLE"] = "Loading error";
+$MESS['DISK_RESTRICTIONS_GRID_SETTINGS_TITLE'] = 'Employee limits';
 $MESS['DISK_RESTRICTIONS_UNAVAILABLE'] = 'Drive restrictions are not available on your plan.';

@@ -25,8 +25,8 @@ const EMBED_CONNECTED = 'BX.SyncConnector.Embed:connected';
  */
 export class SyncActiveCallsMount
 {
-	#host: Element;
-	#options: SyncActiveCallsMountOptions;
+	readonly #host: Element;
+	readonly #options: SyncActiveCallsMountOptions;
 	#slot: Slot | null = null;
 	#isWaiting: boolean = false;
 	#isDestroyed: boolean = false;

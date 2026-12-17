@@ -85,7 +85,7 @@ export const WaitListGroupMenu = {
 		// async deleteWaitListGroup(): Promise<void>
 		// {
 		// 	const waitListItemsIds = this.waitListGroup.items.map(({ id }) => id);
-		// 	await waitListService.deleteList(waitListItemsIds);
+		// 	await waitListFeature.deleteList(waitListItemsIds);
 		// },
 		destroy(): void
 		{

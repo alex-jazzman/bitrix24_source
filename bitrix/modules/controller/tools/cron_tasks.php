@@ -7,6 +7,7 @@ $DOCUMENT_ROOT = $_SERVER['DOCUMENT_ROOT'] = realpath(__DIR__ . '/../../../..');
 /*Command line arguments*/
 $limit = 10000;
 $show_eta = false;
+/** @var array<int, string> $argv */
 $c = count($argv);
 for ($i = 1; $i < $c; $i++)
 {
@@ -31,7 +32,7 @@ for ($i = 1; $i < $c; $i++)
 
 /*Bitrix init starts here*/
 define('NO_KEEP_STATISTIC', true);
-define('NOT_CHECK_PERMISSIONS',true);
+define('NOT_CHECK_PERMISSIONS', true);
 define('BX_CRONTAB', true);
 
 require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_before.php';
@@ -60,9 +61,9 @@ if (CModule::IncludeModule('controller'))
 			$current_count = $rs->Fetch()['C'];
 			if ($last_count === false)
 			{
-				echo sprintf("%s tasks remains: %d\n"
-					,date('Y-m-d H:i:s')
-					,$current_count
+				echo sprintf("%s tasks remains: %d\n",
+					date('Y-m-d H:i:s'),
+					$current_count
 				);
 			}
 			else
@@ -79,21 +80,21 @@ if (CModule::IncludeModule('controller'))
 					$seconds_remains -= $minutes_remains * 60;
 					$seconds_remains = intval($seconds_remains);
 
-					echo sprintf("%s tasks remains: %d; done: %d; per second: %0.2f; todo: %02d:%02d:%02d; eta: %s\n"
-						,date('Y-m-d H:i:s')
-						,$current_count
-						,$tasks_done
-						,$tasks_per_second
-						,$hours_remains, $minutes_remains, $seconds_remains
-						,date('Y-m-d H:i:s', $eta)
+					echo sprintf("%s tasks remains: %d; done: %d; per second: %0.2f; todo: %02d:%02d:%02d; eta: %s\n",
+						date('Y-m-d H:i:s'),
+						$current_count,
+						$tasks_done,
+						$tasks_per_second,
+						$hours_remains, $minutes_remains, $seconds_remains,
+						date('Y-m-d H:i:s', $eta)
 					);
 				}
 				else
 				{
-					echo sprintf("%s tasks remains: %d;  done: %d\n"
-						,date('Y-m-d H:i:s')
-						,$current_count
-						,$tasks_done
+					echo sprintf("%s tasks remains: %d;  done: %d\n",
+						date('Y-m-d H:i:s'),
+						$current_count,
+						$tasks_done
 					);
 				}
 			}

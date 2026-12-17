@@ -11,7 +11,6 @@ import 'ui.fonts.opensans';
 import 'ui.design-tokens.air';
 import 'ui.icon-set.outline';
 import "./audioplayer.css";
-import 'main.polyfill.intersectionobserver';
 
 import { Dom, Event, Loc } from 'main.core';
 import 'main.popup';

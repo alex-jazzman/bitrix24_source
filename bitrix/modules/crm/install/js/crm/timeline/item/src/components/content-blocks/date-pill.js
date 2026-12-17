@@ -1,6 +1,6 @@
 import { DatetimeConverter } from 'crm.timeline.tools';
 import { Runtime, Type } from 'main.core';
-import { DateTimeFormat, Timezone } from 'main.date';
+import { DateTimeFormat } from 'main.date';
 import { UI } from 'ui.notification';
 import { Action } from '../../action';
 
@@ -81,6 +81,11 @@ export default {
 			};
 
 			const converter = this.getDatetimeConverter();
+			if (!this.withTime)
+			{
+				return converter.toDateString();
+			}
+
 			const dateFrom = converter.toDatetimeString(converterOptions);
 
 			if (!Type.isNumber(this.duration) || this.duration <= 0)
@@ -147,8 +152,9 @@ export default {
 			BX.calendar({
 				node: event.target,
 				callback_after: (newDate: Date) => {
-					// we assume that user selected time in his timezone
-					this.currentTimestamp = Timezone.UserTime.toUTCTimestamp(newDate);
+					// we assume that user selected time in his timezone; the shown value comes from
+					// DatetimeConverter, so the reverse conversion must go through it as well
+					this.currentTimestamp = DatetimeConverter.toServerTimestamp(newDate);
 
 					this.executeAction();
 				},

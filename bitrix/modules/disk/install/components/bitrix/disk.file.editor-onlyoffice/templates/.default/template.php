@@ -37,7 +37,6 @@ Extension::load([
 	'disk.viewer.actions',
 	'disk.onlyoffice-promo-popup',
 	'disk.external-link',
-	'disk.promo-boost',
 	'ui.forms',
 	'ui.alerts',
 	'main.loader',
@@ -143,6 +142,10 @@ $GLOBALS['APPLICATION']->SetTitle($arResult['OBJECT']['NAME']);
 		presenceConfig: <?= Json::encode($arResult['PRESENCE_CONFIG'] ?? ['enabled' => false]) ?>,
         linkToEdit: '<?= $arResult['EDITOR']['ALLOW_EDIT'] ? $arResult['LINK_TO_EDIT'] : '' ?>',
         linkToView: '<?= $arResult['LINK_OPEN_NEW_WINDOW'] ?>',
+		linkToReopen: <?= Json::encode($arResult['LINK_TO_REOPEN'] ?? '') ?>,
+		reopenByExternalLink: <?= Json::encode($arResult['REOPEN_BY_EXTERNAL_LINK'] ?? false) ?>,
+		sessionEndLockEnabled: <?= Json::encode($arResult['SESSION_END_LOCK_ENABLED'] ?? false) ?>,
+		contentStatusAtOpen: <?= Json::encode($arResult['CONTENT_STATUS_AT_OPEN'] ?? null) ?>,
 		<?php if (is_array($arResult['SHORT_LINK'] ?? null)): ?>
 		// The short public address the opening stays on; editing is posted to it.
 		shortLink: <?= Json::encode([
@@ -179,6 +182,10 @@ $GLOBALS['APPLICATION']->SetTitle($arResult['OBJECT']['NAME']);
 			forceReloadBoosterServer: '<?= CUtil::JSEscape(Loc::getMessage('DISK_FILE_EDITOR_ONLYOFFICE_FORCE_RELOAD_BOOSTER_SERVER')) ?>',
 			forceReloadUndefinedServer: '<?= CUtil::JSEscape(Loc::getMessage('DISK_FILE_EDITOR_ONLYOFFICE_FORCE_RELOAD_UNDEFINED_SERVER')) ?>',
 			forceReloadPopupOkButton: '<?= CUtil::JSEscape(Loc::getMessage('DISK_FILE_EDITOR_ONLYOFFICE_FORCE_RELOAD_POPUP_OK_BUTTON')) ?>',
+			chatFileEditNotice: '<?= ($arResult['CHAT_FILE_EDITING'] ?? false)
+				? CUtil::JSEscape(Loc::getMessage('DISK_FILE_EDITOR_ONLYOFFICE_CHAT_FILE_EDIT_NOTICE'))
+				: ''
+			?>',
 		},
 	});
 

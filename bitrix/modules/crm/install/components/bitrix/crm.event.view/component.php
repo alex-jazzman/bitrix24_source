@@ -340,7 +340,7 @@ elseif($arResult['TAB_ID'] !== '')
 }
 
 
-if(check_bitrix_sessid())
+if(check_bitrix_sessid() && !$this->isLegacyBulkDeleteRequest($_REQUEST))
 {
 	//Deletion of DELETE event is disabled
 	if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_REQUEST['action_'.$arResult['GRID_ID']]))
@@ -713,6 +713,21 @@ if($nTopCount > 0)
 $arEntityList = Array();
 $arResult['EVENT'] = Array();
 
+//region The events about the system fields closed to the reader
+// The page and the counter are counted after the cut, so a page is as long as it says.
+$historyGuard = new \Bitrix\Crm\V2\Internal\Service\SystemField\LegacyHistoryGuard();
+$historyReaderId = (int)$userPermissions->getUserId();
+$historyEntityTypeNames = $arFilter['ENTITY_TYPE'] ?? $arFilter['@ENTITY_TYPE'] ?? [];
+$isHistoryCut = $historyGuard->mayCloseAnything(
+	array_map(
+		static fn ($name): int => CCrmOwnerType::ResolveID((string)$name),
+		is_array($historyEntityTypeNames) ? $historyEntityTypeNames : [$historyEntityTypeNames],
+	),
+	$historyReaderId
+);
+$historyCategoryId = $isHistoryCut ? $historyGuard->categoryIdOf($arFilter) : null;
+//endregion
+
 //region Navigation data initialization
 $pageSize = (int)(isset($arNavParams['nPageSize']) ? $arNavParams['nPageSize'] : $arParams['EVENT_COUNT']);
 $enableNextPage = false;
@@ -729,7 +744,10 @@ elseif($pageSize > 0 && isset($_REQUEST['page']))
 	{
 		//Backward mode
 		$offset = -($pageNum + 1);
-		$total =CCrmEvent::GetListEx(array(), $arFilter, array());
+		$total = $isHistoryCut
+			? $historyGuard->countVisibleEvents($arFilter, $historyCategoryId, $historyReaderId)
+			: CCrmEvent::GetListEx(array(), $arFilter, array())
+		;
 		$pageNum = (int)(ceil($total / $pageSize)) - $offset;
 		if($pageNum <= 0)
 		{
@@ -781,21 +799,40 @@ else
 	$arOptions = array('QUERY_OPTIONS' => array('LIMIT' => $pageSize + 1, 'OFFSET' => $pageSize * ($pageNum - 1)));
 }
 
-//Disable user data selection for performance reasons
-$obRes = CCrmEvent::GetListEx(
-	$arResult['SORT'],
-	$arFilter,
-	false,
-	false,
-	[
-		'ID',
-	],
-	$arOptions
-);
 $loadedItems = [];
-while ($arEvent = $obRes->Fetch())
+if ($isHistoryCut)
 {
-	$loadedItems[$arEvent['ID']] = $arEvent['ID'];
+	$queryLimit = (int)($arOptions['QUERY_OPTIONS']['LIMIT'] ?? 0);
+	$visibleEventIds = $historyGuard->visibleEventIds(
+		(array)$arResult['SORT'],
+		$arFilter,
+		(int)($arOptions['QUERY_OPTIONS']['OFFSET'] ?? 0),
+		$queryLimit > 0 ? $queryLimit : $pageSize + 1,
+		$historyCategoryId,
+		$historyReaderId
+	);
+	foreach ($visibleEventIds as $visibleEventId)
+	{
+		$loadedItems[$visibleEventId] = $visibleEventId;
+	}
+}
+else
+{
+	//Disable user data selection for performance reasons
+	$obRes = CCrmEvent::GetListEx(
+		$arResult['SORT'],
+		$arFilter,
+		false,
+		false,
+		[
+			'ID',
+		],
+		$arOptions
+	);
+	while ($arEvent = $obRes->Fetch())
+	{
+		$loadedItems[$arEvent['ID']] = $arEvent['ID'];
+	}
 }
 if (empty($loadedItems))
 {
@@ -824,6 +861,9 @@ while ($arEvent = $obRes->Fetch())
 {
 	$loadedData[$arEvent['ID']] = $arEvent;
 }
+$loadedData = $historyGuard->withoutClosedCommunicationValues($loadedData, $historyReaderId);
+// A row about a letter closed to the reader keeps its caption and its date, not what the letter says.
+$loadedData = $historyGuard->withoutClosedLetterEvents($loadedData, $historyReaderId);
 
 $userIDs = array();
 $qty = 0;
@@ -984,6 +1024,12 @@ if(!isset($_SESSION['CRM_GRID_DATA']))
 	$_SESSION['CRM_GRID_DATA'] = array();
 }
 $_SESSION['CRM_GRID_DATA'][$arResult['GRID_ID']] = array('FILTER' => $arFilter);
+
+$arResult['BULK_DELETE'] = $this->createBulkDeleteBootstrap(
+	$arResult['GRID_ID'],
+	$arFilter,
+	array_map(static fn(array $event): int => (int)$event['ID'], $arResult['EVENT']),
+);
 //endregion
 
 if ($arResult['EVENT_ENTITY_LINK'] == 'Y')

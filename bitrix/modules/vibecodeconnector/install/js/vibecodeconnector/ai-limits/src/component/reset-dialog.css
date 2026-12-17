@@ -1,0 +1,9 @@
+.vibecodeconnector-ai-limits-reset-dialog {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+}
+
+.vibecodeconnector-ai-limits-reset-dialog__expires {
+	color: var(--ui-color-base-3);
+}

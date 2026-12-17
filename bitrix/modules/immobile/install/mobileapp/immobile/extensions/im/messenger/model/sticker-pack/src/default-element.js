@@ -9,6 +9,7 @@ jn.define('im/messenger/model/sticker-pack/default-element', (require, exports, 
 	const stickerDefaultElement = {
 		id: 0,
 		uri: null,
+		previewUri: null,
 		width: 0,
 		height: 0,
 		type: 'image',

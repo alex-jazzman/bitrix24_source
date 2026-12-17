@@ -1,4 +1,4 @@
-import { Dom, Tag, Loc } from 'main.core';
+import { Dom, Tag, Loc, Type } from 'main.core';
 import {
 	NodeFormatter,
 	type NodeFormatterOptions,
@@ -12,6 +12,7 @@ import { CodeParser, type CodeToken } from 'ui.code-parser';
 export class CodeNodeFormatter extends NodeFormatter
 {
 	#codeParser: CodeParser = new CodeParser();
+	#highlightFilter: ?(content: string) => boolean = null;
 
 	constructor(options: NodeFormatterOptions = {})
 	{
@@ -33,7 +34,7 @@ export class CodeNodeFormatter extends NodeFormatter
 					dataset: {
 						decorator: true,
 					},
-					children: [...getCodeTokenNodes(this.#codeParser.parse(content)), layoutLineBreak],
+					children: [...this.#getContentNodes(content), layoutLineBreak],
 				});
 
 				const button = Tag.render`
@@ -77,6 +78,26 @@ export class CodeNodeFormatter extends NodeFormatter
 			},
 			...options,
 		});
+	}
+
+	/**
+	 * Decides for every code block whether it is highlighted. A refused block is written as its text:
+	 * no parsing and no element per token. null highlights every block.
+	 */
+	setHighlightFilter(filter: ?(content: string) => boolean): void
+	{
+		this.#highlightFilter = Type.isFunction(filter) ? filter : null;
+	}
+
+	#getContentNodes(content: string): Array<Text | HTMLElement>
+	{
+		if (this.#highlightFilter === null || this.#highlightFilter(content) === true)
+		{
+			return getCodeTokenNodes(this.#codeParser.parse(content));
+		}
+
+		// The code element keeps line breaks of its text (white-space: pre-wrap)
+		return [document.createTextNode(content)];
 	}
 
 	#handleCopyButtonClick(code: HTMLElement, layoutLineBreak: HTMLBRElement, event: MouseEvent): void

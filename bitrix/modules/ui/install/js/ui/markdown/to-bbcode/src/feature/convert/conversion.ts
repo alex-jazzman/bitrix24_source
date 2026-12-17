@@ -30,36 +30,11 @@ import {
 import { imagePlans } from '../image/image';
 import { linkify, linklessTexts } from '../linkify/linkify';
 import { ConversionRefusal, validate } from '../validate/validate';
+import { opaqueMarkup, splitContainerMarkers, splitContainerPlans } from './container-tags';
 import { underlinePairs } from './underline';
 
-// HTML containers a blank line may split into several blocks, mapped to the plan each becomes;
-// a table section becomes none and only carries its rows, a summary becomes the title of its spoiler,
-// and a layout wrapper becomes none and leaves its body where it stands.
-const splitContainerPlans: Readonly<Record<string, string | null>> = {
-	details: 'spoiler',
-	summary: null,
-	blockquote: 'quote',
-	table: 'table',
-	thead: null,
-	tbody: null,
-	tr: 'tr',
-	td: 'td',
-	th: 'th',
-	div: null,
-	center: null,
-	p: null,
-};
 const layoutWrappers = new Set(['div', 'center', 'p']);
 const openTag = /<[a-z]+(?:\s(?:[^"'>]|"[^"]*"|'[^']*')*)?\/?>/iy;
-const splitContainers = Object.keys(splitContainerPlans).join('|');
-const splitContainerMarkers = new RegExp(`<(?:${splitContainers})[\\s>]|</(?:${splitContainers})\\s*>`, 'gi');
-// Text the browser never reads as tags: a container tag written there is not markup.
-const opaqueMarkup = new RegExp([
-	String.raw`<!--[\s\S]*?(?:-->|$)`,
-	String.raw`<\?[\s\S]*?(?:>|$)`,
-	String.raw`<!\[CDATA\[[\s\S]*?(?:]]>|$)`,
-	String.raw`<(script|style|textarea)[\s>][\s\S]*?(?:<\/\1\s*>|$)`,
-].join('|'), 'gi');
 // The parser has read an inline HTML node as one whole open tag already, so only its name is checked.
 const voidElement = /^<(?:br|img)[\s/>]/i;
 const lineBreakElement = /^<br[\s/>]/i;
@@ -298,6 +273,7 @@ export class Conversion
 	#limits: ConversionLimits;
 	#tags = new Set<string>();
 	#rejectLoss: boolean;
+	#altAttribute: boolean;
 	#diagnostics: MarkdownToBBCodeDiagnostic[] = [];
 	#lossy = false;
 	#created = 1;
@@ -305,11 +281,12 @@ export class Conversion
 	#unwrapped = false;
 	#headingHost = true;
 
-	constructor(input: MarkdownToBBCodeInput, limits: ConversionLimits, rejectLoss: boolean)
+	constructor(input: MarkdownToBBCodeInput, limits: ConversionLimits, rejectLoss: boolean, altAttribute: boolean)
 	{
 		this.#input = input;
 		this.#limits = limits;
 		this.#rejectLoss = rejectLoss;
+		this.#altAttribute = altAttribute;
 	}
 
 	run(): MarkdownToBBCodeResult
@@ -991,6 +968,7 @@ export class Conversion
 	{
 		return {
 			supportedTags: this.#tags,
+			altAttribute: this.#altAttribute,
 			plan: (name, children, value, attributes) => this.#plan(name, children, value, attributes),
 			text: (value) => this.#text(value),
 			literal: (value) => this.#literal(value),

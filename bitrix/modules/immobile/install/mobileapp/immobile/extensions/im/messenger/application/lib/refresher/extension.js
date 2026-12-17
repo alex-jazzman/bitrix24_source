@@ -388,16 +388,22 @@ jn.define('im/messenger/application/lib/refresher', (require, exports, module) =
 			this.#initPerfPoint?.startPoint('sync');
 
 			return this.syncService?.startSync()
-				.then(() => {
+				.then(async () => {
 					this.#initPerfPoint?.endPoint('sync');
+
+					if (this.syncService?.isResetPending?.() === true)
+					{
+						return;
+					}
 
 					// not awaited: the startup completes without waiting for the page of one tab
 					void this.requestFullFirstPageOnReset({ mode, refreshId, isLightBatch, activeRecent });
 
-					return this.prewarmFavoriteReactionsCache();
+					await this.prewarmFavoriteReactionsCache();
+					await this.readyState.markStartupComplete();
+
+					return this.syncService?.startBackgroundSync();
 				})
-				.then(() => this.readyState.markStartupComplete())
-				.then(() => this.syncService?.startBackgroundSync())
 				.catch((error) => {
 					this.#initPerfPoint?.endPoint('sync', { error: error?.message });
 					this.logger.error('#afterRefresh error', error);

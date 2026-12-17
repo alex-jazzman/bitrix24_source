@@ -48,12 +48,15 @@ if (typeof(BX.CrmActivityTodo) === 'undefined')
 				ownertypeid: ownerTypeId,
 				completed: 1,
 				providerId,
+				sessid: BX.bitrix_sessid(),
 			};
 
-			void BX.ajax.loadJSON(
-				this._ajaxPath,
-				params,
-				(data) => {
+			void BX.ajax({
+				method: 'POST',
+				dataType: 'json',
+				url: this._ajaxPath,
+				data: params,
+				onsuccess: (data) => {
 					if (data.error)
 					{
 						BX.UI.Notification.Center.notify({
@@ -78,7 +81,7 @@ if (typeof(BX.CrmActivityTodo) === 'undefined')
 					context.disabled = true;
 					BX.Dom.addClass(parent, 'crm-activity-todo-item-completed');
 				},
-			);
+			});
 		},
 		_clickTitleHandler: function(e)
 		{

@@ -1,0 +1,78 @@
+.crm-system-field-lang-panel__row
+{
+	display: flex;
+	flex-direction: column;
+}
+
+.crm-system-field-lang-panel__row-label
+{
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--ui-space-inline-2xs);
+}
+
+/*
+ * The product gives the element `flex: 1`, and in the column of `.ui-ctl` a basis of zero makes the flex,
+ * not the height, size the field - the height the resize corner writes would be ignored.
+ */
+.crm-system-field-lang-panel__row textarea.ui-ctl-element
+{
+	flex: none;
+	height: auto;
+	min-height: 72px;
+	padding-top: var(--ui-space-inset-sm);
+	padding-bottom: var(--ui-space-inset-sm);
+	resize: vertical;
+	white-space: pre-wrap;
+}
+
+/*
+ * The message of a text too long carries the class of the product as well, but the stylesheet of the
+ * editor of entities lives in the frame of the card, and the panel is drawn in the slider of the top
+ * window - a message left to that class alone would read there as a plain line of text.
+ */
+.crm-system-field-lang-panel__row-error
+{
+	margin-top: var(--ui-space-stack-2xs);
+	color: var(--ui-color-accent-main-alert);
+	font-size: var(--ui-font-size-xs);
+	line-height: var(--ui-font-line-height-sm);
+}
+
+.crm-system-field-lang-panel__row-meta
+{
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: var(--ui-space-inline-sm);
+	margin-top: var(--ui-space-stack-2xs);
+}
+
+.crm-system-field-lang-panel__row-counter
+{
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-xs);
+}
+
+.crm-system-field-lang-panel__row-state
+{
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	flex-wrap: wrap;
+	gap: var(--ui-space-inline-2xs);
+	margin-left: auto;
+}
+
+.crm-system-field-lang-panel__row-note
+{
+	margin-top: var(--ui-space-stack-2xs);
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
+	border-left: 2px solid var(--ui-color-divider-accent);
+	background: var(--ui-color-bg-content-secondary);
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-xs);
+	line-height: var(--ui-font-line-height-sm);
+}

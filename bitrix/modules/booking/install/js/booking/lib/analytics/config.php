@@ -7,10 +7,10 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 return [
 	'js' => 'dist/analytics.bundle.js',
 	'rel' => [
+		'main.polyfill.core',
 		'booking.const',
-		'booking.core',
-		'main.core',
+		'booking.lib.store',
 		'ui.analytics',
 	],
-	'skip_core' => false,
+	'skip_core' => true,
 ];

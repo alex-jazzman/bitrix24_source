@@ -7,6 +7,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 
 use Bitrix\Bizproc\Activity\ActivityDescription;
 use Bitrix\Bizproc\Activity\Enum\ActivityType;
+use Bitrix\Bizproc\FieldType;
 use Bitrix\Crm\Activity\Access\CatalogAccessChecker;
 use Bitrix\Crm\Integration\BizProc\Document\Dynamic;
 use Bitrix\Crm\Integration\BizProc\Document\Order;
@@ -33,6 +34,12 @@ $arActivityDescription =
 		])
 		->setClass('CrmAddProductRow')
 		->setJsClass('BizProcActivity')
+		->setReturn([
+			'ProductRowId' => [
+				'NAME' => Loc::getMessage('CRM_APR_RETURN_PRODUCT_ROW_ID') ?? '',
+				'TYPE' => FieldType::INT,
+			],
+		])
 		->setFilter([
 			'INCLUDE' => [
 				['crm', 'CCrmDocumentDeal'],

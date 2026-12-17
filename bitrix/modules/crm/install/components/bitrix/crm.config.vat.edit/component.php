@@ -8,6 +8,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 
 use Bitrix\Main\Loader,
 	Bitrix\Catalog;
+use Bitrix\Crm\Service\Router\Page\Tax\TaxUrlProvider;
 
 if (!Loader::includeModule('crm'))
 {
@@ -35,13 +36,17 @@ if (!\Bitrix\Crm\Service\Container::getInstance()->getUserPermissions()->isCrmAd
  * VAT_ID_PAR_NAME
  */
 
+$arParams = TaxUrlProvider::withDefaults($arParams, 'VAT');
 $arParams['PATH_TO_VAT_LIST'] = CrmCheckPath('PATH_TO_VAT_LIST', $arParams['PATH_TO_VAT_LIST'], '');
 $arParams['PATH_TO_VAT_SHOW'] = CrmCheckPath('PATH_TO_VAT_SHOW', $arParams['PATH_TO_VAT_SHOW'], '?vat_id=#vat_id#&show');
 $arParams['PATH_TO_VAT_EDIT'] = CrmCheckPath('PATH_TO_VAT_EDIT', $arParams['PATH_TO_VAT_EDIT'], '?vat_id=#vat_id#&edit');
 
 $isSettingsHub = ($arParams['IS_SETTINGS_HUB'] ?? false) === true;
+$useTrustedId = $isSettingsHub || ($arParams['USE_TRUSTED_ID'] ?? false) === true;
+$sliderSaveStatusKey = is_string($arParams['SLIDER_SAVE_STATUS_KEY'] ?? null)
+	? $arParams['SLIDER_SAVE_STATUS_KEY'] : '';
 $vatID = isset($arParams['VAT_ID']) ? intval($arParams['VAT_ID']) : 0;
-if (!$isSettingsHub && $vatID <= 0)
+if (!$useTrustedId && $vatID <= 0)
 {
 	$vatIDParName = isset($arParams['VAT_ID_PAR_NAME']) ? intval($arParams['VAT_ID_PAR_NAME']) : 0;
 
@@ -84,7 +89,7 @@ if(check_bitrix_sessid())
 {
 	if($_SERVER['REQUEST_METHOD'] == 'POST' && (isset($_POST['save']) || isset($_POST['apply'])))
 	{
-		if (!$isSettingsHub)
+		if (!$useTrustedId)
 		{
 			$vatID = (int)($_POST['vat_id'] ?? 0);
 			if ($vatID <= 0 && isset($_POST['ID']))
@@ -133,12 +138,14 @@ if(check_bitrix_sessid())
 		$arVat = CCrmVat::GetByID($vatID);
 
 		$errorMsg = '';
+		$saveSucceeded = false;
 
 		if (!empty($fields))
 		{
 			if (is_array($arVat))
 			{
 				$result = Catalog\Model\Vat::update($vatID, $fields);
+				$saveSucceeded = $result->isSuccess();
 				if (!$result->isSuccess())
 				{
 					$errorMsg = implode(' ', $result->getErrorMessages());
@@ -152,6 +159,7 @@ if(check_bitrix_sessid())
 			else
 			{
 				$result = Catalog\Model\Vat::add($fields);
+				$saveSucceeded = $result->isSuccess();
 				if ($result->isSuccess())
 				{
 					$vatID = (int)$result->getId();
@@ -167,11 +175,14 @@ if(check_bitrix_sessid())
 				unset($result);
 			}
 		}
+		if ($sliderSaveStatusKey !== '' && !$saveSucceeded && $errorMsg === '')
+		{
+			$errorMsg = GetMessage($vatID > 0 ? 'CRM_VAT_UPDATE_UNKNOWN_ERROR' : 'CRM_VAT_ADD_UNKNOWN_ERROR');
+		}
 
 		if($errorMsg == '')
 		{
-			LocalRedirect(
-				isset($_POST['apply'])
+			$redirectUrl = isset($_POST['apply'])
 					? CComponentEngine::MakePathFromTemplate(
 					$arParams['PATH_TO_VAT_EDIT'],
 					array('vat_id' => $vatID)
@@ -179,8 +190,42 @@ if(check_bitrix_sessid())
 					: CComponentEngine::MakePathFromTemplate(
 					$arParams['PATH_TO_VAT_LIST'],
 					array('vat_id' => $vatID)
-				)
-			);
+				);
+			if ($saveSucceeded && $sliderSaveStatusKey !== '')
+			{
+				$encodedKey = \Bitrix\Main\Web\Json::encode(
+					$sliderSaveStatusKey,
+					JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT,
+				);
+				$encodedUrl = \Bitrix\Main\Web\Json::encode(
+					$redirectUrl,
+					JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT,
+				);
+				$shouldClose = isset($_POST['save']) && !isset($_POST['apply']) ? 'true' : 'false';
+				echo '<script>(function(){'
+					. 'var url=' . $encodedUrl . ',slider=null;'
+					. 'try {'
+					. 'var panel=window.top.BX && window.top.BX.SidePanel && window.top.BX.SidePanel.Instance;'
+					. 'slider=panel && panel.getSliderByWindow(window);'
+					. 'if (slider && slider.isOpen()) { slider.getData().set(' . $encodedKey . ',true); }'
+					. 'else { slider=null; }'
+					. '} catch (error) { slider=null; }'
+					. 'if (slider && ' . $shouldClose . ') { slider.close(); }'
+					. 'else {'
+					. 'if (window !== window.top) {'
+					. 'var current=new URL(window.location.href),next=new URL(url,current);'
+					. 'if (current.pathname === next.pathname) {'
+					. 'current.searchParams.forEach(function(value,key){'
+					. 'if (!next.searchParams.has(key) && !["add","edit","show"].includes(key)) {'
+					. 'next.searchParams.append(key,value);'
+					. '}});url=next.href;'
+					. '}}window.location.replace(url);'
+					. '}'
+					. '})();</script>';
+
+				return;
+			}
+			LocalRedirect($redirectUrl);
 		}
 		else
 		{

@@ -1,4 +1,4 @@
-import { Dom, Event, Loc, Tag, Text } from 'main.core';
+import { Dom, Event, Loc, Tag, Text, Type } from 'main.core';
 import { Center as NotificationCenter } from 'ui.notification';
 import type { BaseEvent } from 'main.core.events';
 import {
@@ -9,9 +9,18 @@ import {
 	type ItemOptions,
 	type Tab,
 } from 'ui.entity-selector';
-import { Outline } from 'ui.icon-set.api.core';
+import { Icon, Outline } from 'ui.icon-set.api.core';
+import 'ui.system.tooltip';
+
 import { ROW_RULE_ENTITY_ID, RULE_SELECTOR_DIALOG_ID } from '../const';
-import { failedRuleText, loadRules, loadRuleTexts, missingRuleText, type RulesAnswer } from '../service/rule-loader';
+import {
+	failedRuleText,
+	itemOptionsToText,
+	loadRules,
+	loadRuleTexts,
+	missingRuleText,
+	type RulesAnswer,
+} from '../service/rule-loader';
 import { openRuleWindow, type SavedRule } from '../service/rule-window';
 import type { RuleText } from '../type';
 
@@ -19,6 +28,9 @@ export { ROW_RULE_ENTITY_ID, RULE_SELECTOR_DIALOG_ID };
 const DIALOG_WIDTH = 560;
 const RULE_TAB_ID = 'rules';
 const SCREEN_MARGIN = 16;
+const DESCRIPTION_SLOT_CLASS = 'biconnector-table-access-rule-selector__description-slot';
+const DESCRIPTION_ICON_CLASS = 'biconnector-table-access-rule-selector__description';
+const DESCRIPTION_ICON_SIZE = 18;
 // A rule is a filter of the rows: every one of them carries its sign. The options of an entity are keyed by the
 // type of an item and hold only a part of its options.
 const RULE_ITEM_OPTIONS = {
@@ -28,6 +40,11 @@ const RULE_ITEM_OPTIONS = {
 			iconColor: 'var(--ui-color-accent-main-success)',
 			bgColor: 'var(--ui-color-accent-soft-green-3)',
 			borderRadius: 'var(--ui-border-radius-xs)',
+		},
+		// The code of the field keeps to the right edge of the line of the text, as in the popup.
+		captionOptions: {
+			justifyContent: 'right',
+			fitContent: true,
 		},
 	},
 } as unknown as Record<string, ItemOptions>;
@@ -51,8 +68,63 @@ function toRuleText(item: Item): RuleText
 
 	return {
 		text: item.getTitle(),
-		fieldCode: typeof fieldCode === 'string' ? fieldCode : (item.getSubtitle() ?? ''),
+		fieldCode: Type.isString(fieldCode) ? fieldCode : (item.getCaption() ?? ''),
+		description: getDescription(item),
 	};
+}
+
+function getDescription(item: Item): string
+{
+	const description = item.getCustomData().get('description');
+
+	return Type.isString(description) ? description : '';
+}
+
+/**
+ * The description of a rule is a sign at the end of its line, told in a tooltip: the line keeps one height.
+ * The item of the platform has no place of its own for it, so a slot goes after the caption of every node; a rule
+ * without a description keeps its slot empty, and the codes of the fields stay in one column.
+ */
+function renderDescriptionSlot(box: HTMLElement): HTMLElement
+{
+	const slot: HTMLElement = Tag.render`<span class="${DESCRIPTION_SLOT_CLASS}"></span>`;
+	Dom.append(slot, box);
+
+	return slot;
+}
+
+function syncDescriptionIcons(item: Item): void
+{
+	const description = getDescription(item);
+	for (const node of item.getNodes())
+	{
+		const box: HTMLElement = node.getTitleBoxContainer();
+		const slot: HTMLElement = box.querySelector(`.${DESCRIPTION_SLOT_CLASS}`) ?? renderDescriptionSlot(box);
+
+		let sign: HTMLElement | null = slot.querySelector(`.${DESCRIPTION_ICON_CLASS}`);
+		if (description === '')
+		{
+			Dom.remove(sign);
+
+			continue;
+		}
+
+		if (sign === null)
+		{
+			sign = Tag.render`
+				<span
+					class="${DESCRIPTION_ICON_CLASS}"
+					role="img"
+					data-ui-tooltip-trigger="hover"
+					data-testid="biconnector-table-access-rule-selector-description"
+				></span>
+			`;
+			Dom.append(new Icon({ icon: Outline.INFO_CIRCLE, size: DESCRIPTION_ICON_SIZE }).render(), sign);
+			Dom.append(sign, slot);
+		}
+
+		Dom.attr(sign, { 'data-ui-tooltip': description, 'aria-label': description });
+	}
 }
 
 /**
@@ -112,6 +184,10 @@ export class RuleSelector
 		{
 			this.#dialog.setPreselectedItems(this.#options.ruleIds().map((id: number) => [ROW_RULE_ENTITY_ID, id]));
 		}
+		else if (this.#dialog.isLoaded())
+		{
+			this.#syncSelection();
+		}
 
 		const targetNode = this.#options.targetNode();
 		if (targetNode)
@@ -134,6 +210,31 @@ export class RuleSelector
 	deselect(ruleId: number): void
 	{
 		this.#dialog.getItem([ROW_RULE_ENTITY_ID, ruleId])?.deselect({ emitEvents: false });
+	}
+
+	/**
+	 * The rules of the cell change without the dialog too: the rules of the roles kept drop the chosen ones. A mark
+	 * left on such a rule would take it off once more on a click, so the marks follow the cell before every show.
+	 */
+	#syncSelection(): void
+	{
+		const ruleIds: number[] = this.#options.ruleIds();
+		for (const item of this.#dialog.getSelectedItems())
+		{
+			if (item.getEntityId() === ROW_RULE_ENTITY_ID && !ruleIds.includes(Number(item.getId())))
+			{
+				item.deselect({ emitEvents: false });
+			}
+		}
+
+		for (const ruleId of ruleIds)
+		{
+			const item: Item | null = this.#dialog.getItem([ROW_RULE_ENTITY_ID, ruleId]);
+			if (item && !item.isSelected())
+			{
+				item.select({ emitEvents: false });
+			}
+		}
 	}
 
 	destroy(): void
@@ -185,14 +286,21 @@ export class RuleSelector
 					itemOptions: RULE_ITEM_OPTIONS,
 					// The text of a rule names the field and its values: the search goes by the code of the field
 					// alone, as on the server.
-					searchFields: [{ name: 'title', type: 'string', system: true, searchable: false }],
+					searchFields: [
+						{ name: 'title', type: 'string', system: true, searchable: false },
+						{ name: 'subtitle', type: 'string', system: true, searchable: false },
+						{ name: 'caption', type: 'string', system: true, searchable: true },
+					],
 				},
 			],
 			...(this.#options.canManageRules ? { footer: [this.#renderCreateButton()] } : {}),
 			popupOptions: {
 				className: 'biconnector-table-access-rule-selector',
 				events: {
-					onShow: (): void => this.#setExpanded(true),
+					onShow: (): void => {
+						this.#syncDescriptionIcons();
+						this.#setExpanded(true);
+					},
 					onClose: (): void => {
 						this.#setExpanded(false);
 						// The popup closes after its own handlers have run: the focus is read once it is done.
@@ -206,6 +314,9 @@ export class RuleSelector
 			events: {
 				onLoad: (): void => this.#handleLoad(),
 				onLoadError: (): void => this.#handleLoadError(),
+				// the results of a search are nodes of their own
+				onSearch: (): void => this.#syncDescriptionIcons(),
+				'SearchTab:onLoad': (): void => this.#syncDescriptionIcons(),
 				'Entity:onError': (): void => {
 					this.#hasLoadErrors = true;
 				},
@@ -235,8 +346,20 @@ export class RuleSelector
 		return new Dialog(options as DialogOptions);
 	}
 
+	#syncDescriptionIcons(): void
+	{
+		for (const item of this.#dialog.getItems())
+		{
+			if (item.getEntityId() === ROW_RULE_ENTITY_ID)
+			{
+				syncDescriptionIcons(item);
+			}
+		}
+	}
+
 	#handleLoad(): void
 	{
+		this.#syncDescriptionIcons();
 		this.#setEmptyStub(this.#hasLoadErrors);
 		const ruleIds = this.#options.ruleIds();
 		const texts: Map<number, RuleText> = new Map();
@@ -337,6 +460,69 @@ export class RuleSelector
 	}
 
 	/**
+	 * The window of a chosen rule, to change it. The text of the saved rule replaces the one of its row; a rule moved
+	 * to another table, or deleted meanwhile, is no rule of this table any more.
+	 */
+	editRule(ruleId: number): void
+	{
+		openRuleWindow({
+			id: ruleId,
+			tableCode: this.#options.tableCode,
+			timeout: RuleSelector.loadTimeout,
+			isCancelled: (): boolean => this.#isDestroyed,
+			// The rule is opened from its row in the popup, which keeps the focus to come back to.
+			onBeforeOpen: (): void => {},
+			onSaved: (rule: SavedRule): void => this.#handleEdited(rule),
+			onGone: (): void => this.#options.onTexts(new Map([[ruleId, missingRuleText()]])),
+		}).catch(() => {
+			NotificationCenter.notify({
+				content: Text.encode(Loc.getMessage('BI_TABLE_ACCESS_POPUP_RULE_WINDOW_FAILED') ?? ''),
+				autoHideDelay: 5000,
+			});
+		});
+	}
+
+	#handleEdited(rule: SavedRule): void
+	{
+		if (this.#isDestroyed)
+		{
+			return;
+		}
+
+		if (rule.tableCode !== this.#options.tableCode)
+		{
+			this.#options.onTexts(new Map([[rule.id, missingRuleText()]]));
+
+			return;
+		}
+
+		void this.#loadItem(rule.id).then((itemOptions: ItemOptions | null) => {
+			if (this.#isDestroyed)
+			{
+				return;
+			}
+
+			if (itemOptions === null)
+			{
+				this.#options.onTexts(new Map([[rule.id, failedRuleText()]]));
+
+				return;
+			}
+
+			// The list of the dialog shows the rule as it is now, too.
+			const item: Item | null = this.#dialog.getItem(itemOptions);
+			if (item)
+			{
+				item.setTitle(itemOptions.title);
+				item.getCustomData().set('description', itemOptions.customData?.description ?? '');
+				syncDescriptionIcons(item);
+			}
+
+			this.#options.onTexts(new Map([[rule.id, itemOptionsToText(itemOptions)]]));
+		});
+	}
+
+	/**
 	 * A saved rule is in the list of rules already, whatever happens to the popup; it goes into the cell while there
 	 * is room. Its text is built by the server, so the item is asked from the provider like any other.
 	 */
@@ -368,6 +554,7 @@ export class RuleSelector
 			}
 
 			const item: Item = this.#dialog.getItem(itemOptions) ?? this.#dialog.addItem(itemOptions);
+			syncDescriptionIcons(item);
 			// The select checks the limit on its own and reports it.
 			item.select();
 		});

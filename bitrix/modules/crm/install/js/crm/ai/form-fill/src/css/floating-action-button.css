@@ -4,7 +4,7 @@
 	width: 36px;
 	height: 36px;
 	border-radius: 24px;
-	background-color: #FFF;
+	background-color: var(--ui-color-raw-bg-fff, #FFF);
 	box-shadow: 0 2px 6px 0 rgba(0, 0, 0, 0.08);
 	margin-left: 12px;
 	cursor: pointer;
@@ -27,8 +27,8 @@
 	width: 18px;
 	height: 18px;
 	border-radius: 50%;
-	background-color: #00ACE3;
-	color: #FFF;
+	background-color: var(--ui-color-raw-bg-0ae, #00ACE3);
+	color: var(--ui-color-raw-text-fff, #FFF);
 	text-align: center;
 	font-size: 12px;
 	font-style: normal;

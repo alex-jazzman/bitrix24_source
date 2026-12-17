@@ -520,6 +520,12 @@
 	text-overflow: ellipsis;
 }
 
+.integration .ui-tile-selector-selector-wrap .ui-tile-selector-item {
+	height: auto;
+	max-width: min(600px, calc(100% - 4px));
+	overflow-wrap: anywhere;
+}
+
 .integration #applicationZip {
 	display: none;
 }

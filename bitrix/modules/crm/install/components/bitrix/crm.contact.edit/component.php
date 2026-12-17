@@ -520,7 +520,12 @@ else
 
 			if(isset($_POST['REQUISITE']) && is_array($_POST['REQUISITE']))
 			{
-				foreach($_POST['REQUISITE'] as $requisiteID => $requisiteForm)
+				$requisiteForms = (new \Bitrix\Crm\Requisite\LegacyFormOwnershipFilter())->filter(
+					CCrmOwnerType::Contact,
+					$isEditMode ? (int)$arResult['ELEMENT']['ID'] : 0,
+					$_POST['REQUISITE']
+				);
+				foreach($requisiteForms as $requisiteID => $requisiteForm)
 				{
 					$requisiteFields = \Bitrix\Crm\EntityRequisite::parseFormData($requisiteForm);
 					if(is_array($requisiteFields))
@@ -655,7 +660,17 @@ else
 					}
 					//endregion
 
-					$ID = $CCrmContact->Add($arFields, true, array('REGISTER_SONET_EVENT' => true));
+					$save = static function () use ($CCrmContact, &$arFields) {
+						return $CCrmContact->Add($arFields, true, array('REGISTER_SONET_EVENT' => true));
+					};
+					$ID = $conversionWizard instanceof \Bitrix\Crm\Conversion\LeadConversionWizard
+						? $conversionWizard->runWithPreparedDiskCopy($save)
+						: ($isCopyMode
+							? (new \Bitrix\Crm\Integration\UI\RichTextFile\Disk\DiskCopyFromFields())->runSameTypeCopy(
+								\CCrmOwnerType::Contact, (int)$arParams['ELEMENT_ID'], $arFields,
+								\CCrmSecurityHelper::GetCurrentUserID(), $save,
+							)
+							: $save());
 					$success = $ID !== false;
 					if($success)
 					{

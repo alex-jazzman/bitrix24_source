@@ -11,12 +11,17 @@ import Util from '../util';
 import { StartCallErrorCode, DisconnectReason } from '../engine';
 import { CallTokenFailedCodes, JoinRequestFailedCodes } from '../sdk/const';
 import { CAMERA_RECOVERY_FAILED_PHRASES, getRoomSettingsPhrase, getUserMediaFailurePhrase } from './notification-phrases';
+import { ServerRefusalKind } from '../utils/server-refusal';
 
 const BALLOON_OFFSET_CLASS_NAME = 'bx-call-control-notification-right-offset';
 
 // Client-side fallback of Util.getCallConnectionErrorCode: an internal analytics label,
 // never a code to show the user.
 const CLIENT_UNCLASSIFIED_ERROR_CODE = 'CLIENT_UNCLASSIFIED';
+
+// Codes that name nothing the user could act on or pass to support: the label above and the
+// catch-all of the engine. The shared mapping keeps them out of its text too.
+const OPAQUE_ERROR_CODES = new Set([CLIENT_UNCLASSIFIED_ERROR_CODE, StartCallErrorCode.UnknownError]);
 
 // Start failures caused by our infrastructure: a self test would send the user looking for a problem
 // on their side. Codes of callcontroller (callcontroller/lib/CallError.php) and names of balancer
@@ -26,7 +31,18 @@ const SERVER_SIDE_ERROR_CODES = new Set([
 	'WRONG_PARAMETERS',
 	'CanNotCreateRoom',
 	'MalfunctioningSignaling',
+	'InputError',
 ]);
+
+// The name the balancer refuses a join with. Not the code of callcontroller
+// (StartCallErrorCode.AccessDenied), which keeps its own phrase.
+const BALANCER_ACCESS_DENIED_CODE = 'AccessDenied';
+
+// A room the balancer did not find is a failure on our side only for a join that had to create it:
+// a join by uuid reads it as a finished call.
+const ROOM_NOT_FOUND_CODE = 'RoomNotFound';
+
+const START_FAILURE_SCREEN_CODES = new Set([...SERVER_SIDE_ERROR_CODES, BALANCER_ACCESS_DENIED_CODE]);
 
 /**
  * Manages in-call notification popups and hint overlays (mute, network, VPN, unsupported, etc.).
@@ -63,6 +79,7 @@ export class NotificationService
 
 		this.reconnectionBalloon = null;
 		this.localRecordStartFailedBalloon = null;
+		this.cameraNotFoundBalloon = null;
 		this.microphoneMutedBySystemBalloon = null;
 		this.remoteVideoMutedBalloon = null;
 		this.mediaDevicesResetStateHintBalloon = null;
@@ -122,6 +139,35 @@ export class NotificationService
 		{
 			this.localRecordStartFailedBalloon.close();
 			this.localRecordStartFailedBalloon = null;
+		}
+	}
+
+	/**
+	 * Shows that the click found no camera to turn on. The click repeats while the list of cameras
+	 * stays empty, so a repeated refusal replaces the open balloon instead of stacking one more on
+	 * top of it.
+	 */
+	showCameraNotFound()
+	{
+		this.closeCameraNotFoundBalloon();
+
+		this.cameraNotFoundBalloon = this.#notify({
+			content: Text.encode(Loc.getMessage('CALL_ERROR_CAMERA_NOT_FOUND')),
+			position: 'top-right',
+			autoHideDelay: 5000,
+			closeButton: true,
+		});
+	}
+
+	/**
+	 * Closes the camera-not-found balloon if it is open.
+	 */
+	closeCameraNotFoundBalloon()
+	{
+		if (this.cameraNotFoundBalloon)
+		{
+			this.cameraNotFoundBalloon.close();
+			this.cameraNotFoundBalloon = null;
 		}
 	}
 
@@ -228,6 +274,7 @@ export class NotificationService
 	 * @param {object} params
 	 * @param {HTMLElement|null} params.bindElement - resolved by the controller
 	 * @param {string} params.initiatorName
+	 * @param {string} [params.initiatorGender='M'] - picks the gendered form of the phrase
 	 */
 	showRiseYouHandToTalkNotification(params)
 	{
@@ -247,6 +294,10 @@ export class NotificationService
 			this.mutePopup = null;
 		}
 
+		const phraseKey = params.initiatorGender === 'F'
+			? 'CALL_ADMIN_PROHIBITED_TURN_ON_PARTICIPANTS_MICROPHONES_HINT_F'
+			: 'CALL_ADMIN_PROHIBITED_TURN_ON_PARTICIPANTS_MICROPHONES_HINT_M';
+
 		const hint = CallHint.notification({
 			scenario: CallHintScenario.FloorRequest,
 			callFolded: !params.bindElement,
@@ -259,7 +310,7 @@ export class NotificationService
 			customRender() {
 				// the phrase carries layout placeholders, so it becomes markup first and takes the name
 				// only afterwards
-				const markup = Loc.getMessage('CALL_ADMIN_PROHIBITED_TURN_ON_PARTICIPANTS_MICROPHONES_HINT', {
+				const markup = Loc.getMessage(phraseKey, {
 					'[hint-label]': '<div class="bx-call-view-popup-call-hint-text" data-testid="call-hint-text">',
 					'[/hint-label]': '</div>',
 					'#RISE_HAND_ICON#':
@@ -589,12 +640,13 @@ export class NotificationService
 		});
 
 		// A11y: the red balloon is visual only; announce the state to assistive technology
-		// so screen reader users are informed (WCAG 4.1.3). Lazy-load ui.a11y only when a
-		// critical QoS notification actually fires.
+		// so screen reader users are informed (WCAG 4.1.3). Polite like every announcement of
+		// this layer: a connection notice is a status, not an alert worth cutting the reader
+		// off. Lazy-load ui.a11y only when a critical QoS notification actually fires.
 		if (title)
 		{
 			Runtime.loadExtension('ui.a11y').then(({ LiveAnnouncer }) => {
-				LiveAnnouncer.announce(title, 'assertive');
+				LiveAnnouncer.announce(title, 'polite');
 			});
 		}
 	}
@@ -763,7 +815,8 @@ export class NotificationService
 		const userModel = this.#getUserModel(event.userId);
 		const gender = userModel?.data?.gender ? userModel.data.gender.toUpperCase() : 'M';
 
-		const iconClass = type === 'audio' ? 'mic' : 'cam';
+		const iconMap = { audio: 'mic', video: 'cam', screenshare: 'screenshare' };
+		const iconClass = iconMap[type];
 		const phraseMap = {
 			audio: 'CALL_USER_TURNED_OFF_MIC_FOR_ALL_MSGVER_1',
 			video: 'CALL_USER_TURNED_OFF_CAM_FOR_ALL_MSGVER_1',
@@ -880,8 +933,9 @@ export class NotificationService
 	 *
 	 * @param {object} data - event.data (eft, act, fromUserId)
 	 * @param {number} currentUserId
-	 * @returns {{ isAllow: boolean, initiatorName: string }|undefined} what both controllers read:
-	 *   whether the change allows and who made it; undefined on the early exit, which shows nothing
+	 * @returns {{ isAllow: boolean, initiatorName: string, initiatorGender: string }|undefined} what both
+	 *   controllers read: whether the change allows and who made it; undefined on the early exit, which
+	 *   shows nothing
 	 */
 	showRoomSettingsChangedNotification(data, currentUserId)
 	{
@@ -931,7 +985,7 @@ export class NotificationService
 
 		this.createCallControlNotify({ content, isAllow });
 
-		return { isAllow, initiatorName: initiatorUserModel?.data?.name || '' };
+		return { isAllow, initiatorName: initiatorUserModel?.data?.name || '', initiatorGender };
 	}
 
 	/**
@@ -1117,10 +1171,11 @@ export class NotificationService
 	 * Handles call failure by showing appropriate UI.
 	 *
 	 * @param {object} params
+	 * @param {boolean} [params.mustCreate] - the failed join had to create the room
 	 */
-	handleCallFailure({ errorCode, isHttps, viewPort })
+	handleCallFailure({ errorCode, isHttps, viewPort, mustCreate = false })
 	{
-		const { errorMessage, isUnknownError } = this.getCallFailureMessage(errorCode, isHttps);
+		const { errorMessage, isUnknownError } = this.getCallFailureMessage(errorCode, isHttps, { mustCreate });
 
 		if (viewPort)
 		{
@@ -1150,35 +1205,112 @@ export class NotificationService
 	 * @param {object} params
 	 * @param {string|number} params.errorCode
 	 * @param {*} params.viewPort
+	 * @param {boolean} [params.mustCreate] - the failed join had to create the room
 	 * @returns {boolean} whether the code was a failure on our side and the error was shown
 	 */
-	handleServerSideStartFailure({ errorCode, viewPort })
+	handleServerSideStartFailure({ errorCode, viewPort, mustCreate = false })
 	{
-		if (!SERVER_SIDE_ERROR_CODES.has(errorCode))
+		const isScreenCode = START_FAILURE_SCREEN_CODES.has(errorCode)
+			|| (mustCreate && errorCode === ROOM_NOT_FOUND_CODE);
+
+		if (!isScreenCode)
 		{
 			return false;
 		}
 
-		this.handleCallFailure({ errorCode, isHttps: true, viewPort });
+		this.handleCallFailure({ errorCode, isHttps: true, viewPort, mustCreate });
 
 		return true;
+	}
+
+	/**
+	 * Shows the outcome of a reconnection the balancer refused with a stop code, without the self test:
+	 * the user has nothing to check on their side.
+	 *
+	 * A closed room is left to the caller, which leaves the call and tells the user it is finished, except
+	 * for the first entry of the classic scheme: its code does not tell a closed room from a room that could
+	 * not be created.
+	 *
+	 * @param {object} params
+	 * @param {string} params.kind - one of ServerRefusalKind
+	 * @param {boolean} params.wasConnected - the media connection had been established before the refusal
+	 * @param {boolean} params.isLegacy - the code came from the classic scheme
+	 * @param {*} params.viewPort
+	 * @returns {'screen'|'roomClosed'}
+	 */
+	handleReconnectRefusal({ kind, wasConnected, isLegacy, viewPort })
+	{
+		if (kind === ServerRefusalKind.roomClosed && (wasConnected || !isLegacy))
+		{
+			return 'roomClosed';
+		}
+
+		const text = this.#getReconnectRefusalMessage(kind, wasConnected);
+
+		if (viewPort)
+		{
+			viewPort.showFatalError({ text });
+		}
+		else
+		{
+			this.showNotification(text);
+		}
+
+		return 'screen';
+	}
+
+	/**
+	 * @param {string} kind - one of ServerRefusalKind
+	 * @param {boolean} wasConnected
+	 * @returns {string}
+	 */
+	#getReconnectRefusalMessage(kind, wasConnected)
+	{
+		if (kind === ServerRefusalKind.accessDenied)
+		{
+			return Loc.getMessage('CALL_ERROR_JOIN_ACCESS_DENIED');
+		}
+
+		if (kind === ServerRefusalKind.serverUnavailable && wasConnected)
+		{
+			return Loc.getMessage('CALL_ERROR_JOIN_FAILED');
+		}
+
+		return Loc.getMessage('CALL_ERROR_SERVER_UNAVAILABLE');
 	}
 
 	/**
 	 * Tells the user that an entry did not go through, as a toast.
 	 *
 	 * Unlike `handleCallFailure` this never addresses the call window: an entry that failed on the
-	 * way in never built one, and the user still has to learn that the call was not joined. The text
-	 * is the same mapping a failure of a running call shows.
+	 * way in never built one, and the user still has to learn that the call was not joined.
+	 *
+	 * A classified failure shares its text with a failure of a running call. The tail of that mapping
+	 * does not: it names a call that could not be created, while the user was answering an incoming
+	 * one, so the entry says it in words of its own.
 	 *
 	 * @param {string|number} errorCode
 	 * @param {boolean} [isHttps]
 	 */
 	showCallFailureNotification(errorCode, isHttps = true)
 	{
-		const { errorMessage } = this.getCallFailureMessage(errorCode, isHttps);
+		const { errorMessage, isUnknownError } = this.getCallFailureMessage(errorCode, isHttps);
 
-		this.showNotification(errorMessage);
+		this.showNotification(isUnknownError ? this.#getJoinFailureMessage(errorCode) : errorMessage);
+	}
+
+	/**
+	 * What the user reads when the entry failed for a reason the shared mapping has no branch for.
+	 * The code goes along so support has something to go by — unless it is one that says nothing.
+	 *
+	 * @param {string|number} errorCode
+	 * @returns {string}
+	 */
+	#getJoinFailureMessage(errorCode)
+	{
+		return OPAQUE_ERROR_CODES.has(errorCode)
+			? Loc.getMessage('CALL_ERROR_JOIN_FAILED')
+			: Loc.getMessage('CALL_ERROR_JOIN_FAILED_WITH_CODE', { '#ERROR_CODE#': errorCode });
 	}
 
 	/**
@@ -1213,9 +1345,11 @@ export class NotificationService
 	 *
 	 * @param {string|number} errorCode
 	 * @param {boolean} isHttps
+	 * @param {object} [options]
+	 * @param {boolean} [options.mustCreate] - the failed join had to create the room
 	 * @returns {{ errorMessage: string, isUnknownError: boolean }}
 	 */
-	getCallFailureMessage(errorCode, isHttps = true)
+	getCallFailureMessage(errorCode, isHttps = true, { mustCreate = false } = {})
 	{
 		let errorMessage = '';
 		let isUnknownError = false;
@@ -1263,6 +1397,10 @@ export class NotificationService
 				errorMessage = Loc.getMessage('IM_CALL_ERROR_HARDWARE');
 				break;
 
+			case BALANCER_ACCESS_DENIED_CODE:
+				errorMessage = Loc.getMessage('CALL_ERROR_JOIN_ACCESS_DENIED');
+				break;
+
 			default:
 				if (errorCode === StartCallErrorCode.AuthorizeError)
 				{
@@ -1276,7 +1414,7 @@ export class NotificationService
 				{
 					errorMessage = Loc.getMessage('IM_CALL_ERROR_HARDWARE_ACCESS_DENIED');
 				}
-				else if (SERVER_SIDE_ERROR_CODES.has(errorCode))
+				else if (SERVER_SIDE_ERROR_CODES.has(errorCode) || (mustCreate && errorCode === ROOM_NOT_FOUND_CODE))
 				{
 					errorMessage = Loc.getMessage('CALL_ERROR_SERVER_UNAVAILABLE');
 				}
@@ -1639,6 +1777,7 @@ export class NotificationService
 
 		this.closeReconnectingBalloon();
 		this.closeLocalRecordStartFailedBalloon();
+		this.closeCameraNotFoundBalloon();
 		this.closeMicrophoneMutedBySystem();
 		this.closeRemoteVideoMutedBalloon();
 		this.closeMediaDevicesResetStateHint();

@@ -1,4 +1,11 @@
 .bx-im-sticker-item__container {
+	/* the placeholder of a sticker with no picture to be drawn by is centered in the cell */
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+	--ui-icon-set__icon-size: 28px;
+
+	display: flex;
+	align-items: center;
+	justify-content: center;
 	width: 85px;
 	height: 85px;
 	border-radius: 6px;

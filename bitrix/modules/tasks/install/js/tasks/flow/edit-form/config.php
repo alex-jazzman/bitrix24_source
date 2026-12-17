@@ -17,6 +17,7 @@ return [
 		'pull.client',
 		'tasks.interval-selector',
 		'tasks.wizard',
+		'ui.a11y',
 		'ui.buttons',
 		'ui.dialogs.messagebox',
 		'ui.entity-selector',
@@ -25,6 +26,8 @@ return [
 		'ui.hint',
 		'ui.lottie',
 		'ui.sidepanel-content',
+		'ui.system.hint',
+		'ui.system.tooltip',
 	],
 	'settings' => [
 		'currentUser' => \Bitrix\Main\Engine\CurrentUser::get()->getId(),

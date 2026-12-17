@@ -70,6 +70,12 @@ export type MapBlockElementType = {
 	text?: string | null,
 	status?: string | null,
 	footer?: BlockFooterType,
+	action?: MapBlockActionType,
+}
+
+export type MapBlockActionType = {
+	type: 'linkButton',
+	url: string,
 }
 
 export type UnorderedListBlockElementType = {
@@ -84,7 +90,7 @@ export type UnorderedListBlockElementType = {
 	footer?: BlockFooterType,
 }
 export type UnorderedListBlockIconType = { type: UnorderedListIconTypeValue, color?: BlockColorToken, colorGradient?: BlockColorGradient };
-export type UnorderedListIconTypeValue = 'bullet' | 'arrow' | 'search';
+export type UnorderedListIconTypeValue = 'bullet' | 'arrow' | 'search' | 'circle_check';
 
 export type OrderedListBlockElementType = {
 	id: string,
@@ -320,10 +326,12 @@ export type DialogWidgetFooterButtonType = {
 	disabled: boolean,
 	hasLoader: boolean,
 	iconName?: string,
-	/** false asks the application to draw the icon alone; a build that does not know the key ignores it */
-	showTitle?: boolean,
-	/** name of a button drawn without its title; the application starts reading it in a later build */
+	/** name of a button drawn without its title; sent only to a build with the icon-only footer key */
 	accessibilityLabel?: string,
+	/** title a build with the icon-only footer key draws when it does not know the icon */
+	fallbackTitle?: string,
+	/** icon a build with the icon-only footer key draws when it does not know iconName */
+	fallbackIcon?: string,
 }
 
 export type DialogWidgetFooterChipType = {
@@ -333,10 +341,12 @@ export type DialogWidgetFooterChipType = {
 	design: string,
 	mode: string,
 	iconName?: string,
-	/** false asks the application to draw the icon alone; a build that does not know the key ignores it */
-	showTitle?: boolean,
-	/** name of a chip drawn without its title; the application starts reading it in a later build */
+	/** name of a chip drawn without its title; sent only to a build with the icon-only footer key */
 	accessibilityLabel?: string,
+	/** title a build with the icon-only footer key draws when it does not know the icon */
+	fallbackTitle?: string,
+	/** icon a build with the icon-only footer key draws when it does not know iconName */
+	fallbackIcon?: string,
 }
 
 export type BlockColorToken = 'base' | 'primary' | 'secondary' | 'alert' | 'success' | 'tertiary' | 'ai-assistant';

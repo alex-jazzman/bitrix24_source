@@ -8,10 +8,10 @@ return [
 	'js' => [
 		'./dist/lazyload.bundle.js',
 	],
+	'namespace' => 'BX.Vue3.Directives',
 	'rel' => [
 		'main.polyfill.core',
 		'ui.vue3',
-		'main.polyfill.intersectionobserver',
 	],
 	'skip_core' => true,
 ];

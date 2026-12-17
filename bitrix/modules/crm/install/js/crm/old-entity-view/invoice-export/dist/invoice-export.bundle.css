@@ -1,0 +1,39 @@
+.crm-old-invoice-export {
+	box-sizing: border-box;
+	width: 100%;
+	min-width: 0;
+	padding: var(--ui-space-inset-xl);
+	background: var(--ui-color-bg-content-primary);
+	border-radius: var(--ui-border-radius-md);
+}
+
+.crm-old-invoice-export__content {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--ui-space-stack-lg);
+	max-width: 720px;
+	min-width: 0;
+}
+
+.crm-old-invoice-export__title,
+.crm-old-invoice-export__description,
+.crm-old-invoice-export__count,
+.crm-old-invoice-export__no-permission {
+	max-width: 100%;
+	min-width: 0;
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.crm-old-invoice-export__article,
+.crm-old-invoice-export__smart-invoices {
+	color: var(--ui-color-accent-main-link);
+	text-decoration: underline;
+}
+
+@media (max-width: 600px) {
+	.crm-old-invoice-export {
+		padding: var(--ui-space-inset-md);
+	}
+}

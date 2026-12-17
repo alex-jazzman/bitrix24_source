@@ -73,6 +73,26 @@ export const FilePickerAction = Object.freeze({
 	Search: 'disk.api.FilePicker.search',
 	ResolveSelection: 'disk.api.FilePicker.resolveSelection',
 	GetViewerAttributes: 'disk.api.FilePicker.getViewerAttributes',
+	ListSources: 'disk.api.FilePicker.listSources',
+});
+
+// Sidebar groups of listSources, in the server order (SourceCatalogueQuery::GROUPS).
+export const SourceGroupId = Object.freeze({
+	Personal: 'personal',
+	Common: 'common',
+	Groups: 'groups',
+	Collabs: 'collabs',
+});
+
+// The overview shows the first five disks of a group; "More" adds twenty at a time.
+export const SourceListLimit = Object.freeze({
+	Head: 5,
+	Step: 20,
+});
+
+// Server accepts a disk search query of up to 255 Unicode code points after trim.
+export const SourceQueryLength = Object.freeze({
+	Max: 255,
 });
 
 export const CloudAction = Object.freeze({
@@ -131,3 +151,4 @@ export const STAGE_TYPES: readonly string[] = Object.freeze(Object.values(StageT
 export const OBJECT_TYPE_FILTERS: readonly string[] = Object.freeze(Object.values(ObjectTypeFilter));
 export const FILE_TYPE_ALIASES: readonly string[] = Object.freeze(Object.values(FileTypeFilter));
 export const STORAGE_TYPES: readonly string[] = Object.freeze(Object.values(StorageType));
+export const SOURCE_GROUP_IDS: readonly string[] = Object.freeze(Object.values(SourceGroupId));

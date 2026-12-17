@@ -69,9 +69,15 @@ export const ClientInput = {
 			switch (this.code)
 			{
 				case CrmEntity.Contact:
-					return this.$store.getters[`${Model.Clients}/getContacts`].map((it) => clientToItem(it));
+					return this.$store.getters[`${Model.Clients}/getContacts`]
+						.filter((it) => !it.isHidden)
+						.map((it) => clientToItem(it))
+					;
 				case CrmEntity.Company:
-					return this.$store.getters[`${Model.Clients}/getCompanies`].map((it) => clientToItem(it));
+					return this.$store.getters[`${Model.Clients}/getCompanies`]
+						.filter((it) => !it.isHidden)
+						.map((it) => clientToItem(it))
+					;
 				default:
 					return [];
 			}

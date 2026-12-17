@@ -7,6 +7,7 @@ return [
 		'utils/object',
 		'utils/uuid',
 		'im:messenger/const',
+		'im:messenger/model/dialogues',
 		'im:messenger/controller/dialog/lib/app-rating-client',
 		'im:messenger/lib/converter/data/recent',
 		'im:messenger/lib/copilot/file-validator',
@@ -22,6 +23,7 @@ return [
 		'im:messenger/provider/services/sending',
 	],
 	'bundle' => [
+		'./src/copilot-title',
 		'./src/event-handler',
 		'./src/forward-result',
 		'./src/forwarding-message-builder',

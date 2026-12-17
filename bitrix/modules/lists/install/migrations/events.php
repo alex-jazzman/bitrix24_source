@@ -18,6 +18,7 @@ $event
 	->registerCompatible('socialnetwork', 'OnFillSocNetAllowedSubscribeEntityTypes', 'CListsLiveFeed', 'onFillSocNetAllowedSubscribeEntityTypes')
 	->registerCompatible('socialnetwork', 'BeforeIndexSocNet', 'CListsLiveFeed', 'BeforeIndexSocNet')
 	->registerCompatible('socialnetwork', 'OnAfterSonetLogEntryAddComment', 'CListsLiveFeed', 'OnAfterSonetLogEntryAddComment')
+	->registerCompatible('socialnetwork', 'OnBeforeSocNetLogCommentAdd', 'CListsLiveFeed', 'onBeforeSocNetLogCommentAdd')
 	->registerCompatible('socialnetwork', 'OnForumCommentIMNotify', 'CListsLiveFeed', 'OnForumCommentIMNotify')
 	->registerCompatible('socialnetwork', 'OnSendMentionGetEntityFields', 'CListsLiveFeed', 'OnSendMentionGetEntityFields')
 	->registerCompatible('socialnetwork', 'OnSocNetGroupDelete', 'CListsLiveFeed', 'OnSocNetGroupDelete')

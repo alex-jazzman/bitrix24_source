@@ -427,6 +427,16 @@ if ($componentPage !== 'details')
 }
 
 $categoryID = $categoryID ?? null;
+if ($categoryID !== null && (int)$categoryID > 0)
+{
+	\Bitrix\Crm\Category\DealCategoryVisitTracker::recordVisit(
+		(string)$originalComponentPage,
+		$componentPage === 'restrictions',
+		(int)$categoryID,
+		Container::getInstance()->getContext()->getUserId(),
+	);
+}
+
 $router = Container::getInstance()->getRouter();
 if ($componentPage === 'kanban')
 {

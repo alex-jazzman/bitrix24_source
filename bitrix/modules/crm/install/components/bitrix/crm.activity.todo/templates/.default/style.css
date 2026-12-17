@@ -4,7 +4,7 @@
 	display: flex;
 	padding: 10px 0;
 	margin: 0 0 10px 0;
-	border-bottom: 1px solid #dcdee1;
+	border-bottom: 1px solid var(--ui-color-raw-border-dde, #dcdee1);
 }
 
 .crm-activity-todo-item:last-child {
@@ -15,7 +15,7 @@
 
 .crm-activity-todo-item-completed .crm-activity-todo-link .crm-activity-todo-link-txt {
         text-decoration: line-through;
-        color: #cdcdcd;
+        color: var(--ui-color-raw-text-ccc, #cdcdcd);
 }
 
 .crm-activity-todo-item-left {
@@ -74,12 +74,12 @@
 	display: block;
 	font-size: 11px;
 	line-height: 11px;
-	color: #a5a6a8;
+	color: var(--ui-color-raw-text-aaa, #a5a6a8);
 	margin: 0 0 5px 0;
 }
 
 .crm-activity-todo-date-alert {
-	color: #ff6765;
+	color: var(--ui-color-raw-text-f66, #ff6765);
 }
 
 .crm-activity-todo-date-alert:before {
@@ -102,7 +102,7 @@
 }
 .crm-activity-todo-link.--active
 {
-	color: #0b66c3;
+	color: var(--ui-color-raw-text-06c, #0b66c3);
 	cursor: pointer;
 }
 
@@ -122,17 +122,17 @@
 	justify-content: center;
 	padding: 0 7px;
 	border-radius: 30px;
-	background: #f54819;
+	background: var(--ui-color-raw-bg-f41, #f54819);
 	font: 11px/16px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-semi-bold, 600);
-	color: #fff;
+	color: var(--ui-color-raw-text-fff, #fff);
 }
 
 .crm-activity-todo-info {
 	display: block;
 	font-size: 12px;
 	line-height: 17px;
-	color: #848a92;
+	color: var(--ui-color-raw-text-889, #848a92);
 	margin: 0 0 5px 0;
 }
 
@@ -147,7 +147,7 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	font-size: 11px;
-	color: #a5a6a8;
+	color: var(--ui-color-raw-text-aaa, #a5a6a8);
 	text-transform: lowercase;
 	text-decoration: none;
 }

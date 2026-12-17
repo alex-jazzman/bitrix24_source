@@ -43,9 +43,14 @@ export const useRightsStore = defineStore('diskRightsPopup', {
 		{
 			return state.members.filter((member: RightsMember) => !member.isHidden);
 		},
+		// the levels a member can be given: the ones of granted rights only name their rows
+		assignableLevels(state: RightsState): RightsLevel[]
+		{
+			return state.levels.filter((level: RightsLevel) => level.isAssignable);
+		},
 		firstLevelId(state: RightsState): string | null
 		{
-			return state.levels[0]?.id ?? null;
+			return state.levels.find((level: RightsLevel) => level.isAssignable)?.id ?? null;
 		},
 		getLevelTitle(state: RightsState): (taskId: string) => string
 		{

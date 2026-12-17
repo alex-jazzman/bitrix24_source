@@ -648,7 +648,7 @@ foreach($arResult['COMPANY'] as $sKey =>  $arCompany)
 				->withTitle((string)$arCompany['TITLE'])
 				->withDescription((string)$arCompany['COMPANY_TYPE_NAME'])
 				->withTracking(true)
-				->withPhoto((int)$arCompany['~LOGO'])
+				->withPhoto((int)($arCompany['~LOGO'] ?? 0))
 				->withInfoAppendix($clientTabPrimaryLabel)
 				->render()
 			,
@@ -710,8 +710,8 @@ foreach($arResult['COMPANY'] as $sKey =>  $arCompany)
 
 	if ($arResult['ENABLE_OUTMODED_FIELDS'])
 	{
-		$resultItem['columns']['ADDRESS'] = nl2br($arCompany['ADDRESS']);
-		$resultItem['columns']['ADDRESS_LEGAL'] = nl2br($arCompany['ADDRESS_LEGAL']);
+		$resultItem['columns']['ADDRESS'] = nl2br($arCompany['ADDRESS'] ?? '');
+		$resultItem['columns']['ADDRESS_LEGAL'] = nl2br($arCompany['ADDRESS_LEGAL'] ?? '');
 	}
 
 	if (isset($arCompany['ACTIVITY_BLOCK']) && $arCompany['ACTIVITY_BLOCK'] instanceof \Bitrix\Crm\Component\EntityList\NearestActivity\Block)
@@ -922,6 +922,10 @@ if ($isInternal && $enableGroupActions)
 	$actionPanelItems = \Bitrix\Crm\Component\EntityList\Grid\Panel\ActionPanelItems::withoutForAllCheckbox($actionPanelItems);
 }
 
+\Bitrix\Crm\Component\EntityList\SystemFieldFilterHint::show(
+	(bool)($arResult['IS_ANY_SYSTEM_FIELD_CONDITION_DROPPED'] ?? false),
+);
+
 $APPLICATION->IncludeComponent(
 	'bitrix:crm.interface.grid',
 	'titleflex',
@@ -993,6 +997,7 @@ $APPLICATION->IncludeComponent(
 				'taskCreateUrl'=> $arResult['TASK_CREATE_URL'] ?? '',
 				'serviceUrl' => '/bitrix/components/bitrix/crm.company.list/list.ajax.php?siteID='.SITE_ID.'&'.bitrix_sessid_get(),
 				'loaderData' => $arParams['AJAX_LOADER'] ?? null,
+				'reloadOnEntityCreate' => !$isClientTab,
 			],
 			'MESSAGES' => [
 				'deletionDialogTitle' => Loc::getMessage('CRM_COMPANY_DELETE_TITLE'),

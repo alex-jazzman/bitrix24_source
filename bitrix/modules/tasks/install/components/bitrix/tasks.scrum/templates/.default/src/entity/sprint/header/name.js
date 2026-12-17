@@ -239,6 +239,20 @@ export class Name extends EventEmitter
 
 		const isRenamed = (this.sprint.getName() !== input.value);
 
+		if (isRenamed && input.value.trim() === '')
+		{
+			input.value = this.sprint.getName();
+			this.emit('endEdit');
+
+			if (exitKey !== null)
+			{
+				this.focusEditButton(headerNode);
+			}
+
+			MessageBox.alert(Loc.getMessage('TASKS_SCRUM_SPRINT_HEADER_NAME_REQUIRED'));
+			return;
+		}
+
 		if (isRenamed)
 		{
 			this.emit('changeName', input.value);

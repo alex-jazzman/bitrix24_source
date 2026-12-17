@@ -2,7 +2,7 @@ import { type ParseContext } from '../parse/context';
 import { type SourceText } from '../../lib/source/source';
 import { normalizeReference, scanDestination, scanTitle } from '../inline/reference';
 
-type DefinitionLabel = { identifier: string, end: number };
+type DefinitionLabel = { label: string, identifier: string, end: number };
 type DefinitionTitle = { value: string | null, end: number };
 
 export function readDefinitions(source: SourceText, context: ParseContext): number
@@ -33,6 +33,7 @@ export function readDefinitions(source: SourceText, context: ParseContext): numb
 		}
 		const definitionStart = consumed;
 		const definition = context.factory.definition({
+			label: label.label,
 			identifier: label.identifier,
 			destination: destination.value,
 			title: title.value,
@@ -80,9 +81,10 @@ function readLabel(text: string, start: number): DefinitionLabel | null
 	{
 		return null;
 	}
-	const identifier = normalizeReference(text.slice(labelStart, position));
+	const label = text.slice(labelStart, position);
+	const identifier = normalizeReference(label);
 
-	return identifier ? { identifier, end: position + 2 } : null;
+	return identifier ? { label, identifier, end: position + 2 } : null;
 }
 
 function readTitle(text: string, destinationEnd: number): DefinitionTitle | null

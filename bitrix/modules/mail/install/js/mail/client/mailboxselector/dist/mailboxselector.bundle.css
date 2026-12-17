@@ -12,3 +12,15 @@
 	object-fit: cover;
 	width: var(--ui-size-xl);
 }
+
+/* The avatar is an inline image: without a flex row it sits on the text baseline above the name. */
+[data-role="mailbox-current-title"] .mail-btn-dropdown-title {
+	display: flex;
+	align-items: center;
+}
+
+[data-role="mailbox-current-title"] .mail-btn-dropdown-title-mail-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}

@@ -18,6 +18,13 @@
 	const CATEGORY_CONTROL_ID = `id_${CATEGORY_FIELD_NAME}`;
 	const DOCUMENT_SELECTOR_DIALOG_ID = `entityselector_${DOCUMENT_FIELD_NAME}`;
 	const FIELD_CAPTION_SELECTOR = '.node-settings-edit-caption';
+	const FOCUSABLE_SELECTOR = 'select, textarea, button, input:not([type="hidden"]), [tabindex]:not([tabindex="-1"])';
+
+	// Who drew the funnel cell when the form opened: the server (a <select> in the cell) or the fields framework.
+	const CellMode = Object.freeze({
+		Legacy: 'legacy',
+		Framework: 'framework'
+	});
 	/**
 	 * Follows the smart process the dialog picks: the funnels of a process are known to the server alone, so
 	 * the control is redrawn from the answer of the activity. The funnel property stays in the map of the node
@@ -28,18 +35,34 @@
 		#categoryRow = null;
 		#categoryCell = null;
 		#categoryControlMultiple = null;
+		#categoryMode = null;
+		#categoryProperty = null;
+		#categoryOptions = {};
+		#categoryFieldId = null;
+		#fieldManager = null;
+		#categoryFocusObserver = null;
 		#onDocumentSelectHandler = null;
 		#onDocumentDeselectHandler = null;
 		constructor() {
 			this.#onDocumentSelectHandler = this.#onDocumentSelect.bind(this);
 			this.#onDocumentDeselectHandler = this.#onDocumentDeselect.bind(this);
 		}
-		afterFormRender(form) {
+		afterFormRender(form, activityFields = {}) {
 			this.#form = form;
 			this.#categoryRow = form.querySelector(`#row_${CATEGORY_FIELD_NAME}`);
 			this.#categoryCell = this.#categoryRow?.querySelector('.field-row > div') ?? this.#categoryRow?.querySelector('td:last-child');
 			main_core.Event.EventEmitter.subscribe(SELECT_EVENT, this.#onDocumentSelectHandler);
 			main_core.Event.EventEmitter.subscribe(DESELECT_EVENT, this.#onDocumentDeselectHandler);
+			if (this.#categoryCell) {
+				this.#categoryMode = this.#categoryCell.querySelector('select') ? CellMode.Legacy : CellMode.Framework;
+			}
+			if (this.#categoryMode === CellMode.Framework) {
+				this.#categoryProperty = activityFields[CATEGORY_FIELD_NAME]?.property ?? {};
+				this.#categoryOptions = this.#categoryProperty.Options ?? {};
+				this.#markTestNodes();
+				this.#toggleCategoryRow(Object.keys(this.#categoryOptions).length > 0);
+				return;
+			}
 			this.#rememberCategoryControlMode();
 			this.#markTestNodes();
 			this.#nameCategoryControl();
@@ -52,6 +75,13 @@
 			this.#categoryRow = null;
 			this.#categoryCell = null;
 			this.#categoryControlMultiple = null;
+			this.#categoryMode = null;
+			this.#categoryProperty = null;
+			this.#categoryOptions = {};
+			this.#categoryFieldId = null;
+			this.#stopCategoryFocusWait();
+			this.#fieldManager?.destroy();
+			this.#fieldManager = null;
 		}
 		#onDocumentSelect(event) {
 			const {
@@ -99,7 +129,7 @@
 			if (main_core.Type.isStringFilled(this.#getDocumentValue())) {
 				return;
 			}
-			this.#renderCategoryControl({});
+			this.#redrawCategory({});
 		}
 
 		/**
@@ -107,6 +137,10 @@
 		 * with the form while the answer for the new one is on its way.
 		 */
 		#dropSelectedFunnel() {
+			if (this.#categoryMode === CellMode.Framework) {
+				this.#redrawCategory(this.#categoryOptions);
+				return;
+			}
 			const select = this.#getCategorySelect();
 			if (!select) {
 				return;
@@ -127,7 +161,113 @@
 			}
 
 			// An empty answer is an answer: the process has no funnels, so the row goes away with the list.
-			this.#renderCategoryControl(main_core.Type.isPlainObject(data) ? data : {});
+			this.#redrawCategory(main_core.Type.isPlainObject(data) ? data : {});
+		}
+
+		/**
+		 * The field is redrawn by whoever drew it: a cell of the fields framework goes back to the framework.
+		 * Without the framework on the page the server control takes its place, as it did before the framework.
+		 */
+		#redrawCategory(options) {
+			if (this.#categoryMode === CellMode.Framework && this.#getFieldManager()) {
+				this.#renderCategoryField(options);
+				return;
+			}
+			this.#renderCategoryControl(options);
+		}
+		#renderCategoryField(options) {
+			const fieldManager = this.#getFieldManager();
+			this.#categoryOptions = options;
+			// Taken before the release: the manager removes the nodes of a released field. A focus still waiting
+			// for the control of the previous render goes over to this one.
+			const wasFocusWaiting = this.#stopCategoryFocusWait();
+			const wasFocusInCell = this.#isFocusInCategoryCell() || wasFocusWaiting && this.#isFocusLost();
+			if (this.#categoryFieldId) {
+				fieldManager.releaseField(this.#categoryFieldId);
+			}
+			const {
+				fieldId,
+				node
+			} = fieldManager.renderField({
+				property: {
+					...this.#categoryProperty,
+					Options: options
+				},
+				fieldName: CATEGORY_FIELD_NAME,
+				value: null
+			});
+			this.#categoryFieldId = fieldId;
+			main_core.Dom.clean(this.#categoryCell);
+			main_core.Dom.append(node, this.#categoryCell);
+			this.#toggleCategoryRow(Object.keys(options).length > 0);
+			if (wasFocusInCell && Object.keys(options).length > 0) {
+				this.#focusCategoryField();
+			}
+		}
+
+		/**
+		 * The chips of the framework mount their add button once the package of the selector has loaded, after
+		 * the field is handed over, so the focus waits for a control to appear. The wait ends on the next redraw,
+		 * and a focus the user has put somewhere else meanwhile is left there.
+		 */
+		#focusCategoryField() {
+			if (this.#focusFirstCategoryControl()) {
+				return;
+			}
+			this.#categoryFocusObserver = new MutationObserver(() => {
+				if (!this.#isFocusLost() || this.#focusFirstCategoryControl()) {
+					this.#stopCategoryFocusWait();
+				}
+			});
+			this.#categoryFocusObserver.observe(this.#categoryCell, {
+				childList: true,
+				subtree: true
+			});
+		}
+
+		/**
+		 * The chips of the framework hold a hidden search box and chips out of the Tab order, so the first
+		 * control the user can reach with Tab and see is focused.
+		 */
+		#focusFirstCategoryControl() {
+			const isTabbable = control => {
+				return control.tabIndex >= 0 && !control.disabled && control.getClientRects().length > 0;
+			};
+			const control = [...this.#categoryCell.querySelectorAll(FOCUSABLE_SELECTOR)].find(node => isTabbable(node));
+			control?.focus();
+			return Boolean(control);
+		}
+
+		/**
+		 * Tells whether a focus was still waiting for a control of the cell.
+		 */
+		#stopCategoryFocusWait() {
+			if (!this.#categoryFocusObserver) {
+				return false;
+			}
+			this.#categoryFocusObserver.disconnect();
+			this.#categoryFocusObserver = null;
+			return true;
+		}
+
+		// The focus of a removed node goes to the body.
+		#isFocusLost() {
+			return !document.activeElement || document.activeElement === document.body;
+		}
+		#getFieldManager() {
+			if (this.#fieldManager) {
+				return this.#fieldManager;
+			}
+			const FieldManager = main_core.Reflection.getClass('BX.Bizproc.Fields.FieldManager');
+			if (!FieldManager) {
+				return null;
+			}
+			this.#fieldManager = new FieldManager({
+				documentType: WORKFLOW_DOCUMENT_TYPE,
+				renderMode: main_core.Reflection.getClass('BX.Bizproc.Fields.RenderMode')?.NewDesigner ?? 'new-designer',
+				showLabels: false
+			});
+			return this.#fieldManager;
 		}
 		#renderCategoryControl(options) {
 			if (!this.#categoryCell) {
@@ -196,7 +336,10 @@
 		 */
 		#markTestNodes() {
 			main_core.Dom.attr(this.#categoryRow, 'data-testid', CATEGORY_ROW_TEST_ID);
-			main_core.Dom.attr(this.#getCategorySelect(), 'data-testid', CATEGORY_SELECT_TEST_ID);
+			// The framework names its field and marks its anchors itself.
+			if (this.#categoryMode !== CellMode.Framework) {
+				main_core.Dom.attr(this.#getCategorySelect(), 'data-testid', CATEGORY_SELECT_TEST_ID);
+			}
 		}
 		#toggleCategoryRow(isVisible) {
 			if (!this.#categoryRow) {

@@ -5,6 +5,7 @@ import type { BaseTool } from '../tools/base-tool';
 import { InstallMobileTool } from '../tools/install-mobile-tool';
 import { FastMobileAuthTool } from '../tools/fast-mobile-auth-tool';
 import { ApplicationsInstallerTool } from '../tools/applications-installer-tool';
+import { CoworkTool } from '../tools/cowork-tool';
 
 export class ApplicationContent extends Content
 {
@@ -30,6 +31,7 @@ export class ApplicationContent extends Content
 			return [
 				tools.installMobile ? new InstallMobileTool(tools.installMobile) : null,
 				tools.fastMobileAuth ? new FastMobileAuthTool(tools.fastMobileAuth) : null,
+				CoworkTool.isAvailable(tools.cowork) ? new CoworkTool(tools.cowork) : null,
 				tools.applicationsInstaller ? new ApplicationsInstallerTool(tools.applicationsInstaller) : null,
 			].filter(Boolean);
 		});

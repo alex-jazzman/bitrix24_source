@@ -311,7 +311,11 @@ foreach($arResult['ITEMS'] as &$item)
 	{
 		$columnHtml = '';
 		$clientInfo = isset($item['CLIENT_INFO']) ? $item['CLIENT_INFO'] : null;
-		if(is_array($clientInfo))
+		if(is_array($clientInfo) && !empty($clientInfo['IS_HIDDEN']))
+		{
+			$columnHtml = htmlspecialcharsbx($clientInfo['TITLE'] ?? '');
+		}
+		elseif(is_array($clientInfo))
 		{
 			$columnHtml= CCrmViewHelper::PrepareEntityBaloonHtml(
 				array(

@@ -31,6 +31,7 @@ export class Store
 							id,
 							text: ruleText?.text ?? '',
 							fieldCode: ruleText?.fieldCode ?? '',
+							description: ruleText?.description ?? '',
 							isLoading: !ruleText,
 							isMissing: ruleText?.isMissing === true,
 							isFailed: ruleText?.isFailed === true,
@@ -73,6 +74,14 @@ export class Store
 					const rights: TableRights | null = state.hasOwnRights ? null : state.group.rights;
 					state.value = { ...state.value, ...(isInherited ? {} : rights), isInherited };
 					state.hasOwnRights = state.hasOwnRights || !isInherited;
+					state.areRightsMixed = false;
+				},
+				// The roles held different rights: the own rights of all of them start empty, as the window shows them.
+				startOwnRights(state: TableAccessAppState): void
+				{
+					state.value = { ...state.value, view: false, edit: false, export: false, isInherited: false };
+					state.hasOwnRights = true;
+					state.areRightsMixed = false;
 				},
 				setRight(state: TableAccessAppState, { code, isOn }: { code: TableRightCode, isOn: boolean }): void
 				{
@@ -85,10 +94,30 @@ export class Store
 					}));
 					state.value = addRule(state.value, id, missingIds);
 					state.texts.set(id, text);
+					state.keepRoleRules = false;
 				},
 				removeRule(state: TableAccessAppState, id: number): void
 				{
 					state.value = removeRule(state.value, id);
+					state.keepRoleRules = false;
+				},
+				// Kept, the rights of the roles stay as they are: the rights of the window are shown empty.
+				setKeepRoleRights(state: TableAccessAppState, isKept: boolean): void
+				{
+					state.areRightsMixed = isKept;
+					if (isKept)
+					{
+						state.value = { ...state.value, isInherited: false, view: false, edit: false, export: false };
+					}
+				},
+				// Kept, the rules of the roles stay as they are: the rules chosen in the window are dropped.
+				setKeepRoleRules(state: TableAccessAppState, isKept: boolean): void
+				{
+					state.keepRoleRules = isKept;
+					if (isKept)
+					{
+						state.value = { ...state.value, ruleIds: [] };
+					}
 				},
 				// A failed load says nothing new of a rule whose text is known already.
 				mergeTexts(state: TableAccessAppState, texts: Map<number, RuleText>): void

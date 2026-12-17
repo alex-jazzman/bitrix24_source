@@ -1,0 +1,110 @@
+.crm-duplicate-search-group-card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+	padding: var(--ui-space-inset-md);
+	border-radius: var(--ui-border-radius-md);
+	background: var(--ui-color-bg-content-primary);
+	border: 1px solid var(--ui-color-divider-less);
+}
+
+.crm-duplicate-search-group-card__hint {
+	color: var(--ui-color-base-3);
+}
+
+/* Explanatory prose is capped at a readable measure. Across the full card it ran past a hundred
+   characters a line, where comfortable reading is 50-75. */
+.crm-duplicate-search-group-card__hint,
+.crm-duplicate-search-group-card__merge-note,
+.crm-duplicate-search-group-card__merge-hint {
+	max-width: 72ch;
+}
+
+.crm-duplicate-search-group-card__items {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+}
+
+.crm-duplicate-search-group-card__item {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-sm);
+	padding: var(--ui-space-inset-2xs) 0;
+	border-bottom: 1px solid var(--ui-color-divider-less);
+}
+
+.crm-duplicate-search-group-card__item:last-child {
+	border-bottom: none;
+}
+
+.crm-duplicate-search-group-card__item-body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+	flex: 1;
+	min-width: 0;
+}
+
+.crm-duplicate-search-group-card__item-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-sm);
+}
+
+.crm-duplicate-search-group-card__item-title {
+	color: var(--ui-color-accent-main-link);
+	text-decoration: none;
+}
+
+.crm-duplicate-search-group-card__item-title:hover {
+	text-decoration: underline;
+}
+
+.crm-duplicate-search-group-card__item-actions {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	flex-shrink: 0;
+}
+
+.crm-duplicate-search-group-card__matches {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+	gap: var(--ui-space-stack-2xs) var(--ui-space-inline-md);
+}
+
+.crm-duplicate-search-group-card__footer {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+}
+
+/* The counter holds the left edge and the actions travel together to the right. Spreading them
+   with `space-between` left the middle button floating in the optical centre, an equal distance
+   from both neighbours and tied to neither. */
+.crm-duplicate-search-group-card__shown {
+	margin-right: auto;
+	color: var(--ui-color-base-3);
+}
+
+.crm-duplicate-search-group-card__merge-hint {
+	color: var(--ui-color-base-3);
+}
+
+/* A sentence, not a badge word: unbounded it grew to the card's right edge while its left edge
+   stayed on the record's, so one plate answered to two axes at once. The measure keeps it on the
+   record's axis, and the vertical padding keeps the record's rhythm even above and below it. */
+.crm-duplicate-search-group-card__successor {
+	align-self: flex-start;
+	max-width: 62ch;
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
+	border-radius: var(--ui-border-radius-2xs);
+	background: var(--ui-color-accent-soft-blue-2);
+	color: var(--ui-color-accent-soft-element-blue);
+}
+
+.crm-duplicate-search-group-card__merge-note {
+	color: var(--ui-color-base-3);
+}

@@ -1,5 +1,3 @@
-import { Type } from 'main.core';
-
 import {
 	type FormatPolicyDraft,
 	type FormatPolicySnapshot,
@@ -35,23 +33,6 @@ export function mapSnapshotToModel(dto: FormatPolicySnapshotDto): FormatPolicySn
 		blockNoExtension: dto.blockNoExtension === true,
 		savedAt: dto.savedAt,
 	};
-}
-
-// A server that does not say departments are available offers employees alone.
-export function mapDepartmentsAvailableToModel(dto: unknown): boolean
-{
-	return dto === true;
-}
-
-// A server that does not say teams are available offers no teams.
-export function mapTeamsAvailableToModel(dto: unknown): boolean
-{
-	return dto === true;
-}
-
-export function mapRulesLimitToModel(dto: number | undefined): number
-{
-	return Type.isInteger(dto) && dto > 0 ? dto : 0;
 }
 
 export function mapPresetMapToModel(dto: FormatPresetDto[]): FormatPreset[]

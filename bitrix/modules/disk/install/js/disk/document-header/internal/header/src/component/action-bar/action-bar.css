@@ -16,15 +16,6 @@
 	cursor: default;
 }
 
-/* main.loader is centered over the button while its regular content keeps the button's dimensions. */
-.disk-document-header-action-bar > [aria-busy="true"] {
-	position: relative;
-}
-
-.disk-document-header-action-bar > [aria-busy="true"] > :not(.main-ui-loader) {
-	visibility: hidden;
-}
-
 .disk-document-header-action-bar > .ui-btn-round[data-header-action="bitrixGpt"] {
 	--ui-btn-radius: calc(var(--ui-btn-height) / 2);
 }

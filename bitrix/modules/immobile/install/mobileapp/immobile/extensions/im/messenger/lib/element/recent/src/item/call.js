@@ -46,9 +46,15 @@ jn.define('im/messenger/lib/element/recent/item/call', (require, exports, module
 					};
 					break;
 
+				// the employee is in the call, but not from this phone: a status, not a button
+				case 'otherDevice':
 				default:
 					itemConfig = {
-						text: Loc.getMessage('IMMOBILE_ELEMENT_RECENT_CALL_STATUS_REMOTE'),
+						text: Loc.getMessage(
+							callStatus === 'otherDevice'
+								? 'IMMOBILE_ELEMENT_RECENT_CALL_STATUS_IN_CALL'
+								: 'IMMOBILE_ELEMENT_RECENT_CALL_STATUS_REMOTE',
+						),
 						color: Theme.colors.accentMainPrimaryalt,
 						border: {
 							color: Theme.colors.accentMainPrimaryalt,

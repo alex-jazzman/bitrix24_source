@@ -14,7 +14,6 @@ jn.define('layout/ui/fields/user', (require, exports, module) => {
 	const { Icon } = require('assets/icons');
 	const { dispatch } = require('statemanager/redux/store');
 	const { usersUpsertedFromEntitySelector } = require('statemanager/redux/slices/users');
-	const { UserProfile } = require('user-profile');
 	const { requireLazy } = require('require-lazy');
 	const { Typography } = require('tokens');
 
@@ -42,6 +41,31 @@ jn.define('layout/ui/fields/user', (require, exports, module) => {
 			}
 
 			this.state.showAll = false;
+			this.pendingProfileOpen = null;
+			this.isUnmounted = false;
+		}
+
+		componentDidMount()
+		{
+			this.isUnmounted = false;
+			super.componentDidMount();
+		}
+
+		componentWillReceiveProps(newProps)
+		{
+			super.componentWillReceiveProps(newProps);
+
+			const nextPageManager = newProps?.config?.parentWidget || PageManager;
+			if (this.pendingProfileOpen && this.pendingProfileOpen.parentWidget !== nextPageManager)
+			{
+				this.cancelPendingProfileOpen();
+			}
+		}
+
+		componentWillUnmount()
+		{
+			this.isUnmounted = true;
+			this.cancelPendingProfileOpen();
 		}
 
 		canOpenUserList()
@@ -267,11 +291,91 @@ jn.define('layout/ui/fields/user', (require, exports, module) => {
 
 		openEntity(userId)
 		{
-			void UserProfile.open({
-				ownerId: userId,
+			if (this.pendingProfileOpen)
+			{
+				return;
+			}
+
+			const configuredParentWidget = this.getParentWidget();
+			const request = {
+				userId,
 				parentWidget: this.getPageManager(),
-				analyticsSection: 'ui_field_user',
-			});
+				observesParentRemoval: configuredParentWidget !== null && configuredParentWidget !== undefined,
+			};
+			request.onParentWidgetRemoved = () => this.cancelPendingProfileOpen(request);
+			this.pendingProfileOpen = request;
+
+			if (request.observesParentRemoval)
+			{
+				request.parentWidget?.on?.('onViewRemoved', request.onParentWidgetRemoved);
+			}
+
+			void this.openProfile(request);
+		}
+
+		async openProfile(request)
+		{
+			try
+			{
+				const profileModule = await requireLazy('user-profile');
+				if (!this.isProfileOpenRequestActive(request) || !profileModule)
+				{
+					return;
+				}
+
+				const { UserProfile } = profileModule;
+				if (typeof UserProfile?.open !== 'function')
+				{
+					this.logger.error('UserField.openEntity: UserProfile.open is not available.');
+
+					return;
+				}
+
+				await UserProfile.open({
+					ownerId: request.userId,
+					parentWidget: request.parentWidget,
+					analyticsSection: 'ui_field_user',
+				});
+			}
+			catch (error)
+			{
+				this.logger.error('UserField.openEntity:', error);
+			}
+			finally
+			{
+				this.finishProfileOpen(request);
+			}
+		}
+
+		isProfileOpenRequestActive(request)
+		{
+			return (
+				this.pendingProfileOpen === request
+				&& !this.isUnmounted
+				&& this.getPageManager() === request.parentWidget
+			);
+		}
+
+		cancelPendingProfileOpen(request = this.pendingProfileOpen)
+		{
+			if (!request)
+			{
+				return;
+			}
+
+			this.finishProfileOpen(request);
+		}
+
+		finishProfileOpen(request)
+		{
+			if (request.observesParentRemoval)
+			{
+				request.parentWidget?.off?.('onViewRemoved', request.onParentWidgetRemoved);
+			}
+			if (this.pendingProfileOpen === request)
+			{
+				this.pendingProfileOpen = null;
+			}
 		}
 
 		openUserList()

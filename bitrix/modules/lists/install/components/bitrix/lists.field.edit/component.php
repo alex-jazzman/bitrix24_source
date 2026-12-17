@@ -246,9 +246,13 @@ if($_SERVER["REQUEST_METHOD"] == "POST" && check_bitrix_sessid())
 			[$baseType, $userType] = explode(':', $arField['TYPE']);
 			$simpleField = empty($userType);
 		}
-		if ($simpleField)
+		if ($simpleField && $arField['TYPE'] !== 'PREVIEW_PICTURE')
 		{
-			if (isset($arField['DEFAULT_VALUE']) && !is_scalar($arField['DEFAULT_VALUE']))
+			if (
+				isset($arField['DEFAULT_VALUE'])
+				&& !is_scalar($arField['DEFAULT_VALUE'])
+				&& !($arField['TYPE'] === 'DETAIL_PICTURE' && is_array($arField['DEFAULT_VALUE']))
+			)
 			{
 				$arField['DEFAULT_VALUE'] = '';
 			}

@@ -8,6 +8,50 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 	const TYPES_DEFAULT_QUOTE_ACTIONS = {
 		MESSAGE: 'TYPE_DEFAULT_QUOTE_ACTION_MESSAGE'
 	};
+	const isRangeOnlyInsideAnchor = (range, nodeAnchor) => {
+		const nodeParent = range.commonAncestorContainer;
+		if (!nodeParent) {
+			return false;
+		}
+		let isOnlyInside = true;
+		for (const child of nodeParent.childNodes) {
+			const isSelf = child === nodeAnchor || child.contains(nodeAnchor) || nodeAnchor.contains(child);
+			if (!isSelf && range.intersectsNode(child)) {
+				isOnlyInside = false;
+			}
+		}
+		return isOnlyInside;
+	};
+	const getRangeWithinAnchor = (range, nodeAnchor, isSelectionBackward, isSelectionStartInsideAnchor, isSelectionFinishInsideAnchor) => {
+		if (isSelectionStartInsideAnchor) {
+			if (isSelectionBackward) {
+				const endNode = range.endContainer;
+				const endOffset = range.endOffset;
+				range.selectNode(nodeAnchor);
+				range.setEnd(endNode, endOffset);
+			} else {
+				const startNode = range.startContainer;
+				const startOffset = range.startOffset;
+				range.selectNode(nodeAnchor);
+				range.setStart(startNode, startOffset);
+			}
+		} else if (isSelectionFinishInsideAnchor) {
+			if (isSelectionBackward) {
+				const startNode = range.startContainer;
+				const startOffset = range.startOffset;
+				range.selectNode(nodeAnchor);
+				range.setStart(startNode, startOffset);
+			} else {
+				const endNode = range.endContainer;
+				const endOffset = range.endOffset;
+				range.selectNode(nodeAnchor);
+				range.setEnd(endNode, endOffset);
+			}
+		} else {
+			range.selectNode(nodeAnchor);
+		}
+		return range;
+	};
 	const getDataSelection = props => {
 		const {
 			nodeAnchor,
@@ -21,54 +65,11 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		let range = sel.getRangeAt(0).cloneRange();
 		const direction = sel.direction;
 		const isSelectionBackward = direction === 'backward';
-		let isSelectionResultOnlyInside = true;
-		const nodeParent = range.commonAncestorContainer;
-		if (nodeParent) {
-			const childrenOfSameParent = nodeParent.childNodes;
-			for (let i = 0; i < childrenOfSameParent.length; i++) {
-				const child = childrenOfSameParent[i];
-				const isSelf = child === nodeAnchor || child.contains(nodeAnchor) || nodeAnchor.contains(child);
-				if (!isSelf) {
-					const isIntersectingSibling = range.intersectsNode(child);
-					if (isIntersectingSibling) {
-						isSelectionResultOnlyInside = false;
-					}
-				}
-			}
-		} else {
-			isSelectionResultOnlyInside = false;
-		}
+		const isSelectionResultOnlyInside = isRangeOnlyInsideAnchor(range, nodeAnchor);
 		const isSelectionStartInsideAnchor = nodeAnchor.contains(eventStart.target);
 		const isSelectionFinishInsideAnchor = nodeAnchor.contains(eventFinish.target);
 		if (!(isSelectionStartInsideAnchor && isSelectionFinishInsideAnchor) && !isSelectionResultOnlyInside) {
-			const rangeFresh = sel.getRangeAt(0).cloneRange();
-			if (isSelectionStartInsideAnchor) {
-				if (isSelectionBackward) {
-					const endNode = rangeFresh.endContainer;
-					const endOffset = rangeFresh.endOffset;
-					rangeFresh.selectNode(nodeAnchor);
-					rangeFresh.setEnd(endNode, endOffset);
-				} else {
-					const startNode = rangeFresh.startContainer;
-					const startOffset = rangeFresh.startOffset;
-					rangeFresh.selectNode(nodeAnchor);
-					rangeFresh.setStart(startNode, startOffset);
-				}
-			} else if (isSelectionFinishInsideAnchor) {
-				if (isSelectionBackward) {
-					const startNode = rangeFresh.startContainer;
-					const startOffset = rangeFresh.startOffset;
-					rangeFresh.selectNode(nodeAnchor);
-					rangeFresh.setStart(startNode, startOffset);
-				} else {
-					const endNode = rangeFresh.endContainer;
-					const endOffset = rangeFresh.endOffset;
-					rangeFresh.selectNode(nodeAnchor);
-					rangeFresh.setEnd(endNode, endOffset);
-				}
-			} else {
-				rangeFresh.selectNode(nodeAnchor);
-			}
+			const rangeFresh = getRangeWithinAnchor(sel.getRangeAt(0).cloneRange(), nodeAnchor, isSelectionBackward, isSelectionStartInsideAnchor, isSelectionFinishInsideAnchor);
 			sel.removeAllRanges();
 			sel.addRange(rangeFresh);
 			const rangeCut = sel.getRangeAt(0).cloneRange();
@@ -98,11 +99,10 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			pageX,
 			pageY
 		};
-		const dataSelection = {
+		return {
 			coordsSelection,
 			quote
 		};
-		return dataSelection;
 	};
 
 	// @vue/component
@@ -111,6 +111,11 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		components: {
 			BIcon: ui_iconSet_api_vue.BIcon,
 			TasksPopup: tasks_v2_component_tasksPopup.TasksPopup
+		},
+		provide() {
+			return {
+				popupTeleportTarget: this.elementAnchor.closest('.b24-bottom-sheet') ? null : this.elementAnchor.closest('.tasks-full-card-main')
+			};
 		},
 		props: {
 			isQuoteTrimmed: {
@@ -168,9 +173,10 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				const offsetForTail = 5;
 				const offsetHorizontal = Number(this.coordsEvent.pageX) - rectAnchorLeft;
 				const offsetVertical = Number(this.coordsEvent.pageY - rectAnchorTop) * -1 + offsetForTail;
-				const optionsPopupNew = {
+				return {
 					isWithBG: true,
 					isWithPointer: true,
+					isTeleportedToContainer: true,
 					id: 'popup-button-quote-task',
 					className: 'tasks-popup-button-quote',
 					positioning: {
@@ -183,19 +189,16 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 						isFlippingBlockedVertical: true
 					}
 				};
-				return optionsPopupNew;
 			},
 			actionsMerged() {
 				const actionsRaw = this.actions;
-				const actionsNew = actionsRaw.map(actionRaw => {
+				return actionsRaw.map(actionRaw => {
 					const actionDefaultSame = this.actionsDefault.find(actionDefault => actionDefault.type === actionRaw.type);
-					const actionMerged = {
+					return {
 						...actionDefaultSame,
 						...actionRaw
 					};
-					return actionMerged;
 				});
-				return actionsNew;
 			}
 		},
 		mounted() {
@@ -302,10 +305,14 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				main_core.Event.unbind(document, 'mouseup', this.handleSelectionFinish);
 			},
 			addHandlerSelectionStart() {
-				this.elementAnchor && main_core.Event.bind(document, 'selectstart', this.handleSelectionStart);
+				if (this.elementAnchor) {
+					main_core.Event.bind(document, 'selectstart', this.handleSelectionStart);
+				}
 			},
 			removeHandlerSelectionStart() {
-				this.elementAnchor && main_core.Event.unbind(document, 'selectstart', this.handleSelectionStart);
+				if (this.elementAnchor) {
+					main_core.Event.unbind(document, 'selectstart', this.handleSelectionStart);
+				}
 			}
 		},
 		template: `

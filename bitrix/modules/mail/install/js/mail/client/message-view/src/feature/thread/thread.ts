@@ -372,7 +372,9 @@ export class Thread
 		return {
 			code,
 			hasMore: bootstrap.hasMore,
-			loadedCount: bootstrap.loadedCount,
+			// the page writes its bootstrap with CUtil::PhpToJSObject, which turns numbers into strings: the next page
+			// is asked from this count, and a string would be glued to the size of a page instead of summed up
+			loadedCount: Number(bootstrap.loadedCount) || 0,
 			status: 'idle',
 			error: null,
 			canRetry: false,

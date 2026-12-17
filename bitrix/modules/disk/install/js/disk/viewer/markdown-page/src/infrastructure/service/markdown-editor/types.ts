@@ -20,6 +20,9 @@ export type ServiceResult<T> = {
 
 export const NetworkErrorCode = 'network';
 
+// the file got a revision of another source: the user has to reload the page to go on
+export const ContentChangedErrorCode = 'content_changed';
+
 /** API-PREVIEW: the codes the server refuses a render of the preview with. */
 export const PreviewErrorCode = Object.freeze({
 	accessDenied: 'access_denied',

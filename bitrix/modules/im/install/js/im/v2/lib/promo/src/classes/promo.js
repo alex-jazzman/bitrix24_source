@@ -1,13 +1,13 @@
-import { type PromoId } from 'im.v2.const';
+import { type PromoIdType } from 'im.v2.const';
 
 import { type PromoParams, type RawPromoData } from 'im.v2.provider.pull';
 
 export class Promo
 {
-	id: $Values<typeof PromoId>;
+	id: PromoIdType;
 	params: PromoParams;
 
-	constructor(id: $Values<typeof PromoId>, params: PromoParams)
+	constructor(id: PromoIdType, params: PromoParams)
 	{
 		this.id = id;
 		this.params = params;
@@ -18,14 +18,25 @@ export class Promo
 		return new Promo(data.id, data.params);
 	}
 
-	isEmptyParams(): boolean
-	{
-		return Object.keys(this.params).length === 0;
-	}
-
+	// a promo without params matches the promo of every chat
 	isEqual(promo: Promo): boolean
 	{
-		return (this.id === promo.id) && this.#isParamsEqual(promo.params);
+		if (this.id !== promo.id)
+		{
+			return false;
+		}
+
+		if (this.#isEmptyParams())
+		{
+			return true;
+		}
+
+		return this.#isParamsEqual(promo.params);
+	}
+
+	#isEmptyParams(): boolean
+	{
+		return Object.keys(this.params).length === 0;
 	}
 
 	#isParamsEqual(params: PromoParams): boolean

@@ -1,105 +1,8 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Disk = this.BX.Disk || {};
-(function (exports, main_core, ui_analytics, ui_feedback_form, ui_infoHelper, disk_onlyofficeSessionRestrictions, disk_popupLimits, disk_promoBoost, im_public) {
+(function (exports, main_core, ui_analytics, ui_feedback_form, ui_infoHelper, disk_onlyofficeSessionRestrictions, disk_popupLimits) {
 	'use strict';
-
-	class ChatWithManager {
-		increaseLimitRequest;
-		isCreate;
-		constructor(isCreate, increaseLimitRequest) {
-			this.isCreate = isCreate;
-			this.increaseLimitRequest = increaseLimitRequest;
-		}
-		canOpen() {
-			return this.increaseLimitRequest !== null && this.increaseLimitRequest.chatId > 0;
-		}
-		getOpenHandler() {
-			if (this.increaseLimitRequest === null) {
-				throw new Error('No increase limit request');
-			}
-			return async () => {
-				const dialogId = this.increaseLimitRequest?.dialogId;
-				if (main_core.Type.isStringFilled(dialogId)) {
-					if (this.isCreate) {
-						await this.openInCurrentTab(dialogId);
-					} else {
-						await this.openInNewTab(dialogId);
-					}
-				}
-				return {};
-			};
-		}
-		async openInCurrentTab(dialogId) {
-			await im_public.Messenger.openChat(dialogId);
-			if (im_public.Messenger.isChatOpened(dialogId)) {
-				const chatId = this.increaseLimitRequest?.chatId;
-				if (main_core.Type.isNumber(chatId)) {
-					await this.prefillMessage(im_public.Messenger, chatId);
-				}
-			}
-		}
-		async openInNewTab(dialogId) {
-			const chatWindow = window.open(`/online/?IM_DIALOG=${dialogId}`, '_blank');
-			if (!chatWindow) {
-				console.error('Unable to open tab. The browser may have blocked the popup.');
-				return;
-			}
-			try {
-				const result = await this.waitForResult(this.createNewTabChatResolver(chatWindow, dialogId));
-				const {
-					messenger,
-					chatId
-				} = result;
-				await this.prefillMessage(messenger, chatId);
-				chatWindow.focus();
-			} catch (error) {
-				console.error('Failed to insert text into chat:', error);
-			}
-		}
-		async waitForResult(check, {
-			attempts = 120,
-			delay = 100
-		} = {}) {
-			for (let i = 0; i < attempts; i++) {
-				const result = check();
-				if (result) {
-					return result;
-				}
-				await new Promise(resolve => {
-					setTimeout(resolve, delay);
-				});
-			}
-			throw new Error('Timeout!');
-		}
-		createNewTabChatResolver(chatWindow, dialogId) {
-			return () => {
-				const BX = chatWindow.BX;
-				const messenger = BX?.Messenger?.Public;
-				const core = BX?.Messenger?.v2?.Application?.Core;
-				const store = core?.getStore?.();
-				const chat = store?.getters?.['chats/get']?.(dialogId);
-				if (messenger && chat?.chatId) {
-					return {
-						messenger,
-						chatId: chat.chatId
-					};
-				}
-				return null;
-			};
-		}
-		async prefillMessage(messenger, chatId) {
-			const text = await messenger.textarea.getText(chatId);
-			if (!main_core.Type.isStringFilled(text)) {
-				const replacements = {
-					'[buy_link]': `[URL=${this.increaseLimitRequest?.buyLink}]`,
-					'[/buy_link]': '[/URL]'
-				};
-				const insertText = (this.isCreate ? main_core.Loc.getMessage('DISK_OPA_CREATE_MANAGER_TEXT', replacements) : main_core.Loc.getMessage('DISK_OPA_EDIT_MANAGER_TEXT', replacements)) || '';
-				messenger.textarea.insertText(chatId, insertText);
-			}
-		}
-	}
 
 	class OnlyOfficePromoActions {
 		action = null;
@@ -142,9 +45,6 @@ this.BX.Disk = this.BX.Disk || {};
 				case 'formWithPopup':
 					this.#showPopupWithForm(target);
 					break;
-				case 'boost':
-					this.#showBoostPromo(target, needOverlay);
-					break;
 				case 'link':
 					this.#showPopupWithLink(target);
 					break;
@@ -160,7 +60,7 @@ this.BX.Disk = this.BX.Disk || {};
 			main_core.ajax.runAction('disk.api.limitEncounter.documentEditSession', {});
 		}
 		#isActionDefined() {
-			return this.action !== null;
+			return this.action !== null && this.action.type !== 'boost';
 		}
 		#showPopupWithSlider(target) {
 			if (!target) {
@@ -175,7 +75,6 @@ this.BX.Disk = this.BX.Disk || {};
 			});
 		}
 		#getPopupLimitsWithSlider() {
-			const chatWithManager = new ChatWithManager(this.isCreate, this.action?.params?.increaseLimitRequest || null);
 			const popup = new disk_popupLimits.PopupLimits({
 				isCloud: this.isCloud,
 				popupId: String(Math.random()),
@@ -193,10 +92,7 @@ this.BX.Disk = this.BX.Disk || {};
 						});
 					}
 					return {};
-				},
-				...(chatWithManager.canOpen() ? {
-					increaseLimitRequestButtonCallback: chatWithManager.getOpenHandler()
-				} : {})
+				}
 			});
 			return popup;
 		}
@@ -250,17 +146,6 @@ this.BX.Disk = this.BX.Disk || {};
 				...this.analytics
 			});
 		}
-		#showBoostPromo(target, needOverlay) {
-			if (target) {
-				const widget = disk_promoBoost.Factory.getSessionBoostWidget().bindTo(target);
-				if (needOverlay) {
-					widget.setOverlay();
-				}
-				widget.show();
-			} else {
-				console.error('OnlyofficePromoActions: target is not defined for boost promo action');
-			}
-		}
 		#showPopupWithLink(target) {
 			const url = this.action?.params?.url ?? null;
 			if (!main_core.Type.isStringFilled(url)) {
@@ -303,5 +188,5 @@ this.BX.Disk = this.BX.Disk || {};
 
 	exports.OnlyOfficePromoActions = OnlyOfficePromoActions;
 
-})(this.BX.Disk.OnlyOfficePromoActions = this.BX.Disk.OnlyOfficePromoActions || {}, BX, BX.UI.Analytics, BX.UI.Feedback, BX.UI, BX.Disk.OnlyOfficeSessionRestrictions, BX.Disk, BX.Disk.PromoBoost, BX.Messenger.v2.Lib);
+})(this.BX.Disk.OnlyOfficePromoActions = this.BX.Disk.OnlyOfficePromoActions || {}, BX, BX.UI.Analytics, BX.UI.Feedback, BX.UI, BX.Disk.OnlyOfficeSessionRestrictions, BX.Disk);
 //# sourceMappingURL=onlyoffice-promo-actions.bundle.js.map

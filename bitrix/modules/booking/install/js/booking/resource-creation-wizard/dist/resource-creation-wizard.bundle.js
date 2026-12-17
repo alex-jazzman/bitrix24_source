@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, ui_vue3, booking_core, booking_const, booking_component_mixin_locMixin, booking_model_resourceCreationWizard, booking_lib_sidePanelInstance, ui_vue3_vuex, booking_provider_service_resourceCreationWizardService, main_loader, booking_component_button, ui_notificationManager, crm_messagesender, booking_provider_service_resourcesService, booking_provider_service_resourcesTypeService, booking_lib_analytics, booking_component_helpDeskLoc, ui_iconSet_api_vue, ui_iconSet_actions, ui_forms, ui_iconSet_main, ui_layoutForm, booking_lib_duration, ui_iconSet_api_core, ui_uploader_core, ui_vue3_components_richLoc, ui_notification, booking_component_uiErrorMessage, ui_entitySelector, booking_component_switcher, booking_component_reminder, booking_lib_limit, booking_provider_service_catalogServiceSkuService, ui_buttons, ui_vue3_directives_hint, booking_lib_timezone, main_date, main_popup, booking_component_popup, booking_lib_ahaMoments, ui_vue3_components_menu, ui_iconSet_outline, ui_iconSet_crm, ui_hint, booking_component_cyclePopup, booking_component_uiAlerts, booking_component_uiResourceWizardItem, ui_vue3_components_button, booking_provider_service_aiAgentLauncherService) {
+(function (exports, main_core, ui_vue3, booking_core, booking_const, booking_component_mixin_locMixin, booking_model_resourceCreationWizard, booking_lib_sidePanelInstance, ui_vue3_vuex, booking_feature_resourceCreationWizard, main_loader, booking_component_button, ui_notificationManager, crm_messagesender, booking_feature_resources, booking_feature_resourceType, booking_lib_analytics, booking_component_helpDeskLoc, ui_iconSet_api_vue, ui_iconSet_actions, ui_forms, ui_iconSet_main, ui_layoutForm, booking_lib_duration, ui_iconSet_api_core, ui_uploader_core, ui_vue3_components_richLoc, ui_notification, booking_component_uiErrorMessage, ui_entitySelector, booking_lib_removeResourceType, ui_iconSet_crm, booking_component_switcher, booking_feature_dealCategory, booking_component_reminder, booking_lib_limit, booking_feature_catalogServiceSku, ui_buttons, ui_vue3_directives_hint, booking_lib_timezone, main_date, main_popup, booking_component_popup, booking_lib_ahaMoments, ui_vue3_components_menu, ui_iconSet_outline, ui_hint, booking_component_cyclePopup, booking_component_uiAlerts, booking_component_uiResourceWizardItem, ui_vue3_components_button, booking_feature_aiAgentLauncher) {
 	'use strict';
 
 	const UiLoader = {
@@ -63,12 +63,19 @@ this.BX = this.BX || {};
 	const ResourceCreationWizardHeader = {
 		name: 'ResourceCreationWizardHeader',
 		computed: {
+			...ui_vue3_vuex.mapGetters('resource-creation-wizard', ['isCopyMode']),
 			title() {
+				if (this.isCopyMode) {
+					return this.loc('BRCW_TITLE_COPY');
+				}
 				return this.$store.state['resource-creation-wizard'].resourceName;
 			}
 		},
 		template: `
-		<span class="resource-creation-wizard__header-title">
+		<span
+			class="resource-creation-wizard__header-title"
+			data-testid="booking-resource-wizard-header-title"
+		>
 			{{ title }}
 		</span>
 	`
@@ -205,7 +212,10 @@ this.BX = this.BX || {};
 		}
 	}
 
+	// main.core answers so for a request that never reached the server, and its message is not localized
+	const NETWORK_ERROR_CODE = 'NETWORK_ERROR';
 	class ResourceNotificationStep extends Step {
+		#createdResourceId = null;
 		constructor() {
 			super();
 			this.step = 3;
@@ -216,36 +226,55 @@ this.BX = this.BX || {};
 		get #entityCalendar() {
 			return this.store.getters[`${booking_const.Model.ResourceCreationWizard}/entityCalendar`];
 		}
+		get #isEditMode() {
+			return this.store.getters[`${booking_const.Model.ResourceCreationWizard}/isEditMode`];
+		}
+		get #isCopyMode() {
+			return this.store.getters[`${booking_const.Model.ResourceCreationWizard}/isCopyMode`];
+		}
+		get #sourceResourceId() {
+			return this.store.getters[`${booking_const.Model.ResourceCreationWizard}/sourceResourceId`];
+		}
 		get labelNext() {
-			return main_core.Type.isNull(this.#resource.id ?? null) ? main_core.Loc.getMessage('BRCW_BUTTON_CREATE_RESOURCE') : main_core.Loc.getMessage('BRCW_BUTTON_UPDATE_RESOURCE');
+			return this.#isEditMode ? main_core.Loc.getMessage('BRCW_BUTTON_UPDATE_RESOURCE') : main_core.Loc.getMessage('BRCW_BUTTON_CREATE_RESOURCE');
 		}
 		get #resourceAvatarFile() {
 			return this.store.getters[`${booking_const.Model.ResourceCreationWizard}/getResourceAvatarFile`];
 		}
 		async next() {
 			this.store.commit(`${booking_const.Model.ResourceCreationWizard}/setSaving`, true);
+			let isSaved = false;
+			try {
+				isSaved = await this.#save();
+			} catch (error) {
+				console.error('ResourceNotificationStep: save error', error);
+			}
+			if (isSaved) {
+				main_core.Event.EventEmitter.emit(booking_const.EventName.CloseWizard, {
+					createdResourceId: this.#createdResourceId
+				});
+			} else {
+				this.store.commit(`${booking_const.Model.ResourceCreationWizard}/setSaving`, false);
+			}
+		}
+		async #save() {
 			booking_lib_analytics.RcwAnalytics.sendAddResourceFinish();
 			const isApproved = await this.#isBitrix24Approved();
 			if (!isApproved) {
-				this.store.commit(`${booking_const.Model.ResourceCreationWizard}/setSaving`, false);
-				return;
-			}
-			if (this.store.getters[`${booking_const.Model.ResourceCreationWizard}/isGlobalSchedule`]) {
-				await this.store.dispatch(`${booking_const.Model.ResourceCreationWizard}/updateResource`, {
-					slotRanges: this.#prepareCompanySlotRanges(this.#resource)
-				});
+				return false;
 			}
 			this.#checkEntityCalendar();
 			const isSuccess = await this.#upsertResource(this.#resource);
 			if (!isSuccess) {
-				this.store.commit(`${booking_const.Model.ResourceCreationWizard}/setSaving`, false);
-				return;
+				return false;
 			}
-			await booking_provider_service_resourcesTypeService.resourceTypeService.update({
-				id: this.#resource.typeId,
-				...this.#prepareResourceTypeNotifications(this.#resource)
-			});
-			main_core.Event.EventEmitter.emit(booking_const.EventName.CloseWizard);
+			if (this.#shouldSyncResourceTypeNotifications()) {
+				await booking_feature_resourceType.resourceTypeFeature.update({
+					id: this.#resource.typeId,
+					...this.#prepareResourceTypeNotifications(this.#resource)
+				});
+			}
+			return true;
 		}
 		#isBitrix24Approved() {
 			if (this.#resource.senderCode !== booking_const.Communication.Bitrix24) {
@@ -265,50 +294,78 @@ this.BX = this.BX || {};
 			}
 			return bitrix24Sender.canUse;
 		}
-		#prepareCompanySlotRanges(resource) {
-			const slotSize = resource.slotRanges[0]?.slotSize ?? 60;
-			const scheduleSlots = this.store.getters[`${booking_const.Model.ResourceCreationWizard}/getCompanyScheduleSlots`];
-			const timezone = this.store.getters[`${booking_const.Model.Interface}/timezone`];
-			return scheduleSlots.map(slotRange => ({
-				...slotRange,
-				slotSize,
-				timezone
-			}));
+		get #notificationTypes() {
+			return Object.values(this.store.getters[`${booking_const.Model.Dictionary}/getNotifications`]).map(({
+				value
+			}) => value).filter(type => main_core.Type.isArray(booking_const.NotificationFieldsMap.Settings[type]));
+		}
+		#isCheckedForAll(type) {
+			return this.store.getters[`${booking_const.Model.ResourceCreationWizard}/isCheckedForAll`](type);
+		}
+		#shouldSyncResourceTypeNotifications() {
+			return !this.#isCopyMode || this.#notificationTypes.some(type => this.#isCheckedForAll(type));
 		}
 		#prepareResourceTypeNotifications(resource) {
 			const resourceType = this.store.getters[`${booking_const.Model.ResourceTypes}/getById`](resource.typeId);
-			const reduceResult = Object.values(this.store.getters[`${booking_const.Model.Dictionary}/getNotifications`]).map(({
-				value
-			}) => value).reduce((acc, type) => {
-				const notificationOnField = booking_const.NotificationFieldsMap.NotificationOn[type];
-				const templateTypeField = booking_const.NotificationFieldsMap.TemplateType[type];
-				const settingsFields = booking_const.NotificationFieldsMap.Settings[type];
-				const isCheckedForAll = this.store.getters[`${booking_const.Model.ResourceCreationWizard}/isCheckedForAll`](type);
-				return {
-					...acc,
-					[notificationOnField]: isCheckedForAll ? resource[notificationOnField] : resourceType[notificationOnField],
-					[templateTypeField]: isCheckedForAll ? resource[templateTypeField] : resourceType[templateTypeField],
-					...settingsFields.reduce((fields, field) => ({
-						...fields,
-						[field]: isCheckedForAll ? resource[field] : resourceType[field]
-					}), {})
-				};
+			const notifications = this.#notificationTypes.reduce((acc, type) => {
+				const isCheckedForAll = this.#isCheckedForAll(type);
+				return [booking_const.NotificationFieldsMap.NotificationOn[type], booking_const.NotificationFieldsMap.TemplateType[type], ...booking_const.NotificationFieldsMap.Settings[type]].filter(field => main_core.Type.isStringFilled(field)).reduce((fields, field) => ({
+					...fields,
+					[field]: isCheckedForAll ? resource[field] : resourceType[field]
+				}), acc);
 			}, {});
+			if (this.#isCopyMode) {
+				return notifications;
+			}
 			return {
-				...reduceResult,
+				...notifications,
 				senderCode: resource.senderCode
 			};
 		}
 		async #upsertResource(resource) {
-			const isUpdate = Boolean(resource.id);
+			const isUpdate = this.#isEditMode;
 			const resourceToProcess = this.#prepareResourceToProcess(resource);
-			const result = await (isUpdate ? booking_provider_service_resourcesService.resourceService.update(resourceToProcess) : booking_provider_service_resourcesService.resourceService.add(resourceToProcess));
-			let text = main_core.Loc.getMessage(isUpdate ? 'BRCW_UPDATE_SUCCESS_MESSAGE' : 'BRCW_CREATE_SUCCESS_MESSAGE');
-			if (main_core.Type.isArrayFilled(result.errors)) {
-				text = result.errors[0].message;
-			}
+			const result = await (isUpdate ? booking_feature_resources.resourceFeature.update(resourceToProcess) : booking_feature_resources.resourceFeature.add(resourceToProcess, resourceToProcess.avatar ? this.#sourceResourceId : null));
+			const failure = this.#failureOf(result);
+			const text = failure === null ? main_core.Loc.getMessage(isUpdate ? 'BRCW_UPDATE_SUCCESS_MESSAGE' : 'BRCW_CREATE_SUCCESS_MESSAGE') : failure.message;
 			ui_notificationManager.Notifier.notify(this.#prepareNotificationOptions(text));
-			return !main_core.Type.isArrayFilled(result.errors);
+			this.#createdResourceId = failure === null && !isUpdate ? result.id : null;
+			if (failure === null) {
+				return true;
+			}
+			await this.#handleRemovedResourceType(failure, resource.typeId);
+			await this.#handleRefusedRoom(failure);
+			return false;
+		}
+		#failureOf(result) {
+			const error = main_core.Type.isArrayFilled(result?.errors) ? result.errors[0] : null;
+			if (error?.code === NETWORK_ERROR_CODE) {
+				return {
+					message: main_core.Loc.getMessage('BRCW_SAVE_ERROR_MESSAGE')
+				};
+			}
+			return error;
+		}
+
+		// The type could have been removed while the wizard was open and the push about it has not
+		// reached this tab yet. The answer of the server goes into the store the same way the push
+		// would put it there, and the settings step, shown again, clears the "Type" field and marks it
+		// as removed — the rest of the data of the wizard is left alone (AC-082, ERR-003).
+		async #handleRemovedResourceType(failure, typeId) {
+			if (failure?.code !== booking_const.ErrorCode.ResourceTypeNotFound || !typeId) {
+				return;
+			}
+			await this.store.dispatch(`${booking_const.Model.ResourceTypes}/remove`, {
+				id: Number(typeId)
+			});
+			await this.store.dispatch(`${booking_const.Model.ResourceCreationWizard}/prevStep`);
+		}
+		async #handleRefusedRoom(failure) {
+			if (Number(failure.code) !== booking_const.ErrorCode.ResourceCalendarAccessDenied) {
+				return;
+			}
+			await this.store.dispatch(`${booking_const.Model.ResourceCreationWizard}/setInvalidIntegrationCalendarRoom`, true);
+			await this.store.dispatch(`${booking_const.Model.ResourceCreationWizard}/prevStep`);
 		}
 		#prepareResourceToProcess(resource) {
 			const uploadedAvatar = this.#resourceAvatarFile;
@@ -364,7 +421,7 @@ this.BX = this.BX || {};
 		async next() {
 			const store = this.store;
 			if (!store.state[booking_const.Model.ResourceCreationWizard].resource.name) {
-				if (!main_core.Type.isNull(store.state[booking_const.Model.ResourceCreationWizard].resourceId)) {
+				if (!store.getters[`${booking_const.Model.ResourceCreationWizard}/isCreateMode`]) {
 					await store.dispatch(`${booking_const.Model.ResourceCreationWizard}/setInvalidResourceName`, true);
 					return;
 				}
@@ -373,6 +430,16 @@ this.BX = this.BX || {};
 				});
 			}
 			if (!store.state[booking_const.Model.ResourceCreationWizard].resource.typeId) {
+				await store.dispatch(`${booking_const.Model.ResourceCreationWizard}/setInvalidResourceType`, true);
+				return;
+			}
+
+			// A resource is not saved with a type that no longer exists: the type could have been
+			// removed while the wizard was open (AC-082, ERR-003).
+			if (!this.#isSelectedTypeAlive()) {
+				await store.dispatch(`${booking_const.Model.ResourceCreationWizard}/updateResource`, {
+					typeId: null
+				});
 				await store.dispatch(`${booking_const.Model.ResourceCreationWizard}/setInvalidResourceType`, true);
 				return;
 			}
@@ -388,6 +455,12 @@ this.BX = this.BX || {};
 			} else {
 				await super.back();
 			}
+		}
+		#isSelectedTypeAlive() {
+			const {
+				typeId
+			} = this.store.state[booking_const.Model.ResourceCreationWizard].resource;
+			return Boolean(this.store.getters[`${booking_const.Model.ResourceTypes}/getById`](typeId));
 		}
 		#validateIntegrationCalendarUser() {
 			const isIntegrationCalendarEnabled = this.store.getters[`${booking_const.Model.ResourceCreationWizard}/isIntegrationCalendarEnabled`];
@@ -519,11 +592,32 @@ this.BX = this.BX || {};
 
 	const unitDurations$1 = booking_lib_duration.Duration.getUnitDurations();
 	const SlotLengthLimitWithoutMultiday = unitDurations$1.H * 12 / unitDurations$1.i;
+	const MultidaySlotThresholdMinutes = unitDurations$1.H * 24 / unitDurations$1.i;
 	function normalizeSlotLength(slotLength, isMultidayFeatureEnabled) {
 		if (isMultidayFeatureEnabled || slotLength <= SlotLengthLimitWithoutMultiday) {
 			return slotLength;
 		}
 		return SlotLengthLimitWithoutMultiday;
+	}
+	function shouldPreselectTemplateTypes(isEditForm, previousContext, currentContext) {
+		return !isEditForm && (!previousContext || previousContext.resourceTypeId !== currentContext.resourceTypeId || previousContext.slotLength !== currentContext.slotLength);
+	}
+	function resolvePreselectedTemplateTypes(slotLength, resourceTypeDefaults, multidayTemplateAvailability) {
+		return {
+			templateTypeInfo: resolvePreselectedTemplateType(slotLength, resourceTypeDefaults.templateTypeInfo, multidayTemplateAvailability.templateTypeInfo),
+			templateTypeConfirmation: resolvePreselectedTemplateType(slotLength, resourceTypeDefaults.templateTypeConfirmation, multidayTemplateAvailability.templateTypeConfirmation)
+		};
+	}
+	function isMultidayTemplateAvailable(templates) {
+		return (templates ?? []).some(({
+			type
+		}) => type === booking_const.NotificationTemplateType.InanimateLong);
+	}
+	function resolvePreselectedTemplateType(slotLength, defaultTemplateType, isAvailable) {
+		if (slotLength >= MultidaySlotThresholdMinutes && isAvailable) {
+			return booking_const.NotificationTemplateType.InanimateLong;
+		}
+		return defaultTemplateType === booking_const.NotificationTemplateType.InanimateLong ? booking_const.NotificationTemplateType.Inanimate : defaultTemplateType;
 	}
 
 	// @vue/component
@@ -632,6 +726,10 @@ this.BX = this.BX || {};
 		},
 		emits: ['nameUpdate'],
 		computed: {
+			...ui_vue3_vuex.mapGetters({
+				isCopyMode: `${booking_const.Model.ResourceCreationWizard}/isCopyMode`,
+				invalidIntegrationCalendarRoom: `${booking_const.Model.ResourceCreationWizard}/invalidIntegrationCalendarRoom`
+			}),
 			localName: {
 				get() {
 					return this.resourceName;
@@ -639,7 +737,19 @@ this.BX = this.BX || {};
 				set(value) {
 					this.$emit('nameUpdate', value);
 				}
+			},
+			descriptionId() {
+				return this.isCopyMode ? 'brcw-settings-resource-name-description' : null;
 			}
+		},
+		mounted() {
+			// on the way back from a rejected room the integration field claims focus itself
+			if (!this.isCopyMode || this.invalidIntegrationCalendarRoom) {
+				return;
+			}
+			const input = this.$refs.nameInput;
+			input?.focus();
+			input?.select();
 		},
 		template: `
 		<div class="ui-form-row booking--rcw--name-field">
@@ -651,6 +761,7 @@ this.BX = this.BX || {};
 			<div class="ui-form-content booking--rcw--field-with-validation">
 				<div class="ui-ctl ui-ctl-textbox ui-ctl-w100">
 					<input
+						ref="nameInput"
 						data-id="brcw-settings-resource-name-input"
 						v-model.trim="localName"
 						id="brcw-settings-resource-name"
@@ -658,10 +769,20 @@ this.BX = this.BX || {};
 						class="ui-ctl-element"
 						:class="{ '--error': invalid }"
 						:placeholder="loc('BRCW_SETTINGS_CARD_NAME_LABEL')"
+						:aria-describedby="descriptionId"
 					/>
+				</div>
+				<div
+					v-if="isCopyMode"
+					:id="descriptionId"
+					class="booking--rcw--resource-name-description"
+					data-testid="booking-resource-wizard-name-copy-hint"
+				>
+					{{ loc('BRCW_SETTINGS_CARD_NAME_COPY_DESCRIPTION') }}
 				</div>
 				<UiErrorMessage
 					v-if="invalid"
+					data-testid="booking-resource-wizard-name-error"
 					:message="loc('BRCW_SETTINGS_CARD_REQUIRED_FIELD')"
 				/>
 			</div>
@@ -670,10 +791,251 @@ this.BX = this.BX || {};
 	};
 
 	// @vue/component
+	const TypeItemActions = {
+		name: 'TypeItemActions',
+		components: {
+			BIcon: ui_iconSet_api_vue.BIcon
+		},
+		props: {
+			typeId: {
+				type: Number,
+				required: true
+			},
+			editing: {
+				type: Boolean,
+				default: false
+			}
+		},
+		emits: ['startEdit', 'remove', 'confirmEdit', 'cancelEdit'],
+		setup() {
+			return {
+				Actions: ui_iconSet_api_core.Actions,
+				Main: ui_iconSet_api_core.Main
+			};
+		},
+		methods: {
+			startEdit() {
+				this.$emit('startEdit', this.typeId);
+			},
+			remove() {
+				this.$emit('remove', this.typeId);
+			},
+			confirmEdit() {
+				this.$emit('confirmEdit', this.typeId);
+			},
+			cancelEdit() {
+				this.$emit('cancelEdit', this.typeId);
+			}
+		},
+		// `mousedown` is prevented on the confirm and cancel icons: the blur of the input saves the name, and without it
+		// the cancel would save the very text it is asked to throw away.
+		template: `
+		<div
+			class="booking--rcw--type-item-actions"
+			:class="{ '--editing': editing }"
+			data-element="brcw-type-item-actions"
+		>
+			<template v-if="editing">
+				<span
+					class="booking--rcw--type-item-action"
+					data-element="brcw-type-item-confirm"
+					role="button"
+					tabindex="0"
+					:title="loc('BRCW_TYPE_ITEM_ACTION_CONFIRM')"
+					:aria-label="loc('BRCW_TYPE_ITEM_ACTION_CONFIRM')"
+					@mousedown.prevent
+					@click.stop.prevent="confirmEdit"
+					@keydown.enter.stop.prevent="confirmEdit"
+					@keydown.space.stop.prevent="confirmEdit"
+				>
+					<BIcon :name="Main.CHECK" :size="20"/>
+				</span>
+				<span
+					class="booking--rcw--type-item-action"
+					data-element="brcw-type-item-cancel"
+					role="button"
+					tabindex="0"
+					:title="loc('BRCW_TYPE_ITEM_ACTION_CANCEL')"
+					:aria-label="loc('BRCW_TYPE_ITEM_ACTION_CANCEL')"
+					@mousedown.prevent
+					@click.stop.prevent="cancelEdit"
+					@keydown.enter.stop.prevent="cancelEdit"
+					@keydown.space.stop.prevent="cancelEdit"
+				>
+					<BIcon :name="Actions.CROSS_60" :size="20"/>
+				</span>
+			</template>
+			<template v-else>
+				<span
+					class="booking--rcw--type-item-action"
+					data-element="brcw-type-item-rename"
+					role="button"
+					tabindex="0"
+					:title="loc('BRCW_TYPE_ITEM_ACTION_RENAME')"
+					:aria-label="loc('BRCW_TYPE_ITEM_ACTION_RENAME')"
+					@click.stop.prevent="startEdit"
+					@keydown.enter.stop.prevent="startEdit"
+					@keydown.space.stop.prevent="startEdit"
+				>
+					<BIcon :name="Actions.PENCIL_40" :size="20"/>
+				</span>
+				<span
+					class="booking--rcw--type-item-action"
+					data-element="brcw-type-item-remove"
+					role="button"
+					tabindex="0"
+					:title="loc('BRCW_TYPE_ITEM_ACTION_DELETE')"
+					:aria-label="loc('BRCW_TYPE_ITEM_ACTION_DELETE')"
+					@click.stop.prevent="remove"
+					@keydown.enter.stop.prevent="remove"
+					@keydown.space.stop.prevent="remove"
+				>
+					<BIcon :name="Actions.CROSS_30" :size="20"/>
+				</span>
+			</template>
+		</div>
+	`
+	};
+
+	const NAME_MAX_LENGTH = 255;
+
+	// The server is the only owner of the checks of the name, so the phrase under the input is picked
+	// by the code it answers with.
+	const ErrorPhrase = {
+		[booking_const.ErrorCode.ResourceTypeNameTaken]: 'BRCW_TYPE_NAME_ERROR_TAKEN',
+		[booking_const.ErrorCode.ResourceTypeNameEmpty]: 'BRCW_TYPE_NAME_ERROR_REQUIRED',
+		[booking_const.ErrorCode.ResourceTypeNameTooLong]: 'BRCW_TYPE_NAME_ERROR_TOO_LONG'
+	};
+
+	// @vue/component
+	const TypeNameEditor = {
+		name: 'TypeNameEditor',
+		components: {
+			UiErrorMessage: booking_component_uiErrorMessage.UiErrorMessage
+		},
+		props: {
+			resourceType: {
+				type: Object,
+				required: true
+			}
+		},
+		emits: ['save', 'cancel'],
+		data() {
+			return {
+				name: this.resourceType.name,
+				errorPhrase: '',
+				isSaving: false,
+				isFinished: false
+			};
+		},
+		computed: {
+			maxLength() {
+				return NAME_MAX_LENGTH;
+			}
+		},
+		methods: {
+			focusInput() {
+				this.$refs.input?.focus();
+				this.$refs.input?.select();
+			},
+			async save() {
+				if (this.isSaving || this.isFinished) {
+					return;
+				}
+				const name = this.name.trim();
+				if (name.length === 0) {
+					this.errorPhrase = ErrorPhrase[booking_const.ErrorCode.ResourceTypeNameEmpty];
+					return;
+				}
+				if (name === this.resourceType.name) {
+					this.finish('cancel', {
+						id: this.resourceType.id,
+						byEscape: false
+					});
+					return;
+				}
+				this.errorPhrase = '';
+				this.isSaving = true;
+				const error = await booking_feature_resourceType.resourceTypeFeature.rename(this.resourceType.id, name);
+				this.isSaving = false;
+				if (error !== null) {
+					// The typed text stays in the input: the user fixes the name instead of typing it anew.
+					this.errorPhrase = this.getErrorPhrase(error);
+					return;
+				}
+				this.finish('save', {
+					id: this.resourceType.id,
+					name
+				});
+			},
+			cancel() {
+				this.name = this.resourceType.name;
+				this.errorPhrase = '';
+				this.finish('cancel', {
+					id: this.resourceType.id,
+					byEscape: true
+				});
+			},
+			finish(event, payload) {
+				if (this.isFinished) {
+					return;
+				}
+				this.isFinished = true;
+				this.$emit(event, payload);
+			},
+			getErrorPhrase(error) {
+				const code = error?.errors?.[0]?.code;
+				return ErrorPhrase[code] ?? 'BRCW_TYPE_NAME_ERROR_SAVE_FAILED';
+			}
+		},
+		template: `
+		<div class="booking--rcw--type-name-editor" data-element="brcw-type-name-editor">
+			<div class="ui-ctl ui-ctl-textbox ui-ctl-xs ui-ctl-w100">
+				<input
+					ref="input"
+					v-model="name"
+					type="text"
+					class="ui-ctl-element"
+					data-element="brcw-type-name-editor-input"
+					:maxlength="maxLength"
+					:class="{ '--error': errorPhrase !== '' }"
+					@click.stop
+					@blur="save"
+					@keydown.enter.stop.prevent="save"
+					@keydown.esc.stop.prevent="cancel"
+				/>
+			</div>
+			<UiErrorMessage
+				v-if="errorPhrase !== ''"
+				:message="loc(errorPhrase)"
+			/>
+			<div v-else class="booking--rcw--type-name-editor-hint">
+				{{ loc('BRCW_TYPE_NAME_HINT') }}
+			</div>
+		</div>
+	`
+	};
+
+	const EDITING_TITLES_CLASS = 'booking--rcw--type-titles--editing';
+	const HIDDEN_INDICATOR_CLASS = 'ui-selector-item-indicator-hidden';
+	// `ui.entity-selector` draws its items for everyone, so the layout rules of the field are held by
+	// a mark of its own on the item container instead of the classes of the selector.
+	const ITEM_CLASS = 'booking--rcw--type-item';
+	const EDITING_ITEM_CLASS = 'booking--rcw--type-item--editing';
+	const DIALOG_CLASS = 'booking--rcw--type-selector';
+	const RECENT_TAB_ID = 'recents';
+	// The first page comes from the provider of the selector, which holds the same number: the pages
+	// asked for after it follow the first one instead of jumping over a part of the list.
+	const TYPES_PAGE_SIZE = 20;
+	const PAGE_LOAD_DISTANCE = 100;
+
+	// @vue/component
 	const TypeField = {
 		name: 'ResourceTypeField',
 		components: {
-			UiErrorMessage: booking_component_uiErrorMessage.UiErrorMessage
+			UiErrorMessage: booking_component_uiErrorMessage.UiErrorMessage,
+			TypeItemActions,
+			TypeNameEditor
 		},
 		props: {
 			initialTypeId: {
@@ -687,6 +1049,10 @@ this.BX = this.BX || {};
 			invalid: {
 				type: Boolean,
 				default: false
+			},
+			deleted: {
+				type: Boolean,
+				default: false
 			}
 		},
 		emits: ['typeUpdate'],
@@ -694,8 +1060,84 @@ this.BX = this.BX || {};
 			return {
 				entityId: booking_const.EntitySelectorEntity.ResourceType,
 				typeSelectorId: `booking-resource-creation-types${main_core.Text.getRandom()}`,
-				typeName: this.initialTypeName
+				typeName: this.initialTypeName,
+				selectedTypeId: this.initialTypeId === null ? null : Number(this.initialTypeId),
+				itemNodes: [],
+				editingTypeId: null,
+				editingTypeName: ''
 			};
+		},
+		computed: {
+			editingType() {
+				if (this.editingTypeId === null) {
+					return null;
+				}
+				return {
+					id: this.editingTypeId,
+					name: this.editingTypeName
+				};
+			},
+			errorPhrase() {
+				if (this.deleted) {
+					return 'BRCW_SETTINGS_CARD_TYPE_DELETED';
+				}
+				return this.invalid ? 'BRCW_SETTINGS_CARD_REQUIRED_FIELD' : '';
+			},
+			// The store of the types is the only truth about them; `null` means this host keeps no
+			// such store at all, and then the list is left as the server drew it.
+			storedTypes() {
+				return this.$store?.getters?.[`${booking_const.Model.ResourceTypes}/get`] ?? null;
+			}
+		},
+		watch: {
+			// The chosen type is changed from the outside when it is removed: here or by another user.
+			// Without a transfer it is dropped, and with one the card hands the field the type the
+			// resources were moved into — the field then wears that type instead (AC-082).
+			initialTypeId(typeId) {
+				if (typeId === null || typeId === undefined) {
+					this.selectedTypeId = null;
+					this.typeName = '';
+					return;
+				}
+				const selectedTypeId = Number(typeId);
+				if (selectedTypeId === this.selectedTypeId) {
+					return;
+				}
+				this.selectedTypeId = selectedTypeId;
+				this.typeName = this.getStoredTypeName(selectedTypeId) ?? this.initialTypeName;
+			},
+			// Every change of the store reaches the list through one door: an own removal, a push of
+			// another user and the answer of the server to the saving of a resource all end with the
+			// same write, and the names live inside the types, so the watch is a deep one.
+			storedTypes: {
+				handler: 'syncItemsWithStore',
+				deep: true
+			}
+		},
+		created() {
+			this.dialog = null;
+			this.itemActionsElements = {};
+			this.escapeEndedEditing = false;
+			this.scrollContainers = new Set();
+			this.isCreateItemAllowed = true;
+			this.unmarkedItem = null;
+			this.page = {
+				key: null,
+				loadedPages: 1,
+				isLoading: false,
+				isFinished: false
+			};
+			// The identifiers the store held last time the list was brought in line with it: a type
+			// that was there and is gone now has been removed, while one the store has never had is
+			// none of its business - the list is paged and can run ahead of it.
+			this.knownTypeIds = this.collectStoredTypeIds();
+		},
+		mounted() {
+			main_core.Event.bind(window, 'keyup', this.stopEscapeWhileEditing, true);
+		},
+		beforeUnmount() {
+			main_core.Event.unbind(window, 'keyup', this.stopEscapeWhileEditing, true);
+			this.unwatchListScroll();
 		},
 		methods: {
 			showTypeSelector() {
@@ -706,9 +1148,10 @@ this.BX = this.BX || {};
 				const existing = ui_entitySelector.Dialog.getById(this.typeSelectorId);
 				if (existing) {
 					existing.setTargetNode(bindElement);
+					this.dialog = existing;
 					return existing;
 				}
-				return new ui_entitySelector.Dialog({
+				this.dialog = new ui_entitySelector.Dialog({
 					id: this.typeSelectorId,
 					targetNode: bindElement,
 					width: 300,
@@ -734,45 +1177,544 @@ this.BX = this.BX || {};
 						}
 					},
 					events: {
-						'Search:onItemCreateAsync': event => {
-							return new Promise(resolve => {
-								const query = event.getData().searchQuery.getQuery();
-								this.createType(query).then(type => {
-									this.updateResourceType(type.id, type.name);
-									event.getTarget().addItem(this.prepareTypeToDialog(type));
-									event.getTarget().hide();
-									resolve();
-								}).catch(() => resolve());
-							});
-						},
-						'Item:onSelect': event => {
-							const item = event.getData().item;
-							this.updateResourceType(item.getId(), item.getTitle());
-						}
+						onShow: this.updateItems,
+						onLoad: this.updateItems,
+						onBeforeSearch: this.unmarkChosenType,
+						onSearch: this.onDialogSearch,
+						'SearchTab:onLoad': this.onSearchTabLoad,
+						'Search:onItemCreateAsync': this.onItemCreateAsync,
+						'Item:onSelect': this.onItemSelect
 					}
 				});
+				return this.dialog;
 			},
 			async createType(name) {
-				return booking_provider_service_resourcesTypeService.resourceTypeService.add({
+				return booking_feature_resourceType.resourceTypeFeature.add({
 					moduleId: 'booking',
 					name
 				});
 			},
-			prepareTypeToDialog(type) {
+			onItemSelect(event) {
+				const item = event.getData().item;
+				this.updateResourceType(item.getId(), item.getTitle());
+			},
+			// The server owns the check of the name, so its refusal is answered with a rejection: the
+			// footer of the search then leaves the typed query where it is instead of clearing it.
+			onItemCreateAsync(event) {
+				const query = event.getData().searchQuery.getQuery();
+				return this.createType(query).then(type => {
+					if (type === null) {
+						throw new Error('ResourceTypeField: the type has not been created');
+					}
+					this.updateResourceType(type.id, type.name);
+					event.getTarget().addItem(this.prepareTypeToDialog(type, {
+						selected: true,
+						sort: 1
+					}));
+					event.getTarget().hide();
+				});
+			},
+			prepareTypeToDialog(type, options = {}) {
+				const {
+					selected = false,
+					sort = null,
+					tabs = RECENT_TAB_ID
+				} = options;
 				return {
 					id: type.id,
 					entityId: this.entityId,
 					title: type.name,
-					sort: 1,
-					selected: true,
-					tabs: 'recents',
-					supertitle: this.loc('BRCW_SETTINGS_CARD_TYPE_SELECTOR_SUPER_TITLE'),
+					sort,
+					selected,
+					tabs,
+					// The same slot the provider of the first page fills, so the items of both halves
+					// of the list look alike: the number of resources reads as words under the name and
+					// the whole width of the item is left to the name itself.
+					subtitle: this.getResourcesPhrase(type.resourcesCnt),
 					avatar: '/bitrix/js/booking/images/entity-selector/resource-type.svg'
 				};
 			},
+			getResourcesPhrase(resourcesCnt) {
+				const count = Number(resourcesCnt ?? 0);
+				return main_core.Loc.getMessagePlural('BRCW_TYPE_ITEM_RESOURCES', count, {
+					'#COUNT#': String(count)
+				});
+			},
 			updateResourceType(typeId, typeName) {
 				this.typeName = typeName;
+				this.selectedTypeId = Number(typeId);
 				this.$emit('typeUpdate', typeId);
+			},
+			// `ui.entity-selector` has no contract for actions inside an item, so the nodes of the
+			// field are appended to the item containers and hung anew after every re-render of the
+			// item and after every loaded page.
+			updateItems() {
+				if (this.dialog === null) {
+					return;
+				}
+				main_core.Dom.addClass(this.dialog.getContainer(), DIALOG_CLASS);
+				this.itemNodes = this.collectItemNodes();
+				this.watchListScroll();
+				void this.$nextTick(() => this.attachItemNodes());
+			},
+			// An item has a node of its own in every tab it is shown in — the recent one and the one
+			// of the search — and each node gets its own actions: a single set of them would jump to
+			// the node drawn last and leave the other one bare.
+			collectItemNodes() {
+				const currentKeys = new Map();
+				this.dialog.getItems().forEach(item => {
+					const typeId = Number(item.getId());
+					item.getNodes().forEach(node => {
+						currentKeys.set(this.getNodeKey(typeId, node), typeId);
+					});
+				});
+
+				// The elements of the list live in the containers of the items, and a new key in the
+				// middle would make Vue move the neighbours with `insertBefore` inside the host they
+				// have left: the known keys keep their places and the new ones go to the end.
+				const keptNodes = this.itemNodes.filter(itemNode => currentKeys.has(itemNode.key));
+				keptNodes.forEach(itemNode => currentKeys.delete(itemNode.key));
+				return [...keptNodes, ...[...currentKeys].map(([key, typeId]) => ({
+					key,
+					typeId
+				}))];
+			},
+			getNodeKey(typeId, node) {
+				return `${typeId}@${node.getTab()?.getId() ?? ''}`;
+			},
+			attachItemNodes() {
+				if (this.dialog === null) {
+					return;
+				}
+				const editedNode = this.getEditedNode();
+				this.dialog.getItems().forEach(item => {
+					const typeId = Number(item.getId());
+					const isEditing = typeId === this.editingTypeId;
+					item.getNodes().forEach(node => {
+						this.moveInto(this.itemActionsElements[this.getNodeKey(typeId, node)], node.getContainer());
+						main_core.Dom.addClass(node.getContainer(), ITEM_CLASS);
+						main_core.Dom.attr(node.getContainer(), 'title', item.getTitle());
+						this.toggleNodeEditing(node, isEditing, node === editedNode);
+					});
+				});
+			},
+			// There is one editor, so it goes to the node of the tab the user is looking at.
+			getEditedNode() {
+				const item = this.editingTypeId === null ? null : this.getItem(this.editingTypeId);
+				if (item === null) {
+					return null;
+				}
+				const nodes = [...item.getNodes()];
+				const tabId = this.getListTabId();
+				return nodes.find(node => node.getTab()?.getId() === tabId) ?? nodes[0] ?? null;
+			},
+			// Re-appending an element takes it out of the document for a moment and drops the focus
+			// from it, so an element that already hangs where it belongs is left alone.
+			moveInto(element, container) {
+				if (element && element.parentElement !== container) {
+					main_core.Dom.append(element, container);
+				}
+			},
+			toggleNodeEditing(node, isEditing, holdsEditor = false) {
+				const titlesContainer = node.getTitlesContainer();
+				const indicatorContainer = node.getIndicatorContainer();
+				if (isEditing) {
+					main_core.Dom.addClass(titlesContainer, EDITING_TITLES_CLASS);
+					main_core.Dom.addClass(indicatorContainer, HIDDEN_INDICATOR_CLASS);
+					main_core.Dom.addClass(node.getContainer(), EDITING_ITEM_CLASS);
+					if (holdsEditor) {
+						this.moveInto(this.$refs.typeNameEditor?.$el, titlesContainer);
+					}
+					return;
+				}
+				main_core.Dom.removeClass(titlesContainer, EDITING_TITLES_CLASS);
+				main_core.Dom.removeClass(indicatorContainer, HIDDEN_INDICATOR_CLASS);
+				main_core.Dom.removeClass(node.getContainer(), EDITING_ITEM_CLASS);
+			},
+			setItemActionsElement(component, nodeKey) {
+				if (component) {
+					this.itemActionsElements[nodeKey] = component.$el;
+					return;
+				}
+				delete this.itemActionsElements[nodeKey];
+			},
+			getItem(typeId) {
+				if (this.dialog === null) {
+					return null;
+				}
+				return this.dialog.getItems().find(item => Number(item.getId()) === typeId) ?? null;
+			},
+			getListTabId() {
+				return this.dialog?.getActiveTab()?.getId() ?? RECENT_TAB_ID;
+			},
+			// The query is taken from the tab itself: it is the one the items on the screen came from.
+			getSearchQuery() {
+				const searchTab = this.dialog?.getSearchTab() ?? null;
+				if (searchTab === null || this.dialog.getActiveTab() !== searchTab) {
+					return '';
+				}
+				return searchTab.getLastSearchQuery()?.getQuery() ?? '';
+			},
+			watchListScroll() {
+				this.dialog?.getTabs().forEach(tab => {
+					const container = tab.getContainer();
+					if (this.scrollContainers.has(container)) {
+						return;
+					}
+					this.scrollContainers.add(container);
+					main_core.Event.bind(container, 'scroll', this.onListScroll);
+				});
+			},
+			unwatchListScroll() {
+				this.scrollContainers.forEach(container => {
+					main_core.Event.unbind(container, 'scroll', this.onListScroll);
+				});
+				this.scrollContainers.clear();
+			},
+			onListScroll(event) {
+				const container = event.currentTarget;
+				const distanceToBottom = container.scrollHeight - container.scrollTop - container.clientHeight;
+				if (distanceToBottom > PAGE_LOAD_DISTANCE) {
+					return;
+				}
+				void this.loadNextPage();
+			},
+			// The first page of every list — the recent one and the one of each search query — is
+			// already answered by the server, so the paging goes on from the second one.
+			async loadNextPage() {
+				if (this.dialog === null) {
+					return;
+				}
+				const tabId = this.getListTabId();
+				const searchQuery = this.getSearchQuery();
+				const key = `${tabId}:${searchQuery}`;
+				if (this.page.key !== key) {
+					this.page = {
+						key,
+						loadedPages: 1,
+						isLoading: false,
+						isFinished: false
+					};
+				}
+				if (this.page.isLoading || this.page.isFinished) {
+					return;
+				}
+				this.page.isLoading = true;
+				const types = await booking_feature_resourceType.resourceTypeFeature.loadPage({
+					offset: this.page.loadedPages * TYPES_PAGE_SIZE,
+					limit: TYPES_PAGE_SIZE,
+					searchQuery
+				});
+
+				// The list has been searched anew or closed while the page was on its way.
+				if (this.dialog === null || this.page.key !== key) {
+					return;
+				}
+				this.page.isLoading = false;
+				this.page.loadedPages += 1;
+				// An empty page is the end of the list: the feature answers so both at the end of the
+				// types and on a failed request.
+				this.page.isFinished = types.length === 0;
+				types.forEach(type => {
+					this.dialog.addItem(this.prepareTypeToDialog(type, {
+						tabs: tabId
+					}));
+				});
+				this.updateItems();
+			},
+			/**
+			 * `ui.entity-selector` keeps the chosen item out of the results of a search: its
+			 * `SearchEngine.matchItems()` skips everything that `isSelected()`. That is the rule of a
+			 * tag selector, where the chosen item is already shown as a tag and has no business being
+			 * offered a second time — and this list inherits it although it is a single-choice
+			 * dropdown, where the mark means «this is the one chosen now» and nothing more. Searching
+			 * for the name of the chosen type found nothing at all because of it (ERR-008).
+			 *
+			 * The mark is taken off for the length of the match and put back the moment the results
+			 * are ready, so the library sorts and highlights the chosen type together with the rest of
+			 * them instead of the field hanging it onto the list afterwards. Neither step is an event
+			 * for anyone: the type of the wizard is not being changed here.
+			 */
+			unmarkChosenType() {
+				this.unmarkedItem = this.selectedTypeId === null ? null : this.getItem(this.selectedTypeId);
+				this.unmarkedItem?.deselect({
+					emitEvents: false,
+					animate: false
+				});
+			},
+			markChosenTypeBack() {
+				this.unmarkedItem?.select({
+					emitEvents: false,
+					animate: false
+				});
+				this.unmarkedItem = null;
+			},
+			onDialogSearch(event) {
+				this.markChosenTypeBack();
+				this.toggleCreateItem(event.getData().query);
+				this.updateItems();
+			},
+			onSearchTabLoad() {
+				this.toggleCreateItem(this.getSearchQuery());
+				this.updateItems();
+			},
+			// The uniqueness of a name belongs to the server; the check here only takes the button of
+			// the creation away, so that a name already taken is not offered as a new type.
+			normalizeTypeName(name) {
+				return name.trim().toLowerCase().replaceAll('ё', 'е');
+			},
+			isTypeNameTaken(name) {
+				const normalized = this.normalizeTypeName(name ?? '');
+				if (normalized === '' || this.dialog === null) {
+					return false;
+				}
+				return this.dialog.getItems().some(item => {
+					return this.normalizeTypeName(item.getTitle()) === normalized;
+				});
+			},
+			toggleCreateItem(query) {
+				const searchTab = this.dialog?.getSearchTab() ?? null;
+				if (searchTab === null) {
+					return;
+				}
+				const isAllowed = !this.isTypeNameTaken(query);
+				if (isAllowed === this.isCreateItemAllowed) {
+					return;
+				}
+				this.isCreateItemAllowed = isAllowed;
+				if (isAllowed) {
+					searchTab.setAllowCreateItem(true, {
+						label: this.loc('BRCW_SETTINGS_CARD_TYPE_SELECTOR_CREATE_BTN')
+					});
+
+					// `setAllowCreateItem()` builds a footer anew, and a footer learns the typed name
+					// from the `onSearch` event of the dialog — the very event being handled here,
+					// which the newborn has missed. Without this the button of the creation comes back
+					// nameless and stays so until the next keystroke. The name is written the way the
+					// footer writes it itself when the event does reach it.
+					const queryContainer = searchTab.getFooter()?.getQueryContainer() ?? null;
+					if (queryContainer !== null) {
+						queryContainer.textContent = query;
+					}
+					return;
+				}
+
+				// A name that is taken leaves the footer of the list empty: the type with that name is
+				// in the results above it, so the user has it in front of them and picks it. A plaque
+				// saying the same in words would only stand between them and it.
+				searchTab.setAllowCreateItem(false);
+			},
+			startEdit(typeId) {
+				if (this.editingTypeId === typeId) {
+					return;
+				}
+				const item = this.getItem(typeId);
+				if (item === null) {
+					return;
+				}
+				this.stopEdit();
+				this.editingTypeId = typeId;
+				this.editingTypeName = item.getTitle();
+				this.holdForEdit();
+				void this.$nextTick(() => {
+					this.attachItemNodes();
+					this.$refs.typeNameEditor?.focusInput();
+				});
+			},
+			stopEdit() {
+				const typeId = this.editingTypeId;
+				if (typeId === null) {
+					return;
+				}
+
+				// The identifier is dropped first: the blur of the input below saves the name and can
+				// come back here through the `save` and `cancel` events of the editor.
+				this.editingTypeId = null;
+				this.editingTypeName = '';
+				const editorElement = this.$refs.typeNameEditor?.$el;
+				if (editorElement) {
+					if (editorElement.contains(document.activeElement)) {
+						document.activeElement.blur();
+					}
+					this.moveInto(editorElement, this.$refs.itemHosts);
+				}
+				this.getItem(typeId)?.getNodes().forEach(node => {
+					this.toggleNodeEditing(node, false);
+				});
+				this.release();
+			},
+			// Both answers of the editor can come from the one left behind by a switch to another item:
+			// its blur saves the name after the new editing has already started.
+			onEditorSave({
+				id,
+				name
+			}) {
+				this.getItem(id)?.setTitle(name);
+				if (this.selectedTypeId === id) {
+					this.typeName = name;
+				}
+				this.stopEditOf(id);
+				this.attachItemNodes();
+				ui_notificationManager.Notifier.notify({
+					id: main_core.Text.getRandom(),
+					text: this.loc('BRCW_TYPE_RENAMED_NOTIFY')
+				});
+			},
+			onEditorCancel({
+				id,
+				byEscape
+			}) {
+				if (this.editingTypeId === id) {
+					this.escapeEndedEditing = byEscape === true;
+				}
+				this.stopEditOf(id);
+			},
+			stopEditOf(typeId) {
+				if (this.editingTypeId === typeId) {
+					this.stopEdit();
+				}
+			},
+			confirmEdit(typeId) {
+				if (this.editingTypeId !== typeId) {
+					return;
+				}
+				void this.$refs.typeNameEditor?.save();
+			},
+			cancelEdit(typeId) {
+				if (this.editingTypeId !== typeId) {
+					return;
+				}
+				const editor = this.$refs.typeNameEditor ?? null;
+				if (editor === null) {
+					this.stopEdit();
+					return;
+				}
+				editor.cancel();
+				// The editing was ended by the mouse, so no Escape is on its way to be swallowed.
+				this.escapeEndedEditing = false;
+			},
+			async removeType(typeId) {
+				this.stopEdit();
+				const resourceType = this.getResourceTypeOf(typeId);
+				if (resourceType === null) {
+					return;
+				}
+				await new booking_lib_removeResourceType.RemoveResourceType(resourceType, {
+					onHold: this.holdForDialog,
+					onRelease: this.release
+				}).run();
+			},
+			collectStoredTypeIds() {
+				return new Set((this.storedTypes ?? []).map(type => Number(type.id)));
+			},
+			/**
+			 * The items of `ui.entity-selector` are drawn once and know nothing of the store, so the
+			 * list is brought in line with it here: a type that has left the store leaves the list, a
+			 * renamed one gets its name, and the number of resources - which the transfer of a removal
+			 * changes for the target type - is redrawn from the store as well (AC-079, ERR-004).
+			 */
+			syncItemsWithStore() {
+				const storedTypes = this.storedTypes;
+				if (storedTypes === null) {
+					return;
+				}
+				const storedById = new Map(storedTypes.map(type => [Number(type.id), type]));
+				const goneTypeIds = new Set([...this.knownTypeIds].filter(typeId => !storedById.has(typeId)));
+				this.knownTypeIds = new Set(storedById.keys());
+				this.syncSelectedTypeName(storedById);
+				if (this.dialog === null) {
+					return;
+				}
+				let isListChanged = false;
+
+				// The items are taken as they are now: the removal below changes the list of the dialog.
+				[...this.dialog.getItems()].forEach(item => {
+					const typeId = Number(item.getId());
+					const storedType = storedById.get(typeId) ?? null;
+					if (storedType === null) {
+						if (goneTypeIds.has(typeId)) {
+							this.stopEditOf(typeId);
+							this.dialog.removeItem(item);
+							isListChanged = true;
+						}
+						return;
+					}
+					this.syncItemWithType(item, storedType);
+				});
+				if (isListChanged) {
+					this.updateItems();
+					return;
+				}
+				this.attachItemNodes();
+			},
+			getStoredTypeName(typeId) {
+				const getById = this.$store?.getters?.[`${booking_const.Model.ResourceTypes}/getById`] ?? null;
+				if (getById === null) {
+					return null;
+				}
+				return getById(typeId)?.name ?? null;
+			},
+			// The name of the chosen type is shown by the closed field too, so it follows the store
+			// whether the list has ever been opened or not. A type the store does not hold is left
+			// alone: it is not a removed one, and a removal clears the field by its own road.
+			syncSelectedTypeName(storedById) {
+				const selectedType = this.selectedTypeId === null ? null : storedById.get(this.selectedTypeId) ?? null;
+				if (selectedType !== null && selectedType.name !== this.typeName) {
+					this.typeName = selectedType.name;
+				}
+			},
+			syncItemWithType(item, storedType) {
+				if (item.getTitle() !== storedType.name) {
+					item.setTitle(storedType.name);
+				}
+				const phrase = this.getResourcesPhrase(storedType.resourcesCnt);
+				if (item.getSubtitle() !== phrase) {
+					item.setSubtitle(phrase);
+				}
+			},
+			getResourceTypeOf(typeId) {
+				const storedType = this.$store.getters[`${booking_const.Model.ResourceTypes}/getById`](typeId);
+				if (storedType) {
+					return storedType;
+				}
+
+				// The list can hold a type the store has not loaded: the server then answers the
+				// removal with the actual counter and the dialog redraws itself (ERR-005).
+				const item = this.getItem(typeId);
+				return item === null ? null : {
+					id: typeId,
+					name: item.getTitle(),
+					resourcesCnt: 0
+				};
+			},
+			holdForEdit() {
+				// `dialog.freeze()` is no good while the name is edited: its `ui-selector-dialog--freeze`
+				// class is `pointer-events: none` and would kill the very interaction with the item the
+				// list is held open for.
+				this.dialog?.getPopup()?.setAutoHide(false);
+			},
+			holdForDialog() {
+				// A modal dialog needs the opposite: `freeze()` drops `hideByEsc` too, without which Esc
+				// would close the list together with the dialog.
+				this.dialog?.freeze();
+			},
+			release() {
+				if (this.dialog === null) {
+					return;
+				}
+				if (this.dialog.isFrozen()) {
+					this.dialog.unfreeze();
+				}
+				this.dialog.getPopup()?.setAutoHide(true);
+			},
+			// The popup closes by Esc from a capture listener on the document, so the key is caught one
+			// step earlier — on the window — while the list is held open for the editing.
+			stopEscapeWhileEditing(event) {
+				const holdsTheList = this.editingTypeId !== null || this.escapeEndedEditing;
+				this.escapeEndedEditing = false;
+				if (holdsTheList && event.key === 'Escape') {
+					event.stopPropagation();
+				}
 			}
 		},
 		template: `
@@ -788,16 +1730,38 @@ this.BX = this.BX || {};
 					<div
 						data-id="brcw-settings-resource-type-selector"
 						class="ui-ctl-element resource-creation-wizard__form-settings-element"
-						:class="{'--placeholder': !typeName, '--error': invalid}"
+						:class="{'--placeholder': !typeName, '--error': errorPhrase !== ''}"
 						@click="showTypeSelector"
 					>
 						{{ typeName || loc('BRCW_SETTINGS_CARD_TYPE_PLACEHOLDER') }}
 					</div>
 				</div>
 				<UiErrorMessage
-					v-if="invalid"
-					:message="loc('BRCW_SETTINGS_CARD_REQUIRED_FIELD')"
+					v-if="errorPhrase !== ''"
+					data-element="brcw-type-field-error"
+					:message="loc(errorPhrase)"
 				/>
+				<div ref="itemHosts" class="booking--rcw--type-item-hosts">
+					<TypeItemActions
+						v-for="itemNode of itemNodes"
+						:key="itemNode.key"
+						:ref="(component) => setItemActionsElement(component, itemNode.key)"
+						:typeId="itemNode.typeId"
+						:editing="itemNode.typeId === editingTypeId"
+						@startEdit="startEdit"
+						@remove="removeType"
+						@confirmEdit="confirmEdit"
+						@cancelEdit="cancelEdit"
+					/>
+					<TypeNameEditor
+						v-if="editingType"
+						:key="editingTypeId"
+						ref="typeNameEditor"
+						:resourceType="editingType"
+						@save="onEditorSave"
+						@cancel="onEditorCancel"
+					/>
+				</div>
 			</div>
 		</div>
 	`
@@ -858,6 +1822,10 @@ this.BX = this.BX || {};
 			iconType: {
 				type: String,
 				required: true
+			},
+			iconColor: {
+				type: String,
+				default: 'var(--ui-color-primary)'
 			}
 		},
 		components: {
@@ -867,7 +1835,7 @@ this.BX = this.BX || {};
 		<div class="resource-creation-wizard__form-settings-title-row">
 			<Icon
 				:name="iconType"
-				:color="'var(--ui-color-primary)'"
+				:color="iconColor"
 				:size="24"
 			/>
 			<div class="resource-creation-wizard__form-settings-title">
@@ -949,7 +1917,8 @@ this.BX = this.BX || {};
 		},
 		data() {
 			return {
-				additionalInfoExpanded: this.initialAdditionalInfoExpanded()
+				additionalInfoExpanded: this.initialAdditionalInfoExpanded(),
+				selectedTypeRemoved: false
 			};
 		},
 		computed: {
@@ -958,6 +1927,22 @@ this.BX = this.BX || {};
 			},
 			invalidResourceType() {
 				return this.$store.state[booking_const.Model.ResourceCreationWizard].invalidResourceType;
+			},
+			selectedTypeId() {
+				const typeId = Number(this.initialResourceType.typeId);
+
+				// The category «none» of the first step leaves 0 for «no type chosen yet», as the rest of
+				// the wizard reads it, and a type never chosen is not a removed one.
+				return typeId > 0 ? typeId : null;
+			},
+			// The type chosen in the wizard can be removed while it is open — by this user, by another
+			// one through a push, or the server can say so in answer to the saving — and the store is
+			// the only place that knows about it.
+			selectedTypeMissing() {
+				if (this.selectedTypeId === null) {
+					return false;
+				}
+				return !this.$store.getters[`${booking_const.Model.ResourceTypes}/getById`](this.selectedTypeId);
 			}
 		},
 		watch: {
@@ -970,9 +1955,54 @@ this.BX = this.BX || {};
 				if (invalid) {
 					this.scrollToBaseFieldsForm();
 				}
+			},
+			// `immediate`: only the current card of the wizard is mounted, so the step comes back to
+			// the settings with the type already gone from the store.
+			selectedTypeMissing: {
+				immediate: true,
+				handler(missing) {
+					if (missing) {
+						this.followRemovedType();
+					}
+				}
 			}
 		},
 		methods: {
+			// A type is removed either with a transfer of its resources into another one or without
+			// any. With a transfer the resource of the wizard has travelled together with the rest of
+			// them, so the field shows the type they landed in — no error and nothing for the user to
+			// do. A resource that has never been saved has no identifier to travel with, but the
+			// intent «a resource of this type» moves into the merged type all the same, so it follows
+			// the transfer too. Without a transfer there is nowhere to follow and the field is cleared
+			// and marked (AC-082, AC-059, ERR-003).
+			followRemovedType() {
+				const movedToTypeId = this.$store.getters[`${booking_const.Model.ResourceTypes}/getMovedToId`](this.selectedTypeId);
+				if (movedToTypeId === null || movedToTypeId === undefined) {
+					this.forgetRemovedType();
+					return;
+				}
+				this.selectedTypeRemoved = false;
+
+				// The mutation and not the action of the same name: the transfer repoints the resource
+				// and leaves everything else of it alone, exactly as the server does, while the action
+				// would re-seed the notification settings from the type the way a choice of the user
+				// does and lose what the user has set in the wizard.
+				this.$store.commit(`${booking_const.Model.ResourceCreationWizard}/updateResource`, {
+					typeId: movedToTypeId
+				});
+				void this.$store.dispatch(`${booking_const.Model.ResourceCreationWizard}/setInvalidResourceType`, false);
+			},
+			forgetRemovedType() {
+				this.selectedTypeRemoved = true;
+				void this.$store.dispatch(`${booking_const.Model.ResourceCreationWizard}/updateResource`, {
+					typeId: null
+				});
+				void this.$store.dispatch(`${booking_const.Model.ResourceCreationWizard}/setInvalidResourceType`, true);
+			},
+			onTypeUpdate(typeId) {
+				this.selectedTypeRemoved = false;
+				this.$emit('typeUpdate', typeId);
+			},
 			scrollToBaseFieldsForm() {
 				this.$refs.baseFieldsForm?.scrollIntoView(true, {
 					behavior: 'smooth',
@@ -1006,7 +2036,8 @@ this.BX = this.BX || {};
 					:initialTypeId="initialResourceType.typeId"
 					:initialTypeName="initialResourceType.typeName"
 					:invalid="invalidResourceType"
-					@typeUpdate="$emit('typeUpdate', $event)"
+					:deleted="selectedTypeRemoved"
+					@typeUpdate="onTypeUpdate"
 				/>
 			</div>
 			<div class="booking--rcw--additional-info">
@@ -1033,6 +2064,268 @@ this.BX = this.BX || {};
 	`
 	};
 
+	const {
+		mapGetters: mapResourceGetters$6,
+		mapActions: mapActions$4
+	} = ui_vue3_vuex.createNamespacedHelpers(booking_const.Model.ResourceCreationWizard);
+
+	// A local entity without a provider: the categories are already loaded, so the dialog asks the server for nothing.
+	const categoryEntityId = 'booking-deal-category';
+	// The dropdown mode hides the label of this tab, so the list is drawn without a column of tabs.
+	const categoryTabId = 'recents';
+
+	// @vue/component
+	const Deal = {
+		name: 'ResourceSettingsCardDeal',
+		components: {
+			Switcher: booking_component_switcher.Switcher,
+			TitleLayout,
+			UiErrorMessage: booking_component_uiErrorMessage.UiErrorMessage
+		},
+		setup() {
+			return {
+				titleIconType: ui_iconSet_api_vue.CRM.DEAL
+			};
+		},
+		data() {
+			return {
+				isLoaded: false,
+				crmAvailable: false,
+				categories: [],
+				defaultCategoryId: 0,
+				currentCategoryMissing: false,
+				isDialogShown: false,
+				labelId: `booking-rcw-deal-category-label-${main_core.Text.getRandom(4)}`,
+				valueId: `booking-rcw-deal-category-value-${main_core.Text.getRandom(4)}`
+			};
+		},
+		computed: {
+			...mapResourceGetters$6({
+				resource: 'getResource'
+			}),
+			title() {
+				return this.loc('BRCW_SETTINGS_CARD_INTEGRATION_DEAL_TITLE');
+			},
+			isEnabled: {
+				get() {
+					return this.resource.isDealCreationEnabled ?? true;
+				},
+				set(isDealCreationEnabled) {
+					this.updateResource({
+						isDealCreationEnabled
+					});
+				}
+			},
+			categoryId() {
+				return this.resource.dealCategoryId ?? null;
+			},
+			// A saved category stays on the list even when the user may not add deals to it,
+			// otherwise opening the wizard would silently drop it (AC-004).
+			availableCategories() {
+				return this.categories.filter(category => category.canAdd || category.id === this.categoryId);
+			},
+			selectedCategory() {
+				const id = this.categoryId ?? this.defaultCategoryId;
+				return this.categories.find(category => category.id === id) ?? null;
+			},
+			categoryTitle() {
+				if (!this.selectedCategory) {
+					return '';
+				}
+				return this.selectedCategory.name ?? this.loc('BRCW_SETTINGS_CARD_INTEGRATION_DEAL_SETTING_CATEGORY_HIDDEN');
+			},
+			// Only a category the user may add deals to can be picked (AC-003); the saved one stays in
+			// the field even without that right (AC-004), which is why the two lists differ.
+			selectableCategories() {
+				return this.categories.filter(category => category.canAdd);
+			},
+			hasCategories() {
+				return this.availableCategories.length > 0;
+			},
+			isVisible() {
+				return this.isLoaded && this.crmAvailable;
+			}
+		},
+		watch: {
+			selectableCategories() {
+				this.destroyDialog();
+			}
+		},
+		async created() {
+			this.dialog = null;
+			await this.loadCategories();
+		},
+		beforeUnmount() {
+			this.destroyDialog();
+		},
+		methods: {
+			...mapActions$4(['updateResource']),
+			async loadCategories() {
+				const list = await booking_feature_dealCategory.dealCategoryFeature.getList(this.categoryId);
+				this.crmAvailable = list.crmAvailable;
+				this.categories = list.categories;
+				this.defaultCategoryId = list.defaultCategoryId;
+				this.currentCategoryMissing = list.currentCategoryMissing;
+				this.isLoaded = true;
+			},
+			toggleEnabled() {
+				this.isEnabled = !this.isEnabled;
+			},
+			updateCategoryId(dealCategoryId) {
+				this.updateResource({
+					dealCategoryId
+				});
+				this.currentCategoryMissing = false;
+			},
+			showDialog() {
+				if (this.isDialogShown) {
+					this.dialog?.hide();
+					return;
+				}
+				if (this.selectableCategories.length === 0) {
+					return;
+				}
+				this.dialog ??= this.createDialog();
+				this.dialog.setTargetNode(this.$refs.categoryField);
+				this.markSelectedCategory();
+				this.dialog.show();
+				this.isDialogShown = true;
+			},
+			createDialog() {
+				return new ui_entitySelector.Dialog({
+					targetNode: this.$refs.categoryField,
+					width: 290,
+					height: 340,
+					multiple: false,
+					dropdownMode: true,
+					compactView: true,
+					enableSearch: true,
+					cacheable: true,
+					showAvatars: false,
+					ariaLabel: this.loc('BRCW_SETTINGS_CARD_INTEGRATION_DEAL_SETTING_CATEGORY_TITLE'),
+					// A click on the field itself toggles the dialog instead of closing and reopening it at once.
+					autoHideHandler: event => !this.$refs.categoryField?.contains(event.target),
+					popupOptions: {
+						targetContainer: this.$root.$el?.querySelector('.resource-creation-wizard__wrapper')
+					},
+					entities: [{
+						id: categoryEntityId,
+						dynamicLoad: false,
+						dynamicSearch: false
+					}],
+					items: this.selectableCategories.map(category => ({
+						id: category.id,
+						entityId: categoryEntityId,
+						tabs: categoryTabId,
+						title: category.name ?? this.loc('BRCW_SETTINGS_CARD_INTEGRATION_DEAL_SETTING_CATEGORY_HIDDEN')
+					})),
+					events: {
+						'Item:onSelect': event => {
+							this.updateCategoryId(event.getData().item.getId());
+						},
+						'Item:onBeforeDeselect': this.handleBeforeDeselect,
+						onHide: () => {
+							this.isDialogShown = false;
+						}
+					}
+				});
+			},
+			// A click on the marked category confirms it instead of leaving the field without a choice:
+			// a new resource shows the default category before anything is written into it.
+			// The dialog deselects on its own too, while another item gets selected, and passes no node then.
+			handleBeforeDeselect(event) {
+				const {
+					item,
+					node
+				} = event.getData();
+				if (!node) {
+					return;
+				}
+				event.preventDefault();
+				this.updateCategoryId(item.getId());
+				this.dialog.hide();
+			},
+			markSelectedCategory() {
+				const item = this.dialog.getItem([categoryEntityId, this.selectedCategory?.id]);
+				if (item) {
+					item.select({
+						emitEvents: false
+					});
+				} else {
+					this.dialog.deselectAll();
+				}
+			},
+			destroyDialog() {
+				this.dialog?.destroy();
+				this.dialog = null;
+				this.isDialogShown = false;
+			}
+		},
+		template: `
+		<div
+			v-if="isVisible"
+			class="ui-form resource-creation-wizard__form-settings booking--rcw--deal"
+			data-id="brcw-resource-settings-deal"
+		>
+			<div class="resource-creation-wizard__form-settings-header-row">
+				<TitleLayout
+					:title="title"
+					:iconType="titleIconType"
+				/>
+				<Switcher
+					data-id="resource-creation-wizard__form-settings-switcher-deal"
+					:hiddenText="true"
+					:accessible="true"
+					:ariaLabel="title"
+					:model-value="isEnabled"
+					@toggle="toggleEnabled"
+				/>
+			</div>
+			<div class="resource-creation-wizard__form-settings-text">
+				{{ loc('BRCW_SETTINGS_CARD_INTEGRATION_DEAL_TEXT') }}
+			</div>
+			<div v-if="isEnabled" class="booking--rcw--deal-category">
+				<div class="ui-form-label">
+					<div :id="labelId" class="ui-ctl-label-text">
+						{{ loc('BRCW_SETTINGS_CARD_INTEGRATION_DEAL_SETTING_CATEGORY_TITLE') }}
+					</div>
+				</div>
+				<div
+					v-if="hasCategories"
+					ref="categoryField"
+					class="ui-ctl ui-ctl-after-icon ui-ctl-dropdown ui-ctl-w100"
+					data-id="brcw-settings-deal-category-selector"
+					role="button"
+					tabindex="0"
+					aria-haspopup="dialog"
+					:aria-expanded="isDialogShown"
+					:aria-labelledby="labelId + ' ' + valueId"
+					@click="showDialog"
+					@keydown.enter.prevent="showDialog"
+					@keydown.space.prevent="showDialog"
+				>
+					<div :id="valueId" class="ui-ctl-element">{{ categoryTitle }}</div>
+					<div class="ui-ctl-after ui-ctl-icon-angle"></div>
+				</div>
+				<div
+					v-else
+					class="booking--rcw--deal-empty"
+					data-id="brcw-settings-deal-category-empty"
+				>
+					{{ loc('BRCW_SETTINGS_CARD_INTEGRATION_DEAL_SETTING_CATEGORY_EMPTY') }}
+				</div>
+				<div v-if="hasCategories" class="booking--rcw--deal-hint">
+					{{ loc('BRCW_SETTINGS_CARD_INTEGRATION_DEAL_SETTING_CATEGORY_TEXT') }}
+				</div>
+				<UiErrorMessage
+					v-if="currentCategoryMissing"
+					:message="loc('BRCW_SETTINGS_CARD_INTEGRATION_DEAL_SETTING_CATEGORY_ERROR_MESSAGE')"
+				/>
+			</div>
+		</div>
+	`
+	};
+
 	// @vue/component
 	const SettingsItem = {
 		name: 'IntegrationSettingsItem',
@@ -1051,6 +2344,14 @@ this.BX = this.BX || {};
 			errorMessage: {
 				type: String,
 				default: null
+			},
+			errorId: {
+				type: String,
+				default: null
+			},
+			errorTestId: {
+				type: String,
+				default: null
 			}
 		},
 		template: `
@@ -1064,7 +2365,7 @@ this.BX = this.BX || {};
 				</div>
 			</div>
 			<slot/>
-			<UiErrorMessage v-if="errorMessage" :message="errorMessage"/>
+			<UiErrorMessage v-if="errorMessage" :id="errorId" :data-testid="errorTestId" :message="errorMessage"/>
 		</div>
 	`
 	};
@@ -1096,6 +2397,14 @@ this.BX = this.BX || {};
 			emptySubtitle: {
 				type: String,
 				default: ''
+			},
+			describedBy: {
+				type: String,
+				default: null
+			},
+			invalid: {
+				type: Boolean,
+				default: false
 			}
 		},
 		emits: ['change'],
@@ -1105,6 +2414,12 @@ this.BX = this.BX || {};
 					this.selector?.setLocked(disabled);
 				},
 				immediate: true
+			},
+			describedBy() {
+				this.updateValidityAttributes();
+			},
+			invalid() {
+				this.updateValidityAttributes();
 			}
 		},
 		created() {
@@ -1112,6 +2427,7 @@ this.BX = this.BX || {};
 		},
 		mounted() {
 			this.mountSelector();
+			this.updateValidityAttributes();
 		},
 		beforeUnmount() {
 			this.destroySelector();
@@ -1198,6 +2514,15 @@ this.BX = this.BX || {};
 					this.selector.setLocked(this.disabled);
 				}
 			},
+			updateValidityAttributes() {
+				// the wrapper is not focusable, so the attributes have to land on the selector's own controls
+				const attributes = {
+					'aria-describedby': this.describedBy,
+					'aria-invalid': this.invalid ? 'true' : null
+				};
+				main_core.Dom.attr(this.selector?.getTextBox(), attributes);
+				main_core.Dom.attr(this.selector?.getAddButtonLink(), attributes);
+			},
 			destroySelector() {
 				this.selector.getDialog().destroy();
 				this.selector = null;
@@ -1213,9 +2538,17 @@ this.BX = this.BX || {};
 	};
 
 	const {
-		mapGetters: mapResourceGetters$4,
-		mapActions: mapActions$2
+		mapGetters: mapResourceGetters$5,
+		mapActions: mapActions$3
 	} = ui_vue3_vuex.createNamespacedHelpers(booking_const.Model.ResourceCreationWizard);
+	const userErrorId = 'resource-creation-wizard__integration-block-users-error';
+	const roomErrorId = 'resource-creation-wizard__integration-block-resource-error';
+	function prefersReducedMotion() {
+		if (!main_core.Type.isFunction(window.matchMedia)) {
+			return false;
+		}
+		return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+	}
 
 	// @vue/component
 	const IntegrationCalendar = {
@@ -1233,6 +2566,8 @@ this.BX = this.BX || {};
 			return {
 				entityRoomId,
 				entityUserId,
+				userErrorId,
+				roomErrorId,
 				Main: ui_iconSet_api_vue.Main
 			};
 		},
@@ -1242,10 +2577,11 @@ this.BX = this.BX || {};
 			};
 		},
 		computed: {
-			...mapResourceGetters$4({
+			...mapResourceGetters$5({
 				entityCalendar: 'entityCalendar',
 				isIntegrationCalendarEnabled: 'isIntegrationCalendarEnabled',
-				invalidIntegrationCalendarUser: 'invalidIntegrationCalendarUser'
+				invalidIntegrationCalendarUser: 'invalidIntegrationCalendarUser',
+				invalidIntegrationCalendarRoom: 'invalidIntegrationCalendarRoom'
 			}),
 			featureEnabled() {
 				return this.$store.state[booking_const.Model.Interface].enabledFeature.bookingCalendar;
@@ -1284,20 +2620,37 @@ this.BX = this.BX || {};
 					return null;
 				}
 				return this.loc('BRCW_SETTINGS_CARD_INTEGRATION_CALENDAR_SETTING_USER_ERROR_MESSAGE');
+			},
+			roomErrorMessage() {
+				if (!this.isEnabled || !this.invalidIntegrationCalendarRoom) {
+					return null;
+				}
+				return this.loc('BRCW_SETTINGS_CARD_INTEGRATION_CALENDAR_SETTING_ROOM_ERROR_ACCESS');
 			}
 		},
 		watch: {
 			invalidIntegrationCalendarUser(invalid) {
 				if (invalid) {
-					this.scrollToUserField();
+					this.revealFieldError('user');
+				}
+			},
+			invalidIntegrationCalendarRoom(invalid) {
+				if (invalid) {
+					this.revealFieldError('room');
 				}
 			}
 		},
 		beforeMount() {
 			this.isVisible = this.featureEnabled && this.$store.getters[`${booking_const.Model.ResourceCreationWizard}/isIntegrationCalendarEnabled`];
 		},
+		mounted() {
+			// the card is remounted on the way back from the notification step, so the watcher never fires here
+			if (this.invalidIntegrationCalendarRoom) {
+				this.revealFieldError('room');
+			}
+		},
 		methods: {
-			...mapActions$2(['updateResource', 'updateResourceEntityCalendar', 'createResourceEntityCalendar', 'setInvalidIntegrationCalendarUser']),
+			...mapActions$3(['updateResource', 'updateResourceEntityCalendar', 'createResourceEntityCalendar', 'setInvalidIntegrationCalendarUser', 'setInvalidIntegrationCalendarRoom']),
 			async toggleEnabled() {
 				if (!this.entityCalendar) {
 					await this.createResourceEntityCalendar();
@@ -1308,6 +2661,7 @@ this.BX = this.BX || {};
 				}
 				if (!this.isEnabled) {
 					await this.setInvalidIntegrationCalendarUser(false);
+					await this.setInvalidIntegrationCalendarRoom(false);
 				}
 			},
 			async updateUsers(userIds) {
@@ -1322,11 +2676,22 @@ this.BX = this.BX || {};
 				await this.updateResourceEntityCalendar({
 					locationId: locationIds.length > 0 ? parseInt(locationIds[0], 10) ?? null : null
 				});
+				await this.setInvalidIntegrationCalendarRoom(false);
 			},
-			scrollToUserField() {
-				this.$refs.user.$el?.scrollIntoView(true, {
-					behavior: 'smooth',
-					block: 'center'
+			revealFieldError(fieldRef) {
+				// the error message is rendered in the same tick, so focus it only once the field is complete
+				void this.$nextTick(() => {
+					const field = this.$refs[fieldRef]?.$el;
+					if (!main_core.Type.isElementNode(field)) {
+						return;
+					}
+					field.focus({
+						preventScroll: true
+					});
+					field.scrollIntoView({
+						behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+						block: 'center'
+					});
 				});
 			},
 			switcherClick() {
@@ -1369,9 +2734,13 @@ this.BX = this.BX || {};
 			>
 				<SettingsItem
 					ref="user"
+					tabindex="-1"
+					data-testid="booking-resource-wizard-calendar-user"
 					:title="loc('BRCW_SETTINGS_CARD_INTEGRATION_CALENDAR_SETTING_USER_TITLE')"
 					:description="loc('BRCW_SETTINGS_CARD_INTEGRATION_CALENDAR_SETTING_USER_TEXT')"
 					:errorMessage="userErrorMessage"
+					:errorId="userErrorId"
+					errorTestId="booking-resource-wizard-calendar-user-error"
 				>
 					<SettingsSelector
 						:class="{ '--warning': entityCalendar?.data?.userIds.length === 0 && entityCalendar?.data?.locationId}"
@@ -1380,12 +2749,20 @@ this.BX = this.BX || {};
 						:entitiesId="entityUserId"
 						:values="entityCalendar?.data.userIds ?? []"
 						:disabled="!isEnabled"
+						:describedBy="userErrorMessage ? userErrorId : null"
+						:invalid="Boolean(userErrorMessage)"
 						@change="updateUsers"
 					/>
 				</SettingsItem>
 				<SettingsItem
+					ref="room"
+					tabindex="-1"
+					data-testid="booking-resource-wizard-calendar-room"
 					:title="loc('BRCW_SETTINGS_CARD_INTEGRATION_CALENDAR_SETTING_ROOM_TITLE')"
 					:description="loc('BRCW_SETTINGS_CARD_INTEGRATION_CALENDAR_SETTING_ROOM_TEXT')"
+					:errorMessage="roomErrorMessage"
+					:errorId="roomErrorId"
+					errorTestId="booking-resource-wizard-calendar-room-error"
 				>
 					<SettingsSelector
 						id="resource-creation-wizard__integration-block-resource"
@@ -1396,6 +2773,8 @@ this.BX = this.BX || {};
 						:disabled="isDisabled"
 						:emptyTitle="loc('BRCW_SETTINGS_CARD_INTEGRATION_SELECTOR_ROOM_TITLE')"
 						:emptySubtitle="loc('BRCW_SETTINGS_CARD_INTEGRATION_SELECTOR_ROOM_SUBTITLE')"
+						:describedBy="roomErrorMessage ? roomErrorId : null"
+						:invalid="Boolean(roomErrorMessage)"
 						@change="updateLocationId"
 					/>
 				</SettingsItem>
@@ -1440,6 +2819,82 @@ this.BX = this.BX || {};
 				:text="loc('BRCW_SETTINGS_CARD_INTEGRATION_DESCRIPTION')"
 			/>
 			<IntegrationCalendar/>
+		</div>
+	`
+	};
+
+	const {
+		mapGetters: mapResourceGetters$4,
+		mapActions: mapActions$2
+	} = ui_vue3_vuex.createNamespacedHelpers(booking_const.Model.ResourceCreationWizard);
+
+	// @vue/component
+	const Overbooking = {
+		name: 'ResourceSettingsCardOverbooking',
+		components: {
+			Switcher: booking_component_switcher.Switcher,
+			TitleLayout
+		},
+		computed: {
+			...mapResourceGetters$4({
+				resource: 'getResource'
+			}),
+			title() {
+				return this.loc('BRCW_SETTINGS_CARD_OVERBOOKING_TITLE');
+			},
+			featureEnabled() {
+				return this.$store.state[booking_const.Model.Interface].enabledFeature.bookingOverbooking;
+			},
+			titleIconType() {
+				return this.featureEnabled ? ui_iconSet_api_vue.Set.CALENDAR_SLOTS : ui_iconSet_api_vue.Set.LOCK;
+			},
+			titleIconColor() {
+				return this.featureEnabled ? 'var(--ui-color-primary)' : 'var(--ui-color-gray-40)';
+			},
+			isEnabled: {
+				get() {
+					return this.featureEnabled && this.resource.isOverbookingAllowed;
+				},
+				set(isOverbookingAllowed) {
+					this.updateResource({
+						isOverbookingAllowed
+					});
+				}
+			}
+		},
+		methods: {
+			...mapActions$2(['updateResource']),
+			switcherClick() {
+				if (!this.featureEnabled) {
+					void booking_lib_limit.limit.show(booking_const.LimitFeatureId.Overbooking);
+				}
+			}
+		},
+		template: `
+		<div
+			class="ui-form resource-creation-wizard__form-settings booking--rcw--overbooking"
+			:class="{'--disabled': !featureEnabled}"
+			data-id="brcw-resource-settings-overbooking"
+		>
+			<div class="resource-creation-wizard__form-settings-header-row">
+				<TitleLayout
+					:title="title"
+					:iconType="titleIconType"
+					:iconColor="titleIconColor"
+				/>
+				<Switcher
+					v-model="isEnabled"
+					data-id="resource-creation-wizard__form-settings-switcher-overbooking"
+					:hiddenText="true"
+					:accessible="true"
+					:ariaLabel="title"
+					:disabled="!featureEnabled"
+					@click="switcherClick"
+				/>
+			</div>
+			<div class="resource-creation-wizard__form-settings-text">
+				{{ loc('BRCW_SETTINGS_CARD_OVERBOOKING_TEXT') }}
+			</div>
 		</div>
 	`
 	};
@@ -1708,7 +3163,7 @@ this.BX = this.BX || {};
 			async createService(event) {
 				const serviceName = event.getData().searchQuery.getQuery();
 				const iblockId = this.catalogSkuEntityOptions?.iblockId;
-				const serviceId = await booking_provider_service_catalogServiceSkuService.catalogServiceSkuService.create(iblockId, serviceName);
+				const serviceId = await booking_feature_catalogServiceSku.catalogServiceSkuFeature.create(iblockId, serviceName);
 				const dialog = event.getTarget();
 				if (!main_core.Type.isNumber(serviceId)) {
 					return;
@@ -2540,13 +3995,13 @@ this.BX = this.BX || {};
 
 	const WorkTimeSelector = {
 		name: 'ResourceSettingsCardWorkTimeSelector',
-		emits: ['update', 'updateGlobalSchedule', 'getGlobalSchedule'],
+		emits: ['update', 'updateCompanySchedule', 'getCompanySchedule'],
 		props: {
 			initialSlotRanges: {
 				type: Array,
 				required: true
 			},
-			isGlobalSchedule: {
+			isCompanySchedule: {
 				type: Boolean,
 				required: true
 			},
@@ -2578,7 +4033,6 @@ this.BX = this.BX || {};
 		data() {
 			return {
 				localSlotRanges: this.processSlotRanges(this.initialSlotRanges),
-				isChecked: this.isGlobalSchedule,
 				hasTimezonesDifference: false,
 				formattedInitialOffset: '',
 				formattedCurrentOffset: ''
@@ -2593,9 +4047,6 @@ this.BX = this.BX || {};
 					this.localSlotRanges = this.processSlotRanges(newSlotRanges);
 				},
 				deep: true
-			},
-			isChecked(checked) {
-				this.$emit('updateGlobalSchedule', checked);
 			}
 		},
 		methods: {
@@ -2607,7 +4058,7 @@ this.BX = this.BX || {};
 						slider.getWindow().BX.Event.EventEmitter.subscribeOnce(slider.getWindow().BX.Event.EventEmitter.GLOBAL_TARGET, 'BX.Intranet.Settings:onSuccessSave', innerBaseEvent => {
 							const extraSettings = innerBaseEvent.getData();
 							extraSettings.reloadAfterClose = false;
-							this.$emit('getGlobalSchedule');
+							this.$emit('getCompanySchedule');
 						});
 					});
 					BX.SidePanel.Instance.open(this.companyScheduleUrl, {
@@ -2659,10 +4110,20 @@ this.BX = this.BX || {};
 				}
 			},
 			onSlotClick() {
-				this.isChecked = false;
+				if (this.isChecked) {
+					this.isChecked = false;
+				}
 			}
 		},
 		computed: {
+			isChecked: {
+				get() {
+					return this.isCompanySchedule;
+				},
+				set(isChecked) {
+					this.$emit('updateCompanySchedule', isChecked);
+				}
+			},
 			companyWorkTimeOptionLabel() {
 				return this.loc('BRCW_SETTINGS_CARD_WORK_TIME_COMPANY_OPTION');
 			},
@@ -2695,6 +4156,7 @@ this.BX = this.BX || {};
 							v-model="isChecked"
 						>
 						<span
+							data-id="brcw-settings-work-time-company-link"
 							class="ui-ctl-label-text work-time-selector-label-text"
 							:class="{'--disabled': !isCompanyScheduleAccess || companyScheduleUrl === ''}"
 							@click="openCompanyWorkTime"
@@ -2746,13 +4208,13 @@ this.BX = this.BX || {};
 
 	const WorkTime = {
 		name: 'ResourceSettingsCardWorkTime',
-		emits: ['update', 'updateGlobalSchedule', 'getGlobalSchedule'],
+		emits: ['update', 'updateCompanySchedule', 'getCompanySchedule'],
 		props: {
 			initialSlotRanges: {
 				type: Array,
 				required: true
 			},
-			isGlobalSchedule: {
+			isCompanySchedule: {
 				type: Boolean,
 				required: true
 			},
@@ -2786,11 +4248,11 @@ this.BX = this.BX || {};
 			update(slotRanges) {
 				this.$emit('update', slotRanges);
 			},
-			updateGlobalSchedule(checked) {
-				this.$emit('updateGlobalSchedule', checked);
+			updateCompanySchedule(checked) {
+				this.$emit('updateCompanySchedule', checked);
 			},
-			getGlobalSchedule() {
-				this.$emit('getGlobalSchedule');
+			getCompanySchedule() {
+				this.$emit('getCompanySchedule');
 			}
 		},
 		computed: {
@@ -2814,14 +4276,14 @@ this.BX = this.BX || {};
 			<WorkTimeSelector
 				:initialSlotRanges="initialSlotRanges"
 				:defaultSlotRange="defaultSlotRange"
-				:isGlobalSchedule="isGlobalSchedule"
+				:isCompanySchedule="isCompanySchedule"
 				:initialTimezone="initialTimezone"
 				:currentTimezone="currentTimezone"
 				:isCompanyScheduleAccess="isCompanyScheduleAccess"
 				:companyScheduleUrl="companyScheduleUrl"
 				@update="update"
-				@updateGlobalSchedule="updateGlobalSchedule"
-				@getGlobalSchedule="getGlobalSchedule"
+				@updateCompanySchedule="updateCompanySchedule"
+				@getCompanySchedule="getCompanySchedule"
 			/>
 		</div>
 	`
@@ -2839,9 +4301,11 @@ this.BX = this.BX || {};
 		components: {
 			BaseFields,
 			ScheduleTypes,
+			Overbooking,
 			WorkTime,
 			SlotLength,
 			ServicesSkus,
+			Deal,
 			Integration
 		},
 		data() {
@@ -2859,7 +4323,10 @@ this.BX = this.BX || {};
 				companyScheduleSlots: 'getCompanyScheduleSlots',
 				isCompanyScheduleAccess: 'isCompanyScheduleAccess',
 				companyScheduleUrl: 'companyScheduleUrl',
-				isGlobalSchedule: 'isGlobalSchedule'
+				isCompanySchedule: 'isCompanySchedule',
+				templateTypePreselectionContext: 'templateTypePreselectionContext',
+				isCreateMode: 'isCreateMode',
+				isCopyMode: 'isCopyMode'
 			}),
 			resourceName() {
 				return this.resource.name;
@@ -2881,7 +4348,10 @@ this.BX = this.BX || {};
 				return this.resource.slotRanges;
 			},
 			defaultSlotRange() {
-				return this.companyScheduleSlots[0];
+				return {
+					...this.companyScheduleSlots[0],
+					timezone: this.timezone
+				};
 			},
 			slotSize() {
 				const slotRange = this.resource.slotRanges?.[0];
@@ -2901,18 +4371,32 @@ this.BX = this.BX || {};
 				}
 			},
 			isEditForm() {
-				return this.resource.id !== null;
+				return !this.isCreateMode;
+			},
+			resourceTypeTemplateDefaults() {
+				const resourceType = this.$store.getters[`${booking_const.Model.ResourceTypes}/getById`](this.resource.typeId);
+				return {
+					templateTypeInfo: resourceType?.[booking_const.NotificationFieldsMap.TemplateType.info] ?? booking_const.NotificationTemplateType.Animate,
+					templateTypeConfirmation: resourceType?.[booking_const.NotificationFieldsMap.TemplateType.confirmation] ?? booking_const.NotificationTemplateType.Animate
+				};
+			},
+			multidayTemplateAvailability() {
+				const dictionary = this.$store.getters[`${booking_const.Model.Dictionary}/getNotifications`];
+				return {
+					templateTypeInfo: this.hasMultidayTemplate(dictionary?.Info?.value),
+					templateTypeConfirmation: this.hasMultidayTemplate(dictionary?.Confirmation?.value)
+				};
 			}
 		},
 		created() {
 			this.initialTimezone = this.getInitialSlotTimeZone();
 			this.selectedSlotLength = this.slotSize;
-			const slotRanges = main_core.Type.isArrayFilled(this.resource.slotRanges) ? this.resource.slotRanges : this.companyScheduleSlots;
-			this.updateSlotRanges(slotRanges);
+			this.updateSlotRanges(this.getInitialSlotRanges());
+			this.applyPreselectedTemplateTypes();
 		},
 		methods: {
 			...mapActions(['updateResource', 'setResourceAvatarFile', 'setInvalidResourceName', 'setInvalidResourceType']),
-			...mapMutations(['setGlobalSchedule']),
+			...mapMutations(['setIsCompanySchedule', 'setTemplateTypePreselectionContext']),
 			updateResourceName(name) {
 				this.updateResource({
 					name
@@ -2922,12 +4406,33 @@ this.BX = this.BX || {};
 				}
 			},
 			updateResourceType(typeId) {
-				this.updateResource({
-					typeId
-				});
+				if (typeId !== this.resource.typeId) {
+					this.updateResource({
+						typeId
+					});
+					this.applyPreselectedTemplateTypes();
+				}
 				if (typeId) {
 					this.setInvalidResourceType(false);
 				}
+			},
+			hasMultidayTemplate(notificationType) {
+				if (!notificationType) {
+					return false;
+				}
+				const notification = this.$store.getters[`${booking_const.Model.Notifications}/getByType`](notificationType);
+				return isMultidayTemplateAvailable(notification?.templates);
+			},
+			applyPreselectedTemplateTypes() {
+				const currentContext = {
+					resourceTypeId: this.resource.typeId,
+					slotLength: this.selectedSlotLength
+				};
+				if (!shouldPreselectTemplateTypes(this.isEditForm, this.templateTypePreselectionContext, currentContext)) {
+					return;
+				}
+				this.updateResource(resolvePreselectedTemplateTypes(this.selectedSlotLength, this.resourceTypeTemplateDefaults, this.multidayTemplateAvailability));
+				this.setTemplateTypePreselectionContext(currentContext);
 			},
 			updateResourceDescription(description) {
 				this.updateResource({
@@ -2955,8 +4460,22 @@ this.BX = this.BX || {};
 					slotRanges: this.updateSlotDataForAllRanges(slotRanges)
 				});
 			},
+			getInitialSlotRanges() {
+				if (main_core.Type.isArrayFilled(this.resource.slotRanges)) {
+					return this.resource.slotRanges;
+				}
+				return this.markCompanySchedule(this.companyScheduleSlots, this.isCompanySchedule);
+			},
+			markCompanySchedule(slotRanges, isCompanySchedule) {
+				return slotRanges.map(slotRange => ({
+					...slotRange,
+					isCompanySchedule
+				}));
+			},
 			updateSlotLength(value) {
-				this.selectedSlotLength = normalizeSlotLength(value, this.isMultidayFeatureEnabled);
+				const selectedSlotLength = normalizeSlotLength(value, this.isMultidayFeatureEnabled);
+				this.selectedSlotLength = selectedSlotLength;
+				this.applyPreselectedTemplateTypes();
 				if (this.resource.slotRanges.length === 0) {
 					return;
 				}
@@ -2964,22 +4483,30 @@ this.BX = this.BX || {};
 			},
 			updateSlotDataForAllRanges(inputSlotRanges) {
 				const slotRanges = inputSlotRanges || this.resource.slotRanges;
+				const timezone = this.isCompanySchedule && this.isEditForm ? this.initialTimezone || this.timezone : this.timezone;
 				return slotRanges.map(slotRange => {
 					return {
 						...slotRange,
 						slotSize: normalizeSlotLength(this.selectedSlotLength, this.isMultidayFeatureEnabled),
-						timezone: this.timezone
+						timezone: this.isCopyMode ? slotRange.timezone : timezone,
+						isCompanySchedule: this.isCompanySchedule
 					};
 				});
 			},
-			updateGlobalSchedule(checked) {
-				this.setGlobalSchedule(checked);
+			updateCompanySchedule(isCompanySchedule) {
+				if (isCompanySchedule && !main_core.Type.isArrayFilled(this.companyScheduleSlots)) {
+					return;
+				}
+				this.setIsCompanySchedule(isCompanySchedule);
+				const slotRanges = isCompanySchedule ? this.companyScheduleSlots : this.resource.slotRanges;
+				this.updateSlotRanges(this.markCompanySchedule(slotRanges, isCompanySchedule));
 			},
 			async fetchData() {
-				await booking_provider_service_resourceCreationWizardService.resourceCreationWizardService.fetchData();
-				if (!this.isEditForm) {
-					this.updateSlotRanges(this.companyScheduleSlots);
+				await booking_feature_resourceCreationWizard.resourceCreationWizardFeature.fetchData();
+				if (!this.isCompanySchedule || !main_core.Type.isArrayFilled(this.companyScheduleSlots)) {
+					return;
 				}
+				this.updateSlotRanges(this.markCompanySchedule(this.companyScheduleSlots, true));
 			},
 			getInitialSlotTimeZone() {
 				const slotRanges = this.isEditForm ? this.resource.slotRanges : this.companyScheduleSlots;
@@ -3000,23 +4527,25 @@ this.BX = this.BX || {};
 				@avatarFileUpdate="updateResourceAvatarFile"
 			/>
 			<ServicesSkus/>
+			<Deal/>
 			<ScheduleTypes
 				data-id="brcw-resource-settings-schedule-types"
 				v-model="isMain"
 			/>
+			<Overbooking/>
 			<Integration/>
 			<WorkTime
 				data-id="brcw-resource-settings-work-time"
 				:initialSlotRanges="slotRanges"
 				:defaultSlotRange="defaultSlotRange"
-				:isGlobalSchedule="isGlobalSchedule"
+				:isCompanySchedule="isCompanySchedule"
 				:initialTimezone="initialTimezone"
 				:currentTimezone="timezone"
 				:isCompanyScheduleAccess="isCompanyScheduleAccess"
 				:companyScheduleUrl="companyScheduleUrl"
 				@update="updateSlotRanges"
-				@updateGlobalSchedule="updateGlobalSchedule"
-				@getGlobalSchedule="fetchData"
+				@updateCompanySchedule="updateCompanySchedule"
+				@getCompanySchedule="fetchData"
 			/>
 			<SlotLength
 				data-id="brcw-resource-settings-slot-length"
@@ -3949,7 +5478,7 @@ this.BX = this.BX || {};
 				return this.$refs.messageBlock?.getChooseTemplateButton() || null;
 			},
 			expand() {
-				void booking_provider_service_resourceCreationWizardService.resourceCreationWizardService.updateNotificationExpanded(this.type, !this.model.isExpanded);
+				void booking_feature_resourceCreationWizard.resourceCreationWizardFeature.updateNotificationExpanded(this.type, !this.model.isExpanded);
 			},
 			async animateHeight(withAnimation) {
 				main_core.Dom.style(this.$el, 'transition', null);
@@ -4838,8 +6367,8 @@ this.BX = this.BX || {};
 				try {
 					const {
 						errors
-					} = await booking_provider_service_aiAgentLauncherService.aiAgentLauncherService.launch();
-					const isAccessDenied = errors.some(error => error.code === booking_provider_service_aiAgentLauncherService.AiAgentErrorCode.START_ACCESS_DENIED);
+					} = await booking_feature_aiAgentLauncher.aiAgentLauncherFeature.launch();
+					const isAccessDenied = errors.some(error => error.code === booking_feature_aiAgentLauncher.AiAgentErrorCode.START_ACCESS_DENIED);
 					if (isAccessDenied) {
 						ui_notificationManager.Notifier.notify({
 							id: main_core.Text.getRandom(),
@@ -4990,7 +6519,7 @@ this.BX = this.BX || {};
 				step: state => state['resource-creation-wizard'].step,
 				fetching: state => state['resource-creation-wizard'].fetching
 			}),
-			...ui_vue3_vuex.mapGetters('resource-creation-wizard', ['invalidCurrentCard', 'resourceId']),
+			...ui_vue3_vuex.mapGetters('resource-creation-wizard', ['invalidCurrentCard']),
 			currentView() {
 				const step = this.step || 1;
 				switch (step) {
@@ -5001,9 +6530,6 @@ this.BX = this.BX || {};
 					default:
 						return 'ResourceCategoryCard';
 				}
-			},
-			isEditForm() {
-				return this.resourceId !== null;
 			}
 		},
 		async beforeMount() {
@@ -5011,7 +6537,7 @@ this.BX = this.BX || {};
 		},
 		methods: {
 			...ui_vue3_vuex.mapActions('resource-creation-wizard', ['initState']),
-			...ui_vue3_vuex.mapMutations('resource-creation-wizard', ['prevStep', 'updateFetching', 'setGlobalSchedule']),
+			...ui_vue3_vuex.mapMutations('resource-creation-wizard', ['prevStep', 'updateFetching']),
 			async initApp() {
 				await this.initState();
 				await this.loadWizardData();
@@ -5020,14 +6546,11 @@ this.BX = this.BX || {};
 			async loadWizardData() {
 				try {
 					this.updateFetching(true);
-					await booking_provider_service_resourceCreationWizardService.resourceCreationWizardService.fetchData();
+					await booking_feature_resourceCreationWizard.resourceCreationWizardFeature.fetchData();
 				} catch (error) {
 					console.error('Loading wizard data error', error);
 				} finally {
 					this.updateFetching(false);
-					if (!this.isEditForm) {
-						this.setGlobalSchedule(true);
-					}
 				}
 			}
 		},
@@ -5051,22 +6574,32 @@ this.BX = this.BX || {};
 	class ResourceCreationWizard {
 		static #width = 600;
 		#application = null;
+		#createdResourceId = null;
 		static makeName(resourceId = 'new') {
 			return `booking:resource-creation-wizard:${resourceId || 'new'}`;
+		}
+		static #makeTitle(mode, resourceId) {
+			if (mode === booking_model_resourceCreationWizard.WizardMode.Copy) {
+				return main_core.Loc.getMessage('BRCW_TITLE_COPY');
+			}
+			if (mode !== booking_model_resourceCreationWizard.WizardMode.Edit) {
+				return main_core.Loc.getMessage('BRCW_TITLE');
+			}
+			const resource = booking_core.Core.getStore()?.getters[`${booking_const.Model.Resources}/getById`]?.(resourceId);
+			return main_core.Type.isStringFilled(resource?.name) ? resource.name : null;
 		}
 		#mountContent(container) {
 			const application = ui_vue3.BitrixVue.createApp(App, booking_core.Core.getParams());
 			application.mixin(booking_component_mixin_locMixin.locMixin);
+			// @chef-ignore Vue3 plugin API, not browser .use()
 			application.use(booking_core.Core.getStore());
 			application.mount(container);
 			this.#application = application;
 		}
-		async #initCore(resourceId) {
+		async #initCore(variables) {
 			try {
 				await booking_core.Core.init();
-				await booking_core.Core.addDynamicModule(booking_model_resourceCreationWizard.ResourceCreationWizardModel.create().setVariables({
-					resourceId
-				}));
+				await booking_core.Core.addDynamicModule(booking_model_resourceCreationWizard.ResourceCreationWizardModel.create().setVariables(variables));
 			} catch (error) {
 				console.error('Init Resource creation wizard error', error);
 			}
@@ -5076,15 +6609,25 @@ this.BX = this.BX || {};
 			<div id="booking-resource-creation-wizard-app" class="booking-resource-creation-wizard-app"></div>
 		`;
 		}
-		open(resourceId = null) {
+		open({
+			mode = booking_model_resourceCreationWizard.WizardMode.Create,
+			resourceId = null,
+			sourceResourceId = null
+		} = {}) {
 			booking_lib_sidePanelInstance.SidePanelInstance.open(ResourceCreationWizard.makeName(resourceId), {
 				width: ResourceCreationWizard.#width,
+				title: ResourceCreationWizard.#makeTitle(mode, resourceId),
 				cacheable: false,
 				events: {
-					onClose: this.closeSidePanel.bind(this)
+					onClose: this.closeSidePanel.bind(this),
+					onCloseComplete: this.#announceCreatedResource.bind(this)
 				},
 				contentCallback: async () => {
-					await this.#initCore(resourceId);
+					await this.#initCore({
+						mode,
+						resourceId,
+						sourceResourceId
+					});
 					this.subscribe();
 					const container = this.#makeContainer();
 					this.#mountContent(container);
@@ -5104,12 +6647,23 @@ this.BX = this.BX || {};
 		unsubscribe() {
 			main_core.Event.EventEmitter.unsubscribe(booking_const.EventName.CloseWizard, this.close);
 		}
-		close() {
+		close = event => {
+			this.#createdResourceId = event?.getData?.()?.createdResourceId ?? null;
 			booking_lib_sidePanelInstance.SidePanelInstance.close();
+		};
+		#announceCreatedResource() {
+			if (this.#createdResourceId === null) {
+				return;
+			}
+			const id = this.#createdResourceId;
+			this.#createdResourceId = null;
+			main_core.Event.EventEmitter.emit(booking_const.EventName.ResourceCreated, {
+				id
+			});
 		}
 	}
 
 	exports.ResourceCreationWizard = ResourceCreationWizard;
 
-})(this.BX.Booking = this.BX.Booking || {}, BX, BX.Vue3, BX.Booking, BX.Booking.Const, BX.Booking.Component.Mixin, BX.Booking.Model, BX.Booking.Lib, BX.Vue3.Vuex, BX.Booking.Provider.Service, BX, BX.Booking.Component, BX.UI.NotificationManager, BX.Crm.MessageSender, BX.Booking.Provider.Service, BX.Booking.Provider.Service, BX.Booking.Lib, BX.Booking.Component, BX.UI.IconSet, window, BX, window, BX.UI, BX.Booking.Lib, BX.UI.IconSet, BX.UI.Uploader, BX.UI.Vue3.Components, BX.UI.Notification, BX.Booking.Component, BX.UI.EntitySelector, BX.Booking.Component, BX.Booking.Component, BX.Booking.Lib, BX.Booking.Provider.Service, BX.UI, BX.Vue3.Directives, BX.Booking.Lib, BX.Main, BX.Main, BX.Booking.Component, BX.Booking.Lib, BX.UI.Vue3.Components, window, window, BX.UI, BX.Booking.Component, BX.Booking.Component, BX.Booking.Component, BX.Vue3.Components, BX.Booking.Provider.Service);
+})(this.BX.Booking = this.BX.Booking || {}, BX, BX.Vue3, BX.Booking, BX.Booking.Const, BX.Booking.Component.Mixin, BX.Booking.Model, BX.Booking.Lib, BX.Vue3.Vuex, BX.Booking.Feature, BX, BX.Booking.Component, BX.UI.NotificationManager, BX.Crm.MessageSender, BX.Booking.Feature, BX.Booking.Feature, BX.Booking.Lib, BX.Booking.Component, BX.UI.IconSet, window, BX, window, BX.UI, BX.Booking.Lib, BX.UI.IconSet, BX.UI.Uploader, BX.UI.Vue3.Components, BX.UI.Notification, BX.Booking.Component, BX.UI.EntitySelector, BX.Booking.Lib, window, BX.Booking.Component, BX.Booking.Feature, BX.Booking.Component, BX.Booking.Lib, BX.Booking.Feature, BX.UI, BX.Vue3.Directives, BX.Booking.Lib, BX.Main, BX.Main, BX.Booking.Component, BX.Booking.Lib, BX.UI.Vue3.Components, window, BX.UI, BX.Booking.Component, BX.Booking.Component, BX.Booking.Component, BX.Vue3.Components, BX.Booking.Feature);
 //# sourceMappingURL=resource-creation-wizard.bundle.js.map

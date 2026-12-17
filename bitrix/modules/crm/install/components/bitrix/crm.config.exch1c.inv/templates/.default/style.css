@@ -4,6 +4,6 @@
 .crm-exch1c-rekv-name {height: 16px;}
 .crm-exch-va {vertical-align: middle; padding-top: 7px !important;}
 table.bx-edit-table div.bx-crm-edit-content-location-description {
-	color: #8F8F8F;
+	color: var(--ui-color-raw-text-888, #8F8F8F);
 	font-size: 11px;
 }

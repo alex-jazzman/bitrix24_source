@@ -332,6 +332,9 @@ this.BX = this.BX || {};
 				iframe.sandbox.add('allow-downloads'); // for downloading charts as image
 				iframe.sandbox.add('allow-forms'); // for forms to submit
 				iframe.sandbox.add('allow-popups'); // for exporting charts as csv
+				// a portal card opened from a chart link is a normal page, not one more sandboxed frame:
+				// without it the card would lose its confirm dialogs and the unsaved changes warning
+				iframe.sandbox.add('allow-popups-to-escape-sandbox');
 				// add these if it turns out we need them:
 				// iframe.sandbox.add("allow-top-navigation");
 

@@ -55,6 +55,7 @@ jn.define('im/messenger/db/update/update', (require, exports, module) => {
 		await version.execute(44);
 		await version.execute(45);
 		await version.execute(46);
+		await version.execute(47);
 
 		return true;
 	};

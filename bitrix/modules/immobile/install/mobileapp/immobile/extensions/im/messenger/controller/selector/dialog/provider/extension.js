@@ -18,7 +18,7 @@ jn.define('im/messenger/controller/selector/dialog/provider', (require, exports,
 	} = require('im/messenger/lib/chat-search');
 	const { ChatTitle } = require('im/messenger/lib/element/chat-title');
 	const { ChatAvatar } = require('im/messenger/lib/element/chat-avatar');
-	const { DialogType } = require('im/messenger/const');
+	const { DialogType, UserType } = require('im/messenger/const');
 	const { DialogHelper, UserHelper } = require('im/messenger/lib/helper');
 	const { getLoggerWithContext } = require('im/messenger/lib/logger');
 
@@ -46,6 +46,7 @@ jn.define('im/messenger/controller/selector/dialog/provider', (require, exports,
 			this.onlyUsers = options?.onlyUsers ?? false;
 			this.useNotes = options?.useNotes ?? false;
 			this.excludeGuests = options?.excludeGuests ?? false;
+			this.onlyEmployees = options?.onlyEmployees ?? false;
 			this.folderEligibleOnly = options?.folderEligibleOnly ?? false;
 			this.initialDialogIds = Type.isArray(options?.initialDialogIds)
 				? options.initialDialogIds.map((id) => String(id))
@@ -221,7 +222,33 @@ jn.define('im/messenger/controller/selector/dialog/provider', (require, exports,
 				});
 			}
 
+			if (this.onlyEmployees)
+			{
+				dialogs = dialogs.filter((dialog) => this.#isEmployee(dialog));
+			}
+
 			return dialogs;
+		}
+
+		/**
+		 * @desc A user without a loaded record may be a bot or a client of a connector, so he is not offered.
+		 * @param {DialoguesModelState} dialog
+		 * @return {boolean}
+		 */
+		#isEmployee(dialog)
+		{
+			const user = this.store.getters['usersModel/getById'](dialog.dialogId);
+			if (!user)
+			{
+				return false;
+			}
+
+			return !user.bot
+				&& !user.connector
+				&& !user.network
+				&& !user.extranet
+				&& user.type !== UserType.collaber
+			;
 		}
 
 		#getRecentDialogs()
@@ -278,7 +305,23 @@ jn.define('im/messenger/controller/selector/dialog/provider', (require, exports,
 			return [this.#getFavoriteItem(), ...items];
 		}
 
+		/**
+		 * @desc A search answers after a delay, so a subclass may drop the answer of a search that is no longer shown.
+		 * @protected
+		 * @param {string} [query] the query of a server result; a local result comes without it
+		 * @return {boolean}
+		 */
+		isSearchResultActual(query)
+		{
+			return true;
+		}
+
 		#onLocalSearchComplete = (itemIdList, needSearchOnServer) => {
+			if (!this.isSearchResultActual())
+			{
+				return;
+			}
+
 			if (itemIdList.length === 0 && !needSearchOnServer)
 			{
 				this.listener.onFetchResult([], true);
@@ -298,7 +341,12 @@ jn.define('im/messenger/controller/selector/dialog/provider', (require, exports,
 			this.listener.onFetchResult(this.items, true);
 		};
 
-		#onServerSearchComplete = (itemIdList) => {
+		#onServerSearchComplete = (itemIdList, query) => {
+			if (!this.isSearchResultActual(query))
+			{
+				return;
+			}
+
 			if (itemIdList.length === 0)
 			{
 				this.listener.onFetchResult([], false);

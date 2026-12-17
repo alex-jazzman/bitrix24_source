@@ -95,6 +95,7 @@ type ChartAnalysisConfig = {
 	state: ChartAnalysisState;
 	promoterCode: string | null;
 	bitrixGptName: string;
+	isAgentRenamed?: boolean;
 };
 
 type ChartAnalysisState = 'ready' | 'subscription_required';

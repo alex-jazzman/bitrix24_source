@@ -2,10 +2,10 @@
 	font-size: var(--ui-font-size-sm);
 	font-weight: var(--ui-font-weight-normal);
 	line-height: var(--ui-font-line-height-xl);
-	border: var(--ui-border-width-thin) var(--ui-text-decoration-style-solid) #88c8f8;
+	border: var(--ui-border-width-thin) var(--ui-text-decoration-style-solid) var(--ui-color-raw-border-8cf, #88c8f8);
 	border-radius: var(--ui-border-radius-sm);
 	padding: 1px 10px 1px 3px;
-	color: #0075ff;
+	color: var(--ui-color-raw-text-07f, #0075ff);
 	position: relative;
 	display: inline-flex;
 	flex-direction: row;

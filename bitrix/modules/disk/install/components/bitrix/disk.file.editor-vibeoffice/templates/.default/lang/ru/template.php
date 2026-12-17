@@ -16,6 +16,7 @@ $MESS['DISK_FILE_EDITOR_VIBEOFFICE_FILETYPE_NOT_EDITABLE_DESCR'] = 'Файлы �
 $MESS['DISK_FILE_EDITOR_VIBEOFFICE_FILETYPE_NOT_EDITABLE_TITLE'] = 'Нельзя редактировать файл';
 $MESS['DISK_FILE_EDITOR_VIBEOFFICE_FILETYPE_VIEW'] = 'Открыть для просмотра';
 $MESS['DISK_FILE_EDITOR_VIBEOFFICE_FORMAT_VIEW_ONLY_NOTICE'] = 'Файлы этого формата доступны только для просмотра';
+$MESS['DISK_FILE_EDITOR_VIBEOFFICE_HISTORICAL_CLOSE_UNPROVEN_DESCR'] = 'Не удалось подтвердить, что предыдущее редактирование завершилось. Попробуйте ещё раз. Если не поможет, обратитесь в поддержку';
 $MESS['DISK_FILE_EDITOR_VIBEOFFICE_HISTORICAL_CONFIRMATION_UNAVAILABLE_DESCR'] = 'Откройте документ на Диске и попробуйте снова';
 $MESS['DISK_FILE_EDITOR_VIBEOFFICE_HISTORICAL_CONFIRMATION_UNAVAILABLE_TITLE'] = 'Не удалось продолжить редактирование';
 $MESS['DISK_FILE_EDITOR_VIBEOFFICE_LARGE_FILE_DESCR'] = 'Файл нельзя открыть в редакторе из-за ограничения по размеру';

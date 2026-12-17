@@ -10,6 +10,21 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true)die();
  * @global \CDatabase $DB
  */
 
+use Bitrix\Crm\Export;
+
+$exportMetadata = Export\ListCellMetadata::forLegacy(CCrmOwnerType::Lead);
+$exportCsvCell = static function (
+	$value,
+	string $fieldName = '',
+	?Export\FormattedMoneyContext $money = null,
+) use ($exportMetadata): string {
+	return str_replace(
+		'"',
+		'""',
+		Export\CellPolicy::protectCsvCell((string)$value, $exportMetadata->getKind($fieldName), $money),
+	);
+};
+
 $isStExport = (isset($arResult['STEXPORT_MODE']) && $arResult['STEXPORT_MODE'] === 'Y');
 $isStExportFirstPage = (isset($arResult['STEXPORT_IS_FIRST_PAGE']) && $arResult['STEXPORT_IS_FIRST_PAGE'] === 'Y');
 $isStExportLastPage = (isset($arResult['STEXPORT_IS_LAST_PAGE']) && $arResult['STEXPORT_IS_LAST_PAGE'] === 'Y');
@@ -51,13 +66,13 @@ else
 			// Special logic for PRODUCT_ROWS headers: expand product in 3 columns
 			if ($headerID === 'PRODUCT_ID')
 			{
-				echo '"', GetMessage('CRM_COLUMN_PRODUCT_NAME'), '";';
-				echo '"', GetMessage('CRM_COLUMN_PRODUCT_PRICE'), '";';
-				echo '"', GetMessage('CRM_COLUMN_PRODUCT_QUANTITY'), '";';
+				echo '"', $exportCsvCell(GetMessage('CRM_COLUMN_PRODUCT_NAME')), '";';
+				echo '"', $exportCsvCell(GetMessage('CRM_COLUMN_PRODUCT_PRICE')), '";';
+				echo '"', $exportCsvCell(GetMessage('CRM_COLUMN_PRODUCT_QUANTITY')), '";';
 			}
 			else
 			{
-				echo '"', str_replace('"', '""', $arHead['name']), '";';
+				echo '"', $exportCsvCell($arHead['name']), '";';
 			}
 		}
 		echo "\n";
@@ -66,6 +81,7 @@ else
 	// Display data
 	foreach ($arResult['LEAD'] as $i => &$arLead)
 	{
+		$moneyContexts = $exportMetadata->getMoneyContexts($arLead, $arResult['SELECTED_HEADERS']);
 		// Serialize each product row as deal with single product
 		$productRows = $showProductRows && isset($arLead['PRODUCT_ROWS']) ? $arLead['PRODUCT_ROWS'] : array();
 		$hasProducts = !empty($productRows);
@@ -90,9 +106,11 @@ else
 				if ($headerID === 'PRODUCT_ID')
 				{
 					// Special logic for PRODUCT_ROWS: expand product in 3 columns
-					echo '"', isset($productRow['PRODUCT_NAME']) ? str_replace('"', '""', $productRow['PRODUCT_NAME']) : '', '";';
-					echo '"', CCrmProductRow::GetPrice($productRow, ''), '";';
-					echo '"', CCrmProductRow::GetQuantity($productRow, ''), '";';
+					echo '"',
+						isset($productRow['PRODUCT_NAME']) ? $exportCsvCell($productRow['PRODUCT_NAME']) : '',
+						'";';
+					echo '"', $exportCsvCell(CCrmProductRow::GetPrice($productRow, ''), 'PRODUCT_PRICE'), '";';
+					echo '"', $exportCsvCell(CCrmProductRow::GetQuantity($productRow, ''), 'PRODUCT_QUANTITY'), '";';
 
 					continue;
 				}
@@ -101,11 +119,17 @@ else
 					// Special logic for OPPORTUNITY: replace it by product row sum if it specified
 					if($hasProducts)
 					{
-						echo '"', round(CCrmProductRow::GetPrice($productRow) * CCrmProductRow::GetQuantity($productRow), 2), '";';
+						echo '"', $exportCsvCell(
+							round(CCrmProductRow::GetPrice($productRow) * CCrmProductRow::GetQuantity($productRow), 2),
+							'OPPORTUNITY',
+						), '";';
 					}
 					else
 					{
-						echo '"', isset($arLead['OPPORTUNITY']) ? strval($arLead['OPPORTUNITY']) : '', '";';
+						echo '"', $exportCsvCell(
+							isset($arLead['OPPORTUNITY']) ? strval($arLead['OPPORTUNITY']) : '',
+							'OPPORTUNITY',
+						), '";';
 					}
 
 					continue;
@@ -173,7 +197,11 @@ else
 
 				if(isset($leadData[$headerID]))
 				{
-					echo '"', str_replace('"', '""', htmlspecialcharsback($leadData[$headerID])), '";';
+					echo '"', $exportCsvCell(
+						htmlspecialcharsback($leadData[$headerID]),
+						$headerID,
+						$moneyContexts[$headerID] ?? null,
+					), '";';
 				}
 			}
 			echo "\n";

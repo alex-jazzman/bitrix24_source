@@ -3,6 +3,7 @@ import {
 	type OrderDirectionValue,
 	type OrderFieldValue,
 	type SelectionModeValue,
+	type SourceGroupIdValue,
 	type StageTypeValue,
 } from '../../../const/types';
 import { type PickerItem } from '../../../model/item/types';
@@ -68,6 +69,21 @@ export type SearchResult = {
 	emptyReason: EmptyReasonValue,
 };
 
+// One sidebar group of listSources: a slice of its matching disks, the number of all
+// matches and whether more of them follow the slice.
+export type SourceListGroup = {
+	group: SourceGroupIdValue,
+	sources: PickerSource[],
+	total: number,
+	hasMore: boolean,
+};
+
+export type SourceListResult = {
+	sourceRevision: string,
+	query: string,
+	groups: SourceListGroup[],
+};
+
 export type ResolvedPickerItem = PickerItem & {
 	parentFolderName: string,
 	editorFileType: string | null,
@@ -122,6 +138,15 @@ export type SearchRequest = {
 	allowedFileTypes: string[],
 	page: number,
 	pageSize: number,
+	signedConfig: Object | null,
+};
+
+// `group` null asks for the overview of every group; a group asks for its slice.
+export type SourceListRequest = {
+	query: string,
+	group: SourceGroupIdValue | null,
+	offset: number,
+	limit: number,
 	signedConfig: Object | null,
 };
 

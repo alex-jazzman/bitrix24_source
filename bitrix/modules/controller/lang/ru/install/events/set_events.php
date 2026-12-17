@@ -1,6 +1,6 @@
-<?
-$MESS ['CONTROLLER_MEMBER_REGISTER_NAME'] = "Регистрация нового клиента";
-$MESS ['CONTROLLER_MEMBER_REGISTER_DESC'] = "#ID# - числовой идентификатор,
+<?php
+$MESS['CONTROLLER_MEMBER_REGISTER_NAME'] = "Регистрация нового клиента";
+$MESS['CONTROLLER_MEMBER_REGISTER_DESC'] = "#ID# - числовой идентификатор,
 #MEMBER_ID# - глобальный идентификатор клиента,
 #NAME# - название клиента,
 #EMAIL# - E-Mail клиента,
@@ -15,8 +15,8 @@ $MESS ['CONTROLLER_MEMBER_REGISTER_DESC'] = "#ID# - числовой идент�
 #DATE_CREATE# - время создания,
 #NOTES# - описание
 ";
-$MESS ['CONTROLLER_MEMBER_CLOSED_NAME'] = "Закрытие сайта клиента";
-$MESS ['CONTROLLER_MEMBER_CLOSED_DESC'] = "#ID# - числовой идентификатор,
+$MESS['CONTROLLER_MEMBER_CLOSED_NAME'] = "Закрытие сайта клиента";
+$MESS['CONTROLLER_MEMBER_CLOSED_DESC'] = "#ID# - числовой идентификатор,
 #MEMBER_ID# - глобальный идентификатор клиента,
 #NAME# - название клиента,
 #EMAIL# - E-Mail клиента,
@@ -31,8 +31,8 @@ $MESS ['CONTROLLER_MEMBER_CLOSED_DESC'] = "#ID# - числовой иденти�
 #DATE_CREATE# - время создания,
 #NOTES# - описание
 ";
-$MESS ['CONTROLLER_MEMBER_OPENED_NAME'] = "Открытие сайта клиента";
-$MESS ['CONTROLLER_MEMBER_OPENED_DESC'] = "#ID# - числовой идентификатор,
+$MESS['CONTROLLER_MEMBER_OPENED_NAME'] = "Открытие сайта клиента";
+$MESS['CONTROLLER_MEMBER_OPENED_DESC'] = "#ID# - числовой идентификатор,
 #MEMBER_ID# - глобальный идентификатор клиента,
 #NAME# - название клиента,
 #EMAIL# - E-Mail клиента,
@@ -46,4 +46,4 @@ $MESS ['CONTROLLER_MEMBER_OPENED_DESC'] = "#ID# - числовой иденти�
 #DATE_ACTIVE_TO# - дата окончания активности,
 #DATE_CREATE# - время создания,
 #NOTES# - описание
-";?>
+";

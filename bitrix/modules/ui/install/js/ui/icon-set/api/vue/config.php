@@ -6,6 +6,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 
 return [
 	'js' => 'dist/ui.icon-set.vue.bundle.js',
+	'namespace' => 'BX.UI.IconSet',
 	'rel' => [
 		'main.polyfill.core',
 		'ui.icon-set.api.core',

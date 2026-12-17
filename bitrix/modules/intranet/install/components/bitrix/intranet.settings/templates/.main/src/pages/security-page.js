@@ -171,6 +171,18 @@ export class SecurityPage extends BaseSettingsPage
 			});
 		}
 
+		if (this.hasValue('fieldAdminOtpBotNotifications'))
+		{
+			const adminOtpBotNotificationsChecker = new Checker(this.getValue('fieldAdminOtpBotNotifications'));
+			const adminOtpBotNotificationsRow = new Row({
+				content: adminOtpBotNotificationsChecker.render(),
+			});
+			new SettingsRow({
+				row: adminOtpBotNotificationsRow,
+				parent: section,
+			});
+		}
+
 		if (this.hasValue('fieldSecurityOtpEmailFrom'))
 		{
 			const otpEmailFrom = new TextInput(this.getValue('fieldSecurityOtpEmailFrom'));

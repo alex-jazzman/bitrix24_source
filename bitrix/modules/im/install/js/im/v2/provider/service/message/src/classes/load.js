@@ -14,10 +14,13 @@ import { type ImModelChat, type ImModelMessage } from 'im.v2.model';
 import {
 	type RawMessage,
 	type RawCommentInfo,
-	type RawTariffRestrictions,
 	type RawStickerMessage,
 } from 'im.v2.provider.service.types';
-import { type PaginationRestResult } from '../types/message';
+
+import { type MessageTailQuery, type PaginationRestResult } from '../types/message';
+import { BasePageManager } from './pages/base-page-manager';
+import { HistoryPageManager } from './pages/history-page-manager';
+import { UnreadPageManager } from './pages/unread-page-manager';
 
 export class LoadService
 {
@@ -27,9 +30,10 @@ export class LoadService
 	#chatId: number;
 	#userManager: UserManager;
 
-	#preparedHistoryMessages: RawMessage[] = [];
-	#preparedUnreadMessages: RawMessage[] = [];
+	#historyPageManager: HistoryPageManager;
+	#unreadPageManager: UnreadPageManager;
 	#isLoading: boolean = false;
+	#contextLoadsInFlight: number = 0;
 
 	constructor(chatId: number)
 	{
@@ -37,189 +41,144 @@ export class LoadService
 		this.#userManager = new UserManager();
 
 		this.#chatId = chatId;
+		this.#historyPageManager = new HistoryPageManager(chatId);
+		this.#unreadPageManager = new UnreadPageManager(chatId);
 	}
 
 	async loadUnread(): Promise
 	{
-		if (this.#isLoading || !this.#getDialog().hasNextPage)
-		{
-			return Promise.resolve(false);
-		}
-		Logger.warn('MessageService: loadUnread');
-		const lastUnreadMessageId = this.#store.getters['messages/getLastId'](this.#chatId);
-		if (!lastUnreadMessageId)
-		{
-			Logger.warn('MessageService: no lastUnreadMessageId, cant load unread');
-
-			return Promise.resolve(false);
-		}
-
-		this.#isLoading = true;
-
-		const query = {
-			chatId: this.#chatId,
-			filter: { lastId: lastUnreadMessageId },
-			order: { id: 'ASC' },
-			limit: LoadService.MESSAGE_REQUEST_LIMIT,
-		};
-
-		const result: PaginationRestResult = await runAction(RestMethod.imV2ChatMessageTail, { data: query })
-			.catch((error) => {
-				console.error('MessageService: loadUnread error:', error);
-				this.#isLoading = false;
-			});
-
-		Logger.warn('MessageService: loadUnread result', result);
-		this.#preparedUnreadMessages = result.messages;
-
-		const rawData: PaginationRestResult = {
-			...result,
-			tariffRestrictions: this.#prepareTariffRestrictions(result.tariffRestrictions),
-		};
-		await this.#updateModels(rawData);
-
-		this.#isLoading = false;
-
-		return Promise.resolve();
+		return this.#loadDirection(this.#unreadPageManager);
 	}
 
 	async loadHistory(): Promise
 	{
-		if (this.#isLoading || !this.#getDialog().hasPrevPage)
+		return this.#loadDirection(this.#historyPageManager);
+	}
+
+	async #loadDirection(pageManager: BasePageManager): Promise
+	{
+		if (this.#isLoading || !pageManager.hasMorePages())
 		{
 			return Promise.resolve(false);
 		}
-		Logger.warn('MessageService: loadHistory');
-		const lastHistoryMessageId = this.#store.getters['messages/getFirstId'](this.#chatId);
-		if (!lastHistoryMessageId)
-		{
-			Logger.warn('MessageService: no lastHistoryMessageId, cant load unread');
 
-			return Promise.resolve();
+		if (pageManager.hasPreparedPage())
+		{
+			return Promise.resolve(false);
+		}
+
+		Logger.warn(`MessageService: ${pageManager.getLogName()}`);
+		const lastId = pageManager.getRequestLastId();
+		if (!lastId)
+		{
+			Logger.warn(`MessageService: no message to continue from, cant ${pageManager.getLogName()}`);
+
+			return Promise.resolve(false);
 		}
 
 		this.#isLoading = true;
+		let loadToken = null;
+		try
+		{
+			loadToken = await this.#store.dispatch('messages/beginRecentGenerationLoad');
+			const query: MessageTailQuery = {
+				chatId: this.#chatId,
+				filter: { lastId },
+				order: pageManager.getOrder(),
+				limit: LoadService.MESSAGE_REQUEST_LIMIT,
+			};
+			const result: PaginationRestResult = await runAction(RestMethod.imV2ChatMessageTail, { data: query })
+				.catch((error) => {
+					console.error(`MessageService: ${pageManager.getLogName()} error:`, error);
+					throw error;
+				});
+			Logger.warn(`MessageService: ${pageManager.getLogName()} result`, result);
+			const rawData = pageManager.getRawData(result);
+			if (result.messages.length === 0)
+			{
+				await this.#updateModels(pageManager.getFieldsForEmptyAnswer(rawData, lastId), loadToken);
 
-		const query = {
-			chatId: this.#chatId,
-			filter: { lastId: lastHistoryMessageId },
-			order: { id: 'DESC' },
-			limit: LoadService.MESSAGE_REQUEST_LIMIT,
-		};
+				return Promise.resolve();
+			}
+			pageManager.storePage(result, lastId);
+			await this.#updateModels({ ...rawData, hasNextPage: null, hasPrevPage: null }, loadToken);
 
-		const result: PaginationRestResult = await runAction(RestMethod.imV2ChatMessageTail, { data: query })
-			.catch((error) => {
-				console.error('MessageService: loadHistory error:', error);
-				this.#isLoading = false;
-			});
-
-		Logger.warn('MessageService: loadHistory result', result);
-		this.#preparedHistoryMessages = result.messages;
-
-		const hasPrevPage = result.hasNextPage;
-		const rawData = { ...result, hasPrevPage, hasNextPage: null };
-		await this.#updateModels(rawData);
-
-		this.#isLoading = false;
-
-		return Promise.resolve();
+			return Promise.resolve();
+		}
+		finally
+		{
+			this.#isLoading = this.#contextLoadsInFlight > 0;
+			await this.#store.dispatch('messages/endRecentGenerationLoad', loadToken);
+		}
 	}
 
 	hasPreparedHistoryMessages(): boolean
 	{
-		return this.#preparedHistoryMessages.length > 0;
+		return this.#historyPageManager.hasPreparedPage();
 	}
 
 	drawPreparedHistoryMessages(): Promise
 	{
-		if (!this.hasPreparedHistoryMessages())
-		{
-			return Promise.resolve();
-		}
-
-		return this.#store.dispatch('messages/setChatCollection', {
-			messages: this.#preparedHistoryMessages,
-		}).then(() => {
-			this.#preparedHistoryMessages = [];
-
-			return true;
-		});
+		return this.#historyPageManager.drawPreparedPage();
 	}
 
 	hasPreparedUnreadMessages(): boolean
 	{
-		return this.#preparedUnreadMessages.length > 0;
+		return this.#unreadPageManager.hasPreparedPage();
 	}
 
 	drawPreparedUnreadMessages(): Promise
 	{
-		if (!this.hasPreparedUnreadMessages())
-		{
-			return Promise.resolve();
-		}
-
-		return this.#store.dispatch('messages/setChatCollection', {
-			messages: this.#preparedUnreadMessages,
-		}).then(() => {
-			this.#preparedUnreadMessages = [];
-
-			return true;
-		});
+		return this.#unreadPageManager.drawPreparedPage();
 	}
 
-	// messages loaded but not drawn yet are gone from the server, drawing them would resurrect them;
-	// a message that arrived above the border of the cleanup is still there and keeps its place
 	clearPreparedMessages(lastId: ?number): void
 	{
-		this.#preparedHistoryMessages = this.#keepMessagesAboveBorder(this.#preparedHistoryMessages, lastId);
-		this.#preparedUnreadMessages = this.#keepMessagesAboveBorder(this.#preparedUnreadMessages, lastId);
-	}
-
-	// an absent or zero border means the whole history is gone, the way the models read it
-	#keepMessagesAboveBorder(messages: RawMessage[], lastId: ?number): RawMessage[]
-	{
-		const isBorderKnown = lastId > 0;
-		if (!isBorderKnown)
-		{
-			return [];
-		}
-
-		return messages.filter((message: RawMessage) => message.id > lastId);
+		this.#historyPageManager.keepMessagesAboveBorder(lastId);
+		this.#unreadPageManager.keepMessagesAboveBorder(lastId);
 	}
 
 	async loadFirstPage(): Promise
 	{
 		Logger.warn('MessageService: loadFirstPage for: ', this.#chatId);
 		this.#isLoading = true;
-
-		const payload = {
-			data: {
-				chatId: this.#chatId,
-				limit: LoadService.MESSAGE_REQUEST_LIMIT,
-				order: { id: 'ASC' },
-			},
-		};
-		const restResult = await runAction(RestMethod.imV2ChatMessageTail, payload)
-			.catch(([error]) => {
-				console.error('MessageService: loadFirstPage error:', error);
-				this.#isLoading = false;
-				throw error;
+		let loadToken = null;
+		try
+		{
+			loadToken = await this.#store.dispatch('messages/beginRecentGenerationLoad');
+			const payload = {
+				data: {
+					chatId: this.#chatId,
+					limit: LoadService.MESSAGE_REQUEST_LIMIT,
+					order: { id: 'ASC' },
+				},
+			};
+			const restResult = await runAction(RestMethod.imV2ChatMessageTail, payload)
+				.catch(([error]) => {
+					console.error('MessageService: loadFirstPage error:', error);
+					throw error;
+				});
+			Logger.warn('MessageService: loadFirstPage result', restResult);
+			await this.#handleLoadedMessages(restResult, loadToken);
+			await this.#store.dispatch('chats/update', {
+				dialogId: this.#getDialog().dialogId,
+				fields: {
+					hasPrevPage: false,
+					hasNextPage: restResult.hasNextPage,
+				},
 			});
-		Logger.warn('MessageService: loadFirstPage result', restResult);
-
-		await this.#handleLoadedMessages(restResult);
-		await this.#store.dispatch('chats/update', {
-			dialogId: this.#getDialog().dialogId,
-			fields: {
-				hasPrevPage: false,
-				hasNextPage: restResult.hasNextPage,
-			},
-		});
-		this.#isLoading = false;
+		}
+		finally
+		{
+			this.#isLoading = this.#contextLoadsInFlight > 0;
+			await this.#store.dispatch('messages/endRecentGenerationLoad', loadToken);
+		}
 	}
 
-	loadContext(messageId: number): Promise
+	async loadContext(messageId: number, options: { isActual?: () => boolean } = {}): Promise
 	{
+		const { isActual = () => true } = options;
+		this.#contextLoadsInFlight++;
 		const query = {
 			[RestMethod.imV2ChatMessageGetContext]: {
 				id: messageId,
@@ -233,55 +192,73 @@ export class LoadService
 		Logger.warn('MessageService: loadContext for: ', messageId);
 		this.#isLoading = true;
 
-		return callBatch(query)
-			.then((data) => {
-				Logger.warn('MessageService: loadContext result', data);
+		let loadToken = null;
+		try
+		{
+			loadToken = await this.#store.dispatch('messages/beginRecentGenerationLoad');
 
-				return this.#handleLoadedMessages(data[RestMethod.imV2ChatMessageGetContext]);
-			})
-			.catch((error) => {
-				this.#sendAnalytics(error);
-				console.error('MessageService: loadContext error:', error);
+			return await callBatch(query)
+				.then((data) => {
+					Logger.warn('MessageService: loadContext result', data);
+					if (!isActual())
+					{
+						Logger.warn('MessageService: loadContext for', messageId, 'is not wanted any more');
 
-				// The history window of the tariff has an answer of its own - the upsell of that window.
-				// Every other refusal leaves the list where it was, and that is said on screen.
-				if (error.code === ErrorCode.message.accessDeniedByTariff)
-				{
-					const { dialogId } = this.#getDialog();
-					Analytics.getInstance().historyLimit.onGoToContextLimitExceeded({ dialogId });
-					TariffManager.chatHistory.openFeatureSlider();
+						return null;
+					}
 
-					return;
-				}
+					return this.#handleLoadedMessages(data[RestMethod.imV2ChatMessageGetContext], loadToken);
+				})
+				.catch((error) => {
+					this.#sendAnalytics(error);
+					console.error('MessageService: loadContext error:', error);
+					if (error.code === ErrorCode.message.accessDeniedByTariff)
+					{
+						const { dialogId } = this.#getDialog();
+						Analytics.getInstance().historyLimit.onGoToContextLimitExceeded({ dialogId });
+						TariffManager.chatHistory.openFeatureSlider();
 
-				Notifier.message.handleLoadContextError(error);
-			})
-			.finally(() => {
-				this.#isLoading = false;
-			});
+						return;
+					}
+					Notifier.message.handleLoadContextError(error);
+				});
+		}
+		finally
+		{
+			this.#contextLoadsInFlight--;
+			this.#isLoading = this.#contextLoadsInFlight > 0;
+			await this.#store.dispatch('messages/endRecentGenerationLoad', loadToken);
+		}
 	}
 
 	async loadContextByChatId(chatId: number): Promise<number>
 	{
-		const queryParams = {
-			data: { commentChatId: chatId },
-		};
-		const result = await runAction(RestMethod.imV2ChatMessageGetContext, queryParams)
-			.catch(([error]) => {
-				console.error('MessageService: loadContextByChatId error:', error);
-				throw error;
+		let loadToken = null;
+		try
+		{
+			loadToken = await this.#store.dispatch('messages/beginRecentGenerationLoad');
+			const queryParams = {
+				data: { commentChatId: chatId },
+			};
+			const result = await runAction(RestMethod.imV2ChatMessageGetContext, queryParams)
+				.catch(([error]) => {
+					console.error('MessageService: loadContextByChatId error:', error);
+					throw error;
+				});
+			const commentInfo: RawCommentInfo[] = result.commentInfo;
+			const targetCommentInfo: ?RawCommentInfo = commentInfo.find((item) => {
+				return item.chatId === chatId;
 			});
+			const targetMessageId = targetCommentInfo?.messageId;
+			Logger.warn('MessageService: loadContextByChatId result', result);
+			await this.#handleLoadedMessages(result, loadToken);
 
-		const commentInfo: RawCommentInfo[] = result.commentInfo;
-		const targetCommentInfo: ?RawCommentInfo = commentInfo.find((item) => {
-			return item.chatId === chatId;
-		});
-		const targetMessageId = targetCommentInfo?.messageId;
-
-		Logger.warn('MessageService: loadContextByChatId result', result);
-		void this.#handleLoadedMessages(result);
-
-		return targetMessageId;
+			return targetMessageId;
+		}
+		finally
+		{
+			await this.#store.dispatch('messages/endRecentGenerationLoad', loadToken);
+		}
 	}
 
 	reloadMessageList(): void
@@ -310,6 +287,10 @@ export class LoadService
 				.finally(() => {
 					this.#setDialogInited(true, wasInitedBefore);
 				});
+
+			// one load and no more: with both of them under way the list keeps whichever answer came last,
+			// and the piece around the message the user stopped on loses to the first page as often as not
+			return;
 		}
 
 		void this.loadInitialMessages()
@@ -322,26 +303,32 @@ export class LoadService
 	{
 		Logger.warn('MessageService: loadInitialMessages for: ', this.#chatId);
 		this.#isLoading = true;
+		let loadToken = null;
+		try
+		{
+			loadToken = await this.#store.dispatch('messages/beginRecentGenerationLoad');
+			const payload = {
+				data: {
+					chatId: this.#chatId,
+					limit: LoadService.MESSAGE_REQUEST_LIMIT,
+				},
+			};
+			const restResult = await runAction(RestMethod.imV2ChatMessageList, payload)
+				.catch(([error]) => {
+					console.error('MessageService: loadInitialMessages error:', error);
+					throw error;
+				});
+			Logger.warn('MessageService: loadInitialMessages result', restResult);
+			restResult.messages = this.#prepareInitialMessages(restResult.messages);
+			await this.#handleLoadedMessages(restResult, loadToken);
 
-		const payload = {
-			data: {
-				chatId: this.#chatId,
-				limit: LoadService.MESSAGE_REQUEST_LIMIT,
-			},
-		};
-		const restResult = await runAction(RestMethod.imV2ChatMessageList, payload)
-			.catch(([error]) => {
-				console.error('MessageService: loadInitialMessages error:', error);
-				this.#isLoading = false;
-				throw error;
-			});
-		Logger.warn('MessageService: loadInitialMessages result', restResult);
-		restResult.messages = this.#prepareInitialMessages(restResult.messages);
-
-		await this.#handleLoadedMessages(restResult);
-		this.#isLoading = false;
-
-		return Promise.resolve();
+			return Promise.resolve();
+		}
+		finally
+		{
+			this.#isLoading = this.#contextLoadsInFlight > 0;
+			await this.#store.dispatch('messages/endRecentGenerationLoad', loadToken);
+		}
 	}
 
 	#prepareInitialMessages(rawMessages: RawMessage[]): RawMessage[]
@@ -372,19 +359,31 @@ export class LoadService
 		return this.#isLoading;
 	}
 
-	#handleLoadedMessages(restResult): Promise
+	async #handleLoadedMessages(restResult, loadToken: Object): Promise
 	{
-		const { messages } = restResult;
-		const messagesPromise = this.#store.dispatch('messages/setChatCollection', {
-			messages,
-			clearCollection: true,
-		});
-		const updateModelsPromise = this.#updateModels(restResult);
+		// The check at drawing time does not catch this: the message the page continues from often lands
+		// inside the new window too, so a page fetched for the window that is going away is dropped here
+		this.#historyPageManager.forgetPreparedPage();
+		this.#unreadPageManager.forgetPreparedPage();
 
-		return Promise.all([messagesPromise, updateModelsPromise]);
+		const { messages, additionalMessages } = restResult;
+		await this.#updateModels(restResult, loadToken);
+
+		return this.#store.dispatch('messages/setChatCollection', {
+			messages: this.#getAcceptedMessages(messages),
+			clearCollection: true,
+			preservePreviewEvidence: true,
+			previewEvidenceMessageIds: this.#getAcceptedMessages(additionalMessages ?? [])
+				.map((message) => message.id),
+		});
 	}
 
-	#updateModels(rawData: PaginationRestResult): Promise
+	#getAcceptedMessages(messages: RawMessage[]): ImModelMessage[]
+	{
+		return messages.map((message) => this.#store.getters['messages/getById'](message.id)).filter(Boolean);
+	}
+
+	async #updateModels(rawData: PaginationRestResult, loadToken: Object): Promise
 	{
 		const {
 			files,
@@ -400,6 +399,10 @@ export class LoadService
 			stickers,
 			messages,
 		} = rawData;
+		await Promise.all([...messages, ...(additionalMessages ?? [])].map((message) => this.#store.dispatch(
+			'messages/applyRecentGenerationSnapshot',
+			{ message, block: message.block, source: 'rest', loadToken, addToChatCollection: false },
+		)));
 
 		const dialogPromise = this.#store.dispatch('chats/update', {
 			dialogId: this.#getDialog().dialogId,
@@ -415,7 +418,6 @@ export class LoadService
 		]);
 		const filesPromise = this.#store.dispatch('files/set', files);
 		const reactionsPromise = this.#store.dispatch('messages/reactions/set', reactions);
-		const additionalMessagesPromise = this.#store.dispatch('messages/store', additionalMessages);
 		const commentInfoPromise = this.#store.dispatch('messages/comments/set', commentInfo);
 		const copilotManager = new CopilotManager();
 		const copilotPromise = copilotManager.handleChatLoadResponse(copilot);
@@ -425,18 +427,14 @@ export class LoadService
 			this.#store.dispatch('stickers/set', stickers),
 		]);
 
-		const builderPromise = this.#store.dispatch('messages/builder/set', messages);
-
 		return Promise.all([
 			dialogPromise,
 			filesPromise,
 			usersPromise,
 			reactionsPromise,
-			additionalMessagesPromise,
 			commentInfoPromise,
 			copilotPromise,
 			stickersPromise,
-			builderPromise,
 		]);
 	}
 
@@ -455,27 +453,6 @@ export class LoadService
 			dialogId: this.#getDialog().dialogId,
 			fields,
 		});
-	}
-
-	#prepareTariffRestrictions(restrictions: RawTariffRestrictions): RawTariffRestrictions
-	{
-		const dialogId = this.#getDialog().dialogId;
-		const chat: ?ImModelChat = this.#store.getters['chats/get'](dialogId);
-		if (!chat)
-		{
-			return restrictions;
-		}
-
-		const { tariffRestrictions: { isHistoryLimitExceeded } } = chat;
-		if (isHistoryLimitExceeded === true)
-		{
-			return {
-				...restrictions,
-				isHistoryLimitExceeded: true,
-			};
-		}
-
-		return restrictions;
 	}
 
 	#getDialog(): ImModelChat
@@ -499,7 +476,7 @@ export class LoadService
 	{
 		const stickerMessages = [];
 		rawData.messages.forEach((message) => {
-			const isSticker = Boolean(message.params.STICKER_PARAMS);
+			const isSticker = Boolean(message.params?.STICKER_PARAMS);
 			if (!isSticker)
 			{
 				return;

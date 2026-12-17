@@ -1,24 +1,33 @@
 /* eslint-disable */
 type TableAccessPopupParams = {
 	tableTitle: string;
+	roleTitle?: string;
 	tableCode: string;
 	values: Iterable<string>;
 	isReadOnly: boolean;
 	canManageRules: boolean;
 	bindElement: HTMLElement;
-	onApply: (values: Set<string>) => void;
+	onApply: (values: Set<string>, ruleTexts: Map<number, string>, options: {
+		keepRoleRules: boolean;
+	}) => void;
 	groupTitle?: string;
 	otherGroupTitles?: string[];
 	inheritedValues?: Iterable<string> | null;
+	roleScope?: {
+		count: number;
+	} | null;
+	hasDifferentRules?: boolean;
+	hasDifferentRights?: boolean;
 };
 
 /**
- * What the popup knows of a chosen rule: its text and the code of its field, that the rule is gone, or that its text
- * could not be loaded.
+ * What the popup knows of a chosen rule: its text, the code of its field and what it is for, that the rule is gone,
+ * or that its text could not be loaded.
  */
 type RuleText = {
 	text: string;
 	fieldCode: string;
+	description?: string;
 	isMissing?: boolean;
 	isFailed?: boolean;
 };
@@ -27,6 +36,9 @@ type TableAccessAppState = {
 	table: {
 		title: string;
 		code: string;
+	};
+	role: {
+		title: string;
 	};
 	group: {
 		title: string;
@@ -38,6 +50,13 @@ type TableAccessAppState = {
 	texts: Map<number, RuleText>;
 	isReadOnly: boolean;
 	canManageRules: boolean;
+	roleScope: {
+		count: number;
+	} | null;
+	hasDifferentRules: boolean;
+	hasDifferentRights: boolean;
+	areRightsMixed: boolean;
+	keepRoleRules: boolean;
 };
 
 type TableRights = Record<TableRightCode, boolean>;
@@ -60,6 +79,13 @@ declare namespace BX.BIConnector {
 	 */
 	class TableAccessPopup {
 		static open(params: TableAccessPopupParams): void;
+		static ruleTextsOf(ruleIds: number[], texts: Map<number, RuleText>): Map<number, string>;
+		/**
+		 * The window grows with the rules added to it and stays in the middle of the screen; once it no longer fits,
+		 * it keeps the gap at the top edge and its cards scroll.
+		 */
+		static keepOnScreen(popup: BX.Main.Popup): void;
+		static getAriaLabel(params: TableAccessPopupParams): string | null | undefined;
 		static buildState(params: TableAccessPopupParams): TableAccessAppState;
 	}
 

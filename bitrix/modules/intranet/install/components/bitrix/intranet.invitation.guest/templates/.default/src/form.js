@@ -158,7 +158,7 @@ export default class Form
 	{
 		return this.cache.remember('container', () => {
 			return Tag.render`
-				<div class="invite-wrap">
+				<div class="invite-wrap" data-testid="intranet-invitation-guest-form">
 					${this.getTitleContainer()}
 					<div class="invite-content-container">
 						${this.getRowsContainer()}
@@ -200,6 +200,7 @@ export default class Form
 	addRow(rowOptions): Row
 	{
 		const row = new Row(rowOptions);
+		Dom.attr(row.getContainer(), 'data-testid', `intranet-invitation-guest-row-${this.rows.length}`);
 		this.rows.push(row);
 		Dom.append(row.getContainer(), this.getRowsContainer());
 
@@ -238,6 +239,7 @@ export default class Form
 			text: reason
 		});
 
+		Dom.attr(this.error.getContainer(), 'data-testid', 'intranet-invitation-guest-error');
 		Dom.prepend(this.error.getContainer(), this.getContainer());
 	}
 

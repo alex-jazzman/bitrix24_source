@@ -17,20 +17,20 @@ export const PulseAnimation = defineComponent({
 		},
 	},
 	computed: {
-		rings(): number[]
+		ringCount(): number
 		{
 			if (!this.showPulse)
 			{
-				return [];
+				return 0;
 			}
 
-			return Array.from({ length: RING_COUNT });
+			return RING_COUNT;
 		},
 	},
 	template: `
 		<div class="bx-call-pulse-animation__container">
 			<slot />
-			<div v-for="ring in rings" class="bx-call-pulse-animation__ring" :class="{'--conference': isConference}"></div>
+			<div v-for="ring in ringCount" :key="ring" class="bx-call-pulse-animation__ring" :class="{'--conference': isConference}"></div>
 		</div>
 	`,
 });

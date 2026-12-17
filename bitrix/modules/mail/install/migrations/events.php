@@ -26,7 +26,18 @@ $event
 	->register('main', 'OnUISelectorFillLastDestination', '\Bitrix\Mail\Integration\Main\UISelector\Handler', 'OnUISelectorFillLastDestination')
 	->register('main', 'OnMailSenderListBuild', '\Bitrix\Mail\Integration\Main\Sender\SignatureHandler', 'onMailSenderListBuild')
 	->register('mail', 'onMailMessageNew', '\Bitrix\Mail\Integration\Calendar\ICal\ICalMailEventManager', 'onMailMessageNew')
+	// Unlike its neighbours this class string carries no leading backslash, and it has to stay that
+	// way: a subscription is identified by the class string, and the updater registers this handler
+	// as ::class, which has none. A leading one here is a second handler row on an updated portal -
+	// two subscriptions on onMailMessageNew and two queue messages per incoming message.
+	->register('mail', 'onMailMessageNew', 'Bitrix\Mail\Internal\Service\Label\RuleEngine', 'onMailMessageNew')
 	->registerCompatible('im', 'OnGetNotifySchema', '\Bitrix\Mail\Integration\Im\Notification', 'getSchema')
+	->register(
+		'intranet',
+		'onCollectSidePanelBindings',
+		'Bitrix\Mail\Integration\Intranet\SidePanelBindings',
+		'onCollectSidePanelBindings',
+	)
 	->register('mobile', 'onRequestSyncMail', '\Bitrix\Mail\Integration\SyncRequest', 'onRequestSyncMail')
 	->register('calendar', 'OnAfterCalendarEventDelete', '\Bitrix\Mail\Integration\Calendar\ICal\ICalMailEventManager', 'onUnbindEvent')
 	->register('ai', 'onTuningLoad', '\Bitrix\Mail\Integration\AI\EventHandler', 'onTuningLoad')

@@ -40,6 +40,10 @@ export const CheckListChildItem = {
 	],
 	inject: ['setItemsRef', 'getItemsRef'],
 	props: {
+		displayNumber: {
+			type: String,
+			default: null,
+		},
 		itemOffset: {
 			type: String,
 			default: '0',
@@ -417,6 +421,12 @@ export const CheckListChildItem = {
 					:ariaLabel="plainTitle"
 					@click="complete(!completed)"
 				/>
+				<span
+					v-if="displayNumber"
+					class="check-list-widget-child-item-number"
+					data-testid="tasks-check-list-child-item-number"
+					:style="{ color: textColor }"
+				>{{ displayNumber }}.</span>
 				<div
 					v-if="item.isImportant"
 					class="check-list-widget-child-item-important"

@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, main_polyfill_intersectionobserver, ui_analytics) {
+(function (exports, main_core, ui_analytics) {
 	'use strict';
 
 	const sources = {
@@ -144,5 +144,5 @@ this.BX = this.BX || {};
 	exports.sourceFromAnchor = sourceFromAnchor;
 	exports.startCatalogLaunch = startCatalogLaunch;
 
-})(this.BX.Vibecodeconnector = this.BX.Vibecodeconnector || {}, BX, BX, BX.UI.Analytics);
+})(this.BX.Vibecodeconnector = this.BX.Vibecodeconnector || {}, BX, BX.UI.Analytics);
 //# sourceMappingURL=catalog-analytics.bundle.js.map

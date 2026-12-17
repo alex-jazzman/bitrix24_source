@@ -24,6 +24,7 @@ return [
 		'call.const',
 		'call.engine.registry',
 		'call.lib.call-slider-manager',
+		'call.lib.embedded-chat-host',
 		'call.lib.sync-tab-banner-launcher',
 		'call.mapping',
 		'im.public',

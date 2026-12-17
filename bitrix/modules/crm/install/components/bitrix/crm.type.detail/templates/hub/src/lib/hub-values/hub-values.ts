@@ -16,6 +16,7 @@ export const HUB_VALUE_KEYS: string[] = [
 	'linkedUserFields',
 	'relations',
 	'customSectionId',
+	'additionalCustomSectionIds',
 	'customSections',
 	'isExternal',
 	'startCatalogFormId',
@@ -33,6 +34,7 @@ export function defaultHubValues(): Record<string, unknown>
 	values.linkedUserFields = {};
 	values.relations = { parent: [], child: [] };
 	values.customSectionId = 0;
+	values.additionalCustomSectionIds = [];
 	values.customSections = [];
 	values.isExternal = false;
 	// No form chosen yet: the catalog shows the smart process only once one is bound.

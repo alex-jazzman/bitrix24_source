@@ -31,6 +31,23 @@ jn.define('im/messenger/db/repository/recent', (require, exports, module) => {
 	} = require('im/messenger/db/table-schema');
 
 	/**
+	 * The characters `\s` of a JS regular expression stands for, as code points for char() of SQLite:
+	 * TRIM by default strips the plain space alone, and a draft is judged empty in JS by `\s`.
+	 */
+	const WHITESPACE_CODE_POINTS = [
+		9, 10, 11, 12, 13, 32, 160, 5760,
+		8192, 8193, 8194, 8195, 8196, 8197, 8198, 8199, 8200, 8201, 8202,
+		8232, 8233, 8239, 8287, 12288, 65279,
+	];
+
+	/**
+	 * Moves after every write to the table of the sections, whichever instance of the repository it
+	 * went through. A reader that keeps the sections of a dialog it once read compares it with the
+	 * value it read them at and knows whether the table may have changed since.
+	 */
+	let sectionsRevision = 0;
+
+	/**
 	 * @class RecentRepository
 	 */
 	class RecentRepository
@@ -305,13 +322,23 @@ jn.define('im/messenger/db/repository/recent', (require, exports, module) => {
 		 * the cursor. Without the boundary the window is the whole section, and then the slice is read
 		 * in full: that is the only case where absence from the response is a verdict for every row.
 		 *
+		 * `hasDraft` says the chat carries a draft with text in it. The table keeps drafts with no text
+		 * of their own as well - those of the edit and the quote modes - and a reply whose text is
+		 * whitespace only, so the flag is the predicate of the model, isDraftTextFilled, repeated in
+		 * SQL: the text is trimmed of what `\s` stands for, and a missing draft row reads as an empty
+		 * text. Only the flag is selected and never the text itself - the state of the rows carries
+		 * nothing of what the user typed. The join only adds a column, the condition of the query is
+		 * left alone.
+		 *
 		 * @param {object} filter
 		 * @param {string} filter.section
 		 * @param {number|null} [filter.parentChatId]
 		 * @param {Array<string>} [filter.exceptDialogTypes]
 		 * @param {Date|null} [filter.boundary] cursor of the next page, null covers the whole section
 		 * @param {Array<string>} [filter.dialogIds] ids the compared page carries
-		 * @return {Promise<Array<{id: string, pinned: boolean, lastActivityDate: Date|null}>>}
+		 * @return {Promise<Array<{
+		 *   id: string, pinned: boolean, lastActivityDate: Date|null, hasDraft: boolean
+		 * }>>}
 		 */
 		async getSectionRowStates({
 			section,
@@ -330,8 +357,18 @@ jn.define('im/messenger/db/repository/recent', (require, exports, module) => {
 				.from(RecentSchema)
 				.innerJoin(DialogSchema, equalField(RecentSchema.id, DialogSchema.dialogId))
 				.innerJoin(RecentSectionSchema, equalField(RecentSchema.id, RecentSectionSchema.dialogId))
+				.leftJoin(DraftSchema, equalField(RecentSchema.id, DraftSchema.dialogId))
 				.leftJoin(UserSchema, equalField(RecentSchema.id, UserSchema.id))
-				.setSelect(RecentSchema.id, RecentSchema.pinned, RecentSchema.lastActivityDate)
+				.setSelect(
+					RecentSchema.id,
+					RecentSchema.pinned,
+					RecentSchema.lastActivityDate,
+					expressionField(
+						`LENGTH(TRIM(COALESCE(%s, ''), char(${WHITESPACE_CODE_POINTS.join(', ')}))) > 0`,
+						'hasDraft',
+						[DraftSchema.text],
+					).configureRestore((raw) => Number(raw) === 1),
+				)
 				.where(
 					RecentSectionSchema.section.equal(section),
 					Type.isNumber(parentChatId) && DialogSchema.parentChatId.equal(parentChatId),
@@ -350,6 +387,7 @@ jn.define('im/messenger/db/repository/recent', (require, exports, module) => {
 				id: String(row.id),
 				pinned: row.pinned === true,
 				lastActivityDate: DateHelper.cast(row.lastActivityDate, null),
+				hasDraft: row.hasDraft === true,
 			}));
 		}
 
@@ -844,20 +882,22 @@ jn.define('im/messenger/db/repository/recent', (require, exports, module) => {
 				return;
 			}
 
-			await Query.delete()
-				.from(RecentSectionSchema)
-				.where(RecentSectionSchema.dialogId.equal(dialogId))
-				.execute();
+			await this.#writeSections(async () => {
+				await Query.delete()
+					.from(RecentSectionSchema)
+					.where(RecentSectionSchema.dialogId.equal(dialogId))
+					.execute();
 
-			if (!Type.isArrayFilled(sections))
-			{
-				return;
-			}
+				if (!Type.isArrayFilled(sections))
+				{
+					return;
+				}
 
-			await Query.insertOrIgnore()
-				.from(RecentSectionSchema)
-				.values(sections.map((section) => ({ dialogId, section })))
-				.execute();
+				await Query.insertOrIgnore()
+					.from(RecentSectionSchema)
+					.values(sections.map((section) => ({ dialogId, section })))
+					.execute();
+			});
 		}
 
 		/**
@@ -880,10 +920,36 @@ jn.define('im/messenger/db/repository/recent', (require, exports, module) => {
 				return;
 			}
 
-			await Query.insertOrIgnore()
+			await this.#writeSections(() => Query.insertOrIgnore()
 				.from(RecentSectionSchema)
 				.values(dialogIds.map((dialogId) => ({ dialogId, section })))
-				.execute();
+				.execute());
+		}
+
+		/**
+		 * Ensure that a dialog belongs to every given section, in one insert.
+		 * Does not remove existing sections — only adds missing ones.
+		 *
+		 * @param {string} dialogId
+		 * @param {Array<string>} sections
+		 * @return {Promise<void>}
+		 */
+		async ensureSectionsForDialogId(dialogId, sections)
+		{
+			if (!Feature.isLocalStorageEnabled)
+			{
+				return;
+			}
+
+			if (!Type.isStringFilled(dialogId) || !Type.isArrayFilled(sections))
+			{
+				return;
+			}
+
+			await this.#writeSections(() => Query.insertOrIgnore()
+				.from(RecentSectionSchema)
+				.values(sections.map((section) => ({ dialogId, section })))
+				.execute());
 		}
 
 		/**
@@ -906,13 +972,13 @@ jn.define('im/messenger/db/repository/recent', (require, exports, module) => {
 				return;
 			}
 
-			await Query.delete()
+			await this.#writeSections(() => Query.delete()
 				.from(RecentSectionSchema)
 				.where(
 					RecentSectionSchema.dialogId.equal(dialogId),
 					RecentSectionSchema.section.in(sections),
 				)
-				.execute();
+				.execute());
 		}
 
 		/**
@@ -931,11 +997,10 @@ jn.define('im/messenger/db/repository/recent', (require, exports, module) => {
 				return;
 			}
 
-
-			await Query.delete()
+			await this.#writeSections(() => Query.delete()
 				.from(RecentSectionSchema)
 				.where(RecentSectionSchema.dialogId.equal(dialogId))
-				.execute();
+				.execute());
 		}
 
 		/**
@@ -954,10 +1019,38 @@ jn.define('im/messenger/db/repository/recent', (require, exports, module) => {
 				return;
 			}
 
-			await Query.delete()
+			await this.#writeSections(() => Query.delete()
 				.from(RecentSectionSchema)
 				.where(RecentSectionSchema.dialogId.in(dialogIds))
-				.execute();
+				.execute());
+		}
+
+		/**
+		 * @see sectionsRevision
+		 * @return {number}
+		 */
+		getSectionsRevision()
+		{
+			return sectionsRevision;
+		}
+
+		/**
+		 * The revision moves once the write is over, failed or not: a write that broke halfway has
+		 * changed the table all the same, and a read made while it was running may hold either state.
+		 *
+		 * @param {function(): Promise<*>} write
+		 * @return {Promise<void>}
+		 */
+		async #writeSections(write)
+		{
+			try
+			{
+				await write();
+			}
+			finally
+			{
+				sectionsRevision += 1;
+			}
 		}
 
 		/**

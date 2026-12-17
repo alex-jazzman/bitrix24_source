@@ -17,6 +17,13 @@ const StatusIcon = {
 	viewed: 'viewed',
 };
 
+type OwnMessageStatusType =
+	typeof OwnMessageStatus.sending
+	| typeof OwnMessageStatus.sent
+	| typeof OwnMessageStatus.viewed;
+
+type StatusIconType = typeof StatusIcon.none | typeof StatusIcon.like | OwnMessageStatusType;
+
 const AirIconName = {
 	[StatusIcon.sending]: Outline.CLOCK,
 	[StatusIcon.sent]: Outline.CHECK_M,
@@ -71,7 +78,7 @@ export const MessageStatus = {
 			* */
 			return this.isChatWithReactions || this.recentItem.liked;
 		},
-		messageStatus(): $Values<typeof OwnMessageStatus>
+		messageStatus(): OwnMessageStatusType
 		{
 			if (this.message.sending)
 			{
@@ -85,7 +92,7 @@ export const MessageStatus = {
 
 			return OwnMessageStatus.sent;
 		},
-		statusIcon(): $Values<typeof StatusIcon>
+		statusIcon(): StatusIconType
 		{
 			if (this.isSelfChat || this.isBot)
 			{

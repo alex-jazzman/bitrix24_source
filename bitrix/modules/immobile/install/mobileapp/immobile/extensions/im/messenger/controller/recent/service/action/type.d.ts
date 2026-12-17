@@ -9,3 +9,18 @@ export type ItemActionEventData = {
 	action: RecentWidgetItemAction,
 	item: RecentWidgetItem
 }
+
+export type RecentOperatorActionDeps = {
+	store: MessengerCoreStore,
+	logger: Logger,
+	recentLocator: RecentLocator,
+};
+
+export type RecentOperatorAction = (deps: RecentOperatorActionDeps, itemId: string) => Promise<void>;
+
+export type RecentOperatorActions = {
+	answer: RecentOperatorAction,
+	skip: RecentOperatorAction,
+	spam: RecentOperatorAction,
+	finish: RecentOperatorAction,
+};

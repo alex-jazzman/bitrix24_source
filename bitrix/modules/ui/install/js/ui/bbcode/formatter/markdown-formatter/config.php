@@ -6,6 +6,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 
 return [
 	'js' => './dist/markdown-formatter.bundle.js',
+	'namespace' => 'BX.UI.BBCode.Formatter',
 	'rel' => [
 		'main.core',
 		'ui.bbcode.formatter',

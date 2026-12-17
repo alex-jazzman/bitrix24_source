@@ -4,4 +4,5 @@ $MESS["TASK_NAME_DISK_ADD"] = "Add";
 $MESS["TASK_NAME_DISK_EDIT"] = "Edit";
 $MESS["TASK_NAME_DISK_SHARING"] = "Share";
 $MESS["TASK_NAME_DISK_FULL"] = "Full access";
+$MESS["TASK_NAME_DISK_READ_SHARING"] = "Read and share";
 ?>

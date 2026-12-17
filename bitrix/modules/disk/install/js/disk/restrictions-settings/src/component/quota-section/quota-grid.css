@@ -15,9 +15,9 @@
 	object-fit: cover;
 }
 
+/* The initials are drawn into the empty avatar on the client and fill it. */
 .disk-restrictions-settings-quota-cell__avatar.--empty {
 	display: block;
-	background: var(--ui-color-base-6);
 }
 
 /* The name stands over the position, and the two are one column of the row. */
@@ -44,14 +44,14 @@
 /* The position wraps like the name: cut short, the rest of it could not be read at any zoom. */
 .disk-restrictions-settings-quota-cell__position {
 	overflow-wrap: anywhere;
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-3);
 	font-size: var(--ui-text-2xs-font-size);
 	line-height: var(--ui-text-2xs-line-height);
 }
 
 .disk-restrictions-settings-quota-cell__department {
 	overflow-wrap: anywhere;
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 }
 
 .disk-restrictions-settings-quota-cell__limit {
@@ -67,7 +67,7 @@
 	display: flex;
 	align-items: center;
 	gap: var(--ui-space-inline-xs);
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-3);
 }
 
 .disk-restrictions-settings-quota-cell__used.--over {
@@ -191,7 +191,7 @@
 	justify-content: flex-end;
 	gap: var(--ui-space-inline-2xs);
 	width: 185px;
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-3);
 	font-size: var(--ui-text-2xs-font-size);
 	line-height: var(--ui-text-2xs-line-height);
 }
@@ -205,12 +205,4 @@
 
 .disk-restrictions-settings-quota-cell__status.--alert {
 	color: var(--ui-color-accent-main-alert);
-}
-
-/*
- * The employee column is not to be hidden: the row without it is a row of nobody.
- * The window is named after the grid, so the columns of other grids on the page stay as they are.
- */
-#disk_restrictions_quota_filter-grid-settings-window .main-grid-settings-window-list-item[data-name="EMPLOYEE"] {
-	display: none;
 }

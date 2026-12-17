@@ -135,7 +135,8 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/ui/navigation/buttons/
 
 		#renderContent()
 		{
-			if (Type.isNil(this.props.uri))
+			// a pack without a drawable cover keeps the placeholder instead of an empty tab
+			if (!Type.isStringFilled(this.props.uri))
 			{
 				return Line(28, 28, 0, 0, 4);
 			}

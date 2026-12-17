@@ -448,6 +448,28 @@ export class AnalyticsSender
 		});
 	}
 
+	sendCheckListAutoNumbering(params: AnalyticsParams, options: CardActionOptions & {
+		enabled: boolean,
+		projectId?: number,
+	}): void
+	{
+		this.#sendData({
+			event: Analytics.Event.CheckListAutoNumbering,
+			type: this.#resolveType(options.cardType, options.embedded),
+			...(params.context ? { c_section: params.context } : {}),
+			c_sub_section: this.#resolveSubSection(params, options.subSection, options.embedded),
+			c_element: options.enabled ? 'on' : 'off',
+			status: options.isSuccess ? Analytics.Status.Success : Analytics.Status.Error,
+			...(idUtils.isReal(options.taskId) && !idUtils.isTemplate(options.taskId)
+				? { p1: Analytics.Params.TaskId(options.taskId) }
+				: {}),
+			p2: settings.userType,
+			p3: Analytics.Params.ViewersCount(options.viewersCount),
+			...(Type.isNumber(options.projectId) ? { p4: Analytics.Params.ProjectId(options.projectId) } : {}),
+			p5: Analytics.Params.CoexecutorsCount(options.coexecutorsCount),
+		});
+	}
+
 	sendAttachFileAnalytics(params: AnalyticsParams, options: CardActionOptions): void
 	{
 		this.#sendCardAction(params, {
@@ -765,21 +787,9 @@ export class AnalyticsSender
 
 	/**
 	 * The funnel of the link between a checklist item and its derived task. Only the explicit steps of the user are
-	 * here: the automatic mark of an item is reported by the server, which is the one that writes it.
+	 * here: the automatic mark of an item is reported by the server, which is the one that writes it. Creation is
+	 * not among them — a task born from an item is created by the plain path and counted by its own funnel.
 	 */
-	sendLinkTaskCreate(params: AnalyticsParams, options: {
-		taskId: number,
-		itemId: number,
-	}): void
-	{
-		this.#sendLinkEvent(params, {
-			event: Analytics.Event.LinkTaskCreate,
-			element: Analytics.Element.CheckListItemPanel,
-			taskId: options.taskId,
-			itemId: options.itemId,
-		});
-	}
-
 	sendLinkTaskClick(params: AnalyticsParams, options: {
 		taskId: number,
 	}): void
@@ -807,7 +817,6 @@ export class AnalyticsSender
 		event: string,
 		element: string,
 		taskId: number,
-		itemId?: number,
 	}): void
 	{
 		this.#sendData({
@@ -818,7 +827,6 @@ export class AnalyticsSender
 			c_element: options.element,
 			status: Analytics.Status.Success,
 			p1: Analytics.Params.TaskId(options.taskId),
-			...(options.itemId ? { p2: Analytics.Params.ItemId(options.itemId) } : {}),
 		});
 	}
 

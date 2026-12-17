@@ -1,8 +1,8 @@
 import { Event, Tag, Text } from 'main.core';
+import { getPlatformUrl, openPlatform } from 'vibecodeconnector.open-platform';
 
 import { sendCatalogAnalytics } from '../utils/analytics';
 import { renderIcon } from '../utils/icons.js';
-import { openVibecodeDashboard, VIBECODE_DASHBOARD_URL } from '../utils/links';
 import { getCatalogBrand, getCatalogBrandName } from '../utils/settings';
 
 export function renderPopupTitleLink(): HTMLElement
@@ -15,9 +15,10 @@ export function renderPopupTitleLink(): HTMLElement
 		<a
 			data-testid="vibecode-catalog-title-link"
 			class="vibecode-catalog__title vibecode-catalog__title--link ui-headline --md --accent"
-			href="${VIBECODE_DASHBOARD_URL}"
+			href="${getPlatformUrl()}"
 			target="_blank"
 			rel="noopener noreferrer"
+			data-slider-ignore-autobinding="true"
 			aria-label="${titleLabel}"
 			title="${titleLabel}"
 		>
@@ -31,10 +32,9 @@ export function renderPopupTitleLink(): HTMLElement
 	`;
 
 	Event.bind(titleLinkNode, 'click', (event: MouseEvent) => {
-		event.preventDefault();
 		event.stopPropagation();
 		sendCatalogAnalytics({ event: 'click_vibecode', c_section: 'header' });
-		openVibecodeDashboard();
+		openPlatform(event);
 	});
 
 	return titleLinkNode;

@@ -11,3 +11,4 @@ $MESS["CRM_ENTITY_MERGER_MARK_AS_NON_DUPLICATE"] = "не дубликат";
 $MESS["CRM_ENTITY_MERGER_RESULT_TITLE"] = "Результат объединения";
 $MESS["CRM_ENTITY_MERGER_OPEN_ENTITY"] = "открыть";
 $MESS["CRM_ENTITY_MERGER_MERGE_AND_EDIT"] = "Объединить и отредактировать";
+$MESS["CRM_ENTITY_MERGER_SYSTEM_FIELDS_CLOSED"] = "У записей есть поля, скрытые от вас настройками видимости полей. Объединить записи?";

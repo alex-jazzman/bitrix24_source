@@ -15,10 +15,10 @@ export const CHAT_DETAIL_FOCUS_CONTEXT = 'chatDetailFocusContext';
  */
 export const DetailArea = Object.freeze({
 	header: 'header',
-	preFeed: 'pre-feed',
-	feed: 'feed',
-	composerOrReplacement: 'composer-or-replacement',
-	postComposer: 'post-composer',
+	afterHeader: 'after-header',
+	dialog: 'dialog',
+	footer: 'footer',
+	afterTextarea: 'after-textarea',
 	sidebar: 'sidebar',
 } as const);
 

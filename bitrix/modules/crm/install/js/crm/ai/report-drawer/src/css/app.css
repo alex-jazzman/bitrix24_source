@@ -17,29 +17,14 @@
 	gap: 10px;
 	height: 60px;
 	padding: 0 var(--ui-space-inset-lg2, 22px);
-	background: white;
+	background: var(--ui-color-raw-bg-fff, white);
 	backdrop-filter: blur(8px);
-	border-top: 1px solid rgba(255, 255, 255, 0.12);
+	border-top: 1px solid var(--ui-color-raw-border-fff-a1, rgba(255, 255, 255, 0.12));
 	z-index: 10;
 }
 
 .crm-ai-report-drawer__bottom-player .ui-vue-audioplayer-container {
 	flex: 1;
-}
-
-.crm-ai-report-drawer__bottom-player-close {
-	width: 34px;
-	height: 34px;
-	cursor: pointer;
-	background-repeat: no-repeat;
-	background-position: center;
-	background-size: 34px 34px;
-	background-image: var(--o-ui-icon-set__path_cross-m);
-	opacity: 0.7;
-}
-
-.crm-ai-report-drawer__bottom-player-close:hover {
-	opacity: 1;
 }
 
 .crm-ai-report-drawer {
@@ -73,11 +58,11 @@
 
 /* Fix for black buttons */
 .crm-ai-report-drawer .ui-btn.--style-outline {
-	background: rgba(255, 255, 255, 0.2);
+	background: var(--ui-color-raw-bg-fff-a3, rgba(255, 255, 255, 0.2));
 }
 
 .crm-ai-report-drawer .ui-btn.--style-outline-no-accent {
-	background: rgba(255, 255, 255, 0.14);
+	background: var(--ui-color-raw-bg-fff-a2, rgba(255, 255, 255, 0.14));
 }
 
 /* region spoiler */

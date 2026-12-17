@@ -40,7 +40,6 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		TimeEntryCreate: 'time_entry_create',
 		DescriptionEdit: 'description_edit',
 		DescriptionExpand: 'description_expand',
-		LinkTaskCreate: 'link_task_create',
 		LinkTaskClick: 'link_task_click',
 		LinkRemove: 'link_remove',
 		CloseSuggestBanner: 'close_suggest_banner',
@@ -55,6 +54,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		OpenMarket: 'open_market',
 		StopViewing: 'stop_viewing',
 		CheckListAdd: 'checklist_add',
+		CheckListAutoNumbering: 'checklist_auto_numbering',
 		AttachFileAnalytics: 'attach_file_analytics',
 		FlowLink: 'flow_link',
 		TagAdd: 'tag_add',
@@ -163,8 +163,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		IsDemo: isDemo => `isDemo_${isDemo ? 'Y' : 'N'}`,
 		FilterEnabled: enabled => `filter_${enabled ? 'on' : 'off'}`,
 		TaskId: taskId => `taskId_${taskId}`,
-		ProjectId: projectId => `projectId_${projectId}`,
-		ItemId: itemId => `itemId_${itemId}`
+		ProjectId: projectId => `projectId_${projectId}`
 	});
 	const Analytics = Object.freeze({
 		Tool,
@@ -256,6 +255,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		TaskAfterUpdate: 'tasks:card:taskAfterUpdate',
 		TaskPullUpdated: 'tasks:card:taskPullUpdated',
 		TaskDeleted: 'tasks:card:taskDeleted',
+		TaskAccessRevoked: 'tasks:card:taskAccessRevoked',
 		TemplateAdded: 'tasks:templateAdded',
 		TemplateBeforeUpdate: 'tasks:templateBeforeUpdate',
 		TemplateDeleted: 'tasks:templateDeleted',
@@ -275,6 +275,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		// Fires after a check list created from text is stored, so the sheet stops counting it as new.
 		CheckListAddFromTextSaved: 'tasks:card:check-list:addFromTextSaved',
 		CloseCheckList: 'tasks:card:check-list:close',
+		CheckListCopyFailed: 'tasks:card:check-list:copyFailed',
 		OpenDeadlinePicker: 'tasks:deadline:openPicker',
 		OpenResultFromChat: 'task:card:open-result-from-chat',
 		RequiredResultsMissing: 'task:card:required-results-missing',
@@ -299,7 +300,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		NotifyTemplateCreated: 'tasks:full-card:template-created',
 		ToggleReplicate: 'tasks:template:toggle-replicate',
 		OpenTimeTrackingPopup: 'task:card:open-time-tracking-popup',
-		CloseAllBottomSheets: 'tasks:card:close-all-bottom-sheets'
+		CloseAllBottomSheets: 'tasks:card:close-all-bottom-sheets',
+		TaskLostAccess: 'tasks:card:taskLostAccess'
 	});
 
 	/**
@@ -539,14 +541,15 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 	const Endpoint = Object.freeze({
 		CheckListCollapse: 'CheckList.collapse',
 		CheckListComplete: 'CheckList.complete',
+		CheckListCopy: 'Copy.CheckList.copy',
 		CheckListExpand: 'CheckList.expand',
 		CheckListGet: 'CheckList.get',
-		CheckListLinkCreateTask: 'CheckList.Link.createTask',
 		CheckListLinkGetTaskDraft: 'CheckList.Link.getTaskDraft',
 		CheckListLinkList: 'CheckList.Link.list',
 		CheckListLinkUnlink: 'CheckList.Link.unlink',
 		CheckListRenew: 'CheckList.renew',
 		CheckListSave: 'CheckList.save',
+		CheckListSetAutonumbering: 'CheckList.setAutonumbering',
 		CheckListSetHideCompleted: 'CheckList.setHideCompleted',
 		FileAttach: 'File.attach',
 		FileDetach: 'File.detach',
@@ -585,7 +588,6 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		TaskCrmItemSet: 'Task.CRM.Item.set',
 		TaskCrmItemList: 'Task.CRM.Item.list',
 		TaskDeadlineGetDeadlineChangeCount: 'Task.Deadline.getDeadlineChangeCount',
-		TaskDeadlineCleanChangeLog: 'Task.Deadline.cleanChangeLog',
 		TaskDescriptionUpdate: 'Task.Description.update',
 		TaskDescriptionForceUpdate: 'Task.Description.forceUpdate',
 		TaskFavoriteAdd: 'Task.Favorite.add',
@@ -642,6 +644,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		TemplateAdd: 'Template.add',
 		TemplateAddFromExistingTask: 'Task.Template.add',
 		TemplateAddFromTaskEntity: 'Task.Template.addFromData',
+		TemplateCheckListCopy: 'Copy.Template.CheckList.copy',
 		TemplateCheckListSetHideCompleted: 'Template.CheckList.setHideCompleted',
 		TemplateCopy: 'Copy.Template.copy',
 		TemplateDelete: 'Template.delete',

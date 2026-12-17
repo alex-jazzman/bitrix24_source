@@ -1,0 +1,3 @@
+<?php
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_CONTROLLER_TEMPLATE_REPLICATION_SETSTATEACTION_DESCRIPTION'] = 'Enables or disables template recurrence (creating scheduled tasks) according to the replicate value. The method sets the passed value rather than toggling the current one. Recurrence can be enabled only for a template with configured recurrence settings. The deprecated methods task.template.startReplication and task.template.stopReplication do nothing: in the previous API, recurrence was enabled by changing template fields.';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_CONTROLLER_TEMPLATE_REPLICATION_SETSTATEACTION_TITLE'] = 'Enable or disable recurrence';

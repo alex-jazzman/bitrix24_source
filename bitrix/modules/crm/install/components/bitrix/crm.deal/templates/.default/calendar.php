@@ -6,7 +6,6 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 }
 
 use Bitrix\Crm\Integration\Calendar;
-use Bitrix\Crm\UserField\Visibility\VisibilityManager;
 use Bitrix\Main\Localization\Loc;
 
 $categoryID = isset($arResult['VARIABLES']['category_id'])
@@ -61,11 +60,8 @@ elseif (\Bitrix\Main\Loader::includeModule('calendar'))
 
 	$APPLICATION->ShowViewContent('crm-grid-filter');
 
-	if (!isset($filterSelect))
-	{
-		$settingsFilterSelect = CUserOptions::GetOption("calendar", "resourceBooking");
-		$filterSelect = $settingsFilterSelect[CCrmOwnerType::DealName];
-	}
+	$calendarUserFields = Calendar::getCalendarViewUserFields(CCrmOwnerType::Deal, $categoryID);
+	$filterSelect = Calendar::resolveCalendarViewField(CCrmOwnerType::Deal, $categoryID, $calendarUserFields);
 
 	$settingsParams = array(
 		'entityType' => CCrmOwnerType::DealName,
@@ -77,79 +73,30 @@ elseif (\Bitrix\Main\Loader::includeModule('calendar'))
 	);
 	$modeList = [];
 
-	$userFields = $GLOBALS['USER_FIELD_MANAGER']->GetUserFields("CRM_DEAL", 0, LANGUAGE_ID);
-	$selectedField = $filterSelect === 'CLOSEDATE' || $filterSelect === 'DATE_CREATE';
-
-	$editorConfig = \Bitrix\Crm\Entity\EntityEditorConfig::createWithCurrentScope(
-		CCrmOwnerType::Deal,
-		[
-			'DEAL_CATEGORY_ID' => $categoryID,
-		]
-	);
-
-	$notAccessibleFields = VisibilityManager::getNotAccessibleFields(CCrmOwnerType::Deal);
-
-	foreach ($userFields as $userField)
+	foreach ($calendarUserFields as $userField)
 	{
-		$isResourceBookingShownInFilter =
-			$userField['USER_TYPE_ID'] === 'resourcebooking'
-			&& $userField['SHOW_FILTER'] !== 'N'
-		;
+		$settingsParams['filterSelectValues'][] = array(
+			'TEXT' => Loc::getMessage('CRM_CALENDAR_SETTINGS_PROPERTY', array('#USERFIELD_NAME#' => $userField['EDIT_FORM_LABEL'])),
+			'VALUE' => Calendar::getUserfieldKey($userField)
+		);
 
-		if (
-			$userField['USER_TYPE_ID'] === 'resourcebooking' && $userField['MULTIPLE'] === 'Y'
-			|| $userField['USER_TYPE_ID'] === 'date' && $userField['MULTIPLE'] === 'N'
-			|| $userField['USER_TYPE_ID'] === 'datetime' && $userField['MULTIPLE'] === 'N'
-		)
-		{
-			if (
-				in_array($userField['FIELD_NAME'], $notAccessibleFields, true)
-				|| (
-					!$isResourceBookingShownInFilter
-					&& !$editorConfig->isFormFieldVisible($userField['FIELD_NAME'])
-				)
-			)
-			{
-				continue;
-			}
-
-			$settingsParams['filterSelectValues'][] = array(
-				'TEXT' => Loc::getMessage('CRM_CALENDAR_SETTINGS_PROPERTY', array('#USERFIELD_NAME#' => $userField['EDIT_FORM_LABEL'])),
-				'VALUE' => Calendar::getUserfieldKey($userField)
-			);
-
-			$modeList[] = array(
-				'id' => Calendar::getUserfieldKey($userField),
-				'label' => Loc::getMessage('CRM_CALENDAR_DEAL_VIEW_MODE_USERFIELD', array('#USERFIELD_NAME#' => $userField['EDIT_FORM_LABEL'])),
-				'selected' => $filterSelect == Calendar::getUserfieldKey($userField)
-			);
-
-			if (!$selectedField)
-			{
-				$selectedField = $filterSelect == Calendar::getUserfieldKey($userField);
-			}
-		}
-	}
-
-	if (!$selectedField)
-	{
-		$filterSelect = 'CLOSEDATE';
-		$settingsParams['filterSelect'] = $filterSelect;
-		$settingsFilterSelect[CCrmOwnerType::DealName] = $filterSelect;
-
-		CUserOptions::SetOption("calendar", "resourceBooking", $settingsFilterSelect);
+		$modeList[] = array(
+			'id' => Calendar::getUserfieldKey($userField),
+			'label' => Loc::getMessage('CRM_CALENDAR_DEAL_VIEW_MODE_USERFIELD', array('#USERFIELD_NAME#' => $userField['EDIT_FORM_LABEL'])),
+			'selected' => $filterSelect === Calendar::getUserfieldKey($userField)
+		);
 	}
 
 	$modeList = array_merge(array(
 			array(
 				'id' => 'DATE_CREATE',
 				'label' => Loc::getMessage('CRM_CALENDAR_DEAL_VIEW_MODE_DATECREATE'),
-				'selected' => $filterSelect == 'DATE_CREATE'
+				'selected' => $filterSelect === 'DATE_CREATE'
 			),
 			array(
 				'id' => 'CLOSEDATE',
 				'label' => Loc::getMessage('CRM_CALENDAR_DEAL_VIEW_MODE_CLOSEDATE'),
-				'selected' => $filterSelect == 'CLOSEDATE'
+				'selected' => $filterSelect === 'CLOSEDATE'
 			)
 		), $modeList);
 

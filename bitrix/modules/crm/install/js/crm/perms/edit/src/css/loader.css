@@ -6,7 +6,7 @@
 	bottom: -20px;
 	opacity: 0.1;
 	border-radius: 15px;
-	background-color: #ccc;
+	background-color: var(--ui-color-raw-bg-ccc, #ccc);
 }
 
 .bx-crm-perms-edit-loader-progress {

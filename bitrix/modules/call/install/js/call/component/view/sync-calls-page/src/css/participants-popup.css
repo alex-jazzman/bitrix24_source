@@ -1,0 +1,89 @@
+/* The content of the layer of participants; the frame around it -- the surface, the border, the shadow -- belongs
+   to main.popup.
+
+   The scrolling is ours: main.popup puts the limit of the height on the frame and the overflow on a node of the
+   content the Vue wrapper takes out of the document. The frame is a column of flexes, so the content scrolls
+   itself, and min-height takes away the least size a flex item gets from its content. */
+.call-sync-calls-participants-popup {
+	--call-sync-calls-participants-popup-avatar-size: 24px;
+
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	min-width: 220px;
+	min-height: 0;
+	overflow-y: auto;
+}
+
+.call-sync-calls-participants-popup__title {
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-xs);
+	font-weight: var(--ui-font-weight-medium);
+	line-height: var(--ui-font-line-height-sm);
+}
+
+.call-sync-calls-participants-popup__list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.call-sync-calls-participants-popup__item {
+	min-width: 0;
+}
+
+/* A link for an employee and a span for a guest, of one shape: the press covers the face, the name and the empty
+   place beside them alike. */
+.call-sync-calls-participants-popup__body {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
+	border-radius: var(--ui-border-radius-sm);
+	text-decoration: none;
+}
+
+/* The highlight of a row of the journal: one way of telling where the cursor stands across the section. */
+.call-sync-calls-participants-popup__body:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+/* Inset: the content scrolls and clips whatever leaves it. */
+a.call-sync-calls-participants-popup__body:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: -1px;
+}
+
+/* Two classes: the size of CallAvatar is set by its own single class rule. */
+.call-sync-calls-participants-popup .call-sync-calls-participants-popup__avatar {
+	--call-avatar-size: var(--call-sync-calls-participants-popup-avatar-size);
+
+	flex: 0 0 auto;
+}
+
+/* A name reads alike for an employee and for a guest: the highlight tells where the cursor stands. */
+.call-sync-calls-participants-popup__name {
+	overflow: hidden;
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-sm);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+/* The remainder, the wait and the refusal: a quiet line under the people it speaks of. */
+.call-sync-calls-participants-popup__note {
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-xs);
+	line-height: var(--ui-font-line-height-sm);
+}
+
+.call-sync-calls-participants-popup__note.--error {
+	color: var(--ui-color-accent-main-alert);
+}

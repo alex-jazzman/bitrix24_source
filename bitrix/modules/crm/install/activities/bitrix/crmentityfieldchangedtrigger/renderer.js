@@ -13,6 +13,12 @@
 	const NODE_SETTINGS_SAVING_EVENT = 'Bizproc.NodeSettings:nodeSettingsSaving';
 	const SETTINGS_BOX_SELECTOR = '.node-settings-edit-box';
 	const SETTINGS_CAPTION_SELECTOR = '.node-settings-edit-caption';
+	// A hint node may precede the cell inside the row, so the control is looked up in the cell only.
+	const FIELDS_CELL_SELECTOR = '.field-row';
+	const FIELDS_CELL_FALLBACK_SELECTOR = 'td:last-child';
+	const FOCUSABLE_SELECTOR = 'select, textarea, button, input:not([type="hidden"]), [tabindex]:not([tabindex="-1"])';
+	// The fields framework draws the tracked fields as a widget of several controls and names it with a group.
+	const FIELDS_GROUP_SELECTOR = '[role="group"]';
 
 	// No form carries this id, and an unmatched form attribute leaves the element without a form owner.
 	const DETACHED_FORM_ID = 'crm-trigger-reaction-mode-detached';
@@ -31,30 +37,36 @@
 	 * visibility of the tracked fields block and the client-side check for an empty selection.
 	 *
 	 * The select stays the value holder and is only hidden once the radio is rendered: a failed switcher
-	 * leaves the user with a working control and does not lose the mode on save.
+	 * leaves the user with a working control and does not lose the mode on save. Radios drawn by the fields
+	 * framework need no switcher: only the behaviour that depends on the mode is applied to them.
 	 */
 	class ReactionModeControl {
+		#modeField = null;
 		#select = null;
+		#modeEventTarget = null;
 		#fieldsRow = null;
-		#fieldsControl = null;
 		#requiredErrorMessage = '';
 		#radioButtonExtension = null;
 		#switcher = null;
 		#fieldsError = null;
+		#invalidFieldsNode = null;
 		#options = [];
 		#isDestroyed = false;
 		#onModeChangeHandler = null;
 		#onFieldsChangeHandler = null;
 		#onSettingsSavingHandler = null;
 		static find(form, activityFields, radioButtonExtension) {
-			const select = form?.querySelector(`[name="${REACTION_MODE_FIELD_NAME}"]`) ?? null;
-			return select ? new ReactionModeControl(form, select, activityFields?.[FIELDS_FIELD_NAME], radioButtonExtension) : null;
+			const modeField = form?.elements?.namedItem(REACTION_MODE_FIELD_NAME) ?? null;
+			return modeField ? new ReactionModeControl(form, modeField, activityFields?.[FIELDS_FIELD_NAME], radioButtonExtension) : null;
 		}
-		constructor(form, select, fieldsField, radioButtonExtension) {
-			this.#select = select;
+		constructor(form, modeField, fieldsField, radioButtonExtension) {
+			this.#modeField = modeField;
+			this.#select = modeField instanceof HTMLSelectElement ? modeField : null;
+			// The select hears the change the switcher writes into it, which does not bubble; the change of
+			// a radio of the framework bubbles, so the form listens for it.
+			this.#modeEventTarget = this.#select ?? form;
 			// Rows are addressed inside the own form only: several settings panels may share row ids.
 			this.#fieldsRow = form.querySelector(`[id="${FIELDS_ROW_ID}"]`);
-			this.#fieldsControl = this.#fieldsRow?.querySelector('select, input, textarea') ?? null;
 			this.#requiredErrorMessage = fieldsField?.property?.Settings?.requiredErrorMessage ?? '';
 			this.#radioButtonExtension = radioButtonExtension;
 			this.#onModeChangeHandler = this.#onModeChange.bind(this);
@@ -92,9 +104,21 @@
 				this.#switcher = null;
 			}
 			this.#fieldsError = null;
+			this.#invalidFieldsNode = null;
+			this.#modeField = null;
 			this.#select = null;
+			this.#modeEventTarget = null;
 			this.#fieldsRow = null;
-			this.#fieldsControl = null;
+		}
+
+		/**
+		 * The fields block may be redrawn with a new control while the required error is on screen: the error
+		 * still holds for the empty value, so the new control is marked with it.
+		 */
+		refreshFieldsError() {
+			if (this.#fieldsError) {
+				this.#markFieldsControlInvalid();
+			}
 		}
 
 		/**
@@ -104,19 +128,55 @@
 		#markTestNodes() {
 			main_core.Dom.attr(this.#select, 'data-testid', SELECT_TEST_ID);
 			main_core.Dom.attr(this.#fieldsRow, 'data-testid', FIELDS_ROW_TEST_ID);
-			main_core.Dom.attr(this.#fieldsControl, 'data-testid', FIELDS_CONTROL_TEST_ID);
+			main_core.Dom.attr(this.#getFieldsControl(), 'data-testid', FIELDS_CONTROL_TEST_ID);
+		}
+
+		/**
+		 * Looked up on every call: the fields block may be redrawn and replace its control.
+		 */
+		#getFieldsControl() {
+			return this.#getFieldsCell()?.querySelector(FOCUSABLE_SELECTOR) ?? null;
+		}
+		#getFieldsCell() {
+			return this.#fieldsRow?.querySelector(FIELDS_CELL_SELECTOR) ?? this.#fieldsRow?.querySelector(FIELDS_CELL_FALLBACK_SELECTOR);
+		}
+
+		/**
+		 * The node the required error is put on: the group the framework names the field with, otherwise the
+		 * single control of the server render. A control inside the group may be hidden or out of the Tab order.
+		 */
+		#getFieldsErrorNode() {
+			return this.#getFieldsCell()?.querySelector(FIELDS_GROUP_SELECTOR) ?? this.#getFieldsControl();
+		}
+		#isFieldsGroup(node) {
+			return Boolean(node?.matches(FIELDS_GROUP_SELECTOR));
+		}
+
+		/**
+		 * A group takes no focus of its own, so its first control the user can reach with Tab and see is focused.
+		 */
+		#focusInvalidFields() {
+			const node = this.#invalidFieldsNode;
+			const target = this.#isFieldsGroup(node) ? [...node.querySelectorAll(FOCUSABLE_SELECTOR)].find(control => this.#isTabbable(control)) : node;
+			target?.focus();
+		}
+		#isTabbable(control) {
+			return control.tabIndex >= 0 && !control.disabled && control.getClientRects().length > 0;
 		}
 		#bindEvents() {
-			main_core.Event.bind(this.#select, 'change', this.#onModeChangeHandler);
-			main_core.Event.bind(this.#fieldsControl, 'change', this.#onFieldsChangeHandler);
+			main_core.Event.bind(this.#modeEventTarget, 'change', this.#onModeChangeHandler);
+			main_core.Event.bind(this.#fieldsRow, 'change', this.#onFieldsChangeHandler);
 			main_core.Event.EventEmitter.subscribe(NODE_SETTINGS_SAVING_EVENT, this.#onSettingsSavingHandler);
 		}
 		#unbindEvents() {
-			main_core.Event.unbind(this.#select, 'change', this.#onModeChangeHandler);
-			main_core.Event.unbind(this.#fieldsControl, 'change', this.#onFieldsChangeHandler);
+			main_core.Event.unbind(this.#modeEventTarget, 'change', this.#onModeChangeHandler);
+			main_core.Event.unbind(this.#fieldsRow, 'change', this.#onFieldsChangeHandler);
 			main_core.Event.EventEmitter.unsubscribe(NODE_SETTINGS_SAVING_EVENT, this.#onSettingsSavingHandler);
 		}
 		async #renderSwitcher() {
+			if (!this.#select) {
+				return;
+			}
 			const {
 				RadioButton
 			} = await this.#radioButtonExtension;
@@ -217,7 +277,7 @@
 			return option ? option.textContent : null;
 		}
 		#getMode() {
-			return this.#select?.value ?? '';
+			return this.#modeField?.value ?? '';
 		}
 		#selectMode(mode) {
 			if (this.#getMode() === mode) {
@@ -226,7 +286,10 @@
 			this.#select.value = mode;
 			this.#select.dispatchEvent(new window.Event('change'));
 		}
-		#onModeChange() {
+		#onModeChange(event) {
+			if (event.target?.name !== REACTION_MODE_FIELD_NAME) {
+				return;
+			}
 			this.#syncOptions();
 			this.#applyFieldsVisibility();
 			this.#clearFieldsError();
@@ -272,7 +335,7 @@
 				return;
 			}
 			this.#showFieldsError();
-			this.#fieldsControl?.focus();
+			this.#focusInvalidFields();
 
 			// The editor offers no way to refuse a save from a listener: its own required check is disabled
 			// (`validateForm()`) and what a listener returns is dropped, so raising is what keeps the request
@@ -302,8 +365,6 @@
 			if (!this.#fieldsRow || this.#fieldsError) {
 				return;
 			}
-			main_core.Dom.addClass(this.#fieldsControl, 'has-error');
-			main_core.Dom.attr(this.#fieldsControl, 'aria-invalid', 'true');
 			const errorId = `crm-trigger-reaction-mode-fields-error-${main_core.Text.getRandom()}`;
 			this.#fieldsError = main_core.Tag.render`
 			<div
@@ -316,25 +377,52 @@
 			// The text is written once the alert is in the document, so its appearance is announced.
 			main_core.Dom.append(this.#fieldsError, this.#fieldsRow);
 			this.#fieldsError.textContent = this.#requiredErrorMessage;
-			main_core.Dom.attr(this.#fieldsControl, 'aria-describedby', errorId);
+			this.#markFieldsControlInvalid();
+		}
+
+		/**
+		 * The marked node is remembered: the error is taken off the node it was put on, whatever the widget
+		 * has drawn inside the group since.
+		 */
+		#markFieldsControlInvalid() {
+			const node = this.#getFieldsErrorNode();
+			main_core.Dom.addClass(node, 'has-error');
+			// ARIA 1.2 does not support aria-invalid on a group.
+			if (!this.#isFieldsGroup(node)) {
+				main_core.Dom.attr(node, 'aria-invalid', 'true');
+			}
+			main_core.Dom.attr(node, 'aria-describedby', this.#fieldsError.id);
+			this.#invalidFieldsNode = node;
 		}
 		#clearFieldsError() {
-			main_core.Dom.removeClass(this.#fieldsControl, 'has-error');
-			main_core.Dom.attr(this.#fieldsControl, 'aria-invalid', null);
+			const node = this.#invalidFieldsNode ?? this.#getFieldsControl();
+			main_core.Dom.removeClass(node, 'has-error');
+			main_core.Dom.attr(node, 'aria-invalid', null);
 			if (this.#fieldsError) {
-				main_core.Dom.attr(this.#fieldsControl, 'aria-describedby', null);
+				main_core.Dom.attr(node, 'aria-describedby', null);
 				main_core.Dom.remove(this.#fieldsError);
 				this.#fieldsError = null;
+				this.#invalidFieldsNode = null;
 			}
 		}
 	}
 
 	const RADIO_BUTTON_EXTENSION = 'ui.system.radiobutton';
+	const DOCUMENT_ROW_ID = 'row_Document';
+	const CELL_MODE_LEGACY = 'legacy';
+	const CELL_MODE_FRAMEWORK = 'framework';
 	class CrmEntityFieldChangedTriggerRenderer {
+		#documentType = ['bizproc', 'Bitrix\\Bizproc\\Public\\Entity\\Document\\Workflow', 'WORKFLOW'];
 		#form = null;
 		#categoryRow = null;
 		#categoryCell = null;
 		#categoryControlMultiple = null;
+		#categoryMode = null;
+		#fieldsCell = null;
+		#fieldsMode = CELL_MODE_LEGACY;
+		#activityFields = {};
+		#fieldManager = null;
+		#fieldIds = {};
 		#reactionMode = null;
 		#radioButtonExtension = null;
 		#onDocumentChangeHandler = null;
@@ -352,16 +440,34 @@
 
 		// Not an async method: parts of the editor call it without awaiting the result, so the form is left
 		// ready once the call returns. Only the mode switcher is rendered later, through the promise.
-		afterFormRender(form, activityFields = {}) {
+		afterFormRender(form, activityFields = {}, context) {
 			this.#form = form;
+			this.#activityFields = activityFields ?? {};
 			this.#categoryRow = form.querySelector('#row_categoryId');
 			this.#categoryCell = this.#categoryRow?.querySelector('.field-row > div') ?? this.#categoryRow?.querySelector('td:last-child');
+			this.#categoryMode = this.#detectCellMode(this.#categoryCell);
+			const fieldsRow = form.querySelector('#row_Fields');
+			this.#fieldsCell = fieldsRow?.querySelector('.field-row > div') ?? fieldsRow?.querySelector('td:last-child');
+			// Without a cell the tracked fields keep the path of a server-rendered select addressed by id_Fields.
+			this.#fieldsMode = this.#detectCellMode(this.#fieldsCell) ?? CELL_MODE_LEGACY;
 			this.#rememberCategoryControlMode();
+			this.#applyListCategoryOptions(context);
 			this.#bindEvents();
 			this.#syncCategoryRowVisibility();
 			setTimeout(() => this.#syncCategoryRowVisibility());
 			this.#reactionMode = ReactionModeControl.find(form, activityFields, this.#radioButtonExtension);
 			return this.#reactionMode?.apply() ?? Promise.resolve();
+		}
+
+		/**
+		 * The server draws a <select> into the cell, the fields framework draws its own markup: whoever drew
+		 * the field redraws it for a new document.
+		 */
+		#detectCellMode(cell) {
+			if (!cell) {
+				return null;
+			}
+			return cell.querySelector('select') ? CELL_MODE_LEGACY : CELL_MODE_FRAMEWORK;
 		}
 		#bindEvents() {
 			main_core.Event.EventEmitter.subscribe('BX.UI.EntitySelector.Dialog:Item:onSelect', this.#onDocumentChangeHandler);
@@ -401,6 +507,11 @@
 			return Array.from(selectElement.options).some(option => option.value !== '');
 		}
 		#syncCategoryRowVisibility() {
+			if (this.#categoryMode === CELL_MODE_FRAMEWORK) {
+				const options = this.#activityFields.categoryId?.property?.Options ?? {};
+				this.#toggleCategoryRow(Object.keys(options).some(key => key !== ''));
+				return;
+			}
 			this.#toggleCategoryRow(this.#hasCategoryOptions());
 		}
 		#toggleCategoryRow(isVisible) {
@@ -438,28 +549,140 @@
 			if (!this.#categoryCell) {
 				return;
 			}
-			const control = BX.Bizproc.FieldType.renderControl(['bizproc', 'Bitrix\\Bizproc\\Public\\Entity\\Document\\Workflow', 'WORKFLOW'], this.#createCategoryProperty(options), 'categoryId', '');
+			const control = BX.Bizproc.FieldType.renderControl(this.#documentType, this.#createCategoryProperty(options), 'categoryId', '');
 			main_core.Dom.clean(this.#categoryCell);
 			main_core.Dom.append(control, this.#categoryCell);
 			this.#resetCategorySelection();
 			this.#toggleCategoryRow(Object.keys(options).length > 0);
 		}
-		#isEventFromCurrentForm(event) {
+		#renderCategoryField(options) {
+			this.#renderFrameworkField(this.#categoryCell, 'categoryId', options);
+			this.#toggleCategoryRow(Object.keys(options).length > 0);
+		}
+		#renderFieldsField(options) {
+			this.#renderFrameworkField(this.#fieldsCell, 'Fields', options);
+			this.#reactionMode?.refreshFieldsError();
+		}
+
+		/**
+		 * The property keeps the multiplicity and the view of the field; only the options come from the document.
+		 * Without the fields framework on the page the field is drawn by the server control renderer, so the
+		 * form still carries a value to save.
+		 */
+		#renderFrameworkField(cell, fieldName, options) {
+			const property = {
+				...this.#activityFields[fieldName]?.property,
+				FieldName: fieldName,
+				Options: this.#toFrameworkOptions(options)
+			};
+			const FieldManager = main_core.Reflection.getClass('BX.Bizproc.Fields.FieldManager');
+			if (!FieldManager) {
+				const control = BX.Bizproc.FieldType.renderControl(this.#documentType, property, fieldName, '');
+				main_core.Dom.clean(cell);
+				main_core.Dom.append(control, cell);
+				return;
+			}
+			if (!this.#fieldManager) {
+				const RenderMode = main_core.Reflection.getClass('BX.Bizproc.Fields.RenderMode');
+				this.#fieldManager = new FieldManager({
+					documentType: this.#documentType,
+					renderMode: RenderMode?.NewDesigner ?? 'new-designer',
+					showLabels: false
+				});
+			}
+			if (this.#fieldIds[fieldName]) {
+				this.#fieldManager.releaseField(this.#fieldIds[fieldName]);
+			}
+			const {
+				fieldId,
+				node
+			} = this.#fieldManager.renderField({
+				property,
+				fieldName,
+				value: null
+			});
+			this.#fieldIds[fieldName] = fieldId;
+			main_core.Dom.clean(cell);
+			main_core.Dom.append(node, cell);
+		}
+
+		/**
+		 * A map with the keys 0, 1, ... arrives from JSON as a list of names, while the framework reads a list
+		 * as [{ value, name }] and would draw it empty.
+		 */
+		#toFrameworkOptions(options) {
+			if (!main_core.Type.isArray(options)) {
+				return options;
+			}
+			return Object.entries(options).map(([value, name]) => ({
+				value,
+				name
+			}));
+		}
+
+		/**
+		 * The funnels of a deal (ids 0, 1, ...) reach the framework as a list of names and are drawn empty, while
+		 * the "Document" row of a deal is hidden and never sends them again: they are handed over in the shape
+		 * the framework reads, and the saved choice is picked again among them.
+		 */
+		#applyListCategoryOptions(context) {
+			const field = this.#activityFields.categoryId;
+			if (!main_core.Type.isObject(context) || !context.isActive() || !main_core.Type.isArray(field?.property?.Options)) {
+				return;
+			}
+
+			// An empty list has nothing to apply, while applying it redraws the field and detaches the category cell
+			if (field.property.Options.length === 0) {
+				return;
+			}
+			const options = this.#toFrameworkOptions(field.property.Options);
+			if (!context.applyFieldProperty('categoryId', {
+				Options: options
+			})) {
+				return;
+			}
+			const values = (main_core.Type.isArray(field.value) ? field.value : [field.value]).filter(value => !main_core.Type.isNil(value) && value !== '').map(String);
+			if (values.length > 0 && context.isActive()) {
+				context.writeFieldValue('categoryId', field.property.Multiple === true ? values : values[0]);
+			}
+		}
+
+		/**
+		 * The dialog events are global: the selectors of "Funnels", "Fields" and of other forms reach the handlers
+		 * too. Only the dialog of the own "Document" row changes the document, and without the row there is none.
+		 */
+		#isOwnDocumentEvent(event) {
 			const {
 				item
 			} = event.getData();
 			const targetNode = item?.getDialog?.()?.getTargetNode?.();
-			return Boolean(this.#form && targetNode && this.#form.contains(targetNode));
+			const documentRow = this.#form?.querySelector(`#${DOCUMENT_ROW_ID}`);
+			if (!main_core.Type.isDomNode(documentRow) || !main_core.Type.isDomNode(targetNode)) {
+				return false;
+			}
+			return documentRow.contains(targetNode);
+		}
+		#applyDocumentData(categories, fields) {
+			if (this.#categoryMode === CELL_MODE_FRAMEWORK) {
+				this.#renderCategoryField(categories);
+			} else {
+				this.#renderCategoryControl(categories);
+			}
+			if (this.#fieldsMode === CELL_MODE_FRAMEWORK) {
+				this.#renderFieldsField(fields);
+			} else {
+				this.#renderFieldsControl(fields);
+			}
 		}
 		#onDocumentChange(event) {
-			if (!this.#isEventFromCurrentForm(event)) {
+			if (!this.#isOwnDocumentEvent(event)) {
 				return;
 			}
 			const {
 				item
 			} = event.getData();
 			const requestData = {
-				documentType: ['bizproc', 'Bitrix\\Bizproc\\Public\\Entity\\Document\\Workflow', 'WORKFLOW'],
+				documentType: this.#documentType,
 				activity: 'CrmEntityFieldChangedTrigger',
 				params: {
 					document: item.id,
@@ -474,22 +697,27 @@
 				if (!main_core.Type.isPlainObject(data)) {
 					return;
 				}
-				this.#renderCategoryControl(data.categories ?? {});
-				this.#renderFieldsControl(data.fields ?? {});
+				this.#applyDocumentData(data.categories ?? {}, data.fields ?? {});
 			}).catch(e => console.error(e));
 		}
 		#onDocumentDeselect(event) {
-			if (!this.#isEventFromCurrentForm(event)) {
+			if (!this.#isOwnDocumentEvent(event)) {
 				return;
 			}
-			this.#renderCategoryControl({});
-			this.#renderFieldsControl({});
+			this.#applyDocumentData({}, {});
 		}
 		destroy() {
 			this.#form = null;
 			this.#categoryRow = null;
 			this.#categoryCell = null;
 			this.#categoryControlMultiple = null;
+			this.#categoryMode = null;
+			this.#fieldsCell = null;
+			this.#fieldsMode = CELL_MODE_LEGACY;
+			this.#activityFields = {};
+			this.#fieldManager?.destroy();
+			this.#fieldManager = null;
+			this.#fieldIds = {};
 			this.#reactionMode?.destroy();
 			this.#reactionMode = null;
 			main_core.Event.EventEmitter.unsubscribe('BX.UI.EntitySelector.Dialog:Item:onSelect', this.#onDocumentChangeHandler);

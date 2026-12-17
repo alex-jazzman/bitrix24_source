@@ -11,6 +11,7 @@ import 'ui.icon-set.outline';
 import { RepeatingRequest } from '../repeating-request';
 import { Analytics } from '../analytics';
 import { makeQrCodeTo } from '../util';
+import { getOtpErrorMessage, isOtpConnectionSuccessful } from '../otp-error.ts';
 
 export const getQrViewPopupWidth = (isMobile) => (isMobile ? MOBILE_POPUP_WIDTH : null);
 
@@ -36,6 +37,7 @@ export class QrView extends BaseView
 	#skipDeviceConnectErrorContainer: HTMLElement;
 	#pullClientProvider: () => PullClient;
 	#unsubscribePull: ?Function = null;
+	#activationErrorContainer: HTMLElement;
 
 	constructor(options)
 	{
@@ -66,6 +68,13 @@ export class QrView extends BaseView
 			<div
 				class="intranet-push-otp-connect-popup__skip-device-connect-error"
 				data-testid="bx-intranet-push-otp-connect-popup-skip-device-connect-error"
+			></div>
+		`;
+		this.#activationErrorContainer = Tag.render`
+			<div
+				class="intranet-push-otp-connect-popup-alert-text"
+				data-testid="bx-intranet-push-otp-connect-popup-activation-error"
+				role="alert"
 			></div>
 		`;
 	}
@@ -121,6 +130,7 @@ export class QrView extends BaseView
 						</div>
 					</div>
 				</div>
+				${this.#activationErrorContainer}
 				<div class="intranet-push-otp-connect-popup__view-button-container">
 					${this.#skipDeviceConnectErrorContainer}
 					${this.#renderSkipDeviceConnectButton()}
@@ -150,6 +160,7 @@ export class QrView extends BaseView
 					</ol>
 					${this.#renderOpenAppButton()}
 				</div>
+				${this.#activationErrorContainer}
 				<div class="intranet-push-otp-connect-popup__view-button-container">
 					${this.#skipDeviceConnectErrorContainer}
 					${this.#renderSkipDeviceConnectButton()}
@@ -294,38 +305,48 @@ export class QrView extends BaseView
 
 	#subscribeToScanQr(): void
 	{
+		if (this.#unsubscribePull)
+		{
+			return;
+		}
+
 		const pull = this.#pullClientProvider();
 		this.#unsubscribePull = pull.subscribe({
 			moduleId: 'security',
 			command: 'pushOtpCode',
-			callback: (params) => {
-				params.signedUserId = this.#signedUserId;
-				this.#callback(params).then(
-					(response) => {
-						if (
-							this.#finishOnAppConnected
-							&& response?.status !== 'ok'
-							&& response?.status !== 'success'
-						)
+			callback: async (params) => {
+				const scanParams = { ...params, signedUserId: this.#signedUserId };
+				this.#activationErrorContainer.textContent = '';
+				try
+				{
+					const response = await this.#callback(scanParams);
+					if (!isOtpConnectionSuccessful(response))
+					{
+						this.#activationErrorContainer.textContent = getOtpErrorMessage(response);
+
+						return;
+					}
+
+					this.#isAppSuccessConnected = true;
+					this.#onAppConnected(this);
+					this.emit(
+						'onNextView',
 						{
-							throw response;
-						}
-						this.#isAppSuccessConnected = true;
-						this.#onAppConnected(this);
-						this.emit(
-							'onNextView',
-							{
-								viewCode: this.#finishOnAppConnected ? 'success' : '',
-								options: {
-									device: params.device,
-								},
+							viewCode: this.#finishOnAppConnected ? 'success' : '',
+							options: {
+								device: params.device,
 							},
-						);
-					},
-					(response) => console.error(response),
-				).catch((error) => {
-					console.error('Error in QR scan callback:', error);
-				});
+						},
+					);
+				}
+				catch (error)
+				{
+					this.#activationErrorContainer.textContent = getOtpErrorMessage(error);
+				}
+				finally
+				{
+					this.#loader.hide();
+				}
 			},
 		});
 		pull.start(this.#pullConfig);

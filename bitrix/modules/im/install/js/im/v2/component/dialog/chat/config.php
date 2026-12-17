@@ -24,7 +24,6 @@ return [
 		'im.v2.lib.date-formatter',
 		'im.v2.lib.demo',
 		'im.v2.lib.esc-manager',
-		'im.v2.lib.feature',
 		'im.v2.lib.guest',
 		'im.v2.lib.layout',
 		'im.v2.lib.logger',

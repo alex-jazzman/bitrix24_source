@@ -112,6 +112,9 @@ $menu[] = array(
 $releaseDate = IsModuleInstalled('bitrix24')? GetMessage('BIZPROC_IMPORT_FILE_OLD_TEMPLATE_B24') : GetMessage('BIZPROC_IMPORT_FILE_OLD_TEMPLATE_CP');
 $releaseDate = CUtil::JSEscape(FormatDate('SHORT', strtotime($releaseDate)));
 
+$importUri = (new \Bitrix\Main\Web\Uri(GetRequestUri()))->addParams(['action' => 'importTemplate']);
+$importAction = CUtil::JSEscape(htmlspecialcharsbx($importUri->getUri()));
+
 ?>
 <script>
 var BCPEmptyWorkflow =  <?=$ID>0 ? 'false' : 'true'?>;
@@ -157,7 +160,7 @@ function BCPProcessImport()
 
 	new BX.CDialog({
 		title: '<?= GetMessageJS("BIZPROC_IMPORT_TITLE") ?>',
-		content: '<form action="<?= CUtil::JSEscape(POST_FORM_ACTION_URI.'?action=importTemplate') ?>" method="POST" id="import_template_form" enctype="multipart/form-data"><table cellspacing="0" cellpadding="0" border="0" width="100%"><tr valign="top"><td width="50%" align="right"><?= GetMessageJS("BIZPROC_IMPORT_FILE") ?>:</td><td width="50%" align="left"><input type="file" size="35" name="import_template_file" value=""></td></tr><tr valign="top"> <td style="padding-top:15px" width="50%" align="right"><?= GetMessageJS("BIZPROC_IMPORT_FILE_OLD_TEMPLATE") ?>:</td> <td style="padding-top:15px" width="50%" align="left"><input type="checkbox" size="35" name="old_template" value="1"></td> </tr></table><input type="hidden" name="import_template" value="Y"><input type="hidden" id="id_import_template_name" name="import_template_name" value=""><input type="hidden" name="import_template_description" id="id_import_template_description" value=""><input type="hidden" id="id_import_template_autostart" name="import_template_autostart" value=""><?= bitrix_sessid_post() ?><div style="float:left;background-color:rgb(214,241,251);border: 1px solid rgb(193, 234, 249);font-size: 0.95em;padding: 15px 15px;margin-top:19px;"><div><?= GetMessageJS("BIZPROC_IMPORT_FILE_OLD_TEMPLATE_P1") ?></div> <div style=" margin-top: 10px;"><?= GetMessageJS("BIZPROC_IMPORT_FILE_OLD_TEMPLATE_P2", array('#DATE#' => $releaseDate)) ?></div> </div></form>',
+		content: '<form action="<?= $importAction ?>" method="POST" id="import_template_form" enctype="multipart/form-data"><table cellspacing="0" cellpadding="0" border="0" width="100%"><tr valign="top"><td width="50%" align="right"><?= GetMessageJS("BIZPROC_IMPORT_FILE") ?>:</td><td width="50%" align="left"><input type="file" size="35" name="import_template_file" value=""></td></tr><tr valign="top"> <td style="padding-top:15px" width="50%" align="right"><?= GetMessageJS("BIZPROC_IMPORT_FILE_OLD_TEMPLATE") ?>:</td> <td style="padding-top:15px" width="50%" align="left"><input type="checkbox" size="35" name="old_template" value="1"></td> </tr></table><input type="hidden" name="import_template" value="Y"><input type="hidden" id="id_import_template_name" name="import_template_name" value=""><input type="hidden" name="import_template_description" id="id_import_template_description" value=""><input type="hidden" id="id_import_template_autostart" name="import_template_autostart" value=""><?= bitrix_sessid_post() ?><div style="float:left;background-color:rgb(214,241,251);border: 1px solid rgb(193, 234, 249);font-size: 0.95em;padding: 15px 15px;margin-top:19px;"><div><?= GetMessageJS("BIZPROC_IMPORT_FILE_OLD_TEMPLATE_P1") ?></div> <div style=" margin-top: 10px;"><?= GetMessageJS("BIZPROC_IMPORT_FILE_OLD_TEMPLATE_P2", array('#DATE#' => $releaseDate)) ?></div> </div></form>',
 		buttons: [btnOK, BX.CDialog.btnCancel],
 		width: 550,
 		height: 230

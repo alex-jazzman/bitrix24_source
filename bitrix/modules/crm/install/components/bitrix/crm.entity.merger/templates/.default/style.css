@@ -1,7 +1,7 @@
 .crm-entity-merger-wrapper {
 	display: flex;
 	align-items: stretch;
-	background-color: #eef2f4;
+	background-color: var(--ui-color-raw-bg-eff, #eef2f4);
 	position: relative;
 	z-index: 80;
 	transition: transform 1s;
@@ -44,7 +44,7 @@
 	right: -5px;
 	width: 10px;
 	height: 20px;
-	background: linear-gradient(0deg, rgba(238, 242, 244, 0) 0%, rgba(238, 242, 244, 1) 100%);
+	background: linear-gradient(0deg, rgba(238, 242, 244, 0) 0%, var(--ui-color-raw-bg-eff, rgba(238, 242, 244, 1)) 100%);
 	z-index: 210;
 }
 
@@ -54,7 +54,7 @@
 	width: 5px;
 	height: 100%;
 	z-index: 200;
-	background: linear-gradient(90deg, rgba(0, 0, 0, .05) 0%, rgba(0, 0, 0, .03) 10%, rgba(0, 0, 0, 0) 100%);
+	background: linear-gradient(90deg, var(--ui-color-raw-bg-000-a0, rgba(0, 0, 0, .05)) 0%, var(--ui-color-raw-bg-000-a0, rgba(0, 0, 0, .03)) 10%, rgba(0, 0, 0, 0) 100%);
 }
 
 .crm-entity-merger-sidebar-inner {
@@ -67,7 +67,7 @@
 .crm-entity-merger-sidebar-skeleton {
 	position: relative;
 	display: none;
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 	/*background-image: url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3Axlink%3D%22http%3A//www.w3.org/1999/xlink%22%20class%3D%22defs-only%22%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20style%3D%22width%3A100%25%3Bheight%3A1200px%22%3E%3Csvg%20height%3D%221200%22%3E%3Crect%20fill%3D%22%23FFF%22%20width%3D%22100%25%22%20height%3D%221200%22/%3E%3Crect%20fill%3D%22%23F8FAFB%22%20width%3D%22100%25%22%20height%3D%2264%22%20y%3D%2243%22/%3E%3Crect%20fill%3D%22%23F8FAFB%22%20width%3D%22100%25%22%20height%3D%2264%22%20y%3D%22171%22/%3E%3Crect%20fill%3D%22%23F8FAFB%22%20width%3D%22100%25%22%20height%3D%2264%22%20y%3D%22299%22/%3E%3Crect%20fill%3D%22%23F8FAFB%22%20width%3D%22100%25%22%20height%3D%22205%22%20y%3D%22427%22/%3E%3Crect%20fill%3D%22%23fff%22%20width%3D%2280%25%22%20height%3D%22155%22%20x%3D%2237%22%20y%3D%22463%22%20stroke%3D%22%23EEF0F2%22/%3E%3Crect%20fill%3D%22%23F8FAFB%22%20width%3D%22100%25%22%20height%3D%2264%22%20y%3D%22696%22/%3E%3Crect%20fill%3D%22%23F8FAFB%22%20width%3D%22100%25%22%20height%3D%2264%22%20y%3D%22824%22/%3E%3Crect%20fill%3D%22%23F8FAFB%22%20width%3D%22100%25%22%20height%3D%2264%22%20y%3D%22952%22/%3E%3Crect%20fill%3D%22%23F8FAFB%22%20width%3D%22100%25%22%20height%3D%2264%22%20y%3D%221080%22/%3E%3C/svg%3E%3Csvg%20height%3D%221200%22%20id%3D%22d%22%3E%3Crect%20fill%3D%22%23DEE2E6%22%20rx%3D%222%22%20ry%3D%222%22%20width%3D%22189%22%20height%3D%229%22%20x%3D%2216%22%20y%3D%2219%22/%3E%3Cdefs%3E%3Cg%20id%3D%22a%22%20fill%3D%22%23DEE2E6%22%3E%3Crect%20rx%3D%222%22%20ry%3D%222%22%20width%3D%22105%22%20height%3D%228%22%20x%3D%2237%22%20y%3D%2218%22/%3E%3Crect%20rx%3D%222%22%20ry%3D%222%22%20width%3D%22216%22%20height%3D%228%22%20x%3D%2237%22%20y%3D%2240%22/%3E%3C/g%3E%3C/defs%3E%3Cuse%20xlink%3Ahref%3D%22%23a%22%20y%3D%2243%22%20width%3D%22100%25%22%20height%3D%22100%22/%3E%3Cuse%20xlink%3Ahref%3D%22%23a%22%20y%3D%22104%22%20width%3D%22100%25%22%20height%3D%22100%22/%3E%3Cuse%20xlink%3Ahref%3D%22%23a%22%20y%3D%22171%22%20width%3D%22100%25%22%20height%3D%22100%22/%3E%3Cuse%20xlink%3Ahref%3D%22%23a%22%20y%3D%22235%22%20width%3D%22100%25%22%20height%3D%22100%22/%3E%3Cuse%20xlink%3Ahref%3D%22%23a%22%20y%3D%22299%22%20width%3D%22100%25%22%20height%3D%22100%22/%3E%3Cuse%20xlink%3Ahref%3D%22%23a%22%20y%3D%22363%22%20width%3D%22100%25%22%20height%3D%22100%22/%3E%3Crect%20fill%3D%22%23DEE2E6%22%20rx%3D%222%22%20ry%3D%222%22%20width%3D%22105%22%20height%3D%228%22%20x%3D%2237%22%20y%3D%22445%22/%3E%3Cuse%20xlink%3Ahref%3D%22%23a%22%20y%3D%22468%22%20x%3D%2220%22%20width%3D%22100%25%22%20height%3D%22100%22/%3E%3Cuse%20xlink%3Ahref%3D%22%23a%22%20y%3D%22529%22%20x%3D%2220%22%20width%3D%22100%25%22%20height%3D%22100%22/%3E%3Cuse%20xlink%3Ahref%3D%22%23a%22%20y%3D%22632%22%20x%3D%2220%22%20width%3D%22100%25%22%20height%3D%22100%22/%3E%3Cuse%20xlink%3Ahref%3D%22%23a%22%20y%3D%22696%22%20x%3D%2220%22%20width%3D%22100%25%22%20height%3D%22100%22/%3E%3Cuse%20xlink%3Ahref%3D%22%23a%22%20y%3D%22760%22%20x%3D%2220%22%20width%3D%22100%25%22%20height%3D%22100%22/%3E%3Cuse%20xlink%3Ahref%3D%22%23a%22%20y%3D%22824%22%20x%3D%2220%22%20width%3D%22100%25%22%20height%3D%22100%22/%3E%3Cuse%20xlink%3Ahref%3D%22%23a%22%20y%3D%22888%22%20x%3D%2220%22%20width%3D%22100%25%22%20height%3D%22100%22/%3E%3Cuse%20xlink%3Ahref%3D%22%23a%22%20y%3D%22952%22%20x%3D%2220%22%20width%3D%22100%25%22%20height%3D%22100%22/%3E%3Cuse%20xlink%3Ahref%3D%22%23a%22%20y%3D%221016%22%20x%3D%2220%22%20width%3D%22100%25%22%20height%3D%22100%22/%3E%3Cuse%20xlink%3Ahref%3D%22%23a%22%20y%3D%221080%22%20x%3D%2220%22%20width%3D%22100%25%22%20height%3D%22100%22/%3E%3C/svg%3E%3Crect%20id%3D%22e%22%20width%3D%22100%25%22%20fill%3D%22url%28%23b%29%22%20mask%3D%22url%28%23c%29%22%20height%3D%221200%22/%3E%3Cmask%20id%3D%22c%22%20fill%3D%22%23fff%22%3E%3Cuse%20xlink%3Ahref%3D%22%23d%22/%3E%3C/mask%3E%3ClinearGradient%20x1%3D%2266.6%25%22%20y1%3D%2250%25%22%20x2%3D%2233.3%25%22%20y2%3D%2250%25%22%20id%3D%22b%22%3E%3Cstop%20stop-opacity%3D%220%22%20offset%3D%220%25%22/%3E%3Cstop%20stop-opacity%3D%22.07%22%20offset%3D%2250%25%22/%3E%3Cstop%20stop-opacity%3D%220%22%20offset%3D%22100%25%22/%3E%3C/linearGradient%3E%3Canimate%20xlink%3Ahref%3D%22%23e%22%20attributeName%3D%22x%22%20from%3D%22-100%25%22%20to%3D%22100%25%22%20dur%3D%221s%22%20begin%3D%220s%22%20repeatCount%3D%22indefinite%22/%3E%3Csvg%20viewBox%3D%220%200%20100%25%201200%22%20height%3D%221200%22%3E%3Crect%20fill%3D%22%23EBF1F4%22%20width%3D%2220%22%20height%3D%221200%22%20x%3D%22100%25%22%20transform%3D%22translate%28-20%29%22/%3E%3C/svg%3E%3C/svg%3E');*/
 	/*background-repeat: repeat;*/
 	overflow: hidden;
@@ -106,7 +106,7 @@
 	left: 0;
 	bottom: 0;
 	right: 0;
-	background-color: rgba(255, 255, 255, .77);
+	background-color: var(--ui-color-raw-bg-fff-ac, rgba(255, 255, 255, .77));
 	filter: blur(10px);
 	z-index: 1;
 }
@@ -132,14 +132,14 @@
 	margin-bottom: 13px;
 	font: 34px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-light, 300);
-	color: #525c69;
+	color: var(--ui-color-raw-text-556, #525c69);
 	z-index: 2;
 }
 
 .crm-entity-merger-sidebar-warning-text {
 	position: relative;
 	font: 14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #525c69;
+	color: var(--ui-color-raw-text-556, #525c69);
 	z-index: 2;
 }
 
@@ -150,7 +150,7 @@
 	flex-basis: 100%;
 	padding-left: 0;
 	height: 100%;
-	background-color: #e7ecee;
+	background-color: var(--ui-color-raw-bg-eee, #e7ecee);
 	box-sizing: border-box;
 	overflow: hidden;
 }
@@ -167,7 +167,7 @@
 	left: 0;
 	width: 100%;
 	height: 107px;
-	background: linear-gradient(180deg, rgba(238, 242, 244, 1) 0%, rgba(231, 236, 238, 0) 100%);
+	background: linear-gradient(180deg, var(--ui-color-raw-bg-eff, rgba(238, 242, 244, 1)) 0%, rgba(231, 236, 238, 0) 100%);
 	z-index: 1;
 }
 
@@ -235,10 +235,10 @@
 	height: 36px;
 	padding: 0 36px;
 	border-radius: 18px;
-	border: 1px solid rgba(82, 92, 105, .21);
+	border: 1px solid var(--ui-color-raw-border-556-a3, rgba(82, 92, 105, .21));
 	font: 14px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-semi-bold, 600);
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 	max-width: 100%;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -257,7 +257,7 @@
 	min-width: 330px;
 	max-width: 330px;
 	border-radius: 18px;
-	background-color: rgba(255, 255, 255, .6);
+	background-color: var(--ui-color-raw-bg-fff-a9, rgba(255, 255, 255, .6));
 	transition: transform .5s cubic-bezier(0.55, 0.085, 0.68, 0.53), opacity .5s cubic-bezier(0.55, 0.085, 0.68, 0.53);
 	box-sizing: border-box;
 }
@@ -288,7 +288,7 @@
 
 .crm-entity-merger-column-btn-active.crm-entity-merger-column-btn:before,
 .crm-entity-merger-column-btn-hover.crm-entity-merger-column-btn:before {
-	border-color: #2fc6f6;
+	border-color: var(--ui-color-raw-border-2cf, #2fc6f6);
 }
 
 .crm-entity-merger-column-btn-label {
@@ -324,14 +324,14 @@
 
 .crm-entity-merger-column-btn-link-dark {
 	display: inline-block;
-	border-bottom: 1px dashed rgba(216, 216, 216, .4);
-	color: #333;
+	border-bottom: 1px dashed var(--ui-color-raw-border-ddd-a6, rgba(216, 216, 216, .4));
+	color: var(--ui-color-raw-text-333, #333);
 	transition: border-bottom .3s;
 }
 
 .crm-entity-merger-column-btn-link-dark:hover {
 	border-bottom: 1px dashed transparent;
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 }
 
 .crm-entity-merger-column-btn-text {
@@ -352,7 +352,7 @@
 
 .crm-entity-merger-column-btn-link {
 	margin-left: 10px;
-	border-bottom: 1px dashed rgba(39, 107, 179, .4);
+	border-bottom: 1px dashed var(--ui-color-raw-border-26b-a6, rgba(39, 107, 179, .4));
 }
 
 .crm-entity-merger-column-btn-radio-container {
@@ -380,19 +380,19 @@
 	left: 0;
 	height: 20px;
 	width: 20px;
-	border: 1px solid rgba(76, 86, 100, .38);
-	background-color: #fff;
+	border: 1px solid var(--ui-color-raw-border-456-a6, rgba(76, 86, 100, .38));
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 	border-radius: 50%;
 	transition: border .3s;
 	box-sizing: border-box;
 }
 
 .crm-entity-merger-column-btn-label:hover .crm-entity-merger-column-btn-radio ~ .crm-entity-merger-column-btn-radio-mark {
-	border: 1px solid rgba(76, 86, 100, .68);
+	border: 1px solid var(--ui-color-raw-border-456-aa, rgba(76, 86, 100, .68));
 }
 
 .crm-entity-merger-column-btn-label .crm-entity-merger-column-btn-radio:checked ~ .crm-entity-merger-column-btn-radio-mark {
-	border: 1px solid #fff;
+	border: 1px solid var(--ui-color-raw-border-fff, #fff);
 	background-image: url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2212%22%20height%3D%229%22%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%3E%3Cpath%20d%3D%22M4.627%205.81L10.402%200%2012%201.607%204.652%209l-.025-.025L4.602%209%200%204.373l1.598-1.607z%22%20fill%3D%22%232FC6F6%22%20fill-rule%3D%22evenodd%22/%3E%3C/svg%3E');
 	background-repeat: no-repeat;
 	background-position: center;
@@ -410,7 +410,7 @@
 
 .crm-entity-merger-column-item-active.crm-entity-merger-column-item,
 .crm-entity-merger-column-item-hover.crm-entity-merger-column-item {
-	border: 3px solid #2fc6f6;
+	border: 3px solid var(--ui-color-raw-border-2cf, #2fc6f6);
 	border-top: none;
 	cursor: default;
 }
@@ -420,17 +420,17 @@
 }
 
 .crm-entity-merger-column-item-active .crm-entity-merger-column-btn {
-	background-color: #2fc6f6;
+	background-color: var(--ui-color-raw-bg-2cf, #2fc6f6);
 }
 
 .crm-entity-merger-column-item-active .crm-entity-merger-column-btn-text,
 .crm-entity-merger-column-item-active .crm-entity-merger-column-btn-date,
 .crm-entity-merger-column-item-active .crm-entity-merger-column-btn-link {
-	color: #fff;
+	color: var(--ui-color-raw-text-fff, #fff);
 }
 
 .crm-entity-merger-column-item-active .crm-entity-merger-column-btn-link {
-	border-color: #fff;
+	border-color: var(--ui-color-raw-border-fff, #fff);
 }
 
 .crm-entity-merger-ear-left,
@@ -500,18 +500,18 @@
 .crm-entity-merger-column-cell-switch-checkbox-btn {
 	width: 20px;
 	height: 20px;
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 	border-radius: 50%;
-	border: 1px solid rgba(76, 86, 100, .38);
+	border: 1px solid var(--ui-color-raw-border-456-a6, rgba(76, 86, 100, .38));
 	cursor: pointer;
 	transition: 250ms linear all;
 }
 
-.crm-entity-merger-column-cell-switch-checkbox-btn:hover { border-color: #2fc6f6; }
+.crm-entity-merger-column-cell-switch-checkbox-btn:hover { border-color: var(--ui-color-raw-border-2cf, #2fc6f6); }
 
 .crm-entity-merger-column-cell-switch-checkbox:checked + .crm-entity-merger-column-cell-switch-checkbox-btn {
-	background-color: #2fc6f6;
-	border-color: #2fc6f6;
+	background-color: var(--ui-color-raw-bg-2cf, #2fc6f6);
+	border-color: var(--ui-color-raw-border-2cf, #2fc6f6);
 	position: relative;
 }
 
@@ -525,8 +525,8 @@
 	left: 50%;
 	margin-top: -1px;
 	transform: translate(-50%, -50%) rotate(45deg);
-	border-right: 2px solid #fff;
-	border-bottom: 2px solid #fff;
+	border-right: 2px solid var(--ui-color-raw-border-fff, #fff);
+	border-bottom: 2px solid var(--ui-color-raw-border-fff, #fff);
 }
 
 /*region crm.entity.editor*/
@@ -553,22 +553,22 @@ div.crm-entity-merger-sidebar div.ui-entity-editor-section-header,
 }
 
 .ui-entity-editor-section .crm-entity-merger-row-odd,
-.crm-entity-widget-content .crm-entity-merger-row-odd { background-color: #f4f7f8; }
+.crm-entity-widget-content .crm-entity-merger-row-odd { background-color: var(--ui-color-raw-bg-fff, #f4f7f8); }
 
 .ui-entity-editor-section .crm-entity-merger-row-even,
-.crm-entity-widget-content .crm-entity-merger-row-even { background-color: #fff; }
+.crm-entity-widget-content .crm-entity-merger-row-even { background-color: var(--ui-color-raw-bg-fff, #fff); }
 
 .ui-entity-editor-section-content .ui-entity-editor-content-block.crm-entity-merger-column-cell-conflict:nth-child(odd),
-.crm-entity-widget-content .crm-entity-widget-content-block.crm-entity-merger-column-cell-conflict:nth-child(odd) { background-color: #faf7ca; }
+.crm-entity-widget-content .crm-entity-widget-content-block.crm-entity-merger-column-cell-conflict:nth-child(odd) { background-color: var(--ui-color-raw-bg-ffc, #faf7ca); }
 
 .ui-entity-editor-section-content .ui-entity-editor-content-block.crm-entity-merger-column-cell-conflict:nth-child(even),
-.crm-entity-widget-content .crm-entity-widget-content-block.crm-entity-merger-column-cell-conflict:nth-child(even) { background-color: #fffdda; }
+.crm-entity-widget-content .crm-entity-widget-content-block.crm-entity-merger-column-cell-conflict:nth-child(even) { background-color: var(--ui-color-raw-bg-ffd, #fffdda); }
 
 .ui-entity-editor-section-content .ui-entity-editor-content-block.crm-entity-merger-column-cell-conflict-option:nth-child(odd),
-.crm-entity-widget-content .crm-entity-widget-content-block.crm-entity-merger-column-cell-conflict-option:nth-child(odd) { background-color: #dff4fa; }
+.crm-entity-widget-content .crm-entity-widget-content-block.crm-entity-merger-column-cell-conflict-option:nth-child(odd) { background-color: var(--ui-color-raw-bg-dff, #dff4fa); }
 
 .ui-entity-editor-section-content .ui-entity-editor-content-block.crm-entity-merger-column-cell-conflict-option:nth-child(even),
-.crm-entity-widget-content .crm-entity-widget-content-block.crm-entity-merger-column-cell-conflict-option:nth-child(even) { background-color: #e8faff; }
+.crm-entity-widget-content .crm-entity-widget-content-block.crm-entity-merger-column-cell-conflict-option:nth-child(even) { background-color: var(--ui-color-raw-bg-eff, #e8faff); }
 
 
 .crm-entity-widget-content-block-inner-container { position: relative; }
@@ -586,7 +586,7 @@ div.crm-entity-merger-sidebar div.ui-entity-editor-section-header,
 .crm-entity-widget-content .crm-entity-widget-content-block.crm-entity-merger-column-cell-conflict:not([data-cid=CLIENT]):after,
 .crm-entity-widget-content .crm-entity-widget-content-block.crm-entity-merger-column-cell-conflict .crm-entity-widget-content-block-inner-container:after {
 	content: '';
-	background-color: #ff5752;
+	background-color: var(--ui-color-raw-bg-f55, #ff5752);
 	width: 10px;
 	height: 10px;
 	border-radius: 50%;
@@ -648,7 +648,7 @@ div.crm-entity-merger-sidebar div.ui-entity-editor-section-header,
 /*}*/
 
 .crm-entity-merger-panel-border {
-	border-bottom: 1px solid #eef2f4;
+	border-bottom: 1px solid var(--ui-color-raw-border-eff, #eef2f4);
 }
 
 .crm-entity-merger-panel-list {
@@ -670,11 +670,11 @@ div.crm-entity-merger-sidebar div.ui-entity-editor-section-header,
 
 .crm-entity-merger-panel-list-name {
 	margin-right: 4px;
-	color: #828b95;
+	color: var(--ui-color-raw-text-889, #828b95);
 }
 
 .crm-entity-merger-panel-list-value {
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 }
 
 .crm-entity-merger-panel-label-container {
@@ -700,7 +700,7 @@ div.crm-entity-merger-sidebar div.ui-entity-editor-section-header,
 	display: flex;
 	align-items: center;
 	font: 14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #525c69;
+	color: var(--ui-color-raw-text-556, #525c69);
 	text-align: left;
 }
 
@@ -736,7 +736,7 @@ div.crm-entity-merger-sidebar div.ui-entity-editor-section-header,
 	padding: 0;
 	width: 55px;
 	height: 26px;
-	border: 1px solid #c6cdd3;
+	border: 1px solid var(--ui-color-raw-border-ccd, #c6cdd3);
 	border-radius: 25px;
 	background-color: transparent;
 	outline: none;
@@ -763,7 +763,7 @@ div.crm-entity-merger-sidebar div.ui-entity-editor-section-header,
 	left: 26px;
 	width: 1px;
 	height: 16px;
-	background-color: #c6cdd3;
+	background-color: var(--ui-color-raw-bg-ccd, #c6cdd3);
 	opacity: .2;
 }
 

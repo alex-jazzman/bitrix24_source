@@ -35,6 +35,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 		#callAttempt = null;
 		#smsResendAt = null;
 		#smsWasSent = false;
+		#smsSendError = null;
 		#terminalStatus = null;
 		#requestEpoch = 0;
 		#channelRevision = 0;
@@ -52,6 +53,9 @@ this.BX.Intranet = this.BX.Intranet || {};
 		}
 		getSmsResendAt() {
 			return this.#smsResendAt;
+		}
+		getSmsSendError() {
+			return this.#smsSendError;
 		}
 		wasSmsSent() {
 			return this.#smsWasSent;
@@ -72,6 +76,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 			this.#channelRevision += 1;
 			this.#channel = ConfirmationChannel.Sms;
 			this.#smsWasSent = false;
+			this.#smsSendError = null;
 			this.#smsResendAt = null;
 		}
 		openRequest() {
@@ -130,7 +135,20 @@ this.BX.Intranet = this.BX.Intranet || {};
 				return;
 			}
 			this.#smsWasSent = true;
+			this.#smsSendError = null;
 			this.#smsResendAt = smsResendAt;
+		}
+		markSmsSendFailed(message) {
+			if (this.isCompleted()) {
+				return;
+			}
+			this.#smsWasSent = false;
+			this.#smsSendError = message;
+		}
+		setSmsResendAt(smsResendAt) {
+			if (!this.isCompleted()) {
+				this.#smsResendAt = smsResendAt;
+			}
 		}
 		confirm(channel) {
 			if (this.isCompleted()) {
@@ -194,7 +212,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 	});
 	const SIGNATURE_PHONE_REVISION = 0;
 	const isFilledObject = value => main_core.Type.isObjectLike(value) && Object.keys(value).length > 0;
-	const isNetworkSocketConfig = value => isFilledObject(value) && main_core.Type.isStringFilled(value.url) && typeof value.jsonRpc === 'boolean';
+	const isNetworkSocketConfig = value => isFilledObject(value) && main_core.Type.isStringFilled(value.url) && main_core.Type.isBoolean(value.jsonRpc);
 	const CAPTCHA_REQUIRED_CODE = 'captcha_required';
 	const readCaptchaSid = rejection => {
 		const errors = isFilledObject(rejection) ? rejection.errors : null;

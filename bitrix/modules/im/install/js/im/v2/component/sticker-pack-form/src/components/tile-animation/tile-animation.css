@@ -1,0 +1,16 @@
+.bx-im-sticker-pack-form-tile-animation__layer {
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	border-radius: var(--ui-border-radius-sm);
+	overflow: hidden;
+	/* the tile is clickable and shows its actions on hover: the layer takes part in neither */
+	pointer-events: none;
+}
+
+/* the frame of the tile is cropped to fill, so the animation over it is cropped the same way */
+.bx-im-sticker-pack-form-tile-animation__layer .bx-im-animated-sticker {
+	object-fit: cover;
+}

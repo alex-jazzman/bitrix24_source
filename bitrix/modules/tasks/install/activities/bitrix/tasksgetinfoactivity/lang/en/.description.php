@@ -1,5 +1,5 @@
 <?php
-$MESS["TASKS_GET_INFO_DESCR"] = "Retrieves all available task information including task chat messages.";
+$MESS['TASKS_GET_INFO_DESCR_MSGVER_1'] = 'Retrieves task information.';
 $MESS["TASKS_GET_INFO_NAME"] = "Get task information";
 $MESS['TASKS_GET_INFO_RETURN_FIELD_ALL_IDS'] = 'IDs of all selected tasks';
 $MESS["TASKS_GET_INFO_RETURN_FIELD_COUNTER_TASKS_INFO"] = "Number of tasks";

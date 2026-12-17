@@ -306,6 +306,8 @@ class DiskFileEditorVibeofficeController extends Engine\Controller
 			$link = $context->getExternalLink();
 			$source = $link?->getObject();
 			if (!$link || !$source || $source->isDeleted() || $link->isExpired()
+				|| ($link->getDeathTime() !== null && $link->getDeathTime()->getTimestamp() <= time())
+				|| ($link->isSpecificVersion() && (int)$link->getVersionId() !== (int)$session->getVersionId())
 				|| !ServiceLocator::getInstance()->get(ExternalLinkOpenPolicy::class)->canOpenByPortalPolicy($link)
 				|| ($link->hasPassword()
 					&& !ServiceLocator::getInstance()->get(ExternalLinkPasswordService::class)->isConfirmed($link)))
@@ -564,7 +566,6 @@ class DiskFileEditorVibeofficeController extends Engine\Controller
 			$budgetScope = Vibeoffice\OpeningBudgetToken::shellScope(
 				(int)$this->getRequest()->get('documentSessionId'), $userId,
 			);
-			$freshOpeningOperation = Disk\Document\Vibeoffice\OpeningOperation::startedAtRequest();
 			$freshOpeningBudget = null;
 			if ($budgetToken === null)
 			{
@@ -587,27 +588,15 @@ class DiskFileEditorVibeofficeController extends Engine\Controller
 				$scope->requestedMode = $requestedMode;
 			}
 			$scope->requestedMode ??= Vibeoffice\Logging\DiagnosticContext::sessionMode($documentSession);
-			$openingBudget = $freshOpeningBudget;
-			$openingOperation = null;
 			$budgetTokens = new Vibeoffice\OpeningBudgetToken();
-			$restoredOperation = null;
+			$openingOperation = $budgetTokens->operationForRequest($budgetToken, $budgetScope);
+			$openingBudget = $budgetToken === null
+				? $freshOpeningBudget
+				: $budgetTokens->restore(is_string($budgetToken) ? $budgetToken : '', $budgetScope);
 			if ($trustedOpening !== [])
 			{
 				$editorMode = $trustedOpening['editorMode'];
-				$openingBudget = $budgetToken === null
-					? $freshOpeningBudget
-					: $budgetTokens->restore(is_string($budgetToken) ? $budgetToken : '', $budgetScope);
-				$restoredOperation = is_string($budgetToken)
-					? $budgetTokens->restoreOperation($budgetToken, $budgetScope)
-					: null
-				;
-				// The navigation context survives a completed opening; only the continuation token carries its deadline.
-				$openingOperation = $budgetToken === null
-					? $freshOpeningOperation
-					: ($restoredOperation
-						?? Disk\Document\Vibeoffice\OpeningOperation::fromTrustedOpening($trustedOpening));
 			}
-
 			$canContinueSaveRecovery = $continuation === [] && $userId > 0
 				&& ($trustedOpening['channel'] ?? null) === 'internal'
 				&& ($trustedOpening['type'] ?? null) === Disk\Document\Models\DocumentSession::TYPE_EDIT
@@ -619,36 +608,49 @@ class DiskFileEditorVibeofficeController extends Engine\Controller
 			$readmitRetiredOriginal = $canContinueSaveRecovery && $retiredOriginalId === (int)$documentSession->getId();
 			$resumeSave = ($trustedOpening[self::SAVE_RECOVERY_SESSION] ?? null) === (int)$documentSession->getId();
 			$saveRecoveryBudget = $canContinueSaveRecovery && ($readmitRetiredOriginal || $resumeSave)
-				? $this->saveRecoveryBudget($openingBudget, $restoredOperation)
+				? $this->saveRecoveryBudget($openingBudget, $openingOperation)
 				: null
 			;
 			$openingBudget = $saveRecoveryBudget ?? $openingBudget;
 			$this->suppressGlobalPullInitialization();
-			$refresh = $this->refreshViewSession($documentSession, $saveRecoveryBudget, $readmitRetiredOriginal);
+			$refresh = $this->refreshViewSession(
+				$documentSession, $saveRecoveryBudget, $openingOperation, $openingBudget, $readmitRetiredOriginal,
+			);
 			if (!$refresh->isSuccess())
 			{
 				Disk\Controller\Vibeoffice::markOpenObservationFailure($scope, 'open_refresh_failed');
-				$legacyOperation = is_string($budgetToken)
-					? $budgetTokens->restoreOperation($budgetToken, $budgetScope) : null;
-
 				return $this->renderRefreshFailure(
 					$refresh,
 					$documentSession,
 					$editorMode,
 					$scope,
-					$openingOperation ?? $legacyOperation ?? $freshOpeningOperation,
+					$openingOperation,
 					$budgetScope,
 				);
 			}
 			$documentSession = $refresh->getData()['session'];
 			$scope->documentSession = $documentSession;
 			$restrictionOutcome = $refresh->getData()['restrictionOutcome'] ?? $restrictionOutcome;
+			$retryOpeningBudget = $openingBudget;
+			$openingBudget ??= $refresh->getData()['editOpeningBudget'] ?? null;
+			if ($openingBudget === null && $budgetToken !== null && $documentSession->isEdit())
+			{
+				$openingBudget = $this->refreshBudget($openingOperation, null);
+			}
+			$remaining = $openingOperation->remainingMs();
+			$openingBudget = $openingBudget?->limitedTo($remaining);
+			$retryOpeningBudget = $retryOpeningBudget?->limitedTo($remaining);
+			if ($remaining === 0)
+			{
+				$openingBudget ??= new Vibeoffice\OpeningBudget(0);
+			}
 			$automaticRetryUrl = null;
 			$saveRecoveryRetryUrl = null;
 			$retiredOriginalRetryUrl = null;
-			$saveRecoveryExhausted = $saveRecoveryBudget !== null && $saveRecoveryBudget->remainingMs() === 0;
+			$saveRecoveryExhausted = !$openingOperation->isExhausted()
+				&& $saveRecoveryBudget !== null && $saveRecoveryBudget->remainingMs() === 0;
 			$saveRecoveryAdmissionPending = ($refresh->getData()['saveRecoveryAdmissionPending'] ?? false) === true;
-			if ($trustedOpening !== [])
+			if ($trustedOpening !== [] && !$openingOperation->isExhausted())
 			{
 				$automaticRetry = new Uri($this->getRequest()->getRequestUri());
 				if (($refresh->getData()['saveRecoveryReadmitted'] ?? false) === true)
@@ -663,7 +665,7 @@ class DiskFileEditorVibeofficeController extends Engine\Controller
 					]);
 				}
 				$automaticRetryUrl = $automaticRetry->addParams([
-					$budgetQuery => $budgetTokens->issue($openingBudget, $budgetScope, $openingOperation),
+					$budgetQuery => $budgetTokens->issue($retryOpeningBudget, $budgetScope, $openingOperation),
 				])->getUri();
 				if ($canContinueSaveRecovery && !$saveRecoveryExhausted)
 				{
@@ -744,6 +746,8 @@ class DiskFileEditorVibeofficeController extends Engine\Controller
 	private function refreshViewSession(
 		Disk\Document\Models\DocumentSession $documentSession,
 		?Vibeoffice\OpeningBudget $saveRecoveryBudget = null,
+		?Vibeoffice\OpeningOperation $operation = null,
+		?Vibeoffice\OpeningBudget $openingBudget = null,
 		bool $readmitRetiredOriginal = false,
 	): Result
 	{
@@ -770,25 +774,47 @@ class DiskFileEditorVibeofficeController extends Engine\Controller
 		{
 			return $result->addError(new Error('The document is unavailable.', 'vibeoffice_view_refresh_failed'));
 		}
+		$needsReadmission = $documentSession->isEdit() && $documentSession->isNonActive();
+		if ($operation?->isExhausted() && !$needsReadmission)
+		{
+			$access = $this->verifyExpiredRefreshAccess($documentSession, $file, $sessionUserId);
+			if (!$access->isSuccess())
+			{
+				return $result->addError(new Error('The editing source is unavailable.', 'vibeoffice_access_denied'));
+			}
+			$shortLinkOpening = $access->getData()['shortLinkOpening'] ?? null;
+			if ($shortLinkOpening !== null)
+			{
+				$result->setData(['shortLinkOpening' => $shortLinkOpening]);
+			}
+
+			return $result->addError(new Error(
+				'The document opening deadline has expired.', Vibeoffice\OpenFailureScreen::OPERATION_EXPIRED,
+			));
+		}
 		if ($saveRecoveryBudget !== null)
 		{
-			if ($saveRecoveryBudget->remainingMs() === 0 || (!$documentSession->isNonActive()
-				&& !$this->canReadmitEditAttempt($documentSession, $userId, $readmitRetiredOriginal)))
+			if (($saveRecoveryBudget->remainingMs() === 0 && !$operation?->isExhausted())
+				|| (!$documentSession->isNonActive()
+					&& !$this->canReadmitEditAttempt($documentSession, $userId, $readmitRetiredOriginal)))
 			{
 				return $result->setData(['session' => $documentSession]);
 			}
 
-			$admission = $this->reopenEditSession($documentSession, $file, $sessionUserId, $saveRecoveryBudget);
-			if ($admission->getErrorCollection()->getErrorByCode(Vibeoffice\SessionRegistry::ERROR_CODE_BUSY))
+			$admission = $this->reopenEditSession($documentSession, $file, $sessionUserId, $saveRecoveryBudget, $operation);
+			if (!$operation?->isExhausted()
+				&& $admission->getErrorCollection()->getErrorByCode(Vibeoffice\SessionRegistry::ERROR_CODE_BUSY))
 			{
 				return $result->setData(['session' => $documentSession, 'saveRecoveryAdmissionPending' => true]);
 			}
 
 			return $admission;
 		}
-		if ($documentSession->isEdit() && $documentSession->isNonActive())
+		if ($needsReadmission)
 		{
-			return $this->reopenEditSession($documentSession, $file, $sessionUserId);
+			return $this->reopenEditSession(
+				$documentSession, $file, $sessionUserId, operation: $operation, openingBudget: $openingBudget,
+			);
 		}
 		if (!$documentSession->isView() || $documentSession->isVersion())
 		{
@@ -799,7 +825,9 @@ class DiskFileEditorVibeofficeController extends Engine\Controller
 		// Only a vanished file or session, or a failed session refresh below, refuses the view.
 		try
 		{
-			$synchronization = $this->createSavedContentSynchronizer()->synchronize($file);
+			$synchronization = $this->createSavedContentSynchronizer()->synchronize(
+				$file, operation: $operation,
+			);
 			if (!$synchronization->isSuccess())
 			{
 				if ($synchronization->getErrorCollection()->getErrorByCode(self::SYNC_FILE_MISSING_CODE))
@@ -858,13 +886,85 @@ class DiskFileEditorVibeofficeController extends Engine\Controller
 		}
 	}
 
+	private function verifyExpiredRefreshAccess(
+		Disk\Document\Models\DocumentSession $documentSession,
+		Disk\File $file,
+		int $sessionUserId,
+	): Result
+	{
+		$result = new Result();
+		if ($documentSession->isEdit())
+		{
+			$selection = Disk\Document\Vibeoffice\OpenRoutePolicy::selectSession($documentSession);
+			$context = $documentSession->getContext();
+			if ($selection === null || !$selection['editable'] || $context === null)
+			{
+				return $result->addError(new Error('The editing source is unavailable.', 'vibeoffice_access_denied'));
+			}
+
+			$manager = $this->createDocumentSessionManager();
+			$manager
+				->setUserId($sessionUserId)
+				->setSessionType(Disk\Document\Models\DocumentSession::TYPE_EDIT)
+				->setFile($file)
+				->setVersion($selection['version'])
+				->setAttachedObject($context->getAttachedObject())
+				->setSessionContext($context)
+			;
+			if ($manager->requiresSharedAdmission())
+			{
+				$unifiedLinkService = ServiceLocator::getInstance()->get(UnifiedLinkAccessService::class);
+				if (!$manager->configureFromPreviousSession($documentSession, $unifiedLinkService))
+				{
+					return $result->addError(new Error('The editing source is unavailable.', 'vibeoffice_access_denied'));
+				}
+				$verified = $manager->verifySharedEditAccess();
+				if (!$verified->isSuccess())
+				{
+					return $result->addError(new Error('The editing source is unavailable.', 'vibeoffice_access_denied'));
+				}
+
+				return $result->setData(['shortLinkOpening' => $manager->getShortLinkOpening()]);
+			}
+
+			if ((int)$this->getCurrentUser()?->getId() <= 0
+				|| $documentSession->checkUserModeAccess($this->getCurrentUser()) !== true)
+			{
+				return $result->addError(new Error('The editing source is unavailable.', 'vibeoffice_access_denied'));
+			}
+
+			return $result;
+		}
+
+		if ($documentSession->isView())
+		{
+			$version = $documentSession->isVersion() ? $documentSession->getVersion() : null;
+			if ($documentSession->isVersion()
+				&& (!$version || (int)$version->getObjectId() !== (int)$file->getRealObjectId()))
+			{
+				return $result->addError(new Error('The editing source is unavailable.', 'vibeoffice_access_denied'));
+			}
+			if (!$this->canReadViewContentVersion($documentSession, $file, $version))
+			{
+				return $result->addError(new Error('The editing source is unavailable.', 'vibeoffice_access_denied'));
+			}
+
+			return $result;
+		}
+
+		return $result->addError(new Error('The editing source is unavailable.', 'vibeoffice_access_denied'));
+	}
+
 	private function reopenEditSession(
 		Disk\Document\Models\DocumentSession $documentSession,
 		Disk\File $file,
 		int $userId,
 		?Vibeoffice\OpeningBudget $saveRecoveryBudget = null,
+		?Vibeoffice\OpeningOperation $operation = null,
+		?Vibeoffice\OpeningBudget $openingBudget = null,
 	): Result
 	{
+		$operation ??= Vibeoffice\OpeningOperation::startedAtRequest();
 		$result = new Result();
 		$selection = Disk\Document\Vibeoffice\OpenRoutePolicy::selectSession($documentSession);
 		$context = $documentSession->getContext();
@@ -891,9 +991,8 @@ class DiskFileEditorVibeofficeController extends Engine\Controller
 			{
 				return $result->addError(new Error('The editing source is unavailable.', 'vibeoffice_access_denied'));
 			}
-			$admission = $manager->admitSharedEdit($saveRecoveryBudget ?? new Disk\Document\Vibeoffice\OpeningBudget(
-				ServiceLocator::getInstance()->get('disk.vibeofficeConfiguration')->getOpenBudgetSeconds() * 1000,
-			));
+			$admissionBudget = $this->refreshBudget($operation, $saveRecoveryBudget ?? $openingBudget);
+			$admission = $manager->admitSharedEdit($admissionBudget);
 			if (!$admission->isSuccess())
 			{
 				return $admission->setData(
@@ -905,6 +1004,7 @@ class DiskFileEditorVibeofficeController extends Engine\Controller
 				'session' => $admission->getData()['session'],
 				'restrictionOutcome' => $manager->getRestrictionOutcome(),
 				'saveRecoveryReadmitted' => $saveRecoveryBudget !== null,
+				'editOpeningBudget' => $openingBudget ?? $saveRecoveryBudget ?? $this->refreshBudget($operation, null),
 			]);
 		}
 		if ($saveRecoveryBudget !== null)
@@ -937,6 +1037,17 @@ class DiskFileEditorVibeofficeController extends Engine\Controller
 		{
 			$manager->unlock();
 		}
+	}
+
+	private function refreshBudget(
+		Vibeoffice\OpeningOperation $operation,
+		?Vibeoffice\OpeningBudget $budget,
+	): Vibeoffice\OpeningBudget
+	{
+		$milliseconds = ServiceLocator::getInstance()->get('disk.vibeofficeConfiguration')->getOpenBudgetSeconds() * 1000;
+		$budget ??= new Vibeoffice\OpeningBudget($milliseconds);
+
+		return $budget->limitedTo(min($milliseconds, $operation->remainingMs()));
 	}
 
 	private function saveRecoveryBudget(
@@ -1044,6 +1155,10 @@ class DiskFileEditorVibeofficeController extends Engine\Controller
 		array $budgetScope,
 	): HttpResponse
 	{
+		if ($refresh->getErrorCollection()->getErrorByCode('vibeoffice_access_denied') !== null)
+		{
+			return $this->renderUnavailableSession('vibeoffice_access_denied', $scope);
+		}
 		$shortLink = $refresh->getData()['shortLinkOpening'] ?? null;
 		$navigation = $shortLink !== null
 			? Vibeoffice\OpenFailureScreen::shortLinkNavigation($shortLink)
@@ -1055,7 +1170,7 @@ class DiskFileEditorVibeofficeController extends Engine\Controller
 		{
 			$budgetScope = Vibeoffice\OpeningBudgetToken::shortLinkScope(
 				(int)$shortLink->getExternalLink()->getId(), (int)$this->getCurrentUser()?->getId(),
-			);
+			) + Disk\Internal\Service\UnifiedLink\FileHandler\VibeofficeHtmlRenderableHandler::ADMISSION_SCOPE;
 		}
 		$navigation['OPEN_AUTOMATIC_RETRY_URL'] = (new Uri($navigation['OPEN_RETRY_URL']))->addParams([
 			Vibeoffice\OpeningBudgetToken::QUERY_PARAMETER => (new Vibeoffice\OpeningBudgetToken())->issue(
@@ -1063,6 +1178,7 @@ class DiskFileEditorVibeofficeController extends Engine\Controller
 			),
 		])->getUri();
 		$navigation['OPEN_OPERATION_REMAINING_MS'] = $operation->remainingMs();
+		$navigation['OPENING_OPERATION'] = $operation;
 		try
 		{
 			$context = $session->getContextRaw() !== null ? $session->getContext() : null;
@@ -1078,18 +1194,27 @@ class DiskFileEditorVibeofficeController extends Engine\Controller
 		$file = $direct ? $session->getFile() : null;
 		if ($shortLink === null && ($scope->userId ?? 0) > 0 && ($direct || $attachmentId > 0))
 		{
-			$navigation['OPEN_ADMISSION_VIEW_URL'] = (string)Engine\UrlManager::getInstance()->create(
-				'disk.controller.vibeoffice.loadDocumentViewer', [
-					'objectId' => $session->getObjectId(),
-					'attachedObjectId' => $attachmentId ?: null,
-					'versionId' => $session->getVersionId() ?: null,
-					'editorMode' => $editorMode,
-				],
+			$useUnifiedView = $file !== null && $file->supportsUnifiedLink() && (
+				Vibeoffice\SessionRegistry::requiredOwnEditAuthorization($session) === 'internal-unified'
+				|| !$session->canUserRead($this->getCurrentUser())
 			);
+			$navigation['OPEN_ADMISSION_VIEW_URL'] = $useUnifiedView
+				? Disk\Driver::getInstance()->getUrlManager()->getUnifiedLink($file, [
+					'exactMode' => true,
+					'noRedirect' => true,
+				])
+				: (string)Engine\UrlManager::getInstance()->create(
+					'disk.controller.vibeoffice.loadDocumentViewer', [
+						'objectId' => $session->getObjectId(),
+						'attachedObjectId' => $attachmentId ?: null,
+						'versionId' => $session->getVersionId() ?: null,
+						'editorMode' => $editorMode,
+					],
+				);
 			$navigation['SAVED_VERSION_PREVIEW_FILE'] = $file !== null && !$file->isLink() ? $file : null;
 		}
 		$parameters = Vibeoffice\OpenFailureScreen::admissionParameters(
-			$refresh, $navigation, $scope->protocolContext->getTraceId(),
+			$refresh, $navigation, $scope->protocolContext->getTraceId(), $operation,
 		);
 		$token = Vibeoffice\HistoricalEditConfirmation::tokenFromResult($refresh);
 		if ($token !== null)

@@ -131,6 +131,10 @@ export interface CallEngine
 	releaseRingingCallSlot(): void;
 	hasActiveCall(): boolean;
 	hasVisibleCall(): boolean;
+	/**
+	 * Whether the call window exists and is folded.
+	 */
+	hasFoldedCall(): boolean;
 	fold(): void;
 	unfold(options?: UnfoldOptions): void;
 	getActiveCall(): CallHandle | null;

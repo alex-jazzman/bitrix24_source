@@ -1,18 +1,44 @@
 import { sendData } from 'ui.analytics';
 
 import { Core } from 'im.v2.application.core';
+import { ChatEntityLinkType } from 'im.v2.const';
 
 import { AnalyticsEvent, AnalyticsTool, AnalyticsSection } from '../const';
 import { getCategoryByChat } from '../helpers/get-category-by-chat-type';
+import { getChatEntityLinkType } from '../helpers/get-chat-entity-link-type';
 import { getChatIdParam } from '../helpers/get-chat-id-param';
 import { getChatType } from '../helpers/get-chat-type';
 import { getProjectP4 } from '../helpers/get-project-p4';
 import { getUserType } from '../helpers/get-user-type';
+import { VibecodeApp } from './vibecode-app';
 
 import type { ImModelChat } from 'im.v2.model';
 
+type EntityLinkClickHandler = () => void;
+
 export class ChatEntities
 {
+	#vibecodeApp: VibecodeApp = new VibecodeApp();
+	#recentEntityLinkHandlers: { [type: string]: EntityLinkClickHandler } = {
+		[ChatEntityLinkType.vibecodeApp]: () => this.#vibecodeApp.onOpenFromRecent(),
+	};
+
+	#headerEntityLinkHandlers: { [type: string]: EntityLinkClickHandler } = {
+		[ChatEntityLinkType.vibecodeApp]: () => this.#vibecodeApp.onOpenFromHeader(),
+	};
+
+	// The entity link of a chat list item and of the chat header: the label depends on the entity
+	// the chat is linked to, an entity not in the map sends nothing.
+	onRecentEntityLinkClick(dialogId: string): void
+	{
+		this.#handleEntityLinkClick(dialogId, this.#recentEntityLinkHandlers);
+	}
+
+	onHeaderEntityLinkClick(dialogId: string): void
+	{
+		this.#handleEntityLinkClick(dialogId, this.#headerEntityLinkHandlers);
+	}
+
 	onCreateTaskFromSidebarClick(dialogId: string): void
 	{
 		this.#onClick({
@@ -97,5 +123,12 @@ export class ChatEntities
 		}
 
 		sendData(params);
+	}
+
+	#handleEntityLinkClick(dialogId: string, handlers: { [type: string]: EntityLinkClickHandler }): void
+	{
+		const type = getChatEntityLinkType(dialogId);
+		const handler: ?EntityLinkClickHandler = type ? handlers[type] : null;
+		handler?.();
 	}
 }

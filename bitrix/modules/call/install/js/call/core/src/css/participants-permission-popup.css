@@ -148,12 +148,6 @@
 	background-image: url('../../../images/notify-screenshare-unmuted.svg');
 }
 
-.bx-call-view-device-selector-menu-container {
-	position: relative;
-	padding-bottom: 20px;
-	min-width: 200px;
-}
-
 .bx-call-view-participants-permissions-switch .ui-switcher-enabled {
 	font-size: 0;
 	background: var(--call-participants-permission-popup__top-list-switch-enabled-background-color);

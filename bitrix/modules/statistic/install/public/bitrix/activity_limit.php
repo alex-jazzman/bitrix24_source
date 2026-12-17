@@ -1,5 +1,8 @@
-<?if (!defined("B_PROLOG_INCLUDED") || B_PROLOG_INCLUDED!==true) die();?><?
-CHTTP::SetStatus("503 Service Unavailable");
+<?php if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
+{
+	die();
+}?><?php
+CHTTP::SetStatus('503 Service Unavailable');
 ?>
 <html>
 <head>
@@ -9,4 +12,4 @@ CHTTP::SetStatus("503 Service Unavailable");
 <h1>Service Temporarily Unavailable</h1>
 You have made too many requests per second.
 </body></html>
-<?die();?>
+<?php die();

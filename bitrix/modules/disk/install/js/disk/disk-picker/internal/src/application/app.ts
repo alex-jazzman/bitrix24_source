@@ -25,6 +25,7 @@ import {
 import { releasePreviewLayer } from '../feature/open-preview/open-preview';
 import { preventWheelScrollChaining } from '../lib/scroll-boundary/scroll-boundary';
 import { useSessionStore } from '../model/session/session';
+import { useSourceStore } from '../model/source/source';
 import { useViewerStore } from '../model/viewer/viewer';
 
 import './app.css';
@@ -34,7 +35,10 @@ const GROUP_ATTRIBUTE = 'data-disk-picker-group';
 const GROUP_ORDER = ['storage', 'files', 'header', 'actions'];
 
 type GroupId = 'storage' | 'files' | 'header' | 'actions';
-type GroupOwner = { focusEntry?: () => boolean };
+type GroupOwner = {
+	focusEntry?: (direction?: 1 | -1) => boolean,
+	isAwayFromEdge?: (active: Element | null, backwards: boolean) => boolean,
+};
 
 // Related filter dropdowns mount outside the picker and manage their own focus.
 const RELATED_POPUP_SELECTOR = '.menu-popup.popup-window-show, .main-ui-select-inner.--open';
@@ -498,6 +502,9 @@ export const App = defineComponent({
 			if (event.key === 'Escape' && !event.repeat)
 			{
 				this.viewerEscapeArmed = useViewerStore().open;
+				// A claim whose keyup the window never saw must not swallow this press: the
+				// capture runs before the disk search field claims the press anew.
+				useSourceStore().releaseEscape();
 			}
 		},
 		// Escape while the search is open and focused inside the filter must not reach
@@ -514,6 +521,15 @@ export const App = defineComponent({
 		{
 			if (event.key !== 'Escape')
 			{
+				return;
+			}
+
+			// The press cleared the disk search: it does not close the picker as well.
+			if (useSourceStore().releaseEscape())
+			{
+				this.viewerEscapeArmed = false;
+				event.stopImmediatePropagation();
+
 				return;
 			}
 
@@ -634,6 +650,8 @@ export const App = defineComponent({
 			if (
 				this.isInsideSearchAwayFromEdge(active, event.shiftKey)
 				|| this.isInsideActionsAwayFromEdge(active, event.shiftKey)
+				|| (this.$refs as { [key: string]: GroupOwner | undefined }).storage
+					?.isAwayFromEdge?.(active, event.shiftKey) === true
 			)
 			{
 				return;
@@ -727,6 +745,10 @@ export const App = defineComponent({
 			}
 
 			const owners = this.$refs as { [key: string]: GroupOwner | undefined };
+			if (id === 'storage')
+			{
+				return owners.storage?.focusEntry?.(direction) === true;
+			}
 
 			return owners[id]?.focusEntry?.() === true;
 		},

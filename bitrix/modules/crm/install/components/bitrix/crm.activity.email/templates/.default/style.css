@@ -11,7 +11,7 @@
 .crm-task-list-mail-editor .bxhtmled-button-bbcode:before {
 	content: 'html';
 	font-size: 10px;
-	color: rgb(51, 66, 75);
+	color: var(--ui-color-raw-text-344, rgb(51, 66, 75));
 }
 
 .new-from-email-dialog-content {
@@ -37,7 +37,7 @@
 .crm-task-list-mail-item-inner-body blockquote {
 	margin: 0 0 0 5px;
 	padding: 5px 5px 5px 8px;
-	border-left: 4px solid #e2e3e5;
+	border-left: 4px solid var(--ui-color-raw-border-eee, #e2e3e5);
 }
 
 .crm-mail-message-wrapper
@@ -77,7 +77,7 @@
 	color: inherit;
 	text-align: inherit;
 	border: none;
-	border-bottom: 1px solid rgba(198, 205, 211, 0.35);
+	border-bottom: 1px solid var(--ui-color-raw-border-ccd-a5, rgba(198, 205, 211, 0.35));
 }
 
 .crm-task-list-mail-item-control {
@@ -145,7 +145,7 @@
 .crm-activity-planner-slider-header-control-item {
 	background: none;
 	border: none;
-	border-right: 1px solid rgba(82, 92, 105, .1);
+	border-right: 1px solid var(--ui-color-raw-border-556-a1, rgba(82, 92, 105, .1));
 	font: inherit;
 	color: inherit;
 	cursor: pointer;
@@ -183,7 +183,7 @@
 	display: block;
 	width: 12px;
 	height: 12px;
-	border: 2px solid rgba(130, 139, 149, .3);
+	border: 2px solid var(--ui-color-raw-border-889-a4, rgba(130, 139, 149, .3));
 	border-top-color: var(--ui-color-base-3, #828b95);
 	border-radius: var(--ui-border-radius-circle, 50%);
 	animation: crm-activity-email-reply-wait .7s linear infinite;

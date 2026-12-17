@@ -1044,17 +1044,23 @@ textarea {
 }
 
 .air-header {
+	--air-header-profile-reserve: 140px;
+
 	box-sizing: border-box;
 	position: relative;
 	width: 100%;
 	height: var(--air-topbar-height);
 	padding-left: var(--air-content-area-left-shift);
-	padding-right: 140px;
+	padding-right: var(--air-header-profile-reserve);
 	display: flex;
 	flex-direction: row;
 	align-items: center;
 	justify-content: space-between;
 	border-bottom: var(--topbar-bg-stroke-weight) solid var(--topbar-bg-stroke);
+}
+
+.air-header.--12-hour-format {
+	--air-header-profile-reserve: 160px;
 }
 
 .air-header::before {
@@ -1323,6 +1329,10 @@ textarea {
 	position: absolute;
 	right: -7px;
 	top: -8px;
+}
+
+body.air-fullscreen-mode .air-header {
+	--air-header-profile-reserve: 140px;
 }
 
 .logo {
@@ -3572,4 +3582,29 @@ body.im-chat-embedded {
 	padding: 0;
 	transform: scale(0.82);
 	transform-origin: center;
+}
+
+.air-header__marta-counter {
+	position: absolute;
+	top: -3px;
+	right: -5px;
+	z-index: 1;
+	display: flex;
+	pointer-events: none;
+}
+
+.air-header__marta-slot .air-header__marta-counter .ui-counter.--air .ui-counter-inner {
+	box-sizing: border-box;
+	min-width: 10px;
+	width: 10px;
+	height: 10px;
+	padding: 0;
+	border: 2px solid var(--ui-color-base-white-fixed);
+	border-radius: 50%;
+	background: var(--ui-color-accent-main-primary);
+	font-size: 0;
+}
+
+.air-header__marta-slot .air-header__marta-counter .ui-counter.--air .ui-counter__symbol {
+	font-size: 0;
 }

@@ -25,8 +25,8 @@
 	padding: 0 0 2px 0;
 	font-size: 13px;
 	font-weight: var(--ui-font-weight-bold) !important;
-	color: #0b66c3 !important;
-	border-bottom: 1px dashed #0b66c3;
+	color: var(--ui-color-raw-text-06c, #0b66c3) !important;
+	border-bottom: 1px dashed var(--ui-color-raw-border-06c, #0b66c3);
 	line-height: normal;
 	text-decoration: none;
 	cursor: pointer;
@@ -56,8 +56,8 @@
 }
 
 .bizproc-automation-condition-joiner {
-	color: #80868e;
-	border-bottom-color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
+	border-bottom-color: var(--ui-color-raw-border-888, #80868e);
 }
 
 .bizproc-automation-popup-settings-dropdown {
@@ -72,10 +72,10 @@
 	background-position: right 10px center;
 	background-repeat: no-repeat;
 	background-size: 11px 22px;
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 	line-height: 14px;
-	color: #000000;
-	border: 1px solid #c6cdd3;
+	color: var(--ui-color-raw-text-000, #000000);
+	border: 1px solid var(--ui-color-raw-border-ccd, #c6cdd3);
 	cursor: pointer;
 	border-radius: var(--ui-field-border-radius, 2px);
 	-webkit-box-sizing: border-box;
@@ -106,8 +106,8 @@
 	outline: none;
 	font: 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	line-height: 14px;
-	color: #000000;
-	border: 1px solid #c6cdd3;
+	color: var(--ui-color-raw-text-000, #000000);
+	border: 1px solid var(--ui-color-raw-border-ccd, #c6cdd3);
 	cursor: pointer;
 	-webkit-border-radius: 2px;
 	-moz-border-radius: 2px;

@@ -4,7 +4,7 @@ import { Type } from 'main.core';
 import { Subtitle } from './elements/subtitle';
 import { Settings } from './elements/settings';
 
-import { type SettingButton, type SubtitleData } from '../types';
+import { type DrawerLaunchState, type SettingButton, type SubtitleData } from '../types';
 
 export const Header = defineComponent({
 	name: 'Header',
@@ -14,9 +14,13 @@ export const Header = defineComponent({
 		Settings,
 	},
 
-	emits: ['chooseNewScript'],
+	emits: ['chooseNewScript', 'refreshLaunchAvailability'],
 
 	props: {
+		launchState: {
+			type: Object as PropType<DrawerLaunchState>,
+			required: true,
+		},
 		title: {
 			type: String,
 			required: true,
@@ -54,8 +58,10 @@ export const Header = defineComponent({
 			<Settings
 				v-if="hasSettings"
 				:buttons="settings"
+				:launchState="launchState"
 				:shareLink="shareLink"
 				@chooseNewScript="$emit('chooseNewScript', $event)"
+				@refreshLaunchAvailability="$emit('refreshLaunchAvailability')"
 			/>
 		</div>
 	`,

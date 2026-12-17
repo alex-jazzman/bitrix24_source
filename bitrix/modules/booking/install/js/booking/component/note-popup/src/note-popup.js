@@ -21,6 +21,8 @@ export type NotePopupSavePayload = {
 	note: string,
 }
 
+const WaitListCardWidthPx = 215;
+
 export const NotePopup = {
 	name: 'NotePopup',
 	emits: ['save', 'close'],
@@ -97,7 +99,7 @@ export const NotePopup = {
 			return {
 				className: 'booking-booking-note-popup',
 				bindElement: this.bindElement(),
-				minWidth: this.bindElement().offsetWidth,
+				minWidth: Math.max(this.bindElement().offsetWidth, WaitListCardWidthPx),
 				height: 120,
 				offsetTop: -10,
 				background: 'var(--ui-color-background-note)',

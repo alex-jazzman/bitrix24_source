@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Booking = this.BX.Booking || {};
-(function (exports, main_core, booking_const, booking_core) {
+(function (exports, main_core, booking_const, booking_lib_store) {
 	'use strict';
 
 	var CounterDictionary;
@@ -19,9 +19,16 @@ this.BX.Booking = this.BX.Booking || {};
 		store = null;
 		get $store() {
 			if (!this.store) {
-				this.store = booking_core.Core.getStore();
+				this.store = booking_lib_store.bookingStore.get();
 			}
 			return this.store;
+		}
+		getTransferUntilTs() {
+			return this.$store.getters[`${booking_const.Model.Filter}/transferUntilTs`] ?? null;
+		}
+		getTransferFromTs() {
+			const nowTs = Math.trunc(Date.now() / 1000);
+			return Math.max(this.$store.getters[`${booking_const.Model.Filter}/transferFromTs`] ?? nowTs, nowTs);
 		}
 		prepareFilter(fields, withinMonth = false) {
 			const isWeekMode = this.$store.getters[`${booking_const.Model.Interface}/isWeekMode`];
@@ -86,17 +93,26 @@ this.BX.Booking = this.BX.Booking || {};
 		}
 		prepareFutureOnlyFilter(fields, withinMonth = false) {
 			const filter = super.prepareFilter(fields, withinMonth);
+			const untilTs = this.getTransferUntilTs();
 			filter.WITHIN = {
-				DATE_FROM: Math.trunc(Date.now() / 1000)
+				DATE_FROM: this.getTransferFromTs(),
+				...(untilTs === null ? {} : {
+					DATE_TO: untilTs
+				})
 			};
 			return filter;
 		}
 		prepareFutureFilter(fields, withinMonth = false) {
 			const filter = super.prepareFilter(fields, withinMonth);
 			const dateFrom = filter.WITHIN.DATE_FROM;
-			const today = Math.trunc(Date.now() / 1000);
-			if (dateFrom < today) {
-				filter.WITHIN.DATE_FROM = today;
+			const windowStartTs = this.getTransferFromTs();
+			const untilTs = this.getTransferUntilTs();
+			if (dateFrom < windowStartTs) {
+				filter.WITHIN.DATE_FROM = windowStartTs;
+			}
+			const dateTo = filter.WITHIN.DATE_TO;
+			if (untilTs !== null && (dateTo === undefined || untilTs < dateTo)) {
+				filter.WITHIN.DATE_TO = untilTs;
 			}
 			return filter;
 		}
@@ -106,5 +122,5 @@ this.BX.Booking = this.BX.Booking || {};
 	exports.bookingDateCountFilter = bookingDateCountFilter;
 	exports.bookingFilter = bookingFilter;
 
-})(this.BX.Booking.Lib = this.BX.Booking.Lib || {}, BX, BX.Booking.Const, BX.Booking);
+})(this.BX.Booking.Lib = this.BX.Booking.Lib || {}, BX, BX.Booking.Const, BX.Booking.Lib);
 //# sourceMappingURL=booking-filter.bundle.js.map

@@ -10,6 +10,7 @@ jn.define('im/messenger/controller/dialog/lib/header/buttons/buttons', (require,
 		SubscribedToCommentsButton,
 		AddUsersButton,
 		CancelMultipleSelectButton,
+		OpenlineActionsButton,
 	} = require('im/messenger/controller/dialog/lib/header/buttons/buttons/button-configuration');
 
 	module.exports = {
@@ -20,5 +21,6 @@ jn.define('im/messenger/controller/dialog/lib/header/buttons/buttons', (require,
 		SubscribedToCommentsButton,
 		AddUsersButton,
 		CancelMultipleSelectButton,
+		OpenlineActionsButton,
 	};
 });

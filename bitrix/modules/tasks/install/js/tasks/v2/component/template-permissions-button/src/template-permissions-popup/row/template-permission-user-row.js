@@ -55,12 +55,9 @@ export const TemplatePermissionUserRow = {
 			const grantedIds = new Set([this.settings.currentUser.id]);
 			const creatorId = this.task?.creator?.id;
 
-			if (!this.isEdit)
+			if (!this.isEdit && creatorId !== null && creatorId !== undefined)
 			{
-				if (creatorId !== null && creatorId !== undefined)
-				{
-					grantedIds.add(creatorId);
-				}
+				grantedIds.add(creatorId);
 			}
 
 			return this.permission.entityType === EntitySelectorEntity.User && grantedIds.has(this.permission.entityId);

@@ -11,7 +11,6 @@ export const EventType = {
 		onHistoryCleared: 'IM:Dialog:onHistoryCleared',
 
 		scrollToBottom: 'IM:Dialog:scrollToBottom',
-		pinQuestion: 'IM:Dialog:pinQuestion',
 		/**
 		 * Asks the chat to jump to a message. Nothing answers.
 		 * Payload: { dialogId: string, messageId: number, highlightDate?: boolean }.
@@ -72,6 +71,17 @@ export const EventType = {
 		 * a chat opened anew mounts its input, and the input focuses itself on mount.
 		 */
 		focusInput: 'IM:Textarea:focusInput',
+		/**
+		 * The outcome of a dictation sent for recognition, carried as
+		 * `{ dictationId, status: 'Success' | 'Error', text: ?string, errorCode: ?string }` from the
+		 * pull handler to the input panel that started it.
+		 *
+		 * Addressed by `dictationId` and not by chat, and the panel decides what to do with it: only
+		 * the panel knows whether it is still waiting for THIS dictation - a wait of its own that ran
+		 * out leaves the result with nobody, and a recognition started from another tab belongs to
+		 * that tab alone.
+		 */
+		dictationResult: 'IM:Textarea:dictationResult',
 	},
 	sidebar:
 	{

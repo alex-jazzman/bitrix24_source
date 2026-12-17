@@ -13,14 +13,20 @@ this.BX.VisualEditor.Integration = this.BX.VisualEditor.Integration || {};
 			}
 			this.#editor = editor;
 		}
+		get activeCycleId() {
+			return this.#editor.ai?.activeCycleId ?? null;
+		}
 		prepare() {
 			if (!main_core.Type.isFunction(this.#editor.ai?.prepare)) {
 				throw new TypeError('Editor does not expose AI preparation');
 			}
 			return this.#editor.ai.prepare();
 		}
+		cancel(cycleId) {
+			return this.#editor.ai?.cancel?.(cycleId);
+		}
 		isActive(cycleId) {
-			return this.#editor.ai?.activeCycleId === cycleId;
+			return this.activeCycleId === cycleId;
 		}
 	}
 
@@ -235,9 +241,13 @@ this.BX.VisualEditor.Integration = this.BX.VisualEditor.Integration || {};
 				return this.#messenger.cancelKeepText();
 			}
 			try {
+				const activeCycleId = editor.activeCycleId;
 				const result = await editor.prepare();
 				if (!result.ok || !main_core.Type.isStringFilled(result.cycleId) || this.#destroyed || this.#editor !== editor || !editor.isActive(result.cycleId)) {
 					context.delete();
+					if (!result.ok && activeCycleId === null && result.code !== 'cycle-active' && main_core.Type.isStringFilled(result.cycleId) && editor.isActive(result.cycleId)) {
+						void editor.cancel(result.cycleId)?.catch(() => {});
+					}
 					return this.#messenger.cancelKeepText();
 				}
 				context.delete();

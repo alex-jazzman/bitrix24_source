@@ -16,6 +16,7 @@ import isCategoryLimitReached from './internal/is-category-limit-reached';
 import makeErrorMessageFromResponse from './internal/make-error-message';
 import StageEditorController from './internal/stage-editor-controller';
 import { createLazyStageEditorFactory, toStageEditorData } from './internal/stage-editor-adapter';
+import { showHelpArticle } from '../internal/help-article';
 
 export default class Manager
 {
@@ -288,7 +289,7 @@ export default class Manager
 	{
 		event.preventDefault();
 
-		top.BX.Helper?.show('redirect=detail&code=20732764');
+		showHelpArticle();
 	}
 
 	getCategoryStub(): CategoryStub

@@ -1,3 +1,4 @@
+import { Dom } from 'main.core';
 import { TagSelector } from 'ui.entity-selector';
 import type { TagSelectorOptions } from 'ui.entity-selector';
 
@@ -29,6 +30,14 @@ export const SettingsSelector = {
 			type: String,
 			default: '',
 		},
+		describedBy: {
+			type: String,
+			default: null,
+		},
+		invalid: {
+			type: Boolean,
+			default: false,
+		},
 	},
 	emits: [
 		'change',
@@ -41,6 +50,14 @@ export const SettingsSelector = {
 			},
 			immediate: true,
 		},
+		describedBy(): void
+		{
+			this.updateValidityAttributes();
+		},
+		invalid(): void
+		{
+			this.updateValidityAttributes();
+		},
 	},
 	created(): void
 	{
@@ -49,6 +66,7 @@ export const SettingsSelector = {
 	mounted(): void
 	{
 		this.mountSelector();
+		this.updateValidityAttributes();
 	},
 	beforeUnmount(): void
 	{
@@ -152,6 +170,17 @@ export const SettingsSelector = {
 			{
 				this.selector.setLocked(this.disabled);
 			}
+		},
+		updateValidityAttributes(): void
+		{
+			// the wrapper is not focusable, so the attributes have to land on the selector's own controls
+			const attributes = {
+				'aria-describedby': this.describedBy,
+				'aria-invalid': this.invalid ? 'true' : null,
+			};
+
+			Dom.attr(this.selector?.getTextBox(), attributes);
+			Dom.attr(this.selector?.getAddButtonLink(), attributes);
 		},
 		destroySelector(): void
 		{

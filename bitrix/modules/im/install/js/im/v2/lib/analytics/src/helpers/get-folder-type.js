@@ -11,6 +11,7 @@ const FolderTypeByCode = {
 	[SystemFolderCode.collab]: AnalyticsFolderType.projects,
 	[SystemFolderCode.copilot]: AnalyticsFolderType.copilot,
 	[SystemFolderCode.openlines]: AnalyticsFolderType.lines,
+	[SystemFolderCode.vibecodeApp]: AnalyticsFolderType.vibecodeApp,
 };
 
 export function getFolderType(folder: ImModelFolder): ?$Values<typeof AnalyticsFolderType>

@@ -15,3 +15,4 @@ $MESS['DISK_AUDIT_LOG_STATE_ERROR_TITLE'] = 'Couldn\'t load data. Try refreshing
 $MESS['DISK_AUDIT_LOG_STATE_LICENSE_DESCRIPTION'] = 'Choose a plan that includes Drive history to see actions with files and folders, access changes and public link visits.';
 $MESS['DISK_AUDIT_LOG_STATE_LICENSE_TITLE'] = 'Drive history isn\'t available on your plan';
 $MESS['DISK_AUDIT_LOG_TITLE'] = 'Drive history';
+$MESS['DISK_AUDIT_LOG_TITLE_FILES'] = 'File activity history';

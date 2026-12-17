@@ -1,6 +1,7 @@
 import { type JsonObject } from 'main.core';
 import { type EventEmitter } from 'main.core.events';
 import { LiveAnnouncer } from 'ui.a11y';
+import { CounterStyle } from 'ui.cnt';
 import { AirButtonStyle, Button as UiButton, ButtonSize } from 'ui.vue3.components.button';
 
 import { ChatSearchInput, ForwardSearch, type ForwardSectionId } from 'im.v2.component.search';
@@ -113,8 +114,16 @@ export const ForwardContent = {
 		{
 			return this.selectedCount >= MAX_SELECTED_RECIPIENTS;
 		},
+		// The window opens in the quick mode, where a click on a row takes the user to the chat. The first
+		// checked recipient switches it to the picking mode with the counter and the button, and unchecking
+		// the last one switches it back.
+		isPickingMode(): boolean
+		{
+			return this.isMultipleRecipientsAvailable && this.selectedCount > 0;
+		},
 		ButtonSize: () => ButtonSize,
 		ButtonStyle: () => AirButtonStyle,
+		CounterStyle: () => CounterStyle,
 		// Only a rendered tab can name the panel, so the results become a panel together with the tab set
 		// and stay a standalone listbox without it - as they do for a guest, who gets no tabs at all. No
 		// tabindex here: Tab from the search field has to reach the list itself.
@@ -130,6 +139,18 @@ export const ForwardContent = {
 				role: 'tabpanel',
 				'aria-labelledby': this.activeTabId,
 			};
+		},
+	},
+	watch:
+	{
+		isPickingMode(isPickingMode: boolean)
+		{
+			// The meaning of a click on a row changes together with the mode, so it is said out loud: the
+			// appearing footer alone tells nothing to a screen reader user.
+			const phraseCode = isPickingMode
+				? 'IM_ENTITY_SELECTOR_FORWARD_PICKING_MODE_ON'
+				: 'IM_ENTITY_SELECTOR_FORWARD_PICKING_MODE_OFF';
+			LiveAnnouncer.announce(this.loc(phraseCode), 'polite');
 		},
 	},
 	created()
@@ -210,27 +231,33 @@ export const ForwardContent = {
 		async onSelectItem(event: {dialogId: string, nativeEvent: KeyboardEvent})
 		{
 			const { dialogId: forwardDialogId } = event;
-
-			this.getEmitter().emit(EventType.dialog.closeBulkActionsMode, {
-				dialogId: this.dialogId,
-			});
-
+			this.closeBulkActionsMode();
 			const isSelfChatForward = this.isSelfChat(forwardDialogId);
 			const isSelfChatOpen = this.isSelfChat(this.dialogId);
 			if (this.directForward || (isSelfChatForward && !isSelfChatOpen))
 			{
 				void this.forwardDirectly(forwardDialogId);
-			}
-			else
-			{
-				await openForwardChat(forwardDialogId);
-				this.getEmitter().emit(EventType.textarea.insertForward, {
-					messagesIds: this.messagesIds,
-					dialogId: forwardDialogId,
-				});
+				this.$emit('close');
+
+				return;
 			}
 
+			await openForwardChat(forwardDialogId);
+			this.getEmitter().emit(EventType.textarea.insertForward, {
+				messagesIds: this.messagesIds,
+				dialogId: forwardDialogId,
+			});
 			this.$emit('close');
+		},
+		closeBulkActionsMode()
+		{
+			this.getEmitter().emit(EventType.dialog.closeBulkActionsMode, {
+				dialogId: this.dialogId,
+			});
+		},
+		onSelectionLimit()
+		{
+			Notifier.message.onForwardRecipientsLimit(MAX_SELECTED_RECIPIENTS);
 		},
 		onToggleItem(event: {dialogId: string, nativeEvent: KeyboardEvent})
 		{
@@ -270,10 +297,7 @@ export const ForwardContent = {
 				return;
 			}
 
-			this.getEmitter().emit(EventType.dialog.closeBulkActionsMode, {
-				dialogId: this.dialogId,
-			});
-
+			this.closeBulkActionsMode();
 			const operation = SendingService.getInstance().createForwardOperation({
 				forwardIds: [...this.messagesIds],
 				recipientDialogIds: [...this.selectedDialogIds],
@@ -295,22 +319,29 @@ export const ForwardContent = {
 				});
 			};
 
-			const retry = async () => {
-				const result = await operation.retry();
+			const retry = async (dialogIds?: string[]) => {
+				const result = await operation.retry(dialogIds);
 				reportResult(result);
 
 				return result;
 			};
 
+			// The progress and the result share one balloon, keyed before the operation reports its own id.
+			const notificationId = Utils.text.getUuidV4();
+			const recipientCount = this.selectedCount;
 			const runOperation = async () => {
+				const progress = Notifier.forward.showProgress({ operationId: notificationId, recipientCount })
+					.catch(() => null)
+				;
 				try
 				{
 					const result = await operation.run();
 					reportResult(result);
+					await progress;
 					try
 					{
 						await Notifier.forward.showResult({
-							operationId: result.operationId,
+							operationId: notificationId,
 							result,
 							retry: operation.canRetry() ? retry : undefined,
 						});
@@ -327,6 +358,7 @@ export const ForwardContent = {
 				}
 				catch
 				{
+					(await progress)?.close();
 					Notifier.onDefaultError();
 				}
 			};
@@ -381,18 +413,17 @@ export const ForwardContent = {
 					:selectionLimitReached="selectionLimitReached"
 					@clickItem="onSelectItem"
 					@toggleItem="onToggleItem"
+					@selectionLimit="onSelectionLimit"
 					@loading="onLoading"
 					@returnFocusToSearch="onReturnFocusToSearch"
 				/>
 			</div>
-			<div v-if="isMultipleRecipientsAvailable" class="bx-im-entity-selector-forward__footer">
-				<span class="bx-im-entity-selector-forward__selected-count">
-					{{ loc('IM_ENTITY_SELECTOR_FORWARD_SELECTED_COUNT').replace('#COUNT#', selectedCount) }}
-				</span>
+			<div v-if="isPickingMode" class="bx-im-entity-selector-forward__footer">
 				<UiButton
 					:size="ButtonSize.LARGE"
 					:text="loc('IM_ENTITY_SELECTOR_FORWARD_SUBMIT')"
-					:disabled="selectedCount === 0"
+					:rightCounterValue="selectedCount"
+					:rightCounterColor="CounterStyle.FILLED_INVERTED"
 					:style="ButtonStyle.FILLED"
 					:dataset="{ testid: 'im-forward-submit' }"
 					@click="onSubmit"

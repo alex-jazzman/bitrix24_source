@@ -9,6 +9,8 @@ export type SavedRule = {
 };
 
 export type RuleWindowOptions = {
+	// The rule to change; without it the window makes a new rule of the table.
+	id?: number,
 	tableCode: string,
 	// The loader of extensions never settles on a failed network: past this time the window is reported not loaded.
 	timeout: number,
@@ -16,6 +18,8 @@ export type RuleWindowOptions = {
 	isCancelled: () => boolean,
 	onBeforeOpen: () => void,
 	onSaved: (rule: SavedRule) => void,
+	// The rule to change is deleted meanwhile.
+	onGone?: () => void,
 };
 
 /**
@@ -38,8 +42,10 @@ export function openRuleWindow(options: RuleWindowOptions): Promise<void>
 
 			options.onBeforeOpen();
 			exports.RowRulePopup.open({
+				id: options.id,
 				tableCode: options.tableCode,
 				onSaved: options.onSaved,
+				onGone: options.onGone,
 			});
 		})
 		.finally(() => clearTimeout(timer))

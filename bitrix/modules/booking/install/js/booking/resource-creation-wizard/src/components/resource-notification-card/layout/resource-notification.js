@@ -10,7 +10,7 @@ import 'ui.hint';
 import { Button as UiButton, ButtonSize, ButtonColor } from 'booking.component.button';
 import { Switcher } from 'booking.component.switcher';
 import { Model, NotificationChannel, NotificationFieldsMap, Communication } from 'booking.const';
-import { resourceCreationWizardService } from 'booking.provider.service.resource-creation-wizard-service';
+import { resourceCreationWizardFeature } from 'booking.feature.resource-creation-wizard';
 import type { NotificationsModel, NotificationsTemplateModel } from 'booking.model.notifications';
 
 import { CheckedForAll } from './components/checked-for-all';
@@ -191,7 +191,7 @@ export const ResourceNotification = {
 		},
 		expand(): void
 		{
-			void resourceCreationWizardService.updateNotificationExpanded(this.type, !this.model.isExpanded);
+			void resourceCreationWizardFeature.updateNotificationExpanded(this.type, !this.model.isExpanded);
 		},
 		async animateHeight(withAnimation: boolean): Promise<void>
 		{

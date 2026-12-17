@@ -42,7 +42,9 @@ export class ForwardOperation
 	#recipientResults: Map<string, ForwardRecipientResult> = new Map();
 	#attempt = 0;
 	#runPromise: ?Promise<ForwardOperationResult> = null;
-	#retryPromise: ?Promise<ForwardOperationResult> = null;
+	// Recipients whose retry is on its way: a second retry, of all or of one, never sends to them twice.
+	#retryingDialogIds: Set<string> = new Set();
+	#retryPromises: Set<Promise<ForwardOperationResult>> = new Set();
 
 	constructor(options: ForwardOperationOptions)
 	{
@@ -70,24 +72,34 @@ export class ForwardOperation
 		return this.#runPromise;
 	}
 
-	retry(): Promise<ForwardOperationResult>
+	// Without dialogIds retries every recipient worth another attempt, with them - only those of them.
+	retry(dialogIds: ?string[] = null): Promise<ForwardOperationResult>
 	{
-		if (this.#retryPromise)
+		const requests = this.#createRetryRequests().filter(({ dialogId }) => {
+			return (!dialogIds || dialogIds.includes(dialogId)) && !this.#retryingDialogIds.has(dialogId);
+		});
+		if (requests.length > 0)
 		{
-			return this.#retryPromise;
+			requests.forEach(({ dialogId }) => this.#retryingDialogIds.add(dialogId));
+
+			const retryPromise = this.#execute(requests, true).finally(() => {
+				requests.forEach(({ dialogId }) => this.#retryingDialogIds.delete(dialogId));
+				this.#retryPromises.delete(retryPromise);
+			});
+			this.#retryPromises.add(retryPromise);
 		}
 
-		const requests = this.#createRetryRequests();
-		if (requests.length === 0)
+		return this.#waitForRetryCompletion();
+	}
+
+	#waitForRetryCompletion(): Promise<ForwardOperationResult>
+	{
+		if (this.#retryPromises.size === 0)
 		{
 			return Promise.resolve(this.#buildOperationResult(true));
 		}
 
-		this.#retryPromise = this.#execute(requests, true).finally(() => {
-			this.#retryPromise = null;
-		});
-
-		return this.#retryPromise;
+		return Promise.all(this.#retryPromises).then(() => this.#waitForRetryCompletion());
 	}
 
 	canRetry(): boolean

@@ -1,5 +1,7 @@
 <?
 $MESS["CALENDAR_MODULE_NOT_INSTALLED"] = "The Calendars module is not installed.";
+$MESS['CRM_ACTIVITY_PLANNER_CLOSED_CALL'] = 'Call content is hidden from you';
+$MESS['CRM_ACTIVITY_PLANNER_CLOSED_LETTER'] = 'Email content is hidden from you';
 $MESS["CRM_ACTIVITY_PLANNER_IMPORTANT_SLIDER"] = "Important";
 $MESS["CRM_ACTIVITY_PLANNER_NO_ACTIVITY"] = "Activity was not found.";
 $MESS["CRM_ACTIVITY_PLANNER_NO_PROVIDER"] = "Activity provider was not found.";

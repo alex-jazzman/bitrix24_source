@@ -468,6 +468,13 @@ if (typeof BX.Crm.EntityFieldVisibilityConfigurator === "undefined")
 		{
 			return this._isEnabled;
 		},
+		// a caller writing the addressees by an action of its own asks the widget whether there is
+		// anything to write. The comparison is strict on purpose: the write of the user field leaves
+		// its own promise in the same property
+		isChanged: function()
+		{
+			return this._isChanged === true;
+		},
 		isEmpty: function()
 		{
 			return (Object.keys(BX.prop.getObject(this.getConfiguration(), "accessCodes", {})).length === 0);

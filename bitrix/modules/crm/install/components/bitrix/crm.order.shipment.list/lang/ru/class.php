@@ -4,7 +4,6 @@ $MESS["CRM_MODULE_NOT_INSTALLED_CURRENCY"] = "Модуль currency не уст�
 $MESS["CRM_MODULE_NOT_INSTALLED_SALE"] = "Модуль sale не установлен.";
 $MESS["CRM_MODULE_NOT_INSTALLED_CATALOG"] = "Модуль catalog не установлен.";
 $MESS["CRM_PERMISSION_DENIED"] = "Доступ запрещен";
-$MESS["CRM_COLUMN_COMMENTS"] = "Комментарий";
 $MESS["CRM_COLUMN_STATUS_ID"] = "Статус";
 $MESS["CRM_COLUMN_SHIPMENT_SUMMARY"] = "Документ отгрузки";
 $MESS["CRM_COLUMN_DELIVERY_SERVICE"] = "Способ";

@@ -6,11 +6,12 @@ jn.define('im/messenger/lib/element/recent/item/openline', (require, exports, mo
 	const { merge } = require('utils/object');
 	const { Loc } = require('im/messenger/loc');
 	const { OpenlineStatus } = require('im/messenger/const');
-	const { DialogHelper } = require('im/messenger/lib/helper');
+	const { DialogHelper, OpenlineHelper } = require('im/messenger/lib/helper');
 
 	const { RecentItem } = require('im/messenger/lib/element/recent/item/base');
 	const { ChatTitle } = require('im/messenger/lib/element/chat-title');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
+	const { ChatPermission } = require('im/messenger/lib/permission-manager');
 	const {
 		OperatorAnswerAction,
 		OperatorSpamAction,
@@ -66,33 +67,7 @@ jn.define('im/messenger/lib/element/recent/item/openline', (require, exports, mo
 		createActions()
 		{
 			const dialogId = this.getModelItem().id;
-			const dialog = this.getDialogById(dialogId);
-			if (Type.isNil(dialog))
-			{
-				return this;
-			}
-
-			if (dialog.owner === 0)
-			{
-				this.actions = [
-					this.getOperatorAction(OperatorActionType.answer),
-					this.getOperatorAction(OperatorActionType.skip),
-					this.getOperatorAction(OperatorActionType.spam),
-				];
-
-				return this;
-			}
-
-			const isOwner = DialogHelper.createByDialogId(dialogId)?.isCurrentUserOwner;
-			if (isOwner)
-			{
-				this.actions = [
-					this.getOperatorAction(OperatorActionType.finish),
-					this.getOperatorAction(OperatorActionType.spam),
-				];
-
-				return this;
-			}
+			this.actions = ChatPermission.getOpenlineActionsByOwner(dialogId).map((type) => this.getOperatorAction(type));
 
 			return this;
 		}
@@ -174,7 +149,7 @@ jn.define('im/messenger/lib/element/recent/item/openline', (require, exports, mo
 			}
 
 			const source = dialog.entityId.split('|')[0];
-			const imageCode = this.getAvatarImageCode(source);
+			const imageCode = OpenlineHelper.getAvatarImageCode(source);
 			this.styles.avatar = merge(this.styles.avatar, {
 				image: {
 					name: `status_${imageCode}`,
@@ -271,67 +246,6 @@ jn.define('im/messenger/lib/element/recent/item/openline', (require, exports, mo
 			this.sectionCode = RecentItemSectionCode[sessionStatus];
 
 			return this;
-		}
-
-		/**
-		 * @private
-		 * @param {string} source
-		 * @return {string}
-		 */
-		getAvatarImageCode(source)
-		{
-			switch (source)
-			{
-				case 'livechat':
-					return 'livechat';
-
-				case 'viber':
-					return 'viber';
-
-				case 'telegrambot':
-				case 'botframework.telegram':
-					return 'telegram';
-
-				case 'instagram':
-					return 'instagram';
-
-				case 'vkgroup':
-					return 'vk';
-
-				case 'facebook':
-				case 'botframework.facebookmessenger':
-					return 'fbm';
-
-				case 'facebookcomments':
-					return 'facebook';
-
-				case 'network':
-					return 'network';
-
-				case 'botframework.skype':
-					return 'skype';
-
-				case 'botframework.slack':
-					return 'slack';
-
-				case 'botframework.kik':
-					return 'kik';
-
-				case 'botframework.groupme':
-					return 'groupme';
-
-				case 'botframework.twilio':
-					return 'twilio';
-
-				case 'botframework.webchat':
-					return 'webchat';
-
-				case 'botframework.emailoffice365':
-					return 'email';
-
-				default:
-					return 'world';
-			}
 		}
 
 		/**

@@ -29,4 +29,11 @@ export type CallHistoryPage = {
 
 export type CallHistoryGateway = {
 	fetchPage: (query: CallHistoryQuery) => Promise<CallHistoryPage>;
+	// The largest limit the source takes without cutting it down. The number belongs to a foreign contract and
+	// stays the knowledge of the adapter, but not its secret: a window asked above it would come back shorter
+	// than the list it replaces, and the screen has to know that before it asks.
+	maxPageSize: number;
+	// Closes the requests on their way, whichever path they went by. Their promises never settle: whoever asked
+	// is leaving. Nothing on its way is nothing to do.
+	closePendingRequests: () => void;
 };

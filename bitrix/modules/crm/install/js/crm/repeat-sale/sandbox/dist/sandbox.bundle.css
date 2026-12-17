@@ -12,7 +12,7 @@
 .crm-repeat-sale__sandbox_container textarea {
 	resize: none;
 	border-radius: 10px;
-	border: 1px solid #ccc;
+	border: 1px solid var(--ui-color-raw-border-ccc, #ccc);
 }
 
 .crm-repeat-sale__sandbox_container .ui-form-content pre {
@@ -23,9 +23,9 @@
 }
 
 .crm-repeat-sale__sandbox_filled-markers {
-	border: 1px solid #ccc;
+	border: 1px solid var(--ui-color-raw-border-ccc, #ccc);
 	padding: 10px;
-	background: #ddd;
+	background: var(--ui-color-raw-bg-ddd, #ddd);
 	box-sizing: border-box;
 }
 
@@ -36,10 +36,10 @@
 
 .crm-repeat-sale__sandbox_suitable-item-wrapper {
 	padding: 10px;
-	border: 1px solid #ccc;
+	border: 1px solid var(--ui-color-raw-border-ccc, #ccc);
 	margin-top: 10px;
 	border-radius: 8px;
-	background: #ddd;
+	background: var(--ui-color-raw-bg-ddd, #ddd);
 	box-sizing: border-box;
 }
 
@@ -50,7 +50,7 @@
 }
 
 .crm-repeat-sale__sandbox_mode {
-	border: 1px solid #ccc;
+	border: 1px solid var(--ui-color-raw-border-ccc, #ccc);
 	padding: 10px;
 	border-radius: 8px;
 }

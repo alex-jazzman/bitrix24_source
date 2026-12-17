@@ -276,7 +276,7 @@ if($enableToolbar)
 	}
 
 	$toolbarButtons = array();
-	if ($entityType !== '')
+	if ($entityType !== '' && !empty($arResult['PERMS']['ADD']))
 	{
 		$addButton =array(
 			'TEXT' => GetMessage('CRM_INVOICE_LIST_ADD_SHORT'),

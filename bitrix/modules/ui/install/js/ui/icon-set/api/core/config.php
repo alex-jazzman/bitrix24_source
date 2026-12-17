@@ -6,6 +6,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 
 return [
 	'js' => 'dist/ui.icon-set.core.bundle.js',
+	'namespace' => 'BX.UI.IconSet',
 	'rel' => [
 		'main.core',
 		'ui.design-tokens.air',

@@ -25,32 +25,6 @@
 	white-space: nowrap;
 }
 
-.disk-breadcrumbs-tree-button {
-	position: absolute;
-	left: -9999px;
-	background: none;
-	border: none;
-	padding: 0;
-	margin: 0;
-	color: inherit;
-	font-family: inherit;
-	font-weight: inherit;
-	font-size: var(--ui-font-size-sm);
-	cursor: pointer;
-}
-
-.disk-breadcrumbs-tree-button:focus-visible {
-	left: var(--ui-space-inline-sm);
-	top: var(--ui-space-stack-2xs);
-	z-index: 1;
-	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
-	border-radius: var(--ui-border-radius-2xs);
-	background: var(--ui-color-bg-content-primary);
-	color: var(--ui-color-base-1);
-	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
-	outline-offset: var(--ui-focus-outline-offset);
-}
-
 .disk-breadcrumbs-item-title,
 .disk-breadcrumbs-item-title:hover {
 	display: inline-block;

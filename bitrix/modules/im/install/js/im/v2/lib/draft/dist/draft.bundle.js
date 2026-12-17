@@ -49,6 +49,16 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			const value = await this.db.drafts.get(key);
 			return value || defaultValue;
 		}
+		async update(key, mutator) {
+			await this.migrateFromLocalStorage();
+			await this.db.transaction('rw', this.db.drafts, async () => {
+				const current = await this.db.drafts.get(key);
+				const copy = main_core.Type.isPlainObject(current) ? {
+					...current
+				} : {};
+				await this.db.drafts.put(mutator(copy), key);
+			});
+		}
 	}
 
 	const WRITE_TO_STORAGE_TIMEOUT = 1000;
@@ -60,6 +70,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		static instance = null;
 		inited = false;
 		drafts = {};
+		#changedDialogIds = new Set();
+		#changeVersions = new Map();
+		#changeCounter = 0;
+		#editSessions = new Map();
+		#isSubscribedToRecentItems = false;
 		static getInstance() {
 			if (!DraftManager.instance) {
 				DraftManager.instance = new DraftManager();
@@ -79,22 +94,24 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				return;
 			}
 			this.#fillDraftsFromStorage(draftHistory);
+			this.#subscribeRecentItems();
 			im_v2_lib_logger.Logger.warn('DraftManager: initDrafts:', this.drafts);
 			this.#setRecentListDraftText();
 			this.inited = true;
 		}
 		setDraftText(dialogId, text) {
-			if (!this.#isValidDialogId(dialogId)) {
+			if (!this.#canWriteDraft(dialogId)) {
 				return;
 			}
 			if (!this.drafts[dialogId]) {
 				this.drafts[dialogId] = {};
 			}
-			this.drafts[dialogId].text = text.trim();
+			this.drafts[dialogId].text = text;
+			this.#markChanged(dialogId);
 			this.#refreshSaveTimeout();
 		}
 		setDraftPanel(dialogId, panelType, panelContext) {
-			if (!this.#isValidDialogId(dialogId)) {
+			if (!this.#canWriteDraft(dialogId) || panelType === im_v2_const.TextareaPanelType.edit) {
 				return;
 			}
 			const hasNothingToRemember = !this.drafts[dialogId] && panelType === im_v2_const.TextareaPanelType.none;
@@ -105,18 +122,86 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				this.drafts[dialogId] = {};
 			}
 			this.drafts[dialogId].panelType = panelType;
-			this.drafts[dialogId].panelContext = panelContext;
+			this.drafts[dialogId].panelContext = this.#copyPanelContext(panelContext);
+			this.#markChanged(dialogId);
 			this.#refreshSaveTimeout();
 		}
 		setDraftMentions(dialogId, mentions) {
-			if (!this.#isValidDialogId(dialogId)) {
+			if (!this.#canWriteDraft(dialogId)) {
 				return;
 			}
 			if (!this.drafts[dialogId]) {
 				this.drafts[dialogId] = {};
 			}
 			this.drafts[dialogId].mentions = mentions;
+			this.#markChanged(dialogId);
 			this.#refreshSaveTimeout();
+		}
+		startEditSession(dialogId) {
+			if (!this.#isValidDialogId(dialogId)) {
+				return;
+			}
+			if (!this.#editSessions.has(dialogId)) {
+				this.#editSessions.set(dialogId, null);
+			}
+		}
+		setEditSession(dialogId, session) {
+			if (!this.isInEditSession(dialogId)) {
+				return;
+			}
+			this.#editSessions.set(dialogId, {
+				...session,
+				mentions: {
+					...session.mentions
+				}
+			});
+		}
+		getEditSession(dialogId) {
+			const session = this.#editSessions.get(dialogId);
+			if (!session) {
+				return undefined;
+			}
+			return {
+				...session,
+				mentions: {
+					...session.mentions
+				}
+			};
+		}
+		finishEditSession(dialogId) {
+			this.#editSessions.delete(dialogId);
+			return this.peekDraft(dialogId);
+		}
+		isInEditSession(dialogId) {
+			return this.#editSessions.has(dialogId);
+		}
+		peekDraft(dialogId) {
+			const draft = this.drafts[dialogId];
+			if (!draft) {
+				return {};
+			}
+			const copy = {
+				...draft
+			};
+			if (main_core.Type.isPlainObject(draft.mentions)) {
+				copy.mentions = {
+					...draft.mentions
+				};
+			}
+			if (draft.panelContext) {
+				copy.panelContext = this.#copyPanelContext(draft.panelContext);
+			}
+			return copy;
+		}
+		getReplyMessageId(dialogId) {
+			if (this.isInEditSession(dialogId)) {
+				return undefined;
+			}
+			const draft = this.drafts[dialogId];
+			if (draft?.panelType !== im_v2_const.TextareaPanelType.reply) {
+				return undefined;
+			}
+			return draft.panelContext?.messageId;
 		}
 		async getDraft(dialogId) {
 			if (!this.#isValidDialogId(dialogId)) {
@@ -147,6 +232,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			if (!main_core.Type.isPlainObject(draftHistory)) {
 				return;
 			}
+			if (this.#hasUnsavedChanges(dialogId)) {
+				return;
+			}
 			const storedDraft = draftHistory[dialogId];
 			if (main_core.Type.isPlainObject(storedDraft)) {
 				this.drafts[dialogId] = storedDraft;
@@ -159,6 +247,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				return;
 			}
 			delete this.drafts[dialogId];
+			this.#markChanged(dialogId);
+			this.#saveImmediately();
 			this.#setRecentItemDraftText(dialogId, '');
 		}
 		async setRecentDraftText(dialogId) {
@@ -168,14 +258,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			const {
 				text = ''
 			} = await this.getDraft(dialogId);
-			this.#setRecentItemDraftText(dialogId, text);
+			this.#setRecentItemDraftText(dialogId, text.trim());
 		}
 		#fillDraftsFromStorage(draftHistory) {
 			if (!main_core.Type.isPlainObject(draftHistory)) {
 				return;
 			}
 			Object.entries(draftHistory).forEach(([dialogId, draft]) => {
-				if (!main_core.Type.isPlainObject(draft) || !this.#isValidDialogId(dialogId)) {
+				if (!main_core.Type.isPlainObject(draft) || !this.#isValidDialogId(dialogId) || this.#hasUnsavedChanges(dialogId)) {
 					return;
 				}
 				this.drafts[dialogId] = draft;
@@ -183,17 +273,45 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 		#setRecentListDraftText() {
 			Object.entries(this.drafts).forEach(([dialogId, draft]) => {
-				this.#setRecentItemDraftText(dialogId, draft.text ?? '');
+				this.#setRecentItemDraftText(dialogId, (draft.text ?? '').trim());
 			});
 		}
-		#setRecentItemDraftText(dialogId, text) {
+		#subscribeRecentItems() {
+			if (this.#isSubscribedToRecentItems) {
+				return;
+			}
+			this.#isSubscribedToRecentItems = true;
+
+			// DraftManager is a page singleton with no teardown point, so the subscription is never disposed.
+			im_v2_application_core.Core.getStore().subscribeAction({
+				after: action => {
+					if (action.type !== 'recent/set') {
+						return;
+					}
+					const items = main_core.Type.isArray(action.payload) ? action.payload : [action.payload];
+					items.forEach(item => {
+						const dialogId = String(item?.dialogId ?? item?.id ?? '');
+						const text = (this.drafts[dialogId]?.text ?? '').trim();
+						if (!text) {
+							return;
+						}
+						this.#setRecentItemDraftText(dialogId, text, {
+							addFakeItems: false
+						});
+					});
+				}
+			});
+		}
+		#setRecentItemDraftText(dialogId, text, {
+			addFakeItems
+		} = {}) {
 			if (!this.#canSetRecentItemDraftText(dialogId)) {
 				return;
 			}
 			void im_v2_application_core.Core.getStore().dispatch('recent/setDraft', {
 				dialogId,
 				text,
-				addFakeItems: this.#canUseFakeItems(dialogId)
+				addFakeItems: addFakeItems ?? this.#canUseFakeItems(dialogId)
 			});
 		}
 		#onLayoutChange(event) {
@@ -208,42 +326,92 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				const {
 					text = ''
 				} = await this.getDraft(dialogId);
-				this.#setRecentItemDraftText(dialogId, text);
+				this.#setRecentItemDraftText(dialogId, text.trim());
 			}, SHOW_DRAFT_IN_RECENT_TIMEOUT);
 		}
 		#refreshSaveTimeout() {
 			clearTimeout(this.writeToStorageTimeout);
 			this.writeToStorageTimeout = setTimeout(() => {
 				this.writeToStorageTimeout = null;
-				this.#saveToIndexedDb();
+				void this.#saveToIndexedDb();
 			}, WRITE_TO_STORAGE_TIMEOUT);
 		}
 		#forceSavePendingChanges() {
 			if (!this.writeToStorageTimeout) {
 				return;
 			}
+			this.#saveImmediately();
+		}
+		#saveImmediately() {
 			clearTimeout(this.writeToStorageTimeout);
 			this.writeToStorageTimeout = null;
-			this.#saveToIndexedDb();
+			void this.#saveToIndexedDb();
 		}
-		#saveToIndexedDb() {
-			IndexedDbManager.getInstance().set(STORAGE_KEY, this.#prepareDrafts());
-		}
-		#prepareDrafts() {
-			const result = {};
-			Object.entries(this.drafts).forEach(([dialogId, draft]) => {
-				if (!draft.text && !draft.panelType) {
+		async #saveToIndexedDb() {
+			if (this.#changedDialogIds.size === 0) {
+				return;
+			}
+			const writtenVersions = new Map([...this.#changedDialogIds].map(dialogId => [dialogId, this.#changeVersions.get(dialogId)]));
+			try {
+				await IndexedDbManager.getInstance().update(STORAGE_KEY, storedDrafts => {
+					const result = {
+						...storedDrafts
+					};
+					writtenVersions.forEach((_, dialogId) => {
+						const draft = this.#prepareDraft(dialogId);
+						if (draft) {
+							result[dialogId] = draft;
+						} else {
+							delete result[dialogId];
+						}
+					});
+					return result;
+				});
+			} catch (error) {
+				console.error('DraftManager: error saving drafts', error);
+				return;
+			}
+			writtenVersions.forEach((version, dialogId) => {
+				if (this.#changeVersions.get(dialogId) !== version) {
 					return;
 				}
-				if (draft.panelType === im_v2_const.TextareaPanelType.edit) {
-					return;
-				}
-				result[dialogId] = {
-					text: draft.text,
-					mentions: draft.mentions
-				};
+				this.#changedDialogIds.delete(dialogId);
+				this.#changeVersions.delete(dialogId);
 			});
-			return result;
+		}
+		#prepareDraft(dialogId) {
+			const draft = this.drafts[dialogId];
+			const text = (draft?.text ?? '').trim();
+			if (!text) {
+				return null;
+			}
+			return {
+				text,
+				mentions: draft.mentions
+			};
+		}
+		#markChanged(dialogId) {
+			this.#changeCounter++;
+			this.#changedDialogIds.add(dialogId);
+			this.#changeVersions.set(dialogId, this.#changeCounter);
+		}
+		#hasUnsavedChanges(dialogId) {
+			return this.#changedDialogIds.has(dialogId);
+		}
+		#canWriteDraft(dialogId) {
+			return this.#isValidDialogId(dialogId) && !this.isInEditSession(dialogId);
+		}
+		#copyPanelContext(panelContext) {
+			if (!main_core.Type.isPlainObject(panelContext)) {
+				return panelContext;
+			}
+			const copy = {
+				...panelContext
+			};
+			if (main_core.Type.isArray(panelContext.messagesIds)) {
+				copy.messagesIds = [...panelContext.messagesIds];
+			}
+			return copy;
 		}
 		#canSetRecentItemDraftText(dialogId) {
 			const chat = this.#getChat(dialogId);

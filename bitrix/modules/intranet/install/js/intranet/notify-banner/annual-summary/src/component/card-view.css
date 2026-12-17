@@ -1,0 +1,452 @@
+@font-face {
+	font-family: 'TT Travels Text';
+	src: url('../assets/fonts/tt-travels-text-extrabold.ttf') format('truetype');
+	font-weight: 800;
+	font-style: normal;
+	font-display: swap;
+}
+
+.intranet-annual-summary-v1 {
+	--annual-summary-ink: #12112f;
+	--annual-summary-ink-muted: rgb(18 17 47 / 60%);
+	--annual-summary-lime: #ccf31e;
+	color: var(--annual-summary-ink);
+	font-family: Montserrat, sans-serif;
+	-webkit-font-smoothing: auto;
+}
+
+.intranet-annual-summary-v1.intranet-annual-summary-v1__frame {
+	position: relative;
+	width: 390px;
+	height: 844px;
+	flex: 0 0 auto;
+	overflow: hidden;
+	border-radius: 26px;
+	background: var(--annual-summary-ink);
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__card {
+	box-sizing: border-box;
+	position: absolute;
+	top: 106px;
+	left: 30px;
+	display: flex;
+	flex-direction: column;
+	gap: 18px;
+	width: 330px;
+	height: 604px;
+	padding: 20px;
+	border-radius: 24px;
+	background: #fff;
+	box-shadow: 0 4px 24px rgb(18 17 47 / 24%);
+	transform: rotate(-1.5deg);
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__media {
+	position: relative;
+	flex: 1 1 0;
+	min-height: 0;
+	overflow: hidden;
+	border-radius: 16px;
+	background: #f0f1f5;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__media img,
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__media video {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__media::after {
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	height: 78px;
+	background: linear-gradient(180deg, transparent 0%, rgb(18 17 47 / 25%) 94%);
+	pointer-events: none;
+	content: '';
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__body {
+	display: flex;
+	flex: 0 0 auto;
+	flex-direction: column;
+	gap: 20px;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__text {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__header {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__title {
+	margin: 0;
+	color: inherit;
+	font-family: 'TT Travels Text', sans-serif;
+	font-size: 27px;
+	font-weight: 800;
+	line-height: 27px;
+	letter-spacing: -0.54px;
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__description {
+	margin: 0;
+	font-size: 16px;
+	font-weight: 500;
+	line-height: 22.4px;
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__actions {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__button {
+	box-sizing: border-box;
+	display: flex;
+	flex: 1 1 0;
+	align-items: center;
+	justify-content: center;
+	min-width: 0;
+	height: 52px;
+	padding: 0 19.9px;
+	border: 0;
+	border-radius: 25.7px;
+	background: var(--annual-summary-lime);
+	color: var(--annual-summary-ink);
+	font: 700 19.9px/24.25px Montserrat, sans-serif;
+	letter-spacing: -0.083px;
+	cursor: pointer;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__download {
+	flex: 0 0 52px;
+	width: 52px;
+	padding: 0;
+	border: 2px solid rgb(18 17 47 / 20%);
+	border-radius: 50%;
+	background: transparent;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__button:focus-visible {
+	outline: 3px solid #143aff;
+	outline-offset: 3px;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__background {
+	position: absolute;
+	top: 0;
+	left: -69px;
+	width: 531px;
+	height: 863px;
+	background: #252448;
+	filter: blur(24px);
+	pointer-events: none;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__background img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__shade {
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(180deg, transparent 0%, rgb(18 17 47 / 25%) 94%);
+	pointer-events: none;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__label {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 32px;
+	font-size: 16px;
+	font-weight: 600;
+	line-height: 16px;
+	overflow-wrap: anywhere;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__label-value {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	column-gap: 8px;
+	row-gap: 4px;
+	min-width: 0;
+	color: var(--annual-summary-ink);
+	font-size: var(--ui-font-size-xl);
+	font-weight: var(--ui-font-weight-medium);
+	line-height: 20px;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__label-number {
+	flex: 0 0 auto;
+	padding: 6px 10px;
+	border-radius: 10px;
+	background: #2fec6f;
+	font-size: 20px;
+	font-weight: var(--ui-font-weight-bold);
+	line-height: 20px;
+	white-space: nowrap;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__label-text {
+	min-width: 0;
+	max-width: 100%;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__label-icon {
+	width: 25px;
+	height: 25px;
+	flex: 0 0 25px;
+	border-radius: 7px;
+	object-fit: contain;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__card--welcome {
+	top: 114px;
+	height: 700px;
+	padding: 30px 20px 20px;
+	transform: none;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__welcome-head {
+	position: relative;
+	flex: 0 0 136px;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__cover-tile {
+	position: absolute;
+	top: 0;
+	right: 0;
+	width: 56px;
+	height: 56px;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__welcome-head .intranet-annual-summary-v1__title {
+	position: absolute;
+	top: 40px;
+	font-size: 48px;
+	line-height: 48px;
+	letter-spacing: -0.96px;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__card--welcome .intranet-annual-summary-v1__body {
+	flex: 1 1 0;
+	min-height: 0;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__card--welcome .intranet-annual-summary-v1__description,
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__card--welcome .intranet-annual-summary-v1__button {
+	flex: 0 0 auto;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__welcome-note {
+	flex: 0 0 auto;
+	margin: -10px 0 0;
+	color: var(--annual-summary-ink-muted);
+	font-size: var(--ui-font-size-xs);
+	font-weight: var(--ui-font-weight-medium);
+	line-height: 16px;
+	white-space: pre-line;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__card--welcome .intranet-annual-summary-v1__media {
+	min-height: 120px;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__avatar-name {
+	font-size: 32px;
+	line-height: 35px;
+	letter-spacing: -0.64px;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__card--gift {
+	top: 114px;
+	gap: 16px;
+	height: 601px;
+	padding: 30px 20px 20px;
+	transform: none;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__card--gift > .intranet-annual-summary-v1__text {
+	gap: 8px;
+}
+
+.intranet-annual-summary-v1[data-avatar-kind="placeholder"] .intranet-annual-summary-v1__card {
+	transform: rotate(1.5deg);
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__gift-label {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 24px;
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 13px;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__gift-icon,
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__season-icon {
+	width: 24px;
+	height: 24px;
+	flex: 0 0 24px;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__offer {
+	display: flex;
+	flex: 0 0 auto;
+	flex-direction: column;
+	gap: 18px;
+	padding: 30px 20px;
+	border-radius: 24px;
+	background: radial-gradient(ellipse 216% 121% at 50% 141%, #a5e4ff 0%, #08a6ff 61%, #143aff 100%);
+	color: #fff;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__offer .intranet-annual-summary-v1__button {
+	flex: 0 0 52px;
+	cursor: pointer;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__footer {
+	position: absolute;
+	top: 739px;
+	left: 30px;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	width: 330px;
+	height: 75px;
+	color: #fff;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__brand {
+	display: inline-flex;
+	align-items: center;
+	width: 168px;
+	height: 75px;
+	font-size: 26px;
+	font-weight: 600;
+	letter-spacing: -1px;
+	white-space: nowrap;
+	object-fit: contain;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__welcome-head > .intranet-annual-summary-v1__brand {
+	width: 172px;
+	height: 31px;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__season {
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 40px;
+	padding: 8px;
+	border-radius: 12px;
+	background: rgb(255 255 255 / 20%);
+	font: 800 20px/24px 'TT Travels Text', sans-serif;
+	backdrop-filter: blur(12px);
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__download-icon {
+	position: relative;
+	width: 24px;
+	height: 24px;
+	border-bottom: 2px solid currentColor;
+	opacity: 0.8;
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__download-icon::before {
+	position: absolute;
+	top: 0;
+	left: 11px;
+	height: 17px;
+	border-left: 2px solid currentColor;
+	content: '';
+}
+
+.intranet-annual-summary-v1 .intranet-annual-summary-v1__download-icon::after {
+	position: absolute;
+	top: 7px;
+	left: 6px;
+	width: 10px;
+	height: 10px;
+	border-right: 2px solid currentColor;
+	border-bottom: 2px solid currentColor;
+	transform: rotate(45deg);
+	content: '';
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.intranet-annual-summary-v1 *,
+	.intranet-annual-summary-v1 *::before,
+	.intranet-annual-summary-v1 *::after {
+		animation: none !important;
+		transition: none !important;
+	}
+}
+
+.intranet-annual-summary-v1 [data-parallax="true"] img,
+.intranet-annual-summary-v1 [data-parallax="true"] video {
+	top: calc((100% - var(--annual-summary-art-height)) / 2);
+	left: -2%;
+	width: 104%;
+	height: var(--annual-summary-art-height);
+	animation: intranet-annual-summary-art-float 16s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+@keyframes intranet-annual-summary-art-float {
+	0%, 100% {
+		transform: translate3d(
+			0, calc(var(--annual-summary-art-travel) * -1 + var(--annual-summary-art-lean, 0px)), 0
+		) rotate(-1deg);
+	}
+	50% {
+		transform: translate3d(
+			0, calc(var(--annual-summary-art-travel) + var(--annual-summary-art-lean, 0px)), 0
+		) rotate(1deg);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.intranet-annual-summary-v1 [data-parallax="true"] img,
+	.intranet-annual-summary-v1 [data-parallax="true"] video {
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		animation: none;
+		transform: none;
+	}
+}
+
+.intranet-annual-summary-v1 [data-testid="intranet-annual-summary-share"] {
+	position: relative;
+}
+
+.intranet-annual-summary-v1 [data-testid="intranet-annual-summary-share"][aria-busy="true"] {
+	color: transparent;
+}

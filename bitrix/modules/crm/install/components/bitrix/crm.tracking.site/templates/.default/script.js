@@ -9,6 +9,22 @@
 	}
 
 	/**
+	 * The raw value is checked: an empty or relative one resolves against the portal page.
+	 */
+	function isHttpAddress(url)
+	{
+		if (!BX.Type.isString(url) || !/^https?:\/\//i.test(url))
+		{
+			return false;
+		}
+
+		var a = document.createElement('a');
+		a.href = url;
+
+		return (a.protocol === 'http:' || a.protocol === 'https:') && a.hostname !== '';
+	}
+
+	/**
 	 * Site checking.
 	 *
 	 */
@@ -45,6 +61,11 @@
 	};
 	Checking.prototype.edit = function (url)
 	{
+		if (!isHttpAddress(url))
+		{
+			return;
+		}
+
 		if (this.editingWindow)
 		{
 			this.editingWindow.close();
@@ -74,6 +95,15 @@
 		if (this.running)
 		{
 			this.end();
+		}
+
+		if (!isHttpAddress(options.url))
+		{
+			this.log('Not an http(s) address: ' + options.url);
+			var refusal = new BX.Promise();
+			refusal.reject();
+
+			return refusal;
 		}
 
 		var a = document.createElement('a');
@@ -323,13 +353,16 @@
 
 		BX('IS_INSTALLED').value = 'Y';
 
-		var a = document.createElement('a');
-		a.href = this.siteDomain.value;
-		var address = a.protocol + '//' + a.hostname;
-		var input = BX('SITE_NAME');
-		input.textContent = address;
-		input.href = address;
-		input.target = '_blank';
+		if (isHttpAddress(this.siteDomain.value))
+		{
+			var a = document.createElement('a');
+			a.href = this.siteDomain.value;
+			var address = a.protocol + '//' + a.hostname;
+			var input = BX('SITE_NAME');
+			input.textContent = address;
+			input.href = address;
+			input.target = '_blank';
+		}
 
 		this.showStatus(true);
 	};

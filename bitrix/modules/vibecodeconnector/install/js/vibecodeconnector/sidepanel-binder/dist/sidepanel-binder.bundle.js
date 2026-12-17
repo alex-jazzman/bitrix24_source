@@ -140,6 +140,75 @@ this.BX = this.BX || {};
 		}];
 	}
 
+	let aiLimits;
+	function openAiLimits(event, link, scope) {
+		if (event.defaultPrevented || event.shiftKey || event.altKey || link.anchor?.closest('[data-slider-ignore-autobinding]')) {
+			return false;
+		}
+		event.preventDefault();
+		void main_core.Runtime.loadExtension('vibecodeconnector.ai-limits').then(extension => {
+			const api = extension;
+			aiLimits ??= new api.AiLimits({
+				personalUrl: '/?AI_LIMITS_POPUP=Y',
+				companyUrl: '/ai-limits/company/',
+				source: 'link'
+			});
+			if (scope === 'personal') {
+				aiLimits.openPersonalPopup();
+			} else {
+				aiLimits.openCompany();
+			}
+		});
+		return true;
+	}
+	function isLocalNavigation(link) {
+		return !link.anchor?.hasAttribute('download') && new URL(link.url, link.anchor?.ownerDocument.baseURI ?? window.location.href).origin === window.location.origin;
+	}
+	function createAiLimitsRules() {
+		const settings = main_core.Extension.getSettings(SELF_EXTENSION);
+		const rules = [];
+		if (settings.get('personalAiLimitsEnabled', false) === true) {
+			rules.push({
+				condition: [/^[^#]*[?&]AI_LIMITS_POPUP=Y(?:[&#]|$)/],
+				validate: link => isLocalNavigation(link) && new URL(link.url, window.location.href).searchParams.get('AI_LIMITS_POPUP') === 'Y',
+				handler: (event, link) => openAiLimits(event, link, 'personal')
+			});
+		}
+		if (settings.get('companyAiLimitsEnabled', false) === true) {
+			rules.push({
+				condition: [/^(?:https?:\/\/[^/]+)?\/ai-limits\/company\/(?:[?#]|$)/],
+				validate: link => {
+					const target = link.target ?? link.anchor?.ownerDocument.querySelector('base[target]')?.getAttribute('target');
+					return (!target || target.toLowerCase() === '_self') && isLocalNavigation(link);
+				},
+				handler: (event, link) => openAiLimits(event, link, 'company')
+			});
+		}
+		return rules;
+	}
+
+	function openCoworkAdmin(event, link) {
+		if (event.defaultPrevented || event.shiftKey || event.altKey || link.anchor?.closest('[data-slider-ignore-autobinding]')) {
+			return false;
+		}
+		event.preventDefault();
+		main_core.Runtime.loadExtension('vibecodeconnector.cowork-admin').then(extension => {
+			extension.openCoworkAdmin();
+		});
+		return true;
+	}
+	function createCoworkAdminRules() {
+		const settings = main_core.Extension.getSettings(SELF_EXTENSION);
+		if (settings.get('coworkAdminLinkEnabled', false) !== true) {
+			return [];
+		}
+		return [{
+			condition: [/^[^#]*[?&]COWORK_ADMIN=Y(?:[&#]|$)/],
+			validate: link => isLocalNavigation(link) && new URL(link.url, window.location.href).searchParams.get('COWORK_ADMIN') === 'Y',
+			handler: openCoworkAdmin
+		}];
+	}
+
 	const ANCHORS_BOUND_FLAG = 'vibecodeconnectorAppPageAnchorsBound';
 	function bindAppPageAnchors() {
 		if (main_core.Page.getRootWindow() !== window) {
@@ -157,7 +226,7 @@ this.BX = this.BX || {};
 		const bindingWindow = rootWindow;
 		bindingWindow[ANCHORS_BOUND_FLAG] = true;
 		sliderManager.bindAnchors({
-			rules: [createAppPageRule(), ...createBlackholeLinkRules()]
+			rules: [...createAiLimitsRules(), ...createCoworkAdminRules(), createAppPageRule(), ...createBlackholeLinkRules()]
 		});
 		return true;
 	}

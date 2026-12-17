@@ -21,3 +21,5 @@ $MESS['INTRANET_LICENSE_WIDGET_VIBE_BALANCE_GO'] = 'Перейти';
 $MESS['INTRANET_LICENSE_WIDGET_VIBE_BALANCE_UPDATED_AT'] = 'Последнее обновление: #DATE#';
 $MESS['INTRANET_LICENSE_WIDGET_CONSULTATION'] = 'Заказать консультацию';
 $MESS['INTRANET_LICENSE_WIDGET_VIBE_BALANCE_HELP_ARIA'] = 'Что это такое';
+$MESS['INTRANET_VIBE_BALANCE_REFRESH_ARIA'] = 'Обновить баланс';
+$MESS['INTRANET_VIBE_BALANCE_REFRESH_ERROR'] = 'Не удалось обновить баланс. Попробуйте ещё раз';

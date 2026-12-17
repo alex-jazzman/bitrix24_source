@@ -1,10 +1,13 @@
-import { Dom, Loc, Runtime, Event, ajax as Ajax } from 'main.core';
+import { Dom, Loc, Runtime, Event, Tag, ajax as Ajax } from 'main.core';
 import { BaseEvent, EventEmitter } from 'main.core.events';
 import { Button, ButtonManager, AirButtonStyle, ButtonSize, ButtonCounterStyle, ButtonIcon } from 'ui.buttons';
 import { CounterItem, CounterPanel } from 'ui.counterpanel';
 import { Filter } from './counters-helper';
 import { Controller as Viewed } from 'tasks.viewed';
 import { sendData } from 'ui.analytics';
+import { hasUnresolvedValues, resolvePullValues } from './pull-payload';
+import { Dialog } from 'ui.system.dialog';
+import { FocusTrap } from 'ui.a11y';
 
 export class Counters extends CounterPanel
 {
@@ -12,6 +15,9 @@ export class Counters extends CounterPanel
 	static COLOR_GRAY = 'GRAY';
 	static COLOR_THEME = 'THEME';
 	static COLOR_SUCCESS = 'SUCCESS';
+
+	#readAllDialog = null;
+	#isReadingAll = false;
 
 	static get counterTypes()
 	{
@@ -108,13 +114,19 @@ export class Counters extends CounterPanel
 		};
 	}
 
-	static updateTimeout = false;
-	static needUpdate = false;
-
 	static timeoutTTL = 5000;
 	#filterId: string;
+	#isUpdateThrottled: boolean = false;
+	#needUpdate: boolean = false;
+	#lastRequestId: number = 0;
+	#appliedRequestId: number = 0;
 	#pendingCounterSync: boolean = false;
 	#pendingCounterSyncTimeout: ?number = null;
+	#pushRevision: number = 0;
+	#awaitingRoleResponse: boolean = false;
+	#deferredPayload: ?{ data: Object, lastRequestId: number } = null;
+	#isRoleRequestFailed: boolean = false;
+	#isStale: boolean = false;
 
 	constructor(options)
 	{
@@ -176,7 +188,20 @@ export class Counters extends CounterPanel
 			callback: data => this.processImPullEvent(data),
 		});
 
+		Event.bind(document, 'visibilitychange', () => this.#onVisibilityChange());
+
 		this.extendWatch();
+	}
+
+	#onVisibilityChange(): void
+	{
+		if (document.hidden || !this.#isStale)
+		{
+			return;
+		}
+
+		this.#isStale = false;
+		this.updateCountersData();
 	}
 
 	extendWatch()
@@ -258,29 +283,124 @@ export class Counters extends CounterPanel
 	{
 		const item = event.getData().item;
 
-		if (item.getId() === Counters.READ_ALL_ID)
+		if (
+			item.getId() !== Counters.READ_ALL_ID
+			|| item.isLocked()
+			|| this.#readAllDialog
+			|| this.#isReadingAll
+		)
 		{
-			if (
-				this.isUserTaskList()
-				|| (this.isProjectsTaskList() && this.role !== 'view_all')
-			)
-			{
-				this.readAllByRole();
-			}
-			else if (
-				this.myCounters.scrum_total_comments
-				|| this.otherCounters.scrum_foreign_comments
-			)
-			{
-				this.readAllForScrum();
-			}
-			else
-			{
-				this.readAllForProjects();
-			}
-
-			item.lock();
+			return;
 		}
+
+		const confirmButton = new Button({
+			text: Loc.getMessage('TASKS_COUNTER_READ_ALL'),
+			style: AirButtonStyle.FILLED,
+			size: ButtonSize.LARGE,
+			useAirDesign: true,
+			onclick: () => {
+				if (this.#isReadingAll)
+				{
+					return;
+				}
+
+				this.#isReadingAll = true;
+				dialog.hide();
+				item.lock();
+
+				let reading = null;
+				try
+				{
+					if (
+						this.isUserTaskList()
+						|| (this.isProjectsTaskList() && this.role !== 'view_all')
+					)
+					{
+						reading = this.readAllByRole();
+					}
+					else if (
+						this.myCounters.scrum_total_comments
+						|| this.otherCounters.scrum_foreign_comments
+					)
+					{
+						reading = this.readAllForScrum();
+					}
+					else
+					{
+						reading = this.readAllForProjects();
+					}
+				}
+				catch (error)
+				{
+					this.#isReadingAll = false;
+					item.unLock();
+
+					throw error;
+				}
+
+				const releaseReading = () => {
+					this.#isReadingAll = false;
+				};
+				reading.then(releaseReading).catch(releaseReading);
+
+			},
+		});
+		let focusTrap = null;
+		const content = Tag.render`<div>${Loc.getMessage('TASKS_COUNTER_READ_ALL_CONFIRM_MESSAGE')}</div>`;
+		const dialog = new Dialog({
+			title: Loc.getMessage('TASKS_COUNTER_READ_ALL_CONFIRM_TITLE'),
+			content,
+			centerButtons: [
+				confirmButton,
+				new Button({
+					text: Loc.getMessage('UI_BUTTONS_CANCEL_BTN_TEXT'),
+					style: AirButtonStyle.PLAIN,
+					size: ButtonSize.LARGE,
+					useAirDesign: true,
+					onclick: () => dialog.hide(),
+				}),
+			],
+			hasOverlay: true,
+			closeByEsc: true,
+			closeByClickOutside: true,
+			events: {
+				onAfterShow: () => {
+				const dialogNode = content.closest('.ui-system-dialog');
+				Dom.attr(dialogNode, {
+					role: 'dialog',
+					'aria-modal': 'true',
+					'aria-label': Loc.getMessage('TASKS_COUNTER_READ_ALL_CONFIRM_ARIA_TITLE'),
+				});
+				Dom.attr(
+					dialogNode.querySelector('.ui-system-dialog__header-close-btn'),
+					'aria-label',
+					Loc.getMessage('UI_BUTTONS_CLOSE_BTN_TEXT'),
+				);
+				focusTrap = new FocusTrap(dialogNode, {
+					initialFocus: () => confirmButton.getContainer(),
+					restoreFocus: () => item.getContainer(),
+				});
+				focusTrap.activate();
+			},
+				onHide: () => {
+				if (this.#readAllDialog !== dialog)
+				{
+					focusTrap?.setRestoreFocus(false);
+				}
+				focusTrap?.destroy();
+				if (this.#readAllDialog === dialog)
+				{
+					this.#readAllDialog = null;
+					if (!focusTrap)
+					{
+						item.getContainer().focus();
+					}
+				}
+				},
+			},
+		});
+		this.#readAllDialog = dialog;
+		dialog.show();
 	}
 
 	#isBigScreen(): Boolean
@@ -416,6 +536,8 @@ export class Counters extends CounterPanel
 		{
 			this.getItems().forEach((item) => item.deactivate(false));
 			this.updateRole();
+			this.#awaitingRoleResponse = true;
+			this.#isRoleRequestFailed = false;
 			this.updateCountersData();
 		}
 		else
@@ -436,14 +558,30 @@ export class Counters extends CounterPanel
 
 	updateCountersData()
 	{
-		if (Counters.updateTimeout)
+		if (document.hidden)
 		{
-			Counters.needUpdate = true;
+			this.#isStale = true;
+
 			return;
 		}
 
-		Counters.updateTimeout = true;
-		Counters.needUpdate = false;
+		if (this.#isUpdateThrottled)
+		{
+			this.#needUpdate = true;
+
+			return;
+		}
+
+		this.#isUpdateThrottled = true;
+		this.#needUpdate = false;
+
+		this.#lastRequestId++;
+		const request = {
+			id: this.#lastRequestId,
+			role: this.role,
+			revision: this.#pushRevision,
+			isRoleRequest: this.#awaitingRoleResponse,
+		};
 
 		Ajax.runComponentAction('bitrix:tasks.interface.counters', 'getCounters', {
 			mode: 'class',
@@ -453,18 +591,94 @@ export class Counters extends CounterPanel
 				counters: this.initialCounterTypes,
 			},
 			signedParameters: this.signedParameters,
-		}).then(
-			(response) => this.rerender(response.data),
-			(response) => console.log(response),
-		);
+		})
+			.then((response) => {
+				if (!this.#isResponseActual(request))
+				{
+					return;
+				}
+
+				// Once a response of the role is applied, later ones of the same role are checked against pushes.
+				if (request.isRoleRequest && this.#awaitingRoleResponse)
+				{
+					this.#applyRoleResponse(response.data, request.id);
+				}
+				else
+				{
+					this.#applyCountersResponse(response.data, request);
+				}
+			})
+			.catch((error) => {
+				// The pull sources still belong to the previous role: ask for the role again on a push.
+				if (request.isRoleRequest && this.#awaitingRoleResponse && this.#isResponseActual(request))
+				{
+					if (this.#deferredPayload)
+					{
+						this.updateCountersData();
+					}
+					else
+					{
+						this.#isRoleRequestFailed = true;
+					}
+				}
+
+				console.error(error);
+			});
 
 		setTimeout(() => {
-			Counters.updateTimeout = false;
-			if (Counters.needUpdate)
+			this.#isUpdateThrottled = false;
+			if (this.#needUpdate)
 			{
 				this.updateCountersData();
 			}
 		}, Counters.timeoutTTL);
+	}
+
+	// A response is outdated once the role has changed or a later request has already been applied.
+	#isResponseActual(request: { id: number, role: string }): boolean
+	{
+		return request.role === this.role && request.id > this.#appliedRequestId;
+	}
+
+	#applyRoleResponse(counters, requestId: number): void
+	{
+		this.#appliedRequestId = requestId;
+		this.#awaitingRoleResponse = false;
+		this.#isRoleRequestFailed = false;
+		this.rerender(counters);
+
+		const deferred = this.#deferredPayload;
+		this.#deferredPayload = null;
+		// A push that came after the request was sent may be newer than the values the response has read.
+		if (deferred && deferred.lastRequestId >= requestId)
+		{
+			this.#applyUserCounterPayload(deferred.data);
+		}
+	}
+
+	#applyCountersResponse(counters, request: { id: number, revision: number }): void
+	{
+		if (this.#awaitingRoleResponse)
+		{
+			return;
+		}
+
+		this.#appliedRequestId = request.id;
+
+		if (request.revision === this.#pushRevision)
+		{
+			this.rerender(counters);
+
+			return;
+		}
+
+		this.counters = Object.fromEntries(
+			Object.entries(this.counters).map(([code, counter]) => {
+				const hasPullSource = Object.hasOwn(counters[code] ?? {}, 'PULL_SOURCE');
+
+				return [code, hasPullSource ? { ...counter, PULL_SOURCE: counters[code].PULL_SOURCE } : counter];
+			}),
+		);
 	}
 
 	isRoleChanged()
@@ -514,42 +728,93 @@ export class Counters extends CounterPanel
 
 	onUserCounter(data)
 	{
-		const has = Object.prototype.hasOwnProperty;
 		const matchesUser = this.userId === Number(data.userId);
-		const matchesGroup = has.call(data, this.groupId);
+		const matchesGroup = Object.hasOwn(data, this.groupId);
 
 		if (this.#pendingCounterSync && matchesUser && matchesGroup)
 		{
 			this.#pendingCounterSync = false;
 			clearTimeout(this.#pendingCounterSyncTimeout);
 			this.#pendingCounterSyncTimeout = null;
+			const isRequested = this.isMyTaskList() && this.#applyUserCounterPayload(data);
+			if (!isRequested)
+			{
+				this.updateCountersData();
+			}
+
+			return;
+		}
+
+		if (!this.isMyTaskList())
+		{
 			this.updateCountersData();
 
 			return;
 		}
 
-		if (
-			!this.isUserTaskList()
-			|| !this.isMyTaskList()
-			|| !matchesGroup
-			|| !matchesUser
-		)
+		if (matchesUser)
 		{
-			// most likely project counters were updated, but due to 'isSonetEnable' flag only user counters are comming
+			this.#applyUserCounterPayload(data);
+		}
+	}
+
+	/**
+	 * @returns {boolean} whether a reconciling request was made
+	 */
+	#applyUserCounterPayload(data): boolean
+	{
+		if (this.#awaitingRoleResponse)
+		{
+			// The pull sources of the new role are unknown until the response: keep the latest push for it.
+			this.#deferredPayload = { data, lastRequestId: this.#lastRequestId };
+			if (!this.#isRoleRequestFailed)
+			{
+				return false;
+			}
+
+			this.#isRoleRequestFailed = false;
 			this.updateCountersData();
 
-			return;
+			return true;
 		}
 
-		if (data.isSonetEnabled !== undefined && data.isSonetEnabled === false)
+		const values = resolvePullValues(this.counters, data);
+		// A truncated snapshot omits zeroed blocks, so a missing value may be stale rather than unchanged.
+		// A pending read-all sync reconciles it anyway.
+		const shouldReconcile = (
+			!this.#pendingCounterSync
+			&& data.countersComplete !== true
+			&& hasUnresolvedValues(this.counters, values)
+		);
+
+		if (Object.keys(values).length > 0)
+		{
+			const merged = Object.fromEntries(
+				Object.entries(this.counters).map(([code, counter]) => {
+					return [code, Object.hasOwn(values, code) ? { ...counter, VALUE: values[code] } : counter];
+				}),
+			);
+
+			this.rerender(merged);
+			this.#pushRevision++;
+		}
+
+		if (shouldReconcile)
 		{
 			this.updateCountersData();
 		}
+
+		return shouldReconcile;
 	}
 
 	onProjectCounter(data)
 	{
-		if (this.isUserTaskList())
+		if (this.isUserTaskList() || data.USER_COUNTER_SENT === true)
+		{
+			return;
+		}
+
+		if (this.isProjectsTaskList() && Number(data.GROUP_ID) !== Number(this.groupId))
 		{
 			return;
 		}
@@ -723,6 +988,8 @@ export class Counters extends CounterPanel
 		}
 
 		reading.catch(() => this.updateCountersData());
+
+		return reading;
 	}
 
 	readAllForProjects()
@@ -736,7 +1003,7 @@ export class Counters extends CounterPanel
 			}
 		});
 
-		(new Viewed()).projectComments({
+		return (new Viewed()).projectComments({
 			groupId: this.groupId,
 		});
 	}
@@ -752,7 +1019,7 @@ export class Counters extends CounterPanel
 			}
 		});
 
-		(new Viewed()).scrumComments({
+		return (new Viewed()).scrumComments({
 			groupId: this.groupId,
 		});
 	}
@@ -779,6 +1046,11 @@ export class Counters extends CounterPanel
 			}
 
 			const item = this.getItemById(code);
+			if (!item)
+			{
+				return;
+			}
+
 			if (item.hasParentId())
 			{
 				parentId = item.parentId;
@@ -810,7 +1082,6 @@ export class Counters extends CounterPanel
 	render(): void
 	{
 		super.init();
-
 		this.renderChatButton();
 	}
 
@@ -910,16 +1181,20 @@ export class Counters extends CounterPanel
 
 		this.restoreVisibleChatButton();
 
-		if (this.chatButton.getRightCounter())
+		if (value <= 0)
+		{
+			this.chatButton.setRightCounter(null);
+		}
+		else if (this.chatButton.getRightCounter())
 		{
 			this.chatButton.getRightCounter().setValue(value);
-			this.chatButton.getRightCounter().setColor(this.getChatButtonCounterColor(value));
+			this.chatButton.getRightCounter().setStyle(ButtonCounterStyle.FILLED_ALERT);
 		}
 		else
 		{
 			this.chatButton.setRightCounter({
 				value,
-				color: this.getChatButtonCounterColor(value),
+				style: ButtonCounterStyle.FILLED_ALERT,
 			});
 		}
 
@@ -928,11 +1203,15 @@ export class Counters extends CounterPanel
 
 	restoreVisibleChatButton(): void
 	{
+		const container = document.getElementById('tasks-chat-button');
+		const visibleButton = container?.querySelector('[data-testid="tasks-counters-chat-button"]');
+		const button = this.chatButton.getContainer();
 		const rightCounter = this.chatButton.getRightCounter();
 
-		if (rightCounter && !this.chatButton.getContainer().contains(rightCounter.render()))
+		if (visibleButton && (visibleButton !== button || (rightCounter && !button.contains(rightCounter.render()))))
 		{
-			this.chatButton = ButtonManager.createFromNode(this.chatButton.getContainer());
+			this.chatButton = ButtonManager.createFromNode(visibleButton);
+			this.chatButton.bindEvent('click', () => this.handleChatButtonClick());
 		}
 	}
 
@@ -941,7 +1220,7 @@ export class Counters extends CounterPanel
 	{
 		const counter = this.chatButton.getContainer().querySelector('.ui-counter');
 
-		return counter ? counter.textContent.replace(/\s+/g, '') : null;
+		return counter ? counter.textContent.replaceAll(/\s+/g, '') : null;
 	}
 
 	updateChatButtonAccessibleName(drawnCount: number | string): void

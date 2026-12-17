@@ -253,15 +253,14 @@ class CUtf8CheckStep extends CBaseUtf8WizardStep
 		$dbconnContent = preg_replace_callback('#(//.*?$)#m', function($m)
 		{
 			return str_repeat(' ', strlen($m[0]));
-		} , $dbconnContent);
+		}, $dbconnContent);
 		$dbconnContent = preg_replace_callback('#(/+\\*.*?\\*/+)#is', function($m)
 		{
 			return preg_replace_callback("/[^\n]+/", function($m)
 			{
 				return str_repeat(' ', strlen($m[0]));
 			}, $m[0]);
-		}
-		, $dbconnContent);
+		}, $dbconnContent);
 		$arList[] = [
 			'IS_OK' => $dbconnContent && !preg_match('/setlocale\s*\(\s*LC_ALL/i', $dbconnContent),
 			'MESSAGE' => GetMessage('UTFWIZ_STEP2_SETLOCALE', [

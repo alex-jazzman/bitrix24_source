@@ -7,7 +7,7 @@ jn.define('im/messenger/provider/pull/counter', (require, exports, module) => {
 	const { UuidManager } = require('im/messenger/lib/uuid-manager');
 	const { BasePullHandler } = require('im/messenger/provider/pull/base');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
-	const { UserHelper, CounterHelper } = require('im/messenger/lib/helper');
+	const { UserHelper, CounterHelper, OpenlineHelper } = require('im/messenger/lib/helper');
 	const {
 		NewOwnPullMessageAction,
 		NewParticipantPullMessageAction,
@@ -105,6 +105,13 @@ jn.define('im/messenger/provider/pull/counter', (require, exports, module) => {
 			if (this.#isSharedEvent(extra))
 			{
 				logger.log('event is shared. skip event');
+
+				return;
+			}
+
+			if (OpenlineHelper.isLateFinalizedChatEvent(params))
+			{
+				logger.log('a late event of a finalized openline chat. skip event');
 
 				return;
 			}

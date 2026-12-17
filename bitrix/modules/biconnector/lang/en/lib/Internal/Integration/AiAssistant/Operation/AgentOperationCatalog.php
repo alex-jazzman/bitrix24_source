@@ -36,7 +36,7 @@ $MESS['BIC_AI_OP_UPDATE_DASHBOARD_METADATA'] = 'Edit dashboard name and descript
 $MESS['BIC_AI_OP_UPDATE_DATASET'] = 'Modify dataset columns';
 $MESS['BIC_AI_OP_UPDATE_DATASET_WARNING'] = 'The current set of dataset columns will be replaced. Charts that use the removed columns will stop working.';
 
-$MESS['BIC_AI_OP_GET_DASHBOARD_PLACEMENT'] = 'View dashboard groups and visibility scopes';
+$MESS['BIC_AI_OP_GET_DASHBOARD_PLACEMENT'] = 'View dashboard groups and scopes';
 $MESS['BIC_AI_OP_LIST_DASHBOARD_PLACEMENT_OPTIONS'] = 'View dashboard placement options';
 $MESS['BIC_AI_OP_SET_DASHBOARD_PLACEMENT'] = 'Change dashboard placement';
 $MESS['BIC_AI_OP_SET_DASHBOARD_PLACEMENT_WARNING'] = 'Dashboard placement will change. Confirmation is required.';

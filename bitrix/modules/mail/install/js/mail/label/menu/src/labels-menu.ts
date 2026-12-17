@@ -63,6 +63,10 @@ export class LabelsMenu
 	setLabels(labels: LabelDto[]): void
 	{
 		this.#labels = labels;
+		if (this.#activeLabelId !== null && !labels.some((label) => label.id === this.#activeLabelId))
+		{
+			this.#activeLabelId = null;
+		}
 		this.#renderBody();
 	}
 
@@ -115,7 +119,7 @@ export class LabelsMenu
 		this.#bodyElement = null;
 		this.#items.clear();
 
-		this.#bodyElement = this.#labels.length > 0 ? this.#renderList() : this.#renderEmptyState();
+		this.#bodyElement = this.#labels.length > 0 ? this.#renderFilledState() : this.#renderEmptyState();
 
 		if (this.#bodyElement)
 		{
@@ -138,7 +142,43 @@ export class LabelsMenu
 		return list;
 	}
 
+	/**
+	 * The way to a new label does not disappear once the first one exists: the button stays under the
+	 * list, where it no longer competes with the labels themselves.
+	 */
+	#renderFilledState(): HTMLElement
+	{
+		const list = this.#renderList();
+		const createNode = this.#renderCreateButton('mail-label-menu-create');
+		if (!createNode)
+		{
+			return list;
+		}
+
+		return Tag.render`
+			<div class="mail-label-menu__body">
+				${list}
+				<div class="mail-label-menu__create">${createNode}</div>
+			</div>
+		`;
+	}
+
 	#renderEmptyState(): HTMLElement | null
+	{
+		const buttonNode = this.#renderCreateButton('mail-label-menu-empty-create');
+		if (!buttonNode)
+		{
+			return null;
+		}
+
+		return Tag.render`
+			<div class="mail-label-menu__empty">
+				${buttonNode}
+			</div>
+		`;
+	}
+
+	#renderCreateButton(testId: string): HTMLElement | null
 	{
 		const onCreate = this.#onCreate;
 		if (!onCreate)
@@ -149,21 +189,18 @@ export class LabelsMenu
 		const createButton = new Button({
 			text: Loc.getMessage('MAIL_LABEL_MENU_CREATE') ?? '',
 			useAirDesign: true,
-			style: AirButtonStyle.FILLED_SUCCESS,
+			// Creating a label is not the action of the mail screen: it sits quietly under the list.
+			style: AirButtonStyle.OUTLINE,
 			icon: Outline.PLUS_M,
 			collapsedIcon: ButtonIcon.ADD,
 			wide: true,
-			dataset: { testid: 'mail-label-menu-empty-create' },
+			dataset: { testid: testId },
 		});
 
 		const buttonNode = createButton.render();
 		Event.bind(buttonNode, 'click', () => onCreate());
 
-		return Tag.render`
-			<div class="mail-label-menu__empty">
-				${buttonNode}
-			</div>
-		`;
+		return buttonNode;
 	}
 
 	#renderDivider(): HTMLElement

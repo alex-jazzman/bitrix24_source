@@ -12,7 +12,7 @@ input.tasks-elements-radio[type="radio"] {
 input.tasks-elements-radio[type="radio"]:focus-visible {
 	outline: 1px solid var(--ui-color-accent-main-link);
 	outline-offset: 2px;
-	border-radius: 4px;
+	border-radius: var(--ui-border-radius-circle);
 }
 
 input.tasks-elements-radio[type="radio"]:checked::after {

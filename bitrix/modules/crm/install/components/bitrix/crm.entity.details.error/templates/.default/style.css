@@ -87,6 +87,6 @@
 	line-height: 16px;
 	text-align: left;
 
-	color: #525C69;
+	color: var(--ui-color-raw-text-556, #525C69);
 }
 

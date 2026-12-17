@@ -144,7 +144,7 @@
 	width: 100%;
 	max-width: 424px;
 	aspect-ratio: 424 / 210;
-	background: url('./empty-stub.webp') center / contain no-repeat;
+	background: url('./empty-stub.webp?no-inline') center / contain no-repeat;
 }
 
 .check-list-stub-btn {

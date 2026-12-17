@@ -7,14 +7,33 @@ import { Model, NotificationFieldsMap, ResourceEntityType, Communication } from 
 import type { SlotRange } from 'booking.model.resources';
 import type { IntegrationCalendarType, IntegrationCalendarDataType, Skus } from 'booking.model.resources';
 
-import { getEmptyResource, getResource, resolveDefaultSenderCode } from './lib';
+import { getEmptyResource, getResource, getResourceCopy } from './lib/resource';
+import { resolveDefaultSenderCode } from './lib/sender';
+import { WizardMode } from './types';
 import type {
 	ResourceCreationWizardState,
 	InitPayload,
+	ResourceId,
 	ResourceModel,
 	AdvertisingResourceType,
 	TemplateTypePreselectionContext,
 } from './types';
+
+function initMasterFromResource(commit: Function, resourceId: ResourceId, resource: ResourceModel): void
+{
+	commit('init', {
+		resourceId,
+		resource,
+		step: 2,
+	});
+	commit('setCurrentResourceName', resource.name);
+	commit('setSenderCode', resource.senderCode);
+
+	commit(
+		'setIsIntegrationCalendarEnabled',
+		resource.entities?.find((ent) => ent.entityType === ResourceEntityType.Calendar)?.data?.userIds?.length > 0,
+	);
+}
 
 export class ResourceCreationWizardModel extends BuilderModel
 {
@@ -26,23 +45,26 @@ export class ResourceCreationWizardModel extends BuilderModel
 	getState(): ResourceCreationWizardState
 	{
 		return {
+			mode: this.getVariable('mode', WizardMode.Create),
 			resourceId: this.getVariable('resourceId', null),
+			sourceResourceId: this.getVariable('sourceResourceId', null),
 			resourceName: '',
 			resourceAvatarFile: null,
 			resource: getEmptyResource(),
 			templateTypePreselectionContext: null,
 			advertisingResourceTypes: [],
 			companyScheduleSlots: [],
+			isCompanySchedule: false,
 			fetching: false,
 			step: 1,
 			isSaving: false,
 			invalidResourceName: false,
 			invalidResourceType: false,
 			invalidIntegrationCalendarUser: false,
+			invalidIntegrationCalendarRoom: false,
 			isCompanyScheduleAccess: false,
 			companyScheduleUrl: '',
 			weekStart: 'Mon',
-			globalSchedule: false,
 			checkedForAll: {},
 			isChannelChoiceAvailable: true,
 			isIntegrationCalendarEnabled: false,
@@ -52,8 +74,16 @@ export class ResourceCreationWizardModel extends BuilderModel
 	getGetters(): GetterTree<ResourceCreationWizardState, any>
 	{
 		return {
+			/** @function resource-creation-wizard/isCreateMode */
+			isCreateMode: (state): boolean => state.mode === WizardMode.Create,
+			/** @function resource-creation-wizard/isEditMode */
+			isEditMode: (state): boolean => state.mode === WizardMode.Edit,
+			/** @function resource-creation-wizard/isCopyMode */
+			isCopyMode: (state): boolean => state.mode === WizardMode.Copy,
 			/** @function resource-creation-wizard/resourceId */
 			resourceId: (state): ResourceModel => state.resourceId,
+			/** @function resource-creation-wizard/sourceResourceId */
+			sourceResourceId: (state): ResourceId => state.sourceResourceId,
 			/** @function resource-creation-wizard/getResource */
 			getResource: (state): ResourceModel => state.resource,
 			/** @function resource-creation-wizard/getResourceAvatarFile */
@@ -66,14 +96,17 @@ export class ResourceCreationWizardModel extends BuilderModel
 			isSaving: (state): boolean => state.isSaving,
 			/** @function resource-creation-wizard/getCompanyScheduleSlots */
 			getCompanyScheduleSlots: (state): SlotRange[] => state.companyScheduleSlots,
-			/** @function resource-creation-wizard/isGlobalSchedule */
-			isGlobalSchedule: (state): boolean => state.globalSchedule,
+			/** @function resource-creation-wizard/isCompanySchedule */
+			isCompanySchedule: (state): boolean => state.isCompanySchedule,
 			startStep: (state): number => {
-				return Type.isNull(state.resourceId) ? 1 : 2;
+				return state.mode === WizardMode.Create ? 1 : 2;
 			},
 			finishStep: (): number => 3,
 			invalidIntegrationCalendarUser: (state): boolean => {
 				return state.isIntegrationCalendarEnabled && state.invalidIntegrationCalendarUser;
+			},
+			invalidIntegrationCalendarRoom: (state): boolean => {
+				return state.isIntegrationCalendarEnabled && state.invalidIntegrationCalendarRoom;
 			},
 			invalidChooseTypeCard: (state): boolean => Type.isNull(state.resource.typeId),
 			invalidSettingsCard: (state, getters): boolean => {
@@ -109,7 +142,9 @@ export class ResourceCreationWizardModel extends BuilderModel
 			/** @function resource-creation-wizard/isChannelChoiceAvailable */
 			isChannelChoiceAvailable: (state): boolean => state.isChannelChoiceAvailable,
 			/** @function resource-creation-wizard/isCheckedForAll */
-			isCheckedForAll: (state) => (type: string): boolean => state.checkedForAll[type] ?? true,
+			isCheckedForAll: (state) => (type: string): boolean => {
+				return state.checkedForAll[type] ?? state.mode !== WizardMode.Copy;
+			},
 			advertisingResourceType: (state): AdvertisingResourceType | undefined => {
 				const typeId = state.resource.typeId;
 
@@ -134,13 +169,16 @@ export class ResourceCreationWizardModel extends BuilderModel
 		return {
 			async initState({ state, dispatch }): Promise<void>
 			{
-				if (Type.isNull(state.resourceId))
+				switch (state.mode)
 				{
-					await dispatch('initCreateMaster');
-				}
-				else
-				{
-					await dispatch('initEditMaster');
+					case WizardMode.Edit:
+						await dispatch('initEditMaster');
+						break;
+					case WizardMode.Copy:
+						await dispatch('initCopyMaster');
+						break;
+					default:
+						await dispatch('initCreateMaster');
 				}
 			},
 			initCreateMaster({ state, commit }): void
@@ -153,21 +191,13 @@ export class ResourceCreationWizardModel extends BuilderModel
 			},
 			initEditMaster({ state, commit }): void
 			{
-				const resourceId = state.resourceId;
-				const resource = getResource(resourceId);
+				initMasterFromResource(commit, state.resourceId, getResource(state.resourceId));
+			},
+			initCopyMaster({ state, commit, rootGetters }): void
+			{
+				const timezone = rootGetters[`${Model.Interface}/timezone`];
 
-				commit('init', {
-					resourceId,
-					resource,
-					step: 2,
-				});
-				commit('setCurrentResourceName', resource.name);
-				commit('setSenderCode', resource.senderCode);
-
-				commit(
-					'setIsIntegrationCalendarEnabled',
-					resource.entities?.find((ent) => ent.entityType === ResourceEntityType.Calendar)?.data?.userIds?.length > 0,
-				);
+				initMasterFromResource(commit, null, getResourceCopy(state.sourceResourceId, timezone));
 			},
 			nextStep({ state, getters, commit }): void
 			{
@@ -253,11 +283,6 @@ export class ResourceCreationWizardModel extends BuilderModel
 					timezone: slotRange.timezone || defaultTimeZone,
 				})));
 			},
-			/** @function resource-creation-wizard/setGlobalSchedule */
-			setGlobalSchedule({ commit }, checked: boolean): void
-			{
-				commit('setGlobalSchedule', checked);
-			},
 			/** @function resource-creation-wizard/setCompanyScheduleAccess */
 			setCompanyScheduleAccess({ commit }, isCompanyScheduleAccess: boolean): void
 			{
@@ -318,6 +343,11 @@ export class ResourceCreationWizardModel extends BuilderModel
 			{
 				commit('setInvalidIntegrationCalendarUser', invalidIntegrationCalendarUser);
 			},
+			/** @function resource-creation-wizard/setInvalidIntegrationCalendarRoom */
+			setInvalidIntegrationCalendarRoom({ commit }, invalidIntegrationCalendarRoom: boolean): void
+			{
+				commit('setInvalidIntegrationCalendarRoom', invalidIntegrationCalendarRoom);
+			},
 			/** @function resource-creation-wizard/addSku */
 			addSku({ commit }, skuId: number): void
 			{
@@ -338,7 +368,10 @@ export class ResourceCreationWizardModel extends BuilderModel
 			{
 				state.step = step;
 				state.resourceId = resourceId;
-				state.resource = Type.isNull(resourceId) ? getEmptyResource() : resource;
+				state.resource = resource ?? getEmptyResource();
+				state.isCompanySchedule = Type.isNull(resource)
+					|| resource.slotRanges?.[0]?.isCompanySchedule === true
+				;
 			},
 			setCurrentResourceName(state: ResourceCreationWizardState, name: string): void
 			{
@@ -366,6 +399,10 @@ export class ResourceCreationWizardModel extends BuilderModel
 			setCompanyScheduleSlots(state: ResourceCreationWizardState, slots: SlotRange[]): void
 			{
 				state.companyScheduleSlots = slots;
+			},
+			setIsCompanySchedule(state: ResourceCreationWizardState, isCompanySchedule: boolean): void
+			{
+				state.isCompanySchedule = isCompanySchedule;
 			},
 			updateStep(state: ResourceCreationWizardState, step): void
 			{
@@ -410,10 +447,6 @@ export class ResourceCreationWizardModel extends BuilderModel
 						...calendarPath,
 					};
 				}
-			},
-			setGlobalSchedule(state: ResourceCreationWizardState, checked: boolean): void
-			{
-				state.globalSchedule = Boolean(checked);
 			},
 			updateFetching(state: ResourceCreationWizardState, fetching: boolean): void
 			{
@@ -466,6 +499,10 @@ export class ResourceCreationWizardModel extends BuilderModel
 			setInvalidIntegrationCalendarUser(state, invalidIntegrationCalendarUser = false): void
 			{
 				state.invalidIntegrationCalendarUser = invalidIntegrationCalendarUser;
+			},
+			setInvalidIntegrationCalendarRoom(state, invalidIntegrationCalendarRoom = false): void
+			{
+				state.invalidIntegrationCalendarRoom = invalidIntegrationCalendarRoom;
 			},
 			addSku(state, skuId: number): void
 			{

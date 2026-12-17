@@ -7,7 +7,7 @@
 	align-items: center;
 	padding: 0 5px 0 0;
 	min-width: 891px;
-	border-top: 1px solid #dce2e6;
+	border-top: 1px solid var(--ui-color-raw-border-dee, #dce2e6);
 	box-sizing: border-box;
 }
 

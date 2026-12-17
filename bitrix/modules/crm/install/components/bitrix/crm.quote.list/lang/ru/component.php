@@ -3,7 +3,6 @@ $MESS["CRM_MODULE_NOT_INSTALLED"] = "Модуль CRM не установлен.
 /*---bizproc---$MESS["BIZPROC_MODULE_NOT_INSTALLED"] = "Модуль Бизнес-процессы не установлен.";*/
 $MESS["CRM_PERMISSION_DENIED"] = "Доступ запрещен";
 $MESS["CRM_COLUMN_ID"] = "ID";
-$MESS["CRM_COLUMN_ID"] = "ID";
 $MESS["CRM_COLUMN_QUOTE_NUMBER"] = "Номер";
 $MESS["CRM_COLUMN_TITLE"] = "Тема";
 $MESS["CRM_COLUMN_COMMENTS"] = "Комментарий менеджера";

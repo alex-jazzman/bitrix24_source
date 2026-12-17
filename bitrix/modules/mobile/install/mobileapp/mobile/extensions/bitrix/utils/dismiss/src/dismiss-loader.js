@@ -4,6 +4,7 @@
 jn.define('utils/dismiss/src/dismiss-loader', (require, exports, module) => {
 	const { RunActionExecutor } = require('rest/run-action-executor');
 	const { unique } = require('utils/array');
+	const { normalizeTerm, normalizeUntil } = require('utils/dismiss/src/dismiss-store');
 
 	// The list cache is shared by every JS context and isolated by portal user.
 	const CACHE_ID_PREFIX = 'mobile-dismiss-list';
@@ -88,8 +89,28 @@ jn.define('utils/dismiss/src/dismiss-loader', (require, exports, module) => {
 		return Number.isInteger(revision) && revision >= 0 ? revision : 0;
 	};
 
+	/**
+	 * A record cached before the terms appeared carries none: its codes read as permanent.
+	 *
+	 * @param {?{ data: ?{ until: unknown } }} response
+	 * @return {Record<string, number>}
+	 */
+	const extractUntil = (response) => normalizeUntil(response?.data?.until);
+
+	/**
+	 * @param {string[]} codes
+	 * @param {Record<string, number>} until
+	 * @return {Record<string, number>} the terms of the listed codes alone
+	 */
+	const pickUntil = (codes, until) => Object.fromEntries(
+		Object.entries(until).filter(([code]) => codes.includes(code)),
+	);
+
 	class DismissLoader
 	{
+		/**
+		 * @return {Promise<{ codes: string[], until: Record<string, number>, revision: number }>}
+		 */
 		static async loadSnapshot()
 		{
 			const codes = await DismissLoader.loadCodes();
@@ -97,6 +118,7 @@ jn.define('utils/dismiss/src/dismiss-loader', (require, exports, module) => {
 
 			return {
 				codes: cached?.data ? extractCodes(cached) : codes,
+				until: extractUntil(cached),
 				revision: extractRevision(cached),
 			};
 		}
@@ -137,31 +159,45 @@ jn.define('utils/dismiss/src/dismiss-loader', (require, exports, module) => {
 			return (await DismissLoader.sendDismissSnapshot(code)).codes;
 		}
 
-		static async sendDismissSnapshot(code)
+		/**
+		 * @param {string} code
+		 * @param {number|null} [until] Unix seconds; without it the dismissal is permanent
+		 * @return {Promise<{ codes: string[], until: Record<string, number>, revision: number }>}
+		 */
+		static async sendDismissSnapshot(code, until = null)
 		{
+			const term = normalizeTerm(until);
+			const options = term === null ? { code } : { code, until: term };
+
 			try
 			{
-				const response = await createExecutor('mobile.v2.Dismiss.dismiss', { code }).call(false);
+				const response = await createExecutor('mobile.v2.Dismiss.dismiss', options).call(false);
 
-				return { codes: extractCodes(response), revision: extractRevision(response) };
+				return {
+					codes: extractCodes(response),
+					until: extractUntil(response),
+					revision: extractRevision(response),
+				};
 			}
 			catch (error)
 			{
 				console.error(error);
 
-				return { codes: [], revision: 0 };
+				return { codes: [], until: {}, revision: 0 };
 			}
 		}
 
 		/**
 		 * @param {string[]} codes
+		 * @param {number} [revision]
+		 * @param {Record<string, number>} [until]
 		 */
-		static saveCodes(codes, revision = 0)
+		static saveCodes(codes, revision = 0, until = {})
 		{
 			const cache = createListExecutor().getCache();
 			if (revision >= extractRevision(cache.getData()))
 			{
-				cache.saveData({ data: { codes, revision } });
+				cache.saveData({ data: { codes, until: normalizeUntil(until), revision } });
 			}
 		}
 
@@ -170,16 +206,36 @@ jn.define('utils/dismiss/src/dismiss-loader', (require, exports, module) => {
 			return getCacheId();
 		}
 
-		static markConfirmed(code, revision = 0)
+		/**
+		 * @param {string} code
+		 * @param {number} [revision]
+		 * @param {number|null} [until] Unix seconds of the term of the confirmed dismissal
+		 */
+		static markConfirmed(code, revision = 0, until = null)
 		{
 			const cacheId = getCacheId();
-			if (cacheId !== null)
+			if (cacheId === null)
 			{
-				createListExecutor(`${cacheId}_confirmed_${code}`).getCache().saveData({ data: { revision } });
+				return;
 			}
+
+			// Answers of two dismissals of one code may arrive out of order: the older one keeps out.
+			const cache = createListExecutor(`${cacheId}_confirmed_${code}`).getCache();
+			const marker = cache.getData()?.data;
+			if (Number.isInteger(marker?.revision) && marker.revision > revision)
+			{
+				return;
+			}
+
+			cache.saveData({ data: { revision, until: normalizeTerm(until) } });
 		}
 
-		static hasConfirmed(code)
+		/**
+		 * @param {string} code
+		 * @param {number} [nowMs] device clock
+		 * @return {boolean}
+		 */
+		static hasConfirmed(code, nowMs = Date.now())
 		{
 			const cacheId = getCacheId();
 
@@ -196,8 +252,18 @@ jn.define('utils/dismiss/src/dismiss-loader', (require, exports, module) => {
 			}
 
 			const cached = createListExecutor(cacheId).getCache().getData();
+			const newerSnapshot = extractRevision(cached) > markerRevision;
+			if (newerSnapshot && !extractCodes(cached).includes(code))
+			{
+				return false;
+			}
 
-			return extractRevision(cached) <= markerRevision || extractCodes(cached).includes(code);
+			const term = newerSnapshot
+				? (extractUntil(cached)[code] ?? null)
+				: (marker === true ? null : normalizeTerm(marker?.until))
+			;
+
+			return term === null || nowMs < term * 1000;
 		}
 
 		static reset()
@@ -227,17 +293,8 @@ jn.define('utils/dismiss/src/dismiss-loader', (require, exports, module) => {
 				const cached = createListExecutor(cacheId).getCache().getData();
 				const revision = extractRevision(response);
 				const cachedRevision = extractRevision(cached);
-				let codes = extractCodes(response);
-				if (revision < cachedRevision)
-				{
-					codes = extractCodes(cached);
-				}
-				else if (revision === 0)
-				{
-					codes = unique([...codes, ...extractCodes(cached)]).slice(-200);
-				}
-
-				DismissLoader.saveCodes(codes, Math.max(revision, cachedRevision));
+				const { codes, until } = DismissLoader.#mergeSnapshots(response, cached);
+				DismissLoader.saveCodes(codes, Math.max(revision, cachedRevision), until);
 
 				return codes;
 			}
@@ -256,6 +313,35 @@ jn.define('utils/dismiss/src/dismiss-loader', (require, exports, module) => {
 					requestCacheId = null;
 				}
 			}
+		}
+
+		/**
+		 * The terms travel with the codes: each code takes its term from the record its code was taken from.
+		 *
+		 * @return {{ codes: string[], until: Record<string, number> }}
+		 */
+		static #mergeSnapshots(response, cached)
+		{
+			const revision = extractRevision(response);
+			const cachedRevision = extractRevision(cached);
+			if (revision < cachedRevision)
+			{
+				return { codes: extractCodes(cached), until: extractUntil(cached) };
+			}
+
+			if (revision > 0)
+			{
+				return { codes: extractCodes(response), until: extractUntil(response) };
+			}
+
+			const responseCodes = extractCodes(response);
+			const codes = unique([...responseCodes, ...extractCodes(cached)]).slice(-200);
+			const cachedOnly = codes.filter((code) => !responseCodes.includes(code));
+
+			return {
+				codes,
+				until: { ...pickUntil(cachedOnly, extractUntil(cached)), ...pickUntil(codes, extractUntil(response)) },
+			};
 		}
 	}
 

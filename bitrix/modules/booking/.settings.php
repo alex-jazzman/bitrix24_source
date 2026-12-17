@@ -1,6 +1,7 @@
 <?php
 
 use Bitrix\Booking\Internals\Integration\Ui\EntitySelector;
+use Bitrix\Booking\Provider\OccupancyProvider;
 use Bitrix\Booking\Provider\TimeProvider;
 
 return [
@@ -22,6 +23,13 @@ return [
 		'value' => [
 			'entities' => [
 				[
+					'entityId' => 'booking',
+					'provider' => [
+						'moduleId' => 'booking',
+						'className' => EntitySelector\BookingProvider::class,
+					],
+				],
+				[
 					'entityId' => 'resource',
 					'provider' => [
 						'moduleId' => 'booking',
@@ -33,6 +41,13 @@ return [
 					'provider' => [
 						'moduleId' => 'booking',
 						'className' => EntitySelector\ResourceTypeProvider::class,
+					],
+				],
+				[
+					'entityId' => 'wait-list-item',
+					'provider' => [
+						'moduleId' => 'booking',
+						'className' => EntitySelector\WaitListItemProvider::class,
 					],
 				],
 			],
@@ -128,6 +143,17 @@ return [
 					];
 				},
 			],
+			'booking.service.resourceTypeName' => [
+				'className' => \Bitrix\Booking\Internals\Service\ResourceType\ResourceTypeNameService::class,
+				'constructorParams' => static function() {
+					return [
+						'resourceTypeRepository' => \Bitrix\Booking\Internals\Container::getResourceTypeRepository(),
+					];
+				},
+			],
+			'booking.service.resourceTypeLock' => [
+				'className' => \Bitrix\Booking\Internals\Service\ResourceType\ResourceTypeLock::class,
+			],
 			'booking.advertising.type.repository' => [
 				'className' => \Bitrix\Booking\Internals\Repository\AdvertisingResourceTypeRepository::class,
 			],
@@ -137,11 +163,19 @@ return [
 			'booking.journal.service' => [
 				'className' => \Bitrix\Booking\Internals\Service\Journal\JournalService::class,
 			],
+			'booking.resource.slot.repository.mapper' => [
+				'className' => \Bitrix\Booking\Internals\Repository\ORM\Mapper\ResourceSlotMapper::class,
+				'constructorParams' => static function() {
+					return [
+						'companyScheduleProvider' => \Bitrix\Booking\Internals\Container::getCompanyScheduleProvider(),
+					];
+				},
+			],
 			'booking.resource.slot.repository' => [
 				'className' => \Bitrix\Booking\Internals\Repository\ORM\ResourceSlotRepository::class,
 				'constructorParams' => static function() {
 					return [
-						'mapper' => new \Bitrix\Booking\Internals\Repository\ORM\Mapper\ResourceSlotMapper(),
+						'mapper' => \Bitrix\Booking\Internals\Container::getResourceSlotRepositoryMapper(),
 					];
 				},
 			],
@@ -167,6 +201,9 @@ return [
 						'mapper' => new \Bitrix\Booking\Internals\Repository\ORM\Mapper\FavoritesMapper(),
 					];
 				},
+			],
+			'booking.resource.order.repository' => [
+				'className' => \Bitrix\Booking\Internals\Repository\ORM\ResourceOrderRepository::class,
 			],
 			'booking.counter.repository' => [
 				'className' => \Bitrix\Booking\Internals\Repository\ORM\CounterRepository::class,
@@ -259,11 +296,19 @@ return [
 						'resourceRepository' => \Bitrix\Booking\Internals\Container::getResourceRepository(),
 						'resourceTypeRepository' => \Bitrix\Booking\Internals\Container::getResourceTypeRepository(),
 						'resourceLinkedEntityRepository' => \Bitrix\Booking\Internals\Container::getResourceLinkedEntityRepository(),
+						'calendarAccess' => new \Bitrix\Booking\Internals\Integration\Calendar\CalendarAccess(),
+						'dealCategoryValidator' => \Bitrix\Booking\Internals\Container::getCrmDealCategoryValidator(),
 					];
 				},
 			],
 			'booking.internals.resource.avatar.service' => [
 				'className' => \Bitrix\Booking\Internals\Service\ResourceAvatarService::class,
+			],
+			'booking.internals.resource.unavailability.service' => [
+				'className' => \Bitrix\Booking\Internals\Service\Resource\ResourceUnavailabilityService::class,
+			],
+			'booking.internals.resource.transfer.classifier' => [
+				'className' => \Bitrix\Booking\Internals\Service\Resource\ResourceTransferClassifier::class,
 			],
 			'booking.internals.wait.list.item.service' => [
 				'className' => \Bitrix\Booking\Internals\Service\WaitListItemService::class,
@@ -327,6 +372,9 @@ return [
 			'booking.internals.resource_linked_entity.repository' => [
 				'className' => \Bitrix\Booking\Internals\Repository\ORM\ResourceLinkedEntityRepository::class,
 			],
+			\Bitrix\Booking\Internals\Repository\CreatedBookingCountRepositoryInterface::class => [
+				'className' => \Bitrix\Booking\Internals\Repository\CachedCreatedBookingCountRepository::class,
+			],
 			'booking.internals.service.yandex.resource.provider' => [
 				'className' => Bitrix\Booking\Internals\Service\Yandex\ResourceProvider::class,
 				'constructorParams' => static function() {
@@ -353,7 +401,7 @@ return [
 					return [
 						'companyRepository' => \Bitrix\Booking\Internals\Container::getYandexCompanyRepository(),
 						'resourceRepository' => \Bitrix\Booking\Internals\Container::getResourceRepository(),
-						'bookingRepository' => \Bitrix\Booking\Internals\Container::getBookingRepository(),
+						'occupancyProvider' => new OccupancyProvider(),
 						'serviceSkuProvider' => \Bitrix\Booking\Internals\Container::getCatalogServiceSkuProvider(),
 						'timeProvider' => new TimeProvider(),
 					];
@@ -365,7 +413,7 @@ return [
 					return [
 						'companyRepository' => \Bitrix\Booking\Internals\Container::getYandexCompanyRepository(),
 						'resourceRepository' => \Bitrix\Booking\Internals\Container::getResourceRepository(),
-						'bookingRepository' => \Bitrix\Booking\Internals\Container::getBookingRepository(),
+						'occupancyProvider' => new OccupancyProvider(),
 						'serviceSkuProvider' => \Bitrix\Booking\Internals\Container::getCatalogServiceSkuProvider(),
 						'timeProvider' => new TimeProvider(),
 					];
@@ -420,6 +468,12 @@ return [
 						'serviceSkuProvider' => \Bitrix\Booking\Internals\Container::getCatalogServiceSkuProvider(),
 					];
 				},
+			],
+			'booking.internals.integration.crm.deal.category.provider' => [
+				'className' => \Bitrix\Booking\Internals\Integration\Crm\DealCategoryProvider::class,
+			],
+			'booking.internals.integration.crm.deal.category.validator' => [
+				'className' => \Bitrix\Booking\Internals\Integration\Crm\DealCategoryValidator::class,
 			],
 			'booking.internals.integration.catalog.service.sku.provider' => [
 				'className' => \Bitrix\Booking\Internals\Integration\Catalog\ServiceSkuProvider::class,
@@ -506,6 +560,7 @@ return [
 				'constructorParams' => static function() {
 					return [
 						\Bitrix\Booking\Internals\Container::getCrmClientDataProvider(),
+						\Bitrix\Booking\Internals\Container::getCrmClientAccessProvider(),
 					];
 				},
 			],
@@ -546,6 +601,7 @@ return [
 					return [
 						\Bitrix\Booking\Internals\Container::getDealDataProvider(),
 						\Bitrix\Booking\Internals\Container::getCrmExternalDataItemExtractor(),
+						\Bitrix\Booking\Internals\Container::getCrmClientAccessProvider(),
 					];
 				},
 			],
@@ -668,6 +724,7 @@ return [
 						'dealService' => \Bitrix\Booking\Internals\Container::getCrmDealService(),
 						'bookingSkuRepository' => \Bitrix\Booking\Internals\Container::getBookingSkuRepository(),
 						'bookingExternalDataRepository' => \Bitrix\Booking\Internals\Container::getBookingExternalDataRepository(),
+						'bookingRepository' => \Bitrix\Booking\Internals\Container::getBookingRepository(),
 					];
 				}
 			],
@@ -715,7 +772,7 @@ return [
 				{
 					return [
 						'resourceRepository' => \Bitrix\Booking\Internals\Container::getResourceRepository(),
-						'bookingRepository' => \Bitrix\Booking\Internals\Container::getBookingRepository(),
+						'occupancyProvider' => new OccupancyProvider(),
 						'resourceAutoSelectionService' => \Bitrix\Booking\Internals\Container::getCrmFormResourceAutoSelectionService(),
 						'serviceSkuProvider' => \Bitrix\Booking\Internals\Container::getCatalogServiceSkuProvider(),
 						'resourceAccessProvider' => \Bitrix\Booking\Internals\Container::getCrmFormResourceAccessProvider(),
@@ -861,6 +918,7 @@ return [
 				{
 					return [
 						'bookingRepository' => \Bitrix\Booking\Internals\Container::getBookingRepository(),
+						'occupancyProvider' => new OccupancyProvider(),
 					];
 				}
 			],
@@ -871,6 +929,24 @@ return [
 					return [
 						'resourceRepository' => \Bitrix\Booking\Internals\Container::getResourceRepository(),
 						'serviceSkuProvider' => \Bitrix\Booking\Internals\Container::getCatalogServiceSkuProvider(),
+					];
+				}
+			],
+			\Bitrix\Booking\Internals\Integration\Calendar\CompanyScheduleProvider::class => [
+				'className' => \Bitrix\Booking\Internals\Integration\Calendar\CompanyScheduleProvider::class,
+				'constructorParams' => static function()
+				{
+					return [
+						'workTimeSource' => new \Bitrix\Booking\Internals\Integration\Calendar\CalendarWorkTimeSource(),
+					];
+				}
+			],
+			\Bitrix\Booking\Internals\Service\ResourceSlotService::class => [
+				'className' => \Bitrix\Booking\Internals\Service\ResourceSlotService::class,
+				'constructorParams' => static function()
+				{
+					return [
+						'companyScheduleProvider' => \Bitrix\Booking\Internals\Container::getCompanyScheduleProvider(),
 					];
 				}
 			],

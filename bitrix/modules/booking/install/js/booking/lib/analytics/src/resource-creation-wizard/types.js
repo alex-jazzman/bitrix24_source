@@ -20,6 +20,12 @@ type RcwAnalyticsOptions = AnalyticsOptions & {
 }
 
 export type ClickAddResourceOptions = Omit<RcwAnalyticsOptions, 'c_sub_section' | 'type' | 'status' | 'p1' | 'p2' | 'p3' | 'p4' | 'p5'>
+export type CopyResourceOptions =
+	& Omit<RcwAnalyticsOptions, 'type' | 'c_sub_section' | 'c_element' | 'status' | 'p1' | 'p2' | 'p3' | 'p4' | 'p5'>
+	& {
+	event: 'copy_resource',
+	type: 'booking',
+}
 export type AddResourceStep1Options = Omit<RcwAnalyticsOptions, 'c_sub_section' | 'c_element' | 'status' | 'p1' | 'p2' | 'p3' | 'p4' | 'p5'>
 export type AddResourceStep2Options =
 	& Omit<RcwAnalyticsOptions, 'c_sub_section' | 'c_element' | 'type' | 'status' | 'p4' | 'p5'>

@@ -1,4 +1,5 @@
-import { ajax, Loc, Tag, Text, Type } from 'main.core';
+import { ajax, Event, Loc, Tag, Text, Type } from 'main.core';
+import { EventEmitter } from 'main.core.events';
 import { AirButtonStyle, Button, ButtonSize } from 'ui.buttons';
 import { Uploader, UploaderEvent } from 'ui.uploader.core';
 
@@ -26,6 +27,11 @@ export default class Comment extends WithEditor
 	#modernUploader: Uploader | null = null;
 	#legacyUploadEventsTarget: HTMLElement | null = null;
 	#isLegacyUploadPending = false;
+	#onContentChange = () => this.#syncReadiness();
+	#onEditorContentChange = () => {
+		setTimeout(() => this.#syncReadiness(), 0);
+	};
+
 	#onModernUploaderChange = () => this.#syncUploadState();
 	#onLegacyFileIsAppended = () => {
 		this.#isLegacyUploadPending = true;
@@ -79,19 +85,21 @@ export default class Comment extends WithEditor
 			text: Loc.getMessage('CRM_TIMELINE_CANCEL_BTN'),
 			size: ButtonSize.MEDIUM,
 			useAirDesign: true,
-			style: AirButtonStyle.OUTLINE,
+			style: AirButtonStyle.PLAIN,
 			onclick: () => this.onCancelButtonClick(),
 		});
 		this._input = Tag.render`<textarea  rows="1" class="crm-entity-stream-content-new-comment-textarea" placeholder="${Loc.getMessage('CRM_TIMELINE_COMMENT_PLACEHOLDER')}"></textarea>`;
 
-		return Tag.render`<div class="crm-entity-stream-content-new-detail --hidden">
-					${this._input}
-					<div class="crm-entity-stream-content-new-comment-btn-container crm-timeline-menubar-comment__footer">
-						${this._saveButton}
-						${this._cancelButton.render()}
-						${pinChipContainer}
-					</div>
-				</div>`;
+		return Tag.render`
+			<div class="crm-entity-stream-content-new-detail crm-entity-stream-content-new-detail-comment --hidden">
+				${this._input}
+				<div class="crm-entity-stream-content-new-comment-btn-container crm-timeline-menubar-comment__footer">
+					${this._saveButton}
+					${this._cancelButton.render()}
+					${pinChipContainer}
+				</div>
+			</div>
+		`;
 	}
 
 	hasCollapsedState(): Boolean
@@ -103,10 +111,25 @@ export default class Comment extends WithEditor
 	{
 		if (this.#isTextEditorEnabled)
 		{
+			// as the editor of the message tab, the form has what it needs at hand and asks for nothing: the field comes
+			// with the card under the flag (Item\Comment::loadAssets()), the config of a new comment with the settings
+			// of the item. The field is mounted by a click in the row of the shown form, the card does not build
+			// an editor for a tab it may not enter
 			return;
 		}
 
 		super.initializeLayout();
+		Event.bind(this._input, 'input', this.#onContentChange);
+		this.#syncReadiness();
+	}
+
+	setLocked(isLocked: Boolean): void
+	{
+		super.setLocked(isLocked);
+		if (!this.#isTextEditorEnabled)
+		{
+			this.#syncReadiness();
+		}
 	}
 
 	onShow(): void
@@ -127,6 +150,7 @@ export default class Comment extends WithEditor
 			ownerTypeId: this.getEntityTypeId(),
 			ownerId: this.getEntityId(),
 			pinnedItemsLimit: this.getSetting('pinnedItemsLimit'),
+			config: this.getSetting('textEditorConfig'),
 			callbacks: {
 				onFocusChange: (isFocused: boolean) => this.setFocused(isFocused),
 				onLockChange: (isLocked: boolean) => this.setLocked(isLocked),
@@ -141,8 +165,7 @@ export default class Comment extends WithEditor
 
 	doInitialize()
 	{
-		this.#unbindModernUploader();
-		this.#unbindLegacyUploadEvents();
+		this.#unbindEditorEvents();
 		this._postForm = null;
 		this._editor = null;
 		this._isRequestRunning = false;
@@ -150,6 +173,29 @@ export default class Comment extends WithEditor
 		this.#isLegacyUploadPending = false;
 		BX.unbind(this._input, "blur", this._blurHandler);
 		BX.unbind(this._input, "keyup", this._keyupHandler);
+	}
+
+	destroy(): void
+	{
+		super.destroy();
+		this.#unbindEditorEvents();
+		this.#pinChip?.destroy();
+		this.#textEditorForm?.destroy();
+	}
+
+	#unbindEditorEvents(): void
+	{
+		this.#unbindModernUploader();
+		this.#unbindLegacyUploadEvents();
+		if (this._postForm)
+		{
+			EventEmitter.unsubscribe(
+				this._postForm.oEditor,
+				'oncontentchanged',
+				this.#onEditorContentChange,
+				{ useGlobalNaming: true },
+			);
+		}
 	}
 
 	loadEditor()
@@ -256,26 +302,81 @@ export default class Comment extends WithEditor
 		return fieldName.trim().replace(/\[]$/, '');
 	}
 
-	#syncUploadState(): void
+	#isUploading(): boolean
 	{
 		const hasModernPendingFiles = this.#modernUploader
 			?.getFiles()
 			.some((file) => file.isInProgress()) ?? false;
-		const isUploading = this.#isLegacyUploadPending || hasModernPendingFiles;
 
+		return this.#isLegacyUploadPending || hasModernPendingFiles;
+	}
+
+	#getText(): string
+	{
+		if (this._postForm && this._postForm.eventNode.style.display !== 'none')
+		{
+			return this._postForm.oEditor.GetContent();
+		}
+
+		return this._input.value;
+	}
+
+	#syncReadiness(): void
+	{
+		const isLocked = this.isLocked() || this._isRequestRunning || this._isLocked;
+		const isUploading = this.#isUploading();
 		this.sendButton.setClocking(isUploading);
+		if (!isUploading)
+		{
+			this.sendButton.setDisabled(isLocked || this.#getText() === '');
+		}
+		this._cancelButton.setDisabled(isLocked);
+	}
+
+	#syncUploadState(): void
+	{
+		const isUploading = this.#isUploading();
+
 		this.#pinChip.setUploading(isUploading);
+		this.#syncReadiness();
 	}
 
 	showEditor()
 	{
 		if (LHEPostForm)
 		{
-			window.setTimeout(BX.delegate(function(){
+			window.setTimeout(() => {
 				this._postForm = LHEPostForm.getHandler(this._editorName);
 				this._editor = BXHtmlEditor.Get(this._editorName);
 				BX.onCustomEvent(this._postForm.eventNode, 'OnShowLHE', [true]);
-			} ,this), 100);
+				EventEmitter.unsubscribe(
+					this._postForm.oEditor,
+					'oncontentchanged',
+					this.#onEditorContentChange,
+					{ useGlobalNaming: true },
+				);
+				EventEmitter.subscribe(
+					this._postForm.oEditor,
+					'oncontentchanged',
+					this.#onEditorContentChange,
+					{ compatMode: true, useGlobalNaming: true },
+				);
+				const postForm = this._postForm;
+				const editor = postForm.oEditor;
+				postForm.exec(() => {
+					if (this._postForm !== postForm)
+					{
+						return;
+					}
+
+					if (editor.synchro.lastSavedIframeValue === undefined)
+					{
+						editor.synchro.FullSyncFromIframe();
+					}
+
+					this.#syncReadiness();
+				});
+			}, 100);
 		}
 	}
 
@@ -307,6 +408,20 @@ export default class Comment extends WithEditor
 		}
 
 		this.setFocused(true);
+		this.#syncReadiness();
+	}
+
+	onSaveButtonClick(event): void
+	{
+		if (
+			!this.#isTextEditorEnabled
+			&& (this.isLocked() || this._isRequestRunning || this._isLocked || this.#isUploading())
+		)
+		{
+			return;
+		}
+
+		super.onSaveButtonClick(event);
 	}
 
 	save()
@@ -316,14 +431,17 @@ export default class Comment extends WithEditor
 			return this.#textEditorForm?.submit() ?? Promise.resolve(null);
 		}
 
-		let text = '';
+		if (this._isRequestRunning || this._isLocked || this.#isUploading())
+		{
+			return null;
+		}
+
+		const text = this.#getText();
 		const attachmentList = [];
 		const attachmentAllowEditOptions = {};
 
 		if (this._postForm)
 		{
-			text = this._postForm.oEditor.GetContent();
-
 			this._postForm.eventNode
 				.querySelectorAll('input[name="UF_CRM_COMMENT_FILES[]"]')
 				.forEach((input) => attachmentList.push(input.value));
@@ -339,10 +457,6 @@ export default class Comment extends WithEditor
 					}
 				});
 			}
-		}
-		else
-		{
-			text = this._input.value;
 		}
 
 		if (text === '')
@@ -371,12 +485,8 @@ export default class Comment extends WithEditor
 			return null;
 		}
 
-		if (this._isRequestRunning || this._isLocked)
-		{
-			return null;
-		}
-
 		this._isRequestRunning = this._isLocked = true;
+		this.#syncReadiness();
 
 		const addedData = {
 			fields: {
@@ -444,6 +554,16 @@ export default class Comment extends WithEditor
 		return messages.map((message) => Text.encode(message)).join('<br>');
 	}
 
+	onCancelButtonClick(): void
+	{
+		if (this.isLocked() || this._isRequestRunning || this._isLocked)
+		{
+			return;
+		}
+
+		super.onCancelButtonClick();
+	}
+
 	cancel()
 	{
 		if (this.#isTextEditorEnabled)
@@ -453,15 +573,23 @@ export default class Comment extends WithEditor
 			return;
 		}
 
+		if (this._isRequestRunning || this._isLocked)
+		{
+			return;
+		}
+
 		this.#pinChip.reset();
 		this._input.value = '';
 		this._input.style.minHeight = '';
-		if (BX.type.isDomNode(this._editorContainer))
+		if (this._postForm)
+		{
 			this._postForm.eventNode.style.display = 'none';
+		}
 
 		this._input.style.display = 'block';
 		this.setFocused(false);
 		this.release();
+		this.#syncReadiness();
 	}
 
 	onSaveSuccess(data)
@@ -481,5 +609,6 @@ export default class Comment extends WithEditor
 	onSaveFailure()
 	{
 		this._isRequestRunning = this._isLocked = false;
+		this.#syncReadiness();
 	}
 }

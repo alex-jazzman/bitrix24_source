@@ -457,6 +457,9 @@ export class GroupActionsStepper extends EventEmitter
 			case 'setstage':
 				title = Loc.getMessage('TASKS_GRID_GROUP_ACTION_NAME_SETSTAGE');
 				break;
+			case 'addtag':
+				title = Loc.getMessage('TASKS_GRID_GROUP_ACTION_NAME_ADDTAG');
+				break;
 			default:
 				title = Loc.getMessage('TASKS_GRID_GROUP_ACTION_NONE');
 		}

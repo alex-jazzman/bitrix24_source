@@ -1,9 +1,9 @@
 import { NameService } from 'crm.ai.name-service';
-import { Loc, Type } from 'main.core';
+import { Loc, Text, Type } from 'main.core';
 import { BBCodeParser } from 'ui.bbcode.parser';
 import { TextEditor, TextEditorComponent } from 'ui.text-editor';
 import { TextEditorWrapperComponent } from '../common/text-editor-wrapper-component';
-import { PromptLength as PromptLengthValidator } from './../../validator/prompt-length';
+import { LENGTH_RANGE, PromptLength as PromptLengthValidator } from './../../validator/prompt-length';
 import { BasePage } from './base-page';
 
 export const AboutPage = {
@@ -25,6 +25,7 @@ export const AboutPage = {
 		return {
 			id: 'about',
 			promptLengthError: null,
+			promptLength: 0,
 		};
 	},
 
@@ -32,6 +33,22 @@ export const AboutPage = {
 	{
 		this.parser = new BBCodeParser();
 		this.promptLengthValidator = new PromptLengthValidator();
+		this.updatePromptLength();
+	},
+
+	mounted(): void
+	{
+		this.updatePromptLengthAfterRender();
+	},
+
+	watch: {
+		isActive(isActive: boolean): void
+		{
+			if (isActive)
+			{
+				this.updatePromptLengthAfterRender();
+			}
+		},
 	},
 
 	methods: {
@@ -56,7 +73,17 @@ export const AboutPage = {
 		onChange(): void
 		{
 			this.promptLengthError = null;
+			this.updatePromptLength();
 			BasePage.methods.onChange.call(this);
+		},
+		updatePromptLength(): void
+		{
+			this.promptLength = this.getPlainPromptText().length;
+		},
+		updatePromptLengthAfterRender(): void
+		{
+			// the editor applies its initial content asynchronously when it is rendered
+			void this.$nextTick(() => this.updatePromptLength());
 		},
 		getPlainPromptText(): number
 		{
@@ -65,6 +92,21 @@ export const AboutPage = {
 	},
 
 	computed: {
+		isPromptLengthOverflow(): boolean
+		{
+			return this.promptLength > LENGTH_RANGE.MAX;
+		},
+
+		promptLengthCounter(): string
+		{
+			return Loc.getMessage('CRM_COPILOT_CALL_ASSESSMENT_PAGE_ABOUT_PROMPT_LENGTH_COUNTER', {
+				'[count]': '<span class="crm-copilot__call-assessment_prompt-counter-value">',
+				'#COUNT#': Text.toInteger(this.promptLength),
+				'[/count]': '</span>',
+				'#MAX#': LENGTH_RANGE.MAX,
+			});
+		},
+
 		pageTitle(): string
 		{
 			return Loc.getMessage('CRM_COPILOT_CALL_ASSESSMENT_PAGE_ABOUT_TITLE');
@@ -96,6 +138,13 @@ export const AboutPage = {
 							:textEditor="textEditor"
 							@change="onChange"
 						/>
+						<div class="crm-copilot__call-assessment_prompt-length">
+							<div
+								class="crm-copilot__call-assessment_prompt-counter"
+								:class="{ '--overflow': isPromptLengthOverflow }"
+								v-html="promptLengthCounter"
+							></div>
+						</div>
 						<div v-if="promptLengthError" class="crm-copilot__call-assessment_page-section-body-field-error">
 							{{ promptLengthError }}
 						</div>

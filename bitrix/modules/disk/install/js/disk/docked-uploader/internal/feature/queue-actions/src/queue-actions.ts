@@ -26,6 +26,7 @@ import {
 import { BizProcParams } from 'disk.docked-uploader.internal.feature.bizproc-params';
 import { A11yAnnouncer } from 'disk.docked-uploader.internal.feature.a11y-announcer';
 import { MountSingleton } from 'disk.docked-uploader.internal.feature.mount-singleton';
+import { StartUploadAnalytics } from 'disk.docked-uploader.internal.feature.analytics';
 
 /** Injected confirmation of the widget close (AC-080); resolve true to proceed. */
 export type ConfirmDismiss = (pendingCount: number) => Promise<boolean>;
@@ -235,6 +236,14 @@ class QueueActionsManager
 		const [error, result] = await QueueService.resolveConflict(itemId, action, bizProcParameters);
 		if (error === null && result !== null)
 		{
+			const queueId = store.queueIdByItem[itemId];
+			if (action === 'replace' && queueId !== undefined
+				&& result.item.displayStatus !== DisplayStatus.DuplicateConflict
+				&& result.item.displayStatus !== DisplayStatus.Cancelled)
+			{
+				StartUploadAnalytics.confirmReplacement(queueId);
+			}
+
 			store.applyItem(result.item);
 			store.applyQueueChange(result.change);
 		}
@@ -287,6 +296,7 @@ class QueueActionsManager
 		this.#moveFocusOffWidget();
 		queueIds.forEach((queueId: string) => {
 			this.#clearAutoHide(queueId);
+			StartUploadAnalytics.forget(queueId);
 			store.removeQueue(queueId);
 		});
 	}
@@ -310,6 +320,7 @@ class QueueActionsManager
 			const queue = store.getQueue(queueId);
 			if (queue !== undefined && queue.displayStatus === QueueDisplayStatus.Completed)
 			{
+				StartUploadAnalytics.forget(queueId);
 				store.removeQueue(queueId);
 			}
 		}, Thresholds.autoHideCompletedMs);

@@ -1,6 +1,6 @@
 /* eslint-disable no-param-reassign */
 import { BuilderModel } from 'ui.vue3.vuex';
-import { YandexCabinetIdExtractor } from 'booking.provider.service.yandex-integration-wizard-service';
+import { cabinetLinkPattern } from 'booking.lib.yandex-cabinet-link';
 import { IntegrationMapItemStatus, Model } from 'booking.const';
 import type { ResourceModel } from 'booking.model.resources';
 
@@ -14,7 +14,7 @@ import type {
 	setTimezonePayload,
 } from './types';
 
-import { getEmptyIntegration } from './lib';
+import { getEmptyIntegration } from './lib/empty-integration';
 
 export class YandexIntegrationWizardModel extends BuilderModel
 {
@@ -97,7 +97,7 @@ export class YandexIntegrationWizardModel extends BuilderModel
 			},
 			/** @function yandex-integration-wizard/isCabinetLinkValid */
 			isCabinetLinkValid: (state): boolean => {
-				const pattern = YandexCabinetIdExtractor.cabinetLinkPattern;
+				const pattern = cabinetLinkPattern;
 
 				return pattern.test(state.cabinetLink);
 			},

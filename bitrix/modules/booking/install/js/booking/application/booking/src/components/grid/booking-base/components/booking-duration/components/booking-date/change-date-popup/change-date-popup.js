@@ -4,8 +4,8 @@ import { DateTimeFormat } from 'main.date';
 
 import { Model, DateFormat } from 'booking.const';
 import { RequestRevisionGuard } from 'booking.lib.request-revision-guard';
-import { bookingService } from 'booking.provider.service.booking-service';
-import { calendarService } from 'booking.provider.service.calendar-service';
+import { bookingFeature } from 'booking.feature.booking';
+import { calendarFeature } from 'booking.feature.calendar';
 import { Popup } from 'booking.component.popup';
 import { Button as UiButton, ButtonColor, ButtonIcon } from 'booking.component.button';
 import type { BookingModel } from 'booking.model.bookings';
@@ -208,7 +208,7 @@ export const ChangeDatePopup = {
 		{
 			if (this.hasChanges && this.canSave)
 			{
-				void bookingService.update({
+				void bookingFeature.update({
 					id: this.booking.id,
 					dateFromTs: this.selectedFromTs,
 					dateToTs: this.selectedToTs,
@@ -234,7 +234,7 @@ export const ChangeDatePopup = {
 
 			const revision = this.checkAvailabilityRevisionGuard.next(this.booking.id);
 
-			const canChange = await bookingService.canChangeDate(
+			const canChange = await bookingFeature.canChangeDate(
 				this.booking.id,
 				this.selectedFromTs,
 				this.selectedToTs,
@@ -259,7 +259,7 @@ export const ChangeDatePopup = {
 			const viewDate = this.datePicker.getViewDate();
 			const dateTs = new Date(viewDate.getUTCFullYear(), viewDate.getUTCMonth(), 1).getTime();
 
-			const freeDates = await calendarService.getFreeDatesForResource(
+			const freeDates = await calendarFeature.getFreeDatesForResource(
 				this.resourceId,
 				dateTs,
 			);

@@ -15,7 +15,7 @@ jn.define('tab-presets/managed/src/managed/tab-presets-navigation', (require, ex
 		PresetBottomMenuAnalyticsEvent,
 		PresetBottomMenuAnalyticsRole,
 		PresetBottomMenuAnalyticsType,
-	} = require('tab-presets');
+	} = require('tab-presets/settings');
 
 	/**
 	 * @param {OpenPresetInfoScreenParams} params

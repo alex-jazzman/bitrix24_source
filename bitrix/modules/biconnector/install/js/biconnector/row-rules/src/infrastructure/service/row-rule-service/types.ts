@@ -1,4 +1,4 @@
-import type { FieldKind, FieldType, RuleOperator } from '../../../model/rule/types';
+import type { FieldKind, FieldType } from '../../../model/rule/types';
 
 export type RuleValueDto = {
 	type: 'token',
@@ -7,6 +7,11 @@ export type RuleValueDto = {
 } | {
 	type: 'constant',
 	value: string | number,
+	title?: string,
+} | {
+	type: 'department',
+	value: string | number,
+	subtree?: boolean,
 	title?: string,
 };
 
@@ -23,7 +28,8 @@ export type RuleDto = {
 	fieldName?: string,
 	fieldType?: FieldType | null,
 	fieldKind?: FieldKind | null,
-	operator?: RuleOperator,
+	// The server derives it from the number of values; the window does not use it.
+	operator?: string,
 	values?: RuleValueDto[],
 	description?: string | null,
 	state?: string,
@@ -43,6 +49,8 @@ export type FieldDto = {
 	type: FieldType,
 	kind?: FieldKind | null,
 	tokens?: Array<{ code: string, title?: string }>,
+	isSingleValue?: boolean,
+	isPerson?: boolean,
 };
 
 export type RulePlaceDto = {

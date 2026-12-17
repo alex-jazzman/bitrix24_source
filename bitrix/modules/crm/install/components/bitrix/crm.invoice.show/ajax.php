@@ -55,6 +55,11 @@ if(!function_exists('__CrmInvoiceShowEndHtmlResonse'))
 	}
 }
 
+if (\Bitrix\Crm\Component\DisableHelpers\OldInvoiceAccess::shouldCloseUi())
+{
+	__CrmInvoiceShowEndJsonResonse(\Bitrix\Crm\Component\DisableHelpers\OldInvoiceAccess::getAjaxError());
+}
+
 $APPLICATION->RestartBuffer();
 header('Content-Type: application/x-javascript; charset='.LANG_CHARSET);
 

@@ -51,6 +51,7 @@ if (($arResult['hasImportedAutomatedSolution'] ?? false) === true)
 }
 
 \Bitrix\Main\UI\Extension::load('ui.hint');
+\Bitrix\Main\UI\Extension::load('ui.a11y');
 $hintText = Loc::getMessage('CRM_AUTOMATED_SOLUTION_IMPORTED');
 $blockText = Loc::getMessage('CRM_AUTOMATED_SOLUTION_IMPORTED_BLOCKED');
 ?>

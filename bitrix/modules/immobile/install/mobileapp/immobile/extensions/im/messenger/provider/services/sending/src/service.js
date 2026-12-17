@@ -91,6 +91,7 @@ jn.define('im/messenger/provider/services/sending/service', (require, exports, m
 		 * @param {string?} text
 		 * @param {Object?} params
 		 * @param {(string) => Promise<string>} params.prepareFile
+		 * @param {string?} params.temporaryMessageId - the id of the message of the files from the Disk
 		 * @return {Promise}
 		 */
 		async sendFiles(dialogId, fileList, text = '', params = {})
@@ -149,9 +150,10 @@ jn.define('im/messenger/provider/services/sending/service', (require, exports, m
 		 * @param {DialogId} dialogId
 		 * @param {string} temporaryMessageId
 		 * @param {Array<object>} fileList
+		 * @param {boolean} [asFile] - "send without compression" of the gallery path, kept on the message
 		 * @returns {Promise<*>}
 		 */
-		async resendMessageWithFiles({ dialogId, temporaryMessageId, fileList })
+		async resendMessageWithFiles({ dialogId, temporaryMessageId, fileList, asFile = false })
 		{
 			logger.log(`${this.constructor.name}.resendMessage`, { dialogId, temporaryMessageId, fileList });
 
@@ -175,7 +177,7 @@ jn.define('im/messenger/provider/services/sending/service', (require, exports, m
 			}
 			else
 			{
-				await this.#resendFileFromDevice(dialogId, temporaryMessageId, fileList);
+				await this.#resendFileFromDevice(dialogId, temporaryMessageId, fileList, asFile);
 			}
 		}
 
@@ -793,12 +795,13 @@ jn.define('im/messenger/provider/services/sending/service', (require, exports, m
 		 * @param {Object?} params
 		 * @param {number} params.replyId
 		 * @param {string?} params.resendMessageId the message sent again: one message, no new one in the feed
+		 * @param {string?} params.temporaryMessageId - lets the caller recognize the message of this send
 		 * @return {Promise}
 		 */
 		async #sendFilesFromDisk(dialogId, diskFileList, text, params = {})
 		{
 			logger.log(`${this.constructor.name}.sendFilesFromDisk:`, dialogId, diskFileList, text, params);
-			const temporaryMessageId = params.resendMessageId ?? Uuid.getV4();
+			const temporaryMessageId = params.resendMessageId ?? params.temporaryMessageId ?? Uuid.getV4();
 			const batch = await this.filesUploadService.openBatch({
 				dialogId,
 				chatId: this.#getDialog(dialogId).chatId,
@@ -853,9 +856,10 @@ jn.define('im/messenger/provider/services/sending/service', (require, exports, m
 		 * @param {DialogId} dialogId
 		 * @param {string} temporaryMessageId
 		 * @param {Array<DeviceFile>} deviceFileList
+		 * @param {boolean} [asFile]
 		 * @return {Promise}
 		 */
-		async #resendFileFromDevice(dialogId, temporaryMessageId, deviceFileList)
+		async #resendFileFromDevice(dialogId, temporaryMessageId, deviceFileList, asFile = false)
 		{
 			this.#updateRecentStatusByResend({ dialogId, temporaryMessageId });
 			const diskFolderId = await this.filesUploadService.getDiskFolderId(dialogId);
@@ -865,6 +869,7 @@ jn.define('im/messenger/provider/services/sending/service', (require, exports, m
 				deviceFile,
 				diskFolderId,
 				temporaryMessageId,
+				asFile,
 			}));
 
 			const temporaryFileIds = prepareFiles.map((file) => file.deviceFile.id);
@@ -986,6 +991,7 @@ jn.define('im/messenger/provider/services/sending/service', (require, exports, m
 			deviceFile,
 			diskFolderId,
 			temporaryMessageId = Uuid.getV4(),
+			asFile = false,
 		})
 		{
 			return {
@@ -994,6 +1000,7 @@ jn.define('im/messenger/provider/services/sending/service', (require, exports, m
 				diskFolderId,
 				temporaryMessageId,
 				temporaryFileId: Uuid.getV4(),
+				asFile,
 			};
 		}
 

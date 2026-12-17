@@ -1,6 +1,6 @@
 import { sendData } from 'ui.analytics';
 
-import { Core } from 'booking.core';
+import { bookingStore } from 'booking.lib.store';
 import { AnalyticsTool, AnalyticsCategory, Model } from 'booking.const';
 
 import { getCSection } from '../lib';
@@ -10,7 +10,7 @@ export class BookingAnalytics
 {
 	static sendAddMultiBookings(bookingIds: number[]): void
 	{
-		const $store = Core.getStore();
+		const $store = bookingStore.get();
 		const cSection = getCSection();
 		const overbookingMap = $store.getters[`${Model.Bookings}/overbookingMap`];
 		const gridMode = $store.getters[`${Model.Interface}/gridMode`];
@@ -35,7 +35,7 @@ export class BookingAnalytics
 
 	static sendAddBooking({ isOverbooking }: { isOverbooking: ?boolean } = {}): void
 	{
-		const $store = Core.getStore();
+		const $store = bookingStore.get();
 
 		const options: AddBookingOptions = {
 			tool: AnalyticsTool.booking,
@@ -53,7 +53,7 @@ export class BookingAnalytics
 
 	static sendAddWaitListItem(): void
 	{
-		const $store = Core.getStore();
+		const $store = bookingStore.get();
 
 		const options: AddBookingOptions = {
 			tool: AnalyticsTool.booking,

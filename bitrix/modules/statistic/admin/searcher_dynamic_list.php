@@ -1,125 +1,137 @@
 <?php
-require_once($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/main/include/prolog_admin_before.php");
-require_once($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/statistic/prolog.php");
+require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_before.php';
 /** @var CMain $APPLICATION */
-$STAT_RIGHT = $APPLICATION->GetGroupRight("statistic");
-if($STAT_RIGHT=="D") $APPLICATION->AuthForm(GetMessage("ACCESS_DENIED"));
+
+require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/statistic/prolog.php';
+/** @var \Bitrix\Main\HttpRequest $request */
+/** @var CAdminMessage|null $message */
+
+$STAT_RIGHT = $APPLICATION->GetGroupRight('statistic');
+if ($STAT_RIGHT == 'D')
+{
+	$APPLICATION->AuthForm(GetMessage('ACCESS_DENIED'));
+}
 
 IncludeModuleLangFile(__FILE__);
 
-$sTableID = "tbl_searcher_dynamic_list";
-$oSort = new CAdminSorting($sTableID, "ID", "asc");
+$sTableID = 'tbl_searcher_dynamic_list';
+$oSort = new CAdminSorting($sTableID, 'ID', 'asc');
+/** @var string $by */
+/** @var string $order */
 $lAdmin = new CAdminList($sTableID, $oSort);
 
-InitSorting();
+define('HELP_FILE', 'searcher_list.php');
 
-$err_mess = "File: ".__FILE__."<br>Line: ";
-define("HELP_FILE","searcher_list.php");
-
-if($set_default=="Y")
+if ($lAdmin->IsDefaultFilter())
 {
-	$find_date1_DAYS_TO_BACK=90;
-	$set_filter = "Y";
+	$find_date1_DAYS_TO_BACK = 90;
+	$set_filter = 'Y';
 }
 
-$arFilterFields = array(
-	"find_searcher_id",
-	"find_date1",
-	"find_date2"
-	);
-$lAdmin->InitFilter($arFilterFields);
+$arFilterFields = [
+	'find_searcher_id',
+	'find_date1',
+	'find_date2'
+];
+$findFilter = $lAdmin->InitFilter($arFilterFields);
 
-AdminListCheckDate($lAdmin, array("find_date1"=>$find_date1, "find_date2"=>$find_date2));
+AdminListCheckDate($lAdmin, ['find_date1' => $findFilter['find_date1'], 'find_date2' => $findFilter['find_date2']]);
 
-$arFilter = Array(
-	"DATE1"		=> $find_date1,
-	"DATE2"		=> $find_date2
-);
+$arFilter = [
+	'DATE1' => $findFilter['find_date1'],
+	'DATE2' => $findFilter['find_date2']
+];
 
 global $by, $order;
 
-$rsData = CSearcher::GetDynamicList($find_searcher_id, $by, $order, $arMaxMin, $arFilter);
+$rsData = CSearcher::GetDynamicList($findFilter['find_searcher_id'], $by, $order, $arMaxMin, $arFilter);
 $rsData = new CAdminResult($rsData, $sTableID);
 $rsData->NavStart();
 
-$lAdmin->NavText($rsData->GetNavPrint(GetMessage("STAT_SEARCHER_PAGES")));
+$lAdmin->NavText($rsData->GetNavPrint(GetMessage('STAT_SEARCHER_PAGES')));
 
-$lAdmin->AddHeaders(array(
-	array("id"=>"DATE_STAT", "content"=>GetMessage("STAT_DATE"), "sort"=>"s_date", "default"=>true),
-	array("id"=>"HITS", "content"=>GetMessage("STAT_HITS"), "align"=>"right", "default"=>true),
-	)
+$lAdmin->AddHeaders([
+	['id' => 'DATE_STAT', 'content' => GetMessage('STAT_DATE'), 'sort' => 's_date', 'default' => true],
+	['id' => 'HITS', 'content' => GetMessage('STAT_HITS'), 'align' => 'right', 'default' => true],
+]
 );
 
-$sumDays=0;
-while($arRes = $rsData->NavNext(true, "f_"))
+$sumDays = 0;
+while ($arRes = $rsData->GetNext())
 {
-	$row =& $lAdmin->AddRow($f_ID, $arRes);
+	$row = $lAdmin->AddRow($arRes['ID'], $arRes);
 
-	$row->AddViewField("HITS","<a title=\"".GetMessage("STAT_HITS_LIST_OPEN")."\" href=\"hit_searcher_list.php?lang=".LANGUAGE_ID."&find_searcher_id=$find_searcher_id&find_date1=$f_DATE_STAT&find_date2=$f_DATE_STAT&set_filter=Y\">".intval($f_TOTAL_HITS)."</a>");
-	$sumDays+=$f_TOTAL_HITS;
+	$row->AddViewField('HITS', '<a title="' . GetMessage('STAT_HITS_LIST_OPEN') . '" href="hit_searcher_list.php?lang=' . LANGUAGE_ID . '&find_searcher_id=' . $findFilter['find_searcher_id'] . '&find_date1=' . $arRes['DATE_STAT'] . '&find_date2=' . $arRes['DATE_STAT'] . '&set_filter=Y">' . intval($arRes['TOTAL_HITS']) . '</a>');
+	$sumDays += $arRes['TOTAL_HITS'];
 }
 
-$lAdmin->AddFooter(array(
-		array("title"=>GetMessage("MAIN_ADMIN_LIST_SELECTED"), "value"=>$rsData->SelectedRowsCount()),
-		array("title"=>GetMessage("STAT_TOTAL_HITS"), "value"=>$sumDays),
-		)
-	);
+$lAdmin->AddFooter([
+	[
+		'title' => GetMessage('MAIN_ADMIN_LIST_SELECTED'),
+		'value' => $rsData->SelectedRowsCount(),
+	],
+	[
+		'title' => GetMessage('STAT_TOTAL_HITS'),
+		'value' => $sumDays,
+	],
+]);
 
-$aMenu = array();
-$aMenu[] = array(
-	"TEXT"	=> GetMessage("STAT_LIST"),
-	"TITLE"=>GetMessage("STAT_LIST_TITLE"),
-	"LINK"=>"searcher_list.php?lang=".LANG,
-	"ICON" => "btn_list"
-);
-$aMenu[] = array("SEPARATOR"=>true);
-$aMenu[] = array(
-	"TEXT"	=> GetMessage("STAT_GRAPH"),
-	"TITLE"=>GetMessage("STAT_GRAPH_TITLE"),
-	"LINK"=>"searcher_graph_list.php?lang=".LANGUAGE_ID."&find_searchers[]=$find_searcher_id&find_date1=$arFilter[DATE1]&find_date2=$arFilter[DATE2]&set_filter=Y",
-);
+$aMenu = [];
+$aMenu[] = [
+	'TEXT' => GetMessage('STAT_LIST'),
+	'TITLE' => GetMessage('STAT_LIST_TITLE'),
+	'LINK' => 'searcher_list.php?lang=' . LANG,
+	'ICON' => 'btn_list'
+];
+$aMenu[] = ['SEPARATOR' => true];
+$aMenu[] = [
+	'TEXT' => GetMessage('STAT_GRAPH'),
+	'TITLE' => GetMessage('STAT_GRAPH_TITLE'),
+	'LINK' => 'searcher_graph_list.php?lang=' . LANGUAGE_ID . '&find_searchers[]=' . $findFilter['find_searcher_id'] . '&find_date1=' . $arFilter['DATE1'] . '&find_date2=' . $arFilter['DATE2'] . '&set_filter=Y',
+];
 
 $lAdmin->AddAdminContextMenu($aMenu);
 
 $lAdmin->CheckListMode();
 
-$APPLICATION->SetTitle(GetMessage("STAT_RECORDS_LIST", array("#STATISTIC_DAYS#"=>$STORED_DAYS)));
+$APPLICATION->SetTitle(GetMessage('STAT_RECORDS_LIST'));
 
-require_once($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/main/include/prolog_admin_after.php");
+require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_after.php';
 /***************************************************************************
 				HTML form
 ***************************************************************************/
 ?>
 <a name="tb"></a>
 <form name="form1" method="GET" action="<?=$APPLICATION->GetCurPage()?>?">
-<?
+<?php
 $oFilter = new CAdminFilter(
-	$sTableID."_filter",
-	array(
-		GetMessage("STAT_F_PERIOD"),
-	)
+	$sTableID . '_filter',
+	[
+		GetMessage('STAT_F_PERIOD'),
+	]
 );
 
 $oFilter->Begin();
 ?>
 <tr>
-	<td><?echo GetMessage("STAT_F_SEARCHER_ID")?></td>
-	<td><?echo SelectBox("find_searcher_id", CSearcher::GetDropDownList(), "", htmlspecialcharsbx($find_searcher_id));?></td>
+	<td><?php echo GetMessage('STAT_F_SEARCHER_ID')?></td>
+	<td><?php echo SelectBox('find_searcher_id', CSearcher::GetDropDownList(), '', htmlspecialcharsbx($findFilter['find_searcher_id']));?></td>
 </tr>
 <tr>
-	<td width="0%" nowrap><?echo GetMessage("STAT_F_PERIOD").":"?></td>
-	<td width="0%" nowrap><?echo CalendarPeriod("find_date1", $find_date1, "find_date2", $find_date2, "form1", "Y")?></td>
+	<td width="0%" nowrap><?php echo GetMessage('STAT_F_PERIOD') . ':'?></td>
+	<td width="0%" nowrap><?php echo CalendarPeriod('find_date1', $findFilter['find_date1'], 'find_date2', $findFilter['find_date2'], 'form1', 'Y')?></td>
 </tr>
-<?
-$oFilter->Buttons(array("table_id"=>$sTableID, "url"=>$APPLICATION->GetCurPage()));
+<?php
+$oFilter->Buttons(['table_id' => $sTableID, 'url' => $APPLICATION->GetCurPage()]);
 $oFilter->End();
 ?>
 </form>
 
-<?
-if($message)
+<?php
+if ($message)
+{
 	echo $message->Show();
+}
 $lAdmin->DisplayList();
-?>
 
-<?require_once($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/main/include/epilog_admin.php");
+require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/epilog_admin.php';

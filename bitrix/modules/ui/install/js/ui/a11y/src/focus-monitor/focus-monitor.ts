@@ -1,5 +1,5 @@
 /* eslint-disable @bitrix24/bitrix24-rules/no-native-events-binding */
-import { Browser, Page, Type, Reflection } from 'main.core';
+import { Browser, Page, Type } from 'main.core';
 
 import { FocusNavigator } from '../focus-navigator/focus-navigator';
 import { FocusHistory } from './focus-history';
@@ -40,8 +40,8 @@ export class FocusMonitor
 		const topWindow = Page.getRootWindow();
 		if (topWindow !== window)
 		{
-			const monitor = Reflection.getClass('top.BX.UI.Accessibility.FocusMonitor') as typeof FocusMonitor;
-			if (monitor !== null)
+			const monitor = (topWindow as any).BX?.UI?.Accessibility?.FocusMonitor as typeof FocusMonitor | undefined;
+			if (monitor)
 			{
 				return monitor.Instance;
 			}

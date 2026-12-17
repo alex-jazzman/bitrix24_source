@@ -1,4 +1,5 @@
 import { Dom, Event, Text, Type } from 'main.core';
+import { PopupManager } from 'main.popup';
 import { Button as UiButton, AirButtonStyle, ButtonSize } from 'ui.vue3.components.button';
 
 import { Core } from 'tasks.v2.core';
@@ -20,12 +21,12 @@ export const FullCardButton = {
 		UiButton,
 	},
 	inject: {
+		compactCardFocus: {
+			default: null,
+		},
 		analytics: {},
 		task: {},
 		taskId: {},
-		checkListItemId: {
-			default: 0,
-		},
 	},
 	props: {
 		isOpening: {
@@ -78,7 +79,7 @@ export const FullCardButton = {
 		},
 		isCreatedFromCheckListItem(): boolean
 		{
-			return Number(this.checkListItemId) > 0;
+			return Number(this.task?.checkListItemId) > 0;
 		},
 		// A checklist item hands its accomplice over as well, and it may have no auditor at all.
 		hasTransferredParticipants(): boolean
@@ -112,6 +113,12 @@ export const FullCardButton = {
 				},
 				focusTrap: {
 					initialFocus: false,
+					...(this.compactCardFocus ? {
+						looped: true,
+						startBoundary: () => this.compactCardFocus.getShellBoundary('last'),
+						endBoundary: () => this.compactCardFocus.getShellBoundary('first'),
+						restoreFocus: () => this.compactCardFocus.getHintRestoreTarget(this.getFullCardButton()),
+					} : {}),
 				},
 			};
 		},
@@ -127,21 +134,62 @@ export const FullCardButton = {
 		this.syncAria();
 
 		// Show the hint if the source of the task handed its participants over
-		if (this.hasTransferredParticipants && ahaMoments.shouldShow(Option.AhaAuditorsInCompactFormPopup))
+		if (this.hasTransferredParticipants && this.isParticipantsHintAllowed()
+			&& ahaMoments.shouldShow(Option.AhaAuditorsInCompactFormPopup))
 		{
 			ahaMoments.setActive(Option.AhaAuditorsInCompactFormPopup);
-			this.$nextTick(() => {
+			this.participantsHintActive = true;
+			this.$nextTick(async () => {
+				if (!this.isParticipantsHintAllowed())
+				{
+					this.closeAuditorsHint();
+
+					return;
+				}
+
 				// Bind to the button element
 				this.auditorsHintBindElement = this.$refs.fullCardButtonContainer;
 				this.showAuditorsHint = true;
+				await this.$nextTick();
+				if (!this.isParticipantsHintAllowed() || !this.showAuditorsHint)
+				{
+					this.closeAuditorsHint();
+
+					return;
+				}
+
+				const hint = this.$refs.participantsHint;
+				const popup = PopupManager.getPopupById(hint?.getContainer()?.id);
+				if (popup && this.compactCardFocus)
+				{
+					this.releaseParticipantsHint = this.compactCardFocus.registerParticipantsHint({
+						identity: popup,
+						getContainer: () => hint.getContainer(),
+						close: () => popup.close(),
+					});
+				}
 			});
 		}
 	},
 	beforeUnmount()
 	{
+		this.participantsHintUnmounted = true;
+		this.releaseParticipantsHint?.();
+		this.releaseParticipantsHint = null;
+		this.closeAuditorsHint();
 		this.dismissHint();
 	},
 	methods: {
+		isParticipantsHintAllowed(): boolean
+		{
+			return !this.participantsHintUnmounted
+				&& (!this.compactCardFocus || this.compactCardFocus.isShellActive())
+			;
+		},
+		getFullCardButton(): ?HTMLElement
+		{
+			return this.$refs.fullCardButtonContainer?.querySelector('.tasks-compact-card-full-button') ?? null;
+		},
 		handleClick(): void
 		{
 			if (this.isUploading)
@@ -159,7 +207,7 @@ export const FullCardButton = {
 		},
 		syncAria(): void
 		{
-			const button = this.$refs.fullCardButtonContainer?.querySelector('.tasks-compact-card-full-button');
+			const button = this.getFullCardButton();
 			if (!button)
 			{
 				return;
@@ -255,13 +303,28 @@ export const FullCardButton = {
 		},
 		closeAuditorsHint()
 		{
+			if (!this.participantsHintActive && !this.showAuditorsHint)
+			{
+				return;
+			}
+
 			this.showAuditorsHint = false;
+			this.participantsHintActive = false;
+			this.auditorsHintBindElement = null;
 			ahaMoments.setInactive(Option.AhaAuditorsInCompactFormPopup);
 		},
 		handleAuditorsHintLinkClick()
 		{
 			ahaMoments.setShown(Option.AhaAuditorsInCompactFormPopup);
-			this.closeAuditorsHint();
+			const popup = PopupManager.getPopupById(this.$refs.participantsHint?.getContainer()?.id);
+			if (popup)
+			{
+				popup.close();
+			}
+			else
+			{
+				this.closeAuditorsHint();
+			}
 		},
 	},
 	template: `
@@ -281,6 +344,7 @@ export const FullCardButton = {
 			/>
 			<span :id="reasonId" class="tasks-compact-card-vh">{{ loc('TASKS_V2_TCC_FULL_CARD_DISABLED_REASON') }}</span>
 			<Hint
+				ref="participantsHint"
 				v-if="showAuditorsHint"
 				:bindElement="auditorsHintBindElement"
 				@close="closeAuditorsHint"

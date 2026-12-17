@@ -83,6 +83,12 @@
 	padding-right: 0 !important;
 }
 
+/* while a header is dragged the panel geometry is read by the drag library, animating it desyncs them */
+.booking-booking__resource-panel.--dragging .booking-transition-resource-enter-active,
+.booking-booking__resource-panel.--dragging .booking-transition-resource-leave-active {
+	transition: none;
+}
+
 .booking-booking__base-component_actions {
 	grid-column: 1 / 2;
 	grid-row: 1 / 3;
@@ -848,11 +854,12 @@
 	width: max-content;
 	padding: 0 4px;
 	margin-left: -2px;
-	transform: translate(-100%, -50%);
+	/* right-aligned to the left panel, but never shifted past its left edge */
+	transform: translate(max(-100%, calc(-1 * (var(--booking-left-panel-width) - 2px))), -50%);
 	border-radius: 1in;
 	background: var(--ui-color-background-primary);
 	color: var(--ui-color-palette-red-60);
-	font-size: var(--ui-font-size-3xs);
+	font-size: var(--ui-font-size-3xs, 11px);
 }
 
 .booking-booking__base-component.--week-mode .booking-booking-grid-now-line {
@@ -935,6 +942,15 @@
 .booking-booking-busy-slot.--disabled {
 	pointer-events: none;
 	opacity: 0.5;
+}
+
+.booking-booking-restriction-popup {
+	color: var(--ui-color-palette-white-base);
+}
+
+/* The popup follows the pointer during a drag and must stay above the dragged card (z-index 9999). */
+.popup-window.booking-booking-restriction-popup-window {
+	z-index: 10000 !important;
 }
 
 .booking-booking-busy-popup {
@@ -1178,10 +1194,6 @@
 
 .booking-booking__base-component.--week-mode .booking-booking-grid-cell-select-button .ui-icon-set {
 	--ui-icon-set__icon-size: var(--chevron-icon-size);
-}
-
-.booking-booking-restriction-popup {
-	color: var(--ui-color-palette-white-base);
 }
 
 .booking-booking-quick-filter-line {
@@ -1733,6 +1745,18 @@
 .booking-actions-popup__item-overbooking-row {
 	display: flex;
 	align-items: flex-end;
+}
+
+.booking-actions-popup__item-overbooking-visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
 }
 
 .booking-actions-popup__item-waitlist-label {
@@ -3352,6 +3376,17 @@
 	flex-direction: row;
 }
 
+.booking-booking__resource-panel_announcer {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+}
+
 /* region week-mode */
 .booking-booking__base-component.--week-mode .booking-booking__resource-panel {
 	flex-direction: column;
@@ -3367,6 +3402,86 @@
 
 /* endregion */
 
+/* the floating header and the copy of the column tilt as one, the way a booking card does when it
+   is dragged; both turn around the point the pointer holds, set on the elements themselves */
+@keyframes booking-resource-drag-preview-tilt {
+	from {
+		transform: translateZ(0) rotate(0deg);
+	}
+
+	to {
+		transform: translateZ(0) rotate(var(--booking-resource-drag-preview-angle));
+	}
+}
+
+.ui-draggable--draggable.--booking-resource-drag-preview,
+.booking-booking-resource-drag-preview {
+	--booking-resource-drag-preview-angle: 1.5deg;
+
+	animation: 100ms booking-resource-drag-preview-tilt both;
+}
+
+/* the library tilts the header of its own accord and hangs a shadow on it: the tilt now belongs to
+   the whole copy, and the shadow has to read as one surface with the column below */
+.ui-draggable--draggable.--booking-resource-drag-preview > .booking-booking-header-resource {
+	animation: none;
+	box-shadow: var(--ui-shadow-left-xl), var(--ui-shadow-right-xl);
+}
+
+.ui-draggable--draggable.--booking-resource-drag-preview.--vertical > .booking-booking-header-resource {
+	box-shadow: var(--ui-shadow-top-xl), var(--ui-shadow-bottom-xl);
+}
+
+.booking-booking-resource-drag-preview {
+	position: fixed;
+	/* right under the floating element of the library, which stands at 9999 */
+	z-index: 9998;
+	pointer-events: none;
+	background: var(--ui-color-background-primary);
+	box-shadow: var(--ui-shadow-left-xl), var(--ui-shadow-right-xl);
+}
+
+.booking-booking-resource-drag-preview.--vertical {
+	box-shadow: var(--ui-shadow-top-xl), var(--ui-shadow-bottom-xl);
+}
+
+.booking-booking-resource-drag-preview__content {
+	position: absolute;
+}
+
+/* The place the resource will drop into. The column keeps its width and height in the grid, so the
+   slot is the column itself with its contents blanked out: the library hides the header of the
+   gesture the same way, and the mark brings it back as the top of the very same slot. */
+.booking-booking-grid-column.--resource-drop-slot,
+.booking-booking__booking__week-grid_row.--resource-drop-slot,
+.ui-draggable--type-move .booking-booking-header-resource.--resource-drop-slot {
+	visibility: visible;
+	background: var(--ui-color-palette-blue-10);
+	outline: var(--ui-border-width-thin) dashed var(--ui-color-palette-blue-40);
+	/* an outline draws over the neighbours, an inset one keeps the grid lines where they are */
+	outline-offset: calc(-1 * var(--ui-border-width-thin));
+}
+
+.booking-booking-grid-column.--resource-drop-slot > *,
+.booking-booking__booking__week-grid_row.--resource-drop-slot > *,
+.booking-booking-header-resource.--resource-drop-slot > * {
+	visibility: hidden;
+}
+
+/* the week row fades out its tail with a gradient of its own, and a pseudo-element keeps painting
+   while the children of the slot are blanked out */
+.booking-booking__booking__week-grid_row.--resource-drop-slot::before {
+	display: none;
+}
+
+/* the window the grid of the copy is drawn in: it starts past the row under the header, and the
+   clipping keeps the cells of a scrolled grid from creeping into that row */
+.booking-booking-resource-drag-preview__window {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+}
+
 .booking-booking-header-resource {
 	min-width: calc(280px * var(--zoom));
 	max-width: calc(280px* var(--zoom));
@@ -3380,6 +3495,73 @@
 
 	overflow: hidden;
 	box-sizing: border-box;
+	cursor: pointer;
+}
+
+.booking-booking-header-resource.--draggable {
+	cursor: grab;
+}
+
+/* while the gesture runs the cursor reports the gesture itself, not whatever it happens to fly
+   over: the parts that refuse to start a drag would flicker their own cursor back otherwise */
+.booking-booking__resource-panel.--dragging .booking-booking-header-resource,
+.booking-booking__resource-panel.--dragging .booking-booking-header-resource-actions .ui-icon-set,
+.booking-booking__resource-panel.--dragging .booking-booking-header-resource-intersection-counter {
+	cursor: grabbing;
+}
+
+/* the layer of the highlight sinks under the content of the row, but stays above its background */
+.booking-booking-header-resource.--highlighted {
+	position: relative;
+	isolation: isolate;
+}
+
+/* the colors of a field highlighted in the task card in the rectangle of the cell, one layer for one animationend */
+.booking-booking-header-resource.--highlighted::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	border: var(--ui-border-width-thick) solid transparent;
+	background:
+		linear-gradient(var(--ui-color-base-8), var(--ui-color-base-8)) padding-box,
+		conic-gradient(
+			from 0deg at 50% 51.19%,
+			var(--ui-color-accent-main-primary) 0deg,
+			var(--ui-color-green-25) 180deg,
+			var(--ui-color-accent-main-primary) 360deg
+		) border-box;
+	pointer-events: none;
+	animation: booking-booking-header-resource-highlight 3s ease-in-out forwards;
+}
+
+/* lights up together with the ride of the panel, then lingers and fades out slowly */
+@keyframes booking-booking-header-resource-highlight {
+	from {
+		opacity: 0;
+	}
+
+	15%,
+	45% {
+		opacity: 1;
+	}
+
+	to {
+		opacity: 0;
+	}
+}
+
+@keyframes booking-booking-header-resource-highlight-still {
+	from,
+	to {
+		opacity: 1;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.booking-booking-header-resource.--highlighted::after {
+		animation-name: booking-booking-header-resource-highlight-still;
+	}
 }
 
 .booking-booking-header-resource-title {
@@ -3395,10 +3577,22 @@
 	gap: calc(8px * var(--half-zoom));
 }
 
+.booking-booking-header-resource-name-row {
+	display: flex;
+	align-items: center;
+	gap: calc(4px * var(--half-zoom));
+	overflow: hidden;
+}
+
 .booking-booking-header-resource-name {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	font-size: calc(var(--ui-font-size-lg) * var(--quater-zoom));
+}
+
+.booking-booking-header-resource-unavailable-icon {
+	flex: none;
+	cursor: default;
 }
 
 .booking-booking-header-resource-type {
@@ -3452,6 +3646,10 @@
 	flex-direction: column-reverse;
 	align-items: flex-end;
 	gap: 8px;
+}
+
+.booking-booking__base-component.--week-mode .booking-booking-header-resource-name-row {
+	gap: 4px;
 }
 
 .booking-booking__base-component.--week-mode .booking-booking-header-resource-name {

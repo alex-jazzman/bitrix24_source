@@ -65,11 +65,11 @@
 }
 
 :hover::-webkit-scrollbar-thumb {
-	background: #d1d6da;
+	background: var(--ui-color-raw-bg-ddd, #d1d6da);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-	background: #c8cdd2;
+	background: var(--ui-color-raw-bg-ccd, #c8cdd2);
 }
 
 .ui-access-rights-v2--head-section {

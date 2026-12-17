@@ -2,11 +2,12 @@
  * @module im/messenger/provider/services/chat/update
  */
 jn.define('im/messenger/provider/services/chat/update', (require, exports, module) => {
-	const { RestMethod, MessagesAutoDeleteDelay } = require('im/messenger/const');
+	const { RestMethod, MessagesAutoDeleteDelay, DialogType } = require('im/messenger/const');
 	const { runAction, callMethod } = require('im/messenger/lib/rest');
 	const { LoggerManager } = require('im/messenger/lib/logger');
 	const { Feature } = require('im/messenger/lib/feature');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
+	const { updateCopilotTitle } = require('im/messenger/provider/services/chat/title-update');
 
 	const logger = LoggerManager.getInstance().getLogger('update-service--chat');
 
@@ -92,7 +93,14 @@ jn.define('im/messenger/provider/services/chat/update', (require, exports, modul
 				title,
 			};
 
-			return callMethod(RestMethod.imChatUpdateTitle, params)
+			const core = serviceLocator.get('core');
+			const store = core.getStore();
+			const send = () => callMethod(RestMethod.imChatUpdateTitle, params);
+			const request = store.getters['dialoguesModel/getById'](dialogId)?.type === DialogType.copilot
+				? updateCopilotTitle({ store, dialogId, title, send })
+				: send();
+
+			return request
 				.then(
 					(result) => {
 						if (result.error())

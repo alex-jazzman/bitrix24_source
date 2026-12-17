@@ -20,12 +20,28 @@ type RightPanelSurface = {
 	unsubscribe: (eventName: string, listener: () => void) => unknown;
 };
 
-type AiAgentsHeroParams = {
+type AiAgentsPresetsParams = {
 	containerId: string;
+	presets: {
+		[presetId: string]: PresetPrompt;
+	};
+	cowork: CoworkEntry;
+	coworkArt: string;
+};
+
+type PresetPrompt = {
+	title: string;
+	prompt: string;
+};
+
+type CoworkEntry = {
+	state: string;
+	url: string;
 };
 
 type AiAgentsSliderFrameParams = {
 	width: number;
+	keepLabels?: boolean;
 };
 
 declare namespace BX.BIConnector {
@@ -45,14 +61,21 @@ declare namespace BX.BIConnector {
 	}
 
 	/**
-	 * The header art follows the pointer: every layer shifts by its depth, and while the pointer is over the header
-	 * the layers drift. When the pointer leaves, each layer finishes its current drift cycle and stops.
+	 * The presets in Cowork and in the external agent; BitrixGPT launches are AiAgentsSection's.
+	 * Cowork takes no starting prompt from other modules, so both Cowork and the external agent get
+	 * the preset prompt to copy and paste as the first message; Cowork itself opens in a new tab.
 	 */
-	class AiAgentsHero {
-		static init(params: AiAgentsHeroParams): AiAgentsHero | null;
-		constructor(art: SVGSVGElement, hero: HTMLElement);
+	class AiAgentsPresets {
+		constructor(container: HTMLElement, params: AiAgentsPresetsParams);
+		static init(params: AiAgentsPresetsParams): AiAgentsPresets | null;
 		destroy(): void;
 	}
+
+	const CoworkState: Readonly<{
+		Missing: "missing";
+		Disconnected: "disconnected";
+		Ready: "ready";
+	}>;
 
 	/**
 	 * The dark window of the section is the drawer itself: the slider frame loses its background and shadow,
@@ -84,7 +107,6 @@ declare namespace BX.BIConnector {
 
 	/** Values also identify rendered states in tests. */
 	const LaunchState: Readonly<{
-		CardPending: "ai-agents-card-pending";
 		RefusalTariff: "ai-agents-refusal-tariff";
 		RefusalUnavailable: "ai-agents-refusal-unavailable";
 		RefusalPreparing: "ai-agents-refusal-preparing";
@@ -101,12 +123,4 @@ declare namespace BX.BIConnector {
 		Retry: "ai-agents-launch-retry";
 		ChatLink: "ai-agents-launch-chat-link";
 	}>;
-
-	/**
-	 * Keys match the server scenario catalog, values name the card art the component template renders
-	 * (the 3D plate images/cards/<name>.webp).
-	 */
-	const CardIcon: {
-		readonly [cardId: string]: string;
-	};
 }

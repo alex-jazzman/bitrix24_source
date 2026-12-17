@@ -22,6 +22,7 @@ this.BX.Disk.DockedUploaderInternal.Infrastructure = this.BX.Disk.DockedUploader
 			skippedCount: dto.skippedCount ?? null,
 			targetFolderId: dto.targetFolderId ?? null,
 			targetFileId: dto.targetFileId ?? null,
+			diskObjectId: dto.diskObjectId ?? null,
 			errorCode: dto.errorCode ?? null,
 			tempToken: dto.tempToken ?? null,
 			ownerClientId: dto.ownerClientId ?? null,

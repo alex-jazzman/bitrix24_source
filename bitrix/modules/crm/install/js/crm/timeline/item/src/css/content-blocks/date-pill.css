@@ -24,7 +24,7 @@
 
 .crm-timeline__date-pill.--inline-group {
 	padding-left: 0;
-	color: #151515;
+	color: var(--ui-color-raw-text-111, #151515);
 	font-weight: var(--ui-font-weight-normal);
 	padding-right: 13px;
 }

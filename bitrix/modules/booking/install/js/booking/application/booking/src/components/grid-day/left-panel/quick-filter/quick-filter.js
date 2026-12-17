@@ -82,6 +82,7 @@ export const QuickFilter = {
 		>
 			<div
 				class="booking-booking-quick-filter"
+				:data-testid="'booking-quick-filter-' + hour"
 				@mouseenter="hover"
 				@mouseleave="flee"
 				@click="onClick"

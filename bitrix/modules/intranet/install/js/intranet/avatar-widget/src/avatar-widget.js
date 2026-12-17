@@ -38,13 +38,18 @@ export class AvatarWidget
 	#getPopup(): Popup
 	{
 		return this.#cache.remember('popup', () => {
-			return new Popup({
+			const popup = new Popup({
 				target: this.getOptions().buttonWrapper,
 				loader: this.getOptions().loader,
 				content: {
 					...this.getOptions().data,
 				},
 			});
+			popup.subscribe('destroy', () => {
+				this.#cache.delete('popup');
+			});
+
+			return popup;
 		});
 	}
 }

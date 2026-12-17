@@ -5,6 +5,7 @@ return [
 		'apptheme',
 		'layout/ui/image-stack',
 		'tokens',
+		'ui-system/form/buttons/button',
 	],
 	'bundle' => [
 		'./bottom-panel',

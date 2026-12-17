@@ -2,7 +2,7 @@ import { AhaMoment, HelpDesk } from 'booking.const';
 import { ahaMoments } from 'booking.lib.aha-moments';
 
 import { BatteryIcon, BATTERY_ICON_HEIGHT, BATTERY_ICON_WIDTH } from './battery-icon/battery-icon';
-import { resourceWorkloadService, type ResourceWorkloadStats } from './lib/resource-workload-service';
+import { resourceWorkloadCalculator, type ResourceWorkloadStats } from './lib/resource-workload-calculator';
 import { WorkloadPopup } from './workload-popup/workload-popup';
 import './resource-workload.css';
 
@@ -36,7 +36,7 @@ export const ResourceWorkload = {
 	computed: {
 		stats(): ResourceWorkloadStats
 		{
-			return resourceWorkloadService.calculate(this.resourceId) ?? {
+			return resourceWorkloadCalculator.calculate(this.resourceId) ?? {
 				slotsCount: 0,
 				busySlotsCount: 0,
 			};

@@ -12,6 +12,18 @@ this.BX.UI.Markdown = this.BX.UI.Markdown || {};
 		maxDepth: ui_bbcode_parser.conversionBudget.maxNestingLevels,
 		maxBBCodeLength: ui_bbcode_parser.conversionBudget.maxCharactersWritten
 	};
+	const documentScale = 5;
+	const documentConversionLimits = {
+		maxSourceLength: defaultConversionLimits.maxSourceLength * documentScale,
+		maxMarkdownNodes: defaultConversionLimits.maxMarkdownNodes * documentScale,
+		maxBBCodeNodes: defaultConversionLimits.maxBBCodeNodes * documentScale,
+		maxDepth: defaultConversionLimits.maxDepth,
+		maxBBCodeLength: defaultConversionLimits.maxBBCodeLength * documentScale
+	};
+	const conversionBudgets = {
+		default: defaultConversionLimits,
+		document: documentConversionLimits
+	};
 	const planDepthHeadroom = 1;
 
 	class ConversionRefusal extends Error {
@@ -35,11 +47,30 @@ this.BX.UI.Markdown = this.BX.UI.Markdown || {};
 		if (options.lossPolicy !== undefined && !['simplify', 'reject'].includes(options.lossPolicy)) {
 			throw new RangeError('Unknown loss policy');
 		}
-		const limits = ui_markdown_parser.mergeLimits(defaultConversionLimits, options.limits);
+		if (options.imageAlt !== undefined && !main_core.Type.isString(options.imageAlt)) {
+			throw new TypeError('Expected an image alt string');
+		}
+		if (options.imageAlt !== undefined && !['text', 'attribute'].includes(options.imageAlt)) {
+			throw new RangeError('Unknown image alt');
+		}
+		const limits = ui_markdown_parser.mergeLimits(conversionBudgets[budgetName(options.budget)], options.limits);
 		return {
 			limits,
-			rejectLoss: options.lossPolicy === 'reject'
+			rejectLoss: options.lossPolicy === 'reject',
+			altAttribute: options.imageAlt === 'attribute'
 		};
+	}
+	function budgetName(budget) {
+		if (budget === undefined) {
+			return 'default';
+		}
+		if (!main_core.Type.isString(budget)) {
+			throw new TypeError('Expected a budget string');
+		}
+		if (budget !== 'default' && budget !== 'document') {
+			throw new RangeError('Unknown budget');
+		}
+		return budget;
 	}
 	const blocks = ['paragraph', 'heading', 'blockquote', 'list', 'codeBlock', 'htmlBlock', 'thematicBreak', 'table'];
 	const inlines = ['text', 'softBreak', 'hardBreak', 'strong', 'emphasis', 'strikethrough', 'inlineCode', 'link', 'image', 'htmlInline'];
@@ -393,8 +424,13 @@ this.BX.UI.Markdown = this.BX.UI.Markdown || {};
 		const holdsImages = context.supportedTags.has('img');
 		const allowed = context.url(source, holdsImages);
 		if (allowed && holdsImages) {
-			const image = context.plan('img', context.text(ui_bbcode_parser.encodeTagValue(source)), '', size);
-			const metadata = [alt, extraTitle].filter(value => value.length > 0);
+			const altAttribute = context.altAttribute && alt.length > 0;
+			const attributes = altAttribute ? {
+				...size,
+				alt
+			} : size;
+			const image = context.plan('img', context.text(ui_bbcode_parser.encodeTagValue(source)), '', attributes);
+			const metadata = [altAttribute ? '' : alt, extraTitle].filter(value => value.length > 0);
 			if (metadata.length === 0) {
 				return [image];
 			}
@@ -454,9 +490,19 @@ this.BX.UI.Markdown = this.BX.UI.Markdown || {};
 		template.innerHTML = source;
 		new WhitespaceCollapser().collapse(template.content);
 		const nodes = [...template.content.childNodes];
+		let spelled = null;
+		let instructions = null;
 		const fragment = {
 			...context,
-			source
+			source,
+			spelledComments: () => {
+				spelled ??= spelledComments(template.content, source);
+				return spelled;
+			},
+			instructions: () => {
+				instructions ??= instructionSpellings(source);
+				return instructions;
+			}
 		};
 		const kept = nodes.filter(node => !isLayoutBesideBlock(node));
 		const plans = parent === 'details' && !context.supportedTags.has('spoiler') ? unwrappedDetailsBody(kept, fragment) : kept.flatMap(node => parent === 'details' && isSummary(node) ? [summaryPlan(node, fragment)] : convertNode(node, fragment, parent));
@@ -477,7 +523,7 @@ this.BX.UI.Markdown = this.BX.UI.Markdown || {};
 			this.#endLine();
 		}
 		#collapseChildren(parent) {
-			for (const node of parent.childNodes) {
+			for (let node = parent.firstChild; !main_core.Type.isNull(node); node = node.nextSibling) {
 				if (main_core.Type.isTextNode(node)) {
 					const value = node.data.replaceAll(htmlWhitespace, ' ');
 					const edge = this.#atLineStart || this.#lastText?.data.endsWith(' ');
@@ -534,11 +580,11 @@ this.BX.UI.Markdown = this.BX.UI.Markdown || {};
 		}
 		if (node.nodeType === Node.PROCESSING_INSTRUCTION_NODE) {
 			context.loss('literal-fallback');
-			return context.text(processingInstructionSpelling(node, context.source));
+			return context.text(processingInstructionSpelling(node, context.instructions()));
 		}
 		if (node.nodeType === Node.COMMENT_NODE) {
 			context.loss('literal-fallback');
-			return context.text(commentSpelling(node.textContent ?? '', context.source));
+			return context.text(commentSpelling(node.textContent ?? '', context.spelledComments()));
 		}
 		if (node.nodeType === Node.PROCESSING_INSTRUCTION_NODE) {
 			context.loss('literal-fallback');
@@ -550,18 +596,72 @@ this.BX.UI.Markdown = this.BX.UI.Markdown || {};
 		}
 		return convertElement(node, context, parentTag);
 	}
-	function processingInstructionSpelling(node, source) {
-		const opening = `<?${node.nodeName}`;
+	function processingInstructionSpelling(node, spellings) {
+		const name = node.nodeName;
 		const data = node.textContent ?? '';
-		const instruction = source.match(/<\?[\s\S]*?\?>/g)?.find(value => value.startsWith(opening) && value.slice(opening.length, -2).replace(/^[\t\n\f\r ]+/, '') === data);
-		return instruction ?? `${opening} ${data}?>`;
+		const found = /^[\t\n\f\r ]/.test(data) ? [] : [spellings.joined.get(`${name}${data}`), spellings.spaced.get(`${name}\n${data}`)].filter(index => !main_core.Type.isUndefined(index));
+		return found.length > 0 ? spellings.values[Math.min(...found)] : `<?${name} ${data}?>`;
 	}
-	function commentSpelling(data, source) {
-		const comment = `<!--${data}-->`;
-		if (source.includes(comment)) {
-			return comment;
+	function instructionSpellings(source) {
+		const values = [];
+		const joined = new Map();
+		const spaced = new Map();
+		for (let start = source.indexOf('<?'); start !== -1;) {
+			const end = source.indexOf('?>', start + 2);
+			if (end === -1) {
+				break;
+			}
+			const body = source.slice(start + 2, end);
+			const index = values.push(source.slice(start, end + 2)) - 1;
+			if (!joined.has(body)) {
+				joined.set(body, index);
+			}
+			const space = /[\t\n\f\r ]+/.exec(body);
+			const key = space ? `${body.slice(0, space.index)}\n${body.slice(space.index + space[0].length)}` : null;
+			if (!main_core.Type.isNull(key) && !spaced.has(key)) {
+				spaced.set(key, index);
+			}
+			start = source.indexOf('<?', end + 2);
+		}
+		return {
+			values,
+			joined,
+			spaced
+		};
+	}
+	function commentSpelling(data, spelled) {
+		if (spelled.has(data)) {
+			return `<!--${data}-->`;
 		}
 		return data.startsWith('?') ? `<${data}>` : `<!${data}>`;
+	}
+	function spelledComments(root, source) {
+		const texts = new Set();
+		const lengths = new Set();
+		const walker = document.createTreeWalker(root, NodeFilter.SHOW_COMMENT);
+		for (let node = walker.nextNode(); !main_core.Type.isNull(node); node = walker.nextNode()) {
+			const text = node.textContent ?? '';
+			texts.add(text);
+			lengths.add(text.length);
+		}
+		const spelled = new Set();
+		let end = -1;
+		for (let opening = source.indexOf('<!--'); opening !== -1; opening = source.indexOf('<!--', opening + 1)) {
+			const start = opening + 4;
+			if (end < start) {
+				end = source.indexOf('-->', start);
+				if (end === -1) {
+					break;
+				}
+			}
+			if (lengths.has(end - start)) {
+				const text = source.slice(start, end);
+				if (texts.has(text)) {
+					spelled.add(text);
+				}
+			}
+		}
+		return spelled;
 	}
 	function convertElement(element, context, parentTag) {
 		const name = element.localName.toLowerCase();
@@ -987,6 +1087,13 @@ this.BX.UI.Markdown = this.BX.UI.Markdown || {};
 		}
 		release(run.length);
 		const literals = literalRanges(run);
+		let literal = 0;
+		const isLiteral = (start, end) => {
+			while (literal < literals.length && literals[literal][1] <= start) {
+				literal++;
+			}
+			return literal < literals.length && literals[literal][0] < end;
+		};
 		const result = [];
 		let text = '';
 		let offset = 0;
@@ -996,7 +1103,7 @@ this.BX.UI.Markdown = this.BX.UI.Markdown || {};
 			const end = start + value.length;
 			offset = end;
 			const href = tagValueOf(token);
-			if (main_core.Type.isNull(href) || !ui_bbcode_parser.isAllowedUrl(href) || literals.some(([from, to]) => start < to && from < end)) {
+			if (main_core.Type.isNull(href) || !ui_bbcode_parser.isAllowedUrl(href) || isLiteral(start, end)) {
 				text += value;
 				continue;
 			}
@@ -1043,6 +1150,36 @@ this.BX.UI.Markdown = this.BX.UI.Markdown || {};
 		return token.href;
 	}
 
+	const splitContainerPlans = {
+		details: 'spoiler',
+		summary: null,
+		blockquote: 'quote',
+		table: 'table',
+		thead: null,
+		tbody: null,
+		tr: 'tr',
+		td: 'td',
+		th: 'th',
+		div: null,
+		center: null,
+		p: null
+	};
+	const splitContainers = Object.keys(splitContainerPlans).join('|');
+	const splitContainerMarkers = new RegExp(`<(?:${splitContainers})[\\s>]|</(?:${splitContainers})\\s*>`, 'gi');
+	const opaqueMarkup = new RegExp([String.raw`<!--[\s\S]*?(?:-->|$)`, String.raw`<\?[\s\S]*?(?:>|$)`, String.raw`<!\[CDATA\[[\s\S]*?(?:]]>|$)`, String.raw`<(script|style|textarea)[\s>][\s\S]*?(?:<\/\1\s*>|$)`].join('|'), 'gi');
+	function readSplitContainerTags(text) {
+		const markup = text.replaceAll(opaqueMarkup, match => ' '.repeat(match.length));
+		const tags = [];
+		for (const match of markup.matchAll(splitContainerMarkers)) {
+			const close = match[0].startsWith('</');
+			tags.push({
+				tag: match[0].replaceAll(/[^a-z]/gi, '').toLowerCase(),
+				close
+			});
+		}
+		return tags;
+	}
+
 	const underlineTag = /^<(\/?)(ins|u)\s*>$/i;
 	function underlinePairs(nodes) {
 		const pairs = new Map();
@@ -1064,25 +1201,8 @@ this.BX.UI.Markdown = this.BX.UI.Markdown || {};
 		return pairs;
 	}
 
-	const splitContainerPlans = {
-		details: 'spoiler',
-		summary: null,
-		blockquote: 'quote',
-		table: 'table',
-		thead: null,
-		tbody: null,
-		tr: 'tr',
-		td: 'td',
-		th: 'th',
-		div: null,
-		center: null,
-		p: null
-	};
 	const layoutWrappers = new Set(['div', 'center', 'p']);
 	const openTag = /<[a-z]+(?:\s(?:[^"'>]|"[^"]*"|'[^']*')*)?\/?>/iy;
-	const splitContainers = Object.keys(splitContainerPlans).join('|');
-	const splitContainerMarkers = new RegExp(`<(?:${splitContainers})[\\s>]|</(?:${splitContainers})\\s*>`, 'gi');
-	const opaqueMarkup = new RegExp([String.raw`<!--[\s\S]*?(?:-->|$)`, String.raw`<\?[\s\S]*?(?:>|$)`, String.raw`<!\[CDATA\[[\s\S]*?(?:]]>|$)`, String.raw`<(script|style|textarea)[\s>][\s\S]*?(?:<\/\1\s*>|$)`].join('|'), 'gi');
 	const voidElement = /^<(?:br|img)[\s/>]/i;
 	const lineBreakElement = /^<br[\s/>]/i;
 	const formattingTags = new Set(['b', 'i', 's', 'u', 'url', 'img', 'list', 'quote', 'code', 'icode', 'table', 'spoiler', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
@@ -1217,16 +1337,18 @@ this.BX.UI.Markdown = this.BX.UI.Markdown || {};
 		#limits;
 		#tags = new Set();
 		#rejectLoss;
+		#altAttribute;
 		#diagnostics = [];
 		#lossy = false;
 		#created = 1;
 		#references = new Set();
 		#unwrapped = false;
 		#headingHost = true;
-		constructor(input, limits, rejectLoss) {
+		constructor(input, limits, rejectLoss, altAttribute) {
 			this.#input = input;
 			this.#limits = limits;
 			this.#rejectLoss = rejectLoss;
+			this.#altAttribute = altAttribute;
 		}
 		run() {
 			try {
@@ -1748,6 +1870,7 @@ this.BX.UI.Markdown = this.BX.UI.Markdown || {};
 		#fragmentContext(range, nodeName) {
 			return {
 				supportedTags: this.#tags,
+				altAttribute: this.#altAttribute,
 				plan: (name, children, value, attributes) => this.#plan(name, children, value, attributes),
 				text: value => this.#text(value),
 				literal: value => this.#literal(value),
@@ -1870,16 +1993,18 @@ this.BX.UI.Markdown = this.BX.UI.Markdown || {};
 	class MarkdownToBBCodeConverter {
 		#limits;
 		#rejectLoss;
+		#altAttribute;
 		constructor(options = {}) {
 			const configured = settings(options);
 			this.#limits = configured.limits;
 			this.#rejectLoss = configured.rejectLoss;
+			this.#altAttribute = configured.altAttribute;
 		}
 		getLimits() {
 			return this.#limits;
 		}
 		convert(input) {
-			return new Conversion(input, this.#limits, this.#rejectLoss).run();
+			return new Conversion(input, this.#limits, this.#rejectLoss, this.#altAttribute).run();
 		}
 	}
 
@@ -2381,6 +2506,7 @@ this.BX.UI.Markdown = this.BX.UI.Markdown || {};
 
 	exports.MarkdownPasteConversionProvider = MarkdownPasteConversionProvider;
 	exports.MarkdownToBBCodeConverter = MarkdownToBBCodeConverter;
+	exports.readSplitContainerTags = readSplitContainerTags;
 
 })(this.BX.UI.Markdown.ToBBCode = this.BX.UI.Markdown.ToBBCode || {}, BX, BX.UI.Markdown.Parser, BX.UI.BBCode, BX.UI.BBCode, BX.UI.LinkParser);
 //# sourceMappingURL=markdown-to-bbcode.bundle.js.map

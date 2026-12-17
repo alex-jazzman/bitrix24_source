@@ -27,6 +27,7 @@ jn.define('im/messenger/lib/element/chat-title', (require, exports, module) => {
 	const { Loc } = require('im/messenger/loc');
 	const { ChatTitleAssets } = require('im/messenger/assets/common');
 	const { ChatAvatar } = require('im/messenger/lib/element/chat-avatar');
+	const { shouldShowDialogTitle } = require('im/messenger/lib/element/chat-title/copilot-title');
 
 	const ChatType = Object.freeze({
 		user: 'user',
@@ -984,8 +985,8 @@ jn.define('im/messenger/lib/element/chat-title', (require, exports, module) => {
 			}
 
 			const agentName = Loc.getCopilotAgentName();
-			const hasCopilotCustomTitle = copilotData?.chats?.[0]?.titleIsCustom
-			if (hasCopilotCustomTitle)
+			const hasCopilotTitle = shouldShowDialogTitle(copilotData?.chats?.[0]);
+			if (hasCopilotTitle)
 			{
 				this.description = Type.isStringFilled(agentName) ? agentName : this.getCopilotRoleName();
 

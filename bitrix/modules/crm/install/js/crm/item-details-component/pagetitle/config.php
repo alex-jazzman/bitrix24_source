@@ -10,6 +10,7 @@ return [
 	'js' => 'dist/pagetitle.bundle.js',
 	'rel' => [
 		'crm.category-model',
+		'crm_common',
 		'main.core',
 		'main.core.events',
 		'main.popup',

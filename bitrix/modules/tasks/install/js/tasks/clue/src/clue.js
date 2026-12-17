@@ -81,7 +81,7 @@ export class Clue
 
 	isShown(): boolean
 	{
-		if (this.#guide === null)
+		if (this.#guide === null || !this.#guide.getCurrentStep())
 		{
 			return false;
 		}

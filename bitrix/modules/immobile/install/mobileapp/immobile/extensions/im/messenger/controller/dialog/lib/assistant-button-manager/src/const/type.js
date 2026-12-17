@@ -33,5 +33,8 @@ jn.define('im/messenger/controller/dialog/lib/assistant-button-manager/src/const
 		outline: 'outline',
 	};
 
-	module.exports = { AssistantButtonType, AssistantButtonDesign, AssistantButtonSize, AssistantButtonMode };
+	// id of the native input-panel button that starts dictation (right side, before "send")
+	const DICTATION_INPUT_BUTTON_ID = 'dictation';
+
+	module.exports = { AssistantButtonType, AssistantButtonDesign, AssistantButtonSize, AssistantButtonMode, DICTATION_INPUT_BUTTON_ID };
 });

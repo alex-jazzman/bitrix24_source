@@ -20,6 +20,7 @@ return [
 		'im.v2.lib.rest',
 		'im.v2.lib.user',
 		'im.v2.lib.utils',
+		'im.v2.provider.service.message',
 		'main.core',
 	],
 	'skip_core' => false,

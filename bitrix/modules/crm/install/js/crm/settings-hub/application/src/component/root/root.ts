@@ -105,7 +105,7 @@ function collectVisibleSettingIds(
 				...setting,
 				searchText: setting.navigationId === undefined
 					? settingsStateContext.getSearchText(setting.id)
-					: setting.searchText ?? '',
+					: navigationContext.get(setting.navigationId)?.meta.searchText ?? '',
 			}))
 		;
 		for (const setting of filter.filterBlock(block.title, scopedSettings))

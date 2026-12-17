@@ -3,6 +3,8 @@
 // New section slug for the CRM hub tree (the flat prod tabs have no Vibe equivalent).
 $MESS['CRM_AUTOMATED_SOLUTION_DETAILS_HUB_SECTION_VIBE'] = 'Главная страница';
 $MESS['CRM_AUTOMATED_SOLUTION_DETAILS_HUB_SECTION_ADDRESS'] = 'Адрес раздела';
+$MESS['CRM_AUTOMATED_SOLUTION_DETAILS_HUB_ADDRESS_CODE_ARIA'] = 'Адрес раздела после /page/';
+$MESS['CRM_AUTOMATED_SOLUTION_DETAILS_HUB_ADDRESS_WARNING'] = 'После смены адреса старые ссылки на рабочее место перестанут работать, а личные настройки сотрудников в нём могут сброситься';
 $MESS['CRM_AUTOMATED_SOLUTION_DETAILS_HUB_DESCRIPTION'] = 'Описание';
 $MESS['CRM_AUTOMATED_SOLUTION_DETAILS_HUB_DELETE'] = 'Удалить рабочее место';
 
@@ -53,6 +55,7 @@ $MESS['CRM_AUTOMATED_SOLUTION_DETAILS_HUB_RECOVERY_FAILED'] = 'Не удалос
 $MESS['CRM_AUTOMATED_SOLUTION_DETAILS_HUB_RECOVERY_LOADING'] = 'Загружаются сохранённые данные рабочего места';
 $MESS['CRM_AUTOMATED_SOLUTION_DETAILS_HUB_RECOVERY_RETRY'] = 'Попробовать ещё раз';
 $MESS['CRM_AUTOMATED_SOLUTION_DETAILS_HUB_TYPES_CREATE'] = 'Создать';
+$MESS['CRM_AUTOMATED_SOLUTION_DETAILS_HUB_TYPE_PRIMARY_BADGE'] = 'Основное';
 $MESS['CRM_AUTOMATED_SOLUTION_DETAILS_VIBE_SETTINGS_EMPTY'] = 'Настройки главной страницы недоступны';
 $MESS['CRM_AUTOMATED_SOLUTION_DETAILS_VIBE_SETTINGS_LOADED'] = 'Настройки главной страницы загружены';
 $MESS['CRM_AUTOMATED_SOLUTION_DETAILS_VIBE_SETTINGS_LOADING'] = 'Настройки главной страницы загружаются';

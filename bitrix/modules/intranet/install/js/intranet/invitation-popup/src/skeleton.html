@@ -1,0 +1,189 @@
+<div class="invitation-skeleton">
+	<div class="invitation-skeleton__header">
+		<div class="invitation-skeleton__header-main">
+			Line(264, 24, 8)
+			<div class="invitation-skeleton__description">
+				Line(420, 14, 6)
+				Line(380, 14, 6)
+			</div>
+		</div>
+		<div class="invitation-skeleton__visual">
+			Line(96, 78, 20)
+		</div>
+	</div>
+	<div class="invitation-skeleton__department">
+		Line(null, 40, 10)
+	</div>
+	<div class="invitation-skeleton__body --link">
+		<div class="invitation-skeleton__card">
+			<div class="invitation-skeleton__card-head">
+				Line(150, 16, 6)
+				Line(280, 12, 6)
+			</div>
+			<div class="invitation-skeleton__link-row">
+				<div class="invitation-skeleton__link-input">Line(null, 38, 10)</div>
+				Line(190, 38, 10)
+			</div>
+		</div>
+		<div class="invitation-skeleton__method">
+			Line(32, 32, 8)
+			Line(210, 14, 6)
+		</div>
+	</div>
+	<div class="invitation-skeleton__body --contact">
+		<div class="invitation-skeleton__card">
+			<div class="invitation-skeleton__card-head">
+				Line(170, 16, 6)
+				Line(220, 12, 6)
+			</div>
+			Line(null, 40, 10)
+			<div class="invitation-skeleton__add-contact">
+				Circle(20)
+				Line(110, 14, 6)
+			</div>
+			Line(null, 38, 10)
+		</div>
+		<div class="invitation-skeleton__method">
+			Line(32, 32, 8)
+			Line(210, 14, 6)
+		</div>
+	</div>
+</div>
+<style>
+	:host {
+		display: block;
+	}
+
+	.invitation-skeleton {
+		box-sizing: border-box;
+		width: 600px;
+		max-width: 100%;
+		min-height: 385px;
+	}
+
+	:host(.--contact) .invitation-skeleton {
+		min-height: 477px;
+	}
+
+	.invitation-skeleton__header {
+		position: relative;
+		box-sizing: border-box;
+		height: 97px;
+		padding: 24px 24px 0;
+	}
+
+	.invitation-skeleton__header-main {
+		max-width: 425px;
+	}
+
+	.invitation-skeleton__description {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		margin-top: 9px;
+	}
+
+	.invitation-skeleton__visual {
+		position: absolute;
+		top: 24px;
+		right: 50px;
+	}
+
+	.invitation-skeleton__department {
+		box-sizing: border-box;
+		height: 62px;
+		padding: 22px 24px 0;
+	}
+
+	.invitation-skeleton__body {
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+		padding: 16px 24px 24px;
+	}
+
+	.invitation-skeleton__card {
+		box-sizing: border-box;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		padding: 14px 16px;
+		border-radius: var(--ui-border-radius-xl, 14px);
+		background: var(--ui-color-accent-soft-blue-3, #edf7ff);
+	}
+
+	.invitation-skeleton__card-head {
+		box-sizing: border-box;
+		height: 40px;
+		display: flex;
+		flex-direction: column;
+		justify-content: space-around;
+	}
+
+	.invitation-skeleton__link-row {
+		height: 44px;
+		display: flex;
+		align-items: flex-end;
+		gap: 8px;
+	}
+
+	.invitation-skeleton__link-input {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.invitation-skeleton__add-contact {
+		height: 38px;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.invitation-skeleton__method {
+		box-sizing: border-box;
+		height: 48px;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 0 12px 0 8px;
+		border: 1px solid var(--ui-color-base-7, #edeef0);
+		border-radius: var(--ui-border-radius-lg, 12px);
+	}
+
+	:host(.--link) .invitation-skeleton__body.--contact,
+	:host(.--contact) .invitation-skeleton__body.--link {
+		display: none;
+	}
+
+	@media (max-width: 620px) {
+		.invitation-skeleton__header {
+			height: auto;
+			padding: 20px 44px 0 20px;
+		}
+
+		.invitation-skeleton__visual {
+			display: none;
+		}
+
+		.invitation-skeleton__header-main .ui-skeleton,
+		.invitation-skeleton__description .ui-skeleton {
+			max-width: 100%;
+		}
+
+		.invitation-skeleton__department {
+			padding: 22px 20px 0;
+		}
+
+		.invitation-skeleton__body {
+			padding: 16px 20px 20px;
+		}
+	}
+
+	@media (max-width: 520px) {
+		.invitation-skeleton__link-row {
+			height: auto;
+			flex-direction: column;
+			align-items: stretch;
+		}
+	}
+</style>

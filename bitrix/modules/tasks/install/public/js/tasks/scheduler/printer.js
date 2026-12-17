@@ -41,7 +41,15 @@ BX.Scheduler.Printer = function(timeline)
 
 	this.maxPagesToPrint = 100;
 	this.printWindow = null;
+	this.printTimer = null;
 	this.fitToPage = false;
+};
+
+var LANGUAGE_TAGS = {
+	ru: "ru",
+	en: "en",
+	de: "de",
+	kz: "kk"
 };
 
 BX.Scheduler.Printer.prototype =
@@ -55,15 +63,15 @@ BX.Scheduler.Printer.prototype =
 
 		if (dateFrom > dateTo)
 		{
-			throw new Error(BX.message("SCHEDULER_PRINT_WRONG_DATE_RANGE"));
+			throw this.createError(BX.message("SCHEDULER_PRINT_WRONG_DATE_RANGE"), "range");
 		}
 		else if (dateFrom < timeline.getStart())
 		{
-			throw new Error(BX.message("SCHEDULER_PRINT_WRONG_DATE_FROM"));
+			throw this.createError(BX.message("SCHEDULER_PRINT_WRONG_DATE_FROM"), "start");
 		}
 		else if (dateTo > timeline.getEnd())
 		{
-			throw new Error(BX.message("SCHEDULER_PRINT_WRONG_DATE_TO"));
+			throw this.createError(BX.message("SCHEDULER_PRINT_WRONG_DATE_TO"), "end");
 		}
 
 		var columnWidth = timeline.getColumnWidth();
@@ -83,12 +91,60 @@ BX.Scheduler.Printer.prototype =
 			var errorText = BX.message("SCHEDULER_PRINT_TOO_MANY_PAGES");
 			errorText = BX.type.isNotEmptyString(errorText) ? errorText.replace("#NUMBER#", totalPages) : errorText;
 
-			throw new Error(errorText);
+			throw this.createError(errorText, "pages", totalPages);
 		}
 
 		var dateOffset = timeline.getPixelsFromDate(dateFrom);
 		var printWindow = this.createPrintWindow();
 		var originalScrollLeft = timeline.getScrollLeft();
+
+		try
+		{
+			this.renderPages(printWindow, {
+				dateOffset: dateOffset,
+				diagramWidth: diagramWidth,
+				columnWidth: columnWidth,
+				pageWidth: pageWidth,
+				pageHeight: pageHeight,
+				pageXCount: pageXCount,
+				pageXColumnCount: pageXColumnCount,
+				pageYCount: pageYCount
+			});
+		}
+		catch (exception)
+		{
+			this.closePrintWindow();
+
+			throw this.createError(BX.message("SCHEDULER_PRINT_PREPARATION_ERROR"), "fallback");
+		}
+		finally
+		{
+			timeline.setHeaderViewportWidth(null);
+			timeline.setScrollLeft(originalScrollLeft);
+		}
+
+		this.printTimer = setTimeout(function() {
+			this.printTimer = null;
+
+			if (this.printWindow && !this.printWindow.closed)
+			{
+				this.printWindow.print();
+			}
+		}.bind(this), 1000);
+	},
+
+	renderPages: function(printWindow, geometry)
+	{
+		var timeline = this.getTimeline();
+
+		var dateOffset = geometry.dateOffset;
+		var diagramWidth = geometry.diagramWidth;
+		var columnWidth = geometry.columnWidth;
+		var pageWidth = geometry.pageWidth;
+		var pageHeight = geometry.pageHeight;
+		var pageXCount = geometry.pageXCount;
+		var pageXColumnCount = geometry.pageXColumnCount;
+		var pageYCount = geometry.pageYCount;
 
 		//Page Width can be wider than timeline container. We need to redraw headers with a new viewport width.
 		timeline.setHeaderViewportWidth(this.getFitToPage() ? diagramWidth : pageWidth);
@@ -158,52 +214,101 @@ BX.Scheduler.Printer.prototype =
 				dateOffset += pageWidth;
 			}
 		}
+	},
 
-		timeline.setHeaderViewportWidth(null);
-		timeline.setScrollLeft(originalScrollLeft);
+	/**
+	 *
+	 * @param {string} messageText
+	 * @param {string} category
+	 * @param {number} [pageCount]
+	 * @return {Error}
+	 */
+	createError: function(messageText, category, pageCount)
+	{
+		var error = new Error(messageText);
 
-		setTimeout(function() {
-			printWindow.print();
-		}, 1000);
+		error.tasksPrintCategory = category;
+
+		if (category === "pages")
+		{
+			error.tasksPrintPageCount = pageCount;
+		}
+
+		return error;
+	},
+
+	getDocumentLanguage: function()
+	{
+		var languageId = BX.message("LANGUAGE_ID");
+
+		if (!BX.type.isNotEmptyString(languageId))
+		{
+			return "en";
+		}
+
+		if (LANGUAGE_TAGS[languageId])
+		{
+			return LANGUAGE_TAGS[languageId];
+		}
+
+		try
+		{
+			return Intl.getCanonicalLocales(languageId).length > 0 ? languageId : "en";
+		}
+		catch (exception)
+		{
+			return "en";
+		}
 	},
 
 	createPrintWindow: function()
 	{
-		this.printWindow = window.open("", "scheduler-print-" + BX.util.getRandomString());
+		var printWindow = window.open("", "scheduler-print-" + BX.util.getRandomString());
+		if (!printWindow)
+		{
+			throw this.createError(BX.message("SCHEDULER_PRINT_PREPARATION_ERROR"), "fallback");
+		}
 
-		var headTags = "";
+		this.printWindow = printWindow;
+
+		var printDocument = printWindow.document;
+		printDocument.open();
+		printDocument.write("<!DOCTYPE html><html><head></head><body class=\"scheduler-print-mode\"></body></html>");
+		printDocument.close();
+
+		printDocument.documentElement.setAttribute("lang", this.getDocumentLanguage());
+
+		var title = printDocument.createElement("title");
+		title.textContent = BX.message("SCHEDULER_PRINT_DOCUMENT_TITLE");
+		printDocument.head.appendChild(title);
+
 		var links = document.head.querySelectorAll("link, style");
 		for (var i = 0; i < links.length; i++)
 		{
-			var link = links[i];
-			headTags += link.outerHTML;
+			printDocument.head.appendChild(printDocument.importNode(links[i], true));
 		}
 
-		headTags +=
-			"<style>" +
+		var style = printDocument.createElement("style");
+		style.textContent =
 			"html, body { " +
 				"background: #fff !important; " +
 				"height: 100%; " +
 				"-webkit-print-color-adjust: exact; " +
 				"color-adjust: exact;" +
-			"}\n" +
-			// "@page {" +
-			// 	"size: " + this.getFormat() + " " + this.getOrientation() + ";" +
-			// "}" +
-			"</style>";
+			"}";
+		printDocument.head.appendChild(style);
 
-		this.printWindow.document.write("<!DOCTYPE html><html><head>");
-		this.printWindow.document.write(headTags);
-		this.printWindow.document.write("<title>Print</title>");
-		this.printWindow.document.write("</head><body class='scheduler-print-mode'>");
-		this.printWindow.document.write("</body></html>");
-		this.printWindow.document.close();
-
-		return this.printWindow;
+		return printWindow;
 	},
 
 	closePrintWindow: function()
 	{
+		if (this.printTimer)
+		{
+			clearTimeout(this.printTimer);
+			this.printTimer = null;
+		}
+
 		if (this.printWindow)
 		{
 			this.printWindow.close();

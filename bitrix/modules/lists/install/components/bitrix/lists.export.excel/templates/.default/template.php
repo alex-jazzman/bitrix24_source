@@ -24,6 +24,7 @@ $isLastPage = (($arResult['STEXPORT_IS_LAST_PAGE'] ?? 'N') === 'Y');
 		td {mso-number-format:\@;}
 		.number0 {mso-number-format:0;}
 		.number2 {mso-number-format:Fixed;}
+		br {mso-data-placement:same-cell;}
 	</style>
 	</head>
 <body>

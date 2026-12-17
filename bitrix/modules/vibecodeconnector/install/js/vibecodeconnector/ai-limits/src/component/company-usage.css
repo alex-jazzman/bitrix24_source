@@ -1,0 +1,169 @@
+.vibecodeconnector-ai-limits-usage {
+	display: flex;
+	flex-direction: column;
+	min-height: 100vh;
+	color: var(--ui-color-base-1);
+}
+
+.vibecodeconnector-ai-limits-usage__sheet {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	width: 100%;
+}
+
+.vibecodeconnector-ai-limits-usage__sheet > .vibecodeconnector-ai-limits-company__sheet {
+	flex-shrink: 0;
+	padding-bottom: calc(22px + var(--ui-border-radius-2xl));
+	border-radius: 0;
+}
+
+.vibecodeconnector-ai-limits-usage__summary {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+	max-width: 100%;
+	margin-inline-start: auto;
+}
+
+.vibecodeconnector-ai-limits-usage__refresh {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border: 1px solid rgba(255, 255, 255, .16);
+	border-radius: var(--ui-border-radius-md);
+	color: var(--ui-color-base-white-fixed);
+	background: rgba(255, 255, 255, .06);
+	cursor: pointer;
+	--ui-icon-set__icon-color: currentColor;
+}
+
+.vibecodeconnector-ai-limits-usage__refresh:hover,
+.vibecodeconnector-ai-limits-usage__refresh:focus-visible {
+	background: rgba(255, 255, 255, .2);
+}
+
+.vibecodeconnector-ai-limits-usage__refresh:disabled {
+	opacity: .5;
+	cursor: default;
+}
+
+.vibecodeconnector-ai-limits-usage__total {
+	flex: none;
+	max-width: 100%;
+	margin: 0;
+	text-align: right;
+}
+
+.vibecodeconnector-ai-limits-usage__total-row {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	margin: 4px 0 0;
+}
+
+.vibecodeconnector-ai-limits-usage__total-value {
+	margin: 0;
+	font-variant-numeric: tabular-nums;
+	overflow-wrap: anywhere;
+	--ui-headline-xl-font-weight: var(--ui-font-weight-semi-bold);
+}
+
+.vibecodeconnector-ai-limits-usage__body {
+	flex: 1;
+	position: relative;
+	box-sizing: border-box;
+	width: 100%;
+	margin-top: calc(-1 * var(--ui-border-radius-2xl));
+	padding: var(--ui-space-inset-xl);
+	border-radius: var(--ui-border-radius-2xl) var(--ui-border-radius-2xl) 0 0;
+	background: linear-gradient(140deg,
+		color-mix(in srgb, var(--ui-color-accent-main-primary) 10%, var(--ui-color-base-white-fixed)),
+		color-mix(in srgb, var(--ui-color-accent-main-primary-alt-2) 4%, var(--ui-color-base-white-fixed)));
+}
+
+.vibecodeconnector-ai-limits-usage__content {
+	max-width: 680px;
+	margin-inline: auto;
+}
+
+.vibecodeconnector-ai-limits-usage__placeholder {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-stack-md);
+	padding-block: var(--ui-space-inset-3xl);
+	text-align: center;
+}
+
+.vibecodeconnector-ai-limits-usage__row-heading {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-md);
+	margin-bottom: var(--ui-space-stack-lg);
+}
+
+.vibecodeconnector-ai-limits-usage__row-heading > :first-child {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.vibecodeconnector-ai-limits-usage__value {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+	color: var(--vibecodeconnector-company-limit-color);
+	--ui-headline-xl-font-size: var(--ui-font-size-2xl);
+	--ui-headline-xl-font-weight: var(--ui-font-weight-semi-bold);
+	--ui-headline-xl-line-height: 1;
+}
+
+.vibecodeconnector-ai-limits-usage__percent-sign {
+	color: var(--ui-color-base-4);
+	--ui-text-xs-font-size: var(--ui-font-size-xs);
+}
+
+.vibecodeconnector-ai-limits-usage__track {
+	width: 100%;
+	overflow: hidden;
+}
+
+.vibecodeconnector-ai-limits-usage__bar {
+	height: 100%;
+}
+
+.vibecodeconnector-ai-limits-usage__groups {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.vibecodeconnector-ai-limits-usage__actual {
+	margin-bottom: var(--ui-space-stack-lg);
+	color: var(--ui-color-base-2);
+}
+
+.vibecodeconnector-ai-limits-usage__empty {
+	margin: 0;
+	color: var(--ui-color-base-2);
+}
+
+@media (max-width: 560px) {
+	.vibecodeconnector-ai-limits-usage__summary {
+		grid-column: 2;
+		justify-self: end;
+	}
+
+	.vibecodeconnector-ai-limits-usage__body {
+		padding: var(--ui-space-inset-md);
+	}
+}

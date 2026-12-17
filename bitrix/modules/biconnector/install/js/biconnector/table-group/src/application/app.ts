@@ -68,6 +68,14 @@ export const App: BitrixVueComponentProps = {
 		{
 			return this.$store.getters.groupTables;
 		},
+		/**
+		 * A copy of the codes of the shown rows: the store adds a table to its list in place, and only a fresh
+		 * list lets the watcher see which tables are new.
+		 */
+		tableCodes(): string[]
+		{
+			return this.tables.map((table: Table) => table.code);
+		},
 		isSystemGroup(): boolean
 		{
 			return this.$store.getters.isSystemGroup;
@@ -121,6 +129,14 @@ export const App: BitrixVueComponentProps = {
 		},
 	},
 	watch: {
+		tableCodes(codes: string[], previousCodes: string[]): void
+		{
+			const addedCodes: string[] = codes.filter((code: string) => !previousCodes.includes(code));
+			if (addedCodes.length > 0)
+			{
+				this.scrollToTable(addedCodes[addedCodes.length - 1]);
+			}
+		},
 		isSaveBlocked(): void
 		{
 			this.syncSaveButtonState();
@@ -158,6 +174,18 @@ export const App: BitrixVueComponentProps = {
 			}
 			Dom.attr(button, 'aria-disabled', this.isSaving ? 'true' : null);
 			Dom.attr(button, 'aria-describedby', this.isSaveBlocked ? this.saveBlockedReasonId : null);
+		},
+		/**
+		 * The added table goes to the end of the list, out of sight in a long one: the list is brought to its row.
+		 * The focus is left where it is - in the selector of the tables the table was added from.
+		 */
+		scrollToTable(tableCode: string): void
+		{
+			this.$nextTick(() => {
+				const index: number = this.tables.findIndex((table: Table) => table.code === tableCode);
+				const row: Element | undefined = this.$refs.tableList?.children[index];
+				row?.scrollIntoView({ block: 'nearest' });
+			});
 		},
 		focusSaveButton(): void
 		{

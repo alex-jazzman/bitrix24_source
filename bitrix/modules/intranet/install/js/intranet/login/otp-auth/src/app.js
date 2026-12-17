@@ -1,4 +1,4 @@
-import { Browser, Dom, Runtime, Type } from 'main.core';
+import { Browser, Dom, Loc, Runtime, Type } from 'main.core';
 import { defineAsyncComponent, markRaw } from 'ui.vue3';
 import { PullClient } from 'pull.client';
 import { CallStatus, PhoneConfirmationState } from 'intranet.phone-confirmation';
@@ -153,6 +153,10 @@ export const Main = {
 			type: String,
 			default: '',
 		},
+		smsSendState: {
+			type: Object,
+			default: null,
+		},
 		showPushOtpFailureDetails: {
 			type: Boolean,
 			default: false,
@@ -197,14 +201,32 @@ export const Main = {
 	data(): Object
 	{
 		const currentStep = this.resolveInitialStep();
+		// A raw instance: reactivity would break the private fields of the state class.
+		const confirmationState = markRaw(new PhoneConfirmationState());
+		const snapshot = this.smsSendState;
+		if (
+			Type.isPlainObject(snapshot)
+			&& ['sent', 'failed'].includes(snapshot.outcome)
+			&& (Type.isNull(snapshot.resendAt) || (Type.isInteger(snapshot.resendAt) && snapshot.resendAt >= 0))
+		)
+		{
+			if (snapshot.outcome === 'sent')
+			{
+				confirmationState.markSmsSent(snapshot.resendAt);
+			}
+			else
+			{
+				confirmationState.setSmsResendAt(snapshot.resendAt);
+				confirmationState.markSmsSendFailed(Loc.getMessage('INTRANET_AUTH_OTP_SMS_SEND_ERROR'));
+			}
+		}
 
 		return {
 			isWaiting: false,
 			errorMessage: this.errorMessageText,
 			currentAuthStep: currentStep,
 			pullClient: null,
-			// A raw instance: reactivity would break the private fields of the state class.
-			confirmationState: this.canLoginByCall ? markRaw(new PhoneConfirmationState()) : null,
+			confirmationState,
 			callRuntime: null,
 			callAttempt: null,
 			hasCallAttemptStarted: false,
@@ -590,7 +612,7 @@ export const Main = {
 		},
 		initConfirmationCall()
 		{
-			if (this.confirmationState === null)
+			if (this.canLoginByCall === false || this.confirmationState === null)
 			{
 				return;
 			}

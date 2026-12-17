@@ -1231,7 +1231,21 @@ this.BX.Crm.Timeline = this.BX.Crm.Timeline || {};
 		}
 		requestPage() {
 			this.#pageRequested = this.#state.history.hasMore;
-			return this.#schedule();
+			return this.#schedule().then(() => {
+				if (this.#state.history.error) {
+					throw this.#state.history.error;
+				}
+			});
+		}
+		getPendingPage() {
+			if (!this.#state.pendingRefresh && !this.#state.history.refreshing) {
+				return null;
+			}
+			return this.#queue.then(() => {
+				if (this.#state.history.error) {
+					throw this.#state.history.error;
+				}
+			});
 		}
 		onHistoryPull(action) {
 			if (this.#stopped) {
@@ -1400,6 +1414,9 @@ this.BX.Crm.Timeline = this.BX.Crm.Timeline || {};
 				if (append && pullSerial !== this.#state.historyPullSerial) {
 					this.#state.pendingRefresh = true;
 					return;
+				}
+				if (response.hasMore && (response.cursor === null || append && response.cursor === cursor)) {
+					throw new Error('History page cursor did not advance');
 				}
 				this.#state.snapshot = response.normalizedSnapshot;
 				this.#state.fingerprint = response.snapshotFingerprint;
@@ -1755,6 +1772,7 @@ this.BX.Crm.Timeline = this.BX.Crm.Timeline || {};
 
 	class NavigationController {
 		#state;
+		#history;
 		#scheduler;
 		#stock;
 		#pull;
@@ -1763,6 +1781,7 @@ this.BX.Crm.Timeline = this.BX.Crm.Timeline || {};
 		#onNative = () => {};
 		constructor(options, history, onState = () => {}) {
 			this.#onState = onState;
+			this.#history = history;
 			const {
 				entityTypeId,
 				entityId,
@@ -1824,8 +1843,20 @@ this.BX.Crm.Timeline = this.BX.Crm.Timeline || {};
 		requestPage() {
 			return this.#scheduler.requestPage();
 		}
+		getPendingPage() {
+			return this.#scheduler.getPendingPage();
+		}
 		onHistoryPull(action) {
 			return this.#pull.process(action);
+		}
+		getConditionsSnapshot() {
+			return {
+				native: this.#stock.captureNative(),
+				crm: {
+					typeMode: this.#state.snapshot.crm.typeMode ?? 'only',
+					typeKeys: [...this.#state.snapshot.crm.typeKeys]
+				}
+			};
 		}
 		changeCrm(patch) {
 			this.#state.snapshot = {
@@ -1836,6 +1867,7 @@ this.BX.Crm.Timeline = this.BX.Crm.Timeline || {};
 				}
 			};
 			this.#persist();
+			this.#history.notifyConditionsApplied?.();
 			return this.#scheduler.changeConditions(this.#state.snapshot);
 		}
 		applyNativeChange(patch) {

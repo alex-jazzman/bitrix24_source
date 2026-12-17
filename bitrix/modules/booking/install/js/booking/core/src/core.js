@@ -13,10 +13,11 @@ import { Dictionary } from 'booking.model.dictionary';
 import { Notifications } from 'booking.model.notifications';
 import { MainResources } from 'booking.model.main-resources';
 import { WaitList } from 'booking.model.wait-list';
-import { BookingPullManager } from 'booking.provider.pull.booking-pull-manager';
+import { BookingPullManager } from 'booking.infrastructure.pull.booking-pull-manager';
 import { Filter } from 'booking.model.filter';
 import { SaleChannels } from 'booking.model.sale-channels';
 import { SkuModel } from 'booking.model.sku';
+import { bookingStore } from 'booking.lib.store';
 
 import { extractFeatures } from './lib';
 import type { BookingParams, InitCoreOptions } from './types';
@@ -26,7 +27,6 @@ export type { BookingParams };
 class CoreApplication
 {
 	#params: BookingParams;
-	#store: Store;
 	#builder: Builder;
 	#initPromise: Promise;
 
@@ -44,13 +44,13 @@ class CoreApplication
 
 	getStore(): Store
 	{
-		return this.#store;
+		return bookingStore.get();
 	}
 
 	async init(options: InitCoreOptions = {}): Promise<void>
 	{
 		this.#initPromise ??= new Promise(async (resolve) => {
-			this.#store = await this.#initStore(options);
+			bookingStore.set(await this.#initStore(options));
 
 			if (!options.skipPull)
 			{
@@ -138,7 +138,7 @@ class CoreApplication
 			throw new TypeError('Builder has not been init');
 		}
 
-		if (this.#store.hasModule(vuexBuilderModel.getName()))
+		if (bookingStore.get().hasModule(vuexBuilderModel.getName()))
 		{
 			return;
 		}
@@ -148,7 +148,7 @@ class CoreApplication
 
 	removeDynamicModule(vuexModelName: string): void
 	{
-		if (this.#builder instanceof Builder && this.#store.hasModule(vuexModelName))
+		if (this.#builder instanceof Builder && bookingStore.get().hasModule(vuexModelName))
 		{
 			this.#builder.removeDynamicModel(vuexModelName);
 		}

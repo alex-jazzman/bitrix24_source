@@ -139,6 +139,7 @@ jn.define('im/messenger/const/event-type', (require, exports, module) => {
 			messageBuilderVideoTap: 'messageBuilderVideoTap',
 			bbcodeSourceTap: 'bbcodeSourceTap',
 			builderSourceTap: 'builderSourceTap',
+			builderMapTap: 'builderMapTap',
 			builderFileBlockDownloadTap: 'builderFileBlockDownloadTap',
 			voteAnswerTap: 'voteAnswerTap',
 			voteButtonTap: 'voteButtonTap',
@@ -183,6 +184,9 @@ jn.define('im/messenger/const/event-type', (require, exports, module) => {
 			videoNoteTap: 'videoNoteTap',
 			videoNoteRateTap: 'videoNoteRateTap',
 			clipboardMediaSend: 'clipboardMediaSend',
+			// the outcome of a dictation as the pull layer got it; only the session that still
+			// waits for this dictationId makes anything of it
+			dictationResult: 'ImMobile.Messenger.Dialog:dictationResult',
 			external: {
 				goToMessageContext: 'ImMobile.Messenger.Dialog:goToMessageContext',
 				scrollToBottom: 'ImMobile.Messenger.Dialog:scrollToBottom',
@@ -218,6 +222,9 @@ jn.define('im/messenger/const/event-type', (require, exports, module) => {
 				assistantButtonTap: 'assistantButtonTap',
 				stickerButtonTap: 'stickerButtonTap',
 				textActionTap: 'textActionTap',
+				dictationStop: 'dictationStop',
+				dictationCancel: 'dictationCancel',
+				dictationError: 'dictationError',
 				textSet: 'custom:textSet',
 			},
 			statusField: {
@@ -225,6 +232,11 @@ jn.define('im/messenger/const/event-type', (require, exports, module) => {
 			},
 			chatJoinButton: {
 				tap: 'tap',
+				hideDone: 'hideDone',
+			},
+			bottomButtonsPanel: {
+				buttonTap: 'buttonTap',
+				disabledButtonTap: 'disabledButtonTap',
 				hideDone: 'hideDone',
 			},
 			pinPanel: {

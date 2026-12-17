@@ -1,6 +1,6 @@
 import { Loc, Type } from 'main.core';
 
-import { type BBCodeNode, type BBCodeNodeOptions } from 'ui.bbcode.model';
+import { type BBCodeNode } from 'ui.bbcode.model';
 import { Outline } from 'ui.icon-set.api.core';
 
 import {
@@ -101,7 +101,7 @@ export class QuotePlugin extends BasePlugin
 				const scheme = this.getEditor().getBBCodeScheme();
 
 				return {
-					node: scheme.createElement({ name: 'quote' } as BBCodeNodeOptions),
+					node: scheme.createElement({ name: 'quote' }),
 				};
 			},
 		};

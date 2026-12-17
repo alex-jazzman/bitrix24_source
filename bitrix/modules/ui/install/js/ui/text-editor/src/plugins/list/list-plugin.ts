@@ -1,5 +1,5 @@
 import { Loc } from 'main.core';
-import { type BBCodeElementNode, type BBCodeNode, type BBCodeNodeOptions } from 'ui.bbcode.model';
+import { type BBCodeElementNode, type BBCodeNode } from 'ui.bbcode.model';
 import { Outline } from 'ui.icon-set.api.core';
 import {
 	COMMAND_PRIORITY_LOW,
@@ -105,7 +105,7 @@ export class ListPlugin extends BasePlugin
 		return {
 			list: (lexicalNode: LexicalNode): BBCodeExportOutput => {
 				const scheme = this.getEditor().getBBCodeScheme();
-				const node = scheme.createElement({ name: 'list' } as BBCodeNodeOptions);
+				const node = scheme.createElement({ name: 'list' });
 				if ((lexicalNode as ListNode).getListType() === 'number')
 				{
 					node.setValue('1');
@@ -124,7 +124,7 @@ export class ListPlugin extends BasePlugin
 				const scheme = this.getEditor().getBBCodeScheme();
 
 				return {
-					node: scheme.createElement({ name: '*' } as BBCodeNodeOptions),
+					node: scheme.createElement({ name: '*' }),
 				};
 			},
 		};

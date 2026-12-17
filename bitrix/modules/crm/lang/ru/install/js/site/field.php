@@ -2,7 +2,6 @@
 $MESS["CRM_SITE_FORM_FIELD_REMOVE"] = "Убрать поле";
 $MESS["CRM_SITE_FORM_FIELD_ADD"] = "Добавить еще";
 $MESS["CRM_SITE_FORM_FIELD_ERROR_REQUIRED"] = "Поле обязательно для заполнения";
-$MESS["CRM_SITE_FORM_FIELD_ERROR_REQUIRED"] = "Поле обязательно для заполнения";
 $MESS["CRM_SITE_FORM_FIELD_ERROR_INVALID"] = "Поле неверно заполнено";
 $MESS["CRM_SITE_FORM_FIELD_ERROR_INVALID_EMAIL"] = "Указан неверный Емейл";
 $MESS["CRM_SITE_FORM_FIELD_LIST_UNSELECT"] = "Отменить выбор";

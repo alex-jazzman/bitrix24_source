@@ -1,4 +1,7 @@
+import { Core } from 'im.v2.application.core';
+
 import { LoadService } from './classes/load';
+import { PreviewMessageLoader } from './classes/preview-load';
 import { PinService } from './classes/pin';
 import { PersonalPinService } from './classes/personal-pin';
 import { EditService, type EditMessageFilesParams, type EditMessageFilesResult } from './classes/edit';
@@ -14,6 +17,22 @@ export type { EditMessageResult } from './types/message';
 
 export class MessageService
 {
+	static #previewLoader: PreviewMessageLoader;
+	static #previewStore: Object;
+
+	static getPreviewLoader(): PreviewMessageLoader
+	{
+		const store = Core.getStore();
+		if (this.#previewStore !== store)
+		{
+			this.#previewLoader?.dispose();
+			this.#previewStore = store;
+			this.#previewLoader = new PreviewMessageLoader(store);
+		}
+
+		return this.#previewLoader;
+	}
+
 	#loadService: LoadService;
 	#pinService: PinService;
 	#personalPinService: PersonalPinService;
@@ -89,9 +108,9 @@ export class MessageService
 	// endregion 'pagination'
 
 	// region 'context'
-	loadContext(messageId: number): Promise
+	loadContext(messageId: number, options: { isActual?: () => boolean } = {}): Promise
 	{
-		return this.#loadService.loadContext(messageId);
+		return this.#loadService.loadContext(messageId, options);
 	}
 
 	loadContextByChatId(chatId: number): Promise<number>

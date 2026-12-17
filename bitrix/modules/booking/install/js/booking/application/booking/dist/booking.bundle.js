@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Booking = this.BX.Booking || {};
-(function (exports, ui_vue3, booking_core, booking_component_mixin_locMixin, main_loader, ui_vue3_vuex, booking_const, booking_lib_datePeriod, booking_lib_duration, booking_component_emptyFilterResultsPopup, booking_provider_service_mainPageService, booking_provider_service_saleChannelsService, booking_provider_service_dictionaryService, booking_provider_service_bookingService, booking_provider_service_calendarService, booking_provider_service_resourceDialogService, booking_lib_analytics, booking_lib_mousePosition, booking_lib_filterResultNavigator, booking_component_whatsappPopupChangesSendingMessages, main_date, booking_lib_busySlots, booking_lib_grid, main_core_events, ui_datePicker, ui_iconSet_api_vue, ui_iconSet_main, ui_iconSet_actions, booking_provider_service_optionService, booking_component_counterFloating, main_core, booking_lib_drag, main_popup, ui_dialogs_messagebox, booking_provider_service_waitListService, booking_component_bookingCard, booking_lib_isRealId, booking_component_actionsPopup, booking_lib_dealHelper, booking_lib_removeWaitListItem, ui_iconSet_api_core, ui_iconSet_outline, booking_lib_limit, booking_component_button, ui_ears, booking_lib_ahaMoments, booking_lib_range, ui_vue3_components_richLoc, booking_component_popup, booking_lib_booking, booking_lib_inInterval, booking_lib_checkBookingIntersection, booking_provider_service_bookingActionsService, ui_notificationManager, booking_component_loader, ui_vue3_directives_hint, booking_lib_removeBooking, booking_lib_requestRevisionGuard, booking_component_timeSelector, ui_iconSet_animated, booking_component_counter, booking_lib_utils, booking_lib_cell, ui_system_skeleton_vue, ui_vue3_components_button, booking_lib_slotRanges, ui_vue3_components_counter, ui_cnt, ui_entitySelector, booking_lib_resources, booking_lib_resourcesDateCache, booking_component_statisticsPopup, booking_lib_helpDesk, ui_label, booking_lib_currencyFormat, ui_hint, booking_resourceCreationWizard, booking_lib_removeResource, booking_lib_sidePanelInstance, ui_counterpanel, booking_provider_service_clientService, booking_component_clientPopup, ui_bannerDispatcher, booking_lib_resolvable, ui_autoLaunch, booking_application_yandexIntegrationWizard, booking_application_skuResourcesEditor, booking_provider_service_resourcesService) {
+(function (exports, ui_vue3, booking_core, booking_component_mixin_locMixin, main_loader, ui_vue3_vuex, booking_const, booking_lib_datePeriod, booking_lib_duration, booking_component_emptyFilterResultsPopup, booking_feature_mainPage, booking_feature_saleChannels, booking_feature_dictionary, booking_feature_booking, booking_feature_calendar, booking_feature_resourceDialog, booking_lib_analytics, booking_lib_mousePosition, booking_lib_resources, booking_lib_filterResultNavigator, booking_component_whatsappPopupChangesSendingMessages, main_date, booking_lib_busySlots, booking_lib_grid, booking_lib_resourceUnavailability, main_core_events, ui_datePicker, ui_iconSet_api_vue, ui_iconSet_main, ui_iconSet_actions, booking_feature_option, booking_component_counterFloating, main_core, booking_lib_drag, main_popup, ui_dialogs_messagebox, booking_feature_waitList, booking_component_bookingCard, booking_lib_isRealId, booking_component_actionsPopup, booking_lib_dealHelper, booking_lib_removeWaitListItem, ui_iconSet_api_core, ui_iconSet_outline, booking_lib_limit, booking_component_button, ui_ears, booking_lib_ahaMoments, booking_lib_range, ui_vue3_components_richLoc, booking_component_popup, booking_lib_booking, booking_lib_inInterval, booking_lib_checkBookingIntersection, booking_feature_bookingActions, ui_notificationManager, booking_component_loader, ui_vue3_directives_hint, booking_lib_removeBooking, booking_lib_requestRevisionGuard, booking_component_timeSelector, ui_iconSet_animated, booking_component_counter, booking_lib_utils, booking_lib_cell, ui_system_skeleton_vue, ui_vue3_components_button, booking_lib_slotRanges, ui_vue3_components_counter, ui_cnt, ui_entitySelector, booking_lib_resourcesDateCache, booking_component_statisticsPopup, booking_lib_helpDesk, ui_a11y, ui_draganddrop_draggable, booking_feature_resourceOrder, ui_label, booking_lib_currencyFormat, ui_hint, booking_model_resourceCreationWizard, booking_resourceCreationWizard, booking_lib_removeResource, booking_lib_disableResource, booking_lib_sidePanelInstance, ui_counterpanel, booking_feature_client, booking_component_clientPopup, ui_bannerDispatcher, booking_lib_resolvable, ui_autoLaunch, booking_application_yandexIntegrationWizard, booking_application_skuResourcesEditor, booking_feature_resources) {
 	'use strict';
 
 	const MarkColors = {
@@ -224,7 +224,7 @@ this.BX.Booking = this.BX.Booking || {};
 				return main_date.DateTimeFormat.format(dateFormat, timestamp / 1000);
 			},
 			async collapseToggle() {
-				await Promise.all([this.$store.dispatch(`${booking_const.Model.Interface}/setCalendarExpanded`, !this.calendarExpanded), booking_provider_service_optionService.optionService.setBool(booking_const.Option.CalendarExpanded, this.calendarExpanded)]);
+				await Promise.all([this.$store.dispatch(`${booking_const.Model.Interface}/setCalendarExpanded`, !this.calendarExpanded), booking_feature_option.optionFeature.setBool(booking_const.Option.CalendarExpanded, this.calendarExpanded)]);
 			},
 			syncWeekRangeSelection() {
 				if (!this.isWeekMode) {
@@ -378,7 +378,7 @@ this.BX.Booking = this.BX.Booking || {};
 		const deleteWaitListGroup = async waitListItemsIds => {
 			// eslint-disable-next-line @bitrix24/bitrix24-rules/no-native-dialogs
 			if (await confirmDelete()) {
-				await booking_provider_service_waitListService.waitListService.deleteList(waitListItemsIds);
+				await booking_feature_waitList.waitListFeature.deleteList(waitListItemsIds);
 			}
 		};
 		return {
@@ -452,7 +452,7 @@ this.BX.Booking = this.BX.Booking || {};
 			// async deleteWaitListGroup(): Promise<void>
 			// {
 			// 	const waitListItemsIds = this.waitListGroup.items.map(({ id }) => id);
-			// 	await waitListService.deleteList(waitListItemsIds);
+			// 	await waitListFeature.deleteList(waitListItemsIds);
 			// },
 			destroy() {
 				main_popup.MenuManager.destroy(this.popupId);
@@ -577,7 +577,7 @@ this.BX.Booking = this.BX.Booking || {};
 			async addClients({
 				clients
 			}) {
-				await booking_provider_service_waitListService.waitListService.update({
+				await booking_feature_waitList.waitListFeature.update({
 					id: this.waitListItem.id,
 					clients
 				});
@@ -585,7 +585,7 @@ this.BX.Booking = this.BX.Booking || {};
 			async updateClients({
 				clients
 			}) {
-				await booking_provider_service_waitListService.waitListService.update({
+				await booking_feature_waitList.waitListFeature.update({
 					id: this.waitListItem.id,
 					clients
 				});
@@ -593,7 +593,7 @@ this.BX.Booking = this.BX.Booking || {};
 			async updateNote({
 				note
 			}) {
-				await booking_provider_service_waitListService.waitListService.update({
+				await booking_feature_waitList.waitListFeature.update({
 					id: this.waitListItem.id,
 					note
 				});
@@ -968,7 +968,7 @@ this.BX.Booking = this.BX.Booking || {};
 			BookingCardAddClient: booking_component_bookingCard.AddClient
 		},
 		props: {
-			/** @type{ WaitListCardDataService } */
+			/** @type{ WaitListCardData } */
 			cardDataService: {
 				type: Object,
 				required: true
@@ -988,7 +988,7 @@ this.BX.Booking = this.BX.Booking || {};
 	`
 	};
 
-	class WaitListCardDataService extends booking_component_bookingCard.AbstractCardDataService {
+	class WaitListCardData extends booking_component_bookingCard.AbstractCardData {
 		get dataKindAttribute() {
 			return booking_const.EntityDataAttribute.WaitListItem;
 		}
@@ -1023,13 +1023,13 @@ this.BX.Booking = this.BX.Booking || {};
 			}];
 		}
 		async saveNote(note) {
-			await booking_provider_service_waitListService.waitListService.update({
+			await booking_feature_waitList.waitListFeature.update({
 				id: this.itemId,
 				note
 			});
 		}
 		async addClients(clients) {
-			await booking_provider_service_waitListService.waitListService.update({
+			await booking_feature_waitList.waitListFeature.update({
 				id: this.itemId,
 				clients
 			});
@@ -1061,7 +1061,7 @@ this.BX.Booking = this.BX.Booking || {};
 				isWeekMode: `${booking_const.Model.Interface}/isWeekMode`
 			}),
 			cardDataService() {
-				return new WaitListCardDataService(this.item.id);
+				return new WaitListCardData(this.item.id);
 			},
 			isReal() {
 				return booking_lib_isRealId.isRealId(this.item.id);
@@ -1166,7 +1166,7 @@ this.BX.Booking = this.BX.Booking || {};
 				const now = Date.now();
 				const id = `tmp-id-${now}-${main_core.Text.getRandom(4)}`;
 				await this.addCreatedFromEmbedWaitListItem(id);
-				const result = await booking_provider_service_waitListService.waitListService.add({
+				const result = await booking_feature_waitList.waitListFeature.add({
 					id,
 					clients: this.clients,
 					externalData: this.embedItems,
@@ -1249,7 +1249,7 @@ this.BX.Booking = this.BX.Booking || {};
 			// wait list can be expanded externally (currently in ButtonAddWaitListItem)
 			async waitListExpanded(newValue, oldValue) {
 				if (newValue !== oldValue) {
-					await booking_provider_service_optionService.optionService.setBool(booking_const.Option.WaitListExpanded, newValue);
+					await booking_feature_option.optionFeature.setBool(booking_const.Option.WaitListExpanded, newValue);
 				}
 			}
 		},
@@ -1631,6 +1631,7 @@ this.BX.Booking = this.BX.Booking || {};
 		>
 			<div
 				class="booking-booking-quick-filter"
+				:data-testid="'booking-quick-filter-' + hour"
 				@mouseenter="hover"
 				@mouseleave="flee"
 				@click="onClick"
@@ -1873,6 +1874,87 @@ this.BX.Booking = this.BX.Booking || {};
 	}
 
 	// @vue/component
+	const UiRestrictionPopup = {
+		name: 'UiRestrictionPopup',
+		components: {
+			Popup: booking_component_popup.Popup
+		},
+		props: {
+			message: {
+				type: String,
+				required: true
+			},
+			popupId: {
+				type: String,
+				required: true
+			}
+		},
+		emits: ['close'],
+		computed: {
+			...ui_vue3_vuex.mapGetters({
+				mousePosition: `${booking_const.Model.Interface}/mousePosition`
+			}),
+			config() {
+				const width = 200;
+				const angleLeft = main_popup.Popup.getOption('angleMinBottom');
+				const angleOffset = width / 2 - angleLeft;
+				return {
+					bindElement: this.mousePosition,
+					className: 'booking-booking-restriction-popup-window',
+					width,
+					background: '#2878ca',
+					offsetTop: -5,
+					offsetLeft: -angleOffset + angleLeft,
+					bindOptions: {
+						forceBindPosition: true,
+						position: 'top'
+					},
+					angle: {
+						offset: angleOffset,
+						position: 'bottom'
+					},
+					angleBorderRadius: 'var(--ui-border-radius-2xs) 0',
+					autoHide: false
+				};
+			}
+		},
+		watch: {
+			mousePosition: {
+				handler() {
+					this.adjustPosition();
+				},
+				deep: true
+			}
+		},
+		methods: {
+			adjustPosition() {
+				const popup = this.$refs.popup?.getPopupInstance();
+				if (!popup) {
+					return;
+				}
+				popup.setBindElement(this.mousePosition);
+				popup.adjustPosition();
+			},
+			closePopup() {
+				this.$emit('close');
+			}
+		},
+		template: `
+		<Popup
+			v-if="mousePosition.left !== 0 && mousePosition.top !== 0"
+			:id="popupId"
+			:config="config"
+			ref="popup"
+			@close="closePopup"
+		>
+			<div class="booking-booking-restriction-popup">
+				{{ message }}
+			</div>
+		</Popup>
+	`
+	};
+
+	// @vue/component
 	const BusyPopup = {
 		name: 'BusyPopup',
 		components: {
@@ -1980,7 +2062,8 @@ this.BX.Booking = this.BX.Booking || {};
 	const UiBusySlot = {
 		name: 'UiBusySlot',
 		components: {
-			BusyPopup
+			BusyPopup,
+			UiRestrictionPopup
 		},
 		props: {
 			busySlot: {
@@ -2014,8 +2097,30 @@ this.BX.Booking = this.BX.Booking || {};
 		},
 		computed: {
 			...ui_vue3_vuex.mapGetters({
-				isDragMode: `${booking_const.Model.Interface}/isDragMode`
-			})
+				isDragMode: `${booking_const.Model.Interface}/isDragMode`,
+				timezone: `${booking_const.Model.Interface}/timezone`
+			}),
+			isUnavailable() {
+				return this.busySlot.type === booking_const.BusySlot.Unavailable;
+			},
+			unavailableMessage() {
+				if (this.isDragMode) {
+					return this.loc('BOOKING_BOOKING_RESOURCE_UNAVAILABLE_DRAG_RESTRICTION');
+				}
+				const resource = this.$store.getters[`${booking_const.Model.Resources}/getById`](this.busySlot.resourceId);
+				if (booking_lib_resourceUnavailability.resourceUnavailability.isUnavailabilityScheduled(resource, Date.now())) {
+					return this.loc('BOOKING_BOOKING_RESOURCE_UNAVAILABLE_SCHEDULED', {
+						'#DATE_FROM#': booking_lib_resourceUnavailability.formatUnavailableFrom(resource, this.timezone),
+						'#DATE_TO#': booking_lib_resourceUnavailability.formatUnavailableUntil(resource, this.timezone)
+					});
+				}
+				return this.loc('BOOKING_BOOKING_RESOURCE_UNAVAILABLE_RESTRICTION', {
+					'#DATE_TIME#': booking_lib_resourceUnavailability.formatUnavailableUntil(resource, this.timezone)
+				});
+			},
+			unavailablePopupId() {
+				return `booking-booking-unavailable-popup-${this.busySlot.resourceId}`;
+			}
 		},
 		methods: {
 			onClick() {
@@ -2047,7 +2152,7 @@ this.BX.Booking = this.BX.Booking || {};
 			},
 			updatePopup(event) {
 				const rect = this.$refs.container?.getBoundingClientRect();
-				if (this.isDragMode || !rect || event.clientY > rect.top + rect.height || event.clientY < rect.top || event.clientX < rect.left || event.clientX > rect.left + rect.width) {
+				if (this.isDragMode && !this.isUnavailable || !rect || event.clientY > rect.top + rect.height || event.clientY < rect.top || event.clientX < rect.left || event.clientX > rect.left + rect.width) {
 					this.closePopup();
 					return;
 				}
@@ -2073,6 +2178,7 @@ this.BX.Booking = this.BX.Booking || {};
 				'z-index': busySlot.type === BusySlotType.IntersectionOverbooking ? 2 : 1,
 			}"
 			data-element="ui-booking-busy-slot"
+			:data-testid="'booking-busy-slot-' + busySlot.type"
 			:data-id="busySlot.resourceId"
 			:data-from="busySlot.fromTs"
 			:data-to="busySlot.toTs"
@@ -2081,8 +2187,14 @@ this.BX.Booking = this.BX.Booking || {};
 			@mouseenter.stop="onMouseEnter"
 			@mouseleave.stop="onMouseLeave"
 		></div>
+		<UiRestrictionPopup
+			v-if="isPopupShown && isUnavailable"
+			:message="unavailableMessage"
+			:popupId="unavailablePopupId"
+			@close="closePopup"
+		/>
 		<BusyPopup
-			v-if="isPopupShown"
+			v-else-if="isPopupShown"
 			:busySlot="busySlot"
 			@close="closePopup"
 		/>
@@ -2158,7 +2270,7 @@ this.BX.Booking = this.BX.Booking || {};
 		},
 		methods: {
 			onClick() {
-				if (this.isFilterMode || this.isEditingBookingMode || this.busySlot.type === booking_const.BusySlot.IntersectionOverbooking || !this.enabledOverbookingFeature && this.busySlot.type === booking_const.BusySlot.Intersection) {
+				if (this.isFilterMode || this.isEditingBookingMode || this.busySlot.type === booking_const.BusySlot.Unavailable || this.busySlot.type === booking_const.BusySlot.IntersectionOverbooking || !this.enabledOverbookingFeature && this.busySlot.type === booking_const.BusySlot.Intersection) {
 					return;
 				}
 				void this.$store.dispatch(`${booking_const.Model.Interface}/addDisabledBusySlot`, this.busySlot);
@@ -2319,7 +2431,7 @@ this.BX.Booking = this.BX.Booking || {};
 				}
 				setTimeout(async () => {
 					const creatingBooking = this.$store.getters[`${booking_const.Model.Bookings}/getById`](this.creatingBookingId);
-					const result = await booking_provider_service_bookingService.bookingService.add(creatingBooking);
+					const result = await booking_feature_booking.bookingFeature.add(creatingBooking);
 					if (result.success && result.booking) {
 						const overbookingMap = this.$store.getters[`${booking_const.Model.Bookings}/overbookingMap`];
 						booking_lib_analytics.BookingAnalytics.sendAddBooking({
@@ -2389,86 +2501,6 @@ this.BX.Booking = this.BX.Booking || {};
 	`
 	};
 
-	// @vue/component
-	const UiRestrictionPopup = {
-		name: 'UiRestrictionPopup',
-		components: {
-			Popup: booking_component_popup.Popup
-		},
-		props: {
-			message: {
-				type: String,
-				required: true
-			},
-			popupId: {
-				type: String,
-				required: true
-			}
-		},
-		emits: ['close'],
-		computed: {
-			...ui_vue3_vuex.mapGetters({
-				mousePosition: `${booking_const.Model.Interface}/mousePosition`
-			}),
-			config() {
-				const width = 200;
-				const angleLeft = main_popup.Popup.getOption('angleMinBottom');
-				const angleOffset = width / 2 - angleLeft;
-				return {
-					bindElement: this.mousePosition,
-					width,
-					background: '#2878ca',
-					offsetTop: -5,
-					offsetLeft: -angleOffset + angleLeft,
-					bindOptions: {
-						forceBindPosition: true,
-						position: 'top'
-					},
-					angle: {
-						offset: angleOffset,
-						position: 'bottom'
-					},
-					angleBorderRadius: 'var(--ui-border-radius-2xs) 0',
-					autoHide: false
-				};
-			}
-		},
-		watch: {
-			mousePosition: {
-				handler() {
-					this.adjustPosition();
-				},
-				deep: true
-			}
-		},
-		methods: {
-			adjustPosition() {
-				const popup = this.$refs.popup?.getPopupInstance();
-				if (!popup) {
-					return;
-				}
-				popup.setBindElement(this.mousePosition);
-				popup.adjustPosition();
-			},
-			closePopup() {
-				this.$emit('close');
-			}
-		},
-		template: `
-		<Popup
-			v-if="mousePosition.left !== 0 && mousePosition.top !== 0"
-			:id="popupId"
-			:config="config"
-			ref="popup"
-			@close="closePopup"
-		>
-			<div class="booking-booking-restriction-popup">
-				{{ message }}
-			</div>
-		</Popup>
-	`
-	};
-
 	/**
 	 * @typedef {Object} Cell
 	 * @property {string} id
@@ -2508,7 +2540,8 @@ this.BX.Booking = this.BX.Booking || {};
 		},
 		computed: {
 			...ui_vue3_vuex.mapGetters({
-				overbookingMap: `${booking_const.Model.Bookings}/overbookingMap`
+				overbookingMap: `${booking_const.Model.Bookings}/overbookingMap`,
+				isOverbookingAllowed: `${booking_const.Model.Resources}/isOverbookingAllowed`
 			}),
 			grid() {
 				return booking_lib_grid.GridFactory.getGrid(this.gridContext);
@@ -2574,6 +2607,10 @@ this.BX.Booking = this.BX.Booking || {};
 		methods: {
 			calcOverbookingPositionsInCell() {
 				const resourceId = this.cell.resourceId;
+				if (!this.isOverbookingAllowed(resourceId)) {
+					this.overbookingPositionsInCell = [];
+					return;
+				}
 				const cellTimespan = {
 					dateFromTs: this.cell.fromTs,
 					dateToTs: this.cell.toTs
@@ -2601,6 +2638,7 @@ this.BX.Booking = this.BX.Booking || {};
 				'--height': height + 'px',
 				'--width': width + 'px',
 			}"
+			:data-testid="'booking-day-placement-slot-' + cell.resourceId"
 			@mouseleave="$store.dispatch('interface/setHoveredPlacementSlot', null)"
 		>
 			<UiRestrictionPopup
@@ -2676,7 +2714,7 @@ this.BX.Booking = this.BX.Booking || {};
 			async addClients({
 				clients
 			}) {
-				await booking_provider_service_bookingService.bookingService.update({
+				await booking_feature_booking.bookingFeature.update({
 					id: this.booking.id,
 					clients
 				});
@@ -2684,7 +2722,7 @@ this.BX.Booking = this.BX.Booking || {};
 			async updateClients({
 				clients
 			}) {
-				await booking_provider_service_bookingService.bookingService.update({
+				await booking_feature_booking.bookingFeature.update({
 					id: this.booking.id,
 					clients
 				});
@@ -2692,7 +2730,7 @@ this.BX.Booking = this.BX.Booking || {};
 			async updateNote({
 				note
 			}) {
-				await booking_provider_service_bookingService.bookingService.update({
+				await booking_feature_booking.bookingFeature.update({
 					id: this.booking.id,
 					note
 				});
@@ -2745,6 +2783,14 @@ this.BX.Booking = this.BX.Booking || {};
 			},
 			deal() {
 				return this.booking.externalData?.find(data => data.entityTypeId === booking_const.CrmEntity.Deal) ?? null;
+			},
+			// Deal settings live on the primary resource of the booking; it comes first in the model.
+			primaryResource() {
+				const [primaryResourceId] = this.booking.resourcesIds ?? [];
+				return this.$store.getters[`${booking_const.Model.Resources}/getById`](primaryResourceId) ?? null;
+			},
+			resourceDealCreationEnabled() {
+				return this.primaryResource?.isDealCreationEnabled ?? true;
 			}
 		},
 		template: `
@@ -2752,6 +2798,7 @@ this.BX.Booking = this.BX.Booking || {};
 			:deal="deal"
 			:dealHelper="dealHelper"
 			:dataId="booking.id"
+			:resourceDealCreationEnabled="resourceDealCreationEnabled"
 			:dataAttributes="{
 				'data-booking-id': bookingId,
 			}"
@@ -2776,7 +2823,7 @@ this.BX.Booking = this.BX.Booking || {};
 			};
 		},
 		async mounted() {
-			await booking_provider_service_bookingActionsService.bookingActionsService.getDocData();
+			await booking_feature_bookingActions.bookingActionsFeature.getDocData();
 			this.isLoading = false;
 		},
 		components: {
@@ -2883,7 +2930,7 @@ this.BX.Booking = this.BX.Booking || {};
 				notificationType
 			}) {
 				try {
-					await booking_provider_service_bookingActionsService.bookingActionsService.sendMessage(this.bookingId, notificationType);
+					await booking_feature_bookingActions.bookingActionsFeature.sendMessage(this.bookingId, notificationType);
 					void this.fetchMessageData();
 				} catch (result) {
 					if (main_core.Type.isArrayFilled(result.errors)) {
@@ -2896,7 +2943,7 @@ this.BX.Booking = this.BX.Booking || {};
 			},
 			async fetchMessageData() {
 				this.isLoading = true;
-				await booking_provider_service_bookingActionsService.bookingActionsService.getMessageData(this.bookingId);
+				await booking_feature_bookingActions.bookingActionsFeature.getMessageData(this.bookingId);
 				this.isLoading = false;
 			}
 		},
@@ -2936,7 +2983,7 @@ this.BX.Booking = this.BX.Booking || {};
 			updateConfirmationStatus({
 				isConfirmed
 			}) {
-				void booking_provider_service_bookingService.bookingService.confirm(this.booking.id, isConfirmed);
+				void booking_feature_booking.bookingFeature.confirm(this.booking.id, isConfirmed);
 			}
 		},
 		components: {
@@ -3003,7 +3050,7 @@ this.BX.Booking = this.BX.Booking || {};
 			updateVisitStatus({
 				visitStatus
 			}) {
-				void booking_provider_service_bookingService.bookingService.update({
+				void booking_feature_booking.bookingFeature.update({
 					id: this.booking.id,
 					visitStatus
 				});
@@ -3049,6 +3096,10 @@ this.BX.Booking = this.BX.Booking || {};
 			disabled: {
 				type: Boolean,
 				default: false
+			},
+			disabledHint: {
+				type: String,
+				default: ''
 			}
 		},
 		emits: ['close'],
@@ -3072,12 +3123,12 @@ this.BX.Booking = this.BX.Booking || {};
 			featureEnabled() {
 				return this.$store.state[booking_const.Model.Interface].enabledFeature.bookingOverbooking;
 			},
-			hasOverbookingHint() {
-				if (!this.disabled) {
-					return undefined;
-				}
-				return {
-					text: this.loc('BB_ACTIONS_POPUP_OVERBOOKING_DISABLED_HINT')
+			hintId() {
+				return `booking-card-overbooking-hint-${this.bookingId}`;
+			},
+			hintOptions() {
+				return this.disabledHint === '' ? undefined : {
+					text: this.disabledHint
 				};
 			},
 			iconColor() {
@@ -3134,7 +3185,7 @@ this.BX.Booking = this.BX.Booking || {};
 					visitStatus: this.dictionary.Unknown
 				};
 				delete overbooking.name;
-				const result = await booking_provider_service_bookingService.bookingService.add(overbooking);
+				const result = await booking_feature_booking.bookingFeature.add(overbooking);
 				if (result.success && result.booking) {
 					booking_lib_analytics.BookingAnalytics.sendAddBooking({
 						isOverbooking: true
@@ -3145,7 +3196,7 @@ this.BX.Booking = this.BX.Booking || {};
 		},
 		template: `
 		<div
-			v-hint="hasOverbookingHint"
+			v-hint="hintOptions"
 			class="booking-actions-popup__item-overbooking-button"
 			:class="{
 				'--disabled': disabled,
@@ -3153,6 +3204,9 @@ this.BX.Booking = this.BX.Booking || {};
 			}"
 			role="button"
 			tabindex="0"
+			:aria-disabled="disabled"
+			:aria-describedby="hintOptions ? hintId : null"
+			:data-testid="'booking-card-overbooking-button-' + bookingId"
 			@click="addOverbooking"
 		>
 			<Icon
@@ -3163,6 +3217,13 @@ this.BX.Booking = this.BX.Booking || {};
 			<div class="booking-actions-popup__item-overbooking-label">
 				{{ loc('BB_ACTIONS_POPUP_OVERBOOKING_LABEL') }}
 			</div>
+			<span
+				v-if="hintOptions"
+				:id="hintId"
+				class="booking-actions-popup__item-overbooking-visually-hidden"
+			>
+				{{ disabledHint }}
+			</span>
 		</div>
 	`
 	};
@@ -3212,6 +3273,7 @@ this.BX.Booking = this.BX.Booking || {};
 				'--disabled': disabled,
 				'--locked': !featureEnabled,
 			}"
+			data-testid="booking-booking-actions-popup-waitlist"
 			@click="toWaitList"
 		>
 			<Icon
@@ -3237,7 +3299,8 @@ this.BX.Booking = this.BX.Booking || {};
 		return ui_vue3.h(booking_component_actionsPopup.RemoveButton, {
 			dataAttributes: {
 				'data-booking-id': bookingId,
-				'data-element': 'booking-menu-remove-button'
+				'data-element': 'booking-menu-remove-button',
+				'data-testid': `booking-card-remove-button-${bookingId}`
 			},
 			onRemove: removeBooking
 		});
@@ -3400,6 +3463,7 @@ this.BX.Booking = this.BX.Booking || {};
 					:bookingId
 					:resourceId
 					:disabled="Boolean(options?.overbooking?.disabled)"
+					:disabledHint="options?.overbooking?.disabledHint ?? ''"
 					@close="$emit('close')"
 				/>
 				<Waitlist v-if="!options?.waitList?.hidden" :bookingId/>
@@ -3463,6 +3527,7 @@ this.BX.Booking = this.BX.Booking || {};
 			ref="node"
 			class="booking-booking-booking-actions"
 			data-element="booking-booking-actions-button"
+			:data-testid="'booking-card-actions-' + bookingId"
 			:data-id="bookingId"
 			:data-resource-id="resourceId"
 			@click="clickHandler"
@@ -3486,7 +3551,7 @@ this.BX.Booking = this.BX.Booking || {};
 			BookingCardAddClient: booking_component_bookingCard.AddClient
 		},
 		props: {
-			/** @type{ BookingCardDataService } */
+			/** @type{ BookingCardData } */
 			cardDataService: {
 				type: Object,
 				required: true
@@ -3686,7 +3751,7 @@ this.BX.Booking = this.BX.Booking || {};
 			},
 			saveAndClose() {
 				if (this.hasChanges && this.canSave) {
-					void booking_provider_service_bookingService.bookingService.update({
+					void booking_feature_booking.bookingFeature.update({
 						id: this.booking.id,
 						dateFromTs: this.selectedFromTs,
 						dateToTs: this.selectedToTs,
@@ -3705,7 +3770,7 @@ this.BX.Booking = this.BX.Booking || {};
 					return;
 				}
 				const revision = this.checkAvailabilityRevisionGuard.next(this.booking.id);
-				const canChange = await booking_provider_service_bookingService.bookingService.canChangeDate(this.booking.id, this.selectedFromTs, this.selectedToTs);
+				const canChange = await booking_feature_booking.bookingFeature.canChangeDate(this.booking.id, this.selectedFromTs, this.selectedToTs);
 				if (!this.checkAvailabilityRevisionGuard.isActual(this.booking.id, revision)) {
 					return;
 				}
@@ -3718,7 +3783,7 @@ this.BX.Booking = this.BX.Booking || {};
 				const revision = this.loadFreeDayRevisionGuard.next(this.resourceId);
 				const viewDate = this.datePicker.getViewDate();
 				const dateTs = new Date(viewDate.getUTCFullYear(), viewDate.getUTCMonth(), 1).getTime();
-				const freeDates = await booking_provider_service_calendarService.calendarService.getFreeDatesForResource(this.resourceId, dateTs);
+				const freeDates = await booking_feature_calendar.calendarFeature.getFreeDatesForResource(this.resourceId, dateTs);
 				if (!this.loadFreeDayRevisionGuard.isActual(this.resourceId, revision) || !this.datePicker) {
 					return;
 				}
@@ -3898,7 +3963,8 @@ this.BX.Booking = this.BX.Booking || {};
 			...ui_vue3_vuex.mapGetters({
 				selectedDateTs: `${booking_const.Model.Interface}/selectedDateTs`,
 				getBookingById: `${booking_const.Model.Bookings}/getById`,
-				overbookingMap: `${booking_const.Model.Bookings}/overbookingMap`
+				overbookingMap: `${booking_const.Model.Bookings}/overbookingMap`,
+				isOverbookingAllowed: `${booking_const.Model.Resources}/isOverbookingAllowed`
 			}),
 			popupId() {
 				return `booking-change-time-popup-${this.bookingId}-${this.resourceId}`;
@@ -3920,6 +3986,9 @@ this.BX.Booking = this.BX.Booking || {};
 			featureOverbookingEnabled() {
 				return this.$store.state[booking_const.Model.Interface].enabledFeature.bookingOverbooking;
 			},
+			resourceOverbookingAllowed() {
+				return this.isOverbookingAllowed(this.resourceId);
+			},
 			bookingsCountInTimes() {
 				const bookingId = this.bookingId;
 				return this.bookings.filter(({
@@ -3927,7 +3996,7 @@ this.BX.Booking = this.BX.Booking || {};
 					dateToTs,
 					dateFromTs
 				}) => {
-					if (id !== bookingId && this.overbookingMap.has(id)) {
+					if (id !== bookingId && this.resourceOverbookingAllowed && this.overbookingMap.has(id)) {
 						const overbooking = this.overbookingMap.get(id);
 						const resourceIntersections = overbooking.items.find(item => item.resourceId === this.resourceId);
 						const intersections = resourceIntersections?.intersections?.filter(intersection => {
@@ -3941,7 +4010,7 @@ this.BX.Booking = this.BX.Booking || {};
 				}).length;
 			},
 			isBusy() {
-				return this.bookingsCountInTimes > 1;
+				return this.bookingsCountInTimes > (this.resourceOverbookingAllowed ? 1 : 0);
 			},
 			bookings() {
 				return this.$store.getters[`${booking_const.Model.Bookings}/getByDateAndResources`](this.selectedDateTs, this.booking.resourcesIds);
@@ -4008,7 +4077,7 @@ this.BX.Booking = this.BX.Booking || {};
 					this.$emit('close');
 					return;
 				}
-				void booking_provider_service_bookingService.bookingService.update({
+				void booking_feature_booking.bookingFeature.update({
 					id: this.booking.id,
 					dateFromTs: this.fromTs,
 					dateToTs: this.toTs,
@@ -4018,10 +4087,10 @@ this.BX.Booking = this.BX.Booking || {};
 				this.$emit('close');
 			},
 			freeze() {
-				this.$refs.popup.getPopupInstance().setAutoHide(false);
+				this.$refs.popup?.getPopupInstance()?.setAutoHide(false);
 			},
 			unfreeze() {
-				this.$refs.popup.getPopupInstance().setAutoHide(true);
+				this.$refs.popup?.getPopupInstance()?.setAutoHide(true);
 			}
 		},
 		template: `
@@ -4063,10 +4132,15 @@ this.BX.Booking = this.BX.Booking || {};
 						:color="ButtonColor.PRIMARY"
 						:icon="ButtonIcon.DONE"
 						:disabled="isBusy"
+						:dataset="{ testid: 'booking-change-time-apply-button' }"
 						@click="closePopup"
 					/>
 				</div>
-				<div v-if="isBusy" class="booking-booking-booking__change-time-popup_error">
+				<div
+					v-if="isBusy"
+					class="booking-booking-booking__change-time-popup_error"
+					data-testid="booking-change-time-error"
+				>
 					{{ loc('BOOKING_BOOKING_TIME_IS_NOT_AVAILABLE') }}
 				</div>
 			</div>
@@ -4281,11 +4355,6 @@ this.BX.Booking = this.BX.Booking || {};
 			DotCounter,
 			FullCounter
 		},
-		inject: {
-			gridContext: {
-				default: null
-			}
-		},
 		props: {
 			bookingId: {
 				type: [Number, String],
@@ -4294,15 +4363,13 @@ this.BX.Booking = this.BX.Booking || {};
 			nowTs: {
 				type: Number,
 				required: true
+			},
+			minimal: {
+				type: Boolean,
+				required: true
 			}
 		},
 		computed: {
-			isWeekMode() {
-				if (this.gridContext) {
-					return this.gridContext.gridMode === booking_const.Grid.Mode.Week;
-				}
-				return this.$store.getters[`${booking_const.Model.Interface}/isWeekMode`];
-			},
 			booking() {
 				return this.$store.getters[`${booking_const.Model.Bookings}/getById`](this.bookingId);
 			},
@@ -4332,16 +4399,12 @@ this.BX.Booking = this.BX.Booking || {};
 				const statusUnknown = this.booking.visitStatus === booking_const.VisitStatus.Unknown;
 				const statusNotVisited = this.booking.visitStatus === booking_const.VisitStatus.NotVisited;
 				return started && statusUnknown || statusNotVisited;
-			},
-			isMinimalMode() {
-				const bookingDuration = this.booking.dateToTs - this.booking.dateFromTs;
-				return this.isWeekMode && bookingDuration <= booking_lib_duration.Duration.getUnitDurations().H * 8;
 			}
 		},
 		template: `
 		<div class="booking-booking-booking__counter">
 			<DotCounter
-				v-if="isMinimalMode"
+				v-if="minimal"
 				:showConfirmed
 				:showCounter
 			/>
@@ -4492,13 +4555,17 @@ this.BX.Booking = this.BX.Booking || {};
 			...ui_vue3_vuex.mapGetters({
 				selectedDateTs: `${booking_const.Model.Interface}/selectedDateTs`,
 				offset: `${booking_const.Model.Interface}/offset`,
-				overbookingMap: `${booking_const.Model.Bookings}/overbookingMap`
+				overbookingMap: `${booking_const.Model.Bookings}/overbookingMap`,
+				isOverbookingAllowed: `${booking_const.Model.Resources}/isOverbookingAllowed`
 			}),
 			grid() {
 				return booking_lib_grid.GridFactory.getGrid();
 			},
 			featureOverbookingEnabled() {
 				return this.$store.state[booking_const.Model.Interface].enabledFeature.bookingOverbooking;
+			},
+			resourceOverbookingAllowed() {
+				return this.isOverbookingAllowed(this.resourceId);
 			},
 			booking() {
 				return this.$store.getters[`${booking_const.Model.Bookings}/getById`](this.bookingId);
@@ -4534,7 +4601,7 @@ this.BX.Booking = this.BX.Booking || {};
 				}, Infinity);
 			},
 			excludeBookings() {
-				if (!this.featureOverbookingEnabled) {
+				if (!this.featureOverbookingEnabled || !this.resourceOverbookingAllowed) {
 					return [this.bookingId];
 				}
 				const overbookingMap = this.overbookingMap;
@@ -4617,7 +4684,7 @@ this.BX.Booking = this.BX.Booking || {};
 					return;
 				}
 				const rect = this.$el.getBoundingClientRect();
-				const visiblePeriod = booking_lib_booking.bookingService.getVisiblePeriod(this.booking, this.limits);
+				const visiblePeriod = booking_lib_booking.bookingGeometry.getVisiblePeriod(this.booking, this.limits);
 				const visibleDuration = Math.max(visiblePeriod.toTs - visiblePeriod.fromTs, minInitialDuration);
 				const resizeHeight = this.resizeDirection === ResizeDirection.To ? event.clientY - rect.top : rect.bottom - event.clientY;
 				const duration = resizeHeight * visibleDuration / this.initialHeight;
@@ -4729,7 +4796,7 @@ this.BX.Booking = this.BX.Booking || {};
 					});
 					return;
 				}
-				void booking_provider_service_bookingService.bookingService.update({
+				void booking_feature_booking.bookingFeature.update({
 					id,
 					...booking
 				});
@@ -4741,15 +4808,25 @@ this.BX.Booking = this.BX.Booking || {};
 		},
 		template: `
 		<div>
-			<div ref="bookingResizeTop" class="booking-booking-resize --from" @mousedown="onMouseDown"></div>
-			<div ref="bookingResizeBottom" class="booking-booking-resize --to" @mousedown="onMouseDown"></div>
+			<div
+				ref="bookingResizeTop"
+				class="booking-booking-resize --from"
+				:data-testid="'booking-card-resize-from-' + bookingId"
+				@mousedown="onMouseDown"
+			></div>
+			<div
+				ref="bookingResizeBottom"
+				class="booking-booking-resize --to"
+				:data-testid="'booking-card-resize-to-' + bookingId"
+				@mousedown="onMouseDown"
+			></div>
 		</div>
 	`
 	};
 
 	const MinDetailedBookingDurationMs = 8 * booking_lib_duration.Duration.getUnitDurations().H;
 
-	class BookingCardDataService extends booking_component_bookingCard.AbstractCardDataService {
+	class BookingCardData extends booking_component_bookingCard.AbstractCardData {
 		get dataKindAttribute() {
 			return booking_const.EntityDataAttribute.Booking;
 		}
@@ -4770,13 +4847,13 @@ this.BX.Booking = this.BX.Booking || {};
 			return this.item.skus ?? [];
 		}
 		async saveNote(note) {
-			await booking_provider_service_bookingService.bookingService.update({
+			await booking_feature_booking.bookingFeature.update({
 				id: this.itemId,
 				note
 			});
 		}
 		async addClients(clients) {
-			await booking_provider_service_bookingService.bookingService.update({
+			await booking_feature_booking.bookingFeature.update({
 				id: this.itemId,
 				clients
 			});
@@ -4793,8 +4870,11 @@ this.BX.Booking = this.BX.Booking || {};
 				editingBookingId: `${booking_const.Model.Interface}/editingBookingId`,
 				isEditingBookingMode: `${booking_const.Model.Interface}/isEditingBookingMode`,
 				getResourceById: `${booking_const.Model.Resources}/getById`,
+				isOverbookingAllowed: `${booking_const.Model.Resources}/isOverbookingAllowed`,
 				isDeletingResourceFilterMode: `${booking_const.Model.Filter}/isDeletingResourceFilterMode`,
 				deletingResource: `${booking_const.Model.Filter}/deletingResource`,
+				transferFromTs: `${booking_const.Model.Filter}/transferFromTs`,
+				transferUntilTs: `${booking_const.Model.Filter}/transferUntilTs`,
 				isMenuOpenedForBooking: `${booking_const.Model.Interface}/isMenuOpenedForBooking`
 			}),
 			offHoursExpanded() {
@@ -4833,7 +4913,18 @@ this.BX.Booking = this.BX.Booking || {};
 				return this.booking.dateToTs <= workingHoursStartTs || this.booking.dateFromTs >= workingHoursEndTs;
 			},
 			isShaded() {
-				return this.isDeletingResourceFilterMode && this.resourceId !== this.deletingResource.id;
+				if (!this.isDeletingResourceFilterMode) {
+					return false;
+				}
+				if (this.resourceId !== this.deletingResource.id) {
+					return true;
+				}
+
+				// A bounded transfer asks to empty the period only: what lies outside it stays as it is.
+				if (this.transferUntilTs === null) {
+					return false;
+				}
+				return this.booking.dateFromTs >= this.transferUntilTs * 1000 || this.transferFromTs !== null && this.booking.dateToTs <= this.transferFromTs * 1000;
 			}
 		}
 	};
@@ -4906,7 +4997,8 @@ this.BX.Booking = this.BX.Booking || {};
 		data() {
 			return {
 				dropArea: false,
-				freeSpace: null
+				freeSpace: null,
+				overbookingRestrictionShown: false
 			};
 		},
 		computed: {
@@ -4914,7 +5006,9 @@ this.BX.Booking = this.BX.Booking || {};
 				draggedDataTransfer: `${booking_const.Model.Interface}/draggedDataTransfer`,
 				draggedBookingId: `${booking_const.Model.Interface}/draggedBookingId`,
 				getWaitListItemById: `${booking_const.Model.WaitList}/getById`,
-				getBookingById: `${booking_const.Model.Bookings}/getById`
+				getBookingById: `${booking_const.Model.Bookings}/getById`,
+				getBookingsByIntervalAndResources: `${booking_const.Model.Bookings}/getByIntervalAndResources`,
+				isOverbookingAllowedForResources: `${booking_const.Model.Resources}/isOverbookingAllowedForResources`
 			})
 		},
 		watch: {
@@ -4940,6 +5034,11 @@ this.BX.Booking = this.BX.Booking || {};
 							this.stopDropHandler();
 							return;
 						}
+					}
+					if (!this.isOverbookingAllowed(this.resourceId)) {
+						this.stopDropHandler();
+						this.startOverbookingRestrictionHandler();
+						return;
 					}
 					this.startDropHandler();
 				},
@@ -4995,7 +5094,7 @@ this.BX.Booking = this.BX.Booking || {};
 						toTs: this.booking.dateToTs,
 						resourcesIds: this.booking.resourcesIds
 					};
-					this.dropArea = true;
+					this.dropArea = this.canPlaceOnExtraResources(draggedBooking);
 					return;
 				}
 				const freeSpace = OverbookingTimeCalculator.calcFreeSpace({
@@ -5005,7 +5104,7 @@ this.BX.Booking = this.BX.Booking || {};
 					draggedBookingResourcesIds: draggedBooking.resourcesIds
 				});
 				this.freeSpace = freeSpace;
-				this.dropArea = freeSpace && freeSpace.toTs - freeSpace.fromTs >= draggedBookingDuration;
+				this.dropArea = freeSpace && freeSpace.toTs - freeSpace.fromTs >= draggedBookingDuration && this.canPlaceOnExtraResources(draggedBooking);
 			},
 			dragMouseLeave() {
 				this.dropArea = false;
@@ -5023,6 +5122,10 @@ this.BX.Booking = this.BX.Booking || {};
 				}
 			},
 			async dropBooking(id) {
+				const droppedBooking = this.getBookingById(id);
+				if (!this.isOverbookingAllowed(this.resourceId) || !this.canPlaceOnExtraResources(droppedBooking)) {
+					return;
+				}
 				if (!this.enabledFeature.bookingOverbooking) {
 					main_core.Event.EventEmitter.emit(booking_const.EventName.StartLockedBookingAnimation, {
 						bookingId: this.draggedDataTransfer.id,
@@ -5030,7 +5133,6 @@ this.BX.Booking = this.BX.Booking || {};
 					});
 					return;
 				}
-				const droppedBooking = this.getBookingById(id);
 				const {
 					fromTs,
 					toTs
@@ -5045,7 +5147,7 @@ this.BX.Booking = this.BX.Booking || {};
 					dateToTs: toTs,
 					timezoneFrom: droppedBooking.timezoneFrom,
 					timezoneTo: droppedBooking.timezoneTo,
-					resourcesIds: [...new Set([this.resourceId, ...droppedBooking.resourcesIds.slice(1, droppedBooking.resourcesIds.length)])]
+					resourcesIds: this.getDroppedResourcesIds(droppedBooking)
 				};
 				if (!booking_lib_isRealId.isRealId(id)) {
 					await this.$store.dispatch(`${booking_const.Model.Bookings}/update`, {
@@ -5054,12 +5156,15 @@ this.BX.Booking = this.BX.Booking || {};
 					});
 					return;
 				}
-				await booking_provider_service_bookingService.bookingService.update({
+				await booking_feature_booking.bookingFeature.update({
 					id,
 					...overbooking
 				});
 			},
 			async dropWaitListItem(id) {
+				if (!this.isOverbookingAllowed(this.resourceId)) {
+					return;
+				}
 				if (!this.enabledFeature.bookingOverbooking) {
 					void booking_lib_limit.limit.show(booking_const.LimitFeatureId.Overbooking);
 					return;
@@ -5081,12 +5186,31 @@ this.BX.Booking = this.BX.Booking || {};
 					timezoneFrom: timezone,
 					timezoneTo: timezone
 				};
-				const result = await booking_provider_service_bookingService.bookingService.createFromWaitListItem(id, overbooking);
+				const result = await booking_feature_booking.bookingFeature.createFromWaitListItem(id, overbooking);
 				if (result.success && result.booking) {
 					booking_lib_analytics.BookingAnalytics.sendAddBooking({
 						isOverbooking: true
 					});
 				}
+			},
+			canPlaceOnExtraResources(droppedBooking) {
+				const extraResourcesIds = this.getDroppedResourcesIds(droppedBooking).filter(resourceId => resourceId !== this.resourceId);
+				return this.isOverbookingAllowedForResources(extraResourcesIds) || this.areStrictResourcesFreeOnDrop(extraResourcesIds, droppedBooking);
+			},
+			areStrictResourcesFreeOnDrop(resourcesIds, droppedBooking) {
+				const strictResourcesIds = resourcesIds.filter(resourceId => !this.isOverbookingAllowed(resourceId));
+				const {
+					fromTs,
+					toTs
+				} = OverbookingTimeCalculator.calcTimeForDroppedBooking({
+					freeSpace: this.freeSpace,
+					booking: this.booking,
+					droppedBooking
+				});
+				return this.getBookingsByIntervalAndResources(fromTs, toTs, strictResourcesIds).every(booking => booking.id === droppedBooking.id);
+			},
+			getDroppedResourcesIds(droppedBooking) {
+				return [...new Set([this.resourceId, ...droppedBooking.resourcesIds.slice(1, droppedBooking.resourcesIds.length)])];
 			},
 			startDropHandler() {
 				main_core.Event.bind(this.$el, 'mousemove', this.dragMouseEnter, {
@@ -5111,6 +5235,25 @@ this.BX.Booking = this.BX.Booking || {};
 				main_core.Event.unbind(this.$el, 'mouseup', this.dropElement, {
 					capture: true
 				});
+				this.stopOverbookingRestrictionHandler();
+			},
+			startOverbookingRestrictionHandler() {
+				if (this.isDeletedResource) {
+					return;
+				}
+				main_core.Event.bind(this.$el, 'mousemove', this.showOverbookingRestriction);
+				main_core.Event.bind(this.$el, 'mouseleave', this.hideOverbookingRestriction);
+			},
+			stopOverbookingRestrictionHandler() {
+				this.overbookingRestrictionShown = false;
+				main_core.Event.unbind(this.$el, 'mousemove', this.showOverbookingRestriction);
+				main_core.Event.unbind(this.$el, 'mouseleave', this.hideOverbookingRestriction);
+			},
+			showOverbookingRestriction() {
+				this.overbookingRestrictionShown = true;
+			},
+			hideOverbookingRestriction() {
+				this.overbookingRestrictionShown = false;
 			}
 		}
 	};
@@ -5242,6 +5385,11 @@ this.BX.Booking = this.BX.Booking || {};
 			this.updateVisibility();
 			this.updateVisibilityDuringTransition();
 		},
+		computed: {
+			isResourceDragging() {
+				return this.$store.getters[`${booking_const.Model.Interface}/isResourceDragging`];
+			}
+		},
 		methods: {
 			updateVisibilityDuringTransition() {
 				this.animation?.stop();
@@ -5270,7 +5418,16 @@ this.BX.Booking = this.BX.Booking || {};
 				this.updateVisibility();
 			},
 			resourcesIds() {
+				// nothing transitions while the gesture reorders the list: recompute once it is over
+				if (this.isResourceDragging) {
+					return;
+				}
 				this.updateVisibilityDuringTransition();
+			},
+			isResourceDragging(isDragging) {
+				if (!isDragging) {
+					this.updateVisibilityDuringTransition();
+				}
 			},
 			visible(visible) {
 				if (visible) {
@@ -5293,7 +5450,8 @@ this.BX.Booking = this.BX.Booking || {};
 			BookingDuration,
 			Counter,
 			Resize: Resize$1,
-			BookingPreviewPopup
+			BookingPreviewPopup,
+			UiRestrictionPopup
 		},
 		mixins: [visibilityMixin, dropHandlerMixin, lockedAnimationMixin, overbookingLayoutMixin, bookingStatesMixin],
 		inject: {
@@ -5383,16 +5541,29 @@ this.BX.Booking = this.BX.Booking || {};
 			enabledFeature() {
 				return this.$store.state[booking_const.Model.Interface].enabledFeature;
 			},
+			overbookingDisabledHint() {
+				if (this.overbooking !== null) {
+					return this.loc('BB_ACTIONS_POPUP_OVERBOOKING_DISABLED_HINT');
+				}
+				if (!this.isOverbookingAllowed(this.resourceId)) {
+					return this.loc('BB_ACTIONS_POPUP_OVERBOOKING_DENIED_BY_RESOURCE_HINT');
+				}
+				return '';
+			},
 			actionsPopupOptions() {
 				return {
 					overbooking: {
-						disabled: this.overbooking !== null,
+						disabled: this.overbookingDisabledHint !== '',
+						disabledHint: this.overbookingDisabledHint,
 						hidden: this.isDeletedResource
 					},
 					waitList: {
 						hidden: this.isDeletedResource
 					}
 				};
+			},
+			overbookingRestrictionPopupId() {
+				return `booking-overbooking-restriction-popup-${this.bookingId}-${this.resourceId}`;
 			},
 			dataAttributes() {
 				return {
@@ -5415,14 +5586,14 @@ this.BX.Booking = this.BX.Booking || {};
 					};
 				}
 				const fromTs = this.isWeekMode ? this.selectedFirstDayPeriodTs : this.selectedDateTs;
-				const durationMs = this.isWeekMode ? booking_const.Grid.Duration.Week : booking_const.Grid.Duration.Day;
+				const durationMs = this.isWeekMode ? booking_lib_duration.Duration.getUnitDurations().w : booking_lib_duration.Duration.getUnitDurations().d;
 				return {
 					fromTs,
 					toTs: fromTs + durationMs
 				};
 			},
 			visibleBookingDurationMs() {
-				return booking_lib_booking.bookingService.getVisibleDuration(this.booking, this.visiblePeriod);
+				return booking_lib_booking.bookingGeometry.getVisibleDuration(this.booking, this.visiblePeriod);
 			},
 			isWeekGridDetailed() {
 				return this.visibleBookingDurationMs > MinDetailedBookingDurationMs;
@@ -5435,6 +5606,9 @@ this.BX.Booking = this.BX.Booking || {};
 			},
 			isVisibleMiddleBooking() {
 				return false;
+			},
+			isMinimalCounter() {
+				return this.isWeekMode && !this.isWeekGridDetailed;
 			},
 			isMinimalView() {
 				return !this.isWeekMode || this.isWeekMode && this.isWeekGridDetailed;
@@ -5476,7 +5650,7 @@ this.BX.Booking = this.BX.Booking || {};
 		},
 		created() {
 			this.previewPopupShowTimeout = null;
-			this.cardDataService = new BookingCardDataService(this.bookingId);
+			this.cardDataService = new BookingCardData(this.bookingId);
 		},
 		mounted() {
 			setTimeout(() => {
@@ -5537,7 +5711,7 @@ this.BX.Booking = this.BX.Booking || {};
 			@communicationMouseenter="hidePreviewPopup"
 		>
 			<template #start>
-				<Counter :bookingId="bookingId" :nowTs="nowTs"/>
+				<Counter :bookingId="bookingId" :nowTs="nowTs" :minimal="isMinimalCounter"/>
 				<BookingPreviewPopup
 					v-if="isPreviewPopupShown"
 					:bindElement="$refs.card.$el"
@@ -5545,6 +5719,11 @@ this.BX.Booking = this.BX.Booking || {};
 					:bookingId
 					:dateFromTs
 					:dateToTs
+				/>
+				<UiRestrictionPopup
+					v-if="overbookingRestrictionShown"
+					:message="loc('BOOKING_BOOKING_OVERBOOKING_RESOURCE_RESTRICTION')"
+					:popupId="overbookingRestrictionPopupId"
 				/>
 			</template>
 			<template #upper-content-row>
@@ -5701,6 +5880,7 @@ this.BX.Booking = this.BX.Booking || {};
 		<div
 			v-if="!isWeekMode && isRestricted && left >= 0"
 			class="booking-booking-create-restriction-overlay"
+			:data-resource-id="resourceId"
 			:style="{
 				'--left': left + 'px',
 				'--top': top + 'px',
@@ -5767,14 +5947,19 @@ this.BX.Booking = this.BX.Booking || {};
 				isFilterMode: 'isFilterMode',
 				quickFilter: 'quickFilter'
 			}),
+			// Both boundaries belong in the hash: a beginning can move while the end stays put.
 			resourcesHash() {
 				const resources = this.$store.getters[`${booking_const.Model.Resources}/getByIds`](this.resourcesIds).map(({
 					id,
-					slotRanges
+					slotRanges,
+					unavailableFrom,
+					unavailableUntil
 				}) => ({
 					id,
-					slotRanges
-				}));
+					slotRanges,
+					unavailableFrom,
+					unavailableUntil
+				})).sort((a, b) => a.id - b.id);
 				return JSON.stringify(resources);
 			},
 			bookingsHash() {
@@ -5881,7 +6066,7 @@ this.BX.Booking = this.BX.Booking || {};
 		},
 		methods: {
 			generateBookingKey(booking) {
-				return booking_lib_booking.bookingService.generateKey(booking);
+				return booking_lib_booking.bookingGeometry.generateKey(booking);
 			},
 			getBookingUiGroupsByResourceId(resourceId) {
 				return this.resourceBookingsUiGroupsMap.get(resourceId) || [];
@@ -5951,6 +6136,7 @@ this.BX.Booking = this.BX.Booking || {};
 		computed: {
 			...ui_vue3_vuex.mapGetters({
 				overbookingMap: `${booking_const.Model.Bookings}/overbookingMap`,
+				isOverbookingAllowed: `${booking_const.Model.Resources}/isOverbookingAllowed`,
 				isFilterMode: `${booking_const.Model.Filter}/isFilterMode`,
 				isEditingBookingMode: `${booking_const.Model.Interface}/isEditingBookingMode`,
 				draggedBookingId: `${booking_const.Model.Interface}/draggedBookingId`,
@@ -6018,6 +6204,9 @@ this.BX.Booking = this.BX.Booking || {};
 					toTs: minTo
 				};
 			},
+			resourceOverbookingAllowed() {
+				return this.isOverbookingAllowed(this.cell.resourceId);
+			},
 			colliding() {
 				return this.$store.getters[`${booking_const.Model.Interface}/getColliding`](this.cell.resourceId, this.excludeBookingColliding);
 			},
@@ -6032,6 +6221,9 @@ this.BX.Booking = this.BX.Booking || {};
 			excludeBookingColliding(booking) {
 				if (booking.id === this.draggedBookingId) {
 					return true;
+				}
+				if (!this.resourceOverbookingAllowed) {
+					return false;
 				}
 				const resourceId = this.cell.resourceId;
 				const overbooking = this.overbookingMap.get(booking.id);
@@ -6073,7 +6265,7 @@ this.BX.Booking = this.BX.Booking || {};
 					return;
 				}
 				this.hoverCell({
-					id: booking_lib_cell.cellService.generateId(this.cell.resourceId, this.fromTs, this.toTs),
+					id: booking_lib_cell.generateCellId(this.cell.resourceId, this.fromTs, this.toTs),
 					fromTs: this.fromTs,
 					toTs: this.toTs,
 					resourceId: this.cell.resourceId,
@@ -6187,7 +6379,8 @@ this.BX.Booking = this.BX.Booking || {};
 				offset: 'offset',
 				fromHour: 'fromHour',
 				toHour: 'toHour',
-				selectedDateTs: 'selectedDateTs'
+				selectedDateTs: 'selectedDateTs',
+				isResourceDragging: 'isResourceDragging'
 			}),
 			resource() {
 				return this.$store.getters['resources/getById'](this.resourceId);
@@ -6243,7 +6436,16 @@ this.BX.Booking = this.BX.Booking || {};
 				this.updateVisibility();
 			},
 			resourcesIds() {
+				// nothing transitions while the gesture reorders the list: recompute once it is over
+				if (this.isResourceDragging) {
+					return;
+				}
 				this.updateVisibilityDuringTransition();
+			},
+			isResourceDragging(isDragging) {
+				if (!isDragging) {
+					this.updateVisibilityDuringTransition();
+				}
 			}
 		},
 		mounted() {
@@ -6555,6 +6757,12 @@ this.BX.Booking = this.BX.Booking || {};
 		}
 	};
 
+	// a container stores the value it is given rounded, so only a wider gap means it could not take it
+	const scrollMismatchTolerance = 1;
+	function scrollFellShort(actual, wanted) {
+		return Math.abs(actual - wanted) > scrollMismatchTolerance;
+	}
+
 	// @vue/component
 	const GridDay = {
 		name: 'BookingGridDay',
@@ -6593,7 +6801,11 @@ this.BX.Booking = this.BX.Booking || {};
 		},
 		watch: {
 			scroll(value) {
-				this.$refs.columnsContainer.scrollLeft = value;
+				const container = this.$refs.columnsContainer;
+				container.scrollLeft = value;
+				if (scrollFellShort(container.scrollLeft, value)) {
+					this.handleScroll();
+				}
 			},
 			editingBooking() {
 				this.scrollToEditingBooking();
@@ -6641,6 +6853,9 @@ this.BX.Booking = this.BX.Booking || {};
 			main_core_events.EventEmitter.unsubscribe('BX.Main.Popup:onDestroy', this.tryShowAhaMoment);
 		},
 		methods: {
+			handleScroll() {
+				void this.$store.dispatch(`${booking_const.Model.Interface}/setScroll`, this.$refs.columnsContainer.scrollLeft);
+			},
 			updateEars() {
 				this.ears.toggleEars();
 				this.tryShowAhaMoment();
@@ -6683,7 +6898,7 @@ this.BX.Booking = this.BX.Booking || {};
 						id="booking-booking-grid-columns"
 						class="booking-booking-grid-columns booking-horizontal-scroll-bar"
 						ref="columnsContainer"
-						@scroll="$store.dispatch('interface/setScroll', $refs.columnsContainer.scrollLeft)"
+						@scroll="handleScroll"
 					>
 						<Bookings/>
 						<TransitionGroup
@@ -7128,7 +7343,7 @@ this.BX.Booking = this.BX.Booking || {};
 	const MaxOverflowPx = 35;
 	const MinSlotWidthPx = 78;
 
-	class WeekCellService {
+	class WeekCellPolicy {
 		isCreationAvailable({
 			resourceId
 		}) {
@@ -7149,9 +7364,9 @@ this.BX.Booking = this.BX.Booking || {};
 			return booking_core.Core.getStore();
 		}
 	}
-	const weekCellService = new WeekCellService();
+	const weekCellPolicy = new WeekCellPolicy();
 
-	class CellStatsService {
+	class CellStatsCalculator {
 		calculate(cell) {
 			const resource = this.#getResourceById(cell.resourceId);
 			if (!resource) {
@@ -7181,7 +7396,7 @@ this.BX.Booking = this.BX.Booking || {};
 				return null;
 			}
 			const workingTimePeriods = this.#getResourceWorkingPeriods(period, resource);
-			const bookingPeriods = booking_lib_datePeriod.DatePeriod.merge(bookings.map(booking => booking_lib_booking.bookingService.getVisiblePeriod(booking, period)));
+			const bookingPeriods = booking_lib_datePeriod.DatePeriod.merge(bookings.map(booking => booking_lib_booking.bookingGeometry.getVisiblePeriod(booking, period)));
 			let busySlotsCount = 0;
 			let freeSlotsCount = 0;
 			const slotSizeMs = (resource.slotRanges[0]?.slotSize ?? 0) * booking_lib_duration.Duration.getUnitDurations().i;
@@ -7252,7 +7467,7 @@ this.BX.Booking = this.BX.Booking || {};
 			return booking_core.Core.getStore();
 		}
 	}
-	const cellStatsService = new CellStatsService();
+	const cellStatsCalculator = new CellStatsCalculator();
 
 	// @vue/component
 	const CellStatsOverlay = {
@@ -7388,6 +7603,7 @@ this.BX.Booking = this.BX.Booking || {};
 				resizedBookingId: `${booking_const.Model.Interface}/resizedBookingId`,
 				draggedDataTransfer: `${booking_const.Model.Interface}/draggedDataTransfer`,
 				overbookingMap: `${booking_const.Model.Bookings}/overbookingMap`,
+				isOverbookingAllowed: `${booking_const.Model.Resources}/isOverbookingAllowed`,
 				draggedBookingId: `${booking_const.Model.Interface}/draggedBookingId`,
 				timezone: `${booking_const.Model.Interface}/timezone`,
 				disabledBusySlots: `${booking_const.Model.Interface}/disabledBusySlots`
@@ -7399,7 +7615,7 @@ this.BX.Booking = this.BX.Booking || {};
 				return this.draggedDataTransfer.kind === booking_const.DraggedElementKind.Booking;
 			},
 			id() {
-				return booking_lib_cell.cellService.generateId(this.resourceId, this.dayStartTs, this.dayEndTs);
+				return booking_lib_cell.generateCellId(this.resourceId, this.dayStartTs, this.dayEndTs);
 			},
 			dayEndTs() {
 				return this.dayStartTs + booking_lib_duration.Duration.getUnitDurations().d;
@@ -7420,7 +7636,7 @@ this.BX.Booking = this.BX.Booking || {};
 				return !(this.isFilterMode || this.resizedBookingId || this.isEditingBookingMode && !this.draggedDataTransfer.id);
 			},
 			isCreationAvailable() {
-				return weekCellService.isCreationAvailableForSlotSize(this.slotSize);
+				return weekCellPolicy.isCreationAvailableForSlotSize(this.slotSize);
 			},
 			slotSize() {
 				return this.resource?.slotRanges?.[0]?.slotSize ?? 60;
@@ -7430,6 +7646,9 @@ this.BX.Booking = this.BX.Booking || {};
 			},
 			hoveredTs() {
 				return this.dayStartTs + this.hoveredHour * booking_lib_duration.Duration.getUnitDurations().H;
+			},
+			resourceOverbookingAllowed() {
+				return this.isOverbookingAllowed(this.resourceId);
 			},
 			colliding() {
 				return this.$store.getters[`${booking_const.Model.Interface}/getColliding`](this.resourceId, this.excludeBookingColliding);
@@ -7509,13 +7728,26 @@ this.BX.Booking = this.BX.Booking || {};
 					bindElement: this.$refs.cellContainer
 				});
 			},
+			isUnavailableTime() {
+				if (!this.resource) {
+					return false;
+				}
+
+				// Without creation the cell stands for the whole day, so the hovered hour says nothing about it.
+				const [fromTs, toTs] = this.isCreationAvailable ? [this.hoveredTs, this.hoveredTs + this.slotDuration] : [this.dayStartTs, this.dayEndTs];
+				return booking_lib_resourceUnavailability.resourceUnavailability.hits(fromTs, toTs, this.resource, Date.now());
+			},
 			syncHoveredCell() {
 				if (this.isBookingDragged) {
 					return;
 				}
+				if (this.isUnavailableTime()) {
+					void this.$store.dispatch(`${booking_const.Model.Interface}/setHoveredPlacementSlot`, null);
+					return;
+				}
 				if (!this.isCreationAvailable) {
 					const hoveredCell = {
-						id: booking_lib_cell.cellService.generateId(this.resourceId, this.dayStartTs, this.dayEndTs),
+						id: booking_lib_cell.generateCellId(this.resourceId, this.dayStartTs, this.dayEndTs),
 						fromTs: this.dayStartTs,
 						toTs: this.dayEndTs,
 						resourceId: this.resourceId
@@ -7529,7 +7761,7 @@ this.BX.Booking = this.BX.Booking || {};
 					return;
 				}
 				void this.$store.dispatch(`${booking_const.Model.Interface}/setHoveredPlacementSlot`, {
-					id: booking_lib_cell.cellService.generateId(this.resourceId, this.createdFromTs, this.createdToTs),
+					id: booking_lib_cell.generateCellId(this.resourceId, this.createdFromTs, this.createdToTs),
 					fromTs: this.createdFromTs,
 					toTs: this.createdToTs,
 					resourceId: this.resourceId
@@ -7541,7 +7773,7 @@ this.BX.Booking = this.BX.Booking || {};
 						this.cellStatsTimeoutId = null;
 						return;
 					}
-					const stats = cellStatsService.calculate(cell);
+					const stats = cellStatsCalculator.calculate(cell);
 					void this.$store.dispatch(`${booking_const.Model.Interface}/setHoveredPlacementSlotStats`, stats);
 					this.cellStatsTimeoutId = null;
 				}, 400);
@@ -7594,6 +7826,9 @@ this.BX.Booking = this.BX.Booking || {};
 			excludeBookingColliding(booking) {
 				if (booking.id === this.draggedBookingId) {
 					return true;
+				}
+				if (!this.resourceOverbookingAllowed) {
+					return false;
 				}
 				const overbooking = this.overbookingMap.get(booking.id);
 				return overbooking && overbooking.items.some(item => item.resourceId === this.resourceId);
@@ -7828,7 +8063,7 @@ this.BX.Booking = this.BX.Booking || {};
 		},
 		methods: {
 			onClick() {
-				if (this.isFilterMode || this.isEditingBookingMode || this.busySlot.type === booking_const.BusySlot.IntersectionOverbooking || !this.enabledOverbookingFeature && this.busySlot.type === booking_const.BusySlot.Intersection) {
+				if (this.isFilterMode || this.isEditingBookingMode || this.busySlot.type === booking_const.BusySlot.Unavailable || this.busySlot.type === booking_const.BusySlot.IntersectionOverbooking || !this.enabledOverbookingFeature && this.busySlot.type === booking_const.BusySlot.Intersection) {
 					return;
 				}
 				void this.$store.dispatch(`${booking_const.Model.Interface}/addDisabledBusySlot`, this.busySlot);
@@ -7858,7 +8093,7 @@ this.BX.Booking = this.BX.Booking || {};
 				};
 			},
 			bookingVisiblePeriod() {
-				return booking_lib_booking.bookingService.getVisiblePeriod(this.booking, this.visiblePeriod);
+				return booking_lib_booking.bookingGeometry.getVisiblePeriod(this.booking, this.visiblePeriod);
 			},
 			realHeight() {
 				return this.grid.calculateHeight();
@@ -7911,7 +8146,8 @@ this.BX.Booking = this.BX.Booking || {};
 				hoveredPlacementSlot: `${booking_const.Model.Interface}/hoveredPlacementSlot`,
 				selectedPlacementSlots: `${booking_const.Model.Interface}/selectedPlacementSlots`,
 				zoom: `${booking_const.Model.Interface}/zoom`,
-				overbookingMap: `${booking_const.Model.Bookings}/overbookingMap`
+				overbookingMap: `${booking_const.Model.Bookings}/overbookingMap`,
+				isOverbookingAllowed: `${booking_const.Model.Resources}/isOverbookingAllowed`
 			}),
 			grid() {
 				return booking_lib_grid.GridFactory.getGrid();
@@ -7941,11 +8177,16 @@ this.BX.Booking = this.BX.Booking || {};
 				}
 				return baseTop;
 			},
+			slotWidth() {
+				return this.grid.calculateWidth(this.cell.fromTs, this.cell.toTs);
+			},
+			maxSlotWidth() {
+				const gridWidth = booking_lib_grid.gridTokens.get(booking_lib_grid.GridTokenKey.WeekCellWidth) * booking_const.Grid.Duration.Week * this.zoom;
+				return gridWidth + MaxOverflowPx - this.left;
+			},
 			width() {
-				const slotWidthPx = this.grid.calculateWidth(this.cell.fromTs, this.cell.toTs);
-				const gridWidthPx = booking_lib_grid.gridTokens.get(booking_lib_grid.GridTokenKey.WeekCellWidth) * booking_const.Grid.Duration.Week * this.zoom;
-				const maxSlotWidthPx = gridWidthPx + MaxOverflowPx - this.left;
-				return Math.max(MinSlotWidthPx, Math.min(slotWidthPx, maxSlotWidthPx));
+				const readableWidth = Math.max(MinSlotWidthPx, this.maxSlotWidth);
+				return Math.min(this.slotWidth, readableWidth);
 			},
 			height() {
 				if (this.hasOverbooking) {
@@ -7992,6 +8233,10 @@ this.BX.Booking = this.BX.Booking || {};
 		methods: {
 			calcOverbookingPositionsInCell() {
 				const resourceId = this.cell.resourceId;
+				if (!this.isOverbookingAllowed(resourceId)) {
+					this.overbookingPositionsInCell = [];
+					return;
+				}
 				const cellTimespan = {
 					dateFromTs: this.cell.fromTs,
 					dateToTs: this.cell.toTs
@@ -8033,6 +8278,7 @@ this.BX.Booking = this.BX.Booking || {};
 			class="booking-booking-week-selected-cell"
 			:class="{ '--fixed': isFixed }"
 			:style="positionStyle"
+			:data-testid="'booking-week-placement-slot-' + cell.resourceId"
 			@click.stop="onCellClick"
 			@mouseleave="onMouseLeave"
 		>
@@ -8088,14 +8334,19 @@ this.BX.Booking = this.BX.Booking || {};
 			grid() {
 				return booking_lib_grid.GridFactory.getGrid();
 			},
+			// Both boundaries belong in the hash: a beginning can move while the end stays put.
 			resourcesHash() {
 				const resources = this.$store.getters[`${booking_const.Model.Resources}/getByIds`](this.resourcesIds).map(({
 					id,
-					slotRanges
+					slotRanges,
+					unavailableFrom,
+					unavailableUntil
 				}) => ({
 					id,
-					slotRanges
-				}));
+					slotRanges,
+					unavailableFrom,
+					unavailableUntil
+				})).sort((a, b) => a.id - b.id);
 				return JSON.stringify(resources);
 			},
 			bookingsHash() {
@@ -8148,10 +8399,10 @@ this.BX.Booking = this.BX.Booking || {};
 			visibleBookingsMap() {
 				const visibleBookingsMap = new Map();
 				for (const booking of this.bookings) {
-					if (this.shouldFilterByMinVisibleBookingDuration && !booking_lib_booking.bookingService.isVisibleByMinDuration(booking, this.visiblePeriod, InsufficientZoomMinVisibleDurationMs)) {
+					if (this.shouldFilterByMinVisibleBookingDuration && !booking_lib_booking.bookingGeometry.isVisibleByMinDuration(booking, this.visiblePeriod, InsufficientZoomMinVisibleDurationMs)) {
 						continue;
 					}
-					visibleBookingsMap.set(booking_lib_booking.bookingService.generateKey(booking), booking);
+					visibleBookingsMap.set(booking_lib_booking.bookingGeometry.generateKey(booking), booking);
 				}
 				return visibleBookingsMap;
 			},
@@ -8169,9 +8420,9 @@ this.BX.Booking = this.BX.Booking || {};
 				};
 			},
 			placementSlots() {
-				const selected = Object.values(this.selectedPlacementSlots);
+				const selected = Object.values(this.selectedPlacementSlots).filter(cell => weekCellPolicy.isCreationAvailable(cell));
 				const hovered = this.hoveredPlacementSlot;
-				if (hovered && !this.selectedPlacementSlots[hovered.id] && weekCellService.isCreationAvailable(hovered)) {
+				if (hovered && !this.selectedPlacementSlots[hovered.id] && weekCellPolicy.isCreationAvailable(hovered)) {
 					return [...selected, hovered];
 				}
 				return selected;
@@ -8260,7 +8511,11 @@ this.BX.Booking = this.BX.Booking || {};
 		},
 		watch: {
 			scroll(value) {
-				this.$refs.rowContainer.scrollTop = value;
+				const container = this.$refs.rowContainer;
+				container.scrollTop = value;
+				if (scrollFellShort(container.scrollTop, value)) {
+					this.handleScroll();
+				}
 			},
 			isLoaded(isLoaded) {
 				if (isLoaded) {
@@ -8293,6 +8548,9 @@ this.BX.Booking = this.BX.Booking || {};
 			this.ears = null;
 		},
 		methods: {
+			handleScroll() {
+				void this.$store.dispatch(`${booking_const.Model.Interface}/setScroll`, this.$refs.rowContainer.scrollTop);
+			},
 			async openDayColumnPopup(params) {
 				await this.$store.dispatch(`${booking_const.Model.Interface}/setSelectedDateTs`, params.dateTs);
 				this.dayColumnPopupParams = params;
@@ -8312,7 +8570,7 @@ this.BX.Booking = this.BX.Booking || {};
 				id="booking-booking-grid-wrap"
 				class="booking-booking__week-grid-table booking-horizontal-scroll-bar booking-vertical-scroll-bar"
 				ref="rowContainer"
-				@scroll="$store.dispatch('interface/setScroll', $refs.rowContainer.scrollTop)"
+				@scroll="handleScroll"
 			>
 				<NowLine/>
 				<DaysPanel/>
@@ -8731,7 +8989,7 @@ this.BX.Booking = this.BX.Booking || {};
 	`
 	};
 
-	class ResourceWorkloadService {
+	class ResourceWorkloadCalculator {
 		calculate(resourceId) {
 			const resource = this.#getResourceById(resourceId);
 			if (!resource) {
@@ -8756,7 +9014,7 @@ this.BX.Booking = this.BX.Booking || {};
 			}
 			const workTimeDuration = this.#getWorkTimeDuration(period, resource);
 			const bookingsDuration = bookings.reduce((sum, booking) => {
-				return sum + booking_lib_booking.bookingService.getVisibleDuration(booking, period);
+				return sum + booking_lib_booking.bookingGeometry.getVisibleDuration(booking, period);
 			}, 0);
 			const busySlotsCount = Math.ceil(bookingsDuration / slotSizeMs);
 			const slotsCount = Math.floor(workTimeDuration / slotSizeMs);
@@ -8821,7 +9079,7 @@ this.BX.Booking = this.BX.Booking || {};
 			return this.#store.getters[`${booking_const.Model.Interface}/timezone`];
 		}
 	}
-	const resourceWorkloadService = new ResourceWorkloadService();
+	const resourceWorkloadCalculator = new ResourceWorkloadCalculator();
 
 	const WorkloadPopup = {
 		emits: ['close'],
@@ -8932,7 +9190,7 @@ this.BX.Booking = this.BX.Booking || {};
 		},
 		computed: {
 			stats() {
-				return resourceWorkloadService.calculate(this.resourceId) ?? {
+				return resourceWorkloadCalculator.calculate(this.resourceId) ?? {
 					slotsCount: 0,
 					busySlotsCount: 0
 				};
@@ -9047,6 +9305,7 @@ this.BX.Booking = this.BX.Booking || {};
 		computed: {
 			...ui_vue3_vuex.mapGetters({
 				selectedDateTs: `${booking_const.Model.Interface}/selectedDateTs`,
+				timezone: `${booking_const.Model.Interface}/timezone`,
 				favoritesIds: `${booking_const.Model.Favorites}/get`,
 				resources: `${booking_const.Model.Resources}/get`,
 				isFilterMode: `${booking_const.Model.Filter}/isFilterMode`,
@@ -9075,7 +9334,7 @@ this.BX.Booking = this.BX.Booking || {};
 			resources: {
 				handler(resources) {
 					setTimeout(() => this.addItems(resources));
-					booking_provider_service_resourceDialogService.resourceDialogService.clearMainResourcesCache();
+					booking_feature_resourceDialog.resourceDialogFeature.clearMainResourcesCache();
 				},
 				deep: true
 			},
@@ -9132,7 +9391,7 @@ this.BX.Booking = this.BX.Booking || {};
 					return;
 				}
 				this.dialogFilled = true;
-				await booking_provider_service_resourceDialogService.resourceDialogService.fillDialog(this.selectedDateTs / 1000);
+				await booking_feature_resourceDialog.resourceDialogFeature.fillDialog(this.selectedDateTs / 1000);
 			},
 			async loadOnScroll() {
 				const container = this.dialog.getRecentTab().getContainer();
@@ -9143,12 +9402,12 @@ this.BX.Booking = this.BX.Booking || {};
 					const activeResources = this.resources.filter(resource => !resource.isDeleted);
 					const resourcesIds = activeResources.map(resource => resource.id);
 					const idsToLoad = resourcesIds.filter(id => !loadedResourcesIds.includes(id)).slice(0, booking_const.Limit.ResourcesDialog);
-					await booking_provider_service_resourceDialogService.resourceDialogService.loadByIds(idsToLoad, this.selectedDateTs / 1000);
+					await booking_feature_resourceDialog.resourceDialogFeature.loadByIds(idsToLoad, this.selectedDateTs / 1000);
 					this.updateItems();
 				}
 			},
 			async loadMainResources() {
-				await booking_provider_service_resourceDialogService.resourceDialogService.getMainResources();
+				await booking_feature_resourceDialog.resourceDialogFeature.getMainResources();
 			},
 			updateItems() {
 				this.dialog.getItems().forEach(item => {
@@ -9163,11 +9422,19 @@ this.BX.Booking = this.BX.Booking || {};
 						main_core.Dom.append(workload, avatarContainer);
 					});
 					item.setHidden(isHidden);
+
+					// silent: this only mirrors the store into the dialog, and Item:onSelect /
+					// Item:onDeselect mean "the user has just picked", which saveItems answers by
+					// sending the composition of the dialog to the server
 					if (!item.isSelected() && isSelected) {
-						item.select();
+						item.select({
+							emitEvents: false
+						});
 					}
 					if (item.isSelected() && !isSelected) {
-						item.deselect();
+						item.deselect({
+							emitEvents: false
+						});
 					}
 				});
 			},
@@ -9200,7 +9467,7 @@ this.BX.Booking = this.BX.Booking || {};
 					id: resource.id,
 					entityId: booking_const.EntitySelectorEntity.Resource,
 					title: resource.name,
-					subtitle: this.getResourceType(resource.typeId).name,
+					subtitle: this.getResourceSubtitle(resource),
 					avatarOptions: {
 						bgImage: 'none',
 						borderRadius: '0'
@@ -9213,6 +9480,20 @@ this.BX.Booking = this.BX.Booking || {};
 						'data-element': 'booking-select-resources-dialog-item'
 					}
 				};
+			},
+			getResourceSubtitle(resource) {
+				const nowTs = Date.now();
+				if (booking_lib_resourceUnavailability.resourceUnavailability.isUnavailableNow(resource, nowTs)) {
+					return this.loc('BOOKING_BOOKING_RESOURCE_UNAVAILABLE_UNTIL', {
+						'#DATE_TIME#': booking_lib_resourceUnavailability.formatUnavailableUntil(resource, this.timezone)
+					});
+				}
+				if (booking_lib_resourceUnavailability.resourceUnavailability.isUnavailabilityScheduled(resource, nowTs)) {
+					return this.loc('BOOKING_BOOKING_RESOURCE_UNAVAILABLE_FROM', {
+						'#DATE_TIME#': booking_lib_resourceUnavailability.formatUnavailableFrom(resource, this.timezone)
+					});
+				}
+				return this.getResourceType(resource.typeId).name;
 			},
 			isItemSelected(id) {
 				return this.favoritesIds.includes(id);
@@ -9235,7 +9516,7 @@ this.BX.Booking = this.BX.Booking || {};
 				this.updateItems();
 				this.dialog.getSearchTab().getStub().hide();
 				this.dialog.getSearchTab().getSearchLoader().show();
-				await booking_provider_service_resourceDialogService.resourceDialogService.doSearch(this.query, this.selectedDateTs / 1000, this.visibleResourceTypes);
+				await booking_feature_resourceDialog.resourceDialogFeature.doSearch(this.query, this.selectedDateTs / 1000, this.visibleResourceTypes);
 				this.dialog.search(this.query);
 				this.updateItems();
 				this.dialog.getSearchTab().getSearchLoader().hide();
@@ -9305,7 +9586,7 @@ this.BX.Booking = this.BX.Booking || {};
 					this.updateItems();
 					return;
 				}
-				await booking_provider_service_resourceDialogService.resourceDialogService.doSearch(this.query, this.selectedDateTs / 1000, this.getSelectedTypes());
+				await booking_feature_resourceDialog.resourceDialogFeature.doSearch(this.query, this.selectedDateTs / 1000, this.getSelectedTypes());
 				this.updateItems();
 				this.dialog.getSearchTab().getSearchLoader().hide();
 				if (this.dialog.getSearchTab().isEmptyResult()) {
@@ -9866,7 +10147,7 @@ this.BX.Booking = this.BX.Booking || {};
 						this.menu.close();
 						const value = !this.isIntersectionForAll;
 						void this.$store.dispatch(`${booking_const.Model.Interface}/setIntersectionMode`, value);
-						void booking_provider_service_optionService.optionService.setBool(booking_const.Option.IntersectionForAll, value);
+						void booking_feature_option.optionFeature.setBool(booking_const.Option.IntersectionForAll, value);
 					}
 				};
 			},
@@ -9988,6 +10269,579 @@ this.BX.Booking = this.BX.Booking || {};
 	`
 	};
 
+	const PreviewClass = 'booking-booking-resource-drag-preview';
+	const GhostClass = '--booking-resource-drag-preview';
+	const VerticalClass = '--vertical';
+	const SlotClass = '--resource-drop-slot';
+
+	/**
+	 * Day mode carries a column and keeps the bookings in a layer of its own; week mode carries a row
+	 * and keeps them right in the scrolled box, next to the rows.
+	 */
+	const GridSelector = Object.freeze({
+		day: {
+			viewport: '.booking-booking-grid-inner',
+			content: '.booking-booking-grid-columns',
+			element: '.booking-booking-grid-column',
+			bookingsLayer: '.booking-booking-bookings'
+		},
+		week: {
+			viewport: '.booking-booking__week-grid-table',
+			content: '.booking-booking__week-grid-table',
+			element: '.booking-booking__booking__week-grid_row',
+			bookingsLayer: null
+		}
+	});
+	// a booking card carries the resource it belongs to, a busy slot the id of the resource alone
+	const getResourceNodeSelectors = resourceId => [`[data-resource-id="${resourceId}"]`, `[data-element="ui-booking-busy-slot"][data-id="${resourceId}"]`];
+	const queryOwnNodes = (container, resourceId) => {
+		const selector = getResourceNodeSelectors(resourceId).map(part => `:scope > ${part}`).join(', ');
+		return [...container.querySelectorAll(selector)];
+	};
+	const queryNodesInside = (container, resourceId) => {
+		return [...container.querySelectorAll(getResourceNodeSelectors(resourceId).join(', '))];
+	};
+
+	/**
+	 * The floating element of the library keeps its top left corner on the header, so everything is
+	 * measured from the header. Along the drag axis the copy takes the size of the column (row); across
+	 * it, the slice of the grid the viewport shows plus the row the component keeps between the panel
+	 * and the grid - the copy covers that row with its own surface instead of letting the page show
+	 * through it, and `gap` says how far into the copy the window of the grid begins. The content box
+	 * repeats the box the grid places the column and the bookings in, shifted so that the dragged column
+	 * lands on the near edge of the copy and keeps the offset the grid is scrolled to.
+	 */
+	const calculatePreviewGeometry = (layout, isVertical) => {
+		const {
+			source,
+			element,
+			viewport,
+			content,
+			scroll
+		} = layout;
+		const contentLeft = content.left - scroll.left;
+		const contentTop = content.top - scroll.top;
+		const elementLeft = element.left - contentLeft;
+		const elementTop = element.top - contentTop;
+		// the component keeps a row of its own between the panel of headers and the grid: the band
+		// starts right under the header and covers that row with its own background, while the window
+		// the grid is drawn in begins past it, so the copy keeps the place the page gives the column
+		const gap = Math.max(0, isVertical ? viewport.left - source.left - source.width : viewport.top - source.top - source.height);
+		return {
+			band: isVertical ? {
+				left: source.width,
+				top: element.top - source.top,
+				width: viewport.width + gap,
+				height: element.height
+			} : {
+				left: element.left - source.left,
+				top: source.height,
+				width: element.width,
+				height: viewport.height + gap
+			},
+			gap,
+			content: isVertical ? {
+				left: contentLeft - viewport.left,
+				top: -elementTop
+			} : {
+				left: -elementLeft,
+				top: contentTop - viewport.top
+			},
+			element: {
+				left: elementLeft,
+				top: elementTop
+			}
+		};
+	};
+
+	/**
+	 * The parts of the grid the copy is built from. Returns null while the grid is not on the page:
+	 * the gesture then carries the header alone, the way it did before the copy existed.
+	 */
+	const findResourcePreviewTarget = (root, resourceId, isVertical) => {
+		const selector = isVertical ? GridSelector.week : GridSelector.day;
+		const element = root.querySelector(`${selector.element}[data-id="${resourceId}"]`);
+		const viewport = root.querySelector(selector.viewport);
+		const content = root.querySelector(selector.content);
+		if (element === null || viewport === null || content === null) {
+			return null;
+		}
+		if (selector.bookingsLayer === null) {
+			const ownNodes = queryOwnNodes(content, resourceId);
+			return {
+				element,
+				viewport,
+				content,
+				layers: ownNodes,
+				hiddenElements: ownNodes
+			};
+		}
+		const layers = [...content.querySelectorAll(selector.bookingsLayer)];
+		return {
+			element,
+			viewport,
+			content,
+			layers,
+			hiddenElements: layers.flatMap(layer => queryNodesInside(layer, resourceId))
+		};
+	};
+
+	/**
+	 * A copy of the whole column (row) the gesture holds: its cells and its bookings, riding beside the
+	 * floating header of the library. The place the column has left is marked as the slot the resource
+	 * will drop into - the order is rearranged while the gesture runs, so that place IS the target -
+	 * and the bookings of the column go with the copy, so the grid never shows the column twice.
+	 *
+	 * The copy deliberately stays OUT of the floating element of the library: the module dresses that
+	 * element as a booking card being dragged - `.ui-draggable--draggable .booking-booking-booking`
+	 * stretches every card inside it over the whole element - and a column parked there would lose the
+	 * times of all its bookings. It hangs on the component root instead, because the grid draws itself
+	 * from CSS variables the root holds, and a copy outside of it would lose the hours of the day.
+	 */
+	class ResourceDragPreview {
+		#band = null;
+		#ghost;
+		#offset = {
+			left: 0,
+			top: 0
+		};
+		#slotElements = [];
+		#hiddenElements = [];
+		constructor(params) {
+			this.#ghost = params.ghost;
+			this.#band = this.#render(params);
+			params.host.append(this.#band);
+			main_core.Dom.addClass(this.#ghost, GhostClass);
+			if (params.isVertical) {
+				main_core.Dom.addClass(this.#ghost, VerticalClass);
+				main_core.Dom.addClass(this.#band, VerticalClass);
+			}
+
+			// the header and the column tilt as one, so both turn around the very point the pointer holds
+			main_core.Dom.style(this.#ghost, 'transform-origin', `${params.pointer.pointerOffsetX}px ${params.pointer.pointerOffsetY}px`);
+			main_core.Dom.style(this.#band, 'transform-origin', `${params.pointer.pointerOffsetX - this.#offset.left}px ${params.pointer.pointerOffsetY - this.#offset.top}px`);
+			this.follow(params.pointer);
+
+			// the copy is taken before the originals are touched, so it inherits neither the mark of the
+			// slot nor the hidden state of the bookings
+			this.#slotElements = [params.element, params.source];
+			this.#slotElements.forEach(element => main_core.Dom.addClass(element, SlotClass));
+			this.#hiddenElements = params.hiddenElements;
+			this.#hiddenElements.forEach(element => main_core.Dom.style(element, 'visibility', 'hidden'));
+		}
+
+		/**
+		 * The library keeps its floating element under the pointer by the offset the gesture started
+		 * with; the copy repeats that and holds its own place beside it.
+		 */
+		follow(pointer) {
+			if (this.#band === null) {
+				return;
+			}
+			main_core.Dom.style(this.#band, {
+				left: `${pointer.clientX - pointer.pointerOffsetX + this.#offset.left}px`,
+				top: `${pointer.clientY - pointer.pointerOffsetY + this.#offset.top}px`
+			});
+		}
+		destroy() {
+			this.#slotElements.forEach(element => main_core.Dom.removeClass(element, SlotClass));
+			this.#slotElements = [];
+			this.#hiddenElements.forEach(element => main_core.Dom.style(element, 'visibility', ''));
+			this.#hiddenElements = [];
+			main_core.Dom.removeClass(this.#ghost, GhostClass);
+			main_core.Dom.removeClass(this.#ghost, VerticalClass);
+			main_core.Dom.style(this.#ghost, 'transform-origin', '');
+			if (this.#band !== null) {
+				main_core.Dom.remove(this.#band);
+				this.#band = null;
+			}
+		}
+		#render(params) {
+			const geometry = calculatePreviewGeometry({
+				source: params.source.getBoundingClientRect(),
+				element: params.element.getBoundingClientRect(),
+				viewport: params.viewport.getBoundingClientRect(),
+				content: params.content.getBoundingClientRect(),
+				scroll: {
+					left: params.content.scrollLeft,
+					top: params.content.scrollTop
+				}
+			}, params.isVertical);
+			this.#offset = geometry.band;
+			const content = main_core.Tag.render`<div class="${PreviewClass}__content"></div>`;
+			// the grid is drawn in a window of its own: the scrolled grid starts above the top of the
+			// copy, and only clipping keeps its cells out of the row the band covers under the header
+			const window = main_core.Tag.render`<div class="${PreviewClass}__window">${content}</div>`;
+			main_core.Dom.style(window, params.isVertical ? {
+				left: `${geometry.gap}px`
+			} : {
+				top: `${geometry.gap}px`
+			});
+
+			// the grid keeps the height of the column padding in a variable on its own container, which
+			// the copy sits outside of
+			main_core.Dom.style(content, '--padding-top', main_core.Dom.style(params.content, '--padding-top'));
+			main_core.Dom.style(content, {
+				left: `${geometry.content.left}px`,
+				top: `${geometry.content.top}px`,
+				// the bookings are placed against the box the grid scrolls, not against its content
+				width: `${params.content.clientWidth}px`,
+				height: `${params.content.clientHeight}px`
+			});
+			const element = main_core.Runtime.clone(params.element);
+			main_core.Dom.style(element, {
+				position: 'absolute',
+				left: `${geometry.element.left}px`,
+				top: `${geometry.element.top}px`,
+				margin: 0
+			});
+			content.append(element);
+			params.layers.forEach(layer => content.append(main_core.Runtime.clone(layer)));
+			const band = main_core.Tag.render`<div class="${PreviewClass}">${window}</div>`;
+			main_core.Dom.style(band, {
+				width: `${geometry.band.width}px`,
+				height: `${geometry.band.height}px`
+			});
+			return band;
+		}
+	}
+
+	const DragDelay = 200;
+	const AutoScrollEdgeThreshold = 48;
+	const AutoScrollMaxStep = 12;
+	const SaveErrorNotificationId = 'booking-resource-order-save-error';
+	// the resource panel and the grid are two halves of the same component: the copy of the column the
+	// gesture carries is built from the grid half
+	const BaseComponentSelector = '.booking-booking__base-component';
+	const getAxisBounds = (rect, isVertical) => {
+		return isVertical ? {
+			from: rect.top,
+			to: rect.bottom
+		} : {
+			from: rect.left,
+			to: rect.right
+		};
+	};
+	const isInsertAfter = (position, bounds) => {
+		return position > (bounds.from + bounds.to) / 2;
+	};
+	const calculateAutoScrollStep = (position, bounds) => {
+		const {
+			from,
+			to
+		} = bounds;
+		if (to <= from) {
+			return 0;
+		}
+		if (position < from) {
+			return -AutoScrollMaxStep;
+		}
+		if (position > to) {
+			return AutoScrollMaxStep;
+		}
+		const threshold = Math.min(AutoScrollEdgeThreshold, (to - from) / 2);
+		const distanceToStart = position - from;
+		const distanceToEnd = to - position;
+		if (distanceToStart < threshold) {
+			return -AutoScrollMaxStep * ((threshold - distanceToStart) / threshold);
+		}
+		if (distanceToEnd < threshold) {
+			return AutoScrollMaxStep * ((threshold - distanceToEnd) / threshold);
+		}
+		return 0;
+	};
+
+	/**
+	 * The personal order as it lies on the grid: pinned columns and the ones pulled from bookings hold
+	 * no place in it, and the interface model refuses to move a resource relative to them.
+	 */
+	const getOrderedResourcesIds = store => {
+		const extraResourcesIds = store.getters[`${booking_const.Model.Interface}/extraResourcesIds`];
+		return store.getters[`${booking_const.Model.Interface}/resourcesIds`].filter(id => !extraResourcesIds.includes(id));
+	};
+	const announceMovedResource = (store, resourceId) => {
+		const resourcesIds = getOrderedResourcesIds(store);
+		const position = resourcesIds.indexOf(resourceId);
+		if (position === -1) {
+			return;
+		}
+		ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('BOOKING_BOOKING_RESOURCE_ORDER_MOVED', {
+			'#NAME#': store.getters[`${booking_const.Model.Resources}/getById`](resourceId).name,
+			'#POSITION#': String(position + 1),
+			'#TOTAL#': String(resourcesIds.length)
+		}));
+	};
+
+	/**
+	 * Sends the order the user has just changed and tells how it went.
+	 */
+	const saveResourceOrder = async (store, snapshot, resourceId) => {
+		try {
+			const isSaved = await booking_feature_resourceOrder.resourceOrderFeature.save(snapshot, resourceId);
+
+			// a gesture dropped behind a refused write moved nothing the server knows about, and the
+			// refusal that dropped it has spoken for the whole series already
+			if (isSaved) {
+				announceMovedResource(store, resourceId);
+			}
+		} catch (error) {
+			console.error('ResourceOrder: save order error', error);
+			const text = main_core.Loc.getMessage('BOOKING_BOOKING_RESOURCE_ORDER_SAVE_ERROR');
+			ui_notificationManager.Notifier.notify({
+				id: SaveErrorNotificationId,
+				text
+			});
+
+			// the notification balloon carries no live region of its own
+			ui_a11y.LiveAnnouncer.announce(text, 'assertive');
+		}
+	};
+	class ResourceOrderDrag {
+		#store;
+		#scrollContainer;
+		#draggable;
+		#preview = null;
+		#isGestureRunning = false;
+		#draggedResourceId = null;
+		#orderSnapshot = null;
+		#lastOverKey = null;
+		#scrollBounds = null;
+		#autoScrollStep = 0;
+		#autoScrollFrameId = null;
+		constructor(params) {
+			this.#store = params.store;
+			this.#scrollContainer = params.scrollContainer;
+			this.#draggable = new ui_draganddrop_draggable.Draggable({
+				container: params.container,
+				draggable: '.booking-booking-header-resource',
+				elementsPreventingDrag: ['.booking-booking-header-resource-actions', '.booking-booking-header-resource-intersection-counter'],
+				delay: DragDelay,
+				type: ui_draganddrop_draggable.Draggable.MOVE
+			});
+
+			// undocumented field: built-in sorting ranks by the Y axis alone and moves the source node on
+			// drop, both against the store-driven order; tests/e2e/resource-order.spec.ts guards its loss
+			this.#draggable.stopMove = true;
+			this.#draggable.subscribe('beforeStart', this.#handleBeforeStart);
+			this.#draggable.subscribe('start', this.#handleStart);
+			this.#draggable.subscribe('move', this.#handleMove);
+			this.#draggable.subscribe('over', this.#handleOver);
+			this.#draggable.subscribe('end', this.#handleEnd);
+		}
+		destroy() {
+			this.#orderSnapshot = null;
+			this.#endGesture();
+			this.#draggable.destroy();
+			this.#stopDragging();
+		}
+
+		/**
+		 * The library takes its own marks off the page - the class on `body`, the floating copy of the
+		 * header, the class on the source - in `onDragEnd` alone, while its `destroy()` drops the
+		 * sensors and nothing else. A manager destroyed in the middle of a gesture ends it the way a
+		 * pointer release does: the snapshot is gone by then, so the `end` it emits saves nothing.
+		 */
+		#endGesture() {
+			if (!this.#isGestureRunning) {
+				return;
+			}
+
+			// the handler takes the pointer position out of the event and puts it into `end`, which
+			// nobody here reads
+			this.#draggable.onDragEnd({
+				data: {
+					clientX: 0,
+					clientY: 0
+				}
+			});
+		}
+		#handleBeforeStart = event => {
+			const resourceId = this.#getResourceId(event.getData().source);
+			if (resourceId === null) {
+				event.preventDefault();
+				return;
+			}
+			this.#draggedResourceId = resourceId;
+		};
+		#handleStart = event => {
+			this.#isGestureRunning = true;
+			this.#orderSnapshot = booking_feature_resourceOrder.resourceOrderFeature.getSnapshot();
+			// the box of the scroll container holds still for the whole gesture: scrolling inside it
+			// does not move its own coordinates
+			this.#scrollBounds = getAxisBounds(this.#scrollContainer.getBoundingClientRect(), this.#isVertical);
+			this.#preview = this.#createPreview(event.getData());
+			main_core.Event.bind(document, 'keydown', this.#handleKeyDown);
+			void this.#store.dispatch(`${booking_const.Model.Interface}/setIsResourceDragging`, true);
+		};
+
+		/**
+		 * The gesture moves the whole column, so the whole column has to travel with the pointer: the
+		 * library gives the floating copy of the header, and the rest of the column - its cells and its
+		 * bookings - is put into that copy straight from the grid.
+		 */
+		#createPreview(data) {
+			const root = this.#scrollContainer.closest(BaseComponentSelector);
+			const resourceId = this.#draggedResourceId;
+			if (root === null || resourceId === null) {
+				return null;
+			}
+			const target = findResourcePreviewTarget(root, resourceId, this.#isVertical);
+			if (target === null) {
+				return null;
+			}
+			return new ResourceDragPreview({
+				...target,
+				ghost: data.draggable,
+				host: root,
+				source: data.source,
+				pointer: data,
+				isVertical: this.#isVertical
+			});
+		}
+
+		/**
+		 * The library ends the gesture on the pointer alone, so Escape takes back what the gesture has
+		 * done rather than the gesture itself: the order returns, nothing is saved, and further moves
+		 * stop until the pointer is released.
+		 */
+		#handleKeyDown = event => {
+			if (event.key !== 'Escape' || this.#orderSnapshot === null) {
+				return;
+			}
+			booking_feature_resourceOrder.resourceOrderFeature.restore(this.#orderSnapshot);
+			this.#orderSnapshot = null;
+			this.#stopDragging();
+		};
+		#handleMove = event => {
+			const data = event.getData();
+			this.#preview?.follow(data);
+			this.#updateAutoScroll(this.#isVertical ? data.clientY : data.clientX);
+		};
+		#handleOver = event => {
+			const {
+				over,
+				clientX,
+				clientY
+			} = event.getData();
+			const targetResourceId = this.#getResourceId(over);
+			if (this.#draggedResourceId === null || targetResourceId === null) {
+				return;
+			}
+			const isVertical = this.#isVertical;
+			const insertAfter = isInsertAfter(isVertical ? clientY : clientX, getAxisBounds(over.getBoundingClientRect(), isVertical));
+
+			// the library fires `over` on every mouse move the cursor spends above a target, while the
+			// order changes only when the target or the side of it does
+			const overKey = `${targetResourceId}:${String(insertAfter)}`;
+			if (overKey === this.#lastOverKey) {
+				return;
+			}
+			this.#lastOverKey = overKey;
+			const payload = {
+				resourceId: this.#draggedResourceId,
+				targetResourceId,
+				insertAfter
+			};
+			booking_feature_resourceOrder.resourceOrderFeature.moveResource(payload);
+		};
+		#handleEnd = () => {
+			this.#isGestureRunning = false;
+			const snapshot = this.#orderSnapshot;
+			// the resource the server is told about; #stopDragging below forgets it
+			const resourceId = this.#draggedResourceId;
+			this.#orderSnapshot = null;
+			this.#stopDragging();
+			if (snapshot === null || resourceId === null || !this.#hasOrderChanged(snapshot)) {
+				return;
+			}
+			void saveResourceOrder(this.#store, snapshot, resourceId);
+		};
+		#hasOrderChanged(snapshot) {
+			const currentIds = booking_feature_resourceOrder.resourceOrderFeature.getSnapshot().favoritesIds;
+			return currentIds.length !== snapshot.favoritesIds.length || currentIds.some((id, index) => id !== snapshot.favoritesIds[index]);
+		}
+		#stopDragging() {
+			this.#preview?.destroy();
+			this.#preview = null;
+			this.#stopAutoScroll();
+			main_core.Event.unbind(document, 'keydown', this.#handleKeyDown);
+			this.#lastOverKey = null;
+			this.#scrollBounds = null;
+			if (this.#draggedResourceId === null) {
+				return;
+			}
+			this.#draggedResourceId = null;
+			void this.#store.dispatch(`${booking_const.Model.Interface}/setIsResourceDragging`, false);
+		}
+		#getResourceId(element) {
+			const resourceId = Number.parseInt(element?.dataset?.id, 10);
+			if (Number.isNaN(resourceId) || this.#extraResourcesIds.includes(resourceId)) {
+				return null;
+			}
+			return resourceId;
+		}
+		#updateAutoScroll(position) {
+			const bounds = this.#scrollBounds;
+			if (bounds === null) {
+				return;
+			}
+			this.#autoScrollStep = calculateAutoScrollStep(position, bounds);
+			if (this.#autoScrollStep === 0) {
+				this.#stopAutoScroll();
+				return;
+			}
+			this.#requestAutoScrollFrame();
+		}
+		#requestAutoScrollFrame() {
+			if (this.#autoScrollFrameId !== null) {
+				return;
+			}
+			this.#autoScrollFrameId = requestAnimationFrame(this.#autoScroll);
+		}
+		#autoScroll = () => {
+			this.#autoScrollFrameId = null;
+			const current = this.#scrollPosition;
+			const next = Math.min(Math.max(current + this.#autoScrollStep, 0), this.#maxScrollPosition);
+			if (next === current) {
+				this.#autoScrollStep = 0;
+				return;
+			}
+			void this.#store.dispatch(`${booking_const.Model.Interface}/setScroll`, next);
+			this.#requestAutoScrollFrame();
+		};
+		#stopAutoScroll() {
+			this.#autoScrollStep = 0;
+			if (this.#autoScrollFrameId !== null) {
+				cancelAnimationFrame(this.#autoScrollFrameId);
+				this.#autoScrollFrameId = null;
+			}
+		}
+		get #isVertical() {
+			return this.#store.getters[`${booking_const.Model.Interface}/isWeekMode`];
+		}
+		get #extraResourcesIds() {
+			return this.#store.getters[`${booking_const.Model.Interface}/extraResourcesIds`];
+		}
+		get #scrollPosition() {
+			return this.#isVertical ? this.#scrollContainer.scrollTop : this.#scrollContainer.scrollLeft;
+		}
+		get #maxScrollPosition() {
+			const {
+				scrollHeight,
+				clientHeight,
+				scrollWidth,
+				clientWidth
+			} = this.#scrollContainer;
+			const maxPosition = this.#isVertical ? scrollHeight - clientHeight : scrollWidth - clientWidth;
+			return Math.max(maxPosition, 0);
+		}
+	}
+
+	function menuItemLabel(text, testId, className = null) {
+		const classAttribute = className === null ? '' : ` class="${className}"`;
+		return `<span${classAttribute} data-testid="${testId}">${text}</span>`;
+	}
+
 	// @vue/component
 	const ResourceMenu = {
 		name: 'ResourceMenu',
@@ -9996,6 +10850,11 @@ this.BX.Booking = this.BX.Booking || {};
 				type: Number,
 				required: true
 			}
+		},
+		data() {
+			return {
+				isMenuOpen: false
+			};
 		},
 		computed: {
 			...ui_vue3_vuex.mapGetters({
@@ -10006,6 +10865,9 @@ this.BX.Booking = this.BX.Booking || {};
 			}),
 			popupId() {
 				return `resource-menu-${this.resourceId || 'new'}`;
+			},
+			resource() {
+				return this.$store.getters[`${booking_const.Model.Resources}/getById`](this.resourceId);
 			}
 		},
 		created() {
@@ -10028,6 +10890,9 @@ this.BX.Booking = this.BX.Booking || {};
 				if (this.isFilterMode) {
 					return;
 				}
+
+				// The menu is cacheable, so it is rebuilt: the availability item may have gone stale.
+				this.destroy();
 				const menuButton = this.$refs['menu-button'];
 				this.menuPopup = main_popup.MenuManager.create(this.popupId, menuButton, this.getMenuItems(), {
 					className: 'booking-resource-menu-popup',
@@ -10038,7 +10903,16 @@ this.BX.Booking = this.BX.Booking || {};
 					angle: true,
 					cacheable: true,
 					events: {
-						onDestroy: () => this.unbindScrollEvent()
+						onShow: () => {
+							this.isMenuOpen = true;
+						},
+						onClose: () => {
+							this.isMenuOpen = false;
+						},
+						onDestroy: () => {
+							this.isMenuOpen = false;
+							this.unbindScrollEvent();
+						}
 					}
 				});
 				this.menuPopup.show();
@@ -10051,7 +10925,7 @@ this.BX.Booking = this.BX.Booking || {};
 				// 	onclick: () => this.destroy(),
 				// },
 				{
-					html: `<span>${this.loc('BOOKING_RESOURCE_MENU_EDIT_RESOURCE')}</span>`,
+					html: menuItemLabel(this.loc('BOOKING_RESOURCE_MENU_EDIT_RESOURCE'), 'booking-resource-menu-edit'),
 					className: this.isFeatureEnabled ? 'menu-popup-item menu-popup-no-icon' : 'menu-popup-item --lock',
 					onclick: async () => {
 						if (!this.isFeatureEnabled) {
@@ -10067,28 +10941,75 @@ this.BX.Booking = this.BX.Booking || {};
 				// 	html: `<span>${this.loc('BOOKING_RESOURCE_MENU_EDIT_NOTIFY')}</span>`,
 				// 	onclick: () => this.destroy(),
 				// },
-				// {
-				// 	html: `<span>${this.loc('BOOKING_RESOURCE_MENU_CREATE_COPY')}</span>`,
-				// 	onclick: () => this.destroy(),
-				// },
+				{
+					html: `<span>${this.loc('BOOKING_RESOURCE_MENU_CREATE_COPY')}</span>`,
+					dataset: {
+						testid: 'booking-resource-menu-create-copy'
+					},
+					className: this.isFeatureEnabled ? 'menu-popup-item menu-popup-no-icon' : 'menu-popup-item --lock',
+					onclick: () => {
+						if (!this.isFeatureEnabled) {
+							booking_lib_limit.limit.show();
+							return;
+						}
+						const wizard = new booking_resourceCreationWizard.ResourceCreationWizard();
+						this.copyResource(this.resourceId, wizard);
+						this.destroy();
+					}
+				},
 				// {
 				// 	html: '<span></span>',
 				// 	disabled: true,
 				// 	className: 'menu-item-divider',
 				// },
-				{
-					html: `<span>${this.loc('BOOKING_RESOURCE_MENU_HIDE')}</span>`,
+				...this.getUnavailabilityMenuItems(), {
+					html: menuItemLabel(this.loc('BOOKING_RESOURCE_MENU_HIDE'), 'booking-resource-menu-hide'),
 					onclick: async () => {
 						this.destroy();
 						await this.hideResource(this.resourceId);
 					}
 				}, {
-					html: `<span class="alert-text">${this.loc('BOOKING_RESOURCE_MENU_DELETE')}</span>`,
+					html: menuItemLabel(this.loc('BOOKING_RESOURCE_MENU_DELETE'), 'booking-resource-menu-delete', 'alert-text'),
 					onclick: async () => {
 						this.destroy();
 						await this.removeResource(this.resourceId);
 					}
 				}];
+			},
+			getUnavailabilityMenuItems() {
+				const nowTs = Date.now();
+
+				// A disabled resource is only turned back on: its period is not changed anywhere.
+				if (booking_lib_resourceUnavailability.resourceUnavailability.isUnavailableNow(this.resource, nowTs)) {
+					return [this.buildUnavailabilityItem('BOOKING_RESOURCE_MENU_ENABLE', 'booking-resource-menu-enable', () => this.enableResource())];
+				}
+
+				// The same command under a different name: a period still ahead is called off, not turned on.
+				if (booking_lib_resourceUnavailability.resourceUnavailability.isUnavailabilityScheduled(this.resource, nowTs)) {
+					return [this.buildUnavailabilityItem('BOOKING_RESOURCE_MENU_CANCEL_DISABLE', 'booking-resource-menu-cancel-disable', () => this.enableResource())];
+				}
+				return [this.buildUnavailabilityItem('BOOKING_RESOURCE_MENU_DISABLE', 'booking-resource-menu-disable', menuButton => this.disableResource(menuButton))];
+			},
+			buildUnavailabilityItem(messageId, testId, action) {
+				return {
+					html: menuItemLabel(this.loc(messageId), testId),
+					className: this.isFeatureEnabled ? 'menu-popup-item menu-popup-no-icon' : 'menu-popup-item --lock',
+					onclick: () => {
+						if (!this.isFeatureEnabled) {
+							booking_lib_limit.limit.show();
+							return;
+						}
+						const menuButton = this.$refs['menu-button'];
+						this.destroy();
+						action(menuButton);
+					}
+				};
+			},
+			disableResource(menuButton) {
+				void new booking_lib_disableResource.DisableResource(this.resourceId).run(menuButton);
+			},
+			enableResource() {
+				void new booking_lib_disableResource.DisableResource(this.resourceId).enable();
 			},
 			destroy() {
 				main_popup.MenuManager.destroy(this.popupId);
@@ -10108,7 +11029,17 @@ this.BX.Booking = this.BX.Booking || {};
 				this.menuPopup?.popupWindow?.adjustPosition();
 			},
 			async editResource(resourceId, wizard) {
-				wizard.open(resourceId);
+				wizard.open({
+					mode: booking_model_resourceCreationWizard.WizardMode.Edit,
+					resourceId
+				});
+			},
+			copyResource(sourceResourceId, wizard) {
+				wizard.open({
+					mode: booking_model_resourceCreationWizard.WizardMode.Copy,
+					sourceResourceId
+				});
+				booking_lib_analytics.RcwAnalytics.sendCopyResource();
 			},
 			async removeResource(resourceId) {
 				await new booking_lib_removeResource.RemoveResource(resourceId).run();
@@ -10124,16 +11055,37 @@ this.BX.Booking = this.BX.Booking || {};
 			}
 		},
 		template: `
-		<button ref="menu-button" class="ui-icon-set --more" @click="openMenu"></button>
+		<button
+			ref="menu-button"
+			class="ui-icon-set --more"
+			data-testid="booking-resource-menu-button"
+			data-element="booking-resource-actions-button"
+			:data-id="resourceId"
+			:aria-label="loc('BOOKING_RESOURCE_MENU_BUTTON')"
+			aria-haspopup="true"
+			:aria-expanded="isMenuOpen ? 'true' : 'false'"
+			@click="openMenu"
+		></button>
 	`
 	};
+
+	const highlightAnimations = new Set(['booking-booking-header-resource-highlight', 'booking-booking-header-resource-highlight-still']);
 
 	// @vue/component
 	const Resource = {
 		components: {
+			Icon: ui_iconSet_api_vue.BIcon,
 			ResourceMenu,
 			ResourceWorkload,
 			UiCounter: booking_component_counter.Counter
+		},
+		directives: {
+			hint: ui_vue3_directives_hint.hint
+		},
+		inject: {
+			unavailabilityClock: {
+				default: null
+			}
 		},
 		props: {
 			resourceId: {
@@ -10143,11 +11095,19 @@ this.BX.Booking = this.BX.Booking || {};
 			withScale: {
 				type: Boolean,
 				default: true
+			},
+			highlighted: {
+				type: Boolean,
+				default: false
 			}
 		},
+		emits: ['highlightEnd'],
 		setup() {
 			return {
-				CounterSize: booking_component_counter.CounterSize
+				CounterSize: booking_component_counter.CounterSize,
+				unavailableIcon: ui_iconSet_api_vue.Outline.PAUSE_M,
+				// A period still ahead never shares the mark of one already running.
+				scheduledIcon: ui_iconSet_api_vue.Outline.CLOCK
 			};
 		},
 		data() {
@@ -10166,7 +11126,9 @@ this.BX.Booking = this.BX.Booking || {};
 				isWeekMode: `${booking_const.Model.Interface}/isWeekMode`,
 				intersections: `${booking_const.Model.Interface}/intersections`,
 				intersectionExpanded: `${booking_const.Model.Interface}/intersectionExpanded`,
-				hasIntersectionByResourceId: `${booking_const.Model.Interface}/hasIntersectionByResourceId`
+				hasIntersectionByResourceId: `${booking_const.Model.Interface}/hasIntersectionByResourceId`,
+				timezone: `${booking_const.Model.Interface}/timezone`,
+				isResourceDragging: `${booking_const.Model.Interface}/isResourceDragging`
 			}),
 			resource() {
 				return this.$store.getters[`${booking_const.Model.Resources}/getById`](this.resourceId);
@@ -10196,13 +11158,38 @@ this.BX.Booking = this.BX.Booking || {};
 				}
 				return this.$store.getters[`${booking_const.Model.Bookings}/getByDateAndResources`](this.selectedDateTs, [this.resourceId]);
 			},
-			labelHTML() {
-				const label = new ui_label.Label({
-					size: ui_label.LabelSize.SM,
-					text: this.loc('BOOKING_BOOKING_RESOURCE_DELETED'),
-					fill: true
+			deletedLabelHTML() {
+				return this.renderLabel(this.loc('BOOKING_BOOKING_RESOURCE_DELETED'));
+			},
+			nowTs() {
+				return this.unavailabilityClock?.nowTs ?? Date.now();
+			},
+			isUnavailable() {
+				return booking_lib_resourceUnavailability.resourceUnavailability.isUnavailableNow(this.resource, this.nowTs);
+			},
+			isUnavailabilityScheduled() {
+				return booking_lib_resourceUnavailability.resourceUnavailability.isUnavailabilityScheduled(this.resource, this.nowTs);
+			},
+			unavailableText() {
+				if (this.isUnavailabilityScheduled) {
+					return this.loc('BOOKING_BOOKING_RESOURCE_UNAVAILABLE_SCHEDULED', {
+						'#DATE_FROM#': booking_lib_resourceUnavailability.formatUnavailableFrom(this.resource, this.timezone),
+						'#DATE_TO#': booking_lib_resourceUnavailability.formatUnavailableUntil(this.resource, this.timezone)
+					});
+				}
+				return this.loc('BOOKING_BOOKING_RESOURCE_UNAVAILABLE_RESTRICTION', {
+					'#DATE_TIME#': booking_lib_resourceUnavailability.formatUnavailableUntil(this.resource, this.timezone)
 				});
-				return label.render().outerHTML;
+			},
+			// The container is named because the directive would pick the narrow resource panel and wrap the hint.
+			unavailableHint() {
+				return {
+					html: `<span data-testid="booking-resource-header-unavailable-hint">${main_core.Text.encode(this.unavailableText)}</span>`,
+					position: 'top',
+					popupOptions: {
+						targetContainer: document.body
+					}
+				};
 			},
 			isFirstResource() {
 				return this.resourceId === this.resourcesIds[0];
@@ -10235,6 +11222,19 @@ this.BX.Booking = this.BX.Booking || {};
 			}
 		},
 		methods: {
+			handleHighlightAnimationEnd(event) {
+				if (this.highlighted && highlightAnimations.has(event.animationName)) {
+					this.$emit('highlightEnd');
+				}
+			},
+			renderLabel(text) {
+				const label = new ui_label.Label({
+					size: ui_label.LabelSize.SM,
+					text,
+					fill: true
+				});
+				return label.render().outerHTML;
+			},
 			updateVisibilityDuringTransition() {
 				this.animation?.stop();
 				this.animation = new BX.easing({
@@ -10273,9 +11273,11 @@ this.BX.Booking = this.BX.Booking || {};
 		template: `
 		<div
 			class="booking-booking-header-resource"
+			:class="{ '--highlighted': highlighted }"
 			data-element="booking-resource"
 			:data-id="resourceId"
 			ref="container"
+			@animationend.self="handleHighlightAnimationEnd"
 		>
 			<template v-if="visible">
 				<ResourceWorkload
@@ -10285,8 +11287,32 @@ this.BX.Booking = this.BX.Booking || {};
 					:isGrid="true"
 				/>
 				<div class="booking-booking-header-resource-title">
-					<div class="booking-booking-header-resource-name" :title="resource.name">
-						{{ resource.name }}
+					<div class="booking-booking-header-resource-name-row">
+						<div class="booking-booking-header-resource-name" :title="resource.name">
+							{{ resource.name }}
+						</div>
+						<Icon
+							v-if="!resource.isDeleted && isUnavailable"
+							v-hint="unavailableHint"
+							class="booking-booking-header-resource-unavailable-icon"
+							data-testid="booking-resource-header-unavailable-icon"
+							role="img"
+							:aria-label="unavailableText"
+							:name="unavailableIcon"
+							:size="16"
+							color="var(--ui-color-base-3)"
+						/>
+						<Icon
+							v-else-if="!resource.isDeleted && isUnavailabilityScheduled"
+							v-hint="unavailableHint"
+							class="booking-booking-header-resource-unavailable-icon"
+							data-testid="booking-resource-header-unavailability-scheduled-icon"
+							role="img"
+							:aria-label="unavailableText"
+							:name="scheduledIcon"
+							:size="16"
+							color="var(--ui-color-base-3)"
+						/>
 					</div>
 					<div class="booking-booking-header-resource-type" :title="resourceType.name">
 						{{ resourceType.name }}
@@ -10294,26 +11320,28 @@ this.BX.Booking = this.BX.Booking || {};
 				</div>
 				<div
 					v-if="resource.isDeleted"
-					v-html="labelHTML"
+					v-html="deletedLabelHTML"
 				></div>
-				<div v-else class="booking-booking-header-resource-meta">
-					<div
-						class="booking-booking-header-resource-profit"
-						v-html="profit"
-					></div>
-					<div class="booking-booking-header-resource-meta-row" ref="meta">
-						<div class="booking-booking-header-resource-actions">
-							<ResourceMenu :resourceId="resourceId"/>
+				<template v-else>
+					<div class="booking-booking-header-resource-meta">
+						<div
+							class="booking-booking-header-resource-profit"
+							v-html="profit"
+						></div>
+						<div class="booking-booking-header-resource-meta-row" ref="meta">
+							<div class="booking-booking-header-resource-actions">
+								<ResourceMenu :resourceId="resourceId"/>
+							</div>
+							<UiCounter
+								v-if="neededShowIntersectionCounter"
+								counterClass="booking-booking-header-resource-intersection-counter --air"
+								:size="CounterSize.MEDIUM"
+								:value="intersectionCountLabel"
+								@click.stop="$store.dispatch('interface/setIntersectionExpanded', !intersectionExpanded)"
+							/>
 						</div>
-						<UiCounter
-							v-if="neededShowIntersectionCounter"
-							counterClass="booking-booking-header-resource-intersection-counter --air"
-							:size="CounterSize.MEDIUM"
-							:value="intersectionCountLabel"
-							@click.stop="$store.dispatch('interface/setIntersectionExpanded', !intersectionExpanded)"
-						/>
 					</div>
-				</div>
+				</template>
 			</template>
 		</div>
 	`
@@ -10410,11 +11438,20 @@ this.BX.Booking = this.BX.Booking || {};
 	`
 	};
 
+	// --booking-animation-duration of the row transition (base-component.css) plus a frame
+	const resourceEnterTimeout = 250;
+
 	// @vue/component
 	const ResourcePanel = {
 		components: {
 			Resource,
 			AddResourceButton
+		},
+		data() {
+			return {
+				highlightedResourceId: null,
+				announcement: ''
+			};
 		},
 		computed: {
 			...ui_vue3_vuex.mapGetters({
@@ -10422,41 +11459,192 @@ this.BX.Booking = this.BX.Booking || {};
 				resourcesIds: `${booking_const.Model.Interface}/resourcesIds`,
 				isEditingBookingMode: `${booking_const.Model.Interface}/isEditingBookingMode`,
 				gridMode: `${booking_const.Model.Interface}/gridMode`,
-				isWeekMode: `${booking_const.Model.Interface}/isWeekMode`
+				isWeekMode: `${booking_const.Model.Interface}/isWeekMode`,
+				isResourceDragging: `${booking_const.Model.Interface}/isResourceDragging`,
+				isFilterMode: `${booking_const.Model.Filter}/isFilterMode`,
+				isDeletingResourceFilterMode: `${booking_const.Model.Filter}/isDeletingResourceFilterMode`
 			}),
 			scrollProperty() {
 				return this.isWeekMode ? booking_const.ScrollDirection.Vertical : booking_const.ScrollDirection.Horizontal;
 			},
 			inactiveScrollProperty() {
 				return this.isWeekMode ? booking_const.ScrollDirection.Horizontal : booking_const.ScrollDirection.Vertical;
+			},
+			// a filtered or edit-mode list holds only a part of the resources, reordering it would drop
+			// the personal order of everything left out
+			isResourceOrderDraggable() {
+				return !this.isEditingBookingMode && !this.isFilterMode && !this.isDeletingResourceFilterMode;
 			}
 		},
 		watch: {
 			scroll(value) {
-				this.$refs.container[this.inactiveScrollProperty] = 0;
-				this.$refs.container[this.scrollProperty] = value;
+				const container = this.$refs.container;
+				container[this.inactiveScrollProperty] = 0;
+				container[this.scrollProperty] = value;
+				if (scrollFellShort(container[this.scrollProperty], value)) {
+					this.handleScroll();
+				}
+			},
+			resourcesIds(ids) {
+				if (this.highlightedResourceId !== null && !ids.includes(this.highlightedResourceId)) {
+					this.clearHighlight();
+				}
+			},
+			isResourceOrderDraggable() {
+				this.setupResourceOrderDrag();
 			}
+		},
+		created() {
+			this.resourceOrderDrag = null;
+			this.enteringResources = new Map();
+			this.enterTimers = new Set();
+			this.isUnmounted = false;
+		},
+		mounted() {
+			this.setupResourceOrderDrag();
+			main_core_events.EventEmitter.subscribe(booking_const.EventName.ResourceCreated, this.handleResourceCreated);
+		},
+		beforeUnmount() {
+			this.destroyResourceOrderDrag();
+			main_core_events.EventEmitter.unsubscribe(booking_const.EventName.ResourceCreated, this.handleResourceCreated);
+			this.isUnmounted = true;
+			void this.$store.dispatch(`${booking_const.Model.Interface}/stopScrollRide`);
+			this.releaseEnteringResources();
 		},
 		methods: {
 			handleScroll() {
 				const scrollValue = this.$refs.container[this.scrollProperty];
 				this.$store.dispatch('interface/setScroll', scrollValue);
+			},
+			async handleResourceCreated(event) {
+				const {
+					id
+				} = event.getData();
+				void this.announceResource(id);
+				if (!this.resourcesIds.includes(id) && !(await this.pinCreatedResource(id))) {
+					return;
+				}
+				void this.revealResource(id);
+			},
+			async pinCreatedResource(resourceId) {
+				const resource = this.$store.getters[`${booking_const.Model.Resources}/getById`](resourceId);
+				if (!this.isFilterMode || !resource?.isMain) {
+					return false;
+				}
+				const pinned = this.$store.state[booking_const.Model.Interface].pinnedResourceIds ?? [];
+				await this.$store.dispatch(`${booking_const.Model.Interface}/setPinnedResourceIds`, [...pinned, resourceId]);
+				return true;
+			},
+			handleResourceEnter(element) {
+				this.enteringResources.set(this.resourceIdOf(element), []);
+			},
+			handleResourceEntered(element) {
+				this.releaseEnteringResource(this.resourceIdOf(element));
+			},
+			releaseEnteringResource(resourceId) {
+				const waiting = this.enteringResources.get(resourceId) ?? [];
+				this.enteringResources.delete(resourceId);
+				waiting.forEach(resolve => resolve());
+			},
+			releaseEnteringResources() {
+				[...this.enteringResources.keys()].forEach(resourceId => {
+					this.releaseEnteringResource(resourceId);
+				});
+			},
+			resourceIdOf(element) {
+				return Number(element.dataset.id);
+			},
+			whenResourceEntered(resourceId) {
+				const waiting = this.enteringResources.get(resourceId);
+				if (!waiting) {
+					return Promise.resolve();
+				}
+				return new Promise(resolve => {
+					const timer = setTimeout(() => this.releaseEnteringResource(resourceId), resourceEnterTimeout);
+					this.enterTimers.add(timer);
+					waiting.push(() => {
+						this.enterTimers.delete(timer);
+						clearTimeout(timer);
+						resolve();
+					});
+				});
+			},
+			async revealResource(resourceId) {
+				await this.$nextTick();
+				await this.whenResourceEntered(resourceId);
+				if (this.isUnmounted) {
+					return;
+				}
+				await this.$store.dispatch(`${booking_const.Model.Interface}/scrollToResource`, resourceId);
+				this.highlightedResourceId = resourceId;
+			},
+			clearHighlight() {
+				this.highlightedResourceId = null;
+			},
+			async announceResource(resourceId) {
+				const resource = this.$store.getters[`${booking_const.Model.Resources}/getById`](resourceId);
+				this.announcement = '';
+				await this.$nextTick();
+				this.announcement = this.loc('BOOKING_BOOKING_RESOURCE_CREATED_ANNOUNCEMENT', {
+					'#NAME#': resource?.name ?? ''
+				});
+			},
+			setupResourceOrderDrag() {
+				this.destroyResourceOrderDrag();
+				if (!this.isResourceOrderDraggable) {
+					return;
+				}
+				this.resourceOrderDrag = new ResourceOrderDrag({
+					store: this.$store,
+					container: this.$refs.resources,
+					scrollContainer: this.$refs.container
+				});
+			},
+			destroyResourceOrderDrag() {
+				this.resourceOrderDrag?.destroy();
+				this.resourceOrderDrag = null;
 			}
 		},
 		template: `
-		<div 
+		<div
 			class="booking-booking__resource-panel"
+			:class="{ '--dragging': isResourceDragging }"
+			data-element="booking-resource-panel"
+			data-testid="booking-resource-panel"
 			ref="container"
 			@scroll="handleScroll"
 		>
-			<div class="booking-booking__resource-panel_resources">
-				<TransitionGroup name="booking-transition-resource">
+			<div
+				class="booking-booking__resource-panel_resources"
+				data-element="booking-resource-panel-resources"
+				ref="resources"
+			>
+				<TransitionGroup
+					name="booking-transition-resource"
+					type="transition"
+					@before-enter="handleResourceEnter"
+					@after-enter="handleResourceEntered"
+					@enter-cancelled="handleResourceEntered"
+				>
 					<template v-for="resourceId of resourcesIds" :key="resourceId">
-						<Resource :resourceId="resourceId" :withScale="!isWeekMode"/>
+						<Resource
+							:resourceId="resourceId"
+							:withScale="!isWeekMode"
+							:isOrderDraggable="isResourceOrderDraggable"
+							:highlighted="resourceId === highlightedResourceId"
+							@highlightEnd="clearHighlight"
+						/>
 					</template>
 				</TransitionGroup>
 			</div>
 			<AddResourceButton v-if="!isEditingBookingMode"/>
+			<div
+				class="booking-booking__resource-panel_announcer"
+				data-testid="booking-resource-panel-announcer"
+				role="status"
+				aria-live="polite"
+				aria-atomic="true"
+			>{{ announcement }}</div>
 		</div>
 	`
 	};
@@ -10497,6 +11685,7 @@ this.BX.Booking = this.BX.Booking || {};
 	}
 
 	const timeFormat = main_date.DateTimeFormat.getFormat('SHORT_TIME_FORMAT');
+	const maxTimeoutDelay = 2 ** 31 - 1;
 
 	// @vue/component
 	const BaseComponent = {
@@ -10508,10 +11697,18 @@ this.BX.Booking = this.BX.Booking || {};
 			ResourcePanel,
 			Sidebar
 		},
+		provide() {
+			return {
+				unavailabilityClock: this.unavailabilityClock
+			};
+		},
 		data() {
 			return {
 				isGridTokensInitialized: false,
-				isInitialZoomMeasuring: false
+				isInitialZoomMeasuring: false,
+				unavailabilityClock: {
+					nowTs: Date.now()
+				}
 			};
 		},
 		computed: {
@@ -10521,8 +11718,20 @@ this.BX.Booking = this.BX.Booking || {};
 				toHour: 'interface/toHour',
 				gridMode: 'interface/gridMode',
 				isWeekMode: `${booking_const.Model.Interface}/isWeekMode`,
-				intersectionExpanded: `${booking_const.Model.Interface}/intersectionExpanded`
+				intersectionExpanded: `${booking_const.Model.Interface}/intersectionExpanded`,
+				resourcesIds: `${booking_const.Model.Interface}/resourcesIds`
 			}),
+			// The timer waits for either boundary: a beginning puts the header label on, an end takes it off.
+			unavailabilityBoundaryTsList() {
+				return this.$store.getters[`${booking_const.Model.Resources}/getByIds`](this.resourcesIds).filter(resource => Boolean(resource)).flatMap(resource => booking_lib_resourceUnavailability.resourceUnavailability.boundaryTsList(resource));
+			},
+			unavailabilityHash() {
+				return this.unavailabilityBoundaryTsList.join();
+			},
+			nextUnavailabilityBoundaryTs() {
+				const ahead = this.unavailabilityBoundaryTsList.filter(boundaryTs => boundaryTs > this.unavailabilityClock.nowTs);
+				return ahead.length === 0 ? null : Math.min(...ahead);
+			},
 			isAmPmMode() {
 				if (main_date.DateTimeFormat.isAmPmMode()) {
 					return true;
@@ -10538,14 +11747,39 @@ this.BX.Booking = this.BX.Booking || {};
 			gridMode() {
 				void booking_lib_busySlots.busySlots.loadBusySlots();
 				void this.updateInitialZoom();
+			},
+			unavailabilityHash() {
+				this.scheduleUnavailabilityBoundary();
 			}
+		},
+		created() {
+			this.unavailabilityTimeoutId = null;
 		},
 		async mounted() {
 			await booking_lib_grid.gridTokens.init(this.$refs.baseComponent);
 			this.isGridTokensInitialized = true;
+			this.scheduleUnavailabilityBoundary();
 			void this.updateInitialZoom();
 		},
+		beforeUnmount() {
+			clearTimeout(this.unavailabilityTimeoutId);
+		},
 		methods: {
+			scheduleUnavailabilityBoundary() {
+				clearTimeout(this.unavailabilityTimeoutId);
+				this.unavailabilityTimeoutId = null;
+				if (this.nextUnavailabilityBoundaryTs === null) {
+					return;
+				}
+				const delay = Math.min(Math.max(this.nextUnavailabilityBoundaryTs - Date.now(), 0), maxTimeoutDelay);
+				this.unavailabilityTimeoutId = setTimeout(() => this.applyUnavailabilityBoundary(), delay);
+			},
+			// The slots are reloaded because an end that arrives opens the day it was covering.
+			applyUnavailabilityBoundary() {
+				this.unavailabilityClock.nowTs = Date.now();
+				void booking_lib_busySlots.busySlots.loadBusySlots();
+				this.scheduleUnavailabilityBoundary();
+			},
 			async updateInitialZoom() {
 				if (!this.isWeekMode) {
 					this.isInitialZoomMeasuring = false;
@@ -10745,6 +11979,9 @@ this.BX.Booking = this.BX.Booking || {};
 	const getFieldName = (obj, field) => Object.entries(obj).find(([, value]) => value === field)[0];
 
 	const Statistics = {
+		// The template has a fragment root, so attrs do not fall through on their own: the value block
+		// binds them explicitly.
+		inheritAttrs: false,
 		props: {
 			value: {
 				type: Number,
@@ -10779,6 +12016,7 @@ this.BX.Booking = this.BX.Booking || {};
 				required: false
 			}
 		},
+		emits: ['close'],
 		data() {
 			return {
 				isPopupShown: false
@@ -10843,6 +12081,7 @@ this.BX.Booking = this.BX.Booking || {};
 			<div
 				v-html="valueFormatted"
 				class="booking-toolbar-after-title-info-profit"
+				v-bind="$attrs"
 				@click="showPopup"
 				@mouseenter="onMouseEnter"
 				@mouseleave="onMouseLeave"
@@ -10889,7 +12128,10 @@ this.BX.Booking = this.BX.Booking || {};
 					value: `+${this.totalNewClientsToday}`
 				}, {
 					title: this.loc('BOOKING_BOOKING_AFTER_TITLE_CLIENTS_POPUP_TOTAL_CLIENTS'),
-					value: `<div>${this.totalClients}</div>`
+					value: `<div>${this.totalClients}</div>`,
+					dataset: {
+						testid: 'booking-after-title-clients-total'
+					}
 				}];
 			},
 			button() {
@@ -10927,6 +12169,7 @@ this.BX.Booking = this.BX.Booking || {};
 			:title="title"
 			:rows="rows"
 			:button="button"
+			data-testid="booking-after-title-clients-value"
 		/>
 	`
 	};
@@ -11306,13 +12549,13 @@ this.BX.Booking = this.BX.Booking || {};
 			const embedCompany = this.embedItems.find(item => item.entityTypeId === booking_const.CrmEntity.Company);
 			const embedDeal = this.embedItems.find(item => item.entityTypeId === booking_const.CrmEntity.Deal);
 			if (embedContact) {
-				const contact = await booking_provider_service_clientService.clientService.getContactById(Number(embedContact.value));
+				const contact = await booking_feature_client.clientFeature.getContactById(Number(embedContact.value));
 				if (contact) {
 					this.clients.push(contact);
 				}
 			}
 			if (embedCompany) {
-				const company = await booking_provider_service_clientService.clientService.getCompanyById(Number(embedCompany.value));
+				const company = await booking_feature_client.clientFeature.getCompanyById(Number(embedCompany.value));
 				if (company) {
 					this.clients.push(company);
 				}
@@ -11341,7 +12584,7 @@ this.BX.Booking = this.BX.Booking || {};
 					return;
 				}
 				this.fetching = true;
-				const bookingList = await booking_provider_service_bookingService.bookingService.addList(bookings);
+				const bookingList = await booking_feature_booking.bookingFeature.addList(bookings);
 				booking_lib_analytics.BookingAnalytics.sendAddMultiBookings(bookingList.map(({
 					id
 				}) => id));
@@ -11377,7 +12620,7 @@ this.BX.Booking = this.BX.Booking || {};
 				});
 			},
 			async reset(bookingList, balloon) {
-				await booking_provider_service_bookingService.bookingService.deleteList(bookingList.map(({
+				await booking_feature_booking.bookingFeature.deleteList(bookingList.map(({
 					id
 				}) => id));
 				balloon?.close();
@@ -11497,7 +12740,7 @@ this.BX.Booking = this.BX.Booking || {};
 						BannerAiCall
 					} = await main_core.Runtime.loadExtension('booking.component.banner-ai-call');
 					this.bannerComponent = ui_vue3.shallowRef(BannerAiCall);
-					void booking_provider_service_mainPageService.mainPageService.registerAiCallBannerShown();
+					void booking_feature_mainPage.mainPageFeature.registerAiCallBannerShown();
 					booking_lib_analytics.AiCallBannerAnalytics.sendBannerView();
 					this.bannerClosed = new booking_lib_resolvable.Resolvable();
 					await this.bannerClosed;
@@ -11517,7 +12760,7 @@ this.BX.Booking = this.BX.Booking || {};
 				main_core.Event.EventEmitter.emit(booking_const.EventName.AiCallBannerClosed);
 			},
 			async onEnable() {
-				const result = await booking_provider_service_mainPageService.mainPageService.switchAllToAiCall();
+				const result = await booking_feature_mainPage.mainPageFeature.switchAllToAiCall();
 				if (result === false) {
 					this.notifyEnableError();
 					this.closeBanner();
@@ -12165,7 +13408,7 @@ this.BX.Booking = this.BX.Booking || {};
 		<IntegrationsPopup
 			v-if="isPopupShown"
 			:bindElement="$refs.integrationsPopupOpener.$el"
-			@close="togglePopup"
+			@close="isPopupShown = false"
 		/>
 	`
 	};
@@ -12206,7 +13449,7 @@ this.BX.Booking = this.BX.Booking || {};
 		watch: {
 			async gridMode(newValue, oldValue) {
 				if (newValue !== oldValue) {
-					await booking_provider_service_optionService.optionService.set(booking_const.Option.GridMode, newValue);
+					await booking_feature_option.optionFeature.set(booking_const.Option.GridMode, newValue);
 				}
 			},
 			isLoaded() {
@@ -12214,7 +13457,7 @@ this.BX.Booking = this.BX.Booking || {};
 			}
 		},
 		mounted() {
-			this.container.after(this.$refs.dayWeekButton);
+			this.container.prepend(this.$refs.dayWeekButton);
 		},
 		methods: {
 			setGridMode(mode) {
@@ -12296,10 +13539,10 @@ this.BX.Booking = this.BX.Booking || {};
 				editor.open();
 			},
 			async fetchResourceSkuRelations() {
-				await booking_provider_service_resourcesService.resourceService.loadResourceSkuRelations();
+				await booking_feature_resources.resourceFeature.loadResourceSkuRelations();
 			},
 			async fetchMainResources() {
-				await booking_provider_service_resourceDialogService.resourceDialogService.getMainResources();
+				await booking_feature_resourceDialog.resourceDialogFeature.getMainResources();
 			},
 			getCatalogSkuEntityOptions() {
 				return this.$store.state[booking_const.Model.Sku].catalogSkuEntityOptions;
@@ -12313,7 +13556,7 @@ this.BX.Booking = this.BX.Booking || {};
 					return;
 				}
 				try {
-					await booking_provider_service_resourcesService.resourceService.updateResourceSkuRelations(data.resources);
+					await booking_feature_resources.resourceFeature.updateResourceSkuRelations(data.resources);
 					ui_notificationManager.Notifier.notify(this.prepareNotificationOptions(this.loc('BOOKING_BOOKING_SKUS_SETTINGS_UPDATE_SUCCESS_MESSAGE')));
 				} catch (error) {
 					console.error('save Resources data error', error);
@@ -12352,6 +13595,7 @@ this.BX.Booking = this.BX.Booking || {};
 		props: {
 			afterTitleContainer: HTMLElement,
 			counterPanelContainer: HTMLElement,
+			actionsContainer: HTMLElement,
 			settingsButtonContainer: HTMLElement,
 			filterId: {
 				type: String,
@@ -12500,7 +13744,7 @@ this.BX.Booking = this.BX.Booking || {};
 			this.showLoader();
 			this.addAfterTitle();
 			booking_lib_analytics.SectionAnalytics.sendOpenSection();
-			await Promise.all([booking_provider_service_dictionaryService.dictionaryService.fetchData(), this.fetchPage()]);
+			await Promise.all([booking_feature_dictionary.dictionaryFeature.fetchData(), this.fetchPage()]);
 			void this.$store.dispatch(`${booking_const.Model.Interface}/setIsLoaded`, true);
 		},
 		beforeUnmount() {
@@ -12509,9 +13753,10 @@ this.BX.Booking = this.BX.Booking || {};
 		methods: {
 			async fetchPage(datePeriod = booking_lib_datePeriod.DatePeriod.createByCurrentGridMode()) {
 				this.showLoader();
-				await Promise.all([booking_provider_service_mainPageService.mainPageService.fetchData(datePeriod), booking_provider_service_saleChannelsService.saleChannelsService.loadData()]);
+				void booking_feature_saleChannels.saleChannelsFeature.loadData();
+				await booking_feature_mainPage.mainPageFeature.fetchData(datePeriod);
 				if (this.extraResourcesIds.length > 0) {
-					await booking_provider_service_resourceDialogService.resourceDialogService.loadByIds(this.extraResourcesIds, this.selectedDateTs / 1000);
+					await booking_feature_resourceDialog.resourceDialogFeature.loadByIds(this.extraResourcesIds, this.selectedDateTs / 1000);
 				}
 				this.hideLoader();
 			},
@@ -12540,7 +13785,7 @@ this.BX.Booking = this.BX.Booking || {};
 				await this.$store.dispatch(`${booking_const.Model.Filter}/setFilterFields`, this.$refs.filter.getFields());
 				await Promise.all([this.$store.dispatch(`${booking_const.Model.Filter}/setFilterMode`, true), this.updateMarks(),
 				// eslint-disable-next-line unicorn/no-array-callback-reference
-				booking_provider_service_bookingService.bookingService.filter(this.requestFields)]);
+				booking_feature_booking.bookingFeature.filter(this.requestFields)]);
 				if (fromFilter && (this.filteredBookingsIds.length === 0 || Date.now() > this.selectedDateTs)) {
 					await this.tryNavigateToOptimalFilterResult();
 				}
@@ -12567,7 +13812,7 @@ this.BX.Booking = this.BX.Booking || {};
 				await Promise.all([this.$store.dispatch(`${booking_const.Model.Filter}/setFilterFields`, fields), this.$store.dispatch(`${booking_const.Model.Filter}/setDeletionResourceFilterFields`, requestFields), this.$store.dispatch(`${booking_const.Model.Interface}/setPinnedResourceIds`, requestFields.RESOURCE)]);
 				await Promise.all([this.updateMarks(),
 				// eslint-disable-next-line unicorn/no-array-callback-reference
-				booking_provider_service_bookingService.bookingService.filter(this.requestFields)]);
+				booking_feature_booking.bookingFeature.filter(this.requestFields)]);
 				if (force && this.getFutureBookingsByResourceId(resource.id).length === 0) {
 					await this.tryNavigateToOptimalFilterResult(true);
 				}
@@ -12609,8 +13854,8 @@ this.BX.Booking = this.BX.Booking || {};
 			},
 			async clearFilter() {
 				this.setCounterItem(null);
-				booking_provider_service_calendarService.calendarService.clearFilterCache();
-				booking_provider_service_bookingService.bookingService.clearFilterCache();
+				booking_feature_calendar.calendarFeature.clearFilterCache();
+				booking_feature_booking.bookingFeature.clearFilterCache();
 				await Promise.all([this.$store.dispatch(`${booking_const.Model.Interface}/setResourcesIds`, this.resourcesIds), this.$store.dispatch(`${booking_const.Model.Filter}/setFilterMode`, false), this.$store.dispatch(`${booking_const.Model.Filter}/setFilteredBookingsIds`, []), this.$store.dispatch(`${booking_const.Model.Filter}/setFilteredMarks`, []), this.$store.dispatch(`${booking_const.Model.Filter}/clearFilter`, {}), this.$store.dispatch(`${booking_const.Model.Interface}/setPinnedResourceIds`, [])]);
 				this.hideLoader();
 			},
@@ -12637,7 +13882,7 @@ this.BX.Booking = this.BX.Booking || {};
 				this.afterTitleContainer.append(this.$refs.afterTitle.$el);
 			},
 			showResourcesWithBookings() {
-				void this.$store.dispatch(`${booking_const.Model.Interface}/setResourcesIds`, this.filteredResourcesIds);
+				void booking_lib_resources.showFilteredResources(this.filteredResourcesIds);
 			},
 			async updateMarks() {
 				if (this.isFilterMode || this.isDeletingResourceFilterMode) {
@@ -12649,19 +13894,19 @@ this.BX.Booking = this.BX.Booking || {};
 			async updateFreeMarks() {
 				const resources = this.resourcesIds.map(id => [id, ...(this.intersections[0] ?? []), ...(this.intersections[id] ?? [])]);
 				await this.$store.dispatch(`${booking_const.Model.Interface}/setFreeMarks`, []);
-				await booking_provider_service_calendarService.calendarService.loadMarks(this.viewDateTs, resources);
+				await booking_feature_calendar.calendarFeature.loadMarks(this.viewDateTs, resources);
 			},
 			async updateFilterMarks() {
 				const fields = this.$refs.filter.getFields();
 				await this.$store.dispatch(`${booking_const.Model.Filter}/setFilteredMarks`, []);
-				await booking_provider_service_calendarService.calendarService.loadFilterMarks(fields, this.isDeletingResourceFilterMode);
+				await booking_feature_calendar.calendarFeature.loadFilterMarks(fields, this.isDeletingResourceFilterMode);
 			},
 			async updateCounterMarks() {
-				await booking_provider_service_calendarService.calendarService.loadCounterMarks(this.viewDateTs);
+				await booking_feature_calendar.calendarFeature.loadCounterMarks(this.viewDateTs);
 			},
 			async updateFilterBookingsCount() {
 				const fields = this.$refs.filter.getFields();
-				await booking_provider_service_calendarService.calendarService.loadBookingsDateCount(fields, this.isDeletingResourceFilterMode);
+				await booking_feature_calendar.calendarFeature.loadBookingsDateCount(fields, this.isDeletingResourceFilterMode);
 			},
 			showLoader() {
 				this.loadingFilter = true;
@@ -12679,7 +13924,7 @@ this.BX.Booking = this.BX.Booking || {};
 			<MultiBooking v-if="hasSelectedCells"/>
 			<AfterTitle ref="afterTitle"/>
 			<IntegrationsButton :container="settingsButtonContainer"/>
-			<SwitchViewButton :container="counterPanelContainer"/>
+			<SwitchViewButton :container="actionsContainer"/>
 			<BookingFilter
 				:filterId="filterId"
 				ref="filter"
@@ -12715,6 +13960,7 @@ this.BX.Booking = this.BX.Booking || {};
 			await booking_core.Core.init();
 			const application = ui_vue3.BitrixVue.createApp(App, booking_core.Core.getParams());
 			application.mixin(booking_component_mixin_locMixin.locMixin);
+			// @chef-ignore Vue3 plugin API, not browser .use()
 			application.use(booking_core.Core.getStore());
 			application.mount(booking_core.Core.getParams().container);
 		}
@@ -12722,5 +13968,5 @@ this.BX.Booking = this.BX.Booking || {};
 
 	exports.Booking = Booking;
 
-})(this.BX.Booking.Application = this.BX.Booking.Application || {}, BX.Vue3, BX.Booking, BX.Booking.Component.Mixin, BX, BX.Vue3.Vuex, BX.Booking.Const, BX.Booking.Lib, BX.Booking.Lib, BX.Booking.Component, BX.Booking.Provider.Service, BX.Booking.Provider.Service, BX.Booking.Provider.Service, BX.Booking.Provider.Service, BX.Booking.Provider.Service, BX.Booking.Provider.Service, BX.Booking.Lib, BX.Booking.Lib, BX.Booking.Lib, BX.Booking.Component, BX.Main, BX.Booking.Lib, BX.Booking.Lib, BX.Event, BX.UI.DatePicker, BX.UI.IconSet, window, window, BX.Booking.Provider.Service, BX.Booking.Component, BX, BX.Booking.Lib, BX.Main, BX.UI.Dialogs, BX.Booking.Provider.Service, BX.Booking.Component, BX.Booking.Lib, BX.Booking.Component, BX.Booking.Lib, BX.Booking.Lib, BX.UI.IconSet, window, BX.Booking.Lib, BX.Booking.Component, BX.UI, BX.Booking.Lib, BX.Booking.Lib, BX.UI.Vue3.Components, BX.Booking.Component, BX.Booking.Lib, BX.Booking.Lib, BX.Booking.Lib, BX.Booking.Provider.Service, BX.UI.NotificationManager, BX.Booking.Component, BX.Vue3.Directives, BX.Booking.Lib, BX.Booking.Lib, BX.Booking.Component, window, BX.Booking.Component, BX.Booking, BX.Booking.Lib, BX.UI.System.Skeleton.Vue, BX.Vue3.Components, BX.Booking.Lib, BX.UI.Vue3.Components, BX.UI, BX.UI.EntitySelector, BX.Booking.Lib, BX.Booking.Lib, BX.Booking.Component, BX.Booking.Lib, BX.UI, BX.Booking.Lib, BX.UI, BX.Booking, BX.Booking.Lib, BX.Booking.Lib, BX.UI, BX.Booking.Provider.Service, BX.Booking.Component, BX.UI, BX.Booking.Lib, BX.UI.AutoLaunch, BX.Booking.Application, BX.Booking.Application, BX.Booking.Provider.Service);
+})(this.BX.Booking.Application = this.BX.Booking.Application || {}, BX.Vue3, BX.Booking, BX.Booking.Component.Mixin, BX, BX.Vue3.Vuex, BX.Booking.Const, BX.Booking.Lib, BX.Booking.Lib, BX.Booking.Component, BX.Booking.Feature, BX.Booking.Feature, BX.Booking.Feature, BX.Booking.Feature, BX.Booking.Feature, BX.Booking.Feature, BX.Booking.Lib, BX.Booking.Lib, BX.Booking.Lib, BX.Booking.Lib, BX.Booking.Component, BX.Main, BX.Booking.Lib, BX.Booking.Lib, BX.Booking.Lib, BX.Event, BX.UI.DatePicker, BX.UI.IconSet, window, window, BX.Booking.Feature, BX.Booking.Component, BX, BX.Booking.Lib, BX.Main, BX.UI.Dialogs, BX.Booking.Feature, BX.Booking.Component, BX.Booking.Lib, BX.Booking.Component, BX.Booking.Lib, BX.Booking.Lib, BX.UI.IconSet, window, BX.Booking.Lib, BX.Booking.Component, BX.UI, BX.Booking.Lib, BX.Booking.Lib, BX.UI.Vue3.Components, BX.Booking.Component, BX.Booking.Lib, BX.Booking.Lib, BX.Booking.Lib, BX.Booking.Feature, BX.UI.NotificationManager, BX.Booking.Component, BX.Vue3.Directives, BX.Booking.Lib, BX.Booking.Lib, BX.Booking.Component, window, BX.Booking.Component, BX.Booking, BX.Booking.Lib, BX.UI.System.Skeleton.Vue, BX.Vue3.Components, BX.Booking.Lib, BX.UI.Vue3.Components, BX.UI, BX.UI.EntitySelector, BX.Booking.Lib, BX.Booking.Component, BX.Booking.Lib, BX.UI.Accessibility, BX.UI.DragAndDrop, BX.Booking.Feature, BX.UI, BX.Booking.Lib, BX.UI, BX.Booking.Model, BX.Booking, BX.Booking.Lib, BX.Booking.Lib, BX.Booking.Lib, BX.UI, BX.Booking.Feature, BX.Booking.Component, BX.UI, BX.Booking.Lib, BX.UI.AutoLaunch, BX.Booking.Application, BX.Booking.Application, BX.Booking.Feature);
 //# sourceMappingURL=booking.bundle.js.map

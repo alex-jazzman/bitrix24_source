@@ -2,7 +2,7 @@
  * @module utils/dismiss/src/dismiss-sync
  */
 jn.define('utils/dismiss/src/dismiss-sync', (require, exports, module) => {
-	const { getDismissIdentity } = require('utils/dismiss/src/dismiss-store');
+	const { getDismissIdentity, normalizeTerm } = require('utils/dismiss/src/dismiss-store');
 	const DISMISS_EVENT = 'utils/dismiss::onDismissed';
 
 	const handlers = [];
@@ -19,14 +19,24 @@ jn.define('utils/dismiss/src/dismiss-sync', (require, exports, module) => {
 	class DismissSync
 	{
 		/**
+		 * The term goes along, and nothing is announced when it comes: every context checks it itself.
+		 *
 		 * @param {string} code
+		 * @param {number} [revision]
+		 * @param {number|null} [until] Unix seconds; without it the dismissal is permanent
 		 */
-		static publish(code, revision)
+		static publish(code, revision, until = null)
 		{
 			const payload = { code };
 			if (Number.isInteger(revision) && revision >= 0)
 			{
 				payload.revision = revision;
+			}
+
+			const term = normalizeTerm(until);
+			if (term !== null)
+			{
+				payload.until = term;
 			}
 			post(payload);
 		}
@@ -42,7 +52,7 @@ jn.define('utils/dismiss/src/dismiss-sync', (require, exports, module) => {
 		}
 
 		/**
-		 * @param {function(string, number=, boolean=): void} handler
+		 * @param {function(string, number=, boolean=, ?number=): void} handler
 		 */
 		static subscribe(handler)
 		{
@@ -69,7 +79,8 @@ jn.define('utils/dismiss/src/dismiss-sync', (require, exports, module) => {
 					: undefined
 				;
 				const failed = payload.failed === true;
-				handlers.forEach((current) => current(code, revision, failed));
+				const until = normalizeTerm(payload.until);
+				handlers.forEach((current) => current(code, revision, failed, until));
 			});
 		}
 	}

@@ -1,14 +1,14 @@
 .crm-mail-template-edit-form-switches-wrapper {
 	float: right;
 	font: 13px/24px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #525c69;
+	color: var(--ui-color-raw-text-556, #525c69);
 }
 
-.bitrix24-light-theme .crm-mail-template-edit-form-switches-wrapper { color: #fff; }
+.bitrix24-light-theme .crm-mail-template-edit-form-switches-wrapper { color: var(--ui-color-raw-text-fff, #fff); }
 
 .crm-mail-template-edit-form-switch {
 	display: inline-block;
-	border-left: 1px solid rgba(82, 92, 105, .1);
+	border-left: 1px solid var(--ui-color-raw-border-556-a1, rgba(82, 92, 105, .1));
 	padding: 0 14px;
 }
 

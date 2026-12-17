@@ -2,7 +2,7 @@ import { Event, Loc, Runtime } from 'main.core';
 import { EventEmitter, type BaseEvent } from 'main.core.events';
 import { PopupManager } from 'main.popup';
 import { LiveAnnouncer } from 'ui.a11y';
-import { defineAsyncComponent } from 'ui.vue3';
+import { defineAsyncComponent, toRaw } from 'ui.vue3';
 
 import { PullStatus } from 'pull.vue3.status';
 
@@ -39,8 +39,6 @@ import { DateNavigationManager } from './classes/date-navigation-manager';
 import { HighlightManager } from './classes/highlight-manager';
 import { PullWatchManager } from './classes/pull-watch-manager';
 import { ScrollManager } from './classes/scroll-manager';
-import { ScrollPinController, ScrollPinRegion, consumePendingAnchor } from './classes/scroll-pin-controller';
-import { isScrollPinApplicable } from './classes/scroll-pin-policy';
 import { VisibleMessagesManager } from './classes/visible-messages-manager';
 import { FloatButtons } from './components/float-buttons';
 import { PinnedMessages } from './components/pinned/pinned-messages';
@@ -100,7 +98,15 @@ export const ChatDialog = {
 			type: Boolean,
 			default: false,
 		},
+		// A chat with a scroll of its own hands over the ready instance, and handing it over means giving it
+		// away: this dialog destroys the manager it was handed exactly as it destroys the one it builds itself
+		// (im/.ai/knowledge-base/architecture/web-frontend/architecture.md)
+		scrollManager: {
+			type: Object,
+			default: null,
+		},
 	},
+	emits: ['startScrollEnd'],
 	data(): Object
 	{
 		return {
@@ -126,10 +132,8 @@ export const ChatDialog = {
 			containerHeight: 0,
 			quoteButtonPosition: {},
 			shouldShowGuestNamePopup: false,
-			scrollPinEnabled: false,
-			scrollPinSpacerHeight: 0,
-			scrollPinSpacerAnimated: false,
-			scrollPinMessageStyles: {},
+			// asked of the scroll manager once: a chat does not change this while it is open
+			keepContentAtBottom: true,
 		};
 	},
 	computed:
@@ -156,15 +160,6 @@ export const ChatDialog = {
 		},
 		messageCollection(): ImModelMessage[]
 		{
-			return this.$store.getters['messages/getByChatId'](this.dialog.chatId);
-		},
-		scrollPinMessageCollection(): ImModelMessage[]
-		{
-			if (!this.scrollPinEnabled)
-			{
-				return [];
-			}
-
 			return this.$store.getters['messages/getByChatId'](this.dialog.chatId);
 		},
 		pinnedMessages(): ImModelMessage[]
@@ -244,16 +239,6 @@ export const ChatDialog = {
 				}
 			});
 		},
-		scrollPinMessageCollection(messages: ImModelMessage[])
-		{
-			const pending = consumePendingAnchor(this.dialogId, messages);
-			if (!pending)
-			{
-				return;
-			}
-
-			this.getScrollPinController().pinFromStart(pending.messageId);
-		},
 		dialogInited(newValue: boolean, oldValue: boolean)
 		{
 			if (!newValue || oldValue)
@@ -294,18 +279,9 @@ export const ChatDialog = {
 		this.containerHeight = this.$refs.container.clientHeight;
 
 		this.shouldShowGuestNamePopup = GuestManager.getInstance().getGuestNamePopupState();
+		this.keepContentAtBottom = this.getScrollManager().keepsContentAtBottom();
 		this.getScrollManager().setContainer(this.getContainer());
 		this.getScrollManager().observeResize();
-		if (isScrollPinApplicable(this.dialogId))
-		{
-			this.scrollPinEnabled = true;
-			this.getScrollPinController().attach();
-			this.getScrollManager().setScrollPinHooks({
-				getSpacerHeight: () => this.scrollPinController?.getSpacerHeight() ?? 0,
-				isPinActive: () => this.scrollPinController?.isActive() ?? false,
-				onContainerHeightChange: () => this.scrollPinController?.onHeightChange(ScrollPinRegion.container),
-			});
-		}
 		if (this.dialogInited)
 		{
 			// second+ opening
@@ -326,15 +302,20 @@ export const ChatDialog = {
 	{
 		this.highlightManager.clear();
 		this.unsubscribeFromEvents();
-		this.getScrollManager().destroy();
+		// a manager the chat handed over outlives this dialog, and these three handlers are what
+		// would keep the component that left reachable from it
+		if (this.chatScrollManager)
+		{
+			this.chatScrollManager.unsubscribe(ScrollManager.events.onScrollTriggerUp, this.onScrollTriggerUp);
+			this.chatScrollManager.unsubscribe(ScrollManager.events.onScrollTriggerDown, this.onScrollTriggerDown);
+			this.chatScrollManager.unsubscribe(ScrollManager.events.onScrollThresholdPass, this.onScrollThresholdPass);
+		}
+
 		if (this.dialogInited)
 		{
 			this.saveScrollPosition();
 			void this.handleMessagesOnExit();
 		}
-		// destroy the pin controller after saving: saveScrollPosition() reads its active
-		// state, and destroy() would reset it
-		this.scrollPinController?.destroy();
 		this.getPullWatchManager().unsubscribe();
 		this.closeDialogPopups();
 		this.forwardPopup.show = false;
@@ -342,6 +323,9 @@ export const ChatDialog = {
 		this.readAllAnchors();
 
 		this.getEmitter().emit(EventType.dialog.onCloseChat, { dialogId: this.dialogId });
+		// destroy the scroll manager last: it lets go of the scrollable area, and saveScrollPosition()
+		// above asks it where the scroll stood
+		this.getScrollManager().destroy();
 	},
 	methods:
 	{
@@ -349,29 +333,22 @@ export const ChatDialog = {
 		{
 			await this.$nextTick();
 
-			const positionBeforeStartScroll = this.getContainer()?.scrollTop ?? 0;
-			this.applyStartScroll();
-			// the feed holds the position the start scroll chose until the user moves it away, so a
-			// container shrinking in the same frame does not drag it off the New messages mark
-			this.getScrollManager().markStartScrollPosition(positionBeforeStartScroll);
-		},
-		applyStartScroll(): void
-		{
-			// A question sent before the draft empty state mounted starts the spacer-rise animation.
-			if (this.scrollPinEnabled)
+			const startScroll = this.applyStartScroll();
+			try
 			{
-				const pending = consumePendingAnchor(
-					this.dialogId,
-					this.messageCollection,
-				);
-				if (pending)
-				{
-					this.getScrollPinController().pinFromStart(pending.messageId);
-
-					return;
-				}
+				// the only branch that goes to the server settles later, and the scroll stands where it
+				// will stay only by then; a context that failed to load still ends the start scroll
+				await startScroll;
+			}
+			catch (error)
+			{
+				Logger.warn('Dialog: the start scroll could not load its context', error);
 			}
 
+			this.$emit('startScrollEnd');
+		},
+		applyStartScroll(): ?Promise
+		{
 			// we loaded chat with context
 			if (this.contextMode.active && this.contextMode.messageIsLoaded)
 			{
@@ -380,15 +357,13 @@ export const ChatDialog = {
 					this.highlightMessage(this.layout.contextId);
 				});
 
-				return;
+				return null;
 			}
 
 			// chat was loaded before
 			if (this.contextMode.active && !this.contextMode.messageIsLoaded)
 			{
-				this.goToMessageContext(this.layout.contextId);
-
-				return;
+				return this.goToMessageContext(this.layout.contextId);
 			}
 
 			// marked message
@@ -396,7 +371,7 @@ export const ChatDialog = {
 			{
 				this.getScrollManager().scrollToMessage(BlockType.newMessages);
 
-				return;
+				return null;
 			}
 
 			// saved position
@@ -405,7 +380,7 @@ export const ChatDialog = {
 				Logger.warn('Dialog: saved scroll position, scrolling to', this.dialog.savedPositionMessageId);
 				this.getScrollManager().scrollToMessage(this.dialog.savedPositionMessageId, { withDateOffset: false });
 
-				return;
+				return null;
 			}
 
 			const lastReadId = this.$store.getters['chats/getLastReadId'](this.dialogId);
@@ -416,21 +391,25 @@ export const ChatDialog = {
 				Logger.warn('Dialog: scroll to "New messages" mark, lastReadId -', lastReadId, 'lastMessageId', this.dialog.lastMessageId);
 				this.getScrollManager().scrollToMessage(BlockType.newMessages);
 
-				return;
+				return null;
 			}
 
-			// new chat, unread messages without read messages before them
+			// Two kinds of chat reach this line: one with nothing read in it at all, and one whose last message
+			// is read. Only the first stays where opening put it, however many unread its own count claims
+			// (im/.ai/knowledge-base/notes/chat-open-scroll-position.md)
 			const hasUnread = this.$store.getters['messages/getFirstUnread'](this.dialog.chatId);
-			if (lastReadId === 0 || hasUnread)
+			if (lastReadId === 0)
 			{
 				this.getScrollManager().setStartScrollNeeded(false);
 				Logger.warn('Dialog: dont scroll, hasUnread -', hasUnread, 'lastReadId', lastReadId);
 
-				return;
+				return null;
 			}
 
 			// no unread messages
 			this.getScrollManager().scrollToBottom();
+
+			return null;
 		},
 		showLoadingBar(): void
 		{
@@ -442,10 +421,6 @@ export const ChatDialog = {
 		},
 		async goToMessageContext(messageId: number, params: GoToMessageContextParams = {}): Promise
 		{
-			// an explicit navigation cancels the pin before its own scroll; the spacer stays
-			// frozen so the content bottom holds until the next send
-			this.scrollPinController?.freeze();
-
 			// a running animated scroll would keep carrying the list to the target of the previous jump
 			this.getScrollManager().cancelAnimatedScroll();
 
@@ -519,9 +494,7 @@ export const ChatDialog = {
 				return;
 			}
 			let savedPositionMessageId = this.getVisibleMessagesManager().getFirstMessageId();
-			// an active pin sits at the content bottom; record "was at the bottom" so the chat
-			// reopens by the usual rules, not glued to a stale pinned message
-			if (this.getScrollManager().isAtBottomUnlessUserLeft() || this.isScrollPinActive())
+			if (this.getScrollManager().isAtOrBelowContentBottom())
 			{
 				savedPositionMessageId = 0;
 			}
@@ -545,6 +518,13 @@ export const ChatDialog = {
 			{
 				const LOAD_MESSAGES_ON_EXIT_DELAY = 200;
 				setTimeout(async () => {
+					// the user came back before the reload fell due: the start scroll has already placed the list in
+					// front of him, and a reload would only take it off the screen
+					if (this.$store.getters['application/isChatOpen'](this.dialogId))
+					{
+						return;
+					}
+
 					this.getMessageService().reloadMessageList();
 				}, LOAD_MESSAGES_ON_EXIT_DELAY);
 			}
@@ -629,6 +609,11 @@ export const ChatDialog = {
 				this.getChatService().clearDialogMark(this.dialogId);
 			});
 
+			// the list is drawn with the inited chat, so only now is there an element to hand over
+			void this.$nextTick(() => {
+				this.getScrollManager().setMessageListElement(this.getMessageListElement());
+			});
+
 			this.sendInitEvents();
 			this.sendGuestIdentifiedEvent();
 		},
@@ -640,14 +625,13 @@ export const ChatDialog = {
 			}
 
 			Logger.warn('Dialog: scroll triggered UP');
-			const container = this.getContainer();
-			const oldHeight = container.scrollHeight - container.clientHeight;
+			const oldAvailableScrollHeight = this.getScrollManager().getAvailableScrollHeight();
 
 			// Insert messages if there are some
 			if (this.getMessageService().hasPreparedHistoryMessages())
 			{
 				await this.getMessageService().drawPreparedHistoryMessages();
-				this.getScrollManager().adjustScrollOnHistoryAddition(oldHeight);
+				this.getScrollManager().adjustScrollOnHistoryAddition(oldAvailableScrollHeight);
 
 				return;
 			}
@@ -667,7 +651,7 @@ export const ChatDialog = {
 			{
 				Logger.warn('Dialog: we are at the top after history request, inserting messages');
 				await this.getMessageService().drawPreparedHistoryMessages();
-				this.getScrollManager().adjustScrollOnHistoryAddition(oldHeight);
+				this.getScrollManager().adjustScrollOnHistoryAddition(oldAvailableScrollHeight);
 			}
 		},
 		async onScrollTriggerDown()
@@ -704,6 +688,10 @@ export const ChatDialog = {
 				this.getScrollManager().checkIfChatIsScrolledUp();
 			}
 		},
+		onScrollThresholdPass(event: BaseEvent<boolean>)
+		{
+			this.isScrolledUp = event.getData();
+		},
 		onHistoryCleared(event: BaseEvent<{ chatId: number, lastId?: number }>)
 		{
 			const { chatId, lastId } = event.getData();
@@ -722,9 +710,9 @@ export const ChatDialog = {
 				return;
 			}
 
-			// while a question is pinned every "to bottom" input is ignored (streaming,
-			// pull, force scroll, textarea growth); only the pin event changes the position
-			if (this.isScrollPinActive())
+			// asked before the unread branch below, which would otherwise carry the scroll away from a chat
+			// holding a position of its own whenever the window is not focused
+			if (this.getScrollManager().keepsItsPosition())
 			{
 				return;
 			}
@@ -846,7 +834,7 @@ export const ChatDialog = {
 			}
 
 			// the gesture is classified here, not in the debounced handler: 100ms later the
-			// programmatic-scroll flag is already cleared and the pin's own moves read as manual
+			// programmatic-scroll flag is already cleared and the manager's own moves read as manual
 			this.getScrollManager().onRawScroll();
 			this.debouncedScrollHandler(event);
 		},
@@ -869,16 +857,6 @@ export const ChatDialog = {
 		},
 		async onScrollButtonClick()
 		{
-			// the down button is an explicit cancel: drop the spacer (with compensation) and
-			// scroll to the content bottom
-			if (this.scrollPinController && (this.scrollPinController.isActive() || this.scrollPinController.getSpacerHeight() > 0))
-			{
-				this.scrollPinController.release({ compensate: true });
-				this.getScrollManager().scrollToBottom();
-
-				return;
-			}
-
 			if (this.getScrollManager().scrollButtonClicked)
 			{
 				void this.handleSecondScrollButtonClick();
@@ -898,15 +876,29 @@ export const ChatDialog = {
 			}
 
 			const firstUnreadId = this.$store.getters['messages/getFirstUnread'](this.dialog.chatId);
-			if (!firstUnreadId)
+			if (firstUnreadId)
 			{
-				this.showLoadingBar();
-				await this.getMessageService().loadInitialMessages();
-				this.hideLoadingBar();
 				await this.getScrollManager().animatedScrollToMessage(firstUnreadId);
+
+				return;
 			}
 
-			await this.getScrollManager().animatedScrollToMessage(firstUnreadId);
+			// the number taken before the load belongs to a message the list no longer has: the first page is
+			// loaded anew, and the message to go to is looked for in what has just been drawn
+			this.showLoadingBar();
+			await this.getMessageService().loadInitialMessages();
+			this.hideLoadingBar();
+			await this.$nextTick();
+
+			const currentFirstUnreadId = this.$store.getters['messages/getFirstUnread'](this.dialog.chatId);
+			if (!currentFirstUnreadId)
+			{
+				this.getScrollManager().scrollToBottom();
+
+				return;
+			}
+
+			await this.getScrollManager().animatedScrollToMessage(currentFirstUnreadId);
 		},
 		async onMentionsButtonClick(): void
 		{
@@ -980,24 +972,43 @@ export const ChatDialog = {
 
 			this.$refs.quoteButton.onMessageMouseUp(message, $event);
 		},
+		// The press moves the feed itself instead of asking for a scroll to the bottom: the rules of an
+		// arriving message would turn the order of the person into something else or into nothing at all
 		async handleSecondScrollButtonClick()
 		{
-			this.scrollPinController?.freeze();
 			this.getScrollManager().scrollButtonClicked = false;
-			if (this.dialog.hasNextPage)
+
+			// what was fetched in reserve goes on screen first: it may be the end of the conversation
+			if (this.getMessageService().hasPreparedUnreadMessages())
+			{
+				await this.getMessageService().drawPreparedUnreadMessages();
+				await this.$nextTick();
+			}
+
+			if (!this.hasLastMessage())
 			{
 				this.showLoadingBar();
 				await this.getMessageService().loadContext(this.dialog.lastMessageId);
 				this.hideLoadingBar();
-
-				EventEmitter.emit(EventType.dialog.scrollToBottom, {
-					chatId: this.dialog.chatId,
-				});
+				await this.$nextTick();
+				this.getScrollManager().scrollToBottom();
 
 				return;
 			}
 
-			void this.getScrollManager().animatedScrollToMessage(this.dialog.lastMessageId, { withDateOffset: false });
+			this.getScrollManager().animatedScrollToBottom();
+		},
+		// Asked of the list, not of the trait the chat keeps about pages left on the server: a verdict held
+		// back for a message that arrived leaves that trait standing while the end is already drawn
+		hasLastMessage(): boolean
+		{
+			const { chatId, lastMessageId } = this.dialog;
+			if (!lastMessageId)
+			{
+				return true;
+			}
+
+			return this.$store.getters['messages/hasMessage']({ chatId, messageId: lastMessageId });
 		},
 		onShowForwardPopup(event: BaseEvent)
 		{
@@ -1154,57 +1165,18 @@ export const ChatDialog = {
 		},
 		getScrollManager(): ScrollManager
 		{
-			if (!this.scrollManager)
+			if (!this.chatScrollManager)
 			{
-				this.scrollManager = new ScrollManager();
-				this.scrollManager.subscribe(ScrollManager.events.onScrollTriggerUp, this.onScrollTriggerUp);
-				this.scrollManager.subscribe(ScrollManager.events.onScrollTriggerDown, this.onScrollTriggerDown);
-				this.scrollManager.subscribe(ScrollManager.events.onScrollThresholdPass, (event: BaseEvent<boolean>) => {
-					this.isScrolledUp = event.getData();
-				});
+				// a chat may keep its manager in reactive state, and a manager reached through a proxy
+				// cannot write its own private fields - the dialog works with the object itself
+				// (im/.ai/knowledge-base/notes/vue-reactive-proxy-class-instance.md)
+				this.chatScrollManager = toRaw(this.scrollManager) ?? new ScrollManager();
+				this.chatScrollManager.subscribe(ScrollManager.events.onScrollTriggerUp, this.onScrollTriggerUp);
+				this.chatScrollManager.subscribe(ScrollManager.events.onScrollTriggerDown, this.onScrollTriggerDown);
+				this.chatScrollManager.subscribe(ScrollManager.events.onScrollThresholdPass, this.onScrollThresholdPass);
 			}
 
-			return this.scrollManager;
-		},
-		getScrollPinController(): ScrollPinController
-		{
-			if (!this.scrollPinController)
-			{
-				this.scrollPinController = new ScrollPinController({
-					dialogId: this.dialogId,
-					store: this.$store,
-					getContainer: () => this.getContainer(),
-					getScrollManager: () => this.getScrollManager(),
-					onSpacerHeightChange: (height: number, animate: boolean = false) => {
-						if (animate)
-						{
-							this.scrollPinSpacerAnimated = true;
-						}
-
-						this.scrollPinSpacerHeight = height;
-					},
-					onAnchorGapChange: (messageId: ?(number | string), height: number) => {
-						this.onScrollPinAnchorGapChange(messageId, height);
-					},
-				});
-			}
-
-			return this.scrollPinController;
-		},
-		isScrollPinActive(): boolean
-		{
-			return this.scrollPinController?.isActive() === true;
-		},
-		onScrollPinSpacerRiseEnd(): void
-		{
-			this.scrollPinSpacerAnimated = false;
-			this.scrollPinController?.onSpacerRiseEnd();
-		},
-		onScrollPinAnchorGapChange(messageId: ?(number | string), height: number): void
-		{
-			this.scrollPinMessageStyles = messageId === null
-				? {}
-				: { [messageId]: { marginTop: `${height}px` } };
+			return this.chatScrollManager;
 		},
 		getPullWatchManager(): PullWatchManager
 		{
@@ -1301,6 +1273,10 @@ export const ChatDialog = {
 		{
 			return this.$refs.container;
 		},
+		getMessageListElement(): ?HTMLElement
+		{
+			return this.$refs.messageList?.getContainer() ?? null;
+		},
 		getEmitter(): EventEmitter
 		{
 			return this.$Bitrix.eventEmitter;
@@ -1332,15 +1308,13 @@ export const ChatDialog = {
 			<div @scroll="onScroll" class="bx-im-dialog-chat__scroll-container" tabindex="-1" ref="container">
 				<slot name="message-list">
 					<MessageList
+						ref="messageList"
 						:dialogId="dialogId"
 						:containerHeight="containerHeight"
-						:scrollPinEnabled="scrollPinEnabled"
-						:spacerHeight="scrollPinSpacerHeight"
-						:spacerAnimated="scrollPinSpacerAnimated"
-						:messageStyles="scrollPinMessageStyles"
-						@spacerRiseEnd="onScrollPinSpacerRiseEnd"
+						:keepContentAtBottom="keepContentAtBottom"
 					/>
 				</slot>
+				<slot name="after-message-list"></slot>
 			</div>
 			<FloatButtons
 				:dialogId="dialogId"

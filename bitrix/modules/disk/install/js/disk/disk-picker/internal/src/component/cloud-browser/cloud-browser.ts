@@ -1,13 +1,19 @@
 import { Loc } from 'main.core';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import { defineComponent } from 'ui.vue3';
-import { AirButtonStyle, Button as UiButton, ButtonSize } from 'ui.vue3.components.button';
-import { HeadlineSm, TextMd, TextSm } from 'ui.system.typography.vue';
+import { RichLoc } from 'ui.vue3.components.rich-loc';
+import { HeadlineSm, HeadlineXs, TextMd, TextSm } from 'ui.system.typography.vue';
 
 import { startCloudAuth } from '../../feature/cloud-auth/cloud-auth';
-import { openCloudFolder, openCloudLevel, reloadCloudLevel } from '../../feature/open-cloud/open-cloud';
+import {
+	openCloudFolder,
+	openCloudLevel,
+	refreshCloudSources,
+	reloadCloudLevel,
+} from '../../feature/open-cloud/open-cloud';
 import { toggleFileSelection } from '../../feature/toggle-selection/toggle-selection';
 import { type CloudItem } from '../../infrastructure/service/cloud/cloud';
+import { BITRIX24_LOGO_CLASS, cloudServiceLogoClass } from '../../lib/cloud-service-logo/cloud-service-logo';
 import {
 	resolveCompositeNavigationIndex,
 	type CompositeNavigationKey,
@@ -21,9 +27,10 @@ import { DiskIconView } from '../disk-icon/disk-icon';
 import { EmptyState } from '../empty-state/empty-state';
 import { ItemRowSkeleton } from '../item-row-skeleton/item-row-skeleton';
 
+import './cloud-browser.css';
+
 const VERTICAL_KEYS = ['ArrowDown', 'ArrowUp', 'Home', 'End', 'PageDown', 'PageUp'];
 const ROW_ID_PREFIX = 'cloud-row-';
-const AUTH_BUTTON_SELECTOR = '[data-testid="universal-disk-picker-cloud-auth-btn"]';
 // The path is rendered in the header; a step taken from it hands the focus to the list.
 const PATH_SELECTOR = '[data-disk-picker-cloud-path]';
 const PAGE_ROW_ESTIMATE = 10;
@@ -173,16 +180,16 @@ export const CloudBrowser = defineComponent({
 		BDiskIcon: DiskIconView,
 		BIcon,
 		EmptyState,
+		HeadlineXs,
 		ItemRowSkeleton,
+		RichLoc,
 		TextMd,
 		TextSm,
-		UiButton,
 	},
 	setup(): Object
 	{
 		return {
-			AirButtonStyle,
-			ButtonSize,
+			bitrix24LogoClass: BITRIX24_LOGO_CLASS,
 			skeletonWidths: [230, 180, 260, 200, 150, 240, 190],
 		};
 	},
@@ -246,17 +253,17 @@ export const CloudBrowser = defineComponent({
 		{
 			return this.status === 'ready' && this.items.length === 0;
 		},
+		authLinkText(): string
+		{
+			return loc('DISK_PICKER_CLOUD_AUTH_LINK_TEXT', { '#NAME#': this.serviceTitle });
+		},
 		authText(): string
 		{
-			return loc('DISK_PICKER_CLOUD_AUTH_TEXT', { '#NAME#': this.serviceTitle });
+			return this.authLinkText.replaceAll(/\[\/?link]/gi, '');
 		},
-		authButtonText(): string
+		serviceLogoClass(): string | null
 		{
-			return loc('DISK_PICKER_CLOUD_AUTH_BUTTON');
-		},
-		authButtonLabel(): string
-		{
-			return loc('DISK_PICKER_CLOUD_AUTH_BUTTON_ARIA', { '#NAME#': this.serviceTitle });
+			return cloudServiceLogoClass(this.serviceId);
 		},
 		notConfiguredText(): string
 		{
@@ -351,6 +358,10 @@ export const CloudBrowser = defineComponent({
 		{
 			return Outline.CLOUD;
 		},
+		arrowIcon(): string
+		{
+			return Outline.ARROW_RIGHT_M;
+		},
 	},
 	watch: {
 		// Watchers run before the DOM is patched, so the row or the crumb that started the step
@@ -382,17 +393,9 @@ export const CloudBrowser = defineComponent({
 			immediate: true,
 		},
 	},
-	mounted(): void
-	{
-		this.syncAuthButton();
-	},
 	beforeUnmount(): void
 	{
 		this.clearAnnouncementTimer();
-	},
-	updated(): void
-	{
-		this.syncAuthButton();
 	},
 	methods: {
 		loc(messageCode: string): string
@@ -479,6 +482,7 @@ export const CloudBrowser = defineComponent({
 			{
 				startCloudAuth(authUrl, () => {
 					this.reloadLevel();
+					void refreshCloudSources();
 				});
 			}
 		},
@@ -556,16 +560,6 @@ export const CloudBrowser = defineComponent({
 
 			return true;
 		},
-		// UiButton passes no aria attributes to its <button>, so the name that says which drive
-		// the button signs in to is written onto the rendered node.
-		syncAuthButton(): void
-		{
-			void this.$nextTick(() => {
-				const root = this.$el;
-				const button = root instanceof HTMLElement ? root.querySelector<HTMLElement>(AUTH_BUTTON_SELECTOR) : null;
-				button?.setAttribute('aria-label', this.authButtonLabel);
-			});
-		},
 	},
 	template: `
 		<div
@@ -596,20 +590,34 @@ export const CloudBrowser = defineComponent({
 
 			<div
 				v-else-if="status === 'auth_required'"
-				class="disk-picker-empty-state"
+				class="disk-picker-cloud-auth"
 				data-testid="universal-disk-picker-cloud-auth-state"
 			>
-				<BIcon :name="cloudIcon" :size="48" class="disk-picker-empty-state__icon"/>
-				<TextSm class="disk-picker-empty-state__title">{{ authText }}</TextSm>
-				<UiButton
-					v-if="canSignIn"
-					class="disk-picker-empty-state__action"
-					:size="ButtonSize.MEDIUM"
-					:style="AirButtonStyle.FILLED"
-					:text="authButtonText"
-					:dataset="{ testid: 'universal-disk-picker-cloud-auth-btn' }"
-					@click="handleSignIn"
-				/>
+				<div class="disk-picker-cloud-auth__logos">
+					<div
+						v-if="serviceLogoClass"
+						class="ui-icon disk-picker-cloud-auth__logo"
+						:class="serviceLogoClass"
+					><i></i></div>
+					<BIcon v-else :name="cloudIcon" :size="48" class="disk-picker-cloud-auth__fallback-logo"/>
+					<BIcon :name="arrowIcon" :size="24" class="disk-picker-cloud-auth__arrow" aria-hidden="true"/>
+					<div class="ui-icon disk-picker-cloud-auth__logo" :class="bitrix24LogoClass"><i></i></div>
+				</div>
+				<HeadlineXs class="disk-picker-cloud-auth__text">
+					<RichLoc tag="span" :text="authLinkText" placeholder="[link]">
+						<template #link="{ text }">
+							<button
+								v-if="canSignIn"
+								type="button"
+								class="disk-picker-cloud-auth__link"
+								data-testid="universal-disk-picker-cloud-auth-btn"
+								@click="handleSignIn"
+							>{{ text }}</button>
+							<template v-else>{{ text }}</template>
+						</template>
+					</RichLoc>
+				</HeadlineXs>
+				<TextSm class="disk-picker-cloud-auth__hint">{{ loc('DISK_PICKER_CLOUD_AUTH_SAVE_HINT') }}</TextSm>
 			</div>
 
 			<EmptyState

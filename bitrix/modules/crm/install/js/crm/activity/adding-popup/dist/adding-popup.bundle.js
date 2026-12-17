@@ -16,6 +16,7 @@ this.BX.Crm = this.BX.Crm || {};
 	var _pingSettings = /*#__PURE__*/new WeakMap();
 	var _calendarSettings = /*#__PURE__*/new WeakMap();
 	var _colorSettings = /*#__PURE__*/new WeakMap();
+	var _actionMenuSettings = /*#__PURE__*/new WeakMap();
 	var _popup = /*#__PURE__*/new WeakMap();
 	var _popupContainer = /*#__PURE__*/new WeakMap();
 	var _popupToDoEditorContainer = /*#__PURE__*/new WeakMap();
@@ -39,6 +40,7 @@ this.BX.Crm = this.BX.Crm || {};
 			_classPrivateFieldInitSpec(this, _pingSettings, null);
 			_classPrivateFieldInitSpec(this, _calendarSettings, null);
 			_classPrivateFieldInitSpec(this, _colorSettings, null);
+			_classPrivateFieldInitSpec(this, _actionMenuSettings, null);
 			_classPrivateFieldInitSpec(this, _popup, null);
 			_classPrivateFieldInitSpec(this, _popupContainer, null);
 			_classPrivateFieldInitSpec(this, _popupToDoEditorContainer, null);
@@ -56,6 +58,7 @@ this.BX.Crm = this.BX.Crm || {};
 				_classPrivateFieldSet(_pingSettings, this, _settings.pingSettings ?? null);
 				_classPrivateFieldSet(_calendarSettings, this, _settings.calendarSettings ?? null);
 				_classPrivateFieldSet(_colorSettings, this, _settings.colorSettings ?? null);
+				_classPrivateFieldSet(_actionMenuSettings, this, _settings.actionMenuSettings ?? null);
 			}
 			if (!main_core.Type.isPlainObject(_params)) {
 				// eslint-disable-next-line no-param-reassign
@@ -166,6 +169,7 @@ this.BX.Crm = this.BX.Crm || {};
 		const subSection = analytics.c_sub_section ?? null;
 		params.calendarSettings = _classPrivateFieldGet(_calendarSettings, this);
 		params.colorSettings = _classPrivateFieldGet(_colorSettings, this);
+		params.actionMenuSettings = _classPrivateFieldGet(_actionMenuSettings, this);
 		params.defaultDescription = '';
 		params.analytics = {
 			section,

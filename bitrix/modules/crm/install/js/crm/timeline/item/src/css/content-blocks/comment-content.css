@@ -3,6 +3,17 @@
 	height: auto !important;
 }
 
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text_inner {
+	min-width: 0;
+	max-width: 100%;
+}
+
+.crm-timeline__editable-text_wrapper.--comment .video-js {
+	/* Disk sets an inline minimum width after player initialization. */
+	min-width: 0 !important;
+	max-width: 100%;
+}
+
 .crm-timeline__comment_files_wrapper {
 	display: flex;
 	white-space: nowrap;
@@ -174,37 +185,203 @@
 	display: none;
 }
 
-/* repeats the editor frame with its toolbar, text and footer and the buttons under it */
+/*
+	"Save" and "Cancel" of the edit on the text editor stand as "Send" and "Cancel" of the add form:
+	--ui-space-stack-lg from the frame to the buttons, --ui-space-inline-sm between them.
+	The LHE edit and the other blocks of the feed keep the spaces of editable-text.css.
+*/
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text.--is-text-editor
+.crm-timeline__editable-text_actions {
+	margin-top: var(--ui-space-stack-lg);
+}
+
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text.--is-text-editor
+.crm-timeline__editable-text_action:first-child {
+	margin-right: var(--ui-space-inline-sm);
+}
+
+/*
+	Repeats the field of the edit as the skeleton of the add form does: the frame with the text and the row
+	under it, no toolbar row, and "Save" and "Cancel" under the frame.
+*/
 .crm-timeline__editable-text_skeleton-frame {
 	border: var(--ui-border-width-thin, 1px) solid var(--ui-color-palette-gray-10, #edeef0);
 	border-radius: var(--ui-border-radius-md, 10px);
-}
-
-.crm-timeline__editable-text_skeleton-toolbar {
-	display: flex;
-	align-items: center;
-	gap: 31px;
-	box-sizing: border-box;
-	height: 43px;
-	padding: 0 8px 0 12px;
-	border-bottom: var(--ui-border-width-thin, 1px) solid var(--ui-color-palette-gray-10, #edeef0);
 }
 
 .crm-timeline__editable-text_skeleton-body {
 	height: 55px;
 }
 
+/*
+	The row under the text of the field: "Add" at the start, the smiley at the end.
+	35px and 7px are the height and the inset of the row of the message tab, the design system has no tokens of them, see
+	messageservice/install/js/messageservice/message/editor/src/css/base.css, .messageservice-message-editor__content__body__actions.
+	The items are the wrappers of BLine and BCircle around .ui-skeleton.
+*/
 .crm-timeline__editable-text_skeleton-footer {
+	box-sizing: content-box;
 	display: flex;
 	align-items: center;
-	gap: 30px;
-	height: 44px;
-	margin: 0 16px;
+	justify-content: space-between;
+	height: 35px;
+	padding: 0 7px 7px;
 }
 
+.crm-timeline__editable-text_skeleton-footer > :first-child {
+	margin-inline-start: var(--ui-space-inline-xs2);
+}
+
+.crm-timeline__editable-text_skeleton-footer > :last-child {
+	margin-inline-end: var(--ui-space-inline-2xs);
+}
+
+/* "Save" and "Cancel" under the frame: the button and the text of the plain button, as the buttons of the edit stand */
 .crm-timeline__editable-text_skeleton-actions {
 	display: flex;
-	gap: 3px;
-	margin-top: 12px;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+	margin-top: var(--ui-space-stack-lg);
+}
+/*endregion*/
+
+/*region flag TimelineCommentTextEditor: the copy always in the top right corner, the pencil after the text on hover, AIR icons*/
+/*
+	The copy stands in the top right corner of the block for a short and a long comment alike. The pencil of a short and
+	of a long comment alike stands right after the last word of the text and shows on the hover of the block, the corner
+	pencil and the pair of the corner buttons are not drawn with the flag (comment-content.js).
+	The icons are of the AIR set ui-icon-set (Outline --edit-l, --o-copy), the color is --ui-color-design-plain-na-content,
+	the hover is --ui-hoverable-overlay.
+	20px is the size of the AIR icons next to a text and 24px is the box of the corner button around it
+	(20px + 2 * --ui-space-inset-3xs): the design system has no size tokens of the icons.
+	.ui-icon-set is chosen only as a child of the two buttons: the field of the edit (T30) in this block
+	has icons of its own.
+*/
+/*
+	«Значок копирования не сжирает всю строку, он сжирает только по ширине, то есть текст до него не доходит, а строку
+	первую строку оно не ест.»
+	The reflow of editable-text.css (@media (max-width: 768px), @container crm-entity-stream (max-width: 480px)) makes
+	the buttons of the block static, and the copy took a row of its own above the text: the feed column of a card
+	in a window of 1339px is already below 480px. Here the copy stays absolute at all widths, the rule outweighs
+	position: static of the reflow by specificity. The text does not run under the icon: the right reserve of the block
+	below is kept at all widths, at 320px too, while the reflow would shrink it to 16px.
+*/
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text.--is-text-editor-mode
+.crm-timeline__text_copy-btn {
+	display: flex;
+	position: absolute;
+	/* the top of the icon is the top of the first line of the text */
+	top: calc(var(--crm-timeline__editable-text_padding-top) - var(--ui-space-inset-3xs));
+	/* the box stands in the middle of the right reserve: 8 + 24 + 8 */
+	right: var(--ui-space-inset-xs);
+	padding: var(--ui-space-inset-3xs);
+	cursor: pointer;
+}
+
+/*
+	The right reserve of 40px, as the one of editable-text.css at full width: the box of the copy (24px) and
+	--ui-space-inset-xs on both sides of it. Not in the edit: the frame of the text editor goes edge to edge.
+*/
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text.--is-text-editor-mode:not(.--is-text-editor) {
+	--crm-timeline__editable-text_padding-right: calc(2 * var(--ui-space-inset-xs) + 20px + 2 * var(--ui-space-inset-3xs));
+}
+
+/*
+	The text editor wraps the text into paragraphs ([p] gives <p>), and a paragraph is a block with the margins of
+	the browser (1em): in the feed the first line stood 14px lower than the top of the copy, and the pencil took
+	a line of its own under the text. The first block of the text drops its top margin, the top padding of the block
+	is the space above the text. The last paragraph flows in line, so the pencil follows its last word, as after
+	a text without paragraphs. After a list, a quote or a code block at the end the pencil stays on the next line.
+*/
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text.--is-text-editor-mode
+.crm-timeline__editable-text_text > :first-child {
+	margin-top: 0;
+}
+
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text.--is-text-editor-mode
+.crm-timeline__editable-text_text > p:last-child {
+	display: inline;
+}
+
+/*
+	A line may break before the button of the pencil, and in a full last line the pencil went to the next line alone.
+	The word joiner (U+2060) leaves no break between the last word and the pencil: they go to the next line together.
+*/
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text.--is-text-editor-mode
+.crm-timeline__editable-text_text-buttons::before {
+	content: '\2060';
+}
+
+/*
+	«Карандаш мы видим только при наведении на блок и только в конце текста, как он стоял ранее.»
+	Hidden by opacity, not by display or visibility: Tab still reaches the pencil and shows it by :focus-within,
+	and the line does not jump on the hover (WCAG 2.1.1, 2.4.7). The design system has no token of a duration,
+	so the pencil shows without a transition. A touch screen has no hover, the pencil is always seen there.
+	The copy is always seen.
+*/
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text.--is-text-editor-mode
+.crm-timeline__editable-text_text-edit-icon {
+	width: 20px;
+	height: 20px;
+	margin-left: var(--ui-space-inline-xs);
+	opacity: 0;
+}
+
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text.--is-text-editor-mode:hover
+.crm-timeline__editable-text_text-edit-icon,
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text.--is-text-editor-mode:focus-within
+.crm-timeline__editable-text_text-edit-icon {
+	opacity: 1;
+}
+
+@media (hover: none) {
+	.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text.--is-text-editor-mode
+	.crm-timeline__editable-text_text-edit-icon {
+		opacity: 1;
+	}
+}
+
+/*
+	A collapsed long comment (the block without --is-expanded, editable-description.js) clips the end of the text
+	and the pencil with it. Focused by Tab, the clipped pencil scrolled the collapsed text to its end, so it leaves
+	the Tab order until the text is expanded. "Edit" under the card (T31) opens the edit of a collapsed comment.
+*/
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text.--is-text-editor-mode:not(.--is-expanded)
+.crm-timeline__editable-text_text-edit-icon {
+	visibility: hidden;
+}
+
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text.--is-text-editor-mode
+.crm-timeline__text_copy-btn,
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text.--is-text-editor-mode
+.crm-timeline__editable-text_text-edit-icon {
+	--ui-color: var(--ui-color-design-plain-na-content);
+}
+
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text.--is-text-editor-mode
+.crm-timeline__text_copy-btn > .ui-icon-set,
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text.--is-text-editor-mode
+.crm-timeline__editable-text_text-edit-icon > .ui-icon-set {
+	display: block;
+	--ui-icon-set__icon-size: 20px;
+	--ui-icon-set__icon-color: var(--ui-color);
+}
+
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text.--is-text-editor-mode
+.crm-timeline__text_copy-btn:hover > .ui-icon-set,
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text.--is-text-editor-mode
+.crm-timeline__text_copy-btn:focus-visible > .ui-icon-set,
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text.--is-text-editor-mode
+.crm-timeline__editable-text_text-edit-icon:hover > .ui-icon-set,
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text.--is-text-editor-mode
+.crm-timeline__editable-text_text-edit-icon:focus-visible > .ui-icon-set {
+	--ui-icon-set__icon-color: var(--ui-color-hover);
+}
+
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text.--is-text-editor-mode
+.crm-timeline__text_copy-btn:active > .ui-icon-set,
+.crm-timeline__editable-text_wrapper.--comment .crm-timeline__editable-text.--is-text-editor-mode
+.crm-timeline__editable-text_text-edit-icon:active > .ui-icon-set {
+	--ui-icon-set__icon-color: var(--ui-color-active);
 }
 /*endregion*/

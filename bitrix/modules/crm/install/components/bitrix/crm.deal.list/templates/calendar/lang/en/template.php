@@ -1,11 +1,23 @@
 <?php
+$MESS["CRM_ALL"] = "Total";
+$MESS["CRM_CALENDAR_COLLAPSED_DEAL_NAME"] = "Deals";
+$MESS["CRM_CALENDAR_NEW_DEAL_NAME"] = "New deal";
+$MESS["CRM_DEAL_ADD_INVOICE"] = "Create invoice";
+$MESS["CRM_DEAL_ADD_INVOICE_TITLE"] = "Create invoice";
 $MESS["CRM_DEAL_CALENDAR"] = "Add call or event";
 $MESS["CRM_DEAL_CALENDAR_TITLE"] = "Add new item to calendar";
+$MESS["CRM_DEAL_DELETE"] = "Delete";
+$MESS["CRM_DEAL_DELETE_TITLE"] = "Delete deal";
 $MESS["CRM_DEAL_EXCLUDE"] = "Add to Exceptions";
 $MESS["CRM_DEAL_EXCLUDE_CONFIRM"] = "Are you sure you want to add the deal to Exceptions?";
 $MESS["CRM_DEAL_EXCLUDE_CONFIRM_HELP"] = "Learn more about Exceptions";
 $MESS["CRM_DEAL_EXCLUDE_TITLE"] = "Add deal to Exceptions";
+$MESS["CRM_DEAL_LIST_ADD"] = "Starts creating a deal.";
+$MESS["CRM_DEAL_LIST_ADD_SHORT"] = "Add deal";
 $MESS["CRM_DEAL_LIST_FILTER_NAV_BUTTON_CALENDAR"] = "Calendar";
 $MESS["CRM_DEAL_LIST_FILTER_NAV_BUTTON_KANBAN"] = "Kanban";
 $MESS["CRM_DEAL_LIST_FILTER_NAV_BUTTON_LIST"] = "List";
 $MESS["CRM_DEAL_LIST_FILTER_NAV_BUTTON_WIDGET"] = "Reports";
+$MESS["CRM_DEAL_REBUILD_ACCESS_ATTRS"] = "For the updated access permissions to work correctly, update access attributes on the <a id=\"#ID#\" target=\"_blank\" href=\"#URL#\">permission management page</a>.";
+$MESS["CRM_REBUILD_SEARCH_CONTENT_STATE"] = "#processed# of #total#";
+$MESS["CRM_SHOW_ROW_COUNT"] = "Show quantity";

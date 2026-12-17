@@ -61,5 +61,8 @@ $MESS["CRM_PRODUCT_PROP_IBLOCK_PROP_N"] = "Число";
 $MESS["CRM_PRODUCT_PROP_IBLOCK_PROP_L"] = "Список";
 $MESS["CRM_PRODUCT_PROP_IBLOCK_PROP_F"] = "Файл";
 $MESS["CRM_PRODUCT_PROP_IBLOCK_PROP_G"] = "Привязка к разделам";
+$MESS['CRM_CATALOG_MODULE_NOT_INSTALLED'] = 'Не удалось открыть форму свойства товара';
+$MESS['CRM_MODULE_NOT_INSTALLED_CURRENCY'] = 'Не удалось открыть форму свойства товара';
+$MESS['CRM_MODULE_NOT_INSTALLED_SALE'] = 'Не удалось открыть форму свойства товара';
 $MESS["CRM_PRODUCT_PROP_IBLOCK_PROP_E"] = "Привязка к элементам";
 ?>

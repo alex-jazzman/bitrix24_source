@@ -32,14 +32,13 @@
 	}
 
 	.bx-im-task-chat-opener__container .bx-im-chat-header__container,
-	.bx-im-task-chat-opener__container .bx-im-content-chat__composer_container,
+	.bx-im-task-chat-opener__container .bx-im-content-chat__footer_container,
 	.bx-im-task-chat-opener__container .bx-im-sidebar__container,
 	.bx-im-task-chat-opener__container .bx-im-content-chat-drop-area__container,
 	.bx-im-task-chat-opener__container .bx-im-content-chat__loading-bar,
 	.bx-im-task-chat-opener__container .bx-im-dialog-chat__pinned_container,
 	.bx-im-task-chat-opener__container .bx-pull-vue3-status,
 	.bx-im-task-chat-opener__container .bx-im-dialog-chat__float-buttons,
-	.bx-im-task-chat-opener__container .bx-im-dialog-chat__scroll-pin-spacer,
 	.bx-im-task-chat-opener__container .bx-im-message-list-select-button__container,
 	.bx-im-task-chat-opener__container .bx-im-reaction-selector__container,
 	.bx-im-task-chat-opener__container .bx-im-message-context-menu__button,

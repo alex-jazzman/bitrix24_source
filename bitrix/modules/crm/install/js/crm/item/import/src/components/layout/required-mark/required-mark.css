@@ -1,4 +1,4 @@
 .crm-item-import__required-mark {
-	color: red;
+	color: var(--ui-color-raw-text-f00, red);
 	cursor: default;
 }

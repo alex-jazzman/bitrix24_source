@@ -1781,14 +1781,16 @@ export class Dialog extends EventEmitter
 		if (this.loader !== null)
 		{
 			void this.getLoader().hide();
-			Dom.attr(this.getTabsContainer(), 'aria-busy', 'false');
 		}
+
+		Dom.attr(this.getTabsContainer(), 'aria-busy', 'false');
 	}
 
 	destroyLoader(): void
 	{
 		if (this.loader !== null)
 		{
+			this.hideLoader();
 			this.getLoader().destroy();
 		}
 

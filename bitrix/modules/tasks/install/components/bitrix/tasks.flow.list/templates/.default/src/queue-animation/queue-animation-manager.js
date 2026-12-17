@@ -1,5 +1,7 @@
+import { Type } from 'main.core';
+
 import { AnimationInfo, State } from './queue-animation';
-import { QueueAnimationHelper } from './queue-animation-helper';
+import { MotionEnd, QueueAnimationHelper } from './queue-animation-helper';
 
 import { EmptyState } from './state/empty-state';
 import type { QueueState } from './state/queue-state';
@@ -18,6 +20,11 @@ export type User = {
 type Photo = {
 	src: string,
 }
+
+// The longest motion of a status - two avatar transitions, the frames between them and a blink - takes under
+// two seconds; past this limit the status is drawn in its final state.
+const STATUS_MOTION_LIMIT = 4000;
+const PAUSE_AFTER_MOTION = 500;
 
 export class QueueAnimationManager
 {
@@ -38,26 +45,63 @@ export class QueueAnimationManager
 			default: (new CounterState(this.#animationHelper)),
 		};
 
-		const processStatusAnimation = async (newStateOfStatuses) => {
-			for (const [statusId: string, state: State] of newStateOfStatuses)
+		let hasMoved = false;
+
+		for (const [statusId: string, state: State] of animationInfo.newStateOfStatuses)
+		{
+			const animationState: QueueState = (
+				animationStates[state.total]
+				|| animationStates.default
+			);
+			const node = animationInfo.linkToNodes.get(statusId);
+			const users = animationInfo.linkToQueueData.get(statusId) ?? [];
+
+			if (Type.isElementNode(node))
 			{
-				const animationState: QueueState = (
-					animationStates[state.total]
-					|| animationStates.default
-				);
-				const node = animationInfo.linkToNodes.get(statusId);
-				const users = animationInfo.linkToQueueData.get(statusId);
-
 				// eslint-disable-next-line no-await-in-loop
-				await animationState.animate(node, users, state, statusId).then(() => {
-					this.#animationHelper.changeNodeAttributes(statusId, node, state, state.total === 0);
-				});
+				const motionEnd = await this.#animateStatus(animationState, statusId, node, users, state);
+				hasMoved = hasMoved || motionEnd === MotionEnd.end;
 			}
-		};
+		}
 
-		await processStatusAnimation(animationInfo.newStateOfStatuses);
+		if (hasMoved)
+		{
+			await new Promise((resolve) => {
+				setTimeout(resolve, PAUSE_AFTER_MOTION);
+			});
+		}
+	}
 
-		// eslint-disable-next-line no-promise-executor-return
-		return new Promise((resolve) => setTimeout(resolve, 500));
+	// The motion is chosen when each status starts: reduced motion or nothing to move draws the final state at once.
+	async #animateStatus(
+		animationState: QueueState,
+		statusId: string,
+		node: HTMLElement,
+		users: Array<User>,
+		state: State,
+	): Promise<string>
+	{
+		if (!this.#animationHelper.canMoveMembers(node))
+		{
+			this.#animationHelper.applyFinalState(statusId, node, users, state);
+
+			return MotionEnd.skipped;
+		}
+
+		const motion = new Promise((resolve) => {
+			resolve(animationState.animate(node, users, state, statusId));
+		});
+		const motionEnd = await QueueAnimationHelper.settleMotion(node, motion, STATUS_MOTION_LIMIT);
+
+		if (motionEnd === MotionEnd.end)
+		{
+			this.#animationHelper.changeNodeAttributes(statusId, node, state, state.total === 0);
+		}
+		else if (motionEnd !== MotionEnd.detached)
+		{
+			this.#animationHelper.applyFinalState(statusId, node, users, state);
+		}
+
+		return motionEnd;
 	}
 }

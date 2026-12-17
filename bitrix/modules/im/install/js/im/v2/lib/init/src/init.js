@@ -137,6 +137,8 @@ export class InitManager
 		const { copilot } = Core.getApplicationData();
 		void Core.getStore().dispatch('copilot/setName', copilot.botName);
 		void Core.getStore().dispatch('copilot/setAgentName', copilot.agentName);
+		void Core.getStore().dispatch('copilot/setDisplayAgentName', copilot.displayAgentName);
+		void Core.getStore().dispatch('copilot/setAgentModelName', copilot.modelName);
 		void Core.getStore().dispatch('copilot/setSuggests', copilot.suggests ?? []);
 		void Core.getStore().dispatch('copilot/setGreetings', copilot.greetings ?? []);
 		void Core.getStore().dispatch('copilot/setGreetingWeekHolidays', copilot.greetingWeekHolidays ?? []);

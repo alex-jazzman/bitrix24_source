@@ -96,10 +96,13 @@ export function mapPreviewToModel(dto: QuotaPreviewResponseDto): AssignmentPrevi
 	};
 }
 
-export function mapBatchOutcomeToModel(dto: QuotaAssignBatchResponseDto): BatchOutcome
+export type BatchAssignmentResult = BatchOutcome & { changedCount: number };
+
+export function mapBatchOutcomeToModel(dto: QuotaAssignBatchResponseDto): BatchAssignmentResult
 {
 	return {
 		assigned: [...dto.assigned],
+		changedCount: dto.changedCount ?? 0,
 		failed: dto.failed.map((failure: QuotaAssignFailureDto): BatchFailure => ({
 			userId: failure.userId,
 			name: failure.name,

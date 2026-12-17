@@ -2,7 +2,7 @@ import { defineStore } from 'ui.vue3.pinia';
 
 import { FILE_TYPE_ALIASES } from '../../const/picker';
 import { type FileTypeFilterValue } from '../../const/types';
-import { type CloudItem, type CloudService } from '../../infrastructure/service/cloud/cloud';
+import { type CloudCatalogue, type CloudItem, type CloudService } from '../../infrastructure/service/cloud/cloud';
 import { resolveIconType } from '../../lib/icon-type/icon-type';
 import { type PickerItem } from '../item/types';
 import { type PickerCloudSelectionItem } from '../session/types';
@@ -27,6 +27,8 @@ type CloudKey = {
 
 type CloudState = {
 	services: CloudService[],
+	connectServices: CloudService[],
+	knownServices: CloudService[],
 	servicesLoaded: boolean,
 	active: CloudActive | null,
 	status: CloudStatus,
@@ -43,6 +45,8 @@ function initialState(): CloudState
 {
 	return {
 		services: [],
+		connectServices: [],
+		knownServices: [],
 		servicesLoaded: false,
 		active: null,
 		status: 'idle',
@@ -120,11 +124,27 @@ export function isCloudSelectionId(selectionId: number): boolean
 export const useCloudStore = defineStore('diskPickerCloud', {
 	state: (): CloudState => initialState(),
 	getters: {
+		// A drive can be opened before it is connected, so its name may live in any of the lists.
+		serviceTitle(): (serviceId: string) => string
+		{
+			return (serviceId: string): string => {
+				const service = [...this.services, ...this.connectServices, ...this.knownServices]
+					.find((candidate) => candidate.serviceId === serviceId);
+
+				return service?.title ?? '';
+			};
+		},
 		activeService(): CloudService | null
 		{
 			const serviceId = this.active?.serviceId ?? null;
+			if (serviceId === null)
+			{
+				return null;
+			}
 
-			return this.services.find((service) => service.serviceId === serviceId) ?? null;
+			const title = this.serviceTitle(serviceId);
+
+			return title === '' ? null : { serviceId, title };
 		},
 		// Describes a file of the shown level of the active drive for the side panel. A pure
 		// read: an id that is not registered yet is not given one.
@@ -186,9 +206,7 @@ export const useCloudStore = defineStore('diskPickerCloud', {
 				this.files[selectionId] = toSelectionItem(owner, item);
 			}
 
-			const sourceTitle = this.services.find((service) => service.serviceId === owner)?.title ?? '';
-
-			return mapPickerItem(item, selectionId, sourceTitle);
+			return mapPickerItem(item, selectionId, this.serviceTitle(owner));
 		},
 		rememberSelected(selectionId: number, item: CloudItem): void
 		{
@@ -207,6 +225,13 @@ export const useCloudStore = defineStore('diskPickerCloud', {
 		setServices(services: CloudService[]): void
 		{
 			this.services = [...services];
+			this.servicesLoaded = true;
+		},
+		setCatalogue(catalogue: CloudCatalogue): void
+		{
+			this.services = [...catalogue.sources];
+			this.connectServices = [...catalogue.connectable];
+			this.knownServices = [...catalogue.allServices];
 			this.servicesLoaded = true;
 		},
 		setActive(active: CloudActive | null): void

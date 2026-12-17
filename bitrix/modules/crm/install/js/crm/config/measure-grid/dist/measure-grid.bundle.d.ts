@@ -3,6 +3,7 @@ type MeasureGridOptions = Readonly<{
 	gridId: string;
 	componentName: string;
 	editUrlTemplate: string;
+	routingMode: 'page' | 'legacy';
 	isSlider: boolean;
 }>;
 

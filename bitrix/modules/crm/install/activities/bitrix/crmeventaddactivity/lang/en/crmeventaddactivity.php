@@ -4,4 +4,5 @@ $MESS["BPEAA_EVENT_TYPE"] = "Event type";
 $MESS["BPEAA_EVENT_USER"] = "Created by";
 $MESS["BPEAA_EMPTY_MESSAGE"] = "The 'Message text' parameter is missing.";
 $MESS["BPEAA_EMPTY_TYPE"] = "The 'Event type' parameter is missing.";
+$MESS["BPEAA_INVALID_DOCUMENT_ID"] = "The event was not saved to history: CRM item for the node not found";
 ?>

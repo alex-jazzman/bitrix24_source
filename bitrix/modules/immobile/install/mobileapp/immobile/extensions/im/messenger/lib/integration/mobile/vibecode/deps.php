@@ -8,6 +8,7 @@ return [
 		'im:messenger/loc',
 		'im:messenger/lib/logger',
 		'require-lazy',
+		'vibecode/app-opener/source',
 		'toast/error',
 		'rest/run-action-executor',
 	],

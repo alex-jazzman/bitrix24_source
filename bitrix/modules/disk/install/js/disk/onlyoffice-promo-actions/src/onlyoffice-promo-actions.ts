@@ -5,10 +5,8 @@ import { InfoHelper } from 'ui.info-helper';
 
 import { DocumentEditSessionLimit } from 'disk.onlyoffice-session-restrictions';
 import { PopupLimits } from 'disk.popup-limits';
-import { Factory } from 'disk.promo-boost';
 
 import { IncreaseLimitRequest } from './increase-limit-request';
-import { ChatWithManager } from './chat-with-manager';
 
 interface PromoAction {
 	type: 'slider' | 'sliderWithPopup' | 'form' | 'formWithPopup' | 'boost' | 'link';
@@ -81,9 +79,6 @@ export class OnlyOfficePromoActions
 			case 'formWithPopup':
 				this.#showPopupWithForm(target);
 				break;
-			case 'boost':
-				this.#showBoostPromo(target, needOverlay);
-				break;
 			case 'link':
 				this.#showPopupWithLink(target);
 				break;
@@ -105,7 +100,7 @@ export class OnlyOfficePromoActions
 
 	#isActionDefined(): boolean
 	{
-		return this.action !== null;
+		return this.action !== null && this.action.type !== 'boost';
 	}
 
 	#showPopupWithSlider(target: HTMLElement): void
@@ -127,11 +122,6 @@ export class OnlyOfficePromoActions
 
 	#getPopupLimitsWithSlider(): PopupLimits
 	{
-		const chatWithManager = new ChatWithManager(
-			this.isCreate,
-			this.action?.params?.increaseLimitRequest || null,
-		);
-
 		const popup = new PopupLimits({
 			isCloud: this.isCloud,
 			popupId: String(Math.random()),
@@ -152,10 +142,6 @@ export class OnlyOfficePromoActions
 
 				return {};
 			},
-			...(chatWithManager.canOpen()
-				? { increaseLimitRequestButtonCallback: chatWithManager.getOpenHandler() }
-				: {}
-			),
 		});
 
 		return popup;
@@ -229,25 +215,6 @@ export class OnlyOfficePromoActions
 			event: 'limit_popup_show',
 			...this.analytics,
 		});
-	}
-
-	#showBoostPromo(target: HTMLElement, needOverlay: boolean): void
-	{
-		if (target)
-		{
-			const widget = Factory.getSessionBoostWidget().bindTo(target);
-
-			if (needOverlay)
-			{
-				widget.setOverlay();
-			}
-
-			widget.show();
-		}
-		else
-		{
-			console.error('OnlyofficePromoActions: target is not defined for boost promo action');
-		}
 	}
 
 	#showPopupWithLink(target: HTMLElement): void

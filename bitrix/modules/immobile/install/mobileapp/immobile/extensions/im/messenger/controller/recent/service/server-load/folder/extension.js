@@ -20,6 +20,9 @@ jn.define('im/messenger/controller/recent/service/server-load/folder', (require,
 	const ChatServerLoadService = require('im/messenger/controller/recent/service/server-load/chat');
 	const { PaginationState } = require('im/messenger/controller/recent/service/pagination/lib/state');
 	const { ServerLoadUtils } = require('im/messenger/controller/recent/service/server-load/lib/utils');
+	const {
+		getTitleRevision, bindPageTitleRevision, getPageTitleRevision, preserveTitlesChangedAfterRequest,
+	} = require('im/messenger/model/dialogues/copilot/title-state');
 	const { createFolderPinPredicate } = require('im/messenger/controller/recent/service/lib/folder-pin');
 
 	/**
@@ -181,7 +184,9 @@ jn.define('im/messenger/controller/recent/service/server-load/folder', (require,
 					this.#bindCopilotRequestContext(recentData, copilotRequestContext);
 
 					await this.#seedFolderPins(recentData, requestedMode);
-					await this.processResult(recentData, true, requestedMode);
+					await this.processResult(
+						recentData, true, requestedMode, this.getInitRequestContext(initResult)?.titleRevision,
+					);
 					this.#setPaginationStateOfMode(recentData, requestedMode);
 
 					// a filtered page is a slice of the folder and confirms nothing about the folder
@@ -574,8 +579,12 @@ jn.define('im/messenger/controller/recent/service/server-load/folder', (require,
 				return null;
 			}
 
+			const titleRevision = getTitleRevision();
+			const copilotEngineSnapshot = this.#createCopilotEngineSnapshot();
 			const response = await FolderService.getRecentTail(options);
 			const recentData = ServerLoadUtils.normalizeV2Response(response);
+			bindPageTitleRevision(recentData, titleRevision);
+			this.#bindCopilotEngineSnapshot(recentData, copilotEngineSnapshot);
 
 			this.logger.log('loadPage result:', recentData);
 
@@ -1261,7 +1270,7 @@ jn.define('im/messenger/controller/recent/service/server-load/folder', (require,
 		 *
 		 * @override
 		 * @param {object} recentData
-		 * @return {{users: Array, dialogues: Array, dialoguesWithoutChat: Array, recent: Array, copilot: object}}
+		 * @return {{users: Array, dialogues: Array, dialoguesWithoutChat: Array, recent: Array, copilot: Array}}
 		 */
 		prepareDataForModels(recentData)
 		{
@@ -1332,7 +1341,7 @@ jn.define('im/messenger/controller/recent/service/server-load/folder', (require,
 				dialogues,
 				dialoguesWithoutChat: ServerLoadUtils.buildDialoguesWithoutChat(sourceItems, users),
 				recent,
-				copilot: recentData.copilot ?? { chats: [], users: [], collection: [] },
+				copilot,
 			};
 		}
 
@@ -1348,7 +1357,7 @@ jn.define('im/messenger/controller/recent/service/server-load/folder', (require,
 		 * @return {Promise<void>}
 		 * @override
 		 */
-		async processResult(recentData, firstPage = false, requestedMode = null)
+		async processResult(recentData, firstPage = false, requestedMode = null, titleRevision = undefined)
 		{
 			if (!recentData || !Type.isArray(recentData.items))
 			{
@@ -1358,7 +1367,9 @@ jn.define('im/messenger/controller/recent/service/server-load/folder', (require,
 			}
 
 			const modelData = this.prepareDataForModels(recentData);
-
+			const changedTitles = preserveTitlesChangedAfterRequest(
+				modelData, this.store, titleRevision ?? getPageTitleRevision(recentData),
+			);
 			try
 			{
 				await Promise.all([
@@ -1371,6 +1382,7 @@ jn.define('im/messenger/controller/recent/service/server-load/folder', (require,
 				await this.#saveRecentToModel(this.#withoutGeneralPinFlag(modelData.recent), firstPage);
 
 				this.showLoaderByRestResult(recentData);
+				ServerLoadUtils.refreshStaleCopilotTitles(this.store, changedTitles);
 			}
 			catch (error)
 			{

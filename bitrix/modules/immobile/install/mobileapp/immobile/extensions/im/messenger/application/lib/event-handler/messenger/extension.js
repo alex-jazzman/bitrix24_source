@@ -2,10 +2,14 @@
  * @module im/messenger/application/lib/event-handler/messenger
  */
 jn.define('im/messenger/application/lib/event-handler/messenger', (require, exports, module) => {
-	const { EventType } = require('im/messenger/const');
+	const { Type } = require('type');
+	const { DialogType, EventType } = require('im/messenger/const');
+	const { Feature } = require('im/messenger/lib/feature');
 	const { getLoggerWithContext } = require('im/messenger/lib/logger');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { Dialog } = require('im/messenger/controller/dialog/chat');
+	const { DialogManager } = require('im/messenger/application/lib/dialog-manager');
+	const { OpenlineDialogResolver } = require('im/messenger/provider/services/openline');
 	const { VoteResult } = require('im/messenger/controller/vote/result');
 	const { clearDatabaseHandler } = require('im/messenger/lib/clear-database-handler');
 	const { ComponentRequestHandler } = require('im/messenger/application/lib/component-request-handler');
@@ -20,6 +24,7 @@ jn.define('im/messenger/application/lib/event-handler/messenger', (require, expo
 		{
 			this.logger = getLoggerWithContext('messenger--messenger-event-handler', this);
 			this.componentRequestHandler = new ComponentRequestHandler();
+			this.openlineDialogResolver = new OpenlineDialogResolver();
 
 			this.#bindMethods();
 		}
@@ -90,29 +95,124 @@ jn.define('im/messenger/application/lib/event-handler/messenger', (require, expo
 		{
 			this.logger.log('openLineHandler:', options);
 
+			if (Feature.isOpenlinesNativeDialogAvailable && Type.isStringFilled(options.dialogId))
+			{
+				void this.#dialogManager.openDialog({
+					...options,
+					dialogTitleParams: { ...options.dialogTitleParams, chatType: DialogType.lines },
+				});
+
+				return;
+			}
+
+			if (Feature.isOpenlinesNativeDialogAvailable && this.#hasOpenlineTarget(options))
+			{
+				void this.openLineByUnknownDialogId(options);
+
+				return;
+			}
+
 			this.dialog = new Dialog();
 			this.dialog.openLine(options);
 		}
 
 		/**
 		 * @param {DialogOpenOptions} options
-		 * @return {Promise<boolean>}
+		 * @return {Promise<void>}
 		 */
-		getOpenLineParamsHandler(options = {})
+		async openLineByUnknownDialogId(options)
+		{
+			let dialogId = null;
+			try
+			{
+				dialogId = await this.openlineDialogResolver.resolve(options);
+			}
+			catch (error)
+			{
+				this.logger.error('openLineByUnknownDialogId: resolve error', error);
+
+				if (Type.isStringFilled(options.fallbackUrl))
+				{
+					this.openFallbackUrl(options.fallbackUrl);
+
+					return;
+				}
+
+				DialogManager.showToastByOpenDialogError([{ code: error?.code }]);
+
+				return;
+			}
+
+			void this.#dialogManager.openDialog({
+				...options,
+				dialogId,
+				dialogTitleParams: { ...options.dialogTitleParams, chatType: DialogType.lines },
+			});
+		}
+
+		/**
+		 * @param {string} url
+		 */
+		openFallbackUrl(url)
+		{
+			Application.openUrl(url);
+		}
+
+		/**
+		 * @param {OpenLineParamsRequest} options
+		 * @return {Promise<void>}
+		 */
+		async getOpenLineParamsHandler(options = {})
 		{
 			this.logger.log('getOpenLineParamsHandler:', options);
 
 			const requestId = options.userCode ?? options.sessionId;
-			const openLineParamsResponseEvent = `${EventType.messenger.openLineParams}::${requestId}`;
 
-			Dialog.getOpenLineParams(options)
-				.then((params) => {
-					BX.postComponentEvent(openLineParamsResponseEvent, [params]);
-				})
-				.catch((error) => {
-					this.logger.error(error);
-				})
-			;
+			if (Feature.isOpenlinesNativeDialogAvailable && options.nativeDialogSupported === true)
+			{
+				try
+				{
+					const dialogId = await this.openlineDialogResolver.resolve(options);
+					this.respondOpenLineParams(requestId, { nativeDialog: { dialogId } });
+				}
+				catch (error)
+				{
+					this.respondOpenLineParams(requestId, { error: { code: error?.code, text: error?.text } });
+				}
+
+				return;
+			}
+
+			try
+			{
+				const params = await Dialog.getOpenLineParams(options);
+				this.respondOpenLineParams(requestId, params);
+			}
+			catch (error)
+			{
+				this.logger.error('getOpenLineParamsHandler: WebView params error', error);
+
+				// An empty dialog id makes the old opener reject instead of waiting forever.
+				this.respondOpenLineParams(requestId, { data: { DIALOG_ID: 0 } });
+			}
+		}
+
+		/**
+		 * @param {string|number} requestId
+		 * @param {OpenLineParamsResponse} payload
+		 */
+		respondOpenLineParams(requestId, payload)
+		{
+			BX.postComponentEvent(`${EventType.messenger.openLineParams}::${requestId}`, [payload]);
+		}
+
+		/**
+		 * @param {DialogOpenOptions} options
+		 * @return {boolean}
+		 */
+		#hasOpenlineTarget(options)
+		{
+			return Type.isStringFilled(options.userCode) || Type.isNumber(options.sessionId);
 		}
 
 		/**

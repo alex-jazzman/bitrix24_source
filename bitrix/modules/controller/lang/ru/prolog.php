@@ -1,3 +1,2 @@
-<?
-$MESS["CTRLR_MODULE_ICON_ALT"]="Контроллер сайтов";
-?>
+<?php
+$MESS['CTRLR_MODULE_ICON_ALT'] = "Контроллер сайтов";

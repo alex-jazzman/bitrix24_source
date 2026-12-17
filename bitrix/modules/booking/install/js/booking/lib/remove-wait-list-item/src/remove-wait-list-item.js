@@ -2,8 +2,8 @@ import { Loc } from 'main.core';
 import 'ui.notification';
 
 import { Model } from 'booking.const';
-import { Core } from 'booking.core';
-import { waitListService } from 'booking.provider.service.wait-list-service';
+import { bookingStore } from 'booking.lib.store';
+import { waitListFeature } from 'booking.feature.wait-list';
 
 const secondsToDelete = 5;
 
@@ -57,7 +57,7 @@ export class RemoveWaitListItem
 			}
 		}, 1000);
 
-		void Core.getStore().dispatch(`${Model.Interface}/addDeletingWaitListItemId`, this.#waitListItemId);
+		void bookingStore.get().dispatch(`${Model.Interface}/addDeletingWaitListItemId`, this.#waitListItemId);
 	}
 
 	#getBalloonTitle(): string
@@ -71,7 +71,7 @@ export class RemoveWaitListItem
 		this.#cancelingTheDeletion = true;
 		this.#balloon.close();
 
-		void Core.getStore().dispatch(`${Model.Interface}/removeDeletingWaitListItemId`, this.#waitListItemId);
+		void bookingStore.get().dispatch(`${Model.Interface}/removeDeletingWaitListItemId`, this.#waitListItemId);
 	};
 
 	#onBalloonClose = (): void => {
@@ -84,6 +84,6 @@ export class RemoveWaitListItem
 			return;
 		}
 
-		void waitListService.delete(this.#waitListItemId);
+		void waitListFeature.delete(this.#waitListItemId);
 	};
 }

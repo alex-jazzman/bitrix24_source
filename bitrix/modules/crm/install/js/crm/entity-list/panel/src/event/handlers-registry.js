@@ -15,6 +15,7 @@ import { AddItemsToCallList } from './handlers/call-list/add-items-to-call-list'
 import { CreateAndStartCallList } from './handlers/call-list/create-and-start-call-list';
 import { CreateCallList } from './handlers/call-list/create-call-list';
 import { LoadEnumsAndEditSelected } from './handlers/load-enums-and-edit-selected';
+import { OpenDuplicateSearch } from './handlers/open-duplicate-search';
 import { OpenTaskCreationForm } from './handlers/open-task-creation-form';
 import { RenderUserTagSelector } from './handlers/render-user-tag-selector';
 import { RenderUserTagMultipleSelector } from './handlers/render-user-tag-multiple-selector';
@@ -52,4 +53,5 @@ Router.registerHandler(AddItemsToSegment);
 Router.registerHandler(RenderUserTagSelector);
 Router.registerHandler(RenderUserTagMultipleSelector);
 Router.registerHandler(OpenTaskCreationForm);
+Router.registerHandler(OpenDuplicateSearch);
 Router.registerHandler(LoadEnumsAndEditSelected);

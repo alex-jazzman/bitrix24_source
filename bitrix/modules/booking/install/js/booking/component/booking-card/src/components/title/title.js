@@ -4,7 +4,7 @@ import './title.css';
 export const Title = {
 	name: 'BookingCardTitle',
 	inject: {
-		/** @type{ AbstractCardDataService } */
+		/** @type{ AbstractCardData } */
 		cardDataService: {},
 	},
 	computed: {

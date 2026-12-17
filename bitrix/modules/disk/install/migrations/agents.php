@@ -41,6 +41,7 @@ $agent
 	// The snapshot of the metrics of the contour: lags, ages of live cursors and the fold of tombstones.
 	->add('Bitrix\\Disk\\Infrastructure\\Agent\\Sync\\MetricsSnapshotAgent::run();', 600, false)
 	->add([\Bitrix\Disk\Infrastructure\Agent\InterruptedOnlyOfficeSessionAgent::class, 'run'], 300, false)
+	->add('Bitrix\\Disk\\Infrastructure\\Agent\\Thumbnail\\ThumbnailDispatchAgent::run();', 60, false)
 	->add('Bitrix\\Disk\\Infrastructure\\Agent\\FavoriteReconcileAgent::run();', 86400, false)
 ;
 

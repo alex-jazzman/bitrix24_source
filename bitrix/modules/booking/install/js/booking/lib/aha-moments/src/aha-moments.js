@@ -7,8 +7,9 @@ import { AutoLauncher } from 'ui.auto-launch';
 import { BannerDispatcher } from 'ui.banner-dispatcher';
 
 import { Core } from 'booking.core';
+import { bookingStore } from 'booking.lib.store';
 import { AhaMoment, Model, Option } from 'booking.const';
-import { optionService } from 'booking.provider.service.option-service';
+import { optionFeature } from 'booking.feature.option';
 
 type Params = {
 	id: string,
@@ -162,7 +163,7 @@ class AhaMoments
 
 		this.setPopupShown(ahaMoment);
 
-		void optionService.setBool(optionName, true);
+		void optionFeature.setBool(optionName, true);
 	}
 
 	setPopupShown(ahaMoment: $Values<typeof AhaMoment>): void
@@ -177,7 +178,7 @@ class AhaMoments
 
 	#shouldShowBanner(ahaMoment: $Values<typeof AhaMoment>): boolean
 	{
-		const canTurnOnDemo = Core.getStore().getters[`${Model.Interface}/canTurnOnDemo`];
+		const canTurnOnDemo = bookingStore.get().getters[`${Model.Interface}/canTurnOnDemo`];
 
 		return canTurnOnDemo || this.#wasNotShown(ahaMoment);
 	}
@@ -185,8 +186,8 @@ class AhaMoments
 	#shouldShowAddResource(): boolean
 	{
 		const wasNotShown = this.#wasNotShown(AhaMoment.AddResource);
-		const isLoaded = Core.getStore().getters[`${Model.Interface}/isLoaded`];
-		const resourcesIds = Core.getStore().getters[`${Model.Interface}/resourcesIds`];
+		const isLoaded = bookingStore.get().getters[`${Model.Interface}/isLoaded`];
+		const resourcesIds = bookingStore.get().getters[`${Model.Interface}/resourcesIds`];
 
 		return wasNotShown && isLoaded && resourcesIds.length === 0;
 	}
@@ -202,8 +203,8 @@ class AhaMoments
 	#shouldShowResourceIntersection(): boolean
 	{
 		const wasNotShown = this.#wasNotShown(AhaMoment.ResourceIntersection);
-		const isLoaded = Core.getStore().getters[`${Model.Interface}/isLoaded`];
-		const resourcesIds = Core.getStore().getters[`${Model.Interface}/resourcesIds`];
+		const isLoaded = bookingStore.get().getters[`${Model.Interface}/isLoaded`];
+		const resourcesIds = bookingStore.get().getters[`${Model.Interface}/resourcesIds`];
 
 		return wasNotShown && isLoaded && resourcesIds.length >= 2 && !PopupManager.isAnyPopupShown();
 	}
@@ -247,7 +248,7 @@ class AhaMoments
 	#shouldShowWeekView(): boolean
 	{
 		const wasNotShown = this.#wasNotShown(AhaMoment.WeekView);
-		const isLoaded = Core.getStore().getters[`${Model.Interface}/isLoaded`];
+		const isLoaded = bookingStore.get().getters[`${Model.Interface}/isLoaded`];
 
 		return wasNotShown && isLoaded && !PopupManager.isAnyPopupShown();
 	}

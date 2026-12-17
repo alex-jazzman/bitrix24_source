@@ -37,11 +37,11 @@ li.bx-crm-section-container.bx-crm-close{
 }
 li.bx-crm-section-container>.bx-crm-section-container:hover{
 	border-radius:2px;
-	background:#e6e9eb;
+	background:var(--ui-color-raw-bg-eee, #e6e9eb);
 }
 li.bx-crm-section-container.selected>.bx-crm-section-container {
 	border-radius:2px;
-	background:#d9dee1 !important;
+	background:var(--ui-color-raw-bg-dde, #d9dee1) !important;
 }
 
 .bx-crm-wf-arrow{
@@ -62,7 +62,7 @@ li.bx-crm-section-container.selected>.bx-crm-section-container {
 }
 .bx-crm-wf-arrow span:hover{
 	cursor:pointer;
-	background-color:#c9d1d5;
+	background-color:var(--ui-color-raw-bg-cdd, #c9d1d5);
 }
 
 .bx-crm-wf-section-empty span {
@@ -98,7 +98,7 @@ li.bx-crm-section-container.bx-crm-open>div .bx-crm-wf-arrow span{
 	font-size:13px;
 	cursor:pointer;
 	text-align:left;
-	color:#535b69;
+	color:var(--ui-color-raw-text-556, #535b69);
 	/*width: 100%;*/
 }
 .bx-crm-wf-section-name span{

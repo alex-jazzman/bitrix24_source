@@ -29,7 +29,7 @@
 	flex: 1;
 	margin: 0 9px;
 	padding: 16px 23px;
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 	font-size: 14px;
 }
 
@@ -38,7 +38,7 @@
 	overflow: hidden;
 	margin: 0 0 23px 0;
 	padding: 4px 0 20px 0;
-	border-bottom: 1px solid #f0f0f2;
+	border-bottom: 1px solid var(--ui-color-raw-border-fff, #f0f0f2);
 }
 
 .crm-start-title {
@@ -47,7 +47,7 @@
 	margin: 0;
 	padding: 0;
 	font-size: 18px;
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 }
 
 .crm-start-title-icons {

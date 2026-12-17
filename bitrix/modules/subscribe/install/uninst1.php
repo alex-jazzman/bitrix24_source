@@ -1,5 +1,5 @@
 <?php
-/* @var CMain APPLICATION */
+/** @var CMain $APPLICATION */
 ?>
 <form action="<?php echo $APPLICATION->GetCurPage()?>">
 <?=bitrix_sessid_post()?>

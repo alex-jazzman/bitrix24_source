@@ -1,3 +1,5 @@
+import { Event } from 'main.core';
+
 import type { TextEditor } from 'ui.text-editor';
 import { Outline } from 'ui.icon-set.api.vue';
 import 'ui.icon-set.outline';
@@ -111,6 +113,11 @@ export const MiniForm = {
 			this.handleTeleport(newValue);
 		},
 	},
+	created(): void
+	{
+		this.cancelInitialFocus = null;
+		this.teleportTimeout = null;
+	},
 	mounted(): void
 	{
 		if (!this.isEdit && this.title.length > 0)
@@ -120,6 +127,11 @@ export const MiniForm = {
 
 		this.showTasksAiPromo();
 	},
+	beforeUnmount(): void
+	{
+		this.cancelInitialFocus?.();
+		clearTimeout(this.teleportTimeout);
+	},
 	methods: {
 		handleExpand(): void
 		{
@@ -127,9 +139,13 @@ export const MiniForm = {
 		},
 		handleTeleport(isSheetShown: boolean): void
 		{
+			this.cancelInitialFocus?.();
+			clearTimeout(this.teleportTimeout);
+
 			if (isSheetShown === true)
 			{
-				setTimeout(() => {
+				this.teleportTimeout = setTimeout(() => {
+					this.teleportTimeout = null;
 					this.isNeedTeleport = true;
 					this.editor.setVisualOptions({ blockSpaceInline: 'var(--ui-space-stack-xl)' });
 				}, 100);
@@ -145,9 +161,52 @@ export const MiniForm = {
 		},
 		handleEditorFocus(timeout: number): void
 		{
-			setTimeout(() => {
-				this.editor.focus(null, { defaultSelection: 'rootEnd' });
+			this.cancelInitialFocus?.();
+
+			const editor = this.editor;
+			const owner = this.$refs.descriptionTextArea.$el;
+			const initialActiveElement = document.activeElement;
+			const ownsFocus = (target: HTMLElement): boolean => {
+				const root = editor.getRootElement();
+
+				return target === document.body || root?.contains(target) || target?.contains(owner);
+			};
+
+			const handleFocus = ({ target }: FocusEvent): void => {
+				if (!ownsFocus(target))
+				{
+					cancelInitialFocus();
+				}
+			};
+
+			const cancelInitialFocus = (): void => {
+				clearTimeout(focusTimeout);
+				Event.unbind(document, 'focusin', handleFocus, true);
+				Event.unbind(document, 'keydown', cancelInitialFocus, true);
+				Event.unbind(document, 'pointerdown', cancelInitialFocus, true);
+				this.cancelInitialFocus = null;
+			};
+			const focusTimeout = setTimeout(() => {
+				cancelInitialFocus();
+
+				const active = document.activeElement;
+				if (this.editor === editor && owner.isConnected && owner.contains(editor.getRootElement())
+					&& (active === initialActiveElement || ownsFocus(active)))
+				{
+					editor.focus(null, { defaultSelection: 'rootEnd' });
+				}
 			}, timeout);
+
+			this.cancelInitialFocus = cancelInitialFocus;
+			// The popup may focus its container before the editor is teleported into it.
+			this.$nextTick(() => {
+				if (this.cancelInitialFocus === cancelInitialFocus)
+				{
+					Event.bind(document, 'focusin', handleFocus, true);
+				}
+			});
+			Event.bind(document, 'keydown', cancelInitialFocus, true);
+			Event.bind(document, 'pointerdown', cancelInitialFocus, true);
 		},
 		showTasksAiPromo(): void
 		{

@@ -26,7 +26,6 @@ import {
 } from './pull-refresh-state.es6';
 
 const DRAFTS_SECTION = 'drafts';
-const FAVORITES_COUNTERS_REFRESH_DELAY = 300;
 const PULL_REFRESH_WINDOW = 5000;
 const LABEL_SCOPE_ALL_MAILBOXES = 0;
 const LABELS_SLIDER_URL = '/mail/labels';
@@ -73,7 +72,6 @@ export class List
 		this.scheduledPath = options.scheduledPath || '';
 		this.messageListPath = options.messageListPath || '';
 		this.favoritesSectionActive = options.favoritesSectionActive === true;
-		this.favoritesUnread = Number(options.favoritesUnread) || 0;
 		// the section is a part of the list improvements, and the server applies its marker only
 		// under them: with the improvements off the same marker in the address means nothing here
 		this.listImprovementsEnabled = Loc.getMessage('MAIL_LIST_IMPROVEMENTS_ENABLED') === 'Y';
@@ -154,12 +152,17 @@ export class List
 		Event.bind(window, 'pagehide', this.pageLeaveHandler);
 
 		const labelCore = (BX.Mail && BX.Mail.Label && BX.Mail.Label.Core) ? BX.Mail.Label.Core : null;
+		this.labelCore = labelCore;
 		this.labelCollection = labelCore ? new labelCore.LabelCollection(options.labels || []) : null;
 		this.labelsVersion = 0;
+		this.labelsRequestVersion = 0;
+		this.labelsGridRefresh = Promise.resolve();
+		this.labelToggleQueues = new Map();
+		this.labelToggleVersions = new Map();
 
 		this.addEventHandlers();
 		this.initDraftsSection();
-		this.initFavoritesSectionCounter();
+		this.initFavoritesSectionState();
 		if (!this.isDraftMode && !this.isScheduledMode)
 		{
 			setTimeout(() => this.initClientDraftList());
@@ -172,6 +175,22 @@ export class List
 		if (this.labelCollection)
 		{
 			this.subscribeLabelsSliderClose();
+			this.labelsAssignmentChangedHandler = (change) => {
+				if (change?.source === 'view')
+				{
+					this.refreshLabelRows();
+					this.refreshLabels();
+				}
+			};
+			this.getSidePanelEventTarget().addCustomEvent(
+				'Mail.Label:assignmentChanged',
+				this.labelsAssignmentChangedHandler,
+			);
+			this.labelsDefinitionChangedHandler = () => {
+				this.refreshLabels();
+				this.refreshLabelRows();
+			};
+			EventEmitter.subscribe('Mail.Label:definitionChanged', this.labelsDefinitionChangedHandler);
 		}
 
 		BX.Mail.Client.Message.List[options.id] = this;
@@ -711,6 +730,12 @@ export class List
 			return;
 		}
 
+		if (this.favoritesSectionActive)
+		{
+			// the scheduled address carries no section marker, so the section is left behind
+			this.switchFavoritesSection(false, { updateHistory: false, reload: false });
+		}
+
 		this.hideDrafts(false);
 		this.resetGridViewSelection(this.gridId);
 		this.resetGridViewSelection('mail-scheduled-message-list');
@@ -1007,9 +1032,10 @@ export class List
 	showFavoritesSection()
 	{
 		this.hideDrafts(false);
+		this.hideScheduledMessages(false);
 		this.switchFavoritesSection(true, {
 			// a repeated pick of the same section refreshes it instead of stacking history
-			updateHistory: !this.favoritesSectionActive,
+			updateHistory: !this.favoritesSectionActive || this.isDraftOrScheduledUrl(window.location.href),
 			reload: true,
 		});
 	}
@@ -1025,31 +1051,15 @@ export class List
 		this.switchFavoritesSection(false, { updateHistory: true, reload: false });
 	}
 
-	// The list owns the state "which section is active and what its number is": it carries the number
-	// the server sent into the counters structure, and the panel reads it from the update event.
-	initFavoritesSectionCounter()
+	// The list owns the state "which section is active", and the panel reads it from the update event.
+	initFavoritesSectionState()
 	{
 		if (this.isDraftMode || !this.listImprovementsEnabled)
 		{
 			return;
 		}
 
-		BX.Mail.Home.Counters.setSectionState(
-			FAVORITES_SECTION,
-			this.favoritesUnread,
-			this.favoritesSectionActive,
-		);
-	}
-
-	publishFavoritesUnread(count)
-	{
-		// an answer without the number leaves the panel as it is, while a zero of the server is a number
-		if (!this.listImprovementsEnabled || !Type.isNumber(count))
-		{
-			return;
-		}
-
-		BX.Mail.Home.Counters.setSectionCounter(FAVORITES_SECTION, count);
+		BX.Mail.Home.Counters.setActiveSection(this.favoritesSectionActive ? FAVORITES_SECTION : null);
 	}
 
 	setActiveFavoritesSection(active)
@@ -1093,9 +1103,15 @@ export class List
 		this.switchFavoritesSection(active, { updateHistory: false, reload: true });
 	}
 
+	// The drafts and the scheduled list have addresses of their own, while the section belongs to the message list.
+	isDraftOrScheduledUrl(url)
+	{
+		return this.isDraftUrl(url) || this.isScheduledUrl(url);
+	}
+
 	switchFavoritesSection(active, { updateHistory, reload })
 	{
-		const base = this.isDraftUrl(window.location.href) ? this.messageListPath : window.location.href;
+		const base = this.isDraftOrScheduledUrl(window.location.href) ? this.messageListPath : window.location.href;
 		const url = active ? withFavoritesSection(base) : withoutFavoritesSection(base);
 		const grid = BX.Main.gridManager.getById(this.gridId)?.instance ?? null;
 
@@ -1113,6 +1129,7 @@ export class List
 		}
 
 		this.favoritesSectionActive = active;
+		this.userInterfaceManager?.setFavoritesSectionActive(active);
 		// before the filter below: the update it sends has to carry the section state already
 		this.setActiveFavoritesSection(active);
 		if (grid)
@@ -1324,14 +1341,6 @@ export class List
 		{
 			this.resetGridSelection();
 		})
-
-		// the star of any grid changes what the favorites section holds, and the number of it
-		// always comes from the server - the screen just asks for it again. A series of stars
-		// asks once: the counters request is the heaviest one of the screen
-		EventEmitter.subscribe(
-			'BX.Mail.Favorites:onChange',
-			Runtime.debounce(() => this.refreshCountersWithoutWaiting(), FAVORITES_COUNTERS_REFRESH_DELAY),
-		);
 
 		EventEmitter.subscribe('BX.Mail.Home:updatingCounters', (event) => {
 			if(event['data']['name'] !== 'mailboxCounters')
@@ -2506,23 +2515,118 @@ export class List
 
 	onLabelAssignmentChanged(change)
 	{
-		if (!change || change.assigned)
+		if (!change)
 		{
 			return;
 		}
 
 		const filter = BX.Main.filterManager.getById(this.filterId);
-		if (!filter)
+		const activeLabelId = parseInt(filter?.getFilterFieldsValues()['LABEL_ID'], 10);
+		if (!change.assigned && activeLabelId > 0 && activeLabelId === change.labelId)
+		{
+			this.resetGridSelection();
+		}
+
+		this.refreshLabelRows();
+		const eventTarget = this.getSidePanelEventTarget();
+		eventTarget.onCustomEvent('Mail.Label:assignmentChanged', [{ ...change, source: 'list' }]);
+		this.refreshLabels();
+	}
+
+	refreshLabelRows()
+	{
+		this.labelsGridRefresh = this.labelsGridRefresh
+			.then(() => this.reloadLabelRows())
+			.catch(() => this.notify(Loc.getMessage('MAIL_MESSAGE_LIST_LABELS_LOAD_ERROR')));
+	}
+
+	reloadLabelRows()
+	{
+		return new Promise((resolve, reject) => {
+			const grid = this.getGridInstance();
+			if (!grid)
+			{
+				resolve();
+
+				return;
+			}
+
+			if (!Type.isFunction(grid.getData))
+			{
+				grid.reloadTable('POST', {}, resolve);
+
+				return;
+			}
+
+			const gridData = grid.getData();
+			const request = gridData.request;
+			const ownsRequest = Object.prototype.hasOwnProperty.call(gridData, 'request');
+			// The legacy reload omits its transport's error callback. Attach it only while that
+			// reload captures the request arguments; the asynchronous request keeps the callback.
+			gridData.request = function(...args) {
+				const errorCallback = args[5];
+				args[5] = function(...errorArgs) {
+					try
+					{
+						grid.tableUnfade();
+						grid.enableCheckAllCheckboxes();
+						if (Type.isFunction(errorCallback))
+						{
+							errorCallback.apply(this, errorArgs);
+						}
+					}
+					finally
+					{
+						reject(errorArgs[1] ?? errorArgs[0]);
+					}
+				};
+
+				return request.apply(this, args);
+			};
+
+			try
+			{
+				grid.reloadTable('POST', {}, resolve);
+			}
+			finally
+			{
+				if (ownsRequest)
+				{
+					gridData.request = request;
+				}
+				else
+				{
+					delete gridData.request;
+				}
+			}
+		});
+	}
+
+	refreshLabels()
+	{
+		const apiClient = this.getLabelApiClient();
+		if (!apiClient || !this.labelCollection)
 		{
 			return;
 		}
 
-		const activeLabelId = parseInt(filter.getFilterFieldsValues()['LABEL_ID'], 10);
-		if (activeLabelId > 0 && activeLabelId === change.labelId)
-		{
-			this.resetGridSelection();
-			BX.Mail.Home.Grid.reloadTable();
-		}
+		const requestVersion = ++this.labelsRequestVersion;
+		apiClient.list()
+			.then((labels) => {
+				if (requestVersion !== this.labelsRequestVersion)
+				{
+					return;
+				}
+
+				this.labelCollection.setAll(labels);
+				this.labelsVersion++;
+			})
+			.catch(() => {
+				if (requestVersion === this.labelsRequestVersion)
+				{
+					this.notify(Loc.getMessage('MAIL_MESSAGE_LIST_LABELS_LOAD_ERROR'));
+				}
+			});
 	}
 
 	getLabelApiClient()
@@ -2572,6 +2676,19 @@ export class List
 			));
 			this.labelsSliderCloseHandler = null;
 		}
+		if (this.labelsDefinitionChangedHandler)
+		{
+			EventEmitter.unsubscribe('Mail.Label:definitionChanged', this.labelsDefinitionChangedHandler);
+			this.labelsDefinitionChangedHandler = null;
+		}
+		if (this.labelsAssignmentChangedHandler)
+		{
+			this.getSidePanelEventTarget().removeCustomEvent(
+				'Mail.Label:assignmentChanged',
+				this.labelsAssignmentChangedHandler,
+			);
+			this.labelsAssignmentChangedHandler = null;
+		}
 
 		BX.removeCustomEvent(window, 'onPopupShow', this.panelPopupShowHandler);
 		this.panelPopupShowHandler = null;
@@ -2619,12 +2736,9 @@ export class List
 			return;
 		}
 
-		apiClient.list()
-			.then((labels) => {
-				this.labelCollection.setAll(labels);
-				this.labelsVersion++;
-			})
-			.catch(() => {});
+		BX.Mail.Label.AssignMenu?.invalidateSharedLabels();
+		this.refreshLabels();
+		this.refreshLabelRows();
 	}
 
 	prepareLabelsSubMenu(menuItem)
@@ -2759,6 +2873,7 @@ export class List
 					if (labelId !== null && !this.toggledLabelIds?.has(labelId))
 					{
 						this.setLabelItemChecked(item, assignedLabelIds.has(labelId));
+						item.enable();
 					}
 				});
 			})
@@ -2815,8 +2930,9 @@ export class List
 
 			items.push({
 				id: LABEL_ITEM_ID_PREFIX + labelId,
-				text: label.name,
+				html: this.buildLabelItemContent(label),
 				className: this.getLabelItemClassName(isAssigned),
+				disabled: true,
 				dataset: {
 					testid: 'mail-message-list-label-item-' + labelId,
 					preventCloseContextMenu: true,
@@ -2826,6 +2942,16 @@ export class List
 		}
 
 		return items;
+	}
+
+	buildLabelItemContent(label)
+	{
+		return Tag.render`
+			<span class="mail-msg-list-label-item__content">
+				${this.labelCore.renderColorIndicator(label.color)}
+				<span class="mail-msg-list-label-item__name">${Text.encode(label.name)}</span>
+			</span>
+		`;
 	}
 
 	getLabelItemClassName(isAssigned)
@@ -2854,17 +2980,36 @@ export class List
 		this.toggledLabelIds?.add(labelId);
 		this.setLabelItemChecked(item, willAssign);
 
-		const request = willAssign
+		const key = `${rowId}:${labelId}`;
+		const version = (this.labelToggleVersions.get(key) ?? 0) + 1;
+		this.labelToggleVersions.set(key, version);
+		const pending = this.labelToggleQueues.get(key) ?? Promise.resolve();
+		const request = pending.then(() => willAssign
 			? apiClient.assign([labelId], [rowId])
-			: apiClient.unassign([labelId], [rowId]);
+			: apiClient.unassign([labelId], [rowId]));
+		this.labelToggleQueues.set(key, request.catch(() => {}));
 
 		request
 			.then(() => {
-				this.onLabelAssignmentChanged({ labelId, assigned: willAssign });
+				if (this.labelToggleVersions.get(key) === version)
+				{
+					this.onLabelAssignmentChanged({ labelId, assigned: willAssign, messageIds: [rowId] });
+				}
 			})
 			.catch(() => {
-				this.setLabelItemChecked(item, wasAssigned);
+				if (this.labelToggleVersions.get(key) === version)
+				{
+					this.setLabelItemChecked(item, wasAssigned);
+				}
 				this.notify(Loc.getMessage('MAIL_MESSAGE_LIST_LABEL_TOGGLE_ERROR'));
+			})
+			.finally(() => {
+				if (this.labelToggleVersions.get(key) === version)
+				{
+					this.labelToggleQueues.delete(key);
+					this.labelToggleVersions.delete(key);
+					this.toggledLabelIds?.delete(labelId);
+				}
 			});
 	}
 
@@ -2964,11 +3109,11 @@ export class List
 
 			const unseenRowsIdsCount = this.filterRowsByClassName('mail-msg-list-cell-unseen', selectedIds).length;
 
-			if(this.getCurrentFolder() !== '')
+			if(this.getActionFolder() !== '')
 			{
 				BX.Mail.Home.Counters.updateCounters([
 					{
-						name: this.getCurrentFolder(),
+						name: this.getActionFolder(),
 						lower: true,
 						count: unseenRowsIdsCount,
 					},
@@ -3002,7 +3147,7 @@ export class List
 			return;
 		}
 
-		if (toFolderByPath === this.getCurrentFolder())
+		if (toFolderByPath === this.getActionFolder())
 		{
 			this.notify(Loc.getMessage('MESSAGES_ALREADY_EXIST_IN_FOLDER'));
 			return;
@@ -3040,7 +3185,7 @@ export class List
 
 		const unseenRowsIdsCount = this.filterRowsByClassName('mail-msg-list-cell-unseen', selectedIds).length;
 
-		if(this.getCurrentFolder() !== '')
+		if(this.getActionFolder() !== '')
 		{
 			BX.Mail.Home.Counters.updateCounters([
 				{
@@ -3049,7 +3194,7 @@ export class List
 					count: unseenRowsIdsCount,
 				},
 				{
-					name: this.getCurrentFolder(),
+					name: this.getActionFolder(),
 					lower: true,
 					count: unseenRowsIdsCount,
 				},
@@ -3082,6 +3227,12 @@ export class List
 
 	onReadClick(id)
 	{
+		// "all" reads the whole folder of the filter, and the section has none: its letters lie in many folders
+		if (id === 'all' && this.favoritesSectionActive)
+		{
+			return;
+		}
+
 		if (this.refuseMigrationAction(id))
 		{
 			return;
@@ -3129,12 +3280,12 @@ export class List
 
 		const handler = function() {
 			this.userInterfaceManager.onMessagesRead(resultIds, { action: actionName });
-			const currentFolder = this.getCurrentFolder();
+			const currentFolder = this.getActionFolder();
 
 			const oldMessagesCount = actionName !== 'markAsSeen'? this.isSelectedRowsHaveClass('mail-msg-list-cell-old') : 0;
 			let countMessages = resultIds.length - oldMessagesCount;
 
-			if(this.getCurrentFolder() !== '')
+			if(this.getActionFolder() !== '')
 			{
 				if (actionName === 'markAsSeen')
 				{
@@ -3280,7 +3431,7 @@ export class List
 
 		const unseenRowsIdsCount = this.filterRowsByClassName('mail-msg-list-cell-unseen', selectedIds).length;
 
-		if (this.getCurrentFolder() !== '')
+		if (this.getActionFolder() !== '')
 		{
 			if (actionName === 'markAsSpam')
 			{
@@ -3291,7 +3442,7 @@ export class List
 						count: unseenRowsIdsCount,
 					},
 					{
-						name: this.getCurrentFolder(),
+						name: this.getActionFolder(),
 						lower: true,
 						count: unseenRowsIdsCount,
 					},
@@ -3338,7 +3489,7 @@ export class List
 
 						BX.Mail.Home.Counters.updateCounters([
 							{
-								name: this.getCurrentFolder(),
+								name: this.getActionFolder(),
 								lower: true,
 								count: unseenRowsIdsCount,
 							},
@@ -4003,9 +4154,6 @@ export class List
 					}
 				}
 
-				// the section number comes with every update, so entering the section shows it at once
-				this.publishFavoritesUnread(result.favoritesUnread);
-
 				if (isAllMailMode)
 				{
 					BX.Mail.Home.Counters.setCounters([
@@ -4193,6 +4341,11 @@ export class List
 	getCurrentFolder()
 	{
 		return this.userInterfaceManager.getCurrentFolder();
+	}
+
+	getActionFolder()
+	{
+		return this.userInterfaceManager.getActionFolder();
 	}
 
 	getGridInstance()

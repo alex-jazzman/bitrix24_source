@@ -12,6 +12,31 @@ this.BX = this.BX || {};
 		}
 	}
 
+	function getPopupMessage(options) {
+		if (options.isBlocked === true) {
+			return {
+				titleCode: 'INTRANET_NOTIFY_PANEL_LICENSE_NOTIFICATION_TITLE_BLOCKED',
+				descriptionCode: 'INTRANET_NOTIFY_PANEL_LICENSE_NOTIFICATION_BLOCKED_DESCRIPTION_1',
+				withDate: false,
+				dateSource: null
+			};
+		}
+		if (options.isExpired) {
+			return {
+				titleCode: 'INTRANET_NOTIFY_PANEL_LICENSE_NOTIFICATION_TITLE_EXPIRED',
+				descriptionCode: 'INTRANET_NOTIFY_PANEL_LICENSE_NOTIFICATION_EXPIRED_DESCRIPTION_1',
+				withDate: true,
+				dateSource: 'blockDate'
+			};
+		}
+		return {
+			titleCode: 'INTRANET_NOTIFY_PANEL_LICENSE_NOTIFICATION_TITLE',
+			descriptionCode: 'INTRANET_NOTIFY_PANEL_LICENSE_NOTIFICATION_DESCRIPTION_1',
+			withDate: true,
+			dateSource: 'expireDate'
+		};
+	}
+
 	class NotifyPopup extends LicenseNotifier {
 		#cache = new main_core.Cache.MemoryCache();
 		constructor(options) {
@@ -63,32 +88,27 @@ this.BX = this.BX || {};
 		}
 		#getContent() {
 			return this.#cache.remember('popup-content', () => {
+				const message = getPopupMessage(this.getOptions());
+				const replacements = message.withDate ? {
+					'#DAY_MONTH#': this.#getDate(message.dateSource)
+				} : null;
 				return main_core.Tag.render`
 				<div class="bitrix24-notify-popup-inner">
 					<div class="bitrix24-notify-popup-title">
-						${this.getOptions().isExpired ? main_core.Loc.getMessage('INTRANET_NOTIFY_PANEL_LICENSE_NOTIFICATION_TITLE_EXPIRED', {
-				'#DAY_MONTH#': this.#getDate()
-			}) : main_core.Loc.getMessage('INTRANET_NOTIFY_PANEL_LICENSE_NOTIFICATION_TITLE', {
-				'#DAY_MONTH#': this.#getDate()
-			})}
+						${main_core.Loc.getMessage(message.titleCode, replacements)}
 					</div>
 					<div class="bitrix24-notify-popup-block">
-						${this.getOptions().isExpired ? main_core.Loc.getMessage('INTRANET_NOTIFY_PANEL_LICENSE_NOTIFICATION_EXPIRED_DESCRIPTION_1', {
-				'#DAY_MONTH#': this.#getDate()
-			}) : main_core.Loc.getMessage('INTRANET_NOTIFY_PANEL_LICENSE_NOTIFICATION_DESCRIPTION_1')}
+						${main_core.Loc.getMessage(message.descriptionCode, replacements)}
 					</div>
 					${this.getOptions().isPortalWithPartner ? this.#getDescriptionWithPartner() : null}
 				</div>
 			`;
 			});
 		}
-		#getDate() {
+		#getDate(dateSource) {
 			return this.#cache.remember('date', () => {
 				const format = main_date.DateTimeFormat.getFormat('DAY_MONTH_FORMAT');
-				if (this.getOptions().isExpired) {
-					return main_date.DateTimeFormat.format(format, Number(this.getOptions().blockDate));
-				}
-				return main_date.DateTimeFormat.format(format, Number(this.getOptions().expireDate));
+				return main_date.DateTimeFormat.format(format, Number(this.getOptions()[dateSource]));
 			});
 		}
 		#getDescriptionWithPartner() {

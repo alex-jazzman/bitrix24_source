@@ -64,4 +64,5 @@ export type ChartAnalysisConfig = {
 	state: ChartAnalysisState;
 	promoterCode: string | null;
 	bitrixGptName: string;
+	isAgentRenamed?: boolean;
 };

@@ -72,7 +72,7 @@ export const IntegrationsButton = {
 		<IntegrationsPopup
 			v-if="isPopupShown"
 			:bindElement="$refs.integrationsPopupOpener.$el"
-			@close="togglePopup"
+			@close="isPopupShown = false"
 		/>
 	`,
 };

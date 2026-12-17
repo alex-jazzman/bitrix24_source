@@ -75,6 +75,8 @@ export class DateValidationUserFieldManager extends BX.UI.EntityUserFieldManager
 		for (const name of names)
 		{
 			const field = this._activeFields[name];
+			// The BX.Main.UF registry is shared by field name with stage popups; point it back to this form.
+			this.registerActiveField(field);
 			metadata[name] = Object.freeze({ type: field.getFieldType(), multiple: field.isMultiple() });
 		}
 

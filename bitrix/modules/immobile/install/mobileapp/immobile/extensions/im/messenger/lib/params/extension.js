@@ -59,6 +59,7 @@ jn.define('im/messenger/lib/params', (require, exports, module) => {
 		isVideoNoteDownloadAvailable: false,
 		messageSearchAvailable: false,
 		isChatThreadsAvailable: false,
+		animatedStickersAvailable: false,
 		isFolderMuteAvailable: false,
 		isCheckInAvailable: false,
 		isFolderScopedPinsAvailable: false,
@@ -251,6 +252,14 @@ jn.define('im/messenger/lib/params', (require, exports, module) => {
 		isOpenlinesInMessengerAvailable()
 		{
 			return this.get('IS_OPENLINES_IN_MESSENGER_V2_AVAILABLE', false);
+		}
+
+		/**
+		 * @return {boolean}
+		 */
+		isOpenlinesNativeDialogAvailable()
+		{
+			return this.get('IS_OPENLINES_NATIVE_DIALOG_AVAILABLE', false) === true;
 		}
 
 		/**
@@ -463,6 +472,14 @@ jn.define('im/messenger/lib/params', (require, exports, module) => {
 		canUseAudioPanel()
 		{
 			return Boolean(this.get('CAN_USE_AUDIO_PANEL', false));
+		}
+
+		/**
+		 * @return {boolean}
+		 */
+		isAttachSurfaceAvailable()
+		{
+			return this.get('IS_ATTACH_SURFACE_AVAILABLE', false) === true;
 		}
 
 		/**

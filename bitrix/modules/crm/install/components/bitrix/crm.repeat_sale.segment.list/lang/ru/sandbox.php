@@ -1,0 +1,2 @@
+<?php
+$MESS['CRM_REPEAT_SALE_SEGMENT_LIST_SANDBOX_BUTTON'] = 'Песочница';

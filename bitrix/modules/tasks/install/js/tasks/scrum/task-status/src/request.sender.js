@@ -1,4 +1,4 @@
-import {Loc, Type, ajax} from 'main.core';
+import { Loc, Type, ajax } from 'main.core';
 
 type ErrorResponse = {
 	data: string,
@@ -16,11 +16,11 @@ export class RequestSender
 	sendRequest(controller: string, action: string, data = {}): Promise
 	{
 		return new Promise((resolve, reject) => {
-			ajax.runAction(
-				'bitrix:tasks.scrum.' + controller + '.' + action,
+			void ajax.runAction(
+				`bitrix:tasks.scrum.${controller}.${action}`,
 				{
-					data: data
-				}
+					data,
+				},
 			).then(resolve, reject);
 		});
 	}
@@ -75,11 +75,11 @@ export class RequestSender
 			return null;
 		}
 
-		const errorCode = (firstError.code ? firstError.code : '');
+		const errorCode = firstError.code || '';
 
 		return {
-			message: firstError.message + ' ' + errorCode,
-			title: (alertTitle ? alertTitle : Loc.getMessage('TST_ERROR_POPUP_TITLE')),
+			message: `${firstError.message} ${errorCode}`,
+			title: (alertTitle || Loc.getMessage('TST_ERROR_POPUP_TITLE')),
 		};
 	}
 }

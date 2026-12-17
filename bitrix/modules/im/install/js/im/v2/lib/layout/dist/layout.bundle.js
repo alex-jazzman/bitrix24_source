@@ -32,17 +32,22 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					return Promise.resolve();
 				}
 			}
+
+			// Asked before anything below reads the section: the memory of the last opened element, the
+			// same-chat check and the analytics of a section change all key off the name, and a section the
+			// person cannot see must not reach any of them.
+			const resolvedLayout = im_v2_lib_folder.FolderManager.resolveVisibleLayout(config);
 			this.#saveOriginLayout();
-			if (config.entityId) {
-				this.setLastOpenedElement(config.name, config.entityId);
+			if (resolvedLayout.entityId) {
+				this.setLastOpenedElement(resolvedLayout.name, resolvedLayout.entityId);
 			}
-			if (this.#isSameChat(config)) {
-				this.#handleSameChatReopen(config);
+			if (this.#isSameChat(resolvedLayout)) {
+				this.#handleSameChatReopen(resolvedLayout);
 			} else {
 				this.#handleLayoutChange();
 			}
-			this.#sendAnalytics(config);
-			return im_v2_application_core.Core.getStore().dispatch('application/setLayout', config);
+			this.#sendAnalytics(resolvedLayout);
+			return im_v2_application_core.Core.getStore().dispatch('application/setLayout', resolvedLayout);
 		}
 
 		// Hands the panel of comments the post to load and the reply to scroll to. The panel is force-closed
@@ -194,7 +199,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				dialogId,
 				messageId
 			} = event.getData();
-			this.#uncoverFeedOfMessageContext(dialogId);
+			this.#collapseThreadPanelForMessageContext(dialogId);
 			if (this.#isChatOpen(dialogId)) {
 				return;
 			}
@@ -215,7 +220,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		 * Only the feed the panel covers is freed. A jump inside the thread itself - a quote of one reply
 		 * to another - is shown by the panel and keeps the width it is read at.
 		 */
-		#uncoverFeedOfMessageContext(dialogId) {
+		#collapseThreadPanelForMessageContext(dialogId) {
 			const store = im_v2_application_core.Core.getStore();
 			if (!store.getters['messages/comments/isThreadPanelExpandedForParent'](dialogId)) {
 				return;
@@ -238,22 +243,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				void this.#openCommentMessageContext(dialogId, messageId);
 				return;
 			}
-			const ContextLayoutByChatType = {
-				[im_v2_const.ChatType.taskComments]: im_v2_const.Layout.taskComments,
-				[im_v2_const.ChatType.lines]: im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.openLinesV2) ? im_v2_const.Layout.openlinesV2 : im_v2_const.Layout.openlines,
-				// A meeting chat has a section of its own only while the meetings folder stands in the strip;
-				// with it gated off the answer is null and the chat goes where every plain chat goes.
-				[im_v2_const.ChatType.calendar]: im_v2_lib_folder.FolderManager.getVisibleSystemFolderLayout(im_v2_const.SystemFolderCode.meeting)
-			};
 
-			// A chat of a special type opens in its own section; everything else opens where regular chats
-			// live now - the All folder when folders are on, the chat layout otherwise. The regular layout
-			// is spread as a whole: the folder layout carries params besides the name.
-			const specialLayoutName = ContextLayoutByChatType[chatType];
+			// The section is chosen by the folders from the one the person is in. It is spread as a whole: the
+			// folder layout carries params besides the name. A section whose folder the person removed from the
+			// panel is turned back by setLayout, so nothing here asks.
 			void this.setLayout({
-				...(specialLayoutName ? {
-					name: specialLayoutName
-				} : im_v2_lib_folder.FolderManager.getRegularChatsLayout()),
+				...im_v2_lib_folder.FolderManager.resolveLayoutByChatType(chatType, this.getLayout()),
 				entityId: dialogId,
 				contextId: messageId
 			});

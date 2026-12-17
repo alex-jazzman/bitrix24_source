@@ -68,24 +68,22 @@ export const ResultCardItem = {
 		},
 	},
 	emits: ['titleClick', 'edit', 'highlightField'],
-	setup(props): { fileService: FileService, uploaderAdapter: VueUploaderAdapter }
+	setup(): { fileService: FileService, uploaderAdapter: VueUploaderAdapter }
 	{
-		const fileServiceInstance = fileService.get(props.resultId, EntityTypes.Result);
-
-		const fileServiceRef = shallowRef(fileServiceInstance);
-		const uploaderAdapterRef = shallowRef(fileServiceInstance.getAdapter());
-
 		return {
 			Outline,
 			EntityTypes,
 			resultsMeta,
 			UserAvatarSize,
-			fileService: fileServiceRef,
-			uploaderAdapter: uploaderAdapterRef,
+			fileService: shallowRef(null),
+			uploaderAdapter: shallowRef(null),
 		};
 	},
 	data(): Object
 	{
+		this.fileService = fileService.get(this.resultId, EntityTypes.Result);
+		this.uploaderAdapter = this.fileService.getAdapter();
+
 		return {
 			elementAnchorQuote: null,
 			elementScrollContainerQuote: null,

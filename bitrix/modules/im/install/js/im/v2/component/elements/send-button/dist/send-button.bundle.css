@@ -94,3 +94,8 @@
 .bx-im-elements-send-button.--copilot-2026.--loading {
 	background-image: var(--im-send-button__gradient);
 }
+
+/* the button waits on something of its own: it keeps its fill and its glyph and only steps back */
+.bx-im-elements-send-button.--dimmed {
+	opacity: var(--ui-opacity-50);
+}

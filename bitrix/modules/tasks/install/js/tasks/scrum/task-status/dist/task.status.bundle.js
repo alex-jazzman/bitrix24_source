@@ -7,8 +7,8 @@ this.BX.Tasks = this.BX.Tasks || {};
 	class RequestSender {
 		sendRequest(controller, action, data = {}) {
 			return new Promise((resolve, reject) => {
-				main_core.ajax.runAction('bitrix:tasks.scrum.' + controller + '.' + action, {
-					data: data
+				void main_core.ajax.runAction(`bitrix:tasks.scrum.${controller}.${action}`, {
+					data
 				}).then(resolve, reject);
 			});
 		}
@@ -42,10 +42,10 @@ this.BX.Tasks = this.BX.Tasks || {};
 			if (!firstError) {
 				return null;
 			}
-			const errorCode = firstError.code ? firstError.code : '';
+			const errorCode = firstError.code || '';
 			return {
-				message: firstError.message + ' ' + errorCode,
-				title: alertTitle ? alertTitle : main_core.Loc.getMessage('TST_ERROR_POPUP_TITLE')
+				message: `${firstError.message} ${errorCode}`,
+				title: alertTitle || main_core.Loc.getMessage('TST_ERROR_POPUP_TITLE')
 			};
 		}
 	}
@@ -161,12 +161,10 @@ this.BX.Tasks = this.BX.Tasks || {};
 				taskId: this.taskId
 			}).then(response => {
 				this.setState({
-					...{
-						action: this.action,
-						groupId: this.groupId,
-						parentTaskId: this.parentTaskId,
-						performActionOnParentTask: this.performActionOnParentTask
-					},
+					action: this.action,
+					groupId: this.groupId,
+					parentTaskId: this.parentTaskId,
+					performActionOnParentTask: this.performActionOnParentTask,
 					...response.data,
 					completeWithChecklist: this.completeWithChecklist
 				});
@@ -181,17 +179,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 					this.outcome = Outcome.noChange;
 					return TaskStatus.actions.skip;
 				}
-				const request = {
-					groupId: this.groupId,
-					taskIds: [this.parentTaskId, this.taskId]
-				};
-				if (this.action === TaskStatus.actions.complete) {
-					request.checkListTaskId = this.parentTaskId;
-				}
-				return this.requestSender.getTasks(request).then(response => {
-					const tasks = response.data;
-					return this.showMessage(tasks[this.parentTaskId], tasks[this.taskId]);
-				});
+				return this.#showParentTaskMessage();
 			}).then(response => {
 				if (response === TaskStatus.actions.alreadyCompleted) {
 					if (this.performActionOnParentTask) {
@@ -236,9 +224,8 @@ this.BX.Tasks = this.BX.Tasks || {};
 						case TaskStatus.actions.skip:
 							return response;
 					}
-				} else {
-					return response;
 				}
+				return this.performActionOnParentTask ? undefined : response;
 			}).then(response => {
 				this.announceOutcome(response);
 				return response;
@@ -247,14 +234,29 @@ this.BX.Tasks = this.BX.Tasks || {};
 				return this.showErrorAlert(response);
 			});
 		}
+		#showParentTaskMessage() {
+			const request = {
+				groupId: this.groupId,
+				taskIds: [this.parentTaskId, this.taskId]
+			};
+			if (this.action === TaskStatus.actions.complete) {
+				request.checkListTaskId = this.parentTaskId;
+			}
+			return this.requestSender.getTasks(request).then(response => {
+				const tasks = response.data;
+				return this.showMessage(tasks[this.parentTaskId], tasks[this.taskId]);
+			});
+		}
 		isParentScrumTask(taskId) {
-			taskId = main_core.Type.isUndefined(taskId) ? this.parentTaskId : taskId;
-			if (!taskId) {
-				return new Promise(resolve => resolve(false));
+			const parentTaskId = main_core.Type.isUndefined(taskId) ? this.parentTaskId : taskId;
+			if (!parentTaskId) {
+				return new Promise(resolve => {
+					resolve(false);
+				});
 			}
 			return this.requestSender.isParentScrumTask({
 				groupId: this.groupId,
-				taskId: taskId
+				taskId: parentTaskId
 			}).then(response => response.data === true);
 		}
 		showMessage(parentTask, task) {
@@ -269,17 +271,10 @@ this.BX.Tasks = this.BX.Tasks || {};
 			return new Promise((resolve, reject) => {
 				const isCompleteAction = this.action === TaskStatus.actions.complete;
 				const title = isCompleteAction ? main_core.Loc.getMessage('TST_PARENT_COMPLETE_TITLE') : main_core.Loc.getMessage('TST_PARENT_RENEW_TITLE');
-				confirmDialogSequence++;
-				const descriptionId = `tasks-scrum-task-status-confirm-${confirmDialogSequence}`;
+
 				// The question carries the whole context of the decision while the initial focus goes
 				// straight to a button, so the window points at it as its own description.
-				const description = main_core.Dom.create('div', {
-					attrs: {
-						id: descriptionId,
-						'data-testid': TestId.confirm.message
-					},
-					html: this.getConfirmMessage(parentTask, task)
-				});
+				const description = this.#createConfirmDescription(parentTask, task);
 
 				// Escape, the close icon and both button handlers end the operation, so the first of
 				// them wins and the promise settles exactly once.
@@ -293,6 +288,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 				};
 				let messageBox = null;
 				messageBox = new ui_dialogs_messagebox.MessageBox({
+					useAirDesign: true,
 					title,
 					message: description,
 					buttons: ui_dialogs_messagebox.MessageBoxButtons.OK_CANCEL,
@@ -302,7 +298,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 					cancelCaption: isCompleteAction ? main_core.Loc.getMessage('TST_PARENT_PROCEED_CAPTION') : main_core.Loc.getMessage('TST_PARENT_RENEW_CANCEL_CAPTION'),
 					popupOptions: {
 						...this.getDialogPopupOptions(title, () => messageBox.getOkButton().getContainer()),
-						ariaDescribedBy: descriptionId
+						ariaDescribedBy: description.id
 					},
 					onOk: () => {
 						if (!isCompleteAction) {
@@ -360,8 +356,19 @@ this.BX.Tasks = this.BX.Tasks || {};
 				});
 			});
 		}
+		#createConfirmDescription(parentTask, task) {
+			confirmDialogSequence++;
+			return main_core.Dom.create('div', {
+				attrs: {
+					class: 'tasks-scrum-task-status__description',
+					id: `tasks-scrum-task-status-confirm-${confirmDialogSequence}`,
+					'data-testid': TestId.confirm.message
+				},
+				html: this.getConfirmMessage(parentTask, task)
+			});
+		}
 		getConfirmMessage(parentTask, task) {
-			return this.action === TaskStatus.actions.complete ? main_core.Loc.getMessage('TST_PARENT_COMPLETE_MESSAGE').replace(/#name#/g, main_core.Text.encode(parentTask.name)) : main_core.Loc.getMessage('TST_PARENT_RENEW_MESSAGE').replace('#name#', main_core.Text.encode(parentTask.name)).replace('#sub-name#', main_core.Text.encode(task.name));
+			return this.action === TaskStatus.actions.complete ? main_core.Loc.getMessage('TST_PARENT_COMPLETE_MESSAGE').replaceAll('#name#', main_core.Text.encode(parentTask.name)) : main_core.Loc.getMessage('TST_PARENT_RENEW_MESSAGE').replace('#name#', main_core.Text.encode(parentTask.name)).replace('#sub-name#', main_core.Text.encode(task.name));
 		}
 
 		/**
@@ -506,13 +513,13 @@ this.BX.Tasks = this.BX.Tasks || {};
 		renewTask(taskId) {
 			return this.requestSender.renewTask({
 				groupId: this.groupId,
-				taskId: taskId
+				taskId
 			});
 		}
 		proceedParentTask(taskId) {
 			return this.requestSender.proceedParentTask({
 				groupId: this.groupId,
-				taskId: taskId
+				taskId
 			});
 		}
 		showErrorAlert(response, alertTitle) {
@@ -528,6 +535,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 			// The alertdialog is the only owner of this text, so it is not repeated in the live region.
 			const description = main_core.Dom.create('div', {
 				attrs: {
+					class: 'tasks-scrum-task-status__description',
 					id: descriptionId,
 					'data-testid': TestId.error.message
 				},
@@ -535,6 +543,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 			});
 			let messageBox = null;
 			messageBox = new ui_dialogs_messagebox.MessageBox({
+				useAirDesign: true,
 				title,
 				message: description,
 				buttons: ui_dialogs_messagebox.MessageBoxButtons.OK,

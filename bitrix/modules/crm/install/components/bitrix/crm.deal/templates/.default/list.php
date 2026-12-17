@@ -134,6 +134,7 @@ else
 				'PATH_TO_DEAL_LIST' => $arResult['PATH_TO_DEAL_LIST'] ?? '',
 				'PATH_TO_DEAL_EDIT' => $arResult['PATH_TO_DEAL_EDIT'] ?? '',
 				'PATH_TO_DEAL_CATEGORY' => $catalogPath,
+				'DISABLE_NEW_CATEGORY_RULE' => $isRecurring ? 'Y' : 'N',
 				'PATH_TO_DEAL_CATEGORY_LIST' => $arResult['PATH_TO_DEAL_CATEGORY_LIST'] ?? '',
 				'PATH_TO_DEAL_CATEGORY_EDIT' => $arResult['PATH_TO_DEAL_CATEGORY_EDIT'] ?? '',
 				'CATEGORY_ID' => $categoryID

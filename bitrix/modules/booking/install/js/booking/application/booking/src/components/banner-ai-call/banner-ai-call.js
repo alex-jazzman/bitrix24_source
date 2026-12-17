@@ -7,7 +7,7 @@ import { Notifier } from 'ui.notification-manager';
 import { AiCallBannerMode, EventName, Model } from 'booking.const';
 import { AiCallBannerAnalytics } from 'booking.lib.analytics';
 import { Resolvable } from 'booking.lib.resolvable';
-import { mainPageService } from 'booking.provider.service.main-page-service';
+import { mainPageFeature } from 'booking.feature.main-page';
 
 export const BannerAiCall = {
 	data(): Object
@@ -50,7 +50,7 @@ export const BannerAiCall = {
 
 				this.bannerComponent = shallowRef(BannerAiCall);
 
-				void mainPageService.registerAiCallBannerShown();
+				void mainPageFeature.registerAiCallBannerShown();
 				AiCallBannerAnalytics.sendBannerView();
 
 				this.bannerClosed = new Resolvable();
@@ -78,7 +78,7 @@ export const BannerAiCall = {
 		},
 		async onEnable(): Promise<void>
 		{
-			const result = await mainPageService.switchAllToAiCall();
+			const result = await mainPageFeature.switchAllToAiCall();
 			if (result === false)
 			{
 				this.notifyEnableError();

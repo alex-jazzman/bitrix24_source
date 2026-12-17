@@ -8,6 +8,7 @@ import {
 	type BBCodeElementNode,
 	type BBCodeScheme,
 	type BBCodeContentNode,
+	type BBCodeTextNodeContent,
 } from 'ui.bbcode.model';
 import { BBCodeParser } from 'ui.bbcode.parser';
 import {
@@ -26,7 +27,6 @@ import { TextEditor } from 'ui.text-editor';
 
 import { replaceTabsOutsideCode } from './replace-tabs-outside-code';
 
-import { type BBCodeTextNodeContent } from '../../../bbcode/model/src/nodes/text-node';
 import {
 	type BBCodeChildConversion,
 	type BBCodeConversionOutput,

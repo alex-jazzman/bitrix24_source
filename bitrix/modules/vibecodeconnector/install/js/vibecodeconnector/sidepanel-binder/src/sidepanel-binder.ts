@@ -3,6 +3,8 @@ import { SidePanel, type SliderManager } from 'main.sidepanel';
 
 import { createAppPageRule } from './app-page-rule';
 import { createBlackholeLinkRules } from './blackhole-link-rule';
+import { createAiLimitsRules } from './ai-limits-rule';
+import { createCoworkAdminRules } from './cowork-admin-rule';
 
 import './sidepanel-binder.css';
 
@@ -36,7 +38,14 @@ export function bindAppPageAnchorsTo(rootWindow: RootWindow | null, sliderManage
 
 	const bindingWindow = rootWindow;
 	bindingWindow[ANCHORS_BOUND_FLAG] = true;
-	sliderManager.bindAnchors({ rules: [createAppPageRule(), ...createBlackholeLinkRules()] });
+	sliderManager.bindAnchors({
+		rules: [
+			...createAiLimitsRules(),
+			...createCoworkAdminRules(),
+			createAppPageRule(),
+			...createBlackholeLinkRules(),
+		],
+	});
 
 	return true;
 }

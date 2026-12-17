@@ -19,7 +19,7 @@ export type CopilotModeParams = {
 	research?: string,
 	forceSearch?: string,
 	agentMode?: string,
-	mcpAuthId?: number,
+	mcpAuthIds?: number[],
 	pageContext: { system: JsonObject, custom: JsonObject },
 };
 

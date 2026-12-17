@@ -7,10 +7,11 @@ import { EventName, Model, Endpoint } from 'tasks.v2.const';
 import { apiClient } from 'tasks.v2.lib.api-client';
 import { taskService, TaskMappers, type TagDto, type TaskDto } from 'tasks.v2.provider.service.task-service';
 import { idUtils, type TaskId } from 'tasks.v2.lib.id-utils';
-import { checkListService } from 'tasks.v2.provider.service.check-list-service';
+import { checkListService, CopyDraftStatus } from 'tasks.v2.provider.service.check-list-service';
 import { fileService } from 'tasks.v2.provider.service.file-service';
 import { subTasksService, relatedTasksService } from 'tasks.v2.provider.service.relation-service';
 import { userFieldsManager } from 'tasks.v2.component.fields.user-fields';
+import { type CheckListModel } from 'tasks.v2.model.check-list';
 import { type TaskModel } from 'tasks.v2.model.tasks';
 
 import { mapRights } from './mappers';
@@ -98,6 +99,7 @@ export const templateService = new class
 			replicate: template.replicate,
 			replicateParams: template.replicateParams,
 			requireResult: template.requireResult,
+			checklistAutonumbering: template.checklistAutonumbering,
 		};
 
 		fields.permissions = permissionBuilder.getPermissions(fields);
@@ -118,12 +120,21 @@ export const templateService = new class
 		try
 		{
 			const data = await apiClient.post(Endpoint.TemplateAdd, {
-				template: TaskMappers.mapModelToDto(template),
+				template: TaskMappers.mapModelToDto(this.#withoutCheckListCopyDraft(template)),
 			});
 
 			data.id = idUtils.boxTemplate(data.id);
 
-			taskService.updateStoreTask(template.id, { id: data.id });
+			const hasCopyDraft = this.#hasCheckListCopyDraft(template.id);
+
+			if (hasCopyDraft)
+			{
+				void taskService.insertStoreTask({ ...template, id: data.id });
+			}
+			else
+			{
+				taskService.updateStoreTask(template.id, { id: data.id });
+			}
 
 			taskService.extractTask({ ...data, rights: mapRights(data.rights) });
 
@@ -137,12 +148,11 @@ export const templateService = new class
 				subTasksService.addStore(template.parentId, [data.id]);
 			}
 
-			if (template.checklist?.length > 0)
+			await this.#saveAddedTemplateCheckLists(template, data.id, hasCopyDraft);
+
+			if (hasCopyDraft)
 			{
-				checkListService.save(
-					data.id,
-					this.$store.getters[`${Model.CheckList}/getByIds`](template.checklist),
-				).catch(() => {});
+				taskService.deleteStore(template.id);
 			}
 
 			return [data.id, null];
@@ -153,6 +163,79 @@ export const templateService = new class
 
 			return [0, new Error(error.errors?.[0]?.message)];
 		}
+	}
+
+	async #saveAddedTemplateCheckLists(template: TaskModel, templateId: string, hasCopyDraft: boolean): Promise<void>
+	{
+		if (!(template.checklist?.length > 0))
+		{
+			return;
+		}
+
+		if (hasCopyDraft)
+		{
+			await this.#copyCheckListDraftToAddedTemplate(template, templateId);
+
+			return;
+		}
+
+		checkListService.save(
+			templateId,
+			this.$store.getters[`${Model.CheckList}/getByIds`](template.checklist),
+		).catch(() => {});
+	}
+
+	async #copyCheckListDraftToAddedTemplate(template: TaskModel, templateId: string): Promise<void>
+	{
+		let result = null;
+
+		try
+		{
+			await this.$store.dispatch(`${Model.Interface}/moveCheckListCopyDraft`, {
+				fromTaskId: template.id,
+				toTaskId: templateId,
+			});
+
+			taskService.updateStoreTask(templateId, { checklist: template.checklist });
+
+			result = await checkListService.sendCopyDraft(templateId, true);
+		}
+		catch (error)
+		{
+			console.error(Endpoint.TemplateCheckListCopy, error);
+		}
+
+		if (result?.status === CopyDraftStatus.Success)
+		{
+			return;
+		}
+
+		EventEmitter.emit(EventName.CheckListCopyFailed, {
+			taskId: templateId,
+			tmpTaskId: template.id,
+			error: result?.error ?? null,
+		});
+	}
+
+	#withoutCheckListCopyDraft(template: TaskModel): TaskModel
+	{
+		if (!(template.checklist?.length > 0) || !this.#hasCheckListCopyDraft(template.id))
+		{
+			return template;
+		}
+
+		const checkLists = this.$store.getters[`${Model.CheckList}/getByIds`](template.checklist);
+		const checklist = checkListService
+			.excludeCopyDraft(template.id, checkLists)
+			.map((item) => item.id)
+		;
+
+		return { ...template, checklist };
+	}
+
+	#hasCheckListCopyDraft(templateId: TaskId): boolean
+	{
+		return Boolean(this.$store.getters[`${Model.Interface}/checkListCopyDrafts`]?.[templateId]);
 	}
 
 	async copy(template: TaskModel): Promise<void>
@@ -174,12 +257,11 @@ export const templateService = new class
 				initialTemplate: template,
 			});
 
-			if (template.checklist?.length > 0)
+			const checkLists = this.#getCheckListsToSave(template.id, template.checklist);
+
+			if (checkLists.length > 0)
 			{
-				checkListService.save(
-					data.id,
-					this.$store.getters[`${Model.CheckList}/getByIds`](template.checklist),
-				).catch(() => {});
+				checkListService.save(data.id, checkLists).catch(() => {});
 			}
 
 			return [data.id, null];
@@ -190,6 +272,19 @@ export const templateService = new class
 
 			return [0, new Error(error.errors?.[0]?.message)];
 		}
+	}
+
+	#getCheckListsToSave(cardId: TaskId, checklist: ?Array<number | string>): CheckListModel[]
+	{
+		if (!(checklist?.length > 0))
+		{
+			return [];
+		}
+
+		return checkListService.getCopySnapshot(
+			cardId,
+			this.$store.getters[`${Model.CheckList}/getByIds`](checklist),
+		) ?? [];
 	}
 
 	async getTask(templateId: number, taskId: TaskId): Promise<void>
@@ -336,12 +431,14 @@ export const templateService = new class
 			{ task: TaskMappers.mapModelToDto(task) },
 		);
 
-		if (!error && task.checklist?.length > 0)
+		if (!error)
 		{
-			void checkListService.save(
-				id,
-				this.$store.getters[`${Model.CheckList}/getByIds`](task.checklist),
-			);
+			const checkLists = this.#getCheckListsToSave(task.id, task.checklist);
+
+			if (checkLists.length > 0)
+			{
+				void checkListService.save(id, checkLists);
+			}
 		}
 
 		return [id, error];

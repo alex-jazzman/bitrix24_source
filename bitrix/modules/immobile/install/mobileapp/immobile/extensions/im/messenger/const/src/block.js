@@ -76,20 +76,22 @@ jn.define('im/messenger/const/block', (require, exports, module) => {
 	// all along, and the one the server calls its default.
 	const BlockFooterChipSize = ChipSizeType.s;
 
-	// Icon of a footer element as the server names it to the name of the native icon. An icon the
+	// Icon of a footer element as the server names it to the native icon. An entry is
+	// { iconName, fallbackIcon? }: fallbackIcon is the icon a build that does not know iconName draws
+	// instead, so a newly added icon gets one from the long-standing assets/icons set. An icon the
 	// application has no counterpart for is missing here on purpose: the element is then drawn with
-	// its title and without an icon.
+	// its title and without an icon. Entries are left unfrozen, the way the chip design entries are.
 	const BlockFooterIconMap = Object.freeze({
-		stop: Icon.STOP.getIconName(),
-		refresh: Icon.REFRESH.getIconName(),
-		copy: Icon.COPY.getIconName(),
-		like: Icon.LIKE.getIconName(),
-		dislike: Icon.DISLIKE.getIconName(),
-		link: Icon.LINK.getIconName(),
-		share: Icon.SHARE.getIconName(),
-		edit: Icon.EDIT.getIconName(),
-		ai_stars: Icon.AI_STARS.getIconName(),
-		play: Icon.PLAY.getIconName(),
+		stop: { iconName: Icon.STOP.getIconName() },
+		refresh: { iconName: Icon.REFRESH.getIconName() },
+		copy: { iconName: Icon.COPY.getIconName() },
+		like: { iconName: Icon.LIKE.getIconName() },
+		dislike: { iconName: Icon.DISLIKE.getIconName() },
+		link: { iconName: Icon.LINK.getIconName() },
+		share: { iconName: Icon.SHARE.getIconName() },
+		edit: { iconName: Icon.EDIT.getIconName() },
+		ai_stars: { iconName: Icon.AI_STARS.getIconName() },
+		play: { iconName: Icon.PLAY.getIconName() },
 	});
 
 	// Id of the sources chip the client builds out of the sources of the block. The server knows

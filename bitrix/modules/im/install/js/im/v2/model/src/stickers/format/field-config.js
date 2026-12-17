@@ -24,6 +24,11 @@ export const stickerFieldsConfig: FieldsConfig = [
 		checkFunction: Type.isString,
 	},
 	{
+		fieldName: 'previewUri',
+		targetFieldName: 'previewUri',
+		checkFunction: Type.isString,
+	},
+	{
 		fieldName: 'type',
 		targetFieldName: 'type',
 		checkFunction: Type.isString,

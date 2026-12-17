@@ -3,6 +3,7 @@ import { EventEmitter, type BaseEvent } from 'main.core.events';
 import { Center as NotificationCenter } from 'ui.notification';
 import { Menu } from 'ui.system.menu';
 import { Text as UiText, Headline } from 'ui.system.typography';
+import { openPlatformUrl } from 'vibecodeconnector.open-platform';
 
 import { type TabConfig } from '../catalog';
 import { type CatalogItemFields } from '../catalog-item-store';
@@ -605,7 +606,7 @@ export class CatalogPopupItem
 
 		return {
 			title: Loc.getMessage('VIBECODECONNECTOR_CATALOG_MENU_EDIT_IN_VIBE'),
-			onClick: () => openUrl(this.#item.editUrl),
+			onClick: () => openPlatformUrl(this.#item.editUrl),
 		};
 	}
 

@@ -81,6 +81,8 @@ export type AccessRightItem = {
 	isClickable: boolean,
 	// the host edits the value of the cell itself: a click on the cell sends onValueClick instead of the built-in popup
 	isValueClickable: boolean,
+	// values of the host the variables do not name, shown as a sign after the value of the cell
+	valueMarker: ?ValueMarker,
 	isDeletable: boolean,
 	isNew: boolean,
 	isModified: boolean,
@@ -92,6 +94,14 @@ export type AccessRightItem = {
 export type AccessRightLock = {
 	isLocked: boolean,
 	hint: ?string,
+};
+
+export type ValueMarker = {
+	pattern: string, // a regular expression of the values the sign counts, kept as a string: the store copies rights
+	icon: string, // an icon of ui.icon-set
+	color: ?string, // a CSS color of the icon, a design token as a rule; the secondary grey without it
+	title: string, // the head of the hint and of the name read out
+	valueTitles: { [value: string]: string }, // what the counted values are, listed in the hint; the host may add more
 };
 
 export type VariablesSource = {
@@ -467,6 +477,17 @@ export class AccessRightsModel extends BuilderModel
 				store.commit('expandSection', { sectionCode });
 				store.commit('setRightTitle', { sectionCode, rightId, title: rightTitle });
 			},
+			addValueMarkerTitles: (store, { sectionCode, rightId, titles }): void => {
+				const right: ?AccessRightItem = store.state.collection.get(sectionCode)?.rights.get(rightId);
+				if (!right?.valueMarker)
+				{
+					console.warn('ui.accessrights.v2: Adding value titles to a right without a value marker', { rightId });
+
+					return;
+				}
+
+				store.commit('addValueMarkerTitles', { sectionCode, rightId, titles });
+			},
 			updateRightSubtitle: (store, { sectionCode, rightId, rightSubtitle }): void => {
 				if (!store.state.collection.has(sectionCode))
 				{
@@ -605,6 +626,10 @@ export class AccessRightsModel extends BuilderModel
 
 			item.group = groupId;
 			item.groupHead = false;
+			this.#keepValueMarkerTitles(item, [
+				previousRowIds.has(item.id) ? section.rights.get(item.id) : null,
+				section.rights.get(String(valuesFrom?.[item.id] ?? '')),
+			]);
 			items.push(item);
 			rowIds.add(item.id);
 		}
@@ -643,6 +668,26 @@ export class AccessRightsModel extends BuilderModel
 		{
 			this.#searchAction(store, { query: store.state.searchQuery });
 		}
+	}
+
+	/**
+	 * A row the host builds anew knows no titles the host has added to the marker since the load: the row it replaces
+	 * and the row its values come from still know them. The titles of the new row win.
+	 */
+	#keepValueMarkerTitles(item: AccessRightItem, sources: Array<?AccessRightItem>): void
+	{
+		if (!item.valueMarker)
+		{
+			return;
+		}
+
+		const titles = {};
+		for (const source: ?AccessRightItem of sources)
+		{
+			Object.assign(titles, source?.valueMarker?.valueTitles ?? {});
+		}
+
+		item.valueMarker.valueTitles = { ...titles, ...item.valueMarker.valueTitles };
 	}
 
 	#searchAction(store, { query }): void
@@ -761,6 +806,10 @@ export class AccessRightsModel extends BuilderModel
 				}
 
 				section.rights = rights;
+			},
+			addValueMarkerTitles: (state, { sectionCode, rightId, titles }): void => {
+				const marker: ValueMarker = state.collection.get(sectionCode).rights.get(rightId).valueMarker;
+				marker.valueTitles = { ...marker.valueTitles, ...titles };
 			},
 			setRightTitle: (state, { sectionCode, rightId, title }): void => {
 				const section = state.collection.get(sectionCode);

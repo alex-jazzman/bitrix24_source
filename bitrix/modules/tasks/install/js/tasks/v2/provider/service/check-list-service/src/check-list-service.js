@@ -6,9 +6,9 @@ import { Core } from 'tasks.v2.core';
 import { Endpoint, EntityType, EventName, Model } from 'tasks.v2.const';
 import { apiClient } from 'tasks.v2.lib.api-client';
 import { idUtils, type TaskId } from 'tasks.v2.lib.id-utils';
-import { taskService, TaskMappers, type TaskDto } from 'tasks.v2.provider.service.task-service';
+import { taskService } from 'tasks.v2.provider.service.task-service';
 import { type CheckListItemLink, type CheckListModel } from 'tasks.v2.model.check-list';
-import { type TaskModel } from 'tasks.v2.model.tasks';
+import { type CheckListCopyDraft } from 'tasks.v2.model.interface';
 import { type UserModel } from 'tasks.v2.model.users';
 
 import {
@@ -23,13 +23,51 @@ import { StatusBatch } from './status-batch';
 import { SaveQueue } from './save-queue.ts';
 import { mergeCheckLists, deriveParentCompletion, memberSetsEqual, SEMANTIC_SCALAR_FIELDS, MEMBER_FIELDS, ATTACHMENT_FIELD } from './merge';
 import { activeFieldRegistry } from './active-field-registry';
+import {
+	excludeCopyDraftItems,
+	mergeCopyDraftItems,
+	selectCopyDraftItems,
+} from './copy/copy-draft-isolation';
+import {
+	buildCopyDraftPayload,
+	toCopyDraftRecord,
+	type CheckListCopyDraftPayload,
+} from './copy/copy-draft-builder';
+import {
+	applyCopyTitle,
+	buildCopyRequest,
+	resolveCopyTransport,
+	toCopyError,
+	CopyDraftStatus,
+	type CopyDraftResult,
+	type CopyTransport,
+} from './copy/copy-transport';
 import { type CheckListDto } from './types';
+
+type CopySource = {
+	draft: CheckListCopyDraft,
+	transport: CopyTransport,
+};
 
 type SaveArguments = {
 	checklists: CheckListModel[],
 	serverTree: CheckListModel[],
 	skipNotification: boolean,
 	useStoreTree: boolean,
+	copySource?: CopySource,
+};
+
+type SaveResult = {
+	hasDeferred: boolean,
+	copyCreated?: boolean,
+};
+
+type SaveRequestParams = {
+	entity: string,
+	id: TaskId,
+	checklist: Object[],
+	skipNotification: boolean,
+	baseRevision: ?string,
 };
 
 type ChildrenByParentId = Map<?(number | string), CheckListModel[]>;
@@ -93,10 +131,6 @@ export class CheckListService
 
 	#hideCompletedWriteChains: { [entityType: string]: Promise<void> } = {};
 
-	// Items whose create form has been given the origin quote. An empty description means "the user wiped it" only
-	// for them: a form that never showed the quote leaves the description to the server, as it did before.
-	#itemsWithDeliveredQuote: Set<number | string> = new Set();
-
 	constructor()
 	{
 		Event.bind(window, 'beforeunload', this.handleBeforeUnload);
@@ -123,13 +157,15 @@ export class CheckListService
 		{
 			this.#clearTaskState(taskId);
 
-			return Promise.resolve();
+			return this.discardCopyDraft(taskId);
 		}
 
 		const stateVersion = this.#getTaskStateVersion(taskId);
 		const serverVersion = this.#getTaskServerVersion(taskId);
 
-		return this.forceSavePending(taskId).finally(() => {
+		return this.forceSavePending(taskId).finally(async () => {
+			await this.discardCopyDraft(taskId);
+
 			if (this.#getTaskStateVersion(taskId) !== stateVersion)
 			{
 				return;
@@ -283,6 +319,11 @@ export class CheckListService
 		this.#touchTaskState(taskId);
 
 		if (this.hasServerTree(taskId) || !Array.isArray(checklist))
+		{
+			return;
+		}
+
+		if (idUtils.isReal(taskId) && this.excludeCopyDraft(taskId, checklist).length !== checklist.length)
 		{
 			return;
 		}
@@ -637,8 +678,9 @@ export class CheckListService
 					return;
 				}
 
+				const withDraft = this.#withCopyDraft(toId, checkLists);
 				// Visibility must survive every save/merge path through this single store write point.
-				const withVisibility = this.#applyHideCompleted(checkLists);
+				const withVisibility = this.#applyHideCompleted(withDraft);
 				if (!cloneTo)
 				{
 					this.#invalidateDetachedLinkTokens(rawItems);
@@ -879,7 +921,7 @@ export class CheckListService
 
 	getCopySnapshot(taskId: TaskId, checklists: CheckListModel[]): ?CheckListModel[]
 	{
-		const snapshot = this.#excludeDeletingItems(checklists);
+		const snapshot = this.excludeCopyDraft(taskId, this.#excludeDeletingItems(checklists));
 
 		// an unknown server tree must not be reported as an empty one: that would drop the checklist
 		if (!this.hasServerTree(taskId) && snapshot.length === 0)
@@ -890,11 +932,134 @@ export class CheckListService
 		return snapshot;
 	}
 
+	async buildCopyDraft(
+		sourceEntityId: TaskId,
+		sourceCheckListId: number,
+		suffix: string,
+	): Promise<?CheckListCopyDraftPayload>
+	{
+		await this.forceSavePending(sourceEntityId, { rejectOnError: true });
+
+		return buildCopyDraftPayload(this.#getStoreCheckLists(sourceEntityId), {
+			sourceEntityId,
+			sourceCheckListId,
+			suffix,
+		});
+	}
+
+	async registerCopyDraft(taskId: TaskId, payload: CheckListCopyDraftPayload): Promise<void>
+	{
+		if (payload.items.length === 0)
+		{
+			return;
+		}
+
+		await this.ensureLoaded(taskId);
+		await this.discardCopyDraft(taskId);
+
+		const checkLists = this.#getStoreCheckLists(taskId);
+
+		await this.$store.dispatch(`${Model.Interface}/setCheckListCopyDraft`, {
+			taskId,
+			draft: toCopyDraftRecord(payload),
+		});
+		await this.#applyCheckListsToStore(taskId, [
+			...checkLists,
+			...CheckListService.#placeCopyDraftRoot(checkLists, payload),
+		]);
+	}
+
+	static #placeCopyDraftRoot(
+		checkLists: CheckListModel[],
+		{ items, rootId }: CheckListCopyDraftPayload,
+	): CheckListModel[]
+	{
+		const roots = checkLists.filter((item: CheckListModel) => item.parentId === 0);
+		const sortIndex = roots.reduce(
+			(last: number, item: CheckListModel) => Math.max(last, item.sortIndex + 1),
+			roots.length,
+		);
+
+		return items.map((item: CheckListModel) => (item.id === rootId ? { ...item, sortIndex } : item));
+	}
+
+	async discardCopyDraft(taskId: TaskId): Promise<void>
+	{
+		const draft = this.#getCopyDraft(taskId);
+		if (!draft)
+		{
+			return;
+		}
+
+		const kept = excludeCopyDraftItems(this.#getStoreCheckLists(taskId), draft);
+
+		await this.$store.dispatch(`${Model.Interface}/removeCheckListCopyDraft`, taskId);
+		await this.#applyCheckListsToStore(taskId, kept);
+	}
+
+	#getCopyDraft(taskId: TaskId): ?CheckListCopyDraft
+	{
+		return this.$store.getters[`${Model.Interface}/checkListCopyDrafts`]?.[taskId] ?? null;
+	}
+
+	excludeCopyDraft(taskId: TaskId, checkLists: CheckListModel[]): CheckListModel[]
+	{
+		return excludeCopyDraftItems(checkLists, this.#getCopyDraft(taskId));
+	}
+
+	#withCopyDraft(taskId: TaskId, checkLists: CheckListModel[]): CheckListModel[]
+	{
+		const draft = this.#getCopyDraft(taskId);
+		if (!draft)
+		{
+			return checkLists;
+		}
+
+		return mergeCopyDraftItems(checkLists, selectCopyDraftItems(this.#getStoreCheckLists(taskId), draft));
+	}
+
+	async sendCopyDraft(taskId: TaskId, skipNotification: boolean = false): Promise<CopyDraftResult>
+	{
+		const draft = this.#getCopyDraft(taskId);
+		const transport = resolveCopyTransport(taskId);
+		if (!draft || !transport)
+		{
+			return { status: CopyDraftStatus.NotSent, error: null };
+		}
+
+		this.#touchTaskState(taskId);
+
+		try
+		{
+			const result = await this.#saveQueue.enqueue(taskId, {
+				checklists: this.#snapshotCheckLists(this.#getStoreCheckLists(taskId)),
+				serverTree: this.#snapshotCheckLists(this.#serverTrees[taskId] ?? []),
+				skipNotification,
+				useStoreTree: false,
+				copySource: { draft, transport },
+			});
+
+			return {
+				status: result?.copyCreated === true ? CopyDraftStatus.Success : CopyDraftStatus.NotSent,
+				error: null,
+			};
+		}
+		catch (error)
+		{
+			return { status: CopyDraftStatus.Error, error: toCopyError(error) };
+		}
+	}
+
+	async #onCopySuccess(taskId: TaskId): Promise<void>
+	{
+		await this.$store.dispatch(`${Model.Interface}/removeCheckListCopyDraft`, taskId);
+	}
+
 	async save(
 		taskId: TaskId,
 		checklists: CheckListModel[],
 		skipNotification: boolean = false,
-	): Promise<{ hasDeferred: boolean }>
+	): Promise<SaveResult>
 	{
 		this.#touchTaskState(taskId);
 		const checkListsSnapshot = this.#snapshotCheckLists(checklists);
@@ -909,7 +1074,7 @@ export class CheckListService
 		});
 	}
 
-	async #saveQueued(taskId: TaskId, args: SaveArguments): Promise<{ hasDeferred: boolean }>
+	async #saveQueued(taskId: TaskId, args: SaveArguments): Promise<SaveResult>
 	{
 		const localChecklists = args.useStoreTree
 			? this.#getLatestStoreCheckLists(taskId, this.#latestSaveTrees[taskId] ?? args.checklists, true)
@@ -962,15 +1127,19 @@ export class CheckListService
 			return { hasDeferred: true };
 		}
 
-		const checklists = this.#excludeDeletingItems(merged);
-		if (!this.#isCheckListDirty(taskId, checklists))
+		const isCopy = Boolean(args.copySource);
+		const checklists = isCopy
+			? this.#excludeDeletingItems(merged)
+			: this.excludeCopyDraft(taskId, this.#excludeDeletingItems(merged));
+
+		if (!isCopy && !this.#isCheckListDirty(taskId, checklists))
 		{
 			await this.#applyCheckListsToStoreIfLatest(taskId, merged);
 
 			return { hasDeferred: false };
 		}
 
-		return this.#saveWithRetry(taskId, checklists, args.skipNotification, 0);
+		return this.#saveWithRetry(taskId, checklists, args, 0);
 	}
 
 	#getLatestStoreCheckLists(
@@ -1274,14 +1443,32 @@ export class CheckListService
 		;
 	}
 
+	static #buildSaveRequest({ entity, id, checklist, skipNotification, baseRevision }: SaveRequestParams): Object
+	{
+		const payload = {
+			[entity]: {
+				id,
+				checklist,
+			},
+			skipNotification,
+		};
+
+		if (baseRevision !== undefined)
+		{
+			payload.baseRevision = baseRevision;
+		}
+
+		return payload;
+	}
+
 	// eslint-disable-next-line max-lines-per-function
 	async #saveWithRetry(
 		taskId: TaskId,
 		checklists: CheckListModel[],
-		skipNotification: boolean,
+		args: SaveArguments,
 		attempt: number,
 		transportAttempt: number = 0,
-	): Promise<{ hasDeferred: boolean }>
+	): Promise<SaveResult>
 	{
 		if (this.#pullConflictsQueue.some((conflict) => conflict.taskId === taskId))
 		{
@@ -1306,6 +1493,8 @@ export class CheckListService
 			)
 		);
 
+		const copySource = args.copySource ?? null;
+
 		let listToSend = checklists;
 		if (!canOpenFullCard)
 		{
@@ -1313,29 +1502,39 @@ export class CheckListService
 			listToSend = prepareTitleCheckLists(checklists);
 		}
 
+		if (copySource)
+		{
+			listToSend = applyCopyTitle(listToSend, copySource.draft);
+		}
+
 		const baseRevision = this.#revisions[taskId];
 		const baseTree = this.#serverTrees[taskId] ?? [];
-		const requestPayload = {
-			[entity]: {
-				id: idPure,
-				checklist: prepareCheckLists(listToSend),
-			},
-			skipNotification,
-		};
+		const checklist = prepareCheckLists(listToSend);
 
-		if (baseRevision !== undefined)
-		{
-			requestPayload.baseRevision = baseRevision;
-		}
+		const url = copySource ? copySource.transport.endpoint : urlCheckListSave;
+		const requestPayload = copySource
+			? buildCopyRequest(copySource.transport, {
+				targetEntityId: taskId,
+				checklist,
+				draft: copySource.draft,
+				optional: { skipNotification: args.skipNotification, baseRevision },
+			})
+			: CheckListService.#buildSaveRequest({
+				entity,
+				id: idPure,
+				checklist,
+				skipNotification: args.skipNotification,
+				baseRevision,
+			});
 
 		let response;
 		try
 		{
-			response = await apiClient.post(urlCheckListSave, requestPayload);
+			response = await apiClient.post(url, requestPayload);
 		}
 		catch (error)
 		{
-			if (!this.#isRetryableSaveError(error))
+			if (copySource || !this.#isRetryableSaveError(error))
 			{
 				throw error;
 			}
@@ -1352,15 +1551,22 @@ export class CheckListService
 			return this.#saveWithRetry(
 				taskId,
 				this.#getLatestStoreCheckLists(taskId, checklists),
-				skipNotification,
+				args,
 				attempt,
 				transportAttempt + 1,
 			);
 		}
 
+		const isAccepted = Array.isArray(response) || response.status !== 'conflict';
+
+		if (isAccepted && copySource)
+		{
+			await this.#onCopySuccess(taskId);
+		}
+
 		if (this.#revisions[taskId] !== baseRevision)
 		{
-			if (Array.isArray(response) || response.status !== 'conflict')
+			if (isAccepted)
 			{
 				this.#rememberAcceptedSave(taskId, checklists, response);
 				if (!this.#saveQueue.hasTail(taskId))
@@ -1369,7 +1575,7 @@ export class CheckListService
 					this.#clearTerminalSaveErrorIfConfirmed(taskId, { hasDeferred: false });
 				}
 
-				return { hasDeferred: false };
+				return { hasDeferred: false, copyCreated: Boolean(copySource) };
 			}
 
 			if (this.#saveQueue.hasTail(taskId))
@@ -1413,12 +1619,14 @@ export class CheckListService
 				setTimeout(resolve, delay);
 			});
 
-			return this.#saveWithRetry(taskId, rebased.merged, skipNotification, attempt + 1);
+			return this.#saveWithRetry(taskId, rebased.merged, args, attempt + 1);
 		}
 
-		if (Array.isArray(response) || response.status !== 'conflict')
+		if (isAccepted)
 		{
-			return this.#applySaveResponse(taskId, response, checklists);
+			const applied = await this.#applySaveResponse(taskId, response, checklists);
+
+			return { ...applied, copyCreated: Boolean(copySource) };
 		}
 
 		const { revision, checklist: responseChecklist } = response;
@@ -1485,7 +1693,7 @@ export class CheckListService
 			setTimeout(resolve, delay);
 		});
 
-		return this.#saveWithRetry(taskId, merged, skipNotification, attempt + 1);
+		return this.#saveWithRetry(taskId, merged, args, attempt + 1);
 	}
 
 	#isRetryableSaveError(error): boolean
@@ -1629,8 +1837,9 @@ export class CheckListService
 	async #applyCheckListsToStore(taskId: TaskId, checkLists: CheckListModel[]): Promise<void>
 	{
 		const task = taskService.getStoreTask(taskId);
+		const withDraft = this.#withCopyDraft(taskId, checkLists);
 		// Visibility must survive every save/merge path through this single store write point.
-		const withVisibility = this.#applyHideCompleted(checkLists);
+		const withVisibility = this.#applyHideCompleted(withDraft);
 		const nextIdSet = new Set(withVisibility.map((item) => item.id));
 		const removedIds = (task?.checklist ?? []).filter((id) => !nextIdSet.has(id));
 
@@ -1885,13 +2094,11 @@ export class CheckListService
 	 * The description the task of an item would be created with, the origin quote among it. Composed by the server
 	 * alone, so that the form can show it while the task does not exist yet.
 	 *
-	 * @return null when the draft cannot be read: the form opens without it and the server composes the description
-	 *         at create time as before.
+	 * @return null when the draft cannot be read: the form opens without the quote, and the task is created
+	 *         without it — what the form has shown is what the task carries.
 	 */
 	async getTaskDraftDescription(itemId: number | string): Promise<?string>
 	{
-		this.#itemsWithDeliveredQuote.delete(itemId);
-
 		try
 		{
 			const { description } = await apiClient.post(Endpoint.CheckListLinkGetTaskDraft, { itemId });
@@ -1900,8 +2107,6 @@ export class CheckListService
 				return null;
 			}
 
-			this.#itemsWithDeliveredQuote.add(itemId);
-
 			return description;
 		}
 		catch (error)
@@ -1909,78 +2114,6 @@ export class CheckListService
 			console.error(Endpoint.CheckListLinkGetTaskDraft, error);
 
 			return null;
-		}
-	}
-
-	/**
-	 * Creates the derived task of an item and the link to it in one server command.
-	 *
-	 * The draft of the create form travels whole, the empty description of it included: the form has shown the
-	 * origin quote, so an empty field means the user has wiped it. Only a form that never got the quote keeps the
-	 * old caution and leaves the description out, letting the server compose it.
-	 * The task itself is taken from the answer and not from the draft: only the server knows the fields it owns,
-	 * the chat of the task among them.
-	 *
-	 * Only the write of the server decides the answer: everything the client does afterwards is applied apart from
-	 * it, or a failure of ours would offer the user a repeat of a create that has already happened.
-	 *
-	 * @return [taskId, error]
-	 */
-	async createTaskFromItem(itemId: number, task: TaskModel): Promise<[number, ?Error]>
-	{
-		const draft = TaskMappers.mapModelToDto(task);
-		const quoteWasShown = this.#itemsWithDeliveredQuote.delete(itemId);
-		if (!quoteWasShown && !Type.isStringFilled(draft.description))
-		{
-			delete draft.description;
-		}
-
-		let data;
-		try
-		{
-			data = await apiClient.post(Endpoint.CheckListLinkCreateTask, { itemId, task: draft });
-		}
-		catch (error)
-		{
-			console.error(Endpoint.CheckListLinkCreateTask, error);
-
-			return [0, this.#mapLinkError(error)];
-		}
-
-		await this.#applyCreatedTask(task, data);
-
-		return [data.taskId, null];
-	}
-
-	/**
-	 * The client side of a created task: its own state and the link state of the item. The task and the link belong to
-	 * the server already, so a refusal here is only logged — the form must not hear about a failure.
-	 */
-	async #applyCreatedTask(
-		draft: TaskModel,
-		data: { taskId: number, task: ?TaskDto, checkList: ?CheckListDto[] },
-	): Promise<void>
-	{
-		try
-		{
-			const createdTask: ?TaskDto = data.task;
-
-			// The shared path of the form save: everything the draft carries beyond the task itself — checklist,
-			// reminders, results, relations, regularity — is written by it and by nothing of our own.
-			await taskService.onAfterTaskAdded(draft, createdTask ?? { id: data.taskId });
-
-			if (!createdTask)
-			{
-				// A task counted as fully loaded without the data of the server is trusted as it is: its full
-				// card would never read the task and would mount its parts on the fields of the draft.
-				void this.$store.dispatch(`${Model.Tasks}/addPartiallyLoaded`, data.taskId);
-			}
-
-			await this.#applyLinkState(data.checkList);
-		}
-		catch (error)
-		{
-			console.error(Endpoint.CheckListLinkCreateTask, 'the created task is applied only in part', error);
 		}
 	}
 
@@ -2111,6 +2244,59 @@ export class CheckListService
 		}
 
 		this.#linkRefreshBatch.add(taskId, itemIds);
+	}
+
+	/**
+	 * The link of one item, read at once: the chip of a task just created from the item has to stand while the
+	 * user is still looking at the row, so neither the batch of the channel nor the tree the service happens to
+	 * hold is asked about it.
+	 *
+	 * `Link.list` answers for a source task, and the form of creation knows the item alone — the task the item
+	 * belongs to is the one whose checklist holds it. A refusal is only logged: the task is created either way,
+	 * and the chip is brought by the next event of the channel.
+	 */
+	async refreshItemLinkNow(itemId: number): Promise<void>
+	{
+		const id = Number(itemId) || 0;
+		if (id <= 0)
+		{
+			return;
+		}
+
+		try
+		{
+			const taskId = this.#getItemSourceTaskId(id);
+			if (taskId === 0)
+			{
+				return;
+			}
+
+			const { links, actions } = await apiClient.post(Endpoint.CheckListLinkList, { taskId, itemIds: [id] });
+
+			await this.#applyLinks([id], links, actions);
+		}
+		catch (error)
+		{
+			console.error(Endpoint.CheckListLinkList, error);
+		}
+	}
+
+	#getItemSourceTaskId(itemId: number): number
+	{
+		const owner = this.$store.getters[`${Model.Tasks}/getAll`].find((task) => (
+			!idUtils.isTemplate(task.id) && idUtils.isReal(task.id) && task.checklist?.includes(itemId)
+		));
+
+		if (!owner)
+		{
+			// The invariant of the read: the checklist of the source task holds the item. Nobody is left to
+			// ask about the link when it does not hold - the miss is named instead of passing for a success.
+			console.error(Endpoint.CheckListLinkList, `no task of the store holds the checklist item ${itemId}`);
+
+			return 0;
+		}
+
+		return Number(owner.id);
 	}
 
 	/**
@@ -2345,6 +2531,16 @@ export class CheckListService
 		return this.$store.getters[`${Model.CheckList}/getById`](checkListId) ?? null;
 	}
 
+	#getStoreCheckLists(taskId: TaskId): CheckListModel[]
+	{
+		const task = taskService.getStoreTask(taskId);
+
+		return (task?.checklist ?? [])
+			.map((checkListId: number | string) => this.#getById(checkListId))
+			.filter(Boolean)
+		;
+	}
+
 	/**
 	 * An item dropped from the sheet while a request was in flight must not come back: an upsert of an item the
 	 * store no longer holds would create it anew as a bare node. The check belongs right before the write, in the
@@ -2361,16 +2557,27 @@ export class CheckListService
 
 		const accomplicesIdsSet = new Set(task?.accomplicesIds);
 		const auditorsIdsSet = new Set(task?.auditorsIds);
+		const storedIds = new Set(this.excludeCopyDraft(taskId, checkLists).map(({ id }) => id));
 
 		const users = [];
 		checkLists.forEach((item: CheckListModel) => {
+			const isStored = storedIds.has(item.id);
+
 			item.accomplices?.forEach((accomplice: UserModel) => {
 				users.push(accomplice);
-				accomplicesIdsSet.add(accomplice.id);
+
+				if (isStored)
+				{
+					accomplicesIdsSet.add(accomplice.id);
+				}
 			});
 			item.auditors?.forEach((auditor: UserModel) => {
 				users.push(auditor);
-				auditorsIdsSet.add(auditor.id);
+
+				if (isStored)
+				{
+					auditorsIdsSet.add(auditor.id);
+				}
 			});
 		});
 

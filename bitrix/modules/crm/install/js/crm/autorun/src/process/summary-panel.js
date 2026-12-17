@@ -93,6 +93,30 @@ export class SummaryPanel
 			);
 		}
 
+		const unprocessed = BX.prop.getInteger(this._data, 'unprocessedCount', 0);
+		if (unprocessed > 0)
+		{
+			summaryElements.push(
+				BX.create(
+					'span',
+					{
+						attrs: { className: 'crm-view-progress-text' },
+						text: this.getMessage('summaryUnprocessed').replace(substitution, unprocessed),
+					},
+				),
+			);
+		}
+
+		if (BX.prop.getBoolean(this._data, 'selectionChanged', false))
+		{
+			summaryElements.push(
+				BX.create('span', {
+					attrs: { className: 'crm-view-progress-text' },
+					text: this.getMessage('summarySelectionChanged'),
+				}),
+			);
+		}
+
 		const elements = [];
 		elements.push(
 			BX.create(

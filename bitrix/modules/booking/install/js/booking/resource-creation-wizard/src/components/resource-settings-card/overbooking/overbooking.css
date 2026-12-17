@@ -1,0 +1,7 @@
+.booking--rcw--overbooking.--disabled .resource-creation-wizard__form-settings-title {
+	color: var(--ui-color-gray-50);
+}
+
+.booking--rcw--overbooking.--disabled .resource-creation-wizard__form-settings-text {
+	color: var(--ui-color-gray-40);
+}

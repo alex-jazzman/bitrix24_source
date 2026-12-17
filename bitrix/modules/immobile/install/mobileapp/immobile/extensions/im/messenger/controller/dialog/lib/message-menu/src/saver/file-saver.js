@@ -2,18 +2,16 @@
  * @module im/messenger/controller/dialog/lib/message-menu/src/saver/file-saver
  */
 jn.define('im/messenger/controller/dialog/lib/message-menu/src/saver/file-saver', (require, exports, module) => {
-	const { Loc } = require('im/messenger/loc');
 	const { Type } = require('type');
 	const { PerfPoint } = require('debug/prism');
 	const { fileSaver: fileSaverUtility } = require('utils/file');
-	const { Alert, ButtonType } = require('alert');
 	const { MobileFeature } = require('im/messenger/lib/feature');
 	const { FileDownloadType, Analytics, ErrorType } = require('im/messenger/const');
 	const { AnalyticsService } = require('im/messenger/provider/services/analytics');
 	const { getRestErrorCode } = require('im/messenger/provider/services/disk');
 	const { ServerDownloadMenu } = require('im/messenger/controller/file-download-menu');
 	const { BaseSaver } = require('im/messenger/controller/dialog/lib/message-menu/src/saver/base-saver');
-	const { showDownloadRestrictedToast } = require(
+	const { showDownloadRestrictedToast, showGalleryAccessAlert } = require(
 		'im/messenger/controller/dialog/lib/message-menu/src/saver/save-toast',
 	);
 
@@ -251,7 +249,7 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/src/saver/file-saver'
 
 				if (isPermissionDeniedError)
 				{
-					this.#showSettings();
+					showGalleryAccessAlert();
 				}
 				else if (isMediaFileSet)
 				{
@@ -293,30 +291,6 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/src/saver/file-saver'
 		{
 			AnalyticsService.getInstance().sendDownloadToDevice(this.getAnalyticsParams());
 		}
-
-		#showSettings = () => {
-			Alert.confirm(
-				null,
-				Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_MESSAGE_MENU_DOWNLOAD_TO_GALLERY_FAILURE'),
-				[
-					{
-						type: ButtonType.DEFAULT,
-						text: Loc.getMessage(
-							'IMMOBILE_MESSENGER_DIALOG_MESSAGE_MENU_DOWNLOAD_TO_GALLERY_FAILURE_NO',
-						),
-					},
-					{
-						type: ButtonType.DEFAULT,
-						text: Loc.getMessage(
-							'IMMOBILE_MESSENGER_DIALOG_MESSAGE_MENU_DOWNLOAD_TO_GALLERY_FAILURE_SETTINGS',
-						),
-						onPress: () => {
-							Application.openSettings();
-						},
-					},
-				],
-			);
-		};
 	}
 
 	module.exports = {

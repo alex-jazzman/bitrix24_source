@@ -4,6 +4,7 @@
 jn.define('im/messenger/controller/dialog/lib/sticker/src/ui/navigation/bar', (require, exports, module) => {
 	const { Type } = require('type');
 	const { createPromiseWithResolvers } = require('im/messenger/lib/utils');
+	const { StickerHelper } = require('im/messenger/lib/helper');
 	const { NavigationButtonType, StickerEventType, DEVICE_WIDTH, NAVIGATION_BUTTON_WIDTH } = require('im/messenger/controller/dialog/lib/sticker/src/const');
 	const { emitter } = require('im/messenger/controller/dialog/lib/sticker/src/utils/emitter');
 	const { StickerPackNavigationButton } = require('im/messenger/controller/dialog/lib/sticker/src/ui/navigation/buttons/pack');
@@ -187,7 +188,7 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/ui/navigation/bar', (r
 						key,
 						packId: pack.id,
 						packType: pack.type,
-						uri: stickers[0]?.uri,
+						uri: StickerNavigationBar.#getCoverUri(stickers),
 						isActive: false,
 					};
 
@@ -324,6 +325,28 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/ui/navigation/bar', (r
 		#getRecentIndex()
 		{
 			return this.data.findIndex((row) => row.key === NavigationButtonType.recent);
+		}
+
+		/**
+		 * The cover of a pack is a still image - a tab has nothing to play a video with - so it is
+		 * taken from the first sticker that has one: an animation shows its frame, and a pack that
+		 * begins with an animation whose frame never arrived is covered by the sticker after it.
+		 *
+		 * @param {Array<StickerState>} stickers
+		 * @return {?string}
+		 */
+		static #getCoverUri(stickers)
+		{
+			for (const sticker of stickers)
+			{
+				const uri = StickerHelper.getStillUri(sticker);
+				if (uri !== null)
+				{
+					return uri;
+				}
+			}
+
+			return null;
 		}
 	}
 

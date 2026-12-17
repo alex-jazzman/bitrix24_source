@@ -16,11 +16,6 @@ export const messageFieldsConfig: FieldsConfig = [
 		checkFunction: [Type.isNumber, MessageManager.isTempMessage],
 	},
 	{
-		fieldName: ['temporaryId', 'templateId'],
-		targetFieldName: 'temporaryId',
-		checkFunction: MessageManager.isTempMessage,
-	},
-	{
 		fieldName: 'chatId',
 		targetFieldName: 'chatId',
 		checkFunction: isNumberOrString,

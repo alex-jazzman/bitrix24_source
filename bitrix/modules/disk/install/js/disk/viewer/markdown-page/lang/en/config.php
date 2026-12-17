@@ -14,6 +14,7 @@ $MESS['DISK_MARKDOWN_PAGE_LOADING_ARIA'] = 'Loading document';
 $MESS['DISK_MARKDOWN_PAGE_NEW_VERSION'] = 'A new version of this file is available.';
 $MESS['DISK_MARKDOWN_PAGE_NEW_VERSION_RELOAD'] = 'Reload';
 $MESS['DISK_MARKDOWN_PAGE_SAVE_NETWORK_ERROR'] = 'No connection to server. Changes not saved.';
+$MESS["DISK_MARKDOWN_PAGE_EDITOR_DARK_THEME_ARIA"] = "Dark editor theme";
 $MESS['DISK_MARKDOWN_PAGE_PREVIEW_ERROR'] = 'Could not load preview. This does not affect saving your changes.';
 $MESS['DISK_MARKDOWN_PAGE_PREVIEW_LOADING_ARIA'] = 'Loading preview';
 $MESS['DISK_MARKDOWN_PAGE_PREVIEW_REGION_ARIA'] = 'Document preview';

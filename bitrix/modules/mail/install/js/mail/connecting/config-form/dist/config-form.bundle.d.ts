@@ -57,6 +57,7 @@ type PermissionsInput = {
 	isCrmAvailable: boolean;
 	isCalendarAvailable: boolean;
 	isAvatarAvailable: boolean;
+	isProviderAvatarAvailable: boolean;
 	syncOldLimit: number;
 	sharedMailboxLimit: number | null;
 	sharedMailboxLimitReached?: boolean;

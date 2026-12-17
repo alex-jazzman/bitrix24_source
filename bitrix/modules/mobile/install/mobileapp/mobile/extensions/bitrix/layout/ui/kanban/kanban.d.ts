@@ -1,4 +1,5 @@
 type KanbanProps = {
+	bannerSlot?: import('../simple-list/types').SimpleListBannerSlotProp,
 	// unique id of current kanban instance
 	id: string,
 	stagesProvider: () => KanbanStage[],

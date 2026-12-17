@@ -19,7 +19,8 @@ export const LocPlugin: Plugin<LocPluginOptions> = {
 		const $loc: LocFunction = (messageId: string, replacements?: Record<string, string>): string => {
 			try
 			{
-				return options.getMessage(messageId, replacements) ?? messageId;
+				// Loc.getMessage answers an unknown code with an empty string, which ?? would pass on
+				return options.getMessage(messageId, replacements) || messageId;
 			}
 			catch
 			{

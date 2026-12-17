@@ -1,9 +1,9 @@
 .crm-ai-report-drawer-slider {
 	background-image:
-		linear-gradient(rgba(10, 18, 58, 0.08), rgba(10, 18, 58, 0.08)),
-		linear-gradient(rgba(128, 128, 128, 0.08), rgba(128, 128, 128, 0.08)),
+		linear-gradient(var(--ui-color-raw-bg-013-a1, rgba(10, 18, 58, 0.08)), var(--ui-color-raw-bg-013-a1, rgba(10, 18, 58, 0.08))),
+		linear-gradient(var(--ui-color-raw-bg-888-a1, rgba(128, 128, 128, 0.08)), var(--ui-color-raw-bg-888-a1, rgba(128, 128, 128, 0.08))),
 		url("icons/bg/bg.webp"),
-		linear-gradient(135deg, #3248D7 0%, #154183 100%);
+		linear-gradient(135deg, var(--ui-color-raw-bg-34d, #3248D7) 0%, var(--ui-color-raw-bg-148, #154183) 100%);
 	background-blend-mode: normal, saturation, normal, normal;
 	background-repeat: no-repeat;
 	background-size: cover;
@@ -38,10 +38,10 @@ body.ui-page-slider-wrapper.crm-ai-report-drawer-frame {
 	overflow: hidden !important;
 	background-color: transparent !important;
 	background-image:
-		linear-gradient(rgba(10, 18, 58, 0.08), rgba(10, 18, 58, 0.08)),
-		linear-gradient(rgba(128, 128, 128, 0.08), rgba(128, 128, 128, 0.08)),
+		linear-gradient(var(--ui-color-raw-bg-013-a1, rgba(10, 18, 58, 0.08)), var(--ui-color-raw-bg-013-a1, rgba(10, 18, 58, 0.08))),
+		linear-gradient(var(--ui-color-raw-bg-888-a1, rgba(128, 128, 128, 0.08)), var(--ui-color-raw-bg-888-a1, rgba(128, 128, 128, 0.08))),
 		url("icons/bg/bg.webp"),
-		linear-gradient(135deg, #3248D7 0%, #154183 100%) !important;
+		linear-gradient(135deg, var(--ui-color-raw-bg-34d, #3248D7) 0%, var(--ui-color-raw-bg-148, #154183) 100%) !important;
 	background-blend-mode: normal, saturation, normal, normal !important;
 	background-repeat: no-repeat !important;
 	background-size: cover !important;
@@ -59,7 +59,7 @@ body.ui-page-slider-wrapper.crm-ai-report-drawer-frame::before {
 	width: 745px;
 	height: 418px;
 	border-radius: 50%;
-	background: linear-gradient(180deg, #C9187F 0%, #093690 100%);
+	background: linear-gradient(180deg, var(--ui-color-raw-bg-c17, #C9187F) 0%, var(--ui-color-raw-bg-039, #093690) 100%);
 	filter: blur(88px);
 	pointer-events: none;
 	z-index: -1;

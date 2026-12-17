@@ -106,13 +106,6 @@
 	opacity: 1;
 }
 
-.check-list-widget-item-panel-section-item.--active {
-	background-color: var(--ui-color-palette-blue-25, #d3f1fb);
-	opacity: 1;
-}
-
-/* The importance toggle is never pale: its contour flame (importance off) is drawn in the text colour, and the button
-   keeps full opacity unless it is disabled. */
 .check-list-widget-item-panel-section-item.--important {
 	--tasks-check-list-panel-icon-color: var(--ui-color-base-1);
 }
@@ -123,6 +116,11 @@
 
 .check-list-widget-item-panel-section-item.--important:hover {
 	--tasks-check-list-panel-icon-color: var(--ui-color-base-0);
+}
+
+.check-list-widget-item-panel-section-item.--active {
+	background-color: var(--ui-color-palette-blue-25, #d3f1fb);
+	opacity: 1;
 }
 
 /* The solid fire icon already reads as on, so it needs no plate under it. */

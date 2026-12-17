@@ -23,6 +23,13 @@
 	-webkit-backdrop-filter: blur(1px);
 	        backdrop-filter: blur(1px);
 }
+.tasks-popup-overlay#popup-button-quote-task {
+	position: fixed;
+	overflow: hidden;
+}
+.tasks-full-card-main > .tasks-popup-overlay#popup-button-quote-task {
+	z-index: 5 !important;
+}
 .tasks-popup.tasks-popup-button-quote {
 	--opacity-popup-bg: 0.9;
 }

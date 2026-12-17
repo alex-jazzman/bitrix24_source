@@ -3,7 +3,7 @@
 }
 
 .bx-crm-perms-desk-input-role_name {
-	border: 1px solid #e3e3e3;
+	border: 1px solid var(--ui-color-raw-border-eee, #e3e3e3);
 	padding-left: 5px;
 	width: 275px;
 }
@@ -30,10 +30,10 @@
 }
 
 .bx-crm-perms-desk-error {
-	color: red;
+	color: var(--ui-color-raw-text-f00, red);
 }
 
 .bx-crm-perms-desk-delete {
 	cursor: pointer;
-	color: #E00000;
+	color: var(--ui-color-raw-text-e00, #E00000);
 }

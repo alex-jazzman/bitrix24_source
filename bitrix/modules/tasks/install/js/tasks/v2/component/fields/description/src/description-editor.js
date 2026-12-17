@@ -1,4 +1,4 @@
-import { Type } from 'main.core';
+import { Event, Type } from 'main.core';
 
 import { TextEditor } from 'ui.text-editor';
 import { Button as UiButton, ButtonColor, ButtonSize } from 'ui.vue3.components.button';
@@ -87,22 +87,70 @@ export const DescriptionEditor = {
 			return Core.getParams().features.isCopilotEnabled;
 		},
 	},
+	created(): void
+	{
+		this.cancelInitialFocus = null;
+	},
 	mounted(): void
 	{
 		this.$emit('show');
 
 		if (!Type.isStringFilled(this.task.description) || this.taskId === 0)
 		{
-			setTimeout(this.focusToEnd, 500);
+			this.scheduleInitialFocus();
 		}
 	},
+	beforeUnmount(): void
+	{
+		this.cancelInitialFocus?.();
+	},
 	methods: {
-		focusToEnd(): void
+		scheduleInitialFocus(): void
 		{
-			this.editor.focus(null, { defaultSelection: 'rootEnd' });
+			this.cancelInitialFocus?.();
+
+			const editor = this.editor;
+			const owner = this.$refs.wrapper;
+			const initialActiveElement = document.activeElement;
+			const ownsFocus = (target: HTMLElement): boolean => {
+				const root = editor.getRootElement();
+
+				return target === document.body || root?.contains(target) || target?.contains(owner);
+			};
+
+			const handleFocus = ({ target }: FocusEvent): void => {
+				if (!ownsFocus(target))
+				{
+					cancelInitialFocus();
+				}
+			};
+
+			const cancelInitialFocus = (): void => {
+				clearTimeout(timeout);
+				Event.unbind(document, 'focusin', handleFocus, true);
+				Event.unbind(document, 'keydown', cancelInitialFocus, true);
+				Event.unbind(document, 'pointerdown', cancelInitialFocus, true);
+				this.cancelInitialFocus = null;
+			};
+			const timeout = setTimeout(() => {
+				cancelInitialFocus();
+
+				const active = document.activeElement;
+				if (this.editor === editor && owner.isConnected && owner.contains(editor.getRootElement())
+					&& (active === initialActiveElement || ownsFocus(active)))
+				{
+					editor.focus(null, { defaultSelection: 'rootEnd' });
+				}
+			}, 500);
+
+			this.cancelInitialFocus = cancelInitialFocus;
+			Event.bind(document, 'focusin', handleFocus, true);
+			Event.bind(document, 'keydown', cancelInitialFocus, true);
+			Event.bind(document, 'pointerdown', cancelInitialFocus, true);
 		},
 		handleClose(): void
 		{
+			this.cancelInitialFocus?.();
 			this.$emit('close');
 		},
 	},

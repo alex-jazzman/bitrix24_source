@@ -1167,11 +1167,16 @@ this.BX = this.BX || {};
 		mounted() {
 			this.subscribeInternalEvents();
 		},
+		beforeUnmount() {
+			this.$Bitrix.eventEmitter.unsubscribe(EVENTS.INTERNAL_ON_MOUSE_ENTER_CHILD_POPUP, this.onMouseEnterChildPopup);
+			this.$Bitrix.eventEmitter.unsubscribe(EVENTS.INTERNAL_ON_MOUSE_LEAVE_CHILD_POPUP, this.onMouseLeaveChildPopup);
+			main_core.Event.EventEmitter.unsubscribe(EVENTS.GLOBAL_ON_CLOSE_MAIN_POPUP, this.onCloseMainPopup);
+		},
 		methods: {
 			subscribeInternalEvents() {
-				this.$Bitrix.eventEmitter.subscribe(EVENTS.INTERNAL_ON_MOUSE_ENTER_CHILD_POPUP, this.onMouseEnterChildPopup.bind(this));
-				this.$Bitrix.eventEmitter.subscribe(EVENTS.INTERNAL_ON_MOUSE_LEAVE_CHILD_POPUP, this.onMouseLeaveChildPopup.bind(this));
-				main_core.Event.EventEmitter.subscribe(EVENTS.GLOBAL_ON_CLOSE_MAIN_POPUP, this.onCloseMainPopup.bind(this));
+				this.$Bitrix.eventEmitter.subscribe(EVENTS.INTERNAL_ON_MOUSE_ENTER_CHILD_POPUP, this.onMouseEnterChildPopup);
+				this.$Bitrix.eventEmitter.subscribe(EVENTS.INTERNAL_ON_MOUSE_LEAVE_CHILD_POPUP, this.onMouseLeaveChildPopup);
+				main_core.Event.EventEmitter.subscribe(EVENTS.GLOBAL_ON_CLOSE_MAIN_POPUP, this.onCloseMainPopup);
 			},
 			onCloseMainPopup(event) {
 				const appId = event.getData().appId;
@@ -1207,6 +1212,9 @@ this.BX = this.BX || {};
 
 	class MiniCard {
 		#appId;
+		#destroyed = false;
+		#eventHandlers = [];
+		#globalHandlers = [];
 		#miniCardResolver;
 		#bindElement;
 		#application = null;
@@ -1227,6 +1235,32 @@ this.BX = this.BX || {};
 			});
 			this.#initializeSipManager();
 			this.#bindEvents();
+		}
+		destroy() {
+			if (this.#destroyed) {
+				return;
+			}
+			this.#destroyed = true;
+			clearTimeout(this.#showPopupTimeout);
+			clearTimeout(this.#hidePopupTimeout);
+			this.#eventHandlers.forEach(([element, eventName, handler]) => main_core.Event.unbind(element, eventName, handler));
+			this.#eventHandlers = [];
+			this.#globalHandlers.forEach(([eventName, handler]) => main_core.Event.EventEmitter.unsubscribe(eventName, handler));
+			this.#globalHandlers = [];
+			this.#application?.unmount();
+			this.#application = null;
+			this.#popup?.destroy();
+			this.#popup = null;
+			this.#container = null;
+			this.#state.popup = null;
+		}
+		#bindEvent(element, eventName, handler) {
+			main_core.Event.bind(element, eventName, handler);
+			this.#eventHandlers.push([element, eventName, handler]);
+		}
+		#subscribe(eventName, handler) {
+			main_core.Event.EventEmitter.subscribe(eventName, handler);
+			this.#globalHandlers.push([eventName, handler]);
 		}
 		#setBindElement(bindElement) {
 			if (!main_core.Type.isElementNode(bindElement)) {
@@ -1272,6 +1306,9 @@ this.BX = this.BX || {};
 						void this.#miniCardResolver.loadMiniCard().then(miniCard => {
 							this.#state.miniCardItem = miniCard;
 						}).catch(response => {
+							if (this.#destroyed) {
+								return;
+							}
 							console.error('BX.Crm.MiniCard: Error while resolve mini card element', response.errors);
 							ui_notification.UI.Notification.Center.notify({
 								content: main_core.Text.encode(response.errors[0].message),
@@ -1294,14 +1331,14 @@ this.BX = this.BX || {};
 				}
 			});
 			this.#state.popup = this.#popup;
-			main_core.Event.bind(this.#popup.getPopupContainer(), 'mouseenter', this.#startShowPopup.bind(this));
-			main_core.Event.bind(this.#popup.getPopupContainer(), 'mouseleave', this.#startHidePopup.bind(this));
+			this.#bindEvent(this.#popup.getPopupContainer(), 'mouseenter', this.#startShowPopup.bind(this));
+			this.#bindEvent(this.#popup.getPopupContainer(), 'mouseleave', this.#startHidePopup.bind(this));
 			return this.#popup;
 		}
 		#bindEvents() {
-			main_core.Event.bind(this.#bindElement, 'mouseenter', this.#startShowPopup.bind(this));
-			main_core.Event.bind(this.#bindElement, 'mouseleave', this.#startHidePopup.bind(this));
-			main_core.Event.bind(this.#bindElement, 'click', this.#hidePopup.bind(this));
+			this.#bindEvent(this.#bindElement, 'mouseenter', this.#startShowPopup.bind(this));
+			this.#bindEvent(this.#bindElement, 'mouseleave', this.#startHidePopup.bind(this));
+			this.#bindEvent(this.#bindElement, 'click', this.#hidePopup.bind(this));
 		}
 		#startHidePopup() {
 			clearTimeout(this.#showPopupTimeout);
@@ -1337,14 +1374,14 @@ this.BX = this.BX || {};
 				this.#application = ui_vue3.BitrixVue.createApp(MiniCardComponent, {
 					state: this.#state
 				});
-				main_core.Event.EventEmitter.subscribe(EVENTS.GLOBAL_ON_MOUSE_ENTER_CHILD_POPUP, event => {
+				this.#subscribe(EVENTS.GLOBAL_ON_MOUSE_ENTER_CHILD_POPUP, event => {
 					const data = event.getData();
 					if (data.appId !== this.#appId) {
 						return;
 					}
 					this.#startShowPopup();
 				});
-				main_core.Event.EventEmitter.subscribe(EVENTS.GLOBAL_ON_MOUSE_LEAVE_CHILD_POPUP, event => {
+				this.#subscribe(EVENTS.GLOBAL_ON_MOUSE_LEAVE_CHILD_POPUP, event => {
 					const data = event.getData();
 					if (data.appId !== this.#appId) {
 						return;
@@ -1434,6 +1471,9 @@ this.BX = this.BX || {};
 					entityId: this.#entityId
 				})
 			});
+		}
+		destroy() {
+			this.#miniCard.destroy();
 		}
 		getMiniCard() {
 			return this.#miniCard;

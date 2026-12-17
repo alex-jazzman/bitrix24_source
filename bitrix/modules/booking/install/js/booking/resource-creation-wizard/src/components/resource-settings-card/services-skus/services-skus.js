@@ -5,7 +5,7 @@ import type { TagSelectorOptions, DialogOptions, TagItemOptions } from 'ui.entit
 import { createNamespacedHelpers } from 'ui.vue3.vuex';
 
 import { EntitySelectorEntity, Model } from 'booking.const';
-import { catalogServiceSkuService } from 'booking.provider.service.catalog-service-sku-service';
+import { catalogServiceSkuFeature } from 'booking.feature.catalog-service-sku';
 import { SidePanelInstance } from 'booking.lib.side-panel-instance';
 import type { CatalogSkuEntityOptions } from 'booking.model.sku';
 
@@ -161,7 +161,7 @@ export const ServicesSkus = {
 			const serviceName = event.getData().searchQuery.getQuery();
 			const iblockId = this.catalogSkuEntityOptions?.iblockId;
 
-			const serviceId: number | null = await catalogServiceSkuService.create(iblockId, serviceName);
+			const serviceId: number | null = await catalogServiceSkuFeature.create(iblockId, serviceName);
 
 			const dialog = event.getTarget();
 			if (!Type.isNumber(serviceId))

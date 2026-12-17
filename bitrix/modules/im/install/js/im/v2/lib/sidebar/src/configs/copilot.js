@@ -10,10 +10,13 @@ const copilotPreset = new SidebarPreset({
 	blocks: [
 		SidebarMainPanelBlock.copilot,
 		SidebarMainPanelBlock.tariffLimit,
-		SidebarMainPanelBlock.copilotInfo,
+		SidebarMainPanelBlock.info,
+		SidebarMainPanelBlock.fileList,
+		SidebarMainPanelBlock.fileUnsortedList,
 		SidebarMainPanelBlock.taskList,
 		SidebarMainPanelBlock.meetingList,
 	],
+	areCallsEnabled: () => false,
 });
 
 export { isCopilot, copilotPreset };

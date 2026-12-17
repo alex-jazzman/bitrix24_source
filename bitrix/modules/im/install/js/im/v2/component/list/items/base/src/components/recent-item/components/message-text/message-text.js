@@ -5,6 +5,8 @@ import { ChatType, MessageComponent, Settings } from 'im.v2.const';
 import { Utils } from 'im.v2.lib.utils';
 import { Parser } from 'im.v2.lib.parser';
 import { RecentManager } from 'im.v2.lib.recent';
+import { getRecentGenerationText } from 'im.v2.lib.copilot-simple-status';
+import { MessageService } from 'im.v2.provider.service.message';
 import { MessageAvatar, ChatAvatar, AvatarSize } from 'im.v2.component.elements.avatar';
 import { type ImModelUser, type ImModelChat, type ImModelRecentItem } from 'im.v2.model';
 
@@ -53,6 +55,10 @@ export const MessageText = {
 			type: Boolean,
 			default: false,
 		},
+	},
+	data(): Object
+	{
+		return { releasePreviewMessage: null };
 	},
 	computed: {
 		AvatarSize: () => AvatarSize,
@@ -127,12 +133,32 @@ export const MessageText = {
 				return this.loc('IM_LIST_RECENT_DELETED_MESSAGE');
 			}
 
+			if (!this.showLastMessage)
+			{
+				return this.hiddenMessageText;
+			}
+
+			const generationText = getRecentGenerationText(
+				this.message,
+				this.$store.getters['messages/builder/getBlocks'](this.message.id),
+				{
+					thinking: Loc.getMessage('AIASSISTANT_BOT_THINKING_MESSAGE'),
+					stopping: Loc.getMessage('AIASSISTANT_STOP_PRESENTATION_STOPPING'),
+					stopped: Loc.getMessage('AIASSISTANT_STOP_PRESENTATION_STOPPED'),
+				},
+				this.$store.getters['messages/getPreviewLoadState'](this.message.id),
+			);
+			if (generationText !== null)
+			{
+				return Parser.purifyText(generationText);
+			}
+
 			const isContactMessage = this.message.componentId === MessageComponent.contactMessage;
 			const formattedText = isContactMessage
 				? `${this.loc('IM_LIST_RECENT_CONTACT')} ${Parser.purifyText(this.message.text)}`.trim()
 				: Parser.purifyRecent(this.recentItemForPreview)
 			;
-			if (!this.showLastMessage || !formattedText)
+			if (!formattedText)
 			{
 				return this.hiddenMessageText;
 			}
@@ -158,7 +184,31 @@ export const MessageText = {
 			return this.$store.getters['chats/isSelfChat'](this.recentItem.dialogId);
 		},
 	},
+	watch: {
+		'message.id': {
+			immediate: true,
+			handler()
+			{
+				this.updatePreviewDemand();
+			},
+		},
+		showLastMessage()
+		{
+			this.updatePreviewDemand();
+		},
+	},
+	beforeUnmount()
+	{
+		this.releasePreviewMessage?.();
+		this.releasePreviewMessage = null;
+	},
 	methods: {
+		updatePreviewDemand(): void
+		{
+			this.releasePreviewMessage?.();
+			this.releasePreviewMessage = this.showLastMessage && this.message?.id
+				? MessageService.getPreviewLoader().retain(this.message.id) : null;
+		},
 		loc(phraseCode: string, replacements: {[string]: string} = {}): string
 		{
 			return this.$Bitrix.Loc.getMessage(phraseCode, replacements);

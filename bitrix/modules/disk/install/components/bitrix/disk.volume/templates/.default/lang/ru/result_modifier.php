@@ -22,3 +22,4 @@ $MESS["DISK_VOLUME_IM_CHAT_2"] = "Закрытый чат";
 $MESS["DISK_VOLUME_USING_CHAT"] = "Сообщение в чате";
 $MESS["DISK_VOLUME_ROOT_FILES"] = "Файлы в корне";
 $MESS["DISK_VOLUME_CRM_COUNT"] = "CRM дела";
+$MESS['DISK_VOLUME_PAGE_TITLE_FILES'] = 'Очистка места';

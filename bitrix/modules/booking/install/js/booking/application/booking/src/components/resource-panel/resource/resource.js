@@ -1,11 +1,19 @@
-import { Event } from 'main.core';
+import { Event, Text } from 'main.core';
 import { mapGetters } from 'ui.vue3.vuex';
+import { hint } from 'ui.vue3.directives.hint';
+import { BIcon as Icon, Outline } from 'ui.icon-set.api.vue';
+import 'ui.icon-set.outline';
 import { Label, LabelSize } from 'ui.label';
 
 import { EventName, Model } from 'booking.const';
 import { ahaMoments } from 'booking.lib.aha-moments';
 import { Duration } from 'booking.lib.duration';
 import { currencyFormat } from 'booking.lib.currency-format';
+import {
+	formatUnavailableFrom,
+	formatUnavailableUntil,
+	resourceUnavailability,
+} from 'booking.lib.resource-unavailability';
 import { Counter as UiCounter, CounterSize } from 'booking.component.counter';
 
 import { type BookingModel, type SkuModel } from 'booking.model.bookings';
@@ -17,12 +25,26 @@ import { ResourceMenu } from './resource-menu/resource-menu';
 
 import './resource.css';
 
+const highlightAnimations = new Set([
+	'booking-booking-header-resource-highlight',
+	'booking-booking-header-resource-highlight-still',
+]);
+
 // @vue/component
 export const Resource = {
 	components: {
+		Icon,
 		ResourceMenu,
 		ResourceWorkload,
 		UiCounter,
+	},
+	directives: {
+		hint,
+	},
+	inject: {
+		unavailabilityClock: {
+			default: null,
+		},
 	},
 	props: {
 		resourceId: {
@@ -33,11 +55,19 @@ export const Resource = {
 			type: Boolean,
 			default: true,
 		},
+		highlighted: {
+			type: Boolean,
+			default: false,
+		},
 	},
+	emits: ['highlightEnd'],
 	setup(): Object
 	{
 		return {
 			CounterSize,
+			unavailableIcon: Outline.PAUSE_M,
+			// A period still ahead never shares the mark of one already running.
+			scheduledIcon: Outline.CLOCK,
 		};
 	},
 	data(): Object
@@ -58,6 +88,8 @@ export const Resource = {
 			intersections: `${Model.Interface}/intersections`,
 			intersectionExpanded: `${Model.Interface}/intersectionExpanded`,
 			hasIntersectionByResourceId: `${Model.Interface}/hasIntersectionByResourceId`,
+			timezone: `${Model.Interface}/timezone`,
+			isResourceDragging: `${Model.Interface}/isResourceDragging`,
 		}),
 		resource(): ResourceModel
 		{
@@ -108,14 +140,44 @@ export const Resource = {
 
 			return this.$store.getters[`${Model.Bookings}/getByDateAndResources`](this.selectedDateTs, [this.resourceId]);
 		},
-		labelHTML(): string {
-			const label = new Label({
-				size: LabelSize.SM,
-				text: this.loc('BOOKING_BOOKING_RESOURCE_DELETED'),
-				fill: true,
-			});
+		deletedLabelHTML(): string
+		{
+			return this.renderLabel(this.loc('BOOKING_BOOKING_RESOURCE_DELETED'));
+		},
+		nowTs(): number
+		{
+			return this.unavailabilityClock?.nowTs ?? Date.now();
+		},
+		isUnavailable(): boolean
+		{
+			return resourceUnavailability.isUnavailableNow(this.resource, this.nowTs);
+		},
+		isUnavailabilityScheduled(): boolean
+		{
+			return resourceUnavailability.isUnavailabilityScheduled(this.resource, this.nowTs);
+		},
+		unavailableText(): string
+		{
+			if (this.isUnavailabilityScheduled)
+			{
+				return this.loc('BOOKING_BOOKING_RESOURCE_UNAVAILABLE_SCHEDULED', {
+					'#DATE_FROM#': formatUnavailableFrom(this.resource, this.timezone),
+					'#DATE_TO#': formatUnavailableUntil(this.resource, this.timezone),
+				});
+			}
 
-			return label.render().outerHTML;
+			return this.loc('BOOKING_BOOKING_RESOURCE_UNAVAILABLE_RESTRICTION', {
+				'#DATE_TIME#': formatUnavailableUntil(this.resource, this.timezone),
+			});
+		},
+		// The container is named because the directive would pick the narrow resource panel and wrap the hint.
+		unavailableHint(): Object
+		{
+			return {
+				html: `<span data-testid="booking-resource-header-unavailable-hint">${Text.encode(this.unavailableText)}</span>`,
+				position: 'top',
+				popupOptions: { targetContainer: document.body },
+			};
 		},
 		isFirstResource(): boolean
 		{
@@ -158,6 +220,23 @@ export const Resource = {
 		}
 	},
 	methods: {
+		handleHighlightAnimationEnd(event: AnimationEvent): void
+		{
+			if (this.highlighted && highlightAnimations.has(event.animationName))
+			{
+				this.$emit('highlightEnd');
+			}
+		},
+		renderLabel(text: string): string
+		{
+			const label = new Label({
+				size: LabelSize.SM,
+				text,
+				fill: true,
+			});
+
+			return label.render().outerHTML;
+		},
 		updateVisibilityDuringTransition(): void
 		{
 			this.animation?.stop();
@@ -208,9 +287,11 @@ export const Resource = {
 	template: `
 		<div
 			class="booking-booking-header-resource"
+			:class="{ '--highlighted': highlighted }"
 			data-element="booking-resource"
 			:data-id="resourceId"
 			ref="container"
+			@animationend.self="handleHighlightAnimationEnd"
 		>
 			<template v-if="visible">
 				<ResourceWorkload
@@ -220,8 +301,32 @@ export const Resource = {
 					:isGrid="true"
 				/>
 				<div class="booking-booking-header-resource-title">
-					<div class="booking-booking-header-resource-name" :title="resource.name">
-						{{ resource.name }}
+					<div class="booking-booking-header-resource-name-row">
+						<div class="booking-booking-header-resource-name" :title="resource.name">
+							{{ resource.name }}
+						</div>
+						<Icon
+							v-if="!resource.isDeleted && isUnavailable"
+							v-hint="unavailableHint"
+							class="booking-booking-header-resource-unavailable-icon"
+							data-testid="booking-resource-header-unavailable-icon"
+							role="img"
+							:aria-label="unavailableText"
+							:name="unavailableIcon"
+							:size="16"
+							color="var(--ui-color-base-3)"
+						/>
+						<Icon
+							v-else-if="!resource.isDeleted && isUnavailabilityScheduled"
+							v-hint="unavailableHint"
+							class="booking-booking-header-resource-unavailable-icon"
+							data-testid="booking-resource-header-unavailability-scheduled-icon"
+							role="img"
+							:aria-label="unavailableText"
+							:name="scheduledIcon"
+							:size="16"
+							color="var(--ui-color-base-3)"
+						/>
 					</div>
 					<div class="booking-booking-header-resource-type" :title="resourceType.name">
 						{{ resourceType.name }}
@@ -229,26 +334,28 @@ export const Resource = {
 				</div>
 				<div
 					v-if="resource.isDeleted"
-					v-html="labelHTML"
+					v-html="deletedLabelHTML"
 				></div>
-				<div v-else class="booking-booking-header-resource-meta">
-					<div
-						class="booking-booking-header-resource-profit"
-						v-html="profit"
-					></div>
-					<div class="booking-booking-header-resource-meta-row" ref="meta">
-						<div class="booking-booking-header-resource-actions">
-							<ResourceMenu :resourceId="resourceId"/>
+				<template v-else>
+					<div class="booking-booking-header-resource-meta">
+						<div
+							class="booking-booking-header-resource-profit"
+							v-html="profit"
+						></div>
+						<div class="booking-booking-header-resource-meta-row" ref="meta">
+							<div class="booking-booking-header-resource-actions">
+								<ResourceMenu :resourceId="resourceId"/>
+							</div>
+							<UiCounter
+								v-if="neededShowIntersectionCounter"
+								counterClass="booking-booking-header-resource-intersection-counter --air"
+								:size="CounterSize.MEDIUM"
+								:value="intersectionCountLabel"
+								@click.stop="$store.dispatch('interface/setIntersectionExpanded', !intersectionExpanded)"
+							/>
 						</div>
-						<UiCounter
-							v-if="neededShowIntersectionCounter"
-							counterClass="booking-booking-header-resource-intersection-counter --air"
-							:size="CounterSize.MEDIUM"
-							:value="intersectionCountLabel"
-							@click.stop="$store.dispatch('interface/setIntersectionExpanded', !intersectionExpanded)"
-						/>
 					</div>
-				</div>
+				</template>
 			</template>
 		</div>
 	`,

@@ -1,4 +1,4 @@
 .crm-repeat-sale-sandbox {
 	padding: 20px;
-	background: #efefef;
+	background: var(--ui-color-raw-bg-eee, #efefef);
 }

@@ -13,7 +13,7 @@
 }
 
 .crm-webform-list-text-gray {
-	color: #afb0b0;
+	color: var(--ui-color-raw-text-abb, #afb0b0);
 }
 
 /* Header */
@@ -21,7 +21,7 @@
 .crm-webform-list-header {
 	margin: 33px 0 0 0;
 	font: normal 23px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 }
 
 .crm-webform-list-active {
@@ -41,14 +41,14 @@
 }
 
 .crm-webform-list-active a.crm-webform-list-active-more {
-	color: #afb0b0;
+	color: var(--ui-color-raw-text-abb, #afb0b0);
 	display: inline-block;
 	max-width: 100px;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	transition: color .2s linear;
-	border-bottom: 1px dashed #afb0b0;
+	border-bottom: 1px dashed var(--ui-color-raw-border-abb, #afb0b0);
 	text-decoration: none!important;
 	cursor: pointer;
 }
@@ -65,7 +65,7 @@
 	align-items: center;
 	overflow: hidden;
 	padding: 14px 17px;
-	border-bottom: 1px solid rgba(82,92,105,.08);
+	border-bottom: 1px solid var(--ui-color-raw-border-556-a1, rgba(82,92,105,.08));
 }
 
 .crm-webform-list-active-popup-row:last-child {
@@ -84,7 +84,7 @@
 	margin-bottom: 3px;
 	white-space: nowrap;
 	text-overflow: ellipsis;
-	color: #959ca4;
+	color: var(--ui-color-raw-text-99a, #959ca4);
 }
 
 .crm-webform-active-popup-item-date {
@@ -95,11 +95,11 @@
 	text-overflow: ellipsis;
 	font-size: 14px;
 	line-height: 18px;
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 }
 
 a.crm-webform-active-popup-item-date {
-	color: #2067b0;
+	color: var(--ui-color-raw-text-26b, #2067b0);
 }
 
 .crm-webform-active-popup-item-avatar {
@@ -122,16 +122,16 @@ a.crm-webform-active-popup-item-date {
 	white-space: nowrap;
 }
 a.crm-webform-list-entity-link {
-	color: #2053a0;
+	color: var(--ui-color-raw-text-25a, #2053a0);
 	transition: color .2s linear;
-	border-bottom: 1px dashed #a6cbf2;
+	border-bottom: 1px dashed var(--ui-color-raw-border-acf, #a6cbf2);
 	text-decoration: none!important;
 	cursor: pointer;
 }
 
 .crm-webform-list-entity-counter {
 	margin: 0 0 0 5px;
-	color: #afb0b0;
+	color: var(--ui-color-raw-text-abb, #afb0b0);
 	display: block;
 }
 
@@ -141,7 +141,7 @@ a.crm-webform-list-entity-link {
 	width: 100%;
 	padding: 9px 0;
 	margin: 37px 0 0 0;
-	border: 2px dashed rgba(151,151,151, .5);
+	border: 2px dashed var(--ui-color-raw-border-999-a8, rgba(151,151,151, .5));
 	-webkit-border-radius: 2px;
 	-moz-border-radius: 2px;
 	border-radius: 2px;
@@ -153,16 +153,16 @@ a.crm-webform-list-entity-link {
 }
 
 .crm-webform-list-createform-container:hover {
-	border: 2px dashed rgba(151,151,151, 1);
+	border: 2px dashed var(--ui-color-raw-border-999, rgba(151,151,151, 1));
 }
 
 .crm-webform-list-createform-element {
 	font: var(--ui-font-weight-bold) 15px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #0b66c3;
+	color: var(--ui-color-raw-text-06c, #0b66c3);
 }
 
 .crm-webform-list-createform-description {
-	color: #aaafb5;
+	color: var(--ui-color-raw-text-aab, #aaafb5);
 }
 
 /* Buttons */
@@ -235,7 +235,7 @@ a.crm-webform-list-entity-link {
 	margin: 16px 0 50px 0;
 	padding: 25px 0 0 0;
 	max-height: 1000px;
-	border-top: 1px solid rgba(170,175,181, .2);
+	border-top: 1px solid var(--ui-color-raw-border-aab-a3, rgba(170,175,181, .2));
 	font-size: 0;
 	-webkit-transition: all .5s ease;
 	-moz-transition: all .5s ease;
@@ -304,7 +304,7 @@ a.crm-webform-list-entity-link {
 /* Left block */
 
 .crm-webform-list-widget {
-	border: 1px solid #b3b8be;
+	border: 1px solid var(--ui-color-raw-border-bbb, #b3b8be);
 	border-radius: 3px 3px 2px 2px;
 	-moz-box-sizing: border-box;
 	-webkit-box-sizing: border-box;
@@ -317,18 +317,18 @@ a.crm-webform-list-entity-link {
 }
 
 .crm-webform-list-widget.crm-webform-list-widget-number {
-	border: 1px solid #fff;
-	background: #4fc3f7;
+	border: 1px solid var(--ui-color-raw-border-fff, #fff);
+	background: var(--ui-color-raw-bg-4cf, #4fc3f7);
 	height: 201px;
 }
 /* Widget colors */
 
 .crm-webform-list-widget.crm-webform-list-widget-number.crm-webform-list-widget-orange-color {
-	background: #ff6602;
+	background: var(--ui-color-raw-bg-f60, #ff6602);
 }
 
 .crm-webform-list-widget.crm-webform-list-widget-number.crm-webform-list-widget-green-color {
-	background: #50c5d3;
+	background: var(--ui-color-raw-bg-5cd, #50c5d3);
 }
 
 .crm-webform-list-widget.crm-webform-list-widget-number:first-child {
@@ -337,21 +337,21 @@ a.crm-webform-list-entity-link {
 
 .crm-webform-list-widget-head {
 	position: relative;
-	color: #FFF;
+	color: var(--ui-color-raw-text-fff, #FFF);
 	font-size: 13px;
 	text-transform: uppercase;
 	padding: 0 0 0 17px;
-	background: #818992;
+	background: var(--ui-color-raw-bg-889, #818992);
 	border-radius: 2px 2px 0 0;
 }
 
 .crm-widget-head {
 	position: relative;
-	color: #FFF;
+	color: var(--ui-color-raw-text-fff, #FFF);
 	font-size: 13px;
 	text-transform: uppercase;
 	padding: 0 0 0 17px;
-	background: #818992;
+	background: var(--ui-color-raw-bg-889, #818992);
 	border-radius: 2px 2px 0 0;
 	cursor: move;
 }
@@ -387,7 +387,7 @@ a.crm-webform-list-entity-link {
 
 .crm-webform-list-widget-head,
 .crm-webform-list-widget-number .crm-webform-list-widget-head {
-	background: rgba(0,0,0,0.17);
+	background: var(--ui-color-raw-bg-000-a2, rgba(0,0,0,0.17));
 }
 
 .crm-webform-list-widget-title-container {
@@ -415,7 +415,7 @@ a.crm-webform-list-entity-link {
 	display: block;
 	font: 12px/40px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-semi-bold, 600);
-	color: #fff;
+	color: var(--ui-color-raw-text-fff, #fff);
 	max-width: 100%;
 	-webkit-transition: color .3s ease;
 	-moz-transition: color .3s ease;
@@ -423,7 +423,7 @@ a.crm-webform-list-entity-link {
 }
 
 .crm-webform-list-widget-title:hover {
-	color: rgba(255,255,255, .5);
+	color: var(--ui-color-raw-text-fff-a8, rgba(255,255,255, .5));
 }
 
 .crm-webform-list-widget-content {
@@ -454,12 +454,12 @@ div.crm-webform-list-widget-content {
 	font-weight: var(--ui-font-weight-bold);
 	cursor: pointer;
 	font-size: 10px;
-	color: rgba(255, 255, 255, 1);
+	color: var(--ui-color-raw-text-fff, rgba(255, 255, 255, 1));
 	text-transform: uppercase;
 	padding: 0 0 5px 0;
 }
 .crm-webform-list-widget-content-lead-ads:hover {
-	color: rgba(255, 255, 255, .8);
+	color: var(--ui-color-raw-text-fff-ac, rgba(255, 255, 255, .8));
 }
 .crm-webform-list-widget-content-lead-ads .ui-icon {
 	width: 20px;
@@ -469,7 +469,7 @@ div.crm-webform-list-widget-content {
 
 
 .crm-webform-list-widget-content-amt {
-	color: #fff;
+	color: var(--ui-color-raw-text-fff, #fff);
 	font: 13px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
 }
@@ -518,7 +518,7 @@ div.crm-webform-list-widget-content {
 
 .crm-webform-list-inner-info-container {
 	margin: 0 0 0 10px;
-	border-bottom: 1px solid rgba(170,175,181, .2);
+	border-bottom: 1px solid var(--ui-color-raw-border-aab-a3, rgba(170,175,181, .2));
 }
 
 .crm-webform-list-creation-date-container,
@@ -536,7 +536,7 @@ div.crm-webform-list-widget-content {
 .crm-webform-fill-started-text {
 	display: inline-block;
 	margin: 1px 3px 0 0;
-	color: #4a4a4a;
+	color: var(--ui-color-raw-text-444, #4a4a4a);
 	vertical-align: top;
 }
 
@@ -626,7 +626,7 @@ div.crm-webform-list-widget-content {
 	transition: 250ms linear all;
 }
 .crm-webform-list-user:hover {
-	background: #C0EDFD;
+	background: var(--ui-color-raw-bg-cef, #C0EDFD);
 	transition: .1s;
 	opacity: 1;
 }
@@ -653,7 +653,7 @@ div.crm-webform-list-widget-content {
 	overflow: hidden;
 	white-space: nowrap;
 	text-overflow: ellipsis;
-	color: #525C69;
+	color: var(--ui-color-raw-text-556, #525C69);
 	text-decoration: none;
 	border-bottom: none;
 	padding-left: 11px;
@@ -689,21 +689,21 @@ div.crm-webform-list-widget-content {
 .crm-webform-grid-conversion.--down2 .crm-webform-grid-conversion-text,
 .crm-webform-grid-conversion.--down3 .crm-webform-grid-conversion-text,
 .crm-webform-grid-conversion.--normal-red .crm-webform-grid-conversion-text {
-	color: #ff5752;
+	color: var(--ui-color-raw-text-f55, #ff5752);
 }
 
 .crm-webform-grid-conversion.--up .crm-webform-grid-conversion-text,
 .crm-webform-grid-conversion.--up2 .crm-webform-grid-conversion-text,
 .crm-webform-grid-conversion.--up3 .crm-webform-grid-conversion-text,
 .crm-webform-grid-conversion.--normal-green .crm-webform-grid-conversion-text {
-	color: #8dba00;
+	color: var(--ui-color-raw-text-8b0, #8dba00);
 }
 
 .crm-webform-grid-conversion-value {
 	position: relative;
 	font-size: 14px;
 	line-height: 20px;
-	color: #525c69;
+	color: var(--ui-color-raw-text-556, #525c69);
 	margin-right: 6px;
 	padding-right: 9px;
 	width: 45px;

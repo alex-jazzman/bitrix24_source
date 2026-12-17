@@ -90,7 +90,8 @@ global $APPLICATION;
 	);
 	?>
 	</div>
-	<div class="catalog-document-card-right">
+	<?php // The timeline of a new document is under the overlay of the card. ?>
+	<div class="catalog-document-card-right"<?= (int)$arResult['DOCUMENT_ID'] <= 0 ? ' inert' : '' ?>>
 		<?php
 			$entityInfo = $arResult['ENTITY_INFO'];
 			$APPLICATION->IncludeComponent(

@@ -2,6 +2,8 @@ import { Communication } from 'booking.const';
 
 export type ResourceTypesState = {
 	collection: { [id: number]: ResourceTypeModel },
+	// Identifier of a removed type -> identifier of the type its resources were moved into.
+	movedTo: { [id: number]: number },
 };
 
 export type ResourceTypeModel = {

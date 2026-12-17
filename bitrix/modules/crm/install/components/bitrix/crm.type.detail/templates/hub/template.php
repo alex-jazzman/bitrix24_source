@@ -132,16 +132,14 @@ $APPLICATION->SetPageProperty(
 	($hubBodyClass ? $hubBodyClass . ' ' : '') . 'crm-type-hub-no-toolbar'
 );
 
-// Order and labels mirror HUB_TREE_SECTIONS in src/const/hub-tree.ts, which mirrors the Figma of the
-// wizard: "CRM-форма" right after the card, "Автоматизация" last of the five. A section missing here
-// is a menu item missing on the PHP-rendered side alone.
+// Order and labels mirror HUB_TREE_SECTIONS in src/const/hub-tree.ts.
 $sections = [
 	['id' => 'card', 'name' => Loc::getMessage('CRM_TYPE_DETAIL_HUB_SECTION_CARD')],
-	['id' => 'start-catalog', 'name' => Loc::getMessage('CRM_TYPE_DETAIL_HUB_SECTION_START_CATALOG')],
 	['id' => 'process', 'name' => Loc::getMessage('CRM_TYPE_DETAIL_HUB_SECTION_PROCESS')],
 	['id' => 'relations', 'name' => Loc::getMessage('CRM_TYPE_DETAIL_HUB_SECTION_RELATIONS_V2')],
 	['id' => 'products', 'name' => Loc::getMessage('CRM_TYPE_DETAIL_HUB_SECTION_PRODUCTS')],
 	['id' => 'automation', 'name' => Loc::getMessage('CRM_TYPE_DETAIL_HUB_SECTION_AUTOMATION')],
+	['id' => 'start-catalog', 'name' => Loc::getMessage('CRM_TYPE_DETAIL_HUB_SECTION_START_CATALOG')],
 	['id' => 'permissions', 'name' => Loc::getMessage('CRM_TYPE_DETAIL_HUB_SECTION_PERMISSIONS')],
 ];
 
@@ -230,6 +228,9 @@ $appParams = [
 	'isCategoriesControlDisabled' => (bool)($arResult['isCategoriesControlDisabled'] ?? false),
 	'categoriesCount' => (int)($arResult['categoriesCount'] ?? 0),
 	'isRecyclebinControlDisabled' => (bool)($arResult['isRecyclebinControlDisabled'] ?? false),
+	'isMultifieldsSchemaReady' => (bool)($arResult['isMultifieldsSchemaReady'] ?? true),
+	'isPersonAvailable' => (bool)($arResult['isPersonAvailable'] ?? false),
+	'personUnavailableReason' => $arResult['personUnavailableReason'] ?? null,
 	'isRestricted' => (bool)($arResult['isRestricted'] ?? false),
 	'restrictionErrorMessage' => $arResult['restrictionErrorMessage'] ?? '',
 	'restrictionSliderCode' => $arResult['restrictionSliderCode'] ?? null,
@@ -237,6 +238,10 @@ $appParams = [
 	'canEditAutomatedSolution' => (bool)($arResult['canEditAutomatedSolution'] ?? false),
 	'canToggleAutomatedSolutionSwitcher' => (bool)($arResult['canToggleAutomatedSolutionSwitcher'] ?? false),
 	'isCustomSectionsAvailable' => (bool)($arResult['isCustomSectionsAvailable'] ?? false),
+	'isAddressEditingSupported' => (bool)($arResult['isAddressEditingSupported'] ?? false),
+	// the address of the page in the primary workplace, null outside of it
+	'pageCode' => $arResult['pageCode'] ?? null,
+	'pageUrl' => $arResult['pageUrl'] ?? null,
 	'isNew' => $isNew,
 	'isCreationPreview' => $isCreationPreview,
 	'permissionsUrl' => $arResult['permissionsUrl'] ?? null,

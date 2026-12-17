@@ -4,31 +4,50 @@ import { TextSm } from 'ui.system.typography.vue';
 import { TagSelector } from 'ui.entity-selector';
 import { Alert, AlertColor, AlertSize } from 'ui.alerts';
 import { AirButtonStyle, Button, ButtonSize } from 'ui.buttons';
-import { Dom, Loc, Runtime, Tag, Text, Type } from 'main.core';
+import { Dom, Loc, Runtime, Tag, Text } from 'main.core';
 import { type BaseEvent } from 'main.core.events';
+import { LiveAnnouncer } from 'ui.a11y';
 import { Router } from 'crm.router';
 import { ToolbarComponent } from 'crm.toolbar-component';
 
 import { type ScalarRecord } from 'crm.settings-hub';
 import {
-	canDetachCustomSection,
 	canEditCustomSection,
 	type HubBaseline,
 	hasSelectedCustomSection,
-	isCustomSectionSelected,
+	readAdditionalCustomSectionIds,
 	readCustomSectionMeta,
 	readCustomSections,
 	type CustomSectionMeta,
 } from '../lib/hub-baseline/hub-baseline';
+import {
+	applyPrimaryWorkspaceBadge,
+	buildWorkspaceControlData,
+	buildWorkspaceDialogItems,
+	createWorkspaceSelectorOptions,
+	findWorkspaceDialogOpener,
+	orderSelectedWorkspaces,
+	revealWorkspaceSearch,
+	shouldReturnFocusToOpener,
+	shouldShowPermissionsResetAlert,
+	type WorkspaceControlData,
+	type WorkspaceId,
+	WORKSPACE_ENTITY_ID,
+} from '../lib/workspace-selection/workspace-selection';
+import {
+	applyWorkspaceUpdate,
+	readWorkspaceUpdate,
+	type WorkspaceUpdate,
+} from '../lib/custom-sections-snapshot/custom-sections-snapshot';
 
-// Id of the synthetic "not selected" option of the compact dialog: it is never a real section id, and
-// it lands in the payload as customSectionId = 0 through the `enabled` flag, exactly like the switcher.
-const DETACH_ITEM_ID = 0;
+// Keeps the compact host focusable while the dialog is open: its search field holds the keyboard focus.
+const HOST_DIALOG_OPEN_CLASS = '--dialog-open';
 
 type CustomSection = {
 	id: number | string;
 	title: string;
 	isSelected?: boolean;
+	isAdditional?: boolean;
 };
 
 type TopEventEmitter = {
@@ -37,14 +56,18 @@ type TopEventEmitter = {
 };
 
 // Form control for the "Placement (CRM)" section: CustomSectionsController semantics: switcher +
-// section TagSelector with both creation modes (automated-solution slider vs inline list editor), the
-// idempotent reset-permissions alert, live update from the toolbar event, and getData() = the local
-// section list plus the selected id (only while the switcher is on). Imperative; restored on revert.
+// multiple section TagSelector with both creation modes (automated-solution slider vs inline list editor),
+// the idempotent reset-permissions alert, live update from the toolbar event, and getData() = the local
+// section list plus the selected ids (only while the switcher is on): the first tag is the primary
+// workplace, the others are additional. Imperative; restored on revert.
 export const CrmTypeHubCustomSectionControl = defineComponent({
 	name: 'CrmTypeHubCustomSectionControl',
 	components: { Switcher, TextSm },
 	inject: {
 		hubControlRegistry: { default: null },
+		// The app passes the renamed workplace on to the snapshot of the save: the passport row that hosts
+		// this control does not relay its events.
+		hubCustomSectionRenamed: { default: null },
 	},
 	props: {
 		descriptor: {
@@ -65,7 +88,7 @@ export const CrmTypeHubCustomSectionControl = defineComponent({
 		},
 		// Compact mode: the passport row owns the visible affordance (a button that opens the dialog),
 		// so the control renders only the selector host and the reset-permissions alert. The switcher is
-		// gone: "no workplace selected" IS the off state, expressed by the DETACH item of the dialog.
+		// gone: "no workplace selected" IS the off state, an empty selection.
 		compact: {
 			type: Boolean,
 			default: false,
@@ -91,6 +114,7 @@ export const CrmTypeHubCustomSectionControl = defineComponent({
 			permissionsResetAlert: null as any,
 			isPermissionsResetAlertShown: false,
 			customSections: [] as CustomSection[],
+			additionalCustomSectionIds: [] as WorkspaceId[],
 			originallySelectedCustomSection: null as CustomSection | null,
 		};
 	},
@@ -140,6 +164,7 @@ export const CrmTypeHubCustomSectionControl = defineComponent({
 		loadSections(baseline: HubBaseline): void
 		{
 			this.customSections = readCustomSections(baseline);
+			this.additionalCustomSectionIds = readAdditionalCustomSectionIds(baseline);
 			this.originallySelectedCustomSection = this.customSections.find(
 				(s: CustomSection) => s.isSelected,
 			) ?? null;
@@ -165,63 +190,45 @@ export const CrmTypeHubCustomSectionControl = defineComponent({
 		// subscriptions it got through options.events (unsubscribeAll comes from EventEmitter).
 		destroySelector(): void
 		{
+			this.hideCompactHost();
 			this.selector?.getDialog?.()?.destroy?.();
 			this.selector?.unsubscribeAll?.();
 			this.selector = null;
 		},
-		initSelector(): void
+		// The selection is the saved order (primary, then additional) unless the ids to keep are given.
+		initSelector(selectedIds: WorkspaceId[] | null = null): void
 		{
-			const items: any[] = [];
-			const selectedItems: any[] = [];
-			if (this.compact && canDetachCustomSection(this.snapshot, this.readOnly, this.disabled))
-			{
-				// "Not selected" is a regular option of the list: picking it detaches the type, which is
-				// what the switcher did in the full layout.
-				const detachItem = {
-					id: DETACH_ITEM_ID,
-					entityId: 'custom-section',
-					title: Loc.getMessage('CRM_TYPE_DETAIL_HUB_LOCATION_EMPTY') ?? '',
-					tabs: 'recents',
-				};
-				items.push(detachItem);
-				if (!hasSelectedCustomSection(this.customSections))
-				{
-					selectedItems.push(detachItem);
-				}
-			}
-			this.customSections.forEach((section: CustomSection) => {
-				const item = { id: section.id, entityId: 'custom-section', title: section.title, tabs: 'recents' };
-				items.push(item);
-				if (section.isSelected)
-				{
-					selectedItems.push(item);
-				}
-			});
+			const ids = selectedIds ?? orderSelectedWorkspaces(this.customSections, this.additionalCustomSectionIds)
+				.map((section: CustomSection) => section.id)
+			;
+			const dialogItems = buildWorkspaceDialogItems(this.customSections, ids, this.getPrimaryBadgeTitle());
 
 			const adjustAlert = Runtime.debounce(this.adjustResetPermissionsAlert.bind(this), 200);
-			const options: Record<string, any> = {
-				multiple: false,
-				dialogOptions: {
-					items,
-					selectedItems,
-					dropdownMode: true,
-					height: 200,
-					showAvatars: false,
-					targetNode: this.compact ? this.targetNode : null,
-				},
-				events: {
-					onAfterTagAdd: () => {
-						this.syncEnabledFromSelection();
-						adjustAlert();
-						this.emitUpdate();
-					},
-					onAfterTagRemove: () => {
-						this.syncEnabledFromSelection();
-						adjustAlert();
-						this.emitUpdate();
-					},
-				},
+			const onSelectionChange = (): void => {
+				this.syncEnabledFromSelection();
+				this.applyPrimaryBadge();
+				adjustAlert();
+				this.emitUpdate();
 			};
+			const options: Record<string, any> = createWorkspaceSelectorOptions(
+				dialogItems,
+				this.compact ? this.targetNode : null,
+			);
+			options.events = {
+				onAfterTagAdd: onSelectionChange,
+				onAfterTagRemove: onSelectionChange,
+			};
+			if (this.compact)
+			{
+				// The host is hidden again as soon as the closing starts, before the dialog moves the focus to
+				// the TagSelector's add button: it must not land on a control nobody sees.
+				options.dialogOptions.popupOptions = {
+					events: { onClose: this.hideCompactHost.bind(this) },
+				};
+				options.dialogOptions.events = {
+					onHide: this.handleCompactDialogHide.bind(this),
+				};
+			}
 
 			if (this.meta.isCreateSectionsViaAutomatedSolutionDetails)
 			{
@@ -255,6 +262,7 @@ export const CrmTypeHubCustomSectionControl = defineComponent({
 
 			this.selector = markRaw(new TagSelector(options));
 			this.selector.renderTo((this.$refs.selector as HTMLElement));
+			this.applyPrimaryBadge();
 
 			this.settingsContainer = markRaw(Tag.render`
 				<div class="crm-type-hidden crm-type-custom-sections-settings-container">
@@ -263,14 +271,14 @@ export const CrmTypeHubCustomSectionControl = defineComponent({
 			`);
 			(this.$refs.container as HTMLElement).append(this.settingsContainer);
 		},
-		reInitSelector(): void
+		reInitSelector(selectedIds: WorkspaceId[] | null = null): void
 		{
 			this.destroySelector();
 			Dom.clean((this.$refs.selector as HTMLElement));
-			this.initSelector();
+			this.initSelector(selectedIds);
 		},
-		// Compact mode has no switcher: the selection drives `enabled`, so the DETACH option (and an empty
-		// selection) mean "not placed anywhere" and getData() reports customSectionId = 0.
+		// Compact mode has no switcher: the selection drives `enabled`, so an empty selection means
+		// "not placed anywhere" and getData() reports customSectionId = 0.
 		syncEnabledFromSelection(): void
 		{
 			if (!this.compact)
@@ -278,8 +286,15 @@ export const CrmTypeHubCustomSectionControl = defineComponent({
 				return;
 			}
 
-			const selected = this.getSelectedSection();
-			this.enabled = Boolean(selected) && String(selected?.id) !== String(DETACH_ITEM_ID);
+			this.enabled = this.getSelectedIds().length > 0;
+		},
+		applyPrimaryBadge(): void
+		{
+			applyPrimaryWorkspaceBadge(this.selector, this.getPrimaryBadgeTitle());
+		},
+		getPrimaryBadgeTitle(): string
+		{
+			return Loc.getMessage('CRM_TYPE_DETAIL_HUB_LOCATION_PRIMARY_BADGE') ?? '';
 		},
 		// Called by the passport row when its button is pressed.
 		openSelector(): void
@@ -307,17 +322,43 @@ export const CrmTypeHubCustomSectionControl = defineComponent({
 				return;
 			}
 
-			dialog.show?.();
-		},
-		getSelectedSection(): CustomSection | null
-		{
-			const selected = this.selector?.getDialog?.()?.getSelectedItems?.() ?? [];
-			if (selected.length > 0)
+			if (this.compact)
 			{
-				return { id: selected[0].getId(), title: selected[0].getTitle() };
+				// The dialog focuses the TagSelector's search field and points its aria-activedescendant at the
+				// active option, so arrows, Enter and Escape work from the keyboard. The field lives in the
+				// hidden host: the host is made focusable for the time the dialog is open.
+				Dom.addClass((this.$refs.container as HTMLElement), HOST_DIALOG_OPEN_CLASS);
+				revealWorkspaceSearch(this.selector);
 			}
 
-			return null;
+			dialog.show?.();
+		},
+		hideCompactHost(): void
+		{
+			const host = this.$refs.container as HTMLElement | undefined;
+			if (host)
+			{
+				Dom.removeClass(host, HOST_DIALOG_OPEN_CLASS);
+			}
+		},
+		handleCompactDialogHide(): void
+		{
+			this.hideCompactHost();
+			const host = (this.$refs.container as HTMLElement | undefined) ?? null;
+			if (shouldReturnFocusToOpener(document.activeElement, host))
+			{
+				findWorkspaceDialogOpener(this.targetNode)?.focus();
+			}
+		},
+		// In the order of the tags: the first one is the primary workplace.
+		getSelectedIds(): WorkspaceId[]
+		{
+			const selected = this.selector?.getDialog?.()?.getSelectedItems?.() ?? [];
+
+			return selected
+				.filter((item: any) => item.getEntityId() === WORKSPACE_ENTITY_ID)
+				.map((item: any) => item.getId())
+			;
 		},
 		adjustResetPermissionsAlert(): void
 		{
@@ -326,18 +367,23 @@ export const CrmTypeHubCustomSectionControl = defineComponent({
 				return;
 			}
 
-			const selected = this.getSelectedSection();
 			const alert = this.getPermissionsResetAlert();
-			const isItemChanged = selected?.id !== this.originallySelectedCustomSection?.id && this.enabled;
-			const isDetach = this.originallySelectedCustomSection && !this.enabled;
+			const isPrimaryChanged = shouldShowPermissionsResetAlert(
+				this.meta,
+				this.originallySelectedCustomSection?.id ?? null,
+				this.getSelectedIds(),
+				this.enabled,
+			);
 
-			if (isItemChanged || isDetach)
+			if (isPrimaryChanged)
 			{
 				if (!this.isPermissionsResetAlertShown)
 				{
 					this.isPermissionsResetAlertShown = true;
 					alert.renderTo((this.$refs.container as HTMLElement).parentNode);
 					alert.show();
+					// The alert appears away from the focus: a screen reader learns of it only from here.
+					LiveAnnouncer.announce(alert.getTextContainer().textContent ?? '', 'polite');
 				}
 
 				return;
@@ -374,34 +420,24 @@ export const CrmTypeHubCustomSectionControl = defineComponent({
 			Dom.addClass((this.$refs.selector as HTMLElement), 'crm-type-hidden');
 			this.showSectionsList();
 		},
+		// The workplace was saved in its own slider, in this tab or another one: its title also goes to the
+		// snapshot of the form (a workplace not in the snapshot stays out of it), so the save does not roll
+		// that title back.
 		onAutomatedSolutionUpdate(event: any): void
 		{
-			const id = Text.toInteger(event.getData().intranetCustomSectionId);
-			const title = String(event.getData().title);
-			if (id <= 0 || !Type.isStringFilled(title))
+			const update = readWorkspaceUpdate(event.getData());
+			if (update === null)
 			{
 				return;
 			}
 
-			const current = this.customSections.find((s: CustomSection) => Text.toInteger(s.id) === id);
-			if (current)
-			{
-				current.title = title;
-			}
-			else
-			{
-				this.customSections.push({ id, title });
-			}
-
-			this.reInitSelector();
-			this.selectCustomSectionById(id);
+			// The updated workplace joins the current selection; it becomes primary only if nothing is chosen.
+			const next = applyWorkspaceUpdate(this.customSections, this.getSelectedIds(), update);
+			this.customSections = next.customSections;
+			this.reInitSelector(next.selectedIds);
+			this.syncEnabledFromSelection();
 			this.emitUpdate();
-		},
-		selectCustomSectionById(id: number): void
-		{
-			const dialog = this.selector?.getDialog?.();
-			dialog?.deselectAll?.();
-			dialog?.getItem?.({ entityId: 'custom-section', id })?.select?.();
+			(this.hubCustomSectionRenamed as ((renamed: WorkspaceUpdate) => void) | null)?.(update);
 		},
 		showSectionsList(): void
 		{
@@ -509,7 +545,7 @@ export const CrmTypeHubCustomSectionControl = defineComponent({
 		onSaveConfig(event: Event): void
 		{
 			event.preventDefault();
-			const selected = this.getSelectedSection();
+			const [primaryId, ...additionalIds] = this.getSelectedIds().map(String);
 			const next: CustomSection[] = [];
 			[...this.sectionsListContainer.children].forEach((node) => {
 				const idInput = node.querySelector('[name="id"]');
@@ -524,13 +560,20 @@ export const CrmTypeHubCustomSectionControl = defineComponent({
 					next.push({
 						id: idInput.value,
 						title,
-						isSelected: Boolean(selected && isCustomSectionSelected(selected.id, idInput.value)),
+						isSelected: primaryId === String(idInput.value),
+						isAdditional: additionalIds.includes(String(idInput.value)),
 					});
 				}
 			});
 
 			this.customSections = next;
+			// Ids read back from the editor are strings: the kept ones are taken in the dialog's order.
+			this.additionalCustomSectionIds = additionalIds
+				.map((id: string) => next.find((section: CustomSection) => String(section.id) === id)?.id)
+				.filter((id: WorkspaceId | undefined): id is WorkspaceId => id !== undefined)
+			;
 			this.reInitSelector();
+			this.syncEnabledFromSelection();
 			Dom.removeClass((this.$refs.selector as HTMLElement), 'crm-type-hidden');
 			this.hideSectionsList();
 			this.emitUpdate();
@@ -570,23 +613,12 @@ export const CrmTypeHubCustomSectionControl = defineComponent({
 				this.handleSwitcherCheck();
 			}
 		},
-		getData(): { customSectionId: number | string, customSections: CustomSection[] }
+		// Ids are passed through as prod did, including the temporary `new_<random>` id of a section created
+		// in the inline editor: the server resolves it against the sections it has just created
+		// (AutomatedSolution\Action\LegacySet). Casting it to an integer would mean 0, i.e. "detach".
+		getData(): WorkspaceControlData
 		{
-			let customSectionId: number | string = 0;
-			if (this.enabled)
-			{
-				const selected = this.getSelectedSection();
-				if (selected)
-				{
-					// Passed through as prod did, including the temporary `new_<random>` id of a section
-					// created in the inline editor: the server resolves it against the sections it has just
-					// created (AutomatedSolution\Action\LegacySet). Casting it to an integer would mean 0,
-					// i.e. "detach the type from its section".
-					customSectionId = selected.id;
-				}
-			}
-
-			return { customSectionId, customSections: this.customSections };
+			return buildWorkspaceControlData(this.enabled, this.getSelectedIds(), this.customSections);
 		},
 		emitUpdate(): void
 		{

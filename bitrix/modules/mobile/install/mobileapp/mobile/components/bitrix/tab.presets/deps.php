@@ -2,7 +2,7 @@
 
 return [
 	'extensions' => [
-		'tab-presets',
+		'tab-presets/settings',
 		'tourist',
 	],
 ];

@@ -19,6 +19,7 @@ jn.define('im/messenger/provider/pull/dialog', (require, exports, module) => {
 	const { Feature } = require('im/messenger/lib/feature');
 	const { ClearChatHistory } = require('im/messenger/lib/clear-history');
 	const { BasePullHandler } = require('im/messenger/provider/pull/base');
+	const { applyCopilotRename, applyCopilotMetadata } = require('im/messenger/provider/pull/dialog/copilot-title');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { ChatDeletionOrigin, ChatDeletionReason } = require('im/messenger/application/lib/chat-deletion-manager');
 
@@ -229,6 +230,13 @@ jn.define('im/messenger/provider/pull/dialog', (require, exports, module) => {
 
 			const dialogId = `chat${params.chatId}`;
 			const name = params.name;
+			const dialog = this.store.getters['dialoguesModel/getById'](dialogId);
+			if (dialog?.type === DialogType.copilot)
+			{
+				await applyCopilotRename(this.store, dialogId, params);
+
+				return;
+			}
 
 			await this.store.dispatch('dialoguesModel/update', {
 				dialogId,
@@ -242,17 +250,14 @@ jn.define('im/messenger/provider/pull/dialog', (require, exports, module) => {
 		 */
 		async handleSetCopilotTitle(params, extra)
 		{
-			if (this.interceptEvent(extra) || !Feature.isAvatarRadialGradientEnabled)
+			if (this.interceptEvent(extra))
 			{
 				return;
 			}
 
 			this.logger.info('handleSetCopilotTitle:', params);
 
-			await this.store.dispatch('dialoguesModel/copilotModel/updateTitleIsCustom', {
-				dialogId: params.dialogId,
-				titleIsCustom: true,
-			});
+			await applyCopilotMetadata(this.store, params.dialogId ?? `chat${params.chatId}`, params);
 		}
 
 		/**
@@ -487,6 +492,26 @@ jn.define('im/messenger/provider/pull/dialog', (require, exports, module) => {
 			await this.store.dispatch('dialoguesModel/updateManagerList', {
 				dialogId: params.dialogId,
 				managerList: params.list,
+			});
+		}
+
+		/**
+		 * @param {ChatOwnerPullHandlerParams} params
+		 * @param {PullExtraParams} extra
+		 */
+		async handleChatOwner(params, extra)
+		{
+			if (this.interceptEvent(extra))
+			{
+				return;
+			}
+
+			this.logger.info('handleChatOwner:', params);
+			// The service registers itself when its extension is loaded, so it may be absent here.
+			serviceLocator.get('openline-service')?.markServerConfirmed(Number(params.chatId), ['owner']);
+			await this.store.dispatch('dialoguesModel/update', {
+				dialogId: params.dialogId,
+				fields: { owner: params.userId },
 			});
 		}
 

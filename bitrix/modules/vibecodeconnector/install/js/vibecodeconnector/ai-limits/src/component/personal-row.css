@@ -1,0 +1,202 @@
+.vibecodeconnector-ai-limits-personal-row {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	box-sizing: border-box;
+	padding: 0;
+	border: 0;
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-bg-content-primary);
+	color: var(--ui-color-base-1);
+	text-align: start;
+}
+
+div[data-vibecodeconnector-ai-limits-widget="personal"],
+div[data-vibecodeconnector-ai-limits-widget="personal"]:hover {
+	transform: none;
+	box-shadow: none;
+}
+
+div[data-vibecodeconnector-ai-limits-widget="personal"] {
+	border-radius: var(--ui-border-radius-2xl);
+}
+
+.vibecodeconnector-ai-limits-personal-row.--personal {
+	padding: 0;
+	border-radius: var(--ui-border-radius-2xl);
+}
+
+.vibecodeconnector-ai-limits-personal-row.--personal .vibecodeconnector-ai-limits-personal-row__heading {
+	min-height: 52px;
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-sm);
+	border-radius: var(--ui-border-radius-2xl);
+	background: transparent;
+}
+
+.vibecodeconnector-ai-limits-personal-row__heading:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: -2px;
+}
+
+.vibecodeconnector-ai-limits-personal-row__heading {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	width: 100%;
+	box-sizing: border-box;
+	min-height: 48px;
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-sm);
+	border: 0;
+	border-radius: var(--ui-border-radius-sm);
+	background: transparent;
+	color: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.vibecodeconnector-ai-limits-personal-row__chevron {
+	flex-shrink: 0;
+}
+
+.vibecodeconnector-ai-limits-personal-row__product-icon {
+	display: block;
+	flex: 0 0 24px;
+	width: 24px;
+	height: 24px;
+}
+
+.vibecodeconnector-ai-limits-personal-row__title {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.vibecodeconnector-ai-limits-personal-row.--company .vibecodeconnector-ai-limits-personal-row__heading {
+	min-height: 44px;
+	padding: var(--ui-space-inset-xs) var(--ui-space-inset-2xs);
+	gap: var(--ui-space-inline-xs);
+}
+
+.vibecodeconnector-ai-limits-personal-row__icon {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	width: var(--vcc-widget-icon-size, 26px);
+	height: var(--vcc-widget-icon-size, 26px);
+	border-radius: var(--ui-border-radius-circle);
+	background: var(--ui-color-bg-content-secondary);
+}
+
+.vibecodeconnector-ai-limits-personal-row[data-limit-active="true"] {
+	--vcc-limit-attention-color: var(--ui-color-accent-main-primary);
+	--vcc-limit-attention-background: var(--ui-color-accent-soft-blue-3);
+}
+
+.vibecodeconnector-ai-limits-personal-row[data-limit-state="warning"] {
+	--vcc-limit-attention-color: var(--ui-color-accent-extra-orange);
+	--vcc-limit-attention-background: var(--ui-color-accent-soft-orange-2);
+}
+
+.vibecodeconnector-ai-limits-personal-row[data-limit-state="exhausted"] {
+	--vcc-limit-attention-color: var(--ui-color-accent-main-alert);
+	--vcc-limit-attention-background: var(--ui-color-accent-soft-red-3);
+}
+
+.vibecodeconnector-ai-limits-personal-row__icon {
+	--ui-icon-set__icon-color: var(--vcc-limit-attention-color, var(--ui-color-base-2));
+	background: var(--vcc-limit-attention-background, var(--ui-color-bg-content-secondary));
+}
+
+.vibecodeconnector-ai-limits-personal-row__status {
+	color: var(--vcc-limit-attention-color);
+}
+
+.vibecodeconnector-ai-limits-personal-row.--company .vibecodeconnector-ai-limits-personal-row__title {
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.vibecodeconnector-ai-limits-personal-row__status::before {
+	content: "\00B7";
+	margin-inline-end: var(--ui-space-inline-xs);
+}
+
+.vibecodeconnector-ai-limits-personal-row.--personal .vibecodeconnector-ai-limits-personal-row__title {
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.vibecodeconnector-ai-limits-personal-row.--personal .vibecodeconnector-ai-limits-personal-row__label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.vibecodeconnector-ai-limits-personal-row.--personal .vibecodeconnector-ai-limits-personal-row__status {
+	display: flex;
+	flex: 1 0 0%;
+	white-space: nowrap;
+}
+
+.vibecodeconnector-ai-limits-personal-row__status-space {
+	position: relative;
+	flex: 1;
+	overflow: clip;
+}
+
+.vibecodeconnector-ai-limits-personal-row__status-full {
+	position: absolute;
+	inset-inline-start: 0;
+	width: max-content;
+}
+
+.vibecodeconnector-ai-limits-personal-row__status-space > .--hidden {
+	visibility: hidden;
+}
+
+.vibecodeconnector-ai-limits-personal-row.--personal .vibecodeconnector-ai-limits-personal-row__icon {
+	background: transparent;
+}
+
+.vibecodeconnector-ai-limits-personal-row.--personal .vibecodeconnector-ai-limits-personal-row__product-icon {
+	flex-basis: 20px;
+	width: 20px;
+	height: 20px;
+}
+
+.vibecodeconnector-ai-limits-personal-card {
+	--vcc-widget-icon-size: 26px;
+	--vcc-title-inset: calc(var(--ui-space-inset-sm) + var(--vcc-widget-icon-size) + var(--ui-space-inline-xs));
+	position: relative;
+	display: flow-root;
+}
+
+.vibecodeconnector-ai-limits-personal-card .--personal .vibecodeconnector-ai-limits-personal-row__heading {
+	min-height: calc(var(--ui-space-inset-sm) + var(--vcc-widget-icon-size));
+	padding-block-end: 0;
+	padding-inline-start: var(--vcc-title-inset);
+	padding-inline-end: calc(var(--ui-space-inset-sm) + 20px + var(--ui-space-inline-xs));
+}
+
+.vibecodeconnector-ai-limits-personal-card .vibecodeconnector-ai-limits-personal-row__icon,
+.vibecodeconnector-ai-limits-personal-card .vibecodeconnector-ai-limits-personal-row__chevron {
+	position: absolute;
+	inset-block-start: 50%;
+	transform: translateY(-50%);
+	z-index: 1;
+}
+
+.vibecodeconnector-ai-limits-personal-card .vibecodeconnector-ai-limits-personal-row__icon {
+	inset-inline-start: var(--ui-space-inset-sm);
+}
+
+.vibecodeconnector-ai-limits-personal-card .vibecodeconnector-ai-limits-personal-row__chevron {
+	inset-inline-end: var(--ui-space-inset-sm);
+}

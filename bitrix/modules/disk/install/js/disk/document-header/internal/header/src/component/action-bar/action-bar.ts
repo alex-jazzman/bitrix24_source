@@ -1,8 +1,8 @@
 import { Dom, Loc } from 'main.core';
 import { Outline } from 'ui.icon-set.api.core';
 import 'ui.icon-set.outline';
-import { defineComponent, inject, markRaw } from 'ui.vue3';
-import { AirButtonStyle, Button as UiButton, ButtonSize } from 'ui.vue3.components.button';
+import { defineComponent, inject } from 'ui.vue3';
+import { AirButtonStyle, Button as UiButton, ButtonSize, ButtonState } from 'ui.vue3.components.button';
 import { mapState } from 'ui.vue3.pinia';
 
 import {
@@ -18,7 +18,6 @@ import {
 } from 'disk.document-header';
 
 import { HeaderTestId } from '../../const/testid';
-import { ButtonSpinner } from '../../lib/button-spinner/button-spinner';
 import { resolvePageUrl } from '../../lib/public-domain-url/public-domain-url';
 import { useCompositionStore } from '../../model/composition/composition';
 
@@ -70,6 +69,7 @@ type HeaderAction = {
 type ActionBarContext = {
 	AirButtonStyle: typeof AirButtonStyle,
 	ButtonSize: typeof ButtonSize,
+	ButtonState: typeof ButtonState,
 	presentationAdapter: PresentationAdapter | null,
 	fileChatAdapter: FileChatAdapter | null,
 };
@@ -77,7 +77,6 @@ type ActionBarContext = {
 type ActionBarState = {
 	/** The bar carries out one action at a time, so a single element names the button which waits. */
 	waitingElement: HeaderElementValue | null,
-	spinner: ButtonSpinner | null,
 	isPresentationActive: boolean,
 	unsubscribeFromPresentation: (() => void) | null,
 	isChatExpanded: boolean,
@@ -191,6 +190,7 @@ export const ActionBar = defineComponent({
 		return {
 			AirButtonStyle,
 			ButtonSize,
+			ButtonState,
 			/**
 			 * Taken here and not into the state of the component on purpose: a reactive wrapper around an
 			 * object of somebody else breaks the identity the shell compares it by.
@@ -203,7 +203,6 @@ export const ActionBar = defineComponent({
 	{
 		return {
 			waitingElement: null,
-			spinner: null,
 			isPresentationActive: false,
 			unsubscribeFromPresentation: null,
 			isChatExpanded: false,
@@ -255,11 +254,10 @@ export const ActionBar = defineComponent({
 		},
 	},
 	watch: {
-		// nothing in the render depends on the wait any more, so the update of the bar is no news about it
+		// the wait state goes through the render, the attributes of the node follow it here
 		waitingElement(): void
 		{
 			this.syncButtonAttributes();
-			this.syncSpinner();
 		},
 		isChatExpanded(): void
 		{
@@ -294,12 +292,10 @@ export const ActionBar = defineComponent({
 			this.subscribeToChat();
 		}
 		this.syncButtonAttributes();
-		this.syncSpinner();
 	},
 	updated(): void
 	{
 		this.syncButtonAttributes();
-		this.syncSpinner();
 	},
 	beforeUnmount(): void
 	{
@@ -307,7 +303,6 @@ export const ActionBar = defineComponent({
 		this.unsubscribeFromPresentation = null;
 		this.unsubscribeFromChat?.();
 		this.unsubscribeFromChat = null;
-		this.destroySpinner();
 	},
 	methods: {
 		subscribeToChat(): void
@@ -412,9 +407,9 @@ export const ActionBar = defineComponent({
 		},
 		/**
 		 * The button of the design system carries neither the accessible name of an icon-only button, nor
-		 * the mark of a downloading link, nor the wait through its props, so they are put onto the
-		 * rendered node. A waiting button is never `disabled`: that would take it out of the tab order and
-		 * drop the focus of the person who has just pressed it.
+		 * the mark of a downloading link, nor the busy state for assistive technologies through its props,
+		 * so they are put onto the rendered node. A waiting button is never `disabled`: that would take it
+		 * out of the tab order and drop the focus of the person who has just pressed it.
 		 */
 		syncButtonAttributes(): void
 		{
@@ -444,29 +439,6 @@ export const ActionBar = defineComponent({
 				Dom.attr(node, 'aria-disabled', isWaiting ? 'true' : null);
 			});
 		},
-		syncSpinner(): void
-		{
-			if (this.waitingElement === null)
-			{
-				this.destroySpinner();
-
-				return;
-			}
-
-			const target = this.findActionNode(this.waitingElement);
-			if (target === null)
-			{
-				return;
-			}
-
-			this.spinner ??= markRaw(new ButtonSpinner());
-			this.spinner.showOver(target);
-		},
-		destroySpinner(): void
-		{
-			this.spinner?.destroy();
-			this.spinner = null;
-		},
 	},
 	template: `
 		<div v-if="actions.length > 0" class="disk-document-header-action-bar">
@@ -479,6 +451,7 @@ export const ActionBar = defineComponent({
 				:link="action.linkUrl"
 				:size="ButtonSize.MEDIUM"
 				:style="action.style"
+				:state="action.element === waitingElement ? ButtonState.WAITING : null"
 				:class="action.buttonClass"
 				@click="handleAction(action)"
 			/>

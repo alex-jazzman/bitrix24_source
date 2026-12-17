@@ -3,6 +3,8 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true)die();
 
 use Bitrix\Crm;
 use Bitrix\Crm\Agent\Search\InvoiceSearchContentRebuildAgent;
+use Bitrix\Crm\Component\DisableHelpers\OldInvoiceExportContext;
+use Bitrix\Crm\Settings\OldInvoiceSunset;
 use Bitrix\Main\Web\Uri;
 
 /**
@@ -78,6 +80,30 @@ $arResult['STEXPORT_MODE'] = $isStExport ? 'Y' : 'N';
 $arResult['STEXPORT_TOTAL_ITEMS'] = isset($arParams['STEXPORT_TOTAL_ITEMS']) ?
 	(int)$arParams['STEXPORT_TOTAL_ITEMS'] : 0;
 //endregion
+
+$isOldInvoiceFullExport = OldInvoiceSunset::isExportOnly() && OldInvoiceExportContext::isActive() && $isStExport;
+if ($isOldInvoiceFullExport)
+{
+	$arParams['IS_RECURRING'] = 'N';
+	$arParams['INTERNAL_FILTER'] = [];
+	$arParams['WIDGET_DATA_FILTER'] = [];
+	$arParams['GADGET_ID'] = '';
+	$isStExportAllFields = true;
+	$isStExportProductsFields = true;
+	$arResult['STEXPORT_EXPORT_ALL_FIELDS'] = 'Y';
+	$arResult['STEXPORT_EXPORT_PRODUCT_FIELDS'] = 'Y';
+}
+
+if (OldInvoiceSunset::isExportOnly() && !$isOldInvoiceFullExport)
+{
+	if ($isStExport)
+	{
+		return ['ERROR' => GetMessage('CRM_PERMISSION_DENIED')];
+	}
+
+	ShowError(GetMessage('CRM_PERMISSION_DENIED'));
+	return;
+}
 
 if (!$isErrorOccured && $isInExportMode && !$userPermissionsService->entityType()->canExportItems(CCrmOwnerType::Invoice))
 {
@@ -330,7 +356,7 @@ if (!$bInternal)
 //endregion
 
 //region Headers initialization
-if ($arParams['IS_RECURRING'])
+if ($arParams['IS_RECURRING'] === 'Y')
 {
 	$arResult['HEADERS'] = array(
 		array('id' => 'ACCOUNT_NUMBER', 'name' => GetMessage('CRM_COLUMN_ACCOUNT_NUMBER'), 'sort' => 'account_number', 'default' => true, 'editable' => false),
@@ -524,7 +550,7 @@ if($_SERVER['REQUEST_METHOD'] === 'GET')
 	}
 }
 
-if(!$enableWidgetFilter)
+if(!$enableWidgetFilter && !$isOldInvoiceFullExport)
 {
 	$arFilter += $filterOptions->getFilter($arResult['FILTER']);
 }
@@ -657,7 +683,7 @@ foreach ($arFilter as $k => $v)
 \Bitrix\Crm\UI\Filter\EntityHandler::internalize($arResult['FILTER'], $arFilter);
 
 //region POST & GET actions processing
-if($actionData['ACTIVE'])
+if($actionData['ACTIVE'] && !$isOldInvoiceFullExport)
 {
 	if ($actionData['METHOD'] == 'POST')
 	{
@@ -864,6 +890,10 @@ $_arSort = $gridOptions->GetSorting(array(
 ));
 
 $arResult['SORT'] = !empty($arSort) ? $arSort : $_arSort['sort'];
+if ($isOldInvoiceFullExport)
+{
+	$arResult['SORT'] = ['ID' => 'ASC'];
+}
 $arResult['SORT_VARS'] = $_arSort['vars'];
 
 // Remove column for deleted UF
@@ -882,7 +912,10 @@ if ($CCrmUserType->NormalizeFields($normFields))
 	}
 	$arSelect = $newSelect;
 	unset($fieldName, $newSelect);
-	$gridOptions->SetVisibleColumns($arSelect);
+	if (!$isOldInvoiceFullExport)
+	{
+		$gridOptions->SetVisibleColumns($arSelect);
+	}
 }
 unset($normFields);
 
@@ -987,6 +1020,10 @@ if (isset($arSort['date_pay_before']))
 	$arOptions['NULLS_LAST'] = true;
 
 $arFilter['=IS_RECURRING'] = ($arParams['IS_RECURRING'] === 'Y') ? "Y" : "N";
+if ($isOldInvoiceFullExport)
+{
+	$arFilter = ['=IS_RECURRING' => 'N', 'PERMISSION' => 'EXPORT'];
+}
 
 $arSelect = array_unique($arSelect, SORT_STRING);
 
@@ -1024,7 +1061,7 @@ elseif (!$isInExportMode)
 }
 
 $enableNextPage = false;
-if(isset($_REQUEST['apply_filter']) && $_REQUEST['apply_filter'] === 'Y')
+if (!$isOldInvoiceFullExport && isset($_REQUEST['apply_filter']) && $_REQUEST['apply_filter'] === 'Y')
 {
 	$pageNum = 1;
 }
@@ -1090,18 +1127,21 @@ if ($isInExportMode && $isStExport && $pageNum === 1)
 	}
 }
 
-$limit = $pageSize + 1;
-if ($isInExportMode && $isStExport)
+$lastExportedId = 0;
+if ($isOldInvoiceFullExport)
 {
-	$total = (int)$arResult['STEXPORT_TOTAL_ITEMS'];
-	$processed = ($pageNum - 1) * $pageSize;
-	if ($total - $processed <= $pageSize)
-		$limit = $total - $processed;
-	unset($total, $processed);
+	$pageSize = max(1, $pageSize);
+	$lastExportedId = max(0, (int)($arParams['STEXPORT_LAST_EXPORTED_ID'] ?? 0));
+	if ($pageNum > 1 && $lastExportedId > 0)
+	{
+		$arFilter['>ID'] = $lastExportedId;
+	}
+	$arNavParams = ['nTopCount' => $pageSize];
 }
-
-
-$arNavParams['iNumPage'] = $pageNum;
+else
+{
+	$arNavParams['iNumPage'] = $pageNum;
+}
 
 if ($arParams['IS_RECURRING'] !== 'Y')
 {
@@ -1330,6 +1370,10 @@ if ($arResult['GADGET'] != 'Y' && !$isInExportMode)
 while($arInvoice = $obRes->GetNext())
 {
 	$entityID = (int)$arInvoice['ID'];
+	if ($isOldInvoiceFullExport)
+	{
+		$lastExportedId = $entityID;
+	}
 
 	// urls for row actions
 	$showLink = ($arParams['IS_RECURRING']  !== "Y") ? $arParams['PATH_TO_INVOICE_SHOW'] : $arParams['PATH_TO_INVOICE_RECUR_SHOW'];
@@ -1651,11 +1695,17 @@ unset($arContactList, $arCompanyList, $arDealList, $arQuoteList, $arInvoice, $ar
 $arResult['PAGINATION'] = array('PAGE_NUM' => $pageNum, 'ENABLE_NEXT_PAGE' => $enableNextPage);
 $arResult['DB_FILTER'] = $arFilter;
 
-if(!isset($_SESSION['CRM_GRID_DATA']))
+if (!$isOldInvoiceFullExport)
 {
-	$_SESSION['CRM_GRID_DATA'] = array();
+	if(!isset($_SESSION['CRM_GRID_DATA']))
+	{
+		$_SESSION['CRM_GRID_DATA'] = array();
+	}
+	$_SESSION['CRM_GRID_DATA'][$arResult['GRID_ID']] = array(
+		'FILTER' => $arFilter,
+		'IS_RECURRING' => $arParams['IS_RECURRING'],
+	);
 }
-$_SESSION['CRM_GRID_DATA'][$arResult['GRID_ID']] = array('FILTER' => $arFilter, 'IS_RECURRING' => $arParams['IS_RECURRING']);
 //endregion Navigation data storing
 
 foreach ($arResult['INVOICE'] as $entityID => &$arInvoice)
@@ -1825,10 +1875,16 @@ else
 
 		$this->IncludeComponentTemplate($sExportType);
 
-		return array(
+		$result = array(
 			'PROCESSED_ITEMS' => count($arResult['INVOICE']),
-			'TOTAL_ITEMS' => $arResult['STEXPORT_TOTAL_ITEMS']
+			'TOTAL_ITEMS' => $arResult['STEXPORT_TOTAL_ITEMS'],
 		);
+		if ($isOldInvoiceFullExport)
+		{
+			$result['LAST_EXPORTED_ID'] = $lastExportedId;
+		}
+
+		return $result;
 	}
 	else
 	{

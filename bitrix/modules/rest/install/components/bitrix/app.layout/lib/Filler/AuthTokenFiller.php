@@ -62,6 +62,11 @@ class AuthTokenFiller extends FillerBase
 		}
 
 		$app = $this->app;
+		if (Rest\Engine\Access::isMarketApplicationLimitDenied((int)$app['ID']))
+		{
+			throw new Exception\AccessDeniedException();
+		}
+
 		$authAttempts = 3;
 		while ((--$authAttempts) > 0)
 		{

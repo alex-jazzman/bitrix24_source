@@ -6,6 +6,7 @@ $MESS['BICONNECTOR_AGENT_CONNECTION_BENEFIT_EXPLAIN'] = 'Считает пока
 $MESS['BICONNECTOR_AGENT_CONNECTION_BTN_CONNECT'] = 'Подключить агента';
 $MESS['BICONNECTOR_AGENT_CONNECTION_BTN_REGENERATE'] = 'Перевыпустить';
 $MESS['BICONNECTOR_AGENT_CONNECTION_BTN_RETRY'] = 'Попробовать снова';
+$MESS['BICONNECTOR_AGENT_CONNECTION_CLOSE'] = 'Закрыть';
 $MESS['BICONNECTOR_AGENT_CONNECTION_COMMAND_SECRET_NOTE'] = 'Команда содержит [secret]секретную ссылку[/secret] для доступа к BI Конструктору и показывается один раз. Не передавайте её посторонним';
 $MESS['BICONNECTOR_AGENT_CONNECTION_COPIED_ARIA'] = 'Команда скопирована';
 $MESS['BICONNECTOR_AGENT_CONNECTION_ERROR'] = 'Не удалось выполнить действие. Попробуйте ещё раз';

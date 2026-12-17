@@ -13,6 +13,7 @@ jn.define('im/messenger/provider/rest', (require, exports, module) => {
 	const { CommentRest } = require('im/messenger/provider/rest/comment');
 	const { OnboardingRest } = require('im/messenger/provider/rest/src/onboarding');
 	const { AiTaskRest } = require('im/messenger/provider/rest/src/ai-task');
+	const { DictationRest } = require('im/messenger/provider/rest/src/dictation');
 
 	module.exports = {
 		DialogRest: new DialogRest(),
@@ -26,5 +27,6 @@ jn.define('im/messenger/provider/rest', (require, exports, module) => {
 		CommentRest: new CommentRest(),
 		OnboardingRest: new OnboardingRest(),
 		AiTaskRest: new AiTaskRest(),
+		DictationRest: new DictationRest(),
 	};
 });

@@ -21,6 +21,16 @@ export class Comment extends Base
 		};
 	}
 
+	prepareLayout(item: ConfigurableItem, layout: Object): void
+	{
+		// the server gives the footer button "Edit" to the author whatever the flag is:
+		// the flag controls writing, not the output of comments
+		if (!item.isCommentTextEditorEnabled() && Type.isPlainObject(layout.footer?.buttons))
+		{
+			delete layout.footer.buttons.edit;
+		}
+	}
+
 	onItemAction(item: ConfigurableItem, actionParams: ActionParams): void
 	{
 		const { action, actionType, actionData, animationCallbacks } = actionParams;

@@ -68,6 +68,15 @@ jn.define('im/messenger/controller/dialog/lib/header/buttons/buttons/button-conf
 	};
 
 	/** @type DialogHeaderButton */
+	const OpenlineActionsButton = {
+		id: 'openline_actions',
+		testId: 'dialog-header-openline-actions-button',
+		type: Feature.isDialogHeaderButtonIconSupported ? Icon.MORE.getIconName() : 'more',
+		color: Theme.colors.base1,
+		badgeCode: 'openline_actions',
+	};
+
+	/** @type DialogHeaderButton */
 	const CancelMultipleSelectButton = {
 		id: 'cancel_multiple_select',
 		testId: 'dialogHeader-button-cancelMultipleSelect',
@@ -84,5 +93,6 @@ jn.define('im/messenger/controller/dialog/lib/header/buttons/buttons/button-conf
 		ThreadMenuButton,
 		AddUsersButton,
 		CancelMultipleSelectButton,
+		OpenlineActionsButton,
 	};
 });

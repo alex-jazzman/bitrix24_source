@@ -149,10 +149,11 @@ this.BX.Crm = this.BX.Crm || {};
 		if (!link) {
 			return;
 		}
+		link.setAttribute('href', '#');
 		main_core.Event.bind(link, 'click', event => {
+			event.preventDefault();
 			if (top.BX.Helper) {
 				top.BX.Helper.show(`redirect=detail&code=${SUNSET_HELPDESK_CODE}`);
-				event.preventDefault();
 			}
 			if (main_core.Type.isFunction(onClick)) {
 				onClick();
@@ -197,13 +198,11 @@ this.BX.Crm = this.BX.Crm || {};
 	}
 
 	class OldInvoiceReadonlyAlertContent {
-		#alertContainer;
 		#isAdmin;
-		constructor(alertContainer, options) {
+		constructor(_alertContainer, options) {
 			if (!main_core.Type.isBoolean(options.isAdmin)) {
 				throw new TypeError('OldCardLayout.DisableAlert: \'isAdmin\' must be boolean');
 			}
-			this.#alertContainer = alertContainer;
 			this.#isAdmin = options.isAdmin;
 		}
 		createNode() {
@@ -280,7 +279,7 @@ this.BX.Crm = this.BX.Crm || {};
 			this.#lastTimeShownOptionName = main_core.Type.isString(options.lastTimeShownOptionName) ? options.lastTimeShownOptionName : null;
 		}
 		createNode() {
-			const closeButtonHtml = this.#isAdmin ? '' : '<button class="crm-old-layout-close-button" ref="closeButton"></button>';
+			const closeButtonHtml = this.#isAdmin ? '' : '<button class="crm-old-layout-close-button" type="button" ref="closeButton"></button>';
 			const {
 				root,
 				buttonContainer,
@@ -292,10 +291,10 @@ this.BX.Crm = this.BX.Crm || {};
 				</div>
 				<div class="crm-old-layout-right-part">
 					<h4 class="crm-old-layout-title ui-typography-heading-h4">
-						${this.#getTitleText()}
+						${this.getTitleText()}
 					</h4>
 					<p class="crm-old-layout-text ui-typography-text-md">
-						${this.#getText()}
+						${this.getText()}
 					</p>
 					<div class="crm-old-layout-buttons" ref="buttonContainer"></div>
 				</div>
@@ -303,6 +302,9 @@ this.BX.Crm = this.BX.Crm || {};
 			</div>
 		`;
 			bindHelpdeskLink(root);
+			if (closeButton) {
+				closeButton.setAttribute('aria-label', main_core.Loc.getMessage('CRM_OLD_INVOICE_SUNSET_WARNING_CLOSE_ARIA') ?? '');
+			}
 			if (this.#isAdmin) {
 				const enableNewButton = new ui_buttons.Button({
 					text: main_core.Loc.getMessage('CRM_OLD_INVOICE_SUNSET_BUTTON_TEXT'),
@@ -311,7 +313,7 @@ this.BX.Crm = this.BX.Crm || {};
 					size: ui_buttons.Button.Size.SMALL,
 					onclick: () => {
 						showDisableOldInvoicesConfirmation({
-							message: main_core.Loc.getMessage('CRM_OLD_INVOICE_SUNSET_READONLY_CONFIRM_MESSAGE'),
+							message: this.getConfirmationMessage(),
 							confirmText: main_core.Loc.getMessage('CRM_OLD_INVOICE_SUNSET_CONFIRM_OK'),
 							cancelText: main_core.Loc.getMessage('CRM_OLD_INVOICE_SUNSET_CONFIRM_CANCEL'),
 							errorText: main_core.Loc.getMessage('CRM_OLD_INVOICE_SUNSET_ERROR')
@@ -323,15 +325,32 @@ this.BX.Crm = this.BX.Crm || {};
 				main_core.Event.bind(closeButton, 'click', () => {
 					const currentTimeInSeconds = Math.round(Date.now() / 1000);
 					BX.userOptions.save('crm', this.#lastTimeShownField, this.#lastTimeShownOptionName, currentTimeInSeconds);
-					this.#alertContainer.remove();
+					this.#closeAndRestoreFocus(closeButton);
 				});
 			}
 			return root;
 		}
-		#getTitleText() {
+		#closeAndRestoreFocus(closeButton) {
+			const doc = closeButton.ownerDocument;
+			const wasFocused = doc.activeElement === closeButton;
+			const focusable = wasFocused ? [...doc.querySelectorAll('a[href], button, input, select, textarea, [tabindex]')] : [];
+			const closeIndex = focusable.indexOf(closeButton);
+			const candidates = [...focusable.slice(closeIndex + 1), ...focusable.slice(0, closeIndex).reverse()];
+			this.#alertContainer.remove();
+			for (const element of candidates) {
+				if (this.#alertContainer.contains(element) || element.tabIndex < 0 || element.matches(':disabled') || element.closest('[hidden], [inert], [aria-hidden="true"]')) {
+					continue;
+				}
+				element.focus();
+				if (doc.activeElement === element) {
+					break;
+				}
+			}
+		}
+		getTitleText() {
 			return main_core.Loc.getMessage('CRM_OLD_INVOICE_SUNSET_WARNING_TITLE');
 		}
-		#getText() {
+		getText() {
 			const replacements = {
 				'[helpdeskLink]': '<a class="crm-old-layout-helpdesk-link">',
 				'[/helpdeskLink]': '</a>'
@@ -343,6 +362,37 @@ this.BX.Crm = this.BX.Crm || {};
 				...replacements,
 				'#DAYS_UNTIL_DISABLE#': this.#daysUntilDisable
 			});
+		}
+		getConfirmationMessage() {
+			return main_core.Loc.getMessage('CRM_OLD_INVOICE_SUNSET_READONLY_CONFIRM_MESSAGE');
+		}
+		getDaysUntilDisable() {
+			return this.#daysUntilDisable;
+		}
+	}
+
+	class OldInvoiceExportOnlyWarningAlertContent extends OldInvoiceWarningAlertContent {
+		getTitleText() {
+			return main_core.Loc.getMessage('CRM_OLD_INVOICE_EXPORT_ONLY_WARNING_TITLE');
+		}
+		getText() {
+			const replacements = {
+				'[helpdeskLink]': '<a class="crm-old-layout-helpdesk-link">',
+				'[/helpdeskLink]': '</a>'
+			};
+			const daysUntilDisable = this.getDaysUntilDisable();
+			if (daysUntilDisable === 0) {
+				return main_core.Loc.getMessage('CRM_OLD_INVOICE_EXPORT_ONLY_WARNING_TEXT_LESS_THAN_DAY', replacements);
+			}
+			const languageId = (main_core.Loc.getMessage('LANGUAGE_ID') || 'en').split('\uFEFF')[0] || 'en';
+			const locale = languageId === 'kz' ? 'kk-KZ' : languageId;
+			return main_core.Loc.getMessagePlural('CRM_OLD_INVOICE_EXPORT_ONLY_WARNING_TEXT', daysUntilDisable, {
+				...replacements,
+				'#DAYS_UNTIL_DISABLE#': new Intl.NumberFormat(locale).format(daysUntilDisable)
+			});
+		}
+		getConfirmationMessage() {
+			return main_core.Loc.getMessage('CRM_OLD_INVOICE_EXPORT_ONLY_CONFIRM_MESSAGE');
 		}
 	}
 
@@ -370,6 +420,8 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 		#getContentByName(name) {
 			switch (name) {
+				case 'old-invoice-export-only-warning':
+					return new OldInvoiceExportOnlyWarningAlertContent(this.#alertContainer, this.#contentOptions).createNode();
 				case 'old-invoice-warning':
 					return new OldInvoiceWarningAlertContent(this.#alertContainer, this.#contentOptions).createNode();
 				case 'old-invoice-readonly':
@@ -382,5 +434,5 @@ this.BX.Crm = this.BX.Crm || {};
 
 	exports.DisableAlert = DisableAlert;
 
-})(this.BX.Crm.OldEntityView = this.BX.Crm.OldEntityView || {}, BX, BX, BX, BX.UI.Dialogs, BX.UI.Notification, BX.UI, BX.Crm, BX.UI.Analytics, BX.Crm.Integration.Analytics);
+})(this.BX.Crm.OldEntityView = this.BX.Crm.OldEntityView || {}, BX, window, window, BX.UI.Dialogs, BX.UI.Notification, BX.UI, BX.Crm, BX.UI.Analytics, BX.Crm.Integration.Analytics);
 //# sourceMappingURL=disable-alert.bundle.js.map

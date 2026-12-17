@@ -7,6 +7,7 @@ return [
 		'im:messenger/const',
 		'im:messenger/application/lib/chat-deletion-manager',
 		'im:messenger/lib/di/service-locator',
+		'im:messenger/lib/cache-reset',
 		'im:messenger/lib/user-manager',
 		'im:messenger/provider/services/lib/message-context-creator',
 		'im:messenger/lib/feature',

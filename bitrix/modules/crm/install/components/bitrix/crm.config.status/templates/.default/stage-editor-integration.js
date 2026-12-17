@@ -118,7 +118,7 @@ this.BX.Crm.Config = this.BX.Crm.Config || {};
 			DESCRIPTION: payload.description
 		};
 	}
-	let StageEditorIntegration$1 = class StageEditorIntegration {
+	class StageEditorIntegration {
 		constructor(options) {
 			this.options = {
 				getStage: () => null,
@@ -275,18 +275,13 @@ this.BX.Crm.Config = this.BX.Crm.Config || {};
 				this.editor = null;
 			}
 		}
-	};
+	}
 
 	function resolveStageVisual(color, semantics, options = {}) {
 		return resolveStageVisual$1(color, semantics, {
 			...options,
 			getTextColor: crm_stage_color.getStageTextColor
 		});
-	}
-	class StageEditorIntegration extends StageEditorIntegration$1 {
-		constructor(options) {
-			super(options);
-		}
 	}
 
 	exports.StageEditorIntegration = StageEditorIntegration;

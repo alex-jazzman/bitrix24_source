@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
 this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
-(function (exports, main_core, main_core_events, ui_vue3, ui_vue3_mixins_locMixin, tasks_v2_lib_analytics, tasks_v2_application_taskCard, tasks_v2_lib_idUtils, tasks_v2_provider_service_taskService, tasks_v2_core, tasks_v2_const, tasks_v2_model_users, ui_vue3_vuex, ui_notificationManager, ui_uploader_tileWidget, ui_vue3_components_button, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_component_addTaskButton, tasks_v2_component_fields_title, tasks_v2_component_fields_importance, tasks_v2_component_fields_description, tasks_v2_component_elements_fieldList, tasks_v2_component_dropZone, tasks_v2_component_fields_responsible, tasks_v2_component_fields_deadline, tasks_v2_component_fields_checkList, tasks_v2_component_fields_files, tasks_v2_component_fields_group, tasks_v2_lib_interactionSignal, tasks_v2_provider_service_fileService, tasks_v2_provider_service_checkListService, tasks_v2_provider_service_viewersService, tasks_v2_component_elements_hint, tasks_v2_lib_fieldHighlighter, tasks_v2_lib_ahaMoments) {
+(function (exports, main_core, main_core_events, ui_vue3, ui_vue3_mixins_locMixin, ui_a11y, tasks_v2_lib_analytics, tasks_v2_application_taskCard, tasks_v2_lib_idUtils, tasks_v2_provider_service_taskService, tasks_v2_core, tasks_v2_const, tasks_v2_model_users, ui_vue3_vuex, ui_notificationManager, ui_uploader_tileWidget, ui_vue3_components_button, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_component_addTaskButton, tasks_v2_component_fields_title, tasks_v2_component_fields_importance, tasks_v2_component_fields_description, tasks_v2_component_elements_fieldList, tasks_v2_component_dropZone, tasks_v2_component_fields_responsible, tasks_v2_component_fields_deadline, tasks_v2_component_fields_checkList, tasks_v2_component_fields_files, tasks_v2_component_fields_group, tasks_v2_lib_interactionSignal, tasks_v2_provider_service_fileService, tasks_v2_provider_service_viewersService, main_popup, tasks_v2_component_elements_hint, tasks_v2_lib_fieldHighlighter, tasks_v2_lib_ahaMoments) {
 	'use strict';
 
 	// @vue/component
@@ -12,12 +12,12 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			UiButton: ui_vue3_components_button.Button
 		},
 		inject: {
+			compactCardFocus: {
+				default: null
+			},
 			analytics: {},
 			task: {},
-			taskId: {},
-			checkListItemId: {
-				default: 0
-			}
+			taskId: {}
 		},
 		props: {
 			isOpening: {
@@ -61,7 +61,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				return Array.isArray(this.task?.accomplicesIds) && this.task.accomplicesIds.length > 0;
 			},
 			isCreatedFromCheckListItem() {
-				return Number(this.checkListItemId) > 0;
+				return Number(this.task?.checkListItemId) > 0;
 			},
 			// A checklist item hands its accomplice over as well, and it may have no auditor at all.
 			hasTransferredParticipants() {
@@ -86,7 +86,13 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 						position: 'top'
 					},
 					focusTrap: {
-						initialFocus: false
+						initialFocus: false,
+						...(this.compactCardFocus ? {
+							looped: true,
+							startBoundary: () => this.compactCardFocus.getShellBoundary('last'),
+							endBoundary: () => this.compactCardFocus.getShellBoundary('first'),
+							restoreFocus: () => this.compactCardFocus.getHintRestoreTarget(this.getFullCardButton())
+						} : {})
 					}
 				};
 			}
@@ -100,19 +106,49 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			this.syncAria();
 
 			// Show the hint if the source of the task handed its participants over
-			if (this.hasTransferredParticipants && tasks_v2_lib_ahaMoments.ahaMoments.shouldShow(tasks_v2_const.Option.AhaAuditorsInCompactFormPopup)) {
+			if (this.hasTransferredParticipants && this.isParticipantsHintAllowed() && tasks_v2_lib_ahaMoments.ahaMoments.shouldShow(tasks_v2_const.Option.AhaAuditorsInCompactFormPopup)) {
 				tasks_v2_lib_ahaMoments.ahaMoments.setActive(tasks_v2_const.Option.AhaAuditorsInCompactFormPopup);
-				this.$nextTick(() => {
+				this.participantsHintActive = true;
+				this.$nextTick(async () => {
+					if (!this.isParticipantsHintAllowed()) {
+						this.closeAuditorsHint();
+						return;
+					}
+
 					// Bind to the button element
 					this.auditorsHintBindElement = this.$refs.fullCardButtonContainer;
 					this.showAuditorsHint = true;
+					await this.$nextTick();
+					if (!this.isParticipantsHintAllowed() || !this.showAuditorsHint) {
+						this.closeAuditorsHint();
+						return;
+					}
+					const hint = this.$refs.participantsHint;
+					const popup = main_popup.PopupManager.getPopupById(hint?.getContainer()?.id);
+					if (popup && this.compactCardFocus) {
+						this.releaseParticipantsHint = this.compactCardFocus.registerParticipantsHint({
+							identity: popup,
+							getContainer: () => hint.getContainer(),
+							close: () => popup.close()
+						});
+					}
 				});
 			}
 		},
 		beforeUnmount() {
+			this.participantsHintUnmounted = true;
+			this.releaseParticipantsHint?.();
+			this.releaseParticipantsHint = null;
+			this.closeAuditorsHint();
 			this.dismissHint();
 		},
 		methods: {
+			isParticipantsHintAllowed() {
+				return !this.participantsHintUnmounted && (!this.compactCardFocus || this.compactCardFocus.isShellActive());
+			},
+			getFullCardButton() {
+				return this.$refs.fullCardButtonContainer?.querySelector('.tasks-compact-card-full-button') ?? null;
+			},
 			handleClick() {
 				if (this.isUploading) {
 					this.highlightFiles();
@@ -123,7 +159,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				}
 			},
 			syncAria() {
-				const button = this.$refs.fullCardButtonContainer?.querySelector('.tasks-compact-card-full-button');
+				const button = this.getFullCardButton();
 				if (!button) {
 					return;
 				}
@@ -182,12 +218,22 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				}
 			},
 			closeAuditorsHint() {
+				if (!this.participantsHintActive && !this.showAuditorsHint) {
+					return;
+				}
 				this.showAuditorsHint = false;
+				this.participantsHintActive = false;
+				this.auditorsHintBindElement = null;
 				tasks_v2_lib_ahaMoments.ahaMoments.setInactive(tasks_v2_const.Option.AhaAuditorsInCompactFormPopup);
 			},
 			handleAuditorsHintLinkClick() {
 				tasks_v2_lib_ahaMoments.ahaMoments.setShown(tasks_v2_const.Option.AhaAuditorsInCompactFormPopup);
-				this.closeAuditorsHint();
+				const popup = main_popup.PopupManager.getPopupById(this.$refs.participantsHint?.getContainer()?.id);
+				if (popup) {
+					popup.close();
+				} else {
+					this.closeAuditorsHint();
+				}
 			}
 		},
 		template: `
@@ -207,6 +253,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			/>
 			<span :id="reasonId" class="tasks-compact-card-vh">{{ loc('TASKS_V2_TCC_FULL_CARD_DISABLED_REASON') }}</span>
 			<Hint
+				ref="participantsHint"
 				v-if="showAuditorsHint"
 				:bindElement="auditorsHintBindElement"
 				@close="closeAuditorsHint"
@@ -243,7 +290,6 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 	const App = {
 		name: 'TaskCompactCard',
 		components: {
-			BIcon: ui_iconSet_api_vue.BIcon,
 			FieldTitle: tasks_v2_component_fields_title.Title,
 			DescriptionInline: tasks_v2_component_fields_description.DescriptionInline,
 			Importance: tasks_v2_component_fields_importance.Importance,
@@ -261,7 +307,6 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				analytics: this.analytics,
 				focusVisible: this.focusVisible,
 				cardType: tasks_v2_const.CardType.Compact,
-				checkListItemId: this.checkListItemId,
 				/** @type { TaskModel } */
 				task: ui_vue3.computed(() => tasks_v2_provider_service_taskService.taskService.getStoreTask(this.taskId)),
 				/** @type { number | string } */
@@ -283,10 +328,6 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				 */
 				type: Object,
 				required: true
-			},
-			checkListItemId: {
-				type: Number,
-				default: 0
 			},
 			analytics: {
 				type: Object,
@@ -434,8 +475,12 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				}
 			});
 			this.resizeObserver.observe(this.$refs.title);
+			this.syncCloseButtonAria();
 			this.subscribeEvents();
 			tasks_v2_lib_interactionSignal.interactionSignal.start(this.taskId);
+		},
+		updated() {
+			this.syncCloseButtonAria();
 		},
 		beforeUnmount() {
 			this.resizeObserver?.disconnect();
@@ -457,6 +502,19 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			close() {
 				main_core_events.EventEmitter.emit(`${tasks_v2_const.EventName.CloseCard}:${this.id}`);
 			},
+			// UiButton renders its <button> through ui.buttons and forwards no aria-*, so ARIA goes on the live nodes.
+			// ui.buttons replaces the icon node when the icon changes, hence the resync after every re-render.
+			syncCloseButtonAria() {
+				const button = this.$refs.main?.querySelector('.tasks-compact-card-fields-close');
+				if (!button) {
+					return;
+				}
+				main_core.Dom.attr(button, 'aria-label', this.loc('TASKS_V2_TCC_CLOSE_BTN'));
+				const icon = button.querySelector('.ui-icon-set');
+				if (icon) {
+					main_core.Dom.attr(icon, 'aria-hidden', 'true');
+				}
+			},
 			async addTask() {
 				const checklists = this.checklist;
 				const [id, error] = await tasks_v2_provider_service_taskService.taskService.add({
@@ -476,47 +534,17 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					return;
 				}
 				this.taskId = id;
-				this.showTaskAddedNotification();
-				this.sendAddTaskAnalytics(true, checklists);
-				tasks_v2_lib_analytics.analytics.sendDescription(this.analytics, {
-					hasDescription: main_core.Type.isStringFilled(this.task?.description),
-					hasScroll: this.$refs?.description?.hasScroll(),
-					cardType: tasks_v2_const.CardType.Compact
-				});
-				tasks_v2_provider_service_fileService.fileService.replace(this.id, id);
-				main_core_events.EventEmitter.emit(tasks_v2_const.EventName.LegacyTasksTaskEvent, new main_core_events.BaseEvent({
-					data: id,
-					compatData: ['ADD', {
-						task: {
-							ID: id
-						},
-						taskUgly: {
-							id
-						},
-						options: {}
-					}]
-				}));
-				if (!this.isTemplate) {
-					tasks_v2_provider_service_viewersService.viewersService.count(this.taskId);
-				}
-				this.close();
-			},
-			async createFromCheckListItem() {
-				const [id, error] = await tasks_v2_provider_service_checkListService.checkListService.createTaskFromItem(this.checkListItemId, this.task);
-				if (!id) {
-					this.creationError = true;
-					ui_notificationManager.Notifier.notifyViaBrowserProvider({
-						id: 'task-notify-add-error',
-						text: error?.message
-					});
-					return;
-				}
-				this.taskId = id;
 
-				// The task and the link are the server's already, so nothing below may keep the form open: a form left
-				// open on a created task offers a repeat, and the repeat is refused as an item already linked.
+				// The task is the server's already, so nothing below may keep the form open: a form left open on a
+				// created task offers a repeat, and a repeat of a task born from an item is refused as a taken item.
 				try {
 					this.showTaskAddedNotification();
+					this.sendAddTaskAnalytics(true, checklists);
+					tasks_v2_lib_analytics.analytics.sendDescription(this.analytics, {
+						hasDescription: main_core.Type.isStringFilled(this.task?.description),
+						hasScroll: this.$refs?.description?.hasScroll(),
+						cardType: tasks_v2_const.CardType.Compact
+					});
 					tasks_v2_provider_service_fileService.fileService.replace(this.id, id);
 					main_core_events.EventEmitter.emit(tasks_v2_const.EventName.LegacyTasksTaskEvent, new main_core_events.BaseEvent({
 						data: id,
@@ -530,15 +558,11 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 							options: {}
 						}]
 					}));
-					tasks_v2_provider_service_viewersService.viewersService.count(this.taskId);
-
-					// Last of the steps: the funnel is the one thing the form itself does not need.
-					tasks_v2_lib_analytics.analytics.sendLinkTaskCreate(this.analytics, {
-						taskId: id,
-						itemId: this.checkListItemId
-					});
-				} catch (error) {
-					console.error('TaskCompactCard: the created task is applied only in part', error);
+					if (!this.isTemplate) {
+						tasks_v2_provider_service_viewersService.viewersService.count(this.taskId);
+					}
+				} catch (applyError) {
+					console.error('TaskCompactCard: the created task is applied only in part', applyError);
 				}
 				this.close();
 			},
@@ -725,7 +749,6 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 								:size="ButtonSize.LARGE"
 								v-model:hasError="creationError"
 								@addTask="addTask"
-								@fromCheckListItem="createFromCheckListItem"
 							/>
 							<UiButton
 								:text="loc('TASKS_V2_TCC_CANCEL_BTN')"
@@ -740,15 +763,14 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 						<FullCardButton v-model:isOpening="openingFullCard"/>
 					</div>
 				</div>
-				<button
-					type="button"
+				<UiButton
 					class="tasks-compact-card-fields-close"
-					:aria-label="loc('TASKS_V2_TCC_CLOSE_BTN')"
-					data-task-button-id="close"
+					:size="ButtonSize.LARGE"
+					:style="AirButtonStyle.PLAIN"
+					:leftIcon="Outline.CROSS_L"
+					:dataset="{ taskButtonId: 'close' }"
 					@click="close"
-				>
-					<BIcon :name="Outline.CROSS_L" aria-hidden="true"/>
-				</button>
+				/>
 			</div>
 			<DropZone
 				v-if="isDiskModuleInstalled && !isCheckListPopupShown"
@@ -767,6 +789,10 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		#application;
 		#handlers;
 		#openingFullCard;
+		#closing = false;
+		#unmounted = false;
+		#participantsHint = null;
+		#releaseParticipantsHint = null;
 		constructor(params = {}) {
 			this.#params = params;
 			this.#params.taskId ||= main_core.Text.getRandom();
@@ -778,7 +804,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		async mount(popup) {
 			// Esc or the overlay can close the popup before this extension loads: onAfterClose had no card to
 			// unmount, so the lifecycle is finished here; consumers still wait for CardClosed.
-			if (popup.isDestroyed()) {
+			if (this.#closing || this.#unmounted || popup.isDestroyed() || !popup.isShown()) {
 				this.unmount();
 				return;
 			}
@@ -788,9 +814,10 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			// Esc or the overlay on the skeleton closes and destroys the popup while the application is still loading:
 			// focus has already been restored to the trigger, so nothing below may touch it. onAfterClose ran before
 			// the application existed and already sent CardClosed, so only unmounting it is left over.
-			if (!popup.isShown()) {
+			if (!this.#isShellActive()) {
 				this.#application?.unmount();
 				this.#application = null;
+				this.unmount();
 				return;
 			}
 
@@ -810,14 +837,106 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			});
 		}
 		unmount() {
+			if (this.#unmounted) {
+				return;
+			}
+			this.onClose();
+			this.#unmounted = true;
 			this.#unmountApplication();
 			this.#unsubscribe();
 		}
+		onClose() {
+			if (this.#closing) {
+				return;
+			}
+			this.#closing = true;
+			this.#closeParticipantsHint();
+		}
+		getParticipantsHintBoundary(edge) {
+			const hint = this.#participantsHint;
+			const container = hint?.getContainer();
+			if (!this.#isShellActive() || hint !== this.#participantsHint || !container?.isConnected || hint.identity.isDestroyed() || !hint.identity.isShown() || !hint.identity.getFocusTrap()?.isActive()) {
+				return null;
+			}
+			return this.#getBoundary(container, edge);
+		}
+		#isShellActive() {
+			return Boolean(!this.#closing && !this.#unmounted && this.#popup && !this.#popup.isDestroyed() && this.#popup.isShown() && this.#popup.getPopupContainer().isConnected && this.#popup.getFocusTrap()?.isActive());
+		}
+		#getBoundary(container, edge) {
+			return edge === 'first' ? ui_a11y.FocusNavigator.getFirst(container, {
+				tabbableOnly: true
+			}) : ui_a11y.FocusNavigator.getLast(container, {
+				tabbableOnly: true
+			});
+		}
+		#getShellBoundary(edge) {
+			return this.#isShellActive() ? this.#getBoundary(this.#popup.getPopupContainer(), edge) : null;
+		}
+		#registerParticipantsHint(hint) {
+			if (hint.identity === this.#participantsHint?.identity) {
+				return this.#releaseParticipantsHint;
+			}
+			this.#closeParticipantsHint();
+			if (!this.#isShellActive()) {
+				hint.identity.getFocusTrap()?.setRestoreFocus(false);
+				hint.close();
+				return () => {};
+			}
+			const release = () => {
+				hint.identity.unsubscribe('onClose', onClose);
+				hint.identity.unsubscribe('onDestroy', release);
+				if (this.#participantsHint?.identity === hint.identity) {
+					this.#participantsHint = null;
+					this.#releaseParticipantsHint = null;
+				}
+			};
+			const onClose = () => {
+				const trap = hint.identity.getFocusTrap();
+				if (this.#isShellActive() && this.#participantsHint?.identity === hint.identity && !trap?.isActive()) {
+					// A pointer can dismiss the hint before its opening animation activates the trap.
+					trap?.activate({
+						initialFocus: false
+					});
+				}
+				release();
+			};
+			this.#participantsHint = hint;
+			this.#releaseParticipantsHint = release;
+			hint.identity.subscribe('onClose', onClose);
+			hint.identity.subscribe('onDestroy', release);
+			return release;
+		}
+		#closeParticipantsHint() {
+			const hint = this.#participantsHint;
+			const release = this.#releaseParticipantsHint;
+			if (hint) {
+				hint.identity.getFocusTrap()?.setRestoreFocus(false);
+				hint.close();
+				release?.();
+			}
+		}
+		#getHintRestoreTarget(fullButton) {
+			if (!this.#isShellActive()) {
+				return null;
+			}
+			const container = this.#popup.getPopupContainer();
+			const activeElement = ui_a11y.FocusNavigator.getActiveElement(container);
+			if (activeElement?.isConnected && container.contains(activeElement) && ui_a11y.InteractivityChecker.isFocusable(activeElement)) {
+				return activeElement;
+			}
+			if (fullButton?.isConnected && container.contains(fullButton) && fullButton.getAttribute('aria-disabled') !== 'true' && ui_a11y.InteractivityChecker.isFocusable(fullButton)) {
+				return fullButton;
+			}
+			return this.#getShellBoundary('first');
+		}
 		async #mountApplication(container) {
 			await tasks_v2_core.Core.init();
+			if (!this.#isShellActive()) {
+				return;
+			}
 			const {
 				taskId,
-				checkListItemId,
 				analytics,
 				url,
 				closeCompleteUrl,
@@ -827,17 +946,23 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			const application = ui_vue3.BitrixVue.createApp(App, {
 				id: taskId,
 				initialTask: Object.fromEntries(Object.entries(initialTask).filter(([, value]) => !main_core.Type.isNil(value))),
-				checkListItemId,
 				analytics,
 				focusVisible
 			});
 			application.mixin(ui_vue3_mixins_locMixin.locMixin);
 			application.use(tasks_v2_core.Core.getStore());
-			application.mount(container);
+			application.provide('compactCardFocus', {
+				isShellActive: () => this.#isShellActive(),
+				getShellBoundary: edge => this.#getShellBoundary(edge),
+				registerParticipantsHint: hint => this.#registerParticipantsHint(hint),
+				getHintRestoreTarget: fullButton => this.#getHintRestoreTarget(fullButton)
+			});
 			this.#application = application;
+			application.mount(container);
 		}
 		#unmountApplication() {
 			this.#application?.unmount();
+			this.#application = null;
 			if (!this.#openingFullCard) {
 				main_core_events.EventEmitter.emit(tasks_v2_const.EventName.CardClosed, this.#params);
 			}
@@ -974,5 +1099,5 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 
 	exports.TaskCompactCard = TaskCompactCard;
 
-})(this.BX.Tasks.V2.Application = this.BX.Tasks.V2.Application || {}, BX, BX.Event, BX.Vue3, BX.Vue3.Mixins, BX.Tasks.V2.Lib, BX.Tasks.V2.Application, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2, BX.Tasks.V2.Const, BX.Tasks.V2.Model, BX.Vue3.Vuex, BX.UI.NotificationManager, BX.UI.Uploader, BX.Vue3.Components, BX.UI.IconSet, window, BX.Tasks.V2.Component, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib);
+})(this.BX.Tasks.V2.Application = this.BX.Tasks.V2.Application || {}, BX, BX.Event, BX.Vue3, BX.Vue3.Mixins, BX.UI.Accessibility, BX.Tasks.V2.Lib, BX.Tasks.V2.Application, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2, BX.Tasks.V2.Const, BX.Tasks.V2.Model, BX.Vue3.Vuex, BX.UI.NotificationManager, BX.UI.Uploader, BX.Vue3.Components, BX.UI.IconSet, window, BX.Tasks.V2.Component, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Component.Fields, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Main, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib);
 //# sourceMappingURL=task-compact-card.bundle.js.map

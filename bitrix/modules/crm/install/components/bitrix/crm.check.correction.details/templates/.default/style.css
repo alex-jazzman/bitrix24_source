@@ -11,7 +11,7 @@
 	left: 0;
 	z-index: 900;
 	padding: 10px 0 10px 0;
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 	text-align: center;
 }
 

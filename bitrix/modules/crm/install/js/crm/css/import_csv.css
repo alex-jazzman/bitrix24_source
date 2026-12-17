@@ -1,6 +1,6 @@
 .popup-window-custom-title {
 	font: var(--ui-font-weight-bold) 14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
 	line-height: 49px;
 	padding: 0 0 0 20px;
 }
@@ -11,7 +11,7 @@
 
 .popup-window-label {
 	font: 14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #555;
+	color: var(--ui-color-raw-text-555, #555);
 	padding-right: 10px;
 }
 
@@ -22,7 +22,7 @@
 	border: none;
 	padding: 4px 0;
 	font: 14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #555;
+	color: var(--ui-color-raw-text-555, #555);
 	cursor: pointer;
 	outline: none;
 }

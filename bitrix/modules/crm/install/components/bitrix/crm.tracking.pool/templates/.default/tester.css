@@ -13,11 +13,11 @@
 	padding: 21px 0 21px 5px;
 	display: block;
 	word-wrap: break-word;
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 }
 .crm-tracking-call-tester-section {
 	padding: 15px;
-	background: white;
+	background: var(--ui-color-raw-bg-fff, white);
 }
 
 .crm-tracking-call-tester-status-icon {
@@ -28,10 +28,10 @@
 	border-radius: 20px;
 }
 .crm-tracking-call-tester-status-icon-green {
-	background: #a1e071;
+	background: var(--ui-color-raw-bg-ae7, #a1e071);
 }
 .crm-tracking-call-tester-status-icon-gray {
-	background: #b7b7b7;
+	background: var(--ui-color-raw-bg-bbb, #b7b7b7);
 }
 
 .crm-tracking-call-tester-section-success{
@@ -48,7 +48,7 @@
 .crm-tracking-call-tester-header {
 	font: 22px/28px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-light, 300);
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 	margin: 0 0 19px;
 }
 
@@ -59,19 +59,19 @@
 .crm-tracking-call-tester-desc-text {
 	font-size: 14px;
 	line-height: 20px;
-	color: #525c69;
+	color: var(--ui-color-raw-text-556, #525c69);
 }
 
 .crm-tracking-call-tester-result {
 	text-align: center;
 }
 .crm-tracking-call-tester-result-success {
-	color: green;
+	color: var(--ui-color-raw-text-080, green);
 }
 .crm-tracking-call-tester-result-unknown {
-	color: darkred;
+	color: var(--ui-color-raw-text-800, darkred);
 }
 
 .crm-tracking-call-tester-section-success .crm-tracking-call-tester-header {
-	color: #48ab01;
+	color: var(--ui-color-raw-text-4a0, #48ab01);
 }

@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Intranet = this.BX.Intranet || {};
-(function (exports, main_core, main_core_events, ui_analytics, intranet_departmentControl, ui_a11y, ui_buttons, humanresources_departmentCreationPopup, ui_iconSet_api_core, ui_system_input, main_popup, ui_system_typography, ui_avatar, intranet_invitationInput, main_loader, ui_switcher, ui_system_chip) {
+(function (exports, main_core, main_core_events, intranet_invitationSuccessPopup, ui_analytics, intranet_departmentControl, ui_a11y, ui_buttons, humanresources_departmentCreationPopup, ui_iconSet_api_core, ui_system_input, intranet_invitationRestorePopup, main_popup, intranet_invitationMassPopup, main_loader, ui_switcher, ui_system_chip, intranet_invitationInput) {
 	'use strict';
 
 	class ActiveDirectory {
@@ -155,6 +155,9 @@ this.BX.Intranet = this.BX.Intranet || {};
 		});
 	}
 
+	function normalizeErrorMessage(message) {
+		return main_core.Type.isString(message) ? message.replaceAll(/<br\s*\/?>/gi, ' ').trim() : '';
+	}
 	class MessageBar {
 		#errorContainer;
 		#successContainer;
@@ -179,27 +182,29 @@ this.BX.Intranet = this.BX.Intranet || {};
 			}
 		}
 		showError(message) {
-			if (!this.#errorContainer || !main_core.Type.isStringFilled(message)) {
+			const text = normalizeErrorMessage(message);
+			if (!this.#errorContainer || !main_core.Type.isStringFilled(text)) {
 				return;
 			}
 			if (this.#generalErrorElement) {
-				this.#generalErrorElement.textContent = message;
+				this.#generalErrorElement.textContent = text;
 			} else {
-				this.#generalErrorElement = this.#wrapMessage(message);
+				this.#generalErrorElement = this.#wrapMessage(text);
 				this.#generalErrorElement.setAttribute('role', 'alert');
 				main_core.Dom.append(this.#generalErrorElement, this.#errorContainer);
 			}
 			main_core.Dom.style(this.#errorContainer, 'display', 'block');
 		}
 		showFieldError(id, message, announce = true, link = null) {
-			if (!this.#errorContainer || !main_core.Type.isStringFilled(id) || !main_core.Type.isStringFilled(message)) {
+			const text = normalizeErrorMessage(message);
+			if (!this.#errorContainer || !main_core.Type.isStringFilled(id) || !main_core.Type.isStringFilled(text)) {
 				return;
 			}
 			let errorElement = this.#fieldErrorElements.get(id);
 			if (errorElement) {
-				errorElement.textContent = message;
+				errorElement.textContent = text;
 			} else {
-				errorElement = main_core.Tag.render`<span>${BX.util.htmlspecialchars(message)}</span>`;
+				errorElement = main_core.Tag.render`<span>${BX.util.htmlspecialchars(text)}</span>`;
 				main_core.Dom.attr(errorElement, {
 					id,
 					'data-testid': id
@@ -981,345 +986,6 @@ this.BX.Intranet = this.BX.Intranet || {};
 		}
 	}
 
-	class RestoreFiredUsersPopup {
-		#popup;
-		#sendButton;
-		#userList;
-		#departmentIds;
-		#workgroupIds;
-		#selectedUserIds;
-		#transport;
-		#popupContainer;
-		#isMultipleMode;
-		#isRestoreUsersAccessAvailable;
-		#restoreFocusElement;
-		constructor(options) {
-			this.#userList = options.userList;
-			this.#isRestoreUsersAccessAvailable = options.isRestoreUsersAccessAvailable;
-			this.#transport = options.transport;
-			this.#departmentIds = options.departmentIds;
-			this.#workgroupIds = options.workgroupIds;
-			this.#restoreFocusElement = options.restoreFocusElement;
-			this.#isMultipleMode = this.#userList.length > 1;
-			this.#selectedUserIds = this.#userList.map(user => user.id);
-		}
-		show() {
-			if (main_core.Type.isArray(this.#userList) && this.#userList.length > 0) {
-				this.#getPopup().show();
-			}
-		}
-		#getPopup() {
-			if (!this.#popup) {
-				this.#popup = new main_popup.Popup({
-					id: 'intranet-restore-fired-users',
-					content: this.#isRestoreUsersAccessAvailable ? this.#getPopupContent() : this.#getPopupContentWithoutRestoreAccess(),
-					ariaLabel: this.#getAriaLabel(),
-					focusTrap: {
-						initialFocus: '[data-autofocus]',
-						restoreFocus: this.#restoreFocusElement ?? true
-					},
-					closeByEsc: true,
-					closeIcon: true,
-					closeIconSize: main_popup.CloseIconSize.LARGE,
-					autoHide: true,
-					padding: 25,
-					width: this.#isRestoreUsersAccessAvailable ? 515 : 400,
-					events: {
-						onPopupClose: () => {
-							this.#popup.destroy();
-						}
-					}
-				});
-				this.#popup.getPopupContainer().dataset.testid = 'invitation-restore-fired-users-popup';
-			}
-			return this.#popup;
-		}
-		#getAriaLabel() {
-			if (this.#isRestoreUsersAccessAvailable) {
-				return this.#isMultipleMode ? main_core.Loc.getMessage('INTRANET_INVITE_DIALOG_FIRED_POPUP_TITLE_MULTIPLE') : main_core.Loc.getMessage('INTRANET_INVITE_DIALOG_FIRED_POPUP_TITLE_SINGLE', {
-					'#LOGIN#': this.#userList[0]?.login
-				});
-			}
-			return this.#isMultipleMode ? main_core.Loc.getMessage('INTRANET_INVITE_DIALOG_FIRED_POPUP_NO_ACCESS_MULTIPLE', {
-				'#LOGIN#': this.#userList.map(user => user.login).join(', ')
-			}) : main_core.Loc.getMessage('INTRANET_INVITE_DIALOG_FIRED_POPUP_NO_ACCESS_SINGLE', {
-				'#LOGIN#': this.#userList[0]?.login
-			});
-		}
-		#getPopupContentWithoutRestoreAccess() {
-			const button = new ui_buttons.Button({
-				text: main_core.Loc.getMessage('INTRANET_INVITE_DIALOG_FIRED_POPUP_OK'),
-				style: ui_buttons.AirButtonStyle.FILLED,
-				useAirDesign: true,
-				dataset: {
-					autofocus: '',
-					testid: 'invitation-restore-fired-users-popup-ok-button'
-				},
-				onclick: () => {
-					this.#getPopup().close();
-				}
-			}).render();
-			return main_core.Tag.render`
-			<div data-testid="invitation-restore-fired-users-popup-no-access-content">
-				<span class="ui-text --lg">
-					${this.#isMultipleMode ? main_core.Loc.getMessage('INTRANET_INVITE_DIALOG_FIRED_POPUP_NO_ACCESS_MULTIPLE', {
-			'#LOGIN#': `<strong>${this.#userList.map(user => user.login).join(', ')}</strong>`
-		}) : main_core.Loc.getMessage('INTRANET_INVITE_DIALOG_FIRED_POPUP_NO_ACCESS_SINGLE', {
-			'#LOGIN#': `<strong>${this.#userList[0]?.login}</strong>`
-		})}
-				</span>
-				<div class="intranet-invitation-popup__footer">
-					${button}
-				</div>
-			</div>
-		`;
-		}
-		#getPopupContent() {
-			this.#popupContainer = main_core.Tag.render`
-			<div
-				data-role="intranet-invitation-fired-popup-container"
-				data-testid="invitation-restore-fired-users-popup-content"
-			></div>
-		`;
-			const headTitle = main_core.Tag.render`
-			<span class="ui-text --md">
-				${this.#isMultipleMode ? main_core.Loc.getMessage('INTRANET_INVITE_DIALOG_FIRED_POPUP_TITLE_MULTIPLE') : main_core.Loc.getMessage('INTRANET_INVITE_DIALOG_FIRED_POPUP_TITLE_SINGLE', {
-			'#LOGIN#': `<strong>${this.#userList[0]?.login}</strong>`
-		})}
-			</span>
-		`;
-			main_core.Dom.append(headTitle, this.#popupContainer);
-			const wrapper = main_core.Tag.render`
-			<div class="intranet-invitation-fired-popup-wrapper"></div>
-		`;
-			this.#userList.forEach(user => {
-				main_core.Dom.append(this.#getUserBlockContent(user), wrapper);
-			});
-			main_core.Dom.append(wrapper, this.#popupContainer);
-			const buttons = main_core.Tag.render`
-			<div class="intranet-invitation-popup__footer">
-				${this.#getActionContent()}
-			</div>
-		`;
-			main_core.Dom.append(buttons, this.#popupContainer);
-			return this.#popupContainer;
-		}
-		#getUserRole(user) {
-			let roleNode = main_core.Tag.render``;
-			if (user.role === 'collaber') {
-				roleNode = main_core.Tag.render`
-				<span class="ui-text --3xs intranet-invitation-fired-popup-user__name-role --collaber">
-					${main_core.Loc.getMessage('INTRANET_INVITE_DIALOG_USER_ROLE_COLLABER')}
-				</span>
-			`;
-			}
-			if (user.role === 'extranet') {
-				roleNode = main_core.Tag.render`
-				<span class="ui-text --3xs intranet-invitation-fired-popup-user__name-role --extranet">
-					${main_core.Loc.getMessage('INTRANET_INVITE_DIALOG_USER_ROLE_EXTRANET')}
-				</span>
-			`;
-			}
-			return roleNode;
-		}
-		#getUserBlockContent(user) {
-			let checkboxNode = main_core.Tag.render``;
-			const userNameId = `intranet-restore-fired-user-name-${user.id}`;
-			if (this.#isMultipleMode) {
-				checkboxNode = main_core.Tag.render`
-				<div style="margin-left: 10px;">
-					<input
-						type="checkbox"
-						checked
-						class="intranet-invitation-checkbox"
-						value="${user?.id}"
-						aria-labelledby="${userNameId}"
-						data-testid="invitation-restore-fired-users-popup-checkbox-${user.id}"
-					/>
-				</div>
-			`;
-				if (user.id === this.#userList[0]?.id) {
-					checkboxNode.querySelector('input').dataset.autofocus = '';
-				}
-			}
-			const userBlock = main_core.Tag.render`
-			<div
-				class="intranet-invitation-fired-popup-user__wrapper ${this.#isMultipleMode ? '--filled' : ''}"
-				data-testid="invitation-restore-fired-users-popup-user-${user.id}"
-			>
-				${checkboxNode}
-				<div>
-					${this.#renderUserAvatar(user)}
-				</div>
-				<div class="intranet-invitation-fired-popup-user__name-block ${this.#isMultipleMode ? '' : '--wide'}">
-					<a
-						id="${userNameId}"
-						href="${user.profileUrl}"
-						class="ui-link ui-link-dashed"
-						style="font-size:16px;"
-					>${user.name}</a>
-					<div>${ui_system_typography.Text.render(user?.position, {
-			size: '2xs',
-			className: 'intranet-invitation-fired-popup-user__text'
-		})}</div>
-					${this.#getUserRole(user)}
-				</div>
-				<div>
-					${user?.email ? main_core.Tag.render`<a href="mailto:${user.email}" class="ui-link ui-link-dashed">${user.email}</a>` : ''}
-					<div>${ui_system_typography.Text.render(user?.phoneNumber, {
-			size: '2xs',
-			className: 'intranet-invitation-fired-popup-user__text'
-		})}</div>
-				</div>
-			</div>
-		`;
-			this.#bindCheckboxChange(userBlock);
-			return userBlock;
-		}
-		#bindCheckboxChange(userBlock) {
-			const checkbox = userBlock.querySelector('input[type="checkbox"]');
-			main_core.Event.bind(checkbox, 'change', () => {
-				const userId = Number(checkbox.value);
-				if (checkbox.checked) {
-					main_core.Dom.addClass(userBlock, '--filled');
-					if (!this.#selectedUserIds.includes(userId)) {
-						this.#selectedUserIds.push(userId);
-					}
-				} else {
-					main_core.Dom.removeClass(userBlock, '--filled');
-					this.#selectedUserIds = this.#selectedUserIds.filter(id => id !== userId);
-				}
-				this.#checkSendButtonState();
-			});
-		}
-		#renderUserAvatar(user) {
-			const avatarWrapper = main_core.Tag.render`<div class='intranet-invitation-fired-popup-user__avatar-wrapper'></div>`;
-			const avatarOptions = {
-				size: 40,
-				userpicPath: user?.photo ?? null
-			};
-			let avatar = null;
-			if (user.role === 'collaber') {
-				avatar = new ui_avatar.AvatarRoundGuest(avatarOptions);
-			} else if (user.role === 'extranet') {
-				avatar = new ui_avatar.AvatarRoundExtranet(avatarOptions);
-			} else {
-				avatar = new ui_avatar.AvatarRound(avatarOptions);
-			}
-			avatar.renderTo(avatarWrapper);
-			return avatarWrapper;
-		}
-		#getActionContent() {
-			return main_core.Tag.render`
-			<div class="intranet-invitation-popup__footer-button-container">
-				${this.#getSendButton().render()}
-				${this.#getPassLoginButton().render()}
-			</div>
-		`;
-		}
-		#checkSendButtonState() {
-			if (this.#selectedUserIds.length > 0) {
-				this.#sendButton.setState(ui_buttons.ButtonState.ACTIVE);
-			} else {
-				this.#sendButton.setState(ui_buttons.ButtonState.DISABLED);
-			}
-		}
-		#getSendButton() {
-			this.#sendButton ??= new ui_buttons.Button({
-				text: main_core.Loc.getMessage('INTRANET_INVITE_DIALOG_FIRED_POPUP_RESTORE'),
-				style: ui_buttons.AirButtonStyle.FILLED,
-				useAirDesign: true,
-				dataset: {
-					...(this.#isMultipleMode ? {} : {
-						autofocus: ''
-					}),
-					testid: 'invitation-restore-fired-users-popup-restore-button'
-				},
-				onclick: () => {
-					const currentButtonState = this.#sendButton.getState();
-					if (currentButtonState === ui_buttons.ButtonState.WAITING || currentButtonState === ui_buttons.ButtonState.DISABLED) {
-						return;
-					}
-					this.#sendButton.setState(ui_buttons.ButtonState.WAITING);
-					this.#transport.send({
-						action: 'restoreFiredUsers',
-						data: {
-							userIds: this.#isMultipleMode ? this.#selectedUserIds : [this.#userList[0].id],
-							departmentIds: this.#departmentIds,
-							workgroupIds: this.#workgroupIds
-						}
-					}, reject => {
-						this.#transport.onError(reject);
-						throw reject;
-					}, {
-						showSuccessPopup: false
-					}).then(response => {
-						this.#getPopup().close();
-						this.#showSuccessNotification(response.data.restoredUserIds);
-					}).catch(reject => {
-						this.#sendButton.setState(null);
-						console.error(reject);
-					});
-				}
-			});
-			return this.#sendButton;
-		}
-		#getPassLoginButton() {
-			return new ui_buttons.Button({
-				text: main_core.Loc.getMessage('INTRANET_INVITE_DIALOG_FIRED_POPUP_PASS_LOGIN'),
-				useAirDesign: true,
-				style: ui_buttons.AirButtonStyle.PLAIN,
-				dataset: {
-					testid: 'invitation-restore-fired-users-popup-pass-login-button'
-				},
-				onclick: () => {
-					if (top.BX.Helper) {
-						top.BX.Helper.show('redirect=detail&code=17964466');
-					}
-				}
-			});
-		}
-		#showSuccessNotification(restoredUserIds) {
-			const restoredUserIdsNumeric = new Set(restoredUserIds.map(id => Number(id)));
-			const restoredUsers = this.#userList.filter(user => restoredUserIdsNumeric.has(user.id));
-			const notificationContent = this.#getNotificationContent(restoredUsers);
-			const notificationOptions = {
-				id: 'restore-notification-success',
-				autoHideDelay: 4000,
-				closeButton: false,
-				autoHide: true,
-				content: notificationContent,
-				useAirDesign: true
-			};
-			const notify = BX.UI.Notification.Center.notify(notificationOptions);
-			notify.show();
-			notify.activateAutoHide();
-			ui_a11y.LiveAnnouncer.announce((notificationContent.textContent ?? '').replace(/\s+/g, ' ').trim(), 'polite');
-		}
-		#getNotificationContent(restoredUsers) {
-			return main_core.Tag.render`
-			<div
-				class="invite-email-notification"
-				data-testid="invitation-restore-success-notification"
-			>
-				<div
-					class="invite-email-notification__content"
-					data-testid="invitation-restore-success-notification-message"
-				>
-					<div class="invite-email-notification__description ui-text --2xs">
-						${restoredUsers.length > 1 ? main_core.Loc.getMessage('INTRANET_INVITE_DIALOG_FIRED_POPUP_SUCCESS_NOTIFICATION_MULTIPLE', {
-			'#NAME#': `<strong>${restoredUsers[0]?.name}</strong>`,
-			'#NUM#': restoredUsers.length - 1
-		}) : main_core.Loc.getMessage('INTRANET_INVITE_DIALOG_FIRED_POPUP_SUCCESS_NOTIFICATION_SINGLE', {
-			'#NAME#': `<strong>${restoredUsers[0]?.name}</strong>`
-		})}
-					</div>
-				</div>
-			</div>
-		`;
-		}
-	}
-
 	class Transport {
 		#componentName;
 		#signedParameters;
@@ -1459,7 +1125,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 						});
 						inviteButton.setState(null);
 						if (response.data.firedUserList && response.data.firedUserList.length > 0) {
-							new RestoreFiredUsersPopup({
+							new intranet_invitationRestorePopup.RestoreFiredUsersPopup({
 								userList: response.data.firedUserList,
 								isRestoreUsersAccessAvailable: response.data.isRestoreUsersAccessAvailable,
 								transport: this.#transport
@@ -1902,176 +1568,6 @@ this.BX.Intranet = this.BX.Intranet || {};
 		return link;
 	}
 
-	class InviteEmailPopup {
-		#popup;
-		#input;
-		#sendButton;
-		#departmentControl;
-		#inviteType;
-		#analytics;
-		#transport;
-		#initiator = null;
-		constructor(options) {
-			this.#departmentControl = options.departmentControl;
-			this.#inviteType = options.inviteType;
-			this.#analytics = options.analytics;
-			this.#transport = options.transport;
-		}
-		show() {
-			this.#initiator = ui_a11y.FocusNavigator.getActiveElement();
-			const popup = this.#getPopup();
-			popup.getFocusTrap()?.setRestoreFocus(() => this.#initiator);
-			popup.show();
-		}
-		#getInput() {
-			this.#input ??= new intranet_invitationInput.InvitationInput({
-				id: 'invite-page-popup-invitation-input',
-				inputType: this.#inviteType,
-				showErrorBeforeSubmit: true,
-				onReadySave: this.onReadySaveInputHandler.bind(this),
-				onUnreadySave: this.onUnreadySaveInputHandler.bind(this),
-				placeholder: this.#getPlaceholder()
-			});
-			return this.#input;
-		}
-		#getPlaceholder() {
-			switch (this.#inviteType) {
-				case InviteType.EMAIL:
-					return main_core.Loc.getMessage('INTRANET_INVITE_DIALOG_INVITE_POPUP_INPUT_EMAIL_PLACEHOLDER');
-				case InviteType.PHONE:
-					return main_core.Loc.getMessage('INTRANET_INVITE_DIALOG_REGISTER_INPUT_PHONE_PLACEHOLDER');
-				case InviteType.ALL:
-				default:
-					return main_core.Loc.getMessage('INTRANET_INVITE_DIALOG_REGISTER_INPUT_EMAIL_OR_PHONE_PLACEHOLDER');
-			}
-		}
-		#getPopup() {
-			if (!this.#popup) {
-				this.#popup = new main_popup.Popup({
-					content: this.#getPopupContent(),
-					id: 'email-invitation-email',
-					className: 'email-invitation-container',
-					ariaLabel: main_core.Loc.getMessage('INTRANET_INVITE_DIALOG_LOCAL_POPUP_EMAIL_TITLE'),
-					focusTrap: {
-						initialFocus: () => this.#getInput().getTagSelector().getTextBox(),
-						restoreFocus: () => this.#initiator
-					},
-					closeIcon: true,
-					autoHide: false,
-					closeByEsc: true,
-					width: 515,
-					closeIconSize: main_popup.CloseIconSize.LARGE,
-					padding: 0,
-					overlay: {
-						backgroundColor: 'rgba(0, 32, 78, 0.46)'
-					}
-				});
-				this.#popup.getPopupContainer().dataset.testid = 'invitation-email-popup';
-				const closeButton = this.#popup.getPopupContainer().querySelector('.popup-window-close-icon');
-				if (main_core.Type.isDomNode(closeButton)) {
-					main_core.Dom.attr(closeButton, {
-						'aria-label': main_core.Loc.getMessage('BX24_INVITE_DIALOG_BUTTON_CLOSE'),
-						'data-testid': 'invitation-email-popup-close-button'
-					});
-				}
-			}
-			return this.#popup;
-		}
-		#getPopupContent() {
-			return main_core.Tag.render`
-			<div class="intranet-invitation-popup" data-testid="invitation-email-popup-content">
-				<div class="intranet-invitation-popup__title">
-					<span class="ui-headline --sm">${main_core.Loc.getMessage('INTRANET_INVITE_DIALOG_LOCAL_POPUP_EMAIL_TITLE')}</span>
-				</div>
-				<div class="intranet-invitation-popup__body">
-					<p class="intranet-invitation-description ui-text --sm">
-						${main_core.Loc.getMessage('INTRANET_INVITE_DIALOG_LOCAL_POPUP_EMAIL_DESCRIPTION_MSGVER_1')}
-					</p>
-					<div class="email-popup-container__input" data-testid="invitation-email-popup-input">
-						${this.#getInput().render()}
-					</div>
-				</div>
-				<div class="intranet-invitation-popup__footer">
-					${this.#getActionContent()}
-				</div>
-			</div>
-		`;
-		}
-		#getActionContent() {
-			return main_core.Tag.render`
-			<div class="intranet-invitation-popup__footer-button-container">
-				${this.#getSendButton().render()}
-				${this.#getCancelButton().render()}
-			</div>
-		`;
-		}
-		#getSendButton() {
-			this.#sendButton ??= new ui_buttons.Button({
-				id: 'invite-popup-send-button',
-				text: main_core.Loc.getMessage('INTRANET_INVITE_DIALOG_LOCAL_POPUP_EMAIL_ACTION_SEND'),
-				state: ui_buttons.ButtonState.DISABLED,
-				style: ui_buttons.AirButtonStyle.FILLED,
-				useAirDesign: true,
-				dataset: {
-					testid: 'invitation-email-popup-send-button'
-				},
-				onclick: () => {
-					if (this.#sendButton.getState() === ui_buttons.ButtonState.WAITING) {
-						return;
-					}
-					const departmentIds = this.#departmentControl.getValues();
-					const workgroupIds = this.#departmentControl.getGroupValues();
-					this.#sendButton.setState(ui_buttons.ButtonState.WAITING);
-					this.#getInput().inviteToDepartmentGroup(departmentIds, workgroupIds, this.#analytics.getDataForAction('mass')).then(response => {
-						if (response.data.invitedUserIds.length > 0) {
-							main_core_events.EventEmitter.emit(main_core_events.EventEmitter.GLOBAL_TARGET, 'BX.Intranet.Invitation:showSuccessPopup');
-						}
-						const hasFiredUsers = response.data?.firedUserList?.length > 0;
-						if (hasFiredUsers) {
-							this.#getPopup().getFocusTrap()?.setRestoreFocus(false);
-						}
-						this.#getPopup().close();
-						this.#sendButton.setState(null);
-						if (hasFiredUsers) {
-							new RestoreFiredUsersPopup({
-								userList: response.data.firedUserList,
-								isRestoreUsersAccessAvailable: response.data.isRestoreUsersAccessAvailable,
-								transport: this.#transport,
-								departmentIds,
-								workgroupIds,
-								restoreFocusElement: this.#initiator
-							}).show();
-						}
-					}).catch(() => {
-						this.#sendButton.setState(null);
-						ui_a11y.FocusNavigator.focusTarget(this.#getInput().getTagSelector().getTextBox(), {
-							focusVisible: true
-						});
-					});
-				}
-			});
-			return this.#sendButton;
-		}
-		#getCancelButton() {
-			return new ui_buttons.Button({
-				id: 'invite-popup-cancel-button',
-				text: main_core.Loc.getMessage('INTRANET_INVITE_DIALOG_LOCAL_POPUP_EMAIL_ACTION_CANCEL'),
-				useAirDesign: true,
-				style: ui_buttons.AirButtonStyle.OUTLINE,
-				dataset: {
-					testid: 'invitation-email-popup-cancel-button'
-				},
-				onclick: () => this.#getPopup().close()
-			});
-		}
-		onReadySaveInputHandler() {
-			this.#getSendButton().setState(null);
-		}
-		onUnreadySaveInputHandler() {
-			this.#getSendButton().setState(ui_buttons.ButtonState.DISABLED);
-		}
-	}
-
 	class InvitePage extends Page {
 		#container;
 		#inputsFactory;
@@ -2162,7 +1658,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 		}
 		#openMassInvitePopup() {
 			if (!this.#inviteEmailPopup) {
-				this.#inviteEmailPopup = new InviteEmailPopup({
+				this.#inviteEmailPopup = new intranet_invitationMassPopup.InviteEmailPopup({
 					departmentControl: this.#departmentControl,
 					inviteType: this.#inviteType,
 					analytics: this.#analytics,
@@ -2223,7 +1719,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 						this.#inputsRowsContainer.clearAll();
 						inviteButton.setState(null);
 						if (response.data?.firedUserList && response.data?.firedUserList.length > 0) {
-							new RestoreFiredUsersPopup({
+							new intranet_invitationRestorePopup.RestoreFiredUsersPopup({
 								userList: response.data.firedUserList,
 								isRestoreUsersAccessAvailable: response.data.isRestoreUsersAccessAvailable,
 								transport: this.#transport,
@@ -3599,7 +3095,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 						this.#getLastNameInput().setValue('');
 						this.#setInputGroupError('');
 						if (response.data.firedUserList) {
-							new RestoreFiredUsersPopup({
+							new intranet_invitationRestorePopup.RestoreFiredUsersPopup({
 								userList: response.data.firedUserList,
 								isRestoreUsersAccessAvailable: response.data.isRestoreUsersAccessAvailable,
 								transport: this.#transport,
@@ -3878,46 +3374,6 @@ this.BX.Intranet = this.BX.Intranet || {};
 		}
 	}
 
-	class SuccessInvitePopup {
-		show(content) {
-			const notificationContent = content || this.#getNotificationContent();
-			notificationContent.dataset.testid = 'invitation-success-notification';
-			const notificationOptions = {
-				id: 'invite-notification-result',
-				autoHideDelay: 4000,
-				closeButton: false,
-				autoHide: true,
-				content: notificationContent,
-				useAirDesign: true
-			};
-			const notify = BX.UI.Notification.Center.notify(notificationOptions);
-			notify?.show();
-			notify?.activateAutoHide();
-			const resultContent = notificationContent.querySelector('.invite-email-notification__content') ?? notificationContent;
-			ui_a11y.LiveAnnouncer.announce((resultContent.textContent ?? '').replace(/\s+/g, ' ').trim(), 'polite');
-		}
-		#getNotificationContent() {
-			return main_core.Tag.render`
-			<div class="invite-email-notification">
-				<div
-					class="invite-email-notification__content"
-					data-testid="invitation-success-notification-message"
-				>
-					<div class="invite-email-notification__title ui-text --sm --accent">
-						${main_core.Loc.getMessage('INTRANET_INVITE_DIALOG_LOCAL_POPUP_SUCCESS_TITLE')}
-					</div>
-					<div class="invite-email-notification__description ui-text --2xs">
-						${main_core.Loc.getMessage('INTRANET_INVITE_DIALOG_LOCAL_POPUP_SUCCESS_DESCRIPTION_MSGVER_1')}
-					</div>
-				</div>
-				<a href="/company/?apply_filter=Y&INVITED=Y" target="_blank" class="ui-link ui-link-secondary ui-link-dashed">
-					${main_core.Loc.getMessage('INTRANET_INVITE_DIALOG_LOCAL_POPUP_SUCCESS_BUTTON')}
-				</a>
-			</div>
-		`;
-		}
-	}
-
 	class Form extends main_core_events.EventEmitter {
 		constructor(formParams) {
 			super();
@@ -4116,7 +3572,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 			});
 		}
 		#showSuccessPopup(content) {
-			new SuccessInvitePopup().show(content);
+			new intranet_invitationSuccessPopup.SuccessInvitePopup().show(content);
 		}
 		#onSuccessRequest(response) {
 			this.messageBar.hideAll();
@@ -4137,5 +3593,5 @@ this.BX.Intranet = this.BX.Intranet || {};
 	exports.Form = Form;
 	exports.MassInvitationField = MassInvitationField;
 
-})(this.BX.Intranet.Invitation = this.BX.Intranet.Invitation || {}, BX, BX.Event, BX.UI.Analytics, BX.Intranet, BX.UI.Accessibility, BX.UI, BX.HumanResources, BX.UI.IconSet, BX.UI.System.Input, BX.Main, BX.UI.System.Typography, BX.UI, BX.Intranet, BX, BX.UI, BX.UI.System.Chip);
+})(this.BX.Intranet.Invitation = this.BX.Intranet.Invitation || {}, BX, BX.Event, BX.Intranet, BX.UI.Analytics, BX.Intranet, BX.UI.Accessibility, BX.UI, BX.HumanResources, BX.UI.IconSet, BX.UI.System.Input, BX.Intranet, BX.Main, BX.Intranet, BX, BX.UI, BX.UI.System.Chip, BX.Intranet);
 //# sourceMappingURL=script.js.map

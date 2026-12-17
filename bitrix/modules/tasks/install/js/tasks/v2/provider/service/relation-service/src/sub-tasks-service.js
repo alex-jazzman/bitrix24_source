@@ -7,7 +7,7 @@ import { taskService, type TaskDto } from 'tasks.v2.provider.service.task-servic
 import { templateService, TemplateMappers } from 'tasks.v2.provider.service.template-service';
 
 import { RelationService } from './relation-service';
-import { type SetParentResult } from './types';
+import { type RelationListOptions, type SetParentResult } from './types';
 
 const limit = Limit.RelationList;
 
@@ -144,8 +144,14 @@ export class SubTasksService extends RelationService
 	async requestTasks(
 		taskId: TaskId,
 		withIds: boolean = false,
+		options: RelationListOptions = {},
 	): Promise<{ tasks: TaskDto[], ids?: number[], statuses?: Object }>
 	{
+		if (options.source === 'task')
+		{
+			return super.requestTasks(taskId, withIds, options);
+		}
+
 		const task = taskService.getStoreTask(taskId);
 
 		if (withIds && !task.subTaskIds?.length && task.templateId)
@@ -176,7 +182,7 @@ export class SubTasksService extends RelationService
 
 		if (!idUtils.isTemplate(taskId))
 		{
-			return super.requestTasks(taskId, withIds);
+			return super.requestTasks(taskId, withIds, options);
 		}
 
 		if (!idUtils.isReal(taskId))

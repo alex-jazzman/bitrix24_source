@@ -9,7 +9,7 @@ return [
 	'js' => 'dist/booking-filter.bundle.js',
 	'rel' => [
 		'booking.const',
-		'booking.core',
+		'booking.lib.store',
 		'main.core',
 	],
 	'skip_core' => false,

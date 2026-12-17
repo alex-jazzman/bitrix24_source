@@ -11,6 +11,7 @@ import { PromoManager } from 'im.v2.lib.promo';
 import { type ImModelFolder, type ImModelLayout } from 'im.v2.model';
 
 import { FolderAllSettingsBanner } from './components/all-settings-banner/all-settings-banner';
+import { BitrixGptFolderPromo } from './components/bitrix-gpt-folder-promo/bitrix-gpt-folder-promo';
 import { FolderListSettings } from './components/folder-list-settings/folder-list-settings';
 import { PanelItem } from './components/item';
 import { OnboardingTour } from './components/onboarding-tour/onboarding-tour';
@@ -61,6 +62,7 @@ export const FolderPanel = {
 		OnboardingTour,
 		SoundVolumeOnboarding,
 		FolderAllSettingsBanner,
+		BitrixGptFolderPromo,
 	},
 	data(): JsonObject
 	{
@@ -421,10 +423,14 @@ export const FolderPanel = {
 		// a messenger already on its way out leaves the promo for the next visit.
 		onSoundOnboardingShown()
 		{
-			if (!PromoManager.getInstance().confirmShown(PromoId.soundVolume))
+			if (!PromoManager.getInstance().needToShow(PromoId.soundVolume))
 			{
 				this.closeSoundOnboarding();
+
+				return;
 			}
+
+			void PromoManager.getInstance().markAsWatched(PromoId.soundVolume);
 		},
 		closeSoundOnboarding()
 		{
@@ -528,6 +534,7 @@ export const FolderPanel = {
 				@close="closeSoundOnboarding"
 			/>
 			<FolderAllSettingsBanner v-if="hasAllFolder" :getFocusFallback="getFocusFallback" />
+			<BitrixGptFolderPromo :getFolderElement="getFolderElement" />
 		</div>
 	`,
 };

@@ -105,6 +105,7 @@ declare global {
 			PlainText: typeof PlainText;
 			Audio: typeof Audio;
 			HightlightCode: typeof HightlightCode;
+			Markdown: typeof Markdown;
 			Unknown: typeof Unknown;
 			Video: typeof Video;
 			Controller: typeof Controller;
@@ -195,6 +196,7 @@ declare global {
 			getTitle(): string | undefined;
 			getPreviewUrl(): string | null;
 			getLinkUrl(): string | null;
+			getCopyableText(): string | null;
 			getDownloadUrl(): string | BX.Uri | undefined;
 			isDownloadDisabled(): boolean;
 			setDownloadUrl(url: string | null): void;
@@ -203,11 +205,20 @@ declare global {
 			setActions(actions: ViewerAction[]): void;
 			getActions(): ViewerAction[];
 			loadData(): PromiseLike<Item>;
+			/**
+			 * Runs after load() and before render() while the viewer shows its loader.
+			 * Preloading of neighbouring items does not call it.
+			 */
+			prepareToShow(): Promise<void>;
 			render(options?: ShowOptions): Node | null | void;
 			renderExtraActions(): HTMLElement | null | undefined | void;
 			getMoreMenuItems(): ViewerAction[];
 			getContentWidth(): PromiseLike<number> | void;
 			handleKeyPress(event: KeyboardEvent): boolean | void;
+			/**
+			 * Whether a horizontal swipe started at the target is the item's own gesture rather than a move to another file.
+			 */
+			isSwipeTakenByTarget(target: EventTarget | null): boolean;
 			handleClickOnItemContainer(event: MouseEvent): void;
 			handleResize(): void;
 			asFirstToShow(): void;
@@ -230,6 +241,7 @@ declare global {
 				showPrev?: () => void;
 				close?: () => void;
 				copyLink?: () => void;
+				copyText?: () => void;
 				handleClickOnItemContainer?: (event: MouseEvent) => void;
 				handleSliderCloseByEsc?: (event: SidePanelEvent) => void;
 			};
@@ -261,6 +273,7 @@ declare global {
 			safariGestureScale: number | null;
 			safariGestureTime: number;
 			showGeneration: number;
+			copyHintTimers: Partial<Record<CopyHintKey, Timer>>;
 			closeCleanupHandler: ((event?: globalThis.Event) => void) | null;
 			_timerIdReadingMode?: Timer;
 			_timeoutIdMouseWheel?: Timer;
@@ -270,6 +283,7 @@ declare global {
 			startX?: number;
 			startY?: number;
 			startTime?: number;
+			isSwipeTaken?: boolean;
 			constructor(options: ControllerOptions);
 			/**
 			 * @param {HTMLElement} node
@@ -447,6 +461,13 @@ declare global {
 			getCloseButton(): ViewerElement;
 			getCopyLinkIcon(): ViewerElement;
 			getCopyLinkButton(): ViewerElement;
+			getCopyTextIcon(): ViewerElement;
+			getCopyTextButton(): ViewerElement;
+			/**
+			 * The source text of a file is the file itself, so it is not copied when the download is disabled.
+			 */
+			getCopyableText(item: Item | null | undefined): string | null;
+			updateCopyTextButton(item: Item): void;
 			getDownloadButton(): ViewerElement;
 			getMoreButton(): ViewerElement;
 			isOpen(): boolean | undefined;
@@ -500,6 +521,19 @@ declare global {
 			close(): void;
 			cancelCloseCleanup(): void;
 			copyLink(): Promise<void>;
+			copyText(): Promise<void>;
+			writeTextToClipboard(text: string): Promise<boolean>;
+			/**
+			 * BX.clipboard copies a rendered selection, which collapses spaces and tabs,
+			 * while a textarea keeps the indentation of code. A textarea turns CR and CRLF into LF,
+			 * so the copy event puts the original text into the clipboard where the browser allows it.
+			 */
+			copyWithTextarea(text: string): boolean;
+			/**
+			 * @param generation The value of showGeneration at the click: the hint is shown only for the same item.
+			 */
+			showCopyResultHint(hintKey: CopyHintKey, target: ViewerElement, text: string, generation: number): Promise<void>;
+			hideCopyResultHints(): void;
 			showLoading(rawOptions?: ShowOptions): void;
 			setTextOnLoading(text: string | null): void;
 			hideLoading(): void;
@@ -670,11 +704,77 @@ declare global {
 			 * @param {HTMLElement} node
 			 */
 			setPropertiesByNode(node: ViewerNode): void;
+			getCopyableText(): string | null;
 			listContainerModifiers(): string[];
 			loadData(): Promise<Item>;
 			render(): HTMLElement | null | void;
 			getContentWidth(): Promise<number>;
 			afterRender(): void;
+		}
+
+		/**
+		 * @extends {BX.UI.Viewer.Item}
+		 */
+		class Markdown extends Item {
+			content: string | undefined;
+			rendererClass?: RendererClass;
+			sheetNode?: HTMLElement;
+			abortController?: AbortController;
+			contentNode?: HTMLElement;
+			isSheetComplete?: boolean;
+			isSheetPending?: boolean;
+			xhr?: XMLHttpRequest | null;
+			rejectRequest?: (() => void) | null;
+			resizeObserver?: ResizeObserver | null;
+			constructor(rawOptions?: ItemOptions);
+			/**
+			 * @param {HTMLElement} node
+			 */
+			setPropertiesByNode(node: ViewerNode): void;
+			getCopyableText(): string | null;
+			/**
+			 * The built-in item has no page of its own to open in a separate tab: a separate node opens in the viewer.
+			 */
+			isSeparateItem(): string | boolean;
+			listContainerModifiers(): string[];
+			loadData(): Promise<Item>;
+			/**
+			 * Renders the document in chunks while the viewer shows its loader. Preloading does not call it.
+			 */
+			prepareToShow(): Promise<void>;
+			render(): HTMLElement;
+			startRender(): AbortSignal;
+			buildSheet(content: string, result: BX.UI.Markdown.ToHtml.MarkdownToHtmlResult | null, signal: AbortSignal): void;
+			createSourceNode(text: string): HTMLElement;
+			/**
+			 * Resolves with null when the renderer fails: the document is then shown as its source text.
+			 * Rejects when the render is aborted.
+			 */
+			renderDocumentInChunks(content: string, signal: AbortSignal): Promise<BX.UI.Markdown.ToHtml.MarkdownToHtmlResult | null>;
+			/**
+			 * Returns null when the renderer fails: the document is then shown as its source text.
+			 */
+			renderWholeDocument(content: string, signal: AbortSignal): BX.UI.Markdown.ToHtml.MarkdownToHtmlResult | null;
+			handleKeyPress(event: KeyboardEvent): boolean;
+			isSwipeTakenByTarget(target: EventTarget | null): boolean;
+			getWideBlock(target: EventTarget | null): Element | null;
+			/**
+			 * A text field moves its caret and a menu its selection with these keys.
+			 */
+			isKeyTakenByTarget(target: EventTarget | null): boolean;
+			abort(): boolean;
+			afterRender(): void;
+			/**
+			 * A code block or a table wider than the sheet scrolls sideways, so it takes the keyboard focus to scroll it
+			 * with the arrows while it is wider: the width of the sheet follows the window.
+			 */
+			watchWideBlocks(): void;
+			unwatchWideBlocks(): void;
+			updateWideBlocks(): void;
+			dropTabStopOnBlur(block: HTMLElement): void;
+			beforeHide(): void;
+			destroy(): void;
+			getContentWidth(): Promise<number>;
 		}
 
 		/**
@@ -892,6 +992,9 @@ type ControllerLayout = {
 	copyLinkIcon: ViewerElement | null;
 	copyLinkButton: ViewerElement | null;
 	copyLinkHint: ViewerHint | null;
+	copyTextIcon: ViewerElement | null;
+	copyTextButton: ViewerElement | null;
+	copyTextHint: ViewerHint | null;
 	downloadBtn: ViewerElement | null;
 	moreBtn: ViewerElement | null;
 	error: ViewerElement | null;
@@ -978,6 +1081,8 @@ type ViewerNode = HTMLElement & {
 	alt?: string;
 };
 
+type CopyHintKey = 'copyLinkHint' | 'copyTextHint';
+
 type ItemLoadError = {
 	item?: BX.UI.Viewer.Item;
 	type?: string;
@@ -1021,6 +1126,8 @@ type VideoJsPlayer = {
 		removeChild(name: string): void;
 	};
 };
+
+type RendererClass = typeof BX.UI.Markdown.ToHtml.MarkdownToHtmlRenderer;
 
 type VideoSource = {
 	src?: string;

@@ -1,6 +1,6 @@
 .crm-type-list-wrapper .crm-type-list-welcome {
     display: none;
-    background-color: #d7e5f6;
+    background-color: var(--ui-color-raw-bg-def, #d7e5f6);
     min-height: calc(100vh - 400px);
     width: 100%;
 }
@@ -47,7 +47,7 @@
 }
 
 .crm-type-grid-custom-section-title .ui-icon-set {
-	--ui-icon-set__icon-color: #0154C8;
+	--ui-icon-set__icon-color: var(--ui-color-raw-text-05c, #0154C8);
 	opacity: .3;
 }
 
@@ -60,11 +60,11 @@
 }
 
 .crm-type-list-wrapper .crm-type-grid-custom-section-wrapper.crm-type-grid-custom-section-active {
-	background: #C0EDFD;
+	background: var(--ui-color-raw-bg-cef, #C0EDFD);
 }
 
 .crm-type-list-wrapper .crm-type-grid-custom-section-wrapper.crm-type-grid-custom-section-inactive:hover {
-	background: #C0EDFD;
+	background: var(--ui-color-raw-bg-cef, #C0EDFD);
 }
 
 .crm-type-list-wrapper .crm-type-grid-custom-section-wrapper span {

@@ -1,0 +1,3 @@
+<?php
+
+$MESS['CRM_FEATURE_SYSTEM_FIELD_AVAILABILITY_NAME'] = 'Видимость полей';

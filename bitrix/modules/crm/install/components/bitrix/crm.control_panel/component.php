@@ -9,8 +9,12 @@ use Bitrix\Catalog\Access\AccessController;
 use Bitrix\Catalog\Access\ActionDictionary;
 use Bitrix\Catalog\Store\EnableWizard\Manager;
 use Bitrix\Catalog\v2\Contractor;
+use Bitrix\ContactCenter\Public\Access\SectionAccess;
+use Bitrix\ContactCenter\Public\Features\NewContactCenter;
+use Bitrix\ContactCenter\Public\Navigation\SectionMenuFacade;
 use Bitrix\Crm;
 use Bitrix\Crm\Component\ControlPanel\ControlPanelMenuMapper;
+use Bitrix\Crm\Component\DisableHelpers\OldInvoiceAccess;
 use Bitrix\Crm\Counter\EntityCounterFactory;
 use Bitrix\Crm\Counter\EntityCounterType;
 use Bitrix\Crm\Integration\AI\AIManager;
@@ -28,6 +32,7 @@ use Bitrix\Crm\Settings\InvoiceSettings;
 use Bitrix\Crm\Settings\LeadSettings;
 use Bitrix\Crm\Settings\OrderSettings;
 use Bitrix\Crm\Settings\QuoteSettings;
+use Bitrix\Main\Config\Feature;
 use Bitrix\Main\Config\Option;
 use Bitrix\Main\Loader;
 use Bitrix\Main\Localization\Loc;
@@ -566,6 +571,10 @@ if (
 		// if we pass an empty array create button still will be displayed
 		'ACTIONS' => empty($actions) ? null : $actions,
 	];
+	if (OldInvoiceAccess::shouldCloseUi())
+	{
+		$invoiceItem['ACTIONS'] = null;
+	}
 
 	if (!RestrictionManager::getInvoicesRestriction()->hasPermission())
 	{
@@ -1176,12 +1185,26 @@ if (Loader::includeModule('voximplant') && \Bitrix\Voximplant\Security\Helper::i
 	];
 }
 
-$stdItems['CONTACT_CENTER'] = [
-	'ID' => 'CONTACT_CENTER',
-	'NAME' => Loc::getMessage('CRM_CTRL_PANEL_ITEM_CONTACT_CENTER'),
-	'URL' => Container::getInstance()->getRouter()->getContactCenterUrl(),
-	'MENU_ID' => ControlPanelMenuMapper::getCrmTabMenuIdById('CONTACT_CENTER'), // 'menu_contact_center',
-];
+// With the new contact center on, the tab leads to it and follows its access to the section; otherwise it leads
+// to the old section and is always there. A contactcenter without the section access is older than the new section.
+$isNewContactCenter =
+	Loader::includeModule('contactcenter')
+	&& class_exists(SectionAccess::class)
+	&& Feature::isEnabled(NewContactCenter::class)
+;
+if (!$isNewContactCenter || SectionAccess::forUser((int)$currentUserID)->canEnter())
+{
+	$stdItems['CONTACT_CENTER'] = [
+		'ID' => 'CONTACT_CENTER',
+		'NAME' => Loc::getMessage('CRM_CTRL_PANEL_ITEM_CONTACT_CENTER'),
+		'URL' =>
+			$isNewContactCenter
+				? (new SectionMenuFacade())->getUrl(SectionMenuFacade::SHOWCASE)
+				: Container::getInstance()->getRouter()->getContactCenterUrl()
+		,
+		'MENU_ID' => ControlPanelMenuMapper::getCrmTabMenuIdById('CONTACT_CENTER'), // 'menu_contact_center',
+	];
+}
 
 if (ModuleManager::isModuleInstalled('rest'))
 {

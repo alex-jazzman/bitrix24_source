@@ -304,6 +304,10 @@ export default class Item
 	showTour(): void
 	{}
 
+	// the menu is gone: the item drops its subscriptions and applications outside its own markup
+	destroy(): void
+	{}
+
 	showNotify(content: string): void
 	{
 		UI.Notification.Center.notify({ content });

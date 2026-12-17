@@ -13,6 +13,8 @@ return [
 	],
 	'skip_core' => false,
 	'settings' => [
-		'userTimezone' => CCrmDateTimeHelper::getCurrentUserTimezone(),
+		'userTimezone' => \Bitrix\Main\Loader::includeModule('crm')
+			? CCrmDateTimeHelper::getCurrentUserTimezone()
+			: '',
 	],
 ];

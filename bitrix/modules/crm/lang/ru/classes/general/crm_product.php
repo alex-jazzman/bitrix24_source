@@ -13,7 +13,6 @@ $MESS["CRM_PRODUCT_FIELD_SORT"] = "Сортировка";
 $MESS['CRM_PRODUCT_FIELD_VAT_ID'] = 'Ставка НДС';
 $MESS['CRM_PRODUCT_FIELD_VAT_INCLUDED'] = 'НДС включён в цену';
 $MESS['CRM_PRODUCT_FIELD_MEASURE'] = 'Единица измерения';
-$MESS['CRM_PRODUCT_FIELD_XML_ID'] = 'Внешний код';
 $MESS["CRM_PRODUCT_FIELD_PREVIEW_PICTURE"] = "Картинка для анонса";
 $MESS["CRM_PRODUCT_FIELD_DETAIL_PICTURE"] = "Детальная картинка";
 $MESS["CRM_PRODUCT_FIELD_ORIGIN_ID"] = "Идентификатор элемента в источнике данных";

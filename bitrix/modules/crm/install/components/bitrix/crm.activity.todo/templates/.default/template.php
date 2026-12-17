@@ -17,7 +17,7 @@ Extension::load([
 if ($arParams['IS_AJAX'] === 'Y')
 {
 	echo '<link rel="stylesheet" type="text/css" href="', $this->getFolder(), '/style.css?6" />';
-	echo '<script src="', $this->getFolder(), '/script.js?v15"></script>';
+	echo '<script src="', $this->getFolder(), '/script.js?v16"></script>';
 }
 ?>
 

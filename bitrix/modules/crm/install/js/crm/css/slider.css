@@ -11,7 +11,7 @@
 	z-index: 900;
 	box-sizing: border-box;
 	padding: 10px 0 0;
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 	box-shadow: 0 -2px 4px 0 rgba(0, 0, 0, .05);
 	text-align: center;
 	transition: all 300ms ease;
@@ -35,7 +35,7 @@
 	margin: 0;
 	height: 39px;
 	border: none;
-	color: #535b69;
+	color: var(--ui-color-raw-text-556, #535b69);
 	vertical-align: middle;
 	text-align: center;
 	text-transform: uppercase;
@@ -46,7 +46,7 @@
 
 .crm-entity-section-control .webform-button-link:hover {
 	border: none;
-	color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
 }
 
 .crm-entity-section-control-error-block {
@@ -59,7 +59,7 @@
 .crm-entity-section-control-error-text {
 	padding: 20px;
 	width: 100%;
-	background-color: #fae5e8;
-	color: #d0011b;
+	background-color: var(--ui-color-raw-bg-fee, #fae5e8);
+	color: var(--ui-color-raw-text-d01, #d0011b);
 	font: 400 14px/16px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 }

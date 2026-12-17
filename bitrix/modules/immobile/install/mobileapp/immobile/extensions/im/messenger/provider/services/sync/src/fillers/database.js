@@ -74,17 +74,6 @@ jn.define('im/messenger/provider/services/sync/fillers/database', (require, expo
 			}
 		}
 
-		/**
-		 * @param {SyncListResult} result
-		 * @return {SyncListResult}
-		 */
-		prepareResult(result)
-		{
-			const cloneResult = clone(result);
-
-			return this.filterUsers(cloneResult);
-		}
-
 		getUuidPrefix()
 		{
 			return WaitingEntity.sync.filler.database;

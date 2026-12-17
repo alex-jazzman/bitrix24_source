@@ -22,11 +22,11 @@
 }
 
 .crm-timeline__call-scoring.--success .crm-timeline__call-scoring-wrapper {
-	border: var(--ui-border-width-thin) var(--ui-text-decoration-style-solid) #31ff6b;
+	border: var(--ui-border-width-thin) var(--ui-text-decoration-style-solid) var(--ui-color-raw-border-3f6, #31ff6b);
 }
 
 .crm-timeline__call-scoring.--failed .crm-timeline__call-scoring-wrapper {
-	border: var(--ui-border-width-thin) var(--ui-text-decoration-style-solid) #ff31c57a;
+	border: var(--ui-border-width-thin) var(--ui-text-decoration-style-solid) var(--ui-color-raw-border-f3c-a7, #ff31c57a);
 }
 
 .crm-timeline__call-scoring-title {

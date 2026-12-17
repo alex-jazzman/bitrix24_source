@@ -1,25 +1,25 @@
 .bx-core-adm-dialog-content-wrap-inner .instal-load-block {
-	background-color: #f7fafa;
+	background-color: var(--ui-color-raw-bg-fff, #f7fafa);
 	border-radius: 3px;
 	-webkit-box-shadow: 0 1px 0 #ebebeb;
 	box-shadow: 0 1px 0 #ebebeb;
 }
 
 .instal-load-block .instal-load-title {
-	border-bottom: 1px solid #e6eaeb;
-	color: #000;
+	border-bottom: 1px solid var(--ui-color-raw-border-eee, #e6eaeb);
+	color: var(--ui-color-raw-text-000, #000);
 	font-size: 18px;
 	font-weight: bold;
 	margin-bottom: 19px;
 	padding:0 0 15px 3px;
 }
 .instal-load-block .instal-load-label {
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 	margin-bottom: 15px;
 }
 
 .instal-load-block .instal-load-error {
-    color: red;
+    color: var(--ui-color-raw-text-f00, red);
     margin-bottom: 15px;
 }
 
@@ -27,18 +27,18 @@
 {
 	height: 32px;
 	border:1px solid;
-	border-color:#9ba6a8 #b1bbbe #bbc5c9 #b1bbbe;
+	border-color:var(--ui-color-raw-border-9aa, #9ba6a8) var(--ui-color-raw-border-bbb, #b1bbbe) var(--ui-color-raw-border-bcc, #bbc5c9) var(--ui-color-raw-border-bbb, #b1bbbe);
 	-webkit-box-shadow: 1px 1px 0 #fff, inset 0 2px 2px #c0cbce;
 	box-shadow: 1px 1px 0 #fff, inset 0 2px 2px #c0cbce;
-	background-color:#cdd8da;
-	background-image:-webkit-linear-gradient(top, #cdd8da, #c3ced1);
-	background-image:-moz-linear-gradient(top, #cdd8da, #c3ced1);
-	background-image:-ms-linear-gradient(top, #cdd8da, #c3ced1);
-	background-image:-o-linear-gradient(top, #cdd8da, #c3ced1);
-	background-image:linear-gradient(top, #ced9db, #c3ced1);
+	background-color:var(--ui-color-raw-bg-cdd, #cdd8da);
+	background-image:-webkit-linear-gradient(top, var(--ui-color-raw-bg-cdd, #cdd8da), var(--ui-color-raw-bg-ccd, #c3ced1));
+	background-image:-moz-linear-gradient(top, var(--ui-color-raw-bg-cdd, #cdd8da), var(--ui-color-raw-bg-ccd, #c3ced1));
+	background-image:-ms-linear-gradient(top, var(--ui-color-raw-bg-cdd, #cdd8da), var(--ui-color-raw-bg-ccd, #c3ced1));
+	background-image:-o-linear-gradient(top, var(--ui-color-raw-bg-cdd, #cdd8da), var(--ui-color-raw-bg-ccd, #c3ced1));
+	background-image:linear-gradient(top, var(--ui-color-raw-bg-cdd, #ced9db), var(--ui-color-raw-bg-ccd, #c3ced1));
 	border-radius: 2px;
 	text-align: center;
-	color: #6a808e;
+	color: var(--ui-color-raw-text-688, #6a808e);
 	text-shadow: 0 1px rgba(255,255,255,0.85);
 	font-size: 18px;
 	line-height: 35px;
@@ -49,7 +49,7 @@
 	height: 28px;
 	margin: 0 2px;
 	position: relative;
-	color: #6A808E;
+	color: var(--ui-color-raw-text-688, #6A808E);
     font-size: 18px;
     font-weight: bold;
     line-height: 35px;
@@ -60,13 +60,13 @@
 .instal-progress-bar-alignment .instal-progress-bar-inner {
 	height: 28px;
 	border-radius: 2px;
-	border-top: solid 1px #52b9df;
-	background-color:#2396ce;
-	background-image:-webkit-linear-gradient(top, #27a8d7, #2396ce, #1c79c0);
-	background-image:-moz-linear-gradient(top, #27a8d7, #2396ce, #1c79c0);
-	background-image:-ms-linear-gradient(top, #27a8d7, #2396ce, #1c79c0);
-	background-image:-o-linear-gradient(top, #27a8d7, #2396ce, #1c79c0);
-	background-image:linear-gradient(top, #27a8d7, #2396ce, #1c79c0);
+	border-top: solid 1px var(--ui-color-raw-border-5bd, #52b9df);
+	background-color:var(--ui-color-raw-bg-29c, #2396ce);
+	background-image:-webkit-linear-gradient(top, var(--ui-color-raw-bg-2ad, #27a8d7), var(--ui-color-raw-bg-29c, #2396ce), var(--ui-color-raw-bg-17c, #1c79c0));
+	background-image:-moz-linear-gradient(top, var(--ui-color-raw-bg-2ad, #27a8d7), var(--ui-color-raw-bg-29c, #2396ce), var(--ui-color-raw-bg-17c, #1c79c0));
+	background-image:-ms-linear-gradient(top, var(--ui-color-raw-bg-2ad, #27a8d7), var(--ui-color-raw-bg-29c, #2396ce), var(--ui-color-raw-bg-17c, #1c79c0));
+	background-image:-o-linear-gradient(top, var(--ui-color-raw-bg-2ad, #27a8d7), var(--ui-color-raw-bg-29c, #2396ce), var(--ui-color-raw-bg-17c, #1c79c0));
+	background-image:linear-gradient(top, var(--ui-color-raw-bg-2ad, #27a8d7), var(--ui-color-raw-bg-29c, #2396ce), var(--ui-color-raw-bg-17c, #1c79c0));
 	position: absolute;
 	overflow: hidden;
 	top: 2px;
@@ -74,7 +74,7 @@
 }
 
 .instal-progress-bar-inner .instal-progress-bar-inner-text {
-	color: #fff;
+	color: var(--ui-color-raw-text-fff, #fff);
 	text-shadow: 0 1px rgba(0,0,0,0.2);
 	font-size: 18px;
 	line-height: 32px;
@@ -86,7 +86,7 @@
 }
 
 .instal-progress-bar-alignment .instal-progress-bar-span {
-	color: #6A808E;
+	color: var(--ui-color-raw-text-688, #6A808E);
     font-size: 18px;
     font-weight: bold;
     line-height: 35px;

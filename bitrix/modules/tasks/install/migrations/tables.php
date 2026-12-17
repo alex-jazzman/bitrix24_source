@@ -62,6 +62,7 @@ $migration->table('b_tasks')->create(function (\Bitrix\Main\UpdateSystem\Migrati
 	$table->addIndex('ix_b_tasks_created_activity_date', ['CREATED_DATE', 'ACTIVITY_DATE']);
 	$table->addIndex('b_tasks_deadline_ibuk', ['DEADLINE', 'DEADLINE_COUNTED']);
 	$table->addIndex('ix_tasks_deadline_g', ['GROUP_ID']);
+	$table->addIndex('ix_tasks_group_zombie_created', ['GROUP_ID', 'ZOMBIE', 'CREATED_DATE']);
 	$table->addIndex('ix_b_tasks_status_is_regular', ['STATUS', 'IS_REGULAR']);
 	$table->addIndex('ix_tasks_standard_filter', ['DEADLINE', 'STATUS', 'GROUP_ID']);
 	$table->addIndex('ix_b_tasks_forked_created_date', ['FORKED_BY_TEMPLATE_ID', 'CREATED_DATE']);
@@ -181,6 +182,10 @@ $migration->table('b_tasks_template_dep')->create(function (\Bitrix\Main\UpdateS
 	$table->addPrimaryKeys(['TEMPLATE_ID', 'PARENT_TEMPLATE_ID']);
 	$table->addIndex('IX_TASKS_TEMPLATE_DEP_PARENT', ['PARENT_TEMPLATE_ID', 'TEMPLATE_ID']);
 	$table->addIndex('IX_TASKS_TASK_DEP_DIR', ['DIRECT']);
+	$table->addIndex(
+		'IX_TASKS_TEMPLATE_DEP_PARENT_DIRECT_TEMPLATE',
+		['PARENT_TEMPLATE_ID', 'DIRECT', 'TEMPLATE_ID'],
+	);
 });
 
 $migration->table('b_tasks_viewed')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
@@ -220,6 +225,7 @@ $migration->table('b_tasks_log')->create(function (\Bitrix\Main\UpdateSystem\Mig
 	$table->addPrimaryKey('ID');
 	$table->addIndex('b_tasks_log1', ['TASK_ID', 'CREATED_DATE']);
 	$table->addIndex('ix_tasks_log_user_id_field', ['USER_ID', 'FIELD']);
+	$table->addIndex('ix_b_tasks_log_created_date', ['CREATED_DATE']);
 });
 
 $migration->table('b_tasks_elapsed_time')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
@@ -362,6 +368,7 @@ $migration->table('b_tasks_template_chl_item')->create(function (\Bitrix\Main\Up
 	$columns->text('TITLE')->notNull();
 	$columns->tinyInt('CHECKED')->default('0');
 	$columns->char('IS_IMPORTANT', 1)->notNull()->default('N');
+	$table->addIndex('IX_TASKS_TEMPLATE_CHL_ITEM_TID', ['TEMPLATE_ID']);
 });
 
 $migration->table('b_tasks_template_chl_item_tree')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
@@ -596,7 +603,7 @@ $migration->table('b_tasks_role_relation')->create(function (\Bitrix\Main\Update
 	$columns = $table->addColumn();
 	$columns->int('ID')->unsigned()->notNull()->autoincrement();
 	$columns->int('ROLE_ID')->unsigned()->notNull();
-	$columns->varchar('RELATION', 8)->notNull()->default('');
+	$columns->varchar('RELATION', 100)->notNull()->default('');
 	$table->addPrimaryKey('ID');
 	$table->addIndex('ROLE_ID', ['ROLE_ID']);
 	$table->addIndex('RELATION', ['RELATION']);
@@ -779,6 +786,7 @@ $migration->table('b_tasks_result')->create(function (\Bitrix\Main\UpdateSystem\
 	$columns->tinyInt('STATUS')->unsigned()->notNull()->default('0');
 	$table->addIndex('IX_TASKS_RESULT_TASK_ID', ['TASK_ID']);
 	$table->addIndex('IX_TASKS_RESULT_COMMENT_ID', ['COMMENT_ID']);
+	$table->addIndex('ix_b_tasks_result_created_at', ['CREATED_AT']);
 });
 
 $migration->table('b_tasks_scrum_epic')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
@@ -1195,3 +1203,22 @@ $migration->table('b_tasks_expired_soon_trigger_schedule')->create(function (\Bi
 	$table->addIndex('ix_tasks_expired_soon_trigger_schedule_fire_at', ['FIRE_AT', 'ID']);
 	$table->addIndex('ix_tasks_expired_soon_trigger_schedule_node_batch', ['TEMPLATE_ID', 'TRIGGER_NAME', 'ID']);
 });
+
+$migration->table('b_tasks_recyclebin_member')->create(
+	function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+		$columns = $table->addColumn();
+		$columns->int('RECYCLEBIN_ID')->notNull();
+		$columns->int('TASK_ID')->notNull();
+		$columns->int('USER_ID')->notNull();
+		$table->addPrimaryKeys(['RECYCLEBIN_ID', 'USER_ID']);
+		$table->addIndex('IX_TASKS_RECYCLEBIN_MEMBER_USER_RB_TASK', ['USER_ID', 'RECYCLEBIN_ID', 'TASK_ID']);
+	}
+);
+
+$migration->table('b_tasks_recyclebin_member_pending')->create(
+	function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+		$columns = $table->addColumn();
+		$columns->int('RECYCLEBIN_ID')->notNull();
+		$table->addPrimaryKey('RECYCLEBIN_ID');
+	}
+);

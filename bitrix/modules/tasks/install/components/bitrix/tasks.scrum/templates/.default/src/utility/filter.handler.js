@@ -406,6 +406,9 @@ export class FilterHandler
 	#rebuildPlan(response: ApplyFilterResponse): void
 	{
 		const filteredItemsData = response.data.items;
+		const completedSprintIds = new Set(
+			response.data.completedSprints.map((sprintParams: SprintParams) => sprintParams.id),
+		);
 
 		this.entityStorage.getAllItems().forEach((item: Item) => {
 			const entity = this.entityStorage.findEntityByEntityId(item.getEntityId());
@@ -424,7 +427,9 @@ export class FilterHandler
 		const completedSprints = new Map();
 
 		filteredItemsData.forEach((itemParams: ItemParams) => {
-			const item = Item.buildItem(itemParams);
+			const item = Item.buildItem(itemParams, {
+				allowSubTasksToggle: !completedSprintIds.has(itemParams.entityId ?? 0),
+			});
 			const entity = this.entityStorage.findEntityByEntityId(item.getEntityId());
 			if (response.data.completedSprints.length)
 			{

@@ -3,8 +3,8 @@ div.bx-interface-toolbar .btn-import {
 	background-image:url("images/buttons/import.gif");
 }
 .crm-field-action-link, .crm-field-action-link:link, .crm-field-action-link:visited, .crm-field-action-link:hover, .crm-field-action-link:active {
-    border-bottom: 1px dashed #938F79;
-    color: #757361;
+    border-bottom: 1px dashed var(--ui-color-raw-border-987, #938F79);
+    color: var(--ui-color-raw-text-776, #757361);
     cursor: pointer;
     display: inline-block;
     font-size: 13px;

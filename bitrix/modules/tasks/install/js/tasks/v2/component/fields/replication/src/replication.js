@@ -282,7 +282,7 @@ export const Replication = {
 					@click="setHistorySheetShown(true)"
 				>
 					<TextXs className="tasks-field-replication-history-title">{{ historyTitle }}</TextXs>
-					<BIcon :name="Outline.CHEVRON_RIGHT_M" color="var(--ui-color-base-4)" aria-hidden="true"/>
+					<BIcon :name="Outline.CHEVRON_RIGHT_M" color="var(--ui-color-base-2)" aria-hidden="true"/>
 				</button>
 			</template>
 		</div>

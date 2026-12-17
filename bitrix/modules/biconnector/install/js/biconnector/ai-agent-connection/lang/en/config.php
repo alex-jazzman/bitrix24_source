@@ -6,6 +6,7 @@ $MESS['BICONNECTOR_AGENT_CONNECTION_BENEFIT_EXPLAIN'] = 'Calculates metrics and 
 $MESS['BICONNECTOR_AGENT_CONNECTION_BTN_CONNECT'] = 'Connect agent';
 $MESS['BICONNECTOR_AGENT_CONNECTION_BTN_REGENERATE'] = 'Reissue';
 $MESS['BICONNECTOR_AGENT_CONNECTION_BTN_RETRY'] = 'Try again';
+$MESS["BICONNECTOR_AGENT_CONNECTION_CLOSE"] = "Close";
 $MESS['BICONNECTOR_AGENT_CONNECTION_COMMAND_SECRET_NOTE'] = 'The command contains a [secret]secret link[/secret] to access BI Builder and is shown only once. Do not share it with anyone.';
 $MESS['BICONNECTOR_AGENT_CONNECTION_COPIED_ARIA'] = 'Command copied';
 $MESS['BICONNECTOR_AGENT_CONNECTION_ERROR'] = 'Cannot complete the action. Please try again.';

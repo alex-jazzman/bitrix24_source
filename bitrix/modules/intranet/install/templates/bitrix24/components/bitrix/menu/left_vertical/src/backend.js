@@ -85,6 +85,11 @@ export default class Backend
 		});
 	}
 
+	static completeMenuConfiguration()
+	{
+		return ajax.runAction('intranet.leftmenu.completeMenuConfiguration');
+	}
+
 	static setFirstPage(firstPageLink)
 	{
 		return ajax.runAction('intranet.leftmenu.setFirstPage', {

@@ -1,12 +1,15 @@
 import { Event, Type } from 'main.core';
+import { type BaseEvent } from 'main.core.events';
 
-import { hasDataTransferOnlyFiles } from 'ui.uploader.core';
+import { hasDataTransferOnlyFiles, UploaderEvent, type Uploader } from 'ui.uploader.core';
 import { BIcon, Main } from 'ui.icon-set.api.vue';
 import 'ui.icon-set.main';
 
 import { fileService, EntityTypes, type FileService } from 'tasks.v2.provider.service.file-service';
 
 import './drop-zone.css';
+
+type DropTarget = { container: HTMLElement, uploader: Uploader };
 
 // @vue/component
 export const DropZone = {
@@ -31,21 +34,32 @@ export const DropZone = {
 			default: 100,
 		},
 	},
-	setup(props): { fileService: FileService }
+	setup(): Object
 	{
 		return {
 			Main,
-			fileService: fileService.get(props.entityId, props.entityType),
 		};
 	},
 	data(): Object
 	{
 		return {
 			showDropArea: false,
-			lastDropAreaEnterTarget: null,
 		};
 	},
 	computed: {
+		fileService(): FileService
+		{
+			return fileService.get(this.entityId, this.entityType);
+		},
+		dropTarget(): ?DropTarget
+		{
+			if (!Type.isElementNode(this.container))
+			{
+				return null;
+			}
+
+			return { container: this.container, uploader: this.fileService.getAdapter().getUploader() };
+		},
 		dropAreaStyles(): {[bottom: string]: string}
 		{
 			return {
@@ -58,49 +72,80 @@ export const DropZone = {
 		},
 	},
 	watch: {
-		container: {
+		dropTarget: {
 			immediate: true,
-			handler(newValue): void
+			handler(target: ?DropTarget, oldTarget: ?DropTarget, onCleanup: (cleanup: () => void) => void): void
 			{
-				if (!Type.isElementNode(newValue))
+				if (target)
 				{
-					return;
+					onCleanup(this.bindDropTarget(target));
 				}
-
-				this.bindEvents();
 			},
 		},
 	},
-	beforeUnmount(): void
+	created(): void
 	{
-		if (!Type.isElementNode(this.container))
-		{
-			return;
-		}
-
-		this.unbindEvents();
+		this.isInternalDrag = false;
+		this.lastDropAreaEnterTarget = null;
 	},
 	methods: {
-		bindEvents(): void
+		bindDropTarget({ container, uploader }: DropTarget): () => void
 		{
-			this.fileService.getAdapter().getUploader().assignDropzone(this.container);
+			const handleBeforeDrop = (event: BaseEvent): void => this.handleBeforeDrop(event, container);
+			uploader.subscribe(UploaderEvent.BEFORE_DROP, handleBeforeDrop);
+			uploader.assignDropzone(container);
 
-			Event.bind(this.container, 'dragenter', this.onDragEnter);
-			Event.bind(this.container, 'dragleave', this.onDragLeave);
-			Event.bind(this.container, 'drop', this.onDrop);
+			const bindings = [
+				['dragstart', this.handleDragStart, { capture: true }],
+				['dragend', this.handleDragEnd, { capture: true }],
+				['dragenter', this.handleDragEnter],
+				['dragleave', this.handleDragLeave],
+				['drop', this.handleDrop],
+			];
+			bindings.forEach(([event, handler, options]) => Event.bind(container, event, handler, options));
+
+			return (): void => {
+				bindings.forEach(([event, handler, options]) => Event.unbind(container, event, handler, options));
+				if (!uploader.isDestroyed())
+				{
+					uploader.unsubscribe(UploaderEvent.BEFORE_DROP, handleBeforeDrop);
+					uploader.unassignDropzone(container);
+				}
+
+				this.resetDragState();
+			};
 		},
-		unbindEvents(): void
+		handleDragStart(): void
 		{
-			this.fileService.getAdapter().getUploader().unassignDropzone(this.container);
-
-			Event.unbind(this.container, 'dragenter', this.onDragEnter);
-			Event.unbind(this.container, 'dragleave', this.onDragLeave);
-			Event.unbind(this.container, 'drop', this.onDrop);
+			this.isInternalDrag = true;
 		},
-		async onDragEnter(event: DragEvent): Promise<void>
+		handleDragEnd(): void
+		{
+			this.resetDragState();
+		},
+		resetDragState(): void
+		{
+			this.isInternalDrag = false;
+			this.showDropArea = false;
+			this.lastDropAreaEnterTarget = null;
+		},
+		handleBeforeDrop(event: BaseEvent, container: HTMLElement): void
+		{
+			const { dragEvent } = event.getData();
+			if (this.isInternalDrag && container.contains(dragEvent.target))
+			{
+				event.preventDefault();
+			}
+		},
+		async handleDragEnter(event: DragEvent): Promise<void>
 		{
 			event.stopPropagation();
 			event.preventDefault();
+
+			if (this.isInternalDrag)
+			{
+				return;
+			}
 
 			const success = await hasDataTransferOnlyFiles(event.dataTransfer, false);
 			if (!success)
@@ -110,7 +155,7 @@ export const DropZone = {
 			this.lastDropAreaEnterTarget = event.target;
 			this.showDropArea = true;
 		},
-		onDragLeave(event: DragEvent): void
+		handleDragLeave(event: DragEvent): void
 		{
 			event.stopPropagation();
 			event.preventDefault();
@@ -122,11 +167,10 @@ export const DropZone = {
 
 			this.showDropArea = false;
 		},
-		async onDrop(event: DragEvent): Promise<void>
+		handleDrop(event: DragEvent): void
 		{
 			event.preventDefault();
-
-			this.showDropArea = false;
+			this.resetDragState();
 		},
 	},
 	template: `

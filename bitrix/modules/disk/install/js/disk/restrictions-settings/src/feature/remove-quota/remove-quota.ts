@@ -1,4 +1,5 @@
 import { Loc } from 'main.core';
+import { sendData } from 'ui.analytics';
 
 import {
 	type QuotaRemoval,
@@ -63,7 +64,10 @@ export async function removeQuota(
 {
 	try
 	{
-		await sendRemoval(employee.userId);
+		if (await sendRemoval(employee.userId))
+		{
+			reportQuotaRemoval();
+		}
 
 		return [null, { removed: [employee.userId], failed: [] }];
 	}
@@ -92,6 +96,10 @@ export async function removeQuotaBatch(
 		const removal = await sendBatchRemoval(
 			employees.map((employee: QuotaEmployee): number => employee.userId),
 		);
+		if (removal.removed.length > 0)
+		{
+			reportQuotaRemoval();
+		}
 
 		return [null, toOutcome(removal, employees)];
 	}
@@ -99,6 +107,18 @@ export async function removeQuotaBatch(
 	{
 		return [resolveErrorMessage(error), null];
 	}
+}
+
+function reportQuotaRemoval(): void
+{
+	sendData({
+		tool: 'files',
+		category: 'restrictions',
+		event: 'save_restriction',
+		type: 'personal_quota',
+		status: 'success',
+		p1: 'action_remove',
+	});
 }
 
 /**

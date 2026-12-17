@@ -1,5 +1,5 @@
 import { BaseAction } from './base-action';
-import { Loc } from 'main.core';
+import { Loc, Text, Type } from 'main.core';
 import { MessageBox, MessageBoxButtons } from 'ui.dialogs.messagebox';
 import { ErrorCollection } from 'ui.form-elements.field';
 import { ConfirmAction } from './confirm-action';
@@ -56,7 +56,7 @@ export class ReinviteAction extends BaseAction
 
 		if (this.showPopups && Type.isArrayFilled(result.errors))
 		{
-			const errors = result.errors.map((error) => error.message);
+			const errors = result.errors.map((error) => Text.encode(error.message));
 			ErrorCollection.showSystemError(errors.join('<br>'));
 		}
 	}

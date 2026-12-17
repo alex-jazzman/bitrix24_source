@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Booking = this.BX.Booking || {};
-(function (exports, main_core, booking_core, booking_const) {
+(function (exports, main_core, booking_lib_store, booking_const) {
 	'use strict';
 
 	class MousePosition {
@@ -35,7 +35,7 @@ this.BX.Booking = this.BX.Booking || {};
 			main_core.Event.bind(window, 'mousemove', this.onMouseMove);
 		}
 		#update(event) {
-			void booking_core.Core.getStore().dispatch(`${booking_const.Model.Interface}/setMousePosition`, {
+			void booking_lib_store.bookingStore.get().dispatch(`${booking_const.Model.Interface}/setMousePosition`, {
 				top: event.clientY + window.scrollY,
 				left: event.clientX + window.scrollX
 			});
@@ -51,5 +51,5 @@ this.BX.Booking = this.BX.Booking || {};
 
 	exports.mousePosition = mousePosition;
 
-})(this.BX.Booking.Lib = this.BX.Booking.Lib || {}, BX, BX.Booking, BX.Booking.Const);
+})(this.BX.Booking.Lib = this.BX.Booking.Lib || {}, BX, BX.Booking.Lib, BX.Booking.Const);
 //# sourceMappingURL=mouse-position.bundle.js.map

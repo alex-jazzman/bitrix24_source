@@ -7,6 +7,7 @@ this.BX.Call = this.BX.Call || {};
 	exports.ActionByRole = im_v2_const.ActionByRole;
 	exports.ChatType = im_v2_const.ChatType;
 	exports.DesktopBroadcastAction = im_v2_const.DesktopBroadcastAction;
+	exports.ErrorCode = im_v2_const.ErrorCode;
 	exports.EventType = im_v2_const.EventType;
 	exports.FileStatus = im_v2_const.FileStatus;
 	exports.Layout = im_v2_const.Layout;

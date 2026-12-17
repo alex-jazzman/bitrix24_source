@@ -44,6 +44,7 @@ jn.define('im/messenger/const', (require, exports, module) => {
 		UnmutableFolderCodes,
 		MessageStatus,
 		SubTitleIconType,
+		ChatsTabExceptDialogTypes,
 	} = require('im/messenger/const/recent');
 	const {
 		UserType,
@@ -216,6 +217,7 @@ jn.define('im/messenger/const', (require, exports, module) => {
 		NavigationTabByRecentTab,
 		NavigationTabByFolderCode,
 		UnmutableFolderCodes,
+		ChatsTabExceptDialogTypes,
 		MessageStatus,
 		SubTitleIconType,
 		RestMethod,

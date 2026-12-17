@@ -646,7 +646,7 @@ export class MessageMenu extends BaseMenu
 
 	getCreateMeetingItem(): ?MenuItemOptions
 	{
-		if (this.isDeletedMessage() || this.#isStickerMessage())
+		if (this.isDeletedMessage() || !this.isRealMessage() || this.#isStickerMessage())
 		{
 			return null;
 		}
@@ -679,6 +679,7 @@ export class MessageMenu extends BaseMenu
 		return {
 			title: Loc.getMessage('IM_DIALOG_CHAT_MENU_EDIT'),
 			icon: OutlineIcons.EDIT_L,
+			dataset: { testid: 'im-message-menu-edit' },
 			onClick: () => {
 				Analytics.getInstance().messageContextMenu.onEdit(this.context.dialogId);
 

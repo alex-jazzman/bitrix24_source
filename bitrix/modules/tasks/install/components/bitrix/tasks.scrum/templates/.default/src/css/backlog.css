@@ -134,6 +134,12 @@
 	color: var(--tasks_scrum-light-grey_alpha_70);
 }
 
+.bitrix24-light-theme .tasks-scrum__backlog-tasks,
+.bitrix24-dark-theme .tasks-scrum__backlog .tasks-scrum__title,
+.bitrix24-dark-theme .tasks-scrum__backlog-tasks {
+	color: var(--ui-color-base-1);
+}
+
 .tasks-scrum__content-empty.--empty-backlog {
 	padding: 15px 10px;
 	font-size: 20px;

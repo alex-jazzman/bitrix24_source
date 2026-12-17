@@ -6,7 +6,7 @@
 .crm-recorder-analyser-canvas {
 	display: block;
 	margin: 0 auto;
-	background-color: #37404b;
+	background-color: var(--ui-color-raw-bg-344, #37404b);
 	image-rendering: optimizeSpeed;             /* Older versions of FF          */
 	image-rendering: -moz-crisp-edges;          /* FF 6.0+                       */
 	image-rendering: -webkit-optimize-contrast; /* Safari                        */

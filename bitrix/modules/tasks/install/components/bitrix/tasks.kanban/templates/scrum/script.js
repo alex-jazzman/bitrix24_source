@@ -46,15 +46,15 @@ this.BX.Tasks = this.BX.Tasks || {};
 			main_core.Dom.addClass(item, 'menu-popup-item-accept');
 		}
 		saveSelection(order) {
-			BX.ajax.runComponentAction('bitrix:tasks.kanban', 'setNewTaskOrder', {
+			void BX.ajax.runComponentAction('bitrix:tasks.kanban', 'setNewTaskOrder', {
 				mode: 'class',
 				data: {
-					order: order ? order : 'desc',
+					order: order || 'desc',
 					params: this.ajaxComponentParams
 				}
 			}).then(response => {
 				const data = response.data;
-				BX.onCustomEvent(this, 'onTaskSortChanged', [data]);
+				main_core.onCustomEvent(this, 'onTaskSortChanged', [data]);
 			});
 		}
 	}
@@ -162,7 +162,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 				taskIds.forEach(taskId => {
 					snapshots.set(Number(taskId), buildCompletionSnapshot(itemsByTaskId.get(Number(taskId)) ?? []));
 				});
-			} catch (error) {
+			} catch {
 				// A failed prefetch is not an error of its own: every task falls back to its own request.
 				return new Map();
 			}
@@ -203,10 +203,12 @@ this.BX.Tasks = this.BX.Tasks || {};
 				return result;
 			} catch (error) {
 				const normalizedError = normalizeError(error);
+				const hasGridErrorAnnouncement = main_core.Type.isFunction(context.shouldAnnounceError) && main_core.Type.isFunction(grid.announce);
 				BX.UI.Notification.Center.notify({
-					content: normalizedError.message
+					content: normalizedError.message,
+					announce: !hasGridErrorAnnouncement
 				});
-				if (context.shouldAnnounceError?.() === true) {
+				if (hasGridErrorAnnouncement && context.shouldAnnounceError() === true) {
 					grid.announce(normalizedError.message, 'assertive');
 				}
 				return {
@@ -308,7 +310,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 			main_core_events.EventEmitter.subscribe(this, 'Kanban.Grid:onBeforeItemMoved', event => {
 				const [dragEvent] = event.getCompatData();
 				finishMoveController.rememberMove(dragEvent);
-				void finishMoveController.handleBeforeItemMoved(this, dragEvent, () => BX.onCustomEvent(this, 'Kanban.Grid:onItemMoved', [dragEvent.getItem(), dragEvent.getTargetColumn(), dragEvent.getTargetItem()]));
+				void finishMoveController.handleBeforeItemMoved(this, dragEvent, () => main_core.onCustomEvent(this, 'Kanban.Grid:onItemMoved', [dragEvent.getItem(), dragEvent.getTargetColumn(), dragEvent.getTargetItem()]));
 			});
 		};
 		ScrumKanbanGrid.prototype = Object.create(ParentGrid.prototype);
@@ -417,8 +419,8 @@ this.BX.Tasks = this.BX.Tasks || {};
 		drawKanbanInGroupingMode(renderTo, params) {
 			main_core.Dom.addClass(renderTo, 'tasks-scrum-kanban');
 			if (this.isParentTaskGrouping()) {
-				for (const parentTaskId in this.parentTasks) {
-					if (this.parentTasks[parentTaskId]['isVisibilitySubtasks'] === 'N') {
+				for (const parentTaskId of Object.keys(this.parentTasks)) {
+					if (this.parentTasks[parentTaskId].isVisibilitySubtasks === 'N') {
 						delete this.parentTasks[parentTaskId];
 						if (!this.kanban.getItem(parentTaskId)) {
 							this.kanban.refreshTask(parentTaskId);
@@ -426,7 +428,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 						continue;
 					}
 					const kanbanNode = this.createParentTaskKanbanNode(this.parentTasks[parentTaskId]);
-					const parentTaskCompleted = this.parentTasks[parentTaskId]['completed'] === 'Y';
+					const parentTaskCompleted = this.parentTasks[parentTaskId].completed === 'Y';
 					if (parentTaskCompleted) {
 						this.setTextDecorationToParentTaskName(kanbanNode);
 					}
@@ -545,10 +547,10 @@ this.BX.Tasks = this.BX.Tasks || {};
 				isGroupingMode: true,
 				gridHeader: params.kanbanHeader,
 				multiSelect: this.isActiveSprint && params.bulkActions.enabled === true,
-				parentTaskId: params.parentTaskId ? params.parentTaskId : 0,
-				parentTaskName: params.parentTaskName ? params.parentTaskName : '',
-				parentTaskCompleted: params.parentTaskCompleted ? params.parentTaskCompleted : false,
-				renderTo: renderTo,
+				parentTaskId: params.parentTaskId || 0,
+				parentTaskName: params.parentTaskName || '',
+				parentTaskCompleted: params.parentTaskCompleted || false,
+				renderTo,
 				itemType: 'BX.Tasks.Kanban.Item',
 				columnType: 'BX.Tasks.Kanban.Column',
 				canAddColumn: this.isActiveSprint,
@@ -585,7 +587,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 						canSortItem: this.isActiveSprint
 					},
 					admins: params.admins,
-					customSectionsFields: params.customSectionsFields ? params.customSectionsFields : {}
+					customSectionsFields: params.customSectionsFields || {}
 				},
 				messages: {
 					ITEM_TITLE_PLACEHOLDER: main_core.Loc.getMessage('KANBAN_ITEM_TITLE_PLACEHOLDER'),
@@ -609,7 +611,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 				onlyAfterCurrent
 			} = event.getData();
 			const isCurrentGrid = grid === this.kanban || grid === this.kanbanHeader || this.kanban?.getNeighborGrids().includes(grid);
-			const isStaleChildGrid = allowStaleChild === true && typeof grid?.isChildScrumGrid === 'function' && grid.isChildScrumGrid() && Number(groupId) === this.groupId;
+			const isStaleChildGrid = allowStaleChild === true && main_core.Type.isFunction(grid?.isChildScrumGrid) && grid.isChildScrumGrid() && Number(groupId) === this.groupId;
 			if (!isCurrentGrid && !isStaleChildGrid) {
 				return Promise.resolve();
 			}
@@ -624,7 +626,9 @@ this.BX.Tasks = this.BX.Tasks || {};
 		}
 		requestResync() {
 			this.boardGeneration += 1;
-			if (!this.resyncPromise) {
+			if (this.resyncPromise) {
+				this.resyncRequested = true;
+			} else {
 				const runResync = () => {
 					this.resyncRequested = false;
 					return Promise.resolve(this.onApplyFilter()).catch(() => false).then(result => this.resyncRequested ? runResync() : result);
@@ -636,8 +640,6 @@ this.BX.Tasks = this.BX.Tasks || {};
 					}
 				});
 				this.resyncPromise = resyncPromise;
-			} else {
-				this.resyncRequested = true;
 			}
 			return this.resyncPromise;
 		}
@@ -680,7 +682,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 			const gridData = this.kanban.getData();
 			gridData.params.SPRINT_ID = currentGroup.sprintId;
 			this.kanban.setData(gridData);
-			this.kanban.ajax('changeSprint', {}).then(response => {
+			void this.kanban.ajax('changeSprint', {}).then(response => {
 				const data = response.data;
 				this.cleanNeighborKanbans();
 				this.kanbanHeader.getColumns().forEach(column => this.kanbanHeader.removeColumn(column));
@@ -699,9 +701,9 @@ this.BX.Tasks = this.BX.Tasks || {};
 		}
 		onItemUpdated(baseEvent) {
 			const data = baseEvent.getData();
-			if (this.groupId !== data.groupId) {
-				return;
-			}
+			return this.groupId === data.groupId ? this.refreshUpdatedItem(data) : undefined;
+		}
+		refreshUpdatedItem(data) {
 			const taskId = data.sourceId;
 			const updates = [];
 			if (this.kanbanGroupedByParentTasks.has(Number(taskId))) {
@@ -731,7 +733,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 			if (this.resyncPromise) {
 				try {
 					await this.resyncPromise;
-				} catch (error) {
+				} catch {
 					return false;
 				}
 			}
@@ -740,12 +742,12 @@ this.BX.Tasks = this.BX.Tasks || {};
 			}
 			const parentTaskKanban = this.kanbanGroupedByParentTasks.get(parentTaskId);
 			const boardGeneration = this.boardGeneration;
-			let response;
+			let response = null;
 			try {
 				response = await kanban.ajax('parentTaskHeader', {
 					taskId: parentTaskId
 				});
-			} catch (error) {
+			} catch {
 				return false;
 			}
 			if (this.boardGeneration !== boardGeneration || this.groupId !== groupId || this.kanban !== kanban || this.kanbanGroupedByParentTasks.get(parentTaskId) !== parentTaskKanban || kanban.getData().params.SPRINT_ID !== sprintId || this.parentHeaderRequestIds.get(parentTaskId) !== requestId || this.resyncPromise || response?.errors?.length > 0) {
@@ -756,12 +758,16 @@ this.BX.Tasks = this.BX.Tasks || {};
 			const container = parentTaskKanban.getInnerContainer()?.closest('.tasks-scrum-parent-task-kanban');
 			const nameNode = container?.querySelector('.tasks-scrum-kanban-group-header-name a');
 			const storyPointsNode = container?.querySelector('.tasks-scrum-kanban-group-header-story-points');
-			if (Array.isArray(parentTask) || Number(parentTask?.id) !== parentTaskId || parentTask?.isVisibilitySubtasks !== 'Y' || typeof parentTask?.name !== 'string' || !Object.hasOwn(parentTask, 'storyPoints') || !Object.hasOwn(parentTask, 'completed') || !cachedParentTask || !nameNode || !storyPointsNode) {
+			if (Array.isArray(parentTask) || Number(parentTask?.id) !== parentTaskId || parentTask?.isVisibilitySubtasks !== 'Y' || !main_core.Type.isString(parentTask?.name) || !Object.hasOwn(parentTask, 'storyPoints') || !Object.hasOwn(parentTask, 'completed') || !cachedParentTask || !nameNode || !storyPointsNode) {
 				return this.requestResync();
 			}
 			const completed = parentTask.completed === true || parentTask.completed === 'Y';
 			const storyPoints = parentTask.storyPoints ?? '';
 			nameNode.textContent = parentTask.name;
+			main_core.Dom.attr(container.querySelector('.tasks-scrum-kanban-group-header-tick .ui-btn'), 'aria-label', main_core.Loc.getMessage('KANBAN_GROUP_SUBTASKS_TOGGLE_ARIA', {
+				'#NAME#': parentTask.name,
+				'#ID#': parentTaskId
+			}));
 			storyPointsNode.textContent = storyPoints;
 			if (completed) {
 				this.setTextDecorationToParentTaskName(container);
@@ -811,7 +817,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 			this.showElement(container);
 			this.upGroupingVisibility(container);
 			kanban.loadData(data);
-			if (data['completed'] === 'Y') {
+			if (data.completed === 'Y') {
 				this.downGroupingVisibility(container);
 			}
 		}
@@ -824,7 +830,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 			}
 			this.parentTasks[parentTaskData.id] = parentTaskData;
 			const kanbanNode = this.createParentTaskKanbanNode(parentTaskData);
-			const parentTaskCompleted = parentTaskData['completed'] === 'Y';
+			const parentTaskCompleted = parentTaskData.completed === 'Y';
 			if (parentTaskCompleted) {
 				this.setTextDecorationToParentTaskName(kanbanNode);
 			}
@@ -879,11 +885,13 @@ this.BX.Tasks = this.BX.Tasks || {};
 			main_core.Dom.style(element, 'display', 'none');
 		}
 		createParentTaskKanbanNode(parentTaskData) {
-			return main_core.Tag.render`
+			const containerId = `tasks-scrum-kanban-group-${main_core.Text.getRandom()}`;
+			const node = main_core.Tag.render`
 			<div class="tasks-scrum-parent-task-kanban">
 				<div class="tasks-scrum-kanban-group-header" style="background-color: #eaeaea;">
 					<div class="tasks-scrum-kanban-group-header-tick">
-						<div class="ui-btn ui-btn-sm ui-btn-light ui-btn-icon-angle-up"></div>
+						<button type="button" class="ui-btn ui-btn-sm ui-btn-light ui-btn-icon-angle-up"
+							aria-controls="${containerId}" aria-expanded="true"></button>
 					</div>
 					<div class="tasks-scrum-kanban-group-header-name">
 						<a href="${this.getTaskUrl(parentTaskData.id)}">${main_core.Text.encode(parentTaskData.name)}</a>
@@ -892,9 +900,14 @@ this.BX.Tasks = this.BX.Tasks || {};
 						${main_core.Text.encode(parentTaskData.storyPoints)}
 					</div>
 				</div>
-				<div class="tasks-scrum-kanban-container"></div>
+				<div id="${containerId}" class="tasks-scrum-kanban-container"></div>
 			</div>
 		`;
+			main_core.Dom.attr(node.querySelector('.tasks-scrum-kanban-group-header-tick .ui-btn'), 'aria-label', main_core.Loc.getMessage('KANBAN_GROUP_SUBTASKS_TOGGLE_ARIA', {
+				'#NAME#': parentTaskData.name,
+				'#ID#': parentTaskData.id
+			}));
+			return node;
 		}
 		adjustGroupHeadersWidth() {
 			const groupHeaders = this.inputRenderTo.querySelectorAll('.tasks-scrum-kanban-group-header');
@@ -907,6 +920,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 			const container = baseContainer.querySelector('.tasks-scrum-kanban-container');
 			main_core.Dom.removeClass(tickButtonNode.firstElementChild, 'ui-btn-icon-angle-down');
 			main_core.Dom.addClass(tickButtonNode.firstElementChild, 'ui-btn-icon-angle-up');
+			main_core.Dom.attr(tickButtonNode.firstElementChild, 'aria-expanded', 'true');
 			this.showElement(container);
 		}
 		downGroupingVisibility(baseContainer) {
@@ -914,6 +928,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 			const container = baseContainer.querySelector('.tasks-scrum-kanban-container');
 			main_core.Dom.removeClass(tickButtonNode.firstElementChild, 'ui-btn-icon-angle-up');
 			main_core.Dom.addClass(tickButtonNode.firstElementChild, 'ui-btn-icon-angle-down');
+			main_core.Dom.attr(tickButtonNode.firstElementChild, 'aria-expanded', 'false');
 			this.hideElement(container);
 		}
 		toggleGroupingVisibility(baseContainer) {
@@ -921,10 +936,12 @@ this.BX.Tasks = this.BX.Tasks || {};
 			const container = baseContainer.querySelector('.tasks-scrum-kanban-container');
 			main_core.Dom.toggleClass(tickButtonNode.firstElementChild, 'ui-btn-icon-angle-up');
 			main_core.Dom.toggleClass(tickButtonNode.firstElementChild, 'ui-btn-icon-angle-down');
-			if (main_core.Dom.style(container, 'display') !== 'none') {
-				this.hideElement(container);
-			} else {
+			if (main_core.Dom.style(container, 'display') === 'none') {
 				this.showElement(container);
+				main_core.Dom.attr(tickButtonNode.firstElementChild, 'aria-expanded', 'true');
+			} else {
+				this.hideElement(container);
+				main_core.Dom.attr(tickButtonNode.firstElementChild, 'aria-expanded', 'false');
 			}
 			const gridContainer = baseContainer.querySelector('.main-kanban-grid');
 			gridContainer.scrollLeft = this.kanban.getGridContainer().scrollLeft;

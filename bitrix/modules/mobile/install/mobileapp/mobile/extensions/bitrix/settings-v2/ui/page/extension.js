@@ -30,6 +30,7 @@ jn.define('settings-v2/ui/page', (require, exports, module) => {
 			this.settingsDataLoaded = false;
 			this.pendingSettingsDataChanges = [];
 			this.loadedControllerItemIds = new Set();
+			this.closeHandlers = [];
 
 			this.getTestId = createTestIdGenerator({
 				testId: props.testId || 'settings',
@@ -59,6 +60,7 @@ jn.define('settings-v2/ui/page', (require, exports, module) => {
 		{
 			this.mounted = false;
 			this.pendingSettingsDataChanges = [];
+			this.closeHandlers.splice(0).forEach((handler) => handler());
 		}
 
 		async load()
@@ -102,8 +104,19 @@ jn.define('settings-v2/ui/page', (require, exports, module) => {
 			return requestSettingsData?.({
 				...other,
 				onSettingsDataChange: this.onSettingsDataChange,
+				addCloseHandler: this.addCloseHandler,
 			}) ?? null;
 		}
+
+		/**
+		 * Lets the page structure drop what it has bound to this page, e.g. a subscription
+		 * of a controller that outlives the page.
+		 *
+		 * @param {function(): void} handler
+		 */
+		addCloseHandler = (handler) => {
+			this.closeHandlers.push(handler);
+		};
 
 		onSettingsDataChange = async (settingsData, options = {}) => {
 			if (!this.mounted)

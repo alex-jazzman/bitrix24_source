@@ -154,6 +154,7 @@ return [
 					'bigRoomChats' => Settings::getBigRoomChats(),
 					'callInvitePeriod' => Settings::getCallInvitePeriod(),
 					'syncCallInvitePeriod' => Settings::getSyncCallInvitePeriod(),
+					'guestLobbyWaitPeriod' => Settings::getGuestLobbyWaitPeriod(),
 					'autoBalanceEnabled' => Settings::isAutoBalanceEnabled(),
 					'nqeDowngradeWindowSec' => Settings::getNqeDowngradeWindowSec(),
 					'nqeUpgradeWindowSec' => Settings::getNqeUpgradeWindowSec(),

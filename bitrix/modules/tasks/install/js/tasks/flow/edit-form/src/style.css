@@ -11,6 +11,26 @@
 	background-position: bottom;
 }
 
+/* Scrolling to a focused control keeps room for its focus ring at the edge of the scrolled area. */
+.tasks-flow__create a,
+.tasks-flow__create button,
+.tasks-flow__create input,
+.tasks-flow__create textarea,
+.tasks-flow__create [tabindex] {
+	scroll-margin: 8px;
+}
+
+/* Heard by screen readers only, as before the form showed no such text: a failure is shown in a box. */
+.tasks-flow__create-status {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
 .tasks-flow__create-header_icon.ui-slider-icon {
 	background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 68 73' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Ccircle cx='34' cy='37' r='34' fill='%23559BE6'/%3E%3Cpath fill-rule='evenodd' clip-rule='evenodd' d='M22.3058 58.6999L22.4456 58.7023C24.9882 58.7465 27.6322 58.7925 28.5265 58.2572C28.9298 58.0159 30.4646 56.7355 32.4187 55.1055C36.3941 51.7894 42.1045 47.026 43.5502 46.6203C44.9216 46.2354 48.4718 45.9456 50.8746 45.7856C52.2047 45.6971 53.2488 44.5978 53.2488 43.2647V30.4206C53.2488 29.1079 52.2356 28.0186 50.9268 27.9177C48.5478 27.7342 44.9364 27.4358 43.0364 27.18C40.5686 26.8477 33.5053 20.5847 30.4518 17.8771C29.8069 17.3053 29.3408 16.892 29.1347 16.7267C28.2738 16.0364 24.85 16.1017 22.1797 16.1882C20.7976 16.233 19.6786 17.3785 19.6816 18.7614L19.765 56.1479C19.7681 57.5424 20.9115 58.6758 22.3058 58.6999ZM34.0551 31.5718C34.2748 31.3522 34.412 31.0813 34.467 30.7976C34.5045 30.6036 34.5035 30.4036 34.464 30.2098C34.4072 29.9316 34.2709 29.6663 34.0551 29.4505L29.9234 25.3188C29.3376 24.733 28.3878 24.733 27.802 25.3188C27.2163 25.9046 27.2163 26.8543 27.802 27.4401L29.4961 29.1341H23.4614C22.6329 29.1341 21.9614 29.8057 21.9614 30.6341C21.9614 31.4625 22.6329 32.1341 23.4614 32.1341H29.2502L27.825 33.5594C27.2392 34.1452 27.2392 35.0949 27.825 35.6807C28.4108 36.2665 29.3605 36.2665 29.9463 35.6807L34.0551 31.5718ZM40.1243 42.0624C39.5385 41.4766 39.5385 40.5268 40.1243 39.9411L41.5496 38.5158H36.0554C35.227 38.5158 34.5554 37.8442 34.5554 37.0158C34.5554 36.1874 35.227 35.5158 36.0554 35.5158H41.7953L40.1014 33.8219C39.5156 33.2361 39.5156 32.2864 40.1014 31.7006C40.6872 31.1148 41.6369 31.1148 42.2227 31.7006L46.3435 35.8214L46.3544 35.8322C46.6473 36.1251 46.7938 36.509 46.7938 36.8929C46.7938 36.9778 46.7866 37.0628 46.7723 37.1467C46.7218 37.4422 46.5826 37.7255 46.3544 37.9536L46.3437 37.9642L42.2456 42.0624C41.6599 42.6482 40.7101 42.6482 40.1243 42.0624ZM27.825 49.3398C27.2392 48.754 27.2392 47.8042 27.825 47.2184L29.2502 45.7932H23.4614C22.6329 45.7932 21.9614 45.1216 21.9614 44.2932C21.9614 43.4647 22.6329 42.7932 23.4614 42.7932H29.4959L27.802 41.0993C27.2163 40.5135 27.2163 39.5638 27.802 38.978C28.3878 38.3922 29.3376 38.3922 29.9234 38.978L34.0442 43.0989L34.0551 43.1096C34.348 43.4025 34.4944 43.7864 34.4944 44.1703C34.4944 44.5542 34.348 44.9381 34.0551 45.231L34.0443 45.2417L29.9463 49.3397C29.3605 49.9255 28.4108 49.9255 27.825 49.3398Z' fill='white'/%3E%3C/svg%3E%0A");
 	background-color: var(--ui-color-accent-light-blue);
@@ -32,6 +52,15 @@
 .tasks-flow__create-planned_completion-time {
 	display: flex;
 	gap: 18px;
+}
+
+.tasks-flow__create-planned_completion-time .ui-section__field-label_box {
+	align-items: center;
+	margin-bottom: 5px;
+}
+
+.tasks-flow__create-planned_completion-time .ui-section__field-label {
+	margin-bottom: 0;
 }
 
 .tasks-flow__create-planned_completion-time-interval {
@@ -56,6 +85,10 @@
 .tasks-flow__create-value-checker .ui-section__title {
 	white-space: nowrap;
 	transition: .2s;
+}
+
+.tasks-flow__create-about .tasks-flow__create-value-checker .ui-section__title {
+	white-space: normal;
 }
 
 .tasks-flow__create-value-checker.--off .ui-section__title,
@@ -250,12 +283,15 @@
 }
 
 .tasks-flow__task-demo-info {
+	box-sizing: border-box;
+	max-width: calc(100vw - 32px);
 	background: -o-linear-gradient(left, #FFF 53%, #B2E8FF 93.29%);
 	background: linear-gradient(118deg, #FFF 53%, #B2E8FF 93.29%);
 }
 
 .tasks-flow__task-demo-info_wrapper {
 	display: flex;
+	flex-wrap: wrap;
 	gap: 24px;
 }
 
@@ -264,11 +300,13 @@
 
 	overflow: hidden;
 	width: var(--tasks-flow__task-demo-info_image-size);
+	max-width: 100%;
 	height: var(--tasks-flow__task-demo-info_image-size);
 }
 
 .tasks-flow__task-demo-info_content {
 	width: 280px;
+	max-width: 100%;
 	line-height: var(--ui-font-line-height-md);
 	letter-spacing: -0.7px;
 }
@@ -296,4 +334,22 @@
 .tasks-flow__responsible-selector .ui-section__field-label {
 	display: flex;
 	align-items: center;
+}
+/* Matches the narrow or low window of the wizard: the form is as tall as its content and scrolls in the slider. */
+@media (max-width: 599.98px), (max-height: 479.98px) {
+	.tasks-flow__create {
+		max-height: none;
+	}
+}
+
+/* The decorative icon of the header leaves the text a column narrower than its words. */
+@media (max-width: 599.98px) {
+	.tasks-flow__create-header_icon.ui-slider-icon {
+		display: none;
+	}
+
+	.tasks-flow__create .ui-slider-content-box {
+		min-width: 0;
+		overflow-wrap: break-word;
+	}
 }

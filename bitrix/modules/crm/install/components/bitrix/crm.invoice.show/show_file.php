@@ -21,22 +21,46 @@ if (!defined("B_PROLOG_INCLUDED") || B_PROLOG_INCLUDED !== true)
 $errors = [];
 if (CModule::IncludeModule('crm'))
 {
-	$options = [];
-	if ($authToken !== '')
+	if (\Bitrix\Crm\Component\DisableHelpers\OldInvoiceAccess::shouldCloseUi())
 	{
-		$options['oauth_token'] = $authToken;
-	}
+		$authorized = true;
+		if ($authToken !== '')
+		{
+			$authData = [];
+			$authorized = CModule::IncludeModule('rest')
+				&& CRestUtil::checkAuth($authToken, CCrmRestService::SCOPE_NAME, $authData)
+				&& CRestUtil::makeAuth($authData);
+		}
 
-	//By default treat field as dynamic (for backward compatibility)
-	$options['is_dynamic'] = !isset($_REQUEST['dynamic']) || mb_strtoupper($_REQUEST['dynamic']) !== 'N';
-	CCrmFileProxy::WriteFileToResponse(
-		CCrmOwnerType::Invoice,
-		isset($_REQUEST['ownerId']) ? (int)$_REQUEST['ownerId'] : 0,
-		$_REQUEST['fieldName'] ?? '',
-		isset($_REQUEST['fileId']) ? (int)$_REQUEST['fileId'] : 0,
-		$errors,
-		$options
-	);
+		$ownerId = isset($_REQUEST['ownerId']) ? (int)$_REQUEST['ownerId'] : 0;
+		if ($authorized && CCrmSecurityHelper::IsAuthorized() && $ownerId > 0
+			&& CCrmInvoice::CheckReadPermission($ownerId))
+		{
+			LocalRedirect(\Bitrix\Crm\Component\DisableHelpers\OldInvoiceAccess::getExportUrl());
+			return;
+		}
+
+		$errors[] = 'Access denied.';
+	}
+	else
+	{
+		$options = [];
+		if ($authToken !== '')
+		{
+			$options['oauth_token'] = $authToken;
+		}
+
+		//By default treat field as dynamic (for backward compatibility)
+		$options['is_dynamic'] = !isset($_REQUEST['dynamic']) || mb_strtoupper($_REQUEST['dynamic']) !== 'N';
+		CCrmFileProxy::WriteFileToResponse(
+			CCrmOwnerType::Invoice,
+			isset($_REQUEST['ownerId']) ? (int)$_REQUEST['ownerId'] : 0,
+			$_REQUEST['fieldName'] ?? '',
+			isset($_REQUEST['fileId']) ? (int)$_REQUEST['fileId'] : 0,
+			$errors,
+			$options
+		);
+	}
 }
 require($_SERVER["DOCUMENT_ROOT"] . BX_ROOT . "/modules/main/include/prolog_after.php");
 if (!empty($errors))

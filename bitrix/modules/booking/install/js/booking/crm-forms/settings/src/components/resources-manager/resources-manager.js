@@ -5,17 +5,12 @@ import { EntitySelectorEntity, EntitySelectorTab } from 'booking.const';
 import type { ResourceModel } from 'booking.model.resources';
 
 import { ContentHeader } from './content-header/content-header';
+import { removeElement } from './lib/dom';
 import { ResourcesSelector } from './resources-selector/resources-selector';
+import { type ResourcesManagerOptions } from './types';
 import { resourceStore } from '../../services/resource-store';
 
 import './resources-manager.css';
-
-type ResourcesManagerOptions = {
-	target: HTMLElement,
-	selectedIds: number[],
-	onUpdateResourceIds: (number[]) => void,
-	onClose: (number[]) => void | null,
-}
 
 const subHeaderClassName = 'crm-form--booking--resources-manager--header-resources-section';
 
@@ -412,13 +407,5 @@ export class ResourcesManager
 	{
 		const subHeadEl = document.querySelector(`.${subHeaderClassName}`);
 		removeElement(subHeadEl);
-	}
-}
-
-function removeElement(el: any): void
-{
-	if (Type.isDomNode(el))
-	{
-		Dom.remove(el);
 	}
 }

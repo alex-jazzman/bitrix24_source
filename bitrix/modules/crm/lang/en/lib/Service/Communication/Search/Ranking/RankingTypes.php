@@ -1,0 +1,3 @@
+<?php
+$MESS["CRM_COMMUNICATION_RANKING_NEWEST_CREATED_ENTITY"] = "Newest CRM item by create date";
+$MESS["CRM_COMMUNICATION_RANKING_NEWEST_UPDATED_ENTITY"] = "Newest CRM item by last modified date";

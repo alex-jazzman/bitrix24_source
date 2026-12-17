@@ -1,0 +1,1 @@
+export { favoritesFeature } from './favorites';

@@ -864,7 +864,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			async handleSave() {
 				this.saving = true;
 				try {
-					const isMaxDeadlineChangesChanged = this.pendingDeadlineUserOption.maxDeadlineChanges && this.task.maxDeadlineChanges !== this.pendingDeadlineUserOption.maxDeadlineChanges;
+					const isMaxDeadlineChangesChanged = 'maxDeadlineChanges' in this.pendingDeadlineUserOption && String(this.task.maxDeadlineChanges) !== String(this.pendingDeadlineUserOption.maxDeadlineChanges);
 					if (this.isEdit) {
 						if (!main_core.Type.isNil(this.pendingDeadlineUserOption.defaultDeadlineInSeconds)) {
 							let pendingDeadlineUserOption = normalizeDeadlineUserOption({
@@ -938,9 +938,13 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					}
 					const updatePromise = tasks_v2_provider_service_taskService.taskService.update(this.taskId, updateFields);
 					this.$emit('close');
-					await updatePromise;
-					if (this.isEdit && isMaxDeadlineChangesChanged) {
-						void tasks_v2_provider_service_deadlineService.deadlineService.cleanChangeLog(this.task.id);
+					const updateResult = await updatePromise;
+					if (this.isEdit && !this.isTemplate && isMaxDeadlineChangesChanged && tasks_v2_provider_service_taskService.taskService.isUpdateConfirmed(this.taskId, updateResult, tasks_v2_const.Endpoint.TaskUpdate)) {
+						try {
+							await tasks_v2_provider_service_deadlineService.deadlineService.updateDeadlineChangeCount(this.taskId);
+						} catch (error) {
+							console.error(tasks_v2_const.Endpoint.TaskDeadlineGetDeadlineChangeCount, error);
+						}
 					}
 				} finally {
 					this.saving = false;

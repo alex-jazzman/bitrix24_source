@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
-(function (exports, main_core, im_v2_lib_utils, main_core_events, ui_vue3_vuex, im_v2_const, im_v2_lib_layout, im_v2_application_core, im_v2_lib_logger, im_v2_lib_user, im_v2_model, im_v2_lib_message, im_v2_lib_copilotSimpleStatus, im_v2_lib_userStatus, im_v2_lib_recent, im_v2_lib_mute) {
+(function (exports, main_core, im_v2_lib_utils, main_core_events, ui_vue3_vuex, im_v2_const, im_v2_lib_layout, im_v2_application_core, im_v2_lib_logger, im_v2_lib_copilotSimpleStatus, im_v2_lib_user, im_v2_model, im_v2_lib_message, im_v2_lib_userStatus, im_v2_lib_recent, im_v2_lib_mute, im_v2_lib_folder) {
 	'use strict';
 
 	const isNumberOrString = target => {
@@ -723,10 +723,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		return rawKeyboardButtons.map(rawButton => {
 			return {
 				...rawButton,
-				block: rawButton.block === 'Y',
-				disabled: rawButton.disabled === 'Y',
-				vote: rawButton.vote === 'Y',
-				wait: rawButton.wait === 'Y'
+				block: rawButton.block === 'Y' || rawButton.block === true,
+				disabled: rawButton.disabled === 'Y' || rawButton.disabled === true,
+				vote: rawButton.vote === 'Y' || rawButton.vote === true,
+				wait: rawButton.wait === 'Y' || rawButton.wait === true
 			};
 		});
 	};
@@ -735,10 +735,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		fieldName: ['id', 'temporaryId'],
 		targetFieldName: 'id',
 		checkFunction: [main_core.Type.isNumber, im_v2_lib_message.MessageManager.isTempMessage]
-	}, {
-		fieldName: ['temporaryId', 'templateId'],
-		targetFieldName: 'temporaryId',
-		checkFunction: im_v2_lib_message.MessageManager.isTempMessage
 	}, {
 		fieldName: 'chatId',
 		targetFieldName: 'chatId',
@@ -1420,6 +1416,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		targetFieldName: 'imageUrl',
 		checkFunction: main_core.Type.isString
 	}, {
+		fieldName: 'action',
+		targetFieldName: 'action',
+		checkFunction: main_core.Type.isPlainObject,
+		formatFunction: target => formatFieldsWithConfig(target, mapActionFieldsConfig)
+	}, {
 		fieldName: 'icon',
 		targetFieldName: 'icon',
 		checkFunction: main_core.Type.isPlainObject,
@@ -1519,6 +1520,15 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	}, {
 		fieldName: 'color',
 		targetFieldName: 'color',
+		checkFunction: main_core.Type.isString
+	}];
+	const mapActionFieldsConfig = [{
+		fieldName: 'type',
+		targetFieldName: 'type',
+		checkFunction: main_core.Type.isString
+	}, {
+		fieldName: 'url',
+		targetFieldName: 'url',
 		checkFunction: main_core.Type.isString
 	}];
 	const formFieldOptionFieldsConfig = [{
@@ -1658,11 +1668,32 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	}];
 
 	class MessageBuilderModel extends ui_vue3_vuex.BuilderModel {
+		static prepareSnapshot(block) {
+			const {
+				elements,
+				config
+			} = im_v2_model.formatFieldsWithConfig(block, builderFieldsConfig);
+			return {
+				params: {
+					background: null,
+					...config
+				},
+				blocks: (elements ?? []).map(element => ({
+					id: '',
+					type: '',
+					text: '',
+					...element
+				})),
+				fullSnapshot: main_core.Type.isPlainObject(block.config) && main_core.Type.isArray(block.elements)
+			};
+		}
 		getName() {
 			return 'messageBuilder';
 		}
 		getState() {
 			return {
+				blockPresence: new Map(),
+				fullSnapshotIds: new Set(),
 				builderCollection: new Map(),
 				blockCollection: new Map()
 			};
@@ -1681,6 +1712,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 		getGetters() {
 			return {
+				/** @function messages/builder/hasFullSnapshot */
+				hasFullSnapshot: state => messageId => {
+					return state.fullSnapshotIds.has(String(messageId));
+				},
 				/** @function messages/builder/hasBlocks */
 				hasBlocks: state => messageId => {
 					return main_core.Type.isArrayFilled(state.blockCollection.get(messageId));
@@ -1713,27 +1748,30 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 							id: messageId,
 							block
 						} = builderMessage;
-						const preparedBuilder = this.#formatFields(block);
+						if (store.rootGetters['messages/isRecentGenerationDeleted'](messageId)) {
+							return;
+						}
+						if (store.state.blockCollection.has(messageId) && !store.rootGetters['messages/canApplyRecentGenerationBlock'](messageId)) {
+							return;
+						}
+						const snapshot = MessageBuilderModel.prepareSnapshot(block);
 						const {
-							elements,
-							config
-						} = preparedBuilder;
-						store.commit('addBuilder', {
-							messageId,
-							params: {
-								...this.getBuilderElementState(),
-								...config
-							}
-						});
-						const preparedBlocks = elements.map(element => {
-							return {
-								...this.getBlockElementState(),
-								...element
-							};
+							params,
+							blocks,
+							fullSnapshot
+						} = snapshot;
+						void store.dispatch('messages/recordRecentGenerationEvent', {
+							id: messageId,
+							operation: 'set',
+							snapshot
+						}, {
+							root: true
 						});
 						store.commit('addBlocks', {
 							messageId,
-							blocks: preparedBlocks
+							params,
+							blocks,
+							fullSnapshot
 						});
 					});
 				},
@@ -1743,7 +1781,17 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 						messageId,
 						block
 					} = payload;
+					if (!store.rootGetters['messages/canApplyRecentGenerationBlock'](messageId)) {
+						return;
+					}
 					const preparedBlock = this.#formatBlock(block);
+					void store.dispatch('messages/recordRecentGenerationEvent', {
+						id: messageId,
+						operation: 'append',
+						block: preparedBlock
+					}, {
+						root: true
+					});
 					store.commit('appendBlock', {
 						messageId,
 						block: preparedBlock
@@ -1756,7 +1804,18 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 						blockId,
 						block
 					} = payload;
+					if (!store.rootGetters['messages/canApplyRecentGenerationBlock'](messageId)) {
+						return;
+					}
 					const preparedBlock = this.#formatBlock(block);
+					void store.dispatch('messages/recordRecentGenerationEvent', {
+						id: messageId,
+						operation: 'update',
+						blockId,
+						block: preparedBlock
+					}, {
+						root: true
+					});
 					store.commit('updateBlock', {
 						messageId,
 						blockId,
@@ -1769,6 +1828,16 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 						messageId,
 						blockId
 					} = payload;
+					if (!store.rootGetters['messages/canApplyRecentGenerationBlock'](messageId)) {
+						return;
+					}
+					void store.dispatch('messages/recordRecentGenerationEvent', {
+						id: messageId,
+						operation: 'delete',
+						blockId
+					}, {
+						root: true
+					});
 					store.commit('deleteBlock', {
 						messageId,
 						blockId
@@ -1802,9 +1871,18 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				addBlocks: (state, payload) => {
 					const {
 						messageId,
-						blocks
+						params,
+						blocks,
+						fullSnapshot
 					} = payload;
+					state.builderCollection.set(messageId, params);
 					state.blockCollection.set(messageId, blocks);
+					state.blockPresence.set(String(messageId), 'present');
+					if (fullSnapshot) {
+						state.fullSnapshotIds.add(String(messageId));
+					} else {
+						state.fullSnapshotIds.delete(String(messageId));
+					}
 				},
 				appendBlock: (state, payload) => {
 					const {
@@ -1813,6 +1891,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					} = payload;
 					const blocks = state.blockCollection.get(messageId) ?? [];
 					blocks.push(block);
+					state.blockPresence.set(String(messageId), 'present');
 					state.blockCollection.set(messageId, blocks);
 				},
 				updateBlock: (state, payload) => {
@@ -1830,6 +1909,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 						return;
 					}
 					blocks.splice(index, 1, block);
+					state.blockPresence.set(String(messageId), 'present');
 				},
 				deleteBlock: (state, payload) => {
 					const {
@@ -1842,12 +1922,20 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					}
 					const filtered = blocks.filter(item => item.id !== blockId);
 					state.blockCollection.set(messageId, filtered);
+					state.blockPresence.set(String(messageId), 'present');
 				},
 				updateWithId: (state, payload) => {
 					const {
 						oldId,
 						newId
 					} = payload;
+					if (String(oldId) !== String(newId) && state.blockPresence.has(String(oldId))) {
+						state.blockPresence.set(String(newId), state.blockPresence.get(String(oldId)));
+						state.blockPresence.delete(String(oldId));
+					}
+					if (String(oldId) !== String(newId) && state.fullSnapshotIds.delete(String(oldId))) {
+						state.fullSnapshotIds.add(String(newId));
+					}
 					if (state.blockCollection.has(oldId)) {
 						state.blockCollection.set(newId, state.blockCollection.get(oldId));
 						state.blockCollection.delete(oldId);
@@ -1858,9 +1946,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					}
 				}
 			};
-		}
-		#formatFields(item) {
-			return im_v2_model.formatFieldsWithConfig(item, builderFieldsConfig);
 		}
 		#formatBlock(block) {
 			return {
@@ -2445,6 +2530,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	}
 
 	let MessagesModel$1 = class MessagesModel extends ui_vue3_vuex.BuilderModel {
+		#previewEvidence = new WeakMap();
+		#recentGenerationLoadTokens = new Map();
+		#recentGenerationEvents = [];
+		#recentGenerationPointerEvents = [];
+		#recentGenerationSequence = 0;
 		getName() {
 			return 'messages';
 		}
@@ -2463,7 +2553,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				collection: {},
 				chatCollection: {},
 				loadingMessages: {},
-				historyBorderCollection: {}
+				historyBorderCollection: {},
+				deletedRecentGenerationIds: new Set()
 			};
 		}
 		getElementState() {
@@ -2729,6 +2820,30 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				hasLoadingMessageByMessageId: (state, getters) => messageId => {
 					return getters.getLoadingMessageByMessageId(messageId) !== null;
 				},
+				/** @function messages/getPreviewLoadState */
+				getPreviewLoadState: (state, getters, rootState, rootGetters) => id => {
+					return {
+						blockPresence: state.builder.blockPresence.get(String(id)) ?? 'unknown',
+						blocksComplete: rootGetters['messages/builder/hasFullSnapshot'](id)
+					};
+				},
+				/** @function messages/isRecentGenerationDeleted */
+				isRecentGenerationDeleted: state => id => {
+					return state.deletedRecentGenerationIds.has(id);
+				},
+				/** @function messages/getRecentGenerationPointerEvents */
+				getRecentGenerationPointerEvents: () => token => {
+					const sequence = this.#recentGenerationLoadTokens.get(token);
+					if (main_core.Type.isUndefined(sequence)) {
+						return [];
+					}
+					return main_core.Runtime.clone(this.#recentGenerationPointerEvents.filter(event => event.sequence > sequence));
+				},
+				/** @function messages/canApplyRecentGenerationBlock */
+				canApplyRecentGenerationBlock: state => id => {
+					const generationState = im_v2_lib_copilotSimpleStatus.prepareRecentGenerationState(state.collection[id]?.componentParams?.aiAssistantRecentState);
+					return !state.deletedRecentGenerationIds.has(id) && (!generationState || generationState.phase === 'active');
+				},
 				/** @function messages/isRealMessage */
 				isRealMessage: () => messageId => {
 					return !im_v2_lib_message.MessageManager.isTempMessage(messageId);
@@ -2739,8 +2854,99 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		// eslint-disable-next-line max-lines-per-function
 		getActions() {
 			return {
+				/** @function messages/beginRecentGenerationLoad */
+				beginRecentGenerationLoad: () => {
+					const token = Object.freeze({});
+					this.#recentGenerationLoadTokens.set(token, this.#recentGenerationSequence);
+					return token;
+				},
+				/** @function messages/endRecentGenerationLoad */
+				endRecentGenerationLoad: (store, token) => {
+					this.#recentGenerationLoadTokens.delete(token);
+					const oldestSequence = Math.min(...this.#recentGenerationLoadTokens.values());
+					this.#recentGenerationEvents = this.#recentGenerationEvents.filter(event => {
+						return event.sequence > oldestSequence;
+					});
+					this.#recentGenerationPointerEvents = this.#recentGenerationPointerEvents.filter(event => {
+						return event.sequence > oldestSequence;
+					});
+				},
+				/** @function messages/recordRecentGenerationPointerEvent */
+				recordRecentGenerationPointerEvent: (store, event) => {
+					if (this.#recentGenerationLoadTokens.size > 0) {
+						this.#recentGenerationSequence += 1;
+						this.#recentGenerationPointerEvents.push(main_core.Runtime.clone({
+							...event,
+							sequence: this.#recentGenerationSequence
+						}));
+					}
+				},
+				/** @function messages/recordRecentGenerationEvent */
+				recordRecentGenerationEvent: (store, event) => {
+					const message = store.state.collection[event.id];
+					const isPendingUnknownDelta = !message && this.#recentGenerationLoadTokens.size > 0 && ['append', 'update', 'delete'].includes(event.operation) && !store.state.deletedRecentGenerationIds.has(event.id);
+					if (this.#isRecentGenerationMessage(message) || isPendingUnknownDelta) {
+						const confirmsBlock = event.operation === 'set' || event.operation === 'append' || store.state.builder.blockCollection.has(event.id);
+						this.#recordRecentGenerationEvent({
+							...event,
+							previewEvidence: {
+								blockPresence: confirmsBlock ? 'present' : undefined,
+								invalidateFullSnapshot: false
+							}
+						});
+					}
+				},
+				/** @function messages/applyRecentGenerationSnapshot */
+				applyRecentGenerationSnapshot: (store, payload) => {
+					const {
+						message,
+						block,
+						source,
+						loadToken,
+						addToChatCollection = true
+					} = payload;
+					const existingMessage = store.state.collection[message.id];
+					if (store.state.deletedRecentGenerationIds.has(message.id) || existingMessage?.isDeleted && this.#isRecentGenerationMessage(existingMessage)) {
+						return;
+					}
+					let preparedMessage = this.#prepareMessage(store, message, undefined, source !== 'params');
+					if (this.#keepAboveHistoryBorder(store, [preparedMessage]).length === 0) {
+						return;
+					}
+					const current = im_v2_lib_copilotSimpleStatus.prepareRecentGenerationState(store.state.collection[message.id]?.componentParams?.aiAssistantRecentState);
+					const incoming = im_v2_lib_copilotSimpleStatus.prepareRecentGenerationState(preparedMessage.componentParams?.aiAssistantRecentState);
+					const rawState = this.#formatFields(message).componentParams?.aiAssistantRecentState;
+					const suppliedState = im_v2_lib_copilotSimpleStatus.prepareRecentGenerationState(rawState);
+					const stateMatches = !current || suppliedState && incoming.revision === suppliedState.revision && incoming.phase === suppliedState.phase;
+					const fullSnapshot = source === 'rest' || source === 'messageUpdate';
+					const standaloneBlock = source === 'block' && (!current || current.phase === 'active') && (main_core.Type.isUndefined(rawState) || stateMatches);
+					const applyBlock = main_core.Type.isPlainObject(block) && (fullSnapshot && stateMatches || standaloneBlock);
+					let preparedBuilder = applyBlock ? MessageBuilderModel.prepareSnapshot(block) : null;
+					if (preparedBuilder) {
+						this.#previewEvidence.set(preparedMessage, {
+							...this.#previewEvidence.get(preparedMessage),
+							blockPresence: 'present'
+						});
+					}
+					if (source === 'rest' && this.#recentGenerationLoadTokens.has(loadToken)) {
+						const replayed = this.#replayRecentGenerationEvents(store, preparedMessage, preparedBuilder, loadToken);
+						preparedMessage = replayed.message;
+						preparedBuilder = replayed.builder;
+					} else if (source !== 'rest') {
+						this.#recordRecentGenerationMessage(store, message, preparedMessage, preparedBuilder);
+					}
+					store.commit('applyRecentGenerationSnapshot', {
+						message: preparedMessage,
+						builder: preparedBuilder,
+						addToChatCollection
+					});
+				},
 				/** @function messages/setChatCollection */
 				setChatCollection: (store, payload) => {
+					const {
+						preservePreviewEvidence = false,
+						previewEvidenceMessageIds = []
+					} = payload;
 					let {
 						messages,
 						clearCollection
@@ -2750,12 +2956,17 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 						messages = [messages];
 					}
 					messages = messages.map(message => {
-						return this.#prepareMessage(store, message);
+						const prepared = this.#prepareMessage(store, message);
+						this.#recordRecentGenerationMessage(store, message, prepared);
+						return prepared;
 					});
 					const chatId = messages[0]?.chatId;
 					if (chatId && clearCollection) {
+						const previewEvidenceMessages = preservePreviewEvidence ? previewEvidenceMessageIds.map(id => store.state.collection[id]).filter(Boolean) : [];
+						const preserveMessageIds = preservePreviewEvidence ? this.#keepAboveHistoryBorder(store, [...messages, ...previewEvidenceMessages]).map(message => String(message.id)) : [];
 						store.commit('clearCollection', {
-							chatId
+							chatId,
+							preserveMessageIds
 						});
 					}
 					messages = this.#keepAboveHistoryBorder(store, messages);
@@ -2776,7 +2987,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 						preparedMessages = [payload];
 					}
 					preparedMessages = preparedMessages.map(message => {
-						return this.#prepareMessage(store, message);
+						const prepared = this.#prepareMessage(store, message);
+						this.#recordRecentGenerationMessage(store, message, prepared);
+						return prepared;
 					});
 					preparedMessages = this.#keepAboveHistoryBorder(store, preparedMessages);
 					if (preparedMessages.length === 0) {
@@ -2791,20 +3004,20 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				},
 				/** @function messages/add */
 				add: (store, payload) => {
-					const message = {
-						...this.getElementState(),
-						...this.#formatFields(payload)
-					};
-					store.commit('store', {
-						messages: [message]
-					});
-					store.commit('setChatCollection', {
-						messages: [message]
-					});
-					this.store.dispatch('copilot/chats/checkMessagesForAiContent', {
-						messages: [message]
-					});
-					return message.id;
+					const message = store.state.deletedRecentGenerationIds.has(payload.id) ? null : this.#prepareMessage(store, payload);
+					if (message) {
+						this.#recordRecentGenerationMessage(store, payload, message);
+						store.commit('store', {
+							messages: [message]
+						});
+						store.commit('setChatCollection', {
+							messages: [message]
+						});
+						this.store.dispatch('copilot/chats/checkMessagesForAiContent', {
+							messages: [message]
+						});
+					}
+					return message?.id;
 				},
 				/** @function messages/updateWithId */
 				updateWithId: (store, payload) => {
@@ -2828,7 +3041,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					}
 					store.commit('updateWithId', {
 						id,
-						fields: this.#formatFields(fields)
+						fields: this.#prepareMessage(store, fields, currentMessage)
 					});
 				},
 				/** @function messages/update */
@@ -2841,12 +3054,17 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					if (!currentMessage) {
 						return;
 					}
+					const prepared = this.#prepareMessage(store, {
+						...fields,
+						id
+					});
+					this.#recordRecentGenerationMessage(store, {
+						...fields,
+						id
+					}, prepared);
 					store.commit('update', {
 						id,
-						fields: {
-							...currentMessage,
-							...this.#formatFields(fields)
-						}
+						fields: prepared
 					});
 				},
 				/** @function messages/readMessages */
@@ -3030,9 +3248,34 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 						state.chatCollection[payload.chatId] = new Set();
 					}
 				},
+				applyRecentGenerationSnapshot: (state, payload) => {
+					const {
+						message,
+						builder,
+						addToChatCollection = true
+					} = payload;
+					this.#applyPreviewEvidence(state, message);
+					state.collection[message.id] = message;
+					if (addToChatCollection) {
+						if (!state.chatCollection[message.chatId]) {
+							state.chatCollection[message.chatId] = new Set();
+						}
+						state.chatCollection[message.chatId].add(message.id);
+					}
+					if (builder) {
+						state.builder.builderCollection.set(message.id, builder.params);
+						state.builder.blockCollection.set(message.id, builder.blocks);
+						if (builder.fullSnapshot) {
+							state.builder.fullSnapshotIds.add(String(message.id));
+						} else {
+							state.builder.fullSnapshotIds.delete(String(message.id));
+						}
+					}
+				},
 				store: (state, payload) => {
 					im_v2_lib_logger.Logger.warn('Messages model: store mutation', payload);
 					payload.messages.forEach(message => {
+						this.#applyPreviewEvidence(state, message);
 						state.collection[message.id] = message;
 					});
 				},
@@ -3045,6 +3288,16 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					const currentMessage = {
 						...state.collection[id]
 					};
+					const oldKey = String(id);
+					const newKey = String(fields.id);
+					if (oldKey !== newKey && state.builder.blockPresence.has(oldKey)) {
+						state.builder.blockPresence.set(newKey, state.builder.blockPresence.get(oldKey));
+						state.builder.blockPresence.delete(oldKey);
+					}
+					if (oldKey !== newKey && state.builder.fullSnapshotIds.delete(oldKey)) {
+						state.builder.fullSnapshotIds.add(newKey);
+					}
+					this.#applyPreviewEvidence(state, fields);
 					delete state.collection[id];
 					state.collection[fields.id] = {
 						...currentMessage,
@@ -3062,6 +3315,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 						id,
 						fields
 					} = payload;
+					this.#applyPreviewEvidence(state, fields);
 					Object.assign(state.collection[id], fields);
 				},
 				delete: (state, payload) => {
@@ -3069,9 +3323,17 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					const {
 						id
 					} = payload;
+					const message = state.collection[id];
 					const {
 						chatId
-					} = state.collection[id];
+					} = message;
+					state.builder.blockPresence.delete(String(id));
+					state.builder.fullSnapshotIds.delete(String(id));
+					if (this.#isRecentGenerationMessage(message)) {
+						state.deletedRecentGenerationIds.add(id);
+						state.builder.builderCollection.delete(id);
+						state.builder.blockCollection.delete(id);
+					}
 					state.chatCollection[chatId]?.delete(id);
 					delete state.collection[id];
 				},
@@ -3084,6 +3346,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 						chatId,
 						lastId
 					} = payload;
+					const preserveMessageIds = new Set(payload.preserveMessageIds ?? []);
 					const currentCollection = state.chatCollection[chatId];
 					if (!currentCollection) {
 						state.chatCollection[chatId] = new Set();
@@ -3091,6 +3354,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					}
 					const keptMessageIds = [...currentCollection].filter(messageId => {
 						return isMessageAboveHistoryBorder(messageId, lastId);
+					});
+					currentCollection.forEach(messageId => {
+						if (!isMessageAboveHistoryBorder(messageId, lastId) && !preserveMessageIds.has(String(messageId))) {
+							state.builder.blockPresence.delete(String(messageId));
+							state.builder.fullSnapshotIds.delete(String(messageId));
+						}
 					});
 					state.chatCollection[chatId] = new Set(keptMessageIds);
 				},
@@ -3191,24 +3460,189 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		#keepAboveHistoryBorder(store, messages) {
 			return messages.filter(message => {
 				const border = store.state.historyBorderCollection[message.chatId];
-				return !isHistoryBorderKnown(border) || isMessageAboveHistoryBorder(message.id, border);
+				return !store.state.deletedRecentGenerationIds.has(message.id) && (!isHistoryBorderKnown(border) || isMessageAboveHistoryBorder(message.id, border));
 			});
 		}
 
 		// Merge with the stored message when it exists: partial payloads (e.g. a recent preview built
 		// without read fields) must not reset unread/viewed of a live message to the element defaults.
-		#prepareMessage(store, message) {
-			const currentMessage = store.state.collection[message.id];
-			if (currentMessage) {
-				return {
-					...currentMessage,
-					...this.#formatFields(message)
+		#prepareMessage(store, message, previous, allowParamsBlock = true) {
+			const currentMessage = previous ?? store.state.collection[message.id];
+			const fields = this.#formatFields(message);
+			const preparedMessage = {
+				...(currentMessage ?? this.getElementState()),
+				...fields
+			};
+			const currentState = im_v2_lib_copilotSimpleStatus.prepareRecentGenerationState(currentMessage?.componentParams?.aiAssistantRecentState);
+			const incomingState = im_v2_lib_copilotSimpleStatus.prepareRecentGenerationState(fields.componentParams?.aiAssistantRecentState);
+			const generationState = im_v2_lib_copilotSimpleStatus.mergeRecentGenerationState(currentState, incomingState);
+			if (generationState) {
+				preparedMessage.componentParams = {
+					...preparedMessage.componentParams,
+					aiAssistantRecentState: generationState
 				};
 			}
+			const suppliedState = fields.componentParams?.aiAssistantRecentState;
+			const invalidState = !main_core.Type.isUndefined(suppliedState) && !incomingState;
+			if (generationState && generationState.phase !== 'active' || invalidState) {
+				preparedMessage[im_v2_const.CopilotSimpleReasoningPlanField] = null;
+			}
+			this.#previewEvidence.set(preparedMessage, this.#preparePreviewEvidence(message, {
+				currentState,
+				incomingState,
+				generationState,
+				suppliedState
+			}, allowParamsBlock));
+			return preparedMessage;
+		}
+		#preparePreviewEvidence(message, context, allowParamsBlock) {
+			const {
+				currentState,
+				incomingState,
+				generationState,
+				suppliedState
+			} = context;
+			const suppliedMatches = main_core.Type.isUndefined(suppliedState) || Boolean(incomingState && generationState && incomingState.revision === generationState.revision && incomingState.phase === generationState.phase);
+			const rawBlock = message.BLOCK ?? message.block ?? (allowParamsBlock ? message.params?.BLOCK ?? message.params?.block : undefined);
 			return {
-				...this.getElementState(),
-				...this.#formatFields(message)
+				blockPresence: suppliedMatches && main_core.Type.isBoolean(rawBlock) ? rawBlock ? 'present' : 'absent' : undefined,
+				invalidateFullSnapshot: Boolean(generationState && (currentState?.revision !== generationState.revision || currentState?.phase !== generationState.phase))
 			};
+		}
+		#applyPreviewEvidence(state, message) {
+			const evidence = this.#previewEvidence.get(message);
+			if (!evidence) {
+				return;
+			}
+			const key = String(message.id);
+			if (evidence.blockPresence) {
+				state.builder.blockPresence.set(key, evidence.blockPresence);
+			}
+			if (evidence.invalidateFullSnapshot || evidence.blockPresence === 'absent') {
+				state.builder.fullSnapshotIds.delete(key);
+			}
+		}
+		#recordRecentGenerationEvent(event) {
+			if (this.#recentGenerationLoadTokens.size === 0) {
+				return;
+			}
+			this.#recentGenerationSequence += 1;
+			this.#recentGenerationEvents.push(main_core.Runtime.clone({
+				...event,
+				sequence: this.#recentGenerationSequence
+			}));
+		}
+		#recordRecentGenerationMessage(store, raw, prepared, builder) {
+			if (!this.#isRecentGenerationMessage(prepared) && !this.#isRecentGenerationMessage(store.state.collection[raw.id])) {
+				return;
+			}
+			const fields = this.#formatFields(raw);
+			const message = {
+				id: raw.id
+			};
+			if (!main_core.Type.isUndefined(fields.componentParams)) {
+				message.componentParams = prepared.componentParams;
+			}
+			const phase = im_v2_lib_copilotSimpleStatus.prepareRecentGenerationState(prepared.componentParams?.aiAssistantRecentState)?.phase;
+			if (!main_core.Type.isUndefined(fields[im_v2_const.CopilotSimpleReasoningPlanField]) || phase && phase !== 'active') {
+				message[im_v2_const.CopilotSimpleReasoningPlanField] = prepared[im_v2_const.CopilotSimpleReasoningPlanField];
+			}
+			this.#recordRecentGenerationEvent({
+				id: raw.id,
+				message,
+				builder,
+				previewEvidence: this.#previewEvidence.get(prepared)
+			});
+		}
+		#replayRecentGenerationEvents(store, message, builder, token) {
+			let evidence = this.#previewEvidence.get(message);
+			const result = {
+				message,
+				builder: builder ?? {
+					params: store.state.builder.builderCollection.get(message.id) ?? {
+						background: null
+					},
+					blocks: main_core.Runtime.clone(store.state.builder.blockCollection.get(message.id) ?? []),
+					fullSnapshot: store.state.builder.fullSnapshotIds.has(String(message.id))
+				}
+			};
+			if (!this.#isRecentGenerationMessage(message)) {
+				return {
+					message,
+					builder
+				};
+			}
+			const sequence = this.#recentGenerationLoadTokens.get(token);
+			this.#recentGenerationEvents.forEach(event => {
+				if (event.id !== message.id || event.sequence <= sequence) {
+					return;
+				}
+				if (event.message) {
+					result.message = this.#prepareMessage(store, event.message, result.message);
+					evidence = this.#mergeReplayPreviewEvidence(evidence, event.previewEvidence, result.builder);
+				}
+				if (event.builder && this.#canReplayRecentGenerationBuilder(result.message, event)) {
+					result.builder = main_core.Runtime.clone(event.builder);
+				} else if (builder && event.operation) {
+					const phase = im_v2_lib_copilotSimpleStatus.prepareRecentGenerationState(result.message.componentParams?.aiAssistantRecentState)?.phase;
+					if (!phase || phase === 'active') {
+						result.builder = this.#replayRecentGenerationBlock(result.builder, event);
+						evidence = this.#mergeReplayPreviewEvidence(evidence, event.previewEvidence, result.builder);
+					}
+				}
+			});
+			if (evidence) {
+				this.#previewEvidence.set(result.message, evidence);
+			}
+			return result;
+		}
+		#mergeReplayPreviewEvidence(evidence, eventEvidence, builder) {
+			if (!eventEvidence) {
+				return evidence;
+			}
+			if (eventEvidence.invalidateFullSnapshot || eventEvidence.blockPresence === 'absent') {
+				Object.assign(builder, {
+					fullSnapshot: false
+				});
+			}
+			return {
+				blockPresence: eventEvidence.blockPresence ?? evidence?.blockPresence,
+				invalidateFullSnapshot: Boolean(evidence?.invalidateFullSnapshot || eventEvidence.invalidateFullSnapshot)
+			};
+		}
+		#canReplayRecentGenerationBuilder(message, event) {
+			const current = im_v2_lib_copilotSimpleStatus.prepareRecentGenerationState(message.componentParams?.aiAssistantRecentState);
+			const incoming = im_v2_lib_copilotSimpleStatus.prepareRecentGenerationState(event.message?.componentParams?.aiAssistantRecentState);
+			return !current || Boolean(incoming && current.revision === incoming.revision && current.phase === incoming.phase);
+		}
+		#replayRecentGenerationBlock(builder, event) {
+			if (event.operation === 'set') {
+				return main_core.Runtime.clone(event.snapshot);
+			}
+			const blocks = builder.blocks;
+			if (event.operation === 'append') {
+				const index = blocks.findIndex(block => block.id === event.block.id);
+				if (index >= 0) {
+					blocks.splice(index, 1, main_core.Runtime.clone(event.block));
+				} else {
+					blocks.push(main_core.Runtime.clone(event.block));
+				}
+			} else {
+				const index = blocks.findIndex(block => block.id === event.blockId);
+				if (index >= 0 && event.operation === 'update') {
+					blocks.splice(index, 1, main_core.Runtime.clone(event.block));
+				} else if (index >= 0 && event.operation === 'delete') {
+					blocks.splice(index, 1);
+				}
+			}
+			return builder;
+		}
+		#isRecentGenerationMessage(message) {
+			if (!message) {
+				return false;
+			}
+			const supportedComponent = message.componentId === im_v2_const.MessageComponent.aiAssistantMessage || message.componentId === im_v2_const.MessageComponent.copilotMessage;
+			return Boolean(im_v2_lib_copilotSimpleStatus.prepareRecentGenerationState(message.componentParams?.aiAssistantRecentState)) || supportedComponent && Boolean(message.componentParams?.copilotProcess || message.componentParams?.copilotStopped || message[im_v2_const.CopilotSimpleReasoningPlanField]);
 		}
 		#formatFields(rawFields) {
 			const messageParams = main_core.Type.isPlainObject(rawFields.params) ? rawFields.params : {};
@@ -4653,7 +5087,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	class BotsModel extends ui_vue3_vuex.BuilderModel {
 		getState() {
 			return {
-				collection: {}
+				collection: {},
+				loadedCodeIds: new Set()
 			};
 		}
 		getElementState() {
@@ -4669,6 +5104,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 		getGetters() {
 			return {
+				/** @function users/bots/hasLoadedCode */
+				hasLoadedCode: state => userId => {
+					return state.loadedCodeIds.has(String(userId));
+				},
 				/** @function users/bots/getByUserId */
 				getByUserId: state => userId => {
 					return state.collection[userId];
@@ -4719,12 +5158,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					if (!botData) {
 						return;
 					}
+					const fields = this.formatFields(botData);
 					store.commit('set', {
 						userId,
 						botData: {
 							...this.getElementState(),
-							...this.formatFields(botData)
-						}
+							...fields
+						},
+						hasLoadedCode: main_core.Type.isString(fields.code)
 					});
 				}
 			};
@@ -4734,10 +5175,16 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				set: (state, payload) => {
 					const {
 						userId,
-						botData
+						botData,
+						hasLoadedCode
 					} = payload;
 					// eslint-disable-next-line no-param-reassign
 					state.collection[userId] = botData;
+					if (hasLoadedCode) {
+						state.loadedCodeIds.add(String(userId));
+					} else {
+						state.loadedCodeIds.delete(String(userId));
+					}
 				}
 			};
 		}
@@ -4773,6 +5220,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		getState() {
 			return {
 				collection: {},
+				loadedTypeIds: new Set(),
 				absentList: [],
 				absentCheckInterval: null,
 				isCurrentUserAdmin: false
@@ -4824,6 +5272,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		// eslint-disable-next-line max-lines-per-function
 		getGetters() {
 			return {
+				/** @function users/hasLoadedType */
+				hasLoadedType: state => userId => {
+					return state.loadedTypeIds.has(String(userId));
+				},
 				/** @function users/get */
 				get: state => (userId, getTemporary = false) => {
 					const user = state.collection[userId];
@@ -4928,17 +5380,19 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					if (!Array.isArray(payload) && main_core.Type.isPlainObject(payload)) {
 						payload = [payload];
 					}
-					payload.map(user => {
-						return this.formatFields(user);
-					}).forEach(user => {
+					payload.forEach(rawUser => {
+						const prepared = this.#prepareUser(rawUser);
+						const user = prepared.fields;
 						const existingUser = store.state.collection[user.id];
 						if (existingUser) {
 							store.commit('update', {
+								...prepared,
 								id: user.id,
 								fields: user
 							});
 						} else {
 							store.commit('add', {
+								...prepared,
 								id: user.id,
 								fields: {
 									...this.getElementState(),
@@ -4954,12 +5408,17 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					if (!Array.isArray(payload) && main_core.Type.isPlainObject(payload)) {
 						payload = [payload];
 					}
-					payload.map(user => {
-						return this.formatFields(user);
-					}).forEach(user => {
+					payload.forEach(rawUser => {
+						const id = im_v2_model.formatFieldsWithConfig(rawUser, userFieldsConfig).id;
+						if (store.state.collection[id]) {
+							return;
+						}
+						const prepared = this.#prepareUser(rawUser);
+						const user = prepared.fields;
 						const existingUser = store.state.collection[user.id];
 						if (!existingUser) {
 							store.commit('add', {
+								...prepared,
 								id: user.id,
 								fields: {
 									...this.getElementState(),
@@ -4982,13 +5441,15 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 						id: payload.id
 					};
 					store.commit('update', {
-						id: payload.id,
-						fields: this.formatFields(fields)
+						...this.#prepareUser(fields),
+						id: payload.id
 					});
 				},
 				/** @function users/delete */
 				delete: (store, payload) => {
-					store.commit('delete', payload.id);
+					store.commit('delete', {
+						id: payload.id
+					});
 				},
 				/** @function users/setStatus */
 				setStatus: (store, payload) => {
@@ -5006,11 +5467,13 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		getMutations() {
 			return {
 				add: (state, payload) => {
+					this.#applyAuthorEvidence(state, payload);
 					// eslint-disable-next-line no-param-reassign
 					state.collection[payload.id] = payload.fields;
 					im_v2_lib_userStatus.UserStatusManager.getInstance().onUserUpdate(payload.fields);
 				},
 				update: (state, payload) => {
+					this.#applyAuthorEvidence(state, payload);
 					// eslint-disable-next-line no-param-reassign
 					state.collection[payload.id] = {
 						...state.collection[payload.id],
@@ -5019,6 +5482,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					im_v2_lib_userStatus.UserStatusManager.getInstance().onUserUpdate(payload.fields);
 				},
 				delete: (state, payload) => {
+					state.loadedTypeIds.delete(String(payload.id));
+					state.bots.loadedCodeIds.delete(String(payload.id));
+					const {
+						collection
+					} = state.bots;
+					delete collection[payload.id];
 					// eslint-disable-next-line no-param-reassign
 					delete state.collection[payload.id];
 				},
@@ -5027,6 +5496,35 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					state.isCurrentUserAdmin = isAdmin;
 				}
 			};
+		}
+		#prepareUser(rawFields) {
+			const fields = this.formatFields(rawFields);
+			const typeProvided = !main_core.Type.isUndefined(rawFields.type) || !main_core.Type.isUndefined(rawFields.TYPE);
+			return {
+				fields,
+				typeProvided,
+				hasLoadedType: Object.values(im_v2_const.UserType).includes(fields.type),
+				hasBotData: fields.type === im_v2_const.UserType.bot && Boolean(rawFields.botData || rawFields.bot_data)
+			};
+		}
+		#applyAuthorEvidence(state, payload) {
+			if (!payload.typeProvided) {
+				return;
+			}
+			const key = String(payload.id);
+			if (payload.hasLoadedType) {
+				state.loadedTypeIds.add(key);
+			} else {
+				state.loadedTypeIds.delete(key);
+			}
+			const changedType = state.collection[payload.id]?.type !== payload.fields.type;
+			if (!payload.hasLoadedType || payload.fields.type !== im_v2_const.UserType.bot || changedType && !payload.hasBotData) {
+				state.bots.loadedCodeIds.delete(key);
+				const {
+					collection
+				} = state.bots;
+				delete collection[payload.id];
+			}
 		}
 		formatFields(fields) {
 			const preparedFields = im_v2_model.formatFieldsWithConfig(fields, userFieldsConfig);
@@ -5625,13 +6123,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	const isValidFolderType = type => Boolean(im_v2_const.FolderType[type]);
 	const isValidFolderCode = code => folderCodes.includes(code);
 	const isValidRecentType = type => Object.values(im_v2_const.RecentType).includes(type);
+
+	// The `sort` the server sends is left out on purpose: the place of a folder is its place in the list
+	// of the model, and a number taken from an event about one folder would move it along the rail.
 	const folderFieldsConfig = [{
 		fieldName: 'id',
 		targetFieldName: 'id',
-		checkFunction: main_core.Type.isNumber
-	}, {
-		fieldName: 'sort',
-		targetFieldName: 'sort',
 		checkFunction: main_core.Type.isNumber
 	}, {
 		fieldName: 'type',
@@ -5707,7 +6204,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	class FoldersModel extends ui_vue3_vuex.BuilderModel {
 		getState() {
 			return {
-				collection: {}
+				collection: {},
+				sortedIds: []
 			};
 		}
 		getGetters() {
@@ -5716,22 +6214,16 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				// something in particular - the getters below answer those questions.
 				/** @function recent/folders/getList */
 				getList: state => {
-					return Object.values(state.collection).sort((a, b) => a.sort - b.sort || a.id - b.id);
+					return state.sortedIds.filter(folderId => state.collection[folderId]).map(folderId => state.collection[folderId]);
 				},
-				// Two things keep a folder away from the rail, the folder list and the initial layout, and the
-				// rule adding them up lives here alone. Service member folders of the composite "all" folder
-				// stay in the collection for the composition resolver, and the server marks them hiddenBySystem;
-				// a folder of their own the person hides themselves, and that decision comes back as hiddenByUser.
-				// A folder carrying neither field (a snapshot of an older server) stays visible.
+				// The collection deliberately holds folders that must never reach the rail, and what keeps one
+				// away is answered by `FolderManager.isFolderVisible` - the single home of that rule.
 				/** @function recent/folders/getVisibleList */
 				getVisibleList: (state, getters) => {
-					return getters.getList.filter(folder => {
-						return !folder.hiddenBySystem && !folder.hiddenByUser;
-					});
+					return getters.getList.filter(folder => im_v2_lib_folder.FolderManager.isFolderVisible(folder));
 				},
-				// The other side of the same rule: the folders the person hid themselves, in the order of the
-				// server, as the hidden section of the folder list screen shows them. A service section belongs
-				// to neither list - it was never theirs to hide and never theirs to bring back.
+				// Whose decision it was, not whether the folder is visible: the hidden section offers to bring
+				// a folder back, and only the one the person took away can come back.
 				/** @function recent/folders/getHiddenList */
 				getHiddenList: (state, getters) => {
 					return getters.getList.filter(folder => {
@@ -5862,7 +6354,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				/** @function recent/folders/delete */
 				delete: (store, payload) => {
 					const existingItem = store.state.collection[payload.id];
-					if (!existingItem) {
+					if (!existingItem && !store.state.sortedIds.includes(payload.id)) {
 						return;
 					}
 					store.commit('delete', payload);
@@ -5872,8 +6364,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					if (!main_core.Type.isArray(payload)) {
 						return;
 					}
-					const orderedIds = payload.filter(folderId => store.state.collection[folderId]);
-					store.commit('sort', orderedIds);
+					store.commit('sort', payload);
 				},
 				/** @function recent/folders/addChats */
 				addChats: (store, payload) => {
@@ -5891,13 +6382,24 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			return {
 				set: (state, payload) => {
 					payload.forEach(folder => {
+						// the registry comes in the order of the server, and a folder known already keeps its place
+						if (!state.sortedIds.includes(folder.id)) {
+							state.sortedIds.push(folder.id);
+						}
 						state.collection[folder.id] = folder;
 					});
 				},
 				replace: (state, payload) => {
 					state.collection = Object.fromEntries(payload.map(folder => [folder.id, folder]));
+					state.sortedIds = payload.map(folder => folder.id);
 				},
 				add: (state, payload) => {
+					// The server puts a new folder after every other folder of the person (FolderService::create),
+					// and the echo of a folder created here is the same folder, not a second place for it. A folder
+					// whose place came with an order of the server before the folder itself takes that place.
+					if (!state.sortedIds.includes(payload.id)) {
+						state.sortedIds.splice(this.#getNewFolderSlot(state.sortedIds, payload.id), 0, payload.id);
+					}
 					state.collection[payload.id] = payload;
 				},
 				update: (state, payload) => {
@@ -5908,10 +6410,24 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				},
 				delete: (state, payload) => {
 					delete state.collection[payload.id];
+					state.sortedIds = state.sortedIds.filter(folderId => folderId !== payload.id);
 				},
-				sort: (state, payload) => {
-					payload.forEach((folderId, index) => {
-						state.collection[folderId].sort = index;
+				// The folders of the new order change places among the slots they take in the current one: the
+				// first of them goes to the first of those slots, the second to the second, and every other folder
+				// stays where it is. A gesture of the rail hands the visible folders alone, and on the save the
+				// server leaves a hidden one where it is as well (FolderSortService::getSortableFolderIds); an
+				// order of the server hands every folder over and is taken as a whole. It may name a folder whose news
+				// has not come yet: the id keeps the place of that folder until it comes.
+				sort: (state, newOrder) => {
+					const hasUnknownFolder = newOrder.some(folderId => !state.sortedIds.includes(folderId));
+					if (hasUnknownFolder) {
+						const restIds = state.sortedIds.filter(folderId => !newOrder.includes(folderId));
+						state.sortedIds = [...newOrder, ...restIds];
+						return;
+					}
+					const currentSlots = this.#getSlots(state.sortedIds, newOrder);
+					currentSlots.forEach((slot, index) => {
+						state.sortedIds[slot] = newOrder[index];
 					});
 				},
 				addChats: (state, payload) => {
@@ -5942,6 +6458,21 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 
 			// a folder without a level of its own holds the section at every level
 			return !main_core.Type.isNumber(folderParentChatId) || folderParentChatId === chatLevel;
+		}
+
+		// The slots the folders take in the order, from the first one down.
+		#getSlots(order, folderIds) {
+			return folderIds.map(folderId => order.indexOf(folderId)).sort((first, second) => first - second);
+		}
+
+		// Ids grow with every new folder, so a folder with a greater id at the end of the order was created later:
+		// its news came first, and the server keeps it after the folder that comes now.
+		#getNewFolderSlot(order, folderId) {
+			let slot = order.length;
+			while (slot > 0 && order[slot - 1] > folderId) {
+				slot--;
+			}
+			return slot;
 		}
 		#formatFields(fields) {
 			return im_v2_model.formatFieldsWithConfig(fields, folderFieldsConfig);
@@ -6193,6 +6724,49 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		/* eslint-disable-next-line max-lines-per-function */
 		getActions() {
 			return {
+				/** @function recent/recordGenerationPointerEvent */
+				recordGenerationPointerEvent: (store, payload) => {
+					const fields = this.#getGenerationPointerFields(payload.fields);
+					if (Object.keys(fields).length > 0) {
+						void this.store.dispatch('messages/recordRecentGenerationPointerEvent', {
+							dialogId: String(payload.dialogId),
+							fields
+						});
+					}
+				},
+				/** @function recent/mergeGenerationLoadSnapshot */
+				mergeGenerationLoadSnapshot: (store, payload) => {
+					const {
+						items,
+						loadToken
+					} = payload;
+					const events = this.store.getters['messages/getRecentGenerationPointerEvents'](loadToken);
+					return items.map(item => {
+						const dialogId = String(item.dialogId ?? item.id);
+						const hasGenerationEvent = events.some(event => event.dialogId === dialogId && this.#hasGenerationPointerState(event.fields));
+						if (!this.#isGenerationPointerCandidate(item, dialogId) && !hasGenerationEvent) {
+							return item;
+						}
+						const merged = {
+							...item
+						};
+						if (main_core.Type.isUndefined(loadToken) || loadToken === null) {
+							const known = this.#getGenerationPointerFields(store.state.collection[dialogId]);
+							Object.keys(this.#getGenerationPointerFields(item)).forEach(field => {
+								if (Object.hasOwn(known, field)) {
+									merged[field] = known[field];
+								}
+							});
+						} else {
+							events.forEach(event => {
+								if (event.dialogId === dialogId) {
+									Object.assign(merged, event.fields);
+								}
+							});
+						}
+						return merged;
+					});
+				},
 				/** @function recent/setCollection */
 				setCollection: async (store, payload) => {
 					const {
@@ -6615,6 +7189,36 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		#isRootChat(dialogId) {
 			const chat = this.store.getters['chats/get'](dialogId);
 			return chat?.parentChatId === im_v2_const.ParentChatScope.topLevel;
+		}
+		#getGenerationPointerFields(raw) {
+			const fields = {};
+			if (main_core.Type.isPlainObject(raw)) {
+				['messageId', 'ownMessageId'].forEach(field => {
+					if (Object.hasOwn(raw, field) && !main_core.Type.isUndefined(raw[field])) {
+						fields[field] = raw[field];
+					}
+				});
+			}
+			return fields;
+		}
+		#isGenerationPointerCandidate(item, dialogId) {
+			return ['messageId', 'ownMessageId'].some(field => {
+				const id = item[field];
+				if (!id || id === '0') {
+					return false;
+				}
+				const message = this.store.getters['messages/getById'](id);
+				if (!message) {
+					return this.store.getters['chats/get'](dialogId)?.type === im_v2_const.ChatType.copilot;
+				}
+				return message.componentId === im_v2_const.MessageComponent.aiAssistantMessage || message.componentId === im_v2_const.MessageComponent.copilotMessage || Boolean(im_v2_lib_copilotSimpleStatus.prepareRecentGenerationState(message.componentParams?.aiAssistantRecentState)) || Boolean(message.componentParams?.copilotProcess || message.componentParams?.copilotStopped || message[im_v2_const.CopilotSimpleReasoningPlanField]);
+			});
+		}
+		#hasGenerationPointerState(item) {
+			return ['messageId', 'ownMessageId'].some(field => {
+				const message = this.store.getters['messages/getById'](item[field]);
+				return Boolean(im_v2_lib_copilotSimpleStatus.prepareRecentGenerationState(message?.componentParams?.aiAssistantRecentState) || message?.componentParams?.copilotProcess || message?.componentParams?.copilotStopped || message?.[im_v2_const.CopilotSimpleReasoningPlanField]);
+			});
 		}
 		#getMessage(messageId) {
 			return im_v2_application_core.Core.getStore().getters['messages/getById'](messageId);
@@ -10959,6 +11563,16 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		checkFunction: main_core.Type.isString
 	}];
 
+	const isAvailable = mcpAuth => mcpAuth?.available !== false;
+
+	// the server still sends the single-selection field through the transition period, and null there
+	// is the server saying the selection is cleared
+	const toAuthList = target => {
+		if (main_core.Type.isArray(target)) {
+			return target;
+		}
+		return target ? [target] : [];
+	};
 	const chatFieldsConfig = [{
 		fieldName: 'dialogId',
 		targetFieldName: 'dialogId',
@@ -10976,26 +11590,36 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		targetFieldName: 'titleIsCustom',
 		checkFunction: main_core.Type.isBoolean
 	}, {
-		fieldName: 'mcpAuth',
-		targetFieldName: 'mcpAuth',
-		// null is the server saying the selection is cleared, so it has to reach the store too
-		checkFunction: [main_core.Type.isPlainObject, main_core.Type.isNull],
+		fieldName: 'titleIsDefault',
+		targetFieldName: 'titleIsDefault',
+		checkFunction: main_core.Type.isBoolean
+	}, {
+		fieldName: ['mcpAuths', 'mcpAuth'],
+		targetFieldName: 'mcpAuths',
+		checkFunction: [main_core.Type.isArray, main_core.Type.isPlainObject, main_core.Type.isNull],
 		formatFunction: target => {
-			if (!target) {
-				return null;
-			}
-			return {
-				id: target.id,
-				name: target.name,
-				icon: target.icon ?? null
-			};
+			// an unavailable connection stays in the set: otherwise it disappears silently and
+			// there is nothing left to remove it with
+			return toAuthList(target).map(mcpAuth => {
+				return {
+					id: mcpAuth.id,
+					name: mcpAuth.name,
+					icon: mcpAuth.icon ?? null,
+					available: isAvailable(mcpAuth)
+				};
+			});
 		}
 	}, {
-		fieldName: 'mcpAuth',
+		fieldName: ['mcpAuths', 'mcpAuth'],
 		targetFieldName: 'mcpSelectionStatus',
-		checkFunction: [main_core.Type.isPlainObject, main_core.Type.isNull],
+		checkFunction: [main_core.Type.isArray, main_core.Type.isPlainObject, main_core.Type.isNull],
 		formatFunction: target => {
-			return target?.available === false ? im_v2_const.CopilotMcpSelectionStatus.unavailable : im_v2_const.CopilotMcpSelectionStatus.ready;
+			const authList = toAuthList(target);
+			const availableCount = authList.filter(mcpAuth => isAvailable(mcpAuth)).length;
+			if (availableCount === authList.length) {
+				return im_v2_const.CopilotMcpSelectionStatus.ready;
+			}
+			return availableCount > 0 ? im_v2_const.CopilotMcpSelectionStatus.partial : im_v2_const.CopilotMcpSelectionStatus.unavailable;
 		}
 	}];
 
@@ -11004,6 +11628,17 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	// tells two commands for the same answer apart, so a late response cannot free a later attempt.
 
 	const AI_MODEL_DEFAULT_NAME = 'none';
+	const EMPTY_MCP_AUTHS = Object.freeze([]);
+	const withoutDuplicateIds = mcpAuths => {
+		const takenIds = new Set();
+		return mcpAuths.filter(mcpAuth => {
+			if (takenIds.has(mcpAuth.id)) {
+				return false;
+			}
+			takenIds.add(mcpAuth.id);
+			return true;
+		});
+	};
 
 	/* eslint-disable no-param-reassign */
 	class ChatsModel extends ui_vue3_vuex.BuilderModel {
@@ -11019,12 +11654,13 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				role: '',
 				aiModel: '',
 				titleIsCustom: false,
+				titleIsDefault: false,
 				reasoningEnabled: false,
 				researchEnabled: false,
 				forceSearchEnabled: false,
 				agentModeEnabled: false,
-				mcpAuth: null,
-				mcpAuthConfirmed: false,
+				mcpAuths: [],
+				mcpAuthsConfirmed: false,
 				mcpSelectionStatus: im_v2_const.CopilotMcpSelectionStatus.ready,
 				mcpSelectionLoaded: false,
 				generationState: null,
@@ -11061,11 +11697,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				},
 				/** @function copilot/chats/titleIsCustom */
 				titleIsCustom: state => dialogId => {
+					return state.collection[dialogId]?.titleIsCustom ?? false;
+				},
+				/** @function copilot/chats/canApplyDefaultTitle */
+				canApplyDefaultTitle: state => dialogId => {
 					const chat = state.collection[dialogId];
-					if (!chat) {
-						return false;
-					}
-					return state.collection[dialogId].titleIsCustom;
+					return !chat?.titleIsCustom || chat.titleIsDefault === true;
 				},
 				/** @function copilot/chats/isResearchEnabled */
 				isReasoningEnabled: state => dialogId => {
@@ -11102,17 +11739,13 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				getRegenerateLock: state => dialogId => {
 					return state.collection[dialogId]?.regenerateLock ?? null;
 				},
-				/** @function copilot/chats/getMcpAuth */
-				getMcpAuth: state => dialogId => {
-					const chat = state.collection[dialogId];
-					if (!chat) {
-						return null;
-					}
-					return chat.mcpAuth;
+				/** @function copilot/chats/getMcpAuths */
+				getMcpAuths: state => dialogId => {
+					return state.collection[dialogId]?.mcpAuths ?? EMPTY_MCP_AUTHS;
 				},
-				/** @function copilot/chats/isMcpAuthConfirmed */
-				isMcpAuthConfirmed: state => dialogId => {
-					return state.collection[dialogId]?.mcpAuthConfirmed === true;
+				/** @function copilot/chats/areMcpAuthsConfirmed */
+				areMcpAuthsConfirmed: state => dialogId => {
+					return state.collection[dialogId]?.mcpAuthsConfirmed === true;
 				},
 				/** @function copilot/chats/getMcpSelectionStatus */
 				getMcpSelectionStatus: state => dialogId => {
@@ -11186,12 +11819,31 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					}
 					store.commit('setTitleIsCustom', payload);
 				},
-				/** @function copilot/chats/toggleResearch */
+				/** @function copilot/chats/setTitleIsDefault */
+				setTitleIsDefault: (store, payload) => {
+					if (!payload || !main_core.Type.isStringFilled(payload.dialogId)) {
+						return;
+					}
+					this.#addChatIfMissing(store, payload.dialogId);
+					store.commit('update', {
+						dialogId: payload.dialogId,
+						...(main_core.Type.isString(payload.confirmedTitle) ? {
+							confirmedTitle: payload.confirmedTitle,
+							titleIsAutomatic: payload.titleIsAutomatic === true
+						} : {}),
+						fields: {
+							titleIsDefault: payload.titleIsDefault,
+							titleIsCustom: payload.titleIsCustom ?? (payload.titleIsDefault ? store.state.collection[payload.dialogId].titleIsCustom : true)
+						}
+					});
+				},
+				/** @function copilot/chats/toggleReasoning */
 				toggleReasoning: (store, dialogId) => {
 					if (store.state.collection[dialogId]) {
 						store.commit('toggleReasoning', dialogId);
 					}
 				},
+				/** @function copilot/chats/toggleResearch */
 				toggleResearch: (store, dialogId) => {
 					if (!store.state.collection[dialogId]) {
 						return;
@@ -11311,24 +11963,30 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 						regenerateLock: null
 					});
 				},
-				/** @function copilot/chats/setMcpAuth */
-				setMcpAuth: (store, payload) => {
+				/** @function copilot/chats/setMcpAuths */
+				setMcpAuths: (store, payload) => {
 					const {
-						dialogId
+						dialogId,
+						mcpAuths,
+						confirmed
 					} = payload ?? {};
 					if (!main_core.Type.isStringFilled(dialogId)) {
 						return;
 					}
 					this.#addChatIfMissing(store, dialogId);
-					store.commit('setMcpAuth', payload);
+					store.commit('setMcpAuths', {
+						dialogId,
+						mcpAuths: withoutDuplicateIds(mcpAuths ?? []),
+						confirmed
+					});
 				},
-				/** @function copilot/chats/clearMcpAuth */
-				clearMcpAuth: (store, dialogId) => {
+				/** @function copilot/chats/clearMcpAuths */
+				clearMcpAuths: (store, dialogId) => {
 					if (!main_core.Type.isStringFilled(dialogId)) {
 						return;
 					}
 					this.#addChatIfMissing(store, dialogId);
-					store.commit('clearMcpAuth', dialogId);
+					store.commit('clearMcpAuths', dialogId);
 				},
 				/** @function copilot/chats/setMcpSelectionStatus */
 				setMcpSelectionStatus: (store, payload) => {
@@ -11363,8 +12021,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 						researchEnabled: source.researchEnabled,
 						forceSearchEnabled: source.forceSearchEnabled,
 						agentModeEnabled: source.agentModeEnabled,
-						mcpAuth: source.mcpAuth,
-						mcpAuthConfirmed: source.mcpAuthConfirmed,
+						mcpAuths: source.mcpAuths,
+						mcpAuthsConfirmed: source.mcpAuthsConfirmed,
 						// the migrated selection is all there is to restore for the created chat
 						mcpSelectionLoaded: true
 					};
@@ -11440,7 +12098,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 						dialogId,
 						fields
 					} = payload;
-					state.collection[dialogId] = fields;
+					state.collection[dialogId] = this.#withTitleState(state.collection[dialogId], fields);
 				},
 				update: (state, payload) => {
 					const {
@@ -11449,7 +12107,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					} = payload;
 					state.collection[dialogId] = {
 						...state.collection[dialogId],
-						...fields
+						...this.#withTitleState(state.collection[dialogId], fields)
 					};
 				},
 				updateModel: (state, payload) => {
@@ -11460,7 +12118,13 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					state.collection[dialogId].aiModel = aiModel;
 				},
 				setTitleIsCustom: (state, payload) => {
-					state.collection[payload.dialogId].titleIsCustom = payload.titleIsCustom;
+					const chat = state.collection[payload.dialogId];
+					Object.assign(chat, this.#withTitleState(chat, {
+						titleIsCustom: payload.titleIsCustom,
+						...(payload.titleIsCustom ? {
+							titleIsDefault: false
+						} : {})
+					}));
 				},
 				toggleReasoning: (state, dialogId) => {
 					state.collection[dialogId].reasoningEnabled = !state.collection[dialogId].reasoningEnabled;
@@ -11480,13 +12144,13 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				setRegenerateLock: (state, payload) => {
 					state.collection[payload.dialogId].regenerateLock = payload.regenerateLock;
 				},
-				setMcpAuth: (state, payload) => {
-					state.collection[payload.dialogId].mcpAuth = payload.mcpAuth;
-					state.collection[payload.dialogId].mcpAuthConfirmed = payload.confirmed === true;
+				setMcpAuths: (state, payload) => {
+					state.collection[payload.dialogId].mcpAuths = payload.mcpAuths;
+					state.collection[payload.dialogId].mcpAuthsConfirmed = payload.confirmed === true;
 				},
-				clearMcpAuth: (state, dialogId) => {
-					state.collection[dialogId].mcpAuth = null;
-					state.collection[dialogId].mcpAuthConfirmed = false;
+				clearMcpAuths: (state, dialogId) => {
+					state.collection[dialogId].mcpAuths = [];
+					state.collection[dialogId].mcpAuthsConfirmed = false;
 				},
 				setMcpSelectionStatus: (state, payload) => {
 					state.collection[payload.dialogId].mcpSelectionStatus = payload.status;
@@ -11506,6 +12170,16 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		formatFields(fields) {
 			return formatFieldsWithConfig(fields, chatFieldsConfig);
 		}
+		#withTitleState(current, fields) {
+			if (current?.titleIsCustom && !current.titleIsDefault) {
+				return {
+					...fields,
+					titleIsCustom: true,
+					titleIsDefault: false
+				};
+			}
+			return fields;
+		}
 
 		// a selection dropped for a chat whose data has not arrived would stay restoring forever
 		#addChatIfMissing(store, dialogId) {
@@ -11521,9 +12195,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			});
 		}
 
-		// a payload without the mcpAuth field says nothing about the selection saved on the server
+		// a payload without the mcpAuths field says nothing about the selection saved on the server
 		#withServerSelectionState(chat) {
-			if (main_core.Type.isUndefined(chat.mcpAuth)) {
+			if (main_core.Type.isUndefined(chat.mcpAuths)) {
 				return {
 					...chat
 				};
@@ -11531,7 +12205,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			return {
 				...chat,
 				mcpSelectionLoaded: true,
-				mcpAuthConfirmed: Boolean(chat.mcpAuth) && chat.mcpSelectionStatus === im_v2_const.CopilotMcpSelectionStatus.ready
+				mcpAuthsConfirmed: chat.mcpAuths.length > 0 && chat.mcpSelectionStatus === im_v2_const.CopilotMcpSelectionStatus.ready
 			};
 		}
 	}
@@ -11880,7 +12554,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				aiProvider: '',
 				availableAIModels: {},
 				name: '',
-				agentName: '',
+				legacyAgentName: '',
+				displayAgentName: '',
+				agentModelName: '',
 				widgetDialogId: '',
 				sentChatDialogId: '',
 				activatedChatDialogId: '',
@@ -11921,7 +12597,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				},
 				/** @function copilot/getAgentName */
 				getAgentName: state => {
-					return state.agentName;
+					return state.displayAgentName || state.legacyAgentName;
+				},
+				/** @function copilot/getAgentModelName */
+				getAgentModelName: state => {
+					// A config cached before modelName existed still shows a name.
+					return state.agentModelName || state.legacyAgentName;
 				},
 				/** @function copilot/isChatOpenedInWidget */
 				isChatOpenedInWidget: state => dialogId => {
@@ -11976,12 +12657,27 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					}
 					store.commit('setName', payload);
 				},
+				// The server and older clients still use the agentName key for the legacy full name.
 				/** @function copilot/setAgentName */
 				setAgentName: (store, payload) => {
 					if (!main_core.Type.isStringFilled(payload)) {
 						return;
 					}
-					store.commit('setAgentName', payload);
+					store.commit('setLegacyAgentName', payload);
+				},
+				/** @function copilot/setDisplayAgentName */
+				setDisplayAgentName: (store, payload) => {
+					if (!main_core.Type.isStringFilled(payload)) {
+						return;
+					}
+					store.commit('setDisplayAgentName', payload);
+				},
+				/** @function copilot/setAgentModelName */
+				setAgentModelName: (store, payload) => {
+					if (!main_core.Type.isStringFilled(payload)) {
+						return;
+					}
+					store.commit('setAgentModelName', payload);
 				},
 				/** @function copilot/setWidgetDialogId */
 				setWidgetDialogId: (store, payload) => {
@@ -12029,8 +12725,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				setName: (state, payload) => {
 					state.name = payload;
 				},
-				setAgentName: (state, payload) => {
-					state.agentName = payload;
+				setLegacyAgentName: (state, payload) => {
+					state.legacyAgentName = payload;
+				},
+				setDisplayAgentName: (state, payload) => {
+					state.displayAgentName = payload;
+				},
+				setAgentModelName: (state, payload) => {
+					state.agentModelName = payload;
 				},
 				setWidgetDialogId: (state, payload) => {
 					state.widgetDialogId = payload;
@@ -12324,6 +13026,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	}, {
 		fieldName: 'uri',
 		targetFieldName: 'uri',
+		checkFunction: main_core.Type.isString
+	}, {
+		fieldName: 'previewUri',
+		targetFieldName: 'previewUri',
 		checkFunction: main_core.Type.isString
 	}, {
 		fieldName: 'type',
@@ -12673,6 +13379,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					const keys = payload.map(item => this.#getPackKey(item));
 					store.commit('addSortOrder', keys);
 				},
+				/** @function stickers/packs/prependSortOrder */
+				prependSortOrder: (store, payload) => {
+					const keys = payload.map(item => this.#getPackKey(item));
+					store.commit('prependSortOrder', keys);
+				},
 				/** @function stickers/packs/delete */
 				delete: (store, payload) => {
 					const packKey = this.#getPackKey(payload);
@@ -12695,10 +13406,13 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					state.collection.delete(payload.key);
 					state.sortedKeys = state.sortedKeys.filter(key => key !== payload.key);
 				},
+				// pages come in the order of the server, so a page goes after what is already placed
 				addSortOrder: (state, keys) => {
-					const existingKeys = new Set(state.sortedKeys);
-					const newKeys = keys.filter(key => !existingKeys.has(key));
-					state.sortedKeys = [...state.sortedKeys, ...newKeys];
+					state.sortedKeys = [...state.sortedKeys, ...this.#unplacedKeys(state, keys)];
+				},
+				// the server keeps the newest pack first, and a pack already placed keeps its place
+				prependSortOrder: (state, keys) => {
+					state.sortedKeys = [...this.#unplacedKeys(state, keys), ...state.sortedKeys];
 				},
 				update: (state, payload) => {
 					const pack = state.collection.get(payload.key);
@@ -12721,7 +13435,16 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}) {
 			return `${id}:${type}`;
 		}
+		#unplacedKeys(state, keys) {
+			const placedKeys = new Set(state.sortedKeys);
+			return keys.filter(key => !placedKeys.has(key));
+		}
 	}
+
+	// the picture a sticker is drawn as where it is not played: an animation shows its frame
+	const getStaticUri = sticker => {
+		return sticker.type === im_v2_const.StickerType.webm ? sticker.previewUri : sticker.uri;
+	};
 
 	/* eslint-disable no-param-reassign */
 	class StickersModel extends ui_vue3_vuex.BuilderModel {
@@ -12747,6 +13470,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				packType: '',
 				type: im_v2_const.StickerType.image,
 				uri: '',
+				previewUri: '',
 				width: 0,
 				height: 0,
 				sort: 0
@@ -12776,19 +13500,21 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 						return sticker.packId === id && sticker.packType === type;
 					}).sort((sticker1, sticker2) => sticker1.sort - sticker2.sort);
 				},
-				/** @function stickers/getPackCover */
-				getPackCover: (state, getters) => ({
+				/**
+				 * The pack is represented wherever it is listed by a picture, so its cover is the
+				 * first sticker of the pack that has one.
+				 *
+				 * @function stickers/getPackCoverSticker
+				 */
+				getPackCoverSticker: (state, getters) => ({
 					id,
 					type
 				}) => {
-					const packsStickers = getters.getByPack({
+					const coverSticker = getters.getByPack({
 						id,
 						type
-					});
-					if (packsStickers.length > 0) {
-						return packsStickers[0].uri;
-					}
-					return '';
+					}).find(sticker => getStaticUri(sticker) !== '');
+					return coverSticker ?? null;
 				}
 			};
 		}
@@ -13236,5 +13962,5 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	exports.prepareDraft = prepareDraft;
 	exports.prepareInvitation = prepareInvitation;
 
-})(this.BX.Messenger.v2.Model = this.BX.Messenger.v2.Model || {}, BX, BX.Messenger.v2.Lib, BX.Event, BX.Vue3.Vuex, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Application, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Model, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib);
+})(this.BX.Messenger.v2.Model = this.BX.Messenger.v2.Model || {}, BX, BX.Messenger.v2.Lib, BX.Event, BX.Vue3.Vuex, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Application, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Model, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib);
 //# sourceMappingURL=registry.bundle.js.map

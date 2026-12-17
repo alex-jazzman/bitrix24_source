@@ -8,7 +8,7 @@ KOSTUL
 /* crm-webform-iframe */
 
 .crm-webform-iframe{
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 }
 .crm-webform-iframe .main-wrapper-left-cell,
 .crm-webform-iframe .main-wrapper-right-cell,
@@ -42,16 +42,16 @@ select::-ms-expand {
 	line-height: 22px;
 	font: 13px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
-	color: #616161;
+	color: var(--ui-color-raw-text-666, #616161);
 }
 
 .crm-webform-default {
-	border: 1px solid #e0eded;
-	background: #fff;
+	border: 1px solid var(--ui-color-raw-border-eee, #e0eded);
+	background: var(--ui-color-raw-bg-fff, #fff);
 }
 
 .crm-webform-alpha {
-	background: rgba(255,255,255,0.75) !important;
+	background: var(--ui-color-raw-bg-fff-ab, rgba(255,255,255,0.75)) !important;
 }
 
 .crm-webform-block {
@@ -68,9 +68,9 @@ select::-ms-expand {
 
 .crm-webform-header-container {
 	padding: 15px 20px;
-	border-bottom: 1px solid #e0eded;
+	border-bottom: 1px solid var(--ui-color-raw-border-eee, #e0eded);
 	border-radius: 2px 2px 0 0;
-	background: #fcfcfc;
+	background: var(--ui-color-raw-bg-fff, #fcfcfc);
 	word-wrap: break-word;
 	overflow-x: hidden;
 }
@@ -81,14 +81,14 @@ select::-ms-expand {
 	font: 22px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-semi-bold, 600);
 	text-transform: none;
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 	text-align: center;
 }
 
 .crm-webform-inner-header-container {
 	padding: 15px 20px;
 	margin: 0 0 10px 0;
-	background: #fcfcfc;
+	background: var(--ui-color-raw-bg-fff, #fcfcfc);
 	border-radius: 2px 2px 0 0;
 }
 
@@ -103,7 +103,7 @@ select::-ms-expand {
 	padding: 0 !important;
 	font: 16px "PT Sans",sans-serif;
 	text-transform: none;
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 }
 
 .crm-webform-body {
@@ -142,7 +142,7 @@ select::-ms-expand {
 .crm-webform-error textarea,
 .crm-webform-error select,
 .crm-webform-error .crm-webform-checkbox-container i {
-	border-color: #f11a48;
+	border-color: var(--ui-color-raw-border-f14, #f11a48);
 	/*border: 1px solid #f11a48;*/
 }
 
@@ -153,7 +153,7 @@ select::-ms-expand {
 .crm-webform-active textarea,
 .crm-webform-active select,
 .crm-webform-active .crm-webform-checkbox-container i {
-	border-color: #5ba0da;
+	border-color: var(--ui-color-raw-border-5ad, #5ba0da);
 	/*border: 1px solid #f11a48;*/
 }
 
@@ -161,7 +161,7 @@ select::-ms-expand {
 .crm-webform-select:hover select,
 .crm-webform-textarea:hover textarea,
 .crm-webform-checkbox-container:hover i {
-	border-color: #5ba0da;
+	border-color: var(--ui-color-raw-border-5ad, #5ba0da);
 }
 
 .crm-webform-hide {
@@ -178,14 +178,14 @@ select::-ms-expand {
 	border-radius: 0;
 	font: normal 100% var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 	text-align: left;
 	white-space: normal;
 }
 
 .crm-webform-label-content {
 	position: relative;
-	background: #f9f9f9;
+	background: var(--ui-color-raw-bg-fff, #f9f9f9);
 }
 
 .crm-webform-field-radio .crm-webform-label-content,
@@ -201,7 +201,7 @@ select::-ms-expand {
 	content: "\f069";
 	position: absolute;
 	margin: 0 0 0 2px;
-	color: #f11a48;
+	color: var(--ui-color-raw-text-f14, #f11a48);
 	font: normal 8px 'FontAwesome';
 }
 
@@ -216,7 +216,7 @@ select::-ms-expand {
 	height: 29px;
 	line-height: 29px;
 	font-size: 15px;
-	color: #ccc;
+	color: var(--ui-color-raw-text-ccc, #ccc);
 	text-align: center;
 }
 
@@ -255,7 +255,7 @@ select::-ms-expand {
 .crm-webform-textarea textarea,
 .crm-webform-checkbox-container i,
 .crm-webform-icon {
-	border-color: #ccc;
+	border-color: var(--ui-color-raw-border-ccc, #ccc);
 	-ms-transition: border-color .3s;
 	-moz-transition: border-color .3s;
 	-webkit-transition: border-color .3s;
@@ -276,11 +276,11 @@ select::-ms-expand {
 	width: 100%;
 	height: 40px;
 	padding: 8px 46px 8px 10px;
-	border: 1px solid #ccc;
+	border: 1px solid var(--ui-color-raw-border-ccc, #ccc);
 	-webkit-border-radius: 2px;
 	-moz-border-radius: 2px;
 	border-radius: 2px;
-	background: #f9f9f9;
+	background: var(--ui-color-raw-bg-fff, #f9f9f9);
 	-moz-appearance: none;
 	-webkit-appearance: none;
 	appearance: normal;
@@ -293,7 +293,7 @@ select::-ms-expand {
 	transition: border-color ease-in-out 0.5s;
 	font-size: 15px;
 	font-weight: normal;
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 }
 
 .crm-webform-input.crm-webform-input-phone-padding {
@@ -343,9 +343,9 @@ textarea.crm-webform-textarea {
 	left: -9999px;
 	padding: 4px 12px 4px;
 	line-height: 16px;
-	background: #f2dedf;
+	background: var(--ui-color-raw-bg-fdd, #f2dedf);
 	font: 11px "PT Sans",sans-serif;
-	color: #f11a48;
+	color: var(--ui-color-raw-text-f14, #f11a48);
 	opacity: 0;
 	-ms-transition: margin .3s,opacity .3s;
 	-moz-transition: margin .3s,opacity .3s;
@@ -358,7 +358,7 @@ textarea.crm-webform-textarea {
 	right: 50px;
 	border-style: solid;
 	border-width: 8px 8px 0 8px;
-	border-color: #f2dfdf transparent transparent transparent;
+	border-color: var(--ui-color-raw-border-fdd, #f2dfdf) transparent transparent transparent;
 }
 
 .crm-webform-form-container .tooltip:after {
@@ -372,7 +372,7 @@ textarea.crm-webform-textarea {
 	right: 14px;
 	width: 8px;
 	height: 11px;
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 	box-shadow: 0 0 0 12px #fff;
 	pointer-events: none;
 }
@@ -384,8 +384,8 @@ textarea.crm-webform-textarea {
 	display: block;
 	width: 13px;
 	height: 13px;
-	border: 2px solid #ccc;
-	background: #fff;
+	border: 2px solid var(--ui-color-raw-border-ccc, #ccc);
+	background: var(--ui-color-raw-bg-fff, #fff);
 	outline: none;
 }
 
@@ -401,7 +401,7 @@ textarea.crm-webform-textarea {
 	margin: 0 5px 4px 0;
 	padding: 0 0 0 27px;
 	font: 15px/27px "PT Sans",sans-serif;
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 	cursor: pointer;
 }
 
@@ -415,12 +415,12 @@ textarea.crm-webform-textarea {
 
 .crm-webform-desktop-font-style a,
 .crm-webform-mobile-font-style a {
-	color: #9E9E9E;
+	color: var(--ui-color-raw-text-999, #9E9E9E);
 }
 
 .crm-webform-desktop-font-style a:hover,
 .crm-webform-mobile-font-style a:hover {
-	color: #949494;
+	color: var(--ui-color-raw-text-999, #949494);
 }
 
 .crm-webform-agreement-modifier {
@@ -488,7 +488,7 @@ textarea.crm-webform-textarea {
 }
 
 .crm-webform-input+i:after {
-	color: #3498db;
+	color: var(--ui-color-raw-text-39d, #3498db);
 }
 
 .crm-webform-input-radio+i:after {
@@ -500,7 +500,7 @@ textarea.crm-webform-textarea {
 	-webkit-border-radius: 50%;
 	-moz-border-radius: 50%;
 	border-radius: 50%;
-	background: #3498db;
+	background: var(--ui-color-raw-bg-39d, #3498db);
 }
 
 .crm-webform-input-radio:checked + i:after {
@@ -572,13 +572,13 @@ textarea.crm-webform-textarea {
 	height: 20px;
 	margin: 0 0 0 -10px;
 	padding: 0 4px 0 0;
-	border: 1px solid #fff;
+	border: 1px solid var(--ui-color-raw-border-fff, #fff);
 	-webkit-border-radius: 50%;
 	-moz-border-radius: 50%;
 	border-radius: 50%;
 	font: 11px/8px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
-	color: #fff;
+	color: var(--ui-color-raw-text-fff, #fff);
 	text-align: right;
 }
 
@@ -589,7 +589,7 @@ textarea.crm-webform-textarea {
 	left: 50%;
 	height: 7px;
 	width: 1px;
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 	-webkit-transform-origin: 0 100%;
 	transform-origin: 0 100%;
 	-webkit-animation: clock 1s infinite linear;
@@ -597,13 +597,13 @@ textarea.crm-webform-textarea {
 }
 
 .crm-webform-submit-button-loader-customize {
-	border: 1px solid #fff;
-	color: #fff;
-	background: #fff;
+	border: 1px solid var(--ui-color-raw-border-fff, #fff);
+	color: var(--ui-color-raw-text-fff, #fff);
+	background: var(--ui-color-raw-bg-fff, #fff);
 }
 
 .crm-webform-submit-button.crm-webform-submit-button-cancel {
-	background: #BABABA;
+	background: var(--ui-color-raw-bg-bbb, #BABABA);
 }
 
 /* File upload styles */
@@ -617,9 +617,9 @@ textarea.crm-webform-textarea {
 .crm-webform-file-text-field {
 	display: block;
 	padding: 6px 0 6px 12px;
-	border: 1px solid #ccc;
-	background: #f9f9f9;
-	color: #616161;
+	border: 1px solid var(--ui-color-raw-border-ccc, #ccc);
+	background: var(--ui-color-raw-bg-fff, #f9f9f9);
+	color: var(--ui-color-raw-text-666, #616161);
 	-webkit-border-radius: 2px 0 0 2px;
 	-moz-border-radius: 2px 0 0 2px;
 	border-radius: 2px 0 0 2px;
@@ -634,8 +634,8 @@ textarea.crm-webform-textarea {
 	-webkit-border-radius: 0 2px 2px 0;
 	-moz-border-radius: 0 2px 2px 0;
 	border-radius: 0 2px 2px 0;
-	background: #bbed21;
-	color: #535c69;
+	background: var(--ui-color-raw-bg-be2, #bbed21);
+	color: var(--ui-color-raw-text-556, #535c69);
 	text-align: center;
 	-webkit-box-sizing: border-box;
 	-moz-box-sizing: border-box;
@@ -650,7 +650,7 @@ textarea.crm-webform-textarea {
 }
 
 .crm-webform-fill-hr {
-	border-bottom: 1px solid #aaafb5;
+	border-bottom: 1px solid var(--ui-color-raw-border-aab, #aaafb5);
 	-webkit-border-radius: 2px;
 	-moz-border-radius: 2px;
 	border-radius: 2px;
@@ -681,7 +681,7 @@ textarea.crm-webform-textarea {
 	display: none;
 	width: 100%;
 	min-height: 100%;
-	background-color: rgba(0,0,0,0.5);
+	background-color: var(--ui-color-raw-bg-000-a8, rgba(0,0,0,0.5));
 	overflow: hidden;
 	z-index: 2;
 }
@@ -693,7 +693,7 @@ textarea.crm-webform-textarea {
 	left: 50%;
 	margin: 0 auto;
 	padding: 20px;
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 	text-align: center;
 	-webkit-transform: translate(-50%, -50%);
 	-moz-transform: translate(-50%, -50%);
@@ -715,7 +715,7 @@ textarea.crm-webform-textarea {
 	padding: 0 0 15px 0;
 	font: normal 24px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
-	color: #2798d3;
+	color: var(--ui-color-raw-text-29d, #2798d3);
 }
 
 .crm-webform-popup-warning {
@@ -723,20 +723,20 @@ textarea.crm-webform-textarea {
 	padding: 0 0 15px 0;
 	font: normal 24px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
-	color: #e92444;
+	color: var(--ui-color-raw-text-e24, #e92444);
 }
 
 .crm-webform-popup-text {
 	padding: 0 0 20px 0;
 	font: normal 20px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 }
 
 .crm-webform-popup-button {
 	display: none;
 	padding: 20px 0 0 0;
-	border-top: 1px solid #e3e3e3;
+	border-top: 1px solid var(--ui-color-raw-border-eee, #e3e3e3);
 }
 
 .crm-webform-popup-content-loader,
@@ -754,13 +754,13 @@ textarea.crm-webform-textarea {
 	height: 80px;
 	/*margin: 0 0 0 -10px;*/
 	padding: 28px 10px 0 0;
-	border: 1px solid #535c69;
+	border: 1px solid var(--ui-color-raw-border-556, #535c69);
 	-webkit-border-radius: 50%;
 	-moz-border-radius: 50%;
 	border-radius: 50%;
 	font: 11px/8px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	text-align: right;
 	-webkit-transform: translate(-50%, -50%);
 	-moz-transform: translate(-50%, -50%);
@@ -774,7 +774,7 @@ textarea.crm-webform-textarea {
 	left: 50%;
 	height: 33px;
 	width: 1px;
-	background: #535c69;
+	background: var(--ui-color-raw-bg-556, #535c69);
 	-webkit-transform-origin: 0 100%;
 	transform-origin: 0 100%;
 	-webkit-animation: clock 1s infinite linear;
@@ -782,9 +782,9 @@ textarea.crm-webform-textarea {
 }
 
 .crm-webform-popup-content-loader-customize {
-	border: 1px solid #535c69;
-	background: #535c69;
-	color: #535c69;
+	border: 1px solid var(--ui-color-raw-border-556, #535c69);
+	background: var(--ui-color-raw-bg-556, #535c69);
+	color: var(--ui-color-raw-text-556, #535c69);
 }
 
 .crm-webform-popup-licence {
@@ -795,8 +795,8 @@ textarea.crm-webform-textarea {
 	padding: 5px 10px;
 	width: 100%;
 	height: 130px;
-	border: 1px solid #999;
-	background: #fff;
+	border: 1px solid var(--ui-color-raw-border-999, #999);
+	background: var(--ui-color-raw-bg-fff, #fff);
 	outline: none;
 	-moz-appearance: none;
 }
@@ -820,7 +820,7 @@ textarea.crm-webform-textarea {
 	-webkit-border-radius: 3px;
 	-moz-border-radius: 3px;
 	border-radius: 3px;
-	background: #ebf2f5;
+	background: var(--ui-color-raw-bg-eff, #ebf2f5);
 }
 
 .crm-webform-cart-inner {
@@ -828,7 +828,7 @@ textarea.crm-webform-textarea {
 	-webkit-border-radius: 3px;
 	-moz-border-radius: 3px;
 	border-radius: 3px;
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 }
 
 .crm-webform-cart-inner-box {
@@ -841,7 +841,7 @@ textarea.crm-webform-textarea {
 .crm-webform-cart-goods-total-price-container {
 	position: relative;
 	padding: 15px 0;
-	border-bottom: 1px solid #f2f2f2;
+	border-bottom: 1px solid var(--ui-color-raw-border-fff, #f2f2f2);
 }
 
 .crm-webform-cart-goods-total-price-container {
@@ -857,7 +857,7 @@ textarea.crm-webform-textarea {
 	width: 120px;
 	height: 120px;
 	margin: 0 auto;
-	border: 1px solid #dbdbdb;
+	border: 1px solid var(--ui-color-raw-border-ddd, #dbdbdb);
 	background: url("images/slippers.jpg") center no-repeat;
 	background-size: contain;
 }
@@ -921,7 +921,7 @@ textarea.crm-webform-textarea {
 .crm-webform-mini-cart-goods-container,
 .crm-webform-mini-cart-services-container {
 	padding: 5px 0;
-	border-bottom: 1px solid #f2f2f2;
+	border-bottom: 1px solid var(--ui-color-raw-border-fff, #f2f2f2);
 	display: -webkit-box;
 	display: -ms-flexbox;
 	display: flex;
@@ -972,20 +972,20 @@ a.crm-webform-bottom-link:hover, a.crm-webform-bottom-link:focus {
 	display: inline-block;
 	margin: 0 0 0 -2px;
 	font: var(--ui-font-weight-bold) 11px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #B2B6BD;
+	color: var(--ui-color-raw-text-bbb, #B2B6BD);
 }
 
 .crm-webform-bottom-logo-bx {
 	display: inline-block;
 	margin: 0 -2px 0 0;
 	font: var(--ui-font-weight-bold) 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #2fc7f7;
+	color: var(--ui-color-raw-text-2cf, #2fc7f7);
 }
 
 .crm-webform-bottom-logo-24 {
 	display: inline-block;
 	font: var(--ui-font-weight-bold) 14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #215f98;
+	color: var(--ui-color-raw-text-259, #215f98);
 }
 
 .crm-webform-callback-free {
@@ -1020,7 +1020,7 @@ a.crm-webform-bottom-link:hover, a.crm-webform-bottom-link:focus {
 	height: 100%;
 	opacity: 0;
 	visibility: hidden;
-	background: #fb9b9b;
+	background: var(--ui-color-raw-bg-f99, #fb9b9b);
 	-webkit-transition: all ease 0.4s;
 	-moz-transition: all ease 0.4s;
 	-ms-transition: all ease 0.4s;
@@ -1062,7 +1062,7 @@ a.crm-webform-bottom-link:hover, a.crm-webform-bottom-link:focus {
 	min-height: 400px;
 	font: 30px/38px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	font-weight: var(--ui-font-weight-light, 300);
-	color: #0FA050;
+	color: var(--ui-color-raw-text-0a5, #0FA050);
 	text-align: center;
 	letter-spacing: 0;
 	box-sizing: border-box;

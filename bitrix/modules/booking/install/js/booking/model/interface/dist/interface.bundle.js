@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Booking = this.BX.Booking || {};
-(function (exports, main_core, ui_vue3_vuex, booking_const, booking_lib_timezone, booking_lib_utils) {
+(function (exports, main_core, ui_vue3_vuex, booking_const, booking_lib_grid, booking_lib_timezone, booking_lib_utils) {
 	'use strict';
 
 	function getOverbookingOccupancy(overbookingMap, resources) {
@@ -41,6 +41,59 @@ this.BX.Booking = this.BX.Booking || {};
 
 	/* eslint-disable no-param-reassign */
 
+	const scrollRideDuration = 400;
+	const scrollRideTransition = 'ease-out-quad';
+	// a container stores the value it is given rounded, so only a wider gap means someone else moved the scroll
+	const scrollRideTolerance = 1;
+	let scrollRide = null;
+	function prefersReducedMotion() {
+		if (!main_core.Type.isFunction(window.matchMedia)) {
+			return false;
+		}
+		return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+	}
+	function stopScrollRide() {
+		scrollRide?.stop();
+		scrollRide = null;
+	}
+	function rideScrollTo(store, target) {
+		stopScrollRide();
+		const from = store.getters.scroll;
+		if (from === target || prefersReducedMotion()) {
+			store.commit('setScroll', target);
+			return;
+		}
+		let committed = from;
+		const ride = new main_core.Easing({
+			duration: scrollRideDuration,
+			progress: delta => {
+				// Easing re-arms the frame after stop(), so a ride called off must not touch the one that replaced it
+				if (scrollRide !== ride) {
+					return;
+				}
+
+				// the container clamped the target or the user took over: the store already holds the reachable value
+				if (Math.abs(store.getters.scroll - committed) > scrollRideTolerance) {
+					stopScrollRide();
+					return;
+				}
+				if (delta < 1) {
+					committed = from + (target - from) * delta;
+					store.commit('setScroll', committed);
+				}
+			},
+			complete: () => {
+				if (scrollRide !== ride) {
+					return;
+				}
+				scrollRide = null;
+				store.commit('setScroll', target);
+			}
+		});
+		ride.setTransition(scrollRideTransition);
+		scrollRide = ride;
+		ride.animateProgress();
+	}
 	class Interface extends ui_vue3_vuex.BuilderModel {
 		getName() {
 			return booking_const.Model.Interface;
@@ -72,6 +125,7 @@ this.BX.Booking = this.BX.Booking || {};
 					kind: ''
 				},
 				resizedBookingId: 0,
+				isResourceDragging: false,
 				isLoaded: false,
 				saleChannelsLoaded: false,
 				gridMode,
@@ -158,6 +212,8 @@ this.BX.Booking = this.BX.Booking || {};
 				resizedBookingId: state => state.resizedBookingId,
 				/** @function interface/isDragMode */
 				isDragMode: state => state.draggedDataTransfer.id > 0 || state.resizedBookingId,
+				/** @function interface/isResourceDragging */
+				isResourceDragging: state => state.isResourceDragging,
 				/** @function interface/isLoaded */
 				isLoaded: state => state.isLoaded,
 				/** @function interface/gridMode */
@@ -368,6 +424,10 @@ this.BX.Booking = this.BX.Booking || {};
 				setResizedBookingId: (store, resizedBookingId) => {
 					store.commit('setResizedBookingId', resizedBookingId);
 				},
+				/** @function interface/setIsResourceDragging */
+				setIsResourceDragging: (store, isResourceDragging) => {
+					store.commit('setIsResourceDragging', isResourceDragging);
+				},
 				/** @function interface/setIsLoaded */
 				setIsLoaded: (store, isLoaded) => {
 					store.commit('setIsLoaded', isLoaded);
@@ -383,6 +443,7 @@ this.BX.Booking = this.BX.Booking || {};
 					}
 					store.commit('setGridMode', gridMode);
 					store.commit('setHoveredPlacementSlot', null);
+					store.commit('clearSelectedCells');
 					store.commit('setHoveredPlacementSlotStats', null);
 					store.commit('setZoom', 1);
 					store.commit('setScroll', 0);
@@ -405,6 +466,19 @@ this.BX.Booking = this.BX.Booking || {};
 				/** @function interface/setScroll */
 				setScroll: (store, scroll) => {
 					store.commit('setScroll', scroll);
+				},
+				/** @function interface/scrollToResource */
+				scrollToResource: (store, resourceId) => {
+					const place = store.getters.resourcesIds.indexOf(resourceId);
+					if (place < 0) {
+						return;
+					}
+					const cellSize = store.getters.isWeekMode ? booking_lib_grid.gridTokens.get(booking_lib_grid.GridTokenKey.WeekCellHeight) : booking_lib_grid.gridTokens.get(booking_lib_grid.GridTokenKey.DayCellWidth) * store.getters.zoom;
+					rideScrollTo(store, place * cellSize);
+				},
+				/** @function interface/stopScrollRide */
+				stopScrollRide: () => {
+					stopScrollRide();
 				},
 				/** @function interface/setOffHoursHover */
 				setOffHoursHover: (store, offHoursHover) => {
@@ -506,6 +580,10 @@ this.BX.Booking = this.BX.Booking || {};
 				/** @function interface/deleteResourceId */
 				deleteResourceId: (store, resourceId) => {
 					store.commit('deleteResourceId', resourceId);
+				},
+				/** @function interface/moveResourceId */
+				moveResourceId: (store, payload) => {
+					store.commit('moveResourceId', payload);
 				},
 				/** @function interface/setIntersectionMode */
 				setIntersectionMode: (store, isIntersectionForAll) => {
@@ -630,6 +708,9 @@ this.BX.Booking = this.BX.Booking || {};
 				setDraggedDataTransfer: (state, draggedDataTransfer) => {
 					state.draggedDataTransfer = draggedDataTransfer;
 				},
+				setIsResourceDragging: (state, isResourceDragging) => {
+					state.isResourceDragging = isResourceDragging;
+				},
 				setIsLoaded: (state, isLoaded) => {
 					state.isLoaded = isLoaded;
 				},
@@ -730,13 +811,35 @@ this.BX.Booking = this.BX.Booking || {};
 					state.disabledBusySlots = {};
 				},
 				setResourcesIds: (state, resourcesIds) => {
-					state.resourcesIds = resourcesIds.sort((a, b) => a - b);
+					state.resourcesIds = resourcesIds;
 				},
 				setPinnedResourceIds: (state, resourceIds) => {
 					state.pinnedResourceIds = resourceIds;
 				},
 				deleteResourceId: (state, resourceId) => {
 					state.resourcesIds = state.resourcesIds.filter(id => id !== resourceId);
+				},
+				moveResourceId: (state, {
+					resourceId,
+					targetResourceId,
+					insertAfter
+				}) => {
+					const from = state.resourcesIds.indexOf(resourceId);
+					const to = state.resourcesIds.indexOf(targetResourceId);
+					if (from < 0 || to < 0 || resourceId === targetResourceId) {
+						return;
+					}
+					const next = [...state.resourcesIds];
+					next.splice(from, 1);
+					const base = next.indexOf(targetResourceId);
+					const insertAt = insertAfter ? base + 1 : base;
+
+					// put back where it was taken from: the order is the one already in the state
+					if (insertAt === from) {
+						return;
+					}
+					next.splice(insertAt, 0, resourceId);
+					state.resourcesIds = next;
 				},
 				setIntersectionMode: (state, isIntersectionForAll) => {
 					state.isIntersectionForAll = isIntersectionForAll;
@@ -819,5 +922,5 @@ this.BX.Booking = this.BX.Booking || {};
 
 	exports.Interface = Interface;
 
-})(this.BX.Booking.Model = this.BX.Booking.Model || {}, BX, BX.Vue3.Vuex, BX.Booking.Const, BX.Booking.Lib, BX.Booking);
+})(this.BX.Booking.Model = this.BX.Booking.Model || {}, BX, BX.Vue3.Vuex, BX.Booking.Const, BX.Booking.Lib, BX.Booking.Lib, BX.Booking);
 //# sourceMappingURL=interface.bundle.js.map

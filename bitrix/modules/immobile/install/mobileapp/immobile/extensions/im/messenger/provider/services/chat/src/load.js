@@ -23,12 +23,20 @@ jn.define('im/messenger/provider/services/chat/load', (require, exports, module)
 
 	const logger = getLogger('dialog--chat-service');
 
+	// The stamp of the registry of finalized open line chats before its first finalization.
+	const CHAT_LOAD_STAMP_BEFORE_ANY_FINALIZATION = 0;
+
 	/**
 	 * @class LoadService
 	 */
 	class LoadService
 	{
-		constructor()
+		#runRestAction;
+
+		/**
+		 * @param {{ runRestAction?: typeof runAction }} [options]
+		 */
+		constructor({ runRestAction = runAction } = {})
 		{
 			/**
 			 * @type {MessengerCoreStore}
@@ -37,6 +45,7 @@ jn.define('im/messenger/provider/services/chat/load', (require, exports, module)
 			this.restManager = new RestManager();
 			this.contextCreator = new MessageContextCreator();
 			this.pinTailService = new PinTailService();
+			this.#runRestAction = runRestAction;
 		}
 
 		async loadChatWithMessages(dialogId)
@@ -52,7 +61,24 @@ jn.define('im/messenger/provider/services/chat/load', (require, exports, module)
 				ignoreMark: true, // TODO: remove when we support look later to start receiving messages from the flagged one
 			};
 
-			return this.requestChat(RestMethod.imV2ChatLoad, params);
+			const method = this.#isOpenline(dialogId) ? RestMethod.imopenlinesV2ChatLoad : RestMethod.imV2ChatLoad;
+
+			return this.requestChat(method, params);
+		}
+
+		/**
+		 * An openline chat is loaded through imopenlines: its answer carries the openlines block,
+		 * the session entity and the file permission of an operator outside the relations.
+		 *
+		 * @param {string} dialogId
+		 * @return {boolean}
+		 */
+		#isOpenline(dialogId)
+		{
+			const dialog = this.store.getters['dialoguesModel/getById'](dialogId);
+			const recentItem = this.store.getters['recentModel/getById'](dialogId);
+
+			return dialog?.type === DialogType.lines || recentItem?.chat?.type === DialogType.lines;
 		}
 
 		loadChatWithContext(dialogId, messageId)
@@ -63,7 +89,12 @@ jn.define('im/messenger/provider/services/chat/load', (require, exports, module)
 				messageLimit: MessageService.getMessageRequestLimit(),
 			};
 
-			return this.requestChat(RestMethod.imV2ChatLoadInContext, params);
+			const method = this.#isOpenline(dialogId)
+				? RestMethod.imopenlinesV2ChatLoadInContext
+				: RestMethod.imV2ChatLoadInContext
+			;
+
+			return this.requestChat(method, params);
 		}
 
 		async loadCommentChatWithMessages(dialogId)
@@ -156,14 +187,49 @@ jn.define('im/messenger/provider/services/chat/load', (require, exports, module)
 		 * @param {PerfPoint} [perfPoint] - splits the wait into the answer of the server and the
 		 *        write of the models it triggers
 		 */
-		async requestChat(actionName, params, perfPoint = null)
+		requestChat(actionName, params, perfPoint = null)
+		{
+			const titleSnapshot = this.getCopilotTitleSnapshot(params.dialogId);
+			const dialogId = titleSnapshot.dialogId;
+			let unsubscribe = () => {};
+
+			if (this.store.getters['dialoguesModel/getById'](dialogId)?.type === DialogType.copilot)
+			{
+				let canApplyAutomaticTitle = this.store.getters['dialoguesModel/copilotModel/canApplyDefaultTitle'](dialogId);
+				unsubscribe = this.store.subscribe(({ type, payload }) => {
+					if (!['dialoguesModel/copilotModel/update', 'dialoguesModel/copilotModel/add'].includes(type)
+						|| payload?.data?.dialogId !== dialogId)
+					{
+						return;
+					}
+
+					const data = payload.data;
+					if (payload.actionName === 'updateTitleFlags' && Type.isString(data.confirmedTitle)
+						&& (!data.titleIsAutomatic || canApplyAutomaticTitle))
+					{
+						titleSnapshot.hasTitleTransition = true;
+						titleSnapshot.transitionRevision = (titleSnapshot.transitionRevision ?? 0) + 1;
+					}
+					canApplyAutomaticTitle = this.store.getters['dialoguesModel/copilotModel/canApplyDefaultTitle'](dialogId);
+				});
+			}
+
+			return this.#loadChatRequest(actionName, params, perfPoint, titleSnapshot).finally(unsubscribe);
+		}
+
+		async #loadChatRequest(actionName, params, perfPoint, titleSnapshot)
 		{
 			let { dialogId } = params;
+			// The service registers itself when its extension is loaded, so it may be absent here and come
+			// before the answer: every finalization of a registry registered later is after this request.
+			const chatLoadStamp = serviceLocator.get('openline-service')?.captureChatLoadStamp()
+				?? CHAT_LOAD_STAMP_BEFORE_ANY_FINALIZATION
+			;
 
 			logger.log('ChatLoadService.requestChat: request', actionName, params);
 
 			perfPoint?.startPoint('server-load');
-			const actionResult = await runAction(actionName, { data: params })
+			const actionResult = await this.#runRestAction(actionName, { data: params })
 				.catch((error) => {
 					perfPoint?.endPoint('server-load', { error: error?.message });
 					logger.error('ChatLoadService.requestChat.catch:', error);
@@ -175,8 +241,18 @@ jn.define('im/messenger/provider/services/chat/load', (require, exports, module)
 
 			logger.log('ChatLoadService.requestChat: response', actionName, params, actionResult);
 
+			// The chat was finalized while the request was pending: the answer must not bring it back.
+			const answerChatId = Number(actionResult?.chat?.id);
+			const openlineService = serviceLocator.get('openline-service');
+			if (openlineService?.isFinalizedAfterChatLoadStamp(answerChatId, chatLoadStamp) === true)
+			{
+				logger.warn('ChatLoadService.requestChat: the answer of a finalized chat is dropped', params);
+
+				return false;
+			}
+
 			perfPoint?.startPoint('update-models');
-			const chatId = await this.updateModels(actionResult)
+			const chatId = await this.updateModels(actionResult, titleSnapshot)
 				.finally(() => perfPoint?.endPoint('update-models'))
 			;
 
@@ -221,6 +297,27 @@ jn.define('im/messenger/provider/services/chat/load', (require, exports, module)
 			return extractor.getMainChat();
 		}
 
+		/**
+		 * @param {ChatDataExtractor} extractor
+		 * @return {Promise<unknown>}
+		 */
+		updateOpenlineModel(extractor)
+		{
+			if (!extractor.isOpenlinesChat())
+			{
+				return Promise.resolve();
+			}
+
+			// The chat is loaded on purpose again: the late events of its session are taken from now on.
+			serviceLocator.get('openline-service')?.releaseFinalizedChat(extractor.getChatId());
+
+			const openlineItem = extractor.getOpenlinesModelItem();
+
+			return openlineItem
+				? this.store.dispatch('dialoguesModel/openlinesModel/set', [openlineItem])
+				: Promise.resolve();
+		}
+
 		markDialogAsLoaded(dialogId)
 		{
 			return this.store.dispatch('dialoguesModel/update', {
@@ -240,18 +337,26 @@ jn.define('im/messenger/provider/services/chat/load', (require, exports, module)
 		 * @private
 		 * @return {number}
 		 */
-		async updateModels(response)
+		async updateModels(response, titleSnapshot = null)
 		{
 			const extractor = new ChatDataExtractor(response);
 			if (this.isCopilotDialog(extractor))
 			{
-				return this.updateModelsCopilot(extractor);
+				return this.updateModelsCopilot(extractor, titleSnapshot);
 			}
 
 			const usersPromise = [
 				this.store.dispatch('usersModel/set', extractor.getUsers()),
 				this.store.dispatch('usersModel/addShort', extractor.getAdditionalUsers()),
 			];
+			const copilotData = extractor.getCopilot();
+			if (Type.isArrayFilled(copilotData.messages))
+			{
+				await this.store.dispatch('dialoguesModel/copilotModel/setCollection', {
+					dialogId: extractor.getDialogId(),
+					...copilotData,
+				});
+			}
 			const dialogList = extractor.getChats();
 
 			void await this.store.dispatch('dialoguesModel/set', dialogList);
@@ -263,6 +368,7 @@ jn.define('im/messenger/provider/services/chat/load', (require, exports, module)
 			}
 
 			const collabPromise = this.store.dispatch('dialoguesModel/collabModel/set', extractor.getCollabInfo());
+			const openlinePromise = this.updateOpenlineModel(extractor);
 
 			const filesPromise = this.store.dispatch('filesModel/set', extractor.getFiles());
 			const reactionPromise = this.store.dispatch('messagesModel/reactionsModel/set', {
@@ -301,6 +407,7 @@ jn.define('im/messenger/provider/services/chat/load', (require, exports, module)
 				reactionPromise,
 				commentPromise,
 				collabPromise,
+				openlinePromise,
 				stickersPromise,
 				removeDeletedStickersPromise,
 			]);
@@ -459,20 +566,21 @@ jn.define('im/messenger/provider/services/chat/load', (require, exports, module)
 		/**
 		 * @private
 		 */
-		async updateModelsCopilot(extractor)
+		async updateModelsCopilot(extractor, titleSnapshot = null)
 		{
 			const usersPromise = [
 				this.store.dispatch('usersModel/set', extractor.getUsers()),
 				this.store.dispatch('usersModel/addShort', extractor.getAdditionalUsers()),
 			];
 			const dialogData = { ...extractor.getMainChat(), tariffRestrictions: extractor.getTariffRestrictions() };
-			this.setRecent(extractor).catch((err) => logger.log('LoadService.updateModels.setRecent error', err));
 			const copilotData = { dialogId: extractor.getDialogId(), ...extractor.getCopilot() };
+			await this.resolveCopilotTitleTuple(dialogData, copilotData, titleSnapshot);
 			// copilot data must be committed before dialoguesModel/set:
 			// its update mutation redraws the dialog header, which reads copilotModel
 			await this.store.dispatch('dialoguesModel/copilotModel/setCollection', copilotData);
 
 			void await this.store.dispatch('dialoguesModel/set', dialogData);
+			this.setRecent(extractor, dialogData).catch((err) => logger.log('LoadService.updateModels.setRecent error', err));
 
 			const parentChat = extractor.getParentChat();
 			if (Type.isPlainObject(parentChat) && parentChat.type === DialogType.collab)
@@ -517,6 +625,117 @@ jn.define('im/messenger/provider/services/chat/load', (require, exports, module)
 			return extractor.getChatId();
 		}
 
+		getCopilotTitleSnapshot(dialogId)
+		{
+			const chat = this.store.getters['dialoguesModel/copilotModel/getByDialogId'](dialogId)
+				?.chats?.find((item) => item.dialogId === dialogId)
+			;
+
+			return {
+				dialogId,
+				title: this.store.getters['dialoguesModel/getById'](dialogId)?.name,
+				titleIsCustom: chat?.titleIsCustom,
+				titleIsDefault: chat?.titleIsDefault,
+			};
+		}
+
+		async resolveCopilotTitleTuple(dialogData, copilotData, snapshot)
+		{
+			if (!snapshot || snapshot.dialogId !== dialogData.dialogId)
+			{
+				return;
+			}
+			const current = this.getCopilotTitleSnapshot(dialogData.dialogId);
+			const confirmedReturnToSnapshot = snapshot.hasTitleTransition && current.title === snapshot.title;
+			if (!Type.isString(current.title) || (!confirmedReturnToSnapshot
+				&& (current.title === snapshot.title || current.title === dialogData.name)))
+			{
+				return;
+			}
+			const serverName = dialogData.name;
+			const serverFlags = Type.isArray(copilotData.chats)
+				? copilotData.chats.find((chat) => chat.dialogId === dialogData.dialogId) : null;
+			const applyFlags = (flags) => {
+				if (!Type.isBoolean(flags?.titleIsCustom) || !Type.isBoolean(flags?.titleIsDefault))
+				{
+					return;
+				}
+				const chats = Type.isArray(copilotData.chats) ? copilotData.chats : [];
+				const hasChat = chats.some((chat) => chat.dialogId === dialogData.dialogId);
+				const titleFlags = {
+					titleIsCustom: flags.titleIsCustom,
+					titleIsDefault: flags.titleIsDefault,
+				};
+				copilotData.chats = hasChat
+					? chats.map((chat) => chat.dialogId === dialogData.dialogId ? { ...chat, ...titleFlags } : chat)
+					: [...chats, { dialogId: dialogData.dialogId, ...titleFlags }];
+			};
+
+			if (confirmedReturnToSnapshot || dialogData.name === snapshot.title)
+			{
+				dialogData.name = current.title;
+				applyFlags(current);
+
+				return;
+			}
+
+			const readRevision = snapshot.transitionRevision ?? 0;
+			const preserveNewerTitle = () => {
+				const latest = this.getCopilotTitleSnapshot(dialogData.dialogId);
+				if (latest.dialogId !== dialogData.dialogId || !Type.isString(latest.title)
+					|| !Type.isBoolean(latest.titleIsCustom) || !Type.isBoolean(latest.titleIsDefault)
+					|| ((snapshot.transitionRevision ?? 0) === readRevision
+					&& latest.title === current.title && latest.titleIsCustom === current.titleIsCustom
+					&& latest.titleIsDefault === current.titleIsDefault))
+				{
+					return false;
+				}
+				dialogData.name = latest.title;
+				applyFlags(latest);
+
+				return true;
+			};
+			try
+			{
+				const response = await this.#runRestAction(RestMethod.imV2ChatGet, {
+					data: { dialogId: dialogData.dialogId },
+				});
+				if (preserveNewerTitle())
+				{
+					return;
+				}
+				const fresh = new ChatDataExtractor(response);
+				const freshChat = fresh.getMainChat();
+				if (freshChat?.dialogId === dialogData.dialogId && Type.isStringFilled(freshChat.name)
+					&& freshChat.name !== snapshot.title)
+				{
+					const freshChats = fresh.getCopilot()?.chats;
+					const freshFlags = Type.isArray(freshChats)
+						? freshChats.find((chat) => chat.dialogId === dialogData.dialogId) : null;
+					const resolvedFlags = freshFlags ?? (freshChat.name === serverName ? serverFlags : null);
+					if (Type.isBoolean(resolvedFlags?.titleIsCustom)
+						&& Type.isBoolean(resolvedFlags?.titleIsDefault))
+					{
+						dialogData.name = freshChat.name;
+						applyFlags(resolvedFlags);
+
+						return;
+					}
+				}
+			}
+			catch (error)
+			{
+				logger.error('ChatLoadService.resolveCopilotTitleTuple: authoritative read failed', error);
+			}
+
+			if (preserveNewerTitle())
+			{
+				return;
+			}
+			dialogData.name = current.title;
+			applyFlags(current);
+		}
+
 		/**
 		 * @desc check is copilot dialog
 		 * @param {ChatDataExtractor} extractor
@@ -534,7 +753,7 @@ jn.define('im/messenger/provider/services/chat/load', (require, exports, module)
 		 * @param {ChatDataExtractor} extractor
 		 * @return {Promise}
 		 */
-		setRecent(extractor)
+		setRecent(extractor, chat = extractor.getMainChat())
 		{
 			const messages = clone(extractor.getMessages());
 			const message = messages[messages.length - 1];
@@ -554,7 +773,7 @@ jn.define('im/messenger/provider/services/chat/load', (require, exports, module)
 
 			const recentItem = RecentDataConverter.fromPushToModel({
 				id: extractor.getDialogId(),
-				chat: extractor.getMainChat(),
+				chat,
 				user: userData,
 				message,
 				counter: 0,

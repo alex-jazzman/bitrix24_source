@@ -25,4 +25,3 @@ $MESS["CRM_CATALOG_XML_ID"] = "Идентификатор каталога дл�
 $MESS["CRM_SELECTED_CATALOG_GROUP_ID"] = "Тип цены, используемый в CRM";
 $MESS["CRM_TAB_CATALOG_IMPORT"] = "Товары - импорт";
 $MESS["CRM_TAB_CATALOG_EXPORT"] = "Товары - экспорт";
-?>

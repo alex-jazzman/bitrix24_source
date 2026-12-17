@@ -51,11 +51,11 @@ export function setPlayExpected(element, expected)
 
 export function logPlaybackError(error)
 {
-	console.error("Playback start error: ", error);
-	
+	console.error('Playback start error:', error);
+
 	Util.sendLog({
 		description: 'Playback start error',
-		error: error,
+		error,
 	});
 }
 

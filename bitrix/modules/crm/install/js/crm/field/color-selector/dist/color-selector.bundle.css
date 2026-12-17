@@ -37,6 +37,6 @@
 	width: 18px;
 	height: 18px;
 	outline: 2px solid var(--crm-field-color-selector-color);
-	border: 2px solid white;
+	border: 2px solid var(--ui-color-raw-border-fff, white);
 	margin: 11px;
 }

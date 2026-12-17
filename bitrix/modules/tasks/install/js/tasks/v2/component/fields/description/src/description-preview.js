@@ -106,7 +106,7 @@ export const DescriptionPreview = {
 				tileWidgetOptions: {
 					compact: true,
 					hideDropArea: true,
-					readonly: true,
+					readonly: this.readonly,
 					enableDropzone: false,
 					autoCollapse: false,
 					removeFromServer: !this.isEdit,

@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
 this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
-(function (exports, main_core, main_core_events, ui_a11y, ui_vue3_vuex, ui_vue3, ui_vue3_components_button, ui_system_menu_vue, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_const, tasks_v2_core, tasks_v2_application_taskCard, tasks_v2_lib_analytics, tasks_v2_provider_service_taskService, tasks_v2_provider_service_checkListService, tasks_v2_provider_service_fileService, tasks_v2_lib_checkListBbCode, tasks_v2_lib_highlighter, ui_vue3_components_popup, tasks_v2_component_elements_bottomSheet, tasks_v2_lib_bottomSheetAria, ui_vue3_directives_hint, ui_iconSet_animated, tasks_v2_component_elements_hint, ui_notification, tasks_v2_lib_pluralPhrase, ui_draganddrop_draggable, ui_iconSet_actions, tasks_v2_component_elements_userCheckbox, tasks_v2_component_elements_progressBar, tasks_v2_component_elements_growingTextArea, tasks_v2_lib_userSelectorDialog, tasks_v2_component_elements_userAvatarList, ui_system_skeleton_vue, tasks_v2_component_elements_userFieldWidgetComponent, main_sidepanel, ui_system_chip_vue, tasks_v2_lib_calendar, tasks_v2_component_elements_checkbox, ui_forms, ui_lexical_core, ui_lexical_link, ui_lexical_selection, ui_lexical_utils, ui_textEditor, ui_system_typography_vue, tasks_v2_lib_ahaMoments, tasks_v2_lib_fieldHighlighter) {
+(function (exports, main_core, main_core_events, main_sidepanel, ui_a11y, ui_vue3_vuex, ui_vue3, ui_vue3_components_button, ui_system_menu_vue, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_const, tasks_v2_core, tasks_v2_application_taskCard, tasks_v2_lib_analytics, tasks_v2_provider_service_taskService, tasks_v2_provider_service_checkListService, tasks_v2_provider_service_fileService, tasks_v2_lib_checkListBbCode, tasks_v2_lib_highlighter, ui_iconSet_api_core, tasks_v2_lib_idUtils, tasks_v2_lib_entitySelectorDialog, ui_vue3_components_popup, tasks_v2_component_elements_bottomSheet, tasks_v2_lib_bottomSheetAria, ui_vue3_directives_hint, ui_iconSet_animated, tasks_v2_component_elements_hint, ui_notification, tasks_v2_lib_pluralPhrase, ui_draganddrop_draggable, ui_iconSet_actions, tasks_v2_component_elements_userCheckbox, tasks_v2_component_elements_progressBar, tasks_v2_component_elements_growingTextArea, tasks_v2_lib_userSelectorDialog, tasks_v2_component_elements_userAvatarList, ui_system_skeleton_vue, tasks_v2_component_elements_userFieldWidgetComponent, ui_system_chip_vue, tasks_v2_lib_calendar, tasks_v2_component_elements_checkbox, ui_forms, ui_system_typography_vue, tasks_v2_lib_ahaMoments, tasks_v2_lib_fieldHighlighter) {
 	'use strict';
 
 	const checkListMeta = Object.freeze({
@@ -21,6 +21,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	}
 	function loadAutoLaunch() {
 		return main_core.Runtime.loadExtension('ui.auto-launch');
+	}
+	function loadCheckListEditor() {
+		return main_core.Runtime.loadExtension('tasks.v2.component.fields.check-list.editor');
 	}
 
 	/**
@@ -64,6 +67,357 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		}
 		return checkLists.filter(checkList => checkList.parentId === 0);
 	}
+
+	const CopyErrorCode = Object.freeze({
+		AccessDenied: 'access_denied',
+		SourceNotFound: 'SOURCE_NOT_FOUND',
+		InvalidTaskId: 'INVALID_TASK_ID',
+		InvalidTemplateId: 'INVALID_TEMPLATE_ID',
+		SourceChanged: 'SOURCE_CHANGED',
+		ActionNotAllowed: 'ACTION_NOT_ALLOWED',
+		CopyFailed: 'COPY_FAILED',
+		InvalidRequest: 'INVALID_REQUEST',
+		InvalidDraft: 'INVALID_DRAFT'
+	});
+	const CopyErrorGroup = Object.freeze({
+		AccessDenied: 'accessDenied',
+		NotFound: 'notFound',
+		SourceChanged: 'sourceChanged',
+		PartiallyDenied: 'partiallyDenied',
+		Failed: 'failed'
+	});
+	const accessDenied = Object.freeze({
+		group: CopyErrorGroup.AccessDenied,
+		labelKey: 'TASKS_V2_CHECK_LIST_COPY_ERROR_ACCESS',
+		useServerMessage: false,
+		retryable: false
+	});
+	const notFound = Object.freeze({
+		group: CopyErrorGroup.NotFound,
+		labelKey: 'TASKS_V2_CHECK_LIST_COPY_ERROR_NOT_FOUND',
+		useServerMessage: false,
+		retryable: false
+	});
+	const sourceChanged = Object.freeze({
+		group: CopyErrorGroup.SourceChanged,
+		labelKey: 'TASKS_V2_CHECK_LIST_COPY_ERROR_SOURCE_CHANGED',
+		useServerMessage: false,
+		retryable: false
+	});
+	const partiallyDenied = Object.freeze({
+		group: CopyErrorGroup.PartiallyDenied,
+		labelKey: 'TASKS_V2_CHECK_LIST_COPY_ERROR_PARTIAL',
+		useServerMessage: true,
+		retryable: false
+	});
+	const failed = Object.freeze({
+		group: CopyErrorGroup.Failed,
+		labelKey: 'TASKS_V2_CHECK_LIST_COPY_ERROR_FAILED',
+		useServerMessage: false,
+		retryable: true
+	});
+	const clientDefect = Object.freeze({
+		...failed,
+		retryable: false
+	});
+	const copyErrorPresentations = Object.freeze({
+		[CopyErrorCode.AccessDenied]: accessDenied,
+		[CopyErrorCode.SourceNotFound]: notFound,
+		[CopyErrorCode.InvalidTaskId]: notFound,
+		[CopyErrorCode.InvalidTemplateId]: notFound,
+		[CopyErrorCode.SourceChanged]: sourceChanged,
+		[CopyErrorCode.ActionNotAllowed]: partiallyDenied,
+		[CopyErrorCode.CopyFailed]: failed,
+		[CopyErrorCode.InvalidRequest]: clientDefect,
+		[CopyErrorCode.InvalidDraft]: clientDefect
+	});
+	function getCopyErrorPresentation(error, config = null) {
+		const code = error?.code ?? '';
+		const presentation = Object.hasOwn(copyErrorPresentations, code) ? copyErrorPresentations[code] : failed;
+		if (presentation.group !== CopyErrorGroup.AccessDenied || !config?.labels?.errorAccess) {
+			return presentation;
+		}
+		return Object.freeze({
+			...presentation,
+			labelKey: config.labels.errorAccess
+		});
+	}
+
+	const CopyTargetType = Object.freeze({
+		Task: 'task',
+		Template: 'template'
+	});
+	const CopyCreateActionPlacement = Object.freeze({
+		Menu: 'menu',
+		Footer: 'footer'
+	});
+	const copyTargetConfigs = {
+		[CopyTargetType.Task]: {
+			type: CopyTargetType.Task,
+			menuEnabled: true,
+			canReceive: entity => entity?.rights?.checklistAdd === true,
+			labels: {
+				targetThis: 'TASKS_V2_CHECK_LIST_COPY_TARGET_THIS_TASK',
+				targetOther: 'TASKS_V2_CHECK_LIST_COPY_TARGET_OTHER_TASK',
+				targetCreate: 'TASKS_V2_CHECK_LIST_COPY_TARGET_CREATE_TASK',
+				pickerLabel: 'TASKS_V2_CHECK_LIST_COPY_PICKER_LABEL',
+				errorAccess: 'TASKS_V2_CHECK_LIST_COPY_ERROR_ACCESS'
+			},
+			icons: {
+				targetThis: ui_iconSet_api_core.Outline.CHECK_LIST,
+				targetOther: ui_iconSet_api_core.Outline.SEARCH,
+				targetCreate: ui_iconSet_api_core.Outline.PLUS_L
+			},
+			selectorEntity: tasks_v2_const.EntitySelectorEntity.Task,
+			selectorOptions: sourceId => ({
+				checkListCopyTarget: true,
+				excludeIds: [tasks_v2_lib_idUtils.idUtils.unbox(sourceId)]
+			}),
+			toEntityId: itemId => Number(itemId),
+			newEntityId: () => main_core.Text.getRandom(),
+			createAction: {
+				placement: CopyCreateActionPlacement.Footer,
+				isVisible: () => true
+			}
+		},
+		[CopyTargetType.Template]: {
+			type: CopyTargetType.Template,
+			menuEnabled: true,
+			canReceive: entity => entity?.rights?.edit === true,
+			labels: {
+				targetThis: 'TASKS_V2_CHECK_LIST_COPY_TARGET_THIS_TEMPLATE',
+				targetOther: 'TASKS_V2_CHECK_LIST_COPY_TARGET_OTHER_TEMPLATE',
+				targetCreate: 'TASKS_V2_CHECK_LIST_COPY_TARGET_CREATE_TEMPLATE',
+				pickerLabel: 'TASKS_V2_CHECK_LIST_COPY_PICKER_LABEL_TEMPLATE',
+				errorAccess: 'TASKS_V2_CHECK_LIST_COPY_ERROR_ACCESS_TEMPLATE'
+			},
+			icons: {
+				targetThis: ui_iconSet_api_core.Outline.TEMPLATE_TASK,
+				targetOther: ui_iconSet_api_core.Outline.SEARCH
+			},
+			selectorEntity: tasks_v2_const.EntitySelectorEntity.TemplateCommon,
+			selectorOptions: sourceId => ({
+				checkListCopyTarget: true,
+				templateId: tasks_v2_lib_idUtils.idUtils.unbox(sourceId),
+				withFooter: false
+			}),
+			toEntityId: itemId => tasks_v2_lib_idUtils.idUtils.boxTemplate(Number(itemId)),
+			newEntityId: () => tasks_v2_lib_idUtils.idUtils.boxTemplate(main_core.Text.getRandom()),
+			createAction: {
+				placement: CopyCreateActionPlacement.Footer,
+				isVisible: () => tasks_v2_core.Core.getParams().rights.templates.create === true
+			}
+		}
+	};
+	function resolveCopyTargetType(entityId) {
+		return tasks_v2_lib_idUtils.idUtils.isTemplate(entityId) ? CopyTargetType.Template : CopyTargetType.Task;
+	}
+	function getCopyTargetConfig(entityId) {
+		return copyTargetConfigs[resolveCopyTargetType(entityId)] ?? null;
+	}
+
+	const CopyTargetKind = Object.freeze({
+		This: 'this',
+		Other: 'other',
+		Create: 'create'
+	});
+	// @vue/component
+	const CheckListCopyTarget = {
+		name: 'CheckListCopyTarget',
+		components: {
+			BMenu: ui_system_menu_vue.BMenu
+		},
+		props: {
+			bindElement: {
+				type: Object,
+				default: null
+			},
+			sourceEntityId: {
+				type: [Number, String],
+				required: true
+			},
+			sourceEntity: {
+				type: Object,
+				required: true
+			},
+			checkListId: {
+				type: [Number, String],
+				required: true
+			}
+		},
+		emits: ['select', 'close'],
+		data() {
+			return {
+				isMenuShown: true,
+				isPickerShown: false
+			};
+		},
+		computed: {
+			config() {
+				return getCopyTargetConfig(this.sourceEntityId);
+			},
+			canReceive() {
+				return this.config.canReceive(this.sourceEntity);
+			},
+			canCreateHere() {
+				const {
+					createAction
+				} = this.config;
+				return createAction.placement === CopyCreateActionPlacement.Menu && createAction.isVisible();
+			},
+			canCreateInPicker() {
+				const {
+					createAction
+				} = this.config;
+				return createAction.placement === CopyCreateActionPlacement.Footer && createAction.isVisible();
+			},
+			menuOptions() {
+				return {
+					id: `check-list-copy-target-menu-${main_core.Text.getRandom()}`,
+					className: 'tasks-check-list-copy-target-menu',
+					bindElement: this.bindElement,
+					ariaLabel: this.loc(this.config.labels.pickerLabel),
+					minWidth: 250,
+					offsetLeft: -100,
+					items: this.menuItems,
+					targetContainer: document.body,
+					closeByEsc: true,
+					closeOnItemClick: false
+				};
+			},
+			menuItems() {
+				const {
+					labels,
+					icons
+				} = this.config;
+				return [...(this.canReceive ? [{
+					title: this.loc(labels.targetThis),
+					icon: icons.targetThis,
+					dataset: {
+						id: `CheckListCopyTargetThis-${this.checkListId}`,
+						testid: 'tasks-check-list-copy-target-this'
+					},
+					onClick: this.handleThisTarget
+				}] : []), {
+					title: this.loc(labels.targetOther),
+					icon: icons.targetOther,
+					dataset: {
+						id: `CheckListCopyTargetOther-${this.checkListId}`,
+						testid: 'tasks-check-list-copy-target-other'
+					},
+					onClick: this.handleOtherTarget
+				}, ...(this.canCreateHere ? [{
+					title: this.loc(labels.targetCreate),
+					icon: icons.targetCreate,
+					dataset: {
+						id: `CheckListCopyTargetCreate-${this.checkListId}`,
+						testid: 'tasks-check-list-copy-target-create'
+					},
+					onClick: this.handleCreateTarget
+				}] : [])];
+			}
+		},
+		created() {
+			this.picker = null;
+		},
+		beforeUnmount() {
+			this.picker?.destroy();
+		},
+		methods: {
+			handleThisTarget() {
+				this.selectTarget(CopyTargetKind.This, this.sourceEntityId);
+			},
+			handleOtherTarget() {
+				this.isMenuShown = false;
+				this.isPickerShown = true;
+				this.picker ??= this.createPicker();
+				this.picker.showTo(this.bindElement);
+			},
+			handleCreateTarget() {
+				const title = this.picker?.getTagSelectorQuery() ?? '';
+				this.isPickerShown = false;
+				this.picker?.hide();
+				this.selectTarget(CopyTargetKind.Create, this.config.newEntityId(), title);
+			},
+			createPickerFooter() {
+				const footer = main_core.Tag.render`
+				<button
+					type="button"
+					class="ui-selector-footer-link ui-selector-footer-link-add tasks-check-list-copy-target-create"
+					data-testid="tasks-check-list-copy-target-create"
+				>${this.loc(this.config.labels.targetCreate)}</button>
+			`;
+				main_core.Event.bind(footer, 'click', this.handleCreateTarget);
+				return footer;
+			},
+			createPicker() {
+				const {
+					labels,
+					selectorEntity,
+					selectorOptions
+				} = this.config;
+				return new tasks_v2_lib_entitySelectorDialog.EntitySelectorDialog({
+					context: 'tasks-card',
+					ariaLabel: this.loc(labels.pickerLabel),
+					width: 385,
+					height: 385,
+					multiple: false,
+					enableSearch: true,
+					dropdownMode: true,
+					entities: [{
+						id: selectorEntity,
+						options: selectorOptions(this.sourceEntityId)
+					}],
+					footer: this.canCreateInPicker ? this.createPickerFooter() : null,
+					events: {
+						'Item:onSelect': this.handlePickerSelect
+					},
+					popupOptions: {
+						className: 'popup-window_entity-picker-no-check',
+						events: {
+							onClose: this.handlePickerClose
+						}
+					}
+				});
+			},
+			handlePickerSelect() {
+				const [item] = this.picker.getSelectedItems();
+				if (!item) {
+					return;
+				}
+				this.isPickerShown = false;
+				this.picker.hide();
+				this.selectTarget(CopyTargetKind.Other, this.config.toEntityId(item.getId()));
+			},
+			handlePickerClose() {
+				if (!this.isPickerShown) {
+					return;
+				}
+				this.isPickerShown = false;
+				tasks_v2_lib_entitySelectorDialog.restoreOpenerFocus(this.bindElement);
+				this.$emit('close');
+			},
+			handleMenuClose() {
+				this.isMenuShown = false;
+				if (!this.isPickerShown) {
+					this.$emit('close');
+				}
+			},
+			selectTarget(kind, entityId, title = '') {
+				this.$emit('select', {
+					kind,
+					entityId,
+					title
+				});
+				this.$emit('close');
+			}
+		},
+		template: `
+		<div class="tasks-check-list-copy-target">
+			<BMenu v-if="isMenuShown" :options="menuOptions" @close="handleMenuClose"/>
+		</div>
+	`
+	};
 
 	// @vue/component
 	const CheckListStub = {
@@ -221,12 +575,13 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				required: true
 			}
 		},
-		emits: ['show', 'close', 'isShown', 'addFastCheckList', 'resize'],
+		emits: ['show', 'close', 'isShown', 'afterShow', 'addFastCheckList', 'resize'],
 		watch: {
 			async isShown(value) {
 				await this.$nextTick();
 				if (value) {
 					this.syncSheetModality();
+					this.subscribeToAfterShow();
 				}
 				this.$emit('isShown', value);
 			}
@@ -240,6 +595,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			},
 			syncSheetModality() {
 				tasks_v2_lib_bottomSheetAria.syncBottomSheetModality(this.$refs.bottomSheet);
+			},
+			subscribeToAfterShow() {
+				this.$refs.bottomSheet?.$refs.popup?.getPopupInstance()?.subscribeOnce('onAfterShow', () => {
+					this.$emit('afterShow');
+				});
 			}
 		},
 		template: `
@@ -876,6 +1236,26 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				}]
 			});
 			ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('TASKS_V2_CHECK_LIST_ADD_RESULT_ERROR_ANNOUNCE'), 'assertive');
+		}
+		static notifyCopyError(content, onRetry = null) {
+			const options = {
+				content: main_core.Text.encode(content),
+				testId: 'tasks-check-list-copy-error-toast'
+			};
+			if (onRetry) {
+				options.actions = [{
+					title: main_core.Loc.getMessage('TASKS_V2_CHECK_LIST_COPY_RETRY'),
+					testId: 'tasks-check-list-copy-retry-btn',
+					events: {
+						click: (event, balloon) => {
+							balloon.close();
+							onRetry();
+						}
+					}
+				}];
+			}
+			ui_notification.UI.Notification.Center.notify(options);
+			ui_a11y.LiveAnnouncer.announce(content, 'assertive');
 		}
 
 		/**
@@ -1534,6 +1914,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		#store;
 		#checkListManager;
 		#draggable;
+		#ghost = null;
 		#draggedItem = {
 			item: null,
 			childrenIds: [],
@@ -1570,6 +1951,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			this.initGhostOffsetTracking(this.#draggable, container);
 		}
 		destroy() {
+			this.#ghost = null;
 			this.stopGhostOffsetTracking();
 			this.#draggable?.destroy();
 		}
@@ -1599,7 +1981,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				main_core.Dom.addClass(source, '--multiple-drag');
 			}
 		}
-		#handleDragStart() {
+		#handleDragStart(event) {
+			this.#ghost = event.getData().draggable;
 			const draggedItem = this.#draggedItem.item;
 			if (this.#checkListManager.hasItemChildren(draggedItem)) {
 				const children = this.#checkListManager.getAllChildren(draggedItem.id);
@@ -1608,6 +1991,18 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					this.#store.dispatch(`${tasks_v2_const.Model.CheckList}/upsertMany`, updates);
 				});
 			}
+		}
+		updateDisplayNumbers(numbers) {
+			if (!this.#ghost) {
+				return;
+			}
+			const number = numbers.get(this.#draggedItem.item.id);
+			// Draggable clones the row, so Vue cannot update the numbers in its stacked ghost.
+			this.#ghost.querySelectorAll('.check-list-widget-child-item-number').forEach(node => {
+				main_core.Dom.adjust(node, {
+					text: number ? `${number}.` : ''
+				});
+			});
 		}
 		#handleDragOver(event) {
 			const {
@@ -1649,6 +2044,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			}
 		}
 		#handleDragEnd(event) {
+			this.#ghost = null;
 			const {
 				source,
 				source: {
@@ -1890,6 +2286,48 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		}
 	}
 
+	function buildDisplayNumbers(items, rootId, excludedIds = new Set()) {
+		const numbers = new Map();
+		const children = new Map();
+		for (const item of items) {
+			const parentId = item.parentId ?? 0;
+			const siblings = children.get(parentId) ?? [];
+			siblings.push(item);
+			children.set(parentId, siblings);
+		}
+		const visited = new Set([rootId]);
+		const visit = (parentId, prefix) => {
+			const siblings = (children.get(parentId) ?? []).filter(({
+				id
+			}) => !excludedIds.has(id) && !visited.has(id)).sort((a, b) => (a.sortIndex ?? 0) - (b.sortIndex ?? 0));
+			siblings.forEach((item, index) => {
+				visited.add(item.id);
+				const number = prefix ? `${prefix}.${index + 1}` : String(index + 1);
+				numbers.set(item.id, number);
+				visit(item.id, number);
+			});
+		};
+		if (!excludedIds.has(rootId)) {
+			visit(rootId, '');
+		}
+		return numbers;
+	}
+
+	function buildCopyText(selection, numbers) {
+		return selection.map(({
+			itemId,
+			selectedText,
+			level,
+			isChecklistTitle
+		}) => {
+			const number = numbers.get(itemId);
+			if (isChecklistTitle || !number) {
+				return selectedText;
+			}
+			return `${'\t'.repeat(Math.max(0, level - 1))}${number}. ${selectedText}`;
+		}).join('\n');
+	}
+
 	const FORMATTING_SHORTCUT_ACTION_BY_CODE = Object.freeze({
 		KeyB: tasks_v2_lib_checkListBbCode.ChecklistFormattingAction.Bold,
 		KeyI: tasks_v2_lib_checkListBbCode.ChecklistFormattingAction.Italic,
@@ -2039,10 +2477,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		},
 		watch: {
 			readonly(value) {
-				if (!value || !this.isEditorActive) {
+				if (!value) {
 					return;
 				}
-				const session = this.checkListEditor?.deactivate?.('readonly');
+				this.checkListEditor?.cancelActivation(this);
+				const session = this.isEditorActive ? this.checkListEditor?.deactivate?.('readonly') : null;
 				this.isEditorActive = false;
 				this.commitEditorSession(session);
 			},
@@ -2065,6 +2504,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		},
 		created() {
 			this.activationPoint = null;
+			this.activationPromise = null;
+			this.isActivationFocusNotified = false;
+			this.isEditorUnmounted = false;
 		},
 		mounted() {
 			requestAnimationFrame(() => {
@@ -2072,7 +2514,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			});
 			this.observeReadonlyOverflow();
 		},
-		unmounted() {
+		beforeUnmount() {
+			this.isEditorUnmounted = true;
+			this.checkListEditor?.cancelActivation(this);
 			if (this.checkListEditor?.isActive(this.checkListEditorItem?.getId())) {
 				const session = this.checkListEditor.deactivate?.('layer-unmount');
 				this.commitEditorSession(session);
@@ -2114,23 +2558,27 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				this.readonlyResizeObserver?.disconnect();
 				this.readonlyResizeObserver = null;
 			},
-			focusTextarea() {
+			async focusTextarea() {
 				if (this.readonly || !this.checkListEditor) {
 					this.$refs.growingTextArea?.focusTextarea();
-					return;
+					return false;
 				}
 				if (this.checkListEditor.isActive(this.checkListEditorItem?.getId())) {
 					this.checkListEditor.focus();
-					return;
+					return true;
 				}
-				this.activateEditor(true);
+				const display = this.$refs.editableDisplay;
+				if (display && document.activeElement !== display) {
+					display.focus();
+					return document.activeElement === display ? this.activationPromise : false;
+				}
+				return this.activateEditor(true);
 			},
 			async selectAllText() {
 				if (this.checkListEditor) {
-					this.focusTextarea();
-					await this.$nextTick();
-					await this.$nextTick();
-					this.checkListEditor.selectAll();
+					if ((await this.focusTextarea()) && !this.readonly && !this.isEditorUnmounted && this.checkListEditor.isActive(this.checkListEditorItem?.getId())) {
+						this.checkListEditor.selectAll?.();
+					}
 					return;
 				}
 				const textarea = getTextarea(this.$refs.growingTextArea);
@@ -2204,38 +2652,41 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				this.setTextareaSelectionRange(selection);
 				this.emitSelectionChange();
 			},
-			activateEditor(focus = false, point = null) {
-				if (this.readonly || !this.checkListEditor || !this.checkListEditorItem) {
-					return;
+			async activateEditor(focus = false, point = null) {
+				if (this.readonly || this.isEditorUnmounted || !this.checkListEditor || !this.checkListEditorItem) {
+					return false;
 				}
-				this.isEditorActive = true;
-				void this.$nextTick(() => {
-					this.checkListEditor.activate({
-						itemId: this.checkListEditorItem.getId(),
-						source: this.modelValue,
-						container: this.$refs.editorHost,
-						aria: this.editorAria,
-						layer: this,
-						handlers: {
-							onEnter: event => {
-								this.$emit('enterBlur', event);
-								event.target?.blur?.();
-								return true;
-							},
-							onEscape: event => this.handleEditorEscape(event),
-							onTab: event => this.handleEditorTab(event)
-						}
-					});
-					if (focus) {
-						this.checkListEditor.focus(point);
+				this.checkListEditor.cancelActivation();
+				this.isActivationFocusNotified = true;
+				this.$emit('focus');
+				return this.checkListEditor.activate({
+					itemId: this.checkListEditorItem.getId(),
+					layer: this,
+					focus,
+					point,
+					handlers: {
+						onEnter: event => {
+							this.$emit('enterBlur', event);
+							event.target?.blur?.();
+							return true;
+						},
+						onEscape: event => this.handleEditorEscape(event),
+						onTab: event => this.handleEditorTab(event)
 					}
 				});
+			},
+			prepareEditorHost() {
+				this.isEditorActive = true;
 			},
 			activateEditorView() {
 				this.isEditorActive = true;
 			},
 			deactivateEditorView() {
 				this.isEditorActive = false;
+				if (this.isActivationFocusNotified) {
+					this.isActivationFocusNotified = false;
+					this.$emit('blur');
+				}
 			},
 			handleActivationPointerDown(event) {
 				this.activationPoint = {
@@ -2248,13 +2699,18 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				// a title focused by Tab or by the component keeps the caret at the end of the text.
 				const point = this.activationPoint;
 				this.activationPoint = null;
-				this.activateEditor(true, point);
+				this.activationPromise = this.activateEditor(true, point);
 				if (!this.hasTitle) {
 					this.$emit('emptyFocus');
 				}
 			},
 			handleEditorFocus(event) {
 				if (event.target !== this.$refs.editorHost && !this.$refs.editorHost?.contains(event.target)) {
+					return;
+				}
+				if (this.isActivationFocusNotified) {
+					this.isActivationFocusNotified = false;
+					this.emitSelectionChange();
 					return;
 				}
 				this.handleFocus(event);
@@ -2290,7 +2746,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				return this.routeKeyboardEvent('routeEscape', event);
 			},
 			handleTextareaEscapeCapture(event) {
-				if (event.target !== getTextarea(this.$refs.growingTextArea)) {
+				if (event.target !== getTextarea(this.$refs.growingTextArea) && event.target !== this.$refs.editableDisplay) {
 					return;
 				}
 				if (event.isComposing) {
@@ -2302,6 +2758,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			routeKeyboardEvent(method, event) {
 				const route = this.checkListKeyboardRouter?.[method];
 				const handled = main_core.Type.isFunction(route) && route.call(this.checkListKeyboardRouter, this.checkListEditorItem?.getId(), event) === true;
+				this.checkListEditor?.cancelActivation(this);
 				if (handled) {
 					event.preventDefault();
 					event.stopPropagation();
@@ -2312,6 +2769,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				if (event.target && event.target.closest && event.target.closest('.tasks-check-list-formatting-layer-link')) {
 					this.$emit('linkClick', event);
 					return;
+				}
+				if (!this.readonly && !this.isEditorActive && this.$refs.editableDisplay?.contains(event.target) && !this.checkListEditor?.isLoading(this.checkListEditorItem?.getId())) {
+					void this.activateEditor(true, {
+						x: event.clientX,
+						y: event.clientY
+					});
 				}
 				this.$emit('click', event);
 				this.emitSelectionChange();
@@ -2344,7 +2807,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				this.applyFormatting(action);
 			},
 			handleIndentationShortcut(event) {
-				if (event.key !== 'Tab' || event.target !== getTextarea(this.$refs.growingTextArea)) {
+				if (event.key !== 'Tab' || event.target !== getTextarea(this.$refs.growingTextArea) && event.target !== this.$refs.editableDisplay) {
 					return false;
 				}
 				return this.routeKeyboardEvent('routeTab', event);
@@ -2719,6 +3182,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			isEdit: {},
 			checkListEditor: {
 				default: null
+			},
+			checkListCopyDraftScope: {
+				default: () => ({
+					hasItem: () => false,
+					isSending: () => false
+				})
 			}
 		},
 		provide() {
@@ -2782,12 +3251,27 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				return this.task.rights.checklistEdit || checkListItem?.creator?.id === this.currentUserId;
 			},
 			canModify() {
+				if (this.isCopyDraftLocked) {
+					return false;
+				}
 				return this.item?.actions?.modify === true;
 			},
 			canRemove() {
+				if (this.isCopyDraftLocked) {
+					return false;
+				}
 				return this.item?.actions?.remove === true;
 			},
+			isCopyDraftLocked() {
+				return this.isCopyDraftItem && this.checkListCopyDraftScope.isSending?.() === true;
+			},
+			isCopyDraftItem() {
+				return this.checkListCopyDraftScope.hasItem(this.id);
+			},
 			canToggle() {
+				if (this.isCopyDraftItem) {
+					return false;
+				}
 				if (this.readOnly && !this.isItemEdit && this.isEdit) {
 					return false;
 				}
@@ -3176,6 +3660,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			BIcon: ui_iconSet_api_vue.BIcon,
 			BMenu: ui_system_menu_vue.BMenu,
 			CheckListFormattingLayer,
+			CheckListCopyTarget,
 			CheckListItemParticipants,
 			UserCheckbox: tasks_v2_component_elements_userCheckbox.UserCheckbox,
 			ProgressBar: tasks_v2_component_elements_progressBar.ProgressBar
@@ -3184,7 +3669,18 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			hint: ui_vue3_directives_hint.hint
 		},
 		mixins: [CheckListItemMixin],
-		inject: ['setItemsRef'],
+		inject: {
+			setItemsRef: {},
+			analytics: {
+				default: () => ({})
+			},
+			cardType: {
+				default: tasks_v2_const.CardType.Full
+			},
+			embedded: {
+				default: false
+			}
+		},
 		props: {
 			positionIndex: {
 				type: Number,
@@ -3195,7 +3691,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				default: false
 			}
 		},
-		emits: ['startGroupMode', 'openCheckList', 'panelTab', 'close', 'stickinessChange'],
+		emits: ['startGroupMode', 'openCheckList', 'panelTab', 'close', 'stickinessChange', 'copyTargetSelect'],
 		setup() {
 			return {
 				Actions: ui_iconSet_api_vue.Actions,
@@ -3206,6 +3702,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			return {
 				isSticky: false,
 				isMenuShown: false,
+				isCopyTargetShown: false,
 				menuRemoveSectionCode: 'removeSection'
 			};
 		},
@@ -3222,6 +3719,23 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					items: this.menuItems,
 					targetContainer: document.body,
 					closeByEsc: true
+				};
+			},
+			autonumberingItem() {
+				if (!this.task.rights.checklistAdd) {
+					return null;
+				}
+				return {
+					title: this.loc('TASKS_V2_CHECK_LIST_ITEM_MENU_AUTONUMBERING'),
+					icon: ui_iconSet_api_vue.Outline.NUMBERED_LIST,
+					isSelected: this.task.checklistAutonumbering === true,
+					dataset: {
+						id: `MenuProfileAutonumbering-${this.id}`,
+						testid: 'tasks-check-list-parent-item-autonumbering-btn'
+					},
+					onClick: () => {
+						void this.toggleAutonumbering();
+					}
 				};
 			},
 			menuItems() {
@@ -3265,6 +3779,15 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 						}
 					}
 				};
+				const copyItem = {
+					title: this.loc('TASKS_V2_CHECK_LIST_ITEM_MENU_COPY'),
+					icon: ui_iconSet_api_vue.Outline.COPY,
+					dataset: {
+						id: `MenuProfileCopy-${this.id}`,
+						testid: 'tasks-check-list-parent-item-copy-btn'
+					},
+					onClick: this.showCopyTarget.bind(this)
+				};
 				const removeItem = {
 					sectionCode: this.menuRemoveSectionCode,
 					design: 'alert',
@@ -3276,9 +3799,22 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					onClick: this.removeItem.bind(this)
 				};
 				if (this.isPreview) {
-					return [collapseItem, this.canModify ? editItem : null, this.canRemove ? removeItem : null];
+					return [collapseItem, this.autonumberingItem, this.canCopyCheckList ? copyItem : null, this.canModify ? editItem : null, this.canRemove ? removeItem : null];
 				}
-				return [collapseItem, this.canModify ? groupActionsItem : null, this.canRemove ? removeItem : null];
+				return [collapseItem, this.autonumberingItem, this.canModify ? groupActionsItem : null, this.canCopyCheckList ? copyItem : null, this.canRemove ? removeItem : null];
+			},
+			copyTargetConfig() {
+				return getCopyTargetConfig(this.taskId);
+			},
+			canCopyCheckList() {
+				return this.copyTargetConfig?.menuEnabled === true && tasks_v2_lib_idUtils.idUtils.isReal(this.taskId) && this.isItemEdit && !this.hasCopyDraft;
+			},
+			hasCopyDraft() {
+				const drafts = this.$store.getters[`${tasks_v2_const.Model.Interface}/checkListCopyDrafts`];
+				return Boolean(drafts?.[this.taskId]);
+			},
+			isMenuExpanded() {
+				return this.isMenuShown || this.isCopyTargetShown;
 			},
 			itemIcon() {
 				return this.completed ? ui_iconSet_api_vue.Outline.CHECK_L : ui_iconSet_api_vue.Outline.CHECK_LIST;
@@ -3331,7 +3867,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			}
 		},
 		watch: {
-			async isMenuShown() {
+			async isMenuExpanded() {
 				await this.$nextTick();
 				this.syncMenuExpandedState();
 			},
@@ -3387,6 +3923,30 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			}
 		},
 		methods: {
+			async toggleAutonumbering() {
+				const enabled = !this.task.checklistAutonumbering;
+				let isSuccess = false;
+				try {
+					const result = await tasks_v2_provider_service_taskService.taskService.update(this.taskId, {
+						checklistAutonumbering: enabled
+					});
+					isSuccess = tasks_v2_provider_service_taskService.taskService.isUpdateConfirmed(this.taskId, result, tasks_v2_const.Endpoint.CheckListSetAutonumbering);
+				} catch {
+					isSuccess = false;
+				}
+				tasks_v2_lib_analytics.analytics.sendCheckListAutoNumbering(this.analytics, {
+					cardType: this.cardType,
+					embedded: this.embedded,
+					isSuccess,
+					enabled,
+					taskId: this.taskId,
+					viewersCount: this.task.auditorsIds?.length ?? 0,
+					...(this.task.groupId > 0 ? {
+						projectId: this.task.groupId
+					} : {}),
+					coexecutorsCount: this.task.accomplicesIds?.length ?? 0
+				});
+			},
 			startMenuAriaSynchronization() {
 				this.menuAriaObserver = new MutationObserver(() => {
 					this.syncMenuExpandedState();
@@ -3413,7 +3973,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				if (!trigger) {
 					return;
 				}
-				const expanded = this.isMenuShown ? 'true' : 'false';
+				const expanded = this.isMenuExpanded ? 'true' : 'false';
 				if (trigger.getAttribute('aria-expanded') !== expanded) {
 					trigger.setAttribute('aria-expanded', expanded);
 				}
@@ -3516,6 +4076,19 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			showMenu() {
 				this.isMenuShown = true;
 			},
+			showCopyTarget() {
+				this.isCopyTargetShown = true;
+			},
+			handleCopyTargetSelect(selection) {
+				this.isCopyTargetShown = false;
+				this.$emit('copyTargetSelect', {
+					checkListId: this.id,
+					...selection
+				});
+			},
+			handleCopyTargetClose() {
+				this.isCopyTargetShown = false;
+			},
 			toggleCollapse() {
 				const localCollapsedState = !this.collapsed;
 				if (this.isPreview && this.isEdit) {
@@ -3553,7 +4126,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			ref="item"
 			tabindex="-1"
 			class="check-list-widget-parent-item print-no-before"
-			data-testid="tasks-check-list-parent-item"
+			:data-testid="isCopyDraftItem ? 'tasks-check-list-copy-draft-item' : 'tasks-check-list-parent-item'"
 			:class="{
 				'--complete': completed,
 				'--collapsed': collapsed,
@@ -3716,6 +4289,15 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				/>
 			</div>
 			<BMenu v-if="isMenuShown" :options="menuOptions" @close="isMenuShown = false"/>
+			<CheckListCopyTarget
+				v-if="isCopyTargetShown"
+				:bindElement="$refs.more"
+				:sourceEntityId="taskId"
+				:sourceEntity="task"
+				:checkListId="id"
+				@select="handleCopyTargetSelect"
+				@close="handleCopyTargetClose"
+			/>
 		</div>
 	`
 	};
@@ -4021,6 +4603,10 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		mixins: [CheckListItemMixin],
 		inject: ['setItemsRef', 'getItemsRef'],
 		props: {
+			displayNumber: {
+				type: String,
+				default: null
+			},
 			itemOffset: {
 				type: String,
 				default: '0'
@@ -4315,6 +4901,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					:ariaLabel="plainTitle"
 					@click="complete(!completed)"
 				/>
+				<span
+					v-if="displayNumber"
+					class="check-list-widget-child-item-number"
+					data-testid="tasks-check-list-child-item-number"
+					:style="{ color: textColor }"
+				>{{ displayNumber }}.</span>
 				<div
 					v-if="item.isImportant"
 					class="check-list-widget-child-item-important"
@@ -4533,7 +5125,13 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		},
 		inject: {
 			task: {},
-			taskId: {}
+			taskId: {},
+			checkListCopyDraftScope: {
+				default: () => ({
+					hasItem: () => false,
+					isSending: () => false
+				})
+			}
 		},
 		props: {
 			checkListId: {
@@ -4557,7 +5155,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				default: false
 			}
 		},
-		emits: ['show', 'update', 'addItem', 'addItemFromBtn', 'removeItem', 'focus', 'blur', 'emptyBlur', 'formattingSelectionChange', 'startGroupMode', 'toggleGroupModeSelected', 'openCheckList', 'itemPointerEnter', 'itemPointerLeave', 'panelTab', 'unlinkTask', 'close'],
+		emits: ['show', 'update', 'addItem', 'addItemFromBtn', 'removeItem', 'focus', 'blur', 'emptyBlur', 'formattingSelectionChange', 'startGroupMode', 'toggleGroupModeSelected', 'openCheckList', 'copyTargetSelect', 'itemPointerEnter', 'itemPointerLeave', 'panelTab', 'unlinkTask', 'close'],
 		setup() {},
 		data() {
 			return {
@@ -4569,8 +5167,23 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			...ui_vue3_vuex.mapGetters({
 				currentUserId: `${tasks_v2_const.Model.Interface}/currentUserId`,
 				disableCheckListAnimations: `${tasks_v2_const.Model.Interface}/disableCheckListAnimations`,
-				draggedCheckListId: `${tasks_v2_const.Model.Interface}/draggedCheckListId`
+				draggedCheckListId: `${tasks_v2_const.Model.Interface}/draggedCheckListId`,
+				deletingCheckListIds: `${tasks_v2_const.Model.Interface}/deletingCheckListIds`
 			}),
+			autonumberingEnabled() {
+				return this.task.checklistAutonumbering === true;
+			},
+			displayNumbers() {
+				const numbers = new Map();
+				if (!this.autonumberingEnabled) {
+					return numbers;
+				}
+				const excludedIds = new Set(Object.values(this.deletingCheckListIds ?? {}));
+				this.checkLists.filter(item => item.parentId === 0).forEach(root => {
+					buildDisplayNumbers(this.checkLists, root.id, excludedIds).forEach((number, id) => numbers.set(id, number));
+				});
+				return numbers;
+			},
 			checkLists() {
 				return this.$store.getters[`${tasks_v2_const.Model.CheckList}/getByIds`](this.task.checklist);
 			},
@@ -4610,6 +5223,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					return stickyParentItemIds.has(String(checkList.id));
 				});
 				return stickyParentCheckLists[stickyParentCheckLists.length - 1]?.id ?? this.parentCheckLists[0].id;
+			}
+		},
+		watch: {
+			displayNumbers(numbers) {
+				this.itemDragManager?.updateDisplayNumbers(numbers);
 			}
 		},
 		created() {
@@ -4667,6 +5285,70 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			this.unsubscribeFromEvents();
 		},
 		methods: {
+			handleCopy(event) {
+				if (!this.autonumberingEnabled || !event.clipboardData || this.isCopyEditor(event.target)) {
+					return;
+				}
+				const selection = this.$el.ownerDocument.getSelection();
+				if (!selection || selection.isCollapsed || selection.rangeCount !== 1) {
+					return;
+				}
+				const range = selection.getRangeAt(0);
+				if (!this.$el.contains(range.startContainer) || !this.$el.contains(range.endContainer) || this.isCopyEditor(range.startContainer) || this.isCopyEditor(range.endContainer)) {
+					return;
+				}
+				const rows = this.getCopySelection(range);
+				if (rows.length === 0 || rows.length === 1 && !rows[0].fullySelected) {
+					return;
+				}
+				event.clipboardData.setData('text/plain', buildCopyText(rows, this.displayNumbers));
+				event.preventDefault();
+			},
+			isCopyEditor(node) {
+				const element = main_core.Type.isElementNode(node) ? node : node?.parentElement;
+				const selector = ['textarea', 'input:not([type="checkbox"]):not([type="radio"])', '[contenteditable="true"]', '.tasks-check-list-formatting-layer-editor'].join(', ');
+				return Boolean(element?.closest(selector));
+			},
+			getCopySelection(range) {
+				const rows = [];
+				const seen = new Set();
+				const selector = '[data-testid="tasks-check-list-formatting-layer-display"]';
+				this.$el.querySelectorAll(selector).forEach(title => {
+					if (title.getClientRects().length === 0 || getComputedStyle(title).visibility === 'hidden' || !range.intersectsNode(title)) {
+						return;
+					}
+					const id = title.closest('[data-id]')?.dataset.id;
+					const item = this.checkLists.find(candidate => String(candidate.id) === id);
+					if (!item || item.hidden || seen.has(item.id) || item.parentId !== 0 && !this.displayNumbers.has(item.id)) {
+						return;
+					}
+					const contents = title.ownerDocument.createRange();
+					contents.selectNodeContents(title);
+					const selected = range.cloneRange();
+					if (range.compareBoundaryPoints(Range.START_TO_START, contents) < 0) {
+						selected.setStart(contents.startContainer, contents.startOffset);
+					}
+					if (range.compareBoundaryPoints(Range.END_TO_END, contents) > 0) {
+						selected.setEnd(contents.endContainer, contents.endOffset);
+					}
+					const selectedText = selected.toString();
+					if (!selectedText) {
+						return;
+					}
+					seen.add(item.id);
+					rows.push({
+						itemId: item.id,
+						selectedText,
+						level: this.getItemLevel(item),
+						isChecklistTitle: item.parentId === 0,
+						fullySelected: selectedText === contents.toString()
+					});
+				});
+				return rows;
+			},
+			isCopyDraftLocked(itemId) {
+				return this.checkListCopyDraftScope.hasItem(itemId) && this.checkListCopyDraftScope.isSending?.() === true;
+			},
 			subscribeToEvents() {
 				main_core_events.EventEmitter.subscribe(tasks_v2_const.EventName.ShowCheckList, this.handleShowCheckListEvent);
 				main_core_events.EventEmitter.subscribe(tasks_v2_const.EventName.ShowCheckListItems, this.handleShowCheckListItemsEvent);
@@ -4874,7 +5556,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			}
 		},
 		template: `
-		<div class="check-list-widget-container" data-testid="tasks-check-list-widget">
+		<div class="check-list-widget-container" data-testid="tasks-check-list-widget" @copy="handleCopy">
 			<TransitionGroup
 				:css="!disableCheckListAnimations"
 				name="check-list"
@@ -4918,6 +5600,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 							@formattingSelectionChange="(itemId, actions) => $emit('formattingSelectionChange', itemId, actions)"
 							@startGroupMode="(id) => $emit('startGroupMode', id)"
 							@openCheckList="(id) => $emit('openCheckList', id)"
+							@copyTargetSelect="(data) => $emit('copyTargetSelect', data)"
 							@panelTab="(data) => $emit('panelTab', data)"
 							@close="$emit('close')"
 							@stickinessChange="handleParentStickinessChange"
@@ -4950,6 +5633,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 							<template v-else>
 								<CheckListChildItem
 									:id="childItem.id"
+									:displayNumber="displayNumbers.get(childItem.id) ?? null"
 									:itemOffset="getItemOffset(childItem)"
 									:isPreview
 									:checkListId
@@ -4979,7 +5663,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 							class="check-list-widget-item check-list-draggable-item"
 						>
 							<CheckListAddItem
-								v-if="canAddItem"
+								v-if="canAddItem && !isCopyDraftLocked(parentItem.id)"
 								:isPreview
 								@addItem="$emit('addItemFromBtn', parentItem.id)"
 							/>
@@ -6246,726 +6930,6 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		}
 	}
 
-	const HISTORY_PUSH_TAG = 'history-push';
-	class CheckListLinkPlugin extends ui_textEditor.BasePlugin {
-		constructor(editor) {
-			super(editor);
-			this.cleanUpRegister(editor.registerCommand(ui_lexical_link.TOGGLE_LINK_COMMAND, payload => this.toggleLink(payload), ui_lexical_core.COMMAND_PRIORITY_LOW));
-		}
-		static getName() {
-			return 'CheckListLink';
-		}
-		static getNodes() {
-			return [ui_lexical_link.LinkNode];
-		}
-		importBBCode() {
-			return {
-				url: () => ({
-					conversion: node => {
-						const sourceUrl = node.getValue() || node.toPlainText();
-						const safeUrl = tasks_v2_lib_checkListBbCode.CheckListBbCode.sanitizeUrl(sourceUrl);
-						return {
-							node: safeUrl ? ui_lexical_link.$createLinkNode(safeUrl, {
-								target: '_blank'
-							}) : null
-						};
-					},
-					priority: 0
-				})
-			};
-		}
-		exportBBCode() {
-			return {
-				link: node => {
-					const scheme = this.getEditor().getBBCodeScheme();
-					const safeUrl = tasks_v2_lib_checkListBbCode.CheckListBbCode.sanitizeUrl(node.getURL());
-					return {
-						node: safeUrl ? scheme.createElement({
-							name: 'url',
-							value: safeUrl
-						}) : scheme.createFragment()
-					};
-				}
-			};
-		}
-		validateScheme() {
-			return {
-				nodes: [{
-					nodeClass: ui_lexical_link.LinkNode
-				}],
-				bbcodeMap: {
-					link: 'url'
-				}
-			};
-		}
-		toggleLink(payload) {
-			if (payload === null) {
-				ui_lexical_core.$addUpdateTag(HISTORY_PUSH_TAG);
-				ui_lexical_link.$toggleLink(null);
-				return true;
-			}
-			const selection = ui_lexical_core.$getSelection();
-			if (!ui_lexical_core.$isRangeSelection(selection)) {
-				return false;
-			}
-			if (this.#selectionHasLink(selection)) {
-				ui_lexical_core.$addUpdateTag(HISTORY_PUSH_TAG);
-				ui_lexical_link.$toggleLink(null);
-				return true;
-			}
-			const sourceUrl = main_core.Type.isString(payload) ? payload : payload?.url;
-			const safeUrl = tasks_v2_lib_checkListBbCode.CheckListBbCode.sanitizeUrl(sourceUrl);
-			if (!safeUrl) {
-				return false;
-			}
-			const attributes = {
-				target: '_blank',
-				rel: 'noopener noreferrer'
-			};
-			if (selection.isCollapsed()) {
-				ui_lexical_core.$addUpdateTag(HISTORY_PUSH_TAG);
-				this.#insertLink(selection, safeUrl, attributes);
-				return true;
-			}
-			ui_lexical_core.$addUpdateTag(HISTORY_PUSH_TAG);
-			ui_lexical_link.$toggleLink(safeUrl, attributes);
-			return true;
-		}
-		#insertLink(selection, url, attributes) {
-			const linkNode = ui_lexical_link.$createLinkNode(url, attributes);
-			linkNode.append(ui_lexical_core.$createTextNode(url));
-			const anchor = selection.anchor;
-			if (anchor.type === 'text' && anchor.getNode().isSimpleText()) {
-				const anchorNode = anchor.getNode();
-				const selectionOffset = anchor.offset;
-				const splitNodes = anchorNode.splitText(selectionOffset);
-				if (selectionOffset === 0) {
-					// LexicalNode.insertBefore updates the editor tree, not the DOM.
-					// eslint-disable-next-line @bitrix24/bitrix24-rules/no-native-dom-methods
-					splitNodes[0].insertBefore(linkNode);
-				} else {
-					splitNodes[0].insertAfter(linkNode);
-				}
-				linkNode.select();
-				return;
-			}
-			ui_lexical_core.$insertNodes([linkNode]);
-			if (ui_lexical_core.$isRootOrShadowRoot(linkNode.getParentOrThrow())) {
-				ui_lexical_utils.$wrapNodeInElement(linkNode, ui_lexical_core.$createParagraphNode).selectEnd();
-			}
-		}
-		#selectionHasLink(selection) {
-			return selection.getNodes().some(node => {
-				let currentNode = node;
-				while (currentNode) {
-					if (ui_lexical_link.$isLinkNode(currentNode)) {
-						return true;
-					}
-					currentNode = currentNode.getParent();
-				}
-				return false;
-			});
-		}
-	}
-
-	const FormattingByAction = Object.freeze({
-		[tasks_v2_lib_checkListBbCode.ChecklistFormattingAction.Bold]: 'bold',
-		[tasks_v2_lib_checkListBbCode.ChecklistFormattingAction.Italic]: 'italic',
-		[tasks_v2_lib_checkListBbCode.ChecklistFormattingAction.Underline]: 'underline',
-		[tasks_v2_lib_checkListBbCode.ChecklistFormattingAction.Strikethrough]: 'strikethrough'
-	});
-	const FormattingActionByCode = Object.freeze({
-		KeyB: tasks_v2_lib_checkListBbCode.ChecklistFormattingAction.Bold,
-		KeyI: tasks_v2_lib_checkListBbCode.ChecklistFormattingAction.Italic,
-		KeyU: tasks_v2_lib_checkListBbCode.ChecklistFormattingAction.Underline,
-		KeyS: tasks_v2_lib_checkListBbCode.ChecklistFormattingAction.Strikethrough
-	});
-	const getFormattingActionFromKeyboardEvent = event => {
-		if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) {
-			return null;
-		}
-		return FormattingActionByCode[event.code] ?? null;
-	};
-
-	// Port of the non-exported ui.text-editor helper of the same name.
-	const getSelectedNode = selection => {
-		const anchorNode = selection.anchor.getNode();
-		const focusNode = selection.focus.getNode();
-		if (anchorNode === focusNode) {
-			return anchorNode;
-		}
-		const startPoint = selection.isBackward() ? selection.focus : selection.anchor;
-		return ui_lexical_selection.$isAtNodeEnd(startPoint) ? anchorNode : focusNode;
-	};
-
-	// Port of the non-exported ui.text-editor helpers `getSelectionRect` and `$getSelectionPosition`,
-	// narrowed to the caret end of a live native selection: no scroll offsets and no vertical gap.
-	const getNativeSelectionAnchorRect = nativeSelection => {
-		const range = nativeSelection.getRangeAt(0);
-		const isBackward = range.startContainer !== nativeSelection.anchorNode || range.startOffset !== nativeSelection.anchorOffset;
-		const rects = range.getClientRects();
-		// The caret line is taken as it comes: `top === 0` is where a line at the top edge of the window
-		// stands, not a sign of a missing rectangle. Only a range without rectangles at all degrades.
-		let rect = rects[isBackward ? 0 : rects.length - 1];
-		if (!rect) {
-			const {
-				anchorNode
-			} = nativeSelection;
-			if (!main_core.Type.isFunction(anchorNode?.getBoundingClientRect)) {
-				return null;
-			}
-			rect = anchorNode.getBoundingClientRect();
-		}
-		return {
-			x: isBackward ? rect.left : rect.right,
-			top: rect.top,
-			bottom: rect.bottom
-		};
-	};
-
-	// The document comes from the editor: a checklist is shown in a slider and in a card popup of its own.
-	// `caretPositionFromPoint` is the standard API, `caretRangeFromPoint` its WebKit-only predecessor.
-	const createCaretRangeFromPoint = (ownerDocument, {
-		x,
-		y
-	}) => {
-		if (main_core.Type.isFunction(ownerDocument.caretPositionFromPoint)) {
-			const position = ownerDocument.caretPositionFromPoint(x, y);
-			if (!position) {
-				return null;
-			}
-			const range = ownerDocument.createRange();
-			range.setStart(position.offsetNode, position.offset);
-			range.collapse(true);
-			return range;
-		}
-		if (!main_core.Type.isFunction(ownerDocument.caretRangeFromPoint)) {
-			return null;
-		}
-		const range = ownerDocument.caretRangeFromPoint(x, y);
-		range?.collapse(true);
-		return range;
-	};
-	class CheckListEditorAdapter {
-		#editor = null;
-		#editorFactory;
-		#onChange;
-		#onSelectionChange;
-		#activeSession = null;
-		#changeHandler = null;
-		#generation = 0;
-		#destroyed = false;
-		#managedAriaAttributes = new Set();
-		constructor(options = {}) {
-			this.#editorFactory = main_core.Type.isFunction(options.editorFactory) ? options.editorFactory : editorOptions => new ui_textEditor.BasicEditor(editorOptions);
-			this.#onChange = main_core.Type.isFunction(options.onChange) ? options.onChange : () => {};
-			this.#onSelectionChange = main_core.Type.isFunction(options.onSelectionChange) ? options.onSelectionChange : () => {};
-		}
-		activate({
-			itemId,
-			source,
-			container,
-			aria,
-			selection = null,
-			handlers = {}
-		}) {
-			if (this.#destroyed || !main_core.Type.isElementNode(container)) {
-				return null;
-			}
-			const editor = this.#getEditor();
-			if (this.#activeSession?.itemId === itemId) {
-				this.#activeSession.handlers = handlers;
-				editor.renderTo(container);
-				this.#applyAria(aria);
-				if (selection) {
-					this.restoreSelection(selection);
-				}
-				return null;
-			}
-			const previousSession = this.deactivate('switch');
-			editor.renderTo(container);
-			this.#applyAria(aria);
-			const prepared = tasks_v2_lib_checkListBbCode.CheckListBbCode.prepareForEditor(source);
-			const generation = ++this.#generation;
-			this.#activeSession = {
-				itemId,
-				originalSource: prepared.originalSource,
-				currentSource: prepared.originalSource,
-				dirty: false,
-				generation,
-				handlers
-			};
-			this.#unsubscribeFromChanges();
-			editor.setText(prepared.editorSource, {
-				discrete: true
-			});
-			editor.clearHistory();
-			this.#subscribeToChanges(itemId, generation);
-			if (selection) {
-				this.restoreSelection(selection);
-			}
-			return previousSession;
-		}
-		isActive(itemId) {
-			return String(this.#activeSession?.itemId) === String(itemId);
-		}
-		getActiveItemId() {
-			return this.#activeSession?.itemId ?? null;
-		}
-		isDirty() {
-			return this.#activeSession?.dirty === true;
-		}
-		replaceSource(itemId, source) {
-			if (!this.isActive(itemId) || !this.#editor) {
-				return {
-					status: 'inactive'
-				};
-			}
-			if (source === this.#activeSession.currentSource) {
-				return {
-					status: 'current'
-				};
-			}
-			if (this.#activeSession.dirty) {
-				return {
-					status: 'conflict',
-					itemId,
-					localSource: this.#serializeSession(this.#activeSession),
-					externalSource: source
-				};
-			}
-			const prepared = tasks_v2_lib_checkListBbCode.CheckListBbCode.prepareForEditor(source);
-			const generation = ++this.#generation;
-			this.#unsubscribeFromChanges();
-			this.#activeSession = {
-				...this.#activeSession,
-				originalSource: prepared.originalSource,
-				currentSource: prepared.originalSource,
-				dirty: false,
-				generation
-			};
-			this.#editor.setText(prepared.editorSource, {
-				discrete: true
-			});
-			this.#editor.clearHistory();
-			this.#subscribeToChanges(itemId, generation);
-			return {
-				status: 'replaced',
-				generation
-			};
-		}
-		deactivate(reason = 'deactivate') {
-			if (!this.#activeSession || !this.#editor) {
-				return null;
-			}
-			const session = this.#activeSession;
-			const source = this.#serializeSession(session);
-			this.#unsubscribeFromChanges();
-			this.#editor.clearHistory();
-			this.#editor.update(() => ui_lexical_core.$setSelection(null), {
-				discrete: true
-			});
-			this.#editor.setRootElement(null);
-			main_core.Dom.remove(this.#editor.getRootContainer());
-			this.#activeSession = null;
-			this.#generation++;
-			return {
-				itemId: session.itemId,
-				source,
-				dirty: session.dirty,
-				reason
-			};
-		}
-		focus(point = null) {
-			if (point && this.#editor && this.#activeSession) {
-				this.#selectAtPoint(point);
-			}
-			this.#editor?.focus(null, {
-				defaultSelection: 'rootEnd'
-			});
-		}
-
-		/**
-		 * The browser drops a drag whose element has gone, and the press that raises the editor removes
-		 * exactly that element -- the read-only title it replaces. The rest of such a drag is followed
-		 * here, from the caret left at the press point to the position under the pointer.
-		 */
-		extendSelectionTo(point) {
-			if (!this.#editor || !this.#activeSession) {
-				return;
-			}
-			const editable = this.#editor.getEditableContainer();
-			const range = createCaretRangeFromPoint(editable.ownerDocument, point);
-			if (!range || !editable.contains(range.startContainer)) {
-				return;
-			}
-			const nativeSelection = editable.ownerDocument.getSelection();
-			if (editable.contains(nativeSelection?.anchorNode)) {
-				nativeSelection.extend(range.startContainer, range.startOffset);
-			}
-		}
-		selectAll() {
-			if (!this.#editor || !this.#activeSession) {
-				return false;
-			}
-			this.#editor.update(() => ui_lexical_core.$selectAll(), {
-				discrete: true
-			});
-			return true;
-		}
-		setAria(aria) {
-			if (this.#editor && this.#activeSession) {
-				this.#applyAria(aria);
-			}
-		}
-		getVisibleState() {
-			if (!this.#editor || !this.#activeSession) {
-				return null;
-			}
-			return this.#editor.getEditorState().read(() => {
-				const root = ui_lexical_core.$getRoot();
-				const selection = ui_lexical_core.$getSelection();
-				if (!ui_lexical_core.$isRangeSelection(selection)) {
-					return {
-						text: root.getTextContent(),
-						start: 0,
-						end: 0
-					};
-				}
-				return {
-					text: root.getTextContent(),
-					start: this.#getVisibleOffset(selection.anchor),
-					end: this.#getVisibleOffset(selection.focus)
-				};
-			});
-		}
-		captureVisibleRange(start, end) {
-			if (!this.#editor || !this.#activeSession) {
-				return null;
-			}
-			return this.#editor.getEditorState().read(() => {
-				const currentSelection = ui_lexical_core.$getSelection();
-				if (!ui_lexical_core.$isRangeSelection(currentSelection)) {
-					return null;
-				}
-				const nodes = ui_lexical_core.$getRoot().getAllTextNodes();
-				const endNodeIndex = nodes.findIndex(node => node.getKey() === currentSelection.focus.key);
-				if (endNodeIndex < 0) {
-					return null;
-				}
-				let startNode = nodes[endNodeIndex];
-				let startOffset = currentSelection.focus.offset;
-				let remaining = Math.max(0, end - start);
-				for (let index = endNodeIndex; index >= 0 && remaining > 0; index--) {
-					startNode = nodes[index];
-					const available = index === endNodeIndex ? startOffset : startNode.getTextContentSize();
-					if (remaining <= available) {
-						startOffset = available - remaining;
-						remaining = 0;
-						break;
-					}
-					remaining -= available;
-					startOffset = 0;
-				}
-				if (remaining > 0) {
-					return null;
-				}
-				const selection = ui_lexical_core.$createRangeSelection();
-				selection.setTextNodeRange(startNode, startOffset, currentSelection.focus.getNode(), currentSelection.focus.offset);
-				return selection;
-			});
-		}
-		captureSelection() {
-			if (!this.#editor || !this.#activeSession) {
-				return null;
-			}
-			return this.#editor.getEditorState().read(() => {
-				const selection = ui_lexical_core.$getSelection();
-				return ui_lexical_core.$isRangeSelection(selection) ? selection.clone() : null;
-			});
-		}
-		restoreSelection(snapshot) {
-			if (!this.#editor || !this.#activeSession || !ui_lexical_core.$isRangeSelection(snapshot)) {
-				return false;
-			}
-			this.#editor.update(() => {
-				ui_lexical_core.$setSelection(snapshot.clone());
-			}, {
-				discrete: true
-			});
-			return true;
-		}
-		getSelectionAnchorRect() {
-			const nativeSelection = this.#getEditableNativeSelection();
-			return nativeSelection === null ? null : getNativeSelectionAnchorRect(nativeSelection);
-		}
-		dispatchFormatting(action, payload = null) {
-			if (!this.#editor || !this.#activeSession) {
-				return false;
-			}
-			if (action === tasks_v2_lib_checkListBbCode.ChecklistFormattingAction.Link) {
-				return this.#editor.dispatchCommand(ui_lexical_link.TOGGLE_LINK_COMMAND, payload);
-			}
-			const format = FormattingByAction[action];
-			return format ? this.#editor.dispatchCommand(ui_lexical_core.FORMAT_TEXT_COMMAND, format) : false;
-		}
-		getActiveFormattingActions() {
-			if (!this.#editor || !this.#activeSession) {
-				return [];
-			}
-			return this.#editor.getEditorState().read(() => {
-				const selection = ui_lexical_core.$getSelection();
-				if (!ui_lexical_core.$isRangeSelection(selection)) {
-					return [];
-				}
-				const selectedTextNodes = selection.getNodes().filter(node => ui_lexical_core.$isTextNode(node));
-				const actions = Object.entries(FormattingByAction).filter(([, format]) => {
-					return selection.hasFormat(format) || selectedTextNodes.some(node => node.hasFormat(format));
-				}).map(([action]) => action);
-				if (this.#selectionHasLink(selection)) {
-					actions.push(tasks_v2_lib_checkListBbCode.ChecklistFormattingAction.Link);
-				}
-				return actions;
-			});
-		}
-
-		/**
-		 * Emits the selection report again for a caller outside a command handler -- the release of a
-		 * pointer drag, whose own reports were refused while the button was held. Opens the read context
-		 * `#hasFormattableSelection()` needs and a command handler provides.
-		 */
-		reportSelection() {
-			if (!this.#editor || !this.#activeSession) {
-				return;
-			}
-			this.#editor.getEditorState().read(() => this.#emitSelectionChange());
-		}
-		removeVisibleRange(range) {
-			if (!this.#editor || !this.#activeSession || !ui_lexical_core.$isRangeSelection(range)) {
-				return false;
-			}
-			this.#editor.update(() => {
-				const selection = range.clone();
-				ui_lexical_core.$setSelection(selection);
-				selection.removeText();
-			});
-			return true;
-		}
-		destroy() {
-			if (this.#destroyed) {
-				return;
-			}
-			this.deactivate('destroy');
-			this.#editor?.destroy();
-			this.#editor = null;
-			this.#destroyed = true;
-		}
-		#getEditor() {
-			if (this.#editor) {
-				return this.#editor;
-			}
-			this.#editor = this.#editorFactory({
-				plugins: ['RichText', 'Paragraph', 'Clipboard', 'Bold', 'Italic', 'Underline', 'Strikethrough', 'History', 'Placeholder', CheckListLinkPlugin],
-				hideToolbar: true,
-				toolbar: [],
-				floatingToolbar: []
-			});
-			this.#editor.registerCommand(ui_lexical_core.PASTE_COMMAND, event => this.#handlePaste(event), ui_lexical_core.COMMAND_PRIORITY_HIGH);
-			this.#editor.registerCommand(ui_lexical_core.KEY_ENTER_COMMAND, event => this.#handleEnter(event), ui_lexical_core.COMMAND_PRIORITY_HIGH);
-			this.#editor.registerCommand(ui_lexical_core.KEY_ESCAPE_COMMAND, event => this.#handleSessionKey('onEscape', event), ui_lexical_core.COMMAND_PRIORITY_HIGH);
-			this.#editor.registerCommand(ui_lexical_core.KEY_TAB_COMMAND, event => this.#handleSessionKey('onTab', event), ui_lexical_core.COMMAND_PRIORITY_HIGH);
-			this.#editor.registerCommand(ui_lexical_core.KEY_DOWN_COMMAND, event => this.#handleModifier(event), ui_lexical_core.COMMAND_PRIORITY_HIGH);
-			this.#editor.registerCommand(ui_lexical_core.SELECTION_CHANGE_COMMAND, () => {
-				this.#emitSelectionChange();
-				return false;
-			}, ui_lexical_core.COMMAND_PRIORITY_HIGH);
-			return this.#editor;
-		}
-		#subscribeToChanges(itemId, generation) {
-			this.#changeHandler = () => {
-				const session = this.#activeSession;
-				if (!session || session.itemId !== itemId || session.generation !== generation) {
-					return;
-				}
-				session.dirty = true;
-				const source = this.#serializeSession(session);
-				session.currentSource = source;
-				this.#onChange(source, {
-					itemId,
-					generation,
-					dirty: true
-				});
-			};
-			this.#editor.subscribe('onChange', this.#changeHandler);
-		}
-		#unsubscribeFromChanges() {
-			if (this.#changeHandler && this.#editor) {
-				this.#editor.unsubscribe('onChange', this.#changeHandler);
-			}
-			this.#changeHandler = null;
-		}
-		#serializeSession(session) {
-			return tasks_v2_lib_checkListBbCode.CheckListBbCode.serializeFromEditor(this.#editor.getText(), session.originalSource, session.dirty);
-		}
-		#emitSelectionChange() {
-			this.#onSelectionChange(this.getActiveFormattingActions(), {
-				itemId: this.#activeSession?.itemId ?? null,
-				generation: this.#activeSession?.generation ?? null,
-				hasFormattableSelection: this.#hasFormattableSelection()
-			});
-		}
-
-		/**
-		 * The editor is raised over a title the pointer has already pressed, and the focus event that
-		 * raises it carries no coordinates. The editor takes the box the title had, so replaying the press
-		 * point over it keeps the caret where the user aimed.
-		 */
-		#selectAtPoint(point) {
-			// The editable container, not the scroller around it: only what it holds is editable text.
-			const editable = this.#editor.getEditableContainer();
-			const range = createCaretRangeFromPoint(editable.ownerDocument, point);
-			if (!range || !editable.contains(range.startContainer)) {
-				return;
-			}
-			this.#editor.update(() => {
-				const selection = ui_lexical_core.$createRangeSelection();
-				selection.applyDOMRange(range);
-				// An unresolved point leaves the fresh selection on the root: the caret then stays with
-				// the default of `focus()`.
-				if (selection.anchor.key !== ui_lexical_core.$getRoot().getKey()) {
-					ui_lexical_core.$setSelection(selection);
-				}
-			}, {
-				discrete: true
-			});
-		}
-
-		/**
-		 * Premises shared by `#hasFormattableSelection()` and `getSelectionAnchorRect()`: an editable
-		 * session and a non-empty native selection inside it. Reads the live native selection, so unlike
-		 * the editor state it needs no read context.
-		 */
-		#getEditableNativeSelection() {
-			if (!this.#editor || !this.#activeSession || !this.#editor.isEditable()) {
-				return null;
-			}
-			const nativeSelection = window.getSelection();
-			if (nativeSelection === null || nativeSelection.isCollapsed) {
-				return null;
-			}
-			return this.#editor.getScrollerContainer().contains(nativeSelection.anchorNode) ? nativeSelection : null;
-		}
-
-		/**
-		 * Repeats `FloatingToolbarPlugin#shouldShowDialog` minus its check for a visible dialog:
-		 * the checklist panel keeps its own holds in the component.
-		 * Reads the selection of the active editor state, so it needs a command handler or a read context.
-		 */
-		#hasFormattableSelection() {
-			if (this.#getEditableNativeSelection() === null || this.#editor.isComposing()) {
-				return false;
-			}
-			const selection = ui_lexical_core.$getSelection();
-			if (!ui_lexical_core.$isRangeSelection(selection) || selection.isCollapsed()) {
-				return false;
-			}
-			const unformattedParent = ui_lexical_utils.$findMatchingParent(selection.anchor.getNode(),
-			// eslint-disable-next-line no-underscore-dangle
-			node => (node.__flags & ui_textEditor.Constants.UNFORMATTED) !== 0);
-			const textContent = selection.getTextContent();
-			if (unformattedParent || textContent === '') {
-				return false;
-			}
-			if (textContent.replaceAll('\n', '') === '') {
-				return false;
-			}
-			return ui_lexical_core.$isTextNode(getSelectedNode(selection));
-		}
-		#selectionHasLink(selection) {
-			return selection.getNodes().some(node => {
-				let currentNode = node;
-				while (currentNode) {
-					if (ui_lexical_link.$isLinkNode(currentNode)) {
-						return true;
-					}
-					currentNode = currentNode.getParent();
-				}
-				return false;
-			});
-		}
-		#handlePaste(event) {
-			const selection = ui_lexical_core.$getSelection();
-			if (!ui_lexical_core.$isRangeSelection(selection) || !event?.clipboardData) {
-				return false;
-			}
-			event.preventDefault();
-			selection.insertText(event.clipboardData.getData('text/plain'));
-			return true;
-		}
-		#handleModifier(event) {
-			const action = getFormattingActionFromKeyboardEvent(event);
-			if (!action) {
-				return false;
-			}
-			event.preventDefault();
-			this.dispatchFormatting(action);
-			return true;
-		}
-		#handleEnter(event) {
-			if (!event || !this.#activeSession) {
-				return false;
-			}
-			if (event.ctrlKey || event.metaKey) {
-				event.stopPropagation();
-				return true;
-			}
-			event.preventDefault();
-			return this.#handleSessionKey('onEnter', event);
-		}
-		#handleSessionKey(handlerName, event) {
-			const handler = this.#activeSession?.handlers?.[handlerName];
-			if (!main_core.Type.isFunction(handler)) {
-				return false;
-			}
-			return handler(event) !== false;
-		}
-		#getVisibleOffset(point) {
-			const selection = ui_lexical_core.$createRangeSelection();
-			selection.anchor.set(ui_lexical_core.$getRoot().getKey(), 0, 'element');
-			selection.focus.set(point.key, point.offset, point.type);
-			return selection.getTextContent().length;
-		}
-		#applyAria(aria) {
-			const editable = this.#editor.getEditableContainer();
-			this.#managedAriaAttributes.forEach(attribute => editable.removeAttribute(attribute));
-			this.#managedAriaAttributes.clear();
-			editable.setAttribute('role', 'textbox');
-			editable.setAttribute('aria-multiline', 'true');
-			if (main_core.Type.isStringFilled(aria)) {
-				this.#setAriaAttribute(editable, 'aria-label', aria);
-				return;
-			}
-			if (main_core.Type.isPlainObject(aria)) {
-				Object.entries(aria).forEach(([name, value]) => {
-					if (name === 'role') {
-						if (main_core.Type.isStringFilled(value)) {
-							this.#setAriaAttribute(editable, 'role', value);
-						}
-						return;
-					}
-					const attribute = name.startsWith('aria-') ? name : `aria-${name}`;
-					if (main_core.Type.isStringFilled(value)) {
-						this.#setAriaAttribute(editable, attribute, value);
-					}
-				});
-			}
-		}
-		#setAriaAttribute(editable, attribute, value) {
-			editable.setAttribute(attribute, value);
-			this.#managedAriaAttributes.add(attribute);
-		}
-	}
-
 	function isAvailableForItem(descriptor, options) {
 		if (options.item.parentId !== 0) {
 			let placement = descriptor.placement;
@@ -7145,6 +7109,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	/* global Partial */
 
 	const openConflictTaskIds = new Set();
+	const noCopyDraftIds = new Set();
+	const COPY_DISCARD_POPUP_ID = 'tasks-check-list-copy-discard';
 	const taskViewCounts = new Map();
 	const acquireTaskView = taskId => {
 		taskViewCounts.set(taskId, (taskViewCounts.get(taskId) ?? 0) + 1);
@@ -7242,6 +7208,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		accomplices: PanelAction.AssignAccomplice,
 		auditors: PanelAction.AssignAuditor
 	});
+	function isCopyDraftLocked(list, itemId) {
+		return list.isCopyDraftSending === true && list.copyDraftIds?.has(itemId) === true;
+	}
 	function getParticipantActionPlacement(item) {
 		return item.parentId === 0 ? ActionPlacement.Text : ActionPlacement.Entity;
 	}
@@ -7268,22 +7237,29 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					routeTab: (itemId, event) => this.routeCheckListTab(itemId, event),
 					routeEscape: (itemId, event) => this.routeCheckListEscape(itemId, event)
 				},
+				checkListCopyDraftScope: {
+					hasItem: itemId => this.copyDraftIds.has(itemId),
+					isSending: () => this.isCopyDraftSending
+				},
 				checkListEditor: {
 					activate: options => this.activateItemEditor(options),
+					cancelActivation: layer => this.cancelEditorActivation(layer),
+					isLoading: itemId => String(this.editorActivation?.itemId) === String(itemId),
 					deactivate: reason => this.deactivateItemEditor(reason),
 					finalizeBlur: (itemId, event) => this.finalizeItemEditorBlur(itemId, event),
 					handleEscape: event => this.handleItemEscape(event, true),
-					dispatchFormatting: (action, payload) => this.editorAdapter.dispatchFormatting(action, payload),
-					captureSelection: () => this.editorAdapter.captureSelection(),
-					restoreSelection: selection => this.editorAdapter.restoreSelection(selection),
-					getActiveFormattingActions: () => this.editorAdapter.getActiveFormattingActions(),
-					getVisibleState: () => this.editorAdapter.getVisibleState(),
-					captureVisibleRange: (start, end) => this.editorAdapter.captureVisibleRange(start, end),
-					removeVisibleRange: range => this.editorAdapter.removeVisibleRange(range),
-					setAria: aria => this.editorAdapter.setAria(aria),
+					dispatchFormatting: (action, payload) => this.editorAdapter?.dispatchFormatting(action, payload),
+					captureSelection: () => this.editorAdapter?.captureSelection() ?? null,
+					restoreSelection: selection => this.editorAdapter?.restoreSelection(selection),
+					getActiveFormattingActions: () => this.editorAdapter?.getActiveFormattingActions() ?? [],
+					getVisibleState: () => this.editorAdapter?.getVisibleState() ?? null,
+					captureVisibleRange: (start, end) => this.editorAdapter?.captureVisibleRange(start, end) ?? null,
+					removeVisibleRange: range => this.editorAdapter?.removeVisibleRange(range) ?? false,
+					setAria: aria => this.editorAdapter?.setAria(aria),
 					setParticipantSelectorOpen: open => this.setParticipantSelectorOpen(open),
 					focus: point => this.focusItemEditor(point),
-					isActive: itemId => this.editorAdapter.isActive(itemId)
+					selectAll: () => this.editorAdapter?.selectAll() ?? false,
+					isActive: itemId => this.editorAdapter?.isActive(itemId) ?? false
 				},
 				checkListItemParticipants: {
 					isAvailable: (item, type) => this.canAssignItemParticipants(item, type),
@@ -7342,6 +7318,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
 				ButtonSize: ui_vue3_components_button.ButtonSize,
 				ButtonIcon: ui_vue3_components_button.ButtonIcon,
+				ButtonState: ui_vue3_components_button.ButtonState,
 				Outline: ui_iconSet_api_vue.Outline,
 				ActionPlacement,
 				checkListMeta
@@ -7384,6 +7361,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				suppressTitlePanelItemId: null,
 				isFreeze: false,
 				closing: false,
+				isCopyDraftSending: false,
+				isCopyDraftCancelling: false,
 				conflicts: null
 			};
 		},
@@ -7392,7 +7371,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				currentUserId: `${tasks_v2_const.Model.Interface}/currentUserId`,
 				deletingCheckListIds: `${tasks_v2_const.Model.Interface}/deletingCheckListIds`,
 				checkListCompletionCallback: `${tasks_v2_const.Model.Interface}/checkListCompletionCallback`,
-				draggedCheckListId: `${tasks_v2_const.Model.Interface}/draggedCheckListId`
+				draggedCheckListId: `${tasks_v2_const.Model.Interface}/draggedCheckListId`,
+				checkListCopyDrafts: `${tasks_v2_const.Model.Interface}/checkListCopyDrafts`
 			}),
 			componentName() {
 				return {
@@ -7533,9 +7513,38 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			},
 			hasIndentTarget() {
 				return this.checkListManager.getIndentTarget(this.currentItem) !== null;
+			},
+			copyDraft() {
+				return this.checkListCopyDrafts?.[this.taskId] ?? null;
+			},
+			isCopyDraftActive() {
+				return this.copyDraft !== null;
+			},
+			copyDraftRootId() {
+				return this.copyDraft?.rootId ?? null;
+			},
+			copyDraftIds() {
+				if (this.copyDraft === null) {
+					return noCopyDraftIds;
+				}
+				return tasks_v2_provider_service_checkListService.selectCopyDraftIds(this.checkLists, this.copyDraft);
+			},
+			copyDraftCheckLists() {
+				if (this.copyDraftRootId === null) {
+					return [];
+				}
+				return this.checkLists.filter(item => this.copyDraftIds.has(item.id));
+			},
+			hasCopyDraftItems() {
+				return this.copyDraftRootId !== null && this.checkLists.some(item => item.id === this.copyDraftRootId);
 			}
 		},
 		watch: {
+			itemId(value) {
+				if (this.editorActivation && String(this.editorActivation.itemId) !== String(value)) {
+					this.cancelEditorActivation();
+				}
+			},
 			// The toolbar keeps the coordinates of its last placement while it is hidden, and they are
 			// measured against the width the list had back then. Reopening the sheet at another width
 			// would otherwise show it where it belonged before -- outside the list, and at reflow widths
@@ -7591,6 +7600,15 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					}
 				});
 			},
+			hasCopyDraftItems(value) {
+				if (value) {
+					this.copyDraftChangeTracker?.createSnapshot();
+				}
+			},
+			async isCopyDraftSending() {
+				await this.$nextTick();
+				this.syncCopyDraftFooterState();
+			},
 			checkLists: {
 				handler() {
 					this.syncActiveEditorSource?.();
@@ -7615,6 +7633,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			});
 			this.checkListChangeTracker = this.createCheckListChangeTracker();
 			this.closingCheckListChangeTracker = null;
+			this.copyDraftChangeTracker = new CheckListChangeTracker({
+				computed: {
+					checkLists: () => this.copyDraftCheckLists
+				}
+			});
 			this.shownPopups = new Set();
 			this.checkListParticipantService = new CheckListParticipantService(this.taskId);
 			this.entityPanelHideTimer = null;
@@ -7634,28 +7657,33 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			this.pointerSelectionHandlers = null;
 			this.pointerSelectionBlurHandler = null;
 			this.activeEditorLayer = null;
-			this.editorAdapter = new CheckListEditorAdapter({
-				onChange: this.handleEditorChange,
-				onSelectionChange: this.handleEditorSelectionChange
-			});
+			this.editorAdapter = null;
+			this.editorLoadPromise = null;
+			this.editorActivation = null;
 		},
 		mounted() {
 			acquireTaskView(this.taskId);
+			if (this.hasCopyDraftItems) {
+				this.copyDraftChangeTracker.createSnapshot();
+			}
 			if (this.isAutonomous || this.isPreview) {
 				this.subscribeToEvents();
 			}
 			main_core_events.EventEmitter.subscribe('tasks:checkList:manualConflicts', this.handleManualConflicts);
+			main_core_events.EventEmitter.subscribe(tasks_v2_const.EventName.CheckListCopyFailed, this.handleCheckListCopyFailed);
 			this.$bitrix.eventEmitter.subscribe(tasks_v2_const.EventName.CheckListAddFromTextSaved, this.handleCheckListAddFromTextSaved);
 			this.observeListResize();
 		},
 		async beforeUnmount() {
+			this.isUnmounted = true;
+			this.cancelEditorActivation();
 			const activeEditorLayer = this.activeEditorLayer;
 			const activeEditorSession = this.deactivateItemEditor('unmount');
 			activeEditorLayer?.commitEditorSession?.(activeEditorSession);
 			this.editorAdapter?.destroy();
 			this.releaseEscapeKeyUpSuppression();
+			main_core.Event.unbind(document, 'keydown', this.handleCopyDraftEscape);
 			this.releasePointerSelection();
-			this.isUnmounted = true;
 			this.linkPopupFocusGeneration++;
 			this.cancelEntityPanelHide();
 			this.cancelPanelPositionUpdate();
@@ -7669,6 +7697,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			this.observedList = null;
 			this.cleanNotifiers();
 			main_core_events.EventEmitter.unsubscribe('tasks:checkList:manualConflicts', this.handleManualConflicts);
+			main_core_events.EventEmitter.unsubscribe(tasks_v2_const.EventName.CheckListCopyFailed, this.handleCheckListCopyFailed);
 			this.$bitrix.eventEmitter.unsubscribe(tasks_v2_const.EventName.CheckListAddFromTextSaved, this.handleCheckListAddFromTextSaved);
 			const wasConflictOwner = this.conflicts !== null;
 			const remainingViews = releaseTaskView(this.taskId);
@@ -7705,29 +7734,93 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				}
 				return this.editorAdapter.replaceSource(itemId, item.title);
 			},
-			activateItemEditor(options) {
-				const previousLayer = this.activeEditorLayer;
-				if (previousLayer && previousLayer !== options.layer) {
-					previousLayer.deactivateEditorView();
+			cancelEditorActivation(layer = null) {
+				if (this.editorActivation && (!layer || this.editorActivation.layer === layer)) {
+					if (this.editorActivation.layer !== this.activeEditorLayer) {
+						this.editorActivation.layer.deactivateEditorView();
+					}
+					this.editorActivation = null;
 				}
-				const previousSession = this.editorAdapter.activate(options);
-				previousLayer?.commitEditorSession?.(previousSession);
-				this.activeEditorLayer = options.layer;
-				options.layer.activateEditorView();
-				return previousSession;
+			},
+			isEditorActivationCurrent(request) {
+				const item = this.checkListManager.getItem(request.itemId);
+				const deletingIds = this.checkListManager.expandIdsWithChildren(new Set(Object.values(this.deletingCheckListIds)));
+				return this.editorActivation === request && !this.isUnmounted && !request.layer.isEditorUnmounted && !request.layer.readonly && !this.isPreview && Boolean(item) && item.hidden !== true && !deletingIds.has(item.id) && item.actions?.modify === true && item.groupMode?.selected !== true && item.groupMode?.active !== true && (!this.currentItem || String(this.currentItem.id) === String(request.itemId));
+			},
+			async activateItemEditor(options) {
+				this.cancelEditorActivation();
+				const request = {
+					itemId: options.itemId,
+					layer: options.layer
+				};
+				this.editorActivation = request;
+				try {
+					if (!this.isEditorActivationCurrent(request)) {
+						return false;
+					}
+					if (!this.editorLoadPromise) {
+						this.editorLoadPromise = loadCheckListEditor().catch(error => {
+							this.editorLoadPromise = null;
+							throw error;
+						});
+					}
+					const {
+						CheckListEditorAdapter
+					} = await this.editorLoadPromise;
+					if (!this.isEditorActivationCurrent(request)) {
+						return false;
+					}
+					request.display = options.layer.$refs.editableDisplay;
+					options.layer.prepareEditorHost();
+					await this.$nextTick();
+					if (!this.isEditorActivationCurrent(request)) {
+						return false;
+					}
+					this.editorAdapter ??= new CheckListEditorAdapter({
+						onChange: this.handleEditorChange,
+						onSelectionChange: this.handleEditorSelectionChange
+					});
+					const previousLayer = this.activeEditorLayer;
+					if (previousLayer && previousLayer !== options.layer) {
+						previousLayer.deactivateEditorView();
+					}
+					const previousSession = this.editorAdapter.activate({
+						...options,
+						source: this.checkListManager.getItem(request.itemId).title,
+						container: options.layer.$refs.editorHost,
+						aria: options.layer.editorAria
+					});
+					previousLayer?.commitEditorSession?.(previousSession);
+					this.activeEditorLayer = options.layer;
+					options.layer.activateEditorView();
+					if (options.focus) {
+						this.focusItemEditor(options.point);
+					}
+					return true;
+				} catch {
+					return false;
+				} finally {
+					if (this.editorActivation === request) {
+						this.editorActivation = null;
+						if (this.activeEditorLayer !== options.layer) {
+							options.layer.deactivateEditorView();
+						}
+					}
+				}
 			},
 			focusItemEditor(point = null) {
-				this.editorAdapter.focus(point);
+				this.editorAdapter?.focus(point);
 				// Only a press that raised the editor leaves a drag the browser no longer extends by itself.
 				this.isFollowingPointerSelection = point !== null && this.isSelectingWithPointer;
 			},
 			deactivateItemEditor(reason = 'deactivate') {
+				this.cancelEditorActivation();
 				if (this.isDeactivatingItemEditor) {
 					return null;
 				}
 				this.isDeactivatingItemEditor = true;
 				try {
-					const session = this.editorAdapter.deactivate(reason);
+					const session = this.editorAdapter?.deactivate(reason) ?? null;
 					this.activeEditorLayer?.deactivateEditorView();
 					this.activeEditorLayer = null;
 					return session;
@@ -7736,7 +7829,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				}
 			},
 			finalizeItemEditorBlur(itemId, event) {
-				if (!this.editorAdapter.isActive(itemId)) {
+				if (!this.editorAdapter?.isActive(itemId)) {
 					return null;
 				}
 				const relatedTarget = event?.relatedTarget;
@@ -7747,6 +7840,17 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				return this.deactivateItemEditor('blur');
 			},
 			handleListFocusOut(event) {
+				const pending = this.editorActivation;
+				const displayBlurDuringPreparation = pending?.layer.isEditorActive && event.target instanceof HTMLElement && event.target.matches('[data-testid="tasks-check-list-formatting-layer-display"]');
+				if (displayBlurDuringPreparation && event.target === pending.display && (event.relatedTarget === null || event.relatedTarget === document.body)) {
+					return;
+				}
+				if (displayBlurDuringPreparation) {
+					this.cancelEditorActivation();
+				}
+				if (pending && !pending.layer.isEditorActive && !this.getItemRowNode(pending.itemId)?.contains(event.relatedTarget)) {
+					this.cancelEditorActivation();
+				}
 				const itemId = this.editorAdapter?.getActiveItemId();
 				if (itemId === null || itemId === undefined || !(event?.target instanceof Node)) {
 					return;
@@ -7764,7 +7868,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				}
 			},
 			handleEditorChange(source, context) {
-				if (!this.editorAdapter.isActive(context.itemId)) {
+				if (!this.editorAdapter?.isActive(context.itemId)) {
 					return;
 				}
 				this.getItemsRef(context.itemId)?.handleEditorInput(source);
@@ -7806,7 +7910,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					this.showItemPanel(itemId, PanelOpenSource.Keyboard, editor);
 					return;
 				}
-				if (shownForItem && !this.isTextPanelHeld && !this.editorAdapter.isActive(itemId)) {
+				if (shownForItem && !this.isTextPanelHeld && !this.editorAdapter?.isActive(itemId)) {
 					this.hideItemPanel(itemId);
 					// The row is free of the text panel now, so the actions can have it back.
 					this.refreshEntityPanelDecision();
@@ -7874,7 +7978,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 							return;
 						}
 						if (this.isFollowingPointerSelection) {
-							this.editorAdapter.extendSelectionTo({
+							this.editorAdapter?.extendSelectionTo({
 								x: moveEvent.clientX,
 								y: moveEvent.clientY
 							});
@@ -7952,7 +8056,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				this.lastSelectionAnchor = null;
 			},
 			resolvePanelActions(item, placement, selectedFormattingActions = []) {
-				if (!item) {
+				if (!item || isCopyDraftLocked(this, item.id)) {
 					return [];
 				}
 				const hasTaskRight = right => !this.isEdit || this.task.rights[right] === true;
@@ -7978,6 +8082,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			},
 			subscribeToEvents() {
 				main_core.Event.bind(this.$refs.list, 'scroll', this.handleScroll);
+				main_core.Event.bind(document, 'keydown', this.handleCopyDraftEscape);
 				main_core_events.EventEmitter.subscribe('BX.Main.Popup:onShow', this.handleShowPopup);
 				main_core_events.EventEmitter.subscribe('BX.Main.Popup:onClose', this.handleClosePopup);
 				main_core_events.EventEmitter.subscribe('BX.Main.Popup:onDestroy', this.handleClosePopup);
@@ -8056,6 +8161,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			},
 			unsubscribeFromEvents(preservePendingUploads = false) {
 				main_core.Event.unbind(this.$refs.list, 'scroll', this.handleScroll);
+				main_core.Event.unbind(document, 'keydown', this.handleCopyDraftEscape);
 				main_core_events.EventEmitter.unsubscribe('BX.Main.Popup:onShow', this.handleShowPopup);
 				main_core_events.EventEmitter.unsubscribe('BX.Main.Popup:onClose', this.handleClosePopup);
 				main_core_events.EventEmitter.unsubscribe('BX.Main.Popup:onDestroy', this.handleClosePopup);
@@ -8069,7 +8175,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				this.checkListManager.scrollToCheckList(this.$refs.list, checkListId);
 			},
 			handleUpdate(itemId) {
-				this.itemId = itemId;
+				const pendingItemId = this.editorActivation?.itemId;
+				const updatedRowHasFocus = this.belongsToItem(document.activeElement, itemId);
+				if (pendingItemId === undefined || String(pendingItemId) === String(itemId) || updatedRowHasFocus) {
+					this.itemId = itemId;
+				}
 				this.handleUpdatingFreezeState();
 			},
 			handleUpdatingFreezeState() {
@@ -8458,7 +8568,38 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					this.$bitrix.eventEmitter.emit(tasks_v2_const.EventName.CloseCheckList);
 				}
 			},
+			handleSheetAfterShow() {
+				if (this.copyDraftRootId !== null && this.$refs.wrapper?.contains(document.activeElement) !== true) {
+					this.focusToItem(this.copyDraftRootId);
+				}
+			},
+			async handleCloseRequest() {
+				if (this.isCopyDraftActive) {
+					await this.handleCopyDraftCancel();
+					return;
+				}
+				this.$emit('close');
+			},
+			handleCopyDraftEscape(event) {
+				if (event.key !== 'Escape' || this.isPreview || !this.isCopyDraftActive) {
+					return;
+				}
+				if (this.shownPopups.size > 0) {
+					return;
+				}
+				const target = event.target instanceof Element ? event.target : document.activeElement;
+				if (this.$refs.wrapper?.contains(target) !== true) {
+					return;
+				}
+				event.preventDefault();
+				this.suppressNextEscapeKeyUp();
+				void this.handleCloseRequest();
+			},
 			focusCheckListTarget() {
+				if (this.copyDraftRootId !== null) {
+					this.focusToItem(this.copyDraftRootId);
+					return;
+				}
 				const targetItem = this.checkListManager.getItem(this.checkListId);
 				if (targetItem && targetItem.parentId !== 0) {
 					this.focusToItem(targetItem.id);
@@ -8553,6 +8694,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				this.showItemPanel(itemId, PanelOpenSource.Keyboard, editor);
 			},
 			handleBlur(itemId) {
+				if (this.editorActivation && String(this.editorActivation.itemId) !== String(itemId)) {
+					return;
+				}
 				this.itemId = itemId;
 				if (!this.panelState) {
 					if (!this.isItemPanelHeld) {
@@ -8632,16 +8776,16 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			},
 			restoreKeyboardEditor(itemId, selection) {
 				this.focusToItem(itemId);
-				void this.$nextTick(() => {
+				void this.$nextTick(async () => {
 					const layer = this.getItemsRef(itemId)?.$refs.growingTextArea;
-					if (selection?.type === 'editor' && this.editorAdapter?.isActive(itemId)) {
+					const activated = await layer?.focusTextarea();
+					if (selection?.type === 'editor' && activated && this.editorAdapter?.isActive(itemId)) {
 						this.editorAdapter.restoreSelection(selection.value);
 						this.editorAdapter.focus();
 						return;
 					}
-					if (selection?.type === 'textarea') {
-						layer?.focusTextarea();
-						void this.$nextTick(() => layer?.setTextareaSelectionRange(selection.value));
+					if (selection?.type === 'textarea' && !this.isUnmounted && String(this.currentItem?.id) === String(itemId)) {
+						layer?.setTextareaSelectionRange(selection.value);
 					}
 				});
 			},
@@ -8673,13 +8817,14 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					this.suppressNextEscapeKeyUp();
 					return true;
 				}
+				const pendingOwnsItem = String(this.editorActivation?.itemId) === String(itemId);
 				const editorOwnsItem = this.editorAdapter?.isActive(itemId) === true;
 				const textarea = event.target instanceof HTMLTextAreaElement ? event.target : null;
 				const textareaOwnsItem = textarea && this.belongsToItem(textarea, itemId);
-				if (!editorOwnsItem && !textareaOwnsItem) {
+				if (!editorOwnsItem && !textareaOwnsItem && !pendingOwnsItem) {
 					return false;
 				}
-				if (editorOwnsItem) {
+				if (editorOwnsItem || pendingOwnsItem) {
 					const layer = this.activeEditorLayer;
 					const session = this.deactivateItemEditor('escape');
 					layer?.commitEditorSession?.(session, event);
@@ -9283,6 +9428,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				if (!item || placement === ActionPlacement.Entity && item.parentId === 0) {
 					return;
 				}
+				if (isCopyDraftLocked(this, item.id)) {
+					return;
+				}
 				if (itemId === undefined) {
 					const selectedItems = item.groupMode?.selected === true ? this.checkListManager.getAllSelectedItems() : [];
 					CheckList.methods.dispatchPanelAction.call(this, action, item, node, selectedItems);
@@ -9589,13 +9737,14 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 						throw error;
 					});
 					if (!tasks_v2_provider_service_checkListService.checkListService.isSaveConfirmed(this.taskId, saveResult)) {
-						return;
+						return false;
 					}
 					if (hasAddedCheckLists) {
 						this.sendAnalytics(true);
 					}
 				}
 				this.checkListChangeTracker.reset();
+				return true;
 			},
 			sendAnalytics(isSuccess) {
 				const group = this.$store.getters[`${tasks_v2_const.Model.Groups}/getById`](this.task.groupId);
@@ -9609,23 +9758,244 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					collabId: group?.type === tasks_v2_const.GroupType.Collab ? group.id : null
 				});
 			},
-			async savePreviewChanges() {
+			async savePreviewChanges(reportFailure = true) {
 				if (!this.isPreview || !this.isEdit) {
-					return;
+					return true;
 				}
 
 				// Nothing closes in preview, so this is the only save the action gets: a change left
 				// behind stays on screen and turns out lost only after the card is reloaded.
 				if (this.hasUnfilledCheckListItems()) {
 					CheckListNotifier.notifySaveBlockedByEmptyItem();
-					return;
+					return false;
 				}
 				try {
-					await tasks_v2_provider_service_checkListService.checkListService.save(this.taskId, this.checkLists);
+					const saveResult = await tasks_v2_provider_service_checkListService.checkListService.save(this.taskId, this.checkLists);
+					return tasks_v2_provider_service_checkListService.checkListService.isSaveConfirmed(this.taskId, saveResult);
 				} catch (error) {
 					console.error('tasks: check-list preview save failed', error);
-					CheckListNotifier.notifySaveFailed();
+					if (reportFailure) {
+						CheckListNotifier.notifySaveFailed();
+					}
+					return false;
 				}
+			},
+			async handleCopyTargetSelect({
+				checkListId,
+				kind,
+				entityId,
+				title
+			}) {
+				if (kind === CopyTargetKind.This) {
+					await this.startCopyDraft(checkListId);
+					return;
+				}
+				await this.openCopyTargetCard(checkListId, entityId, title);
+			},
+			async startCopyDraft(sourceCheckListId) {
+				if (this.isCopyDraftActive) {
+					return;
+				}
+				const payload = await this.takeCopyDraft(sourceCheckListId, () => {
+					void this.startCopyDraft(sourceCheckListId);
+				});
+				if (!payload) {
+					return;
+				}
+				await tasks_v2_provider_service_checkListService.checkListService.registerCopyDraft(this.taskId, payload);
+				this.copyDraftChangeTracker.createSnapshot();
+				this.showCopyDraft(payload.rootId);
+			},
+			async openCopyTargetCard(sourceCheckListId, targetEntityId, title) {
+				const payload = await this.takeCopyDraft(sourceCheckListId, () => {
+					void this.openCopyTargetCard(sourceCheckListId, targetEntityId, title);
+				});
+				if (!payload) {
+					return;
+				}
+				const url = tasks_v2_application_taskCard.TaskCard.getUrl(targetEntityId);
+				this.dropCachedCard(url);
+				tasks_v2_application_taskCard.TaskCard.showFullCard({
+					taskId: targetEntityId,
+					checkListCopyDraft: payload,
+					link: {
+						url,
+						target: null,
+						anchor: null
+					},
+					...(title ? {
+						title
+					} : {})
+				});
+			},
+			dropCachedCard(url) {
+				const cached = main_sidepanel.SidePanel.Instance.getLastOpenSlider();
+				if (cached?.getUrl() === url) {
+					cached.destroy();
+				}
+			},
+			async takeCopyDraft(sourceCheckListId, onRetry) {
+				let payload = null;
+				try {
+					if (!(await this.saveSourceBeforeCopy(onRetry))) {
+						return null;
+					}
+					payload = await tasks_v2_provider_service_checkListService.checkListService.buildCopyDraft(this.taskId, sourceCheckListId, this.loc('TASKS_V2_CHECK_LIST_COPY_TITLE_SUFFIX'));
+				} catch {
+					this.notifyCopyError(null, onRetry);
+					return null;
+				}
+				if (!payload) {
+					this.notifyCopyError({
+						code: CopyErrorCode.SourceNotFound,
+						message: ''
+					});
+					return null;
+				}
+				return payload;
+			},
+			async saveSourceBeforeCopy(onRetry) {
+				const activeEditorLayer = this.activeEditorLayer;
+				const activeEditorSession = this.deactivateItemEditor('copy');
+				activeEditorLayer?.commitEditorSession?.(activeEditorSession);
+				const blocked = this.isPreview && this.hasUnfilledCheckListItems();
+				const isSaved = this.isPreview ? await this.savePreviewChanges(false) : await this.saveCheckList();
+				if (!isSaved && !blocked) {
+					this.notifyCopyError(null, onRetry);
+				}
+				return isSaved;
+			},
+			showCopyDraft(rootId) {
+				ui_a11y.LiveAnnouncer.announce(this.loc('TASKS_V2_CHECK_LIST_COPY_DRAFT_ANNOUNCE'), 'polite');
+				if (this.isPreview) {
+					this.handleOpenCheckList(rootId);
+					return;
+				}
+				this.focusToItem(rootId);
+			},
+			async handleCopyDraftSave() {
+				if (!this.isCopyDraftActive || this.isCopyDraftSending) {
+					return;
+				}
+				if (!this.isEdit) {
+					this.$emit('close');
+					return;
+				}
+				const result = await this.sendCopyDraft(this.taskId, false);
+				if (result.status === tasks_v2_provider_service_checkListService.CopyDraftStatus.Success) {
+					ui_a11y.LiveAnnouncer.announce(this.loc('TASKS_V2_CHECK_LIST_COPY_SAVED_ANNOUNCE'), 'polite');
+					this.$emit('close');
+					return;
+				}
+				if (result.status === tasks_v2_provider_service_checkListService.CopyDraftStatus.Error) {
+					this.notifyCopyError(result.error, () => {
+						void this.handleCopyDraftSave();
+					});
+				}
+				if (result.status === tasks_v2_provider_service_checkListService.CopyDraftStatus.NotSent) {
+					ui_a11y.LiveAnnouncer.announce(this.loc('TASKS_V2_CHECK_LIST_COPY_DRAFT_ANNOUNCE'), 'polite');
+				}
+				await this.$nextTick();
+				this.tryFocusNode(this.getCopyDraftFooterButton('tasks-check-list-copy-draft-save-btn'));
+			},
+			async sendCopyDraft(taskId, skipNotification) {
+				this.deactivateItemEditor('copy-draft-sending');
+				this.isCopyDraftSending = true;
+				ui_a11y.LiveAnnouncer.announce(this.loc('TASKS_V2_CHECK_LIST_COPY_SAVING_ANNOUNCE'), 'polite');
+				try {
+					return await tasks_v2_provider_service_checkListService.checkListService.sendCopyDraft(taskId, skipNotification);
+				} finally {
+					this.isCopyDraftSending = false;
+				}
+			},
+			syncCopyDraftFooterState() {
+				const whileSending = this.isCopyDraftSending ? 'true' : null;
+				main_core.Dom.attr(this.getCopyDraftFooterButton('tasks-check-list-copy-draft-save-btn'), {
+					'aria-busy': whileSending,
+					'aria-disabled': whileSending
+				});
+				main_core.Dom.attr(this.getCopyDraftFooterButton('tasks-check-list-copy-draft-cancel-btn'), 'aria-disabled', whileSending);
+			},
+			getCopyDraftFooterButton(testId) {
+				return this.$refs.wrapper?.querySelector(`.tasks-check-list-footer button[data-testid="${testId}"]`) ?? null;
+			},
+			handleCheckListCopyFailed(event) {
+				const data = event.getData?.() ?? event.data ?? {};
+				if (data.taskId !== this.taskId && data.tmpTaskId !== this.taskId) {
+					return;
+				}
+				event.stopImmediatePropagation?.();
+				const error = data.error ?? {
+					code: CopyErrorCode.CopyFailed,
+					message: ''
+				};
+				this.notifyCopyError(error, () => {
+					void this.retryCreationCopy(data.taskId);
+				});
+			},
+			async retryCreationCopy(taskId) {
+				if (this.isCopyDraftSending || !this.checkListCopyDrafts?.[taskId]) {
+					return;
+				}
+				const result = await this.sendCopyDraft(taskId, true);
+				if (result.status === tasks_v2_provider_service_checkListService.CopyDraftStatus.Error) {
+					this.notifyCopyError(result.error, () => {
+						void this.retryCreationCopy(taskId);
+					});
+				}
+			},
+			async handleCopyDraftCancel() {
+				if (!this.isCopyDraftActive || this.isCopyDraftSending || this.isCopyDraftCancelling) {
+					return;
+				}
+				this.isCopyDraftCancelling = true;
+				try {
+					if (this.copyDraftChangeTracker.hasChanges() && !(await this.askCopyDraftDiscard())) {
+						return;
+					}
+					await tasks_v2_provider_service_checkListService.checkListService.discardCopyDraft(this.taskId);
+					await this.$nextTick();
+					this.tryFocusNode(this.getFooterTabStop());
+				} finally {
+					this.isCopyDraftCancelling = false;
+				}
+			},
+			async askCopyDraftDiscard() {
+				const {
+					MessageBox,
+					MessageBoxButtons
+				} = await loadMessageBox();
+				return new Promise(resolve => {
+					let confirmed = false;
+					MessageBox.show({
+						useAirDesign: true,
+						title: this.loc('TASKS_V2_CHECK_LIST_COPY_DISCARD_TITLE'),
+						message: this.loc('TASKS_V2_CHECK_LIST_COPY_DISCARD_MESSAGE'),
+						buttons: MessageBoxButtons.YES_CANCEL,
+						yesCaption: this.loc('TASKS_V2_CHECK_LIST_COPY_DISCARD_YES'),
+						onYes: box => {
+							confirmed = true;
+							box.close();
+						},
+						popupOptions: {
+							id: COPY_DISCARD_POPUP_ID,
+							closeByEsc: true,
+							events: {
+								onClose: () => resolve(confirmed)
+							}
+						}
+					});
+				});
+			},
+			notifyCopyError(error, onRetry = null) {
+				const presentation = getCopyErrorPresentation(error, getCopyTargetConfig(this.taskId));
+				const {
+					labelKey,
+					useServerMessage,
+					retryable
+				} = presentation;
+				const content = useServerMessage && main_core.Type.isStringFilled(error?.message) ? error.message : this.loc(labelKey);
+				CheckListNotifier.notifyCopyError(content, retryable ? onRetry : null);
 			},
 			isDemoCheckListModified() {
 				if (this.getCheckListsNumber() > 1) {
@@ -9818,7 +10188,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				this.insertItem(parentId, childId, sort);
 			},
 			async addItemFromBtn(checkListId) {
-				if (this.hasActiveGroupMode()) {
+				if (this.hasActiveGroupMode() || isCopyDraftLocked(this, checkListId)) {
 					return;
 				}
 				const activeItemId = this.editorAdapter?.getActiveItemId?.();
@@ -10010,9 +10380,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				};
 				const placement = this.getSelectionPanelPlacement(list, itemRef, panelBox) ?? this.getRowEdgePanelPlacement(list, itemRef, panelBox);
 				if (!placement.popupVisible) {
-					// Clear the set first: popup.close() emits onClose synchronously and can re-enter this method.
-					const popupsToClose = [...this.shownPopups];
-					this.shownPopups.clear();
+					const popupsToClose = [...this.shownPopups].filter(popup => popup.getId() !== COPY_DISCARD_POPUP_ID);
+					popupsToClose.forEach(popup => this.shownPopups.delete(popup));
 					popupsToClose.forEach(popup => {
 						popup.close();
 					});
@@ -10490,7 +10859,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				this.hideItemPanel(item.id);
 
 				// The origin quote is composed by the server alone, and the form has to show it before the task exists.
-				// A refusal costs the form nothing: the same quote is composed again when the task is created.
+				// Nobody composes it at create time any more, so a refusal costs the quote: the form opens without
+				// it, and what the form shows is what the task gets.
 				const description = await tasks_v2_provider_service_checkListService.checkListService.getTaskDraftDescription(item.id);
 				tasks_v2_application_taskCard.TaskCard.showCompactCard({
 					checkListItemId: item.id,
@@ -10808,6 +11178,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			@show="handleShow"
 			@close="handleClose"
 			@isShown="handleIsShown"
+			@afterShow="handleSheetAfterShow"
 			@addFastCheckList="addFastCheckList"
 			@resize="$emit('resize')"
 		>
@@ -10826,7 +11197,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 						data-testid="task-check-list-close-btn"
 						:class="contextClass"
 						:aria-label="loc('TASKS_V2_CHECK_LIST_CLOSE_LABEL')"
-						@click="$emit('close')"
+						@click="handleCloseRequest"
 					>
 						<BIcon
 							:name="Outline.CROSS_L"
@@ -10865,30 +11236,50 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 							@startGroupMode="handleGroupMode"
 							@toggleGroupModeSelected="handleGroupModeSelected"
 							@openCheckList="handleOpenCheckList"
+							@copyTargetSelect="handleCopyTargetSelect"
 							@itemPointerEnter="handleItemPointerEnter"
 							@itemPointerLeave="handleItemPointerLeave"
 							@panelTab="handlePanelTab"
 							@unlinkTask="handleUnlinkTask"
-							@close="$emit('close')"
+							@close="handleCloseRequest"
 						/>
 						<CheckListStub v-if="stub && !isPreview" @click="addCheckList"/>
 					</div>
-					<div v-show="!stub && !isPreview" class="tasks-check-list-footer print-ignore" :class="contextClass">
-						<UiButton
-							v-if="canCheckListAdd"
-							:text="loc('TASKS_V2_CHECK_LIST_NEW_BTN')"
-							:size="ButtonSize.MEDIUM"
-							:leftIcon="ButtonIcon.ADD"
-							:style="AirButtonStyle.PLAIN_NO_ACCENT"
-							:dataset="{ testid: 'tasks-check-list-add-btn' }"
-							@click="addCheckList"
-						/>
-						<UiButton
-							:text="loc('TASKS_V2_CHECK_LIST_SAVE_BTN')"
-							:dataset="{ testid: 'tasks-check-list-save-btn' }"
-							:size="ButtonSize.MEDIUM"
-							@click="$emit('close')"
-						/>
+					<div v-if="!stub && !isPreview" class="tasks-check-list-footer print-ignore" :class="contextClass">
+						<template v-if="isCopyDraftActive">
+							<UiButton
+								:text="loc('TASKS_V2_CHECK_LIST_COPY_DRAFT_CANCEL_BTN')"
+								:size="ButtonSize.MEDIUM"
+								:style="AirButtonStyle.PLAIN_NO_ACCENT"
+								:state="isCopyDraftSending ? ButtonState.DISABLED : null"
+								:dataset="{ testid: 'tasks-check-list-copy-draft-cancel-btn' }"
+								@click="handleCopyDraftCancel"
+							/>
+							<UiButton
+								:text="loc('TASKS_V2_CHECK_LIST_SAVE_BTN')"
+								:size="ButtonSize.MEDIUM"
+								:state="isCopyDraftSending ? ButtonState.WAITING : null"
+								:dataset="{ testid: 'tasks-check-list-copy-draft-save-btn' }"
+								@click="handleCopyDraftSave"
+							/>
+						</template>
+						<template v-else>
+							<UiButton
+								v-if="canCheckListAdd"
+								:text="loc('TASKS_V2_CHECK_LIST_NEW_BTN')"
+								:size="ButtonSize.MEDIUM"
+								:leftIcon="ButtonIcon.ADD"
+								:style="AirButtonStyle.PLAIN_NO_ACCENT"
+								:dataset="{ testid: 'tasks-check-list-add-btn' }"
+								@click="addCheckList"
+							/>
+							<UiButton
+								:text="loc('TASKS_V2_CHECK_LIST_SAVE_BTN')"
+								:dataset="{ testid: 'tasks-check-list-save-btn' }"
+								:size="ButtonSize.MEDIUM"
+								@click="$emit('close')"
+							/>
+						</template>
 					</div>
 					<CheckListItemPanel
 						v-if="itemPanelIsShown && !isPreview"
@@ -11202,8 +11593,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			opensDialog() {
 				return this.isAutonomous || !this.isSelected;
 			},
+			countedCheckLists() {
+				return tasks_v2_provider_service_checkListService.checkListService.excludeCopyDraft(this.taskId, this.checkLists);
+			},
 			checkListItemCount() {
-				return this.checkLists.filter(checkList => checkList.parentId !== 0).length;
+				return this.countedCheckLists.filter(checkList => checkList.parentId !== 0).length;
 			},
 			text() {
 				if (this.isAutonomous && this.checkListItemCount > 0) {
@@ -11669,7 +12063,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				}) ?? null;
 			},
 			getCompletedCount() {
-				return this.checkLists.filter(checklist => {
+				return this.countedCheckLists.filter(checklist => {
 					return checklist.isComplete && checklist.parentId !== 0;
 				}).length;
 			}
@@ -11724,9 +12118,13 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	exports.CheckList = CheckList;
 	exports.CheckListChip = CheckListChip;
 	exports.CheckListList = CheckListList;
+	exports.CheckListNotifier = CheckListNotifier;
+	exports.CopyErrorCode = CopyErrorCode;
 	exports.checkListMeta = checkListMeta;
 	exports.getActionDescriptors = getActionDescriptors;
+	exports.getCopyErrorPresentation = getCopyErrorPresentation;
+	exports.getCopyTargetConfig = getCopyTargetConfig;
 	exports.registerAction = registerAction;
 
-})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX, BX.Event, BX.UI.Accessibility, BX.Vue3.Vuex, BX.Vue3, BX.Vue3.Components, BX.UI.System.Menu, BX.UI.IconSet, window, BX.Tasks.V2.Const, BX.Tasks.V2, BX.Tasks.V2.Application, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.UI.Vue3.Components, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.Vue3.Directives, window, BX.Tasks.V2.Component.Elements, BX.UI.Notification, BX.Tasks.V2.Lib, BX.UI.DragAndDrop, window, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.Tasks.V2.Component.Elements, BX.UI.System.Skeleton.Vue, BX.Tasks.V2.Component.Elements, BX.SidePanel, BX.UI.System.Chip.Vue, BX.Tasks.V2.Lib, BX.Tasks.V2.Component.Elements, BX, BX.UI.Lexical.Core, BX.UI.Lexical.Link, BX.UI.Lexical.Selection, BX.UI.Lexical.Utils, BX.UI.TextEditor, BX.UI.System.Typography.Vue, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib);
+})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX, BX.Event, BX.SidePanel, BX.UI.Accessibility, BX.Vue3.Vuex, BX.Vue3, BX.Vue3.Components, BX.UI.System.Menu, BX.UI.IconSet, window, BX.Tasks.V2.Const, BX.Tasks.V2, BX.Tasks.V2.Application, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.UI.IconSet, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.UI.Vue3.Components, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.Vue3.Directives, window, BX.Tasks.V2.Component.Elements, BX.UI.Notification, BX.Tasks.V2.Lib, BX.UI.DragAndDrop, window, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.Tasks.V2.Component.Elements, BX.UI.System.Skeleton.Vue, BX.Tasks.V2.Component.Elements, BX.UI.System.Chip.Vue, BX.Tasks.V2.Lib, BX.Tasks.V2.Component.Elements, BX, BX.UI.System.Typography.Vue, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib);
 //# sourceMappingURL=check-list.bundle.js.map

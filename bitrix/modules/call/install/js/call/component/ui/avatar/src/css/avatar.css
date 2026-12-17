@@ -49,6 +49,9 @@
 	width: var(--call-avatar-size);
 	height: var(--call-avatar-size);
 	border-radius: 50%;
+
+	/* The raised body and the corner stay inside the avatar whatever stacking the host builds around it */
+	isolation: isolate;
 }
 
 /* ======================

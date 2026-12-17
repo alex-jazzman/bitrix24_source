@@ -190,7 +190,7 @@ jn.define('im/messenger/lib/parser/markdown/rules/table-rules', (require, export
 	// [quote] is dropped there), so a block or structural tag reaching a cell is really drawn: [hr]
 	// is a 10000pt tab stop on iOS and inflates the whole grid, [code]/[h1]/[h2]/[list] break the
 	// cell out of its row, and [img] loads a remote image the cell contract forbids (skipImage only
-	// covers the Markdown form of an image). [size] and [color] are drawn too, and their parameter is
+	// covers the Markdown form of an image). [size] is drawn too, and its parameter is
 	// the sender's, so a [size=9999] inflates the row and the grid with it - the same effect [hr] is
 	// in the set for. They are defanged the way the web parser does it
 	// (table-rules.defangCellTableTags): a zero-width space after the '[' keeps the text the sender
@@ -203,10 +203,57 @@ jn.define('im/messenger/lib/parser/markdown/rules/table-rules', (require, export
 	// this: the block rules do not run on a cell, and a cell runs the inline rules in canonical mode,
 	// where inline code is [icode].
 	const CELL_DEFANG_PATTERN = new RegExp(
-		'\\[(?=/?(?:img|code|list|hr|h[12]|table|tr|th|td|size|color)\\b'
+		'\\[(?=/?(?:img|code|list|hr|h[12]|table|tr|th|td|size)\\b'
 		+ `|\\*(?:]|${MARKDOWN_ESCAPE_PREFIX}\\d+${MARKDOWN_PLACEHOLDER_SUFFIX}))`,
 		'gi',
 	);
+	// An escaped closing bracket is still a placeholder here, so incomplete tags must be inert too.
+	const CELL_COLOR_TAG_PATTERN = /\[(\/?)color\b[^\n\r[\]]*]?/gi;
+	const VALID_COLOR_OPEN_TAG_PATTERN = /^\[color=#(?:[\da-f]{3}){1,2}]$/i;
+	const COLOR_CLOSE_TAG_PATTERN = /^\[\/color]$/i;
+
+	function sanitizeCellColors(value)
+	{
+		const parts = [];
+		const openTags = [];
+		let previousEnd = 0;
+
+		for (const match of value.matchAll(CELL_COLOR_TAG_PATTERN))
+		{
+			const [tag, closing] = match;
+			// Restored mentions keep raw escapes; a pair of backslashes escapes itself.
+			let escaped = false;
+			for (let index = match.index - 1; index >= 0 && value[index] === '\\'; index--)
+			{
+				escaped = !escaped;
+			}
+
+			parts.push(value.slice(previousEnd, match.index));
+			const partIndex = parts.length;
+			parts.push(INERT_BRACKET + tag.slice(1));
+
+			if (closing)
+			{
+				const opening = openTags.pop();
+				if (opening?.valid && !escaped && COLOR_CLOSE_TAG_PATTERN.test(tag))
+				{
+					// Activate only matched pairs; an invalid pair must not consume a valid color's closer.
+					parts[opening.partIndex] = opening.tag;
+					parts[partIndex] = tag;
+				}
+			}
+			else
+			{
+				openTags.push({ partIndex, tag, valid: !escaped && VALID_COLOR_OPEN_TAG_PATTERN.test(tag) });
+			}
+
+			previousEnd = match.index + tag.length;
+		}
+
+		parts.push(value.slice(previousEnd));
+
+		return parts.join('');
+	}
 
 	/**
 	 * Neutralize the tags a table cell must not carry as working BB-code. Both ways into a cell -
@@ -218,11 +265,11 @@ jn.define('im/messenger/lib/parser/markdown/rules/table-rules', (require, export
 	 */
 	function defangCellTags(value)
 	{
-		return value.replace(CELL_DEFANG_PATTERN, INERT_BRACKET);
+		return sanitizeCellColors(value.replace(CELL_DEFANG_PATTERN, INERT_BRACKET));
 	}
 
 	// Convert one GFM cell to the inline BB subset allowed inside a table cell: inline formatting
-	// ([b] [i] [s] [u] [url] [icode]) and HTML tags, but never an image - skipImage keeps a cell
+	// ([b] [i] [s] [u] [url] [icode] and valid [color]) and HTML tags, but never an image - skipImage keeps a cell
 	// `![alt](url)` from becoming an [img] the native renderer would load (contract rev.3.1).
 	// applyInlineRules is self-contained (protects/restores its own inline code), so running it on
 	// a single isolated cell is correct. The defang runs last, so it also sees the tags the html

@@ -7,16 +7,21 @@ import { BIcon, Actions, Outline } from 'ui.icon-set.api.vue';
 import 'ui.icon-set.actions';
 import 'ui.icon-set.outline';
 
-import { Model } from 'tasks.v2.const';
+import { CardType, Endpoint, Model } from 'tasks.v2.const';
+import { analytics } from 'tasks.v2.lib.analytics';
+import { idUtils } from 'tasks.v2.lib.id-utils';
 import { UserCheckbox } from 'tasks.v2.component.elements.user-checkbox';
 import { ProgressBar } from 'tasks.v2.component.elements.progress-bar';
 import { tooltip } from 'tasks.v2.component.elements.hint';
 import { checkListService } from 'tasks.v2.provider.service.check-list-service';
+import { taskService } from 'tasks.v2.provider.service.task-service';
 
 import { type CheckListModel } from 'tasks.v2.model.check-list';
 import { type UserModel } from 'tasks.v2.model.users';
 
 import { CheckListFormattingLayer } from '../../check-list-formatting/check-list-formatting-layer';
+import { CheckListCopyTarget, type CopyTargetSelection } from '../../check-list-copy/check-list-copy-target';
+import { getCopyTargetConfig, type CopyTargetConfig } from '../../../lib/copy/copy-target-config';
 import { CheckListItemMixin } from './check-list-item-mixin';
 import { CheckListItemParticipants } from './check-list-item-participants';
 
@@ -27,6 +32,7 @@ export const CheckListParentItem = {
 		BIcon,
 		BMenu,
 		CheckListFormattingLayer,
+		CheckListCopyTarget,
 		CheckListItemParticipants,
 		UserCheckbox,
 		ProgressBar,
@@ -35,7 +41,12 @@ export const CheckListParentItem = {
 	mixins: [
 		CheckListItemMixin,
 	],
-	inject: ['setItemsRef'],
+	inject: {
+		setItemsRef: {},
+		analytics: { default: () => ({}) },
+		cardType: { default: CardType.Full },
+		embedded: { default: false },
+	},
 	props: {
 		positionIndex: {
 			type: Number,
@@ -52,6 +63,7 @@ export const CheckListParentItem = {
 		'panelTab',
 		'close',
 		'stickinessChange',
+		'copyTargetSelect',
 	],
 	setup(): Object
 	{
@@ -65,6 +77,7 @@ export const CheckListParentItem = {
 		return {
 			isSticky: false,
 			isMenuShown: false,
+			isCopyTargetShown: false,
 			menuRemoveSectionCode: 'removeSection',
 		};
 	},
@@ -84,6 +97,26 @@ export const CheckListParentItem = {
 				items: this.menuItems,
 				targetContainer: document.body,
 				closeByEsc: true,
+			};
+		},
+		autonumberingItem(): ?MenuItemOptions
+		{
+			if (!this.task.rights.checklistAdd)
+			{
+				return null;
+			}
+
+			return {
+				title: this.loc('TASKS_V2_CHECK_LIST_ITEM_MENU_AUTONUMBERING'),
+				icon: Outline.NUMBERED_LIST,
+				isSelected: this.task.checklistAutonumbering === true,
+				dataset: {
+					id: `MenuProfileAutonumbering-${this.id}`,
+					testid: 'tasks-check-list-parent-item-autonumbering-btn',
+				},
+				onClick: () => {
+					void this.toggleAutonumbering();
+				},
 			};
 		},
 		menuItems(): MenuItemOptions[]
@@ -136,6 +169,16 @@ export const CheckListParentItem = {
 				},
 			};
 
+			const copyItem = {
+				title: this.loc('TASKS_V2_CHECK_LIST_ITEM_MENU_COPY'),
+				icon: Outline.COPY,
+				dataset: {
+					id: `MenuProfileCopy-${this.id}`,
+					testid: 'tasks-check-list-parent-item-copy-btn',
+				},
+				onClick: this.showCopyTarget.bind(this),
+			};
+
 			const removeItem = {
 				sectionCode: this.menuRemoveSectionCode,
 				design: 'alert',
@@ -151,6 +194,8 @@ export const CheckListParentItem = {
 			{
 				return [
 					collapseItem,
+					this.autonumberingItem,
+					this.canCopyCheckList ? copyItem : null,
 					this.canModify ? editItem : null,
 					this.canRemove ? removeItem : null,
 				];
@@ -158,9 +203,34 @@ export const CheckListParentItem = {
 
 			return [
 				collapseItem,
+				this.autonumberingItem,
 				this.canModify ? groupActionsItem : null,
+				this.canCopyCheckList ? copyItem : null,
 				this.canRemove ? removeItem : null,
 			];
+		},
+		copyTargetConfig(): ?CopyTargetConfig
+		{
+			return getCopyTargetConfig(this.taskId);
+		},
+		canCopyCheckList(): boolean
+		{
+			return (
+				this.copyTargetConfig?.menuEnabled === true
+				&& idUtils.isReal(this.taskId)
+				&& this.isItemEdit
+				&& !this.hasCopyDraft
+			);
+		},
+		hasCopyDraft(): boolean
+		{
+			const drafts = this.$store.getters[`${Model.Interface}/checkListCopyDrafts`];
+
+			return Boolean(drafts?.[this.taskId]);
+		},
+		isMenuExpanded(): boolean
+		{
+			return this.isMenuShown || this.isCopyTargetShown;
 		},
 		itemIcon(): string
 		{
@@ -235,7 +305,7 @@ export const CheckListParentItem = {
 		},
 	},
 	watch: {
-		async isMenuShown(): Promise<void>
+		async isMenuExpanded(): Promise<void>
 		{
 			await this.$nextTick();
 			this.syncMenuExpandedState();
@@ -314,6 +384,32 @@ export const CheckListParentItem = {
 		}
 	},
 	methods: {
+		async toggleAutonumbering(): Promise<void>
+		{
+			const enabled = !this.task.checklistAutonumbering;
+			let isSuccess = false;
+
+			try
+			{
+				const result = await taskService.update(this.taskId, { checklistAutonumbering: enabled });
+				isSuccess = taskService.isUpdateConfirmed(this.taskId, result, Endpoint.CheckListSetAutonumbering);
+			}
+			catch
+			{
+				isSuccess = false;
+			}
+
+			analytics.sendCheckListAutoNumbering(this.analytics, {
+				cardType: this.cardType,
+				embedded: this.embedded,
+				isSuccess,
+				enabled,
+				taskId: this.taskId,
+				viewersCount: this.task.auditorsIds?.length ?? 0,
+				...(this.task.groupId > 0 ? { projectId: this.task.groupId } : {}),
+				coexecutorsCount: this.task.accomplicesIds?.length ?? 0,
+			});
+		},
 		startMenuAriaSynchronization(): void
 		{
 			this.menuAriaObserver = new MutationObserver(() => {
@@ -349,7 +445,7 @@ export const CheckListParentItem = {
 				return;
 			}
 
-			const expanded = this.isMenuShown ? 'true' : 'false';
+			const expanded = this.isMenuExpanded ? 'true' : 'false';
 			if (trigger.getAttribute('aria-expanded') !== expanded)
 			{
 				trigger.setAttribute('aria-expanded', expanded);
@@ -496,6 +592,19 @@ export const CheckListParentItem = {
 		{
 			this.isMenuShown = true;
 		},
+		showCopyTarget(): void
+		{
+			this.isCopyTargetShown = true;
+		},
+		handleCopyTargetSelect(selection: CopyTargetSelection): void
+		{
+			this.isCopyTargetShown = false;
+			this.$emit('copyTargetSelect', { checkListId: this.id, ...selection });
+		},
+		handleCopyTargetClose(): void
+		{
+			this.isCopyTargetShown = false;
+		},
 		toggleCollapse(): void
 		{
 			const localCollapsedState = !this.collapsed;
@@ -539,7 +648,7 @@ export const CheckListParentItem = {
 			ref="item"
 			tabindex="-1"
 			class="check-list-widget-parent-item print-no-before"
-			data-testid="tasks-check-list-parent-item"
+			:data-testid="isCopyDraftItem ? 'tasks-check-list-copy-draft-item' : 'tasks-check-list-parent-item'"
 			:class="{
 				'--complete': completed,
 				'--collapsed': collapsed,
@@ -702,6 +811,15 @@ export const CheckListParentItem = {
 				/>
 			</div>
 			<BMenu v-if="isMenuShown" :options="menuOptions" @close="isMenuShown = false"/>
+			<CheckListCopyTarget
+				v-if="isCopyTargetShown"
+				:bindElement="$refs.more"
+				:sourceEntityId="taskId"
+				:sourceEntity="task"
+				:checkListId="id"
+				@select="handleCopyTargetSelect"
+				@close="handleCopyTargetClose"
+			/>
 		</div>
 	`,
 };

@@ -36,13 +36,6 @@ $APPLICATION->setPageProperty('BodyClass', trim(sprintf('%s %s', $bodyClass, 'pa
 	data-testid="mail-signature-editor-alert"
 ></div>
 <div class="mail-signature-editor-wrapper" data-testid="mail-signature-editor-container">
-	<?php if (!empty($arResult['showSignatureMacros'])): ?>
-		<div
-			id="signature-macro-action-container"
-			class="mail-signature-editor-wrapper__macro-action"
-			data-testid="mail-signature-editor-macro-action"
-		></div>
-	<?php endif; ?>
 	<div
 		id="signature-editor-container"
 		class="mail-signature-editor-wrapper__editor"
@@ -57,6 +50,15 @@ $APPLICATION->setPageProperty('BodyClass', trim(sprintf('%s %s', $bodyClass, 'pa
 				includeImageControl: true,
 			),
 		);
+
+		if (!empty($arResult['showSignatureMacros']))
+		{
+			?><div
+				id="signature-macro-action-container"
+				class="mail-signature-editor-wrapper__macro-action"
+				data-testid="mail-signature-editor-macro-action"
+			></div><?php
+		}
 		?>
 	</div>
 	<div

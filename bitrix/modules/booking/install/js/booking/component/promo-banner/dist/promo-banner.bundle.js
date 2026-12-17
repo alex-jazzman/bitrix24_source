@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Booking = this.BX.Booking || {};
-(function (exports, ui_iconSet_api_vue, ui_iconSet_main, ui_iconSet_actions, booking_provider_service_mainPageService, booking_component_popup, booking_component_button) {
+(function (exports, ui_iconSet_api_vue, ui_iconSet_main, ui_iconSet_actions, booking_feature_mainPage, booking_component_popup, booking_component_button) {
 	'use strict';
 
 	const PromoBanner = {
@@ -78,7 +78,7 @@ this.BX.Booking = this.BX.Booking || {};
 		methods: {
 			async activateDemo() {
 				this.btnClocking = true;
-				await booking_provider_service_mainPageService.mainPageService.activateDemo();
+				await booking_feature_mainPage.mainPageFeature.activateDemo();
 				this.$emit('setShown');
 
 				// waiting notification about new demo
@@ -160,5 +160,5 @@ this.BX.Booking = this.BX.Booking || {};
 
 	exports.PromoBanner = PromoBanner;
 
-})(this.BX.Booking.Component = this.BX.Booking.Component || {}, BX.UI.IconSet, window, window, BX.Booking.Provider.Service, BX.Booking.Component, BX.Booking.Component);
+})(this.BX.Booking.Component = this.BX.Booking.Component || {}, BX.UI.IconSet, window, window, BX.Booking.Feature, BX.Booking.Component, BX.Booking.Component);
 //# sourceMappingURL=promo-banner.bundle.js.map

@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Mail = this.BX.Mail || {};
 this.BX.Mail.Client = this.BX.Mail.Client || {};
-(function (exports, ui_vue3, ui_vue3_pinia, main_core, main_core_events, main_popup, ui_system_checkbox, ui_buttons, ui_designTokens, ui_fonts_opensans, ui_a11y, mail_favoritesFilterState) {
+(function (exports, ui_vue3, ui_vue3_pinia, main_core, main_core_events, main_popup, ui_system_checkbox, ui_buttons, ui_designTokens, ui_fonts_opensans, ui_a11y, mail_label_core, mail_favoritesFilterState) {
 	'use strict';
 
 	const GridMode = Object.freeze({
@@ -36,7 +36,6 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 		AttachIcon: 'mail-list-attach-icon',
 		Attachments: 'mail-list-attachments',
 		AttachmentChip: 'mail-list-attachment-chip',
-		AttachmentChipLoading: 'mail-list-attachment-chip-loading',
 		AttachmentChipOpen: 'mail-list-attachment-chip-open',
 		AttachmentChipType: 'mail-list-attachment-chip-type',
 		AttachmentChipDownload: 'mail-list-attachment-chip-download',
@@ -96,7 +95,6 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 		TariffButton: 'MAIL_CLIENT_MESSAGE_GRID_TARIFF_BUTTON',
 		SyncLoaderLabel: 'MAIL_CLIENT_MESSAGE_GRID_SYNC_LOADER_LABEL',
 		AttachIconHint: 'MAIL_CLIENT_MESSAGE_GRID_ATTACH_ICON_HINT',
-		AttachmentLoading: 'MAIL_CLIENT_MESSAGE_GRID_ATTACHMENT_LOADING',
 		AttachmentsMore: 'MAIL_CLIENT_MESSAGE_GRID_ATTACHMENTS_MORE',
 		AttachmentsMoreLabel: 'MAIL_CLIENT_MESSAGE_GRID_ATTACHMENTS_MORE_LABEL',
 		AttachmentsDownload: 'MAIL_CLIENT_MESSAGE_GRID_ATTACHMENTS_DOWNLOAD',
@@ -147,7 +145,6 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 	const AttachmentsView = Object.freeze({
 		None: 'none',
 		Paperclip: 'paperclip',
-		Loading: 'loading',
 		Chips: 'chips'
 	});
 
@@ -1390,20 +1387,87 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 		}
 	};
 
-	async function toggleFavorite(registry, rowId, isFavorite) {
-		const target = !isFavorite;
-		registry.setFavorite(rowId, target);
-		ui_a11y.LiveAnnouncer.announce(loc(target ? Phrase.FavoriteAdded : Phrase.FavoriteRemoved));
-		try {
-			await FavoriteApi.setState(rowId, target);
-			main_core_events.EventEmitter.emit(GridEvent.FavoritesChanged, {
-				id: rowId,
-				isFavorite: target
+	const registryQueues = new WeakMap();
+	class RowFavoriteQueue {
+		#registry;
+		#rows;
+		#rowId;
+		#confirmed;
+		#desired;
+		#inFlight = false;
+		#drained;
+		#release = () => {};
+		constructor(registry, rows, rowId, confirmed) {
+			this.#registry = registry;
+			this.#rows = rows;
+			this.#rowId = rowId;
+			this.#confirmed = confirmed;
+			this.#desired = confirmed;
+			this.#drained = new Promise(resolve => {
+				this.#release = resolve;
 			});
-		} catch {
-			registry.setFavorite(rowId, isFavorite);
+		}
+		toggle(target) {
+			this.#desired = target;
+			this.#registry.setFavorite(this.#rowId, target);
+			ui_a11y.LiveAnnouncer.announce(loc(target ? Phrase.FavoriteAdded : Phrase.FavoriteRemoved));
+			if (!this.#inFlight) {
+				void this.#send();
+			}
+			return this.#drained;
+		}
+		async #send() {
+			const sent = this.#desired;
+			this.#inFlight = true;
+			try {
+				await FavoriteApi.setState(this.#rowId, sent);
+			} catch {
+				this.#onRefused();
+				return;
+			}
+			this.#onStored(sent);
+		}
+		#onStored(sent) {
+			this.#inFlight = false;
+			this.#confirmed = sent;
+			try {
+				main_core_events.EventEmitter.emit(GridEvent.FavoritesChanged, {
+					id: this.#rowId,
+					isFavorite: sent
+				});
+			} finally {
+				if (this.#desired === this.#confirmed) {
+					this.#forget();
+				} else {
+					void this.#send();
+				}
+			}
+		}
+		#onRefused() {
+			this.#inFlight = false;
+			this.#forget();
+			this.#registry.setFavorite(this.#rowId, this.#confirmed);
 			ui_a11y.LiveAnnouncer.announce(loc(Phrase.FavoriteError));
 		}
+		#forget() {
+			if (this.#rows.get(this.#rowId) === this) {
+				this.#rows.delete(this.#rowId);
+			}
+			this.#release();
+		}
+	}
+	function toggleFavorite(registry, rowId, isFavorite) {
+		let rows = registryQueues.get(registry);
+		if (!rows) {
+			rows = new Map();
+			registryQueues.set(registry, rows);
+		}
+		let queue = rows.get(rowId);
+		if (!queue) {
+			queue = new RowFavoriteQueue(registry, rows, rowId, isFavorite);
+			rows.set(rowId, queue);
+		}
+		return queue.toggle(!isFavorite);
 	}
 
 	const FavoriteStar = ui_vue3.defineComponent({
@@ -1731,10 +1795,6 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 		kind: AttachmentsView.Paperclip,
 		restCount: 0
 	};
-	const Loading = {
-		kind: AttachmentsView.Loading,
-		restCount: 0
-	};
 	function resolveAttachments(facts) {
 		if (!facts.listImprovementsEnabled) {
 			return facts.hasAttachments ? Paperclip : Nothing;
@@ -1745,10 +1805,7 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 				restCount: Math.max(facts.count - facts.iconCount, 0)
 			};
 		}
-		if (!facts.hasAttachments) {
-			return Nothing;
-		}
-		return facts.count === null ? Loading : Paperclip;
+		return facts.hasAttachments ? Paperclip : Nothing;
 	}
 	const ViewerAttributePrefix = 'data-';
 	function prepareViewerAttributes(attrs) {
@@ -2170,17 +2227,12 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			totalCount: {
 				type: Number,
 				default: 0
-			},
-			loading: {
-				type: Boolean,
-				default: false
 			}
 		},
 		setup() {
 			return {
 				blockTestId: TestId.Attachments,
 				chipTestId: TestId.AttachmentChip,
-				chipLoadingTestId: TestId.AttachmentChipLoading,
 				chipTypeTestId: TestId.AttachmentChipType,
 				chipDownloadTestId: TestId.AttachmentChipDownload,
 				stackTestId: TestId.AttachmentsStack,
@@ -2189,9 +2241,6 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			};
 		},
 		computed: {
-			loadingText() {
-				return loc(Phrase.AttachmentLoading);
-			},
 			moreText() {
 				return loc(Phrase.AttachmentsMore, {
 					'#COUNT#': String(this.restCount)
@@ -2277,63 +2326,159 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			@click="handleClick"
 		>
 			<span
-				v-if="loading"
-				class="mail-msg-list-attachment-chip --loading"
-				:data-testid="chipLoadingTestId"
-			>{{ loadingText }}</span>
-			<template v-else>
-				<span
-					v-for="(chip, index) in chips"
-					:key="index"
-					class="mail-msg-list-attachment-chip"
-					:data-testid="chipTestId"
+				v-for="(chip, index) in chips"
+				:key="index"
+				class="mail-msg-list-attachment-chip"
+				:data-testid="chipTestId"
+			>
+				<component
+					:is="chip.tag"
+					class="mail-msg-list-attachment-chip__open"
+					v-bind="chip.attributes"
 				>
-					<component
-						:is="chip.tag"
-						class="mail-msg-list-attachment-chip__open"
-						v-bind="chip.attributes"
-					>
-						<span
-							class="mail-msg-list-attachment-chip__type"
-							:class="chip.typeIconClass"
-							:data-testid="chipTypeTestId"
-							aria-hidden="true"
-						><i></i></span>
-						<span class="mail-msg-list-attachment-chip__name" :title="chip.file.name">{{ chip.file.name }}</span>
-						<span v-if="chip.file.size" class="mail-msg-list-attachment-chip__size">{{ chip.file.size }}</span>
-					</component>
-					<a
-						v-if="chip.download"
-						class="mail-msg-list-attachment-chip__download"
-						:data-testid="chipDownloadTestId"
-						v-bind="chip.download"
-						:title="downloadTitle"
-						:aria-label="chip.downloadLabel"
-					><span class="mail-msg-list-attachment-chip__download-icon" aria-hidden="true"></span></a>
-				</span>
-				<button
-					v-if="restCount > 0"
-					type="button"
-					class="mail-msg-list-attachment-chip --more"
-					:data-message-id="messageId"
-					:data-role="stackRole"
-					:data-testid="stackTestId"
-					:title="moreLabel"
-					:aria-label="moreLabel"
-					aria-haspopup="dialog"
-					aria-expanded="false"
-					@click="handleStack"
-					@keydown.space.prevent="handleStack"
-				>{{ moreText }}</button>
-			</template>
+					<span
+						class="mail-msg-list-attachment-chip__type"
+						:class="chip.typeIconClass"
+						:data-testid="chipTypeTestId"
+						aria-hidden="true"
+					><i></i></span>
+					<span class="mail-msg-list-attachment-chip__name" :title="chip.file.name">{{ chip.file.name }}</span>
+					<span v-if="chip.file.size" class="mail-msg-list-attachment-chip__size">{{ chip.file.size }}</span>
+				</component>
+				<a
+					v-if="chip.download"
+					class="mail-msg-list-attachment-chip__download"
+					:data-testid="chipDownloadTestId"
+					v-bind="chip.download"
+					:title="downloadTitle"
+					:aria-label="chip.downloadLabel"
+				><span class="mail-msg-list-attachment-chip__download-icon" aria-hidden="true"></span></a>
+			</span>
+			<button
+				v-if="restCount > 0"
+				type="button"
+				class="mail-msg-list-attachment-chip --more"
+				:data-message-id="messageId"
+				:data-role="stackRole"
+				:data-testid="stackTestId"
+				:title="moreLabel"
+				:aria-label="moreLabel"
+				aria-haspopup="dialog"
+				aria-expanded="false"
+				@click="handleStack"
+				@keydown.space.prevent="handleStack"
+			>{{ moreText }}</button>
 		</div>
+	`
+	});
+
+	const LabelChip = ui_vue3.defineComponent({
+		name: 'MailMessageGridLabelChip',
+		props: {
+			label: {
+				type: Object,
+				required: true
+			}
+		},
+		computed: {
+			indicatorStyle() {
+				return {
+					backgroundColor: mail_label_core.resolveLabelColor(this.label.color)
+				};
+			}
+		},
+		methods: {
+			handleSelect() {
+				const home = main_core.Reflection.namespace('BX.Mail.Home');
+				home.LeftMenuNode?.selectLabel(this.label.id);
+			}
+		},
+		template: `
+		<button
+			type="button"
+			class="mail-msg-list-label-chip"
+			data-testid="mail-list-label-chip"
+			:title="label.title"
+			:aria-label="label.filterAria"
+			@click.stop="handleSelect"
+		>
+			<span class="mail-label-color-indicator" :style="indicatorStyle" aria-hidden="true"></span>
+			<span class="mail-msg-list-label-chip-text">{{ label.name }}</span>
+		</button>
+	`
+	});
+
+	const VISIBLE_LABEL_COUNT = 2;
+	const LabelChips = ui_vue3.defineComponent({
+		name: 'MailMessageGridLabelChips',
+		components: {
+			LabelChip
+		},
+		props: {
+			labels: {
+				type: Array,
+				required: true
+			},
+			rowId: {
+				type: String,
+				required: true
+			}
+		},
+		data() {
+			return {
+				expanded: false
+			};
+		},
+		computed: {
+			visibleLabels() {
+				return this.labels.slice(0, VISIBLE_LABEL_COUNT);
+			},
+			hiddenLabels() {
+				return this.labels.slice(VISIBLE_LABEL_COUNT);
+			},
+			hiddenNames() {
+				return this.hiddenLabels.map(label => label.name).join(', ');
+			},
+			hiddenPanelId() {
+				return `mail-list-label-hidden-${this.rowId}`;
+			}
+		},
+		watch: {
+			labels() {
+				this.expanded = false;
+			}
+		},
+		template: `
+		<span class="mail-msg-list-labels" data-testid="mail-list-labels">
+			<LabelChip v-for="label in visibleLabels" :key="label.id" :label="label"/>
+			<span v-if="hiddenLabels.length > 0" class="mail-msg-list-label-overflow">
+				<button
+					type="button"
+					class="mail-msg-list-label-more"
+					data-testid="mail-list-label-more"
+					:aria-label="hiddenNames"
+					:aria-controls="hiddenPanelId"
+					:aria-expanded="String(expanded)"
+					@click.stop="expanded = !expanded"
+				>+{{ hiddenLabels.length }}</button>
+				<span
+					:id="hiddenPanelId"
+					class="mail-msg-list-label-hidden"
+					data-testid="mail-list-label-hidden"
+					:hidden="!expanded"
+				>
+					<LabelChip v-for="label in hiddenLabels" :key="label.id" :label="label"/>
+				</span>
+			</span>
+		</span>
 	`
 	});
 
 	const SubjectCell = ui_vue3.defineComponent({
 		name: 'MailMessageGridSubjectCell',
 		components: {
-			AttachmentChips
+			AttachmentChips,
+			LabelChips
 		},
 		props: {
 			row: {
@@ -2374,9 +2519,6 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			hasChips() {
 				return this.attachments.kind === AttachmentsView.Chips;
 			},
-			isSummaryLoading() {
-				return this.attachments.kind === AttachmentsView.Loading;
-			},
 			icons() {
 				return this.row.attachments?.icons ?? [];
 			},
@@ -2394,14 +2536,8 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 		},
 		template: `
 		<div :class="cellClass">
-			<a
-				v-if="!hasPaperclip"
-				class="mail-msg-list-subject"
-				:data-testid="subjectTestId"
-				:title="row.subject"
-				@click="handleOpen"
-			>{{ row.subject }}</a>
-			<span v-else class="mail-msg-list-subject-line mail-msg-list-cell-flex">
+			<span class="mail-msg-list-subject-line mail-msg-list-cell-flex">
+				<LabelChips v-if="row.labels?.length > 0" :labels="row.labels" :rowId="row.id"/>
 				<a
 					class="mail-msg-list-subject"
 					:data-testid="subjectTestId"
@@ -2409,19 +2545,20 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 					@click="handleOpen"
 				>{{ row.subject }}</a>
 				<span
+					v-if="hasPaperclip"
 					class="mail-msg-list-attach-icon"
 					role="img"
 					:data-testid="attachIconTestId"
 					:title="attachHint"
+					:aria-label="attachHint"
 				></span>
 			</span>
 			<AttachmentChips
-				v-if="hasChips || isSummaryLoading"
+				v-if="hasChips"
 				:messageId="row.messageId"
 				:icons="icons"
 				:restCount="attachments.restCount"
 				:totalCount="totalCount"
-				:loading="isSummaryLoading"
 			/>
 		</div>
 	`
@@ -3128,8 +3265,9 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 		showSyncLoader(registry);
 	}
 
-	async function reloadList(registry, announceUpdated) {
+	async function reloadList(registry, announceUpdated, complete) {
 		if (registry.screen === null) {
+			complete?.();
 			return;
 		}
 		if (registry.loadingPage) {
@@ -3148,14 +3286,17 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			registry.setPageSyncBlocked(isSyncUnavailable(error));
 		} finally {
 			registry.setPageLoading(false);
+			if (!registry.reloadPending) {
+				complete?.();
+			}
 		}
-		await drainPendingReload(registry, announceUpdated);
+		await drainPendingReload(registry, announceUpdated, complete);
 	}
-	async function drainPendingReload(registry, announceUpdated) {
+	async function drainPendingReload(registry, announceUpdated, complete) {
 		if (!registry.reloadPending) {
 			return;
 		}
-		await reloadList(registry, announceUpdated);
+		await reloadList(registry, announceUpdated, complete);
 	}
 
 	function emitGridEvent(name, args = []) {
@@ -3410,6 +3551,7 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 		#actionPanel = null;
 		#checkAllCheckbox = null;
 		#baseUrl = '';
+		#reloadCallbacks = [];
 		constructor(options) {
 			this.#gridId = options.gridId;
 			this.#container = options.container;
@@ -3469,7 +3611,7 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 				announceFavoritesSection(this.#registry);
 				publishHrefListToSlider(this.#registry);
 			});
-			await drainPendingReload(this.#registry, () => this.#announceListReloaded());
+			await drainPendingReload(this.#registry, () => this.#announceListReloaded(), () => this.#completeReload());
 		}
 		get baseUrl() {
 			return this.#baseUrl;
@@ -3484,10 +3626,15 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			}
 			this.#registry.setFaded(false);
 			rememberSelection(this.#registry);
-			void reloadList(this.#registry, () => {
-				this.#announceListReloaded();
-				callback?.();
-			});
+			if (main_core.Type.isFunction(callback)) {
+				this.#reloadCallbacks.push(callback);
+			}
+			void reloadList(this.#registry, () => this.#announceListReloaded(), () => this.#completeReload());
+		}
+		#completeReload() {
+			const callbacks = this.#reloadCallbacks;
+			this.#reloadCallbacks = [];
+			callbacks.forEach(callback => callback());
 		}
 		reload(url) {
 			this.reloadTable('GET', {}, null, url);
@@ -3953,5 +4100,5 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 
 	exports.MessageGrid = MessageGrid;
 
-})(this.BX.Mail.Client.MessageGrid = this.BX.Mail.Client.MessageGrid || {}, BX.Vue3, BX.Vue3.Pinia, BX, BX.Event, BX.Main, BX.UI.System.Checkbox, BX.UI, window, BX, BX.UI.Accessibility, BX.Mail);
+})(this.BX.Mail.Client.MessageGrid = this.BX.Mail.Client.MessageGrid || {}, BX.Vue3, BX.Vue3.Pinia, BX, BX.Event, BX.Main, BX.UI.System.Checkbox, BX.UI, window, BX, BX.UI.Accessibility, BX.Mail.Label.Core, BX.Mail);
 //# sourceMappingURL=message-grid.bundle.js.map

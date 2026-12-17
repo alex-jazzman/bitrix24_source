@@ -713,10 +713,5 @@ export class LegacyCallViewAdapter implements CallView
 		this.wrappedView.setCallback(name, cb);
 	}
 
-	removeCallback(name: string, cb: Function): void
-	{
-		this.wrappedView.removeCallback(name, cb);
-	}
-
 	// endregion
 }

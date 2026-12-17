@@ -9,7 +9,7 @@ import type { ClientData } from 'booking.model.clients';
 import { WaitListAnalytics } from 'booking.lib.analytics';
 import { limit } from 'booking.lib.limit';
 import { Button as UiButton, ButtonColor, ButtonSize } from 'booking.component.button';
-import { waitListService } from 'booking.provider.service.wait-list-service';
+import { waitListFeature } from 'booking.feature.wait-list';
 
 import './button-add-wait-list-item.css';
 
@@ -89,7 +89,7 @@ export const ButtonAddWaitListItem = {
 			const now = Date.now();
 			const id = `tmp-id-${now}-${Text.getRandom(4)}`;
 			await this.addCreatedFromEmbedWaitListItem(id);
-			const result = await waitListService.add({
+			const result = await waitListFeature.add({
 				id,
 				clients: this.clients,
 				externalData: this.embedItems,

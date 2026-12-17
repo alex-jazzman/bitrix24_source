@@ -258,6 +258,9 @@ this.BX = this.BX || {};
 				}
 			});
 		}
+		static completeMenuConfiguration() {
+			return main_core.ajax.runAction('intranet.leftmenu.completeMenuConfiguration');
+		}
 		static setFirstPage(firstPageLink) {
 			return main_core.ajax.runAction('intranet.leftmenu.setFirstPage', {
 				data: {
@@ -2334,6 +2337,27 @@ this.BX = this.BX || {};
 		return menuId;
 	};
 
+	const ENTRY_ELEMENT = 'left_menu';
+	const OTHER_SOURCE = 'other';
+	const STANDARD_ITEM_ID = /^menu_([a-z][a-z0-9_]*)$/;
+	const resolveEntrySource = activeItemId => {
+		const matches = typeof activeItemId === 'string' ? activeItemId.match(STANDARD_ITEM_ID) : null;
+		return matches ? matches[1] : OTHER_SOURCE;
+	};
+	const applyEntrySource = (linkNode, activeItemId) => {
+		const href = linkNode.getAttribute('href');
+		if (!href) {
+			return false;
+		}
+		const uri = new main_core.Uri(href);
+		if (uri.getQueryParam('c_element') !== ENTRY_ELEMENT) {
+			return false;
+		}
+		uri.setQueryParam('c_section', resolveEntrySource(activeItemId));
+		linkNode.setAttribute('href', uri.toString());
+		return true;
+	};
+
 	class ItemsController extends DefaultController {
 		items = new Map();
 		#activeItem = new ItemActive();
@@ -2348,6 +2372,7 @@ this.BX = this.BX || {};
 			this.container = container.querySelector(".menu-items");
 			this.hiddenContainer = container.querySelector('#left-menu-hidden-items-block');
 			container.querySelectorAll('li.menu-item-block').forEach(this.registerItem.bind(this));
+			this.#applyEntrySources();
 			container.querySelector('#left-menu-hidden-separator').addEventListener('click', this.toggleHiddenContainer.bind(this));
 			if (this.getActiveItem() && this.getActiveItem().container.getAttribute('data-status') === 'hide') {
 				this.#showHiddenContainer(false);
@@ -2384,6 +2409,7 @@ this.BX = this.BX || {};
 						event.stopPropagation();
 						return false;
 					}
+					applyEntrySource(node, this.getActiveItem()?.getId());
 					handleCollaborationMenuItemClick(item.container, node, event);
 				}, true);
 			});
@@ -2842,6 +2868,10 @@ this.BX = this.BX || {};
 		}
 		getActiveItem() {
 			return this.#activeItem.item;
+		}
+		#applyEntrySources() {
+			const activeItemId = this.getActiveItem()?.getId();
+			this.parentContainer.querySelectorAll('li.menu-item-block a.menu-item-link').forEach(node => applyEntrySource(node, activeItemId));
 		}
 		#getParentItemFor(item) {
 			if (!(item instanceof Item)) {
@@ -4395,11 +4425,26 @@ this.BX = this.BX || {};
 				id: 'main-tool-next-invite',
 				text: main_core.Loc.getMessage('MENU_INVITE_USERS'),
 				onclick: () => {
-					BX.SidePanel.Instance.open(Options.inviteDialogLink, {
-						cacheable: false,
-						allowChangeHistory: false,
-						width: 1100
-					});
+					const legacyFallback = () => {
+						BX.SidePanel.Instance.open(Options.inviteDialogLink, {
+							cacheable: false,
+							allowChangeHistory: false,
+							width: 1100
+						});
+					};
+					const InvitationPopup = main_core.Reflection.getClass('BX.Intranet.InvitationPopup');
+					if (main_core.Type.isFunction(InvitationPopup)) {
+						const popup = new InvitationPopup({
+							variant: 'link',
+							source: 'left_menu',
+							legacyFallback
+						});
+						if (main_core.Type.isFunction(popup.show)) {
+							popup.show();
+							return;
+						}
+					}
+					legacyFallback();
 				}
 			}, !Options.isAdmin && Options.isExtranet ? null : {
 				id: 'main-tool-next-divider',
@@ -4870,8 +4915,11 @@ this.BX = this.BX || {};
 		}
 		//endregion
 
-		handleViewMode() {
+		async handleViewMode() {
 			this.getItemsController().switchToViewMode();
+			try {
+				await Backend.completeMenuConfiguration();
+			} catch {}
 		}
 		handleGroupPanelOpen() {
 			this.isMenuMouseLeaveBlocked.push('group');

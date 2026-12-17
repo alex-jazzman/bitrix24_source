@@ -1,0 +1,23 @@
+.crm-entity-new-field-description-meta {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-sm);
+	margin-top: var(--ui-space-stack-2xs);
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-xs);
+	line-height: var(--ui-font-line-height-sm);
+}
+
+.crm-entity-new-field-description-counter.--overflow {
+	color: var(--ui-color-accent-main-alert);
+}
+
+.crm-entity-new-field-description-language-link.--wait {
+	opacity: var(--ui-opacity-50);
+	cursor: wait;
+}
+
+.crm-entity-new-field-description-article {
+	margin-top: var(--ui-space-stack-xs);
+}

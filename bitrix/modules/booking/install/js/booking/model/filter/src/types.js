@@ -1,3 +1,5 @@
+import { TransferIntent } from 'booking.const';
+
 export type FilterModelState = {
 	datesCount: DatesCount,
 	fields: FilterFields,
@@ -30,7 +32,13 @@ export type DatesCount = {
 
 export type FilterFields = { [key: string]: string | string[] }
 
+// Deleting a resource is this mode with no boundaries and the `delete` intent, not a mode of its own.
 export type DeletingResourceFilter = {
 	resourceId: number;
+	/** lower boundary of the period in seconds; null means the current moment */
+	fromTs: ?number;
+	/** upper boundary of the period in seconds; null means every future booking */
+	untilTs: ?number;
+	intent: $Values<typeof TransferIntent>;
 	requestFields: ?FilterFields;
 };

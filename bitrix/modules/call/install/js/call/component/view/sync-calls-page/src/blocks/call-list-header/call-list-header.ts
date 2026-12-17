@@ -20,6 +20,8 @@ type CallListHeaderState = {
 	isMenuOpen: boolean;
 	// the pending reload of the list; null while none is due
 	reloadTimerId: ReturnType<typeof setTimeout> | null;
+	// A press of the pointer landed on the button of the filter, and the focus has not moved since.
+	isFilterButtonPressed: boolean;
 };
 
 // What the header reaches of the menu: the focus on an item, and the node it is drawn in -- only to
@@ -70,6 +72,7 @@ export const CallListHeader = defineComponent({
 		return {
 			isMenuOpen: false,
 			reloadTimerId: null,
+			isFilterButtonPressed: false,
 		};
 	},
 	computed: {
@@ -213,7 +216,8 @@ export const CallListHeader = defineComponent({
 
 			this.reloadListNow();
 		},
-		// Over an empty field the key belongs to whoever stands above the page: the slider closes by it.
+		// Over an empty field the key belongs to whoever stands above the page: the slider closes by it. The cross
+		// answers the key the same way, and it stands only over a field that holds text.
 		handleSearchEscape(event: KeyboardEvent): void
 		{
 			if (this.search === '')
@@ -255,15 +259,18 @@ export const CallListHeader = defineComponent({
 			this.reloadTimerId = null;
 		},
 		// A press on the empty place of the bar moves no focus, so nothing but this listener takes the menu
-		// down there; the rest of the header counts as outside all the same.
+		// down there; the rest of the header counts as outside all the same. A press on the button is written
+		// down for the focusout it brings along (handleFocusOut()).
 		handleDocumentPointerDown(event: PointerEvent): void
 		{
+			const target = event.target as Node | null;
+
+			this.isFilterButtonPressed = target !== null && this.isOnFilterButton(target);
+
 			if (!this.isMenuOpen)
 			{
 				return;
 			}
-
-			const target = event.target as Node | null;
 
 			if (target !== null && this.staysWithMenu(target))
 			{
@@ -275,16 +282,26 @@ export const CallListHeader = defineComponent({
 		// A focus that walked past the button and the menu has left the menu behind, and the keys of the
 		// closing live on those two alone. Tab itself is left to the browser, so the focus reaches its next
 		// stop before the menu goes away.
+		//
+		// Shift+Tab from an item lands on the button and leaves the menu all the same, as APG asks. A press on
+		// the button walks the focus there too, before its click: the click is the one to close the menu then,
+		// and a menu closed here would be opened again by it. The focus event tells the two apart by nothing
+		// but the press written down a moment before; any focusout uses the mark up.
 		handleFocusOut(event: FocusEvent): void
 		{
+			const isFilterButtonPressed = this.isFilterButtonPressed;
+
+			this.isFilterButtonPressed = false;
+
 			if (!this.isMenuOpen)
 			{
 				return;
 			}
 
 			const next = event.relatedTarget as Node | null;
+			const isWalkOntoButton = next !== null && this.isOnFilterButton(next) && !isFilterButtonPressed;
 
-			if (next !== null && this.staysWithMenu(next))
+			if (next !== null && this.staysWithMenu(next) && !isWalkOntoButton)
 			{
 				return;
 			}
@@ -293,9 +310,7 @@ export const CallListHeader = defineComponent({
 		},
 		staysWithMenu(node: Node): boolean
 		{
-			const button = this.$refs.filterButton as HTMLElement | undefined;
-
-			if (button && button.contains(node))
+			if (this.isOnFilterButton(node))
 			{
 				return true;
 			}
@@ -303,6 +318,12 @@ export const CallListHeader = defineComponent({
 			const menu = this.$refs.menu as FilterMenuInstance | undefined;
 
 			return menu !== undefined && menu.$el.contains(node);
+		},
+		isOnFilterButton(node: Node): boolean
+		{
+			const button = this.$refs.filterButton as HTMLElement | undefined;
+
+			return button !== undefined && button.contains(node);
 		},
 	},
 	// aria-controls is declared only while the menu is drawn: a closed one is not on the page.
@@ -366,6 +387,7 @@ export const CallListHeader = defineComponent({
 					data-testid="call-sync-calls-list-header-search-clear"
 					:aria-label="getMessage('CALL_SYNC_CALLS_SEARCH_CLEAR_ARIA')"
 					@click="clearSearch"
+					@keydown.esc="handleSearchEscape"
 				>
 					<CallIcon icon="cross" :size="CLEAR_ICON_SIZE"/>
 				</button>

@@ -1,0 +1,2 @@
+<?php
+$MESS['CRM_PARENT_FIELDS_PREPARER_RELATIONS_SECTION'] = 'Связанные элементы';

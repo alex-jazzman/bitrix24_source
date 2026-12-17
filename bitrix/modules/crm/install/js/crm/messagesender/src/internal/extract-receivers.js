@@ -155,6 +155,8 @@ function extractReceiversFromClientInfo(item: ItemIdentifier, clientInfo: Object
 							valueType: stringOrUndefined(singleMultifield.VALUE_TYPE),
 							value: stringOrUndefined(singleMultifield.VALUE),
 							valueFormatted: stringOrUndefined(singleMultifield.VALUE_FORMATTED),
+							complexId: stringOrUndefined(singleMultifield.COMPLEX_ID),
+							valueTypeCaption: stringOrUndefined(singleMultifield.COMPLEX_NAME),
 						},
 						{
 							title: stringOrUndefined(singleClient.title),

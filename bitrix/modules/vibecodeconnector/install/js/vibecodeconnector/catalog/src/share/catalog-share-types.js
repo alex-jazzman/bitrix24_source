@@ -13,12 +13,15 @@ export type CatalogShareParticipant = {
 	name: string,
 };
 
+export type ExternalModeValue = 'LEGACY' | 'CLOSED' | 'NETWORK' | 'PUBLIC';
+
 export type CatalogShareState = {
 	audience: AudienceValue,
 	users: CatalogShareParticipant[],
 	// Dialog ids: '7' includes subdepartments, '7:F' is the department only
 	departments: CatalogShareParticipant[],
 	portalAutoAddEnabled?: boolean,
+	external?: { mode: ExternalModeValue },
 };
 
 export type LinkAvailabilityValue = 'AVAILABLE' | 'UNAVAILABLE';

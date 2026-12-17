@@ -57,6 +57,7 @@ export const AddUsersButton = {
 	},
 	unmounted(): void
 	{
+		clearInterval(this.intervalFreezingPopupParent);
 		this.selector?.destroy();
 	},
 	methods: {
@@ -119,6 +120,7 @@ export const AddUsersButton = {
 			this.selector.show(this.$el);
 			this.freeze();
 			// TODO: fix unfreezing and closing of all popups when slider is opened on top
+			clearInterval(this.intervalFreezingPopupParent);
 			this.intervalFreezingPopupParent = setInterval(() => {
 				this.freeze();
 			}, 100);
@@ -140,6 +142,7 @@ export const AddUsersButton = {
 	template: `
 		<div>
 			<UiButton
+				:dataset="{ testid: 'tasks-template-permissions-add-users' }"
 				:text="loc('TASKS_V2_TEMPLATE_PERMISSIONS_POPUP_ADD_USERS_BUTTON')"
 				:leftIcon="Outline.PLUS_M"
 				:size="ButtonSize.MEDIUM"

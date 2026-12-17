@@ -27,6 +27,7 @@ import { Guest } from './classes/guest.js';
 import { MessageContextMenu } from './classes/message-context-menu';
 import { MessageDelete } from './classes/message-delete';
 import { MessageForward } from './classes/message-forward';
+import { MessageKeyboard } from './classes/message-keyboard';
 import { MessagePins } from './classes/message-pins';
 import { MessageSearch } from './classes/message-search';
 import { Notification } from './classes/notification';
@@ -43,6 +44,7 @@ import { Supervisor } from './classes/supervisor';
 import { TaskComments } from './classes/task-comments';
 import { Thread } from './classes/thread';
 import { UserAdd } from './classes/user-add';
+import { VibecodeApp } from './classes/vibecode-app';
 import { VoiceRecorder } from './classes/voice-recorder';
 import { Vote } from './classes/vote-create';
 import { AnalyticsEvent, AnalyticsTool, AnalyticsCategory } from './const';
@@ -131,6 +133,8 @@ export class Analytics
 	folder: Folder = new Folder();
 	settings: Settings = new Settings();
 	scheduledMessages: ScheduledMessages = new ScheduledMessages();
+	messageKeyboard: MessageKeyboard = new MessageKeyboard();
+	vibecodeApp: VibecodeApp = new VibecodeApp();
 	#isBitrixGptV2Available = FeatureManager.isFeatureAvailable(Feature.isBitrixGptV2Available);
 
 	static #instance: Analytics;

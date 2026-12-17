@@ -30,6 +30,7 @@ import { FormatToolbarManager, type BindPosition } from '../../classes/format-to
 import { MentionListEvents, type MentionActiveItemEvent } from '../../classes/mention-detector';
 import { MentionDetector, MentionDetectorEvents } from '../../classes/mentions';
 import { ResizeDirection, ResizeManager } from '../../classes/resize-manager';
+import { EmoteSelector } from '../emote-selector/emote-selector';
 import { GridFocusZone } from '../emote-selector/helpers/grid-focus';
 import { FormatToolbar } from '../format-toolbar/format-toolbar';
 import { MentionPopup } from '../mention/mention-popup';
@@ -108,6 +109,7 @@ export const UploadPreviewContent = {
 		AddMoreButton,
 		BIcon,
 		Checkbox,
+		EmoteSelector,
 		FileItem,
 		FormatToolbar,
 		LineLoader,
@@ -119,6 +121,14 @@ export const UploadPreviewContent = {
 		TextMd,
 		TextXs,
 		UiIllustration,
+	},
+	provide(): { insertText: (text: string) => void }
+	{
+		return {
+			insertText: (text: string): void => {
+				this.insertIntoCaption(text);
+			},
+		};
 	},
 	props: {
 		dialogId: {
@@ -147,6 +157,11 @@ export const UploadPreviewContent = {
 			type: Boolean,
 			default: true,
 		},
+		// the window shows the emoji button only when the field it was opened from has one
+		withSmileSelector: {
+			type: Boolean,
+			default: true,
+		},
 		// the message whose attachments are being edited; without it the batch is a new message
 		editedMessageId: {
 			type: [Number, null],
@@ -164,7 +179,7 @@ export const UploadPreviewContent = {
 			default: true,
 		},
 	},
-	emits: ['sendFiles', 'saveFiles', 'close', 'update:filesCount'],
+	emits: ['sendFiles', 'saveFiles', 'close', 'update:filesCount', 'emotePanelToggle'],
 	setup(): JsonObject
 	{
 		return { CheckboxSize, EMPTY_ILLUSTRATION_SIZE, IllustrationName, OutlineIcons };
@@ -196,6 +211,7 @@ export const UploadPreviewContent = {
 			axis: 'x',
 			insertPosition: null,
 			dropZoneContainer: null,
+			isEmotePanelOpen: false,
 		};
 	},
 	computed:
@@ -575,7 +591,7 @@ export const UploadPreviewContent = {
 	async mounted()
 	{
 		this.text = this.textareaValue;
-		this.insertText('');
+		this.setMainTextareaText('');
 		this.dropZoneContainer = this.$refs.container;
 		this.initWindowResizeListener();
 
@@ -595,12 +611,22 @@ export const UploadPreviewContent = {
 	},
 	beforeUnmount()
 	{
+		// On chat switch the parent saves its cleared field first; the active edit text is here.
+		if (this.isEditMode && this.getDraftManager().getEditSession(this.draftKey)?.messageId === this.editedMessageId)
+		{
+			this.getDraftManager().setEditSession(this.draftKey, {
+				messageId: this.editedMessageId,
+				text: this.text,
+				mentions: this.mentionReplacementMap?.getAll() ?? {},
+			});
+		}
+
 		// the caption of an edit is the text of the message: handing it to the field would leave it in the draft
 		if (!this.isEditMode)
 		{
 			// the text goes back to the main field first: its watcher writes the draft text, and the
 			// replacements join the same draft before it is flushed to the storage
-			this.insertText(this.text);
+			this.setMainTextareaText(this.text);
 			this.saveMentionsWithText();
 		}
 
@@ -639,6 +665,30 @@ export const UploadPreviewContent = {
 			return (message?.files ?? [])
 				.map((fileId: string) => this.$store.getters['files/get'](fileId))
 				.filter(Boolean);
+		},
+		onEmotePanelToggle(isOpen: boolean): void
+		{
+			// a panel taken down by the button reports its close once more on the way out
+			if (this.isEmotePanelOpen === isOpen)
+			{
+				return;
+			}
+
+			this.isEmotePanelOpen = isOpen;
+			this.$emit('emotePanelToggle', isOpen);
+		},
+		closeEmotePanel(): void
+		{
+			this.$refs.emoteSelector?.closePopup();
+		},
+		adjustEmotePanelPosition(): void
+		{
+			if (!this.isEmotePanelOpen)
+			{
+				return;
+			}
+
+			this.$refs.emoteSelector?.adjustPopupPosition();
 		},
 		getMentionPopupTargetContainer(): ?HTMLElement
 		{
@@ -761,6 +811,8 @@ export const UploadPreviewContent = {
 			{
 				return;
 			}
+
+			this.closeEmotePanel();
 
 			if (this.isEditMode)
 			{
@@ -1004,7 +1056,16 @@ export const UploadPreviewContent = {
 				},
 			});
 		},
-		insertText(text: string)
+		insertIntoCaption(text: string): void
+		{
+			if (!this.$refs.messageText)
+			{
+				return;
+			}
+
+			this.text = Textarea.insertText(this.$refs.messageText, { text });
+		},
+		setMainTextareaText(text: string)
 		{
 			this.getEmitter().emit(EventType.textarea.insertText, {
 				text,
@@ -1192,6 +1253,8 @@ export const UploadPreviewContent = {
 		},
 		onItemDragStart(event)
 		{
+			this.closeEmotePanel();
+
 			if (!this.canChangeComposition)
 			{
 				return;
@@ -1568,6 +1631,18 @@ export const UploadPreviewContent = {
 							<span aria-hidden="true">{{ allowedTextLimit }}</span>
 							<span class="bx-im-textarea__sr-only" role="status">{{ charsLeftLabel }}</span>
 						</div>
+						<!-- The container is handed over as a function: the window is not aria-modal yet when
+						     the button renders, and the panel has to go into it on its first open. -->
+						<EmoteSelector
+							v-if="withSmileSelector"
+							ref="emoteSelector"
+							:dialogId="dialogId"
+							:getTargetContainer="getMentionPopupTargetContainer"
+							isOnlyEmoji
+							testId="im-upload-preview-emote-btn"
+							:isDisabled="isSaving"
+							@popupToggle="onEmotePanelToggle"
+						/>
 						<SendButton
 							:dialogId="dialogId"
 							:editMode="isEditMode"

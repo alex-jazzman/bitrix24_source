@@ -947,7 +947,10 @@ $migration->table('b_im_sticker')->create(function (\Bitrix\Main\UpdateSystem\Mi
 	$columns->int('PACK_ID')->notNull();
 	$columns->int('FILE_ID')->notNull();
 	$columns->varchar('TYPE', 50)->notNull();
+	$columns->int('PREVIEW_FILE_ID');
 	$table->addIndex('IX_B_IM_STICKER_1', ['PACK_ID']);
+	$table->addIndex('IX_B_IM_STICKER_2', ['FILE_ID']);
+	$table->addIndex('IX_B_IM_STICKER_3', ['PREVIEW_FILE_ID']);
 });
 
 $migration->table('b_im_sticker_pack')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {

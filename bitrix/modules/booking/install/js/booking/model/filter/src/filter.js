@@ -3,7 +3,7 @@
 import { Type } from 'main.core';
 import { BuilderModel, type ActionTree, type GetterTree, type MutationTree } from 'ui.vue3.vuex';
 
-import { Model } from 'booking.const';
+import { Model, TransferIntent } from 'booking.const';
 import { Utils } from 'booking.lib.utils';
 import { type ResourceModel } from 'booking.model.resources';
 
@@ -128,6 +128,14 @@ export class Filter extends BuilderModel
 
 				return null;
 			},
+			/** @function filter/transferFromTs */
+			transferFromTs: (state): number | null => state.deletingResourceFilter?.fromTs ?? null,
+			/** @function filter/transferUntilTs */
+			transferUntilTs: (state): number | null => state.deletingResourceFilter?.untilTs ?? null,
+			/** @function filter/transferIntent */
+			transferIntent: (state): $Values<typeof TransferIntent> => {
+				return state.deletingResourceFilter?.intent ?? TransferIntent.Delete;
+			},
 			/** @function interface/quickFilter */
 			quickFilter: (state): QuickFilter => state.quickFilter,
 		};
@@ -210,7 +218,15 @@ export class Filter extends BuilderModel
 			},
 			/** @function filter/setDeletingResourceFilter */
 			setDeletingResourceFilter: ({ commit }, deletingResourceFilter: DeletingResourceFilter | null) => {
-				commit('setDeletingResourceFilter', deletingResourceFilter);
+				commit(
+					'setDeletingResourceFilter',
+					deletingResourceFilter === null ? null : {
+						fromTs: null,
+						untilTs: null,
+						intent: TransferIntent.Delete,
+						...deletingResourceFilter,
+					},
+				);
 			},
 			/** @function filter/setDeletionResourceFIlterFields */
 			setDeletionResourceFilterFields: ({ commit, state }, fields: FilterFields) => {

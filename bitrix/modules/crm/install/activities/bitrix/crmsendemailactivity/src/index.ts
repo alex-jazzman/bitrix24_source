@@ -19,6 +19,7 @@ export class CrmSendEmailActivityRenderer
 	{
 		const fileRow = form.querySelector<HTMLElement>('#row_attachment');
 		const diskRow = form.querySelector<HTMLElement>('#row_attachment_disk');
+		const diskExpressionRow = form.querySelector<HTMLElement>('#row_attachment_disk_expression');
 		if (!fileRow || !diskRow || !form.querySelector('[name="attachment_type"]'))
 		{
 			return;
@@ -30,6 +31,10 @@ export class CrmSendEmailActivityRenderer
 			);
 			const isDisk = typeControl?.value === DISK_TYPE;
 			toggleRow(diskRow, isDisk);
+			if (diskExpressionRow)
+			{
+				toggleRow(diskExpressionRow, isDisk);
+			}
 			toggleRow(fileRow, !isDisk);
 		};
 

@@ -233,7 +233,7 @@ $adminList->AddHeaders($headers);
 
 if ($USER->CanDoOperation('controller_auth_manage'))
 {
-	$row = &$adminList->AddRow('new', []);
+	$row = $adminList->AddRow('new', []);
 	$row->AddViewField('ID', '<script>showNewRow();</script>');
 	$row->AddSelectField('CONTROLLER_GROUP_ID', $groups);
 	$row->AddInputField('REMOTE_GROUP_CODE', ['size' => '30']);
@@ -242,7 +242,7 @@ if ($USER->CanDoOperation('controller_auth_manage'))
 
 while ($groupMap = $groupMapList->fetch())
 {
-	$row = &$adminList->AddRow(intval($groupMap['ID']), $groupMap);
+	$row = $adminList->AddRow(intval($groupMap['ID']), $groupMap);
 	$row->AddViewField('ID', htmlspecialcharsEx($groupMap['ID']));
 	$row->AddSelectField('CONTROLLER_GROUP_ID', $groups);
 	$row->AddInputField('REMOTE_GROUP_CODE', ['size' => '30']);

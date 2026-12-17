@@ -14,7 +14,6 @@ import {
 import { HeaderTestId } from '../../const/testid';
 import { useCompositionStore } from '../../model/composition/composition';
 import { ActionBar } from '../action-bar/action-bar';
-import { BoostSlot } from '../boost-slot/boost-slot';
 import { ContentWarning } from '../content-warning/content-warning';
 import { EditAction } from '../edit-action/edit-action';
 import { EditRefusal } from '../edit-refusal/edit-refusal';
@@ -37,15 +36,13 @@ type HeaderState = {
 };
 
 /**
- * The header of the viewer: the logo, the name of the object, the actions and the mount point of the
- * boosts. It measures the width it actually got - the header lives on a full page and inside a slider
- * alike - and gives up the captions of the buttons before anything else.
+ * The viewer header adapts to the available width on a full page or inside a slider.
+ * Button captions are hidden first.
  */
 export const Header = defineComponent({
 	name: 'DiskDocumentHeader',
 	components: {
 		ActionBar,
-		BoostSlot,
 		ContentWarning,
 		EditAction,
 		EditRefusal,
@@ -58,10 +55,6 @@ export const Header = defineComponent({
 		documentSessionHash: {
 			type: String,
 			default: '',
-		},
-		boostContainerId: {
-			type: String,
-			required: true,
 		},
 		/**
 		 * The address of the logo depends on the surface and on the way the object was opened, so it is
@@ -159,7 +152,6 @@ export const Header = defineComponent({
 				<SaveStatusIndicator/>
 			</div>
 			<div class="disk-document-header__end">
-				<BoostSlot :containerId="boostContainerId"/>
 				<EditRefusal/>
 				<ActionBar v-if="isView" chatOnly/>
 				<EditAction :showCaption="adaptation.showEditCaption"/>

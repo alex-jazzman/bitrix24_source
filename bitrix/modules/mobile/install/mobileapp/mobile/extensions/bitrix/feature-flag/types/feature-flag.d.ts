@@ -10,6 +10,7 @@ type FeatureFlagValue =
 	| 'ManagedTabPresetsFeature'
 	| 'DeviceStorageInfoFeature'
 	| 'BitrixAnswersPersistentScreenFeature'
+	| 'BannerSlotFeature'
 	| 'UploadIdleWatchdogFeature';
 
 type FeatureFlagRequestOptions = {

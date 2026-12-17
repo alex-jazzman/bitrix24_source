@@ -30,6 +30,9 @@ this.BX.Crm = this.BX.Crm || {};
 					forceShowConfetti,
 					onCloseCallback
 				}));
+				// The widget is drawn on a dark surface: the dark context keeps its light text light in the high
+				// contrast mode. It is set on the content only, so the native close icon keeps the popup context.
+				main_core.Dom.addClass(this.#popup.getContentContainer(), '--ui-context-content-dark');
 			}
 			this.#popup.show();
 			this.#popup.adjustPosition();
@@ -424,7 +427,7 @@ this.BX.Crm = this.BX.Crm || {};
 				return null;
 			}
 			return main_core.Tag.render`
-			<div class="crm-rs__w-body-title-btn">
+			<div class="crm-rs__w-body-title-btn --ui-context-content-light">
 				<span
 					onclick="${this.#onButtonClick.bind(this)}"
 				>${main_core.Loc.getMessage('CRM_REPEAT_SALE_WIDGET_START_POPUP_BTN_FORCE')}</span>
@@ -657,7 +660,7 @@ this.BX.Crm = this.BX.Crm || {};
 				return null;
 			}
 			return main_core.Tag.render`
-			<div class="crm-rs__w-body-title-btn --has-clients">
+			<div class="crm-rs__w-body-title-btn --has-clients --ui-context-content-light">
 				<span
 					onclick="${this.#onButtonClick.bind(this)}"
 				>${main_core.Loc.getMessage('CRM_REPEAT_SALE_WIDGET_START_POPUP_BTN')}</span>

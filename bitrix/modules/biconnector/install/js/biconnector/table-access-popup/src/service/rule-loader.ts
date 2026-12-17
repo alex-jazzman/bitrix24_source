@@ -20,11 +20,13 @@ export function failedRuleText(): RuleText
 
 export function itemOptionsToText(options: ItemOptions): RuleText
 {
-	const fieldCode = (options.customData as Record<string, unknown> | undefined)?.fieldCode;
+	const customData = (options.customData ?? {}) as Record<string, unknown>;
+	const fieldCode = customData.fieldCode;
 
 	return {
 		text: String(options.title ?? ''),
-		fieldCode: typeof fieldCode === 'string' ? fieldCode : String(options.subtitle ?? ''),
+		fieldCode: typeof fieldCode === 'string' ? fieldCode : String(options.caption ?? ''),
+		description: typeof customData.description === 'string' ? customData.description : '',
 	};
 }
 

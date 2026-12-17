@@ -2,6 +2,7 @@
     "defaultTableName": "b_vibecodeconnector_catalog",
     "installDirectoriesMapping": {
         "install/admin": "admin",
+        "install/components": "components",
         "install/js": "js",
         "install/routes": "routes",
         "install/activities": "activities"

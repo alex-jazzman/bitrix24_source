@@ -11,6 +11,7 @@ export type FolderListDraftState = {
 export type FolderListRegistry = {
 	visible: ImModelFolder[],
 	hidden: ImModelFolder[],
+	sortedIds: number[],
 };
 
 export type FolderListDrop = {
@@ -18,6 +19,8 @@ export type FolderListDrop = {
 	hiddenIds: number[],
 	droppedId: number,
 };
+
+const NO_SLOT = -1;
 
 const union = (list: number[], added: number[]): number[] => {
 	return [...list, ...added.filter((item) => !list.includes(item))];
@@ -46,6 +49,7 @@ export class FolderListDraft
 	#state: FolderListDraftState;
 	#visible: Map<number, ImModelFolder>;
 	#hidden: Map<number, ImModelFolder>;
+	#sortedIds: number[];
 
 	static createState(): FolderListDraftState
 	{
@@ -57,6 +61,7 @@ export class FolderListDraft
 		this.#state = state;
 		this.#visible = new Map(registry.visible.map((folder) => [folder.id, folder]));
 		this.#hidden = new Map(registry.hidden.map((folder) => [folder.id, folder]));
+		this.#sortedIds = registry.sortedIds;
 	}
 
 	getVisibleRows(): ImModelFolder[]
@@ -155,7 +160,7 @@ export class FolderListDraft
 		{
 			return {
 				...this.#state,
-				order: this.#withHeldSlot(folderId),
+				order: this.#getOrderWithRestoredFolder(folderId),
 				restoreMarks: union(restoreMarks, [folderId]),
 			};
 		}
@@ -168,24 +173,28 @@ export class FolderListDraft
 	}
 
 	/**
-	 * The order with a folder brought back by its mark put into the slot it has been holding all the
-	 * time it was hidden. The slot is read from the sort of the folder, which is the very key the
-	 * server keeps its rows by, so the row is drawn where the save is going to leave it.
+	 * The visible order with a folder marked to come back: the folder returns in front of the first row
+	 * that stands after it in the registry, or to the end when none does. The registry keeps the order of
+	 * the server, so the row is drawn where the save is going to leave it.
 	 */
-	#withHeldSlot(folderId: number): number[]
+	#getOrderWithRestoredFolder(folderId: number): number[]
 	{
-		const folder = this.#getFolder(folderId);
-		const order = this.#getOrder();
-		const slot = order.findIndex((rowId: number) => {
-			const row = this.#getFolder(rowId);
+		const currentOrder = this.#getOrder();
+		const newSlot = currentOrder.findIndex((rowId: number) => this.#isAfterInRegistry(rowId, folderId));
+		if (newSlot === NO_SLOT)
+		{
+			return [...currentOrder, folderId];
+		}
 
-			return row.sort > folder.sort || (row.sort === folder.sort && row.id > folder.id);
-		});
+		const rowsBefore = currentOrder.slice(0, newSlot);
+		const rowsAfter = currentOrder.slice(newSlot);
 
-		const kept = [...order];
-		kept.splice(slot === -1 ? kept.length : slot, 0, folderId);
+		return [...rowsBefore, folderId, ...rowsAfter];
+	}
 
-		return kept;
+	#isAfterInRegistry(rowId: number, folderId: number): boolean
+	{
+		return this.#sortedIds.indexOf(rowId) > this.#sortedIds.indexOf(folderId);
 	}
 
 	#getOrder(): number[]

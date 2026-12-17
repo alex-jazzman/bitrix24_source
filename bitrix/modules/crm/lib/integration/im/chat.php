@@ -814,9 +814,8 @@ class Chat
 		}
 
 		if (
-			isset($entityData['HAS_PHONE'])
-			&& $entityData['HAS_PHONE'] === 'Y'
-			&& isset($entityData['FM']['PHONE'])
+			self::isFlagSet($entityData['HAS_PHONE'] ?? null)
+			&& !empty($entityData['FM']['PHONE'])
 		)
 		{
 			$fields = [];
@@ -831,9 +830,8 @@ class Chat
 		}
 
 		if (
-			isset($entityData['HAS_EMAIL'])
-			&& $entityData['HAS_EMAIL'] === 'Y'
-			&& $entityData['FM']['EMAIL']
+			self::isFlagSet($entityData['HAS_EMAIL'] ?? null)
+			&& !empty($entityData['FM']['EMAIL'])
 		)
 		{
 			$fields = [];
@@ -849,6 +847,11 @@ class Chat
 		$attach->AddGrid($entityGrid);
 
 		return $attach;
+	}
+
+	private static function isFlagSet(mixed $value): bool
+	{
+		return $value === true || $value === 'Y';
 	}
 
 	public static function getEntityData($entityType, $entityId, $withMultiFields = false)

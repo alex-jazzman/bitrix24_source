@@ -7,6 +7,7 @@ define('DisableEventsCheck', true);
 require_once($_SERVER['DOCUMENT_ROOT'].'/bitrix/modules/main/include/prolog_before.php');
 
 use Bitrix\Crm;
+use Bitrix\Crm\Component\EntityDetails\ClientContacts;
 use Bitrix\Crm\Service\ClientRecentCategoryResolver;
 use Bitrix\Crm\Service\Container;
 use Bitrix\Crm\Tracking;
@@ -50,7 +51,12 @@ if(!function_exists('__CrmCompanyDetailsEndJsonResonse'))
 		Header('Content-Type: application/x-javascript; charset='.LANG_CHARSET);
 		if(!empty($result))
 		{
-			echo Json::encode(\Bitrix\Crm\Component\Utils\JsonCompatibleConverter::convert((array)$result));
+			echo Json::encode(
+				ClientContacts\ContactsWindow::keepClientInfoTypes(
+					\Bitrix\Crm\Component\Utils\JsonCompatibleConverter::convert((array)$result),
+					(array)$result,
+				)
+			);
 		}
 		if(!defined('PUBLIC_AJAX_MODE'))
 		{
@@ -99,6 +105,19 @@ if($action === 'SAVE')
 	$analytics = ($_POST['ANALYTICS'] ?? []);
 
 	$ID = isset($_POST['ACTION_ENTITY_ID']) ? max((int)$_POST['ACTION_ENTITY_ID'], 0) : 0;
+
+	if ($ID > 0)
+	{
+		// the category of an existing item is read from the database: the request value is not trusted
+		$categoryID = Container::getInstance()->getFactory(\CCrmOwnerType::Company)->getItemCategoryId($ID);
+		if ($categoryID === null)
+		{
+			__CrmCompanyDetailsEndJsonResonse([
+				'ERROR' => \Bitrix\Main\Localization\Loc::getMessage('CRM_TYPE_ITEM_PERMISSIONS_UPDATE_DENIED'),
+			]);
+		}
+	}
+
 	if(($ID > 0 && !\CCrmCompany::CheckUpdatePermission($ID, $currentUserPermissions, $categoryID))
 		|| ($ID === 0 && !\CCrmCompany::CheckCreatePermission($currentUserPermissions, $categoryID))
 	)
@@ -323,11 +342,12 @@ if($action === 'SAVE')
 		->resolve(CCrmOwnerType::Company)
 	;
 
+	$createdContactIDsByIndex = [];
 	if(isset($clientData['CONTACT_DATA']) && is_array($clientData['CONTACT_DATA']))
 	{
 		$contactIDs = array();
 		$contactData = $clientData['CONTACT_DATA'];
-		foreach($contactData as $contactItem)
+		foreach($contactData as $contactIndex => $contactItem)
 		{
 			$contactID = isset($contactItem['id']) ? (int)$contactItem['id'] : 0;
 			// unlikely situation but check in case of mismatch
@@ -357,6 +377,7 @@ if($action === 'SAVE')
 						$createdEntities[CCrmOwnerType::Contact] = array();
 					}
 					$createdEntities[CCrmOwnerType::Contact][] = $contactID;
+					$createdContactIDsByIndex[$contactIndex] = $contactID;
 				}
 			}
 			elseif(
@@ -402,6 +423,21 @@ if($action === 'SAVE')
 			);
 		}
 	}
+
+	// the block in the mode of the window sends its explicit changes: the bindings it does not show are kept
+	$contactChanges = ClientContacts\ContactChangeSet::tryFromClientData($clientData);
+	if (
+		$contactChanges !== null
+		&& !$isMyCompany
+		&& ClientContacts\ContactChangesResolver::isAccepted(CCrmOwnerType::Company, $ID)
+	)
+	{
+		unset($fields['CONTACT_ID']);
+		$fields['CONTACT_BINDINGS'] = (new ClientContacts\ContactChangesResolver())->resolve(
+			new Crm\ItemIdentifier(CCrmOwnerType::Company, $ID),
+			$contactChanges->withCreated($createdContactIDsByIndex),
+		);
+	}
 	//endregion
 
 	//region Requisites
@@ -440,20 +476,34 @@ if($action === 'SAVE')
 		{
 			if($isCopyMode)
 			{
+				$copyRule = (new \Bitrix\Crm\V2\Internal\Service\SystemField\LegacySurfaceGuard())->copyRule(
+					\Bitrix\Crm\V2\Public\EntityType::company(),
+					$categoryID,
+					(int)($sourceFields['CATEGORY_ID'] ?? $categoryID),
+					(int)$currentUserID,
+				);
+				$fields = $copyRule->withoutSubstitutes($fields);
+
 				if(!isset($fields['ASSIGNED_BY_ID']))
 				{
 					$fields['ASSIGNED_BY_ID'] = $currentUserID;
 				}
 
 				\Bitrix\Crm\Entity\EntityEditor::prepareForCopy($fields, $userType);
+				$formFields = $fields;
 				$merger = new \Bitrix\Crm\Merger\CompanyMerger($currentUserID, false);
 				//Merge with disabling of multiple user fields (SKIP_MULTIPLE_USER_FIELDS = TRUE)
+				//and keeping "No" of boolean user fields chosen in the copy form (PRESERVE_TARGET_BOOLEAN_FALSE = TRUE)
 				$merger->mergeFields(
 					$sourceFields,
 					$fields,
 					true,
-					array('SKIP_MULTIPLE_USER_FIELDS' => true)
+					array(
+						'SKIP_MULTIPLE_USER_FIELDS' => true,
+						'PRESERVE_TARGET_BOOLEAN_FALSE' => true,
+					)
 				);
+				$fields = $copyRule->applyTo($fields, $formFields, $sourceFields);
 			}
 
 			Tracking\UI\Details::appendEntityFieldValue($fields, $_POST);
@@ -472,11 +522,6 @@ if($action === 'SAVE')
 					$fields['COMPANY_TYPE'] = \CCrmStatus::GetFirstStatusID('COMPANY_TYPE');
 				}
 
-				if(!isset($fields['INDUSTRY']))
-				{
-					$fields['INDUSTRY'] = \CCrmStatus::GetFirstStatusID('INDUSTRY');
-				}
-
 				if(!isset($fields['EMPLOYEES']))
 				{
 					$fields['EMPLOYEES'] = \CCrmStatus::GetFirstStatusID('EMPLOYEES');
@@ -487,7 +532,16 @@ if($action === 'SAVE')
 					$fields['OPENED'] = \Bitrix\Crm\Settings\CompanySettings::getCurrent()->getOpenedFlag() ? 'Y' : 'N';
 				}
 
-				$ID = $entity->Add($fields, true, $saveOptions);
+				$save = static function () use ($entity, &$fields, $saveOptions) {
+					return $entity->Add($fields, true, $saveOptions);
+				};
+				$ID = $conversionWizard instanceof \Bitrix\Crm\Conversion\LeadConversionWizard
+					? $conversionWizard->runWithPreparedDiskCopy($save)
+					: ($isCopyMode
+						? (new Crm\Integration\UI\RichTextFile\Disk\DiskCopyFromFields())->runSameTypeCopy(
+							\CCrmOwnerType::Company, $sourceEntityID, $fields, $currentUserID, $save,
+						)
+						: $save());
 				if($ID <= 0)
 				{
 					$checkExceptions = $entity->GetCheckExceptions();
@@ -496,6 +550,9 @@ if($action === 'SAVE')
 			}
 			else
 			{
+				// a required field the card sent empty must not be saved even if it was empty before
+				$saveOptions[Crm\Entity\Compatibility\Adapter\Operation::OPTION_CHECK_REQUIRED_SUBMITTED_FIELDS] = true;
+
 				if(!$entity->Update($ID, $fields, true, true, $saveOptions))
 				{
 					$checkExceptions = $entity->GetCheckExceptions();
@@ -568,12 +625,33 @@ if($action === 'SAVE')
 		);
 		//endregion
 
+		$runActualFields = $fields;
+		$runPreviousFields = $presentFields;
+		if (!$isNew)
+		{
+			// The source before the write and the one the write sets: the triggers compare them as a changed field.
+			Tracking\UI\Details::appendSourceComparison(
+				\CCrmOwnerType::Company,
+				(int)$ID,
+				$_POST,
+				$runActualFields,
+				$runPreviousFields
+			);
+		}
+
 		Tracking\UI\Details::saveEntityData(
 			\CCrmOwnerType::Company,
 			$ID,
 			$_POST,
 			$isNew
 		);
+
+		if ($isNew && $conversionWizard !== null)
+		{
+			// After the form: bound earlier, the trace of the converted entity would take the source of the form.
+			// Before the business processes started below: they must see the trace of the converted entity.
+			$conversionWizard->bindSourceTraceTo(\CCrmOwnerType::Company, $ID);
+		}
 
 		if (!$isMyCompany)
 		{
@@ -584,8 +662,8 @@ if($action === 'SAVE')
 			);
 			$starter->runProcess(
 				new Crm\Integration\BizProc\Starter\Dto\RunDataDto(
-					actualFields: $fields,
-					previousFields: $presentFields,
+					actualFields: $runActualFields,
+					previousFields: $runPreviousFields,
 					userId: $currentUserID,
 					parameters: is_array($bpParameters) || is_string($bpParameters) ? $bpParameters : null,
 				),

@@ -6,6 +6,8 @@ define('PUBLIC_AJAX_MODE', true);
 define('DisableEventsCheck', true);
 
 use Bitrix\Crm\Activity\Analytics\Dictionary;
+use Bitrix\Crm\Pseudoactivity\WaitEntry;
+use Bitrix\Crm\Security\EntityAuthorization;
 use Bitrix\Crm\Service\Container;
 use Bitrix\Main\Analytics\AnalyticsEvent;
 use Bitrix\Main\Application;
@@ -36,56 +38,80 @@ if (!\Bitrix\Main\Loader::includeModule('crm'))
 //complete
 elseif ($action == 'complete' && !empty($id) && !empty($ownerId))
 {
-	//waiter
-	if (mb_strtolower(mb_substr($id, 0, 1)) == 'w')
+	if (!check_bitrix_sessid())
 	{
-		$id = mb_substr($id, 1);
-		if (
-			($ownerTypeId == \CCrmOwnerType::Lead && \CCrmLead::getById($ownerId))
-			||
-			($ownerTypeId == \CCrmOwnerType::Deal && \CCrmDeal::getById($ownerId))
-		)
-		{
-			\Bitrix\Crm\Pseudoactivity\WaitEntry::complete($id, true);
-		}
-		else
-		{
-			$result = array('ERROR' => 'Not found');
-		}
-	}
-	elseif (!($activity = \CCrmActivity::GetByID($id)))
-	{
-		$result = array('ERROR' => 'Not found');
-	}
-	elseif (!\CCrmOwnerType::IsDefined($ownerTypeId))
-	{
-		$result = array('ERROR' => 'Owner type is not defined');
+		$result = ['ERROR' => Loc::getMessage('CRM_COMMON_ERROR_ACCESS_DENIED')];
 	}
 	else
 	{
-		$userPermissions = \CCrmPerms::GetCurrentUserPermissions();
-		if (!\CCrmActivity::CheckCompletePermission($ownerTypeId, $ownerId, $userPermissions, array('FIELDS' => $activity)))
+		//waiter
+		if (mb_strtolower(mb_substr($id, 0, 1)) == 'w')
 		{
-			$result = array('ERROR' => Loc::getMessage('CRM_COMMON_ERROR_ACCESS_DENIED'));
-		}
-		else
-		{
-			$completed = $request->get('completed') > 0;
-			if (\CCrmActivity::Complete($id, $completed, array('REGISTER_SONET_EVENT' => true)))
+			$waitId = (int)mb_substr($id, 1);
+			if ($waitId <= 0 || !($wait = WaitEntry::getByID($waitId)))
 			{
-				$result = array('SUCCESS' => 1);
-				sendAnalyticsEvent($providerId, $ownerTypeId);
+				$result = ['ERROR' => 'Not found'];
 			}
 			else
 			{
-				$error = \CCrmActivity::GetLastErrorMessage();
-				if (!is_array($error) || !isset($error[0]))
+				$waitOwnerTypeId = (int)$wait['OWNER_TYPE_ID'];
+				$waitOwnerId = (int)$wait['OWNER_ID'];
+				if (
+					($waitOwnerTypeId !== \CCrmOwnerType::Lead && $waitOwnerTypeId !== \CCrmOwnerType::Deal)
+					|| $waitOwnerId <= 0
+					|| !EntityAuthorization::checkUpdatePermission($waitOwnerTypeId, $waitOwnerId)
+				)
 				{
-					$result = array('ERROR' => 'Could not complete activity');
+					$result = ['ERROR' => Loc::getMessage('CRM_COMMON_ERROR_ACCESS_DENIED')];
 				}
 				else
 				{
-					$result = array('ERROR' => $error[0]);
+					$completeResult = WaitEntry::complete($waitId, true);
+					if ($completeResult->isSuccess())
+					{
+						$result = ['SUCCESS' => 1];
+					}
+					else
+					{
+						$result = ['ERROR' => $completeResult->getErrorMessages()[0] ?? 'Could not complete activity'];
+					}
+				}
+			}
+		}
+		elseif (!($activity = \CCrmActivity::GetByID($id)))
+		{
+			$result = array('ERROR' => 'Not found');
+		}
+		elseif (!\CCrmOwnerType::IsDefined($ownerTypeId))
+		{
+			$result = array('ERROR' => 'Owner type is not defined');
+		}
+		else
+		{
+			$userPermissions = \CCrmPerms::GetCurrentUserPermissions();
+			if (!\CCrmActivity::CheckItemCompletePermission($activity, $userPermissions))
+			{
+				$result = array('ERROR' => Loc::getMessage('CRM_COMMON_ERROR_ACCESS_DENIED'));
+			}
+			else
+			{
+				$completed = $request->get('completed') > 0;
+				if (\CCrmActivity::Complete((int)$activity['ID'], $completed, array('REGISTER_SONET_EVENT' => true)))
+				{
+					$result = array('SUCCESS' => 1);
+					sendAnalyticsEvent($providerId, $ownerTypeId);
+				}
+				else
+				{
+					$error = \CCrmActivity::GetLastErrorMessage();
+					if (!is_array($error) || !isset($error[0]))
+					{
+						$result = array('ERROR' => 'Could not complete activity');
+					}
+					else
+					{
+						$result = array('ERROR' => $error[0]);
+					}
 				}
 			}
 		}

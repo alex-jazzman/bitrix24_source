@@ -3,6 +3,7 @@ import { Type } from 'main.core';
 import { hydrateSettingsPresentation, parseSettingsPresentation } from '../settings/mappers';
 import {
 	type HydratedSettingsHubBootstrap,
+	type NavigationMetadata,
 	type NavigationTarget,
 	type NavigationTargets,
 	type SettingsHubFeatures,
@@ -33,12 +34,38 @@ function assertExactKeys(record: UnknownRecord, keys: readonly string[], path: s
 	}
 }
 
+function parseNavigationMetadata(value: unknown, path: string): NavigationMetadata
+{
+	const meta = readRecord(value, path);
+	assertExactKeys(meta, ['title', 'description', 'searchText'], path);
+	if (!Type.isString(meta.title) || meta.title.trim() === '')
+	{
+		return fail(`${path}.title`, 'non-empty string expected');
+	}
+
+	if (meta.description !== null && !Type.isString(meta.description))
+	{
+		return fail(`${path}.description`, 'null or string expected');
+	}
+
+	if (!Type.isString(meta.searchText))
+	{
+		return fail(`${path}.searchText`, 'string expected');
+	}
+
+	return {
+		title: meta.title,
+		description: meta.description,
+		searchText: meta.searchText,
+	};
+}
+
 function parseNavigationTarget(value: unknown, path: string): NavigationTarget
 {
 	const target = readRecord(value, path);
 	if (target.available === false)
 	{
-		assertExactKeys(target, ['available', 'disabledReason', 'restrictionSliderCode'], path);
+		assertExactKeys(target, ['available', 'disabledReason', 'restrictionSliderCode', 'meta'], path);
 		if (!Type.isString(target.disabledReason) || target.disabledReason.trim() === '')
 		{
 			return fail(`${path}.disabledReason`, 'non-empty string expected');
@@ -56,6 +83,7 @@ function parseNavigationTarget(value: unknown, path: string): NavigationTarget
 			available: false,
 			disabledReason: target.disabledReason,
 			restrictionSliderCode: target.restrictionSliderCode,
+			meta: parseNavigationMetadata(target.meta, `${path}.meta`),
 		};
 	}
 
@@ -64,13 +92,13 @@ function parseNavigationTarget(value: unknown, path: string): NavigationTarget
 		return fail(`${path}.available`, 'boolean expected');
 	}
 
-	assertExactKeys(target, ['available', 'url'], path);
+	assertExactKeys(target, ['available', 'url', 'meta'], path);
 	if (!Type.isString(target.url) || target.url.trim() === '')
 	{
 		return fail(`${path}.url`, 'non-empty string expected');
 	}
 
-	return { available: true, url: target.url };
+	return { available: true, url: target.url, meta: parseNavigationMetadata(target.meta, `${path}.meta`) };
 }
 
 export function parseNavigationTargets(value: unknown, path: string): NavigationTargets

@@ -2,6 +2,7 @@ import { defineComponent, markRaw, type PropType } from 'ui.vue3';
 import { useStore } from 'ui.vue3.vuex';
 import { type BaseEvent } from 'main.core.events';
 import { Loc } from 'main.core';
+import { LiveAnnouncer } from 'ui.a11y';
 import { Dictionary } from 'crm.integration.analytics';
 import { Router } from 'crm.router';
 import { sendData as sendAnalyticsData } from 'ui.analytics';
@@ -9,6 +10,7 @@ import { MessageBox } from 'ui.dialogs.messagebox';
 import { Dialog } from 'ui.entity-selector';
 import { Button as UiButton, AirButtonStyle, ButtonSize } from 'ui.vue3.components.button';
 import { CrmHubFeatureCard, type RelationRecord } from 'crm.settings-hub';
+import { TextXs } from 'ui.system.typography.vue';
 
 import { createSaveAnalyticsBuilder } from '../lib/save-analytics';
 import { computeTypesLocks, type TypesLocks } from '../lib/read-only/read-only';
@@ -19,6 +21,14 @@ import { buildTypeRows, type TypeRow } from '../lib/type-rows/type-rows';
 import { seedRevealedTypeIds, withRevealedTypeId } from '../lib/revealed-types/revealed-types';
 import { seedTypeTitles, withTypeTitle, type TypeTitles } from '../lib/type-titles/type-titles';
 import { buildPickerEntityOptions } from '../lib/type-picker-options/type-picker-options';
+import {
+	findTypePlacement,
+	hasPrimaryTypesChanged,
+	resolveTypeListAction,
+	resolveTypePlacement,
+	type TypeLists,
+	type TypePlacement,
+} from '../lib/type-placement/type-placement';
 import {
 	applyTypesSnapshot,
 	captureTypesSnapshot,
@@ -46,7 +56,7 @@ const TYPE_ROW_ICON = 'o-smart-process';
 // строка это тип, которого в typeIds нет.
 export const CrmHubCrmTypesControl = defineComponent({
 	name: 'CrmHubCrmTypesControl',
-	components: { CrmHubFeatureCard, UiButton },
+	components: { CrmHubFeatureCard, TextXs, UiButton },
 	inject: {
 		hubControlRegistry: { default: null },
 		hubCommitSnapshot: { default: null },
@@ -102,6 +112,8 @@ export const CrmHubCrmTypesControl = defineComponent({
 			typeDialog: null as any,
 			revealedTypeIds: [] as number[],
 			typeTitles: {} as TypeTitles,
+			// The list a row switched off was bound through, so switching it on binds it the same way again.
+			typePlacements: {} as Record<string, TypePlacement>,
 		};
 	},
 	computed: {
@@ -118,7 +130,15 @@ export const CrmHubCrmTypesControl = defineComponent({
 				this.revealedTypeIds,
 				this.store.state.automatedSolution.typeIds,
 				this.typeTitles,
+				this.store.state.automatedSolution.additionalTypeIds ?? [],
 			);
+		},
+		typeLists(): TypeLists
+		{
+			return {
+				typeIds: this.store.state.automatedSolution.typeIds,
+				additionalTypeIds: this.store.state.automatedSolution.additionalTypeIds ?? [],
+			};
 		},
 		locks(): TypesLocks
 		{
@@ -131,11 +151,23 @@ export const CrmHubCrmTypesControl = defineComponent({
 				return false;
 			}
 
-			const currentTypeIds: number[] = [...this.store.state.automatedSolution.typeIds];
-			const originallyTypeIds: number[] = [...this.store.state.automatedSolutionOrigTypeIds];
-
-			return currentTypeIds.some((id) => !originallyTypeIds.includes(id))
-				|| originallyTypeIds.some((id) => !currentTypeIds.includes(id));
+			return hasPrimaryTypesChanged(
+				this.store.state.automatedSolution.typeIds,
+				this.store.state.automatedSolutionOrigTypeIds,
+			);
+		},
+	},
+	watch: {
+		// The warning appears away from the focus: a screen reader learns of it only from here.
+		isShowPermissionsResetAlert(isShown: boolean): void
+		{
+			if (isShown)
+			{
+				LiveAnnouncer.announce(
+					Loc.getMessage('CRM_AUTOMATED_SOLUTION_DETAILS_PERMISSIONS_WILL_BE_RESET_ALERT') ?? '',
+					'polite',
+				);
+			}
 		},
 	},
 	// Засев в created(), а не в mounted(): первый рендер идёт между ними, и строки должны быть
@@ -144,7 +176,10 @@ export const CrmHubCrmTypesControl = defineComponent({
 	created(): void
 	{
 		this.typeTitles = seedTypeTitles(this.store.state.dynamicTypesTitles);
-		this.revealedTypeIds = seedRevealedTypeIds(this.store.state.automatedSolution.typeIds);
+		this.revealedTypeIds = seedRevealedTypeIds([
+			...this.store.state.automatedSolution.typeIds,
+			...(this.store.state.automatedSolution.additionalTypeIds ?? []),
+		]);
 		this.registerInRegistry();
 	},
 	beforeUnmount(): void
@@ -169,7 +204,19 @@ export const CrmHubCrmTypesControl = defineComponent({
 				return;
 			}
 
-			this.store.dispatch(checked ? 'addTypeId' : 'removeTypeId', row.typeId);
+			this.toggleType(row.typeId, checked, this.typePlacements[String(row.typeId)] ?? 'primary');
+		},
+		// A type is switched off in the list it is bound through; the placement is kept for switching it on.
+		toggleType(typeId: number, checked: boolean, placementToBind: TypePlacement): void
+		{
+			const placement = checked ? placementToBind : findTypePlacement(typeId, this.typeLists);
+			if (!placement)
+			{
+				return;
+			}
+
+			this.typePlacements = { ...this.typePlacements, [String(typeId)]: placement };
+			this.store.dispatch(resolveTypeListAction(placement, checked), typeId);
 		},
 		openTypePicker(): void
 		{
@@ -200,7 +247,10 @@ export const CrmHubCrmTypesControl = defineComponent({
 			// (который правит только стор) чинит его бесплатно — ни реестра, ни applySnapshot для него.
 			this.destroyTypeDialog();
 
-			const boundTypeIds: number[] = [...this.store.state.automatedSolution.typeIds];
+			const boundTypeIds: number[] = [
+				...this.store.state.automatedSolution.typeIds,
+				...(this.store.state.automatedSolution.additionalTypeIds ?? []),
+			];
 
 			this.typeDialog = markRaw(new Dialog({
 				targetNode,
@@ -244,7 +294,7 @@ export const CrmHubCrmTypesControl = defineComponent({
 
 			if (!checked)
 			{
-				this.store.dispatch('removeTypeId', typeId);
+				this.toggleType(typeId, false, 'primary');
 
 				return;
 			}
@@ -253,7 +303,10 @@ export const CrmHubCrmTypesControl = defineComponent({
 			// только уже привязанных типов, и обнуляется на каждом сохранении.
 			this.typeTitles = withTypeTitle(this.typeTitles, typeId, String(item.getTitle() ?? ''));
 			this.revealedTypeIds = withRevealedTypeId(this.revealedTypeIds, typeId);
-			this.store.dispatch('addTypeId', typeId);
+			this.toggleType(typeId, true, resolveTypePlacement(
+				Number(item.getCustomData?.()?.get?.('automatedSolutionId') ?? 0),
+				Number(this.store.state.automatedSolution.id ?? 0),
+			));
 		},
 		destroyTypeDialog(): void
 		{
@@ -403,7 +456,13 @@ export const CrmHubCrmTypesControl = defineComponent({
 					:checked="row.checked"
 					:disabled="locks.rowsLocked"
 					@update="handleRowToggle(row, $event)"
-				/>
+				>
+					<template v-if="row.isPrimary" #note>
+						<TextXs accent data-testid="crm-automated-solution-type-primary-badge">
+							{{ loc('CRM_AUTOMATED_SOLUTION_DETAILS_HUB_TYPE_PRIMARY_BADGE') }}
+						</TextXs>
+					</template>
+				</CrmHubFeatureCard>
 			</div>
 			<div class="crm-automated-solution-hub-types__actions">
 				<span ref="pickerAnchor">

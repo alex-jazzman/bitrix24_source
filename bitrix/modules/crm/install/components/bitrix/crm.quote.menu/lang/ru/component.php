@@ -64,4 +64,3 @@ $MESS["QUOTE_DOCUMENT_BUTTON_TITLE_MSGVER_1"] = "Создать документ
 $MESS["QUOTE_LEFT_MENU_TEXT"] = "Действия";
 $MESS["QUOTE_LEFT_MENU_TITLE_MSGVER_1"] = "Напечатать предложение или отправить по Email старым способом";
 $MESS["QUOTE_STEXPORT_OPTION_EXPORT_PRODUCT_FIELDS"] = "Экспортировать с детализацией по товарным позициям";
-?>

@@ -105,11 +105,16 @@ class sign extends CModule
 			{
 				$params['savedata'] = $_GET['savedata'] == 'Y';
 			}
-			$this->uninstallDB($params);
-			$this->uninstallFiles();
+			$uninstalled = $this->uninstallDB($params);
+			if ($uninstalled)
+			{
+				$this->uninstallFiles();
+			}
+
+			$stepFile = $uninstalled ? 'unstep2.php' : 'unstep1.php';
 			$APPLICATION->includeAdminFile(
 				Loc::getMessage('SIGN_CORE_UNINSTALL_TITLE'),
-				$this->getDocumentRoot() . '/bitrix/modules/sign/install/unstep2.php'
+				$this->getDocumentRoot() . '/bitrix/modules/sign/install/' . $stepFile
 			);
 		}
 	}
@@ -148,7 +153,20 @@ class sign extends CModule
 			registerModule($this->MODULE_ID);
 			if ($this->moduleDataExistedBeforeInstall)
 			{
-				\Bitrix\Sign\Agent\Feature\StateMigrationAgent::run();
+				try
+				{
+					if (!Main\Loader::includeModule($this->MODULE_ID))
+					{
+						throw new Main\LoaderException("Required module `{$this->MODULE_ID}` was not found");
+					}
+
+					\Bitrix\Sign\Agent\Feature\StateMigrationAgent::run();
+				}
+				catch (\Throwable $exception)
+				{
+					Main\ModuleManager::delete($this->MODULE_ID);
+					throw $exception;
+				}
 			}
 			else
 			{
@@ -193,6 +211,13 @@ class sign extends CModule
 	public function uninstallDB(array $arParams = [])
 	{
 		global $APPLICATION;
+
+		if (!Main\Loader::includeModule($this->MODULE_ID))
+		{
+			$APPLICATION->throwException(Loc::getMessage('SIGN_MODULE_UNINSTALL_ERROR'));
+
+			return false;
+		}
 
 		$dropTables = isset($arParams['savedata']) && !$arParams['savedata'];
 

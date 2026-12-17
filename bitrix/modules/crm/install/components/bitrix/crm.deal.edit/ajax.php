@@ -146,48 +146,12 @@ elseif($action === 'GET_SECONDARY_ENTITY_INFOS')
 		__CrmDealEditEndJsonResonse(array('ERROR' => 'Secondary type is not supported in current context.'));
 	}
 
-	$dbResult = CCrmDeal::GetListEx(
-		array('ID' => 'DESC'),
-		array(
-			'=COMPANY_ID' => $primaryID,
-			'=ASSIGNED_BY_ID' => $userID,
-			'CHECK_PERMISSIONS' => 'N'
-		),
-		false,
-		array('nTopCount' => 5),
-		array('ID')
-	);
-
-	$ownerIDs = array();
-	while($ary = $dbResult->Fetch())
-	{
-		$ownerIDs[] = (int)$ary['ID'];
-	}
-
-	$secondaryIDs = array();
-	foreach($ownerIDs as $ownerID)
-	{
-		$entityIDs = \Bitrix\Crm\Binding\DealContactTable::getDealContactIDs($ownerID);
-		foreach($entityIDs as $entityID)
-		{
-			if(CCrmContact::CheckReadPermission($entityID, $userPermissions))
-			{
-				$secondaryIDs[] = $entityID;
-			}
-		}
-
-		if(!empty($secondaryIDs))
-		{
-			break;
-		}
-	}
-
-	if(empty($secondaryIDs))
-	{
-		$secondaryIDs = \Bitrix\Crm\Binding\ContactCompanyTable::getCompanyContactIDs($primaryID);
-	}
+	$secondaryIDs = (new \Bitrix\Crm\Component\EntityDetails\ClientContacts\CompanyContactsForDeal())
+		->resolve($primaryID, (int)$userID)
+	;
 
 	$secondaryInfos = array();
+	$secondaryInfoIDs = array();
 	foreach($secondaryIDs as $entityID)
 	{
 		if(!CCrmContact::CheckReadPermission($entityID, $userPermissions))
@@ -195,6 +159,7 @@ elseif($action === 'GET_SECONDARY_ENTITY_INFOS')
 			continue;
 		}
 
+		$secondaryInfoIDs[] = (int)$entityID;
 		$secondaryInfos[]  = CCrmEntitySelectorHelper::PrepareEntityInfo(
 			CCrmOwnerType::ContactName,
 			$entityID,
@@ -207,5 +172,14 @@ elseif($action === 'GET_SECONDARY_ENTITY_INFOS')
 		);
 	}
 
-	__CrmDealEditEndJsonResonse(array('ENTITY_INFOS' => $secondaryInfos));
+	$response = array('ENTITY_INFOS' => $secondaryInfos);
+	$alreadyBoundIDs = (new \Bitrix\Crm\Component\EntityDetails\ClientContacts\AlreadyBoundContacts())
+		->forSecondaryInfos($ownerTypeID, $params, $secondaryInfoIDs)
+	;
+	if ($alreadyBoundIDs !== null)
+	{
+		$response['ALREADY_BOUND_IDS'] = $alreadyBoundIDs;
+	}
+
+	__CrmDealEditEndJsonResonse($response);
 }

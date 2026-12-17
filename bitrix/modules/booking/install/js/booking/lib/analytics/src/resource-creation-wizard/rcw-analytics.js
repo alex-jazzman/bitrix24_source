@@ -1,6 +1,6 @@
 import { sendData } from 'ui.analytics';
 
-import { Core } from 'booking.core';
+import { bookingStore } from 'booking.lib.store';
 import {
 	AnalyticsTool,
 	AnalyticsCategory,
@@ -10,9 +10,10 @@ import {
 } from 'booking.const';
 import type { SlotLengthId } from 'booking.model.resource-creation-wizard';
 
-import { getCSection, isExistingResource } from './lib';
+import { getCSection, isCreateMode } from './lib';
 import type {
 	ClickAddResourceOptions,
+	CopyResourceOptions,
 	AddResourceStep1Options,
 	AddResourceStep2Options,
 	AddResourceFinishOptions,
@@ -43,10 +44,23 @@ export class RcwAnalytics
 		sendData(options);
 	}
 
+	static sendCopyResource(): void
+	{
+		const options: CopyResourceOptions = {
+			tool: AnalyticsTool.booking,
+			category: AnalyticsCategory.booking,
+			event: 'copy_resource',
+			type: 'booking',
+			c_section: getCSection(),
+		};
+
+		sendData(options);
+	}
+
 	static sendAddResourceStep1(): void
 	{
-		const $store = Core.getStore();
-		if (isExistingResource())
+		const $store = bookingStore.get();
+		if (!isCreateMode())
 		{
 			return;
 		}
@@ -78,8 +92,8 @@ export class RcwAnalytics
 
 	static sendAddResourceStep2(): void
 	{
-		const $store = Core.getStore();
-		if (isExistingResource())
+		const $store = bookingStore.get();
+		if (!isCreateMode())
 		{
 			return;
 		}
@@ -91,7 +105,7 @@ export class RcwAnalytics
 		};
 
 		const getP2 = (): P2SetSchedule => {
-			return $store.state[Model.ResourceCreationWizard].globalSchedule
+			return $store.getters[`${Model.ResourceCreationWizard}/isCompanySchedule`]
 				? 'setSchedule_Y'
 				: 'setSchedule_N';
 		};
@@ -127,8 +141,8 @@ export class RcwAnalytics
 
 	static sendAddResourceFinish(): void
 	{
-		const $store = Core.getStore();
-		if (isExistingResource())
+		const $store = bookingStore.get();
+		if (!isCreateMode())
 		{
 			return;
 		}
@@ -185,7 +199,7 @@ export class RcwAnalytics
 
 	static sendAcceptAgreement({ accepted }: { accepted: boolean }): void
 	{
-		if (isExistingResource())
+		if (!isCreateMode())
 		{
 			return;
 		}

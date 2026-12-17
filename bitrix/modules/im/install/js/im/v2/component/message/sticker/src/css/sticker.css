@@ -14,6 +14,7 @@
    the row is positioned in */
 .bx-im-message-sticker__content {
 	position: relative;
+	width: fit-content;
 }
 
 /* The mockup mirrors the row of an own message: the pill takes the free side, away from the column
@@ -37,6 +38,13 @@
 }
 
 .bx-im-message-sticker__image {
+	/* the placeholder of a sticker with no picture to be drawn by is centered in the box */
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+	--ui-icon-set__icon-size: 48px;
+
+	display: flex;
+	align-items: center;
+	justify-content: center;
 	width: 166px;
 	max-height: 166px;
 	min-height: 50px;
@@ -50,17 +58,20 @@
 	object-fit: contain;
 }
 
+/* stands past the right edge of the sticker: width is explicit because there is no room left of it */
 .bx-im-message-sticker__message-status-container {
 	position: absolute;
 	bottom: 4px;
+	left: 100%;
+	margin-left: 4px;
+	width: max-content;
 }
 
+/* the centered layout has a narrow column and no room right of the sticker, so the status lies on it */
 .bx-im-content-chat__container.--center-align .bx-im-message-sticker__message-status-container {
-	left: 142px;
-}
-
-.bx-im-content-chat__container.--left-align .bx-im-message-sticker__message-status-container {
-	left: 162px;
+	left: auto;
+	right: 4px;
+	margin-left: 0;
 }
 
 .bx-im-message-sticker__reactions-container {

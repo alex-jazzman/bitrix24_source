@@ -24,7 +24,7 @@
 	height: 40px;
 	margin: 6px;
 	border-radius: 50%;
-	background: url(/bitrix/js/crm/css/../images/crm-control-panel-sprite-21.webp) no-repeat 100px 100px #fff;
+	background: url(/bitrix/js/crm/css/../images/crm-control-panel-sprite-21.webp) no-repeat 100px 100px var(--ui-color-raw-bg-fff, #fff);
 }
 
 .crm-preview-header-icon-lead {background-position: center -3866px;}
@@ -45,8 +45,8 @@
 }
 .crm-preview-header-company-img {
 	display: inline-block;
-	border: 1px solid rgb(171, 201, 211);
-	background-color: white;
+	border: 1px solid var(--ui-color-raw-border-acd, rgb(171, 201, 211));
+	background-color: var(--ui-color-raw-bg-fff, white);
 	height: 32px;
 	margin: 8px 5px 0px 0px;
 	vertical-align: top;
@@ -58,4 +58,4 @@
 .crm-preview-info td { padding: 4px 0 0 4px;}
 .crm-preview-info td:first-child {font-weight: var(--ui-font-weight-bold);}
 .crm-preview-info td:nth-child(2) { padding-right: 10px;}
-.crm-preview-info-spacer { border-top: #cceffb 1px solid;}
+.crm-preview-info-spacer { border-top: var(--ui-color-raw-border-cef, #cceffb) 1px solid;}

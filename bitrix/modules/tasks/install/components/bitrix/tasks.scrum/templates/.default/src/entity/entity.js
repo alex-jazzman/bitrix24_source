@@ -309,6 +309,8 @@ export class Entity extends EventEmitter
 
 	setItem(newItem: Item)
 	{
+		newItem.setSubTasksToggleAllowed(!this.isCompleted());
+
 		this.items.set(newItem.getId(), newItem);
 
 		this.subscribeToItem(newItem);
@@ -362,7 +364,7 @@ export class Entity extends EventEmitter
 			itemsToRemove.set(item.getId(), item);
 			if (item.isParentTask())
 			{
-				item.getSubTasks().getList().forEach(collect);
+				item.getSubTasks()?.getList().forEach(collect);
 			}
 		};
 
@@ -627,14 +629,16 @@ export class Entity extends EventEmitter
 		const itemNode = item.getNode();
 		const loaderNode = this.getLoaderNode();
 
-		if (listItemsNode.lastElementChild.isEqualNode(loaderNode))
+		let lastItemNode = listItemsNode.lastElementChild;
+		while (lastItemNode && (
+			lastItemNode === loaderNode
+			|| Dom.hasClass(lastItemNode, 'tasks-scrum__item-sub-tasks')
+		))
 		{
-			return loaderNode.previousElementSibling.isEqualNode(itemNode);
+			lastItemNode = lastItemNode.previousElementSibling;
 		}
-		else
-		{
-			return listItemsNode.lastElementChild.isEqualNode(itemNode);
-		}
+
+		return lastItemNode === itemNode;
 	}
 
 	getFirstItemNode(input?: Input): ?HTMLElement

@@ -4,6 +4,9 @@
 jn.define('im/messenger/model/recent', (require, exports, module) => {
 	const {
 		recentModel,
+		RecentSectionValues,
+		isDraftTextFilled,
+		isChatOutsideDraftRow,
 		sortByAggregatedActivityDateWithPinned,
 		sortByAggregatedActivityDateWithFolderPin,
 		getLastActivityDate,
@@ -13,6 +16,9 @@ jn.define('im/messenger/model/recent', (require, exports, module) => {
 	module.exports = {
 		recentModel,
 		recentDefaultElement,
+		RecentSectionValues,
+		isDraftTextFilled,
+		isChatOutsideDraftRow,
 		sortByAggregatedActivityDateWithPinned,
 		sortByAggregatedActivityDateWithFolderPin,
 		getLastActivityDate,

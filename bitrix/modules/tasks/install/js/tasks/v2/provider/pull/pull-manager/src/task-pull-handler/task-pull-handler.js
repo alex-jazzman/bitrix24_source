@@ -85,9 +85,10 @@ export class TaskPullHandler extends BasePullHandler
 	#handleTaskUpdated = (data: PushData): void => {
 		data.AFTER.UF_CRM_TASK_DELETED = data.BEFORE.UF_CRM_TASK_DELETED;
 		data.AFTER.taskRequireResult = data.taskRequireResult;
+		Object.assign(data.AFTER, { taskChecklistAutonumbering: data.taskChecklistAutonumbering });
 		data.AFTER.taskRequireDeadlineChangeReason = data.requireDeadlineChangeReason;
 
-		const task = mapPushToModel(data.TASK_ID, data.AFTER);
+		const task = this.#mapUpdatedTask(data, true);
 		const taskBefore = mapPushToModel(data.TASK_ID, data.BEFORE);
 		if (!Type.isUndefined(task.groupId) && task.groupId !== taskBefore.groupId)
 		{
@@ -115,6 +116,38 @@ export class TaskPullHandler extends BasePullHandler
 			void userService.list(task.auditorsIds);
 		}
 	};
+
+	#mapUpdatedTask(data: PushData, reconcile: boolean = false): TaskModel
+	{
+		const task = mapPushToModel(data.TASK_ID, data.AFTER);
+		if (reconcile && !Type.isUndefined(task.checklistAutonumbering))
+		{
+			const revision = Symbol('checklistAutonumbering');
+			this.#checklistAutonumberingRevisions.set(task.id, revision);
+			this.#checklistAutonumberingNotifications.set(data, revision);
+		}
+
+		if (
+			!Type.isUndefined(task.checklistAutonumbering)
+			&& taskService.getChecklistAutonumberingVersion(task.id) > 0
+		)
+		{
+			const isOwnUpdate = data.USER_ID === this.#currentUserId
+				&& !this.isFromAi(data)
+				&& !this.isFromGroupAction(data);
+			if (reconcile)
+			{
+				void taskService.reconcileChecklistAutonumbering(task.id, task.checklistAutonumbering, isOwnUpdate);
+			}
+
+			if (isOwnUpdate)
+			{
+				delete task.checklistAutonumbering;
+			}
+		}
+
+		return task;
+	}
 
 	#applyPartialTaskSideEffects(data: PushData, task: TaskModel, taskBefore: TaskModel): void
 	{
@@ -220,6 +253,9 @@ export class TaskPullHandler extends BasePullHandler
 	#groupIdsBeforeChangedGroup: Map<number, number> = new Map();
 	#taskUpdateSequences: Map<number, number> = new Map();
 	#taskUpdateVersions: Map<number, number> = new Map();
+	#checklistAutonumberingRevisions: Map<number, symbol> = new Map();
+	#checklistAutonumberingNotifications: WeakMap<PushData, symbol> = new WeakMap();
+	#pushedChecklistAutonumberingVersions: Map<number, { version: number, revision: ?symbol }> = new Map();
 
 	#handleTaskUpdatedDelayed = async (data: PushData): Promise<void> => {
 		if (!taskService.hasStoreTask(data.TASK_ID))
@@ -230,12 +266,15 @@ export class TaskPullHandler extends BasePullHandler
 			return;
 		}
 
-		const task = mapPushToModel(data.TASK_ID, data.AFTER);
+		const task = this.#mapUpdatedTask(data);
+		const checklistAutonumberingVersion = taskService.getChecklistAutonumberingVersion(task.id);
+		const checklistAutonumberingRevision = this.#checklistAutonumberingNotifications.get(data)
+			?? this.#checklistAutonumberingRevisions.get(task.id);
 		const taskBefore = mapPushToModel(data.TASK_ID, data.BEFORE);
 		const updateSequence = (this.#taskUpdateSequences.get(task.id) ?? 0) + 1;
 		this.#taskUpdateSequences.set(task.id, updateSequence);
 
-		if (!this.isFromAi(data) && data.USER_ID === this.#currentUserId)
+		if (!this.isFromAi(data) && !this.isFromGroupAction(data) && data.USER_ID === this.#currentUserId)
 		{
 			const { TaskFullCard } = await Runtime.loadExtension('tasks.v2.application.task-full-card');
 			if (this.#taskUpdateSequences.get(task.id) !== updateSequence)
@@ -261,6 +300,13 @@ export class TaskPullHandler extends BasePullHandler
 				? { groupId: pendingTask.groupId }
 				: {}),
 		};
+		if (!Type.isUndefined(task.checklistAutonumbering))
+		{
+			this.#pushedChecklistAutonumberingVersions.set(task.id, {
+				version: checklistAutonumberingVersion,
+				revision: checklistAutonumberingRevision,
+			});
+		}
 
 		if (!this.#taskUpdateDebouncers.has(task.id))
 		{
@@ -281,11 +327,15 @@ export class TaskPullHandler extends BasePullHandler
 			return;
 		}
 
+		const checklistAutonumbering = this.#pushedChecklistAutonumberingVersions.get(task.id);
 		const shouldRefreshScrumInfo = this.#tasksWithChangedGroup.has(task.id);
 
 		if (this.#needToLoadTask(data))
 		{
-			await taskService.get(task.id);
+			const checklistAutonumberingRevision = this.#checklistAutonumberingRevisions.get(task.id);
+			const isChecklistAutonumberingActual = (): boolean => checklistAutonumberingRevision
+				=== this.#checklistAutonumberingRevisions.get(task.id);
+			await taskService.get(task.id, undefined, false, isChecklistAutonumberingActual);
 			await this.#loadViewersQuantity(task);
 		}
 		else
@@ -299,8 +349,16 @@ export class TaskPullHandler extends BasePullHandler
 			]);
 
 			const { id, ...fields } = task;
+			if (
+				checklistAutonumbering?.version !== taskService.getChecklistAutonumberingVersion(id)
+				|| checklistAutonumbering?.revision !== this.#checklistAutonumberingRevisions.get(id)
+			)
+			{
+				delete fields.checklistAutonumbering;
+			}
+
 			const currentGroupId = taskService.getStoreTask(id)?.groupId;
-			const groupIdBeforeChangedGroup = this.#groupIdsBeforeChangedGroup.get(task.id);
+			const groupIdBeforeChangedGroup = this.#groupIdsBeforeChangedGroup.get(id);
 			if (task.groupId > 0 && groupIdBeforeChangedGroup > 0 && currentGroupId === 0)
 			{
 				for (const field of [
@@ -329,6 +387,7 @@ export class TaskPullHandler extends BasePullHandler
 		}
 
 		delete this.#pushedTasks[task.id];
+		this.#pushedChecklistAutonumberingVersions.delete(task.id);
 		this.#tasksWithChangedGroup.delete(task.id);
 		if (shouldRefreshScrumInfo)
 		{
@@ -342,6 +401,8 @@ export class TaskPullHandler extends BasePullHandler
 
 	#handleTaskDeleted = (data: PushData): void => {
 		const taskId = data.TASK_ID;
+		this.#checklistAutonumberingRevisions.delete(taskId);
+		this.#pushedChecklistAutonumberingVersions.delete(taskId);
 		taskService.noteStagePulled?.(taskId);
 		void taskService.deleteStore(taskId);
 		EventEmitter.emit(EventName.CloseFullCard, { taskId });

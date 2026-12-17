@@ -10,7 +10,13 @@ import { showTwoButtonConfirm, type ConfirmParams } from '../base/base';
 export const showDeleteChatConfirm = (dialogId: string): Promise<boolean> => {
 	const { title, text, firstButtonCaption } = getPhrases(dialogId);
 
-	return showTwoButtonConfirm({ title, text, firstButtonCaption });
+	return showTwoButtonConfirm({
+		title,
+		text,
+		firstButtonCaption,
+		testId: 'im-chat-delete',
+		popupId: 'im-chat-delete-confirmation',
+	});
 };
 
 const getPhrases = (dialogId: string): ConfirmParams => {

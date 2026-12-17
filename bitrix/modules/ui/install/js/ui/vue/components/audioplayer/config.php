@@ -11,12 +11,12 @@ return [
 	'css' => [
 		'/bitrix/js/ui/vue/components/audioplayer/dist/audioplayer.bundle.css',
 	],
+	'namespace' => '',
 	'rel' => [
 		'main.polyfill.core',
-		'ui.fonts.opensans',
-		'main.polyfill.intersectionobserver',
-		'ui.vue',
 		'main.core.events',
+		'ui.fonts.opensans',
+		'ui.vue',
 	],
 	'skip_core' => true,
 ];

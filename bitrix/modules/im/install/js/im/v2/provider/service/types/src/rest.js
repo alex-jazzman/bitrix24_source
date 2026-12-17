@@ -345,8 +345,10 @@ export type RawSticker = {
 	id: number,
 	packId: number,
 	packType: RawPackType,
-	type: 'image',
+	type: 'image' | 'webm',
 	uri: string,
+	// the frame an animated sticker is drawn by while it does not play; a picture is its own frame
+	previewUri: string,
 	width: number,
 	height: number,
 	sort: number,

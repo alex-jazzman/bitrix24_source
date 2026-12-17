@@ -9,8 +9,11 @@ jn.define('im/messenger/controller/dialog/lib/text-field', (require, exports, mo
 	const { Theme } = require('im/lib/theme');
 	const { UserRole, EventType } = require('im/messenger/const');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
+	const { Feature } = require('im/messenger/lib/feature');
 	const { ChatPermission } = require('im/messenger/lib/permission-manager');
-	const { DialogHelper } = require('im/messenger/lib/helper');
+	const { DialogHelper, OpenlineHelper, OpenlineBottomPanelTestId } = require('im/messenger/lib/helper');
+
+	const CLOSING_OPENLINE_ACTIONS = new Set(['skip', 'finish']);
 
 	/**
 	 * @class {DialogTextFieldManager}
@@ -34,6 +37,16 @@ jn.define('im/messenger/controller/dialog/lib/text-field', (require, exports, mo
 		 * @type {(() => ({ left: object[], right: object[] }|undefined))|null}
 		 */
 		#getInputButtons;
+		/**
+		 * @desc The operator action of the native bottom panel whose request is in progress.
+		 * @type {string|null}
+		 */
+		#openlinePendingAction = null;
+		/**
+		 * @desc The native panel last shown, kept while a closing action of it is pending.
+		 * @type {OpenlineBottomPanel|null}
+		 */
+		#lastOpenlinePanel = null;
 
 		/**
 		 * @param {DialogId} dialogId
@@ -50,6 +63,15 @@ jn.define('im/messenger/controller/dialog/lib/text-field', (require, exports, mo
 		get dialogId()
 		{
 			return this.#dialogId;
+		}
+
+		/**
+		 * @desc Only records the action: the caller rebuilds the panel by update()
+		 * @param {string|null} action
+		 */
+		setOpenlinePendingAction(action)
+		{
+			this.#openlinePendingAction = action;
 		}
 
 		/**
@@ -91,6 +113,17 @@ jn.define('im/messenger/controller/dialog/lib/text-field', (require, exports, mo
 				this.view.hideTextField(true);
 				this.view.hideKeyboard();
 				this.view.hideChatJoinButton();
+				if (this.dialogHelper?.isOpenlines && Feature.isChatBottomButtonsPanelSupported)
+				{
+					void this.view.hideBottomButtonsPanel();
+				}
+
+				return;
+			}
+
+			if (this.dialogHelper?.isOpenlines)
+			{
+				this.#updateOpenlinePanel();
 
 				return;
 			}
@@ -106,6 +139,109 @@ jn.define('im/messenger/controller/dialog/lib/text-field', (require, exports, mo
 
 			this.view.hideTextField(false);
 			this.setJoinButton();
+		}
+
+		/**
+		 * @desc An openline chat shows the operator button of the session or the input, never the join or mute button
+		 */
+		#updateOpenlinePanel()
+		{
+			if (Feature.isChatBottomButtonsPanelSupported)
+			{
+				this.#updateOpenlineButtonsPanel();
+
+				return;
+			}
+
+			const button = OpenlineHelper.resolveBottomButton(ChatPermission.getOpenlineActions(this.dialogId));
+			if (button)
+			{
+				this.view.hideTextField(false);
+				this.view.hideKeyboard();
+				this.view.showChatJoinButton({
+					text: Loc.getMessage(button.locKey),
+					backgroundColor: transparent(Theme.colors.accentMainPrimaryalt, 1),
+					testId: button.testId,
+				});
+
+				return;
+			}
+
+			if (ChatPermission.canPost(this.dialogId))
+			{
+				this.view.showTextField(true);
+				this.view.hideChatJoinButton();
+
+				return;
+			}
+
+			this.view.hideTextField(false);
+			this.view.hideKeyboard();
+			this.view.hideChatJoinButton();
+		}
+
+		/**
+		 * @desc The native bottom panel replaces the single operator button: the leaving element is hidden first
+		 */
+		#updateOpenlineButtonsPanel()
+		{
+			// A closing action writes the closed session at once, before the server answers: until the screen
+			// closes or the action is rolled back, the panel stays with its loader instead of the empty model.
+			const isClosingPending = CLOSING_OPENLINE_ACTIONS.has(this.#openlinePendingAction);
+			const panel = isClosingPending && this.#lastOpenlinePanel
+				? this.#lastOpenlinePanel
+				: OpenlineHelper.resolveBottomPanel(ChatPermission.getOpenlineActions(this.dialogId))
+			;
+			this.#lastOpenlinePanel = panel;
+			if (panel)
+			{
+				this.view.hideTextField(false);
+				this.view.hideKeyboard();
+				this.view.hideChatJoinButton();
+				void this.view.showBottomButtonsPanel(this.#buildPanelParams(panel));
+
+				return;
+			}
+
+			if (ChatPermission.canPost(this.dialogId))
+			{
+				void this.view.hideBottomButtonsPanel();
+				this.view.hideChatJoinButton();
+				this.view.showTextField(true);
+
+				return;
+			}
+
+			void this.view.hideBottomButtonsPanel();
+			this.view.hideTextField(false);
+			this.view.hideKeyboard();
+			this.view.hideChatJoinButton();
+		}
+
+		/**
+		 * @param {OpenlineBottomPanel} panel
+		 * @return {BottomButtonsPanelShowParams}
+		 */
+		#buildPanelParams(panel)
+		{
+			const pendingAction = this.#openlinePendingAction;
+
+			return {
+				testId: OpenlineBottomPanelTestId.panel,
+				description: {
+					text: Loc.getMessage(panel.descriptionLocKey),
+					testId: OpenlineBottomPanelTestId.description,
+				},
+				buttons: panel.buttons.map(({ id, locKey, testId, design }) => ({
+					id,
+					text: Loc.getMessage(locKey),
+					testId,
+					design,
+					height: 'L',
+					hasLoader: pendingAction === id,
+					disabled: pendingAction !== null && pendingAction !== id,
+				})),
+			};
 		}
 
 		/**
@@ -127,6 +263,7 @@ jn.define('im/messenger/controller/dialog/lib/text-field', (require, exports, mo
 			if (model)
 			{
 				this.view.textField.updateButtons(model);
+				this.#dialogLocator.get('assistant-button-manager')?.onInputButtonsUpdated(model);
 			}
 		}
 
@@ -258,6 +395,10 @@ jn.define('im/messenger/controller/dialog/lib/text-field', (require, exports, mo
 			else if (this.dialogHelper?.isComment)
 			{
 				placeholder = Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_COMMENT_INPUT_PLACEHOLDER_TEXT');
+			}
+			else if (this.dialogHelper?.isOpenlines)
+			{
+				placeholder = Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_OPENLINE_INPUT_PLACEHOLDER_TEXT');
 			}
 
 			this.view.setInputPlaceholder(placeholder);

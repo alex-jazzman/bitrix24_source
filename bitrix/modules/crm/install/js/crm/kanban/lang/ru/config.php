@@ -79,3 +79,13 @@ $MESS['CRM_KANBAN_A11Y_ITEMS_MOVE_FAILED_PLURAL_1'] = 'Не удалось пе�
 $MESS['CRM_KANBAN_A11Y_ITEMS_MOVE_FAILED_PLURAL_2'] = 'Не удалось переместить #COUNT# карточек в стадию #STAGE#';
 
 $MESS['CRM_KANBAN_A11Y_MESSAGE_DIALOG_LABEL'] = 'Уведомление';
+
+$MESS['CRM_KANBAN_ITEM_RELATED_FIELD_MORE'] = 'ещё #COUNT#';
+$MESS['CRM_KANBAN_ITEM_OTHER_CONTACTS_OVER_LIMIT_HINT'] = 'Контактов слишком много — откройте сделку, чтобы увидеть все';
+$MESS['CRM_KANBAN_ITEM_OTHER_CONTACTS_OVER_LIMIT_ARIA'] = 'Контактов слишком много. Открыть сделку';
+$MESS['CRM_KANBAN_ITEM_OTHER_CONTACTS_MORE_ARIA_PLURAL_0'] = 'Ещё #COUNT# контакт. Открыть сделку';
+$MESS['CRM_KANBAN_ITEM_OTHER_CONTACTS_MORE_ARIA_PLURAL_1'] = 'Ещё #COUNT# контакта. Открыть сделку';
+$MESS['CRM_KANBAN_ITEM_OTHER_CONTACTS_MORE_ARIA_PLURAL_2'] = 'Ещё #COUNT# контактов. Открыть сделку';
+$MESS['CRM_KANBAN_ITEM_RELATED_FIELD_HINT'] = '#FIELD# · #OWNER#';
+$MESS['CRM_KANBAN_ITEM_RELATED_FIELD_ROW_ARIA'] = '#FIELD#, #OWNER#';
+$MESS['CRM_KANBAN_ITEM_OTHER_CONTACTS_TITLE'] = 'Ещё контакты';

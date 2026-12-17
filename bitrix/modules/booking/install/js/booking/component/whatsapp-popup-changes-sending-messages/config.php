@@ -11,7 +11,7 @@ return [
 		'main.polyfill.core',
 		'booking.component.popup',
 		'booking.const',
-		'booking.provider.service.option-service',
+		'booking.feature.option',
 		'ui.vue3.components.button',
 		'ui.vue3.vuex',
 	],

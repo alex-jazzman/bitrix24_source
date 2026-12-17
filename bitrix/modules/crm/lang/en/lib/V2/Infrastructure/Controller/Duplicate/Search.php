@@ -1,0 +1,20 @@
+<?php
+$MESS['CRM_DUPLICATE_SEARCH_ERROR_ACCESS_DENIED'] = 'You don\'t have permission to read records of this type';
+$MESS["CRM_DUPLICATE_SEARCH_ERROR_EXCLUSION_CHANGED"] = "The record was excluded from duplicate search again. Refresh the list.";
+$MESS["CRM_DUPLICATE_SEARCH_ERROR_EXCLUSION_OPERATION_FAILED"] = "Could not undo the exclusion. Try again.";
+$MESS['CRM_DUPLICATE_SEARCH_ERROR_GENERIC'] = 'The action failed. Try again.';
+$MESS["CRM_DUPLICATE_SEARCH_ERROR_INVALID_ARGUMENT"] = "Check the request parameters and try again.";
+$MESS['CRM_DUPLICATE_SEARCH_ERROR_ITEMS_LIMIT_EXCEEDED'] = 'Too many records to compare at once';
+$MESS['CRM_DUPLICATE_SEARCH_ERROR_QUEUE_BUSY'] = 'Another process is adding a search to the queue. Try again.';
+$MESS['CRM_DUPLICATE_SEARCH_ERROR_REFRESH_LIMIT_EXCEEDED'] = 'This group is too large to refresh. You can mark records as not duplicates or run the search again.';
+$MESS['CRM_DUPLICATE_SEARCH_ERROR_RESTRICTED'] = 'Duplicate search is not available on your plan';
+$MESS['CRM_DUPLICATE_SEARCH_ERROR_RULE_EMPTY'] = 'The search rule is empty';
+$MESS['CRM_DUPLICATE_SEARCH_ERROR_RULE_FIELD_UNKNOWN'] = 'One or more rule fields are not available for this type';
+$MESS['CRM_DUPLICATE_SEARCH_ERROR_RULE_LIMIT_EXCEEDED'] = 'A rule can contain no more than #LIMIT# conditions.';
+$MESS['CRM_DUPLICATE_SEARCH_ERROR_RUN_ALREADY_ACTIVE'] = 'A duplicate search is already running for this type';
+$MESS['CRM_DUPLICATE_SEARCH_ERROR_RUN_ALREADY_FINISHED'] = 'This search run has already finished';
+$MESS['CRM_DUPLICATE_SEARCH_ERROR_RUN_NOT_FOUND'] = 'Search run not found';
+$MESS['CRM_DUPLICATE_SEARCH_ERROR_STRICTNESS_NOT_ALLOWED'] = 'The selected match level is not allowed for this field';
+$MESS['CRM_DUPLICATE_SEARCH_ERROR_TEMPLATE_NOT_FOUND'] = 'Rule template not found';
+$MESS['CRM_DUPLICATE_SEARCH_ERROR_TYPE_UNKNOWN'] = 'Duplicate search is not supported for this CRM type';
+$MESS['CRM_DUPLICATE_SEARCH_ERROR_COMPARE_LIMIT_EXCEEDED'] = 'Unable to compare records because the data volume is too large. Select fewer records and try again.';

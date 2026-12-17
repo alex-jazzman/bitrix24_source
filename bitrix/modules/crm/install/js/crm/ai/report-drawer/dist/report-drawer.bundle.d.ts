@@ -40,6 +40,7 @@ declare namespace BX.Crm.AI {
 		private onChooseNewScript;
 		private onScriptSelected;
 		private prepareAssessmentSettingFromItem;
+		private prepareConfirmation;
 		private showConfirmationPopup;
 		private renderConfirmationPopupContent;
 		private formatScriptUpdatedAt;
@@ -47,6 +48,7 @@ declare namespace BX.Crm.AI {
 		private sendReassessmentAnalytics;
 		private onCallScoringPull;
 		private reloadData;
+		private finishReload;
 		private initializePull;
 		private closeSliderOnInitialLoadError;
 		private mountNotFoundPlaceholder;
@@ -57,6 +59,16 @@ declare namespace BX.Crm.AI {
 		private showRequestError;
 		private destroyScriptSelectorDialog;
 		private destroyConfirmationPopup;
+		private getLaunchContext;
+		private getLaunchContextKey;
+		private synchronizeLaunchContext;
+		private isCurrentContext;
+		private canLaunch;
+		private refreshLaunchAvailability;
+		private getLaunchDenial;
+		private updateLaunchDisabled;
+		private updateConfirmationControl;
+		private releaseConfirmationControl;
 		private loadData;
 		private parseData;
 		private parseBlocks;

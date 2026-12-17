@@ -18,7 +18,7 @@
 	max-height: 124px;
 	z-index: 1;
 	position: relative;
-	border: var( --ui-border-width-thin) var(--ui-text-decoration-style-solid) #FB7595;
+	border: var( --ui-border-width-thin) var(--ui-text-decoration-style-solid) var(--ui-color-raw-border-f79, #FB7595);
 	border-radius: var(--ui-border-radius-lg);
 	background-color: var(--crm-timeline__card-color-background);
 	line-height: var(--ui-font-line-height-md);
@@ -47,7 +47,7 @@
 }
 
 .crm-timeline__error-block__header-title {
-	color: #EB5757;
+	color: var(--ui-color-raw-text-e55, #EB5757);
 	font-size: var(--ui-font-size-md);
 	font-weight: var(--ui-font-weight-medium);
 	letter-spacing: var(--ui-text-letter-spacing-1);

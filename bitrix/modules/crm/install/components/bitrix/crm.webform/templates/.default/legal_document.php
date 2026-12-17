@@ -29,6 +29,18 @@ if ($page === 'catalog')
 {
 	$APPLICATION->IncludeComponent('bitrix:crm.legal.document.catalog', '.default', [], $component);
 }
+elseif ($page === 'registry')
+{
+	$APPLICATION->IncludeComponent('bitrix:crm.legal.document.registry', '.default', ['MODE' => 'list'], $component);
+}
+elseif ($page === 'fact')
+{
+	$factId = $positiveId($_GET['factId'] ?? null);
+	$APPLICATION->IncludeComponent('bitrix:crm.legal.document.registry', '.default', [
+		'MODE' => 'fact',
+		'FACT_ID' => $factId,
+	], $component);
+}
 elseif ($page === 'card')
 {
 	$formId = $positiveId($_GET['formId'] ?? null);

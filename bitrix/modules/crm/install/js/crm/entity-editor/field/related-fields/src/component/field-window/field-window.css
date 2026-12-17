@@ -1,0 +1,198 @@
+/* The window of one field (FieldWindow) in the AIR look: the markup and the classes of the kit dialog
+   (ui.system.dialog) and field (ui.system.input), AIR buttons. The popup lives in body: its container carries
+   the root of the core crm-related-fields */
+.crm-related-fields.crm-related-fields-fill-popup .ui-system-dialog__header-close-btn .ui-icon-set {
+	--ui-icon-set__icon-size: 24px;
+}
+
+.crm-related-fields.crm-related-fields-fill-popup .ui-system-dialog__header-close-btn:hover {
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+}
+
+.crm-related-fields.crm-related-fields-fill-popup .ui-system-dialog__content {
+	padding-bottom: 20px;
+}
+
+.crm-related-fields.crm-related-fields-fill-popup .ui-system-dialog__left-buttons {
+	margin-bottom: 20px;
+}
+
+/* the window stays in the visible area (AC-4310): FieldWindow bounds the height of the column by the visible area,
+   the header and the footer keep their place, the body scrolls inside */
+.crm-related-fields .crm-related-fields-fill.ui-system-dialog__content-wrapper {
+	display: flex;
+	flex-direction: column;
+}
+
+.crm-related-fields .crm-related-fields-fill > .ui-system-dialog__header,
+.crm-related-fields .crm-related-fields-fill > .ui-system-dialog__footer {
+	flex: none;
+}
+
+.crm-related-fields .crm-related-fields-fill > .ui-system-dialog__content {
+	min-height: 0;
+	overflow-y: auto;
+}
+
+/* a long title or refusal wraps by words and does not widen the window: the width is given by the control (AC-435) */
+.crm-related-fields.crm-related-fields-fill-popup .ui-system-dialog__header-left,
+.crm-related-fields .crm-related-fields-fill-error {
+	contain: inline-size;
+	overflow-wrap: anywhere;
+}
+
+/* a selector needs no more than the window (AC-435): the window keeps 360 as in the reference window, a long tag
+   puts the button of the selector under it */
+.crm-related-fields.crm-related-fields-fill-popup .crm-related-fields-fill-user {
+	contain: inline-size;
+}
+
+/* the kit field is filled by its own JS; here an own input / select sits in it: the value takes the free width,
+   a select drops the native arrow for the AIR chevron */
+.crm-related-fields .crm-related-fields-fill .ui-system-input-container {
+	flex-wrap: nowrap;
+}
+
+.crm-related-fields .crm-related-fields-fill .ui-system-input-value {
+	flex: 1 1 auto;
+	box-sizing: border-box;
+	width: 100%;
+	min-width: 0;
+	margin: 0;
+	padding: var(--padding-vertical) 0;
+	border: 0;
+	color: var(--ui-color-base-1);
+	font-family: var(--ui-font-family-primary, var(--ui-font-family-helvetica));
+	font-size: var(--font-size);
+	background: transparent;
+	box-shadow: none;
+}
+
+.crm-related-fields .crm-related-fields-fill select.ui-system-input-value {
+	-webkit-appearance: none;
+	appearance: none;
+	cursor: pointer;
+}
+
+.crm-related-fields .crm-related-fields-fill .ui-system-input-dropdown,
+.crm-related-fields .crm-related-fields-fill .crm-related-fields-fill-calendar {
+	flex: 0 0 auto;
+	margin-left: 4px;
+}
+
+.crm-related-fields .crm-related-fields-fill .crm-related-fields-fill-calendar {
+	cursor: pointer;
+}
+
+/* the window wraps its control (AC-435): with a narrow control (a date) the window stands at its lower bound - as
+   narrow as its content lets: "Save" and "Cancel" do not wrap and keep the footer paddings, so the bound follows the
+   buttons of the language; the title and a refusal wrap and give no width (the rule above) */
+.crm-related-fields.crm-related-fields-fill-popup.--narrow-control {
+	width: min-content;
+}
+
+/* the date takes the whole working width of the window and does not widen it: the calendar icon stands at its end */
+.crm-related-fields .crm-related-fields-fill .crm-related-fields-fill-date {
+	contain: inline-size;
+}
+
+/* a date with the time: the lower bound is narrower than the value with the seconds (about 16.5 digits of the font
+   of the field) - the field is not narrower than 18 digits of that font, the icon with its margin, the paddings and
+   the border, and the window widens by it; the font of the field is given to the field so that the digits are
+   counted in it */
+.crm-related-fields .crm-related-fields-fill .crm-related-fields-fill-date.--with-time {
+	min-width: calc(18ch + 4px + var(--icon-size) + 2 * var(--padding-horizontal) + 2px);
+	font-family: var(--ui-font-family-primary, var(--ui-font-family-helvetica));
+	font-size: var(--font-size);
+}
+
+.crm-related-fields .crm-related-fields-fill-row {
+	display: flex;
+	gap: 8px;
+}
+
+.crm-related-fields .crm-related-fields-fill-grow {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+/* the longest value type fits beside the chevron */
+.crm-related-fields .crm-related-fields-fill-side {
+	flex: 0 0 148px;
+	width: 148px;
+}
+
+/* a value with its type (a phone, an e-mail) in the window is as wide as its control in the card: 450px as the card
+   (the value field 283px, the list of the type and the gap there); the value field takes the rest beside the list of
+   the type. The row is not wider than the window: in a narrow browser window the value field narrows, the type stays
+   whole. The control out of the window keeps the width of its column */
+.crm-related-fields.crm-related-fields-fill-popup .crm-related-fields-fill-row.--value-with-type {
+	width: 450px;
+	max-width: 100%;
+}
+
+/* the currency of a sum as the currency of the card (ui-ctl-w33 of BX.UI.EntityEditorMoney): a name is whole up to the
+   longest one the card shows whole (the Russian ruble), a longer name is cut as there. The list is as wide as its
+   longest name, not as the chosen one - the window keeps its width when another currency is chosen; not narrower than
+   a value type, not wider than 120px of the name with the paddings, the border and the chevron of the kit field */
+.crm-related-fields .crm-related-fields-fill-side.crm-related-fields-fill-currency {
+	flex: 0 0 auto;
+	width: auto;
+	min-width: 148px;
+	max-width: calc(120px + 4px + var(--icon-size) + 2 * var(--padding-horizontal) + 2px);
+}
+
+/* the native masked phone input: the country flag inside the field, before the number; the indicator of the choice
+   of the country stands at the right of the flag by its own rule (left: 30px, 6px wide - the phone field of the card),
+   the flag keeps room for it */
+.crm-related-fields .crm-related-fields-fill-phone .crm-related-fields-fill-flag {
+	position: relative;
+	flex: 0 0 auto;
+	margin: 0 19px 0 0;
+	cursor: pointer;
+}
+
+.crm-related-fields .crm-related-fields-fill-error {
+	margin: 8px 0 0;
+	color: var(--ui-color-text-alert, #e92f2a);
+	font-size: 13px;
+	line-height: 17px;
+}
+
+/* The state of the loading of a field - the line of the kit skeleton (ui.system.skeleton) in place of the field, 34px
+   as the kit input --m. Shown only when the answer takes longer than 150 ms: a fast one draws the control without it */
+@keyframes crm-related-fields-loader-in {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+.crm-related-fields .crm-related-fields-loader {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs, 4px);
+	animation: crm-related-fields-loader-in .2s ease-out .15s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.crm-related-fields .crm-related-fields-loader .ui-skeleton::after {
+		animation: none;
+	}
+}
+
+/* the native address control pulls itself up by its line of the copy and details links onto the line of the field
+   title - in the card. The window has no title line there: the line stays over the address, 12px under the cross
+   (the content padding of the kit dialog); the address control of the card is not touched */
+.crm-related-fields.crm-related-fields-fill-popup .crm-address-control-wrap-edit {
+	margin-top: 0;
+}
+
+/* the address control as wide as in the card: 488px there, the fields of its detailed form 448px (the form block has
+   20px paddings); the window widens under it. In a narrow browser window the control narrows so that the window stays
+   in the visible area: the side paddings of the window, 16px from each edge and room for the scrollbar of the body */
+.crm-related-fields.crm-related-fields-fill-popup .ui-system-dialog__content .crm-address-control-wrap-edit {
+	min-width: min(488px, calc(100vw - 2 * var(--ui-system-dialog-padding-x) - 48px));
+}

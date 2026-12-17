@@ -18,7 +18,7 @@ jn.define('tab-presets/managed/editors/src/preset-managed/managed-preset-editor'
 		PresetBottomMenuAnalyticsEvent,
 		PresetBottomMenuAnalyticsRole,
 		PresetBottomMenuAnalyticsType,
-	} = require('tab-presets');
+	} = require('tab-presets/settings');
 	const {
 		createManagedPresetFormState,
 		getManagedPresetId,

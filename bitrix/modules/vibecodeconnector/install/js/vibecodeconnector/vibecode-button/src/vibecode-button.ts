@@ -1,5 +1,7 @@
-import { Extension } from 'main.core';
+import { Dom, Event, Extension } from 'main.core';
 import { Button, ButtonIcon, ButtonManager, ButtonSize } from 'ui.buttons';
+
+import { getPlatformUrl, openPlatform } from 'vibecodeconnector.open-platform';
 
 import './vibecode-button.css';
 
@@ -12,7 +14,7 @@ export class VibecodeButton
 	constructor()
 	{
 		const settings = Extension.getSettings('vibecodeconnector.vibecode-button');
-		const href = settings.get('href');
+		const href = getPlatformUrl();
 		const brand: VibecodeBrand = settings.get('brand') === 'alaio' ? 'alaio' : 'bitrix24';
 		const brandName: string = settings.get('brandName') ?? '';
 
@@ -27,6 +29,7 @@ export class VibecodeButton
 			props: { target: '_blank', rel: 'noopener noreferrer' },
 		} as ConstructorParameters<typeof Button>[0]);
 		this.#button.addClass('--ui-context-edge-dark');
+		bindPlatformLink(this.#button.render());
 		this.#button.startShimmer();
 	}
 
@@ -43,10 +46,25 @@ export class VibecodeButton
 	}
 }
 
+const boundLinks = new WeakSet<HTMLElement>();
+
+function bindPlatformLink(node: HTMLElement): void
+{
+	if (boundLinks.has(node))
+	{
+		return;
+	}
+
+	boundLinks.add(node);
+	Dom.attr(node, 'data-slider-ignore-autobinding', 'true');
+	Event.bind(node, 'click', openPlatform);
+}
+
 function startServerButtonsShimmer(): void
 {
 	const selector = '.vibecodeconnector-vibecode-button[data-btn-uniqid]';
 	const start = (node: HTMLAnchorElement): void => {
+		bindPlatformLink(node);
 		if (node.querySelector('.ui-button__shimmer'))
 		{
 			return;

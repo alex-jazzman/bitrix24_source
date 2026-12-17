@@ -15,11 +15,12 @@
 	width: max-content;
 	padding: 0 4px;
 	margin-left: -2px;
-	transform: translate(-100%, -50%);
+	/* right-aligned to the left panel, but never shifted past its left edge */
+	transform: translate(max(-100%, calc(-1 * (var(--booking-left-panel-width) - 2px))), -50%);
 	border-radius: 1in;
 	background: var(--ui-color-background-primary);
 	color: var(--ui-color-palette-red-60);
-	font-size: var(--ui-font-size-3xs);
+	font-size: var(--ui-font-size-3xs, 11px);
 }
 
 .booking-booking__base-component.--week-mode .booking-booking-grid-now-line {

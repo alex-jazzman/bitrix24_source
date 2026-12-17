@@ -9,6 +9,7 @@ import {
 	type RecentTypeItem,
 	type SystemFolderCodeItem,
 } from 'im.v2.const';
+import { FolderManager } from 'im.v2.lib.folder';
 import {
 	formatFieldsWithConfig,
 	type ImModelFolder,
@@ -22,6 +23,9 @@ type FoldersState = {
 	collection: {
 		[folderId: string]: ImModelFolder
 	},
+	// The order belongs to the registry and not to a folder: an event about one folder carries none of
+	// it, so nothing but a change of the list moves a folder along the rail.
+	sortedIds: number[],
 };
 
 export class FoldersModel extends BuilderModel
@@ -30,6 +34,7 @@ export class FoldersModel extends BuilderModel
 	{
 		return {
 			collection: {},
+			sortedIds: [],
 		};
 	}
 
@@ -40,23 +45,18 @@ export class FoldersModel extends BuilderModel
 			// something in particular - the getters below answer those questions.
 			/** @function recent/folders/getList */
 			getList: (state: FoldersState): ImModelFolder[] => {
-				return Object.values(state.collection)
-					.sort((a, b) => (a.sort - b.sort) || (a.id - b.id));
+				return state.sortedIds
+					.filter((folderId) => state.collection[folderId])
+					.map((folderId) => state.collection[folderId]);
 			},
-			// Two things keep a folder away from the rail, the folder list and the initial layout, and the
-			// rule adding them up lives here alone. Service member folders of the composite "all" folder
-			// stay in the collection for the composition resolver, and the server marks them hiddenBySystem;
-			// a folder of their own the person hides themselves, and that decision comes back as hiddenByUser.
-			// A folder carrying neither field (a snapshot of an older server) stays visible.
+			// The collection deliberately holds folders that must never reach the rail, and what keeps one
+			// away is answered by `FolderManager.isFolderVisible` - the single home of that rule.
 			/** @function recent/folders/getVisibleList */
 			getVisibleList: (state: FoldersState, getters): ImModelFolder[] => {
-				return getters.getList.filter((folder: ImModelFolder) => {
-					return !folder.hiddenBySystem && !folder.hiddenByUser;
-				});
+				return getters.getList.filter((folder: ImModelFolder) => FolderManager.isFolderVisible(folder));
 			},
-			// The other side of the same rule: the folders the person hid themselves, in the order of the
-			// server, as the hidden section of the folder list screen shows them. A service section belongs
-			// to neither list - it was never theirs to hide and never theirs to bring back.
+			// Whose decision it was, not whether the folder is visible: the hidden section offers to bring
+			// a folder back, and only the one the person took away can come back.
 			/** @function recent/folders/getHiddenList */
 			getHiddenList: (state: FoldersState, getters): ImModelFolder[] => {
 				return getters.getList.filter((folder: ImModelFolder) => {
@@ -215,7 +215,7 @@ export class FoldersModel extends BuilderModel
 			/** @function recent/folders/delete */
 			delete: (store, payload: { id: number }) => {
 				const existingItem = store.state.collection[payload.id];
-				if (!existingItem)
+				if (!existingItem && !store.state.sortedIds.includes(payload.id))
 				{
 					return;
 				}
@@ -229,9 +229,7 @@ export class FoldersModel extends BuilderModel
 					return;
 				}
 
-				const orderedIds = payload.filter((folderId) => store.state.collection[folderId]);
-
-				store.commit('sort', orderedIds);
+				store.commit('sort', payload);
 			},
 			/** @function recent/folders/addChats */
 			addChats: (store, payload: { folderId: number, chats: ImModelFolderChat[] }) => {
@@ -252,13 +250,28 @@ export class FoldersModel extends BuilderModel
 		return {
 			set: (state: FoldersState, payload: ImModelFolder[]) => {
 				payload.forEach((folder) => {
+					// the registry comes in the order of the server, and a folder known already keeps its place
+					if (!state.sortedIds.includes(folder.id))
+					{
+						state.sortedIds.push(folder.id);
+					}
+
 					state.collection[folder.id] = folder;
 				});
 			},
 			replace: (state: FoldersState, payload: ImModelFolder[]) => {
 				state.collection = Object.fromEntries(payload.map((folder) => [folder.id, folder]));
+				state.sortedIds = payload.map((folder) => folder.id);
 			},
 			add: (state: FoldersState, payload: ImModelFolder) => {
+				// The server puts a new folder after every other folder of the person (FolderService::create),
+				// and the echo of a folder created here is the same folder, not a second place for it. A folder
+				// whose place came with an order of the server before the folder itself takes that place.
+				if (!state.sortedIds.includes(payload.id))
+				{
+					state.sortedIds.splice(this.#getNewFolderSlot(state.sortedIds, payload.id), 0, payload.id);
+				}
+
 				state.collection[payload.id] = payload;
 			},
 			update: (state: FoldersState, payload: ImModelFolder) => {
@@ -266,10 +279,28 @@ export class FoldersModel extends BuilderModel
 			},
 			delete: (state: FoldersState, payload: { id: number }) => {
 				delete state.collection[payload.id];
+				state.sortedIds = state.sortedIds.filter((folderId) => folderId !== payload.id);
 			},
-			sort: (state: FoldersState, payload: number[]) => {
-				payload.forEach((folderId, index) => {
-					state.collection[folderId].sort = index;
+			// The folders of the new order change places among the slots they take in the current one: the
+			// first of them goes to the first of those slots, the second to the second, and every other folder
+			// stays where it is. A gesture of the rail hands the visible folders alone, and on the save the
+			// server leaves a hidden one where it is as well (FolderSortService::getSortableFolderIds); an
+			// order of the server hands every folder over and is taken as a whole. It may name a folder whose news
+			// has not come yet: the id keeps the place of that folder until it comes.
+			sort: (state: FoldersState, newOrder: number[]) => {
+				const hasUnknownFolder = newOrder.some((folderId: number) => !state.sortedIds.includes(folderId));
+				if (hasUnknownFolder)
+				{
+					const restIds = state.sortedIds.filter((folderId: number) => !newOrder.includes(folderId));
+					state.sortedIds = [...newOrder, ...restIds];
+
+					return;
+				}
+
+				const currentSlots: number[] = this.#getSlots(state.sortedIds, newOrder);
+
+				currentSlots.forEach((slot: number, index: number) => {
+					state.sortedIds[slot] = newOrder[index];
 				});
 			},
 			addChats: (state: FoldersState, payload: { folderId: number, chats: ImModelFolderChat[] }) => {
@@ -304,6 +335,27 @@ export class FoldersModel extends BuilderModel
 
 		// a folder without a level of its own holds the section at every level
 		return !Type.isNumber(folderParentChatId) || folderParentChatId === chatLevel;
+	}
+
+	// The slots the folders take in the order, from the first one down.
+	#getSlots(order: number[], folderIds: number[]): number[]
+	{
+		return folderIds
+			.map((folderId: number) => order.indexOf(folderId))
+			.sort((first: number, second: number) => first - second);
+	}
+
+	// Ids grow with every new folder, so a folder with a greater id at the end of the order was created later:
+	// its news came first, and the server keeps it after the folder that comes now.
+	#getNewFolderSlot(order: number[], folderId: number): number
+	{
+		let slot = order.length;
+		while (slot > 0 && order[slot - 1] > folderId)
+		{
+			slot--;
+		}
+
+		return slot;
 	}
 
 	#formatFields(fields: JsonObject): ImModelFolder

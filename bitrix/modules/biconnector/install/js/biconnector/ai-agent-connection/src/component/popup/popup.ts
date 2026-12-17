@@ -1,4 +1,4 @@
-import { Dom, Loc, Tag, Type } from 'main.core';
+import { Dom, Event, Loc, Tag, Type } from 'main.core';
 import { LiveAnnouncer } from 'ui.a11y';
 import {
 	AirButtonStyle,
@@ -34,6 +34,7 @@ const BLOCK_CLASS = 'biconnector-agent-connection';
 // The name of the window for a screen reader. The visible heading is the promo title, as in the window that
 // connects an agent in the editor of business processes, so this key names the dialog and nothing on screen.
 const TITLE_KEY = 'BICONNECTOR_AGENT_CONNECTION_TITLE';
+const CLOSE_KEY = 'BICONNECTOR_AGENT_CONNECTION_CLOSE';
 
 // Test markers of the popup. The end-to-end spec of the feature addresses these and never the classes of
 // the layout, so a later transfer of the visual leaves it working.
@@ -53,6 +54,7 @@ const TestId = Object.freeze({
 	IssueButton: 'biconnector-agent-connection-issue-btn',
 	ReissueButton: 'biconnector-agent-connection-reissue-btn',
 	RetryButton: 'biconnector-agent-connection-retry-btn',
+	Close: 'biconnector-agent-connection-close',
 });
 
 // Placeholder bars of the reading state as [width, height] in pixels: the skeleton primitive of the design
@@ -101,6 +103,8 @@ export type PopupHandlers = {
 	onIssue: () => void,
 	onReissue: () => void,
 	onRetry: () => void,
+	// A popup with no anchor next to it gets the close button of its own corner.
+	onClose?: (() => void) | null,
 };
 
 /**
@@ -659,6 +663,7 @@ export class PopupView
 	#bubble: HTMLElement = Tag.render`<div class="${BLOCK_CLASS}" data-testid="${TestId.Popup}"></div>`;
 	#handlers: PopupHandlers;
 	#state: PopupViewState | null = null;
+	#closeButton: HTMLButtonElement | null = null;
 
 	constructor(handlers: PopupHandlers)
 	{
@@ -666,6 +671,30 @@ export class PopupView
 		// The engine of the popover builds no root of its own, so the role of the window and its name live on
 		// the bubble.
 		Dom.attr(this.#bubble, { role: 'dialog', 'aria-label': getMessage(TITLE_KEY) });
+
+		const onClose = handlers.onClose;
+		if (Type.isFunction(onClose))
+		{
+			this.#closeButton = Tag.render`
+				<button
+					type="button"
+					class="${BLOCK_CLASS}__close"
+					aria-label="${getMessage(CLOSE_KEY)}"
+					data-testid="${TestId.Close}"
+				>${renderIcon(Outline.CROSS_L, 24, 'var(--ui-color-base-4)')}</button>
+			` as HTMLButtonElement;
+			Event.bind(this.#closeButton, 'click', (): void => onClose());
+			Dom.addClass(this.#bubble, '--with-close');
+		}
+	}
+
+	// The close button is put away while the popup may not be closed at all (AC-012).
+	setClosable(closable: boolean): void
+	{
+		if (this.#closeButton !== null)
+		{
+			this.#closeButton.hidden = !closable;
+		}
 	}
 
 	getBubble(): HTMLElement
@@ -683,6 +712,10 @@ export class PopupView
 		this.#state = view;
 		Dom.clean(this.#bubble);
 		Dom.append(renderPopup(view, this.#handlers), this.#bubble);
+		if (this.#closeButton !== null)
+		{
+			Dom.append(this.#closeButton, this.#bubble);
+		}
 		fitCommandField(this.#bubble);
 	}
 

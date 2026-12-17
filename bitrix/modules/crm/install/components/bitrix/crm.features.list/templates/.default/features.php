@@ -27,6 +27,9 @@ include('toolbar.php');
 				<span class="crm-features-list-item-copy" data-testid="crm-features-copy-link-<?=htmlspecialcharsbx($feature['id'])?>" data-url="<?=htmlspecialcharsbx($feature['secretLink'])?>" title="<?=htmlspecialcharsbx(\Bitrix\Main\Localization\Loc::getMessage('CRM_FEATURE_LIST_COPY_LINK', [], 'ru'))?>"></span>
 				<?php endif?>
 			</div>
+			<?php if($feature['note'] ?? ''):?>
+			<div class="crm-features-list-item-note"><?=htmlspecialcharsbx($feature['note'])?></div>
+			<?php endif?>
 			<div class="crm-features-list-item-id" data-testid="crm-features-item-id-<?=htmlspecialcharsbx($feature['id'])?>"><?=htmlspecialcharsbx($feature['id'])?></div>
 
 		</div>

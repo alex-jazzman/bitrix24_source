@@ -374,7 +374,8 @@ JCCalendarViewMonth.prototype.__drawData = function()
 				startOffset = ts_start.getSeconds() + (ts_start.getMinutes() + ts_start.getHours() * 60) * 60;
 				if (startOffset > 16 * 60 * 60)
 				{
-					start_pos = parseInt(obPos.right);
+					const cellWidth = parseInt(obPos.right) - start_pos;
+					start_pos += Math.floor(cellWidth * startOffset / (24 * 60 * 60));
 				}
 				else if (startOffset > 8 * 60 * 60)
 				{

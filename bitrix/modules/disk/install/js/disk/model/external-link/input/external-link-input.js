@@ -64,11 +64,27 @@
 			var block = this.getEntity(this.getContainer(), 'external-link-block');
 			if (switcher.getAttribute('aria-checked') === 'true')
 			{
+				// the switch goes off at once, and a refusal (a reader without the right to manage the
+				// link reaches this window too) brings it back: the link is still alive then
+				var restore = function(response) {
+					if (switcher.getAttribute('aria-checked') === 'false')
+					{
+						this.toggleOnOff(switcher, block);
+					}
+
+					this.notifyError(response);
+				}.bind(this);
+
 				BX.ajax.runAction('disk.api.commonActions.disableExternalLink', {
 					data: {
 						objectId: this.data.objectId
 					}
-				});
+				}).then(function(response) {
+					if (!response || response.status !== 'success')
+					{
+						restore(response);
+					}
+				}, restore);
 
 				this.toggleOnOff(switcher, block);
 			}
@@ -81,6 +97,8 @@
 				}).then(function (response) {
 					if (!response || response.status !== 'success')
 					{
+						this.notifyError(response);
+
 						return;
 					}
 
@@ -96,7 +114,19 @@
 						renderedSwitcher.focus();
 					}
 
-				}.bind(this));
+				}.bind(this), this.notifyError.bind(this));
+			}
+		},
+
+		notifyError: function(response)
+		{
+			var message = response && response.errors && response.errors[0] && response.errors[0].message;
+			if (message)
+			{
+				BX.UI.Notification.Center.notify({
+					content: BX.util.htmlspecialchars(message),
+					autoHideDelay: 5000,
+				});
 			}
 		},
 

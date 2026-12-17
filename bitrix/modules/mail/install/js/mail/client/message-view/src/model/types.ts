@@ -184,6 +184,8 @@ export type AttachmentsHostViewModel = HostViewModel & {
 	readonly ajaxContainerId: string | null,
 	readonly refreshButtonId: string | null,
 	readonly hasDeferredContent: boolean,
+	// The view the reader chose for files; the switch of the legacy toolbar changes it on the page later.
+	readonly view?: 'tile' | 'list',
 };
 
 export type ComposeHostViewModel = HostViewModel & {

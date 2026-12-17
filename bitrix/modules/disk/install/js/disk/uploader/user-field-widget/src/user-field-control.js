@@ -1,6 +1,7 @@
 import { Type, Dom, Tag, Text } from 'main.core';
 import { BaseEvent, EventEmitter } from 'main.core.events';
 import { UploaderFile, Uploader } from 'ui.uploader.core';
+import { VideoFrameSender } from 'disk.thumbnail';
 
 import MainPostForm from './integration/main-post-form';
 
@@ -145,9 +146,27 @@ export default class UserFieldControl extends EventEmitter
 	#handleItemComplete = (event: BaseEvent<{ item: TileWidgetItem }>): void => {
 		const item: TileWidgetItem = event.getData().item;
 		this.setDocumentEdit(item);
+		this.#sendVideoFrame(item);
 
 		this.emit('Item:onComplete', { item });
 	};
+
+	#sendVideoFrame(item: TileWidgetItem): void
+	{
+		// Only a file uploaded right now ("n{objectId}") has a local binary; files picked from Disk do not.
+		const matches: ?string[] = Type.isStringFilled(item.serverFileId) ? item.serverFileId.match(/^n(\d+)$/) : null;
+		const file: ?UploaderFile = matches === null ? null : this.getFile(item.id);
+		if (file === null || !file.isVideo())
+		{
+			return;
+		}
+
+		const binary: ?File = file.getBinary();
+		if (binary instanceof Blob)
+		{
+			VideoFrameSender.send(binary, item.name, Number(matches[1]));
+		}
+	}
 
 	#handleItemRemove = (event: BaseEvent<{ item: TileWidgetItem }>): void => {
 		const item: TileWidgetItem = event.getData().item;

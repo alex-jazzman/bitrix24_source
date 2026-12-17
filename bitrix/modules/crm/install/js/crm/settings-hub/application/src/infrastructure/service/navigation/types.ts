@@ -4,9 +4,20 @@ import {
 	type SettingsPresentation,
 } from '../settings/types';
 
+export type NavigationMetadata = Readonly<{
+	title: string,
+	description: string | null,
+	searchText: string,
+}>;
+
 export type NavigationTarget =
-	| Readonly<{ available: false, disabledReason: string, restrictionSliderCode: string | null }>
-	| Readonly<{ available: true, url: string }>;
+	| Readonly<{
+		available: false,
+		disabledReason: string,
+		restrictionSliderCode: string | null,
+		meta: NavigationMetadata,
+	}>
+	| Readonly<{ available: true, url: string, meta: NavigationMetadata }>;
 
 export type NavigationTargets = Readonly<Record<string, NavigationTarget>>;
 

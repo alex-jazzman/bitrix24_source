@@ -15,6 +15,7 @@ import { Menu } from 'main.popup';
 import ItemGroup from '../items/item-group';
 import { Counter } from 'ui.cnt';
 import { handleCollaborationMenuItemClick, resolveFirstPageLink } from '../collaboration-menu-item';
+import { applyEntrySource } from '../entry-source';
 
 export default class ItemsController extends DefaultController{
 	parentContainer: Element;
@@ -37,6 +38,7 @@ export default class ItemsController extends DefaultController{
 			.querySelectorAll('li.menu-item-block')
 			.forEach(this.registerItem.bind(this))
 		;
+		this.#applyEntrySources();
 		container
 			.querySelector('#left-menu-hidden-separator')
 			.addEventListener('click', this.toggleHiddenContainer.bind(this))
@@ -89,6 +91,7 @@ export default class ItemsController extends DefaultController{
 						event.stopPropagation();
 						return false;
 					}
+					applyEntrySource(node, this.getActiveItem()?.getId());
 					handleCollaborationMenuItemClick(item.container, node, event);
 				}, true);
 			})
@@ -753,6 +756,15 @@ export default class ItemsController extends DefaultController{
 	getActiveItem(): ?Item
 	{
 		return this.#activeItem.item;
+	}
+
+	#applyEntrySources(): void
+	{
+		const activeItemId = this.getActiveItem()?.getId();
+		this.parentContainer
+			.querySelectorAll('li.menu-item-block a.menu-item-link')
+			.forEach((node) => applyEntrySource(node, activeItemId))
+		;
 	}
 
 	#getParentItemFor(item: Item): ?ItemGroup

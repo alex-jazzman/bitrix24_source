@@ -14,6 +14,12 @@ if (!function_exists('CrmEntityTreeConvertDateTime'))
 	 */
 	function CrmEntityTreeConvertDateTime($datetime, $to_format=false, $from_site=false, $bSearchInSitesOnly=false)
 	{
+		// A date closed to the reader comes empty and stays so.
+		if ((string)$datetime === '')
+		{
+			return '';
+		}
+
 		if (preg_match('/[^\d]+/', $datetime))
 		{
 			return \ConvertDateTime($datetime, $to_format, $from_site, $bSearchInSitesOnly);
@@ -248,6 +254,7 @@ if (!function_exists('CrmEntityTreeDrawItem'))
 		$selected = false;
 		if (
 			\CCrmOwnerType::ResolveID($params['ENTITY_TYPE_NAME']) === $item['TREE_TYPE']
+			&& isset($item['ID'])
 			&& $params['ENTITY_ID'] == $item['ID']
 		)
 		{
@@ -255,7 +262,7 @@ if (!function_exists('CrmEntityTreeDrawItem'))
 		}
 
 		$category = null;
-		if ($item['TREE_TYPE'] === \CCrmOwnerType::Company)
+		if ($item['TREE_TYPE'] === \CCrmOwnerType::Company && isset($item['ID']))
 		{
 			$factory = Container::getInstance()->getFactory($item['TREE_TYPE']);
 			if ($factory)
@@ -338,6 +345,24 @@ if (!function_exists('CrmEntityTreeDrawItem'))
 				break;
 			case \CCrmOwnerType::Company:
 			case \CCrmOwnerType::Contact:
+				if (!empty($item['IS_HIDDEN_CLIENT']))
+				{
+					// A client closed to the reader: its place in the chain and the name of a hidden client only.
+					$avatar = $item['TREE_TYPE'] === \CCrmOwnerType::Company ? 'company' : 'user';
+					?>
+					<div class="crm-doc-cart<?= $counter == 1 ? ' crm-doc-cart-top' : ''?>">
+						<div class="crm-doc-cart-user">
+							<div class="crm-doc-cart-<?= $avatar ?>-avatar"></div>
+							<div class="crm-doc-cart-user-info">
+								<span class="crm-doc-cart-user-name --hidden"><?=
+									htmlspecialcharsbx($item['NAME'])
+								?></span>
+							</div>
+						</div>
+					</div>
+					<?php
+					break;
+				}
 				?>
 				<div class="crm-doc-cart<?= $selected ? ' crm-tree-active' : ''?><?= $counter == 1 ? ' crm-doc-cart-top' : ''?>">
 					<div class="crm-doc-cart-user">

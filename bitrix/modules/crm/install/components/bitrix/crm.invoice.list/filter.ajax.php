@@ -23,6 +23,10 @@ elseif(!(\CCrmInvoice::CheckReadPermission() && check_bitrix_sessid()))
 {
 	$result = array('ERROR' => Main\Localization\Loc::getMessage('CRM_ACCESS_DENIED'));
 }
+elseif (\Bitrix\Crm\Component\DisableHelpers\OldInvoiceAccess::shouldCloseUi())
+{
+	$result = \Bitrix\Crm\Component\DisableHelpers\OldInvoiceAccess::getAjaxError();
+}
 else
 {
 	$action = isset($_REQUEST['action']) ? $_REQUEST['action'] : '';

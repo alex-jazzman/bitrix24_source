@@ -44,6 +44,7 @@ jn.define('im/messenger/lib/ui/notification/messenger-toast', (require, exports,
 		folderSorted: 'folderSorted',
 		folderSetChat: 'folderSetChat',
 		folderHidden: 'folderHidden',
+		folderHiddenChatsInAll: 'folderHiddenChatsInAll',
 		marketAppsEmpty: 'marketAppsEmpty',
 		aiTaskNotFound: 'aiTaskNotFound',
 		personalPinAdded: 'personalPinAdded',
@@ -65,6 +66,7 @@ jn.define('im/messenger/lib/ui/notification/messenger-toast', (require, exports,
 		[ToastType.folderSorted]: Icon.CIRCLE_CHECK.getIconName(),
 		[ToastType.folderSetChat]: Icon.CIRCLE_CHECK.getIconName(),
 		[ToastType.folderHidden]: Icon.CIRCLE_CHECK.getIconName(),
+		[ToastType.folderHiddenChatsInAll]: Icon.CIRCLE_CHECK.getIconName(),
 		[ToastType.marketAppsEmpty]: Icon.APPS.getIconName(),
 		[ToastType.personalPinAdded]: Icon.CHECK.getIconName(),
 		[ToastType.personalPinRemoved]: Icon.CHECK.getIconName(),
@@ -183,12 +185,13 @@ jn.define('im/messenger/lib/ui/notification/messenger-toast', (require, exports,
 		{
 			return Loc.getMessage('IMMOBILE_MESSENGER_UI_NOTIFY_TOAST_FOLDER_SET_CHAT');
 		},
-		// One phrase for every hide, whatever it cost: the chats of a hidden section stay reachable
-		// in "All", and that is told by the standing captions of the folder list and of the composition
-		// screen. A message that fades cannot answer a question asked a week later.
 		get folderHidden()
 		{
 			return Loc.getMessage('IMMOBILE_MESSENGER_UI_NOTIFY_TOAST_FOLDER_HIDDEN');
+		},
+		get folderHiddenChatsInAll()
+		{
+			return Loc.getMessage('IMMOBILE_MESSENGER_UI_NOTIFY_TOAST_FOLDER_HIDDEN_CHATS_IN_ALL');
 		},
 		get marketAppsEmpty()
 		{
@@ -216,6 +219,10 @@ jn.define('im/messenger/lib/ui/notification/messenger-toast', (require, exports,
 		get forwardMessages()
 		{
 			return Loc.getMessage('IMMOBILE_MESSENGER_UI_NOTIFY_TOAST_BUTTON_GOTO');
+		},
+		get folderHiddenChatsInAll()
+		{
+			return Loc.getMessage('IMMOBILE_MESSENGER_UI_NOTIFY_TOAST_BUTTON_UNDO');
 		},
 	};
 
@@ -286,6 +293,10 @@ jn.define('im/messenger/lib/ui/notification/messenger-toast', (require, exports,
 		aiTaskNotFound: {
 			iconName: Icon.ALERT.getIconName(),
 			backgroundColor: Color.accentMainAlert.toHex(),
+		},
+		folderHiddenChatsInAll: {
+			// A second over the standing four: this one has to be read and its button reached.
+			time: 5,
 		},
 	};
 

@@ -1,16 +1,17 @@
 import { type Store } from 'ui.vue3.vuex';
 
-import { runAction } from 'im.v2.lib.rest';
+import { runAction, type RunActionError } from 'im.v2.lib.rest';
 import { Core } from 'im.v2.application.core';
 import { Logger } from 'im.v2.lib.logger';
 import { Utils } from 'im.v2.lib.utils';
-import { RestMethod, CopilotMcpSelectionStatus } from 'im.v2.const';
+import { RestMethod, CopilotMcpSelectionStatus, CopilotMcpSelectionError } from 'im.v2.const';
 import { type ImModelCopilotMcpAuth } from 'im.v2.model';
 
 type SavedAuth = {
 	id: number,
 	name: string,
 	icon?: ?string,
+	available?: boolean,
 };
 
 type SaveResponse = {
@@ -20,9 +21,15 @@ type SaveResponse = {
 
 type AppliedSelection = {
 	dialogId: string,
-	mcpAuth: ?ImModelCopilotMcpAuth,
+	mcpAuths: ImModelCopilotMcpAuth[],
 	status: string,
 	confirmed: boolean,
+};
+
+export type McpSelectionResult = {
+	status: string,
+	errorCode: ?string,
+	failedAuthId: ?number,
 };
 
 // a save or a clear that started later supersedes the one still in flight; the counter is shared by
@@ -38,78 +45,71 @@ export class McpSelection
 		this.#store = Core.getStore();
 	}
 
-	async save({ dialogId, mcpAuth }: { dialogId: string, mcpAuth: ImModelCopilotMcpAuth }): Promise<void>
+	// saving is all or nothing: the server either confirms the whole set or refuses it, so a refusal
+	// always rolls the chat back to the last confirmed set
+	async save(
+		{ dialogId, mcpAuths }: { dialogId: string, mcpAuths: ImModelCopilotMcpAuth[] },
+	): Promise<McpSelectionResult>
 	{
 		const generation = this.#startGeneration(dialogId);
 
 		if (Utils.dialog.isTempAiAssistantDialogId(dialogId))
 		{
 			// a draft chat lives on the client only: it is saved once transferred onto the created chat
-			this.#applySelection({ dialogId, mcpAuth, status: CopilotMcpSelectionStatus.ready, confirmed: true });
+			this.#applySelection({ dialogId, mcpAuths, status: CopilotMcpSelectionStatus.ready, confirmed: true });
 
-			return;
+			return this.#buildResult(CopilotMcpSelectionStatus.ready);
 		}
 
 		const chatId = this.#getChatId(dialogId);
 		if (!chatId)
 		{
-			this.#applySelection({ dialogId, mcpAuth, status: CopilotMcpSelectionStatus.error, confirmed: false });
+			this.#applySelection({ dialogId, mcpAuths, status: CopilotMcpSelectionStatus.error, confirmed: false });
 
-			return;
+			return this.#buildResult(CopilotMcpSelectionStatus.error);
 		}
 
-		const { auth: previousAuth, confirmed: wasPreviousConfirmed } = this.#getStoredSelection(dialogId);
-		this.#applySelection({ dialogId, mcpAuth, status: CopilotMcpSelectionStatus.restoring, confirmed: false });
+		const previous = this.#getStoredSelection(dialogId);
+		this.#applySelection({ dialogId, mcpAuths, status: CopilotMcpSelectionStatus.saving, confirmed: false });
 
 		try
 		{
 			const response: SaveResponse = await runAction(RestMethod.imV2McpSelectionSave, {
-				data: { chatId, authIds: [mcpAuth.id] },
+				data: { chatId, authIds: mcpAuths.map((mcpAuth) => mcpAuth.id) },
 			});
 
 			if (this.#isSuperseded(dialogId, generation))
 			{
-				return;
+				return this.#buildCurrentResult(dialogId);
 			}
 
-			const confirmedAuth = this.#extractConfirmedAuth(response);
-			if (!confirmedAuth)
-			{
-				this.#applySelection({
-					dialogId,
-					mcpAuth: previousAuth,
-					status: CopilotMcpSelectionStatus.unavailable,
-					confirmed: wasPreviousConfirmed,
-				});
+			const confirmedAuths = this.#extractConfirmedAuths(response);
+			const status = this.#describeAvailability(confirmedAuths);
+			this.#applySelection({ dialogId, mcpAuths: confirmedAuths, status, confirmed: true });
 
-				return;
-			}
-
-			this.#applySelection({
-				dialogId,
-				mcpAuth: confirmedAuth,
-				status: CopilotMcpSelectionStatus.ready,
-				confirmed: true,
-			});
+			return this.#buildResult(status);
 		}
 		catch (error)
 		{
 			Logger.warn('McpSelection: save failed', error);
 			if (this.#isSuperseded(dialogId, generation))
 			{
-				return;
+				return this.#buildCurrentResult(dialogId);
 			}
 
+			const result = this.#describeRefusal(error);
 			this.#applySelection({
 				dialogId,
-				mcpAuth: previousAuth,
-				status: CopilotMcpSelectionStatus.error,
-				confirmed: wasPreviousConfirmed,
+				mcpAuths: previous.auths,
+				status: result.status,
+				confirmed: previous.confirmed,
 			});
+
+			return result;
 		}
 	}
 
-	async clear(dialogId: string): Promise<void>
+	async clear(dialogId: string): Promise<McpSelectionResult>
 	{
 		const generation = this.#startGeneration(dialogId);
 
@@ -117,12 +117,12 @@ export class McpSelection
 		{
 			this.#applySelection({
 				dialogId,
-				mcpAuth: null,
+				mcpAuths: [],
 				status: CopilotMcpSelectionStatus.ready,
 				confirmed: false,
 			});
 
-			return;
+			return this.#buildResult(CopilotMcpSelectionStatus.ready);
 		}
 
 		const chatId = this.#getChatId(dialogId);
@@ -130,19 +130,19 @@ export class McpSelection
 		{
 			this.#applySelection({
 				dialogId,
-				mcpAuth: null,
+				mcpAuths: [],
 				status: CopilotMcpSelectionStatus.error,
 				confirmed: false,
 			});
 
-			return;
+			return this.#buildResult(CopilotMcpSelectionStatus.error);
 		}
 
-		const { auth: previousAuth, confirmed: wasPreviousConfirmed } = this.#getStoredSelection(dialogId);
+		const previous = this.#getStoredSelection(dialogId);
 		this.#applySelection({
 			dialogId,
-			mcpAuth: null,
-			status: CopilotMcpSelectionStatus.restoring,
+			mcpAuths: [],
+			status: CopilotMcpSelectionStatus.saving,
 			confirmed: false,
 		});
 
@@ -151,30 +151,34 @@ export class McpSelection
 			await runAction(RestMethod.imV2McpSelectionClear, { data: { chatId } });
 			if (this.#isSuperseded(dialogId, generation))
 			{
-				return;
+				return this.#buildCurrentResult(dialogId);
 			}
 
 			this.#applySelection({
 				dialogId,
-				mcpAuth: null,
+				mcpAuths: [],
 				status: CopilotMcpSelectionStatus.ready,
 				confirmed: false,
 			});
+
+			return this.#buildResult(CopilotMcpSelectionStatus.ready);
 		}
 		catch (error)
 		{
 			Logger.warn('McpSelection: clear failed', error);
 			if (this.#isSuperseded(dialogId, generation))
 			{
-				return;
+				return this.#buildCurrentResult(dialogId);
 			}
 
 			this.#applySelection({
 				dialogId,
-				mcpAuth: previousAuth,
+				mcpAuths: previous.auths,
 				status: CopilotMcpSelectionStatus.error,
-				confirmed: wasPreviousConfirmed,
+				confirmed: previous.confirmed,
 			});
+
+			return this.#buildResult(CopilotMcpSelectionStatus.error, this.#extractErrorCode(error));
 		}
 	}
 
@@ -191,44 +195,99 @@ export class McpSelection
 		return selectionGenerations.get(dialogId) !== generation;
 	}
 
-	#applySelection({ dialogId, mcpAuth, status, confirmed }: AppliedSelection): void
+	#applySelection({ dialogId, mcpAuths, status, confirmed }: AppliedSelection): void
 	{
-		if (mcpAuth)
+		if (mcpAuths.length > 0)
 		{
-			void this.#store.dispatch('copilot/chats/setMcpAuth', { dialogId, mcpAuth, confirmed });
+			void this.#store.dispatch('copilot/chats/setMcpAuths', { dialogId, mcpAuths, confirmed });
 		}
 		else
 		{
-			void this.#store.dispatch('copilot/chats/clearMcpAuth', dialogId);
+			void this.#store.dispatch('copilot/chats/clearMcpAuths', dialogId);
 		}
 
 		void this.#store.dispatch('copilot/chats/setMcpSelectionStatus', { dialogId, status });
 	}
 
-	// an empty selection carries no confirmation, so the pair stays consistent for a rollback
-	#getStoredSelection(dialogId: string): { auth: ?ImModelCopilotMcpAuth, confirmed: boolean }
+	// an empty set carries no confirmation, so the pair stays consistent for a rollback
+	#getStoredSelection(dialogId: string): { auths: ImModelCopilotMcpAuth[], confirmed: boolean }
 	{
-		const auth = this.#store.getters['copilot/chats/getMcpAuth'](dialogId);
+		const auths = this.#store.getters['copilot/chats/getMcpAuths'](dialogId);
 
 		return {
-			auth,
-			confirmed: Boolean(auth) && this.#store.getters['copilot/chats/isMcpAuthConfirmed'](dialogId) === true,
+			auths,
+			confirmed: auths.length > 0 && this.#store.getters['copilot/chats/areMcpAuthsConfirmed'](dialogId),
 		};
 	}
 
-	#extractConfirmedAuth(response: ?SaveResponse): ?ImModelCopilotMcpAuth
+	#extractConfirmedAuths(response: ?SaveResponse): ImModelCopilotMcpAuth[]
 	{
-		const auth = response?.auths?.[0];
-		if (!auth?.id)
+		const auths = response?.auths ?? [];
+
+		return auths.filter((auth) => Boolean(auth?.id)).map((auth) => {
+			return {
+				id: auth.id,
+				name: auth.name,
+				icon: auth.icon ?? null,
+				available: auth.available !== false,
+			};
+		});
+	}
+
+	// the same rule the chat payload is read by: the set is ready while every connection in it is
+	// available, partial while only some are, and unavailable once none are
+	#describeAvailability(mcpAuths: ImModelCopilotMcpAuth[]): string
+	{
+		const availableCount = mcpAuths.filter((mcpAuth) => mcpAuth.available !== false).length;
+		if (availableCount === mcpAuths.length)
 		{
-			return null;
+			return CopilotMcpSelectionStatus.ready;
+		}
+
+		return availableCount > 0
+			? CopilotMcpSelectionStatus.partial
+			: CopilotMcpSelectionStatus.unavailable;
+	}
+
+	// a refusal never gives the partial status: the server either confirms the whole set or takes
+	// none of it, so the partial status can only come from the availability of a confirmed set
+	#describeRefusal(error: mixed): McpSelectionResult
+	{
+		const refusal = this.#extractError(error);
+
+		// the only refusal that names a single connection: the server stops on the first unavailable
+		// one, and every other code — the limit, a missing feature, an unknown one — is a plain error
+		if (refusal?.code !== CopilotMcpSelectionError.authNotAvailable)
+		{
+			return this.#buildResult(CopilotMcpSelectionStatus.error, refusal?.code ?? null);
 		}
 
 		return {
-			id: auth.id,
-			name: auth.name,
-			icon: auth.icon ?? null,
+			status: CopilotMcpSelectionStatus.unavailable,
+			errorCode: CopilotMcpSelectionError.authNotAvailable,
+			failedAuthId: refusal.customData?.mcpAuthId ?? null,
 		};
+	}
+
+	#extractErrorCode(error: mixed): ?string
+	{
+		return this.#extractError(error)?.code ?? null;
+	}
+
+	#extractError(error: mixed): ?RunActionError
+	{
+		return Array.isArray(error) ? error[0] : null;
+	}
+
+	#buildResult(status: string, errorCode: ?string = null): McpSelectionResult
+	{
+		return { status, errorCode, failedAuthId: null };
+	}
+
+	// a superseded request must not change anything, so it only reports what is shown now
+	#buildCurrentResult(dialogId: string): McpSelectionResult
+	{
+		return this.#buildResult(this.#store.getters['copilot/chats/getMcpSelectionStatus'](dialogId));
 	}
 
 	#getChatId(dialogId: string): ?number

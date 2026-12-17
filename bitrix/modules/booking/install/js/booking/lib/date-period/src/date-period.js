@@ -1,4 +1,4 @@
-import { Core } from 'booking.core';
+import { bookingStore } from 'booking.lib.store';
 import { Grid, Model } from 'booking.const';
 import { type DatePeriodTs } from './types';
 
@@ -8,7 +8,7 @@ export class DatePeriod
 {
 	static createByCurrentGridMode(): DatePeriodTs
 	{
-		const store = Core.getStore();
+		const store = bookingStore.get();
 		const selectedDateTs = store.getters[`${Model.Interface}/selectedDateTs`];
 		const selectedFirstDayPeriodTs = store.getters[`${Model.Interface}/selectedFirstDayPeriodTs`];
 		const isWeekMode = store.getters[`${Model.Interface}/isWeekMode`];

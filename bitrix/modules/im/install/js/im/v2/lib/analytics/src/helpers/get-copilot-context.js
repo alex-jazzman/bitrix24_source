@@ -8,8 +8,8 @@ export function getCopilotContext(dialogId: string, suggestsCount: ?number = nul
 {
 	const store = Core.getStore();
 
-	const mcpAuth: ?ImModelCopilotMcpAuth = store.getters['copilot/chats/getMcpAuth'](dialogId);
-	const isMcpEnabled = Boolean(mcpAuth);
+	const mcpAuths: ImModelCopilotMcpAuth[] = store.getters['copilot/chats/getMcpAuths'](dialogId);
+	const isMcpEnabled = mcpAuths.length > 0;
 
 	const role: ?ImModelCopilotRole = store.getters['copilot/chats/getRole'](dialogId);
 
@@ -33,7 +33,12 @@ export function getCopilotContext(dialogId: string, suggestsCount: ?number = nul
 
 	if (isMcpEnabled)
 	{
-		context.mcpServer = mcpAuth.name;
+		context.mcpCount = mcpAuths.length;
+	}
+
+	if (mcpAuths.length === 1)
+	{
+		context.mcpServer = mcpAuths[0].name;
 	}
 
 	if (suggestsCount !== null)

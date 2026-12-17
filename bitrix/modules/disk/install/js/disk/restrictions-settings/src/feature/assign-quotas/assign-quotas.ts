@@ -1,3 +1,5 @@
+import { sendData } from 'ui.analytics';
+
 import {
 	assignBatch,
 	MAX_BATCH_SIZE,
@@ -35,6 +37,7 @@ export async function assignQuotas(
 	const outcome: BatchOutcome = { assigned: [], failed: [] };
 	const total = request.userIds.length;
 	let done = 0;
+	let changedCount = 0;
 
 	for (const chunk of toChunks(request.userIds, MAX_BATCH_SIZE))
 	{
@@ -44,6 +47,7 @@ export async function assignQuotas(
 			const part = await assignBatch({ ...request, userIds: chunk });
 			outcome.assigned.push(...part.assigned);
 			outcome.failed.push(...part.failed);
+			changedCount += part.changedCount;
 		}
 		catch (error)
 		{
@@ -57,6 +61,18 @@ export async function assignQuotas(
 
 		done += chunk.length;
 		onProgress?.(done, total);
+	}
+
+	if (changedCount > 0)
+	{
+		sendData({
+			tool: 'files',
+			category: 'restrictions',
+			event: 'save_restriction',
+			type: 'personal_quota',
+			status: 'success',
+			p1: 'action_apply',
+		});
 	}
 
 	return outcome;

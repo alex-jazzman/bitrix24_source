@@ -4,6 +4,7 @@ this.BX.Booking = this.BX.Booking || {};
 (function (exports, main_core, main_popup, ui_vue3, booking_lib_resolvable, booking_component_popup, booking_component_button) {
 	'use strict';
 
+	const WaitListCardWidthPx = 215;
 	const NotePopup = {
 		name: 'NotePopup',
 		emits: ['save', 'close'],
@@ -69,7 +70,7 @@ this.BX.Booking = this.BX.Booking || {};
 				return {
 					className: 'booking-booking-note-popup',
 					bindElement: this.bindElement(),
-					minWidth: this.bindElement().offsetWidth,
+					minWidth: Math.max(this.bindElement().offsetWidth, WaitListCardWidthPx),
 					height: 120,
 					offsetTop: -10,
 					background: 'var(--ui-color-background-note)',

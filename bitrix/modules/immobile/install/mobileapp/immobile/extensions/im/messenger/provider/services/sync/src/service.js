@@ -9,6 +9,11 @@ jn.define('im/messenger/provider/services/sync/service', (require, exports, modu
 	const { Feature } = require('im/messenger/lib/feature');
 	const { getLoggerWithContext } = require('im/messenger/lib/logger');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
+	const {
+		ResetSignalKind,
+		ResetIntentStorage,
+		parseResetSignal,
+	} = require('im/messenger/lib/cache-reset');
 	const { DateService } = require('im/messenger/provider/services/sync/date-service');
 	const { SyncLoader } = require('im/messenger/provider/services/sync/loader');
 	const { SyncFiller } = require('im/messenger/provider/services/sync/filler');
@@ -16,6 +21,11 @@ jn.define('im/messenger/provider/services/sync/service', (require, exports, modu
 	const BACKGROUND_SYNC_INTERVAL = 120_000;
 	const CRITICAL_AWAIT_TIMEOUT_COMMON = 3000;
 	const CRITICAL_AWAIT_TIMEOUT_REQUEST_SERVER = 15000;
+
+	const ChangelogOutcome = Object.freeze({
+		complete: 'complete',
+		reset: 'reset',
+	});
 
 	/**
 	 * @implements {Unsubscribable}
@@ -32,6 +42,7 @@ jn.define('im/messenger/provider/services/sync/service', (require, exports, modu
 		#isResetRequiredInLastRun = false;
 		#isResetRequiredInPreviousRun = false;
 		#isResetRequiredInCurrentRun = false;
+		#isResetPending = false;
 
 		constructor()
 		{
@@ -67,6 +78,8 @@ jn.define('im/messenger/provider/services/sync/service', (require, exports, modu
 			this.dateService = new DateService();
 			this.syncLoader = new SyncLoader();
 			this.syncFiller = new SyncFiller();
+			this.intentStorage = new ResetIntentStorage();
+			this.relogin = () => Application.relogin();
 		}
 
 		/**
@@ -163,6 +176,12 @@ jn.define('im/messenger/provider/services/sync/service', (require, exports, modu
 			return this.#isResetRequiredInLastRun && !this.#isResetRequiredInPreviousRun;
 		}
 
+		/** @return {boolean} */
+		isResetPending()
+		{
+			return this.#isResetPending;
+		}
+
 		/**
 		 * @param {AppStatusType} appStatus
 		 * @return {Promise<void>}
@@ -186,8 +205,14 @@ jn.define('im/messenger/provider/services/sync/service', (require, exports, modu
 				const lastSyncDate = await this.#getLastSyncDate();
 
 				this.#isResetRequiredInCurrentRun = false;
-				await this.#loadChangelog({ fromDate: lastSyncDate, fromServerDate: lastSyncServerDate });
+				const outcome = await this.#loadChangelog({ fromDate: lastSyncDate, fromServerDate: lastSyncServerDate });
 				this.#completeResetRequiredRun();
+				if (outcome === ChangelogOutcome.reset)
+				{
+					await this.#setAppStatus(appStatus, false);
+
+					return;
+				}
 
 				await this.#syncComplete();
 			}
@@ -303,6 +328,7 @@ jn.define('im/messenger/provider/services/sync/service', (require, exports, modu
 		 * @param {string} fromDate
 		 * @param {string} fromServerDate
 		 * @param {?number} lastId
+		 * @return {Promise<'complete'|'reset'>}
 		 */
 		async #loadChangelog({ fromDate, fromServerDate, lastId })
 		{
@@ -331,6 +357,21 @@ jn.define('im/messenger/provider/services/sync/service', (require, exports, modu
 				totalItemCount: this.syncItemCount,
 			});
 
+			// the signal is checked before the page is applied: a gap page must not move the cursor
+			const signal = parseResetSignal(result?.navigationData ?? null);
+			if (signal.kind === ResetSignalKind.invalid)
+			{
+				throw new Error(signal.reason);
+			}
+
+			if (signal.kind === ResetSignalKind.reset)
+			{
+				this.#isResetRequiredInCurrentRun = true;
+				this.#requestReset(signal.resetServerDate, fromServerDate);
+
+				return ChangelogOutcome.reset;
+			}
+
 			this.syncPerfPoint?.startPoint(
 				applyPointKey,
 				`page ${pageNumber}: ${pageItemCount} items, ${this.syncItemCount} total`,
@@ -344,10 +385,11 @@ jn.define('im/messenger/provider/services/sync/service', (require, exports, modu
 				this.syncPerfPoint?.endPoint(applyPointKey);
 			}
 
-			const { navigationData } = result;
-			if (navigationData?.resetRequired === true)
+			// an answer without navigationData ends the cycle and keeps the cursor
+			const navigationData = result?.navigationData ?? null;
+			if (navigationData === null)
 			{
-				this.#isResetRequiredInCurrentRun = true;
+				return ChangelogOutcome.complete;
 			}
 
 			await this.#updateServerDate(navigationData.lastServerDate);
@@ -359,11 +401,46 @@ jn.define('im/messenger/provider/services/sync/service', (require, exports, modu
 
 			if (hasMore)
 			{
-				await this.#loadChangelog({
+				return this.#loadChangelog({
 					fromServerDate: navigationData.lastServerDate,
 					lastId: navigationData.lastId,
 				});
 			}
+
+			return ChangelogOutcome.complete;
+		}
+
+		/**
+		 * @desc Writes the intent to reset the local cache and restarts the messenger: the cache is
+		 * cleared on the next start, before the store is loaded. Without a written intent there is
+		 * no relogin, and an intent left by a failed start is not written twice - no restart loop.
+		 * A signal to the date of the applied reset for a request from that very date is not obeyed:
+		 * one more reset would bring the same answer again.
+		 * @param {string} resetServerDate
+		 * @param {string} fromServerDate the cursor of the page request
+		 */
+		#requestReset(resetServerDate, fromServerDate)
+		{
+			if (!Feature.isLocalStorageEnabled || Feature.isLocalStorageReadOnlyModeEnable)
+			{
+				throw new Error('sync reset signal: local storage is not writable, the cache is not reset');
+			}
+
+			const pendingIntent = this.intentStorage.getIntent();
+			if (pendingIntent !== null)
+			{
+				throw new Error(`sync reset signal: the reset to ${pendingIntent.resetServerDate} is not applied yet`);
+			}
+
+			if (resetServerDate === this.intentStorage.getLastApplied() && fromServerDate === resetServerDate)
+			{
+				throw new Error(`sync reset signal: the reset to ${resetServerDate} is already applied`);
+			}
+
+			this.intentStorage.setIntent(resetServerDate);
+			this.#isResetPending = true;
+			this.#processWarning('sync reset signal: the cache reset is requested, relogin', resetServerDate);
+			this.relogin();
 		}
 
 		#completeResetRequiredRun()

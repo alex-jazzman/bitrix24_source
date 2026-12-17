@@ -1,7 +1,29 @@
 .disk-restrictions-settings-quota-limit-step {
 	display: flex;
+	flex: 1;
 	flex-direction: column;
 	gap: var(--ui-space-stack-md);
+}
+
+/* The confirmations stand at the bottom of the slider, right over its buttons. */
+.disk-restrictions-settings-quota-limit-step__confirmations {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+	margin-top: auto;
+	/* The bottom panel of the slider overlaps the end of its content. */
+	padding-bottom: var(--ui-space-stack-lg);
+}
+
+/* The employees and the limit stand together in one card on the grey of the slider. */
+.disk-restrictions-settings-quota-limit-step__card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-lg);
+	padding: var(--ui-space-inset-lg);
+	border-radius: var(--ui-border-radius-lg);
+	background: var(--ui-color-bg-content-primary);
+	box-shadow: var(--ui-shadow-bottom-xs);
 }
 
 .disk-restrictions-settings-quota-limit-step__field,
@@ -14,9 +36,76 @@
 	gap: var(--ui-space-stack-2xs);
 }
 
-.disk-restrictions-settings-quota-limit-step__label,
+.disk-restrictions-settings-quota-limit-step__label {
+	color: var(--ui-color-base-1);
+}
+
 .disk-restrictions-settings-quota-limit-step__hint {
+	color: var(--ui-color-base-2);
+}
+
+/* The total is three numbers side by side: who gets the limit, how much each, and how much in all. */
+.disk-restrictions-settings-quota-limit-step__stats {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	border-radius: var(--ui-border-radius-md);
+	background: var(--ui-color-bg-content-primary);
+	box-shadow: var(--ui-shadow-bottom-xs);
+}
+
+.disk-restrictions-settings-quota-limit-step__stat {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+	min-width: 0;
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-md);
+	overflow-wrap: anywhere;
+}
+
+.disk-restrictions-settings-quota-limit-step__stat + .disk-restrictions-settings-quota-limit-step__stat {
+	border-left: 1px solid var(--ui-color-divider-default);
+}
+
+.disk-restrictions-settings-quota-limit-step__stat-icon {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	height: 36px;
+	border-radius: var(--ui-border-radius-md);
+	background: var(--ui-color-accent-soft-blue-2);
+}
+
+.disk-restrictions-settings-quota-limit-step__stat-text {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	min-width: 0;
+}
+
+.disk-restrictions-settings-quota-limit-step__stat-label {
 	color: var(--ui-color-base-3);
+}
+
+.disk-restrictions-settings-quota-limit-step__stat-label-row {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+}
+
+.disk-restrictions-settings-quota-limit-step__label-row {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+}
+
+.disk-restrictions-settings-quota-limit-step__hint-icon {
+	flex-shrink: 0;
+	cursor: help;
 }
 
 .disk-restrictions-settings-quota-limit-step__limit {
@@ -31,7 +120,7 @@
 	bottom: 0;
 	display: flex;
 	align-items: center;
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-3);
 	pointer-events: none;
 }
 
@@ -77,7 +166,7 @@
 }
 
 .disk-restrictions-settings-quota-limit-step__reason {
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 }
 
 .disk-restrictions-settings-quota-limit-step__result:focus {

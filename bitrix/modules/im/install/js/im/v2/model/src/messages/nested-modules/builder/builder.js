@@ -24,13 +24,35 @@ type Block = {
 	text: string,
 };
 
+type BuilderSnapshotPayload = {
+	messageId: number,
+	params: BlocksBuilderParams,
+	blocks: Block[],
+	fullSnapshot: boolean,
+};
+
+type BlockPresence = 'unknown' | 'absent' | 'present';
+
 type BuilderState = {
+	blockPresence: Map<string, BlockPresence>,
+	fullSnapshotIds: Set<string>,
 	builderCollection: Map<number, BlocksBuilderParams>,
 	blockCollection: Map<number, Block[]>,
 };
 
 export class MessageBuilderModel extends BuilderModel
 {
+	static prepareSnapshot(block: JsonObject): JsonObject
+	{
+		const { elements, config } = formatFieldsWithConfig(block, builderFieldsConfig);
+
+		return {
+			params: { background: null, ...config },
+			blocks: (elements ?? []).map((element) => ({ id: '', type: '', text: '', ...element })),
+			fullSnapshot: Type.isPlainObject(block.config) && Type.isArray(block.elements),
+		};
+	}
+
 	getName(): string
 	{
 		return 'messageBuilder';
@@ -39,6 +61,8 @@ export class MessageBuilderModel extends BuilderModel
 	getState(): BuilderState
 	{
 		return {
+			blockPresence: new Map(),
+			fullSnapshotIds: new Set(),
 			builderCollection: new Map(),
 			blockCollection: new Map(),
 		};
@@ -63,6 +87,10 @@ export class MessageBuilderModel extends BuilderModel
 	getGetters(): GetterTree
 	{
 		return {
+			/** @function messages/builder/hasFullSnapshot */
+			hasFullSnapshot: (state: BuilderState) => (messageId: number | string): boolean => {
+				return state.fullSnapshotIds.has(String(messageId));
+			},
 			/** @function messages/builder/hasBlocks */
 			hasBlocks: (state: BuilderState) => (messageId: number): boolean => {
 				return Type.isArrayFilled(state.blockCollection.get(messageId));
@@ -94,36 +122,60 @@ export class MessageBuilderModel extends BuilderModel
 
 				builderMessages.forEach((builderMessage) => {
 					const { id: messageId, block } = builderMessage;
-					const preparedBuilder = this.#formatFields(block);
-					const { elements, config } = preparedBuilder;
+					if (store.rootGetters['messages/isRecentGenerationDeleted'](messageId))
+					{
+						return;
+					}
 
-					store.commit('addBuilder', {
-						messageId,
-						params: { ...this.getBuilderElementState(), ...config },
-					});
-
-					const preparedBlocks = elements.map((element) => {
-						return { ...this.getBlockElementState(), ...element };
-					});
-
-					store.commit('addBlocks', { messageId, blocks: preparedBlocks });
+					if (store.state.blockCollection.has(messageId)
+						&& !store.rootGetters['messages/canApplyRecentGenerationBlock'](messageId))
+					{
+						return;
+					}
+					const snapshot = MessageBuilderModel.prepareSnapshot(block);
+					const { params, blocks, fullSnapshot } = snapshot;
+					void store.dispatch('messages/recordRecentGenerationEvent', {
+						id: messageId, operation: 'set', snapshot,
+					}, { root: true });
+					store.commit('addBlocks', { messageId, params, blocks, fullSnapshot });
 				});
 			},
 			/** @function messages/builder/appendBlock */
 			appendBlock: (store: Store, payload: { messageId: number, block: Block }) => {
 				const { messageId, block } = payload;
+				if (!store.rootGetters['messages/canApplyRecentGenerationBlock'](messageId))
+				{
+					return;
+				}
 				const preparedBlock = this.#formatBlock(block);
+				void store.dispatch('messages/recordRecentGenerationEvent', {
+					id: messageId, operation: 'append', block: preparedBlock,
+				}, { root: true });
 				store.commit('appendBlock', { messageId, block: preparedBlock });
 			},
 			/** @function messages/builder/updateBlock */
 			updateBlock: (store: Store, payload: { messageId: number, blockId: Block['id'], block: Block }) => {
 				const { messageId, blockId, block } = payload;
+				if (!store.rootGetters['messages/canApplyRecentGenerationBlock'](messageId))
+				{
+					return;
+				}
 				const preparedBlock = this.#formatBlock(block);
+				void store.dispatch('messages/recordRecentGenerationEvent', {
+					id: messageId, operation: 'update', blockId, block: preparedBlock,
+				}, { root: true });
 				store.commit('updateBlock', { messageId, blockId, block: preparedBlock });
 			},
 			/** @function messages/builder/deleteBlock */
 			deleteBlock: (store: Store, payload: { messageId: number, blockId: Block['id'] }) => {
 				const { messageId, blockId } = payload;
+				if (!store.rootGetters['messages/canApplyRecentGenerationBlock'](messageId))
+				{
+					return;
+				}
+				void store.dispatch('messages/recordRecentGenerationEvent', {
+					id: messageId, operation: 'delete', blockId,
+				}, { root: true });
 				store.commit('deleteBlock', { messageId, blockId });
 			},
 			/** @function messages/builder/updateWithId */
@@ -146,14 +198,25 @@ export class MessageBuilderModel extends BuilderModel
 				const { messageId, params } = payload;
 				state.builderCollection.set(messageId, params);
 			},
-			addBlocks: (state: BuilderState, payload: { messageId: number, blocks: Block[] }) => {
-				const { messageId, blocks } = payload;
+			addBlocks: (state: BuilderState, payload: BuilderSnapshotPayload) => {
+				const { messageId, params, blocks, fullSnapshot } = payload;
+				state.builderCollection.set(messageId, params);
 				state.blockCollection.set(messageId, blocks);
+				state.blockPresence.set(String(messageId), 'present');
+				if (fullSnapshot)
+				{
+					state.fullSnapshotIds.add(String(messageId));
+				}
+				else
+				{
+					state.fullSnapshotIds.delete(String(messageId));
+				}
 			},
 			appendBlock: (state: BuilderState, payload: { messageId: number, block: Block }) => {
 				const { messageId, block } = payload;
 				const blocks = state.blockCollection.get(messageId) ?? [];
 				blocks.push(block);
+				state.blockPresence.set(String(messageId), 'present');
 				state.blockCollection.set(messageId, blocks);
 			},
 			updateBlock: (state: BuilderState, payload: { messageId: number, blockId: Block['id'], block: Block }) => {
@@ -171,6 +234,7 @@ export class MessageBuilderModel extends BuilderModel
 				}
 
 				blocks.splice(index, 1, block);
+				state.blockPresence.set(String(messageId), 'present');
 			},
 			deleteBlock: (state: BuilderState, payload: { messageId: number, blockId: Block['id'] }) => {
 				const { messageId, blockId } = payload;
@@ -182,9 +246,21 @@ export class MessageBuilderModel extends BuilderModel
 
 				const filtered = blocks.filter((item) => item.id !== blockId);
 				state.blockCollection.set(messageId, filtered);
+				state.blockPresence.set(String(messageId), 'present');
 			},
 			updateWithId: (state: BuilderState, payload: { oldId: number | string, newId: number | string }) => {
 				const { oldId, newId } = payload;
+
+				if (String(oldId) !== String(newId) && state.blockPresence.has(String(oldId)))
+				{
+					state.blockPresence.set(String(newId), state.blockPresence.get(String(oldId)));
+					state.blockPresence.delete(String(oldId));
+				}
+
+				if (String(oldId) !== String(newId) && state.fullSnapshotIds.delete(String(oldId)))
+				{
+					state.fullSnapshotIds.add(String(newId));
+				}
 
 				if (state.blockCollection.has(oldId))
 				{
@@ -199,11 +275,6 @@ export class MessageBuilderModel extends BuilderModel
 				}
 			},
 		};
-	}
-
-	#formatFields(item: JsonObject): JsonObject
-	{
-		return formatFieldsWithConfig(item, builderFieldsConfig);
 	}
 
 	#formatBlock(block: JsonObject): Block

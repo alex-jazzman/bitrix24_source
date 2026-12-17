@@ -1,9 +1,5 @@
 <?php
 
-use Bitrix\Disk\Config\Feature\DockedUploaderUnlimitedFileSizeFlag;
-use Bitrix\Main\Config\Feature;
-use Bitrix\Main\Loader;
-
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 {
 	die();
@@ -16,6 +12,7 @@ return [
 		'disk.docked-uploader.internal.const.status',
 		'disk.docked-uploader.internal.const.transport',
 		'disk.docked-uploader.internal.feature.a11y-announcer',
+		'disk.docked-uploader.internal.feature.analytics',
 		'disk.docked-uploader.internal.feature.bizproc-gate',
 		'disk.docked-uploader.internal.feature.bizproc-params',
 		'disk.docked-uploader.internal.feature.file-handle-resume',
@@ -28,8 +25,4 @@ return [
 		'ui.notification',
 	],
 	'skip_core' => false,
-	'settings' => [
-		'unlimitedFileSize' => Loader::includeModule('disk')
-			&& Feature::isEnabled(DockedUploaderUnlimitedFileSizeFlag::class),
-	],
 ];

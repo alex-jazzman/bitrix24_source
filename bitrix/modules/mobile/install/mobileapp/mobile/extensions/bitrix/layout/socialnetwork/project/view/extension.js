@@ -9,6 +9,7 @@
 	const { QRCodeAuthComponent } = require('qrauth');
 	const { ContextMenu } = require('layout/ui/context-menu');
 	const { IconView, Icon } = require('ui-system/blocks/icon');
+	const { Button, ButtonDesign, ButtonSize } = require('ui-system/form/buttons/button');
 	const { ButtonsToolbar } = require('layout/ui/buttons-toolbar');
 	const { LoadingScreenComponent } = require('layout/ui/loading-screen');
 	const { getFeatureRestriction, tariffPlanRestrictionsReady } = require('tariff-plan-restriction');
@@ -23,8 +24,14 @@
 
 	const pathToImages = withCurrentDomain('/bitrix/mobileapp/mobile/extensions/bitrix/layout/socialnetwork/project/images/');
 
+	/**
+	 * @extends {LayoutComponent<ProjectViewProps, ProjectViewState>}
+	 */
 	class ProjectView extends LayoutComponent
 	{
+		/**
+		 * @returns {{ previewUrl: string } | null}
+		 */
 		getProjectImage()
 		{
 			if (!this.state.avatar)
@@ -37,6 +44,9 @@
 			};
 		}
 
+		/**
+		 * @returns {{ public: 'public', private: 'private', secret: 'secret' }}
+		 */
 		static get projectTypes()
 		{
 			return {
@@ -46,6 +56,9 @@
 			};
 		}
 
+		/**
+		 * @returns {{ owner: 'A', moderator: 'E', member: 'K', request: 'Z' }}
+		 */
 		static get roles()
 		{
 			return {
@@ -56,6 +69,9 @@
 			};
 		}
 
+		/**
+		 * @returns {{ group: 'G', user: 'U' }}
+		 */
 		static get initiatorTypes()
 		{
 			return {
@@ -64,10 +80,14 @@
 			};
 		}
 
+		/**
+		 * @param {ProjectViewProps} props
+		 */
 		constructor(props)
 		{
 			super(props);
 
+			/** @type {LayoutWidget|null} */
 			this.layoutWidget = null;
 			this.state = {
 				showLoading: (props.showLoading || false),
@@ -81,6 +101,10 @@
 			BX.addCustomEvent('ProjectEdit:close', (data) => this.onProjectEditClose(data));
 		}
 
+		/**
+		 * @param {{ id: ProjectId }} data
+		 * @returns {void}
+		 */
 		onProjectEditClose(data)
 		{
 			if (Number(data.id) === Number(this.state.id))
@@ -89,6 +113,9 @@
 			}
 		}
 
+		/**
+		 * @returns {void}
+		 */
 		componentDidMount()
 		{
 			if (!this.state.userUploadedFilesFolder)
@@ -109,6 +136,10 @@
 			this.updateProjectData({ updateModerators: true });
 		}
 
+		/**
+		 * @param {{ updateModerators?: boolean }} [params]
+		 * @returns {void}
+		 */
 		updateProjectData(params = {})
 		{
 			const promises = [
@@ -122,6 +153,9 @@
 			Promise.allSettled(promises).then(() => this.setState({ showLoading: false }));
 		}
 
+		/**
+		 * @returns {Promise<void>}
+		 */
 		updateProjectFields()
 		{
 			return new Promise((resolve) => {
@@ -197,6 +231,9 @@
 			});
 		}
 
+		/**
+		 * @returns {Promise<void>}
+		 */
 		updateProjectModerators()
 		{
 			return new Promise((resolve) => {
@@ -232,6 +269,10 @@
 			});
 		}
 
+		/**
+		 * @param {ProjectWorkgroupData} props
+		 * @returns {ProjectPrivacyType}
+		 */
 		getType(props)
 		{
 			const isOpened = (props.OPENED === 'Y');
@@ -250,6 +291,9 @@
 			return ProjectView.projectTypes.secret;
 		}
 
+		/**
+		 * @returns {ReturnType<typeof View>}
+		 */
 		render()
 		{
 			if (this.state.showLoading)
@@ -318,6 +362,9 @@
 			);
 		}
 
+		/**
+		 * @returns {ReturnType<typeof View>}
+		 */
 		renderFog()
 		{
 			return View(
@@ -335,6 +382,9 @@
 			);
 		}
 
+		/**
+		 * @returns {ReturnType<typeof View>}
+		 */
 		renderProjectInfo()
 		{
 			return View(
@@ -367,6 +417,9 @@
 			);
 		}
 
+		/**
+		 * @returns {ReturnType<typeof IconView>}
+		 */
 		renderMore()
 		{
 			return IconView({
@@ -381,6 +434,9 @@
 			});
 		}
 
+		/**
+		 * @returns {void}
+		 */
 		showMoreContextMenu = () => {
 			const actions = [
 				{
@@ -520,6 +576,9 @@
 			contextMenu.show(this.layoutWidget);
 		};
 
+		/**
+		 * @returns {ReturnType<typeof Image>}
+		 */
 		renderAvatar()
 		{
 			let uri = `${pathToImages}mobile-layout-project-default-avatar.png`;
@@ -542,6 +601,9 @@
 			});
 		}
 
+		/**
+		 * @returns {Promise<void>}
+		 */
 		async openProjectEdit()
 		{
 			let isProjectsV2Enabled = false;
@@ -605,6 +667,9 @@
 			}, this.layoutWidget);
 		}
 
+		/**
+		 * @returns {ReturnType<typeof Text>}
+		 */
 		renderTitle()
 		{
 			return Text({
@@ -620,6 +685,9 @@
 			});
 		}
 
+		/**
+		 * @returns {ReturnType<typeof Text>}
+		 */
 		renderDescription()
 		{
 			return Text({
@@ -635,6 +703,9 @@
 			});
 		}
 
+		/**
+		 * @returns {ReturnType<typeof View>}
+		 */
 		renderType()
 		{
 			return View(
@@ -663,6 +734,9 @@
 			);
 		}
 
+		/**
+		 * @returns {ReturnType<typeof View>}
+		 */
 		renderMembers()
 		{
 			return View(
@@ -710,6 +784,9 @@
 			);
 		}
 
+		/**
+		 * @returns {ReturnType<typeof View>}
+		 */
 		renderProjectFields()
 		{
 			return View(
@@ -745,6 +822,9 @@
 			);
 		}
 
+		/**
+		 * @returns {ReturnType<typeof ButtonsToolbar> | null}
+		 */
 		renderButtonsToolbar()
 		{
 			const buttons = [];
@@ -752,10 +832,14 @@
 			if (this.state.showJoinedButton)
 			{
 				buttons.push(
-					new SuccessButton({
+					Button({
+						testId: 'SUCCESSBUTTON',
+						design: ButtonDesign.PLAIN,
+						color: Color.accentMainSuccess,
+						size: ButtonSize.L,
+						stretched: true,
+						leftIcon: Icon.SOLID_CIRCLE_CHECK,
 						text: Loc.getMessage('MOBILE_LAYOUT_PROJECT_VIEW_JOIN_BUTTON_JOINED'),
-						icon: '<svg xmlns="http://www.w3.org/2000/svg" width="29" height="28" viewBox="0 0 29 28" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M24.0173 14.091C24.0173 19.297 19.7971 23.5172 14.5912 23.5172C9.38526 23.5172 5.16504 19.297 5.16504 14.091C5.16504 8.88514 9.38526 4.66492 14.5912 4.66492C19.7971 4.66492 24.0173 8.88514 24.0173 14.091ZM13.104 15.1206L10.9245 12.8632L9.21202 15.0428L13.104 18.9348L20.4631 11.5757L18.5528 9.59395L13.104 15.1206Z" fill="white"/></svg>',
-						style: {},
 						onClick: () => {},
 					}),
 				);
@@ -766,10 +850,13 @@
 			)
 			{
 				buttons.push(
-					new CancelButton({
+					Button({
+						testId: 'CANCELBUTTON',
+						design: ButtonDesign.PLAIN,
+						size: ButtonSize.L,
+						stretched: true,
+						leftIcon: Icon.SOLID_CIRCLE_CHECK,
 						text: Loc.getMessage('MOBILE_LAYOUT_PROJECT_VIEW_JOIN_BUTTON_REQUEST_SENT'),
-						icon: '<svg xmlns="http://www.w3.org/2000/svg" width="29" height="28" viewBox="0 0 29 28" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M24.0173 14.091C24.0173 19.297 19.7971 23.5172 14.5912 23.5172C9.38526 23.5172 5.16504 19.297 5.16504 14.091C5.16504 8.88514 9.38526 4.66492 14.5912 4.66492C19.7971 4.66492 24.0173 8.88514 24.0173 14.091ZM13.104 15.1206L10.9245 12.8632L9.21202 15.0428L13.104 18.9348L20.4631 11.5757L18.5528 9.59395L13.104 15.1206Z" fill="#525C69"/></svg>',
-						style: {},
 						onClick: () => {},
 					}),
 				);
@@ -777,10 +864,13 @@
 			else if (this.state.actions.JOIN)
 			{
 				buttons.push(
-					new PrimaryButton({
+					Button({
+						testId: 'PRIMARYBUTTON',
+						design: ButtonDesign.PLAN_ACCENT,
+						size: ButtonSize.L,
+						stretched: true,
+						leftIcon: Icon.SOLID_CIRCLE_CHECK,
 						text: Loc.getMessage('MOBILE_LAYOUT_PROJECT_VIEW_JOIN_BUTTON_JOIN'),
-						icon: '<svg xmlns="http://www.w3.org/2000/svg" width="29" height="28" viewBox="0 0 29 28" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M24.0173 14.091C24.0173 19.297 19.7971 23.5172 14.5912 23.5172C9.38526 23.5172 5.16504 19.297 5.16504 14.091C5.16504 8.88514 9.38526 4.66492 14.5912 4.66492C19.7971 4.66492 24.0173 8.88514 24.0173 14.091ZM13.104 15.1206L10.9245 12.8632L9.21202 15.0428L13.104 18.9348L20.4631 11.5757L18.5528 9.59395L13.104 15.1206Z" fill="white"/></svg>',
-						style: {},
 						onClick: () => {
 							if (this.state.isOpened)
 							{
@@ -810,6 +900,10 @@
 
 	class Action
 	{
+		/**
+		 * @param {ProjectId} projectId
+		 * @returns {Promise<RestRequestResult>}
+		 */
 		static join(projectId)
 		{
 			return new Promise((resolve, reject) => {
@@ -827,6 +921,10 @@
 			});
 		}
 
+		/**
+		 * @param {ProjectId} projectId
+		 * @returns {Promise<RestRequestResult>}
+		 */
 		static leave(projectId)
 		{
 			return new Promise((resolve, reject) => {
@@ -844,6 +942,10 @@
 			});
 		}
 
+		/**
+		 * @param {ProjectId} projectId
+		 * @returns {Promise<RestRequestResult>}
+		 */
 		static delete(projectId)
 		{
 			return new Promise((resolve, reject) => {
@@ -862,6 +964,14 @@
 
 	class ProjectViewManager
 	{
+		/**
+		 * @param {number|string} userId
+		 * @param {ProjectId} projectId
+		 * @param {PageManager|LayoutWidget} [parentWidget]
+		 * @param {boolean} [isCollab]
+		 * @param {string} [dialogId] chat of the collab; opened instead of the collab when given
+		 * @returns {Promise<void>}
+		 */
 		static async open(userId, projectId, parentWidget = PageManager, isCollab = false, dialogId = '')
 		{
 			await tariffPlanRestrictionsReady();
@@ -932,6 +1042,13 @@
 			}).catch(console.error);
 		}
 
+		/**
+		 * @param {number|string} userId
+		 * @param {ProjectId} projectId
+		 * @param {{ isOwner: boolean, canInvite: boolean }} params
+		 * @param {PageManager|LayoutWidget} parentWidget
+		 * @returns {void}
+		 */
 		static openProjectMemberList(userId, projectId, params, parentWidget)
 		{
 			parentWidget.openWidget('list', {

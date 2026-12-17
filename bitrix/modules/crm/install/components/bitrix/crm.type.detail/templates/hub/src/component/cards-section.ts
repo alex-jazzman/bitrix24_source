@@ -17,6 +17,7 @@ import { DAYS_OWNER_RECORD_ID, DAYS_RECORD_ID } from '../const/main-layout';
 import { resolveFeatureCardAction } from '../lib/resolve-feature-card-action/resolve-feature-card-action';
 import { resolveFeatureCardCopy } from '../lib/resolve-feature-card-copy/resolve-feature-card-copy';
 import { resolveFeatureCardDisabled } from '../lib/resolve-feature-card-disabled/resolve-feature-card-disabled';
+import { shouldInertCreationPreviewFeatureCard } from '../lib/creation-preview/creation-preview';
 
 type FeatureCardView = FeatureCardLayout & {
 	record: ScalarRecord;
@@ -28,8 +29,8 @@ type FeatureCardView = FeatureCardLayout & {
 
 // The single frame of every "grid of feature cards" section: the white card with the tile grid, the
 // grey block of secondary rows under it, and the fallback renderer for records the layout does not
-// place itself. What differs between sections is DATA (CardsSectionLayout), not code — which is what
-// makes the fourth section of the new tree a literal instead of a fourth copy of this file.
+// place itself. During creation preview only the person tile escapes inert; sibling and fallback
+// controls remain inert. What differs between sections is DATA, not code.
 export const CrmTypeHubCardsSection = defineComponent({
 	name: 'CrmTypeHubCardsSection',
 	components: {
@@ -55,6 +56,10 @@ export const CrmTypeHubCardsSection = defineComponent({
 			required: true,
 		},
 		readOnly: {
+			type: Boolean,
+			default: false,
+		},
+		allowPersonPreview: {
 			type: Boolean,
 			default: false,
 		},
@@ -113,16 +118,19 @@ export const CrmTypeHubCardsSection = defineComponent({
 
 			return (raw === null || raw === undefined) ? '' : String(raw);
 		},
-		// Records the layout claims without giving them a tile of their own: they belong to the card,
-		// right under the grid, and are drawn by the same renderer the fallback card uses. That is how a
-		// row that is not a switch (the form the catalog of processes opens) stays inside its section
-		// instead of falling into the grey card below it.
+		beforeCardsRecords(): SettingsRecord[]
+		{
+			return this.records.filter((record) => this.layout.beforeCardsRecordIds?.includes(record.id));
+		},
+		// Other records claimed by the layout render after the feature cards.
 		extraRecords(): SettingsRecord[]
 		{
 			const tileIds = new Set(this.layout.cards.map((card) => card.recordId));
 
 			return this.records.filter((record) => (
-				this.layout.layoutRecordIds.includes(record.id) && !tileIds.has(record.id)
+				this.layout.layoutRecordIds.includes(record.id)
+				&& !tileIds.has(record.id)
+				&& !this.layout.beforeCardsRecordIds?.includes(record.id)
 			));
 		},
 		// Records the layout does not draw itself: kept so raising SUPPLY_STEP cannot silently drop a
@@ -147,6 +155,10 @@ export const CrmTypeHubCardsSection = defineComponent({
 		featureDescription(card: FeatureCardView): string
 		{
 			return resolveFeatureCardCopy(card.description, card.record.description);
+		},
+		shouldInertFeatureCard(card: FeatureCardView): boolean
+		{
+			return shouldInertCreationPreviewFeatureCard(this.allowPersonPreview, card.record.id);
 		},
 		handleFeatureUpdate(card: FeatureCardView, value: boolean): void
 		{
@@ -189,7 +201,10 @@ export const CrmTypeHubCardsSection = defineComponent({
 		},
 	},
 	template: `
-		<div :class="layout.rootClass" :data-testid="'crm-type-hub-cards-' + layout.sectionId">
+		<div
+			:class="[layout.rootClass, { '--person-preview': allowPersonPreview }]"
+			:data-testid="'crm-type-hub-cards-' + layout.sectionId"
+		>
 			<CrmHubCard
 				class="crm-type-hub-cards__card"
 				:card-id="layout.cardId"
@@ -199,6 +214,17 @@ export const CrmTypeHubCardsSection = defineComponent({
 				<div v-if="layout.intro" class="crm-type-hub-cards-intro">
 					<TextSm class="crm-type-hub-card-intro">{{ loc(layout.intro.text) }}</TextSm>
 				</div>
+				<CrmHubControlRenderer
+					v-for="record in beforeCardsRecords"
+					:key="record.id"
+					:descriptor="record"
+					:snapshot="snapshot"
+					:read-only="readOnly"
+					:controls="controls"
+					:inert="allowPersonPreview ? '' : null"
+					@update="$emit('update', $event)"
+					@action="$emit('action', $event)"
+				/>
 				<div class="crm-type-hub-feature-rows">
 					<CrmHubFeatureCard
 						v-for="card in featureCards"
@@ -210,6 +236,7 @@ export const CrmTypeHubCardsSection = defineComponent({
 						:checked="card.checked"
 						:disabled="card.disabled || readOnly"
 						:reason="card.reason"
+						:inert="shouldInertFeatureCard(card) ? '' : null"
 						@update="handleFeatureUpdate(card, $event)"
 					>
 						<template v-if="card.isActionVisible" #action>
@@ -255,12 +282,17 @@ export const CrmTypeHubCardsSection = defineComponent({
 					:snapshot="snapshot"
 					:read-only="readOnly"
 					:controls="controls"
+					:inert="allowPersonPreview ? '' : null"
 					@update="$emit('update', $event)"
 					@action="$emit('action', $event)"
 				/>
 			</CrmHubCard>
 
-			<CrmHubCard v-if="restRecords.length" :card-id="layout.cardId + '-rest'">
+			<CrmHubCard
+				v-if="restRecords.length"
+				:card-id="layout.cardId + '-rest'"
+				:inert="allowPersonPreview ? '' : null"
+			>
 				<CrmHubControlRenderer
 					v-for="record in restRecords"
 					:key="record.id"

@@ -140,3 +140,30 @@
 .intranet-annual-summary-list__super {
 	color: var(--ui-color-accent-main-success);
 }
+
+.intranet-annual-summary-texts {
+	margin-top: var(--ui-space-stack-3xl);
+	padding: var(--ui-space-inset-xl) var(--ui-space-inset-md);
+	border-top: var(--ui-border-width-thick) solid var(--ui-color-divider-accent);
+}
+
+.intranet-annual-summary-texts h3,
+.intranet-annual-summary-texts h4,
+.intranet-annual-summary-texts h5 {
+	margin: var(--ui-space-stack-md) 0;
+}
+
+.intranet-annual-summary-texts__card {
+	margin-top: var(--ui-space-stack-xl);
+	overflow-wrap: anywhere;
+}
+
+.intranet-annual-summary-texts__card dt {
+	margin-top: var(--ui-space-stack-sm);
+	color: var(--ui-color-base-2);
+}
+
+.intranet-annual-summary-texts__value {
+	margin: var(--ui-space-stack-xs) 0 var(--ui-space-stack-md);
+	white-space: pre-wrap;
+}

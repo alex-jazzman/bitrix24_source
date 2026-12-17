@@ -68,11 +68,16 @@ import { ResizeDirection, ResizeManager } from './classes/resize-manager';
 import { SlashCommandManager, SlashCommandManagerEvents, getCurrentLineText, isSlashLineStillOpen } from './classes/slash-command-manager';
 import { AudioInput } from './components/audio-input/audio-input';
 import { AutoDeleteSelector } from './components/auto-delete-selector/auto-delete-selector';
+import { DictationSession } from './components/dictation/classes/dictation-session';
+import { DictationError, DictationState, type DictationFailure } from './components/dictation/const/dictation';
+import { DictationButton } from './components/dictation/dictation-button';
+import { DictationLine } from './components/dictation/dictation-line';
 import { EmoteSelector } from './components/emote-selector/emote-selector';
 import { FormatToolbar } from './components/format-toolbar/format-toolbar';
 import { createMentionGridIds } from './components/mention/helpers/helpers';
 import { MentionPopup } from './components/mention/mention-popup';
 import { TextareaPanel } from './components/panel/panel';
+import { QuickActionsBar } from './components/quick-actions-bar/quick-actions-bar';
 import { ScheduledMessageFlow } from './components/scheduled-messages/scheduled-message-flow';
 import { ScheduledMessagesIcon } from './components/scheduled-messages/scheduled-messages-icon';
 import { ScheduledSendButton } from './components/scheduled-messages/scheduled-send-button';
@@ -86,6 +91,8 @@ import './css/textarea.css';
 
 export { canAddToChat } from './components/mention/helpers/can-add-to-chat';
 export { MentionAddUserService } from './components/mention/classes/add-user-service';
+export { QuickActionsManager } from './components/quick-actions-bar/classes/quick-actions-manager';
+export type { CustomQuickAction } from './components/quick-actions-bar/types/quick-action';
 // re-exported for the recording panel: it is loaded apart from the field and draws this very button
 export { VoiceRecorderButton };
 
@@ -130,6 +137,23 @@ const VOICE_RECORD_NAME = 'voice-message';
 // as m4a, or the chat would show a video
 const VOICE_RECORD_EXTENSION_BY_SUBTYPE = { mp4: 'm4a' };
 const VOICE_RECORD_DEFAULT_EXTENSION = 'm4a';
+/*
+ * The end of a dictation is several changes of the same size, and landing together they read as a jump
+ * of the whole composer. They are given an order instead, and every one of them has the screen to
+ * itself: the line of the state leaves first, the field and the attach come back behind it, and the
+ * text lands last - into a field that is already there to take it.
+ */
+const DICTATION_RESULT_DELAY_MS = 300;
+const DICTATION_UNLOCK_DELAY_MS = 300;
+/*
+ * How long the swap of the field and the line keeps its own transitions on the row of the field: the
+ * longest of them is the fade of the field coming back, 280 of waiting and 180 of its own
+ * (dictation.css), and the text lands in the middle of that. Outside this window the row carries no
+ * transitions at all - they would otherwise animate the height the autosize and the drag handle set,
+ * in every chat of the messenger and not only where a dictation can be started.
+ */
+const DICTATION_SWAP_MS = 460;
+const MILLISECONDS_IN_SECOND = 1000;
 
 // @vue/component
 export const ChatTextarea = {
@@ -144,7 +168,10 @@ export const ChatTextarea = {
 		MentionPopup,
 		SlashCommandPopup,
 		TextareaPanel,
+		QuickActionsBar,
 		AudioInput,
+		DictationButton,
+		DictationLine,
 		AutoDeleteSelector,
 		IconButton,
 		FormatToolbar,
@@ -172,7 +199,13 @@ export const ChatTextarea = {
 			type: [Boolean, Object],
 			default: true,
 		},
-		withUploadMenu: {
+		withFileUpload: {
+			type: Boolean,
+			default: true,
+		},
+		// the bar stands inside the field and cannot see the chat around it, so the surface answers
+		// for it: allowed everywhere until a surface that the actions do not suit says otherwise
+		withQuickActions: {
 			type: Boolean,
 			default: true,
 		},
@@ -195,6 +228,13 @@ export const ChatTextarea = {
 		withCopilot: {
 			type: Boolean,
 			default: true,
+		},
+		// the dictation of the agent chat: the microphone records a fragment, the server recognises it
+		// and the text lands in the draft. Off everywhere else, where the microphone is the recognition
+		// of the browser itself
+		withDictation: {
+			type: Boolean,
+			default: false,
 		},
 		// default off: untouched surfaces keep their existing input behavior; enabling surfaces opt in
 		withKeyboardNavigation: {
@@ -226,7 +266,7 @@ export const ChatTextarea = {
 		},
 	},
 	emits: ['mounted', 'textChange'],
-	// The ids of the mention grid belong to this composer, not to the module: the field points at them
+	// The ids of the mention grid belong to this textarea, not to the module: the field points at them
 	// with aria-controls and aria-activedescendant, the grid renders them, and the manager resolves the
 	// action cell of the active row by them. Built here, where the field lives, and handed to the grid
 	// subtree - `provide` runs before `created`, so the set exists before any child asks for it.
@@ -234,7 +274,12 @@ export const ChatTextarea = {
 	{
 		this.mentionGridIds = createMentionGridIds();
 
-		return { mentionGridIds: this.mentionGridIds };
+		return {
+			mentionGridIds: this.mentionGridIds,
+			insertText: (text: string): void => {
+				this.applyInsertText({ text, dialogId: this.dialogId });
+			},
+		};
 	},
 	data(): JsonObject
 	{
@@ -280,6 +325,17 @@ export const ChatTextarea = {
 			shownVoiceRecord: null,
 			isAudioInputActive: false,
 
+			// the session is the transport of the dictation and keeps its state in private fields: a
+			// reactive proxy over it would put them out of its own reach
+			dictationSession: null,
+			dictationState: DictationState.idle,
+			dictationDurationMs: 0,
+			// the row of the request stays folded a little longer than the dictation itself lasts:
+			// everything that leaves the screen at the end of one leaves one thing at a time
+			isDictationChromeLocked: false,
+			// whether the row of the field is in the middle of the swap and carries its transitions
+			isDictationSwapRunning: false,
+
 			dialogReady: !this.deferredDialogPromise,
 
 		};
@@ -308,6 +364,13 @@ export const ChatTextarea = {
 		isMarkdownInputAvailable(): boolean
 		{
 			return FeatureManager.isFeatureAvailable(Feature.isMarkdownAvailable);
+		},
+		showQuickActionsBar(): boolean
+		{
+			const isQuickActionsAvailable = FeatureManager.isFeatureAvailable(Feature.isQuickActionsAvailable);
+			const isQuickActionsBarAvailable = FeatureManager.isFeatureAvailable(Feature.isQuickActionsBarAvailable);
+
+			return this.withQuickActions && isQuickActionsAvailable && isQuickActionsBarAvailable;
 		},
 		dialog(): ImModelChat
 		{
@@ -416,7 +479,96 @@ export const ChatTextarea = {
 				return true;
 			}
 
+			// the request would go without the very words that are being dictated into it
+			if (this.isDictationActive)
+			{
+				return true;
+			}
+
 			return this.text.trim() === '' && !this.editMode && !this.forwardMode;
+		},
+		isDictationActive(): boolean
+		{
+			return this.dictationState !== DictationState.idle;
+		},
+		// the wait for the microphone is the recording as far as the composer is concerned: the line
+		// already stands in the place of the field, and the press that ends it is the same one
+		isDictationRecording(): boolean
+		{
+			return this.isDictationActive && this.dictationState !== DictationState.transcribing;
+		},
+		isDictationAvailable(): boolean
+		{
+			return this.withDictation && this.dialogReady && !this.disabled;
+		},
+		// the record of a dictation is made by the recorder of a voice message, so a browser that cannot
+		// record the target format has no dictation either. There it gets no button at all instead of
+		// one that answers a press by a refusal - the way the microphone of a voice message behaves,
+		// and the way AC-025 spells the same rule for the mobile app. Until the browser has answered
+		// there is no button either: it would blink and take a press into nothing on the way
+		showDictationButton(): boolean
+		{
+			return this.withDictation && this.canRecordVoice;
+		},
+		canRecordVoice(): boolean
+		{
+			return this.voiceCapability !== null && this.voiceCapability !== Capability.unavailable;
+		},
+		// the browser recognition and the dictation of the agent chat are one button in two places, and
+		// never both at once: where the server recognises the speech, the browser is not asked (AC-012).
+		// The exact complement is what keeps the composer from losing both at once
+		showAudioInput(): boolean
+		{
+			return !this.showDictationButton;
+		},
+		// the field is out of reach from the first second of the recording until the text comes back:
+		// what it would take from the keyboard meanwhile is about to be overwritten anyway (AC-004)
+		isInputDisabled(): boolean
+		{
+			return this.isEditingAttachments || this.isDictationActive;
+		},
+		isUploadMenuDisabled(): boolean
+		{
+			return !this.dialogReady || this.isDictationActive;
+		},
+		// One circle carries both stops, and the dictation takes it over while it runs: the generation
+		// of the agent goes on behind it and gets its own stop back the moment the recording is over
+		// (AC-008). The look is the one the stop of a generation already wears - a square in a circle.
+		isSendButtonStopState(): boolean
+		{
+			return this.isStopGenerationState || this.isDictationActive;
+		},
+		// the recognition holds the circle only while there is nothing else to stop: a generation still
+		// running takes it back the moment the recording is over (AC-008), and a dimmed button takes no
+		// press at all - the stop of the generation would be there and do nothing
+		isDictationHoldingButton(): boolean
+		{
+			return this.isDictationActive && !this.isStopGenerationState;
+		},
+		// the wait for the text is the button's own, not the field's: it keeps its fill and its glyph
+		// and only steps back, so nothing in the circle jumps while the text travels
+		isSendButtonDimmed(): boolean
+		{
+			return this.dictationState === DictationState.transcribing && this.isDictationHoldingButton;
+		},
+		// an empty hint leaves the button with the name it has of its own - the stop of a generation
+		sendButtonStopHint(): string
+		{
+			if (this.isDictationRecording)
+			{
+				return this.loc('IM_TEXTAREA_DICTATION_STOP');
+			}
+
+			return this.isDictationHoldingButton ? this.loc('IM_TEXTAREA_DICTATION_TRANSCRIBING') : '';
+		},
+		// the ceiling of a record is the portal's alone, and a portal that names none gets no warning
+		// about it either
+		dictationMaxDurationMs(): number
+		{
+			const { voiceMessage = {} } = Core.getApplicationData();
+			const maxDurationSeconds = Text.toNumber(voiceMessage.maxDurationSeconds);
+
+			return maxDurationSeconds > 0 ? maxDurationSeconds * MILLISECONDS_IN_SECOND : 0;
 		},
 		isAudioInputDisabled(): boolean
 		{
@@ -463,7 +615,10 @@ export const ChatTextarea = {
 		},
 		showVoiceRecorderButton(): boolean
 		{
-			if (this.voiceCapability === null || this.voiceCapability === Capability.unavailable)
+			if (
+				!FeatureManager.isFeatureAvailable(Feature.isVoiceMessageRecordingAvailable)
+				|| !this.canRecordVoice
+			)
 			{
 				return false;
 			}
@@ -631,6 +786,22 @@ export const ChatTextarea = {
 	},
 	watch:
 	{
+		withDictation(enabled: boolean)
+		{
+			if (enabled)
+			{
+				return;
+			}
+
+			clearTimeout(this.dictationResultTimeout);
+			if (this.dictationState === DictationState.idle)
+			{
+				return;
+			}
+
+			this.dictationSession?.abandon();
+			this.dictationDurationMs = 0;
+		},
 		dialogId()
 		{
 			// a record shown in the chat the field is leaving goes back into the queue of that chat:
@@ -640,6 +811,34 @@ export const ChatTextarea = {
 			// the user has already left. The panel frees the microphone stream as it goes.
 			this.isVoiceRecording = false;
 			void this.showReturnedVoiceRecord();
+		},
+		// The field goes out of reach the moment a recording starts, and a disabled field drops the focus
+		// onto the document: a keyboard would start its next Tab from the top of the page. The stop is
+		// the one control that stays live through the recording, so the focus goes there.
+		dictationState(state: string, previous: string)
+		{
+			clearTimeout(this.dictationUnlockTimeout);
+			clearTimeout(this.dictationSwapTimeout);
+
+			if (state === DictationState.idle)
+			{
+				this.dictationUnlockTimeout = setTimeout(() => {
+					this.isDictationChromeLocked = false;
+				}, DICTATION_UNLOCK_DELAY_MS);
+				this.dictationSwapTimeout = setTimeout(() => {
+					this.isDictationSwapRunning = false;
+				}, DICTATION_SWAP_MS);
+			}
+			else
+			{
+				this.isDictationChromeLocked = true;
+				this.isDictationSwapRunning = true;
+			}
+
+			if (previous === DictationState.idle && state !== DictationState.idle)
+			{
+				void this.$nextTick(() => this.focusDictationControl());
+			}
 		},
 		// the panel closes the same way whatever ended the recording, so the flag gives both edges
 		isVoiceRecording(isRecording: boolean)
@@ -675,10 +874,18 @@ export const ChatTextarea = {
 
 			if (this.withDraft)
 			{
-				this.getDraftManager().setDraftText(this.draftKey, newValue);
+				if (this.editMode)
+				{
+					this.saveEditSession();
+				}
+				else
+				{
+					this.getDraftManager().setDraftText(this.draftKey, newValue);
+				}
 			}
 
-			if (Type.isStringFilled(newValue))
+			// a draft brought back after an edit is not typing: the chat must not be told the user writes
+			if (Type.isStringFilled(newValue) && !this.isRestoringDraftAfterEdit)
 			{
 				this.getInputActionService().startAction(InputAction.writing);
 			}
@@ -754,6 +961,16 @@ export const ChatTextarea = {
 	beforeUnmount()
 	{
 		this.isUnmounted = true;
+		// frees the microphone whatever state the dictation is left in: leaving the chat ends it
+		clearTimeout(this.dictationResultTimeout);
+		clearTimeout(this.dictationUnlockTimeout);
+		clearTimeout(this.dictationSwapTimeout);
+		this.dictationSession?.destroy();
+		if (this.editMode && this.withDraft)
+		{
+			this.saveEditSession();
+		}
+
 		this.destroyUnsentVoiceRecords();
 		this.resizeManager.destroy();
 		this.mentionDetector?.destroy();
@@ -868,7 +1085,17 @@ export const ChatTextarea = {
 
 			if (eventResult.includes(BeforeSendMessageAction.cancel))
 			{
-				if (this.text === sentText)
+				if (this.text !== sentText)
+				{
+					return;
+				}
+
+				// the field holds the text of an edit, not the draft: leaving the edit gives the draft back
+				if (this.editMode)
+				{
+					this.closePanel();
+				}
+				else
 				{
 					this.resetTextarea();
 				}
@@ -901,7 +1128,8 @@ export const ChatTextarea = {
 				{
 					this.handlePanelAction(text);
 					this.closePanel();
-					this.resetTextarea();
+					this.getInputActionService().stopAction(InputAction.writing);
+					this.focus();
 					this.completeOptimisticSend();
 				}
 				else
@@ -994,6 +1222,7 @@ export const ChatTextarea = {
 			if (!isVideoNote)
 			{
 				Logger.error('ChatTextarea: editing the message failed', outcome.reason);
+				Notifier.message.onEditError(outcome.reason);
 
 				return;
 			}
@@ -1045,6 +1274,13 @@ export const ChatTextarea = {
 				return;
 			}
 
+			// the caption of an edit never replaces a draft the user typed: it only fills an empty one
+			const { text: draftText = '' } = this.getDraftManager().peekDraft(draftKey);
+			if (draftText.trim() !== '')
+			{
+				return;
+			}
+
 			// mentions live in the draft as a replacement map: prepareEdit leaves plain names in the
 			// text, and only that map turns them back into bbcode when the draft is sent
 			const mentions = this.mentionReplacementMap.extract(newText);
@@ -1087,15 +1323,18 @@ export const ChatTextarea = {
 		},
 		closePanel()
 		{
-			if (this.editMode)
-			{
-				this.clear();
-			}
-
 			// the window of the attachments is the edit shown in the panel: the batch cannot outlive it
 			if (this.isEditingAttachments)
 			{
 				this.discardPreviewSession();
+			}
+
+			// the edit never reached the draft, so the draft is not overwritten with an empty panel either
+			if (this.editMode)
+			{
+				this.restoreDraftAfterEdit();
+
+				return;
 			}
 
 			this.panelType = PanelType.none;
@@ -1122,23 +1361,74 @@ export const ChatTextarea = {
 			// not hold: the caption of an edit that failed to save
 			const messageToEdit = rawText === null ? message : { ...message, text: rawText };
 
+			// the session goes first: from here on nothing the field shows reaches the draft of the chat
+			if (this.withDraft)
+			{
+				this.getDraftManager().startEditSession(this.draftKey);
+			}
+
 			this.panelType = PanelType.edit;
-			this.panelContext.messageId = messageId;
+			// a new object: the draft may still hold the context of a reply panel this one replaces
+			this.panelContext = { messageId };
 
 			const mentions = this.mentionReplacementMap.extract(messageToEdit.text);
 			this.mentionReplacementMap.set(mentions);
 
-			this.text = Parser.prepareEdit(messageToEdit);
+			// setEditorText came with dictation: an update without dictation has no such method
+			if (Type.isFunction(ChatTextarea.methods.setEditorText))
+			{
+				ChatTextarea.methods.setEditorText.call(this, Parser.prepareEdit(messageToEdit));
+			}
+			else
+			{
+				this.text = Parser.prepareEdit(messageToEdit);
+			}
+			ChatTextarea.methods.saveEditSession.call(this);
 			this.focus();
-
-			this.getDraftManager().setDraftText(this.draftKey, this.text);
-			this.getDraftManager().setDraftPanel(this.draftKey, this.panelType, this.panelContext);
-			this.getDraftManager().setDraftMentions(this.draftKey, mentions);
 
 			if (this.panelEditedMessageId && this.messageHasFiles(messageId))
 			{
 				void this.openEditAttachmentsPreview();
 			}
+		},
+		// every way out of an edit ends here: the field gets back what the user had typed before it
+		restoreDraftAfterEdit(): void
+		{
+			this.panelType = PanelType.none;
+			this.panelContext = {
+				messageId: 0,
+			};
+
+			if (!this.withDraft)
+			{
+				this.clear();
+
+				return;
+			}
+
+			const draft = this.getDraftManager().finishEditSession(this.draftKey);
+
+			this.isRestoringDraftAfterEdit = true;
+			this.text = draft.text ?? '';
+			this.mentionReplacementMap?.clear();
+			this.mentionReplacementMap?.set(draft.mentions ?? {});
+
+			if (this.canRestoreDraftPanel(draft))
+			{
+				this.panelType = draft.panelType;
+				this.panelContext = draft.panelContext;
+			}
+
+			this.$nextTick(() => {
+				this.isRestoringDraftAfterEdit = false;
+				this.moveCaretToEnd();
+			});
+		},
+		canRestoreDraftPanel({ panelType, panelContext }: { panelType?: string, panelContext?: Object }): boolean
+		{
+			const isMessageActionPanel = MESSAGE_ACTION_PANELS.has(panelType) && panelType !== PanelType.edit;
+
+			return isMessageActionPanel && Type.isPlainObject(panelContext) && this.verifyPanelContext(panelContext);
 		},
 		// the batch starts out empty: the window fills it with the files the message already carries
 		async openEditAttachmentsPreview(): Promise<void>
@@ -1175,7 +1465,7 @@ export const ChatTextarea = {
 		{
 			if (this.editMode)
 			{
-				this.clear();
+				this.restoreDraftAfterEdit();
 			}
 			this.panelType = PanelType.reply;
 			this.panelContext.messageId = messageId;
@@ -1185,6 +1475,10 @@ export const ChatTextarea = {
 		},
 		openForwardPanel(messagesIds: number[])
 		{
+			if (this.editMode)
+			{
+				this.restoreDraftAfterEdit();
+			}
 			this.panelType = PanelType.forward;
 			this.panelContext.messageId = 0;
 			this.panelContext.messagesIds = messagesIds;
@@ -1196,6 +1490,11 @@ export const ChatTextarea = {
 		toggleMarketPanel()
 		{
 			const shouldOpenMarket = !this.marketMode;
+			if (shouldOpenMarket && this.editMode)
+			{
+				this.restoreDraftAfterEdit();
+			}
+
 			if (shouldOpenMarket)
 			{
 				this.panelContext.messageId = 0;
@@ -1298,6 +1597,68 @@ export const ChatTextarea = {
 
 			return this.checkMessageExists(panelContext.messageId);
 		},
+		saveEditSession(): void
+		{
+			if (!this.withDraft || !this.editMode)
+			{
+				return;
+			}
+
+			this.getDraftManager().setEditSession(this.draftKey, {
+				messageId: this.panelContext.messageId,
+				text: this.text,
+				mentions: this.mentionReplacementMap?.getAll() ?? {},
+			});
+		},
+		restoreEditSession(): boolean
+		{
+			const draftManager = this.getDraftManager();
+			const session = draftManager.getEditSession(this.draftKey);
+			if (!session)
+			{
+				return false;
+			}
+			if (!this.withEdit || this.text !== '' || this.panelType !== PanelType.none)
+			{
+				draftManager.finishEditSession(this.draftKey);
+
+				return false;
+			}
+
+			const message = this.$store.getters['messages/getById'](session.messageId);
+			const chat = this.$store.getters['chats/get'](this.dialogId);
+			if (
+				!message
+				|| !chat
+				|| message.chatId !== chat.chatId
+				|| message.isDeleted
+				|| !MessageManager.isEditable(session.messageId)
+			)
+			{
+				draftManager.finishEditSession(this.draftKey);
+
+				return false;
+			}
+
+			draftManager.startEditSession(this.draftKey);
+			this.panelType = PanelType.edit;
+			this.panelContext = { messageId: session.messageId };
+			if (!this.mentionReplacementMap)
+			{
+				this.mentionReplacementMap = markRaw(new MentionReplacementMap());
+			}
+			this.mentionReplacementMap.set(session.mentions);
+			if (Type.isFunction(ChatTextarea.methods.setEditorText))
+			{
+				ChatTextarea.methods.setEditorText.call(this, session.text);
+			}
+			else
+			{
+				this.text = session.text;
+			}
+
+			return true;
+		},
 		async restorePanel()
 		{
 			const {
@@ -1324,9 +1685,21 @@ export const ChatTextarea = {
 		},
 		async restorePanels(): Promise<void>
 		{
+			const hasEditSession = this.withDraft
+				&& Boolean(this.getDraftManager().getEditSession(this.draftKey));
+			if (this.withDraft && this.restoreEditSession())
+			{
+				return;
+			}
+
 			// the object form of withDraft owns both restores in restoreOwnDraft()
 			if (Type.isPlainObject(this.withDraft))
 			{
+				if (hasEditSession && this.text === '')
+				{
+					await this.restorePanel();
+				}
+
 				return;
 			}
 
@@ -1449,7 +1822,10 @@ export const ChatTextarea = {
 			if (sendMessageCombination && !newLineCombination)
 			{
 				event.preventDefault();
-				void this.sendMessage();
+				if (!event.repeat)
+				{
+					void this.sendMessage();
+				}
 
 				return;
 			}
@@ -1517,7 +1893,7 @@ export const ChatTextarea = {
 		{
 			return event.isComposing || event.key === 'Dead' || event.key === 'Process' || event.keyCode === 229;
 		},
-		// Esc leaves typing by moving focus from the field to the input area, which is the composer's own Tab
+		// Esc leaves typing by moving focus from the field to the input area, which is the textarea's own Tab
 		// stop. The field is out of the Tab order (tabindex="-1"), so nothing ever has to carry focus out of
 		// it with Tab - which is what lets Tab keep inserting a tab character while typing. Entering the
 		// field is always explicit: Enter, Space, a printable key or a click.
@@ -1610,14 +1986,23 @@ export const ChatTextarea = {
 		async onSendMessage(event: BaseEvent<{ text: string, dialogId: string }>)
 		{
 			const { text, dialogId } = event.getData();
-			if (this.dialogId !== dialogId)
+			if (this.dialogId !== dialogId || this.copilotManager.isStopGenerationAvailable(dialogId))
 			{
 				return;
 			}
 
 			await this.getDialogReadyPromise();
 
-			this.getSendingService().sendMessage({ text, dialogId: this.dialogId });
+			if (
+				this.isUnmounted
+				|| this.dialogId !== dialogId
+				|| this.copilotManager.isStopGenerationAvailable(dialogId)
+			)
+			{
+				return;
+			}
+
+			this.getSendingService().sendMessage({ text, dialogId });
 		},
 		onResizeStart(event)
 		{
@@ -1625,7 +2010,12 @@ export const ChatTextarea = {
 		},
 		async onFileSelect({ event, sendAsFile }: Event)
 		{
-			await this.addFilesToPreviewSession(Object.values(event.target.files), sendAsFile);
+			const input = event.target;
+			const files: File[] = Object.values(input.files);
+			// without the reset picking the same file again fires no change event
+			input.value = '';
+
+			await this.addFilesToPreviewSession(files, sendAsFile);
 		},
 		async onDiskFileSelect({ files })
 		{
@@ -1713,6 +2103,8 @@ export const ChatTextarea = {
 			{
 				this.closeMentionPopup();
 			}
+			// the window covers the field: a panel of the field left open would hang over the window
+			this.$refs.emoteSelector?.closePopup();
 			// the toolbar shares its popup id with the caption one, so it has to go the same way
 			this.getToolbarManager().hide();
 
@@ -1877,7 +2269,10 @@ export const ChatTextarea = {
 			{
 				return;
 			}
-			const data = event.getData();
+			this.applyInsertText(event.getData());
+		},
+		applyInsertText(data: InsertTextEvent)
+		{
 			const text = data.text.replaceAll(/\[user=(\d+)](.+?)\[\/user]/gi, (bbCode, userId, mentionText) => {
 				const token = this.mentionReplacementMap.addBounded(mentionText, bbCode, userId);
 				this.getDraftManager().setDraftMentions(this.draftKey, this.mentionReplacementMap.getAll());
@@ -1937,7 +2332,7 @@ export const ChatTextarea = {
 		{
 			this.text = Textarea.handlePasteUrl(this.$refs.textarea, event, this.isMarkdownInputAvailable);
 
-			if (!this.withUploadMenu || !this.dialogReady)
+			if (!this.withFileUpload || !this.dialogReady)
 			{
 				return;
 			}
@@ -2020,10 +2415,15 @@ export const ChatTextarea = {
 
 			this.sendingService = SendingService.getInstance();
 		},
-		// the browser is probed once per page, and only where the feature is switched on at all
+		// the browser is probed once per page, and only where one of the two records is switched on at
+		// all: what a browser can record belongs to the browser and not to a feature, so a portal with
+		// the voice messages off and the dictation on has to ask it just the same
 		async resolveVoiceCapability(): Promise<void>
 		{
-			if (!FeatureManager.isFeatureAvailable(Feature.isVoiceMessageRecordingAvailable))
+			const isRecordAsked = FeatureManager.isFeatureAvailable(Feature.isVoiceMessageRecordingAvailable)
+				|| FeatureManager.isFeatureAvailable(Feature.isCopilotDictationAvailable);
+
+			if (!isRecordAsked)
 			{
 				return;
 			}
@@ -2326,7 +2726,7 @@ export const ChatTextarea = {
 			// re-read storage first so a draft sent in another tab does not resurface
 			await this.getDraftManager().reloadDraftFromStorage(this.draftKey);
 
-			if (this.text === '')
+			if (this.text === '' && !this.getDraftManager().getEditSession(this.draftKey))
 			{
 				await this.restorePanel();
 			}
@@ -2335,9 +2735,10 @@ export const ChatTextarea = {
 		},
 		async initMentionReplacementMap()
 		{
-			const {
-				mentions = {},
-			} = await this.getDraftManager().getDraft(this.draftKey);
+			const draft = await this.getDraftManager().getDraft(this.draftKey);
+			const mentions = this.editMode
+				? this.getDraftManager().getEditSession(this.draftKey)?.mentions ?? {}
+				: draft.mentions ?? {};
 
 			// markRaw keeps the private fields of the map reachable: a reactive proxy would break them
 			this.mentionReplacementMap = markRaw(new MentionReplacementMap());
@@ -2619,7 +3020,7 @@ export const ChatTextarea = {
 			this.previewSessionMessageId = null;
 
 			this.closePanel();
-			this.resetTextarea();
+			this.getInputActionService().stopAction(InputAction.writing);
 
 			uploadingService.destroyPreviewSession(sessionId);
 		},
@@ -2649,11 +3050,22 @@ export const ChatTextarea = {
 
 				// the caption is handed over to the sending pipeline right away, so the whole state goes
 				// down before the upload await: afterwards the field may hold the next typed message
-				this.closePanel();
-				this.resetTextarea();
+				if (this.editMode)
+				{
+					// the caption was the text of the edit, not the draft: leaving the edit gives the draft back
+					this.closePanel();
+					this.getInputActionService().stopAction(InputAction.writing);
+				}
+				else
+				{
+					this.closePanel();
+					this.resetTextarea();
+				}
 
 				// the upload is asynchronous, so its chat is taken before the prop moves on
 				const { dialogId } = this;
+				// and so is the page the message is sent from: the user may leave it while the files load
+				const copilot = SendingService.getCopilotParams(dialogId);
 
 				const diskFiles = files.filter((file: UploaderFile) => file.getOrigin() === FileOrigin.SERVER);
 				const localFiles = files.filter((file: UploaderFile) => file.getOrigin() !== FileOrigin.SERVER);
@@ -2682,6 +3094,7 @@ export const ChatTextarea = {
 						replyId,
 						sendAsFile,
 						uploadingId: multiUploadingResult?.uploadingId,
+						copilot,
 					});
 					sentSomething = true;
 				}
@@ -2693,6 +3106,7 @@ export const ChatTextarea = {
 							uploaderId,
 							text: index === 0 && diskFiles.length === 0 ? textWithMentions : '',
 							replyId,
+							copilot,
 						});
 					});
 
@@ -2762,7 +3176,8 @@ export const ChatTextarea = {
 		},
 		canRestorePanel(panel: { type: string, context: PanelContextWithMultipleIds }): boolean
 		{
-			if (panel.type === PanelType.none)
+			// the edit was left before the upload, so its caption comes back as plain text of the draft
+			if (panel.type === PanelType.none || panel.type === PanelType.edit)
 			{
 				return false;
 			}
@@ -2954,6 +3369,144 @@ export const ChatTextarea = {
 		{
 			return this.$Bitrix.Loc.getMessage(phraseCode);
 		},
+		getDictationSession(): DictationSession
+		{
+			if (!this.dictationSession)
+			{
+				this.dictationSession = markRaw(new DictationSession());
+				this.dictationSession.subscribe(DictationSession.events.onStateChange, (event: BaseEvent) => {
+					this.dictationState = event.getData().state;
+				});
+				this.dictationSession.subscribe(DictationSession.events.onTick, (event: BaseEvent) => {
+					this.dictationDurationMs = event.getData().durationMs;
+				});
+				// the level of the microphone is not taken here: it is read twenty nine times a second,
+				// and the whole of the input panel would be re-drawn with every one of them. The line
+				// of the dictation takes it off the session itself and re-draws alone
+				this.dictationSession.subscribe(DictationSession.events.onResult, (event: BaseEvent) => {
+					this.onDictationResult(event.getData().text);
+				});
+				this.dictationSession.subscribe(DictationSession.events.onError, (event: BaseEvent) => {
+					this.onDictationError(event.getData());
+				});
+			}
+
+			return this.dictationSession;
+		},
+		onDictationPress(): void
+		{
+			if (this.dictationState !== DictationState.idle)
+			{
+				return;
+			}
+
+			this.dictationDurationMs = 0;
+			// the promise goes with the chat and not instead of it: where a draft chat is still opening,
+			// the record is sent to the identifier it brings back
+			void this.getDictationSession().start(this.dialogId, this.deferredDialogPromise);
+		},
+		onDictationStop(): void
+		{
+			// the wait for the microphone has nothing recorded to hand over: the press ends the whole
+			// dictation there, and the field takes the focus back the way it does after a cancel
+			const endsWithoutRecord = this.dictationState === DictationState.starting;
+
+			this.getDictationSession().stop();
+
+			if (endsWithoutRecord)
+			{
+				void this.$nextTick(() => this.focus());
+			}
+		},
+		onDictationCancel(): void
+		{
+			this.getDictationSession().cancel();
+			this.dictationDurationMs = 0;
+			void this.$nextTick(() => this.focus());
+		},
+		// The one circle of the composer carries two stops, and the recording is the one that answers
+		// first: the generation behind it keeps running and takes the button back the moment the
+		// recording is over, while the text is still being recognised (AC-008). The recognition itself
+		// takes no presses - there is no way out of the wait but its own bound (AC-026), and a press
+		// that did nothing but look pressed would promise one.
+		onSendButtonStop(): void
+		{
+			if (this.isDictationRecording)
+			{
+				this.onDictationStop();
+
+				return;
+			}
+
+			if (this.isDictationHoldingButton)
+			{
+				return;
+			}
+
+			this.stopGeneration();
+		},
+		// the stop of the recording is where the focus of the composer goes while the field is locked
+		focusDictationControl(): void
+		{
+			const control = this.$el?.querySelector?.('[data-testid="copilot-generation-stop-btn"]');
+			if (!control || control.disabled)
+			{
+				return;
+			}
+
+			// only a focus that belonged to the composer is moved: one taken elsewhere meanwhile - the
+			// feed, the header, another window - is left where the user put it
+			const active = document.activeElement;
+			if (active === null || active === document.body || this.$el.contains(active))
+			{
+				control.focus();
+			}
+		},
+		// The fragment joins the draft instead of taking its place, so a second dictation adds to the
+		// first one and to whatever was typed by hand: one space in front of it if there is anything to
+		// separate, and always at the end (AC-002, AC-014). It is appended by the very methods the
+		// browser dictation of the other chats appends by - one behaviour, one place it is written.
+		onDictationResult(transcript: string): void
+		{
+			this.dictationDurationMs = 0;
+			clearTimeout(this.dictationResultTimeout);
+			// the pause is the leave of the line and nothing more: the state has already gone back to
+			// idle and the field takes the text once the place is free
+			this.dictationResultTimeout = setTimeout(() => {
+				this.onAudioInputStart();
+				this.onAudioInputResult(transcript);
+				void this.$nextTick(() => this.focus());
+			}, DICTATION_RESULT_DELAY_MS);
+		},
+		// The field is unlocked by the state the session has already returned to. A permission refusal
+		// needs the browser or system settings; service failures keep their own notification.
+		onDictationError(failure: DictationFailure): void
+		{
+			this.dictationDurationMs = 0;
+
+			const { code, serverCode, customData, recordingCode } = failure;
+			const isAccessDenied = [
+				'accessDeniedInSession',
+				'accessDeniedPermanently',
+				'accessDeniedBySystem',
+			].includes(recordingCode);
+			const notify = {
+				[DictationError.empty]: () => Notifier.speech.onDictationEmpty(),
+				[DictationError.unavailable]: () => Notifier.speech.onDictationUnavailable(),
+				[DictationError.connectionLost]: () => Notifier.speech.onDictationFailed(),
+				[DictationError.timeout]: () => Notifier.speech.onDictationTimeout(),
+				// the offer of the subscription is picked by the code of the server and its data, and
+				// not by the messenger: it differs by tariff and by zone (ERR-005)
+				[DictationError.limit]: () => Notifier.speech.onDictationLimitExceeded(serverCode, customData),
+				[DictationError.microphone]: () => isAccessDenied
+					? Notifier.speech.onDictationMicrophoneDenied(recordingCode)
+					: Notifier.speech.onDictationUnavailable(),
+			}[code];
+
+			notify?.();
+
+			void this.$nextTick(() => this.focus());
+		},
 		onAudioInputStart()
 		{
 			if (this.isEmptyText)
@@ -2981,150 +3534,197 @@ export const ChatTextarea = {
 			class="bx-im-send-panel__scope bx-im-send-panel__container --ui-context-content-light"
 			data-testid="im-textarea-panel"
 		>
-			<div class="bx-im-textarea__container">
-				<div
-					@mousedown="onResizeStart"
-					class="bx-im-textarea__drag-handle"
-					data-testid="im-textarea-drag-handle"
-				></div>
-				<TextareaPanel
-					:type="panelType"
-					:context="panelContext"
+			<!-- The bar of the quick actions is a neighbour of the field container, not its content:
+				 the container clips its own bounds, and this column is what lets the bar stand above
+				 the frame without touching it. -->
+			<div class="bx-im-textarea__stack">
+				<QuickActionsBar
+					v-if="showQuickActionsBar && dialogReady"
+					:inert="isDictationActive || null"
 					:dialogId="dialogId"
-					@close="onPanelClose"
 				/>
-				<component
-					:is="recordingPanel"
-					v-if="isVoiceRecording && recordingPanel"
-					:dialogId="dialogId"
-					:isLockedOnStart="isVoiceRecordingLocked"
-					:isStartedFromPointer="isVoiceStartedFromPointer"
-					:initialRecord="voiceRecordReturned"
-					:sendFailure="voiceSendFailure"
-					ref="voiceRecordingPanel"
-					@recorded="onVoiceRecorded"
-					@close="closeVoiceRecording"
-				/>
-				<!-- the field is hidden, not unmounted: the recording is over in seconds and the
-					 detectors bound to its element outlive it -->
-				<div
-					v-show="!isVoiceRecording"
-					class="bx-im-textarea__content"
-					:class="{ '--locked': isEditingAttachments, '--focus-outline': showAreaFocusOutline }"
-					ref="textarea-content"
-					:tabindex="withKeyboardNavigation ? 0 : null"
-					:role="withKeyboardNavigation ? 'region' : null"
-					:aria-label="withKeyboardNavigation ? loc('IM_TEXTAREA_AREA_ARIA') : null"
-					@click="onContentClick"
-					@keydown="onContentKeyDown"
-					data-testid="im-textarea-area"
-				>
-					<div class="bx-im-textarea__top">
+				<div class="bx-im-textarea__container">
+					<div
+						@mousedown="onResizeStart"
+						class="bx-im-textarea__drag-handle"
+						data-testid="im-textarea-drag-handle"
+					></div>
+					<TextareaPanel
+						:type="panelType"
+						:context="panelContext"
+						:dialogId="dialogId"
+						@close="onPanelClose"
+					/>
+					<component
+						:is="recordingPanel"
+						v-if="isVoiceRecording && recordingPanel"
+						:dialogId="dialogId"
+						:isLockedOnStart="isVoiceRecordingLocked"
+						:isStartedFromPointer="isVoiceStartedFromPointer"
+						:initialRecord="voiceRecordReturned"
+						:sendFailure="voiceSendFailure"
+						ref="voiceRecordingPanel"
+						@recorded="onVoiceRecorded"
+						@close="closeVoiceRecording"
+					/>
+					<!-- the field is hidden, not unmounted: the recording is over in seconds and the
+						 detectors bound to its element outlive it -->
+					<div
+						v-show="!isVoiceRecording"
+						class="bx-im-textarea__content"
+						:class="{ '--locked': isEditingAttachments, '--focus-outline': showAreaFocusOutline }"
+						ref="textarea-content"
+						:tabindex="withKeyboardNavigation ? 0 : null"
+						:role="withKeyboardNavigation ? 'region' : null"
+						:aria-label="withKeyboardNavigation ? loc('IM_TEXTAREA_AREA_ARIA') : null"
+						@click="onContentClick"
+						@keydown="onContentKeyDown"
+						data-testid="im-textarea-area"
+					>
 						<div
+							class="bx-im-textarea__top"
 							:class="{
-								'bx-im-textarea__upload-menu-wrapper': true,
-								'bx-im-textarea__upload-menu-wrapper--muted': !dialogReady,
+								'--dictation-line': isDictationActive,
+								'--dictation-swap': isDictationSwapRunning,
 							}"
-							v-if="withUploadMenu"
-							data-testid="im-textarea-upload-menu-wrapper"
 						>
-							<UploadMenu
+							<div
+								:class="{
+									'bx-im-textarea__upload-menu-wrapper': true,
+									'bx-im-textarea__upload-menu-wrapper--muted': isUploadMenuDisabled,
+								}"
+								v-if="withFileUpload"
+								:inert="isDictationActive || null"
+								data-testid="im-textarea-upload-menu-wrapper"
+							>
+								<UploadMenu
+									:dialogId="dialogId"
+									:disabled="isUploadMenuDisabled"
+									:withQuickActions="showQuickActionsBar"
+									@fileSelect="onFileSelect"
+									@diskFileSelect="onDiskFileSelect"
+								/>
+							</div>
+							<BIcon
+								v-if="showSlashCommandButton"
+								:name="OutlineIcons.COMMANDS"
+								:title="loc('IM_TEXTAREA_ICON_SLASH_COMMAND')"
+								:size="ICON_SIZE"
+								:color="slashCommandIconColor"
+								class="bx-im-textarea__slash-command-icon"
+								data-testid="im-textarea-slash-command-btn"
+								@click="onSlashCommandButtonClick"
+							/>
+							<textarea
+								v-model="text"
+								v-bind="mentionComboboxAttrs"
+								:style="textareaStyle"
+								:placeholder="textareaPlaceholder"
+								:disabled="isInputDisabled"
+								:aria-label="loc('IM_TEXTAREA_INPUT_ARIA')"
+								:aria-describedby="withKeyboardNavigation ? fieldDescriptionId : null"
+								:tabindex="withKeyboardNavigation ? -1 : null"
+								:maxlength="textareaMaxLength"
+								@keydown="onKeyDown"
+								@mouseup="onMouseUp"
+								@blur="rememberSelection"
+								@paste="onPaste"
+								class="bx-im-textarea__element"
+								ref="textarea"
+								rows="1"
+								data-testid="im-textarea-input"
+							></textarea>
+							<!-- the line of the dictation lies OVER the row of the field, not instead of it:
+								 the field keeps its place in the flow, so the height of the composer stays
+								 exactly what it was - a draft of three lines does not collapse to one when
+								 the recording starts -->
+							<Transition name="bx-im-dictation-line-swap">
+								<DictationLine
+									v-if="isDictationActive"
+									:state="dictationState"
+									:durationMs="dictationDurationMs"
+									:maxDurationMs="dictationMaxDurationMs"
+									:session="dictationSession"
+									@cancel="onDictationCancel"
+								/>
+							</Transition>
+						</div>
+						<div class="bx-im-textarea__bottom">
+							<!-- what stands in the row belongs to the request, and nothing of the request may
+								 change behind the back of a recording that is still going: the consumer of the
+								 slot takes the lock and draws it in its own way -->
+							<slot name="bottom-panel-buttons" :isLocked="isDictationChromeLocked"></slot>
+							<AutoDeleteSelector
+								v-if="isAutoDeleteEnabled"
+								:inert="isDictationActive || null"
 								:dialogId="dialogId"
-								:disabled="!dialogReady"
-								@fileSelect="onFileSelect"
-								@diskFileSelect="onDiskFileSelect"
+							/>
+							<ScheduledMessagesIcon
+								v-if="isScheduledMessagesEnabled"
+								:dialogId="dialogId"
+							/>
+							<IconButton
+								v-if="showMarketIcon"
+								ref="marketIcon"
+								:iconName="OutlineIcons.APPS"
+								:label="loc('IM_TEXTAREA_ICON_APPLICATION')"
+								:iconSize="ICON_SIZE"
+								:iconColor="marketIconColor"
+								:expanded="marketMode"
+								class="bx-im-textarea__icon"
+								:inert="isDictationActive || null"
+								data-testid="im-textarea-market-btn"
+								@click="onMarketIconClick"
+							/>
+							<EmoteSelector
+								v-if="withSmileSelector"
+								ref="emoteSelector"
+								:inert="isDictationActive || null"
+								:dialogId="dialogId"
+							/>
+							<DictationButton
+								v-if="showDictationButton"
+								:isDisabled="!isDictationAvailable || isDictationActive"
+								@press="onDictationPress"
+							/>
+							<AudioInput
+								v-if="showAudioInput"
+								:dialogId="dialogId"
+								:isDisabled="isAudioInputDisabled"
+								@inputStart="onAudioInputStart"
+								@inputResult="onAudioInputResult"
+								@activeChange="isAudioInputActive = $event"
+							/>
+							<VoiceRecorderButton
+								v-if="showVoiceRecorderButton"
+								:isDisabled="isVoiceRecorderDisabled"
+								:isAudioInputActive="isAudioInputActive"
+								@press="startVoiceRecording"
+							/>
+							<ScheduledSendButton
+								v-else
+								:dialogId="dialogId"
+								:editMode="editMode"
+								:isDisabled="isDisabled"
+								:isStopGenerationState="isSendButtonStopState"
+								:stopHint="sendButtonStopHint"
+								:dimmed="isSendButtonDimmed"
+								:data-testid="isSendButtonStopState ? 'copilot-generation-stop-btn' : 'im-textarea-send-btn'"
+								@click="sendMessage"
+								@stop="onSendButtonStop"
+								:canSchedule="canScheduleMessage"
+								@scheduleLater="onScheduleLater"
 							/>
 						</div>
-						<BIcon
-							v-if="showSlashCommandButton"
-							:name="OutlineIcons.COMMANDS"
-							:title="loc('IM_TEXTAREA_ICON_SLASH_COMMAND')"
-							:size="ICON_SIZE"
-							:color="slashCommandIconColor"
-							class="bx-im-textarea__slash-command-icon"
-							data-testid="im-textarea-slash-command-btn"
-							@click="onSlashCommandButtonClick"
-						/>
-						<textarea
-							v-model="text"
-							v-bind="mentionComboboxAttrs"
-							:style="textareaStyle"
-							:placeholder="textareaPlaceholder"
-							:disabled="isEditingAttachments"
-							:aria-label="loc('IM_TEXTAREA_INPUT_ARIA')"
-							:aria-describedby="withKeyboardNavigation ? fieldDescriptionId : null"
-							:tabindex="withKeyboardNavigation ? -1 : null"
-							:maxlength="textareaMaxLength"
-							@keydown="onKeyDown"
-							@mouseup="onMouseUp"
-							@blur="rememberSelection"
-							@paste="onPaste"
-							class="bx-im-textarea__element"
-							ref="textarea"
-							rows="1"
-							data-testid="im-textarea-input"
-						></textarea>
 					</div>
-					<div class="bx-im-textarea__bottom">
-						<slot name="bottom-panel-buttons"></slot>
-						<AutoDeleteSelector
-							v-if="isAutoDeleteEnabled"
-							:dialogId="dialogId"
-						/>
-						<ScheduledMessagesIcon
-							v-if="isScheduledMessagesEnabled"
-							:dialogId="dialogId"
-						/>
-						<IconButton
-							v-if="showMarketIcon"
-							ref="marketIcon"
-							:iconName="OutlineIcons.APPS"
-							:label="loc('IM_TEXTAREA_ICON_APPLICATION')"
-							:iconSize="ICON_SIZE"
-							:iconColor="marketIconColor"
-							:expanded="marketMode"
-							class="bx-im-textarea__icon"
-							data-testid="im-textarea-market-btn"
-							@click="onMarketIconClick"
-						/>
-						<EmoteSelector
-							v-if="withSmileSelector"
-							:dialogId="dialogId"
-						/>
-						<AudioInput
-							:dialogId="dialogId"
-							:isDisabled="isAudioInputDisabled"
-							@inputStart="onAudioInputStart"
-							@inputResult="onAudioInputResult"
-							@activeChange="isAudioInputActive = $event"
-						/>
-						<VoiceRecorderButton
-							v-if="showVoiceRecorderButton"
-							:isDisabled="isVoiceRecorderDisabled"
-							:isAudioInputActive="isAudioInputActive"
-							@press="startVoiceRecording"
-						/>
-						<ScheduledSendButton
-							v-else
-							:dialogId="dialogId"
-							:editMode="editMode"
-							:isDisabled="isDisabled"
-							:isStopGenerationState="isStopGenerationState"
-							:canSchedule="canScheduleMessage"
-							:data-testid="isStopGenerationState ? 'copilot-generation-stop-btn' : 'im-textarea-send-btn'"
-							@click="sendMessage"
-							@stop="stopGeneration"
-							@scheduleLater="onScheduleLater"
-						/>
-					</div>
+					<!-- outside the input area on purpose: aria-describedby resolves by id from anywhere, while a
+						node left inside the area becomes part of what a screen reader replays on entering it. -->
+					<span
+						v-if="withKeyboardNavigation"
+						:id="fieldDescriptionId"
+						class="bx-im-textarea__sr-only"
+					>{{ loc('IM_TEXTAREA_KEYBOARD_NAV_ARIA') }}</span>
 				</div>
-				<!-- outside the input area on purpose: aria-describedby resolves by id from anywhere, while a
-					node left inside the area becomes part of what a screen reader replays on entering it. -->
-				<span
-					v-if="withKeyboardNavigation"
-					:id="fieldDescriptionId"
-					class="bx-im-textarea__sr-only"
-				>{{ loc('IM_TEXTAREA_KEYBOARD_NAV_ARIA') }}</span>
 			</div>
 			<ScheduledMessageFlow
 				ref="scheduledMessageFlow"
@@ -3141,6 +3741,7 @@ export const ChatTextarea = {
 				:draftKey="draftKey"
 				:mentionReplacementMap="mentionReplacementMap"
 				:withCopilot="withCopilot"
+				:withSmileSelector="withSmileSelector"
 				:editedMessageId="previewSessionMessageId"
 				:isSaving="isSavingEditedFiles"
 				:canRemoveFilesFromServer="!isEditedCompositionSent"

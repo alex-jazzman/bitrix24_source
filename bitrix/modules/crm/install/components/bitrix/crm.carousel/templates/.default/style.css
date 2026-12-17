@@ -129,7 +129,7 @@
 .crm-carousel-item-description-element {
 	display: inline-block;
 	font: 12px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 }
 .crm-carousel-item-title-icon {
 	display: inline-block;
@@ -179,6 +179,6 @@
 .crm-carousel-popup-close-text-item {
 	display: inline-block;
 	font: 15px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 }
 /* END OF POPUP */

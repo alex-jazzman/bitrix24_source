@@ -12,7 +12,7 @@
 	right: 0;
 	bottom: 0;
 	height: 1px;
-	background: #c2dde7;
+	background: var(--ui-color-raw-bg-cde, #c2dde7);
 }
 
 .crm-deal-panel-array-have:before {
@@ -22,7 +22,7 @@
 	right: 0;
 	bottom: 1px;
 	height: 4px;
-	background: #d6f1fb;
+	background: var(--ui-color-raw-bg-dff, #d6f1fb);
 	z-index: 9;
 }
 
@@ -75,25 +75,25 @@
 	padding: 0 25px 0 50px;
 	display: inline-block;
 	margin: 0 -25px 0 -55px;
-	color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
 	position: relative;
 }
 
 .crm-deal-panel-tab-item-text:hover {
-	color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
 }
 
 .crm-deal-panel-tab-item-active
 .crm-deal-panel-tab-item-text,
 .crm-deal-panel-tab-item-active
 .crm-deal-panel-tab-item-text:hover {
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 }
 
 .crm-deal-panel-tab-item-show-more {
 	display: none;
 	height: 59px;
-	color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
 	line-height: 59px;
 	font-size: 12px;
 	letter-spacing: normal;
@@ -109,7 +109,7 @@
 }
 
 .crm-deal-panel-tab-item-show-more:hover {
-	color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
 }
 
 .crm-deal-panel-tab-item-show-more:before {
@@ -124,14 +124,14 @@
 }
 
 .crm-deal-panel-tab-item:hover {
-	border: 1px solid #f0f1f2;
-	color: #80868e;
+	border: 1px solid var(--ui-color-raw-border-fff, #f0f1f2);
+	color: var(--ui-color-raw-text-888, #80868e);
 }
 
 .crm-deal-panel-tab-item-active {
-	background: #d6f1fb;
-	color: #000 !important;
-	border: 1px solid #d6f1fb !important;
+	background: var(--ui-color-raw-bg-dff, #d6f1fb);
+	color: var(--ui-color-raw-text-000, #000) !important;
+	border: 1px solid var(--ui-color-raw-border-dff, #d6f1fb) !important;
 }
 
 .crm-deal-panel-tab-item-active:before {
@@ -143,8 +143,8 @@
 }
 
 .crm-deal-panel-tab-item-message {
-	background: #f43400;
-	color: #fff;
+	background: var(--ui-color-raw-bg-f30, #f43400);
+	color: var(--ui-color-raw-text-fff, #fff);
 	height: 16px;
 	min-width: 12px;
 	line-height: 16px;
@@ -163,12 +163,12 @@
 .crm-deal-tab-item-plus {
 	width: 20px;
 	height: 20px;
-	background: #00c6fd url(data:image/svg+xml;base64,PHN2ZyBpZD0iU3ZnanNTdmcxMDA4IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZlcnNpb249IjEuMSIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHhtbG5zOnN2Z2pzPSJodHRwOi8vc3ZnanMuY29tL3N2Z2pzIiB3aWR0aD0iMTAiIGhlaWdodD0iMTAiPjxkZWZzIGlkPSJTdmdqc0RlZnMxMDA5Ij48L2RlZnM+PHBhdGggaWQ9IlN2Z2pzUGF0aDEwMTAiIGQ9Ik00NDIgMjk5TDQ0MiAyOTdMNDQ2IDI5N0w0NDYgMjkzTDQ0OCAyOTNMNDQ4IDI5N0w0NTIgMjk3TDQ1MiAyOTlMNDQ4IDI5OUw0NDggMzAzTDQ0NiAzMDNMNDQ2IDI5OVogIiBmaWxsPSIjZmZmZmZmIiBmaWxsLW9wYWNpdHk9IjEiIHRyYW5zZm9ybT0ibWF0cml4KDEsMCwwLDEsLTQ0MiwtMjkzKSI+PC9wYXRoPjwvc3ZnPg==) center center no-repeat;
+	background: var(--ui-color-raw-bg-0cf, #00c6fd) url(data:image/svg+xml;base64,PHN2ZyBpZD0iU3ZnanNTdmcxMDA4IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZlcnNpb249IjEuMSIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHhtbG5zOnN2Z2pzPSJodHRwOi8vc3ZnanMuY29tL3N2Z2pzIiB3aWR0aD0iMTAiIGhlaWdodD0iMTAiPjxkZWZzIGlkPSJTdmdqc0RlZnMxMDA5Ij48L2RlZnM+PHBhdGggaWQ9IlN2Z2pzUGF0aDEwMTAiIGQ9Ik00NDIgMjk5TDQ0MiAyOTdMNDQ2IDI5N0w0NDYgMjkzTDQ0OCAyOTNMNDQ4IDI5N0w0NTIgMjk3TDQ1MiAyOTlMNDQ4IDI5OUw0NDggMzAzTDQ0NiAzMDNMNDQ2IDI5OVogIiBmaWxsPSIjZmZmZmZmIiBmaWxsLW9wYWNpdHk9IjEiIHRyYW5zZm9ybT0ibWF0cml4KDEsMCwwLDEsLTQ0MiwtMjkzKSI+PC9wYXRoPjwvc3ZnPg==) center center no-repeat;
 	position: absolute;
 	top: 50%;
 	margin: -12px 0 0 0;
 	right: -7px;
-	border: 2px solid #00c6fd;
+	border: 2px solid var(--ui-color-raw-border-0cf, #00c6fd);
 	opacity: 0;
 	text-decoration: none;
 	cursor: pointer;
@@ -273,7 +273,7 @@
 
 .popup-window-content
 .crm-deal-panel-tab-item:hover {
-	background: #d6f1fb;
+	background: var(--ui-color-raw-bg-dff, #d6f1fb);
 	border: none;
 }
 

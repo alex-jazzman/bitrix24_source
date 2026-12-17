@@ -106,5 +106,6 @@ $MESS['PERFMON_KPI_ORA_REC_OPTIMIZER_MODE'] = "Рекомендовано спе
 $MESS['PERFMON_USER_NAME'] = "Имя схемы";
 $MESS['PERFMON_MIN_LAST_ANALYZED'] = "Время самого старого анализа схемы";
 $MESS['PERFMON_MAX_LAST_ANALYZED'] = "Время самого последнего анализа схемы";
+$MESS['PERFMON_DB_SERVER_UNSUPPORTED_DB_TYPE'] = 'Диагностика сервера базы данных доступна только для MySQL. Текущий тип базы данных — #DB_TYPE#.';
 $MESS['PERFMON_KPI_ORA_REC_STATS_NEW'] = "Статистика по объектам пользователя #USER_NAME# свежа.";
 $MESS['PERFMON_KPI_ORA_REC_STATS_OLD'] = "Проблема! Статистика по объектам пользователя #USER_NAME# out of date. Рекомендуется не реже раза в неделю собирать статистику процедурой <span class=\"perfmon_code\">BEGIN DBMS_STATS.GATHER_SCHEMA_STATS('#USER_NAME#', ESTIMATE_PERCENT=>NULL, CASCADE=>TRUE); END;</span>";

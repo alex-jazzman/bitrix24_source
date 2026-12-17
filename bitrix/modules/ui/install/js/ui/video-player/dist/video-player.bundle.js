@@ -66,10 +66,10 @@ this.BX.UI = this.BX.UI || {};
 				setTimeout(() => {
 					this.#handleScroll();
 				}, 50);
-
+				const rootWindow = main_core.Page.getRootWindow();
 				/** @type {BX.SidePanel.Manager} */
-				const sliderManager = main_core.Reflection.getClass('top.BX.SidePanel.Instance');
-				if (window !== window.top && sliderManager !== null) {
+				const sliderManager = rootWindow.BX?.SidePanel?.Instance ?? null;
+				if (rootWindow !== window && sliderManager !== null) {
 					// When players are inside an iframe
 					const currentSlider = sliderManager.getSliderByWindow(window);
 					if (currentSlider) {

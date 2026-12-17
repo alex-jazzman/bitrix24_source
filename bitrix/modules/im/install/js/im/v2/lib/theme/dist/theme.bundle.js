@@ -165,6 +165,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			const selectedColorScheme = SelectableBackground[backgroundId];
 			return selectedColorScheme?.type === ThemeType.dark;
 		},
+		getBackgroundId(dialogId) {
+			return resolveBackgroundId(dialogId);
+		},
 		getCurrentBackgroundStyle(dialogId) {
 			const backgroundId = resolveBackgroundId(dialogId);
 			return this.getBackgroundStyleById(backgroundId);

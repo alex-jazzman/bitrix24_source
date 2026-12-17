@@ -1,5 +1,3 @@
-import { sendData } from 'ui.analytics';
-
 import {
 	AnalyticsCategory,
 	AnalyticsEvent,
@@ -8,15 +6,9 @@ import {
 	AnalyticsTool,
 	AnalyticsType,
 } from '../const';
+import { buildPrefixedParam, sendCallAnalytics } from '../payload';
+import { type BaseCallParams, type BaseCallTypeParams } from '../types';
 import { getCallTool, toAnalyticsErrorStatus } from '../utils';
-
-type BaseCallParams = {
-	callId: string;
-};
-
-type BaseCallTypeParams = BaseCallParams & {
-	callType: string;
-};
 
 // a failure may carry no usable code, so the code alone cannot tell one from a success
 type FailureParams = {
@@ -50,7 +42,7 @@ export class Copilot
 {
 	#callAutoStartRecordSent: Array<string> = [];
 
-	onAIRecordStart(params: AIRecordStartParams)
+	onAIRecordStart(params: AIRecordStartParams): void
 	{
 		if (params?.isAutostart && this.#callAutoStartRecordSent.includes(params.callId))
 		{
@@ -59,41 +51,29 @@ export class Copilot
 
 		this.#callAutoStartRecordSent.push(params.callId);
 
-		const resultData = {
+		sendCallAnalytics({
 			tool: AnalyticsTool.ai,
 			category: AnalyticsCategory.callsOperations,
 			event: AnalyticsEvent.aiRecordStart,
 			type: params.callType,
 			c_section: AnalyticsSection.callFollowup,
-			p2: `chatUserCount_${params.chatUserCount}`,
-			p5: `callId_${params.callId}`,
-		};
-
-		// @ts-expect-error [call-ts] wait AnalyticsOptions from ui.analytics to ts
-		resultData.p1 = params?.isAutostart ? 'launchType_auto' : 'launchType_manual';
-
-		if (params?.userCount)
-		{
-			// @ts-expect-error [call-ts] wait AnalyticsOptions from ui.analytics to ts
-			resultData.p3 = `userCount_${params.userCount}`;
-		}
-
-		// @ts-expect-error [call-ts] wait AnalyticsOptions from ui.analytics to ts
-		resultData.status = this.#getStatus(params);
-
-		sendData(resultData);
+			status: this.#getStatus(params),
+			p1: params?.isAutostart ? 'launchType_auto' : 'launchType_manual',
+			...buildPrefixedParam('p2', 'chatUserCount', params.chatUserCount),
+			...this.#buildUserCountParam(params.userCount),
+			...buildPrefixedParam('p5', 'callId', params.callId),
+		});
 	}
 
-	onAIRecordStatusChanged(params: AIRecordStatusChangedParams)
+	onAIRecordStatusChanged(params: AIRecordStatusChangedParams): void
 	{
-		sendData({
+		sendCallAnalytics({
 			tool: getCallTool(),
 			category: AnalyticsCategory.call,
 			event: params.isAIOn ? AnalyticsEvent.aiOn : AnalyticsEvent.aiOff,
 			type: params.callType,
-			// @ts-expect-error [call-ts] AnalyticsOptions.status is too narrow; wait ui.analytics to ts
 			status: this.#getStatus(params),
-			p5: `callId_${params.callId}`,
+			...buildPrefixedParam('p5', 'callId', params.callId),
 		});
 	}
 
@@ -102,120 +82,126 @@ export class Copilot
 		return params.isFailure ? toAnalyticsErrorStatus(params.errorCode) : AnalyticsStatus.success;
 	}
 
-	onOpenFollowUpTab(params: OpenFollowUpTabParams)
+	// Zero stands for a count nobody took, so unlike other counts it leaves the field out.
+	#buildUserCountParam(userCount?: number): { p3?: string }
 	{
-		sendData({
+		return userCount ? buildPrefixedParam('p3', 'userCount', userCount) : {};
+	}
+
+	onOpenFollowUpTab(params: OpenFollowUpTabParams): void
+	{
+		sendCallAnalytics({
 			tool: getCallTool(),
 			category: AnalyticsCategory.callFollowup,
 			event: AnalyticsEvent.openTab,
 			type: params.tabName,
-			p5: `callId_${params.callId}`,
+			...buildPrefixedParam('p5', 'callId', params.callId),
 		});
 	}
 
-	onOpenFollowUpSlider(params: BaseCallParams)
+	onOpenFollowUpSlider(params: BaseCallParams): void
 	{
-		sendData({
+		sendCallAnalytics({
 			tool: getCallTool(),
 			category: AnalyticsCategory.callFollowup,
 			event: AnalyticsEvent.openSlider,
-			p5: `callId_${params.callId}`,
+			...buildPrefixedParam('p5', 'callId', params.callId),
 		});
 	}
 
-	onFollowUpCreateEventClick(params: BaseCallParams)
+	onFollowUpCreateEventClick(params: BaseCallParams): void
 	{
-		sendData({
+		sendCallAnalytics({
 			tool: getCallTool(),
 			category: AnalyticsCategory.callFollowup,
 			event: AnalyticsEvent.clickCreateEvent,
-			p5: `callId_${params.callId}`,
+			...buildPrefixedParam('p5', 'callId', params.callId),
 		});
 	}
 
-	onFollowUpCreateTaskClick(params: BaseCallParams)
+	onFollowUpCreateTaskClick(params: BaseCallParams): void
 	{
-		sendData({
+		sendCallAnalytics({
 			tool: getCallTool(),
 			category: AnalyticsCategory.callFollowup,
 			event: AnalyticsEvent.clickCreateTask,
-			p5: `callId_${params.callId}`,
+			...buildPrefixedParam('p5', 'callId', params.callId),
 		});
 	}
 
-	onAIRestrictionsPopupShow(params: AIRestrictionsPopupShowParams)
+	onAIRestrictionsPopupShow(params: AIRestrictionsPopupShowParams): void
 	{
-		sendData({
+		sendCallAnalytics({
 			tool: getCallTool(),
 			category: AnalyticsCategory.call,
 			event: AnalyticsEvent.viewPopup,
 			type: params.popupType,
-			p5: `callId_${params.callId}`,
+			...buildPrefixedParam('p5', 'callId', params.callId),
 		});
 	}
 
-	onCopilotNotifyShow(params: CopilotNotifyShowParams)
+	onCopilotNotifyShow(params: CopilotNotifyShowParams): void
 	{
-		sendData({
+		sendCallAnalytics({
 			tool: getCallTool(),
 			category: AnalyticsCategory.call,
 			event: AnalyticsEvent.viewNotification,
 			type: params.isCopilotActive ? AnalyticsType.aiOn : AnalyticsType.turnOnAi,
-			p5: `callId_${params.callId}`,
+			...buildPrefixedParam('p5', 'callId', params.callId),
 		});
 	}
 
-	onAIRecordTimeCodeClick(params: BaseCallParams)
+	onAIRecordTimeCodeClick(params: BaseCallParams): void
 	{
-		sendData({
+		sendCallAnalytics({
 			tool: getCallTool(),
 			category: AnalyticsCategory.callFollowup,
 			event: AnalyticsEvent.clickTimeCode,
-			p5: `callId_${params.callId}`,
+			...buildPrefixedParam('p5', 'callId', params.callId),
 		});
 	}
 
-	onAIPlayRecord(params: BaseCallParams)
+	onAIPlayRecord(params: BaseCallParams): void
 	{
-		sendData({
+		sendCallAnalytics({
 			tool: getCallTool(),
 			category: AnalyticsCategory.callFollowup,
 			event: AnalyticsEvent.playRecord,
-			p5: `callId_${params.callId}`,
+			...buildPrefixedParam('p5', 'callId', params.callId),
 		});
 	}
 
-	onClickAIOff(params: BaseCallTypeParams)
+	onClickAIOff(params: BaseCallTypeParams): void
 	{
-		sendData({
+		sendCallAnalytics({
 			tool: getCallTool(),
 			category: AnalyticsCategory.call,
 			event: AnalyticsEvent.clickAiOff,
 			type: params.callType,
-			p5: `callId_${params.callId}`,
+			...buildPrefixedParam('p5', 'callId', params.callId),
 		});
 	}
 
-	onSelectAIOff(params: BaseCallTypeParams)
+	onSelectAIOff(params: BaseCallTypeParams): void
 	{
-		sendData({
+		sendCallAnalytics({
 			tool: getCallTool(),
 			category: AnalyticsCategory.call,
 			event: AnalyticsEvent.aiOff,
 			type: params.callType,
-			p5: `callId_${params.callId}`,
+			...buildPrefixedParam('p5', 'callId', params.callId),
 		});
 	}
 
-	onSelectAIDelete(params: BaseCallTypeParams)
+	onSelectAIDelete(params: BaseCallTypeParams): void
 	{
-		sendData({
+		sendCallAnalytics({
 			tool: getCallTool(),
 			category: AnalyticsCategory.callFollowup,
 			event: AnalyticsEvent.delete,
 			type: params.callType,
 			c_section: AnalyticsSection.call,
-			p5: `callId_${params.callId}`,
+			...buildPrefixedParam('p5', 'callId', params.callId),
 		});
 	}
 }

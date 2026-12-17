@@ -461,6 +461,27 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				element: tasks_v2_const.Analytics.Element.CheckListAddButton
 			});
 		}
+		sendCheckListAutoNumbering(params, options) {
+			this.#sendData({
+				event: tasks_v2_const.Analytics.Event.CheckListAutoNumbering,
+				type: this.#resolveType(options.cardType, options.embedded),
+				...(params.context ? {
+					c_section: params.context
+				} : {}),
+				c_sub_section: this.#resolveSubSection(params, options.subSection, options.embedded),
+				c_element: options.enabled ? 'on' : 'off',
+				status: options.isSuccess ? tasks_v2_const.Analytics.Status.Success : tasks_v2_const.Analytics.Status.Error,
+				...(tasks_v2_lib_idUtils.idUtils.isReal(options.taskId) && !tasks_v2_lib_idUtils.idUtils.isTemplate(options.taskId) ? {
+					p1: tasks_v2_const.Analytics.Params.TaskId(options.taskId)
+				} : {}),
+				p2: settings.userType,
+				p3: tasks_v2_const.Analytics.Params.ViewersCount(options.viewersCount),
+				...(main_core.Type.isNumber(options.projectId) ? {
+					p4: tasks_v2_const.Analytics.Params.ProjectId(options.projectId)
+				} : {}),
+				p5: tasks_v2_const.Analytics.Params.CoexecutorsCount(options.coexecutorsCount)
+			});
+		}
 		sendAttachFileAnalytics(params, options) {
 			this.#sendCardAction(params, {
 				...options,
@@ -730,16 +751,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 
 		/**
 		 * The funnel of the link between a checklist item and its derived task. Only the explicit steps of the user are
-		 * here: the automatic mark of an item is reported by the server, which is the one that writes it.
+		 * here: the automatic mark of an item is reported by the server, which is the one that writes it. Creation is
+		 * not among them — a task born from an item is created by the plain path and counted by its own funnel.
 		 */
-		sendLinkTaskCreate(params, options) {
-			this.#sendLinkEvent(params, {
-				event: tasks_v2_const.Analytics.Event.LinkTaskCreate,
-				element: tasks_v2_const.Analytics.Element.CheckListItemPanel,
-				taskId: options.taskId,
-				itemId: options.itemId
-			});
-		}
 		sendLinkTaskClick(params, options) {
 			this.#sendLinkEvent(params, {
 				event: tasks_v2_const.Analytics.Event.LinkTaskClick,
@@ -764,10 +778,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				c_sub_section: params.additionalContext ?? tasks_v2_const.Analytics.SubSection.TaskCard,
 				c_element: options.element,
 				status: tasks_v2_const.Analytics.Status.Success,
-				p1: tasks_v2_const.Analytics.Params.TaskId(options.taskId),
-				...(options.itemId ? {
-					p2: tasks_v2_const.Analytics.Params.ItemId(options.itemId)
-				} : {})
+				p1: tasks_v2_const.Analytics.Params.TaskId(options.taskId)
 			});
 		}
 

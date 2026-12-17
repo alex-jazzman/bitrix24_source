@@ -4,6 +4,7 @@ this.BX = this.BX || {};
 	'use strict';
 
 	const BACKGROUND_COLOR = 'd3d7dc';
+	const VIEW_SYNC_STAGES_APPLY_EVENT = 'BX.Crm.EntityDetails.ViewSync:onStagesApply';
 	const FINAL_STAGE_FIXED_ENTITY_TYPE_NAMES = new Set(['QUOTE', 'SMART_INVOICE']);
 	class StageTransitionCancelledError extends Error {
 		code = 'CRM_STAGE_TRANSITION_CANCELLED';
@@ -70,6 +71,7 @@ this.BX = this.BX || {};
 			this.container = document.querySelector('[data-role="crm-item-detail-container"]');
 			this.handleClosePartialEntityEditor = this.handleClosePartialEntityEditor.bind(this);
 			this.handleErrorPartialEntityEditor = this.handleErrorPartialEntityEditor.bind(this);
+			this.handleViewSyncStagesApply = this.handleViewSyncStagesApply.bind(this);
 		}
 		isNew() {
 			return this.id <= 0;
@@ -170,18 +172,55 @@ this.BX = this.BX || {};
 			if (!main_core.Type.isArrayFilled(this.categories) || !main_core.Type.isStringFilled(this.categorySelectorTarget)) {
 				return;
 			}
-			const changer = crm_itemDetailsComponent_pagetitle.CategoryChanger.renderToTarget(this.categorySelectorTarget, {
+			this.subscribeCategoryChanger(crm_itemDetailsComponent_pagetitle.CategoryChanger.renderToTarget(this.categorySelectorTarget, this.getCategoryChangerParams()));
+		}
+		rerenderCategoriesSelector() {
+			if (!main_core.Type.isStringFilled(this.categorySelectorTarget)) {
+				return;
+			}
+			this.subscribeCategoryChanger(crm_itemDetailsComponent_pagetitle.CategoryChanger.rerenderToTarget(this.categorySelectorTarget, this.getCategoryChangerParams()));
+		}
+		getCategoryChangerParams() {
+			return {
 				entityTypeId: this.entityTypeId,
 				entityId: this.id,
 				categoryId: this.categoryId,
 				categories: this.categories,
 				editorGuid: this.editorGuid
-			});
+			};
+		}
+		subscribeCategoryChanger(changer) {
 			if (!changer) {
 				return;
 			}
 			changer.subscribe('onProgressStart', this.startProgress.bind(this));
 			changer.subscribe('onProgressStop', this.stopProgress.bind(this));
+		}
+		applyStagesLayout({
+			categoryId,
+			categories,
+			stages,
+			currentStageId,
+			isStageFlowActive
+		}) {
+			this.categoryId = main_core.Text.toInteger(categoryId);
+			this.categories = main_core.Type.isArray(categories) ? categories : [];
+			this.stages = (main_core.Type.isArray(stages) ? stages : []).map(data => new crm_stageModel.StageModel(data));
+			this.permissionChecker = crm_stage_permissionChecker.PermissionChecker.createFromStageModels(this.stages);
+			this.currentStageId = currentStageId;
+			this.isStageFlowActive = isStageFlowActive;
+			this.rerenderStageFlow();
+			this.rerenderCategoriesSelector();
+		}
+		rerenderStageFlow() {
+			const stageFlowContainer = document.querySelector('[data-role="stageflow-wrap"]');
+			if (!stageFlowContainer) {
+				return;
+			}
+			this.stageflowChart?.closeStageDescriptionTooltip();
+			main_core.Dom.clean(stageFlowContainer);
+			this.stageflowChart = null;
+			this.initLoadedStageFlow(crm_itemDetailsComponent_stageFlow.Chart, stageFlowContainer);
 		}
 		initStageFlow() {
 			if (!this.stages) {
@@ -236,6 +275,7 @@ this.BX = this.BX || {};
 				main_core_events.EventEmitter.subscribe('BX.UI.EntityConfigurationManager:onCreateClick', this.handleUserFieldCreationUrlClick.bind(this));
 			}
 			main_core_events.EventEmitter.subscribe('BX.Crm.ItemDetailsComponent:onClickRecurringExpose', this.handleRecurringExpose.bind(this));
+			main_core_events.EventEmitter.subscribe(VIEW_SYNC_STAGES_APPLY_EVENT, this.handleViewSyncStagesApply);
 		}
 		getFinalStageName() {
 			const entityTypeName = main_core.Type.isStringFilled(this.entityTypeName) ? this.entityTypeName.toUpperCase() : '';
@@ -342,7 +382,7 @@ this.BX = this.BX || {};
 				this.setStageToFlowChart(stage);
 			}
 			this.startStageUpdateProgress(stage);
-			return main_core.ajax.runAction('crm.controller.item.update', {
+			return Promise.resolve(main_core.ajax.runAction('crm.controller.item.update', {
 				analyticsLabel: 'crmItemDetailsMoveItem',
 				data: {
 					entityTypeId: this.entityTypeId,
@@ -351,7 +391,7 @@ this.BX = this.BX || {};
 						stageId: stage.getStatusId()
 					}
 				}
-			}).then(() => {
+			})).then(() => {
 				this.sendAnalyticsData(crm_integration_analytics.Dictionary.STATUS_SUCCESS);
 				this.stopStageUpdateProgress();
 				let currentSlider = null;
@@ -758,6 +798,17 @@ this.BX = this.BX || {};
 					autoHideDelay: 6000
 				});
 			});
+		}
+		handleViewSyncStagesApply(event) {
+			const {
+				entityTypeId,
+				entityId,
+				stages
+			} = event.getData();
+			if (main_core.Text.toInteger(entityTypeId) !== this.entityTypeId || main_core.Text.toInteger(entityId) !== this.id || !main_core.Type.isPlainObject(stages)) {
+				return;
+			}
+			this.applyStagesLayout(stages);
 		}
 		onCreateUserFieldSliderClose(event) {
 			const slider = event.getSlider();

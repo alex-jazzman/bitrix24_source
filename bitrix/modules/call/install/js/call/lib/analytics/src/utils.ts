@@ -69,3 +69,81 @@ export function toAnalyticsErrorStatus(errorCode?: unknown): string
 
 	return `${ERROR_STATUS_PREFIX}${normalized}`;
 }
+
+export function safeDecode(value: string): string
+{
+	if (!value || !Type.isString(value))
+	{
+		return value;
+	}
+
+	if (!value.includes('%'))
+	{
+		return value;
+	}
+
+	try
+	{
+		const decoded = decodeURIComponent(value);
+
+		if (decoded.includes('%25') || (decoded !== value && decoded.includes('%')))
+		{
+			return decodeURIComponent(decoded);
+		}
+
+		return decoded;
+	}
+	catch
+	{
+		return value;
+	}
+}
+
+// The whitespace of a server code is normalized at the source (Util.getCallConnectionErrorCode), but a
+// code that arrives percent-encoded ('internal%20error') passes that step untouched and safeDecode turns
+// it back into a space. Normalizing here, after decoding, keeps one code to one status on the dashboard.
+export function buildErrorStatus(errorCode: string): string
+{
+	return safeDecode(`error_${errorCode}`).replaceAll(/\s+/g, '_');
+}
+
+export function normalizeChatId(chatId: string | undefined): string | number
+{
+	if (!chatId)
+	{
+		return 0;
+	}
+
+	return chatId.includes('chat') ? chatId.replace('chat', '') : chatId;
+}
+
+/**
+ * A half of a surrogate pair left alone is a valid string everywhere but in
+ * `encodeURIComponent`, which throws on it - and ui.analytics encodes the payload inside the
+ * handler of the caller, so the throw aborts that handler: the one of a failed call before it
+ * releases the local stream. The free text of a failure or of a reconnect comes from the media
+ * server and the browser, and JSON may spell an unpaired half (`"\uD800"`) that survives parsing,
+ * so the halves go before the cut: the cut itself can only split a pair at the boundary, never in
+ * the middle.
+ */
+export function dropUnpairedSurrogates(value: string): string
+{
+	// Spreading walks code points: a whole pair arrives as one two-unit string, a lone half as one.
+	return [...value]
+		.filter((character) => character.length > 1 || !/[\uD800-\uDFFF]/.test(character))
+		.join('');
+}
+
+/**
+ * `slice` cuts by UTF-16 code units, so the limit can fall between the halves of a surrogate
+ * pair - an emoji on the boundary - and leave a lone surrogate in the value. `encodeURIComponent`
+ * throws on such a string, and ui.analytics encodes the payload inside the handler of the caller:
+ * the throw would abort that handler instead of merely losing the event. The orphaned half is
+ * dropped, so a cut through a pair yields one character less than the limit. Halves the value
+ * carried on its own are already gone by here - `dropUnpairedSurrogates`.
+ */
+export function cutKeepingSurrogatePairWhole(value: string, maxLength: number): string
+{
+	// A trailing high surrogate is the opening half of a pair whose closing half was just cut off.
+	return value.slice(0, maxLength).replace(/[\uD800-\uDBFF]$/, '');
+}

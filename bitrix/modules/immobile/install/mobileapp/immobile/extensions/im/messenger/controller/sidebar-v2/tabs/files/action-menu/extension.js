@@ -7,6 +7,7 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/files/action-menu', (require,
 	const { DialogHelper } = require('im/messenger/lib/helper');
 	const { Loc } = require('im/messenger/controller/sidebar-v2/loc');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
+	const { SidebarPermissionManager } = require('im/messenger/controller/sidebar-v2/controller/base');
 	const {
 		onOpenMessageInChat,
 		onDownloadFileToDevice,
@@ -25,6 +26,10 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/files/action-menu', (require,
 		{
 			this.#props = props;
 			this.dialogHelper = DialogHelper.createByDialogId(props.dialogId);
+			this.permissionManager = new SidebarPermissionManager({
+				dialogId: props.dialogId,
+				dialogHelper: this.dialogHelper,
+			});
 		}
 
 		/**
@@ -67,8 +72,9 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/files/action-menu', (require,
 					openInDialogTitle,
 					onClick: this.gotoMessage,
 				}),
-				// removal answers to the authorship of the file and not to the download policy: it stays
-				// in the menu of a video note the portal forbids to export
+				// removal answers to the authorship of the file (in a copilot chat also to the right to delete
+				// own messages) and not to the download policy: it stays in the menu of a video note the portal
+				// forbids to export
 				this.#canDeleteFile() ? onDeleteFile({
 					testId,
 					chatId,
@@ -81,8 +87,9 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/files/action-menu', (require,
 		}
 
 		/**
-		 * Only the author of the file may remove it, the same rule the sidebar of the web keeps. A record
-		 * that names no author or no collection key belongs to nobody the menu can compare with.
+		 * The author of the file may remove it, the same rule the sidebar of the web keeps; a copilot chat also
+		 * asks for the right to delete own messages. A record that names no author or no collection key
+		 * belongs to nobody the menu can compare with.
 		 *
 		 * @returns {boolean}
 		 */
@@ -95,7 +102,8 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/files/action-menu', (require,
 				return false;
 			}
 
-			return Number(authorId) === Number(serviceLocator.get('core').getUserId());
+			return Number(authorId) === Number(serviceLocator.get('core').getUserId())
+				&& this.permissionManager.canDeleteOwnSidebarItem();
 		}
 
 		gotoMessage = () => {

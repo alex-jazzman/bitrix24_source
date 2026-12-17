@@ -103,7 +103,8 @@ if (!in_array($defaultAction, $availableItems, true))
 
 $createMenu['__default'] = &$createMenu[$defaultAction];
 $controlId = (string)($arResult['CONTROL_ID'] ?? (int)$message['ID']);
-$buttonColor = ($arParams['RENDER_TARGET'] ?? '') === 'inline'
+$isInlineRender = ($arParams['RENDER_TARGET'] ?? '') === 'inline';
+$buttonColor = $isInlineRender
 	? Bitrix\UI\Buttons\Color::SUCCESS
 	: Bitrix\UI\Buttons\Color::PRIMARY
 ;
@@ -138,8 +139,18 @@ else
 	$createButton = $splitButton;
 }
 
-if (($arParams['RENDER_TARGET'] ?? '') === 'inline')
+if ($isInlineRender)
 {
+	// Air design applies only on the air site template: setAirDesign() is a no-op without
+	// AIR_SITE_TEMPLATE, so the legacy green button stays as the fallback. Normal caps are needed
+	// in both cases, replacing an override dropped from mail.client.message.view read/style.css.
+	$createButton->setAirDesign();
+	$createButton->setNoCaps();
+	if ($createButton->hasAirDesign())
+	{
+		$createButton->setStyle(Bitrix\UI\Buttons\AirButtonStyle::FILLED_SUCCESS);
+	}
+
 	echo $createButton->render();
 }
 else

@@ -1,15 +1,20 @@
-import { Core } from 'booking.core';
+import { bookingStore } from 'booking.lib.store';
 import { BusySlot, DateFormat, Model, Grid } from 'booking.const';
 import { SlotRanges } from 'booking.lib.slot-ranges';
-import { resourceDialogService } from 'booking.provider.service.resource-dialog-service';
+import { resourceDialogFeature } from 'booking.feature.resource-dialog';
 import { resourcesDateCache } from 'booking.lib.resources-date-cache';
-import { cellService } from 'booking.lib.cell';
+import { generateCellId } from 'booking.lib.cell';
 import { Duration } from 'booking.lib.duration';
 import type { BookingModel, OverbookingMap } from 'booking.model.bookings';
 import type { ResourceModel, SlotRange } from 'booking.model.resources';
 import type { Intersections } from 'booking.model.interface';
 
-import { getIntersectionBusySlots } from './lib';
+import {
+	excludeUnavailableRanges,
+	getIntersectionBusySlots,
+	getUnavailableBusySlots,
+	subtractRanges,
+} from './lib';
 import type { BusySlotDto, Range } from './types';
 
 export type { BusySlotDto };
@@ -22,7 +27,7 @@ class BusySlots
 
 	#getBookings(dateTs: number): BookingModel[]
 	{
-		return Core.getStore().getters[`${Model.Bookings}/getByDateAndResources`](
+		return bookingStore.get().getters[`${Model.Bookings}/getByDateAndResources`](
 			dateTs,
 			this.#resourcesIds,
 		);
@@ -30,7 +35,7 @@ class BusySlots
 
 	#getIntersectingBookings(resourcesIds: number[], dateTs: number): BookingModel[]
 	{
-		return Core.getStore().getters[`${Model.Bookings}/getByDateAndResources`](
+		return bookingStore.get().getters[`${Model.Bookings}/getByDateAndResources`](
 			dateTs,
 			resourcesIds,
 		);
@@ -38,32 +43,32 @@ class BusySlots
 
 	get #isWeekMode(): boolean
 	{
-		return Core.getStore().getters[`${Model.Interface}/isWeekMode`];
+		return bookingStore.get().getters[`${Model.Interface}/isWeekMode`];
 	}
 
 	get #selectedDateTs(): number
 	{
-		return Core.getStore().getters[`${Model.Interface}/selectedDateTs`];
+		return bookingStore.get().getters[`${Model.Interface}/selectedDateTs`];
 	}
 
 	get #selectedFirstDayPeriodTs(): number
 	{
-		return Core.getStore().getters[`${Model.Interface}/selectedFirstDayPeriodTs`];
+		return bookingStore.get().getters[`${Model.Interface}/selectedFirstDayPeriodTs`];
 	}
 
 	get #offset(): number
 	{
-		return Core.getStore().getters[`${Model.Interface}/offset`];
+		return bookingStore.get().getters[`${Model.Interface}/offset`];
 	}
 
 	get #timezone(): number
 	{
-		return Core.getStore().getters[`${Model.Interface}/timezone`];
+		return bookingStore.get().getters[`${Model.Interface}/timezone`];
 	}
 
 	get #resourcesIds(): number[]
 	{
-		return Core.getStore().getters[`${Model.Interface}/resourcesIds`];
+		return bookingStore.get().getters[`${Model.Interface}/resourcesIds`];
 	}
 
 	get #intersections(): Intersections
@@ -86,25 +91,25 @@ class BusySlots
 			};
 		}
 
-		return Core.getStore().getters[`${Model.Interface}/intersections`];
+		return bookingStore.get().getters[`${Model.Interface}/intersections`];
 	}
 
 	get #draggedBooking(): BookingModel | null
 	{
-		return Core.getStore().getters[`${Model.Bookings}/getById`](this.#draggedBookingId) ?? null;
+		return bookingStore.get().getters[`${Model.Bookings}/getById`](this.#draggedBookingId) ?? null;
 	}
 
 	get #draggedBookingId(): number
 	{
 		return (
-			Core.getStore().getters[`${Model.Interface}/draggedBookingId`]
-			|| Core.getStore().getters[`${Model.Interface}/resizedBookingId`]
+			bookingStore.get().getters[`${Model.Interface}/draggedBookingId`]
+			|| bookingStore.get().getters[`${Model.Interface}/resizedBookingId`]
 		);
 	}
 
 	get #draggedBookingResourceId(): number
 	{
-		return Core.getStore().getters[`${Model.Interface}/draggedBookingResourceId`];
+		return bookingStore.get().getters[`${Model.Interface}/draggedBookingResourceId`];
 	}
 
 	#getPeriodDates(): number[]
@@ -131,8 +136,8 @@ class BusySlots
 
 		await this.#loadIntersections(dates);
 
-		void Core.getStore().dispatch(`${Model.Interface}/clearDisabledBusySlots`);
-		void Core.getStore().dispatch(`${Model.Interface}/clearBusySlots`);
+		void bookingStore.get().dispatch(`${Model.Interface}/clearDisabledBusySlots`);
+		void bookingStore.get().dispatch(`${Model.Interface}/clearBusySlots`);
 
 		const resourcesWithIntersections = Object.keys(this.#intersections)
 			.flatMap((key: string) => {
@@ -147,12 +152,22 @@ class BusySlots
 			})
 		;
 
+		const nowTs = Date.now();
+
 		this.#busySlots = dates.flatMap((dateTs) => [
-			...this.#resourcesIds.flatMap((resourceId) => this.#calculateOffHoursBusySlots(resourceId, dateTs)),
+			...this.#resourcesIds.flatMap((resourceId) => {
+				const unavailableBusySlots = this.#calculateUnavailableBusySlots(resourceId, dateTs, nowTs);
+				const offHoursBusySlots = excludeUnavailableRanges(
+					this.#calculateOffHoursBusySlots(resourceId, dateTs),
+					unavailableBusySlots,
+				);
+
+				return [...offHoursBusySlots, ...unavailableBusySlots];
+			}),
 			...resourcesWithIntersections.flatMap((resourceId) => this.#calculateIntersectionBusySlots(resourceId, dateTs)),
 		]);
 
-		return Core.getStore().dispatch(`${Model.Interface}/upsertBusySlotMany`, this.#busySlots);
+		await bookingStore.get().dispatch(`${Model.Interface}/upsertBusySlotMany`, this.#busySlots);
 	}
 
 	async #loadIntersections(dates: number[]): Promise<void>
@@ -164,24 +179,21 @@ class BusySlots
 			const loadedResourcesIds = new Set(resourcesDateCache.getIdsByDateTs(dateTsSeconds));
 			const idsToLoad = selectedResourceIds.filter((id: number) => !loadedResourcesIds.has(id));
 
-			await resourceDialogService.loadByIds(idsToLoad, dateTsSeconds);
+			await resourceDialogFeature.loadByIds(idsToLoad, dateTsSeconds);
 		}));
 	}
 
 	#calculateOffHoursBusySlots(resourceId: number, dateTs: number): BusySlotDto[]
 	{
-		const resource: ResourceModel = this.#getResource(resourceId);
-		if (resource.slotRanges.length === 0)
+		const resource = this.#getResource(resourceId);
+		if (!resource || resource.slotRanges.length === 0)
 		{
 			return [];
 		}
 
 		const weekDay = DateFormat.WeekDays[new Date(dateTs + this.#offset).getDay()];
 
-		const bookingRanges = this.#getBookings(dateTs)
-			.filter((booking: BookingModel) => booking.resourcesIds.includes(resourceId))
-			.map((booking: BookingModel) => this.#calculateMinutesRange(booking, dateTs))
-		;
+		const bookingRanges = this.#getBookingRanges(resourceId, dateTs);
 
 		const slotRanges = SlotRanges
 			.applyTimezone(resource.slotRanges, dateTs, this.#timezone)
@@ -204,17 +216,27 @@ class BusySlots
 		return busyRanges.filter(([from, to]) => to - from > 0).map(([from, to]): BusySlotDto => {
 			const fromTs = new Date(dateTs).setMinutes(from);
 			const toTs = new Date(dateTs).setMinutes(to);
-			const id = cellService.generateId(resourceId, fromTs, toTs);
+			const id = generateCellId(resourceId, fromTs, toTs);
 			const type = BusySlot.OffHours;
 
 			return { id, fromTs, toTs, resourceId, type };
 		});
 	}
 
+	#calculateUnavailableBusySlots(resourceId: number, dateTs: number, nowTs: number): BusySlotDto[]
+	{
+		return getUnavailableBusySlots({
+			resource: this.#getResource(resourceId),
+			dateTs,
+			nowTs,
+			bookingRanges: this.#getBookingRanges(resourceId, dateTs),
+		});
+	}
+
 	#calculateIntersectionBusySlots(resourceId: number, dateTs: number): BusySlotDto[]
 	{
-		const resource: ResourceModel = this.#getResource(resourceId);
-		if (resource.slotRanges.length === 0)
+		const resource = this.#getResource(resourceId);
+		if (!resource || resource.slotRanges.length === 0)
 		{
 			return [];
 		}
@@ -224,9 +246,7 @@ class BusySlots
 			...(this.#intersections[resourceId] ?? []),
 		];
 
-		const bookingRanges = this.#getBookings(dateTs)
-			.filter((booking: BookingModel) => booking.resourcesIds.includes(resourceId))
-			.map((booking: BookingModel) => this.#calculateMinutesRange(booking, dateTs));
+		const bookingRanges = this.#getBookingRanges(resourceId, dateTs);
 
 		const intersectingBookings = this.#getIntersectingBookings(intersectingResourcesIds, dateTs)
 			.filter((booking: BookingModel) => {
@@ -250,13 +270,14 @@ class BusySlots
 		}
 
 		const busyRanges = intersectingBookingRanges.flatMap((intersectingRange) => {
-			return this.#subtractRanges(intersectingRange, bookingRanges);
+			return subtractRanges(intersectingRange, bookingRanges);
 		});
 
 		return getIntersectionBusySlots({
 			resourceId,
 			busyRanges,
 			overbookingMap: this.#getOverbookingMap(),
+			isOverbookingAllowed: this.#getIsOverbookingAllowed(),
 			selectedDateTs: dateTs,
 			intersectingBookings,
 			intersectingResourcesIds,
@@ -281,49 +302,12 @@ class BusySlots
 		};
 	}
 
-	#subtractRanges(range, bookingRanges): Range[]
+	#getBookingRanges(resourceId: number, dateTs: number): Range[]
 	{
-		let remainingRanges = [{ ...range }];
-
-		bookingRanges.forEach((bookingRange) => {
-			remainingRanges = remainingRanges.flatMap((remainingRange) => {
-				if (this.#rangesOverlap(remainingRange, bookingRange))
-				{
-					const parts = [];
-					if (remainingRange.from < bookingRange.from)
-					{
-						parts.push({
-							from: remainingRange.from,
-							to: bookingRange.from,
-							id: remainingRange.id,
-						});
-					}
-
-					if (remainingRange.to > bookingRange.to)
-					{
-						parts.push({
-							from: bookingRange.to,
-							to: remainingRange.to,
-							id: remainingRange.id,
-						});
-					}
-
-					if (parts.length > 0)
-					{
-						return parts;
-					}
-				}
-
-				return [remainingRange];
-			});
-		});
-
-		return remainingRanges;
-	}
-
-	#rangesOverlap(range1, range2): boolean
-	{
-		return range1.from < range2.to && range2.from < range1.to;
+		return this.#getBookings(dateTs)
+			.filter((booking: BookingModel) => booking.resourcesIds.includes(resourceId))
+			.map((booking: BookingModel) => this.#calculateMinutesRange(booking, dateTs))
+		;
 	}
 
 	filterSlotRanges(slotRanges: { from: number, to: number }[]): { from: number, to: number }[]
@@ -350,14 +334,19 @@ class BusySlots
 			.filter(({ from, to }) => to - from > 0);
 	}
 
-	#getResource(resourceId: number): ResourceModel
+	#getResource(resourceId: number): ResourceModel | null
 	{
-		return Core.getStore().getters[`${Model.Resources}/getById`](resourceId);
+		return bookingStore.get().getters[`${Model.Resources}/getById`](resourceId) ?? null;
 	}
 
 	#getOverbookingMap(): OverbookingMap
 	{
-		return Core.getStore().getters[`${Model.Bookings}/overbookingMap`];
+		return bookingStore.get().getters[`${Model.Bookings}/overbookingMap`];
+	}
+
+	#getIsOverbookingAllowed(): (resourceId: number) => boolean
+	{
+		return bookingStore.get().getters[`${Model.Resources}/isOverbookingAllowed`];
 	}
 }
 

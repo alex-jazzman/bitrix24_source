@@ -6,6 +6,7 @@ import './style.css';
 
 const ARTICLE_CODE = '23240636'; // @todo set correct
 const POPUP_ID = 'crm-unavailable-fields-checker-popup';
+const TOOL_PANEL_CLASS = 'ui-entity-section-control';
 
 export class UnavailableFieldsChecker
 {
@@ -68,7 +69,7 @@ export class UnavailableFieldsChecker
 		const popup = this.#getPopup(targetNode, stageId);
 		this.#popup = popup;
 
-		await this.#afterTransition(targetNode);
+		await this.#afterTransition(this.#getTransitionElement(targetNode));
 
 		if (this.#popup !== popup)
 		{
@@ -157,7 +158,27 @@ export class UnavailableFieldsChecker
 		});
 	}
 
-	#afterTransition(element: HTMLElement): Promise<void> {
+	#getTransitionElement(targetNode: HTMLElement): HTMLElement
+	{
+		// Air buttons have no transition of their own, so wait for the sliding tool panel instead:
+		// a fixed popup bound while the panel is still moving would be positioned below the button.
+		return targetNode.closest(`.${TOOL_PANEL_CLASS}`) ?? targetNode;
+	}
+
+	#getTransitionTime(element: HTMLElement): number
+	{
+		const style = getComputedStyle(element);
+		const toMs = (value: string): number => {
+			const times = value.split(',').map((time) => (parseFloat(time) || 0) * 1000);
+
+			return Math.max(0, ...times);
+		};
+
+		return toMs(style.transitionDuration) + toMs(style.transitionDelay);
+	}
+
+	#afterTransition(element: HTMLElement): Promise<void>
+	{
 		return new Promise((resolve) => {
 			const done = () => {
 				Event.unbind(element, 'transitionend', handler);
@@ -174,8 +195,7 @@ export class UnavailableFieldsChecker
 				done();
 			};
 
-			const duration = parseFloat(getComputedStyle(element).transitionDuration) * 1000;
-			const timer = setTimeout(done, duration || 0);
+			const timer = setTimeout(done, this.#getTransitionTime(element));
 
 			Event.bind(element, 'transitionend', handler);
 		});

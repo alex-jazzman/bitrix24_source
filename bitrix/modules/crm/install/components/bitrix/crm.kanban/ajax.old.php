@@ -6,9 +6,11 @@
  * Please, use new ajax.php class for new features
  */
 
+use Bitrix\Crm\Component\DisableHelpers\OldInvoiceAccess;
 use Bitrix\Crm\Component\Utils\JsonCompatibleConverter;
 use Bitrix\Crm\Kanban\ViewMode;
 use Bitrix\Crm\Service\Container;
+use Bitrix\Main\Loader;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Web\Json;
 
@@ -46,6 +48,19 @@ $version = $request->get('version');
 $isVersion2 = ((int)$version === 2);
 
 global $APPLICATION;
+
+if (
+	Loader::includeModule('crm')
+	&& is_string($type)
+	&& \CCrmOwnerType::ResolveID(mb_strtoupper($type)) === \CCrmOwnerType::Invoice
+	&& OldInvoiceAccess::shouldCloseUi()
+)
+{
+	$error = OldInvoiceAccess::getAjaxError();
+	$error['error'] = Loc::getMessage('CRM_KANBAN_ERROR_ACCESS_DENIED');
+	$response = $context->getResponse()->copyHeadersTo(new \Bitrix\Main\Engine\Response\Json($error));
+	\Bitrix\Main\Application::getInstance()->end(0, $response);
+}
 
 //get one or more items
 if ($action === 'get')

@@ -20,7 +20,7 @@ table#tab_bizproc_edit_table tr:nth-of-type(3) td {
 }
 
 .bx-crm-edit-content-location-description {
-	color: #8F8F8F;
+	color: var(--ui-color-raw-text-888, #8F8F8F);
 	font-size: 11px;
 }
 

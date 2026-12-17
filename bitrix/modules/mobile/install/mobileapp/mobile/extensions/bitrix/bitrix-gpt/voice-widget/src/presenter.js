@@ -23,6 +23,7 @@ jn.define('bitrix-gpt/voice-widget/src/presenter', (require, exports, module) =>
 			this.opening = false;
 			this.closing = false;
 			this.disposed = false;
+			this.keepScreenOn = false;
 			this.closed = Promise.resolve();
 			this.unsubscribe = session.subscribe((snapshot) => this.syncVisibility(snapshot));
 			this.syncVisibility(session.getSnapshot());
@@ -34,6 +35,8 @@ jn.define('bitrix-gpt/voice-widget/src/presenter', (require, exports, module) =>
 			{
 				return;
 			}
+
+			this.syncKeepScreenOn(snapshot);
 
 			if (!snapshot.visible)
 			{
@@ -108,11 +111,13 @@ jn.define('bitrix-gpt/voice-widget/src/presenter', (require, exports, module) =>
 			}
 
 			this.widget = widget;
+			this.syncKeepScreenOn(this.session.getSnapshot());
 			this.props.onWidgetChanged?.(widget);
 			this.applyHeight();
 			widget.setListener((event) => {
 				if (event === 'onViewRemoved')
 				{
+					this.syncKeepScreenOn();
 					const closedProgrammatically = this.closing;
 					this.widget = null;
 					this.height = this.defaultHeight;
@@ -134,6 +139,16 @@ jn.define('bitrix-gpt/voice-widget/src/presenter', (require, exports, module) =>
 			{
 				this.closing = true;
 				widget.close();
+			}
+		}
+
+		syncKeepScreenOn(snapshot = null)
+		{
+			const enabled = Boolean(snapshot?.visible && snapshot.phase === 'recording' && this.widget && !this.disposed);
+			if (this.keepScreenOn !== enabled)
+			{
+				device.setIdleTimerDisabled?.(enabled);
+				this.keepScreenOn = enabled;
 			}
 		}
 
@@ -177,6 +192,7 @@ jn.define('bitrix-gpt/voice-widget/src/presenter', (require, exports, module) =>
 		dispose()
 		{
 			this.disposed = true;
+			this.syncKeepScreenOn();
 			this.unsubscribe();
 			this.closing = true;
 			this.widget?.close();

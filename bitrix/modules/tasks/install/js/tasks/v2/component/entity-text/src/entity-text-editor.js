@@ -10,6 +10,7 @@ import { type Store } from 'ui.vue3.vuex';
 
 import { Core } from 'tasks.v2.core';
 import { EntitySelectorEntity } from 'tasks.v2.const';
+import { idUtils } from 'tasks.v2.lib.id-utils';
 import { fileService, type FileService } from 'tasks.v2.provider.service.file-service';
 
 import { ExtendedEditorOptions, filterUnavailableToolbarItems } from './default-editor-options';
@@ -316,6 +317,10 @@ export class EntityTextEditor extends EventEmitter
 							moduleId: 'tasks',
 							category: 'tasks',
 							contextId: `tasks_${this.#entityId}`,
+							feature: idUtils.isTemplate(this.#entityId)
+								? 'tasks_template_description'
+								: 'tasks_description',
+							responseFormat: 'html',
 							menuForceTop: false,
 						},
 						triggerBySpace: true,
@@ -326,6 +331,7 @@ export class EntityTextEditor extends EventEmitter
 							moduleId: 'tasks',
 							category: 'tasks_results',
 							contextId: `tasks_result_${this.#entityId}`,
+							feature: 'tasks_result',
 							menuForceTop: false,
 						},
 						triggerBySpace: true,

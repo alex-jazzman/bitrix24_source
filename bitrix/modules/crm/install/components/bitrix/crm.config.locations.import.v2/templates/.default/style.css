@@ -119,16 +119,16 @@
 /* component */
 .bx-sli-note {
 	border: 1px solid;
-	border-color: #ede7d9 #eae4d2 #e5dfc9;
+	border-color: var(--ui-color-raw-border-eed, #ede7d9) var(--ui-color-raw-border-eed, #eae4d2) var(--ui-color-raw-border-edc, #e5dfc9);
 	border-radius: 2px;
 	-webkit-box-shadow: inset 0 1px 0 #fff;
 	box-shadow: inset 0 1px 0 #fff;
-	background-image: -webkit-linear-gradient(top, #fdfbed, #faf6d9);
-	background-image: -moz-linear-gradient(top, #fdfbed, #faf6d9);
-	background-image: -ms-linear-gradient(top, #fdfbed, #faf6d9);
-	background-image: -o-linear-gradient(top, #fdfbed, #faf6d9);
-	background-image: linear-gradient(to bottom, #fdfbed, #faf6d9);
-	color: #352c0c;
+	background-image: -webkit-linear-gradient(top, var(--ui-color-raw-bg-ffe, #fdfbed), var(--ui-color-raw-bg-ffd, #faf6d9));
+	background-image: -moz-linear-gradient(top, var(--ui-color-raw-bg-ffe, #fdfbed), var(--ui-color-raw-bg-ffd, #faf6d9));
+	background-image: -ms-linear-gradient(top, var(--ui-color-raw-bg-ffe, #fdfbed), var(--ui-color-raw-bg-ffd, #faf6d9));
+	background-image: -o-linear-gradient(top, var(--ui-color-raw-bg-ffe, #fdfbed), var(--ui-color-raw-bg-ffd, #faf6d9));
+	background-image: linear-gradient(to bottom, var(--ui-color-raw-bg-ffe, #fdfbed), var(--ui-color-raw-bg-ffd, #faf6d9));
+	color: var(--ui-color-raw-text-320, #352c0c);
 	font-size: 13px;
 	max-width: 500px;
 	margin-top: 20px;
@@ -141,7 +141,7 @@
 	margin-bottom: 20px;
 
 	border: 1px solid;
-	border-color: #ede7d9 #eae4d2 #e5dfc9;
+	border-color: var(--ui-color-raw-border-eed, #ede7d9) var(--ui-color-raw-border-eed, #eae4d2) var(--ui-color-raw-border-edc, #e5dfc9);
 	border-radius: 2px;
 	-webkit-box-shadow: inset 0 1px 0 #fff;
 	box-shadow: inset 0 1px 0 #fff;
@@ -158,18 +158,18 @@
 {
 	height: 32px;
 	border:1px solid;
-	border-color:#9ba6a8 #b1bbbe #bbc5c9 #b1bbbe;
+	border-color:var(--ui-color-raw-border-9aa, #9ba6a8) var(--ui-color-raw-border-bbb, #b1bbbe) var(--ui-color-raw-border-bcc, #bbc5c9) var(--ui-color-raw-border-bbb, #b1bbbe);
 	-webkit-box-shadow: 1px 1px 0 #fff, inset 0 2px 2px #c0cbce;
 	box-shadow: 1px 1px 0 #fff, inset 0 2px 2px #c0cbce;
-	background-color:#cdd8da;
-	background-image:-webkit-linear-gradient(top, #cdd8da, #c3ced1);
-	background-image:-moz-linear-gradient(top, #cdd8da, #c3ced1);
-	background-image:-ms-linear-gradient(top, #cdd8da, #c3ced1);
-	background-image:-o-linear-gradient(top, #cdd8da, #c3ced1);
-	background-image:linear-gradient(top, #ced9db, #c3ced1);
+	background-color:var(--ui-color-raw-bg-cdd, #cdd8da);
+	background-image:-webkit-linear-gradient(top, var(--ui-color-raw-bg-cdd, #cdd8da), var(--ui-color-raw-bg-ccd, #c3ced1));
+	background-image:-moz-linear-gradient(top, var(--ui-color-raw-bg-cdd, #cdd8da), var(--ui-color-raw-bg-ccd, #c3ced1));
+	background-image:-ms-linear-gradient(top, var(--ui-color-raw-bg-cdd, #cdd8da), var(--ui-color-raw-bg-ccd, #c3ced1));
+	background-image:-o-linear-gradient(top, var(--ui-color-raw-bg-cdd, #cdd8da), var(--ui-color-raw-bg-ccd, #c3ced1));
+	background-image:linear-gradient(top, var(--ui-color-raw-bg-cdd, #ced9db), var(--ui-color-raw-bg-ccd, #c3ced1));
 	border-radius: 2px;
 	text-align: center;
-	color: #6a808e;
+	color: var(--ui-color-raw-text-688, #6a808e);
 	text-shadow: 0 1px rgba(255,255,255,0.85);
 	font-size: 18px;
 	line-height: 35px;
@@ -180,7 +180,7 @@
 	height: 28px;
 	margin: 0 2px;
 	position: relative;
-	color: #6A808E;
+	color: var(--ui-color-raw-text-688, #6A808E);
 	font-size: 18px;
 	font-weight: bold;
 	line-height: 35px;
@@ -191,13 +191,13 @@
 .instal-progress-bar-alignment .instal-progress-bar-inner {
 	height: 28px;
 	border-radius: 2px;
-	border-top: solid 1px #52b9df;
-	background-color:#2396ce;
-	background-image:-webkit-linear-gradient(top, #27a8d7, #2396ce, #1c79c0);
-	background-image:-moz-linear-gradient(top, #27a8d7, #2396ce, #1c79c0);
-	background-image:-ms-linear-gradient(top, #27a8d7, #2396ce, #1c79c0);
-	background-image:-o-linear-gradient(top, #27a8d7, #2396ce, #1c79c0);
-	background-image:linear-gradient(top, #27a8d7, #2396ce, #1c79c0);
+	border-top: solid 1px var(--ui-color-raw-border-5bd, #52b9df);
+	background-color:var(--ui-color-raw-bg-29c, #2396ce);
+	background-image:-webkit-linear-gradient(top, var(--ui-color-raw-bg-2ad, #27a8d7), var(--ui-color-raw-bg-29c, #2396ce), var(--ui-color-raw-bg-17c, #1c79c0));
+	background-image:-moz-linear-gradient(top, var(--ui-color-raw-bg-2ad, #27a8d7), var(--ui-color-raw-bg-29c, #2396ce), var(--ui-color-raw-bg-17c, #1c79c0));
+	background-image:-ms-linear-gradient(top, var(--ui-color-raw-bg-2ad, #27a8d7), var(--ui-color-raw-bg-29c, #2396ce), var(--ui-color-raw-bg-17c, #1c79c0));
+	background-image:-o-linear-gradient(top, var(--ui-color-raw-bg-2ad, #27a8d7), var(--ui-color-raw-bg-29c, #2396ce), var(--ui-color-raw-bg-17c, #1c79c0));
+	background-image:linear-gradient(top, var(--ui-color-raw-bg-2ad, #27a8d7), var(--ui-color-raw-bg-29c, #2396ce), var(--ui-color-raw-bg-17c, #1c79c0));
 	position: absolute;
 	overflow: hidden;
 	top: 2px;
@@ -205,7 +205,7 @@
 }
 
 .instal-progress-bar-inner .instal-progress-bar-inner-text {
-	color: #fff;
+	color: var(--ui-color-raw-text-fff, #fff);
 	text-shadow: 0 1px rgba(0,0,0,0.2);
 	font-size: 18px;
 	line-height: 32px;
@@ -217,7 +217,7 @@
 }
 
 .instal-progress-bar-alignment .instal-progress-bar-span {
-	color: #6A808E;
+	color: var(--ui-color-raw-text-688, #6A808E);
 	font-size: 18px;
 	font-weight: bold;
 	line-height: 35px;

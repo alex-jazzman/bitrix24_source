@@ -5,7 +5,14 @@
  * CALL_SYNC_CALLS_EMPTY_STATE_TITLE or CALL_SYNC_CALLS_NOTHING_FOUND_TITLE --,
  * CALL_SYNC_CALLS_LIST_RELOAD_ERROR, and CALL_SYNC_CALLS_LIST_NEXT_PAGE_LOADED and
  * CALL_SYNC_CALLS_LIST_RELOADED with the count of a page, which PAGE_SIZE of the store keeps to two
- * digits. The longest of them in Russian is the refusal of a reload, 34 characters held for 1520 ms.
+ * digits. A change of the composition the live feed made is told by CALL_SYNC_CALLS_LIST_CHANGED,
+ * CALL_SYNC_CALLS_LIST_ROW_ADDED, CALL_SYNC_CALLS_LIST_ROW_REMOVED, and CALL_SYNC_CALLS_LIST_ROWS_ADDED and
+ * CALL_SYNC_CALLS_LIST_ROWS_REMOVED with the number of rows of one window of the feed: a refresh of the feed asks
+ * for no more than maxPageSize of the port, a hundred rows, so that number reaches three digits.
+ * The layer of participants of a row speaks through the same outbox:
+ * CALL_SYNC_CALLS_PARTICIPANTS_POPUP_LOADING, CALL_SYNC_CALLS_ROW_PARTICIPANTS with the number of participants
+ * of a call and CALL_SYNC_CALLS_PARTICIPANTS_POPUP_ERROR. The longest of them all in Russian is the refusal
+ * of a reload, 34 characters held for 1520 ms.
  * The beat holds any phrase up to 36 characters (1580 ms); a translation longer than that breaks the
  * budget, and the voice queue starts to grow by a phrase on every beat again. The budget is held for
  * every language by SyncCallsPageAnnouncerPhraseLengthTest of the module: a new beat moves its limit too.
@@ -26,6 +33,13 @@ const PHRASES_IN_FLIGHT = 3;
  * moved on twice since, and the oldest is the one worth losing.
  */
 const PHRASES_HELD = 2;
+
+/**
+ * The key the list hands its outbox down by, so that the layer of participants of a row speaks in the same beat
+ * instead of becoming a second voice of the column. It is no port: the outbox never leaves the view layer, so the
+ * key is a symbol of this file, kept out of the facade, and no string of another extension can match it by chance.
+ */
+export const AnnounceOutboxKey = Symbol('announceOutbox');
 
 export type AnnounceOutboxOptions = {
 	speak: (phrase: string) => void;

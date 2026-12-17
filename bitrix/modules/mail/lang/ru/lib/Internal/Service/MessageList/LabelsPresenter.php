@@ -1,0 +1,3 @@
+<?php
+$MESS['MAIL_MESSAGE_LIST_LABELS_PRESENTER_FILTER_ARIA'] = 'Показать письма с меткой «#NAME#»';
+$MESS['MAIL_MESSAGE_LIST_LABELS_PRESENTER_OF_MAILBOX'] = '#NAME# — метка ящика «#MAILBOX#»';

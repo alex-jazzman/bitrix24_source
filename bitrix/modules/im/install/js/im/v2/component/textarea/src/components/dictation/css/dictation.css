@@ -1,0 +1,481 @@
+/*
+ * The dictation of the agent chat: the button that starts it and the line that stands in the place of
+ * the field while it runs. Everything here is drawn with the BitrixGPT wheel - the wave, the loader and
+ * the glyph of the button - so the whole of the dictation reads as one thing the copilot does.
+ */
+
+.bx-im-dictation__container {
+	display: flex;
+	align-items: center;
+}
+
+.bx-im-dictation__button {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	background: none;
+	border: none;
+	cursor: pointer;
+}
+
+.bx-im-dictation__button.--disabled {
+	opacity: var(--ui-opacity-40);
+	cursor: default;
+}
+
+/* The onboarding of the dictation keeps the look of the messenger promos; the text stops before the
+   close cross the popup puts in its top right corner. */
+.bx-im-dictation-promo {
+	padding: var(--ui-space-inset-sm);
+	color: var(--ui-color-base-0);
+}
+
+/*
+ * The line lies OVER the row of the field rather than in place of it: the field and the paperclip go
+ * invisible but keep their place, so the composer keeps its height and a draft of three lines does not
+ * collapse to one when the recording starts.
+ */
+.bx-im-textarea__top.--dictation-line {
+	position: relative;
+}
+
+/* The field comes back after the line has gone: each change gets the screen to itself, or the end of
+   the dictation reads as one jump of everything at once. The recognised text lands in the field in one
+   go, and the height is set inline by the autosize of the field - so it is the field that carries the
+   movement, and the row and the buttons follow it by themselves.
+   The rules below live on the swap and not on the row: this stylesheet travels in the bundle of the
+   composer and reaches every chat of the messenger, and a height left transitioned would animate the
+   autosize of an ordinary field and lag behind the drag handle. The class outlives the line itself -
+   the field comes back after it has gone (textarea.js, DICTATION_SWAP_MS). */
+.bx-im-textarea__top.--dictation-swap .bx-im-textarea__element {
+	transition:
+		opacity 180ms ease-out 280ms,
+		height 160ms ease-out,
+		max-height 160ms ease-out;
+}
+
+.bx-im-textarea__top.--dictation-swap .bx-im-textarea__upload-menu-wrapper {
+	transition: opacity 180ms ease-out 280ms;
+}
+
+.bx-im-textarea__top.--dictation-line .bx-im-textarea__element,
+.bx-im-textarea__top.--dictation-line .bx-im-textarea__upload-menu-wrapper {
+	visibility: hidden;
+	opacity: 0;
+	transition: opacity 120ms ease-in, visibility 0s linear 120ms;
+}
+
+/*
+ * The order of the line: the cancel, the word, the wave - and the dot of the recording with the count
+ * pressed to the right edge. The count stands behind the wave and not in front of it for one reason:
+ * leaving, it takes its own place with it and drags everything to its right along. Behind the wave
+ * there is nothing to drag, so the wave itself never moves.
+ */
+.bx-im-dictation-line {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+	font: var(--im-font-size-lg)/var(--im-font-line-height-2xs) var(--im-font-family-system);
+}
+
+/* in the field the line takes the height of the paperclip and not of the whole row: the recognition
+   drops the text into the field, the row grows, and a layer stretched over all of it re-centres - the
+   line would jump up in the last moment before it goes */
+.bx-im-textarea__top .bx-im-dictation-line {
+	/* under the top of the row: the line stands lower than the glyph of the attach it replaces, closer
+	   to the text it speaks for */
+	top: 4px;
+	bottom: auto;
+	height: 24px;
+}
+
+/*
+ * The left end of the line is one box that never moves: the cancel stands in it while the record is
+ * taken, the loader while it is recognised. The word starts at the same pixel in both states, so
+ * nothing slides left when the state changes.
+ */
+.bx-im-dictation-line__lead {
+	display: grid;
+	flex: none;
+	place-items: center;
+	/* the box is the size of the glyph it holds, and never under the 24 of the smallest target WCAG 2.2
+	   takes: the cancel is the one way out of a recording */
+	width: 26px;
+	height: 26px;
+	/* 14 from the edge of the composer, counted the way the eye counts it: the field itself already
+	   holds 12 of them in its own padding, and the box adds the remaining 2 */
+	margin-left: var(--ui-space-inline-3xs);
+	/* the word stands 4 off the cancel: the step of the line is 8, and half of it is taken back here -
+	   the pair reads as one thing said, the way the loader and the word do in the recognition */
+	margin-right: var(--ui-space-inline-2xs-neg);
+}
+
+.bx-im-dictation-line__cancel {
+	/* the cancel stands where the paperclip stood and is as quiet as the paperclip was: it throws away
+	   what has been said, and it is not what the eye should land on first */
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	border: none;
+	border-radius: var(--ui-border-radius-xs, 4px);
+	background: none;
+	cursor: pointer;
+}
+
+.bx-im-dictation-line__cancel:hover {
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+}
+
+.bx-im-dictation-line__cancel:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset-inset);
+}
+
+.bx-im-dictation-line__text {
+	flex: 0 0 auto;
+	overflow: hidden;
+	/* the wave stands off the word by 12: the step of the line gives 8 of them and the word the other
+	   4. The word carries no column of its own - measured from the longer of the two states, the gap
+	   after the shorter one read as a hole */
+	margin-right: var(--ui-space-inline-2xs);
+	color: var(--im-textarea__font-color_primary);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+/* the box of the wave: it takes everything the line has left, and the run of bars inside it follows
+   the place rather than the other way round */
+.bx-im-dictation-line__mark {
+	display: grid;
+	flex: 1 1 auto;
+	place-items: center;
+	justify-items: start;
+	height: 22px;
+}
+
+/*
+ * The wave is the `DotWave` of the mobile app, kept to its geometry: a bar of 3 with a gap of 4. What
+ * is not spoken stays a dot; the rest grows with the level read off the stream being recorded.
+ */
+.bx-im-dictation-line__dotwave {
+	display: flex;
+	overflow: hidden;
+	align-items: center;
+	gap: 4px;
+	width: 100%;
+	height: 22px;
+	/* the box follows the run of the bars, and over the same time: the tail closes up and the box comes
+	   in with it, so the fade at its right edge always sits on the last bars */
+	transition: width 260ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* the recognition has nothing to the right of the wave, and a run cut off at full brightness reads as
+   a wave that ran out of room. The last fifth of it dissolves instead */
+.bx-im-dictation-line__dotwave.--think {
+	-webkit-mask: linear-gradient(to right, #000 0 34%, rgba(0, 0, 0, 0.45) 62%, transparent 86%);
+	mask: linear-gradient(to right, #000 0 34%, rgba(0, 0, 0, 0.45) 62%, transparent 86%);
+}
+
+.bx-im-dictation-line__dotwave i {
+	flex: none;
+	width: 3px;
+	height: 3px;
+	border-radius: var(--ui-border-radius-pill);
+	background-image: linear-gradient(
+		to right,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-1),
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-2),
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-3),
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-4),
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-5)
+	);
+	background-repeat: no-repeat;
+	background-size: var(--im-dictation-wave__width, 100%) 100%;
+	/* the reading comes every 35 ms and the bar takes 90 to reach it: the heights overlap one another
+	   and the wave moves the way a held note does, not the way a counter ticks. The rest of the times
+	   belong to the way into the recognition: the tail closes up, the gap it took goes with it, and the
+	   gradient is re-laid onto the shorter run - all over the same 260 ms, so the wave shrinks in front
+	   of the eye instead of being swapped for another one */
+	transition:
+		height 90ms ease-out,
+		width 260ms cubic-bezier(0.4, 0, 0.2, 1),
+		margin-right 260ms cubic-bezier(0.4, 0, 0.2, 1),
+		background-size 260ms cubic-bezier(0.4, 0, 0.2, 1),
+		opacity 220ms ease-in;
+}
+
+/* past the run of the recognition a bar is still there, it simply takes no room: it keeps its place in
+   the line and its own gap goes with it */
+.bx-im-dictation-line__dotwave i.--collapsed {
+	width: 0;
+	margin-right: -4px;
+	opacity: 0;
+}
+
+/*
+ * Two movements run across the bars of the recognition at once and never meet twice in the same place:
+ * the height goes one way in 1.1 s, the light goes the other way in 2.3 s. Each is spread over the
+ * whole run for exactly one period of its own, so both go round without a seam, and together they read
+ * as a wave that is thinking rather than a row of sticks ticking. Both are transform and opacity only -
+ * the compositor carries them at the frame rate of the screen, whatever else the page is doing.
+ */
+.bx-im-dictation-line__dotwave.--think i {
+	transform-origin: center;
+	/* the transitions of the bar are left alone on purpose: cut off here, the tail of the wave would
+	   close up within the very frame the recognition begins - the wave would not shrink, it would be
+	   replaced. The movement below is an animation, and an animation outranks a transition anyway */
+	animation:
+		bx-im-dictation-think-rise 1.1s cubic-bezier(0.45, 0, 0.55, 1) infinite,
+		bx-im-dictation-think-glow 2.3s ease-in-out infinite;
+	animation-delay:
+		calc(var(--im-dictation-wave__index) / var(--im-dictation-wave__count) * -1.1s),
+		calc(
+			(var(--im-dictation-wave__count) - var(--im-dictation-wave__index))
+			/ var(--im-dictation-wave__count) * -2.3s
+		);
+	will-change: transform, opacity;
+}
+
+@keyframes bx-im-dictation-think-rise {
+	0%, 100% { transform: scaleY(0.3); }
+	50% { transform: scaleY(1.45); }
+}
+
+@keyframes bx-im-dictation-think-glow {
+	0%, 100% { opacity: 0.35; }
+	50% { opacity: 1; }
+}
+
+/* the dot of a recording: the very one the panel of a voice message lights, and it blinks the way a
+   record light does - slowly, without pulling the eye off the words */
+.bx-im-dictation-line__rec {
+	flex: none;
+	width: 5px;
+	height: 5px;
+	margin-right: calc(var(--ui-space-inline-xs) / -2);
+	border-radius: var(--ui-border-radius-circle, 50%);
+	background-color: var(--ui-color-accent-main-alert);
+	animation: bx-im-dictation-rec-blink 1.4s ease-in-out infinite;
+}
+
+@keyframes bx-im-dictation-rec-blink {
+	0%, 100% { opacity: 1; }
+	50% { opacity: 0.25; }
+}
+
+.bx-im-dictation-line__timer {
+	flex-shrink: 0;
+	/* the count stops 12 short of the edge of the composer: 8 of them are the padding of the field, and
+	   the count adds the remaining 4 */
+	margin-right: var(--ui-space-inline-2xs);
+	/* base-3 is the grey of a secondary text, and on the white of the composer it stands at 3.5:1 -
+	   under the 4.5 of AA at this size. The count says how long the record is and is read, not glanced
+	   at, so it takes the darker grey of the design system: 7.5:1 */
+	color: var(--ui-color-base-2);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+/* the last ten seconds of the record: the same warning colour the panel of a voice message counts down
+   in, next to the words that say it in full */
+.bx-im-dictation-line__timer.--limit {
+	color: var(--ui-color-accent-main-warning);
+}
+
+/*
+ * The loader is drawn here and not taken from `im.v2.component.elements.loader`: that spinner is a
+ * circle with three of its four borders painted, and a border takes one flat colour - a gradient cannot
+ * live in it. Here the ring is a conic sweep of the BitrixGPT wheel cut out by a mask, so the wait is
+ * painted with the very same colours as the wave beside it.
+ */
+.bx-im-dictation-line__loader {
+	position: relative;
+	width: 16px;
+	height: 16px;
+	border-radius: var(--ui-border-radius-circle, 50%);
+	-webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
+	mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
+}
+
+/* the wheel turns under a mask that stands still: a mask rotating together with what it cuts is
+   re-drawn every frame, and at this size the ring visibly shivers */
+.bx-im-dictation-line__loader i {
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	background: conic-gradient(
+		from 0deg,
+		transparent 0 12%,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-1) 22%,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-2) 42%,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-3) 62%,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-4) 82%,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-5) 100%
+	);
+	animation: bx-im-dictation-loader-spin 1s linear infinite;
+	will-change: transform;
+}
+
+@keyframes bx-im-dictation-loader-spin {
+	to { transform: rotate(1turn); }
+}
+
+/*
+ * The way in and out of the dictation. Nothing switches in one cut: the line rises into its place while
+ * the field under it fades, and on the way back the field comes up as the line settles down.
+ */
+.bx-im-dictation-line-swap-enter-active {
+	transition: opacity 180ms ease-out, transform 180ms cubic-bezier(0.25, 0.8, 0.35, 1);
+}
+
+.bx-im-dictation-line-swap-leave-active {
+	transition: opacity 120ms ease-in, transform 120ms ease-in;
+}
+
+.bx-im-dictation-line-swap-enter-from,
+.bx-im-dictation-line-swap-leave-to {
+	opacity: 0;
+	transform: translateY(4px);
+}
+
+/* the timer stands at the end of the line and leaves towards its middle: pulled out at once, it would
+   drag everything to its right by its own width and the step of the row */
+.bx-im-dictation-line-side-enter-active {
+	transition: opacity 160ms ease-out, transform 160ms cubic-bezier(0.25, 0.8, 0.35, 1);
+}
+
+.bx-im-dictation-line-side-leave-active {
+	overflow: hidden;
+	transition:
+		opacity 110ms ease-in,
+		max-width 200ms cubic-bezier(0.25, 0.8, 0.35, 1),
+		margin-left 200ms cubic-bezier(0.25, 0.8, 0.35, 1),
+		margin-right 200ms cubic-bezier(0.25, 0.8, 0.35, 1),
+		transform 200ms ease-in;
+}
+
+.bx-im-dictation-line-side-leave-from {
+	max-width: 80px;
+}
+
+.bx-im-dictation-line-side-enter-from,
+/* the half-step on each side takes the gap of the row with it, or the last pixels would snap */
+.bx-im-dictation-line-side-leave-to {
+	max-width: 0;
+	margin-right: calc(var(--ui-space-inline-xs) / -2);
+	margin-left: calc(var(--ui-space-inline-xs) / -2);
+	opacity: 0;
+	transform: scale(0.82);
+}
+
+/* the cancel and the loader take the one place: the old one leaves before the new one comes */
+.bx-im-dictation-line-mark-enter-active {
+	transition: opacity 150ms ease-out, transform 150ms cubic-bezier(0.25, 0.8, 0.35, 1);
+}
+
+.bx-im-dictation-line-mark-leave-active {
+	transition: opacity 100ms ease-in, transform 100ms ease-in;
+}
+
+.bx-im-dictation-line-mark-enter-from,
+.bx-im-dictation-line-mark-leave-to {
+	opacity: 0;
+	transform: scale(0.7);
+}
+
+/* "Слушаю" gives way to "Распознаю речь…" through a fade, and so does the notice about the end of the
+   record: one word leaves before the next one comes, and the line keeps its place under them */
+.bx-im-dictation-line-word-enter-active {
+	transition: opacity 160ms ease-out;
+}
+
+.bx-im-dictation-line-word-leave-active {
+	transition: opacity 110ms ease-in;
+}
+
+.bx-im-dictation-line-word-enter-from,
+.bx-im-dictation-line-word-leave-to {
+	opacity: 0;
+}
+
+/*
+ * The glyph of the dictation: "Voice to message Ai" of the design system. It has not reached
+ * ui.icon-set yet, so the file lives here and only the path of the mask is swapped - the size, the
+ * colour and the hover stay the set's own. When the glyph arrives, the rules below go away and the
+ * button takes its name instead.
+ */
+.bx-im-dictation__button .ui-icon-set.--o-microphone-sounds-ai {
+	--ui-icon-set__icon-path: url('images/voice-to-message-ai.svg');
+	--ui-icon-set__icon-size: 24px;
+
+	position: relative;
+}
+
+/* the wheel lies over the flat glyph and comes up under the pointer: the mask of the icon cuts both by
+   the same shape, so what fades in is the glyph itself and nothing around it */
+.bx-im-dictation__button .ui-icon-set.--o-microphone-sounds-ai::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	opacity: 0;
+	transition: opacity 200ms ease-out;
+	background-image: linear-gradient(
+		256.63deg,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-5) 2.92%,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-4) 26%,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-3) 49.07%,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-2) 76.77%,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-1) 86%
+	);
+}
+
+.bx-im-dictation__button:hover .ui-icon-set.--o-microphone-sounds-ai::after {
+	opacity: 1;
+}
+
+/* the button out of reach keeps the flat glyph: the wheel would read as an invitation */
+.bx-im-dictation__button.--disabled:hover .ui-icon-set.--o-microphone-sounds-ai::after {
+	opacity: 0;
+}
+
+/* the movement is what the line says; without it the colour stays and simply does not move */
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-dictation-line,
+	.bx-im-dictation-line__rec,
+	.bx-im-dictation-line__dotwave.--think i {
+		animation: none;
+	}
+
+	/* the wait of the recognition is the one movement that stays: with nothing turning there is no
+	   telling the work from a stall - it is only slowed down */
+	.bx-im-dictation-line__loader i {
+		animation-duration: 2s;
+	}
+
+	.bx-im-dictation-line__dotwave,
+	.bx-im-dictation-line__dotwave i,
+	.bx-im-dictation-line-swap-enter-active,
+	.bx-im-dictation-line-swap-leave-active,
+	.bx-im-dictation-line-side-enter-active,
+	.bx-im-dictation-line-side-leave-active,
+	.bx-im-dictation-line-mark-enter-active,
+	.bx-im-dictation-line-mark-leave-active,
+	.bx-im-dictation-line-word-enter-active,
+	.bx-im-dictation-line-word-leave-active,
+	.bx-im-textarea__top.--dictation-swap .bx-im-textarea__element,
+	.bx-im-textarea__top.--dictation-swap .bx-im-textarea__upload-menu-wrapper,
+	.bx-im-dictation__button .ui-icon-set.--o-microphone-sounds-ai::after {
+		transition: none;
+	}
+}

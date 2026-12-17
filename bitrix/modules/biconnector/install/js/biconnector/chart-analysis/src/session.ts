@@ -203,7 +203,11 @@ export class ChartAnalysisSession
 			enabled: true,
 			mode: this.#mode,
 			labels: {
-				action: Loc.getMessage('BICONNECTOR_CHART_ANALYSIS_ACTION', replacements) ?? '',
+				action: (
+					this.#config.isAgentRenamed === true
+						? Loc.getMessage('BICONNECTOR_CHART_ANALYSIS_ACTION_AGENT')
+						: Loc.getMessage('BICONNECTOR_CHART_ANALYSIS_ACTION', replacements)
+				) ?? '',
 				unavailable: Loc.getMessage('BICONNECTOR_CHART_ANALYSIS_UNAVAILABLE', replacements) ?? '',
 				busy: Loc.getMessage('BICONNECTOR_CHART_ANALYSIS_BUSY', replacements) ?? '',
 			},

@@ -8,6 +8,9 @@ jn.define('im/messenger/controller/recent/service/server-load/all', (require, ex
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const FolderServerLoadService = require('im/messenger/controller/recent/service/server-load/folder');
 	const { ServerLoadUtils } = require('im/messenger/controller/recent/service/server-load/lib/utils');
+	const {
+		getPageTitleRevision, preserveTitlesChangedAfterRequest,
+	} = require('im/messenger/model/dialogues/copilot/title-state');
 
 	/**
 	 * @implements {IServerLoadService}
@@ -29,7 +32,7 @@ jn.define('im/messenger/controller/recent/service/server-load/all', (require, ex
 		 * @param {?FilterId} [requestedMode] the mode the loader requested the page in
 		 * @return {Promise<void>}
 		 */
-		async processResult(recentData, firstPage = false, requestedMode = null)
+		async processResult(recentData, firstPage = false, requestedMode = null, titleRevision = undefined)
 		{
 			if (!recentData || !Type.isArray(recentData.items))
 			{
@@ -39,6 +42,9 @@ jn.define('im/messenger/controller/recent/service/server-load/all', (require, ex
 			}
 
 			const modelData = this.prepareDataForModels(recentData);
+			const changedTitles = preserveTitlesChangedAfterRequest(
+				modelData, this.store, titleRevision ?? getPageTitleRevision(recentData),
+			);
 			const point = new PerfPoint('recent-all-server-tail', this.recentLocator.get('id')).start();
 
 			try
@@ -73,6 +79,7 @@ jn.define('im/messenger/controller/recent/service/server-load/all', (require, ex
 				}
 
 				this.showLoaderByRestResult(recentData);
+				ServerLoadUtils.refreshStaleCopilotTitles(this.store, changedTitles);
 			}
 			catch (error)
 			{

@@ -1,0 +1,4 @@
+<?php
+$MESS['BOOKING_DEAL_HELPER_CATEGORY_FROM_RESOURCE'] = 'From resource settings';
+$MESS['BOOKING_DEAL_HELPER_CATEGORY_MENU_TITLE'] = 'Create deal in pipeline';
+$MESS['BOOKING_DEAL_HELPER_HIDDEN_CATEGORY'] = 'Hidden pipeline';

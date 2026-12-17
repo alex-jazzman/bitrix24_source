@@ -13,6 +13,7 @@ return [
 		'ui-system/layout/area',
 		'ui-system/blocks/icon',
 		'utils/object',
+		'syncconnector-loader',
 
 		'im:messenger/const',
 		'im:messenger/provider/services/chat',
@@ -35,6 +36,7 @@ return [
 		'im:messenger/controller/sidebar-v2/search',
 		'im:messenger/controller/sidebar-v2/loc',
 		'im:messenger/controller/dialog/lib/helper/text',
+		'im:messenger/controller/dialog/lib/header/buttons/buttons', // @keep its bundle gives the call menu
 		'im:messenger/controller/sidebar-v2/ui/layout/work-position',
 		'im:messenger/controller/sidebar-v2/ui/chat-description',
 		'im:messenger/controller/sidebar-v2/ui/sidebar-avatar',

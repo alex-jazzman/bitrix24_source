@@ -1,5 +1,5 @@
 <?php
-/* @var CMain APPLICATION */
+/** @var CMain $APPLICATION */
 IncludeModuleLangFile(__FILE__);
 ?>
 <form action="<?php echo $APPLICATION->GetCurPage()?>" name="form1">

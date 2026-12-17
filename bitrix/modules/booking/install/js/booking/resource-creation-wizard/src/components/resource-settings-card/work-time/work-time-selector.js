@@ -11,15 +11,15 @@ export const WorkTimeSelector = {
 	name: 'ResourceSettingsCardWorkTimeSelector',
 	emits: [
 		'update',
-		'updateGlobalSchedule',
-		'getGlobalSchedule',
+		'updateCompanySchedule',
+		'getCompanySchedule',
 	],
 	props: {
 		initialSlotRanges: {
 			type: Array,
 			required: true,
 		},
-		isGlobalSchedule: {
+		isCompanySchedule: {
 			type: Boolean,
 			required: true,
 		},
@@ -52,7 +52,6 @@ export const WorkTimeSelector = {
 	{
 		return {
 			localSlotRanges: this.processSlotRanges(this.initialSlotRanges),
-			isChecked: this.isGlobalSchedule,
 			hasTimezonesDifference: false,
 			formattedInitialOffset: '',
 			formattedCurrentOffset: '',
@@ -69,10 +68,6 @@ export const WorkTimeSelector = {
 				this.localSlotRanges = this.processSlotRanges(newSlotRanges);
 			},
 			deep: true,
-		},
-		isChecked(checked): void
-		{
-			this.$emit('updateGlobalSchedule', checked);
 		},
 	},
 	methods: {
@@ -97,7 +92,7 @@ export const WorkTimeSelector = {
 								const extraSettings = innerBaseEvent.getData();
 								extraSettings.reloadAfterClose = false;
 
-								this.$emit('getGlobalSchedule');
+								this.$emit('getCompanySchedule');
 							},
 						);
 					},
@@ -173,10 +168,23 @@ export const WorkTimeSelector = {
 		},
 		onSlotClick(): void
 		{
-			this.isChecked = false;
+			if (this.isChecked)
+			{
+				this.isChecked = false;
+			}
 		},
 	},
 	computed: {
+		isChecked: {
+			get(): boolean
+			{
+				return this.isCompanySchedule;
+			},
+			set(isChecked: boolean): void
+			{
+				this.$emit('updateCompanySchedule', isChecked);
+			},
+		},
 		companyWorkTimeOptionLabel(): string
 		{
 			return this.loc('BRCW_SETTINGS_CARD_WORK_TIME_COMPANY_OPTION');
@@ -216,6 +224,7 @@ export const WorkTimeSelector = {
 							v-model="isChecked"
 						>
 						<span
+							data-id="brcw-settings-work-time-company-link"
 							class="ui-ctl-label-text work-time-selector-label-text"
 							:class="{'--disabled': !isCompanyScheduleAccess || companyScheduleUrl === ''}"
 							@click="openCompanyWorkTime"

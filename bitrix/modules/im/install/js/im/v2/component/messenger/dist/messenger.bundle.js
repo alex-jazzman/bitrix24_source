@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
-(function (exports, main_core_events, planner, ui_designTokens, ui_fontawesome4, ui_fonts_opensans, ui_vue3, im_integration_viewer, im_v2_component_list_navigator, im_v2_component_content_openlines, im_v2_component_playerBar, im_v2_const, im_v2_css_classes, im_v2_css_icons, im_v2_css_tokens, im_v2_lib_a11y, im_v2_lib_bulkActions, im_v2_lib_counter, im_v2_lib_desktop, im_v2_lib_escManager, im_v2_lib_feature, im_v2_lib_folder, im_v2_lib_init, im_v2_lib_layout, im_v2_lib_logger, im_v2_lib_pageContext, im_v2_lib_playback, im_v2_lib_router, im_v2_lib_theme, im_v2_component_desktop_modeSelectionBanner, im_v2_lib_analytics, im_v2_lib_desktopApi, im_v2_lib_promo, im_public, main_core, main_sidepanel, im_v2_lib_slider, ui_iconSet_api_vue, ui_iconSet_outline, ui_system_typography_vue, ui_vue3_components_button, im_v2_component_elements_popup, im_v2_application_core, im_v2_provider_service_folder, main_popup, ui_a11y, im_v2_lib_notifier, ui_buttons, ui_system_dialog, ui_system_menu, im_v2_lib_menu, ui_cnt, ui_vue3_components_counter, ui_iconSet_solid, ui_system_highlighter, ui_iconSet_api_core, im_v2_component_content_chat, im_v2_component_content_chatForms_forms, im_v2_component_content_folderForms, im_v2_component_content_market, im_v2_component_content_notification, im_v2_component_content_openlinesV2, im_v2_component_content_settings, im_v2_component_list_container_channel, im_v2_component_list_container_collab, im_v2_component_list_container_aiAssistant, im_v2_component_list_container_meeting, im_v2_component_list_container_openline, im_v2_component_list_container_recent, im_v2_component_list_container_task, im_v2_component_list_container_folder, im_v2_component_list_container_vibecodeApp) {
+(function (exports, main_core_events, planner, ui_designTokens, ui_fontawesome4, ui_fonts_opensans, ui_vue3, im_integration_viewer, im_v2_component_list_navigator, im_v2_component_content_openlines, im_v2_component_playerBar, im_v2_const, im_v2_css_classes, im_v2_css_icons, im_v2_css_tokens, im_v2_lib_a11y, im_v2_lib_bulkActions, im_v2_lib_counter, im_v2_lib_desktop, im_v2_lib_escManager, im_v2_lib_feature, im_v2_lib_folder, im_v2_lib_init, im_v2_lib_layout, im_v2_lib_logger, im_v2_lib_pageContext, im_v2_lib_playback, im_v2_lib_router, im_v2_lib_theme, im_v2_component_desktop_modeSelectionBanner, im_v2_lib_analytics, im_v2_lib_desktopApi, im_v2_lib_promo, im_public, main_core, main_sidepanel, im_v2_lib_slider, ui_iconSet_api_vue, ui_iconSet_outline, ui_system_typography_vue, ui_vue3_components_button, im_v2_component_elements_popup, im_v2_application_core, im_v2_provider_service_folder, im_v2_component_elements_bitrixGptAgentPromo, main_popup, ui_a11y, im_v2_lib_notifier, ui_buttons, ui_system_dialog, ui_system_menu, im_v2_lib_menu, ui_cnt, ui_vue3_components_counter, ui_iconSet_solid, ui_system_highlighter, ui_iconSet_api_core, im_v2_component_content_chat, im_v2_component_content_chatForms_forms, im_v2_component_content_folderForms, im_v2_component_content_market, im_v2_component_content_notification, im_v2_component_content_openlinesV2, im_v2_component_content_settings, im_v2_component_list_container_channel, im_v2_component_list_container_collab, im_v2_component_list_container_aiAssistant, im_v2_component_list_container_meeting, im_v2_component_list_container_openline, im_v2_component_list_container_recent, im_v2_component_list_container_task, im_v2_component_list_container_folder, im_v2_component_list_container_vibecodeApp) {
 	'use strict';
 
 	// @vue/component
@@ -347,7 +347,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	`
 	};
 
-	const QUEUE_ID = 'im-folder-all-settings-banner';
+	const QUEUE_ID$1 = 'im-folder-all-settings-banner';
 
 	// @vue/component
 	const FolderAllSettingsBanner = {
@@ -368,7 +368,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			};
 		},
 		created() {
-			this.launcher = new QueuedLauncher(QUEUE_ID);
+			this.launcher = new QueuedLauncher(QUEUE_ID$1);
 			this.focusBeforeBanner = null;
 		},
 		async mounted() {
@@ -396,9 +396,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				});
 			},
 			onShown() {
-				if (!im_v2_lib_promo.PromoManager.getInstance().confirmShown(im_v2_const.PromoId.folderAllSettingsBanner)) {
+				if (!im_v2_lib_promo.PromoManager.getInstance().needToShow(im_v2_const.PromoId.folderAllSettingsBanner)) {
 					this.close();
+					return;
 				}
+				void im_v2_lib_promo.PromoManager.getInstance().markAsWatched(im_v2_const.PromoId.folderAllSettingsBanner);
 			},
 			async close() {
 				this.isVisible = false;
@@ -420,6 +422,59 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	`
 	};
 
+	const QUEUE_ID = 'im-folder-panel-bitrix-gpt-agent-promo';
+
+	// @vue/component
+	const BitrixGptFolderPromo = {
+		name: 'BitrixGptFolderPromo',
+		components: {
+			BitrixGptAgentPromo: im_v2_component_elements_bitrixGptAgentPromo.BitrixGptAgentPromo
+		},
+		props: {
+			getFolderElement: {
+				type: Function,
+				required: true
+			}
+		},
+		data() {
+			return {
+				bindElement: null
+			};
+		},
+		created() {
+			this.launcher = new QueuedLauncher(QUEUE_ID);
+		},
+		mounted() {
+			const promoManager = im_v2_lib_promo.PromoManager.getInstance();
+			// The folder tour goes first: the promo waits for the next page load.
+			if (!promoManager.needToShow(im_v2_const.PromoId.bitrixGptAgent) || promoManager.needToShow(im_v2_const.PromoId.folderAllOnboarding)) {
+				return;
+			}
+			void this.launcher.request(() => this.show());
+		},
+		beforeUnmount() {
+			this.launcher.cancel();
+		},
+		methods: {
+			show() {
+				const bindElement = this.getFolderElement(im_v2_const.SystemFolderCode.copilot) ?? null;
+				if (!bindElement || !isMessengerOnTop() || !im_v2_lib_promo.PromoManager.getInstance().needToShow(im_v2_const.PromoId.bitrixGptAgent)) {
+					this.launcher.finish();
+					return;
+				}
+				this.bindElement = bindElement;
+			},
+			close() {
+				this.bindElement = null;
+				this.launcher.finish();
+			}
+		},
+		template: `
+		<BitrixGptAgentPromo v-if="bindElement" :bindElement="bindElement" @close="close" />
+	`
+	};
+
+	const NO_SLOT$1 = -1;
 	const union = (list, added) => {
 		return [...list, ...added.filter(item => !list.includes(item))];
 	};
@@ -444,6 +499,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		#state;
 		#visible;
 		#hidden;
+		#sortedIds;
 		static createState() {
 			return {
 				order: [],
@@ -456,6 +512,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			this.#state = state;
 			this.#visible = new Map(registry.visible.map(folder => [folder.id, folder]));
 			this.#hidden = new Map(registry.hidden.map(folder => [folder.id, folder]));
+			this.#sortedIds = registry.sortedIds;
 		}
 		getVisibleRows() {
 			return this.#getFolders(this.#getOrder().filter(folderId => this.isShown(folderId)));
@@ -541,7 +598,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			if (this.#hidden.has(folderId)) {
 				return {
 					...this.#state,
-					order: this.#withHeldSlot(folderId),
+					order: this.#getOrderWithRestoredFolder(folderId),
 					restoreMarks: union(restoreMarks, [folderId])
 				};
 			}
@@ -553,20 +610,22 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 
 		/**
-		 * The order with a folder brought back by its mark put into the slot it has been holding all the
-		 * time it was hidden. The slot is read from the sort of the folder, which is the very key the
-		 * server keeps its rows by, so the row is drawn where the save is going to leave it.
+		 * The visible order with a folder marked to come back: the folder returns in front of the first row
+		 * that stands after it in the registry, or to the end when none does. The registry keeps the order of
+		 * the server, so the row is drawn where the save is going to leave it.
 		 */
-		#withHeldSlot(folderId) {
-			const folder = this.#getFolder(folderId);
-			const order = this.#getOrder();
-			const slot = order.findIndex(rowId => {
-				const row = this.#getFolder(rowId);
-				return row.sort > folder.sort || row.sort === folder.sort && row.id > folder.id;
-			});
-			const kept = [...order];
-			kept.splice(slot === -1 ? kept.length : slot, 0, folderId);
-			return kept;
+		#getOrderWithRestoredFolder(folderId) {
+			const currentOrder = this.#getOrder();
+			const newSlot = currentOrder.findIndex(rowId => this.#isAfterInRegistry(rowId, folderId));
+			if (newSlot === NO_SLOT$1) {
+				return [...currentOrder, folderId];
+			}
+			const rowsBefore = currentOrder.slice(0, newSlot);
+			const rowsAfter = currentOrder.slice(newSlot);
+			return [...rowsBefore, folderId, ...rowsAfter];
+		}
+		#isAfterInRegistry(rowId, folderId) {
+			return this.#sortedIds.indexOf(rowId) > this.#sortedIds.indexOf(folderId);
 		}
 		#getOrder() {
 			return this.#arrange(this.#state.order, [...this.#visible.keys()]).filter(folderId => this.#visible.has(folderId) || this.isShown(folderId));
@@ -1306,10 +1365,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			hiddenFolderList() {
 				return this.$store.getters['recent/folders/getHiddenList'];
 			},
+			sortedIds() {
+				return this.$store.getters['recent/folders/getList'].map(folder => folder.id);
+			},
 			draft() {
 				return new FolderListDraft(this.draftState, {
 					visible: this.folderList,
-					hidden: this.hiddenFolderList
+					hidden: this.hiddenFolderList,
+					sortedIds: this.sortedIds
 				});
 			},
 			layoutName() {
@@ -3096,7 +3159,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			FolderListSettings,
 			OnboardingTour,
 			SoundVolumeOnboarding,
-			FolderAllSettingsBanner
+			FolderAllSettingsBanner,
+			BitrixGptFolderPromo
 		},
 		data() {
 			return {
@@ -3379,9 +3443,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			// The card reports itself once it has really reached the screen, so a card the queue let out over
 			// a messenger already on its way out leaves the promo for the next visit.
 			onSoundOnboardingShown() {
-				if (!im_v2_lib_promo.PromoManager.getInstance().confirmShown(im_v2_const.PromoId.soundVolume)) {
+				if (!im_v2_lib_promo.PromoManager.getInstance().needToShow(im_v2_const.PromoId.soundVolume)) {
 					this.closeSoundOnboarding();
+					return;
 				}
+				void im_v2_lib_promo.PromoManager.getInstance().markAsWatched(im_v2_const.PromoId.soundVolume);
 			},
 			closeSoundOnboarding() {
 				this.isSoundOnboardingVisible = false;
@@ -3479,6 +3545,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				@close="closeSoundOnboarding"
 			/>
 			<FolderAllSettingsBanner v-if="hasAllFolder" :getFocusFallback="getFocusFallback" />
+			<BitrixGptFolderPromo :getFolderElement="getFolderElement" />
 		</div>
 	`
 	};
@@ -3706,7 +3773,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			}) {
 				void this.getLayoutManager().setLayout({
 					name: layoutName,
-					entityId: dialogId
+					entityId: dialogId,
+					params: layoutName === this.layoutName ? this.layout.params : {}
 				});
 			},
 			getLayoutManager() {
@@ -3745,5 +3813,5 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 
 	exports.Messenger = Messenger;
 
-})(this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {}, BX.Event, BX, window, BX, BX, BX.Vue3, BX.Messenger.Integration.Viewer, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.Content, BX.Messenger.v2.Component, BX.Messenger.v2.Const, BX.Messenger.v2.Css, BX.Messenger.v2.Css, BX.Messenger.v2.Css, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Desktop, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX, BX.SidePanel, BX.Messenger.v2.Lib, BX.UI.IconSet, window, BX.UI.System.Typography.Vue, BX.Vue3.Components, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Application, BX.Messenger.v2.Service, BX.Main, BX.UI.Accessibility, BX.Messenger.v2.Lib, BX.UI, BX.UI.System, BX.UI.System, BX.Messenger.v2.Lib, BX.UI, BX.UI.Vue3.Components, window, BX.UI.System, BX.UI.IconSet, BX.Messenger.v2.Component.Content, BX.Messenger.v2.Component.Content, BX.Messenger.v2.Component.Content, BX.Messenger.v2.Component.Content, BX.Messenger.v2.Component.Content, BX.Messenger.v2.Component.Content, BX.Messenger.v2.Component.Content, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.IM.V2.Component.List.Container);
+})(this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {}, BX.Event, BX, window, BX, BX, BX.Vue3, BX.Messenger.Integration.Viewer, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.Content, BX.Messenger.v2.Component, BX.Messenger.v2.Const, BX.Messenger.v2.Css, BX.Messenger.v2.Css, BX.Messenger.v2.Css, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Desktop, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX, BX.SidePanel, BX.Messenger.v2.Lib, BX.UI.IconSet, window, BX.UI.System.Typography.Vue, BX.Vue3.Components, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Application, BX.Messenger.v2.Service, BX.Messenger.v2.Component.Elements, BX.Main, BX.UI.Accessibility, BX.Messenger.v2.Lib, BX.UI, BX.UI.System, BX.UI.System, BX.Messenger.v2.Lib, BX.UI, BX.UI.Vue3.Components, window, BX.UI.System, BX.UI.IconSet, BX.Messenger.v2.Component.Content, BX.Messenger.v2.Component.Content, BX.Messenger.v2.Component.Content, BX.Messenger.v2.Component.Content, BX.Messenger.v2.Component.Content, BX.Messenger.v2.Component.Content, BX.Messenger.v2.Component.Content, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.IM.V2.Component.List.Container);
 //# sourceMappingURL=messenger.bundle.js.map

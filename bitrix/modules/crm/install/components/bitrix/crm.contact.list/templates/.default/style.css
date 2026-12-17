@@ -55,6 +55,10 @@ div.rq-multi-val-sep { margin-top: 8px; }
 
 /* the primary label of a client tab row: under the name and the description, apart from them */
 div.crm-client-summary-wrapper .crm-client-tab-primary-label { margin-top: var(--ui-space-stack-2xs2, 6px); }
+/* the fill of "ui-label-light" is a border token, dark in high contrast: the label keeps its light fill */
+div.crm-client-summary-wrapper .crm-client-tab-primary-label .ui-label-light.ui-label-fill {
+	background-color: var(--ui-color-raw-bg-eee, #e6e7e9);
+}
 
 /* client tab panel: the "Unbind" link button with the icon "o-unlink" of ui.icon-set, sized as the icon of "Edit" */
 .ui-btn.ui-btn-icon-crm-client-tab-unlink {
@@ -63,7 +67,7 @@ div.crm-client-summary-wrapper .crm-client-tab-primary-label { margin-top: var(-
 
 .ui-btn.ui-btn-icon-crm-client-tab-unlink::after {
 	background-image: none;
-	background-color: #535c69;
+	background-color: var(--ui-color-raw-bg-556, #535c69);
 	-webkit-mask-image: var(--ui-btn-icon);
 	mask-image: var(--ui-btn-icon);
 	-webkit-mask-repeat: no-repeat;

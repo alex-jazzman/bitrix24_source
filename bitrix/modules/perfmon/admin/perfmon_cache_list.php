@@ -381,6 +381,13 @@ else
 			'default' => true,
 		],
 		[
+			'id' => 'START_TIME',
+			'content' => GetMessage('PERFMON_CACHE_START_TIME'),
+			'sort' => 'START_TIME',
+			'align' => 'right',
+			'default' => true,
+		],
+		[
 			'id' => 'COMPONENT_NAME',
 			'content' => GetMessage('PERFMON_CACHE_COMPONENT_NAME'),
 			'sort' => 'COMPONENT_NAME',
@@ -494,6 +501,10 @@ while ($arRes = $rsData->GetNext())
 			$numbers[$column_name] = perfmon_NumberFormat($arRes[$column_name], $precision);
 			$row->AddViewField($column_name, $numbers[$column_name]);
 		}
+	}
+	if ($group === 'none')
+	{
+		$row->AddViewField('START_TIME', perfmon_StartTimeFormat($arRes['START_TIME'] ?? null));
 	}
 	$row->AddViewField('HIT_ID', '<a href="perfmon_hit_list.php?lang=' . LANGUAGE_ID . '&amp;set_filter=Y&amp;find_id=' . $arRes['HIT_ID'] . '">' . $arRes['HIT_ID'] . '</a>');
 	if ($arRes['FILE_NAME'] !== '')

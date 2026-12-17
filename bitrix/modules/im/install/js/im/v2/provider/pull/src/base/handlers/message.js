@@ -3,7 +3,7 @@ import { EventEmitter } from 'main.core.events';
 import { type Store } from 'ui.vue3.vuex';
 
 import { Core } from 'im.v2.application.core';
-import { EventType, DialogScrollThreshold, UserRole, CopilotSimpleReasoningPlanField } from 'im.v2.const';
+import { EventType, DialogScrollThreshold, UserRole, ChatType, CopilotSimpleReasoningPlanField } from 'im.v2.const';
 import { CopilotManager } from 'im.v2.lib.copilot';
 import { CopilotSimpleStatus } from 'im.v2.lib.copilot-simple-status';
 import { DeliveryWatchdog } from 'im.v2.lib.delivery-watchdog';
@@ -79,7 +79,6 @@ export class MessagePullHandler
 		this.#setCopilotData(params);
 		this.#setMessagesAutoDeleteConfig(params);
 		this.#setStickers(params);
-		this.#setBuilder(params.message);
 		this.#aiPullHandler.handleAiTaskTriggerMessage(params.chatId, params.message);
 
 		const messageWithTemplateId = this.#store.getters['messages/isInChatCollection']({
@@ -95,10 +94,7 @@ export class MessagePullHandler
 		if (messageWithRealId)
 		{
 			Logger.warn('New message pull handler: we already have this message', params.message);
-			void this.#store.dispatch('messages/update', {
-				id: params.message.id,
-				fields: { ...message, error: false },
-			});
+			this.#applyMessageSnapshot({ ...message, error: false });
 			this.#sendScrollEvent(params.chatId);
 		}
 		else if (!messageWithRealId && messageWithTemplateId)
@@ -106,10 +102,10 @@ export class MessagePullHandler
 			Logger.warn('New message pull handler: we already have the TEMPORARY message', params.message);
 			void this.#store.dispatch('messages/updateWithId', {
 				id: params.message.templateId,
-				fields: {
-					...message,
-					error: false,
-				},
+				fields: { id: params.message.id, error: false },
+			});
+			this.#applyMessageSnapshot({
+				...message, error: false,
 			});
 		}
 		// it's an opponent message or our own message from somewhere else
@@ -151,14 +147,14 @@ export class MessagePullHandler
 		// Before the composition: it comes as file ids in params, and the files getter has nothing
 		// to return for an id whose entity is not in the model yet.
 		this.#setFiles(params);
-		this.#store.dispatch('messages/update', {
+		this.#applyMessageSnapshot({
 			id: params.id,
-			fields: {
-				text: params.text,
-				params: params.params,
-			},
+			chatId: params.chatId,
+			text: params.text,
+			params: params.params,
+			block: params.block,
+			files: Type.isArray(params.params.FILE_ID) ? params.params.FILE_ID : undefined,
 		});
-		this.#setBuilder(params);
 		this.#sendScrollEvent(params.chatId);
 		this.#syncCopilotSimpleReasoning(params.id);
 	}
@@ -245,10 +241,10 @@ export class MessagePullHandler
 	{
 		Logger.warn('MessagePullHandler: handleMessageParamsUpdate', params);
 
-		this.#store.dispatch('messages/update', {
-			id: params.id,
-			chatId: params.chatId,
-			fields: { params: params.params },
+		void this.#store.dispatch('messages/applyRecentGenerationSnapshot', {
+			message: { id: params.id, chatId: params.chatId, params: params.params },
+			source: 'params',
+			addToChatCollection: false,
 		});
 		this.#syncCopilotSimpleReasoning(params.id);
 
@@ -366,29 +362,50 @@ export class MessagePullHandler
 	{
 		Logger.warn('MessagePullHandler: handleMessageBlockElementAppend', params);
 		const { element, messageId, text, chatId, files } = params;
+		if (this.#store.getters['messages/getById'](messageId)?.isDeleted
+			|| !this.#store.getters['messages/canApplyRecentGenerationBlock'](messageId))
+		{
+			return;
+		}
+
 		void this.#store.dispatch('messages/builder/appendBlock', { messageId, block: element });
 		this.#updateMessageText(messageId, text);
 		void this.#store.dispatch('files/set', files);
 		// incoming content, not a user action: follow it only while the user stays at the bottom,
 		// otherwise the appended block (the BitrixGPT "Thinking" status) steals the reading position
 		this.#sendScrollEvent(chatId);
+		this.#ensurePreviewBase(messageId);
 	}
 
 	handleMessageBlockElementUpdate(params: MessageBlockElementUpdateParams)
 	{
 		Logger.warn('MessagePullHandler: handleMessageBlockElementUpdate', params);
 		const { element, elementId, messageId, text, files } = params;
+		if (this.#store.getters['messages/getById'](messageId)?.isDeleted
+			|| !this.#store.getters['messages/canApplyRecentGenerationBlock'](messageId))
+		{
+			return;
+		}
+
 		void this.#store.dispatch('messages/builder/updateBlock', { messageId, blockId: elementId, block: element });
 		this.#updateMessageText(messageId, text);
 		void this.#store.dispatch('files/set', files);
+		this.#ensurePreviewBase(messageId);
 	}
 
 	handleMessageBlockElementDelete(params: MessageBlockElementDeleteParams)
 	{
 		Logger.warn('MessagePullHandler: handleMessageBlockElementDelete', params);
 		const { elementId, messageId, text } = params;
+		if (this.#store.getters['messages/getById'](messageId)?.isDeleted
+			|| !this.#store.getters['messages/canApplyRecentGenerationBlock'](messageId))
+		{
+			return;
+		}
+
 		void this.#store.dispatch('messages/builder/deleteBlock', { messageId, blockId: elementId });
 		this.#updateMessageText(messageId, text);
+		this.#ensurePreviewBase(messageId);
 	}
 
 	// helpers
@@ -404,6 +421,11 @@ export class MessagePullHandler
 
 		const chatToAdd = { ...chat, dialogId: params.dialogId };
 		const dialogExists = Boolean(this.#getDialog(params.dialogId));
+		if (dialogExists && chat.type === ChatType.copilot
+			&& !this.#store.getters['copilot/chats/canApplyDefaultTitle'](params.dialogId))
+		{
+			delete chatToAdd.name;
+		}
 		const messageWithoutNotification = !params.notify || params.message?.params?.NOTIFY === 'N';
 		if (!dialogExists && !messageWithoutNotification && !chatToAdd.role)
 		{
@@ -456,11 +478,10 @@ export class MessagePullHandler
 			stickers,
 		} = params.message.additionalEntities;
 		const newMessages = [...messages, ...additionalMessages];
-		void this.#store.dispatch('messages/store', newMessages);
+		newMessages.forEach((message) => this.#applyMessageSnapshot(message, false, true));
 		void this.#store.dispatch('files/set', files);
 		void this.#store.dispatch('users/set', users);
 		void this.#store.dispatch('stickers/set', stickers);
-		this.#setBuilder(newMessages);
 	}
 
 	#setCommentInfo(params: MessageAddParams): void
@@ -514,7 +535,7 @@ export class MessagePullHandler
 		const dialog = this.#getDialog(params.dialogId, true);
 		if (dialog.hasNextPage)
 		{
-			this.#store.dispatch('messages/store', params.message);
+			this.#applyMessageSnapshot(params.message, false, true);
 
 			return;
 		}
@@ -524,7 +545,7 @@ export class MessagePullHandler
 		const RELOAD_LIMIT = MessageService.getMessageRequestLimit() * 5;
 		if (dialog.inited && !chatIsOpened && unreadMessages.length > RELOAD_LIMIT)
 		{
-			void this.#store.dispatch('messages/store', params.message);
+			this.#applyMessageSnapshot(params.message, false, true);
 			const messageService = new MessageService({ chatId: params.chatId });
 			messageService.reloadMessageList();
 
@@ -547,7 +568,7 @@ export class MessagePullHandler
 			newMessage.unread = true;
 			newMessage.viewed = false;
 		}
-		this.#store.dispatch('messages/setChatCollection', { messages: [newMessage] });
+		this.#applyMessageSnapshot(newMessage, true, true);
 	}
 
 	#updateDialog(params: MessageAddParams)
@@ -710,7 +731,7 @@ export class MessagePullHandler
 
 	#setStickers(params: MessageAddParams)
 	{
-		const hasMessageSticker = Type.isPlainObject(params.message.params.STICKER_PARAMS);
+		const hasMessageSticker = Type.isPlainObject(params.message.params?.STICKER_PARAMS);
 		if (hasMessageSticker)
 		{
 			void this.#store.dispatch('stickers/messages/set', [{
@@ -721,11 +742,37 @@ export class MessagePullHandler
 		}
 	}
 
-	#setBuilder(payload: RawMessage | RawMessage[])
+	#applyMessageSnapshot(
+		message: RawMessage,
+		addToChatCollection: boolean = false,
+		checkAiContent: boolean = false,
+	): void
 	{
-		const messages = Type.isArray(payload) ? payload : [payload];
+		void this.#store.dispatch('messages/applyRecentGenerationSnapshot', {
+			message,
+			block: message.block,
+			source: 'messageUpdate',
+			addToChatCollection,
+		});
+		if (checkAiContent)
+		{
+			const acceptedMessage = this.#store.getters['messages/getById'](message.id);
+			if (acceptedMessage)
+			{
+				void this.#store.dispatch('copilot/chats/checkMessagesForAiContent', { messages: [acceptedMessage] });
+			}
+		}
 
-		void this.#store.dispatch('messages/builder/set', messages);
+		this.#ensurePreviewBase(message.id);
+	}
+
+	#ensurePreviewBase(messageId: number): void
+	{
+		const preview = this.#store.getters['messages/getPreviewLoadState'](messageId);
+		if (preview.blockPresence === 'present' && !preview.blocksComplete)
+		{
+			void MessageService.getPreviewLoader().ensure([messageId]);
+		}
 	}
 
 	#prepareDeleteMessageParams(

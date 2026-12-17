@@ -3,18 +3,19 @@ this.BX = this.BX || {};
 (function (exports, main_core, crm_clientSelector, main_core_events, main_popup, ui_dialogs_messagebox, ui_navigationpanel, crm_router, pull_client, ui_buttons, ui_tour) {
 	'use strict';
 
-	function _classPrivateMethodInitSpec$3(e, a) { _checkPrivateRedeclaration$4(e, a), a.add(e); }
-	function _classPrivateFieldInitSpec$2(e, t, a) { _checkPrivateRedeclaration$4(e, t), t.set(e, a); }
-	function _checkPrivateRedeclaration$4(e, t) { if (t.has(e)) throw new TypeError("Cannot initialize the same private elements twice on an object"); }
-	function _classPrivateFieldGet$2(s, a) { return s.get(_assertClassBrand$4(s, a)); }
-	function _classPrivateFieldSet$2(s, a, r) { return s.set(_assertClassBrand$4(s, a), r), r; }
-	function _assertClassBrand$4(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
+	function _classPrivateMethodInitSpec$4(e, a) { _checkPrivateRedeclaration$5(e, a), a.add(e); }
+	function _classPrivateFieldInitSpec$2(e, t, a) { _checkPrivateRedeclaration$5(e, t), t.set(e, a); }
+	function _checkPrivateRedeclaration$5(e, t) { if (t.has(e)) throw new TypeError("Cannot initialize the same private elements twice on an object"); }
+	function _classPrivateFieldGet$2(s, a) { return s.get(_assertClassBrand$5(s, a)); }
+	function _classPrivateFieldSet$2(s, a, r) { return s.set(_assertClassBrand$5(s, a), r), r; }
+	function _assertClassBrand$5(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
 	var _settings = /*#__PURE__*/new WeakMap();
 	var _button = /*#__PURE__*/new WeakMap();
 	var _isMenuOpened = /*#__PURE__*/new WeakMap();
 	var _menuPopup = /*#__PURE__*/new WeakMap();
 	var _isEnabled = /*#__PURE__*/new WeakMap();
 	var _clientSelector = /*#__PURE__*/new WeakMap();
+	var _isHeaderPinned = /*#__PURE__*/new WeakMap();
 	var _CommunicationButton_brand = /*#__PURE__*/new WeakSet();
 	/**
 	 * @abstract
@@ -22,7 +23,7 @@ this.BX = this.BX || {};
 	let CommunicationButton = /*#__PURE__*/function () {
 		function CommunicationButton(settings) {
 			babelHelpers.classCallCheck(this, CommunicationButton);
-			_classPrivateMethodInitSpec$3(this, _CommunicationButton_brand);
+			_classPrivateMethodInitSpec$4(this, _CommunicationButton_brand);
 			/**
 			 * @protected
 			 */
@@ -41,14 +42,16 @@ this.BX = this.BX || {};
 			_classPrivateFieldInitSpec$2(this, _menuPopup, void 0);
 			_classPrivateFieldInitSpec$2(this, _isEnabled, false);
 			_classPrivateFieldInitSpec$2(this, _clientSelector, void 0);
+			_classPrivateFieldInitSpec$2(this, _isHeaderPinned, false);
 			_classPrivateFieldSet$2(_settings, this, settings || {});
 			_classPrivateFieldSet$2(_button, this, _classPrivateFieldGet$2(_settings, this).button);
 			_classPrivateFieldGet$2(_button, this).bindEvent('click', this.onButtonClick.bind(this));
 			this.ownerInfo = BX.prop.getObject(_classPrivateFieldGet$2(_settings, this), 'ownerInfo', {});
 			this.data = BX.prop.getObject(_classPrivateFieldGet$2(_settings, this), 'data', {});
-			_assertClassBrand$4(_CommunicationButton_brand, this, _enable).call(this, _assertClassBrand$4(_CommunicationButton_brand, this, _hasData).call(this));
+			_assertClassBrand$5(_CommunicationButton_brand, this, _enable).call(this, _assertClassBrand$5(_CommunicationButton_brand, this, _hasData).call(this));
 			this.useClientSelector = BX.prop.getBoolean(_classPrivateFieldGet$2(_settings, this), 'useClientSelector', false);
-			main_core_events.EventEmitter.subscribe('BX.Crm.MessageSender.ReceiverRepository:OnReceiversChanged', _assertClassBrand$4(_CommunicationButton_brand, this, _onReceiversChange).bind(this));
+			main_core_events.EventEmitter.subscribe('BX.Crm.MessageSender.ReceiverRepository:OnReceiversChanged', _assertClassBrand$5(_CommunicationButton_brand, this, _onReceiversChange).bind(this));
+			main_core_events.EventEmitter.subscribe('BX.Crm.MessageSender.ReceiverRepository:OnCommunicationHeaderChanged', _assertClassBrand$5(_CommunicationButton_brand, this, _onCommunicationHeaderChange).bind(this));
 		}
 		return babelHelpers.createClass(CommunicationButton, [{
 			key: "getOwnerInfo",
@@ -93,7 +96,7 @@ this.BX = this.BX || {};
 			key: "openMenu",
 			value: function openMenu() {
 				if (_classPrivateFieldGet$2(_isMenuOpened, this)) {
-					_assertClassBrand$4(_CommunicationButton_brand, this, _closeMenu).call(this);
+					_assertClassBrand$5(_CommunicationButton_brand, this, _closeMenu).call(this);
 					return;
 				}
 				const menuItems = [];
@@ -103,9 +106,9 @@ this.BX = this.BX || {};
 					}
 				}
 				if (this.useClientSelector) {
-					_assertClassBrand$4(_CommunicationButton_brand, this, _openClientSelector).call(this, menuItems);
+					_assertClassBrand$5(_CommunicationButton_brand, this, _openClientSelector).call(this, menuItems);
 				} else {
-					_assertClassBrand$4(_CommunicationButton_brand, this, _openPopupMenu).call(this, menuItems);
+					_assertClassBrand$5(_CommunicationButton_brand, this, _openPopupMenu).call(this, menuItems);
 				}
 			}
 		}, {
@@ -132,7 +135,7 @@ this.BX = this.BX || {};
 		_classPrivateFieldSet$2(_isEnabled, this, Boolean(enabled));
 		_classPrivateFieldGet$2(_button, this).setDisabled(!_classPrivateFieldGet$2(_isEnabled, this));
 		if (!_classPrivateFieldGet$2(_isEnabled, this)) {
-			const title = this.getAddAddressSourceMessage(_assertClassBrand$4(_CommunicationButton_brand, this, _getOwnerTypeName).call(this));
+			const title = this.getAddAddressSourceMessage(_assertClassBrand$5(_CommunicationButton_brand, this, _getOwnerTypeName).call(this));
 			if (title) {
 				_classPrivateFieldGet$2(_button, this).getContainer().title = title;
 			}
@@ -182,47 +185,120 @@ this.BX = this.BX || {};
 		_classPrivateFieldGet$2(_menuPopup, this)?.close();
 		_classPrivateFieldGet$2(_clientSelector, this)?.hide();
 	}
+	function _resetMenu() {
+		_assertClassBrand$5(_CommunicationButton_brand, this, _closeMenu).call(this);
+		_classPrivateFieldSet$2(_clientSelector, this, null);
+	}
+	function _isOwnItem(item) {
+		return item?.entityTypeName === _assertClassBrand$5(_CommunicationButton_brand, this, _getOwnerTypeName).call(this) && item?.entityId === _assertClassBrand$5(_CommunicationButton_brand, this, _getOwnerId).call(this);
+	}
+	function _onCommunicationHeaderChange(event) {
+		const {
+			item,
+			header,
+			receivers
+		} = event.getData();
+		if (!_assertClassBrand$5(_CommunicationButton_brand, this, _isOwnItem).call(this, item)) {
+			return;
+		}
+		if (main_core.Type.isNil(header)) {
+			if (_classPrivateFieldGet$2(_isHeaderPinned, this)) {
+				_classPrivateFieldSet$2(_isHeaderPinned, this, false);
+				_assertClassBrand$5(_CommunicationButton_brand, this, _rebuildFromReceivers).call(this, receivers);
+			} else {
+				_assertClassBrand$5(_CommunicationButton_brand, this, _syncOwnGroup).call(this, item, receivers);
+			}
+			return;
+		}
+
+		// the header is calculated by the server the same way as on page load, it beats the one built from receivers
+		_classPrivateFieldSet$2(_isHeaderPinned, this, true);
+		const data = main_core.Type.isPlainObject(header) ? header[this.getMultifieldTypeName()] : null;
+		_assertClassBrand$5(_CommunicationButton_brand, this, _resetMenu).call(this);
+		this.data = main_core.Type.isPlainObject(data) ? data : {};
+		_assertClassBrand$5(_CommunicationButton_brand, this, _enable).call(this, _assertClassBrand$5(_CommunicationButton_brand, this, _hasData).call(this));
+	}
 	function _onReceiversChange(event) {
 		const {
 			item,
 			current
 		} = event.getData();
-		if (item.entityTypeName !== _assertClassBrand$4(_CommunicationButton_brand, this, _getOwnerTypeName).call(this) || item.entityId !== _assertClassBrand$4(_CommunicationButton_brand, this, _getOwnerId).call(this)) {
+		if (!_assertClassBrand$5(_CommunicationButton_brand, this, _isOwnItem).call(this, item) || _classPrivateFieldGet$2(_isHeaderPinned, this)) {
 			return;
 		}
+		_assertClassBrand$5(_CommunicationButton_brand, this, _rebuildFromReceivers).call(this, current);
+	}
+	function _syncOwnGroup(item, receivers) {
+		const ownKey = `${item.entityTypeId}_${item.entityId}`;
+		const ownRecords = this.data[ownKey] ?? [];
+		const ownReceivers = (main_core.Type.isArray(receivers) ? receivers : []).filter(receiver => {
+			return receiver.address.typeId === this.getMultifieldTypeName() && receiver.addressSource.entityTypeId === item.entityTypeId && receiver.addressSource.entityId === item.entityId;
+		});
+		const previousValues = new Set(ownRecords.map(record => `${record.VALUE_TYPE}|${record.VALUE}`));
+		const currentValues = new Set(ownReceivers.map(receiver => {
+			return `${receiver.address.valueType}|${receiver.address.value}`;
+		}));
+		if (previousValues.size === currentValues.size && [...previousValues].every(value => currentValues.has(value))) {
+			return;
+		}
+		const data = {};
+		if (ownReceivers.length > 0) {
+			data[ownKey] = ownReceivers.map(receiver => _assertClassBrand$5(_CommunicationButton_brand, this, _recordFromReceiver).call(this, receiver));
+		}
+		for (const [key, records] of Object.entries(this.data)) {
+			if (key !== ownKey) {
+				data[key] = records;
+			}
+		}
+		_assertClassBrand$5(_CommunicationButton_brand, this, _resetMenu).call(this);
+		this.data = data;
+		_assertClassBrand$5(_CommunicationButton_brand, this, _enable).call(this, _assertClassBrand$5(_CommunicationButton_brand, this, _hasData).call(this));
+	}
+	function _rebuildFromReceivers(receivers) {
+		_assertClassBrand$5(_CommunicationButton_brand, this, _resetMenu).call(this);
 		this.data = {};
-		for (const receiver of current) {
+		for (const receiver of main_core.Type.isArray(receivers) ? receivers : []) {
 			if (receiver.address.typeId !== this.getMultifieldTypeName()) {
 				continue;
 			}
 			const key = `${receiver.addressSource.entityTypeId}_${receiver.addressSource.entityId}`;
 			this.data[key] ??= [];
-			this.data[key].push({
-				ID: receiver.address.id,
-				ENTITY_ID: receiver.addressSource.entityId,
-				ENTITY_TYPE_NAME: receiver.addressSource.entityTypeName,
-				TYPE_ID: receiver.address.typeId,
-				VALUE_TYPE: receiver.address.valueType,
-				VALUE: receiver.address.value,
-				VALUE_FORMATTED: receiver.address.valueFormatted,
-				COMPLEX_ID: receiver.address.complexId,
-				COMPLEX_NAME: receiver.address.valueTypeCaption,
-				OWNER: {
-					ID: receiver.addressSource.entityId,
-					TYPE_ID: receiver.addressSource.entityTypeId,
-					TITLE: receiver.addressSourceData.title
-				}
-			});
+			this.data[key].push(_assertClassBrand$5(_CommunicationButton_brand, this, _recordFromReceiver).call(this, receiver));
 		}
-		_assertClassBrand$4(_CommunicationButton_brand, this, _enable).call(this, _assertClassBrand$4(_CommunicationButton_brand, this, _hasData).call(this));
+		_assertClassBrand$5(_CommunicationButton_brand, this, _enable).call(this, _assertClassBrand$5(_CommunicationButton_brand, this, _hasData).call(this));
+	}
+	function _recordFromReceiver(receiver) {
+		return {
+			ID: receiver.address.id,
+			ENTITY_ID: receiver.addressSource.entityId,
+			ENTITY_TYPE_NAME: receiver.addressSource.entityTypeName,
+			TYPE_ID: receiver.address.typeId,
+			VALUE_TYPE: receiver.address.valueType,
+			VALUE: receiver.address.value,
+			VALUE_FORMATTED: receiver.address.valueFormatted,
+			COMPLEX_ID: receiver.address.complexId,
+			COMPLEX_NAME: receiver.address.valueTypeCaption,
+			OWNER: {
+				ID: receiver.addressSource.entityId,
+				TYPE_ID: receiver.addressSource.entityTypeId,
+				TITLE: receiver.addressSourceData.title
+			}
+		};
 	}
 
 	function _callSuper$4(t, o, e) { return o = babelHelpers.getPrototypeOf(o), babelHelpers.possibleConstructorReturn(t, _isNativeReflectConstruct$4() ? Reflect.construct(o, e || [], babelHelpers.getPrototypeOf(t).constructor) : o.apply(t, e)); }
 	function _isNativeReflectConstruct$4() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct$4 = function () { return !!t; })(); }
+	function _classPrivateMethodInitSpec$3(e, a) { _checkPrivateRedeclaration$4(e, a), a.add(e); }
+	function _checkPrivateRedeclaration$4(e, t) { if (t.has(e)) throw new TypeError("Cannot initialize the same private elements twice on an object"); }
+	function _assertClassBrand$4(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
+	var _EmailButton_brand = /*#__PURE__*/new WeakSet();
 	let EmailButton = /*#__PURE__*/function (_CommunicationButton) {
-		function EmailButton() {
+		function EmailButton(...args) {
+			var _this;
 			babelHelpers.classCallCheck(this, EmailButton);
-			return _callSuper$4(this, EmailButton, arguments);
+			_this = _callSuper$4(this, EmailButton, [...args]);
+			_classPrivateMethodInitSpec$3(_this, _EmailButton_brand);
+			return _this;
 		}
 		babelHelpers.inherits(EmailButton, _CommunicationButton);
 		return babelHelpers.createClass(EmailButton, [{
@@ -246,7 +322,9 @@ this.BX = this.BX || {};
 					const firstKey = keys[0];
 					const items = this.data[firstKey];
 					if (items.length === 1) {
-						BX.CrmActivityEditor.addEmail(this.getOwnerInfo());
+						// the form itself knows the addresses of the clients only, so the single address is passed explicitly
+						const [entityTypeId, entityId] = firstKey.split('_').map(part => main_core.Text.toInteger(part));
+						_assertClassBrand$4(_EmailButton_brand, this, _addEmailTo).call(this, entityTypeId, entityId, items[0]?.VALUE, items[0]?.VALUE_TYPE);
 						return;
 					}
 				}
@@ -281,17 +359,7 @@ this.BX = this.BX || {};
 				const {
 					customData
 				} = item;
-				const entityTypeId = customData.get('entityTypeId');
-				const data = this.getOwnerInfo();
-				data.mailDefaultCommunications = [{
-					ENTITY_ID: customData.get('entityId'),
-					ENTITY_TYPE_ID: entityTypeId,
-					ENTITY_TYPE_NAME: BX.CrmEntityType.resolveName(entityTypeId),
-					TYPE: this.getMultifieldTypeName(),
-					VALUE: customData.get('value'),
-					VALUE_TYPE: customData.get('valueType')
-				}];
-				BX.CrmActivityEditor.addEmail(data);
+				_assertClassBrand$4(_EmailButton_brand, this, _addEmailTo).call(this, customData.get('entityTypeId'), customData.get('entityId'), customData.get('value'), customData.get('valueType'));
 			}
 		}, {
 			key: "getMultifieldTypeName",
@@ -300,6 +368,18 @@ this.BX = this.BX || {};
 			}
 		}]);
 	}(CommunicationButton);
+	function _addEmailTo(entityTypeId, entityId, value, valueType) {
+		const data = this.getOwnerInfo();
+		data.mailDefaultCommunications = [{
+			ENTITY_ID: entityId,
+			ENTITY_TYPE_ID: entityTypeId,
+			ENTITY_TYPE_NAME: BX.CrmEntityType.resolveName(entityTypeId),
+			TYPE: this.getMultifieldTypeName(),
+			VALUE: value ?? null,
+			VALUE_TYPE: valueType ?? null
+		}];
+		BX.CrmActivityEditor.addEmail(data);
+	}
 
 	function _callSuper$3(t, o, e) { return o = babelHelpers.getPrototypeOf(o), babelHelpers.possibleConstructorReturn(t, _isNativeReflectConstruct$3() ? Reflect.construct(o, e || [], babelHelpers.getPrototypeOf(t).constructor) : o.apply(t, e)); }
 	function _isNativeReflectConstruct$3() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct$3 = function () { return !!t; })(); }
@@ -575,6 +655,20 @@ this.BX = this.BX || {};
 		}]);
 	}(ui_navigationpanel.NavigationPanel);
 
+	function collectCategoryHrefs(menuItems) {
+		const hrefs = new Map();
+		for (const item of menuItems) {
+			const match = /^toolbar-category-(\d+)$/.exec(item.id ?? '');
+			if (match) {
+				hrefs.set(Number(match[1]), item.options?.href ?? '');
+			}
+		}
+		return hrefs;
+	}
+	function resolveDealCategoryHref(categoryId, previousHrefs) {
+		return previousHrefs.get(categoryId) || (crm_router.Router.Instance.getDealKanbanUrl(categoryId)?.toString() ?? '');
+	}
+
 	function _callSuper(t, o, e) { return o = babelHelpers.getPrototypeOf(o), babelHelpers.possibleConstructorReturn(t, _isNativeReflectConstruct() ? Reflect.construct(o, [], babelHelpers.getPrototypeOf(t).constructor) : o.apply(t, e)); }
 	function _isNativeReflectConstruct() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})); } catch (t) {} return (_isNativeReflectConstruct = function () { return !!t; })(); }
 	function _classPrivateMethodInitSpec(e, a) { _checkPrivateRedeclaration(e, a), a.add(e); }
@@ -811,6 +905,7 @@ this.BX = this.BX || {};
 			if (!menu) {
 				return;
 			}
+			const previousHrefs = collectCategoryHrefs(menu.getMenuItems());
 			let startKey = 0;
 			const items = [];
 			const categories = response.data.categories;
@@ -823,7 +918,7 @@ this.BX = this.BX || {};
 				}
 			});
 			categories.forEach(category => {
-				const link = entityTypeId === BX.CrmEntityType.enumeration.deal ? crm_router.Router.Instance.getDealKanbanUrl(category.id)?.toString() : crm_router.Router.Instance.getItemListUrlInCurrentView(entityTypeId, category.id)?.toString();
+				const link = entityTypeId === BX.CrmEntityType.enumeration.deal ? resolveDealCategoryHref(category.id, previousHrefs) : crm_router.Router.Instance.getItemListUrlInCurrentView(entityTypeId, category.id)?.toString();
 				items.splice(startKey, 0, _assertClassBrand(_ToolbarComponent_brand, this, _formatCategoryMenuItem).call(this, category, link));
 				if (category.id >= 0 && categoryId >= 0 && Number(categoryId) === Number(category.id)) {
 					button.setText(category.name);

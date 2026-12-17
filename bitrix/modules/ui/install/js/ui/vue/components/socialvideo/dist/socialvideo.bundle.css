@@ -1,15 +1,9 @@
 .ui-vue-socialvideo {
 	position: relative;
 	cursor: pointer;
-	display: -webkit-inline-box;
-	display: -ms-inline-flexbox;
 	display: inline-flex;
-	-webkit-box-align: center;
-	    -ms-flex-align: center;
-	        align-items: center;
-    -webkit-box-pack: center;
-        -ms-flex-pack: center;
-            justify-content: center;
+	align-items: center;
+    justify-content: center;
 	overflow: hidden;
 	min-width: 100px;
 	min-height: 100px;
@@ -17,43 +11,28 @@
 
 .ui-vue-socialvideo-container {
 	position: relative;
-	display: -webkit-inline-box;
-	display: -ms-inline-flexbox;
 	display: inline-flex;
-	-webkit-box-align: center;
-	    -ms-flex-align: center;
-	        align-items: center;
-    -webkit-box-pack: center;
-        -ms-flex-pack: center;
-            justify-content: center;
+	align-items: center;
+    justify-content: center;
 	overflow: hidden;
 	width: 100%;
 	height: 100%;
 }
 
 .ui-vue-socialvideo-overlay-container {
-	display: -webkit-box;
-	display: -ms-flexbox;
 	display: flex;
-	-webkit-box-orient: vertical;
-	-webkit-box-direction: normal;
-	    -ms-flex-direction: column;
-	        flex-direction: column;
-	-webkit-box-pack: justify;
-	    -ms-flex-pack: justify;
-	        justify-content: space-between;
+	flex-direction: column;
+	justify-content: space-between;
 	position: absolute;
 	width: 100%;
 	height: 100%;
 	z-index: 3;
-	-webkit-box-sizing: border-box;
-	        box-sizing: border-box;
+	box-sizing: border-box;
 }
 
 .ui-vue-socialvideo-info-container {
 	width: 115px;
-	-webkit-box-sizing: border-box;
-	        box-sizing: border-box;
+	box-sizing: border-box;
 	padding-left: 15px;
 	vertical-align: bottom;
 	padding-top: 45px;
@@ -94,8 +73,7 @@
 	height: 75px;
 	padding-left: 7px;
 	padding-top: 7px;
-	-webkit-box-sizing: border-box;
-	        box-sizing: border-box;
+	box-sizing: border-box;
 }
 
 .ui-vue-socialvideo-control {
@@ -106,8 +84,6 @@
 	padding: 0;
 	border: none;
 	border-radius: 50%;
-	-webkit-transition: 250ms linear background-color;
-	-o-transition: 250ms linear background-color;
 	transition: 250ms linear background-color;
 	background-repeat: no-repeat;
 	background-position: center;
@@ -156,19 +132,13 @@
 
 .ui-vue-socialvideo-control-loader {
 	background-image: url(data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2218%22%20height%3D%2218%22%20viewBox%3D%220%200%2018%2018%22%3E%0A%20%20%3Cpath%20fill%3D%22%23FFFFFF%22%20fill-rule%3D%22evenodd%22%20d%3D%22M9.25347735%2C0.131844352%20L9.25347735%2C1.65344535%20C9.1693359%2C1.65059411%209.08483578%2C1.64915697%209%2C1.64915697%20C4.9402415%2C1.64915697%201.64915697%2C4.9402415%201.64915697%2C9%20C1.64915697%2C13.0597585%204.9402415%2C16.350843%209%2C16.350843%20C13.0597585%2C16.350843%2016.350843%2C13.0597585%2016.350843%2C9%20C16.350843%2C8.91516422%2016.3494059%2C8.8306641%2016.3465546%2C8.74652265%20L17.8681556%2C8.74652265%20C17.870518%2C8.83072687%2017.8717071%2C8.91522457%2017.8717071%2C9%20C17.8717071%2C13.8997085%2013.8997085%2C17.8717071%209%2C17.8717071%20C4.10029146%2C17.8717071%200.128292901%2C13.8997085%200.128292901%2C9%20C0.128292901%2C4.10029146%204.10029146%2C0.128292901%209%2C0.128292901%20C9.08477543%2C0.128292901%209.16927313%2C0.129481974%209.25347735%2C0.131844352%20Z%22%20opacity%3D%22.6%22/%3E%0A%3C/svg%3E%0A);
-	-webkit-animation: vueAudioPlayerControlLoader 1s infinite linear;
-	        animation: vueAudioPlayerControlLoader 1s infinite linear;
+	animation: vueAudioPlayerControlLoader 1s infinite linear;
 	cursor: wait;
 }
 
-@-webkit-keyframes vueAudioPlayerControlLoader {
-	from { -webkit-transform: rotate(0); transform: rotate(0) }
-	to { -webkit-transform: rotate(360deg); transform: rotate(360deg) }
-}
-
 @keyframes vueAudioPlayerControlLoader {
-	from { -webkit-transform: rotate(0); transform: rotate(0) }
-	to { -webkit-transform: rotate(360deg); transform: rotate(360deg) }
+	from { transform: rotate(0) }
+	to { transform: rotate(360deg) }
 }
 
 .ui-vue-socialvideo-source {
@@ -228,13 +198,9 @@
     top: 50%;
     left: 50%;
     margin-right: -50%;
-    -webkit-transform: translate(-50%, -50%);
-        -ms-transform: translate(-50%, -50%);
-            transform: translate(-50%, -50%);
+    transform: translate(-50%, -50%);
     border-radius: 50%;
 	z-index:4;
-	-webkit-transition: 250ms linear background-color;
-	-o-transition: 250ms linear background-color;
 	transition: 250ms linear background-color;
 }
 
@@ -251,8 +217,6 @@
 
 .ui-vue-socialvideo-animation-fade-enter-active,
 .ui-vue-socialvideo-animation-fade-leave-active {
-  -webkit-transition: opacity .5s;
-  -o-transition: opacity .5s;
   transition: opacity .5s;
 }
 .ui-vue-socialvideo-animation-fade-enter,

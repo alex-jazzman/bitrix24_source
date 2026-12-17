@@ -61,7 +61,17 @@ export default {
 				<span>{{ titleLastPart }}</span>
 			</a>
 			<div class="crm-timeline__file_audio-player" v-if="this.hasAudioPlayer">
-				<TimelineAudio :id="id" :mini="true" :src="href"></TimelineAudio>
+				<TimelineAudio
+					:id="id"
+					:src="href"
+					:compact-height="20"
+					:show-seek-bar="false"
+					:show-playback-rate="false"
+					:show-record-name="false"
+					:show-additional-action="false"
+					:show-current-time-before-start="false"
+					:show-close-button="false"
+				/>
 			</div>
 		</div>
 		`

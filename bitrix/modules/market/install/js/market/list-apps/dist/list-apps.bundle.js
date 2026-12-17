@@ -1,7 +1,159 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, market_listItem, market_categories, market_installStore, ui_vue3_pinia, main_core_events, market_marketLinks, ui_vue3, ui_ears) {
+(function (exports, market_listItem, market_categories, market_installStore, ui_vue3_pinia, main_core_events, market_marketLinks, ui_vue3, main_core, market_applicationLimitStatus, ui_ears) {
 	'use strict';
+
+	function createGroupState() {
+		return {
+			apps: [],
+			pages: 0,
+			cur_page: 1,
+			apps_count: 0,
+			loading: false,
+			error: false
+		};
+	}
+	function createGroupsState() {
+		return {
+			main: createGroupState(),
+			immune: createGroupState(),
+			generation: 0,
+			grouped: false
+		};
+	}
+	function replaceGroup(state, page) {
+		Object.assign(state, page, {
+			apps: [...page.apps],
+			loading: false,
+			error: false
+		});
+	}
+
+	class InstalledGroupsService {
+		#getParams;
+		constructor(getParams) {
+			this.#getParams = getParams;
+		}
+		async load(filter, order, page, group) {
+			const params = this.#getParams();
+			const response = await main_core.ajax.runComponentAction(params.COMPONENT_NAME, 'filterApps', {
+				mode: 'class',
+				signedParameters: [],
+				data: {
+					params,
+					filter,
+					order,
+					page,
+					...(group ? {
+						group
+					} : {})
+				}
+			});
+			return response.data;
+		}
+	}
+
+	class InstalledGroups {
+		#state;
+		#service;
+		#filter = {};
+		#order = {};
+		#disposed = false;
+		constructor(state, getParams, service) {
+			this.#state = state;
+			this.#service = service ?? new InstalledGroupsService(getParams);
+		}
+		applyInitial(result, filter, order) {
+			this.#filter = filter ? {
+				...filter
+			} : this.#filter;
+			this.#order = order ? {
+				...order
+			} : this.#order;
+			this.#state.generation++;
+			this.#state.grouped = Boolean(result.groups?.main && result.groups?.immune);
+			for (const group of ['main', 'immune']) {
+				const page = this.#state.grouped ? result.groups?.[group] : null;
+				replaceGroup(this.#state[group], page ?? createGroupState());
+			}
+			return this.#state.grouped;
+		}
+		async reset(filter, order) {
+			const generation = ++this.#state.generation;
+			const previousFilter = this.#filter;
+			const previousOrder = this.#order;
+			this.#filter = {
+				...filter
+			};
+			this.#order = {
+				...order
+			};
+			for (const group of ['main', 'immune']) {
+				this.#state[group].loading = true;
+				this.#state[group].error = false;
+			}
+			try {
+				const result = await this.#service.load(this.#filter, this.#order, 1);
+				if (!this.#isCurrent(generation)) {
+					return null;
+				}
+				this.applyInitial(result);
+				return result;
+			} catch {
+				if (this.#isCurrent(generation)) {
+					this.#filter = previousFilter;
+					this.#order = previousOrder;
+					this.#state.main.error = true;
+					this.#state.immune.error = true;
+				}
+				return null;
+			} finally {
+				if (this.#isCurrent(generation)) {
+					this.#state.main.loading = false;
+					this.#state.immune.loading = false;
+				}
+			}
+		}
+		async loadNext(group) {
+			const state = this.#state[group];
+			if (this.#disposed || !this.#state.grouped || state.loading || state.cur_page >= state.pages) {
+				return false;
+			}
+			const generation = this.#state.generation;
+			state.loading = true;
+			try {
+				const result = await this.#service.load(this.#filter, this.#order, state.cur_page + 1, group);
+				if (!this.#isCurrent(generation)) {
+					return false;
+				}
+				const page = result.groups?.[group];
+				if (!page) {
+					throw new Error('Missing installed group page');
+				}
+				replaceGroup(state, {
+					...page,
+					apps: [...state.apps, ...page.apps]
+				});
+				return true;
+			} catch {
+				if (this.#isCurrent(generation)) {
+					state.error = true;
+				}
+				return false;
+			} finally {
+				if (this.#isCurrent(generation)) {
+					state.loading = false;
+				}
+			}
+		}
+		destroy() {
+			this.#disposed = true;
+			this.#state.generation++;
+		}
+		#isCurrent(generation) {
+			return !this.#disposed && generation === this.#state.generation;
+		}
+	}
 
 	const ListApps = {
 		components: {
@@ -11,6 +163,7 @@ this.BX = this.BX || {};
 		props: ['params', 'result'],
 		data() {
 			return {
+				installedGroups: createGroupsState(),
 				selectedTag: '',
 				selectedOrder: {},
 				loader: false,
@@ -45,7 +198,52 @@ this.BX = this.BX || {};
 			isInstalledList: function () {
 				return this.params.IS_INSTALLED === 'Y';
 			},
+			applicationLimitStatus() {
+				if (!this.isInstalledList) {
+					return null;
+				}
+				return market_applicationLimitStatus.getApplicationLimitStatus(this.result.APPLICATION_LIMIT_STATUS);
+			},
+			applicationLimitCopy() {
+				if (!this.applicationLimitStatus) {
+					return null;
+				}
+				const prefix = `MARKET_LIST_APPS_JS_LIMIT_${this.applicationLimitStatus.state.toUpperCase()}`;
+				return {
+					badge: this.getApplicationLimitMessage(`${prefix}_BADGE`),
+					title: this.getApplicationLimitMessage(`${prefix}_TITLE`),
+					description: this.getApplicationLimitMessage(`${prefix}_DESCRIPTION`)
+				};
+			},
+			applicationLimitBuyTarget() {
+				if (!this.applicationLimitStatus) {
+					return null;
+				}
+				const actions = this.result.VIBE_PLUS_APPLICATION_LIMIT?.actions;
+				if (!Array.isArray(actions)) {
+					return null;
+				}
+				const target = actions.find(action => action?.type === 'buy')?.target;
+				if (!BX.type.isString(target) || target.trim() === '') {
+					return null;
+				}
+				try {
+					const url = new URL(target, window.location.origin);
+					if (url.protocol === 'https:' || url.protocol === 'http:' && url.origin === window.location.origin) {
+						return url.href;
+					}
+				} catch {
+					return null;
+				}
+				return null;
+			},
+			isGroupedInstalled() {
+				return this.isInstalledList && this.installedGroups.grouped;
+			},
 			existApps: function () {
+				if (this.isGroupedInstalled) {
+					return this.installedGroups.main.apps.length > 0 || this.installedGroups.immune.apps.length > 0;
+				}
 				return !!(this.result.APPS && BX.type.isArray(this.result.APPS) && this.result.APPS.length);
 			},
 			needSortMenu: function () {
@@ -55,6 +253,9 @@ this.BX = this.BX || {};
 				return !this.existApps && (this.isFavorites || this.isInstalledList);
 			},
 			showNextPageButton: function () {
+				if (this.isGroupedInstalled) {
+					return false;
+				}
 				if (this.result.CUR_PAGE && this.result.PAGES) {
 					if (this.result.CUR_PAGE < this.result.PAGES) {
 						return true;
@@ -102,6 +303,47 @@ this.BX = this.BX || {};
 			},
 			...ui_vue3_pinia.mapState(market_installStore.marketInstallState, ['installStep'])
 		},
+		watch: {
+			'$root.showSkeleton': {
+				flush: 'post',
+				handler(showSkeleton) {
+					if (!showSkeleton) {
+						this.initGroupObservers();
+					}
+				}
+			},
+			result: {
+				flush: 'sync',
+				handler() {
+					this.applyInstalledGroups();
+				}
+			},
+			'installedGroups.main.loading': {
+				handler(loading) {
+					this.toggleGroupLoader('main', loading);
+				}
+			},
+			'installedGroups.immune.loading': {
+				handler(loading) {
+					this.toggleGroupLoader('immune', loading);
+				}
+			}
+		},
+		created() {
+			this.groupsFeature = ui_vue3.markRaw(new InstalledGroups(this.installedGroups, () => this.getInstalledGroupsParams()));
+			this.groupObservers = {};
+			this.groupLoaders = {};
+			this.listRequestGeneration = 0;
+			this.groupsDisposed = false;
+			this.applyInstalledGroups();
+		},
+		beforeUnmount() {
+			this.groupsDisposed = true;
+			this.listRequestGeneration++;
+			this.groupsFeature.destroy();
+			this.disconnectGroupObservers();
+			this.$Bitrix.eventEmitter.unsubscribe?.('market:loadContentFinish', this.loadContentFinish);
+		},
 		mounted: function () {
 			this.setCurrentSort();
 			this.setSelectedTag();
@@ -110,6 +352,7 @@ this.BX = this.BX || {};
 			this.initBottomLoader();
 			this.initTagEars();
 			this.checkUrlParams();
+			ui_vue3.nextTick(() => this.initGroupObservers());
 			if (!this.$refs.marketCatalogCategories) {
 				setTimeout(() => {
 					this.initTagEars();
@@ -119,6 +362,136 @@ this.BX = this.BX || {};
 		},
 		methods: {
 			...ui_vue3_pinia.mapActions(market_installStore.marketInstallState, ['resetInstallStep', 'stopOpenAppAfterInstall', 'isInstallPopupEvent']),
+			getInstalledGroupsParams() {
+				const params = {
+					...this.params,
+					REQUEST: {
+						...this.params.REQUEST
+					}
+				};
+				delete params.vibe_plus_limit;
+				delete params.REQUEST.vibe_plus_limit;
+				delete params.REQUEST.updates;
+				if (this.isInstalledList && (this.result.VIBE_PLUS_LIMIT_MODE === true || this.result.VIBE_PLUS_LIMIT_MODE === 'Y')) {
+					params.REQUEST.vibe_plus_limit = 'Y';
+				}
+				return params;
+			},
+			applyInstalledGroups() {
+				if (!this.groupsFeature || this.groupsResult === this.result) {
+					return;
+				}
+				this.groupsResult = this.result;
+				this.listRequestGeneration++;
+				this.loader = false;
+				this.nextPageLoadWait = false;
+				this.vibePlusLimitMode = this.isInstalledList && (this.result.VIBE_PLUS_LIMIT_MODE === true || this.result.VIBE_PLUS_LIMIT_MODE === 'Y' || this.params.REQUEST?.vibe_plus_limit === 'Y' || this.params.vibe_plus_limit === 'Y');
+				this.setCurrentSort();
+				this.setSelectedTag();
+				this.groupsFeature.applyInitial(this.isInstalledList ? this.result : {}, this.getFilter(), this.options.order);
+				this.disconnectGroupObservers();
+				ui_vue3.nextTick(() => this.initGroupObservers());
+			},
+			disconnectGroupObservers() {
+				for (const observer of Object.values(this.groupObservers)) {
+					observer.disconnect();
+				}
+				for (const loader of Object.values(this.groupLoaders)) {
+					loader.destroy();
+				}
+				this.groupObservers = {};
+				this.groupLoaders = {};
+			},
+			initGroupObservers(group) {
+				if (this.groupsDisposed || !this.isGroupedInstalled) {
+					return;
+				}
+				for (const name of group ? [group] : ['main', 'immune']) {
+					this.groupObservers[name]?.disconnect();
+					this.groupLoaders[name]?.destroy();
+					delete this.groupObservers[name];
+					delete this.groupLoaders[name];
+					const target = this.$refs[`${name}GroupSentinel`];
+					if (!target) {
+						continue;
+					}
+					this.groupLoaders[name] = new BX.Loader({
+						target,
+						size: 100
+					});
+					this.toggleGroupLoader(name, this.installedGroups[name].loading);
+					const generation = this.installedGroups.generation;
+					const observer = new IntersectionObserver(entries => {
+						if (!this.groupsDisposed && generation === this.installedGroups.generation && this.groupObservers[name] === observer && entries.some(entry => entry.isIntersecting)) {
+							this.loadNextGroup(name);
+						}
+					}, {
+						rootMargin: '0px 0px 300px 0px'
+					});
+					this.groupObservers[name] = observer;
+					observer.observe(target);
+				}
+			},
+			toggleGroupLoader(group, loading) {
+				this.groupLoaders?.[group]?.[loading ? 'show' : 'hide']();
+			},
+			async loadNextGroup(group, event) {
+				const retryButton = event?.currentTarget;
+				const applied = await this.groupsFeature.loadNext(group);
+				if (applied) {
+					ui_vue3.nextTick(() => {
+						this.initGroupObservers(group);
+						if (retryButton && !retryButton.isConnected && document.activeElement === document.body) {
+							this.$refs[`${group}GroupGrid`]?.focus({
+								preventScroll: true
+							});
+						}
+					});
+				}
+			},
+			async resetInstalledGroups(favoriteIndex) {
+				this.disconnectGroupObservers();
+				const generation = this.listRequestGeneration;
+				const response = await this.groupsFeature.reset(this.options.filter, this.options.order);
+				if (this.groupsDisposed || generation !== this.listRequestGeneration) {
+					return;
+				}
+				this.loadItemsFinish(favoriteIndex);
+				if (response) {
+					if (this.isGroupedInstalled) {
+						const {
+							main,
+							immune
+						} = this.installedGroups;
+						this.$root.result.CURRENT_APPS_CNT = main.apps_count + immune.apps_count;
+					} else if (Array.isArray(response.apps)) {
+						this.result.APPS = response.apps;
+						this.result.CUR_PAGE = response.cur_page;
+						this.result.PAGES = response.pages;
+						this.$root.result.CURRENT_APPS_CNT = response.apps_count;
+					}
+					if (this.needSortMenu) {
+						this.result.SORT_INFO.CURRENT = this.selectedOrder;
+					}
+				}
+				ui_vue3.nextTick(() => this.initGroupObservers());
+			},
+			getApplicationLimitMessage(key) {
+				const status = this.applicationLimitStatus;
+				const message = this.$Bitrix.Loc.getMessage(key) ?? '';
+				if (!status) {
+					return '';
+				}
+				const values = {
+					'#COUNT#': this.formatApplicationLimitNumber(status.count),
+					'#LIMIT#': this.formatApplicationLimitNumber(status.limit),
+					'#EXCESS#': this.formatApplicationLimitNumber(status.count - status.limit)
+				};
+				return message.replaceAll(/#(?:COUNT|LIMIT|EXCESS)#/g, placeholder => values[placeholder]);
+			},
+			formatApplicationLimitNumber(value) {
+				return value > 99 ? '99+' : String(value);
+			},
 			isSelectedTag: function (tag) {
 				return tag === this.selectedTag;
 			},
@@ -201,7 +574,11 @@ this.BX = this.BX || {};
 				}
 				this.selectedTag = this.isSelectedTag(tag) ? '' : tag;
 				this.options.filter = this.getFilter();
-				this.params['REQUEST'] = [];
+				if (!this.isGroupedInstalled) {
+					this.params.REQUEST = this.vibePlusLimitMode ? {
+						vibe_plus_limit: 'Y'
+					} : [];
+				}
 				this.options.page = 1;
 				this.setTagAnalyticsLabel(event?.currentTarget);
 				this.showLoader();
@@ -220,7 +597,7 @@ this.BX = this.BX || {};
 				delete this.options.analytics.tagIsVisible;
 			},
 			nextPage: function () {
-				if (this.nextPageLoadWait) {
+				if (this.isGroupedInstalled || this.nextPageLoadWait) {
 					return;
 				}
 				this.nextPageLoadWait = true;
@@ -232,6 +609,14 @@ this.BX = this.BX || {};
 				this.loadItems(true);
 			},
 			loadItems: function (append, favoriteIndex) {
+				if (!append) {
+					this.listRequestGeneration++;
+				}
+				if (this.isGroupedInstalled) {
+					this.resetInstalledGroups(favoriteIndex);
+					return;
+				}
+				const generation = this.listRequestGeneration;
 				append = append || false;
 				BX.ajax.runComponentAction(this.params.COMPONENT_NAME, 'filterApps', {
 					mode: 'class',
@@ -249,7 +634,10 @@ this.BX = this.BX || {};
 						page: this.options.page,
 						analyticsOptions: this.options.analytics
 					}
-				}).then(BX.delegate(function (response) {
+				}).then(response => {
+					if (this.groupsDisposed || generation !== this.listRequestGeneration) {
+						return;
+					}
 					this.loadItemsFinish(favoriteIndex);
 					if (response.data && BX.type.isArray(response.data.apps)) {
 						if (append) {
@@ -262,13 +650,16 @@ this.BX = this.BX || {};
 						if (this.needSortMenu) {
 							this.result.SORT_INFO.CURRENT = this.selectedOrder;
 						}
-						if (response.data.apps_count) {
+						if (response.data.apps_count || response.data.apps_count === 0) {
 							this.$root.result.CURRENT_APPS_CNT = response.data.apps_count;
 						}
 					}
-				}, this), BX.delegate(function (response) {
+				}, response => {
+					if (this.groupsDisposed || generation !== this.listRequestGeneration) {
+						return;
+					}
 					this.loadItemsFinish(favoriteIndex);
-				}, this));
+				});
 			},
 			orderBy: function (menuItem) {
 				if (this.loader) {
@@ -318,6 +709,7 @@ this.BX = this.BX || {};
 				}
 			},
 			loadContentFinish: function () {
+				this.applyInstalledGroups();
 				setTimeout(() => {
 					this.setCurrentSort();
 					this.setSelectedTag();
@@ -394,6 +786,13 @@ this.BX = this.BX || {};
 				>
 					<div class="market-catalog__title">
 						<div class="market-catalog__title_name">{{ $root.result.TITLE }}</div>
+						<span
+							v-if="applicationLimitCopy"
+							class="market-catalog__application-limit-badge"
+							:aria-label="applicationLimitCopy.badge"
+						>
+							{{ applicationLimitCopy.badge }}
+						</span>
 						<div class="market-catalog__title_counter"
 							 v-if="currentAppsCount > 0"
 						>{{ currentAppsCount }}</div>
@@ -435,6 +834,29 @@ this.BX = this.BX || {};
 							{{ sortItem.NAME }}
 						</span>
 				</div>
+				<section
+					v-if="applicationLimitCopy"
+					class="market-catalog__application-limit-notice"
+					role="status"
+					aria-live="polite"
+				>
+					<div class="market-catalog__application-limit-text">
+						<h2 class="market-catalog__application-limit-title">{{ applicationLimitCopy.title }}</h2>
+						<p class="market-catalog__application-limit-description">{{ applicationLimitCopy.description }}</p>
+						<a
+							v-if="applicationLimitBuyTarget"
+							class="ui-btn --air --style-filled market-catalog__application-limit-buy"
+							:href="applicationLimitBuyTarget"
+							>{{ $Bitrix.Loc.getMessage('MARKET_LIST_APPS_JS_LIMIT_BUY') }}</a>
+					</div>
+					<img
+						class="market-catalog__application-limit-mascot"
+						src="/bitrix/js/market/vibe-plus-application-limit-popup/images/limit-mascot.webp"
+						srcset="/bitrix/js/market/vibe-plus-application-limit-popup/images/limit-mascot.webp 1x, /bitrix/js/market/vibe-plus-application-limit-popup/images/limit-mascot@2x.webp 2x"
+						alt=""
+						aria-hidden="true"
+					>
+				</section>
 		
 				<div class="market-catalog__elements" v-if="!existApps && !loader">
 					<div class="market-catalog__elements_no-updates" v-if="isCollection || isCategory">
@@ -475,7 +897,50 @@ this.BX = this.BX || {};
 					 v-if="loader"
 				>
 				<template v-else>
-					<div class="market-catalog__elements" v-if="existApps">
+					<template v-if="isGroupedInstalled">
+						<div class="market-catalog__elements" data-testid="market-installed-main" ref="mainGroupGrid" tabindex="-1">
+							<ListItem
+								v-for="(appItem, index) in installedGroups.main.apps"
+								:key="appItem.CODE"
+								:item="appItem" :params="params" :index="index"
+							/>
+						</div>
+						<div v-if="installedGroups.main.cur_page < installedGroups.main.pages"
+							ref="mainGroupSentinel" class="market-catalog__elements_loader"
+							data-testid="market-installed-main-sentinel" aria-hidden="true"
+						></div>
+						<button
+							v-if="installedGroups.main.error && installedGroups.main.cur_page < installedGroups.main.pages"
+							type="button" class="ui-btn --air --style-outline-accent-2"
+							:aria-disabled="installedGroups.main.loading"
+							:aria-busy="installedGroups.main.loading"
+							data-testid="market-installed-main-retry"
+							@click="loadNextGroup('main', $event)"
+						>{{ $Bitrix.Loc.getMessage('MARKET_LIST_APPS_JS_RETRY_LOADING') }}</button>
+						<section v-if="installedGroups.immune.apps_count > 0" data-testid="market-installed-immune">
+							<h2 class="market-catalog__immune-title">{{ $Bitrix.Loc.getMessage('MARKET_LIST_APPS_JS_IMMUNE_GROUP_TITLE') }}</h2>
+							<div class="market-catalog__elements" ref="immuneGroupGrid" tabindex="-1">
+								<ListItem
+									v-for="(appItem, index) in installedGroups.immune.apps"
+									:key="appItem.CODE"
+									:item="appItem" :params="params" :index="index"
+								/>
+							</div>
+							<div v-if="installedGroups.immune.cur_page < installedGroups.immune.pages"
+								ref="immuneGroupSentinel" class="market-catalog__elements_loader"
+								data-testid="market-installed-immune-sentinel" aria-hidden="true"
+							></div>
+							<button
+								v-if="installedGroups.immune.error && installedGroups.immune.cur_page < installedGroups.immune.pages"
+								type="button" class="ui-btn --air --style-outline-accent-2"
+								:aria-disabled="installedGroups.immune.loading"
+							:aria-busy="installedGroups.immune.loading"
+								data-testid="market-installed-immune-retry"
+								@click="loadNextGroup('immune', $event)"
+							>{{ $Bitrix.Loc.getMessage('MARKET_LIST_APPS_JS_RETRY_LOADING') }}</button>
+						</section>
+					</template>
+					<div class="market-catalog__elements" v-else-if="existApps">
 						<ListItem
 							v-for="(appItem, index) in result.APPS"
 							:item="appItem"
@@ -483,7 +948,7 @@ this.BX = this.BX || {};
 							:index="index"
 						/>
 					</div>
-					<div ref="marketCatalogBottomLoader"
+					<div v-if="!isGroupedInstalled" ref="marketCatalogBottomLoader"
 						:class="{'market-catalog__elements_loader': showNextPageButton}"
 					></div>
 					<Categories
@@ -498,4 +963,4 @@ this.BX = this.BX || {};
 
 	exports.ListApps = ListApps;
 
-})(this.BX.Market = this.BX.Market || {}, BX.Market, BX.Market, BX.Market, BX.Vue3.Pinia, BX.Event, BX.Market, BX.Vue3, BX.UI);
+})(this.BX.Market = this.BX.Market || {}, BX.Market, BX.Market, BX.Market, BX.Vue3.Pinia, BX.Event, BX.Market, BX.Vue3, BX, BX.Market, BX.UI);

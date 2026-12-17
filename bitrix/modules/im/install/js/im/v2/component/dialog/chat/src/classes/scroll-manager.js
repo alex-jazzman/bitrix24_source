@@ -7,17 +7,12 @@ import { ProgrammaticScrollPosition } from './programmatic-scroll-position';
 
 const EVENT_NAMESPACE = 'BX.Messenger.v2.Dialog.ScrollManager';
 
-type ScrollPinHooks = {
-	getSpacerHeight: () => number,
-	isPinActive: () => boolean,
-	onContainerHeightChange: () => void,
-};
-
 const BOTTOM_POSITION_THRESHOLD = 40;
 
 export class ScrollManager extends EventEmitter
 {
 	container: HTMLElement;
+	messageListElement: ?HTMLElement = null;
 	isScrolling: boolean = false;
 	currentScroll: number = 0;
 	lastScroll: number = 0;
@@ -34,22 +29,10 @@ export class ScrollManager extends EventEmitter
 	#programmaticPosition: ProgrammaticScrollPosition | null = null;
 	#clearScrollFlagFrameId: number | null = null;
 
-	// The scroll-pin spacer occupies the physical bottom of the container, so "bottom" is always
-	// measured without it. The spacer outlives an active pin, hence the height is read live.
-	#scrollPinHooks: ScrollPinHooks = {
-		getSpacerHeight: () => 0,
-		isPinActive: () => false,
-		onContainerHeightChange: () => {},
-	};
-
-	#userLeftBottom: boolean = false;
-
-	// The start scroll positions the feed once, on a chat nobody has scrolled yet, and the position
-	// it chooses is not "near the bottom" in the sense the stick-to-bottom guard means: a container
-	// shrinking in the same frame must not drag the feed off the New messages mark. Stays null
-	// until a start scroll actually moves the feed, and describes nothing once the user has moved
-	// away from it.
-	#startScrollPosition: number | null = null;
+	// The resize cannot be asked for this instead - by then the window is already shorter, and a shrink of
+	// a couple of dozen pixels turns the answer over
+	// (im/.ai/knowledge-base/architecture/web-frontend/architecture.md)
+	#wasAtContentBottom: boolean = false;
 
 	static events = {
 		onScrollTriggerUp: 'onScrollTriggerUp',
@@ -74,17 +57,24 @@ export class ScrollManager extends EventEmitter
 	setContainer(container: HTMLElement)
 	{
 		this.container = container;
-		this.#programmaticPosition = new ProgrammaticScrollPosition(container);
+		this.#programmaticPosition = new ProgrammaticScrollPosition(container, this.#markWasAtContentBottom);
 	}
 
-	setScrollPinHooks(hooks: ScrollPinHooks)
+	setMessageListElement(element: ?HTMLElement): void
 	{
-		this.#scrollPinHooks = hooks;
+		this.messageListElement = element;
 	}
 
-	#contentScrollHeight(): number
+	getContentScrollHeight(): number
 	{
-		return this.container.scrollHeight - this.#scrollPinHooks.getSpacerHeight();
+		return this.container.scrollHeight;
+	}
+
+	// Not clamped at zero: content shorter than the window answers with a negative number, and the
+	// correction after a history addition takes the difference of two answers.
+	getAvailableScrollHeight(): number
+	{
+		return this.getContentScrollHeight() - this.container.clientHeight;
 	}
 
 	observeResize()
@@ -99,6 +89,8 @@ export class ScrollManager extends EventEmitter
 		this.#resizeObserver.observe(this.container);
 	}
 
+	// An empty scrollable area of its own instead of the chat's: whatever comes back after the chat
+	// closed reads zeroes and moves nothing, and no reader has to ask whether there is one at all.
 	destroy()
 	{
 		this.cancelAnimatedScroll();
@@ -109,19 +101,15 @@ export class ScrollManager extends EventEmitter
 		}
 		this.#resizeObserver?.disconnect();
 		this.#resizeObserver = null;
+		this.setContainer(document.createElement('div'));
+		this.setMessageListElement(null);
+		this.#wasAtContentBottom = false;
 	}
 
 	#handleContainerResize = (): void => {
 		const newHeight = this.container.clientHeight;
 		const heightDecreased = newHeight < this.#lastContainerHeight;
 		this.#lastContainerHeight = newHeight;
-
-		if (this.#scrollPinHooks.isPinActive())
-		{
-			this.#scrollPinHooks.onContainerHeightChange();
-
-			return;
-		}
 
 		if (!heightDecreased || !this.#shouldStickToBottomOnResize())
 		{
@@ -131,31 +119,16 @@ export class ScrollManager extends EventEmitter
 		this.scrollToBottom();
 	};
 
-	// The resize itself changes the geometry (a shrunk container, rewrapped text), so only state
-	// taken on the last gesture describes a position the user actually chose.
+	// Whatever shrank the window, the feed follows the end of the conversation if, and only if, it stood at
+	// that end. A chat with a scroll of its own answers for the position it holds, and that answer is first.
 	#shouldStickToBottomOnResize(): boolean
 	{
-		if (this.#holdsStartScrollPosition())
-		{
-			return false;
-		}
-
-		return !this.chatIsScrolledUp && !this.#hasUserLeftBottom();
+		return this.#wasAtContentBottom && !this.keepsItsPosition();
 	}
 
-	#holdsStartScrollPosition(): boolean
-	{
-		return this.#startScrollPosition !== null && this.container.scrollTop === this.#startScrollPosition;
-	}
-
-	// Called once the start-scroll chain is through: a chain that found nothing to scroll to, or one
-	// whose write the browser clamped to the position already on screen, leaves the feed where it
-	// was and has no position to protect.
-	markStartScrollPosition(positionBeforeStartScroll: number): void
-	{
-		const position = this.container.scrollTop;
-		this.#startScrollPosition = position === positionBeforeStartScroll ? null : position;
-	}
+	#markWasAtContentBottom = (): void => {
+		this.#wasAtContentBottom = this.isAtContentBottom();
+	};
 
 	onScroll(event: Event)
 	{
@@ -176,7 +149,7 @@ export class ScrollManager extends EventEmitter
 			}
 
 			const SCROLLING_THRESHOLD = 1500;
-			const leftSpaceBottom = event.target.scrollHeight - event.target.scrollTop - event.target.clientHeight;
+			const leftSpaceBottom = this.#distanceToContentBottom();
 			if (isScrollingDown && this.isStartScrollCompleted() && leftSpaceBottom < SCROLLING_THRESHOLD)
 			{
 				this.emit(ScrollManager.events.onScrollTriggerDown);
@@ -194,44 +167,25 @@ export class ScrollManager extends EventEmitter
 
 	// Called straight from the container's scroll event, before the debounced onScroll: the
 	// programmatic-scroll flag lives one animation frame, and by the time the debounced handler
-	// runs it is long cleared, so the pin's own positioning would read as a user gesture.
+	// runs it is long cleared, so a move the manager made itself would read as a user gesture.
 	onRawScroll(): void
 	{
 		const movedByOthers = this.#cancelAnimationIfMovedByOthers();
 
-		// while a question is pinned only the controller knows the intent behind the event and
-		// reports it through markUserScroll(); the pin has also just repositioned the viewport,
-		// so whatever was known about the user leaving the bottom no longer describes it
-		if (this.#scrollPinHooks.isPinActive())
-		{
-			this.#userLeftBottom = false;
-
-			return;
-		}
-
 		// a position the manager did not write is by definition not its own movement, and the
 		// cancel above keeps the programmatic flag up until the next frame
-		this.#syncUserLeftBottom(movedByOthers || !this.isProgrammaticScroll());
-	}
-
-	// The only way a gesture reaches the manager while a question is pinned: inside the pin's own
-	// animation the event reads as programmatic here, so the controller reports its own verdict.
-	markUserScroll(): void
-	{
-		this.#syncUserLeftBottom(true);
-	}
-
-	#syncUserLeftBottom(movedByUser: boolean): void
-	{
-		if (this.#scrollPinHooks.getSpacerHeight() === 0 || this.isAtContentBottom())
+		const movedByUser = movedByOthers || !this.isProgrammaticScroll();
+		if (movedByUser)
 		{
-			this.#userLeftBottom = false;
-
-			return;
+			// the feed is where somebody else put it, and this is the last word on where it stands until it
+			// is moved again; a scroll event of the manager's own write is not asked, see the field above
+			this.#markWasAtContentBottom();
+			this.onMovedByUser();
 		}
-
-		this.#userLeftBottom = this.#userLeftBottom || movedByUser;
 	}
+
+	onMovedByUser(): void
+	{}
 
 	isProgrammaticScroll(): boolean
 	{
@@ -242,7 +196,7 @@ export class ScrollManager extends EventEmitter
 	{
 		const SCROLLED_UP_THRESHOLD = 400;
 
-		const availableScrollHeight = this.#contentScrollHeight() - this.container.clientHeight;
+		const availableScrollHeight = this.getAvailableScrollHeight();
 		const newFlag = this.currentScroll + SCROLLED_UP_THRESHOLD < availableScrollHeight;
 		if (newFlag !== this.chatIsScrolledUp)
 		{
@@ -254,16 +208,16 @@ export class ScrollManager extends EventEmitter
 	scrollToBottom()
 	{
 		Logger.warn('Dialog: ScrollManager: scroll to bottom');
-		this.forceScrollTo(this.#contentScrollHeight() - this.container.clientHeight);
+		this.forceScrollTo(this.getAvailableScrollHeight());
 	}
 
 	animatedScrollToBottom()
 	{
 		Logger.warn('Dialog: ScrollManager: animated scroll to bottom');
-		this.animatedScrollTo(this.#contentScrollHeight() - this.container.clientHeight, { toBottom: true });
+		this.animatedScrollTo(this.getAvailableScrollHeight(), { toBottom: true });
 	}
 
-	scrollToMessage(messageId: number, params: { withDateOffset?: boolean, topOffset?: ?number, position?: string } = {})
+	scrollToMessage(messageId: number, params: { withDateOffset?: boolean, position?: string } = {})
 	{
 		Logger.warn('Dialog: ScrollManager: scroll to message - ', messageId);
 		const element = this.getDomElementById(messageId);
@@ -274,13 +228,19 @@ export class ScrollManager extends EventEmitter
 			return;
 		}
 
-		const scrollPosition = this.#getScrollPosition(element, params);
+		const scrollPosition = this.getScrollPosition(element, params);
 		this.forceScrollTo(scrollPosition);
 	}
 
 	setStartScrollNeeded(flag: boolean): void
 	{
 		this.startScrollNeeded = flag;
+		if (!flag)
+		{
+			// Nobody writes the position when the start scroll moves nothing, so without a reading here the
+			// feed would answer "I was not at the end" for the rest of its life
+			this.#markWasAtContentBottom();
+		}
 	}
 
 	isStartScrollCompleted(): boolean
@@ -293,7 +253,7 @@ export class ScrollManager extends EventEmitter
 		return this.lastScroll > 0;
 	}
 
-	animatedScrollToMessage(messageId: number, params: { withDateOffset?: boolean, topOffset?: ?number, position?: string } = {}): Promise
+	animatedScrollToMessage(messageId: number, params: { withDateOffset?: boolean, position?: string } = {}): Promise
 	{
 		Logger.warn('Dialog: ScrollManager: animated scroll to message - ', messageId);
 		const element = this.getDomElementById(messageId);
@@ -304,7 +264,7 @@ export class ScrollManager extends EventEmitter
 			return Promise.resolve();
 		}
 
-		const scrollPosition = this.#getScrollPosition(element, params);
+		const scrollPosition = this.getScrollPosition(element, params);
 
 		return this.animatedScrollTo(scrollPosition);
 	}
@@ -315,6 +275,7 @@ export class ScrollManager extends EventEmitter
 		this.cancelAnimatedScroll();
 		this.#markProgrammaticScrollStart();
 		this.container.scroll({ top: position, behavior: 'instant' });
+		this.#markWasAtContentBottom();
 		this.#markProgrammaticScrollEnd();
 	}
 
@@ -324,14 +285,14 @@ export class ScrollManager extends EventEmitter
 	{
 		this.#markProgrammaticScrollStart();
 		this.container.scrollTop += delta;
+		this.#markWasAtContentBottom();
 		this.#markProgrammaticScrollEnd();
 	}
 
-	adjustScrollOnHistoryAddition(oldContainerHeight: number)
+	adjustScrollOnHistoryAddition(oldAvailableScrollHeight: number)
 	{
 		Logger.warn('Dialog: ScrollManager: Adjusting scroll after history addition');
-		const newContainerHeight = this.container.scrollHeight - this.container.clientHeight;
-		const newScrollPosition = this.container.scrollTop + newContainerHeight - oldContainerHeight;
+		const newScrollPosition = this.container.scrollTop + this.getAvailableScrollHeight() - oldAvailableScrollHeight;
 		this.forceScrollTo(newScrollPosition);
 	}
 
@@ -434,11 +395,6 @@ export class ScrollManager extends EventEmitter
 		return this.container.scrollTop === 0;
 	}
 
-	isAtTheBottom(): boolean
-	{
-		return this.container.scrollTop + this.container.clientHeight >= this.#contentScrollHeight();
-	}
-
 	isAtOrBelowContentBottom(): boolean
 	{
 		return this.#distanceToContentBottom() < BOTTOM_POSITION_THRESHOLD;
@@ -453,7 +409,7 @@ export class ScrollManager extends EventEmitter
 	// it instead of being dropped for the distance the animation has not covered yet.
 	shouldFollowNewContent(): boolean
 	{
-		if (this.#hasUserLeftBottom())
+		if (this.keepsItsPosition())
 		{
 			return false;
 		}
@@ -461,20 +417,21 @@ export class ScrollManager extends EventEmitter
 		return this.#animatingToBottom || this.isAtContentBottom();
 	}
 
-	// a view the spacer holds below the content bottom is the pin's position, not a chosen one
-	isAtBottomUnlessUserLeft(): boolean
+	// Does the chat hold a position that new content must not drag it off? An ordinary chat holds none,
+	// geometry alone decides where it stands.
+	keepsItsPosition(): boolean
 	{
-		return !this.#hasUserLeftBottom() && this.isAtOrBelowContentBottom();
+		return false;
 	}
 
-	#hasUserLeftBottom(): boolean
+	keepsContentAtBottom(): boolean
 	{
-		return this.#userLeftBottom && this.#scrollPinHooks.getSpacerHeight() > 0;
+		return true;
 	}
 
 	#distanceToContentBottom(): number
 	{
-		return this.#contentScrollHeight() - this.container.scrollTop - this.container.clientHeight;
+		return this.getAvailableScrollHeight() - this.container.scrollTop;
 	}
 
 	getDomElementById(id: number | string): ?HTMLElement
@@ -482,14 +439,12 @@ export class ScrollManager extends EventEmitter
 		return this.container.querySelector(`[data-id="${id}"]`);
 	}
 
-	#getScrollPosition(element: HTMLElement, params: { withDateOffset?: boolean, topOffset?: ?number, position?: string } = {}): number
+	getScrollPosition(element: HTMLElement, params: { withDateOffset?: boolean, position?: string } = {}): number
 	{
 		const MESSAGE_BOTTOM_OFFSET = 100;
 
-		const { withDateOffset = true, topOffset = null, position = ScrollManager.scrollPosition.messageTop } = params;
-		// an explicit topOffset pins the element that many px from the top (0 = top edge, used by scroll-pin);
-		// otherwise fall back to the floating-date reserve or the default small buffer
-		const offset = topOffset === null ? (withDateOffset ? -ScrollManager.FLOATING_DATE_OFFSET : -10) : -topOffset;
+		const { withDateOffset = true, position = ScrollManager.scrollPosition.messageTop } = params;
+		const offset = withDateOffset ? -ScrollManager.FLOATING_DATE_OFFSET : -10;
 
 		let scrollPosition = element.offsetTop + offset;
 		if (position === ScrollManager.scrollPosition.messageBottom)

@@ -1,5 +1,6 @@
 <?php
 $MESS["DISK_FILE_EDITOR_ONLYOFFICE_BADGE_NEW_EDITOR_BITRIX24"] = "new";
+$MESS["DISK_FILE_EDITOR_ONLYOFFICE_CHAT_FILE_EDIT_NOTICE"] = "This is a chat file. Your changes are saved to it, and all members will see them.";
 $MESS["DISK_FILE_EDITOR_ONLYOFFICE_CLOUD_ERROR_COMMON_DESCR"] = "Unfortunately, the file could not be opened. Please try again.";
 $MESS["DISK_FILE_EDITOR_ONLYOFFICE_CLOUD_ERROR_COMMON_TITLE"] = "Cannot open file";
 $MESS["DISK_FILE_EDITOR_ONLYOFFICE_CLOUD_ERROR_DEMO_RESTRICTION_DESCR"] = "Your trial period has expired. Please buy a Bitrix24 license to continue using the Documents.";
@@ -43,6 +44,11 @@ $MESS['DISK_FILE_EDITOR_ONLYOFFICE_SAVE_STATUS_NOT_SAVED_TO_DISK'] = 'Not saved 
 $MESS['DISK_FILE_EDITOR_ONLYOFFICE_SAVE_STATUS_NOT_SAVED_TO_DISK_HINT'] = 'Changes have not been saved to Drive. Keep working, and they will be included in the next save. If the status does not change, open the document again.';
 $MESS['DISK_FILE_EDITOR_ONLYOFFICE_SAVE_STATUS_UNCONFIRMED'] = 'Save not confirmed';
 $MESS['DISK_FILE_EDITOR_ONLYOFFICE_SAVE_STATUS_UNCONFIRMED_HINT'] = 'Saving has not been confirmed yet. Do not close the document. The status will update once the editor confirms the changes.';
+$MESS["DISK_FILE_EDITOR_ONLYOFFICE_SESSION_ENDED"] = "The document has been saved. It can no longer be edited on this page.";
+$MESS["DISK_FILE_EDITOR_ONLYOFFICE_SESSION_ENDED_EDITOR"] = "Editing has ended. You can copy the text.";
+$MESS["DISK_FILE_EDITOR_ONLYOFFICE_SESSION_ENDED_REOPEN"] = "Reopen";
+$MESS["DISK_FILE_EDITOR_ONLYOFFICE_SESSION_ENDED_REOPEN_FAILED"] = "Could not reopen the document.";
+$MESS["DISK_FILE_EDITOR_ONLYOFFICE_SESSION_ENDED_TITLE"] = "Editing session ended";
 $MESS["DISK_FILE_EDITOR_ONLYOFFICE_SHARING_LABEL_NAME_ADD_RIGHTS_USER"] = "Add more";
 $MESS["DISK_FILE_EDITOR_ONLYOFFICE_SHARING_LABEL_NAME_RIGHTS"] = "Access permissions";
 $MESS["DISK_FILE_EDITOR_ONLYOFFICE_SHARING_LABEL_NAME_RIGHTS_USER"] = "Users";

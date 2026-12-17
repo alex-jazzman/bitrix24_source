@@ -1,7 +1,27 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, ui_vue3_pinia, ui_vue3, market_aiSearchEvent) {
+(function (exports, main_core, ui_vue3_pinia, ui_vue3, market_aiSearchEvent, market_marketLinks) {
 	'use strict';
+
+	const PricePolicyDisplay = Object.freeze({
+		FREE: 'FREE',
+		SUBSCRIPTION: 'SUBSCRIPTION'
+	});
+	function getPricePolicyDisplay(app, legacySubscription) {
+		if (!app) {
+			return '';
+		}
+		if (Object.prototype.hasOwnProperty.call(app, 'PRICE_POLICY_DISPLAY')) {
+			return app.PRICE_POLICY_DISPLAY === PricePolicyDisplay.FREE ? PricePolicyDisplay.FREE : '';
+		}
+		return legacySubscription() ? PricePolicyDisplay.SUBSCRIPTION : PricePolicyDisplay.FREE;
+	}
+	function isSubscriptionPricePolicy(display) {
+		return display === PricePolicyDisplay.SUBSCRIPTION;
+	}
+	function isFreePricePolicy(display) {
+		return display === PricePolicyDisplay.FREE;
+	}
 
 	const MARKET_APPLICATION_LIMIT_EXCEEDED = 'MARKET_APPLICATION_LIMIT_EXCEEDED';
 	let vibePlusApplicationLimitPopupPromise = null;
@@ -56,11 +76,7 @@ this.BX = this.BX || {};
 				support: 'support',
 				scope: 'scope'
 			},
-			popupNodes: {},
-			versionSlider: {
-				currentItem: 0,
-				count: 0
-			}
+			popupNodes: {}
 		}),
 		actions: {
 			cleanLicenseError() {
@@ -127,9 +143,6 @@ this.BX = this.BX || {};
 			showInstallPopup(isUpdate = false) {
 				if (!this.popupNodes[this.appInfo.CODE]) {
 					return;
-				}
-				if (isUpdate) {
-					this.initSlider();
 				}
 				this.installPopup?.close();
 				this.installPopup = ui_vue3.markRaw(new BX.Main.Popup({
@@ -296,7 +309,7 @@ this.BX = this.BX || {};
 						const closeCallback = this.closeDetailAfterInstall() ? this.closeSliderUnderApplication : false;
 						top.BX.rest.AppLayout.openApplication(this.installResult.id, this.appInfo.INSTALL_INFO.PLACEMENT_OPTIONS, false, closeCallback);
 					}
-					if (previous && !this.closeDetailAfterInstall()) {
+					if (previous && !this.closeDetailAfterInstall() && market_marketLinks.MarketLinks.needsReloadAfterInstall(previous.getUrl())) {
 						previous.reload();
 					}
 					current?.reload();
@@ -364,23 +377,6 @@ this.BX = this.BX || {};
 					width: width || 650
 				});
 			},
-			initSlider() {
-				const versions = Array.isArray(this.appInfo.VERSIONS_FORMAT) ? this.appInfo.VERSIONS_FORMAT : [];
-				this.versionSlider.count = versions.length;
-				this.versionSlider.currentItem = this.versionSlider.count - 1;
-			},
-			prevVersion() {
-				if (this.versionSlider.count <= 0) {
-					return;
-				}
-				this.versionSlider.currentItem = (this.versionSlider.currentItem - 1 + this.versionSlider.count) % this.versionSlider.count;
-			},
-			nextVersion() {
-				if (this.versionSlider.count <= 0) {
-					return;
-				}
-				this.versionSlider.currentItem = (this.versionSlider.currentItem + 1) % this.versionSlider.count;
-			},
 			buildAppForm: function (clientId) {
 				return top.BX.Rest.AppForm.buildByApp(clientId, top.BX.Rest.EventType.INSTALL);
 			},
@@ -418,6 +414,10 @@ this.BX = this.BX || {};
 		}
 	});
 
+	exports.PricePolicyDisplay = PricePolicyDisplay;
+	exports.getPricePolicyDisplay = getPricePolicyDisplay;
+	exports.isFreePricePolicy = isFreePricePolicy;
+	exports.isSubscriptionPricePolicy = isSubscriptionPricePolicy;
 	exports.marketInstallState = marketInstallState;
 
-})(this.BX.Market = this.BX.Market || {}, BX, BX.Vue3.Pinia, BX.Vue3, BX.Market);
+})(this.BX.Market = this.BX.Market || {}, BX, BX.Vue3.Pinia, BX.Vue3, BX.Market, BX.Market);

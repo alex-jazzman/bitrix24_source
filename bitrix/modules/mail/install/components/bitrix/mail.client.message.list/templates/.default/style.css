@@ -708,16 +708,9 @@
 	transition: background-color 200ms ease, border-color 200ms ease;
 }
 
-.mail-msg-list-attachment-chip:not(.--loading):hover {
+.mail-msg-list-attachment-chip:hover {
 	border-color: var(--ui-color-accent-main-primary);
 	background: var(--ui-color-bg-content-secondary);
-}
-
-/* holds the place of files that are still loading: a label, not a control */
-.mail-msg-list-attachment-chip.--loading {
-	flex: none;
-	padding: 0 var(--ui-space-inset-xs);
-	color: var(--ui-color-base-4);
 }
 
 .mail-msg-list-attachment-chip.--more {
@@ -1633,6 +1626,107 @@ body.mail-draft-list-view .mail-message-new-button {
 
 .mail-client-list-filter[hidden] {
 	display: none;
+}
+
+.mail-msg-list-label-item__content {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs, 8px);
+	max-width: 100%;
+}
+
+.mail-msg-list-label-item__name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Labels open the subject line and share it with the subject: neither pushes the other to a line of
+   its own. A tight row takes the width from the labels first — the subject is what is read. */
+.mail-msg-list-labels {
+	display: inline-flex;
+	flex: 0 1 auto;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs, 4px);
+	max-width: 40%;
+	min-width: 0;
+	margin-right: var(--ui-space-inline-2xs, 6px);
+}
+
+.mail-msg-list-label-overflow {
+	position: relative;
+	flex: 0 0 auto;
+}
+
+.mail-msg-list-label-more {
+	border: 0;
+	border-radius: var(--ui-border-radius-pill, 99rem);
+	background: var(--ui-color-base-7);
+	color: var(--ui-color-base-1);
+	cursor: pointer;
+	font: inherit;
+	white-space: nowrap;
+}
+
+.mail-msg-list-label-more:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset, 2px);
+}
+
+.mail-msg-list-label-hidden:not([hidden]) {
+	position: absolute;
+	z-index: 10;
+	top: 100%;
+	left: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-2xs, 4px);
+	max-height: 200px;
+	overflow: auto;
+	padding: var(--ui-space-inset-xs, 8px);
+	border-radius: var(--ui-border-radius-md, 8px);
+	background: var(--ui-color-bg-popup-primary);
+	box-shadow: var(--ui-shadow-bottom-m);
+}
+
+/* In a flex line the subject only ellipsizes once it is allowed to shrink below its content. */
+.mail-msg-list-subject-line > .mail-msg-list-subject {
+	min-width: 0;
+}
+
+.mail-msg-list-label-chip {
+	margin: 0;
+	border: 0;
+	font-family: inherit;
+	cursor: pointer;
+	display: inline-flex;
+	flex: 0 1 auto;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs, 4px);
+	min-width: 0;
+	max-width: 160px;
+	padding: 0 var(--ui-space-inset-2xs2, 6px);
+	border-radius: var(--ui-border-radius-pill, 99rem);
+	background: var(--ui-color-base-7);
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-xs, 12px);
+	line-height: 20px;
+}
+
+.mail-msg-list-label-chip-text {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.mail-msg-list-label-chip:hover {
+	background: var(--ui-color-base-6);
+}
+
+.mail-msg-list-label-chip:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset, 2px);
 }
 
 .mail-scheduled-list-time {

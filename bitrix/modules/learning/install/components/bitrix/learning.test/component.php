@@ -107,6 +107,7 @@ else
 			);
 		if ($arPrevTest = $rsPrevTest->GetNext())
 		{
+			$arTest["PREVIOUS_TEST_LINK"] = $arPrevTest["NAME"];
 			if ($parent = $this->GetParent())
 			{
 				$testUrlTemplate = CComponentEngine::MakePathFromTemplate($parent->arResult["URL_TEMPLATES"]["test"], Array("TEST_ID" => $arPrevTest["ID"],"COURSE_ID" => $arPrevTest["COURSE_ID"]));
@@ -135,6 +136,10 @@ if ($bCheckPerm
 	if ($arTest["PREVIOUS_TEST_LINK"])
 	{
 		$errors[] = str_replace("#TEST_LINK#", "\"".$arTest["PREVIOUS_TEST_LINK"]."\"", GetMessage("LEARNING_TEST_DENIED_PREVIOUS"));
+	}
+	else
+	{
+		$errors[] = GetMessage("LEARNING_TEST_DENIED");
 	}
 }
 

@@ -1,6 +1,6 @@
 <?php
-/* @var CMain $APPLICATION */
-/* @var CUser $USER */
+/** @var CMain $APPLICATION */
+/** @var CUser $USER */
 $module_id = 'subscribe';
 $POST_RIGHT = CMain::GetUserRight($module_id);
 if ($POST_RIGHT >= 'R') :
@@ -32,7 +32,7 @@ $aTabs = [
 ];
 $tabControl = new CAdminTabControl('tabControl', $aTabs);
 
-/* @var $request \Bitrix\Main\HttpRequest */
+/** @var \Bitrix\Main\HttpRequest $request */
 $request = \Bitrix\Main\Context::getCurrent()->getRequest();
 
 if (
@@ -128,7 +128,7 @@ $tabControl->BeginNextTab();
 	$val = COption::GetOptionString($module_id, $Option[0]);
 	?>
 	<tr>
-		<td width="40%" <?php echo ($type[0] == 'textarea' || $type[0] == 'text-list') ? 'class="adm-detail-valign-top"' : '';?>>
+		<td width="40%" <?php echo $type[0] == 'text-list' ? 'class="adm-detail-valign-top"' : '';?>>
 			<label for="<?php echo htmlspecialcharsbx($Option[0])?>"><?php echo $Option[1]?></label>
 		<td width="60%">
 		<?php
@@ -139,10 +139,6 @@ $tabControl->BeginNextTab();
 		elseif ($type[0] == 'text')
 		{
 			?><input type="text" size="<?php echo $type[1]?>" maxlength="255" value="<?php echo htmlspecialcharsbx($val)?>" name="<?php echo htmlspecialcharsbx($Option[0])?>"><?php
-		}
-		elseif ($type[0] == 'textarea')
-		{
-			?><textarea rows="<?php echo $type[1]?>" cols="<?php echo $type[2]?>" name="<?php echo htmlspecialcharsbx($Option[0])?>"><?php echo htmlspecialcharsbx($val)?></textarea><?php
 		}
 		elseif ($type[0] == 'text-list')
 		{

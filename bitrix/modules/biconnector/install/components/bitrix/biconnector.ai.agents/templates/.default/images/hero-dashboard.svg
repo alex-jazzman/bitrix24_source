@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 356" fill="none">
+	<defs>
+		<clipPath id="window">
+			<rect x="12" y="12" width="536" height="332" rx="24"/>
+		</clipPath>
+		<filter id="card" x="-10%" y="-10%" width="120%" height="130%">
+			<feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#2A3E6A" flood-opacity="0.08"/>
+		</filter>
+		<linearGradient id="bars" x1="0" y1="1" x2="1" y2="0">
+			<stop offset="0" stop-color="#A3CDFF"/>
+			<stop offset="1" stop-color="#3592FF"/>
+		</linearGradient>
+	</defs>
+
+	<!-- The light frame of the window -->
+	<rect x="6" y="6" width="548" height="344" rx="29" fill="#FFFFFF" fill-opacity="0.35"/>
+
+	<g clip-path="url(#window)">
+		<!-- Sidebar: a list of reports -->
+		<rect x="12" y="12" width="182" height="332" fill="#EEF2F4"/>
+		<rect x="30" y="32" width="104" height="12" rx="6" fill="#DADDE2"/>
+		<rect x="152" y="32" width="24" height="12" rx="6" fill="#DADDE2"/>
+
+		<g filter="url(#card)">
+			<rect x="26" y="58" width="154" height="54" rx="14" fill="#FFFFFF"/>
+			<rect x="26" y="122" width="154" height="100" rx="14" fill="#FFFFFF"/>
+			<rect x="26" y="232" width="154" height="62" rx="14" fill="#FFFFFF"/>
+		</g>
+		<rect x="40" y="74" width="126" height="8" rx="4" fill="#E6E8EB"/>
+		<rect x="40" y="90" width="90" height="8" rx="4" fill="#E6E8EB"/>
+
+		<rect x="40" y="144" width="30" height="7" rx="3.5" fill="#E6E8EB"/>
+		<circle cx="90" cy="147.5" r="8" fill="#DEEDFF"/>
+		<circle cx="90" cy="145" r="3" fill="#58A4FF"/>
+		<path d="M84.5 152.5a5.5 4 0 0 1 11 0" fill="#58A4FF"/>
+		<rect x="106" y="144" width="60" height="7" rx="3.5" fill="#E6E8EB"/>
+
+		<rect x="40" y="168" width="30" height="7" rx="3.5" fill="#E6E8EB"/>
+		<circle cx="90" cy="171.5" r="8" fill="#D9F7E9"/>
+		<circle cx="90" cy="169" r="3" fill="#1BCE7B"/>
+		<path d="M84.5 176.5a5.5 4 0 0 1 11 0" fill="#1BCE7B"/>
+		<rect x="106" y="168" width="48" height="7" rx="3.5" fill="#E6E8EB"/>
+
+		<rect x="40" y="192" width="30" height="7" rx="3.5" fill="#E6E8EB"/>
+		<rect x="83" y="189" width="14" height="13" rx="3" stroke="#3592FF" stroke-width="1.8"/>
+		<path d="M83 193.5h14" stroke="#3592FF" stroke-width="1.8"/>
+		<rect x="106" y="192" width="54" height="7" rx="3.5" fill="#E6E8EB"/>
+
+		<path d="M40 252h6M40 259h6M40 266h6" stroke="#3592FF" stroke-width="2" stroke-linecap="round"/>
+		<rect x="54" y="248" width="74" height="7" rx="3.5" fill="#E6E8EB"/>
+		<rect x="148" y="248" width="18" height="7" rx="3.5" fill="#E6E8EB"/>
+		<rect x="40" y="274" width="126" height="7" rx="3.5" fill="#E6E8EB"/>
+
+		<!-- Main area: the header of the report -->
+		<rect x="194" y="12" width="354" height="332" fill="#F3F7FB"/>
+		<rect x="194" y="12" width="354" height="58" fill="#FFFFFF"/>
+		<circle cx="226" cy="41" r="15" fill="#E7F4FF"/>
+		<path d="M219 47v-7M224 47v-11M229 47v-5M234 47v-9" stroke="#3592FF" stroke-width="2.4" stroke-linecap="round"/>
+		<rect x="250" y="32" width="86" height="8" rx="4" fill="#E6E8EB"/>
+		<rect x="250" y="46" width="62" height="6" rx="3" fill="#EEF0F2"/>
+		<rect x="384" y="30" width="74" height="22" rx="11" fill="#C6E6FF"/>
+		<circle cx="482" cy="40" r="6" stroke="#B4B9C0" stroke-width="2"/>
+		<path d="M486.5 44.5l4 4" stroke="#B4B9C0" stroke-width="2" stroke-linecap="round"/>
+		<rect x="504" y="33" width="18" height="16" rx="3.5" stroke="#B4B9C0" stroke-width="2"/>
+		<path d="M515 33v16" stroke="#B4B9C0" stroke-width="2"/>
+
+		<!-- The chart of the report -->
+		<g filter="url(#card)">
+			<rect x="210" y="86" width="322" height="146" rx="16" fill="#FFFFFF"/>
+			<rect x="210" y="244" width="154" height="84" rx="16" fill="#FFFFFF"/>
+			<rect x="376" y="244" width="156" height="84" rx="16" fill="#FFFFFF"/>
+		</g>
+		<rect x="228" y="102" width="96" height="8" rx="4" fill="#E6E8EB"/>
+		<rect x="492" y="102" width="24" height="8" rx="4" fill="#E6E8EB"/>
+		<g fill="url(#bars)">
+			<rect x="232" y="186" width="28" height="30" rx="7"/>
+			<rect x="272" y="174" width="28" height="42" rx="7"/>
+			<rect x="312" y="164" width="28" height="52" rx="7"/>
+			<rect x="352" y="152" width="28" height="64" rx="7"/>
+			<rect x="392" y="142" width="28" height="74" rx="7"/>
+			<rect x="432" y="130" width="28" height="86" rx="7"/>
+			<rect x="472" y="120" width="28" height="96" rx="7"/>
+		</g>
+
+		<!-- A line chart and a legend -->
+		<path d="M228 308c14-2 20-18 34-16s18 10 32 4 18-22 32-24 14-6 20-10" stroke="#3592FF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+		<rect x="228" y="258" width="62" height="7" rx="3.5" fill="#E6E8EB"/>
+		<circle cx="398" cy="270" r="6" fill="#1BCE7B"/>
+		<rect x="412" y="266" width="102" height="8" rx="4" fill="#E7F4FF"/>
+		<circle cx="398" cy="298" r="6" fill="#FFA900"/>
+		<rect x="412" y="294" width="82" height="8" rx="4" fill="#E7F4FF"/>
+	</g>
+</svg>

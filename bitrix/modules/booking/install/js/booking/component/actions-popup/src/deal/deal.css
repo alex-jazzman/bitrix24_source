@@ -33,6 +33,17 @@
 	font-size: var(--ui-font-size-xs);
 }
 
+.booking-actions-popup__item-deal-category {
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+}
+
+.booking-actions-popup__item-deal-category-mark {
+	color: var(--ui-color-palette-gray-50);
+	font-size: var(--ui-font-size-xs);
+}
+
 .booking-actions-popup-plus-button.--lock .ui-icon-set {
 	--ui-icon-set__icon-color: var(--ui-color-base-35);
 }

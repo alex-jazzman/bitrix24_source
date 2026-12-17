@@ -67,10 +67,14 @@ export const FolderAllSettingsBanner = {
 		},
 		onShown()
 		{
-			if (!PromoManager.getInstance().confirmShown(PromoId.folderAllSettingsBanner))
+			if (!PromoManager.getInstance().needToShow(PromoId.folderAllSettingsBanner))
 			{
 				this.close();
+
+				return;
 			}
+
+			void PromoManager.getInstance().markAsWatched(PromoId.folderAllSettingsBanner);
 		},
 		async close()
 		{

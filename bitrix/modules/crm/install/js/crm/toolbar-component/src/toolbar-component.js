@@ -8,6 +8,8 @@ import { Guide } from 'ui.tour';
 
 import 'ui.hint';
 
+import { collectCategoryHrefs, resolveDealCategoryHref } from './category-menu-href';
+
 import './style.css';
 
 const MENU_ID_PREFIX = 'toolbar-category-';
@@ -313,6 +315,7 @@ export default class ToolbarComponent extends EventEmitter
 				return;
 			}
 
+			const previousHrefs = collectCategoryHrefs(menu.getMenuItems());
 			let startKey = 0;
 			const items = [];
 			const categories = response.data.categories;
@@ -331,7 +334,7 @@ export default class ToolbarComponent extends EventEmitter
 
 			categories.forEach((category) => {
 				const link = entityTypeId === BX.CrmEntityType.enumeration.deal
-					? Router.Instance.getDealKanbanUrl(category.id)?.toString()
+					? resolveDealCategoryHref(category.id, previousHrefs)
 					: Router.Instance.getItemListUrlInCurrentView(entityTypeId, category.id)?.toString()
 				;
 

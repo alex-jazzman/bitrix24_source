@@ -20,15 +20,12 @@ class subscribe extends CModule
 
 	public function __construct()
 	{
+		/** @var array{VERSION: string, VERSION_DATE: string} $arModuleVersion */
 		$arModuleVersion = [];
-
 		include __DIR__ . '/version.php';
 
-		if (is_array($arModuleVersion) && array_key_exists('VERSION', $arModuleVersion))
-		{
-			$this->MODULE_VERSION = $arModuleVersion['VERSION'];
-			$this->MODULE_VERSION_DATE = $arModuleVersion['VERSION_DATE'];
-		}
+		$this->MODULE_VERSION = $arModuleVersion['VERSION'];
+		$this->MODULE_VERSION_DATE = $arModuleVersion['VERSION_DATE'];
 
 		$this->MODULE_NAME = GetMessage('inst_module_name');
 		$this->MODULE_DESCRIPTION = GetMessage('inst_module_desc');
@@ -37,60 +34,38 @@ class subscribe extends CModule
 
 	public function InstallDB($arParams = [])
 	{
-		global $DB, $APPLICATION;
-		$connection = \Bitrix\Main\Application::getConnection();
+		global $APPLICATION;
 		$this->errors = false;
 
-		// Database tables creation
-		if (!$DB->TableExists('b_list_rubric'))
+		$migrationResult = $this->installMigrations();
+		if (!$migrationResult->isSuccess())
 		{
-			$this->errors = $DB->RunSQLBatch($_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/subscribe/install/db/' . $connection->getType() . '/install.sql');
-		}
-
-		if ($this->errors !== false)
-		{
+			$this->errors = $migrationResult->getErrorMessages();
 			$APPLICATION->ThrowException(implode('<br>', $this->errors));
 			return false;
 		}
-		else
-		{
-			RegisterModule('subscribe');
-			CModule::IncludeModule('subscribe');
 
-			RegisterModuleDependences('main', 'OnBeforeLangDelete', 'subscribe', 'CRubric', 'OnBeforeLangDelete');
-			RegisterModuleDependences('main', 'OnUserDelete', 'subscribe', 'CSubscription', 'OnUserDelete');
-			RegisterModuleDependences('main', 'OnUserLogout', 'subscribe', 'CSubscription', 'OnUserLogout');
-			RegisterModuleDependences('main', 'OnGroupDelete', 'subscribe', 'CPosting', 'OnGroupDelete');
-			RegisterModuleDependences('sender', 'OnConnectorList', 'subscribe', 'Bitrix\\Subscribe\\SenderEventHandler', 'onConnectorListSubscriber');
-			RegisterModuleDependences('perfmon', 'OnGetTableSchema', 'subscribe', 'subscribe', 'OnGetTableSchema');
+		RegisterModule('subscribe');
+		CModule::IncludeModule('subscribe');
 
-			//agents
-			CAgent::RemoveAgent('CSubscription::CleanUp();', 'subscribe');
-
-			CTimeZone::Disable();
-			CAgent::Add([
-				'NAME' => 'CSubscription::CleanUp();',
-				'MODULE_ID' => 'subscribe',
-				'ACTIVE' => 'Y',
-				'NEXT_EXEC' => date('d.m.Y H:i:s', mktime(3,0,0,date('m'),date('j') + 1,date('Y'))),
-				'AGENT_INTERVAL' => 86400,
-				'IS_PERIOD' => 'Y'
-			]);
-			CTimeZone::Enable();
-
-			return true;
-		}
+		return true;
 	}
 
 	public function UnInstallDB($arParams = [])
 	{
 		global $DB, $APPLICATION;
-		$connection = \Bitrix\Main\Application::getConnection();
 		$this->errors = false;
 
-		if (!array_key_exists('save_tables', $arParams) || ($arParams['save_tables'] != 'Y'))
+		$dropTables = !array_key_exists('save_tables', $arParams) || ($arParams['save_tables'] != 'Y');
+
+		$migrationResult = $this->uninstallMigrations($dropTables);
+		if (!$migrationResult->isSuccess())
 		{
-			$this->errors = $DB->RunSQLBatch($_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/subscribe/install/db/' . $connection->getType() . '/uninstall.sql');
+			$this->errors = $migrationResult->getErrorMessages();
+		}
+
+		if ($dropTables)
+		{
 			$strSql = "SELECT ID FROM b_file WHERE MODULE_ID='subscribe'";
 			$rsFile = $DB->Query($strSql);
 			while ($arFile = $rsFile->Fetch())
@@ -98,13 +73,6 @@ class subscribe extends CModule
 				CFile::Delete($arFile['ID']);
 			}
 		}
-
-		UnRegisterModuleDependences('main', 'OnBeforeLangDelete', 'subscribe', 'CRubric', 'OnBeforeLangDelete');
-		UnRegisterModuleDependences('main', 'OnUserDelete', 'subscribe', 'CSubscription', 'OnUserDelete');
-		UnRegisterModuleDependences('main', 'OnGroupDelete', 'subscribe', 'CPosting', 'OnGroupDelete');
-		UnRegisterModuleDependences('main', 'OnUserLogout', 'subscribe', 'CSubscription', 'OnUserLogout');
-		UnRegisterModuleDependences('sender', 'OnConnectorList', 'subscribe', 'Bitrix\\Subscribe\\SenderEventHandler', 'onConnectorListSubscriber');
-		UnRegisterModuleDependences('perfmon', 'OnGetTableSchema', 'subscribe', 'subscribe', 'OnGetTableSchema');
 
 		UnRegisterModule('subscribe');
 

@@ -25,3 +25,4 @@ $MESS["TASKS_GRID_GROUP_ACTION_NAME"] = "Групповое действие";
 $MESS["TASKS_GRID_GROUP_ACTION_DESCRIPTION"] = "Групповое действие может занять продолжительное время, это зависит от количества элементов. Дождитесь окончания процесса или отмените его";
 $MESS["TASKS_GRID_GROUP_ACTION_COUNTING_ELEMENTS_PROGRESS"] = "Подсчитываем элементы";
 $MESS["TASKS_GRID_GROUP_ACTION_CANCELING"] = "Останавливаем групповое действие";
+$MESS['TASKS_GRID_GROUP_ACTION_NAME_ADDTAG'] = 'Выбранный тег добавляется к задачам. Если закрыть окно, добавление остановится';

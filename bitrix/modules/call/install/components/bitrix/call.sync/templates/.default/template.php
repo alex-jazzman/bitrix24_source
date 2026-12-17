@@ -19,7 +19,7 @@ $APPLICATION->SetPageProperty(
 
 \Bitrix\Main\UI\Extension::load('call.component.sync-page');
 ?>
-<div class="call-sync-page">
+<div class="call-sync-page" data-testid="call-sync-landing-page">
 	<div class="call-sync-page_content" id="call-sync-page_content"></div>
 </div>
 <script>

@@ -7,8 +7,14 @@ use Bitrix\Crm\Component\EntityList\UserField\GridHeaders;
 use Bitrix\Crm\Filter\RelatedEntity;
 use Bitrix\Crm\Service\Container;
 use Bitrix\Crm\Tracking;
+use Bitrix\Crm\V2\Internal\Entity\SystemField\NameDictionary;
+use Bitrix\Crm\V2\Internal\Service\SystemField\LegacyListStateGuard;
+use Bitrix\Crm\V2\Internal\Service\SystemField\LegacySurfaceGuard;
+use Bitrix\Crm\V2\Internal\Service\SystemField\SavedColumnsCleaner;
+use Bitrix\Crm\V2\Public\EntityType;
 use Bitrix\Crm\WebForm\Manager as WebFormManager;
 use Bitrix\Main;
+use Bitrix\Main\DI\ServiceLocator;
 use Bitrix\Main\Web\Uri;
 
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
@@ -219,8 +225,20 @@ if (!$bInternal || $isExtendedInternal === true)
 }
 //endregion
 
+// The columns of a closed system field leave the set saved for this grid (API-10). Before the options are
+// read: they take a snapshot of the saved state in their constructor.
+ServiceLocator::getInstance()->get(SavedColumnsCleaner::class)->cleanColumns(
+	$arResult['GRID_ID'],
+	EntityType::quote(),
+	null,
+	$userID
+);
+
 $gridOptions = new \Bitrix\Main\Grid\Options($arResult['GRID_ID'], $arResult['FILTER_PRESETS']);
 $filterOptions = new \Bitrix\Crm\Filter\UiFilterOptions($arResult['GRID_ID'], $arResult['FILTER_PRESETS']);
+// A saved condition over a closed system field is dropped where it is applied, not on the disk (API-61).
+$filterOptions->setSystemFieldContext(EntityType::quote(), null, $userID);
+$legacySurfaceGuard = new LegacySurfaceGuard();
 
 //region Navigation Params
 if ($arParams['QUOTE_COUNT'] <= 0)
@@ -367,6 +385,10 @@ $arResult['HEADERS_SECTIONS'] = \Bitrix\Crm\Filter\HeaderSections::getInstance()
 
 unset($factory);
 
+// The columns of the system fields closed to the reader go before anything is built from the headers: the
+// list of all the fields of the export and the white list of the inline editing (API-60).
+$arResult['HEADERS'] = $legacySurfaceGuard->filterGridHeaders($arResult['HEADERS'], EntityType::quote(), null, $userID);
+
 //region Check and fill fields restriction
 $params = [
 	$arResult['GRID_ID'],
@@ -386,6 +408,13 @@ if ($isInExportMode && $isStExportAllFields)
 	{
 		$exportAllFieldsList[] = $arHeader['id'];
 	}
+	$exportAllFieldsList = $legacySurfaceGuard->filterNames(
+		$exportAllFieldsList,
+		EntityType::quote(),
+		null,
+		$userID,
+		NameDictionary::Export
+	);
 }
 unset($arHeader);
 
@@ -452,6 +481,7 @@ if($_SERVER['REQUEST_METHOD'] === 'GET')
 }
 
 $arFilter += $filterOptions->GetFilter($arResult['FILTER']);
+$arResult['IS_ANY_SYSTEM_FIELD_CONDITION_DROPPED'] = $filterOptions->isAnySystemFieldConditionDropped();
 
 $relatedEntitiesParameters = ['filter' => $arFilter];
 RelatedEntity\GridFilterApplier::getDefault()->apply($relatedEntitiesParameters, CCrmOwnerType::Quote);
@@ -667,13 +697,22 @@ if($actionData['ACTIVE'] && $actionData['METHOD'] == 'GET')
 }
 //endregion POST & GET actions processing
 
+$defaultSort = ['date_create' => 'desc'];
 $_arSort = $gridOptions->GetSorting(
 	array(
-		'sort' => array('date_create' => 'desc'),
+		'sort' => $defaultSort,
 		'vars' => array('by' => 'by', 'order' => 'order')
 	)
 );
 $arResult['SORT'] = !empty($arSort) ? $arSort : $_arSort['sort'];
+// A key over a closed system field is dropped, and a sorting left without keys falls back by ALG-61.
+$arResult['SORT'] = ServiceLocator::getInstance()->get(LegacyListStateGuard::class)->applyToOrder(
+	$arResult['SORT'],
+	EntityType::quote(),
+	null,
+	$userID,
+	$defaultSort
+);
 $arResult['SORT_VARS'] = $_arSort['vars'];
 
 // Remove column for deleted UF
@@ -1103,6 +1142,9 @@ $arResult['QUOTE_ID'] = [];
 $arResult['QUOTE_UF'] = [];
 $now = time() + CTimeZone::GetOffset();
 
+// The values of a closed system field leave every row; a quote has no pipelines.
+$closedRowKeys = $legacySurfaceGuard->closedRowKeys(EntityType::quote(), null, $userID);
+
 // Skip fetching when the IDs query return zero records
 if (!$preFetchWasEmpty)
 {
@@ -1121,6 +1163,9 @@ if (!$preFetchWasEmpty)
 		{
 			$enableNextPage = $pageNum * $pageSize <= $totalExportItems;
 		}
+
+		// Cut before the row is formatted, so nothing is derived from a closed value; the rest goes below.
+		$arQuote = array_diff_key($arQuote, $closedRowKeys);
 
 		$arQuote['CLOSEDATE'] = !empty($arQuote['CLOSEDATE']) ? CCrmComponentHelper::TrimDateTimeString(ConvertTimeStamp(MakeTimeStamp($arQuote['CLOSEDATE']), 'SHORT', SITE_ID)) : '';
 		$arQuote['BEGINDATE'] = !empty($arQuote['BEGINDATE']) ? CCrmComponentHelper::TrimDateTimeString(ConvertTimeStamp(MakeTimeStamp($arQuote['BEGINDATE']), 'SHORT', SITE_ID)) : '';
@@ -1555,6 +1600,9 @@ foreach ($arResult['QUOTE'] as &$quote)
 			}
 		}
 	}
+
+	// The keys the formatting of the row and the links to a parent put back for a closed field.
+	$quote = array_diff_key($quote, $closedRowKeys);
 }
 unset($quote);
 

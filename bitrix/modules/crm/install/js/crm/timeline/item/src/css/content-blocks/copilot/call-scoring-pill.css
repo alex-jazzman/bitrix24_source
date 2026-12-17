@@ -14,7 +14,7 @@
 	font-weight: var(--ui-font-weight-semi-bold);
 	color: var(--ui-color-palette-white-base);
 	box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
-	background: linear-gradient(270deg, #00b0fc, #00bffc 50%, #00d3d3);
+	background: linear-gradient(270deg, var(--ui-color-raw-bg-0bf, #00b0fc), var(--ui-color-raw-bg-0bf, #00bffc) 50%, var(--ui-color-raw-bg-0dd, #00d3d3));
 	padding: 0 10px;
 	max-width: 100%;
 	cursor: pointer;
@@ -58,7 +58,7 @@
 .crm-timeline__call-scoring-pill-right .loader {
 	display: inline-block;
 	vertical-align: middle;
-	border: var(--ui-border-width-thick) var(--ui-text-decoration-style-solid) rgba(255, 255, 255, 0.3);
+	border: var(--ui-border-width-thick) var(--ui-text-decoration-style-solid) var(--ui-color-raw-border-fff-a4, rgba(255, 255, 255, 0.3));
 	border-top: 2px var(--ui-text-decoration-style-solid) var(--ui-color-palette-white-base);
 	border-radius: var(--ui-border-radius-circle);
 	opacity: var(--ui-opacity-70);

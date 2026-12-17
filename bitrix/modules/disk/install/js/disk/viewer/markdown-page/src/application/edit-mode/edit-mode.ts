@@ -1,4 +1,7 @@
-import { Dom, Event, Loc, Runtime, Type } from 'main.core';
+import { Dom, Event, Loc, Runtime, Tag, Type } from 'main.core';
+import { AirButtonStyle, Button, ButtonSize } from 'ui.buttons';
+import { Outline } from 'ui.icon-set.api.core';
+import 'ui.icon-set.outline';
 import {
 	type EditModeAdapter,
 	type EditModeState,
@@ -7,6 +10,7 @@ import {
 } from 'disk.document-header';
 
 import { Autosave, type SavedRevision, type SaveStatus, type WriteOutcome } from '../../feature/autosave/autosave';
+import { type EditorTheme, EditorThemePreference } from '../../feature/editor-theme/editor-theme';
 import {
 	EditSession,
 	type EditSessionService,
@@ -24,6 +28,7 @@ import {
 } from '../../feature/reload-release/reload-release';
 import { markdownEditorService } from '../../infrastructure/service/markdown-editor/markdown-editor';
 import {
+	ContentChangedErrorCode,
 	type EditTarget,
 	NetworkErrorCode,
 	type PreviewData,
@@ -54,8 +59,6 @@ import {
  * EXT-03 as the page uses it. Described here rather than imported: the editor is loaded only on "Edit",
  * and an import would make it a static dependency of the page.
  */
-type EditorTheme = 'light' | 'dark';
-
 type FailedWrite = Extract<WriteOutcome, { success: false }>;
 
 export type MarkdownEditorInstance = {
@@ -162,8 +165,6 @@ export type EditModeOptions = {
 	contentUrl: string,
 	// the name of the file: the title of the frame of the preview
 	name?: string,
-	// the theme of the portal of the user, as the server knows it: the page shell does not carry it
-	theme?: EditorTheme,
 };
 
 export type EditModeDeps = {
@@ -182,6 +183,8 @@ export type EditModeDeps = {
 	checkReadiness?: (target: EditTarget) => Promise<ServiceResult<ReadinessModel>>,
 	createPreview?: (options: EditModePreviewOptions) => EditModePreview,
 	previewService?: SplitPreviewService,
+	// the theme of the code editor: the system scheme, else the choice saved in the browser
+	themePreference?: EditorThemePreference,
 };
 
 export const EditorExtensionName = 'disk.markdown-editor';
@@ -189,8 +192,7 @@ export const EditorLoadRefusalCode = 'editor_unavailable';
 
 // The own writes reach the tab by pull some time after its release: until then they are not news.
 const OwnEventsAfterReleaseMs = 10000;
-const DarkThemeClass = 'bitrix24-dark-theme';
-const PullTagPattern = /^object_(\d+)$/;
+const PullTagPattern = /^disk_md_object_(\d+)$/;
 
 /**
  * The editing mode of the page (EXT-04): "Edit" loads the editor and takes the exclusive session of the
@@ -215,6 +217,7 @@ export class EditModeController implements EditModeAdapter
 	#onDocument: (document: DocumentState) => void;
 	#createPreview: (options: EditModePreviewOptions) => EditModePreview;
 	#previewService: SplitPreviewService;
+	#themePreference: EditorThemePreference;
 
 	#state: EditModeState;
 	#stateListeners: Set<(state: EditModeState) => void> = new Set();
@@ -226,7 +229,8 @@ export class EditModeController implements EditModeAdapter
 	#autosave: Autosave | null = null;
 	#heartbeat: Heartbeat | null = null;
 	#guard: PageLeaveGuard | null = null;
-	#themeObserver: MutationObserver | null = null;
+	#unsubscribeTheme: (() => void) | null = null;
+	#themeToggle: { node: HTMLElement, button: Button } | null = null;
 	#lastRevision: SavedRevision | null = null;
 	#starting: Promise<void> | null = null;
 	// the own session the release of which failed: it is given back before the next one is taken
@@ -276,6 +280,7 @@ export class EditModeController implements EditModeAdapter
 		this.#onDocument = deps.onDocument ?? ((): void => {});
 		this.#previewService = deps.previewService ?? markdownEditorService;
 		this.#createPreview = deps.createPreview ?? createSplitPreview;
+		this.#themePreference = deps.themePreference ?? new EditorThemePreference({ win: this.#win as Window });
 		this.#refusal = options.document.editRefusal;
 		this.#document = options.document;
 		const checkReadiness = deps.checkReadiness ?? markdownEditorService.checkReadiness;
@@ -699,7 +704,7 @@ export class EditModeController implements EditModeAdapter
 		this.#editor = module.createMarkdownEditor(host, {
 			text: source.text,
 			lineSeparator: source.lineSeparator,
-			theme: this.#portalTheme(),
+			theme: this.#themePreference.current(),
 			onChange: (): void => {
 				this.#catchUpAnchor = null;
 				autosave.notifyChange();
@@ -714,6 +719,7 @@ export class EditModeController implements EditModeAdapter
 
 				this.#catchUpAnchor = null;
 				session.noteActivity();
+				this.#heartbeat?.resume();
 			},
 			onSaveShortcut: (): void => {
 				void autosave.flush();
@@ -772,7 +778,7 @@ export class EditModeController implements EditModeAdapter
 		this.#guard.bind();
 
 		Event.bind(this.#doc, 'keydown', this.#onKeyDown);
-		this.#watchTheme();
+		this.#watchTheme(this.#editor, host);
 		this.#notice.setEditing(true);
 
 		// the focus goes into the field before the header learns of the mode, so the header leaves it there
@@ -818,6 +824,9 @@ export class EditModeController implements EditModeAdapter
 		const outcome = await session.write(text);
 		if (outcome.success && session === this.#session)
 		{
+			// the write holds the session, taken again after an expiry or a refusal: the pulses keep it from now on
+			this.#heartbeat?.start();
+			this.#heartbeat?.resume();
 			this.#lastRevision = outcome.revision;
 			this.#hasWritten = true;
 			// a guest downloads by the public link, which gives the current file without a revision
@@ -907,6 +916,8 @@ export class EditModeController implements EditModeAdapter
 		this.#stopPreview();
 		this.#editor?.destroy();
 		this.#editor = null;
+		this.#themeToggle?.node.remove();
+		this.#themeToggle = null;
 		this.#session = null;
 		this.#isSessionReleased = false;
 		this.#notice.setEditing(false);
@@ -1046,8 +1057,8 @@ export class EditModeController implements EditModeAdapter
 		this.#guard?.unbind();
 		this.#guard = null;
 		Event.unbind(this.#doc, 'keydown', this.#onKeyDown);
-		this.#themeObserver?.disconnect();
-		this.#themeObserver = null;
+		this.#unsubscribeTheme?.();
+		this.#unsubscribeTheme = null;
 	}
 
 	/** The column goes once the panel is back: the area stays with its current frame. */
@@ -1077,28 +1088,41 @@ export class EditModeController implements EditModeAdapter
 		void this.#autosave?.flush();
 	};
 
-	#portalTheme(): EditorTheme
+	/** The theme the editor opened with follows the preference; the toggle in the corner of the field changes it. */
+	#watchTheme(editor: MarkdownEditorInstance, host: HTMLElement): void
 	{
-		if (Dom.hasClass(this.#doc.body, DarkThemeClass))
-		{
-			return 'dark';
-		}
+		const label = getMessage('DISK_MARKDOWN_PAGE_EDITOR_DARK_THEME_ARIA');
+		const button = new Button({
+			useAirDesign: true,
+			style: AirButtonStyle.PLAIN,
+			size: ButtonSize.SMALL,
+			icon: Outline.THEME,
+			props: { title: label, 'aria-label': label },
+			dataset: { testid: 'disk-md-editor-theme-toggle' },
+			onclick: (): void => {
+				this.#themePreference.choose(this.#themePreference.current() === 'dark' ? 'light' : 'dark');
+			},
+		});
+		const node: HTMLElement = Tag.render`<div class="disk-md-viewer-page__editor-theme"></div>`;
+		button.renderTo(node);
+		// before the field in the order of Tab: inside it Tab indents, so a control after it would be out of reach
+		Dom.prepend(node, host);
+		this.#themeToggle = { node, button };
+		this.#showTheme(this.#themePreference.current());
 
-		return this.#options.theme === 'dark' ? 'dark' : 'light';
+		this.#unsubscribeTheme = this.#themePreference.subscribe((theme: EditorTheme): void => {
+			editor.setTheme(theme);
+			this.#showTheme(theme);
+		});
 	}
 
-	#watchTheme(): void
+	#showTheme(theme: EditorTheme): void
 	{
-		const body = this.#doc.body;
-		if (!body || !Type.isFunction(globalThis.MutationObserver))
+		const container = this.#themeToggle?.button.getContainer();
+		if (container)
 		{
-			return;
+			Dom.attr(container, 'aria-pressed', theme === 'dark' ? 'true' : 'false');
 		}
-
-		this.#themeObserver = new MutationObserver(() => {
-			this.#editor?.setTheme(this.#portalTheme());
-		});
-		this.#themeObserver.observe(body, { attributes: true, attributeFilter: ['class'] });
 	}
 
 	#applyDocument(document: DocumentState): void
@@ -1120,6 +1144,12 @@ export class EditModeController implements EditModeAdapter
 			if (!Type.isStringFilled(next.errorMessage) && status.errorCode === NetworkErrorCode)
 			{
 				next.errorMessage = getMessage('DISK_MARKDOWN_PAGE_SAVE_NETWORK_ERROR');
+			}
+
+			// the reason which calls to reload is seen, not only heard: the user has to act upon it
+			if (status.errorCode === ContentChangedErrorCode)
+			{
+				next.isReasonVisible = true;
 			}
 		}
 

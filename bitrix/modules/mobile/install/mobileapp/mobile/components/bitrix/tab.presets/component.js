@@ -1,6 +1,6 @@
 (() => {
 	const require = (ext) => jn.require(ext);
-	const { TabPresetsComponent } = require('tab-presets');
+	const { TabPresetsComponent } = require('tab-presets/settings');
 	const { Tourist } = require('tourist');
 
 	Tourist.ready()

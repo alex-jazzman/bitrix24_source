@@ -9,6 +9,7 @@ jn.define('im/messenger/const/call-join-status', (require, exports, module) => {
 		local: 'local',
 		none: 'none',
 		remote: 'remote',
+		otherDevice: 'otherDevice',
 	});
 
 	module.exports = { CallJoinStatus };

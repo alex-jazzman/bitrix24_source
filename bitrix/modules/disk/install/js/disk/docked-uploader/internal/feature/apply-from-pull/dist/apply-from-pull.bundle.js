@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Disk = this.BX.Disk || {};
 this.BX.Disk.DockedUploaderInternal = this.BX.Disk.DockedUploaderInternal || {};
-(function (exports, main_core, disk_dockedUploader_internal_const_status, disk_dockedUploader_internal_model, disk_dockedUploader_internal_infrastructure_service_queueService, disk_dockedUploader_internal_feature_gridRefresh, disk_dockedUploader_internal_feature_mountSingleton) {
+(function (exports, main_core, disk_dockedUploader_internal_const_status, disk_dockedUploader_internal_model, disk_dockedUploader_internal_infrastructure_service_queueService, disk_dockedUploader_internal_feature_gridRefresh, disk_dockedUploader_internal_feature_mountSingleton, disk_dockedUploader_internal_feature_analytics) {
 	'use strict';
 
 	class ApplyFromPull {
@@ -12,6 +12,7 @@ this.BX.Disk.DockedUploaderInternal = this.BX.Disk.DockedUploaderInternal || {};
 			}
 			const store = disk_dockedUploader_internal_model.useQueueStore();
 			if (payload.queueStatus === disk_dockedUploader_internal_const_status.QueueDisplayStatus.Dismissed) {
+				disk_dockedUploader_internal_feature_analytics.StartUploadAnalytics.forget(payload.queueId);
 				store.removeQueue(payload.queueId);
 				return;
 			}
@@ -44,5 +45,5 @@ this.BX.Disk.DockedUploaderInternal = this.BX.Disk.DockedUploaderInternal || {};
 
 	exports.ApplyFromPull = ApplyFromPull;
 
-})(this.BX.Disk.DockedUploaderInternal.Feature = this.BX.Disk.DockedUploaderInternal.Feature || {}, BX, BX.Disk.DockedUploaderInternal.Const, BX.Disk.DockedUploaderInternal, BX.Disk.DockedUploaderInternal.Infrastructure.Service, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature);
+})(this.BX.Disk.DockedUploaderInternal.Feature = this.BX.Disk.DockedUploaderInternal.Feature || {}, BX, BX.Disk.DockedUploaderInternal.Const, BX.Disk.DockedUploaderInternal, BX.Disk.DockedUploaderInternal.Infrastructure.Service, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature);
 //# sourceMappingURL=apply-from-pull.bundle.js.map

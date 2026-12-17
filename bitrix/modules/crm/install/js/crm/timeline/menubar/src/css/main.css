@@ -6,7 +6,7 @@
 	bottom: 0;
 	left: 0;
 	right: 0;
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 	opacity: .5;
 	z-index: 100;
 	content: '';
@@ -21,10 +21,46 @@
 	border-bottom-style: var(--ui-text-decoration-style-dashed) !important;
 }
 
-/* the second class outweighs padding-bottom: 0 of crm.timeline, its --focus rule still makes room for the buttons */
+/*
+ * The form stands off the card as the editor of the message tab: --ui-space-inset-lg at the sides and at the bottom,
+ * nothing at the top. The second class outweighs padding-bottom: 0 of crm.timeline.
+ * The ring room is the place of the focus ring of the air buttons (the outline and its offset)
+ * in the clip of the footer.
+ */
 .crm-entity-stream-content-new-detail.crm-entity-stream-content-new-comment-text-editor
 {
-	padding: 0 15px 15px;
+	--crm-timeline-comment-footer-ring-room: var(--ui-space-inset-2xs);
+	/*
+	 * The design system has no tokens of motion (ui/install/js/ui/design-tokens has neither durations nor curves),
+	 * the form expands as the form of the todo tab: its frame grows by --ui-text-editor-collapsing-animation-duration
+	 * of ui.text-editor, 300ms, with `transition: height` and the default curve `ease`, see
+	 * ui/install/js/ui/text-editor/src/css/layout.css. The token is declared on the frame of the editor, inside the form,
+	 * so the form repeats its value as the fallback.
+	 */
+	--crm-timeline-comment-resize-duration: var(--ui-text-editor-collapsing-animation-duration, 300ms);
+	--crm-timeline-comment-resize-easing: ease;
+
+	padding: 0 var(--ui-space-inset-lg) var(--ui-space-inset-lg);
+	/*
+	 * Only the height goes smoothly, between the collapsed row and the expanded view, see #resize() of the form:
+	 * the other changes of the form are laid out at once inside the height, instead of the 200ms all of crm.timeline.
+	 */
+	transition: height var(--crm-timeline-comment-resize-duration) var(--crm-timeline-comment-resize-easing);
+}
+
+/*
+ * The footer stands in the flow under the editor and is shown as long as the form is, with the focus in the field
+ * or without it, as the footer of the message tab: the focus neither grows the form nor moves the buttons.
+ * :not(.--hidden) leaves display: none of crm.timeline to the hidden form and outweighs the padding-bottom of --focus
+ * in crm.timeline. From the frame to the buttons is --ui-space-stack-lg, from the buttons to the bottom of the card
+ * is --ui-space-inset-lg, the footer takes the ring room of both out of its own padding.
+ */
+.crm-entity-stream-content-new-detail.crm-entity-stream-content-new-comment-text-editor:not(.--hidden)
+{
+	display: flex;
+	flex-direction: column;
+	row-gap: calc(var(--ui-space-stack-lg) - var(--crm-timeline-comment-footer-ring-room));
+	padding-bottom: calc(var(--ui-space-inset-lg) - var(--crm-timeline-comment-footer-ring-room));
 }
 
 .crm-entity-stream-content-new-comment-text-editor-host
@@ -33,10 +69,44 @@
 	min-height: 38px;
 }
 
-/* the absolute footer of crm.timeline spans the padding box, its own padding lines it up with the editor */
-.crm-entity-stream-content-new-comment-text-editor .crm-timeline-menubar-comment__footer
+/*
+ * The absolute footer of crm.timeline, of no height and transparent without --focus, is put back in the flow and
+ * shown: the buttons stand on the edges of the editor frame, the ring room goes out of the edges by the negative
+ * margin. Four classes outweigh the height and the opacity of the footer under --focus in crm.timeline.
+ */
+.crm-entity-stream-content-new-detail.crm-entity-stream-content-new-comment-text-editor .crm-entity-stream-content-new-comment-btn-container.crm-timeline-menubar-comment__footer
 {
-	left: 0;
+	position: static;
+	overflow: hidden;
+	box-sizing: border-box;
+	width: auto;
+	min-height: 0;
+	height: auto;
+	margin: 0 calc(-1 * var(--crm-timeline-comment-footer-ring-room));
+	padding: var(--crm-timeline-comment-footer-ring-room);
+	opacity: 1;
+	gap: var(--ui-space-inline-sm);
+}
+
+/*
+ * Until the field is mounted, the own row stands for the collapsed form, the buttons come with the field.
+ * The collapsed form is one row without the footer, as the collapsed form of the todo tab.
+ */
+.crm-entity-stream-content-new-detail.crm-entity-stream-content-new-comment-text-editor.--loading .crm-entity-stream-content-new-comment-btn-container.crm-timeline-menubar-comment__footer,
+.crm-entity-stream-content-new-detail.crm-entity-stream-content-new-comment-text-editor.--collapsed .crm-entity-stream-content-new-comment-btn-container.crm-timeline-menubar-comment__footer
+{
+	display: none;
+}
+
+/*
+ * The collapsed form stands off the card as the collapsed form of the todo tab, so that its row and the card keep
+ * their place when the tabs are switched: 21px at the sides has no token, it is the padding of
+ * .crm-entity-stream-content-new-detail-todo in crm/install/components/bitrix/crm.timeline/templates/.default/style.css,
+ * its 16px at the bottom is --ui-space-inset-md. The expanded form keeps the spaces of the message tab above.
+ */
+.crm-entity-stream-content-new-detail.crm-entity-stream-content-new-comment-text-editor.--collapsed:not(.--hidden)
+{
+	padding: 0 21px var(--ui-space-inset-md);
 }
 
 .crm-entity-stream-content-new-comment-text-editor .ui-rich-text-area
@@ -46,34 +116,100 @@
 	max-width: 100%;
 }
 
-/* the frame of .ui-text-editor is the only one, the skeleton repeats it with the toolbar, text and footer inside */
-.crm-timeline-menubar-comment__skeleton
+/*
+ * The own row of the collapsed form, drawn without the field, so that the entry to the tab shows it at once; it stands
+ * until a click in it mounts the field. It repeats the empty field collapsed: the frame of .ui-text-editor around
+ * the text line of the editor (15px of ui.text-editor is --ui-font-size-lg) with --ui-space-stack-md above and below
+ * it and at its start, and the hint on the line, see ui/install/js/ui/text-editor/src/css/layout.css; the same frame
+ * makes the collapsed row of the todo tab. The colours are those of ui.text-editor, the design system has no tokens
+ * of them: #ccc of the frame is its --ui-text-editor-border-color-base, #34343466 of the hint is the colour of its
+ * .ui-text-editor-placeholder; its background #fff is the white of the palette.
+ */
+.crm-timeline-menubar-comment__row
 {
-	border: var(--ui-border-width-thin, 1px) solid var(--ui-color-palette-gray-10, #edeef0);
+	box-sizing: content-box;
+	display: flex;
+	align-items: center;
+	overflow: hidden;
+	height: calc(var(--ui-space-stack-md) * 2 + var(--ui-font-size-lg) * var(--ui-font-line-height-lg));
+	padding-inline: var(--ui-space-stack-md);
+	border: var(--ui-border-width-thin, 1px) solid #ccc;
 	border-radius: var(--ui-border-radius-md, 10px);
+	background-color: var(--ui-color-palette-white-base, #fff);
+	cursor: text;
 }
 
-.crm-timeline-menubar-comment__skeleton-toolbar
+.crm-timeline-menubar-comment__row-hint
 {
-	display: flex;
-	align-items: center;
-	gap: 31px;
 	box-sizing: border-box;
-	height: 43px;
-	padding: 0 8px 0 12px;
-	border-bottom: var(--ui-border-width-thin, 1px) solid var(--ui-color-palette-gray-10, #edeef0);
+	display: block;
+	overflow: hidden;
+	width: 100%;
+	min-width: 0;
+	height: calc(var(--ui-font-size-lg) * var(--ui-font-line-height-lg));
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	appearance: none;
+	color: #34343466;
+	font-family: var(--ui-font-family-primary, var(--ui-font-family-helvetica));
+	font-size: var(--ui-font-size-lg);
+	font-weight: inherit;
+	line-height: var(--ui-font-line-height-lg);
+	white-space: nowrap;
+	text-overflow: ellipsis;
 }
 
-.crm-timeline-menubar-comment__skeleton-body
+.crm-timeline-menubar-comment__row-hint::placeholder
 {
-	height: 55px;
+	color: inherit;
+	opacity: 1;
+	white-space: nowrap;
+	text-overflow: ellipsis;
 }
 
-.crm-timeline-menubar-comment__skeleton-footer
+/*
+ * While the form goes between the collapsed row and the expanded view, its height is set by the form and its content
+ * is laid out in the final places and clipped by it: the border box is the height that is animated. The clip is not
+ * a scroll container, the focus of the field cannot scroll the content inside the form.
+ */
+.crm-entity-stream-content-new-detail.crm-entity-stream-content-new-comment-text-editor.--resizing:not(.--hidden)
 {
-	display: flex;
-	align-items: center;
-	gap: 30px;
-	height: 44px;
-	margin: 0 16px;
+	box-sizing: border-box;
+	overflow: clip;
+}
+
+/*
+ * The rows of the expanded view appear with the height: the row of "Add" and the smiley under the text and the footer
+ * of the form. The collapsing form hides them at once.
+ */
+.crm-entity-stream-content-new-detail.crm-entity-stream-content-new-comment-text-editor.--resizing:not(.--collapsed) .ui-text-editor-footer,
+.crm-entity-stream-content-new-detail.crm-entity-stream-content-new-comment-text-editor.--resizing:not(.--collapsed) .crm-timeline-menubar-comment__footer
+{
+	animation: crm-timeline-menubar-comment-appear var(--crm-timeline-comment-resize-duration) var(--crm-timeline-comment-resize-easing) both;
+}
+
+@keyframes crm-timeline-menubar-comment-appear
+{
+	from
+	{
+		opacity: 0;
+	}
+}
+
+/* without the motion the form changes at once: the form sees no height transition and does not set its height */
+@media (prefers-reduced-motion: reduce)
+{
+	.crm-entity-stream-content-new-detail.crm-entity-stream-content-new-comment-text-editor
+	{
+		transition: none;
+	}
+
+	.crm-entity-stream-content-new-detail.crm-entity-stream-content-new-comment-text-editor.--resizing:not(.--collapsed) .ui-text-editor-footer,
+	.crm-entity-stream-content-new-detail.crm-entity-stream-content-new-comment-text-editor.--resizing:not(.--collapsed) .crm-timeline-menubar-comment__footer
+	{
+		animation: none;
+	}
 }

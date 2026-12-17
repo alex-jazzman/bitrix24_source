@@ -33,14 +33,6 @@ declare namespace BX.Crm.SettingsHub.Application {
 			type: StringConstructor;
 			required: true;
 		};
-		title: {
-			type: StringConstructor;
-			required: true;
-		};
-		description: {
-			type: StringConstructor;
-			default: string;
-		};
 	}>, Object, {}, {}, {}, BX.Vue3.ComponentOptionsMixin, BX.Vue3.ComponentOptionsMixin, "activate"[], "activate", BX.Vue3.PublicProps, Readonly<BX.Vue3.ExtractPropTypes<{
 		settingId: {
 			type: BX.Vue3.PropType<SettingId>;
@@ -50,19 +42,9 @@ declare namespace BX.Crm.SettingsHub.Application {
 			type: StringConstructor;
 			required: true;
 		};
-		title: {
-			type: StringConstructor;
-			required: true;
-		};
-		description: {
-			type: StringConstructor;
-			default: string;
-		};
 	}>> & Readonly<{
 		onActivate?: ((...args: any[]) => any) | undefined;
-	}>, {
-		description: string;
-	}, {}, {
+	}>, {}, {}, {
 		CrmSettingsHubConfigSettingView: BX.Vue3.DefineComponent<BX.Vue3.ExtractPropTypes<{
 			settingId: {
 				type: BX.Vue3.PropType<SettingId>;

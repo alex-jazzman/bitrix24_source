@@ -1700,7 +1700,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					}
 					epic = new Epic({
 						view: 'list',
-						groupId
+						groupId,
+						pathToTask: this.#getTaskPathTemplate(groupId)
 					});
 				} catch {
 					this.#notifyEpicListError();
@@ -1713,6 +1714,13 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				}
 			}
 		};
+
+		// The epic list fills in #action# and #task_id# itself. Without a route of the card it reports that a task
+		// cannot be opened instead of guessing an address.
+		#getTaskPathTemplate(groupId) {
+			const template = tasks_v2_core.Core.getParams().paths?.groupTaskPathTemplate;
+			return main_core.Type.isStringFilled(template) ? template.replace('#group_id#', String(groupId)) : '';
+		}
 		#notifyEpicListError() {
 			ui_notificationManager.Notifier.notifyViaBrowserProvider({
 				id: `tasks-epic-list-error-${main_core.Text.getRandom()}`,
@@ -1862,16 +1870,6 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				return;
 			}
 
-			// The bound epic is preselected in show(), but the preselect reaches the server only on the
-			// first open: the dialog is cached per group and Dialog.load() is a no-op once it has loaded.
-			// So a later task of the same group gets its epic as an item only if the first page of the
-			// provider happens to carry it; an epic of another group never becomes an item at all. In
-			// both cases nothing is selected, and such a close means "nothing was chosen" — it must not
-			// be written back as "the epic was removed".
-			if (epicId === 0 && !this.#isBoundEpicSelectable(taskId, dialog)) {
-				return;
-			}
-
 			// The inline-created epic was already bound in #applyCreatedEpic; skip the
 			// redundant re-bind only when the closing selection is still that same epic.
 			// Programmatic selectItemsByIds does not emit onClose, so suppression must be
@@ -1887,13 +1885,6 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				epicId
 			});
 		};
-		#isBoundEpicSelectable(taskId, dialog) {
-			const boundEpicId = tasks_v2_provider_service_taskService.taskService.getStoreTask(taskId)?.epicId ?? 0;
-			if (boundEpicId <= 0) {
-				return true;
-			}
-			return dialog.getItems().some(item => item.getEntityId() === tasks_v2_const.EntitySelectorEntity.Epic && String(item.getId()) === String(boundEpicId));
-		}
 		#canUpdateScrumFields(taskId) {
 			return typeof taskId !== 'number' || tasks_v2_provider_service_taskService.taskService.getStoreTask(taskId)?.canUpdateScrumFields !== false;
 		}
@@ -1946,28 +1937,23 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			epic() {
 				return this.$store.getters[`${tasks_v2_const.Model.Epics}/getById`](this.task.epicId);
 			},
-			// The name and the color of a restricted epic belong to a group the user may not read, so the
-			// field shows the same thing it shows for a task without an epic. The binding itself stays.
-			visibleEpic() {
-				return this.epic?.isRestricted === true ? null : this.epic;
-			},
 			epicColor() {
-				if (!this.visibleEpic) {
+				if (!this.epic) {
 					return '';
 				}
-				return new tasks_v2_lib_color.Color(this.visibleEpic.color).toRgb();
+				return new tasks_v2_lib_color.Color(this.epic.color).toRgb();
 			},
 			backgroundColor() {
-				if (!this.visibleEpic) {
+				if (!this.epic) {
 					return '';
 				}
-				return new tasks_v2_lib_color.Color(this.visibleEpic.color).setOpacity(0.3).limit(250).toRgb();
+				return new tasks_v2_lib_color.Color(this.epic.color).setOpacity(0.3).limit(250).toRgb();
 			},
 			isDarkColor() {
-				if (!this.visibleEpic) {
+				if (!this.epic) {
 					return false;
 				}
-				return new tasks_v2_lib_color.Color(this.visibleEpic.color).isDark();
+				return new tasks_v2_lib_color.Color(this.epic.color).isDark();
 			},
 			canUpdateScrumFields() {
 				return typeof this.taskId !== 'number' || this.task.canUpdateScrumFields !== false && this.task.rights?.edit !== false;
@@ -2052,27 +2038,27 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		},
 		template: `
 		<button
-			v-if="hasScrumInfo && canUpdateScrumFields"
+			v-if="hasScrumInfo && !epic?.isRestricted && canUpdateScrumFields"
 			type="button"
 			class="tasks-field-epic print-background-white"
-			:class="{ '--dark': isDarkColor, '--filled': visibleEpic }"
+			:class="{ '--dark': isDarkColor, '--filled': epic }"
 			:style="{
 				'--epic-color': epicColor,
 				'--epic-background': backgroundColor,
 			}"
-			:title="visibleEpic?.title"
+			:title="epic?.title"
 			:aria-label="loc('TASKS_V2_GROUP_EPIC_ARIA_LABEL')"
 			aria-haspopup="dialog"
 			:aria-expanded="isDialogShown"
 			@click="showDialog"
 		>
 			<TextXs className="tasks-field-epic-title">
-				{{ visibleEpic?.title || loc('TASKS_V2_GROUP_CHOOSE_EPIC') }}
+				{{ epic?.title || loc('TASKS_V2_GROUP_CHOOSE_EPIC') }}
 			</TextXs>
 			<BIcon :name="Outline.CHEVRON_DOWN_S" class="print-ignore" aria-hidden="true"/>
 		</button>
-		<div v-else-if="hasScrumInfo" class="tasks-field-epic --readonly print-background-white" :class="{ '--dark': isDarkColor, '--filled': visibleEpic }">
-			<TextXs className="tasks-field-epic-title">{{ visibleEpic?.title || '-' }}</TextXs>
+		<div v-else-if="hasScrumInfo && !epic?.isRestricted" class="tasks-field-epic --readonly print-background-white" :class="{ '--dark': isDarkColor, '--filled': epic }">
+			<TextXs className="tasks-field-epic-title">{{ epic?.title || '-' }}</TextXs>
 		</div>
 		<div v-else-if="scrumInfoState === 'loading'" class="tasks-field-epic-loader">
 			<BLine :width="80" :height="10"/>

@@ -1,7 +1,7 @@
 <?php
 $MESS["MAIL_CLIENT_ACTIVITY_COMMUNICATIONS_EMPTY_ERROR"] = "Specify recipients to save email message to the CRM";
 $MESS["MAIL_CLIENT_ACTIVITY_CREATE_ERROR"] = "Error saving email message to the CRM";
-$MESS['MAIL_CLIENT_ACTIVITY_PERMISSION_DENIED_ERROR'] = 'Cannot send message. Insufficient permissions to edit the recipient\'s CRM record. Please contact your Bitrix24 administrator.';
+$MESS['MAIL_CLIENT_ACTIVITY_PERMISSION_DENIED_ERROR'] = 'Cannot send message due to insufficient permissions to modify the recipient\'s CRM record. Please contact your Bitrix24 administrator.';
 $MESS["MAIL_CLIENT_DAILY_PORTAL_LIMIT_REACHED"] = "Daily email limit exceeded.";
 $MESS["MAIL_CLIENT_DAILY_SENDER_LIMIT_REACHED"] = "Daily email limit exceeded for this sender email address.";
 $MESS["MAIL_CLIENT_MONTH_PORTAL_LIMIT_REACHED"] = "Monthly email limit exceeded.";

@@ -14,8 +14,11 @@ export const bookingStatesMixin = {
 			editingBookingId: `${Model.Interface}/editingBookingId`,
 			isEditingBookingMode: `${Model.Interface}/isEditingBookingMode`,
 			getResourceById: `${Model.Resources}/getById`,
+			isOverbookingAllowed: `${Model.Resources}/isOverbookingAllowed`,
 			isDeletingResourceFilterMode: `${Model.Filter}/isDeletingResourceFilterMode`,
 			deletingResource: `${Model.Filter}/deletingResource`,
+			transferFromTs: `${Model.Filter}/transferFromTs`,
+			transferUntilTs: `${Model.Filter}/transferUntilTs`,
 			isMenuOpenedForBooking: `${Model.Interface}/isMenuOpenedForBooking`,
 		}),
 		offHoursExpanded(): boolean
@@ -75,10 +78,24 @@ export const bookingStatesMixin = {
 		},
 		isShaded(): boolean
 		{
-			return (
-				this.isDeletingResourceFilterMode
-				&& this.resourceId !== this.deletingResource.id
-			);
+			if (!this.isDeletingResourceFilterMode)
+			{
+				return false;
+			}
+
+			if (this.resourceId !== this.deletingResource.id)
+			{
+				return true;
+			}
+
+			// A bounded transfer asks to empty the period only: what lies outside it stays as it is.
+			if (this.transferUntilTs === null)
+			{
+				return false;
+			}
+
+			return this.booking.dateFromTs >= this.transferUntilTs * 1000
+				|| (this.transferFromTs !== null && this.booking.dateToTs <= this.transferFromTs * 1000);
 		},
 	},
 };

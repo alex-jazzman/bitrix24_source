@@ -28,10 +28,20 @@ import Sender from "../items/sender";
 import Bizproc from "../items/bizproc";
 import {ConfigurableItem, StreamType} from "crm.timeline.item";
 import Expand from "../animations/expand";
+import { Dom, Event, Loc, Tag, Type } from 'main.core';
+
+/**
+ * The empty pages asked on their own one after another; each is up to five portions of the history read by the server,
+ * so opening a card reads no more than (3 + 1) x 5 portions before the user asks for more.
+ */
+const MAX_EMPTY_PAGES_LOADED_IN_A_ROW = 3;
 
 /** @memberof BX.Crm.Timeline.Streams */
 export default class History extends Stream
 {
+	#emptyPagesLoadedInARow = 0;
+	#loadMoreSection = null;
+
 	constructor()
 	{
 		super();
@@ -55,6 +65,9 @@ export default class History extends Stream
 		this._isFilterShown = false;
 
 		this._isRequestRunning = false;
+		this._pagePromise = null;
+		this._requestGeneration = 0;
+		this._conditionsSubscribers = new Set();
 
 		this._filterButton = null;
 		this._filterWrapper = null;
@@ -142,8 +155,10 @@ export default class History extends Stream
 				item.layout();
 			}
 
-			this.enableLoading(this._items.length > 0);
+			this.enableLoading(this._items.length > 0
+				|| Type.isStringFilled(this.getNavigation()?.OFFSET_TIMESTAMP));
 			this.refreshLayout();
+			this.loadNextPageIfEmpty(this._items.length);
 		}
 		else
 		{
@@ -1211,6 +1226,7 @@ export default class History extends Stream
 		this._items = [];
 
 		this._currentDaySection = this._lastDaySection = this._emptySection = this._filterEmptyResultSection = null;
+		this.#loadMoreSection = null;
 		this._anchor = null;
 		this._lastDate = null;
 
@@ -1241,6 +1257,7 @@ export default class History extends Stream
 		const pos = this._loadingWaiter.getBoundingClientRect();
 		if (pos.top <= document.documentElement.clientHeight)
 		{
+			this.#emptyPagesLoadedInARow = 0;
 			this.loadItems();
 		}
 	}
@@ -1251,6 +1268,7 @@ export default class History extends Stream
 		{
 			return;
 		}
+		this.notifyConditionsApplied();
 		if (this._navigationDelegate)
 		{
 			params.autoResolve = false;
@@ -1260,37 +1278,11 @@ export default class History extends Stream
 		}
 
 		params.autoResolve = false;
-		this._isFilterApplied = BX.prop.getString(data, "action", "") === "apply";
-		this._isRequestRunning = true;
-
-		BX.CrmDataLoader.create(
-			this._id,
-			{
-				serviceUrl: this.getSetting("serviceUrl", ""),
-				action: "GET_HISTORY_ITEMS",
-				params:
-					{
-						"GUID": this._id,
-						"OWNER_TYPE_ID": this._manager.getOwnerTypeId(),
-						"OWNER_ID": this._manager.getOwnerId()
-					}
-			}
-		).load(
-			function (sender, result) {
-				this.resetLayout();
-				this.bulkCreateItems(BX.prop.getArray(result, "HISTORY_ITEMS", []));
-				this.setNavigation(BX.prop.getObject(result, "HISTORY_NAVIGATION", {}));
-
-				this.refreshLayout();
-				if (this._items.length > 0)
-				{
-					this._manager.processHistoryLayoutChange();
-				}
-
-				promise.fulfill();
-				this._isRequestRunning = false;
-			}.bind(this)
-		);
+		this._isFilterApplied = BX.prop.getString(data, 'action', '') === 'apply';
+		this.#emptyPagesLoadedInARow = 0;
+		this._requestGeneration++;
+		this._pagePromise = null;
+		this.requestLegacyPage(true, true).then(() => promise.fulfill(), () => promise.reject());
 	}
 
 	bulkCreateItems(itemData)
@@ -1350,40 +1342,201 @@ export default class History extends Stream
 
 	loadItems()
 	{
+		this.loadNextPage(true).catch(() => {});
+	}
+
+	getPendingPage(): ?Promise<void>
+	{
+		return this._pagePromise ?? this._navigationDelegate?.getPendingPage?.() ?? null;
+	}
+
+	loadNextPage(autoLoadEmpty = false): Promise<void>
+	{
+		if (this._pagePromise)
+		{
+			return this._pagePromise;
+		}
+		if (!this.isLoadingEnabled())
+		{
+			return Promise.resolve();
+		}
+		this.removeLoadMoreSection();
 		if (this._navigationDelegate)
 		{
-			this._navigationDelegate.requestPage();
+			return this.trackPagePromise(Promise.resolve(this._navigationDelegate.requestPage()));
+		}
+
+		return this.requestLegacyPage(false, autoLoadEmpty);
+	}
+
+	trackPagePromise(request): Promise<void>
+	{
+		const tracked = request.finally(() => {
+			if (this._pagePromise === tracked)
+			{
+				this._pagePromise = null;
+				this._isRequestRunning = false;
+			}
+		});
+		this._pagePromise = tracked;
+
+		return tracked;
+	}
+
+	requestLegacyPage(replace, autoLoadEmpty = false): Promise<void>
+	{
+		const generation = this._requestGeneration;
+		let itemCount = null;
+		this._isRequestRunning = true;
+		const request = new Promise((resolve, reject) => {
+			const params = {
+				GUID: this._id,
+				OWNER_TYPE_ID: this._manager.getOwnerTypeId(),
+				OWNER_ID: this._manager.getOwnerId(),
+			};
+			if (!replace)
+			{
+				params.NAVIGATION = this._navigation;
+			}
+			BX.CrmDataLoader.create(this._id, {
+				serviceUrl: this.getSetting('serviceUrl', ''),
+				action: 'GET_HISTORY_ITEMS',
+				params,
+			}).load((sender, result) => {
+				if (generation !== this._requestGeneration)
+				{
+					resolve();
+
+					return;
+				}
+				if (!Array.isArray(result?.HISTORY_ITEMS))
+				{
+					reject(new Error('Invalid history page'));
+
+					return;
+				}
+				try
+				{
+					if (replace)
+					{
+						this.resetLayout();
+					}
+					itemCount = result.HISTORY_ITEMS.length;
+					this.bulkCreateItems(result.HISTORY_ITEMS);
+					this.setNavigation(BX.prop.getObject(result, 'HISTORY_NAVIGATION', {}));
+					this.refreshLayout();
+					if (this._items.length > 0)
+					{
+						this._manager.processHistoryLayoutChange();
+					}
+					resolve();
+				}
+				catch (error)
+				{
+					reject(error);
+				}
+			});
+		});
+
+		const tracked = this.trackPagePromise(request);
+		if (autoLoadEmpty)
+		{
+			tracked.then(() => {
+				if (generation === this._requestGeneration && itemCount !== null)
+				{
+					this.loadNextPageIfEmpty(itemCount);
+				}
+			}, () => {});
+		}
+
+		return tracked;
+	}
+
+	getConditionsSnapshot()
+	{
+		if (this._navigationDelegate)
+		{
+			return this._navigationDelegate.getConditionsSnapshot();
+		}
+		const filter = BX.Main?.filterManager?.getById?.(this._filterId);
+		const fields = filter?.getFilterFieldsValues() ?? {};
+
+		return { native: { fields, find: fields.FIND ?? filter?.getSearch?.().getInput?.().value ?? '' }, crm: { typeKeys: [] } };
+	}
+
+	subscribeConditionsApplied(callback)
+	{
+		this._conditionsSubscribers.add(callback);
+
+		return () => this._conditionsSubscribers.delete(callback);
+	}
+
+	notifyConditionsApplied()
+	{
+		this._conditionsSubscribers.forEach((callback) => callback());
+	}
+
+	/**
+	 * The server stops a page after a limited number of reads, and a page of the entries hidden from the user
+	 * may come back empty with the offset to go on from: it adds nothing to scroll by, so the next is asked at once,
+	 * but only a few times in a row - then the user goes on with the button.
+	 */
+	loadNextPageIfEmpty(itemCount)
+	{
+		if (itemCount > 0 || !Type.isStringFilled(this.getNavigation()?.OFFSET_TIMESTAMP))
+		{
+			this.#emptyPagesLoadedInARow = 0;
 
 			return;
 		}
-		this._isRequestRunning = true;
-		BX.CrmDataLoader.create(
-			this._id,
-			{
-				serviceUrl: this.getSetting("serviceUrl", ""),
-				action: "GET_HISTORY_ITEMS",
-				params:
-					{
-						"GUID": this._id,
-						"OWNER_TYPE_ID": this._manager.getOwnerTypeId(),
-						"OWNER_ID": this._manager.getOwnerId(),
-						"NAVIGATION": this._navigation
-					}
-			}
-		).load(
-			function (sender, result) {
-				this.bulkCreateItems(BX.prop.getArray(result, "HISTORY_ITEMS", []));
-				this.setNavigation(BX.prop.getObject(result, "HISTORY_NAVIGATION", {}));
 
-				this.refreshLayout();
-				if (this._items.length > 0)
-				{
-					this._manager.processHistoryLayoutChange();
-				}
+		if (this.isRequestRunning())
+		{
+			return;
+		}
 
-				this._isRequestRunning = false;
-			}.bind(this)
-		);
+		if (this.#emptyPagesLoadedInARow >= MAX_EMPTY_PAGES_LOADED_IN_A_ROW)
+		{
+			this.showLoadMoreSection();
+
+			return;
+		}
+
+		this.#emptyPagesLoadedInARow++;
+		this.loadItems();
+	}
+
+	isRequestRunning()
+	{
+		return this._isRequestRunning;
+	}
+
+	showLoadMoreSection()
+	{
+		if (this.#loadMoreSection)
+		{
+			return;
+		}
+
+		const button = Tag.render`
+			<button class="ui-btn ui-btn-sm ui-btn-light-border ui-btn-round">
+				${Loc.getMessage('CRM_TIMELINE_HISTORY_LOAD_MORE')}
+			</button>
+		`;
+		Event.bind(button, 'click', () => {
+			this.#emptyPagesLoadedInARow = 0;
+			this.loadItems();
+		});
+		this.#loadMoreSection = Tag.render`
+			<div class="crm-entity-stream-section crm-entity-stream-section-history-load-more">${button}</div>
+		`;
+		Dom.append(this.#loadMoreSection, this._wrapper);
+	}
+
+	removeLoadMoreSection()
+	{
+		Dom.remove(this.#loadMoreSection);
+		this.#loadMoreSection = null;
 	}
 
 	setNavigationDelegate(delegate)
@@ -1513,6 +1666,11 @@ export default class History extends Stream
 
 		if (this._enableLoading === enable)
 		{
+			if (enable && !this._loadingWaiter && this._items.length > 0)
+			{
+				this._loadingWaiter = this._items[this._items.length - 1].getWrapper();
+			}
+
 			return;
 		}
 

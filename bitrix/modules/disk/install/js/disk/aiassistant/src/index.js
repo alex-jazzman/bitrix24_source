@@ -267,7 +267,12 @@ export class FileChatCoordinator
 	}): Promise
 	{
 		const entityId = String(fileId);
-		const key = `${entryPoint}|${entityId}|${surface}`;
+		const uniqueCode = entryPoint === 'disk.file-chat'
+			&& surface === 'html_editor'
+			&& Type.isStringFilled(sourceContext?.uniqueCode)
+			? sourceContext.uniqueCode
+			: null;
+		const key = JSON.stringify([entryPoint, entityId, surface, uniqueCode]);
 		if (this.#activeIntent?.key === key)
 		{
 			return this.#activeIntent.promise;
@@ -286,6 +291,7 @@ export class FileChatCoordinator
 			entityId,
 			surface,
 			sourceContext,
+			uniqueCode,
 			generation,
 			previousContext,
 		}).finally(() => {
@@ -295,7 +301,7 @@ export class FileChatCoordinator
 		return intent.promise;
 	}
 
-	toggle(options: { entryPoint: string, fileId: number | string, surface: string }): Promise
+	toggle(options: { entryPoint: string, fileId: number | string, surface: string, sourceContext?: Object }): Promise
 	{
 		if (this.#activeIntent)
 		{
@@ -448,7 +454,9 @@ export class FileChatCoordinator
 		}
 	}
 
-	async #runIntent({ entryPoint, entityId, surface, sourceContext, generation, previousContext }: Object): Promise
+	async #runIntent({
+		entryPoint, entityId, surface, sourceContext, uniqueCode, generation, previousContext,
+	}: Object): Promise
 	{
 		// The chat is prepared by the click: a menu that merely opens must not pull the chat application.
 		// A prepared coordinator asks the trigger at once, so a quick second click finds the request in flight.
@@ -469,7 +477,7 @@ export class FileChatCoordinator
 		let response = null;
 		try
 		{
-			response = await this.#getTriggerRequest(entryPoint, entityId);
+			response = await this.#getTriggerRequest(entryPoint, entityId, uniqueCode);
 		}
 		catch (error)
 		{
@@ -608,9 +616,9 @@ export class FileChatCoordinator
 		return dialogId;
 	}
 
-	#getTriggerRequest(entryPoint: string, entityId: string): Promise
+	#getTriggerRequest(entryPoint: string, entityId: string, uniqueCode: ?string): Promise
 	{
-		const requestKey = `${entryPoint}|${entityId}`;
+		const requestKey = JSON.stringify([entryPoint, entityId, uniqueCode]);
 		if (this.#requests.has(requestKey))
 		{
 			return this.#requests.get(requestKey);
@@ -623,7 +631,7 @@ export class FileChatCoordinator
 				data: {
 					triggerCode: entryPoint,
 					entityId,
-					context: {},
+					context: uniqueCode === null ? {} : { contextData: { uniqueCode } },
 				},
 			});
 		}

@@ -2,8 +2,8 @@
 	margin-top: 5px;
 	margin-bottom: 15px;
 	padding: 10px 11px;
-	background-color: #fae5e8;
-	color: #d0011b;
+	background-color: var(--ui-color-raw-bg-fee, #fae5e8);
+	color: var(--ui-color-raw-text-d01, #d0011b);
 	font: 400 14px/16px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 }
 
@@ -13,7 +13,7 @@
 
 .crm-orderform-edit-left-field-description-container {
 	margin: 15px 0 0 0;
-	border-bottom: 1px solid rgba(170,175,181, .2);
+	border-bottom: 1px solid var(--ui-color-raw-border-aab-a3, rgba(170,175,181, .2));
 }
 .crm-orderform-edit-left-field-description-container .bx-html-editor {
 	border: none;
@@ -29,7 +29,7 @@
 }
 
 .field-selected{
-	background-color: white;
+	background-color: var(--ui-color-raw-bg-fff, white);
 	margin: 10px;
 	padding: 10px;
 
@@ -51,7 +51,7 @@
 }
 
 .field-selected-section {
-	background: beige;
+	background: var(--ui-color-raw-bg-ffd, beige);
 }
 
 .hidden{
@@ -78,9 +78,9 @@
 	margin-bottom: 7px;
 	width: 100%;
 	height: 30px;
-	border: solid 1px #D0D0D0;
+	border: solid 1px var(--ui-color-raw-border-ddd, #D0D0D0);
 	border-radius: 5px;
-	background: white;
+	background: var(--ui-color-raw-bg-fff, white);
 }
 
 .crm-orderform-edit-task-fixed-width.task-sent-redirect-checkbox-item {
@@ -112,7 +112,7 @@
 
 .crm-orderform-edit-wrapper select {
 	font: 15px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 }
 
 .crm-orderform-edit-wrapper input,
@@ -141,7 +141,7 @@
 .crm-orderform-edit-popup-container input:hover,
 .crm-orderform-edit-right-search-input input:hover,
 .crm-orderform-edit-popup-container select:hover {
-	border-color: #8dc9e5;
+	border-color: var(--ui-color-raw-border-8ce, #8dc9e5);
 }
 
 .crm-orderform-edit-wrapper input:focus,
@@ -151,7 +151,7 @@
 .crm-orderform-edit-popup-container input:focus,
 .crm-orderform-edit-right-search-input input:focus,
 .crm-orderform-edit-popup-container select:focus {
-	border-color: #3498db;
+	border-color: var(--ui-color-raw-border-39d, #3498db);
 }
 
 select::-ms-expand {
@@ -168,14 +168,14 @@ select {
 
 .crm-orderform-edit-wrapper {
 	font: 13px/14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #535c69;
-	background-color: #fff;
+	color: var(--ui-color-raw-text-556, #535c69);
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 	border-radius: var(--ui-border-radius-md);
 }
 
 .task-info-panel {
-	background: #fff;
-	border-bottom: 1px solid #edeef0;
+	background: var(--ui-color-raw-bg-fff, #fff);
+	border-bottom: 1px solid var(--ui-color-raw-border-eef, #edeef0);
 	line-height: 34px;
 	padding: 15px 0;
 }
@@ -197,7 +197,7 @@ select {
 .crm-orderform-edit-about-container {
 	margin: 17px 0;
 	padding: 12px 16px 13px 16px;
-	background: rgba(187,237,33, .2);
+	background: var(--ui-color-raw-bg-be2-a3, rgba(187,237,33, .2));
 }
 
 .crm-orderform-edit-about-info {
@@ -206,9 +206,9 @@ select {
 
 .crm-orderform-edit-about-tune-container {
 	float: right;
-	border-bottom: 1px solid rgba(128,134,142, .3);
+	border-bottom: 1px solid var(--ui-color-raw-border-888-a4, rgba(128,134,142, .3));
 	font: 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
 	-webkit-transition: border-bottom .3s ease;
 	-moz-transition: border-bottom .3s ease;
 	transition: border-bottom .3s ease;
@@ -216,7 +216,7 @@ select {
 }
 
 .crm-orderform-edit-about-tune-container:hover {
-	border-bottom: 1px solid #80868e;
+	border-bottom: 1px solid var(--ui-color-raw-border-888, #80868e);
 }
 
 .crm-orderform-edit-about-info-container {
@@ -249,7 +249,7 @@ select {
 	position: absolute;
 	left: 0;
 	padding: 2px 2px;
-	border: 1px solid #caced7;
+	border: 1px solid var(--ui-color-raw-border-ccd, #caced7);
 	height: 16px;
 	width: 220px;
 	font: 11px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
@@ -266,7 +266,7 @@ select {
 .crm-orderform-edit-right-add-element-item {
 	display: inline-block;
 	font: 12px/16px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
 	-webkit-transition: opacity .4s ease-in-out;
 	-moz-transition: opacity .4s ease-in-out;
 	transition: opacity .4s ease-in-out;
@@ -315,7 +315,7 @@ select {
 
 .crm-orderform-edit-constructor-left-container {
 	height: 100%;
-	border: 1px solid rgba(59,200,245, .5);
+	border: 1px solid var(--ui-color-raw-border-3cf-a8, rgba(59,200,245, .5));
 	border-radius: var(--ui-border-radius-sm);
 	overflow: hidden;
 }
@@ -324,8 +324,8 @@ select {
 	padding: 18px 0 0 0;
 	max-height: 500px;
 	min-height: 300px;
-	border-top: 1px solid rgba(83,92,105, .1);
-	border-bottom: 1px solid rgba(83,92,105, .1);
+	border-top: 1px solid var(--ui-color-raw-border-556-a1, rgba(83,92,105, .1));
+	border-bottom: 1px solid var(--ui-color-raw-border-556-a1, rgba(83,92,105, .1));
 	overflow-y: auto;
 }
 
@@ -335,7 +335,7 @@ select {
 	padding: 0;
 	margin: 0;
 	font: var(--ui-font-weight-bold) 11px/16px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	text-transform: uppercase;
 }
 
@@ -439,7 +439,7 @@ select {
 	min-width: 200px;
 	max-width: 200px;
 	font: 13px/14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #424956;
+	color: var(--ui-color-raw-text-445, #424956);
 	list-style: none;
 	text-transform: none;
 	-webkit-box-sizing: border-box;
@@ -454,7 +454,7 @@ select {
 	min-width: 200px;
 	max-width: 200px;
 	font: 13px/14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #424956;
+	color: var(--ui-color-raw-text-445, #424956);
 	list-style: none;
 	text-transform: none;
 	-webkit-box-sizing: border-box;
@@ -464,11 +464,11 @@ select {
 }
 
 .crm-orderform-edit-right-inner-list-item:hover {
-	background: url(images/crm-orderform-edit-sprite.svg) 178px -694px no-repeat rgba(170,175,181, .10);
+	background: url(images/crm-orderform-edit-sprite.svg) 178px -694px no-repeat var(--ui-color-raw-bg-aab-a1, rgba(170,175,181, .10));
 }
 
 .crm-orderform-edit-right-inner-list-active {
-	background: url(images/crm-orderform-edit-sprite.svg) 178px -694px no-repeat rgba(170,175,181, .15);
+	background: url(images/crm-orderform-edit-sprite.svg) 178px -694px no-repeat var(--ui-color-raw-bg-aab-a2, rgba(170,175,181, .15));
 }
 
 .crm-orderform-edit-constructor-right-add-element-container {
@@ -492,7 +492,7 @@ select {
 }
 
 .crm-orderform-edit-right-add-element-list-item:hover {
-	background: rgba(170,175,181, .15);
+	background: var(--ui-color-raw-bg-aab-a2, rgba(170,175,181, .15));
 }
 
 .crm-orderform-element-list-header:before,
@@ -702,7 +702,7 @@ select {
 .crm-orderform-edit-left-field-header-title,
 .crm-orderform-edit-left-inner-section-title-item  {
 	font: var(--ui-font-weight-bold) 18px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 }
 
 .crm-orderform-edit-left-inner-field-block {
@@ -719,7 +719,7 @@ select {
 	padding: 5px;
 	height: 25px;
 	width: calc(100% - 40px);
-	border: 1px solid #caced7;
+	border: 1px solid var(--ui-color-raw-border-ccd, #caced7);
 	-webkit-box-sizing: border-box;
 	-moz-box-sizing: border-box;
 	box-sizing: border-box;
@@ -729,21 +729,21 @@ select {
 	padding: 0 0 20px 0;
 	width: 100%;
 	border: 0;
-	border-bottom: 1px solid rgba(170,175,181, .2);
+	border-bottom: 1px solid var(--ui-color-raw-border-aab-a3, rgba(170,175,181, .2));
 	font: var(--ui-font-weight-bold) 18px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 }
 
-.crm-orderform-edit-left-inner-field-title-field-item::-webkit-input-placeholder {color: rgba(0,0,0, .3);}
-.crm-orderform-edit-left-inner-field-title-field-item::-moz-placeholder          {color: rgba(0,0,0, .3);}/* Firefox 19+ */
-.crm-orderform-edit-left-inner-field-title-field-item:-moz-placeholder           {color: rgba(0,0,0, .3);}/* Firefox 18- */
-.crm-orderform-edit-left-inner-field-title-field-item:-ms-input-placeholder      {color: rgba(0,0,0, .3);}
+.crm-orderform-edit-left-inner-field-title-field-item::-webkit-input-placeholder {color: var(--ui-color-raw-text-000-a4, rgba(0,0,0, .3));}
+.crm-orderform-edit-left-inner-field-title-field-item::-moz-placeholder          {color: var(--ui-color-raw-text-000-a4, rgba(0,0,0, .3));}/* Firefox 19+ */
+.crm-orderform-edit-left-inner-field-title-field-item:-moz-placeholder           {color: var(--ui-color-raw-text-000-a4, rgba(0,0,0, .3));}/* Firefox 18- */
+.crm-orderform-edit-left-inner-field-title-field-item:-ms-input-placeholder      {color: var(--ui-color-raw-text-000-a4, rgba(0,0,0, .3));}
 
 .crm-orderform-edit-left-field-description-item {
 	display: inline-block;
 	padding: 5px 0 20px 0;
 	border: 0;
 	font: 14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: rgba(0,0,0, .3);
+	color: var(--ui-color-raw-text-000-a4, rgba(0,0,0, .3));
 }
 
 .crm-orderform-edit-left-inner-field-multiple {
@@ -799,12 +799,12 @@ select {
 	padding: 10px 20px;
 	margin: 0 13px 0 0;
 	height: 100%;
-	border: 1px solid #c6cdd3;
+	border: 1px solid var(--ui-color-raw-border-ccd, #c6cdd3);
 	border-radius: var(--ui-field-border-radius, 2px);
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 	font: 12px/17px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-semi-bold, 600);
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	text-transform: uppercase;
 	-webkit-transition: background .3s ease;
 	-moz-transition: background .3s ease;
@@ -975,7 +975,7 @@ select {
 	padding: 10px 12px;
 	height: 38px;
 	width: 100%;
-	border: 1px solid #caced7;
+	border: 1px solid var(--ui-color-raw-border-ccd, #caced7);
 	border-radius: var(--ui-field-border-radius);
 	font: 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	-webkit-box-sizing: border-box;
@@ -996,9 +996,9 @@ select {
 	padding: 5px 30px 5px 10px;
 	/*height: 38px;*/
 	width: 100%;
-	border: 1px solid #caced7;
+	border: 1px solid var(--ui-color-raw-border-ccd, #caced7);
 	border-radius: var(--ui-field-border-radius);
-	background: url(images/crm-orderform-edit-arrow-down.svg) right center #fff no-repeat;
+	background: url(images/crm-orderform-edit-arrow-down.svg) right center var(--ui-color-raw-bg-fff, #fff) no-repeat;
 	font: 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	-webkit-box-sizing: border-box;
 	-moz-box-sizing: border-box;
@@ -1009,7 +1009,7 @@ select {
 }
 
 .crm-orderform-edit-task-options-rule-select[multiple] {
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 }
 
 .crm-orderform-element-separator {
@@ -1020,7 +1020,7 @@ select {
 	display: inline-block;
 	width: 100%;
 	height: 19px;
-	border-bottom: 2px solid #aaafb5;
+	border-bottom: 2px solid var(--ui-color-raw-border-aab, #aaafb5);
 	-webkit-border-radius: 2px;
 	-moz-border-radius: 2px;
 	border-radius: 2px;
@@ -1034,8 +1034,8 @@ select {
 .crm-orderform-edit-left-inner-field-add {
 	display: inline-block;
 	margin-top: 10px;
-	border-bottom: 1px dashed #caced7;
-	color: #caced7;
+	border-bottom: 1px dashed var(--ui-color-raw-border-ccd, #caced7);
+	color: var(--ui-color-raw-text-ccd, #caced7);
 	-webkit-transition: border-bottom .3s ease;
 	-moz-transition: border-bottom .3s ease;
 	transition: border-bottom .3s ease;
@@ -1050,7 +1050,7 @@ select {
 .crm-orderform-edit-task-options {
 	position: relative;
 	padding: 0 5px;
-	background: #f8f9fa;
+	background: var(--ui-color-raw-bg-fff, #f8f9fa);
 	border-radius: var(--ui-border-radius-sm);
 }
 
@@ -1060,7 +1060,7 @@ select {
 	left: 15px;
 	right: 15px;
 	bottom: 0;
-	background-color: #f8f9fa;
+	background-color: var(--ui-color-raw-bg-fff, #f8f9fa);
 	position: absolute;
 	height: 1px;
 	display: none;
@@ -1077,7 +1077,7 @@ select {
 }
 
 .crm-orderform-edit-task-edit-block-place.crm-orderform-edit-highlight {
-	background: rgba(187,237,33, .2);
+	background: var(--ui-color-raw-bg-be2-a3, rgba(187,237,33, .2));
 }
 
 .crm-orderform-edit-task-options-item {
@@ -1086,7 +1086,7 @@ select {
 	position: relative;
 	padding: 11px 0 11px 0;
 	margin: 0 20px;
-	border-bottom: 1px solid #e6e9ec;
+	border-bottom: 1px solid var(--ui-color-raw-border-eee, #e6e9ec);
 	overflow: hidden;
 }
 
@@ -1102,10 +1102,10 @@ select {
 
 .crm-orderform-edit-task-options-destination-wrap {
 	position: relative;
-	border: 1px solid #c6cdd3;
+	border: 1px solid var(--ui-color-raw-border-ccd, #c6cdd3);
 	border-radius: 2px;
 	padding: 5px 5px 0 5px;
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 	max-width: 786px;
 	min-height: 35px;
 }
@@ -1132,8 +1132,8 @@ span.crm-orderform-edit-task-options-destination-wrap {
 
 .crm-orderform-edit-task-options-destination {
 	position: relative;
-	background: #bcedfc;
-	color: #1f6ab5;
+	background: var(--ui-color-raw-bg-bef, #bcedfc);
+	color: var(--ui-color-raw-text-16b, #1f6ab5);
 	padding: 0 13px;
 	line-height: 29px;
 	display: inline-block;
@@ -1197,7 +1197,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 
 .feed-add-destination-link, .feed-add-post-tags-add {
 	border-bottom: 1px solid transparent;
-	color: #2067b0;
+	color: var(--ui-color-raw-text-26b, #2067b0);
 	cursor: pointer;
 	display: inline-block;
 	font-weight: var(--ui-font-weight-bold);
@@ -1218,7 +1218,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 
 .feed-add-destination-link:hover, .feed-add-post-tags-add:hover {
 	border-bottom: 1px solid;
-	color: #2067b0;
+	color: var(--ui-color-raw-text-26b, #2067b0);
 }
 
 .crm-orderform-edit-task-options-item-distribution-container {
@@ -1258,7 +1258,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 	font-weight: var(--ui-font-weight-bold);
 	padding-left: 26px;
 	cursor: pointer;
-	color: #5e6675;
+	color: var(--ui-color-raw-text-567, #5e6675);
 	position: relative;
 }
 
@@ -1283,7 +1283,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 .task-additional-alt-promo {
 	overflow: hidden;
 	padding-left: 10px;
-	color: rgba(94, 102, 117, 0.7);
+	color: var(--ui-color-raw-text-567-ab, rgba(94, 102, 117, 0.7));
 	min-height: 20px;
 }
 
@@ -1298,7 +1298,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 .task-additional-alt-promo-text {
 	margin-right: 5px;
 	line-height: 18px;
-	border-bottom: 1px solid #fff;
+	border-bottom: 1px solid var(--ui-color-raw-border-fff, #fff);
 	-webkit-transition: border-bottom .3s ease;
 	-moz-transition: border-bottom .3s ease;
 	transition: border-bottom .3s ease;
@@ -1306,7 +1306,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 }
 
 .task-additional-alt-promo-text:hover {
-	border-bottom: 1px solid rgba(94, 102, 117, 0.7);
+	border-bottom: 1px solid var(--ui-color-raw-border-567-ab, rgba(94, 102, 117, 0.7));
 }
 
 .task-additional-alt-promo-text:after {
@@ -1421,7 +1421,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 	padding-right: 10px;
 	float: left;
 	line-height: 21px;
-	color: #5e6675;
+	color: var(--ui-color-raw-text-567, #5e6675);
 }
 
 .crm-orderform-edit-task-options-item-open .crm-orderform-edit-task-options-item-param {
@@ -1430,7 +1430,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 
 .task-field-label {
 	display: inline-block;
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	margin-right: 5px;
 	vertical-align: middle;
 }
@@ -1477,7 +1477,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 	padding: 8px 14px 8px 10px;
 	margin: 15px 0 10px 0;
 	border-radius: var(--ui-border-radius-xs, 2px);
-	background: rgba(83,92,105, .06);
+	background: var(--ui-color-raw-bg-556-a0, rgba(83,92,105, .06));
 }
 
 .crm-orderform-edit-task-options-rule-stage {
@@ -1567,7 +1567,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 	display: inline-block;
 	margin: 0 0 0 13px;
 	font: var(--ui-font-weight-bold) 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #0b66c3;
+	color: var(--ui-color-raw-text-06c, #0b66c3);
 	-webkit-transition: border-bottom-color 0.2s linear;
 	transition: border-bottom-color 0.2s linear;
 	cursor: pointer;
@@ -1575,7 +1575,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 
 .crm-orderform-edit-task-edit-add-deal-item:hover,
 .crm-orderform-edit-task-edit-deal-stage-macros:hover {
-	border-bottom: 1px solid #0b66c3;
+	border-bottom: 1px solid var(--ui-color-raw-border-06c, #0b66c3);
 }
 
 .crm-orderform-edit-task-edit-deal-inner-select-name {
@@ -1600,12 +1600,12 @@ span.crm-orderform-edit-task-options-destination-wrap {
 	-webkit-border-radius: 2px;
 	-moz-border-radius: 2px;
 	border-radius: 2px;
-	background: #fff8d6;
+	background: var(--ui-color-raw-bg-ffd, #fff8d6);
 }
 
 .crm-orderform-edit-system-warning-text {
 	font: 13px/19px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #4a4a4a;
+	color: var(--ui-color-raw-text-444, #4a4a4a);
 }
 
 /* License */
@@ -1616,7 +1616,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 	-webkit-border-radius: 2px;
 	-moz-border-radius: 2px;
 	border-radius: 2px;
-	background: #f8f9fa;
+	background: var(--ui-color-raw-bg-fff, #f8f9fa);
 }
 
 .crm-orderform-edit-task-edit-deal-license-element .crm-orderform-edit-left-field-header-title-container {
@@ -1625,7 +1625,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 
 .crm-orderform-edit-task-edit-deal-license-text {
 	font: 13px/19px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #4a4a4a;
+	color: var(--ui-color-raw-text-444, #4a4a4a);
 }
 
 .crm-orderform-edit-task-edit-deal-license-text-edit {
@@ -1686,7 +1686,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 }
 
 .crm-orderform-edit-task-edit-deal-inner-border {
-	border-bottom: 1px solid #e6e9ec;
+	border-bottom: 1px solid var(--ui-color-raw-border-eee, #e6e9ec);
 }
 
 .sent-options-success,
@@ -1695,14 +1695,14 @@ span.crm-orderform-edit-task-options-destination-wrap {
 	-webkit-border-radius: 2px;
 	-moz-border-radius: 2px;
 	border-radius: 2px;
-	background: rgba(187,237,33, .34);
+	background: var(--ui-color-raw-bg-be2-a5, rgba(187,237,33, .34));
 	font-weight: var(--ui-font-weight-bold);
-	color: #417505;
+	color: var(--ui-color-raw-text-470, #417505);
 }
 
 .sent-options-alert {
-	background: rgba(208,2,27, .1);
-	color: #d0021b;
+	background: var(--ui-color-raw-bg-d01-a1, rgba(208,2,27, .1));
+	color: var(--ui-color-raw-text-d01, #d0021b);
 }
 
 .crm-orderform-edit-task-edit-sent-options-redirect-container {
@@ -1743,7 +1743,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 /* Rule */
 
 .crm-orderform-edit-task-options-rule {
-	color: #0b66c3;
+	color: var(--ui-color-raw-text-06c, #0b66c3);
 	cursor: pointer;
 	-webkit-transition: border-bottom-color 0.2s linear;
 	transition: border-bottom-color 0.2s linear;
@@ -1754,11 +1754,11 @@ span.crm-orderform-edit-task-options-destination-wrap {
 }
 
 .crm-orderform-edit-task-options-rule:hover {
-	border-bottom: 1px solid #0b66c3;
+	border-bottom: 1px solid var(--ui-color-raw-border-06c, #0b66c3);
 }
 
 .crm-orderform-edit-task-options-rule-message {
-	color: rgba(83,92,105, .69)
+	color: var(--ui-color-raw-text-556-ab, rgba(83,92,105, .69))
 }
 
 .crm-orderform-edit-task-options-rule-select-container {
@@ -1793,7 +1793,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 	padding: 5px 30px 5px 10px;
 	height: 38px;
 	width: 100%;
-	border: 1px solid #caced7;
+	border: 1px solid var(--ui-color-raw-border-ccd, #caced7);
 	border-radius: 0;
 	font: 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	-webkit-box-sizing: border-box;
@@ -1811,7 +1811,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 }
 
 .crm-orderform-edit-task-options-rule-select.rule-select-transparent {
-	color: rgba(83,92,105, .5);
+	color: var(--ui-color-raw-text-556-a8, rgba(83,92,105, .5));
 }
 
 /* Form type */
@@ -1843,7 +1843,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 	left: -19px;
 	width: 112px;
 	height: 182px;
-	border: 1px solid #535C69;
+	border: 1px solid var(--ui-color-raw-border-556, #535C69);
 	background: url(images/crm-orderform-form-type-sprite.svg?3);
 }
 
@@ -1861,7 +1861,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 
 .crm-orderform-edit-form-type-upload-text {
 	font: var(--ui-font-weight-bold) 14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 }
 
 /* Document settings */
@@ -1878,10 +1878,10 @@ span.crm-orderform-edit-task-options-destination-wrap {
 .crm-orderform-edit-task-options-document-settings-description {
 	padding: 9px 15px 12px 15px;
 	margin: 16px 0 17px 0;
-	background: #fffde0;
+	background: var(--ui-color-raw-bg-ffe, #fffde0);
 	border-radius: var(--ui-border-radius-2xs);
 	font: 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #8b7b61;
+	color: var(--ui-color-raw-text-876, #8b7b61);
 }
 
 .crm-orderform-edit-task-options-document-duplicate-list {
@@ -1916,7 +1916,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 
 .crm-orderform-edit-task-options-account-setup-container {
 	padding: 22px;
-	background: rgba(83,92,105, .07);
+	background: var(--ui-color-raw-bg-556-a1, rgba(83,92,105, .07));
 	overflow: hidden;
 }
 
@@ -1989,13 +1989,13 @@ span.crm-orderform-edit-task-options-destination-wrap {
 
 .crm-orderform-edit-task-options-account-setup-new-goods-name,
 .crm-orderform-edit-task-options-account-setup-new-goods-price {
-	color: #a4a8ae;
+	color: var(--ui-color-raw-text-aaa, #a4a8ae);
 }
 
 .crm-orderform-edit-task-options-account-setup-new-goods-add {
 	display: inline-block;
 	font: var(--ui-font-weight-bold) 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #0b66c3;
+	color: var(--ui-color-raw-text-06c, #0b66c3);
 	vertical-align: middle;
 	border-bottom: 1px solid transparent;
 	-webkit-transition: border-bottom-color 0.2s linear;
@@ -2004,7 +2004,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 }
 
 .crm-orderform-edit-task-options-account-setup-new-goods-add:hover {
-	border-bottom: 1px solid #0b66c3;
+	border-bottom: 1px solid var(--ui-color-raw-border-06c, #0b66c3);
 }
 
 .crm-orderform-edit-task-options-account-setup-new-goods-add:first-child {
@@ -2041,13 +2041,13 @@ span.crm-orderform-edit-task-options-destination-wrap {
 .bx-interface-grid .crm-orderform-edit-metric-col {
 	padding: 0 10px;
 	font: var(--ui-font-weight-bold) 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #424956;
+	color: var(--ui-color-raw-text-445, #424956);
 	text-align: center;
-	background: rgba(83,92,105, .07);
+	background: var(--ui-color-raw-bg-556-a1, rgba(83,92,105, .07));
 }
 
 .crm-orderform-edit-metric-even {
-	border-bottom: 1px solid #EDEDED;
+	border-bottom: 1px solid var(--ui-color-raw-border-eee, #EDEDED);
 	border-top: 0;
 	border-left: 0;
 	border-right: 0;
@@ -2082,7 +2082,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 	max-width: 120px;
 	border: 1px solid transparent;
 	font: 16px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #131313;
+	color: var(--ui-color-raw-text-111, #131313);
 	background: transparent;
 	-webkit-transition: all .3s ease;
 	-moz-transition: all .3s ease;
@@ -2095,23 +2095,23 @@ span.crm-orderform-edit-task-options-destination-wrap {
 .crm-orderform-edit-task-options-metric-show-event-button span {
 	display: inline-block;
 	font: var(--ui-font-weight-bold) 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #0b66c3;
+	color: var(--ui-color-raw-text-06c, #0b66c3);
 	-webkit-transition: border-bottom-color 0.2s linear;
 	transition: border-bottom-color 0.2s linear;
 	cursor: pointer;
 }
 
 .crm-orderform-edit-task-options-metric-show-event-button span:hover {
-	border-bottom: 1px solid #0b66c3;
+	border-bottom: 1px solid var(--ui-color-raw-border-06c, #0b66c3);
 }
 
 .crm-orderform-edit-wrapper .crm-orderform-edit-task-options-metric-id-inner:hover {
-	border: 1px solid #c6cdd3;
+	border: 1px solid var(--ui-color-raw-border-ccd, #c6cdd3);
 }
 
 .crm-orderform-edit-wrapper .crm-orderform-edit-task-options-metric-id-inner:focus {
-	border: 1px solid #c6cdd3;
-	background: #fff;
+	border: 1px solid var(--ui-color-raw-border-ccd, #c6cdd3);
+	background: var(--ui-color-raw-bg-fff, #fff);
 }
 
 .crm-orderform-edit-task-options-metric-item {
@@ -2152,13 +2152,13 @@ span.crm-orderform-edit-task-options-destination-wrap {
 	display: inline-block;
 	padding: 0 12px;
 	height: 25px;
-	border: 1px solid #c6cdd3;
+	border: 1px solid var(--ui-color-raw-border-ccd, #c6cdd3);
 	-webkit-border-radius: 2px;
 	-moz-border-radius: 2px;
 	border-radius: 2px;
 	font: 10px/25px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-semi-bold, 600);
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	-webkit-transition: background .3s ease;
 	-moz-transition: background .3s ease;
 	transition: background .3s ease;
@@ -2170,16 +2170,16 @@ span.crm-orderform-edit-task-options-destination-wrap {
 }
 
 .crm-orderform-edit-task-options-metrics-add:hover {
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 }
 
 .crm-orderform-edit-task-options-metrics-add:active {
-	background: rgba(158,158,158,.4);
+	background: var(--ui-color-raw-bg-999-a6, rgba(158,158,158,.4));
 }
 
 .crm-orderform-edit-task-options-metric-create-title {
 	font: var(--ui-font-weight-bold) 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #424956;
+	color: var(--ui-color-raw-text-445, #424956);
 	margin: 0 0 12px 0;
 }
 
@@ -2192,12 +2192,12 @@ span.crm-orderform-edit-task-options-destination-wrap {
 	margin: 0 12px 6px 0;
 	max-width: 210px;
 	font: 14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #a4a8ae;
+	color: var(--ui-color-raw-text-aaa, #a4a8ae);
 }
 
 .crm-orderform-edit-task-options-metric-inner-border {
 	margin: 14px 0 10px 0;
-	border-bottom: 1px solid #e6e9ec;
+	border-bottom: 1px solid var(--ui-color-raw-border-eee, #e6e9ec);
 }
 
 /* Fields */
@@ -2205,7 +2205,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 .crm-orderform-edit-task-options-fields-rule-tab-container {
 	position: relative;
 	min-height: 40px;
-	border-bottom: 1px solid #c8cfd5;
+	border-bottom: 1px solid var(--ui-color-raw-border-ccd, #c8cfd5);
 	-webkit-box-sizing: border-box;
 	-moz-box-sizing: border-box;
 	box-sizing: border-box;
@@ -2224,7 +2224,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 	-moz-border-radius: 2px 2px 0 0;
 	border-radius: 2px 2px 0 0;
 	font: var(--ui-font-weight-bold) 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	background: rgba(83,92,105, .09);
+	background: var(--ui-color-raw-bg-556-a1, rgba(83,92,105, .09));
 	text-align: center;
 	cursor: pointer;
 	-webkit-box-sizing: border-box;
@@ -2234,9 +2234,9 @@ span.crm-orderform-edit-task-options-destination-wrap {
 }
 
 .rule-tab-active {
-	background: #f8f9fa;
-	border: 1px solid #c8cfd5;
-	border-bottom: 1px solid #f8f9fa;
+	background: var(--ui-color-raw-bg-fff, #f8f9fa);
+	border: 1px solid var(--ui-color-raw-border-ccd, #c8cfd5);
+	border-bottom: 1px solid var(--ui-color-raw-border-fff, #f8f9fa);
 	-webkit-border-radius: 2px 2px 0 0;
 	-moz-border-radius: 2px 2px 0 0;
 	border-radius: 2px 2px 0 0;
@@ -2253,10 +2253,10 @@ span.crm-orderform-edit-task-options-destination-wrap {
 .crm-orderform-edit-task-options-fields-rule-field {
 	padding: 12px 17px;
 	margin: 0 0 7px 0;
-	border: 1px solid #caced7;
-	background: #fff;
+	border: 1px solid var(--ui-color-raw-border-ccd, #caced7);
+	background: var(--ui-color-raw-bg-fff, #fff);
 	font: 13px/18px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #2a2a2a;
+	color: var(--ui-color-raw-text-222, #2a2a2a);
 	-webkit-box-sizing: border-box;
 	-moz-box-sizing: border-box;
 	box-sizing: border-box;
@@ -2289,7 +2289,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 .crm-orderform-edit-left-field-add-element {
 	padding: 20px;
 	margin: 52px 0 0 0;
-	border: 2px dashed rgba(170,175,181, .5);
+	border: 2px dashed var(--ui-color-raw-border-aab-a8, rgba(170,175,181, .5));
 	border-radius: var(--ui-space-stack-xs);
 	-webkit-transition: border .3s ease;
 	-moz-transition: border .3s ease;
@@ -2298,12 +2298,12 @@ span.crm-orderform-edit-task-options-destination-wrap {
 }
 
 .crm-orderform-edit-left-field-add-element:hover {
-	border: 2px dashed rgba(170,175,181, 1);
+	border: 2px dashed var(--ui-color-raw-border-aab, rgba(170,175,181, 1));
 }
 
 .crm-orderform-edit-left-field-add-element-item {
 	display: inherit;
-	color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
 	text-align: center;
 }
 
@@ -2317,7 +2317,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 	display: flex;
 	margin: 20px 0 0 0;
 	/*padding: 35px 0 15px 0;*/
-	border-top: 1px solid rgba(83,92,105, .1);
+	border-top: 1px solid var(--ui-color-raw-border-556-a1, rgba(83,92,105, .1));
 	-ms-flex-flow: row wrap;
 	flex-flow: row wrap;
 	-webkit-box-pack: justify;
@@ -2361,8 +2361,8 @@ span.crm-orderform-edit-task-options-destination-wrap {
 	-webkit-border-radius: 2px;
 	-moz-border-radius: 2px;
 	border-radius: 2px;
-	color: #fff;
-	background: #3bc8f5;
+	color: var(--ui-color-raw-text-fff, #fff);
+	background: var(--ui-color-raw-bg-3cf, #3bc8f5);
 	font: 12px/47px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-bold, 700);
 	cursor: pointer;
@@ -2381,19 +2381,19 @@ span.crm-orderform-edit-task-options-destination-wrap {
 }
 
 .crm-orderform-edit-left-field-header-title::-webkit-input-placeholder {
-	color: #a9a9a9;
+	color: var(--ui-color-raw-text-aaa, #a9a9a9);
 }
 
 .crm-orderform-edit-left-field-header-title:-moz-placeholder {
-	color: #a9a9a9;
+	color: var(--ui-color-raw-text-aaa, #a9a9a9);
 }
 
 .crm-orderform-edit-left-field-header-title::-moz-placeholder {
-	color: #a9a9a9;
+	color: var(--ui-color-raw-text-aaa, #a9a9a9);
 }
 
 .crm-orderform-edit-left-field-header-title:-ms-input-placeholder {
-	color: #a9a9a9;
+	color: var(--ui-color-raw-text-aaa, #a9a9a9);
 }
 
 .crm-orderform-edit-left-field-colorpick {
@@ -2401,7 +2401,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 	margin: 15px 0 0 20px;
 	padding: 10px 20px;
 	max-height: 48px;
-	background: #eef2f5;
+	background: var(--ui-color-raw-bg-eff, #eef2f5);
 	-webkit-box-flex: 0;
 	-ms-flex: 0 1 auto;
 	flex: 0 1 auto;
@@ -2416,7 +2416,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 	top: 0;
 	left: -18px;
 	border-top: 24px solid transparent;
-	border-right: 18px solid #eef2f5;
+	border-right: 18px solid var(--ui-color-raw-border-eff, #eef2f5);
 	border-bottom: 24px solid transparent
 }
 
@@ -2432,16 +2432,16 @@ span.crm-orderform-edit-task-options-destination-wrap {
 	display: inline-block;
 	width: 27px;
 	height: 27px;
-	border: 1px solid #aaafb5;
+	border: 1px solid var(--ui-color-raw-border-aab, #aaafb5);
 	-webkit-border-radius: 50%;
 	-moz-border-radius: 50%;
 	border-radius: 50%;
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 }
 
 .crm-orderform-edit-left-field-colorpick-background-circle {
 	border: 0;
-	background: #3bc8f5;
+	background: var(--ui-color-raw-bg-3cf, #3bc8f5);
 }
 
 /* Buttons */
@@ -2462,9 +2462,9 @@ span.crm-orderform-edit-task-options-destination-wrap {
 	-webkit-border-radius: 2px;
 	-moz-border-radius: 2px;
 	border-radius: 2px;
-	background: #eef2f4;
+	background: var(--ui-color-raw-bg-eff, #eef2f4);
 	font: 14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
 }
 
 .crm-orderform-edit-popup-label,
@@ -2503,7 +2503,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 	margin: 0;
 	max-width: 145px;
 	font: 14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 }
 
 .crm-orderform-edit-popup-input,
@@ -2519,7 +2519,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 .popup-input-placeholder {
 	margin: 0;
 	font: 14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #9b9b9b;
+	color: var(--ui-color-raw-text-999, #9b9b9b);
 }
 
 .crm-orderform-edit-popup-tooltip {
@@ -2623,12 +2623,12 @@ span.crm-orderform-edit-task-options-destination-wrap {
 .crm-orderform-edit-warning-popup-confirm {
 	display: block;
 	padding: 60px 0;
-	border-bottom: 1px solid rgba(207,213,223, .5);
+	border-bottom: 1px solid var(--ui-color-raw-border-cdd-a8, rgba(207,213,223, .5));
 	-webkit-border-radius: 2px;
 	-moz-border-radius: 2px;
 	border-radius: 2px;
 	font: 16px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #eb314b;
+	color: var(--ui-color-raw-text-e34, #eb314b);
 	text-align: center;
 }
 
@@ -2643,7 +2643,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 }
 
 .crm-orderform-edit-warning-popup-confirm {
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 }
 
 .crm-orderform-edit-popup-several-button-container {
@@ -2655,7 +2655,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 	position: absolute;
 	bottom: -10px;
 	right: 0;
-	color: #a3a3a3;
+	color: var(--ui-color-raw-text-aaa, #a3a3a3);
 	font: 11px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	-webkit-font-smoothing: antialiased;
 	z-index: 31;
@@ -2664,22 +2664,22 @@ span.crm-orderform-edit-task-options-destination-wrap {
 .crm-orderform-field-drag {
 	cursor: -moz-grabbing;
 	cursor: -webkit-grabbing;
-	background: rgba(187,237,33, .2);
+	background: var(--ui-color-raw-bg-be2-a3, rgba(187,237,33, .2));
 }
 
 .crm-orderform-field-highlight {
-	background: rgba(187,237,33, .2);
+	background: var(--ui-color-raw-bg-be2-a3, rgba(187,237,33, .2));
 }
 
 .crm-orderform-edit-popup-name-error {
 	display: none;
-	color: #ff878e;
+	color: var(--ui-color-raw-text-f88, #ff878e);
 }
 
 .crm-orderform-edit-list-back {
 	position: relative;
 	font-size: 12px;
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	font-family: var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-semi-bold, 600);
 	text-transform: uppercase;
@@ -2701,13 +2701,13 @@ span.crm-orderform-edit-task-options-destination-wrap {
 }
 
 .crm-orderform-edit-list-back:hover {
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 }
 
 
 .crm-orderform-edit-top-block {
 	padding: 0 0 5px 5px;
-	background: #eef2f4;
+	background: var(--ui-color-raw-bg-eff, #eef2f4);
 }
 
 .crm-orderform-edit-top-block p {
@@ -2715,7 +2715,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 }
 
 .crm-orderform-edit-top-block-item {
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 }
 
 /* MACROS */
@@ -2732,7 +2732,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 	display: inline-block;
 	margin: 5px 0;
 	font: 14px/15px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	border-bottom: 1px solid transparent;
 	-webkit-transition: border-bottom .3s ease;
 	transition: border-bottom .3s ease;
@@ -2740,13 +2740,13 @@ span.crm-orderform-edit-task-options-destination-wrap {
 }
 
 .crm-orderform-edit-task-edit-deal-stage-macros-presets-item:hover {
-	border-bottom: 1px solid #535c69;
+	border-bottom: 1px solid var(--ui-color-raw-border-556, #535c69);
 }
 
 .crm-orderform-context-help {
-	background: #bfc5ca none repeat scroll 0 0;
+	background: var(--ui-color-raw-bg-bcc, #bfc5ca) none repeat scroll 0 0;
 	border-radius: 50%;
-	color: #fff;
+	color: var(--ui-color-raw-text-fff, #fff);
 	display: inline-block;
 	font-size: 11px;
 	height: 16px;
@@ -2762,8 +2762,8 @@ span.crm-orderform-edit-task-options-destination-wrap {
 
 .crm-orderform-popup-autocomplete {
 	display: block;
-	background: #fff;
-	border: 1px solid #c6cdd3;
+	background: var(--ui-color-raw-bg-fff, #fff);
+	border: 1px solid var(--ui-color-raw-border-ccd, #c6cdd3);
 	border-radius: var(--ui-field-border-radius, 2px);
 	min-height: 36px;
 	padding: 1px;
@@ -2783,14 +2783,14 @@ span.crm-orderform-edit-task-options-destination-wrap {
 	margin: 1px;
 	font-weight: var(--ui-font-weight-bold);
 	border-radius: var(--ui-field-border-radius, 1px);
-	background: #a1e7f7;
+	background: var(--ui-color-raw-bg-aef, #a1e7f7);
 	white-space: nowrap;
 }
 
 .crm-orderform-popup-autocomplete-name {
 	display: inline-block;
 	padding: 0 0 0 10px;
-	color: #0b66c3;
+	color: var(--ui-color-raw-text-06c, #0b66c3);
 	vertical-align: top;
 	line-height: 32px;
 	font-size: 13px;
@@ -2812,7 +2812,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 	left: 50%;
 	width: 8px;
 	height: 2px;
-	background: #96d5e8;
+	background: var(--ui-color-raw-bg-9de, #96d5e8);
 	position: absolute;
 	-webkit-transition: .1s;
 	-moz-transition: .1s;
@@ -2830,7 +2830,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 
 .crm-orderform-popup-autocomplete-delete:hover::after,
 .crm-orderform-popup-autocomplete-delete:hover::before {
-	background: #0b66c3;
+	background: var(--ui-color-raw-bg-06c, #0b66c3);
 }
 
 .crm-orderform-popup-settings-title-autocomplete {
@@ -2848,7 +2848,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 }
 
 .crm-orderform-edit-grey-container {
-	background: #edeef0;
+	background: var(--ui-color-raw-bg-eef, #edeef0);
 }
 
 .crm-orderform-edit-control-block {
@@ -2867,7 +2867,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 	padding: 15px 12px;
 	min-height: 81px;
 	width: 100%;
-	border: 1px solid #caced7;
+	border: 1px solid var(--ui-color-raw-border-ccd, #caced7);
 	font: 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	box-sizing: border-box;
 	outline: none;
@@ -2878,7 +2878,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 	padding: 15px 10px;
 	height: 38px;
 	width: 100%;
-	border: 1px solid #caced7;
+	border: 1px solid var(--ui-color-raw-border-ccd, #caced7);
 	font: 13px/38px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	box-sizing: border-box;
 	outline: none;
@@ -2886,12 +2886,12 @@ span.crm-orderform-edit-task-options-destination-wrap {
 
 .crm-orderform-edit-license-border {
 	margin: 15px 0;
-	border-bottom: 1px solid #e0e1e3;
+	border-bottom: 1px solid var(--ui-color-raw-border-eee, #e0e1e3);
 }
 
 .crm-orderform-edit-license-control-desc {
 	font: 12px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #9aa0a8;
+	color: var(--ui-color-raw-text-9aa, #9aa0a8);
 }
 
 .crm-orderform-edit-license-desc.crm-orderform-edit-task-edit-deal-license-element {
@@ -2903,29 +2903,29 @@ span.crm-orderform-edit-task-options-destination-wrap {
 }
 
 .crm-orderform-edit-control-textarea::-webkit-input-placeholder { /* Chrome/Opera/Safari */
-	color: #cdd2d7;
+	color: var(--ui-color-raw-text-cdd, #cdd2d7);
 }
 .crm-orderform-edit-control-textarea::-moz-placeholder { /* Firefox 19+ */
-	color: #cdd2d7;
+	color: var(--ui-color-raw-text-cdd, #cdd2d7);
 }
 .crm-orderform-edit-control-textarea:-ms-input-placeholder { /* IE 10+ */
-	color: #cdd2d7;
+	color: var(--ui-color-raw-text-cdd, #cdd2d7);
 }
 .crm-orderform-edit-control-textarea:-moz-placeholder { /* Firefox 18- */
-	color: #cdd2d7;
+	color: var(--ui-color-raw-text-cdd, #cdd2d7);
 }
 
 .crm-orderform-edit-control-input::-webkit-input-placeholder { /* Chrome/Opera/Safari */
-	color: #cdd2d7;
+	color: var(--ui-color-raw-text-cdd, #cdd2d7);
 }
 .crm-orderform-edit-control-input::-moz-placeholder { /* Firefox 19+ */
-	color: #cdd2d7;
+	color: var(--ui-color-raw-text-cdd, #cdd2d7);
 }
 .crm-orderform-edit-control-input:-ms-input-placeholder { /* IE 10+ */
-	color: #cdd2d7;
+	color: var(--ui-color-raw-text-cdd, #cdd2d7);
 }
 .crm-orderform-edit-control-input:-moz-placeholder { /* Firefox 18- */
-	color: #cdd2d7;
+	color: var(--ui-color-raw-text-cdd, #cdd2d7);
 }
 
 /*** ADS POPUP */
@@ -2953,7 +2953,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 }
 
 .crm-circle-loader-sm .crm-circle-loader-path {
-	stroke: #80868e;
+	stroke: var(--ui-color-raw-text-888, #80868e);
 	stroke-dasharray: 100, 200;
 }
 
@@ -2979,7 +2979,7 @@ span.crm-orderform-edit-task-options-destination-wrap {
 }
 
 .crm-circle-loader-path {
-	stroke: #ccc;
+	stroke: var(--ui-color-raw-text-ccc, #ccc);
 	stroke-dasharray: 60, 200;
 	stroke-dashoffset: 0;
 	animation: dash 1.5s ease-in-out infinite;
@@ -3008,5 +3008,5 @@ span.crm-orderform-edit-task-options-destination-wrap {
 	cursor: pointer;
 }
 .crm-orderform-linked-highlight {
-	 background: rgba(187,237,33, .2);
+	 background: var(--ui-color-raw-bg-be2-a3, rgba(187,237,33, .2));
  }

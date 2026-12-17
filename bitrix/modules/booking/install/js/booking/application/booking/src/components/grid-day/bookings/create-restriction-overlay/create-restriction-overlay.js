@@ -89,6 +89,7 @@ export const CreateRestrictionOverlay = {
 		<div
 			v-if="!isWeekMode && isRestricted && left >= 0"
 			class="booking-booking-create-restriction-overlay"
+			:data-resource-id="resourceId"
 			:style="{
 				'--left': left + 'px',
 				'--top': top + 'px',

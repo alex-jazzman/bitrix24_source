@@ -14,6 +14,7 @@ use Bitrix\Mail\Helper\LicenseManager;
 use Bitrix\Mail\Helper\MailAccess;
 use Bitrix\Mail\Helper\Mailbox\MailboxSettingsConfig;
 use Bitrix\Mail\Helper\OrphanedMailboxLifecycle;
+use Bitrix\Mail\Internal\Service\Mailbox\Avatar\ProviderAvatarLocator;
 use Bitrix\Main\Config\Option;
 use Bitrix\Main\UI\Extension;
 use Bitrix\Main\Localization\Loc;
@@ -165,6 +166,10 @@ $initialData = [
 		'isCrmAvailable' => !empty($arParams['CRM_AVAILABLE']),
 		'isCalendarAvailable' => !empty($arParams['IS_CALENDAR_AVAILABLE']),
 		'isAvatarAvailable' => Feature::isMailboxAvatarAvailable(),
+		// The import reads the portrait out of the profile of the connected account, and only a few
+		// providers are read that way: elsewhere the offer would lead to a refusal and to nothing else.
+		'isProviderAvatarAvailable' => Feature::isMailboxProviderAvatarAvailable()
+			&& ProviderAvatarLocator::isSupportedConnection($mailbox['PASSWORD'] ?? null),
 		'syncOldLimit' => LicenseManager::getSyncOldLimit(),
 		'sharedMailboxLimit' => $sharedMailboxLimit,
 		'sharedMailboxLimitReached' => !empty($arResult['FORBIDDEN_TO_SHARE_MAILBOX']),

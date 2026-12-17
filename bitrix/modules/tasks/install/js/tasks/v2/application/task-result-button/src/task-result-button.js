@@ -1,9 +1,7 @@
 import { BitrixVue, type VueCreateAppResult } from 'ui.vue3';
 import { locMixin } from 'ui.vue3.mixins.loc-mixin';
 
-import { apiClient } from 'tasks.v2.lib.api-client';
-import { Endpoint } from 'tasks.v2.const';
-
+import { resultAccess } from './result-access';
 import { TaskResultButtonContent, type BeforeSendResult } from './task-result-button-content';
 
 export type TaskResultButtonContext = {
@@ -27,7 +25,7 @@ export class TaskResultButton
 			return;
 		}
 
-		const canAddResult = await this.#canAddResult(context.taskId);
+		const canAddResult = await resultAccess.canAddResult(context.taskId);
 		if (!canAddResult || this.#unmounted)
 		{
 			return;
@@ -56,21 +54,5 @@ export class TaskResultButton
 		this.#application?.unmount();
 		this.#application = null;
 		this.#instance = null;
-	}
-
-	async #canAddResult(taskId: number): Promise<boolean>
-	{
-		try
-		{
-			const response = await apiClient.post(Endpoint.TaskAccessGet, { task: { id: taskId } });
-
-			return Boolean(response?.rights?.createResult);
-		}
-		catch (error)
-		{
-			console.error('TaskResultButton: access check failed', error);
-
-			return false;
-		}
 	}
 }

@@ -1,4 +1,4 @@
-import { Loc, Runtime } from 'main.core';
+import { Loc, Runtime, Type, onCustomEvent } from 'main.core';
 import { EventEmitter, type BaseEvent } from 'main.core.events';
 
 type Params = {
@@ -183,7 +183,7 @@ export class FinishMoveController
 				);
 			});
 		}
-		catch (error)
+		catch
 		{
 			// A failed prefetch is not an error of its own: every task falls back to its own request.
 			return new Map();
@@ -246,8 +246,15 @@ export class FinishMoveController
 		catch (error)
 		{
 			const normalizedError = normalizeError(error);
-			BX.UI.Notification.Center.notify({ content: normalizedError.message });
-			if (context.shouldAnnounceError?.() === true)
+			const hasGridErrorAnnouncement = (
+				Type.isFunction(context.shouldAnnounceError)
+				&& Type.isFunction(grid.announce)
+			);
+			BX.UI.Notification.Center.notify({
+				content: normalizedError.message,
+				announce: !hasGridErrorAnnouncement,
+			});
+			if (hasGridErrorAnnouncement && context.shouldAnnounceError() === true)
 			{
 				grid.announce(normalizedError.message, 'assertive');
 			}
@@ -391,7 +398,7 @@ export function createScrumKanbanGrid(finishMoveController: FinishMoveController
 			void finishMoveController.handleBeforeItemMoved(
 				this,
 				dragEvent,
-				() => BX.onCustomEvent(
+				() => onCustomEvent(
 					this,
 					'Kanban.Grid:onItemMoved',
 					[

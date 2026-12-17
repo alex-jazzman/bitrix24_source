@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Booking = this.BX.Booking || {};
-(function (exports, main_core, booking_component_popup, ui_vue3_vuex, booking_const, booking_component_notePopup, booking_lib_currencyFormat, ui_vue3_directives_hint, ui_iconSet_api_vue, ui_iconSet_main, ui_iconSet_crm, booking_lib_limit, main_popup, booking_component_clientPopup, booking_core) {
+(function (exports, main_core, booking_component_popup, ui_vue3_vuex, booking_const, booking_component_notePopup, booking_lib_currencyFormat, ui_vue3_directives_hint, ui_iconSet_api_vue, ui_iconSet_main, ui_iconSet_crm, ui_notification, booking_lib_limit, booking_lib_dealHelper, main_popup, booking_component_clientPopup, booking_core) {
 	'use strict';
 
 	// @vue/component
@@ -71,7 +71,7 @@ this.BX.Booking = this.BX.Booking || {};
 	const Title = {
 		name: 'BookingCardTitle',
 		inject: {
-			/** @type{ AbstractCardDataService } */
+			/** @type{ AbstractCardData } */
 			cardDataService: {}
 		},
 		computed: {
@@ -97,7 +97,7 @@ this.BX.Booking = this.BX.Booking || {};
 			NotePopup: booking_component_notePopup.NotePopup
 		},
 		inject: {
-			/** @type{ AbstractCardDataService } */
+			/** @type{ AbstractCardData } */
 			cardDataService: {},
 			autoHideContext: {
 				default: null
@@ -234,7 +234,7 @@ this.BX.Booking = this.BX.Booking || {};
 	const Profit = {
 		name: 'BookingCardProfit',
 		inject: {
-			/** @type{ AbstractCardDataService } */
+			/** @type{ AbstractCardData } */
 			cardDataService: {}
 		},
 		computed: {
@@ -310,13 +310,21 @@ this.BX.Booking = this.BX.Booking || {};
 			Icon: ui_iconSet_api_vue.BIcon
 		},
 		inject: {
-			/** @type{ AbstractCardDataService } */
+			/** @type{ AbstractCardData } */
 			cardDataService: {}
 		},
 		setup() {
 			return {
 				IconSet: ui_iconSet_api_vue.Set
 			};
+		},
+		data() {
+			return {
+				creationOffer: null
+			};
+		},
+		created() {
+			void this.loadCreationOffer();
 		},
 		computed: {
 			isFeatureEnabled() {
@@ -330,9 +338,27 @@ this.BX.Booking = this.BX.Booking || {};
 			},
 			hasDeal() {
 				return this.dealHelper.hasDeal?.() ?? false;
+			},
+			categoryMenuId() {
+				return `booking-booking-card-deal-category-menu-${this.cardDataService.itemId}`;
+			},
+			// The badge creates a deal the same way the "+" of the card block does, so it disappears on
+			// the same terms: a manager who may add deals to no category has nothing to create (AC-022).
+			canCreateDeal() {
+				return this.creationOffer?.canCreate ?? true;
+			},
+			isVisible() {
+				return this.hasDeal || this.canCreateDeal;
 			}
 		},
 		methods: {
+			async loadCreationOffer() {
+				if (!this.dealHelper.supportsCategorySelection?.()) {
+					return;
+				}
+				const offer = await this.dealHelper.getCreationOffer();
+				this.creationOffer = offer;
+			},
 			onClick() {
 				if (!this.isFeatureEnabled) {
 					void booking_lib_limit.limit.show();
@@ -340,13 +366,40 @@ this.BX.Booking = this.BX.Booking || {};
 				}
 				if (this.hasDeal) {
 					this.dealHelper.openDeal?.();
-				} else {
-					this.dealHelper.createDeal?.();
+					return;
 				}
+				void this.createDeal();
+			},
+			async createDeal() {
+				// One path for every control that creates a deal by hand: the helper resolves the
+				// category, offers the menu where there is a choice and names the outcome (AC-035).
+				await this.dealHelper.createDealByHand({
+					bindElement: this.$el,
+					menuId: this.categoryMenuId,
+					onOutcome: outcome => this.handleCreationOutcome(outcome)
+				});
+			},
+			handleCreationOutcome(outcome) {
+				if (outcome === booking_lib_dealHelper.DealCreationOutcome.CategoryGone) {
+					void this.loadCreationOffer();
+					this.notify(this.loc('BOOKING_CARD_DEAL_CATEGORY_DELETED'));
+					return;
+				}
+				if (outcome === booking_lib_dealHelper.DealCreationOutcome.Failed) {
+					this.notify(this.loc('BOOKING_CARD_DEAL_CREATE_FAILED'));
+				}
+			},
+			// The card has no room for a message of its own, so a refusal is told the way the rest of
+			// the module tells one.
+			notify(content) {
+				BX.UI.Notification.Center.notify({
+					content
+				});
 			}
 		},
 		template: `
 		<Icon
+			v-if="isVisible"
 			:name="IconSet.CRM_LETTERS"
 			class="booking-booking-card__crm-button"
 			:class="{'--no-deal': !hasDeal}"
@@ -363,7 +416,7 @@ this.BX.Booking = this.BX.Booking || {};
 			Icon: ui_iconSet_api_vue.BIcon
 		},
 		inject: {
-			/** @type{ AbstractCardDataService } */
+			/** @type{ AbstractCardData } */
 			cardDataService: {}
 		},
 		setup() {
@@ -524,7 +577,7 @@ this.BX.Booking = this.BX.Booking || {};
 			};
 		},
 		props: {
-			/** @type { AbstractCardDataService } */
+			/** @type { AbstractCardData } */
 			cardDataService: {
 				type: Object,
 				required: true
@@ -625,7 +678,7 @@ this.BX.Booking = this.BX.Booking || {};
 		};
 	}
 
-	class AbstractCardDataService {
+	class AbstractCardData {
 		#itemId;
 		#dealHelper;
 		constructor(itemId) {
@@ -682,10 +735,10 @@ this.BX.Booking = this.BX.Booking || {};
 		}
 	}
 
-	exports.AbstractCardDataService = AbstractCardDataService;
+	exports.AbstractCardData = AbstractCardData;
 	exports.AddClient = AddClient;
 	exports.BookingCard = BookingCard;
 	exports.buildBookingCardDataAttributes = buildBookingCardDataAttributes;
 
-})(this.BX.Booking.Component = this.BX.Booking.Component || {}, BX, BX.Booking.Component, BX.Vue3.Vuex, BX.Booking.Const, BX.Booking.Component, BX.Booking.Lib, BX.Vue3.Directives, BX.UI.IconSet, window, window, BX.Booking.Lib, BX.Main, BX.Booking.Component, BX.Booking);
+})(this.BX.Booking.Component = this.BX.Booking.Component || {}, BX, BX.Booking.Component, BX.Vue3.Vuex, BX.Booking.Const, BX.Booking.Component, BX.Booking.Lib, BX.Vue3.Directives, BX.UI.IconSet, window, window, BX.UI.Notification, BX.Booking.Lib, BX.Booking.Lib, BX.Main, BX.Booking.Component, BX.Booking);
 //# sourceMappingURL=booking-card.bundle.js.map

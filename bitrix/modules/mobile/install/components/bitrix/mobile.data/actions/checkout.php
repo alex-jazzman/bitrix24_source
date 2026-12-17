@@ -536,6 +536,7 @@ else
 			// portal without that module would advertise the audio panel instead of hiding it.
 			'global_audio_player' => ModuleManager::isModuleInstalled('immobile')
 				&& Main\Config\Feature::isEnabled(AudioPlayerV2Flag::class),
+			Auth\CheckoutFeatureFlags::APP_FONT_SIZE_SYSTEM => Auth\CheckoutFeatureFlags::isAppFontSizeSystemEnabled(),
 		],
 	];
 

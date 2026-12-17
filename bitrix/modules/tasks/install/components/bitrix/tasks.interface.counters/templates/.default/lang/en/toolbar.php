@@ -11,3 +11,6 @@ $MESS["TASKS_COUNTER_NEW_COMMENTS"] = "Comments";
 $MESS["TASKS_COUNTER_OTHER"] = "Other:";
 $MESS["TASKS_COUNTER_OTHER_TASKS"] = "Other tasks: #TITLE#";
 $MESS["TASKS_COUNTER_READ_ALL"] = "Mark all as read";
+$MESS['TASKS_COUNTER_READ_ALL_CONFIRM_ARIA_TITLE'] = 'Mark all messages as read';
+$MESS['TASKS_COUNTER_READ_ALL_CONFIRM_MESSAGE'] = 'Unread task messages will be marked as read. Proceed?';
+$MESS['TASKS_COUNTER_READ_ALL_CONFIRM_TITLE'] = 'Mark all messages as read';

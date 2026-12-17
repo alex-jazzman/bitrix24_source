@@ -160,6 +160,11 @@ jn.define('im/messenger/controller/recent/service/floating-button/nested', (requ
 			emitter.off(EventType.recentManager.resumeController, this.recheckVoiceButton);
 		}
 
+		isCreationAvailable()
+		{
+			return this.checkShouldShowButton() === true;
+		}
+
 		redraw()
 		{
 			const size = this.recentLocator.get('render').getItemCollectionSize();
@@ -168,28 +173,40 @@ jn.define('im/messenger/controller/recent/service/floating-button/nested', (requ
 
 		async renderButton()
 		{
-			if (!this.checkShouldShowButton())
+			if (!this.isCreationAvailable())
 			{
+				await this.setFloatingButtonIfNeeded({});
+
 				return;
 			}
 
-			void this.setFloatingButtonIfNeeded(this.createButton());
+			await this.setFloatingButtonIfNeeded(this.createButton());
 		}
 
 		async renderAccentButton()
 		{
-			if (!this.checkShouldShowButton())
+			if (!this.isCreationAvailable())
 			{
+				await this.setFloatingButtonIfNeeded({});
+
 				return;
 			}
 
-			void this.setFloatingButtonIfNeeded(this.createAccentButton());
+			await this.setFloatingButtonIfNeeded(this.createAccentButton());
 		}
 
 		/**
 		 * @private
 		 */
 		itemCollectionSizeChangedHandler = async (itemCollectionSize) => {
+			if (!this.isCreationAvailable())
+			{
+				this.itemCollectionSize = null;
+				await this.setFloatingButtonIfNeeded({});
+
+				return;
+			}
+
 			if (itemCollectionSize === this.itemCollectionSize)
 			{
 				return;
@@ -240,6 +257,10 @@ jn.define('im/messenger/controller/recent/service/floating-button/nested', (requ
 		async setFloatingButtonIfNeeded(button)
 		{
 			await this.uiReadyPromise;
+			if (!this.isCreationAvailable())
+			{
+				button = {};
+			}
 
 			const noChanges = isEqual(button, this.renderedButton);
 			if (noChanges)

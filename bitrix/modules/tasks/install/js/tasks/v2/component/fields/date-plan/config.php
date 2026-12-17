@@ -24,6 +24,7 @@ return [
 		'tasks.v2.lib.show-limit',
 		'tasks.v2.lib.timezone',
 		'tasks.v2.provider.service.task-service',
+		'ui.a11y',
 		'ui.date-picker',
 		'ui.icon-set.api.core',
 		'ui.icon-set.api.vue',

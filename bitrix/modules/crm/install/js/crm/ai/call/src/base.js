@@ -178,7 +178,14 @@ export class Base
 			id: callRecord.id,
 			src: callRecord.src,
 			title: callRecord.title,
+			recordName: callRecord.title,
 			context: window.top,
+			showSeekBar: true,
+			showPlaybackRate: true,
+			showRecordName: true,
+			showAdditionalAction: false,
+			showCurrentTimeBeforeStart: true,
+			showCloseButton: false,
 		};
 	}
 

@@ -60,7 +60,8 @@ export class Store
 						return;
 					}
 
-					state.group.tableCodes.unshift(tableCode);
+					// A new table goes to the end of the group, where the server puts it on save.
+					state.group.tableCodes.push(tableCode);
 				},
 				removeTable(state: TableGroupAppState, tableCode: string)
 				{

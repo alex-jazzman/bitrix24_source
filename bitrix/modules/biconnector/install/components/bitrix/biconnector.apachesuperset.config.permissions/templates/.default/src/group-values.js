@@ -14,6 +14,8 @@ export class GroupValuesMirror
 	userGroupIds: Set<string> = new Set();
 	// The same for the current screen: the roles of the server and the copies of them made since the reset.
 	currentUserGroupIds: Set<string> = new Set();
+	// Values of the rows of the groups drawn since the reset, for every role: what the widget shows in a new row.
+	defaults: Map<string, string[]> = new Map();
 
 	/**
 	 * Takes the roles as the template passes them (a list with lists of values) or as the widget hands them back
@@ -60,15 +62,19 @@ export class GroupValuesMirror
 	{
 		this.current = cloneLayer(this.saved);
 		this.currentUserGroupIds = new Set(this.userGroupIds);
+		this.defaults = new Map();
 	}
 
 	/**
 	 * The values of the row of a group for a role; a role known to the screen without a value of the row has none
 	 * of the rights. The other rows of a role the screen made itself, a copy for one, are not known: null.
+	 * A row of a group drawn on the screen has its default values for any role until the role changes them.
 	 */
 	get(userGroupId: string, groupRightId: string): ?string[]
 	{
-		const values: ?string[] = this.current.get(layerKey(userGroupId, groupRightId));
+		const values: ?string[] = this.current.get(layerKey(userGroupId, groupRightId))
+			?? this.defaults.get(String(groupRightId))
+		;
 		if (values)
 		{
 			return [...values];
@@ -80,6 +86,30 @@ export class GroupValuesMirror
 	set(userGroupId: string, groupRightId: string, values: Iterable<string>): void
 	{
 		this.current.set(layerKey(userGroupId, groupRightId), [...values].map(String));
+	}
+
+	/**
+	 * A group drawn on the screen starts from its default values: the values a removed group under the same
+	 * placeholder had are dropped.
+	 */
+	setDefault(groupRightId: string, values: Iterable<string>): void
+	{
+		this.deleteGroup(groupRightId);
+		this.defaults.set(String(groupRightId), [...values].map(String));
+	}
+
+	// A group taken off the screen before the save: its values are dropped with its default ones.
+	deleteGroup(groupRightId: string): void
+	{
+		for (const key of [...this.current.keys()])
+		{
+			if (JSON.parse(key)[1] === String(groupRightId))
+			{
+				this.current.delete(key);
+			}
+		}
+
+		this.defaults.delete(String(groupRightId));
 	}
 
 	/**

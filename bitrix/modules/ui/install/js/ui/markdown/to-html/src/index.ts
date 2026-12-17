@@ -2,7 +2,9 @@ export { MarkdownToHtmlRenderer } from './feature/render/renderer';
 export type {
 	MarkdownToHtmlOptions,
 	MarkdownToHtmlRenderOptions,
+	MarkdownToHtmlDocumentOptions,
 	MarkdownToHtmlLimits,
+	MarkdownToHtmlBudget,
 	MarkdownToHtmlResult,
 	MarkdownToHtmlDiagnostic,
 	MarkdownToHtmlSource,

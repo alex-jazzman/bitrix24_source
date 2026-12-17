@@ -166,8 +166,10 @@ this.BX.Crm.Integration.Imopenlines = this.BX.Crm.Integration.Imopenlines || {};
 			></video>
 		`;
 			previewVideo.addEventListener('canplay', () => {
-				previewVideo.muted = true;
-				previewVideo.play();
+				if (previewVideo instanceof HTMLVideoElement) {
+					previewVideo.muted = true;
+					previewVideo.play();
+				}
 			});
 			return previewVideo;
 		}
@@ -175,5 +177,5 @@ this.BX.Crm.Integration.Imopenlines = this.BX.Crm.Integration.Imopenlines || {};
 
 	exports.OnboardingPopup = OnboardingPopup;
 
-})(this.BX.Crm.Integration.Imopenlines.AiAgent = this.BX.Crm.Integration.Imopenlines.AiAgent || {}, BX, BX.Main, BX.UI, BX, BX.UI.IconSet, BX.Bizproc, BX.Crm.Integration.UI);
+})(this.BX.Crm.Integration.Imopenlines.AiAgent = this.BX.Crm.Integration.Imopenlines.AiAgent || {}, BX, BX.Main, BX.UI, window, BX.UI.IconSet, BX.Bizproc, BX.Crm.Integration.UI);
 //# sourceMappingURL=onboarding-popup.bundle.js.map

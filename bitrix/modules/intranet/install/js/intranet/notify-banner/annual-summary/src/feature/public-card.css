@@ -1,0 +1,65 @@
+.annual-summary-public-page {
+	background-color: #F6F0F8;
+	background-image: var(--intranet-annual-summary-public-background, none);
+	background-position: center;
+	background-repeat: no-repeat;
+	background-size: cover;
+}
+
+.annual-summary-public-page .main-wrapper-content-cell {
+	padding: 24px 0;
+}
+
+.annual-summary-public-page .content-wrap,
+.annual-summary-public-page .content {
+	width: 100%;
+	max-width: none;
+	margin: 0;
+	padding: 0;
+	background: none;
+	box-shadow: none;
+}
+
+.annual-summary-public-page .main-title,
+.annual-summary-public-page .main-wrapper-footer,
+.annual-summary-public-page .bottom-cloud,
+.annual-summary-public-page .left-cloud,
+.annual-summary-public-page .right-cloud {
+	display: none;
+}
+
+.annual-summary-public-page #annual-summary-public {
+	display: flex;
+	justify-content: center;
+}
+
+@media (max-width: 389px) {
+	.annual-summary-public-page #annual-summary-public {
+		width: 390px;
+		transform: scale(.9);
+		transform-origin: top left;
+	}
+
+	.annual-summary-public-page .main-wrapper-content-cell {
+		padding-top: 0;
+		overflow: hidden;
+	}
+}
+
+@media (max-width: 349px) {
+	.annual-summary-public-page #annual-summary-public {
+		transform: scale(.8);
+	}
+}
+
+.intranet-annual-summary-v1.intranet-annual-summary-v1__frame.intranet-annual-summary-public-card {
+	height: 793px;
+}
+
+.intranet-annual-summary-v1.intranet-annual-summary-public-card .intranet-annual-summary-v1__card {
+	top: 55px;
+}
+
+.intranet-annual-summary-v1.intranet-annual-summary-public-card .intranet-annual-summary-v1__footer {
+	top: 688px;
+}

@@ -21,6 +21,7 @@ return [
 		'market.scope-list',
 		'market.slider',
 		'market.uninstall-store',
+		'market.version-history',
 		'ui.design-tokens',
 		'ui.ears',
 		'ui.icon-set.api.vue',

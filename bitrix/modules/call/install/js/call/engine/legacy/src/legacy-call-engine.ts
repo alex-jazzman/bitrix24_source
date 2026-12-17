@@ -70,6 +70,11 @@ export class LegacyCallEngine implements CallEngine
 		return this.#controller.hasVisibleCall();
 	}
 
+	hasFoldedCall(): boolean
+	{
+		return this.#controller.hasFoldedCall();
+	}
+
 	fold(): void
 	{
 		this.#controller.fold();

@@ -23,6 +23,9 @@ use Bitrix\Crm\Component\EntityList\Settings\ImportItem;
 use Bitrix\Crm\Component\EntityList\Settings\PermissionItem;
 use Bitrix\Crm\Integration\Sender\Rc;
 use Bitrix\Crm\Service\Container;
+use Bitrix\Crm\V2\Internal\Service\AiSummary\ClientSummaryVisibility;
+use Bitrix\Main\DI\ServiceLocator;
+use Bitrix\Main\UI\Extension;
 use Bitrix\Main\Loader;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Crm\Integration\Analytics\Builder\Import;
@@ -255,6 +258,29 @@ if($arParams['TYPE'] === 'details')
 		);
 	}
 
+	if (
+		$bRead
+		&& $arParams['ELEMENT_ID'] > 0
+		&& ServiceLocator::getInstance()
+			->get(ClientSummaryVisibility::class)
+			->isLaunchable($currentUserID, CCrmOwnerType::Lead)
+	)
+	{
+		Extension::load('crm.ai.summary-launch');
+
+		$arResult['BUTTONS'][] = [
+			'TYPE' => 'crm-ai-summary-button',
+			'TEXT' => GetMessage('CRM_AI_SUMMARY_BUTTON_TEXT'),
+			'TITLE' => GetMessage('CRM_AI_SUMMARY_BUTTON_TITLE'),
+			'ONCLICK' => sprintf(
+				'BX.Crm.AI.SummaryLaunch.launch({ entityTypeId: %d, entityId: %d, '
+				. 'subSection: BX.Crm.AI.SubSection.LeadHeader })',
+				CCrmOwnerType::Lead,
+				$arParams['ELEMENT_ID'],
+			),
+		];
+	}
+
 	if($arResult['CAN_CONVERT'])
 	{
 		$arResult['BUTTONS'][] = array(
@@ -362,7 +388,10 @@ if($arParams['TYPE'] === 'details')
 		}
 	}
 
-	if(\Bitrix\Crm\Integration\DocumentGeneratorManager::getInstance()->isDocumentButtonAvailable())
+	if(\Bitrix\Crm\Integration\DocumentGeneratorManager::getInstance()->isDocumentButtonAvailableFor(
+		\Bitrix\Crm\Integration\DocumentGenerator\DataProvider\Lead::class,
+		$arParams['ELEMENT_ID'],
+	))
 	{
 		$arResult['BUTTONS'][] = [
 			'TEXT' => GetMessage('DOCUMENT_BUTTON_TEXT'),

@@ -89,7 +89,7 @@ if ($hasProjection)
 $containerId = 'intranet-marketplace-banner-container';
 $rootId = 'intranet-marketplace-banner-' . substr(hash('sha256', $hasProjection ? $projection['id'] : ''), 0, 12);
 $titleId = $containerId . '-title';
-$illustrationUrl = $this->GetFolder() . '/images/illustration.png';
+$illustrationUrl = $this->GetFolder() . '/images/illustration.webp';
 
 $this->SetViewTarget('sidebar', 600);
 ?>

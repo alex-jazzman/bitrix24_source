@@ -7,7 +7,6 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 use Bitrix\Main\Loader;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Call\Integration\AI\CallAISettings;
-use Bitrix\Call\Settings;
 
 Loc::loadMessages(__FILE__);
 
@@ -25,7 +24,6 @@ return [
 		'im.v2.const',
 		'im.v2.lib.feature',
 		'im.v2.lib.menu',
-		'im.v2.lib.permission',
 		'im.v2.lib.promo',
 		'im.v2.lib.rest',
 		'main.core',
@@ -53,10 +51,6 @@ return [
 
 		return [
 			'lang_additional' => $copilotPhrases,
-			'settings' => [
-				'syncCallEnabled' => Settings::isSyncCallEnabled(),
-				'syncPrimaryCallEnabled' => Settings::isSyncPrimaryCallEnabled(),
-			],
 		];
 	},
 	'skip_core' => false,

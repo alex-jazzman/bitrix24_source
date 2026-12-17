@@ -71,7 +71,7 @@ $feedbackSource = $isProjectContext ? FeedbackSource::PROJECTS : FeedbackSource:
 $feedbackParams = Json::encode(Container::getInstance()->getFeedbackService()->getParams($feedbackSource));
 $isTasksGrid =
 	$isBitrix24Template
-	&& !$isProjectContext
+	&& (!$isProjectContext || (int)($arParams['GROUP_ID'] ?? 0) > 0)
 	&& ($arParams['SCOPE'] ?? '') === ScopeDictionary::SCOPE_TASKS_GRID
 ;
 $toolbarClassName = 'ui-actions-bar task-interface-toolbar'
@@ -433,6 +433,179 @@ if ($arResult['SPOTLIGHT_SIMPLE_COUNTERS'])
 				bindingMenuArc.setAttribute('aria-label', bindingMenuName);
 			}
 		}
+
+
+		<?php if ($isTasksGrid): ?>
+		if (bindingMenuArc && bindingMenuMainButton)
+		{
+			const owner = bindingMenuArc.closest('.task-interface-toolbar--tasks-grid');
+			if (owner && owner.contains(bindingMenuMainButton))
+			{
+				owner.tasksBindingViewport?.dispose();
+				let popup = null;
+				let opener = null;
+				let returnFocusOnClose = false;
+				const styles = new Map();
+				const emitter = BX.Event.EventEmitter;
+				const viewport = window.visualViewport;
+				const gridId = () => BX.Tasks?.GridActions?.gridId;
+				const ownsGrid = () => {
+					const grid = BX.Main?.gridManager?.getInstanceById(gridId());
+					return owner.isConnected && grid?.getContainer()?.closest('.tasks-task-list-grid');
+				};
+				const style = (node, values) => {
+					if (!styles.has(node))
+					{
+						styles.set(node, node.getAttribute('style'));
+					}
+					Object.assign(node.style, values);
+				};
+				const bounds = () => ({
+					left: window.scrollX + (viewport?.offsetLeft ?? 0) + 4,
+					width: Math.max(0, (viewport?.width || document.documentElement.clientWidth || innerWidth) - 8),
+				});
+				const clamp = (event) => {
+					const visible = bounds();
+					const width = popup.getPopupContainer().getBoundingClientRect().width;
+					event.left = Math.max(visible.left, Math.min(event.left, visible.left + visible.width - width));
+				};
+				const adjust = () => {
+					if (!ownsGrid())
+					{
+						dispose();
+						return;
+					}
+					if (popup?.isShown())
+					{
+						style(popup.getPopupContainer(), { maxWidth: `${bounds().width}px`, boxSizing: 'border-box' });
+						popup.adjustPosition({ forceBindPosition: true });
+					}
+				};
+				const listenViewport = (listen) => {
+					for (const target of [window, viewport].filter(Boolean))
+					{
+						for (const name of ['resize', 'scroll'])
+						{
+							target[listen ? 'addEventListener' : 'removeEventListener'](name, adjust);
+						}
+					}
+				};
+				const detach = () => {
+					listenViewport(false);
+					document.removeEventListener('keyup', keyup, true);
+					watchReturnFocus(false);
+					returnFocusOnClose = false;
+					if (popup)
+					{
+						popup.unsubscribe('onBeforeAdjustPosition', clamp);
+						popup.unsubscribe('onClose', close);
+						popup.unsubscribe('onAfterClose', afterClose);
+						popup.unsubscribe('onDestroy', detach);
+					}
+					for (const [node, original] of styles)
+					{
+						if (original === null) { node.removeAttribute('style'); }
+						else { node.setAttribute('style', original); }
+					}
+					styles.clear();
+					popup = null;
+				};
+				const canRestoreFocus = () => {
+					const active = document.activeElement;
+					return active === document.body || active === opener
+						|| popup?.getPopupContainer().contains(active);
+				};
+				const cancelReturnFocus = (event) => {
+					if (event.isTrusted && (event.type !== 'focusin' || !canRestoreFocus()))
+					{
+						returnFocusOnClose = false;
+					}
+				};
+				const watchReturnFocus = (listen) => {
+					for (const name of ['pointerdown', 'keydown', 'click', 'focusin'])
+					{
+						document[listen ? 'addEventListener' : 'removeEventListener'](name, cancelReturnFocus, true);
+					}
+				};
+				const keyup = (event) => {
+					returnFocusOnClose = event.key === 'Escape';
+				};
+				const close = () => {
+					listenViewport(false);
+					document.removeEventListener('keyup', keyup, true);
+				};
+				const afterClose = () => {
+					watchReturnFocus(false);
+					if (returnFocusOnClose && opener?.isConnected && canRestoreFocus())
+					{
+						opener.focus({ preventScroll: true });
+					}
+					returnFocusOnClose = false;
+				};
+				const initializePopup = (event) => {
+					const [id, bindElement, options] = event.getCompatData();
+					if (id === 'menu-popup-intranet_binding_menu_tasks_switcher'
+						&& opener && owner.contains(bindElement) && ownsGrid())
+					{
+						options.focusTrap = {
+							initialFocus: '[role="menuitem"]',
+							looped: false,
+						};
+					}
+				};
+				const show = (event) => {
+					const candidate = event.getTarget();
+					if (!opener || !ownsGrid() || candidate.getId() !== 'menu-popup-intranet_binding_menu_tasks_switcher')
+					{
+						return;
+					}
+					if (popup !== candidate)
+					{
+						detach();
+						popup = candidate;
+						popup.subscribe('onBeforeAdjustPosition', clamp);
+						popup.subscribe('onClose', close);
+						popup.subscribe('onAfterClose', afterClose);
+						popup.subscribe('onDestroy', detach);
+					}
+					popup.setBindElement(opener);
+					returnFocusOnClose = false;
+					document.addEventListener('keyup', keyup, true);
+					watchReturnFocus(true);
+					for (const node of popup.getPopupContainer().querySelectorAll('.menu-popup-item-text'))
+					{
+						style(node, { whiteSpace: 'normal', overflowWrap: 'anywhere', minWidth: '0', height: 'auto' });
+						style(node.closest('.menu-popup-item'), { height: 'auto', minHeight: '36px' });
+					}
+					listenViewport(true);
+					adjust();
+				};
+				const click = (event) => {
+					const target = event.target.closest('button');
+					if (target === bindingMenuArc || target === bindingMenuMainButton)
+					{
+						opener = target;
+					}
+				};
+				const observer = new MutationObserver(() => {
+					if (!owner.isConnected) { dispose(); }
+				});
+				const dispose = () => {
+					detach();
+					owner.removeEventListener('click', click, true);
+					emitter.unsubscribe('BX.Main.Popup:onShow', show);
+					emitter.unsubscribe('BX.Main.Popup:onInit', initializePopup);
+					observer.disconnect();
+					delete owner.tasksBindingViewport;
+				};
+				owner.tasksBindingViewport = { dispose };
+				owner.addEventListener('click', click, true);
+				emitter.subscribe('BX.Main.Popup:onShow', show);
+				emitter.subscribe('BX.Main.Popup:onInit', initializePopup);
+				observer.observe(document.body, { childList: true, subtree: true });
+			}
+		}
+		<?php endif; ?>
 
 		if (document.location.hash === '#robots')
 		{

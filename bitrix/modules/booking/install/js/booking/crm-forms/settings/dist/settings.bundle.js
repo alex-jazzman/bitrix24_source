@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Booking = this.BX.Booking || {};
-(function (exports, main_core, main_loader, main_core_events, booking_const, booking_provider_service_crmFormService, booking_application_skuResourcesEditor, ui_entitySelector) {
+(function (exports, main_core, main_loader, main_core_events, booking_const, booking_feature_crmForm, booking_application_skuResourcesEditor, ui_entitySelector) {
 	'use strict';
 
 	class ResourceStore {
@@ -14,7 +14,7 @@ this.BX.Booking = this.BX.Booking || {};
 			if (needToLoadIds.length === 0) {
 				return;
 			}
-			const loaded = await booking_provider_service_crmFormService.crmFormService.getResources(needToLoadIds);
+			const loaded = await booking_feature_crmForm.crmFormFeature.getResources(needToLoadIds);
 			for (const resource of loaded) {
 				this.#resourcesById.set(resource.id, resource);
 			}
@@ -285,10 +285,10 @@ this.BX.Booking = this.BX.Booking || {};
 		}
 		async loadResources(resources) {
 			await this.#loadResourcesTypes();
-			return booking_provider_service_crmFormService.crmFormService.getResourceSkuRelations(resources);
+			return booking_feature_crmForm.crmFormFeature.getResourceSkuRelations(resources);
 		}
 		async #loadResourcesTypes() {
-			await booking_provider_service_crmFormService.crmFormService.getResourceTypeList();
+			await booking_feature_crmForm.crmFormFeature.getResourceTypeList();
 		}
 		async saveResources(data = []) {
 			if (main_core.Type.isNil(data) || !main_core.Type.isArray(data.resources)) {
@@ -405,6 +405,12 @@ this.BX.Booking = this.BX.Booking || {};
 		}
 		render() {
 			return this.options.content;
+		}
+	}
+
+	function removeElement(el) {
+		if (main_core.Type.isDomNode(el)) {
+			main_core.Dom.remove(el);
 		}
 	}
 
@@ -855,11 +861,6 @@ this.BX.Booking = this.BX.Booking || {};
 			removeElement(subHeadEl);
 		}
 	}
-	function removeElement(el) {
-		if (main_core.Type.isDomNode(el)) {
-			main_core.Dom.remove(el);
-		}
-	}
 
 	class ResourcesField {
 		#getResourceIds;
@@ -1013,7 +1014,7 @@ this.BX.Booking = this.BX.Booking || {};
 		}
 		async #loadSkus() {
 			this.#setLoadingResources(true);
-			this.#catalogSkuEntityOptions = await booking_provider_service_crmFormService.crmFormService.getCatalogSkuEntityOptions();
+			this.#catalogSkuEntityOptions = await booking_feature_crmForm.crmFormFeature.getCatalogSkuEntityOptions();
 			this.#setLoadingResources(false);
 		}
 		#setLoadingResources(loading) {
@@ -1202,5 +1203,5 @@ this.BX.Booking = this.BX.Booking || {};
 
 	exports.Settings = Settings;
 
-})(this.BX.Booking.CrmForms = this.BX.Booking.CrmForms || {}, BX, BX, BX.Event, BX.Booking.Const, BX.Booking.Provider.Service, BX.Booking.Application, BX.UI.EntitySelector);
+})(this.BX.Booking.CrmForms = this.BX.Booking.CrmForms || {}, BX, BX, BX.Event, BX.Booking.Const, BX.Booking.Feature, BX.Booking.Application, BX.UI.EntitySelector);
 //# sourceMappingURL=settings.bundle.js.map

@@ -1,0 +1,37 @@
+<?php
+
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_ADD_ROW'] = 'Добавить ещё';
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_CONTACT_CARD_DESCRIPTION'] = 'По приглашению сотрудник сможет присоединиться к вашему Битрикс24';
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_CONTACT_CARD_TITLE'] = 'Отправка приглашений';
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_CONTACT_PLACEHOLDER'] = 'E-mail или телефон';
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_COPY'] = 'Копировать ссылку';
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_COPY_DONE'] = 'Ссылка скопирована';
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_COPY_ERROR'] = 'Не удалось скопировать ссылку. Попробуйте ещё раз';
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_DEPARTMENT_HINT'] = 'При необходимости выберите отделы, в которые хотите пригласить сотрудников';
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_DEPARTMENT_SELECT'] = 'Выбрать отдел';
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_DEPARTMENT_TITLE'] = 'Выбор отдела';
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_ERROR_COMMON'] = 'Не удалось выполнить действие. Попробуйте позже';
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_ERROR_LINK'] = 'Ссылка сейчас недоступна. Используйте другие способы приглашения';
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_LAST_NAME'] = 'Фамилия';
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_LINK_CARD_DESCRIPTION'] = 'Передайте ссылку сотрудникам, которых хотите пригласить';
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_LINK_CARD_TITLE'] = 'Приглашение по ссылке';
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_LINK_LABEL'] = 'Ссылка для приглашения';
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_LINK_LOADING'] = 'Получаем ссылку';
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_MASS_INVITE'] = 'Пригласить массово';
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_NAME'] = 'Имя';
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_OTHER_METHODS'] = 'Пригласить другим способом';
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_PARTIAL'] = 'Проверьте строки с ошибками';
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_ROW_ERROR'] = 'Проверьте e-mail или номер телефона';
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_ROW_REJECTED'] = 'Не принято к отправке';
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_ROW_REMOVE'] = 'Удалить';
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_ROW_SENT'] = 'Принято к отправке';
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_ROW_SKIPPED'] = 'Уже обработано';
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_SEND'] = 'Отправить приглашение';
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_SEND_DONE'] = 'Приглашения приняты к отправке';
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_SEND_UNKNOWN'] = 'Не удалось узнать, отправлены ли приглашения. Проверьте список сотрудников перед повторной отправкой';
+$MESS['INTRANET_INVITATION_POPUP_CONTENT_TITLE'] = 'Пригласите сотрудников в Битрикс24';
+$MESS['INTRANET_INVITE_DIALOG_EMPTY_ERROR_EMAIL_AND_PHONE'] = 'Укажите e-mail или номер телефона';
+$MESS['INTRANET_INVITE_DIALOG_INPUT_EMAIL_EXIST_ERROR'] = 'E-mail уже используется';
+$MESS['INTRANET_INVITE_DIALOG_INPUT_PHONE_EXIST_ERROR'] = 'Номер телефона уже используется';
+$MESS['INTRANET_INVITE_DIALOG_VALIDATE_ERROR_EMAIL'] = 'Укажите корректный e-mail';
+$MESS['INTRANET_INVITE_DIALOG_VALIDATE_ERROR_PHONE'] = 'Укажите корректный номер телефона';

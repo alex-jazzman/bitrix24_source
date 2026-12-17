@@ -15,7 +15,9 @@ type CopilotModelState = {
 		[code: string]: ImModelCopilotAIModel
 	},
 	name: string,
-	agentName: string,
+	legacyAgentName: string,
+	displayAgentName: string,
+	agentModelName: string,
 	widgetDialogId: string,
 	sentChatDialogId: string,
 	activatedChatDialogId: string,
@@ -48,7 +50,9 @@ export class CopilotModel extends BuilderModel
 			aiProvider: '',
 			availableAIModels: {},
 			name: '',
-			agentName: '',
+			legacyAgentName: '',
+			displayAgentName: '',
+			agentModelName: '',
 			widgetDialogId: '',
 			sentChatDialogId: '',
 			activatedChatDialogId: '',
@@ -95,7 +99,12 @@ export class CopilotModel extends BuilderModel
 			},
 			/** @function copilot/getAgentName */
 			getAgentName: (state: CopilotModelState): string => {
-				return state.agentName;
+				return state.displayAgentName || state.legacyAgentName;
+			},
+			/** @function copilot/getAgentModelName */
+			getAgentModelName: (state: CopilotModelState): string => {
+				// A config cached before modelName existed still shows a name.
+				return state.agentModelName || state.legacyAgentName;
 			},
 			/** @function copilot/isChatOpenedInWidget */
 			isChatOpenedInWidget: (state: CopilotModelState) => (dialogId: string): boolean => {
@@ -158,6 +167,7 @@ export class CopilotModel extends BuilderModel
 
 				store.commit('setName', payload);
 			},
+			// The server and older clients still use the agentName key for the legacy full name.
 			/** @function copilot/setAgentName */
 			setAgentName: (store: Store, payload: string) => {
 				if (!Type.isStringFilled(payload))
@@ -165,7 +175,25 @@ export class CopilotModel extends BuilderModel
 					return;
 				}
 
-				store.commit('setAgentName', payload);
+				store.commit('setLegacyAgentName', payload);
+			},
+			/** @function copilot/setDisplayAgentName */
+			setDisplayAgentName: (store: Store, payload: string) => {
+				if (!Type.isStringFilled(payload))
+				{
+					return;
+				}
+
+				store.commit('setDisplayAgentName', payload);
+			},
+			/** @function copilot/setAgentModelName */
+			setAgentModelName: (store: Store, payload: string) => {
+				if (!Type.isStringFilled(payload))
+				{
+					return;
+				}
+
+				store.commit('setAgentModelName', payload);
 			},
 			/** @function copilot/setWidgetDialogId */
 			setWidgetDialogId: (store: Store, payload: string) => {
@@ -221,8 +249,14 @@ export class CopilotModel extends BuilderModel
 			setName: (state: CopilotModelState, payload: string) => {
 				state.name = payload;
 			},
-			setAgentName: (state: CopilotModelState, payload: string) => {
-				state.agentName = payload;
+			setLegacyAgentName: (state: CopilotModelState, payload: string) => {
+				state.legacyAgentName = payload;
+			},
+			setDisplayAgentName: (state: CopilotModelState, payload: string) => {
+				state.displayAgentName = payload;
+			},
+			setAgentModelName: (state: CopilotModelState, payload: string) => {
+				state.agentModelName = payload;
 			},
 			setWidgetDialogId: (state: CopilotModelState, payload: string) => {
 				state.widgetDialogId = payload;

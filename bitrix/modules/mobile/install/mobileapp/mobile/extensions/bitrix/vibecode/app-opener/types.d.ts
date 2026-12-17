@@ -20,6 +20,9 @@ declare const VibeCodeAppSource: Readonly<{
 	LINK_DIRECT: Readonly<CatalogSourceV1>,
 }>;
 
+declare class AppPage extends LayoutComponent<{ url: string }, {}>
+{}
+
 declare class VibeCodeAppOpener
 {
 	static recordOpen(catalogItemId: number | string): Promise<RecordOpenOutcomeV1>;
@@ -61,6 +64,7 @@ declare function openInApp(
 ): void;
 
 export {
+	AppPage,
 	CatalogLaunchV1,
 	CatalogSourceV1,
 	RecordOpenOutcomeV1,

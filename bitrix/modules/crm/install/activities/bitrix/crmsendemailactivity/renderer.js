@@ -92,6 +92,7 @@
 		afterFormRender(form) {
 			const fileRow = form.querySelector('#row_attachment');
 			const diskRow = form.querySelector('#row_attachment_disk');
+			const diskExpressionRow = form.querySelector('#row_attachment_disk_expression');
 			if (!fileRow || !diskRow || !form.querySelector('[name="attachment_type"]')) {
 				return;
 			}
@@ -99,6 +100,9 @@
 				const typeControl = form.querySelector('select[name="attachment_type"], input[name="attachment_type"]:checked');
 				const isDisk = typeControl?.value === DISK_TYPE;
 				toggleRow(diskRow, isDisk);
+				if (diskExpressionRow) {
+					toggleRow(diskExpressionRow, isDisk);
+				}
 				toggleRow(fileRow, !isDisk);
 			};
 			main_core.Event.bind(form, 'change', applyType);

@@ -29,7 +29,7 @@ export const BookingCard = {
 		};
 	},
 	props: {
-		/** @type { AbstractCardDataService } */
+		/** @type { AbstractCardData } */
 		cardDataService: {
 			type: Object,
 			required: true,

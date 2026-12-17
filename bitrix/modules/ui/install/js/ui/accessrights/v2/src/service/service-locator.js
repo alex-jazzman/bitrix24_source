@@ -1,4 +1,5 @@
 import { Cache } from 'main.core';
+import { Outline } from 'ui.icon-set.api.core';
 import type { AccessRightItem } from '../store/model/access-rights-model';
 import type { AdditionalMembersParams } from '../store/model/application-model';
 import { DependentVariables } from './value/type/dependent-variables';
@@ -24,6 +25,8 @@ export class ServiceLocator
 			return BX.UI.Hint.createInstance({
 				id: `ui-access-rights-v2-hint-${appGuid}`,
 				classNameIcon: 'ui-icon-set --o-question',
+				// The air sign of a hint: the outlined question mark, not the filled circle of ui.hint.
+				icon: Outline.QUESTION,
 				popupParameters: {
 					className: 'ui-access-rights-v2-popup-pointer-events ui-hint-popup',
 					autoHide: true,

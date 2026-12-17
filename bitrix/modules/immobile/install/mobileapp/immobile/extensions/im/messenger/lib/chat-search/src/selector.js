@@ -38,9 +38,10 @@ jn.define('im/messenger/lib/chat-search/src/selector', (require, exports, module
 		description: 'empty/description',
 	});
 
+	// Key order is the order of the sort menu: date is the default and the first item.
 	const MessageSearchSortValue = Object.freeze({
-		relevance: 'relevance',
 		date: 'date',
+		relevance: 'relevance',
 	});
 
 	const MessageSortPhraseCode = Object.freeze({
@@ -575,7 +576,7 @@ jn.define('im/messenger/lib/chat-search/src/selector', (require, exports, module
 		{
 			return this.messageState?.sort
 				?? this.provider.getMessageSearchState()?.sort
-				?? MessageSearchSortValue.relevance
+				?? MessageSearchSortValue.date
 			;
 		}
 

@@ -45,6 +45,9 @@ export class Resources extends BuilderModel
 			isMain: false,
 			isPrimary: false,
 			isDeleted: false,
+			isOverbookingAllowed: true,
+			isDealCreationEnabled: true,
+			dealCategoryId: null,
 			isConfirmationNotificationOn: true,
 			isFeedbackNotificationOn: true,
 			isInfoNotificationOn: false,
@@ -59,6 +62,8 @@ export class Resources extends BuilderModel
 			createdAt: 0,
 			updatedAt: 0,
 			deletedAt: 0,
+			unavailableFrom: null,
+			unavailableUntil: null,
 			senderCode: Communication.Bitrix24,
 			entities: [],
 			skus: [],
@@ -97,6 +102,14 @@ export class Resources extends BuilderModel
 						(sku: Skus) => ids.includes(sku.id),
 					),
 				);
+			},
+			/** @function resources/isOverbookingAllowed */
+			isOverbookingAllowed: (state: ResourcesState) => (id: ?number): boolean => {
+				return state.collection[id]?.isOverbookingAllowed ?? true;
+			},
+			/** @function resources/isOverbookingAllowedForResources */
+			isOverbookingAllowedForResources: (state: ResourcesState, getters) => (ids: number[]): boolean => {
+				return ids.every((id: number) => getters.isOverbookingAllowed(id));
 			},
 			/** @function resources/resourcesSkuRelations */
 			resourcesSkuRelations: (state): ResourceSkuRelationsModel => state.resourcesSkuRelations,

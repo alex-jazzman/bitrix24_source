@@ -140,7 +140,7 @@ export class ForceStart extends Base
 		}
 
 		return Tag.render`
-			<div class="crm-rs__w-body-title-btn">
+			<div class="crm-rs__w-body-title-btn --ui-context-content-light">
 				<span
 					onclick="${this.#onButtonClick.bind(this)}"
 				>${Loc.getMessage('CRM_REPEAT_SALE_WIDGET_START_POPUP_BTN_FORCE')}</span>

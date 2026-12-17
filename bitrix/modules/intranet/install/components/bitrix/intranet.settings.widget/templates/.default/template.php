@@ -104,6 +104,12 @@ $frame = $this->createFrame()->begin("");
 						button.spotlight = spotlight;
 						spotlight.show();
 						setTimeout(() => {
+							// The spotlight may be closed before the timer fires.
+							if (!spotlight.container)
+							{
+								return;
+							}
+
 							spotlight.getPopup().show();
 							spotlight.save();
 						}, 1500);

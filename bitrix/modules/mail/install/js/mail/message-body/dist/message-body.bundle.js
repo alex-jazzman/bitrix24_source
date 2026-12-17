@@ -3,10 +3,12 @@ this.BX = this.BX || {};
 (function (exports, main_core) {
 	'use strict';
 
+	const DEFAULT_BODY_PADDING = '10px 20px 33px 20px';
 	class MessageBody {
 		#container;
 		#messageId;
 		#prefix;
+		#bodyPadding;
 		#iframeResizeHandler = null;
 		#iframe = null;
 		#activeJob = null;
@@ -19,6 +21,9 @@ this.BX = this.BX || {};
 				return;
 			}
 			this.#prefix = options.prefix || 'mail-msg';
+			// the letter is laid out inside the iframe, so its own padding is the only way to align
+			// the text with the rest of the screen
+			this.#bodyPadding = options.bodyPadding || DEFAULT_BODY_PADDING;
 		}
 		getIframeId() {
 			return `${this.#prefix}-iframe-${this.#messageId}`;
@@ -461,7 +466,7 @@ this.BX = this.BX || {};
 			}
 			.${bodyClass} {
 				position: relative;
-				padding: 10px 20px 33px 20px;
+				padding: ${this.#bodyPadding};
 				color: #535c69;
 				overflow-x: auto;
 				word-wrap: break-word;

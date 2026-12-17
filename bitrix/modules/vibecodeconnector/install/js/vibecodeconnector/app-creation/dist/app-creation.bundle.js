@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, ui_analytics, ui_notification, vibecodeconnector_openApp) {
+(function (exports, main_core, ui_analytics, ui_notification, vibecodeconnector_openPlatform) {
 	'use strict';
 
 	const CREATE_HUB_VIEW = 'create';
@@ -16,7 +16,6 @@ this.BX = this.BX || {};
 			available: settings.get('available', false) === true,
 			createInIframe: settings.get('createInIframe', false) === true,
 			vibecodeUrl: settings.get('vibecodeUrl', ''),
-			fallbackUrl: settings.get('fallbackUrl', ''),
 			cabinetUrl: settings.get('cabinetUrl', '')
 		};
 	}
@@ -44,7 +43,7 @@ this.BX = this.BX || {};
 		if (!settings.createInIframe) {
 			sendAnalytics('fallback', options);
 			options.onOpen?.('fallback');
-			vibecodeconnector_openApp.openUrl(settings.fallbackUrl);
+			vibecodeconnector_openPlatform.openPlatform();
 			return;
 		}
 		sendAnalytics('create', options);
@@ -60,11 +59,11 @@ this.BX = this.BX || {};
 				onClose: () => options.onClose?.()
 			});
 			if (!opened) {
-				fallBack(settings.fallbackUrl);
+				fallBack();
 			}
 		} catch {
 			if (isCurrent()) {
-				fallBack(settings.fallbackUrl);
+				fallBack();
 			}
 		}
 	}
@@ -73,18 +72,13 @@ this.BX = this.BX || {};
 		if (!main_core.Type.isStringFilled(cabinetUrl)) {
 			return false;
 		}
-		const cabinetWindow = window.open(cabinetUrl, '_blank');
-		if (!cabinetWindow) {
-			return false;
-		}
-		cabinetWindow.opener = null;
-		return true;
+		return vibecodeconnector_openPlatform.openPlatform();
 	}
-	function fallBack(fallbackUrl) {
+	function fallBack() {
 		ui_notification.Center.notify({
 			content: main_core.Loc.getMessage('VIBECODECONNECTOR_APP_CREATION_UNAVAILABLE') ?? ''
 		});
-		vibecodeconnector_openApp.openUrl(fallbackUrl);
+		vibecodeconnector_openPlatform.openPlatform();
 	}
 	function bindAppCreation(node, options = {}) {
 		if (!main_core.Type.isElementNode(node) || !isAppCreationAvailable()) {
@@ -121,5 +115,5 @@ this.BX = this.BX || {};
 	exports.openAppCreation = openAppCreation;
 	exports.openVibecodeCabinet = openVibecodeCabinet;
 
-})(this.BX.Vibecodeconnector = this.BX.Vibecodeconnector || {}, BX, BX.UI.Analytics, BX.UI.Notification, BX.Vibecodeconnector.OpenApp);
+})(this.BX.Vibecodeconnector = this.BX.Vibecodeconnector || {}, BX, BX.UI.Analytics, BX.UI.Notification, BX.Vibecodeconnector);
 //# sourceMappingURL=app-creation.bundle.js.map

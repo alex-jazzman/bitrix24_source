@@ -6,6 +6,6 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 }
 
 return [
-	'css' => './emoji-font.css',
+	'css' => 'css/style.css',
 	'skip_core' => true,
 ];

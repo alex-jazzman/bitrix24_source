@@ -1020,7 +1020,11 @@ this.BX.UI = this.BX.UI || {};
 					main_core.Dom.style(this.progressBarBlock, 'display', '');
 					this.progressBar.setColor(ui_progressbar.ProgressBar.Color.PRIMARY);
 					this.progressBar.setMaxValue(totalItems);
-					this.progressBar.setTextBefore(textBefore || '');
+					if (main_core.Type.isStringFilled(textBefore)) {
+						this.progressBar.setTextBefore(textBefore);
+					} else {
+						this.progressBar.clearTextBefore();
+					}
 					this.progressBar.update(processedItems);
 				} else {
 					this.hideProgressBar();

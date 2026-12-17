@@ -34,6 +34,7 @@ export const ActionByRole = Object.freeze({
 	manageGuestLink: 'manageGuestLink',
 	createDocumentSign: 'createDocumentSign',
 	createCalendarSlots: 'createCalendarSlots',
+	createCheckIn: 'createCheckIn',
 	changeMessagesAutoDeleteDelay: 'changeMessagesAutoDeleteDelay',
 	attachToParent: 'attachToParent',
 	deleteHistoryForSelf: 'deleteHistoryForSelf',

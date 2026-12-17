@@ -1,4 +1,5 @@
-<?
+<?php
+
 define('STOP_STATISTICS', true);
 define('BX_SECURITY_SHOW_MESSAGE', true);
 define('NO_KEEP_STATISTIC', 'Y');
@@ -8,6 +9,27 @@ define('DisableEventsCheck', true);
 
 require_once($_SERVER['DOCUMENT_ROOT'].'/bitrix/modules/main/include/prolog_before.php');
 global $DB, $APPLICATION;
+
+$action = is_string($_REQUEST['ACTION'] ?? null) ? $_REQUEST['ACTION'] : '';
+if (str_starts_with($action, 'BULK_DELETE_'))
+{
+	$APPLICATION->RestartBuffer();
+	header('Content-Type: application/json; charset=' . LANG_CHARSET);
+	try
+	{
+		$response = CModule::IncludeModule('crm')
+			? (new \Bitrix\Crm\Service\EventHistory\BulkDelete\Endpoint())->handle($action, $_POST)
+			: ['errors' => [['code' => 'ACCESS_DENIED']]];
+	}
+	catch (\Throwable)
+	{
+		$response = ['errors' => [['code' => 'OPERATION_FAILED']]];
+	}
+	echo \Bitrix\Main\Web\Json::encode($response);
+	require_once($_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/epilog_after.php');
+	die();
+}
+
 if(!function_exists('__CrmEventViewEndResponse'))
 {
 	function __CrmEventViewEndResponse($result)
@@ -56,7 +78,23 @@ if ($action === 'GET_ROW_COUNT')
 
 	$gridData = $_SESSION['CRM_GRID_DATA'][$gridID];
 	$filter = isset($gridData['FILTER']) && is_array($gridData['FILTER']) ? $gridData['FILTER'] : array();
-	$result = CCrmEvent::GetListEx(array(), $filter, array(), false, array(), array());
+
+	// The counter of the list is the one after the cut of the events about the fields closed to the reader,
+	// cut by the pipeline of the record the way the page is.
+	$historyGuard = new \Bitrix\Crm\V2\Internal\Service\SystemField\LegacyHistoryGuard();
+	$historyReaderId = (int)$userPerms->GetUserID();
+	$historyEntityTypeNames = $filter['ENTITY_TYPE'] ?? $filter['@ENTITY_TYPE'] ?? [];
+	$isHistoryCut = $historyGuard->mayCloseAnything(
+		array_map(
+			static fn ($name): int => CCrmOwnerType::ResolveID((string)$name),
+			is_array($historyEntityTypeNames) ? $historyEntityTypeNames : [$historyEntityTypeNames]
+		),
+		$historyReaderId
+	);
+	$result = $isHistoryCut
+		? $historyGuard->countVisibleEvents($filter, $historyGuard->categoryIdOf($filter), $historyReaderId)
+		: CCrmEvent::GetListEx(array(), $filter, array(), false, array(), array())
+	;
 
 	$text = '';
 	if(is_numeric($result))
@@ -69,4 +107,3 @@ if ($action === 'GET_ROW_COUNT')
 	}
 	__CrmEventViewEndResponse(array('DATA' => array('TEXT' => $text)));
 }
-?>

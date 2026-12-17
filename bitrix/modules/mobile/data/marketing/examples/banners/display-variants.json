@@ -1,0 +1,152 @@
+{
+	"meta": {
+		"schemaVersion": 1,
+		"revision": "2026-10-09.1"
+	},
+	"banners": [
+		{
+			"code": "example.tasks.every",
+			"placements": [
+				"tasks.list"
+			],
+			"display": {
+				"onDismiss": "forever"
+			},
+			"content": {
+				"kind": "text",
+				"title": "Каждое открытие списка",
+				"description": "Без периода и лимита: показывается при каждом открытии, пока пользователь не откажется навсегда",
+				"button": "Создать задачу",
+				"action": "tasks.create"
+			},
+			"analytics": {
+				"tool": "tasks",
+				"category": "banner",
+				"section": "tasks"
+			}
+		},
+		{
+			"code": "example.tasks.from",
+			"placements": [
+				"tasks.list"
+			],
+			"priority": 50,
+			"schedule": {
+				"from": "2027-01-15T09:00"
+			},
+			"display": {
+				"onDismiss": "day"
+			},
+			"content": {
+				"kind": "text",
+				"title": "С 15 января, 09:00",
+				"description": "Начало без конца, по поясу портала; отказ скрывает баннер до следующего дня портала",
+				"button": "Пригласить",
+				"action": "intranet.invite"
+			},
+			"analytics": {
+				"tool": "tasks",
+				"category": "banner",
+				"section": "tasks"
+			}
+		},
+		{
+			"code": "example.projects.limit",
+			"placements": [
+				"projects.list"
+			],
+			"display": {
+				"limit": 5,
+				"onDismiss": "day"
+			},
+			"content": {
+				"kind": "text",
+				"title": "Только пять показов",
+				"description": "Лимит считается за весь период показа, а не за сутки",
+				"button": "Пригласить",
+				"action": "intranet.invite"
+			},
+			"analytics": {
+				"tool": "tasks",
+				"category": "banner",
+				"section": "projects"
+			}
+		},
+		{
+			"code": "example.crm.period",
+			"placements": [
+				"crm.list"
+			],
+			"schedule": {
+				"from": "2027-01-15T00:00",
+				"to": "2027-01-16T00:00"
+			},
+			"display": {
+				"onDismiss": "day"
+			},
+			"content": {
+				"kind": "image",
+				"imageUrl": "https://example.com/banners/crm-period.png",
+				"accessibilityDescription": "Сутки во всех списках CRM, сколько угодно раз",
+				"action": {
+					"type": "external",
+					"url": "https://example.com/promo"
+				}
+			},
+			"analytics": {
+				"tool": "crm",
+				"category": "banner",
+				"section": "crm_list"
+			}
+		},
+		{
+			"code": "example.crm.deal",
+			"placements": [
+				"crm.deal.list"
+			],
+			"priority": 100,
+			"display": {
+				"onDismiss": "day"
+			},
+			"content": {
+				"kind": "text",
+				"title": "Только список сделок",
+				"description": "Адресное место сделок вытесняет общий crm.list",
+				"button": "Войти с компьютера",
+				"action": "more.goToWeb"
+			},
+			"analytics": {
+				"tool": "crm",
+				"category": "banner",
+				"section": "crm_deal"
+			}
+		},
+		{
+			"code": "example.menu.window",
+			"placements": [
+				"more.menu"
+			],
+			"schedule": {
+				"window": {
+					"start": "09:00",
+					"hours": 3
+				}
+			},
+			"display": {
+				"onDismiss": "day"
+			},
+			"content": {
+				"kind": "text",
+				"title": "Каждый день с 09:00 до 12:00",
+				"description": "Окно суток по поясу портала",
+				"button": "Войти с компьютера",
+				"action": "more.goToWeb"
+			},
+			"analytics": {
+				"tool": "mobile",
+				"category": "banner",
+				"section": "menu"
+			}
+		}
+	]
+}

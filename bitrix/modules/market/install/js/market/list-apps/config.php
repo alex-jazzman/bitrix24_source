@@ -8,8 +8,10 @@ return [
 	'css' => 'dist/list-apps.bundle.css',
 	'js' => 'dist/list-apps.bundle.js',
 	'rel' => [
-		'main.polyfill.core',
+		'main.core',
 		'main.core.events',
+		'main.polyfill.intersectionobserver',
+		'market.application-limit-status',
 		'market.categories',
 		'market.install-store',
 		'market.list-item',
@@ -18,5 +20,5 @@ return [
 		'ui.vue3',
 		'ui.vue3.pinia',
 	],
-	'skip_core' => true,
+	'skip_core' => false,
 ];

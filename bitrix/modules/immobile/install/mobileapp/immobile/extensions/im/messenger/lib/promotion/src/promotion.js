@@ -8,6 +8,7 @@ jn.define('im/messenger/lib/promotion/src/promotion', (require, exports, module)
 	const { PromotionRest } = require('im/messenger/provider/rest');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { CopilotPromotion } = require('im/messenger/lib/promotion/src/entities/copilot');
+	const { DictationPromotion } = require('im/messenger/lib/promotion/src/entities/dictation');
 	const { FolderAllPromotion } = require('im/messenger/lib/promotion/src/entities/folder-all');
 	const { TasksPromotion } = require('im/messenger/lib/promotion/src/entities/tasks');
 	const { ScheduledMessagePromotion } = require('im/messenger/lib/promotion/src/entities/scheduled-message');
@@ -273,6 +274,11 @@ jn.define('im/messenger/lib/promotion/src/promotion', (require, exports, module)
 		 */
 		showCopilotSidebarChangeEnginePromotion = (targetRef) => {
 			CopilotPromotion.showCopilotSidebarChangeEngine(targetRef, this.onShowPromoCallback);
+		};
+
+		// the dictation button of the chat with the copilot: queued only where the button can be pointed at
+		requestDictationPromotion = (options = {}) => {
+			return DictationPromotion.request({ ...options, promotion: this });
 		};
 
 		showTasksRecentPromotion = () => {

@@ -2,6 +2,7 @@ import { Dom, Type } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import { mapGetters, mapState } from 'ui.vue3.vuex';
 import { ServiceLocator } from '../service/service-locator';
+import { AccessRightsInternalizer } from '../store/model/transformation/internalizer/access-rights-internalizer';
 import { Header } from './header';
 import { SearchBox } from './searchbox';
 import { MemberSelector } from './member-selector';
@@ -35,6 +36,7 @@ export const Grid = {
 		EventEmitter.subscribe('BX.UI.AccessRights.V2:updateRightSubtitle', this.updateRightSubtitle);
 		EventEmitter.subscribe('BX.UI.AccessRights.V2:markRightAsModified', this.markRightAsModified);
 		EventEmitter.subscribe('BX.UI.AccessRights.V2:setAccessRightValues', this.setAccessRightValues);
+		EventEmitter.subscribe('BX.UI.AccessRights.V2:addValueMarkerTitles', this.addValueMarkerTitles);
 		EventEmitter.subscribe('BX.UI.AccessRights.V2:setValueSubtitles', this.setValueSubtitles);
 	},
 	beforeUnmount()
@@ -45,6 +47,7 @@ export const Grid = {
 		EventEmitter.unsubscribe('BX.UI.AccessRights.V2:updateRightSubtitle', this.updateRightSubtitle);
 		EventEmitter.unsubscribe('BX.UI.AccessRights.V2:markRightAsModified', this.markRightAsModified);
 		EventEmitter.unsubscribe('BX.UI.AccessRights.V2:setAccessRightValues', this.setAccessRightValues);
+		EventEmitter.unsubscribe('BX.UI.AccessRights.V2:addValueMarkerTitles', this.addValueMarkerTitles);
 		EventEmitter.unsubscribe('BX.UI.AccessRights.V2:setValueSubtitles', this.setValueSubtitles);
 	},
 	methods: {
@@ -102,6 +105,17 @@ export const Grid = {
 				rows,
 				valuesFrom,
 			});
+		},
+		// The host names the values it adds to the cells, so the hint of the value marker can list them.
+		addValueMarkerTitles(event: BaseEvent) {
+			const { guid, sectionCode, rightId, titles } = event.data;
+			if (guid !== this.$store.getters['application/guid'])
+			{
+				return;
+			}
+
+			const normalized = (new AccessRightsInternalizer()).internalizeValueMarkerTitles(titles);
+			this.$store.dispatch('accessRights/addValueMarkerTitles', { sectionCode, rightId, titles: normalized });
 		},
 		updateRightTitle(event: BaseEvent) {
 			const { guid, sectionCode, rightId, rightTitle } = event.data;

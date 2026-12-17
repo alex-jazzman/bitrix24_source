@@ -194,6 +194,7 @@ $arResult['AUX_TEMPLATE_DATA']['EDITOR_PARAMETERS'] = [
 			'moduleId' => 'tasks',
 			'contextId' => 'tasks_' . $arResult['TEMPLATE_DATA']['ID'],
 			'category' => 'tasks',
+			'feature' => 'tasks_description',
 		],
 		'ctrlEnterHandler' => 'taskCtrlEnterHandler',
 	],

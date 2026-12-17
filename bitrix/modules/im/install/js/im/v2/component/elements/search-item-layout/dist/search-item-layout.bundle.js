@@ -50,11 +50,13 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					<slot name="subtitle" />
 				</div>
 			</div>
-			<BIcon
-				v-if="selected"
-				class="bx-im-search-item-layout__selected"
-				:name="OutlineIcons.CHECK_M"
-			/>
+			<slot name="end">
+				<BIcon
+					v-if="selected"
+					class="bx-im-search-item-layout__selected"
+					:name="OutlineIcons.CHECK_M"
+				/>
+			</slot>
 		</div>
 	`
 	};

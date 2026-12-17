@@ -26,8 +26,6 @@ export const AddTaskButton = {
 		task: {},
 		taskId: {},
 		isTemplate: {},
-		// Item the form was opened from; its presence is the only sign of the create-from-item branch.
-		checkListItemId: { default: 0 },
 	},
 	props: {
 		isScrumContext: {
@@ -47,7 +45,6 @@ export const AddTaskButton = {
 		'addTask',
 		'copyTask',
 		'fromTemplate',
-		'fromCheckListItem',
 		'update:hasError',
 	],
 	setup(): { task: TaskModel } {},
@@ -134,9 +131,11 @@ export const AddTaskButton = {
 			this.isLoading = true;
 			this.$emit('update:hasError', false);
 
-			if (this.checkListItemId)
+			// A task born from a checklist item is created by the plain Task.add and by nothing else: another
+			// command of creation would lose the link, so the branch of the item outranks a copy and a template.
+			if (this.task.checkListItemId)
 			{
-				this.$emit('fromCheckListItem');
+				this.$emit('addTask');
 
 				return;
 			}

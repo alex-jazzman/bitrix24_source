@@ -26,4 +26,4 @@ div.modern-page-navigation a,
 span.modern-page-current,
 div.modern-page-navigation a.modern-page-previous,
 span.modern-page-dots {
-	border-color: #cdcdcd; }
+	border-color: var(--ui-color-raw-border-ccc, #cdcdcd); }

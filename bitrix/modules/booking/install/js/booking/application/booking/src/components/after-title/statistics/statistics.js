@@ -2,6 +2,9 @@ import { Event } from 'main.core';
 import { StatisticsPopup } from 'booking.component.statistics-popup';
 
 export const Statistics = {
+	// The template has a fragment root, so attrs do not fall through on their own: the value block
+	// binds them explicitly.
+	inheritAttrs: false,
 	props: {
 		value: {
 			type: Number,
@@ -36,6 +39,7 @@ export const Statistics = {
 			required: false,
 		},
 	},
+	emits: ['close'],
 	data(): Object
 	{
 		return {
@@ -117,6 +121,7 @@ export const Statistics = {
 			<div
 				v-html="valueFormatted"
 				class="booking-toolbar-after-title-info-profit"
+				v-bind="$attrs"
 				@click="showPopup"
 				@mouseenter="onMouseEnter"
 				@mouseleave="onMouseLeave"

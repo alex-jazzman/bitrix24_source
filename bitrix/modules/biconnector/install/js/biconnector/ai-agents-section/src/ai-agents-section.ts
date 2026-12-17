@@ -1,12 +1,9 @@
-import { Dom, Event, Loc, Tag, Type } from 'main.core';
-import { AirButtonStyle, Button, ButtonSize, type ButtonOptions } from 'ui.buttons';
-import 'ui.design-tokens.air';
+import { Dom, Event, Loc, Type } from 'main.core';
 import { FeaturePromoter } from 'ui.info-helper';
-import { Text as TypographyText } from 'ui.system.typography';
+import { Center as NotificationCenter, type ActionOptions, type Balloon } from 'ui.notification';
 
 import { ApacheSupersetAnalytics } from 'biconnector.apache-superset-analytics';
 
-import { ExternalAgent } from './feature/external-agent/external-agent';
 import {
 	Availability,
 	LaunchState,
@@ -20,21 +17,18 @@ import {
 import { PanelOutcome, RightPanel } from './infrastructure/right-panel/right-panel';
 import { ScenarioLaunch } from './infrastructure/service/scenario-launch/scenario-launch';
 
-import './ai-agents-section.css';
-
-const STATUS_CLASS = 'biconnector-ai-agents-status';
-const CARD_STATE_CLASS = 'biconnector-ai-agents-card-state';
 const CARD_ACTIVE_CLASS = '--active';
 
 const CHAT_URL = '/online/?IM_DIALOG=chat';
 
+// One notification follows the whole launch: every next message replaces the one before it.
+const NOTIFICATION_ID = 'biconnector-ai-agents-launch';
+const NOTIFICATION_POSITION = 'top-right';
+const NOTICE_HIDE_MS = 4000;
+const ERROR_HIDE_MS = 8000;
+
 const Selector = Object.freeze({
 	Card: '[data-role="card"]',
-	CardState: '[data-role="card-state"]',
-	SectionStatus: '[data-role="section-status"]',
-	SectionAlert: '[data-role="section-alert"]',
-	SectionAction: '[data-role="section-action"]',
-	ExternalAgent: '[data-role="external-agent"]',
 });
 
 const ANALYTICS_CATEGORY = 'ai_agents';
@@ -62,14 +56,10 @@ export class AiAgentsSection
 	#container: HTMLElement;
 	#availability: AvailabilityParams;
 	#rightPanel: RightPanel;
-	#externalAgent: ExternalAgent | null = null;
 	#launchService: ScenarioLaunch = new ScenarioLaunch();
 
 	#cards: HTMLElement[] = [];
-	#statusNode: HTMLElement | null = null;
-	#alertNode: HTMLElement | null = null;
-	#actionNode: HTMLElement | null = null;
-	#pendingSlot: HTMLElement | null = null;
+	#notifiedState: string | null = null;
 
 	#isLaunching: boolean = false;
 	#lastCard: HTMLElement | null = null;
@@ -80,16 +70,11 @@ export class AiAgentsSection
 		this.#container = container;
 		this.#availability = params.availability;
 		this.#rightPanel = rightPanel;
-		this.#statusNode = container.querySelector(Selector.SectionStatus);
-		this.#alertNode = container.querySelector(Selector.SectionAlert);
-		this.#actionNode = container.querySelector(Selector.SectionAction);
 		this.#cards = [...container.querySelectorAll<HTMLElement>(Selector.Card)];
 
 		Event.bind(this.#container, 'click', this.#handleClick);
 		// The chat panel outlives the slider frame of the section.
 		Event.bind(window, 'pagehide', this.#releaseCollapse);
-
-		this.#externalAgent = ExternalAgent.mount(container.querySelector(Selector.ExternalAgent));
 	}
 
 	static init(
@@ -112,8 +97,6 @@ export class AiAgentsSection
 		Event.unbind(window, 'pagehide', this.#releaseCollapse);
 
 		this.#releaseCollapse();
-		this.#externalAgent?.destroy();
-		this.#externalAgent = null;
 	}
 
 	#handleClick = (event: MouseEvent): void => {
@@ -229,25 +212,6 @@ export class AiAgentsSection
 		this.#tellLaunching(card);
 
 		this.#showStatus(LaunchState.LaunchStarting);
-
-		const slot = card.querySelector(Selector.CardState);
-		if (!Type.isElementNode(slot))
-		{
-			return;
-		}
-
-		Dom.append(
-			Tag.render`
-				<span class="${CARD_STATE_CLASS}" data-testid="${LaunchState.CardPending}">
-					${TypographyText.render(getMessage('BICONNECTOR_AI_AGENTS_SECTION_CARD_PENDING'), {
-						size: 'sm',
-					})}
-				</span>
-			`,
-			slot,
-		);
-
-		this.#pendingSlot = slot;
 	}
 
 	#stopPending(): void
@@ -255,24 +219,14 @@ export class AiAgentsSection
 		this.#isLaunching = false;
 		this.#tellLaunching(null);
 		this.#dropStartingNotice();
-
-		if (this.#pendingSlot === null)
-		{
-			return;
-		}
-
-		Dom.clean(this.#pendingSlot);
-		this.#pendingSlot = null;
 	}
 
 	#dropStartingNotice(): void
 	{
-		const notice = this.#statusNode?.querySelector<HTMLElement>(
-			`[data-testid="${LaunchState.LaunchStarting}"]`,
-		) ?? null;
-		if (notice !== null)
+		if (this.#notifiedState === LaunchState.LaunchStarting)
 		{
-			Dom.remove(notice);
+			NotificationCenter.getBalloonById(NOTIFICATION_ID)?.close();
+			this.#notifiedState = null;
 		}
 	}
 
@@ -293,87 +247,54 @@ export class AiAgentsSection
 			return;
 		}
 
-		const region = presentation.severity === Severity.Error
-			? this.#alertNode ?? this.#statusNode
-			: this.#statusNode;
-		if (region === null)
-		{
-			return;
-		}
+		this.#notifyStatus(state, presentation.phraseId, presentation.action, presentation.severity, chatId);
+		this.#offerTariff(state, limitCode);
+	}
 
-		this.#clearStatus();
-
-		const status: HTMLElement = Tag.render`
-			<div class="${STATUS_CLASS}" data-testid="${state}">
-				${TypographyText.render(getMessage(presentation.phraseId), {
-					size: 'md',
-					className: `${STATUS_CLASS}__text`,
-				})}
-			</div>
-		`;
-
-		Dom.append(status, region);
-
-		this.#showAction(presentation.action, chatId, region);
-
+	#offerTariff(state: string, limitCode: string): void
+	{
 		if (state === LaunchState.RefusalTariff && Type.isStringFilled(limitCode))
 		{
 			new FeaturePromoter({ code: limitCode }).show();
 		}
 	}
 
-	#showAction(action: string, chatId: number, region: HTMLElement): void
+	/** The message of the launch in the corner of the screen, with the retry or the chat link as its action. */
+	#notifyStatus(state: string, phraseId: string, action: string, severity: string, chatId: number): void
 	{
-		const node = this.#renderAction(action, chatId);
-		if (node === null)
-		{
-			return;
-		}
-
-		Dom.append(node, this.#actionNode ?? region);
-	}
-
-	#renderAction(action: string, chatId: number): HTMLElement | null
-	{
+		const actions: ActionOptions[] = [];
 		if (action === StatusAction.Retry)
 		{
-			return this.#renderRetry();
+			actions.push({
+				title: getMessage('BICONNECTOR_AI_AGENTS_SECTION_LAUNCH_RETRY'),
+				testId: StatusAction.Retry,
+				events: {
+					click: (event: Event, balloon: Balloon): void => {
+						balloon.close();
+						this.#retry();
+					},
+				},
+			});
 		}
-
-		if (action === StatusAction.ChatLink && chatId > 0)
+		else if (action === StatusAction.ChatLink && chatId > 0)
 		{
-			return Tag.render`
-				<a
-					class="${STATUS_CLASS}__link"
-					data-testid="${StatusAction.ChatLink}"
-					href="${CHAT_URL}${chatId}"
-				>${getMessage('BICONNECTOR_AI_AGENTS_SECTION_LAUNCH_CHAT_LINK')}</a>
-			`;
+			actions.push({
+				title: getMessage('BICONNECTOR_AI_AGENTS_SECTION_LAUNCH_CHAT_LINK'),
+				href: `${CHAT_URL}${chatId}`,
+				testId: StatusAction.ChatLink,
+			});
 		}
 
-		return null;
-	}
-
-	#renderRetry(): HTMLElement
-	{
-		const options: Partial<ButtonOptions> = {
-			text: getMessage('BICONNECTOR_AI_AGENTS_SECTION_LAUNCH_RETRY'),
-			style: AirButtonStyle.OUTLINE_ACCENT_1,
-			size: ButtonSize.SMALL,
+		NotificationCenter.notify({
+			id: NOTIFICATION_ID,
+			content: getMessage(phraseId),
+			position: NOTIFICATION_POSITION,
+			autoHideDelay: severity === Severity.Error ? ERROR_HIDE_MS : NOTICE_HIDE_MS,
+			actions: actions.length > 0 ? actions : null,
+			testId: state,
 			useAirDesign: true,
-			onclick: (): {} => {
-				this.#retry();
-
-				return {};
-			},
-		};
-
-		const button = new Button(options as ButtonOptions);
-
-		const node = button.render();
-		Dom.attr(node, 'data-testid', StatusAction.Retry);
-
-		return node;
+		});
+		this.#notifiedState = state;
 	}
 
 	#retry(): void
@@ -393,30 +314,6 @@ export class AiAgentsSection
 		this.#sendCardClick(cardId);
 
 		void this.#launch(cardId, card);
-	}
-
-	#clearStatus(): void
-	{
-		[this.#statusNode, this.#alertNode, this.#actionNode].forEach((region: HTMLElement | null): void => {
-			if (region === null)
-			{
-				return;
-			}
-
-			this.#keepFocusOut(region);
-			Dom.clean(region);
-		});
-	}
-
-	/** Restore focus before removing the retry button. */
-	#keepFocusOut(region: HTMLElement): void
-	{
-		if (!region.contains(document.activeElement))
-		{
-			return;
-		}
-
-		(this.#lastCard ?? region).focus();
 	}
 
 	#sendCardClick(cardId: string): void

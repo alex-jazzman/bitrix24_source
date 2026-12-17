@@ -134,7 +134,7 @@ export const ChatOpener = {
 				{
 					condition: this.isCopilot,
 					component: CopilotContent,
-					props: { withKeyboardNavigation: true },
+					props: { withKeyboardNavigation: true, withDictation: true },
 				},
 				{
 					condition: this.isAiAssistantBot,

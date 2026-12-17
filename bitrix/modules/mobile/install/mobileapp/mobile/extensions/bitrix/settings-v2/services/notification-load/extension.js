@@ -3,6 +3,7 @@
  */
 jn.define('settings-v2/services/notification-load', (require, exports, module) => {
 	const { NotificationsCacheKey } = require('settings-v2/const');
+	const { isNetworkError, isServerFailure } = require('settings-v2/services/notification-load/src/request-failure');
 
 	class NotificationLoadService
 	{
@@ -43,7 +44,7 @@ jn.define('settings-v2/services/notification-load', (require, exports, module) =
 					},
 					(result) => {
 						const counterTypes = NotificationLoadService.processResponse(
-							result.counterType,
+							result.counterTypes,
 							NotificationsCacheKey.counterTypes,
 						);
 						const counterConfig = NotificationLoadService.processResponse(
@@ -60,7 +61,7 @@ jn.define('settings-v2/services/notification-load', (require, exports, module) =
 			});
 		}
 
-		static async fetchAll()
+		static async fetchAll({ shouldCacheResponse = () => true } = {})
 		{
 			return new Promise((resolve) => {
 				BX.rest.callBatch(
@@ -73,29 +74,36 @@ jn.define('settings-v2/services/notification-load', (require, exports, module) =
 						counterConfig: ['mobile.counter.config.get'],
 					},
 					(result) => {
+						const storage = shouldCacheResponse() ? Application.storage : { set: () => {} };
 						const pushTypes = NotificationLoadService.processResponse(
 							result.pushTypes,
 							NotificationsCacheKey.pushTypes,
+							storage,
 						);
 						const pushConfig = NotificationLoadService.processResponse(
 							result.pushConfig,
 							NotificationsCacheKey.pushConfig,
+							storage,
 						);
 						const counterTypes = NotificationLoadService.processResponse(
 							result.counterTypes,
 							NotificationsCacheKey.counterTypes,
+							storage,
 						);
 						const counterConfig = NotificationLoadService.processResponse(
 							result.counterConfig,
 							NotificationsCacheKey.counterConfig,
+							storage,
 						);
 						const pushStatus = NotificationLoadService.processResponse(
 							result.pushStatus,
 							NotificationsCacheKey.pushStatus,
+							storage,
 						);
 						const smartFilter = NotificationLoadService.processResponse(
 							result.smartFilter,
 							NotificationsCacheKey.smartFilterStatus,
+							storage,
 						);
 
 						resolve({
@@ -105,6 +113,8 @@ jn.define('settings-v2/services/notification-load', (require, exports, module) =
 							pushConfig,
 							counterTypes,
 							counterConfig,
+							isNetworkError: isNetworkError(result.counterConfig),
+							isServerFailure: isServerFailure(result.counterConfig),
 						});
 					},
 				);

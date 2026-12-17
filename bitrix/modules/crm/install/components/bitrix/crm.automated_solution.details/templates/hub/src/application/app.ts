@@ -17,7 +17,7 @@ import {
 import { CrmHubCrmPassport } from '../component/passport';
 import { CrmHubCrmSectionCard } from '../component/section-card';
 
-import { store as crmStore } from '../store';
+import { store as crmStore, type Error as StoreError } from '../store';
 import { createSaveAnalyticsBuilder } from '../lib/save-analytics';
 import { CRM_HUB_RECORDS, CrmControlType } from '../const/descriptor';
 import {
@@ -37,6 +37,7 @@ import {
 	type RecoveryControls,
 } from '../lib/create-mode/create-mode';
 import { readSectionUrl } from '../lib/read-section-url/read-section-url';
+import { splitAddressErrors } from '../lib/passport-address/passport-address';
 import { commitBaseline, revertForm } from '../lib/revert-form/revert-form';
 import { resolveUpdateAction } from '../lib/hub-update/hub-update';
 import { canRegisterCancelEvent, resolveCancelElement } from '../lib/cancel-attribution/cancel-attribution';
@@ -244,9 +245,24 @@ const HubApp = defineComponent({
 		{
 			return isSavePanelFixed(this.isCreateMode, this.isReadOnly);
 		},
-		errors(): Array<{ message: string }>
+		// The address errors go under the field while it is offered; without the field they stay in the alert.
+		splitErrors(): { addressError: string, otherErrors: StoreError[] }
 		{
-			return this.store.state.errors;
+			const errors: StoreError[] = this.store.state.errors;
+			if (!this.store.state.isAddressEditingSupported || this.isReadOnly)
+			{
+				return { addressError: '', otherErrors: errors };
+			}
+
+			return splitAddressErrors(errors);
+		},
+		errors(): StoreError[]
+		{
+			return this.splitErrors.otherErrors;
+		},
+		addressError(): string
+		{
+			return this.splitErrors.addressError;
 		},
 		hasErrors(): boolean
 		{
@@ -292,7 +308,10 @@ const HubApp = defineComponent({
 				description: state.automatedSolution.description,
 				typeIds: state.automatedSolution.typeIds,
 				intranetCustomSectionId: this.params.state?.automatedSolution?.intranetCustomSectionId ?? null,
-				intranetCustomSectionUrl: readSectionUrl(this.params.state),
+				// The store follows the save answer, so the address shown is the stored one.
+				intranetCustomSectionUrl: readSectionUrl(state),
+				code: state.automatedSolution.code ?? null,
+				isAddressEditingSupported: state.isAddressEditingSupported,
 				dynamicTypesTitles: state.dynamicTypesTitles,
 				permissions: state.permissions,
 				automatedSolutionOrigTypeIds: state.automatedSolutionOrigTypeIds,
@@ -345,6 +364,10 @@ const HubApp = defineComponent({
 		handleSave(): void
 		{
 			this.saveSolution.execute();
+		},
+		handleCodeUpdate(code: string): void
+		{
+			this.store.dispatch('setCode', code);
 		},
 		handleCancel(): void
 		{
@@ -406,7 +429,7 @@ const HubApp = defineComponent({
 			const typesControl = this.controlRegistry['crm-types'];
 			const previousTypes = this.savedSnapshot?.typesControlState ?? null;
 			const typesBaseline = typesControl
-				? typesControl.rebaseSnapshot(previousTypes, server.typeIds)
+				? typesControl.rebaseSnapshot(previousTypes, [...server.typeIds, ...(server.additionalTypeIds ?? [])])
 				: previousTypes
 			;
 
@@ -552,7 +575,9 @@ const HubApp = defineComponent({
 						:read-only="isReadOnly"
 						:is-create-mode="isCreateMode"
 						:is-waiting="isWaiting"
+						:address-error="addressError"
 						@update="handleUpdate"
+						@update:code="handleCodeUpdate"
 						@save="handleSave"
 						@cancel="handleCreateCancel"
 					/>

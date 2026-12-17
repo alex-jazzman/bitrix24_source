@@ -1,13 +1,13 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, ui_buttons) {
+(function (exports, main_core, ui_buttons, vibecodeconnector_openPlatform) {
 	'use strict';
 
 	class VibecodeButton {
 		#button;
 		constructor() {
 			const settings = main_core.Extension.getSettings('vibecodeconnector.vibecode-button');
-			const href = settings.get('href');
+			const href = vibecodeconnector_openPlatform.getPlatformUrl();
 			const brand = settings.get('brand') === 'alaio' ? 'alaio' : 'bitrix24';
 			const brandName = settings.get('brandName') ?? '';
 			this.#button = new ui_buttons.Button({
@@ -27,6 +27,7 @@ this.BX = this.BX || {};
 				}
 			});
 			this.#button.addClass('--ui-context-edge-dark');
+			bindPlatformLink(this.#button.render());
 			this.#button.startShimmer();
 		}
 		render() {
@@ -37,9 +38,19 @@ this.BX = this.BX || {};
 			return this;
 		}
 	}
+	const boundLinks = new WeakSet();
+	function bindPlatformLink(node) {
+		if (boundLinks.has(node)) {
+			return;
+		}
+		boundLinks.add(node);
+		main_core.Dom.attr(node, 'data-slider-ignore-autobinding', 'true');
+		main_core.Event.bind(node, 'click', vibecodeconnector_openPlatform.openPlatform);
+	}
 	function startServerButtonsShimmer() {
 		const selector = '.vibecodeconnector-vibecode-button[data-btn-uniqid]';
 		const start = node => {
+			bindPlatformLink(node);
 			if (node.querySelector('.ui-button__shimmer')) {
 				return;
 			}
@@ -74,5 +85,5 @@ this.BX = this.BX || {};
 
 	exports.VibecodeButton = VibecodeButton;
 
-})(this.BX.Vibecodeconnector = this.BX.Vibecodeconnector || {}, BX, BX.UI);
+})(this.BX.Vibecodeconnector = this.BX.Vibecodeconnector || {}, BX, BX.UI, BX.Vibecodeconnector);
 //# sourceMappingURL=vibecode-button.bundle.js.map

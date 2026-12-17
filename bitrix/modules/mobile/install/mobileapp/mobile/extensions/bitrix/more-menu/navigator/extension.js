@@ -29,6 +29,8 @@ jn.define('more-menu/navigator', (require, exports, module) => {
 	const HIGHLIGHT_VISIBILITY_DELAY = 300;
 	const REVEAL_GIVE_UP_DELAY = 2000;
 	const ITEM_REF_WAIT_DELAY = 2000;
+	const TAB_ACTIVATION_WAIT_DELAY = 3000;
+	const TAB_ACTIVATION_POLL_INTERVAL = 100;
 	// the card a campaign final aims at is drawn from the data of the section, which on a cold
 	// start arrives later than the items of the menu
 	const CAMPAIGN_TARGET_REF_WAIT_DELAY = 7000;
@@ -121,7 +123,8 @@ jn.define('more-menu/navigator', (require, exports, module) => {
 				return;
 			}
 
-			if (!this.isActiveTab())
+			const wasActiveTab = this.isActiveTab();
+			if (!wasActiveTab)
 			{
 				await this.makeTabActive();
 			}
@@ -129,6 +132,15 @@ jn.define('more-menu/navigator', (require, exports, module) => {
 			if (openOnHighlight)
 			{
 				await this.#revealAndOpenItem(menuItemId, Boolean(params?.highlightItem));
+
+				return;
+			}
+
+			// makeTabActive resolves before the tab is actually active, and a position request sent
+			// while the tab is still covered by another screen never settles
+			if (!wasActiveTab && !(await this.#waitForActiveTab()))
+			{
+				console.error(`Menu tab did not become active, item is not revealed: ${menuItemId}`);
 
 				return;
 			}
@@ -211,8 +223,16 @@ jn.define('more-menu/navigator', (require, exports, module) => {
 
 			await this.pauseBeforeScroll();
 
+			const contentPosition = refreshViewRef.getPosition(itemRef);
+			if (!contentPosition)
+			{
+				console.error(`Menu item content position is not available: ${menuItemId}`);
+
+				return;
+			}
+
 			const itemHeight = itemPosition.height ?? 0;
-			const scrollY = itemPosition.y + itemHeight / 2 - device.screen.height / 2;
+			const scrollY = contentPosition.y + itemHeight / 2 - device.screen.height / 2;
 
 			refreshViewRef.scrollTo({ y: Math.max(0, scrollY), animated: true });
 		}
@@ -444,6 +464,27 @@ jn.define('more-menu/navigator', (require, exports, module) => {
 
 				check();
 			});
+		}
+
+		/**
+		 * @param {number} [elapsed]
+		 * @return {Promise<boolean>}
+		 */
+		async #waitForActiveTab(elapsed = 0)
+		{
+			if (this.isActiveTab())
+			{
+				return true;
+			}
+
+			if (elapsed >= TAB_ACTIVATION_WAIT_DELAY)
+			{
+				return false;
+			}
+
+			await this.pauseBeforeScroll(TAB_ACTIVATION_POLL_INTERVAL);
+
+			return this.#waitForActiveTab(elapsed + TAB_ACTIVATION_POLL_INTERVAL);
 		}
 
 		async #ensureActiveTab()

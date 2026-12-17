@@ -1,0 +1,37 @@
+.crm-duplicate-search-strictness-select {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.crm-duplicate-search-strictness-select__option {
+	display: flex;
+	align-items: flex-start;
+	gap: 6px;
+	cursor: pointer;
+}
+
+/* The single allowed level has no switch to sit next to, but it still stacks name over example the
+   same way a switchable one does — otherwise one condition draws its strictness in two columns
+   while its neighbours draw it in one, and the name wraps mid-phrase. */
+.crm-duplicate-search-strictness-select__single,
+.crm-duplicate-search-strictness-select__option-text {
+	display: flex;
+	flex-direction: column;
+}
+
+/* The example is a sentence, and across the full width of the conditions column it ran to about a
+   hundred characters a line, where comfortable reading is 50-75. Muted by its own colour token
+   rather than by opacity: opacity would also fade whatever the surface behind it is doing. */
+.crm-duplicate-search-strictness-select__example.ui-text,
+.crm-duplicate-search-strictness-select__reason.ui-text {
+	max-width: 72ch;
+	color: var(--ui-color-base-3);
+}
+
+/* The reason a level cannot be changed is not another example — a rule above it says so. */
+.crm-duplicate-search-strictness-select__reason.ui-text {
+	margin-top: var(--ui-space-stack-2xs);
+	padding-top: var(--ui-space-stack-2xs);
+	border-top: var(--ui-border-width-thin) solid var(--ui-color-divider-less);
+}

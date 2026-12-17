@@ -74,3 +74,4 @@ $MESS['CRM_COPILOT_CALL_ASSESSMENT_PAGE_CONTROL_VALIDATION_ERROR'] = 'В кач�
 
 $MESS['CRM_COPILOT_CALL_ASSESSMENT_PILL_TITLE'] = 'Соответствие<br>скрипту';
 $MESS['CRM_COPILOT_CALL_ASSESSMENT_AI_DISABLED'] = 'Чтобы изменить скрипт, попросите администратора вашего Битрикс24 включить <b>#COPILOT_NAME# для&nbsp;оценки звонка по&nbsp;скрипту</b> в&nbsp;настройках';
+$MESS['CRM_COPILOT_CALL_ASSESSMENT_PAGE_ABOUT_PROMPT_LENGTH_COUNTER'] = 'Знаков [count]#COUNT#[/count]/#MAX#';

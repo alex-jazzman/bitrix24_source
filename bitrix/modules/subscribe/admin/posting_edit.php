@@ -14,7 +14,7 @@ if ($POST_RIGHT == 'D')
 	$APPLICATION->AuthForm(GetMessage('ACCESS_DENIED'));
 }
 
-/* @var $request \Bitrix\Main\HttpRequest */
+/** @var \Bitrix\Main\HttpRequest $request */
 $request = \Bitrix\Main\Context::getCurrent()->getRequest();
 
 $aTabs = [
@@ -233,29 +233,35 @@ if (
 	}
 }
 
-ClearVars();
-$str_STATUS = 'D';
-$str_DIRECT_SEND = 'Y';
-$str_BODY = '';
-$str_BODY_TYPE = 'text';
-$str_FROM_FIELD = COption::GetOptionString('subscribe', 'default_from');
-$str_TO_FIELD = COption::GetOptionString('subscribe', 'default_to');
-$str_SUBJECT = '';
-$str_AUTO_SEND_FLAG = 'N';
-$str_AUTO_SEND_TIME = ConvertTimeStamp(time() + CTimeZone::GetOffset(), 'FULL');
-$str_SUBSCR_FORMAT = '';
-$str_TIMESTAMP_X = '';
-$str_DATE_SENT = '';
-$str_EMAIL_FILTER = '';
-$str_BCC_FIELD = '';
-$str_CHARSET = '';
+$requestFields = [];
+$row = [
+	'STATUS' => 'D',
+	'DIRECT_SEND' => 'Y',
+	'BODY' => '',
+	'BODY_TYPE' => 'text',
+	'FROM_FIELD' => COption::GetOptionString('subscribe', 'default_from'),
+	'TO_FIELD' => COption::GetOptionString('subscribe', 'default_to'),
+	'SUBJECT' => '',
+	'AUTO_SEND_FLAG' => 'N',
+	'AUTO_SEND_TIME' => ConvertTimeStamp(time() + CTimeZone::GetOffset(), 'FULL'),
+	'SUBSCR_FORMAT' => '',
+	'TIMESTAMP_X' => '',
+	'DATE_SENT' => '',
+	'EMAIL_FILTER' => '',
+	'BCC_FIELD' => '',
+	'CHARSET' => '',
+];
 
 if ($ID > 0)
 {
-	$post = CPosting::GetByID($ID);
-	if (!($post_arr = $post->ExtractFields('str_')))
+	$postRow = CPosting::GetByID($ID)->Fetch();
+	if (!$postRow)
 	{
 		$ID = 0;
+	}
+	else
+	{
+		$row = array_merge($row, $postRow);
 	}
 }
 
@@ -263,19 +269,19 @@ $aPostRub = [];
 $aPostGrp = [];
 if ($bVarsFromForm)
 {
+	foreach ($DB->GetTableFields('b_posting') as $columnName => $field)
+	{
+		if (isset($_REQUEST[$columnName]))
+		{
+			$row[$columnName] = $_REQUEST[$columnName];
+			$requestFields[$columnName] = true;
+		}
+	}
 	if (!array_key_exists('DIRECT_SEND', $_REQUEST))
 	{
-		$DIRECT_SEND = 'N';
+		$row['DIRECT_SEND'] = 'N';
 	}
-	$DB->InitTableVarsForEdit('b_posting', '', 'str_');
-	if (array_key_exists('AUTO_SEND_FLAG', $_REQUEST))
-	{
-		$str_AUTO_SEND_FLAG = 'Y';
-	}
-	else
-	{
-		$str_AUTO_SEND_FLAG = 'N';
-	}
+	$row['AUTO_SEND_FLAG'] = array_key_exists('AUTO_SEND_FLAG', $_REQUEST) ? 'Y' : 'N';
 
 	if (is_array($request->getPost('RUB_ID')))
 	{
@@ -288,14 +294,7 @@ if ($bVarsFromForm)
 }
 elseif ($ID > 0)
 {
-	if ($str_AUTO_SEND_TIME <> '')
-	{
-		$str_AUTO_SEND_FLAG = 'Y';
-	}
-	else
-	{
-		$str_AUTO_SEND_FLAG = 'N';
-	}
+	$row['AUTO_SEND_FLAG'] = $row['AUTO_SEND_TIME'] <> '' ? 'Y' : 'N';
 
 	$post_rub = CPosting::GetRubricList($ID);
 	while ($ar = $post_rub->Fetch())
@@ -307,6 +306,23 @@ elseif ($ID > 0)
 	while ($post_grp_arr = $post_grp->Fetch())
 	{
 		$aPostGrp[] = $post_grp_arr['ID'];
+	}
+}
+
+$formData = [];
+foreach ($row as $fieldName => $fieldValue)
+{
+	if (is_array($fieldValue))
+	{
+		$formData[$fieldName] = $fieldValue;
+	}
+	elseif (isset($requestFields[$fieldName]))
+	{
+		$formData[$fieldName] = htmlspecialcharsbx($fieldValue);
+	}
+	else
+	{
+		$formData[$fieldName] = htmlspecialcharsEx($fieldValue);
 	}
 }
 
@@ -382,12 +398,12 @@ $tabControl->BeginNextTab();
 <?php if ($ID > 0 && !$bCopy):?>
 	<tr>
 		<td><?php echo GetMessage('post_date_upd')?></td>
-		<td><?php echo $str_TIMESTAMP_X;?></td>
+		<td><?php echo $formData['TIMESTAMP_X'];?></td>
 	</tr>
-	<?php if ($str_DATE_SENT !== ''):?>
+	<?php if ($formData['DATE_SENT'] !== ''):?>
 	<tr>
 		<td><?php echo GetMessage('post_date_sent')?></td>
-		<td><?php echo $str_DATE_SENT;?></td>
+		<td><?php echo $formData['DATE_SENT'];?></td>
 	</tr>
 	<?php endif;?>
 	<?php
@@ -405,23 +421,23 @@ $tabControl->BeginNextTab();
 <?php
 if ($ID > 0 && !$bCopy)
 {
-	if ($str_STATUS === 'D')
+	if ($formData['STATUS'] === 'D')
 	{
 		echo GetMessage('POST_STATUS_DRAFT');
 	}
-	elseif ($str_STATUS === 'S')
+	elseif ($formData['STATUS'] === 'S')
 	{
 		echo GetMessage('POST_STATUS_SENT');
 	}
-	elseif ($str_STATUS === 'P')
+	elseif ($formData['STATUS'] === 'P')
 	{
 		echo GetMessage('POST_STATUS_PART');
 	}
-	elseif ($str_STATUS === 'E')
+	elseif ($formData['STATUS'] === 'E')
 	{
 		echo GetMessage('POST_STATUS_ERROR');
 	}
-	elseif ($str_STATUS === 'W')
+	elseif ($formData['STATUS'] === 'W')
 	{
 		echo GetMessage('POST_STATUS_WAIT');
 	}
@@ -433,16 +449,16 @@ else
 ?>
 		</td>
 	</tr>
-<?php if ($ID > 0 && !$bCopy && $str_STATUS !== 'D'):?>
+<?php if ($ID > 0 && !$bCopy && $formData['STATUS'] !== 'D'):?>
 	<tr>
 		<td><?php echo GetMessage('post_status_change')?></td>
 		<td>
 		<select class="typeselect" name="STATUS">
 			<option value=""><?php echo GetMessage('post_status_not_change')?></option>
-			<?php if ($str_STATUS !== 'D' && $str_STATUS !== 'P'):?>
+			<?php if ($formData['STATUS'] !== 'P'):?>
 			<option value="D"><?php echo GetMessage('POST_STATUS_DRAFT')?></option>
 			<?php endif;?>
-			<?php if ($str_STATUS === 'P'):?>
+			<?php if ($formData['STATUS'] === 'P'):?>
 			<option value="W"><?php echo GetMessage('POST_STATUS_WAIT')?></option>
 			<?php endif;?>
 		</select>
@@ -454,15 +470,15 @@ else
 	</tr>
 	<tr class="">
 		<td><?php echo GetMessage('post_fields_from')?></td>
-		<td><input type="text" name="FROM_FIELD" value="<?php echo $str_FROM_FIELD;?>" size="30" maxlength="255"></td>
+		<td><input type="text" name="FROM_FIELD" value="<?php echo $formData['FROM_FIELD'];?>" size="30" maxlength="255"></td>
 	</tr>
 	<tr>
 		<td><?php echo GetMessage('post_fields_to')?></td>
-		<td><input type="text" name="TO_FIELD" value="<?php echo $str_TO_FIELD;?>" size="30" maxlength="255"></td>
+		<td><input type="text" name="TO_FIELD" value="<?php echo $formData['TO_FIELD'];?>" size="30" maxlength="255"></td>
 	</tr>
 	<tr class="adm-detail-required-field">
 		<td><?php echo GetMessage('post_fields_subj')?></td>
-		<td><input type="text" name="SUBJECT" value="<?php echo $str_SUBJECT;?>" size="30" maxlength="255"></td>
+		<td><input type="text" name="SUBJECT" value="<?php echo $formData['SUBJECT'];?>" size="30" maxlength="255"></td>
 	</tr>
 	<tr class="heading adm-detail-required-field">
 		<td colspan="2"><?php echo GetMessage('post_fields_text')?><span class="required"><sup>1</sup></span></td>
@@ -470,7 +486,7 @@ else
 	<tr>
 		<td colspan="2">
 		<?php
-		CFileMan::AddHTMLEditorFrame('BODY', $str_BODY, 'BODY_TYPE', $str_BODY_TYPE, ['height' => '400', 'width' => '100%'], 'N', 0, '', '', SITE_ID);
+		CFileMan::AddHTMLEditorFrame('BODY', $formData['BODY'], 'BODY_TYPE', $formData['BODY_TYPE'], ['height' => '400', 'width' => '100%'], 'N', 0, '', '', SITE_ID);
 		?>
 		</td>
 	</tr>
@@ -507,9 +523,9 @@ $tabControl->BeginNextTab();
 		<td width="40%"><?php echo GetMessage('post_format')?></td>
 		<td width="60%">
 		<select class="typeselect" name="SUBSCR_FORMAT" id="SUBSCR_FORMAT">
-			<option value="" <?php echo ($str_SUBSCR_FORMAT === '') ? 'selected' : '';?>><?php echo GetMessage('post_format_any')?></option>
-			<option value="text" <?php echo ($str_SUBSCR_FORMAT === 'text') ? 'selected' : '';?>><?php echo GetMessage('post_format_text')?></option>
-			<option value="html" <?php echo ($str_SUBSCR_FORMAT === 'html') ? 'selected' : '';?>>HTML</option>
+			<option value="" <?php echo ($formData['SUBSCR_FORMAT'] === '') ? 'selected' : '';?>><?php echo GetMessage('post_format_any')?></option>
+			<option value="text" <?php echo ($formData['SUBSCR_FORMAT'] === 'text') ? 'selected' : '';?>><?php echo GetMessage('post_format_text')?></option>
+			<option value="html" <?php echo ($formData['SUBSCR_FORMAT'] === 'html') ? 'selected' : '';?>>HTML</option>
 		</select>
 		</td>
 	</tr>
@@ -545,7 +561,7 @@ $tabControl->BeginNextTab();
 	</tr>
 	<tr>
 		<td><?php echo GetMessage('post_filter')?></td>
-		<td><input type="text" name="EMAIL_FILTER" id="EMAIL_FILTER" value="<?php echo $str_EMAIL_FILTER?>" size="30" maxlength="255"></td>
+		<td><input type="text" name="EMAIL_FILTER" id="EMAIL_FILTER" value="<?php echo $formData['EMAIL_FILTER']?>" size="30" maxlength="255"></td>
 	</tr>
 	<tr>
 		<td colspan="2" align="center">
@@ -624,7 +640,7 @@ $tabControl->BeginNextTab();
 		<td colspan="2"><?php echo GetMessage('post_additional')?></td>
 	</tr>
 	<tr>
-		<td align="center" colspan="2"><textarea name="BCC_FIELD" cols="50" rows="7" style="width:100%"><?php echo $str_BCC_FIELD?></textarea></td>
+		<td align="center" colspan="2"><textarea name="BCC_FIELD" cols="50" rows="7" style="width:100%"><?php echo $formData['BCC_FIELD']?></textarea></td>
 	</tr>
 <?php
 //********************
@@ -633,9 +649,9 @@ $tabControl->BeginNextTab();
 $tabControl->BeginNextTab();
 ?>
 <?php
-if (COption::GetOptionString('subscribe', 'attach_images') === 'Y' && $str_BODY !== '' && $str_BODY_TYPE === 'html'):
+if (COption::GetOptionString('subscribe', 'attach_images') === 'Y' && $formData['BODY'] !== '' && $formData['BODY_TYPE'] === 'html'):
 	$tools = new CMailTools;
-	$tools->ReplaceImages($str_BODY);
+	$tools->ReplaceImages($formData['BODY']);
 	if (count($tools->aMatches) > 0):
 ?>
 	<tr>
@@ -723,7 +739,7 @@ $tabControl->BeginNextTab();
 		$aCharset = explode(',', COption::GetOptionString('subscribe', 'posting_charset'));
 		foreach ($aCharset as $strCharset)
 		{
-			?><option value="<?php echo htmlspecialcharsbx($strCharset)?>" <?php echo ($ID > 0 && mb_strtolower($str_CHARSET) === mb_strtolower($strCharset)) ? 'selected' : '';?>><?php echo htmlspecialcharsEx($strCharset)?></option><?php
+			?><option value="<?php echo htmlspecialcharsbx($strCharset)?>" <?php echo ($ID > 0 && mb_strtolower($formData['CHARSET']) === mb_strtolower($strCharset)) ? 'selected' : '';?>><?php echo htmlspecialcharsEx($strCharset)?></option><?php
 		}
 		?>
 		</select>
@@ -735,19 +751,19 @@ $tabControl->BeginNextTab();
 	<tr>
 		<td><?php echo GetMessage('post_direct')?></td>
 		<td>
-			<input type="checkbox" name="DIRECT_SEND" value="Y" <?php echo ($str_DIRECT_SEND !== 'N') ? 'checked' : '';?>>
+			<input type="checkbox" name="DIRECT_SEND" value="Y" <?php echo ($formData['DIRECT_SEND'] !== 'N') ? 'checked' : '';?>>
 		</td>
 	</tr>
-	<?php if ($str_STATUS === 'D' || $str_STATUS === 'W'):?>
+	<?php if ($formData['STATUS'] === 'D' || $formData['STATUS'] === 'W'):?>
 	<tr>
 		<td><?php echo GetMessage('post_send_flag')?></td>
 		<td>
-			<input type="checkbox" name="AUTO_SEND_FLAG" value="Y" <?php echo ($str_AUTO_SEND_FLAG === 'Y') ? 'checked' : '';?> OnClick="EnableAutoSend()">
+			<input type="checkbox" name="AUTO_SEND_FLAG" value="Y" <?php echo ($formData['AUTO_SEND_FLAG'] === 'Y') ? 'checked' : '';?> OnClick="EnableAutoSend()">
 		</td>
 	</tr>
 	<tr>
 		<td><?php echo GetMessage('post_send_time') . ':'?><span class="required"><sup>2</sup></span></td>
-		<td><?php echo CalendarDate('AUTO_SEND_TIME', $str_AUTO_SEND_TIME, 'post_form', '20')?></td>
+		<td><?php echo CalendarDate('AUTO_SEND_TIME', $formData['AUTO_SEND_TIME'], 'post_form', '20')?></td>
 	</tr>
 <script>
 <!--
@@ -759,18 +775,18 @@ EnableAutoSend();
 //-->
 </script>
 	<?php else:
-	$str_AUTO_SEND_FLAG = $str_AUTO_SEND_TIME <> '' ? 'Y' : 'N';
+	$formData['AUTO_SEND_FLAG'] = $formData['AUTO_SEND_TIME'] <> '' ? 'Y' : 'N';
 	?>
 	<tr>
 		<td><?php echo GetMessage('post_send_flag')?></td>
-		<td><?php echo ($str_AUTO_SEND_FLAG === 'Y' ? GetMessage('post_yes') : GetMessage('post_no'))?></td>
+		<td><?php echo ($formData['AUTO_SEND_FLAG'] === 'Y' ? GetMessage('post_yes') : GetMessage('post_no'))?></td>
 	</tr>
 	<tr>
 		<td><?php echo GetMessage('post_send_time') . ':'?><span class="required"><sup>2</sup></span>
-		<input type="hidden" name="AUTO_SEND_FLAG" value="<?php echo $str_AUTO_SEND_FLAG?>">
-		<input type="hidden" name="AUTO_SEND_TIME" value="<?php echo $str_AUTO_SEND_TIME?>">
+		<input type="hidden" name="AUTO_SEND_FLAG" value="<?php echo $formData['AUTO_SEND_FLAG']?>">
+		<input type="hidden" name="AUTO_SEND_TIME" value="<?php echo $formData['AUTO_SEND_TIME']?>">
 		</td>
-		<td><?php echo $str_AUTO_SEND_TIME?></td>
+		<td><?php echo $formData['AUTO_SEND_TIME']?></td>
 	</tr>
 	<?php endif;?>
 <?php
@@ -784,11 +800,11 @@ $tabControl->Buttons(
 ?>
 <?php echo bitrix_sessid_post();?>
 <input type="hidden" name="lang" value="<?=LANGUAGE_ID?>">
-<?php if ($str_STATUS === 'D'):?>
+<?php if ($formData['STATUS'] === 'D'):?>
 	&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<input <?php echo ($POST_RIGHT < 'W') ? 'disabled' : '';?> type="submit" value="<?php echo GetMessage('post_butt_send')?>" name="Send" title="<?php echo GetMessage('post_hint_send')?>">
-<?php elseif ($str_STATUS === 'W'):?>
+<?php elseif ($formData['STATUS'] === 'W'):?>
 	&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<input <?php echo ($POST_RIGHT < 'W') ? 'disabled' : '';?> type="submit" value="<?php echo GetMessage('post_continue')?>" name="Continue" title="<?php echo GetMessage('post_continue_conf')?>">
-<?php elseif ($str_STATUS === 'E'):?>
+<?php elseif ($formData['STATUS'] === 'E'):?>
 	&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<input <?php echo ($POST_RIGHT < 'W') ? 'disabled' : '';?> type="submit" value="<?php echo GetMessage('post_resend')?>" name="Resend" title="<?php echo GetMessage('post_resend_conf')?>">
 <?php endif?>
 <?php if ($ID > 0):?>

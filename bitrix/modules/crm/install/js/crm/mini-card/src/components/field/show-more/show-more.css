@@ -2,7 +2,7 @@
 	appearance: none;
 	background: none;
 	border: none;
-	border-bottom: 1px dashed rgba(130, 139, 149, .28);
+	border-bottom: 1px dashed var(--ui-color-raw-border-889-a4, rgba(130, 139, 149, .28));
 	padding: 0;
 	margin: 0;
 	font-family: inherit;
@@ -20,7 +20,7 @@
 }
 
 .crm-mini-card__show-more:hover {
-	border-bottom: 1px dashed rgba(130, 139, 149, .7);
+	border-bottom: 1px dashed var(--ui-color-raw-border-889-ab, rgba(130, 139, 149, .7));
 }
 
 /* Visible keyboard focus indicator, consistent with the board. */

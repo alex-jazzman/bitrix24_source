@@ -1,21 +1,27 @@
 <?php
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 {
-	die();
+    die();
 }
 
 return [
-	'css' => 'dist/annual-summary.bundle.css',
-	'js' => 'dist/annual-summary.bundle.js',
-	'rel' => [
-		'landing.imagecompressor',
+    'js' => './dist/annual-summary.bundle.js',
+    'css' => './dist/annual-summary.bundle.css',
+    'rel' => [
+		'clipboard',
+		'landing.pageobject',
 		'landing.screenshoter',
 		'main.core',
+		'main.date',
+		'main.loader',
 		'main.popup',
+		'ui.a11y',
 		'ui.analytics',
-		'ui.avatar',
 		'ui.buttons',
 		'ui.fonts.montserrat',
+		'ui.icon-set.api.core',
+		'ui.icon-set.outline',
+		'ui.notification',
 	],
-	'skip_core' => false,
+    'skip_core' => false,
 ];

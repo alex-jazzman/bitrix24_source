@@ -5,7 +5,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 }
 
 return [
-	'js' => 'dist/booking-service.bundle.js',
+	'js' => 'dist/booking.bundle.js',
 	'rel' => [
 		'main.polyfill.core',
 	],

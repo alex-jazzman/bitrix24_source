@@ -24,7 +24,6 @@ $MESS["CRM_FIELD_CREATED_BY_ID"] = "Создал";
 $MESS["CRM_FIELD_MODIFY_BY_ID"] = "Изменил";
 $MESS["CRM_FIELD_DATE_CREATE"] = "Дата создания";
 $MESS["CRM_FIELD_DATE_MODIFY"] = "Дата изменения";
-$MESS["CRM_SECTION_CONTACT_INFO"] = "Сделка";
 $MESS["CRM_SECTION_CLIENT_INFO"] = "О клиенте";
 $MESS["CRM_SECTION_CONTACT_INFO"] = "О контакте";
 $MESS["CRM_SECTION_ADDITIONAL"] = "Дополнительно";

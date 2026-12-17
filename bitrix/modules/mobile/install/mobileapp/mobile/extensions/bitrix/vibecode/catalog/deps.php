@@ -36,6 +36,9 @@ return [
 		'vibecode/app-opener',
 		'vibecode/catalog/item',
 	],
+	'components' => [
+		'vibecode-app-page', //@keep
+	],
 	'bundle' => [
 		'./src/const',
 		'./src/utils',

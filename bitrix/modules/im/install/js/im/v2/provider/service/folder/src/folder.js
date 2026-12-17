@@ -1,7 +1,7 @@
 import { Type } from 'main.core';
 
 import { Core } from 'im.v2.application.core';
-import { RestMethod, type SystemFolderCodeItem } from 'im.v2.const';
+import { RestMethod, SystemFolderCode, type SystemFolderCodeItem } from 'im.v2.const';
 import { FolderManager } from 'im.v2.lib.folder';
 import { Logger } from 'im.v2.lib.logger';
 import { Notifier } from 'im.v2.lib.notifier';
@@ -39,6 +39,13 @@ export type FolderSourceItem = {
 type FolderSourcesResult = {
 	sources: FolderSourceItem[],
 	folders: ImModelFolder[],
+};
+
+// The answer of a hide: the folder list as a snapshot and the sources that hide switched on in the
+// general list, counted by the server. The undo switches off exactly those.
+type FolderHideResult = {
+	folders: ImModelFolder[],
+	returnedSourceCodes: SystemFolderCodeItem[],
 };
 
 // The order of the visible folders as the client knew it, the folders coming back to it and the
@@ -115,8 +122,11 @@ export class FolderService
 	{
 		Logger.warn('FolderService: hide', folderId);
 
+		const store = Core.getStore();
+		const folder: ?ImModelFolder = store.getters['recent/folders/getById'](folderId);
+
 		const queryParams = { data: { folderId } };
-		const hideResult: { folders: ImModelFolder[] } = await runAction(RestMethod.imV2FolderHide, queryParams)
+		const hideResult: FolderHideResult = await runAction(RestMethod.imV2FolderHide, queryParams)
 			.catch(([error]) => {
 				console.error('FolderService: hide error:', error);
 				// The right to hide is decided by the server anew, so the refusal of the invariant is
@@ -131,7 +141,28 @@ export class FolderService
 
 		await this.#applyFolderList(hideResult.folders);
 
-		Notifier.folder.onHideComplete();
+		Notifier.folder.onHideComplete(folder?.code, (event: Event, balloon: { close: () => void }): void => {
+			void this.#undoHide(folderId, hideResult.returnedSourceCodes, balloon).catch(() => {});
+		});
+	}
+
+	// The pair of the hide: the same answer, the whole folder list as a snapshot, applied the very same
+	// way. It carries no order and no source - the source the hide switched on is switched off apart.
+	async show(folderId: number): Promise<void>
+	{
+		Logger.warn('FolderService: show', folderId);
+
+		const queryParams = { data: { folderId } };
+		const showResult: { folders: ImModelFolder[] } = await runAction(RestMethod.imV2FolderShow, queryParams)
+			.catch(([error]) => {
+				console.error('FolderService: show error:', error);
+				// The general phrase and not the reader the save of the list uses: that one speaks of a
+				// folder list the user of the notification never opened.
+				Notifier.onDefaultError();
+				throw error;
+			});
+
+		await this.#applyFolderList(showResult.folders);
 	}
 
 	// The rule of the folder goes to the model first and the request follows it: both menus and the card
@@ -295,6 +326,40 @@ export class FolderService
 			.forEach((folder) => FolderManager.handleOpenedFolder(folder.id));
 
 		await Core.getStore().dispatch('recent/folders/replace', folders);
+	}
+
+	// The notice leaves with the press, and that is the whole guard against a second one: no element,
+	// no second click. The two steps go in this order and no other - while the folder stays hidden the
+	// server keeps the source of its section in the composition, so taking it out any earlier writes
+	// nothing.
+	async #undoHide(
+		folderId: number,
+		returnedSourceCodes: SystemFolderCodeItem[],
+		balloon: { close: () => void },
+	): Promise<void>
+	{
+		balloon?.close();
+
+		await this.show(folderId);
+
+		if (returnedSourceCodes.length === 0)
+		{
+			return;
+		}
+
+		const allFolder: ?ImModelFolder = Core.getStore().getters['recent/folders/getByCode'](SystemFolderCode.all);
+		if (!allFolder)
+		{
+			return;
+		}
+
+		// Read again and never taken from before the hide: the window of the undo has no upper bound,
+		// and a set from back then would overwrite whatever was changed meanwhile.
+		const remainingSources = (allFolder.definition?.sourceFolders ?? [])
+			.filter((code: SystemFolderCodeItem) => !returnedSourceCodes.includes(code))
+		;
+
+		await this.updateSources(allFolder.id, remainingSources);
 	}
 }
 

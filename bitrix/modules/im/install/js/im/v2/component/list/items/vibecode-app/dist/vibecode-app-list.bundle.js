@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
-(function (exports, ui_vue3, im_v2_component_list_items_base, im_v2_component_list_items_elements_activeCallList, im_v2_component_list_items_elements_emptyState, im_v2_lib_draft, im_v2_lib_logger, im_v2_lib_recent, im_v2_lib_menu, im_v2_const, im_v2_provider_service_recent, ui_system_skeleton_vue, ui_vue3_components_button, im_v2_lib_vibecodeCatalog) {
+(function (exports, ui_vue3, im_v2_component_list_items_base, im_v2_component_list_items_elements_activeCallList, im_v2_component_list_items_elements_emptyState, im_v2_lib_draft, im_v2_lib_logger, im_v2_lib_recent, im_v2_lib_menu, im_v2_const, im_v2_provider_service_recent, ui_system_skeleton_vue, ui_vue3_components_button, im_v2_lib_analytics, im_v2_lib_vibecodeCatalog) {
 	'use strict';
 
 	class VibecodeAppRecentMenu extends im_v2_lib_menu.RecentMenu {
@@ -69,7 +69,9 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				}
 			},
 			handleStartClick() {
+				im_v2_lib_analytics.Analytics.getInstance().vibecodeApp.onCreateFromEmptyState();
 				try {
+					// without the analytics option: click_create is already sent above
 					this.openAppCreation();
 				} catch (error) {
 					im_v2_lib_logger.Logger.error('VibecodeAppStartButton: failed to open app creation', error);
@@ -400,5 +402,5 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	exports.VibecodeAppList = VibecodeAppList;
 	exports.VibecodeAppUnreadList = VibecodeAppUnreadList;
 
-})(this.BX.Messenger.v2.Component.List = this.BX.Messenger.v2.Component.List || {}, BX.Vue3, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Const, BX.Messenger.v2.Service, BX.UI.System.Skeleton.Vue, BX.Vue3.Components, BX.Messenger.v2.Lib);
+})(this.BX.Messenger.v2.Component.List = this.BX.Messenger.v2.Component.List || {}, BX.Vue3, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.List, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Const, BX.Messenger.v2.Service, BX.UI.System.Skeleton.Vue, BX.Vue3.Components, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib);
 //# sourceMappingURL=vibecode-app-list.bundle.js.map

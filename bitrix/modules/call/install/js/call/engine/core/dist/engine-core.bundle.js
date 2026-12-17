@@ -40,6 +40,9 @@ this.BX.Call.EngineProviders = this.BX.Call.EngineProviders || {};
 		hasVisibleCall() {
 			return false;
 		}
+		hasFoldedCall() {
+			return false;
+		}
 		fold() {
 			throw notImplemented('fold');
 		}

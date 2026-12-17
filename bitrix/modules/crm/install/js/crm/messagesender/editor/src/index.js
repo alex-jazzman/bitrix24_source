@@ -6,10 +6,11 @@ import {
 	replaceCustomMessagePlaceholders,
 } from 'messageservice.message.editor';
 
+import { CrmValuesContentProvider } from './content-provider/crm-values-content-provider';
 import { Editor, type State, type EditorOptions, type Context } from './editor';
 import { EscapeService } from './service/escape-service';
 
-export { Editor, EscapeService, replaceCustomMessagePlaceholders };
+export { Editor, EscapeService, CrmValuesContentProvider, replaceCustomMessagePlaceholders };
 
 export type {
 	State,

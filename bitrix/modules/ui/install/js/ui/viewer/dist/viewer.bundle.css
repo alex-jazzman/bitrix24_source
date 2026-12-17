@@ -134,18 +134,18 @@
 	margin-top: 0;
 }
 
-.ui-viewer-document .ui-viewer-inner-content-wrapper pre {
+.ui-viewer-document:not(.ui-viewer-document-markdown) .ui-viewer-inner-content-wrapper pre {
 	width: calc(100% - 300px);
 	margin: auto auto 90px auto;
 }
 
 @media (max-width: 480px)  {
-	.ui-viewer-document .ui-viewer-inner-content-wrapper pre {
+	.ui-viewer-document:not(.ui-viewer-document-markdown) .ui-viewer-inner-content-wrapper pre {
 		width: calc(100% - 80px);
 	}
 }
 
-.ui-viewer-document .ui-viewer-inner-content-wrapper code {
+.ui-viewer-document:not(.ui-viewer-document-markdown) .ui-viewer-inner-content-wrapper code {
 	border-radius: var(--ui-border-radius-md);
 	padding: 15px;
 }
@@ -967,6 +967,52 @@
 	outline: none;
 }
 
+.ui-viewer-markdown {
+	box-sizing: border-box;
+	width: 100%;
+	height: 100%;
+	padding-bottom: 28px;
+}
+
+.ui-viewer-markdown__sheet {
+	box-sizing: border-box;
+	/* Each side leaves the width of a switch zone (.ui-viewer-prev), at most 150px: 50% is half of the viewer
+	   width as there, less the scrollbar of the document */
+	width: calc(100% - 2 * clamp(80px, 50% - 300px, 150px));
+	max-width: 900px;
+	min-height: 100%;
+	margin: 0 auto;
+	padding: 32px 40px;
+	border-radius: 8px;
+	background: var(--ui-color-background-primary);
+	color: var(--ui-color-text-primary);
+	font-family: var(--ui-typography-font-family), sans-serif;
+	font-size: var(--ui-typography-font-size);
+	line-height: var(--ui-typography-line-height);
+	white-space: normal;
+	text-align: left;
+	-webkit-user-select: text;
+	        user-select: text;
+}
+
+/* The scroll area itself is as large as the viewer, so its sheet shows the focus */
+.ui-viewer-markdown:focus-visible .ui-viewer-markdown__sheet {
+	outline: 2px solid #fff;
+	outline-offset: 3px;
+}
+
+.ui-viewer-markdown__source {
+	margin: 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+	.ui-viewer-markdown__sheet {
+		width: calc(100% - 80px);
+		padding: 20px 16px;
+	}
+}
 
 .ui-viewer__single-document--container {
 	/*width: 100%;*/

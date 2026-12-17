@@ -231,6 +231,34 @@ export class ChatPullHandler
 			return;
 		}
 
+		if (dialog.type === ChatType.copilot)
+		{
+			const automatic = Type.isBoolean(params.isDefault);
+			if (automatic && !this.#store.getters['copilot/chats/canApplyDefaultTitle'](dialog.dialogId))
+			{
+				if (params.isDefault === false)
+				{
+					this.#store.dispatch('copilot/chats/setTitleIsDefault', {
+						dialogId: dialog.dialogId,
+						titleIsDefault: false,
+						confirmedTitle: params.name,
+						titleIsAutomatic: true,
+					});
+				}
+
+				return;
+			}
+			this.#store.dispatch('copilot/chats/setTitleIsDefault', {
+				dialogId: dialog.dialogId,
+				titleIsDefault: params.isDefault === true,
+				titleIsCustom: true,
+				...(params.isDefault === true ? {} : {
+					confirmedTitle: params.name,
+					titleIsAutomatic: automatic,
+				}),
+			});
+		}
+
 		this.#store.dispatch('chats/update', {
 			dialogId: dialog.dialogId,
 			fields: {

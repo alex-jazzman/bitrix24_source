@@ -82,7 +82,10 @@ class KanbanAjaxController extends \Bitrix\Main\Engine\Controller
 			return [];
 		}
 
-		return array_values($entity->getPopupFields($viewType));
+		$fields = $entity->getPopupFields($viewType);
+
+		// The request names no pipeline of the board: the fields are cut by the union of the pipelines.
+		return array_values($entity->setCategoryId(-1)->withoutClosedFields($fields));
 	}
 
 	public function getPreparedFieldsAction(string $entityType, string $viewType, array $selectedFields = [], array $params = []): array

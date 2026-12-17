@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, main_popup, market_installStore, market_marketLinks, ui_a11y, ui_iconSet_api_vue, ui_iconSet_outline, ui_system_checkbox_vue, ui_system_checkbox, ui_system_chip_vue, ui_system_label, ui_system_label_vue, ui_system_typography_vue, ui_vue3, ui_vue3_components_button, ui_vue3_pinia) {
+(function (exports, main_core, main_popup, market_installStore, market_marketLinks, market_versionHistory, ui_a11y, ui_iconSet_api_vue, ui_iconSet_outline, ui_system_checkbox_vue, ui_system_checkbox, ui_system_chip_vue, ui_system_label, ui_system_label_vue, ui_system_typography_vue, ui_vue3, ui_vue3_components_button, ui_vue3_pinia) {
 	'use strict';
 
 	const PopupInstall = {
@@ -13,7 +13,8 @@ this.BX = this.BX || {};
 			TextMd: ui_system_typography_vue.TextMd,
 			TextSm: ui_system_typography_vue.TextSm,
 			TextXs: ui_system_typography_vue.TextXs,
-			UiButton: ui_vue3_components_button.Button
+			UiButton: ui_vue3_components_button.Button,
+			VersionHistory: market_versionHistory.VersionHistory
 		},
 		props: ['appInfo', 'licenseInfo'],
 		data() {
@@ -34,6 +35,15 @@ this.BX = this.BX || {};
 			};
 		},
 		computed: {
+			pricePolicyDisplay() {
+				return market_installStore.getPricePolicyDisplay(this.appInfo, () => this.isSubscriptionApp());
+			},
+			isSubscriptionPricePolicy() {
+				return market_installStore.isSubscriptionPricePolicy(this.pricePolicyDisplay);
+			},
+			isFreePricePolicy() {
+				return market_installStore.isFreePricePolicy(this.pricePolicyDisplay);
+			},
 			isInstall: function () {
 				return this.appInfo.BUTTONS.hasOwnProperty('INSTALL') && this.appInfo.BUTTONS.INSTALL === 'Y';
 			},
@@ -108,9 +118,6 @@ this.BX = this.BX || {};
 					}) => html).join(', ')
 				});
 			},
-			currentVersion() {
-				return this.appInfo.VERSIONS_FORMAT?.[this.versionSlider.currentItem] ?? {};
-			},
 			systemUserFooterText() {
 				return main_core.Loc.getMessage('MARKET_POPUP_INSTALL_JS_SYSTEM_USER', {
 					'[system_user]': `
@@ -136,9 +143,6 @@ this.BX = this.BX || {};
 					`
 				});
 			},
-			hasMultipleVersions() {
-				return (this.appInfo.VERSIONS_FORMAT?.length ?? 0) > 1;
-			},
 			appCodeForId() {
 				return String(this.appInfo?.CODE ?? 'app').replaceAll(/[^\w-]/g, '-');
 			},
@@ -151,7 +155,7 @@ this.BX = this.BX || {};
 			systemUserCheckboxLabelId() {
 				return `${this.systemUserCheckboxId}-label`;
 			},
-			...ui_vue3_pinia.mapState(market_installStore.marketInstallState, ['installPopup', 'installStep', 'slider', 'versionSlider', 'isOpeningApplication', 'shouldCreateSystemUser'])
+			...ui_vue3_pinia.mapState(market_installStore.marketInstallState, ['installPopup', 'installStep', 'slider', 'isOpeningApplication', 'shouldCreateSystemUser'])
 		},
 		watch: {
 			isSystemUserFooterVisible(isVisible) {
@@ -188,7 +192,7 @@ this.BX = this.BX || {};
 			this.destroySystemUserPopover();
 		},
 		methods: {
-			...ui_vue3_pinia.mapActions(market_installStore.marketInstallState, ['cleanLicenseError', 'willOpenAppAfterInstall', 'openSliderWithContent', 'reloadSlider', 'isSubscriptionApp', 'isHiddenBuy', 'prevVersion', 'nextVersion', 'setPopupNode', 'openApplication', 'buildAppForm', 'canShowAppForm', 'closeInstallPopup', 'setLicenseInfo', 'setLicenseAgreement', 'submitInstallStep', 'setShouldCreateSystemUser']),
+			...ui_vue3_pinia.mapActions(market_installStore.marketInstallState, ['cleanLicenseError', 'willOpenAppAfterInstall', 'openSliderWithContent', 'reloadSlider', 'isSubscriptionApp', 'isHiddenBuy', 'setPopupNode', 'openApplication', 'buildAppForm', 'canShowAppForm', 'closeInstallPopup', 'setLicenseInfo', 'setLicenseAgreement', 'submitInstallStep', 'setShouldCreateSystemUser']),
 			acceptAgreementsAndSubmit() {
 				this.installAgreementLinks.forEach(({
 					key
@@ -201,22 +205,6 @@ this.BX = this.BX || {};
 			announceInstallationStep(step) {
 				const messageCode = step === 2 ? this.isUpdate ? 'MARKET_POPUP_INSTALL_JS_UPDATING_TITLE' : 'MARKET_POPUP_INSTALL_JS_INSTALLING_TITLE' : this.isUpdate ? 'MARKET_POPUP_INSTALL_JS_UPDATE_SUCCESS_TITLE' : 'MARKET_POPUP_INSTALL_JS_SUCCESS_TITLE';
 				ui_a11y.LiveAnnouncer.announce(this.$Bitrix.Loc.getMessage(messageCode));
-			},
-			announceCurrentVersion() {
-				if (!this.currentVersion.VERSION) {
-					return;
-				}
-				ui_a11y.LiveAnnouncer.announce(this.$Bitrix.Loc.getMessage('MARKET_POPUP_INSTALL_JS_VERSION_SELECTED', {
-					'#VERSION#': this.currentVersion.VERSION
-				}));
-			},
-			handlePreviousVersion() {
-				this.prevVersion();
-				this.announceCurrentVersion();
-			},
-			handleNextVersion() {
-				this.nextVersion();
-				this.announceCurrentVersion();
 			},
 			showSystemUserHelp() {
 				top.BX.Helper.show('redirect=detail&HD_ID=28659338');
@@ -358,13 +346,13 @@ this.BX = this.BX || {};
 									{{ $Bitrix.Loc.getMessage('MARKET_POPUP_INSTALL_JS_VERSION', {'#APP_VERSION#': appInfo.VER}) }}
 								</TextSm>
 								<Label
-									v-if="isSubscriptionApp()"
+									v-if="isSubscriptionPricePolicy"
 									:icon="LabelIcon.CHECK"
 									:style="LabelStyle.TINTED_SUCCESS"
 									:value="$Bitrix.Loc.getMessage('MARKET_POPUP_INSTALL_JS_AVAILABLE_IN_SUBSCRIPTION')"
 								/>
 								<Label
-									v-else
+									v-else-if="isFreePricePolicy"
 									:style="LabelStyle.FILLED_NO_ACCENT"
 									:value="$Bitrix.Loc.getMessage('MARKET_POPUP_INSTALL_JS_IS_FREE')"
 								/>
@@ -503,53 +491,19 @@ this.BX = this.BX || {};
 					</div>
 
 					<div class="market-popup__update-body">
-						<div class="market-popup__update-card">
-							<div class="market-popup__update-card-header">
+						<VersionHistory
+							view="slider"
+							:key="installPopup"
+							:versions="appInfo.VERSIONS_FORMAT ?? []"
+							:installedVersion="appInfo.VERSION ?? null"
+							:active="appInfo.ACTIVE ?? null"
+						>
+							<template #title>
 								<HeadlineXs tag="h3">
 									{{ $Bitrix.Loc.getMessage('MARKET_POPUP_INSTALL_JS_WHATS_NEW') }}
 								</HeadlineXs>
-								<div class="market-popup__update-version">
-									<button
-										v-if="hasMultipleVersions"
-										type="button"
-										class="market-popup__update-version-button"
-										data-testid="market-popup-install-version-previous-button"
-										:aria-label="$Bitrix.Loc.getMessage('MARKET_POPUP_INSTALL_JS_PREVIOUS_VERSION')"
-										@click="handlePreviousVersion"
-									>
-										<BIcon
-											:name="Outline.CHEVRON_LEFT_M"
-											:size="20"
-											color="var(--ui-color-base-3)"
-										/>
-									</button>
-									<TextSm className="market-popup__update-version-text">
-										{{ $Bitrix.Loc.getMessage(
-											'MARKET_POPUP_INSTALL_JS_UPDATE_VERSION',
-											{'#VERSION#': currentVersion.VERSION},
-										) }}
-									</TextSm>
-									<button
-										v-if="hasMultipleVersions"
-										type="button"
-										class="market-popup__update-version-button"
-										data-testid="market-popup-install-version-next-button"
-										:aria-label="$Bitrix.Loc.getMessage('MARKET_POPUP_INSTALL_JS_NEW_VERSION')"
-										@click="handleNextVersion"
-									>
-										<BIcon
-											:name="Outline.CHEVRON_RIGHT_M"
-											:size="20"
-											color="var(--ui-color-base-3)"
-										/>
-									</button>
-								</div>
-							</div>
-							<div
-								class="market-popup__update-card-content"
-								v-html="currentVersion.TEXT"
-							></div>
-						</div>
+							</template>
+						</VersionHistory>
 						<div v-if="updateAgreementText" class="market-popup__update-agreement">
 							<TextSm
 								tag="div"
@@ -720,4 +674,4 @@ this.BX = this.BX || {};
 
 	exports.PopupInstall = PopupInstall;
 
-})(this.BX.Market = this.BX.Market || {}, BX, BX.Main, BX.Market, BX.Market, BX.UI.Accessibility, BX.UI.IconSet, window, BX.UI.System.Checkbox.Vue, BX.UI.System.Checkbox, BX.UI.System.Chip.Vue, BX.UI.System.Label, BX.UI.System.Label.Vue, BX.UI.System.Typography.Vue, BX.Vue3, BX.Vue3.Components, BX.Vue3.Pinia);
+})(this.BX.Market = this.BX.Market || {}, BX, BX.Main, BX.Market, BX.Market, BX.Market, BX.UI.Accessibility, BX.UI.IconSet, window, BX.UI.System.Checkbox.Vue, BX.UI.System.Checkbox, BX.UI.System.Chip.Vue, BX.UI.System.Label, BX.UI.System.Label.Vue, BX.UI.System.Typography.Vue, BX.Vue3, BX.Vue3.Components, BX.Vue3.Pinia);

@@ -10,9 +10,9 @@ return [
 	'js' => 'dist/task-queue.bundle.js',
 	'rel' => [
 		'main.core',
-		'main.loader',
 		'main.popup',
 		'tasks.side-panel-integration',
+		'ui.a11y',
 	],
 	'skip_core' => false,
 ];

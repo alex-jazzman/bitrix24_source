@@ -11,6 +11,7 @@ if(!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true) die();
 /** @var string $templateFolder */
 /** @var string $componentPath */
 
+use Bitrix\Disk\Internal\Ui\FilesTerminology;
 use Bitrix\Disk\Document\OnlyOffice\OnlyOfficeHandler;
 use Bitrix\Main\Web\Json;
 use Bitrix\UI\Toolbar\Facade\Toolbar;
@@ -123,7 +124,7 @@ Toolbar::addButton($createButton, UI\Toolbar\ButtonLocation::AFTER_TITLE);
 Toolbar::addButton([
 	'color' => UI\Buttons\Color::LIGHT_BORDER,
 	'link' => $arResult['PATH_TO_DISK'],
-	'text' => Loc::getMessage('DISK_DOCUMENTS_MY_LIBRARY'),
+	'text' => FilesTerminology::getMessage('DISK_DOCUMENTS_MY_LIBRARY'),
 	'icon' => UI\Buttons\Icon::DISK,
 	'dataset' => ['testid' => 'disk-documents-toolbar-my-library-btn'],
 ]);
@@ -149,17 +150,3 @@ Toolbar::addButton([
 	"link" => $arResult['PATH_TO_TRASHCAN_LIST'],
 	"text" => Loc::getMessage('DISK_DOCUMENTS_TOOLBAR_TRASH'),
 ]);
-
-if (
-	$arResult['VARIANT'] !== Disk\Type\DocumentGridVariant::FlipchartList
-	&& !Disk\Document\Vibeoffice\Feature::servesPortalEditing()
-)
-{
-	\Bitrix\Main\UI\Extension::load('ui.icon-set.solid');
-	Toolbar::addButton([
-		"className" => 'js-disk-promo-boost-button --style-filled-boost',
-		"dataset" => ['testid' => 'disk-documents-toolbar-boost-btn'],
-		"text" => Loc::getMessage('DISK_DOCUMENTS_TOOLBAR_BOOST'),
-		"noCaps" => true,
-	]);
-}

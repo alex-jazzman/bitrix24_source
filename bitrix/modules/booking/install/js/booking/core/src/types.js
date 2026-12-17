@@ -5,6 +5,7 @@ export type BookingParams = {
 	container: HTMLElement,
 	afterTitleContainer: HTMLElement,
 	counterPanelContainer: HTMLElement,
+	actionsContainer: HTMLElement,
 	isSlider: boolean,
 	currentUserId: number,
 	isFeatureEnabled: boolean,

@@ -11,3 +11,6 @@ $MESS['TASKS_COUNTERS_CHAT_BUTTON'] = 'Чаты задач';
 $MESS['TASKS_COUNTERS_CHAT_BUTTON_UNREAD_PLURAL_0'] = '#COUNT# новое сообщение';
 $MESS['TASKS_COUNTERS_CHAT_BUTTON_UNREAD_PLURAL_1'] = '#COUNT# новых сообщения';
 $MESS['TASKS_COUNTERS_CHAT_BUTTON_UNREAD_PLURAL_2'] = '#COUNT# новых сообщений';
+$MESS['TASKS_COUNTER_READ_ALL_CONFIRM_ARIA_TITLE'] = 'Прочитать все сообщения';
+$MESS['TASKS_COUNTER_READ_ALL_CONFIRM_MESSAGE'] = 'Непрочитанные сообщения в задачах будут отмечены прочитанными';
+$MESS['TASKS_COUNTER_READ_ALL_CONFIRM_TITLE'] = 'Прочитать все сообщения?';

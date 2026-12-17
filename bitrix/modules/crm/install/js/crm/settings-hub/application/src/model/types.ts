@@ -57,7 +57,6 @@ export type SettingRegistration = Readonly<{
 	id: SettingId,
 	navigationId?: string,
 	component: Component,
-	searchText?: string,
 	parentId?: SettingId,
 }>;
 

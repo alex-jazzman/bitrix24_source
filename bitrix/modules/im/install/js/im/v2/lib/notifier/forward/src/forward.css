@@ -1,7 +1,9 @@
+/* The actions share the line with the summary and wrap below it only when the line is too short. */
 .bx-im-notifier-forward-result {
 	display: flex;
-	flex-direction: column;
-	gap: 8px;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--ui-space-stack-xs) var(--ui-space-inline-md);
 }
 
 .bx-im-notifier-forward-result__summary,
@@ -9,25 +11,45 @@
 	margin: 0;
 }
 
-.bx-im-notifier-forward-result__list {
-	max-height: 180px;
-	margin: 0;
-	padding-inline-start: 20px;
-	overflow-y: auto;
-}
-
-.bx-im-notifier-forward-result__item + .bx-im-notifier-forward-result__item {
-	margin-top: 4px;
-}
-
-.bx-im-notifier-forward-result__recipient {
+.bx-im-notifier-forward-result__summary {
 	font-weight: var(--ui-font-weight-medium);
+}
+
+.bx-im-notifier-forward-result__summary.--progress {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.bx-im-notifier-forward-result__spinner {
+	flex: none;
+}
+
+/* The smallest messenger spinner is 20px with its border, taller than the 13px text line, and the balloon
+grew while sending. Fitted into the line, it keeps the height of the balloon the same as with the result. */
+.bx-im-notifier-forward-result__spinner .bx-im-elements-spinner__spinner {
+	box-sizing: border-box;
+	width: 12px;
+	height: 12px;
+}
+
+/* The reason of a common failure takes a line of its own under the summary and its actions. */
+.bx-im-notifier-forward-result__reason {
+	flex-basis: 100%;
+	order: 1;
+	color: var(--ui-color-base-3);
 }
 
 .bx-im-notifier-forward-result__actions {
 	display: flex;
-	gap: 12px;
-	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	align-items: baseline;
+}
+
+/* While a retry is running its disabled actions stay in the tree for the focus contract, but not on the screen. */
+.bx-im-notifier-forward-result[aria-busy="true"] .bx-im-notifier-forward-result__actions,
+.bx-im-notifier-forward-result[aria-busy="true"] .bx-im-notifier-forward-result__reason {
+	display: none;
 }
 
 .bx-im-notifier-forward-result__button {
@@ -38,6 +60,14 @@
 	text-decoration: underline;
 	background: transparent;
 	cursor: pointer;
+}
+
+.bx-im-notifier-forward-result__button.--primary {
+	color: var(--ui-color-accent-main-primary);
+}
+
+.bx-im-notifier-forward-result__button.--secondary {
+	color: var(--ui-color-base-3);
 }
 
 .bx-im-notifier-forward-result__button:disabled {

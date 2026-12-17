@@ -44,7 +44,7 @@
 	transform: translateY(-50%);
 	width: 54px;
 	height: 42px;
-	background: url('../images/zefir-responsible.png') center / contain no-repeat;
+	background: url('../images/zefir-responsible.webp') center / contain no-repeat;
 }
 
 /* two stacked lines: accented clickable title + gray subtitle */

@@ -376,9 +376,16 @@ this.BX.Crm = this.BX.Crm || {};
 			if (status !== SummaryStatus.Ready) {
 				return;
 			}
-			const state = await getState(holder.callId).catch(() => null);
-			if (state !== null) {
-				holder.apply(state);
+			const isCurrent = () => holder.isAlive?.() !== false && isAboutOwnClient(known, holder.known());
+			try {
+				const state = await getState(holder.callId);
+				if (isCurrent()) {
+					holder.apply(state);
+				}
+			} catch (error) {
+				if (isCurrent() && error instanceof SummaryApiError) {
+					holder.refuse?.(error);
+				}
 			}
 		};
 	}
@@ -440,6 +447,17 @@ this.BX.Crm = this.BX.Crm || {};
 		memo.stopWatchingChoice?.();
 		tab?.unmount();
 	}
+	function removeRefusedTab(callView) {
+		const memo = resolveMemo(callView);
+		const tab = memo.mounted;
+		memo.permanentlyRefused = true;
+		memo.openedByUser = false;
+		restoreActiveTab(callView);
+		callView.moreTabsMenu?.close();
+		dropMountedTab(callView);
+		tab?.remove();
+		callView.checkMoreButton?.();
+	}
 	function dropDetachedTab(callView) {
 		const memo = resolveMemo(callView);
 		if (memo.mounted !== null && !memo.mounted.container.isConnected) {
@@ -472,6 +490,11 @@ this.BX.Crm = this.BX.Crm || {};
 			callId: callView.callId,
 			known: () => known,
 			apply: next => tabComponent.applyState(next),
+			refuse: error => {
+				if (PERMANENT_REFUSALS.has(error.code)) {
+					removeRefusedTab(callView);
+				}
+			},
 			isAlive: () => {
 				if (container.isConnected) {
 					return true;
@@ -484,6 +507,7 @@ this.BX.Crm = this.BX.Crm || {};
 		const stopWatchingTheWindow = watchWindowClose(callView);
 		resolveMemo(callView).mounted = {
 			container,
+			remove: () => tab.remove(),
 			unmount: () => {
 				stopKeepingTheTabLast();
 				stopWatchingTheWindow();

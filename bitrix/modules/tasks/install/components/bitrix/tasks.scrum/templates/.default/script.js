@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
-(function (exports, main_core, main_core_events, ui_dialogs_messagebox, ui_navigationpanel, main_loader, main_popup, ui_analytics, ui_shortView, disk_diskPicker, main_polyfill_intersectionobserver, ui_entitySelector, ui_a11y, ui_hint, ui_draganddrop_draggable, pull_client, ui_buttons) {
+(function (exports, main_core, main_core_events, ui_dialogs_messagebox, ui_navigationpanel, main_loader, main_popup, ui_analytics, ui_buttons, ui_shortView, disk_diskPicker, ui_a11y, main_polyfill_intersectionobserver, ui_entitySelector, ui_hint, ui_draganddrop_draggable, pull_client, ui_iconSet_api_core) {
 	'use strict';
 
 	class SidePanel extends main_core_events.EventEmitter {
@@ -637,6 +637,8 @@ this.BX.Tasks = this.BX.Tasks || {};
 		});
 	}
 
+	const ATTACHMENT_SOURCE_SELECTOR = '[data-scrum-attachment-source]';
+	const ATTACHMENT_ACTION_SELECTOR = '[data-scrum-attachment-action]';
 	class DiskManager extends main_core_events.EventEmitter {
 		constructor(params) {
 			super(params);
@@ -652,14 +654,26 @@ this.BX.Tasks = this.BX.Tasks || {};
 				this.attachedIds = [];
 				this.emit('onFinish', attachedIds);
 			}, 500);
+			this.announceUploadResultDebounce = main_core.Runtime.debounce(() => this.announceUploadResult(), 500);
 			this.attachedIds = [];
+			this.uploadSuccessCount = 0;
+			this.uploadFailureCount = 0;
 			this.diskPickerContainer = null;
 			this.diskPicker = null;
+			this.popup = null;
+			this.focusZone = null;
+			this.attachmentMenuKeydownHandler = null;
+			this.shouldRestoreAttachmentMenuFocus = false;
+			this.diskFileDialogLoadItemsDoneHandler = this.openDiskFileDialog.bind(this);
 		}
 		showAttachmentMenu(node, lifecycleId = null) {
 			const controlId = main_core.Text.getRandom();
+			this.shouldRestoreAttachmentMenuFocus = false;
 			const popup = this.createAttachmentPopup(`disk-manager-attachment-menu-${main_core.Text.getRandom()}`, node, {
 				content: this.getAttachmentsLoaderContent(controlId),
+				ariaLabel: main_core.Loc.getMessage('TASKS_SCRUM_A11Y_ATTACH_MENU_LABEL'),
+				focusTrap: false,
+				cacheable: false,
 				autoHide: false,
 				closeByEsc: true,
 				angle: false,
@@ -667,6 +681,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 				offsetLeft: -32
 			});
 			this.popup = popup;
+			popup.getPopupContainer().dataset.testid = 'tasks-scrum-attachment-popup';
 			connectActionPanelDialogState({
 				publisher: this,
 				dialog: popup,
@@ -675,7 +690,9 @@ this.BX.Tasks = this.BX.Tasks || {};
 				closeEvents: ['onClose', 'onDestroy']
 			});
 			popup.subscribe('onShow', () => this.initAttachmentUploader(popup, controlId));
-			main_core_events.EventEmitter.subscribe('onFinish', () => this.popup.close());
+			popup.subscribe('onClose', () => this.handleAttachmentMenuClose());
+			popup.subscribe('onAfterClose', () => this.restoreAttachmentMenuFocus());
+			popup.subscribe('onDestroy', () => this.destroyAttachmentMenu());
 			popup.show();
 		}
 		createAttachmentPopup(popupId, bindElement, options) {
@@ -703,8 +720,101 @@ this.BX.Tasks = this.BX.Tasks || {};
 					this.bindDiskPicker(diskSelector, uploadMenu.getUploader());
 				}
 			} else if (BX.DiskFileDialog) {
-				main_core_events.EventEmitter.subscribe(BX.DiskFileDialog, 'loadItemsDone', this.openDiskFileDialog.bind(this));
+				main_core_events.EventEmitter.subscribe(BX.DiskFileDialog, 'loadItemsDone', this.diskFileDialogLoadItemsDoneHandler);
 			}
+			this.initAttachmentMenuFocusZone(filesChooser);
+		}
+		handleAttachmentMenuClose() {
+			const contentContainer = this.popup.contentContainer;
+			const activeElement = ui_a11y.FocusNavigator.getActiveElement(contentContainer);
+			this.shouldRestoreAttachmentMenuFocus = contentContainer.contains(activeElement) || ui_a11y.FocusNavigator.isFocusLost(contentContainer);
+			this.deactivateAttachmentMenuFocusZone();
+		}
+		restoreAttachmentMenuFocus() {
+			if (!this.shouldRestoreAttachmentMenuFocus) {
+				return;
+			}
+			this.shouldRestoreAttachmentMenuFocus = false;
+			const focusVisible = ui_a11y.FocusMonitor.Instance.getLastInputModality() === 'keyboard';
+			if (!this.targetElement.isConnected) {
+				ui_a11y.FocusMonitor.Instance.restoreFocus();
+				return;
+			}
+			if (ui_a11y.InteractivityChecker.isFocusable(this.targetElement)) {
+				ui_a11y.FocusNavigator.focusTarget(this.targetElement, {
+					preventScroll: true,
+					focusVisible
+				});
+				return;
+			}
+			ui_a11y.FocusNavigator.focusContainer(this.targetElement, {
+				preventScroll: true,
+				focusVisible
+			});
+		}
+		deactivateAttachmentMenuFocusZone() {
+			if (this.focusZone) {
+				this.focusZone.deactivate();
+				this.focusZone = null;
+			}
+		}
+		destroyAttachmentMenu() {
+			const focusZoneContainer = this.popup.contentContainer.querySelector('.diskuf-extended');
+			if (this.attachmentMenuKeydownHandler) {
+				if (focusZoneContainer) {
+					main_core.Event.unbind(focusZoneContainer, 'keydown', this.attachmentMenuKeydownHandler);
+				}
+				this.attachmentMenuKeydownHandler = null;
+			}
+			this.deactivateAttachmentMenuFocusZone();
+			if (BX.DiskFileDialog) {
+				main_core_events.EventEmitter.unsubscribe(BX.DiskFileDialog, 'loadItemsDone', this.diskFileDialogLoadItemsDoneHandler);
+			}
+			this.popup = null;
+		}
+		initAttachmentMenuFocusZone(filesChooser) {
+			const focusZoneContainer = filesChooser.querySelector('.diskuf-extended');
+			if (!focusZoneContainer) {
+				return;
+			}
+			this.focusZone = new ui_a11y.FocusZone(focusZoneContainer, {
+				bindKeys: ui_a11y.FocusKeys.ArrowVertical | ui_a11y.FocusKeys.HomeAndEnd,
+				focusOutBehavior: 'wrap',
+				focusableElementFilter: element => element.matches(ATTACHMENT_SOURCE_SELECTOR)
+			});
+			this.focusZone.activate();
+			this.attachmentMenuKeydownHandler = this.handleAttachmentMenuKeydown.bind(this);
+			main_core.Event.bind(focusZoneContainer, 'keydown', this.attachmentMenuKeydownHandler);
+			const firstAttachmentSource = [...focusZoneContainer.querySelectorAll(ATTACHMENT_SOURCE_SELECTOR)].find(attachmentSource => ui_a11y.InteractivityChecker.isFocusable(attachmentSource));
+			if (firstAttachmentSource) {
+				ui_a11y.FocusNavigator.focusTarget(firstAttachmentSource, {
+					preventScroll: true,
+					focusVisible: true
+				});
+			}
+		}
+		handleAttachmentMenuKeydown(event) {
+			if (event.key === 'Tab') {
+				event.preventDefault();
+				event.stopPropagation();
+				this.closeAttachmentMenu();
+				return;
+			}
+			if (event.key !== 'Enter' && event.key !== ' ') {
+				return;
+			}
+			const eventTarget = event.target;
+			const focusZoneContainer = event.currentTarget;
+			if (!main_core.Type.isDomNode(eventTarget) || !main_core.Type.isDomNode(focusZoneContainer)) {
+				return;
+			}
+			const attachmentSource = eventTarget.closest(ATTACHMENT_SOURCE_SELECTOR);
+			if (!attachmentSource || !focusZoneContainer.contains(attachmentSource) || attachmentSource.getAttribute('role') !== 'button') {
+				return;
+			}
+			event.preventDefault();
+			const attachmentAction = attachmentSource.querySelector(ATTACHMENT_ACTION_SELECTOR);
+			(attachmentAction || attachmentSource).click();
 		}
 		closeAttachmentMenu() {
 			if (this.popup) {
@@ -736,7 +846,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 		}
 		openDiskFileDialog() {
 			if (BX.DiskFileDialog.popupWindow !== null) {
-				BX.DiskFileDialog.popupWindow.subscribe('onClose', () => this.popup.close());
+				BX.DiskFileDialog.popupWindow.subscribe('onClose', () => this.closeAttachmentMenu());
 			}
 		}
 		bindDiskPicker(diskSelector, uploader) {
@@ -771,7 +881,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 				onClose: () => {
 					this.diskPicker = null;
 					this.diskPickerContainer = null;
-					this.popup.close();
+					this.closeAttachmentMenu();
 				}
 			});
 		}
@@ -780,9 +890,9 @@ this.BX.Tasks = this.BX.Tasks || {};
 		}
 		getAttachmentsLoaderContent(controlId) {
 			const filesChooser = main_core.Tag.render`
-			<div id="files_chooser">
+			<div id="files_chooser" data-testid="tasks-scrum-attachment-menu">
 			<div id="diskuf-selectdialog-${controlId}" class="diskuf-files-entity diskuf-selectdialog bx-disk">
-				<div class="diskuf-files-block">
+				<div class="diskuf-files-block" aria-hidden="true">
 					<div class="diskuf-placeholder">
 						<table class="files-list">
 							<tbody class="diskuf-placeholder-tbody"></tbody>
@@ -791,8 +901,14 @@ this.BX.Tasks = this.BX.Tasks || {};
 				</div>
 				<div class="diskuf-extended" style="display: block">
 					<input type="hidden" name="[${controlId}][]" value=""/>
-					<div class="diskuf-extended-item">
-						<label for="file_loader_${controlId}">
+					<div
+						class="diskuf-extended-item"
+						role="button"
+						tabindex="0"
+						data-testid="tasks-scrum-attachment-computer-source"
+						data-scrum-attachment-source
+					>
+						<label for="file_loader_${controlId}" data-scrum-attachment-action>
 							${main_core.Loc.getMessage('TASKS_SCRUM_FILES_LOADER_POPUP_FROM_COMPUTER')}
 						</label>
 						<input
@@ -805,12 +921,27 @@ this.BX.Tasks = this.BX.Tasks || {};
 						>
 					</div>
 					<div class="diskuf-extended-item">
-						<button type="button" class="diskuf-selector-link" data-testid="tasks-scrum-disk-picker-open-btn">
+						<button
+							type="button"
+							class="diskuf-selector-link"
+							data-testid="tasks-scrum-disk-picker-open-btn"
+							data-scrum-attachment-source
+						>
 							${main_core.Loc.getMessage('TASKS_SCRUM_FILES_LOADER_POPUP_FROM_B24')}
 						</button>
 					</div>
-					<div class="diskuf-extended-item">
-						<span class="diskuf-selector-link-cloud" data-bx-doc-handler="gdrive">
+					<div
+						class="diskuf-extended-item"
+						role="button"
+						tabindex="0"
+						data-testid="tasks-scrum-attachment-cloud-source"
+						data-scrum-attachment-source
+					>
+						<span
+							class="diskuf-selector-link-cloud"
+							data-bx-doc-handler="gdrive"
+							data-scrum-attachment-action
+						>
 							<span>${main_core.Loc.getMessage('TASKS_SCRUM_FILES_LOADER_POPUP_FROM_CLOUD')}</span>
 						</span>
 					</div>
@@ -821,6 +952,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 
 			/* eslint-disable */
 			BX.addCustomEvent(filesChooser, 'OnFileUploadSuccess', this.onFileUploadSuccess.bind(this));
+			BX.addCustomEvent(filesChooser, 'OnFileUploadFailed', this.onFileUploadFailed.bind(this));
 			/* eslint-enable */
 
 			return filesChooser;
@@ -829,8 +961,30 @@ this.BX.Tasks = this.BX.Tasks || {};
 			if (main_core.Type.isUndefined(file) || main_core.Type.isUndefined(uploaderFile)) {
 				return;
 			}
+			this.uploadSuccessCount++;
+			this.announceUploadResultDebounce();
 			this.attachedIds.push(fileResult.element_id.toString());
 			this.onFinishDebounce(this.attachedIds);
+		}
+		onFileUploadFailed() {
+			this.uploadFailureCount++;
+			this.announceUploadResultDebounce();
+		}
+		announceUploadResult() {
+			const successCount = this.uploadSuccessCount;
+			const failureCount = this.uploadFailureCount;
+			this.uploadSuccessCount = 0;
+			this.uploadFailureCount = 0;
+			if (failureCount > 0) {
+				ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('TASKS_SCRUM_A11Y_ATTACH_MENU_UPLOAD_FAILED', {
+					'#count#': failureCount.toString()
+				}), 'assertive');
+			}
+			if (successCount > 0) {
+				ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('TASKS_SCRUM_A11Y_ATTACH_MENU_UPLOAD_SUCCESS', {
+					'#count#': successCount.toString()
+				}), 'polite');
+			}
 		}
 	}
 
@@ -841,22 +995,63 @@ this.BX.Tasks = this.BX.Tasks || {};
 			this.visible = params.visible;
 			this.shown = false;
 			this.disabled = false;
+			this.showLabel = '';
+			this.hideLabel = '';
+			this.controlsId = null;
 		}
 		render() {
 			this.node = main_core.Tag.render`
-			<div class="tasks-scrum__item--btn-toggle-tasks ${this.visible ? '--visible' : ''}"></div>
+			<button
+				type="button"
+				class="tasks-scrum__item--btn-toggle-tasks --visible"
+				data-testid="tasks-scrum-item-subtasks-toggle-btn"
+				aria-label="${main_core.Text.encode(this.getCurrentLabel())}"
+				aria-expanded="${this.isShown() ? 'true' : 'false'}"
+				aria-disabled="${this.isDisabled() ? 'true' : 'false'}"
+				tabindex="-1"
+			></button>
 		`;
+			this.updateControls();
 			main_core.Event.bind(this.node, 'click', this.onClick.bind(this));
 			return this.node;
 		}
 		getNode() {
 			return this.node;
 		}
+		isVisible() {
+			return this.visible;
+		}
+		setLabel(label) {
+			this.setLabels(label, label);
+		}
+		setLabels(showLabel, hideLabel) {
+			this.showLabel = showLabel;
+			this.hideLabel = hideLabel;
+			if (this.node?.tagName === 'BUTTON') {
+				this.node.setAttribute('aria-label', this.getCurrentLabel());
+			}
+		}
+		getCurrentLabel() {
+			return this.isShown() ? this.hideLabel : this.showLabel;
+		}
+		setControls(controlsId) {
+			this.controlsId = controlsId;
+			this.updateControls();
+		}
+		updateControls() {
+			if (this.node?.tagName !== 'BUTTON') {
+				return;
+			}
+			if (this.controlsId) {
+				this.node.setAttribute('aria-controls', this.controlsId);
+			} else {
+				this.node.removeAttribute('aria-controls');
+			}
+		}
 		onClick() {
 			if (this.isDisabled()) {
 				return;
 			}
-			this.disable();
 			if (this.isShown()) {
 				this.emit('hide');
 			} else {
@@ -864,12 +1059,27 @@ this.BX.Tasks = this.BX.Tasks || {};
 			}
 		}
 		show() {
-			this.shown = true;
+			this.setShown(true);
 			this.unDisable();
 		}
 		hide() {
-			this.shown = false;
+			this.setShown(false);
 			this.unDisable();
+		}
+		beginShow() {
+			this.setShown(true);
+			this.disable();
+		}
+		beginHide() {
+			this.setShown(false);
+			this.disable();
+		}
+		setShown(shown) {
+			this.shown = shown;
+			if (this.node?.tagName === 'BUTTON') {
+				this.node.setAttribute('aria-expanded', this.isShown() ? 'true' : 'false');
+				this.node.setAttribute('aria-label', this.getCurrentLabel());
+			}
 		}
 		isShown() {
 			return this.shown;
@@ -879,9 +1089,11 @@ this.BX.Tasks = this.BX.Tasks || {};
 		}
 		disable() {
 			this.disabled = true;
+			this.node?.setAttribute('aria-disabled', 'true');
 		}
 		unDisable() {
 			this.disabled = false;
+			this.node?.setAttribute('aria-disabled', 'false');
 		}
 	}
 
@@ -1262,35 +1474,41 @@ this.BX.Tasks = this.BX.Tasks || {};
 			super(tags);
 			this.setEventNamespace('BX.Tasks.Scrum.Item.Tags');
 			this.tags = main_core.Type.isArray(tags) ? tags : [];
-			this.node = null;
+			this.node = [];
 		}
 		render() {
-			if (this.tags.length) {
-				this.node = main_core.Tag.render`
-				${this.tags.map(tag => {
-				return main_core.Tag.render`<div class="tasks-scrum__item--hashtag --visible">#${main_core.Text.encode(tag)}</div>`;
-			})}
-			`;
-			} else {
-				this.node = main_core.Tag.render`<div class="tasks-scrum__item--hashtag"></div>`;
-			}
-			if (main_core.Type.isArray(this.node)) {
-				this.node.forEach(node => {
-					main_core.Event.bind(node, 'click', this.onClick.bind(this));
+			this.node = this.tags.map(tag => {
+				const ariaLabel = main_core.Loc.getMessage('TASKS_SCRUM_A11Y_TAG_FILTER', {
+					'#tag#': tag
 				});
-			} else {
-				main_core.Event.bind(this.node, 'click', this.onClick.bind(this));
-			}
+				const node = main_core.Tag.render`
+				<button
+					type="button"
+					class="tasks-scrum__item--hashtag --visible"
+					tabindex="-1"
+					aria-label="${main_core.Text.encode(ariaLabel)}"
+				>#${main_core.Text.encode(tag)}</button>
+			`;
+				node.dataset.tagName = tag;
+				main_core.Event.bind(node, 'click', event => {
+					const button = event.currentTarget;
+					if (!main_core.Type.isElementNode(button)) {
+						return;
+					}
+					this.emit('click', button.dataset.tagName);
+				});
+				return node;
+			});
 			return this.node;
 		}
 		getNode() {
 			return this.node;
 		}
+		getNodeByValue(value) {
+			return this.node[this.tags.indexOf(value)] ?? null;
+		}
 		getValue() {
 			return this.tags;
-		}
-		onClick(event) {
-			this.emit('click', event.target.textContent.substring(1));
 		}
 		isEqualTags(tags) {
 			return JSON.stringify(this.getValue()) === JSON.stringify(tags.getValue());
@@ -1518,29 +1736,94 @@ this.BX.Tasks = this.BX.Tasks || {};
 		}
 	}
 
+	const TRANSITION_FALLBACK_TIMEOUT = 250;
 	class SubTasks extends main_core_events.EventEmitter {
 		constructor(parentItem) {
 			super();
 			this.setEventNamespace('BX.Tasks.Scrum.SubTasks');
 			this.parentItem = parentItem;
 			this.list = new Map();
+			this.id = `tasks-scrum-subtasks-${main_core.Text.getRandom()}`;
 			this.node = null;
+			this.regionNode = null;
+			this.listNode = null;
+			this.loading = false;
+			this.shown = false;
+			this.destroyed = false;
+			this.transitionResolvers = new Set();
+			this.transitionFallbackTimeout = null;
+			this.syncToggle();
 		}
 		render() {
-			this.removeYourself();
-			this.node = main_core.Tag.render`<div class="tasks-scrum__item-sub-tasks" role="presentation"></div>`;
+			if (this.node) {
+				return this.node;
+			}
+			this.node = main_core.Tag.render`
+			<div class="tasks-scrum__item-sub-tasks" role="listitem">
+				<div
+					id="${main_core.Text.encode(this.id)}"
+					class="tasks-scrum__item-sub-tasks-region"
+					role="region"
+					aria-label="${main_core.Text.encode(this.getRegionLabel())}"
+				></div>
+			</div>
+		`;
+			this.regionNode = this.node.querySelector('.tasks-scrum__item-sub-tasks-region');
+			this.syncToggle(this.id);
 			main_core.Event.bind(this.node, 'transitionend', this.onTransitionEnd.bind(this, this.node));
+			if (this.isEmpty()) {
+				this.beginLoading();
+			}
 			return this.node;
 		}
 		getNode() {
 			return this.node;
 		}
 		removeYourself() {
-			if (main_core.Type.isNull(this.getNode())) {
+			this.destroyed = true;
+			this.shown = false;
+			this.hideLoader();
+			this.completeTransition();
+			this.list.clear();
+			this.parentItem.getToggle()?.setControls(null);
+			if (!main_core.Type.isNull(this.node)) {
+				main_core.Dom.remove(this.node);
+			}
+			this.node = null;
+			this.regionNode = null;
+			this.listNode = null;
+			this.loader = null;
+		}
+		getLabel() {
+			return this.getRegionLabel();
+		}
+		getRegionLabel() {
+			return main_core.Loc.getMessage('TASKS_SCRUM_A11Y_SUBTASKS_REGION_LABEL', this.getLocPlaceholders());
+		}
+		getListLabel() {
+			return main_core.Loc.getMessage('TASKS_SCRUM_A11Y_SUBTASKS_LIST_LABEL', this.getLocPlaceholders());
+		}
+		getShowLabel() {
+			return main_core.Loc.getMessage('TASKS_SCRUM_A11Y_SHOW_SUBTASKS', this.getLocPlaceholders());
+		}
+		getHideLabel() {
+			return main_core.Loc.getMessage('TASKS_SCRUM_A11Y_HIDE_SUBTASKS', this.getLocPlaceholders());
+		}
+		getLocPlaceholders() {
+			return {
+				'#name#': this.parentItem.getName()?.getValue() || '',
+				'#id#': this.parentItem.getSourceId() || this.parentItem.getId()
+			};
+		}
+		syncToggle(controlsId = this.node ? this.id : null) {
+			const toggle = this.parentItem.getToggle();
+			if (!toggle) {
 				return;
 			}
-			main_core.Dom.remove(this.node);
-			this.node = null;
+			toggle.setLabels(this.getShowLabel(), this.getHideLabel());
+			toggle.setControls(controlsId);
+			this.regionNode?.setAttribute('aria-label', this.getRegionLabel());
+			this.listNode?.setAttribute('aria-label', this.getListLabel());
 		}
 		isEmpty() {
 			return this.list.size === 0;
@@ -1549,6 +1832,9 @@ this.BX.Tasks = this.BX.Tasks || {};
 			return this.parentItem;
 		}
 		addTask(item) {
+			if (this.destroyed) {
+				return;
+			}
 			this.list.set(item.getId(), item);
 		}
 		getList() {
@@ -1562,52 +1848,109 @@ this.BX.Tasks = this.BX.Tasks || {};
 		}
 		show() {
 			return new Promise(resolve => {
-				this.resolve = resolve;
-				if (main_core.Type.isNull(this.getNode())) {
+				if (this.destroyed || main_core.Type.isNull(this.getNode())) {
+					resolve();
 					return;
 				}
+				this.shown = true;
+				this.getNode().hidden = false;
+				this.getNode().inert = false;
 				if (this.list.size) {
+					const shouldAnnounce = this.loading;
 					this.hideLoader();
 					this.renderSubTasks();
+					if (shouldAnnounce) {
+						this.announceLoaded();
+					}
 				} else {
-					this.showLoader();
+					this.beginLoading();
 				}
 				main_core.Dom.style(this.getNode(), 'height', `${this.getNode().scrollHeight}px`);
+				this.waitTransition(resolve);
 			});
 		}
 		hide() {
 			return new Promise(resolve => {
-				this.resolve = resolve;
-				if (main_core.Type.isNull(this.getNode())) {
-					this.resolve();
-					return null;
+				if (this.destroyed || main_core.Type.isNull(this.getNode())) {
+					resolve();
+					return;
 				}
 				this.hideLoader();
+				this.shown = false;
+				this.getNode().inert = true;
 
 				/* eslint-disable */
 				this.getNode().style.height = `${this.getNode().scrollHeight}px`;
+				if (this.listNode) {
+					this.listNode.innerHTML = '';
+				}
 				this.getNode().clientHeight;
 				this.getNode().style.height = '0';
 				/* eslint-enable */
+
+				this.waitTransition(resolve);
 			});
+		}
+		showLoading() {
+			if (this.destroyed || main_core.Type.isNull(this.getNode())) {
+				return;
+			}
+			this.shown = true;
+			this.getNode().hidden = false;
+			this.getNode().inert = false;
+			this.beginLoading();
+			main_core.Dom.style(this.getNode(), 'height', `${this.getNode().scrollHeight}px`);
+		}
+		reset() {
+			this.parentItem.getToggle()?.hide();
+			main_core.Dom.removeClass(this.parentItem.getNode(), '--open');
+			this.hideLoader();
+			this.shown = false;
+			if (!main_core.Type.isNull(this.getNode())) {
+				this.getNode().inert = true;
+				this.getNode().hidden = true;
+				main_core.Dom.style(this.getNode(), 'height', '0');
+			}
+			if (this.listNode) {
+				this.listNode.innerHTML = '';
+			}
+			this.completeTransition();
 		}
 		isShown() {
-			return !main_core.Type.isNull(this.node);
+			return this.shown && !main_core.Type.isNull(this.node) && !this.node.hidden;
 		}
 		renderSubTasks() {
-			this.node.innerHTML = '';
+			this.regionNode.innerHTML = '';
+			this.listNode = main_core.Tag.render`
+			<div role="list" aria-label="${main_core.Text.encode(this.getListLabel())}"></div>
+		`;
+			main_core.Dom.append(this.listNode, this.regionNode);
 			this.list.forEach(item => {
-				main_core.Dom.append(item.render(), this.getNode());
+				main_core.Dom.append(item.render(), this.listNode);
 			});
+		}
+		beginLoading() {
+			if (!this.loading) {
+				this.loading = true;
+				this.regionNode.setAttribute('aria-busy', 'true');
+				BX.UI.Accessibility.LiveAnnouncer.announce(main_core.Loc.getMessage('TASKS_SCRUM_A11Y_SUBTASKS_LOADING', this.getLocPlaceholders()), 'polite');
+			}
+			this.showLoader();
+		}
+		announceLoaded() {
+			BX.UI.Accessibility.LiveAnnouncer.announce(main_core.Loc.getMessagePlural('TASKS_SCRUM_A11Y_SUBTASKS_LOADED', this.list.size, {
+				'#count#': this.list.size,
+				...this.getLocPlaceholders()
+			}), 'polite');
 		}
 		showLoader() {
 			if (this.loader) {
 				this.loader.show();
 				return;
 			}
-			const listPosition = main_core.Dom.getPosition(this.getNode());
+			const listPosition = main_core.Dom.getPosition(this.regionNode);
 			this.loader = new main_loader.Loader({
-				target: this.getNode(),
+				target: this.regionNode,
 				size: 60,
 				mode: 'inline',
 				color: 'rgba(82, 92, 105, 0.9)',
@@ -1619,22 +1962,51 @@ this.BX.Tasks = this.BX.Tasks || {};
 			this.loader.show();
 		}
 		hideLoader() {
+			this.loading = false;
+			this.regionNode?.removeAttribute('aria-busy');
 			if (this.loader) {
 				this.loader.hide();
 			}
 		}
-		onTransitionEnd(node) {
-			const isHide = main_core.Dom.style(node, 'height') === '0px';
-			if (isHide) {
-				this.removeYourself();
-			} else {
-				main_core.Dom.style(node, 'height', 'auto');
+		waitTransition(resolve) {
+			this.clearTransitionFallback();
+			this.transitionResolvers.add(resolve);
+			this.transitionFallbackTimeout = setTimeout(() => this.completeTransition(), TRANSITION_FALLBACK_TIMEOUT);
+		}
+		clearTransitionFallback() {
+			if (this.transitionFallbackTimeout) {
+				clearTimeout(this.transitionFallbackTimeout);
+				this.transitionFallbackTimeout = null;
 			}
-			this.resolve();
+		}
+		completeTransition() {
+			this.clearTransitionFallback();
+			const node = this.getNode();
+			const resolvers = [...this.transitionResolvers];
+			this.transitionResolvers.clear();
+			if (!node) {
+				resolvers.forEach(resolve => resolve());
+				return;
+			}
+			if (this.isShown()) {
+				main_core.Dom.style(node, 'height', 'auto');
+			} else {
+				node.hidden = true;
+				if (this.listNode) {
+					this.listNode.innerHTML = '';
+				}
+			}
+			resolvers.forEach(resolve => resolve());
+		}
+		onTransitionEnd(node, event) {
+			if (event.target !== node) {
+				return;
+			}
+			this.completeTransition();
 		}
 	}
 
-	const FOCUSABLE_CONTROL_SELECTORS = ['.tasks-scrum__item--link', '.tasks-scrum__item--title', '.tasks-scrum__item--comment-counter', '.tasks-scrum__item--attachment-counter', '.tasks-scrum__item--entity-tasks'];
+	const FOCUSABLE_CONTROL_SELECTORS = ['.tasks-scrum__item--link', '.tasks-scrum__item--btn-toggle-tasks.--visible', '.tasks-scrum__item--title', '.tasks-scrum__item--comment-counter', '.tasks-scrum__item--attachment-counter', '.tasks-scrum__item--entity-tasks', '.tasks-scrum__item--hashtag'];
 	class Item extends main_core_events.EventEmitter {
 		constructor(params) {
 			super(params);
@@ -1642,6 +2014,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 			this.groupMode = false;
 			this.decompositionMode = false;
 			this.actionPanelRequestedByKeyboard = false;
+			this.allowSubTasksToggle = true;
 			this.node = null;
 			this.toggle = null;
 			this.name = null;
@@ -1676,9 +2049,10 @@ this.BX.Tasks = this.BX.Tasks || {};
 			this.setImportant(params.isImportant);
 			this.pathToTask = params.pathToTask;
 		}
-		static buildItem(params) {
+		static buildItem(params, options = {}) {
 			const item = new Item(params);
-			item.setToggle(item.isParentTask());
+			item.setSubTasksToggleAllowed(options.allowSubTasksToggle !== false);
+			item.setToggle(item.shouldRenderSubTasksToggle());
 			item.setName(params.name);
 			item.setChecklist(params.checkListComplete, params.checkListAll);
 			item.setFiles(params.attachedFilesCount);
@@ -1696,15 +2070,55 @@ this.BX.Tasks = this.BX.Tasks || {};
 			return [...cardNode.querySelectorAll(FOCUSABLE_CONTROL_SELECTORS.join(','))];
 		}
 		setToggle(visible) {
-			const toggle = new Toggle({
-				visible
-			});
-			if (this.toggle) {
-				main_core.Dom.replace(this.toggle.getNode(), toggle.render());
+			if (!visible) {
+				this.removeSubTasks();
+				this.removeToggle();
+				return;
 			}
+			if (this.toggle) {
+				return;
+			}
+			const toggle = new Toggle({
+				visible: true
+			});
 			this.toggle = toggle;
 			this.toggle.subscribe('show', this.onShowToggle.bind(this));
 			this.toggle.subscribe('hide', this.onHideToggle.bind(this));
+			if (this.getNode()) {
+				this.insertToggleNode(this.toggle.render());
+			}
+			this.setSubTasks();
+		}
+		removeToggle() {
+			if (!this.toggle) {
+				return;
+			}
+			const toggleNode = this.toggle.getNode();
+			const isToggleFocused = toggleNode && toggleNode === document.activeElement;
+			this.toggle.unsubscribeAll();
+			if (toggleNode) {
+				main_core.Dom.remove(toggleNode);
+			}
+			this.toggle = null;
+			if (isToggleFocused) {
+				this.focusCard();
+			}
+		}
+		insertToggleNode(toggleNode) {
+			const mainInfoNode = this.getNode()?.querySelector('.tasks-scrum__item--main-info');
+			if (mainInfoNode) {
+				main_core.Dom.insertBefore(toggleNode, mainInfoNode);
+			}
+		}
+		setSubTasksToggleAllowed(allowed) {
+			this.allowSubTasksToggle = allowed === true;
+			this.setToggle(this.shouldRenderSubTasksToggle());
+		}
+		isSubTasksToggleAllowed() {
+			return this.allowSubTasksToggle;
+		}
+		shouldRenderSubTasksToggle(isParentTask = this.isParentTask()) {
+			return this.isSubTasksToggleAllowed() && isParentTask;
 		}
 		getToggle() {
 			return this.toggle;
@@ -1737,6 +2151,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 				this.name.getNode().focus();
 			}
 			this.updateAriaLabel();
+			this.getSubTasks()?.syncToggle();
 		}
 		getName() {
 			return this.name;
@@ -1855,11 +2270,26 @@ this.BX.Tasks = this.BX.Tasks || {};
 			return this.storyPoints;
 		}
 		setSubTasks() {
+			if (this.subTasks || !this.getToggle()) {
+				return;
+			}
 			this.subTasks = new SubTasks(this);
 			this.subTasks.subscribe('click', () => this.emit('showTask'));
 		}
 		getSubTasks() {
 			return this.subTasks;
+		}
+		removeSubTasks() {
+			if (!this.subTasks) {
+				return;
+			}
+			const subTasksNode = this.subTasks.getNode();
+			if (subTasksNode && subTasksNode.contains(document.activeElement)) {
+				this.focusCard();
+			}
+			this.subTasks.removeYourself();
+			this.subTasks.unsubscribeAll();
+			this.subTasks = null;
 		}
 		setId(id) {
 			this.id = main_core.Type.isInteger(id) ? parseInt(id, 10) : main_core.Type.isString(id) && id ? id : main_core.Text.getRandom();
@@ -1906,6 +2336,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 		}
 		setSourceId(sourceId) {
 			this.sourceId = main_core.Type.isInteger(sourceId) ? parseInt(sourceId, 10) : 0;
+			this.getSubTasks()?.syncToggle();
 		}
 		getSourceId() {
 			return this.sourceId;
@@ -1947,7 +2378,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 		setParentTask(value) {
 			this.parentTask = value === 'Y';
 			if (this.getNode()) {
-				this.setToggle(this.isParentTask());
+				this.setToggle(this.shouldRenderSubTasksToggle());
 				if (this.isParentTask()) {
 					main_core.Dom.addClass(this.getNode(), '--parent-tasks');
 					if (this.getSubTasksCount() > 1) {
@@ -2096,22 +2527,53 @@ this.BX.Tasks = this.BX.Tasks || {};
 			return this.node;
 		}
 		showSubTasks() {
+			if (!this.getToggle() || !this.getSubTasks()) {
+				return Promise.resolve();
+			}
 			main_core.Dom.addClass(this.getNode(), '--open');
-			this.getSubTasks().show().then(() => {
-				this.toggle.show();
+			this.toggle.setShown(true);
+			const subTasks = this.getSubTasks();
+			const toggle = this.getToggle();
+			return subTasks.show().then(() => {
+				if (this.getSubTasks() === subTasks && this.getToggle() === toggle) {
+					toggle.show();
+				}
 			});
 		}
 		hideSubTasks() {
+			if (!this.getToggle() || !this.getSubTasks()) {
+				return Promise.resolve();
+			}
 			main_core.Dom.removeClass(this.getNode(), '--open');
-			this.getSubTasks().hide().then(() => {
-				this.toggle.hide();
+			this.toggle.beginHide();
+			const subTasks = this.getSubTasks();
+			const toggle = this.getToggle();
+			return subTasks.hide().then(() => {
+				if (this.getSubTasks() === subTasks && this.getToggle() === toggle) {
+					toggle.hide();
+				}
 			});
 		}
+		beginSubTasksLoading() {
+			if (!this.getToggle()) {
+				return;
+			}
+			main_core.Dom.addClass(this.getNode(), '--open');
+			this.toggle.beginShow();
+		}
+		resetSubTasks() {
+			if (!this.getToggle() || !this.getSubTasks()) {
+				return;
+			}
+			main_core.Dom.removeClass(this.getNode(), '--open');
+			this.getSubTasks().reset();
+			this.toggle.hide();
+		}
 		cleanSubTasks() {
-			this.getSubTasks().cleanTasks();
+			this.getSubTasks()?.cleanTasks();
 		}
 		isShownSubTasks() {
-			return this.getSubTasks().isShown();
+			return Boolean(this.getSubTasks()?.isShown());
 		}
 		activateDecompositionMode() {
 			this.decompositionMode = true;
@@ -2137,7 +2599,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 		}
 		updateYourself(tmpItem) {
 			this.setAllowedActions(tmpItem.allowedActions);
-			this.setToggle(tmpItem.isParentTask());
+			this.setToggle(this.shouldRenderSubTasksToggle(tmpItem.isParentTask()));
 			if (this.getName().getValue() !== tmpItem.getName().getValue()) {
 				this.setName(tmpItem.getName().getValue());
 			}
@@ -2154,7 +2616,15 @@ this.BX.Tasks = this.BX.Tasks || {};
 				this.setEpic(tmpItem.getEpic().getValue());
 			}
 			if (!this.getTags().isEqualTags(tmpItem.getTags())) {
+				const focusedTag = this.getTags().getNode().find(tagNode => tagNode === document.activeElement);
+				const focusedTagName = focusedTag?.dataset.tagName;
 				this.setTags(tmpItem.getTags().getValue());
+				if (focusedTag && (!document.activeElement || document.activeElement === document.body)) {
+					const focusTarget = this.getTags().getNodeByValue(focusedTagName) ?? this.getNode();
+					focusTarget?.focus({
+						preventScroll: true
+					});
+				}
 			}
 			if (this.getResponsible().getValue() !== tmpItem.getResponsible().getValue()) {
 				this.setResponsible(tmpItem.getResponsible().getValue());
@@ -2181,6 +2651,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 		removeYourself() {
 			if (this.subTasks) {
 				this.subTasks.removeYourself();
+				this.subTasks.unsubscribeAll();
 			}
 			main_core.Dom.remove(this.node);
 			this.node = null;
@@ -2211,7 +2682,43 @@ this.BX.Tasks = this.BX.Tasks || {};
 			if (!this.getNode()) {
 				return;
 			}
+			if (this.hasNestedFocus()) {
+				this.removeAriaLabel();
+				return;
+			}
+			this.setAriaLabel();
+		}
+		setAriaLabel() {
 			main_core.Dom.attr(this.getNode(), 'aria-label', this.getAriaLabel());
+		}
+		removeAriaLabel() {
+			this.getNode().removeAttribute('aria-label');
+		}
+		hasNestedFocus(target) {
+			const node = this.getNode();
+			const focusedNode = target === undefined ? document.activeElement : target;
+			if (!node || !main_core.Type.isDomNode(focusedNode)) {
+				return false;
+			}
+			return focusedNode !== node && node.contains(focusedNode);
+		}
+		bindFocusHandlers() {
+			main_core.Event.bind(this.node, 'focusin', this.onItemFocusIn.bind(this));
+			main_core.Event.bind(this.node, 'focusout', this.onItemFocusOut.bind(this));
+		}
+		onItemFocusIn(event) {
+			if (this.hasNestedFocus(event.target)) {
+				this.removeAriaLabel();
+				return;
+			}
+			this.setAriaLabel();
+		}
+		onItemFocusOut(event) {
+			if (this.hasNestedFocus(event.relatedTarget)) {
+				this.removeAriaLabel();
+				return;
+			}
+			this.setAriaLabel();
 		}
 		renderShortView() {
 			const typeClass = (this.isParentTask() ? ' --parent-tasks ' : ' ') + (this.isSubTask() ? ' --subtasks ' : '');
@@ -2264,6 +2771,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 		`;
 			main_core.Event.bind(this.node, 'click', this.onItemClick.bind(this));
 			main_core.Event.bind(this.node, 'keydown', this.onItemKeyDown.bind(this));
+			this.bindFocusHandlers();
 			this.updateBorderColor();
 			return this.node;
 		}
@@ -2324,6 +2832,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 			this.updateTagsVisibility();
 			main_core.Event.bind(this.node, 'click', this.onItemClick.bind(this));
 			main_core.Event.bind(this.node, 'keydown', this.onItemKeyDown.bind(this));
+			this.bindFocusHandlers();
 			this.updateBorderColor();
 			return this.node;
 		}
@@ -2342,11 +2851,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 			const tagsNode = tagsContainer.querySelectorAll('.tasks-scrum__item--hashtag');
 			tagsNode.forEach(tagNode => main_core.Dom.remove(tagNode));
 			const tagList = tags.render();
-			if (main_core.Type.isArray(tagList)) {
-				tagList.forEach(tagNode => main_core.Dom.append(tagNode, tagsContainer));
-			} else {
-				main_core.Dom.append(tagList, tagsContainer);
-			}
+			tagList.forEach(tagNode => main_core.Dom.append(tagNode, tagsContainer));
 		}
 		onItemClick(event) {
 			const target = event.target;
@@ -2469,10 +2974,21 @@ this.BX.Tasks = this.BX.Tasks || {};
 			this.getNode()?.focus();
 		}
 		onShowToggle() {
-			this.emit('showSubTasks', this.getSubTasks());
+			const subTasks = this.getSubTasks();
+			if (subTasks) {
+				this.emit('showSubTasks', subTasks);
+			}
 		}
 		onHideToggle() {
 			this.hideSubTasks();
+		}
+		focusCard() {
+			if (!this.getNode()) {
+				return;
+			}
+			this.getNode().focus({
+				preventScroll: true
+			});
 		}
 		hasNode(parentNode, searchNode, skipParent = false) {
 			if (main_core.Type.isArray(parentNode)) {
@@ -2629,7 +3145,8 @@ this.BX.Tasks = this.BX.Tasks || {};
 			}
 			const focusZoneCard = this.focusZone?.getCurrentFocusedElement()?.closest(CARD_SELECTOR$1);
 			const currentTabStopCard = this.currentFocusedCard ?? (focusZoneCard && this.node?.contains(focusZoneCard) ? focusZoneCard : null);
-			this.node?.querySelectorAll(CARD_SELECTOR$1).forEach(card => {
+			const cards = this.focusZone ? this.cards : this.node?.querySelectorAll(CARD_SELECTOR$1);
+			cards?.forEach(card => {
 				this.setCardTabIndex(card, card === currentTabStopCard ? 0 : -1);
 			});
 			if (this.currentFocusedCard && !this.hasFocusInside()) {
@@ -2647,13 +3164,42 @@ this.BX.Tasks = this.BX.Tasks || {};
 			});
 		}
 		handleCardsMutation(mutationRecords) {
-			const hasElementChanges = mutationRecords.some(mutationRecord => {
-				return [...mutationRecord.addedNodes, ...mutationRecord.removedNodes].some(node => node.nodeType === Node.ELEMENT_NODE);
-			});
-			if (!hasElementChanges) {
+			const batchContext = {};
+			if (!mutationRecords.some(record => this.isFocusZoneMutation(record, batchContext))) {
 				return;
 			}
 			this.refreshFocusZone();
+		}
+		isFocusZoneMutation(record, batchContext) {
+			const addedElements = [...record.addedNodes].filter(node => node.nodeType === Node.ELEMENT_NODE);
+			const removedElements = [...record.removedNodes].filter(node => node.nodeType === Node.ELEMENT_NODE);
+			const structureSelector = `${CARD_SELECTOR$1},${STORY_POINTS_INPUT_SELECTOR}`;
+			if ([...addedElements, ...removedElements].some(node => {
+				return node.matches(structureSelector) || node.querySelector(structureSelector);
+			})) {
+				return true;
+			}
+			if (removedElements.some(node => {
+				return this.focusZoneElements.has(node) || [...node.querySelectorAll('*')].some(element => this.focusZoneElements.has(element));
+			})) {
+				return true;
+			}
+			if (addedElements.length === 0) {
+				return false;
+			}
+			const card = record.target.closest?.(CARD_SELECTOR$1);
+			if (!card) {
+				return false;
+			}
+			let focusableControls = batchContext?.focusableControls?.get(card);
+			if (!focusableControls) {
+				focusableControls = Item.getFocusableControls(card);
+				if (batchContext) {
+					batchContext.focusableControls ??= new WeakMap();
+					batchContext.focusableControls.set(card, focusableControls);
+				}
+			}
+			return focusableControls.some(control => addedElements.some(node => node.contains(control)));
 		}
 		refreshCards() {
 			this.cards = [...this.node.querySelectorAll(CARD_SELECTOR$1)];
@@ -3280,6 +3826,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 			return this.insertLoadedItemsBySort;
 		}
 		setItem(newItem) {
+			newItem.setSubTasksToggleAllowed(!this.isCompleted());
 			this.items.set(newItem.getId(), newItem);
 			this.subscribeToItem(newItem);
 			this.updateItemsMoveActivity();
@@ -3314,7 +3861,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 				}
 				itemsToRemove.set(item.getId(), item);
 				if (item.isParentTask()) {
-					item.getSubTasks().getList().forEach(collect);
+					item.getSubTasks()?.getList().forEach(collect);
 				}
 			};
 			items.forEach(item => {
@@ -3488,11 +4035,11 @@ this.BX.Tasks = this.BX.Tasks || {};
 			const listItemsNode = this.getListItemsNode();
 			const itemNode = item.getNode();
 			const loaderNode = this.getLoaderNode();
-			if (listItemsNode.lastElementChild.isEqualNode(loaderNode)) {
-				return loaderNode.previousElementSibling.isEqualNode(itemNode);
-			} else {
-				return listItemsNode.lastElementChild.isEqualNode(itemNode);
+			let lastItemNode = listItemsNode.lastElementChild;
+			while (lastItemNode && (lastItemNode === loaderNode || main_core.Dom.hasClass(lastItemNode, 'tasks-scrum__item-sub-tasks'))) {
+				lastItemNode = lastItemNode.previousElementSibling;
 			}
+			return lastItemNode === itemNode;
 		}
 		getFirstItemNode(input) {
 			const listItemsNode = this.getListItemsNode();
@@ -4872,6 +5419,15 @@ this.BX.Tasks = this.BX.Tasks || {};
 			const headerNode = this.node.parentNode;
 			main_core.Event.unbind(input, 'keydown', this.editKeydownHandler);
 			const isRenamed = this.sprint.getName() !== input.value;
+			if (isRenamed && input.value.trim() === '') {
+				input.value = this.sprint.getName();
+				this.emit('endEdit');
+				if (exitKey !== null) {
+					this.focusEditButton(headerNode);
+				}
+				ui_dialogs_messagebox.MessageBox.alert(main_core.Loc.getMessage('TASKS_SCRUM_SPRINT_HEADER_NAME_REQUIRED'));
+				return;
+			}
 			if (isRenamed) {
 				this.emit('changeName', input.value);
 			}
@@ -5713,7 +6269,9 @@ this.BX.Tasks = this.BX.Tasks || {};
 				return;
 			}
 			items.forEach(itemParams => {
-				const item = Item.buildItem(itemParams);
+				const item = Item.buildItem(itemParams, {
+					allowSubTasksToggle: !this.isCompleted()
+				});
 				item.setDisableStatus(this.isDisabled());
 				item.setShortView(this.getShortView());
 				this.items.set(item.getId(), item);
@@ -5903,7 +6461,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 				}
 				if (this.isSubTaskLoadingActive()) {
 					if (this.subTaskLoadingRequest.parentItem !== parentItem) {
-						parentItem.getToggle().unDisable();
+						parentItem.getToggle()?.unDisable();
 					}
 					return;
 				}
@@ -5928,10 +6486,12 @@ this.BX.Tasks = this.BX.Tasks || {};
 			});
 		}
 		onChangeName(baseEvent) {
+			const previousName = this.getName();
 			this.setName(baseEvent.getData());
 			this.emit('changeSprintName', {
 				sprintId: this.getId(),
-				name: this.getName()
+				name: this.getName(),
+				previousName
 			});
 		}
 		onChangeSprintDeadline(baseEvent) {
@@ -6060,6 +6620,9 @@ this.BX.Tasks = this.BX.Tasks || {};
 		}
 		activateSubTaskLoading(subTasks) {
 			const parentItem = subTasks.getParentItem();
+			parentItem.beginSubTasksLoading?.();
+			parentItem.getToggle()?.beginShow();
+			subTasks.showLoading();
 			this.subTaskLoadingRequest = {
 				parentItem,
 				subTasks,
@@ -6079,7 +6642,10 @@ this.BX.Tasks = this.BX.Tasks || {};
 			this.subTaskLoadingRequest = null;
 			request.toggle.unDisable();
 			if (!options.preserveContainer && request.subTasks.isEmpty() && request.subTasks.getNode() === request.node) {
-				request.subTasks.removeYourself();
+				request.subTasks.reset();
+				if (request.parentItem.getSubTasks() === request.subTasks) {
+					request.parentItem.resetSubTasks?.();
+				}
 			}
 		}
 		isSubTaskLoadingActive() {
@@ -12141,7 +12707,8 @@ this.BX.Tasks = this.BX.Tasks || {};
 					const freshItem = Item.buildItem(itemData);
 					let item = this.entityStorage.findItemByItemId(itemData.id);
 					if (!item) {
-						pendingItemOperations.push(this.addItemToEntity(freshItem, parentRequests.get(itemData.id)));
+						pendingItemOperations.push(this.addItemToEntity(freshItem, parentRequests.get(itemData.id), null, false));
+						freshItems.set(freshItem.getId(), freshItem);
 						return;
 					} else if (item.isSubTask() !== freshItem.isSubTask()) {
 						pendingItemOperations.push(this.updateItem(freshItem, item, false, parentRequests.get(item.getId())));
@@ -12240,7 +12807,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 			});
 			return entities;
 		}
-		addItemToEntity(item, parentRequest = null, isOriginRequestCurrent = null) {
+		addItemToEntity(item, parentRequest = null, isOriginRequestCurrent = null, reconcileHierarchy = true) {
 			if (item.isSubTask()) {
 				const parentItem = this.entityStorage.findItemBySourceId(item.getParentTaskId());
 				if (parentItem && !parentItem.isDecompositionMode()) {
@@ -12274,7 +12841,9 @@ this.BX.Tasks = this.BX.Tasks || {};
 				}
 				entity.adjustNumberTasks(1);
 				this.itemMover.moveToPosition(entity, entity, item);
-				return this.reconcileVisibleSubTasks(item);
+				if (reconcileHierarchy) {
+					return this.reconcileVisibleSubTasks(item);
+				}
 			}).catch(response => {
 				this.requestSender.showErrorAlert(response);
 			});
@@ -12345,7 +12914,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 					}
 					const parentItem = this.entityStorage.findItemBySourceId(item.getParentTaskId());
 					if (parentItem && parentItem !== item && parentItem.isParentTask()) {
-						parentItem.getSubTasks().getList().delete(item.getId());
+						parentItem.getSubTasks()?.getList().delete(item.getId());
 					}
 					entity.removeItem(item);
 					item.removeYourself();
@@ -13140,6 +13709,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 		}
 		#rebuildPlan(response) {
 			const filteredItemsData = response.data.items;
+			const completedSprintIds = new Set(response.data.completedSprints.map(sprintParams => sprintParams.id));
 			this.entityStorage.getAllItems().forEach(item => {
 				const entity = this.entityStorage.findEntityByEntityId(item.getEntityId());
 				if (entity?.isPlanned?.()) {
@@ -13153,7 +13723,9 @@ this.BX.Tasks = this.BX.Tasks || {};
 			});
 			const completedSprints = new Map();
 			filteredItemsData.forEach(itemParams => {
-				const item = Item.buildItem(itemParams);
+				const item = Item.buildItem(itemParams, {
+					allowSubTasksToggle: !completedSprintIds.has(itemParams.entityId ?? 0)
+				});
 				const entity = this.entityStorage.findEntityByEntityId(item.getEntityId());
 				if (response.data.completedSprints.length) {
 					response.data.completedSprints.forEach(sprintParams => {
@@ -13656,6 +14228,8 @@ this.BX.Tasks = this.BX.Tasks || {};
 			this.requestSender = params.requestSender;
 			this.entityStorage = params.entityStorage;
 			this.groupId = params.groupId;
+			this.focusOperationId = 0;
+			this.pendingFocusReference = null;
 		}
 		getModuleId() {
 			return 'tasks';
@@ -13666,53 +14240,228 @@ this.BX.Tasks = this.BX.Tasks || {};
 			};
 		}
 		onTagChanged(params) {
-			let tagDialogs = BX.UI.EntitySelector.Dialog.getInstances();
-			tagDialogs.forEach(dialog => {
-				dialog.hide();
-			});
-			if (parseInt(this.groupId, 10) !== params.groupId) {
+			const ownGroupId = this.normalizeGroupId(this.groupId);
+			const eventGroupId = this.normalizeGroupId(params?.groupId);
+			if (ownGroupId === null || eventGroupId === null || ownGroupId !== eventGroupId) {
 				return;
 			}
-			this.entityStorage.getBacklog().fadeOut();
-			const updatedTags = params.oldTagsNames;
-			let updatedTag = params.oldTagName;
-			const newTag = params.newTagName;
-			const items = this.entityStorage.getAllItems();
-			const itemsToUpdate = new Set();
-			items.forEach(item => {
-				const tags = item.getTags().getValue();
-				if (tags.find(tag => tag === updatedTag)) {
-					itemsToUpdate.add(item);
-				}
-				if (updatedTags) {
-					updatedTags.forEach(tag => {
-						let updatedTagFromArray = tag;
-						if (tags.find(tag => tag === updatedTagFromArray)) {
-							itemsToUpdate.add(item);
-						}
+			const change = this.getSupportedChange(params);
+			if (change === null) {
+				if (params.oldTagName === '' && params.newTagName === '' && !('oldTagsNames' in params)) {
+					this.hideDialogs(this.getTagDialogs(ownGroupId)).catch(error => {
+						console.error('tasks.scrum: failed to close tag selectors after tag deletion', error);
 					});
 				}
+				return;
+			}
+			const operationId = ++this.focusOperationId;
+			const dialogs = this.getTagDialogs(ownGroupId);
+			const focusSnapshot = this.getFocusSnapshot(dialogs);
+			this.pendingFocusReference = this.getNextFocusReference(focusSnapshot, change);
+			const hideBarrier = this.hideDialogs(dialogs);
+			this.updateItems(change);
+			BX.UI.Accessibility.LiveAnnouncer.announce(change.message, 'polite');
+			hideBarrier.then(() => {
+				if (operationId !== this.focusOperationId) {
+					return;
+				}
+				const focusReference = this.pendingFocusReference;
+				this.pendingFocusReference = null;
+				this.restoreFocus(focusSnapshot, focusReference);
+			}).catch(error => {
+				if (operationId === this.focusOperationId) {
+					this.pendingFocusReference = null;
+				}
+				console.error('tasks.scrum: failed to restore focus after tag update', error);
 			});
-			itemsToUpdate.forEach(item => {
+		}
+		normalizeGroupId(groupId) {
+			if (main_core.Type.isNumber(groupId)) {
+				return Number.isSafeInteger(groupId) && groupId > 0 ? groupId : null;
+			}
+			if (!main_core.Type.isString(groupId) || !/^\d+$/.test(groupId)) {
+				return null;
+			}
+			const normalizedGroupId = Number(groupId);
+			return Number.isSafeInteger(normalizedGroupId) && normalizedGroupId > 0 ? normalizedGroupId : null;
+		}
+		getSupportedChange(params) {
+			const oldTagName = params?.oldTagName;
+			const newTagName = params?.newTagName;
+			if (main_core.Type.isStringFilled(oldTagName) && main_core.Type.isStringFilled(newTagName)) {
+				return {
+					type: 'rename',
+					oldTagName,
+					newTagName,
+					message: main_core.Loc.getMessage('TASKS_SCRUM_A11Y_TAG_RENAMED', {
+						'#oldName#': oldTagName,
+						'#newName#': newTagName
+					})
+				};
+			}
+			if (!this.isEmptyTagName(oldTagName) || !this.isEmptyTagName(newTagName)) {
+				return null;
+			}
+			const oldTagsNames = params?.oldTagsNames;
+			if (main_core.Type.isArrayFilled(oldTagsNames) && oldTagsNames.every(tagName => main_core.Type.isStringFilled(tagName))) {
+				return {
+					type: 'massDelete',
+					oldTagsNames,
+					message: main_core.Loc.getMessage('TASKS_SCRUM_A11Y_TAGS_REMOVED')
+				};
+			}
+			return null;
+		}
+		isEmptyTagName(tagName) {
+			return main_core.Type.isNil(tagName) || main_core.Type.isString(tagName) && tagName === '';
+		}
+		getTagDialogs(groupId) {
+			const dialogs = BX.UI.EntitySelector.Dialog.getInstances().filter(dialog => {
+				const tagEntity = dialog.getEntity('task-tag');
+				const dialogGroupId = this.normalizeGroupId(tagEntity?.getOptions?.().groupId);
+				return dialog.isOpen() && dialogGroupId === groupId;
+			});
+			return [...new Set(dialogs)];
+		}
+		getFocusSnapshot(dialogs) {
+			const activeElement = BX.UI.Accessibility.FocusNavigator.getActiveElement();
+			const containers = dialogs.map(dialog => this.getDialogPopupContainer(dialog)).filter(container => main_core.Type.isElementNode(container));
+			const activeDialog = dialogs.find(dialog => {
+				const container = this.getDialogPopupContainer(dialog);
+				return main_core.Type.isElementNode(container) && main_core.Type.isElementNode(activeElement) && container.contains(activeElement);
+			});
+			const dialogTarget = activeDialog?.getTargetNode?.();
+			const dialogTargetNode = main_core.Type.isElementNode(dialogTarget) ? dialogTarget : null;
+			return {
+				containers,
+				dialogTarget: dialogTargetNode,
+				focusReference: this.getFocusReference(dialogTargetNode) ?? this.getFocusReference(activeElement)
+			};
+		}
+		getNextFocusReference(focusSnapshot, change) {
+			const focusReference = focusSnapshot.focusReference ?? (this.hasValidExternalFocus(focusSnapshot.containers) ? null : this.pendingFocusReference);
+			if (focusReference === null) {
+				return null;
+			}
+			return {
+				cardId: focusReference.cardId,
+				tagName: this.getMappedTagName(focusReference.tagName, change)
+			};
+		}
+		getDialogPopupContainer(dialog) {
+			const popup = dialog.getPopup?.();
+			const container = popup?.getPopupContainer?.();
+			return main_core.Type.isElementNode(container) ? container : null;
+		}
+		getFocusReference(node) {
+			if (!main_core.Type.isElementNode(node)) {
+				return null;
+			}
+			const cardNode = node.closest('.tasks-scrum__item[data-id]');
+			if (!main_core.Type.isElementNode(cardNode)) {
+				return null;
+			}
+			const tagNode = node.closest('.tasks-scrum__item--hashtag');
+			const tagName = main_core.Type.isElementNode(tagNode) && cardNode.contains(tagNode) ? tagNode.dataset.tagName : null;
+			return {
+				cardId: cardNode.dataset.id,
+				tagName: main_core.Type.isStringFilled(tagName) ? tagName : null
+			};
+		}
+		hideDialogs(dialogs) {
+			if (dialogs.length === 0) {
+				return Promise.resolve();
+			}
+			return new Promise(resolve => {
+				let pending = dialogs.length;
+				const finish = () => {
+					pending--;
+					if (pending === 0) {
+						resolve();
+					}
+				};
+				dialogs.forEach(dialog => {
+					let settled = false;
+					const settle = () => {
+						if (settled) {
+							return;
+						}
+						settled = true;
+						finish();
+					};
+					dialog.subscribeOnce('onHide', settle);
+				});
+				dialogs.forEach(dialog => dialog.hide());
+			});
+		}
+		updateItems(change) {
+			this.entityStorage.getAllItems().forEach(item => {
 				const currentTags = item.getTags().getValue();
-				currentTags.forEach((tag, index, array) => {
-					if (updatedTags && updatedTags.length !== 0 && updatedTags.find(tagInArr => tag === tagInArr)) {
-						array[index] = newTag;
-					} else if (tag === updatedTag) {
-						array[index] = newTag;
-					}
-				});
-				const newTags = [];
-				currentTags.forEach(tag => {
-					if (tag !== '') {
-						newTags.push(tag);
-					}
-				});
-				item.setTags(newTags);
+				const updatedTags = this.getUpdatedTags(currentTags, change);
+				if (!this.areTagsEqual(currentTags, updatedTags)) {
+					item.setTags(updatedTags);
+				}
 			});
-			setTimeout(() => {
-				this.entityStorage.getBacklog().fadeIn();
-			}, 1000);
+		}
+		getUpdatedTags(tags, change) {
+			if (change.type === 'rename') {
+				return tags.map(tag => {
+					return tag === change.oldTagName ? change.newTagName : tag;
+				});
+			}
+			const oldTagsNames = new Set(change.oldTagsNames);
+			return tags.filter(tag => !oldTagsNames.has(tag));
+		}
+		areTagsEqual(left, right) {
+			return left.length === right.length && left.every((tag, index) => tag === right[index]);
+		}
+		restoreFocus(focusSnapshot, focusReference) {
+			if (this.hasValidExternalFocus(focusSnapshot.containers)) {
+				return;
+			}
+			const item = this.getItemByFocusReference(focusReference);
+			const candidates = [focusSnapshot.dialogTarget, this.getTagNode(item, focusReference?.tagName), item?.getNode?.()];
+			candidates.some(candidate => this.tryRestoreFocus(candidate, focusSnapshot.containers));
+		}
+		hasValidExternalFocus(containers) {
+			const focusNavigator = BX.UI.Accessibility.FocusNavigator;
+			const activeElement = focusNavigator.getActiveElement();
+			return !focusNavigator.isFocusLost() && this.isValidFocusTarget(activeElement, containers);
+		}
+		getItemByFocusReference(focusReference) {
+			if (!main_core.Type.isStringFilled(focusReference?.cardId)) {
+				return null;
+			}
+			return [...this.entityStorage.getAllItems().values()].find(item => {
+				return String(item.getNode()?.dataset?.id) === focusReference.cardId;
+			}) ?? null;
+		}
+		getMappedTagName(tagName, change) {
+			if (!main_core.Type.isStringFilled(tagName)) {
+				return null;
+			}
+			if (change.type === 'rename') {
+				return tagName === change.oldTagName ? change.newTagName : tagName;
+			}
+			return change.oldTagsNames.includes(tagName) ? null : tagName;
+		}
+		getTagNode(item, tagName) {
+			if (!item || !main_core.Type.isStringFilled(tagName)) {
+				return null;
+			}
+			return item.getTags().getNodeByValue(tagName);
+		}
+		tryRestoreFocus(target, containers) {
+			if (!this.isValidFocusTarget(target, containers)) {
+				return false;
+			}
+			BX.UI.Accessibility.FocusNavigator.restoreFocus(target, {
+				preventScroll: true
+			});
+			return BX.UI.Accessibility.FocusNavigator.getActiveElement() === target;
+		}
+		isValidFocusTarget(target, containers) {
+			return main_core.Type.isElementNode(target) && target.isConnected && BX.UI.Accessibility.InteractivityChecker.isFocusable(target) && !containers.some(container => container === target || container.contains(target));
 		}
 	}
 
@@ -13732,6 +14481,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 			this.displayPriority = params.displayPriority;
 			this.isExactSearchApplied = params.isExactSearchApplied;
 			this.entityStorage = new EntityStorage();
+			this.sprintNameRequests = new Map();
 			this.entityStorage.addBacklog(Backlog.buildBacklog(params.backlog));
 			params.sprints.forEach(sprintData => {
 				sprintData.defaultSprintDuration = params.defaultSprintDuration;
@@ -13876,6 +14626,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 				isShortView: this.isShortView
 			});
 			shortView.renderTo(container);
+			shortView.node.setCollapsedIcon(ui_buttons.ButtonIcon.LIST);
 			shortView.subscribe('change', this.onChangeShortView.bind(this));
 		}
 		setDisplayPriority(value) {
@@ -14281,11 +15032,6 @@ this.BX.Tasks = this.BX.Tasks || {};
 				entity.setItem(newItem);
 				this.updateEntityCounters(entity);
 				if (this.decomposition && !entity.isBacklog()) {
-					const subTasks = parentItem.getSubTasks();
-					subTasks.addTask(newItem);
-					if (!subTasks.isShown()) {
-						entity.appendNodeAfterItem(subTasks.render(), parentItem.getNode());
-					}
 					const subTaskInfo = {};
 					subTaskInfo[newItem.getSourceId()] = {
 						sourceId: newItem.getSourceId(),
@@ -14297,6 +15043,11 @@ this.BX.Tasks = this.BX.Tasks || {};
 						...subTaskInfo
 					});
 					parentItem.setParentTask('Y');
+					const subTasks = parentItem.getSubTasks();
+					subTasks.addTask(newItem);
+					if (!subTasks.isShown()) {
+						entity.appendNodeAfterItem(subTasks.render(), parentItem.getNode());
+					}
 					parentItem.showSubTasks();
 				}
 				input.unDisable();
@@ -14354,8 +15105,13 @@ this.BX.Tasks = this.BX.Tasks || {};
 					sprint.setItem(subTaskItem);
 					subTasks.addTask(subTaskItem);
 				});
-				subTasks.getParentItem().showSubTasks();
-				responseApplied = true;
+				if (subTasks.isEmpty()) {
+					subTasks.reset();
+					subTasks.getParentItem().resetSubTasks?.();
+				} else {
+					await subTasks.getParentItem().showSubTasks();
+					responseApplied = true;
+				}
 				this.planBuilder.adjustSprintListWidth();
 			} catch (response) {
 				if (isCurrent()) {
@@ -14435,11 +15191,42 @@ this.BX.Tasks = this.BX.Tasks || {};
 			});
 		}
 		onChangeSprintName(baseEvent) {
-			const requestData = baseEvent.getData();
-			this.pullSprint.addIdToSkipUpdating(requestData.sprintId);
-			this.requestSender.changeSprintName(requestData).catch(response => {
+			const sprint = baseEvent.getTarget();
+			const {
+				sprintId,
+				name,
+				previousName
+			} = baseEvent.getData();
+			let state = this.sprintNameRequests.get(sprintId);
+			if (!state) {
+				state = {
+					confirmedName: previousName,
+					promise: null
+				};
+				this.sprintNameRequests.set(sprintId, state);
+			}
+			const sendRequest = () => {
+				this.pullSprint.addIdToSkipUpdating(sprintId);
+				return this.requestSender.changeSprintName({
+					sprintId,
+					name
+				});
+			};
+			const request = (state.promise ? state.promise.then(sendRequest) : sendRequest()).then(() => {
+				state.confirmedName = name;
+			}).catch(response => {
+				this.pullSprint.cleanSkipUpdate(sprintId);
+				if (state.promise === request && sprint.getName() === name) {
+					sprint.setName(state.confirmedName);
+				}
 				this.requestSender.showErrorAlert(response);
+			}).then(() => {
+				if (state.promise === request) {
+					this.sprintNameRequests.delete(sprintId);
+				}
 			});
+			state.promise = request;
+			return request;
 		}
 		onChangeSprintDeadline(baseEvent) {
 			const sprint = baseEvent.getTarget();
@@ -15675,16 +16462,43 @@ this.BX.Tasks = this.BX.Tasks || {};
 		render() {
 			const burnDownButton = new ui_buttons.Button({
 				text: main_core.Loc.getMessage('TASKS_SCRUM_ACTIVE_SPRINT_BUTTON'),
-				collapsedIcon: ui_buttons.ButtonIcon.PLAN,
 				color: ui_buttons.ButtonColor.PRIMARY,
 				size: ui_buttons.ButtonSize.EXTRA_SMALL,
 				round: true,
 				noCaps: true,
+				dataset: {
+					testid: 'tasks-scrum-completed-sprint-burn-down-btn'
+				},
 				onclick: () => {
 					this.onClick();
 				}
 			});
-			return burnDownButton.render();
+			const container = burnDownButton.render();
+			let iconNode = null;
+			const observer = new MutationObserver(() => {
+				const isCollapsed = main_core.Dom.hasClass(container, ui_buttons.ButtonStyle.COLLAPSED);
+				if (isCollapsed === Boolean(iconNode)) {
+					return;
+				}
+				observer.disconnect();
+				if (isCollapsed) {
+					burnDownButton.setIcon(ui_iconSet_api_core.Main.GRAPHS_DIAGRAM);
+					iconNode = container.firstElementChild;
+				} else {
+					main_core.Dom.remove(iconNode);
+					iconNode = null;
+					burnDownButton.setIcon(null);
+				}
+				observer.observe(container, {
+					attributes: true,
+					attributeFilter: ['class']
+				});
+			});
+			observer.observe(container, {
+				attributes: true,
+				attributeFilter: ['class']
+			});
+			return container;
 		}
 		onClick() {
 			this.emit('click');
@@ -15834,5 +16648,5 @@ this.BX.Tasks = this.BX.Tasks || {};
 
 	exports.Entry = Entry;
 
-})(this.BX.Tasks.Scrum = this.BX.Tasks.Scrum || {}, BX, BX.Event, BX.UI.Dialogs, BX.UI, BX, BX.Main, BX.UI.Analytics, BX.UI.ShortView, BX.Disk, BX, BX.UI.EntitySelector, BX.UI.Accessibility, BX.UI, BX.UI.DragAndDrop, BX, BX.UI);
+})(this.BX.Tasks.Scrum = this.BX.Tasks.Scrum || {}, BX, BX.Event, BX.UI.Dialogs, BX.UI, BX, BX.Main, BX.UI.Analytics, BX.UI, BX.UI.ShortView, BX.Disk, BX.UI.Accessibility, BX, BX.UI.EntitySelector, BX.UI, BX.UI.DragAndDrop, BX, BX.UI.IconSet);
 //# sourceMappingURL=script.js.map

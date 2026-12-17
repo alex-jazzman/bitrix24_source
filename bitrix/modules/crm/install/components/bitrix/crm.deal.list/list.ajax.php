@@ -38,6 +38,8 @@ if (!CModule::IncludeModule('crm'))
 	return;
 }
 
+use Bitrix\Crm\V2\Internal\Service\SystemField\HiddenRequiredFieldGuard;
+
 $userPerms = CCrmPerms::GetCurrentUserPermissions();
 if(!CCrmPerms::IsAuthorized())
 {
@@ -96,12 +98,18 @@ if (isset($_REQUEST['MODE']) && $_REQUEST['MODE'] === 'SEARCH')
 			$arFilter['%TITLE'] = $search;
 
 		$arDealStageList = CCrmStatus::GetStatusListEx('DEAL_STAGE');
-		$arSelect = array('ID', 'TITLE', 'STAGE_ID', 'COMPANY_TITLE', 'CONTACT_FULL_NAME');
+		$arSelect = array('ID', 'TITLE', 'STAGE_ID', 'CATEGORY_ID', 'COMPANY_TITLE', 'CONTACT_FULL_NAME');
+		$rowConcealment = new \Bitrix\Crm\V2\Internal\Service\SystemField\LegacyRowConcealment();
+		$readerId = (int)CCrmSecurityHelper::GetCurrentUserID();
 		$arOrder = array('TITLE' => 'ASC');
 		$obRes = CCrmDeal::GetList($arOrder, $arFilter, $arSelect, $nPageTop);
 		$arFiles = array();
 		while ($arRes = $obRes->Fetch())
 		{
+			// Nothing of the row is shown before the values closed to the reader are cut out of it.
+			$categoryId = isset($arRes['CATEGORY_ID']) ? (int)$arRes['CATEGORY_ID'] : null;
+			$arRes = $rowConcealment->withoutClosedValues($arRes, CCrmOwnerType::Deal, $categoryId, $readerId);
+
 			$clientTitle = (!empty($arRes['COMPANY_TITLE'])) ? $arRes['COMPANY_TITLE'] : '';
 			$clientTitle .= (($clientTitle !== '' && !empty($arRes['CONTACT_FULL_NAME'])) ? ', ' : '') . $arRes['CONTACT_FULL_NAME'];
 
@@ -291,7 +299,6 @@ elseif ($action === 'SAVE_PROGRESS' && check_bitrix_sessid())
 	else
 	{
 		$checkExceptions = $CCrmDeal->GetCheckExceptions();
-		$errorMessage = $entity->LAST_ERROR;
 		$responseData = array(
 			'TYPE' => CCrmOwnerType::DealName,
 			'ID' => $ID,
@@ -312,6 +319,17 @@ elseif ($action === 'SAVE_PROGRESS' && check_bitrix_sessid())
 			}
 			$responseData['CHECK_ERRORS'] = $checkErrors;
 			$responseData['CONTEXT'] = array('STAGE_ID' => $stageID);
+		}
+
+		// A refusal that names no field - a required field hidden from the user, for one - has no window of
+		// fields to open, so the stage bar shows its text.
+		if ($CCrmDeal->LAST_ERROR)
+		{
+			$responseData['ERROR'] = $CCrmDeal->LAST_ERROR;
+			if (HiddenRequiredFieldGuard::isRefusalIn((string)$CCrmDeal->LAST_ERROR))
+			{
+				$responseData['ERROR_CODE'] = HiddenRequiredFieldGuard::ERROR_CODE;
+			}
 		}
 
 		__CrmDealListEndResponse($responseData);

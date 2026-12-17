@@ -80,7 +80,27 @@ export class NavigationScheduler
 	{
 		this.#pageRequested = this.#state.history.hasMore;
 
-		return this.#schedule();
+		return this.#schedule().then(() => {
+			if (this.#state.history.error)
+			{
+				throw this.#state.history.error;
+			}
+		});
+	}
+
+	getPendingPage(): Promise<void> | null
+	{
+		if (!this.#state.pendingRefresh && !this.#state.history.refreshing)
+		{
+			return null;
+		}
+
+		return this.#queue.then(() => {
+			if (this.#state.history.error)
+			{
+				throw this.#state.history.error;
+			}
+		});
 	}
 
 	onHistoryPull(action: any): boolean
@@ -338,6 +358,10 @@ export class NavigationScheduler
 				this.#state.pendingRefresh = true;
 
 				return;
+			}
+			if (response.hasMore && (response.cursor === null || (append && response.cursor === cursor)))
+			{
+				throw new Error('History page cursor did not advance');
 			}
 			this.#state.snapshot = response.normalizedSnapshot;
 			this.#state.fingerprint = response.snapshotFingerprint;

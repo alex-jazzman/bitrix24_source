@@ -2,7 +2,11 @@ import { Type } from 'main.core';
 
 import { Sorter } from 'crm.kanban.sort';
 
-import { getStageTargetColumn, normalizeStageRealSorts } from './stage-editor-placement';
+import {
+	getStageRealSort,
+	getStageTargetColumn,
+	renumberStageRealSorts,
+} from './stage-editor-placement';
 import { ViewMode } from './viewmode';
 
 export default class PullOperation
@@ -19,6 +23,17 @@ export default class PullOperation
 			.setAction(data.action)
 			.setActionParams(data.actionParams)
 		;
+	}
+
+	/**
+	 * A push may come without the name of the item: such an item is not drawn by the push,
+	 * the load that follows the push adds it.
+	 */
+	static isItemWithoutName(actionParams: Object): boolean
+	{
+		const data = actionParams?.item?.data;
+
+		return Type.isPlainObject(data) && !Type.isString(data.name);
 	}
 
 	constructor(grid: BX.CRM.Kanban.Grid): void
@@ -239,6 +254,11 @@ export default class PullOperation
 			return;
 		}
 
+		if (PullOperation.isItemWithoutName(params))
+		{
+			return;
+		}
+
 		const column = this.grid.getColumn(params.item.data.columnId);
 		if (!column)
 		{
@@ -270,7 +290,12 @@ export default class PullOperation
 			...this.#getStageColumnOptions(stage),
 			targetId: targetColumn?.getId(),
 		});
-		normalizeStageRealSorts(this.grid.getColumns());
+
+		// Other channels send the stored sort and leave the sorts of the other stages as they are.
+		if (stage.sortNormalized === true)
+		{
+			renumberStageRealSorts(this.grid.getColumns());
+		}
 	}
 
 	updateStage(): void
@@ -305,7 +330,12 @@ export default class PullOperation
 			column,
 			getStageTargetColumn(stage, this.grid.getColumns(), column),
 		);
-		normalizeStageRealSorts(this.grid.getColumns());
+
+		// The other stages keep their stored sorts unless crm.kanban has renumbered them all.
+		if (stage.sortNormalized === true)
+		{
+			renumberStageRealSorts(this.grid.getColumns());
+		}
 	}
 
 	#getStageColumnOptions(stage: Object, currentData: Object = {}): Object
@@ -324,6 +354,7 @@ export default class PullOperation
 				description,
 				type: stage.type ?? stage.TYPE,
 				sort: parseInt(stage.sort, 10),
+				real_sort: getStageRealSort(stage) ?? currentData.real_sort,
 			},
 		};
 	}

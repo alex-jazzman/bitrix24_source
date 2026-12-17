@@ -1,16 +1,94 @@
 /* eslint-disable no-param-reassign */
 
-import { Type } from 'main.core';
+import { Easing, Type } from 'main.core';
 import { BuilderModel, type GetterTree, type ActionTree, type MutationTree } from 'ui.vue3.vuex';
 
 import { BusySlot, DraggedElementKind, Grid, Model, type AiCallBannerMode } from 'booking.const';
+import { gridTokens, GridTokenKey } from 'booking.lib.grid';
 import { Timezone } from 'booking.lib.timezone';
 import { Utils } from 'booking.lib.utils';
 import { type BusySlotDto } from 'booking.lib.busy-slots';
 import { type BookingModel, type DealData } from 'booking.model.bookings';
 
 import { getOverbookingOccupancy } from './lib';
-import { type InterfaceModelState, type Intersections, type MousePosition, type MoneyStatistics, type Occupancy, type DraggedDataTransfer, type Cell, type CellStats, type HoveredPlacementSlot } from './types';
+import { type InterfaceModelState, type Intersections, type MousePosition, type MoneyStatistics, type Occupancy, type DraggedDataTransfer, type MoveResourcePayload, type Cell, type CellStats, type HoveredPlacementSlot } from './types';
+
+const scrollRideDuration = 400;
+const scrollRideTransition = 'ease-out-quad';
+// a container stores the value it is given rounded, so only a wider gap means someone else moved the scroll
+const scrollRideTolerance = 1;
+
+let scrollRide = null;
+
+function prefersReducedMotion(): boolean
+{
+	if (!Type.isFunction(window.matchMedia))
+	{
+		return false;
+	}
+
+	return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function stopScrollRide(): void
+{
+	scrollRide?.stop();
+	scrollRide = null;
+}
+
+function rideScrollTo(store, target: number): void
+{
+	stopScrollRide();
+
+	const from = store.getters.scroll;
+
+	if (from === target || prefersReducedMotion())
+	{
+		store.commit('setScroll', target);
+
+		return;
+	}
+
+	let committed = from;
+
+	const ride = new Easing({
+		duration: scrollRideDuration,
+		progress: (delta: number) => {
+			// Easing re-arms the frame after stop(), so a ride called off must not touch the one that replaced it
+			if (scrollRide !== ride)
+			{
+				return;
+			}
+
+			// the container clamped the target or the user took over: the store already holds the reachable value
+			if (Math.abs(store.getters.scroll - committed) > scrollRideTolerance)
+			{
+				stopScrollRide();
+
+				return;
+			}
+
+			if (delta < 1)
+			{
+				committed = from + (target - from) * delta;
+				store.commit('setScroll', committed);
+			}
+		},
+		complete: () => {
+			if (scrollRide !== ride)
+			{
+				return;
+			}
+
+			scrollRide = null;
+			store.commit('setScroll', target);
+		},
+	});
+
+	ride.setTransition(scrollRideTransition);
+	scrollRide = ride;
+	ride.animateProgress();
+}
 
 export class Interface extends BuilderModel
 {
@@ -55,6 +133,7 @@ export class Interface extends BuilderModel
 				kind: '',
 			},
 			resizedBookingId: 0,
+			isResourceDragging: false,
 			isLoaded: false,
 			saleChannelsLoaded: false,
 			gridMode,
@@ -146,6 +225,8 @@ export class Interface extends BuilderModel
 			resizedBookingId: (state): number => state.resizedBookingId,
 			/** @function interface/isDragMode */
 			isDragMode: (state): boolean => state.draggedDataTransfer.id > 0 || state.resizedBookingId,
+			/** @function interface/isResourceDragging */
+			isResourceDragging: (state): boolean => state.isResourceDragging,
 			/** @function interface/isLoaded */
 			isLoaded: (state): boolean => state.isLoaded,
 			/** @function interface/gridMode */
@@ -396,6 +477,10 @@ export class Interface extends BuilderModel
 			setResizedBookingId: (store, resizedBookingId: number) => {
 				store.commit('setResizedBookingId', resizedBookingId);
 			},
+			/** @function interface/setIsResourceDragging */
+			setIsResourceDragging: (store, isResourceDragging: boolean): void => {
+				store.commit('setIsResourceDragging', isResourceDragging);
+			},
 			/** @function interface/setIsLoaded */
 			setIsLoaded: (store, isLoaded: boolean) => {
 				store.commit('setIsLoaded', isLoaded);
@@ -413,6 +498,7 @@ export class Interface extends BuilderModel
 
 				store.commit('setGridMode', gridMode);
 				store.commit('setHoveredPlacementSlot', null);
+				store.commit('clearSelectedCells');
 				store.commit('setHoveredPlacementSlotStats', null);
 				store.commit('setZoom', 1);
 				store.commit('setScroll', 0);
@@ -438,6 +524,24 @@ export class Interface extends BuilderModel
 			/** @function interface/setScroll */
 			setScroll: (store, scroll: number) => {
 				store.commit('setScroll', scroll);
+			},
+			/** @function interface/scrollToResource */
+			scrollToResource: (store, resourceId: number) => {
+				const place = store.getters.resourcesIds.indexOf(resourceId);
+				if (place < 0)
+				{
+					return;
+				}
+
+				const cellSize = store.getters.isWeekMode
+					? gridTokens.get(GridTokenKey.WeekCellHeight)
+					: gridTokens.get(GridTokenKey.DayCellWidth) * store.getters.zoom;
+
+				rideScrollTo(store, place * cellSize);
+			},
+			/** @function interface/stopScrollRide */
+			stopScrollRide: () => {
+				stopScrollRide();
 			},
 			/** @function interface/setOffHoursHover */
 			setOffHoursHover: (store, offHoursHover: boolean) => {
@@ -537,6 +641,10 @@ export class Interface extends BuilderModel
 			/** @function interface/deleteResourceId */
 			deleteResourceId: (store, resourceId: number) => {
 				store.commit('deleteResourceId', resourceId);
+			},
+			/** @function interface/moveResourceId */
+			moveResourceId: (store, payload: MoveResourcePayload): void => {
+				store.commit('moveResourceId', payload);
 			},
 			/** @function interface/setIntersectionMode */
 			setIntersectionMode: (store, isIntersectionForAll: boolean) => {
@@ -650,6 +758,9 @@ export class Interface extends BuilderModel
 			setDraggedDataTransfer: (state, draggedDataTransfer: DraggedDataTransfer) => {
 				state.draggedDataTransfer = draggedDataTransfer;
 			},
+			setIsResourceDragging: (state, isResourceDragging: boolean): void => {
+				state.isResourceDragging = isResourceDragging;
+			},
 			setIsLoaded: (state, isLoaded: boolean) => {
 				state.isLoaded = isLoaded;
 			},
@@ -752,13 +863,37 @@ export class Interface extends BuilderModel
 				state.disabledBusySlots = {};
 			},
 			setResourcesIds: (state, resourcesIds: number[]) => {
-				state.resourcesIds = resourcesIds.sort((a, b) => a - b);
+				state.resourcesIds = resourcesIds;
 			},
 			setPinnedResourceIds: (state, resourceIds: number[]): void => {
 				state.pinnedResourceIds = resourceIds;
 			},
 			deleteResourceId: (state, resourceId: number) => {
 				state.resourcesIds = state.resourcesIds.filter((id: number) => id !== resourceId);
+			},
+			moveResourceId: (state, { resourceId, targetResourceId, insertAfter }: MoveResourcePayload): void => {
+				const from = state.resourcesIds.indexOf(resourceId);
+				const to = state.resourcesIds.indexOf(targetResourceId);
+				if (from < 0 || to < 0 || resourceId === targetResourceId)
+				{
+					return;
+				}
+
+				const next = [...state.resourcesIds];
+				next.splice(from, 1);
+
+				const base = next.indexOf(targetResourceId);
+				const insertAt = insertAfter ? base + 1 : base;
+
+				// put back where it was taken from: the order is the one already in the state
+				if (insertAt === from)
+				{
+					return;
+				}
+
+				next.splice(insertAt, 0, resourceId);
+
+				state.resourcesIds = next;
 			},
 			setIntersectionMode: (state, isIntersectionForAll: boolean) => {
 				state.isIntersectionForAll = isIntersectionForAll;

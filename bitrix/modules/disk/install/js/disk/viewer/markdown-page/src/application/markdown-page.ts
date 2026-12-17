@@ -40,15 +40,13 @@ export type MarkdownPageOptions = {
 	composition: unknown | null,
 	document: DocumentState,
 	mode: 'view',
-	// the theme of the portal of the user; the shell of the page is always light
-	theme?: 'light' | 'dark',
 };
 
 /** @internal What the tests of the page replace in the editing mode; the page fills in the view itself. */
 export type MarkdownPageDeps = Omit<EditModeDeps, 'view' | 'onDocument'>;
 
 const HeaderContainerSelector = '.disk-document-header-container';
-const PullTagPattern = /^object_(\d+)$/;
+const PullTagPattern = /^disk_md_object_(\d+)$/;
 const ContentSelector = '[data-testid="disk-md-viewer-content"]';
 const DocumentRegionPhrase = 'DISK_MARKDOWN_PAGE_DOCUMENT_REGION_ARIA';
 // a quick editor shows no loader: it would only flash (AC-006)
@@ -183,7 +181,6 @@ export class MarkdownPage
 				document: this.#state.document,
 				contentUrl: this.#options.contentUrl,
 				name: this.#options.name,
-				theme: this.#options.theme,
 			},
 			{
 				...this.#deps,
@@ -230,6 +227,7 @@ export class MarkdownPage
 		pageNewVersionNotice.watch({
 			objectId: Number(match[1]),
 			pullTag,
+			target: this.#state.document.watch,
 			onShow: (notice: HTMLElement): void => {
 				Dom.insertBefore(notice, this.#content);
 			},
@@ -728,7 +726,6 @@ function normalizeOptions(options: MarkdownPageOptions): MarkdownPageOptions
 		composition: Type.isNil(raw.composition) ? null : raw.composition,
 		document: normalizeDocumentState(raw.document),
 		mode: 'view',
-		theme: raw.theme === 'dark' ? 'dark' : 'light',
 	};
 }
 

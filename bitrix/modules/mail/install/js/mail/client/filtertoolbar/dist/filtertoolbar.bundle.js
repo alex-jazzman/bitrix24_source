@@ -311,6 +311,13 @@ this.BX.Mail = this.BX.Mail || {};
 					return;
 				}
 				if (event.data.name === 'dirs') {
+					// a section has no number of its own, so the panel hides it as for a hidden folder; nor does
+					// it read all the letters of a folder, so the folder picked in its filter shows no button
+					if (event.data.activeSection) {
+						this.hideReadAllBtn();
+						this.hideCounter();
+						return;
+					}
 					const isAllMailMode = main_core.Loc.getMessage('MAIL_IS_ALL_MAIL_MODE') === 'Y';
 					const counters = event.data.counters;
 					const hidden = event.data.hidden;
@@ -320,13 +327,6 @@ this.BX.Mail = this.BX.Mail || {};
 						this.showReadAllBtn();
 					} else {
 						this.hideReadAllBtn();
-					}
-					const sectionCount = this.#getActiveSectionCount(event.data);
-					if (sectionCount !== null) {
-						// a section spans the whole mailbox, so its own number stands instead of the total
-						this.setCount(sectionCount, this.#getCounterUpdateOptions(event.data));
-						this.showCounter();
-						return;
 					}
 					if (currentDir === '') {
 						currentFolderCount = event.data.total;
@@ -362,15 +362,6 @@ this.BX.Mail = this.BX.Mail || {};
 			}
 			this.#counterAnimation?.destroy();
 			this.#counterAnimation = null;
-		}
-		#getActiveSectionCount(data) {
-			const activeSection = data.activeSection;
-			const sections = data.sections;
-			if (!activeSection || !sections) {
-				return null;
-			}
-			const count = Number(sections[activeSection]);
-			return Number.isFinite(count) ? count : null;
 		}
 	}
 

@@ -1,13 +1,13 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Booking = this.BX.Booking || {};
-(function (exports, booking_core, booking_const) {
+(function (exports, booking_lib_store, booking_const) {
 	'use strict';
 
 	const DayDurationTs = 24 * 60 * 60;
 	class DatePeriod {
 		static createByCurrentGridMode() {
-			const store = booking_core.Core.getStore();
+			const store = booking_lib_store.bookingStore.get();
 			const selectedDateTs = store.getters[`${booking_const.Model.Interface}/selectedDateTs`];
 			const selectedFirstDayPeriodTs = store.getters[`${booking_const.Model.Interface}/selectedFirstDayPeriodTs`];
 			const isWeekMode = store.getters[`${booking_const.Model.Interface}/isWeekMode`];
@@ -73,5 +73,5 @@ this.BX.Booking = this.BX.Booking || {};
 
 	exports.DatePeriod = DatePeriod;
 
-})(this.BX.Booking.Lib = this.BX.Booking.Lib || {}, BX.Booking, BX.Booking.Const);
+})(this.BX.Booking.Lib = this.BX.Booking.Lib || {}, BX.Booking.Lib, BX.Booking.Const);
 //# sourceMappingURL=date-period.bundle.js.map

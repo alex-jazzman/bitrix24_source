@@ -2,7 +2,7 @@ div.crm_import_example {
 	width: 628px;
 	height: 179px;
 	overflow: auto;
-	border: 1px solid #E8E8E8;
+	border: 1px solid var(--ui-color-raw-border-eee, #E8E8E8);
 }
 
 table.crm_import_example_table  tr th:first-child,
@@ -12,12 +12,12 @@ table.crm_import_example_table  tr td:first-child {
 table.crm_import_example_table  tr th,
 table.crm_import_example_table  tr td {
 	padding: 5px!important;
-	border-left: 1px solid #E8E8E8!important;
+	border-left: 1px solid var(--ui-color-raw-border-eee, #E8E8E8)!important;
 	white-space: nowrap;
-	border-bottom: 1px solid #E8E8E8!important;
+	border-bottom: 1px solid var(--ui-color-raw-border-eee, #E8E8E8)!important;
 }
 table.crm_import_example_table tr td.crm_import_example_table_td_error {
-	color: red;
+	color: var(--ui-color-raw-text-f00, red);
 	padding-top: 18px !important;
 }
 div.crm_import_entity {
@@ -34,8 +34,8 @@ div.crm_import_error span {
 	font-weight: bold;
 }
 .crm_notice_message {
-    background: url(./images/info.webp) no-repeat 10px 7px #FFFDC3;
-    border: 1px solid #FFCA63;
+    background: url(./images/info.webp) no-repeat 10px 7px var(--ui-color-raw-bg-ffc, #FFFDC3);
+    border: 1px solid var(--ui-color-raw-border-fc6, #FFCA63);
     margin: 1.117em 0;
     padding: 0.4em 1.117em;
 	padding-left: 2.4em;
@@ -48,8 +48,8 @@ div.crm_import_error span {
 	display: inline-block;
 }
 div.crm_import_require_fields {
-	border: 1px solid #FFCA63;
-	background-color: #FFFDC3;
+	border: 1px solid var(--ui-color-raw-border-fc6, #FFCA63);
+	background-color: var(--ui-color-raw-bg-ffc, #FFFDC3);
     padding: 0.4em 0.4em 0.4em 0.4em;
 	margin-bottom: 10px;
 }

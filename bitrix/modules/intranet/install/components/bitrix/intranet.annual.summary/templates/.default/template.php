@@ -13,34 +13,41 @@ global $APPLICATION;
 
 $asset = Asset::getInstance();
 $asset->addString('<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0">');
-$APPLICATION->SetPageProperty("BodyClass", "annual-summary-page");
+$webShared = $arResult['WEB_SHARED'] ?? null;
+$APPLICATION->SetPageProperty('BodyClass', 'annual-summary-public-page');
 Extension::load(['intranet.notify-banner.annual-summary']);
-
-$APPLICATION->SetTitle($arResult['FEATURE_TITLE']);
+$APPLICATION->SetTitle(htmlspecialcharsbx($arResult['FEATURE_TITLE']));
 
 Asset::getInstance()->addString(
-	'<meta property="og:title" content="' . $arResult['FEATURE_TITLE'] . '" />',
+	'<meta property="og:title" content="' . htmlspecialcharsbx($arResult['FEATURE_TITLE']) . '" />',
 );
 Asset::getInstance()->addString(
-	'<meta property="og:description" content="' . $arResult['FEATURE_DESCRIPTION'] . '" />',
+	'<meta property="og:description" content="' . htmlspecialcharsbx($arResult['FEATURE_DESCRIPTION']) . '" />',
 );
 Asset::getInstance()->addString(
 	'<meta property="og:type" content="website" />',
 );
 Asset::getInstance()->addString(
-	'<meta property="og:site_name" content="' . $arResult['SITE_NAME'] . '" />',
+	'<meta property="og:site_name" content="'
+	. htmlspecialcharsbx($arResult['SITE_NAME']) . '" />',
 );
 Asset::getInstance()->addString(
-	'<meta property="og:url" content="' . $_SERVER['REQUEST_SCHEME'] . '://' . $_SERVER['SERVER_NAME'] . $_SERVER['REQUEST_URI'] . '" />',
+	'<meta property="og:url" content="' . htmlspecialcharsbx(($_SERVER['REQUEST_SCHEME'] ?? 'https') . '://'
+		. ($_SERVER['SERVER_NAME'] ?? '') . ($_SERVER['REQUEST_URI'] ?? '')) . '" />',
 );
 // PNG is intentional: external Open Graph consumers do not reliably support WebP.
 Asset::getInstance()->addString(
-	'<meta property="og:image" content="' . $_SERVER['REQUEST_SCHEME'] . '://' . $_SERVER['SERVER_NAME'] . '/bitrix/images/intranet/annual-summary/rich.png" />',
+	'<meta property="og:image" content="' . htmlspecialcharsbx(($_SERVER['REQUEST_SCHEME'] ?? 'https') . '://'
+		. ($_SERVER['SERVER_NAME'] ?? '') . '/bitrix/images/intranet/annual-summary/rich.png?v=20261120') . '" />',
 );
 ?>
 
+<div id="annual-summary-public"></div>
 <script>
 	BX.ready(() => {
-		new BX.Intranet.NotifyBanner.AnnualSummary(<?= Json::encode($arResult['TOP_FEATURES'])?>, <?= Json::encode($arResult['FEATURES_OPTIONS'])?>).show();
+		BX.Intranet.NotifyBanner.PublicCard.show(
+			document.getElementById('annual-summary-public'),
+			<?= Json::encode($webShared, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>
+		);
 	});
 </script>

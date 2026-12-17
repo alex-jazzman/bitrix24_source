@@ -371,7 +371,28 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			}
 			return dialog.savedPositionMessageId || initialMessageId;
 		}
-		async #requestChat(actionName, params, options = {}) {
+		#requestChat(actionName, params, options = {}) {
+			const snapshot = this.#getCopilotLoadStateSnapshot(params.dialogId, params.chatId);
+			let unsubscribe = () => {};
+			if (this.#store.getters['chats/get']?.(snapshot.dialogId)?.type === im_v2_const.ChatType.copilot) {
+				let canApplyAutomaticTitle = this.#store.getters['copilot/chats/canApplyDefaultTitle'](snapshot.dialogId);
+				unsubscribe = this.#store.subscribe(({
+					type,
+					payload
+				}) => {
+					if (!['copilot/chats/update', 'copilot/chats/add'].includes(type) || payload?.dialogId !== snapshot.dialogId) {
+						return;
+					}
+					if (main_core.Type.isString(payload.confirmedTitle) && (!payload.titleIsAutomatic || canApplyAutomaticTitle)) {
+						snapshot.hasTitleTransition = true;
+						snapshot.titleTransitionCount = (snapshot.titleTransitionCount ?? 0) + 1;
+					}
+					canApplyAutomaticTitle = this.#store.getters['copilot/chats/canApplyDefaultTitle'](snapshot.dialogId);
+				});
+			}
+			return this.#loadChat(actionName, params, options, snapshot).finally(unsubscribe);
+		}
+		async #loadChat(actionName, params, options, copilotLoadStateSnapshot) {
 			const {
 				dialogId,
 				messageId
@@ -379,11 +400,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			const {
 				silent = false
 			} = options;
-			const copilotLoadStateSnapshot = this.#getCopilotLoadStateSnapshot(dialogId, params.chatId);
 			if (this.#affectsDialogLoadingState(actionName)) {
 				this.#markDialogAsLoading(dialogId);
 			}
-			const actionResult = await im_v2_lib_rest.runAction(actionName, {
+			let actionResult = await im_v2_lib_rest.runAction(actionName, {
 				data: params
 			}).catch(([error]) => {
 				console.error('ChatService: Load: error loading chat', error);
@@ -404,10 +424,30 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			if (this.#needLayoutRedirect(actionResult)) {
 				return this.#redirectToLayout(actionResult, messageId);
 			}
+			let refreshedTitle = false;
+			if (this.#needsCopilotTitleRefresh(actionResult, copilotLoadStateSnapshot)) {
+				const titleBeforeRefresh = this.#store.getters['chats/get']?.(copilotLoadStateSnapshot.dialogId)?.name;
+				const titleStateBeforeRefresh = this.#store.state?.copilot?.chats.collection[copilotLoadStateSnapshot.dialogId];
+				const wasCustom = titleStateBeforeRefresh?.titleIsCustom;
+				const wasDefault = titleStateBeforeRefresh?.titleIsDefault;
+				const transitionsBeforeRefresh = copilotLoadStateSnapshot.titleTransitionCount ?? 0;
+				try {
+					const refreshedResult = await im_v2_lib_rest.runAction(actionName, {
+						data: params
+					});
+					const titleStateAfterRefresh = this.#store.state?.copilot?.chats.collection[copilotLoadStateSnapshot.dialogId];
+					if (!this.#checkFeatureDisabled(refreshedResult) && !this.#needLayoutRedirect(refreshedResult) && this.#store.getters['chats/get']?.(copilotLoadStateSnapshot.dialogId)?.name === titleBeforeRefresh && titleStateAfterRefresh?.titleIsCustom === wasCustom && titleStateAfterRefresh?.titleIsDefault === wasDefault && (copilotLoadStateSnapshot.titleTransitionCount ?? 0) === transitionsBeforeRefresh) {
+						actionResult = refreshedResult;
+						refreshedTitle = true;
+					}
+				} catch (error) {
+					console.error('ChatService: Load: error refreshing Copilot title', error);
+				}
+			}
 			const {
 				dialogId: loadedDialogId,
 				chatId
-			} = await this.#updateModels(actionResult, copilotLoadStateSnapshot);
+			} = await this.#updateModels(actionResult, copilotLoadStateSnapshot, refreshedTitle);
 			const {
 				callInfo
 			} = actionResult;
@@ -431,11 +471,29 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					inputActions: []
 				};
 			}
+			const titleState = this.#store.state?.copilot?.chats.collection[storedDialogId];
 			return {
 				dialogId: storedDialogId,
+				titleIsCustom: titleState?.titleIsCustom,
+				titleIsDefault: titleState?.titleIsDefault,
+				title: this.#store.getters['chats/get']?.(storedDialogId)?.name,
 				generationState: this.#store.getters['copilot/chats/getGenerationState']?.(storedDialogId) ?? null,
 				inputActions: [...(this.#store.getters['chats/inputActions/getByDialogId']?.(storedDialogId) ?? [])]
 			};
+		}
+		#needsCopilotTitleRefresh(restResult, snapshot) {
+			if (!snapshot.dialogId) {
+				return false;
+			}
+			const currentTitleState = this.#store.state?.copilot?.chats.collection[snapshot.dialogId];
+			const currentTitle = this.#store.getters['chats/get']?.(snapshot.dialogId)?.name;
+			if (currentTitleState?.titleIsCustom !== true || currentTitleState.titleIsDefault !== false || currentTitle === snapshot.title) {
+				return false;
+			}
+			const extractor = new ChatDataExtractor(restResult);
+			const loadedChat = extractor.getChats().find(chat => chat.dialogId === snapshot.dialogId);
+			const loadedTitleState = extractor.getCopilot()?.chats?.find(chat => chat.dialogId === snapshot.dialogId);
+			return main_core.Type.isStringFilled(loadedChat?.name) && loadedTitleState?.titleIsCustom === true && loadedTitleState.titleIsDefault === false && loadedChat?.name !== snapshot.title && loadedChat?.name !== currentTitle;
 		}
 		#markDialogAsLoading(dialogId) {
 			void this.#store.dispatch('chats/update', {
@@ -465,16 +523,42 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		#affectsDialogLoadingState(actionName) {
 			return actionName !== im_v2_const.RestMethod.imV2ChatShallowLoad;
 		}
-		async #updateModels(restResult, copilotLoadStateSnapshot) {
+		#reconcileCopilotTitle(chats, copilotData, snapshot, refreshedTitle) {
+			const currentTitleState = this.#store.state?.copilot?.chats.collection[snapshot.dialogId];
+			const currentTitle = this.#store.getters['chats/get']?.(snapshot.dialogId)?.name;
+			const loadedChat = chats.find(chat => chat.dialogId === snapshot.dialogId && chat.type === im_v2_const.ChatType.copilot);
+			const loadedTitleState = copilotData?.chats?.find(chat => chat.dialogId === snapshot.dialogId);
+			const titleChangedDuringLoad = snapshot.hasTitleTransition || currentTitleState?.titleIsCustom !== snapshot.titleIsCustom || currentTitleState?.titleIsDefault !== snapshot.titleIsDefault || currentTitle !== snapshot.title;
+			const newServerTitle = main_core.Type.isStringFilled(loadedChat?.name) && loadedTitleState?.titleIsCustom === true && loadedTitleState.titleIsDefault === false && loadedChat.name !== snapshot.title && (currentTitleState?.titleIsDefault || refreshedTitle);
+			if (currentTitleState?.titleIsCustom && titleChangedDuringLoad && !newServerTitle && loadedChat && main_core.Type.isString(currentTitle)) {
+				loadedChat.name = currentTitle;
+				if (currentTitleState.titleIsDefault && loadedTitleState) {
+					loadedTitleState.titleIsCustom = true;
+					loadedTitleState.titleIsDefault = true;
+				}
+			}
+		}
+		async #updateModels(restResult, copilotLoadStateSnapshot, refreshedTitle = false) {
 			const extractor = new ChatDataExtractor(restResult);
-			const chatsPromise = this.#store.dispatch('chats/set', extractor.getChats());
+			const chats = extractor.getChats();
+			const copilotData = extractor.getCopilot();
+			this.#reconcileCopilotTitle(chats, copilotData, copilotLoadStateSnapshot, refreshedTitle);
+			const chatsPromise = this.#store.dispatch('chats/set', chats);
 			const filesPromise = this.#store.dispatch('files/set', extractor.getFiles());
 			const autoDeletePromise = this.#store.dispatch('chats/autoDelete/set', extractor.getAutoDeleteConfig());
 			const userManager = new im_v2_lib_user.UserManager();
 			const usersPromise = Promise.all([this.#store.dispatch('users/set', extractor.getUsers()), userManager.addUsersToModel(extractor.getAdditionalUsers())]);
-			const messagesPromise = Promise.all([this.#store.dispatch('messages/setChatCollection', {
-				messages: extractor.getMessages(),
-				clearCollection: true
+			const messages = extractor.getMessages();
+			const messageSnapshotsPromise = Promise.all(messages.map(message => this.#store.dispatch('messages/applyRecentGenerationSnapshot', {
+				message,
+				block: message.block,
+				source: 'rest',
+				addToChatCollection: false
+			})));
+			const messagesPromise = messageSnapshotsPromise.then(() => Promise.all([this.#store.dispatch('messages/setChatCollection', {
+				messages: messages.map(message => this.#store.getters['messages/getById'](message.id)).filter(Boolean),
+				clearCollection: true,
+				preservePreviewEvidence: true
 			}), this.#store.dispatch('messages/store', extractor.getMessagesToStore()), this.#store.dispatch('messages/pin/setPinned', {
 				chatId: extractor.getChatId(),
 				pinnedMessages: extractor.getPinnedMessageIds()
@@ -484,7 +568,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			extractor.hasPersonalPinsBlock() ? this.#store.dispatch('messages/pin/setPersonalPinned', {
 				chatId: extractor.getChatId(),
 				personalPins: extractor.getPersonalPins()
-			}) : null, this.#store.dispatch('messages/reactions/set', extractor.getReactions()), this.#store.dispatch('messages/comments/set', extractor.getCommentInfo())]);
+			}) : null, this.#store.dispatch('messages/reactions/set', extractor.getReactions()), this.#store.dispatch('messages/comments/set', extractor.getCommentInfo())]));
 			const copilotManager = new im_v2_lib_copilot.CopilotManager();
 			const dialogId = extractor.getDialogId();
 			const copilotGenerationState = extractor.getCopilotGenerationState();
@@ -492,7 +576,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			// chat-load is the source of truth for the generation state, but there is nothing to sync when
 			// the server sends none and the store has none either — skip the dispatch on every regular chat load
 			const hasStoredGenerationState = this.#store.getters['copilot/chats/getGenerationState'](dialogId) !== null;
-			const copilotPromise = Promise.all([copilotManager.handleChatLoadResponse(extractor.getCopilot()), isCopilotLoadStateActual && (copilotGenerationState || hasStoredGenerationState) ? this.#store.dispatch('copilot/chats/setGenerationState', {
+			const copilotPromise = Promise.all([copilotManager.handleChatLoadResponse(copilotData), isCopilotLoadStateActual && (copilotGenerationState || hasStoredGenerationState) ? this.#store.dispatch('copilot/chats/setGenerationState', {
 				dialogId,
 				generationState: copilotGenerationState
 			}) : null]);
@@ -501,9 +585,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				collabInfo: extractor.getCollabInfo()
 			});
 			const stickersPromise = Promise.all([this.#store.dispatch('stickers/messages/set', extractor.getStickerMessages()), this.#store.dispatch('stickers/set', extractor.getStickers())]);
-			const builderPromise = this.#store.dispatch('messages/builder/set', extractor.getMessages());
 			const customPromises = this.updateChatCustomModels(restResult);
-			await Promise.all([chatsPromise, filesPromise, usersPromise, messagesPromise, copilotPromise, collabPromise, autoDeletePromise, stickersPromise, builderPromise, ...customPromises]);
+			await Promise.all([chatsPromise, filesPromise, usersPromise, messagesPromise, copilotPromise, collabPromise, autoDeletePromise, stickersPromise, ...customPromises]);
 			if (extractor.isCopilotChat() && isCopilotLoadStateActual && copilotGenerationState?.status !== im_v2_const.CopilotGenerationStatus.generating) {
 				copilotManager.stopCopilotTyping(dialogId, copilotLoadStateSnapshot.inputActions);
 			}
@@ -861,14 +944,63 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			}
 			const dialog = this.#store.getters['chats/get'](dialogId);
 			const oldName = dialog.name;
+			const isCopilot = dialog.type === im_v2_const.ChatType.copilot;
+			const previousCopilot = isCopilot ? this.#store.state.copilot?.chats.collection[dialogId] : null;
+			const previousFlags = {
+				titleIsCustom: previousCopilot?.titleIsCustom ?? false,
+				titleIsDefault: previousCopilot?.titleIsDefault ?? false
+			};
+			let confirmedTitle = null;
+			let hasConfirmedManualTitle = previousFlags.titleIsCustom && !previousFlags.titleIsDefault;
+			let unsubscribe = () => {};
 			this.#updateChatTitleInModel(dialogId, newName);
+			const optimisticName = this.#store.getters['chats/get'](dialogId).name;
+			if (isCopilot) {
+				this.#store.dispatch('copilot/chats/setTitleIsDefault', {
+					dialogId,
+					titleIsDefault: false
+				});
+				unsubscribe = this.#store.subscribe(mutation => {
+					const payload = mutation.payload;
+					if (payload?.dialogId !== dialogId) {
+						return;
+					}
+					if (['copilot/chats/update', 'copilot/chats/add'].includes(mutation.type) && main_core.Type.isString(payload.confirmedTitle) && (!payload.titleIsAutomatic || !hasConfirmedManualTitle)) {
+						confirmedTitle = payload.confirmedTitle;
+						hasConfirmedManualTitle ||= !payload.titleIsAutomatic;
+					}
+				});
+			}
 			return this.#restClient.callMethod(im_v2_const.RestMethod.imChatUpdateTitle, {
 				dialog_id: dialogId,
 				title: newName
-			}).catch(result => {
-				this.#updateChatTitleInModel(dialogId, oldName);
-				console.error('ChatService: renameChat error', result.error());
-				im_v2_lib_notifier.Notifier.chat.onRenameError();
+			}).then(result => {
+				unsubscribe();
+				return result;
+			}, result => {
+				try {
+					if (!isCopilot) {
+						this.#updateChatTitleInModel(dialogId, oldName);
+					} else if (this.#store.getters['chats/get'](dialogId)?.name === optimisticName) {
+						this.#updateChatTitleInModel(dialogId, confirmedTitle ?? oldName);
+						if (confirmedTitle === null) {
+							const current = this.#store.state.copilot.chats.collection[dialogId];
+							this.#store.commit('copilot/chats/delete', dialogId);
+							this.#store.commit('copilot/chats/add', {
+								dialogId,
+								fields: {
+									...current,
+									...previousFlags
+								}
+							});
+						}
+					}
+					console.error('ChatService: renameChat error', result.error());
+					im_v2_lib_notifier.Notifier.chat.onRenameError();
+				} finally {
+					unsubscribe();
+				}
+				return null;
 			});
 		}
 		#updateChatTitleInModel(dialogId, title) {

@@ -540,10 +540,19 @@ jn.define('im/messenger/controller/sidebar-v2/controller/base/src/view', (requir
 			);
 		}
 
+		/**
+		 * @protected
+		 * @return {string|null}
+		 */
+		getChatInfoDescriptionText()
+		{
+			return this.chatTitle.getDescription({ useNotes: true });
+		}
+
 		renderChatInfo()
 		{
 			const titleParams = this.chatTitle.getTitleParams();
-			const descriptionText = this.chatTitle.getDescription({ useNotes: true });
+			const descriptionText = this.getChatInfoDescriptionText();
 			const detailText = titleParams.detailText;
 
 			return View(

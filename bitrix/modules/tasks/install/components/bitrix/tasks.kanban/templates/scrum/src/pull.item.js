@@ -1,4 +1,4 @@
-import {EventEmitter} from 'main.core.events';
+import { EventEmitter } from 'main.core.events';
 
 const eventEmitter = EventEmitter ?? BX.Event.EventEmitter;
 if (!EventEmitter)

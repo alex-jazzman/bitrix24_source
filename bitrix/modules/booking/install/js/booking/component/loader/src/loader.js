@@ -1,7 +1,7 @@
 import { LoaderFactory } from './internal/loader-factory';
-import { LoaderType } from './type';
+import { LoaderType } from './types';
 
-import type { BookingLoaderOptions } from './type';
+import type { BookingLoaderOptions } from './types';
 
 import './loader.css';
 

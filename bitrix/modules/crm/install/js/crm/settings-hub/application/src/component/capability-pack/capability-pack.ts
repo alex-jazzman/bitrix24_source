@@ -237,6 +237,7 @@ function getVisibleSections(
 	nodes: readonly RegisteredNode[],
 	query: string,
 	settingsStateContext: RuntimeSettingsStateContext,
+	navigationContext: NavigationContext,
 ): readonly VisibleSection[]
 {
 	const filter = new HubFilter();
@@ -253,7 +254,7 @@ function getVisibleSections(
 						...location.setting,
 						searchText: location.setting.navigationId === undefined
 							? settingsStateContext.getSearchText(location.setting.id)
-							: location.setting.searchText ?? '',
+							: navigationContext.get(location.setting.navigationId)?.meta.searchText ?? '',
 					})))
 					.map((setting) => setting.id),
 			);
@@ -383,7 +384,12 @@ export const CrmSettingsHubCapabilityPack = defineComponent({
 			});
 		}
 
-		const visibleSections = getVisibleSections(registeredNodes, this.query, this.settingsStateContext);
+		const visibleSections = getVisibleSections(
+			registeredNodes,
+			this.query,
+			this.settingsStateContext,
+			this.navigationContext,
+		);
 		this.scheduleSectionsChange(getContentSections(visibleSections));
 
 		const selectedSection = visibleSections.find(({ registration }) => (

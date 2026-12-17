@@ -529,7 +529,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				<BIcon
 					:name="isReplicate ? Outline.PAUSE_L : Outline.PLAY_L"
 					:size="20"
-					color="var(--ui-color-base-4)"
+					color="var(--ui-color-base-2)"
 					hoverable
 					aria-hidden="true"
 				/>
@@ -545,7 +545,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				<BIcon
 					:name="Outline.PAUSE_L"
 					:size="20"
-					color="var(--ui-color-base-4)"
+					color="var(--ui-color-base-2)"
 					aria-hidden="true"
 				/>
 				<TextSm className="tasks-replication-content-element-text">
@@ -562,7 +562,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				<BIcon
 					:name="Outline.GO_TO_L"
 					:size="20"
-					color="var(--ui-color-base-4)"
+					color="var(--ui-color-base-2)"
 					hoverable
 					aria-hidden="true"
 				/>
@@ -4593,7 +4593,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					@click="setHistorySheetShown(true)"
 				>
 					<TextXs className="tasks-field-replication-history-title">{{ historyTitle }}</TextXs>
-					<BIcon :name="Outline.CHEVRON_RIGHT_M" color="var(--ui-color-base-4)" aria-hidden="true"/>
+					<BIcon :name="Outline.CHEVRON_RIGHT_M" color="var(--ui-color-base-2)" aria-hidden="true"/>
 				</button>
 			</template>
 		</div>

@@ -49,6 +49,7 @@ jn.define('im/messenger/const/rest', (require, exports, module) => {
 		imV2FolderSort: 'im.v2.Folder.sort',
 		imV2FolderSaveList: 'im.v2.Folder.saveList',
 		imV2FolderHide: 'im.v2.Folder.hide',
+		imV2FolderShow: 'im.v2.Folder.show',
 		imV2FolderMute: 'im.v2.Folder.mute',
 		imV2FolderUnmute: 'im.v2.Folder.unmute',
 		imV2FolderSetChatFolders: 'im.v2.Folder.setChatFolders',
@@ -143,6 +144,7 @@ jn.define('im/messenger/const/rest', (require, exports, module) => {
 
 		imV2ChatCopilotUpdateRole: 'im.v2.Chat.Copilot.updateRole',
 		imV2ChatCopilotUpdateEngine: 'im.v2.Chat.Copilot.updateEngine',
+		imV2ChatDictationTranscribe: 'im.v2.Chat.Dictation.transcribe',
 		imV2ChatTaskCreateByAi: 'im.v2.Chat.Task.createByAi',
 		imV2ChatMemberEntitiesList: 'im.v2.Chat.MemberEntities.list',
 		imV2ChatStructureLink: 'im.v2.Chat.Structure.link',
@@ -242,11 +244,17 @@ jn.define('im/messenger/const/rest', (require, exports, module) => {
 		serverTime: 'server.time',
 
 		imopenlinesDialogGet: 'imopenlines.dialog.get',
+		imopenlinesConfigListGet: 'imopenlines.config.list.get',
+		imopenlinesV2ChatLoad: 'imopenlines.v2.Chat.load',
+		imopenlinesV2ChatLoadInContext: 'imopenlines.v2.Chat.loadInContext',
 		imopenlinesV2RecentList: 'imopenlines.v2.Recent.list',
 		imopenlinesOperatorAnswer: 'imopenlines.operator.answer',
 		imopenlinesOperatorSkip: 'imopenlines.operator.skip',
 		imopenlinesOperatorSpam: 'imopenlines.operator.spam',
 		imopenlinesOperatorFinish: 'imopenlines.operator.finish',
+		imopenlinesOperatorTransfer: 'imopenlines.operator.transfer',
+		imopenlinesSessionModePin: 'imopenlines.session.mode.pin',
+		imopenlinesSessionModeUnpin: 'imopenlines.session.mode.unpin',
 
 		immobileApiSettingsGet: 'immobile.api.Settings.get',
 

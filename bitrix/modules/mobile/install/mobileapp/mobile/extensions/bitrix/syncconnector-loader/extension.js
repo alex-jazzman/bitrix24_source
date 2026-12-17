@@ -100,6 +100,7 @@ jn.define('syncconnector-loader', (require, exports, module) => {
 		}
 
 		/**
+		 * The caller enters the call with the camera: the entry hands the flag over to the SDK as is.
 		 * @param {number} userId
 		 */
 		startCall(userId)
@@ -111,7 +112,7 @@ jn.define('syncconnector-loader', (require, exports, module) => {
 			}
 
 			void new Promise((resolve) => {
-				resolve(entry.startCall({ userId, video: false }));
+				resolve(entry.startCall({ userId, video: true }));
 			}).catch(() => {});
 		}
 
@@ -152,6 +153,30 @@ jn.define('syncconnector-loader', (require, exports, module) => {
 			void new Promise((resolve) => {
 				resolve(entry.startChatCall({ chatId, video: false }));
 			}).catch(() => {});
+		}
+
+		/**
+		 * Whether the outgoing calls of the app go through Sync only, as the entry answers at this moment.
+		 * The entry of an older version has no such method: the answer is "no".
+		 * @return {boolean}
+		 */
+		isSyncOnly()
+		{
+			const { entry } = this.#state;
+			if (typeof entry?.isSyncOnly !== 'function')
+			{
+				return false;
+			}
+
+			try
+			{
+				return entry.isSyncOnly() === true;
+			}
+			catch
+			{
+				// an unexpected failure of syncconnector, which is updated separately from mobile
+				return false;
+			}
 		}
 
 		reset()

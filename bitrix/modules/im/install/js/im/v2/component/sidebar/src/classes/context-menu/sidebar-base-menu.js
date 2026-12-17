@@ -2,7 +2,8 @@ import { Loc } from 'main.core';
 
 import { BaseMenu } from 'im.v2.lib.menu';
 import { Notifier } from 'im.v2.lib.notifier';
-import { EventType } from 'im.v2.const';
+import { PermissionManager } from 'im.v2.lib.permission';
+import { ActionByRole, EventType } from 'im.v2.const';
 
 import type { EventEmitter } from 'main.core.events';
 import type { MenuItemOptions, MenuOptions } from 'ui.system.menu';
@@ -67,5 +68,18 @@ export class SidebarMenu extends BaseMenu
 				this.menuInstance.close();
 			},
 		};
+	}
+
+	canDeleteOwnItem(authorId: number): boolean
+	{
+		if (authorId !== this.getCurrentUserId())
+		{
+			return false;
+		}
+
+		return PermissionManager.getInstance().canPerformActionByRole(
+			ActionByRole.deleteOwnMessage,
+			this.context.dialogId,
+		);
 	}
 }

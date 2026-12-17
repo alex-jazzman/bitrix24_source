@@ -1,0 +1,79 @@
+/* the floating header and the copy of the column tilt as one, the way a booking card does when it
+   is dragged; both turn around the point the pointer holds, set on the elements themselves */
+@keyframes booking-resource-drag-preview-tilt {
+	from {
+		transform: translateZ(0) rotate(0deg);
+	}
+
+	to {
+		transform: translateZ(0) rotate(var(--booking-resource-drag-preview-angle));
+	}
+}
+
+.ui-draggable--draggable.--booking-resource-drag-preview,
+.booking-booking-resource-drag-preview {
+	--booking-resource-drag-preview-angle: 1.5deg;
+
+	animation: 100ms booking-resource-drag-preview-tilt both;
+}
+
+/* the library tilts the header of its own accord and hangs a shadow on it: the tilt now belongs to
+   the whole copy, and the shadow has to read as one surface with the column below */
+.ui-draggable--draggable.--booking-resource-drag-preview > .booking-booking-header-resource {
+	animation: none;
+	box-shadow: var(--ui-shadow-left-xl), var(--ui-shadow-right-xl);
+}
+
+.ui-draggable--draggable.--booking-resource-drag-preview.--vertical > .booking-booking-header-resource {
+	box-shadow: var(--ui-shadow-top-xl), var(--ui-shadow-bottom-xl);
+}
+
+.booking-booking-resource-drag-preview {
+	position: fixed;
+	/* right under the floating element of the library, which stands at 9999 */
+	z-index: 9998;
+	pointer-events: none;
+	background: var(--ui-color-background-primary);
+	box-shadow: var(--ui-shadow-left-xl), var(--ui-shadow-right-xl);
+}
+
+.booking-booking-resource-drag-preview.--vertical {
+	box-shadow: var(--ui-shadow-top-xl), var(--ui-shadow-bottom-xl);
+}
+
+.booking-booking-resource-drag-preview__content {
+	position: absolute;
+}
+
+/* The place the resource will drop into. The column keeps its width and height in the grid, so the
+   slot is the column itself with its contents blanked out: the library hides the header of the
+   gesture the same way, and the mark brings it back as the top of the very same slot. */
+.booking-booking-grid-column.--resource-drop-slot,
+.booking-booking__booking__week-grid_row.--resource-drop-slot,
+.ui-draggable--type-move .booking-booking-header-resource.--resource-drop-slot {
+	visibility: visible;
+	background: var(--ui-color-palette-blue-10);
+	outline: var(--ui-border-width-thin) dashed var(--ui-color-palette-blue-40);
+	/* an outline draws over the neighbours, an inset one keeps the grid lines where they are */
+	outline-offset: calc(-1 * var(--ui-border-width-thin));
+}
+
+.booking-booking-grid-column.--resource-drop-slot > *,
+.booking-booking__booking__week-grid_row.--resource-drop-slot > *,
+.booking-booking-header-resource.--resource-drop-slot > * {
+	visibility: hidden;
+}
+
+/* the week row fades out its tail with a gradient of its own, and a pseudo-element keeps painting
+   while the children of the slot are blanked out */
+.booking-booking__booking__week-grid_row.--resource-drop-slot::before {
+	display: none;
+}
+
+/* the window the grid of the copy is drawn in: it starts past the row under the header, and the
+   clipping keeps the cells of a scrolled grid from creeping into that row */
+.booking-booking-resource-drag-preview__window {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+}

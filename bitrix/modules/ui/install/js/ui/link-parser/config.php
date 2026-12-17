@@ -7,6 +7,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 
 return [
 	'js' => 'dist/link-parser.bundle.js',
+	'namespace' => 'BX.UI.LinkParser',
 	'rel' => [
 		'main.core',
 		'ui.text-parser',

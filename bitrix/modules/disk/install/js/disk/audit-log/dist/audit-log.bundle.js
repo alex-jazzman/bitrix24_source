@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Disk = this.BX.Disk || {};
-(function (exports, main_core, main_core_events, ui_dialogs_messagebox, ui_notification, ui_infoHelper, ui_system_illustration_vue, ui_system_alert_vue, ui_system_alert, ui_system_typography_vue, ui_buttons, ui_sidepanel, ui_vue3, ui_vue3_components_button, ui_vue3_mixins_locMixin, clipboard, main_date, ui_iconSet_api_vue, ui_iconSet_disk, ui_iconSet_outline, ui_system_skeleton_vue, ui_vue3_components_avatar, main_popup, ui_system_dialog, ui_system_chip_vue, ui_system_typography) {
+(function (exports, main_core, main_core_events, ui_analytics, ui_dialogs_messagebox, ui_notification, ui_infoHelper, ui_system_illustration_vue, ui_system_alert_vue, ui_system_alert, ui_system_typography_vue, ui_buttons, ui_sidepanel, ui_vue3, ui_vue3_components_button, ui_vue3_mixins_locMixin, clipboard, main_date, ui_iconSet_api_vue, ui_iconSet_disk, ui_iconSet_outline, ui_system_skeleton_vue, ui_vue3_components_avatar, main_popup, ui_system_dialog, ui_system_chip_vue, ui_system_typography) {
 	'use strict';
 
 	const VALUE_KEY_PREFIX = 'DISK_AUDIT_LOG_VALUE_';
@@ -41,7 +41,8 @@ this.BX.Disk = this.BX.Disk || {};
 		disk_access_add: 'DISK_AUDIT_LOG_CARD_ACCESS_ADD',
 		disk_access_edit: 'DISK_AUDIT_LOG_CARD_ACCESS_EDIT',
 		disk_access_sharing: 'DISK_AUDIT_LOG_CARD_ACCESS_SHARING',
-		disk_access_full: 'DISK_AUDIT_LOG_CARD_ACCESS_FULL'
+		disk_access_full: 'DISK_AUDIT_LOG_CARD_ACCESS_FULL',
+		disk_access_read_sharing: 'DISK_AUDIT_LOG_CARD_ACCESS_READ_SHARING'
 	};
 	const UNIFIED_LINK_ACCESS_LABELS = {
 		R: 'DISK_AUDIT_LOG_CARD_ACCESS_VIEW',
@@ -2972,6 +2973,7 @@ this.BX.Disk = this.BX.Disk || {};
 		#currentPageState;
 		#latestRequestId = 0;
 		#latestRequestUrl;
+		#analyticsRequest = null;
 		#disposed = false;
 		#eventCardRequestId = 0;
 		#beforeRequestHandler = null;
@@ -3008,7 +3010,10 @@ this.BX.Disk = this.BX.Disk || {};
 			this.#renderInitialListState();
 			this.#bindSettingsAction();
 			this.#subscribe();
-			void this.#refreshListState();
+			const viewState = this.#refreshListState();
+			if (this.#params.settingsMenu.enabled) {
+				this.#reportListOpening(viewState);
+			}
 			void this.#recordPageOpened();
 		}
 		dispose() {
@@ -3391,13 +3396,14 @@ this.BX.Disk = this.BX.Disk || {};
 				this.#ownSlider = slider;
 				this.#sliderClosedHandler = () => {
 					this.#sliderWasClosed = true;
+					this.#analyticsRequest = null;
 				};
 				this.#sliderOpenedHandler = () => {
 					if (!this.#sliderWasClosed || this.#leaveIfDetached()) {
 						return;
 					}
 					this.#sliderWasClosed = false;
-					this.#reloadLatestPage();
+					this.#reloadLatestPage('opening');
 				};
 				eventBus.addCustomEvent(slider, SLIDER_CLOSED_EVENT, this.#sliderClosedHandler);
 				eventBus.addCustomEvent(slider, SLIDER_OPENED_EVENT, this.#sliderOpenedHandler);
@@ -3502,6 +3508,9 @@ this.BX.Disk = this.BX.Disk || {};
 				this.#eventCardRequestId++;
 				void this.#loadEventCardContent(view, eventId, this.#eventCardRequestId);
 			});
+			if (result.state === 'ok' && !this.#sliderWasClosed && this.#mount.isConnected) {
+				this.#reportListInspection('event_card');
+			}
 		}
 		#handleBeforeRequest(grid, request) {
 			const requestGridId = main_core.Type.isStringFilled(request.gridId) ? request.gridId : getGridId(grid);
@@ -3513,6 +3522,10 @@ this.BX.Disk = this.BX.Disk || {};
 			} : {};
 			this.#latestRequestId++;
 			this.#latestRequestUrl = main_core.Type.isStringFilled(request.url) ? request.url : this.#params.pageUrl;
+			this.#analyticsRequest = !this.#sliderWasClosed && data.apply_filter === 'Y' && getFilterById(this.#params.filterId)?.isSetOutside?.() !== true ? {
+				id: this.#latestRequestId,
+				kind: 'filter'
+			} : null;
 			data.auditRequestId = this.#latestRequestId;
 			const filterRequestData = getFilterRequestData(this.#params.filterId);
 			if (filterRequestData !== null) {
@@ -3526,27 +3539,53 @@ this.BX.Disk = this.BX.Disk || {};
 			}
 			const metadataElement = this.#mount.querySelector('[data-audit-event-row-id][data-audit-request-id], .disk-audit-log__empty[data-audit-request-id]');
 			if (!main_core.Type.isElementNode(metadataElement)) {
-				void this.#refreshListState();
+				this.#refreshListState();
 				return;
 			}
 			const metadata = metadataElement;
 			const requestId = Number.parseInt(metadata.dataset.auditRequestId ?? '', 10);
 			if (requestId !== this.#latestRequestId) {
-				this.#reloadLatestPage();
+				this.#reloadLatestPage(this.#analyticsRequest?.kind);
 				return;
 			}
 			const state = metadata.dataset.auditState;
-			if (main_core.Type.isStringFilled(state) && pageStates.has(state)) {
+			const hasCurrentState = main_core.Type.isStringFilled(state) && pageStates.has(state);
+			if (hasCurrentState) {
 				this.#currentPageState = state;
 			}
 			if (this.#currentPageState === 'disabled' && this.#mount.querySelector('[data-audit-event-row-id]') !== null) {
 				this.#historyAvailable = true;
 			}
-			void this.#refreshListState();
+			const viewState = this.#refreshListState();
+			this.#reportListUpdate(requestId, hasCurrentState ? viewState : null);
 		}
-		#reloadLatestPage() {
+		#reportListUpdate(requestId, viewState) {
+			const request = this.#analyticsRequest;
+			if (request?.id !== requestId) {
+				return;
+			}
+			this.#analyticsRequest = null;
+			if (viewState === null) {
+				return;
+			}
+			if (request.kind === 'opening') {
+				this.#reportListOpening(viewState);
+				return;
+			}
+			if (viewState === 'grid' || viewState === 'filtered_empty' || viewState === 'empty_history') {
+				this.#reportListInspection('filter');
+			}
+		}
+		#reloadLatestPage(analyticsKind) {
+			const previousRequestId = this.#latestRequestId;
 			const grid = getGridInstance(this.#params.gridId);
 			grid?.reloadTable?.('POST', {}, false, this.#latestRequestUrl);
+			if (analyticsKind !== undefined && this.#latestRequestId !== previousRequestId) {
+				this.#analyticsRequest = {
+					id: this.#latestRequestId,
+					kind: analyticsKind
+				};
+			}
 		}
 		async #recordPageOpened() {
 			if (!successfulInitialStates.has(this.#params.initialPage.state)) {
@@ -3557,6 +3596,29 @@ this.BX.Disk = this.BX.Disk || {};
 			} catch {
 				console.error('The audit page opening could not be recorded.');
 			}
+		}
+		#reportListOpening(viewState) {
+			if (this.#currentPageState !== 'ok' && this.#currentPageState !== 'empty') {
+				return;
+			}
+			if (viewState === 'grid' || viewState === 'empty_history') {
+				ui_analytics.sendData({
+					tool: 'files',
+					category: 'audit_log',
+					event: 'open_audit_log',
+					status: 'success',
+					p1: viewState === 'grid' ? 'state_rows' : 'state_empty'
+				});
+			}
+		}
+		#reportListInspection(element) {
+			ui_analytics.sendData({
+				tool: 'files',
+				category: 'audit_log',
+				event: 'inspect_audit_log',
+				status: 'success',
+				c_element: element
+			});
 		}
 		#refreshListState() {
 			const filter = getFilterContext(this.#params.filterId);
@@ -3569,6 +3631,7 @@ this.BX.Disk = this.BX.Disk || {};
 			});
 			this.#renderListState(viewState);
 			this.#renderHistoryNotice(this.#currentPageState === 'disabled' && this.#historyAvailable && viewState !== 'disabled');
+			return viewState;
 		}
 		#renderHistoryNotice(visible) {
 			if (!visible) {
@@ -3652,5 +3715,5 @@ this.BX.Disk = this.BX.Disk || {};
 	exports.copyEventId = copyEventId;
 	exports.init = init;
 
-})(this.BX.Disk.AuditLog = this.BX.Disk.AuditLog || {}, BX, BX.Event, BX.UI.Dialogs, BX.UI.Notification, BX.UI, BX.UI.System.Illustration.Vue, BX.UI.System.Alert.Vue, BX.UI.System.Alert, BX.UI.System.Typography.Vue, BX.UI, BX, BX.Vue3, BX.Vue3.Components, BX.Vue3.Mixins, BX, BX.Main, BX.UI.IconSet, window, window, BX.UI.System.Skeleton.Vue, BX.UI.Vue3.Components, BX.Main, BX.UI.System, BX.UI.System.Chip.Vue, BX.UI.System.Typography);
+})(this.BX.Disk.AuditLog = this.BX.Disk.AuditLog || {}, BX, BX.Event, BX.UI.Analytics, BX.UI.Dialogs, BX.UI.Notification, BX.UI, BX.UI.System.Illustration.Vue, BX.UI.System.Alert.Vue, BX.UI.System.Alert, BX.UI.System.Typography.Vue, BX.UI, BX, BX.Vue3, BX.Vue3.Components, BX.Vue3.Mixins, BX, BX.Main, BX.UI.IconSet, window, window, BX.UI.System.Skeleton.Vue, BX.UI.Vue3.Components, BX.Main, BX.UI.System, BX.UI.System.Chip.Vue, BX.UI.System.Typography);
 //# sourceMappingURL=audit-log.bundle.js.map

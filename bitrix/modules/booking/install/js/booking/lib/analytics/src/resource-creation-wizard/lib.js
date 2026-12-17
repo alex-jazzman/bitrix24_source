@@ -1,13 +1,14 @@
-import { Type } from 'main.core';
-import { Core } from 'booking.core';
+import { bookingStore } from 'booking.lib.store';
 import { Model } from 'booking.const';
 
 export { getCSection } from '../lib';
 
-export function isExistingResource(): boolean
+function wizardGetter(name: string): boolean
 {
-	const $store = Core.getStore();
-	const resourceId = $store.state[Model.ResourceCreationWizard].resourceId || null;
+	return bookingStore.get().getters[`${Model.ResourceCreationWizard}/${name}`] === true;
+}
 
-	return Type.isNumber(resourceId);
+export function isCreateMode(): boolean
+{
+	return !wizardGetter('isEditMode') && !wizardGetter('isCopyMode');
 }

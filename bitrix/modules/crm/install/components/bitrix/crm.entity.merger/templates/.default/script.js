@@ -43,6 +43,9 @@ if(typeof BX.Crm.EntityMerger === "undefined")
 		this._isDedupeQueueEnabled = false;
 		this._isDedupeQueueRequestRunning = false;
 		this._isAutomatic = false;
+		this._duplicateSearch = null;
+		this._hasFieldsClosedToReader = false;
+		this._closedFieldsConfirmedEntityIds = [];
 
 		this._panel = null;
 		this._externalContextId = "";
@@ -72,6 +75,16 @@ if(typeof BX.Crm.EntityMerger === "undefined")
 			this._isDedupeQueueEnabled = BX.prop.getInteger(this._dedupeQueueInfo, "length", 0) > 0;
 
 			this._isAutomatic = BX.prop.getBoolean(this._settings, 'isAutomatic', false);
+			var duplicateSearch = BX.prop.getObject(this._settings, 'duplicateSearch', null);
+			if (duplicateSearch)
+			{
+				var runId = BX.prop.getInteger(duplicateSearch, 'runId', 0);
+				var groupId = BX.prop.getInteger(duplicateSearch, 'groupId', 0);
+				if (runId > 0 && groupId > 0)
+				{
+					this._duplicateSearch = { runId: runId, groupId: groupId };
+				}
+			}
 			this.isReceiveEntityEditorFromController = BX.prop.getBoolean(this._settings, 'isReceiveEntityEditorFromController', false);
 
 			this.entityWrapper = document.querySelector('.crm-entity-merger-wrapper');
@@ -84,6 +97,10 @@ if(typeof BX.Crm.EntityMerger === "undefined")
 				}
 			);
 			this._externalContextId = BX.prop.getString(this._settings, "externalContextId", "");
+			if(BX.prop.getBoolean(this._settings, "closedFieldsConfirmed", false))
+			{
+				this._closedFieldsConfirmedEntityIds = this._entityIds.map(function(id) { return parseInt(id, 10); });
+			}
 			this.loadAllEntityEditors();
 		},
 		getId: function()
@@ -224,6 +241,21 @@ if(typeof BX.Crm.EntityMerger === "undefined")
 		isQueueEnabled: function()
 		{
 			return this._isDedupeQueueEnabled;
+		},
+		isClosedFieldsConfirmedFor: function(entityIds)
+		{
+			var confirmedIds = this._closedFieldsConfirmedEntityIds;
+			if(confirmedIds.length === 0)
+			{
+				return false;
+			}
+
+			return entityIds.every(
+				function(id)
+				{
+					return confirmedIds.indexOf(parseInt(id, 10)) >= 0;
+				}
+			);
 		},
 		getDedupeQueueLength: function()
 		{
@@ -1219,6 +1251,8 @@ if(typeof BX.Crm.EntityMerger === "undefined")
 					 	updateModelData = {},
 						currentModelData = this._primaryEditor.getModel().getData();
 
+					this._hasFieldsClosedToReader = BX.prop.getBoolean(data, "SYSTEM_FIELDS_CLOSED", false);
+
 					for(var i = 0, length = this._controls.length; i < length; i++)
 					{
 						this._controls[i].applyMergeResults(data, updateModelData, currentModelData);
@@ -1686,7 +1720,7 @@ if(typeof BX.Crm.EntityMerger === "undefined")
 				}.bind(this)
 			);
 		},
-		merge: function()
+		merge: function(options)
 		{
 			var primaryEntityId = this.getPrimaryEntityId();
 			var secondaryEntityIds = this.getSecondaryEntityIds();
@@ -1740,6 +1774,24 @@ if(typeof BX.Crm.EntityMerger === "undefined")
 				return;
 			}
 
+			if(
+				this._hasFieldsClosedToReader
+				&& !BX.prop.getBoolean(options, "closedFieldsConfirmed", false)
+				&& !this.isClosedFieldsConfirmedFor([primaryEntityId].concat(secondaryEntityIds))
+			)
+			{
+				BX.UI.Dialogs.MessageBox.confirm(
+					this.getMessage("systemFieldsClosed"),
+					function()
+					{
+						this.merge({ closedFieldsConfirmed: true });
+						return true;
+					}.bind(this),
+					this.getMessage("mergeButton")
+				);
+				return;
+			}
+
 			var promise;
 			if(this.isQueueEnabled())
 			{
@@ -1779,17 +1831,22 @@ if(typeof BX.Crm.EntityMerger === "undefined")
 			}
 			else
 			{
+				var data = {
+					entityTypeName: this.getEntityTypeName(),
+					seedEntityIds: secondaryEntityIds,
+					targEntityId: primaryEntityId,
+					map: map
+				};
+				if (this._duplicateSearch)
+				{
+					data.duplicateSearch = this._duplicateSearch;
+				}
+
 				promise = BX.ajax.runComponentAction(
 					"bitrix:crm.entity.merger",
 					"merge",
 					{
-						data:
-							{
-								entityTypeName: this.getEntityTypeName(),
-								seedEntityIds: secondaryEntityIds,
-								targEntityId: primaryEntityId,
-								map: map
-							}
+						data: data
 					}
 				);
 			}
@@ -1957,7 +2014,23 @@ if(typeof BX.Crm.EntityMerger === "undefined")
 					if (this.hasQueueNotFoundError(data))
 					{
 						this.reloadPage();
+						return;
 					}
+
+					var messages = [];
+					var errors = BX.prop.getArray(data, "errors", []);
+					for(var i = 0, length = errors.length; i < length; i++)
+					{
+						messages.push(BX.prop.getString(errors[i], "message", ""));
+					}
+
+					BX.UI.Notification.Center.notify(
+						{
+							content: messages.join("\n"),
+							position: "top-right",
+							autoHideDelay: 5000
+						}
+					);
 				}.bind(this)
 			);
 		},
@@ -2015,6 +2088,12 @@ if(typeof BX.Crm.EntityMerger === "undefined")
 			}
 
 			var eventData = BX.prop.getObject(params, "value", {});
+			if (key === 'onCrmEntityUpdate'
+				&& eventData.updateSource === BX.Crm.EntityEvent.updateSources.activity)
+			{
+				return;
+			}
+
 			var entityTypeId = BX.prop.getInteger(eventData, "entityTypeId", 0);
 			var entityId = BX.prop.getInteger(eventData, "entityId", 0);
 			if(entityTypeId === this.getEntityTypeId() && this.containsEntityId(entityId))

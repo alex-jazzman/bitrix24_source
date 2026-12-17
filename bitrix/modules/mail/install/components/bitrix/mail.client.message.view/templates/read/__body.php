@@ -4,12 +4,12 @@ use Bitrix\Mail\Helper\Config\Feature;
 use Bitrix\Mail\Message;
 use Bitrix\Main\Engine\UrlManager;
 use Bitrix\Main\Localization\Loc;
-use Bitrix\Main\Web\Uri;
 
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) die();
 
 	\Bitrix\Main\UI\Extension::load([
 		'ui.icons.b24',
+		'ui.icon-set.outline',
 		'ui.viewer',
 	]);
 \CJSCore::Init("loader");
@@ -218,6 +218,10 @@ $renderBindLink = static function (array $item): string
 							{
 								$avatarParams['imageUrl'] = $mailboxAvatarUrl;
 							}
+							elseif (Feature::isSenderAvatarAvailable() && !empty($avatarParams['senderAvatarImageUrl']))
+							{
+								$avatarParams['imageUrl'] = (string)$avatarParams['senderAvatarImageUrl'];
+							}
 						}
 						$result[] = array(
 							'URL' => $isAddressValid ? sprintf('mailto:%s', $email) : null,
@@ -421,8 +425,18 @@ $renderBindLink = static function (array $item): string
 $diskFiles = $message['__diskFiles'] ?? [];
 $ajaxAttachmentElementId = '';
 ?>
+<?php
+$attachmentsView = (string)(
+	\CUserOptions::getOption('mail', 'read_form', ['attachments_view' => 'tile'])['attachments_view'] ?? 'tile'
+);
+if (!in_array($attachmentsView, ['tile', 'list'], true))
+{
+	$attachmentsView = 'tile';
+}
+?>
 <?php if (!empty($message['__files']) || !empty($message['OPTIONS']['attachments'])) : ?>
-<div class="mail-msg-view-file-block mail-msg-view-border-bottom">
+<div class="mail-msg-view-file-block mail-msg-view-border-bottom"
+	data-attachments-view="<?= htmlspecialcharsbx($attachmentsView) ?>">
 	<div class="mail-msg-view-file-text"><?=getMessage('MAIL_MESSAGE_ATTACHES') ?>:</div>
 	<?php
 	if (empty($message['__files']) && !empty($message['OPTIONS']['attachments']))
@@ -448,9 +462,7 @@ $ajaxAttachmentElementId = '';
 			 data-testid="mail-message-view-quick-reply"
 		 id="<?= htmlspecialcharsbx($fastReplyElementId) ?>"
 		<?php if($isAjaxBody): ?> style="display:none" <?php endif; ?>>
-		<span class="ui-icon ui-icon-common-user mail-msg-userpic" aria-hidden="true">
-			<i <? if (!empty($arResult['USER_IMAGE'])): ?> style="background: url('<?= Uri::urnEncode(htmlspecialcharsbx($arResult['USER_IMAGE'])) ?>'); background-size: 23px 23px; "<? endif ?>></i>
-		</span>
+		<div class="ui-icon-set --edit-m mail-msg-view-reply-panel-icon" aria-hidden="true"></div>
 		<span class="mail-msg-view-reply-panel-text"><?=Loc::getMessage('MAIL_MESSAGE_REPLY_Q') ?></span>
 	</button>
 <? endif; ?>
@@ -587,6 +599,14 @@ $formQuoteFieldName = 'data[message]';
 </form>
 
 <script>
+
+// Read by the switch of the attachment view and by the menu of letter actions: both are built on the client
+BX.message({
+	MAIL_MESSAGE_ACTIONS_MORE: '<?=\CUtil::jsEscape(Loc::getMessage('MAIL_MESSAGE_ACTIONS_MORE')) ?>',
+	MAIL_MESSAGE_ATTACHMENTS_VIEW: '<?=\CUtil::jsEscape(Loc::getMessage('MAIL_MESSAGE_ATTACHMENTS_VIEW')) ?>',
+	MAIL_MESSAGE_ATTACHMENTS_VIEW_TILE: '<?=\CUtil::jsEscape(Loc::getMessage('MAIL_MESSAGE_ATTACHMENTS_VIEW_TILE')) ?>',
+	MAIL_MESSAGE_ATTACHMENTS_VIEW_LIST: '<?=\CUtil::jsEscape(Loc::getMessage('MAIL_MESSAGE_ATTACHMENTS_VIEW_LIST')) ?>'
+});
 
 var mailto = function (event)
 {

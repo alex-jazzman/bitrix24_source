@@ -1,13 +1,15 @@
 import { TodoNotificationSkipMenu } from 'crm.activity.todo-notification-skip-menu';
 import { TodoPingSettingsMenu } from 'crm.activity.todo-ping-settings-menu';
 import { NameService } from 'crm.ai.name-service';
+import { type DuplicateSearch } from 'crm.duplicate-search';
+import { type DuplicateSearchOnboarding } from 'crm.duplicate-search-onboarding';
 import { Restriction } from 'crm.kanban.restriction';
 import { SettingsController, Type as SortType } from 'crm.kanban.sort';
 import { ToolbarComponent } from 'crm.toolbar-component';
 import { Loc, Reflection, Runtime, Text, Type } from 'main.core';
-import { type BaseEvent, EventEmitter } from 'main.core.events';
 import { Menu, type MenuItem, type MenuItemOptions } from 'main.popup';
 import { CHECKED_CLASS, NOT_CHECKED_CLASS } from './constants';
+import { isDuplicateSearchMenuItemAvailable } from './duplicate-search-availability';
 
 import { SortController as GridSortController } from './grid/sort-controller.js';
 
@@ -27,7 +29,10 @@ export type SettingsButtonExtenderParams = {
 	controller: ?SettingsController,
 	restriction: ?Restriction,
 	grid: ?BX.Main.grid,
+	gridId: ?string,
+	onboardingTarget?: ?HTMLElement,
 	smartActivityNotificationSupported: ?boolean,
+	duplicateSearchAvailable: ?boolean,
 };
 
 /**
@@ -35,6 +40,13 @@ export type SettingsButtonExtenderParams = {
  */
 export class SettingsButtonExtender
 {
+	static #instances: Map<string, SettingsButtonExtender> = new Map();
+
+	static destroyInstance(gridId: string): void
+	{
+		this.#instances.get(gridId)?.destroy();
+	}
+
 	#entityTypeId: number;
 	#categoryId: ?number;
 	#pingSettings: Object;
@@ -44,25 +56,86 @@ export class SettingsButtonExtender
 	#kanbanController: ?SettingsController;
 	#restriction: ?Restriction;
 	#gridController: ?GridSortController = null;
+	#gridId: ?string;
+	#onboardingTarget: ?HTMLElement = null;
+	#duplicateSearchOnboarding: ?DuplicateSearchOnboarding = null;
+	#createdMenuItemIds: Array<string> = [];
+	#onRootMenuShow = (): void => {
+		if (this.#gridId)
+		{
+			this.#duplicateSearchOnboarding?.onMenuOpen(this.#gridId);
+		}
+
+		const items = this.#getItems();
+		if (items.length <= 0)
+		{
+			return;
+		}
+
+		while (this.#createdMenuItemIds.length > 0)
+		{
+			this.#rootMenu.removeMenuItem(this.#createdMenuItemIds.pop());
+		}
+
+		let targetItemId = this.#resolveEarlyTargetId();
+		for (const item of items.reverse()) // new item is *prepended* on top of target item, therefore reverse
+		{
+			const newItem = this.#rootMenu.addMenuItem(item, targetItemId);
+
+			if (newItem)
+			{
+				targetItemId = newItem.getId();
+				this.#createdMenuItemIds.push(newItem.getId());
+			}
+		}
+	};
 
 	#todoSkipMenu: TodoNotificationSkipMenu;
 	#todoPingSettingsMenu: TodoPingSettingsMenu;
 
 	#isSetSortRequestRunning: boolean = false;
 	#smartActivityNotificationSupported: boolean = false;
+	#isDestroyed: boolean = false;
 
 	#isAutomationSliderAvailable: boolean = false;
+
+	#duplicateSearchAvailable: boolean = false;
+	#duplicateSearchTool: ?DuplicateSearch = null;
 
 	constructor(params: SettingsButtonExtenderParams)
 	{
 		this.#initializeProperties(params);
+		if (this.#gridId)
+		{
+			SettingsButtonExtender.destroyInstance(this.#gridId);
+			SettingsButtonExtender.#instances.set(this.#gridId, this);
+		}
 		this.#initializeMenus(params);
 		this.#bindEvents();
+		this.#registerOnboardingAha();
 	}
 
 	destroy(): void
 	{
-		EventEmitter.unsubscribeAll(EventEmitter.GLOBAL_TARGET, 'onPopupShow');
+		if (this.#isDestroyed)
+		{
+			return;
+		}
+		this.#isDestroyed = true;
+
+		this.#rootMenu.unsubscribe('onShow', this.#onRootMenuShow);
+		while (this.#createdMenuItemIds.length > 0)
+		{
+			this.#rootMenu.removeMenuItem(this.#createdMenuItemIds.pop());
+		}
+		if (this.#duplicateSearchOnboarding && this.#gridId)
+		{
+			this.#duplicateSearchOnboarding.disposeGrid(this.#gridId);
+		}
+		if (this.#gridId && SettingsButtonExtender.#instances.get(this.#gridId) === this)
+		{
+			SettingsButtonExtender.#instances.delete(this.#gridId);
+		}
 	}
 
 	#initializeProperties(params: SettingsButtonExtenderParams): void
@@ -89,7 +162,14 @@ export class SettingsButtonExtender
 			this.#gridController = new GridSortController(this.#entityTypeId, params.grid);
 		}
 
+		this.#gridId = requireStringOrNull(params.gridId, 'params.gridId');
+		if (Type.isElementNode(params.onboardingTarget))
+		{
+			this.#onboardingTarget = params.onboardingTarget;
+		}
+
 		this.#isAutomationSliderAvailable = params.isAutomationSliderAvailable === true;
+		this.#duplicateSearchAvailable = params.duplicateSearchAvailable === true;
 	}
 
 	#initializeMenus(params: SettingsButtonExtenderParams): void
@@ -110,40 +190,36 @@ export class SettingsButtonExtender
 
 	#bindEvents(): void
 	{
-		const createdMenuItemIds = [];
+		this.#rootMenu.subscribe('onShow', this.#onRootMenuShow);
+	}
 
-		EventEmitter.subscribe(EventEmitter.GLOBAL_TARGET, 'onPopupShow', (event: BaseEvent) => {
-			const popup = event.getTarget();
-			if (popup.getId() !== this.#rootMenu.getId())
-			{
-				return;
-			}
+	#registerOnboardingAha(): void
+	{
+		if (
+			!this.#onboardingTarget
+			|| !Type.isStringFilled(this.#gridId)
+			|| !isDuplicateSearchMenuItemAvailable(this.#entityTypeId, this.#duplicateSearchAvailable)
+		)
+		{
+			return;
+		}
 
-			const items = this.#getItems();
-			if (items.length <= 0)
-			{
-				return;
-			}
+		const onboardingClass = Reflection.getClass('BX.Crm.DuplicateSearchOnboarding');
+		if (!onboardingClass?.getInstance)
+		{
+			return;
+		}
 
-			while (createdMenuItemIds.length > 0)
-			{
-				this.#rootMenu.removeMenuItem(createdMenuItemIds.pop());
-			}
-
-			let targetItemId = this.#resolveEarlyTargetId();
-			for (const item of items.reverse()) // new item is *prepended* on top of target item, therefore reverse
-			{
-				const newItem = this.#rootMenu.addMenuItem(
-					item,
-					targetItemId,
-				);
-
-				if (newItem)
-				{
-					targetItemId = newItem.getId();
-					createdMenuItemIds.push(newItem.getId());
-				}
-			}
+		this.#duplicateSearchOnboarding = onboardingClass.getInstance();
+		this.#duplicateSearchOnboarding.registerAha({
+			gridId: this.#gridId,
+			target: this.#onboardingTarget,
+			isAvailable: () => isDuplicateSearchMenuItemAvailable(
+				this.#entityTypeId,
+				this.#duplicateSearchAvailable,
+			),
+			isMenuOpen: () => this.#rootMenu.isShown(),
+			openSearch: this.#openDuplicateControl.bind(this),
 		});
 	}
 
@@ -161,6 +237,12 @@ export class SettingsButtonExtender
 		if (coPilotSettings)
 		{
 			items.push(coPilotSettings);
+		}
+
+		const duplicateControlSettings = this.#getDuplicateControlSettings();
+		if (duplicateControlSettings)
+		{
+			items.push(duplicateControlSettings);
 		}
 
 		return items;
@@ -317,6 +399,45 @@ export class SettingsButtonExtender
 
 			const slider = new SettingsSliderApp(this.#entityTypeId, this.#categoryId);
 			slider.open();
+		}
+		catch (error)
+		{
+			console.error(error);
+		}
+	}
+
+	#getDuplicateControlSettings(): ?MenuItemOptions
+	{
+		if (!isDuplicateSearchMenuItemAvailable(
+			this.#entityTypeId,
+			this.#duplicateSearchAvailable,
+		) || !Type.isStringFilled(this.#gridId))
+		{
+			return null;
+		}
+
+		return {
+			id: 'crm-duplicate-search',
+			html: `<span title="${Text.encode(Loc.getMessage('CRM_SETTINGS_BUTTON_EXTENDER_DUPLICATE_CONTROL_HINT'))}">${Text.encode(Loc.getMessage('CRM_SETTINGS_BUTTON_EXTENDER_DUPLICATE_CONTROL'))}</span>`,
+			onclick: this.#openDuplicateControl.bind(this),
+		};
+	}
+
+	async #openDuplicateControl(): Promise<void>
+	{
+		this.#rootMenu.close();
+
+		try
+		{
+			const { DuplicateSearch: DuplicateSearchTool } = await Runtime.loadExtension('crm.duplicate-search');
+
+			this.#duplicateSearchTool = DuplicateSearchTool.getOrCreate({
+				entityTypeId: this.#entityTypeId,
+				gridId: this.#gridId,
+				progressContainer: null,
+			});
+
+			await this.#duplicateSearchTool.openRuleEditor({ entityIds: null });
 		}
 		catch (error)
 		{

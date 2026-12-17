@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_popup, main_core, market_ratingStars, market_marketLinks, market_aiSearchEvent, ui_iconSet_api_vue) {
+(function (exports, main_popup, main_core, market_ratingStars, market_marketLinks, ui_vue3_components_richLoc, market_aiSearchEvent, ui_iconSet_api_vue, market_applicationLimitStatus) {
 	'use strict';
 
 	function buildSearchAction(aiEnabled, state) {
@@ -67,13 +67,24 @@ this.BX = this.BX || {};
 	`
 	};
 
+	function createApplicationLimitLabel(name, count) {
+		const label = document.createElement('span');
+		label.textContent = name;
+		const counter = document.createElement('span');
+		counter.className = 'market-toolbar__application-limit-counter';
+		counter.textContent = count > 99 ? '99+' : String(count);
+		counter.setAttribute('aria-hidden', 'true');
+		label.append(counter);
+		return label;
+	}
 	const Toolbar = {
 		components: {
 			RatingStars: market_ratingStars.RatingStars,
+			RichLoc: ui_vue3_components_richLoc.RichLoc,
 			SearchCorrection,
 			BIcon: ui_iconSet_api_vue.BIcon
 		},
-		props: ['categories', 'searchFilters', 'menuInfo', 'marketAction', 'searchAction', 'aiSearchEnabled'],
+		props: ['categories', 'searchFilters', 'menuInfo', 'marketAction', 'searchAction', 'aiSearchEnabled', 'vibecodeDashboardUrl'],
 		setup: function () {
 			// Keep popup instances out of Vue reactivity to avoid proxying private fields.
 			return {
@@ -114,6 +125,9 @@ this.BX = this.BX || {};
 			};
 		},
 		computed: {
+			integrationDescriptionMessageCode() {
+				return this.vibecodeDashboardUrl ? 'MARKET_TOOLBAR_JS_MAKE_OR_PUBLISH_YOUR_INTEGRATION_WITH_VIBECODE' : 'MARKET_TOOLBAR_JS_MAKE_OR_PUBLISH_YOUR_INTEGRATION';
+			},
 			searchIconName() {
 				return ui_iconSet_api_vue.Set.SEARCH_2;
 			},
@@ -142,6 +156,9 @@ this.BX = this.BX || {};
 			}
 		},
 		watch: {
+			menuInfo() {
+				this.createMoreMenu();
+			},
 			'search.text': function () {
 				this.search.correctionMode = 'auto';
 				if (this.aiSearchEnabled) {
@@ -194,6 +211,10 @@ this.BX = this.BX || {};
 				});
 			},
 			createMoreMenu: function () {
+				if (this.moreMenu) {
+					this.moreMenu.destroy();
+					this.moreMenu = null;
+				}
 				if (!this.menuInfo || !BX.type.isArray(this.menuInfo)) {
 					return;
 				}
@@ -214,6 +235,13 @@ this.BX = this.BX || {};
 						}
 						if (item.PARAMS.INSTALLED_LIST && item.PARAMS.INSTALLED_LIST === 'Y' || item.PARAMS.NEED_UPDATE_LIST && item.PARAMS.NEED_UPDATE_LIST === 'Y') {
 							menuItem.onclick = this.$root.emitLoadContent;
+						}
+						const status = item.PARAMS.INSTALLED_LIST === 'Y' ? market_applicationLimitStatus.getApplicationLimitStatus(item.PARAMS.APPLICATION_LIMIT_STATUS) : null;
+						if (status) {
+							menuItem.html = createApplicationLimitLabel(item.NAME, status.count);
+							menuItem.attrs = {
+								'aria-label': `${item.NAME}, ${status.count}`
+							};
 						}
 						if (item.PARAMS.DATASET) {
 							menuItem.dataset = {};
@@ -870,7 +898,25 @@ this.BX = this.BX || {};
 									<div class="market-menu-catalog__search-empty" v-else-if="isEmptySearch()">
 										<BIcon :name="searchIconName" :size="92" color="#DFE0E3"/>
 										<div class="market-menu-catalog__search-title">{{ $Bitrix.Loc.getMessage('MARKET_TOOLBAR_JS_NO_SEARCH_RESULT_TITLE') }}</div>
-										<div class="market-menu-catalog__search-description">{{ $Bitrix.Loc.getMessage('MARKET_TOOLBAR_JS_NO_SEARCH_RESULT_DESCRIPTION') }}</div>
+										<div class="market-menu-catalog__search-description">
+											<RichLoc
+												v-if="vibecodeDashboardUrl"
+												:text="$Bitrix.Loc.getMessage('MARKET_TOOLBAR_JS_NO_SEARCH_RESULT_DESCRIPTION_WITH_VIBECODE')"
+												placeholder="[link]"
+												tag="span"
+											>
+												<template #link="{ text }">
+													<a
+														class="market-menu-catalog__search-description_link"
+														:href="vibecodeDashboardUrl"
+														target="_blank"
+														rel="noopener noreferrer"
+														data-testid="market-toolbar-vibecode-platform-link"
+													>{{ text }}</a>
+												</template>
+											</RichLoc>
+											<span v-else>{{ $Bitrix.Loc.getMessage('MARKET_TOOLBAR_JS_NO_SEARCH_RESULT_DESCRIPTION') }}</span>
+										</div>
 										<SearchCorrection
 											v-if="search.correction"
 											:correction="search.correction"
@@ -915,7 +961,7 @@ this.BX = this.BX || {};
 														<span class="market-menu-catalog__search-item_title">
 															{{ appItem.NAME }}
 														</span>
-													<span class="market-menu-catalog__search-item_label"
+													<span v-if="appItem.PRICE_POLICY_NAME" class="market-menu-catalog__search-item_label"
 															:class="{'--blue': appItem.PRICE_POLICY_BLUE}"
 													>{{ appItem.PRICE_POLICY_NAME }}</span>
 												</div>
@@ -954,7 +1000,7 @@ this.BX = this.BX || {};
 										{{ $Bitrix.Loc.getMessage('MARKET_TOOLBAR_JS_DIDNT_FIND_SUITABLE_SOLUTION') }}
 									</div>
 									<div class="market-menu-catalog__suggestions_description">
-										{{ $Bitrix.Loc.getMessage('MARKET_TOOLBAR_JS_MAKE_OR_PUBLISH_YOUR_INTEGRATION') }}
+										{{ $Bitrix.Loc.getMessage(integrationDescriptionMessageCode) }}
 									</div>
 								</div>
 								<a class="market-menu-catalog__suggestions_btn"
@@ -982,4 +1028,4 @@ this.BX = this.BX || {};
 
 	exports.Toolbar = Toolbar;
 
-})(this.BX.Market = this.BX.Market || {}, BX.Main, BX, BX.Market, BX.Market, BX.Market, BX.UI.IconSet);
+})(this.BX.Market = this.BX.Market || {}, BX.Main, BX, BX.Market, BX.Market, BX.UI.Vue3.Components, BX.Market, BX.UI.IconSet, BX.Market);

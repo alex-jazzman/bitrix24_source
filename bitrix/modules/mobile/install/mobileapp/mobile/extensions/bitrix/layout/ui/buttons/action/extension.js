@@ -1,25 +1,31 @@
-(() => {
-
-	const require = (ext) => jn.require(ext);
-	const AppTheme = require('apptheme');
+/**
+ * @module layout/ui/buttons/action
+ */
+jn.define('layout/ui/buttons/action', (require, exports, module) => {
+	const { BaseButton } = require('layout/ui/buttons');
 
 	class ActionButton extends BaseButton
 	{
-		getStyle()
+		/**
+		 * @override
+		 * @param {Parameters<BaseButton['getDesignProps']>[0]} enums
+		 * @returns {ReturnType<BaseButton['getDesignProps']>}
+		 */
+		getDesignProps({ ButtonDesign })
 		{
-			return {
-				button: {
-					borderColor: AppTheme.colors.accentMainPrimary,
-					backgroundColor: AppTheme.colors.bgContentPrimary,
-				},
-				icon: {},
-				text: {
-					color: AppTheme.colors.base2,
-				},
-			};
+			if (this.isRounded())
+			{
+				return { design: ButtonDesign.OUTLINE_ACCENT_1 };
+			}
+
+			return { design: ButtonDesign.PLAIN_NO_ACCENT };
 		}
 	}
 
-	this.ActionButton = ActionButton;
-})();
+	module.exports = { ActionButton };
+});
 
+// todo remove after all global usages in other modules will be cleaned
+(() => {
+	jnexport(jn.require('layout/ui/buttons/action').ActionButton);
+})();

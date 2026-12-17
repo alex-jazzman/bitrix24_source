@@ -1099,6 +1099,11 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				return this.dialog.entityLink?.url ?? '';
 			}
 		},
+		methods: {
+			onEntityClick() {
+				im_v2_lib_analytics.Analytics.getInstance().chatEntities.onHeaderEntityLinkClick(this.dialogId);
+			}
+		},
 		template: `
 		<div class="bx-im-chat-header__info">
 			<EditableChatTitle :dialogId="dialogId" @newTitleSubmit="$emit('newTitle', $event)" />
@@ -1112,6 +1117,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 							:text="entityText"
 							:url="entityUrl"
 							data-testid="im-chat-header-entity-btn"
+							@click="onEntityClick"
+							@auxclick.middle="onEntityClick"
 						/>
 					</slot>
 				</div>
@@ -2172,10 +2179,10 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	 */
 	const DetailAreaRef = Object.freeze({
 		[im_v2_lib_a11y.DetailArea.header]: 'headerArea',
-		[im_v2_lib_a11y.DetailArea.preFeed]: 'preFeedArea',
-		[im_v2_lib_a11y.DetailArea.feed]: 'feedArea',
-		[im_v2_lib_a11y.DetailArea.composerOrReplacement]: 'composerArea',
-		[im_v2_lib_a11y.DetailArea.postComposer]: 'postComposerArea',
+		[im_v2_lib_a11y.DetailArea.afterHeader]: 'afterHeaderArea',
+		[im_v2_lib_a11y.DetailArea.dialog]: 'dialogArea',
+		[im_v2_lib_a11y.DetailArea.footer]: 'footerArea',
+		[im_v2_lib_a11y.DetailArea.afterTextarea]: 'afterTextareaArea',
 		[im_v2_lib_a11y.DetailArea.sidebar]: 'sidebarArea'
 	});
 
@@ -2289,7 +2296,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			},
 			containerClasses() {
 				const alignment = this.$store.getters['application/settings/get'](im_v2_const.Settings.appearance.alignment);
-				const classes = [`--${alignment}-align`];
+				const backgroundId = this.backgroundId || im_v2_lib_theme.ThemeManager.getBackgroundId(this.dialogId);
+				const classes = [`--${alignment}-align`, `--${backgroundId}-background`];
 				if (this.isThreadExpanded) {
 					classes.push('--thread-expanded');
 				}
@@ -2422,10 +2430,10 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 						<ChatHeader :dialogId="dialogId" :key="dialogId" />
 					</slot>
 				</div>
-				<div class="bx-im-content-chat__pre-feed_container" ref="preFeedArea">
-					<slot name="sub-header"></slot>
+				<div class="bx-im-content-chat__after-header_container" ref="afterHeaderArea">
+					<slot name="after-header"></slot>
 				</div>
-				<div class="bx-im-content-chat__dialog_container" ref="feedArea">
+				<div class="bx-im-content-chat__dialog_container" ref="dialogArea">
 					<Transition name="loading-bar-transition">
 						<LoadingBar v-if="showLoadingBar" />
 					</Transition>
@@ -2436,7 +2444,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					</div>
 				</div>
 				<!-- Textarea -->
-				<div class="bx-im-content-chat__composer_container" ref="composerArea">
+				<div class="bx-im-content-chat__footer_container" ref="footerArea">
 					<Transition name="bx-im-panel-transition" @afterLeave="syncDetailAreas">
 						<BulkActionsPanel v-if="isBulkActionsMode" :dialogId="dialogId"/>
 						<div v-else-if="canSend" class="bx-im-content-chat__textarea_container">
@@ -2450,7 +2458,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 									:key="dialogId"
 								/>
 							</slot>
-							<div class="bx-im-content-chat__after-textarea_container" ref="postComposerArea">
+							<div class="bx-im-content-chat__after-textarea_container" ref="afterTextareaArea">
 								<slot name="after-textarea">
 									<ChatContentDisclaimer :dialogId="dialogId"/>
 								</slot>

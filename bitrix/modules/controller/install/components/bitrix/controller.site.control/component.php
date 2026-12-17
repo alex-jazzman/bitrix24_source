@@ -59,7 +59,7 @@ if (!is_array($arParams['GROUP_PERMISSIONS']))
 $bUSER_HAVE_ACCESS = false;
 if ($arParams['ACCESS_RESTRICTION'] == 'GROUP')
 {
-	if (isset($USER) && is_object($USER) && $USER->IsAuthorized())
+	if ($USER->IsAuthorized())
 	{
 		$arUserGroupArray = $USER->GetUserGroupArray();
 		foreach ($arParams['GROUP_PERMISSIONS'] as $PERM)
@@ -87,7 +87,6 @@ else
 
 $bDesignMode = $APPLICATION->GetShowIncludeAreas()
 		&& $arParams['COMMAND'] == ''
-		&& is_object($USER)
 		&& $USER->IsAdmin()
 ;
 
@@ -153,7 +152,7 @@ else
 			case 'reserve':
 				if ($ID)
 				{
-					echo "401 ER\n",GetMessage('CC_BCSC_RESERVE_ERROR_ALREADY' , ['#ID#' => $ID]);
+					echo "401 ER\n",GetMessage('CC_BCSC_RESERVE_ERROR_ALREADY', ['#ID#' => $ID]);
 				}
 				elseif (count($arParams['SITE_URL']) != 1)
 				{
@@ -175,7 +174,7 @@ else
 							echo "401 ER\n";
 							if ($e = $APPLICATION->GetException())
 							{
-								echo "401 ER\n",GetMessage('CC_BCSC_RESERVE_ERROR' , ['#MESSAGE#' => $e->GetString()]);
+								echo "401 ER\n",GetMessage('CC_BCSC_RESERVE_ERROR', ['#MESSAGE#' => $e->GetString()]);
 							}
 							else
 							{
@@ -210,7 +209,7 @@ else
 					{
 						if ($e = $APPLICATION->GetException())
 						{
-							echo "401 ER\n",GetMessage('CC_BCSC_UPDATE_ERROR' , ['#ID#' => $ID,'#MESSAGE#' => $e->GetString()]);
+							echo "401 ER\n",GetMessage('CC_BCSC_UPDATE_ERROR', ['#ID#' => $ID,'#MESSAGE#' => $e->GetString()]);
 						}
 						else
 						{
@@ -238,7 +237,7 @@ else
 					{
 						if ($e = $APPLICATION->GetException())
 						{
-							echo "401 ER\n",GetMessage('CC_BCSC_UPDATE_ERROR' , ['#ID#' => $ID,'#MESSAGE#' => $e->GetString()]);
+							echo "401 ER\n",GetMessage('CC_BCSC_UPDATE_ERROR', ['#ID#' => $ID,'#MESSAGE#' => $e->GetString()]);
 						}
 						else
 						{
@@ -269,7 +268,7 @@ else
 							echo "401 ER\n";
 							if ($e = $APPLICATION->GetException())
 							{
-								echo "401 ER\n",GetMessage('CC_BCSC_UPDATE_ERROR' , ['#ID#' => $ID,'#MESSAGE#' => $e->GetString()]);
+								echo "401 ER\n",GetMessage('CC_BCSC_UPDATE_ERROR', ['#ID#' => $ID,'#MESSAGE#' => $e->GetString()]);
 							}
 							else
 							{
@@ -308,7 +307,7 @@ else
 				if (!CControllerMember::Delete($ID))
 				{
 					$DB->Rollback();
-					echo "401 ER\n",GetMessage('CC_BCSC_DELETE_ERROR' , ['#ID#' => $ID]);
+					echo "401 ER\n",GetMessage('CC_BCSC_DELETE_ERROR', ['#ID#' => $ID]);
 				}
 				else
 				{
@@ -330,7 +329,7 @@ else
 				{
 					if ($e = $APPLICATION->GetException())
 					{
-						echo "401 ER\n",GetMessage('CC_BCSC_EMAIL_ERROR' , ['#ID#' => $ID,'#MESSAGE#' => $e->GetString()]);
+						echo "401 ER\n",GetMessage('CC_BCSC_EMAIL_ERROR', ['#ID#' => $ID,'#MESSAGE#' => $e->GetString()]);
 					}
 					else
 					{
@@ -373,7 +372,7 @@ else
 				{
 					if ($e = $APPLICATION->GetException())
 					{
-						echo "401 ER\n",GetMessage('CC_BCSC_PASSWORD_ERROR' , ['#ID#' => $ID,'#MESSAGE#' => $e->GetString()]);
+						echo "401 ER\n",GetMessage('CC_BCSC_PASSWORD_ERROR', ['#ID#' => $ID,'#MESSAGE#' => $e->GetString()]);
 					}
 					else
 					{

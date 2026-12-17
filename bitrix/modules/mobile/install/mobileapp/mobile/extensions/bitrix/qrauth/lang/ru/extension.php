@@ -11,7 +11,14 @@ $MESS['STEP_SCAN'] = 'Сканируйте QR-код';
 $MESS['SCAN_QR_BUTTON_MSGVER_2'] = 'Сканировать QR-код';
 $MESS['STEP_CAMERA_TITLE'] = 'Наведите камеру на QR-код';
 $MESS['QR_SCANNER_HINT_MSGVER_2'] = 'Эта возможность пока недоступна в приложении. Откройте Битрикс24 на компьютере';
-$MESS['ACCEPT_QR_AUTH'] = 'Да, войти';
 $MESS['DECLINE_QR_AUTH'] = 'Не входить';
-$MESS['QR_WARNING'] = 'Вы входите по QR-коду в Битрикс24 на [B]#DOMAIN#[/B]. Продолжить? ';
+$MESS['QR_WARNING_DESCRIPTION_PART_1'] = 'Вы хотите войти в веб‑версию Битрикс24';
+$MESS['QR_WARNING_DESCRIPTION_PART_2'] = 'Продолжить?';
+$MESS['QR_WARNING_DOMAIN_LINK'] = '#DOMAIN#';
 $MESS['QRAUTH_AUTH_TITLE'] = 'Вход в веб-версию';
+
+$MESS['QR_CAMERA_ACCESS_DENIED_BOX_DESCRIPTION'] = 'Разрешите доступ к камере в настройках вашего устройства, чтобы отсканировать QR-код';
+$MESS['QR_CAMERA_ACCESS_DENIED_BOX_TITLE'] = 'Доступ к камере отключён';
+$MESS['QR_CAMERA_ACCESS_DENIED_BOX_OPEN_SETTINGS_BUTTON'] = 'Открыть настройки';
+$MESS['ACCEPT_QR_AUTH'] = 'Да, войти';
+$MESS['QR_CAMERA_ACCESS_DENIED_BOX_CLOSE_WIDGET_BUTTON'] = 'Закрыть';

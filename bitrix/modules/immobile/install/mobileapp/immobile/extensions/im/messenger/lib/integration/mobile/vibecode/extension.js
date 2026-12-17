@@ -16,6 +16,20 @@ jn.define('im/messenger/lib/integration/mobile/vibecode', (require, exports, mod
 	const BadgeCode = 'vibecode';
 	const GET_NEW_APPS_COUNT_ACTION = 'vibecodeconnector.Catalog.getNewAppsCount';
 	const RECOUNT_MIN_INTERVAL_MS = 60000;
+	let VibeCodeAppSource;
+	try
+	{
+		VibeCodeAppSource = require('vibecode/app-opener/source')?.VibeCodeAppSource;
+	}
+	catch
+	{
+		// Older mobile builds do not ship the source module.
+	}
+
+	VibeCodeAppSource ??= Object.freeze({
+		CHAT_RECENT: Object.freeze({ section: 'chat', subSection: 'recent' }),
+		FOLDER_APPS: Object.freeze({ section: 'folder', subSection: 'apps' }),
+	});
 
 	/**
 	 * Single-flight guard for the recent item button: catalog item IDs whose open is
@@ -71,12 +85,12 @@ jn.define('im/messenger/lib/integration/mobile/vibecode', (require, exports, mod
 
 	/**
 	 * @param {string} itemId
-	 * @param {function(): Promise<{VibeCodeAppOpener: Object}>} [loadAppOpener]
+	 * @param {{source?: {section: string, subSection: string}, loadAppOpener?: function}} [options]
 	 * @return {Promise<void>}
 	 */
 	async function handleRecentItemButtonTap(
 		itemId,
-		loadAppOpener = () => requireLazy('vibecode/app-opener'),
+		{ loadAppOpener = () => requireLazy('vibecode/app-opener'), source = VibeCodeAppSource.CHAT_RECENT } = {},
 	)
 	{
 		if (
@@ -123,7 +137,7 @@ jn.define('im/messenger/lib/integration/mobile/vibecode', (require, exports, mod
 		try
 		{
 			const { VibeCodeAppOpener } = await loadAppOpener();
-			const outcome = await VibeCodeAppOpener.open({ catalogItemId });
+			const outcome = await VibeCodeAppOpener.open({ catalogItemId, title: dialog.name, source });
 			if (outcome?.isSuccess === true)
 			{
 				void recount({ bypassInterval: true });
@@ -137,6 +151,15 @@ jn.define('im/messenger/lib/integration/mobile/vibecode', (require, exports, mod
 		{
 			openingCatalogItemIds.delete(catalogItemId);
 		}
+	}
+
+	/**
+	 * @param {{section: string, subSection: string}} [source]
+	 * @return {function(string): Promise<void>}
+	 */
+	function createRecentItemButtonTapHandler(source = VibeCodeAppSource.CHAT_RECENT)
+	{
+		return (itemId) => handleRecentItemButtonTap(itemId, { source });
 	}
 
 	/**
@@ -322,9 +345,11 @@ jn.define('im/messenger/lib/integration/mobile/vibecode', (require, exports, mod
 	}
 
 	module.exports = {
+		VibeCodeAppSource,
 		normalizePositiveInteger,
 		getRecentItemButton,
 		handleRecentItemButtonTap,
+		createRecentItemButtonTapHandler,
 		onClick,
 		recount,
 		canRecountNow,

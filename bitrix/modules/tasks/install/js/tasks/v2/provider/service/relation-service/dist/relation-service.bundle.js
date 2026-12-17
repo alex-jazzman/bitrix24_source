@@ -11,65 +11,232 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 	class RelationService {
 		#meta;
 		#updatePromises = [];
+		static #readRevision = 0;
+		static #listReadRevisions = new Map();
+		static #observedSubTaskIds = new Map();
 		constructor(meta) {
 			this.#meta = meta;
 		}
-		async list(taskId, withIds = false) {
+		beginListRead(taskId, family = this.#meta.idsField) {
+			const readId = ++RelationService.#readRevision;
+			RelationService.#listReadRevisions.set(`${taskId}:${family}`, readId);
+			this.#observeSubTaskIds(taskId, readId, {
+				family
+			});
+			return {
+				ownerId: taskId,
+				family,
+				readId,
+				startedAt: tasks_v2_provider_service_taskService.taskService.getAccessRevision(),
+				applied: false,
+				invalidated: false
+			};
+		}
+		invalidateList(taskId) {
+			const readId = ++RelationService.#readRevision;
+			RelationService.#listReadRevisions.set(`${taskId}:${this.#meta.idsField}`, readId);
+			this.#observeSubTaskIds(taskId, readId, {
+				family: this.#meta.idsField
+			});
+		}
+		isListReadCurrent(read, tasks = [], ids = []) {
+			const taskIds = [read.ownerId, ...ids];
+			for (const task of tasks) {
+				taskIds.push(task.id, ...(task.subTaskIds ?? []), ...(task.relatedTaskIds ?? []), ...Object.keys(task.ganttLinks ?? {}).map(Number));
+			}
+			const isCurrent = !read.invalidated && RelationService.#listReadRevisions.get(`${read.ownerId}:${read.family}`) === read.readId && tasks_v2_provider_service_taskService.taskService.hasStoreTask(read.ownerId, true) && taskIds.every(id => tasks_v2_provider_service_taskService.taskService.canApplyTaskRead(id, read.startedAt));
+			if (!isCurrent) {
+				Object.assign(read, {
+					invalidated: true,
+					applied: false
+				});
+			}
+			return isCurrent;
+		}
+		endListRead(read) {
+			Object.assign(read, {
+				applied: this.isListReadCurrent(read)
+			});
+		}
+		async refresh(taskId) {
+			if (!tasks_v2_lib_idUtils.idUtils.isReal(taskId) || tasks_v2_lib_idUtils.idUtils.isTemplate(taskId)) {
+				return false;
+			}
+			const read = this.beginListRead(taskId);
+			try {
+				await this.list(taskId, true, {
+					source: 'task',
+					read
+				});
+				return this.isListReadCurrent(read) && read.applied;
+			} catch {
+				return false;
+			}
+		}
+		async list(taskId, withIds = false, options = {}) {
+			const read = options.read ?? this.beginListRead(taskId);
+			if (read.ownerId !== taskId || read.family !== this.#meta.idsField) {
+				return [];
+			}
 			const hasUpdatePromises = this.#updatePromises.length > 0;
 			await Promise.all(this.#updatePromises);
+			if (!this.isListReadCurrent(read)) {
+				return [];
+			}
 			const {
 				tasks,
 				ids,
 				statuses
-			} = await this.requestTasks(taskId, withIds);
+			} = await this.requestTasks(taskId, withIds, options);
+			const responseIds = [...(ids ?? []), ...Object.keys(statuses ?? {}).map(Number)];
+			if (!this.isListReadCurrent(read, tasks, responseIds)) {
+				return [];
+			}
 			if (withIds) {
-				if (!hasUpdatePromises && ids.length === 0) {
+				const {
+					ids: relationIds,
+					statuses: relationStatuses
+				} = this.#getRelationListData(taskId, ids, statuses, read);
+				if ((options.source === 'task' || !hasUpdatePromises) && relationIds.length === 0) {
 					void this.$store.dispatch(`${tasks_v2_const.Model.Tasks}/setFieldFilled`, {
 						id: taskId,
 						fieldName: this.#meta.id,
 						isFilled: false
 					});
 				}
-				this.#updateStoreRelationTasks(taskId, ids, false, statuses);
-			}
-			tasks.forEach(taskDto => {
-				if (!tasks_v2_provider_service_taskService.taskService.hasStoreTask(taskDto.id, false)) {
-					void this.$store.dispatch(`${tasks_v2_const.Model.Tasks}/addPartiallyLoaded`, taskDto.id);
+				if (!this.isListReadCurrent(read, tasks, responseIds)) {
+					return [];
 				}
-				tasks_v2_provider_service_taskService.taskService.extractTask({
-					...taskDto,
-					[this.#meta.relationToField]: taskId
+				this.#updateStoreRelationTasks(taskId, relationIds, false, relationStatuses);
+				this.#observeSubTaskIds(taskId, read.readId, {
+					family: this.#meta.idsField,
+					ids: relationIds
 				});
-			});
+			}
+			if (!this.#extractTasks(taskId, tasks, read, options.source === 'task')) {
+				return [];
+			}
+			this.endListRead(read);
 			return tasks;
 		}
+		#getRelationListData(taskId, ids, statuses, read) {
+			const observed = RelationService.#observedSubTaskIds.get(taskId);
+			if (this.#meta.idsField !== 'subTaskIds' || !observed || observed.readId <= read.readId) {
+				return {
+					ids,
+					statuses
+				};
+			}
+			const owner = tasks_v2_provider_service_taskService.taskService.getStoreTask(taskId);
+			const relationIds = observed.ids;
+			const relationStatuses = statuses ? Object.fromEntries(relationIds.map(id => [id, statuses[id] ?? owner.subTaskStatuses?.[id]]).filter(([, status]) => !main_core.Type.isUndefined(status))) : statuses;
+			return {
+				ids: relationIds,
+				statuses: relationStatuses
+			};
+		}
 		async listByIds(taskId, taskIds) {
+			const read = this.beginListRead(taskId);
 			const tasks = await this.requestTasksByIds(taskId, taskIds);
+			if (!this.isListReadCurrent(read, tasks, taskIds)) {
+				return [];
+			}
 			const newTaskIds = tasks.map(({
 				id
 			}) => id);
 			this.#updateStoreRelationTasks(taskId, newTaskIds, true);
-			tasks.forEach(taskDto => {
+			if (!this.#extractTasks(taskId, tasks, read)) {
+				return [];
+			}
+			this.endListRead(read);
+			return tasks;
+		}
+		#extractTasks(taskId, tasks, read, skipLoadedTasks = false) {
+			for (const taskDto of tasks) {
+				if (!this.isListReadCurrent(read, [taskDto])) {
+					return false;
+				}
+
+				// A restoration read restores relations only: a loaded task may already hold newer confirmed fields.
+				if (skipLoadedTasks && tasks_v2_provider_service_taskService.taskService.hasStoreTask(taskDto.id, false)) {
+					this.#restoreRelationRight(taskDto);
+					continue;
+				}
 				if (!tasks_v2_provider_service_taskService.taskService.hasStoreTask(taskDto.id, false)) {
 					void this.$store.dispatch(`${tasks_v2_const.Model.Tasks}/addPartiallyLoaded`, taskDto.id);
+				}
+				if (!this.isListReadCurrent(read, [taskDto])) {
+					return false;
+				}
+				if (Array.isArray(taskDto.subTaskIds)) {
+					this.#observeSubTaskIds(taskDto.id, read.readId, {
+						ids: taskDto.subTaskIds
+					});
 				}
 				tasks_v2_provider_service_taskService.taskService.extractTask({
 					...taskDto,
 					[this.#meta.relationToField]: taskId
 				});
+			}
+			return true;
+		}
+		#restoreRelationRight(taskDto) {
+			const uniqueRight = this.#meta.uniqueRight;
+			if (!taskDto.rights || !(uniqueRight in taskDto.rights)) {
+				return;
+			}
+			const rights = tasks_v2_provider_service_taskService.taskService.getStoreTask(taskDto.id)?.rights ?? {};
+			tasks_v2_provider_service_taskService.taskService.updateStoreTask(taskDto.id, {
+				rights: {
+					...rights,
+					[uniqueRight]: taskDto.rights[uniqueRight]
+				}
 			});
-			return tasks;
+		}
+		#observeSubTaskIds(taskId, readId, options = {}) {
+			if ((options.family ?? 'subTaskIds') !== 'subTaskIds') {
+				return;
+			}
+			const key = `${taskId}:subTaskIds:ids`;
+			const currentReadId = RelationService.#listReadRevisions.get(key) ?? 0;
+			RelationService.#listReadRevisions.set(key, Math.max(currentReadId, readId));
+			if (options.ids) {
+				const observed = RelationService.#observedSubTaskIds.get(taskId);
+				if (!observed || observed.readId <= readId) {
+					RelationService.#observedSubTaskIds.set(taskId, {
+						readId,
+						ids: [...options.ids]
+					});
+				}
+			}
 		}
 		async getSubTaskIds(taskId, taskIds) {
+			const read = this.beginListRead(taskId, 'subTaskIds:prefetch');
+			const childReads = new Map(taskIds.map(id => [id, this.beginListRead(id, 'subTaskIds:ids')]));
 			const tasks = await this.requestSubTaskIds(taskId, taskIds);
-			tasks.forEach(({
+			if (!this.isListReadCurrent(read, tasks, taskIds)) {
+				return;
+			}
+			for (const {
 				id,
 				subTaskIds
-			}) => {
+			} of tasks) {
+				const childRead = childReads.get(id);
+				if (!this.isListReadCurrent(read, tasks, taskIds)) {
+					return;
+				}
+				if (!childRead || !this.isListReadCurrent(childRead, [], subTaskIds)) {
+					continue;
+				}
+				this.#observeSubTaskIds(id, childRead.readId, {
+					ids: subTaskIds
+				});
 				tasks_v2_provider_service_taskService.taskService.updateStoreTask(id, {
 					subTaskIds
 				});
-			});
+				this.endListRead(childRead);
+			}
+			this.endListRead(read);
 		}
 		async setParent(taskId, parentId) {
 			return {
@@ -202,8 +369,8 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 		}
 
 		/** @protected */
-		async requestTasks(taskId, withIds = false) {
-			if (!tasks_v2_lib_idUtils.idUtils.isReal(taskId)) {
+		async requestTasks(taskId, withIds = false, options = {}) {
+			if (options.source !== 'task' && !tasks_v2_lib_idUtils.idUtils.isReal(taskId)) {
 				const ids = tasks_v2_provider_service_taskService.taskService.getStoreTask(taskId)[this.#meta.idsField];
 				const taskIds = this.getVisibleIds(taskId, ids);
 				const tasks = await this.requestTasksByIds(taskId, taskIds);
@@ -228,7 +395,7 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 			return {
 				tasks,
 				ids,
-				statuses
+				statuses: options.source === 'task' ? statuses ?? {} : statuses
 			};
 		}
 		async requestTasksByIds(taskId, taskIds) {
@@ -485,7 +652,10 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 		}
 
 		/** @protected */
-		async requestTasks(taskId, withIds = false) {
+		async requestTasks(taskId, withIds = false, options = {}) {
+			if (options.source === 'task') {
+				return super.requestTasks(taskId, withIds, options);
+			}
 			const task = tasks_v2_provider_service_taskService.taskService.getStoreTask(taskId);
 			if (withIds && !task.subTaskIds?.length && task.templateId) {
 				const {
@@ -516,7 +686,7 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 				};
 			}
 			if (!tasks_v2_lib_idUtils.idUtils.isTemplate(taskId)) {
-				return super.requestTasks(taskId, withIds);
+				return super.requestTasks(taskId, withIds, options);
 			}
 			if (!tasks_v2_lib_idUtils.idUtils.isReal(taskId)) {
 				const ids = tasks_v2_provider_service_taskService.taskService.getStoreTask(taskId).subTaskIds;
@@ -654,7 +824,10 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 		}
 
 		/** @protected */
-		async requestTasks(taskId, withIds = false) {
+		async requestTasks(taskId, withIds = false, options = {}) {
+			if (options.source === 'task') {
+				return super.requestTasks(taskId, withIds, options);
+			}
 			const task = tasks_v2_provider_service_taskService.taskService.getStoreTask(taskId);
 			if (withIds && !task.relatedTaskIds?.length && task.templateId) {
 				const {
@@ -676,7 +849,7 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 				};
 			}
 			if (!tasks_v2_lib_idUtils.idUtils.isTemplate(taskId) || !tasks_v2_lib_idUtils.idUtils.isReal(taskId)) {
-				return super.requestTasks(taskId, withIds);
+				return super.requestTasks(taskId, withIds, options);
 			}
 			const {
 				tasks,
@@ -733,13 +906,39 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 	}
 
 	class GanttService extends RelationService {
-		async list(taskId, withIds = false) {
-			const tasks = await super.list(taskId, withIds);
-			tasks.forEach(taskDto => {
-				const ganttLinks = mapGanttLinksToModels(taskDto.id, taskDto.ganttLinks);
-				void this.$store.dispatch(`${tasks_v2_const.Model.GanttLinks}/upsertMany`, ganttLinks);
+		async list(taskId, withIds = false, options = {}) {
+			const read = options.read ?? this.beginListRead(taskId);
+			const tasks = await super.list(taskId, withIds, {
+				...options,
+				read
 			});
-			return tasks;
+			if (!read.applied || !this.isListReadCurrent(read, tasks)) {
+				return [];
+			}
+			read.applied = false;
+			const ids = tasks_v2_provider_service_taskService.taskService.getStoreTask(taskId)?.ganttTaskIds ?? [];
+			if (withIds) {
+				const currentIds = new Set(ids.map(String));
+				const links = Object.values(this.$store.state[tasks_v2_const.Model.GanttLinks].collection);
+				const deletions = [];
+				for (const link of links) {
+					if (String(link.taskId) !== String(taskId) || currentIds.has(String(link.dependentId))) {
+						continue;
+					}
+					if (!this.isListReadCurrent(read, tasks, ids)) {
+						return [];
+					}
+					deletions.push(this.$store.dispatch(`${tasks_v2_const.Model.GanttLinks}/delete`, `${link.taskId}.${link.dependentId}`));
+				}
+				await Promise.all(deletions);
+			}
+			if (!this.isListReadCurrent(read, tasks, ids)) {
+				return [];
+			}
+			const ganttLinks = tasks.flatMap(taskDto => mapGanttLinksToModels(taskDto.id, taskDto.ganttLinks)).filter(link => options.source !== 'task' || String(link.taskId) === String(taskId));
+			await this.$store.dispatch(`${tasks_v2_const.Model.GanttLinks}/upsertMany`, ganttLinks);
+			this.endListRead(read);
+			return read.applied ? tasks : [];
 		}
 		async checkDependence(ganttLink) {
 			if (!tasks_v2_lib_idUtils.idUtils.isReal(ganttLink.taskId)) {

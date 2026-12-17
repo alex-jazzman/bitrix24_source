@@ -1,3 +1,8 @@
 .booking-booking-restriction-popup {
 	color: var(--ui-color-palette-white-base);
 }
+
+/* The popup follows the pointer during a drag and must stay above the dragged card (z-index 9999). */
+.popup-window.booking-booking-restriction-popup-window {
+	z-index: 10000 !important;
+}

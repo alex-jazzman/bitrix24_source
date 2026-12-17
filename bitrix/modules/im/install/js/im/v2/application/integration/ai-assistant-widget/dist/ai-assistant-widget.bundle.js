@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
-(function (exports, main_core, im_v2_css_tokens, im_v2_application_core, im_v2_lib_utils, main_core_events, im_v2_const, im_v2_component_textarea, im_v2_lib_analytics, im_v2_lib_copilot, im_v2_lib_draft, im_v2_lib_logger, im_v2_lib_messageNotifier, im_v2_lib_notifier, im_v2_provider_service_chat, im_v2_provider_service_copilot, im_v2_provider_service_sending, im_v2_lib_feature, im_v2_css_classes, im_v2_lib_init, im_v2_component_animation, im_v2_component_content_chat, im_v2_component_dialog_chat, im_v2_lib_theme, ui_iconSet_api_vue, im_v2_component_elements_avatar, im_v2_component_elements_chatTitle, im_v2_component_list_container_aiAssistant, im_v2_component_content_elements, im_v2_component_list_items_copilot) {
+(function (exports, main_core, im_v2_css_tokens, im_v2_application_core, im_v2_lib_utils, main_core_events, im_v2_const, im_v2_component_textarea, im_v2_lib_analytics, im_v2_lib_copilot, im_v2_lib_draft, im_v2_lib_logger, im_v2_lib_messageNotifier, im_v2_lib_notifier, im_v2_provider_service_chat, im_v2_provider_service_copilot, im_v2_provider_service_sending, im_v2_lib_feature, im_v2_css_classes, im_v2_lib_init, im_v2_component_animation, im_v2_component_content_chat, im_v2_lib_theme, ui_iconSet_api_vue, im_v2_component_elements_avatar, im_v2_component_elements_chatTitle, im_v2_component_list_container_aiAssistant, im_v2_component_content_elements, im_v2_component_list_items_copilot) {
 	'use strict';
 
 	class WidgetChatManager extends main_core_events.EventEmitter {
@@ -581,7 +581,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			subtitle() {
 				const isBitrixGptV2Available = im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isBitrixGptV2Available);
 				const agentName = this.$store.getters['copilot/getAgentName'];
-				if (isBitrixGptV2Available && agentName) {
+				if (!this.isStartScreen && isBitrixGptV2Available && agentName) {
 					return agentName;
 				}
 				return this.loc('IM_CONTENT_AI_ASSISTANT_CHAT_HEADER_TITLE');
@@ -809,7 +809,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		name: 'CopilotWidgetChatContent',
 		components: {
 			CopilotContent: im_v2_component_content_chat.CopilotContent,
-			ChatDialog: im_v2_component_dialog_chat.ChatDialog,
+			CopilotDialog: im_v2_component_content_chat.CopilotDialog,
 			AiAssistantWidgetChatHeader,
 			AiAssistantWidgetEmptyState
 		},
@@ -884,6 +884,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			:withSidebar="withSidebar"
 			:backgroundId="SpecialBackground.transparent"
 			:heightConfig="heightConfig"
+			:withDictation="true"
 		>
 			<template #header>
 				<div class="--ui-context-content-dark">
@@ -898,7 +899,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			</template>
 			<template #dialog>
 				<div class="bx-im-ai-assistant-widget-dialog-context --ui-context-content-light">
-					<ChatDialog :dialogId="dialogId" :key="dialogId"/>
+					<CopilotDialog :dialogId="dialogId" :key="dialogId"/>
 				</div>
 			</template>
 		</CopilotContent>
@@ -1119,6 +1120,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			};
 		},
 		computed: {
+			isAirDesignEnabled() {
+				return im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isAirDesignEnabled);
+			},
 			isBitrixGptMode() {
 				return WidgetChatManager.getInstance().isBitrixGptMode;
 			}
@@ -1192,7 +1196,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			}
 		},
 		template: `
-		<div class="bx-im-messenger__scope bx-im-ai-assistant-chat-opener__container">
+		<div
+			class="bx-im-messenger__scope bx-im-ai-assistant-chat-opener__container"
+			:class="{ '--air-design': isAirDesignEnabled }"
+		>
 			<CopilotWidgetLayout
 				v-if="isBitrixGptMode"
 				:dialogId="selectedDialogId"
@@ -1272,5 +1279,5 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 
 	exports.AiAssistantWidgetApplication = AiAssistantWidgetApplication;
 
-})(this.BX.Messenger.v2.Application = this.BX.Messenger.v2.Application || {}, BX, BX.Messenger.v2.Css, BX.Messenger.v2.Application, BX.Messenger.v2.Lib, BX.Event, BX.Messenger.v2.Const, BX.Messenger.v2.Component, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Service, BX.Messenger.v2.Service, BX.Messenger.v2.Lib, BX.Messenger.v2.Css, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Animation, BX.Messenger.v2.Component.Content, BX.Messenger.v2.Component.Dialog, BX.Messenger.v2.Lib, BX.UI.IconSet, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.Content, BX.Messenger.v2.Component.List);
+})(this.BX.Messenger.v2.Application = this.BX.Messenger.v2.Application || {}, BX, BX.Messenger.v2.Css, BX.Messenger.v2.Application, BX.Messenger.v2.Lib, BX.Event, BX.Messenger.v2.Const, BX.Messenger.v2.Component, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Service, BX.Messenger.v2.Service, BX.Messenger.v2.Lib, BX.Messenger.v2.Css, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Animation, BX.Messenger.v2.Component.Content, BX.Messenger.v2.Lib, BX.UI.IconSet, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.List, BX.Messenger.v2.Component.Content, BX.Messenger.v2.Component.List);
 //# sourceMappingURL=ai-assistant-widget.bundle.js.map

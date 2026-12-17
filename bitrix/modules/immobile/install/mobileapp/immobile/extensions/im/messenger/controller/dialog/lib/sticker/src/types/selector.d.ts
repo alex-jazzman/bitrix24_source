@@ -7,6 +7,8 @@ declare type StickerSelectorProps = {
 	dialogId: DialogId,
 	canEditPack: boolean,
 	canCreatePack: boolean,
+	/** The widget the selector lives in: a toast is drawn inside it, never under it. */
+	parentWidget?: LayoutWidget,
 };
 
 declare type StickerSelectorState = {

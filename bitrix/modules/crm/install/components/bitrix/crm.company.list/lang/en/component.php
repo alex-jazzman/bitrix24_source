@@ -51,4 +51,5 @@ $MESS["CRM_COLUMN_IS_DEF_MYCOMPANY"] = "Default seller";
 $MESS["CRM_COLUMN_WEBFORM"] = "Created by CRM form";
 $MESS["CRM_COLUMN_COMMUNICATION_TYPE"] = "Communication";
 $MESS["CRM_COLUMN_ACTIVITY_COUNTER_V2"] = "Activities";
+$MESS['CRM_COMPANY_LIST_INDUSTRY_NOT_SELECTED'] = 'Not selected';
 ?>

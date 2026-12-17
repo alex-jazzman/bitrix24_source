@@ -10,9 +10,9 @@ export const UiErrorMessage = {
 		},
 	},
 	template: `
-		<div class="booking__ui-error-message_container">
+		<div class="booking__ui-error-message_container" role="alert">
 			<div class="booking__ui-error-message">
-				<span class="booking__ui-error-message_icon ui-icon-set --warning"></span>
+				<span class="booking__ui-error-message_icon ui-icon-set --warning" aria-hidden="true"></span>
 				<span>{{ message }}</span>
 			</div>
 		</div>

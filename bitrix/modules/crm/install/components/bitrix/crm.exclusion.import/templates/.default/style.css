@@ -11,13 +11,13 @@
 .crm-exclusion-import-list-caption {
 	margin: 0 0 5px 0;
 	font: 14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #80868E;
+	color: var(--ui-color-raw-text-888, #80868E);
 }
 
 .crm-exclusion-import-list-textarea {
 	width: 100%;
 	min-height: 234px;
-	border: 1px solid #C6CDD3;
+	border: 1px solid var(--ui-color-raw-border-ccd, #C6CDD3);
 	outline: 0;
 	resize: none;
 	box-sizing: border-box;
@@ -29,7 +29,7 @@
 	left: 50%;
 	padding: 25px 25px 42px 25px;
 	width: 95%;
-	background: #F1F9FC;
+	background: var(--ui-color-raw-bg-fff, #F1F9FC);
 	transform: translate(-50%,-50%);
 	box-sizing: border-box;
 	z-index: 11;
@@ -48,7 +48,7 @@
 	height: 15px;
 	width: 100%;
 	border-radius: 8px;
-	background: rgba(46,198,247,.2);
+	background: var(--ui-color-raw-bg-2cf-a3, rgba(46,198,247,.2));
 	overflow: hidden;
 }
 
@@ -57,7 +57,7 @@
 	width: 30%;
 	height: 15px;
 	border-radius: 8px;
-	background: #2EC6F7;
+	background: var(--ui-color-raw-bg-2cf, #2EC6F7);
 	transition: width .3s;
 }
 
@@ -66,8 +66,8 @@
 	align-items: center;
 	padding: 12px 14px;
 	min-height: 43px;
-	background: #F8F4BC;
-	color: #91711E;
+	background: var(--ui-color-raw-bg-ffb, #F8F4BC);
+	color: var(--ui-color-raw-text-971, #91711E);
 	box-sizing: border-box;
 }
 
@@ -82,8 +82,8 @@
 	left: 50%;
 	padding: 14px 39px 14px 23px;
 	max-width: 322px;
-	background: #FFFCCD;
-	color: #333;
+	background: var(--ui-color-raw-bg-ffc, #FFFCCD);
+	color: var(--ui-color-raw-text-333, #333);
 	transform: translate(-50%,0);
 	box-shadow: 0 6px 21px rgba(83,92,105,.15);
 	box-sizing: border-box;
@@ -126,7 +126,7 @@
 	right: 0;
 	width: 100%;
 	height: 100%;
-	background: rgba(255,255,255,.79);
+	background: var(--ui-color-raw-bg-fff-ac, rgba(255,255,255,.79));
 	z-index: 10;
 }
 
@@ -141,7 +141,7 @@
 	text-align: center;
 	vertical-align: middle;
 	text-transform: uppercase;
-	color: #535b69;
+	color: var(--ui-color-raw-text-556, #535b69);
 	border: 0;
 	position: relative;
 	height: 39px;
@@ -150,7 +150,7 @@
 
 .crm-exclusion-footer-container .webform-button-link:hover {
 	border: 0;
-	color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
 }
 
 .crm-exclusion-footer-buttons {

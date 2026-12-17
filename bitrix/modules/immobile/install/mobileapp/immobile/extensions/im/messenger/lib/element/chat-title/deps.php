@@ -1,6 +1,7 @@
 <?php
 
 return [
+	'bundle' => ['./src/copilot-title'],
 	'extensions' => [
 		'type',
 		'tokens',

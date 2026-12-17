@@ -1,14 +1,11 @@
 <?php
 
-use Bitrix\Main\Config\Feature;
 use Bitrix\Main\DI\ServiceLocator;
 use Bitrix\Vibecodeconnector\Infrastructure\Service\Catalog\OpenApp\OpenAppLayoutService;
 use Bitrix\Vibecodeconnector\Infrastructure\Service\Embed\EmbedOpenLayoutService;
 use Bitrix\Vibecodeconnector\Infrastructure\Service\Embed\SignedFormRenderer;
-use Bitrix\Vibecodeconnector\Internal\Config\Feature\HumanResourcesStructureApi;
 use Bitrix\Vibecodeconnector\Internal\Config\ModuleOptions;
 use Bitrix\Vibecodeconnector\Internal\Integration\Bitrix24\PortalMemberId;
-use Bitrix\Vibecodeconnector\Internal\Integration\HumanResources\CompatOrgStructureGateway;
 use Bitrix\Vibecodeconnector\Internal\Integration\HumanResources\OrgStructureGateway;
 use Bitrix\Vibecodeconnector\Internal\Integration\Im\EventHandler\AttachCatalogBlock;
 use Bitrix\Vibecodeconnector\Internal\Integration\Immobile\VibeButtonAvailability;
@@ -16,12 +13,15 @@ use Bitrix\Vibecodeconnector\Internal\Integration\Intranet\IntranetGate;
 use Bitrix\Vibecodeconnector\Internal\Integration\Main\MainPortalFieldsProvider;
 use Bitrix\Vibecodeconnector\Internal\Integration\Main\IconStorageService;
 use Bitrix\Vibecodeconnector\Internal\Integration\Rest\BotWebhookGateway;
+use Bitrix\Vibecodeconnector\Internal\Integration\Rest\MarketAiSubscriptionStateProvider;
 use Bitrix\Vibecodeconnector\Internal\Integration\Socialservices\NetworkService;
 use Bitrix\Vibecodeconnector\Internal\Integration\Socialservices\PortalNetworkId;
 use Bitrix\Vibecodeconnector\Internal\Integration\Ui\EntitySelector\AppProvider;
 use Bitrix\Vibecodeconnector\Internal\Repository\Pairing\PairingRepository;
 use Bitrix\Vibecodeconnector\Internal\Service\AiLimits\AiLimitsClient;
-use Bitrix\Vibecodeconnector\Internal\Service\AiLimits\InactiveAiSubscriptionStateProvider;
+use Bitrix\Vibecodeconnector\Internal\Service\AiLimits\AiLimitsReader;
+use Bitrix\Vibecodeconnector\Public\Provider\AiLimits\AiLimitsUsageProvider;
+use Bitrix\Vibecodeconnector\Internal\Service\AiLimits\AiSubscriptionStateProvider;
 use Bitrix\Vibecodeconnector\Internal\Service\Auth\CloudSharedVerifier;
 use Bitrix\Vibecodeconnector\Internal\Service\Auth\IncomingJwtVerifier;
 use Bitrix\Vibecodeconnector\Internal\Service\Availability\PortalReadiness;
@@ -56,6 +56,7 @@ use Bitrix\Vibecodeconnector\Internal\Service\Endpoint\EndpointUrlGuard;
 use Bitrix\Vibecodeconnector\Internal\Service\Messenger\Receiver\AppChatDeletionReceiver;
 use Bitrix\Vibecodeconnector\Internal\Service\Messenger\Receiver\AppChatMembershipReceiver;
 use Bitrix\Vibecodeconnector\Internal\Service\Messenger\Receiver\BalancePullReceiver;
+use Bitrix\Vibecodeconnector\Internal\Service\Messenger\Receiver\PortalTariffReceiver;
 use Bitrix\Vibecodeconnector\Internal\Service\Messenger\Receiver\UserEventReceiver;
 use Bitrix\Vibecodeconnector\Internal\Service\Messenger\Receiver\UserListPullReceiver;
 use Bitrix\Vibecodeconnector\Internal\Service\Messenger\Storage\VibecodeMessengerMessageTable;
@@ -76,9 +77,8 @@ use Bitrix\Vibecodeconnector\Internal\Service\Rest\OriginTokenVerifier;
 use Bitrix\Vibecodeconnector\Internal\Service\User\UserAttributesResolver;
 use Bitrix\Vibecodeconnector\Internal\Service\User\UserEventPublisher;
 use Bitrix\Vibecodeconnector\Internal\Service\User\UserEventTargetProvider;
-use Bitrix\Vibecodeconnector\Public\Provider\AiSubscriptionStateProvider;
+use Bitrix\Vibecodeconnector\Internal\Service\VibeApiKey\Vibecode\VibeApiKeyClient;
 use Bitrix\Vibecodeconnector\Public\Provider\CatalogItemEmbeddingOwnerProvider;
-use Bitrix\Vibecodeconnector\Public\Service\AiLimitsService;
 use Bitrix\Vibecodeconnector\Public\Service\AvailabilityService;
 
 return [
@@ -153,6 +153,12 @@ return [
 				],
 				'vibecodeconnector.user_event' => [
 					'handler' => UserEventReceiver::class,
+					'broker' => 'vibecodeconnector',
+					'limit' => 20,
+					'total_processing_limit' => 100,
+				],
+				'vibecodeconnector.portal_event' => [
+					'handler' => PortalTariffReceiver::class,
 					'broker' => 'vibecodeconnector',
 					'limit' => 20,
 					'total_processing_limit' => 100,
@@ -261,6 +267,13 @@ return [
 					);
 				},
 			],
+			PortalTariffReceiver::class => [
+				'constructor' => static function () {
+					return new PortalTariffReceiver(
+						targetProvider: ServiceLocator::getInstance()->get(UserEventTargetProvider::class),
+					);
+				},
+			],
 			UserEventReceiver::class => [
 				'constructor' => static function () {
 					return new UserEventReceiver(
@@ -279,12 +292,7 @@ return [
 				'className' => UserAttributesResolver::class,
 			],
 			OrgStructureGateway::class => [
-				'constructor' => static function () {
-					return Feature::isEnabled(HumanResourcesStructureApi::class)
-						? new OrgStructureGateway()
-						: new CompatOrgStructureGateway()
-					;
-				},
+				'className' => OrgStructureGateway::class,
 			],
 			UserListPullReceiver::class => [
 				'constructor' => static function () {
@@ -621,17 +629,29 @@ return [
 				},
 			],
 			AiSubscriptionStateProvider::class => [
-				'className' => InactiveAiSubscriptionStateProvider::class,
+				'className' => MarketAiSubscriptionStateProvider::class,
 			],
-			AiLimitsService::class => [
+			AiLimitsUsageProvider::class => ['className' => AiLimitsUsageProvider::class],
+			AiLimitsReader::class => [
 				'constructor' => static function () {
-					return new AiLimitsService(
+					return new AiLimitsReader(
 						client: new AiLimitsClient(
 							ServiceLocator::getInstance()->get(BaseEndpointProvider::class)->getBaseUrl(),
 						),
 						subscriptionProvider: ServiceLocator::getInstance()->get(AiSubscriptionStateProvider::class),
 					);
 				},
+			],
+			VibeApiKeyClient::class => [
+				'constructor' => static fn() => new VibeApiKeyClient(
+					ServiceLocator::getInstance()->get(BaseEndpointProvider::class)->getBaseUrl(),
+				),
+			],
+			\Bitrix\Vibecodeconnector\Internal\Service\AiLimits\AiLimitsSwitchService::class => [
+				'className' => \Bitrix\Vibecodeconnector\Internal\Service\AiLimits\AiLimitsSwitchService::class,
+			],
+			\Bitrix\Vibecodeconnector\Public\Provider\AiLimits\AiLimitsWidgetProvider::class => [
+				'className' => \Bitrix\Vibecodeconnector\Public\Provider\AiLimits\AiLimitsWidgetProvider::class,
 			],
 		],
 		'readonly' => true,

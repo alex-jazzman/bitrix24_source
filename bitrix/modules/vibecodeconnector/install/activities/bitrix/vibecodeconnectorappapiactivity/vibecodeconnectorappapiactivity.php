@@ -49,8 +49,10 @@ class CBPVibecodeconnectorAppApiActivity extends CBPActivity implements
 	private const MODULE_ID = 'vibecodeconnector';
 	private const PARAM_WAIT_RESULT = 'WaitResult';
 	private const PARAM_TIMEOUT = 'Timeout';
+	private const DEFAULT_TIMEOUT = 60;
 	private const PARAM_APP_ID = 'AppId';
 	private const PARAM_API_KEY_ID = 'ApiKeyId';
+	private const PARAM_API_KEY_OWNER_ID = 'ApiKeyOwnerId';
 	private const PARAM_METHOD = 'Method';
 	private const PARAM_METHOD_SCHEMA = 'MethodSchema';
 	private const PARAM_INPUT = 'Input';
@@ -89,9 +91,10 @@ class CBPVibecodeconnectorAppApiActivity extends CBPActivity implements
 		$this->arProperties = [
 			'Title' => '',
 			self::PARAM_WAIT_RESULT => 'N',
-			self::PARAM_TIMEOUT => 60,
+			self::PARAM_TIMEOUT => self::DEFAULT_TIMEOUT,
 			self::PARAM_APP_ID => null,
 			self::PARAM_API_KEY_ID => null,
+			self::PARAM_API_KEY_OWNER_ID => null,
 			self::PARAM_METHOD => null,
 			self::PARAM_METHOD_SCHEMA => null,
 			self::PARAM_INPUT => [],
@@ -109,6 +112,7 @@ class CBPVibecodeconnectorAppApiActivity extends CBPActivity implements
 			self::PARAM_TIMEOUT => ['Type' => FieldType::INT],
 			self::PARAM_APP_ID => ['Type' => FieldType::INT],
 			self::PARAM_API_KEY_ID => ['Type' => FieldType::INT],
+			self::PARAM_API_KEY_OWNER_ID => ['Type' => FieldType::INT],
 			self::PARAM_METHOD => ['Type' => FieldType::STRING],
 			'IsTimeout' => ['Type' => FieldType::BOOL],
 		]);
@@ -314,6 +318,7 @@ class CBPVibecodeconnectorAppApiActivity extends CBPActivity implements
 			(string)$this->getRawProperty(self::PARAM_METHOD),
 			is_array($schema) ? $schema : [],
 			(array)$this->{self::PARAM_INPUT},
+			(int)$this->getRawProperty(self::PARAM_API_KEY_OWNER_ID) ?: null,
 		))->run();
 		if (!$prepared->isSuccess())
 		{
@@ -540,7 +545,7 @@ class CBPVibecodeconnectorAppApiActivity extends CBPActivity implements
 
 	public static function getNonTransferableProperties(): array
 	{
-		return [self::PARAM_API_KEY_ID];
+		return [self::PARAM_API_KEY_ID, self::PARAM_API_KEY_OWNER_ID];
 	}
 
 	public static function getPropertiesMap(array $documentType, array $context = []): array
@@ -565,6 +570,8 @@ class CBPVibecodeconnectorAppApiActivity extends CBPActivity implements
 			'appId' => (int)($context['Properties'][self::PARAM_APP_ID] ?? 0),
 		];
 
+		$delayMinLimit = CBPSchedulerService::getDelayMinLimit();
+
 		return [
 			self::PARAM_WAIT_RESULT => [
 				'Name' => Loc::getMessage('VIBECODECONNECTOR_APP_API_ACTIVITY_PROPERTY_WAIT_RESULT'),
@@ -577,8 +584,12 @@ class CBPVibecodeconnectorAppApiActivity extends CBPActivity implements
 				'Name' => Loc::getMessage('VIBECODECONNECTOR_APP_API_ACTIVITY_PROPERTY_TIMEOUT'),
 				'FieldName' => self::PARAM_TIMEOUT,
 				'Type' => FieldType::INT,
-				'Default' => 60,
+				'Default' => max(self::DEFAULT_TIMEOUT, $delayMinLimit),
 				'AllowSelection' => false,
+				'DelayLimits' => [
+					'minSeconds' => $delayMinLimit,
+					'info' => CBPViewHelper::renderDelayLimitsInfo(),
+				],
 			],
 			self::PARAM_APP_ID => [
 				'Name' => Loc::getMessage('VIBECODECONNECTOR_APP_API_ACTIVITY_PROPERTY_APP'),
@@ -661,6 +672,7 @@ class CBPVibecodeconnectorAppApiActivity extends CBPActivity implements
 		{
 			$properties[self::PARAM_API_KEY_ID] = $apiKeyId;
 		}
+		$properties[self::PARAM_API_KEY_OWNER_ID] = $resolvedToken?->getData()['ownerId'] ?? null;
 
 		$errors = self::validateProperties($properties, $user, $resolvedToken);
 		if ($properties[self::PARAM_API_KEY_ID] === null)
@@ -713,9 +725,13 @@ class CBPVibecodeconnectorAppApiActivity extends CBPActivity implements
 		else
 		{
 			$apiKeyId = (int)($arTestProperties[self::PARAM_API_KEY_ID] ?? 0) ?: null;
-			if ($apiKeyId !== null && !self::isOwnToken($userId, $appId, $apiKeyId, $resolvedToken))
+			if ($apiKeyId !== null)
 			{
-				$errors[] = self::makeError(self::PARAM_API_KEY_ID, 'NotExist', 'TOKEN_REQUIRED');
+				$resolved = $resolvedToken ?? self::resolveTokenForSave($userId, $appId, $apiKeyId);
+				if (!self::isOwnToken($apiKeyId, $resolved) || !self::hasTokenOwner($arTestProperties, $resolved))
+				{
+					$errors[] = self::makeError(self::PARAM_API_KEY_ID, 'NotExist', 'TOKEN_REQUIRED');
+				}
 			}
 		}
 
@@ -754,7 +770,12 @@ class CBPVibecodeconnectorAppApiActivity extends CBPActivity implements
 	{
 		$apiKeyId = (int)($properties[self::PARAM_API_KEY_ID] ?? 0) ?: null;
 		$appId = (int)($properties[self::PARAM_APP_ID] ?? 0);
-		if ($apiKeyId === null || !self::isOwnToken((int)$user->getId(), $appId, $apiKeyId, null))
+		$resolved = $apiKeyId === null ? null : self::resolveTokenForSave((int)$user->getId(), $appId, $apiKeyId);
+		if (
+			$apiKeyId === null
+			|| !self::isOwnToken($apiKeyId, $resolved)
+			|| !self::hasTokenOwner($properties, $resolved)
+		)
 		{
 			return [self::makeError(self::PARAM_API_KEY_ID, 'NotExist', 'TOKEN_REQUIRED')];
 		}
@@ -1086,11 +1107,14 @@ class CBPVibecodeconnectorAppApiActivity extends CBPActivity implements
 		return (new CatalogProvider())->getAppSelectorSettings(requiresExternalApi: true);
 	}
 
-	private static function isOwnToken(int $userId, int $appId, int $apiKeyId, ?Result $resolvedToken): bool
+	private static function isOwnToken(int $apiKeyId, ?Result $resolved): bool
 	{
-		$resolved = $resolvedToken ?? self::resolveTokenForSave($userId, $appId, $apiKeyId);
+		return $resolved !== null && $resolved->isSuccess() && $resolved->getData()['apiKeyId'] === $apiKeyId;
+	}
 
-		return $resolved === null || ($resolved->isSuccess() && $resolved->getData()['apiKeyId'] === $apiKeyId);
+	private static function hasTokenOwner(array $properties, Result $resolved): bool
+	{
+		return (int)($properties[self::PARAM_API_KEY_OWNER_ID] ?? 0) === $resolved->getData()['ownerId'];
 	}
 
 	private static function resolveTokenForSave(int $userId, int $appId, ?int $apiKeyId): ?Result

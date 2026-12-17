@@ -275,7 +275,7 @@ function ch_LongestCommonSubsequence($X, $Y)
 					{
 						for ($jj = $j - 1; $jj >= $n_start; $jj--)
 						{
-							if (is_array($C[$i]) && array_key_exists($jj, $C[$i]))
+							if (array_key_exists($jj, $C[$i]))
 							{
 								unset($C[$i][$jj]);
 							}
@@ -292,7 +292,7 @@ function ch_LongestCommonSubsequence($X, $Y)
 		if ($i > $m_start)
 		{
 			$ii = $i - 1;
-			if (is_array($C[$ii]))
+			if (isset($C[$ii]))
 			{
 				for ($j = $n_end; $j > $n_start && array_key_exists($j, $C[$ii]); $j--)
 				{

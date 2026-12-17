@@ -4,6 +4,7 @@
 jn.define('im/messenger/provider/data/chat/deleter', (require, exports, module) => {
 	const { BaseDataProvider } = require('im/messenger/provider/data/base');
 	const { ChatGetter } = require('im/messenger/provider/data/chat/getter');
+	const { DialogHelper } = require('im/messenger/lib/helper');
 
 	/**
 	 * @class ChatDeleter
@@ -30,6 +31,8 @@ jn.define('im/messenger/provider/data/chat/deleter', (require, exports, module) 
 			await this.#deleteFromModel(chatDataResult.getData());
 
 			await this.#deleteFromDatabase(chatDataResult.getData());
+
+			await this.#deleteDraft(chatDataResult.getData());
 		}
 
 		/**
@@ -46,6 +49,8 @@ jn.define('im/messenger/provider/data/chat/deleter', (require, exports, module) 
 			await this.#deleteFromModel(chatDataResult.getData());
 
 			await this.#deleteFromDatabase(chatDataResult.getData());
+
+			await this.#deleteDraft(chatDataResult.getData());
 		}
 
 		/**
@@ -88,6 +93,8 @@ jn.define('im/messenger/provider/data/chat/deleter', (require, exports, module) 
 			}
 
 			await this.#deleteFromDatabase(chatDataResult.getData());
+
+			await this.#deleteDraftOfChatDroppedFromDatabase(chatDataResult.getData());
 		}
 
 		/**
@@ -102,6 +109,8 @@ jn.define('im/messenger/provider/data/chat/deleter', (require, exports, module) 
 			}
 
 			await this.#deleteFromDatabase(chatDataResult.getData());
+
+			await this.#deleteDraftOfChatDroppedFromDatabase(chatDataResult.getData());
 		}
 
 		/**
@@ -157,6 +166,49 @@ jn.define('im/messenger/provider/data/chat/deleter', (require, exports, module) 
 			// commentChatId, so the delete by parent alone would leave the relation behind
 			await this.repository.comment.deleteByCommentChatId(chatId);
 			await this.repository.counter.deleteByChatIdList([chatId])
+		}
+
+		/**
+		 * Dropping the chat from the database alone is how leaving a channel goes: ChatDeletionManager
+		 * sends the whole channel family that way, and the cascade of the model is not run at all.
+		 * Only an open channel is still reachable afterwards - it stays in the model as a guest and
+		 * keeps its place in the "Channels" section - so only its draft is kept. The row of that draft
+		 * is kept away by the role of the guest, see isChatOutsideDraftRow of the model of the recent
+		 * list, and not by hideRecentSections: the mark of the hiding goes with the next message of the
+		 * channel. A closed channel is gone for the user: a draft left there would hold a row nothing
+		 * can take off any more, because no emptied draft can ever arrive from a chat that cannot be
+		 * opened.
+		 *
+		 * @param {DialoguesModelState} chatData
+		 */
+		async #deleteDraftOfChatDroppedFromDatabase(chatData)
+		{
+			if (DialogHelper.createByModel(chatData)?.isOpenChannel === true)
+			{
+				return;
+			}
+
+			await this.#deleteDraft(chatData);
+		}
+
+		/**
+		 * The draft goes where the chat goes, and nowhere else: it is the text the user typed and
+		 * never sent, so a chat that stays must keep it.
+		 * Left behind after a real delete, the draft would hold a row of the recent list against
+		 * convergence and be offered back to the user the moment a chat of the same dialogId
+		 * appears again, so both halves of it go at once and never one without the other - the model
+		 * and the database would otherwise tell different stories until the next start. That holds
+		 * for the drop from the database too: the draft is one piece of data, not a layer of one.
+		 *
+		 * @param {DialoguesModelState} chatData
+		 */
+		async #deleteDraft(chatData)
+		{
+			const { dialogId } = chatData;
+
+			await this.store.dispatch('draftModel/delete', { dialogId });
+
+			await this.repository.draft.deleteById(dialogId);
 		}
 	}
 

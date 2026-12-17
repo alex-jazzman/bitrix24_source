@@ -1,6 +1,6 @@
 .ui-entity-editor-content-block-field-fieldset-wrapper {
-	border: solid 1px #f0f1f3;
-	background: #fdfdfd;
+	border: solid 1px var(--ui-color-raw-border-fff, #f0f1f3);
+	background: var(--ui-color-raw-bg-fff, #fdfdfd);
 	padding: 15px;
 	border-radius: var(--ui-border-radius-sm);
 }

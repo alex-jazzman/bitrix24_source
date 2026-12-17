@@ -11,6 +11,7 @@ $MESS["CRM_COPILOT_CALL_ASSESSMENT_NAVIGATION_BUTTON_UPDATE"] = "Save";
 $MESS["CRM_COPILOT_CALL_ASSESSMENT_NAVIGATION_HELP"] = "Help";
 $MESS["CRM_COPILOT_CALL_ASSESSMENT_PAGE_ABOUT"] = "Script";
 $MESS["CRM_COPILOT_CALL_ASSESSMENT_PAGE_ABOUT_DESCRIPTION"] = "Give a thorough description of the communication practices and rules the agents must follow. #COPILOT_NAME# will use these requirements when assessing the call.";
+$MESS['CRM_COPILOT_CALL_ASSESSMENT_PAGE_ABOUT_PROMPT_LENGTH_COUNTER'] = 'Characters: [count]#COUNT#[/count]/#MAX#';
 $MESS["CRM_COPILOT_CALL_ASSESSMENT_PAGE_ABOUT_PROMPT_LENGTH_MAX_ERROR"] = "Script length must not exceed #MAX_VALUE# characters.";
 $MESS["CRM_COPILOT_CALL_ASSESSMENT_PAGE_ABOUT_PROMPT_LENGTH_MIN_ERROR"] = "Script length must be at least #MIN_VALUE# characters.";
 $MESS["CRM_COPILOT_CALL_ASSESSMENT_PAGE_ABOUT_TITLE"] = "Call check";

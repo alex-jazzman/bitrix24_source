@@ -49,6 +49,12 @@ export type ExtensionContentOptions = {
 	text: string,
 };
 
+export type CoworkOptions = {
+	title: string,
+	loginUrl: string,
+	downloadUrl: string,
+};
+
 export type LogoutContentOptions = {
 	title: string,
 	path: string,
@@ -118,4 +124,5 @@ export type BaseContentOptions =
 	| OtpContentOptions
 	| QrAuthContentOptions
 	| SettingsContentOptions
+	| CoworkOptions
 ;

@@ -16,7 +16,6 @@ import type {
 	DraftErrors,
 	Field,
 	Rule,
-	RuleOperator,
 } from '../../model/rule/types';
 import { normalizeValues, validateDraft } from '../validate-rule/validate-rule';
 
@@ -55,11 +54,9 @@ export type SaveResult = {
 };
 
 const DUPLICATE_CODE = 'ROW_RULE_DUPLICATE';
-const IN_USE_TOO_FEW_VALUES_CODE = 'ROW_RULE_IN_USE_TOO_FEW_VALUES';
 const DRAFT_ERROR_FIELDS: ReadonlySet<string> = new Set<DraftErrorField>([
 	'tableCode',
 	'fieldCode',
-	'operator',
 	'values',
 	'description',
 ]);
@@ -138,9 +135,7 @@ export class RuleEditFeature
 		const errors = validateDraft({
 			tableCode: draft.tableCode,
 			fieldCode: draft.fieldCode,
-			operator: draft.operator,
 			values,
-			isUsed: draft.isUsed,
 		}, field);
 		draft.errors = errors;
 		if (Object.keys(errors).length > 0)
@@ -151,7 +146,6 @@ export class RuleEditFeature
 		const fields = mapRuleFields({
 			tableCode: draft.tableCode,
 			fieldCode: draft.fieldCode,
-			operator: draft.operator as RuleOperator,
 			values,
 			description: draft.description,
 		});
@@ -233,12 +227,6 @@ export class RuleEditFeature
 			}
 
 			return { status: 'duplicate', existingId: error.existingId };
-		}
-
-		// The rule may have been assigned to a cell while it was edited: the window turns to the used rule.
-		if (error.code === IN_USE_TOO_FEW_VALUES_CODE)
-		{
-			this.#draft.markUsed(error.usageCount);
 		}
 
 		if (isDraftErrorField(error.field))

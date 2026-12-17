@@ -9,7 +9,9 @@ import { timezone } from 'tasks.v2.lib.timezone';
 import {
 	type InterfaceModelParams,
 	type InterfaceModelState,
-	type CheckListCompletionCallback,
+	type CheckListCopyDraftEntry,
+	type CheckListCopyDraftMove,
+	type CheckListCopyDrafts,
 	type DeadlineUserOption,
 	type HideCompleted,
 	type StateFlags,
@@ -74,8 +76,9 @@ export class Interface extends BuilderModel
 			fullCardWidth: this.getVariable('fullCardWidth', null),
 			deletingCheckListIds: {},
 			disableCheckListAnimations: false,
-			checkListCompletionCallbacks: {},
+			checkListCompletionCallbacks: [],
 			draggedCheckListId: null,
+			checkListCopyDrafts: {},
 			taskUserFieldScheme: this.getVariable('taskUserFieldScheme', []),
 			templateUserFieldScheme: this.getVariable('templateUserFieldScheme', []),
 			taskWithActiveTimer: null,
@@ -115,9 +118,12 @@ export class Interface extends BuilderModel
 
 				if (state.deadlineUserOption && state.deadlineUserOption.isExactDeadlineTime)
 				{
-					const worktimeTs = calendar.clampWorkDateTime(Date.now());
+					const currentTs = Date.now();
 					const durationTs = state.deadlineUserOption.defaultDeadlineInSeconds * 1000;
-					const deadlineTs = calendar.calculateEndTs(worktimeTs, null, durationTs);
+					const deadlineTs = state.stateFlags.matchesWorkTime
+						? calendar.calculateEndTs(calendar.clampWorkDateTime(currentTs), null, durationTs)
+						: currentTs + durationTs
+					;
 					const fiveMinutes = 5 * 60 * 1000;
 
 					return Math.ceil(deadlineTs / fiveMinutes) * fiveMinutes;
@@ -138,6 +144,7 @@ export class Interface extends BuilderModel
 			disableCheckListAnimations: (state: InterfaceModelState): number => state.disableCheckListAnimations,
 			/** @function interface/draggedCheckListId */
 			draggedCheckListId: (state: InterfaceModelState): ?number | ?string => state.draggedCheckListId,
+			checkListCopyDrafts: (state: InterfaceModelState): CheckListCopyDrafts => state.checkListCopyDrafts,
 			/** @function interface/taskUserFieldScheme */
 			taskUserFieldScheme: (state: InterfaceModelState): UserFieldScheme[] => state.taskUserFieldScheme,
 			/** @function interface/templateUserFieldScheme */
@@ -200,6 +207,15 @@ export class Interface extends BuilderModel
 			/** @function interface/setDraggedCheckListId */
 			setDraggedCheckListId: (store, id: ?number | ?string) => {
 				store.commit('setDraggedCheckListId', id);
+			},
+			setCheckListCopyDraft: (store, { taskId, draft }: CheckListCopyDraftEntry) => {
+				store.commit('setCheckListCopyDraft', { taskId, draft });
+			},
+			removeCheckListCopyDraft: (store, taskId: number | string) => {
+				store.commit('removeCheckListCopyDraft', taskId);
+			},
+			moveCheckListCopyDraft: (store, { fromTaskId, toTaskId }: CheckListCopyDraftMove) => {
+				store.commit('moveCheckListCopyDraft', { fromTaskId, toTaskId });
 			},
 			/** @function interface/updateTaskUserFieldScheme */
 			updateTaskUserFieldScheme: (store, taskUserFieldScheme: UserFieldScheme[]) => {
@@ -267,17 +283,36 @@ export class Interface extends BuilderModel
 				delete state.deletingCheckListIds[itemId];
 			},
 			addCheckListCompletionCallback: (state: InterfaceModelState, { id, callback }) => {
-				state.checkListCompletionCallbacks[id] = callback;
+				state.checkListCompletionCallbacks = [
+					...state.checkListCompletionCallbacks.filter((entry) => String(entry.id) !== String(id)),
+					{ id, callback },
+				];
 			},
 			executeCheckListCompletionCallbacks: (state: InterfaceModelState) => {
-				Object.values(state.checkListCompletionCallbacks).forEach((cb: CheckListCompletionCallback) => cb());
-				state.checkListCompletionCallbacks = {};
+				state.checkListCompletionCallbacks.forEach(({ callback }) => callback());
+				state.checkListCompletionCallbacks = [];
 			},
 			setDisableCheckListAnimations: (state: InterfaceModelState, disableCheckListAnimations: boolean) => {
 				state.disableCheckListAnimations = disableCheckListAnimations === true;
 			},
 			setDraggedCheckListId: (state: InterfaceModelState, id: ?number | ?string) => {
 				state.draggedCheckListId = id;
+			},
+			setCheckListCopyDraft: (state: InterfaceModelState, { taskId, draft }: CheckListCopyDraftEntry) => {
+				state.checkListCopyDrafts[taskId] = draft;
+			},
+			removeCheckListCopyDraft: (state: InterfaceModelState, taskId: number | string) => {
+				delete state.checkListCopyDrafts[taskId];
+			},
+			moveCheckListCopyDraft: (state: InterfaceModelState, { fromTaskId, toTaskId }: CheckListCopyDraftMove) => {
+				const draft = state.checkListCopyDrafts[fromTaskId];
+				if (!draft)
+				{
+					return;
+				}
+
+				delete state.checkListCopyDrafts[fromTaskId];
+				state.checkListCopyDrafts[toTaskId] = draft;
 			},
 			setTaskUserFieldScheme: (state: InterfaceModelState, taskUserFieldScheme: UserFieldScheme[]) => {
 				state.taskUserFieldScheme = taskUserFieldScheme;

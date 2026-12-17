@@ -8,7 +8,7 @@ jn.define('bitrix-gpt/voice-runtime/src/recording', (require, exports, module) =
 	const { Uuid } = require('utils/uuid');
 	const { RecognitionChatIntent } = VoiceSessionProtocol;
 	const RECOGNITION_WARNING_MS = 30000;
-	const RECOGNITION_EXPIRY_MS = 60000;
+	const RECOGNITION_EXPIRY_MS = 180_000;
 
 	// Normalize speech above the recent noise floor without amplifying room noise.
 	const LEVEL_PEAK_DECAY = 0.98;

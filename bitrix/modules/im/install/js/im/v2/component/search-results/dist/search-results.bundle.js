@@ -11,8 +11,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	const MESSAGES_GROUP_ID = 'messages';
 	const MESSAGE_PORTION_SIZE = 20;
 	const MessageSearchSortType = {
-		relevance: 'relevance',
-		date: 'date'
+		date: 'date',
+		relevance: 'relevance'
 	};
 
 	const PORTION_PHRASE_CODE = 'IM_SEARCH_RESULTS_MESSAGES_PORTION_ARIA';
@@ -234,7 +234,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			},
 			sort: {
 				type: String,
-				default: MessageSearchSortType.relevance
+				default: MessageSearchSortType.date
 			},
 			navIndexBase: {
 				type: Number,
@@ -268,7 +268,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				seenIds: new Set(),
 				requestToken: {
 					query: '',
-					sort: MessageSearchSortType.relevance,
+					sort: MessageSearchSortType.date,
 					seq: 0
 				},
 				runDebouncedSearch: null
@@ -716,7 +716,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				chatResultCount: null,
 				messageResultCount: null,
 				isChatsExpanded: false,
-				messageSort: MessageSearchSortType.relevance,
+				messageSort: MessageSearchSortType.date,
 				messageError: null,
 				chatsOrder: [],
 				messagesOrder: [],
@@ -830,7 +830,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			},
 			isCompositeMode(newValue) {
 				if (!newValue) {
-					this.messageSort = MessageSearchSortType.relevance;
+					this.messageSort = MessageSearchSortType.date;
 					this.chatResultCount = null;
 				}
 			},

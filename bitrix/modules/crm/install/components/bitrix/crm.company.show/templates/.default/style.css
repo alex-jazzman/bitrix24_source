@@ -7,7 +7,7 @@ table.bx-interface-grid tr.bx-grid-sorting  td {
 }
 
 table.bx-interface-grid tr.bx-grid-footer table.bx-grid-footer {
-	color: #E0E0E0 !important;
+	color: var(--ui-color-raw-text-eee, #E0E0E0) !important;
 }
 
 table.bx-interface-grid tr.bx-grid-head td.bx-sorted {

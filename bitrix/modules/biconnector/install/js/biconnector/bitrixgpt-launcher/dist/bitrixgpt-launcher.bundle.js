@@ -26,6 +26,7 @@ this.BX = this.BX || {};
 		#chatRenderObserver = null;
 		#mountPromise = null;
 		#bitrixGptName = '';
+		#isAgentRenamed;
 		#createPanel = null;
 		#pendingDialogId = null;
 		#stubNode = null;
@@ -47,6 +48,7 @@ this.BX = this.BX || {};
 			}
 			this.#panelNode = options.panelNode;
 			this.#bitrixGptName = main_core.Type.isStringFilled(options.bitrixGptName) ? options.bitrixGptName : '';
+			this.#isAgentRenamed = options.isAgentRenamed === true;
 			this.#createPanel = main_core.Type.isFunction(options.createPanel) ? options.createPanel : null;
 			this.#initResizeHandle();
 			this.#initAccessibility();
@@ -183,11 +185,15 @@ this.BX = this.BX || {};
 		}
 		#getPanelLabel() {
 			if (main_core.Type.isStringFilled(this.#bitrixGptName)) {
-				return main_core.Loc.getMessage('BICONNECTOR_BITRIXGPT_LAUNCHER_PANEL_ARIA', {
-					'#BITRIXGPT_NAME#': this.#bitrixGptName
-				});
+				return this.#getNamedMessage('BICONNECTOR_BITRIXGPT_LAUNCHER_PANEL_ARIA', 'BICONNECTOR_BITRIXGPT_LAUNCHER_AGENT_PANEL_ARIA');
 			}
 			return main_core.Loc.getMessage('BICONNECTOR_BITRIXGPT_LAUNCHER_PANEL_DEFAULT_ARIA');
+		}
+		#getNamedMessage(legacyKey, renamedKey) {
+			const key = this.#isAgentRenamed && main_core.Loc.hasMessage(renamedKey) ? renamedKey : legacyKey;
+			return main_core.Loc.getMessage(key, {
+				'#BITRIXGPT_NAME#': this.#bitrixGptName
+			});
 		}
 		#syncAccessibilityState() {
 			main_core.Dom.attr(this.#panelNode, 'inert', this.#isOpen ? null : '');
@@ -349,9 +355,7 @@ this.BX = this.BX || {};
 					skipSync: true
 				});
 				ui_notification.UI.Notification.Center.notify({
-					content: main_core.Loc.getMessage('BICONNECTOR_BITRIXGPT_LAUNCHER_MOUNT_ERROR', {
-						'#BITRIXGPT_NAME#': this.#bitrixGptName
-					})
+					content: this.#getNamedMessage('BICONNECTOR_BITRIXGPT_LAUNCHER_MOUNT_ERROR', 'BICONNECTOR_BITRIXGPT_LAUNCHER_AGENT_MOUNT_ERROR')
 				});
 			});
 		}
@@ -445,9 +449,7 @@ this.BX = this.BX || {};
 		}
 		#getResizeHandleLabel() {
 			if (main_core.Type.isStringFilled(this.#bitrixGptName)) {
-				return main_core.Loc.getMessage('BICONNECTOR_BITRIXGPT_LAUNCHER_RESIZE_ARIA', {
-					'#BITRIXGPT_NAME#': this.#bitrixGptName
-				});
+				return this.#getNamedMessage('BICONNECTOR_BITRIXGPT_LAUNCHER_RESIZE_ARIA', 'BICONNECTOR_BITRIXGPT_LAUNCHER_AGENT_RESIZE_ARIA');
 			}
 			return main_core.Loc.getMessage('BICONNECTOR_BITRIXGPT_LAUNCHER_RESIZE_DEFAULT_ARIA');
 		}

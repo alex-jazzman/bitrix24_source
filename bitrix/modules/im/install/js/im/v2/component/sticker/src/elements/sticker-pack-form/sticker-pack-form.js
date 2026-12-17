@@ -1,203 +1,55 @@
-import { Loc, Tag } from 'main.core';
-import { SidePanel } from 'main.sidepanel';
-import { Layout } from 'ui.sidepanel.layout';
-import { BInput, InputDesign } from 'ui.system.input.vue';
-import { AirButtonStyle, Button as UiButton, ButtonSize } from 'ui.vue3.components.button';
+import { Loc, Runtime } from 'main.core';
+import { markRaw } from 'ui.vue3';
 
-import { StickerPackType } from 'im.v2.const';
 import { Notifier } from 'im.v2.lib.notifier';
-import { StickerService } from 'im.v2.provider.service.sticker';
-
-import { StickerPackFormHeader } from './components/header/header';
-import { UploadButton } from './components/upload-button/upload-button';
-import { UploaderWidget } from './components/uploader-widget';
-
-import './css/sticker-pack-form.css';
 
 import type { JsonObject } from 'main.core';
 
-const SLIDER_ID = 'im:sticker-pack-form';
-const SLIDER_WIDTH = 700;
+const FORM_EXTENSION = 'im.v2.component.sticker-pack-form';
 
+type FormExtension = {
+	StickerPackForm: Object,
+};
+
+/**
+ * The form of a sticker pack, loaded when it is opened. The form brings the uploader of ui, the
+ * decoding of a WEBM and the drawing of its frame with it - none of which the feed or the picker
+ * needs before the user asks for the form - so the surfaces mount this shell, and the shell fetches
+ * the form itself the moment it is shown.
+ */
 // @vue/component
 export const StickerPackForm = {
 	name: 'StickerPackForm',
-	components: { BInput, UiButton, StickerPackFormHeader, UploaderWidget, UploadButton },
 	props: {
 		pack: {
+			/** @type ImModelStickerPack */
 			type: Object,
-			default: () => {},
+			default: null,
 		},
 	},
 	emits: ['close'],
 	data(): JsonObject
 	{
 		return {
-			uploadedFileIds: [],
-			packName: this.pack?.name || '',
+			form: null,
 		};
 	},
-	computed: {
-		InputDesign: () => InputDesign,
-		AirButtonStyle: () => AirButtonStyle,
-		ButtonSize: () => ButtonSize,
-		hasUploadedFiles(): boolean
-		{
-			return this.uploadedFileIds.length > 0;
-		},
-		isUpdateMode(): boolean
-		{
-			return Boolean(this.pack);
-		},
-		saveButtonName(): string
-		{
-			if (this.isUpdateMode)
-			{
-				return this.loc('IM_STICKER_PACK_FORM_BUTTON_SAVE');
-			}
-
-			return this.loc('IM_STICKER_PACK_FORM_BUTTON_CREATE');
-		},
-		contentContainer(): HTMLElement
-		{
-			return Tag.render`<div></div>`;
-		},
-		footerContainer(): HTMLElement
-		{
-			return Tag.render`<div></div>`;
-		},
-		title(): string
-		{
-			if (this.isUpdateMode)
-			{
-				return Loc.getMessage('IM_STICKER_PACK_FORM_UPDATE_TITLE');
-			}
-
-			return Loc.getMessage('IM_STICKER_PACK_FORM_CREATE_TITLE');
-		},
-		description(): string
-		{
-			return Loc.getMessage('IM_STICKER_PACK_FORM_DESCRIPTION');
-		},
-	},
-	created()
+	async created()
 	{
-		this.openSlider();
-	},
-	beforeUnmount()
-	{
-		this.closeSlider();
-	},
-	methods: {
-		openSlider()
+		try
 		{
-			SidePanel.Instance.open(SLIDER_ID, {
-				cacheable: false,
-				width: SLIDER_WIDTH,
-				contentCallback: () => {
-					return this.createLayoutContent();
-				},
-				events: {
-					onCloseComplete: () => {
-						this.$emit('close');
-					},
-				},
-			});
-		},
-		closeSlider()
+			const { StickerPackForm: form }: FormExtension = await Runtime.loadExtension(FORM_EXTENSION);
+			this.form = markRaw(form);
+		}
+		catch (error)
 		{
-			const slider = SidePanel.Instance.getSlider(SLIDER_ID);
-			if (!slider)
-			{
-				return;
-			}
-
-			slider.close();
-		},
-		createLayoutContent(): HTMLElement
-		{
-			return Layout.createContent({
-				title: this.title,
-				design: {
-					section: false,
-					alignButtonsLeft: true,
-				},
-				content: () => this.contentContainer,
-				buttons: () => [this.footerContainer],
-			});
-		},
-		onUploadedFiles(ids: string[])
-		{
-			this.uploadedFileIds = ids;
-		},
-		onSave()
-		{
-			if (this.isUpdateMode)
-			{
-				void this.updatePack();
-
-				return;
-			}
-
-			void this.createPack();
-		},
-		async createPack()
-		{
-			await StickerService.getInstance().createPack({
-				uuids: this.uploadedFileIds,
-				type: StickerPackType.custom,
-				name: this.packName,
-			});
-			Notifier.sticker.onCreatePackComplete();
+			// a form that could not be fetched leaves nothing to fill: the surface is told the form is gone
+			console.error('StickerPackForm: form extension is not loaded', error);
+			Notifier.sticker.onUploadError(Loc.getMessage('IM_NOTIFIER_DEFAULT_ERROR'));
 			this.$emit('close');
-		},
-		async updatePack()
-		{
-			await StickerService.getInstance().updatePack({
-				uuids: this.uploadedFileIds,
-				id: this.pack.id,
-				type: this.pack.type,
-				name: this.packName,
-			});
-
-			Notifier.sticker.onUpdatePackComplete();
-			this.$emit('close');
-		},
-		loc(phraseCode: string): string
-		{
-			return Loc.getMessage(phraseCode);
-		},
+		}
 	},
 	template: `
-		<Teleport :to="contentContainer">
-			<div class="bx-im-sticker-pack-form__section">
-				<StickerPackFormHeader />
-				<UploaderWidget @uploadedFiles="onUploadedFiles" />
-			</div>
-			<div
-				v-if="hasUploadedFiles || isUpdateMode"
-				class="bx-im-sticker-pack-form__section"
-			>
-				<div class="bx-im-sticker-pack-form__pack-title">
-					{{ loc('IM_STICKER_PACK_FORM_PACK_NAME') }}
-				</div>
-				<BInput v-model.trim="packName" :design="InputDesign.Primary" />
-			</div>
-		</Teleport>
-		<Teleport :to="footerContainer">
-			<div class="bx-im-sticker-pack-form__buttons">
-				<UiButton
-					:size="ButtonSize.MEDIUM"
-					:text="saveButtonName"
-					@click="onSave"
-				/>
-				<UiButton
-					:size="ButtonSize.MEDIUM"
-					:style="AirButtonStyle.PLAIN"
-					:text="loc('IM_STICKER_PACK_FORM_BUTTON_CANCEL')"
-					@click="$emit('close');"
-				/>
-			</div>
-		</Teleport>
+		<component :is="form" v-if="form" :pack="pack" @close="$emit('close')" />
 	`,
 };

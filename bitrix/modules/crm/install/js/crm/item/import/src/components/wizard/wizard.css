@@ -45,7 +45,7 @@
 }
 
 .crm-item-import__wizard-body::-webkit-scrollbar-thumb {
-	background: rgba(0, 0, 0, 0.11);
+	background: var(--ui-color-raw-bg-000-a1, rgba(0, 0, 0, 0.11));
 	border-radius: 5px;
 	cursor: pointer;
 	transition: .2s;
@@ -57,7 +57,7 @@
 
 .crm-item-import__wizard-footer {
 	flex-shrink: 0;
-	background: white;
+	background: var(--ui-color-raw-bg-fff, white);
 
 	padding: 15px 20px;
 }

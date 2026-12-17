@@ -49,6 +49,8 @@ return [
 		'./src/markdown/utils/list-tag-protector',
 		'./src/markdown/utils/mention-protector',
 		'./src/markdown/utils/nonce',
+		'./src/markdown/utils/url-protector',
+		'./src/markdown/utils/bb-tag-protector',
 		'./src/markdown/utils/url-safety',
 		'./src/markdown/utils/asterisk-italic-scanner',
 		'./src/markdown/rules/block-rules',

@@ -44,6 +44,10 @@
 	color: var(--ui-color-base-4);
 }
 
+.bx-im-menu-item__container:first-of-type {
+	border-top-color: transparent;
+}
+
 .bx-im-menu-item__container.--bottom-border {
 	border-bottom: 1px solid var(--im-menu-item__background-color_separator);
 }

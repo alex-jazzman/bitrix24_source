@@ -8,6 +8,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 return [
 	'css' => 'dist/notification-manager.bundle.css',
 	'js' => 'dist/notification-manager.bundle.js',
+	'namespace' => 'BX.UI.NotificationManager',
 	'rel' => [
 		'main.core',
 		'main.core.events',

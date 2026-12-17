@@ -94,7 +94,8 @@ $APPLICATION->IncludeComponent(
 		'NAV_OBJECT' => $arResult['NAV_OBJECT'],
 		'AJAX_MODE' => $arResult['AJAX_MODE'],
 		'AJAX_OPTION_SHADOW' => $arResult['AJAX_OPTION_SHADOW'],
-		'AJAX_OPTION_JUMP' => $arResult['AJAX_OPTION_JUMP']
+		'AJAX_OPTION_JUMP' => $arResult['AJAX_OPTION_JUMP'],
+		'AJAX_OPTION_HISTORY' => 'N'
 	),
 	$component, array('HIDE_ICONS' => 'Y')
 );

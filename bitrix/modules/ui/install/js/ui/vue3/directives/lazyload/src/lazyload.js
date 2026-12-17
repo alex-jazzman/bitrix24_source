@@ -40,7 +40,6 @@
  */
 
 import {BitrixVue} from "ui.vue3";
-import 'main.polyfill.intersectionobserver';
 
 const WATCH = 'bx-lazyload-watch';
 const LOADING = 'bx-lazyload-loading';

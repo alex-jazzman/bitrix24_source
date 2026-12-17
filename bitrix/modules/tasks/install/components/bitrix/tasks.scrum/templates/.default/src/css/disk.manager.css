@@ -12,13 +12,42 @@
 	padding: 0 15px;
 	position: relative;
 	text-decoration: none;
-	outline: none;
 	white-space: nowrap;
 	-webkit-transition: background-color 0.3s linear;
 	transition: background-color 0.3s linear;
 	font-family: var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	color: #525c68;
 	line-height: 36px;
+}
+
+.diskuf-extended-item:focus-visible,
+html[data-input-modality="keyboard"] .diskuf-extended-item:focus:not(:focus-visible) {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline, #4a9dff);
+	outline-offset: var(--ui-focus-outline-offset-inset, -2px);
+}
+
+@supports selector(:has(*)) {
+	.diskuf-extended-item:has(.diskuf-selector-link:focus-visible),
+	html[data-input-modality="keyboard"]
+		.diskuf-extended-item:has(.diskuf-selector-link:focus:not(:focus-visible)) {
+		outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline, #4a9dff);
+		outline-offset: var(--ui-focus-outline-offset-inset, -2px);
+	}
+
+	.diskuf-extended-item .diskuf-selector-link:focus-visible,
+	html[data-input-modality="keyboard"]
+		.diskuf-extended-item .diskuf-selector-link:focus:not(:focus-visible) {
+		outline: var(--ui-focus-outline-width, 2px) solid transparent;
+	}
+}
+
+@supports not selector(:has(*)) {
+	.diskuf-extended-item .diskuf-selector-link:focus-visible,
+	html[data-input-modality="keyboard"]
+		.diskuf-extended-item .diskuf-selector-link:focus:not(:focus-visible) {
+		outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline, #4a9dff);
+		outline-offset: var(--ui-focus-outline-offset, 2px);
+	}
 }
 
 .diskuf-extended-item:hover,

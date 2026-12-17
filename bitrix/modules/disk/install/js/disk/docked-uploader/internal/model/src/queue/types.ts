@@ -41,6 +41,9 @@ export type ItemView = {
 	// Create) the byte-less retry re-collects and sends for (SC-012). Additive: optional
 	// so a restore from an older server that omits it reads as a fresh file.
 	targetFileId?: number | null;
+	// The disk file the element has landed as (C4), null until the commit. Optional for the
+	// same reason as targetFileId: an answer from an older server simply carries none.
+	diskObjectId?: number | null;
 	errorCode: string | null;
 	tempToken: string | null;
 	// Owning tab of the transport; both null on a folder-item (ownership is a leaf

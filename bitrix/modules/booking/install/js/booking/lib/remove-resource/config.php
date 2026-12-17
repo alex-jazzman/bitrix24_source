@@ -9,8 +9,8 @@ return [
 	'js' => 'dist/remove-resource.bundle.js',
 	'rel' => [
 		'booking.const',
-		'booking.core',
-		'booking.provider.service.resources-service',
+		'booking.feature.resources',
+		'booking.lib.store',
 		'main.core',
 		'main.popup',
 		'ui.dialogs.messagebox',

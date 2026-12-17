@@ -87,6 +87,29 @@ export class CheckListNotifier extends EventEmitter
 		);
 	}
 
+	static notifyCopyError(content: string, onRetry: ?() => void = null): void
+	{
+		const options = { content: Text.encode(content), testId: 'tasks-check-list-copy-error-toast' };
+
+		if (onRetry)
+		{
+			options.actions = [{
+				title: Loc.getMessage('TASKS_V2_CHECK_LIST_COPY_RETRY'),
+				testId: 'tasks-check-list-copy-retry-btn',
+				events: {
+					click: (event: Event, balloon: BX.UI.Notification.Balloon): void => {
+						balloon.close();
+						onRetry();
+					},
+				},
+			}];
+		}
+
+		UI.Notification.Center.notify(options);
+
+		LiveAnnouncer.announce(content, 'assertive');
+	}
+
 	/**
 	 * Panel actions in the task card body save on their own, with no closing save behind them, so
 	 * a save that did not go through is announced assertively: the row keeps showing the change

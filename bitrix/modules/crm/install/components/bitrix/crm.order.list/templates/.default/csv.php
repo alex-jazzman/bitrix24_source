@@ -10,6 +10,13 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true)die();
  * @global \CDatabase $DB
  */
 
+use Bitrix\Crm\Export;
+
+$exportMetadata = $arResult['EXPORT_CELL_METADATA'] ?? Export\OutputCellMetadata::forOrder();
+$exportCsvHeader = static function ($value): string {
+	return str_replace('"', '""', Export\CellPolicy::protectCsvCell((string)$value, Export\CellKind::Text));
+};
+
 $isStExport = (isset($arResult['STEXPORT_MODE']) && $arResult['STEXPORT_MODE'] === 'Y');
 $isStExportFirstPage = (isset($arResult['STEXPORT_IS_FIRST_PAGE']) && $arResult['STEXPORT_IS_FIRST_PAGE'] === 'Y');
 
@@ -46,7 +53,7 @@ else
 			{
 				continue;
 			}
-			echo '"'.$arHead['name'].'";';
+			echo '"' . $exportCsvHeader($arHead['name']) . '";';
 		}
 		echo "\n";
 	}
@@ -60,6 +67,11 @@ else
 	unset($personTypeId);
 	foreach ($arResult['ORDER'] as $orderId => $orderFields)
 	{
+		$moneyContexts = $arResult['EXPORT_MONEY_CONTEXTS'][$orderId] ?? $exportMetadata->getOrderMoneyContexts(
+			$orderFields,
+			$arResult['SELECTED_HEADERS'],
+		);
+
 		// Serialize each product row as invoice with single product
 		$productRows = $showProductRows && isset($orderFields['PRODUCT_ROWS']) ? $orderFields['PRODUCT_ROWS'] : array();
 		if (count($productRows) == 0)
@@ -217,7 +229,13 @@ else
 				}
 				if (isset($orderData[$headerID]))
 				{
-					echo ($orderData[$headerID] !== '') ? '"'.str_replace('"', "'", strip_tags(htmlspecialcharsback($orderData[$headerID]))).'";' : ';';
+					$value = str_replace('"', "'", strip_tags(htmlspecialcharsback($orderData[$headerID])));
+					$value = Export\CellPolicy::protectCsvCell(
+						$value,
+						$exportMetadata->getKind($headerID),
+						$moneyContexts[$headerID] ?? null,
+					);
+					echo ($orderData[$headerID] !== '') ? '"' . $value . '";' : ';';
 				}
 			}
 			echo "\n";

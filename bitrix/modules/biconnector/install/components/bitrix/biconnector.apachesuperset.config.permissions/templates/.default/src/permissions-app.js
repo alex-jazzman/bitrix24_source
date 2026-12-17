@@ -4,7 +4,14 @@ import { EventEmitter, BaseEvent } from 'main.core.events';
 import { DashboardGroup, type Group, type Dashboard, GroupType } from 'biconnector.dashboard-group';
 import { TableGroupPopup, type TableGroup, TableGroupType } from 'biconnector.table-group';
 import { PermissionsAnalytics, PermissionsAnalyticsSource } from 'biconnector.apache-superset-analytics';
-import { NO_ACCESS_VALUE, TableAccessPopup, parseRuleValue, toRuleValue } from 'biconnector.table-access-popup';
+import {
+	NO_ACCESS_VALUE,
+	TableAccessPopup,
+	fromValues,
+	parseRuleValue,
+	toRuleValue,
+	toValues,
+} from 'biconnector.table-access-popup';
 import { SectionCode } from './type';
 import {
 	INHERIT_VALUE,
@@ -17,6 +24,7 @@ import {
 } from './table-row';
 import { CellRulesMirror } from './cell-rules';
 import { type GroupValuesMirror } from './group-values';
+import { getRowValues } from './role-rows';
 
 // The recognizer repeats the server one (/^T(0|[1-9]\d*)$/D) and adds the new_T<N> placeholder of an unsaved row.
 const TABLE_RIGHT_ID_PATTERN = /^(new_)?T(0|[1-9]\d*)$/;
@@ -27,6 +35,8 @@ const syncingTableCells: Set<string> = new Set();
 
 // The widget copies a role without onValueChange: the copy of the role is told by this event alone.
 const USER_GROUP_COPY_EVENT = 'BX.UI.AccessRights.V2:onUserGroupCopy';
+// The item «all roles» of the menu of a row whose cells the module edits: the widget hands the row over.
+const ROW_VALUE_CLICK_EVENT = 'BX.UI.AccessRights.V2:onRowValueClick';
 
 export const PermissionsApp: BitrixVueComponentProps = {
 	props: {},
@@ -40,6 +50,7 @@ export const PermissionsApp: BitrixVueComponentProps = {
 		EventEmitter.subscribe('BX.UI.AccessRights.V2:onResetState', this.handleResetState);
 		EventEmitter.subscribe('BX.UI.AccessRights.V2:onValueChange', this.handleValueChange);
 		EventEmitter.subscribe('BX.UI.AccessRights.V2:onValueClick', this.handleValueClick);
+		EventEmitter.subscribe(ROW_VALUE_CLICK_EVENT, this.handleRowValueClick);
 		EventEmitter.subscribe(USER_GROUP_COPY_EVENT, this.handleUserGroupCopy);
 		EventEmitter.subscribe('BIConnector.GroupPopup:onGroupUpdated', this.handleGroupChange);
 		EventEmitter.subscribe('BIConnector.GroupPopup:onPopupClose', this.handleGroupPopupClose);
@@ -60,6 +71,7 @@ export const PermissionsApp: BitrixVueComponentProps = {
 		EventEmitter.unsubscribe('BX.UI.AccessRights.V2:onResetState', this.handleResetState);
 		EventEmitter.unsubscribe('BX.UI.AccessRights.V2:onValueChange', this.handleValueChange);
 		EventEmitter.unsubscribe('BX.UI.AccessRights.V2:onValueClick', this.handleValueClick);
+		EventEmitter.unsubscribe(ROW_VALUE_CLICK_EVENT, this.handleRowValueClick);
 		EventEmitter.unsubscribe(USER_GROUP_COPY_EVENT, this.handleUserGroupCopy);
 		EventEmitter.unsubscribe('BIConnector.GroupPopup:onGroupUpdated', this.handleGroupChange);
 		EventEmitter.unsubscribe('BIConnector.GroupPopup:onPopupClose', this.handleGroupPopupClose);
@@ -139,11 +151,13 @@ export const PermissionsApp: BitrixVueComponentProps = {
 		},
 		addTableGroupRight(existingRightIds: Set<string>): void
 		{
-			let groupIndex = 0;
+			// a placeholder is not given twice while the screen lives: the widget keeps the rows of a removed group
+			let groupIndex: number = this.nextTableGroupIndex ?? 0;
 			while (existingRightIds.has(`${NEW_TABLE_RIGHT_ID_PREFIX}${groupIndex}`))
 			{
 				groupIndex++;
 			}
+			this.nextTableGroupIndex = groupIndex + 1;
 
 			const right = { ...this.$store.getters.newTableGroupPermissions };
 			right.id = `${NEW_TABLE_RIGHT_ID_PREFIX}${groupIndex}`;
@@ -154,6 +168,11 @@ export const PermissionsApp: BitrixVueComponentProps = {
 				tableCodes: [],
 			};
 			this.$store.commit('addTableGroup', group);
+			// the widget shows the new row with its empty value to every role and tells nobody of it
+			this.$store.getters.groupValues?.setDefault(
+				right.id,
+				getRowValues({ value: right.defaultValue ?? right.emptyValue }),
+			);
 			EventEmitter.emit('BX.UI.AccessRights.V2:addRight', {
 				guid: this.$store.getters.appGuid,
 				sectionCode: SectionCode.tableGroup,
@@ -245,6 +264,7 @@ export const PermissionsApp: BitrixVueComponentProps = {
 			if (eventData.right && this.isTableRightId(eventData.right.id))
 			{
 				this.$store.commit('deleteTableGroup', eventData.right.id);
+				this.hideRowsOfNewGroup(String(eventData.right.id));
 
 				return;
 			}
@@ -255,6 +275,53 @@ export const PermissionsApp: BitrixVueComponentProps = {
 			{
 				this.$store.commit('deleteGroup', eventData.right.id);
 			}
+		},
+		/**
+		 * The widget takes away only the row of a deleted group, the rows of its tables stay on the screen without
+		 * it. The widget has no event to delete a row, so the rows of a group drawn before the save are drawn again
+		 * under the gone group: such a row is collapsed. The save takes no row of a group it does not create, and
+		 * the template forgets them. The rows of a stored group are sent with the save and are left as they are.
+		 */
+		hideRowsOfNewGroup(groupRightId: string): void
+		{
+			if (!groupRightId.startsWith(NEW_TABLE_RIGHT_ID_PREFIX))
+			{
+				return;
+			}
+
+			this.$store.getters.groupValues?.deleteGroup(groupRightId);
+
+			const pattern: ?Object = this.$store.getters.newTableRowPermission;
+			const prefix = `${groupRightId}:`;
+			const rowIds: string[] = Object.values(this.$store.getters.tableRowIdsByCode ?? {})
+				.flat()
+				.map(String)
+				.filter((rowId: string) => rowId.startsWith(prefix))
+			;
+			if (!pattern || rowIds.length === 0)
+			{
+				return;
+			}
+
+			const tableTitles = {};
+			for (const table of this.$store.getters.tables ?? [])
+			{
+				tableTitles[table.code] = table.name;
+			}
+
+			const tableCodes: string[] = rowIds
+				.map((rowId: string) => parseTableRowId(rowId)?.tableCode)
+				.filter(Boolean)
+			;
+			for (const row of buildTableRows(pattern, groupRightId, tableCodes, tableTitles))
+			{
+				EventEmitter.emit('BX.UI.AccessRights.V2:addRight', {
+					guid: this.$store.getters.appGuid,
+					sectionCode: SectionCode.tableGroup,
+					right: row,
+				});
+			}
+			this.$store.commit('setGroupTableRowIds', { groupRightId, rowIds: [] });
 		},
 		handleGroupChange(event: BaseEvent): void
 		{
@@ -312,9 +379,9 @@ export const PermissionsApp: BitrixVueComponentProps = {
 			this.replaceTableRows(group);
 		},
 		/**
-		 * Puts the rows of the tables of a group in line with its composition before the save. A row of a table
-		 * new to the group takes the value the table already has in the other groups, or follows the group.
-		 * Without the event of the widget the rows come only with the answer of the save.
+		 * Puts the rows of the tables of a group in line with its composition before the save, a group drawn on
+		 * the screen included. A row of a table new to the group takes the value the table already has in the other
+		 * groups, or follows the group. Without the event of the widget the rows come only with the answer of the save.
 		 */
 		replaceTableRows(group: TableGroup): void
 		{
@@ -636,30 +703,26 @@ export const PermissionsApp: BitrixVueComponentProps = {
 			// the others.
 			const tableGroups: TableGroup[] = this.$store.getters.tableGroups ?? [];
 			const ownGroup: ?TableGroup = tableGroups.find((group: TableGroup) => group.id === tableRow.groupRightId);
-			const otherGroupTitles: string[] = tableGroups
-				.filter((group: TableGroup) => {
-					return group.id !== tableRow.groupRightId
-						&& group.tableCodes.map(String).includes(tableRow.tableCode);
-				})
-				.map((group: TableGroup) => group.name);
 			const inheritedValues: ?string[] = this.getInheritedValues(userGroup?.id, tableRow, tableGroups);
 
 			this.openTableAccessPopup({
 				tableTitle: right.title,
 				tableCode: tableRow.tableCode,
+				roleTitle: userGroup?.title ?? '',
 				groupTitle: ownGroup?.name ?? '',
-				otherGroupTitles,
+				otherGroupTitles: this.otherGroupTitles(tableRow, tableGroups),
 				inheritedValues: inheritedValues ? new Set(inheritedValues) : null,
 				canManageRules: this.$store.getters.canManageRules === true,
 				values: new Set(values),
 				isReadOnly: userGroup?.isReadOnly === true,
 				bindElement,
-				onApply: (newValues: Set<string>): void => {
+				onApply: (newValues: Set<string>, ruleTexts: ?Map<number, string>): void => {
 					this.$store.getters.cellRules?.set(
 						userGroup.id,
 						tableRow.tableCode,
 						CellRulesMirror.getRuleIds(newValues),
 					);
+					this.addRuleTitles(sectionCode, right.id, tableRow.tableCode, ruleTexts);
 					EventEmitter.emit('BX.UI.AccessRights.V2:setAccessRightValues', {
 						guid,
 						sectionCode,
@@ -669,6 +732,152 @@ export const PermissionsApp: BitrixVueComponentProps = {
 					});
 				},
 			});
+		},
+		/**
+		 * The item «all roles» of a table row sets one value with its rules for all the shown roles that may be
+		 * edited. Rights and rules every role shares come chosen; different ones start from nothing and are kept by
+		 * each role while the popup says so, else the chosen ones replace those of every role. The inherited rights
+		 * differ between the roles, so the popup shows none. The other rows follow by onValueChange.
+		 */
+		handleRowValueClick(event: BaseEvent): void
+		{
+			const { guid, sectionCode, right, userGroups, bindElement } = event.getData() ?? {};
+			if (guid !== this.$store.getters.appGuid || sectionCode !== SectionCode.tableGroup || !right)
+			{
+				return;
+			}
+
+			const tableRow = parseTableRowId(right.id);
+			if (!tableRow)
+			{
+				return;
+			}
+
+			const shownGroups: Object[] = [...(userGroups ?? [])];
+			const targets: Object[] = shownGroups.filter((userGroup: Object) => userGroup.isReadOnly !== true);
+			const tableGroups: TableGroup[] = this.$store.getters.tableGroups ?? [];
+			const ownGroup: ?TableGroup = tableGroups.find((group: TableGroup) => group.id === tableRow.groupRightId);
+			const hasDifferentRules: boolean = this.haveDifferentRules(targets, tableRow.tableCode);
+			// A rule every role shares is shown as chosen: applying without a change must not take it away.
+			const commonRuleIds: number[] = hasDifferentRules || targets.length === 0
+				? []
+				: this.getCellRuleIds(targets[0], tableRow.tableCode);
+			// The same goes for the rights; different ones are kept by each role until a mode is chosen.
+			const rightKeys: Set<string> = new Set(targets.map((userGroup: Object) => this.getRightsKey(userGroup)));
+			const hasDifferentRights: boolean = rightKeys.size > 1;
+			const commonRightValues: string[] = hasDifferentRights || targets.length === 0
+				? []
+				: this.getRightValues(targets[0]);
+
+			this.openTableAccessPopup({
+				tableTitle: right.title,
+				tableCode: tableRow.tableCode,
+				groupTitle: ownGroup?.name ?? '',
+				otherGroupTitles: this.otherGroupTitles(tableRow, tableGroups),
+				inheritedValues: null,
+				canManageRules: this.$store.getters.canManageRules === true,
+				values: new Set([...commonRightValues, ...commonRuleIds.map((ruleId: number) => toRuleValue(ruleId))]),
+				isReadOnly: targets.length === 0,
+				roleScope: { count: targets.length > 0 ? targets.length : shownGroups.length },
+				hasDifferentRules,
+				hasDifferentRights,
+				bindElement,
+				onApply: (
+					newValues: Set<string>,
+					ruleTexts: ?Map<number, string>,
+					options: ?{ keepRoleRules: boolean },
+				): void => {
+					const ruleIds: number[] = CellRulesMirror.getRuleIds(newValues);
+					const keepRoleRules: boolean = options?.keepRoleRules === true;
+					this.addRuleTitles(sectionCode, right.id, tableRow.tableCode, ruleTexts);
+					const areRightsSet: boolean = [...newValues].some((value: string) => {
+						return parseRuleValue(value) === null;
+					});
+				for (const userGroup of targets)
+					{
+						// kept, the rules of each role stay its own: only the rights of the window are set
+						const roleRuleIds: number[] = keepRoleRules
+							? this.getCellRuleIds(userGroup, tableRow.tableCode)
+							: ruleIds;
+						const ruleValues: string[] = roleRuleIds.map((ruleId: number) => toRuleValue(ruleId));
+						const rightValues: string[] = areRightsSet
+							? [...newValues].filter((value: string) => parseRuleValue(value) === null)
+							: this.getRightValues(userGroup);
+						const values: string[] = [...rightValues, ...ruleValues];
+						this.$store.getters.cellRules?.set(userGroup.id, tableRow.tableCode, roleRuleIds);
+						EventEmitter.emit('BX.UI.AccessRights.V2:setAccessRightValues', {
+							guid,
+							sectionCode,
+							userGroupId: userGroup.id,
+							rightId: right.id,
+							values: new Set(values),
+						});
+					}
+				},
+			});
+		},
+		/**
+		 * The sign of the rules in the cells lists their texts, a rule chosen or edited just now among them. Every row
+		 * of the table, in each of its groups, may hold the rule: all of them are told, not the clicked one alone.
+		 */
+		addRuleTitles(sectionCode: string, rightId: string, tableCode: string, ruleTexts: ?Map<number, string>): void
+		{
+			if (!ruleTexts || ruleTexts.size === 0)
+			{
+				return;
+			}
+
+			const titles = Object.fromEntries([...ruleTexts].map(([ruleId, text]) => [toRuleValue(ruleId), text]));
+			const rowIds: string[] = this.$store.getters.tableRowIdsByCode?.[tableCode] ?? [];
+			for (const rowId of new Set([String(rightId), ...rowIds.map(String)]))
+			{
+				EventEmitter.emit('BX.UI.AccessRights.V2:addValueMarkerTitles', {
+					guid: this.$store.getters.appGuid,
+					sectionCode,
+					rightId: rowId,
+					titles,
+				});
+			}
+		},
+		/**
+		 * The rules of a cell are a set: the order of the choice makes no difference. The mirror knows them; without
+		 * it, the values the widget hands over do.
+		 */
+		haveDifferentRules(userGroups: Object[], tableCode: string): boolean
+		{
+			const ruleSets: Array<Set<number>> = userGroups.map((userGroup: Object) => {
+				return new Set(this.getCellRuleIds(userGroup, tableCode));
+			});
+
+			return ruleSets.some((ruleSet: Set<number>) => {
+				return ruleSet.size !== ruleSets[0].size || [...ruleSet].some((ruleId) => !ruleSets[0].has(ruleId));
+			});
+		},
+		// The values of a cell without its rules: the inherit value, no access or the operations.
+		getRightValues(userGroup: Object): string[]
+		{
+			return [...(userGroup.values ?? [])].map(String).filter((value: string) => parseRuleValue(value) === null);
+		},
+		// Cells that read alike give the same key: an empty cell inherits, as the inherit value does.
+		getRightsKey(userGroup: Object): string
+		{
+			return [...toValues({ ...fromValues(this.getRightValues(userGroup)), ruleIds: [] })].sort().join(',');
+		},
+		getCellRuleIds(userGroup: Object, tableCode: string): number[]
+		{
+			const mirror: ?CellRulesMirror = this.$store.getters.cellRules;
+
+			return mirror ? mirror.get(userGroup.id, tableCode) : CellRulesMirror.getRuleIds(userGroup.values ?? []);
+		},
+		// An inherited table follows the rights of every group it is in: the popup warns of the other ones.
+		otherGroupTitles(tableRow: Object, tableGroups: TableGroup[]): string[]
+		{
+			return tableGroups
+				.filter((group: TableGroup) => {
+					return group.id !== tableRow.groupRightId
+						&& group.tableCodes.map(String).includes(tableRow.tableCode);
+				})
+				.map((group: TableGroup) => group.name);
 		},
 		/**
 		 * A table inherits the rights of every group it is in, so its inherited value is their union; no access of

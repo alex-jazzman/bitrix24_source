@@ -7,6 +7,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 return [
 	'css' => 'dist/markdown-to-bbcode.bundle.css',
 	'js' => 'dist/markdown-to-bbcode.bundle.js',
+	'namespace' => 'BX.UI.Markdown.ToBBCode',
 	'rel' => [
 		'main.core',
 		'ui.bbcode.model',

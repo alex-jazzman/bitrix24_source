@@ -64,7 +64,16 @@
 	width: 10px;
 	background: linear-gradient(to left, rgb(0 0 0 / 10%), rgb(0 0 0 / 0%));
 	pointer-events: none;
-	z-index: 1;
+	/* The seam lies on the feed, and the feed stands in the same stacking context as the sidebar: its
+	   own layers - the textarea at 90, the bar of pinned messages at 111 - covered the seam wherever
+	   they reach the panel, and the bar looked as if it ran on under it. The seam stands above them. */
+	z-index: 112;
+}
+
+/* A sidebar that is not active stays open under the comments of a channel, and the layer of comments
+   (111) shares the stacking context of the seam: the seam would lie over it. */
+.bx-im-sidebar__container:not(.--active)::before {
+	display: none;
 }
 
 /* With a thread the column is `static` and the seam is measured from the content area, so its right
@@ -72,6 +81,9 @@
    panel either way. */
 .bx-im-sidebar__container.--thread-panel::before {
 	right: var(--im-sidebar__width_thread-column);
+	/* The feed is isolated while a thread is laid out, so its layers no longer cover the seam. The panel
+	   of a thread (1) rides back to its column over the seam, and a higher seam lay over its content. */
+	z-index: 1;
 }
 
 .bx-im-sidebar__container.--thread-panel.--thread-expanded::before {

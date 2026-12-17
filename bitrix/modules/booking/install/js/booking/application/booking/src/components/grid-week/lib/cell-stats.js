@@ -5,7 +5,7 @@ import { DateFormat, Model } from 'booking.const';
 import { DatePeriod } from 'booking.lib.date-period';
 import { SlotRanges } from 'booking.lib.slot-ranges';
 import { Duration } from 'booking.lib.duration';
-import { bookingService } from 'booking.lib.booking';
+import { bookingGeometry } from 'booking.lib.booking';
 
 import type { DatePeriodTs } from 'booking.lib.date-period';
 import type { BookingModel } from 'booking.model.bookings';
@@ -17,7 +17,7 @@ type SlotsStats = {
 	freeSlotsCount: number,
 };
 
-class CellStatsService
+class CellStatsCalculator
 {
 	calculate(cell: Cell): CellStats | null
 	{
@@ -62,7 +62,7 @@ class CellStatsService
 
 		const workingTimePeriods = this.#getResourceWorkingPeriods(period, resource);
 		const bookingPeriods = DatePeriod.merge(
-			bookings.map((booking) => bookingService.getVisiblePeriod(booking, period)),
+			bookings.map((booking) => bookingGeometry.getVisiblePeriod(booking, period)),
 		);
 
 		let busySlotsCount = 0;
@@ -174,4 +174,4 @@ class CellStatsService
 	}
 }
 
-export const cellStatsService: CellStatsService = new CellStatsService();
+export const cellStatsCalculator: CellStatsCalculator = new CellStatsCalculator();

@@ -1,3 +1,5 @@
+import { Type } from 'main.core';
+
 // Решает ровно один вопрос: рисовать ли строку адреса в паспорте ЦРМ. Оба условия обязательны —
 // дескрипторная запись (addressRecord: раздел вообще поддерживает адрес на этом шаге) и уже
 // резолвленная сервером строка (addressUrl).
@@ -10,4 +12,66 @@
 export function hasPassportAddress(addressUrl: string, addressRecord: unknown): boolean
 {
 	return addressRecord !== null && addressRecord !== undefined && addressUrl !== '';
+}
+
+// The fixed part of the section address before its code (the intranet section root template).
+export const ADDRESS_PREFIX = '/page/';
+
+// The field the server binds the workplace address errors to (customData.field).
+const ADDRESS_FIELD = 'CODE';
+const ADDRESS_ERROR_CODES: ReadonlySet<string> = new Set(['INVALID_ADDRESS', 'ADDRESS_ALREADY_EXISTS', 'ADDRESS_BUSY']);
+
+export type FieldError = {
+	message: string,
+	code?: string | number | null,
+	customData?: unknown,
+};
+
+export type AddressEditing = {
+	isSupported: boolean,
+	readOnly: boolean,
+	isCreateMode: boolean,
+	addressUrl: string,
+	addressRecord: unknown,
+};
+
+// On settings the field edits the resolved address; on creation there is none yet, and an empty field lets the server
+// generate it from the title.
+export function canEditAddress({
+	isSupported,
+	readOnly,
+	isCreateMode,
+	addressUrl,
+	addressRecord,
+}: AddressEditing): boolean
+{
+	if (!isSupported || readOnly || addressRecord === null || addressRecord === undefined)
+	{
+		return false;
+	}
+
+	return isCreateMode || addressUrl !== '';
+}
+
+export function shouldWarnAboutAddress(isEditable: boolean, isCreateMode: boolean): boolean
+{
+	return isEditable && !isCreateMode;
+}
+
+export function isAddressError(error: FieldError): boolean
+{
+	const field = Type.isPlainObject(error.customData) ? error.customData.field : null;
+
+	return field === ADDRESS_FIELD && ADDRESS_ERROR_CODES.has(String(error.code ?? ''));
+}
+
+// The address errors are shown under the field, the rest stay in the common alert, so none is shown twice.
+export function splitAddressErrors<T extends FieldError>(errors: T[]): { addressError: string, otherErrors: T[] }
+{
+	const addressErrors = errors.filter((error) => isAddressError(error));
+
+	return {
+		addressError: addressErrors[0]?.message ?? '',
+		otherErrors: errors.filter((error) => !addressErrors.includes(error)),
+	};
 }

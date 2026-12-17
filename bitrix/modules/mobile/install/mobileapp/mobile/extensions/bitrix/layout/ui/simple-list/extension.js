@@ -19,6 +19,8 @@ jn.define('layout/ui/simple-list', (require, exports, module) => {
 	const { isNil } = require('utils/type');
 	const { FloatingActionButton } = require('ui-system/form/buttons/floating-action-button');
 	const { MenuEngine } = require('layout/ui/simple-list/menu-engine');
+	const { requireLazy } = require('require-lazy');
+	const { createTestIdGenerator } = require('utils/test');
 
 	const MIN_ROWS_COUNT_FOR_LOAD_MORE = 10;
 	const ACTION_DELETE = 'delete';
@@ -29,6 +31,35 @@ jn.define('layout/ui/simple-list', (require, exports, module) => {
 		setLoading: 'setLoading',
 		dropLoading: 'dropLoading',
 	};
+
+	/**
+	 * The search of StatefulList, or a search of its own the consumer reports through the prop of the slot.
+	 *
+	 * @param {object} props
+	 * @return {boolean}
+	 */
+	const isBannerSlotSearchActive = (props) => (
+		props.isSearchEnabled === true || props.bannerSlot?.isSearchActive === true
+	);
+
+	const BANNER_SLOT_EXTENSION = 'layout/ui/simple-list/banner-slot';
+
+	/**
+	 * The slot of a list that has not loaded one: no rows, no inset, the items where they would be without it.
+	 * Most lists never have the prop, so the slot itself is loaded only by a list mounted with it.
+	 */
+	const idleBannerSlot = Object.freeze({
+		update: () => {},
+		refresh: () => {},
+		setSearchActive: () => {},
+		unmount: () => {},
+		getRows: () => [],
+		renderRow: () => null,
+		isSlotRow: () => false,
+		excludeSlotRows: (rowIndexes) => rowIndexes,
+		renderEmptyState: () => null,
+		getListViewIndex: (itemIndex, { showEmptySpaceItem = false } = {}) => itemIndex + (showEmptySpaceItem ? 1 : 0),
+	});
 
 	/**
 	 * @class SimpleList
@@ -63,6 +94,11 @@ jn.define('layout/ui/simple-list', (require, exports, module) => {
 			this.onRefresh = this.onRefresh.bind(this);
 			this.operationsQueue = Promise.resolve();
 			this.changeItemsStateQueue = Promise.resolve();
+
+			// Without the prop the slot stays idle: nothing is checked, loaded or rendered.
+			this.bannerSlot = idleBannerSlot;
+			this.isBannerSlotLoading = false;
+			this.isBannerSlotMounted = false;
 		}
 
 		get testId()
@@ -89,12 +125,66 @@ jn.define('layout/ui/simple-list', (require, exports, module) => {
 		{
 			BX.addCustomEvent('DetailCard::onCreate', this.onDetailCardCreate);
 			BX.addCustomEvent('DetailCard::onUpdate', this.onDetailCardUpdate);
+
+			// The first render does not wait for the slot: it appears later, once its banner is known.
+			this.isBannerSlotMounted = true;
+			void this.loadBannerSlot(this.props);
 		}
 
 		componentWillUnmount()
 		{
 			BX.removeCustomEvent('DetailCard::onCreate', this.onDetailCardCreate);
 			BX.removeCustomEvent('DetailCard::onUpdate', this.onDetailCardUpdate);
+
+			this.isBannerSlotMounted = false;
+			this.bannerSlot.unmount();
+		}
+
+		/**
+		 * Loads the slot once a mounted list has the prop, without a loader. The slot starts with the props the
+		 * list has by then, so props that came while it loaded are not lost.
+		 *
+		 * @param {object} props
+		 * @return {Promise<void>}
+		 */
+		async loadBannerSlot(props)
+		{
+			if (
+				!props.bannerSlot
+				|| this.bannerSlot !== idleBannerSlot
+				|| this.isBannerSlotLoading
+				|| !this.isBannerSlotMounted
+			)
+			{
+				return;
+			}
+
+			this.isBannerSlotLoading = true;
+			let extension = null;
+			try
+			{
+				extension = await requireLazy(BANNER_SLOT_EXTENSION, false);
+			}
+			catch (error)
+			{
+				console.error(error);
+			}
+			this.isBannerSlotLoading = false;
+
+			if (!extension?.SimpleListBannerSlot || !this.isBannerSlotMounted)
+			{
+				return;
+			}
+
+			this.bannerSlot = new extension.SimpleListBannerSlot({
+				bannerSlot: this.props.bannerSlot,
+				testId: this.testId,
+				onChange: () => this.setState((state) => ({
+					bannerSlotRevision: (state.bannerSlotRevision || 0) + 1,
+				})),
+			});
+			this.bannerSlot.setSearchActive(isBannerSlotSearchActive(this.props));
+			await this.bannerSlot.mount();
 		}
 
 		onDetailCardCreateHandler(uid, params)
@@ -148,6 +238,10 @@ jn.define('layout/ui/simple-list', (require, exports, module) => {
 			const currentState = this.initItemsState(newProps.items);
 			this.currentItemsState = currentState.itemsState;
 			this.currentIdsOrder = currentState.idsOrder;
+
+			this.bannerSlot.update(newProps.bannerSlot);
+			this.bannerSlot.setSearchActive(isBannerSlotSearchActive(newProps));
+			void this.loadBannerSlot(newProps);
 		}
 
 		initItemsState(items)
@@ -640,6 +734,11 @@ jn.define('layout/ui/simple-list', (require, exports, module) => {
 				onScrollEndDrag: this.props.onScrollEndDrag,
 				onScroll: this.props.onScroll,
 				renderItem: (item, section, row) => {
+					if (this.bannerSlot.isSlotRow(item))
+					{
+						return this.bannerSlot.renderRow();
+					}
+
 					const customStyles = (
 						this.props.getItemCustomStyles
 							? this.props.getItemCustomStyles(item, section, row)
@@ -692,7 +791,8 @@ jn.define('layout/ui/simple-list', (require, exports, module) => {
 				isRefreshing: this.props.isRefreshing,
 				onLoadMore,
 				onViewableItemsChanged: (viewableItems) => {
-					this.visibleIndexes = (viewableItems[0].items || null);
+					const rowIndexes = (viewableItems[0].items || null);
+					this.visibleIndexes = rowIndexes && this.bannerSlot.excludeSlotRows(rowIndexes);
 					this.handleViewableItemsChanged(this.visibleIndexes);
 
 					if (this.state.allItemsLoaded)
@@ -732,8 +832,18 @@ jn.define('layout/ui/simple-list', (require, exports, module) => {
 
 		onRefresh()
 		{
+			this.refreshBannerSlot();
 			this.reloadList();
 			BX.postComponentEvent('UI.SimpleList::onRefresh');
+		}
+
+		/**
+		 * Asks the banner slot anew, as a pull to refresh does; for a refresh the list does not see, such as the
+		 * pull on an empty screen of its own.
+		 */
+		refreshBannerSlot()
+		{
+			this.bannerSlot.refresh();
 		}
 
 		handleViewableItemsChanged(viewableIndexes)
@@ -777,13 +887,32 @@ jn.define('layout/ui/simple-list', (require, exports, module) => {
 		{
 			const { isSearchEnabled, getEmptyListComponent } = this.props;
 
-			return View(
+			const emptyScreenContainer = View(
 				{
 					style: this.getStyle('container'),
 				},
 				getEmptyListComponent
 					? getEmptyListComponent({ isSearchEnabled })
 					: this.renderEmptyScreen(),
+			);
+			const bannerSlotInset = this.bannerSlot.renderEmptyState();
+
+			if (!bannerSlotInset)
+			{
+				return emptyScreenContainer;
+			}
+
+			const getTestId = createTestIdGenerator({ prefix: this.testId });
+
+			return View(
+				{
+					testId: getTestId('banner-slot-empty-screen'),
+					style: {
+						flex: 1,
+					},
+				},
+				bannerSlotInset,
+				emptyScreenContainer,
 			);
 		}
 
@@ -947,6 +1076,12 @@ jn.define('layout/ui/simple-list', (require, exports, module) => {
 				];
 			}
 
+			const bannerSlotRows = this.bannerSlot.getRows(this.getViewMode());
+			if (bannerSlotRows.length > 0)
+			{
+				items = [...bannerSlotRows, ...items];
+			}
+
 			if (
 				this.getViewMode() === ViewMode.list
 				&& this.props.showFloatingButton
@@ -1108,8 +1243,11 @@ jn.define('layout/ui/simple-list', (require, exports, module) => {
 		{
 			const wasEmpty = this.isEmptyList();
 			const animation = animationType || get(this.props, 'animationTypes.insertRows', 'fade');
+			// The row of the list view is counted from this index when the insertion reaches the list view.
+			const itemIndex = elementIndex;
 
-			// ToDo temp fix for kanban view, remove it when single update method will be implemented
+			// ToDo temp fix for kanban view, remove it when single update method will be implemented.
+			// The shift goes to the order of ids only, the list view row is counted apart (getListViewIndex).
 			if (this.props.showEmptySpaceItem)
 			{
 				elementIndex += 1;
@@ -1167,7 +1305,7 @@ jn.define('layout/ui/simple-list', (require, exports, module) => {
 							return;
 						}
 
-						this.listView.insertRows(items, section, elementIndex, animation)
+						this.listView.insertRows(items, section, this.getListViewIndex(itemIndex), animation)
 							.then(resolve)
 							.catch((error) => {
 								console.error(error);
@@ -1440,12 +1578,6 @@ jn.define('layout/ui/simple-list', (require, exports, module) => {
 				? get(this.props, 'animationTypes.moveRow', true)
 				: withAnimation;
 
-			// ToDo temp fix for kanban view, remove it when single update method will be implemented
-			if (this.props.showEmptySpaceItem)
-			{
-				elementIndex += 1;
-			}
-
 			return new Promise((resolve, reject) => {
 				if (!item)
 				{
@@ -1464,7 +1596,9 @@ jn.define('layout/ui/simple-list', (require, exports, module) => {
 							return;
 						}
 
-						this.listView.moveRow(item, sectionIndex, elementIndex, Boolean(useAnimation))
+						const listViewIndex = this.getListViewIndex(elementIndex);
+
+						this.listView.moveRow(item, sectionIndex, listViewIndex, Boolean(useAnimation))
 							.then(resolve)
 							.catch((error) => {
 								console.error(error);
@@ -1473,6 +1607,22 @@ jn.define('layout/ui/simple-list', (require, exports, module) => {
 							.finally(_resolve);
 					});
 				});
+			});
+		}
+
+		/**
+		 * The row of the list view an item of the list stands at: the banner slot and the top empty space go
+		 * before the items. Asked for when an operation reaches the list view, as the slot may change meanwhile.
+		 * ToDo the shift by the top empty space is a temp fix for kanban view, remove it when single update method
+		 * will be implemented
+		 *
+		 * @param {number} elementIndex the index of an item of the list
+		 * @return {number}
+		 */
+		getListViewIndex(elementIndex)
+		{
+			return this.bannerSlot.getListViewIndex(elementIndex, {
+				showEmptySpaceItem: Boolean(this.props.showEmptySpaceItem),
 			});
 		}
 

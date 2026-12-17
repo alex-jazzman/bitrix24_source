@@ -891,8 +891,19 @@ class CIntranetInvitationComponentAjaxController extends \Bitrix\Main\Engine\Con
 		array $departmentsId = [],
 		array $workgroupIds = [],
 		string $analyticsType = '',
+		string $source = '',
 	): AjaxJson
 	{
+		if (!$this->isRegisterEnabled())
+		{
+			return AjaxJson::createSuccess([
+				'invitationLink' => null,
+				'available' => false,
+				'registerEnabled' => false,
+				'unavailabilityReason' => 'register_disabled',
+			]);
+		}
+
 		$departmentsId = array_map(fn($departmentId) => (int)$departmentId, $departmentsId);
 		$departmentsId = array_filter($departmentsId, fn($departmentId) => $departmentId > 0);
 
@@ -912,16 +923,42 @@ class CIntranetInvitationComponentAjaxController extends \Bitrix\Main\Engine\Con
 				'tool' => 'Invitation',
 				'category' => 'invitation_by_link',
 				'event' => 'openLink',
-				'type' => in_array($analyticsType, ['by_link', 'by_local_email_program']) ? $analyticsType : '',
+				'type' => $this->sanitizeInviteLinkAnalyticsType($analyticsType),
+				'source' => $source,
 			],
 		];
 
-		$linkGenerator = Intranet\Service\InviteLinkGenerator::createByDepartmentsIds($departmentsId, $workgroupIds, $analyticsParams);
+		$linkGenerator = Intranet\Service\InviteLinkGenerator::createByDepartmentsIds(
+			$departmentsId,
+			$workgroupIds,
+			$analyticsParams,
+		);
+		if ($linkGenerator === null)
+		{
+			return AjaxJson::createError(new ErrorCollection([
+				new Error('Invitation link is unavailable.', 'invite_link_unavailable'),
+			]));
+		}
 		$link = $linkGenerator->getShortLink();
 
 		return AjaxJson::createSuccess([
 			'invitationLink' => $link,
+			'available' => true,
+			'registerEnabled' => true,
+			'unavailabilityReason' => null,
 		]);
+	}
+
+	private function isRegisterEnabled(): bool
+	{
+		$registerSettings = Intranet\Invitation::getRegisterSettings();
+
+		return is_array($registerSettings) && ($registerSettings['REGISTER'] ?? null) === 'Y';
+	}
+
+	private function sanitizeInviteLinkAnalyticsType(string $analyticsType): string
+	{
+		return in_array($analyticsType, ['by_link', 'by_local_email_program'], true) ? $analyticsType : '';
 	}
 
 	public function restoreFiredUsersAction(

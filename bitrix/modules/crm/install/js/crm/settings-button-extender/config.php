@@ -33,7 +33,6 @@ return [
 		'crm.kanban.sort',
 		'crm.toolbar-component',
 		'main.core',
-		'main.core.events',
 		'main.popup',
 	],
 	'skip_core' => false,

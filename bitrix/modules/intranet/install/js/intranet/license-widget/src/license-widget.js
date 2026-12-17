@@ -1,4 +1,8 @@
-import { Cache } from 'main.core';
+import { isVibeBalanceVisible } from './types/vibe-balance';
+import { VibeBalanceContent } from './contents/vibe-balance-content';
+import { MarketContent } from './contents/market-content';
+import { Cache, Type, Tag } from 'main.core';
+import { EventEmitter } from 'main.core.events';
 import { Popup } from './popup';
 import type { GeneralOptions } from './types/options';
 import './style.css';
@@ -7,6 +11,21 @@ export class LicenseWidget
 {
 	#cache = new Cache.MemoryCache();
 	static #instance: LicenseWidget;
+
+	constructor()
+	{
+		EventEmitter.subscribe(
+			EventEmitter.GLOBAL_TARGET,
+			'BX.Intranet.ImplementationSection:stateChanged',
+			(event) => {
+				const implementationSection = event.getData()?.implementationSection;
+				if (Type.isPlainObject(implementationSection))
+				{
+					this.#updateImplementationSection(implementationSection);
+				}
+			},
+		);
+	}
 
 	static getInstance(): LicenseWidget
 	{
@@ -20,11 +39,6 @@ export class LicenseWidget
 
 	show(): void
 	{
-		if (this.#getPopup().getBasePopup().isShown())
-		{
-			return;
-		}
-
 		this.#getPopup().show();
 	}
 
@@ -40,6 +54,25 @@ export class LicenseWidget
 		return this.#cache.get('options', {});
 	}
 
+	#updateImplementationSection(implementationSection: Object): void
+	{
+		const options = this.getOptions();
+		const implementationSectionOptions = {
+			...options.data?.implementationSection,
+			...implementationSection,
+		};
+		this.#cache.set('options', {
+			...options,
+			data: {
+				...options.data,
+				implementationSection: implementationSectionOptions,
+			},
+		});
+
+		const popup = this.#cache.get('popup', null);
+		popup?.updateImplementationSection(implementationSectionOptions);
+	}
+
 	#getPopup(): Popup
 	{
 		return this.#cache.remember('popup', () => {
@@ -52,4 +85,19 @@ export class LicenseWidget
 			});
 		});
 	}
+}
+
+export function renderLicenseBilling(options: Object): HTMLElement
+{
+	const content: Array<HTMLElement> = [];
+	if (options.market?.isAvailable === true)
+	{
+		content.push(new MarketContent({ ...options.market, isSmall: false }).getLayout());
+	}
+	if (isVibeBalanceVisible(options.vibeBalance))
+	{
+		content.push(new VibeBalanceContent(options.vibeBalance).getLayout());
+	}
+
+	return Tag.render`<div>${content}</div>`;
 }

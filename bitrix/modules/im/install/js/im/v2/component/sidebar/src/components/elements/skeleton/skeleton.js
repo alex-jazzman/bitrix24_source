@@ -4,7 +4,7 @@ import './css/skeleton.css';
 export const SidebarSkeleton = {
 	name: 'SidebarSkeleton',
 	template: `
-		<div class="bx-im-sidebar-skeleton__container">
+		<div class="bx-im-sidebar-skeleton__container" data-testid="im-sidebar-skeleton">
 			<div class="bx-im-sidebar-skeleton__block">
 				<div class="bx-im-sidebar-skeleton__avatar"></div>
 				<div class="bx-im-sidebar-skeleton__invite-button"></div>

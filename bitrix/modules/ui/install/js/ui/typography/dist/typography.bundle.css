@@ -175,6 +175,29 @@
 	background-color: var(--ui-color-base-15);
 }
 
+/* The alt text of a broken image: the stub put in place of the image shows nothing of it. Clamped to two lines
+   under the image, so the icon centered over the container stays clear of it. */
+.ui-typography-image-container.--error[data-alt]::after {
+	display: -webkit-box;
+	/* Wraps within the width of the image instead of widening the container; WebKit sizes the clamped box by its
+	   text without the containment */
+	width: 0;
+	min-width: 100%;
+	contain: inline-size;
+	box-sizing: border-box;
+	padding: 0 var(--ui-space-inset-xs) var(--ui-space-inset-xs);
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	content: attr(data-alt);
+	color: var(--ui-color-text-secondary);
+	font-size: var(--ui-font-size-xs);
+	line-height: var(--ui-font-line-height-sm);
+	text-align: center;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
 .ui-typography-quote {
 	border: 1px solid #e0e2e3;
 	background-color: #f3f6f7;

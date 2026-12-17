@@ -11,6 +11,7 @@ jn.define('im/messenger/lib/parser/functions/quote', (require, exports, module) 
 	const { Type } = require('type');
 	const { PerfPoint } = require('debug/prism');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
+	const { StickerHelper } = require('im/messenger/lib/helper');
 	const { MessengerParams } = require('im/messenger/lib/params');
 	const { parsedElements, PLACEHOLDER } = require('im/messenger/lib/parser/utils/parsed-elements');
 	const { MessageText } = require('im/messenger/lib/parser/elements/dialog/message/text');
@@ -70,11 +71,18 @@ jn.define('im/messenger/lib/parser/functions/quote', (require, exports, module) 
 			const stickerData = store.getters['stickerPackModel/getStickerData'](stickerParams);
 			if (Type.isPlainObject(stickerData))
 			{
+				const stillUri = StickerHelper.getStillUri(stickerData);
 				point.end();
+
+				if (stillUri === null)
+				{
+					return null;
+				}
 
 				return {
 					type: 'sticker',
-					urlPreview: stickerData?.uri || null,
+					stickerType: stickerData.type,
+					urlPreview: stillUri,
 				};
 			}
 
@@ -182,7 +190,7 @@ jn.define('im/messenger/lib/parser/functions/quote', (require, exports, module) 
 
 	const parserQuote = {
 		patterns: {
-			DECODE_QUOTE_CONTENT_PATTERN: /-{54}[\r\n\\n]*([\s\S]*?)[\r\n\\n]*-{54}/g,
+			DECODE_QUOTE_CONTENT_PATTERN: /-{54}[\r\n]*([\s\S]*?)[\r\n]*-{54}/g,
 		},
 
 		decodeArrowQuote(text)

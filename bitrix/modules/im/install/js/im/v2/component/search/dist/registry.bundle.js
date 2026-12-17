@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
-(function (exports, main_core, ui_designTokens, ui_fonts_opensans, im_v2_component_elements_loader, im_v2_component_elements_scrollWithGradient, im_v2_const, im_v2_lib_a11y, im_v2_lib_analytics, im_v2_lib_utils, im_v2_application_core, im_v2_lib_search, im_v2_lib_menu, im_v2_provider_service_chat, im_v2_component_elements_avatar, im_v2_component_elements_chatTitle, im_v2_component_elements_searchItemLayout, im_v2_lib_dateFormatter, im_v2_lib_textHighlighter, im_v2_lib_collab, im_v2_provider_service_search, im_v2_component_elements_searchInput) {
+(function (exports, main_core, ui_designTokens, ui_fonts_opensans, im_v2_component_elements_loader, im_v2_component_elements_scrollWithGradient, im_v2_const, im_v2_lib_a11y, im_v2_lib_analytics, im_v2_lib_utils, im_v2_application_core, im_v2_lib_search, im_v2_lib_menu, im_v2_provider_service_chat, im_v2_component_elements_avatar, ui_system_checkbox, im_v2_component_elements_chatTitle, im_v2_component_elements_searchItemLayout, im_v2_lib_dateFormatter, im_v2_lib_textHighlighter, im_v2_lib_collab, im_v2_provider_service_search, im_v2_component_elements_searchInput) {
 	'use strict';
 
 	const NavigationSection = Object.freeze({
@@ -898,13 +898,21 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		return SubtitleByChatType[chatType]?.() ?? null;
 	}
 
+	// The Vue component is taken from the parent extension: a direct import of ui.system.checkbox.vue
+	// crashes at runtime, it has an empty rel.
+	const {
+		Checkbox,
+		CheckboxSize
+	} = ui_system_checkbox.Vue;
+
 	// @vue/component
 	const SearchItem = {
 		name: 'SearchItem',
 		components: {
 			ChatAvatar: im_v2_component_elements_avatar.ChatAvatar,
 			ChatTitleWithHighlighting: im_v2_component_elements_chatTitle.ChatTitleWithHighlighting,
-			SearchItemLayout: im_v2_component_elements_searchItemLayout.SearchItemLayout
+			SearchItemLayout: im_v2_component_elements_searchItemLayout.SearchItemLayout,
+			Checkbox
 		},
 		props: {
 			dialogId: {
@@ -942,11 +950,18 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			navIndex: {
 				type: Number,
 				default: null
+			},
+			// An always visible checkbox at the end of the row, a click target of its own: it toggles the row
+			// instead of running the action of the row itself.
+			withCheckbox: {
+				type: Boolean,
+				default: false
 			}
 		},
-		emits: ['clickItem', 'openContextMenu'],
+		emits: ['clickItem', 'toggleItem', 'openContextMenu'],
 		computed: {
 			AvatarSize: () => im_v2_component_elements_avatar.AvatarSize,
+			CheckboxSize: () => CheckboxSize,
 			dialog() {
 				return this.$store.getters['chats/get'](this.dialogId, true);
 			},
@@ -1021,6 +1036,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					nativeEvent: event
 				});
 			},
+			onToggle(event) {
+				this.$emit('toggleItem', {
+					dialogId: this.dialogId,
+					nativeEvent: event
+				});
+			},
 			onRightClick(event) {
 				if (event.altKey && event.shiftKey) {
 					return;
@@ -1072,6 +1093,19 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			</template>
 			<template #subtitle>
 				<span v-if="itemText" :title="itemTextForTitle" v-html="itemText"></span>
+			</template>
+			<!-- Pointer target only: the state is carried by aria-selected of the row, and the keyboard
+					 toggles the row with Space. The native input of the checkbox is inert, so the option holds
+					 no control of its own (nested-interactive); the click is taken by the wrapper. -->
+			<template v-if="withCheckbox" #end>
+				<div
+					class="bx-im-search-item__checkbox"
+					aria-hidden="true"
+					data-testid="im-search-item-checkbox"
+					@click.stop="onToggle"
+				>
+					<Checkbox :modelValue="selected" :size="CheckboxSize.Lg" inert />
+				</div>
 			</template>
 		</SearchItemLayout>
 	`
@@ -2585,8 +2619,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	// The numeric keypad carries its own code for Enter, and the helper compares event.code.
 	const ENTER_KEYS = ['Enter', 'NumpadEnter'];
 
+	// The key that toggles the focused recipient, the keyboard twin of the checkbox of the row.
+	const TOGGLE_OPTION_KEY = 'Space';
+
 	// Every key that confirms the focused recipient. Exact, so Ctrl+Enter and Shift+Space stay native.
-	const SELECT_OPTION_KEYS = [...ENTER_KEYS, 'Space'];
+	const SELECT_OPTION_KEYS = [...ENTER_KEYS, TOGGLE_OPTION_KEY];
 
 	// An id may not carry every character a dialogId may (ALG-01).
 	const UNSAFE_ID_CHARS = /[^\w-]/g;
@@ -2647,7 +2684,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				default: false
 			}
 		},
-		emits: ['clickItem', 'toggleItem', 'loading', 'returnFocusToSearch'],
+		emits: ['clickItem', 'toggleItem', 'selectionLimit', 'loading', 'returnFocusToSearch'],
 		data() {
 			return {
 				isLoading: false,
@@ -2668,6 +2705,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			};
 		},
 		computed: {
+			// The list is in the picking mode once anything is checked: a click on a row toggles it from then on
+			// instead of taking the user to the chat, so a miss cannot lose the set.
+			hasSelection() {
+				return this.multiple && this.selectedDialogIds.length > 0;
+			},
 			showLatestSearchResult() {
 				return this.query.length === 0;
 			},
@@ -2918,8 +2960,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				}
 				this.isLoading = false;
 			},
-			onClickItem(event, itemIndex) {
+			onClickItem(event, itemIndex, toggle = false) {
 				if (this.isOptionDisabled(event.dialogId)) {
+					this.$emit('selectionLimit');
 					return;
 				}
 				if (!this.isRemovingSelection(event.dialogId)) {
@@ -2928,10 +2971,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 						position: itemIndex + 1
 					});
 				}
-				this.emitSelectItem(event);
+				this.emitSelectItem(event, toggle);
 			},
-			onClickRecentItem(event, itemIndex) {
+			onClickRecentItem(event, itemIndex, toggle = false) {
 				if (this.isOptionDisabled(event.dialogId)) {
+					this.$emit('selectionLimit');
 					return;
 				}
 				if (!this.isRemovingSelection(event.dialogId)) {
@@ -2941,13 +2985,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 						section: this.currentSection
 					});
 				}
-				this.emitSelectItem(event);
+				this.emitSelectItem(event, toggle);
 			},
 			isRemovingSelection(dialogId) {
 				return this.multiple && this.selectedDialogIds.includes(dialogId);
 			},
-			emitSelectItem(event) {
-				this.$emit(this.multiple ? 'toggleItem' : 'clickItem', event);
+			emitSelectItem(event, toggle = false) {
+				const isToggle = this.multiple && (toggle || this.hasSelection);
+				this.$emit(isToggle ? 'toggleItem' : 'clickItem', event);
 			},
 			enableFocusZone() {
 				const container = this.$refs.listbox;
@@ -3122,12 +3167,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				// Space would otherwise scroll the page behind the window; Enter is cancelled with it, so
 				// neither key reaches anything above the list.
 				event.preventDefault();
-				this.selectOption(dialogId, event);
+				this.selectOption(dialogId, event, im_v2_lib_utils.Utils.key.isExactCombination(event, TOGGLE_OPTION_KEY));
 			},
 			getOptionDialogId(target) {
 				return target?.closest?.(RESULT_OPTION_SELECTOR)?.dataset.id ?? null;
 			},
-			selectOption(dialogId, keyboardEvent) {
+			selectOption(dialogId, keyboardEvent, toggle = false) {
 				// The path of a click on the very same row, analytics included: the position of a recipient is
 				// its place in the list the user sees.
 				const itemIndex = this.shownItems.findIndex(item => item.dialogId === dialogId);
@@ -3139,10 +3184,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					nativeEvent: keyboardEvent
 				};
 				if (this.showLatestSearchResult) {
-					void this.onClickRecentItem(event, itemIndex);
+					void this.onClickRecentItem(event, itemIndex, toggle);
 					return;
 				}
-				void this.onClickItem(event, itemIndex);
+				void this.onClickItem(event, itemIndex, toggle);
 			},
 			// Public: ForwardContent calls this on ArrowDown in the search zone. The last response may have
 			// replaced the rows, so the zone re-collects them before the first one takes the focus.
@@ -3216,10 +3261,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 							:key="item.dialogId"
 							:dialogId="item.dialogId"
 							:selected="multiple && selectedDialogIds.includes(item.dialogId)"
+							:withCheckbox="multiple"
 							role="option"
 							tabindex="-1"
 							v-bind="optionAttrs(item.dialogId)"
 							@clickItem="onClickRecentItem($event, index)"
+							@toggleItem="onClickRecentItem($event, index, true)"
 						/>
 					</template>
 					<template v-else>
@@ -3231,10 +3278,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 							:dateMessage="item.dateMessage"
 							:withDate="true"
 							:query="query"
+							:withCheckbox="multiple"
 							role="option"
 							tabindex="-1"
 							v-bind="optionAttrs(item.dialogId)"
 							@clickItem="onClickItem($event, index)"
+							@toggleItem="onClickItem($event, index, true)"
 						/>
 					</template>
 				</div>
@@ -3307,5 +3356,5 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	exports.isSearchClosingClick = isSearchClosingClick;
 	exports.scrollToActiveItem = scrollToActiveItem;
 
-})(this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {}, BX, window, BX, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Application, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Component.Elements);
+})(this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {}, BX, window, BX, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Application, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Component.Elements, BX.UI.System.Checkbox, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Component.Elements);
 //# sourceMappingURL=registry.bundle.js.map

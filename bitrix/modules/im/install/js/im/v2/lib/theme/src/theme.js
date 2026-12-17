@@ -62,6 +62,11 @@ const ThemeManager = {
 		return selectedColorScheme?.type === ThemeType.dark;
 	},
 
+	getBackgroundId(dialogId?: string): string
+	{
+		return resolveBackgroundId(dialogId);
+	},
+
 	getCurrentBackgroundStyle(dialogId?: string): BackgroundStyle
 	{
 		const backgroundId = resolveBackgroundId(dialogId);

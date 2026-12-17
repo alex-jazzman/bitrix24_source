@@ -212,10 +212,180 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 	}
 
+	const SYNC_CALL_STARTER = 'BX.SyncConnector.startCall';
+	const CALL_MANAGER = 'BX.Messenger.v2.Lib.CallManager';
+	const NOTIFICATION_CENTER = 'BX.UI.Notification.Center';
+	const NOTIFICATION_EXTENSION = 'ui.notification';
+
+	// Values of ChatType from im.v2.const, which this facade does not depend on
+	const PRIVATE_CHAT_TYPE = 'user';
+	const VIDEOCONF_CHAT_TYPE = 'videoconf';
+
+	// Shape of the public method of syncconnector; see its call-start-api spec for the contract
+
+	/**
+	 * A call of Sync started through the facade instead of a call of the messenger.
+	 * The call module, the messenger and syncconnector are looked up at runtime: the facade is loaded on every page
+	 * and depends on none of them.
+	 */
+	class SyncCall {
+		#startInFlight = false;
+
+		/**
+		 * A call in a chat of this type goes to Sync: a private chat and a group chat alike, a videoconference never.
+		 * With `beforeRequest` it is asked in a click, before the request of a chat: the browser must report
+		 * the activation of the click, and the user must have no call of their own.
+		 */
+		isPrimary(chatType, options = {}) {
+			if (chatType === VIDEOCONF_CHAT_TYPE) {
+				return false;
+			}
+			if (!this.#isFlagEnabled() || this.#getStarter() === null) {
+				return false;
+			}
+			if (options?.beforeRequest !== true) {
+				return true;
+			}
+			return this.#hasActivationApi() && !this.#getCallManager()?.hasCurrentCall();
+		}
+
+		/**
+		 * The item of Sync in the menu of a call may be offered: the flag of the user and the start function
+		 * of the SDK on the page. Whether the chat already goes to Sync by its main button is asked by the facade.
+		 */
+		isMenuItemEnabled() {
+			return this.#isMenuItemFlagEnabled() && this.#getStarter() !== null;
+		}
+
+		/**
+		 * A private chat is called by its companion, not by the chat.
+		 */
+		isPrivateChat(chatType) {
+			return chatType === PRIVATE_CHAT_TYPE;
+		}
+
+		/**
+		 * A call of the messenger of the user in this tab.
+		 */
+		hasCurrentCall() {
+			return Boolean(this.#getCallManager()?.hasCurrentCall());
+		}
+
+		/**
+		 * The tab of Sync opens only while the click that asked for it is still in effect for the window.
+		 */
+		hasActivation() {
+			return window.navigator.userActivation?.isActive === true;
+		}
+		isStartInFlight() {
+			return this.#startInFlight;
+		}
+
+		/**
+		 * A call of the messenger in the dialog, own or started by others.
+		 */
+		hasLegacyCallInDialog(dialogId) {
+			return Boolean(this.#getCallManager()?.hasActiveCallInDialog(dialogId));
+		}
+
+		/**
+		 * A call of the messenger the user must keep to: any in the dialog, or their own in another one.
+		 */
+		hasLegacyCall(dialogId) {
+			const callManager = this.#getCallManager();
+			return Boolean(callManager?.hasActiveCallInDialog(dialogId) || callManager?.hasActiveCurrentCall(dialogId) || callManager?.hasActiveAnotherCall(dialogId));
+		}
+
+		/**
+		 * The SDK opens the tab of the caller before it awaits anything, and a browser allows that only inside
+		 * the click that asked for it: call this with nothing awaited since the click.
+		 */
+		start(chatId) {
+			this.#startTarget({
+				type: 'chat',
+				chatId
+			});
+		}
+
+		/**
+		 * Starts a call of Sync with the user. Like the start in a chat, call this with nothing awaited since the click.
+		 * One start at a time: a start, in a chat or with a user, made while another one is in flight is ignored,
+		 * so a double click or a repeated Enter opens one tab of Sync.
+		 */
+		startUserCall(userId) {
+			if (this.#startInFlight) {
+				return;
+			}
+			this.#startTarget({
+				type: 'user',
+				userId
+			});
+		}
+		#startTarget(target) {
+			const startCall = this.#getStarter();
+			if (startCall === null) {
+				this.#notifyStartError();
+				return;
+			}
+			this.#startInFlight = true;
+			void startCall(target).catch(error => this.#handleStartError(error)).finally(() => {
+				this.#startInFlight = false;
+			});
+		}
+
+		// Read on every check: the settings are replaced whole in the tests of the consumers
+		#isFlagEnabled() {
+			return main_core.Extension.getSettings('im.public').get('syncPrimaryCallEnabled', false) === true;
+		}
+		#isMenuItemFlagEnabled() {
+			return main_core.Extension.getSettings('im.public').get('syncCallEnabled', false) === true;
+		}
+		#hasActivationApi() {
+			return !main_core.Type.isNil(window.navigator.userActivation);
+		}
+
+		/**
+		 * syncconnector.embed is absent from documents its own embedding refuses, so the published function
+		 * is looked up instead of being declared a dependency.
+		 */
+		#getStarter() {
+			const starter = main_core.Reflection.getClass(SYNC_CALL_STARTER);
+			return main_core.Type.isFunction(starter) ? starter : null;
+		}
+
+		// No wrapper of the calls on the page means no call of the messenger on it either
+		#getCallManager() {
+			return main_core.Reflection.getClass(CALL_MANAGER)?.getInstance() ?? null;
+		}
+		#handleStartError(error) {
+			// The call tab was asked to show the reason itself: a toast would be a second message
+			if (error?.reasonSentToTab === true) {
+				return;
+			}
+			this.#notifyStartError();
+		}
+		#notifyStartError() {
+			const options = {
+				content: main_core.Loc.getMessage('IM_PUBLIC_SYNC_CALL_START_ERROR') ?? ''
+			};
+			const NotificationCenter = main_core.Reflection.getClass(NOTIFICATION_CENTER);
+			if (NotificationCenter) {
+				NotificationCenter.notify(options);
+				return;
+			}
+
+			// The message is rare, so the facade loaded on every page does not depend on the notifications
+			void main_core.Runtime.loadExtension(NOTIFICATION_EXTENSION).then(() => {
+				main_core.Reflection.getClass(NOTIFICATION_CENTER)?.notify(options);
+			});
+		}
+	}
+
 	class Messenger {
 		v2enabled = false;
 		desktop = new Desktop();
 		textarea = new Textarea();
+		#syncCall = new SyncCall();
 		constructor() {
 			const settings = main_core.Extension.getSettings('im.public');
 			this.v2enabled = settings.get('v2enabled', false);
@@ -364,32 +534,53 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			return getOpener()?.openSettings(settingsSection);
 		}
 		async openConference(options = {}) {
-			if (!this.v2enabled) {
-				if (main_core.Type.isPlainObject(options)) {
-					if (main_core.Type.isStringFilled(options.code)) {
-						window.BXIM.openVideoconf(options.code);
+			let windowHandled = false;
+			try {
+				if (!this.v2enabled) {
+					if (main_core.Type.isPlainObject(options)) {
+						if (main_core.Type.isStringFilled(options.code)) {
+							window.BXIM.openVideoconf(options.code);
+						}
+						if (main_core.Type.isStringFilled(options.link)) {
+							window.BXIM.openVideoconfByUrl(options.link);
+						}
 					}
-					if (main_core.Type.isStringFilled(options.link)) {
-						window.BXIM.openVideoconfByUrl(options.link);
+					return Promise.resolve();
+				}
+				const Utils = main_core.Reflection.getClass('BX.Messenger.v2.Lib.Utils');
+				if (main_core.Type.isStringFilled(options.url) && !Utils.conference.isCurrentPortal(options.url)) {
+					Utils.browser.openLink(options.url);
+					return Promise.resolve();
+				}
+				const code = Utils.conference.getCodeByOptions(options);
+				const DesktopManager = main_core.Reflection.getClass('BX.Messenger.v2.Lib.DesktopManager');
+				if (DesktopManager?.isDesktop()) {
+					return DesktopManager?.getInstance().openConference(code);
+				}
+				const isRedirectAllowed = await DesktopManager?.getInstance().checkForRedirect();
+				if (isRedirectAllowed) {
+					return DesktopManager?.getInstance().redirectToConference(code);
+				}
+				const opener = getOpener();
+				if (options.window && !opener) {
+					return Promise.reject();
+				}
+				const result = options.window ? await opener.openConference(...(main_core.Type.isBoolean(options.windowOwned) ? [code, options.window, {
+					windowOwned: options.windowOwned
+				}] : [code, options.window])) : await opener?.openConference(code);
+				windowHandled = true;
+				return result;
+			} finally {
+				if (!windowHandled && options?.window) {
+					try {
+						if (!options.window.closed && (options.windowOwned === true || options.windowOwned === undefined && !options.window.name) && options.window.location.href === 'about:blank') {
+							options.window.close();
+						}
+					} catch {
+						// A user-navigated window is no longer owned by this request.
 					}
 				}
-				return Promise.resolve();
 			}
-			const Utils = main_core.Reflection.getClass('BX.Messenger.v2.Lib.Utils');
-			if (main_core.Type.isStringFilled(options.url) && !Utils.conference.isCurrentPortal(options.url)) {
-				Utils.browser.openLink(options.url);
-				return Promise.resolve();
-			}
-			const code = Utils.conference.getCodeByOptions(options);
-			const DesktopManager = main_core.Reflection.getClass('BX.Messenger.v2.Lib.DesktopManager');
-			if (DesktopManager?.isDesktop()) {
-				return DesktopManager?.getInstance().openConference(code);
-			}
-			const isRedirectAllowed = await DesktopManager?.getInstance().checkForRedirect();
-			if (isRedirectAllowed) {
-				return DesktopManager?.getInstance().redirectToConference(code);
-			}
-			return getOpener()?.openConference(code);
 		}
 		async openChatCreation(chatType, params = {}) {
 			const DesktopManager = main_core.Reflection.getClass('BX.Messenger.v2.Lib.DesktopManager');
@@ -412,6 +603,79 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				window.BXIM.callTo(dialogId, withVideo);
 				return Promise.resolve();
 			}
+
+			// Decided before anything is awaited: the tab of Sync opens only inside the click
+			if (this.#startSyncCallInDialog(dialogId)) {
+				return Promise.resolve();
+			}
+			return this.#startLegacyVideoCall(dialogId, withVideo, callOptions);
+		}
+
+		/**
+		 * A call in a chat of this type goes to Sync instead of a call of the messenger.
+		 * An entry that learns its chat from the server after the click asks it in the click with `beforeRequest`.
+		 */
+		isSyncPrimaryCall(chatType, options = {}) {
+			return this.#syncCall.isPrimary(chatType, options);
+		}
+
+		/**
+		 * Starts Sync in the group chat the server has just returned for an entry that chose Sync in its click.
+		 * Returns false only when the click is no longer in effect, and the entry asks for another one.
+		 */
+		startSyncCall(chatId) {
+			if (this.#syncCall.isStartInFlight()) {
+				return true;
+			}
+			const dialogId = `chat${chatId}`;
+			if (this.#syncCall.hasLegacyCallInDialog(dialogId)) {
+				void this.#startLegacyVideoCall(dialogId);
+				return true;
+			}
+			if (!this.#syncCall.hasActivation()) {
+				return false;
+			}
+			this.#syncCall.start(chatId);
+			return true;
+		}
+
+		/**
+		 * The menu of a call in a chat of this type may offer the item of Sync. Not while the call of the chat goes
+		 * to Sync by its main button. With `withoutCurrentCall` not while the user has a call of the messenger
+		 * in this tab either.
+		 */
+		isSyncCallMenuItemEnabled(chatType, options = {}) {
+			if (!this.#syncCall.isMenuItemEnabled() || this.isSyncPrimaryCall(chatType)) {
+				return false;
+			}
+			return options?.withoutCurrentCall !== true || !this.#syncCall.hasCurrentCall();
+		}
+
+		/**
+		 * Starts a call of Sync with the user: the companion of a private chat by the main button of its header,
+		 * or the user chosen in the menu of a call. Call it in the click, with nothing awaited: the tab of Sync opens
+		 * only inside the click.
+		 */
+		startSyncUserCall(userId) {
+			this.#syncCall.startUserCall(userId);
+		}
+		#startSyncCallInDialog(dialogId) {
+			const chat = getChatFromStore(dialogId);
+			// The mini profile of a user calls a private chat the messenger has not loaded: its dialog id is the user id
+			const chatType = chat?.type ?? (isPrivateDialogId(dialogId) ? PRIVATE_CHAT_TYPE : null);
+			if (chatType === null || !this.#syncCall.isPrimary(chatType) || !this.#syncCall.hasActivation() || this.#syncCall.hasLegacyCall(dialogId)) {
+				return false;
+			}
+			if (this.#syncCall.isPrivateChat(chatType)) {
+				this.#syncCall.startUserCall(dialogId);
+				return true;
+			}
+			if (!this.#syncCall.isStartInFlight()) {
+				this.#syncCall.start(chat.chatId);
+			}
+			return true;
+		}
+		async #startLegacyVideoCall(dialogId, withVideo = true, callOptions = null) {
 			const DesktopManager = main_core.Reflection.getClass('BX.Messenger.v2.Lib.DesktopManager');
 			const isRedirectAllowed = await DesktopManager?.getInstance().checkForRedirect();
 			if (isRedirectAllowed) {
@@ -571,6 +835,15 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	const getOpener = () => {
 		return main_core.Reflection.getClass('BX.Messenger.v2.Lib.Opener');
 	};
+
+	// null when the messenger is not on the page or has not loaded the chat
+	const getChatFromStore = dialogId => {
+		const Core = main_core.Reflection.getClass('BX.Messenger.v2.Application.Core');
+		return Core?.getStore()?.getters['chats/get'](dialogId) ?? null;
+	};
+
+	// The dialog id of a private chat is the id of the companion
+	const isPrivateDialogId = dialogId => /^\d+$/.test(dialogId);
 	const messenger = new Messenger();
 
 	// pretty export

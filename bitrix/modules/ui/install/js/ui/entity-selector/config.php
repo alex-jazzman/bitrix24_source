@@ -12,6 +12,7 @@ $extensions = Configuration::getExtensions();
 return [
 	'css' => 'dist/entity-selector.bundle.css',
 	'js' => 'dist/entity-selector.bundle.js',
+	'namespace' => 'BX.UI.EntitySelector',
 	'rel' => [
 		'main.core',
 		'main.core.collections',

@@ -9,7 +9,7 @@
 }
 
 .crm-tracking-entity-details-inner {
-	background: #38C5F3;
+	background: var(--ui-color-raw-bg-3cf, #38C5F3);
 	padding: 15px 15px 18px;
 	position: relative;
 	border-radius: var(--ui-entity-editor-section-border-radius, var(--ui-border-radius-md, 1px));
@@ -22,7 +22,7 @@
 	width: 22px;
 	height: 22px;
 	border-radius: 50%;
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 	cursor: pointer;
 	opacity: 0;
 	transition: all .2s linear;
@@ -50,21 +50,21 @@
 }
 
 .crm-tracking-entity-details-text-block {
-	color: #fff;
+	color: var(--ui-color-raw-text-fff, #fff);
 	display: flex;
 	flex-direction: column;
 	padding-bottom: 20px;
 	margin-bottom: 15px;
-	border-bottom: 1px solid rgba(255, 255, 255, .4);
+	border-bottom: 1px solid var(--ui-color-raw-border-fff-a6, rgba(255, 255, 255, .4));
 }
 
 .crm-tracking-entity-details-title {
-	color: #fff;
+	color: var(--ui-color-raw-text-fff, #fff);
 	font: 14px/24px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-bold, 700);
 	text-transform: uppercase;
 	padding-bottom: 12px;
-	border-bottom: 1px solid rgba(255, 255, 255, .4);
+	border-bottom: 1px solid var(--ui-color-raw-border-fff-a6, rgba(255, 255, 255, .4));
 	margin-bottom: 16px;
 }
 
@@ -96,17 +96,17 @@
 }
 
 .crm-tracking-entity-details-btn-connect.ui-btn {
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 	border: none;
 }
 
 .crm-tracking-entity-details-btn-connect.ui-btn:hover {
-	background: #f6f8f9;
+	background: var(--ui-color-raw-bg-fff, #f6f8f9);
 	border: none;
 }
 
 .crm-tracking-entity-details-btn-hide.ui-btn {
-	color: #fff;
+	color: var(--ui-color-raw-text-fff, #fff);
 }
 
 .crm-tracking-entity-details-path-block {
@@ -124,7 +124,7 @@
 }
 
 .crm-tracking-entity-details-path-block-title-text {
-	color: #a3a9b1;
+	color: var(--ui-color-raw-text-aab, #a3a9b1);
 	font: 12px/14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 }
 
@@ -133,20 +133,20 @@
 	display: block;
 	margin-bottom: 5px;
 	padding: 13px 10px;
-	border: 1px solid #edeef0;
+	border: 1px solid var(--ui-color-raw-border-eef, #edeef0);
 	border-radius: var(--ui-border-radius-xs, 1px);
-	background-color: #fdfdfd;
+	background-color: var(--ui-color-raw-bg-fff, #fdfdfd);
 }
 
 .crm-tracking-entity-details-path-block {
-	background-color: #f9fafb;
+	background-color: var(--ui-color-raw-bg-fff, #f9fafb);
 	box-shadow: 0 1px 1px 0 rgba(0, 0, 0, .04);
 }
 
 .crm-tracking-entity-details-path-name {
 	font-size: 15px;
 	line-height: 19px;
-	color: #424956;
+	color: var(--ui-color-raw-text-445, #424956);
 }
 
 .crm-tracking-entity-details-path-icon {
@@ -162,7 +162,7 @@
 }
 
 .crm-tracking-entity-details-path-site-link {
-	color: #2066b0;
+	color: var(--ui-color-raw-text-26b, #2066b0);
 	font-size: 14px;
 	line-height: 20px;
 	text-decoration: none;
@@ -187,13 +187,13 @@
 }
 
 .crm-tracking-entity-details-path-header {
-	border-bottom: 1px solid #ebecee;
+	border-bottom: 1px solid var(--ui-color-raw-border-eee, #ebecee);
 	padding-bottom: 11px;
 	margin-bottom: 12px;
 }
 
 .crm-tracking-entity-path-details-item {
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 	font-size: 14px;
 	line-height: 20px;
 }
@@ -216,7 +216,7 @@
 }
 
 .crm-tracking-entity-details-popup-title {
-	color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
 	font-size: 9px;
 	line-height: 15px;
 	text-transform: uppercase;
@@ -224,7 +224,7 @@
 }
 
 .crm-tracking-entity-details-popup-time {
-	color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
 	width: 132px;
 	margin-right: 10px;
 	flex-shrink: 0;
@@ -233,7 +233,7 @@
 }
 
 .crm-tracking-entity-details-popup-decs {
-	color: #2066B0;
+	color: var(--ui-color-raw-text-26b, #2066B0);
 	font-size: 14px;
 	line-height: 20px;
 	text-decoration: none;

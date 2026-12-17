@@ -4,7 +4,7 @@ import { mapGetters } from 'ui.vue3.vuex';
 
 import { Option, Model } from 'booking.const';
 import { Popup } from 'booking.component.popup';
-import { optionService } from 'booking.provider.service.option-service';
+import { optionFeature } from 'booking.feature.option';
 
 import './style.css';
 
@@ -58,7 +58,7 @@ export const WhatsappPopupChangesSendingMessages = {
 		{
 			await Promise.all([
 				this.$store.dispatch(`${Model.Interface}/setShouldShowWhatsAppEmergency`, !this.shouldShowWhatsAppEmergency),
-				optionService.setBool(Option.whatsAppEmergencyNotified, !this.shouldShowWhatsAppEmergency),
+				optionFeature.setBool(Option.whatsAppEmergencyNotified, !this.shouldShowWhatsAppEmergency),
 			]);
 		},
 	},

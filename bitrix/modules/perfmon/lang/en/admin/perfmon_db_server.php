@@ -105,6 +105,7 @@ $MESS['PERFMON_KPI_ORA_REC_OPTIMIZER_MODE'] = "Empirical value for BITRIX applic
 $MESS['PERFMON_USER_NAME'] = "Scheme name";
 $MESS['PERFMON_MIN_LAST_ANALYZED'] = "Time of oldest scheme analysis";
 $MESS['PERFMON_MAX_LAST_ANALYZED'] = "Time of most recent scheme analysis";
+$MESS["PERFMON_DB_SERVER_UNSUPPORTED_DB_TYPE"] = "Database server diagnostics is available for MySQL only. The current database type is #DB_TYPE#.";
 $MESS['PERFMON_KPI_ORA_REC_STATS_NEW'] = "The statistics on the objects of #USER_NAME# is up-to-date.";
 $MESS['PERFMON_KPI_ORA_REC_STATS_OLD'] = "Warning! The user #USER_NAME# object statistics are out of date. It is strongly recommended to collect the user statistics at least once a week by executing <span class=\"perfmon_code\">BEGIN DBMS_STATS.GATHER_SCHEMA_STATS('#USER_NAME#', ESTIMATE_PERCENT=>NULL, CASCADE=>TRUE) END;</span>";
 $MESS['PERFMON_KPI_REC_SYNC_BINLOG'] = "The preferred value of #PARAM_NAME# is #GOOD_VALUE_1# or no less than #GOOD_VALUE_2#.";

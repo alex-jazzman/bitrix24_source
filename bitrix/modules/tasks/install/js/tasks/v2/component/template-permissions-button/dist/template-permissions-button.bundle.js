@@ -48,10 +48,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			isGranted() {
 				const grantedIds = new Set([this.settings.currentUser.id]);
 				const creatorId = this.task?.creator?.id;
-				if (!this.isEdit) {
-					if (creatorId !== null && creatorId !== undefined) {
-						grantedIds.add(creatorId);
-					}
+				if (!this.isEdit && creatorId !== null && creatorId !== undefined) {
+					grantedIds.add(creatorId);
 				}
 				return this.permission.entityType === tasks_v2_const.EntitySelectorEntity.User && grantedIds.has(this.permission.entityId);
 			},
@@ -164,6 +162,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			}
 		},
 		unmounted() {
+			clearInterval(this.intervalFreezingPopupParent);
 			this.selector?.destroy();
 		},
 		methods: {
@@ -221,6 +220,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				this.selector.show(this.$el);
 				this.freeze();
 				// TODO: fix unfreezing and closing of all popups when slider is opened on top
+				clearInterval(this.intervalFreezingPopupParent);
 				this.intervalFreezingPopupParent = setInterval(() => {
 					this.freeze();
 				}, 100);
@@ -242,6 +242,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		template: `
 		<div>
 			<UiButton
+				:dataset="{ testid: 'tasks-template-permissions-add-users' }"
 				:text="loc('TASKS_V2_TEMPLATE_PERMISSIONS_POPUP_ADD_USERS_BUTTON')"
 				:leftIcon="Outline.PLUS_M"
 				:size="ButtonSize.MEDIUM"
@@ -335,6 +336,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				<div class="tasks-template-permissions-popup-title">
 					<HeadlineSm>{{ loc('TASKS_V2_TEMPLATE_PERMISSIONS_POPUP_HEADER') }}</HeadlineSm>
 					<BIcon
+						data-testid="tasks-template-permissions-close"
 						class="tasks-template-permissions-popup-close"
 						:name="Outline.CROSS_L"
 						hoverable
@@ -428,7 +430,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		},
 		template: `
 		<div class="tasks--template-permissions-button">
-			<HoverPill @click="showPopup">
+			<HoverPill triggerTestId="tasks-template-permissions-open" @click="showPopup">
 				<div class="tasks--template-permissions-button--wrapper">
 					<BIcon
 						:name="Outline.SETTINGS"

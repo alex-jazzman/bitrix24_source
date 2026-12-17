@@ -108,6 +108,13 @@ $arHeaders = [
 		'default' => true,
 	],
 	[
+		'id' => 'START_TIME',
+		'content' => Loc::getMessage('PERFMON_SQL_START_TIME'),
+		'sort' => 'START_TIME',
+		'align' => 'right',
+		'default' => true,
+	],
+	[
 		'id' => 'QUERY_TIME',
 		'content' => Loc::getMessage('PERFMON_SQL_QUERY_TIME'),
 		'sort' => 'QUERY_TIME',
@@ -233,6 +240,7 @@ if (!is_array($arSelectedFields) || (empty($arSelectedFields)))
 		'ID',
 		'HIT_ID',
 		'NN',
+		'START_TIME',
 		'QUERY_TIME',
 		'SQL_TEXT',
 		'SELECTED_ROWS',
@@ -352,6 +360,7 @@ while ($query = $queryIterator->Fetch())
 	$query['SQL_TEXT'] = CPerfomanceSQL::Format($query['SQL_TEXT']);
 	$row = $lAdmin->AddRow($query['ID'], $query, $explainUrl);
 
+	$row->AddViewField('START_TIME', perfmon_StartTimeFormat($query['START_TIME'] ?? null));
 	$row->AddViewField('QUERY_TIME', perfmon_NumberFormat($query['QUERY_TIME'], 6));
 
 	$html = str_replace(

@@ -213,8 +213,18 @@ jn.define('layout/ui/fields/string', (require, exports, module) => {
 					bbCodeMode: this.getConfig().readOnlyElementType === ReadOnlyElementType.BB_CODE_TEXT,
 					onLinkClick: this.getOnLinkClick(),
 					onLongClick: this.getContentLongClickHandler(),
+					...this.getReadOnlyTextProps(),
 				}),
 			);
+		}
+
+		/**
+		 * @protected
+		 * @return {object} extra props of the read-only CollapsibleText
+		 */
+		getReadOnlyTextProps()
+		{
+			return {};
 		}
 
 		getReadOnlyRenderParams()

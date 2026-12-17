@@ -27,6 +27,18 @@
 	max-width: var(--im-content-chat__max-width_textarea_container);
 }
 
+/* The column that holds the bar of the quick actions above the field container. Positioned, or the layer
+   the rule above gives every direct child of the send panel lands on a box that takes no layer at all. */
+.bx-im-textarea__stack {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	/* The stack takes the width the chat gives it and never asks for more: without this the row of the
+	   quick actions could make the whole field block wider than a narrow chat. */
+	min-width: 0;
+	position: relative;
+}
+
 .bx-im-textarea__container {
 	width: 100%;
 	height: 100%;
@@ -48,11 +60,11 @@
 	cursor: default;
 }
 
-/* The ring wraps the whole input area while the area itself holds focus: the area is the composer's Tab
+/* The ring wraps the whole input area while the area itself holds focus: the area is the textarea's Tab
    stop, and Esc moves focus back to it from the field. The class only says the surface opted in (the
-   prop); :focus-visible does the rest, and it is what keeps the ring off a mouse click on the composer
+   prop); :focus-visible does the rest, and it is what keeps the ring off a mouse click on the textarea
    padding while still showing it when Esc lands focus here programmatically after a keypress.
-   The ring is inset by its own width on top of the offset, which leaves a band of the composer background
+   The ring is inset by its own width on top of the offset, which leaves a band of the textarea background
    outside it: the ring then reads against that band on one side and the input area on the other, instead
    of against whatever is behind the chat. Staying off the clipped edge of .bx-im-textarea__container also
    keeps the ring away from the rounded corner the container clips its descendants with. */

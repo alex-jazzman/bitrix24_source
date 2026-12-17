@@ -4,11 +4,25 @@
 	align-items: center;
 	gap: 8px;
 	overflow: hidden;
-
+	/* the step back and the way out of it are a movement, not a switch: the row lights up again after
+	   the dictation has already taken everything else off the screen */
+	transition: opacity 160ms ease-out;
 }
 
 .bx-im-copilot-textarea__left-buttons .ui-chip {
 	max-width: 200px;
+}
+
+/* prototype: while the dictation runs the row is out of reach, and two things say so together - the
+   quieter design of every control (`OutlineNoAccent` for the chips, `PlainNoAccent` for the button)
+   and this step back. The grey `Disabled` of the design system is not used: a row of grey pills reads
+   as "broken", while a quieter and fainter one reads as "not now". The value is the one the button of
+   the dictation already steps back by, and the paperclip is a step above at 0.5. The pointer is
+   stopped here so no hover lights up under the layer; the presses are refused by the controls
+   themselves as well, so a keyboard cannot get past it either. */
+.bx-im-copilot-textarea__left-buttons.--locked {
+	opacity: var(--ui-opacity-40);
+	pointer-events: none;
 }
 
 /* The panel clips overflow, and it must: the clip is what lets this flex item shrink below its content and

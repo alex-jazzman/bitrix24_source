@@ -19,16 +19,6 @@ export class DeadlineService
 		});
 	}
 
-	cleanChangeLog(taskId: number): void
-	{
-		void apiClient.post(Endpoint.TaskDeadlineCleanChangeLog, { taskId });
-
-		void this.$store.dispatch(`${Model.Tasks}/update`, {
-			id: taskId,
-			fields: { deadlineChangeCount: 0 },
-		});
-	}
-
 	get $store(): Store
 	{
 		return Core.getStore();

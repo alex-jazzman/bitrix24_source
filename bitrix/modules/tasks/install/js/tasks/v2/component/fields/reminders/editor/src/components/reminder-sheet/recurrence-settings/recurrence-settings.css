@@ -36,10 +36,10 @@
 
 .tasks-field-reminder-recurrence-link {
 	padding: var(--ui-space-inline-3xs) 0;
-	color: var(--ui-color-accent-main-primary);
+	color: var(--ui-color-accent-main-link);
 	cursor: pointer;
 }
 
 .tasks-field-reminder-error {
-	color: var(--ui-color-text-alert);
+	color: var(--ui-color-accent-soft-element-red);
 }

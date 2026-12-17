@@ -17,7 +17,6 @@ import {
 	type RenameResult,
 	type SaveStatus,
 	SaveStatusInjectionKey,
-	showBoost,
 	ShowPromoImmediatelyInjectionKey,
 } from 'disk.document-header';
 
@@ -138,22 +137,12 @@ export class HeaderApplication
 			// the roster arrives after the header is drawn: the block appears once it is confirmed
 			void loadInitialPresence(this.#context.documentSessionHash, this.#context.unifiedLinkSignature);
 		}
-
-		if (store.hasElement(HeaderElement.Boost))
-		{
-			void showBoost({
-				containerId: this.#context.boostContainerId,
-				sessionBoost: this.#context.sessionBoost,
-				isCancelled: () => this.#isUnmounted,
-			});
-		}
 	}
 
 	#mount(pinia: ReturnType<typeof createPinia>): void
 	{
 		const app = BitrixVue.createApp(App, {
 			documentSessionHash: this.#context.documentSessionHash,
-			boostContainerId: this.#context.boostContainerId,
 			logoUrl: this.#context.logoUrl,
 		});
 
@@ -198,6 +187,7 @@ export class HeaderApplication
 			const readsAsSaved = objectType === 'document' && !this.#editsInPlace();
 			this.#saveStatus.state = status.state === 'neutral' && readsAsSaved ? 'saved' : status.state;
 			this.#saveStatus.errorMessage = status.errorMessage;
+			this.#saveStatus.isReasonVisible = status.isReasonVisible;
 		});
 
 		this.#unsubscribeFromAdapter = Type.isFunction(unsubscribe) ? unsubscribe : null;

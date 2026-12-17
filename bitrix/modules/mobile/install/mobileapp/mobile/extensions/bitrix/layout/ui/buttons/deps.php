@@ -2,6 +2,7 @@
 
 return [
 	'extensions' => [
-		'apptheme',
+		'tokens',
+		'ui-system/form/buttons/button',
 	],
 ];

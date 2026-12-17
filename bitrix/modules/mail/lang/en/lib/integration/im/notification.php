@@ -24,8 +24,8 @@ $MESS["MAIL_NOTIFY_IMPOSE_TARIFF_RESTRICTIONS_ON_THE_MAILBOX"] = "Maximum number
 $MESS["MAIL_NOTIFY_MAILBOX_TARIFF_RESTRICTIONS_HAVE_BEEN_IMPOSED"] = "Access to \"<a target=\"_blank\" href=\"#VIEW_URL#\">#EMAIL#</a>\" has been temporarily closed because there are more mailboxes than your current plan supports.<br/><br/><a target=\"_blank\" href=\"#VIEW_URL#\">Learn more</a>";
 $MESS['MAIL_NOTIFY_MESSAGE_SEND_FAILED'] = 'Could not send message "#SUBJECT#". #ERROR#';
 $MESS['MAIL_NOTIFY_MESSAGE_SEND_FAILED_WITH_LINK'] = 'Could not send message "[URL=#VIEW_URL#]#SUBJECT#[/URL]". #ERROR#';
-$MESS['MAIL_NOTIFY_MIGRATION_DONE'] = 'You can use the #EMAIL# mailbox again.';
-$MESS['MAIL_NOTIFY_MIGRATION_STARTED'] = 'Your Bitrix24 administrator has started moving the #EMAIL# mailbox to another mail server. Sending emails and some other email actions are temporarily unavailable. You will receive a notification when the mailbox is available again.';
+$MESS['MAIL_NOTIFY_MIGRATION_DONE'] = 'You can use the mailbox #EMAIL# again.';
+$MESS['MAIL_NOTIFY_MIGRATION_STARTED'] = 'Your Bitrix24 administrator has started migrating the mailbox #EMAIL# to another mail server. Sending emails and other actions are temporarily unavailable. You will be notified when the mailbox is available again.';
 $MESS["MAIL_NOTIFY_COMPOSITION_STALL_ACCESS_REFUSED"] = "Cannot retrieve mailbox migration results: the mailbox migration service is rejecting requests from your Bitrix24. Requests are retried automatically. You do not need to change any settings. If the error persists for more than a day, contact Bitrix24 Helpdesk.";
 $MESS["MAIL_NOTIFY_COMPOSITION_STALL_OPERATION_DISABLED"] = "The mailbox migration service is not returning results. Requests are retried automatically. You do not need to change any settings. If the error persists for more than a day, contact Bitrix24 Helpdesk.";
 $MESS["MAIL_NOTIFY_COMPOSITION_STALL_PUSH"] = "Cannot retrieve mailbox migration results.";

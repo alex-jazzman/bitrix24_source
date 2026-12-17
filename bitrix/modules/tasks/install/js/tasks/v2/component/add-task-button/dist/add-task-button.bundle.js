@@ -15,11 +15,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		inject: {
 			task: {},
 			taskId: {},
-			isTemplate: {},
-			// Item the form was opened from; its presence is the only sign of the create-from-item branch.
-			checkListItemId: {
-				default: 0
-			}
+			isTemplate: {}
 		},
 		props: {
 			isScrumContext: {
@@ -35,7 +31,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				default: false
 			}
 		},
-		emits: ['addTask', 'copyTask', 'fromTemplate', 'fromCheckListItem', 'update:hasError'],
+		emits: ['addTask', 'copyTask', 'fromTemplate', 'update:hasError'],
 		setup() {},
 		data() {
 			return {
@@ -92,8 +88,11 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				}
 				this.isLoading = true;
 				this.$emit('update:hasError', false);
-				if (this.checkListItemId) {
-					this.$emit('fromCheckListItem');
+
+				// A task born from a checklist item is created by the plain Task.add and by nothing else: another
+				// command of creation would lose the link, so the branch of the item outranks a copy and a template.
+				if (this.task.checkListItemId) {
+					this.$emit('addTask');
 					return;
 				}
 				if (this.task.copiedFromId) {

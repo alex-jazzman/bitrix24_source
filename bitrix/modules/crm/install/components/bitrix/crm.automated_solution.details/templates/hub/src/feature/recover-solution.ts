@@ -43,9 +43,12 @@ export class RecoverSolution
 				title: solution.title,
 				description: solution.description,
 				typeIds: [...state.automatedSolutionOrigTypeIds],
+				additionalTypeIds: [...state.automatedSolutionOrigAdditionalTypeIds],
 				isVibeEnabled: state.automatedSolutionOrigIsVibeEnabled,
 				vibeId: solution.vibeId,
 				intranetCustomSectionId: solution.intranetCustomSectionId,
+				...(Type.isNil(solution.code) ? {} : { code: state.automatedSolutionOrigCode }),
+				url: state.intranetCustomSectionUrl,
 			},
 			submitted: readDraft(state),
 			revisions: { ...state.revisions },
@@ -68,7 +71,7 @@ export class RecoverSolution
 	): Promise<void> | null
 	{
 		const answer = mapSolutionDto(response?.data?.automatedSolution);
-		if (!answer || !isPartialSave(response, context))
+		if (!answer || !isPartialSave(response, context, answer))
 		{
 			return null;
 		}
@@ -111,9 +114,9 @@ export class RecoverSolution
 	}
 }
 
-// A failed add with the solution has created it. A failed update is partial only after the Vibe lifecycle: its answer
-// has a VIBE_* code or the lifecycle DTO, which unlike the get answer carries no intranetCustomSectionId.
-function isPartialSave(response: any, context: SaveContext): boolean
+// A failed add has created the solution. An update may commit the address before a binding refusal, or fail
+// after the Vibe lifecycle, whose DTO carries no intranetCustomSectionId.
+function isPartialSave(response: any, context: SaveContext, answer: SolutionReadBack): boolean
 {
 	if (context.previousBaseline.id === null)
 	{
@@ -126,7 +129,9 @@ function isPartialSave(response: any, context: SaveContext): boolean
 		return true;
 	}
 
-	return !Object.hasOwn(response.data.automatedSolution, 'intranetCustomSectionId');
+	return (Object.hasOwn(answer, 'code') && answer.code !== context.previousBaseline.code)
+		|| !Object.hasOwn(response.data.automatedSolution, 'intranetCustomSectionId')
+	;
 }
 
 function readBack(store: RecoveryStore, context: SaveContext, deps: RecoverSolutionDeps): Promise<void>
@@ -198,7 +203,9 @@ function readDraft(state: StateShape): SolutionDraft
 		title: solution.title,
 		description: solution.description,
 		typeIds: [...solution.typeIds],
+		additionalTypeIds: [...(solution.additionalTypeIds ?? [])],
 		isVibeEnabled: solution.isVibeEnabled,
+		...(Type.isNil(solution.code) ? {} : { code: solution.code }),
 	};
 }
 

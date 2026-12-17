@@ -1,0 +1,20 @@
+<?php
+$MESS['CRM_REQUISITE_PRESET_LIST_ACTION_ERROR'] = 'Не удалось выполнить действие. Попробуйте ещё раз';
+$MESS['CRM_REQUISITE_PRESET_LIST_BATCH_ABORTED'] = 'Не удалось обработать. Уже выполненные изменения не отменены';
+$MESS['CRM_REQUISITE_PRESET_LIST_BATCH_CANCELED'] = 'Не удалось обработать. Уже выполненные изменения не отменены';
+$MESS['CRM_REQUISITE_PRESET_LIST_BATCH_CANCEL_UNCONFIRMED'] = 'Не удалось проверить, остановлена ли обработка. Проверьте результат в списке шаблонов';
+$MESS['CRM_REQUISITE_PRESET_LIST_BATCH_ERRORS_TRUNCATED'] = 'Показано ошибок: #VISIBLE# из #TOTAL#';
+$MESS['CRM_REQUISITE_PRESET_LIST_BATCH_FINALIZE_ERROR'] = 'Не удалось очистить временные данные обработки. Уже выполненные изменения сохранены';
+$MESS['CRM_REQUISITE_PRESET_LIST_BATCH_INVALID_ACTIVE'] = 'Строка #ID#, поле «Активность»: выберите значение';
+$MESS['CRM_REQUISITE_PRESET_LIST_BATCH_INVALID_NAME'] = 'Строка #ID#, поле «Название»: введите от 1 до 255 символов';
+$MESS['CRM_REQUISITE_PRESET_LIST_BATCH_INVALID_SORT'] = 'Строка #ID#, поле «Сортировка»: введите целое число от −2147483648 до 2147483647';
+$MESS['CRM_REQUISITE_PRESET_LIST_BATCH_READ_ERROR'] = 'Не удалось получить данные выбранных шаблонов. Попробуйте ещё раз';
+$MESS['CRM_REQUISITE_PRESET_LIST_BATCH_SUMMARY'] = '#STATE# Обработано шаблонов: #PROCESSED#, успешно: #SUCCEEDED#, с ошибками: #FAILED#';
+$MESS['CRM_REQUISITE_PRESET_LIST_BATCH_EDIT_TITLE'] = 'Изменение шаблонов реквизитов';
+$MESS['CRM_REQUISITE_PRESET_LIST_BATCH_DELETE_TITLE'] = 'Удаление шаблонов реквизитов';
+$MESS['CRM_REQUISITE_PRESET_LIST_BATCH_PROGRESS'] = 'Обработано';
+$MESS['CRM_REQUISITE_PRESET_LIST_DELETE_ALL_TEXT'] = 'Основные и используемые шаблоны сохранятся. Восстановить удалённые шаблоны не получится';
+$MESS['CRM_REQUISITE_PRESET_LIST_DELETE_ALL_TITLE'] = 'Удалить все шаблоны?';
+$MESS['CRM_REQUISITE_PRESET_LIST_DELETE_CONFIRM'] = 'Да, удалить';
+$MESS['CRM_REQUISITE_PRESET_LIST_DELETE_SELECTED_TEXT'] = 'Выбрано шаблонов: #COUNT#. Основные и используемые шаблоны сохранятся, а удалённые шаблоны восстановить не получится';
+$MESS['CRM_REQUISITE_PRESET_LIST_DELETE_SELECTED_TITLE'] = 'Удалить выбранные шаблоны?';

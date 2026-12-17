@@ -31,6 +31,23 @@ export const TextBlock = defineComponent({
 			type: Number,
 			required: true,
 		},
+		canPlayRecord: {
+			type: Boolean,
+			default: false,
+		},
+	},
+
+	emits: ['turnSelected'],
+
+	data(): {
+		searchArea: null | HTMLElement,
+		selectedReaction: ReactionType | null,
+		}
+	{
+		return {
+			searchArea: null,
+			selectedReaction: null,
+		};
 	},
 
 	computed: {
@@ -98,6 +115,36 @@ export const TextBlock = defineComponent({
 		},
 	},
 
+	mounted(): void
+	{
+		this.updateSearchArea();
+	},
+
+	beforeUpdate(): void
+	{
+		if (this.searchArea)
+		{
+			clearHighlightsForRoot(this.searchArea);
+		}
+	},
+
+	updated(): void
+	{
+		this.updateSearchArea();
+		if (this.searchArea)
+		{
+			refreshHighlightsForRoot(this.searchArea);
+		}
+	},
+
+	beforeUnmount(): void
+	{
+		if (this.searchArea)
+		{
+			clearHighlightsForRoot(this.searchArea);
+		}
+	},
+
 	methods: {
 		updateSearchArea(): void
 		{
@@ -138,47 +185,6 @@ export const TextBlock = defineComponent({
 		},
 	},
 
-	data(): {
-		searchArea: null | HTMLElement,
-		selectedReaction: ReactionType | null,
-	}
-	{
-		return {
-			searchArea: null,
-			selectedReaction: null,
-		};
-	},
-
-	mounted(): void
-	{
-		this.updateSearchArea();
-	},
-
-	beforeUpdate(): void
-	{
-		if (this.searchArea)
-		{
-			clearHighlightsForRoot(this.searchArea);
-		}
-	},
-
-	updated(): void
-	{
-		this.updateSearchArea();
-		if (this.searchArea)
-		{
-			refreshHighlightsForRoot(this.searchArea);
-		}
-	},
-
-	beforeUnmount(): void
-	{
-		if (this.searchArea)
-		{
-			clearHighlightsForRoot(this.searchArea);
-		}
-	},
-
 	template: `
 		<BlockShell
 			:title="blockData.title"
@@ -201,6 +207,8 @@ export const TextBlock = defineComponent({
 				v-if="blockData.blockType === 'transcription'"
 				:blockData="blockData"
 				:testIdPrefix="testIdPrefix"
+				:canPlayRecord="canPlayRecord"
+				@turnSelected="$emit('turnSelected', $event)"
 				ref="transcriptContent"
 			/>
 			<p

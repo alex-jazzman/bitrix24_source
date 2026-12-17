@@ -36,6 +36,13 @@ export type EditorOptions = {
 	// the short public address the opening stays on; absent for any other opening
 	shortLink?: ?{ url: string, code: string, editOperation?: 'modeTransition' | 'continue', sessid: string },
 	linkToView: string,
+	// the usual entry to the document, naming no session: a finished one is left through it
+	linkToReopen: string,
+	// a visitor of a public link reopens by the link, which the server found to let him edit
+	reopenByExternalLink?: boolean,
+	sessionEndLockEnabled: boolean,
+	// the status of the key as the page was drawn: a status known before the page is not news to it
+	contentStatusAtOpen: ?number,
 	linkToDownload: string,
 	object: BaseObject,
 	attachedObject: AttachedObject,

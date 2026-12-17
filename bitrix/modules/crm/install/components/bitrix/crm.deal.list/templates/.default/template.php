@@ -581,10 +581,10 @@ foreach ($arResult['DEAL'] as $sKey =>  $arDeal)
 			'PREVIOUS_STAGE_ID' => htmlspecialcharsbx($arDeal['DEAL_PREVIOUS_STAGE_NAME']),
 			'CATEGORY_ID' => $arDeal['DEAL_CATEGORY_NAME'],
 			'IS_RETURN_CUSTOMER' =>
-				$arDeal['IS_RETURN_CUSTOMER'] === 'Y' ? GetMessage('MAIN_YES') : GetMessage('MAIN_NO')
+				($arDeal['IS_RETURN_CUSTOMER'] ?? '') === 'Y' ? GetMessage('MAIN_YES') : GetMessage('MAIN_NO')
 			,
 			'IS_REPEATED_APPROACH' =>
-				$arDeal['IS_REPEATED_APPROACH'] === 'Y' ? GetMessage('MAIN_YES') : GetMessage('MAIN_NO')
+				($arDeal['IS_REPEATED_APPROACH'] ?? '') === 'Y' ? GetMessage('MAIN_YES') : GetMessage('MAIN_NO')
 			,
 			'ORIGINATOR_ID' => $arDeal['ORIGINATOR_NAME'] ?? '',
 			'CREATED_BY' =>
@@ -815,7 +815,7 @@ if ($isEmbeddedListLayout)
 		'FILTER_PRESETS' => $arResult['FILTER_PRESETS'],
 		'ENABLE_FIELDS_SEARCH' => 'Y',
 		'ENABLE_LABEL' => true,
-		'HEADERS_SECTIONS' => $arResult['HEADERS_SECTIONS'],
+		'HEADERS_SECTIONS' => $arResult['FILTER_HEADERS_SECTIONS'] ?? $arResult['HEADERS_SECTIONS'],
 		'HEADERS' => $arResult['HEADERS'],
 		'LAZY_LOAD' => [
 			'GET_LIST' => $uri->addParams(array_merge($filterLazyLoadParams, ['action' => 'list']))->getUri(),
@@ -903,6 +903,10 @@ if ($isInternal && $enableGroupActions)
 	$actionPanelItems = \Bitrix\Crm\Component\EntityList\Grid\Panel\ActionPanelItems::withoutForAllCheckbox($actionPanelItems);
 }
 
+\Bitrix\Crm\Component\EntityList\SystemFieldFilterHint::show(
+	(bool)($arResult['IS_ANY_SYSTEM_FIELD_CONDITION_DROPPED'] ?? false),
+);
+
 $APPLICATION->IncludeComponent(
 	'bitrix:crm.interface.grid',
 	'titleflex',
@@ -910,6 +914,7 @@ $APPLICATION->IncludeComponent(
 		'GRID_ID' => $arResult['GRID_ID'],
 		'HEADERS' => $arResult['HEADERS'],
 		'HEADERS_SECTIONS' => $arResult['HEADERS_SECTIONS'],
+		'HEADERS_CATEGORIES' => $arResult['HEADERS_CATEGORIES'] ?? [],
 		'ENABLE_FIELDS_SEARCH' => 'Y',
 		'SORT' => $arResult['SORT'],
 		'SORT_VARS' => $arResult['SORT_VARS'],
@@ -930,7 +935,7 @@ $APPLICATION->IncludeComponent(
 				'GET_FIELDS' => $uri->addParams(array_merge($filterLazyLoadParams, ['action' => 'fields']))->getUri(),
 			],
 			'ENABLE_FIELDS_SEARCH' => 'Y',
-			'HEADERS_SECTIONS' => $arResult['HEADERS_SECTIONS'],
+			'HEADERS_SECTIONS' => $arResult['FILTER_HEADERS_SECTIONS'] ?? $arResult['HEADERS_SECTIONS'],
 			'CONFIG' => [
 				'popupColumnsCount' => 4,
 				'popupWidth' => 800,
@@ -1015,6 +1020,17 @@ if ($isEmbeddedListLayout)
 }
 
 ?>
+<?php
+if (!$isRecurring)
+{
+	$duplicateSearchOnboardingParams =
+		\Bitrix\Crm\UI\SettingsButtonExtender\SettingsButtonExtenderParams::createDefaultForGrid(
+		\CCrmOwnerType::Deal,
+		$arResult['GRID_ID'],
+	);
+	$duplicateSearchOnboardingJs = $duplicateSearchOnboardingParams->buildOnboardingJsInitCode();
+}
+?>
 <script>
 	BX.ready(
 		function()
@@ -1049,8 +1065,12 @@ if ($isEmbeddedListLayout)
 				"<?='/bitrix/components/bitrix/crm.deal.details/ajax.php?'.bitrix_sessid_get()?>"
 			);
 
+			<?php if (!$isRecurring): ?>
+			<?= $duplicateSearchOnboardingJs ?>
+			<?php endif; ?>
 			BX.Crm.EntityList.Panel.init(<?= \CUtil::PhpToJSObject([
 				'gridId' => $arResult['GRID_ID'],
+				'entityTypeId' => \CCrmOwnerType::Deal,
 				'progressBarContainerId' => 'crm-deal-list-progress-bar-container',
 			]) ?>);
 
@@ -1090,7 +1110,7 @@ if (
 	echo <<<HTML
 <script>
 	BX.ready(() => {
-		{$settingsButtonExtenderParams->buildJsInitCode()}
+		{$settingsButtonExtenderParams->buildJsInitCode(false)}
 	});
 </script>
 HTML;

@@ -22,7 +22,7 @@
 .tasks-task-settings-hint-icon {
 	width: 78px;
 	height: 78px;
-	background: url('./task-settings-hint.png') no-repeat center center;
+	background: url('./task-settings-hint.webp?no-inline') no-repeat center center;
 	background-size: contain;
 	opacity: 0.9;
 }

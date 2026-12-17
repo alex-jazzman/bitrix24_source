@@ -1,3 +1,5 @@
 <?php
+$MESS["BP_CRM_ENTITY_EDIT_TRIGGER_DESCR"] = "Triggered after any field in a CRM item changes.";
+$MESS["BP_CRM_ENTITY_EDIT_TRIGGER_NAME"] = "CRM item changed";
 $MESS["BP_CRM_ENTITY_EDIT_TRIGGER_RETURN_EVENT_DATE_TIME"] = "Modified on";
 $MESS["BP_CRM_ENTITY_EDIT_TRIGGER_RETURN_INITIATOR"] = "Modified by";

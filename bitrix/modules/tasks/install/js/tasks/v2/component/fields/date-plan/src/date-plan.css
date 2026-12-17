@@ -38,7 +38,7 @@
 
 .tasks-field-date-plan-close {
 	display: flex;
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
 }
 
 .tasks-field-date-plan-close:focus-visible {
@@ -55,7 +55,7 @@
 
 .tasks-field-date-plan-description {
 	margin: var(--ui-space-stack-md2) 0;
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 }
 
 .tasks-field-date-plan-fields {
@@ -63,6 +63,16 @@
 	flex-direction: column;
 	gap: var(--ui-space-stack-md);
 	max-width: 350px;
+}
+
+.tasks-field-date-plan-duration-group {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+}
+
+.tasks-field-date-plan-duration-error {
+	color: var(--ui-color-base-2);
 }
 
 .tasks-field-date-plan-switchers {

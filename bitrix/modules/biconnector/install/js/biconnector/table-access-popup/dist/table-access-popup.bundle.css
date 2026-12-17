@@ -1,6 +1,10 @@
+/* The colours and the corners of the window of the rights of CRM: the cards stand on a grey ground. */
 .biconnector-table-access-popup {
+	--popup-window-background-color: var(--ui-color-bg-content-secondary, #f6fafb);
+	--popup-window-border-radius: 18px;
 	max-width: calc(100vw - 32px);
-	border-radius: var(--ui-border-radius-xl, 20px);
+	border-radius: 18px;
+	background: var(--ui-color-bg-content-secondary, #f6fafb);
 	overflow: hidden;
 }
 
@@ -8,11 +12,11 @@
 	display: flex;
 	flex-direction: column;
 	box-sizing: border-box;
-	padding: var(--ui-space-inset-xl, 24px) var(--ui-space-inset-2xl, 28px);
+	padding: var(--ui-space-inset-xl, 24px);
 	font-family: var(--ui-font-family-system);
 	color: var(--ui-color-text-primary);
-	/* The popup keeps one height whether the cell has rules or not; a short screen cuts it to its own height. */
-	min-height: min(640px, calc(100vh - 32px));
+	/* The popup grows with its rules up to the height of the screen, then its cards scroll under the title. */
+	max-height: calc(100vh - 16px);
 }
 
 .biconnector-table-access__header {
@@ -30,15 +34,27 @@
 }
 
 .biconnector-table-access__title {
+	min-width: 0;
 	margin: 0;
-	color: var(--ui-color-base-1);
-	font-size: var(--ui-font-size-3xl, 24px);
-	font-weight: var(--ui-font-weight-semi-bold, 600);
-	line-height: var(--ui-font-line-height-3xs, 1.2);
 	overflow-wrap: anywhere;
 }
 
-.biconnector-table-access__code,
+/* The words around the table come from the phrase with their spaces. */
+.biconnector-table-access__title > span:first-child,
+.biconnector-table-access__title > span:last-child {
+	white-space: pre-wrap;
+}
+
+.biconnector-table-access__title-table {
+	color: var(--ui-color-accent-main-primary);
+}
+
+/* One name in the title: the code of the table follows its name in brackets; a long name goes on a second line. */
+.biconnector-table-access__title-code {
+	color: var(--ui-color-base-3);
+	font-weight: var(--ui-font-weight-regular, 400);
+}
+
 .biconnector-table-access__hint,
 .biconnector-table-access__counter {
 	color: var(--ui-color-base-3);
@@ -68,11 +84,56 @@
 	--ui-icon-set__icon-color: var(--ui-color-base-2);
 }
 
-.biconnector-table-access__section {
+.biconnector-table-access__cards {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+	gap: var(--ui-space-stack-sm, 12px);
+	/* The scrollbar keeps to the right edge of the window, out of the way of the cards. */
+	margin: var(--ui-space-stack-md, 16px) calc(-1 * var(--ui-space-inset-xl, 24px)) 0 0;
+	padding-right: var(--ui-space-inset-xl, 24px);
+	overflow-y: auto;
+}
+
+.biconnector-table-access__card {
 	display: flex;
 	flex-direction: column;
-	gap: var(--ui-space-stack-sm, 12px);
-	margin-top: var(--ui-space-stack-lg, 20px);
+	gap: var(--ui-space-stack-xs2, 10px);
+	padding: 15px 16px 16px;
+	border-radius: 20px;
+	background: var(--ui-color-design-plain-na-focused-bg, var(--ui-color-bg-content-primary));
+}
+
+/* The rules take the rest of the height: the window keeps one height whether the cell has rules or not. */
+.biconnector-table-access__master {
+	border-bottom: 1px solid var(--ui-color-divider-default);
+}
+
+.biconnector-table-access__master-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-sm, 12px);
+	padding: 4px 0 10px;
+}
+
+.biconnector-table-access__master-text {
+	min-width: 0;
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-lg, 15px);
+	line-height: 20px;
+	overflow-wrap: anywhere;
+}
+
+/* Off, the table holds its own rights: the words of the group are muted. */
+.biconnector-table-access__master-text.--off {
+	color: var(--ui-color-base-3);
+}
+
+.biconnector-table-access__switcher {
+	display: flex;
+	flex-shrink: 0;
 }
 
 .biconnector-table-access__section-title {
@@ -81,43 +142,55 @@
 	font-weight: var(--ui-font-weight-semi-bold, 600);
 }
 
-.biconnector-table-access__modes {
+.biconnector-table-access__role-scope {
 	display: flex;
-	flex-wrap: wrap;
-	gap: var(--ui-space-inline-xs, 8px);
+	align-items: center;
+	gap: var(--ui-space-inline-2xs, 4px);
 }
 
-.biconnector-table-access__note {
-	color: var(--ui-color-base-2);
+.biconnector-table-access__role-scope-icon {
+	flex-shrink: 0;
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+}
+
+.biconnector-table-access__role,
+.biconnector-table-access__role-scope {
+	color: var(--ui-color-base-3);
 	font-size: var(--ui-font-size-md, 14px);
 	line-height: var(--ui-font-line-height-md);
+	overflow-wrap: anywhere;
+}
+
+.biconnector-table-access__role-name {
+	color: var(--ui-color-base-1);
 }
 
 .biconnector-table-access__rights {
-	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: var(--ui-space-inline-xs, 8px);
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
 }
 
 .biconnector-table-access__tile {
 	display: flex;
 	align-items: center;
 	box-sizing: border-box;
-	min-height: 44px;
-	padding: 0 var(--ui-space-inset-md, 14px);
-	border-radius: var(--ui-border-radius-md, 10px);
-	background: var(--ui-color-bg-content-secondary);
+	min-height: 42px;
+	padding: 0 10px;
+	border-radius: var(--ui-border-radius-sm, 8px);
 	color: var(--ui-color-base-1);
-	font-size: var(--ui-font-size-md, 14px);
+	font-size: var(--ui-font-size-lg, 15px);
+	line-height: 20px;
+	transition: background-color 180ms, color 180ms;
 }
 
 .biconnector-table-access__tile.--checked {
-	background: var(--ui-color-design-selection-bg);
-	color: var(--ui-color-design-selection-content);
+	background: var(--ui-color-design-tinted-bg, #e6f4ff);
+	color: var(--ui-color-accent-main-primary, #0075ff);
 }
 
 .biconnector-table-access__tile.--disabled {
-	background: var(--ui-color-bg-content-secondary);
+	background: var(--ui-color-divider-less);
 	color: var(--ui-color-base-2);
 }
 
@@ -140,6 +213,16 @@
 	pointer-events: none;
 }
 
+/* the alert of the platform sets a smaller text and a larger padding than the rest of the popup */
+.biconnector-table-access__notice .ui-text.--2xs {
+	--ui-text-2xs-font-size: var(--ui-text-xs-font-size);
+	--ui-text-2xs-line-height: var(--ui-text-xs-line-height);
+}
+
+.biconnector-table-access__notice .ui-system-alert-inner {
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-lg2);
+}
+
 .biconnector-table-access__alert {
 	display: flex;
 	align-items: flex-start;
@@ -152,31 +235,73 @@
 	--ui-icon-set__icon-color: currentColor;
 }
 
-.biconnector-table-access__divider {
-	margin-top: var(--ui-space-stack-lg, 22px);
-	border-top: 1px solid var(--ui-color-divider-default);
-}
-
-.biconnector-table-access__divider + .biconnector-table-access__section {
-	margin-top: var(--ui-space-stack-md, 18px);
-}
-
 .biconnector-table-access__rules-header {
 	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs2, 6px);
+}
+
+/* A label that the roles differ stands right after the title of its card. */
+.biconnector-table-access__title-row {
+	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
+	gap: var(--ui-space-inline-xs, 8px);
+}
+
+/*
+ * The choice to keep what the roles hold stands at the right of the heading, its text before the box; the box is
+ * inset as the boxes of the rights tiles are, so all of them stand in one column.
+ */
+.biconnector-table-access__keep {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs, 8px);
+	margin-left: auto;
+	margin-right: 10px;
+	color: var(--ui-color-base-2);
+	font-size: var(--ui-font-size-sm, 13px);
+}
+
+.biconnector-table-access__keep > label {
+	cursor: pointer;
+}
+
+.biconnector-table-access__hint-row {
+	display: flex;
+	align-items: baseline;
 	justify-content: space-between;
 	gap: var(--ui-space-inline-md, 16px);
 }
 
-.biconnector-table-access__rules-heading {
+/* Applying the rules of the window replaces the rules each role had: told under the hint, as a warning. */
+.biconnector-table-access__replaced {
+	color: var(--ui-color-design-tinted-warning-content);
+	font-size: var(--ui-font-size-sm, 13px);
+	line-height: var(--ui-font-line-height-sm, 18px);
+}
+
+.biconnector-table-access__differ {
+	display: inline-flex;
+	border-radius: var(--ui-border-radius-xs, 4px);
+	cursor: default;
+}
+
+.biconnector-table-access__differ:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
+}
+
+.biconnector-table-access__card-heading {
 	display: flex;
 	flex-direction: column;
-	gap: var(--ui-space-stack-3xs, 2px);
+	gap: var(--ui-space-stack-2xs2, 6px);
 	min-width: 0;
 }
 
 .biconnector-table-access__counter {
 	flex-shrink: 0;
+	font-size: var(--ui-font-size-xs, 12px);
 	white-space: nowrap;
 }
 
@@ -186,36 +311,105 @@
 	gap: var(--ui-space-stack-xs, 8px);
 }
 
+/* The room of three rules is kept with fewer of them: the window and the button do not jump. */
+.biconnector-table-access__rules-area {
+	display: flex;
+	flex-direction: column;
+	flex-shrink: 0;
+	box-sizing: border-box;
+	min-height: calc(3 * 56px);
+}
+
+/* Only the empty room is framed: the rules themselves are parted by lines. */
+.biconnector-table-access__rules-area.--empty {
+	border: 1px dashed var(--ui-color-design-outline-stroke-alt1, #dfe0e3);
+	border-radius: var(--ui-border-radius-md, 12px);
+}
+
+.biconnector-table-access__rules-area .biconnector-table-access-rule:last-child {
+	border-bottom: 0;
+}
+
 .biconnector-table-access__empty {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm, 12px);
+	align-items: center;
+	justify-content: center;
 	color: var(--ui-color-base-3);
 	font-size: var(--ui-font-size-md, 14px);
+	line-height: var(--ui-font-line-height-md);
+	text-align: center;
+}
+
+/* The warning that the rules of the roles are deleted breaks after its dash: two lines of the same length. */
+.biconnector-table-access__empty-text.--dropped {
+	max-width: 240px;
+}
+
+/* The sign of a rule of the rows, as at each rule of the list: larger and without its tile. */
+.biconnector-table-access__empty-icon {
+	display: flex;
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-success);
 }
 
 .biconnector-table-access__add-rule {
 	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--ui-space-inline-xs, 8px);
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs, 8px);
 }
 
 .biconnector-table-access__rules {
 	display: flex;
 	flex-direction: column;
-	max-height: 280px;
-	margin: 0;
-	padding: 0;
+	/* Three rules and a half of the fourth are seen at once: the cut row tells the list goes on. */
+	max-height: calc(3.5 * 56px);
+	flex-shrink: 0;
+	/* The scrollbar keeps to the right edge of the card, out of the way of the crosses. */
+	margin: 0 -12px 0 0;
+	padding: 0 12px 0 0;
 	overflow-y: auto;
 	list-style: none;
 	/* A row that Tab scrolls in keeps room for the focus ring at the edge of the list. */
 	scroll-padding-block: 8px;
 }
 
+/* Thin scrollbars of the cards and of the list of rules. */
+.biconnector-table-access__cards::-webkit-scrollbar,
+.biconnector-table-access__rules::-webkit-scrollbar {
+	width: 4px;
+}
+
+.biconnector-table-access__cards::-webkit-scrollbar-track,
+.biconnector-table-access__rules::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+.biconnector-table-access__cards::-webkit-scrollbar-thumb,
+.biconnector-table-access__rules::-webkit-scrollbar-thumb {
+	border-radius: 2px;
+	background: var(--ui-color-base-6, #dfe0e3);
+}
+
+.biconnector-table-access__cards::-webkit-scrollbar-thumb:hover,
+.biconnector-table-access__rules::-webkit-scrollbar-thumb:hover {
+	background: var(--ui-color-base-5, #c9ccd0);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+	.biconnector-table-access__cards,
+	.biconnector-table-access__rules {
+		scrollbar-color: var(--ui-color-base-6, #dfe0e3) transparent;
+		scrollbar-width: thin;
+	}
+}
+
 .biconnector-table-access__footer {
 	display: flex;
 	justify-content: center;
 	gap: var(--ui-space-inline-sm, 12px);
-	margin-top: auto;
-	padding-top: var(--ui-space-stack-xl, 28px);
+	padding-top: var(--ui-space-stack-lg, 20px);
 }
 
 .biconnector-table-access-rule {
@@ -253,11 +447,43 @@
 	min-width: 0;
 }
 
+/* The code of the field keeps to the right edge of the line of the text, before the cross. */
+.biconnector-table-access-rule__title {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs, 8px);
+}
+
 .biconnector-table-access-rule__text {
+	flex: 1 1 auto;
+	min-width: 0;
 	color: var(--ui-color-base-1);
 	font-size: var(--ui-font-size-md);
 	line-height: var(--ui-font-line-height-md);
-	overflow-wrap: anywhere;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The text of a rule that may be changed opens its window: a button that reads as the text. */
+.biconnector-table-access-rule__text.--editable {
+	padding: 0;
+	border: 0;
+	background: none;
+	font-family: inherit;
+	text-align: left;
+	cursor: pointer;
+	transition: color 160ms;
+}
+
+.biconnector-table-access-rule__text.--editable:hover {
+	color: var(--ui-color-accent-main-primary);
+}
+
+.biconnector-table-access-rule__text.--editable:focus-visible {
+	border-radius: var(--ui-border-radius-3xs, 2px);
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
 }
 
 .biconnector-table-access-rule.--missing .biconnector-table-access-rule__text {
@@ -265,12 +491,39 @@
 }
 
 .biconnector-table-access-rule__field {
+	flex-shrink: 0;
+	max-width: 50%;
+	margin-left: auto;
 	overflow: hidden;
 	color: var(--ui-color-base-3);
 	font-size: var(--ui-font-size-xs, 12px);
 	line-height: var(--ui-font-line-height-sm);
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+/* What the rule is for is a sign at the end of the line, the whole of it is in the tooltip. */
+.biconnector-table-access-rule__description-slot {
+	display: flex;
+	flex-shrink: 0;
+	width: 18px;
+}
+
+.biconnector-table-access-rule__description {
+	display: flex;
+	align-items: center;
+	border-radius: var(--ui-border-radius-3xs, 2px);
+	cursor: default;
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
+}
+
+.biconnector-table-access-rule__description:hover {
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+}
+
+.biconnector-table-access-rule__description:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: 2px;
 }
 
 .biconnector-table-access-rule__remove {
@@ -294,13 +547,31 @@
 	outline-offset: 2px;
 }
 
-@media (max-width: 560px) {
-	.biconnector-table-access__rights {
-		grid-template-columns: minmax(0, 1fr);
-	}
-}
-
 /* The rules are of one kind: the dialog shows no tabs, as the other selectors of the module. */
 .biconnector-table-access-rule-selector .ui-selector-tab-labels {
 	display: none;
+}
+
+/* The code of the field and the sign of the description stand in the middle of the line, not at its foot. */
+.biconnector-table-access-rule-selector .ui-selector-item-caption {
+	align-self: center;
+}
+
+.biconnector-table-access-rule-selector__description-slot {
+	display: flex;
+	flex-shrink: 0;
+	align-self: center;
+	width: 18px;
+	margin-left: var(--ui-space-inline-2xs, 4px);
+}
+
+.biconnector-table-access-rule-selector__description {
+	display: flex;
+	align-items: center;
+	cursor: default;
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
+}
+
+.biconnector-table-access-rule-selector__description:hover {
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
 }

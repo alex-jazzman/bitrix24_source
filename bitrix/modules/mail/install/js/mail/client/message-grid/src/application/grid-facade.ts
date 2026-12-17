@@ -92,6 +92,7 @@ export class GridFacade
 	#actionPanel: GridActionPanel | null = null;
 	#checkAllCheckbox: HTMLInputElement | null = null;
 	#baseUrl: string = '';
+	#reloadCallbacks: (() => void)[] = [];
 
 	constructor(options: GridFacadeOptions)
 	{
@@ -204,7 +205,11 @@ export class GridFacade
 		});
 
 		// a reload asked for while this page was on its way was kept rather than dropped
-		await drainPendingReload(this.#registry, (): void => this.#announceListReloaded());
+		await drainPendingReload(
+			this.#registry,
+			(): void => this.#announceListReloaded(),
+			(): void => this.#completeReload(),
+		);
 	}
 
 	/**
@@ -244,10 +249,23 @@ export class GridFacade
 
 		rememberSelection(this.#registry);
 
-		void reloadList(this.#registry, (): void => {
-			this.#announceListReloaded();
-			callback?.();
-		});
+		if (Type.isFunction(callback))
+		{
+			this.#reloadCallbacks.push(callback);
+		}
+
+		void reloadList(
+			this.#registry,
+			(): void => this.#announceListReloaded(),
+			(): void => this.#completeReload(),
+		);
+	}
+
+	#completeReload(): void
+	{
+		const callbacks = this.#reloadCallbacks;
+		this.#reloadCallbacks = [];
+		callbacks.forEach((callback): void => callback());
 	}
 
 	/** The same reload, in the shape the message of a slider asks for it (`template.php:1678`). */

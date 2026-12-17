@@ -190,6 +190,7 @@ export const CallLobby = {
 		},
 		onMicSelected(deviceId)
 		{
+			BX.Call.Hardware.defaultMicrophone = deviceId;
 			this.$refs.deviceCheck?.selectMic(deviceId);
 		},
 		onCameraSelected(deviceId)

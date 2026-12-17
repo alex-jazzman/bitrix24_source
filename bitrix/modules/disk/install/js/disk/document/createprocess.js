@@ -141,18 +141,18 @@
 
 		save: function ()
 		{
-			return this.commit().then(function(response){
-				if (!response || response.status !== 'success')
-				{
-					BX.Disk.showModalWithStatusAction(response || {status: 'error'});
+			// The name is asked before the draft is saved: a document saved under the name of the editor
+			// and renamed afterwards needs a right to change it, which a user who may only add lacks.
+			var data = this.getDataForCommit() || {};
+			var promise = new BX.Promise();
 
-					return response;
-				}
+			this.showSaveFileDialog({
+				nameWithoutExtension: data.nameWithoutExtension || '',
+				extension: String(this.typeFile || '').replace(/^\./, '').toLowerCase()
+			});
+			promise.fulfill();
 
-				this.objectId = response.objectId;
-				this.objectUls = response.uls || null;
-				this.showSaveFileDialog(response);
-			}.bind(this));
+			return promise;
 		},
 
 		showSaveFileDialog: function (params)
@@ -189,52 +189,110 @@
 
 			var self = this;
 			var nameFieldId = markup().SAVE_AS_FIELD_ID;
-			// Closing the window cancels the draft on the server, and a document already saved must
-			// not be cancelled after it: this tells the two closings apart.
+			// The state belongs to one showing of the window: the document is saved once, either by the
+			// button or, if the window is closed before that, under the name of the editor.
 			var isSaved = false;
+			var isSaving = false;
+			var isClosed = false;
+			var saveButton = null;
+
+			var showRefusal = function (response) {
+				BX.Disk.showModalWithStatusAction(response && response.status ? response : {status: 'error'});
+			};
+
+			var saveUnder = function (options) {
+				isSaving = true;
+
+				var onRefusal = function (response) {
+					isSaving = false;
+					if (isClosed)
+					{
+						showRefusal(response);
+						self.closeModal();
+
+						return;
+					}
+
+					saveButton.removeClassName('ui-btn-clock');
+					showRefusal(response);
+				};
+
+				self.commit(options).then(
+					function (response) {
+						if (!response || response.status !== 'success')
+						{
+							onRefusal(response);
+
+							return;
+						}
+
+						isSaving = false;
+						isSaved = true;
+						self.objectId = response.objectId;
+						self.objectUls = response.uls || null;
+
+						if (BX.type.isFunction(self.onAfterSave))
+						{
+							// Shaped as the answer of the rename the window made before, which is
+							// what the callers have always read.
+							self.onAfterSave.call(self, {
+								status: 'success',
+								objectId: response.objectId,
+								newName: response.name,
+								uls: self.objectUls,
+								object: {
+									id: response.objectId,
+									name: response.name,
+									size: response.sizeInt,
+									uls: self.objectUls
+								}
+							}, {
+								object: {
+									id: response.objectId,
+									name: response.name,
+									size: response.size,
+									sizeInt: response.sizeInt,
+									extension: response.extension
+								},
+								folderName: response.folderName
+							});
+						}
+
+						if (isClosed)
+						{
+							self.closeModal();
+						}
+						else
+						{
+							saveFileDialog.close();
+						}
+					},
+					onRefusal
+				);
+			};
 
 			// The buttons of the window are native ones so that the keyboard reaches them; the class
 			// the popup puts on them carries a look of its own, so it is taken back off.
-			var saveButton = new BX.PopupWindowButton({
+			saveButton = new BX.PopupWindowButton({
 				text: BX.message('DISK_JS_BTN_SAVE'),
 				className: 'ui-btn ui-btn-success',
 				events: {
 					click: function () {
-						var newName = BX(nameFieldId).value;
+						if (isSaving)
+						{
+							return;
+						}
+
+						var newName = BX(nameFieldId).value.trim();
 						if (!newName) {
 							BX.focus(BX(nameFieldId));
 							return;
 						}
 
 						this.addClassName('ui-btn-clock');
-						self.rename({
-							newName: newName,
-							oldName: nameWithoutExtension,
-							extension: extension,
-							currentName: params.name,
-							currentSize: params.sizeInt
-						}).then(function(response){
-							response.uls = this.objectUls;
-
-							if (BX.type.isPlainObject(response.object))
-							{
-								response.object.uls = this.objectUls;
-							}
-
-							isSaved = true;
-
-							this.onAfterSave.call(this, response, {
-								object: {
-									id: params.objectId,
-									name: params.name,
-									size: params.size,
-									sizeInt: params.sizeInt,
-									extension: params.extension
-								},
-								folderName: params.folderName
-							});
-							saveFileDialog.close();
-						}.bind(self));
+						// The name goes with the saving only when the user changed it: otherwise the server
+						// keeps the name the document got in the editor.
+						saveUnder(newName !== nameWithoutExtension ? {newName: newName} : {});
 					}
 				}
 			});
@@ -270,14 +328,16 @@
 					},
 					onPopupClose: function () {
 						this.destroy();
+						isClosed = true;
 
-						if (isSaved)
+						// The editor is closed by now, so closing the window keeps the document under the
+						// name of the editor; a saving under way finishes as such a closing.
+						if (isSaved || isSaving)
 						{
 							return;
 						}
 
-						self.discard();
-						self.closeModal();
+						saveUnder({});
 					}
 				}
 			});
@@ -285,56 +345,36 @@
 			saveFileDialog.show();
 		},
 
-		rename: function (params)
+		commit: function (options)
 		{
-			var promise = new BX.Promise();
-
-			var newName = params.newName;
-			var oldName = params.oldName;
-			var extension = params.extension;
-
-			if (newName === oldName || (newName + '.' + extension) === oldName)
+			var fakePromise = new BX.Promise();
+			var parameters = this.getDataForCommit() || {};
+			var idDoc = parameters.idDoc || parameters.id;
+			if (!idDoc)
 			{
-				// No request leaves here, so the answer is shaped the way the endpoint of the rename
-				// shapes it: what reads the answer never has to tell the two paths apart.
-				promise.fulfill({
-					status: 'success',
-					object: {
-						id: this.objectId,
-						name: params.currentName,
-						size: params.currentSize
-					},
-					objectId: this.objectId,
-					newName: params.currentName
-				});
+				fakePromise.fulfill({status: 'error'});
 
-				return promise;
+				return fakePromise;
 			}
 
-			let renameUrl = this.urlHelper().getUrlRenameFile(
-				BX.Disk.Document.EditProcess.prototype.buildLinkToCommit.apply(this)
-			);
+			var data = {
+				commit: 1,
+				editSessionId: parameters.editSessionId,
+				id: idDoc,
+				sessid: BX.bitrix_sessid()
+			};
 
-			renameUrl = BX.Uri.addParam(renameUrl, {
-				_uls: this.objectUls ?? '',
-			});
+			var newName = options && options.newName;
+			if (BX.type.isNotEmptyString(newName))
+			{
+				data.newName = newName;
+			}
 
 			return BX.ajax.promise({
 				method: 'POST',
 				dataType: 'json',
-				url: renameUrl,
-				data:  {
-					objectId: this.objectId,
-					newName: newName + '.' + extension,
-					sessid: BX.bitrix_sessid()
-				}
-			});
-		},
-
-		commit: function ()
-		{
-			return BX.Disk.Document.EditProcess.prototype.commit.apply(this, arguments).then(function (response) {
-				return response;
+				url: this.buildLinkToCommit(),
+				data: data
 			});
 		},
 

@@ -21,7 +21,11 @@ export type ApplicationData = {
 	copilot: {
 		availableEngines: ImModelCopilotAIModel[],
 		botName: string,
+		// Kept for compatibility with clients that still expect the full legacy name.
 		agentName: string,
+		displayAgentName?: string,
+		// The server key stays stable while the store calls this agentModelName.
+		modelName?: string,
 	},
 	counters: ImModelCounter[],
 	notificationCounter: number,

@@ -1,0 +1,8 @@
+{
+    "defaultTableName": "b_list_rubric",
+    "installDirectoriesMapping": {
+        "install/admin": "admin",
+        "install/components": "components",
+        "install/themes": "themes"
+    }
+}

@@ -13,6 +13,20 @@
 .disk-document-header-save-status__text {
 	color: inherit;
 	white-space: nowrap;
+	line-height: 18px;
+}
+
+/* the icon, the text and the retry stand on one line, centred on the height of the button */
+.disk-document-header-save-status__icon {
+	display: flex;
+	flex: 0 0 auto;
+	align-self: center;
+}
+
+.disk-document-header-save-status__retry {
+	flex: 0 0 auto;
+	align-self: center;
+	margin: 0;
 }
 
 /* the spinner of the loader is drawn into this box and takes it whole */

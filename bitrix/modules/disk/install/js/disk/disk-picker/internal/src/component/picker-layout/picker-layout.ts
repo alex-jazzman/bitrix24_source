@@ -1,9 +1,12 @@
 import { defineComponent } from 'ui.vue3';
 
-import { ViewMode } from '../../const/picker';
+import { CLOUD_STAGE, ViewMode } from '../../const/picker';
+import { type CloudStatus, useCloudStore } from '../../model/cloud/cloud';
 import { useSessionStore } from '../../model/session/session';
 
 import './picker-layout.css';
+
+const CLOUD_STATUSES_WITHOUT_FILES: Set<CloudStatus> = new Set(['auth_required', 'not_configured']);
 
 // The window frame: sidebar plus a work area of header, body and footer. In table
 // mode the body drops the preview column and the list spans the full width; the
@@ -12,7 +15,8 @@ import './picker-layout.css';
 // A list with nothing in it drops the column too. An empty folder, a search that found
 // nothing and a failed load have no file to describe, so the panel stood there repeating
 // its own "pick a file" next to a picture saying the same thing — two placeholders for one
-// absence. The message of the list then has the whole plate to itself.
+// absence. The message of the list then has the whole plate to itself. The sign-in screen of
+// an external drive and its "not set up" screen are the same case: there are no files yet.
 //
 // The header is a row of the frame rather than the top of the plate: the path and the controls
 // stand on the dialog's glass, in the same token context as the disks beside them. The
@@ -29,6 +33,10 @@ export const PickerLayout = defineComponent({
 		hasContent(): boolean
 		{
 			const session = useSessionStore();
+			if (session.stageType === CLOUD_STAGE && CLOUD_STATUSES_WITHOUT_FILES.has(useCloudStore().status))
+			{
+				return false;
+			}
 
 			return session.contentLoading || (session.contentError === null && session.emptyReason === null);
 		},

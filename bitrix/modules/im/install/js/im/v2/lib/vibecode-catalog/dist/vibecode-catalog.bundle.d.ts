@@ -19,9 +19,9 @@ type VibecodeCatalogWindowOptions = {
 
 declare namespace BX.Messenger.v2.Lib {
 	const AppCreationAbsenceReason: {
-		readonly extensionMissing: "extensionMissing";
-		readonly loadFailed: "loadFailed";
-		readonly invalidFunctionName: "invalidFunctionName";
+		readonly extensionMissing: 'extensionMissing';
+		readonly loadFailed: 'loadFailed';
+		readonly invalidFunctionName: 'invalidFunctionName';
 	};
 
 	/**
@@ -43,13 +43,13 @@ declare namespace BX.Messenger.v2.Lib {
 	 * @see vibecodeconnector/install/js/vibecodeconnector/im-button-binder/src/binder.js
 	 */
 	const CatalogEvent: {
-		readonly request: "im:vibe-code-catalog:request";
-		readonly stateChanged: "im:vibe-code-catalog:state-changed";
+		readonly request: 'im:vibe-code-catalog:request';
+		readonly stateChanged: 'im:vibe-code-catalog:state-changed';
 	};
 
 	const CatalogIconMarker: {
-		readonly className: "bx-im-list-container-vibe-code-catalog-button__container";
-		readonly eventsAttribute: "data-bx-vibe-code-catalog-events";
+		readonly className: 'bx-im-list-container-vibe-code-catalog-button__container';
+		readonly eventsAttribute: 'data-bx-vibe-code-catalog-events';
 	};
 
 	class VibecodeCatalogWindow {

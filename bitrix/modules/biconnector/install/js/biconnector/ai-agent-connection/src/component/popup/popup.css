@@ -219,3 +219,53 @@
 		outline-color: Highlight;
 	}
 }
+
+/* A popup with no anchor next to it carries its close button in the corner, over the promo header. */
+.biconnector-agent-connection.--with-close {
+	position: relative;
+}
+
+.biconnector-agent-connection.--with-close .biconnector-agent-connection__promo {
+	padding-right: calc(var(--ui-space-inset-lg2) + 32px);
+}
+
+.biconnector-agent-connection__close {
+	position: absolute;
+	top: var(--ui-space-inset-sm);
+	right: var(--ui-space-inset-sm);
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	padding: 0;
+	border: none;
+	border-radius: var(--ui-border-radius-sm);
+	background: transparent;
+	cursor: pointer;
+}
+
+.biconnector-agent-connection__close[hidden] {
+	display: none;
+}
+
+.biconnector-agent-connection__close:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.biconnector-agent-connection__close:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-accent-main-link);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+/*
+ * The page under the centred popup is dimmed in the colour of the overlay of the design-system dialogs;
+ * the popover itself stands above it.
+ */
+.biconnector-agent-connection-overlay {
+	position: fixed;
+	inset: 0;
+	z-index: 999;
+	background: rgb(0 32 78 / 46%);
+}

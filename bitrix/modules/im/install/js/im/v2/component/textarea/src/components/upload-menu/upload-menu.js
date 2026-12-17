@@ -42,23 +42,6 @@ const DOCUMENT_SIGN_SLIDER_URL = '/sign/doc/0/?chat_id=';
 const CHECK_IN_EXTENSION = 'stafftrack.user-statistics-link';
 const CHECK_IN_PROMO_EXTENSION = 'im.v2.component.elements.check-in-promo';
 
-// Chats a check-in may be sent from: private conversations, group chats - the ones visible in search
-// among them - and channels (BRIEF, P-4). Collabs, open lines and copilot chats are absent from the
-// list, and that absence keeps the item out of them (BRIEF, P-5); so are both places of the portal that
-// hold the whole company - the general chat and the general channel - where an attendance mark of one
-// person would reach everyone. The general channel is named next to the general chat on purpose: an
-// ordinary channel lets only its managers write and so shows no paperclip to a subscriber, while the
-// general one is open to every member by default (GeneralChannel::getDefaultManageMessages()).
-// A chat with a bot is not kept out this way either - it shares the type of a private conversation -
-// so it is refused by a verdict of its own.
-const CHECK_IN_CHAT_TYPES = new Set([
-	ChatType.user,
-	ChatType.chat,
-	ChatType.open,
-	ChatType.channel,
-	ChatType.openChannel,
-]);
-
 // @vue/component
 export const UploadMenu = {
 	components: { IconButton, MessengerMenu, MenuItem, DiskPopup, Text2Xs },
@@ -68,6 +51,12 @@ export const UploadMenu = {
 			required: true,
 		},
 		disabled: {
+			type: Boolean,
+			default: false,
+		},
+		// the bar of the quick actions stands above the field: it carries every action but the file ones,
+		// and the paperclip is left with the files alone
+		withQuickActions: {
 			type: Boolean,
 			default: false,
 		},
@@ -107,21 +96,25 @@ export const UploadMenu = {
 					title: this.loc('IM_TEXTAREA_SELECT_TASK'),
 					testId: 'im-upload-menu-task-item',
 					clickHandler: this.onCreateTaskClick,
-					showCondition: () => !this.isCopilotChat && this.isTaskCreationAvailable,
+					showCondition: () => !this.withQuickActions
+						&& !this.isCopilotChat
+						&& this.isTaskCreationAvailable,
 				},
 				{
 					icon: MenuItemIcon.meeting,
 					title: this.loc('IM_TEXTAREA_SELECT_MEETING'),
 					testId: 'im-upload-menu-meeting-item',
 					clickHandler: this.onCreateMeetingClick,
-					showCondition: () => !this.isCopilotChat && this.isMeetingCreationAvailable,
+					showCondition: () => !this.withQuickActions
+						&& !this.isCopilotChat
+						&& this.isMeetingCreationAvailable,
 				},
 				{
 					icon: MenuItemIcon.calendarSlot,
 					title: this.loc('IM_TEXTAREA_SELECT_CALENDAR_SLOT'),
 					testId: 'im-upload-menu-calendar-slot-item',
 					clickHandler: this.onCreateCalendarSlotClick,
-					showCondition: () => this.isCalendarSlotAvailable && !this.isGuest,
+					showCondition: () => !this.withQuickActions && this.isCalendarSlotAvailable && !this.isGuest,
 				},
 				{
 					icon: MenuItemIcon.checkIn,
@@ -130,21 +123,21 @@ export const UploadMenu = {
 					// the choice opens the dialog with the code, and the item says so beforehand
 					ariaHasPopup: 'dialog',
 					clickHandler: this.onCheckInClick,
-					showCondition: () => this.isCheckInAvailable,
+					showCondition: () => !this.withQuickActions && this.isCheckInAvailable,
 				},
 				{
 					icon: MenuItemIcon.documentSign,
 					title: this.loc('IM_TEXTAREA_SELECT_DOCUMENT_SIGN'),
 					testId: 'im-upload-menu-document-sign-item',
 					clickHandler: this.onCreateDocumentSignClick,
-					showCondition: () => this.isDocumentSignAvailable && !this.isGuest,
+					showCondition: () => !this.withQuickActions && this.isDocumentSignAvailable && !this.isGuest,
 				},
 				{
 					icon: MenuItemIcon.vote,
 					title: this.loc('IM_TEXTAREA_SELECT_VOTE'),
 					testId: 'im-upload-menu-vote-item',
 					clickHandler: this.onCreateVoteClick,
-					showCondition: () => this.isVoteCreationAvailable && !this.isGuest,
+					showCondition: () => !this.withQuickActions && this.isVoteCreationAvailable && !this.isGuest,
 				},
 			];
 		},
@@ -228,12 +221,22 @@ export const UploadMenu = {
 				return false;
 			}
 
-			// External users are not told apart here: the web has no such flag, and the server drops
-			// isCheckInAvailable for them and for guests alike (BRIEF, ERR-10).
-			return CHECK_IN_CHAT_TYPES.has(this.chatType) && !this.isGuest && !this.isChatWithBot;
+			// The chats a check-in may be sent from are listed in the table of chat types of the server
+			// (Permission::getDefaultByChatTypes()), together with the reasons a type is left out of it.
+			// External users are left to the server: it drops isCheckInAvailable for them, and for guests
+			// as well.
+			return PermissionManager.getInstance().canPerformActionByRole(ActionByRole.createCheckIn, this.dialogId)
+				&& !this.isGuest
+				&& !this.isChatWithBot;
 		},
 		needToShowCheckInPromo(): boolean
 		{
+			// the hint points at the paperclip, and where the bar stands the item it speaks for is not behind it
+			if (this.withQuickActions)
+			{
+				return false;
+			}
+
 			if (!this.isCheckInAvailable)
 			{
 				return false;
@@ -251,11 +254,10 @@ export const UploadMenu = {
 			// comments of a channel post share that type and are no thread - they keep the answer they
 			// had before threads existed. Until the parent is loaded the chat answers for itself, and
 			// the whitelist refuses it, so the item waits.
-			const hostChat: ?ImModelChat = ThreadManager.isThread(this.dialogId)
-				? this.$store.getters['chats/getByChatId'](this.dialog.parentChatId)
-				: this.dialog;
+			const parentChat: ?ImModelChat = this.$store.getters['chats/getParent'](this.dialogId);
+			const chat: ImModelChat = ThreadManager.isThread(this.dialogId) && parentChat ? parentChat : this.dialog;
 
-			if (!hostChat || !VoteApplication?.canCreateVoteInChat(hostChat.type))
+			if (!VoteApplication?.canCreateVoteInChat(chat.type))
 			{
 				return false;
 			}

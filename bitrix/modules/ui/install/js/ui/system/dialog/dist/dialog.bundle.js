@@ -131,8 +131,11 @@ this.BX.UI = this.BX.UI || {};
 				this.#bindCloseConfirmationEvents();
 			}
 		}
+		requestClose() {
+			this.#requestClose();
+		}
 		#requestClose() {
-			if (this.#closeConfirmation === null) {
+			if (this.#closeConfirmation === null || this.#closeConfirmation.shouldConfirm?.() === false) {
 				this.hide();
 				return;
 			}

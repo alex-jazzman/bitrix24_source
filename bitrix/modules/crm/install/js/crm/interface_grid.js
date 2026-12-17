@@ -757,6 +757,7 @@ if(typeof(BX.CrmUIGridExtension) === "undefined")
 		this._loaderData = null;
 		this._moveToCaregoryPopup = null;
 		this._reloadHandle = 0;
+		this._sliderCloseHandlers = new Map();
 		/** @var BX.CrmLongRunningProcessDialog */
 		this._processDialog = null;
 		this.typeListFields = [];
@@ -795,6 +796,11 @@ if(typeof(BX.CrmUIGridExtension) === "undefined")
 			BX.removeCustomEvent(window, "Crm.EntityConverter.Converted", this._entityConvertHandler);
 			BX.removeCustomEvent(window, "Crm.EntityConverter.SingleConverted", this._singleEntityConvertHandler);
 			BX.removeCustomEvent(window, "onLocalStorageSet", this._externalEventHandler);
+			for (const [slider, handler] of this._sliderCloseHandlers)
+			{
+				BX.removeCustomEvent(slider, 'SidePanel.Slider:onCloseComplete', handler);
+			}
+			this._sliderCloseHandlers.clear();
 			this.releaseRowCountLoader();
 		},
 		getId: function()
@@ -1567,11 +1573,19 @@ if(typeof(BX.CrmUIGridExtension) === "undefined")
 				return;
 			}
 
+			// a client tab binds the item created from it and reloads its grid by itself
+			if(key === "onCrmEntityCreate" && !this.getSetting("reloadOnEntityCreate", true))
+			{
+				return;
+			}
+
 			var eventData = BX.prop.getObject(params, "value", {});
+			var slider = null;
 			if(BX.SidePanel && BX.SidePanel.Instance)
 			{
 				var sliderUrl = BX.prop.getString(eventData, "sliderUrl", "");
-				if(sliderUrl !== "" && !BX.SidePanel.Instance.getSlider(sliderUrl))
+				slider = sliderUrl === '' ? null : BX.SidePanel.Instance.getSlider(sliderUrl);
+				if(sliderUrl !== "" && !slider)
 				{
 					return;
 				}
@@ -1579,13 +1593,32 @@ if(typeof(BX.CrmUIGridExtension) === "undefined")
 
 			if(BX.prop.getString(eventData, "entityTypeName", "") === this.getOwnerTypeName())
 			{
-				if(this._reloadHandle)
+				if (key === 'onCrmEntityUpdate' && slider?.isOpen())
 				{
-					window.clearTimeout(this._reloadHandle);
-					this._reloadHandle = 0;
+					if (!this._sliderCloseHandlers.has(slider))
+					{
+						const handler = () => {
+							BX.removeCustomEvent(slider, 'SidePanel.Slider:onCloseComplete', handler);
+							this._sliderCloseHandlers.delete(slider);
+							this.scheduleGridReload();
+						};
+						this._sliderCloseHandlers.set(slider, handler);
+						BX.addCustomEvent(slider, 'SidePanel.Slider:onCloseComplete', handler);
+					}
+
+					return;
 				}
-				this._reloadHandle = window.setTimeout(BX.delegate(this.reloadGrid, this), 1000);
+
+				this.scheduleGridReload();
 			}
+		},
+		scheduleGridReload: function()
+		{
+			if(this._reloadHandle)
+			{
+				window.clearTimeout(this._reloadHandle);
+			}
+			this._reloadHandle = window.setTimeout(BX.delegate(this.reloadGrid, this), 1000);
 		}
 	};
 

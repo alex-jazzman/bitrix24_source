@@ -11,6 +11,7 @@ jn.define('im/messenger/provider/services/recent/hide', (require, exports, modul
 	const { Logger } = require('im/messenger/lib/logger');
 
 	const { RecentRest } = require('im/messenger/provider/rest');
+	const { DraftRowService } = require('im/messenger/provider/services/recent/draft-row');
 
 	/**
 	 * @class HideService
@@ -24,6 +25,7 @@ jn.define('im/messenger/provider/services/recent/hide', (require, exports, modul
 		constructor()
 		{
 			this.store = serviceLocator.get('core').getStore();
+			this.draftRowService = new DraftRowService();
 			this.sendHideChatRequestDebounced = Runtime.debounce(this.sendHideChatRequest, 500);
 		}
 
@@ -40,6 +42,8 @@ jn.define('im/messenger/provider/services/recent/hide', (require, exports, modul
 				return;
 			}
 
+			// before the row is taken off: the draft of the chat would otherwise bring it back
+			this.draftRowService.markHidden(dialogId);
 			void this.#deleteRecentModel(recentItem);
 
 			this.sendHideChatRequestDebounced(recentItem);
@@ -64,6 +68,7 @@ jn.define('im/messenger/provider/services/recent/hide', (require, exports, modul
 				.catch((result) => {
 					Logger.error(`${this.constructor.name}.sendHideChatRequest error:`, result.error());
 
+					this.draftRowService.unmarkHidden(recentItem.id);
 					this.#updateRecentModel(recentItem);
 				})
 			;

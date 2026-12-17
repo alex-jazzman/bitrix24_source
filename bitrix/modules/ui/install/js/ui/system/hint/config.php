@@ -7,6 +7,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 return [
 	'js' => './dist/hint.bundle.js',
 	'css' => './dist/hint.bundle.css',
+	'namespace' => 'BX.UI.System.Hint',
 	'rel' => [
 		'main.core',
 		'main.core.events',

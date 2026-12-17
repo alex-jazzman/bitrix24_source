@@ -472,8 +472,8 @@
    panel. Hence neither: the row does not change at all, only the panel moves.
 
    The feed holds layers of its own that stand high above the panel - the sticky avatars of author
-   groups at 75, the plates of dates at 89, the composer at 90, the status of the connection at 100 -
-   and covered by the panel they poked through it: a second column of avatars, a second composer. The
+   groups at 75, the plates of dates at 89, the textarea at 90, the status of the connection at 100 -
+   and covered by the panel they poked through it: a second column of avatars, a second textarea. The
    feed is therefore closed into a stacking context of its own, and its inner order stays inside it.
 
    The isolation is held for as long as the panel lies over the feed, and that is longer than the wide
@@ -492,8 +492,8 @@
 
 /* The bound of a detail area, not a box: the area needs one element the focus context can register,
    while its content keeps the very place it had in the flex column of the content. */
-.bx-im-content-chat__pre-feed_container,
-.bx-im-content-chat__composer_container {
+.bx-im-content-chat__after-header_container,
+.bx-im-content-chat__footer_container {
 	display: contents;
 }
 

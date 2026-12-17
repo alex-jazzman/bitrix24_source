@@ -8,9 +8,9 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 return [
 	'css' => 'dist/block-diagram.bundle.css',
 	'js' => 'dist/block-diagram.bundle.js',
+	'namespace' => 'BX.UI',
 	'rel' => [
 		'main.core',
-		'main.polyfill.intersectionobserver',
 		'main.popup',
 		'ui.a11y',
 		'ui.design-tokens',

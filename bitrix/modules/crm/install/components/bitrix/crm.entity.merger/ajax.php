@@ -5,11 +5,16 @@ use Bitrix\Crm\Integrity\DuplicateList;
 use Bitrix\Main;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Crm;
+use Bitrix\Crm\V2\Internal\Service\Duplicate\GroupMergeGuard;
+use Bitrix\Crm\V2\Internal\Service\Duplicate\GroupMergeRejectedException;
 
 Loc::loadMessages(__FILE__);
 
 class CCrmEntityMergeComponentAjaxController extends Main\Engine\Controller
 {
+	/** The key of the answer of prepareMergeData telling that the records hold fields hidden from the user. */
+	public const SYSTEM_FIELDS_CLOSED_KEY = 'SYSTEM_FIELDS_CLOSED';
+
 	protected $currentUser = null;
 	protected $currentUserId = 0;
 	protected $currentUserPermissions = null;
@@ -258,6 +263,18 @@ class CCrmEntityMergeComponentAjaxController extends Main\Engine\Controller
 			}
 			$builder->processMismatchRegistration($criterion);
 		}
+		catch(Crm\Merger\EntityMergerException $e)
+		{
+			$message = $e->getCode() === Crm\Merger\EntityMergerException::MISMATCH_DENIED
+				? (string)$e->getLocalizedMessage()
+				: ''
+			;
+			// a language without the phrase gets the message of the exception, never an empty notification
+			$message = $message ?: $e->getMessage();
+			$this->addError(new Main\Error($message));
+
+			return false;
+		}
 		catch(Exception $e)
 		{
 			$this->addError(new Main\Error($e->getMessage()));
@@ -292,7 +309,14 @@ class CCrmEntityMergeComponentAjaxController extends Main\Engine\Controller
 
 		return $this->getQueueResponseData($list, $offset);
 	}
-	public function mergeAction($entityTypeName, array $seedEntityIds, $targEntityId, array $map, bool $isAutomatic = false)
+	public function mergeAction(
+		$entityTypeName,
+		array $seedEntityIds,
+		$targEntityId,
+		array $map,
+		bool $isAutomatic = false,
+		?array $duplicateSearch = null,
+	)
 	{
 		$entityTypeID = \CCrmOwnerType::ResolveID($entityTypeName);
 		if(!\CCrmOwnerType::IsDefined($entityTypeID))
@@ -313,30 +337,52 @@ class CCrmEntityMergeComponentAjaxController extends Main\Engine\Controller
 			return false;
 		}
 
-		$enablePermissionCheck = !\CCrmPerms::IsAdmin($this->currentUserId);
-		$merger = Crm\Merger\EntityMerger::create($entityTypeID, $this->currentUserId, $enablePermissionCheck);
-		$merger->setConflictResolutionMode(Crm\Merger\ConflictResolutionMode::ASK_USER);
-		$merger->setIsAutomatic($isAutomatic);
-		if($map !== null)
-		{
-			$merger->setMap($map);
-		}
 		try
 		{
-			$merger->mergeBatch($seedEntityIds, $targEntityId);
-		}
-		catch(Crm\Merger\EntityMergerException $e)
-		{
-			$this->addError(new Main\Error($e->getLocalizedMessage()));
-			return false;
-		}
-		catch(\Exception $e)
-		{
-			$this->addError(new Main\Error($e->getMessage()));
-			return false;
-		}
+			return (new GroupMergeGuard())->run(
+				$duplicateSearch,
+				(int)$this->currentUserId,
+				$entityTypeID,
+				array_merge([(int)$targEntityId], array_map('intval', $seedEntityIds)),
+				function() use ($entityTypeID, $seedEntityIds, $targEntityId, $map, $isAutomatic): bool {
+					$enablePermissionCheck = !\CCrmPerms::IsAdmin($this->currentUserId);
+					$merger = Crm\Merger\EntityMerger::create($entityTypeID, $this->currentUserId, $enablePermissionCheck);
+					$merger->setConflictResolutionMode(Crm\Merger\ConflictResolutionMode::ASK_USER);
+					$merger->setIsAutomatic($isAutomatic);
+					$merger->setMap($map);
 
-		return true;
+					try
+					{
+						$merger->mergeBatch($seedEntityIds, $targEntityId);
+					}
+					catch(Crm\Merger\EntityMergerException $error)
+					{
+						$this->addError(new Main\Error($error->getLocalizedMessage()));
+						return false;
+					}
+					catch(\Exception $error)
+					{
+						$this->addError(new Main\Error($error->getMessage()));
+						return false;
+					}
+
+					return true;
+				},
+			);
+		}
+		catch (GroupMergeRejectedException $error)
+		{
+			$this->addError(new Main\Error(
+				$error->getMessage(),
+				GroupMergeRejectedException::ERROR_CODE,
+			));
+			return false;
+		}
+		catch(\Exception $error)
+		{
+			$this->addError(new Main\Error($error->getMessage()));
+			return false;
+		}
 	}
 	public function postponeQueueItemAction($entityTypeName, $queueName, array $queueData, $queueIndex)
 	{
@@ -489,6 +535,12 @@ class CCrmEntityMergeComponentAjaxController extends Main\Engine\Controller
 		{
 			$entityData = $merger->prepareEntityMergeData($seedEntityIds, $targEntityId);
 			$this->prepareEditorDataModel($entityTypeId, $targEntityId, $entityData);
+			// The form asks the user before it merges records holding fields hidden from them
+			$entityData[self::SYSTEM_FIELDS_CLOSED_KEY] = $merger->hasFieldsClosedToReader(
+				$seedEntityIds,
+				$targEntityId
+			);
+
 			return $entityData;
 		}
 		catch(Crm\Merger\EntityMergerException $e)
@@ -632,7 +684,7 @@ class CCrmEntityMergeComponentAjaxController extends Main\Engine\Controller
 	 */
 	protected function getQueueResponseData($list, $offset)
 	{
-		$length = $list ? $list->getRootItemCount() : 0;
+		$length = $list ? $this->getComponent()->getDedupeQueueLength($list) : 0;
 		$offset = (int)$offset;
 		if ($offset >= $length && $list->isAutomatic())
 		{

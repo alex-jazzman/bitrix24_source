@@ -30,6 +30,10 @@ export const ToolbarButtons = {
 			type: String,
 			required: true,
 		},
+		isLocked: {
+			type: Boolean,
+			default: false,
+		},
 	},
 	data(): { isCompact: boolean, isRequestTemplateAvailable: boolean }
 	{
@@ -59,15 +63,25 @@ export const ToolbarButtons = {
 		},
 		isModeExpanded(): boolean
 		{
+			if (this.isLocked)
+			{
+				return false;
+			}
+
 			return !this.isCompact || this.expandedKey === ButtonKey.mode;
 		},
 		isSearchExpanded(): boolean
 		{
+			if (this.isLocked)
+			{
+				return false;
+			}
+
 			return !this.isCompact || this.expandedKey === ButtonKey.search;
 		},
 		isMcpExpanded(): boolean
 		{
-			return !this.isCompact;
+			return !this.isCompact && !this.isLocked;
 		},
 		isRequestTemplateExpanded(): boolean
 		{
@@ -137,22 +151,29 @@ export const ToolbarButtons = {
 		},
 	},
 	template: `
-		<div ref="container" class="bx-im-copilot-textarea__left-buttons"
+		<div
+			ref="container"
+			class="bx-im-copilot-textarea__left-buttons"
+			:class="{ '--locked': isLocked }"
+			:inert="isLocked || null"
 		>
 			<ModeButton
 				:dialogId="dialogId"
 				:isActive="isResearchEnabled"
 				:isExpanded="isModeExpanded"
+				:isLocked="isLocked"
 				@clearMode="onClearMode"
 			/>
 			<CopilotMcpIntegration
 				:dialogId="dialogId"
 				:isExpanded="isMcpExpanded"
+				:isLocked="isLocked"
 			/>
 			<SearchButton
 				v-if="isSearchAvailable"
 				:dialogId="dialogId"
 				:isExpanded="isSearchExpanded"
+				:isLocked="isLocked"
 			/>
 			<RequestTemplateButton
 				v-if="isRequestTemplateAvailable"
@@ -162,6 +183,7 @@ export const ToolbarButtons = {
 			<AgentModeButton
 				v-if="isAgentModeAvailable"
 				:dialogId="dialogId"
+				:isLocked="isLocked"
 			/>
 		</div>
 	`,

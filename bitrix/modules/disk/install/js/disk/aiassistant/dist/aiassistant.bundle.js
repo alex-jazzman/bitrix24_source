@@ -350,7 +350,8 @@ this.BX.Disk = this.BX.Disk || {};
 			sourceContext
 		}) {
 			const entityId = String(fileId);
-			const key = `${entryPoint}|${entityId}|${surface}`;
+			const uniqueCode = entryPoint === 'disk.file-chat' && surface === 'html_editor' && main_core.Type.isStringFilled(sourceContext?.uniqueCode) ? sourceContext.uniqueCode : null;
+			const key = JSON.stringify([entryPoint, entityId, surface, uniqueCode]);
 			if (this.#activeIntent?.key === key) {
 				return this.#activeIntent.promise;
 			}
@@ -371,6 +372,7 @@ this.BX.Disk = this.BX.Disk || {};
 				entityId,
 				surface,
 				sourceContext,
+				uniqueCode,
 				generation,
 				previousContext
 			}).finally(() => {
@@ -488,6 +490,7 @@ this.BX.Disk = this.BX.Disk || {};
 			entityId,
 			surface,
 			sourceContext,
+			uniqueCode,
 			generation,
 			previousContext
 		}) {
@@ -501,7 +504,7 @@ this.BX.Disk = this.BX.Disk || {};
 			}
 			let response = null;
 			try {
-				response = await this.#getTriggerRequest(entryPoint, entityId);
+				response = await this.#getTriggerRequest(entryPoint, entityId, uniqueCode);
 			} catch (error) {
 				this.#sendTriggerAnalytics({
 					entryPoint,
@@ -610,8 +613,8 @@ this.BX.Disk = this.BX.Disk || {};
 			}
 			return dialogId;
 		}
-		#getTriggerRequest(entryPoint, entityId) {
-			const requestKey = `${entryPoint}|${entityId}`;
+		#getTriggerRequest(entryPoint, entityId, uniqueCode) {
+			const requestKey = JSON.stringify([entryPoint, entityId, uniqueCode]);
 			if (this.#requests.has(requestKey)) {
 				return this.#requests.get(requestKey);
 			}
@@ -621,7 +624,11 @@ this.BX.Disk = this.BX.Disk || {};
 					data: {
 						triggerCode: entryPoint,
 						entityId,
-						context: {}
+						context: uniqueCode === null ? {} : {
+							contextData: {
+								uniqueCode
+							}
+						}
 					}
 				});
 			} catch (error) {

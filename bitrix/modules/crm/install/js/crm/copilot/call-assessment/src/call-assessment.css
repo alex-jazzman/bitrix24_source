@@ -187,9 +187,19 @@
 	margin-top: 10px;
 }
 
+.crm-copilot__call-assessment_prompt-length {
+	margin-top: 10px;
+	font-size: var(--ui-font-size-sm);
+	color: var(--ui-color-base-50);
+}
+
+.crm-copilot__call-assessment_prompt-counter.--overflow .crm-copilot__call-assessment_prompt-counter-value {
+	color: var(--ui-color-text-alert);
+}
+
 .crm-copilot__call-assessment_page-section-body-field-container {
 	border-radius: 8px;
-	border: var(--ui-border-width-thin) var(--ui-text-decoration-style-solid) #0000001C;
+	border: var(--ui-border-width-thin) var(--ui-text-decoration-style-solid) var(--ui-color-raw-border-000-a1, #0000001C);
 	padding: 18px;
 }
 
@@ -276,7 +286,7 @@
 }
 
 .crm-copilot__call-assessment_page-section-body-field-client-type:hover {
-	background-color: #f2f7fd;
+	background-color: var(--ui-color-raw-bg-fff, #f2f7fd);
 	transition: background-color 300ms;
 }
 
@@ -314,7 +324,7 @@
 }
 
 .crm-copilot__call-assessment_page-section-body-field-client-type.--active {
-	background-color: #f2f7fd;
+	background-color: var(--ui-color-raw-bg-fff, #f2f7fd);
 	border-radius: var(--ui-border-radius-xl);
 }
 
@@ -327,7 +337,7 @@
 }
 
 .crm-copilot__call-assessment_page-section-body-field-client-type.--active.--readonly:hover {
-	background-color: #f2f7fd;
+	background-color: var(--ui-color-raw-bg-fff, #f2f7fd);
 }
 
 .crm-copilot__call-assessment_page-section-body-field-client-type input {
@@ -539,11 +549,11 @@
 }
 
 .crm-copilot__call-assessment-pill.--low {
-	background: url('../images/pill-stars.svg') center right, linear-gradient(191deg, #ff3131 -31.18%, #ff31c5 90.04%);
+	background: url('../images/pill-stars.svg') center right, linear-gradient(191deg, var(--ui-color-raw-bg-f33, #ff3131) -31.18%, var(--ui-color-raw-bg-f3c, #ff31c5) 90.04%);
 }
 
 .crm-copilot__call-assessment-pill.--high {
-	background: url('../images/pill-stars.svg') center right, linear-gradient(191deg, #05de8e -31.18%, #5edb30 90.04%);
+	background: url('../images/pill-stars.svg') center right, linear-gradient(191deg, var(--ui-color-raw-bg-0d8, #05de8e) -31.18%, var(--ui-color-raw-bg-5d3, #5edb30) 90.04%);
 }
 
 .crm-copilot__call-assessment-pill-title {
@@ -569,7 +579,7 @@
 	height: 32px;
 	background: var(--ui-color-palette-white-base);
 	border-radius: 50%;
-	color: #ff3272;
+	color: var(--ui-color-raw-text-f37, #ff3272);
 	cursor: pointer;
 	transition: box-shadow 300ms;
 	position: relative

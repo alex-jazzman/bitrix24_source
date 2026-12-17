@@ -532,6 +532,7 @@ declare global
 				// Bitrix-specific (ambient-accessible through BX.Vue3.Vuex)
 				type Builder<S = any> = import('ui.vue3.vuex').Builder<S>;
 				type BuilderModel<S = any, R = any> = import('ui.vue3.vuex').BuilderModel<S, R>;
+				const BuilderModel: typeof import('ui.vue3.vuex').BuilderModel;
 				type BuilderEntityModel<S = any, Item = any> =
 					import('ui.vue3.vuex').BuilderEntityModel<S, Item>;
 				type NestedModuleTree<R = any> = import('ui.vue3.vuex').NestedModuleTree<R>;

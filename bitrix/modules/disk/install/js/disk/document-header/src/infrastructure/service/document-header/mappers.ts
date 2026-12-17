@@ -112,6 +112,23 @@ export function mapRenameDto(response: unknown): RenameDto | null
 	return name === '' ? null : { name, editorSynchronized: dto.editorSynchronized === true };
 }
 
+/**
+ * The answer of the Disk renaming an object by its unified link: the object as it is stored. No editor
+ * holds the opening, so there is none to be left behind.
+ */
+export function mapUnifiedLinkRenameDto(response: unknown): RenameDto | null
+{
+	if (!Type.isPlainObject(response))
+	{
+		return null;
+	}
+
+	const object = asRecord(response).object;
+	const name = Type.isPlainObject(object) ? readString(asRecord(object), 'name') : '';
+
+	return name === '' ? null : { name, editorSynchronized: true };
+}
+
 function mapParticipant(participant: Record<string, unknown>): PresenceParticipant
 {
 	return {

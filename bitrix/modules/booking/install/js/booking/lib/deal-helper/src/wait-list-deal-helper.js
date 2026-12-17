@@ -1,6 +1,6 @@
-import { Core } from 'booking.core';
+import { bookingStore } from 'booking.lib.store';
 import { CrmEntity, Model } from 'booking.const';
-import { waitListService } from 'booking.provider.service.wait-list-service';
+import { waitListFeature } from 'booking.feature.wait-list';
 import type { DealData } from 'booking.model.booking';
 import type { WaitListItemModel } from 'booking.model.wait-list';
 
@@ -29,7 +29,7 @@ export class WaitListDealHelper extends DealHelper
 
 	get #waitListItem(): WaitListItemModel
 	{
-		return Core.getStore().getters[`${Model.WaitList}/getById`](this.#waitListItemId);
+		return bookingStore.get().getters[`${Model.WaitList}/getById`](this.#waitListItemId);
 	}
 
 	openDeal(): void
@@ -39,7 +39,7 @@ export class WaitListDealHelper extends DealHelper
 			onClose: async (deal: DealData | null): void => {
 				if (deal?.value)
 				{
-					await waitListService.getById(this.#waitListItemId);
+					await waitListFeature.getById(this.#waitListItemId);
 				}
 			},
 		});
@@ -74,7 +74,7 @@ export class WaitListDealHelper extends DealHelper
 	{
 		const externalData = dealData ? [dealData] : [];
 
-		await waitListService.update({
+		await waitListFeature.update({
 			id: this.#waitListItemId,
 			externalData,
 		});

@@ -30,3 +30,10 @@ $MESS['BOOKING_ACTIONS_POPUP_SEARCH_EMPTY_STATE_TITLE'] = 'Такой услуг
 $MESS['BOOKING_ACTIONS_POPUP_SEARCH_EMPTY_STATE_SUBTITLE'] = 'Попробуйте сформулировать иначе или добавьте новую услугу в настройках ресурса';
 
 $MESS['BOOKING_ACTIONS_POPUP_CLIENT_TIME_RANGE'] = '#FROM# – #TO#';
+
+$MESS['BOOKING_ACTIONS_POPUP_DEAL_CREATE_HINT'] = 'Создать сделку';
+$MESS['BOOKING_ACTIONS_POPUP_DEAL_CATEGORY_DELETED'] = 'Воронка удалена, попробуйте выбрать другую';
+
+$MESS['BOOKING_ACTIONS_POPUP_DEAL_DISABLED_BY_RESOURCE'] = 'Не создаётся по настройке ресурса';
+$MESS['BOOKING_ACTIONS_POPUP_RESOURCE_UNAVAILABLE_UNTIL'] = 'Недоступен до #DATE_TIME#';
+$MESS['BOOKING_ACTIONS_POPUP_RESOURCE_UNAVAILABLE_FROM'] = 'Будет недоступен с #DATE_TIME#';

@@ -7,6 +7,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 return [
     'js' => './dist/checkbox.bundle.js',
     'css' => './dist/checkbox.bundle.css',
+    'namespace' => 'BX.UI.System.Checkbox',
     'rel' => [
 		'main.core',
 		'ui.icon-set.api.core',

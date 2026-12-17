@@ -32,11 +32,8 @@ jn.define('im/messenger/controller/sidebar-v2/controller/group-chat', (require, 
 		createSearchButton,
 		createMuteButton,
 		createVideoCallButton,
-		createAudioCallButton,
 		createAutoDeleteButton,
 	} = require('im/messenger/controller/sidebar-v2/ui/primary-button/factory');
-
-	const VIBECODE_APP_PAGE_PATH = '/mobile/vibecode/open-app/';
 
 	class GroupChatSidebarController extends SidebarBaseController
 	{
@@ -126,10 +123,6 @@ jn.define('im/messenger/controller/sidebar-v2/controller/group-chat', (require, 
 					onClick: () => this.handleVideoCallAction(),
 					disabled: !this.permissionManager.canCall(),
 				}),
-				createAudioCallButton({
-					onClick: () => this.handleAudioCallAction(),
-					disabled: !this.permissionManager.canCall(),
-				}),
 				createSearchButton({
 					onClick: () => this.handleSearchAction(),
 				}),
@@ -202,11 +195,8 @@ jn.define('im/messenger/controller/sidebar-v2/controller/group-chat', (require, 
 				&& catalogItemId > 0
 			)
 			{
-				const { openInApp } = await requireLazy('vibecode/catalog');
-				openInApp(`${VIBECODE_APP_PAGE_PATH}?catalogItemId=${catalogItemId}`, {
-					title: entityTitle,
-					componentCode: `vibecode-app-${catalogItemId}`,
-				});
+				const { openAppPage } = await requireLazy('vibecode/app-opener');
+				openAppPage(catalogItemId, { title: entityTitle });
 
 				return;
 			}

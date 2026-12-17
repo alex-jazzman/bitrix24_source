@@ -1,6 +1,6 @@
-<?
-$MESS ['STATISTIC_ACTIVITY_EXCEEDING_NAME'] = "Превышение лимита активности";
-$MESS ['STATISTIC_ACTIVITY_EXCEEDING_DESC'] = "#ACTIVITY_TIME_LIMIT# - тестовый интервал времени
+<?php
+$MESS['STATISTIC_ACTIVITY_EXCEEDING_NAME'] = "Превышение лимита активности";
+$MESS['STATISTIC_ACTIVITY_EXCEEDING_DESC'] = "#ACTIVITY_TIME_LIMIT# - тестовый интервал времени
 #ACTIVITY_HITS# - кол-во хитов за тестовый интервал времени
 #ACTIVITY_HITS_LIMIT# - максимальное кол-во хитов за тестовый интервал времени (лимит активности)
 #ACTIVITY_EXCEEDING# - превышение кол-ва хитов
@@ -16,8 +16,8 @@ $MESS ['STATISTIC_ACTIVITY_EXCEEDING_DESC'] = "#ACTIVITY_TIME_LIMIT# - тест�
 #VISITOR_LINK# - ссылка на профайл посетителя
 #STOPLIST_LINK# - ссылка для добавления посетителя в стоп-лист
 ";
-$MESS ['STATISTIC_DAILY_REPORT_NAME'] = "Ежедневная статистика сайта";
-$MESS ['STATISTIC_DAILY_REPORT_DESC'] = "#EMAIL_TO# - email администратора сайта
+$MESS['STATISTIC_DAILY_REPORT_NAME'] = "Ежедневная статистика сайта";
+$MESS['STATISTIC_DAILY_REPORT_DESC'] = "#EMAIL_TO# - email администратора сайта
 #SERVER_TIME# - время на сервере в момент отсылки отчета
 #HTML_HEADER# - открытие тэга HTML + CSS стили
 #HTML_COMMON# - таблица посещаемости сайта (хиты, сессии, хосты, посетители, события) (HTML)
@@ -28,8 +28,8 @@ $MESS ['STATISTIC_DAILY_REPORT_DESC'] = "#EMAIL_TO# - email администра
 #HTML_SEARCHERS# - таблица индексации сайта (TOP 10) (HTML)
 #HTML_FOOTER# - закрытие тэга HTML
 ";
-$MESS ['STATISTIC_DAILY_REPORT_SUBJECT'] = "#SERVER_NAME#: Статистика сайта (#SERVER_TIME#)";
-$MESS ['STATISTIC_DAILY_REPORT_MESSAGE'] = "#HTML_HEADER#
+$MESS['STATISTIC_DAILY_REPORT_SUBJECT'] = "#SERVER_NAME#: Статистика сайта (#SERVER_TIME#)";
+$MESS['STATISTIC_DAILY_REPORT_MESSAGE'] = "#HTML_HEADER#
 <font class='h2'>Обобщенная статистика сайта <font color='#A52929'>#SITE_NAME#</font><br>
 Данные на <font color='#0D716F'>#SERVER_TIME#</font></font>
 <br><br>
@@ -52,8 +52,8 @@ $MESS ['STATISTIC_DAILY_REPORT_MESSAGE'] = "#HTML_HEADER#
 <a class='tablebodylink' href='http://#SERVER_NAME#/bitrix/admin/stat_list.php?lang=#LANGUAGE_ID#'>http://#SERVER_NAME#/bitrix/admin/stat_list.php?lang=#LANGUAGE_ID#</a>
 #HTML_FOOTER#
 ";
-$MESS ['STATISTIC_ACTIVITY_EXCEEDING_SUBJECT'] = "#SERVER_NAME#: Превышен лимит активности";
-$MESS ['STATISTIC_ACTIVITY_EXCEEDING_MESSAGE'] = "На сайте #SERVER_NAME# посетитель превысил установленный лимит активности.
+$MESS['STATISTIC_ACTIVITY_EXCEEDING_SUBJECT'] = "#SERVER_NAME#: Превышен лимит активности";
+$MESS['STATISTIC_ACTIVITY_EXCEEDING_MESSAGE'] = "На сайте #SERVER_NAME# посетитель превысил установленный лимит активности.
 
 Начиная с #CURRENT_TIME# посетитель заблокирован на #DELAY_TIME# сек.
 
@@ -73,4 +73,3 @@ http://#SERVER_NAME##VISITOR_LINK#
 Для просмотра статистики хитов поисковика воспользуйтесь нижеследующей ссылкой:
 http://#SERVER_NAME##SEARCHER_LINK#
 ";
-?>

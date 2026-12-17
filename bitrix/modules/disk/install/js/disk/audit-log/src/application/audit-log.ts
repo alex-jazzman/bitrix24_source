@@ -1,5 +1,6 @@
 import { Dom, Event, Loc, Page, Reflection, Type } from 'main.core';
 import { EventEmitter } from 'main.core.events';
+import { sendData } from 'ui.analytics';
 import { MessageBox, MessageBoxButtons } from 'ui.dialogs.messagebox';
 import { Center as NotificationCenter } from 'ui.notification';
 import { FeaturePromotersRegistry } from 'ui.info-helper';
@@ -276,6 +277,8 @@ type GridRequest = {
 	cancelRequest?: boolean,
 };
 
+type AnalyticsRequestKind = 'opening' | 'filter';
+
 type GridInstance = {
 	reloadTable?: (
 		method: string,
@@ -287,6 +290,7 @@ type GridInstance = {
 
 type StandardFilter = {
 	getFilterFieldsValues?: () => { [key: string]: unknown },
+	isSetOutside?: () => boolean,
 	resetFilter?: () => void,
 	getSearch?: () => { getInput?: () => HTMLInputElement | null },
 };
@@ -820,6 +824,7 @@ export class AuditLogApplication
 	#currentPageState: AuditPageState;
 	#latestRequestId: number = 0;
 	#latestRequestUrl: string;
+	#analyticsRequest: { id: number, kind: AnalyticsRequestKind } | null = null;
 	#disposed: boolean = false;
 	#eventCardRequestId: number = 0;
 	#beforeRequestHandler: ((grid: unknown, request: GridRequest) => void) | null = null;
@@ -860,7 +865,11 @@ export class AuditLogApplication
 		this.#renderInitialListState();
 		this.#bindSettingsAction();
 		this.#subscribe();
-		void this.#refreshListState();
+		const viewState = this.#refreshListState();
+		if (this.#params.settingsMenu.enabled)
+		{
+			this.#reportListOpening(viewState);
+		}
 		void this.#recordPageOpened();
 	}
 
@@ -1426,6 +1435,7 @@ export class AuditLogApplication
 			this.#ownSlider = slider;
 			this.#sliderClosedHandler = (): void => {
 				this.#sliderWasClosed = true;
+				this.#analyticsRequest = null;
 			};
 
 			this.#sliderOpenedHandler = (): void => {
@@ -1435,7 +1445,7 @@ export class AuditLogApplication
 				}
 
 				this.#sliderWasClosed = false;
-				this.#reloadLatestPage();
+				this.#reloadLatestPage('opening');
 			};
 			eventBus.addCustomEvent(slider, SLIDER_CLOSED_EVENT, this.#sliderClosedHandler);
 			eventBus.addCustomEvent(slider, SLIDER_OPENED_EVENT, this.#sliderOpenedHandler);
@@ -1586,6 +1596,10 @@ export class AuditLogApplication
 			this.#eventCardRequestId++;
 			void this.#loadEventCardContent(view, eventId, this.#eventCardRequestId);
 		});
+		if (result.state === 'ok' && !this.#sliderWasClosed && this.#mount.isConnected)
+		{
+			this.#reportListInspection('event_card');
+		}
 	}
 
 	#handleBeforeRequest(grid: unknown, request: GridRequest): void
@@ -1599,6 +1613,11 @@ export class AuditLogApplication
 		const data = Type.isPlainObject(request.data) ? { ...request.data } : {};
 		this.#latestRequestId++;
 		this.#latestRequestUrl = Type.isStringFilled(request.url) ? request.url : this.#params.pageUrl;
+		this.#analyticsRequest = (
+			!this.#sliderWasClosed
+			&& data.apply_filter === 'Y'
+			&& getFilterById(this.#params.filterId)?.isSetOutside?.() !== true
+		) ? { id: this.#latestRequestId, kind: 'filter' } : null;
 		data.auditRequestId = this.#latestRequestId;
 		const filterRequestData = getFilterRequestData(this.#params.filterId);
 		if (filterRequestData !== null)
@@ -1621,7 +1640,7 @@ export class AuditLogApplication
 		);
 		if (!Type.isElementNode(metadataElement))
 		{
-			void this.#refreshListState();
+			this.#refreshListState();
 
 			return;
 		}
@@ -1630,13 +1649,14 @@ export class AuditLogApplication
 		const requestId = Number.parseInt(metadata.dataset.auditRequestId ?? '', 10);
 		if (requestId !== this.#latestRequestId)
 		{
-			this.#reloadLatestPage();
+			this.#reloadLatestPage(this.#analyticsRequest?.kind);
 
 			return;
 		}
 
 		const state = metadata.dataset.auditState;
-		if (Type.isStringFilled(state) && pageStates.has(state as AuditPageState))
+		const hasCurrentState = Type.isStringFilled(state) && pageStates.has(state as AuditPageState);
+		if (hasCurrentState)
 		{
 			this.#currentPageState = state as AuditPageState;
 		}
@@ -1650,13 +1670,47 @@ export class AuditLogApplication
 		{
 			this.#historyAvailable = true;
 		}
-		void this.#refreshListState();
+		const viewState = this.#refreshListState();
+		this.#reportListUpdate(requestId, hasCurrentState ? viewState : null);
 	}
 
-	#reloadLatestPage(): void
+	#reportListUpdate(requestId: number, viewState: AuditListViewState | null): void
 	{
+		const request = this.#analyticsRequest;
+		if (request?.id !== requestId)
+		{
+			return;
+		}
+
+		this.#analyticsRequest = null;
+		if (viewState === null)
+		{
+			return;
+		}
+
+		if (request.kind === 'opening')
+		{
+			this.#reportListOpening(viewState);
+
+			return;
+		}
+
+		if (viewState === 'grid' || viewState === 'filtered_empty' || viewState === 'empty_history')
+		{
+			this.#reportListInspection('filter');
+		}
+	}
+
+	#reloadLatestPage(analyticsKind?: AnalyticsRequestKind): void
+	{
+		// The grid announces the new request synchronously inside reloadTable.
+		const previousRequestId = this.#latestRequestId;
 		const grid = getGridInstance(this.#params.gridId);
 		grid?.reloadTable?.('POST', {}, false, this.#latestRequestUrl);
+		if (analyticsKind !== undefined && this.#latestRequestId !== previousRequestId)
+		{
+			this.#analyticsRequest = { id: this.#latestRequestId, kind: analyticsKind };
+		}
 	}
 
 	async #recordPageOpened(): Promise<void>
@@ -1676,7 +1730,37 @@ export class AuditLogApplication
 		}
 	}
 
-	#refreshListState(): void
+	#reportListOpening(viewState: AuditListViewState): void
+	{
+		if (this.#currentPageState !== 'ok' && this.#currentPageState !== 'empty')
+		{
+			return;
+		}
+
+		if (viewState === 'grid' || viewState === 'empty_history')
+		{
+			sendData({
+				tool: 'files',
+				category: 'audit_log',
+				event: 'open_audit_log',
+				status: 'success',
+				p1: viewState === 'grid' ? 'state_rows' : 'state_empty',
+			});
+		}
+	}
+
+	#reportListInspection(element: 'event_card' | 'filter'): void
+	{
+		sendData({
+			tool: 'files',
+			category: 'audit_log',
+			event: 'inspect_audit_log',
+			status: 'success',
+			c_element: element,
+		});
+	}
+
+	#refreshListState(): AuditListViewState
 	{
 		const filter = getFilterContext(this.#params.filterId);
 		const itemCount = this.#mount.querySelectorAll('[data-audit-event-row-id]').length;
@@ -1692,6 +1776,8 @@ export class AuditLogApplication
 			&& this.#historyAvailable
 			&& viewState !== 'disabled',
 		);
+
+		return viewState;
 	}
 
 	// The saved events stay on screen under a notice that new ones are no longer recorded.

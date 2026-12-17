@@ -133,12 +133,14 @@ jn.define('bizproc/workflow/timeline/components/step/user-list', (require, expor
 						Text({
 							testId: user.testId,
 							style: {
+								flexShrink: 1,
 								textAlign: 'center',
 								fontSize: 15,
 								fontWeight: '400',
 								color: AppTheme.colors.accentMainLinks,
 							},
 							numberOfLines: 1,
+							ellipsize: 'end',
 							text: user.fullName,
 						}),
 						this.shouldShowUserStatus && user.status && this.renderStatus(user),

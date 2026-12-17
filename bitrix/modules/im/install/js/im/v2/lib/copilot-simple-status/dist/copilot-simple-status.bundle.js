@@ -5,37 +5,129 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 (function (exports, main_core, im_v2_application_core, im_v2_const, im_v2_lib_logger) {
 	'use strict';
 
-	const MILLISECONDS_IN_SECOND = 1000;
-	const MINIMUM_TICK_DELAY = 1000;
+	function prepareRecentGenerationState(raw) {
+		if (!main_core.Type.isPlainObject(raw)) {
+			return null;
+		}
+		const value = raw;
+		const phases = ['active', 'stopping', 'stopped', 'completed', 'error'];
+		if (value.version !== 1 || !main_core.Type.isInteger(value.revision) || value.revision < 1 || !phases.includes(value.phase)) {
+			return null;
+		}
+		return {
+			version: 1,
+			revision: value.revision,
+			phase: value.phase
+		};
+	}
+	function mergeRecentGenerationState(current, incoming) {
+		if (!incoming) {
+			return current;
+		}
+		if (!current) {
+			return incoming;
+		}
+		if (incoming.revision <= current.revision) {
+			return current;
+		}
+		if (current.phase === incoming.phase || current.phase === 'active' || current.phase === 'stopping' && incoming.phase !== 'active') {
+			return incoming;
+		}
+		return current;
+	}
+	function getRecentGenerationText(message, blocks, labels, previewLoad) {
+		if (!message || !isSupportedComponent(message.componentId)) {
+			return null;
+		}
+		const params = message.componentParams;
+		const rawState = params?.aiAssistantRecentState;
+		const state = prepareRecentGenerationState(rawState);
+		if (!main_core.Type.isUndefined(rawState) && !state) {
+			return null;
+		}
+		const phase = state?.phase ?? (params?.copilotStopped === true ? 'stopped' : 'active');
+		if (phase === 'completed' || phase === 'error') {
+			return '';
+		}
+		if (phase === 'stopped') {
+			return getStoppedText(blocks, labels);
+		}
+		const thinking = blocks.find(block => block.id === im_v2_const.AiAssistantThinkingBlockId && block.type === 'aiAssistantSearch');
+		if (!thinking) {
+			if (state?.phase === 'active' && previewLoad?.blockPresence === 'present' && previewLoad.blocksComplete === false) {
+				return readText(labels?.thinking) || null;
+			}
+			return null;
+		}
+		const title = readText(thinking.title);
+		const text = phase === 'stopping' ? readText(labels?.stopping) : readText(thinking.text);
+		if (phase === 'stopping' && text === '') {
+			return null;
+		}
+		const lines = [title];
+		if (text !== title) {
+			lines.push(text);
+		}
+		if (phase === 'stopping') {
+			lines.push(getWarningText(blocks));
+		}
+		const projection = lines.filter(line => line !== '').join('\n');
+		return projection || null;
+	}
+	function getStoppedText(blocks, labels) {
+		const history = blocks.find(block => block.id === im_v2_const.AiAssistantThinkingBlockId && block.type === 'unorderedList') ?? blocks.find(block => block.id === 'aiassistant-thinking-fold' && block.type === 'unorderedList');
+		const lines = (history?.elements ?? []).map(element => readText(element.text)).filter(text => text !== '');
+		const stopped = readText(labels?.stopped);
+		if (stopped !== '' && lines[lines.length - 1] !== stopped) {
+			lines.push(stopped);
+		}
+		if (lines.length === 0 || history?.id !== im_v2_const.AiAssistantThinkingBlockId && stopped === '') {
+			return null;
+		}
+		const warning = getWarningText(blocks);
+		if (warning !== '') {
+			lines.push(warning);
+		}
+		return lines.join('\n');
+	}
+	function getWarningText(blocks) {
+		return readText(blocks.find(block => block.id === 'aiassistant-stop-warning' && block.type === 'text')?.text);
+	}
+	function readText(value) {
+		return main_core.Type.isString(value) ? value.trim() : '';
+	}
+	function isSupportedComponent(componentId) {
+		return componentId === im_v2_const.MessageComponent.aiAssistantMessage || componentId === im_v2_const.MessageComponent.copilotMessage;
+	}
 
-	// A delay past the range setTimeout accepts is cut to it and fires at once, tick after tick.
+
+	const MILLISECONDS_IN_SECOND = 1000;
+
 	const MAXIMUM_TICK_DELAY = im_v2_const.CopilotSimpleReasoningStalePlanLimit * MILLISECONDS_IN_SECOND;
 
-	// POOL-01: the server picks the phrase of a position from a fixed pool; the client uses the code as a
-	// lang key, so only a code of that pool may reach the bubble.
 	const REASONING_PLAN_CODE_PREFIX = 'AIASSISTANT_SIMPLE_REASONING_';
 
-	// The server pool holds ten phrases; this is only a ceiling on the plan the client agrees to walk.
 	const REASONING_PLAN_STEPS_LIMIT = 50;
 
-	// Ceiling on startedAt: a reference point further ahead leaves the range setTimeout accepts.
 	const REASONING_PLAN_FUTURE_LIMIT = 3600;
 
-	// A loaded message brings its reasoning block in with this action, and the blocks land after the
-	// message itself: a show started earlier would be overwritten by the blocks of the load.
 	const LOADED_BLOCKS_ACTION = 'messages/builder/set';
+	const LOADED_GENERATION_SNAPSHOT_ACTION = 'messages/applyRecentGenerationSnapshot';
+
 	const getNowSeconds = () => Math.floor(Date.now() / MILLISECONDS_IN_SECOND);
+
 	const getStartedAt = plan => {
 		return main_core.Type.isNumber(plan?.startedAt) ? plan.startedAt : 0;
 	};
+
 	const getSteps = plan => {
 		return main_core.Type.isArrayFilled(plan?.steps) ? plan.steps : [];
 	};
+
 	const getStepOffset = step => {
 		return main_core.Type.isNumber(step?.offset) ? step.offset : 0;
 	};
 
-	// ALG-01: rounded down, and must match the server calculation.
 	const getReasoningPlanPosition = (plan, atSeconds) => {
 		const steps = getSteps(plan);
 		const elapsed = atSeconds - getStartedAt(plan);
@@ -52,8 +144,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		return Math.min(passed, steps.length);
 	};
 
-	// PLAN-01: null for anything but a whole valid plan, otherwise the plan with nothing but its declared
-	// fields. The single form border on the web: the message model and the show both run it.
 	const prepareReasoningPlan = plan => {
 		if (!main_core.Type.isPlainObject(plan) || !main_core.Type.isInteger(plan.startedAt) || !main_core.Type.isArrayFilled(plan.steps)) {
 			return null;
@@ -63,8 +153,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			return null;
 		}
 
-		// Offsets become timer delays: only whole, strictly growing seconds within the boundary of a plan
-		// that is still played are playable. A larger one overflows the range setTimeout accepts.
 		let previousOffset = -1;
 		const isPlanStep = step => {
 			if (!main_core.Type.isPlainObject(step) || !main_core.Type.isStringFilled(step.code) || !main_core.Type.isInteger(step.offset)) {
@@ -79,9 +167,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			previousOffset = step.offset;
 			return true;
 		};
-		if (!plan.steps.every(isPlanStep)) {
+		if (!plan.steps.every(step => isPlanStep(step))) {
 			return null;
 		}
+
 		const steps = plan.steps.map(({
 			code,
 			offset
@@ -94,11 +183,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			steps
 		};
 	};
+
 	const isReasoningPlanStale = (plan, atSeconds) => {
 		return atSeconds - getStartedAt(plan) > im_v2_const.CopilotSimpleReasoningStalePlanLimit;
 	};
 
-	// Dwell of a position while the show loops; the last one has no next offset and reuses the previous interval.
 	const getStepDuration = (steps, index) => {
 		const nextStep = steps[index + 1];
 		if (nextStep) {
@@ -108,10 +197,52 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		return previousStep ? getStepOffset(steps[index]) - getStepOffset(previousStep) : 0;
 	};
 
-	// Plays the reasoning plan of a BitrixGPT placeholder: the server owns the sequence and its intervals.
+	const getReasoningPlaybackPhase = (plan, atSeconds) => {
+		const steps = getSteps(plan);
+		if (steps.length === 0) {
+			return null;
+		}
+		if (steps.length === 1) {
+			return {
+				cursor: 0,
+				nextAtSeconds: null
+			};
+		}
+		const startedAt = getStartedAt(plan);
+		const lastIndex = steps.length - 1;
+		const lastDuration = getStepDuration(steps, lastIndex);
+		const cycleDuration = getStepOffset(steps[lastIndex]) - getStepOffset(steps[0]) + lastDuration;
+		const firstPassEnd = startedAt + getStepOffset(steps[lastIndex]) + lastDuration;
+		if (atSeconds < firstPassEnd) {
+			const cursor = Math.max(getReasoningPlanPosition(plan, atSeconds) - 1, 0);
+			const nextAtSeconds = cursor === lastIndex ? firstPassEnd : startedAt + getStepOffset(steps[cursor + 1]);
+			return {
+				cursor,
+				nextAtSeconds
+			};
+		}
+		const firstOffset = getStepOffset(steps[0]);
+		const cycleStart = startedAt + firstOffset + Math.floor((atSeconds - startedAt - firstOffset) / cycleDuration) * cycleDuration;
+		const cyclePosition = atSeconds - cycleStart;
+		let cursor = 0;
+		for (let index = 1; index < steps.length; index += 1) {
+			if (getStepOffset(steps[index]) - firstOffset > cyclePosition) {
+				break;
+			}
+			cursor = index;
+		}
+		const nextAtSeconds = cursor === lastIndex ? cycleStart + cycleDuration : cycleStart + getStepOffset(steps[cursor + 1]) - firstOffset;
+		return {
+			cursor,
+			nextAtSeconds
+		};
+	};
+
 	class CopilotSimpleStatus {
 		static #instance;
+
 		#playbacks = new Map();
+
 		static getInstance() {
 			this.#instance ??= new this();
 			return this.#instance;
@@ -120,29 +251,33 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			this.#watchLoadedMessages();
 		}
 
-		// The show may end inside the start itself, so the caller gets what is left running.
 		start(messageId, plan) {
-			this.stop(messageId);
 			const playablePlan = prepareReasoningPlan(plan);
 			if (!playablePlan) {
+				this.stop(messageId);
 				return false;
 			}
 			const nowSeconds = getNowSeconds();
 			if (isReasoningPlanStale(playablePlan, nowSeconds)) {
+				this.stop(messageId);
 				return false;
 			}
-
-			// The position counts passed positions, so the one shown is the last of them; zero means clock lag.
-			const cursor = Math.max(getReasoningPlanPosition(playablePlan, nowSeconds), 1) - 1;
+			const existing = this.#playbacks.get(String(messageId));
+			if (existing && this.#samePlan(existing.plan, playablePlan)) {
+				this.#show(messageId);
+				return this.#playbacks.has(String(messageId));
+			}
+			this.stop(messageId);
+			const message = im_v2_application_core.Core.getStore().getters['messages/getById'](messageId);
 			this.#playbacks.set(String(messageId), {
 				plan: playablePlan,
-				cursor,
-				looped: false,
+				modelBacked: Boolean(message),
 				timerId: null
 			});
 			this.#show(messageId);
 			return this.#playbacks.has(String(messageId));
 		}
+
 		stop(messageId) {
 			const playback = this.#playbacks.get(String(messageId));
 			if (!playback) {
@@ -154,113 +289,126 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			this.#playbacks.delete(String(messageId));
 		}
 
-		// The server publishes no event for a turn already running: a loaded message with a plan is the only way back.
 		restore(messageId) {
 			const message = im_v2_application_core.Core.getStore().getters['messages/getById'](messageId);
 			const plan = message?.[im_v2_const.CopilotSimpleReasoningPlanField];
-			if (plan) {
-				this.start(messageId, plan);
+			if (!plan || !this.#canPlayMessage(messageId, message)) {
+				this.stop(messageId);
+				return;
 			}
+			this.start(messageId, plan);
 		}
+
+		#samePlan(left, right) {
+			return left.startedAt === right.startedAt && left.steps.length === right.steps.length && left.steps.every((step, index) => step.code === right.steps[index].code && step.offset === right.steps[index].offset);
+		}
+
+		#canPlayMessage(messageId, message) {
+			if (!message || message.isDeleted === true) {
+				return false;
+			}
+			const getters = im_v2_application_core.Core.getStore().getters;
+			if (getters['messages/isRecentGenerationDeleted']?.(messageId)) {
+				return false;
+			}
+			const params = message.componentParams;
+			const rawState = params?.aiAssistantRecentState;
+			const state = prepareRecentGenerationState(rawState);
+			if (rawState !== undefined && !state) {
+				return false;
+			}
+			return state ? state.phase === 'active' : params?.copilotStopped !== true;
+		}
+
 		#watchLoadedMessages() {
-			// The player is a page singleton with no teardown point, so the subscription is never disposed.
 			im_v2_application_core.Core.getStore().subscribeAction({
 				after: action => {
+					if (action.type === LOADED_GENERATION_SNAPSHOT_ACTION) {
+						const {
+							message,
+							source
+						} = action.payload;
+						if (source !== 'rest' && source !== 'messageUpdate') {
+							return;
+						}
+						const preview = im_v2_application_core.Core.getStore().getters['messages/getPreviewLoadState'](message.id);
+						if (preview.blocksComplete) {
+							this.restore(message.id);
+						}
+						return;
+					}
 					if (action.type !== LOADED_BLOCKS_ACTION) {
 						return;
 					}
+
 					const rawMessages = main_core.Type.isArray(action.payload) ? action.payload : [action.payload];
 					rawMessages.filter(rawMessage => Boolean(rawMessage?.block)).forEach(rawMessage => this.restore(rawMessage.id));
 				}
 			});
 		}
+
 		#show(messageId) {
 			const playback = this.#playbacks.get(String(messageId));
 			if (!playback) {
 				return;
 			}
-
-			// Asked on every tick, not only at the start: this is what covers a lost terminal signal.
-			if (isReasoningPlanStale(playback.plan, getNowSeconds())) {
+			if (playback.timerId !== null) {
+				clearTimeout(playback.timerId);
+				playback.timerId = null;
+			}
+			if (playback.modelBacked) {
+				const message = im_v2_application_core.Core.getStore().getters['messages/getById'](messageId);
+				if (!this.#canPlayMessage(messageId, message)) {
+					this.stop(messageId);
+					return;
+				}
+				const currentPlan = prepareReasoningPlan(message[im_v2_const.CopilotSimpleReasoningPlanField]);
+				if (!currentPlan) {
+					this.stop(messageId);
+					return;
+				}
+				playback.plan = currentPlan;
+			}
+			const nowSeconds = getNowSeconds();
+			if (isReasoningPlanStale(playback.plan, nowSeconds)) {
 				this.stop(messageId);
 				return;
 			}
 			const block = this.#getReasoningBlock(messageId);
 			if (!block) {
-				// Nothing to repaint: a load of the blocks brings the show back, ticks until then only burn timers.
 				im_v2_lib_logger.Logger.warn('CopilotSimpleStatus: no reasoning block on the message', messageId);
 				this.stop(messageId);
 				return;
 			}
-			if (!this.#dispatchStatus(messageId, block, playback.plan.steps[playback.cursor].code)) {
-				// A code unresolved now stays unresolved: the block keeps what the server put on it.
+			const phase = getReasoningPlaybackPhase(playback.plan, nowSeconds);
+			if (!phase || !this.#dispatchStatus(messageId, block, playback.plan.steps[phase.cursor].code)) {
 				this.stop(messageId);
 				return;
 			}
-			const delay = this.#getNextDelay(playback);
-			if (delay === null) {
+			if (phase.nextAtSeconds === null) {
 				this.stop(messageId);
 				return;
 			}
-			playback.timerId = setTimeout(() => this.#advance(messageId), delay);
-		}
-		#advance(messageId) {
-			const playback = this.#playbacks.get(String(messageId));
-			if (!playback) {
-				return;
-			}
-			const nextCursor = (playback.cursor + 1) % playback.plan.steps.length;
-			playback.looped = playback.looped || nextCursor === 0;
-
-			// A tab frozen past several positions of the first pass jumps straight to the position the plan
-			// is at now, instead of repainting the block on every missed one. A loop has nothing to catch up to.
-			playback.cursor = playback.looped ? nextCursor : Math.max(nextCursor, getReasoningPlanPosition(playback.plan, getNowSeconds()) - 1);
-			this.#show(messageId);
+			const targetMs = phase.nextAtSeconds * MILLISECONDS_IN_SECOND;
+			const delay = Math.min(Math.max(0, targetMs - Date.now()), MAXIMUM_TICK_DELAY);
+			playback.timerId = setTimeout(() => this.#show(messageId), delay);
 		}
 
-		// The first pass targets the absolute plan time so a late tab catches up; a loop reuses plan intervals.
-		// Both are capped: the timer layer holds its own bound whatever plan reached it.
-		#getNextDelay(playback) {
-			const {
-				plan,
-				cursor,
-				looped
-			} = playback;
-			const steps = plan.steps;
-			if (steps.length < 2) {
-				return null;
-			}
-			const nextCursor = (cursor + 1) % steps.length;
-			if (looped || nextCursor === 0) {
-				// A non-positive interval would reschedule with no delay, so such a plan is not looped.
-				const duration = getStepDuration(steps, cursor) * MILLISECONDS_IN_SECOND;
-				return duration > 0 ? Math.min(Math.max(duration, MINIMUM_TICK_DELAY), MAXIMUM_TICK_DELAY) : null;
-			}
-			const targetMs = (getStartedAt(plan) + getStepOffset(steps[nextCursor])) * MILLISECONDS_IN_SECOND;
-			return Math.min(Math.max(0, targetMs - Date.now()), MAXIMUM_TICK_DELAY);
-		}
 		#getReasoningBlock(messageId) {
 			return im_v2_application_core.Core.getStore().getters['messages/builder/getBlocks'](messageId).find(item => item.id === im_v2_const.AiAssistantThinkingBlockId);
 		}
 
-		// False when the code of the position resolves to no phrase: the show has nothing to put on the block.
 		#dispatchStatus(messageId, block, code) {
-			// The codes resolve only while im.v2.component.message-list keeps pulling the aiassistant pool
-			// into BX.message through its lang_additional: this library owns no phrases and cannot ask for
-			// them in rel.
 			const text = main_core.Loc.getMessage(code);
 			if (!main_core.Type.isStringFilled(text)) {
 				im_v2_lib_logger.Logger.warn('CopilotSimpleStatus: no phrase for the plan code', code);
 				return false;
 			}
 
-			// The block already carries this phrase - the server seeds the first one itself - and the
-			// update would change nothing in the model while still repainting the block.
 			if (block.text === text) {
 				return true;
 			}
 
-			// updateBlock replaces the block as a whole, and its title comes from a phrase the client never gets.
 			void im_v2_application_core.Core.getStore().dispatch('messages/builder/updateBlock', {
 				messageId,
 				blockId: im_v2_const.AiAssistantThinkingBlockId,
@@ -275,8 +423,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 
 	exports.CopilotSimpleStatus = CopilotSimpleStatus;
 	exports.getReasoningPlanPosition = getReasoningPlanPosition;
+	exports.getRecentGenerationText = getRecentGenerationText;
 	exports.isReasoningPlanStale = isReasoningPlanStale;
+	exports.mergeRecentGenerationState = mergeRecentGenerationState;
 	exports.prepareReasoningPlan = prepareReasoningPlan;
+	exports.prepareRecentGenerationState = prepareRecentGenerationState;
 
 })(this.BX.Messenger.v2.Lib = this.BX.Messenger.v2.Lib || {}, BX, BX.Messenger.v2.Application, BX.Messenger.v2.Const, BX.Messenger.v2.Lib);
 //# sourceMappingURL=copilot-simple-status.bundle.js.map

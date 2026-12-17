@@ -515,14 +515,14 @@ class CPgUserStep extends CBasePgWizardStep
 			$option = $conn->query("select setting from pg_settings where name = 'standard_conforming_strings'")->fetch();
 			if (!isset($option['SETTING']) || $option['SETTING'] != 'on')
 			{
-				$this->SetError(GetMessage("PGWIZ_ERROR_PGSQL_CONFIG_ER"));
+				$this->SetError(GetMessage('PGWIZ_ERROR_PGSQL_CONFIG_ER'));
 				return;
 			}
 
 			$option = $conn->query("select setting from pg_settings where name = 'ac_ignore_maclabel'")->fetch();
 			if (isset($option['SETTING']) && $option['SETTING'] == 'false')
 			{
-				$this->SetError(GetMessage("PGWIZ_ERROR_PGSQL_CONFIG_MAC_ER"));
+				$this->SetError(GetMessage('PGWIZ_ERROR_PGSQL_CONFIG_MAC_ER'));
 				return;
 			}
 

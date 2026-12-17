@@ -16,6 +16,9 @@ jn.define('im/messenger/controller/recent/service/server-load/copilot', (require
 	const { BaseRecentService } = require('im/messenger/controller/recent/service/base');
 	const { PaginationState } = require('im/messenger/controller/recent/service/pagination/lib/state');
 	const { ServerLoadUtils } = require('im/messenger/controller/recent/service/server-load/lib/utils');
+	const {
+		getTitleRevision, bindPageTitleRevision, getPageTitleRevision, preserveTitlesChangedAfterRequest,
+	} = require('im/messenger/model/dialogues/copilot/title-state');
 
 	/**
 	 * @implements {IServerLoadService}
@@ -23,6 +26,16 @@ jn.define('im/messenger/controller/recent/service/server-load/copilot', (require
 	 */
 	class CopilotServerLoadService extends BaseRecentService
 	{
+		#titleRevisionByInitResult = new WeakMap();
+
+		bindInitResultContext(initResult, context)
+		{
+			if (initResult && typeof initResult === 'object' && context)
+			{
+				this.#titleRevisionByInitResult.set(initResult, context.titleRevision);
+			}
+		}
+
 		onInit()
 		{
 			this.logger.log('onInit');
@@ -44,8 +57,11 @@ jn.define('im/messenger/controller/recent/service/server-load/copilot', (require
 		 * @param {ServerLoadRequestContext} [context]
 		 * @return {object}
 		 */
-		getInitRequestOptions(mode, { currentFilterId } = {})
+		getInitRequestOptions(mode, context = {})
 		{
+			const { currentFilterId } = context;
+			context.titleRevision = getTitleRevision();
+
 			return currentFilterId === RecentFilterId.unread ? { unreadOnly: 'Y' } : {};
 		}
 
@@ -146,11 +162,15 @@ jn.define('im/messenger/controller/recent/service/server-load/copilot', (require
 		{
 			try
 			{
+				const titleRevision = getTitleRevision();
 				this.logger.log('createRequest the remaining rest options are formed, request...', restOptions);
 				const resultRequest = await RecentRest.getList(restOptions);
 				this.logger.log('createRequest result data:', resultRequest.data());
 
-				return resultRequest.data();
+				const page = resultRequest.data();
+				bindPageTitleRevision(page, titleRevision);
+
+				return page;
 			}
 			catch (error)
 			{
@@ -179,7 +199,9 @@ jn.define('im/messenger/controller/recent/service/server-load/copilot', (require
 
 			try
 			{
-				await this.processResult(initResult.copilotList, true);
+				await this.processResult(
+					initResult.copilotList, true, this.#titleRevisionByInitResult.get(initResult),
+				);
 				this.setPaginationState(initResult.copilotList);
 			}
 			catch (error)
@@ -193,7 +215,7 @@ jn.define('im/messenger/controller/recent/service/server-load/copilot', (require
 		 * @param {boolean} [firstPage]
 		 * @return {Promise<void>}
 		 */
-		async processResult(recentData, firstPage = false)
+		async processResult(recentData, firstPage = false, titleRevision = undefined)
 		{
 			if (!recentData || !Type.isArray(recentData.items))
 			{
@@ -204,6 +226,9 @@ jn.define('im/messenger/controller/recent/service/server-load/copilot', (require
 			}
 
 			const modelData = this.prepareDataForModels(recentData);
+			const changedTitles = preserveTitlesChangedAfterRequest(
+				modelData, this.store, titleRevision ?? getPageTitleRevision(recentData),
+			);
 
 			try
 			{
@@ -225,6 +250,7 @@ jn.define('im/messenger/controller/recent/service/server-load/copilot', (require
 					.ensureSectionForDialogIds(dialogIds, section);
 
 				this.showLoaderByRestResult(recentData);
+				ServerLoadUtils.refreshStaleCopilotTitles(this.store, changedTitles);
 			}
 			catch (error)
 			{

@@ -1,12 +1,12 @@
 import { Type } from 'main.core';
 
 import { Grid, Model } from 'booking.const';
-import { Core } from 'booking.core';
+import { bookingStore } from 'booking.lib.store';
 
 import { ConfirmedFilterValue, CounterDictionary } from './const';
 import { type BookingListFilterWithPeriod, type BookingUIFilter } from './types';
 
-type BookingStore = ReturnType<typeof Core.getStore>;
+type BookingStore = ReturnType<typeof bookingStore.get>;
 
 export class BookingFilter
 {
@@ -16,10 +16,24 @@ export class BookingFilter
 	{
 		if (!this.store)
 		{
-			this.store = Core.getStore();
+			this.store = bookingStore.get();
 		}
 
 		return this.store;
+	}
+
+	// Upper boundary of the booking transfer mode: null there means every future booking.
+	protected getTransferUntilTs(): number | null
+	{
+		return this.$store.getters[`${Model.Filter}/transferUntilTs`] ?? null;
+	}
+
+	// Never earlier than the current moment: bookings before a period that has not begun would hold the mode open.
+	protected getTransferFromTs(): number
+	{
+		const nowTs = Math.trunc(Date.now() / 1000);
+
+		return Math.max(this.$store.getters[`${Model.Filter}/transferFromTs`] ?? nowTs, nowTs);
 	}
 
 	public prepareFilter(fields: BookingUIFilter, withinMonth = false): BookingListFilterWithPeriod

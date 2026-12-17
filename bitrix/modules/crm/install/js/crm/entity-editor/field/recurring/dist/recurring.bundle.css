@@ -21,7 +21,7 @@
 
 .crm-entity-widget-content-block-recurring-email-section-container .placeholder::before {
 	content: attr(data-placeholder);
-	color: #999;
+	color: var(--ui-color-raw-text-999, #999);
 }
 
 .crm-entity-widget-content-block-recurring-loader {

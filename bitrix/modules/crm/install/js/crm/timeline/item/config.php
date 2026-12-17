@@ -39,6 +39,7 @@ return [
 		'calendar.util',
 		'crm.activity.file-uploader-popup',
 		'crm.ai.call',
+		'crm.ai.launch-availability',
 		'crm.ai.name-service',
 		'crm.audio-player',
 		'crm.entity-editor',

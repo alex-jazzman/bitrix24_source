@@ -4,6 +4,7 @@ import type { Popup } from 'main.popup';
 
 import { BitrixVue, type VueCreateAppResult } from 'ui.vue3';
 import { locMixin } from 'ui.vue3.mixins.loc-mixin';
+import { FocusNavigator, InteractivityChecker } from 'ui.a11y';
 
 import { settings } from 'tasks.v2.lib.analytics';
 import { TaskCard, type Params } from 'tasks.v2.application.task-card';
@@ -15,6 +16,12 @@ import { UserTypes } from 'tasks.v2.model.users';
 
 import { App } from './component/app';
 
+type HintRegistration = {
+	identity: Popup,
+	getContainer: () => ?HTMLElement,
+	close: () => void,
+};
+
 export class TaskCompactCard
 {
 	#params: Params;
@@ -22,6 +29,10 @@ export class TaskCompactCard
 	#application: ?VueCreateAppResult;
 	#handlers: { [eventName: string]: Function };
 	#openingFullCard: boolean;
+	#closing: boolean = false;
+	#unmounted: boolean = false;
+	#participantsHint: ?HintRegistration = null;
+	#releaseParticipantsHint: ?Function = null;
 
 	constructor(params: Params = {})
 	{
@@ -39,7 +50,7 @@ export class TaskCompactCard
 	{
 		// Esc or the overlay can close the popup before this extension loads: onAfterClose had no card to
 		// unmount, so the lifecycle is finished here; consumers still wait for CardClosed.
-		if (popup.isDestroyed())
+		if (this.#closing || this.#unmounted || popup.isDestroyed() || !popup.isShown())
 		{
 			this.unmount();
 
@@ -53,10 +64,11 @@ export class TaskCompactCard
 		// Esc or the overlay on the skeleton closes and destroys the popup while the application is still loading:
 		// focus has already been restored to the trigger, so nothing below may touch it. onAfterClose ran before
 		// the application existed and already sent CardClosed, so only unmounting it is left over.
-		if (!popup.isShown())
+		if (!this.#isShellActive())
 		{
 			this.#application?.unmount();
 			this.#application = null;
+			this.unmount();
 
 			return;
 		}
@@ -79,18 +91,167 @@ export class TaskCompactCard
 
 	unmount(): void
 	{
+		if (this.#unmounted)
+		{
+			return;
+		}
+
+		this.onClose();
+		this.#unmounted = true;
+
 		this.#unmountApplication();
 
 		this.#unsubscribe();
+	}
+
+	onClose(): void
+	{
+		if (this.#closing)
+		{
+			return;
+		}
+
+		this.#closing = true;
+		this.#closeParticipantsHint();
+	}
+
+	getParticipantsHintBoundary(edge: 'first' | 'last'): ?HTMLElement
+	{
+		const hint = this.#participantsHint;
+		const container = hint?.getContainer();
+		if (
+			!this.#isShellActive()
+			|| hint !== this.#participantsHint
+			|| !container?.isConnected
+			|| hint.identity.isDestroyed()
+			|| !hint.identity.isShown()
+			|| !hint.identity.getFocusTrap()?.isActive()
+		)
+		{
+			return null;
+		}
+
+		return this.#getBoundary(container, edge);
+	}
+
+	#isShellActive(): boolean
+	{
+		return Boolean(
+			!this.#closing
+			&& !this.#unmounted
+			&& this.#popup
+			&& !this.#popup.isDestroyed()
+			&& this.#popup.isShown()
+			&& this.#popup.getPopupContainer().isConnected
+			&& this.#popup.getFocusTrap()?.isActive(),
+		);
+	}
+
+	#getBoundary(container: HTMLElement, edge: 'first' | 'last'): ?HTMLElement
+	{
+		return edge === 'first'
+			? FocusNavigator.getFirst(container, { tabbableOnly: true })
+			: FocusNavigator.getLast(container, { tabbableOnly: true })
+		;
+	}
+
+	#getShellBoundary(edge: 'first' | 'last'): ?HTMLElement
+	{
+		return this.#isShellActive() ? this.#getBoundary(this.#popup.getPopupContainer(), edge) : null;
+	}
+
+	#registerParticipantsHint(hint: HintRegistration): () => void
+	{
+		if (hint.identity === this.#participantsHint?.identity)
+		{
+			return this.#releaseParticipantsHint;
+		}
+
+		this.#closeParticipantsHint();
+		if (!this.#isShellActive())
+		{
+			hint.identity.getFocusTrap()?.setRestoreFocus(false);
+			hint.close();
+
+			return () => {};
+		}
+
+		const release = (): void => {
+			hint.identity.unsubscribe('onClose', onClose);
+			hint.identity.unsubscribe('onDestroy', release);
+			if (this.#participantsHint?.identity === hint.identity)
+			{
+				this.#participantsHint = null;
+				this.#releaseParticipantsHint = null;
+			}
+		};
+
+		const onClose = (): void => {
+			const trap = hint.identity.getFocusTrap();
+			if (this.#isShellActive() && this.#participantsHint?.identity === hint.identity && !trap?.isActive())
+			{
+				// A pointer can dismiss the hint before its opening animation activates the trap.
+				trap?.activate({ initialFocus: false });
+			}
+
+			release();
+		};
+
+		this.#participantsHint = hint;
+		this.#releaseParticipantsHint = release;
+		hint.identity.subscribe('onClose', onClose);
+		hint.identity.subscribe('onDestroy', release);
+
+		return release;
+	}
+
+	#closeParticipantsHint(): void
+	{
+		const hint = this.#participantsHint;
+		const release = this.#releaseParticipantsHint;
+		if (hint)
+		{
+			hint.identity.getFocusTrap()?.setRestoreFocus(false);
+			hint.close();
+			release?.();
+		}
+	}
+
+	#getHintRestoreTarget(fullButton: ?HTMLElement): ?HTMLElement
+	{
+		if (!this.#isShellActive())
+		{
+			return null;
+		}
+
+		const container = this.#popup.getPopupContainer();
+		const activeElement = FocusNavigator.getActiveElement(container);
+		if (activeElement?.isConnected && container.contains(activeElement)
+			&& InteractivityChecker.isFocusable(activeElement))
+		{
+			return activeElement;
+		}
+
+		if (fullButton?.isConnected && container.contains(fullButton)
+			&& fullButton.getAttribute('aria-disabled') !== 'true' && InteractivityChecker.isFocusable(fullButton))
+		{
+			return fullButton;
+		}
+
+		return this.#getShellBoundary('first');
 	}
 
 	async #mountApplication(container: HTMLElement): Promise<void>
 	{
 		await Core.init();
 
+		if (!this.#isShellActive())
+		{
+			return;
+		}
+
 		const {
 			taskId,
-			checkListItemId,
 			analytics,
 			url,
 			closeCompleteUrl,
@@ -101,21 +262,27 @@ export class TaskCompactCard
 		const application = BitrixVue.createApp(App, {
 			id: taskId,
 			initialTask: Object.fromEntries(Object.entries(initialTask).filter(([, value]) => !Type.isNil(value))),
-			checkListItemId,
 			analytics,
 			focusVisible,
 		});
 
 		application.mixin(locMixin);
 		application.use(Core.getStore());
-		application.mount(container);
+		application.provide('compactCardFocus', {
+			isShellActive: () => this.#isShellActive(),
+			getShellBoundary: (edge) => this.#getShellBoundary(edge),
+			registerParticipantsHint: (hint) => this.#registerParticipantsHint(hint),
+			getHintRestoreTarget: (fullButton) => this.#getHintRestoreTarget(fullButton),
+		});
 
 		this.#application = application;
+		application.mount(container);
 	}
 
 	#unmountApplication(): void
 	{
 		this.#application?.unmount();
+		this.#application = null;
 
 		if (!this.#openingFullCard)
 		{

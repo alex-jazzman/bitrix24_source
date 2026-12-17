@@ -253,6 +253,7 @@ export class MainMenu extends RecentMenu
 
 		return {
 			title: Loc.getMessage('IM_SIDEBAR_MENU_DELETE_CHAT'),
+			dataset: { testid: 'im-sidebar-menu-delete-chat' },
 			design: MenuItemDesign.Alert,
 			onClick: async () => {
 				Analytics.getInstance().chatDelete.onClick(this.context.dialogId);

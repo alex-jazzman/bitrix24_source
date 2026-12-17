@@ -44,6 +44,7 @@ return [
 	],
 	'rel' => [
 		'ui.design-tokens',
+		'ui.design-tokens.air',
 		'ui.fonts.opensans',
 		'main.polyfill.promise',
 		'ajax',
@@ -61,6 +62,7 @@ return [
 		'ui.common',
 		'ui.a11y',
 		'ui.buttons',
+		'ui.buttons.icons',
 		'ui.notification',
 		'ui.dropdown',
 		'crm_disk_uploader',
@@ -87,5 +89,6 @@ return [
 		'main.popup',
 		'intranet.old-interface.intranet-common',
 		'crm.entity-editor.unavailable-fields-checker',
+		'crm.entity-editor.field.client-contacts-window',
 	],
 ];

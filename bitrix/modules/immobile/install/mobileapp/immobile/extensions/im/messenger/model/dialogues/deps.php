@@ -22,6 +22,7 @@ return [
 		'./src/copilot/model',
 		'./src/copilot/validator',
 		'./src/copilot/default-element',
+		'./src/copilot/title-state',
 		'./src/ai-assistant/model',
 		'./src/ai-assistant/validator',
 		'./src/ai-assistant/default-element',

@@ -24,7 +24,7 @@ export const Clients = {
 		{
 			return this.loc('BOOKING_BOOKING_AFTER_TITLE_CLIENTS_POPUP_TITLE');
 		},
-		rows(): { title: string, value: string }[]
+		rows(): { title: string, value: string, dataset?: { testid: string } }[]
 		{
 			return [
 				{
@@ -34,6 +34,7 @@ export const Clients = {
 				{
 					title: this.loc('BOOKING_BOOKING_AFTER_TITLE_CLIENTS_POPUP_TOTAL_CLIENTS'),
 					value: `<div>${this.totalClients}</div>`,
+					dataset: { testid: 'booking-after-title-clients-total' },
 				},
 			];
 		},
@@ -76,6 +77,7 @@ export const Clients = {
 			:title="title"
 			:rows="rows"
 			:button="button"
+			data-testid="booking-after-title-clients-value"
 		/>
 	`,
 };

@@ -205,7 +205,7 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/widget/pack-viewer', (
 				.catch((error) => {
 					logger.error('loadStickerPack', error);
 
-					StickerNotifier.showUnknownError();
+					StickerNotifier.showUnknownError(this.props.parentWidget);
 				})
 			;
 		}
@@ -241,12 +241,12 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/widget/pack-viewer', (
 			this.linkPack()
 				.then(() => {
 					this.props.close();
-					StickerNotifier.showPackLinkedSuccess();
+					StickerNotifier.showPackLinkedSuccess(this.props.parentWidget);
 					AnalyticsService.getInstance().sendAddStickerPack();
 				})
 				.catch((error) => {
 					logger.error('link pack error', error);
-					StickerNotifier.showUnknownError();
+					StickerNotifier.showUnknownError(this.props.parentWidget);
 					this.buttonRef.setLoading(false);
 				})
 			;
@@ -257,11 +257,11 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/widget/pack-viewer', (
 				this.service.unlinkPack(packId, packType)
 					.then(() => {
 						this.props.close();
-						StickerNotifier.showPackUnlinkedSuccess();
+						StickerNotifier.showPackUnlinkedSuccess(this.props.parentWidget);
 					})
 					.catch((error) => {
 						logger.error('unlinkActionHandler error', error);
-						StickerNotifier.showUnknownError();
+						StickerNotifier.showUnknownError(this.props.parentWidget);
 					})
 				;
 			});
@@ -275,7 +275,7 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/widget/pack-viewer', (
 					})
 					.catch((error) => {
 						logger.error('deletePackActionHandler error', error);
-						StickerNotifier.showUnknownError();
+						StickerNotifier.showUnknownError(this.props.parentWidget);
 					});
 			});
 		};

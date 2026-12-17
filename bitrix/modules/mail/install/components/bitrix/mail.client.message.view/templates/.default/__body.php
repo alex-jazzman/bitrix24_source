@@ -190,6 +190,10 @@ $senderAvatarParams['testId'] = 'mail-message-view-sender-avatar';
 							{
 								$avatarParams['imageUrl'] = $mailboxAvatarUrl;
 							}
+							elseif (Feature::isSenderAvatarAvailable() && !empty($avatarParams['senderAvatarImageUrl']))
+							{
+								$avatarParams['imageUrl'] = (string)$avatarParams['senderAvatarImageUrl'];
+							}
 						}
 						$result[] = array(
 							'URL' => $isAddressValid ? sprintf('mailto:%s', $email) : null,
@@ -352,9 +356,26 @@ $senderAvatarParams['testId'] = 'mail-message-view-sender-avatar';
 <?php
 $diskFiles = $message['__diskFiles'] ?? [];
 $ajaxAttachmentElementId = '';
+// The reading form lays out the files of a thread letter as those of the open one, in the view the reader chose
+$isReadRedesign = Feature::isReadRedesignAvailable();
+$attachmentsView = '';
+if ($isReadRedesign)
+{
+	Loc::loadMessages(dirname(__DIR__) . '/read/__body.php');
+	$attachmentsView = (string)(
+		\CUserOptions::getOption('mail', 'read_form', ['attachments_view' => 'tile'])['attachments_view'] ?? 'tile'
+	);
+	if (!in_array($attachmentsView, ['tile', 'list'], true))
+	{
+		$attachmentsView = 'tile';
+	}
+}
 ?>
 <?php if (!empty($message['__files']) || !empty($message['OPTIONS']['attachments'])) : ?>
-<div class="mail-msg-view-file-block mail-msg-view-border-bottom">
+<div class="mail-msg-view-file-block mail-msg-view-border-bottom"
+	<?php if ($attachmentsView !== ''): ?>
+		data-attachments-view="<?= htmlspecialcharsbx($attachmentsView) ?>"
+	<?php endif ?>>
 	<div class="mail-msg-view-file-text"><?=getMessage('MAIL_MESSAGE_ATTACHES') ?>:</div>
 	<?php
 	if (empty($message['__files']) && !empty($message['OPTIONS']['attachments']))
@@ -367,7 +388,7 @@ $ajaxAttachmentElementId = '';
 		<?php
 		if (!empty($message['__files']))
 		{
-			include __DIR__ . '/__files.php';
+			include ($isReadRedesign ? dirname(__DIR__) . '/read/__files.php' : __DIR__ . '/__files.php');
 		}
 		?>
 	</div>

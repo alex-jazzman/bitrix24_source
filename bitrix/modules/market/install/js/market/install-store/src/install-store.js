@@ -1,7 +1,11 @@
+export { getPricePolicyDisplay, isSubscriptionPricePolicy, isFreePricePolicy, PricePolicyDisplay } from './price-policy-display';
+
 import { Loc, Runtime, Type } from 'main.core';
 import { defineStore } from 'ui.vue3.pinia';
 import { markRaw, nextTick } from 'ui.vue3';
+
 import { sendAiSearchEvent } from 'market.ai-search-event';
+import { MarketLinks } from 'market.market-links';
 
 const MARKET_APPLICATION_LIMIT_EXCEEDED = 'MARKET_APPLICATION_LIMIT_EXCEEDED';
 let vibePlusApplicationLimitPopupPromise = null;
@@ -78,10 +82,6 @@ export const marketInstallState = defineStore('market-install', {
 		},
 
 		popupNodes: {},
-		versionSlider: {
-			currentItem: 0,
-			count: 0,
-		},
 	}),
 	actions: {
 		cleanLicenseError() {
@@ -151,11 +151,6 @@ export const marketInstallState = defineStore('market-install', {
 		showInstallPopup(isUpdate = false) {
 			if (!this.popupNodes[this.appInfo.CODE]) {
 				return;
-			}
-
-			if (isUpdate)
-			{
-				this.initSlider();
 			}
 
 			this.installPopup?.close();
@@ -396,7 +391,11 @@ export const marketInstallState = defineStore('market-install', {
 					);
 				}
 
-				if (previous && !this.closeDetailAfterInstall())
+				if (
+					previous
+					&& !this.closeDetailAfterInstall()
+					&& MarketLinks.needsReloadAfterInstall(previous.getUrl())
+				)
 				{
 					previous.reload();
 				}
@@ -486,34 +485,6 @@ export const marketInstallState = defineStore('market-install', {
 			});
 		},
 
-		initSlider() {
-			const versions = Array.isArray(this.appInfo.VERSIONS_FORMAT)
-				? this.appInfo.VERSIONS_FORMAT
-				: []
-			;
-			this.versionSlider.count = versions.length;
-			this.versionSlider.currentItem = this.versionSlider.count - 1;
-		},
-		prevVersion() {
-			if (this.versionSlider.count <= 0)
-			{
-				return;
-			}
-
-			this.versionSlider.currentItem = (
-				this.versionSlider.currentItem - 1 + this.versionSlider.count
-			) % this.versionSlider.count;
-		},
-		nextVersion() {
-			if (this.versionSlider.count <= 0)
-			{
-				return;
-			}
-
-			this.versionSlider.currentItem = (
-				this.versionSlider.currentItem + 1
-			) % this.versionSlider.count;
-		},
 		buildAppForm: function(clientId) {
 			return top.BX.Rest.AppForm.buildByApp(clientId, top.BX.Rest.EventType.INSTALL);
 		},

@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
-(function (exports, main_core, main_core_events, ui_a11y, im_v2_const, ui_notification, im_v2_lib_collab, im_v2_application_core, im_v2_lib_folder) {
+(function (exports, main_core, main_core_events, ui_a11y, im_v2_const, ui_notification, im_v2_lib_collab, im_v2_lib_sticker, im_v2_lib_logger, im_v2_application_core, im_v2_lib_folder) {
 	'use strict';
 
 	// A transport failure - a timeout, a cancelled request - answers with no `ex` at all, and the caller
@@ -342,9 +342,29 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 	};
 
+	const CopilotNotifier = {
+		// the server refuses the whole set at once, so the phrase speaks of the set and not of a single
+		// connection the user has just added
+		onMcpLimitExceeded() {
+			showNotification(main_core.Loc.getMessage('IM_NOTIFIER_COPILOT_MCP_LIMIT_ERROR'));
+		},
+		// the name comes from the connection of the user: the balloon renders its content as html, so the
+		// composed phrase is encoded
+		onMcpAuthUnavailable({
+			name
+		}) {
+			const text = main_core.Loc.getMessage('IM_NOTIFIER_COPILOT_MCP_AUTH_UNAVAILABLE_ERROR', {
+				'#NAME#': name
+			});
+			showNotification(main_core.Text.encode(text));
+		}
+	};
+
 	const EDIT_ERROR_NOTIFICATION_ID = 'im-message-edit-error';
 	const AI_TASK_REFUSAL_NOTIFICATION_ID = 'im-message-ai-task-refusal';
 	const DATE_NAVIGATION_ERROR_NOTIFICATION_ID = 'im-date-navigation-error';
+	// Stable id: every row clicked past the limit updates the balloon on screen instead of adding one more.
+	const FORWARD_RECIPIENTS_LIMIT_NOTIFICATION_ID = 'im-forward-recipients-limit';
 
 	// a balloon stands outside the tree of whoever asked for it, so a test reaches it by this locator
 	const DATE_NAVIGATION_ERROR_TEST_ID = 'im-notifier-date-navigation-error';
@@ -382,6 +402,13 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		},
 		onAddToFavoriteComplete() {
 			showNotification(main_core.Loc.getMessage('IM_NOTIFIER_MESSAGE_FAVORITE_ADD_COMPLETE'));
+		},
+		onForwardRecipientsLimit(limit) {
+			showNotification(main_core.Loc.getMessage('IM_NOTIFIER_MESSAGE_FORWARD_RECIPIENTS_LIMIT', {
+				'#LIMIT#': limit
+			}), {
+				id: FORWARD_RECIPIENTS_LIMIT_NOTIFICATION_ID
+			});
 		},
 		onForwardComplete(messagesIds, openChat) {
 			const text = messagesIds.length > 1 ? main_core.Loc.getMessage('IM_NOTIFIER_MESSAGE_FORWARD_NOTES_SEVERAL_MESSAGES_COMPLETE') : main_core.Loc.getMessage('IM_NOTIFIER_MESSAGE_FORWARD_NOTES_COMPLETE');
@@ -441,7 +468,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			ui_a11y.LiveAnnouncer.announce(text, presentation.politeness);
 		},
 		onEditError(reason) {
-			const text = main_core.Type.isStringFilled(reason?.message) ? reason.message : main_core.Loc.getMessage('IM_NOTIFIER_DEFAULT_ERROR');
+			const text = reason?.code === 'NETWORK_ERROR' ? main_core.Loc.getMessage('IM_NOTIFIER_MESSAGE_EDIT_NETWORK_ERROR') : main_core.Type.isStringFilled(reason?.message) ? reason.message : main_core.Loc.getMessage('IM_NOTIFIER_DEFAULT_ERROR');
 
 			// the reason comes from the response and reaches the balloon as raw html, so it is encoded;
 			// the stable id keeps repeated failures from stacking up as identical notifications
@@ -601,25 +628,60 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 	};
 
+	const UPLOAD_ERROR_NOTIFICATION_ID = 'im-sticker-upload-error';
+	const getLimitMessage = errorCode => {
+		if (errorCode === im_v2_const.ErrorCode.sticker.maxStickers) {
+			return main_core.Loc.getMessage('IM_NOTIFIER_MESSAGE_STICKERS_LIMIT_ERROR');
+		}
+		if (errorCode === im_v2_const.ErrorCode.sticker.maxPacks) {
+			return main_core.Loc.getMessage('IM_NOTIFIER_MESSAGE_STICKER_PACK_LIMIT_ERROR');
+		}
+		return null;
+	};
 	const StickerNotifier = {
 		handleLimits(error) {
-			if (error.code === im_v2_const.ErrorCode.sticker.maxStickers) {
-				this.onAddStickerError();
-			} else if (error.code === im_v2_const.ErrorCode.sticker.maxPacks) {
-				this.onAddPackError();
+			const message = getLimitMessage(error.code);
+			if (message) {
+				showNotification(message);
 			}
+		},
+		/**
+		 * A file refused while it is being uploaded comes with a reason of its own. Several files
+		 * refused for the same reason share a notification: its identifier keeps them from stacking.
+		 *
+		 * The reason is the only text here that is not a phrase of ours - it comes from the uploader -
+		 * and the notification draws what it is given as markup, so it is encoded on the way in.
+		 */
+		onUploadError(message) {
+			showNotification(main_core.Text.encode(message), {
+				id: `${UPLOAD_ERROR_NOTIFICATION_ID}:${message}`
+			});
+		},
+		/**
+		 * The server refuses uploaded files one by one, so a single answer can carry several
+		 * reasons at once; every reason is shown once, no matter how many files it hit. A refusal
+		 * this side cannot name (a lost connection, an unforeseen answer) is still told about.
+		 */
+		onUploadErrors(errors) {
+			const messages = new Set();
+			errors.forEach(({
+				code
+			}) => {
+				const message = getLimitMessage(code) ?? im_v2_lib_sticker.getUploadErrorMessage(code);
+				if (message) {
+					messages.add(message);
+				}
+			});
+			if (messages.size === 0 && errors.length > 0) {
+				messages.add(main_core.Loc.getMessage('IM_NOTIFIER_DEFAULT_ERROR'));
+			}
+			messages.forEach(message => showNotification(message));
 		},
 		onLinkPackComplete() {
 			showNotification(main_core.Loc.getMessage('IM_NOTIFIER_MESSAGE_STICKER_PACK_LINK_COMPLETE'));
 		},
 		onLinkPackError() {
 			showNotification(main_core.Loc.getMessage('IM_NOTIFIER_MESSAGE_STICKER_PACK_LINK_ERROR'));
-		},
-		onAddStickerError() {
-			showNotification(main_core.Loc.getMessage('IM_NOTIFIER_MESSAGE_STICKERS_LIMIT_ERROR'));
-		},
-		onAddPackError() {
-			showNotification(main_core.Loc.getMessage('IM_NOTIFIER_MESSAGE_STICKER_PACK_LIMIT_ERROR'));
 		},
 		onCreatePackComplete() {
 			showNotification(main_core.Loc.getMessage('IM_NOTIFIER_MESSAGE_STICKER_PACK_CREATE_COMPLETE'));
@@ -638,9 +700,118 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 	};
 
+	const AI_ERROR_HANDLER_EXTENSION = 'ai.ajax-error-handler';
+	const INFO_HELPER_EXTENSION = 'ui.info-helper';
+
+	// the dictation of the agent chat goes to the AI under a context of its own (`DictationManager`)
+	const DICTATION_CONTEXT_ID = 'chat_dictation';
+
+	// the baas limit is not a tariff of the portal but a service of the ai module, and the offer of it is
+	// the module's own: it alone knows what to show and where
+	const BAAS_LIMIT_ERROR_CODE = 'LIMIT_IS_EXCEEDED_BAAS';
+
+	// the slider of spent AI requests - the offer the portal showed for a limit of the copilot before
+	// there was a dictation. The server names a slider only when it has one to name: without a promo the
+	// engine spells the limit as the bare `LIMIT_IS_EXCEEDED` and sends no data with it at all, and the
+	// way out of the balloon has to lead somewhere all the same
+	const DEFAULT_LIMIT_SLIDER_CODE = 'limit_copilot_requests';
+
+	// the data the engine puts into a refusal by limit: what of it is filled depends on the tariff and
+	// on the zone of the portal
+
+	// the state the engine of the ai module names for a portal on the top Vibe+ tariff
+	const VIBE_PLUS_TECHNICAL_LIMIT_STATE = 'TechnicalLimit';
+	const isTechnicalLimit = customData => {
+		return customData?.vibePlusLimitState === VIBE_PLUS_TECHNICAL_LIMIT_STATE;
+	};
+
+	/**
+	 * Which slider a spent limit leads to is named by the server: it differs by tariff and by zone
+	 * (ERR-005). The baas limit is the one refusal the ai module answers by an offer of its own, and it
+	 * alone brings the extension of that module over: an ordinary limit is a slider of the portal and
+	 * nothing else.
+	 */
+	const showLimitOffer = async (errorCode, customData) => {
+		try {
+			if (errorCode === BAAS_LIMIT_ERROR_CODE) {
+				const {
+					AjaxErrorHandler
+				} = await main_core.Runtime.loadExtension(AI_ERROR_HANDLER_EXTENSION);
+				AjaxErrorHandler.handleTextGenerateError({
+					errorCode,
+					sliderCode: customData?.sliderCode,
+					showSliderWithMsg: customData?.showSliderWithMsg,
+					vibePlusLimitState: customData?.vibePlusLimitState,
+					// the balloon has no element of its own to hang a widget on, so the baas limit is
+					// offered by a slider as well
+					baasOptions: {
+						context: DICTATION_CONTEXT_ID,
+						useSlider: true
+					}
+				});
+				return;
+			}
+			const {
+				FeaturePromotersRegistry
+			} = await main_core.Runtime.loadExtension(INFO_HELPER_EXTENSION);
+			FeaturePromotersRegistry.getPromoter({
+				code: customData?.sliderCode ?? DEFAULT_LIMIT_SLIDER_CODE
+			}).show();
+		} catch (error) {
+			im_v2_lib_logger.Logger.error('SpeechNotifier: the offer of the subscription did not load', error);
+		}
+	};
+
+	/**
+	 * A portal on the top Vibe+ tariff has nothing left to buy: the limit of it is technical, and both the
+	 * subscription and the text about spent free requests would be about something else. Which of the two
+	 * a refusal is, its own data says, so the balloon is shown at once: the panel of the input has already
+	 * gone back to its usual look, and a dictation that was dropped without a word is all the user sees
+	 * until it appears.
+	 */
+	const showLimitNotification = (errorCode, customData) => {
+		if (isTechnicalLimit(customData)) {
+			showNotification(main_core.Loc.getMessage('IM_NOTIFIER_DICTATION_LIMIT_TECHNICAL'));
+			return;
+		}
+		showNotification(main_core.Loc.getMessage('IM_NOTIFIER_DICTATION_LIMIT'), {
+			actions: [{
+				title: main_core.Loc.getMessage('IM_NOTIFIER_DICTATION_LIMIT_ACTION'),
+				events: {
+					click: () => showLimitOffer(errorCode, customData)
+				}
+			}]
+		});
+	};
 	const SpeechNotifier = {
 		onRecognitionError() {
 			showNotification(main_core.Loc.getMessage('IM_NOTIFIER_AUDIO_INPUT_ERROR'));
+		},
+		// The dictation of the agent chat tells its refusals apart: a voice that was not made out is
+		// dictated again, a recognition that never came back is repeated, and a service that is down is
+		// waited out or typed around. The failure of the browser dictation above is left alone - it
+		// belongs to the other chats, which recognize speech in the browser itself.
+		onDictationEmpty() {
+			showNotification(main_core.Loc.getMessage('IM_NOTIFIER_DICTATION_EMPTY'));
+		},
+		onDictationUnavailable() {
+			showNotification(main_core.Loc.getMessage('IM_NOTIFIER_DICTATION_UNAVAILABLE'));
+		},
+		onDictationMicrophoneDenied(recordingCode) {
+			const phrase = recordingCode === 'accessDeniedBySystem' ? 'IM_NOTIFIER_DICTATION_MICROPHONE_DENIED_BY_SYSTEM' : 'IM_NOTIFIER_DICTATION_MICROPHONE_DENIED';
+			showNotification(main_core.Loc.getMessage(phrase));
+		},
+		onDictationFailed() {
+			showNotification(main_core.Loc.getMessage('IM_NOTIFIER_DICTATION_FAILED'));
+		},
+		onDictationTimeout() {
+			showNotification(main_core.Loc.getMessage('IM_NOTIFIER_DICTATION_TIMEOUT'));
+		},
+		// the only refusal the messenger cannot lift by itself, so the balloon carries the way out with it -
+		// unless there is none to carry, and then it says what the refusal really is. The extension of the
+		// ai module is loaded behind the way out and not before the balloon
+		onDictationLimitExceeded(errorCode, customData) {
+			showLimitNotification(errorCode, customData);
 		}
 	};
 
@@ -793,6 +964,16 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 	};
 
+	// `ui.notification` draws the action itself, so the locator of the way back is an option of the action
+	// and not markup of ours: a balloon stands outside the tree of whoever asked for it.
+	const HIDE_UNDO_TEST_ID = 'im-folder-hide-undo';
+
+	// One name for every notice of a hide, the one offering a way back and the one promising nothing
+	// alike: `ui.notification` keeps a single balloon per name and rewrites it, text and actions
+	// together, so the next hide replaces the notice of the previous one instead of standing beside it.
+	// Two of them read the same word for word and neither names its folder, and a balloon carrying a
+	// way back lives at least twenty seconds - long enough for the second hide to land next to it.
+	const HIDE_NOTIFICATION_ID = 'im-folder-hide';
 	const FolderNotifier = {
 		handleCompositionError(error) {
 			const NotificationTextByErrorCode = {
@@ -840,12 +1021,28 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		onAddChatComplete() {
 			showNotification(main_core.Loc.getMessage('IM_NOTIFIER_FOLDER_CHAT_ADD_COMPLETE'));
 		},
-		// Both confirmations speak of the navigation alone and never of the composition of "All": that link
-		// is explained where the user meets it - by the caption of the hidden section and by the locked
-		// source row - and a message that fades cannot answer a question asked a week later. Neither phrase
-		// carries a count: one save brings back as many folders as it likes and still says this once.
-		onHideComplete() {
-			showNotification(main_core.Loc.getMessage('IM_NOTIFIER_FOLDER_HIDE_COMPLETE'));
+		// The promise follows a property of the folder and not the change this hide made: a folder whose
+		// chats were in "All" already reads the very same phrase.
+		onHideComplete(folderCode, onUndo) {
+			if (!im_v2_lib_folder.FolderManager.hasOwnSourceInAll(folderCode)) {
+				showNotification(main_core.Loc.getMessage('IM_NOTIFIER_FOLDER_HIDE_COMPLETE'), {
+					id: HIDE_NOTIFICATION_ID,
+					// The rewrite of a balloon drops what the previous hide offered, so a notice that has
+					// no way back of its own says so instead of leaving the one standing there.
+					actions: []
+				});
+				return;
+			}
+			showNotification(main_core.Loc.getMessage('IM_NOTIFIER_FOLDER_HIDE_COMPLETE_CHATS_IN_ALL'), {
+				id: HIDE_NOTIFICATION_ID,
+				actions: [{
+					title: main_core.Loc.getMessage('IM_NOTIFIER_FOLDER_HIDE_UNDO'),
+					testId: HIDE_UNDO_TEST_ID,
+					events: {
+						click: onUndo
+					}
+				}]
+			});
 		},
 		onShowComplete() {
 			showNotification(main_core.Loc.getMessage('IM_NOTIFIER_FOLDER_SHOW_COMPLETE'));
@@ -910,6 +1107,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		return loadingPromise;
 	};
 	const ForwardNotifier = {
+		async showProgress(params) {
+			const notifier = await loadForwardNotifier();
+			return notifier.showProgress(params);
+		},
 		async showResult(params) {
 			const notifier = await loadForwardNotifier();
 			return notifier.showResult(params);
@@ -937,6 +1138,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		folder: FolderNotifier,
 		scheduledMessage: ScheduledMessageNotifier,
 		forward: ForwardNotifier,
+		copilot: CopilotNotifier,
 		onCopyTextComplete() {
 			showNotification(main_core.Loc.getMessage('IM_NOTIFIER_TEXT_COPY_COMPLETE'));
 		},
@@ -968,5 +1170,5 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	exports.Notifier = Notifier;
 	exports.extractRestErrorCode = extractRestErrorCode;
 
-})(this.BX.Messenger.v2.Lib = this.BX.Messenger.v2.Lib || {}, BX, BX.Event, BX.UI.Accessibility, BX.Messenger.v2.Const, BX.UI.Notification, BX.Messenger.v2.Lib, BX.Messenger.v2.Application, BX.Messenger.v2.Lib);
+})(this.BX.Messenger.v2.Lib = this.BX.Messenger.v2.Lib || {}, BX, BX.Event, BX.UI.Accessibility, BX.Messenger.v2.Const, BX.UI.Notification, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Application, BX.Messenger.v2.Lib);
 //# sourceMappingURL=notifier.bundle.js.map

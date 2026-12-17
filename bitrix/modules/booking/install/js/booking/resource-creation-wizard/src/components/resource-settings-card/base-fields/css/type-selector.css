@@ -1,0 +1,75 @@
+/* The footer of the search of `ui.entity-selector` is drawn in one line: the label of the creation,
+   the name the user has typed and the ⌘+Enter hint share the width of the list, and the name — the
+   only part of it written by the user — is the one cut by the ellipsis. In the list of the «Тип»
+   field the name is given a line of its own under the label.
+
+   The footer keeps the 54px the library gives it: the room for the second line is taken out of the
+   density of the text, not out of the height of the plaque. The scale is the one the item of this
+   same list is built on — it holds two lines in 48px — and the line height is
+   `--ui-font-line-height-3xs`, the tightest step the product has. Three lines at their worst — the
+   label and two of the name — come to 48px, which the 54px of the footer holds with room to spare,
+   so the block of text stands in the middle of it, against the middle of the plus on the left.
+
+   `ui.entity-selector` draws its footers for everyone, so the rules hang on a mark the field puts
+   on its own dialog — the same way the rules of the item hang on `booking--rcw--type-item`. */
+
+.booking--rcw--type-selector .ui-selector-search-footer-box {
+	position: relative;
+	display: block;
+	min-width: 0;
+	white-space: normal;
+	/* The line of the footer used to be laid out by a flex box, which packs what is on it to the
+	   left whatever the text alignment of the list around it says. The lines below are laid out as
+	   text, so the alignment has to be named: otherwise they are centred by the stub of the empty
+	   search above them and stand under nothing. */
+	text-align: start;
+	/* The strut of a line box is as tall as the line height of its own container: left at the 16px
+	   of the library it would make the first line taller than the text standing on it. */
+	font-size: var(--ui-font-size-xs);
+	line-height: var(--ui-font-line-height-3xs);
+}
+
+/* The label names the action and keeps the first line; the name under it is the content, and it
+   stays the larger of the two. */
+.booking--rcw--type-selector .ui-selector-search-footer-label {
+	display: block;
+	margin-right: 0;
+	font-size: var(--ui-font-size-xs);
+	line-height: var(--ui-font-line-height-3xs);
+}
+
+/* The name goes under the label, under its first letter, over two lines at most: a longer one is
+   cut by the ellipsis of the second line instead of running out of the list. */
+.booking--rcw--type-selector .ui-selector-search-footer-query {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	max-height: calc(var(--ui-font-size-md) * var(--ui-font-line-height-3xs) * 2);
+	margin-left: 31px;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	white-space: normal;
+	font-size: var(--ui-font-size-md);
+	line-height: var(--ui-font-line-height-3xs);
+}
+
+/* The library draws the slot of the spinner last and gives it 45x48: in the flow it would stand
+   under the name as a line of its own, eat the width of the name and take the block of text off
+   the middle of the plus. It is pinned to the end of the first line instead, out of the flow
+   altogether, so the height of the block is the two lines of text and nothing else. The 17px
+   spinner the library puts inside centres itself on the slot. */
+.booking--rcw--type-selector .ui-selector-search-footer-loader {
+	position: absolute;
+	top: 0;
+	right: 0;
+	width: 20px;
+	height: calc(var(--ui-font-size-xs) * var(--ui-font-line-height-3xs));
+}
+
+/* The hint of the keyboard keeps its place on the right of both lines and is not squeezed by the
+   name next to it. */
+.booking--rcw--type-selector .ui-selector-search-footer-cmd {
+	flex: none;
+	align-self: center;
+	margin-left: 8px;
+}

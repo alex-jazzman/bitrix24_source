@@ -465,7 +465,7 @@ export class BackgroundPublication
 		{
 			Analytics.getInstance().onBackgroundEffectChange({
 				mode: Hardware.backgroundBlurMode,
-				callId: this.#getCall() ? Util.getCallIdentifier(this.#getCall()) : undefined,
+				callId: this.#getCall() ? Util.getAnalyticsCallIdentifier(this.#getCall()) : undefined,
 			});
 		}
 
@@ -552,7 +552,7 @@ export class BackgroundPublication
 
 		Analytics.getInstance().onBackgroundError({
 			errorType: type,
-			callId: this.#getCall() ? Util.getCallIdentifier(this.#getCall()) : undefined,
+			callId: this.#getCall() ? Util.getAnalyticsCallIdentifier(this.#getCall()) : undefined,
 		});
 
 		this.#getCall()?.log(`Background effect error: type=${type}, fatal=${fatal}, message=${message}`);

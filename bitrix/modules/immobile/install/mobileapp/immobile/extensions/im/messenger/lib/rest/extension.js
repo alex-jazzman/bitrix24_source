@@ -48,15 +48,19 @@ jn.define('im/messenger/lib/rest', (require, exports, module) => {
 	};
 
 	/**
+	 * Keeps the whole answer instead of its data alone. An action that refuses a part of the
+	 * request answers with data and errors at once, and such an answer arrives here rejected -
+	 * together with the data the server did accept.
+	 *
 	 * @template T
 	 * @param {string} action
 	 * @param {ajaxConfig} config
 	 * @param {{ maskDataKeysInLog?: Array<string> }} [options] - `config.data` keys
 	 * whose content must not reach the device log (masked in the request,
 	 * response and catch log entries)
-	 * @return {Promise<T>}
+	 * @return {Promise<RunActionResponse<T>>}
 	 */
-	const runAction = (action, config = {}, options = {}) => {
+	const runActionWithResponse = (action, config = {}, options = {}) => {
 		const logConfig = createConfigForLog(config, options);
 		logger.log('ajax.runAction.request >>', action, logConfig);
 
@@ -65,7 +69,7 @@ jn.define('im/messenger/lib/rest', (require, exports, module) => {
 				.then((response) => {
 					logger.log('ajax.runAction.response <<', response, action, logConfig);
 
-					return resolve(response.data);
+					return resolve(response);
 				})
 				.catch((response) => {
 					logger.error('ajax.runAction.catch:', response, action, logConfig);
@@ -76,10 +80,28 @@ jn.define('im/messenger/lib/rest', (require, exports, module) => {
 						handleGuestSessionTerminated();
 					}
 
-					return reject(response.errors);
+					return reject(response);
 				})
 			;
 		});
+	};
+
+	/**
+	 * @template T
+	 * @param {string} action
+	 * @param {ajaxConfig} config
+	 * @param {{ maskDataKeysInLog?: Array<string> }} [options] - `config.data` keys
+	 * whose content must not reach the device log (masked in the request,
+	 * response and catch log entries)
+	 * @return {Promise<T>}
+	 */
+	const runAction = (action, config = {}, options = {}) => {
+		return runActionWithResponse(action, config, options).then(
+			(response) => response.data,
+			(response) => {
+				throw response.errors;
+			},
+		);
 	};
 
 	/**
@@ -138,6 +160,7 @@ jn.define('im/messenger/lib/rest', (require, exports, module) => {
 
 	module.exports = {
 		runAction,
+		runActionWithResponse,
 		runAbortableAction,
 		callMethod,
 		createConfigForLog,

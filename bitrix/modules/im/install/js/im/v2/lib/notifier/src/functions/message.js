@@ -9,6 +9,8 @@ import { showNotification, type NotificationAction } from '../utils/notification
 const EDIT_ERROR_NOTIFICATION_ID = 'im-message-edit-error';
 const AI_TASK_REFUSAL_NOTIFICATION_ID = 'im-message-ai-task-refusal';
 const DATE_NAVIGATION_ERROR_NOTIFICATION_ID = 'im-date-navigation-error';
+// Stable id: every row clicked past the limit updates the balloon on screen instead of adding one more.
+const FORWARD_RECIPIENTS_LIMIT_NOTIFICATION_ID = 'im-forward-recipients-limit';
 
 // a balloon stands outside the tree of whoever asked for it, so a test reaches it by this locator
 const DATE_NAVIGATION_ERROR_TEST_ID = 'im-notifier-date-navigation-error';
@@ -67,6 +69,14 @@ export const MessageNotifier = {
 	onAddToFavoriteComplete(): void
 	{
 		showNotification(Loc.getMessage('IM_NOTIFIER_MESSAGE_FAVORITE_ADD_COMPLETE'));
+	},
+
+	onForwardRecipientsLimit(limit: number): void
+	{
+		showNotification(
+			Loc.getMessage('IM_NOTIFIER_MESSAGE_FORWARD_RECIPIENTS_LIMIT', { '#LIMIT#': limit }),
+			{ id: FORWARD_RECIPIENTS_LIMIT_NOTIFICATION_ID },
+		);
 	},
 
 	onForwardComplete(messagesIds: number[], openChat: () => void): void
@@ -150,9 +160,12 @@ export const MessageNotifier = {
 
 	onEditError(reason: ?RunActionError): void
 	{
-		const text = Type.isStringFilled(reason?.message)
-			? reason.message
-			: Loc.getMessage('IM_NOTIFIER_DEFAULT_ERROR');
+		const text = reason?.code === 'NETWORK_ERROR'
+			? Loc.getMessage('IM_NOTIFIER_MESSAGE_EDIT_NETWORK_ERROR')
+			: (Type.isStringFilled(reason?.message)
+				? reason.message
+				: Loc.getMessage('IM_NOTIFIER_DEFAULT_ERROR'))
+		;
 
 		// the reason comes from the response and reaches the balloon as raw html, so it is encoded;
 		// the stable id keeps repeated failures from stacking up as identical notifications

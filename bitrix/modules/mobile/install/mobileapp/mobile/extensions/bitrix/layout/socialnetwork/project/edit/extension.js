@@ -5,12 +5,19 @@
 	const { RequestExecutor } = require('rest');
 	const { BottomSheet } = require('bottom-sheet');
 	const { ButtonsToolbar } = require('layout/ui/buttons-toolbar');
+	const { Button, ButtonDesign, ButtonSize } = require('ui-system/form/buttons/button');
 	const { ProjectNameField } = require('layout/socialnetwork/project/fields/name');
 	const { ProjectTagsField } = require('layout/socialnetwork/project/fields/tags');
 	const { guid } = require('utils/guid');
 
+	/**
+	 * @extends {LayoutComponent<ProjectEditProps, ProjectEditState>}
+	 */
 	class ProjectEdit extends LayoutComponent
 	{
+		/**
+		 * @returns {{ public: 'public', private: 'private', secret: 'secret' }}
+		 */
 		static get projectTypes()
 		{
 			return {
@@ -20,6 +27,9 @@
 			};
 		}
 
+		/**
+		 * @param {ProjectEditProps} props
+		 */
 		constructor(props)
 		{
 			super(props);
@@ -61,11 +71,17 @@
 			BX.addCustomEvent('onFileUploadStatusChanged', this.onFileUploadStatusChanged.bind(this));
 		}
 
+		/**
+		 * @returns {LayoutWidget}
+		 */
 		get layoutWidget()
 		{
 			return this.props.layoutWidget;
 		}
 
+		/**
+		 * @returns {ReturnType<typeof View>}
+		 */
 		render()
 		{
 			return View(
@@ -203,21 +219,30 @@
 				),
 				ButtonsToolbar({
 					buttons: [
-						new CancelButton({
+						Button({
+							testId: 'CANCELBUTTON',
+							design: ButtonDesign.PLAIN,
+							size: ButtonSize.L,
+							stretched: true,
 							text: BX.message('MOBILE_LAYOUT_PROJECT_EDIT_CANCEL'),
 							onClick: () => this.onCancelClick(),
-							style: {},
 						}),
-						new PrimaryButton({
+						Button({
+							testId: 'PRIMARYBUTTON',
+							design: ButtonDesign.PLAN_ACCENT,
+							size: ButtonSize.L,
+							stretched: true,
 							text: BX.message('MOBILE_LAYOUT_PROJECT_EDIT_SAVE'),
 							onClick: () => this.onSaveClick(),
-							style: {},
 						}),
 					],
 				}),
 			);
 		}
 
+		/**
+		 * @returns {void}
+		 */
 		onSaveClick()
 		{
 			if (!this.state.name || this.state.name.trim() === '')
@@ -259,11 +284,18 @@
 				});
 		}
 
+		/**
+		 * @returns {void}
+		 */
 		onCancelClick()
 		{
 			this.close();
 		}
 
+		/**
+		 * @param {() => void} [callback]
+		 * @returns {void}
+		 */
 		close(callback = () => {})
 		{
 			const resultCallback = () => {
@@ -274,6 +306,12 @@
 			this.layoutWidget.close(resultCallback);
 		}
 
+		/**
+		 * @param {string} eventName
+		 * @param {ProjectAvatarUploadPayload} eventData
+		 * @param {string} taskId
+		 * @returns {boolean} false when the task is not an avatar upload
+		 */
 		onFileUploadStatusChanged(eventName, eventData, taskId)
 		{
 			if (taskId.indexOf('projectAvatar-') !== 0)
@@ -320,6 +358,11 @@
 
 	class Action
 	{
+		/**
+		 * @param {ProjectEditState} fields
+		 * @param {number|string} ownerId owner of the workgroup before the edit
+		 * @returns {Promise<void>}
+		 */
 		static save(fields, ownerId)
 		{
 			return new Promise((resolve, reject) => {
@@ -343,6 +386,10 @@
 			});
 		}
 
+		/**
+		 * @param {ProjectEditState} fields
+		 * @returns {Promise<RestRequestResult>}
+		 */
 		static saveProjectFields(fields)
 		{
 			return new Promise((resolve, reject) => {
@@ -386,6 +433,10 @@
 			});
 		}
 
+		/**
+		 * @param {ProjectEditState} fields
+		 * @returns {Promise<RestRequestResult>}
+		 */
 		static saveModerators(fields)
 		{
 			return new Promise((resolve, reject) => {
@@ -405,6 +456,11 @@
 			});
 		}
 
+		/**
+		 * @param {ProjectEditState} fields
+		 * @param {number|string} ownerId owner of the workgroup before the edit
+		 * @returns {Promise<RestRequestResult|void>}
+		 */
 		static saveOwner(fields, ownerId)
 		{
 			if (ownerId === fields.ownerData.id)
@@ -427,6 +483,10 @@
 			});
 		}
 
+		/**
+		 * @param {ProjectPrivacyType} type
+		 * @returns {{ OPENED: 'Y' | 'N', VISIBLE: 'Y' | 'N' }}
+		 */
 		static typeToFields(type)
 		{
 			switch (type)
@@ -456,8 +516,9 @@
 	class ProjectEditManager
 	{
 		/**
-		 * @param data
-		 * @param {PageManager} parentWidget
+		 * @param {ProjectEditOptions} data
+		 * @param {PageManager|LayoutWidget} [parentWidget]
+		 * @returns {void}
 		 */
 		static open(data, parentWidget = PageManager)
 		{

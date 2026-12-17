@@ -13,12 +13,31 @@
 	flex-shrink: 0;
 	display: flex;
 	align-items: center;
+	position: relative;
 	margin: var(--margin-button);
 	padding: var(--padding-button);
 	line-height: 0;
+	isolation: isolate;
 }
 .tasks-field-importance.--readonly {
 	cursor: default;
+}
+
+/* Out-of-flow layer centered on the icon: the wrapper keeps full control of the button geometry. */
+.tasks-field-importance::before {
+	content: "";
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	z-index: -1;
+	width: calc(var(--size-icon, 24px) + 2 * var(--ui-space-inset-2xs2));
+	height: calc(var(--size-icon, 24px) + 2 * var(--ui-space-inset-2xs2));
+	border-radius: var(--ui-border-radius-md);
+	translate: -50% -50%;
+	transition: background-color 150ms ease;
+}
+.tasks-field-importance:not(.--readonly):hover::before {
+	background-color: var(--ui-color-bg-state-hover-default);
 }
 
 .tasks-field-importance:focus-visible {
@@ -32,8 +51,10 @@
 	--ui-icon-set__icon-size: var(--size-icon);
 }
 .tasks-field-importance.--active .tasks-field-importance__icon {
-	background: radial-gradient(circle at bottom, var(--ui-color-accent-main-warning) 0%, var(--ui-color-accent-main-alert) 67%);
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-alert);
 }
-.tasks-field-importance.--active:hover .tasks-field-importance__icon {
-	opacity: 0.8;
+/* (0,4,0) outranks the BIcon hoverable color mix (0,3,0) regardless of stylesheet order. */
+.tasks-field-importance.--active:hover .tasks-field-importance__icon,
+.tasks-field-importance.--active:active .tasks-field-importance__icon {
+	background: var(--ui-icon-set__icon-color);
 }

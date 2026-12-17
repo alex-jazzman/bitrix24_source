@@ -134,6 +134,34 @@ jn.define('im/messenger/model/recent/normalizer', (require, exports, module) => 
 			{
 				result.options.birthdayPlaceholder = fields.options.birthdayPlaceholder;
 			}
+
+			if (Type.isBoolean(fields.options.draftRow))
+			{
+				result.options.draftRow = fields.options.draftRow;
+			}
+
+			// null is the note taken off: the options of an element are merged key by key, so a key
+			// left out would keep the note it had
+			if (Type.isNull(fields.options.draftReturn))
+			{
+				result.options.draftReturn = null;
+			}
+			else
+			{
+				const draftReturn = prepareDraftReturn(fields.options.draftReturn);
+				if (draftReturn)
+				{
+					result.options.draftReturn = draftReturn;
+				}
+			}
+		}
+
+		// A row that has a message of its own is no row held by a draft any more: clearing the draft
+		// must not take it off the list. The message of an outgoing one counts too, its id is the
+		// temporary uuid of the queue.
+		if (hasOwnMessage(result.message))
+		{
+			result.options.draftRow = false;
 		}
 
 		if (Type.isPlainObject(fields.uploadingState))
@@ -154,6 +182,52 @@ jn.define('im/messenger/model/recent/normalizer', (require, exports, module) => 
 		}
 
 		return result;
+	}
+
+	/**
+	 * Zero is no message of its own: it is the id the default element of the model carries, and a row
+	 * read back from the local database brings it along.
+	 * @param {?object} message
+	 * @return {boolean}
+	 */
+	function hasOwnMessage(message)
+	{
+		const id = message?.id;
+
+		return (Type.isNumber(id) && id > 0) || Type.isStringFilled(id);
+	}
+
+	/**
+	 * The note of an element a draft put back into the sets of its sections, as it comes from the
+	 * model or back from the local database. A note without a section says nothing and is dropped.
+	 * A message of its own does not take it off, unlike options.draftRow: the element had its message
+	 * before the draft, and the service compares it with the one the note was made with.
+	 * @param {*} draftReturn
+	 * @return {?RecentDraftReturn}
+	 */
+	function prepareDraftReturn(draftReturn)
+	{
+		if (!Type.isPlainObject(draftReturn))
+		{
+			return null;
+		}
+
+		const toSections = (sections) => (Type.isArray(sections)
+			? sections.filter((section) => Type.isStringFilled(section))
+			: []);
+		const sections = toSections(draftReturn.sections);
+		if (sections.length === 0)
+		{
+			return null;
+		}
+
+		const { messageId } = draftReturn;
+
+		return {
+			sections,
+			storedSections: toSections(draftReturn.storedSections),
+			messageId: Type.isNumber(messageId) || Type.isStringFilled(messageId) ? messageId : 0,
+		};
 	}
 
 	function prepareMessage(fields)

@@ -1,4 +1,4 @@
-import { Loc } from 'main.core';
+import { Extension, Loc } from 'main.core';
 import { BIcon, Outline, Solid } from 'ui.icon-set.api.vue';
 import { BInput, InputDesign, InputSize } from 'ui.system.input.vue';
 import { Text2Xs, Text3Xs, TextSm, TextXs } from 'ui.system.typography.vue';
@@ -415,8 +415,18 @@ export const StorageSidebar = defineComponent({
 		shortTitleOf(sectionType: string): string
 		{
 			const code = SECTION_SHORT_TITLES[sectionType] ?? '';
+			if (code === '')
+			{
+				return '';
+			}
 
-			return code === '' ? '' : (Loc.getMessage(code) ?? '');
+			const settings = Extension.getSettings('disk.destination-picker.internal');
+			const filesTitle = settings.get('filesTerminologyEnabled', false)
+				&& (sectionType === StorageSection.Group || sectionType === StorageSection.Collab)
+				? Loc.getMessage(`${code}_FILES`)
+				: null;
+
+			return filesTitle ?? Loc.getMessage(code) ?? '';
 		},
 		// The rail has no room for the field, so the button asks the column back to its
 		// full width and the field takes the focus there.

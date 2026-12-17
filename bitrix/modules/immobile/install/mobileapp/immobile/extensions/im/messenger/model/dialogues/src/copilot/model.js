@@ -11,6 +11,9 @@ jn.define('im/messenger/model/dialogues/copilot/model', (require, exports, modul
 	const { ModelUtils } = require('im/messenger/lib/utils');
 
 	const { validate, prepareMergeProperty } = require('im/messenger/model/dialogues/copilot/validator');
+	const {
+		canApplyDefaultTitle, mergeChats, restoreTitleFlags, recordLocalTitleMutation,
+	} = require('im/messenger/model/dialogues/copilot/title-state');
 	const { copilotDefaultElement } = require('im/messenger/model/dialogues/copilot/default-element');
 	const { MessageActionVoteValue } = require('im/messenger/const');
 
@@ -24,6 +27,9 @@ jn.define('im/messenger/model/dialogues/copilot/model', (require, exports, modul
 			collection: {},
 		}),
 		getters: {
+			canApplyDefaultTitle: (state, getters) => (dialogId) => {
+				return canApplyDefaultTitle(getters.getByDialogId(dialogId)?.chats?.[0]);
+			},
 			/**
 			 * @function dialoguesModel/copilotModel/getByDialogId
 			 * @return {?CopilotModelState}
@@ -233,25 +239,71 @@ jn.define('im/messenger/model/dialogues/copilot/model', (require, exports, modul
 			 * @param {{dialogId: DialogId, titleIsCustom: boolean}} payload
 			 */
 			updateTitleIsCustom: (store, payload) => {
-				const existingItem = store.state.collection[payload.dialogId];
-				if (!existingItem)
+				return store.dispatch('updateTitleFlags', {
+					dialogId: payload.dialogId, titleIsCustom: Boolean(payload.titleIsCustom),
+				});
+			},
+
+			/** @function dialoguesModel/copilotModel/updateTitleFlags */
+			updateTitleFlags: (store, payload) => {
+				if (!Type.isStringFilled(payload.dialogId))
 				{
 					return false;
 				}
-
-				const titleIsCustom = Boolean(payload.titleIsCustom);
-				const updatedChats = (existingItem.chats || []).map((chat) => ({
-					...chat,
-					titleIsCustom,
-				}));
-
-				store.commit('update', {
-					actionName: 'updateTitleIsCustom',
+				const existing = store.state.collection[payload.dialogId];
+				const flags = {};
+				if (Type.isBoolean(payload.titleIsCustom))
+				{
+					flags.titleIsCustom = payload.titleIsCustom;
+				}
+				if (Type.isBoolean(payload.titleIsDefault))
+				{
+					flags.titleIsDefault = payload.titleIsDefault;
+				}
+				const chats = existing?.chats?.length > 0 ? existing.chats : [{ dialogId: payload.dialogId }];
+				store.commit(existing ? 'update' : 'add', {
+					actionName: 'updateTitleFlags',
 					data: {
 						dialogId: payload.dialogId,
-						fields: { chats: updatedChats },
+						...(Type.isString(payload.confirmedTitle) ? {
+							confirmedTitle: payload.confirmedTitle,
+							titleIsAutomatic: payload.titleIsAutomatic === true,
+						} : {}),
+						fields: {
+							...(!existing ? copilotDefaultElement : {}),
+							dialogId: payload.dialogId,
+							chats: chats.map((chat) => ({ ...chat, ...flags })),
+						},
 					},
 				});
+				if (Object.keys(flags).length > 0)
+				{
+					recordLocalTitleMutation(payload.dialogId);
+				}
+
+				return true;
+			},
+
+			/** @function dialoguesModel/copilotModel/restoreTitleFlags */
+			restoreTitleFlags: (store, payload) => {
+				const current = store.getters.getByDialogId(payload.dialogId);
+				const chat = current?.chats?.find((item) => item.dialogId === payload.dialogId);
+				const dialog = store.rootGetters['dialoguesModel/getById'](payload.dialogId);
+				if (!chat || dialog?.name !== payload.expectedTitle
+					|| chat.titleIsCustom !== true || chat.titleIsDefault !== false
+					|| !Type.isBoolean(payload.titleIsCustom) || !Type.isBoolean(payload.titleIsDefault))
+				{
+					return false;
+				}
+				store.commit('update', {
+					actionName: 'restoreTitleFlags',
+					data: {
+						dialogId: payload.dialogId,
+						fields: { chats: current.chats.map((item) => item.dialogId === payload.dialogId
+							? restoreTitleFlags(item, payload) : item) },
+					},
+				});
+				recordLocalTitleMutation(payload.dialogId);
 
 				return true;
 			},
@@ -345,7 +397,11 @@ jn.define('im/messenger/model/dialogues/copilot/model', (require, exports, modul
 					fields,
 				} = payload.data;
 
-				state.collection[dialogId] = { ...state.collection[dialogId], ...fields };
+				state.collection[dialogId] = {
+					...state.collection[dialogId], ...fields,
+					chats: payload.actionName === 'restoreTitleFlags'
+						? fields.chats : mergeChats(state.collection[dialogId]?.chats, fields.chats),
+				};
 			},
 
 			/**
@@ -361,7 +417,10 @@ jn.define('im/messenger/model/dialogues/copilot/model', (require, exports, modul
 						fields,
 					} = item;
 
-					state.collection[dialogId] = { ...state.collection[dialogId], ...fields };
+					state.collection[dialogId] = {
+					...state.collection[dialogId], ...fields,
+					chats: mergeChats(state.collection[dialogId]?.chats, fields.chats),
+				};
 				});
 			},
 
@@ -377,7 +436,9 @@ jn.define('im/messenger/model/dialogues/copilot/model', (require, exports, modul
 					fields,
 				} = payload.data;
 
-				state.collection[dialogId] = fields;
+				state.collection[dialogId] = {
+					...fields, chats: mergeChats(state.collection[dialogId]?.chats, fields.chats),
+				};
 			},
 
 			/**
@@ -393,7 +454,9 @@ jn.define('im/messenger/model/dialogues/copilot/model', (require, exports, modul
 						fields,
 					} = item;
 
-					state.collection[dialogId] = fields;
+					state.collection[dialogId] = {
+					...fields, chats: mergeChats(state.collection[dialogId]?.chats, fields.chats),
+				};
 				});
 			},
 			/**

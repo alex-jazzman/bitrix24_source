@@ -8,6 +8,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 return [
 	'css' => 'dist/rich-text-area.bundle.css',
 	'js' => 'dist/rich-text-area.bundle.js',
+	'namespace' => 'BX.UI.RichTextArea',
 	'rel' => [
 		'ui.design-tokens',
 		'ui.vue3',

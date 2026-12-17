@@ -2,12 +2,13 @@
 
 import { Dom, Event, Text, Type } from 'main.core';
 import { BaseEvent, EventEmitter } from 'main.core.events';
+import { SidePanel } from 'main.sidepanel';
 import { FocusNavigator, InteractivityChecker, LiveAnnouncer } from 'ui.a11y';
 
 import { mapActions, mapGetters } from 'ui.vue3.vuex';
 import { markRaw, BitrixVue, type BitrixVueComponentProps } from 'ui.vue3';
 import { type MenuItemOptions, type MenuOptions } from 'ui.system.menu';
-import { Button as UiButton, AirButtonStyle, ButtonSize, ButtonIcon } from 'ui.vue3.components.button';
+import { Button as UiButton, AirButtonStyle, ButtonSize, ButtonIcon, ButtonState } from 'ui.vue3.components.button';
 import { BMenu } from 'ui.system.menu.vue';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import 'ui.icon-set.outline';
@@ -17,16 +18,28 @@ import { Core } from 'tasks.v2.core';
 import { TaskCard } from 'tasks.v2.application.task-card';
 import { analytics } from 'tasks.v2.lib.analytics';
 import { taskService } from 'tasks.v2.provider.service.task-service';
-import { checkListService } from 'tasks.v2.provider.service.check-list-service';
+import {
+	checkListService,
+	selectCopyDraftIds,
+	CopyDraftStatus,
+	type CopyDraftError,
+	type CopyDraftResult,
+	type CheckListCopyDraftPayload,
+} from 'tasks.v2.provider.service.check-list-service';
 import { EntityTypes, fileService, type FileService } from 'tasks.v2.provider.service.file-service';
 import { CheckListBbCode } from 'tasks.v2.lib.check-list-bb-code';
+import { type TaskId } from 'tasks.v2.lib.id-utils';
 import { highlighter } from 'tasks.v2.lib.highlighter';
 import { type CheckListModel } from 'tasks.v2.model.check-list';
+import { type CheckListCopyDraft } from 'tasks.v2.model.interface';
 import { type TaskModel } from 'tasks.v2.model.tasks';
 
 import { checkListMeta } from '../../lib/check-list-meta';
-import { loadMessageBox } from '../../lib/extension-loader';
+import { loadCheckListEditor, loadMessageBox } from '../../lib/extension-loader';
 import { buildCheckListPickerMenuItems } from '../../lib/check-list-picker-menu';
+import { CopyErrorCode, getCopyErrorPresentation } from '../../lib/copy/copy-error-groups';
+import { getCopyTargetConfig } from '../../lib/copy/copy-target-config';
+import { CopyTargetKind, type CopyTargetSelection } from '../check-list-copy/check-list-copy-target';
 import { CheckListStub } from './check-list-stub';
 import { CheckListPopup } from '../check-list-popup/check-list-popup';
 import { CheckListSheet } from '../check-list-sheet/check-list-sheet';
@@ -40,7 +53,6 @@ import { CheckListManager } from '../../lib/check-list-manager';
 import { CheckListNotifier } from '../../lib/check-list-notifier';
 import { CheckListParticipantService, type ParticipantType } from '../../lib/check-list-participant-service';
 import { CheckListChangeTracker } from '../../lib/check-list-change-tracker';
-import { CheckListEditorAdapter } from '../../lib/editor';
 import { PanelAction } from '../check-list-item-panel/check-list-item-panel-meta';
 import {
 	ActionPlacement,
@@ -67,7 +79,15 @@ import { computeTextPanelPosition } from './text-panel-position';
 
 import './check-list.css';
 
+type CopyTargetRequest = CopyTargetSelection & {
+	checkListId: number | string,
+};
+
 const openConflictTaskIds = new Set();
+
+const noCopyDraftIds = new Set();
+
+const COPY_DISCARD_POPUP_ID = 'tasks-check-list-copy-discard';
 
 const taskViewCounts = new Map();
 
@@ -199,6 +219,11 @@ const participantPanelActions = Object.freeze({
 	auditors: PanelAction.AssignAuditor,
 });
 
+function isCopyDraftLocked(list: Object, itemId: number | string): boolean
+{
+	return list.isCopyDraftSending === true && list.copyDraftIds?.has(itemId) === true;
+}
+
 function getParticipantActionPlacement(item: CheckListModel): ActionPlacementValue
 {
 	return item.parentId === 0 ? ActionPlacement.Text : ActionPlacement.Entity;
@@ -230,22 +255,29 @@ export const CheckList = {
 				routeTab: (itemId, event) => this.routeCheckListTab(itemId, event),
 				routeEscape: (itemId, event) => this.routeCheckListEscape(itemId, event),
 			},
+			checkListCopyDraftScope: {
+				hasItem: (itemId: number | string) => this.copyDraftIds.has(itemId),
+				isSending: () => this.isCopyDraftSending,
+			},
 			checkListEditor: {
 				activate: (options) => this.activateItemEditor(options),
+				cancelActivation: (layer) => this.cancelEditorActivation(layer),
+				isLoading: (itemId) => String(this.editorActivation?.itemId) === String(itemId),
 				deactivate: (reason) => this.deactivateItemEditor(reason),
 				finalizeBlur: (itemId, event) => this.finalizeItemEditorBlur(itemId, event),
 				handleEscape: (event) => this.handleItemEscape(event, true),
-				dispatchFormatting: (action, payload) => this.editorAdapter.dispatchFormatting(action, payload),
-				captureSelection: () => this.editorAdapter.captureSelection(),
-				restoreSelection: (selection) => this.editorAdapter.restoreSelection(selection),
-				getActiveFormattingActions: () => this.editorAdapter.getActiveFormattingActions(),
-				getVisibleState: () => this.editorAdapter.getVisibleState(),
-				captureVisibleRange: (start, end) => this.editorAdapter.captureVisibleRange(start, end),
-				removeVisibleRange: (range) => this.editorAdapter.removeVisibleRange(range),
-				setAria: (aria) => this.editorAdapter.setAria(aria),
+				dispatchFormatting: (action, payload) => this.editorAdapter?.dispatchFormatting(action, payload),
+				captureSelection: () => this.editorAdapter?.captureSelection() ?? null,
+				restoreSelection: (selection) => this.editorAdapter?.restoreSelection(selection),
+				getActiveFormattingActions: () => this.editorAdapter?.getActiveFormattingActions() ?? [],
+				getVisibleState: () => this.editorAdapter?.getVisibleState() ?? null,
+				captureVisibleRange: (start, end) => this.editorAdapter?.captureVisibleRange(start, end) ?? null,
+				removeVisibleRange: (range) => this.editorAdapter?.removeVisibleRange(range) ?? false,
+				setAria: (aria) => this.editorAdapter?.setAria(aria),
 				setParticipantSelectorOpen: (open) => this.setParticipantSelectorOpen(open),
 				focus: (point) => this.focusItemEditor(point),
-				isActive: (itemId) => this.editorAdapter.isActive(itemId),
+				selectAll: () => this.editorAdapter?.selectAll() ?? false,
+				isActive: (itemId) => this.editorAdapter?.isActive(itemId) ?? false,
 			},
 			checkListItemParticipants: {
 				isAvailable: (item, type) => this.canAssignItemParticipants(item, type),
@@ -303,6 +335,7 @@ export const CheckList = {
 			AirButtonStyle,
 			ButtonSize,
 			ButtonIcon,
+			ButtonState,
 			Outline,
 			ActionPlacement,
 			checkListMeta,
@@ -346,6 +379,8 @@ export const CheckList = {
 			suppressTitlePanelItemId: null,
 			isFreeze: false,
 			closing: false,
+			isCopyDraftSending: false,
+			isCopyDraftCancelling: false,
 			conflicts: null,
 		};
 	},
@@ -355,6 +390,7 @@ export const CheckList = {
 			deletingCheckListIds: `${Model.Interface}/deletingCheckListIds`,
 			checkListCompletionCallback: `${Model.Interface}/checkListCompletionCallback`,
 			draggedCheckListId: `${Model.Interface}/draggedCheckListId`,
+			checkListCopyDrafts: `${Model.Interface}/checkListCopyDrafts`,
 		}),
 		componentName(): BitrixVueComponentProps
 		{
@@ -556,8 +592,52 @@ export const CheckList = {
 		{
 			return this.checkListManager.getIndentTarget(this.currentItem) !== null;
 		},
+		copyDraft(): ?CheckListCopyDraft
+		{
+			return this.checkListCopyDrafts?.[this.taskId] ?? null;
+		},
+		isCopyDraftActive(): boolean
+		{
+			return this.copyDraft !== null;
+		},
+		copyDraftRootId(): ?(number | string)
+		{
+			return this.copyDraft?.rootId ?? null;
+		},
+		copyDraftIds(): Set<number | string>
+		{
+			if (this.copyDraft === null)
+			{
+				return noCopyDraftIds;
+			}
+
+			return selectCopyDraftIds(this.checkLists, this.copyDraft);
+		},
+		copyDraftCheckLists(): CheckListModel[]
+		{
+			if (this.copyDraftRootId === null)
+			{
+				return [];
+			}
+
+			return this.checkLists.filter((item: CheckListModel) => this.copyDraftIds.has(item.id));
+		},
+		hasCopyDraftItems(): boolean
+		{
+			return (
+				this.copyDraftRootId !== null
+				&& this.checkLists.some((item: CheckListModel) => item.id === this.copyDraftRootId)
+			);
+		},
 	},
 	watch: {
+		itemId(value): void
+		{
+			if (this.editorActivation && String(this.editorActivation.itemId) !== String(value))
+			{
+				this.cancelEditorActivation();
+			}
+		},
 		// The toolbar keeps the coordinates of its last placement while it is hidden, and they are
 		// measured against the width the list had back then. Reopening the sheet at another width
 		// would otherwise show it where it belonged before -- outside the list, and at reflow widths
@@ -638,6 +718,18 @@ export const CheckList = {
 				}
 			});
 		},
+		hasCopyDraftItems(value: boolean): void
+		{
+			if (value)
+			{
+				this.copyDraftChangeTracker?.createSnapshot();
+			}
+		},
+		async isCopyDraftSending(): Promise<void>
+		{
+			await this.$nextTick();
+			this.syncCopyDraftFooterState();
+		},
 		checkLists: {
 			handler(): void
 			{
@@ -673,6 +765,12 @@ export const CheckList = {
 		this.checkListChangeTracker = this.createCheckListChangeTracker();
 		this.closingCheckListChangeTracker = null;
 
+		this.copyDraftChangeTracker = new CheckListChangeTracker({
+			computed: {
+				checkLists: () => this.copyDraftCheckLists,
+			},
+		});
+
 		this.shownPopups = new Set();
 		this.checkListParticipantService = new CheckListParticipantService(this.taskId);
 		this.entityPanelHideTimer = null;
@@ -692,14 +790,18 @@ export const CheckList = {
 		this.pointerSelectionHandlers = null;
 		this.pointerSelectionBlurHandler = null;
 		this.activeEditorLayer = null;
-		this.editorAdapter = new CheckListEditorAdapter({
-			onChange: this.handleEditorChange,
-			onSelectionChange: this.handleEditorSelectionChange,
-		});
+		this.editorAdapter = null;
+		this.editorLoadPromise = null;
+		this.editorActivation = null;
 	},
 	mounted(): void
 	{
 		acquireTaskView(this.taskId);
+
+		if (this.hasCopyDraftItems)
+		{
+			this.copyDraftChangeTracker.createSnapshot();
+		}
 
 		if (this.isAutonomous || this.isPreview)
 		{
@@ -707,6 +809,7 @@ export const CheckList = {
 		}
 
 		EventEmitter.subscribe('tasks:checkList:manualConflicts', this.handleManualConflicts);
+		EventEmitter.subscribe(EventName.CheckListCopyFailed, this.handleCheckListCopyFailed);
 		this.$bitrix.eventEmitter.subscribe(
 			EventName.CheckListAddFromTextSaved,
 			this.handleCheckListAddFromTextSaved,
@@ -716,13 +819,15 @@ export const CheckList = {
 	},
 	async beforeUnmount(): Promise<void>
 	{
+		this.isUnmounted = true;
+		this.cancelEditorActivation();
 		const activeEditorLayer = this.activeEditorLayer;
 		const activeEditorSession = this.deactivateItemEditor('unmount');
 		activeEditorLayer?.commitEditorSession?.(activeEditorSession);
 		this.editorAdapter?.destroy();
 		this.releaseEscapeKeyUpSuppression();
+		Event.unbind(document, 'keydown', this.handleCopyDraftEscape);
 		this.releasePointerSelection();
-		this.isUnmounted = true;
 		this.linkPopupFocusGeneration++;
 		this.cancelEntityPanelHide();
 		this.cancelPanelPositionUpdate();
@@ -738,6 +843,7 @@ export const CheckList = {
 		this.cleanNotifiers();
 
 		EventEmitter.unsubscribe('tasks:checkList:manualConflicts', this.handleManualConflicts);
+		EventEmitter.unsubscribe(EventName.CheckListCopyFailed, this.handleCheckListCopyFailed);
 		this.$bitrix.eventEmitter.unsubscribe(
 			EventName.CheckListAddFromTextSaved,
 			this.handleCheckListAddFromTextSaved,
@@ -793,29 +899,122 @@ export const CheckList = {
 
 			return this.editorAdapter.replaceSource(itemId, item.title);
 		},
-		activateItemEditor(options: Object): Object | null
+		cancelEditorActivation(layer = null): void
 		{
-			const previousLayer = this.activeEditorLayer;
-			if (previousLayer && previousLayer !== options.layer)
+			if (this.editorActivation && (!layer || this.editorActivation.layer === layer))
 			{
-				previousLayer.deactivateEditorView();
+				if (this.editorActivation.layer !== this.activeEditorLayer)
+				{
+					this.editorActivation.layer.deactivateEditorView();
+				}
+				this.editorActivation = null;
 			}
+		},
+		isEditorActivationCurrent(request): boolean
+		{
+			const item = this.checkListManager.getItem(request.itemId);
+			const deletingIds = this.checkListManager.expandIdsWithChildren(
+				new Set(Object.values(this.deletingCheckListIds)),
+			);
 
-			const previousSession = this.editorAdapter.activate(options);
-			previousLayer?.commitEditorSession?.(previousSession);
-			this.activeEditorLayer = options.layer;
-			options.layer.activateEditorView();
+			return this.editorActivation === request
+				&& !this.isUnmounted
+				&& !request.layer.isEditorUnmounted
+				&& !request.layer.readonly
+				&& !this.isPreview
+				&& Boolean(item)
+				&& item.hidden !== true
+				&& !deletingIds.has(item.id)
+				&& item.actions?.modify === true
+				&& item.groupMode?.selected !== true
+				&& item.groupMode?.active !== true
+				&& (!this.currentItem || String(this.currentItem.id) === String(request.itemId))
+			;
+		},
+		async activateItemEditor(options): Promise<boolean>
+		{
+			this.cancelEditorActivation();
+			const request = { itemId: options.itemId, layer: options.layer };
+			this.editorActivation = request;
+			try
+			{
+				if (!this.isEditorActivationCurrent(request))
+				{
+					return false;
+				}
 
-			return previousSession;
+				if (!this.editorLoadPromise)
+				{
+					this.editorLoadPromise = loadCheckListEditor().catch((error) => {
+						this.editorLoadPromise = null;
+						throw error;
+					});
+				}
+				const { CheckListEditorAdapter } = await this.editorLoadPromise;
+				if (!this.isEditorActivationCurrent(request))
+				{
+					return false;
+				}
+
+				request.display = options.layer.$refs.editableDisplay;
+				options.layer.prepareEditorHost();
+				await this.$nextTick();
+				if (!this.isEditorActivationCurrent(request))
+				{
+					return false;
+				}
+
+				this.editorAdapter ??= new CheckListEditorAdapter({
+					onChange: this.handleEditorChange,
+					onSelectionChange: this.handleEditorSelectionChange,
+				});
+				const previousLayer = this.activeEditorLayer;
+				if (previousLayer && previousLayer !== options.layer)
+				{
+					previousLayer.deactivateEditorView();
+				}
+
+				const previousSession = this.editorAdapter.activate({
+					...options,
+					source: this.checkListManager.getItem(request.itemId).title,
+					container: options.layer.$refs.editorHost,
+					aria: options.layer.editorAria,
+				});
+				previousLayer?.commitEditorSession?.(previousSession);
+				this.activeEditorLayer = options.layer;
+				options.layer.activateEditorView();
+				if (options.focus)
+				{
+					this.focusItemEditor(options.point);
+				}
+
+				return true;
+			}
+			catch
+			{
+				return false;
+			}
+			finally
+			{
+				if (this.editorActivation === request)
+				{
+					this.editorActivation = null;
+					if (this.activeEditorLayer !== options.layer)
+					{
+						options.layer.deactivateEditorView();
+					}
+				}
+			}
 		},
 		focusItemEditor(point: ?{ x: number, y: number } = null): void
 		{
-			this.editorAdapter.focus(point);
+			this.editorAdapter?.focus(point);
 			// Only a press that raised the editor leaves a drag the browser no longer extends by itself.
 			this.isFollowingPointerSelection = point !== null && this.isSelectingWithPointer;
 		},
 		deactivateItemEditor(reason: string = 'deactivate'): Object | null
 		{
+			this.cancelEditorActivation();
 			if (this.isDeactivatingItemEditor)
 			{
 				return null;
@@ -824,7 +1023,7 @@ export const CheckList = {
 			this.isDeactivatingItemEditor = true;
 			try
 			{
-				const session = this.editorAdapter.deactivate(reason);
+				const session = this.editorAdapter?.deactivate(reason) ?? null;
 				this.activeEditorLayer?.deactivateEditorView();
 				this.activeEditorLayer = null;
 
@@ -837,7 +1036,7 @@ export const CheckList = {
 		},
 		finalizeItemEditorBlur(itemId: number | string, event: FocusEvent): Object | null
 		{
-			if (!this.editorAdapter.isActive(itemId))
+			if (!this.editorAdapter?.isActive(itemId))
 			{
 				return null;
 			}
@@ -861,6 +1060,29 @@ export const CheckList = {
 		},
 		handleListFocusOut(event: FocusEvent): void
 		{
+			const pending = this.editorActivation;
+			const displayBlurDuringPreparation = pending?.layer.isEditorActive
+				&& event.target instanceof HTMLElement
+				&& event.target.matches('[data-testid="tasks-check-list-formatting-layer-display"]')
+			;
+
+			if (displayBlurDuringPreparation
+				&& event.target === pending.display
+				&& (event.relatedTarget === null || event.relatedTarget === document.body))
+			{
+				return;
+			}
+
+			if (displayBlurDuringPreparation)
+			{
+				this.cancelEditorActivation();
+			}
+
+			if (pending && !pending.layer.isEditorActive
+				&& !this.getItemRowNode(pending.itemId)?.contains(event.relatedTarget))
+			{
+				this.cancelEditorActivation();
+			}
 			const itemId = this.editorAdapter?.getActiveItemId();
 			if (itemId === null || itemId === undefined || !(event?.target instanceof Node))
 			{
@@ -885,7 +1107,7 @@ export const CheckList = {
 		},
 		handleEditorChange(source: string, context: Object): void
 		{
-			if (!this.editorAdapter.isActive(context.itemId))
+			if (!this.editorAdapter?.isActive(context.itemId))
 			{
 				return;
 			}
@@ -946,7 +1168,7 @@ export const CheckList = {
 				return;
 			}
 
-			if (shownForItem && !this.isTextPanelHeld && !this.editorAdapter.isActive(itemId))
+			if (shownForItem && !this.isTextPanelHeld && !this.editorAdapter?.isActive(itemId))
 			{
 				this.hideItemPanel(itemId);
 				// The row is free of the text panel now, so the actions can have it back.
@@ -1033,7 +1255,7 @@ export const CheckList = {
 
 					if (this.isFollowingPointerSelection)
 					{
-						this.editorAdapter.extendSelectionTo({ x: moveEvent.clientX, y: moveEvent.clientY });
+						this.editorAdapter?.extendSelectionTo({ x: moveEvent.clientX, y: moveEvent.clientY });
 					}
 				},
 			};
@@ -1137,7 +1359,7 @@ export const CheckList = {
 			selectedFormattingActions: string[] = [],
 		): ResolvedAction[]
 		{
-			if (!item)
+			if (!item || isCopyDraftLocked(this, item.id))
 			{
 				return [];
 			}
@@ -1170,6 +1392,7 @@ export const CheckList = {
 		subscribeToEvents(): void
 		{
 			Event.bind(this.$refs.list, 'scroll', this.handleScroll);
+			Event.bind(document, 'keydown', this.handleCopyDraftEscape);
 
 			EventEmitter.subscribe('BX.Main.Popup:onShow', this.handleShowPopup);
 			EventEmitter.subscribe('BX.Main.Popup:onClose', this.handleClosePopup);
@@ -1270,6 +1493,7 @@ export const CheckList = {
 		unsubscribeFromEvents(preservePendingUploads: boolean = false): void
 		{
 			Event.unbind(this.$refs.list, 'scroll', this.handleScroll);
+			Event.unbind(document, 'keydown', this.handleCopyDraftEscape);
 
 			EventEmitter.unsubscribe('BX.Main.Popup:onShow', this.handleShowPopup);
 			EventEmitter.unsubscribe('BX.Main.Popup:onClose', this.handleClosePopup);
@@ -1289,7 +1513,16 @@ export const CheckList = {
 		},
 		handleUpdate(itemId: number | string): void
 		{
-			this.itemId = itemId;
+			const pendingItemId = this.editorActivation?.itemId;
+			const updatedRowHasFocus = this.belongsToItem(document.activeElement, itemId);
+			if (
+				pendingItemId === undefined
+				|| String(pendingItemId) === String(itemId)
+				|| updatedRowHasFocus
+			)
+			{
+				this.itemId = itemId;
+			}
 
 			this.handleUpdatingFreezeState();
 		},
@@ -1835,8 +2068,56 @@ export const CheckList = {
 				this.$bitrix.eventEmitter.emit(EventName.CloseCheckList);
 			}
 		},
+		handleSheetAfterShow(): void
+		{
+			if (this.copyDraftRootId !== null && this.$refs.wrapper?.contains(document.activeElement) !== true)
+			{
+				this.focusToItem(this.copyDraftRootId);
+			}
+		},
+		async handleCloseRequest(): Promise<void>
+		{
+			if (this.isCopyDraftActive)
+			{
+				await this.handleCopyDraftCancel();
+
+				return;
+			}
+
+			this.$emit('close');
+		},
+		handleCopyDraftEscape(event: KeyboardEvent): void
+		{
+			if (event.key !== 'Escape' || this.isPreview || !this.isCopyDraftActive)
+			{
+				return;
+			}
+
+			if (this.shownPopups.size > 0)
+			{
+				return;
+			}
+
+			const target = event.target instanceof Element ? event.target : document.activeElement;
+			if (this.$refs.wrapper?.contains(target) !== true)
+			{
+				return;
+			}
+
+			event.preventDefault();
+			this.suppressNextEscapeKeyUp();
+
+			void this.handleCloseRequest();
+		},
 		focusCheckListTarget(): void
 		{
+			if (this.copyDraftRootId !== null)
+			{
+				this.focusToItem(this.copyDraftRootId);
+
+				return;
+			}
+
 			const targetItem = this.checkListManager.getItem(this.checkListId);
 			if (targetItem && targetItem.parentId !== 0)
 			{
@@ -1984,6 +2265,11 @@ export const CheckList = {
 		},
 		handleBlur(itemId: number | string): void
 		{
+			if (this.editorActivation && String(this.editorActivation.itemId) !== String(itemId))
+			{
+				return;
+			}
+
 			this.itemId = itemId;
 			if (!this.panelState)
 			{
@@ -2105,9 +2391,10 @@ export const CheckList = {
 		restoreKeyboardEditor(itemId: number | string, selection: ?Object): void
 		{
 			this.focusToItem(itemId);
-			void this.$nextTick(() => {
+			void this.$nextTick(async () => {
 				const layer = this.getItemsRef(itemId)?.$refs.growingTextArea;
-				if (selection?.type === 'editor' && this.editorAdapter?.isActive(itemId))
+				const activated = await layer?.focusTextarea();
+				if (selection?.type === 'editor' && activated && this.editorAdapter?.isActive(itemId))
 				{
 					this.editorAdapter.restoreSelection(selection.value);
 					this.editorAdapter.focus();
@@ -2115,10 +2402,10 @@ export const CheckList = {
 					return;
 				}
 
-				if (selection?.type === 'textarea')
+				if (selection?.type === 'textarea' && !this.isUnmounted
+					&& String(this.currentItem?.id) === String(itemId))
 				{
-					layer?.focusTextarea();
-					void this.$nextTick(() => layer?.setTextareaSelectionRange(selection.value));
+					layer?.setTextareaSelectionRange(selection.value);
 				}
 			});
 		},
@@ -2164,17 +2451,18 @@ export const CheckList = {
 				return true;
 			}
 
+			const pendingOwnsItem = String(this.editorActivation?.itemId) === String(itemId);
 			const editorOwnsItem = this.editorAdapter?.isActive(itemId) === true;
 			const textarea = event.target instanceof HTMLTextAreaElement ? event.target : null;
 			const textareaOwnsItem = textarea
 				&& this.belongsToItem(textarea, itemId)
 			;
-			if (!editorOwnsItem && !textareaOwnsItem)
+			if (!editorOwnsItem && !textareaOwnsItem && !pendingOwnsItem)
 			{
 				return false;
 			}
 
-			if (editorOwnsItem)
+			if (editorOwnsItem || pendingOwnsItem)
 			{
 				const layer = this.activeEditorLayer;
 				const session = this.deactivateItemEditor('escape');
@@ -3047,6 +3335,11 @@ export const CheckList = {
 				return;
 			}
 
+			if (isCopyDraftLocked(this, item.id))
+			{
+				return;
+			}
+
 			if (itemId === undefined)
 			{
 				const selectedItems = item.groupMode?.selected === true
@@ -3452,7 +3745,7 @@ export const CheckList = {
 				this.checkListChangeTracker.acknowledgeAddedRootCheckLists();
 			}
 		},
-		async saveCheckList(): Promise<void>
+		async saveCheckList(): Promise<boolean>
 		{
 			if (!this.isDemoCheckListModified())
 			{
@@ -3476,7 +3769,7 @@ export const CheckList = {
 
 				if (!checkListService.isSaveConfirmed(this.taskId, saveResult))
 				{
-					return;
+					return false;
 				}
 
 				if (hasAddedCheckLists)
@@ -3486,6 +3779,8 @@ export const CheckList = {
 			}
 
 			this.checkListChangeTracker.reset();
+
+			return true;
 		},
 		sendAnalytics(isSuccess: boolean): void
 		{
@@ -3501,11 +3796,11 @@ export const CheckList = {
 				collabId: group?.type === GroupType.Collab ? group.id : null,
 			});
 		},
-		async savePreviewChanges(): Promise<void>
+		async savePreviewChanges(reportFailure: boolean = true): Promise<boolean>
 		{
 			if (!this.isPreview || !this.isEdit)
 			{
-				return;
+				return true;
 			}
 
 			// Nothing closes in preview, so this is the only save the action gets: a change left
@@ -3514,18 +3809,328 @@ export const CheckList = {
 			{
 				CheckListNotifier.notifySaveBlockedByEmptyItem();
 
-				return;
+				return false;
 			}
 
 			try
 			{
-				await checkListService.save(this.taskId, this.checkLists);
+				const saveResult = await checkListService.save(this.taskId, this.checkLists);
+
+				return checkListService.isSaveConfirmed(this.taskId, saveResult);
 			}
 			catch (error)
 			{
 				console.error('tasks: check-list preview save failed', error);
-				CheckListNotifier.notifySaveFailed();
+
+				if (reportFailure)
+				{
+					CheckListNotifier.notifySaveFailed();
+				}
+
+				return false;
 			}
+		},
+		async handleCopyTargetSelect({ checkListId, kind, entityId, title }: CopyTargetRequest): Promise<void>
+		{
+			if (kind === CopyTargetKind.This)
+			{
+				await this.startCopyDraft(checkListId);
+
+				return;
+			}
+
+			await this.openCopyTargetCard(checkListId, entityId, title);
+		},
+		async startCopyDraft(sourceCheckListId: number | string): Promise<void>
+		{
+			if (this.isCopyDraftActive)
+			{
+				return;
+			}
+
+			const payload = await this.takeCopyDraft(sourceCheckListId, () => {
+				void this.startCopyDraft(sourceCheckListId);
+			});
+
+			if (!payload)
+			{
+				return;
+			}
+
+			await checkListService.registerCopyDraft(this.taskId, payload);
+			this.copyDraftChangeTracker.createSnapshot();
+			this.showCopyDraft(payload.rootId);
+		},
+		async openCopyTargetCard(
+			sourceCheckListId: number | string,
+			targetEntityId: TaskId,
+			title: string,
+		): Promise<void>
+		{
+			const payload = await this.takeCopyDraft(sourceCheckListId, () => {
+				void this.openCopyTargetCard(sourceCheckListId, targetEntityId, title);
+			});
+
+			if (!payload)
+			{
+				return;
+			}
+
+			const url = TaskCard.getUrl(targetEntityId);
+
+			this.dropCachedCard(url);
+
+			TaskCard.showFullCard({
+				taskId: targetEntityId,
+				checkListCopyDraft: payload,
+				link: { url, target: null, anchor: null },
+				...(title ? { title } : {}),
+			});
+		},
+		dropCachedCard(url: string): void
+		{
+			const cached = SidePanel.Instance.getLastOpenSlider();
+
+			if (cached?.getUrl() === url)
+			{
+				cached.destroy();
+			}
+		},
+		async takeCopyDraft(
+			sourceCheckListId: number | string,
+			onRetry: () => void,
+		): Promise<?CheckListCopyDraftPayload>
+		{
+			let payload = null;
+
+			try
+			{
+				if (!await this.saveSourceBeforeCopy(onRetry))
+				{
+					return null;
+				}
+
+				payload = await checkListService.buildCopyDraft(
+					this.taskId,
+					sourceCheckListId,
+					this.loc('TASKS_V2_CHECK_LIST_COPY_TITLE_SUFFIX'),
+				);
+			}
+			catch
+			{
+				this.notifyCopyError(null, onRetry);
+
+				return null;
+			}
+
+			if (!payload)
+			{
+				this.notifyCopyError({ code: CopyErrorCode.SourceNotFound, message: '' });
+
+				return null;
+			}
+
+			return payload;
+		},
+		async saveSourceBeforeCopy(onRetry: () => void): Promise<boolean>
+		{
+			const activeEditorLayer = this.activeEditorLayer;
+			const activeEditorSession = this.deactivateItemEditor('copy');
+			activeEditorLayer?.commitEditorSession?.(activeEditorSession);
+
+			const blocked = this.isPreview && this.hasUnfilledCheckListItems();
+			const isSaved = this.isPreview
+				? await this.savePreviewChanges(false)
+				: await this.saveCheckList();
+
+			if (!isSaved && !blocked)
+			{
+				this.notifyCopyError(null, onRetry);
+			}
+
+			return isSaved;
+		},
+		showCopyDraft(rootId: number | string): void
+		{
+			LiveAnnouncer.announce(this.loc('TASKS_V2_CHECK_LIST_COPY_DRAFT_ANNOUNCE'), 'polite');
+
+			if (this.isPreview)
+			{
+				this.handleOpenCheckList(rootId);
+
+				return;
+			}
+
+			this.focusToItem(rootId);
+		},
+		async handleCopyDraftSave(): Promise<void>
+		{
+			if (!this.isCopyDraftActive || this.isCopyDraftSending)
+			{
+				return;
+			}
+
+			if (!this.isEdit)
+			{
+				this.$emit('close');
+
+				return;
+			}
+
+			const result = await this.sendCopyDraft(this.taskId, false);
+
+			if (result.status === CopyDraftStatus.Success)
+			{
+				LiveAnnouncer.announce(this.loc('TASKS_V2_CHECK_LIST_COPY_SAVED_ANNOUNCE'), 'polite');
+				this.$emit('close');
+
+				return;
+			}
+
+			if (result.status === CopyDraftStatus.Error)
+			{
+				this.notifyCopyError(result.error, () => {
+					void this.handleCopyDraftSave();
+				});
+			}
+
+			if (result.status === CopyDraftStatus.NotSent)
+			{
+				LiveAnnouncer.announce(this.loc('TASKS_V2_CHECK_LIST_COPY_DRAFT_ANNOUNCE'), 'polite');
+			}
+
+			await this.$nextTick();
+			this.tryFocusNode(this.getCopyDraftFooterButton('tasks-check-list-copy-draft-save-btn'));
+		},
+		async sendCopyDraft(taskId: TaskId, skipNotification: boolean): Promise<CopyDraftResult>
+		{
+			this.deactivateItemEditor('copy-draft-sending');
+			this.isCopyDraftSending = true;
+			LiveAnnouncer.announce(this.loc('TASKS_V2_CHECK_LIST_COPY_SAVING_ANNOUNCE'), 'polite');
+
+			try
+			{
+				return await checkListService.sendCopyDraft(taskId, skipNotification);
+			}
+			finally
+			{
+				this.isCopyDraftSending = false;
+			}
+		},
+		syncCopyDraftFooterState(): void
+		{
+			const whileSending = this.isCopyDraftSending ? 'true' : null;
+
+			Dom.attr(this.getCopyDraftFooterButton('tasks-check-list-copy-draft-save-btn'), {
+				'aria-busy': whileSending,
+				'aria-disabled': whileSending,
+			});
+			Dom.attr(
+				this.getCopyDraftFooterButton('tasks-check-list-copy-draft-cancel-btn'),
+				'aria-disabled',
+				whileSending,
+			);
+		},
+		getCopyDraftFooterButton(testId: string): ?HTMLElement
+		{
+			return this.$refs.wrapper?.querySelector(
+				`.tasks-check-list-footer button[data-testid="${testId}"]`,
+			) ?? null;
+		},
+		handleCheckListCopyFailed(event: BaseEvent): void
+		{
+			const data = event.getData?.() ?? event.data ?? {};
+			if (data.taskId !== this.taskId && data.tmpTaskId !== this.taskId)
+			{
+				return;
+			}
+
+			event.stopImmediatePropagation?.();
+
+			const error = data.error ?? { code: CopyErrorCode.CopyFailed, message: '' };
+
+			this.notifyCopyError(error, () => {
+				void this.retryCreationCopy(data.taskId);
+			});
+		},
+		async retryCreationCopy(taskId: TaskId): Promise<void>
+		{
+			if (this.isCopyDraftSending || !this.checkListCopyDrafts?.[taskId])
+			{
+				return;
+			}
+
+			const result = await this.sendCopyDraft(taskId, true);
+
+			if (result.status === CopyDraftStatus.Error)
+			{
+				this.notifyCopyError(result.error, () => {
+					void this.retryCreationCopy(taskId);
+				});
+			}
+		},
+		async handleCopyDraftCancel(): Promise<void>
+		{
+			if (!this.isCopyDraftActive || this.isCopyDraftSending || this.isCopyDraftCancelling)
+			{
+				return;
+			}
+
+			this.isCopyDraftCancelling = true;
+
+			try
+			{
+				if (this.copyDraftChangeTracker.hasChanges() && !await this.askCopyDraftDiscard())
+				{
+					return;
+				}
+
+				await checkListService.discardCopyDraft(this.taskId);
+
+				await this.$nextTick();
+				this.tryFocusNode(this.getFooterTabStop());
+			}
+			finally
+			{
+				this.isCopyDraftCancelling = false;
+			}
+		},
+		async askCopyDraftDiscard(): Promise<boolean>
+		{
+			const { MessageBox, MessageBoxButtons } = await loadMessageBox();
+
+			return new Promise((resolve) => {
+				let confirmed = false;
+
+				MessageBox.show({
+					useAirDesign: true,
+					title: this.loc('TASKS_V2_CHECK_LIST_COPY_DISCARD_TITLE'),
+					message: this.loc('TASKS_V2_CHECK_LIST_COPY_DISCARD_MESSAGE'),
+					buttons: MessageBoxButtons.YES_CANCEL,
+					yesCaption: this.loc('TASKS_V2_CHECK_LIST_COPY_DISCARD_YES'),
+					onYes: (box) => {
+						confirmed = true;
+						box.close();
+					},
+					popupOptions: {
+						id: COPY_DISCARD_POPUP_ID,
+						closeByEsc: true,
+						events: {
+							onClose: () => resolve(confirmed),
+						},
+					},
+				});
+			});
+		},
+		notifyCopyError(error: ?CopyDraftError, onRetry: ?() => void = null): void
+		{
+			const presentation = getCopyErrorPresentation(error, getCopyTargetConfig(this.taskId));
+			const { labelKey, useServerMessage, retryable } = presentation;
+			const content = (useServerMessage && Type.isStringFilled(error?.message))
+				? error.message
+				: this.loc(labelKey);
+
+			CheckListNotifier.notifyCopyError(content, retryable ? onRetry : null);
 		},
 		isDemoCheckListModified(): boolean
 		{
@@ -3798,7 +4403,7 @@ export const CheckList = {
 		},
 		async addItemFromBtn(checkListId: number | string): Promise<void>
 		{
-			if (this.hasActiveGroupMode())
+			if (this.hasActiveGroupMode() || isCopyDraftLocked(this, checkListId))
 			{
 				return;
 			}
@@ -4083,9 +4688,10 @@ export const CheckList = {
 
 			if (!placement.popupVisible)
 			{
-				// Clear the set first: popup.close() emits onClose synchronously and can re-enter this method.
-				const popupsToClose = [...this.shownPopups];
-				this.shownPopups.clear();
+				const popupsToClose = [...this.shownPopups]
+					.filter((popup) => popup.getId() !== COPY_DISCARD_POPUP_ID)
+				;
+				popupsToClose.forEach((popup) => this.shownPopups.delete(popup));
 				popupsToClose.forEach((popup) => {
 					popup.close();
 				});
@@ -4770,7 +5376,8 @@ export const CheckList = {
 			this.hideItemPanel(item.id);
 
 			// The origin quote is composed by the server alone, and the form has to show it before the task exists.
-			// A refusal costs the form nothing: the same quote is composed again when the task is created.
+			// Nobody composes it at create time any more, so a refusal costs the quote: the form opens without
+			// it, and what the form shows is what the task gets.
 			const description = await checkListService.getTaskDraftDescription(item.id);
 
 			TaskCard.showCompactCard({
@@ -5176,6 +5783,7 @@ export const CheckList = {
 			@show="handleShow"
 			@close="handleClose"
 			@isShown="handleIsShown"
+			@afterShow="handleSheetAfterShow"
 			@addFastCheckList="addFastCheckList"
 			@resize="$emit('resize')"
 		>
@@ -5194,7 +5802,7 @@ export const CheckList = {
 						data-testid="task-check-list-close-btn"
 						:class="contextClass"
 						:aria-label="loc('TASKS_V2_CHECK_LIST_CLOSE_LABEL')"
-						@click="$emit('close')"
+						@click="handleCloseRequest"
 					>
 						<BIcon
 							:name="Outline.CROSS_L"
@@ -5233,30 +5841,50 @@ export const CheckList = {
 							@startGroupMode="handleGroupMode"
 							@toggleGroupModeSelected="handleGroupModeSelected"
 							@openCheckList="handleOpenCheckList"
+							@copyTargetSelect="handleCopyTargetSelect"
 							@itemPointerEnter="handleItemPointerEnter"
 							@itemPointerLeave="handleItemPointerLeave"
 							@panelTab="handlePanelTab"
 							@unlinkTask="handleUnlinkTask"
-							@close="$emit('close')"
+							@close="handleCloseRequest"
 						/>
 						<CheckListStub v-if="stub && !isPreview" @click="addCheckList"/>
 					</div>
-					<div v-show="!stub && !isPreview" class="tasks-check-list-footer print-ignore" :class="contextClass">
-						<UiButton
-							v-if="canCheckListAdd"
-							:text="loc('TASKS_V2_CHECK_LIST_NEW_BTN')"
-							:size="ButtonSize.MEDIUM"
-							:leftIcon="ButtonIcon.ADD"
-							:style="AirButtonStyle.PLAIN_NO_ACCENT"
-							:dataset="{ testid: 'tasks-check-list-add-btn' }"
-							@click="addCheckList"
-						/>
-						<UiButton
-							:text="loc('TASKS_V2_CHECK_LIST_SAVE_BTN')"
-							:dataset="{ testid: 'tasks-check-list-save-btn' }"
-							:size="ButtonSize.MEDIUM"
-							@click="$emit('close')"
-						/>
+					<div v-if="!stub && !isPreview" class="tasks-check-list-footer print-ignore" :class="contextClass">
+						<template v-if="isCopyDraftActive">
+							<UiButton
+								:text="loc('TASKS_V2_CHECK_LIST_COPY_DRAFT_CANCEL_BTN')"
+								:size="ButtonSize.MEDIUM"
+								:style="AirButtonStyle.PLAIN_NO_ACCENT"
+								:state="isCopyDraftSending ? ButtonState.DISABLED : null"
+								:dataset="{ testid: 'tasks-check-list-copy-draft-cancel-btn' }"
+								@click="handleCopyDraftCancel"
+							/>
+							<UiButton
+								:text="loc('TASKS_V2_CHECK_LIST_SAVE_BTN')"
+								:size="ButtonSize.MEDIUM"
+								:state="isCopyDraftSending ? ButtonState.WAITING : null"
+								:dataset="{ testid: 'tasks-check-list-copy-draft-save-btn' }"
+								@click="handleCopyDraftSave"
+							/>
+						</template>
+						<template v-else>
+							<UiButton
+								v-if="canCheckListAdd"
+								:text="loc('TASKS_V2_CHECK_LIST_NEW_BTN')"
+								:size="ButtonSize.MEDIUM"
+								:leftIcon="ButtonIcon.ADD"
+								:style="AirButtonStyle.PLAIN_NO_ACCENT"
+								:dataset="{ testid: 'tasks-check-list-add-btn' }"
+								@click="addCheckList"
+							/>
+							<UiButton
+								:text="loc('TASKS_V2_CHECK_LIST_SAVE_BTN')"
+								:dataset="{ testid: 'tasks-check-list-save-btn' }"
+								:size="ButtonSize.MEDIUM"
+								@click="$emit('close')"
+							/>
+						</template>
 					</div>
 					<CheckListItemPanel
 						v-if="itemPanelIsShown && !isPreview"

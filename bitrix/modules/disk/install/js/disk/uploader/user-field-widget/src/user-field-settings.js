@@ -1,9 +1,19 @@
-import { Extension, Type } from 'main.core';
+import { Extension, Loc, Type } from 'main.core';
 
 const settings = Extension.getSettings('disk.uploader.user-field-widget');
 
 class UserFieldSettings
 {
+	getFilesTerminologyMessage(code: string): ?string
+	{
+		const terminologySettings = Extension.getSettings('disk.uploader.user-field-widget');
+		const filesTitle = terminologySettings.get('filesTerminologyEnabled', false)
+			? Loc.getMessage(`${code}_FILES`)
+			: null;
+
+		return filesTitle ?? Loc.getMessage(code);
+	}
+
 	canCreateDocuments(): boolean
 	{
 		return settings.get('canCreateDocuments', false);

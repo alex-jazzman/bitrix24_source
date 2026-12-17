@@ -335,6 +335,13 @@ if (is_string($listUrl) && str_starts_with($listUrl, '/') && !str_starts_with($l
 		'LINK' => (string)(new Uri($listUrl))->addParams(['legal_document' => 'catalog']),
 		'LOCATION' => UI\Toolbar\ButtonLocation::AFTER_TITLE,
 	];
+	Loc::loadMessages(dirname(__DIR__, 3) . '/crm.legal.document.registry/class.php');
+	$interfaceToolbarButtons[] = [
+		'ID' => 'legal-document-registry',
+		'TEXT' => Loc::getMessage('CRM_LEGAL_REGISTRY_TITLE'),
+		'LINK' => (string)(new Uri($listUrl))->addParams(['legal_document' => 'registry']),
+		'LOCATION' => UI\Toolbar\ButtonLocation::AFTER_TITLE,
+	];
 }
 
 if ($arResult['PERM_CAN_EDIT'])

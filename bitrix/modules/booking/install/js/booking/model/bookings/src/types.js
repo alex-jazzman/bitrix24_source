@@ -15,9 +15,10 @@ export type BookingCounter = {
 
 export type BookingModel = {
 	id: BookingId,
+	createdAt: number,
 	updatedAt: number,
 	resourcesIds: number[],
-	primaryClient: ClientData,
+	primaryClient?: ClientData,
 	clients: ClientData[],
 	counter: number,
 	counters: BookingCounter[],
@@ -26,7 +27,7 @@ export type BookingModel = {
 	dateToTs: number,
 	timezoneFrom: string,
 	timezoneTo: string,
-	rrule: string,
+	rrule: string | null,
 	isConfirmed: boolean,
 	visitStatus: string,
 	note: string | null,

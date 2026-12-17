@@ -390,6 +390,106 @@ this.BX.Crm.EntityList = this.BX.Crm.EntityList || {};
 		}
 	}
 
+	let duplicateSearchExtension = null;
+
+	// EVT-01 (NORMATIVE, owner: frontend). The server-side menu item (FindDuplicatesChildAction)
+	// fires `openDuplicateSearch` with only `entityTypeId`; `gridId`, the selection and "select
+	// all" all come from the grid itself.
+	//
+	// JavaScript, not TypeScript: `crm.entity-list.panel`'s bundle cannot parse a `.ts` file reached
+	// from its `.js` entry chain (CF1002), so this follows the other twenty-two handlers instead.
+	// Logic stays in `crm.duplicate-search`, so there is little left to type here beyond the event's
+	// own parameter.
+	class OpenDuplicateSearch extends BaseHandler {
+		#entityTypeId;
+		#progressBarRepo = null;
+		#duplicateSearchAvailable = false;
+		#legacyDuplicateSearchEntityTypeIds = [];
+		constructor({
+			entityTypeId
+		}) {
+			super();
+			this.#entityTypeId = main_core.Text.toInteger(entityTypeId);
+			if (!BX.CrmEntityType.isDefined(this.#entityTypeId)) {
+				throw new Error('entityTypeId is required');
+			}
+		}
+		static getEventName() {
+			return 'openDuplicateSearch';
+		}
+		injectDependencies(progressBarRepo, extensionSettings) {
+			this.#progressBarRepo = progressBarRepo;
+			this.#duplicateSearchAvailable = extensionSettings?.get('duplicateSearchAvailable') === true;
+			this.#legacyDuplicateSearchEntityTypeIds = extensionSettings?.get('legacyDuplicateSearchEntityTypeIds') ?? [];
+		}
+
+		// One tool per grid — a nagged click should not spawn a second poller (same reasoning as
+		// ExecuteMerge / BatchMergeManager's `static items`). The registry itself lives in
+		// `crm.duplicate-search`, so the gear menu shares this instance instead of keeping its own.
+		async execute(grid, selectedIds, forAll) {
+			if (!this.#duplicateSearchAvailable || this.#legacyDuplicateSearchEntityTypeIds.includes(this.#entityTypeId)) {
+				return;
+			}
+			const {
+				DuplicateSearch
+			} = await main_core.Runtime.loadExtension('crm.duplicate-search');
+			duplicateSearchExtension = DuplicateSearch;
+			const tool = OpenDuplicateSearch.resolve(grid.getId(), this.#entityTypeId, this.#progressBarRepo);
+			tool.openRuleEditor({
+				entityIds: forAll ? null : selectedIds
+			});
+		}
+		static getItem(gridId) {
+			return duplicateSearchExtension?.getFor(gridId) ?? null;
+		}
+
+		// The progress bar container is built only when this grid has no tool yet: asking the repo for
+		// one is a DOM mutation, not a lookup.
+		static resolve(gridId, entityTypeId, progressBarRepo) {
+			if (!duplicateSearchExtension) {
+				throw new Error('Duplicate search extension is not loaded');
+			}
+			const existing = duplicateSearchExtension.getFor(gridId);
+			if (existing) {
+				return existing;
+			}
+			const progressContainer = progressBarRepo ? progressBarRepo.getOrCreateProgressBarContainer(gridId) : null;
+			return duplicateSearchExtension.getOrCreate({
+				entityTypeId,
+				gridId,
+				progressContainer
+			});
+		}
+
+		// Restores a run only when another user action has already loaded the extension in this page.
+		// A list load alone must not load the duplicate-search application.
+		static restore(gridId, entityTypeId, progressBarRepo) {
+			if (!duplicateSearchExtension) {
+				return;
+			}
+			const resolvedEntityTypeId = main_core.Text.toInteger(entityTypeId);
+			if (resolvedEntityTypeId <= 0 || !BX.CrmEntityType.isDefined(resolvedEntityTypeId)) {
+				return;
+			}
+			void OpenDuplicateSearch.resolve(gridId, resolvedEntityTypeId, progressBarRepo).restore();
+		}
+
+		// Tears down and forgets the cached instance for `gridId`, if any — used by `init.js` when a
+		// grid is (re)initialized, so a stale poller/pull subscription pointed at a detached container
+		// does not survive underneath the fresh one.
+		static destroyItem(gridId) {
+			main_core_events.EventEmitter.emit('BX.Crm.EntityList.Panel:onReinitialize', {
+				gridId
+			});
+		}
+		static restoreItem(gridId, progressContainer) {
+			main_core_events.EventEmitter.emit('BX.Crm.EntityList.Panel:onReinitialize', {
+				gridId,
+				progressContainer
+			});
+		}
+	}
+
 	class ExecuteAssigment extends BaseHandler {
 		#entityTypeId;
 		#valueElement;
@@ -979,10 +1079,10 @@ this.BX.Crm.EntityList = this.BX.Crm.EntityList || {};
 				return;
 			}
 			try {
-				const exports = await main_core.Runtime.loadExtension('crm.group-actions.messages');
+				const exports$1 = await main_core.Runtime.loadExtension('crm.group-actions.messages');
 				const {
 					Messages
-				} = exports;
+				} = exports$1;
 				const options = {
 					gridId: grid.getId(),
 					entityTypeId: this.#entityTypeId,
@@ -1352,29 +1452,162 @@ this.BX.Crm.EntityList = this.BX.Crm.EntityList || {};
 	Router.registerHandler(RenderUserTagSelector);
 	Router.registerHandler(RenderUserTagMultipleSelector);
 	Router.registerHandler(OpenTaskCreationForm);
+	Router.registerHandler(OpenDuplicateSearch);
 	Router.registerHandler(LoadEnumsAndEditSelected);
 
 	const routers = new Map();
+	const onboardingCleanups = new Map();
+	function getGroupActionMenu(target) {
+		return BX.Main?.dropdownManager?.getById?.(target.id)?.menu ?? BX.PopupMenu?.getMenuById?.(`${target.id}_menu`) ?? null;
+	}
+	function getGroupActionTarget(gridId) {
+		const grid = BX.Main?.gridManager?.getInstanceById(gridId);
+		const dropdowns = grid?.getActionsPanel?.()?.getDropdowns?.();
+		if (!dropdowns) {
+			return null;
+		}
+		const targetId = `group_action_${gridId}_control`;
+		const target = document.getElementById(targetId);
+		if (!main_core.Type.isElementNode(target)) {
+			return null;
+		}
+		const entries = main_core.Type.isArray(dropdowns) ? dropdowns : Object.values(dropdowns);
+		const isDropdown = entries.some(dropdown => {
+			const element = dropdown?.getContainer?.() ?? dropdown?.getNode?.() ?? dropdown;
+			return element === target || dropdown?.id === targetId;
+		});
+		if (!isDropdown) {
+			return null;
+		}
+		try {
+			const items = JSON.parse(target.getAttribute('data-items') ?? '[]');
+			return main_core.Type.isArray(items) && items.some(item => item?.VALUE === 'find_duplicates') ? target : null;
+		} catch {
+			return null;
+		}
+	}
+	function registerGroupActionAha(gridId, entityTypeId, grid, progressBarRepo, settings, state) {
+		const target = getGroupActionTarget(gridId);
+		if (!target) {
+			return;
+		}
+		state.target = target;
+		const onboardingClass = main_core.Reflection.getClass('BX.Crm.DuplicateSearchOnboarding');
+		if (!onboardingClass?.getInstance) {
+			return;
+		}
+		state.onboarding = onboardingClass.getInstance();
+		const isAvailable = () => settings?.get('duplicateSearchAvailable') === true && !(settings?.get('legacyDuplicateSearchEntityTypeIds') ?? []).includes(entityTypeId) && getGroupActionTarget(gridId) !== null;
+		state.onboarding.registerAha({
+			gridId,
+			source: 'group-actions',
+			target,
+			isAvailable,
+			isMenuOpen: () => {
+				const menu = getGroupActionMenu(target);
+				return menu?.isShown() === true;
+			},
+			openSearch: async () => {
+				const handler = new OpenDuplicateSearch({
+					entityTypeId
+				});
+				handler.injectDependencies(progressBarRepo, settings);
+				await handler.execute(grid, [], true);
+			}
+		});
+	}
+	function observeGroupActionAha(gridId, entityTypeId, grid, progressBarRepo, settings) {
+		onboardingCleanups.get(gridId)?.();
+		const state = {
+			target: null,
+			onboarding: null
+		};
+		let observer = null;
+		let frameId = 0;
+		const onPopupShow = event => {
+			const target = state.target;
+			const popup = event.getTarget();
+			if (!target || !popup) {
+				return;
+			}
+			const menuId = `${target.id}_menu`;
+			const menu = getGroupActionMenu(target);
+			const popupWindow = menu?.getPopupWindow();
+			if (popup === popupWindow || popup.getId?.() === popupWindow?.getId() || popup.getId?.() === `menu-popup-${menuId}`) {
+				state.onboarding?.onMenuOpen(gridId, 'group-actions');
+			}
+		};
+		const cleanup = () => {
+			if (frameId > 0) {
+				cancelAnimationFrame(frameId);
+			}
+			observer?.disconnect();
+			state.target = null;
+			state.onboarding = null;
+			BX.Event.EventEmitter.unsubscribe('BX.Main.Popup:onShow', onPopupShow);
+			if (onboardingCleanups.get(gridId) === cleanup) {
+				onboardingCleanups.delete(gridId);
+			}
+		};
+		onboardingCleanups.set(gridId, cleanup);
+		BX.Event.EventEmitter.subscribe('BX.Main.Popup:onShow', onPopupShow);
+		frameId = requestAnimationFrame(() => {
+			frameId = 0;
+			if (onboardingCleanups.get(gridId) !== cleanup) {
+				return;
+			}
+			const register = () => registerGroupActionAha(gridId, entityTypeId, grid, progressBarRepo, settings, state);
+			register();
+			const root = document.getElementById(gridId);
+			if (root && typeof MutationObserver !== 'undefined') {
+				observer = new MutationObserver(register);
+				observer.observe(root, {
+					attributes: true,
+					attributeFilter: ['class', 'data-items', 'hidden', 'style'],
+					childList: true,
+					subtree: true
+				});
+			}
+		});
+	}
+	function dispose(gridId) {
+		onboardingCleanups.get(gridId)?.();
+		const router = routers.get(gridId);
+		router?.stopListening();
+		if (router) {
+			routers.delete(gridId);
+		}
+		Router.setSelectedIdsFilter(gridId, null);
+		OpenDuplicateSearch.destroyItem(gridId);
+	}
 
 	/**
 	 * @memberOf BX.Crm.EntityList.Panel
 	 */
 	function init({
 		gridId,
-		progressBarContainerId
+		progressBarContainerId,
+		entityTypeId
 	}) {
 		if (!main_core.Type.isStringFilled(gridId)) {
 			console.error('entity list panel gridId is empty');
 			return;
 		}
+		OpenDuplicateSearch.destroyItem(gridId);
+		onboardingCleanups.get(gridId)?.();
 		const progressBarContainer = document.getElementById(progressBarContainerId);
 		if (!main_core.Type.isElementNode(progressBarContainer)) {
 			console.error(`entity list panel progress bar container not found: ${progressBarContainerId}`);
 			return;
 		}
 		const progressBarRepo = new crm_autorun.ProgressBarRepository(progressBarContainer, gridId);
+		OpenDuplicateSearch.restoreItem(gridId, progressBarRepo.getOrCreateProgressBarContainer(gridId));
 		const settings = main_core.Extension.getSettings('crm.entity-list.panel');
 		const eventRouter = new Router(gridId, progressBarRepo, settings);
+		const grid = BX.Main.gridManager?.getInstanceById(gridId);
+		if (main_core.Type.isInteger(entityTypeId) && entityTypeId > 0 && grid) {
+			observeGroupActionAha(gridId, entityTypeId, grid, progressBarRepo, settings);
+		}
 
 		// the working router is dropped only once its replacement stands: a panel left without one
 		// swallows every command of its grid
@@ -1404,6 +1637,7 @@ this.BX.Crm.EntityList = this.BX.Crm.EntityList || {};
 	exports.ExecuteRestartAutomation = ExecuteRestartAutomation;
 	exports.createCallList = createCallList;
 	exports.createCallListAndShowAlertOnErrors = createCallListAndShowAlertOnErrors;
+	exports.dispose = dispose;
 	exports.init = init;
 	exports.loadEnumsGridEditData = loadEnumsGridEditData;
 	exports.setSelectedIdsFilter = setSelectedIdsFilter;

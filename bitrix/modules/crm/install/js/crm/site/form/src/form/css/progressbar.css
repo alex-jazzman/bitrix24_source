@@ -38,6 +38,6 @@
 
 .b24-form-loader-progress-time-left-value {
 	margin: 0 auto;
-	color: lightgrey;
+	color: var(--ui-color-raw-text-ddd, lightgrey);
 	font-weight: bold;
 }

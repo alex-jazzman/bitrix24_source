@@ -11,7 +11,7 @@
 
 .crm-catalog-scale-btn-inner,
 .bx-crm-goods-drug-btn-inner {
-	background-color: #bdc0c5;
+	background-color: var(--ui-color-raw-bg-bcc, #bdc0c5);
 	border-radius: 5px;
 	cursor: pointer;
 	height: 52px;
@@ -31,7 +31,7 @@
 
 .crm-catalog-scale-btn-inner:hover,
 .bx-crm-goods-drug-btn-inner:hover {
-	background-color: #9d9fa3;
+	background-color: var(--ui-color-raw-bg-99a, #9d9fa3);
 }
 
 .crm-catalog-scale-btn-inner:before,

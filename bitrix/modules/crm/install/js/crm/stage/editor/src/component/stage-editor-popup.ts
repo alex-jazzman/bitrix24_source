@@ -371,7 +371,7 @@ export class StageEditorPopup
 				style: AirButtonStyle.PLAIN_NO_ACCENT,
 				disabled: !this.#options.canEdit,
 				onclick: () => {
-					this.#showTextEditor();
+					this.#showTextEditor(true);
 
 					return {};
 				},
@@ -472,7 +472,7 @@ export class StageEditorPopup
 		`;
 	}
 
-	#showTextEditor = (): void => {
+	#showTextEditor = (focusDescription = false): void => {
 		if (this.#textEditor || !this.#descriptionContainer)
 		{
 			return;
@@ -514,6 +514,11 @@ export class StageEditorPopup
 		if (this.#options.canEdit && textarea)
 		{
 			this.#textFormatToolbar = new TextFormatToolbar({ textarea });
+		}
+
+		if (focusDescription)
+		{
+			textarea?.focus();
 		}
 	};
 

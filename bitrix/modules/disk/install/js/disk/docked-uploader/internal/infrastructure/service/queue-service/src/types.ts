@@ -22,6 +22,9 @@ export type ItemDto = {
 	// version upload), null for a fresh file. Additive (DTO-01, SC-012): optional so a
 	// restore/pull from an older server that omits it maps to null.
 	targetFileId?: number | null;
+	// The disk file the element has landed as, null until the commit. Additive (C4): optional
+	// so an answer from an older server that omits it maps to null.
+	diskObjectId?: number | null;
 	// The storage this element lands in, stamped server-side at enqueue. It is the first
 	// member of the (storage, scenario) pair the BizProc parameter set is keyed by, and it
 	// is what makes a RESTORED element carry its own storage instead of the page's. Additive

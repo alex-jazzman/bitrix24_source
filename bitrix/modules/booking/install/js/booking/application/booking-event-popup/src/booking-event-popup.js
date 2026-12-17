@@ -89,6 +89,7 @@ export class BookingEventPopup
 			bookingId: this.#bookingId,
 		});
 		app.mixin(locMixin);
+		// @chef-ignore Vue3 plugin API, not browser .use()
 		app.use(Core.getStore());
 		app.mount(container);
 

@@ -2,7 +2,7 @@
 	position: relative;
 	max-width: 100%;
 	overflow: hidden;
-	background: #ededed;
+	background: var(--ui-color-raw-bg-eee, #ededed);
 }
 
 .b24-form-slider-container {
@@ -81,6 +81,6 @@
 
 .b24-form-slider-control-next:hover .b24-form-slider-control-next-icon,
 .b24-form-slider-control-prev:hover .b24-form-slider-control-prev-icon {
-	background-color: rgba(255, 255, 255, 0.5);
+	background-color: var(--ui-color-raw-bg-fff-a8, rgba(255, 255, 255, 0.5));
 	cursor: pointer;
 }

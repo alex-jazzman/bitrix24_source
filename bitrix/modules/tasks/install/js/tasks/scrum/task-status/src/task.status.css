@@ -1,0 +1,4 @@
+.ui-message-box.--air .tasks-scrum-task-status__description {
+	padding: 0 var(--padding-outter, 25px);
+	box-sizing: border-box;
+}

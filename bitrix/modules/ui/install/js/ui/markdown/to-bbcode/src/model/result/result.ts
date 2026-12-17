@@ -2,7 +2,7 @@ import { type MarkdownParseResult, type MarkdownSourceRange } from 'ui.markdown.
 import { type BBCodeRootNode } from 'ui.bbcode.model';
 import { type ConversionDiagnosticCode } from 'ui.bbcode.parser';
 
-import { type ConversionLimits } from '../../const/limits';
+import { type ConversionBudgetName, type ConversionLimits } from '../../const/limits';
 
 export type MarkdownToBBCodeInput = {
 	readonly parsed: Extract<MarkdownParseResult, { status: 'ok' }>;
@@ -12,7 +12,13 @@ export type MarkdownToBBCodeInput = {
 };
 export type MarkdownToBBCodeOptions = {
 	readonly lossPolicy?: 'simplify' | 'reject';
+	// The ceiling the limits are lowered from. 'document' is for a whole file shown read only and is measured
+	// for the converter alone: a paste also writes the tree out and reads it back, seconds at that size.
+	readonly budget?: ConversionBudgetName;
 	readonly limits?: Partial<ConversionLimits>;
+	// Where the alt of a picture goes. 'text' writes it next to the picture: an older server reads [img] without
+	// alt. 'attribute' is for a caller that formats the tree itself, such as a renderer to HTML.
+	readonly imageAlt?: 'text' | 'attribute';
 };
 export type UnsupportedReason = 'capabilities' | 'context' | 'unsafe-url' | 'lossy-content';
 // Refusals specific to a tag set as the target.

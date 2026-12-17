@@ -10,6 +10,7 @@ this.BX.Crm = this.BX.Crm || {};
 	const EDITOR_EVENT_NAMESPACE = 'BX.Crm.EntityEditor';
 
 	// the ids of BX.CrmEntityType.enumeration, the extension doesn't depend on crm.common
+	const CONTACT_ENTITY_TYPE_ID$1 = 3;
 	const COMPANY_ENTITY_TYPE_ID$1 = 4;
 	const REQUEST_TIMEOUT = 15000;
 	const MAX_RELOAD_ATTEMPTS = 3;
@@ -43,6 +44,10 @@ this.BX.Crm = this.BX.Crm || {};
 		#completionTimeoutId = null;
 		#failureNotification = null;
 		#inlineTimeoutId = null;
+		#isRefreshPending = false;
+		#isChangedDuringSave = false;
+		#modeChangeEditor = null;
+		#modeChangeListener = null;
 		#confirmPromise = null;
 		#customEventSubscriptions = [];
 		#unsubscribeFromEntityEvents = null;
@@ -70,6 +75,9 @@ this.BX.Crm = this.BX.Crm || {};
 			this.#customEventSubscriptions = [];
 			this.#unsubscribeFromEntityEvents?.();
 			this.#unsubscribeFromEntityEvents = null;
+			this.#unsubscribeFromModeChange();
+			this.#isRefreshPending = false;
+			this.#isChangedDuringSave = false;
 			if (this.#linksChangedHandler) {
 				main_core_events.EventEmitter.unsubscribe(LINKS_CHANGED_EVENT, this.#linksChangedHandler);
 				this.#linksChangedHandler = null;
@@ -189,6 +197,10 @@ this.BX.Crm = this.BX.Crm || {};
 			if (!field) {
 				return;
 			}
+
+			// the reload brings the fresh counters of the window, the refresh after the edit isn't needed anymore
+			this.#isRefreshPending = false;
+			this.#isChangedDuringSave = false;
 			if (this.#isRefreshing) {
 				this.#isRefreshQueued = true;
 				return;
@@ -473,12 +485,7 @@ this.BX.Crm = this.BX.Crm || {};
 			main_core_events.EventEmitter.subscribe(LINKS_CHANGED_EVENT, this.#linksChangedHandler);
 			const entityEvent = main_core.Reflection.getClass('BX.Crm.EntityEvent');
 			if (entityEvent && main_core.Type.isFunction(entityEvent.subscribeToEntityType)) {
-				const changingEvents = new Set([entityEvent.names.update, entityEvent.names.delete]);
-				this.#unsubscribeFromEntityEvents = entityEvent.subscribeToEntityType(childEntityTypeId, (eventName, params) => {
-					if (changingEvents.has(eventName) && this.#isLinkedChild(main_core.Text.toInteger(params?.entityId))) {
-						this.refreshClientField();
-					}
-				});
+				this.#subscribeToChildEvents(entityEvent, childEntityTypeId);
 			}
 
 			// the save of the card
@@ -487,20 +494,39 @@ this.BX.Crm = this.BX.Crm || {};
 					return;
 				}
 				BX.Main?.gridManager?.getInstanceById?.(gridId)?.reload();
+				this.#onEditorSaveSucceeded();
 				this.#onEditorSaveFinished();
 			});
 			this.#addCustomEvent('onCrmEntityUpdateError', params => {
 				if (this.#isOwnEditorEvent(params)) {
+					this.#isChangedDuringSave = false;
 					this.#onEditorSaveFinished();
 				}
 			});
 			this.#addCustomEvent(`${EDITOR_EVENT_NAMESPACE}:onEntitySaveFailure`, params => {
 				if (this.#isOwnEditorEvent(params)) {
+					this.#isChangedDuringSave = false;
 					this.#onEditorSaveFinished();
 				}
 			});
 			this.#addCustomEvent(`${EDITOR_EVENT_NAMESPACE}:onEntityReload`, params => this.#onEditorReloaded(params));
 			this.#addCustomEvent(`${EDITOR_EVENT_NAMESPACE}:onEntityReloadError`, params => this.#onEditorReloaded(params));
+		}
+		#subscribeToChildEvents(entityEvent, childEntityTypeId) {
+			const changingEvents = new Set([entityEvent.names.update, entityEvent.names.delete]);
+			this.#unsubscribeFromEntityEvents = entityEvent.subscribeToEntityType(childEntityTypeId, (eventName, params) => {
+				const isActivityUpdate = eventName === entityEvent.names.update && entityEvent.updateSources?.activity && params?.updateSource === entityEvent.updateSources.activity;
+				if (!isActivityUpdate && changingEvents.has(eventName)) {
+					this.#onChildChanged(main_core.Text.toInteger(params?.entityId));
+				}
+			});
+		}
+		#onChildChanged(entityId) {
+			if (this.#isLinkedChild(entityId)) {
+				this.refreshClientField();
+			} else if (this.#mayBeLinkedBeyondWindow(entityId)) {
+				this.#refreshWhenFieldIdle();
+			}
 		}
 
 		/**
@@ -516,19 +542,113 @@ this.BX.Crm = this.BX.Crm || {};
 			if (grid?.getRows?.()?.getById?.(entityId)) {
 				return true;
 			}
-			return this.#getFieldLinkedIds().includes(entityId);
+			return this.#getFieldLinkedIds(this.#getFieldInfo()).includes(entityId);
 		}
-		#getFieldLinkedIds() {
+
+		/**
+		 * With an incomplete window of contacts the model holds only the first of them, and the event doesn't tell
+		 * the former link: an unknown contact may be linked beyond the window.
+		 */
+		#mayBeLinkedBeyondWindow(entityId) {
+			return entityId > 0 && this.#isContactsWindowIncomplete(this.#getFieldInfo());
+		}
+
+		/**
+		 * The counters of the window are read again at once only for a field in the view mode. A field in the edit,
+		 * even without changes yet, is not touched: the refresh waits for the editor to leave the edit.
+		 * A save takes the fresh window from its answer, unless the change came during its request.
+		 */
+		#refreshWhenFieldIdle() {
+			if (this.#isFieldIdle()) {
+				this.refreshClientField();
+				return;
+			}
+			this.#isRefreshPending = true;
+			const editor = this.getEditor();
+			if (this.#isEditorBusy(editor)) {
+				this.#isChangedDuringSave = true;
+			}
+			this.#subscribeToModeChange(editor);
+		}
+		#isEditorInViewMode(editor) {
+			const viewMode = main_core.Reflection.getClass('BX.UI.EntityEditorMode')?.view;
+			if (!main_core.Type.isFunction(editor.getMode) || !main_core.Type.isNumber(viewMode)) {
+				return true;
+			}
+			return editor.getMode() === viewMode;
+		}
+		#isFieldIdle() {
+			const field = this.getField();
+			return !field?.isInEditMode?.() && !field?.hasUnsavedChanges?.();
+		}
+		#onEditorSaveSucceeded() {
+			if (this.#isChangedDuringSave) {
+				this.#isChangedDuringSave = false;
+				return;
+			}
+			this.#isRefreshPending = false;
+		}
+
+		/**
+		 * The editor tells about any change of its mode, the entry into the edit as well.
+		 * The pending refresh is done only on the change to the view mode: on the cancel or after the save.
+		 */
+		#subscribeToModeChange(editor) {
+			if (this.#modeChangeEditor === editor) {
+				return;
+			}
+			this.#unsubscribeFromModeChange();
+			if (!editor || !main_core.Type.isFunction(editor.addModeChangeListener)) {
+				return;
+			}
+			this.#modeChangeListener = sender => this.#onEditorModeChange(sender);
+			editor.addModeChangeListener(this.#modeChangeListener);
+			this.#modeChangeEditor = editor;
+		}
+		#unsubscribeFromModeChange() {
+			if (this.#modeChangeEditor && this.#modeChangeListener) {
+				this.#modeChangeEditor.removeModeChangeListener?.(this.#modeChangeListener);
+			}
+			this.#modeChangeEditor = null;
+			this.#modeChangeListener = null;
+		}
+		#onEditorModeChange(sender) {
+			const editor = this.#modeChangeEditor;
+			if (!editor || sender !== editor) {
+				return;
+			}
+			if (!this.#isRefreshPending || !this.#isEditorInViewMode(editor) || !this.#isFieldIdle()) {
+				return;
+			}
+			this.#isRefreshPending = false;
+			this.#isChangedDuringSave = false;
+			this.refreshClientField();
+		}
+		#getFieldInfo() {
 			const field = this.getField();
 			const schemeElement = field?.getSchemeElement?.();
 			const model = field?.getModel?.();
 			if (!schemeElement || !main_core.Type.isFunction(model?.getSchemeField)) {
-				return [];
+				return null;
 			}
 			const info = model.getSchemeField(schemeElement, 'info', null);
+			return main_core.Type.isPlainObject(info) ? info : null;
+		}
+		#getFieldLinkedIds(info) {
 			const dataKey = this.#settings.childEntityTypeId === COMPANY_ENTITY_TYPE_ID$1 ? 'COMPANY_DATA' : 'CONTACT_DATA';
-			const items = main_core.Type.isPlainObject(info) && main_core.Type.isArray(info[dataKey]) ? info[dataKey] : [];
+			const items = info && main_core.Type.isArray(info[dataKey]) ? info[dataKey] : [];
 			return items.map(item => main_core.Text.toInteger(item?.id)).filter(id => id > 0);
+		}
+		#isContactsWindowIncomplete(info) {
+			if (this.#settings.childEntityTypeId !== CONTACT_ENTITY_TYPE_ID$1) {
+				return false;
+			}
+			const contactsWindow = info?.CONTACTS_WINDOW;
+			if (!main_core.Type.isPlainObject(contactsWindow) || contactsWindow.ENABLED !== true) {
+				return false;
+			}
+			const windowSize = main_core.Type.isArray(contactsWindow.IDS) ? contactsWindow.IDS.length : 0;
+			return main_core.Text.toInteger(contactsWindow.TOTAL) > windowSize;
 		}
 		#finishInlineEdit() {
 			this.#clearInlineTimeout();

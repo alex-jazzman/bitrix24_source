@@ -1,6 +1,6 @@
 import { Type, Text, Loc } from 'main.core';
 import { type BaseEvent } from 'main.core.events';
-import { type BBCodeNode, type BBCodeNodeOptions } from 'ui.bbcode.model';
+import { type BBCodeNode } from 'ui.bbcode.model';
 import { Outline } from 'ui.icon-set.api.core';
 import {
 	$isTextNode,
@@ -126,21 +126,21 @@ export class TablePlugin extends BasePlugin
 				const scheme = this.getEditor().getBBCodeScheme();
 
 				return {
-					node: scheme.createElement({ name: 'table' } as BBCodeNodeOptions),
+					node: scheme.createElement({ name: 'table' }),
 				};
 			},
 			tablerow: (): BBCodeExportOutput => {
 				const scheme = this.getEditor().getBBCodeScheme();
 
 				return {
-					node: scheme.createElement({ name: 'tr' } as BBCodeNodeOptions),
+					node: scheme.createElement({ name: 'tr' }),
 				};
 			},
 			tablecell: (node: LexicalNode): BBCodeExportOutput => {
 				const scheme = this.getEditor().getBBCodeScheme();
 
 				return {
-					node: scheme.createElement({ name: (node as TableCellNode).hasHeader() ? 'th' : 'td' } as BBCodeNodeOptions),
+					node: scheme.createElement({ name: (node as TableCellNode).hasHeader() ? 'th' : 'td' }),
 				};
 			},
 		};

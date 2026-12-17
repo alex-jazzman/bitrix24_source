@@ -1,0 +1,58 @@
+.crm-duplicate-search-progress {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	padding: var(--ui-space-inset-md);
+	border-radius: var(--ui-border-radius-md);
+	background: var(--ui-color-bg-content-secondary);
+}
+
+/* Wraps `.crm-duplicate-search-progress` when it is a slider's own root content (`application/
+   duplicate-search.ts`'s `#createProgressSliderRoot`) instead of nested under the grid list — the
+   slider needs its own outer inset, same as the rule editor's and the result screen's root. */
+.crm-duplicate-search-progress-slider {
+	padding: var(--ui-space-inset-md);
+}
+
+.crm-duplicate-search-progress__header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-sm);
+}
+
+.crm-duplicate-search-progress__subtitle {
+	max-width: 72ch;
+	color: var(--ui-color-base-3);
+}
+
+.crm-duplicate-search-progress__bar {
+	width: 100%;
+}
+
+/* Left edge, like everything else in the panel. A stretched flex item made the button span the
+   panel and its centred label read as an action floating in the optical centre, tied to nothing. */
+.crm-duplicate-search-progress__result-link {
+	align-self: flex-start;
+}
+
+.crm-duplicate-search-progress__phase-timings {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	margin-top: var(--ui-space-stack-sm);
+	color: var(--ui-color-base-3);
+}
+
+.crm-duplicate-search-progress__phase-timing {
+	display: flex;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-sm);
+}
+
+.crm-duplicate-search-progress__unavailable {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--ui-space-stack-2xs);
+}

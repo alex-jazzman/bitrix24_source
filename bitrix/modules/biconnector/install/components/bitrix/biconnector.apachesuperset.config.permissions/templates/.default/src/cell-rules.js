@@ -62,6 +62,24 @@ export class CellRulesMirror
 	}
 
 	/**
+	 * The current cells that hold rules: the role, the table and the ids of the rules.
+	 */
+	getCellsWithRules(): Array<{ userGroupId: string, tableCode: string, ruleIds: number[] }>
+	{
+		const cells = [];
+		for (const [key, ruleIds] of this.current)
+		{
+			if (ruleIds.length > 0)
+			{
+				const [userGroupId, tableCode] = JSON.parse(key);
+				cells.push({ userGroupId, tableCode, ruleIds: [...ruleIds] });
+			}
+		}
+
+		return cells;
+	}
+
+	/**
 	 * A copy of a role gets the current rules of its source; it is not saved, so the saved layer knows nothing of it.
 	 */
 	copyUserGroup(sourceUserGroupId: string, userGroupId: string): void

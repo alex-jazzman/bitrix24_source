@@ -147,7 +147,7 @@ export const CounterFloating = {
 		},
 	},
 	template: `
-		<div ref="container" class="booking-booking-counter-floating">
+		<div ref="container" class="booking-booking-counter-floating" data-testid="booking-filter-result-counter">
 			<div :class="['booking--booking--counter-floating_row', {
 				'--twitching': shownLimitAnimation,
 			}]">
@@ -160,6 +160,7 @@ export const CounterFloating = {
 							'booking-booking-counter-floating-action-button': true,
 							'--disabled': isMinFilterDate,
 						}"
+						data-testid="booking-filter-result-counter-previous"
 						@click="previous"
 					>
 						<BIcon :name="Outline.CHEVRON_LEFT_L" :size="iconSize" :color="iconColor"/>
@@ -169,6 +170,7 @@ export const CounterFloating = {
 							'booking-booking-counter-floating-action-button': true,
 							'--disabled': isMaxFilterDate
 						}"
+						data-testid="booking-filter-result-counter-next"
 						@click="next"
 					>
 						<BIcon :name="Outline.CHEVRON_RIGHT_L" :size="iconSize" :color="iconColor"/>

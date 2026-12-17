@@ -1,0 +1,22 @@
+<?php
+$MESS['CRM_PRODUCT_PROPERTY_GRID_CANCEL'] = 'Stop';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_COMPLETED'] = 'Saving product properties...';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_DELETE_ALL_CONFIRM'] = 'Delete all properties matching this filter (#COUNT#)';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_DELETE_BULK_CONTENT'] = 'All properties matching this filter will be deleted, including hidden properties and those on other pages. They cannot be restored.';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_DELETE_DIALOG_CANCEL'] = 'Cancel';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_DELETE_DIALOG_DELETE'] = 'Delete';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_DELETE_FAILED'] = 'Could not delete properties.';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_DELETE_PROCESS_PROGRESS'] = 'Processed';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_DELETE_PROCESS_SUMMARY'] = 'Deleting product properties...';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_DELETE_PROCESS_TITLE'] = 'Deleting product properties';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_DELETE_ROW_CONFIRM'] = 'Delete property #ID#';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_DELETE_ROW_CONTENT'] = 'This property cannot be restored.';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_DELETE_SELECTED_CONFIRM'] = 'Delete selected properties';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_DELETE_SELECTED_CONTENT'] = 'Selected properties: #COUNT#. You won\'t be able to restore them.';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_EDIT_ALL_UNSUPPORTED'] = 'Clear the "For All" checkbox, then reselect the rows you want to edit.';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_NETWORK_ERROR'] = 'Could not complete the action. Please try again.';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_NOTHING_SELECTED'] = 'Select at least one property.';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_PARTIAL_RESULT'] = 'Could not complete the action. #PROCESSED# of #TOTAL# properties processed.';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_RETRY'] = 'Try again';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_ROW_ERROR'] = 'Error processing property #ID#: #MESSAGE#';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_SAVE_SUCCESS'] = 'Product properties saved';

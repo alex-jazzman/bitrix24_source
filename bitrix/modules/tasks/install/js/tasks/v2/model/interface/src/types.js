@@ -30,6 +30,7 @@ export type InterfaceModelState = {
 	disableCheckListAnimations: boolean,
 	checkListCompletionCallbacks: CheckListCompletionCallbacks,
 	draggedCheckListId: ?number | ?string,
+	checkListCopyDrafts: CheckListCopyDrafts,
 	taskUserFieldScheme: UserFieldScheme[],
 	templateUserFieldScheme: UserFieldScheme[],
 	taskWithActiveTimer: ?TaskModel,
@@ -56,9 +57,33 @@ type FullCardOptions = {
 	taskListOptions?: TaskListOptions,
 }
 
-export type CheckListCompletionCallbacks = { [id: string]: CheckListCompletionCallback };
+export type CheckListCompletionCallbacks = CheckListCompletionCallbackEntry[];
+
+export type CheckListCompletionCallbackEntry = {
+	id: number | string,
+	callback: CheckListCompletionCallback,
+};
 
 export type CheckListCompletionCallback = () => void;
+
+export type CheckListCopyDrafts = { [taskId: number | string]: CheckListCopyDraft };
+
+export type CheckListCopyDraft = {
+	sourceEntityId: number | string,
+	sourceCheckListId: number,
+	rootId: string,
+	defaultTitle: string,
+};
+
+export type CheckListCopyDraftEntry = {
+	taskId: number | string,
+	draft: CheckListCopyDraft,
+};
+
+export type CheckListCopyDraftMove = {
+	fromTaskId: number | string,
+	toTaskId: number | string,
+};
 
 export type StateFlags = {
 	needsControl: boolean,

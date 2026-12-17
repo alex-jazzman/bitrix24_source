@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Crm = this.BX.Crm || {};
 this.BX.Crm.MessageSender = this.BX.Crm.MessageSender || {};
-(function (exports, messageservice_message_editor, main_core, main_core_events, crm_integration_analytics, ui_entitySelector, ui_iconSet_api_vue) {
+(function (exports, messageservice_message_editor, main_core, ui_entitySelector, ui_iconSet_api_vue, main_core_events, crm_integration_analytics) {
 	'use strict';
 
 	/**
@@ -1101,8 +1101,9 @@ this.BX.Crm.MessageSender = this.BX.Crm.MessageSender || {};
 	}
 
 	exports.replaceCustomMessagePlaceholders = messageservice_message_editor.replaceCustomMessagePlaceholders;
+	exports.CrmValuesContentProvider = CrmValuesContentProvider;
 	exports.Editor = Editor;
 	exports.EscapeService = EscapeService;
 
-})(this.BX.Crm.MessageSender.Editor = this.BX.Crm.MessageSender.Editor || {}, BX.MessageService.Message.Editor, BX, BX.Event, BX.Crm.Integration.Analytics, BX.UI.EntitySelector, BX.UI.IconSet);
+})(this.BX.Crm.MessageSender.Editor = this.BX.Crm.MessageSender.Editor || {}, BX.MessageService.Message.Editor, BX, BX.UI.EntitySelector, BX.UI.IconSet, BX.Event, BX.Crm.Integration.Analytics);
 //# sourceMappingURL=editor.bundle.js.map

@@ -1,13 +1,17 @@
+import { EventEmitter } from 'main.core.events';
+import { AirButtonStyle, Button as UiButton, ButtonSize } from 'ui.vue3.components.button';
 import { Hint } from '../util/hint';
 import { Icon } from './icon';
-import { EventEmitter } from 'main.core.events';
 import { getReadOnlySectionHint } from '../../utils';
 import '../../css/section/header.css';
 
 export const Header = {
 	name: 'Header',
-	components: { Hint, Icon },
+	components: { Hint, Icon, UiButton },
 	inject: ['section'],
+	setup(): Object {
+		return { AirButtonStyle, ButtonSize };
+	},
 	computed: {
 		readOnlyCaption(): string {
 			return getReadOnlySectionHint(this.section.readOnlyHint);
@@ -62,11 +66,14 @@ export const Header = {
 					class="ui-access-rights-v2-section-read-only"
 				>{{ readOnlyCaption }}</span>
 			</template>
-			<span
-				v-else-if="section.action"
-				class="ui-btn ui-btn-light-border ui-btn-xs ui-access-rights-v2-section-action"
-				@click.stop="onSectionEventButtonClick"
-			>{{ section.action.buttonText }}</span>
+			<span v-else-if="section.action" class="ui-access-rights-v2-section-action" @click.stop>
+				<UiButton
+					:text="section.action.buttonText"
+					:size="ButtonSize.EXTRA_SMALL"
+					:style="AirButtonStyle.OUTLINE"
+					@click="onSectionEventButtonClick"
+				/>
+			</span>
 		</div>
 	`,
 };

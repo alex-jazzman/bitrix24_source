@@ -31,7 +31,7 @@
 }
 
 .crm-timeline__hint_popup-content-text {
-	--text-color: #fff;
+	--text-color: var(--ui-color-raw-text-fff, #fff);
 
 	font-size: var(--ui-font-size-md, 14px);
 	line-height: var(--ui-font-line-height-md, 20px);

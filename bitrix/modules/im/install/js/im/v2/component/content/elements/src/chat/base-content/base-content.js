@@ -42,10 +42,10 @@ type ProvidedContext = {
  */
 const DetailAreaRef: { [DetailAreaType]: string } = Object.freeze({
 	[DetailArea.header]: 'headerArea',
-	[DetailArea.preFeed]: 'preFeedArea',
-	[DetailArea.feed]: 'feedArea',
-	[DetailArea.composerOrReplacement]: 'composerArea',
-	[DetailArea.postComposer]: 'postComposerArea',
+	[DetailArea.afterHeader]: 'afterHeaderArea',
+	[DetailArea.dialog]: 'dialogArea',
+	[DetailArea.footer]: 'footerArea',
+	[DetailArea.afterTextarea]: 'afterTextareaArea',
 	[DetailArea.sidebar]: 'sidebarArea',
 });
 
@@ -172,7 +172,8 @@ export const BaseChatContent = {
 		containerClasses(): string[]
 		{
 			const alignment = this.$store.getters['application/settings/get'](Settings.appearance.alignment);
-			const classes = [`--${alignment}-align`];
+			const backgroundId = this.backgroundId || ThemeManager.getBackgroundId(this.dialogId);
+			const classes = [`--${alignment}-align`, `--${backgroundId}-background`];
 			if (this.isThreadExpanded)
 			{
 				classes.push('--thread-expanded');
@@ -330,10 +331,10 @@ export const BaseChatContent = {
 						<ChatHeader :dialogId="dialogId" :key="dialogId" />
 					</slot>
 				</div>
-				<div class="bx-im-content-chat__pre-feed_container" ref="preFeedArea">
-					<slot name="sub-header"></slot>
+				<div class="bx-im-content-chat__after-header_container" ref="afterHeaderArea">
+					<slot name="after-header"></slot>
 				</div>
-				<div class="bx-im-content-chat__dialog_container" ref="feedArea">
+				<div class="bx-im-content-chat__dialog_container" ref="dialogArea">
 					<Transition name="loading-bar-transition">
 						<LoadingBar v-if="showLoadingBar" />
 					</Transition>
@@ -344,7 +345,7 @@ export const BaseChatContent = {
 					</div>
 				</div>
 				<!-- Textarea -->
-				<div class="bx-im-content-chat__composer_container" ref="composerArea">
+				<div class="bx-im-content-chat__footer_container" ref="footerArea">
 					<Transition name="bx-im-panel-transition" @afterLeave="syncDetailAreas">
 						<BulkActionsPanel v-if="isBulkActionsMode" :dialogId="dialogId"/>
 						<div v-else-if="canSend" class="bx-im-content-chat__textarea_container">
@@ -358,7 +359,7 @@ export const BaseChatContent = {
 									:key="dialogId"
 								/>
 							</slot>
-							<div class="bx-im-content-chat__after-textarea_container" ref="postComposerArea">
+							<div class="bx-im-content-chat__after-textarea_container" ref="afterTextareaArea">
 								<slot name="after-textarea">
 									<ChatContentDisclaimer :dialogId="dialogId"/>
 								</slot>

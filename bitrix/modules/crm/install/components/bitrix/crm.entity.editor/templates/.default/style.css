@@ -55,9 +55,9 @@
 
 	background-image: conic-gradient(
 		from var(--gradient-angle) at 50% 51.19%,
-		#0075FF 0deg,
-		#7CFFC2 180deg,
-		#0075FF 360deg
+		var(--ui-color-raw-bg-07f, #0075FF) 0deg,
+		var(--ui-color-raw-bg-7fc, #7CFFC2) 180deg,
+		var(--ui-color-raw-bg-07f, #0075FF) 360deg
 	);
 }
 
@@ -72,7 +72,7 @@
 			from var(--gradient-angle) at 50% 51.19%,
 			rgba(0, 117, 255, 0) -104.82deg,
 			rgba(0, 117, 255, 0) 104.9deg,
-			#7CFFC2 180deg,
+			var(--ui-color-raw-bg-7fc, #7CFFC2) 180deg,
 			rgba(0, 117, 255, 0) 255.18deg,
 			rgba(0, 117, 255, 0) 464.9deg
 		),
@@ -80,9 +80,9 @@
 			from var(--gradient-angle) at 50% 50%,
 			rgba(255, 255, 255, 0) -57.96deg,
 			rgba(230, 230, 230, 0) 89.51deg,
-			#7CFFC2 163.7deg,
-			#7CFFC2 198.58deg,
-			#7CFFC2 222.67deg,
+			var(--ui-color-raw-bg-7fc, #7CFFC2) 163.7deg,
+			var(--ui-color-raw-bg-7fc, #7CFFC2) 198.58deg,
+			var(--ui-color-raw-bg-7fc, #7CFFC2) 222.67deg,
 			rgba(255, 255, 255, 0) 302.04deg,
 			rgba(230, 230, 230, 0) 449.51deg
 		);

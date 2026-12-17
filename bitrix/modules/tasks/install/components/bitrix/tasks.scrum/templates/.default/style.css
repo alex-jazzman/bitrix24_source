@@ -468,6 +468,24 @@
 	100% {transform: translateY(-150%);}
 }
 
+@media (max-width: 375px) {
+	body:has(#tasks-scrum-methodology-button) .ui-toolbar {
+		height: auto;
+		flex-wrap: wrap;
+	}
+
+	body:has(#tasks-scrum-methodology-button) .ui-toolbar-filter-box {
+		min-width: 0;
+		flex-basis: 100%;
+	}
+
+	body:has(#tasks-scrum-methodology-button) .ui-toolbar-filter-box .main-ui-filter-search,
+	body:has(#tasks-scrum-methodology-button) .ui-toolbar-filter-box .main-ui-filter-search-wrap {
+		min-width: 0;
+		max-width: 100%;
+	}
+}
+
 .tasks-scrum__visually-hidden {
 	position: absolute;
 	width: 1px;
@@ -507,6 +525,28 @@
 	}
 }
 
+:root.--ui-context-high-contrast .tasks-scrum__scope :is(
+	.tasks-scrum__content-header,
+	.tasks-scrum__title,
+	.tasks-scrum__backlog-tasks,
+	.tasks-scrum__content--event-params,
+	.tasks-scrum__sprint--date,
+	.tasks-scrum__sprint--date-separator,
+	.tasks-scrum__sprint--subtitle,
+	.tasks-scrum__sprint--point,
+	.tasks-scrum__content-empty,
+	.tasks-scrum__content-empty--btn-create,
+	.tasks-scrum__backlog-empty--title,
+	.tasks-scrum__backlog-empty--subtitle,
+	.tasks-scrum__backlog-empty--text,
+	.tasks-scrum__sprints--new-sprint,
+	.tasks-scrum__sprints--completed-title,
+	.tasks-scrum__sprints--completed-header,
+	.tasks-scrum__sprints--completed-empty
+) {
+	color: var(--ui-color-base-1);
+}
+
 .diskuf-extended {
 	display: block;
 	overflow: hidden;
@@ -521,12 +561,41 @@
 	padding: 0 15px;
 	position: relative;
 	text-decoration: none;
-	outline: none;
 	white-space: nowrap;
 	transition: background-color 0.3s linear;
 	font-family: var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	color: #525c68;
 	line-height: 36px;
+}
+
+.diskuf-extended-item:focus-visible,
+html[data-input-modality="keyboard"] .diskuf-extended-item:focus:not(:focus-visible) {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline, #4a9dff);
+	outline-offset: var(--ui-focus-outline-offset-inset, -2px);
+}
+
+@supports selector(:has(*)) {
+	.diskuf-extended-item:has(.diskuf-selector-link:focus-visible),
+	html[data-input-modality="keyboard"]
+		.diskuf-extended-item:has(.diskuf-selector-link:focus:not(:focus-visible)) {
+		outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline, #4a9dff);
+		outline-offset: var(--ui-focus-outline-offset-inset, -2px);
+	}
+
+	.diskuf-extended-item .diskuf-selector-link:focus-visible,
+	html[data-input-modality="keyboard"]
+		.diskuf-extended-item .diskuf-selector-link:focus:not(:focus-visible) {
+		outline: var(--ui-focus-outline-width, 2px) solid transparent;
+	}
+}
+
+@supports not selector(:has(*)) {
+	.diskuf-extended-item .diskuf-selector-link:focus-visible,
+	html[data-input-modality="keyboard"]
+		.diskuf-extended-item .diskuf-selector-link:focus:not(:focus-visible) {
+		outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline, #4a9dff);
+		outline-offset: var(--ui-focus-outline-offset, 2px);
+	}
 }
 
 .diskuf-extended-item:hover,
@@ -786,15 +855,22 @@
 }
 
 .tasks-scrum__item--btn-toggle-tasks {
+	appearance: none;
 	display: none;
 	width: 14px;
 	height: 14px;
+	padding: 0;
+	border: none;
 	margin-right: 11px;
+	font: inherit;
+	color: inherit;
+	text-align: inherit;
 	cursor: pointer;
 	flex-shrink: 0;
 	border-radius: var(--ui-border-radius-circle, 50%);
 	opacity: 0.4;
 	transition: .2s;
+	background-color: transparent;
 	background-repeat: no-repeat;
 	background-position: center center;
 	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath fill='%23525C69' fill-rule='evenodd' d='M21.0131359,22.0028525 C24.8848084,22.0028525 28.0234192,25.1414633 28.0234192,29.0131359 C28.0234192,32.8848084 24.8848084,36.0234192 21.0131359,36.0234192 C17.1414633,36.0234192 14.0028525,32.8848084 14.0028525,29.0131359 C14.0028525,25.1414633 17.1414633,22.0028525 21.0131359,22.0028525 Z M21.0131359,23.3939156 C17.9097262,23.3939156 15.3939156,25.9097262 15.3939156,29.0131359 C15.3939156,32.1165455 17.9097262,34.6323562 21.0131359,34.6323562 C24.1165455,34.6323562 26.6323562,32.1165455 26.6323562,29.0131359 C26.6323562,25.9097262 24.1165455,23.3939156 21.0131359,23.3939156 Z M21.9132205,26.0290674 L21.9130449,28.1120674 L23.9897998,28.1130512 L23.9897998,29.9132205 L21.9130449,29.9130674 L21.9132205,32.0081299 L20.1130512,32.0081299 L20.1130449,29.9130674 L18.0510449,29.9132205 L18.0510449,28.1130512 L20.1130449,28.1120674 L20.1130512,26.0290674 L21.9132205,26.0290674 Z' transform='translate(-14 -22)'/%3E%3C/svg%3E");
@@ -806,6 +882,12 @@
 
 .tasks-scrum__item--btn-toggle-tasks:hover {
 	opacity: 0.6;
+}
+
+.tasks-scrum__item--btn-toggle-tasks:focus-visible {
+	opacity: 1;
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-primary, var(--tasks_scrum-blue-4));
+	outline-offset: var(--ui-focus-outline-offset, 2px);
 }
 
 .tasks-scrum__item.--open .tasks-scrum__item--btn-toggle-tasks {
@@ -1053,9 +1135,14 @@
 }
 
 .tasks-scrum__item--hashtag {
+	appearance: none;
 	display: none;
+	padding: 0;
+	border: none;
+	background: none;
 	color: var(--tasks_scrum-blue-4);
 	margin-right: 5px;
+	text-align: inherit;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -1067,6 +1154,11 @@
 
 .tasks-scrum__item--hashtag:hover {
 	color: var(--tasks_scrum-blue-5);
+}
+
+.tasks-scrum__item--hashtag:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset, 2px);
 }
 
 .tasks-scrum__item--hashtag.--visible {
@@ -1655,6 +1747,12 @@ html[data-input-modality="keyboard"] .tasks-scrum__input--textarea[data-focus-or
 	color: var(--tasks_scrum-light-grey_alpha_70);
 }
 
+.bitrix24-light-theme .tasks-scrum__backlog-tasks,
+.bitrix24-dark-theme .tasks-scrum__backlog .tasks-scrum__title,
+.bitrix24-dark-theme .tasks-scrum__backlog-tasks {
+	color: var(--ui-color-base-1);
+}
+
 .tasks-scrum__content-empty.--empty-backlog {
 	padding: 15px 10px;
 	font-size: 20px;
@@ -1713,40 +1811,42 @@ html[data-input-modality="keyboard"] .tasks-scrum__input--textarea[data-focus-or
 
 .tasks-scrum__sprint--remove,
 .tasks-scrum__sprint--edit {
+	position: relative;
+	background-image: none;
 	width: 22px;
 	height: 22px;
 	opacity: 0;
 	cursor: pointer;
 	transition:.2s;
 	flex-shrink: 0;
-	background-image: url("data:image/svg+xml,%3Csvg width='12px' height='11px' viewBox='0 0 12 11' version='1.1' xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink'%3E%3Cg stroke='none' stroke-width='1' fill='none' fill-rule='evenodd'%3E%3Cg transform='translate(-151.000000, -21.000000)' fill='%23FFFFFF'%3E%3Cg transform='translate(151.694782, 21.231864)'%3E%3Cpath d='M2.56506639,10.1862467 L0.285166587,10.7092399 C0.159710654,10.7380186 0.0346787631,10.6596463 0.00590004114,10.5341903 C-0.00196668038,10.4998967 -0.00196668038,10.464267 0.00590004114,10.4299734 L0.528893266,8.15007356 L2.56506639,10.1862467 Z M10.6241251,1.68772941 C10.7454782,1.80908254 10.7454782,2.00583484 10.6241251,2.12718797 L3.32076298,9.49324001 L1.28458986,7.45706689 L8.58795198,0.0910148475 C8.70930511,-0.0303382825 8.90605741,-0.0303382825 9.02741054,0.0910148476 L10.6241251,1.68772941 Z'%3E%3C/path%3E%3C/g%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+	--tasks-scrum-icon-mask: url("data:image/svg+xml,%3Csvg width='12px' height='11px' viewBox='0 0 12 11' version='1.1' xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink'%3E%3Cg stroke='none' stroke-width='1' fill='none' fill-rule='evenodd'%3E%3Cg transform='translate(-151.000000, -21.000000)' fill='%23FFFFFF'%3E%3Cg transform='translate(151.694782, 21.231864)'%3E%3Cpath d='M2.56506639,10.1862467 L0.285166587,10.7092399 C0.159710654,10.7380186 0.0346787631,10.6596463 0.00590004114,10.5341903 C-0.00196668038,10.4998967 -0.00196668038,10.464267 0.00590004114,10.4299734 L0.528893266,8.15007356 L2.56506639,10.1862467 Z M10.6241251,1.68772941 C10.7454782,1.80908254 10.7454782,2.00583484 10.6241251,2.12718797 L3.32076298,9.49324001 L1.28458986,7.45706689 L8.58795198,0.0910148475 C8.70930511,-0.0303382825 8.90605741,-0.0303382825 9.02741054,0.0910148476 L10.6241251,1.68772941 Z'%3E%3C/path%3E%3C/g%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
 	background-repeat: no-repeat;
 	background-position: center;
 	margin-top: 2px;
 }
 
 .tasks-scrum__sprint--remove {
-	background-image: url("data:image/svg+xml,%3Csvg width='10px' height='13px' viewBox='0 0 10 13' version='1.1' xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink'%3E%3Cg stroke='none' stroke-width='1' fill='none' fill-rule='evenodd'%3E%3Cg transform='translate(-174.000000, -20.000000)' fill='%23FFFFFF'%3E%3Cg transform='translate(174.000000, 20.000000)'%3E%3Cpath d='M8.47183749,4.12503399 L7.83858681,11.2912584 C7.79297585,11.807418 7.36063928,12.2032354 6.84246837,12.2032354 L2.96282213,12.2032354 C2.44465122,12.2032354 2.01231466,11.807418 1.96670369,11.2912584 L1.33345301,4.12503399 L8.47183749,4.12503399 Z M4.01034719,0.534722273 L5.79494331,0.534722273 L5.79494331,1.4323002 L7.86413555,1.4323002 C8.69256267,1.4323002 9.36413555,2.10387308 9.36413555,2.9323002 L9.36413555,3.22745606 L0.441154955,3.22745606 L0.441154955,2.9323002 C0.441154955,2.10387308 1.11272783,1.4323002 1.94115496,1.4323002 L4.01034719,1.4323002 L4.01034719,0.534722273 Z' %3E%3C/path%3E%3C/g%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+	--tasks-scrum-icon-mask: url("data:image/svg+xml,%3Csvg width='10px' height='13px' viewBox='0 0 10 13' version='1.1' xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink'%3E%3Cg stroke='none' stroke-width='1' fill='none' fill-rule='evenodd'%3E%3Cg transform='translate(-174.000000, -20.000000)' fill='%23FFFFFF'%3E%3Cg transform='translate(174.000000, 20.000000)'%3E%3Cpath d='M8.47183749,4.12503399 L7.83858681,11.2912584 C7.79297585,11.807418 7.36063928,12.2032354 6.84246837,12.2032354 L2.96282213,12.2032354 C2.44465122,12.2032354 2.01231466,11.807418 1.96670369,11.2912584 L1.33345301,4.12503399 L8.47183749,4.12503399 Z M4.01034719,0.534722273 L5.79494331,0.534722273 L5.79494331,1.4323002 L7.86413555,1.4323002 C8.69256267,1.4323002 9.36413555,2.10387308 9.36413555,2.9323002 L9.36413555,3.22745606 L0.441154955,3.22745606 L0.441154955,2.9323002 C0.441154955,2.10387308 1.11272783,1.4323002 1.94115496,1.4323002 L4.01034719,1.4323002 L4.01034719,0.534722273 Z' %3E%3C/path%3E%3C/g%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
 }
 
 .tasks-scrum__content-header:hover .tasks-scrum__sprint--edit,
 .tasks-scrum__content-header:hover .tasks-scrum__sprint--remove {
-	opacity: 0.5;
+	opacity: 1;
 }
 
 .tasks-scrum__content-header:hover .tasks-scrum__sprint--remove:hover,
 .tasks-scrum__content-header:hover .tasks-scrum__sprint--edit:hover {
-	opacity: 0.9;
+	opacity: 1;
 }
 
 .bitrix24-default-theme .tasks-scrum__sprint--edit,
 .bitrix24-dark-theme .tasks-scrum__sprint--edit {
-	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'%3E%3Cpath fill='%23535C69' d='M907.061669,258 L908.990291,259.928622 L902.07275,266.844782 L900.144127,264.91616 L907.061669,258 Z M899.007124,267.723439 C898.987783,267.79666 899.008506,267.874026 899.061004,267.927906 C899.114884,267.981786 899.19225,268.002509 899.265471,267.981786 L901.551911,267.365621 L899.623289,265.436999 L899.007124,267.723439 Z' transform='translate(-899 -258)'/%3E%3C/svg%3E");
+	--tasks-scrum-icon-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'%3E%3Cpath fill='%23535C69' d='M907.061669,258 L908.990291,259.928622 L902.07275,266.844782 L900.144127,264.91616 L907.061669,258 Z M899.007124,267.723439 C898.987783,267.79666 899.008506,267.874026 899.061004,267.927906 C899.114884,267.981786 899.19225,268.002509 899.265471,267.981786 L901.551911,267.365621 L899.623289,265.436999 L899.007124,267.723439 Z' transform='translate(-899 -258)'/%3E%3C/svg%3E");
 }
 
 .bitrix24-default-theme .tasks-scrum__sprint--remove,
 .bitrix24-dark-theme .tasks-scrum__sprint--remove {
-	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='13' style='&%2310;'%3E%3Cpath d='M8.472 4.125l-.633 7.166a1 1 0 01-.997.912h-3.88a1 1 0 01-.995-.912l-.634-7.166h7.139zM4.01.535h1.785v.897h2.07a1.5 1.5 0 011.5 1.5v.295H.44v-.295a1.5 1.5 0 011.5-1.5h2.07V.535z' fill='%23535C69' fill-rule='evenodd'/%3E%3C/svg%3E");
+	--tasks-scrum-icon-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='13' style='&%2310;'%3E%3Cpath d='M8.472 4.125l-.633 7.166a1 1 0 01-.997.912h-3.88a1 1 0 01-.995-.912l-.634-7.166h7.139zM4.01.535h1.785v.897h2.07a1.5 1.5 0 011.5 1.5v.295H.44v-.295a1.5 1.5 0 011.5-1.5h2.07V.535z' fill='%23535C69' fill-rule='evenodd'/%3E%3C/svg%3E");
 }
 
 .tasks-scrum__content-header.--planned .tasks-scrum__sprint--btn-burn-down-chart {
@@ -1808,7 +1908,15 @@ html[data-input-modality="keyboard"] .tasks-scrum__input--textarea[data-focus-or
 	width: 24px;
 	height: 24px;
 	left: -1px;
-	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='13' viewBox='0 0 12 13'%3E%3Cpath fill='%23FFF' fill-rule='evenodd' d='M18,17 L18,18.5 L6,18.5 L6,17 L18,17 Z M9,11 L9,15 L7,15 L7,11 L9,11 Z M13,8 L13,15 L11,15 L11,8 L13,8 Z M17,6 L17,15 L15,15 L15,6 L17,6 Z' transform='translate(-6 -6)'/%3E%3C/svg%3E");
+	background-image: none;
+	background-color: var(--ui-color-base-2);
+	-webkit-mask-image: var(--tasks-scrum-icon-mask);
+	mask-image: var(--tasks-scrum-icon-mask);
+	-webkit-mask-position: center;
+	mask-position: center;
+	-webkit-mask-repeat: no-repeat;
+	mask-repeat: no-repeat;
+	--tasks-scrum-icon-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='13' viewBox='0 0 12 13'%3E%3Cpath fill='%23FFF' fill-rule='evenodd' d='M18,17 L18,18.5 L6,18.5 L6,17 L18,17 Z M9,11 L9,15 L7,15 L7,11 L9,11 Z M13,8 L13,15 L11,15 L11,8 L13,8 Z M17,6 L17,15 L15,15 L15,6 L17,6 Z' transform='translate(-6 -6)'/%3E%3C/svg%3E");
 }
 
 .bitrix24-default-theme .tasks-scrum__sprint--icon-burn-down-chart.ui-btn.ui-btn-xs.ui-btn-light.ui-btn-round.ui-btn,
@@ -1886,6 +1994,11 @@ html[data-input-modality="keyboard"] .tasks-scrum__input--textarea[data-focus-or
 	border-color: var(--tasks_scrum-white_alpha_20);
 }
 
+.bitrix24-dark-theme .tasks-scrum__sprint--subtitle,
+.bitrix24-dark-theme .tasks-scrum__sprint--point {
+	color: var(--ui-color-base-1);
+}
+
 .tasks-scrum__container.--width-priority-backlog .tasks-scrum__sprints .tasks-scrum__sprint--date-container {
 	margin-right: 5px;
 }
@@ -1909,13 +2022,13 @@ html[data-input-modality="keyboard"] .tasks-scrum__input--textarea[data-focus-or
 }
 
 .tasks-scrum__sprint--btn-add.ui-btn.ui-btn-round::after {
-	opacity: 0.5;
+	opacity: 1;
 	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='9' viewBox='0 0 9 9'%3E%3Cpath fill='%23525C69' fill-rule='evenodd' d='M252.589421,8.05289482 L252.588895,11.4098948 L255.947105,11.410579 L255.947105,13.589421 L252.588895,13.5888948 L252.589421,16.9471052 L250.410579,16.9471052 L250.409895,13.5888948 L247.052895,13.589421 L247.052895,11.410579 L250.409895,11.4098948 L250.410579,8.05289482 L252.589421,8.05289482 Z' transform='translate(-247 -8)'/%3E%3C/svg%3E");
 	margin-top: -11px;
 }
 
 .tasks-scrum__sprint--btn-add.ui-btn:hover::after {
-	opacity: 0.8;
+	opacity: 1;
 }
 
 .tasks-scrum__sprint--btn-run.ui-btn {
@@ -1925,8 +2038,9 @@ html[data-input-modality="keyboard"] .tasks-scrum__input--textarea[data-focus-or
 }
 
 .tasks-scrum__sprint--btn-dropdown.ui-btn {
-	background-color: transparent;
+	position: relative;
 	border-color: transparent;
+	background-color: transparent;
 	transform: rotate(0deg);
 	flex-shrink: 0;
 	margin: 0 1px 0 0.9%;
@@ -1935,16 +2049,26 @@ html[data-input-modality="keyboard"] .tasks-scrum__input--textarea[data-focus-or
 	transition: .2s;
 }
 
+.tasks-scrum__content-header .tasks-scrum__sprint--btn-dropdown.ui-btn {
+	width: 25px;
+	height: 25px;
+	--ui-btn-height: 25px;
+	background-image: none;
+	background-color: var(--tasks_scrum-white);
+	border-radius: var(--ui-border-radius-circle, 50%);
+	--tasks-scrum-icon-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='9' viewBox='0 0 16 9'%3E%3Cpolygon fill='%23FFF' fill-rule='evenodd' points='7.585 6.919 12.112 11.446 13.235 12.587 12.112 13.706 7.585 18.233 9.182 19.83 16.437 12.576 9.182 5.322' transform='rotate(90 14.01 6.576)'/%3E%3C/svg%3E");
+}
+
 .bitrix24-default-theme .tasks-scrum__sprints--active .tasks-scrum__sprint--btn-dropdown.ui-btn,
 .bitrix24-dark-theme .tasks-scrum__sprints--active .tasks-scrum__sprint--btn-dropdown.ui-btn,
 .bitrix24-default-theme .tasks-scrum__sprints--planned .tasks-scrum__sprint--btn-dropdown.ui-btn,
 .bitrix24-dark-theme .tasks-scrum__sprints--planned .tasks-scrum__sprint--btn-dropdown.ui-btn {
-	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='9' style='&%2310;'%3E%3Cpath fill='rgba(51,51,51,.8)' fill-rule='evenodd' d='M13.667.151L9.14 4.678 7.999 5.801 6.88 4.678 2.353.151.756 1.748 8.01 9.003l7.254-7.255z'/%3E%3C/svg%3E");
+	--tasks-scrum-icon-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='9' style='&%2310;'%3E%3Cpath fill='%23FFF' fill-rule='evenodd' d='M13.667.151L9.14 4.678 7.999 5.801 6.88 4.678 2.353.151.756 1.748 8.01 9.003l7.254-7.255z'/%3E%3C/svg%3E");
 }
 
 .tasks-scrum__sprint--btn-dropdown.--up {
-	background-color: transparent;
 	border-color: transparent;
+	background-color: transparent;
 	transform: rotate(-180deg);
 }
 
@@ -2067,11 +2191,11 @@ html[data-input-modality="keyboard"] .tasks-scrum__input--textarea[data-focus-or
 .tasks-scrum__title-editing-input {
 	font: 18px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
-	color: var(--tasks_scrum-white);
+	color: var(--ui-color-base-1);
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	overflow: hidden;
-	border-bottom-color: var(--tasks_scrum-white_alpha_50);
+	border-bottom-color: var(--ui-color-base-1);
 	padding-top: 7px;
 }
 
@@ -2112,36 +2236,36 @@ html[data-input-modality="keyboard"] .tasks-scrum__input--textarea[data-focus-or
 
 .tasks-scrum__sprint--edit:focus-visible,
 .tasks-scrum__sprint--remove:focus-visible {
-	outline: 2px solid var(--ui-color-accent-main-link);
-	outline-offset: 2px;
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset, 2px);
 	border-radius: var(--ui-border-radius-2xs, 4px);
 }
 
 .tasks-scrum__sprint--btn-burn-down-chart:focus-visible {
-	outline: 2px solid var(--ui-color-accent-main-link);
-	outline-offset: 2px;
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset, 2px);
 	border-radius: var(--ui-border-radius-circle, 50%);
 }
 
 .tasks-scrum__sprint--date:focus-visible,
 .tasks-scrum__title-editing-input:focus-visible {
-	outline: 2px solid var(--ui-color-accent-main-link);
-	outline-offset: 2px;
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset, 2px);
 }
 
 .tasks-scrum__content-header[tabindex]:focus-visible {
-	outline: 2px solid var(--ui-color-accent-main-link);
-	outline-offset: 2px;
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset, 2px);
 }
 
 .tasks-scrum__content-header:not(.--editing):focus-within .tasks-scrum__sprint--edit,
 .tasks-scrum__content-header:not(.--editing):focus-within .tasks-scrum__sprint--remove {
-	opacity: 0.5;
+	opacity: 1;
 }
 
 .tasks-scrum__content-header:not(.--editing) .tasks-scrum__sprint--edit:focus-visible,
 .tasks-scrum__content-header:not(.--editing) .tasks-scrum__sprint--remove:focus-visible {
-	opacity: 0.9;
+	opacity: 1;
 }
 
 .tasks-scrum__content-header.--completed .tasks-scrum__name-container {
@@ -2160,7 +2284,46 @@ html[data-input-modality="keyboard"] .tasks-scrum__input--textarea[data-focus-or
 }
 
 .tasks-scrum__content-header.--completed:not(.--editing) .tasks-scrum__sprint--edit:focus {
-	opacity: 0.9;
+	opacity: 1;
+}
+
+.tasks-scrum__sprint--edit::before,
+.tasks-scrum__sprint--remove::before,
+.tasks-scrum__content-header .tasks-scrum__sprint--btn-dropdown.ui-btn::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background-color: var(--ui-color-base-2);
+	-webkit-mask-image: var(--tasks-scrum-icon-mask);
+	mask-image: var(--tasks-scrum-icon-mask);
+	-webkit-mask-position: center;
+	mask-position: center;
+	-webkit-mask-repeat: no-repeat;
+	mask-repeat: no-repeat;
+}
+
+.tasks-scrum__content-header .tasks-scrum__sprint--btn-dropdown.ui-btn::before {
+	background-color: var(--tasks_scrum-dark-grey);
+}
+
+.tasks-scrum__sprint--btn-add.ui-btn:focus-visible,
+.tasks-scrum__content-header .tasks-scrum__sprint--btn-dropdown.ui-btn:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset, 2px);
+}
+
+@media (forced-colors: active) {
+	.tasks-scrum__sprint--edit::before,
+	.tasks-scrum__sprint--remove::before,
+	.tasks-scrum__content-header .tasks-scrum__sprint--btn-dropdown.ui-btn::before,
+	.tasks-scrum__sprint--icon-burn-down-chart.ui-btn::after {
+		background-color: CanvasText;
+	}
+
+	.tasks-scrum__title-editing-input {
+		color: CanvasText;
+		border-bottom-color: CanvasText;
+	}
 }
 
 @media (max-width: 1795px) {
@@ -2480,11 +2643,51 @@ html[data-input-modality="keyboard"] .tasks-scrum__input--textarea[data-focus-or
 }
 
 .tasks-scrum__sprints--completed-list .tasks-scrum__sprint--btn-dropdown.ui-btn {
-	width: 19px;
-	background-size: 13px;
-	opacity: 0.7;
-	margin-top: 1px;
-	--ui-btn-height: 25px;
+	width: 25px;
+	height: 25px;
+}
+
+.tasks-scrum__sprints--completed .tasks-scrum__content-header.--completed {
+	flex-wrap: wrap;
+	justify-content: space-between;
+	column-gap: 4px;
+	row-gap: 5px;
+	padding-right: 30px;
+}
+
+.tasks-scrum__sprints--completed .tasks-scrum__content-header.--completed > .tasks-scrum__name-container {
+	align-items: center;
+	width: auto;
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 100%;
+	min-height: 25px;
+	margin-right: 0;
+}
+
+.tasks-scrum__sprints--completed .tasks-scrum__sprint--edit {
+	margin-top: 0;
+}
+
+.tasks-scrum__sprints--completed .tasks-scrum__content-header.--completed > .tasks-scrum__content--event-params {
+	width: auto;
+	min-width: 0;
+	max-width: 100%;
+	flex: 0 0 auto;
+	overflow: visible;
+	text-align: left;
+}
+
+.tasks-scrum__sprints--completed .tasks-scrum__content-header.--completed > .tasks-scrum__content--event-params > div {
+	white-space: normal;
+	overflow: visible;
+}
+
+.tasks-scrum__sprints--completed .tasks-scrum__content-header.--completed > .tasks-scrum__sprint--btn-dropdown.ui-btn {
+	position: absolute;
+	top: 5px;
+	right: 1px;
+	margin: 0;
 }
 
 .tasks-scrum__sprints--completed-list .tasks-scrum__content.--open .tasks-scrum__content-header {
@@ -2597,16 +2800,6 @@ html[data-input-modality="keyboard"] .tasks-scrum__input--textarea[data-focus-or
 }
 
 @media (max-width: 1625px) {
-	.bx-layout-table:not(.menu-collapsed-mode) .tasks-scrum__container.--width-priority-backlog .tasks-scrum__sprints--completed .tasks-scrum__content-header {
-		flex-wrap: wrap;
-	}
-	.bx-layout-table:not(.menu-collapsed-mode) .tasks-scrum__container.--width-priority-backlog .tasks-scrum__sprints--completed .tasks-scrum__content--event-params {
-		text-align: left;
-		order: 1;
-		margin-bottom: 5px;
-		max-width: calc(100% - 30px);
-	}
-
 	.bx-layout-table:not(.menu-collapsed-mode) .tasks-scrum__container.--width-priority-backlog .tasks-scrum__sprints--completed .tasks-scrum__name-container {
 		max-width: calc(100% - 30px);
 	}
@@ -2651,7 +2844,6 @@ html[data-input-modality="keyboard"] .tasks-scrum__input--textarea[data-focus-or
 		margin-bottom: 5px;
 	}
 }
-
 
 .tasks-scrum__action-panel--scope {
 	--tasks_scrum_action-grey: rgba(130,139,149,1);

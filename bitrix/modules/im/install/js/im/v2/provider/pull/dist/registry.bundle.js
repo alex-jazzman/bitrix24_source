@@ -170,18 +170,73 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 			im_v2_lib_logger.Logger.warn('AiPullHandler: handleFileTranscription', params);
 			this.#store.dispatch('files/setTranscription', params);
 		}
+
+		/**
+		 * The recognized text is published as it arrived and goes nowhere else - neither to the store nor
+		 * to a draft. Whether anybody is still waiting for THIS dictation is known to the input panel
+		 * alone, and it is the panel that decides: a wait of its own that ran out leaves the result with
+		 * nobody at all.
+		 */
+		handleDictation(params) {
+			im_v2_lib_logger.Logger.warn('AiPullHandler: handleDictation', params);
+			const {
+				dictationId,
+				status,
+				text,
+				errorCode,
+				customData
+			} = params;
+			main_core_events.EventEmitter.emit(im_v2_const.EventType.textarea.dictationResult, {
+				dictationId,
+				status,
+				text,
+				errorCode,
+				customData: customData ?? null
+			});
+		}
 		handleSetCopilotTitle(params) {
 			im_v2_lib_logger.Logger.warn('AiPullHandler: handleSetCopilotTitle', params);
 			const {
-				dialogId
+				dialogId,
+				name,
+				isDefault
 			} = params;
 			if (!dialogId) {
 				return;
 			}
-			void this.#store.dispatch('copilot/chats/setTitleIsCustom', {
+			const automatic = main_core.Type.isBoolean(isDefault);
+			if (!automatic && !main_core.Type.isBoolean(params.titleIsDefault) && params.titleIsCustom === false) {
+				void this.#store.dispatch('copilot/chats/setTitleIsCustom', {
+					dialogId,
+					titleIsCustom: false
+				});
+				return;
+			}
+			const titleIsDefault = automatic ? isDefault === true : params.titleIsDefault === true;
+			const titleIsCustom = automatic || params.titleIsCustom !== false;
+			if (titleIsDefault && !this.#store.getters['copilot/chats/canApplyDefaultTitle'](dialogId)) {
+				return;
+			}
+			const hasTitle = main_core.Type.isString(name);
+			const hasConfirmedTitle = !titleIsDefault && titleIsCustom && hasTitle;
+			const canApplyTitle = !automatic || this.#store.getters['copilot/chats/canApplyDefaultTitle'](dialogId);
+			void this.#store.dispatch('copilot/chats/setTitleIsDefault', {
 				dialogId,
-				titleIsCustom: true
+				titleIsDefault,
+				titleIsCustom,
+				...(hasConfirmedTitle ? {
+					confirmedTitle: name,
+					titleIsAutomatic: automatic
+				} : {})
 			});
+			if (hasTitle && canApplyTitle) {
+				void this.#store.dispatch('chats/update', {
+					dialogId,
+					fields: {
+						name
+					}
+				});
+			}
 		}
 		handleCopilotGenerationState(params) {
 			im_v2_lib_logger.Logger.warn('AiPullHandler: handleCopilotGenerationState', params);
@@ -602,7 +657,6 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 			this.#setCopilotData(params);
 			this.#setMessagesAutoDeleteConfig(params);
 			this.#setStickers(params);
-			this.#setBuilder(params.message);
 			this.#aiPullHandler.handleAiTaskTriggerMessage(params.chatId, params.message);
 			const messageWithTemplateId = this.#store.getters['messages/isInChatCollection']({
 				messageId: params.message.templateId
@@ -615,12 +669,9 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 			// update message with parsed link info
 			if (messageWithRealId) {
 				im_v2_lib_logger.Logger.warn('New message pull handler: we already have this message', params.message);
-				void this.#store.dispatch('messages/update', {
-					id: params.message.id,
-					fields: {
-						...message,
-						error: false
-					}
+				this.#applyMessageSnapshot({
+					...message,
+					error: false
 				});
 				this.#sendScrollEvent(params.chatId);
 			} else if (!messageWithRealId && messageWithTemplateId) {
@@ -628,9 +679,13 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 				void this.#store.dispatch('messages/updateWithId', {
 					id: params.message.templateId,
 					fields: {
-						...message,
+						id: params.message.id,
 						error: false
 					}
+				});
+				this.#applyMessageSnapshot({
+					...message,
+					error: false
 				});
 			}
 			// it's an opponent message or our own message from somewhere else
@@ -666,14 +721,14 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 			// Before the composition: it comes as file ids in params, and the files getter has nothing
 			// to return for an id whose entity is not in the model yet.
 			this.#setFiles(params);
-			this.#store.dispatch('messages/update', {
+			this.#applyMessageSnapshot({
 				id: params.id,
-				fields: {
-					text: params.text,
-					params: params.params
-				}
+				chatId: params.chatId,
+				text: params.text,
+				params: params.params,
+				block: params.block,
+				files: main_core.Type.isArray(params.params.FILE_ID) ? params.params.FILE_ID : undefined
 			});
-			this.#setBuilder(params);
 			this.#sendScrollEvent(params.chatId);
 			this.#syncCopilotSimpleReasoning(params.id);
 		}
@@ -743,12 +798,14 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 		}
 		handleMessageParamsUpdate(params) {
 			im_v2_lib_logger.Logger.warn('MessagePullHandler: handleMessageParamsUpdate', params);
-			this.#store.dispatch('messages/update', {
-				id: params.id,
-				chatId: params.chatId,
-				fields: {
+			void this.#store.dispatch('messages/applyRecentGenerationSnapshot', {
+				message: {
+					id: params.id,
+					chatId: params.chatId,
 					params: params.params
-				}
+				},
+				source: 'params',
+				addToChatCollection: false
 			});
 			this.#syncCopilotSimpleReasoning(params.id);
 			const rawSending = params.params?.SENDING;
@@ -857,6 +914,9 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 				chatId,
 				files
 			} = params;
+			if (this.#store.getters['messages/getById'](messageId)?.isDeleted || !this.#store.getters['messages/canApplyRecentGenerationBlock'](messageId)) {
+				return;
+			}
 			void this.#store.dispatch('messages/builder/appendBlock', {
 				messageId,
 				block: element
@@ -866,6 +926,7 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 			// incoming content, not a user action: follow it only while the user stays at the bottom,
 			// otherwise the appended block (the BitrixGPT "Thinking" status) steals the reading position
 			this.#sendScrollEvent(chatId);
+			this.#ensurePreviewBase(messageId);
 		}
 		handleMessageBlockElementUpdate(params) {
 			im_v2_lib_logger.Logger.warn('MessagePullHandler: handleMessageBlockElementUpdate', params);
@@ -876,6 +937,9 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 				text,
 				files
 			} = params;
+			if (this.#store.getters['messages/getById'](messageId)?.isDeleted || !this.#store.getters['messages/canApplyRecentGenerationBlock'](messageId)) {
+				return;
+			}
 			void this.#store.dispatch('messages/builder/updateBlock', {
 				messageId,
 				blockId: elementId,
@@ -883,6 +947,7 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 			});
 			this.#updateMessageText(messageId, text);
 			void this.#store.dispatch('files/set', files);
+			this.#ensurePreviewBase(messageId);
 		}
 		handleMessageBlockElementDelete(params) {
 			im_v2_lib_logger.Logger.warn('MessagePullHandler: handleMessageBlockElementDelete', params);
@@ -891,11 +956,15 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 				messageId,
 				text
 			} = params;
+			if (this.#store.getters['messages/getById'](messageId)?.isDeleted || !this.#store.getters['messages/canApplyRecentGenerationBlock'](messageId)) {
+				return;
+			}
 			void this.#store.dispatch('messages/builder/deleteBlock', {
 				messageId,
 				blockId: elementId
 			});
 			this.#updateMessageText(messageId, text);
+			this.#ensurePreviewBase(messageId);
 		}
 
 		// helpers
@@ -910,6 +979,9 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 				dialogId: params.dialogId
 			};
 			const dialogExists = Boolean(this.#getDialog(params.dialogId));
+			if (dialogExists && chat.type === im_v2_const.ChatType.copilot && !this.#store.getters['copilot/chats/canApplyDefaultTitle'](params.dialogId)) {
+				delete chatToAdd.name;
+			}
 			const messageWithoutNotification = !params.notify || params.message?.params?.NOTIFY === 'N';
 			if (!dialogExists && !messageWithoutNotification && !chatToAdd.role) {
 				chatToAdd.role = im_v2_const.UserRole.member;
@@ -947,11 +1019,10 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 				stickers
 			} = params.message.additionalEntities;
 			const newMessages = [...messages, ...additionalMessages];
-			void this.#store.dispatch('messages/store', newMessages);
+			newMessages.forEach(message => this.#applyMessageSnapshot(message, false, true));
 			void this.#store.dispatch('files/set', files);
 			void this.#store.dispatch('users/set', users);
 			void this.#store.dispatch('stickers/set', stickers);
-			this.#setBuilder(newMessages);
 		}
 		#setCommentInfo(params) {
 			const manager = new NewMessageManager(params);
@@ -992,14 +1063,14 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 		#handleAddingMessageToModel(params) {
 			const dialog = this.#getDialog(params.dialogId, true);
 			if (dialog.hasNextPage) {
-				this.#store.dispatch('messages/store', params.message);
+				this.#applyMessageSnapshot(params.message, false, true);
 				return;
 			}
 			const chatIsOpened = this.#store.getters['application/isChatOpen'](params.dialogId);
 			const unreadMessages = this.#store.getters['messages/getChatUnreadMessages'](params.chatId);
 			const RELOAD_LIMIT = im_v2_provider_service_message.MessageService.getMessageRequestLimit() * 5;
 			if (dialog.inited && !chatIsOpened && unreadMessages.length > RELOAD_LIMIT) {
-				void this.#store.dispatch('messages/store', params.message);
+				this.#applyMessageSnapshot(params.message, false, true);
 				const messageService = new im_v2_provider_service_message.MessageService({
 					chatId: params.chatId
 				});
@@ -1019,9 +1090,7 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 				newMessage.unread = true;
 				newMessage.viewed = false;
 			}
-			this.#store.dispatch('messages/setChatCollection', {
-				messages: [newMessage]
-			});
+			this.#applyMessageSnapshot(newMessage, true, true);
 		}
 		#updateDialog(params) {
 			const manager = new NewMessageManager(params);
@@ -1148,7 +1217,7 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 			void this.#store.dispatch('chats/autoDelete/set', messagesAutoDeleteConfigs);
 		}
 		#setStickers(params) {
-			const hasMessageSticker = main_core.Type.isPlainObject(params.message.params.STICKER_PARAMS);
+			const hasMessageSticker = main_core.Type.isPlainObject(params.message.params?.STICKER_PARAMS);
 			if (hasMessageSticker) {
 				void this.#store.dispatch('stickers/messages/set', [{
 					messageId: params.message.id,
@@ -1157,9 +1226,28 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 				void this.#store.dispatch('stickers/set', params.stickers);
 			}
 		}
-		#setBuilder(payload) {
-			const messages = main_core.Type.isArray(payload) ? payload : [payload];
-			void this.#store.dispatch('messages/builder/set', messages);
+		#applyMessageSnapshot(message, addToChatCollection = false, checkAiContent = false) {
+			void this.#store.dispatch('messages/applyRecentGenerationSnapshot', {
+				message,
+				block: message.block,
+				source: 'messageUpdate',
+				addToChatCollection
+			});
+			if (checkAiContent) {
+				const acceptedMessage = this.#store.getters['messages/getById'](message.id);
+				if (acceptedMessage) {
+					void this.#store.dispatch('copilot/chats/checkMessagesForAiContent', {
+						messages: [acceptedMessage]
+					});
+				}
+			}
+			this.#ensurePreviewBase(message.id);
+		}
+		#ensurePreviewBase(messageId) {
+			const preview = this.#store.getters['messages/getPreviewLoadState'](messageId);
+			if (preview.blockPresence === 'present' && !preview.blocksComplete) {
+				void im_v2_provider_service_message.MessageService.getPreviewLoader().ensure([messageId]);
+			}
 		}
 		#prepareDeleteMessageParams(params, isComplete = false, message = null) {
 			const baseParams = {
@@ -1343,6 +1431,29 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 			const dialog = this.#store.getters['chats/getByChatId'](params.chatId);
 			if (!dialog) {
 				return;
+			}
+			if (dialog.type === im_v2_const.ChatType.copilot) {
+				const automatic = main_core.Type.isBoolean(params.isDefault);
+				if (automatic && !this.#store.getters['copilot/chats/canApplyDefaultTitle'](dialog.dialogId)) {
+					if (params.isDefault === false) {
+						this.#store.dispatch('copilot/chats/setTitleIsDefault', {
+							dialogId: dialog.dialogId,
+							titleIsDefault: false,
+							confirmedTitle: params.name,
+							titleIsAutomatic: true
+						});
+					}
+					return;
+				}
+				this.#store.dispatch('copilot/chats/setTitleIsDefault', {
+					dialogId: dialog.dialogId,
+					titleIsDefault: params.isDefault === true,
+					titleIsCustom: true,
+					...(params.isDefault === true ? {} : {
+						confirmedTitle: params.name,
+						titleIsAutomatic: automatic
+					})
+				});
 			}
 			this.#store.dispatch('chats/update', {
 				dialogId: dialog.dialogId,
@@ -2003,6 +2114,9 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 		handleFileTranscription(params) {
 			this.#aiPullHandler.handleFileTranscription(params);
 		}
+		handleDictation(params) {
+			this.#aiPullHandler.handleDictation(params);
+		}
 		handleChatCopilotRoleUpdate(params) {
 			this.#aiPullHandler.handleChatCopilotRoleUpdate(params);
 		}
@@ -2049,6 +2163,9 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 					messageId: this.#params.message.id
 				}
 			});
+			this.#recordGenerationPointers(this.#getDialogId(), {
+				messageId: this.#params.message.id
+			});
 		}
 		addItemToCollection(sections, recentItem, parentChatId) {
 			sections.forEach(recentSection => {
@@ -2057,6 +2174,24 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 					items: [recentItem],
 					parentChatId
 				});
+				this.#recordGenerationPointers(recentItem.id ?? recentItem.dialogId, recentItem);
+			});
+		}
+		#recordGenerationPointers(dialogId, changedFields) {
+			const store = im_v2_application_core.Core.getStore();
+			const recentItem = store.getters['recent/get'](dialogId);
+			if (!recentItem) {
+				return;
+			}
+			const fields = {};
+			Object.keys(changedFields).forEach(field => {
+				if (field === 'messageId' || field === 'ownMessageId') {
+					fields[field] = recentItem[field];
+				}
+			});
+			void store.dispatch('recent/recordGenerationPointerEvent', {
+				dialogId,
+				fields
 			});
 		}
 		#getParentChatId() {
@@ -2091,11 +2226,16 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 			void im_v2_application_core.Core.getStore().dispatch('files/set', this.#params.files);
 		}
 		#setMessageChat() {
+			const store = im_v2_application_core.Core.getStore();
+			const dialogId = this.#getDialogId();
 			const chat = {
 				...this.#params.chat,
-				dialogId: this.#getDialogId()
+				dialogId
 			};
-			void im_v2_application_core.Core.getStore().dispatch('chats/set', chat);
+			if (chat.type === im_v2_const.ChatType.copilot && store.getters['chats/get'](dialogId) && !store.getters['copilot/chats/canApplyDefaultTitle'](dialogId)) {
+				delete chat.name;
+			}
+			void store.dispatch('chats/set', chat);
 		}
 		#setSourceChats() {
 			if (!this.#params.chats) {
@@ -2166,7 +2306,8 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 		}
 		handleMessageAdd(params, extra) {
 			const {
-				recentConfig
+				recentConfig,
+				dialogId
 			} = params;
 			const manager = new NewMessageManager(params, extra);
 			if (!manager.isUserInChat()) {
@@ -2174,7 +2315,7 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 			}
 			im_v2_lib_logger.Logger.warn('RecentPullHandler: handleMessageAdd', params);
 			const isMetadataOnly = params.skipRecentUpdate === true;
-			const hasRecentItem = Boolean(im_v2_application_core.Core.getStore().getters['recent/get'](params.dialogId));
+			const hasRecentItem = Boolean(im_v2_application_core.Core.getStore().getters['recent/get'](dialogId));
 			if (isMetadataOnly && hasRecentItem) {
 				this.#updateRecentMetadata(params);
 				return;
@@ -2186,6 +2327,7 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 					items: [newRecentItem],
 					parentChatId: manager.getParentChatId()
 				});
+				this.#recordGenerationPointers(dialogId, newRecentItem);
 			});
 		}
 		handleMessageDeleteV2(params) {
@@ -2370,6 +2512,7 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 				dialogId: params.dialogId,
 				fields
 			});
+			this.#recordGenerationPointers(params.dialogId, fields);
 		}
 		#deleteLastMessage(dialogId, newLastMessage) {
 			const lastMessageWasDeleted = Boolean(newLastMessage);
@@ -2395,6 +2538,24 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 				dialogId,
 				fields
 			});
+			this.#recordGenerationPointers(dialogId, fields);
+		}
+		#recordGenerationPointers(dialogId, changedFields) {
+			const store = im_v2_application_core.Core.getStore();
+			const recentItem = store.getters['recent/get'](dialogId);
+			if (!recentItem) {
+				return;
+			}
+			const fields = {};
+			Object.keys(changedFields).forEach(field => {
+				if (field === 'messageId' || field === 'ownMessageId') {
+					fields[field] = recentItem[field];
+				}
+			});
+			void store.dispatch('recent/recordGenerationPointerEvent', {
+				dialogId,
+				fields
+			});
 		}
 		#newLastMessageIsOwn(dialogId, newLastMessage) {
 			const dialog = im_v2_application_core.Core.getStore().getters['chats/get'](dialogId);
@@ -2402,12 +2563,6 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 		}
 	}
 
-	// The rule itself belongs to the folder registry (recent/folders/getVisibleList), and the pushed folder
-	// is not in the registry yet: both sides of the comparison below go through one function here, so the
-	// two readings cannot drift apart. A folder carrying neither field is visible.
-	const isFolderVisible = folder => {
-		return Boolean(folder) && !folder.hiddenBySystem && !folder.hiddenByUser;
-	};
 	class FolderPullHandler {
 		getModuleId() {
 			return 'im';
@@ -2456,7 +2611,7 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 		// visible carries neither field, so the payload alone answers what the merge would give.
 		#handleVisibilityLoss(folder) {
 			const storedFolder = im_v2_application_core.Core.getStore().getters['recent/folders/getById'](folder.id);
-			if (!isFolderVisible(storedFolder) || isFolderVisible(folder)) {
+			if (!im_v2_lib_folder.FolderManager.isFolderVisible(storedFolder) || im_v2_lib_folder.FolderManager.isFolderVisible(folder)) {
 				return;
 			}
 			im_v2_lib_folder.FolderManager.handleOpenedFolder(folder.id);
@@ -3333,8 +3488,9 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 				pack,
 				stickers
 			} = params;
-			void im_v2_application_core.Core.getStore().dispatch('stickers/packs/set', [pack]);
-			void im_v2_application_core.Core.getStore().dispatch('stickers/set', stickers);
+			this.#setPack(pack, stickers);
+			// a pack added to the user comes first from the server, so it takes the head of the list
+			void im_v2_application_core.Core.getStore().dispatch('stickers/packs/prependSortOrder', [pack]);
 		}
 		handleStickerPackLink(params) {
 			this.handleStickerPackAdd(params);
@@ -3349,11 +3505,21 @@ this.BX.Messenger.v2.Provider = this.BX.Messenger.v2.Provider || {};
 		handleStickerPackRename(params) {
 			void im_v2_application_core.Core.getStore().dispatch('stickers/packs/rename', params);
 		}
+
+		// stickers added to a pack the user already has leave its place in the list alone
 		handleStickerAdd(params) {
-			this.handleStickerPackAdd(params);
+			const {
+				pack,
+				stickers
+			} = params;
+			this.#setPack(pack, stickers);
 		}
 		handleStickerDelete(params) {
 			void im_v2_application_core.Core.getStore().dispatch('stickers/delete', params);
+		}
+		#setPack(pack, stickers) {
+			void im_v2_application_core.Core.getStore().dispatch('stickers/packs/set', [pack]);
+			void im_v2_application_core.Core.getStore().dispatch('stickers/set', stickers);
 		}
 	}
 

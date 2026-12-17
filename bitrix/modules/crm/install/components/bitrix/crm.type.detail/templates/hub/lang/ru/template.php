@@ -51,6 +51,11 @@ $MESS['CRM_TYPE_DETAIL_HUB_LOCATION_BUTTON'] = 'Расположение: #TITLE
 // The option inside the dialog ("this type is in no workplace") — a different thing from the button
 // caption above, which is why it keeps its own code.
 $MESS['CRM_TYPE_DETAIL_HUB_LOCATION_EMPTY'] = 'CRM';
+// The address of the page in the primary workplace, under the placement button: the field holds the last segment only.
+$MESS['CRM_TYPE_DETAIL_HUB_PAGE_ADDRESS_CODE_ARIA'] = 'Адрес страницы после #PREFIX#';
+$MESS['CRM_TYPE_DETAIL_HUB_PAGE_ADDRESS_PLACEHOLDER'] = 'Сформируется из названия';
+$MESS['CRM_TYPE_DETAIL_HUB_PAGE_ADDRESS_WARNING'] = 'После смены адреса старые ссылки на страницу перестанут работать, а личные настройки сотрудников на ней могут сброситься';
+$MESS['CRM_TYPE_DETAIL_HUB_PAGE_ADDRESS_WITHOUT_SECTION'] = 'Адрес страницы можно задать только в рабочем месте. Выберите рабочее место или отмените изменение адреса';
 $MESS['CRM_TYPE_DETAIL_HUB_FEATURE_DATES_TITLE'] = 'Сроки';
 
 // Copy of "Основное"'s four feature cards. Unlike FEATURES_CARDS / PRODUCTS_FEATURE_CARDS further
@@ -375,6 +380,9 @@ $MESS['CRM_TYPE_DETAIL_HUB_START_CATALOG_NEW_TYPE_HINT'] = 'Форму можн�
 $MESS['CRM_TYPE_DETAIL_HUB_START_CATALOG_WARNING_DELETED'] = 'CRM-форма удалена, выберите другую. До выбора другой CRM-формы элементы создаются в карточке, а кнопка «Запустить» в каталоге запуска процессов открывает раздел смарт-процесса';
 $MESS['CRM_TYPE_DETAIL_HUB_START_CATALOG_WARNING_INACTIVE'] = 'CRM-форма выключена, выберите другую. До выбора другой CRM-формы элементы создаются в карточке, а кнопка «Запустить» в каталоге запуска процессов открывает раздел смарт-процесса';
 $MESS['CRM_TYPE_DETAIL_HUB_START_CATALOG_WARNING_UNSUITABLE'] = 'Выбранная CRM-форма больше не подходит для смарт-процесса, выберите другую. До выбора другой CRM-формы элементы создаются в карточке, а кнопка «Запустить» в каталоге запуска процессов открывает раздел смарт-процесса';
+$MESS['CRM_TYPE_DETAIL_HUB_FEATURE_MULTIFIELDS_DESCRIPTION'] = 'Телефон, e-mail, сайт и мессенджеры хранятся в самом элементе, а в карточке и канбане идут перед контактом и компанией клиента. В уже настроенную карточку и быструю форму канбана их можно добавить через выбор полей';
+$MESS['CRM_TYPE_DETAIL_HUB_FEATURE_MULTIFIELDS_TITLE'] = 'Поля коммуникаций';
+$MESS['CRM_TYPE_DETAIL_HUB_LOCATION_PRIMARY_BADGE'] = 'Основное';
 $MESS['CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_BOTH_DEAL'] = 'У [b]одной сделки[/b] может быть [b]несколько элементов «#PROCESS#»[/b], и наоборот';
 $MESS['CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_BOTH_INVOICE'] = 'У [b]одного счёта[/b] может быть [b]несколько элементов «#PROCESS#»[/b], и наоборот';
 $MESS['CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_BOTH_LEAD'] = 'У [b]одного лида[/b] может быть [b]несколько элементов «#PROCESS#»[/b], и наоборот';
@@ -393,3 +401,10 @@ $MESS['CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_PARENT_LEAD'] = 'У [b]одного
 $MESS['CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_PARENT_NAMED'] = 'У [b]одного элемента «#TITLE#»[/b] может быть [b]несколько элементов «#PROCESS#»[/b]';
 $MESS['CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_PARENT_ORDER'] = 'У [b]одного заказа[/b] может быть [b]несколько элементов «#PROCESS#»[/b]';
 $MESS['CRM_TYPE_DETAIL_HUB_RELATION_SENTENCE_PARENT_QUOTE'] = 'У [b]одного предложения[/b] может быть [b]несколько элементов «#PROCESS#»[/b]';
+$MESS['CRM_TYPE_DETAIL_MULTIFIELDS_DISABLED_HINT'] = 'Не получится включить: не удалось обновить структуру данных этого смарт-процесса';
+$MESS['CRM_TYPE_DETAIL_PERSON_SETTING_DESCRIPTION'] = 'Добавляет в карточку поля для ФИО, обращения, даты рождения и фотографии. ФИО используется вместо названия элемента';
+$MESS['CRM_TYPE_DETAIL_PERSON_SETTING_TITLE'] = 'Является человеком';
+$MESS['CRM_TYPE_DETAIL_PERSON_SETTING_UNAVAILABLE_FEATURE_OFF'] = 'Режим «про человека» отключён.';
+$MESS['CRM_TYPE_DETAIL_PERSON_SETTING_UNAVAILABLE_GENERIC'] = 'Режим «про человека» сейчас недоступен для этого смарт-процесса.';
+$MESS['CRM_TYPE_DETAIL_PERSON_SETTING_UNAVAILABLE_SCHEMA_NOT_READY'] = 'Поля карточки ещё не готовы для режима «про человека».';
+$MESS['CRM_TYPE_DETAIL_PERSON_SETTING_UNAVAILABLE_TYPE_NOT_SUPPORTED'] = 'Этот тип смарт-процесса не поддерживает режим «про человека».';

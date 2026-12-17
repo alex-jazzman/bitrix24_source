@@ -1,5 +1,6 @@
 <?php
 
+use Bitrix\Disk\Internal\Ui\FilesTerminology;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\UI\Extension;
 use Bitrix\Main\Web\Json;
@@ -20,7 +21,8 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 Extension::load(['disk.audit-log', 'ui.icon-set.disk', 'ui.icon-set.outline', 'clipboard']);
 Loc::loadMessages(__FILE__);
 
-$APPLICATION->setTitle(Loc::getMessage('DISK_AUDIT_LOG_TITLE'));
+$title = FilesTerminology::getMessage('DISK_AUDIT_LOG_TITLE');
+$APPLICATION->setTitle($title);
 
 $mountId = 'disk-audit-log-root';
 $noticeMountId = 'disk-audit-log-notice';
@@ -161,7 +163,7 @@ $this->EndViewTarget();
 	data-filter-id="<?= htmlspecialcharsbx($arResult['FILTER_ID']) ?>"
 	data-page-url="<?= htmlspecialcharsbx($arResult['PAGE_URL']) ?>"
 	data-state="<?= htmlspecialcharsbx($arResult['STATE']) ?>"
-	aria-label="<?= htmlspecialcharsbx(Loc::getMessage('DISK_AUDIT_LOG_TITLE')) ?>"
+	aria-label="<?= htmlspecialcharsbx($title) ?>"
 	role="region"
 >
 	<?php if ($stateMessage !== null): ?>
@@ -185,7 +187,7 @@ $this->EndViewTarget();
 			class="disk-audit-log__grid"
 			data-role="disk-audit-log-grid"
 			data-testid="disk-audit-log-grid"
-			aria-label="<?= htmlspecialcharsbx(Loc::getMessage('DISK_AUDIT_LOG_TITLE')) ?>"
+			aria-label="<?= htmlspecialcharsbx($title) ?>"
 			role="region"
 		>
 			<?php

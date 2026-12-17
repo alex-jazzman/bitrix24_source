@@ -1,0 +1,64 @@
+.disk-restrictions-settings-formats {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-lg);
+}
+
+.disk-restrictions-settings-formats__heading {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	min-width: 0;
+}
+
+.disk-restrictions-settings-formats__title {
+	margin: 0;
+}
+
+.disk-restrictions-settings-formats__subtitle {
+	color: var(--ui-color-base-2);
+}
+
+/* The section may stand on a tinted page: the card of the global rule is white. */
+.disk-restrictions-settings-formats__global {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+	padding: var(--ui-space-inset-md) var(--ui-space-inset-lg);
+	border: 1px solid var(--ui-color-divider-default);
+	border-radius: var(--ui-border-radius-lg);
+	background: var(--ui-color-bg-content-primary);
+}
+
+/* The option of the list stands at the left of the row, the clearing and the save at the right. */
+.disk-restrictions-settings-formats__actions {
+	display: flex;
+	flex-direction: row;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-stack-xs) var(--ui-space-inline-sm);
+}
+
+.disk-restrictions-settings-formats__option {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.disk-restrictions-settings-formats__option label {
+	cursor: pointer;
+}
+
+.disk-restrictions-settings-formats__buttons {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	margin-left: auto;
+}
+
+.disk-restrictions-settings-formats__save {
+	display: flex;
+	margin-left: var(--ui-space-inline-sm);
+}

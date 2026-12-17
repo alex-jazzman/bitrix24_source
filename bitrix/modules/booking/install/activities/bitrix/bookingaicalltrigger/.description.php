@@ -22,7 +22,7 @@ $presets = [
 		'DESCRIPTION' => Loc::getMessage('BOOKING_AICT_PRESET_CONFIRMATION_DESC'),
 		'PROPERTIES' => ['Scenario' => 'confirmation'],
 		'NODE_ICON' => Outline::CALL_BACK->name,
-		'COLOR_INDEX' => ActivityColorIndex::GREEN->value,
+		'COLOR_INDEX' => ActivityColorIndex::BLUE->value,
 		'GROUPS' => [ActivityGroup::STARTER->value, ActivityGroup::BOOKING->value],
 	],
 	[
@@ -31,7 +31,7 @@ $presets = [
 		'DESCRIPTION' => Loc::getMessage('BOOKING_AICT_PRESET_REMINDER_DESC'),
 		'PROPERTIES' => ['Scenario' => 'reminder'],
 		'NODE_ICON' => Outline::CALL_BACK->name,
-		'COLOR_INDEX' => ActivityColorIndex::GREEN->value,
+		'COLOR_INDEX' => ActivityColorIndex::BLUE->value,
 		'GROUPS' => [ActivityGroup::STARTER->value, ActivityGroup::BOOKING->value],
 	],
 	[
@@ -40,7 +40,7 @@ $presets = [
 		'DESCRIPTION' => Loc::getMessage('BOOKING_AICT_PRESET_DELAYED_DESC'),
 		'PROPERTIES' => ['Scenario' => 'delayed'],
 		'NODE_ICON' => Outline::CALL_BACK->name,
-		'COLOR_INDEX' => ActivityColorIndex::GREEN->value,
+		'COLOR_INDEX' => ActivityColorIndex::BLUE->value,
 		'GROUPS' => [ActivityGroup::STARTER->value, ActivityGroup::BOOKING->value],
 	],
 	[
@@ -49,7 +49,7 @@ $presets = [
 		'DESCRIPTION' => Loc::getMessage('BOOKING_AICT_PRESET_CANCELLATION_DESC'),
 		'PROPERTIES' => ['Scenario' => 'cancellation'],
 		'NODE_ICON' => Outline::CALL_BACK->name,
-		'COLOR_INDEX' => ActivityColorIndex::GREEN->value,
+		'COLOR_INDEX' => ActivityColorIndex::BLUE->value,
 		'GROUPS' => [ActivityGroup::STARTER->value, ActivityGroup::BOOKING->value],
 	],
 ];
@@ -64,6 +64,10 @@ $arActivityDescription = (new ActivityDescription(
 	->setGroups([ActivityGroup::STARTER->value, ActivityGroup::BOOKING->value])
 	->setSort(50)
 	->setReturn([
+		'EventScenario' => [
+			'Name' => Loc::getMessage('BOOKING_AICT_RETURN_SCENARIO'),
+			'Type' => FieldType::STRING,
+		],
 		'PhoneNumber' => [
 			'Name' => Loc::getMessage('BOOKING_AICT_RETURN_PHONE_NUMBER'),
 			'Type' => FieldType::STRING,
@@ -72,9 +76,21 @@ $arActivityDescription = (new ActivityDescription(
 			'Name' => Loc::getMessage('BOOKING_AICT_RETURN_PROMPT'),
 			'Type' => FieldType::STRING,
 		],
+		'BookingId' => [
+			'Name' => Loc::getMessage('BOOKING_AICT_RETURN_BOOKING_ID'),
+			'Type' => FieldType::INT,
+		],
+		'BookingDateFrom' => [
+			'Name' => Loc::getMessage('BOOKING_AICT_RETURN_BOOKING_DATE_FROM'),
+			'Type' => FieldType::DATETIME,
+		],
 		'BookingMessageId' => [
 			'Name' => Loc::getMessage('BOOKING_AICT_RETURN_BOOKING_MESSAGE_ID'),
 			'Type' => FieldType::INT,
+		],
+		'EventDateTime' => [
+			'Name' => Loc::getMessage('BOOKING_AICT_RETURN_EVENT_DATE_TIME'),
+			'Type' => FieldType::DATETIME,
 		],
 	])
 	->setExcluded(

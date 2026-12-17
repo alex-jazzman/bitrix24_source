@@ -1,35 +1,50 @@
+/* The wizard fills the slider, so that its last step can keep its confirmations at the bottom. */
+.disk-restrictions-settings-quota-wizard-host {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+}
+
 .disk-restrictions-settings-quota-wizard {
 	display: flex;
+	flex: 1;
 	flex-direction: column;
 	gap: var(--ui-space-stack-xl);
 }
 
-/* Both sections stand open at once, each under its numbered title. */
 .disk-restrictions-settings-quota-wizard__section {
 	display: flex;
 	flex-direction: column;
 	gap: var(--ui-space-stack-md);
 }
 
-.disk-restrictions-settings-quota-wizard__section-title {
+.disk-restrictions-settings-quota-wizard__section:last-child {
+	flex: 1;
+}
+
+.disk-restrictions-settings-quota-wizard-layout > .ui-sidepanel-layout-footer {
+	position: sticky;
+	width: auto;
+}
+
+.disk-restrictions-settings-quota-wizard-layout > .ui-sidepanel-layout-footer-anchor {
+	display: none;
+}
+
+/* The bottom panel: a note of the replacement over the buttons. */
+.disk-restrictions-settings-quota-wizard__panel {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+}
+
+.disk-restrictions-settings-quota-wizard__note {
 	display: flex;
 	flex-direction: row;
 	align-items: center;
 	gap: var(--ui-space-inline-xs);
-	margin: 0;
-	color: var(--ui-color-base-1);
-}
-
-.disk-restrictions-settings-quota-wizard__section-number {
-	display: inline-flex;
-	flex-shrink: 0;
-	align-items: center;
-	justify-content: center;
-	width: 24px;
-	height: 24px;
-	border-radius: var(--ui-border-radius-pill);
-	background: var(--ui-color-accent-main-primary);
-	color: var(--ui-color-base-white-fixed);
+	overflow-wrap: anywhere;
+	color: var(--ui-color-base-2);
 }
 
 /* Primary and secondary stand side by side at the left of the bottom panel. */
@@ -37,4 +52,5 @@
 	display: flex;
 	flex-direction: row;
 	gap: var(--ui-space-inline-sm);
+	flex-wrap: wrap;
 }

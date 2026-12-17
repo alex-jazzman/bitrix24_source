@@ -7,7 +7,7 @@ import './profit.css';
 export const Profit = {
 	name: 'BookingCardProfit',
 	inject: {
-		/** @type{ AbstractCardDataService } */
+		/** @type{ AbstractCardData } */
 		cardDataService: {},
 	},
 	computed: {

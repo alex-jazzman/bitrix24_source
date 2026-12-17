@@ -34,6 +34,7 @@ import { SnapshotStorage } from './snapshot-storage.ts';
 export class NavigationController
 {
 	#state;
+	#history;
 	#scheduler;
 	#stock;
 	#pull;
@@ -43,6 +44,7 @@ export class NavigationController
 	constructor(options, history, onState = () => {})
 	{
 		this.#onState = onState;
+		this.#history = history;
 		const { entityTypeId, entityId, categoryId, scopeId, userId, native, viewId } = options;
 		const owner = {
 			entityTypeId,
@@ -123,9 +125,25 @@ export class NavigationController
 		return this.#scheduler.requestPage();
 	}
 
+	getPendingPage()
+	{
+		return this.#scheduler.getPendingPage();
+	}
+
 	onHistoryPull(action)
 	{
 		return this.#pull.process(action);
+	}
+
+	getConditionsSnapshot()
+	{
+		return {
+			native: this.#stock.captureNative(),
+			crm: {
+				typeMode: this.#state.snapshot.crm.typeMode ?? 'only',
+				typeKeys: [...this.#state.snapshot.crm.typeKeys],
+			},
+		};
 	}
 
 	changeCrm(patch)
@@ -139,6 +157,8 @@ export class NavigationController
 			},
 		};
 		this.#persist();
+
+		this.#history.notifyConditionsApplied?.();
 
 		return this.#scheduler.changeConditions(this.#state.snapshot);
 	}

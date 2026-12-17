@@ -1,0 +1,27 @@
+<?php
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_ACCESS_DENIED'] = 'Insufficient permissions to configure table links.';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_ALREADY_EXISTS'] = 'Table "#TABLE#" already has a link. Refresh the page and try again.';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_CYCLE'] = 'The link chain forms a loop: the "#TABLE#" table is already earlier in the chain.';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_FEATURE_DISABLED'] = 'Table links are unavailable.';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_FIELD_NOT_FOUND'] = 'The "#TABLE#" table has no #FIELD# field.';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_FIELD_NOT_SUPPORTED'] = 'The #FIELD# field of the "#TABLE#" table cannot be used for a link.';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_NOT_FOUND'] = 'The link for table "#TABLE#" was not found. Refresh the page and try again.';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_PARENT_NOT_FOUND'] = 'The parent table "#TABLE#" was not found.';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_PAYLOAD_INVALID'] = 'Could not process table links. Refresh the page and try again.';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_REQUIRED'] = 'Specify the table field, parent table and parent key.';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_SAME_TABLE'] = 'A table cannot be linked to itself.';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_SOURCE_NOT_SUPPORTED'] = 'The data source of the "#TABLE#" table does not support links.';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_SOURCE_NOT_SUPPORTED_PARENT'] = 'The "#TABLE#" table cannot be a parent table. Only system tables and tables from CSV files can be used as parent tables.';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_TABLE_CODE_MISMATCH'] = 'The link does not belong to table "#TABLE#".';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_TABLE_NOT_FOUND'] = 'The "#TABLE#" table was not found.';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_TOO_DEEP'] = 'The link chain is too long. Maximum levels: #LIMIT#.';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_TOO_MANY_TABLES'] = 'Links can be loaded for no more than #LIMIT# tables at a time.';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_UNKNOWN'] = 'Could not process table link.';
+$MESS['BICONNECTOR_TABLE_LINK_REASON_FIELD_TYPE'] = 'Only an integer field can be used for a link.';
+$MESS['BICONNECTOR_TABLE_LINK_REASON_PARENT_HAS_CHILDREN'] = 'Other tables are already linked to the "#TABLE#" table, so it cannot be linked to a parent table.';
+$MESS['BICONNECTOR_TABLE_LINK_TYPE_DATE'] = 'Date';
+$MESS['BICONNECTOR_TABLE_LINK_TYPE_DATETIME'] = 'Date and time';
+$MESS['BICONNECTOR_TABLE_LINK_TYPE_DOUBLE'] = 'Decimal number';
+$MESS['BICONNECTOR_TABLE_LINK_TYPE_INT'] = 'Integer';
+$MESS['BICONNECTOR_TABLE_LINK_TYPE_OTHER'] = 'Other type';
+$MESS['BICONNECTOR_TABLE_LINK_TYPE_STRING'] = 'String';

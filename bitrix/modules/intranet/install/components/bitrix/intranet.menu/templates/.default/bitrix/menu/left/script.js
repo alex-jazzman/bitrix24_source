@@ -389,9 +389,9 @@ this.BX = this.BX || {};
 			// All Counters
 			main_core_events.EventEmitter.subscribe('onPullEvent-main', event => {
 				const [command, params] = event.getCompatData();
-				if (command === 'user_counter' && params[Loc.getMessage('SITE_ID')]) {
+				if (command === 'user_counter' && params[main_core.Loc.getMessage('SITE_ID')]) {
 					const counters = {
-						...params[Loc.getMessage('SITE_ID')]
+						...params[main_core.Loc.getMessage('SITE_ID')]
 					};
 					this.updateCounters(counters, false);
 				}

@@ -7,7 +7,7 @@ import { EventName, LimitFeatureId, Model } from 'booking.const';
 import { Popup } from 'booking.component.popup';
 import { TimeSelector } from 'booking.component.time-selector';
 import { Button as UiButton, ButtonSize, ButtonColor, ButtonIcon } from 'booking.component.button';
-import { bookingService } from 'booking.provider.service.booking-service';
+import { bookingFeature } from 'booking.feature.booking';
 import { type BookingModel, type OverbookingMapItem } from 'booking.model.bookings';
 
 import './change-time-popup.css';
@@ -61,6 +61,7 @@ export const ChangeTimePopup = {
 			selectedDateTs: `${Model.Interface}/selectedDateTs`,
 			getBookingById: `${Model.Bookings}/getById`,
 			overbookingMap: `${Model.Bookings}/overbookingMap`,
+			isOverbookingAllowed: `${Model.Resources}/isOverbookingAllowed`,
 		}),
 		popupId(): string
 		{
@@ -85,13 +86,17 @@ export const ChangeTimePopup = {
 		{
 			return this.$store.state[Model.Interface].enabledFeature.bookingOverbooking;
 		},
+		resourceOverbookingAllowed(): boolean
+		{
+			return this.isOverbookingAllowed(this.resourceId);
+		},
 		bookingsCountInTimes(): number
 		{
 			const bookingId = this.bookingId;
 
 			return this.bookings
 				.filter(({ id, dateToTs, dateFromTs }) => {
-					if (id !== bookingId && this.overbookingMap.has(id))
+					if (id !== bookingId && this.resourceOverbookingAllowed && this.overbookingMap.has(id))
 					{
 						const overbooking: OverbookingMapItem = this.overbookingMap.get(id);
 						const resourceIntersections = overbooking.items.find((item) => item.resourceId === this.resourceId);
@@ -118,7 +123,7 @@ export const ChangeTimePopup = {
 		},
 		isBusy(): boolean
 		{
-			return this.bookingsCountInTimes > 1;
+			return this.bookingsCountInTimes > (this.resourceOverbookingAllowed ? 1 : 0);
 		},
 		bookings(): BookingModel[]
 		{
@@ -210,7 +215,7 @@ export const ChangeTimePopup = {
 				return;
 			}
 
-			void bookingService.update({
+			void bookingFeature.update({
 				id: this.booking.id,
 				dateFromTs: this.fromTs,
 				dateToTs: this.toTs,
@@ -222,11 +227,11 @@ export const ChangeTimePopup = {
 		},
 		freeze(): void
 		{
-			this.$refs.popup.getPopupInstance().setAutoHide(false);
+			this.$refs.popup?.getPopupInstance()?.setAutoHide(false);
 		},
 		unfreeze(): void
 		{
-			this.$refs.popup.getPopupInstance().setAutoHide(true);
+			this.$refs.popup?.getPopupInstance()?.setAutoHide(true);
 		},
 	},
 	template: `
@@ -268,10 +273,15 @@ export const ChangeTimePopup = {
 						:color="ButtonColor.PRIMARY"
 						:icon="ButtonIcon.DONE"
 						:disabled="isBusy"
+						:dataset="{ testid: 'booking-change-time-apply-button' }"
 						@click="closePopup"
 					/>
 				</div>
-				<div v-if="isBusy" class="booking-booking-booking__change-time-popup_error">
+				<div
+					v-if="isBusy"
+					class="booking-booking-booking__change-time-popup_error"
+					data-testid="booking-change-time-error"
+				>
 					{{ loc('BOOKING_BOOKING_TIME_IS_NOT_AVAILABLE') }}
 				</div>
 			</div>

@@ -1,0 +1,132 @@
+/* The actions and the inline editor live inside an `ui.entity-selector` item node: the selector
+   has no contract for them, so the rules hook onto its own item classes. */
+
+.booking--rcw--type-item-hosts {
+	display: none;
+}
+
+.booking--rcw--type-item-actions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 2px;
+	margin-left: 8px;
+	opacity: 0;
+	transition: opacity 0.2s ease;
+}
+
+.ui-selector-item:hover > .booking--rcw--type-item-actions,
+.ui-selector-item:focus-within > .booking--rcw--type-item-actions {
+	opacity: 1;
+}
+
+/* The pair of the editing answers for the input next to it, so it is shown all the time the name is
+   edited and does not wait for the cursor to come back to the item. */
+.booking--rcw--type-item-actions.--editing {
+	opacity: 1;
+}
+
+.booking--rcw--type-item-action {
+	display: grid;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	/* Nothing is painted behind the glyph, so the radius shapes the ring of the focus below and
+	   nothing else. The 24px box stays: it is the area the cursor and the finger aim at. */
+	border-radius: 4px;
+	cursor: pointer;
+
+	--ui-icon-set__icon-size: 20px;
+	--ui-icon-set__icon-color: var(--ui-color-design-plain-content-icon-secondary);
+}
+
+/* An icon action standing inside a row answers the cursor with the colour of its glyph and with
+   nothing else: so does the button of `ui.system.hint`, and so does the cross of a client in
+   `booking.component.actions-popup`. A square of its own behind the glyph would be a second
+   highlight over the one the row already wears, and on the chosen item — painted blue — it would
+   read as a third. The change of the colour is carried over the same 150ms by the transition
+   `ui.icon-set` draws the glyph with, so the timing of the answer is unchanged. */
+.booking--rcw--type-item-action:hover,
+.booking--rcw--type-item-action:focus-visible {
+	--ui-icon-set__icon-color: var(--ui-color-design-plain-content-icon);
+}
+
+/* The keyboard is told apart from the cursor by the ring alone, and that is enough: the ring is
+   drawn in the colour of the focus over whatever the row is painted with, so it reads on the plain
+   item and on the chosen one alike. A backdrop kept for the focus only would say nothing that the
+   ring does not say already — the cursor used to wear the very same one — and would bring back the
+   plaque this list is done with (AC-069). */
+.booking--rcw--type-item-action:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: -2px;
+}
+
+/* The number of resources lives in the `subtitle` slot — the one the provider of the first page and
+   `prepareTypeToDialog()` both fill — so it is a line of its own under the name and is read whole,
+   while the whole width the actions and the check mark leave over belongs to the name: a long name
+   is cut with an ellipsis and stops before the actions instead of running over them (AC-071). The
+   item still holds two lines of text and keeps its 48px. */
+.booking--rcw--type-item .ui-selector-item-titles {
+	flex: 1 1 0;
+	min-width: 0;
+}
+
+.booking--rcw--type-item .ui-selector-item-title-box {
+	min-width: 0;
+}
+
+.booking--rcw--type-item .ui-selector-item-title {
+	flex: 0 1 auto;
+	min-width: 0;
+}
+
+.booking--rcw--type-titles--editing > *:not(.booking--rcw--type-name-editor) {
+	display: none;
+}
+
+/* The check mark is hidden while the name is edited, so the 45px the item reserves for it on the
+   right go to the input; the item is 48px tall either way and the neighbours stay where they are. */
+.ui-selector-item.booking--rcw--type-item--editing {
+	padding-right: 10px;
+}
+
+.booking--rcw--type-name-editor {
+	display: flex;
+	flex: 1;
+	min-width: 0;
+	flex-direction: column;
+	justify-content: center;
+	gap: 1px;
+	padding: 0;
+}
+
+/* The input and the hint together are shorter than the 48px of the item: the editor has to fit the
+   item, not stretch it. The hint is one line of the size of the subtitle it replaces. */
+.booking--rcw--type-name-editor-hint {
+	overflow: hidden;
+	font-size: var(--ui-font-size-4xs);
+	line-height: 1.2;
+	color: var(--ui-color-base-4);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.booking--rcw--type-name-editor .booking__ui-error-message_container {
+	padding-top: 1px;
+	overflow: hidden;
+}
+
+.booking--rcw--type-name-editor .booking__ui-error-message {
+	font-size: var(--ui-font-size-4xs);
+	line-height: 1.2;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	overflow: hidden;
+}
+
+.booking--rcw--type-name-editor .booking__ui-error-message .ui-icon-set {
+	flex: none;
+	height: 12px;
+
+	--ui-icon-set__icon-size: 12px;
+}

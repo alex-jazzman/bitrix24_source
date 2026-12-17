@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 module.exports = {
-	input: 'src/model.js',
+	input: 'src/model.ts',
 	output: 'dist/model.bundle.js',
 	namespace: 'BX.UI.BBCode',
 	browserslist: true,

@@ -11,6 +11,7 @@ import { deeplinkRequest } from '../request';
 import { RepeatingRequest } from '../repeating-request';
 import { Analytics } from '../analytics';
 import { makeQrCodeTo } from '../util';
+import { getOtpErrorMessage, isOtpConnectionSuccessful } from '../otp-error.ts';
 
 export const getReconnectQrViewPopupWidth = (isMobile) => (isMobile ? MOBILE_POPUP_WIDTH : null);
 
@@ -32,6 +33,7 @@ export class ReconnectQrView extends BaseView
 	#unsubscribePull: ?Function = null;
 	#repeatingRequest: RepeatingRequest;
 	#defaultTtl: number = 600;
+	#activationErrorContainer: HTMLElement;
 
 	constructor(options)
 	{
@@ -51,6 +53,13 @@ export class ReconnectQrView extends BaseView
 			size: 120,
 		});
 		this.#openAppButton = this.#createOpenAppButton();
+		this.#activationErrorContainer = Tag.render`
+			<div
+				class="intranet-push-otp-connect-popup-alert-text"
+				data-testid="bx-intranet-push-otp-connect-popup-activation-error"
+				role="alert"
+			></div>
+		`;
 	}
 
 	render(): HTMLElement
@@ -100,6 +109,7 @@ export class ReconnectQrView extends BaseView
 						</div>
 					</div>
 				</div>
+				${this.#activationErrorContainer}
 				<div class="intranet-push-otp-connect-popup__view-button-container --center">
 					${this.#createRemindLaterButton().render()}
 				</div>
@@ -128,6 +138,7 @@ export class ReconnectQrView extends BaseView
 						${this.#openAppButton.render()}
 					</div>
 				</div>
+				${this.#activationErrorContainer}
 				<div class="intranet-push-otp-connect-popup__view-button-container --center">
 					${this.#createRemindLaterButton().render()}
 				</div>
@@ -163,6 +174,11 @@ export class ReconnectQrView extends BaseView
 
 	#renderQRPlaceholder(): void
 	{
+		if (this.#isQrRevealed || this.#qrContainer.children.length > 0)
+		{
+			return;
+		}
+
 		const placeholder = Tag.render`<i class="intranet-push-otp-connect-popup__reconnect-qr-placeholder-image">`;
 		const showButton = new Button({
 			text: Loc.getMessage('INTRANET_PUSH_OTP_CONNECT_POPUP_RECONNECT_SHOW_QR_BTN'),
@@ -232,21 +248,39 @@ export class ReconnectQrView extends BaseView
 
 	#subscribeToScanQr(): void
 	{
+		if (this.#unsubscribePull)
+		{
+			return;
+		}
+
 		this.#pull = new PullClient();
 		this.#unsubscribePull = this.#pull.subscribe({
 			moduleId: 'security',
 			command: 'pushOtpCode',
-			callback: (params) => {
-				params.signedUserId = this.#signedUserId;
-				this.#callback(params).then(
-					() => {
-						Analytics.sendEvent(Analytics.RECONNECT_DEVICE_SUCCESS);
-						this.emit('onNextView', { viewCode: '' });
-					},
-					(response) => console.error(response),
-				).catch((error) => {
-					console.error('Error in reconnect QR scan callback:', error);
-				});
+			callback: async (params) => {
+				const scanParams = { ...params, signedUserId: this.#signedUserId };
+				this.#activationErrorContainer.textContent = '';
+				try
+				{
+					const response = await this.#callback(scanParams);
+					if (!isOtpConnectionSuccessful(response))
+					{
+						this.#activationErrorContainer.textContent = getOtpErrorMessage(response);
+
+						return;
+					}
+
+					Analytics.sendEvent(Analytics.RECONNECT_DEVICE_SUCCESS);
+					this.emit('onNextView', { viewCode: '' });
+				}
+				catch (error)
+				{
+					this.#activationErrorContainer.textContent = getOtpErrorMessage(error);
+				}
+				finally
+				{
+					this.#loader.hide();
+				}
 			},
 		});
 		this.#pull.start(this.#pullConfig);

@@ -14,3 +14,8 @@ export type {
 	ActionPlacementValue,
 } from './components/check-list-item-panel';
 export { checkListMeta } from './lib/check-list-meta';
+export { CheckListNotifier } from './lib/check-list-notifier';
+export { CopyErrorCode, getCopyErrorPresentation } from './lib/copy/copy-error-groups';
+export type { CopyErrorPresentation } from './lib/copy/copy-error-groups';
+export { getCopyTargetConfig } from './lib/copy/copy-target-config';
+export type { CopyTargetConfig } from './lib/copy/copy-target-config';

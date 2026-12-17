@@ -1,3 +1,4 @@
+import { type BaseEvent } from 'main.core.events';
 import { TasksPopup } from 'tasks.v2.component.tasks-popup';
 import { EntitySelectorDialog } from 'tasks.v2.lib.entity-selector-dialog';
 
@@ -65,6 +66,7 @@ export const TasksEntityPicker = {
 				popupLegacy.setTargetContainer(popupContent);
 				popupLegacy.show();
 				this.freezePopupLegacy();
+				this.startPopupLegacyWorkaround();
 				const popupRef = this.$refs.entityDemonstratorPopup;
 				popupRef.setCoordsForPopup();
 			}
@@ -74,21 +76,9 @@ export const TasksEntityPicker = {
 			}
 		},
 	},
-	async mounted(): void
-	{
-		this.buildEntityPicker();
-		// TODO: "BOTTOMSHEET REMOVING BINDINGS BUG"
-		this.intervalRefreshPopupLegacyWorkaround = setInterval(() => {
-			this.freezePopupLegacy();
-		}, 100);
-	},
 	async beforeUnmount(): void
 	{
-		// TODO: "BOTTOMSHEET REMOVING BINDINGS BUG"
-		if (this.intervalRefreshPopupLegacyWorkaround)
-		{
-			clearInterval(this.intervalRefreshPopupLegacyWorkaround);
-		}
+		this.stopPopupLegacyWorkaround();
 	},
 	methods: {
 		closePopup(): void
@@ -97,9 +87,26 @@ export const TasksEntityPicker = {
 		},
 		freezePopupLegacy()
 		{
-			const popupLegacy = this.dialog.getPopup();
-			popupLegacy.setAutoHide(false);
-			popupLegacy.setClosingByEsc(false);
+			const popupLegacy = this.dialog?.getPopup();
+			popupLegacy?.setAutoHide(false);
+			popupLegacy?.setClosingByEsc(false);
+		},
+		startPopupLegacyWorkaround(): void
+		{
+			// TODO: "BOTTOMSHEET REMOVING BINDINGS BUG"
+			this.stopPopupLegacyWorkaround();
+			this.intervalRefreshPopupLegacyWorkaround = setInterval(() => {
+				this.freezePopupLegacy();
+			}, 100);
+		},
+		stopPopupLegacyWorkaround(): void
+		{
+			// TODO: "BOTTOMSHEET REMOVING BINDINGS BUG"
+			if (this.intervalRefreshPopupLegacyWorkaround)
+			{
+				clearInterval(this.intervalRefreshPopupLegacyWorkaround);
+				this.intervalRefreshPopupLegacyWorkaround = null;
+			}
 		},
 		handleAfterCloseEntityPickerDialog()
 		{
@@ -117,6 +124,8 @@ export const TasksEntityPicker = {
 				events: {
 					'Item:onSelect': (event: BaseEvent): void => {
 						this.$emit('select', this.dialog);
+						// the consumer deselects the item in the handler, so the dialog does not hide on select itself
+						this.closePopup();
 					},
 				},
 				...this.optionsEntityPicker,
@@ -131,13 +140,9 @@ export const TasksEntityPicker = {
 			this.dialog.load();
 		},
 		closeEntityPickerDialog(): void {
-			if (this.intervalRefreshPopupLegacyWorkaround)
-			{
-				clearInterval(this.intervalRefreshPopupLegacyWorkaround);
-			}
+			this.stopPopupLegacyWorkaround();
 
-			const popupLegacy = this.dialog.getPopup();
-			popupLegacy.close();
+			this.dialog?.getPopup().close();
 		},
 		handleCloseDemonstratorPopup(): void
 		{

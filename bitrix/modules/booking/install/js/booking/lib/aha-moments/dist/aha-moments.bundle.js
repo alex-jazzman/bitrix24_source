@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Booking = this.BX.Booking || {};
-(function (exports, main_core, main_popup, spotlight, ui_tour, ui_autoLaunch, ui_bannerDispatcher, booking_core, booking_const, booking_provider_service_optionService) {
+(function (exports, main_core, main_popup, spotlight, ui_tour, ui_autoLaunch, ui_bannerDispatcher, booking_core, booking_lib_store, booking_const, booking_feature_option) {
 	'use strict';
 
 	class AhaMoments {
@@ -107,7 +107,7 @@ this.BX.Booking = this.BX.Booking || {};
 		setShown(ahaMoment) {
 			const optionName = this.#getOptionName(ahaMoment);
 			this.setPopupShown(ahaMoment);
-			void booking_provider_service_optionService.optionService.setBool(optionName, true);
+			void booking_feature_option.optionFeature.setBool(optionName, true);
 		}
 		setPopupShown(ahaMoment) {
 			this.#shownPopups[ahaMoment] = true;
@@ -116,13 +116,13 @@ this.BX.Booking = this.BX.Booking || {};
 			this.#bookingForAhaMoment ??= bookingId;
 		}
 		#shouldShowBanner(ahaMoment) {
-			const canTurnOnDemo = booking_core.Core.getStore().getters[`${booking_const.Model.Interface}/canTurnOnDemo`];
+			const canTurnOnDemo = booking_lib_store.bookingStore.get().getters[`${booking_const.Model.Interface}/canTurnOnDemo`];
 			return canTurnOnDemo || this.#wasNotShown(ahaMoment);
 		}
 		#shouldShowAddResource() {
 			const wasNotShown = this.#wasNotShown(booking_const.AhaMoment.AddResource);
-			const isLoaded = booking_core.Core.getStore().getters[`${booking_const.Model.Interface}/isLoaded`];
-			const resourcesIds = booking_core.Core.getStore().getters[`${booking_const.Model.Interface}/resourcesIds`];
+			const isLoaded = booking_lib_store.bookingStore.get().getters[`${booking_const.Model.Interface}/isLoaded`];
+			const resourcesIds = booking_lib_store.bookingStore.get().getters[`${booking_const.Model.Interface}/resourcesIds`];
 			return wasNotShown && isLoaded && resourcesIds.length === 0;
 		}
 		#shouldShowAddClient(params) {
@@ -132,8 +132,8 @@ this.BX.Booking = this.BX.Booking || {};
 		}
 		#shouldShowResourceIntersection() {
 			const wasNotShown = this.#wasNotShown(booking_const.AhaMoment.ResourceIntersection);
-			const isLoaded = booking_core.Core.getStore().getters[`${booking_const.Model.Interface}/isLoaded`];
-			const resourcesIds = booking_core.Core.getStore().getters[`${booking_const.Model.Interface}/resourcesIds`];
+			const isLoaded = booking_lib_store.bookingStore.get().getters[`${booking_const.Model.Interface}/isLoaded`];
+			const resourcesIds = booking_lib_store.bookingStore.get().getters[`${booking_const.Model.Interface}/resourcesIds`];
 			return wasNotShown && isLoaded && resourcesIds.length >= 2 && !main_popup.PopupManager.isAnyPopupShown();
 		}
 		#shouldShowExpandGrid() {
@@ -159,7 +159,7 @@ this.BX.Booking = this.BX.Booking || {};
 		}
 		#shouldShowWeekView() {
 			const wasNotShown = this.#wasNotShown(booking_const.AhaMoment.WeekView);
-			const isLoaded = booking_core.Core.getStore().getters[`${booking_const.Model.Interface}/isLoaded`];
+			const isLoaded = booking_lib_store.bookingStore.get().getters[`${booking_const.Model.Interface}/isLoaded`];
 			return wasNotShown && isLoaded && !main_popup.PopupManager.isAnyPopupShown();
 		}
 		#wasNotShown(ahaMoment) {
@@ -193,5 +193,5 @@ this.BX.Booking = this.BX.Booking || {};
 
 	exports.ahaMoments = ahaMoments;
 
-})(this.BX.Booking.Lib = this.BX.Booking.Lib || {}, BX, BX.Main, BX, BX.UI.Tour, BX.UI.AutoLaunch, BX.UI, BX.Booking, BX.Booking.Const, BX.Booking.Provider.Service);
+})(this.BX.Booking.Lib = this.BX.Booking.Lib || {}, BX, BX.Main, BX, BX.UI.Tour, BX.UI.AutoLaunch, BX.UI, BX.Booking, BX.Booking.Lib, BX.Booking.Const, BX.Booking.Feature);
 //# sourceMappingURL=aha-moments.bundle.js.map

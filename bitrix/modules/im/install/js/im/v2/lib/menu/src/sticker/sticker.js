@@ -4,7 +4,7 @@ import { Outline as OutlineIcons } from 'ui.icon-set.api.core';
 import { MenuItemDesign, type MenuItemOptions, type MenuOptions } from 'ui.system.menu';
 
 import { Core } from 'im.v2.application.core';
-import { EventType, PopupType, TextareaPanelType } from 'im.v2.const';
+import { EventType, PopupType } from 'im.v2.const';
 import { Feature, FeatureManager } from 'im.v2.lib.feature';
 import { type ImModelSticker, type ImModelStickerPack } from 'im.v2.model';
 import { SendingService } from 'im.v2.provider.service.sending';
@@ -54,10 +54,9 @@ export class StickerMenu extends BaseMenu
 
 				// draft is loaded lazily so the shared menu bundle does not pull it (and ui.dexie) eagerly
 				const { DraftManager } = await Runtime.loadExtension('im.v2.lib.draft');
-				const draft = DraftManager.getInstance().drafts[this.context.dialogId] ?? {};
 				const isReplyWithMediaAvailable = FeatureManager.isFeatureAvailable(Feature.isReplyWithMediaAvailable);
-				const replyId = (isReplyWithMediaAvailable && draft.panelType === TextareaPanelType.reply)
-					? draft.panelContext?.messageId
+				const replyId = isReplyWithMediaAvailable
+					? DraftManager.getInstance().getReplyMessageId(this.context.dialogId)
 					: undefined;
 
 				void SendingService.getInstance().sendMessageWithSticker({

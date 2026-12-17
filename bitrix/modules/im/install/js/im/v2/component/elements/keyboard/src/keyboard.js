@@ -2,6 +2,7 @@ import { type JsonObject } from 'main.core';
 import { type EventEmitter } from 'main.core.events';
 
 import { KeyboardButtonType, KeyboardButtonContext, type KeyboardButtonConfig } from 'im.v2.const';
+import { Analytics } from 'im.v2.lib.analytics';
 
 import { ActionManager } from './classes/action-manager';
 import { BotService } from './classes/bot-service';
@@ -60,6 +61,15 @@ export const Keyboard = {
 			this.getBotService().sendCommand(event);
 			this.$emit('click', event);
 		},
+		onButtonLinkClick(button: KeyboardButtonConfig): void
+		{
+			if (!button.link || this.keyboardBlocked || button.disabled || button.wait)
+			{
+				return;
+			}
+
+			Analytics.getInstance().messageKeyboard.onLinkClick(this.dialogId);
+		},
 		getActionManager(): ActionManager
 		{
 			if (!this.actionManager)
@@ -99,6 +109,8 @@ export const Keyboard = {
 					@blockKeyboard="keyboardBlocked = true"
 					@action="onButtonActionClick"
 					@customCommand="onButtonCustomCommandClick"
+					@click="onButtonLinkClick(button)"
+					@auxclick.middle="onButtonLinkClick(button)"
 				/>
 				<KeyboardSeparator v-else-if="button.type === ButtonType.newLine" />
 			</template>

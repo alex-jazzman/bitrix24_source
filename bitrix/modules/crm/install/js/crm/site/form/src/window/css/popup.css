@@ -40,7 +40,7 @@
 	max-width: 600px;
 	width: calc(100% - 5px);
 	border-radius: 6px;
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 	background-color: var(--b24-popup-background-color);
 	z-index: 10001;
 }
@@ -58,7 +58,7 @@
 	margin: 0 0 10px 0;
 	min-height: 50px;
 	padding: 12px 52px 14px 12px;
-	border-bottom: 1px solid rgba(82, 92, 105, .11);
+	border-bottom: 1px solid var(--ui-color-raw-border-556-a1, rgba(82, 92, 105, .11));
 }
 
 .b24-window-popup-title {
@@ -66,7 +66,7 @@
 	margin: 0;
 	font: 15px/24px "Helvetica Neue", Helvetica, Arial, sans-serif;
 	font: 15px/24px var(--b24-font-family);
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 	color: var(--b24-text-color);
 	overflow: hidden;
 	white-space: nowrap;
@@ -75,7 +75,7 @@
 .b24-window-popup-body {
 	font: 14px/19px "Helvetica Neue", Helvetica, Arial, sans-serif;
 	font: 14px/19px var(--b24-font-family);
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 	color: var(--b24-text-color);
 	min-height: 60px;
 }

@@ -140,10 +140,18 @@ export default class PullManager
 	#onQueueExecute(items: Object[]): Promise
 	{
 		const ids = [];
-		items.forEach(({ data: { id, action } }) => {
+		// The queue repeats a failed load without running the operations again, so the items a push
+		// left undrawn are named for every load anew.
+		const idsBySorting = [];
+		items.forEach(({ data: { id, action, actionParams } }) => {
 			if (action === 'addItem' || action === 'updateItem')
 			{
 				ids.push(parseInt(id, 10));
+			}
+
+			if (action === 'addItem' && PullOperation.isItemWithoutName(actionParams))
+			{
+				idsBySorting.push(parseInt(id, 10));
 			}
 		});
 
@@ -155,7 +163,7 @@ export default class PullManager
 		this.#isQueueLoading = true;
 
 		return this.grid
-			.loadNew(ids, false, true, true, true)
+			.loadNew(ids, false, true, true, true, idsBySorting)
 			.then(
 				(result) => {
 					this.#isQueueLoading = false;
@@ -555,7 +563,8 @@ export default class PullManager
 
 	#onPullStageChanged(event: BaseEvent): void
 	{
-		const { pullData: { params }, promises } = event.data;
+		const { pullData, promises } = event.data;
+		const params = this.#getStageParamsWithBoardColor(pullData.params);
 		if (Type.isPlainObject(params.stage) && Type.isFunction(this.grid.markStageEditorExternalConflict))
 		{
 			this.grid.markStageEditorExternalConflict(params.stage.id, params.stage);
@@ -570,6 +579,27 @@ export default class PullManager
 		promises.push(Promise.resolve({
 			data: this.#getPullData(action, params),
 		}));
+	}
+
+	/**
+	 * The event carries the stored color, which may start with "#",
+	 * while a column takes the color of the board, the hex digits alone.
+	 */
+	#getStageParamsWithBoardColor(params: Object): Object
+	{
+		const color = params.stage?.color;
+		if (!Type.isStringFilled(color) || !color.startsWith('#'))
+		{
+			return params;
+		}
+
+		return {
+			...params,
+			stage: {
+				...params.stage,
+				color: color.slice(1),
+			},
+		};
 	}
 
 	#clearPendingStageChanges(stageId: string): void

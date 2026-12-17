@@ -26,10 +26,6 @@ export const CrmSettingsHubTextSettingView = defineComponent({
 			type: String as PropType<SettingId>,
 			required: true,
 		},
-		title: {
-			type: String,
-			required: true,
-		},
 		description: {
 			type: String,
 			default: '',

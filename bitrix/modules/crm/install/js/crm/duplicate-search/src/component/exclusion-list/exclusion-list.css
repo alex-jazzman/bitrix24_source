@@ -1,0 +1,32 @@
+.crm-duplicate-search-exclusion-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+	padding: var(--ui-space-inset-md);
+}
+
+.crm-duplicate-search-exclusion-list__rows {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+}
+
+.crm-duplicate-search-exclusion-list__row {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+	padding: var(--ui-space-inset-sm);
+	border-bottom: 1px solid var(--ui-color-divider-default);
+}
+
+.crm-duplicate-search-exclusion-list__status,
+.crm-duplicate-search-exclusion-list__empty {
+	color: var(--ui-color-base-3);
+}
+
+.crm-duplicate-search-exclusion-list__actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--ui-space-inline-sm);
+}

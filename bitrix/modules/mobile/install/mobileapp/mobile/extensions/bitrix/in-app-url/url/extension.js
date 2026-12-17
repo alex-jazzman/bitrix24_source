@@ -34,15 +34,36 @@ jn.define('in-app-url/url', (require, exports, module) => {
 		get isLocal()
 		{
 			const localSchemes = Object.values(schemes);
-			const startingPoints = [
-				'/',
-				...localSchemes,
-				currentDomain,
-				this.withHttp(currentDomain),
-				this.withHttps(currentDomain),
-			];
+			const startingPoints = ['/', ...localSchemes];
 
-			return startingPoints.some((item) => this.value.startsWith(item));
+			if (startingPoints.some((item) => this.value.startsWith(item)))
+			{
+				return true;
+			}
+
+			const origins = [currentDomain, this.withHttp(currentDomain), this.withHttps(currentDomain)];
+
+			return origins.some((origin) => this.hasOrigin(origin));
+		}
+
+		/**
+		 * The origin has to end where the url ends or at the first character that cannot belong to a host:
+		 * a bare prefix match reads https://<portal of this app>.attacker.example/ as this very portal.
+		 * @param {string} origin
+		 * @return {boolean}
+		 */
+		hasOrigin(origin)
+		{
+			const base = origin.endsWith('/') ? origin.slice(0, -1) : origin;
+
+			if (!base || !this.value.startsWith(base))
+			{
+				return false;
+			}
+
+			const rest = this.value.slice(base.length);
+
+			return rest === '' || ['/', '?', '#'].includes(rest[0]);
 		}
 
 		/**

@@ -32,6 +32,8 @@ export type OauthUser = {
 	lastName: string;
 	fullName: string;
 	picture: string;
+	// The provider has no portrait of the account and the picture is its generated stand-in.
+	pictureIsStub?: boolean;
 };
 
 export type InitialOauthUser = {
@@ -40,6 +42,7 @@ export type InitialOauthUser = {
 	last_name?: string;
 	full_name?: string;
 	image?: string;
+	image_is_stub?: boolean;
 	userPrincipalName?: string;
 	emailIsIntended?: boolean;
 };
@@ -170,6 +173,8 @@ export type GeneralSettingsSnapshot = Required<Omit<GeneralSettingsPatch, 'crmOp
 	};
 };
 
+export type MailboxAvatarSource = 'manual' | 'provider';
+
 export type MailboxAvatarData = {
 	mailboxId: number;
 	revision: number;
@@ -177,6 +182,20 @@ export type MailboxAvatarData = {
 	url: string | null;
 	supported: boolean;
 	canEdit: boolean;
+	source: MailboxAvatarSource;
+};
+
+export type MailboxAvatarRefreshOutcome = 'updated' | 'unchanged' | 'removed';
+
+export type MailboxAvatarRefreshData = MailboxAvatarData & {
+	refresh: MailboxAvatarRefreshOutcome;
+};
+
+export type ProviderAvatarSource = {
+	available: boolean;
+	title: string;
+	pictureUrl: string;
+	account: string;
 };
 
 export type AvatarChange = {
@@ -185,6 +204,13 @@ export type AvatarChange = {
 	uploadToken: string;
 } | {
 	operation: 'delete';
+	expectedRevision: number;
+} | {
+	operation: 'provider';
+	expectedRevision: number;
+	expectedAccount: string;
+} | {
+	operation: 'detach';
 	expectedRevision: number;
 };
 
@@ -213,6 +239,7 @@ export type MailboxAvatarSelection = {
 export type MailboxAvatarState = {
 	mailboxId: number | null;
 	confirmed: MailboxAvatarData | null;
+	source: MailboxAvatarSource;
 	intent: MailboxAvatarIntent | null;
 	selection: MailboxAvatarSelection | null;
 	loading: boolean;
@@ -224,6 +251,14 @@ export type MailboxAvatarState = {
 	imageErrorUrl: string;
 	requestId: number;
 	resetKey: number;
+	refreshing: boolean;
+	refreshRequestId: number;
+	refreshNotice: MailboxAvatarRefreshOutcome | null;
+	refreshError: string;
+	// Counts the refreshes that stored a copy newer than the account portrait the form read.
+	providerPortraitRevision: number;
+	// The last of those refreshes a later read of the profile answers for; until then the portrait is outdated.
+	providerPortraitReadRevision: number;
 };
 
 export type ServiceSmtpSettings = {
@@ -267,6 +302,7 @@ export type PermissionsInput = {
 	isCrmAvailable: boolean;
 	isCalendarAvailable: boolean;
 	isAvatarAvailable: boolean;
+	isProviderAvatarAvailable: boolean;
 	syncOldLimit: number;
 	sharedMailboxLimit: number | null;
 	sharedMailboxLimitReached?: boolean;

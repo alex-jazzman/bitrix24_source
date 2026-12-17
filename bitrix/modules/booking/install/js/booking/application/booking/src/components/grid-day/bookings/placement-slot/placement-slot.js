@@ -51,6 +51,7 @@ export const DayPlacementSlot = {
 	computed: {
 		...mapGetters({
 			overbookingMap: `${Model.Bookings}/overbookingMap`,
+			isOverbookingAllowed: `${Model.Resources}/isOverbookingAllowed`,
 		}),
 		grid(): GridBase
 		{
@@ -145,6 +146,14 @@ export const DayPlacementSlot = {
 		calcOverbookingPositionsInCell(): void
 		{
 			const resourceId = this.cell.resourceId;
+
+			if (!this.isOverbookingAllowed(resourceId))
+			{
+				this.overbookingPositionsInCell = [];
+
+				return;
+			}
+
 			const cellTimespan = {
 				dateFromTs: this.cell.fromTs,
 				dateToTs: this.cell.toTs,
@@ -182,6 +191,7 @@ export const DayPlacementSlot = {
 				'--height': height + 'px',
 				'--width': width + 'px',
 			}"
+			:data-testid="'booking-day-placement-slot-' + cell.resourceId"
 			@mouseleave="$store.dispatch('interface/setHoveredPlacementSlot', null)"
 		>
 			<UiRestrictionPopup

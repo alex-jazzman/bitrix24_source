@@ -27,6 +27,9 @@ import 'ui.forms';
 
 let settingsInstanceSequence = 0;
 
+const CHECKLIST_SAVE_UNCHANGED = Symbol('checklistSaveUnchanged');
+const UNCHANGED_SAVE_REQUEST = Promise.resolve(null);
+
 type Params = {
 	requestSender: RequestSender,
 	groupId: number,
@@ -81,6 +84,7 @@ export class Settings
 		this.checklistReadiness = null;
 		this.checklistSaveGeneration = 0;
 		this.checklistSaveRequest = null;
+		this.checklistSaveBaseline = null;
 		this.typeSwitchGeneration = 0;
 		this.openingGeneration = 0;
 		this.typeMutationSequence = 0;
@@ -260,7 +264,11 @@ export class Settings
 			this.parentListRefreshRequired = true;
 		}
 		const checklistInProgress = this.isChecklistWorkInProgress();
-		const saveRequest = this.changedOnClose ? this.saveSettings() : null;
+		const saveRequest = this.changedOnClose
+			? this.saveSettings(undefined, undefined, { skipUnchanged: true })
+			: null
+		;
+		const saveUnchanged = saveRequest === UNCHANGED_SAVE_REQUEST;
 		const saveState = this.checklistSaveRequest;
 		const saveStarted = Boolean(saveRequest && saveState?.promise === saveRequest);
 		if (saveStarted)
@@ -271,7 +279,7 @@ export class Settings
 		if (!saveStarted)
 		{
 			this.releaseOwnedChecklist();
-			if (this.changedOnClose && checklistInProgress)
+			if (this.changedOnClose && checklistInProgress && !saveUnchanged)
 			{
 				this.reportCloseAutosaveSkipped();
 			}
@@ -1181,6 +1189,7 @@ export class Settings
 						return;
 					}
 
+						this.captureChecklistSaveBaseline(checklistContext, instance);
 					this.finishChecklistLoading(generation, listContainer);
 					this.restoreFocusIfLost(this.getTypeSelectButton(type));
 					if (announceLoaded)
@@ -1616,6 +1625,7 @@ export class Settings
 		this.checklistRoot = null;
 		this.checklistInstance = null;
 		this.checklistContext = null;
+		this.checklistSaveBaseline = null;
 		if (adapter?.root === root && adapter.instance === instance)
 		{
 			adapter.destroy();
@@ -2256,7 +2266,11 @@ export class Settings
 
 		if (previousType)
 		{
-			const saveRequest = this.saveSettings(previousType, initiator, { announceSaved: false });
+			const saveRequest = this.saveSettings(
+				previousType,
+				initiator,
+				{ announceSaved: false, skipUnchanged: true },
+			);
 			const saveRequested = this.checklistSaveRequest?.promise === saveRequest;
 
 			saveRequest
@@ -2412,7 +2426,7 @@ export class Settings
 	saveSettings(
 		inputType?: ItemType,
 		initiator?: HTMLElement,
-		options: { announceSaved?: boolean } = {},
+		options: { announceSaved?: boolean, skipUnchanged?: boolean } = {},
 	): Promise
 	{
 		if (this.typeStorage.isEmpty())
@@ -2445,7 +2459,16 @@ export class Settings
 			return this.checklistSaveRequest.promise;
 		}
 
-		const saveState = this.createChecklistSaveState(type, initiator);
+		const saveState = this.createChecklistSaveState(
+			type,
+			initiator,
+			{ skipUnchanged: options.skipUnchanged === true },
+		);
+		if (saveState === CHECKLIST_SAVE_UNCHANGED)
+		{
+			return UNCHANGED_SAVE_REQUEST;
+		}
+
 		if (!saveState)
 		{
 			return Promise.resolve(null);
@@ -2468,6 +2491,19 @@ export class Settings
 				return null;
 			}
 			this.finishChecklistSaveRequest(saveState);
+				if (isCurrent)
+				{
+					this.checklistSaveBaseline = {
+						context: saveState.context,
+						instance: saveState.instance,
+						key: this.createChecklistSaveKey(
+							saveState.items,
+							saveState.requiredOption,
+							saveState.participants,
+						),
+					};
+				}
+
 			if (isCurrent && saveState.announceSaved)
 			{
 				this.liveAnnouncer?.announce(
@@ -2507,7 +2543,40 @@ export class Settings
 		return Type.isArray(items) ? items : null;
 	}
 
-	createChecklistSaveState(type: ItemType, initiator?: HTMLElement): ?Object
+	captureChecklistSaveBaseline(context: Object, instance: Object): void
+	{
+		const items = this.getChecklistItems(instance);
+		this.checklistSaveBaseline = Type.isArray(items)
+			? {
+				context,
+				instance,
+				key: this.createChecklistSaveKey(items, this.getRequiredOptionValue(), this.getSelectedParticipants()),
+			}
+			: null
+		;
+	}
+
+	createChecklistSaveKey(items: Array, requiredOption: string, participants: Array): string
+	{
+		return JSON.stringify({ items, requiredOption, participants });
+	}
+
+	isChecklistSaveUnchanged(context: Object, instance: Object, key: string): boolean
+	{
+		const baseline = this.checklistSaveBaseline;
+
+		return Boolean(baseline)
+			&& baseline.instance === instance
+			&& this.isChecklistContextEqual(baseline.context, context)
+			&& baseline.key === key
+		;
+	}
+
+	createChecklistSaveState(
+		type: ItemType,
+		initiator?: HTMLElement,
+		options: { skipUnchanged?: boolean } = {},
+	): ?Object | symbol
 	{
 		const context = this.createChecklistContext(type.getId());
 		if (!this.isOwnedChecklistQualifiedForSave(context))
@@ -2536,6 +2605,20 @@ export class Settings
 			return null;
 		}
 
+		const requiredOption = this.getRequiredOptionValue();
+		const participants = this.getSelectedParticipants();
+		if (
+			options.skipUnchanged === true
+			&& this.isChecklistSaveUnchanged(
+				context,
+				instance,
+				this.createChecklistSaveKey(requestItems, requiredOption, participants),
+			)
+		)
+		{
+			return CHECKLIST_SAVE_UNCHANGED;
+		}
+
 		const saveState = {
 			generation: ++this.checklistSaveGeneration,
 			openingGeneration: this.openingGeneration,
@@ -2544,8 +2627,8 @@ export class Settings
 			instance,
 			adapter: this.checklistAccessibilityAdapter,
 			items: this.createImmutableChecklistSnapshot(requestItems),
-			requiredOption: this.getRequiredOptionValue(),
-			participants: this.createImmutableChecklistSnapshot(this.getSelectedParticipants()),
+			requiredOption,
+			participants: this.createImmutableChecklistSnapshot(participants),
 			requestSender: this.requestSender,
 			alertOptions: this.getAlertOptions(initiator),
 			acceptedCloseAutosave: false,

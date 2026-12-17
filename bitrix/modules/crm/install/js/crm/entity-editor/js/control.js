@@ -139,8 +139,18 @@ if(typeof BX.Crm.EntityEditorSection === "undefined")
 		BX.Crm.EntityEditorSection.superclass.constructor.apply(this);
 		this.eventsNamespace = 'BX.Crm.EntityEditorSection';
 		this._aiFillPolicySave = null;
+		this._pendingFieldConfiguratorOpening = null;
 	};
 	BX.extend(BX.Crm.EntityEditorSection, BX.UI.EntityEditorSection);
+	BX.Crm.EntityEditorSection.prototype.onTransferFieldSelect = function(event)
+	{
+		if (event.data.sender !== this._fieldSelector)
+		{
+			return;
+		}
+
+		BX.Crm.EntityEditorSection.superclass.onTransferFieldSelect.apply(this, arguments);
+	};
 	BX.Crm.EntityEditorSection.prototype.canChangeMode = function(mode)
 	{
 		return !this.isAiFillPolicySavePending()
@@ -152,6 +162,37 @@ if(typeof BX.Crm.EntityEditorSection === "undefined")
 		{
 			throw "EntityEditorSection: The 'params' argument must be object.";
 		}
+		if(this.isAiFillPolicySavePending())
+		{
+			return;
+		}
+
+		// the form of a system field is loaded on demand; only the last opening waits for it, so a field
+		// opened again or another field opened meanwhile is not followed by a stale form
+		var manager = this.getConfigurationFieldManager();
+		var loading = (typeof manager.loadFieldConfigurator === "function")
+			? manager.loadFieldConfigurator(params)
+			: null;
+		if(loading)
+		{
+			var pendingOpening = {};
+			this._pendingFieldConfiguratorOpening = pendingOpening;
+			loading.then(function() {
+				if(this._pendingFieldConfiguratorOpening === pendingOpening)
+				{
+					this._pendingFieldConfiguratorOpening = null;
+					this.buildFieldConfigurator(params);
+				}
+			}.bind(this));
+
+			return;
+		}
+
+		this._pendingFieldConfiguratorOpening = null;
+		this.buildFieldConfigurator(params);
+	};
+	BX.Crm.EntityEditorSection.prototype.buildFieldConfigurator = function(params)
+	{
 		if(this.isAiFillPolicySavePending())
 		{
 			return;
@@ -353,6 +394,9 @@ if(typeof BX.Crm.EntityEditorSection === "undefined")
 	};
 	BX.Crm.EntityEditorSection.prototype.removeFieldConfigurator = function()
 	{
+		// a form still being loaded is withdrawn as well: the card may have left the edit mode meanwhile
+		this._pendingFieldConfiguratorOpening = null;
+
 		if(this.isAiFillPolicySavePending())
 		{
 			return;
@@ -599,7 +643,75 @@ if(typeof BX.Crm.EntityEditorNumber === "undefined")
 
 if(typeof BX.Crm.EntityEditorDatetime === "undefined")
 {
-	BX.Crm.EntityEditorDatetime = BX.UI.EntityEditorDatetime;
+	BX.Crm.EntityEditorDatetime = function()
+	{
+		BX.Crm.EntityEditorDatetime.superclass.constructor.apply(this);
+	};
+	BX.extend(BX.Crm.EntityEditorDatetime, BX.UI.EntityEditorDatetime);
+
+	BX.Crm.EntityEditorDatetime.normalizeShortYear = function(value)
+	{
+		const format = BX.message('FORMAT_DATE');
+		if (typeof value !== 'string' || typeof format !== 'string')
+		{
+			return value;
+		}
+
+		let tokens = format.match(/DD|MI|MMMM|MM|M|YYYY/ig);
+		if (!tokens)
+		{
+			return value;
+		}
+
+		let pattern = '[0-9]+|[a-z]+';
+		for (let month = 1; month <= 12; month++)
+		{
+			const name = BX.message('MON_' + month);
+			if (typeof name === 'string' && name !== '')
+			{
+				pattern += '|' + BX.util.escapeRegExp(name);
+			}
+		}
+
+		const parts = Array.from(value.matchAll(new RegExp(pattern, 'ig')));
+		if (parts.length > tokens.length)
+		{
+			const datetimeFormat = BX.message('FORMAT_DATETIME');
+			if (typeof datetimeFormat === 'string')
+			{
+				tokens = datetimeFormat.match(/DD|MI|MMMM|MM|M|YYYY|HH|H|SS|TT|T|GG|G/ig) || tokens;
+			}
+		}
+
+		const yearIndex = tokens.findIndex((token) => token.toUpperCase() === 'YYYY');
+		const yearPart = parts[yearIndex];
+		if (!yearPart || !/^[0-9]{2}$/.test(yearPart[0]))
+		{
+			return value;
+		}
+
+		return value.slice(0, yearPart.index) + '20' + value.slice(yearPart.index);
+	};
+	BX.Crm.EntityEditorDatetime.prototype.getRuntimeValue = function()
+	{
+		return BX.Crm.EntityEditorDatetime.normalizeShortYear(
+			BX.Crm.EntityEditorDatetime.superclass.getRuntimeValue.apply(this, arguments)
+		);
+	};
+	BX.Crm.EntityEditorDatetime.prototype.save = function()
+	{
+		if (this._input)
+		{
+			this._input.value = BX.Crm.EntityEditorDatetime.normalizeShortYear(this._input.value);
+		}
+		BX.Crm.EntityEditorDatetime.superclass.save.apply(this, arguments);
+	};
+	BX.Crm.EntityEditorDatetime.create = function(id, settings)
+	{
+		const self = new BX.Crm.EntityEditorDatetime();
+		self.initialize(id, settings);
+		return self;
+	};
 }
 
 if(typeof BX.Crm.EntityEditorBoolean === "undefined")
@@ -610,6 +722,30 @@ if(typeof BX.Crm.EntityEditorBoolean === "undefined")
 if(typeof BX.Crm.EntityEditorList === "undefined")
 {
 	BX.Crm.EntityEditorList = BX.UI.EntityEditorList;
+}
+
+if(typeof BX.Crm.EntityEditorCompanyIndustry === "undefined")
+{
+	BX.Crm.EntityEditorCompanyIndustry = function()
+	{
+		BX.Crm.EntityEditorCompanyIndustry.superclass.constructor.apply(this);
+	};
+	BX.extend(BX.Crm.EntityEditorCompanyIndustry, BX.UI.EntityEditorList);
+	BX.Crm.EntityEditorCompanyIndustry.prototype.getType = function()
+	{
+		return 'list';
+	};
+	BX.Crm.EntityEditorCompanyIndustry.prototype.hasContentToDisplay = function()
+	{
+		return BX.Crm.EntityEditorCompanyIndustry.superclass.hasContentToDisplay.apply(this)
+			|| Boolean(this.getItemByValue(this.getValue()));
+	};
+	BX.Crm.EntityEditorCompanyIndustry.create = function(id, settings)
+	{
+		const control = new BX.Crm.EntityEditorCompanyIndustry();
+		control.initialize(id, settings);
+		return control;
+	};
 }
 
 if(typeof BX.Crm.EntityEditorHtml === "undefined")
@@ -704,6 +840,12 @@ if(typeof BX.Crm.EntityEditorMoney === "undefined")
 			);
 
 			BX.bind(this._inputWrapper, "click", this._amountClickHandler);
+			if (this.isAmountKeyboardActivationEnabled() && BX.Type.isElementNode(this._amountInput))
+			{
+				this._pendingAmountActivationKey = null;
+				BX.bind(this._amountInput, "keydown", this._amountKeyDownHandler);
+				BX.bind(this._amountInput, "keyup", this._amountKeyUpHandler);
+			}
 			this._inputWrapper.appendChild(this._amountManualInput);
 		}
 
@@ -854,12 +996,20 @@ if(typeof BX.Crm.EntityEditorMoney === "undefined")
 	{
 		this._changeAmountEditModeListener.addListener(listener);
 	};
+	BX.Crm.EntityEditorMoney.prototype.removeChangeAmountEditModeListener = function(listener)
+	{
+		this._changeAmountEditModeListener.removeListener(listener);
+	};
 	BX.Crm.EntityEditorMoney.prototype.onAmountClick = function (e)
 	{
 		if (e.target === this._amountInput && this._model.isFieldLocked(this.getAmountFieldName()))
 		{
 			this._changeAmountEditModeListener.notify([true]);
 		}
+	};
+	BX.Crm.EntityEditorMoney.prototype.isAmountKeyboardActivationEnabled = function()
+	{
+		return false;
 	};
 	BX.Crm.EntityEditorMoney.prototype.processModelChange = function(params)
 	{
@@ -912,8 +1062,13 @@ if(typeof BX.Crm.EntityEditorMoneyPay === 'undefined')
 	BX.Crm.EntityEditorMoneyPay = function()
 	{
 		BX.Crm.EntityEditorMoneyPay.superclass.constructor.apply(this);
+		this._amountKeyDownHandler = BX.delegate(this.onAmountKeyDown, this);
+		this._amountKeyUpHandler = BX.delegate(this.onAmountKeyUp, this);
+		this._pendingAmountActivationKey = null;
 		this._payButton = null;
 		this._isPayButtonVisible = true;
+		this._isPayButtonFocusPending = false;
+		this._isAmountFocusPending = false;
 		this._paymentDocumentsControl = null;
 		this._isPaymentDocumentsVisible = true;
 	};
@@ -934,6 +1089,8 @@ if(typeof BX.Crm.EntityEditorMoneyPay === 'undefined')
 		this._isPayButtonVisible = BX.prop.getBoolean(this._schemeElement._options, 'isPayButtonVisible', true);
 		this._isPayButtonControlVisible = (this._model.getField('IS_PAY_BUTTON_CONTROL_VISIBLE', 'Y') === 'Y');
 		this._isPaymentDocumentsVisible = BX.prop.getBoolean(this._schemeElement._options, 'isPaymentDocumentsVisible', true);
+		// A client closed to the reader is no one he receives a payment from: the payment is not offered.
+		this._isReceivePaymentClosed = (this._model.getField('IS_RECEIVE_PAYMENT_CLOSED', 'N') === 'Y');
 
 		var ownerTypeId = BX.prop.getInteger(this.getModel()._settings, 'entityTypeId', 0);
 		var isCopyMode = this._model.getField('IS_COPY_MODE', false);
@@ -961,6 +1118,7 @@ if(typeof BX.Crm.EntityEditorMoneyPay === 'undefined')
 				SHOULD_SHOW_CASHBOX_CHECKS: this._schemeElement.getDataBooleanParam('shouldShowCashboxChecks', false),
 				IS_PHONE_CONFIRMED: this._schemeElement.getDataBooleanParam('isPhoneConfirmed', true),
 				CONNECTED_SITE_ID: this._schemeElement.getDataBooleanParam('connectedSiteId', true),
+				IS_RECEIVE_PAYMENT_CLOSED: this._isReceivePaymentClosed,
 			};
 			this._paymentDocumentsControl = new BX.Crm.EntityEditorPaymentDocuments(paymentDocumentsOptions);
 			this._paymentDocumentsControl.setVisible(this._isPaymentDocumentsVisible);
@@ -1009,6 +1167,58 @@ if(typeof BX.Crm.EntityEditorMoneyPay === 'undefined')
 		}
 	};
 
+	BX.Crm.EntityEditorMoneyPay.prototype.isAmountKeyboardActivationEnabled = function()
+	{
+		return true;
+	};
+	BX.Crm.EntityEditorMoneyPay.prototype.isAmountActivationKey = function(e)
+	{
+		return (
+			(e.key === "Enter" || e.key === " " || e.key === "Spacebar")
+			&& !e.ctrlKey
+			&& !e.altKey
+			&& !e.metaKey
+		);
+	};
+	BX.Crm.EntityEditorMoneyPay.prototype.canOfferManualAmount = function()
+	{
+		return (
+			BX.Type.isElementNode(this._amountInput)
+			&& this._amountInput.readOnly
+			&& this._model.isFieldLocked(this.getAmountFieldName())
+		);
+	};
+	BX.Crm.EntityEditorMoneyPay.prototype.onAmountKeyDown = function(e)
+	{
+		if (!this.isAmountActivationKey(e) || !this.canOfferManualAmount())
+		{
+			this._pendingAmountActivationKey = null;
+			return;
+		}
+
+		// Enter would submit the form and Space would scroll the card.
+		e.preventDefault();
+		if (!e.repeat)
+		{
+			this._pendingAmountActivationKey = e.key;
+		}
+	};
+	BX.Crm.EntityEditorMoneyPay.prototype.onAmountKeyUp = function(e)
+	{
+		// The offer opens on keyup of a key pressed on this input: the confirmation dialog accepts
+		// on any Enter keydown in the document, and a keyup left over from the Enter that switched
+		// the field into edit mode must not open the dialog by itself.
+		var pendingKey = this._pendingAmountActivationKey;
+		this._pendingAmountActivationKey = null;
+
+		if (pendingKey === null || pendingKey !== e.key || !this.canOfferManualAmount())
+		{
+			return;
+		}
+
+		e.preventDefault();
+		this._changeAmountEditModeListener.notify([true]);
+	};
 	BX.Crm.EntityEditorMoneyPay.prototype.renderPayButton = function()
 	{
 		var button = new BX.UI.Button({
@@ -1026,7 +1236,7 @@ if(typeof BX.Crm.EntityEditorMoneyPay === 'undefined')
 					if (isSalescenterToolEnabled)
 					{
 						var orderId = this.getLatestOrderId();
-						this.startSalescenterApplication(orderId);
+						this.startSalescenterApplication(orderId, undefined, { returnFocusToPayButton: true });
 
 						return;
 					}
@@ -1044,6 +1254,23 @@ if(typeof BX.Crm.EntityEditorMoneyPay === 'undefined')
 			BX.PreventDefault(event);
 		});
 
+		// ui.a11y may restore the lost focus to this button a frame later; by then the user may have moved on.
+		BX.bind(a, 'a11y:restore-focus', function(event)
+		{
+			var ownerDocument = a.ownerDocument;
+			var activeElement = ownerDocument.activeElement;
+			if (
+				ownerDocument.hasFocus()
+				&& activeElement
+				&& activeElement !== a
+				&& activeElement !== ownerDocument.body
+				&& ownerDocument.contains(activeElement)
+			)
+			{
+				event.preventDefault();
+			}
+		});
+
 		a.style.display = this._isPayButtonVisible ? '' : 'none';
 
 		return a;
@@ -1059,15 +1286,23 @@ if(typeof BX.Crm.EntityEditorMoneyPay === 'undefined')
 			&& !this.getEditor().isEmbedded()
 		)
 		{
-			this._payButton = this.renderPayButton();
-			if (BX.Type.isElementNode(this._innerWrapper.firstChild))
+			if (!this._isReceivePaymentClosed)
 			{
-				this._innerWrapper.firstChild.appendChild(this._payButton);
+				this._payButton = this.renderPayButton();
+				if (BX.Type.isElementNode(this._innerWrapper.firstChild))
+				{
+					this._innerWrapper.firstChild.appendChild(this._payButton);
+				}
+				else
+				{
+					BX.Dom.clean(this._innerWrapper);
+					this._innerWrapper.appendChild(this._payButton);
+				}
 			}
-			else
+
+			if (this._isPayButtonFocusPending)
 			{
-				BX.Dom.clean(this._innerWrapper);
-				this._innerWrapper.appendChild(this._payButton);
+				this.restorePayButtonFocus();
 			}
 
 			if (this._paymentDocumentsControl)
@@ -1075,6 +1310,229 @@ if(typeof BX.Crm.EntityEditorMoneyPay === 'undefined')
 				this._wrapper.appendChild(this._paymentDocumentsControl.render());
 				this._paymentDocumentsControl.reloadModel();
 			}
+		}
+	};
+
+	BX.Crm.EntityEditorMoneyPay.prototype.switchToSingleEditMode = function()
+	{
+		this._isAmountFocusPending = this.isContentWrapperFocusedByKeyboard();
+
+		BX.Crm.EntityEditorMoneyPay.superclass.switchToSingleEditMode.apply(this, arguments);
+	};
+
+	BX.Crm.EntityEditorMoneyPay.prototype.isContentWrapperFocusedByKeyboard = function()
+	{
+		var wrapper = this.getContentWrapper();
+		if (!BX.Type.isElementNode(wrapper) || wrapper.ownerDocument.activeElement !== wrapper)
+		{
+			return false;
+		}
+
+		try
+		{
+			return wrapper.matches(':focus-visible');
+		}
+		catch (error)
+		{
+			return false;
+		}
+	};
+
+	BX.Crm.EntityEditorMoneyPay.prototype.focus = function()
+	{
+		var isAmountFocusPending = this._isAmountFocusPending;
+		this._isAmountFocusPending = false;
+
+		BX.Crm.EntityEditorMoneyPay.superclass.focus.apply(this, arguments);
+
+		// The parent skips a read-only amount (the sum is calculated from the products), and the focused
+		// view wrapper is already gone, so the focus would fall to the document body.
+		if (
+			isAmountFocusPending
+			&& this._mode === BX.UI.EntityEditorMode.edit
+			&& BX.Type.isElementNode(this._amountInput)
+			&& this._amountInput.ownerDocument.contains(this._amountInput)
+			&& this._amountInput.ownerDocument.activeElement !== this._amountInput
+		)
+		{
+			this._amountInput.focus();
+		}
+
+		if (isAmountFocusPending && BX.Type.isElementNode(this._amountInput))
+		{
+			this.keepAmountFocusOnRestore(this._amountInput);
+		}
+	};
+
+	BX.Crm.EntityEditorMoneyPay.prototype.keepAmountFocusOnRestore = function(amountInput)
+	{
+		var ownerDocument = amountInput.ownerDocument;
+		if (ownerDocument.activeElement !== amountInput)
+		{
+			return;
+		}
+
+		// ui.a11y saw the focused view wrapper disappear and returns the focus a frame later to the last
+		// remembered element (the previous field), although the amount input already has it.
+		var onRestoreFocus = function(event)
+		{
+			if (amountInput.isConnected && ownerDocument.activeElement === amountInput)
+			{
+				event.preventDefault();
+			}
+		};
+		var onBlur = function()
+		{
+			ownerDocument.removeEventListener('a11y:restore-focus', onRestoreFocus, true);
+			amountInput.removeEventListener('blur', onBlur);
+		};
+
+		ownerDocument.addEventListener('a11y:restore-focus', onRestoreFocus, true);
+		amountInput.addEventListener('blur', onBlur);
+	};
+
+	BX.Crm.EntityEditorMoneyPay.prototype.needRefreshViewModeLayout = function(options)
+	{
+		// The pay button waiting for the focus is rebuilt even if the field data has not changed.
+		var refreshOptions = this._isPayButtonFocusPending ? {} : options;
+
+		return BX.Crm.EntityEditorMoneyPay.superclass.needRefreshViewModeLayout.call(this, refreshOptions);
+	};
+
+	BX.Crm.EntityEditorMoneyPay.prototype.refreshLayout = function(options)
+	{
+		BX.Crm.EntityEditorMoneyPay.superclass.refreshLayout.apply(this, arguments);
+
+		// The parent refreshes the sum in place and keeps the old pay button, so it is rebuilt here.
+		if (
+			this._isPayButtonFocusPending
+			&& this._mode === BX.UI.EntityEditorMode.view
+			&& BX.Type.isElementNode(this._payButton)
+			&& this._payButton.parentNode
+		)
+		{
+			var payButton = this.renderPayButton();
+			this._payButton.parentNode.replaceChild(payButton, this._payButton);
+			this._payButton = payButton;
+
+			this.restorePayButtonFocus();
+		}
+	};
+
+	BX.Crm.EntityEditorMoneyPay.prototype.reloadEditorWithPayButtonFocus = function()
+	{
+		var editor = this._editor;
+
+		// Without the action name the editor fires the start event but sends no request.
+		var ajaxData = BX.prop.getObject(editor._settings, 'ajaxData', {});
+		if (BX.prop.getString(ajaxData, 'RELOAD_ACTION_NAME', '') === '')
+		{
+			editor.reload();
+			this.restorePayButtonFocus();
+
+			return;
+		}
+
+		var startEventName = editor.eventsNamespace + ':onEntityStartReload';
+		var reloadEventName = editor.eventsNamespace + ':onEntityReload';
+		var errorEventName = editor.eventsNamespace + ':onEntityReloadError';
+		var startEventArgs = null;
+		var safetyTimeout = 30000;
+		var safetyTimeoutId = null;
+
+		var onStartReload = function(sender, eventArgs)
+		{
+			if (sender === editor)
+			{
+				startEventArgs = eventArgs;
+			}
+		};
+		var unsubscribe = function()
+		{
+			window.clearTimeout(safetyTimeoutId);
+			BX.removeCustomEvent(window, reloadEventName, onReload);
+			BX.removeCustomEvent(window, errorEventName, onReloadError);
+		};
+		var onReload = function(eventParams)
+		{
+			if (BX.prop.get(eventParams, 'sender', null) !== editor)
+			{
+				return;
+			}
+
+			unsubscribe();
+
+			// The editor redraws the fields synchronously right after this event.
+			// If the pay button was not redrawn (no entity data, edit mode, hidden field), the flag is still set.
+			window.setTimeout(function() {
+				if (this._isPayButtonFocusPending)
+				{
+					this.restorePayButtonFocus();
+				}
+			}.bind(this), 0);
+		}.bind(this);
+		var onReloadError = function(eventParams)
+		{
+			if (
+				BX.prop.getInteger(eventParams, 'entityId', 0) === editor.getEntityId()
+				&& BX.prop.getString(eventParams, 'entityTypeName', '') === editor.getEntityTypeName()
+			)
+			{
+				unsubscribe();
+				this.restorePayButtonFocus();
+			}
+		}.bind(this);
+
+		this._isPayButtonFocusPending = true;
+
+		BX.addCustomEvent(window, startEventName, onStartReload);
+		try
+		{
+			editor.reload();
+		}
+		finally
+		{
+			BX.removeCustomEvent(window, startEventName, onStartReload);
+		}
+
+		// The editor fires the start event synchronously, its handlers may cancel the reload.
+		if (startEventArgs === null || BX.prop.getBoolean(startEventArgs, 'cancel', false))
+		{
+			this.restorePayButtonFocus();
+
+			return;
+		}
+
+		BX.addCustomEvent(window, reloadEventName, onReload);
+		BX.addCustomEvent(window, errorEventName, onReloadError);
+
+		// The reload request has no failure callback: on a network or HTTP error neither event arrives.
+		// A late focus move would be an unexpected context change, so the flag is only reset.
+		safetyTimeoutId = window.setTimeout(function() {
+			unsubscribe();
+			this._isPayButtonFocusPending = false;
+		}.bind(this), safetyTimeout);
+	};
+
+	BX.Crm.EntityEditorMoneyPay.prototype.restorePayButtonFocus = function()
+	{
+		this._isPayButtonFocusPending = false;
+
+		if (!BX.Type.isElementNode(this._payButton))
+		{
+			return;
+		}
+
+		var ownerDocument = this._payButton.ownerDocument;
+		if (!ownerDocument.contains(this._payButton))
+		{
+			return;
+		}
+
+		var activeElement = ownerDocument.activeElement;
+		if (!activeElement || activeElement === ownerDocument.body || !ownerDocument.contains(activeElement))
+		{
+			this._payButton.focus();
 		}
 	};
 
@@ -1086,8 +1544,11 @@ if(typeof BX.Crm.EntityEditorMoneyPay === 'undefined')
 		});
 	}
 
-	BX.Crm.EntityEditorMoneyPay.prototype.startSalescenterApplication = function(orderId, options)
+	BX.Crm.EntityEditorMoneyPay.prototype.startSalescenterApplication = function(orderId, options, launchOptions)
 	{
+		// Other initiators (e.g. the payment documents block) must not get the focus moved to the pay button.
+		var returnFocusToPayButton = BX.prop.getBoolean(launchOptions, 'returnFocusToPayButton', false);
+
 		if (orderId === undefined)
 		{
 			orderId = 0;
@@ -1126,7 +1587,14 @@ if(typeof BX.Crm.EntityEditorMoneyPay === 'undefined')
 				{
 					if (result.get('deal') || result.get('order') || result.get('entity'))
 					{
-						this._editor.reload();
+						if (returnFocusToPayButton)
+						{
+							this.reloadEditorWithPayButtonFocus();
+						}
+						else
+						{
+							this._editor.reload();
+						}
 					}
 
 					var entityTypeId = this.getModel().getEntityTypeId(), entity = null;
@@ -1193,6 +1661,15 @@ if(typeof BX.Crm.EntityEditorMoneyPay === 'undefined')
 				text: self._isPaymentDocumentsVisible ? this.getMessage('hidePaymentDocuments') : this.getMessage('showPaymentDocuments')
 			}
 		);
+
+		if (self._isReceivePaymentClosed)
+		{
+			// No button is drawn: there is nothing to show or hide.
+			var payButtonItemIndex = menuItems.findIndex(function(item) {
+				return item.value === 'set_visible_pay_button';
+			});
+			menuItems.splice(payButtonItemIndex, 1);
+		}
 	};
 	BX.Crm.EntityEditorMoneyPay.prototype.processContextMenuCommand = function(e, command)
 	{
@@ -6440,6 +6917,14 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 		this._isExternallyLocked = false;
 		this._externalLockHint = "";
 		this._externalLockNode = null;
+
+		// The window of contacts (CLIENT_INFO.CONTACTS_WINDOW): set only when the server enabled it.
+		this._contactsWindow = null;
+		this._contactsWindowFooter = null;
+		this._contactsWindowFooterNode = null;
+		this._contactsWindowCompanyChangeFlow = null;
+		// Set while a batch of boxes is added: the counters are computed once after it.
+		this._isContactsWindowFooterRefreshSuspended = false;
 	};
 	BX.extend(BX.Crm.EntityEditorClientLight, BX.Crm.EntityEditorField);
 	BX.Crm.EntityEditorClientLight.prototype.onAddButtonKeyDown = function(event)
@@ -6462,6 +6947,12 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 		this._info = this._model.getSchemeField(this._schemeElement, "info", {});
 		this.initializeEntityInfos(BX.prop.getArray(this._info, "COMPANY_DATA", []), this._companyInfos);
 		this.initializeEntityInfos(BX.prop.getArray(this._info, "CONTACT_DATA", []), this._contactInfos);
+
+		this._contactsWindow = (
+			BX.Crm.ClientContactsWindow
+				? BX.Crm.ClientContactsWindow.ContactsWindow.fromClientInfo(this._info)
+				: null
+		);
 
 		this._enableCompanyMultiplicity = this._schemeElement.getDataBooleanParam("enableCompanyMultiplicity", false);
 
@@ -6557,6 +7048,12 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 	BX.Crm.EntityEditorClientLight.prototype.getOwnerId = function()
 	{
 		return this._editor.getEntityId();
+	};
+	BX.Crm.EntityEditorClientLight.prototype.isClientSummaryEnabled = function()
+	{
+		var ownerTypeId = this.getOwnerTypeId();
+		return this.getName() === 'CLIENT'
+			&& (ownerTypeId === BX.CrmEntityType.enumeration.lead || ownerTypeId === BX.CrmEntityType.enumeration.deal);
 	};
 	BX.Crm.EntityEditorClientLight.prototype.hasCompanies = function()
 	{
@@ -7109,6 +7606,12 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 	};
 	BX.Crm.EntityEditorClientLight.prototype.loadClientVisibleFields = function()
 	{
+		// The option belongs to the client field; the "my company" field has no such setting of its own.
+		if (this._schemeElement.getDataBooleanParam('enableMyCompanyOnly', false))
+		{
+			return ['ADDRESS', 'REQUISITES'];
+		}
+
 		var savedValue = this._editor.getConfigOption("client_visible_fields", null);
 		if(BX.Type.isString(savedValue))
 		{
@@ -7148,7 +7651,7 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 	BX.Crm.EntityEditorClientLight.prototype.getClientVisibleFieldsList = function(entityTypeName)
 	{
 		var fieldsParams = this.getClientEditorFieldsParams(entityTypeName);
-		var result = ['PHONE', 'EMAIL'];
+		var result = BX.prop.getArray(fieldsParams, 'MULTIFIELDS', ['PHONE', 'EMAIL']).slice();
 		if (this.isClientFieldVisible('ADDRESS') && fieldsParams.hasOwnProperty('ADDRESS') && fieldsParams.ADDRESS.isHidden !== true)
 		{
 			result.push('ADDRESS');
@@ -7382,6 +7885,10 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 
 		this.removeContactAllSearchBoxes();
 		this.removeContactAllPanels();
+		if (this._contactsWindowFooter !== null)
+		{
+			this.releaseContactsWindowFooter();
+		}
 		if(this.isInEditMode())
 		{
 			this._contactWrapper = BX.create("div", { props: { className: "crm-entity-widget-content-inner-row" } });
@@ -7443,6 +7950,11 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 			{
 				this.addContactSearchBox(this.createContactSearchBox());
 			}
+
+			if (this._contactsWindow !== null)
+			{
+				this.createContactsWindowFooter(this._contactWrapper, this._addContactButton);
+			}
 		}
 		else if(this._contactInfos.length() > 0 && this.isContactEnabled())
 		{
@@ -7503,6 +8015,7 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 					{
 						editor: this,
 						entityInfo: contactInfo,
+						enableClientSummary: this.isClientSummaryEnabled(),
 						loaderConfig: BX.prop.getObject(this._primaryLoaderConfig, contactInfo.getTypeName(), null),
 						enableEntityTypeCaption: false,
 						enableRequisite: false,
@@ -7559,8 +8072,271 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 				}
 				contactPanel.addRequisiteListChangeListener(this.onRequisiteListChange.bind(this));
 			}
+
+			if (this._contactsWindow !== null)
+			{
+				this.createContactsWindowFooter(innerWrapperContainer, null);
+			}
 		}
 	};
+	//region Contacts Window
+	// The field shows the first contacts of a card with the "Contacts" tab (the window) and, under them,
+	// the number of all contacts, of the contacts out of the block and the link to the tab.
+	BX.Crm.EntityEditorClientLight.prototype.createContactsWindowFooter = function(container, anchor)
+	{
+		this._contactsWindowFooter = new BX.Crm.ClientContactsWindow.WindowFooter();
+		this._contactsWindowFooterNode = this._contactsWindowFooter.render();
+		if (BX.type.isElementNode(anchor) && anchor.parentNode === container)
+		{
+			container.insertBefore(this._contactsWindowFooterNode, anchor);
+		}
+		else
+		{
+			container.appendChild(this._contactsWindowFooterNode);
+		}
+
+		this.refreshContactsWindowFooter();
+	};
+	BX.Crm.EntityEditorClientLight.prototype.releaseContactsWindowFooter = function()
+	{
+		if (this._contactsWindowFooter !== null)
+		{
+			this._contactsWindowFooter.destroy();
+		}
+
+		this._contactsWindowFooter = null;
+		this._contactsWindowFooterNode = null;
+	};
+	// In the window the only shown contact can be marked for unbinding too: the block may become empty (AC-083).
+	BX.Crm.EntityEditorClientLight.prototype.adjustContactsWindowLastBoxDeletion = function()
+	{
+		if (!BX.type.isArray(this._contactSearchBoxes) || this._contactSearchBoxes.length !== 1)
+		{
+			return;
+		}
+
+		var searchBox = this._contactSearchBoxes[0];
+		searchBox.enableDeletion(searchBox.getEntity() instanceof BX.CrmEntityInfo);
+	};
+	BX.Crm.EntityEditorClientLight.prototype.getContactsWindowShownContacts = function()
+	{
+		var api = BX.Crm.ClientContactsWindow;
+		if (this.isInEditMode())
+		{
+			return api.collectShownContacts(BX.type.isArray(this._contactSearchBoxes) ? this._contactSearchBoxes : []);
+		}
+
+		// The view shows the window as it came from the server.
+		return this._contactsWindow.getLoadedIds().map(function(id, index) {
+			return { id: id, index: index };
+		});
+	};
+	BX.Crm.EntityEditorClientLight.prototype.refreshContactsWindowFooter = function()
+	{
+		if (
+			this._contactsWindow === null
+			|| this._contactsWindowFooter === null
+			|| this._isContactsWindowFooterRefreshSuspended
+		)
+		{
+			return;
+		}
+
+		this._contactsWindowFooter.update(
+			BX.Crm.ClientContactsWindow.computeCounters(
+				this._contactsWindow,
+				this.getContactsWindowShownContacts(),
+				this._contactsWindow.getCompanyChange()
+			)
+		);
+	};
+	// A change of the company when the card has contacts out of the block: the question, then the contacts of the
+	// company; closing the question brings back the company and the contacts the field had before (ERR-060).
+	BX.Crm.EntityEditorClientLight.prototype.createContactsWindowCompanyChangeSnapshot = function(currentEntityInfo)
+	{
+		if (
+			this._enableCompanyMultiplicity
+			|| !(currentEntityInfo instanceof BX.CrmEntityInfo)
+			|| currentEntityInfo.getId() <= 0
+			|| !BX.prop.getObject(this._secondaryLoaderConfig, BX.CrmEntityType.names.company, null)
+		)
+		{
+			return null;
+		}
+
+		var contactInfos = [];
+		var boxes = BX.type.isArray(this._contactSearchBoxes) ? this._contactSearchBoxes : [];
+		for (var i = 0, length = boxes.length; i < length; i++)
+		{
+			var entityInfo = boxes[i].getEntity();
+			if (entityInfo instanceof BX.CrmEntityInfo && contactInfos.indexOf(entityInfo) < 0)
+			{
+				contactInfos.push(entityInfo);
+			}
+		}
+
+		// the contacts without a box keep their place after the boxes
+		var collectionInfos = this._contactInfos ? this._contactInfos.getItems().slice() : [];
+		for (var j = 0; j < collectionInfos.length; j++)
+		{
+			if (contactInfos.indexOf(collectionInfos[j]) < 0)
+			{
+				contactInfos.push(collectionInfos[j]);
+			}
+		}
+
+		return {
+			contactsWindow: this._contactsWindow,
+			companyInfos: this._companyInfos ? this._companyInfos.getItems().slice() : [],
+			contactInfos: contactInfos,
+		};
+	};
+	BX.Crm.EntityEditorClientLight.prototype.startContactsWindowCompanyChange = function(
+		entityLoader,
+		companyId,
+		snapshot
+	)
+	{
+		var api = BX.Crm.ClientContactsWindow;
+		if (
+			this._contactsWindowCompanyChangeFlow === null
+			|| this._contactsWindowCompanyChangeFlow.getWindow() !== this._contactsWindow
+		)
+		{
+			this._contactsWindowCompanyChangeFlow = new api.CompanyChangeFlow({
+				window: this._contactsWindow,
+				ask: function() {
+					return api.CompanyChangeQuestion.ask();
+				},
+				load: this.loadContactsWindowCompanyContacts.bind(this, entityLoader),
+			});
+		}
+
+		this._contactsWindowCompanyChangeFlow.start(companyId).then(function(result) {
+			// the field was read again in the meantime: the answer is about the previous state
+			if (this._contactsWindow !== snapshot.contactsWindow)
+			{
+				return;
+			}
+
+			if (result.status === 'applied')
+			{
+				this.applyContactsWindowCompanyContacts(result.entityInfos);
+			}
+			else if (result.status === 'cancelled')
+			{
+				this.restoreContactsWindowCompanyChangeSnapshot(snapshot);
+			}
+		}.bind(this));
+	};
+	BX.Crm.EntityEditorClientLight.prototype.loadContactsWindowCompanyContacts = function(entityLoader, companyId)
+	{
+		return new Promise(function(resolve, reject) {
+			BX.CrmDataLoader.create(
+				this._id,
+				{
+					serviceUrl: entityLoader["url"],
+					action: entityLoader["action"],
+					params:
+						{
+							"PRIMARY_TYPE_NAME": BX.CrmEntityType.names.company,
+							"PRIMARY_ID": companyId,
+							"SECONDARY_TYPE_NAME": BX.CrmEntityType.names.contact,
+							"OWNER_TYPE_NAME": this.getOwnerTypeName(),
+							"OWNER_ID": this.getOwnerId()
+						}
+				}
+			).load(function(sender, result) {
+				if (
+					!BX.type.isPlainObject(result)
+					|| BX.type.isNotEmptyString(result["ERROR"])
+					|| !BX.type.isArray(result["ENTITY_INFOS"])
+				)
+				{
+					reject(new Error("The contacts of the company are not loaded"));
+
+					return;
+				}
+
+				resolve({
+					entityInfos: result["ENTITY_INFOS"],
+					alreadyBoundIds: BX.type.isArray(result["ALREADY_BOUND_IDS"]) ? result["ALREADY_BOUND_IDS"] : [],
+				});
+			});
+		}.bind(this));
+	};
+	BX.Crm.EntityEditorClientLight.prototype.applyContactsWindowCompanyContacts = function(entityData)
+	{
+		var api = BX.Crm.ClientContactsWindow;
+		var infosById = {};
+		var i, length, entityInfo;
+
+		for (i = 0, length = entityData.length; i < length; i++)
+		{
+			entityInfo = BX.CrmEntityInfo.create(entityData[i]);
+			infosById[entityInfo.getId()] = entityInfo;
+		}
+
+		// the contacts shown before the change the window keeps after the contacts of the company
+		var boxes = BX.type.isArray(this._contactSearchBoxes) ? this._contactSearchBoxes : [];
+		for (i = 0, length = boxes.length; i < length; i++)
+		{
+			entityInfo = boxes[i].getEntity();
+			if (entityInfo instanceof BX.CrmEntityInfo && !infosById.hasOwnProperty(entityInfo.getId()))
+			{
+				infosById[entityInfo.getId()] = entityInfo;
+			}
+		}
+
+		var shownIds = api.resolveCompanyShownIds(this._contactsWindow, api.collectShownContacts(boxes));
+		var entityInfos = [];
+		for (i = 0, length = shownIds.length; i < length; i++)
+		{
+			if (infosById.hasOwnProperty(shownIds[i]))
+			{
+				entityInfos.push(infosById[shownIds[i]]);
+			}
+		}
+
+		this.replaceContactInfos(entityInfos);
+	};
+	BX.Crm.EntityEditorClientLight.prototype.restoreContactsWindowCompanyChangeSnapshot = function(snapshot)
+	{
+		var i, length;
+
+		this._companyInfos = BX.Collection.create();
+		for (i = 0, length = snapshot.companyInfos.length; i < length; i++)
+		{
+			this._companyInfos.add(snapshot.companyInfos[i]);
+		}
+
+		this._contactInfos = BX.Collection.create();
+		for (i = 0, length = snapshot.contactInfos.length; i < length; i++)
+		{
+			this._contactInfos.add(snapshot.contactInfos[i]);
+		}
+
+		var activeElement = document.activeElement;
+		var isFocusInField = (
+			!BX.type.isElementNode(activeElement)
+			|| activeElement === document.body
+			|| (BX.type.isElementNode(this._wrapper) && this._wrapper.contains(activeElement))
+		);
+
+		this.refreshLayout();
+
+		// The layout is built anew and the focused search field is gone: back to the field of the company.
+		if (
+			isFocusInField
+			&& this.isInEditMode()
+			&& BX.type.isArray(this._companySearchBoxes)
+			&& this._companySearchBoxes.length > 0
+		)
+		{
+			this._companySearchBoxes[0].focusWhenReady();
+		}
+	};
+	//endregion
 	BX.Crm.EntityEditorClientLight.prototype.renderCompany = function()
 	{
 		var caption = this._schemeElement.getDataStringParam("companyLegend", "");
@@ -7691,6 +8467,7 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 					{
 						editor: this,
 						entityInfo: companyInfo,
+						enableClientSummary: this.isClientSummaryEnabled(),
 						loaderConfig: BX.prop.getObject(this._primaryLoaderConfig, companyInfo.getTypeName(), null),
 						enableEntityTypeCaption: false,
 						enableRequisite: false,
@@ -7989,6 +8766,7 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 						BX.CrmEntityType.enumeration.contact,
 						this.getEntityInfo(params)
 					),
+					checkOwnerBinding: this._contactsWindow !== null,
 				}
 			)
 		);
@@ -8007,6 +8785,15 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 		{
 			layoutOptions["anchor"] = this._addContactButton;
 		}
+		if (
+			this._contactsWindow !== null
+			&& this._contactsWindowFooterNode !== null
+			&& this._contactsWindowFooterNode.parentNode === this._contactWrapper
+		)
+		{
+			// The counters stay under the last contact.
+			layoutOptions["anchor"] = this._contactsWindowFooterNode;
+		}
 
 		searchBox.layout(layoutOptions);
 
@@ -8020,6 +8807,12 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 		for(var i = 0, length = this._contactSearchBoxes.length; i < length; i++)
 		{
 			this._contactSearchBoxes[i].enableDeletion(enableDeletion);
+		}
+
+		if (this._contactsWindow !== null)
+		{
+			this.adjustContactsWindowLastBoxDeletion();
+			this.refreshContactsWindowFooter();
 		}
 
 		return searchBox;
@@ -8051,6 +8844,10 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 		for(var i = 0, length = this._contactSearchBoxes.length; i < length; i++)
 		{
 			this._contactSearchBoxes[i].enableDeletion(enableDeletion);
+		}
+		if (this._contactsWindow !== null)
+		{
+			this.adjustContactsWindowLastBoxDeletion();
 		}
 		if (isNeedToEnableRequisiteSelectionOnFirstContact)
 		{
@@ -8236,6 +9033,10 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 		this.releasePanels(this._contactPanels);
 		this.releaseSearchBoxes(this._companySearchBoxes);
 		this.releasePanels(this._companyPanels);
+		if (this._contactsWindowFooter !== null)
+		{
+			this.releaseContactsWindowFooter();
+		}
 	};
 	BX.Crm.EntityEditorClientLight.prototype.releaseSearchBoxes = function(searchBoxes)
 	{
@@ -8291,6 +9092,11 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 	BX.Crm.EntityEditorClientLight.prototype.onCompanyChange = function(sender, currentEntityInfo, previousEntityInfo)
 	{
 		var isChanged = false;
+		var contactsWindowSnapshot = (
+			this._contactsWindow !== null
+				? this.createContactsWindowCompanyChangeSnapshot(currentEntityInfo)
+				: null
+		);
 
 		if(previousEntityInfo)
 		{
@@ -8323,7 +9129,15 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 					null
 				);
 
-				if(entityLoader)
+				if(entityLoader && contactsWindowSnapshot !== null)
+				{
+					this.startContactsWindowCompanyChange(
+						entityLoader,
+						currentEntityInfo.getId(),
+						contactsWindowSnapshot
+					);
+				}
+				else if(entityLoader)
 				{
 					BX.CrmDataLoader.create(
 						this._id,
@@ -8373,6 +9187,22 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 		{
 			this.markAsChanged();
 		}
+
+		if (this._contactsWindow !== null)
+		{
+			if (
+				currentEntityInfo
+				&& sender
+				&& BX.type.isFunction(sender.isEntityAlreadyBound)
+				&& sender.isEntityAlreadyBound() === true
+			)
+			{
+				this._contactsWindow.markAlreadyBound(currentEntityInfo.getId());
+			}
+
+			this.adjustContactsWindowLastBoxDeletion();
+			this.refreshContactsWindowFooter();
+		}
 	};
 	BX.Crm.EntityEditorClientLight.prototype.onContactNameChange = function(sender)
 	{
@@ -8387,6 +9217,17 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 		}
 
 		this.removeContactSearchBox(sender);
+
+		if (this._contactsWindow !== null)
+		{
+			if (this._contactSearchBoxes.length === 0)
+			{
+				// The last shown contact is marked for unbinding: an empty box keeps the place for a new one.
+				this.addContactSearchBox(this.createContactSearchBox());
+			}
+
+			this.refreshContactsWindowFooter();
+		}
 	};
 	BX.Crm.EntityEditorClientLight.prototype.onContactReset = function(sender, previousEntityInfo)
 	{
@@ -8394,6 +9235,12 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 		{
 			this.removeContact(previousEntityInfo);
 			this.markAsChanged();
+		}
+
+		if (this._contactsWindow !== null)
+		{
+			this.adjustContactsWindowLastBoxDeletion();
+			this.refreshContactsWindowFooter();
 		}
 	};
 	BX.Crm.EntityEditorClientLight.prototype.onContactInfosLoad = function(sender, result)
@@ -8406,6 +9253,12 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 			entityInfos.push(BX.CrmEntityInfo.create(entityData[i]));
 		}
 
+		this.replaceContactInfos(entityInfos);
+	};
+	BX.Crm.EntityEditorClientLight.prototype.replaceContactInfos = function(entityInfos)
+	{
+		var i, length;
+
 		this._contactInfos.removeAll();
 		for(i = 0, length = entityInfos.length; i < length; i++)
 		{
@@ -8414,20 +9267,34 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 		this.markAsChanged();
 
 		this.removeContactAllSearchBoxes();
-		if(entityInfos.length > 0)
+		var wasFooterRefreshSuspended = this._isContactsWindowFooterRefreshSuspended;
+		this._isContactsWindowFooterRefreshSuspended = true;
+		try
 		{
-			for(i = 0, length = entityInfos.length; i < length; i++)
+			if(entityInfos.length > 0)
 			{
-				this.addContactSearchBox(
-					this.createContactSearchBox(
-						{ entityInfo: entityInfos[i] }
-					)
-				);
+				for(i = 0, length = entityInfos.length; i < length; i++)
+				{
+					this.addContactSearchBox(
+						this.createContactSearchBox(
+							{ entityInfo: entityInfos[i] }
+						)
+					);
+				}
+			}
+			else
+			{
+				this.addContactSearchBox(this.createContactSearchBox());
 			}
 		}
-		else
+		finally
 		{
-			this.addContactSearchBox(this.createContactSearchBox());
+			this._isContactsWindowFooterRefreshSuspended = wasFooterRefreshSuspended;
+		}
+
+		if (this._contactsWindow !== null)
+		{
+			this.refreshContactsWindowFooter();
 		}
 	};
 	BX.Crm.EntityEditorClientLight.prototype.onRequisiteChange = function(sender, eventArgs)
@@ -8561,6 +9428,18 @@ if(typeof BX.Crm.EntityEditorClientLight === "undefined")
 		if(this.isContactEnabled())
 		{
 			data["CONTACT_DATA"] = this.prepareEntitySubmitData(this._contactSearchBoxes);
+		}
+		if (this._contactsWindow !== null && this.isContactEnabled())
+		{
+			// Only the explicit changes of the links: the contacts out of the window are not in the block.
+			var contactsWindowApi = BX.Crm.ClientContactsWindow;
+			data["CONTACT_CHANGES"] = contactsWindowApi.buildContactChanges(
+				this._contactsWindow,
+				contactsWindowApi.collectShownContacts(
+					BX.type.isArray(this._contactSearchBoxes) ? this._contactSearchBoxes : []
+				),
+				this._contactsWindow.getCompanyChange()
+			);
 		}
 
 		this.createDataElement("data", JSON.stringify(data));

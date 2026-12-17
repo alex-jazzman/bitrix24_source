@@ -7,6 +7,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 return [
 	'css' => 'dist/input.bundle.css',
 	'js' => 'dist/input.bundle.js',
+	'namespace' => 'BX.UI.System.Input',
 	'rel' => [
 		'clipboard',
 		'main.core',

@@ -7,6 +7,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 return [
 	'js' => './dist/viewer.bundle.js',
 	'css' => './dist/viewer.bundle.css',
+	'namespace' => 'BX.UI.Viewer',
 	'rel' => [
 		'main.core',
 		'main.core.events',

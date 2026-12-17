@@ -97,6 +97,7 @@ if (!$arResult['isGridRequest'])
 			role="alert"
 			data-testid="tasks-flow-list-error"
 		><?= $loadErrorAlert ?></div>
+		<div class="tasks-flow__list-limit-status"></div>
 	<?php
 }
 
@@ -168,4 +169,3 @@ if (!$arResult['isGridRequest'])
 {
 	?></div><?php
 }
-

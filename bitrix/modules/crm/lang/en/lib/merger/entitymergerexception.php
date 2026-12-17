@@ -4,6 +4,7 @@ $MESS["CRM_ENTITY_MERGER_EXCEPTION_CONFLICT_RESOLUTION_NOT_SUPPORTED"] = "Confli
 $MESS["CRM_ENTITY_MERGER_EXCEPTION_DELETE_DENIED"] = "No delete access to \"#TITLE#\" [#ID#].";
 $MESS["CRM_ENTITY_MERGER_EXCEPTION_DELETE_FAILED"] = "Cannot delete \"#TITLE#\" [#ID#].";
 $MESS["CRM_ENTITY_MERGER_EXCEPTION_ERROR"] = "An error occurred while merging. Error message: #ERROR#";
+$MESS['CRM_ENTITY_MERGER_EXCEPTION_MISMATCH_DENIED'] = 'Cannot mark records as "not a duplicate" because some of their fields are hidden from you by field visibility settings.';
 $MESS["CRM_ENTITY_MERGER_EXCEPTION_NOT_FOUND"] = "Cannot find item [#ID#].";
 $MESS["CRM_ENTITY_MERGER_EXCEPTION_READ_DENIED"] = "No read access to \"#TITLE#\" [#ID#].";
 $MESS["CRM_ENTITY_MERGER_EXCEPTION_UPDATE_DENIED"] = "No update access to \"#TITLE#\" [#ID#].";

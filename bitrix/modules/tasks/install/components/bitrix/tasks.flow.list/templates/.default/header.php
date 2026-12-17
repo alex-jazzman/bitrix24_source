@@ -37,7 +37,7 @@ if ($arResult['canCreateFlow'])
 	$click = (
 		($arResult['isFeatureEnabled'] || $arResult['canTurnOnTrial'])
 			? new Buttons\JsCode("BX.Tasks.Flow.EditForm.createInstance({$editFormParams});")
-			: new Buttons\JsCode('BX.Tasks.Flow.Grid.showFlowLimit();')
+			: new Buttons\JsCode("BX.Tasks.Flow.Grid.showFlowLimit({source:'toolbar'});")
 	);
 
 	$addButton = new Buttons\Button([
@@ -50,6 +50,10 @@ if ($arResult['canCreateFlow'])
 	]);
 
 	$addButton->addAttribute('id', 'tasks-flow-add-button');
+	if (!$arResult['isFeatureEnabled'] && !$arResult['canTurnOnTrial'])
+	{
+		$addButton->addAttribute('aria-haspopup', 'dialog');
+	}
 	Toolbar::addButton($addButton, ButtonLocation::AFTER_TITLE);
 }
 

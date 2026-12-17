@@ -25,6 +25,7 @@ UI\Extension::load([
 	'ui.viewer',
 	'ui.icon-set.main',
 	'disk.document',
+	'disk.thumbnail',
 	'disk.viewer.actions',
 	'disk.viewer.document-item',
 	'disk.viewer.board-item',
@@ -180,13 +181,37 @@ include_once(str_replace(array("\\", "//"), "/", __DIR__."/messages.php"));
 					? $file['CREATED_BY']
 					: ''
 			);
-			?><div class="<?=$className?>" role="listitem">
-				<span id="lock-anchor-created-<?= $file['ID'] ?>-<?= $component->getComponentId() ?>" bx-tooltip-user-id="<?=$tooltipUserId?>" class="feed-con-file-icon feed-file-icon-<?=htmlspecialcharsbx($file['EXTENSION'])?> js-disk-locked-document-tooltip">
+			?><div class="<?=$className?>" role="listitem"><?
+				if (!empty($file['THUMBNAIL_URL']) && !$file['IS_LOCKED'])
+				{
+					?>
+				<img class="disk-uf-file-thumbnail<?
+					?> disk-uf-file-thumbnail-<?= htmlspecialcharsbx($file['THUMBNAIL_KIND'] ?? '') ?>"<?
+					?> src="<?= htmlspecialcharsbx($file['THUMBNAIL_URL']) ?>"<?
+					?> loading="lazy"<?
+					?> alt="<?= htmlspecialcharsbx($file['NAME']) ?>"><?
+				}
+				else
+				{
+					?>
+				<span id="lock-anchor-created-<?= $file['ID'] ?>-<?= $component->getComponentId() ?>"<?
+					?> bx-tooltip-user-id="<?=$tooltipUserId?>"<?
+					?> class="feed-con-file-icon feed-file-icon-<?=htmlspecialcharsbx($file['EXTENSION'])?><?
+					?> js-disk-locked-document-tooltip"<?
+					if (!empty($file['THUMBNAIL_LIVE']) && !$file['IS_LOCKED'])
+					{
+						?> data-disk-uf-thumbnail="<?= htmlspecialcharsbx(
+							\Bitrix\Main\Web\Json::encode($file['THUMBNAIL_LIVE']),
+						) ?>"<?
+					}
+					?>>
 				<? if($file['IS_LOCKED']) { ?>
 					<div class="disk-locked-document-block-icon-small-file" aria-hidden="true"></div>
 					<?= VisuallyHiddenText::render((string)Loc::getMessage('DISK_UF_FILE_LOCKED_TEXT')) ?>
 				<? } ?>
-				</span>
+				</span><?
+				}
+				?>
 				<span class="feed-com-file-name-wrap">
 					<a <?= ($file['FROM_EXTERNAL_SYSTEM'] && $file['CAN_UPDATE'])? 'style="color:#d9930a;"' : '' ?> target="_blank" href="<?=htmlspecialcharsbx($file['DOWNLOAD_URL'])?>"<?
 						?> id="disk-attach-<?=$file['ID']?>"<?
@@ -368,5 +393,10 @@ include_once(str_replace(array("\\", "//"), "/", __DIR__."/messages.php"));
 		<?php
 		}
 		?>
+	});
+	BX.ready(function() {
+		BX.Disk.Thumbnail.UfThumbnailReadyListener.observe(
+			document.getElementById('disk-attach-block-<?= CUtil::JSEscape($arResult['UID']) ?>')
+		);
 	});
 </script>

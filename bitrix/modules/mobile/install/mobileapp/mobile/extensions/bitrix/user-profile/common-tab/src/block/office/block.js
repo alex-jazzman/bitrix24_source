@@ -4,12 +4,31 @@
 jn.define('user-profile/common-tab/src/block/office/block', (require, exports, module) => {
 	const { Loc } = require('loc');
 	const { requireLazy } = require('require-lazy');
+	const { getFeatureRestriction, tariffPlanRestrictionsReady } = require('tariff-plan-restriction');
+	const { showErrorToast } = require('toast');
 	const { Component, Indent } = require('tokens');
 	const { BaseBlock } = require('user-profile/common-tab/src/block/base-block');
 	const { Office } = require('user-profile/common-tab/src/block/office/view');
+	const { OfficeTariffStub } = require('user-profile/common-tab/src/block/office/tariff-stub');
+	const { OfficeAssign } = require('user-profile/common-tab/src/block/office/assign-view');
+	const {
+		readCanAssign,
+		readCanUnassign,
+		shouldShowAssignWidget,
+		canReassign,
+		canUnassign,
+		canAssignInEditMode,
+		toCurrentOffice,
+		isAssignedCard,
+		isUnassignedCard,
+	} = require('user-profile/common-tab/src/block/office/assignment');
 
 	const AVAILABLE_STATUS = 'available';
+	const TARIFF_LOCKED_STATUS = 'tariff_locked';
 	const OFFICE_DETAIL_EXTENSION = 'stafftrack:layout/check-in-v3/office-detail';
+	const PROFILE_OFFICE_ASSIGN_EXTENSION = 'stafftrack:profile-office-assign';
+	const ASSIGNED_KIND = 'assigned';
+	const UNASSIGNED_KIND = 'unassigned';
 
 	const TitleMessageId = {
 		OWN: 'M_PROFILE_OFFICE_TITLE_OWN',
@@ -18,7 +37,18 @@ jn.define('user-profile/common-tab/src/block/office/block', (require, exports, m
 
 	/**
 	 * @param {*} office
-	 * @returns {{ status: *, officeId: *, title: *, snapshotUrl: *, address: *, presence: *, workingHours: * }|null}
+	 * @returns {{
+	 *     status: *,
+	 *     officeId: *,
+	 *     title: *,
+	 *     snapshotUrl: *,
+	 *     address: *,
+	 *     presence: *,
+	 *     workingHours: *,
+	 *     featureId: *,
+	 *     canAssign: boolean,
+	 *     canUnassign: boolean,
+	 * }|null}
 	 */
 	const readOfficeSlice = (office) => {
 		if (typeof office !== 'object' || office === null || Array.isArray(office))
@@ -26,9 +56,20 @@ jn.define('user-profile/common-tab/src/block/office/block', (require, exports, m
 			return null;
 		}
 
-		const { status, officeId, title, snapshotUrl, address, presence, workingHours } = office;
+		const { status, officeId, title, snapshotUrl, address, presence, workingHours, featureId } = office;
 
-		return { status, officeId, title, snapshotUrl, address, presence, workingHours };
+		return {
+			status,
+			officeId,
+			title,
+			snapshotUrl,
+			address,
+			presence,
+			workingHours,
+			featureId,
+			canAssign: readCanAssign(office),
+			canUnassign: readCanUnassign(office),
+		};
 	};
 
 	/**
@@ -46,6 +87,20 @@ jn.define('user-profile/common-tab/src/block/office/block', (require, exports, m
 
 		return office?.status === AVAILABLE_STATUS && Number.isInteger(officeId) && officeId > 0;
 	};
+
+	/**
+	 * @param {{ status: * }|null} office
+	 * @returns {boolean}
+	 */
+	const isTariffLocked = (office) => office?.status === TARIFF_LOCKED_STATUS;
+
+	/**
+	 * @param {{ status: *, featureId: * }|null} office
+	 * @returns {boolean}
+	 */
+	const canOpenRestriction = (office) => (
+		isTariffLocked(office) && typeof office.featureId === 'string' && office.featureId.trim() !== ''
+	);
 
 	/**
 	 * @returns {number|null}
@@ -75,34 +130,51 @@ jn.define('user-profile/common-tab/src/block/office/block', (require, exports, m
 	{
 		#isOpening = false;
 
+		#isAssigning = false;
+
+		#isUnassigning = false;
+
 		/**
 		 * @param {{
 		 *     office?: Object|null,
 		 *     ownerId?: number|string,
 		 *     isEditMode?: boolean,
 		 *     parentWidget?: Object,
+		 *     onOfficeChange?: function(Object): void,
 		 * }} commonTabData
 		 * @returns {{
 		 *     office: Object|null,
+		 *     ownerId: number,
 		 *     isOwnProfile: boolean,
 		 *     isEditMode: boolean,
 		 *     parentWidget: Object|null,
+		 *     onOfficeChange: (function(Object): void)|null,
 		 *     onClick: (function(): Promise<void>)|undefined,
+		 *     onAssign: (function(): Promise<void>)|undefined,
+		 *     onUnassign: (function(): Promise<void>)|undefined,
 		 * }}
 		 */
 		prepareProps(commonTabData)
 		{
 			try
 			{
-				const { office, ownerId, isEditMode, parentWidget } = commonTabData ?? {};
+				const { office, ownerId, isEditMode, parentWidget, onOfficeChange } = commonTabData ?? {};
 				const slice = readOfficeSlice(office);
+				const editMode = isEditMode ?? false;
+				const canAssign = shouldShowAssignWidget(slice, editMode)
+					|| canReassign(slice, editMode)
+					|| canAssignInEditMode(slice, editMode);
 
 				return {
 					office: slice,
+					ownerId: Number(ownerId),
 					isOwnProfile: isOwnProfile(ownerId),
-					isEditMode: isEditMode ?? false,
+					isEditMode: editMode,
 					parentWidget: parentWidget ?? null,
-					onClick: canOpenDetail(slice) ? () => this.openOfficeDetail() : undefined,
+					onOfficeChange: typeof onOfficeChange === 'function' ? onOfficeChange : null,
+					onClick: this.getClickHandler(slice, editMode),
+					onAssign: canAssign ? () => this.assignOffice() : undefined,
+					onUnassign: canUnassign(slice, editMode) ? () => this.unassignOffice() : undefined,
 					...this.getWrapperOptions(),
 				};
 			}
@@ -115,6 +187,58 @@ jn.define('user-profile/common-tab/src/block/office/block', (require, exports, m
 					...this.getWrapperOptions(),
 				};
 			}
+		}
+
+		/**
+		 * @param {Object|null} office
+		 * @param {boolean} isEditMode
+		 * @returns {(function(): Promise<void>)|undefined}
+		 */
+		getClickHandler(office, isEditMode)
+		{
+			if (!isEditMode && canOpenDetail(office))
+			{
+				return () => this.openOfficeDetail();
+			}
+
+			if (canOpenRestriction(office))
+			{
+				return () => this.openTariffRestriction();
+			}
+
+			return undefined;
+		}
+
+		/**
+		 * @returns {Promise<void>}
+		 */
+		openTariffRestriction()
+		{
+			const { office, parentWidget } = this.props;
+
+			if (this.#isOpening || !canOpenRestriction(office))
+			{
+				return Promise.resolve();
+			}
+
+			this.#isOpening = true;
+			const release = () => {
+				this.#isOpening = false;
+			};
+
+			return tariffPlanRestrictionsReady()
+				.then(() => getFeatureRestriction(office.featureId).showRestriction({
+					parentWidget: parentWidget ?? undefined,
+					onHidden: release,
+				}))
+				.then((layout) => {
+					if (!layout)
+					{
+						release();
+					}
+				})
+				.catch(release)
+			;
 		}
 
 		async openOfficeDetail()
@@ -145,12 +269,121 @@ jn.define('user-profile/common-tab/src/block/office/block', (require, exports, m
 			}
 		}
 
+		async assignOffice()
+		{
+			if (this.#isAssigning)
+			{
+				return;
+			}
+
+			this.#isAssigning = true;
+
+			try
+			{
+				const assignOfficeFromProfile = await this.loadAssignAction('assignOfficeFromProfile');
+				if (!assignOfficeFromProfile)
+				{
+					return;
+				}
+
+				const { office, ownerId, isOwnProfile: isOwn, parentWidget, onOfficeChange } = this.props;
+				const result = await assignOfficeFromProfile({
+					employeeId: ownerId,
+					currentOffice: toCurrentOffice(office),
+					isOwnProfile: isOwn,
+					parentWidget: parentWidget ?? undefined,
+				});
+
+				if (result?.kind === ASSIGNED_KIND && isAssignedCard(result.card))
+				{
+					onOfficeChange?.(result.card);
+				}
+			}
+			catch
+			{
+				return;
+			}
+			finally
+			{
+				this.#isAssigning = false;
+			}
+		}
+
+		async unassignOffice()
+		{
+			if (this.#isUnassigning)
+			{
+				return;
+			}
+
+			this.#isUnassigning = true;
+
+			try
+			{
+				const unassignOfficeFromProfile = await this.loadAssignAction('unassignOfficeFromProfile');
+				if (!unassignOfficeFromProfile)
+				{
+					return;
+				}
+
+				const { office, ownerId, isOwnProfile: isOwn, parentWidget, onOfficeChange } = this.props;
+				const result = await unassignOfficeFromProfile({
+					employeeId: ownerId,
+					currentOffice: toCurrentOffice(office),
+					isOwnProfile: isOwn,
+					parentWidget: parentWidget ?? undefined,
+				});
+
+				if (result?.kind === UNASSIGNED_KIND && isUnassignedCard(result.card))
+				{
+					onOfficeChange?.(result.card);
+				}
+			}
+			catch
+			{
+				return;
+			}
+			finally
+			{
+				this.#isUnassigning = false;
+			}
+		}
+
+		/**
+		 * @param {string} actionName
+		 * @returns {Promise<Function|null>}
+		 */
+		async loadAssignAction(actionName)
+		{
+			let extension = null;
+			try
+			{
+				extension = await requireLazy(PROFILE_OFFICE_ASSIGN_EXTENSION);
+			}
+			catch
+			{
+				extension = null;
+			}
+
+			const action = extension?.[actionName];
+			if (typeof action === 'function')
+			{
+				return action;
+			}
+
+			showErrorToast({}, this.props.parentWidget ?? null);
+
+			return null;
+		}
+
 		/**
 		 * @returns {string}
 		 */
 		getTitle()
 		{
-			return Loc.getMessage(this.props.isOwnProfile ? TitleMessageId.OWN : TitleMessageId.EMPLOYEE);
+			const title = Loc.getMessage(this.props.isOwnProfile ? TitleMessageId.OWN : TitleMessageId.EMPLOYEE);
+
+			return this.props.isEditMode ? title?.toUpperCase() : title;
 		}
 
 		/**
@@ -160,20 +393,44 @@ jn.define('user-profile/common-tab/src/block/office/block', (require, exports, m
 		{
 			const { office, isEditMode } = this.props;
 
-			if (isEditMode || office === null)
+			if (office === null)
 			{
 				return false;
 			}
 
-			return office.status === AVAILABLE_STATUS && hasTitle(office);
+			if (isTariffLocked(office))
+			{
+				return true;
+			}
+
+			if (isEditMode)
+			{
+				return canReassign(office, isEditMode)
+					|| canUnassign(office, isEditMode)
+					|| canAssignInEditMode(office, isEditMode);
+			}
+
+			if (office.status === AVAILABLE_STATUS && hasTitle(office))
+			{
+				return true;
+			}
+
+			return shouldShowAssignWidget(office, isEditMode);
 		}
 
 		/**
-		 * @returns {(props: { office: Object|null }) => Office}
+		 * @returns {Function}
 		 */
 		getContentClass()
 		{
-			return Office;
+			const { office, isEditMode } = this.props;
+
+			if (isTariffLocked(office))
+			{
+				return OfficeTariffStub;
+			}
+
+			return shouldShowAssignWidget(office, isEditMode) ? OfficeAssign : Office;
 		}
 
 		/**

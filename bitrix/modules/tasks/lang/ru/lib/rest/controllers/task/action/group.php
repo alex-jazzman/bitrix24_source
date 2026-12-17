@@ -13,3 +13,4 @@ $MESS["TASKS_ACTION_FLOW_CANNOT_BE_EMPTY"] = "Не выбран поток";
 $MESS["TASKS_ACTION_FLOW_OFF"] = "Поток с таким ID выключен, в него нельзя добавить задачи";
 $MESS["TASKS_ACTION_DEADLINE_CANNOT_BE_EMPTY"] = "Крайний срок не указан";
 $MESS["TASKS_ACTION_STAGE_CANNOT_BE_EMPTY"] = "Не выбрана стадия";
+$MESS['TASKS_ACTION_TAG_CANNOT_BE_EMPTY'] = 'Не указан тег';

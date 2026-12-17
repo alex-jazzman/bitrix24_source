@@ -178,6 +178,7 @@ export const ChatQuickReaction = {
 								:key="currentReaction"
 								:name="currentReaction"
 								class="bx-im-settings-quick-reaction__selector-icon"
+								use-alternative-image
 							/>
 						</div>
 					</div>

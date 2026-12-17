@@ -1,7 +1,6 @@
 export { HeaderApplication } from './application/header-application';
 export { PresenceChannel } from './infrastructure/pull/presence/presence';
 export { ActionBar } from './component/action-bar/action-bar';
-export { BoostSlot } from './component/boost-slot/boost-slot';
 export { ContentWarning } from './component/content-warning/content-warning';
 export { EditAction } from './component/edit-action/edit-action';
 export { EditRefusal } from './component/edit-refusal/edit-refusal';

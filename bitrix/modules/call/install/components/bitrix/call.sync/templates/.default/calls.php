@@ -42,6 +42,8 @@ if ($illustrationSrc && $illustrationSrc2x)
 $applicationProps = [
 	'pageTitle' => $arResult['PAGE_TITLE'] ?? '',
 	'copilotName' => $arResult['COPILOT_NAME'] ?? '',
+	'phoneSettings' => $arResult['PHONE_SETTINGS'] ?? null,
+	'isGuest' => (bool)($arResult['IS_GUEST'] ?? false),
 ];
 ?>
 <div class="call-sync-calls-page" id="call-sync-calls-page" data-testid="call-sync-calls-page"></div>

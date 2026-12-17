@@ -1,16 +1,31 @@
 /* eslint-disable */
-type LocationGridConfig = {
-	gridId: string;
-	filterId: string;
-	addUrl: string;
-	editUrlTemplate: string;
-	importUrl: string;
-	batchController: string;
-};
+declare global {
+	namespace BX.Crm.Config {
+		type LocationGridConfig = {
+			gridId: string;
+			filterId: string;
+			addUrl: string;
+			editUrlTemplate: string;
+			importUrl: string;
+			batchController: string;
+		};
+
+		class LocationGridManager {
+			static Instance: LocationGridManager | null;
+			constructor(config: LocationGridConfig, confirmationDialogDependencies?: ConfirmationDialogDependencies);
+			init(): void;
+			reload(): void;
+			openAdd(): void;
+			openImport(): void;
+			deleteSelected(): void;
+			confirmDelete(locationName: string, onConfirm: () => void): void;
+		}
+	}
+}
 
 type ConfirmationDialogDependencies = {
 	Dialog: new (options: ConfirmationDialogOptions) => ConfirmationDialog;
-	Button: new (options: ConfirmationButtonOptions) => unknown;
+	Button: new (options: ConfirmationButtonOptions) => ConfirmationButton;
 	buttonSizeLarge: string;
 	buttonStyleFilled: string;
 	buttonStyleOutline: string;
@@ -19,10 +34,14 @@ type ConfirmationDialogDependencies = {
 type ConfirmationDialogOptions = {
 	title: string;
 	content: HTMLElement;
-	centerButtons: unknown[];
+	centerButtons: ConfirmationButton[];
 	hasOverlay: boolean;
 	hasCloseButton: boolean;
 	closeByEsc: boolean;
+};
+
+type ConfirmationButton = {
+	render: () => HTMLElement;
 };
 
 type ConfirmationDialog = {
@@ -38,15 +57,4 @@ type ConfirmationButtonOptions = {
 	onclick: () => void;
 };
 
-declare namespace BX.Crm.Config {
-	class LocationGridManager {
-		static Instance: LocationGridManager | null;
-		constructor(config: LocationGridConfig, confirmationDialogDependencies?: ConfirmationDialogDependencies);
-		init(): void;
-		reload(): void;
-		openAdd(): void;
-		openImport(): void;
-		deleteSelected(): void;
-		confirmDelete(locationName: string, onConfirm: () => void): void;
-	}
-}
+export {};

@@ -19,6 +19,7 @@ $measureGridOptions = [
 	'gridId' => (string)$arResult['GRID_ID'],
 	'componentName' => (string)$this->getComponent()->getName(),
 	'editUrlTemplate' => (string)$arResult['PATH_TO_MEASURE_EDIT'],
+	'routingMode' => (string)$arResult['ROUTING_MODE'],
 	'isSlider' => (bool)$arResult['IS_SIDE_PANEL'],
 ];
 

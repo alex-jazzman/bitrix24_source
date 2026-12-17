@@ -3,7 +3,6 @@ import { SidePanel, type Slider, type SliderEvent } from 'main.sidepanel';
 import { BitrixVue, defineComponent, type PropType } from 'ui.vue3';
 import { LiveAnnouncer } from 'ui.a11y';
 import { Center as Notifications } from 'ui.notification';
-import { TextSm } from 'ui.system.typography.vue';
 import { locMixin } from 'ui.vue3.mixins.loc-mixin';
 
 import { BYTES_IN_GIGABYTE } from '../../const/quota-limit';
@@ -24,9 +23,6 @@ const SLIDER_ID = 'disk-restrictions-quota-wizard';
 const SLIDER_WIDTH = 640;
 
 const LAYOUT_EXTENSION = 'ui.sidepanel.layout';
-
-const RECIPIENTS_TITLE_ID = 'disk-restrictions-quota-wizard-recipients-title';
-const LIMIT_TITLE_ID = 'disk-restrictions-quota-wizard-limit-title';
 
 export type QuotaWizardMode = 'assign' | 'edit';
 
@@ -99,10 +95,10 @@ export function openQuotaWizard(options: QuotaWizardOptions): void
 			app.mixin(locMixin);
 			wizard = app.mount(content) as unknown as { focusStep: () => void };
 
-			return getRootRuntime().loadExtension(LAYOUT_EXTENSION).then((extension: unknown): Promise<HTMLElement> => {
+			return getRootRuntime().loadExtension(LAYOUT_EXTENSION).then(async (extension: unknown): Promise<HTMLElement> => {
 				const { Layout } = extension as { Layout: SliderLayout };
 
-				return Layout.createContent({
+				const layout = await Layout.createContent({
 					// The styles of the wizard are needed in the top window, where the slider is drawn.
 					extensions: ['disk.restrictions-settings'],
 					title,
@@ -110,6 +106,9 @@ export function openQuotaWizard(options: QuotaWizardOptions): void
 					buttons: (): HTMLElement[] => [footer],
 					design: { section: false, alignButtonsLeft: true },
 				});
+				Dom.addClass(layout, 'disk-restrictions-settings-quota-wizard-layout');
+
+				return layout;
 			});
 		},
 		events: {
@@ -145,7 +144,6 @@ export const QuotaWizard = defineComponent({
 	components: {
 		QuotaLimitStep,
 		QuotaRecipientsStep,
-		TextSm,
 	},
 	props: {
 		mode: {
@@ -208,14 +206,6 @@ export const QuotaWizard = defineComponent({
 		isEdit(): boolean
 		{
 			return this.mode === 'edit';
-		},
-		recipientsTitleId(): string
-		{
-			return RECIPIENTS_TITLE_ID;
-		},
-		limitTitleId(): string
-		{
-			return LIMIT_TITLE_ID;
 		},
 	},
 	created(): void
@@ -312,44 +302,10 @@ export const QuotaWizard = defineComponent({
 			data-testid="disk-restrictions-quota-wizard"
 		>
 			<template v-if="!isLoading">
-				<section
-					v-if="!hasFailures"
+				<div
 					class="disk-restrictions-settings-quota-wizard__section"
-					:aria-labelledby="recipientsTitleId"
-					data-testid="disk-restrictions-quota-wizard-section-1"
-				>
-					<TextSm
-						:id="recipientsTitleId"
-						tag="h3"
-						accent
-						class="disk-restrictions-settings-quota-wizard__section-title"
-					>
-						<span class="disk-restrictions-settings-quota-wizard__section-number" aria-hidden="true">1</span>
-						{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_WIZARD_STEP_RECIPIENTS') }}
-					</TextSm>
-					<QuotaRecipientsStep
-						ref="recipients"
-						:selection="selection"
-						:departmentsAvailable="departmentsAvailable"
-						:locked="isApplying"
-						@pending="isResolving = $event"
-					/>
-				</section>
-				<section
-					class="disk-restrictions-settings-quota-wizard__section"
-					:aria-labelledby="hasFailures ? null : limitTitleId"
 					data-testid="disk-restrictions-quota-wizard-section-2"
 				>
-					<TextSm
-						v-if="!hasFailures"
-						:id="limitTitleId"
-						tag="h3"
-						accent
-						class="disk-restrictions-settings-quota-wizard__section-title"
-					>
-						<span class="disk-restrictions-settings-quota-wizard__section-number" aria-hidden="true">2</span>
-						{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_WIZARD_STEP_LIMIT') }}
-					</TextSm>
 					<QuotaLimitStep
 						ref="limit"
 						:selection="selection"
@@ -361,8 +317,24 @@ export const QuotaWizard = defineComponent({
 						@applied="handleApplied"
 						@close="$emit('close')"
 						@busy="handleBusy"
-					/>
-				</section>
+					>
+						<template #recipients>
+							<div
+								v-if="!hasFailures"
+								class="disk-restrictions-settings-quota-wizard__section"
+								data-testid="disk-restrictions-quota-wizard-section-1"
+							>
+								<QuotaRecipientsStep
+									ref="recipients"
+									:selection="selection"
+									:departmentsAvailable="departmentsAvailable"
+									:locked="isApplying"
+									@pending="isResolving = $event"
+								/>
+							</div>
+						</template>
+					</QuotaLimitStep>
+				</div>
 			</template>
 		</div>
 	`,

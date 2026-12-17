@@ -30,6 +30,7 @@ if (!interface_exists(TriggerSelectionKeyProvider::class))
 class CBPVibecodeconnectorAppEventTrigger extends BaseTrigger implements TriggerSelectionKeyProvider
 {
 	public const RULES_MISMATCH = 'VIBECODECONNECTOR_APP_EVENT_RULES_MISMATCH';
+	public const AUTHOR_REFUSAL = 'authorRefusal';
 
 	private const MODULE_ID = 'vibecodeconnector';
 	private const PARAM_APP_ID = 'AppId';
@@ -117,6 +118,26 @@ class CBPVibecodeconnectorAppEventTrigger extends BaseTrigger implements Trigger
 				return Result::createError(
 					new Error('the event data does not match the schema of the trigger', self::RULES_MISMATCH),
 				);
+			}
+
+			$refusal = ServiceLocator::getInstance()->get(CatalogProvider::class)->getAppAccessRefusal(
+				(int)$this->getSelectionKey(),
+				(int)$this->getTemplateUserId(),
+			);
+			if ($refusal !== null)
+			{
+				return Result::createError(new Error(
+					'the author of the template cannot use the solution',
+					self::RULES_MISMATCH,
+					[
+						self::AUTHOR_REFUSAL => match ($refusal)
+						{
+							CatalogProvider::REFUSAL_USER_INACTIVE => 'AUTHOR_INACTIVE',
+							CatalogProvider::REFUSAL_APP_INACCESSIBLE => 'AUTHOR_NO_ACCESS',
+						},
+						'templateId' => (int)$this->getWorkflowTemplateId(),
+					],
+				));
 			}
 		}
 		catch (\Throwable $exception)

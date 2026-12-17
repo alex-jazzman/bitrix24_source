@@ -2,6 +2,7 @@ import { Loc } from 'main.core';
 import { Button as UiButton, AirButtonStyle } from 'ui.vue3.components.button';
 import { defineComponent, type PropType } from 'ui.vue3';
 import { BInput } from 'ui.system.input.vue';
+import { Vue as CheckboxVue } from 'ui.system.checkbox';
 
 export type CatalogFilters = { name: string; id: string; responsible: string; tags: string; query?: string };
 
@@ -28,9 +29,13 @@ export type CatalogView = {
 
 export const Catalog = defineComponent({
 	name: 'CrmLegalDocumentCatalog',
-	components: { UiButton, BInput },
-	props: { view: { type: Object as PropType<CatalogView>, required: true } },
-	emits: ['search', 'create', 'edit', 'retry', 'next-page'],
+	components: { UiButton, BInput, Checkbox: CheckboxVue.Checkbox },
+	props: {
+		view: { type: Object as PropType<CatalogView>, required: true },
+		checkedDocumentIds: { type: Array as PropType<number[]>, default: () => [] },
+		exportEnabled: { type: Boolean, default: false },
+	},
+	emits: ['search', 'create', 'edit', 'retry', 'next-page', 'checked-document-ids'],
 	setup(): Object
 	{
 		return { AirButtonStyle };
@@ -62,6 +67,15 @@ export const Catalog = defineComponent({
 			{
 				this.$emit('edit', row.documentId);
 			}
+		},
+		checkDocument(documentId: number, checked: boolean): void
+		{
+			const ids = this.checkedDocumentIds.filter((id) => id !== documentId);
+			if (checked && Number.isSafeInteger(documentId) && documentId > 0 && documentId <= 2_147_483_647)
+			{
+				ids.push(documentId);
+			}
+			this.$emit('checked-document-ids', ids);
 		},
 		statusLabel(status: CatalogRow['status']): string
 		{
@@ -109,27 +123,35 @@ export const Catalog = defineComponent({
 					@click="$emit('retry')" />
 			</div>
 			<p v-else-if="view.rows.length === 0" role="status">{{ loc('CRM_LEGAL_DOCUMENT_EMPTY') }}</p>
-			<div v-else class="crm-legal-document-catalog__table-wrap">
+			<div v-else class="crm-legal-document-catalog__table-wrap" tabindex="0">
 				<table>
 					<thead><tr>
-						<th scope="col">{{ loc('CRM_LEGAL_DOCUMENT_FIELD_NAME') }}</th>
-						<th scope="col" data-testid="crm-legal-catalog-column-document-id">
+						<th v-if="exportEnabled" scope="col">{{ loc('CRM_LEGAL_DOCUMENT_EXPORT_SELECTED') }}</th>
+						<th scope="col" data-export-field="name">{{ loc('CRM_LEGAL_DOCUMENT_FIELD_NAME') }}</th>
+						<th scope="col" data-export-field="documentId" data-testid="crm-legal-catalog-column-document-id">
 							{{ loc('CRM_LEGAL_DOCUMENT_FIELD_DOCUMENT_ID') }}</th>
-						<th scope="col" data-testid="crm-legal-catalog-column-version-id">
+						<th scope="col" data-export-field="versionId" data-testid="crm-legal-catalog-column-version-id">
 							{{ loc('CRM_LEGAL_DOCUMENT_FIELD_VERSION_ID') }}</th>
-						<th scope="col" data-testid="crm-legal-catalog-column-version-number">
+						<th scope="col" data-export-field="versionNumber" data-testid="crm-legal-catalog-column-version-number">
 							{{ loc('CRM_LEGAL_DOCUMENT_FIELD_VERSION_NUMBER') }}</th>
-						<th scope="col" data-testid="crm-legal-catalog-column-status">
+						<th scope="col" data-export-field="status" data-testid="crm-legal-catalog-column-status">
 							{{ loc('CRM_LEGAL_DOCUMENT_STATUS') }}</th>
-						<th scope="col" data-testid="crm-legal-catalog-column-current-version">
+						<th scope="col" data-export-field="currentVersionId" data-testid="crm-legal-catalog-column-current-version">
 							{{ loc('CRM_LEGAL_DOCUMENT_FIELD_CURRENT_VERSION_ID') }}</th>
-						<th scope="col">{{ loc('CRM_LEGAL_DOCUMENT_FIELD_RESPONSIBLE_ID') }}</th>
-						<th scope="col">{{ loc('CRM_LEGAL_DOCUMENT_FIELD_TAGS') }}</th>
-						<th scope="col" data-testid="crm-legal-catalog-column-forms">
+						<th scope="col" data-export-field="responsibleId">
+							{{ loc('CRM_LEGAL_DOCUMENT_FIELD_RESPONSIBLE_ID') }}</th>
+						<th scope="col" data-export-field="tags">{{ loc('CRM_LEGAL_DOCUMENT_FIELD_TAGS') }}</th>
+						<th scope="col" data-export-field="permittedFormsCount" data-testid="crm-legal-catalog-column-forms">
 							{{ loc('CRM_LEGAL_DOCUMENT_IN_FORMS') }}</th>
 					</tr></thead>
 					<tbody><tr v-for="row in view.rows" :key="row.documentId"
 						:data-testid="'crm-legal-catalog-row-' + row.documentId" @click="openRow(row, $event)">
+						<td v-if="exportEnabled" @click.stop>
+							<Checkbox :model-value="checkedDocumentIds.includes(row.documentId)"
+								:aria-label="loc('CRM_LEGAL_DOCUMENT_CATALOG_ARIA_CHECK_DOCUMENT')
+									.replace('#ID#', String(row.documentId))"
+								@update:model-value="checkDocument(row.documentId, $event)" />
+						</td>
 						<td><UiButton :text="row.name" :style="AirButtonStyle.PLAIN"
 							:dataset="{ testid: 'crm-legal-catalog-document-' + row.documentId }"
 							@click="$emit('edit', row.documentId)" /></td>

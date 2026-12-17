@@ -69,6 +69,10 @@ type CatalogMountOptions = {
 	load?: (filters: CatalogFilters, cursor: number | null) => Promise<ContractResponse<CatalogRow[]>>;
 	openCard: (options?: CardOpenOptions) => void;
 	onSelect?: (selection: Selection) => void;
+	export?: {
+		trigger: HTMLElement;
+		fields: Record<string, string>;
+	};
 };
 
 type CatalogFilters = {
@@ -120,6 +124,7 @@ type VersionSelectorMountOptions = {
 	onSelected: (selection: Selection) => void;
 	onReload?: () => void;
 	openCard?: (options: CardOpenOptions) => void;
+	cardUrl?: string | null;
 	searchQuery?: string;
 	nextCursor?: number | null;
 	onSearch?: (query: string) => void;
@@ -153,6 +158,13 @@ type UsageHistoryItem = {
 	snapshot: string;
 };
 
+type RegistryExportOptions = {
+	gridId: string;
+	filters: Record<string, unknown>;
+	fields: Record<string, string>;
+	columns: Record<string, string>;
+};
+
 type CardSaveRequest = {
 	documentId: number | null;
 	versionId: number | null;
@@ -161,6 +173,83 @@ type CardSaveRequest = {
 };
 
 type CardDraft = Record<string, unknown>;
+
+type RegistryDetail = RegistryRow & {
+	presentedAt: string;
+	effectiveText: string;
+	effectiveLabel: string;
+	substitutions: Record<string, string | number | boolean | null | string[]> | [];
+	contentHash: string;
+	textHash: string;
+	timezone: string;
+	expiryRule: {
+		kind: 'none' | 'period' | 'date';
+		unit: 'days' | 'months' | 'years' | null;
+		amount: number | null;
+		date: string | null;
+	};
+	documentId: number;
+	versionId: number;
+	formId: number;
+	submissionId: number;
+	events: {
+		id: number;
+		kind: string;
+		actorId: number;
+		date: string;
+		serverTime: string;
+	}[];
+	revokedBy: number | null;
+	revokedAt: string | null;
+	originalSubject: RegistrySubjectReference;
+	originalBindings: RegistrySubjectReference[];
+	resultId: number | null;
+	activityId: number | null;
+	languageId: string;
+	canRevoke: boolean;
+};
+
+type RegistryRow = {
+	id: number;
+	subject: RegistrySubjectReference & {
+		url?: string;
+	};
+	document: {
+		id: number;
+		name: string;
+		url?: string;
+	};
+	version: {
+		id: number;
+		number: number;
+		url?: string;
+	};
+	context: 'crm_form';
+	acceptedAt: string;
+	expiresAt: string | null;
+	status: RegistryStatus;
+	source: {
+		id: number;
+		formId: number;
+		submissionId: number;
+		name: string;
+		state: 'active' | 'inactive' | 'deleted';
+		url?: string;
+	};
+};
+
+type RegistrySubjectReference = {
+	typeId: 1 | 3;
+	id: number;
+};
+
+type RegistryStatus = 'accepted' | 'expired' | 'revoked';
+
+type RegistryActions = {
+	list: string;
+	get: string;
+	revoke: string;
+};
 
 type CardView = {
 	schema: CardSchema;
@@ -205,11 +294,30 @@ type CatalogSnapshot = {
 	loading: boolean;
 };
 
+type RegistryFilters = {
+	subjectId?: number | string;
+	subjectTypeId?: 1 | 3 | '1' | '3';
+	documentId?: number | string;
+	versionId?: number | string;
+	status?: RegistryStatus;
+	context?: 'crm_form';
+	dateFrom?: string;
+	dateTo?: string;
+	sourceId?: number | string;
+	formId?: number | string;
+};
+
+type RegistryListResponse = ContractResponse<RegistryRow[]> & {
+	totalCount?: number;
+};
+
 declare namespace BX.Crm {
 	const DOCUMENT_SAVED_EVENT = "crm:legalDocument:documentSaved";
 
 	class LegalDocument {
 		constructor(options: LegalDocumentOptions);
+		static initRegistryAccessibility(gridId: string): void;
+		static mountRegistryExport(trigger: HTMLElement, options: RegistryExportOptions): void;
 		static saveCard(actions: CatalogActions, request: CardSaveRequest, client?: AjaxClient): Promise<ContractResponse<CardSaveResult>>;
 		static publishCard(actions: CatalogActions, documentId: number, versionId: number, expectedRevision: number, client?: AjaxClient): Promise<ContractResponse<CardSaveResult>>;
 		static archiveVersion(actions: CatalogActions, documentId: number, versionId: number, expectedRevision: number, client?: AjaxClient): Promise<ContractResponse<CardSaveResult>>;
@@ -224,11 +332,27 @@ declare namespace BX.Crm {
 		};
 		static mountUsage(container: HTMLElement, options: {
 			items: UsageHistoryItem[];
+			cardUrl?: string | null;
 			nextCursor?: number | null;
 			onNextPage?: () => void;
 		}): {
 			unmount(): void;
 		};
+		static mountFact(container: HTMLElement, options: {
+			record: RegistryDetail;
+			onRevoke?: () => Promise<void>;
+		}): {
+			unmount(): void;
+			update(record: RegistryDetail | null, message: string): void;
+		};
+		static loadFact(container: HTMLElement, options: {
+			factId: number;
+			actions: RegistryActions;
+			client?: AjaxClient;
+			onChanged?: () => void;
+		}): Promise<{
+			unmount(): void;
+		}>;
 		static mountCard(container: HTMLElement, view: CardView, options?: CardMountOptions): {
 			unmount(): void;
 		};
@@ -238,5 +362,12 @@ declare namespace BX.Crm {
 		selectVersion(options: SelectionOptions): Promise<Selection | null>;
 		onDocumentSaved(handler: (event: DocumentSavedEvent) => void): () => void;
 		notifyDocumentSaved(event: DocumentSavedEvent): void;
+	}
+
+	class RegistryService {
+		constructor(actions: RegistryActions, client?: AjaxClient);
+		list(filters?: RegistryFilters, cursor?: number | null): Promise<RegistryListResponse>;
+		get(factId: number): Promise<ContractResponse<RegistryDetail>>;
+		revoke(factId: number): Promise<ContractResponse<RegistryDetail>>;
 	}
 }

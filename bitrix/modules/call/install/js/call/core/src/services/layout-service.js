@@ -213,12 +213,14 @@ export class LayoutService extends EventEmitter
 	{
 		if (document.exitFullscreen)
 		{
-			document.exitFullscreen().catch(() => {});
+			return document.exitFullscreen().catch(() => {});
 		}
 		else if (document.webkitExitFullscreen)
 		{
-			document.webkitExitFullscreen().catch(() => {});
+			return Promise.resolve(document.webkitExitFullscreen()).catch(() => {});
 		}
+
+		return Promise.resolve();
 	}
 
 	/**

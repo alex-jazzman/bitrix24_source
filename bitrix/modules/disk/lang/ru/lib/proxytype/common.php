@@ -1,3 +1,4 @@
 <?
 $MESS["DISK_PROXY_TYPE_COMMON_TITLE_S1"] = "Общий диск";
+$MESS['DISK_PROXY_TYPE_COMMON_TITLE_S1_FILES'] = 'Файлы компании';
 ?>

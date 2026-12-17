@@ -18,6 +18,7 @@ this.BX = this.BX || {};
 			const metadata = Object.create(null);
 			for (const name of names) {
 				const field = this._activeFields[name];
+				this.registerActiveField(field);
 				metadata[name] = Object.freeze({
 					type: field.getFieldType(),
 					multiple: field.isMultiple()

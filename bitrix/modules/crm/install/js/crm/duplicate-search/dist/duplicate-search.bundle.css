@@ -1,0 +1,681 @@
+.crm-duplicate-search-rule-editor {
+	display: flex;
+	flex-direction: column;
+	padding: 16px 20px;
+}
+
+.crm-duplicate-search-rule-editor__body {
+	display: grid;
+	grid-template-columns: 280px 1fr;
+	gap: 20px;
+}
+
+.crm-duplicate-search-rule-editor__fields {
+	border-right: 1px solid var(--ui-color-divider-default);
+	padding-right: 16px;
+}
+
+.crm-duplicate-search-rule-editor__conditions {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.crm-duplicate-search-rule-editor__sets-intro {
+	padding: var(--ui-space-inset-3xs) 0;
+}
+
+/* Typography paints itself `--ui-color-base-1`, so muting has to reach the text node itself —
+   a colour on the container never gets there. */
+.crm-duplicate-search-rule-editor__sets-intro.ui-text,
+.crm-duplicate-search-rule-editor__set-head .ui-text,
+.crm-duplicate-search-rule-editor__set-or .ui-text,
+.crm-duplicate-search-rule-editor__set-pending .ui-text {
+	color: var(--ui-color-base-3);
+}
+
+/* A set is drawn as a frame because the grouping is spatial: everything inside has to match
+   together, and what sits past the "или" divider counts entirely on its own. Said in a border, that
+   needs no sentence explaining it — which is why the old block headings are gone. */
+.crm-duplicate-search-rule-editor__set {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	padding: var(--ui-space-inset-sm);
+	border: var(--ui-border-width-thin) solid var(--ui-color-divider-accent);
+	border-radius: var(--ui-border-radius-md);
+	background: var(--ui-color-bg-content-secondary);
+}
+
+.crm-duplicate-search-rule-editor__set-head {
+	display: flex;
+	align-items: baseline;
+	gap: var(--ui-space-inline-xs);
+}
+
+/* The rules running out to either side are what make "или" read as a boundary between two sets
+   rather than a word belonging to the set below it. */
+.crm-duplicate-search-rule-editor__set-or {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.crm-duplicate-search-rule-editor__set-or::before,
+.crm-duplicate-search-rule-editor__set-or::after {
+	content: '';
+	flex: 1;
+	height: var(--ui-border-width-thin);
+	background: var(--ui-color-divider-accent);
+}
+
+/* An empty set cannot exist in the rule — it is its conditions. So the set being started is drawn
+   as an outline waiting for its first field, and the dashes say it is not a set yet. */
+.crm-duplicate-search-rule-editor__set-pending {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	padding: var(--ui-space-inset-sm);
+	border: var(--ui-border-width-thin) dashed var(--ui-color-divider-accent);
+	border-radius: var(--ui-border-radius-md);
+}
+
+.crm-duplicate-search-rule-editor__empty-rule {
+	opacity: 0.7;
+	padding: 8px 0;
+}
+
+.crm-duplicate-search-rule-editor__start {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-top: 8px;
+}
+
+.crm-duplicate-search-rule-editor__start-hint {
+	opacity: 0.7;
+}
+
+.crm-duplicate-search-rule-editor__auto-merge {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+	margin-top: var(--ui-space-stack-xs);
+}
+
+.crm-duplicate-search-condition-row {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 10px 12px;
+	border: 1px solid var(--ui-color-divider-accent);
+	border-radius: 8px;
+	background: var(--ui-color-bg-content-primary);
+}
+
+/* Name, level and the move onto one line: the level is a chip now, not a stack of four paragraphs,
+   so a condition is a row again. */
+.crm-duplicate-search-condition-row__line {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.crm-duplicate-search-condition-row__title {
+	min-width: 0;
+}
+
+/* Pushed away from the level so the two are not read as one control. */
+.crm-duplicate-search-condition-row__move {
+	margin-left: auto;
+}
+
+.crm-duplicate-search-condition-row__remove {
+	margin-left: auto;
+}
+
+.crm-duplicate-search-condition-row__missing {
+	align-self: flex-start;
+}
+
+.crm-duplicate-search-rule-hints__alert {
+	margin-top: 4px;
+}
+
+.crm-duplicate-search-strictness-popover {
+	display: inline-flex;
+}
+
+/* The popup draws its own surface; this only lays the choice out inside it. */
+.crm-duplicate-search-strictness-popover__panel {
+	display: flex;
+	flex-direction: column;
+	padding: var(--ui-space-inset-xs);
+}
+
+.crm-duplicate-search-strictness-select {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.crm-duplicate-search-strictness-select__option {
+	display: flex;
+	align-items: flex-start;
+	gap: 6px;
+	cursor: pointer;
+}
+
+/* The single allowed level has no switch to sit next to, but it still stacks name over example the
+   same way a switchable one does — otherwise one condition draws its strictness in two columns
+   while its neighbours draw it in one, and the name wraps mid-phrase. */
+.crm-duplicate-search-strictness-select__single,
+.crm-duplicate-search-strictness-select__option-text {
+	display: flex;
+	flex-direction: column;
+}
+
+/* The example is a sentence, and across the full width of the conditions column it ran to about a
+   hundred characters a line, where comfortable reading is 50-75. Muted by its own colour token
+   rather than by opacity: opacity would also fade whatever the surface behind it is doing. */
+.crm-duplicate-search-strictness-select__example.ui-text,
+.crm-duplicate-search-strictness-select__reason.ui-text {
+	max-width: 72ch;
+	color: var(--ui-color-base-3);
+}
+
+/* The reason a level cannot be changed is not another example — a rule above it says so. */
+.crm-duplicate-search-strictness-select__reason.ui-text {
+	margin-top: var(--ui-space-stack-2xs);
+	padding-top: var(--ui-space-stack-2xs);
+	border-top: var(--ui-border-width-thin) solid var(--ui-color-divider-less);
+}
+
+.crm-duplicate-search-field-picker {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-height: 0;
+}
+
+.crm-duplicate-search-field-picker__search {
+	flex: 0 0 auto;
+	margin-bottom: 4px;
+}
+
+/* The list fills whatever height the column got from the conditions next to it, instead of a fixed
+   window with dead space under it. It is absolutely positioned inside the viewport so its own
+   content height never feeds back into the grid row that sizes this column. */
+.crm-duplicate-search-field-picker__viewport {
+	position: relative;
+	flex: 1 1 auto;
+	min-height: 240px;
+}
+
+.crm-duplicate-search-field-picker__list {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	overflow-y: auto;
+}
+
+.crm-duplicate-search-field-picker__skeleton-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 4px;
+}
+
+.crm-duplicate-search-field-picker__row {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 6px 4px;
+	cursor: pointer;
+	border-radius: 6px;
+}
+
+.crm-duplicate-search-field-picker__row:hover {
+	background-color: var(--ui-color-bg-content-secondary);
+}
+
+.crm-duplicate-search-field-picker__row-text {
+	display: flex;
+	flex-direction: column;
+}
+
+.crm-duplicate-search-field-picker__multi-hint {
+	opacity: 0.7;
+}
+
+.crm-duplicate-search-field-picker__empty {
+	padding: 8px 4px;
+}
+
+.crm-duplicate-search-field-picker__error {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 8px;
+}
+
+.crm-duplicate-search-template-bar {
+	position: relative;
+	display: flex;
+	margin-bottom: 12px;
+}
+
+.crm-duplicate-search-template-bar__panel {
+	position: absolute;
+	top: 100%;
+	left: 0;
+	z-index: 100;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	width: 320px;
+	margin-top: 4px;
+	padding: 12px;
+	background: var(--ui-color-bg-content-primary);
+	border: 1px solid var(--ui-color-divider-default);
+	border-radius: 8px;
+	box-shadow: var(--ui-shadow-bottom-l);
+}
+
+.crm-duplicate-search-template-bar__empty {
+	padding: 4px 0;
+}
+
+.crm-duplicate-search-template-bar__item {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 4px 0;
+}
+
+.crm-duplicate-search-template-bar__item-main {
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	cursor: pointer;
+}
+
+.crm-duplicate-search-template-bar__item--disabled .crm-duplicate-search-template-bar__item-main {
+	cursor: default;
+	opacity: 0.6;
+}
+
+.crm-duplicate-search-template-bar__missing {
+	opacity: 0.8;
+}
+
+.crm-duplicate-search-template-bar__save {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding-top: 8px;
+	border-top: 1px solid var(--ui-color-divider-default);
+}
+
+.crm-duplicate-search-progress {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	padding: var(--ui-space-inset-md);
+	border-radius: var(--ui-border-radius-md);
+	background: var(--ui-color-bg-content-secondary);
+}
+
+/* Wraps `.crm-duplicate-search-progress` when it is a slider's own root content (`application/
+   duplicate-search.ts`'s `#createProgressSliderRoot`) instead of nested under the grid list — the
+   slider needs its own outer inset, same as the rule editor's and the result screen's root. */
+.crm-duplicate-search-progress-slider {
+	padding: var(--ui-space-inset-md);
+}
+
+.crm-duplicate-search-progress__header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-sm);
+}
+
+.crm-duplicate-search-progress__subtitle {
+	max-width: 72ch;
+	color: var(--ui-color-base-3);
+}
+
+.crm-duplicate-search-progress__bar {
+	width: 100%;
+}
+
+/* Left edge, like everything else in the panel. A stretched flex item made the button span the
+   panel and its centred label read as an action floating in the optical centre, tied to nothing. */
+.crm-duplicate-search-progress__result-link {
+	align-self: flex-start;
+}
+
+.crm-duplicate-search-progress__phase-timings {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	margin-top: var(--ui-space-stack-sm);
+	color: var(--ui-color-base-3);
+}
+
+.crm-duplicate-search-progress__phase-timing {
+	display: flex;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-sm);
+}
+
+.crm-duplicate-search-progress__unavailable {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--ui-space-stack-2xs);
+}
+
+.crm-duplicate-search-result {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+	padding: var(--ui-space-inset-md);
+}
+
+.crm-duplicate-search-result__skeleton {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+}
+
+.crm-duplicate-search-result__error,
+.crm-duplicate-search-result__expired {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--ui-space-stack-sm);
+}
+
+.crm-duplicate-search-result__header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-sm);
+}
+
+.crm-duplicate-search-result__empty {
+	color: var(--ui-color-base-3);
+}
+
+.crm-duplicate-search-result__groups {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+}
+
+.crm-duplicate-search-group-card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+	padding: var(--ui-space-inset-md);
+	border-radius: var(--ui-border-radius-md);
+	background: var(--ui-color-bg-content-primary);
+	border: 1px solid var(--ui-color-divider-less);
+}
+
+.crm-duplicate-search-group-card__hint {
+	color: var(--ui-color-base-3);
+}
+
+/* Explanatory prose is capped at a readable measure. Across the full card it ran past a hundred
+   characters a line, where comfortable reading is 50-75. */
+.crm-duplicate-search-group-card__hint,
+.crm-duplicate-search-group-card__merge-note,
+.crm-duplicate-search-group-card__merge-hint {
+	max-width: 72ch;
+}
+
+.crm-duplicate-search-group-card__items {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+}
+
+.crm-duplicate-search-group-card__item {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-sm);
+	padding: var(--ui-space-inset-2xs) 0;
+	border-bottom: 1px solid var(--ui-color-divider-less);
+}
+
+.crm-duplicate-search-group-card__item:last-child {
+	border-bottom: none;
+}
+
+.crm-duplicate-search-group-card__item-body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+	flex: 1;
+	min-width: 0;
+}
+
+.crm-duplicate-search-group-card__item-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-sm);
+}
+
+.crm-duplicate-search-group-card__item-title {
+	color: var(--ui-color-accent-main-link);
+	text-decoration: none;
+}
+
+.crm-duplicate-search-group-card__item-title:hover {
+	text-decoration: underline;
+}
+
+.crm-duplicate-search-group-card__item-actions {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	flex-shrink: 0;
+}
+
+.crm-duplicate-search-group-card__matches {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+	gap: var(--ui-space-stack-2xs) var(--ui-space-inline-md);
+}
+
+.crm-duplicate-search-group-card__footer {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+}
+
+/* The counter holds the left edge and the actions travel together to the right. Spreading them
+   with `space-between` left the middle button floating in the optical centre, an equal distance
+   from both neighbours and tied to neither. */
+.crm-duplicate-search-group-card__shown {
+	margin-right: auto;
+	color: var(--ui-color-base-3);
+}
+
+.crm-duplicate-search-group-card__merge-hint {
+	color: var(--ui-color-base-3);
+}
+
+/* A sentence, not a badge word: unbounded it grew to the card's right edge while its left edge
+   stayed on the record's, so one plate answered to two axes at once. The measure keeps it on the
+   record's axis, and the vertical padding keeps the record's rhythm even above and below it. */
+.crm-duplicate-search-group-card__successor {
+	align-self: flex-start;
+	max-width: 62ch;
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
+	border-radius: var(--ui-border-radius-2xs);
+	background: var(--ui-color-accent-soft-blue-2);
+	color: var(--ui-color-accent-soft-element-blue);
+}
+
+.crm-duplicate-search-group-card__merge-note {
+	color: var(--ui-color-base-3);
+}
+
+.crm-duplicate-search-match-value {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+}
+
+.crm-duplicate-search-match-value__title {
+	color: var(--ui-color-base-3);
+}
+
+.crm-duplicate-search-match-value__hidden {
+	color: var(--ui-color-base-4);
+}
+
+.crm-duplicate-search-match-value__normalized {
+	color: var(--ui-color-base-3);
+}
+
+.crm-duplicate-search-field-compare {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+	padding-top: var(--ui-space-inset-sm);
+	border-top: 1px solid var(--ui-color-divider-less);
+}
+
+.crm-duplicate-search-field-compare__skeleton {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+}
+
+.crm-duplicate-search-field-compare__error,
+.crm-duplicate-search-field-compare__limit {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+}
+
+.crm-duplicate-search-field-compare__empty,
+.crm-duplicate-search-field-compare__no-diff {
+	color: var(--ui-color-base-3);
+}
+
+.crm-duplicate-search-field-compare__toolbar {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+/* The DS switcher wrapper renders an inline <a>, so its box picks up the line box's descender
+   space and centring the wrapper leaves the track sitting above the labels' optical centre. A flex
+   box around it takes the switcher off the baseline and the three centres line up. */
+.crm-duplicate-search-field-compare__toggle {
+	display: flex;
+	align-items: center;
+}
+
+.crm-duplicate-search-field-compare__filter-label {
+	color: var(--ui-color-base-3);
+	cursor: pointer;
+}
+
+.crm-duplicate-search-field-compare__filter-label.--active {
+	color: var(--ui-color-accent-main-primary);
+}
+
+/* Fixed-width columns, always scrollable: card width never depends on how many records are compared. */
+.crm-duplicate-search-field-compare__scroller {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-md);
+	overflow-x: auto;
+	padding-bottom: var(--ui-space-inset-2xs);
+}
+
+.crm-duplicate-search-field-compare__card {
+	flex: 0 0 220px;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	padding: var(--ui-space-inset-sm);
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-bg-content-secondary);
+}
+
+.crm-duplicate-search-field-compare__card-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-2xs);
+}
+
+.crm-duplicate-search-field-compare__card-title {
+	color: var(--ui-color-base-3);
+	min-width: 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* The record's identifier, moved out of the compared fields. Quieter than the title: it is here to
+   tell two same-named records apart and to be quoted in a support thread, not to be read first. */
+.crm-duplicate-search-field-compare__card-id {
+	flex: 0 0 auto;
+	color: var(--ui-color-base-4);
+}
+
+.crm-duplicate-search-field-compare__row {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	padding: var(--ui-space-inset-3xs) var(--ui-space-inset-2xs);
+	margin: 0 calc(var(--ui-space-inset-2xs) * -1);
+	border-radius: var(--ui-border-radius-xs);
+	transition: background-color 150ms ease;
+}
+
+/* Full-row fill on a differing field, rather than a left bar or a label.
+   Step 1, not 3: the owner accepted the *form* of the highlight but called
+   the shipped fill "очень бледная" on a real group. Within `accent-soft-*` step 1 is the most
+   saturated and 3 the lightest, and 2 (#FFF4D6) is barely distinguishable from 3 (#FFF9E3) — only
+   1 (#FFEBA6) actually reads as a highlight. Staying inside the family keeps the fill themed and
+   context-aware; a hand-picked colour would not be. */
+.crm-duplicate-search-field-compare__row.--differs {
+	background: var(--ui-color-accent-soft-orange-1);
+}
+
+.crm-duplicate-search-field-compare__row-title {
+	color: var(--ui-color-base-3);
+}
+
+/* Paired with the fill, not chosen by eye: `accent-soft-element-*` is the token the design system
+   defines for text on the matching `accent-soft-*` background. Tertiary grey survived on the old
+   near-white fill by accident; on a fill strong enough to be seen it stops reading. */
+.crm-duplicate-search-field-compare__row.--differs .crm-duplicate-search-field-compare__row-title {
+	color: var(--ui-color-accent-soft-element-orange);
+}
+
+/* Both stand in for a value rather than being one, and read as placeholders, not as data. */
+.crm-duplicate-search-field-compare__row-value.--hidden,
+.crm-duplicate-search-field-compare__row-value.--empty {
+	color: var(--ui-color-base-4);
+}
+
+.crm-duplicate-search-result-notes {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+}

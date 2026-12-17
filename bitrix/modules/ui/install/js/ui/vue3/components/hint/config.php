@@ -8,6 +8,7 @@ return [
 	'js' => [
 		'./dist/hint.bundle.js',
 	],
+	'namespace' => 'BX.Vue3.Components',
 	'rel' => [
 		'main.core',
 		'ui.icon-set.api.vue',

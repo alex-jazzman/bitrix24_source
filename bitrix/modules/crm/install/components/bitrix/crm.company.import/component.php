@@ -12,6 +12,9 @@ if (!CModule::IncludeModule('crm'))
 	return;
 }
 
+use Bitrix\Crm\Export\CellKind;
+use Bitrix\Crm\Export\CellPolicy;
+use Bitrix\Crm\Export\ImportCellMetadata;
 use Bitrix\Crm\Import\Enum\DuplicateControl\DuplicateControlBehavior;
 use Bitrix\Crm\Integration\Analytics\Builder\Import\CancelEvent;
 use Bitrix\Crm\Integration\Analytics\Builder\Import\CreateEvent;
@@ -462,7 +465,7 @@ if(!function_exists('__CrmImportPrepareDupControlTab'))
 }
 if(!function_exists('__CrmImportWriteDataToFile'))
 {
-	function __CrmImportWriteDataToFile($filePath, $headers, $data)
+	function __CrmImportWriteDataToFile($filePath, $headers, $data, ?ImportCellMetadata $cellMetadata = null)
 	{
 		$file = fopen($filePath, 'ab');
 		$fileSize = filesize($filePath);
@@ -481,6 +484,7 @@ if(!function_exists('__CrmImportWriteDataToFile'))
 				{
 					foreach($headers as $header)
 					{
+						$header = CellPolicy::protectCsvCell((string)$header, CellKind::Text);
 						fwrite($file, '"');
 						fwrite($file, str_replace('"', '""', $header));
 						fwrite($file, '";');
@@ -490,21 +494,28 @@ if(!function_exists('__CrmImportWriteDataToFile'))
 			}
 
 			$i = 0;
-			foreach($data as $datum)
+			foreach($data as $columnIndex => $datum)
 			{
 				if (is_array($datum))
 				{
 					if ($i++ > 0)
 						fwrite($file, "\n");
-					foreach ($datum as $item)
+					foreach ($datum as $itemIndex => $item)
 					{
 						fwrite($file, '"');
-						fwrite($file, str_replace('"', '""', $item));
+						fwrite($file, str_replace('"', '""', CellPolicy::protectCsvCell(
+							(string)$item,
+							$cellMetadata?->getColumnKind((int)$itemIndex) ?? CellKind::Text,
+						)));
 						fwrite($file, '";');
 					}
 				}
 				else
 				{
+					$datum = CellPolicy::protectCsvCell(
+						(string)$datum,
+						$cellMetadata?->getColumnKind((int)$columnIndex) ?? CellKind::Text,
+					);
 					fwrite($file, '"');
 					fwrite($file, str_replace('"', '""', $datum));
 					fwrite($file, '";');
@@ -793,6 +804,8 @@ $userNameFormats = \Bitrix\Crm\Format\PersonNameFormatter::getAllDescriptions();
 //Download sample
 if(isset($_REQUEST['getSample']) && $_REQUEST['getSample'] == 'csv')
 {
+	$csvCellMetadata = ImportCellMetadata::forLegacy(CCrmOwnerType::Company, $CCrmUserType);
+
 	$APPLICATION->RestartBuffer();
 
 	Header("Content-Type: application/force-download");
@@ -833,7 +846,7 @@ if(isset($_REQUEST['getSample']) && $_REQUEST['getSample'] == 'csv')
 
 	foreach($arResult['HEADERS'] as $arField)
 	{
-		echo '"', str_replace('"', '""', $arField['name']), '";';
+		echo '"', str_replace('"', '""', CellPolicy::protectCsvCell($arField['name'], CellKind::Text)), '";';
 	}
 	echo "\n";
 	$numRows = $numRqRows = count($rqRows);
@@ -846,13 +859,19 @@ if(isset($_REQUEST['getSample']) && $_REQUEST['getSample'] == 'csv')
 		{
 			if ($rowNum === 0 && !isset($arField['group']))
 			{
-				echo isset($arDemo[$arField['id']]) ?
-					'"'.str_replace('"', '""', $arDemo[$arField['id']]).'";' : '"";';
+				echo isset($arDemo[$arField['id']])
+					? '"' . str_replace('"', '""', CellPolicy::protectCsvCell(
+						(string)$arDemo[$arField['id']],
+						$csvCellMetadata->getFieldKind($arField['id']),
+					)) . '";' : '"";';
 			}
 			else
 			{
-				echo isset($rqRows[$rowNum][$colIndex]) ?
-					'"'.str_replace('"', '""', $rqRows[$rowNum][$colIndex]).'";' : '"";';
+				echo isset($rqRows[$rowNum][$colIndex])
+					? '"' . str_replace('"', '""', CellPolicy::protectCsvCell(
+						(string)$rqRows[$rowNum][$colIndex],
+						$csvCellMetadata->getFieldKind($arField['id']),
+					)) . '";' : '"";';
 			}
 			$colIndex++;
 		}
@@ -867,6 +886,14 @@ else if (isset($_REQUEST['import']) && file_exists($_SESSION['CRM_IMPORT_FILE'] 
 	global 	$USER_FIELD_MANAGER;
 	$CCrmFieldMulti = new CCrmFieldMulti();
 	$CCrmUserType = new CCrmUserType($USER_FIELD_MANAGER, CCrmCompany::$sUFEntityID);
+	$csvCellMetadata = ImportCellMetadata::forLegacy(CCrmOwnerType::Company, $CCrmUserType);
+	foreach ($_SESSION as $bindingKey => $fieldId)
+	{
+		if (preg_match('/^CRM_IMPORT_FILE_FIELD_(\d+)$/', $bindingKey, $matches) === 1 && is_string($fieldId))
+		{
+			$csvCellMetadata->setColumnField((int)$matches[1], mb_strtoupper($fieldId));
+		}
+	}
 
 	require_once($_SERVER['DOCUMENT_ROOT'].BX_ROOT.'/modules/main/classes/general/csv_data.php');
 
@@ -1064,7 +1091,8 @@ else if (isset($_REQUEST['import']) && file_exists($_SESSION['CRM_IMPORT_FILE'] 
 				__CrmImportWriteDataToFile(
 					$errataFilePath,
 					isset($_SESSION['CRM_IMPORT_FILE_HEADERS']) ? $_SESSION['CRM_IMPORT_FILE_HEADERS'] : null,
-					$requisiteImportHelper->getRows()
+					$requisiteImportHelper->getRows(),
+					$csvCellMetadata,
 				);
 			}
 
@@ -1617,7 +1645,8 @@ else if (isset($_REQUEST['import']) && file_exists($_SESSION['CRM_IMPORT_FILE'] 
 										$errataFilePath,
 										isset($_SESSION['CRM_IMPORT_FILE_HEADERS']) ?
 											$_SESSION['CRM_IMPORT_FILE_HEADERS'] : null,
-										$errRows
+										$errRows,
+										$csvCellMetadata,
 									);
 									unset($errRows);
 								}
@@ -1650,7 +1679,8 @@ else if (isset($_REQUEST['import']) && file_exists($_SESSION['CRM_IMPORT_FILE'] 
 										$errataFilePath,
 										isset($_SESSION['CRM_IMPORT_FILE_HEADERS']) ?
 											$_SESSION['CRM_IMPORT_FILE_HEADERS'] : null,
-										$requisiteImportHelper->getRows()
+										$requisiteImportHelper->getRows(),
+										$csvCellMetadata,
 									);
 								}
 								unset($errors);
@@ -1677,7 +1707,8 @@ else if (isset($_REQUEST['import']) && file_exists($_SESSION['CRM_IMPORT_FILE'] 
 									$errataFilePath,
 									isset($_SESSION['CRM_IMPORT_FILE_HEADERS']) ?
 										$_SESSION['CRM_IMPORT_FILE_HEADERS'] : null,
-									$errRows
+									$errRows,
+									$csvCellMetadata,
 								);
 							}
 						}
@@ -1699,7 +1730,8 @@ else if (isset($_REQUEST['import']) && file_exists($_SESSION['CRM_IMPORT_FILE'] 
 				__CrmImportWriteDataToFile(
 					$duplicateFilePath,
 					isset($_SESSION['CRM_IMPORT_FILE_HEADERS']) ? $_SESSION['CRM_IMPORT_FILE_HEADERS'] : null,
-					$dupRows
+					$dupRows,
+					$csvCellMetadata,
 				);
 				unset($dupRows);
 			}
@@ -1726,7 +1758,8 @@ else if (isset($_REQUEST['import']) && file_exists($_SESSION['CRM_IMPORT_FILE'] 
 				__CrmImportWriteDataToFile(
 					$errataFilePath,
 					isset($_SESSION['CRM_IMPORT_FILE_HEADERS']) ? $_SESSION['CRM_IMPORT_FILE_HEADERS'] : null,
-					$errRows
+					$errRows,
+					$csvCellMetadata,
 				);
 				unset($errRows);
 			}
@@ -1758,7 +1791,8 @@ else if (isset($_REQUEST['import']) && file_exists($_SESSION['CRM_IMPORT_FILE'] 
 								$errataFilePath,
 								isset($_SESSION['CRM_IMPORT_FILE_HEADERS']) ?
 									$_SESSION['CRM_IMPORT_FILE_HEADERS'] : null,
-								$errRows
+								$errRows,
+								$csvCellMetadata,
 							);
 							unset($errRows);
 						}
@@ -1791,7 +1825,8 @@ else if (isset($_REQUEST['import']) && file_exists($_SESSION['CRM_IMPORT_FILE'] 
 								$errataFilePath,
 								isset($_SESSION['CRM_IMPORT_FILE_HEADERS']) ?
 									$_SESSION['CRM_IMPORT_FILE_HEADERS'] : null,
-								$requisiteImportHelper->getRows()
+								$requisiteImportHelper->getRows(),
+								$csvCellMetadata,
 							);
 						}
 						unset($errors);

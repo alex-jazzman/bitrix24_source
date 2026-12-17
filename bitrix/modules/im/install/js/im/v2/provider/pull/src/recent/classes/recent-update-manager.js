@@ -1,5 +1,5 @@
 import { Core } from 'im.v2.application.core';
-import { RecentType, type RecentTypeItem } from 'im.v2.const';
+import { ChatType, RecentType, type RecentTypeItem } from 'im.v2.const';
 import { UserManager } from 'im.v2.lib.user';
 import { Utils } from 'im.v2.lib.utils';
 import { type ImModelRecentItem } from 'im.v2.model';
@@ -51,6 +51,7 @@ export class RecentUpdateManager
 			dialogId: this.#getDialogId(),
 			fields: { messageId: this.#params.message.id },
 		});
+		this.#recordGenerationPointers(this.#getDialogId(), { messageId: this.#params.message.id });
 	}
 
 	addItemToCollection(sections: RecentTypeItem[], recentItem: ImModelRecentItem, parentChatId: number): void
@@ -61,7 +62,27 @@ export class RecentUpdateManager
 				items: [recentItem],
 				parentChatId,
 			});
+			this.#recordGenerationPointers(recentItem.id ?? recentItem.dialogId, recentItem);
 		});
+	}
+
+	#recordGenerationPointers(dialogId: string, changedFields: Object): void
+	{
+		const store = Core.getStore();
+		const recentItem = store.getters['recent/get'](dialogId);
+		if (!recentItem)
+		{
+			return;
+		}
+
+		const fields = {};
+		Object.keys(changedFields).forEach((field) => {
+			if (field === 'messageId' || field === 'ownMessageId')
+			{
+				fields[field] = recentItem[field];
+			}
+		});
+		void store.dispatch('recent/recordGenerationPointerEvent', { dialogId, fields });
 	}
 
 	#getParentChatId(): number
@@ -114,8 +135,16 @@ export class RecentUpdateManager
 
 	#setMessageChat(): void
 	{
-		const chat = { ...this.#params.chat, dialogId: this.#getDialogId() };
-		void Core.getStore().dispatch('chats/set', chat);
+		const store = Core.getStore();
+		const dialogId = this.#getDialogId();
+		const chat = { ...this.#params.chat, dialogId };
+		if (chat.type === ChatType.copilot && store.getters['chats/get'](dialogId)
+			&& !store.getters['copilot/chats/canApplyDefaultTitle'](dialogId))
+		{
+			delete chat.name;
+		}
+
+		void store.dispatch('chats/set', chat);
 	}
 
 	#setSourceChats(): void

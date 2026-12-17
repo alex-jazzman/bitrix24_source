@@ -164,9 +164,13 @@ if($arID = $lAdmin->GroupAction())
 
 
 // fetch data
-$rsData = CGradeBook::GetList(Array($by=>$order),$arFilter);
+if (isset($_REQUEST["mode"]) && $_REQUEST["mode"] == "excel")
+	$arNavParams = array();
+else
+	$arNavParams = array('nPageSize' => CAdminResult::GetNavSize($sTableID));
+
+$rsData = CGradeBook::GetList(array($by => $order), $arFilter, $arNavParams);
 $rsData = new CAdminResult($rsData, $sTableID);
-$rsData->NavStart();
 
 // navigation string setup
 $lAdmin->NavText($rsData->GetNavPrint(GetMessage("LEARNING_ADMIN_RESULTS")));

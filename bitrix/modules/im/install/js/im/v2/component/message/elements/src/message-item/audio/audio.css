@@ -2,6 +2,25 @@
 	position: relative;
 }
 
+.bx-im-media-audio__container .bx-im-audio-player__container {
+	width: fit-content;
+	max-width: 100%;
+}
+
+.bx-im-media-audio__container .bx-im-audio-player__content-container {
+	min-width: 0;
+}
+
+.bx-im-media-audio__container .bx-im-player-timeline__container {
+	max-width: 100%;
+}
+
+.bx-im-media-audio__container .bx-im-audio-player__control-container,
+.bx-im-media-audio__container .bx-im-audio-player__transcription,
+.bx-im-media-audio__container .bx-im-audio-player__rate-button-container {
+	flex-shrink: 0;
+}
+
 .bx-im-media-audio__container .ui-vue-audioplayer-timers-container {
 	font: 11px/18px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 }

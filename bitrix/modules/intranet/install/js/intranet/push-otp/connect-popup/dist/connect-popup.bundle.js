@@ -488,6 +488,33 @@ this.BX.Intranet = this.BX.Intranet || {};
 		}
 	}
 
+	function getOtpErrorMessage(response)
+	{
+		const result = main_core.Type.isObject(response) ? response : {};
+		const errors = main_core.Type.isArray(result.errors) ? result.errors : [];
+		const engineMessage = errors.find((error) => (
+			main_core.Type.isStringFilled(error?.message) && error.message.trim().length > 0
+		))?.message;
+		if (main_core.Type.isStringFilled(engineMessage))
+		{
+			return engineMessage;
+		}
+
+		if (main_core.Type.isStringFilled(result.error) && result.error.trim().length > 0)
+		{
+			return result.error;
+		}
+
+		return main_core.Loc.getMessage('INTRANET_PUSH_OTP_CONNECT_POPUP_SKIP_DEVICE_CONNECT_ERROR') ?? '';
+	}
+
+	function isOtpConnectionSuccessful(response)
+	{
+		const result = main_core.Type.isObject(response) ? response : {};
+
+		return !main_core.Type.isArrayFilled(result.errors) && (result.status === 'ok' || result.status === 'success');
+	}
+
 	const createSwitchChannelButton = (view, channel) => {
 		const isEmail = channel === 'email';
 		return new ui_buttons.Button({
@@ -604,7 +631,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 			<div class="intranet-push-otp-connect-popup__view-enter-code-cooldown"></div>
 		`;
 			this.#errorContainer = main_core.Tag.render`
-			<div class="intranet-push-otp-connect-popup__view-enter-code-errors"></div>
+			<div class="intranet-push-otp-connect-popup__view-enter-code-errors" role="alert"></div>
 		`;
 		}
 		render() {
@@ -713,10 +740,12 @@ this.BX.Intranet = this.BX.Intranet || {};
 					signedUserId: this.#signedUserId
 				}
 			}).then(response => {
-				if (response.status === 'success') {
+				if (isOtpConnectionSuccessful(response)) {
 					this.#signedData = response.data.signedData;
 					this.#cooldown = main_core.Type.isNumber(response.data?.timeLeft) ? response.data.timeLeft : 0;
 					this.#startCooldownTimer();
+				} else {
+					this.#setError(response?.errors ?? []);
 				}
 				this.#button.setWaiting(false);
 			}, response => {
@@ -826,19 +855,22 @@ this.BX.Intranet = this.BX.Intranet || {};
 							signedUserId: this.#signedUserId
 						}
 					});
-					if (response.status !== 'success') {
+					if (!isOtpConnectionSuccessful(response)) {
+						this.#setError(response?.errors ?? []);
 						return;
 					}
 					this.#isContactConfirmed = true;
 				}
 				response = (await this.#onContactConfirmed(flowId)) ?? response;
-				if (response?.status === 'success') {
+				if (isOtpConnectionSuccessful(response)) {
 					this.emit('onNextView', {
 						viewCode: response.skipDeviceConnectCompleted === true ? response.nextViewCode ?? 'success' : null,
 						options: {
 							closeIfLast: true
 						}
 					});
+				} else {
+					this.#setError(response?.errors ?? []);
 				}
 			} catch (response) {
 				this.#setError(response?.errors ?? []);
@@ -849,8 +881,17 @@ this.BX.Intranet = this.BX.Intranet || {};
 		#setError(errors) {
 			this.#input.setInputClass('confirm-code-input --danger');
 			main_core.Dom.clean(this.#errorContainer);
-			errors.forEach(error => {
-				main_core.Dom.append(main_core.Tag.render`<span>${error.message}</span>`, this.#errorContainer);
+			const errorList = main_core.Type.isArrayFilled(errors) ? errors : [{}];
+			errorList.forEach(error => {
+				const node = main_core.Dom.create('span', {
+					text: getOtpErrorMessage({
+						errors: [error]
+					})
+				});
+				if (main_core.Type.isStringFilled(error?.code)) {
+					node.dataset.errorCode = error.code;
+				}
+				main_core.Dom.append(node, this.#errorContainer);
 			});
 		}
 		#cleanError() {
@@ -1281,6 +1322,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 		#skipDeviceConnectErrorContainer;
 		#pullClientProvider;
 		#unsubscribePull = null;
+		#activationErrorContainer;
 		constructor(options) {
 			super(options);
 			this.#signedUserId = options.signedUserId || null;
@@ -1307,6 +1349,13 @@ this.BX.Intranet = this.BX.Intranet || {};
 			<div
 				class="intranet-push-otp-connect-popup__skip-device-connect-error"
 				data-testid="bx-intranet-push-otp-connect-popup-skip-device-connect-error"
+			></div>
+		`;
+			this.#activationErrorContainer = main_core.Tag.render`
+			<div
+				class="intranet-push-otp-connect-popup-alert-text"
+				data-testid="bx-intranet-push-otp-connect-popup-activation-error"
+				role="alert"
 			></div>
 		`;
 		}
@@ -1352,6 +1401,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 						</div>
 					</div>
 				</div>
+				${this.#activationErrorContainer}
 				<div class="intranet-push-otp-connect-popup__view-button-container">
 					${this.#skipDeviceConnectErrorContainer}
 					${this.#renderSkipDeviceConnectButton()}
@@ -1379,6 +1429,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 					</ol>
 					${this.#renderOpenAppButton()}
 				</div>
+				${this.#activationErrorContainer}
 				<div class="intranet-push-otp-connect-popup__view-button-container">
 					${this.#skipDeviceConnectErrorContainer}
 					${this.#renderSkipDeviceConnectButton()}
@@ -1490,15 +1541,24 @@ this.BX.Intranet = this.BX.Intranet || {};
 			});
 		}
 		#subscribeToScanQr() {
+			if (this.#unsubscribePull) {
+				return;
+			}
 			const pull = this.#pullClientProvider();
 			this.#unsubscribePull = pull.subscribe({
 				moduleId: 'security',
 				command: 'pushOtpCode',
-				callback: params => {
-					params.signedUserId = this.#signedUserId;
-					this.#callback(params).then(response => {
-						if (this.#finishOnAppConnected && response?.status !== 'ok' && response?.status !== 'success') {
-							throw response;
+				callback: async params => {
+					const scanParams = {
+						...params,
+						signedUserId: this.#signedUserId
+					};
+					this.#activationErrorContainer.textContent = '';
+					try {
+						const response = await this.#callback(scanParams);
+						if (!isOtpConnectionSuccessful(response)) {
+							this.#activationErrorContainer.textContent = getOtpErrorMessage(response);
+							return;
 						}
 						this.#isAppSuccessConnected = true;
 						this.#onAppConnected(this);
@@ -1508,9 +1568,11 @@ this.BX.Intranet = this.BX.Intranet || {};
 								device: params.device
 							}
 						});
-					}, response => console.error(response)).catch(error => {
-						console.error('Error in QR scan callback:', error);
-					});
+					} catch (error) {
+						this.#activationErrorContainer.textContent = getOtpErrorMessage(error);
+					} finally {
+						this.#loader.hide();
+					}
 				}
 			});
 			pull.start(this.#pullConfig);
@@ -2464,6 +2526,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 			this.#errorContainer = main_core.Tag.render`
 			<div
 				class="intranet-push-otp-connect-popup__view-enter-code-errors"
+				role="alert"
 				id="enter-code-error-container"
 				data-testid="bx-intranet-push-otp-connect-popup-code-error"
 			></div>
@@ -2593,8 +2656,10 @@ this.BX.Intranet = this.BX.Intranet || {};
 				if (phoneRevision !== this.#confirmationState?.getPhoneRevision()) {
 					return;
 				}
-				if (response.status === 'success') {
+				if (isOtpConnectionSuccessful(response)) {
 					this.#applyResendDeadline(response.data);
+				} else {
+					this.#setError(response?.errors ?? []);
 				}
 				this.#button.setWaiting(false);
 			}, response => {
@@ -2604,7 +2669,10 @@ this.BX.Intranet = this.BX.Intranet || {};
 				this.#setError(response.errors);
 				this.#applyResendDeadline(response.data);
 				this.#button.setWaiting(false);
-			}).catch(error => console.error(error));
+			}).catch(response => {
+				this.#setError(response?.errors ?? []);
+				this.#button.setWaiting(false);
+			});
 		}
 		#applyResendDeadline(data) {
 			if (this.#confirmationState === null) {
@@ -2710,13 +2778,14 @@ this.BX.Intranet = this.BX.Intranet || {};
 							flowId
 						}
 					});
-					if (response.status !== 'success') {
+					if (!isOtpConnectionSuccessful(response)) {
+						this.#setError(response?.errors ?? []);
 						return;
 					}
 					this.#isContactConfirmed = true;
 				}
 				response = (await this.#onContactConfirmed(flowId)) ?? response;
-				if (response?.status === 'success') {
+				if (isOtpConnectionSuccessful(response)) {
 					this.#isPhoneNumberConfirmed = true;
 					this.emit('onNextView', {
 						viewCode: response.skipDeviceConnectCompleted === true ? response.nextViewCode ?? 'success' : null,
@@ -2724,6 +2793,8 @@ this.BX.Intranet = this.BX.Intranet || {};
 							closeIfLast: true
 						}
 					});
+				} else {
+					this.#setError(response?.errors ?? []);
 				}
 			} catch (response) {
 				this.#setError(response?.errors ?? []);
@@ -2734,13 +2805,22 @@ this.BX.Intranet = this.BX.Intranet || {};
 		#setError(errors) {
 			this.#input.setInputClass('confirm-code-input --danger');
 			main_core.Dom.clean(this.#errorContainer);
-			errors.forEach(error => {
-				main_core.Dom.append(main_core.Tag.render`<span>${error.message}</span>`, this.#errorContainer);
+			const errorList = main_core.Type.isArrayFilled(errors) ? errors : [{}];
+			errorList.forEach(error => {
+				const node = main_core.Dom.create('span', {
+					text: getOtpErrorMessage({
+						errors: [error]
+					})
+				});
+				if (main_core.Type.isStringFilled(error?.code)) {
+					node.dataset.errorCode = error.code;
+				}
+				main_core.Dom.append(node, this.#errorContainer);
 			});
 		}
 		#cleanError() {
 			this.#input.setInputClass('confirm-code-input --primary');
-			main_core.Dom.clean(BX('enter-code-error-container'));
+			main_core.Dom.clean(this.#errorContainer);
 		}
 		isPhoneNumberConfirmed() {
 			return this.#isPhoneNumberConfirmed;
@@ -2875,6 +2955,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 		#unsubscribePull = null;
 		#repeatingRequest;
 		#defaultTtl = 600;
+		#activationErrorContainer;
 		constructor(options) {
 			super(options);
 			this.#signedUserId = options.signedUserId || null;
@@ -2892,6 +2973,13 @@ this.BX.Intranet = this.BX.Intranet || {};
 				size: 120
 			});
 			this.#openAppButton = this.#createOpenAppButton();
+			this.#activationErrorContainer = main_core.Tag.render`
+			<div
+				class="intranet-push-otp-connect-popup-alert-text"
+				data-testid="bx-intranet-push-otp-connect-popup-activation-error"
+				role="alert"
+			></div>
+		`;
 		}
 		render() {
 			if (this.#isMobile) {
@@ -2933,6 +3021,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 						</div>
 					</div>
 				</div>
+				${this.#activationErrorContainer}
 				<div class="intranet-push-otp-connect-popup__view-button-container --center">
 					${this.#createRemindLaterButton().render()}
 				</div>
@@ -2957,6 +3046,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 						${this.#openAppButton.render()}
 					</div>
 				</div>
+				${this.#activationErrorContainer}
 				<div class="intranet-push-otp-connect-popup__view-button-container --center">
 					${this.#createRemindLaterButton().render()}
 				</div>
@@ -2985,6 +3075,9 @@ this.BX.Intranet = this.BX.Intranet || {};
 			return button;
 		}
 		#renderQRPlaceholder() {
+			if (this.#isQrRevealed || this.#qrContainer.children.length > 0) {
+				return;
+			}
 			const placeholder = main_core.Tag.render`<i class="intranet-push-otp-connect-popup__reconnect-qr-placeholder-image">`;
 			const showButton = new ui_buttons.Button({
 				text: main_core.Loc.getMessage('INTRANET_PUSH_OTP_CONNECT_POPUP_RECONNECT_SHOW_QR_BTN'),
@@ -3034,20 +3127,34 @@ this.BX.Intranet = this.BX.Intranet || {};
 			});
 		}
 		#subscribeToScanQr() {
+			if (this.#unsubscribePull) {
+				return;
+			}
 			this.#pull = new pull_client.PullClient();
 			this.#unsubscribePull = this.#pull.subscribe({
 				moduleId: 'security',
 				command: 'pushOtpCode',
-				callback: params => {
-					params.signedUserId = this.#signedUserId;
-					this.#callback(params).then(() => {
+				callback: async params => {
+					const scanParams = {
+						...params,
+						signedUserId: this.#signedUserId
+					};
+					this.#activationErrorContainer.textContent = '';
+					try {
+						const response = await this.#callback(scanParams);
+						if (!isOtpConnectionSuccessful(response)) {
+							this.#activationErrorContainer.textContent = getOtpErrorMessage(response);
+							return;
+						}
 						Analytics.sendEvent(Analytics.RECONNECT_DEVICE_SUCCESS);
 						this.emit('onNextView', {
 							viewCode: ''
 						});
-					}, response => console.error(response)).catch(error => {
-						console.error('Error in reconnect QR scan callback:', error);
-					});
+					} catch (error) {
+						this.#activationErrorContainer.textContent = getOtpErrorMessage(error);
+					} finally {
+						this.#loader.hide();
+					}
 				}
 			});
 			this.#pull.start(this.#pullConfig);

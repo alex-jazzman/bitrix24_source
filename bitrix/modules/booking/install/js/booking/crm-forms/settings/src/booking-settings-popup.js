@@ -4,7 +4,7 @@ import { EventEmitter } from 'main.core.events';
 import { type ListItemOptions } from 'landing.ui.component.listitem';
 
 import { CrmFormTemplatesWithSku } from 'booking.const';
-import { crmFormService } from 'booking.provider.service.crm-form-service';
+import { crmFormFeature } from 'booking.feature.crm-form';
 import { type ResourceModel } from 'booking.model.resources';
 import { type CatalogSkuEntityOptions } from 'booking.model.sku';
 
@@ -163,7 +163,7 @@ export class BookingSettingsPopup extends EventEmitter
 	async #loadSkus(): Promise<void>
 	{
 		this.#setLoadingResources(true);
-		this.#catalogSkuEntityOptions = await crmFormService.getCatalogSkuEntityOptions();
+		this.#catalogSkuEntityOptions = await crmFormFeature.getCatalogSkuEntityOptions();
 		this.#setLoadingResources(false);
 	}
 

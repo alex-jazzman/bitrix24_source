@@ -1,3 +1,5 @@
+import { Type } from 'main.core';
+
 import { QueueAnimationManager } from './queue-animation-manager';
 import { User } from './queue-animation-manager';
 
@@ -93,11 +95,13 @@ export class QueueAnimation
 	{
 		const list = new Map();
 
+		// A status whose column is hidden has no cell to draw in.
 		const addToList = (statusId: string) => {
-			list.set(
-				statusId,
-				this.#getCell(statusId),
-			);
+			const cell = this.#getCell(statusId);
+			if (Type.isElementNode(cell?.querySelector('.tasks-flow__list-members')))
+			{
+				list.set(statusId, cell);
+			}
 		};
 
 		if ('newStatus' in this.#data)
@@ -168,7 +172,7 @@ export class QueueAnimation
 
 	#getCell(columnId: string): ?HTMLElement
 	{
-		return this.#getRow(this.#rowId).getCellById(columnId);
+		return this.#getRow()?.getCellById(columnId) ?? null;
 	}
 
 	#isValidSequence(sequence: string): boolean

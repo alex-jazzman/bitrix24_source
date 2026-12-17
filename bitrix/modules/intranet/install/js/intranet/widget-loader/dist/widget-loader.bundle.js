@@ -93,7 +93,11 @@ this.BX = this.BX || {};
 				config.items.forEach(item => {
 					switch (item.type) {
 						case 'item':
-							this.addItemSkeleton(item.height);
+							main_core.Dom.append(this.#createItemSkeleton(item.height, item), this.getPopup().getPopupContainer());
+							break;
+						case 'group':
+						case 'columns':
+							this.#addCardsSkeleton(item);
 							break;
 						case 'split':
 							this.addSplitItemSkeleton(item.height);
@@ -111,6 +115,21 @@ this.BX = this.BX || {};
 				this.addFooterSkeleton(config.footer.height ?? 6, config.footer.count ?? 2);
 			}
 			return this;
+		}
+		#addCardsSkeleton(config) {
+			const items = config.items ?? [];
+			if (items.length === 0) {
+				return;
+			}
+			const row = main_core.Tag.render`<div class="intranet-widget-skeleton__row" aria-hidden="true"></div>`;
+			if (config.type === 'group') {
+				main_core.Dom.addClass(row, 'intranet-widget-skeleton__group');
+			}
+			items.forEach(item => {
+				const card = this.#createItemSkeleton(item.height, item);
+				main_core.Dom.append(card.firstElementChild, row);
+			});
+			main_core.Dom.append(row, this.getPopup().getPopupContainer());
 		}
 		#prepareSkeleton() {
 			const popupContainer = this.getPopup().getPopupContainer();
@@ -162,13 +181,22 @@ this.BX = this.BX || {};
 			</div>
 		`;
 		}
-		#createItemSkeleton(height) {
+		#createItemSkeleton(height, options = {}) {
+			const text = main_core.Tag.render`<div class="intranet-widget-skeleton__text"></div>`;
+			for (let index = 0; index < (options.lines ?? 1); index++) {
+				main_core.Dom.append(main_core.Tag.render`<div class="intranet-widget-skeleton__line"></div>`, text);
+			}
+			if (options.action === 'below') {
+				main_core.Dom.append(main_core.Tag.render`<div class="intranet-widget-skeleton__btn"></div>`, text);
+			}
 			return main_core.Tag.render`
 			<div class="intranet-widget-skeleton__row" aria-hidden="true">
 				<div style="height: ${height}px" class="intranet-widget-skeleton__item">
-					<div style="width: 24px;height: 24px;border-radius: 6px;margin-right: 12px;" class="intranet-widget-skeleton__cube"></div>
-					<div style="max-width: 130px;height: 10px;" class="intranet-widget-skeleton__line"></div>
-					<div style="width: 12px; height: 12px; margin-left: auto;" class="intranet-widget-skeleton__circle"></div>
+					<div class="intranet-widget-skeleton__cube intranet-widget-skeleton__item-icon"></div>
+					${text}
+					${options.action === 'below' ? '' : main_core.Tag.render`
+						<div class="${options.action === 'button' ? 'intranet-widget-skeleton__btn' : 'intranet-widget-skeleton__circle'} intranet-widget-skeleton__item-action"></div>
+					`}
 				</div>
 			</div>
 		`;

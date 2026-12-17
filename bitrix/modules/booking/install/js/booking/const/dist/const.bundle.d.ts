@@ -9,6 +9,8 @@ type NotificationFieldsMap = typeof BX.Booking.Const.NotificationFieldsMap;
 
 type Grid = typeof BX.Booking.Const.Grid;
 
+type ServiceResult<T> = [null, T] | [Error, null];
+
 declare namespace BX.Booking.Const {
 	enum AhaMoment {
 		Banner = "banner",
@@ -148,7 +150,8 @@ declare namespace BX.Booking.Const {
 	enum BusySlot {
 		OffHours = "offHours",
 		Intersection = "intersection",
-		IntersectionOverbooking = "intersection-overbooking"
+		IntersectionOverbooking = "intersection-overbooking",
+		Unavailable = "unavailable"
 	}
 
 	enum CrmEntity {
@@ -183,6 +186,10 @@ declare namespace BX.Booking.Const {
 		readonly WeekDays: readonly ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 	}>;
 
+	enum DealErrorCode {
+		CategoryNotFound = "CATEGORY_NOT_FOUND"
+	}
+
 	enum EntityDataAttribute {
 		Booking = "booking",
 		WaitListItem = "wait-list-item"
@@ -208,17 +215,33 @@ declare namespace BX.Booking.Const {
 		Lead = "LEAD"
 	}
 
+	/**
+	 * Codes of `Bitrix\Booking\Internals\Exception\Exception`. The server owns every check behind
+	 * them, so the interface picks what to show by the code it gets back and by nothing else.
+	 */
+	enum ErrorCode {
+		ResourceTypeNotFound = 1013,
+		ResourceTypeNameTaken = 1053,
+		ResourceTypeNameEmpty = 1054,
+		ResourceTypeNameTooLong = 1055,
+		ResourceTypeHasResources = 1057,
+		ResourceTypeTargetNotFound = 1058,
+		ResourceCalendarAccessDenied = 1059
+	}
+
 	enum EventName {
 		CloseWizard = "booking:resource-creation-wizard:close",
 		CloseYandexIntegrationWizard = "booking:yandex-integration-wizard:close",
 		CloseSkuResourcesEditor = "booking:sku-resources-editor:close",
 		CreateBookings = "booking:booking:create",
 		DeleteBooking = "booking:booking:delete",
+		DeleteBookings = "booking:booking:delete-list",
 		UpdateBooking = "booking:booking:update",
 		StartLockedBookingAnimation = "booking:booking:startLockedBookingAnimation",
 		BookingOpenSkusSettings = "booking:booking:open-skus-settings",
 		MultiBookingShowPreviousPeriod = "booking:booking:multi-booking-show-previous-period",
 		MultiBookingShowNextPeriod = "booking:booking:multi-booking-show-next-period",
+		ResourceCreated = "booking:resource:created",
 		AiCallBannerClosed = "booking:banner:ai-call:closed"
 	}
 
@@ -379,6 +402,11 @@ declare namespace BX.Booking.Const {
 	enum ScrollDirection {
 		Vertical = "scrollTop",
 		Horizontal = "scrollLeft"
+	}
+
+	enum TransferIntent {
+		Delete = "delete",
+		Disable = "disable"
 	}
 
 	enum Communication {

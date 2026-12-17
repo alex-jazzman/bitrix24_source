@@ -2,10 +2,17 @@
  * @module im/messenger/controller/dialog/lib/sticker/src/ui/grid/element/sticker
  */
 jn.define('im/messenger/controller/dialog/lib/sticker/src/ui/grid/element/sticker', (require, exports, module) => {
+	const { Type } = require('type');
 	const { SafeImage } = require('layout/ui/safe-image');
+	const {
+		AnimatedStickerView,
+	} = require('im/messenger/controller/dialog/lib/sticker/src/ui/grid/element/animated-sticker');
+	const { StickerHelper } = require('im/messenger/lib/helper');
 	const { getLoggerWithContext } = require('im/messenger/lib/logger');
 
 	const logger = getLoggerWithContext('dialog--sticker', 'StickerView');
+
+	const STICKER_SIZE = 72;
 
 	/**
 	 * @class StickerView
@@ -18,6 +25,10 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/ui/grid/element/sticke
 		 */
 		static defaultProps = {
 			ref: () => {},
+			type: 'image',
+			previewUri: null,
+			canAnimate: false,
+			onAnimationError: () => {},
 		};
 
 		/**
@@ -54,23 +65,62 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/ui/grid/element/sticke
 						this.ref = ref;
 					},
 				},
-				SafeImage({
+				this.#shouldPlayAnimation() ? null : SafeImage({
 					withShimmer: true,
-					uri: this.props.uri,
+					uri: this.#getImageUri(),
 					wrapperStyle: {
-						width: 72,
-						height: 72,
+						width: STICKER_SIZE,
+						height: STICKER_SIZE,
 						borderRadius: 6,
 					},
 					style: {
-						width: 72,
-						height: 72,
+						width: STICKER_SIZE,
+						height: STICKER_SIZE,
 						borderRadius: 4,
 					},
 					resizeMode: 'contain',
 					clickable: false,
 				}),
+				this.#renderAnimation(),
 			);
+		}
+
+		/**
+		 * @return {string | null}
+		 */
+		#getImageUri()
+		{
+			return StickerHelper.getStillUri(this.props);
+		}
+
+		#renderAnimation()
+		{
+			if (!this.#shouldPlayAnimation())
+			{
+				return null;
+			}
+
+			return AnimatedStickerView({
+				testId: `sticker-animation-${this.props.id}`,
+				uri: this.props.uri,
+				size: STICKER_SIZE,
+				onError: () => {
+					logger.warn('#renderAnimation: playback refused', this.props.id, this.props.uri);
+					this.props.onAnimationError(this.props.uri);
+				},
+			});
+		}
+
+		#isAnimated()
+		{
+			return StickerHelper.isAnimated(this.props);
+		}
+
+		#shouldPlayAnimation()
+		{
+			return this.#isAnimated()
+				&& this.props.canAnimate
+				&& Type.isStringFilled(this.props.uri);
 		}
 
 		#getContainerStyle()
@@ -97,6 +147,9 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/ui/grid/element/sticke
 				packId: this.props.packId,
 				packType: this.props.packType,
 				uri: this.props.uri,
+				// the surfaces the click leads to are static and draw the sticker by its still image
+				previewUri: this.props.previewUri,
+				type: this.props.type,
 				width: this.props.width,
 				height: this.props.height,
 			};

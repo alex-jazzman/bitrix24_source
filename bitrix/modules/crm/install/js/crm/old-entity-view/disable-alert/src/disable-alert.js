@@ -5,6 +5,7 @@ import './disable-alert.css';
 import OldEntityDisableAlertContent from './alert-content/old-entity-disable';
 import OldInvoiceReadonlyAlertContent from './alert-content/old-invoice-readonly';
 import OldInvoiceWarningAlertContent from './alert-content/old-invoice-warning';
+import { OldInvoiceExportOnlyWarningAlertContent } from './alert-content/old-invoice-export-only-warning';
 
 export type DisableAlertOptions = {
 	alertContainer: HTMLElement,
@@ -51,6 +52,8 @@ export class DisableAlert
 	{
 		switch (name)
 		{
+			case 'old-invoice-export-only-warning':
+				return new OldInvoiceExportOnlyWarningAlertContent(this.#alertContainer, this.#contentOptions).createNode();
 			case 'old-invoice-warning':
 				return new OldInvoiceWarningAlertContent(this.#alertContainer, this.#contentOptions).createNode();
 			case 'old-invoice-readonly':

@@ -1166,7 +1166,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				required: true
 			}
 		},
-		emits: ['addTask', 'copyTask', 'fromTemplate', 'fromCheckListItem', 'update:creationError', 'close'],
+		emits: ['addTask', 'copyTask', 'fromTemplate', 'update:creationError', 'close'],
 		setup() {
 			return {
 				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
@@ -1201,7 +1201,6 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 						@addTask="$emit('addTask')"
 						@copyTask="$emit('copyTask', $event)"
 						@fromTemplate="$emit('fromTemplate', $event)"
-						@fromCheckListItem="$emit('fromCheckListItem')"
 						ref="addTaskButton"
 					/>
 					<UiButton
@@ -2022,6 +2021,97 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 	`
 	};
 
+	// SC-004: a deadline nobody disposed of follows the default deadline setting on its own, and the
+	// setting can be saved on another surface while the create form just sits open. Such a deadline is
+	// none of the user's doing, so it is left out of the comparison that asks about unsaved changes.
+	const AUTOMATIC_DEADLINE = 0;
+	function hasUserChanges(task, taskInitial) {
+		const isDeadlineAutomatic = task?.deadlineManuallySet !== true;
+		return JSON.stringify(comparableTask(task, isDeadlineAutomatic)) !== JSON.stringify(comparableTask(taskInitial, isDeadlineAutomatic));
+	}
+	function comparableTask(task, isDeadlineAutomatic) {
+		if (!task || !isDeadlineAutomatic) {
+			return task;
+		}
+		return {
+			...task,
+			deadlineTs: AUTOMATIC_DEADLINE
+		};
+	}
+
+	const CopyDraftAction = Object.freeze({
+		Ignore: 'ignore',
+		Refuse: 'refuse',
+		Register: 'register'
+	});
+	function hasOpenCopyDraft(copyDrafts, entityId) {
+		return Boolean(copyDrafts?.[entityId]);
+	}
+	function canReceiveCopyDraft(targetConfig, task) {
+		return targetConfig?.canReceive(task) === true;
+	}
+	function resolveCopyDraftReceipt(params) {
+		const {
+			draft,
+			task,
+			targetConfig,
+			hasOpenDraft,
+			isUnmounted
+		} = params;
+		if (!draft || isUnmounted) {
+			return {
+				action: CopyDraftAction.Ignore,
+				errorCode: null,
+				rootId: null
+			};
+		}
+		if (!canReceiveCopyDraft(targetConfig, task)) {
+			return refuse(tasks_v2_component_fields_checkList.CopyErrorCode.AccessDenied);
+		}
+		if (hasOpenDraft) {
+			return refuse(tasks_v2_component_fields_checkList.CopyErrorCode.CopyFailed);
+		}
+		return {
+			action: CopyDraftAction.Register,
+			errorCode: null,
+			rootId: draft.rootId
+		};
+	}
+	function resolveCopyDraftRefusal(params) {
+		const {
+			draft,
+			errorCode,
+			targetConfig,
+			isUnmounted
+		} = params;
+		if (!draft || isUnmounted) {
+			return null;
+		}
+		return tasks_v2_component_fields_checkList.getCopyErrorPresentation({
+			code: errorCode,
+			message: ''
+		}, targetConfig);
+	}
+	function resolveHasChanges(params) {
+		const {
+			hasOpenDraft,
+			isEdit,
+			task,
+			taskInitial
+		} = params;
+		if (hasOpenDraft) {
+			return true;
+		}
+		return !isEdit && hasUserChanges(task, taskInitial);
+	}
+	function refuse(errorCode) {
+		return {
+			action: CopyDraftAction.Refuse,
+			errorCode,
+			rootId: null
+		};
+	}
+
 	function getInitialRequireResult(initialTask, defaultRequireResult, isRequiredResultAvailable) {
 		if (!isRequiredResultAvailable) {
 			return false;
@@ -2043,24 +2133,6 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				bottom: refs.title?.offsetHeight ?? 0
 			}),
 			getTargetContainer: () => refs.main
-		};
-	}
-
-	// SC-004: a deadline nobody disposed of follows the default deadline setting on its own, and the
-	// setting can be saved on another surface while the create form just sits open. Such a deadline is
-	// none of the user's doing, so it is left out of the comparison that asks about unsaved changes.
-	const AUTOMATIC_DEADLINE = 0;
-	function hasUserChanges(task, taskInitial) {
-		const isDeadlineAutomatic = task?.deadlineManuallySet !== true;
-		return JSON.stringify(comparableTask(task, isDeadlineAutomatic)) !== JSON.stringify(comparableTask(taskInitial, isDeadlineAutomatic));
-	}
-	function comparableTask(task, isDeadlineAutomatic) {
-		if (!task || !isDeadlineAutomatic) {
-			return task;
-		}
-		return {
-			...task,
-			deadlineTs: AUTOMATIC_DEADLINE
 		};
 	}
 
@@ -2302,7 +2374,6 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				popupTeleportTarget: this.popupTeleportTarget,
 				focusVisible: this.focusVisible,
 				cardType: tasks_v2_const.CardType.Full,
-				checkListItemId: this.checkListItemId,
 				/** @type { TaskModel } */
 				task: ui_vue3.computed(() => tasks_v2_provider_service_taskService.taskService.getStoreTask(this.taskId)),
 				/** @type { number | string } */
@@ -2326,9 +2397,10 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				type: Object,
 				required: true
 			},
-			checkListItemId: {
-				type: Number,
-				default: 0
+			checkListCopyDraft: {
+				/** @type CheckListCopyDraftPayload */
+				type: Object,
+				default: null
 			},
 			analytics: {
 				type: Object,
@@ -2427,7 +2499,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				templateStateFlags: `${tasks_v2_const.Model.Interface}/templateStateFlags`,
 				taskUserFieldScheme: `${tasks_v2_const.Model.Interface}/taskUserFieldScheme`,
 				templateUserFieldScheme: `${tasks_v2_const.Model.Interface}/templateUserFieldScheme`,
-				currentUserId: `${tasks_v2_const.Model.Interface}/currentUserId`
+				currentUserId: `${tasks_v2_const.Model.Interface}/currentUserId`,
+				checkListCopyDrafts: `${tasks_v2_const.Model.Interface}/checkListCopyDrafts`
 			}),
 			task() {
 				return tasks_v2_provider_service_taskService.taskService.getStoreTask(this.taskId);
@@ -2443,6 +2516,12 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					return [];
 				}
 				return this.$store.getters[`${tasks_v2_const.Model.CheckList}/getByIds`](this.task.checklist);
+			},
+			hasCheckListCopyDraft() {
+				return hasOpenCopyDraft(this.checkListCopyDrafts, this.taskId);
+			},
+			checkListCopyTargetConfig() {
+				return tasks_v2_component_fields_checkList.getCopyTargetConfig(this.taskId);
 			},
 			isEdit() {
 				return tasks_v2_lib_idUtils.idUtils.isReal(this.taskId);
@@ -2993,21 +3072,27 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					}
 				}
 				await this.$store.dispatch(`${tasks_v2_const.Model.Tasks}/clearFieldsFilled`, this.taskId);
-				if (openedCards.shouldLoadTaskFromServer(this.taskId, this.isEdit, this.isTemplate, Boolean(this.task), this.isPartiallyLoaded)) {
+				const shouldLoadTask = openedCards.shouldLoadTaskFromServer(this.taskId, this.isEdit, this.isTemplate, Boolean(this.task), this.isPartiallyLoaded);
+				if (shouldLoadTask) {
 					tasks_v2_provider_service_taskService.taskService.setSilentErrorMode(true);
 					const {
 						error
 					} = await tasks_v2_provider_service_taskService.taskService.get(this.taskId);
 					tasks_v2_provider_service_taskService.taskService.setSilentErrorMode(false);
-					this.taskGetError = error;
+
+					// A read dropped by a lost access returns no error, the card must stay in NoRights.
+					this.taskGetError = error ?? this.taskGetError;
 					if (!this.isTemplate) {
 						await tasks_v2_provider_service_viewersService.viewersService.count(this.taskId);
 					}
+				} else if (this.isEdit) {
+					void tasks_v2_provider_service_taskService.taskService.restorePendingRelationsForOwner(this.taskId);
 				}
 				if (!this.task) {
 					this.isLoading = false;
 					this.isAccessRequested = await tasks_v2_provider_service_taskService.taskService.isAccessRequested(this.taskId);
 					this.accessRequestError = this.isAccessRequested ? main_core.Loc.getMessage('TASKS_V2_TASK_FULL_CARD_PLACEHOLDER_ACCESS_ALREADY_REQUESTED') : null;
+					this.refuseCheckListCopyDraft(tasks_v2_component_fields_checkList.CopyErrorCode.AccessDenied);
 					this.announceBootstrapEnd(tasks_v2_const.EventName.FullCardInitFailed, {
 						taskId: this.taskId
 					});
@@ -3028,6 +3113,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				this.taskInitial = this.task;
 				this.applyRequestedFilledFields();
 				this.openInitialField();
+				await this.receiveCheckListCopyDraft();
 				if (this.openReplicationSheet && this.wasFilled(tasks_v2_const.TaskField.Replication)) {
 					void this.$nextTick(() => {
 						this.isReplicationSheetShown = true;
@@ -3074,7 +3160,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			},
 			subscribeEvents() {
 				main_core_events.EventEmitter.subscribe(tasks_v2_const.EventName.FullCardHasChanges, this.handleHasChanges);
+				main_core_events.EventEmitter.subscribe(tasks_v2_const.EventName.TaskAccessRevoked, this.handleTaskAccessRevoked);
 				main_core_events.EventEmitter.subscribe(tasks_v2_const.EventName.CloseAllBottomSheets, this.closeAllSheets);
+				main_core_events.EventEmitter.subscribe(tasks_v2_const.EventName.TaskLostAccess, this.handleTaskLostAccess);
 				main_core_events.EventEmitter.subscribe('BX.Main.Popup:onShow', this.handlePopupShow);
 				main_core.Event.bind(document, 'keydown', this.handleKeyDown, {
 					capture: true
@@ -3082,11 +3170,25 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			},
 			unsubscribeEvents() {
 				main_core_events.EventEmitter.unsubscribe(tasks_v2_const.EventName.FullCardHasChanges, this.handleHasChanges);
+				main_core_events.EventEmitter.unsubscribe(tasks_v2_const.EventName.TaskAccessRevoked, this.handleTaskAccessRevoked);
 				main_core_events.EventEmitter.unsubscribe(tasks_v2_const.EventName.CloseAllBottomSheets, this.closeAllSheets);
+				main_core_events.EventEmitter.unsubscribe(tasks_v2_const.EventName.TaskLostAccess, this.handleTaskLostAccess);
 				main_core_events.EventEmitter.unsubscribe('BX.Main.Popup:onShow', this.handlePopupShow);
 				main_core.Event.unbind(document, 'keydown', this.handleKeyDown, {
 					capture: true
 				});
+			},
+			handleTaskAccessRevoked(event) {
+				const {
+					id
+				} = event.getData();
+				if (id !== this.taskId) {
+					return;
+				}
+				this.taskGetError = {
+					message: 'access_denied'
+				};
+				this.isLoading = false;
 			},
 			closeAllSheets(event) {
 				const {
@@ -3106,6 +3208,22 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 						this[sheet] = false;
 					}
 				}
+			},
+			handleTaskLostAccess(event) {
+				const {
+					taskId
+				} = event.getData() || {};
+				if (!isSameTaskId(taskId, this.taskId)) {
+					return;
+				}
+				this.closeAllSheets(new main_core_events.BaseEvent({
+					data: {}
+				}));
+				this.taskGetError = new Error('access_denied');
+				void tasks_v2_provider_service_taskService.taskService.isAccessRequested(this.taskId).then(isRequested => {
+					this.isAccessRequested = isRequested;
+					this.accessRequestError = this.isAccessRequested ? main_core.Loc.getMessage('TASKS_V2_TASK_FULL_CARD_PLACEHOLDER_ACCESS_ALREADY_REQUESTED') : null;
+				});
 			},
 			handlePopupShow(event) {
 				const popup = event.getCompatData()[0];
@@ -3180,13 +3298,20 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					return;
 				}
 				this.taskId = id;
-				tasks_v2_provider_service_fileService.fileService.replace(this.id, id);
-				tasks_v2_component_entityText.entityTextEditor.replace(this.id, id);
-				const isSuccess = Boolean(id);
-				this.sendAddTaskAnalytics(isSuccess, checklists);
-				this.fireLegacyGlobalEvent();
-				if (!this.isTemplate) {
-					await tasks_v2_provider_service_viewersService.viewersService.count(this.taskId);
+
+				// The task is the server's already, so a refusal of anything below is ours alone: the card has
+				// switched to the created task, and telling the user about a failure would offer a repeat of it.
+				try {
+					tasks_v2_provider_service_fileService.fileService.replace(this.id, id);
+					tasks_v2_component_entityText.entityTextEditor.replace(this.id, id);
+					const isSuccess = Boolean(id);
+					this.sendAddTaskAnalytics(isSuccess, checklists);
+					this.fireLegacyGlobalEvent();
+					if (!this.isTemplate) {
+						await tasks_v2_provider_service_viewersService.viewersService.count(this.taskId);
+					}
+				} catch (applyError) {
+					console.error('TaskFullCard: the created task is applied only in part', applyError);
 				}
 			},
 			async copyTask(event) {
@@ -3239,32 +3364,6 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				tasks_v2_component_entityText.entityTextEditor.replace(this.id, id);
 				this.fireLegacyGlobalEvent();
 			},
-			async createFromCheckListItem() {
-				this.flushDescriptionChanges();
-				const [id, error] = await tasks_v2_provider_service_checkListService.checkListService.createTaskFromItem(this.checkListItemId, this.task);
-				if (!id) {
-					this.handleCreationError(error);
-					return;
-				}
-				this.taskId = id;
-
-				// The task and the link are the server's already, so a refusal of anything below is ours alone: the card
-				// has switched to the created task, and telling the user about a failure would offer a repeat of it.
-				try {
-					tasks_v2_provider_service_fileService.fileService.replace(this.id, id);
-					tasks_v2_component_entityText.entityTextEditor.replace(this.id, id);
-					this.fireLegacyGlobalEvent();
-					await tasks_v2_provider_service_viewersService.viewersService.count(this.taskId);
-
-					// Last of the steps: the funnel is the one thing the card itself does not need.
-					tasks_v2_lib_analytics.analytics.sendLinkTaskCreate(this.analytics, {
-						taskId: id,
-						itemId: this.checkListItemId
-					});
-				} catch (error) {
-					console.error('TaskFullCard: the created task is applied only in part', error);
-				}
-			},
 			handleCreationError(error) {
 				this.creationError = true;
 				ui_notificationManager.Notifier.notifyViaBrowserProvider({
@@ -3289,6 +3388,41 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			openCheckList(checkListId) {
 				this.checkListId = checkListId;
 				this.isCheckListSheetShown = true;
+			},
+			async receiveCheckListCopyDraft() {
+				const receipt = resolveCopyDraftReceipt({
+					draft: this.checkListCopyDraft,
+					task: this.task,
+					targetConfig: this.checkListCopyTargetConfig,
+					hasOpenDraft: this.hasCheckListCopyDraft,
+					isUnmounted: this.isUnmounted
+				});
+				if (receipt.action === CopyDraftAction.Ignore) {
+					return;
+				}
+				if (receipt.action === CopyDraftAction.Refuse) {
+					this.refuseCheckListCopyDraft(receipt.errorCode);
+					return;
+				}
+				try {
+					await tasks_v2_provider_service_checkListService.checkListService.registerCopyDraft(this.taskId, this.checkListCopyDraft);
+				} catch (error) {
+					console.error('TaskFullCard: failed to put the checklist copy draft on the card', error);
+					this.refuseCheckListCopyDraft(tasks_v2_component_fields_checkList.CopyErrorCode.CopyFailed);
+					return;
+				}
+				this.openCheckList(receipt.rootId);
+			},
+			refuseCheckListCopyDraft(code) {
+				const presentation = resolveCopyDraftRefusal({
+					draft: this.checkListCopyDraft,
+					errorCode: code,
+					targetConfig: this.checkListCopyTargetConfig,
+					isUnmounted: this.isUnmounted
+				});
+				if (presentation) {
+					tasks_v2_component_fields_checkList.CheckListNotifier.notifyCopyError(main_core.Loc.getMessage(presentation.labelKey));
+				}
 			},
 			closeCheckList(checkListId) {
 				this.checkListId = checkListId;
@@ -3322,12 +3456,19 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				const handleResult = {
 					taskId: this.taskId
 				};
-				if (this.isEdit || event.getData().taskId !== this.taskId) {
+				if (event.getData().taskId !== this.taskId) {
 					handleResult.hasChanges = false;
 					return handleResult;
 				}
-				this.flushDescriptionChanges();
-				handleResult.hasChanges = hasUserChanges(this.task, this.taskInitial);
+				if (!this.isEdit) {
+					this.flushDescriptionChanges();
+				}
+				handleResult.hasChanges = resolveHasChanges({
+					hasOpenDraft: this.hasCheckListCopyDraft,
+					isEdit: this.isEdit,
+					task: this.task,
+					taskInitial: this.taskInitial
+				});
 				return handleResult;
 			},
 			tryClose() {
@@ -3644,7 +3785,6 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 						@addTask="addTask"
 						@copyTask="copyTask"
 						@fromTemplate="createFromTemplate"
-						@fromCheckListItem="createFromCheckListItem"
 						@close="tryClose"
 						ref="footerCreate"
 					/>
@@ -3675,6 +3815,42 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		</div>
 	`
 	};
+
+	function toCardAppProps(params) {
+		const {
+			taskId,
+			checkListCopyDraft,
+			analytics,
+			url,
+			link,
+			closeCompleteUrl,
+			embedded,
+			onCloseEmbedded,
+			openReplicationSheet,
+			replicationSheetSection,
+			openReplicationAgenda,
+			replicationAgendaRange,
+			filledFields,
+			focusVisible,
+			isScrumContext,
+			...initialTask
+		} = params;
+		return {
+			id: taskId,
+			initialTask: Object.fromEntries(Object.entries(initialTask).filter(([, value]) => !main_core.Type.isNil(value))),
+			checkListCopyDraft,
+			analytics,
+			embedded,
+			onCloseEmbedded,
+			openReplicationSheet,
+			replicationSheetSection,
+			openReplicationAgenda,
+			replicationAgendaRange,
+			filledFields,
+			focusVisible,
+			isScrumContext
+		};
+	}
 
 	class ClosePopup {
 		show(onOk) {
@@ -3868,39 +4044,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			if (this.#isTornDown) {
 				return null;
 			}
-			const {
-				taskId,
-				checkListItemId,
-				analytics,
-				url,
-				link,
-				closeCompleteUrl,
-				embedded,
-				onCloseEmbedded,
-				openReplicationSheet,
-				replicationSheetSection,
-				openReplicationAgenda,
-				replicationAgendaRange,
-				filledFields,
-				focusVisible,
-				isScrumContext,
-				...initialTask
-			} = this.#params;
 			const application = ui_vue3.BitrixVue.createApp(App, {
-				id: taskId,
-				initialTask: Object.fromEntries(Object.entries(initialTask).filter(([, value]) => !main_core.Type.isNil(value))),
-				checkListItemId,
-				analytics,
-				embedded,
-				onCloseEmbedded,
-				openReplicationSheet,
-				replicationSheetSection,
-				openReplicationAgenda,
-				replicationAgendaRange,
-				filledFields,
-				popupTeleportTarget,
-				focusVisible,
-				isScrumContext
+				...toCardAppProps(this.#params),
+				popupTeleportTarget
 			});
 			application.mixin(ui_vue3_mixins_locMixin.locMixin);
 			application.use(tasks_v2_core.Core.getStore());

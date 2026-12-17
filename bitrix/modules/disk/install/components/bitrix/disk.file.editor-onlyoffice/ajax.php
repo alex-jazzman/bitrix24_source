@@ -1,13 +1,16 @@
 <?php
 
 use Bitrix\Disk;
+use Bitrix\Disk\Config\Feature\OnlyOfficeSessionEndLockFlag;
 use Bitrix\Disk\Document\Online\UserInfoToken;
 use Bitrix\Disk\Document\OnlyOffice;
 use Bitrix\Disk\Document\OnlyOffice\Editor\ConfigBuilder;
 use Bitrix\Disk\Document\OnlyOffice\Filters\DocumentSessionCheck;
 use Bitrix\Disk\Document\OnlyOffice\OnlyOfficeHandler;
 use Bitrix\Disk\Internal\Service\DocumentPresence\PresenceService;
+use Bitrix\Disk\Internal\Service\OnlyOffice\Save\SessionStateReader;
 use Bitrix\Disk\User;
+use Bitrix\Main\Config\Feature;
 use Bitrix\Main\HttpResponse;
 use Bitrix\Main\Engine;
 use Bitrix\Main\Error;
@@ -73,6 +76,16 @@ class DiskFileEditorOnlyOfficeController extends Engine\Controller
 							return (new Engine\JsonPayload())->getData()['documentSessionHash'];
 						})
 					,
+				],
+				'-prefilters' => [
+					ActionFilter\Authentication::class,
+				],
+			],
+			'getSessionState' => [
+				'+prefilters' => [
+					new Bitrix\Main\Engine\ActionFilter\CloseSession(),
+					new ActionFilter\ContentType([ActionFilter\ContentType::JSON]),
+					$this->getSessionStateCheck(),
 				],
 				'-prefilters' => [
 					ActionFilter\Authentication::class,
@@ -153,6 +166,14 @@ class DiskFileEditorOnlyOfficeController extends Engine\Controller
 
 			return null;
 		}
+		// A terminated row, or one waiting for a repeated drop, answers like one deleted before revocation
+		// and keeps no key alive for co-authors.
+		if ($documentSession->isTerminal())
+		{
+			$this->addError(new Error("Session {$documentSession->getId()} is terminated."));
+
+			return null;
+		}
 		$documentInfo = $documentSession->getInfo();
 		if (!$documentInfo)
 		{
@@ -168,6 +189,18 @@ class DiskFileEditorOnlyOfficeController extends Engine\Controller
 				'updateTime' => $documentInfo->getUpdateTime(),
 			],
 		];
+	}
+
+	public function getSessionStateAction(Disk\Document\Models\DocumentSession $documentSession): ?array
+	{
+		if ($documentSession->isView())
+		{
+			$this->addError(new Error("Could not read state by view session: {$documentSession->getId()}."));
+
+			return null;
+		}
+
+		return (new SessionStateReader())->read($documentSession);
 	}
 
 	public function getUserInfoAction(int $userId, string $infoToken, Disk\Document\Models\DocumentSession $documentSession): ?array
@@ -246,6 +279,24 @@ class DiskFileEditorOnlyOfficeController extends Engine\Controller
 		$response->setContent($content);
 
 		return $response;
+	}
+
+	private function getSessionStateCheck(): DocumentSessionCheck
+	{
+		$check = (new DocumentSessionCheck())
+			->enableOwnerCheck()
+			->enableHashCheck(function(){
+				return (new Engine\JsonPayload())->getData()['documentSessionHash'] ?? null;
+			})
+		;
+
+		// A guest of a public link reads the state of his session under the public account of the editor.
+		if (Feature::isEnabled(OnlyOfficeSessionEndLockFlag::class))
+		{
+			$check->enableGuestSessionOfDocumentEditor();
+		}
+
+		return $check;
 	}
 
 	private function getPresenceActionConfiguration(): array

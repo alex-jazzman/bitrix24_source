@@ -1333,6 +1333,9 @@ this.BX.Intranet = this.BX.Intranet || {};
 
 	class HeaderMartaButton {
 		#observer = null;
+		#counter = null;
+		#counterValue = 0;
+		#clone = null;
 		constructor() {
 			this.slot = null;
 		}
@@ -1374,8 +1377,48 @@ this.BX.Intranet = this.BX.Intranet || {};
 					}
 				}
 			});
+			this.#clone = clone;
+			this.#updateCounterDescription();
 			main_core.Dom.append(clone, this.slot);
 			main_core.Dom.addClass(this.slot, '--ready');
+			if (main_core.Dom.hasClass(button, '--bitrixgpt') && main_core.Dom.hasClass(button, '--unread-indicator')) {
+				main_core_events.EventEmitter.subscribe('IM.Counters:onUpdate', event => {
+					this.#counterValue = event.getData().copilot;
+					this.#counter?.update(this.#counterValue);
+					this.#updateCounterDescription();
+				});
+				// IM sends the initial counters once, possibly before the button appeared
+				main_core_events.EventEmitter.emit('IM.Counters:onUpdateRequest');
+				void this.#renderCounter(clone);
+			}
+		}
+		async #renderCounter(clone) {
+			const {
+				Counter,
+				CounterStyle
+			} = await main_core.Runtime.loadExtension('ui.cnt');
+			this.#counter = new Counter({
+				value: this.#counterValue,
+				useAirDesign: true,
+				hideIfZero: true,
+				style: CounterStyle.FILLED_ALERT
+			});
+			// aria-label of the button hides inner text from screen readers, so the counter is linked as a description
+			main_core.Dom.attr(this.#counter.getContainer(), 'id', 'air-header-marta-counter');
+			const wrapper = main_core.Dom.create('span', {
+				props: {
+					className: 'air-header__marta-counter'
+				}
+			});
+			main_core.Dom.append(this.#counter.getContainer(), wrapper);
+			main_core.Dom.append(wrapper, clone);
+			this.#updateCounterDescription();
+		}
+
+		// the clone also copies the description of the original button, so it is always set explicitly
+		#updateCounterDescription() {
+			const isDescribed = this.#counter !== null && this.#counterValue > 0;
+			main_core.Dom.attr(this.#clone, 'aria-describedby', isDescribed ? 'air-header-marta-counter' : null);
 		}
 		waitForButton() {
 			if (this.#observer) {
@@ -1999,6 +2042,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 				this.#vueApp = application;
 				await application.mount({
 					dialogId: initialChat.dialogId,
+					openUnread: initialChat.openUnread === true,
 					chatId: initialChat.chatId,
 					aiAssistantBotId: initialChat.chatId,
 					rootContainer: this.#contentContainer
@@ -2428,35 +2472,56 @@ this.BX.Intranet = this.BX.Intranet || {};
 		}
 		static #setInitialClickHandler() {
 			main_core.Event.bind(this.#avatarWrapper, 'click', event => {
-				const focusFirst = event.detail === 0;
-				main_core.Event.unbindAll(this.#avatarWrapper);
-				this.#getWidgetLoader().getPopup().setFixed(true);
+				this.#ensureWidget().then(() => this.#showAvatarWidget(event.detail === 0)).catch(error => console.error(error));
+			});
+		}
+		static #ensureWidget() {
+			if (!this.#options || !this.#avatarWrapper) {
+				return Promise.reject(new Error('Avatar button is not initialized'));
+			}
+			return this.#cache.remember('widgetReady', () => {
+				const loaderPopup = this.#getWidgetLoader().getPopup();
+				loaderPopup.setFixed(true);
+				const visible = new Promise((resolve, reject) => {
+					const cleanup = () => {
+						loaderPopup.unsubscribe('onAfterShow', onShow);
+						loaderPopup.unsubscribe('onClose', onUnavailable);
+						loaderPopup.unsubscribe('onDestroy', onUnavailable);
+					};
+					const onShow = () => {
+						cleanup();
+						resolve();
+					};
+					const onUnavailable = () => {
+						cleanup();
+						reject(new Error('Avatar loader is unavailable'));
+					};
+					loaderPopup.subscribe('onAfterShow', onShow);
+					loaderPopup.subscribe('onClose', onUnavailable);
+					loaderPopup.subscribe('onDestroy', onUnavailable);
+				});
 				this.#getWidgetLoader().createSkeletonFromConfig(this.#options.skeleton).show();
 				this.#setLoadingState(true);
 				this.#setHiddenAvatar();
-				main_core.Runtime.loadExtension(['intranet.avatar-widget']).then(() => {
-					this.#showWidget(focusFirst);
-				}).catch(() => {
+				const content = main_core.Runtime.loadExtension(['intranet.avatar-widget']).then(() => this.#getContent());
+				return Promise.all([content, visible]).then(([response]) => {
+					this.#getWidgetLoader().clearBeforeInsertContent();
+					this.#setLoadingState(false);
+					const widget = intranet_avatarWidget.AvatarWidget.getInstance().setOptions({
+						buttonWrapper: this.#avatarWrapper,
+						loader: this.#getWidgetLoader().getPopup(),
+						data: response.data
+					});
+					main_core.Event.unbindAll(this.#avatarWrapper);
+					main_core.Event.bind(this.#avatarWrapper, 'click', event => {
+						this.#showAvatarWidget(event.detail === 0);
+					});
+					return widget;
+				}).catch(error => {
+					this.#cache.delete('widgetReady');
 					this.#showLoadingError();
+					throw error;
 				});
-			});
-		}
-		static #showWidget(focusFirst) {
-			this.#getContent().then(response => {
-				this.#getWidgetLoader().clearBeforeInsertContent();
-				this.#setLoadingState(false);
-				intranet_avatarWidget.AvatarWidget.getInstance().setOptions({
-					buttonWrapper: this.#avatarWrapper,
-					loader: this.#getWidgetLoader().getPopup(),
-					data: response.data
-				});
-				this.#showAvatarWidget(focusFirst);
-				main_core.Event.bind(this.#avatarWrapper, 'click', event => {
-					this.#showAvatarWidget(event.detail === 0);
-				});
-			}).catch(error => {
-				console.error(error);
-				this.#showLoadingError();
 			});
 		}
 		static #showAvatarWidget(focusFirst) {
@@ -2541,7 +2606,6 @@ this.BX.Intranet = this.BX.Intranet || {};
 			this.#getWidgetLoader().clearSkeleton();
 			this.#setLoadingState(false);
 			this.#getWidgetLoader().getPopup().close();
-			this.#setInitialClickHandler();
 			ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('INTRANET_AVATAR_WIDGET_LOAD_ERROR'), 'assertive');
 		}
 		static #setHiddenAvatar() {
@@ -3434,6 +3498,12 @@ this.BX.Intranet = this.BX.Intranet || {};
 	const languageSwitcher = new LanguageSwitcher();
 
 	const Template = new SiteTemplate();
+	BX.ready(() => {
+		const intent = BX.Timeman?.resolveManualDayReport?.(document.location.href, document.location.origin, main_core.Loc.getMessage('USER_ID'));
+		intent?.open({
+			bindElement: document.querySelector('[data-id="bx-avatar-widget"]')
+		}).catch(error => console.error(error));
+	});
 
 	// Compatibility
 	/**

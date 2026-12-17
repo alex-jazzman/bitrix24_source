@@ -4,7 +4,9 @@ import { Outline } from 'ui.icon-set.api.vue';
 import 'ui.icon-set.outline';
 
 import { Core } from 'tasks.v2.core';
+import { CardType } from 'tasks.v2.const';
 import { fieldHighlighter } from 'tasks.v2.lib.field-highlighter';
+import { idUtils } from 'tasks.v2.lib.id-utils';
 import { showLimit } from 'tasks.v2.lib.show-limit';
 import { analytics } from 'tasks.v2.lib.analytics';
 import { restoreOpenerFocus } from 'tasks.v2.lib.entity-selector-dialog';
@@ -36,6 +38,7 @@ export const AuditorsChip = {
 	{
 		return {
 			isDialogShown: false,
+			dialogAuditorsIds: [],
 		};
 	},
 	computed: {
@@ -95,17 +98,28 @@ export const AuditorsChip = {
 			}
 
 			this.isDialogShown = true;
+			this.dialogAuditorsIds = [...this.task.auditorsIds];
 			void usersDialog.show({
 				targetNode: this.$el,
 				ids: this.task.auditorsIds,
 				onClose: this.handleClose,
+				onSelect: this.cardType === CardType.Full && !idUtils.isReal(this.taskId) && !idUtils.isTemplate(this.taskId)
+					? this.handleDialogSelection : null,
+				onDeselect: this.cardType === CardType.Full && !idUtils.isReal(this.taskId) && !idUtils.isTemplate(this.taskId)
+					? this.handleDialogSelection : null,
 			});
+		},
+		handleDialogSelection(): void
+		{
+			const auditorsIds = usersDialog.getDialog().getSelectedItems().map((item) => item.getId());
+			void taskService.update(this.taskId, { auditorsIds });
 		},
 		handleClose(auditorsIds: number[]): void
 		{
 			this.isDialogShown = false;
+			const hasAddedAuditor = auditorsIds.some((id) => !this.dialogAuditorsIds.includes(id));
 
-			if (!this.isSelected && auditorsIds.length > 0)
+			if (hasAddedAuditor)
 			{
 				this.highlightField();
 

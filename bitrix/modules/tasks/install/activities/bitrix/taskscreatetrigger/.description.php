@@ -77,5 +77,6 @@ $arActivityDescription =
 		->setIcon(Outline::TASK->name)
 		->setColorIndex(ActivityColorIndex::BLUE->value)
 		->setExcluded(!TasksCreateTriggerFeature::isEnabled())
+		->set('TEST_RUN_DOCUMENT', ['emptyDocumentOutputs' => true])
 		->toArray()
 ;

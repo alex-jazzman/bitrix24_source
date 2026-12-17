@@ -61,6 +61,7 @@ const PERMANENT_REFUSALS: Set<string> = new Set([
 
 type MountedTab = {
 	container: Element,
+	remove: () => void,
 	unmount: () => void,
 };
 
@@ -97,7 +98,9 @@ type CallView = {
 		tabs: { [tabName: string]: HTMLElement },
 		tabsBody: { [tabName: string]: HTMLElement },
 	},
-	addTab: (title: string, tabId: string) => Promise<{ getContentContainerId: () => Element }>,
+	addTab: (title: string, tabId: string) => Promise<{ getContentContainerId: () => Element, remove: () => void }>,
+	moreTabsMenu?: { close: () => void } | null,
+	checkMoreButton?: () => void,
 	setActiveTab: (options: Object) => void,
 	[MEMO_KEY]?: TabMemo,
 };
@@ -184,6 +187,19 @@ function dropMountedTab(callView: CallView): void
 	tab?.unmount();
 }
 
+function removeRefusedTab(callView: CallView): void
+{
+	const memo = resolveMemo(callView);
+	const tab = memo.mounted;
+	memo.permanentlyRefused = true;
+	memo.openedByUser = false;
+	restoreActiveTab(callView);
+	callView.moreTabsMenu?.close();
+	dropMountedTab(callView);
+	tab?.remove();
+	callView.checkMoreButton?.();
+}
+
 /**
  * The application of a window whose tab has left the document, dropped. A tab still in the document
  * belongs to a window that is still on the screen, whatever else has happened on the page.
@@ -245,6 +261,12 @@ async function openTab(callView: CallView): Promise<boolean>
 		callId: callView.callId,
 		known: () => known,
 		apply: (next: SummaryState) => tabComponent.applyState(next),
+		refuse: (error: SummaryApiError) => {
+			if (PERMANENT_REFUSALS.has(error.code))
+			{
+				removeRefusedTab(callView);
+			}
+		},
 
 		// the window of a call that ended takes the node of the tab with it and unmounts nothing, so
 		// the first signal after that is where the application left behind is dropped
@@ -265,6 +287,7 @@ async function openTab(callView: CallView): Promise<boolean>
 
 	resolveMemo(callView).mounted = {
 		container,
+		remove: () => tab.remove(),
 		unmount: () => {
 			stopKeepingTheTabLast();
 			stopWatchingTheWindow();

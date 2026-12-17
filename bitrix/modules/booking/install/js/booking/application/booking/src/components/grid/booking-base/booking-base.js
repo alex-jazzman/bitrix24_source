@@ -2,7 +2,7 @@ import { mapGetters } from 'ui.vue3.vuex';
 
 import { BookingCard } from 'booking.component.booking-card';
 import { Grid, Model } from 'booking.const';
-import { bookingService } from 'booking.lib.booking';
+import { bookingGeometry } from 'booking.lib.booking';
 import { Duration } from 'booking.lib.duration';
 import { GridFactory, type GridBase } from 'booking.lib.grid';
 import { mousePosition } from 'booking.lib.mouse-position';
@@ -10,6 +10,7 @@ import { DatePeriod, type DatePeriodTs } from 'booking.lib.date-period';
 import { type BookingModel } from 'booking.model.bookings';
 import { type EnabledFeatures } from 'booking.model.interface';
 
+import { UiRestrictionPopup } from '../bookings/ui-restriction-popup/ui-restriction-popup';
 import { Actions, type ActionsPopupOptions } from './components/actions/actions';
 import { BookingAddClient } from './components/add-client/add-client';
 import { BookingDuration } from './components/booking-duration/booking-duration';
@@ -17,7 +18,7 @@ import { Counter } from './components/counter/counter';
 import { BookingPreviewPopup } from './components/preview-popup/preview-popup';
 import { Resize } from './components/resize/resize';
 import { MinDetailedBookingDurationMs } from './const';
-import { BookingCardDataService } from './lib/card-data/booking-card-data-service';
+import { BookingCardData } from './lib/card-data/booking-card-data';
 import { bookingStatesMixin } from './mixins/booking-states-mixin';
 import { dropHandlerMixin } from './mixins/drop-handler-mixin';
 import { lockedAnimationMixin } from './mixins/locked-animation-mixin';
@@ -37,6 +38,7 @@ export const BookingBase = {
 		Counter,
 		Resize,
 		BookingPreviewPopup,
+		UiRestrictionPopup,
 	},
 	mixins: [
 		visibilityMixin,
@@ -152,17 +154,36 @@ export const BookingBase = {
 		{
 			return this.$store.state[Model.Interface].enabledFeature;
 		},
+		overbookingDisabledHint(): string
+		{
+			if (this.overbooking !== null)
+			{
+				return this.loc('BB_ACTIONS_POPUP_OVERBOOKING_DISABLED_HINT');
+			}
+
+			if (!this.isOverbookingAllowed(this.resourceId))
+			{
+				return this.loc('BB_ACTIONS_POPUP_OVERBOOKING_DENIED_BY_RESOURCE_HINT');
+			}
+
+			return '';
+		},
 		actionsPopupOptions(): ActionsPopupOptions
 		{
 			return {
 				overbooking: {
-					disabled: this.overbooking !== null,
+					disabled: this.overbookingDisabledHint !== '',
+					disabledHint: this.overbookingDisabledHint,
 					hidden: this.isDeletedResource,
 				},
 				waitList: {
 					hidden: this.isDeletedResource,
 				},
 			};
+		},
+		overbookingRestrictionPopupId(): string
+		{
+			return `booking-overbooking-restriction-popup-${this.bookingId}-${this.resourceId}`;
 		},
 		dataAttributes(): Object
 		{
@@ -196,8 +217,8 @@ export const BookingBase = {
 			;
 
 			const durationMs = this.isWeekMode
-				? Grid.Duration.Week
-				: Grid.Duration.Day
+				? Duration.getUnitDurations().w
+				: Duration.getUnitDurations().d
 			;
 
 			return {
@@ -207,7 +228,7 @@ export const BookingBase = {
 		},
 		visibleBookingDurationMs(): number
 		{
-			return bookingService.getVisibleDuration(this.booking, this.visiblePeriod);
+			return bookingGeometry.getVisibleDuration(this.booking, this.visiblePeriod);
 		},
 		isWeekGridDetailed(): Boolean
 		{
@@ -224,6 +245,10 @@ export const BookingBase = {
 		isVisibleMiddleBooking(): boolean
 		{
 			return false;
+		},
+		isMinimalCounter(): boolean
+		{
+			return this.isWeekMode && !this.isWeekGridDetailed;
 		},
 		isMinimalView(): boolean
 		{
@@ -269,7 +294,7 @@ export const BookingBase = {
 	created(): void
 	{
 		this.previewPopupShowTimeout = null;
-		this.cardDataService = new BookingCardDataService(this.bookingId);
+		this.cardDataService = new BookingCardData(this.bookingId);
 	},
 	mounted(): void
 	{
@@ -345,7 +370,7 @@ export const BookingBase = {
 			@communicationMouseenter="hidePreviewPopup"
 		>
 			<template #start>
-				<Counter :bookingId="bookingId" :nowTs="nowTs"/>
+				<Counter :bookingId="bookingId" :nowTs="nowTs" :minimal="isMinimalCounter"/>
 				<BookingPreviewPopup
 					v-if="isPreviewPopupShown"
 					:bindElement="$refs.card.$el"
@@ -353,6 +378,11 @@ export const BookingBase = {
 					:bookingId
 					:dateFromTs
 					:dateToTs
+				/>
+				<UiRestrictionPopup
+					v-if="overbookingRestrictionShown"
+					:message="loc('BOOKING_BOOKING_OVERBOOKING_RESOURCE_RESTRICTION')"
+					:popupId="overbookingRestrictionPopupId"
 				/>
 			</template>
 			<template #upper-content-row>

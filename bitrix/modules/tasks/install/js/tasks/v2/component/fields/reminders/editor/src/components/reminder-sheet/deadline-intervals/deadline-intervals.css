@@ -30,6 +30,8 @@
 }
 
 .tasks-field-reminder-deadline-interval-remove {
+	position: relative;
+	isolation: isolate;
 	display: flex;
 	flex: 0 0 auto;
 	align-items: center;
@@ -41,6 +43,21 @@
 	border-radius: var(--ui-border-radius-sm);
 	background: transparent;
 	cursor: pointer;
+}
+
+/* The button already leaves room around the icon, so the hover background keeps to its box; the
+   isolated button keeps it under the icon. */
+.tasks-field-reminder-deadline-interval-remove::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	border-radius: var(--ui-border-radius-sm);
+	pointer-events: none;
+}
+
+.tasks-field-reminder-deadline-interval-remove:not(:disabled):hover::before {
+	background: var(--ui-color-bg-state-hover-default);
 }
 
 .tasks-field-reminder-deadline-interval-remove:disabled {

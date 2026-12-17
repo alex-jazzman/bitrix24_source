@@ -44,6 +44,9 @@ this.BX.Call.EngineProviders = this.BX.Call.EngineProviders || {};
 		hasVisibleCall() {
 			return this.#controller.hasVisibleCall();
 		}
+		hasFoldedCall() {
+			return this.#controller.hasFoldedCall();
+		}
 		fold() {
 			this.#controller.fold();
 		}

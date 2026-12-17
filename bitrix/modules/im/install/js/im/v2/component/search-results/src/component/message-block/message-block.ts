@@ -84,7 +84,7 @@ export const MessageBlock = defineComponent({
 		// is rendered by the layer, so the switcher and the value it shows belong to the layer as well.
 		sort: {
 			type: String as PropType<MessageSearchSort>,
-			default: MessageSearchSortType.relevance,
+			default: MessageSearchSortType.date,
 		},
 		// Place of the block in the traversal order of the composite results. The cursor belongs to the
 		// layer in every mode: this block subscribes to no key channel and holds no cursor of its own, so a
@@ -129,7 +129,7 @@ export const MessageBlock = defineComponent({
 			// reactive proxy would break on.
 			service: new MessageSearchService(),
 			seenIds: new Set<number>(),
-			requestToken: { query: '', sort: MessageSearchSortType.relevance, seq: 0 },
+			requestToken: { query: '', sort: MessageSearchSortType.date, seq: 0 },
 			runDebouncedSearch: null,
 		};
 	},

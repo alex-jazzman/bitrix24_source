@@ -223,7 +223,7 @@ $arResult['FIELDS']['tab_1'][] = array(
 	'id' => 'COMPANY_TYPE',
 	'name' => GetMessage('CRM_FIELD_COMPANY_TYPE'),
 	'type' => 'label',
-	'value' => $arResult['COMPANY_TYPE_LIST'][$arResult['ELEMENT']['~COMPANY_TYPE']],
+	'value' => $arResult['COMPANY_TYPE_LIST'][$arResult['ELEMENT']['~COMPANY_TYPE']] ?? '',
 	'isTactile' => true
 );
 // <-- COMPANY_TYPE
@@ -237,7 +237,7 @@ $arResult['FIELDS']['tab_1'][] = array(
 	'id' => 'INDUSTRY',
 	'name' => GetMessage('CRM_FIELD_INDUSTRY'),
 	'type' => 'label',
-	'value' => $arResult['INDUSTRY_LIST'][$arResult['ELEMENT']['~INDUSTRY']],
+	'value' => $arResult['INDUSTRY_LIST'][$arResult['ELEMENT']['~INDUSTRY']] ?? '',
 	'isTactile' => true
 );
 // <-- INDUSTRY
@@ -252,7 +252,7 @@ $arResult['FIELDS']['tab_1'][] = array(
 	'id' => 'EMPLOYEES',
 	'name' => GetMessage('CRM_FIELD_EMPLOYEES'),
 	'type' => 'label',
-	'value' => $arResult['EMPLOYEES_LIST'][$arResult['ELEMENT']['~EMPLOYEES']],
+	'value' => $arResult['EMPLOYEES_LIST'][$arResult['ELEMENT']['~EMPLOYEES']] ?? '',
 	'isTactile' => true
 );
 // <-- EMPLOYEES

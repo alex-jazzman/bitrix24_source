@@ -1720,6 +1720,59 @@ this.BX.Disk = this.BX.Disk || {};
 	`
 	});
 
+	async function rereadLevelOf(folderId) {
+		const tree = useFolderTreeStore();
+		const parentId = tree.parents[folderId] ?? tree.rootFolderId;
+		if (parentId === null) {
+			return;
+		}
+		tree.releaseLevel(tree.epoch, parentId);
+		await expandFolder(parentId);
+	}
+	async function submitOperation(policy = NameConflictPolicy.Report) {
+		const session = useSessionStore();
+		const folderId = session.targetFolderId;
+		if (!session.canConfirm || session.submitting || folderId === null) {
+			return;
+		}
+		session.beginOperation();
+		try {
+			const request = {
+				objectIds: session.objectIds,
+				folderId,
+				operation: session.operation,
+				conflictPolicy: policy
+			};
+			const result = session.isGroup ? await applySelection(request) : await applyDestination(request);
+			if (session.callbacks === null) {
+				return;
+			}
+			session.finishOperation();
+			session.callbacks.emitApply(result);
+		} catch (error) {
+			if (session.callbacks === null) {
+				return;
+			}
+			const code = destinationErrorCode(error);
+			if (code === DestinationErrorCode.NameConflict) {
+				session.raiseNameConflict();
+				return;
+			}
+			const details = error instanceof DestinationRequestError ? {
+				objectId: error.objectId
+			} : undefined;
+			session.failOperation(code, details);
+			if (code === DestinationErrorCode.FolderGone) {
+				session.dropMissingTarget();
+				session.callbacks.emitTargetGone?.({
+					objectId: session.objectId,
+					folderId
+				});
+				await rereadLevelOf(folderId);
+			}
+		}
+	}
+
 	const CHEVRON_SIZE = 20;
 	const STAGGER_ROWS = 6;
 	const ENTER_DURATION = 240;
@@ -1867,6 +1920,13 @@ this.BX.Disk = this.BX.Disk || {};
 				}
 				void selectFolder(this.folder.id);
 			},
+			handleEnter(event) {
+				if (!this.selected || !useSessionStore().canConfirm) {
+					return;
+				}
+				event.preventDefault();
+				void submitOperation(NameConflictPolicy.Report);
+			},
 			handleTogglePress() {
 				this.toggling = true;
 			},
@@ -1906,6 +1966,7 @@ this.BX.Disk = this.BX.Disk || {};
 			:aria-selected="selected"
 			:aria-disabled="selectable ? null : 'true'"
 			@click="handleSelect"
+			@keydown.enter="handleEnter"
 			@mouseenter="handleIntent"
 			@mouseleave="handleIntentCancelled"
 		>
@@ -3354,7 +3415,12 @@ this.BX.Disk = this.BX.Disk || {};
 			},
 			shortTitleOf(sectionType) {
 				const code = SECTION_SHORT_TITLES[sectionType] ?? '';
-				return code === '' ? '' : main_core.Loc.getMessage(code) ?? '';
+				if (code === '') {
+					return '';
+				}
+				const settings = main_core.Extension.getSettings('disk.destination-picker.internal');
+				const filesTitle = settings.get('filesTerminologyEnabled', false) && (sectionType === StorageSection.Group || sectionType === StorageSection.Collab) ? main_core.Loc.getMessage(`${code}_FILES`) : null;
+				return filesTitle ?? main_core.Loc.getMessage(code) ?? '';
 			},
 			handleSearchOpen() {
 				this.$emit('expand');
@@ -3863,59 +3929,6 @@ this.BX.Disk = this.BX.Disk || {};
 	`
 	});
 
-	async function rereadLevelOf(folderId) {
-		const tree = useFolderTreeStore();
-		const parentId = tree.parents[folderId] ?? tree.rootFolderId;
-		if (parentId === null) {
-			return;
-		}
-		tree.releaseLevel(tree.epoch, parentId);
-		await expandFolder(parentId);
-	}
-	async function submitOperation(policy = NameConflictPolicy.Report) {
-		const session = useSessionStore();
-		const folderId = session.targetFolderId;
-		if (!session.canConfirm || session.submitting || folderId === null) {
-			return;
-		}
-		session.beginOperation();
-		try {
-			const request = {
-				objectIds: session.objectIds,
-				folderId,
-				operation: session.operation,
-				conflictPolicy: policy
-			};
-			const result = session.isGroup ? await applySelection(request) : await applyDestination(request);
-			if (session.callbacks === null) {
-				return;
-			}
-			session.finishOperation();
-			session.callbacks.emitApply(result);
-		} catch (error) {
-			if (session.callbacks === null) {
-				return;
-			}
-			const code = destinationErrorCode(error);
-			if (code === DestinationErrorCode.NameConflict) {
-				session.raiseNameConflict();
-				return;
-			}
-			const details = error instanceof DestinationRequestError ? {
-				objectId: error.objectId
-			} : undefined;
-			session.failOperation(code, details);
-			if (code === DestinationErrorCode.FolderGone) {
-				session.dropMissingTarget();
-				session.callbacks.emitTargetGone?.({
-					objectId: session.objectId,
-					folderId
-				});
-				await rereadLevelOf(folderId);
-			}
-		}
-	}
-
 	const SCROLL_EDGE_THRESHOLD = 1;
 	function isScrollContainer(element) {
 		return element.dataset.scrollContainer !== undefined;
@@ -4119,6 +4132,12 @@ this.BX.Disk = this.BX.Disk || {};
 			main_core.Event.unbind(this.$el, ui_a11y.RESTORE_FOCUS_EVENT, this.handleRestoreFocus);
 		},
 		methods: {
+			getStoragePickerTitle() {
+				const code = 'DISK_DESTINATION_PICKER_STORAGES';
+				const settings = main_core.Extension.getSettings('disk.destination-picker.internal');
+				const filesTitle = settings.get('filesTerminologyEnabled', false) ? main_core.Loc.getMessage(`${code}_FILES`) : null;
+				return filesTitle ?? main_core.Loc.getMessage(code) ?? '';
+			},
 			isFocusStranded() {
 				if (ui_a11y.FocusNavigator.isFocusLost()) {
 					return true;
@@ -4282,7 +4301,7 @@ this.BX.Disk = this.BX.Disk || {};
 						<TextSm
 							class="disk-destination-picker__disks-name"
 							wrap="truncate"
-						>{{ storageName || loc('DISK_DESTINATION_PICKER_STORAGES') }}</TextSm>
+						>{{ storageName || getStoragePickerTitle() }}</TextSm>
 						<BIcon
 							:name="Outline.CHEVRON_DOWN_M"
 							:size="DISKS_CHEVRON_SIZE"

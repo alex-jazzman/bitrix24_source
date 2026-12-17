@@ -2,7 +2,7 @@ import { Loader } from 'main.loader';
 import { mapGetters } from 'ui.vue3.vuex';
 
 import { Model } from 'booking.const';
-import { calendarDataService } from 'booking.provider.service.calendar-data-service';
+import { calendarDataFeature } from 'booking.feature.calendar-data';
 
 import { BookingEventPopupClient } from './client/client';
 import { BookingEventPopupNote } from './note/note';
@@ -65,7 +65,7 @@ export const App = {
 			try
 			{
 				this.fetching = true;
-				await calendarDataService.loadBookingInfo(this.bookingId);
+				await calendarDataFeature.loadBookingInfo(this.bookingId);
 			}
 			catch (error)
 			{

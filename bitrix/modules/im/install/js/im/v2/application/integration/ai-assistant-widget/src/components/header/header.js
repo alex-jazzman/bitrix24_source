@@ -63,7 +63,7 @@ export const AiAssistantWidgetChatHeader = {
 		{
 			const isBitrixGptV2Available = FeatureManager.isFeatureAvailable(Feature.isBitrixGptV2Available);
 			const agentName = this.$store.getters['copilot/getAgentName'];
-			if (isBitrixGptV2Available && agentName)
+			if (!this.isStartScreen && isBitrixGptV2Available && agentName)
 			{
 				return agentName;
 			}

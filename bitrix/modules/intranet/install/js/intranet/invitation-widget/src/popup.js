@@ -154,12 +154,11 @@ export class InvitationPopup extends EventEmitter
 			return null;
 		}
 
-		const { count, url } = offices;
 		const renderTilePlaceholder = () => Tag.render`<div></div>`;
 
 		return {
 			html: Runtime.loadExtension('stafftrack.offices-tile')
-				.then(({ OfficesTile }) => OfficesTile.create({ count, url })?.getLayout() ?? renderTilePlaceholder())
+				.then(({ OfficesTile }) => OfficesTile.create(offices)?.getLayout() ?? renderTilePlaceholder())
 				.catch(renderTilePlaceholder),
 			minHeight: `${OFFICES_TILE_HEIGHT}px`,
 			marginBottom: 24,

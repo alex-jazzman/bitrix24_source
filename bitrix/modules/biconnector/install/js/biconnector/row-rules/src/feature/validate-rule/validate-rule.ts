@@ -1,17 +1,13 @@
 import type {
 	DraftErrors,
 	Field,
-	RuleOperator,
 	RuleValue,
 } from '../../model/rule/types';
 
 export type ValidatedDraft = {
 	tableCode: string,
 	fieldCode: string,
-	operator: RuleOperator | '',
 	values: RuleValue[],
-	// A used rule keeps its operator, and the operator follows the number of values on the server.
-	isUsed?: boolean,
 };
 
 const INT = /^(-?)(\d+)$/;
@@ -75,13 +71,23 @@ function isDateTime(value: string): boolean
 
 const TRIMMED_TYPES: ReadonlySet<string> = new Set(['int', 'double', 'date', 'datetime']);
 
+type KindOfField = Pick<Field, 'type' | 'kind'>;
+
+/**
+ * A constant of the column is an ID of an employee or a department.
+ */
+export function holdsPersonId(field: Pick<Field, 'kind'>): boolean
+{
+	return field.kind === 'employee' || field.kind === 'department';
+}
+
 /**
  * Spaces around a number, a date or an ID carry nothing and come with a paste, so they are dropped.
  * A free string is kept as typed: the server tells "abc" from "abc ".
  */
-export function normalizeConstant(value: string, field: Pick<Field, 'type' | 'kind'>): string
+export function normalizeConstant(value: string, field: KindOfField): string
 {
-	const isTrimmed = field.kind === 'employee' || field.kind === 'department' || TRIMMED_TYPES.has(field.type);
+	const isTrimmed = holdsPersonId(field) || TRIMMED_TYPES.has(field.type);
 
 	return isTrimmed ? value.trim() : value;
 }
@@ -95,7 +101,7 @@ export function constantCanon(value: string, field: Pick<Field, 'type' | 'kind'>
 	return field.type === 'string' && field.kind === '' ? value.toLowerCase() : value;
 }
 
-export function normalizeValues(values: RuleValue[], field: Pick<Field, 'type' | 'kind'> | null): RuleValue[]
+export function normalizeValues(values: RuleValue[], field: KindOfField | null): RuleValue[]
 {
 	if (field === null)
 	{
@@ -118,9 +124,9 @@ export function normalizeValues(values: RuleValue[], field: Pick<Field, 'type' |
  * The kind of the field goes first: an employee or a department constant is a positive integer ID
  * whatever the field type is (a department field has the `string` type).
  */
-export function isConstantValid(value: string, field: Pick<Field, 'type' | 'kind'>): boolean
+export function isConstantValid(value: string, field: KindOfField): boolean
 {
-	if (field.kind === 'employee' || field.kind === 'department')
+	if (holdsPersonId(field))
 	{
 		return isInt64(value, true);
 	}
@@ -140,6 +146,22 @@ export function isConstantValid(value: string, field: Pick<Field, 'type' | 'kind
 	}
 }
 
+/**
+ * A department is told by its ID.
+ */
+export function isValueValid(value: RuleValue, field: KindOfField): boolean
+{
+	switch (value.type)
+	{
+		case 'constant':
+			return isConstantValid(value.value, field);
+		case 'department':
+			return field.kind === 'employee' && isInt64(value.value, true);
+		default:
+			return true;
+	}
+}
+
 export function validateDraft(draft: ValidatedDraft, field: Field | null): DraftErrors
 {
 	const errors: DraftErrors = {};
@@ -153,11 +175,6 @@ export function validateDraft(draft: ValidatedDraft, field: Field | null): Draft
 		errors.fieldCode = { code: 'required' };
 	}
 
-	if (draft.operator === '')
-	{
-		errors.operator = { code: 'required' };
-	}
-
 	if (draft.values.length === 0)
 	{
 		errors.values = { code: 'required' };
@@ -165,21 +182,15 @@ export function validateDraft(draft: ValidatedDraft, field: Field | null): Draft
 		return errors;
 	}
 
-	const invalidIndex = field === null ? -1 : draft.values.findIndex((value) => {
-		return value.type === 'constant' && !isConstantValid(value.value, field);
-	});
+	const invalidIndex = field === null ? -1 : draft.values.findIndex((value) => !isValueValid(value, field));
 	if (invalidIndex >= 0)
 	{
 		errors.values = { code: 'invalid', index: invalidIndex };
 	}
-	else if (draft.operator === 'equal' && draft.values.length > 1)
+	else if (field?.isSingleValue === true && draft.values.length > 1)
 	{
-		// The values are kept as they are: the user decides which one to remove.
-		errors.values = { code: 'equal_many' };
-	}
-	else if (draft.isUsed === true && draft.operator === 'in' && draft.values.length < 2)
-	{
-		errors.values = { code: 'in_few' };
+		// The values are kept: the user chooses which one stays.
+		errors.values = { code: 'single_many' };
 	}
 
 	return errors;
@@ -189,6 +200,5 @@ export function isDraftComplete(draft: ValidatedDraft): boolean
 {
 	return draft.tableCode !== ''
 		&& draft.fieldCode !== ''
-		&& draft.operator !== ''
 		&& draft.values.length > 0;
 }

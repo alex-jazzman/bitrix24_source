@@ -1,6 +1,8 @@
 import { Dom, Event, Type } from 'main.core';
 import { type BaseEvent, EventEmitter } from 'main.core.events';
 
+import { SuccessInvitePopup } from 'intranet.invitation-success-popup';
+
 import { ActiveDirectory } from './active-directory';
 import { Analytics } from './analytics';
 import { HIDE_FIELD_ERROR_EVENT, SHOW_FIELD_ERROR_EVENT } from './field-error-message';
@@ -8,7 +10,6 @@ import { MessageBar } from './message-bar';
 import { Navigation } from './navigation';
 import { PageProvider } from './page-provider';
 import { Transport } from './transport';
-import { SuccessInvitePopup } from './popup/success-invite-popup';
 
 export default class Form extends EventEmitter
 {

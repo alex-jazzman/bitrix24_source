@@ -11,13 +11,21 @@ jn.define('im/messenger/lib/permission-manager/chat-permission', (require, expor
 		DialogActionType,
 		DialogType,
 		UserType,
+		OpenlineStatus,
+		ReactionType,
 	} = require('im/messenger/const');
+
+	const NETWORK_CONNECTOR_ID = 'network';
 
 	const SoloCallDialogTypes = new Set([
 		DialogType.chat,
 		DialogType.open,
 		DialogType.calendar,
 	]);
+
+	/**
+	 * @typedef {'answer'|'skip'|'spam'|'finish'|'transfer'} OpenlineOperatorAction
+	 */
 
 	const MinimalRoleForAction = {
 		[DialogActionType.readMessage]: UserRole.member,
@@ -643,6 +651,8 @@ jn.define('im/messenger/lib/permission-manager/chat-permission', (require, expor
 				}
 
 				this.dialogData = dialogState;
+
+				return true;
 			}
 
 			if (Type.isObject(dialogData))
@@ -653,9 +663,12 @@ jn.define('im/messenger/lib/permission-manager/chat-permission', (require, expor
 				}
 
 				this.dialogData = dialogData;
+
+				return true;
 			}
 
-			return true;
+			// Without a dialog the data of the previously checked chat must not be reused.
+			return false;
 		}
 
 		/**
@@ -771,15 +784,175 @@ jn.define('im/messenger/lib/permission-manager/chat-permission', (require, expor
 				return false;
 			}
 
-			if (
+			const canPostByRole = (
 				Type.isUndefined(this.dialogData.permissions)
 				|| Type.isUndefined(this.dialogData.permissions.manageMessages)
-			)
+				|| this.getRightByLowRole(this.dialogData.permissions.manageMessages)
+			);
+
+			if (this.dialogData.type === DialogType.lines)
 			{
-				return true;
+				return canPostByRole && this.#canPostInOpenline();
 			}
 
-			return this.getRightByLowRole(this.dialogData.permissions.manageMessages);
+			return canPostByRole;
+		}
+
+		/**
+		 * @desc Operator actions of the openline list row: they depend on the chat owner only
+		 * @param {DialoguesModelState|string} dialogData
+		 * @return {Array<'answer'|'skip'|'spam'|'finish'>}
+		 */
+		getOpenlineActionsByOwner(dialogData)
+		{
+			if (!this.setDialogData(dialogData))
+			{
+				return [];
+			}
+
+			const owner = Number(this.dialogData.owner);
+			if (owner === 0)
+			{
+				return ['answer', 'skip', 'spam'];
+			}
+
+			if (owner === MessengerParams.getUserId())
+			{
+				return ['finish', 'spam'];
+			}
+
+			return [];
+		}
+
+		/**
+		 * @desc Operator actions of the openline chat: the list rules refined by the session state.
+		 * An unanswered session may also be transferred, as in the web ChatControlPanel.
+		 * @param {DialoguesModelState|string} dialogData
+		 * @return {Array<OpenlineOperatorAction>}
+		 */
+		getOpenlineActions(dialogData)
+		{
+			if (!this.setDialogData(dialogData) || this.dialogData.type !== DialogType.lines)
+			{
+				return [];
+			}
+
+			const { isUnassigned, isOwner, isClosed, isBlocked } = this.#getOpenlineState();
+			if (isClosed)
+			{
+				return [];
+			}
+
+			if (isUnassigned)
+			{
+				return isBlocked ? ['skip'] : ['answer', 'skip', 'transfer', 'spam'];
+			}
+
+			if (isOwner)
+			{
+				// Spam closes the session on the server without a reply to the client, so the reply window does not limit it.
+				return isBlocked ? ['finish', 'spam'] : ['transfer', ...this.getOpenlineActionsByOwner(dialogData)];
+			}
+
+			return [];
+		}
+
+		/**
+		 * @param {DialoguesModelState|string} dialogData
+		 * @return {boolean}
+		 */
+		canOperatorAnswer(dialogData)
+		{
+			return this.getOpenlineActions(dialogData).includes('answer');
+		}
+
+		/**
+		 * @param {DialoguesModelState|string} dialogData
+		 * @return {boolean}
+		 */
+		canOperatorSkip(dialogData)
+		{
+			return this.getOpenlineActions(dialogData).includes('skip');
+		}
+
+		/**
+		 * @param {DialoguesModelState|string} dialogData
+		 * @return {boolean}
+		 */
+		canOperatorSpam(dialogData)
+		{
+			return this.getOpenlineActions(dialogData).includes('spam');
+		}
+
+		/**
+		 * @param {DialoguesModelState|string} dialogData
+		 * @return {boolean}
+		 */
+		canOperatorFinish(dialogData)
+		{
+			return this.getOpenlineActions(dialogData).includes('finish');
+		}
+
+		/**
+		 * @param {DialoguesModelState|string} dialogData
+		 * @return {boolean}
+		 */
+		canOperatorTransfer(dialogData)
+		{
+			return this.getOpenlineActions(dialogData).includes('transfer');
+		}
+
+		/**
+		 * @return {boolean}
+		 */
+		#canPostInOpenline()
+		{
+			const { isUnassigned, isMine, isClosed, isBlocked } = this.#getOpenlineState();
+
+			return isMine && !isUnassigned && !isClosed && !isBlocked;
+		}
+
+		/**
+		 * @return {string}
+		 */
+		#getOpenlineConnectorId()
+		{
+			const store = serviceLocator.get('core').getStore();
+			const session = store.getters['dialoguesModel/openlinesModel/getSession'](this.dialogData.chatId);
+			if (Type.isStringFilled(session?.connectorId))
+			{
+				return session.connectorId;
+			}
+
+			const { entityId } = this.dialogData;
+			if (Type.isStringFilled(entityId))
+			{
+				return entityId.split('|')[0];
+			}
+
+			return '';
+		}
+
+		/**
+		 * @return {{ isUnassigned: boolean, isOwner: boolean, isMine: boolean, isClosed: boolean, isBlocked: boolean }}
+		 */
+		#getOpenlineState()
+		{
+			const store = serviceLocator.get('core').getStore();
+			const { chatId } = this.dialogData;
+			const session = store.getters['dialoguesModel/openlinesModel/getSession'](chatId);
+			const currentUserId = MessengerParams.getUserId();
+			const owner = Number(this.dialogData.owner);
+
+			const isOwner = owner === currentUserId;
+
+			return {
+				isUnassigned: owner === 0,
+				isOwner,
+				isMine: isOwner || (session !== null && Number(session.operatorId) === currentUserId),
+				isClosed: session !== null && session.isClosed === true && session.status === OpenlineStatus.answered,
+				isBlocked: store.getters['dialoguesModel/openlinesModel/isBlocked'](chatId),
+			};
 		}
 
 		canReply(dialogData)
@@ -906,6 +1079,38 @@ jn.define('im/messenger/lib/permission-manager/chat-permission', (require, expor
 			const minimalRole = MinimalRoleForAction[DialogActionType.setReaction];
 
 			return this.#checkMinimalRole(minimalRole, this.dialogData.role);
+		}
+
+		/**
+		 * @desc Reactions allowed in the chat; null means no restriction
+		 * @param {DialoguesModelState|string} dialogData
+		 * @return {Array<string>|null}
+		 */
+		getAllowedReactions(dialogData)
+		{
+			if (!this.setDialogData(dialogData) || this.dialogData.type !== DialogType.lines)
+			{
+				return null;
+			}
+
+			if (this.#getOpenlineConnectorId() === NETWORK_CONNECTOR_ID)
+			{
+				return null;
+			}
+
+			return [ReactionType.like];
+		}
+
+		/**
+		 * @param {DialoguesModelState|string} dialogData
+		 * @param {string} reactionId
+		 * @return {boolean}
+		 */
+		isReactionAllowed(dialogData, reactionId)
+		{
+			const allowedReactions = this.getAllowedReactions(dialogData);
+
+			return allowedReactions === null || allowedReactions.includes(reactionId);
 		}
 
 		/**

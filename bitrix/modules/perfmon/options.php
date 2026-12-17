@@ -198,7 +198,7 @@ if ($RIGHT >= 'R') :
 			}
 			?>
 			<tr>
-				<td width="40%" nowrap <?= ($type[0] === 'textarea' ? 'class="adm-detail-valign-top"' : ''); ?>>
+				<td width="40%" nowrap>
 					<?php if (isset($arOption[3])): ?>
 						<span class="required"><sup><?= count($arNotes); ?></sup></span>
 					<?php endif; ?>
@@ -211,7 +211,7 @@ if ($RIGHT >= 'R') :
 							name="<?php echo htmlspecialcharsbx($arOption[0]) ?>"
 							id="<?php echo htmlspecialcharsbx($arOption[0]) ?>"
 							value="Y"<?php echo $val === 'Y' ? ' checked' : '';?>>
-					<?php elseif ($type[0] == 'text'): ?>
+					<?php else: ?>
 						<input
 							type="text"
 							size="<?php echo $type[1] ?>"
@@ -237,14 +237,6 @@ if ($RIGHT >= 'R') :
 								echo GetMessage('PERFMON_OPTIONS_LARGE_CACHE_SIZE_KB');
 							}
 						?>
-					<?php
-					elseif ($type[0] == 'textarea'): ?>
-						<textarea
-							rows="<?php echo $type[1] ?>"
-							cols="<?php echo $type[2] ?>"
-							name="<?php echo htmlspecialcharsbx($arOption[0]) ?>"
-							id="<?php echo htmlspecialcharsbx($arOption[0]) ?>"
-						><?php echo htmlspecialcharsbx($val) ?></textarea>
 					<?php endif ?>
 				</td>
 			</tr>
@@ -327,7 +319,7 @@ if ($RIGHT >= 'R') :
 			$name = htmlspecialcharsbx($option[0]);
 			?>
 			<tr>
-				<td style="width: 40%; white-space: nowrap" <?php echo $type[0] == 'textarea' ? 'class="adm-detail-valign-top"' : '';?>>
+				<td style="width: 40%; white-space: nowrap">
 					<label for="<?php echo htmlspecialcharsbx($option[0]) ?>"><?php echo $option[1] ?></label>
 				</td>
 				<td style="width: 60%;"><?php
@@ -342,11 +334,6 @@ if ($RIGHT >= 'R') :
 					case 'text':
 						?>
 						<input type="text" size="<?=$type[1]; ?>" maxlength="255" value="<?=htmlspecialcharsbx($value); ?>" name="<?=$name; ?>" id="<?=$name; ?>">
-						<?php
-						break;
-					case 'textarea':
-						?>
-						<textarea rows="<?=$type[1]; ?>" cols="<?=$type[2]; ?>" name="<?=$name; ?>" id="<?=$name; ?>"><?php echo htmlspecialcharsbx($val ?? '') ?></textarea>
 						<?php
 						break;
 				}

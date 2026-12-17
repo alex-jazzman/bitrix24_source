@@ -5,7 +5,7 @@ import { type MarkdownToHtmlDiagnosticCode, type MarkdownToHtmlResult } from '..
 
 export type SourceCheck = { readonly kind: 'parsed'; readonly parsed: Extract<MarkdownParseResult, { status: 'ok' }> }
 	| { readonly kind: 'empty' }
-	| { readonly kind: 'refused'; readonly result: MarkdownToHtmlResult };
+	| { readonly kind: 'refused'; readonly result: Exclude<MarkdownToHtmlResult, { status: 'rendered' }> };
 
 const parserLimitCodes: ReadonlySet<unknown> = new Set(['source-length', 'node-count', 'depth']);
 

@@ -64,4 +64,3 @@ $MESS["CRM_TAB_REQUISITE"] = "Реквизиты";
 $MESS["CRM_TAB_REQUISITE_TITLE"] = "Реквизиты контакта";
 $MESS["CRM_TAB_TREE"] = "Связи";
 $MESS["CRM_TAB_TREE_TITLE"] = "Связи с другими сущностями и документами";
-?>

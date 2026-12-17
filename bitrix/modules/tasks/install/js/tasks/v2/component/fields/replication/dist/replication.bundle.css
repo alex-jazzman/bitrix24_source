@@ -43,7 +43,7 @@
 }
 
 .tasks-field-replication-history-title {
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-2);
 }
 
 .tasks-field-replication-content {
@@ -58,6 +58,10 @@
 	gap: var(--ui-space-inline-2xs);
 }
 
+.tasks-replication-content-text-wrapper {
+	border-radius: var(--ui-border-radius-sm);
+}
+
 .tasks-replication-content-text-wrapper .b24-hover-pill-content
 {
 	padding-left: 4px;
@@ -68,7 +72,7 @@
 }
 
 .task-replication-content-text-pause {
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 }
 
 .task-replication-content-control {
@@ -97,11 +101,11 @@
 }
 
 .tasks-replication-content-element-text {
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-2);
 }
 
 .tasks-replication-content-element-text:hover {
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 }
 
 .tasks-replication-content-element.--static {
@@ -110,7 +114,7 @@
 }
 
 .tasks-replication-content-element.--static .tasks-replication-content-element-text:hover {
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-2);
 }
 
 .tasks-field-replication-disabled-add {
@@ -242,7 +246,7 @@
 .tasks-replication-sheet-action-row:not(.--active) .tasks-field-replication-row.--text,
 .tasks-replication-sheet-action-row:not(.--active) .tasks-replication-sheet-action-row__text,
 .tasks-replication-sheet-action-row:not(.--active) {
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 }
 
 .tasks-replication-sheet-action-row .tasks-card-checkbox {
@@ -311,7 +315,7 @@
 }
 
 .tasks-field-replication-sheet-close {
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -335,7 +339,7 @@
 }
 
 .tasks-field-replication-sheet-subtitle {
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 }
 
 /* Setting rows (general settings) — icon + label left, value right, dividers */
@@ -370,7 +374,7 @@
 }
 
 .tasks-field-replication-setting-row-label-text {
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 }
 
 .tasks-field-replication-setting-row-value {
@@ -395,7 +399,7 @@
 }
 
 .tasks-field-replication-work-time-control:focus-visible {
-	outline: 2px solid var(--ui-color-design-outline-a1-content-divider);
+	outline: 2px solid var(--ui-color-accent-main-link);
 	outline-offset: 2px;
 }
 
@@ -567,7 +571,7 @@
 }
 
 .tasks-field-replication-type-card-description {
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 }
 
 .tasks-field-replication-deadline-type {
@@ -597,7 +601,7 @@
 }
 
 .tasks-field-replication-create-offset-text {
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 }
 
 .tasks-field-replication-create-offset-chips {
@@ -614,7 +618,7 @@
 }
 
 .tasks-field-replication-create-offset-phrase {
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 }
 
 .tasks-field-replication-repeat-select {
@@ -672,7 +676,7 @@
 }
 
 .tasks-field-replication-weekday-text:not(.--checked) {
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 }
 
 
@@ -722,7 +726,7 @@
 	display: inline-block;
 	width: var(--ui-size-8xl);
 	height: var(--ui-size-8xl);
-	border: 3px solid var(--ui-color-base-5);
+	border: 3px solid var(--ui-color-base-2);
 	border-bottom-color: transparent;
 	border-radius: 50%;
 	box-sizing: border-box;

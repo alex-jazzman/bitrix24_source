@@ -58,6 +58,9 @@ $migration->table('b_booking_resource')->create(function (CreateTableBuilder $ta
 	$columns->int('TYPE_ID')->unsigned()->notNull();
 	$columns->int('EXTERNAL_ID')->unsigned();
 	$columns->char('IS_MAIN', 1)->notNull()->default('Y');
+	$columns->char('IS_OVERBOOKING_ALLOWED', 1)->notNull()->default('Y');
+	$columns->char('IS_DEAL_CREATION_ENABLED', 1)->notNull()->default('Y');
+	$columns->int('DEAL_CATEGORY_ID');
 	$table->addPrimaryKey('ID');
 	$table->addIndex('IX_BR_TYPE_ID', ['TYPE_ID']);
 	$table->addIndex('IX_BR_EXTERNAL_ID', ['EXTERNAL_ID']);
@@ -73,6 +76,8 @@ $migration->table('b_booking_resource_data')->create(function (CreateTableBuilde
 	$columns->text('DESCRIPTION');
 	$columns->char('IS_DELETED', 1)->notNull()->default('N');
 	$columns->datetime('DELETED_AT');
+	$columns->datetime('UNAVAILABLE_FROM');
+	$columns->datetime('UNAVAILABLE_UNTIL');
 	$columns->timestamp('CREATED_AT')->defaultCurrentTimestamp();
 	$columns->timestamp('UPDATED_AT')->defaultCurrentTimestamp();
 	$columns->bigInt('CREATED_BY')->unsigned()->notNull();
@@ -85,10 +90,10 @@ $migration->table('b_booking_resource_settings')->create(function (CreateTableBu
 	$columns = $table->addColumn();
 	$columns->int('ID')->unsigned()->notNull()->autoincrement();
 	$columns->int('RESOURCE_ID')->unsigned()->notNull();
-	$columns->varchar('WEEKDAYS', 50)->notNull();
+	$columns->varchar('WEEKDAYS', 50);
 	$columns->int('SLOT_SIZE')->unsigned();
-	$columns->int('TIME_FROM')->unsigned()->notNull();
-	$columns->int('TIME_TO')->unsigned()->notNull();
+	$columns->int('TIME_FROM');
+	$columns->int('TIME_TO');
 	$columns->varchar('TIMEZONE', 50)->notNull();
 	$table->addPrimaryKey('ID');
 	$table->addIndex('IX_BRS_RESOURCE_ID', ['RESOURCE_ID']);
@@ -167,6 +172,7 @@ $migration->table('b_booking_booking_resource')->create(function (CreateTableBui
 	$table->addPrimaryKey('ID');
 	$table->addUniqueIndex('IX_BBR_BOOKING_ID_RESOURCE', ['BOOKING_ID', 'RESOURCE_ID']);
 	$table->addIndex('IX_BBR_BOOKING_ID_IS_PRIMARY', ['BOOKING_ID', 'IS_PRIMARY']);
+	$table->addIndex('IX_BOOKING_BOOKING_RESOURCE_RESOURCE_ID_BOOKING_ID', ['RESOURCE_ID', 'BOOKING_ID']);
 });
 
 $migration->table('b_booking_booking_client')->create(function (CreateTableBuilder $table) {
@@ -370,4 +376,15 @@ $migration->table('b_booking_booking_payment')->create(function (CreateTableBuil
 	$columns->char('IS_PAID_MANUALLY', 1)->notNull()->default('N');
 	$table->addPrimaryKey('ID');
 	$table->addUniqueIndex('IX_BBP_PAYMENT_ID', ['PAYMENT_ID']);
+});
+
+$migration->table('b_booking_resource_order')->create(function (CreateTableBuilder $table) {
+	$columns = $table->addColumn();
+	$columns->bigInt('ID')->notNull()->autoincrement();
+	$columns->bigInt('MANAGER_ID')->notNull();
+	$columns->int('RESOURCE_ID')->notNull();
+	$columns->int('SORT')->notNull()->default('0');
+	$table->addPrimaryKey('ID');
+	$table->addIndex('IX_BOOKING_RESOURCE_ORDER_RESOURCE', ['RESOURCE_ID']);
+	$table->addUniqueIndex('UX_BOOKING_RESOURCE_ORDER_MANAGER_RESOURCE', ['MANAGER_ID', 'RESOURCE_ID']);
 });

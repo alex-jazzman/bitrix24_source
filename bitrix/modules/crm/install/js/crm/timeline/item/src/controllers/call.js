@@ -24,12 +24,14 @@ export class Call extends CopilotBase
 	// region Base overridden methods
 	onInitialize(item: ConfigurableItem): void
 	{
+		super.onInitialize(item);
 		this.#showCopilotWelcomeTour(item);
 		this.#bindAdditionalCopilotActions(item);
 	}
 
 	onAfterItemLayout(item: ConfigurableItem, options): void
 	{
+		super.onAfterItemLayout(item, options);
 		this.#markCallClient(item);
 		this.#emitCallScoringV2TourEvent(item);
 	}
@@ -54,6 +56,7 @@ export class Call extends CopilotBase
 
 	onBeforeItemClearLayout(item: ConfigurableItem): void
 	{
+		super.onBeforeItemClearLayout(item);
 		this.#unbindCallScoringV2ScrollHandler();
 		this.#unbindCopilotWelcomeTourScrollHandler();
 	}
@@ -554,6 +557,23 @@ export class Call extends CopilotBase
 	#emitTimelineCopilotTourEvent(target: Element, eventName: string, stepId: string, delay: Number = 1500): void
 	{
 		EventEmitter.emit(this, eventName, { target, stepId, delay });
+	}
+
+	applyAdditionalLaunchControls(item: ConfigurableItem): void
+	{
+		const player = this.#getAudioPlayer(item);
+		const element = player?.$el.querySelector('.crm-audio-player-additional-buttons-container button');
+		if (player?.getTranscriptionState() === 'empty')
+		{
+			this.bindLaunchControl(element, {
+				...item.getDataPayload(),
+				scenario: 'transcribe_record',
+			});
+		}
+		else
+		{
+			this.releaseLaunchControl(element);
+		}
 	}
 
 	#getAudioPlayer(item: ConfigurableItem): ?Object

@@ -125,9 +125,13 @@ export const CheckListChip = {
 		{
 			return this.isAutonomous || !this.isSelected;
 		},
+		countedCheckLists(): CheckListModel[]
+		{
+			return checkListService.excludeCopyDraft(this.taskId, this.checkLists);
+		},
 		checkListItemCount(): number
 		{
-			return this.checkLists.filter((checkList: CheckListModel) => checkList.parentId !== 0).length;
+			return this.countedCheckLists.filter((checkList: CheckListModel) => checkList.parentId !== 0).length;
 		},
 		text(): string
 		{
@@ -725,7 +729,7 @@ export const CheckListChip = {
 		},
 		getCompletedCount(): number
 		{
-			return this.checkLists.filter((checklist: CheckListModel) => {
+			return this.countedCheckLists.filter((checklist: CheckListModel) => {
 				return checklist.isComplete && checklist.parentId !== 0;
 			}).length;
 		},

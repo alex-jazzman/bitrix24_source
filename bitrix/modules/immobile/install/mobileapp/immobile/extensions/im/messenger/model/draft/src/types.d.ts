@@ -43,6 +43,8 @@ export interface DraftModelState {
 export type DraftModelActions =
 	'draftModel/set'
 	| 'draftModel/setPreservingLastActivityDate'
+	| 'draftModel/setFromLocalDatabase'
+	| 'draftModel/restoreFromLocalDatabase'
 	| 'draftModel/setState'
 	| 'draftModel/delete'
 
@@ -76,7 +78,7 @@ export interface DraftUpdateData extends PayloadData {
 }
 
 
-export type DraftDeleteActions = 'delete';
+export type DraftDeleteActions = 'delete' | 'set' | 'setFromLocalDatabase';
 
 export interface DraftDeleteData extends PayloadData {
 	dialogId: DialogId;

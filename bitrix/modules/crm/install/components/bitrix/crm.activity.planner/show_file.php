@@ -17,50 +17,24 @@ if(CModule::IncludeModule('crm'))
 	$activityId = (int)$_REQUEST['activity_id'];
 	$fileId = (int)$_REQUEST['file_id'];
 
-	$activity = $activityId > 0 ? CCrmActivity::GetByID($activityId, false) : null;
-
-	if ($activity)
+	CBitrixComponent::includeComponentClass('bitrix:crm.activity.planner');
+	$refusal = CrmActivityPlannerComponent::refusalOfFile((int)$userId, $activityId, $fileId);
+	if ($refusal !== null)
 	{
-		if (
-			$userId !== (int)$activity['RESPONSIBLE_ID']
-			&& !CCrmActivity::CheckReadPermission($activity['OWNER_TYPE_ID'], $activity['OWNER_ID'])
-		)
-		{
-			$errors[] = 'Access denied!';
-		}
-		else
-		{
-			if ((int)$activity['STORAGE_TYPE_ID'] !== \Bitrix\Crm\Integration\StorageType::File)
-			{
-				$errors[] = 'Access denied!';
-			}
-			else
-			{
-				CCrmActivity::PrepareStorageElementIDs($activity);
-				if (!in_array($fileId, $activity['STORAGE_ELEMENT_IDS'], true))
-				{
-					$errors[] = 'Access denied!';
-				}
-				else
-				{
-					$fileInfo = CFile::GetFileArray($fileId);
-					if(!is_array($fileInfo))
-					{
-						$errors[] = 'File not found';
-					}
-					else
-					{
-						set_time_limit(0);
-						CFile::ViewByUser($fileInfo);
-					}
-				}
-
-			}
-		}
+		$errors[] = $refusal;
 	}
 	else
 	{
-		$errors[] = 'Activity not found!';
+		$fileInfo = CFile::GetFileArray($fileId);
+		if(!is_array($fileInfo))
+		{
+			$errors[] = 'File not found';
+		}
+		else
+		{
+			set_time_limit(0);
+			CFile::ViewByUser($fileInfo);
+		}
 	}
 }
 require($_SERVER["DOCUMENT_ROOT"].BX_ROOT."/modules/main/include/prolog_after.php");

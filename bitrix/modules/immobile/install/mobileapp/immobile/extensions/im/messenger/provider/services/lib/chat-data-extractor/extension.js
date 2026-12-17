@@ -9,7 +9,7 @@ jn.define('im/messenger/provider/services/lib/chat-data-extractor', (require, ex
 
 	const { UserManager } = require('im/messenger/lib/user-manager');
 	const { DialogType } = require('im/messenger/const');
-	const { CounterHelper } = require('im/messenger/lib/helper');
+	const { CounterHelper, OpenlineHelper } = require('im/messenger/lib/helper');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 
 	/**
@@ -49,6 +49,90 @@ jn.define('im/messenger/provider/services/lib/chat-data-extractor', (require, ex
 		isOpenlinesChat()
 		{
 			return this.restResult.chat.type === DialogType.lines;
+		}
+
+		/**
+		 * @return {object|null} the openlines block of imopenlines.v2.Chat.load
+		 */
+		getOpenlinesInfo()
+		{
+			return Type.isPlainObject(this.restResult.openlines) ? this.restResult.openlines : null;
+		}
+
+		/**
+		 * @return {object|null} the session entity of the popup data (Session::getRestEntityName)
+		 */
+		getOpenlinesSession()
+		{
+			return Type.isPlainObject(this.restResult.session) ? this.restResult.session : null;
+		}
+
+		/**
+		 * Only the blocks present in the answer go into the item: the model merges it into the stored
+		 * one, so a missing block must leave its fields untouched. im.v2.Chat.loadInContext brings no
+		 * openlines block, and the session entity comes only while the chat has a session.
+		 *
+		 * @return {Partial<OpenlinesSessionModelState>|null}
+		 */
+		getOpenlinesModelItem()
+		{
+			if (!this.isOpenlinesChat())
+			{
+				return null;
+			}
+
+			const session = this.getOpenlinesSession();
+			const info = this.getOpenlinesInfo();
+			if (!session && !info)
+			{
+				return null;
+			}
+
+			const current = info?.currentSession ?? {};
+
+			return {
+				chatId: this.getChatId(),
+				...(session && this.getOpenlinesSessionFields(session, info)),
+				pinned: session?.pinned === true || current.pause === true,
+				silentMode: session?.silentMode === true || current.silentMode === true,
+				...(info && this.getOpenlinesLineFields(info)),
+			};
+		}
+
+		/**
+		 * @param {object} session
+		 * @param {object|null} info
+		 * @return {Partial<OpenlinesSessionModelState>}
+		 */
+		getOpenlinesSessionFields(session, info)
+		{
+			return {
+				id: session.id ?? info?.currentSession?.sessionId ?? 0,
+				operatorId: session.operatorId ?? 0,
+				operatorIsBot: session.operatorIsBot === true,
+				status: session.status ?? 'NEW',
+				queueId: Number(session.queueId ?? info?.connector?.lineId ?? 0),
+				isClosed: OpenlineHelper.resolveSessionClosed(session, null).isClosed,
+			};
+		}
+
+		/**
+		 * @param {object} info
+		 * @return {Partial<OpenlinesSessionModelState>}
+		 */
+		getOpenlinesLineFields(info)
+		{
+			const current = info.currentSession ?? {};
+
+			return {
+				lineId: Number(info.lineSettings?.lineId ?? info.connector?.lineId ?? 0),
+				lineName: info.lineName ?? '',
+				connectorId: info.connector?.connectorId ?? '',
+				connectorName: info.connectorName ?? '',
+				blockDate: Number(current.blockDate ?? 0),
+				blockReason: current.blockReason ?? '',
+				crm: info.crm ?? null,
+			};
 		}
 
 		getMainChat()

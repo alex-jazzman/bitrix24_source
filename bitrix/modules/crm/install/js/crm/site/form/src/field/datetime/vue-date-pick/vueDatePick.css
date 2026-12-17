@@ -37,7 +37,7 @@
 	position: relative;
 	display: inline-block;
 	font-size: 10px;
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 	color: var(--b24-text-color);
 	font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
 	font-family: var(--b24-font-family);
@@ -71,10 +71,10 @@
 	left: 50%;
 	top: 50%;
 	margin: -.7em 0 0 -.7em;
-	color: rgba(0, 0, 0, .3);
-	border: 1px solid rgba(0, 0, 0, .15);
+	color: var(--ui-color-raw-text-000-a4, rgba(0, 0, 0, .3));
+	border: 1px solid var(--ui-color-raw-border-000-a2, rgba(0, 0, 0, .15));
 	border-radius: 50%;
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 }
 
 .vdpClearInput:hover:before { box-shadow: 0 0.2em 0.5em rgba(0, 0, 0, .15); }
@@ -101,7 +101,7 @@
 	-webkit-box-align: center;
 	-ms-flex-align: center;
 	align-items: center;
-	background-color: rgba(0, 0, 0, .3);
+	background-color: var(--ui-color-raw-bg-000-a4, rgba(0, 0, 0, .3));
 }
 
 .vdpFloating .vdpInnerWrap { max-width: 30em; }
@@ -133,7 +133,7 @@
 	min-width: 28em;
 	box-sizing: border-box;
 	padding: 1em;
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 	background: var(--b24-background-color);
 }
 
@@ -142,7 +142,7 @@
 	padding: 0 1em 2.5em;
 	margin: -1em -1em -2.5em;
 	text-align: center;
-	background: rgba(0, 0, 0, .08);
+	background: var(--ui-color-raw-bg-000-a1, rgba(0, 0, 0, .08));
 	background: var(--b24-field-background-color);
 }
 
@@ -193,12 +193,12 @@
 
 .vdpArrow:hover:before,
 .vdpArrow:focus:before {
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 	background-color: var(--b24-field-focus-background-color);
 }
 
 .vdpArrow:active:before {
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 	background-color: var(--b24-field-focus-background-color);
 }
 
@@ -219,7 +219,7 @@
 
 .vdpArrowPrev:after {
 	margin-left: -.8em;
-	border-right-color: #000;
+	border-right-color: var(--ui-color-raw-border-000, #000);
 	border-right-color: var(--b24-text-color);
 }
 
@@ -227,7 +227,7 @@
 
 .vdpArrowNext:after {
 	margin-left: -0.5em;
-	border-left-color: #000;
+	border-left-color: var(--ui-color-raw-border-000, #000);
 	border-left-color: var(--b24-text-color);
 }
 
@@ -280,7 +280,7 @@
 .vdpHeadCellContent {
 	font-size: 1.3em;
 	font-weight: normal;
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 	color: var(--b24-text-color);
 }
 
@@ -294,33 +294,33 @@
 	text-align: center;
 	border-radius: 100%;
 	transition: background 0.1s, color 0.1s;
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 	color: var(--b24-text-color);
 }
 
 .vdpCell.outOfRange {
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 	color: var(--b24-text-color);
 	opacity: .5;
 }
 
 .vdpCell.today .vdpCellContent {
-	color: #0f58d0;
+	color: var(--ui-color-raw-text-05d, #0f58d0);
 	color: var(--b24-primary-color);
 }
 
 .vdpCell.selected .vdpCellContent {
-	color: #fff;
+	color: var(--ui-color-raw-text-fff, #fff);
 	color: var(--b24-primary-text-color);
-	background: #0f58d0;
+	background: var(--ui-color-raw-bg-05d, #0f58d0);
 	background: var(--b24-primary-color);
 }
 
 @media (hover: hover) {
 	.vdpCell.selectable:hover .vdpCellContent {
-		color: #fff;
+		color: var(--ui-color-raw-text-fff, #fff);
 		color: var(--b24-primary-text-color);
-		background: #0f58d0;
+		background: var(--ui-color-raw-bg-05d, #0f58d0);
 		background: var(--b24-primary-color);
 	}
 }
@@ -337,7 +337,7 @@
 	position: relative;
 	margin: 1em -1em -1em;
 	text-align: center;
-	background: rgba(0, 0, 0, .08);
+	background: var(--ui-color-raw-bg-000-a1, rgba(0, 0, 0, .08));
 	background: var(--b24-field-background-color);
 }
 
@@ -357,7 +357,7 @@
 	resize: none;
 	margin: 0;
 	box-sizing: border-box;
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 	color: var(--b24-text-color);
 	border: 0;
 	border-bottom: 1px solid transparent;
@@ -385,7 +385,7 @@
 }
 
 .vdpTimeUnit > input:hover,
-.vdpTimeUnit > input:focus { border-bottom-color: #7485c2; }
+.vdpTimeUnit > input:focus { border-bottom-color: var(--ui-color-raw-border-78c, #7485c2); }
 
 .vdpTimeUnit > input::-webkit-inner-spin-button,
 .vdpTimeUnit > input::-webkit-outer-spin-button {
@@ -403,13 +403,13 @@
 	display: inline-block;
 	vertical-align: middle;
 	font-size: 1.0em;
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 	color: var(--b24-text-color);
 }
 
 .vdpHoursInput {
 	background: transparent;
-	border: 1px solid grey;
+	border: 1px solid var(--ui-color-raw-border-888, grey);
 	padding: 3px;
 }
 .vdpTimeCaption {
@@ -419,9 +419,9 @@
 	margin-left: 1.5em;
 	padding: 3px 6px;
 	cursor: pointer;
-	color: #fff;
+	color: var(--ui-color-raw-text-fff, #fff);
 	color: var(--b24-primary-text-color);
-	background: #0f58d0;
+	background: var(--ui-color-raw-bg-05d, #0f58d0);
 	background: var(--b24-primary-color);
 	border-radius: 4px;
 }

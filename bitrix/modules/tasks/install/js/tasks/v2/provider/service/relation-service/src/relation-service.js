@@ -9,7 +9,7 @@ import { taskService, type TaskDto } from 'tasks.v2.provider.service.task-servic
 import { type TaskModel } from 'tasks.v2.model.tasks';
 import { type TaskListOptions } from 'tasks.v2.model.interface';
 
-import { type RelationMeta, type SetParentResult } from './types';
+import { type RelationListOptions, type RelationMeta, type RelationReadContext, type SetParentResult } from './types';
 
 const limit = Limit.RelationList;
 
@@ -19,23 +19,121 @@ export class RelationService
 {
 	#meta: RelationMeta;
 	#updatePromises: Promise[] = [];
+	static #readRevision: number = 0;
+	static #listReadRevisions: Map<string, number> = new Map();
+	static #observedSubTaskIds: Map<TaskId, { readId: number, ids: TaskId[] }> = new Map();
 
 	constructor(meta: RelationMeta)
 	{
 		this.#meta = meta;
 	}
 
-	async list(taskId: TaskId, withIds: boolean = false): Promise<TaskDto[]>
+	beginListRead(taskId: TaskId, family: string = this.#meta.idsField): RelationReadContext
 	{
+		const readId = ++RelationService.#readRevision;
+		RelationService.#listReadRevisions.set(`${taskId}:${family}`, readId);
+		this.#observeSubTaskIds(taskId, readId, { family });
+
+		return {
+			ownerId: taskId,
+			family,
+			readId,
+			startedAt: taskService.getAccessRevision(),
+			applied: false,
+			invalidated: false,
+		};
+	}
+
+	invalidateList(taskId: TaskId): void
+	{
+		const readId = ++RelationService.#readRevision;
+		RelationService.#listReadRevisions.set(`${taskId}:${this.#meta.idsField}`, readId);
+		this.#observeSubTaskIds(taskId, readId, { family: this.#meta.idsField });
+	}
+
+	isListReadCurrent(read: RelationReadContext, tasks: TaskDto[] = [], ids: TaskId[] = []): boolean
+	{
+		const taskIds = [read.ownerId, ...ids];
+		for (const task of tasks)
+		{
+			taskIds.push(
+				task.id,
+				...(task.subTaskIds ?? []),
+				...(task.relatedTaskIds ?? []),
+				...Object.keys(task.ganttLinks ?? {}).map(Number),
+			);
+		}
+
+		const isCurrent = !read.invalidated
+			&& RelationService.#listReadRevisions.get(`${read.ownerId}:${read.family}`) === read.readId
+			&& taskService.hasStoreTask(read.ownerId, true)
+			&& taskIds.every((id: TaskId) => taskService.canApplyTaskRead(id, read.startedAt))
+		;
+		if (!isCurrent)
+		{
+			Object.assign(read, { invalidated: true, applied: false });
+		}
+
+		return isCurrent;
+	}
+
+	endListRead(read: RelationReadContext): void
+	{
+		Object.assign(read, { applied: this.isListReadCurrent(read) });
+	}
+
+	async refresh(taskId: TaskId): Promise<boolean>
+	{
+		if (!idUtils.isReal(taskId) || idUtils.isTemplate(taskId))
+		{
+			return false;
+		}
+
+		const read = this.beginListRead(taskId);
+		try
+		{
+			await this.list(taskId, true, { source: 'task', read });
+
+			return this.isListReadCurrent(read) && read.applied;
+		}
+		catch
+		{
+			return false;
+		}
+	}
+
+	async list(
+		taskId: TaskId,
+		withIds: boolean = false,
+		options: RelationListOptions = {},
+	): Promise<TaskDto[]>
+	{
+		const read = options.read ?? this.beginListRead(taskId);
+		if (read.ownerId !== taskId || read.family !== this.#meta.idsField)
+		{
+			return [];
+		}
+
 		const hasUpdatePromises = this.#updatePromises.length > 0;
 
 		await Promise.all(this.#updatePromises);
+		if (!this.isListReadCurrent(read))
+		{
+			return [];
+		}
 
-		const { tasks, ids, statuses } = await this.requestTasks(taskId, withIds);
+		const { tasks, ids, statuses } = await this.requestTasks(taskId, withIds, options);
+		const responseIds = [...(ids ?? []), ...Object.keys(statuses ?? {}).map(Number)];
+		if (!this.isListReadCurrent(read, tasks, responseIds))
+		{
+			return [];
+		}
 
 		if (withIds)
 		{
-			if (!hasUpdatePromises && ids.length === 0)
+			const { ids: relationIds, statuses: relationStatuses } = this.#getRelationListData(taskId, ids, statuses, read);
+
+			if ((options.source === 'task' || !hasUpdatePromises) && relationIds.length === 0)
 			{
 				void this.$store.dispatch(`${Model.Tasks}/setFieldFilled`, {
 					id: taskId,
@@ -44,47 +142,185 @@ export class RelationService
 				});
 			}
 
-			this.#updateStoreRelationTasks(taskId, ids, false, statuses);
-		}
-
-		tasks.forEach((taskDto: TaskDto): void => {
-			if (!taskService.hasStoreTask(taskDto.id, false))
+			if (!this.isListReadCurrent(read, tasks, responseIds))
 			{
-				void this.$store.dispatch(`${Model.Tasks}/addPartiallyLoaded`, taskDto.id);
+				return [];
 			}
 
-			taskService.extractTask({ ...taskDto, [this.#meta.relationToField]: taskId });
-		});
+			this.#updateStoreRelationTasks(taskId, relationIds, false, relationStatuses);
+			this.#observeSubTaskIds(taskId, read.readId, { family: this.#meta.idsField, ids: relationIds });
+		}
+
+		if (!this.#extractTasks(taskId, tasks, read, options.source === 'task'))
+		{
+			return [];
+		}
+
+		this.endListRead(read);
 
 		return tasks;
+	}
+
+	#getRelationListData(
+		taskId: TaskId,
+		ids: TaskId[],
+		statuses: ?{ [id: number]: string },
+		read: RelationReadContext,
+	): { ids: TaskId[], statuses: ?{ [id: number]: string } }
+	{
+		const observed = RelationService.#observedSubTaskIds.get(taskId);
+		if (this.#meta.idsField !== 'subTaskIds' || !observed || observed.readId <= read.readId)
+		{
+			return { ids, statuses };
+		}
+
+		const owner = taskService.getStoreTask(taskId);
+		const relationIds = observed.ids;
+		const relationStatuses = statuses
+			? Object.fromEntries(relationIds
+				.map((id) => [id, statuses[id] ?? owner.subTaskStatuses?.[id]])
+				.filter(([, status]) => !Type.isUndefined(status)))
+			: statuses
+		;
+
+		return { ids: relationIds, statuses: relationStatuses };
 	}
 
 	async listByIds(taskId: TaskId, taskIds: number[]): Promise<TaskDto[]>
 	{
+		const read = this.beginListRead(taskId);
 		const tasks = await this.requestTasksByIds(taskId, taskIds);
+		if (!this.isListReadCurrent(read, tasks, taskIds))
+		{
+			return [];
+		}
 
 		const newTaskIds = tasks.map(({ id }) => id);
 		this.#updateStoreRelationTasks(taskId, newTaskIds, true);
 
-		tasks.forEach((taskDto: TaskDto): void => {
+		if (!this.#extractTasks(taskId, tasks, read))
+		{
+			return [];
+		}
+
+		this.endListRead(read);
+
+		return tasks;
+	}
+
+	#extractTasks(
+		taskId: TaskId,
+		tasks: TaskDto[],
+		read: RelationReadContext,
+		skipLoadedTasks: boolean = false,
+	): boolean
+	{
+		for (const taskDto: TaskDto of tasks)
+		{
+			if (!this.isListReadCurrent(read, [taskDto]))
+			{
+				return false;
+			}
+
+			// A restoration read restores relations only: a loaded task may already hold newer confirmed fields.
+			if (skipLoadedTasks && taskService.hasStoreTask(taskDto.id, false))
+			{
+				this.#restoreRelationRight(taskDto);
+
+				continue;
+			}
+
 			if (!taskService.hasStoreTask(taskDto.id, false))
 			{
 				void this.$store.dispatch(`${Model.Tasks}/addPartiallyLoaded`, taskDto.id);
 			}
 
-			taskService.extractTask({ ...taskDto, [this.#meta.relationToField]: taskId });
-		});
+			if (!this.isListReadCurrent(read, [taskDto]))
+			{
+				return false;
+			}
 
-		return tasks;
+			if (Array.isArray(taskDto.subTaskIds))
+			{
+				this.#observeSubTaskIds(taskDto.id, read.readId, { ids: taskDto.subTaskIds });
+			}
+
+			taskService.extractTask({ ...taskDto, [this.#meta.relationToField]: taskId });
+		}
+
+		return true;
+	}
+
+	#restoreRelationRight(taskDto: TaskDto): void
+	{
+		const uniqueRight = this.#meta.uniqueRight;
+		if (!taskDto.rights || !(uniqueRight in taskDto.rights))
+		{
+			return;
+		}
+
+		const rights = taskService.getStoreTask(taskDto.id)?.rights ?? {};
+		taskService.updateStoreTask(taskDto.id, {
+			rights: { ...rights, [uniqueRight]: taskDto.rights[uniqueRight] },
+		});
+	}
+
+	#observeSubTaskIds(
+		taskId: TaskId,
+		readId: number,
+		options: { family?: string, ids?: TaskId[] } = {},
+	): void
+	{
+		if ((options.family ?? 'subTaskIds') !== 'subTaskIds')
+		{
+			return;
+		}
+
+		const key = `${taskId}:subTaskIds:ids`;
+		const currentReadId = RelationService.#listReadRevisions.get(key) ?? 0;
+		RelationService.#listReadRevisions.set(key, Math.max(currentReadId, readId));
+		if (options.ids)
+		{
+			const observed = RelationService.#observedSubTaskIds.get(taskId);
+			if (!observed || observed.readId <= readId)
+			{
+				RelationService.#observedSubTaskIds.set(taskId, { readId, ids: [...options.ids] });
+			}
+		}
 	}
 
 	async getSubTaskIds(taskId: TaskId, taskIds: number[]): Promise<void>
 	{
+		const read = this.beginListRead(taskId, 'subTaskIds:prefetch');
+		const childReads = new Map(taskIds.map((id: number) => [
+			id,
+			this.beginListRead(id, 'subTaskIds:ids'),
+		]));
 		const tasks = await this.requestSubTaskIds(taskId, taskIds);
+		if (!this.isListReadCurrent(read, tasks, taskIds))
+		{
+			return;
+		}
 
-		tasks.forEach(({ id, subTaskIds }: { id: number, subTaskIds: number[] }): void => {
+		for (const { id, subTaskIds } of tasks)
+		{
+			const childRead = childReads.get(id);
+			if (!this.isListReadCurrent(read, tasks, taskIds))
+			{
+				return;
+			}
+
+			if (!childRead || !this.isListReadCurrent(childRead, [], subTaskIds))
+			{
+				continue;
+			}
+
+			this.#observeSubTaskIds(id, childRead.readId, { ids: subTaskIds });
 			taskService.updateStoreTask(id, { subTaskIds });
-		});
+			this.endListRead(childRead);
+		}
+
+		this.endListRead(read);
 	}
 
 	async setParent(taskId: number, parentId: number): Promise<SetParentResult>
@@ -271,9 +507,10 @@ export class RelationService
 	async requestTasks(
 		taskId: TaskId,
 		withIds: boolean = false,
+		options: RelationListOptions = {},
 	): Promise<{ tasks: TaskDto[], ids?: number[], statuses?: Object }>
 	{
-		if (!idUtils.isReal(taskId))
+		if (options.source !== 'task' && !idUtils.isReal(taskId))
 		{
 			const ids = taskService.getStoreTask(taskId)[this.#meta.idsField];
 			const taskIds = this.getVisibleIds(taskId, ids);
@@ -292,7 +529,7 @@ export class RelationService
 			},
 		});
 
-		return { tasks, ids, statuses };
+		return { tasks, ids, statuses: options.source === 'task' ? statuses ?? {} : statuses };
 	}
 
 	async requestTasksByIds(taskId: TaskId, taskIds: number[]): Promise<TaskDto[]>

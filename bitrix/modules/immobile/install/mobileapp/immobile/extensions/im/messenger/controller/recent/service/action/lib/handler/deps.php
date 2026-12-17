@@ -9,6 +9,7 @@ return [
 		'im:messenger/loc',
 		'im:messenger/application/lib/chat-deletion-manager',
 		'im:messenger/lib/di/service-locator',
+		'im:messenger/lib/feature',
 		'im:messenger/lib/params',
 		'im:messenger/provider/data',
 		'im:messenger/provider/rest',
@@ -20,5 +21,6 @@ return [
 		'im:messenger/controller/folder/selector',
 		'im:messenger/provider/services/folder',
 		'im:messenger/provider/services/recent',
+		'im:messenger/provider/services/openline',
 	],
 ];

@@ -1,7 +1,9 @@
 import { Type } from 'main.core';
 
 import { Core } from 'im.v2.application.core';
-import { RecentType, RestMethod, type RecentTypeItem, ParentChatScope, type ParentChatIdType } from 'im.v2.const';
+import {
+	ChatType, RecentType, RestMethod, type RecentTypeItem, ParentChatScope, type ParentChatIdType,
+} from 'im.v2.const';
 import { ChatManager } from 'im.v2.lib.chat';
 import { CopilotManager } from 'im.v2.lib.copilot';
 import { Feature, FeatureManager } from 'im.v2.lib.feature';
@@ -9,6 +11,7 @@ import { Logger } from 'im.v2.lib.logger';
 import { RecentManager } from 'im.v2.lib.recent';
 import { runAction } from 'im.v2.lib.rest';
 import { UserManager } from 'im.v2.lib.user';
+import { MessageService } from 'im.v2.provider.service.message';
 import { type ImModelRecentItem } from 'im.v2.model';
 import {
 	type RawChat,
@@ -27,6 +30,14 @@ import {
 	type RecentRestResult,
 	type RecentFirstPageRestResult,
 } from './types/base-recent-types';
+
+type CopilotTitleSnapshot = {
+	title?: string,
+	titleIsCustom?: boolean,
+	titleIsDefault?: boolean,
+	canApplyAutomaticTitle: boolean,
+	hasTitleTransition?: boolean,
+};
 
 export class BaseRecentService
 {
@@ -201,8 +212,40 @@ export class BaseRecentService
 
 	async #requestItems({ firstPage = false } = {}): Promise
 	{
+		const store = Core.getStore();
+		const copilotChats = store.state?.copilot?.chats.collection;
+		const titleSnapshots: Map<string, CopilotTitleSnapshot> = new Map();
+		let unsubscribe = () => {};
+
+		if (copilotChats)
+		{
+			Object.entries(copilotChats).forEach(([dialogId, chat]) => {
+				titleSnapshots.set(dialogId, {
+					title: store.getters['chats/get'](dialogId)?.name,
+					titleIsCustom: chat.titleIsCustom,
+					titleIsDefault: chat.titleIsDefault,
+					canApplyAutomaticTitle: store.getters['copilot/chats/canApplyDefaultTitle'](dialogId),
+				});
+			});
+			unsubscribe = store.subscribe(({ type, payload }) => {
+				if (!['copilot/chats/update', 'copilot/chats/add'].includes(type) || !payload?.dialogId)
+				{
+					return;
+				}
+
+				const snapshot = titleSnapshots.get(payload.dialogId) ?? { canApplyAutomaticTitle: true };
+				if (Type.isString(payload.confirmedTitle) && (!payload.titleIsAutomatic || snapshot.canApplyAutomaticTitle))
+				{
+					snapshot.hasTitleTransition = true;
+				}
+				snapshot.canApplyAutomaticTitle = store.getters['copilot/chats/canApplyDefaultTitle'](payload.dialogId);
+				titleSnapshots.set(payload.dialogId, snapshot);
+			});
+		}
+		let loadToken = null;
 		try
 		{
+			loadToken = await store.dispatch('messages/beginRecentGenerationLoad');
 			const queryParams = {
 				data: this.getQueryParams(firstPage),
 			};
@@ -235,34 +278,89 @@ export class BaseRecentService
 				await this.#storeCollabInfo(result);
 			}
 
-			return this.#updateModels(result, firstPage);
+			return await this.#updateModels(result, loadToken, titleSnapshots);
 		}
 		finally
 		{
+			unsubscribe();
 			this.#isLoading = false;
+			await store.dispatch('messages/endRecentGenerationLoad', loadToken);
 		}
 	}
 
-	#updateModels(restResult: RecentRestResult): Promise
+	async #updateModels(
+		restResult: RecentRestResult,
+		loadToken: Object,
+		titleSnapshots: Map<string, CopilotTitleSnapshot>,
+	): Promise
 	{
 		const { users, chats, messages, files, recentItems, messagesAutoDeleteConfigs, copilot } = restResult;
-		const chatsWithCounters = this.#getChatsWithCounters(chats, recentItems);
+		const store = Core.getStore();
+		const preliminaryTitlesToKeep: Set<string> = new Set();
+		const chatsWithCounters = this.#getChatsWithCounters(chats, recentItems).map((chat) => {
+			const snapshot = titleSnapshots.get(chat.dialogId);
+			if (chat.type !== ChatType.copilot || !snapshot)
+			{
+				return chat;
+			}
+
+			const current = store.state.copilot?.chats.collection[chat.dialogId];
+			const title = store.getters['chats/get'](chat.dialogId)?.name;
+			const titleChangedDuringLoad = snapshot.hasTitleTransition
+				|| current?.titleIsCustom !== snapshot.titleIsCustom
+				|| current?.titleIsDefault !== snapshot.titleIsDefault
+				|| title !== snapshot.title;
+			const keepPreliminaryTitle = current?.titleIsCustom && current.titleIsDefault
+				&& titleChangedDuringLoad && chat.name === snapshot.title;
+			if (keepPreliminaryTitle)
+			{
+				preliminaryTitlesToKeep.add(chat.dialogId);
+			}
+
+			if (current?.titleIsCustom && (!current.titleIsDefault || keepPreliminaryTitle)
+				&& titleChangedDuringLoad
+				&& Type.isString(title))
+			{
+				return { ...chat, name: title };
+			}
+
+			return chat;
+		});
 
 		// private chats objects are empty, so we should handle chats before users to not overwrite real info
 		const chatsPromise = Core.getStore().dispatch('chats/set', chatsWithCounters);
 		const usersPromise = (new UserManager()).setUsersToModel(users);
 		const autoDeletePromise = Core.getStore().dispatch('chats/autoDelete/set', messagesAutoDeleteConfigs);
-		const messagesPromise = Core.getStore().dispatch('messages/store', messages);
+		const messagesPromise = Promise.all(messages.map((message) => Core.getStore().dispatch(
+			'messages/applyRecentGenerationSnapshot',
+			{ message, block: message.block, source: 'rest', loadToken, addToChatCollection: false },
+		)));
 		const filesPromise = Core.getStore().dispatch('files/set', files);
-		const recentPromise = this.saveRecentItems(this.#clearGlobalPinnedFlag(restResult));
+		const recentPromise = messagesPromise.then(async () => {
+			const items = await Core.getStore().dispatch('recent/mergeGenerationLoadSnapshot', {
+				items: recentItems, loadToken,
+			});
+
+			return this.saveRecentItems(this.#clearGlobalPinnedFlag({ ...restResult, recentItems: items }));
+		});
 		// sticker messages have no text, recent preview detects them through the stickers model
 		const stickerMessages = this.#getStickerMessages(messages);
 		const stickersPromise = Core.getStore().dispatch('stickers/messages/set', stickerMessages);
 
 		const copilotManager = new CopilotManager();
-		const copilotPromise = copilotManager.handleRecentListResponse(copilot);
+		const copilotData = preliminaryTitlesToKeep.size > 0 && copilot?.chats
+			? {
+				...copilot,
+				chats: copilot.chats.map((chat) => (
+					preliminaryTitlesToKeep.has(chat.dialogId)
+						? { ...chat, titleIsCustom: true, titleIsDefault: true }
+						: chat
+				)),
+			}
+			: copilot;
+		const copilotPromise = copilotManager.handleRecentListResponse(copilotData);
 
-		return Promise.all([
+		await Promise.all([
 			usersPromise,
 			chatsPromise,
 			messagesPromise,
@@ -272,6 +370,7 @@ export class BaseRecentService
 			copilotPromise,
 			stickersPromise,
 		]);
+		void MessageService.getPreviewLoader().ensure(messages.map((message) => message.id));
 	}
 
 	// Written from the first page alone: the server collects the pin block of the folder there and

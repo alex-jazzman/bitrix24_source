@@ -54,7 +54,7 @@ jn.define('im/messenger/application/messenger', (require, exports, module) => {
 
 	const { initAfterViewLoaded, preloadAssets } = require('im/messenger/application/messenger/src/startup');
 
-	const mobileRevision = 30; // sync with im/lib/revision.php. TODO: move value to some config?
+	const mobileRevision = 31; // sync with im/lib/revision.php. TODO: move value to some config?
 
 	/**
 	 * @class Messenger

@@ -3,8 +3,32 @@ this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
-(function (exports, main_core, im_v2_component_message_base, im_v2_component_message_elements, im_v2_component_elements_popup, im_v2_const, ui_iconSet_api_vue, ui_vue3_components_button, im_v2_component_elements_loader, im_v2_lib_menu, im_v2_provider_service_sticker, im_v2_component_sticker, im_v2_lib_notifier, im_v2_lib_analytics, im_v2_application_core) {
+(function (exports, ui_iconSet_api_vue, main_core, im_v2_const, im_v2_component_message_base, im_v2_component_message_elements, im_v2_component_sticker, im_v2_component_elements_popup, ui_vue3_components_button, im_v2_component_elements_loader, im_v2_lib_menu, im_v2_provider_service_sticker, im_v2_lib_notifier, im_v2_lib_analytics, im_v2_application_core) {
 	'use strict';
+
+	/**
+	 * One observer for every animated sticker of the feed. The feed is not virtualised and keeps the
+	 * whole loaded history in the markup, so an observer per message means as many observers as there
+	 * are sticker messages: the messages share one, and the last one to leave disposes of it.
+	 */
+	let observer = null;
+	let watcherCount = 0;
+	const acquireFeedStickersObserver = () => {
+		if (!observer) {
+			observer = new im_v2_component_sticker.VisibleStickersObserver();
+		}
+		watcherCount++;
+		return observer;
+	};
+	const releaseFeedStickersObserver = () => {
+		watcherCount--;
+		if (watcherCount > 0) {
+			return;
+		}
+		observer?.destroy();
+		observer = null;
+		watcherCount = 0;
+	};
 
 	const SHIMMER_WIDTH = 178;
 	const SHIMMER_HEIGHT = 12;
@@ -339,7 +363,9 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			MessageHeader: im_v2_component_message_elements.MessageHeader,
 			StickerFallback,
 			PackPopup,
-			Reply: im_v2_component_message_elements.Reply
+			Reply: im_v2_component_message_elements.Reply,
+			AnimatedSticker: im_v2_component_sticker.AnimatedSticker,
+			BIcon: ui_iconSet_api_vue.BIcon
 		},
 		props: {
 			item: {
@@ -353,10 +379,14 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		},
 		data() {
 			return {
-				showPackPopup: false
+				showPackPopup: false,
+				visible: false,
+				failed: false
 			};
 		},
 		computed: {
+			OutlineIcons: () => ui_iconSet_api_vue.Outline,
+			PlaybackSurface: () => im_v2_const.PlaybackSurface,
 			message() {
 				return this.item;
 			},
@@ -370,11 +400,24 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				const sticker = this.$store.getters['stickers/messages/getStickerByMessageId'](this.message.id);
 				return this.$store.getters['stickers/get'](sticker);
 			},
-			imageUri() {
+			stickerUri() {
 				return this.sticker?.uri;
 			},
 			hasStickerUri() {
-				return main_core.Type.isStringFilled(this.imageUri);
+				return main_core.Type.isStringFilled(this.stickerUri);
+			},
+			isAnimated() {
+				return this.sticker?.type === im_v2_const.StickerType.webm;
+			},
+			isPlaying() {
+				return this.isAnimated && this.visible && !this.failed;
+			},
+			frameUri() {
+				return this.isAnimated ? this.sticker.previewUri : this.stickerUri;
+			},
+			// an animated sticker may come without a frame, and there is nothing to draw it by until it plays
+			hasFrameUri() {
+				return main_core.Type.isStringFilled(this.frameUri);
 			},
 			imageHeightStyles() {
 				if (!this.sticker.width || !this.sticker.height) {
@@ -389,7 +432,50 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				};
 			}
 		},
+		watch: {
+			isAnimated() {
+				this.syncVisibilityWatch();
+			}
+		},
+		created() {
+			this.stickersObserver = null;
+		},
+		mounted() {
+			this.syncVisibilityWatch();
+		},
+		beforeUnmount() {
+			this.stopWatchingVisibility();
+		},
 		methods: {
+			// an animated sticker plays only while the message is on screen; the sticker itself may
+			// arrive in the store later than the message, hence the same call from the watcher
+			syncVisibilityWatch() {
+				if (!this.isAnimated) {
+					this.stopWatchingVisibility();
+					return;
+				}
+				if (this.stickersObserver) {
+					return;
+				}
+				this.stickersObserver = acquireFeedStickersObserver();
+				this.stickersObserver.observe(this.$refs.container, this.setVisible);
+			},
+			stopWatchingVisibility() {
+				if (!this.stickersObserver) {
+					return;
+				}
+				this.stickersObserver.unobserve(this.$refs.container);
+				this.stickersObserver = null;
+				this.visible = false;
+				releaseFeedStickersObserver();
+			},
+			setVisible(isVisible) {
+				this.visible = isVisible;
+			},
+			// the message draws nothing but its frame from now on
+			onPlaybackFailed() {
+				this.failed = true;
+			},
 			onStickerClick() {
 				if (!this.hasStickerUri) {
 					return;
@@ -420,14 +506,22 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				:isForward="isForward"
 			/>
 			<div class="bx-im-message-sticker__container">
-				<div class="bx-im-message-sticker__content">
+				<div class="bx-im-message-sticker__content" ref="container">
 					<div
 						v-if="hasStickerUri"
 						class="bx-im-message-sticker__image"
 						:style="imageHeightStyles"
 						@click="onStickerClick"
 					>
-						<img :src="imageUri" alt="" loading="lazy"/>
+						<AnimatedSticker
+							v-if="isPlaying"
+							:uri="stickerUri"
+							:frameUri="sticker.previewUri"
+							:surface="PlaybackSurface.feed"
+							@playbackFailed="onPlaybackFailed"
+						/>
+						<img v-else-if="hasFrameUri" :src="frameUri" alt="" loading="lazy"/>
+						<BIcon v-else :name="OutlineIcons.STICKER" />
 					</div>
 					<StickerFallback v-else />
 					<div class="bx-im-message-sticker__message-status-container">
@@ -458,5 +552,5 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 
 	exports.StickerMessage = StickerMessage;
 
-})(this.BX.Messenger.v2.Component.Message = this.BX.Messenger.v2.Component.Message || {}, BX, BX.Messenger.v2.Component.Message, BX.Messenger.v2.Component.Message, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Const, BX.UI.IconSet, BX.Vue3.Components, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Lib, BX.Messenger.v2.Provider.Service, BX.Messenger.v2.Component, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Application);
+})(this.BX.Messenger.v2.Component.Message = this.BX.Messenger.v2.Component.Message || {}, BX.UI.IconSet, BX, BX.Messenger.v2.Const, BX.Messenger.v2.Component.Message, BX.Messenger.v2.Component.Message, BX.Messenger.v2.Component, BX.Messenger.v2.Component.Elements, BX.Vue3.Components, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Lib, BX.Messenger.v2.Provider.Service, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Application);
 //# sourceMappingURL=sticker.bundle.js.map

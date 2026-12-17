@@ -5,8 +5,8 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 }
 /** @var bool $is_module_installed */
 /** @var array $arCurrentValues */
-/** @var array arSites */
-/** @var array arSiteGroups */
+/** @var array $arSites */
+/** @var array $arSiteGroups */
 ?>
 <?php if ($is_module_installed):?>
 <tr id="tr_all" valign="top">

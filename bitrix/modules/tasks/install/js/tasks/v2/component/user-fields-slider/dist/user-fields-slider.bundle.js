@@ -9,59 +9,89 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		#cacheContent;
 		#cacheRequest;
 		#currentParams;
+		#isActive;
 		constructor() {
 			this.#cacheContent = new Map();
 			this.#cacheRequest = new Map();
 			this.#currentParams = {};
+			this.#isActive = false;
 		}
 		async open(params) {
-			this.#currentParams = params;
-			if (this.#cacheContent.has(this.#currentTaskId)) {
-				const userFieldsElement = this.#cacheContent.get(this.#currentTaskId);
-				if (userFieldsElement) {
-					this.#openSlider(userFieldsElement);
-				}
+			if (this.#isActive) {
 				return;
 			}
-			const content = await this.#getContent();
-			const userFieldsElement = document.createElement('div');
-			BX.Runtime.html(userFieldsElement, content, {
-				useAdjacentHTML: true
-			});
-			this.#cacheContent.set(this.#currentTaskId, userFieldsElement);
-			this.#openSlider(userFieldsElement);
-		}
-		async #getContent() {
-			if (this.#cacheRequest.has(this.#currentTaskId)) {
-				return this.#cacheRequest.get(this.#currentTaskId);
-			}
+			this.#isActive = true;
+			this.#currentParams = {
+				...params
+			};
+			let sliderOpened = false;
 			try {
-				let html = '';
-				if (this.#currentCopiedFromId) {
-					if (this.#currentIsTemplate) {
-						const id = tasks_v2_lib_idUtils.idUtils.unbox(this.#currentCopiedFromId);
-						html = await this.#getTemplateContent(id);
-					} else {
-						const id = main_core.Type.isNumber(this.#currentCopiedFromId) ? this.#currentCopiedFromId : 0;
-						html = await this.#getTasksContent(id);
-					}
-				} else if (this.#currentIsTemplate) {
-					const id = tasks_v2_lib_idUtils.idUtils.unbox(this.#currentTaskId);
-					html = await this.#getTemplateContent(id);
-				} else if (this.#currentTemplateId) {
-					const id = this.#currentTemplateId ?? 0;
-					html = await this.#getTaskFromTemplateContent(id);
-				} else {
-					const id = main_core.Type.isNumber(this.#currentTaskId) ? this.#currentTaskId : 0;
-					html = await this.#getTasksContent(id);
+				sliderOpened = this.#openSlider();
+			} finally {
+				if (!sliderOpened) {
+					this.#isActive = false;
 				}
-				const content = this.#render(html);
-				this.#cacheRequest.set(this.#currentTaskId, content);
-				return content;
+			}
+		}
+		async #loadContent(slider, params) {
+			try {
+				const cachedContent = this.#cacheContent.get(params.taskId);
+				if (cachedContent) {
+					return cachedContent;
+				}
+				const content = await this.#getContent(params);
+				if (this.#currentParams !== params || !slider.isOpen()) {
+					return '';
+				}
+				const element = document.createElement('div');
+				main_core.Dom.append(element, slider.getContentContainer());
+				await BX.Runtime.html(element, content, {
+					useAdjacentHTML: true
+				});
+				if (this.#currentParams !== params || !slider.isOpen()) {
+					return '';
+				}
+				this.#cacheRequest.set(params.taskId, content);
+				this.#cacheContent.set(params.taskId, element);
+				return '';
 			} catch (error) {
-				console.error('UserFieldsSlider.#getContent error', error);
+				if (this.#currentParams === params && slider.isOpen()) {
+					this.#showError(error?.errors?.[0] ?? error);
+					slider.close();
+				}
 				return '';
 			}
+		}
+		async #getContent(params) {
+			const {
+				taskId,
+				isTemplate,
+				templateId,
+				copiedFromId
+			} = params;
+			if (this.#cacheRequest.has(taskId)) {
+				return this.#cacheRequest.get(taskId);
+			}
+			let html = '';
+			if (copiedFromId) {
+				if (isTemplate) {
+					const id = tasks_v2_lib_idUtils.idUtils.unbox(copiedFromId);
+					html = await this.#getTemplateContent(id);
+				} else {
+					const id = main_core.Type.isNumber(copiedFromId) ? copiedFromId : 0;
+					html = await this.#getTasksContent(id);
+				}
+			} else if (isTemplate) {
+				const id = tasks_v2_lib_idUtils.idUtils.unbox(taskId);
+				html = await this.#getTemplateContent(id);
+			} else if (templateId) {
+				const id = templateId ?? 0;
+				html = await this.#getTaskFromTemplateContent(id);
+			} else {
+				const id = main_core.Type.isNumber(taskId) ? taskId : 0;
+				html = await this.#getTasksContent(id);
+			}
+			return this.#render(html);
 		}
 		async #getTasksContent(id) {
 			const data = await tasks_v2_lib_apiClient.apiClient.post(tasks_v2_const.Endpoint.LegacyUserFieldGetTask, {
@@ -87,18 +117,29 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			});
 			return data?.html ?? '';
 		}
-		#openSlider(content) {
+		#openSlider() {
+			const params = this.#currentParams;
 			const sidePanelId = `tasks-task-legacy-user-fields-${main_core.Text.getRandom()}`;
 			const maxWidth = 800;
-			BX.SidePanel.Instance.open(sidePanelId, {
+			return BX.SidePanel.Instance.open(sidePanelId, {
 				customLeftBoundary: 0,
 				width: maxWidth,
 				cacheable: false,
 				customRightBoundary: 0,
-				contentCallback: () => content,
+				contentCallback: slider => this.#loadContent(slider, params),
 				events: {
-					onClose: this.#handleSliderClose,
-					onCloseComplete: () => this.#handleSliderCloseComplete()
+					onClose: event => {
+						if (event.getSlider().isLoaded()) {
+							this.#handleSliderClose();
+						}
+					},
+					onCloseComplete: () => this.#handleSliderCloseComplete(),
+					onDestroy: () => {
+						if (this.#currentParams === params) {
+							this.#isActive = false;
+							this.#currentParams = {};
+						}
+					}
 				}
 			});
 		}
@@ -127,6 +168,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			}
 		};
 		#handleSliderCloseComplete() {
+			this.#isActive = false;
+
 			// Hacks for BX.calendar
 			const calendar = BX.calendar?.get();
 			if (!calendar) {
@@ -350,12 +393,6 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 		}
 		get #currentIsTemplate() {
 			return this.#currentParams.isTemplate;
-		}
-		get #currentTemplateId() {
-			return this.#currentParams.templateId;
-		}
-		get #currentCopiedFromId() {
-			return this.#currentParams.copiedFromId;
 		}
 		get $store() {
 			return tasks_v2_core.Core.getStore();

@@ -7,7 +7,15 @@ export const CollectionItemAi = {
 		'item',
 	],
 	computed: {
+		isAgentRenamed() {
+			return Extension.getSettings('market.collection-item-ai')?.isAgentRenamed === true;
+		},
 		copilotNameClass() {
+			if (this.isAgentRenamed)
+			{
+				return '--agent';
+			}
+
 			if (Extension.getSettings('market.collection-item-ai')?.copilotName === 'BitrixGPT')
 			{
 				return '--bitrix-gpt';
@@ -16,6 +24,11 @@ export const CollectionItemAi = {
 			return '--copilot';
 		},
 		itemTitle() {
+			if (this.isAgentRenamed)
+			{
+				return Loc.getMessage('MARKET_COLLECTIONS_ITEM_AI_TITLE_AGENT');
+			}
+
 			return Loc.getMessage(
 				'MARKET_COLLECTIONS_ITEM_AI_TITLE_MSGVER_1',
 				{

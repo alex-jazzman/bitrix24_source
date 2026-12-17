@@ -1,0 +1,10 @@
+.crm-duplicate-search-exclusion-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+}
+
+.crm-duplicate-search-exclusion-toolbar__menu-anchor {
+	position: relative;
+}

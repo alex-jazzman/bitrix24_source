@@ -184,7 +184,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					closeByEsc: true,
 					overlay: true,
 					ariaLabelledBy: this.titleId,
-					focusTrap: true
+					focusTrap: {
+						preventScroll: false
+					}
 				};
 			},
 			itemsById() {
@@ -339,10 +341,10 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		template: `
 		<Popup :options @close="handleCancel">
 			<div class="tasks-conflict-popup" data-testid="task-check-list-conflict-popup">
-				<HeadlineXs :id="titleId" class="tasks-conflict-popup-title">
+				<HeadlineXs :id="titleId" class="tasks-conflict-popup-title" wrap="break-words">
 					{{ loc('TASKS_V2_CONFLICT_POPUP_TITLE') }}
 				</HeadlineXs>
-				<TextSm class="tasks-conflict-popup-subtitle">
+				<TextSm class="tasks-conflict-popup-subtitle" wrap="break-words">
 					{{ loc('TASKS_V2_CONFLICT_POPUP_SUBTITLE') }}
 				</TextSm>
 
@@ -352,22 +354,10 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 						:key="group.checkListId"
 						class="tasks-conflict-popup-group"
 					>
-						<TextSm class="tasks-conflict-popup-group-label">
+						<TextSm class="tasks-conflict-popup-group-label" wrap="break-words">
 							{{ group.title }}
 						</TextSm>
 						<div class="tasks-conflict-popup-panel">
-							<div class="tasks-conflict-popup-columns-header">
-								<div class="tasks-conflict-popup-column-head">
-									<Text2Xs class="tasks-conflict-popup-column-head-label">
-										{{ loc('TASKS_V2_CONFLICT_POPUP_VERSION_A') }}
-									</Text2Xs>
-								</div>
-								<div class="tasks-conflict-popup-column-head">
-									<Text2Xs class="tasks-conflict-popup-column-head-label">
-										{{ loc('TASKS_V2_CONFLICT_POPUP_VERSION_B') }}
-									</Text2Xs>
-								</div>
-							</div>
 							<template
 								v-for="conflict in group.conflicts"
 								:key="conflict.id + '::' + conflict.field"
@@ -398,8 +388,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 												:aria-label="versionAriaLabel(conflict, 'local')"
 												@change="selectResolution(conflict, 'LOCAL')"
 											/>
+											<Text2Xs class="tasks-conflict-popup-version-caption" wrap="break-words">
+												{{ loc('TASKS_V2_CONFLICT_POPUP_VERSION_A') }}
+											</Text2Xs>
 											<TextSm
 												class="tasks-conflict-popup-version-value"
+												wrap="break-words"
 												:class="{
 													'--empty': !displayValue(conflict, 'local'),
 													'--removed': isRemoval(conflict, 'local'),
@@ -427,8 +421,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 												:aria-label="versionAriaLabel(conflict, 'incoming')"
 												@change="selectResolution(conflict, 'INCOMING')"
 											/>
+											<Text2Xs class="tasks-conflict-popup-version-caption" wrap="break-words">
+												{{ loc('TASKS_V2_CONFLICT_POPUP_VERSION_B') }}
+											</Text2Xs>
 											<TextSm
 												class="tasks-conflict-popup-version-value"
+												wrap="break-words"
 												:class="{
 													'--empty': !displayValue(conflict, 'incoming'),
 													'--removed': isRemoval(conflict, 'incoming'),
@@ -451,6 +449,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 
 				<div class="tasks-conflict-popup-footer">
 					<Button
+						class="tasks-conflict-popup-action"
 						:text="loc('TASKS_V2_CONFLICT_POPUP_SAVE_BTN')"
 						:size="ButtonSize.MEDIUM"
 						:style="AirButtonStyle.FILLED"
@@ -459,9 +458,10 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 						@click="handleSave"
 					/>
 					<Button
+						class="tasks-conflict-popup-action"
 						:text="loc('TASKS_V2_CONFLICT_POPUP_CANCEL_BTN')"
 						:size="ButtonSize.MEDIUM"
-						:style="AirButtonStyle.OUTLINE_NO_ACCENT"
+						:style="AirButtonStyle.OUTLINE"
 						data-testid="task-check-list-conflict-popup-cancel-btn"
 						@click="handleCancel"
 					/>

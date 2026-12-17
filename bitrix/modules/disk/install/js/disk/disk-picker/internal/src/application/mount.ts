@@ -6,6 +6,7 @@ import { disposeCloudAuth } from '../feature/cloud-auth/cloud-auth';
 import { loadInitialStage } from '../feature/load-initial-stage/load-initial-stage';
 import { loadCloudSources, openCloudService } from '../feature/open-cloud/open-cloud';
 import { resetRowActivation } from '../feature/row-activation/row-activation';
+import { disposeSourceSearch } from '../feature/search-sources/search-sources';
 import { resetSelectLimitNotice } from '../feature/toggle-selection/toggle-selection';
 import { ObjectTypeFilter } from '../const/picker';
 import { type NormalizedFilterValues } from '../const/types';
@@ -15,6 +16,7 @@ import { resetPreviews } from '../lib/preview-load-queue/preview-load-queue';
 import { useCloudStore } from '../model/cloud/cloud';
 import { clearFolderPages } from '../model/item/folder-page-cache';
 import { useSessionStore } from '../model/session/session';
+import { useSourceStore } from '../model/source/source';
 import { type PickerConstraints, type SessionCallbacks } from '../model/session/types';
 
 import { App } from './app';
@@ -68,6 +70,7 @@ export function mountPickerApp(container: HTMLElement, props: { [key: string]: a
 		{
 			// The disposed Pinia drops the drive state; only the sign-in watch outlives it.
 			disposeCloudAuth();
+			disposeSourceSearch();
 			clearFolderPages();
 			resetPreviews();
 			resetRowActivation();
@@ -142,6 +145,9 @@ export function mountPickerApp(container: HTMLElement, props: { [key: string]: a
 		{
 			setActivePinia(pinia);
 			resetCloud();
+			// A pending disk search belongs to the closed opening; the next one starts on the overview.
+			disposeSourceSearch();
+			useSourceStore().clearSearch();
 			clearFolderPages();
 			resetPreviews();
 			resetRowActivation();

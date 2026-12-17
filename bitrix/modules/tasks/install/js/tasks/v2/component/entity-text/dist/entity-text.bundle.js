@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
 this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
-(function (exports, main_core, main_core_events, ui_vue3, ui_uploader_core, ui_lexical_core, ui_textEditor, tasks_v2_core, tasks_v2_const, tasks_v2_provider_service_fileService, tasks_v2_component_elements_userFieldWidgetComponent, ui_bbcode_formatter_htmlFormatter, ui_iconSet_api_vue, ui_iconSet_outline, ui_system_typography_vue, ui_vue3_directives_hint, tasks_v2_component_elements_hint, ui_system_menu_vue, ui_iconSet_editor, ui_lexical_list) {
+(function (exports, main_core, main_core_events, ui_vue3, ui_uploader_core, ui_lexical_core, ui_textEditor, tasks_v2_core, tasks_v2_const, tasks_v2_lib_idUtils, tasks_v2_provider_service_fileService, tasks_v2_component_elements_userFieldWidgetComponent, ui_bbcode_formatter_htmlFormatter, ui_iconSet_api_vue, ui_iconSet_outline, ui_system_typography_vue, ui_vue3_directives_hint, tasks_v2_component_elements_hint, ui_system_menu_vue, ui_iconSet_editor, ui_lexical_list) {
 	'use strict';
 
 	const CHECK_LIST_BUTTON = 'tasks-check-list-button';
@@ -300,6 +300,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 								moduleId: 'tasks',
 								category: 'tasks',
 								contextId: `tasks_${this.#entityId}`,
+								feature: tasks_v2_lib_idUtils.idUtils.isTemplate(this.#entityId) ? 'tasks_template_description' : 'tasks_description',
+								responseFormat: 'html',
 								menuForceTop: false
 							},
 							triggerBySpace: true
@@ -310,6 +312,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 								moduleId: 'tasks',
 								category: 'tasks_results',
 								contextId: `tasks_result_${this.#entityId}`,
+								feature: 'tasks_result',
 								menuForceTop: false
 							},
 							triggerBySpace: true
@@ -1313,5 +1316,5 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 	exports.entityTextEditor = entityTextEditor;
 	exports.filterUnavailableToolbarItems = filterUnavailableToolbarItems;
 
-})(this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {}, BX, BX.Event, BX.Vue3, BX.UI.Uploader, BX.UI.Lexical.Core, BX.UI.TextEditor, BX.Tasks.V2, BX.Tasks.V2.Const, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Component.Elements, BX.UI.BBCode.Formatter, BX.UI.IconSet, window, BX.UI.System.Typography.Vue, BX.Vue3.Directives, BX.Tasks.V2.Component.Elements, BX.UI.System.Menu, window, BX.UI.Lexical.List);
+})(this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {}, BX, BX.Event, BX.Vue3, BX.UI.Uploader, BX.UI.Lexical.Core, BX.UI.TextEditor, BX.Tasks.V2, BX.Tasks.V2.Const, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Component.Elements, BX.UI.BBCode.Formatter, BX.UI.IconSet, window, BX.UI.System.Typography.Vue, BX.Vue3.Directives, BX.Tasks.V2.Component.Elements, BX.UI.System.Menu, window, BX.UI.Lexical.List);
 //# sourceMappingURL=entity-text.bundle.js.map

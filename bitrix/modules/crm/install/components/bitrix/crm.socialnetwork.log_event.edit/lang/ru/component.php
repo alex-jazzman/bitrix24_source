@@ -6,4 +6,3 @@ $MESS["CRM_SL_EVENT_EDIT_ENTITY_TYPE_NOT_DEFINED"] = "Не задан тип с�
 $MESS["CRM_SL_EVENT_EDIT_ENTITY_ID_NOT_DEFINED"] = "Не задан идентификатор сущности CRM.";
 $MESS["CRM_SL_EVENT_NOT_AVAIBLE"] = "Сообщения недоступны для данного пользователя.";
 $MESS["CRM_SL_EVENT_EDIT_HIDDEN_GROUP"] = "Скрытая группа";
-?>

@@ -10,7 +10,7 @@ jn.define('layout/ui/fields/combined-v2', (require, exports, module) => {
 	const { EmailType } = require('layout/ui/fields/email');
 	const { WebType, WebFieldClass } = require('layout/ui/fields/web');
 	const { get } = require('utils/object');
-	const { getHttpPath } = require('utils/url');
+	const { getHttpPath, isValidLink } = require('utils/url');
 	const AppTheme = require('apptheme');
 	const { Typography } = require('tokens');
 
@@ -179,7 +179,7 @@ jn.define('layout/ui/fields/combined-v2', (require, exports, module) => {
 					};
 
 				case WebType:
-					return getHttpPath(VALUE);
+					return getHttpPath(isValidLink(LINK) ? LINK : VALUE);
 			}
 
 			return VALUE;

@@ -40,3 +40,5 @@ $MESS["TSM_CHATS_LOADED"] = "Чаты загружены";
 $MESS["TSM_CHAT_OPENING"] = "Открывается чат «#CHAT_NAME#»";
 $MESS["TSM_EVENT_OPENING"] = "Открывается встреча";
 $MESS["TSM_EVENT_TEMPLATES_CLOSING"] = "Шаблоны встреч скрываются";
+$MESS['TSM_MEETINGS_CHAT_ACCESSIBLE_NAME'] = 'Открыть чат «#CHAT_NAME#»';
+$MESS['TSM_MEETINGS_EVENT_ACCESSIBLE_NAME'] = 'Открыть встречу «#EVENT_NAME#», #EVENT_DATE#, #EVENT_TIME#';

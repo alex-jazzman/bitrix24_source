@@ -1,4 +1,4 @@
-import { Event, Loc } from 'main.core';
+import { Event, Loc, Runtime } from 'main.core';
 import { EventEmitter } from "main.core.events";
 import { DirectoryMenu } from 'mail.directorymenu';
 
@@ -77,13 +77,15 @@ export class LeftMenu
 		this.apiClient = apiClient;
 		this.filter = filter;
 		this.labelScopeMailboxId = config['labelScopeMailboxId'] ?? null;
+		this.labelMailboxes = config['labelMailboxes'] ?? [];
 		this.inboxPath = config['systemDirs']?.inbox ?? '';
 		this.labelCollection = new LabelCollection(config['labels'] || []);
+		this.labelsRequestVersion = 0;
 		this.labelsMenu = new LabelsMenu({
 			container: wrapper,
 			labels: this.labelCollection.getAll(),
 			onSelect: (labelId) => this.#selectLabel(filter, labelId),
-			onCreate: () => this.#openLabelsSlider(),
+			onCreate: () => this.#openLabelsQuickCreate(),
 		});
 
 		this.labelsMenu.render();
@@ -103,6 +105,8 @@ export class LeftMenu
 
 		this.filterApplyHandler = () => this.#syncActiveLabel(filter);
 		EventEmitter.subscribe('BX.Main.Filter:apply', this.filterApplyHandler);
+		this.labelsChangedHandler = () => this.#refetchLabels();
+		this.#getSidePanelEventTarget().addCustomEvent('Mail.Label:assignmentChanged', this.labelsChangedHandler);
 
 		this.labelsSliderCloseHandler = (sliderEvent) => this.#handleLabelsSliderClose(sliderEvent);
 		this.labelsEventTargets = new Set([this.#getSidePanelEventTarget()]);
@@ -138,9 +142,13 @@ export class LeftMenu
 
 		EventEmitter.unsubscribe('BX.Main.Filter:apply', this.filterApplyHandler);
 		this.filterApplyHandler = null;
+		this.#getSidePanelEventTarget().removeCustomEvent('Mail.Label:assignmentChanged', this.labelsChangedHandler);
+		this.labelsChangedHandler = null;
 
 		Event.unbind(window, 'pagehide', this.#handlePageLeave);
 
+		this.labelsQuickCreateRequestVersion = (this.labelsQuickCreateRequestVersion ?? 0) + 1;
+		this.labelsQuickCreate?.destroy();
 		this.labelsMenu?.destroy();
 	}
 
@@ -171,7 +179,59 @@ export class LeftMenu
 
 	openLabelsCreation()
 	{
-		this.#openLabelsSlider();
+		this.#openLabelsQuickCreate();
+	}
+
+	// A name and a color are the whole of most labels, and a dialog asks for both without taking the
+	// screen away. The mailbox of the label and its automatic rules stay in the form behind «расширенные».
+	#openLabelsQuickCreate()
+	{
+		if (this.labelsQuickCreateLoading)
+		{
+			return;
+		}
+
+		const requestVersion = (this.labelsQuickCreateRequestVersion ?? 0) + 1;
+		this.labelsQuickCreateRequestVersion = requestVersion;
+		this.labelsQuickCreateLoading = Runtime.loadExtension('mail.label.quick-create')
+			.then(({ QuickCreate }) => {
+				if (requestVersion !== this.labelsQuickCreateRequestVersion)
+				{
+					return;
+				}
+
+				this.labelsQuickCreate?.destroy();
+				this.labelsQuickCreate = new QuickCreate({
+					mailboxId: this.labelScopeMailboxId ?? 0,
+					mailboxes: this.labelMailboxes,
+					onCreated: () => {
+						BX.Mail.Label.AssignMenu?.invalidateSharedLabels();
+						this.#refetchLabels();
+						EventEmitter.emit('Mail.Label:definitionChanged');
+					},
+					onAdvanced: (draft) => this.#openLabelsSlider(draft),
+				});
+				this.labelsQuickCreate.show();
+			})
+			.catch(() => {
+				if (requestVersion === this.labelsQuickCreateRequestVersion)
+				{
+					this.#openLabelsSlider();
+				}
+			})
+			.finally(() => {
+				this.labelsQuickCreateLoading = null;
+			});
+	}
+
+	/**
+	 * Narrowing the list down to a label from outside the menu — from the label a message wears in
+	 * the list. The section of the menu follows, so the screen does not end up filtered by a label
+	 * nothing is highlighted for.
+	 */
+	selectLabel(labelId)
+	{
+		this.#selectLabel(this.filter, labelId);
 	}
 
 	#selectLabel(filter, labelId)
@@ -269,14 +329,28 @@ export class LeftMenu
 		}
 	}
 
-	#openLabelsSlider()
+	#openLabelsSlider(draft = null)
 	{
 		if (!BX.SidePanel)
 		{
 			return;
 		}
 
-		BX.SidePanel.Instance.open(`${LABELS_SLIDER_URL}?form=y`, {
+		const url = new URL(`${LABELS_SLIDER_URL}?form=y`, window.location.origin);
+		if (draft?.name)
+		{
+			url.searchParams.set('name', draft.name);
+		}
+		if (draft?.color)
+		{
+			url.searchParams.set('color', draft.color);
+		}
+		if (draft?.mailboxId)
+		{
+			url.searchParams.set('mailboxId', String(draft.mailboxId));
+		}
+
+		BX.SidePanel.Instance.open(`${url.pathname}${url.search}`, {
 			width: 680,
 			cacheable: false,
 		});
@@ -284,14 +358,32 @@ export class LeftMenu
 
 	#refetchLabels()
 	{
+		const requestVersion = ++this.labelsRequestVersion;
 		this.apiClient.list(this.labelScopeMailboxId)
 			.then((labels) => {
+				if (requestVersion !== this.labelsRequestVersion)
+				{
+					return;
+				}
+				const activeLabelId = this.#getActiveLabelId();
+				const previousName = this.labelCollection.getById(activeLabelId)?.name;
 				this.labelCollection.setAll(labels);
 				this.labelsMenu.setLabels(this.labelCollection.getAll());
 				this.#syncLabelFilterItems(this.filter);
 				this.#reassignActiveLabelIfMissing();
+				const currentName = this.labelCollection.getById(activeLabelId)?.name;
+				if (currentName && previousName !== currentName)
+				{
+					this.filter.getApi().setFields({ LABEL_ID: String(activeLabelId) });
+					this.filter.getApi().apply();
+				}
 			})
-			.catch(() => this.#notifyError());
+			.catch(() => {
+				if (requestVersion === this.labelsRequestVersion)
+				{
+					this.#notifyError();
+				}
+			});
 	}
 
 	#notifyError()
@@ -310,15 +402,10 @@ export class LeftMenu
 			return;
 		}
 
-		const remaining = this.labelCollection.getAll();
-		if (remaining.length > 0)
-		{
-			this.#selectLabel(this.filter, remaining[0].id);
-		}
-		else
-		{
-			this.#selectDefaultFolder();
-		}
+		this.labelsMenu.setActive(null);
+		this.directoryMenu.releaseSection(LABELS_SECTION);
+		this.filter?.getApi().setFields({ LABEL_ID: '' });
+		this.filter?.getApi().apply();
 	}
 
 	#getActiveLabelId()

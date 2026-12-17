@@ -54,6 +54,14 @@ if (isset($_GET['RELOAD']) && $_GET['RELOAD'] == 'Y')
 Loader::includeModule('intranet');
 AirTemplate::registerHighContrastApi($asset, SITE_TEMPLATE_PATH);
 
+if (
+	ModuleManager::isModuleInstalled('timeman')
+	&& \Bitrix\Main\UI\Extension::getConfig('timeman.manual-day-report') !== null
+)
+{
+	\Bitrix\Main\UI\Extension::load('timeman.manual-day-report');
+}
+
 \Bitrix\Main\UI\Extension::load([
 	'intranet.sidepanel.air',
 	'intranet.skip-to-content',
@@ -168,7 +176,7 @@ $bodyClasses = AirTemplate::getBodyClasses($isHighContrast);
 		) ?>
 	</div>
 	<header class="app__header" id="app-header">
-		<div class="air-header --air-context-blurred-bg" id="header">
+		<div class="air-header --air-context-blurred-bg<?= IsAmPmMode() ? ' --12-hour-format' : '' ?>" id="header">
 			<button class="air-header__burger --ui-hoverable" id="air-header-burger" type="button" aria-label="Menu">
 				<span class="air-header__burger-icon"></span>
 				<span class="air-header__burger-counter"></span>

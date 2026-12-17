@@ -14,6 +14,9 @@ jn.define('bizproc/task/buttons', (require, exports, module) => {
 
 	const { handleNetworkError } = require('bizproc/helper/network-error');
 	const { TaskUserStatus } = require('bizproc/task/task-constants');
+	const { ButtonLook, resolveButtonLook, buildTaskRequest } = require('bizproc/task/buttons/src/answer');
+	const { splitTaskButtons, buildMoreMenuActions } = require('bizproc/task/buttons/src/more');
+	const { ContextMenu } = require('layout/ui/context-menu');
 
 	const { ButtonsWrapper } = require('bizproc/task/buttons/buttons-wrapper');
 	const { Button } = require('bizproc/task/buttons/button');
@@ -127,26 +130,12 @@ jn.define('bizproc/task/buttons', (require, exports, module) => {
 			}
 			else if (task.buttons && task.buttons.length > 0)
 			{
-				buttons = task.buttons.map((button) => {
-					if (TaskUserStatus.isDecline(button.TARGET_USER_STATUS))
-					{
-						return this.renderDeclineButton(
-							button.TEXT,
-							useCallback(() => {
-								Haptics.notifySuccess();
-								this.onTaskButtonAction(task, button);
-							}),
-						);
-					}
-
-					return this.renderAcceptButton(
-						button.TEXT,
-						useCallback(() => {
-							Haptics.impactMedium();
-							this.onTaskButtonAction(task, button);
-						}),
-					);
-				});
+				const { shown, more } = splitTaskButtons(task.buttons);
+				buttons = shown.map((button) => this.renderTaskButton(task, button));
+				if (more.length > 0)
+				{
+					buttons.push(this.renderMoreButton(task, more));
+				}
 			}
 
 			if (buttons.length < 2 && this.props.isInline)
@@ -155,6 +144,69 @@ jn.define('bizproc/task/buttons', (require, exports, module) => {
 			}
 
 			return buttons;
+		}
+
+		renderTaskButton(task, button)
+		{
+			const look = resolveButtonLook(button, TaskUserStatus.isDecline);
+			if (look === ButtonLook.DECLINE)
+			{
+				return this.renderDeclineButton(
+					button.TEXT,
+					useCallback(() => {
+						Haptics.notifySuccess();
+						this.onTaskButtonAction(task, button);
+					}),
+				);
+			}
+
+			if (look === ButtonLook.NEUTRAL)
+			{
+				return this.renderNeutralButton(
+					button.TEXT,
+					useCallback(() => {
+						Haptics.impactMedium();
+						this.onTaskButtonAction(task, button);
+					}),
+				);
+			}
+
+			return this.renderAcceptButton(
+				button.TEXT,
+				useCallback(() => {
+					Haptics.impactMedium();
+					this.onTaskButtonAction(task, button);
+				}),
+			);
+		}
+
+		renderMoreButton(task, buttons)
+		{
+			return new Button({
+				style: this.alignButton(buttonStyles.neutral),
+				testId: `${this.testId}_BUTTON_MORE`,
+				text: Loc.getMessage('BPMOBILE_TASK_BUTTONS_MORE'),
+				onClick: useCallback(
+					() => {
+						Haptics.impactLight();
+						this.showMoreMenu(task, buttons);
+					},
+					[task.id, buttons.map((button) => button.VALUE ?? button.TEXT)],
+				),
+			});
+		}
+
+		showMoreMenu(task, buttons)
+		{
+			const menu = new ContextMenu({
+				testId: `${this.testId}_MORE_MENU`,
+				params: {
+					showCancelButton: true,
+				},
+				actions: buildMoreMenuActions(buttons, (button) => this.onTaskButtonAction(task, button)),
+			});
+
+			void menu.show(this.props.layout);
 		}
 
 		renderIsDoing()
@@ -210,6 +262,16 @@ jn.define('bizproc/task/buttons', (require, exports, module) => {
 			});
 		}
 
+		renderNeutralButton(text, onClick)
+		{
+			return new Button({
+				style: this.alignButton(buttonStyles.neutral),
+				testId: `${this.testId}_BUTTON_NEUTRAL`,
+				text,
+				onClick,
+			});
+		}
+
 		alignButton(style)
 		{
 			const alone = !this.props.isInline && this.task.buttons.length === 1;
@@ -246,7 +308,7 @@ jn.define('bizproc/task/buttons', (require, exports, module) => {
 		{
 			const props = {
 				taskId: task.id,
-				taskRequest: { INLINE_USER_STATUS: button.TARGET_USER_STATUS },
+				taskRequest: buildTaskRequest(button),
 			};
 
 			const onBeforeActionResult = (
@@ -365,6 +427,12 @@ jn.define('bizproc/task/buttons', (require, exports, module) => {
 		decline: {
 			marginLeft: 6,
 			marginRight: 0,
+		},
+		neutral: {
+			marginLeft: 0,
+			marginRight: 6,
+			borderColor: AppTheme.colors.base5,
+			textColor: AppTheme.colors.base1,
 		},
 		start: {
 			marginLeft: 0,

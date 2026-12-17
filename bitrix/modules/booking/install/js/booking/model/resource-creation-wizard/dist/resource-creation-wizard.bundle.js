@@ -1,13 +1,10 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Booking = this.BX.Booking || {};
-(function (exports, main_core, ui_vue3_vuex, booking_const, ui_vue3, booking_core) {
+(function (exports, main_core, ui_vue3_vuex, booking_const, ui_vue3, booking_core, booking_lib_timezone) {
 	'use strict';
 
-	function resolveDefaultSenderCode(senders) {
-		const aiCall = senders.find(s => s.code === booking_const.Communication.AiCall);
-		return aiCall?.canUse ? booking_const.Communication.AiCall : booking_const.Communication.Bitrix24;
-	}
+	const minutesInDay = 24 * 60;
 	function getResource(resourceId) {
 		const store = booking_core.Core.getStore();
 		const resource = store.getters['resources/getById'](resourceId);
@@ -26,6 +23,9 @@ this.BX.Booking = this.BX.Booking || {};
 			isMain: true,
 			isPrimary: false,
 			isDeleted: false,
+			isOverbookingAllowed: true,
+			isDealCreationEnabled: true,
+			dealCategoryId: null,
 			isConfirmationNotificationOn: false,
 			isCancellationNotificationOn: false,
 			isFeedbackNotificationOn: false,
@@ -44,31 +44,95 @@ this.BX.Booking = this.BX.Booking || {};
 			skusYandex: []
 		};
 	}
+	function getResourceCopy(sourceResourceId, timezone) {
+		const source = getResource(sourceResourceId);
+		return {
+			...source,
+			id: null,
+			counter: null,
+			createdBy: 0,
+			createdAt: 0,
+			updatedAt: null,
+			skusYandex: [],
+			isDeleted: false,
+			isMain: true,
+			name: main_core.Loc.getMessage('BRCW_DEFAULT_RESOURCE_NAME'),
+			slotRanges: source.slotRanges.map(range => convertRange(range, range.timezone, timezone))
+		};
+	}
+	function convertRange(range, sourceTimezone, targetTimezone) {
+		const dateTs = Date.now();
+		const delta = getUtcOffsetMinutes(targetTimezone, dateTs) - getUtcOffsetMinutes(sourceTimezone, dateTs);
+		if (delta === 0) {
+			return {
+				...range,
+				timezone: targetTimezone
+			};
+		}
+		const from = range.from + delta;
+		const to = range.to + delta;
+		if (from < 0 || to > minutesInDay) {
+			return range;
+		}
+		return {
+			...range,
+			from,
+			to,
+			timezone: targetTimezone
+		};
+	}
+	function getUtcOffsetMinutes(timezone, dateTs) {
+		return booking_lib_timezone.Timezone.getOffsetFromUtc(dateTs, timezone) / 60;
+	}
+
+	function resolveDefaultSenderCode(senders) {
+		const aiCall = senders.find(s => s.code === booking_const.Communication.AiCall);
+		return aiCall?.canUse ? booking_const.Communication.AiCall : booking_const.Communication.Bitrix24;
+	}
+
+	const WizardMode = Object.freeze({
+		Create: 'create',
+		Edit: 'edit',
+		Copy: 'copy'
+	});
 
 	/* eslint-disable no-param-reassign,max-lines-per-function */
+	function initMasterFromResource(commit, resourceId, resource) {
+		commit('init', {
+			resourceId,
+			resource,
+			step: 2
+		});
+		commit('setCurrentResourceName', resource.name);
+		commit('setSenderCode', resource.senderCode);
+		commit('setIsIntegrationCalendarEnabled', resource.entities?.find(ent => ent.entityType === booking_const.ResourceEntityType.Calendar)?.data?.userIds?.length > 0);
+	}
 	class ResourceCreationWizardModel extends ui_vue3_vuex.BuilderModel {
 		getName() {
 			return booking_const.Model.ResourceCreationWizard;
 		}
 		getState() {
 			return {
+				mode: this.getVariable('mode', WizardMode.Create),
 				resourceId: this.getVariable('resourceId', null),
+				sourceResourceId: this.getVariable('sourceResourceId', null),
 				resourceName: '',
 				resourceAvatarFile: null,
 				resource: getEmptyResource(),
 				templateTypePreselectionContext: null,
 				advertisingResourceTypes: [],
 				companyScheduleSlots: [],
+				isCompanySchedule: false,
 				fetching: false,
 				step: 1,
 				isSaving: false,
 				invalidResourceName: false,
 				invalidResourceType: false,
 				invalidIntegrationCalendarUser: false,
+				invalidIntegrationCalendarRoom: false,
 				isCompanyScheduleAccess: false,
 				companyScheduleUrl: '',
 				weekStart: 'Mon',
-				globalSchedule: false,
 				checkedForAll: {},
 				isChannelChoiceAvailable: true,
 				isIntegrationCalendarEnabled: false
@@ -76,8 +140,16 @@ this.BX.Booking = this.BX.Booking || {};
 		}
 		getGetters() {
 			return {
+				/** @function resource-creation-wizard/isCreateMode */
+				isCreateMode: state => state.mode === WizardMode.Create,
+				/** @function resource-creation-wizard/isEditMode */
+				isEditMode: state => state.mode === WizardMode.Edit,
+				/** @function resource-creation-wizard/isCopyMode */
+				isCopyMode: state => state.mode === WizardMode.Copy,
 				/** @function resource-creation-wizard/resourceId */
 				resourceId: state => state.resourceId,
+				/** @function resource-creation-wizard/sourceResourceId */
+				sourceResourceId: state => state.sourceResourceId,
 				/** @function resource-creation-wizard/getResource */
 				getResource: state => state.resource,
 				/** @function resource-creation-wizard/getResourceAvatarFile */
@@ -90,14 +162,17 @@ this.BX.Booking = this.BX.Booking || {};
 				isSaving: state => state.isSaving,
 				/** @function resource-creation-wizard/getCompanyScheduleSlots */
 				getCompanyScheduleSlots: state => state.companyScheduleSlots,
-				/** @function resource-creation-wizard/isGlobalSchedule */
-				isGlobalSchedule: state => state.globalSchedule,
+				/** @function resource-creation-wizard/isCompanySchedule */
+				isCompanySchedule: state => state.isCompanySchedule,
 				startStep: state => {
-					return main_core.Type.isNull(state.resourceId) ? 1 : 2;
+					return state.mode === WizardMode.Create ? 1 : 2;
 				},
 				finishStep: () => 3,
 				invalidIntegrationCalendarUser: state => {
 					return state.isIntegrationCalendarEnabled && state.invalidIntegrationCalendarUser;
+				},
+				invalidIntegrationCalendarRoom: state => {
+					return state.isIntegrationCalendarEnabled && state.invalidIntegrationCalendarRoom;
 				},
 				invalidChooseTypeCard: state => main_core.Type.isNull(state.resource.typeId),
 				invalidSettingsCard: (state, getters) => {
@@ -125,7 +200,9 @@ this.BX.Booking = this.BX.Booking || {};
 				/** @function resource-creation-wizard/isChannelChoiceAvailable */
 				isChannelChoiceAvailable: state => state.isChannelChoiceAvailable,
 				/** @function resource-creation-wizard/isCheckedForAll */
-				isCheckedForAll: state => type => state.checkedForAll[type] ?? true,
+				isCheckedForAll: state => type => {
+					return state.checkedForAll[type] ?? state.mode !== WizardMode.Copy;
+				},
 				advertisingResourceType: state => {
 					const typeId = state.resource.typeId;
 					return state.advertisingResourceTypes.find(({
@@ -151,10 +228,15 @@ this.BX.Booking = this.BX.Booking || {};
 					state,
 					dispatch
 				}) {
-					if (main_core.Type.isNull(state.resourceId)) {
-						await dispatch('initCreateMaster');
-					} else {
-						await dispatch('initEditMaster');
+					switch (state.mode) {
+						case WizardMode.Edit:
+							await dispatch('initEditMaster');
+							break;
+						case WizardMode.Copy:
+							await dispatch('initCopyMaster');
+							break;
+						default:
+							await dispatch('initCreateMaster');
 					}
 				},
 				initCreateMaster({
@@ -171,16 +253,15 @@ this.BX.Booking = this.BX.Booking || {};
 					state,
 					commit
 				}) {
-					const resourceId = state.resourceId;
-					const resource = getResource(resourceId);
-					commit('init', {
-						resourceId,
-						resource,
-						step: 2
-					});
-					commit('setCurrentResourceName', resource.name);
-					commit('setSenderCode', resource.senderCode);
-					commit('setIsIntegrationCalendarEnabled', resource.entities?.find(ent => ent.entityType === booking_const.ResourceEntityType.Calendar)?.data?.userIds?.length > 0);
+					initMasterFromResource(commit, state.resourceId, getResource(state.resourceId));
+				},
+				initCopyMaster({
+					state,
+					commit,
+					rootGetters
+				}) {
+					const timezone = rootGetters[`${booking_const.Model.Interface}/timezone`];
+					initMasterFromResource(commit, null, getResourceCopy(state.sourceResourceId, timezone));
 				},
 				nextStep({
 					state,
@@ -257,12 +338,6 @@ this.BX.Booking = this.BX.Booking || {};
 						weekDays: Object.values(slotRange.weekDays),
 						timezone: slotRange.timezone || defaultTimeZone
 					})));
-				},
-				/** @function resource-creation-wizard/setGlobalSchedule */
-				setGlobalSchedule({
-					commit
-				}, checked) {
-					commit('setGlobalSchedule', checked);
 				},
 				/** @function resource-creation-wizard/setCompanyScheduleAccess */
 				setCompanyScheduleAccess({
@@ -345,6 +420,12 @@ this.BX.Booking = this.BX.Booking || {};
 				}, invalidIntegrationCalendarUser) {
 					commit('setInvalidIntegrationCalendarUser', invalidIntegrationCalendarUser);
 				},
+				/** @function resource-creation-wizard/setInvalidIntegrationCalendarRoom */
+				setInvalidIntegrationCalendarRoom({
+					commit
+				}, invalidIntegrationCalendarRoom) {
+					commit('setInvalidIntegrationCalendarRoom', invalidIntegrationCalendarRoom);
+				},
 				/** @function resource-creation-wizard/addSku */
 				addSku({
 					commit
@@ -368,7 +449,8 @@ this.BX.Booking = this.BX.Booking || {};
 				}) {
 					state.step = step;
 					state.resourceId = resourceId;
-					state.resource = main_core.Type.isNull(resourceId) ? getEmptyResource() : resource;
+					state.resource = resource ?? getEmptyResource();
+					state.isCompanySchedule = main_core.Type.isNull(resource) || resource.slotRanges?.[0]?.isCompanySchedule === true;
 				},
 				setCurrentResourceName(state, name) {
 					state.resourceName = name;
@@ -387,6 +469,9 @@ this.BX.Booking = this.BX.Booking || {};
 				},
 				setCompanyScheduleSlots(state, slots) {
 					state.companyScheduleSlots = slots;
+				},
+				setIsCompanySchedule(state, isCompanySchedule) {
+					state.isCompanySchedule = isCompanySchedule;
 				},
 				updateStep(state, step) {
 					state.step = step;
@@ -421,9 +506,6 @@ this.BX.Booking = this.BX.Booking || {};
 							...calendarPath
 						};
 					}
-				},
-				setGlobalSchedule(state, checked) {
-					state.globalSchedule = Boolean(checked);
 				},
 				updateFetching(state, fetching) {
 					state.fetching = fetching;
@@ -469,6 +551,9 @@ this.BX.Booking = this.BX.Booking || {};
 				setInvalidIntegrationCalendarUser(state, invalidIntegrationCalendarUser = false) {
 					state.invalidIntegrationCalendarUser = invalidIntegrationCalendarUser;
 				},
+				setInvalidIntegrationCalendarRoom(state, invalidIntegrationCalendarRoom = false) {
+					state.invalidIntegrationCalendarRoom = invalidIntegrationCalendarRoom;
+				},
 				addSku(state, skuId) {
 					const existingSku = state.resource?.skus.some(sku => sku.id === skuId);
 					if (!existingSku) {
@@ -488,6 +573,7 @@ this.BX.Booking = this.BX.Booking || {};
 	}
 
 	exports.ResourceCreationWizardModel = ResourceCreationWizardModel;
+	exports.WizardMode = WizardMode;
 
-})(this.BX.Booking.Model = this.BX.Booking.Model || {}, BX, BX.Vue3.Vuex, BX.Booking.Const, BX.Vue3, BX.Booking);
+})(this.BX.Booking.Model = this.BX.Booking.Model || {}, BX, BX.Vue3.Vuex, BX.Booking.Const, BX.Vue3, BX.Booking, BX.Booking.Lib);
 //# sourceMappingURL=resource-creation-wizard.bundle.js.map

@@ -36,6 +36,7 @@ jn.define('im/messenger/db/table/sticker', (require, exports, module) => {
 				{ name: 'sort', type: FieldType.integer },
 				{ name: 'type', type: FieldType.text },
 				{ name: 'uri', type: FieldType.text },
+				{ name: 'previewUri', type: FieldType.text },
 			];
 		}
 

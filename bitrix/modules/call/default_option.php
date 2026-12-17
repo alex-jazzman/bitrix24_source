@@ -14,6 +14,7 @@ $call_default_option = [
 	'call_log_secret' => '',
 	'call_ai_enabled' => true,
 	'call_invite_period' => 30000,
+	'guest_lobby_wait_period' => 60000,
 	'call_sync_invite_period' => 300000,
 	'call_reactions_enabled' => false,
 	'call_reactions_send_throttle_ms' => 600,

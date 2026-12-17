@@ -67,5 +67,5 @@ div.bx-popup-menu td.popupmenu div.popupitem td.gutter div.btn-add-calendar
 
 /* intranet.binding.menu hacks for old template */
 [data-role="crm-interface-toolbar-type2"] .intranet-binding-menu-btn.ui-btn-split:not(.--air) #intranet_binding_menu_crm_detail_top {
-	color: rgb(83, 91, 105) !important;
+	color: var(--ui-color-raw-text-556, rgb(83, 91, 105)) !important;
 }

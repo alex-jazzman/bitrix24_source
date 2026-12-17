@@ -16,7 +16,9 @@ else
 	{
 		?>
 		<div class="crm-company-element">
+			<?php if (array_key_exists('DATE_CREATE', $arCompany)): ?>
 			<div class="crm-company-element-date"><?=FormatDate('x', MakeTimeStamp($arCompany['DATE_CREATE']), (time() + CTimeZone::GetOffset()))?></div>
+			<?php endif; ?>
 			<div class="crm-company-element-title">
 				<?=
 					(new MiniCardHtmlBuilder(CCrmOwnerType::Company, (int)$arCompany['~ID']))
@@ -24,7 +26,10 @@ else
 						->build()
 				?>
 			</div>
-			<div class="crm-company-element-status"><?=GetMessage('CRM_COLUMN_COMPANY_TYPE')?>: <span><?=$arResult['COMPANY_TYPE_LIST'][$arCompany['COMPANY_TYPE']]?></span></div>
+			<?php if (array_key_exists('COMPANY_TYPE', $arCompany)): ?>
+			<div class="crm-company-element-status"><?=GetMessage('CRM_COLUMN_COMPANY_TYPE')?>:
+				<span><?= $arResult['COMPANY_TYPE_LIST'][$arCompany['COMPANY_TYPE']] ?? '' ?></span></div>
+			<?php endif; ?>
 		</div>
 		<?
 	}

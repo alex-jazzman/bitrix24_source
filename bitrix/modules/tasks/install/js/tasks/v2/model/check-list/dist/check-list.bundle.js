@@ -13,6 +13,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			return {
 				id: 0,
 				nodeId: null,
+				copiedId: null,
 				title: '',
 				creator: null,
 				toggledBy: null,

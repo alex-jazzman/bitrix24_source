@@ -1,5 +1,5 @@
 /* eslint-disable no-param-reassign */
-import { Runtime, Text } from 'main.core';
+import { Runtime, Text, Type } from 'main.core';
 import {
 	type EditableField,
 	type Error,
@@ -18,6 +18,7 @@ import {
 	normalizeTypesIds,
 	toDescriptionValue,
 } from './validation';
+import { isAddressError } from '../lib/passport-address/passport-address';
 
 export default {
 	/**
@@ -34,9 +35,27 @@ export default {
 		state.automatedSolution.typeIds = [...typeIds];
 		state.automatedSolutionOrigTypeIds = [...typeIds];
 
+		const additionalTypeIds = normalizeTypesIds(stateToSet.automatedSolution?.additionalTypeIds);
+		state.automatedSolution.additionalTypeIds = [...additionalTypeIds];
+		state.automatedSolutionOrigAdditionalTypeIds = [...additionalTypeIds];
+
 		state.automatedSolution.isVibeEnabled = normalizeVibeEnabled(stateToSet.automatedSolution?.isVibeEnabled);
 		state.automatedSolutionOrigIsVibeEnabled = state.automatedSolution.isVibeEnabled;
 		state.automatedSolution.vibeId = normalizeVibeId(stateToSet.automatedSolution?.vibeId);
+
+		state.automatedSolution.code = normalizeCode(stateToSet.automatedSolution?.code);
+		state.automatedSolutionOrigCode = state.automatedSolution.code;
+
+		// The page state carries the section address next to the solution, a save answer inside it; a state without
+		// it (the delete answer) keeps the shown one.
+		if (Object.hasOwn(stateToSet, 'intranetCustomSectionUrl'))
+		{
+			state.intranetCustomSectionUrl = normalizeUrl(stateToSet.intranetCustomSectionUrl);
+		}
+		else if (Object.hasOwn(stateToSet.automatedSolution ?? {}, 'url'))
+		{
+			state.intranetCustomSectionUrl = normalizeUrl(stateToSet.automatedSolution.url);
+		}
 
 		// A save answer carries the solution only: the section must not disappear until the page is reloaded.
 		if (Object.hasOwn(stateToSet, 'isVibeFeatureEnabled'))
@@ -47,6 +66,11 @@ export default {
 		if (Object.hasOwn(stateToSet, 'isVibeAvailable'))
 		{
 			state.isVibeAvailable = Text.toBoolean(stateToSet.isVibeAvailable);
+		}
+
+		if (Object.hasOwn(stateToSet, 'isAddressEditingSupported'))
+		{
+			state.isAddressEditingSupported = Text.toBoolean(stateToSet.isAddressEditingSupported);
 		}
 
 		state.permissions.canMoveSmartProcessFromCrm = Text.toBoolean(
@@ -70,18 +94,39 @@ export default {
 	// revisions are not part of it and stay as they are.
 	applyVerifiedState: (state: StateShape, { baseline, draft, isModified }: VerifiedState): void => {
 		const draftTypeIds = normalizeTypesIds(draft.typeIds);
+		// A draft or a baseline without the additional types leaves the ones the form has.
+		const draftAdditionalTypeIds = normalizeTypesIds(
+			draft.additionalTypeIds ?? state.automatedSolution.additionalTypeIds,
+		);
+		const baselineAdditionalTypeIds = normalizeTypesIds(
+			baseline.additionalTypeIds ?? state.automatedSolutionOrigAdditionalTypeIds,
+		);
+		// With no additional types on either side the solution keeps the shape it had before them.
+		const hasAdditionalTypeIds = draftAdditionalTypeIds.length > 0 || baselineAdditionalTypeIds.length > 0;
 
+		const code = Object.hasOwn(draft, 'code') ? draft.code : state.automatedSolution.code;
 		state.automatedSolution = {
 			id: normalizeId(baseline.id),
 			title: normalizeTitle(draft.title),
 			typeIds: [...draftTypeIds],
+			...(hasAdditionalTypeIds ? { additionalTypeIds: [...draftAdditionalTypeIds] } : {}),
 			intranetCustomSectionId: normalizeId(baseline.intranetCustomSectionId),
 			description: toDescriptionValue(draft.description),
 			isVibeEnabled: normalizeVibeEnabled(draft.isVibeEnabled),
 			vibeId: normalizeVibeId(baseline.vibeId),
+			...(Type.isNil(code) ? {} : { code }),
 		};
 		state.automatedSolutionOrigTypeIds = [...normalizeTypesIds(baseline.typeIds)];
+		state.automatedSolutionOrigAdditionalTypeIds = [...baselineAdditionalTypeIds];
 		state.automatedSolutionOrigIsVibeEnabled = normalizeVibeEnabled(baseline.isVibeEnabled);
+		if (Object.hasOwn(baseline, 'code'))
+		{
+			state.automatedSolutionOrigCode = normalizeCode(baseline.code);
+		}
+		if (Object.hasOwn(baseline, 'url'))
+		{
+			state.intranetCustomSectionUrl = normalizeUrl(baseline.url);
+		}
 		state.isModified = Boolean(isModified);
 	},
 
@@ -137,37 +182,36 @@ export default {
 		state.automatedSolution.description = newDescription;
 	},
 
+	// A type is primary or additional here, never both: adding it to one list takes it out of the other.
 	addTypeId: (state: StateShape, typeId: number): void => {
-		const normalizedTypeId = normalizeTypeId(typeId);
-		if (normalizedTypeId <= 0)
-		{
-			return;
-		}
-
-		if (state.automatedSolution.typeIds.includes(normalizedTypeId))
-		{
-			return;
-		}
-
-		state.automatedSolution.typeIds.push(normalizedTypeId);
-		markEdited(state, 'typeIds');
+		addToTypeList(state, 'typeIds', typeId);
 	},
 
 	removeTypeId: (state: StateShape, typeId: number): void => {
-		const normalizedTypeId = normalizeTypeId(typeId);
-		if (normalizedTypeId <= 0)
+		removeFromTypeList(state, 'typeIds', typeId);
+	},
+
+	addAdditionalTypeId: (state: StateShape, typeId: number): void => {
+		addToTypeList(state, 'additionalTypeIds', typeId);
+	},
+
+	removeAdditionalTypeId: (state: StateShape, typeId: number): void => {
+		removeFromTypeList(state, 'additionalTypeIds', typeId);
+	},
+
+	// The typed code stays as it is, an empty one included: the form does not replace it. The save sends an emptied
+	// saved code for the server to refuse and leaves out an empty one of a new solution, so the server generates it.
+	setCode: (state: StateShape, code: string): void => {
+		const newCode = String(code ?? '');
+
+		if (newCode !== state.automatedSolution.code)
 		{
-			return;
+			markEdited(state, 'code');
+			// The inline error belongs to the value it was given for.
+			state.errors = state.errors.filter((error) => !isAddressError(error));
 		}
 
-		const newTypeIds = state.automatedSolution.typeIds.filter((id) => id !== normalizedTypeId);
-
-		if (newTypeIds.length !== state.automatedSolution.typeIds.length)
-		{
-			markEdited(state, 'typeIds');
-		}
-
-		state.automatedSolution.typeIds = newTypeIds;
+		state.automatedSolution.code = newCode;
 	},
 
 	setIsVibeEnabled: (state: StateShape, isVibeEnabled: boolean): void => {
@@ -190,6 +234,52 @@ function markEdited(state: StateShape, field: EditableField): void
 	state.revisions[field] += 1;
 }
 
+type TypeListField = 'typeIds' | 'additionalTypeIds';
+
+function addToTypeList(state: StateShape, field: TypeListField, typeId: number): void
+{
+	const normalizedTypeId = normalizeTypeId(typeId);
+	if (normalizedTypeId <= 0)
+	{
+		return;
+	}
+
+	if (readTypeList(state, field).includes(normalizedTypeId))
+	{
+		return;
+	}
+
+	removeFromTypeList(state, field === 'typeIds' ? 'additionalTypeIds' : 'typeIds', normalizedTypeId);
+
+	state.automatedSolution[field] = [...readTypeList(state, field), normalizedTypeId];
+	markEdited(state, field);
+}
+
+function removeFromTypeList(state: StateShape, field: TypeListField, typeId: number): void
+{
+	const normalizedTypeId = normalizeTypeId(typeId);
+	if (normalizedTypeId <= 0)
+	{
+		return;
+	}
+
+	const typeIds = readTypeList(state, field);
+	const newTypeIds = typeIds.filter((id) => id !== normalizedTypeId);
+	if (newTypeIds.length === typeIds.length)
+	{
+		return;
+	}
+
+	state.automatedSolution[field] = newTypeIds;
+	markEdited(state, field);
+}
+
+// A solution verified without additional types does not carry the list at all.
+function readTypeList(state: StateShape, field: TypeListField): number[]
+{
+	return state.automatedSolution[field] ?? [];
+}
+
 function normalizeVibeEnabled(isVibeEnabled: unknown): boolean
 {
 	return Text.toBoolean(isVibeEnabled ?? false);
@@ -198,4 +288,14 @@ function normalizeVibeEnabled(isVibeEnabled: unknown): boolean
 function normalizeVibeId(vibeId: unknown): number
 {
 	return Math.max(Text.toInteger(vibeId ?? 0), 0);
+}
+
+function normalizeCode(code: unknown): string | null
+{
+	return Type.isStringFilled(code) ? code : null;
+}
+
+function normalizeUrl(url: unknown): string | null
+{
+	return Type.isStringFilled(url) ? url : null;
 }

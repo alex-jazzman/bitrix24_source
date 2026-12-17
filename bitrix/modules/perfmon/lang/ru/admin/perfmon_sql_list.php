@@ -6,6 +6,7 @@ $MESS['PERFMON_SQL_ID'] = "ID";
 $MESS['PERFMON_SQL_HIT_ID'] = "Хит";
 $MESS['PERFMON_SQL_NN'] = "#";
 $MESS['PERFMON_SQL_QUERY_TIME'] = "Время";
+$MESS['PERFMON_SQL_START_TIME'] = "Время старта";
 $MESS['PERFMON_SQL_MODULE_NAME'] = "Модуль";
 $MESS['PERFMON_SQL_COMPONENT_NAME'] = "Компонент";
 $MESS['PERFMON_SQL_SQL_TEXT'] = "Запрос";

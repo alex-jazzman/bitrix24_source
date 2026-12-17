@@ -1,13 +1,14 @@
-import { Dom } from 'main.core';
 import { Outline } from 'ui.icon-set.api.core';
 import { BIcon } from 'ui.icon-set.api.vue';
 import { AlertDesign } from 'ui.system.alert';
 import { Alert } from 'ui.system.alert.vue';
 import { Checkbox } from 'ui.system.checkbox.vue';
 // The Vue checkbox lives in the bundle of ui.system.checkbox: its own extension loads no script.
-import 'ui.system.checkbox';
+import { CheckboxSize } from 'ui.system.checkbox';
+import { AirSwitcherStyle } from 'ui.switcher';
 import type { BitrixVueComponentProps } from 'ui.vue3';
-import { AirButtonStyle, Button as UiButton, ButtonSize } from 'ui.vue3.components.button';
+import { Switcher } from 'ui.vue3.components.switcher';
+import { DifferLabel } from './differ-label';
 import {
 	type TableAccessState,
 	type TableRightCode,
@@ -15,11 +16,10 @@ import {
 	TableRight,
 } from '../model/table-access-value';
 
-type Mode = { isInherited: boolean, testId: string, phraseId: string, icon: string };
-
 /**
- * The rights of the table: it follows the rights of its group or holds its own. Inherited, the tiles of the rights
- * are held, and a table that is in other groups too is told to join the rights of all of them.
+ * The rights of the table, a card as the one of the rights of CRM: the switcher makes the table follow the rights of
+ * its group, off it holds its own. Inherited, the rows of the rights are held, and a table that is in other groups
+ * too is told to join the rights of all of them.
  */
 export const RightsSection: BitrixVueComponentProps = {
 	name: 'BIConnectorTableAccessRights',
@@ -27,11 +27,12 @@ export const RightsSection: BitrixVueComponentProps = {
 		Alert,
 		BIcon,
 		Checkbox,
-		UiButton,
+		DifferLabel,
+		Switcher,
 	},
 	setup(): Object
 	{
-		return { AlertDesign, ButtonSize, iconSet: Outline };
+		return { AlertDesign, CheckboxSize, iconSet: Outline };
 	},
 	computed: {
 		value(): TableAccessState
@@ -42,26 +43,15 @@ export const RightsSection: BitrixVueComponentProps = {
 		{
 			return this.$store.state.isReadOnly;
 		},
+		// The roles holding different rights do not inherit all alike: their own rights are open to be set.
 		areRightsDisabled(): boolean
 		{
-			return this.isReadOnly || this.value.isInherited;
+			return this.isReadOnly || (this.value.isInherited && !this.areRightsMixed);
 		},
-		modes(): Mode[]
+		// The roles hold different rights and each keeps its own: nothing of the window is set to them.
+		areRightsMixed(): boolean
 		{
-			return [
-				{
-					isInherited: true,
-					testId: 'biconnector-table-access-inherit',
-					phraseId: 'BI_TABLE_ACCESS_POPUP_INHERIT',
-					icon: Outline.COPY,
-				},
-				{
-					isInherited: false,
-					testId: 'biconnector-table-access-own',
-					phraseId: 'BI_TABLE_ACCESS_POPUP_OWN',
-					icon: Outline.SETTINGS,
-				},
-			];
+			return this.$store.state.areRightsMixed;
 		},
 		rights(): Array<{ code: TableRightCode, phraseId: string }>
 		{
@@ -76,14 +66,30 @@ export const RightsSection: BitrixVueComponentProps = {
 			const groupTitle: string = this.$store.state.group.title;
 			if (groupTitle === '')
 			{
-				return this.$Bitrix.Loc.getMessage('BI_TABLE_ACCESS_POPUP_INHERIT_NOTE');
+				return this.$Bitrix.Loc.getMessage('BI_TABLE_ACCESS_POPUP_INHERIT_SWITCH');
 			}
 
-			return this.$Bitrix.Loc.getMessage('BI_TABLE_ACCESS_POPUP_INHERIT_NOTE_GROUP', { '#GROUP#': groupTitle });
+			return this.$Bitrix.Loc.getMessage('BI_TABLE_ACCESS_POPUP_INHERIT_SWITCH_GROUP', { '#GROUP#': groupTitle });
 		},
-		// Inherited, the tiles show the rights of the group of the row; without them, the rights are not shown.
+		switcherOptions(): Object
+		{
+			return {
+				size: 'large',
+				useAirDesign: true,
+				style: AirSwitcherStyle.SOLID,
+				accessible: true,
+				ariaLabelledBy: this.inheritTextId,
+			};
+		},
+		// Inherited, the rows show the rights of the group of the row; without them, the rights are not shown.
 		shownRights(): TableRights
 		{
+			// Different rights of the roles are not shown: Apply sets the checked ones to all of them.
+			if (this.areRightsMixed)
+			{
+				return { view: false, edit: false, export: false };
+			}
+
 			if (!this.value.isInherited)
 			{
 				return this.value;
@@ -116,24 +122,37 @@ export const RightsSection: BitrixVueComponentProps = {
 		{
 			return `biconnector-table-access-rights-title-${this.$.uid}`;
 		},
-	},
-	watch: {
-		'value.isInherited': function(): void
+		hintId(): string
 		{
-			this.syncPressed();
+			return `biconnector-table-access-rights-hint-${this.$.uid}`;
+		},
+		hasDifferentRights(): boolean
+		{
+			return this.$store.state.hasDifferentRights;
+		},
+		keepRightsId(): string
+		{
+			return `biconnector-table-access-keep-rights-${this.$.uid}`;
+		},
+		mixedHintId(): string
+		{
+			return `biconnector-table-access-rights-mixed-${this.$.uid}`;
+		},
+		inheritTextId(): string
+		{
+			return `biconnector-table-access-inherit-text-${this.$.uid}`;
 		},
 	},
 	mounted(): void
 	{
-		this.syncPressed();
+		// The switcher of the design system is drawn outside the template: the first focus is put on it here.
+		const switcher: HTMLElement | null = this.$refs.inherit?.querySelector('.ui-switcher') ?? null;
+		if (switcher && !this.isReadOnly)
+		{
+			switcher.dataset.autofocus = 'true';
+		}
 	},
 	methods: {
-		modeStyle(mode: Mode): string
-		{
-			return mode.isInherited === this.value.isInherited
-				? AirButtonStyle.SELECTION
-				: AirButtonStyle.OUTLINE_NO_ACCENT;
-		},
 		setInherited(isInherited: boolean): void
 		{
 			if (!this.isReadOnly)
@@ -143,65 +162,84 @@ export const RightsSection: BitrixVueComponentProps = {
 		},
 		setRight(code: TableRightCode, isOn: boolean): void
 		{
+			if (this.areRightsMixed)
+			{
+				this.$store.commit('startOwnRights');
+			}
+
 			this.$store.commit('setRight', { code, isOn });
 		},
 		tileId(code: TableRightCode): string
 		{
 			return `biconnector-table-access-right-${code}-${this.$.uid}`;
 		},
-		/**
-		 * The buttons of the design system live outside the template: their state and the first focus are put on
-		 * them here.
-		 */
-		syncPressed(): void
-		{
-			for (const [index, mode] of this.modes.entries())
-			{
-				const node: HTMLElement | null = this.$refs.modeButtons?.[index]?.button?.getContainer() ?? null;
-				if (node)
-				{
-					const isPressed: boolean = mode.isInherited === this.value.isInherited;
-					Dom.attr(node, {
-						'aria-pressed': isPressed ? 'true' : 'false',
-						'data-autofocus': isPressed && !this.isReadOnly ? 'true' : null,
-					});
-				}
-			}
-		},
 	},
 	// language=Vue
 	template: `
-		<section class="biconnector-table-access__section" :aria-labelledby="titleId">
-			<div :id="titleId" class="biconnector-table-access__section-title">
-				{{ $Bitrix.Loc.getMessage('BI_TABLE_ACCESS_POPUP_RIGHTS_TITLE') }}
+		<section class="biconnector-table-access__card" :aria-labelledby="titleId" :aria-describedby="hintId">
+			<div class="biconnector-table-access__card-heading">
+				<div class="biconnector-table-access__title-row">
+					<div :id="titleId" class="biconnector-table-access__section-title">
+						{{ $Bitrix.Loc.getMessage('BI_TABLE_ACCESS_POPUP_TABLE_TITLE') }}
+					</div>
+					<DifferLabel
+						v-if="hasDifferentRights"
+						:id="isReadOnly ? mixedHintId : null"
+						:text="$Bitrix.Loc.getMessage('BI_TABLE_ACCESS_POPUP_RIGHTS_MIXED')"
+						data-testid="biconnector-table-access-rights-mixed"
+					/>
+					<div
+						v-if="hasDifferentRights && !isReadOnly"
+						:id="mixedHintId"
+						class="biconnector-table-access__keep"
+						data-testid="biconnector-table-access-keep-rights"
+					>
+						<label :for="keepRightsId">{{ $Bitrix.Loc.getMessage('BI_TABLE_ACCESS_POPUP_KEEP_RIGHTS') }}</label>
+						<Checkbox
+							:id="keepRightsId"
+							:modelValue="areRightsMixed"
+							:size="CheckboxSize.Sm"
+							data-testid="biconnector-table-access-keep-rights-checkbox"
+							@update:modelValue="$store.commit('setKeepRoleRights', $event)"
+						/>
+					</div>
+				</div>
+				<div
+					:id="hintId"
+					class="biconnector-table-access__hint"
+					data-testid="biconnector-table-access-rights-hint"
+				>
+					{{ $Bitrix.Loc.getMessage('BI_TABLE_ACCESS_POPUP_TABLE_HINT') }}
+				</div>
 			</div>
-			<div
-				class="biconnector-table-access__modes"
-				role="group"
-				:aria-label="$Bitrix.Loc.getMessage('BI_TABLE_ACCESS_POPUP_MODE_ARIA')"
-			>
-				<UiButton
-					v-for="mode in modes"
-					:key="mode.testId"
-					ref="modeButtons"
-					:text="$Bitrix.Loc.getMessage(mode.phraseId)"
-					:size="ButtonSize.MEDIUM"
-					:style="modeStyle(mode)"
-					:leftIcon="mode.icon"
-					:disabled="isReadOnly"
-					:dataset="{ testid: mode.testId }"
-					@click="setInherited(mode.isInherited)"
-				/>
+			<div class="biconnector-table-access__master">
+				<div class="biconnector-table-access__master-row">
+					<span
+						:id="inheritTextId"
+						class="biconnector-table-access__master-text"
+						:class="{ '--off': !value.isInherited || areRightsMixed }"
+						data-testid="biconnector-table-access-inherit-text"
+					>{{ inheritText }}</span>
+					<div
+						ref="inherit"
+						class="biconnector-table-access__switcher"
+						data-testid="biconnector-table-access-inherit"
+					>
+						<Switcher
+							:isChecked="value.isInherited && !areRightsMixed"
+							:isDisabled="isReadOnly"
+							:options="switcherOptions"
+							@check="setInherited(true)"
+							@uncheck="setInherited(false)"
+						/>
+					</div>
+				</div>
 			</div>
-			<div
-				v-if="value.isInherited"
-				class="biconnector-table-access__note"
-				data-testid="biconnector-table-access-inherit-note"
-			>{{ inheritText }}</div>
 			<div
 				class="biconnector-table-access__rights"
 				role="group"
 				:aria-label="$Bitrix.Loc.getMessage('BI_TABLE_ACCESS_POPUP_RIGHTS_ARIA')"
+				:aria-describedby="areRightsMixed ? mixedHintId : null"
 				:aria-disabled="areRightsDisabled ? 'true' : null"
 			>
 				<div
@@ -225,6 +263,7 @@ export const RightsSection: BitrixVueComponentProps = {
 			<Alert
 				v-if="value.isInherited && otherGroupsText"
 				:design="AlertDesign.tintedWarning"
+				class="biconnector-table-access__notice"
 				data-testid="biconnector-table-access-other-groups"
 			>
 				<span class="biconnector-table-access__alert">

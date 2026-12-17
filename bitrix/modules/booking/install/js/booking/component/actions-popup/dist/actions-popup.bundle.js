@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Booking = this.BX.Booking || {};
-(function (exports, main_popup, booking_component_popupMaker, booking_component_popup, main_sidepanel, main_date, ui_vue3_vuex, ui_iconSet_api_vue, ui_vue3_directives_lazyload, ui_vue3_directives_hint, ui_iconSet_main, booking_component_button, booking_lib_duration, booking_const, booking_component_loader, booking_component_notePopup, booking_lib_limit, booking_component_clientPopup, ui_vue3, booking_lib_helpDesk, main_core, ui_entitySelector, booking_lib_dealHelper, booking_lib_currencyFormat, booking_provider_service_bookingActionsService, booking_provider_service_bookingService, booking_provider_service_resourceDialogService, ui_label, ui_iconSet_api_core, booking_component_cyclePopup, booking_lib_ahaMoments) {
+(function (exports, main_popup, booking_component_popupMaker, booking_component_popup, main_sidepanel, main_date, ui_vue3_vuex, ui_iconSet_api_vue, ui_vue3_directives_lazyload, ui_vue3_directives_hint, ui_iconSet_main, booking_component_button, booking_lib_duration, booking_const, booking_component_loader, booking_component_notePopup, booking_lib_limit, booking_component_clientPopup, ui_vue3, booking_lib_helpDesk, main_core, ui_entitySelector, booking_lib_dealHelper, booking_lib_currencyFormat, booking_feature_bookingActions, booking_feature_booking, booking_feature_resourceDialog, booking_lib_resourceUnavailability, ui_label, ui_iconSet_api_core, booking_component_cyclePopup, booking_lib_ahaMoments) {
 	'use strict';
 
 	const ActionsPopup = {
@@ -1002,6 +1002,9 @@ this.BX.Booking = this.BX.Booking || {};
 			Icon: ui_iconSet_api_vue.BIcon,
 			Loader: booking_component_loader.Loader
 		},
+		directives: {
+			hint: ui_vue3_directives_hint.hint
+		},
 		props: {
 			/**
 			 * @type DealData
@@ -1029,6 +1032,10 @@ this.BX.Booking = this.BX.Booking || {};
 			dataAttributes: {
 				type: Object,
 				default: null
+			},
+			resourceDealCreationEnabled: {
+				type: Boolean,
+				default: true
 			}
 		},
 		emits: ['freeze', 'unfreeze'],
@@ -1041,11 +1048,14 @@ this.BX.Booking = this.BX.Booking || {};
 		},
 		data() {
 			return {
-				isLoading: false
+				isLoading: false,
+				creationOffer: null,
+				isDealCategoryDeleted: false
 			};
 		},
 		created() {
 			this.saveDealDebounce = main_core.Runtime.debounce(this.saveDeal, 10, this);
+			void this.loadCreationOffer();
 		},
 		computed: {
 			...ui_vue3_vuex.mapGetters({
@@ -1053,6 +1063,35 @@ this.BX.Booking = this.BX.Booking || {};
 			}),
 			menuId() {
 				return `${this.dataElementPrefix}-actions-popup-deal-menu-${this.dataId}`;
+			},
+			categoryMenuId() {
+				return `${this.dataElementPrefix}-actions-popup-deal-category-menu-${this.dataId}`;
+			},
+			supportsCategorySelection() {
+				return this.dealHelper.supportsCategorySelection();
+			},
+			// The button works as before while the offer is unknown; it goes away only when the helper
+			// answered that no category takes a deal from this manager (AC-022).
+			canCreateDeal() {
+				return this.creationOffer?.canCreate ?? true;
+			},
+			// A button that opens a menu says so; with a single category the click creates the deal.
+			hasCategoryMenu() {
+				return this.creationOffer?.hasCategoryMenu ?? false;
+			},
+			createDealText() {
+				return this.loc('BOOKING_ACTIONS_POPUP_DEAL_CREATE_HINT');
+			},
+			createDealHint() {
+				return {
+					text: this.createDealText
+				};
+			},
+			dealLabel() {
+				return this.resourceDealCreationEnabled ? this.loc('BB_ACTIONS_POPUP_DEAL_ADD_LABEL') : this.loc('BOOKING_ACTIONS_POPUP_DEAL_DISABLED_BY_RESOURCE');
+			},
+			hasDealCategoryDeletedWarning() {
+				return !this.deal && this.isDealCategoryDeleted;
 			},
 			dateFormatted() {
 				if (!this.deal.data.createdTimestamp) {
@@ -1091,23 +1130,55 @@ this.BX.Booking = this.BX.Booking || {};
 		},
 		beforeUnmount() {
 			main_core.Event.unbind(document, 'scroll', this.adjustPosition, true);
+			main_popup.MenuManager.destroy(this.categoryMenuId);
 		},
 		methods: {
 			freeze() {
 				this.$emit('freeze');
 			},
 			unfreeze() {
-				if (this.dialog?.isOpen() || this.getMenu()?.getPopupWindow().isShown()) {
+				const isMenuShown = this.getMenu()?.getPopupWindow().isShown() || this.getCategoryMenu()?.getPopupWindow().isShown();
+				if (this.dialog?.isOpen() || isMenuShown) {
 					return;
 				}
 				this.$emit('unfreeze');
 			},
-			createDeal() {
+			async createDeal() {
 				if (!this.isFeatureEnabled) {
 					void booking_lib_limit.limit.show();
 					return;
 				}
-				this.dealHelper.createDeal();
+
+				// One path for every control that creates a deal by hand: the helper resolves the
+				// category, offers the menu where there is a choice and names the outcome.
+				await this.dealHelper.createDealByHand({
+					bindElement: this.$refs.createButton.$el,
+					menuId: this.categoryMenuId,
+					onOutcome: outcome => this.handleCreationOutcome(outcome),
+					onMenuShow: this.freeze,
+					onMenuClose: this.unfreeze
+				});
+			},
+			async loadCreationOffer() {
+				if (!this.supportsCategorySelection) {
+					return;
+				}
+				const offer = await this.dealHelper.getCreationOffer();
+				this.creationOffer = offer;
+			},
+			handleCreationOutcome(outcome) {
+				if (outcome === booking_lib_dealHelper.DealCreationOutcome.Choosing) {
+					return;
+				}
+				this.isDealCategoryDeleted = outcome === booking_lib_dealHelper.DealCreationOutcome.CategoryGone;
+				if (this.isDealCategoryDeleted) {
+					// The helper dropped the stale list; the block asks for the fresh one (ERR-006).
+					this.creationOffer = null;
+					void this.loadCreationOffer();
+				}
+			},
+			getCategoryMenu() {
+				return main_popup.MenuManager.getMenuById(this.categoryMenuId);
 			},
 			showMenu() {
 				if (!this.isFeatureEnabled) {
@@ -1157,6 +1228,7 @@ this.BX.Booking = this.BX.Booking || {};
 				this.dialog.setTargetNode(this.getDialogButton());
 				this.dialog.adjustPosition();
 				this.getMenu()?.getPopupWindow().adjustPosition();
+				this.getCategoryMenu()?.getPopupWindow().adjustPosition();
 			},
 			getMenu() {
 				return main_popup.MenuManager.getMenuById(this.menuId);
@@ -1220,8 +1292,20 @@ this.BX.Booking = this.BX.Booking || {};
 							</div>
 						</template>
 						<template v-else>
-							<div class="booking-actions-popup-item-subtitle">
-								{{ loc('BB_ACTIONS_POPUP_DEAL_ADD_LABEL') }}
+							<div
+								class="booking-actions-popup-item-subtitle"
+								:data-element="dataElementPrefix + '-menu-deal-label'"
+								v-bind="dataAttributes"
+							>
+								{{ dealLabel }}
+							</div>
+							<div
+								v-if="hasDealCategoryDeletedWarning"
+								class="booking-actions-popup-item-subtitle"
+								:data-element="dataElementPrefix + '-menu-deal-category-deleted'"
+								v-bind="dataAttributes"
+							>
+								{{ loc('BOOKING_ACTIONS_POPUP_DEAL_CATEGORY_DELETED') }}
 							</div>
 						</template>
 					</div>
@@ -1253,6 +1337,10 @@ this.BX.Booking = this.BX.Booking || {};
 					</template>
 					<template v-else>
 						<Button
+							v-if="canCreateDeal"
+							v-hint="createDealHint"
+							:ariaLabel="createDealText"
+							:ariaHasPopup="hasCategoryMenu ? 'menu' : null"
 							:data-element="dataElementPrefix + '-menu-deal-create-button'"
 							v-bind="dataAttributes"
 							class="booking-actions-popup-plus-button"
@@ -1261,6 +1349,7 @@ this.BX.Booking = this.BX.Booking || {};
 							:size="ButtonSize.EXTRA_SMALL"
 							:color="ButtonColor.LIGHT"
 							:round="true"
+							ref="createButton"
 							@click="createDeal"
 						>
 							<Icon v-if="isFeatureEnabled" :name="IconSet.PLUS_30"/>
@@ -1326,7 +1415,7 @@ this.BX.Booking = this.BX.Booking || {};
 			};
 		},
 		async mounted() {
-			await booking_provider_service_bookingActionsService.bookingActionsService.getDocData();
+			await booking_feature_bookingActions.bookingActionsFeature.getDocData();
 			this.isLoading = false;
 		},
 		methods: {
@@ -1406,7 +1495,9 @@ this.BX.Booking = this.BX.Booking || {};
 		computed: {
 			...ui_vue3_vuex.mapGetters({
 				resources: `${booking_const.Model.Resources}/get`,
+				isOverbookingAllowed: `${booking_const.Model.Resources}/isOverbookingAllowed`,
 				selectedDateTs: `${booking_const.Model.Interface}/selectedDateTs`,
+				timezone: `${booking_const.Model.Interface}/timezone`,
 				getByInterval: `${booking_const.Model.Bookings}/getByInterval`
 			}),
 			featureOverbookingEnabled() {
@@ -1432,9 +1523,6 @@ this.BX.Booking = this.BX.Booking || {};
 			},
 			excludedResourceIds() {
 				return new Set([this.resourceId]);
-			},
-			maxBusyBookingsCount() {
-				return this.featureOverbookingEnabled ? 2 : 1;
 			}
 		},
 		watch: {
@@ -1476,8 +1564,7 @@ this.BX.Booking = this.BX.Booking || {};
 						this.$emit('save', selectedItemIds);
 					},
 					'Item:onBeforeSelect': event => {
-						const item = event.data.item;
-						if ((this.resourceBookingsMap.get(item.id) || []).length > this.maxBusyBookingsCount - 1) {
+						if (this.isItemBusy(event.data.item.id)) {
 							// eslint-disable-next-line no-param-reassign
 							event.defaultPrevented = true;
 						}
@@ -1491,14 +1578,14 @@ this.BX.Booking = this.BX.Booking || {};
 		},
 		methods: {
 			async loadResources() {
-				await booking_provider_service_resourceDialogService.resourceDialogService.fillDialog(this.selectedDateTs / 1000);
+				await booking_feature_resourceDialog.resourceDialogFeature.fillDialog(this.selectedDateTs / 1000);
 			},
 			getItemOptions(resource) {
 				return {
 					id: resource.id,
 					entityId: booking_const.EntitySelectorEntity.Resource,
 					title: resource.name,
-					subtitle: '',
+					subtitle: this.getResourceSubtitle(resource),
 					avatar: '/bitrix/js/booking/component/actions-popup/images/extra-resource-icon.svg',
 					avatarOptions: {
 						bgImage: '/bitrix/js/booking/component/actions-popup/images/extra-resource-icon.svg',
@@ -1510,7 +1597,9 @@ this.BX.Booking = this.BX.Booking || {};
 					deselectable: !this.excludedResourceIds.has(resource.id),
 					nodeAttributes: {
 						'data-id': `${this.booking.id}-${resource.id}`,
-						'data-element': 'booking-extra-resources-dialog-item'
+						'data-element': 'booking-extra-resources-dialog-item',
+						'data-testid': `booking-extra-resources-dialog-item-${resource.id}`,
+						'aria-disabled': String(this.isItemBusy(resource.id))
 					},
 					badges: [this.getItemBadge(resource)],
 					badgesOptions: {
@@ -1518,12 +1607,33 @@ this.BX.Booking = this.BX.Booking || {};
 					}
 				};
 			},
+			getResourceSubtitle(resource) {
+				const nowTs = Date.now();
+				if (booking_lib_resourceUnavailability.resourceUnavailability.isUnavailableNow(resource, nowTs)) {
+					return this.loc('BOOKING_ACTIONS_POPUP_RESOURCE_UNAVAILABLE_UNTIL', {
+						'#DATE_TIME#': booking_lib_resourceUnavailability.formatUnavailableUntil(resource, this.timezone)
+					});
+				}
+				if (booking_lib_resourceUnavailability.resourceUnavailability.isUnavailabilityScheduled(resource, nowTs)) {
+					return this.loc('BOOKING_ACTIONS_POPUP_RESOURCE_UNAVAILABLE_FROM', {
+						'#DATE_TIME#': booking_lib_resourceUnavailability.formatUnavailableFrom(resource, this.timezone)
+					});
+				}
+				return '';
+			},
 			isItemSelected(id) {
 				return this.extraResourcesIds.includes(id);
 			},
+			isItemBusy(resourceId) {
+				const bookingsCount = (this.resourceBookingsMap.get(resourceId) || []).length;
+				return bookingsCount >= this.getMaxBusyBookingsCount(resourceId);
+			},
+			getMaxBusyBookingsCount(resourceId) {
+				return this.featureOverbookingEnabled && this.isOverbookingAllowed(resourceId) ? 2 : 1;
+			},
 			getItemBadge(resource) {
 				const resourceBookingsCount = (this.resourceBookingsMap.get(resource.id) || []).length;
-				if (resourceBookingsCount >= this.maxBusyBookingsCount) {
+				if (this.isItemBusy(resource.id)) {
 					return {
 						title: this.loc('BOOKING_ACTIONS_POPUP_EXTRA_RESOURCES_INFO_RESOURCE_SELECTOR_BADGE_BUSY'),
 						textColor: 'rgba(255, 255, 255, 1)',
@@ -1811,7 +1921,7 @@ this.BX.Booking = this.BX.Booking || {};
 					return;
 				}
 				const resourcesIds = new Set([this.booking.resourcesIds[0], ...extraResources]);
-				void booking_provider_service_bookingService.bookingService.update({
+				void booking_feature_booking.bookingFeature.update({
 					id: this.booking.id,
 					resourcesIds: [...resourcesIds]
 				});
@@ -2290,7 +2400,7 @@ this.BX.Booking = this.BX.Booking || {};
 			saveBookingSkus(selectSkus) {
 				this.hideSkusSelector();
 				if (this.hasDiffsWithBookingSkus(new Set(selectSkus))) {
-					void booking_provider_service_bookingService.bookingService.update({
+					void booking_feature_booking.bookingFeature.update({
 						id: this.id,
 						skus: [...new Set(selectSkus.map(id => ({
 							id
@@ -3089,5 +3199,5 @@ this.BX.Booking = this.BX.Booking || {};
 	exports.SkusInfo = SkusInfo;
 	exports.Visit = Visit;
 
-})(this.BX.Booking.Component = this.BX.Booking.Component || {}, BX.Main, BX.Booking.Component, BX.Booking.Component, BX.SidePanel, BX.Main, BX.Vue3.Vuex, BX.UI.IconSet, BX.Vue3.Directives, BX.Vue3.Directives, window, BX.Booking.Component, BX.Booking.Lib, BX.Booking.Const, BX.Booking.Component, BX.Booking.Component, BX.Booking.Lib, BX.Booking.Component, BX.Vue3, BX.Booking.Lib, BX, BX.UI.EntitySelector, BX.Booking.Lib, BX.Booking.Lib, BX.Booking.Provider.Service, BX.Booking.Provider.Service, BX.Booking.Provider.Service, BX.UI, BX.UI.IconSet, BX.Booking.Component, BX.Booking.Lib);
+})(this.BX.Booking.Component = this.BX.Booking.Component || {}, BX.Main, BX.Booking.Component, BX.Booking.Component, BX.SidePanel, BX.Main, BX.Vue3.Vuex, BX.UI.IconSet, BX.Vue3.Directives, BX.Vue3.Directives, window, BX.Booking.Component, BX.Booking.Lib, BX.Booking.Const, BX.Booking.Component, BX.Booking.Component, BX.Booking.Lib, BX.Booking.Component, BX.Vue3, BX.Booking.Lib, BX, BX.UI.EntitySelector, BX.Booking.Lib, BX.Booking.Lib, BX.Booking.Feature, BX.Booking.Feature, BX.Booking.Feature, BX.Booking.Lib, BX.UI, BX.UI.IconSet, BX.Booking.Component, BX.Booking.Lib);
 //# sourceMappingURL=actions-popup.bundle.js.map

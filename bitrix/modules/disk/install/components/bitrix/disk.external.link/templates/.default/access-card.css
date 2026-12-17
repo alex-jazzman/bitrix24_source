@@ -12,34 +12,6 @@
 	background-attachment: fixed;
 }
 
-/* Internal page has its own backdrop: the external photo is not loaded here. */
-.disk-ext-page.--internal {
-	background-image: none;
-}
-
-/* Backdrop is split in two fixed layers below the content: the photo and the blurred veil over it. */
-.disk-ext-page.--internal::before,
-.disk-ext-page.--internal::after {
-	content: '';
-	position: fixed;
-	inset: 0;
-}
-
-.disk-ext-page.--internal::before {
-	z-index: -2;
-	background-image: url(images/access-bg-internal.png);
-	background-repeat: no-repeat;
-	background-position: center center;
-	background-size: cover;
-}
-
-.disk-ext-page.--internal::after {
-	z-index: -1;
-	background-color: var(--ui-color-raw-bg-024-a8, rgba(0, 32, 78, 0.5));
-	-webkit-backdrop-filter: blur(15px);
-	backdrop-filter: blur(15px);
-}
-
 /* The header floats over the backdrop: it must not push the centered card down.
    The layouts below it are positioned too, so the header needs an explicit layer to stay clickable. */
 .disk-ext-page .bx-shared-header {

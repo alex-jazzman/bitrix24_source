@@ -10,6 +10,7 @@ return [
 	'rel' => [
 		'main.core',
 		'market.ai-search-event',
+		'market.market-links',
 		'ui.vue3',
 		'ui.vue3.pinia',
 	],

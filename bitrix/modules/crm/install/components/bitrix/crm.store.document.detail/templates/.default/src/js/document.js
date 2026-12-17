@@ -1,5 +1,6 @@
 import { Dom, Event, Loc, Reflection, Tag, Text, Type } from 'main.core';
 import { BaseCard } from 'catalog.entity-card';
+import { announceError, announceOperationResult, withDialogDefaults } from './store-a11y.bridge';
 import { EventEmitter } from 'main.core.events';
 import { Popup } from 'main.popup';
 import { Button, ButtonColor, ButtonState } from 'ui.buttons';
@@ -19,6 +20,7 @@ export class Document extends BaseCard
 	static HELP_COST_CALCULATION_MODE_ARTICLE_ID = 17858278;
 
 	#documentOnboardingManager: DocumentOnboardingManager | null = null;
+	#pendingOutcome: ?string = null;
 
 	constructor(id, settings)
 	{
@@ -43,10 +45,17 @@ export class Document extends BaseCard
 
 		EventEmitter.subscribe('BX.Crm.EntityEditor:onFailedValidation', (event) => {
 			EventEmitter.emit('BX.Catalog.EntityCard.TabManager:onOpenTab', { tabId: 'main' });
+			if (event.data[0] === BX.Crm.EntityEditor.getDefault())
+			{
+				this.#announceFailure(event.data[1]?.getErrors?.() ?? []);
+			}
 		});
 		EventEmitter.subscribe('onProductsCheckFailed', (event) => {
 			EventEmitter.emit('BX.Catalog.EntityCard.TabManager:onOpenTab', { tabId: 'tab_products' });
+			const editor = BX.Crm.EntityEditor.getDefault();
+			this.#announceFailure(this.getControllersIssues(editor?.getControllers() ?? []));
 		});
+		this.#subscribeToOutcomeEvents();
 
 		EventEmitter.subscribe('BX.Crm.EntityEditor:onSave', (event) => {
 			const eventEditor = event.data[0];
@@ -80,6 +89,15 @@ export class Document extends BaseCard
 					action = 'save';
 				}
 
+				const saveEventArgs = event.data[1];
+				this.#pendingOutcome = action === Document.saveAndDeductAction ? 'CONDUCTED' : 'SAVED';
+				// A later subscriber may cancel the save: the editor checks the flag right after the event.
+				queueMicrotask(() => {
+					if (saveEventArgs.cancel)
+					{
+						this.#pendingOutcome = null;
+					}
+				});
 				const urlParams = {
 					isNewDocument: this.entityId <= 0 ? 'Y' : 'N',
 					inventoryManagementSource: this.inventoryManagementSource,
@@ -330,6 +348,7 @@ export class Document extends BaseCard
 					savePanel.setLocked(true);
 
 					const actionName = Document.deductAction;
+					this.#pendingOutcome = 'CONDUCTED';
 					const controllers = editor.getControllers();
 					const errorCollection = [];
 					controllers.forEach((controller) => {
@@ -428,6 +447,7 @@ export class Document extends BaseCard
 					savePanel.setLocked(true);
 
 					const actionName = Document.cancelDeductAction;
+					this.#pendingOutcome = 'CONDUCT_CANCELLED';
 					let formData = {};
 					if (window.EntityEditorDocumentOrderShipmentController)
 					{
@@ -557,6 +577,50 @@ export class Document extends BaseCard
 		}
 	}
 
+	#subscribeToOutcomeEvents(): void
+	{
+		const announceSuccess = (event) => {
+			const params = event.data[0];
+			if (this.#pendingOutcome === null || params?.sender !== BX.Crm.EntityEditor.getDefault())
+			{
+				return;
+			}
+
+			const outcome = this.#pendingOutcome;
+			this.#pendingOutcome = null;
+			// A new shipment gets its title on the server, before the creation form redirects.
+			const savedTitle = params.entityData?.TITLE;
+			const title = Type.isStringFilled(savedTitle) ? savedTitle : document.title.trim();
+			announceOperationResult(
+				Loc.getMessage(`CRM_STORE_DOCUMENT_DETAIL_${outcome}_ARIA`, { '#DOCUMENT_TITLE#': title }),
+				false,
+			);
+		};
+		EventEmitter.subscribe('onCrmEntityCreate', announceSuccess);
+		EventEmitter.subscribe('onCrmEntityUpdate', announceSuccess);
+
+		const announceSaveError = (event) => {
+			if (this.#pendingOutcome === null)
+			{
+				return;
+			}
+
+			const params = event.data[0];
+			const checkErrors = Type.isPlainObject(params?.checkErrors) ? Object.values(params.checkErrors) : [];
+			// With check errors, `error` only repeats those of the fields without a control.
+			this.#announceFailure(checkErrors.length > 0 ? checkErrors : [params?.error]);
+		};
+		EventEmitter.subscribe('onCrmEntityCreateError', announceSaveError);
+		EventEmitter.subscribe('onCrmEntityUpdateError', announceSaveError);
+		EventEmitter.subscribe('BX.Crm.EntityEditor:onEntitySaveFailure', (event) => {
+			const params = event.data[0];
+			if (params?.sender === BX.Crm.EntityEditor.getDefault())
+			{
+				this.#announceFailure(params.errors ?? []);
+			}
+		});
+	}
+
 	showCancelDeductWarnings(result: Object): void
 	{
 		const warnings = result?.WARNINGS;
@@ -573,6 +637,52 @@ export class Document extends BaseCard
 				});
 			}
 		});
+	}
+
+	#announceFailure(errors): void
+	{
+		const failurePhrases = {
+			SAVED: 'CRM_STORE_DOCUMENT_DETAIL_SAVE_FAILED_ARIA',
+			CONDUCTED: 'CRM_STORE_DOCUMENT_DETAIL_CONDUCT_FAILED_ARIA',
+			CONDUCT_CANCELLED: 'CRM_STORE_DOCUMENT_DETAIL_CANCEL_CONDUCT_FAILED_ARIA',
+		};
+		const phrase = failurePhrases[this.#pendingOutcome] ?? failurePhrases.SAVED;
+		this.#pendingOutcome = null;
+		const texts = [...new Set(errors.flatMap((error) => Document.#getErrorTexts(error)))];
+		if (texts.length > 0)
+		{
+			announceError(texts.map((text) => (/[!.?\u2026]$/.test(text) ? text : `${text}.`)).join(' '));
+
+			return;
+		}
+
+		announceOperationResult(
+			Loc.getMessage(phrase, { '#DOCUMENT_TITLE#': document.title.trim() }),
+			true,
+		);
+	}
+
+	static #getErrorTexts(error): string[]
+	{
+		const text = Type.isFunction(error?.getMessage)
+			? error.getMessage()
+			: (Type.isPlainObject(error) ? error.message : error)
+		;
+		if (!Type.isStringFilled(text))
+		{
+			return [];
+		}
+
+		// Messages are joined by line breaks, either as markup or as its escaped text.
+		const lineBreak = /<br\s*\/?>/gi;
+		const html = text.replaceAll(lineBreak, '\n');
+
+		return new DOMParser().parseFromString(html, 'text/html').body.textContent
+			.replaceAll(lineBreak, '\n')
+			.split('\n')
+			.map((line) => line.trim())
+			.filter((line) => line !== '')
+		;
 	}
 
 	showPlanRestrictedSlider(): void
@@ -599,7 +709,7 @@ export class Document extends BaseCard
 
 	showCancellationInfo(): void
 	{
-		const popup = new Popup(null, null, {
+		const popup = new Popup(null, null, withDialogDefaults({
 			events: {
 				onPopupClose: () => {
 					popup.destroy();
@@ -630,7 +740,7 @@ export class Document extends BaseCard
 					},
 				}),
 			],
-		});
+		}, Loc.getMessage('CRM_STORE_DOCUMENT_WAREHOUSE_PRODUCT_CANCELLATION_POPUP_TITLE')));
 
 		popup.show();
 	}

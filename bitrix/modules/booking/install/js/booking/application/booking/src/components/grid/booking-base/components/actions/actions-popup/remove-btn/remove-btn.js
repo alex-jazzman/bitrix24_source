@@ -17,6 +17,7 @@ function BookingRemoveBtn(props, { emit }): void
 			dataAttributes: {
 				'data-booking-id': bookingId,
 				'data-element': 'booking-menu-remove-button',
+				'data-testid': `booking-card-remove-button-${bookingId}`,
 			},
 			onRemove: removeBooking,
 		},

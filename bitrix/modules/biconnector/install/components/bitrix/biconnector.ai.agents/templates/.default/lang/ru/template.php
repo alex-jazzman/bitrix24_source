@@ -1,6 +1,20 @@
 <?php
-$MESS['BICONNECTOR_AI_AGENTS_SECTION_AGENT_LABEL'] = 'Агент:';
-$MESS['BICONNECTOR_AI_AGENTS_SECTION_EXTERNAL_TEXT'] = 'Помимо использования агента #NAME# вы можете использовать ваших внешних агентов';
-$MESS['BICONNECTOR_AI_AGENTS_SECTION_GROUP_ANALYZE'] = 'Анализ и выводы';
-$MESS['BICONNECTOR_AI_AGENTS_SECTION_GROUP_BUILD'] = 'Отчёты и данные';
-$MESS['BICONNECTOR_AI_AGENTS_SECTION_HERO_TITLE'] = 'Соберите отчёт и разберитесь в данных вместе с агентом';
+$MESS['BICONNECTOR_AI_PRESETS_AGENTS_LEAD'] = 'Агент сам найдёт отчёт, посчитает показатели и объяснит, что изменилось';
+$MESS['BICONNECTOR_AI_PRESETS_AGENTS_TITLE'] = 'Ещё нет AI-агента? Подключите его к BI Конструктору';
+$MESS['BICONNECTOR_AI_PRESETS_AGENT_BITRIX_GPT_APPLY'] = 'Открыть в чате с Агентом Коворк/Код';
+$MESS['BICONNECTOR_AI_PRESETS_AGENT_BITRIX_GPT_KIND'] = 'Уже в Битрикс24';
+$MESS['BICONNECTOR_AI_PRESETS_AGENT_BITRIX_GPT_NAME'] = 'Коворк/Код';
+$MESS['BICONNECTOR_AI_PRESETS_AGENT_BITRIX_GPT_SHORT'] = 'Коворк/Код';
+$MESS['BICONNECTOR_AI_PRESETS_AGENT_COWORK_APPLY'] = 'Запустить в Коворк/Код Pro';
+$MESS['BICONNECTOR_AI_PRESETS_AGENT_COWORK_KIND'] = 'Установите приложение';
+$MESS['BICONNECTOR_AI_PRESETS_AGENT_COWORK_KIND_READY'] = 'Открыть Коворк/Код Pro';
+$MESS['BICONNECTOR_AI_PRESETS_AGENT_COWORK_NAME'] = 'Коворк/Код Pro';
+$MESS['BICONNECTOR_AI_PRESETS_AGENT_COWORK_SHORT'] = 'Коворк/Код Pro';
+$MESS['BICONNECTOR_AI_PRESETS_AGENT_EXTERNAL_APPLY'] = 'Получить промпт для своего AI-клиента';
+$MESS['BICONNECTOR_AI_PRESETS_AGENT_EXTERNAL_KIND'] = 'Qwen, Kimi, Claude Code и другие';
+$MESS['BICONNECTOR_AI_PRESETS_AGENT_EXTERNAL_NAME'] = 'Внешний агент';
+$MESS['BICONNECTOR_AI_PRESETS_AGENT_EXTERNAL_SHORT'] = 'Внешний агент';
+$MESS['BICONNECTOR_AI_PRESETS_HERO_TITLE'] = 'Работайте с отчётами вместе с AI-агентом';
+$MESS['BICONNECTOR_AI_PRESETS_LEAD'] = 'Выберите, что нужно сделать с отчётом, и запустите сценарий в подходящем AI-агенте';
+$MESS['BICONNECTOR_AI_PRESETS_LESS'] = 'Свернуть';
+$MESS['BICONNECTOR_AI_PRESETS_MORE'] = 'Ещё сценарии';

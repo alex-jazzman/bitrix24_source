@@ -31,4 +31,6 @@ $MESS["DISK_UF_WIDGET_FORMAT_REJECTED_COUNT"] = "Отклонено файлов
 $MESS["DISK_UF_WIDGET_QUOTA_REJECTED_TITLE"] = "Превышен лимит личного диска";
 $MESS["DISK_UF_WIDGET_QUOTA_REJECTED_DESC"] = "Удалите ненужные файлы или старые версии, очистите корзину. Если освободить место не получается, обратитесь к администратору вашего Битрикс24";
 $MESS['DISK_UF_WIDGET_GOOGLE_PICKER_LOAD_ERROR'] = 'Не удалось открыть Google Диск. Попробуйте ещё раз или обратитесь к администратору Битрикс24';
+$MESS['DISK_UF_WIDGET_ITEM_MENU_SAVE_TO_DISK_FILES'] = 'Сохранить в Мои файлы';
+$MESS['DISK_UF_WIDGET_MY_DRIVE_FILES'] = 'Мои файлы';
 $MESS["DISK_UF_WIDGET_QUOTA_REJECTED_COUNT"] = "Отклонено файлов: #count#";

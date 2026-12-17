@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Booking = this.BX.Booking || {};
-(function (exports, main_popup, ui_vue3, booking_core, booking_const, booking_component_mixin_locMixin, booking_model_bookingInfo, main_loader, ui_vue3_vuex, booking_provider_service_calendarDataService, ui_vue3_directives_hint, ui_iconSet_api_vue, ui_iconSet_outline, booking_component_avatar, booking_component_button, booking_lib_sidePanelInstance, ui_vue3_components_richLoc, ui_cnt, ui_vue3_components_counter) {
+(function (exports, main_popup, ui_vue3, booking_core, booking_const, booking_component_mixin_locMixin, booking_model_bookingInfo, main_loader, ui_vue3_vuex, booking_feature_calendarData, ui_vue3_directives_hint, ui_iconSet_api_vue, ui_iconSet_outline, booking_component_avatar, booking_component_button, booking_lib_sidePanelInstance, ui_vue3_components_richLoc, ui_cnt, ui_vue3_components_counter) {
 	'use strict';
 
 	// @vue/component
@@ -396,7 +396,7 @@ this.BX.Booking = this.BX.Booking || {};
 			async fetchBookingInfo() {
 				try {
 					this.fetching = true;
-					await booking_provider_service_calendarDataService.calendarDataService.loadBookingInfo(this.bookingId);
+					await booking_feature_calendarData.calendarDataFeature.loadBookingInfo(this.bookingId);
 				} catch (error) {
 					console.error('BookingEventPopup. Get data error', error);
 				} finally {
@@ -476,6 +476,7 @@ this.BX.Booking = this.BX.Booking || {};
 				bookingId: this.#bookingId
 			});
 			app.mixin(booking_component_mixin_locMixin.locMixin);
+			// @chef-ignore Vue3 plugin API, not browser .use()
 			app.use(booking_core.Core.getStore());
 			app.mount(container);
 			this.#app = app;
@@ -491,5 +492,5 @@ this.BX.Booking = this.BX.Booking || {};
 
 	exports.BookingEventPopup = BookingEventPopup;
 
-})(this.BX.Booking.Application = this.BX.Booking.Application || {}, BX.Main, BX.Vue3, BX.Booking, BX.Booking.Const, BX.Booking.Component.Mixin, BX.Booking.Model, BX, BX.Vue3.Vuex, BX.Booking.Provider.Service, BX.Vue3.Directives, BX.UI.IconSet, window, BX.Booking.Component, BX.Booking.Component, BX.Booking.Lib, BX.UI.Vue3.Components, BX.UI, BX.UI.Vue3.Components);
+})(this.BX.Booking.Application = this.BX.Booking.Application || {}, BX.Main, BX.Vue3, BX.Booking, BX.Booking.Const, BX.Booking.Component.Mixin, BX.Booking.Model, BX, BX.Vue3.Vuex, BX.Booking.Feature, BX.Vue3.Directives, BX.UI.IconSet, window, BX.Booking.Component, BX.Booking.Component, BX.Booking.Lib, BX.UI.Vue3.Components, BX.UI, BX.UI.Vue3.Components);
 //# sourceMappingURL=booking-event-popup.bundle.js.map

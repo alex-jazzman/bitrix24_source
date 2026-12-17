@@ -1,0 +1,15 @@
+<?php
+
+$MESS["INTRANET_IMPLEMENTATION_SECTION_SECTION_CHAT_RESPONSIBLES_ADDED"] = "#INITIATOR# assigned #USERS# as the responsible person for the \"#SECTION_TITLE#\" setup block.";
+$MESS["INTRANET_IMPLEMENTATION_SECTION_SECTION_CHAT_RESPONSIBLES_ADDED_F_F"] = "#INITIATOR# assigned #USERS# as the responsible person for the \"#SECTION_TITLE#\" setup block.";
+$MESS["INTRANET_IMPLEMENTATION_SECTION_SECTION_CHAT_RESPONSIBLES_ADDED_F_M"] = "#INITIATOR# assigned #USERS# as the responsible person for the \"#SECTION_TITLE#\" setup block.";
+$MESS["INTRANET_IMPLEMENTATION_SECTION_SECTION_CHAT_RESPONSIBLES_ADDED_F_U"] = "#INITIATOR# assigned #USERS# as the responsible person for the \"#SECTION_TITLE#\" setup block.";
+$MESS["INTRANET_IMPLEMENTATION_SECTION_SECTION_CHAT_RESPONSIBLES_ADDED_M_F"] = "#INITIATOR# assigned #USERS# as the responsible person for the \"#SECTION_TITLE#\" setup block.";
+$MESS["INTRANET_IMPLEMENTATION_SECTION_SECTION_CHAT_RESPONSIBLES_ADDED_M_U"] = "#INITIATOR# assigned #USERS# as the responsible person for the \"#SECTION_TITLE#\" setup block.";
+$MESS["INTRANET_IMPLEMENTATION_SECTION_SECTION_CHAT_RESPONSIBLES_ADDED_U_F"] = "#INITIATOR# assigned #USERS# as the responsible person for the \"#SECTION_TITLE#\" setup block.";
+$MESS["INTRANET_IMPLEMENTATION_SECTION_SECTION_CHAT_RESPONSIBLES_ADDED_U_M"] = "#INITIATOR# assigned #USERS# as the responsible person for the \"#SECTION_TITLE#\" setup block.";
+$MESS["INTRANET_IMPLEMENTATION_SECTION_SECTION_CHAT_RESPONSIBLES_ADDED_U_U"] = "#INITIATOR# assigned #USERS# as the responsible person for the \"#SECTION_TITLE#\" setup block.";
+$MESS["INTRANET_IMPLEMENTATION_SECTION_SECTION_CHAT_RESPONSIBLES_REMOVED"] = "#USERS# was unassigned as the responsible person for the \"#SECTION_TITLE#\" setup block.";
+$MESS["INTRANET_IMPLEMENTATION_SECTION_SECTION_CHAT_USERS_REMOVED"] = "#USERS# was removed from the chat for the \"#SECTION_TITLE#\" block.";
+$MESS["INTRANET_IMPLEMENTATION_SECTION_SHARED_CHAT_TITLE"] = "Bitrix24 activity. Responsible persons";
+$MESS['INTRANET_IMPLEMENTATION_SECTION_SECTION_BASE_TITLE'] = 'Basic setup';

@@ -410,9 +410,12 @@ this.BX.Crm = this.BX.Crm || {};
 			this.#sliderManager.open(uri.toString());
 		}
 		openImport() {
-			this.#sliderManager.open(this.#config.importUrl, {
+			const importUrl = this.#config.importUrl;
+			const rule = BX.SidePanel.Instance.getUrlRule?.(importUrl) ?? null;
+			const options = rule === null ? {
 				width: 900
-			});
+			} : {};
+			this.#sliderManager.open(importUrl, options);
 		}
 		deleteSelected() {
 			this.#batchDeleteManager.execute();

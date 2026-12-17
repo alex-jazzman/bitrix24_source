@@ -38,6 +38,12 @@ export function buildCallsMenuItems(data: SyncCallsResponse, handlers: SyncCalls
 	return items;
 }
 
+// The menu opens at once: the calls come in place of this item.
+export function buildCallsLoadingItems(): MenuItemOptions[]
+{
+	return [buildDisabledItem(Loc.getMessage('CRM_TIMELINE_ITEM_ACTIVITY_SYNC_CALLS_MENU_LOADING'))];
+}
+
 function buildCallItem(call: SyncCall, handlers: SyncCallsMenuHandlers): MenuItemOptions
 {
 	const title = formatCallTitle(call.startDate);

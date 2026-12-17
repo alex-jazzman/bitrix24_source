@@ -27,6 +27,18 @@
 	max-width: var(--im-content-chat__max-width_textarea_container);
 }
 
+/* The column that holds the bar of the quick actions above the field container. Positioned, or the layer
+   the rule above gives every direct child of the send panel lands on a box that takes no layer at all. */
+.bx-im-textarea__stack {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	/* The stack takes the width the chat gives it and never asks for more: without this the row of the
+	   quick actions could make the whole field block wider than a narrow chat. */
+	min-width: 0;
+	position: relative;
+}
+
 .bx-im-textarea__container {
 	width: 100%;
 	height: 100%;
@@ -48,11 +60,11 @@
 	cursor: default;
 }
 
-/* The ring wraps the whole input area while the area itself holds focus: the area is the composer's Tab
+/* The ring wraps the whole input area while the area itself holds focus: the area is the textarea's Tab
    stop, and Esc moves focus back to it from the field. The class only says the surface opted in (the
-   prop); :focus-visible does the rest, and it is what keeps the ring off a mouse click on the composer
+   prop); :focus-visible does the rest, and it is what keeps the ring off a mouse click on the textarea
    padding while still showing it when Esc lands focus here programmatically after a keypress.
-   The ring is inset by its own width on top of the offset, which leaves a band of the composer background
+   The ring is inset by its own width on top of the offset, which leaves a band of the textarea background
    outside it: the ring then reads against that band on one side and the input area on the other, instead
    of against whatever is behind the chat. Staying off the clipped edge of .bx-im-textarea__container also
    keeps the ring away from the rounded corner the container clips its descendants with. */
@@ -227,6 +239,488 @@
 	pointer-events: none;
 }
 
+/*
+ * The dictation of the agent chat: the button that starts it and the line that stands in the place of
+ * the field while it runs. Everything here is drawn with the BitrixGPT wheel - the wave, the loader and
+ * the glyph of the button - so the whole of the dictation reads as one thing the copilot does.
+ */
+
+.bx-im-dictation__container {
+	display: flex;
+	align-items: center;
+}
+
+.bx-im-dictation__button {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	background: none;
+	border: none;
+	cursor: pointer;
+}
+
+.bx-im-dictation__button.--disabled {
+	opacity: var(--ui-opacity-40);
+	cursor: default;
+}
+
+/* The onboarding of the dictation keeps the look of the messenger promos; the text stops before the
+   close cross the popup puts in its top right corner. */
+.bx-im-dictation-promo {
+	padding: var(--ui-space-inset-sm);
+	color: var(--ui-color-base-0);
+}
+
+/*
+ * The line lies OVER the row of the field rather than in place of it: the field and the paperclip go
+ * invisible but keep their place, so the composer keeps its height and a draft of three lines does not
+ * collapse to one when the recording starts.
+ */
+.bx-im-textarea__top.--dictation-line {
+	position: relative;
+}
+
+/* The field comes back after the line has gone: each change gets the screen to itself, or the end of
+   the dictation reads as one jump of everything at once. The recognised text lands in the field in one
+   go, and the height is set inline by the autosize of the field - so it is the field that carries the
+   movement, and the row and the buttons follow it by themselves.
+   The rules below live on the swap and not on the row: this stylesheet travels in the bundle of the
+   composer and reaches every chat of the messenger, and a height left transitioned would animate the
+   autosize of an ordinary field and lag behind the drag handle. The class outlives the line itself -
+   the field comes back after it has gone (textarea.js, DICTATION_SWAP_MS). */
+.bx-im-textarea__top.--dictation-swap .bx-im-textarea__element {
+	transition:
+		opacity 180ms ease-out 280ms,
+		height 160ms ease-out,
+		max-height 160ms ease-out;
+}
+
+.bx-im-textarea__top.--dictation-swap .bx-im-textarea__upload-menu-wrapper {
+	transition: opacity 180ms ease-out 280ms;
+}
+
+.bx-im-textarea__top.--dictation-line .bx-im-textarea__element,
+.bx-im-textarea__top.--dictation-line .bx-im-textarea__upload-menu-wrapper {
+	visibility: hidden;
+	opacity: 0;
+	transition: opacity 120ms ease-in, visibility 0s linear 120ms;
+}
+
+/*
+ * The order of the line: the cancel, the word, the wave - and the dot of the recording with the count
+ * pressed to the right edge. The count stands behind the wave and not in front of it for one reason:
+ * leaving, it takes its own place with it and drags everything to its right along. Behind the wave
+ * there is nothing to drag, so the wave itself never moves.
+ */
+.bx-im-dictation-line {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+	font: var(--im-font-size-lg)/var(--im-font-line-height-2xs) var(--im-font-family-system);
+}
+
+/* in the field the line takes the height of the paperclip and not of the whole row: the recognition
+   drops the text into the field, the row grows, and a layer stretched over all of it re-centres - the
+   line would jump up in the last moment before it goes */
+.bx-im-textarea__top .bx-im-dictation-line {
+	/* under the top of the row: the line stands lower than the glyph of the attach it replaces, closer
+	   to the text it speaks for */
+	top: 4px;
+	bottom: auto;
+	height: 24px;
+}
+
+/*
+ * The left end of the line is one box that never moves: the cancel stands in it while the record is
+ * taken, the loader while it is recognised. The word starts at the same pixel in both states, so
+ * nothing slides left when the state changes.
+ */
+.bx-im-dictation-line__lead {
+	display: grid;
+	flex: none;
+	place-items: center;
+	/* the box is the size of the glyph it holds, and never under the 24 of the smallest target WCAG 2.2
+	   takes: the cancel is the one way out of a recording */
+	width: 26px;
+	height: 26px;
+	/* 14 from the edge of the composer, counted the way the eye counts it: the field itself already
+	   holds 12 of them in its own padding, and the box adds the remaining 2 */
+	margin-left: var(--ui-space-inline-3xs);
+	/* the word stands 4 off the cancel: the step of the line is 8, and half of it is taken back here -
+	   the pair reads as one thing said, the way the loader and the word do in the recognition */
+	margin-right: var(--ui-space-inline-2xs-neg);
+}
+
+.bx-im-dictation-line__cancel {
+	/* the cancel stands where the paperclip stood and is as quiet as the paperclip was: it throws away
+	   what has been said, and it is not what the eye should land on first */
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	border: none;
+	border-radius: var(--ui-border-radius-xs, 4px);
+	background: none;
+	cursor: pointer;
+}
+
+.bx-im-dictation-line__cancel:hover {
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+}
+
+.bx-im-dictation-line__cancel:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset-inset);
+}
+
+.bx-im-dictation-line__text {
+	flex: 0 0 auto;
+	overflow: hidden;
+	/* the wave stands off the word by 12: the step of the line gives 8 of them and the word the other
+	   4. The word carries no column of its own - measured from the longer of the two states, the gap
+	   after the shorter one read as a hole */
+	margin-right: var(--ui-space-inline-2xs);
+	color: var(--im-textarea__font-color_primary);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+/* the box of the wave: it takes everything the line has left, and the run of bars inside it follows
+   the place rather than the other way round */
+.bx-im-dictation-line__mark {
+	display: grid;
+	flex: 1 1 auto;
+	place-items: center;
+	justify-items: start;
+	height: 22px;
+}
+
+/*
+ * The wave is the `DotWave` of the mobile app, kept to its geometry: a bar of 3 with a gap of 4. What
+ * is not spoken stays a dot; the rest grows with the level read off the stream being recorded.
+ */
+.bx-im-dictation-line__dotwave {
+	display: flex;
+	overflow: hidden;
+	align-items: center;
+	gap: 4px;
+	width: 100%;
+	height: 22px;
+	/* the box follows the run of the bars, and over the same time: the tail closes up and the box comes
+	   in with it, so the fade at its right edge always sits on the last bars */
+	transition: width 260ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* the recognition has nothing to the right of the wave, and a run cut off at full brightness reads as
+   a wave that ran out of room. The last fifth of it dissolves instead */
+.bx-im-dictation-line__dotwave.--think {
+	-webkit-mask: linear-gradient(to right, #000 0 34%, rgba(0, 0, 0, 0.45) 62%, transparent 86%);
+	mask: linear-gradient(to right, #000 0 34%, rgba(0, 0, 0, 0.45) 62%, transparent 86%);
+}
+
+.bx-im-dictation-line__dotwave i {
+	flex: none;
+	width: 3px;
+	height: 3px;
+	border-radius: var(--ui-border-radius-pill);
+	background-image: linear-gradient(
+		to right,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-1),
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-2),
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-3),
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-4),
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-5)
+	);
+	background-repeat: no-repeat;
+	background-size: var(--im-dictation-wave__width, 100%) 100%;
+	/* the reading comes every 35 ms and the bar takes 90 to reach it: the heights overlap one another
+	   and the wave moves the way a held note does, not the way a counter ticks. The rest of the times
+	   belong to the way into the recognition: the tail closes up, the gap it took goes with it, and the
+	   gradient is re-laid onto the shorter run - all over the same 260 ms, so the wave shrinks in front
+	   of the eye instead of being swapped for another one */
+	transition:
+		height 90ms ease-out,
+		width 260ms cubic-bezier(0.4, 0, 0.2, 1),
+		margin-right 260ms cubic-bezier(0.4, 0, 0.2, 1),
+		background-size 260ms cubic-bezier(0.4, 0, 0.2, 1),
+		opacity 220ms ease-in;
+}
+
+/* past the run of the recognition a bar is still there, it simply takes no room: it keeps its place in
+   the line and its own gap goes with it */
+.bx-im-dictation-line__dotwave i.--collapsed {
+	width: 0;
+	margin-right: -4px;
+	opacity: 0;
+}
+
+/*
+ * Two movements run across the bars of the recognition at once and never meet twice in the same place:
+ * the height goes one way in 1.1 s, the light goes the other way in 2.3 s. Each is spread over the
+ * whole run for exactly one period of its own, so both go round without a seam, and together they read
+ * as a wave that is thinking rather than a row of sticks ticking. Both are transform and opacity only -
+ * the compositor carries them at the frame rate of the screen, whatever else the page is doing.
+ */
+.bx-im-dictation-line__dotwave.--think i {
+	transform-origin: center;
+	/* the transitions of the bar are left alone on purpose: cut off here, the tail of the wave would
+	   close up within the very frame the recognition begins - the wave would not shrink, it would be
+	   replaced. The movement below is an animation, and an animation outranks a transition anyway */
+	animation:
+		bx-im-dictation-think-rise 1.1s cubic-bezier(0.45, 0, 0.55, 1) infinite,
+		bx-im-dictation-think-glow 2.3s ease-in-out infinite;
+	animation-delay:
+		calc(var(--im-dictation-wave__index) / var(--im-dictation-wave__count) * -1.1s),
+		calc(
+			(var(--im-dictation-wave__count) - var(--im-dictation-wave__index))
+			/ var(--im-dictation-wave__count) * -2.3s
+		);
+	will-change: transform, opacity;
+}
+
+@keyframes bx-im-dictation-think-rise {
+	0%, 100% { transform: scaleY(0.3); }
+	50% { transform: scaleY(1.45); }
+}
+
+@keyframes bx-im-dictation-think-glow {
+	0%, 100% { opacity: 0.35; }
+	50% { opacity: 1; }
+}
+
+/* the dot of a recording: the very one the panel of a voice message lights, and it blinks the way a
+   record light does - slowly, without pulling the eye off the words */
+.bx-im-dictation-line__rec {
+	flex: none;
+	width: 5px;
+	height: 5px;
+	margin-right: calc(var(--ui-space-inline-xs) / -2);
+	border-radius: var(--ui-border-radius-circle, 50%);
+	background-color: var(--ui-color-accent-main-alert);
+	animation: bx-im-dictation-rec-blink 1.4s ease-in-out infinite;
+}
+
+@keyframes bx-im-dictation-rec-blink {
+	0%, 100% { opacity: 1; }
+	50% { opacity: 0.25; }
+}
+
+.bx-im-dictation-line__timer {
+	flex-shrink: 0;
+	/* the count stops 12 short of the edge of the composer: 8 of them are the padding of the field, and
+	   the count adds the remaining 4 */
+	margin-right: var(--ui-space-inline-2xs);
+	/* base-3 is the grey of a secondary text, and on the white of the composer it stands at 3.5:1 -
+	   under the 4.5 of AA at this size. The count says how long the record is and is read, not glanced
+	   at, so it takes the darker grey of the design system: 7.5:1 */
+	color: var(--ui-color-base-2);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+/* the last ten seconds of the record: the same warning colour the panel of a voice message counts down
+   in, next to the words that say it in full */
+.bx-im-dictation-line__timer.--limit {
+	color: var(--ui-color-accent-main-warning);
+}
+
+/*
+ * The loader is drawn here and not taken from `im.v2.component.elements.loader`: that spinner is a
+ * circle with three of its four borders painted, and a border takes one flat colour - a gradient cannot
+ * live in it. Here the ring is a conic sweep of the BitrixGPT wheel cut out by a mask, so the wait is
+ * painted with the very same colours as the wave beside it.
+ */
+.bx-im-dictation-line__loader {
+	position: relative;
+	width: 16px;
+	height: 16px;
+	border-radius: var(--ui-border-radius-circle, 50%);
+	-webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
+	mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
+}
+
+/* the wheel turns under a mask that stands still: a mask rotating together with what it cuts is
+   re-drawn every frame, and at this size the ring visibly shivers */
+.bx-im-dictation-line__loader i {
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	background: conic-gradient(
+		from 0deg,
+		transparent 0 12%,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-1) 22%,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-2) 42%,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-3) 62%,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-4) 82%,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-5) 100%
+	);
+	animation: bx-im-dictation-loader-spin 1s linear infinite;
+	will-change: transform;
+}
+
+@keyframes bx-im-dictation-loader-spin {
+	to { transform: rotate(1turn); }
+}
+
+/*
+ * The way in and out of the dictation. Nothing switches in one cut: the line rises into its place while
+ * the field under it fades, and on the way back the field comes up as the line settles down.
+ */
+.bx-im-dictation-line-swap-enter-active {
+	transition: opacity 180ms ease-out, transform 180ms cubic-bezier(0.25, 0.8, 0.35, 1);
+}
+
+.bx-im-dictation-line-swap-leave-active {
+	transition: opacity 120ms ease-in, transform 120ms ease-in;
+}
+
+.bx-im-dictation-line-swap-enter-from,
+.bx-im-dictation-line-swap-leave-to {
+	opacity: 0;
+	transform: translateY(4px);
+}
+
+/* the timer stands at the end of the line and leaves towards its middle: pulled out at once, it would
+   drag everything to its right by its own width and the step of the row */
+.bx-im-dictation-line-side-enter-active {
+	transition: opacity 160ms ease-out, transform 160ms cubic-bezier(0.25, 0.8, 0.35, 1);
+}
+
+.bx-im-dictation-line-side-leave-active {
+	overflow: hidden;
+	transition:
+		opacity 110ms ease-in,
+		max-width 200ms cubic-bezier(0.25, 0.8, 0.35, 1),
+		margin-left 200ms cubic-bezier(0.25, 0.8, 0.35, 1),
+		margin-right 200ms cubic-bezier(0.25, 0.8, 0.35, 1),
+		transform 200ms ease-in;
+}
+
+.bx-im-dictation-line-side-leave-from {
+	max-width: 80px;
+}
+
+.bx-im-dictation-line-side-enter-from,
+/* the half-step on each side takes the gap of the row with it, or the last pixels would snap */
+.bx-im-dictation-line-side-leave-to {
+	max-width: 0;
+	margin-right: calc(var(--ui-space-inline-xs) / -2);
+	margin-left: calc(var(--ui-space-inline-xs) / -2);
+	opacity: 0;
+	transform: scale(0.82);
+}
+
+/* the cancel and the loader take the one place: the old one leaves before the new one comes */
+.bx-im-dictation-line-mark-enter-active {
+	transition: opacity 150ms ease-out, transform 150ms cubic-bezier(0.25, 0.8, 0.35, 1);
+}
+
+.bx-im-dictation-line-mark-leave-active {
+	transition: opacity 100ms ease-in, transform 100ms ease-in;
+}
+
+.bx-im-dictation-line-mark-enter-from,
+.bx-im-dictation-line-mark-leave-to {
+	opacity: 0;
+	transform: scale(0.7);
+}
+
+/* "Слушаю" gives way to "Распознаю речь…" through a fade, and so does the notice about the end of the
+   record: one word leaves before the next one comes, and the line keeps its place under them */
+.bx-im-dictation-line-word-enter-active {
+	transition: opacity 160ms ease-out;
+}
+
+.bx-im-dictation-line-word-leave-active {
+	transition: opacity 110ms ease-in;
+}
+
+.bx-im-dictation-line-word-enter-from,
+.bx-im-dictation-line-word-leave-to {
+	opacity: 0;
+}
+
+/*
+ * The glyph of the dictation: "Voice to message Ai" of the design system. It has not reached
+ * ui.icon-set yet, so the file lives here and only the path of the mask is swapped - the size, the
+ * colour and the hover stay the set's own. When the glyph arrives, the rules below go away and the
+ * button takes its name instead.
+ */
+.bx-im-dictation__button .ui-icon-set.--o-microphone-sounds-ai {
+	--ui-icon-set__icon-path: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill='none' viewBox='0 0 24 24'%3E%3Cpath fill='%2315c674' d='M18.596 14.81V8.755a2.3 2.3 0 0 0-2.3-2.3H13.73a.7.7 0 0 1 0-1.4h2.565a3.7 3.7 0 0 1 3.7 3.7v6.055a3.7 3.7 0 0 1-3.7 3.7h-4.43a.3.3 0 0 0-.212.089L9.39 20.87c-.82.824-2.227.24-2.222-.922l.007-1.449a3.42 3.42 0 0 1-3.174-3.408.7.7 0 0 1 1.4 0 2.02 2.02 0 0 0 2.02 2.018h.167a.99.99 0 0 1 .989.994L8.57 19.71l2.09-2.1a1.7 1.7 0 0 1 1.205-.5h4.43c1.27 0 2.3-1.031 2.3-2.301'/%3E%3Cpath fill='%2315c674' d='M6.375 4.52a.7.7 0 0 1 1.4 0v8.023a.7.7 0 0 1-1.4 0zm3 1.754a.7.7 0 0 1 1.4 0v4.513a.7.7 0 0 1-1.4 0zm-6 .001a.7.7 0 0 1 1.4 0v4.513a.7.7 0 0 1-1.4 0zm10.997 3.643a.7.7 0 0 1 .643.425l.513 1.198 1.2.514a.7.7 0 0 1 0 1.287l-1.2.512-.513 1.2a.7.7 0 0 1-1.287 0l-.514-1.2-1.198-.512a.7.7 0 0 1 0-1.287l1.198-.514.514-1.198a.7.7 0 0 1 .644-.425m0 2.467a.7.7 0 0 1-.314.313.7.7 0 0 1 .314.313.7.7 0 0 1 .312-.313.7.7 0 0 1-.312-.313'/%3E%3C/svg%3E");
+	--ui-icon-set__icon-size: 24px;
+
+	position: relative;
+}
+
+/* the wheel lies over the flat glyph and comes up under the pointer: the mask of the icon cuts both by
+   the same shape, so what fades in is the glyph itself and nothing around it */
+.bx-im-dictation__button .ui-icon-set.--o-microphone-sounds-ai::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	opacity: 0;
+	transition: opacity 200ms ease-out;
+	background-image: linear-gradient(
+		256.63deg,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-5) 2.92%,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-4) 26%,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-3) 49.07%,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-2) 76.77%,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-1) 86%
+	);
+}
+
+.bx-im-dictation__button:hover .ui-icon-set.--o-microphone-sounds-ai::after {
+	opacity: 1;
+}
+
+/* the button out of reach keeps the flat glyph: the wheel would read as an invitation */
+.bx-im-dictation__button.--disabled:hover .ui-icon-set.--o-microphone-sounds-ai::after {
+	opacity: 0;
+}
+
+/* the movement is what the line says; without it the colour stays and simply does not move */
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-dictation-line,
+	.bx-im-dictation-line__rec,
+	.bx-im-dictation-line__dotwave.--think i {
+		animation: none;
+	}
+
+	/* the wait of the recognition is the one movement that stays: with nothing turning there is no
+	   telling the work from a stall - it is only slowed down */
+	.bx-im-dictation-line__loader i {
+		animation-duration: 2s;
+	}
+
+	.bx-im-dictation-line__dotwave,
+	.bx-im-dictation-line__dotwave i,
+	.bx-im-dictation-line-swap-enter-active,
+	.bx-im-dictation-line-swap-leave-active,
+	.bx-im-dictation-line-side-enter-active,
+	.bx-im-dictation-line-side-leave-active,
+	.bx-im-dictation-line-mark-enter-active,
+	.bx-im-dictation-line-mark-leave-active,
+	.bx-im-dictation-line-word-enter-active,
+	.bx-im-dictation-line-word-leave-active,
+	.bx-im-textarea__top.--dictation-swap .bx-im-textarea__element,
+	.bx-im-textarea__top.--dictation-swap .bx-im-textarea__upload-menu-wrapper,
+	.bx-im-dictation__button .ui-icon-set.--o-microphone-sounds-ai::after {
+		transition: none;
+	}
+}
+
 .bx-im-emote-popup__container {
 	--im-emote-popup__footer_height: 48px;
 
@@ -256,6 +750,8 @@
 	display: flex;
 	flex-direction: column;
 	height: var(--im-emoji-content__height);
+	/* Set by the emote popup when the screen has less room than the panel needs. */
+	max-height: var(--im-emote-popup__max-height, none);
 	overflow: hidden;
 	background-color: var(--ui-color-bg-vibrant-default);
 }
@@ -570,6 +1066,11 @@
 .bx-im-stickers-header__item img {
 	width: 100%;
 	height: 100%;
+	object-fit: cover;
+}
+
+/* the animated cover is framed exactly like the static one */
+.bx-im-stickers-header__item .bx-im-animated-sticker {
 	object-fit: cover;
 }
 
@@ -1497,6 +1998,301 @@
 	white-space: nowrap;
 }
 
+.bx-im-quick-actions-bar__container {
+	/* The set the row walks round: a button takes its colour by the place of its action in the
+	   composition, and a row longer than the set starts the colours over. */
+	--im-quick-actions-bar__color_glow-1: #FCD092;
+	--im-quick-actions-bar__color_glow-2: #93FDCC;
+	--im-quick-actions-bar__color_glow-3: #BEFC92;
+	--im-quick-actions-bar__color_glow-4: #D092FC;
+	--im-quick-actions-bar__color_glow-5: #92EAFC;
+	--im-quick-actions-bar__color_glow-6: #FC92C7;
+	--im-quick-actions-bar__color_glow-7: #B3E2FF;
+
+	--im-quick-actions-bar__height_row: 24px;
+	--im-quick-actions-bar__height_glow: var(--ui-size-md);
+	/* a step of the inline scale plus the hairline that stands in the gap; the scale holds no step of thirteen */
+	--im-quick-actions-bar__gap_actions: calc(var(--ui-space-inline-sm) + var(--ui-border-width-thin));
+	/* a shift from the resting top and not a top of its own: a top is laid out anew on every frame of the
+	   hover and blurs the pad too. It lands the glow on the centre of the row and one short step lower, by
+	   eye: the pad ends at the white field, and a glow on the exact centre reads above the button */
+	--im-quick-actions-bar__offset_glow-centred: calc(
+		(var(--im-quick-actions-bar__height_row) - var(--im-quick-actions-bar__height_glow)) / 2
+		+ var(--ui-space-stack-2xs) - var(--ui-space-stack-md2));
+
+	display: flex;
+	align-items: center;
+	gap: var(--im-quick-actions-bar__gap_actions);
+	margin: 0 var(--ui-space-inline-xs);
+	padding: var(--ui-space-inset-3xs);
+	border-radius: var(--ui-border-radius-lg) var(--ui-border-radius-lg) 0 0;
+	/* the defaults belong at the readings: declared in this block they would outrank what the chat
+	   container sets, and all three light backgrounds would be left with the dark numbers */
+	background: var(--im-quick-actions-bar__tint_pad, transparent);
+	/* the short step of the blur scale, not the token named after a surface: nothing drives under the pad;
+	   the saturation gives back the colour the step down dims, and no scale of saturation exists */
+	-webkit-backdrop-filter: var(--ui-bg-blur-less-more)
+		brightness(var(--im-quick-actions-bar__brightness_pad, 0.80))
+		saturate(var(--im-quick-actions-bar__saturation_pad, 1.8));
+	backdrop-filter: var(--ui-bg-blur-less-more)
+		brightness(var(--im-quick-actions-bar__brightness_pad, 0.80))
+		saturate(var(--im-quick-actions-bar__saturation_pad, 1.8));
+	/* the glow lives inside the pad, and the clip holds the buttons inside the rounded top */
+	position: relative;
+	z-index: 0;
+	overflow: hidden;
+}
+
+.bx-im-content-chat__container.--sky-background {
+	--im-quick-actions-bar__brightness_pad: 0.72;
+	--im-quick-actions-bar__saturation_pad: 3.6;
+	--im-quick-actions-bar__veil_pad: color-mix(in srgb, #000000 28%, transparent);
+}
+
+.bx-im-content-chat__container.--peach-background {
+	--im-quick-actions-bar__brightness_pad: 0.78;
+	--im-quick-actions-bar__saturation_pad: 4.6;
+	--im-quick-actions-bar__veil_pad: color-mix(in srgb, #000000 22%, transparent);
+}
+
+.bx-im-content-chat__container.--frost-background {
+	--im-quick-actions-bar__brightness_pad: 0.86;
+	--im-quick-actions-bar__saturation_pad: 3.6;
+	--im-quick-actions-bar__tint_pad: color-mix(in srgb, #0075FF 30%, transparent);
+	--im-quick-actions-bar__veil_pad: color-mix(in srgb, #000000 14%, transparent);
+}
+
+/* The platform switches the blur off on weak graphics, and the step down in brightness that gives the
+   pad its colour stands in the same filter: the value stops being valid as a whole and the browser
+   drops the declaration with it. So the pad takes the same step as an ordinary translucent layer, and
+   the blur does not come back - the platform turned it off on purpose. The tint goes above the veil:
+   on frost the step belongs to the wallpaper, not to the colour the pad brings with it. */
+.--ui-reset-bg-blur .bx-im-quick-actions-bar__container {
+	background:
+		linear-gradient(var(--im-quick-actions-bar__tint_pad, transparent) 0 0),
+		var(--im-quick-actions-bar__veil_pad, color-mix(in srgb, #000000 20%, transparent));
+}
+
+/* the modifier is weightless here, or this rule would start beating the reduced motion one below */
+.bx-im-quick-actions-bar__container:where(.--animated) {
+	/* the design system holds no token of duration or of easing */
+	animation: bx-im-quick-actions-bar-slide-in 440ms cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+@keyframes bx-im-quick-actions-bar-slide-in {
+	from {
+		transform: translateY(100%);
+		opacity: var(--ui-opacity-none);
+	}
+
+	to {
+		transform: translateY(0);
+		opacity: var(--ui-opacity-full);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-quick-actions-bar__container {
+		animation: none;
+	}
+}
+
+/* no bottom side, there the pad meets the field */
+.bx-im-quick-actions-bar__container::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	padding: var(--ui-border-width-thin) var(--ui-border-width-thin) 0;
+	border-radius: inherit;
+	background: linear-gradient(135deg,
+		color-mix(in srgb, var(--ui-color-base-white-fixed) 32%, transparent) 0%,
+		transparent 50%,
+		color-mix(in srgb, var(--ui-color-base-white-fixed) 32%, transparent) 100%);
+	/* what is left of the layer is its own padding: the two boxes keep only what they do not share */
+	-webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	-webkit-mask-composite: xor;
+	-webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	        mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	-webkit-mask-composite: xor;
+	        mask-composite: exclude;
+	/* the layer covers the buttons too, so without this it would eat the presses on them */
+	pointer-events: none;
+}
+
+.bx-im-quick-actions-bar__items-container {
+	/* the offset of a button is read from its nearest positioned ancestor, so the row must be positioned */
+	position: relative;
+	display: flex;
+	flex: 1;
+	min-width: 0;
+	align-items: center;
+	align-content: flex-start;
+	flex-wrap: wrap;
+	gap: var(--im-quick-actions-bar__gap_actions);
+	height: var(--im-quick-actions-bar__height_row);
+	/* without the clip margin the glow ends an inset above the edge of the pad, and the inset left bare
+	   under the button reads as a strip */
+	overflow: clip;
+	overflow-clip-margin: var(--ui-space-inset-3xs);
+}
+
+.bx-im-quick-actions-bar__more {
+	/* an unpositioned holder would send its hairline to the edge of the bar */
+	position: relative;
+	display: flex;
+	flex: 0 0 auto;
+}
+
+/* invisible rather than away: the room the button takes never moves under the measure of the row */
+.bx-im-quick-actions-bar__more.--empty {
+	visibility: hidden;
+}
+
+/* `appearance: none` takes the face of the browser off a button and leaves its border and background
+   behind. `box-sizing` is load-bearing: counted the other way a native button stands 26 points tall
+   against a row of 24, and the row clips it silently. The rounding stays for the ring of the focus. */
+.bx-im-quick-actions-bar__button {
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	flex: 0 0 auto;
+	gap: var(--ui-space-inline-3xs);
+	min-height: var(--im-quick-actions-bar__height_row);
+	padding: var(--ui-space-inset-3xs) var(--ui-space-inset-2xs2);
+	border: 0;
+	border-radius: var(--ui-border-radius-md);
+	background: transparent;
+	cursor: pointer;
+	margin: 0;
+	font: inherit;
+	color: inherit;
+	text-align: inherit;
+	appearance: none;
+
+	/* no z-index next to this line: a stack of its own would lift the glow over the labels next to it */
+	position: relative;
+}
+
+/* the ring is drawn outside the border box, and the row cuts off what sticks out, so it is pulled in;
+   the hairline under it is what the blue is read against - the pad of the bar is blue-grey itself */
+.bx-im-quick-actions-bar__button:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: calc(-1 * var(--ui-border-width-thin) - var(--ui-focus-outline-width));
+	box-shadow: inset 0 0 0 var(--ui-border-width-thin) var(--ui-color-base-black-fixed);
+}
+
+.bx-im-quick-actions-bar__button-icon {
+	--ui-icon-set__icon-color: var(--ui-color-base-1);
+	--ui-icon-set__icon-size: var(--ui-size-md2);
+
+	display: grid;
+	place-items: center;
+	width: var(--ui-size-md2);
+	min-width: var(--ui-size-md2);
+	min-height: var(--ui-size-md2);
+}
+
+/* The colour comes from the edge context the bar declares. Two classes, or the winner is the
+   stylesheet the page puts last. */
+.bx-im-quick-actions-bar__button .bx-im-quick-actions-bar__button-text {
+	overflow: hidden;
+	color: var(--ui-color-base-1);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+/* neighbouring glows running into one band is meant, not an overlap to fix; the resting top is by eye: the glow
+   sinks under the button and past the row, on to the edge of the pad, where the pad cuts it - Safari ignores
+   the clip margin of the row, and there the row cuts it an inset higher */
+.bx-im-quick-actions-bar__button::before {
+	content: '';
+	position: absolute;
+	top: var(--ui-space-stack-md2);
+	right: 0;
+	left: 0;
+	z-index: -1;
+	height: var(--im-quick-actions-bar__height_glow);
+	border-radius: var(--ui-border-radius-pill);
+	background: var(--im-quick-actions-bar__color_glow, transparent);
+	opacity: var(--ui-opacity-60);
+	/* a little under the height of the glow; the blur scale of the design system holds no step of ten */
+	filter: blur(10px);
+	pointer-events: none;
+	transition: transform 200ms ease, opacity 200ms ease;
+}
+
+.bx-im-quick-actions-bar__button:hover::before {
+	transform: translateY(var(--im-quick-actions-bar__offset_glow-centred));
+	opacity: var(--ui-opacity-80);
+}
+
+/* the solid set holds no poll, and its path is used as a mask, so our glyph lives like the glyphs of the set */
+.bx-im-quick-actions-bar__button.--vote .ui-icon-set {
+	--ui-icon-set__icon-path: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill='none' viewBox='0 0 24 24'%3E%3Cpath fill='%2315c674' d='M17.996 14.74a1.3 1.3 0 0 1 1.3 1.3v.9a1.3 1.3 0 0 1-1.3 1.3H6.156a1.3 1.3 0 0 1-1.3-1.3v-.9a1.3 1.3 0 0 1 1.3-1.3zm-6.767-4.49a1.3 1.3 0 0 1 1.3 1.3v.9a1.3 1.3 0 0 1-1.3 1.3H6.155a1.3 1.3 0 0 1-1.3-1.3v-.9a1.3 1.3 0 0 1 1.3-1.3zm5.219-4.49a1.3 1.3 0 0 1 1.3 1.3v.9a1.3 1.3 0 0 1-1.3 1.3H6.155a1.3 1.3 0 0 1-1.3-1.3v-.9a1.3 1.3 0 0 1 1.3-1.3z'/%3E%3C/svg%3E");
+}
+
+.bx-im-quick-actions-bar__button.--glow-1 {
+	--im-quick-actions-bar__color_glow: var(--im-quick-actions-bar__color_glow-1);
+}
+
+.bx-im-quick-actions-bar__button.--glow-2 {
+	--im-quick-actions-bar__color_glow: var(--im-quick-actions-bar__color_glow-2);
+}
+
+.bx-im-quick-actions-bar__button.--glow-3 {
+	--im-quick-actions-bar__color_glow: var(--im-quick-actions-bar__color_glow-3);
+}
+
+.bx-im-quick-actions-bar__button.--glow-4 {
+	--im-quick-actions-bar__color_glow: var(--im-quick-actions-bar__color_glow-4);
+}
+
+.bx-im-quick-actions-bar__button.--glow-5 {
+	--im-quick-actions-bar__color_glow: var(--im-quick-actions-bar__color_glow-5);
+}
+
+.bx-im-quick-actions-bar__button.--glow-6 {
+	--im-quick-actions-bar__color_glow: var(--im-quick-actions-bar__color_glow-6);
+}
+
+.bx-im-quick-actions-bar__button.--glow-7 {
+	--im-quick-actions-bar__color_glow: var(--im-quick-actions-bar__color_glow-7);
+}
+
+/* the more button is no action of its own, so the palette holds no colour for it: white and unseen */
+.bx-im-quick-actions-bar__button.--more {
+	--im-quick-actions-bar__color_glow: var(--ui-color-base-white-fixed);
+}
+
+.bx-im-quick-actions-bar__button.--more::before {
+	transform: translateY(var(--im-quick-actions-bar__offset_glow-centred));
+	opacity: var(--ui-opacity-none);
+	transition: opacity 160ms ease;
+}
+
+.bx-im-quick-actions-bar__button.--more:hover::before {
+	opacity: var(--ui-opacity-10);
+}
+
+/* an element of its own would be a stray child of the row, where the keyboard walk counts buttons only;
+   the more button stands outside the row, so its holder carries the hairline in its stead */
+.bx-im-quick-actions-bar__button:not(:first-child)::after,
+.bx-im-quick-actions-bar__more::after {
+	content: '';
+	position: absolute;
+	top: 50%;
+	left: calc(-1 * (var(--im-quick-actions-bar__gap_actions) + var(--ui-border-width-thin)) / 2);
+	width: var(--ui-border-width-thin);
+	height: var(--ui-size-sm2);
+	background: linear-gradient(180deg,
+		transparent 0%,
+		var(--ui-color-base-white-fixed) 50%,
+		transparent 100%);
+	opacity: var(--ui-opacity-30);
+	transform: translateY(-50%);
+	pointer-events: none;
+}
+
 .bx-im-textarea-scheduled-send-button {
 	position: relative;
 	display: flex;
@@ -2077,6 +2873,15 @@ html[data-input-modality="keyboard"] .bx-im-upload-preview__message-text__wrappe
 	align-items: center;
 	justify-content: flex-end;
 	gap: var(--ui-space-inline-2xs);
+}
+
+/* the emoji button has two roots, so it is styled through the container it renders and not a class of its own */
+.bx-im-upload-preview__message-text__actions .bx-im-textarea__icon-container {
+	align-self: center;
+}
+
+.bx-im-upload-preview__message-text__actions .bx-im-textarea__icon-container .bx-im-textarea__icon:disabled {
+	opacity: 0.5;
 }
 
 .bx-im-upload-preview__message-text__drag-handle {

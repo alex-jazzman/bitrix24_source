@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Booking = this.BX.Booking || {};
-(function (exports, ui_vue3_components_button, ui_vue3_vuex, booking_const, booking_component_popup, booking_provider_service_optionService) {
+(function (exports, ui_vue3_components_button, ui_vue3_vuex, booking_const, booking_component_popup, booking_feature_option) {
 	'use strict';
 
 	// @ vue/component
@@ -46,7 +46,7 @@ this.BX.Booking = this.BX.Booking || {};
 		},
 		methods: {
 			async closePopup() {
-				await Promise.all([this.$store.dispatch(`${booking_const.Model.Interface}/setShouldShowWhatsAppEmergency`, !this.shouldShowWhatsAppEmergency), booking_provider_service_optionService.optionService.setBool(booking_const.Option.whatsAppEmergencyNotified, !this.shouldShowWhatsAppEmergency)]);
+				await Promise.all([this.$store.dispatch(`${booking_const.Model.Interface}/setShouldShowWhatsAppEmergency`, !this.shouldShowWhatsAppEmergency), booking_feature_option.optionFeature.setBool(booking_const.Option.whatsAppEmergencyNotified, !this.shouldShowWhatsAppEmergency)]);
 			}
 		},
 		template: `
@@ -77,5 +77,5 @@ this.BX.Booking = this.BX.Booking || {};
 
 	exports.WhatsappPopupChangesSendingMessages = WhatsappPopupChangesSendingMessages;
 
-})(this.BX.Booking.Component = this.BX.Booking.Component || {}, BX.Vue3.Components, BX.Vue3.Vuex, BX.Booking.Const, BX.Booking.Component, BX.Booking.Provider.Service);
+})(this.BX.Booking.Component = this.BX.Booking.Component || {}, BX.Vue3.Components, BX.Vue3.Vuex, BX.Booking.Const, BX.Booking.Component, BX.Booking.Feature);
 //# sourceMappingURL=whatsApp-popup-changes-sending-messages.bundle.js.map

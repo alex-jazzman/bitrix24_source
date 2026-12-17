@@ -11,8 +11,11 @@ import type {
 	GeneralSettingsSnapshot,
 	InitialData,
 	MailboxAvatarData,
+	MailboxAvatarIntent,
+	MailboxAvatarRefreshData,
 	MailboxAvatarSaveSnapshot,
 	MailboxAvatarSelection,
+	MailboxAvatarSource,
 	MailboxAvatarState,
 	PermissionsState,
 	ServiceState,
@@ -65,6 +68,7 @@ function createPermissions(initialData: InitialData, mapped: MappedSettingsConfi
 		isCrmAvailable: rawPermissions?.isCrmAvailable ?? mapped.crmAvailable,
 		isCalendarAvailable: rawPermissions?.isCalendarAvailable ?? false,
 		isAvatarAvailable: rawPermissions?.isAvatarAvailable ?? false,
+		isProviderAvatarAvailable: rawPermissions?.isProviderAvatarAvailable ?? false,
 		syncOldLimit: rawPermissions?.syncOldLimit ?? 90,
 		sharedMailboxLimit,
 		sharedMailboxLimitReached: rawPermissions?.sharedMailboxLimitReached ?? false,
@@ -89,11 +93,17 @@ export function getSourceGenerationPrecondition(state: FormState): { expectedSou
 	return state.hasSourceGenerationId ? { expectedSourceGenerationId: state.sourceGenerationId } : {};
 }
 
+function toMailboxAvatarSource(value: unknown): MailboxAvatarSource
+{
+	return value === 'provider' ? 'provider' : 'manual';
+}
+
 export function createMailboxAvatarState(mailboxId: number | null = null): MailboxAvatarState
 {
 	return {
 		mailboxId,
 		confirmed: null,
+		source: 'manual',
 		intent: null,
 		selection: null,
 		loading: false,
@@ -105,7 +115,20 @@ export function createMailboxAvatarState(mailboxId: number | null = null): Mailb
 		imageErrorUrl: '',
 		requestId: 0,
 		resetKey: 0,
+		refreshing: false,
+		refreshRequestId: 0,
+		refreshNotice: null,
+		refreshError: '',
+		providerPortraitRevision: 0,
+		providerPortraitReadRevision: 0,
 	};
+}
+
+const MAILBOX_AVATAR_REREAD_CODES = new Set(['MAIL_AVATAR_VERSION_CONFLICT', 'MAIL_AVATAR_PROVIDER_ACCOUNT_CHANGED']);
+
+function clearMailboxAvatarRefreshResult(state: FormState): void
+{
+	Object.assign(state.avatar, { refreshNotice: null, refreshError: '' });
 }
 
 export function beginMailboxAvatarRead(state: FormState): number
@@ -117,6 +140,15 @@ export function beginMailboxAvatarRead(state: FormState): number
 	}
 
 	Object.assign(state.avatar, { requestId, loading: true, error: '' });
+	// A reread asked for by a refused refresh keeps the refusal on screen until it has been announced.
+	if (state.avatar.needsRefresh)
+	{
+		Object.assign(state.avatar, { refreshNotice: null });
+	}
+	else
+	{
+		clearMailboxAvatarRefreshResult(state);
+	}
 
 	return requestId;
 }
@@ -142,6 +174,11 @@ export function acceptMailboxAvatarRead(state: FormState, requestId: number, dat
 		imageErrorUrl: '',
 	});
 
+	if (!state.avatar.intent)
+	{
+		Object.assign(state.avatar, { source: toMailboxAvatarSource(data.source) });
+	}
+
 	return true;
 }
 
@@ -166,7 +203,8 @@ export function canEditMailboxAvatar(state: FormState): boolean
 export function setMailboxAvatarSelection(state: FormState, selection: MailboxAvatarSelection): void
 {
 	const confirmed = state.avatar.confirmed;
-	if (!confirmed || !canEditMailboxAvatar(state) || state.avatar.saving
+	// An edit made during a refresh would carry the revision the refresh is about to move.
+	if (!confirmed || !canEditMailboxAvatar(state) || state.avatar.saving || state.avatar.refreshing
 		|| selection.id === state.avatar.rejectedUploadId
 		|| (state.loading && (!state.avatar.selection || state.avatar.selection.id !== selection.id)))
 	{
@@ -174,9 +212,12 @@ export function setMailboxAvatarSelection(state: FormState, selection: MailboxAv
 	}
 
 	const expectedRevision = state.avatar.intent?.expectedRevision ?? confirmed.revision;
+	clearMailboxAvatarRefreshResult(state);
 	Object.assign(state.avatar, {
 		selection: { ...selection },
 		rejectedUploadId: null,
+		// A chosen file is the own image of the mailbox, whatever source the stored one had.
+		source: 'manual',
 		intent: {
 			operation: 'replace',
 			expectedRevision,
@@ -197,18 +238,62 @@ export function resetMailboxAvatarIntent(state: FormState): void
 	});
 }
 
+function canChangeMailboxAvatarSource(state: FormState): boolean
+{
+	return canEditMailboxAvatar(state) && !state.loading && !state.avatar.loading && !state.avatar.error
+		&& !state.avatar.refreshing;
+}
+
 export function deleteMailboxAvatar(state: FormState): void
 {
 	const confirmed = state.avatar.confirmed;
-	if (!confirmed?.hasAvatar || !canEditMailboxAvatar(state)
-		|| state.loading || state.avatar.loading || state.avatar.error)
+	if (!confirmed?.hasAvatar || !canChangeMailboxAvatarSource(state))
 	{
 		return;
 	}
 
 	const expectedRevision = state.avatar.intent?.expectedRevision ?? confirmed.revision;
 	resetMailboxAvatarIntent(state);
-	Object.assign(state.avatar, { intent: { operation: 'delete', expectedRevision } });
+	clearMailboxAvatarRefreshResult(state);
+	// Nothing is left to follow the account once the image is gone, and cancelling brings the
+	// saved source back.
+	Object.assign(state.avatar, { source: 'manual', intent: { operation: 'delete', expectedRevision } });
+}
+
+export function selectProviderAvatar(state: FormState, account: string): void
+{
+	const confirmed = state.avatar.confirmed;
+	if (!confirmed || !canChangeMailboxAvatarSource(state))
+	{
+		return;
+	}
+
+	const expectedRevision = state.avatar.intent?.expectedRevision ?? confirmed.revision;
+	resetMailboxAvatarIntent(state);
+	clearMailboxAvatarRefreshResult(state);
+	Object.assign(state.avatar, {
+		source: 'provider',
+		intent: { operation: 'provider', expectedRevision, expectedAccount: account },
+	});
+}
+
+export function selectManualAvatarSource(state: FormState): void
+{
+	const confirmed = state.avatar.confirmed;
+	if (!confirmed || !canChangeMailboxAvatarSource(state))
+	{
+		return;
+	}
+
+	// A stored provider image stays in place and only stops following the account.
+	const detachesStoredImage = confirmed.hasAvatar && confirmed.source === 'provider';
+	const expectedRevision = state.avatar.intent?.expectedRevision ?? confirmed.revision;
+	resetMailboxAvatarIntent(state);
+	clearMailboxAvatarRefreshResult(state);
+	Object.assign(state.avatar, {
+		source: 'manual',
+		intent: detachesStoredImage ? { operation: 'detach', expectedRevision } : null,
+	});
 }
 
 export function isMailboxAvatarSaveBlocked(state: FormState): boolean
@@ -224,7 +309,31 @@ export function isMailboxAvatarSaveBlocked(state: FormState): boolean
 		|| Boolean(state.avatar.error)
 		|| (state.avatar.intent.operation === 'replace'
 			&& (state.avatar.selection?.status !== 'complete' || !state.avatar.intent.uploadToken))
+		|| (state.avatar.intent.operation === 'provider' && !state.avatar.intent.expectedAccount)
 	;
+}
+
+function toAvatarChange(intent: MailboxAvatarIntent): AvatarChange
+{
+	switch (intent.operation)
+	{
+		case 'delete':
+			return { operation: 'delete', expectedRevision: intent.expectedRevision };
+		case 'detach':
+			return { operation: 'detach', expectedRevision: intent.expectedRevision };
+		case 'provider':
+			return {
+				operation: 'provider',
+				expectedRevision: intent.expectedRevision,
+				expectedAccount: intent.expectedAccount,
+			};
+		default:
+			return {
+				operation: 'replace',
+				expectedRevision: intent.expectedRevision,
+				uploadToken: String(intent.uploadToken),
+			};
+	}
 }
 
 export function createMailboxAvatarSaveSnapshot(state: FormState): MailboxAvatarSaveSnapshot | null
@@ -240,21 +349,12 @@ export function createMailboxAvatarSaveSnapshot(state: FormState): MailboxAvatar
 		throw new Error('Mailbox avatar is not ready to save.');
 	}
 
-	const change: AvatarChange = intent.operation === 'delete'
-		? { operation: 'delete', expectedRevision: intent.expectedRevision }
-		: {
-			operation: 'replace',
-			expectedRevision: intent.expectedRevision,
-			uploadToken: String(intent.uploadToken),
-		}
-	;
-
 	return {
 		mailboxId: state.mailboxId,
 		requestId: state.avatar.requestId,
 		resetKey: state.avatar.resetKey,
 		selectionId: state.avatar.selection?.id ?? null,
-		change,
+		change: toAvatarChange(intent),
 	};
 }
 
@@ -275,7 +375,7 @@ function matchesMailboxAvatarIntent(state: FormState, snapshot: MailboxAvatarSav
 		&& (state.avatar.selection?.id ?? null) === snapshot.selectionId
 		&& intent?.operation === change.operation
 		&& intent.expectedRevision === change.expectedRevision
-		&& (change.operation === 'delete'
+		&& (change.operation !== 'replace'
 			|| (intent.operation === 'replace' && intent.uploadToken === change.uploadToken))
 	;
 }
@@ -300,6 +400,11 @@ export function acceptMailboxAvatarSave(
 	invalidateMailboxAvatarRead(state);
 	Object.assign(state.avatar, { confirmed: { ...data }, needsRefresh: false, error: '', imageErrorUrl: '' });
 
+	if (!state.avatar.intent)
+	{
+		Object.assign(state.avatar, { source: toMailboxAvatarSource(data.source) });
+	}
+
 	return true;
 }
 
@@ -308,6 +413,98 @@ export function requireMailboxAvatarRefresh(state: FormState): void
 	resetMailboxAvatarIntent(state);
 	invalidateMailboxAvatarRead(state);
 	Object.assign(state.avatar, { needsRefresh: true });
+}
+
+export function canRefreshMailboxAvatar(state: FormState): boolean
+{
+	const avatar = state.avatar;
+
+	return canEditMailboxAvatar(state)
+		&& state.permissions.isProviderAvatarAvailable
+		&& avatar.confirmed?.hasAvatar === true
+		&& avatar.confirmed.source === 'provider'
+		&& !avatar.intent
+		&& !avatar.selection
+		&& !avatar.saving
+		&& !avatar.loading
+		&& !avatar.refreshing
+		&& !state.loading
+	;
+}
+
+export function beginMailboxAvatarRefresh(state: FormState): number
+{
+	const refreshRequestId = state.avatar.refreshRequestId + 1;
+	Object.assign(state.avatar, { refreshRequestId, refreshing: true });
+	clearMailboxAvatarRefreshResult(state);
+
+	return refreshRequestId;
+}
+
+function isMailboxAvatarRefreshCurrent(state: FormState, requestId: number): boolean
+{
+	return state.avatar.refreshRequestId === requestId && state.avatar.mailboxId === state.mailboxId;
+}
+
+export function acceptMailboxAvatarRefresh(
+	state: FormState,
+	requestId: number,
+	data: MailboxAvatarRefreshData,
+): boolean
+{
+	if (!isMailboxAvatarRefreshCurrent(state, requestId) || data.mailboxId !== state.mailboxId)
+	{
+		return false;
+	}
+
+	const { refresh, ...confirmed } = data;
+	// A read still on its way was asked before the refresh stored its answer and may bring an older revision.
+	invalidateMailboxAvatarRead(state);
+	Object.assign(state.avatar, {
+		confirmed,
+		refreshing: false,
+		refreshNotice: refresh,
+		providerPortraitRevision: state.avatar.providerPortraitRevision + (refresh === 'unchanged' ? 0 : 1),
+		needsRefresh: false,
+		error: '',
+		imageErrorUrl: '',
+	});
+
+	if (!state.avatar.intent)
+	{
+		Object.assign(state.avatar, { source: toMailboxAvatarSource(data.source) });
+	}
+
+	return true;
+}
+
+// A refresh stored a copy newer than the account portrait the form read, until the profile is read again.
+export function isMailboxAvatarProviderPortraitOutdated(avatar: MailboxAvatarState): boolean
+{
+	return avatar.providerPortraitRevision !== avatar.providerPortraitReadRevision;
+}
+
+// Only a profile asked after the last refresh that outdated the portrait is as current as the stored copy.
+export function resetMailboxAvatarProviderPortrait(state: FormState, portraitRevision: number): void
+{
+	Object.assign(state.avatar, {
+		providerPortraitReadRevision: Math.max(state.avatar.providerPortraitReadRevision, portraitRevision),
+	});
+}
+
+export function rejectMailboxAvatarRefresh(state: FormState, requestId: number, code: string, message: string): void
+{
+	if (!isMailboxAvatarRefreshCurrent(state, requestId))
+	{
+		return;
+	}
+
+	if (MAILBOX_AVATAR_REREAD_CODES.has(code))
+	{
+		requireMailboxAvatarRefresh(state);
+	}
+
+	Object.assign(state.avatar, { refreshing: false, refreshError: message });
 }
 
 export function rejectMailboxAvatarUpload(

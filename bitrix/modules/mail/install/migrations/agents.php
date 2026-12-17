@@ -29,3 +29,13 @@ if (!\CAgent::GetList([], ['NAME' => 'Bitrix\Mail\Internal\Agent\SenderAvatarCle
 {
 	$agent->add('Bitrix\Mail\Internal\Agent\SenderAvatarCleanupAgent::run(0);', 3600, false);
 }
+
+// The first run of the portal falls on a random minute of the hour, so the portals do not ask the providers at the
+// same minute; the delay is counted in place to keep the agent class unloaded during the migration. The agent keeps
+// its name between runs, so add() itself finds it on a repeated migration.
+$agent->add(
+	'Bitrix\Mail\Internal\Agent\MailboxProviderAvatarRefreshAgent::run();',
+	3600,
+	false,
+	random_int(0, 3599),
+);

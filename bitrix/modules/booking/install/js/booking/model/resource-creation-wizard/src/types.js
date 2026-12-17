@@ -2,19 +2,29 @@ import type { ResourceModel } from 'booking.model.resources';
 import { Communication } from 'booking.const';
 export type { ResourceModel };
 
+export const WizardMode = Object.freeze({
+	Create: 'create',
+	Edit: 'edit',
+	Copy: 'copy',
+});
+
 export type ResourceId = number | null;
 
+export type WizardModeType = $Values<typeof WizardMode>;
+
 export type ResourceCreationWizardState = {
+	mode: WizardModeType;
 	resourceId: ResourceId;
+	sourceResourceId: ResourceId;
 	resourceName: string;
 	resourceAvatarFile: File | null;
 	resource: ResourceModel;
 	templateTypePreselectionContext: TemplateTypePreselectionContext | null;
 	advertisingResourceTypes: AdvertisingResourceType[],
+	isCompanySchedule: boolean;
 	favorite: boolean;
 	fetching: boolean,
 	step: number;
-	globalSchedule: boolean;
 	slotLengthId: SlotLengthId;
 	isSaving: boolean;
 	isCompanyScheduleAccess: boolean;
@@ -22,6 +32,7 @@ export type ResourceCreationWizardState = {
 	invalidResourceName: boolean;
 	invalidResourceType: boolean;
 	invalidIntegrationCalendarUser: boolean;
+	invalidIntegrationCalendarRoom: boolean;
 	weekStart: string;
 	isChannelChoiceAvailable: boolean;
 	isIntegrationCalendarEnabled: boolean;
@@ -37,7 +48,7 @@ export type TemplateTypePreselectionContext = {
 
 export type InitPayload = {
 	resourceId: ResourceId,
-	resource: ResourceModel,
+	resource?: ResourceModel,
 	step: number;
 	favorite?: boolean;
 }

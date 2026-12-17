@@ -30,7 +30,9 @@ export type Rect = MiddlewareState['rects']['floating'];
 export type Coords = { x: number; y: number };
 export type Reference = Parameters<typeof computePosition>[0];
 export type VirtualElement = Exclude<Reference, Element>;
-export type DetectOverflowOptions = Pick<FlipOptions, 'boundary' | 'rootBoundary' | 'padding'>;
+// All three are optional in the vendor options: boundary defaults to 'clippingAncestors', rootBoundary to
+// 'viewport'. resolveBoundaryOptions therefore leaves the defaults implicit instead of restating them.
+export type DetectOverflowOptions = Partial<Pick<FlipOptions, 'boundary' | 'rootBoundary' | 'padding'>>;
 // The optional options argument of autoUpdate: undefined belongs to the type, and it is the value the
 // default tracking mode passes, leaving the vendor watch set untouched.
 export type TrackingOptions = Parameters<typeof autoUpdate>[3];

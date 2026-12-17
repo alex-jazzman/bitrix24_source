@@ -32,7 +32,9 @@
 	-webkit-appearance: none;
 	background: none;
 	border: none;
-	padding: 0;
+	/* The hover background gets the inset of a collapsed air button; the negative margin keeps the layout. */
+	padding: var(--ui-space-inset-2xs2);
+	margin: calc(-1 * var(--ui-space-inset-2xs2));
 	color: inherit;
 	display: flex;
 	position: absolute;
@@ -40,10 +42,16 @@
 	z-index: 300;
 	right: var(--ui-space-inline-xl2);
 	top: var(--ui-space-stack-md2);
+	border-radius: var(--ui-border-radius-md);
+	transition: background-color 150ms ease;
 }
 
 .tasks-field-results-result-list-close-icon .ui-icon-set {
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+}
+
+.tasks-field-results-result-list-close-icon:hover {
+	background: var(--ui-color-bg-state-hover-default);
 }
 
 .tasks-field-results-result-list-footer {
@@ -81,7 +89,7 @@
 	width: 100%;
 	max-width: 320px;
 	aspect-ratio: 2 / 1;
-	background: url('./result-list-empty.webp') no-repeat center center;
+	background: url('./result-list-empty.webp?no-inline') no-repeat center center;
 	background-size: contain;
 	opacity: 0.9;
 }

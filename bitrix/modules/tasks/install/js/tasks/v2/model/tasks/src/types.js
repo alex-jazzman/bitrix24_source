@@ -64,6 +64,7 @@ export type TaskModel = {
 	results: number[],
 	resultsMessageMap: { [resultId: number]: number },
 	requireResult: boolean,
+	checklistAutonumbering: boolean,
 	containsResults: boolean,
 	numberOfReminders: number,
 	reminders: ReminderModel[],
@@ -101,6 +102,8 @@ export type TaskModel = {
 	archiveLink: ?string,
 	source?: Source,
 	copiedFromId?: number,
+	// The checklist item the create form was opened from: context of the creation, never answered by the server.
+	checkListItemId: number,
 	context: string,
 	templateId: number,
 	maxDeadlineChangeDate: string,

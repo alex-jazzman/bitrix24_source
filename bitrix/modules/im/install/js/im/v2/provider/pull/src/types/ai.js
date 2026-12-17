@@ -30,6 +30,17 @@ export type FileTranscriptionParams = {
 	transcriptText: string | null,
 };
 
+// The event reaches the author of the record alone (`Im\V2\Pull\Event\DictationEvent`): a text that
+// has not become a message concerns nobody else in the chat. There is no pending status - the client
+// knows it is waiting from the moment the transcribe method answered it.
+export type DictationParams = {
+	dictationId: string,
+	status: 'Success' | 'Error',
+	text: string | null,
+	errorCode: string | null,
+	customData?: ?Object,
+};
+
 export type CopilotRoleParams = {
 	chatId: number,
 	dialogId: string,
@@ -42,8 +53,12 @@ type CopilotRoleCollection = {
 }
 
 export type AiAssistantTitleParams = {
+	name?: string,
+	isDefault?: boolean,
 	chatId: number,
 	dialogId: string,
+	titleIsCustom?: boolean,
+	titleIsDefault?: boolean,
 };
 
 export type CopilotGenerationStateParams = {

@@ -5,6 +5,7 @@ return [
 		'type',
 		'utils/object',
 		'im:messenger/lib/di/service-locator',
+		'im:messenger/lib/helper',
 		'im:messenger/lib/logger',
 		'im:messenger/model/dialogues',
 		'im:messenger/model/folder',

@@ -1,6 +1,6 @@
 <?php
 require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/header.php';
-/* @var CMain APPLICATION */
+/** @var CMain $APPLICATION */
 $APPLICATION->SetTitle(GetMessage('SUBSCRIBE_INSTALL_PUBLIC_TITLE'));
 ?><?php $APPLICATION->IncludeComponent('bitrix:subscribe.index', '.default', [
 	'SHOW_COUNT' => 'N',

@@ -11,6 +11,12 @@ export type CloudService = {
 	title: string,
 };
 
+export type CloudCatalogue = {
+	sources: CloudService[],
+	connectable: CloudService[],
+	allServices: CloudService[],
+};
+
 // `id` is the handler's own id, kept unchanged: the import expects exactly it.
 export type CloudItem = {
 	id: string,
@@ -129,6 +135,12 @@ function mapService(raw: unknown, path: string): CloudService
 	return { serviceId, title };
 }
 
+function serviceList(data: RawObject, key: string): CloudService[]
+{
+	return listOf(CloudAction.GetSources, data, key)
+		.map((raw, index) => mapService(raw, `${key}[${index}]`));
+}
+
 function mapItem(raw: unknown, path: string): CloudItem
 {
 	const method = CloudAction.ListFolder;
@@ -175,12 +187,15 @@ async function callAction(action: string, payload: RawObject): Promise<RawObject
 	return assertEngineSuccess(response);
 }
 
-export async function getCloudSources(): Promise<CloudService[]>
+export async function getCloudSources(query: string = ''): Promise<CloudCatalogue>
 {
-	const data = await callAction(CloudAction.GetSources, {});
+	const data = await callAction(CloudAction.GetSources, query === '' ? {} : { query });
 
-	return listOf(CloudAction.GetSources, data, 'sources')
-		.map((raw, index) => mapService(raw, `sources[${index}]`));
+	return {
+		sources: serviceList(data, 'sources'),
+		connectable: serviceList(data, 'connectable'),
+		allServices: serviceList(data, 'allServices'),
+	};
 }
 
 export async function listCloudFolder(request: ListCloudFolderRequest): Promise<CloudItem[]>

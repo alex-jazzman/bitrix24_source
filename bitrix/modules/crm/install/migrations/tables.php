@@ -17,9 +17,9 @@ $migration->table('b_crm_lead')->create(function (\Bitrix\Main\UpdateSystem\Migr
 	$columns->text('STATUS_DESCRIPTION');
 	$columns->varchar('STATUS_SEMANTIC_ID', 3);
 	$columns->varchar('PRODUCT_ID', 50);
-	$columns->decimal('OPPORTUNITY', 18, 2);
+	$columns->decimal('OPPORTUNITY', 26, 8);
 	$columns->varchar('CURRENCY_ID', 50);
-	$columns->decimal('OPPORTUNITY_ACCOUNT', 18, 2);
+	$columns->decimal('OPPORTUNITY_ACCOUNT', 26, 8);
 	$columns->varchar('ACCOUNT_CURRENCY_ID', 50);
 	$columns->varchar('SOURCE_ID', 50);
 	$columns->text('SOURCE_DESCRIPTION');
@@ -787,12 +787,12 @@ $migration->table('b_crm_quote')->create(function (\Bitrix\Main\UpdateSystem\Mig
 	$columns->varchar('TITLE', 255);
 	$columns->varchar('STATUS_ID', 50);
 	$columns->char('CLOSED', 1)->default('N');
-	$columns->decimal('OPPORTUNITY', 18, 2);
+	$columns->decimal('OPPORTUNITY', 26, 8);
 	$columns->char('IS_MANUAL_OPPORTUNITY', 1)->default('N');
-	$columns->decimal('TAX_VALUE', 18, 2);
+	$columns->decimal('TAX_VALUE', 26, 8);
 	$columns->varchar('CURRENCY_ID', 50);
-	$columns->decimal('OPPORTUNITY_ACCOUNT', 18, 2);
-	$columns->decimal('TAX_VALUE_ACCOUNT', 18, 2);
+	$columns->decimal('OPPORTUNITY_ACCOUNT', 26, 8);
+	$columns->decimal('TAX_VALUE_ACCOUNT', 26, 8);
 	$columns->varchar('ACCOUNT_CURRENCY_ID', 50);
 	$columns->text('COMMENTS');
 	$columns->tinyInt('COMMENTS_TYPE')->unsigned();
@@ -3330,6 +3330,8 @@ $migration->table('b_crm_dynamic_type')->create(function (\Bitrix\Main\UpdateSys
 	$columns->char('IS_START_CATALOG_ENABLED', 1)->notNull()->default('N');
 	$columns->int('START_CATALOG_FORM_ID');
 	$columns->char('IS_CREATE_BY_FORM_ENABLED', 1)->notNull()->default('N');
+	$columns->char('IS_MULTIFIELDS_ENABLED', 1)->notNull()->default('N');
+	$columns->char('IS_PERSON_ENABLED', 1)->notNull()->default('N');
 
 	/*
 	IMPORTANT!
@@ -4137,6 +4139,17 @@ $migration->table('b_crm_automated_solution')->create(function (\Bitrix\Main\Upd
 	$table->addIndex('IX_B_CRM_AUTOMATED_SOLUTION_ICSI', ['INTRANET_CUSTOM_SECTION_ID']);
 });
 
+$migration->table('b_crm_automated_solution_additional_type')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$columns = $table->addColumn();
+	$columns->int('ID')->notNull()->autoincrement();
+	$columns->int('AUTOMATED_SOLUTION_ID')->notNull();
+	$columns->int('TYPE_ID')->notNull();
+	$columns->int('SORT')->notNull()->default('0');
+	$table->addPrimaryKey('ID');
+	$table->addUniqueIndex('UX_CRM_AUTOMATED_SOLUTION_ADDITIONAL_TYPE_TYPE_AS', ['TYPE_ID', 'AUTOMATED_SOLUTION_ID']);
+	$table->addIndex('IX_CRM_AUTOMATED_SOLUTION_ADDITIONAL_TYPE_AS', ['AUTOMATED_SOLUTION_ID']);
+});
+
 $migration->table('b_crm_multi_value_store')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
 	$columns = $table->addColumn();
 	$columns->varchar('TYPE_KEY', 255)->notNull();
@@ -4608,6 +4621,44 @@ $migration->table('b_crm_ai_field_fill_exclusion')->create(function (\Bitrix\Mai
 	$table->addUniqueIndex('UX_CRM_AI_FF_EXCL_UF', ['USER_FIELD_ID']);
 });
 
+$migration->table('b_crm_system_field_availability')->create(
+	function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+		$table->addId();
+		$columns = $table->addColumn();
+		$columns->int('ENTITY_TYPE_ID')->notNull();
+		$columns->int('CATEGORY_ID')->notNull()->default(-1);
+		$columns->varchar('FIELD_NAME', 64)->notNull();
+		$columns->varchar('PERMISSION_ID', 20)->notNull();
+		$columns->varchar('ACCESS_CODE', 100)->notNull();
+		$columns->int('VALUE')->notNull();
+		$columns->datetime('CREATED_TIME')->notNull();
+		$table->addUniqueIndex(
+			'UX_B_CRM_SYSTEM_FIELD_AVAILABILITY_RULE',
+			['ENTITY_TYPE_ID', 'CATEGORY_ID', 'FIELD_NAME', 'PERMISSION_ID', 'ACCESS_CODE'],
+		);
+		$table->addIndex('IX_B_CRM_SYSTEM_FIELD_AVAILABILITY_ACCESS_CODE', ['ACCESS_CODE']);
+	}
+);
+
+$migration->table('b_crm_system_field_description')->create(
+	function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+		$table->addId();
+		$columns = $table->addColumn();
+		$columns->int('ENTITY_TYPE_ID')->notNull();
+		$columns->int('CATEGORY_ID')->notNull()->default(-1);
+		$columns->varchar('FIELD_NAME', 64)->notNull();
+		$columns->char('LANGUAGE_ID', 2)->notNull();
+		$columns->varchar('DESCRIPTION', 255);
+		$columns->varchar('HELP_ARTICLE_CODE', 50);
+		$columns->datetime('UPDATED_TIME')->notNull();
+		$columns->int('UPDATED_BY')->notNull();
+		$table->addUniqueIndex(
+			'UX_B_CRM_SYSTEM_FIELD_DESCRIPTION_KEY',
+			['ENTITY_TYPE_ID', 'CATEGORY_ID', 'FIELD_NAME', 'LANGUAGE_ID'],
+		);
+	}
+);
+
 $migration->table('b_crm_legal_document')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
 	$table->addId();
 	$columns = $table->addColumn();
@@ -4775,3 +4826,107 @@ $migration->table('b_crm_tracking_ad_auth_ticket')->create(
 		$table->addIndex('IX_CRM_TRACKING_AD_AUTH_TICKET_EXPIRY', ['EXPIRES_AT']);
 	},
 );
+$migration->table('b_crm_dup_search_run')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$table->addId();
+	$columns = $table->addColumn();
+	$columns->int('USER_ID')->notNull();
+	$columns->int('ENTITY_TYPE_ID')->notNull();
+	$columns->varchar('GRID_ID', 100)->notNull();
+	$columns->text('FILTER')->notNull();
+	$columns->text('RULE')->notNull();
+	$columns->varchar('STATUS', 16)->notNull();
+	$columns->varchar('PHASE', 16)->notNull();
+	$columns->varchar('CLEANUP_STATE', 16)->notNull()->default('none');
+	$columns->int('CURSOR_ID')->notNull()->default(0);
+	$columns->varchar('CURSOR_KEY', 200)->notNull()->default('');
+	$columns->varchar('BUCKET_STATE', 16)->notNull()->default('pending');
+	$columns->varchar('BUCKET_REBUILD_CURSOR', 200)->notNull()->default('');
+	$columns->varchar('BUCKET_CHECK_CURSOR', 200)->notNull()->default('');
+	$columns->int('PROCESSED_ITEMS')->notNull()->default(0);
+	$columns->int('TOTAL_ITEMS')->notNull()->default(0);
+	$columns->int('TOTAL_ENTITIES');
+	$columns->int('FOUND_GROUPS')->notNull()->default(0);
+	$columns->int('LAST_GROUP_ID')->notNull()->default(0);
+	$columns->char('AUTO_MERGE', 1)->notNull()->default('N');
+	$columns->int('AUTO_MERGE_GROUP_CURSOR')->notNull()->default(0);
+	$columns->int('AUTO_MERGE_GROUP_ID')->notNull()->default(0);
+	$columns->int('AUTO_MERGE_SURVIVOR_ID')->notNull()->default(0);
+	$columns->int('AUTO_MERGE_ENTITY_CURSOR')->notNull()->default(0);
+	$columns->text('AUTO_MERGE_PICK_STATE');
+	$columns->int('AUTO_MERGE_ENTITY_SCAN_CURSOR')->notNull()->default(0);
+	$columns->int('AUTO_MERGE_VERIFY_CURSOR')->notNull()->default(0);
+	$columns->int('SKIPPED_BUCKETS')->notNull()->default(0);
+	$columns->int('RETRY_COUNT')->notNull()->default(0);
+	$columns->varchar('ERROR_CODE', 50);
+	$columns->datetime('DEFERRED_AT');
+	$columns->datetime('CREATED_AT')->notNull();
+	$columns->datetime('UPDATED_AT')->notNull();
+	$table->addIndex('IX_B_CRM_DUP_SEARCH_RUN_1', ['USER_ID', 'ENTITY_TYPE_ID', 'STATUS']);
+	$table->addIndex('IX_B_CRM_DUP_SEARCH_RUN_2', ['STATUS', 'UPDATED_AT']);
+	$table->addIndex('IX_B_CRM_DUP_SEARCH_RUN_3', ['STATUS', 'CREATED_AT', 'ID']);
+	$table->addIndex('IX_B_CRM_DUP_SEARCH_RUN_CLEANUP', ['CLEANUP_STATE', 'UPDATED_AT', 'ID']);
+});
+
+$migration->table('b_crm_dup_search_exclusion')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$table->addId();
+	$columns = $table->addColumn();
+	$columns->int('USER_ID')->notNull();
+	$columns->int('ENTITY_TYPE_ID')->notNull();
+	$columns->int('ENTITY_ID')->notNull();
+	$columns->datetime('CREATED_AT')->notNull();
+	$table->addUniqueIndex('UX_B_CRM_DUP_SEARCH_EXCLUSION_ENTITY', ['ENTITY_TYPE_ID', 'ENTITY_ID']);
+});
+
+$migration->table('b_crm_dup_search_template')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$table->addId();
+	$columns = $table->addColumn();
+	$columns->int('USER_ID')->notNull();
+	$columns->int('ENTITY_TYPE_ID')->notNull();
+	$columns->varchar('TITLE', 255)->notNull();
+	$columns->text('RULE')->notNull();
+	$columns->datetime('CREATED_AT')->notNull();
+	$table->addIndex('IX_B_CRM_DUP_SEARCH_TEMPLATE_1', ['USER_ID', 'ENTITY_TYPE_ID']);
+});
+
+
+$migration->table('b_crm_binding')->create(function (
+	\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table,
+) {
+	$columns = $table->addColumn();
+	$columns->int('ID')->notNull()->autoincrement();
+	$columns->varchar('TITLE', 255)->notNull();
+	$columns->datetime('CREATED_AT')->notNull();
+	$columns->datetime('UPDATED_AT')->notNull();
+	$table->addPrimaryKey('ID');
+});
+
+$migration->table('b_crm_binding_object')->create(function (
+	\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table,
+) {
+	$columns = $table->addColumn();
+	$columns->int('ID')->notNull()->autoincrement();
+	$columns->int('BINDING_ID')->notNull();
+	$columns->int('ENTITY_TYPE_ID')->notNull();
+	$columns->varchar('TITLE', 255)->notNull();
+	$columns->varchar('CODE', 64)->notNull();
+	$columns->char('IS_MULTIPLE', 1)->notNull()->default('N');
+	$columns->char('IS_REQUIRED', 1)->notNull()->default('N');
+	$columns->int('PARENT_ID');
+	$columns->int('SORT')->notNull()->default('0');
+	$table->addPrimaryKey('ID');
+	$table->addIndex('IX_CRM_BINDING_OBJECT_TREE', ['BINDING_ID', 'PARENT_ID', 'SORT', 'ID']);
+	$table->addIndex('IX_CRM_BINDING_OBJECT_EDGE', ['ENTITY_TYPE_ID', 'PARENT_ID', 'BINDING_ID']);
+	$table->addIndex('IX_CRM_BINDING_OBJECT_SOURCE', ['ENTITY_TYPE_ID', 'BINDING_ID']);
+});
+
+$migration->table('b_crm_binding_connection')->create(function (
+	\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table,
+) {
+	$columns = $table->addColumn();
+	$columns->int('ID')->notNull()->autoincrement();
+	$columns->int('BINDING_ID')->notNull();
+	$columns->int('ENTITY_TYPE_ID')->notNull();
+	$table->addPrimaryKey('ID');
+	$table->addUniqueIndex('UX_CRM_BINDING_CONNECTION_PAIR', ['BINDING_ID', 'ENTITY_TYPE_ID']);
+	$table->addIndex('IX_CRM_BINDING_CONNECTION_TYPE', ['ENTITY_TYPE_ID', 'BINDING_ID']);
+});

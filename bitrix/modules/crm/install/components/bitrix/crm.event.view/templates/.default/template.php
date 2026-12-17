@@ -7,6 +7,7 @@ use Bitrix\Crm\Service\Container;
 use Bitrix\Crm\Settings\LayoutSettings;
 use Bitrix\Main\Page\Asset;
 use Bitrix\Main\UI\Extension;
+use Bitrix\Main\Web\Json;
 use Bitrix\Main\Web\Uri;
 
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
@@ -70,6 +71,31 @@ if (isset($arResult['ERROR']))
 
 $gridManagerID = $managerID = $arResult['GRID_ID'] . '_MANAGER';
 $prefix = $arResult['GRID_ID'];
+$bulkDeleteEnabled = ($arResult['BULK_DELETE']['enabled'] ?? false) === true;
+$progressContainerId = 'crm-history-bulk-delete-' . $prefix . '-progress';
+$actionPanel = [];
+if ($bulkDeleteEnabled)
+{
+	Extension::load('crm.event.history-bulk-delete');
+	$snippet = new \Bitrix\Main\Grid\Panel\Snippet();
+	$bulkCallback = "BX.Crm.Event.HistoryBulkDelete.apply('" . CUtil::JSEscape($prefix) . "')";
+	$callbackAction = [[
+		'ACTION' => \Bitrix\Main\Grid\Panel\Actions::CALLBACK,
+		'DATA' => [['JS' => $bulkCallback]],
+	]];
+	$removeButton = $snippet->getRemoveButton();
+	$snippet->setButtonActions($removeButton, $callbackAction);
+	$actionPanel = ['GROUPS' => [['ITEMS' => [
+		$removeButton,
+		$snippet->getForAllCheckbox(),
+		[
+			'ID' => $prefix . '_BULK_DELETE_CONTEXT',
+			'TYPE' => \Bitrix\Main\Grid\Panel\Types::CUSTOM,
+			'VALUE' => '<span hidden data-crm-history-bulk-delete-context="'
+				. htmlspecialcharsbx(Json::encode($arResult['BULK_DELETE'])) . '"></span>',
+		],
+	]]]];
+}
 $arResult['GRID_DATA'] = [];
 
 foreach ($arResult['EVENT'] as $arEvent)
@@ -174,9 +200,20 @@ foreach ($arResult['EVENT'] as $arEvent)
 		'id' => $arEvent['ID'],
 		'data' => $arEvent,
 		'actions' => $arActions,
-		'editable' => $USER->IsAdmin() || ($arEvent['CREATED_BY_ID'] == $USER->GetId() && $arEvent['EVENT_TYPE'] == 0),
+		'editable' => $bulkDeleteEnabled
+			|| $USER->IsAdmin()
+			|| ($arEvent['CREATED_BY_ID'] == $USER->GetId() && $arEvent['EVENT_TYPE'] == 0),
 		'columns' => $arColumns,
 	];
+}
+
+if ($bulkDeleteEnabled && !\Bitrix\Main\Grid\Context::isInternalRequest())
+{
+	?><div
+		id="<?=htmlspecialcharsbx($progressContainerId)?>"
+		data-testid="crm-history-bulk-delete-panel"
+		hidden
+	></div><?php
 }
 
 $APPLICATION->IncludeComponent(
@@ -292,7 +329,8 @@ $APPLICATION->IncludeComponent(
 		'FILTER_PRESETS' => $arResult['FILTER_PRESETS'],
 		'RENDER_FILTER_INTO_VIEW' => $arResult['INTERNAL'] ? 'crm-internal-filter' : '',
 		'DISABLE_SEARCH' => true,
-		'ACTION_PANEL' => [],
+		'ACTION_PANEL' => $actionPanel,
+		'SHOW_ACTION_PANEL' => $bulkDeleteEnabled,
 		'PAGINATION' => isset($arResult['PAGINATION']) && is_array($arResult['PAGINATION']) ? $arResult['PAGINATION'] : [],
 		'ENABLE_ROW_COUNT_LOADER' => true,
 		'PRESERVE_HISTORY' => $arResult['PRESERVE_HISTORY'] ?? null,
@@ -324,6 +362,19 @@ if ($arResult['EVENT_HINT_MESSAGE'] === 'Y' && COption::GetOptionString('crm', '
 	BX.ready(
 		function()
 		{
+			<?php if ($bulkDeleteEnabled): ?>
+			const bulkDeleteContext = BX(<?=Json::encode($prefix)?>).querySelector(
+				'.main-grid-action-panel [data-crm-history-bulk-delete-context]'
+			);
+			if (bulkDeleteContext)
+			{
+				BX.Crm.Event.HistoryBulkDelete.mount(
+					JSON.parse(bulkDeleteContext.getAttribute('data-crm-history-bulk-delete-context')),
+					undefined,
+					BX(<?=Json::encode($progressContainerId)?>)
+				);
+			}
+			<?php endif; ?>
 			BX.CrmEventListManager.messages =
 				{
 					deletionConfirmationDlgTitle: "<?=GetMessageJS('CRM_EVENT_DELETE_TITLE')?>",

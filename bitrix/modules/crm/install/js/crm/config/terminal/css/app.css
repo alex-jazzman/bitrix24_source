@@ -95,12 +95,12 @@
 {
 	position: relative;
 	padding: 13px 17px;
-	background-color: #e5f9ff;
-	border: 1px #2fc6f6 solid;
+	background-color: var(--ui-color-raw-bg-eff, #e5f9ff);
+	border: 1px var(--ui-color-raw-border-2cf, #2fc6f6) solid;
 	border-radius: 18px;
 	font-family: var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	font-size: 14px;
-	color: #0c0c0c;
+	color: var(--ui-color-raw-text-000, #0c0c0c);
 	line-height: 20px;
 }
 
@@ -115,7 +115,7 @@
 }
 
 .sms-link-path {
-	color: #0b66c3;
+	color: var(--ui-color-raw-text-06c, #0b66c3);
 }
 
 .sms-link-plug {
@@ -124,7 +124,7 @@
 
 .sms-message-info {
 	box-shadow: 0 1px 1px 0 rgb(0 0 0 / 4%);
-	background-color: #fffeef;
+	background-color: var(--ui-color-raw-bg-ffe, #fffeef);
 	padding: 20px 20px 20px 25px;
 	border-radius: 10px;
 	height: 170px;
@@ -168,7 +168,7 @@
 	position: absolute;
 	display: flex;
 	flex-direction: column;
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 	margin: 10px 0 0;
 	padding: 8px 0;
 	border-radius: var(--popup-window-content-border-radius);
@@ -190,13 +190,13 @@
 	white-space: nowrap;
 
 	font-family: var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #525c68;
+	color: var(--ui-color-raw-text-556, #525c68);
 	line-height: 36px;
 	vertical-align: middle;
 }
 
 .sms-provider-selector-list li:hover {
-	background-color: #f5f5f6;
+	background-color: var(--ui-color-raw-bg-fff, #f5f5f6);
 }
 
 .sms-provider-selector-item {
@@ -215,7 +215,7 @@
 
 .sms-provider-empty-provider-list-text {
 	font: 15px/20px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #525c69;
+	color: var(--ui-color-raw-text-556, #525c69);
 	margin-bottom: 20px;
 	display: block;
 }
@@ -250,10 +250,10 @@
 
 .payment-systems-subtitle {
 	padding: 10px 22px;
-	background-color: #ecfafe;
+	background-color: var(--ui-color-raw-bg-eff, #ecfafe);
 	font-size: 15px;
 	border-radius: 8px;
-	color: #525c69;
+	color: var(--ui-color-raw-text-556, #525c69);
 }
 
 .payment-method-icon-sbp {
@@ -271,28 +271,28 @@
 }
 
 .payment-system-status {
-	background-color: #e4f5c8;
+	background-color: var(--ui-color-raw-bg-efc, #e4f5c8);
 	border-radius: 50px;
 	height: 24px;
-	color: #589308;
+	color: var(--ui-color-raw-text-590, #589308);
 	font-weight: 700;
 	font-size: 9px;
 	padding: 2px 8px;
 }
 
 .payment-system-status-connected {
-	background-color: #e4f5c8;
-	color: #589308;
+	background-color: var(--ui-color-raw-bg-efc, #e4f5c8);
+	color: var(--ui-color-raw-text-590, #589308);
 }
 
 .payment-system-status-not-connected {
-	background-color: #eaebed;
-	color: #828b95;
+	background-color: var(--ui-color-raw-bg-eee, #eaebed);
+	color: var(--ui-color-raw-text-889, #828b95);
 }
 
 .payment-system-wrapper {
 	padding: 15px 12px;
-	border: 1px #e6e7e9 solid;
+	border: 1px var(--ui-color-raw-border-eee, #e6e7e9) solid;
 	border-radius: 8px;
 	margin-top: 16px;
 }
@@ -317,7 +317,7 @@
 
 .terminal-image-title {
 	font-size: 9px;
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 	margin-top: 28px;
 	margin-left: 15px;
 }
@@ -341,11 +341,11 @@
 .terminal-image-paysystems-container .terminal-image-paysystem {
 	border-radius: 3px;
 	font-size: 9px;
-	border: 1px #00a2e8 solid;
+	border: 1px var(--ui-color-raw-border-0ae, #00a2e8) solid;
 	padding: 5px;
 	text-align: center;
 	margin: 0 auto 8px;
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 	width: 152px;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -356,7 +356,7 @@
 	text-align: center;
 	font-size: 9px;
 	padding: 0 25px;
-	color: #6A737F;
+	color: var(--ui-color-raw-text-677, #6A737F);
 	line-height: 1.5;
 }
 
@@ -375,8 +375,8 @@
 }
 
 .terminal-image-paysystems-container .terminal-image-paysystem-sbp {
-	background-color: #00a2e8;
-	color: #ffffff;
+	background-color: var(--ui-color-raw-bg-0ae, #00a2e8);
+	color: var(--ui-color-raw-text-fff, #ffffff);
 }
 
 .terminal-image-paysystem-sbp:before {
@@ -440,8 +440,8 @@
 }
 
 .payment-system-set-not-connected {
-	color: #0065a3;
-	border-bottom: 1px #0065a3 solid;
+	color: var(--ui-color-raw-text-06a, #0065a3);
+	border-bottom: 1px var(--ui-color-raw-border-06a, #0065a3) solid;
 }
 
 /* a -> button: inline text-style action ("Details") */

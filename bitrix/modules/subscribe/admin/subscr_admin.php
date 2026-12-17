@@ -27,8 +27,8 @@ function SubsrAdminCheckFilter(CAdminList $lAdmin, $find_update_1, $find_update_
 	if ($find_update_1 !== '' || $find_update_2 !== '')
 	{
 		$date_1_ok = false;
-		$date1_stm = MkDateTime(FmtDate($find_update_1,'D.M.Y'),'d.m.Y');
-		$date2_stm = MkDateTime(FmtDate($find_update_2,'D.M.Y') . ' 23:59','d.m.Y H:i');
+		$date1_stm = MkDateTime(FmtDate($find_update_1, 'D.M.Y'), 'd.m.Y');
+		$date2_stm = MkDateTime(FmtDate($find_update_2, 'D.M.Y') . ' 23:59', 'd.m.Y H:i');
 
 		if (!$date1_stm && $find_update_1 !== '')
 		{
@@ -54,8 +54,8 @@ function SubsrAdminCheckFilter(CAdminList $lAdmin, $find_update_1, $find_update_
 	if ($find_insert_1 !== '' || $find_insert_2 !== '')
 	{
 		$date_1_ok = false;
-		$date1_stm = MkDateTime(FmtDate($find_insert_1,'D.M.Y'),'d.m.Y');
-		$date2_stm = MkDateTime(FmtDate($find_insert_2,'D.M.Y') . ' 23:59','d.m.Y H:i');
+		$date1_stm = MkDateTime(FmtDate($find_insert_1, 'D.M.Y'), 'd.m.Y');
+		$date2_stm = MkDateTime(FmtDate($find_insert_2, 'D.M.Y') . ' 23:59', 'd.m.Y H:i');
 
 		if (!$date1_stm && $find_insert_1 !== '')
 		{
@@ -123,10 +123,16 @@ if (SubsrAdminCheckFilter($lAdmin, $request['find_update_1'], $request['find_upd
 	];
 }
 
-if ($lAdmin->EditAction() && $POST_RIGHT == 'W')
+// EditAction() strips tilde-prefixed keys from $_POST only, not from the request object: read FIELDS after it.
+if ($lAdmin->EditAction() && $POST_RIGHT == 'W' && is_array($_POST['FIELDS'] ?? null))
 {
-	foreach ($request['FIELDS'] as $ID => $arFields)
+	foreach ($_POST['FIELDS'] as $ID => $arFields)
 	{
+		if (!is_array($arFields))
+		{
+			continue;
+		}
+
 		if (!$lAdmin->IsUpdated($ID))
 		{
 			continue;
@@ -273,7 +279,7 @@ $lAdmin->AddHeaders([
 
 while ($arRes = $rsData->GetNext())
 {
-	$row =& $lAdmin->AddRow($arRes['ID'], $arRes);
+	$row = $lAdmin->AddRow($arRes['ID'], $arRes);
 
 	if ($arRes['USER_ID'] > 0)
 	{
@@ -287,7 +293,7 @@ while ($arRes = $rsData->GetNext())
 	$row->AddCheckField('ACTIVE');
 	$row->AddInputField('EMAIL', ['size' => 20]);
 	$row->AddViewField('EMAIL', '<a href="subscr_edit.php?ID=' . $arRes['ID'] . '&amp;lang=' . LANGUAGE_ID . '" title="' . GetMessage('subscr_upd') . '">' . $arRes['EMAIL'] . '</a>');
-	$row->AddSelectField('FORMAT',['text' => GetMessage('POST_TEXT'),'html' => GetMessage('POST_HTML')]);
+	$row->AddSelectField('FORMAT', ['text' => GetMessage('POST_TEXT'),'html' => GetMessage('POST_HTML')]);
 	$row->AddCheckField('CONFIRMED');
 
 	$arActions = [];
@@ -383,11 +389,11 @@ $oFilter = new CAdminFilter(
 </tr>
 <tr>
 	<td><?php echo GetMessage('POST_F_INSERT') . ' (' . FORMAT_DATE . '):'?></td>
-	<td><?php echo CalendarPeriod('find_insert_1', htmlspecialcharsbx($currentFilter['find_insert_1']), 'find_insert_2', htmlspecialcharsbx($currentFilter['find_insert_2']), 'find_form','Y')?></td>
+	<td><?php echo CalendarPeriod('find_insert_1', htmlspecialcharsbx($currentFilter['find_insert_1']), 'find_insert_2', htmlspecialcharsbx($currentFilter['find_insert_2']), 'find_form', 'Y')?></td>
 </tr>
 <tr>
 	<td><?php echo GetMessage('POST_F_UPDATE') . ' (' . FORMAT_DATE . '):'?></td>
-	<td><?php echo CalendarPeriod('find_update_1', htmlspecialcharsbx($currentFilter['find_update_1']), 'find_update_2', htmlspecialcharsbx($currentFilter['find_update_2']), 'find_form','Y')?></td>
+	<td><?php echo CalendarPeriod('find_update_1', htmlspecialcharsbx($currentFilter['find_update_1']), 'find_update_2', htmlspecialcharsbx($currentFilter['find_update_2']), 'find_form', 'Y')?></td>
 </tr>
 <tr>
 	<td><?php echo GetMessage('POST_F_EMAIL')?>:</td>

@@ -1,5 +1,9 @@
 import { MessageBox, MessageBoxButtons } from 'ui.dialogs.messagebox';
 
+import './confirm.css';
+
+const CLASS_NAME = 'biconnector-row-rules-confirm';
+
 export type ConfirmOptions = {
 	title: string,
 	// Plain text, or a node built by the caller with its text set through textContent.
@@ -53,10 +57,13 @@ export const confirmDialog = {
 					},
 				},
 			});
+			// A class name in the popup options would replace the classes of the box: ours is added to its container.
+			const container = box.getPopupWindow().getPopupContainer();
+			container?.classList.add(CLASS_NAME);
 			box.show();
 			if (options.dataTestId)
 			{
-				box.getPopupWindow().getPopupContainer()?.setAttribute('data-testid', options.dataTestId);
+				container?.setAttribute('data-testid', options.dataTestId);
 			}
 		});
 	},

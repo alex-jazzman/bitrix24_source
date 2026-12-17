@@ -28,6 +28,9 @@ this.BX.Booking = this.BX.Booking || {};
 				isMain: false,
 				isPrimary: false,
 				isDeleted: false,
+				isOverbookingAllowed: true,
+				isDealCreationEnabled: true,
+				dealCategoryId: null,
 				isConfirmationNotificationOn: true,
 				isFeedbackNotificationOn: true,
 				isInfoNotificationOn: false,
@@ -42,6 +45,8 @@ this.BX.Booking = this.BX.Booking || {};
 				createdAt: 0,
 				updatedAt: 0,
 				deletedAt: 0,
+				unavailableFrom: null,
+				unavailableUntil: null,
 				senderCode: booking_const.Communication.Bitrix24,
 				entities: [],
 				skus: [],
@@ -73,6 +78,14 @@ this.BX.Booking = this.BX.Booking || {};
 				/** @function resources/getBySkuIds */
 				getBySkuIds: state => ids => {
 					return Object.values(state.collection).filter(resource => resource.skus.some(sku => ids.includes(sku.id)));
+				},
+				/** @function resources/isOverbookingAllowed */
+				isOverbookingAllowed: state => id => {
+					return state.collection[id]?.isOverbookingAllowed ?? true;
+				},
+				/** @function resources/isOverbookingAllowedForResources */
+				isOverbookingAllowedForResources: (state, getters) => ids => {
+					return ids.every(id => getters.isOverbookingAllowed(id));
 				},
 				/** @function resources/resourcesSkuRelations */
 				resourcesSkuRelations: state => state.resourcesSkuRelations

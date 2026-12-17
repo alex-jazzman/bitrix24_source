@@ -4,7 +4,7 @@
 
 .crm-webform-edit-left-field-description-container {
 	margin: 15px 0 0 0;
-	border-bottom: 1px solid rgba(170,175,181, .2);
+	border-bottom: 1px solid var(--ui-color-raw-border-aab-a3, rgba(170,175,181, .2));
 }
 .crm-webform-edit-left-field-description-container .bx-html-editor {
 	border: none;
@@ -20,7 +20,7 @@
 }
 
 .field-selected{
-	background-color: white;
+	background-color: var(--ui-color-raw-bg-fff, white);
 	margin: 10px;
 	padding: 10px;
 
@@ -42,7 +42,7 @@
 }
 
 .field-selected-section {
-	background: beige;
+	background: var(--ui-color-raw-bg-ffd, beige);
 }
 
 .hidden{
@@ -69,9 +69,9 @@
 	margin-bottom: 7px;
 	width: 100%;
 	height: 30px;
-	border: solid 1px #D0D0D0;
+	border: solid 1px var(--ui-color-raw-border-ddd, #D0D0D0);
 	border-radius: 5px;
-	background: white;
+	background: var(--ui-color-raw-bg-fff, white);
 }
 
 .crm-webform-edit-task-fixed-width.task-sent-redirect-checkbox-item {
@@ -103,7 +103,7 @@
 
 .crm-webform-edit-wrapper select {
 	font: 15px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 }
 
 .crm-webform-edit-wrapper input,
@@ -132,7 +132,7 @@
 .crm-webform-edit-popup-container input:hover,
 .crm-webform-edit-right-search-input input:hover,
 .crm-webform-edit-popup-container select:hover {
-	border-color: #8dc9e5;
+	border-color: var(--ui-color-raw-border-8ce, #8dc9e5);
 }
 
 .crm-webform-edit-wrapper input:focus,
@@ -142,7 +142,7 @@
 .crm-webform-edit-popup-container input:focus,
 .crm-webform-edit-right-search-input input:focus,
 .crm-webform-edit-popup-container select:focus {
-	border-color: #3498db;
+	border-color: var(--ui-color-raw-border-39d, #3498db);
 }
 
 select::-ms-expand {
@@ -159,12 +159,12 @@ select {
 
 .crm-webform-edit-wrapper {
 	font: 13px/14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 }
 
 .task-info-panel {
-	background: #fff;
-	border-bottom: 1px solid #edeef0;
+	background: var(--ui-color-raw-bg-fff, #fff);
+	border-bottom: 1px solid var(--ui-color-raw-border-eef, #edeef0);
 	line-height: 34px;
 	padding: 15px 0;
 }
@@ -186,7 +186,7 @@ select {
 .crm-webform-edit-about-container {
 	margin: 17px 0 0 0;
 	padding: 12px 16px 13px 16px;
-	background: rgba(187,237,33, .2);
+	background: var(--ui-color-raw-bg-be2-a3, rgba(187,237,33, .2));
 }
 
 .crm-webform-edit-about-info {
@@ -195,9 +195,9 @@ select {
 
 .crm-webform-edit-about-tune-container {
 	float: right;
-	border-bottom: 1px solid rgba(128,134,142, .3);
+	border-bottom: 1px solid var(--ui-color-raw-border-888-a4, rgba(128,134,142, .3));
 	font: 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
 	-webkit-transition: border-bottom .3s ease;
 	-moz-transition: border-bottom .3s ease;
 	transition: border-bottom .3s ease;
@@ -205,7 +205,7 @@ select {
 }
 
 .crm-webform-edit-about-tune-container:hover {
-	border-bottom: 1px solid #80868e;
+	border-bottom: 1px solid var(--ui-color-raw-border-888, #80868e);
 }
 
 .crm-webform-edit-about-info-container {
@@ -241,7 +241,7 @@ select {
 	position: absolute;
 	left: 0;
 	padding: 3px;
-	border: 1px solid #caced7;
+	border: 1px solid var(--ui-color-raw-border-ccd, #caced7);
 	height: 28px;
 	width: 220px;
 	font: 11px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
@@ -256,7 +256,7 @@ select {
 .crm-webform-edit-right-add-element-item {
 	display: inline-block;
 	font: 12px/16px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
 	-webkit-transition: opacity .4s ease-in-out;
 	-moz-transition: opacity .4s ease-in-out;
 	transition: opacity .4s ease-in-out;
@@ -293,20 +293,20 @@ select {
 }
 
 .crm-webform-edit-wrapper input:focus {
-	border-color: rgba(59, 200, 245, .5);
+	border-color: var(--ui-color-raw-border-3cf-a8, rgba(59, 200, 245, .5));
 }
 
 .crm-webform-edit-constructor-left-container {
 	height: 100%;
-	border: 1px solid rgba(59,200,245, .5);
+	border: 1px solid var(--ui-color-raw-border-3cf-a8, rgba(59,200,245, .5));
 	overflow: hidden;
 }
 
 .crm-webform-edit-constructor-right-list-container {
 	padding: 18px 0 0 0;
 	max-height: 340px;
-	border-top: 1px solid rgba(83,92,105, .1);
-	border-bottom: 1px solid rgba(83,92,105, .1);
+	border-top: 1px solid var(--ui-color-raw-border-556-a1, rgba(83,92,105, .1));
+	border-bottom: 1px solid var(--ui-color-raw-border-556-a1, rgba(83,92,105, .1));
 	overflow-y: auto;
 }
 
@@ -316,7 +316,7 @@ select {
 	padding: 0;
 	margin: 0;
 	font: var(--ui-font-weight-bold) 11px/16px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	text-transform: uppercase;
 }
 
@@ -427,7 +427,7 @@ select {
 	min-width: 200px;
 	max-width: 200px;
 	font: 13px/14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #424956;
+	color: var(--ui-color-raw-text-445, #424956);
 	list-style: none;
 	text-transform: none;
 	-webkit-box-sizing: border-box;
@@ -437,11 +437,11 @@ select {
 }
 
 .crm-webform-edit-right-inner-list-item:hover {
-	background: rgba(170,175,181, .10);
+	background: var(--ui-color-raw-bg-aab-a1, rgba(170,175,181, .10));
 }
 
 .crm-webform-edit-right-inner-list-active {
-	background: url(images/crm-webform-edit-sprite.svg) 178px -694px no-repeat rgba(170,175,181, .15);
+	background: url(images/crm-webform-edit-sprite.svg) 178px -694px no-repeat var(--ui-color-raw-bg-aab-a2, rgba(170,175,181, .15));
 }
 
 .crm-webform-edit-constructor-right-add-element-container {
@@ -465,7 +465,7 @@ select {
 }
 
 .crm-webform-edit-right-add-element-list-item:hover {
-	background: rgba(170,175,181, .15);
+	background: var(--ui-color-raw-bg-aab-a2, rgba(170,175,181, .15));
 }
 
 .crm-webform-element-list-header:before,
@@ -675,7 +675,7 @@ select {
 .crm-webform-edit-left-field-header-title,
 .crm-webform-edit-left-inner-section-title-item  {
 	font: var(--ui-font-weight-bold) 18px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 }
 
 .crm-webform-edit-left-inner-field-block {
@@ -692,7 +692,7 @@ select {
 	padding: 5px;
 	height: 25px;
 	width: calc(100% - 40px);
-	border: 1px solid #caced7;
+	border: 1px solid var(--ui-color-raw-border-ccd, #caced7);
 	-webkit-box-sizing: border-box;
 	-moz-box-sizing: border-box;
 	box-sizing: border-box;
@@ -702,21 +702,21 @@ select {
 	padding: 0 0 20px 0;
 	width: 100%;
 	border: 0;
-	border-bottom: 1px solid rgba(170,175,181, .2);
+	border-bottom: 1px solid var(--ui-color-raw-border-aab-a3, rgba(170,175,181, .2));
 	font: var(--ui-font-weight-bold) 18px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 }
 
-.crm-webform-edit-left-inner-field-title-field-item::-webkit-input-placeholder {color: rgba(0,0,0, .3);}
-.crm-webform-edit-left-inner-field-title-field-item::-moz-placeholder          {color: rgba(0,0,0, .3);}/* Firefox 19+ */
-.crm-webform-edit-left-inner-field-title-field-item:-moz-placeholder           {color: rgba(0,0,0, .3);}/* Firefox 18- */
-.crm-webform-edit-left-inner-field-title-field-item:-ms-input-placeholder      {color: rgba(0,0,0, .3);}
+.crm-webform-edit-left-inner-field-title-field-item::-webkit-input-placeholder {color: var(--ui-color-raw-text-000-a4, rgba(0,0,0, .3));}
+.crm-webform-edit-left-inner-field-title-field-item::-moz-placeholder          {color: var(--ui-color-raw-text-000-a4, rgba(0,0,0, .3));}/* Firefox 19+ */
+.crm-webform-edit-left-inner-field-title-field-item:-moz-placeholder           {color: var(--ui-color-raw-text-000-a4, rgba(0,0,0, .3));}/* Firefox 18- */
+.crm-webform-edit-left-inner-field-title-field-item:-ms-input-placeholder      {color: var(--ui-color-raw-text-000-a4, rgba(0,0,0, .3));}
 
 .crm-webform-edit-left-field-description-item {
 	display: inline-block;
 	padding: 5px 0 20px 0;
 	border: 0;
 	font: 14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: rgba(0,0,0, .3);
+	color: var(--ui-color-raw-text-000-a4, rgba(0,0,0, .3));
 }
 
 .crm-webform-edit-left-inner-field-multiple {
@@ -771,14 +771,14 @@ select {
 	padding: 10px 20px;
 	margin: 0 13px 0 0;
 	height: 100%;
-	border: 1px solid #c6cdd3;
+	border: 1px solid var(--ui-color-raw-border-ccd, #c6cdd3);
 	-webkit-border-radius: 2px;
 	-moz-border-radius: 2px;
 	border-radius: 2px;
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 	font: 12px/17px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-semi-bold, 600);
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	text-transform: uppercase;
 	-webkit-transition: background .3s ease;
 	-moz-transition: background .3s ease;
@@ -950,7 +950,7 @@ select {
 	padding: 10px 12px;
 	height: 38px;
 	width: 100%;
-	border: 1px solid #caced7;
+	border: 1px solid var(--ui-color-raw-border-ccd, #caced7);
 	font: 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	-webkit-box-sizing: border-box;
 	-moz-box-sizing: border-box;
@@ -970,9 +970,9 @@ select {
 	padding: 5px 30px 5px 10px;
 	height: 38px;
 	width: 100%;
-	border: 1px solid #caced7;
+	border: 1px solid var(--ui-color-raw-border-ccd, #caced7);
 	border-radius: 0;
-	background: url(images/crm-webform-edit-arrow-down.svg) right center #fff no-repeat;
+	background: url(images/crm-webform-edit-arrow-down.svg) right center var(--ui-color-raw-bg-fff, #fff) no-repeat;
 	font: 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	-webkit-box-sizing: border-box;
 	-moz-box-sizing: border-box;
@@ -990,7 +990,7 @@ select {
 	display: inline-block;
 	width: 100%;
 	height: 19px;
-	border-bottom: 2px solid #aaafb5;
+	border-bottom: 2px solid var(--ui-color-raw-border-aab, #aaafb5);
 	-webkit-border-radius: 2px;
 	-moz-border-radius: 2px;
 	border-radius: 2px;
@@ -1004,8 +1004,8 @@ select {
 .crm-webform-edit-left-inner-field-add {
 	display: inline-block;
 	margin-top: 10px;
-	border-bottom: 1px dashed #caced7;
-	color: #caced7;
+	border-bottom: 1px dashed var(--ui-color-raw-border-ccd, #caced7);
+	color: var(--ui-color-raw-text-ccd, #caced7);
 	-webkit-transition: border-bottom .3s ease;
 	-moz-transition: border-bottom .3s ease;
 	transition: border-bottom .3s ease;
@@ -1020,7 +1020,7 @@ select {
 .crm-webform-edit-task-options {
 	position: relative;
 	padding: 0 5px;
-	background: #f8f9fa;
+	background: var(--ui-color-raw-bg-fff, #f8f9fa);
 }
 
 .crm-webform-edit-task-edit-block-place {
@@ -1028,14 +1028,14 @@ select {
 }
 
 .crm-webform-edit-task-edit-block-place.crm-webform-edit-highlight {
-	background: rgba(187,237,33, .2);
+	background: var(--ui-color-raw-bg-be2-a3, rgba(187,237,33, .2));
 }
 
 .crm-webform-edit-task-options-item {
 	position: relative;
 	padding: 11px 0 11px 0;
 	margin: 0 20px;
-	border-bottom: 1px solid #e6e9ec;
+	border-bottom: 1px solid var(--ui-color-raw-border-eee, #e6e9ec);
 	overflow: hidden;
 }
 
@@ -1051,10 +1051,10 @@ select {
 
 .crm-webform-edit-task-options-destination-wrap {
 	position: relative;
-	border: 1px solid #c6cdd3;
+	border: 1px solid var(--ui-color-raw-border-ccd, #c6cdd3);
 	border-radius: 2px;
 	padding: 5px 5px 0 5px;
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 	max-width: 786px;
 	min-height: 35px;
 }
@@ -1081,8 +1081,8 @@ span.crm-webform-edit-task-options-destination-wrap {
 
 .crm-webform-edit-task-options-destination {
 	position: relative;
-	background: #bcedfc;
-	color: #1f6ab5;
+	background: var(--ui-color-raw-bg-bef, #bcedfc);
+	color: var(--ui-color-raw-text-16b, #1f6ab5);
 	padding: 0 13px;
 	line-height: 29px;
 	display: inline-block;
@@ -1146,7 +1146,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 
 .feed-add-destination-link, .feed-add-post-tags-add {
 	border-bottom: 1px solid transparent;
-	color: #2067b0;
+	color: var(--ui-color-raw-text-26b, #2067b0);
 	cursor: pointer;
 	display: inline-block;
 	font-weight: var(--ui-font-weight-bold);
@@ -1167,7 +1167,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 
 .feed-add-destination-link:hover, .feed-add-post-tags-add:hover {
 	border-bottom: 1px solid;
-	color: #2067b0;
+	color: var(--ui-color-raw-text-26b, #2067b0);
 }
 
 .crm-webform-edit-task-options-item-distribution-container {
@@ -1195,7 +1195,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 	margin: 31px 0 0 0;
 	cursor: pointer;
 	padding-bottom: 15px;
-	border-bottom: 1px solid #f0f1f3;
+	border-bottom: 1px solid var(--ui-color-raw-border-fff, #f0f1f3);
 	-webkit-transition: all .5s ease;
 	-moz-transition: all .5s ease;
 	transition: all .5s ease;
@@ -1208,7 +1208,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 	font-weight: var(--ui-font-weight-bold);
 	padding-left: 26px;
 	cursor: pointer;
-	color: #5e6675;
+	color: var(--ui-color-raw-text-567, #5e6675);
 	position: relative;
 }
 
@@ -1233,7 +1233,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 .task-additional-alt-promo {
 	overflow: hidden;
 	padding-left: 10px;
-	color: rgba(94, 102, 117, 0.7);
+	color: var(--ui-color-raw-text-567-ab, rgba(94, 102, 117, 0.7));
 	min-height: 20px;
 }
 
@@ -1248,7 +1248,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 .task-additional-alt-promo-text {
 	margin-right: 5px;
 	line-height: 18px;
-	border-bottom: 1px solid #fff;
+	border-bottom: 1px solid var(--ui-color-raw-border-fff, #fff);
 	-webkit-transition: border-bottom .3s ease;
 	-moz-transition: border-bottom .3s ease;
 	transition: border-bottom .3s ease;
@@ -1256,7 +1256,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 }
 
 .task-additional-alt-promo-text:hover {
-	border-bottom: 1px solid rgba(94, 102, 117, 0.7);
+	border-bottom: 1px solid var(--ui-color-raw-border-567-ab, rgba(94, 102, 117, 0.7));
 }
 
 .task-additional-alt-promo-text:after {
@@ -1372,7 +1372,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 	width: 130px;
 	float: left;
 	line-height: 21px;
-	color: #5e6675;
+	color: var(--ui-color-raw-text-567, #5e6675);
 }
 
 .crm-webform-edit-task-options-item-open .crm-webform-edit-task-options-item-param {
@@ -1381,7 +1381,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 
 .task-field-label {
 	display: inline-block;
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	margin-right: 5px;
 	vertical-align: middle;
 }
@@ -1430,7 +1430,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 	-webkit-border-radius: 2px;
 	-moz-border-radius: 2px;
 	border-radius: 2px;
-	background: rgba(83,92,105, .06);
+	background: var(--ui-color-raw-bg-556-a0, rgba(83,92,105, .06));
 }
 
 .crm-webform-edit-task-options-rule-stage {
@@ -1520,7 +1520,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 	display: inline-block;
 	margin: 0 0 0 13px;
 	font: var(--ui-font-weight-bold) 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #0b66c3;
+	color: var(--ui-color-raw-text-06c, #0b66c3);
 	-webkit-transition: border-bottom-color 0.2s linear;
 	transition: border-bottom-color 0.2s linear;
 	cursor: pointer;
@@ -1528,7 +1528,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 
 .crm-webform-edit-task-edit-add-deal-item:hover,
 .crm-webform-edit-task-edit-deal-stage-macros:hover {
-	border-bottom: 1px solid #0b66c3;
+	border-bottom: 1px solid var(--ui-color-raw-border-06c, #0b66c3);
 }
 
 .crm-webform-edit-task-edit-deal-inner-select-name {
@@ -1553,12 +1553,12 @@ span.crm-webform-edit-task-options-destination-wrap {
 	-webkit-border-radius: 2px;
 	-moz-border-radius: 2px;
 	border-radius: 2px;
-	background: #fff8d6;
+	background: var(--ui-color-raw-bg-ffd, #fff8d6);
 }
 
 .crm-webform-edit-system-warning-text {
 	font: 13px/19px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #4a4a4a;
+	color: var(--ui-color-raw-text-444, #4a4a4a);
 }
 
 /* License */
@@ -1569,7 +1569,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 	-webkit-border-radius: 2px;
 	-moz-border-radius: 2px;
 	border-radius: 2px;
-	background: #f8f9fa;
+	background: var(--ui-color-raw-bg-fff, #f8f9fa);
 }
 
 .crm-webform-edit-task-edit-deal-license-element .crm-webform-edit-left-field-header-title-container {
@@ -1578,7 +1578,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 
 .crm-webform-edit-task-edit-deal-license-text {
 	font: 13px/19px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #4a4a4a;
+	color: var(--ui-color-raw-text-444, #4a4a4a);
 }
 
 .crm-webform-edit-task-edit-deal-license-text-edit {
@@ -1639,7 +1639,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 }
 
 .crm-webform-edit-task-edit-deal-inner-border {
-	border-bottom: 1px solid #e6e9ec;
+	border-bottom: 1px solid var(--ui-color-raw-border-eee, #e6e9ec);
 }
 
 .sent-options-success,
@@ -1648,14 +1648,14 @@ span.crm-webform-edit-task-options-destination-wrap {
 	-webkit-border-radius: 2px;
 	-moz-border-radius: 2px;
 	border-radius: 2px;
-	background: rgba(187,237,33, .34);
+	background: var(--ui-color-raw-bg-be2-a5, rgba(187,237,33, .34));
 	font-weight: var(--ui-font-weight-bold);
-	color: #417505;
+	color: var(--ui-color-raw-text-470, #417505);
 }
 
 .sent-options-alert {
-	background: rgba(208,2,27, .1);
-	color: #d0021b;
+	background: var(--ui-color-raw-bg-d01-a1, rgba(208,2,27, .1));
+	color: var(--ui-color-raw-text-d01, #d0021b);
 }
 
 .crm-webform-edit-task-edit-sent-options-redirect-container {
@@ -1696,7 +1696,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 /* Rule */
 
 .crm-webform-edit-task-options-rule {
-	color: #0b66c3;
+	color: var(--ui-color-raw-text-06c, #0b66c3);
 	cursor: pointer;
 	-webkit-transition: border-bottom-color 0.2s linear;
 	transition: border-bottom-color 0.2s linear;
@@ -1707,11 +1707,11 @@ span.crm-webform-edit-task-options-destination-wrap {
 }
 
 .crm-webform-edit-task-options-rule:hover {
-	border-bottom: 1px solid #0b66c3;
+	border-bottom: 1px solid var(--ui-color-raw-border-06c, #0b66c3);
 }
 
 .crm-webform-edit-task-options-rule-message {
-	color: rgba(83,92,105, .69)
+	color: var(--ui-color-raw-text-556-ab, rgba(83,92,105, .69))
 }
 
 .crm-webform-edit-task-options-rule-select-container {
@@ -1746,7 +1746,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 	padding: 5px 30px 5px 10px;
 	height: 38px;
 	width: 100%;
-	border: 1px solid #caced7;
+	border: 1px solid var(--ui-color-raw-border-ccd, #caced7);
 	border-radius: 0;
 	font: 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	-webkit-box-sizing: border-box;
@@ -1764,7 +1764,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 }
 
 .crm-webform-edit-task-options-rule-select.rule-select-transparent {
-	color: rgba(83,92,105, .5);
+	color: var(--ui-color-raw-text-556-a8, rgba(83,92,105, .5));
 }
 
 /* Form type */
@@ -1796,7 +1796,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 	left: -19px;
 	width: 112px;
 	height: 182px;
-	border: 1px solid #535C69;
+	border: 1px solid var(--ui-color-raw-border-556, #535C69);
 	background: url(images/crm-webform-form-type-sprite.svg?3);
 }
 
@@ -1814,7 +1814,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 
 .crm-webform-edit-form-type-upload-text {
 	font: var(--ui-font-weight-bold) 14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 }
 
 /* Document settings */
@@ -1831,9 +1831,9 @@ span.crm-webform-edit-task-options-destination-wrap {
 .crm-webform-edit-task-options-document-settings-description {
 	padding: 9px 15px 12px 15px;
 	margin: 16px 0 17px 0;
-	background: #fffde0;
+	background: var(--ui-color-raw-bg-ffe, #fffde0);
 	font: 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #8b7b61;
+	color: var(--ui-color-raw-text-876, #8b7b61);
 }
 
 .crm-webform-edit-task-options-document-duplicate-list {
@@ -1868,7 +1868,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 
 .crm-webform-edit-task-options-account-setup-container {
 	padding: 22px;
-	background: rgba(83,92,105, .07);
+	background: var(--ui-color-raw-bg-556-a1, rgba(83,92,105, .07));
 	overflow: hidden;
 }
 
@@ -1949,13 +1949,13 @@ span.crm-webform-edit-task-options-destination-wrap {
 
 .crm-webform-edit-task-options-account-setup-new-goods-name,
 .crm-webform-edit-task-options-account-setup-new-goods-price {
-	color: #a4a8ae;
+	color: var(--ui-color-raw-text-aaa, #a4a8ae);
 }
 
 .crm-webform-edit-task-options-account-setup-new-goods-add {
 	display: inline-block;
 	font: var(--ui-font-weight-bold) 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #0b66c3;
+	color: var(--ui-color-raw-text-06c, #0b66c3);
 	vertical-align: middle;
 	border-bottom: 1px solid transparent;
 	-webkit-transition: border-bottom-color 0.2s linear;
@@ -1964,7 +1964,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 }
 
 .crm-webform-edit-task-options-account-setup-new-goods-add:hover {
-	border-bottom: 1px solid #0b66c3;
+	border-bottom: 1px solid var(--ui-color-raw-border-06c, #0b66c3);
 }
 
 .crm-webform-edit-task-options-account-setup-new-goods-add:first-child {
@@ -2000,13 +2000,13 @@ span.crm-webform-edit-task-options-destination-wrap {
 .bx-interface-grid .crm-webform-edit-metric-col {
 	padding: 0 10px;
 	font: var(--ui-font-weight-bold) 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #424956;
+	color: var(--ui-color-raw-text-445, #424956);
 	text-align: center;
-	background: rgba(83,92,105, .07);
+	background: var(--ui-color-raw-bg-556-a1, rgba(83,92,105, .07));
 }
 
 .crm-webform-edit-metric-even {
-	border-bottom: 1px solid #EDEDED;
+	border-bottom: 1px solid var(--ui-color-raw-border-eee, #EDEDED);
 	border-top: 0;
 	border-left: 0;
 	border-right: 0;
@@ -2041,7 +2041,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 	max-width: 120px;
 	border: 1px solid transparent;
 	font: 16px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #131313;
+	color: var(--ui-color-raw-text-111, #131313);
 	background: transparent;
 	-webkit-transition: all .3s ease;
 	-moz-transition: all .3s ease;
@@ -2054,23 +2054,23 @@ span.crm-webform-edit-task-options-destination-wrap {
 .crm-webform-edit-task-options-metric-show-event-button span {
 	display: inline-block;
 	font: var(--ui-font-weight-bold) 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #0b66c3;
+	color: var(--ui-color-raw-text-06c, #0b66c3);
 	-webkit-transition: border-bottom-color 0.2s linear;
 	transition: border-bottom-color 0.2s linear;
 	cursor: pointer;
 }
 
 .crm-webform-edit-task-options-metric-show-event-button span:hover {
-	border-bottom: 1px solid #0b66c3;
+	border-bottom: 1px solid var(--ui-color-raw-border-06c, #0b66c3);
 }
 
 .crm-webform-edit-wrapper .crm-webform-edit-task-options-metric-id-inner:hover {
-	border: 1px solid #c6cdd3;
+	border: 1px solid var(--ui-color-raw-border-ccd, #c6cdd3);
 }
 
 .crm-webform-edit-wrapper .crm-webform-edit-task-options-metric-id-inner:focus {
-	border: 1px solid #c6cdd3;
-	background: #fff;
+	border: 1px solid var(--ui-color-raw-border-ccd, #c6cdd3);
+	background: var(--ui-color-raw-bg-fff, #fff);
 }
 
 .crm-webform-edit-task-options-metric-item {
@@ -2111,13 +2111,13 @@ span.crm-webform-edit-task-options-destination-wrap {
 	display: inline-block;
 	padding: 0 12px;
 	height: 25px;
-	border: 1px solid #c6cdd3;
+	border: 1px solid var(--ui-color-raw-border-ccd, #c6cdd3);
 	-webkit-border-radius: 2px;
 	-moz-border-radius: 2px;
 	border-radius: 2px;
 	font: 10px/25px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-semi-bold, 600);
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	-webkit-transition: background .3s ease;
 	-moz-transition: background .3s ease;
 	transition: background .3s ease;
@@ -2129,16 +2129,16 @@ span.crm-webform-edit-task-options-destination-wrap {
 }
 
 .crm-webform-edit-task-options-metrics-add:hover {
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 }
 
 .crm-webform-edit-task-options-metrics-add:active {
-	background: rgba(158,158,158,.4);
+	background: var(--ui-color-raw-bg-999-a6, rgba(158,158,158,.4));
 }
 
 .crm-webform-edit-task-options-metric-create-title {
 	font: var(--ui-font-weight-bold) 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #424956;
+	color: var(--ui-color-raw-text-445, #424956);
 	margin: 0 0 12px 0;
 }
 
@@ -2151,12 +2151,12 @@ span.crm-webform-edit-task-options-destination-wrap {
 	margin: 0 12px 6px 0;
 	max-width: 210px;
 	font: 14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #a4a8ae;
+	color: var(--ui-color-raw-text-aaa, #a4a8ae);
 }
 
 .crm-webform-edit-task-options-metric-inner-border {
 	margin: 14px 0 10px 0;
-	border-bottom: 1px solid #e6e9ec;
+	border-bottom: 1px solid var(--ui-color-raw-border-eee, #e6e9ec);
 }
 
 /* Fields */
@@ -2164,7 +2164,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 .crm-webform-edit-task-options-fields-rule-tab-container {
 	position: relative;
 	min-height: 40px;
-	border-bottom: 1px solid #c8cfd5;
+	border-bottom: 1px solid var(--ui-color-raw-border-ccd, #c8cfd5);
 	-webkit-box-sizing: border-box;
 	-moz-box-sizing: border-box;
 	box-sizing: border-box;
@@ -2183,7 +2183,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 	-moz-border-radius: 2px 2px 0 0;
 	border-radius: 2px 2px 0 0;
 	font: var(--ui-font-weight-bold) 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	background: rgba(83,92,105, .09);
+	background: var(--ui-color-raw-bg-556-a1, rgba(83,92,105, .09));
 	text-align: center;
 	cursor: pointer;
 	-webkit-box-sizing: border-box;
@@ -2193,9 +2193,9 @@ span.crm-webform-edit-task-options-destination-wrap {
 }
 
 .rule-tab-active {
-	background: #f8f9fa;
-	border: 1px solid #c8cfd5;
-	border-bottom: 1px solid #f8f9fa;
+	background: var(--ui-color-raw-bg-fff, #f8f9fa);
+	border: 1px solid var(--ui-color-raw-border-ccd, #c8cfd5);
+	border-bottom: 1px solid var(--ui-color-raw-border-fff, #f8f9fa);
 	-webkit-border-radius: 2px 2px 0 0;
 	-moz-border-radius: 2px 2px 0 0;
 	border-radius: 2px 2px 0 0;
@@ -2212,10 +2212,10 @@ span.crm-webform-edit-task-options-destination-wrap {
 .crm-webform-edit-task-options-fields-rule-field {
 	padding: 12px 17px;
 	margin: 0 0 7px 0;
-	border: 1px solid #caced7;
-	background: #fff;
+	border: 1px solid var(--ui-color-raw-border-ccd, #caced7);
+	background: var(--ui-color-raw-bg-fff, #fff);
 	font: 13px/18px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #2a2a2a;
+	color: var(--ui-color-raw-text-222, #2a2a2a);
 	-webkit-box-sizing: border-box;
 	-moz-box-sizing: border-box;
 	box-sizing: border-box;
@@ -2248,7 +2248,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 .crm-webform-edit-left-field-add-element {
 	padding: 20px;
 	margin: 52px 0 0 0;
-	border: 2px dashed rgba(170,175,181, .5);
+	border: 2px dashed var(--ui-color-raw-border-aab-a8, rgba(170,175,181, .5));
 	-webkit-transition: border .3s ease;
 	-moz-transition: border .3s ease;
 	transition: border .3s ease;
@@ -2256,12 +2256,12 @@ span.crm-webform-edit-task-options-destination-wrap {
 }
 
 .crm-webform-edit-left-field-add-element:hover {
-	border: 2px dashed rgba(170,175,181, 1);
+	border: 2px dashed var(--ui-color-raw-border-aab, rgba(170,175,181, 1));
 }
 
 .crm-webform-edit-left-field-add-element-item {
 	display: inherit;
-	color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
 	text-align: center;
 }
 
@@ -2275,7 +2275,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 	display: flex;
 	margin: 20px 0 0 0;
 	/*padding: 35px 0 15px 0;*/
-	border-top: 1px solid rgba(83,92,105, .1);
+	border-top: 1px solid var(--ui-color-raw-border-556-a1, rgba(83,92,105, .1));
 	-ms-flex-flow: row wrap;
 	flex-flow: row wrap;
 	-webkit-box-pack: justify;
@@ -2319,8 +2319,8 @@ span.crm-webform-edit-task-options-destination-wrap {
 	-webkit-border-radius: 2px;
 	-moz-border-radius: 2px;
 	border-radius: 2px;
-	color: #fff;
-	background: #3bc8f5;
+	color: var(--ui-color-raw-text-fff, #fff);
+	background: var(--ui-color-raw-bg-3cf, #3bc8f5);
 	font: 12px/47px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-bold, 700);
 	cursor: pointer;
@@ -2339,26 +2339,26 @@ span.crm-webform-edit-task-options-destination-wrap {
 }
 
 .crm-webform-edit-left-field-header-title::-webkit-input-placeholder {
-	color: #a9a9a9;
+	color: var(--ui-color-raw-text-aaa, #a9a9a9);
 }
 
 .crm-webform-edit-left-field-header-title:-moz-placeholder {
-	color: #a9a9a9;
+	color: var(--ui-color-raw-text-aaa, #a9a9a9);
 }
 
 .crm-webform-edit-left-field-header-title::-moz-placeholder {
-	color: #a9a9a9;
+	color: var(--ui-color-raw-text-aaa, #a9a9a9);
 }
 
 .crm-webform-edit-left-field-header-title:-ms-input-placeholder {
-	color: #a9a9a9;
+	color: var(--ui-color-raw-text-aaa, #a9a9a9);
 }
 
 .crm-webform-edit-v2-settings {
 	margin: 0 0 13px 0;
 	padding: 8px 16px;
 	max-height: 48px;
-	background: #eef2f5;
+	background: var(--ui-color-raw-bg-eff, #eef2f5);
 	-webkit-box-flex: 0;
 	-ms-flex: 0 1 auto;
 	flex: 0 1 auto;
@@ -2375,7 +2375,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 	margin: 15px 0 0 20px;
 	padding: 10px 20px;
 	max-height: 48px;
-	background: #eef2f5;
+	background: var(--ui-color-raw-bg-eff, #eef2f5);
 	-webkit-box-flex: 0;
 	-ms-flex: 0 1 auto;
 	flex: 0 1 auto;
@@ -2390,7 +2390,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 	top: 0;
 	left: -18px;
 	border-top: 24px solid transparent;
-	border-right: 18px solid #eef2f5;
+	border-right: 18px solid var(--ui-color-raw-border-eff, #eef2f5);
 	border-bottom: 24px solid transparent
 }
 
@@ -2406,16 +2406,16 @@ span.crm-webform-edit-task-options-destination-wrap {
 	display: inline-block;
 	width: 27px;
 	height: 27px;
-	border: 1px solid #aaafb5;
+	border: 1px solid var(--ui-color-raw-border-aab, #aaafb5);
 	-webkit-border-radius: 50%;
 	-moz-border-radius: 50%;
 	border-radius: 50%;
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 }
 
 .crm-webform-edit-left-field-colorpick-background-circle {
 	border: 0;
-	background: #3bc8f5;
+	background: var(--ui-color-raw-bg-3cf, #3bc8f5);
 }
 
 /* Buttons */
@@ -2436,9 +2436,9 @@ span.crm-webform-edit-task-options-destination-wrap {
 	-webkit-border-radius: 2px;
 	-moz-border-radius: 2px;
 	border-radius: 2px;
-	background: #eef2f4;
+	background: var(--ui-color-raw-bg-eff, #eef2f4);
 	font: 14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
 }
 
 .crm-webform-edit-popup-label,
@@ -2477,7 +2477,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 	margin: 0 0 0 5px;
 	max-width: 145px;
 	font: 14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 }
 
 .crm-webform-edit-popup-input,
@@ -2493,7 +2493,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 .popup-input-placeholder {
 	margin: 0;
 	font: 14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #9b9b9b;
+	color: var(--ui-color-raw-text-999, #9b9b9b);
 }
 
 .crm-webform-edit-popup-tooltip {
@@ -2597,12 +2597,12 @@ span.crm-webform-edit-task-options-destination-wrap {
 .crm-webform-edit-warning-popup-confirm {
 	display: block;
 	padding: 60px 0;
-	border-bottom: 1px solid rgba(207,213,223, .5);
+	border-bottom: 1px solid var(--ui-color-raw-border-cdd-a8, rgba(207,213,223, .5));
 	-webkit-border-radius: 2px;
 	-moz-border-radius: 2px;
 	border-radius: 2px;
 	font: 16px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #eb314b;
+	color: var(--ui-color-raw-text-e34, #eb314b);
 	text-align: center;
 }
 
@@ -2617,7 +2617,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 }
 
 .crm-webform-edit-warning-popup-confirm {
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 }
 
 .crm-webform-edit-popup-several-button-container {
@@ -2629,7 +2629,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 	position: absolute;
 	bottom: -10px;
 	right: 0;
-	color: #a3a3a3;
+	color: var(--ui-color-raw-text-aaa, #a3a3a3);
 	font: 11px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	-webkit-font-smoothing: antialiased;
 	z-index: 31;
@@ -2638,18 +2638,18 @@ span.crm-webform-edit-task-options-destination-wrap {
 .crm-webform-field-drag {
 	cursor: -moz-grabbing;
 	cursor: -webkit-grabbing;
-	background: rgba(187,237,33, .2);
+	background: var(--ui-color-raw-bg-be2-a3, rgba(187,237,33, .2));
 }
 
 .crm-webform-edit-popup-name-error {
 	display: none;
-	color: #ff878e;
+	color: var(--ui-color-raw-text-f88, #ff878e);
 }
 
 .crm-webform-edit-list-back {
 	position: relative;
 	font-size: 12px;
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	font-family: var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-semi-bold, 600);
 	text-transform: uppercase;
@@ -2671,13 +2671,13 @@ span.crm-webform-edit-task-options-destination-wrap {
 }
 
 .crm-webform-edit-list-back:hover {
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 }
 
 
 .crm-webform-edit-top-block {
 	padding: 0 0 5px 5px;
-	background: #eef2f4;
+	background: var(--ui-color-raw-bg-eff, #eef2f4);
 }
 
 .crm-webform-edit-top-block p {
@@ -2685,7 +2685,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 }
 
 .crm-webform-edit-top-block-item {
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 }
 
 /* MACROS */
@@ -2702,7 +2702,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 	display: inline-block;
 	margin: 5px 0;
 	font: 14px/15px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	border-bottom: 1px solid transparent;
 	-webkit-transition: border-bottom .3s ease;
 	transition: border-bottom .3s ease;
@@ -2710,13 +2710,13 @@ span.crm-webform-edit-task-options-destination-wrap {
 }
 
 .crm-webform-edit-task-edit-deal-stage-macros-presets-item:hover {
-	border-bottom: 1px solid #535c69;
+	border-bottom: 1px solid var(--ui-color-raw-border-556, #535c69);
 }
 
 .crm-webform-context-help {
-	background: #bfc5ca none repeat scroll 0 0;
+	background: var(--ui-color-raw-bg-bcc, #bfc5ca) none repeat scroll 0 0;
 	border-radius: 50%;
-	color: #fff;
+	color: var(--ui-color-raw-text-fff, #fff);
 	display: inline-block;
 	font-size: 11px;
 	height: 16px;
@@ -2732,8 +2732,8 @@ span.crm-webform-edit-task-options-destination-wrap {
 
 .crm-webform-popup-autocomplete {
 	display: block;
-	background: #fff;
-	border: 1px solid #c6cdd3;
+	background: var(--ui-color-raw-bg-fff, #fff);
+	border: 1px solid var(--ui-color-raw-border-ccd, #c6cdd3);
 	border-radius: 2px;
 	min-height: 36px;
 	padding: 1px;
@@ -2753,14 +2753,14 @@ span.crm-webform-edit-task-options-destination-wrap {
 	margin: 1px;
 	font-weight: var(--ui-font-weight-bold);
 	border-radius: 1px;
-	background: #a1e7f7;
+	background: var(--ui-color-raw-bg-aef, #a1e7f7);
 	white-space: nowrap;
 }
 
 .crm-webform-popup-autocomplete-name {
 	display: inline-block;
 	padding: 0 0 0 10px;
-	color: #0b66c3;
+	color: var(--ui-color-raw-text-06c, #0b66c3);
 	vertical-align: top;
 	line-height: 32px;
 	font-size: 13px;
@@ -2782,7 +2782,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 	left: 50%;
 	width: 8px;
 	height: 2px;
-	background: #96d5e8;
+	background: var(--ui-color-raw-bg-9de, #96d5e8);
 	position: absolute;
 	-webkit-transition: .1s;
 	-moz-transition: .1s;
@@ -2800,7 +2800,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 
 .crm-webform-popup-autocomplete-delete:hover::after,
 .crm-webform-popup-autocomplete-delete:hover::before {
-	background: #0b66c3;
+	background: var(--ui-color-raw-bg-06c, #0b66c3);
 }
 
 .crm-webform-popup-settings-title-autocomplete {
@@ -2818,7 +2818,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 }
 
 .crm-webform-edit-grey-container {
-	background: #edeef0;
+	background: var(--ui-color-raw-bg-eef, #edeef0);
 }
 
 .crm-webform-edit-control-block {
@@ -2837,7 +2837,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 	padding: 15px 12px;
 	min-height: 81px;
 	width: 100%;
-	border: 1px solid #caced7;
+	border: 1px solid var(--ui-color-raw-border-ccd, #caced7);
 	font: 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	box-sizing: border-box;
 	outline: none;
@@ -2848,7 +2848,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 	padding: 15px 10px;
 	height: 38px;
 	width: 100%;
-	border: 1px solid #caced7;
+	border: 1px solid var(--ui-color-raw-border-ccd, #caced7);
 	font: 13px/38px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	box-sizing: border-box;
 	outline: none;
@@ -2856,12 +2856,12 @@ span.crm-webform-edit-task-options-destination-wrap {
 
 .crm-webform-edit-license-border {
 	margin: 15px 0;
-	border-bottom: 1px solid #e0e1e3;
+	border-bottom: 1px solid var(--ui-color-raw-border-eee, #e0e1e3);
 }
 
 .crm-webform-edit-license-control-desc {
 	font: 12px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #9aa0a8;
+	color: var(--ui-color-raw-text-9aa, #9aa0a8);
 }
 
 .crm-webform-edit-license-desc.crm-webform-edit-task-edit-deal-license-element {
@@ -2873,29 +2873,29 @@ span.crm-webform-edit-task-options-destination-wrap {
 }
 
 .crm-webform-edit-control-textarea::-webkit-input-placeholder { /* Chrome/Opera/Safari */
-	color: #cdd2d7;
+	color: var(--ui-color-raw-text-cdd, #cdd2d7);
 }
 .crm-webform-edit-control-textarea::-moz-placeholder { /* Firefox 19+ */
-	color: #cdd2d7;
+	color: var(--ui-color-raw-text-cdd, #cdd2d7);
 }
 .crm-webform-edit-control-textarea:-ms-input-placeholder { /* IE 10+ */
-	color: #cdd2d7;
+	color: var(--ui-color-raw-text-cdd, #cdd2d7);
 }
 .crm-webform-edit-control-textarea:-moz-placeholder { /* Firefox 18- */
-	color: #cdd2d7;
+	color: var(--ui-color-raw-text-cdd, #cdd2d7);
 }
 
 .crm-webform-edit-control-input::-webkit-input-placeholder { /* Chrome/Opera/Safari */
-	color: #cdd2d7;
+	color: var(--ui-color-raw-text-cdd, #cdd2d7);
 }
 .crm-webform-edit-control-input::-moz-placeholder { /* Firefox 19+ */
-	color: #cdd2d7;
+	color: var(--ui-color-raw-text-cdd, #cdd2d7);
 }
 .crm-webform-edit-control-input:-ms-input-placeholder { /* IE 10+ */
-	color: #cdd2d7;
+	color: var(--ui-color-raw-text-cdd, #cdd2d7);
 }
 .crm-webform-edit-control-input:-moz-placeholder { /* Firefox 18- */
-	color: #cdd2d7;
+	color: var(--ui-color-raw-text-cdd, #cdd2d7);
 }
 
 /*** ADS POPUP */
@@ -2923,7 +2923,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 }
 
 .crm-circle-loader-sm .crm-circle-loader-path {
-	stroke: #80868e;
+	stroke: var(--ui-color-raw-text-888, #80868e);
 	stroke-dasharray: 100, 200;
 }
 
@@ -2949,7 +2949,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 }
 
 .crm-circle-loader-path {
-	stroke: #ccc;
+	stroke: var(--ui-color-raw-text-ccc, #ccc);
 	stroke-dasharray: 60, 200;
 	stroke-dashoffset: 0;
 	animation: dash 1.5s ease-in-out infinite;
@@ -2980,19 +2980,19 @@ span.crm-webform-edit-task-options-destination-wrap {
 .crm-webform-ed-choise-header2 {
 	margin: 0 0 10px 0;
 	padding: 0 30px;
-	color: #3c3c3c;
+	color: var(--ui-color-raw-text-333, #3c3c3c);
 	font: 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 }
 .crm-webform-ed-choise-header3 {
 	margin: 0 0 15px 0;
 	padding: 0 50px;
-	color: #7d7d7d;
+	color: var(--ui-color-raw-text-777, #7d7d7d);
 	font: 11px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 }
 .crm-webform-ed-choise-notice {
 	padding: 15px 0;
-	color: #7d7d7d;
-	border-bottom: 1px solid #eaeaea;
+	color: var(--ui-color-raw-text-777, #7d7d7d);
+	border-bottom: 1px solid var(--ui-color-raw-border-eee, #eaeaea);
 	font: 11px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 }
 .crm-webform-ed-choise-body {
@@ -3006,7 +3006,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 	align-items: center;
 	width: 50%;
 	text-align: center;
-	border: 2px solid #eaeaea;
+	border: 2px solid var(--ui-color-raw-border-eee, #eaeaea);
 	border-radius: 5px;
 	margin: 0 5px;
 	padding: 15px 15px 35px 15px;
@@ -3014,8 +3014,8 @@ span.crm-webform-edit-task-options-destination-wrap {
 	transition: all linear 0.4s;
 }
 .crm-webform-ed-choise-item.selected {
-	border: 2px solid #33beed;
-	background: #f1fafd;
+	border: 2px solid var(--ui-color-raw-border-3be, #33beed);
+	background: var(--ui-color-raw-bg-fff, #f1fafd);
 }
 .crm-webform-ed-choise-item-chip {
 	visibility: hidden;
@@ -3025,8 +3025,8 @@ span.crm-webform-edit-task-options-destination-wrap {
 	width: 20px;
 	height: 20px;
 	border-radius: 50%;
-	color: #fff;
-	background: #33beed;
+	color: var(--ui-color-raw-text-fff, #fff);
+	background: var(--ui-color-raw-bg-3be, #33beed);
 }
 .crm-webform-ed-choise-item.selected .crm-webform-ed-choise-item-chip {
 	visibility: visible;
@@ -3034,7 +3034,7 @@ span.crm-webform-edit-task-options-destination-wrap {
 
 .crm-webform-ed-choise-item-title {
 	font: 16px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #3c3c3c;
+	color: var(--ui-color-raw-text-333, #3c3c3c);
 	font-weight: var(--ui-font-weight-bold);
 	margin: 0 0 15px 0;
 }
@@ -3045,8 +3045,8 @@ span.crm-webform-edit-task-options-destination-wrap {
 	width: 80px;
 	height: 80px;
 	border-radius: 50%;
-	background: white;
-	border: 2px solid #eaeaea;
+	background: var(--ui-color-raw-bg-fff, white);
+	border: 2px solid var(--ui-color-raw-border-eee, #eaeaea);
 }
 
 .ui-slider-no-access-inner {

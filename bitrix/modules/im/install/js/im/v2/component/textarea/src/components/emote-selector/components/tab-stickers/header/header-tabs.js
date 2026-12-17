@@ -6,6 +6,7 @@ import { createListFocusZone } from 'im.v2.lib.a11y';
 import { PermissionManager } from 'im.v2.lib.permission';
 import { type ImModelStickerPack } from 'im.v2.model';
 import { horizontalScroll } from 'im.v2.lib.directives';
+import { VisibleStickersObserver } from 'im.v2.component.sticker';
 
 import { activateWhenVisible } from '../../../helpers/deferred-activation';
 import { HeaderAddButton } from './header-add-button';
@@ -14,6 +15,8 @@ import { HeaderItem } from './header-item';
 import { HeaderSkeleton } from './header-skeleton';
 
 import '../css/header/header-tabs.css';
+
+import type { JsonObject } from 'main.core';
 
 const SCROLL_LOADING_OFFSET = 200;
 const TAB_SELECTOR = '.bx-im-stickers-header__item';
@@ -69,6 +72,12 @@ export const HeaderTabs = {
 		},
 	},
 	emits: ['changeActivePack', 'scrollNextPage'],
+	provide(): JsonObject
+	{
+		this.stickersObserver = new VisibleStickersObserver();
+
+		return { stickersObserver: this.stickersObserver };
+	},
 	computed: {
 		isLoading(): boolean
 		{
@@ -105,6 +114,11 @@ export const HeaderTabs = {
 	beforeUnmount()
 	{
 		this.destroyTabsFocusZone();
+	},
+	// the tabs give their observation up on their own, and they do it after their strip is unmounted
+	unmounted()
+	{
+		this.stickersObserver.destroy();
 	},
 	methods: {
 		initTabsFocusZone()

@@ -18,17 +18,6 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 				}
 			});
 		}
-		cleanChangeLog(taskId) {
-			void tasks_v2_lib_apiClient.apiClient.post(tasks_v2_const.Endpoint.TaskDeadlineCleanChangeLog, {
-				taskId
-			});
-			void this.$store.dispatch(`${tasks_v2_const.Model.Tasks}/update`, {
-				id: taskId,
-				fields: {
-					deadlineChangeCount: 0
-				}
-			});
-		}
 		get $store() {
 			return tasks_v2_core.Core.getStore();
 		}

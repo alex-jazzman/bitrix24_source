@@ -32,6 +32,12 @@ export type EditOptions = {
 	previewMaxSize?: number,
 };
 
+/** The target of `disk.markdownEditor.watch` (DTO-02 `watch`). */
+export type WatchOptions = {
+	fileId: number,
+	uniqueCode: string | null,
+};
+
 /** The opened revision as the server described it (TPL-01, DTO-02 `DOCUMENT_STATE`). */
 export type DocumentState = {
 	versionId: number | null,
@@ -42,6 +48,8 @@ export type DocumentState = {
 	edit: EditOptions | null,
 	// PULL-01 tag of the object the page is subscribed to; null for a guest
 	pullTag: string | null,
+	// what the renewal of the Pull subscription is asked about; non-null exactly when `pullTag` is
+	watch: WatchOptions | null,
 };
 
 export type PageState = {

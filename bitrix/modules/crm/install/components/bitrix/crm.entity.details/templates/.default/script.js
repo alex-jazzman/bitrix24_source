@@ -1162,6 +1162,116 @@ if(typeof BX.Crm.EntityDetailTabManager === "undefined")
 			const moreMenu = this._menuManager.getMoreMenu();
 
 			return moreMenu ? moreMenu : null;
+		},
+		// only the menu items are reordered and hidden, the tabs stay; a hidden selected tab gives way to the main one
+		applyOrder: function(order)
+		{
+			const ordered = [];
+			(BX.type.isArray(order) ? order : []).forEach(function(id) {
+				const item = this.findItemById(id);
+				if (item && !ordered.includes(item))
+				{
+					ordered.push(item);
+				}
+			}.bind(this));
+			if (ordered.length === 0)
+			{
+				return;
+			}
+
+			const hidden = this._items.filter(function(item) {
+				return !ordered.includes(item);
+			});
+
+			const menuContainers = this._items.map(function(item) {
+				return item.getMenuContainer();
+			});
+			const firstMenuContainer = this._menuManager.getAllItems().find(function(node) {
+				return menuContainers.includes(node);
+			});
+			if (firstMenuContainer)
+			{
+				// each item goes right before the marker, so they follow it in the given order
+				const marker = document.createComment('');
+				firstMenuContainer.parentNode.insertBefore(marker, firstMenuContainer);
+				ordered.concat(hidden).forEach(function(item) {
+					const menuContainer = item.getMenuContainer();
+					if (menuContainer)
+					{
+						marker.parentNode.insertBefore(menuContainer, marker);
+					}
+				});
+				BX.Dom.remove(marker);
+			}
+
+			ordered.forEach(function(item) {
+				item.setMenuHidden(false);
+			});
+			hidden.forEach(function(item) {
+				item.setMenuHidden(true);
+			});
+			// the hidden tabs stay known: the next order may bring them back
+			this._items = ordered.concat(hidden);
+
+			const main = this.findItemById('main');
+			const isActiveHidden = hidden.some(function(item) {
+				return item.isActive();
+			});
+			if (isActiveHidden && main && !hidden.includes(main))
+			{
+				this.selectItem(main);
+			}
+
+			this.refreshMenu();
+		},
+		// returns the ids of the tabs that have really changed
+		applyContext: function(context)
+		{
+			const changedIds = [];
+			if (!BX.type.isPlainObject(context))
+			{
+				return changedIds;
+			}
+
+			Object.keys(context).forEach(function(id) {
+				const item = this.findItemById(id);
+				const url = BX.prop.getString(BX.prop.getObject(context, id, {}), 'url', null);
+				if (item && url !== null && item.setUrl(url))
+				{
+					// the "more" menu takes the URL of an item from its data
+					this._menuManager.getItemData(item.getMenuContainer())['URL'] = url;
+					changedIds.push(id);
+				}
+			}.bind(this));
+
+			if (changedIds.length > 0)
+			{
+				this.refreshMenu();
+			}
+
+			return changedIds;
+		},
+		// the "more" menu is built anew from the current items the next time it opens
+		refreshMenu: function()
+		{
+			this._menuManager.adjustMoreButtonPosition();
+
+			const moreMenu = this._menuManager.getMoreMenu();
+			if (moreMenu && moreMenu.getPopupWindow().isShown())
+			{
+				this._menuManager.refreshMoreMenu();
+			}
+			else if (moreMenu)
+			{
+				BX.Main.MenuManager.destroy(moreMenu.getId());
+			}
+
+			// as the buttons do on resize: without the settings the "more" button is there only for the hidden items
+			const moreButton = this._menuManager.getMoreButton();
+			if (moreButton && !this._menuManager.isSettingsEnabled)
+			{
+				moreButton.style.display = this._menuManager.getHiddenItems().length > 0 ? '' : 'none';
+			}
 		}
 	};
 	BX.Crm.EntityDetailTabManager.items = {};
@@ -1226,6 +1336,39 @@ if(typeof BX.Crm.EntityDetailTab === "undefined")
 		getMenuContainer: function()
 		{
 			return this._menuContainer;
+		},
+		setMenuHidden: function(hidden)
+		{
+			if (this._menuContainer)
+			{
+				this._menuContainer.style.display = hidden ? 'none' : '';
+			}
+		},
+		// the loaded content is loaded anew: at once for the selected tab, on its selection for the others
+		setUrl: function(url)
+		{
+			const link = this._menuContainer
+				? this._menuContainer.querySelector('a.main-buttons-item-link')
+				: null
+			;
+			if (!link || link.getAttribute('href') === url)
+			{
+				return false;
+			}
+
+			link.setAttribute('href', url);
+			this._data['url'] = url;
+
+			if (this._loader)
+			{
+				this._loader.reset();
+				if (this._isActive)
+				{
+					this._loader.load();
+				}
+			}
+
+			return true;
 		},
 		isEnabled: function()
 		{
@@ -1485,6 +1628,10 @@ if(typeof(BX.Crm.EditorTabLazyLoader) === "undefined")
 		isLoaded: function()
 		{
 			return this._isLoaded;
+		},
+		reset: function()
+		{
+			this._isLoaded = false;
 		},
 		load: function()
 		{

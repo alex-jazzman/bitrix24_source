@@ -3,6 +3,7 @@
  */
 jn.define('im/messenger/const/recent', (require, exports, module) => {
 	const { NavigationTabId } = require('im/messenger/const/navigation-tab');
+	const { DialogType } = require('im/messenger/const/dialog-type');
 
 	const ChatTypes = Object.freeze({
 		chat: 'chat',
@@ -101,6 +102,16 @@ jn.define('im/messenger/const/recent', (require, exports, module) => {
 		error: 'error',
 	});
 
+	// The dialog types the chats tab never lists. Two reads of the tab are cut by it - the page the tab
+	// takes from the local database and the rows the convergence compares with the server page - and
+	// a draft neither creates nor holds a row of these types, see isChatOutsideDraftRow of the model
+	// of the recent list: a row of theirs would be held only for the next page to drop it.
+	const ChatsTabExceptDialogTypes = Object.freeze([
+		DialogType.lines,
+		DialogType.comment,
+		DialogType.tasksTask,
+	]);
+
 	module.exports = {
 		ChatTypes,
 		RecentTab,
@@ -111,5 +122,6 @@ jn.define('im/messenger/const/recent', (require, exports, module) => {
 		UnmutableFolderCodes,
 		MessageStatus,
 		SubTitleIconType,
+		ChatsTabExceptDialogTypes,
 	};
 });

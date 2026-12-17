@@ -3,7 +3,7 @@
 }
 
 .tasks-field-replication-create-offset-text {
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 }
 
 .tasks-field-replication-create-offset-chips {
@@ -20,5 +20,5 @@
 }
 
 .tasks-field-replication-create-offset-phrase {
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 }

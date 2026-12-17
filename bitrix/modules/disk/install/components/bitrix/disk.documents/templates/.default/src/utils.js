@@ -1,5 +1,3 @@
-import 'main.polyfill.intersectionobserver';
-
 let intersectionObserver;
 function observeIntersection(entity, callback)
 {

@@ -6,4 +6,4 @@ $MESS["CRM_CLL2_LOC_DELETION_GENERAL_ERROR"] = "При удалении мест
 $MESS["CRM_CLL2_LOC_UPDATE_GENERAL_ERROR"] = "При обновлении местоположения произошла ошибка.";
 $MESS["CRM_CLL2_INTS_TASKS_NAV"] = "Записи";
 $MESS["CRM_CLL2_IMPORT_ERROR"] = "Похоже, что импорт местоположений прошёл неудачно. Необходимо повторить импорт местоположений еще раз.";
-?>
+$MESS["CRM_CLL2_IMPORT_URL_UNAVAILABLE"] = "Не удалось получить адрес страницы импорта местоположений";

@@ -32,6 +32,8 @@ class CrmActivityEmailAjax
 		{
 			if (!CModule::includeModule('crm'))
 				$error = getMessage('CRM_ACT_EMAIL_NOCRM');
+			else
+				\CBitrixComponent::includeComponentClass('bitrix:crm.activity.email');
 		}
 
 		if ($error === false)
@@ -99,6 +101,8 @@ class CrmActivityEmailAjax
 
 			if (empty($activity))
 				$error = getMessage('CRM_ACT_EMAIL_AJAX_ERROR');
+			elseif (CrmActivityEmailComponent::closedLettersOf([$itemId]) !== [])
+				$error = getMessage('CRM_ACT_EMAIL_CLOSED_LETTER') ?: getMessage('CRM_ACT_EMAIL_AJAX_ERROR');
 		}
 
 		if ($error === false)
@@ -127,7 +131,14 @@ class CrmActivityEmailAjax
 			$authIds = array();
 
 			$log = array();
+			$rows = array();
 			while ($item = $res->fetch())
+			{
+				$rows[] = $item;
+			}
+			// The letters of the chain closed to the user are not listed.
+			$closedLetterIds = CrmActivityEmailComponent::closedLettersOf(array_column($rows, 'ID'));
+			foreach (CrmActivityEmailComponent::withoutLetters($rows, $closedLetterIds) as $item)
 			{
 				$log[] = $item;
 
@@ -334,6 +345,8 @@ class CrmActivityEmailAjax
 			$activity = \CCrmActivity::getByID($itemId);
 			if (empty($activity))
 				$error = getMessage('CRM_ACT_EMAIL_AJAX_ERROR');
+			elseif (CrmActivityEmailComponent::closedLettersOf([$itemId]) !== [])
+				$error = getMessage('CRM_ACT_EMAIL_CLOSED_LETTER') ?: getMessage('CRM_ACT_EMAIL_AJAX_ERROR');
 		}
 
 		if ($error === false)

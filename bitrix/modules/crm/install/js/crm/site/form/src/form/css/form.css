@@ -19,7 +19,7 @@
 .b24-form-wrapper {
 	position: relative;
 	display: block;
-	background-color: rgba(0, 0, 0, .08);
+	background-color: var(--ui-color-raw-bg-000-a1, rgba(0, 0, 0, .08));
 	background-color: var(--b24-background-color);
 	min-height: 250px;
 	max-width: 700px;
@@ -43,16 +43,16 @@
 
 .b24-form-header {
 	padding: 15px 31px 5px;
-	border-bottom: 1px solid rgba(82, 92, 105, 0.11);
+	border-bottom: 1px solid var(--ui-color-raw-border-556-a1, rgba(82, 92, 105, 0.11));
 	text-align: center;
 }
 
 .b24-form-header-padding { padding: 10px; }
 
-.b24-dark .b24-form-header { border-bottom: 1px solid rgba(255, 255, 255, 0.31); }
+.b24-dark .b24-form-header { border-bottom: 1px solid var(--ui-color-raw-border-fff-a4, rgba(255, 255, 255, 0.31)); }
 
 .b24-form-header-title {
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 	color: var(--b24-text-color);
 	letter-spacing: .6px;
 	margin-bottom: 9px;
@@ -67,7 +67,7 @@
 	margin: 0 0 15px 0;
 	font: 15px/17px "Helvetica Neue", Helvetica, Arial, sans-serif;
 	font: 15px/17px var(--b24-font-family);
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 	color: var(--b24-text-color);
 	opacity: 0.8;
 	word-break: break-word;
@@ -157,18 +157,18 @@
 	margin: 0 0 0 -2px;
 	font: 12px "Helvetica Neue", Helvetica, Arial, sans-serif;
 	font: 12px var(--b24-font-family);
-	color: #b2b6bd;
+	color: var(--ui-color-raw-text-bbb, #b2b6bd);
 }
 
 .b24-form-sign-bx {
 	margin: 0 -2px 0 0;
 	font: 600 14px "Helvetica Neue", Helvetica, Arial, sans-serif;
-	color: #2fc7f7;
+	color: var(--ui-color-raw-text-2cf, #2fc7f7);
 }
 
 .b24-form-sign-24 {
 	font: 600 15px "Helvetica Neue", Helvetica, Arial, sans-serif;
-	color: #215f98;
+	color: var(--ui-color-raw-text-259, #215f98);
 }
 
 .b24-form-recaptcha,

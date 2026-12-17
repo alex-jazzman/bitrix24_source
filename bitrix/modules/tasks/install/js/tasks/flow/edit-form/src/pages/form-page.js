@@ -11,6 +11,20 @@ export class FormPage
 	getFields(flowData: Flow): any {}
 	getRequiredData(): string[] { return []; }
 	update(): void { this.cleanErrors(); }
+
+	getInitialFocusTarget(): HTMLElement | null
+	{
+		return null;
+	}
+
+	getErrorFocusTarget(field: string): HTMLElement | null
+	{
+		return null;
+	}
+
+	destroy(): void
+	{}
+
 	cleanErrors(): void {}
 	showErrors(incorrectData: string[]): void {}
 	onContinueClick(flowData: Flow = {}): Promise<boolean> {

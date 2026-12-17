@@ -405,6 +405,7 @@ $migration->table('b_biconnector_table_group_binding')->create(function (\Bitrix
 	$table->addId();
 	$table->addColumn()->int('GROUP_ID')->notNull();
 	$table->addColumn()->varchar('TABLE_CODE', 250)->notNull();
+	$table->addColumn()->int('SORT')->notNull()->default(0);
 	$table->addUniqueIndex('UX_BICONNECTOR_TABLE_GROUP_BINDING_GROUP_TABLE', ['GROUP_ID', 'TABLE_CODE']);
 	$table->addIndex('IX_BICONNECTOR_TABLE_GROUP_BINDING_TABLE_CODE', ['TABLE_CODE']);
 });
@@ -442,6 +443,21 @@ $migration->table('b_biconnector_rls_rule')->create(function (\Bitrix\Main\Updat
 	$table->addColumn()->int('UPDATED_BY_ID');
 	$table->addColumn()->datetime('DATE_CREATE')->notNull();
 	$table->addColumn()->datetime('DATE_MODIFY')->notNull();
+	$table->addColumn()->varchar('OPERATOR', 32);
 	$table->addIndex('IX_BICONNECTOR_RLS_RULE_TABLE', ['TABLE_CODE']);
 	$table->addIndex('IX_BICONNECTOR_RLS_RULE_AUTHOR', ['CREATED_BY_ID']);
+});
+
+$migration->table('b_biconnector_table_link')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$table->addId();
+	$table->addColumn()->varchar('TABLE_CODE', 250)->notNull()->default('');
+	$table->addColumn()->varchar('FIELD_CODE', 250)->notNull()->default('');
+	$table->addColumn()->varchar('PARENT_TABLE_CODE', 250)->notNull()->default('');
+	$table->addColumn()->varchar('PARENT_FIELD_CODE', 250)->notNull()->default('');
+	$table->addColumn()->int('CREATED_BY_ID')->notNull()->default(0);
+	$table->addColumn()->int('UPDATED_BY_ID')->notNull()->default(0);
+	$table->addColumn()->datetime('DATE_CREATE')->notNull();
+	$table->addColumn()->datetime('DATE_MODIFY')->notNull();
+	$table->addUniqueIndex('UX_BICONNECTOR_TABLE_LINK_TABLE', ['TABLE_CODE']);
+	$table->addIndex('IX_BICONNECTOR_TABLE_LINK_PARENT', ['PARENT_TABLE_CODE']);
 });

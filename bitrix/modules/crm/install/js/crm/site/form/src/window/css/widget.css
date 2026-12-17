@@ -3,7 +3,7 @@
 	width: 363px;
 	min-height: 150px;
 	border-radius: 6px;
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 	box-shadow: 0 4px 18px 0 rgba(0, 0, 0, .3);
 	-webkit-overflow-scrolling: touch;
 	-webkit-font-smoothing: antialiased;
@@ -19,7 +19,7 @@
 	bottom: -28px;
 	width: 0;
 	height: 0;
-	border-bottom: 28px solid white;
+	border-bottom: 28px solid var(--ui-color-raw-border-fff, white);
 	border-right: 28px solid transparent;
 	transform: rotate(-180deg);
 	opacity: 0;

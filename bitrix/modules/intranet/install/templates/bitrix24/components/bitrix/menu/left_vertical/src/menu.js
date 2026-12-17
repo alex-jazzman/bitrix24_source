@@ -882,7 +882,30 @@ export default class Menu
 				id: 'main-tool-next-invite',
 				text: Loc.getMessage('MENU_INVITE_USERS'),
 				onclick: () => {
-					BX.SidePanel.Instance.open(Options.inviteDialogLink, {cacheable: false, allowChangeHistory: false, width: 1100});
+					const legacyFallback = () => {
+						BX.SidePanel.Instance.open(Options.inviteDialogLink, {
+							cacheable: false,
+							allowChangeHistory: false,
+							width: 1100,
+						});
+					};
+					const InvitationPopup = Reflection.getClass('BX.Intranet.InvitationPopup');
+					if (Type.isFunction(InvitationPopup))
+					{
+						const popup = new InvitationPopup({
+							variant: 'link',
+							source: 'left_menu',
+							legacyFallback,
+						});
+						if (Type.isFunction(popup.show))
+						{
+							popup.show();
+
+							return;
+						}
+					}
+
+					legacyFallback();
 				},
 			},
 			!Options.isAdmin && Options.isExtranet ? null : {
@@ -1597,9 +1620,16 @@ export default class Menu
 	}
 	//endregion
 
-	handleViewMode()
+	async handleViewMode()
 	{
 		this.getItemsController().switchToViewMode();
+		try
+		{
+			await Backend.completeMenuConfiguration();
+		}
+		catch
+		{
+		}
 	}
 
 	handleGroupPanelOpen()

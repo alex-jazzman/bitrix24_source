@@ -1,6 +1,6 @@
 .mobile-field-multe-title{
 	font-size: 14px;
-	color: #778490;
+	color: var(--ui-color-raw-text-789, #778490);
 	padding-left: 0;
 	border: none;
 	margin-bottom: -9px;

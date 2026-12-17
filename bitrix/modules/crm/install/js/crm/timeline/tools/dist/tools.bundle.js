@@ -10,12 +10,19 @@ this.BX.Crm = this.BX.Crm || {};
 	function _classPrivateFieldGet(s, a) { return s.get(_assertClassBrand(s, a)); }
 	function _classPrivateFieldSet(s, a, r) { return s.set(_assertClassBrand(s, a), r), r; }
 	function _assertClassBrand(e, t, n) { if ("function" == typeof e ? e === t : e.has(t)) return arguments.length < 3 ? t : n; throw new TypeError("Private element is not present on this object"); }
+	function getUserTimezone() {
+		const cache = new main_core.Cache.MemoryCache();
+		return cache.remember('crm.timeline.tools.userTimezone', () => {
+			return main_core.Extension.getSettings('crm.timeline.tools').get('userTimezone');
+		});
+	}
 	var _timeFormat = /*#__PURE__*/new WeakMap();
 	var _dateFormat = /*#__PURE__*/new WeakMap();
 	var _shortDateFormat = /*#__PURE__*/new WeakMap();
 	var _longDateFormat = /*#__PURE__*/new WeakMap();
 	var _mediumDateFormat = /*#__PURE__*/new WeakMap();
 	var _datetime = /*#__PURE__*/new WeakMap();
+	var _isFromServerTimestamp = /*#__PURE__*/new WeakMap();
 	var _DatetimeConverter_brand = /*#__PURE__*/new WeakSet();
 	let DatetimeConverter = /*#__PURE__*/function () {
 		function DatetimeConverter(_datetime2) {
@@ -27,6 +34,8 @@ this.BX.Crm = this.BX.Crm || {};
 			_classPrivateFieldInitSpec(this, _longDateFormat, void 0);
 			_classPrivateFieldInitSpec(this, _mediumDateFormat, void 0);
 			_classPrivateFieldInitSpec(this, _datetime, null);
+			// date object which absolute time will be the same as if it was in server timezone
+			_classPrivateFieldInitSpec(this, _isFromServerTimestamp, false);
 			_classPrivateFieldSet(_timeFormat, this, main_date.DateTimeFormat.getFormat('SHORT_TIME_FORMAT'));
 			_classPrivateFieldSet(_dateFormat, this, main_date.DateTimeFormat.getFormat('DAY_MONTH_FORMAT'));
 			_classPrivateFieldSet(_shortDateFormat, this, main_date.DateTimeFormat.getFormat('DAY_SHORT_MONTH_FORMAT'));
@@ -39,20 +48,25 @@ this.BX.Crm = this.BX.Crm || {};
 			value: function getValue() {
 				return _classPrivateFieldGet(_datetime, this);
 			}
+
+			/**
+			 * Inverse of createFromServerTimestamp(timestamp).toUserTime(): returns the UTC timestamp of a Date
+			 * whose wall time is shown in the user timezone (e.g. a date picked in a calendar).
+			 */
 		}, {
 			key: "toUserTime",
 			value: function toUserTime() {
-				const cache = new main_core.Cache.MemoryCache();
-				const timezone = cache.remember(`crm.timeline.tools.userTimezone`, () => {
-					return main_core.Extension.getSettings('crm.timeline.tools').get('userTimezone');
-				});
+				const timezone = getUserTimezone();
 				if (timezone) {
-					const delta = _assertClassBrand(_DatetimeConverter_brand, this, _getTimezoneOffset).call(this, _classPrivateFieldGet(_datetime, this), timezone) - _assertClassBrand(_DatetimeConverter_brand, this, _getTimezoneOffset).call(this, new Date(), timezone);
+					const delta = _assertClassBrand(_DatetimeConverter_brand, this, _getUserTimezoneDelta).call(this, _classPrivateFieldGet(_datetime, this), timezone);
 					if (delta) {
 						_classPrivateFieldGet(_datetime, this).setSeconds(_classPrivateFieldGet(_datetime, this).getSeconds() + delta);
 					}
 				}
 				_classPrivateFieldSet(_datetime, this, main_date.Timezone.ServerTime.toUserDate(_classPrivateFieldGet(_datetime, this)));
+				if (timezone && _classPrivateFieldGet(_isFromServerTimestamp, this)) {
+					_classPrivateFieldSet(_datetime, this, _assertClassBrand(_DatetimeConverter_brand, this, _compensateBrowserTimezoneShift).call(this, _classPrivateFieldGet(_datetime, this)));
+				}
 				return this;
 			}
 		}, {
@@ -87,13 +101,19 @@ this.BX.Crm = this.BX.Crm || {};
 		}], [{
 			key: "createFromServerTimestamp",
 			value:
-			// date object which absolute time will be the same as if it was in server timezone
-
 			/**
 			 * @param timestamp Normal UTC timestamp, as it should be
 			 */
 			function createFromServerTimestamp(timestamp) {
-				return new DatetimeConverter(main_date.Timezone.ServerTime.getDate(timestamp));
+				const converter = new DatetimeConverter(main_date.Timezone.ServerTime.getDate(timestamp));
+				_classPrivateFieldSet(_isFromServerTimestamp, converter, true);
+				return converter;
+			}
+		}, {
+			key: "toServerTimestamp",
+			value: function toServerTimestamp(userDate) {
+				var _DatetimeConverter;
+				return _assertClassBrand(_DatetimeConverter_brand, _DatetimeConverter = new DatetimeConverter(new Date(userDate.getTime())), _toServerTimestamp).call(_DatetimeConverter);
 			}
 		}, {
 			key: "getSiteDateFormat",
@@ -112,6 +132,37 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 		}]);
 	}();
+	function _toServerTimestamp() {
+		const timezone = getUserTimezone();
+		if (!timezone) {
+			return main_date.Timezone.UserTime.toUTCTimestamp(_classPrivateFieldGet(_datetime, this));
+		}
+		const userDate = new Date(_classPrivateFieldGet(_datetime, this).getTime() + _assertClassBrand(_DatetimeConverter_brand, this, _getBrowserTimezoneShift).call(this, _classPrivateFieldGet(_datetime, this)) * 1000);
+		const timestamp = main_date.Timezone.UserTime.toUTCTimestamp(userDate);
+
+		// toUserTime() takes the delta on the original timestamp, which is not known yet: estimate it first
+		const estimatedDelta = _assertClassBrand(_DatetimeConverter_brand, this, _getUserTimezoneDelta).call(this, main_date.Timezone.ServerTime.getDate(timestamp), timezone);
+		const delta = _assertClassBrand(_DatetimeConverter_brand, this, _getUserTimezoneDelta).call(this, main_date.Timezone.ServerTime.getDate(timestamp - estimatedDelta), timezone);
+		return timestamp - delta;
+	}
+	function _getUserTimezoneDelta(datetime, timezone) {
+		return _assertClassBrand(_DatetimeConverter_brand, this, _getTimezoneOffset).call(this, datetime, timezone) - _assertClassBrand(_DatetimeConverter_brand, this, _getTimezoneOffset).call(this, new Date(), timezone);
+	}
+	// ServerTime.getDate() shifts a timestamp with the current browser offset, but the browser renders the date
+	// with the offset in effect on that date, so a date on the other side of a DST transition would be shown
+	// an hour off. A Date parsed from a server-formatted string already carries the right wall time.
+	// The shift is taken on the resulting date, since the compensation itself may cross a DST transition.
+	function _compensateBrowserTimezoneShift(datetime) {
+		const shift = _assertClassBrand(_DatetimeConverter_brand, this, _getBrowserTimezoneShift).call(this, datetime);
+		if (!shift) {
+			return datetime;
+		}
+		const finalShift = _assertClassBrand(_DatetimeConverter_brand, this, _getBrowserTimezoneShift).call(this, new Date(datetime.getTime() - shift * 1000));
+		return new Date(datetime.getTime() - finalShift * 1000);
+	}
+	function _getBrowserTimezoneShift(datetime) {
+		return -datetime.getTimezoneOffset() * 60 - main_date.Timezone.Offset.BROWSER_TO_UTC;
+	}
 	function _getDateFormat(withFullMonth = false, withYear = false) {
 		if (withYear) {
 			return withFullMonth ? _classPrivateFieldGet(_longDateFormat, this) : _classPrivateFieldGet(_mediumDateFormat, this);
@@ -121,14 +172,27 @@ this.BX.Crm = this.BX.Crm || {};
 	function _isShowYear() {
 		return _classPrivateFieldGet(_datetime, this).getFullYear() !== main_date.Timezone.UserTime.getDate().getFullYear();
 	}
+	// Wall time parts are compared as UTC: parsing them in the browser timezone would add an hour
+	// when the two wall times lie on different sides of a browser DST transition.
 	function _getTimezoneOffset(datetime, timezone) {
-		const dateInTimezone = new Date(datetime.toLocaleString('en-US', {
-			timeZone: timezone
-		}));
-		const offsetMs = dateInTimezone.getTime() - new Date(datetime.toLocaleString('en-US', {
-			timeZone: 'UTC'
-		})).getTime();
-		return offsetMs / 1000;
+		const parts = {};
+		new Intl.DateTimeFormat('en-US', {
+			timeZone: timezone,
+			hourCycle: 'h23',
+			year: 'numeric',
+			month: 'numeric',
+			day: 'numeric',
+			hour: 'numeric',
+			minute: 'numeric',
+			second: 'numeric'
+		}).formatToParts(datetime).forEach(({
+			type,
+			value
+		}) => {
+			parts[type] = Number(value);
+		});
+		const wallTime = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
+		return (wallTime - Math.floor(datetime.getTime() / 1000) * 1000) / 1000;
 	}
 
 	exports.DatetimeConverter = DatetimeConverter;

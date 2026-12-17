@@ -1,0 +1,3 @@
+<?php
+$MESS["BOOKING_FEATURE_BOOKING_RESOURCE_UNAVAILABLE"] = 'The resource is suspended until #DATE_TIME#.';
+$MESS["BOOKING_FEATURE_BOOKING_RESOURCE_UNAVAILABLE_SCHEDULED"] = 'The resource will be suspended from #DATE_FROM# to #DATE_TO#.';

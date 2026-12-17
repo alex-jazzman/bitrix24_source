@@ -105,7 +105,6 @@ export type FolderDefinition = {
 
 export type Folder = {
 	id: number,
-	sort: number,
 	type: FolderTypeItem,
 	title: string,
 	displaysNestedInRoot: boolean,

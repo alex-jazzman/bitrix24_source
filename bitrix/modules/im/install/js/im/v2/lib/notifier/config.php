@@ -13,6 +13,8 @@ return [
 		'im.v2.const',
 		'im.v2.lib.collab',
 		'im.v2.lib.folder',
+		'im.v2.lib.logger',
+		'im.v2.lib.sticker',
 		'main.core',
 		'main.core.events',
 		'ui.a11y',

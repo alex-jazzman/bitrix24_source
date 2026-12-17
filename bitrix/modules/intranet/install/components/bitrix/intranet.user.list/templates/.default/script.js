@@ -64,7 +64,27 @@
 
 		showInvitation: function ()
 		{
-			BX.SidePanel.Instance.open(this.invitationLink, {cacheable: false, allowChangeHistory: false})
+			const legacyFallback = () => {
+				BX.SidePanel.Instance.open(this.invitationLink, { cacheable: false, allowChangeHistory: false });
+			};
+
+			const InvitationPopup = BX.Intranet.InvitationPopup;
+			if (BX.Type.isFunction(InvitationPopup))
+			{
+				const popup = new InvitationPopup({
+					variant: 'link',
+					source: 'users',
+					legacyFallback,
+				});
+				if (BX.Type.isFunction(popup.show))
+				{
+					popup.show();
+
+					return;
+				}
+			}
+
+			legacyFallback();
 		},
 
 		showIntegratorInvitation()

@@ -12,6 +12,7 @@ return [
 		'im:messenger/lib/di/service-locator',
 		'im:messenger/lib/emitter',
 		'im:messenger/lib/page-navigation',
+		'im:messenger/model/recent',
 		'im:messenger/provider/rest',
 	],
 	'bundle' => [
@@ -19,5 +20,6 @@ return [
 		'./src/pin',
 		'./src/pin-limit',
 		'./src/hide',
+		'./src/draft-row',
 	],
 ];

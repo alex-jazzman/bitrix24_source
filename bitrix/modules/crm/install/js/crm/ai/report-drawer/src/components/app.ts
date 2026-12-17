@@ -1,13 +1,15 @@
+import { LaunchAvailability } from 'crm.ai.launch-availability';
 import { Type } from 'main.core';
 import { defineComponent, PropType } from 'ui.vue3';
 
-import { Header } from './header';
+import { Header as ReportHeader } from './header';
 import { Toolbar } from './toolbar';
+import { type PlaybackRequest } from './elements/ai-drawer-player';
 import { Assessment } from './blocks/assessment';
 import { TextBlock } from './blocks/text-block';
 import { TrailingSpacerBlock } from './blocks/trailing-spacer-block';
 
-import { type AssessmentSettingData, type DrawerRequest, type ViewData } from '../types';
+import { type DrawerLaunchState, type AssessmentSettingData, type DrawerRequest, type ViewData } from '../types';
 
 import '../css/index';
 
@@ -21,7 +23,7 @@ export const App = defineComponent({
 	name: 'App',
 
 	components: {
-		Header,
+		ReportHeader,
 		Toolbar,
 		Assessment,
 		TextBlock,
@@ -29,6 +31,10 @@ export const App = defineComponent({
 	},
 
 	props: {
+		launchState: {
+			type: Object as PropType<DrawerLaunchState>,
+			required: true,
+		},
 		viewData: {
 			type: Object as PropType<ViewData>,
 			required: true,
@@ -47,20 +53,7 @@ export const App = defineComponent({
 		},
 	},
 
-	data(): {
-		activeAnchorBlockId: null | string,
-		isProgrammaticScrollInProgress: boolean,
-		programmaticScrollTargetTop: null | number,
-	}
-	{
-		const activeAnchor = this.viewData.anchors.find((anchor) => anchor.isActive);
-
-		return {
-			activeAnchorBlockId: activeAnchor?.blockId ?? null,
-			isProgrammaticScrollInProgress: false,
-			programmaticScrollTargetTop: null,
-		};
-	},
+	emits: ['showReassessmentPopup', 'chooseNewScript', 'refreshLaunchAvailability'],
 
 	setup(): { anchoredBlockElements: Record<string, AnchoredBlockElement>; isUnmounted: boolean }
 	{
@@ -70,7 +63,47 @@ export const App = defineComponent({
 		};
 	},
 
-	emits: ['showReassessmentPopup', 'chooseNewScript'],
+	data(): {
+		activeAnchorBlockId: null | string,
+		isProgrammaticScrollInProgress: boolean,
+		programmaticScrollTargetTop: null | number,
+		playbackRequest: PlaybackRequest | null,
+		playbackRequestId: number,
+		}
+	{
+		const activeAnchor = this.viewData.anchors.find((anchor) => anchor.isActive);
+
+		return {
+			activeAnchorBlockId: activeAnchor?.blockId ?? null,
+			isProgrammaticScrollInProgress: false,
+			programmaticScrollTargetTop: null,
+			playbackRequest: null,
+			playbackRequestId: 0,
+		};
+	},
+
+	computed: {
+		canPlayRecord(): boolean
+		{
+			return Type.isStringFilled(this.viewData.record?.recordId)
+				&& Type.isStringFilled(this.viewData.record?.recordSrc)
+			;
+		},
+		recordKey(): string
+		{
+			return JSON.stringify([this.viewData.record?.recordId, this.viewData.record?.recordSrc]);
+		},
+	},
+
+	watch: {
+		recordKey: {
+			flush: 'sync',
+			handler(): void
+			{
+				this.playbackRequest = null;
+			},
+		},
+	},
 
 	async mounted(): Promise<void>
 	{
@@ -87,6 +120,29 @@ export const App = defineComponent({
 	},
 
 	methods: {
+		handleTurnSelected(blockId: string, seconds: number): void
+		{
+			const block = this.viewData.blocks.find((item) => item.blockId === blockId);
+			const record = this.viewData.record;
+			if (
+				!record
+				|| !this.canPlayRecord
+				|| block?.blockType !== 'transcription'
+				|| !Number.isSafeInteger(seconds)
+				|| seconds < 0
+			)
+			{
+				return;
+			}
+
+			this.playbackRequestId += 1;
+			this.playbackRequest = {
+				requestId: this.playbackRequestId,
+				recordId: record.recordId,
+				recordSrc: record.recordSrc,
+				seconds,
+			};
+		},
 		scrollToInitialBlock(): void
 		{
 			if (this.targetBlock !== 'summary' && this.targetBlock !== 'transcription')
@@ -114,11 +170,17 @@ export const App = defineComponent({
 		},
 		handleShowReassessmentPopup(assessmentSetting: AssessmentSettingData): void
 		{
-			this.$emit('showReassessmentPopup', assessmentSetting);
+			if (!this.launchState.disabled && (!LaunchAvailability.isEnabled() || this.launchState.availability?.allowed))
+			{
+				this.$emit('showReassessmentPopup', assessmentSetting);
+			}
 		},
 		handleChooseNewScript(bindElement: HTMLElement): void
 		{
-			this.$emit('chooseNewScript', bindElement);
+			if (!this.launchState.disabled && (!LaunchAvailability.isEnabled() || this.launchState.availability?.allowed))
+			{
+				this.$emit('chooseNewScript', bindElement);
+			}
 		},
 		setAnchoredBlockElement(blockId: string, anchoredBlockRef: AnchoredBlockRef): void
 		{
@@ -172,7 +234,10 @@ export const App = defineComponent({
 				return;
 			}
 
-			if (Math.abs(content.scrollTop - this.programmaticScrollTargetTop) > PROGRAMMATIC_SCROLL_MAX_DISTANCE_TO_TARGET_PX)
+			if (
+				Math.abs(content.scrollTop - this.programmaticScrollTargetTop)
+				> PROGRAMMATIC_SCROLL_MAX_DISTANCE_TO_TARGET_PX
+			)
 			{
 				return;
 			}
@@ -257,7 +322,9 @@ export const App = defineComponent({
 			);
 
 			this.programmaticScrollTargetTop = targetScrollTop;
-			this.isProgrammaticScrollInProgress = Math.abs(content.scrollTop - targetScrollTop) > PROGRAMMATIC_SCROLL_MAX_DISTANCE_TO_TARGET_PX;
+			this.isProgrammaticScrollInProgress = Math.abs(content.scrollTop - targetScrollTop)
+				> PROGRAMMATIC_SCROLL_MAX_DISTANCE_TO_TARGET_PX
+			;
 			if (!this.isProgrammaticScrollInProgress)
 			{
 				this.finishProgrammaticScroll();
@@ -274,15 +341,18 @@ export const App = defineComponent({
 
 	template: `
 		<div class="crm-ai-report-drawer --ui-context-edge-dark ui-icon-set__scope">
-			<Header
+			<ReportHeader
 				:title="viewData.title"
 				:subtitle="viewData.subtitle"
 				:settings="viewData.settings"
+				:launchState="launchState"
 				:shareLink="shareLink"
 				@chooseNewScript="handleChooseNewScript"
+				@refreshLaunchAvailability="$emit('refreshLaunchAvailability')"
 			/>
 			<Toolbar
 				:record="viewData.record"
+				:playbackRequest="playbackRequest"
 				:infoPopup="viewData.infoPopup"
 				:anchors="viewData.anchors"
 				:activeAnchorBlockId="activeAnchorBlockId"
@@ -294,6 +364,7 @@ export const App = defineComponent({
 					:id="assessmentBlock.blockId"
 					:ref="(element) => setAnchoredBlockElement(assessmentBlock.blockId, element)"
 					:assessmentBlockData="assessmentBlock"
+					:launchState="launchState"
 					:assessmentSetting="viewData.assessmentSetting"
 					:ownerTypeId="ownerTypeId"
 					@showReassessmentPopup="handleShowReassessmentPopup"
@@ -303,6 +374,8 @@ export const App = defineComponent({
 					:id="block.blockId"
 					:ref="(element) => setAnchoredBlockElement(block.blockId, element)"
 					:blockData="block"
+					:canPlayRecord="canPlayRecord"
+					@turnSelected="handleTurnSelected(block.blockId, $event)"
 					:ownerTypeId="ownerTypeId"
 				/>
 				<TrailingSpacerBlock />

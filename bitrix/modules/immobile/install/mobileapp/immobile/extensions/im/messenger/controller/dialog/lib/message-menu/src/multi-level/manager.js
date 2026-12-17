@@ -5,6 +5,7 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/src/multi-level/manag
 	const { Type } = require('type');
 	const { MessageMenuActionType, MessageMenuSectionId } = require('im/messenger/const');
 	const { Feature } = require('im/messenger/lib/feature');
+	const { ChatPermission } = require('im/messenger/lib/permission-manager');
 	const { ReactionAssetsManager } = require('im/messenger/lib/reaction-assets-manager');
 	const { getLoggerWithContext } = require('im/messenger/lib/logger');
 
@@ -770,21 +771,14 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/src/multi-level/manag
 		}
 
 		/**
-		 * @return {Promise<Array<ReactionData>>|Array<ReactionData>}
+		 * @return {Promise<{ reactions: Array<ReactionData|LegacyReactionData>, isMoreAvailable: boolean }>}
 		 */
 		async #getReactionsAssets()
 		{
-			let reactions = [];
-			if (Feature.isReactionsV2Enabled)
-			{
-				reactions = await ReactionAssetsManager.getInstance().getTopReactions();
-			}
-			else
-			{
-				reactions = ReactionAssetsManager.getInstance().getLegacyReactions();
-			}
+			const dialog = this.getDialog();
+			const allowedReactions = Type.isNil(dialog) ? null : ChatPermission.getAllowedReactions(dialog);
 
-			return reactions;
+			return ReactionAssetsManager.getInstance().getMessageMenuReactions(allowedReactions);
 		}
 
 		/**
@@ -792,10 +786,10 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/src/multi-level/manag
 		 */
 		async #addReaction(view)
 		{
-			const reactions = await this.#getReactionsAssets();
+			const { reactions, isMoreAvailable } = await this.#getReactionsAssets();
 			if (this.actionHelper.isPossibleReact() && Type.isArrayFilled(reactions))
 			{
-				if (Feature.isReactionsV2Enabled)
+				if (Feature.isReactionsV2Enabled && isMoreAvailable)
 				{
 					view.setMoreReactionsSetting?.(true);
 				}

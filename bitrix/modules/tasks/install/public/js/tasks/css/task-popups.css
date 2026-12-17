@@ -15,6 +15,7 @@
 	font: inherit;
 	color: inherit;
 	text-align: left;
+	isolation: isolate;
 }
 .task-popup-list-list .task-popup-list-item:focus-visible {
 	outline: 1px solid var(--ui-color-accent-main-link, #0154C8);
@@ -28,21 +29,35 @@
 .task-popup-list-item-icon { width:10px; margin: 0 0 0 6px; }
 .task-popup-list-item-text { color:#494949; font:normal normal normal 12px/19px var(--ui-font-family-primary, var(--ui-font-family-helvetica));  margin:0 14px 0 5px;}
 .task-popup-list-item-right { position:absolute; top:0; right:0;}
+/* Pairs with the item's isolation: the checked item's right cap stays under its inset focus outline */
+.task-popup-list-list .task-popup-list-item .task-popup-list-item-right { z-index: -1; }
 
 .task-popup-list-item-selected  { background: url(images/task-sprite_8.png?2) repeat-x 0 -443px !important;}
+.task-popup-list-item-selected::after {
+	content: '';
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 19px;
+	box-sizing: border-box;
+	border-radius: 3px;
+	box-shadow: inset 0 0 0 1px var(--ui-color-base-2);
+	pointer-events: none;
+}
 .task-popup-list-item-selected .task-popup-list-item-left { background: url(images/task-sprite_8.png?2) no-repeat 0 -424px !important;}
 .task-popup-list-item-selected .task-popup-list-item-right { background: url(images/task-sprite_8.png?2) no-repeat -5px -424px !important; }
 
 /* Priority Popup */
 .task-priority-popup { width: 110px; }
-.task-priority-popup-title { margin: 0 0 7px 0; padding: 0 0 0 4px; color:#7f7f7f;  white-space:nowrap; font:normal normal normal 12px/normal var(--ui-font-family-primary, var(--ui-font-family-helvetica)); }
+.task-priority-popup-title { margin: 0 0 7px 0; padding: 0 0 0 4px; color:var(--ui-color-base-2);  white-space:nowrap; font:normal normal normal 12px/normal var(--ui-font-family-primary, var(--ui-font-family-helvetica)); }
 .task-popup-priority-icon-low { background: url(images/priority.gif) no-repeat 0 -14px; }
 .task-popup-priority-icon-middle { background: url(images/priority.gif) no-repeat 0 -33px; }
 .task-popup-priority-icon-high { background: url(images/priority.gif) no-repeat 0 -52px; }
 
 /* Grade Popup */
 .task-grade-popup { }
-.task-grade-popup-title { margin: 0 0 7px 0; padding: 0 0 0 4px; color:#7f7f7f;  white-space:nowrap; font:normal normal normal 12px/normal var(--ui-font-family-primary, var(--ui-font-family-helvetica)); }
+.task-grade-popup-title { margin: 0 0 7px 0; padding: 0 0 0 4px; color:var(--ui-color-base-2);  white-space:nowrap; font:normal normal normal 12px/normal var(--ui-font-family-primary, var(--ui-font-family-helvetica)); }
 .task-grade-popup .task-popup-list-item-icon { width:12px; }
 .task-popup-grade-icon-none { background: url(images/task-sprite_8.png?2) no-repeat -4px -373px; }
 .task-popup-grade-icon-minus { background: url(images/task-sprite_8.png?2) no-repeat -4px -339px; }
@@ -61,4 +76,3 @@
 }
 
 .task-popup-list-report input { vertical-align:middle; float: left; }
-

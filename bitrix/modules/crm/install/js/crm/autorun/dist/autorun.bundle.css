@@ -5,11 +5,11 @@ div.crm-view-progress {
 	flex-direction: column;
 	padding: 0 16px 0 16px;
 	max-height: 0;
-	border-bottom: 3px #eef2f4 solid;
-	background: #fff8d5;
+	border-bottom: 3px var(--ui-color-raw-border-eff, #eef2f4) solid;
+	background: var(--ui-color-raw-bg-ffd, #fff8d5);
 	font: 13px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
-	color: #716e62;
+	color: var(--ui-color-raw-text-766, #716e62);
 	box-sizing: border-box;
 }
 
@@ -34,7 +34,7 @@ div.crm-view-progress {
 	display: flex;
 	padding: 10px 0;
 	width: 100%;
-	border-top: 1px solid rgba(113,110,98,.1);
+	border-top: 1px solid var(--ui-color-raw-border-766-a1, rgba(113,110,98,.1));
 }
 
 .crm-view-progress-row:first-child {
@@ -49,7 +49,7 @@ div.crm-view-progress {
 	width: 100%;
 	border-radius: 5px;
 	overflow: hidden;
-	background: #f2e59e;
+	background: var(--ui-color-raw-bg-fe9, #f2e59e);
 
 }
 
@@ -60,7 +60,7 @@ div.crm-view-progress {
 	left: 0;
 	bottom: 0;
 	right: 0;
-	background-image: -moz-linear-gradient( -45deg, rgba(255, 255, 255, .2) 25%, transparent 25%, transparent 50%, rgba(255, 255, 255, .2) 50%, rgba(255, 255, 255, .2) 75%, transparent 75%, transparent );
+	background-image: -moz-linear-gradient( -45deg, var(--ui-color-raw-bg-fff-a3, rgba(255, 255, 255, .2)) 25%, transparent 25%, transparent 50%, var(--ui-color-raw-bg-fff-a3, rgba(255, 255, 255, .2)) 50%, var(--ui-color-raw-bg-fff-a3, rgba(255, 255, 255, .2)) 75%, transparent 75%, transparent );
 	background-size: 25px 25px;
 	-webkit-animation: crmViewProgressMove 36s linear infinite;
 	-moz-animation: crmViewProgressMove 36s linear infinite;
@@ -83,7 +83,7 @@ div.crm-view-progress {
 .crm-view-progress-bar-line {
 	position: absolute;
 	height: 100%;
-	background: #ebcd2c;
+	background: var(--ui-color-raw-bg-ec2, #ebcd2c);
 	border-radius: 5px;
 	transition: width 1s linear;
 	z-index: 2;
@@ -127,10 +127,10 @@ div.crm-view-progress {
 .crm-view-progress-link {
 	display: inline-block;
 	margin: 0 0 0 auto;
-	border-bottom: 1px solid rgba(113,110,98,.5);
+	border-bottom: 1px solid var(--ui-color-raw-border-766-a8, rgba(113,110,98,.5));
 	font: 13px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
-	color: #716e62;
+	color: var(--ui-color-raw-text-766, #716e62);
 	text-decoration: none;
 	transition: border-bottom .3s, color .3s;
 	cursor: pointer;
@@ -138,7 +138,7 @@ div.crm-view-progress {
 
 .crm-view-progress-link:hover {
 	border-bottom: 1px solid transparent;
-	color: #716e62;
+	color: var(--ui-color-raw-text-766, #716e62);
 }
 
 .crm-view-progress-text-button.crm-view-progress-link {

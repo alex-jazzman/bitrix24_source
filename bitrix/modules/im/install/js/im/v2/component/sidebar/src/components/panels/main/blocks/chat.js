@@ -52,7 +52,7 @@ export const ChatPreview = {
 	template: `
 		<div class="bx-im-sidebar-main-preview__scope">
 			<div class="bx-im-sidebar-main-preview-group-chat__avatar-container">
-				<div class="bx-im-sidebar-main-preview-group-chat__avatar">
+				<div class="bx-im-sidebar-main-preview-group-chat__avatar" data-testid="im-sidebar-chat-avatar">
 					<ChatAvatar 
 						:avatarDialogId="dialogId" 
 						:size="AvatarSize.XXXL" 

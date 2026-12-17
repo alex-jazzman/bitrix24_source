@@ -1,0 +1,27 @@
+<?php
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_CHECKLISTITEMDTO_ACCOMPLICES_DESCRIPTION'] = 'Employees assigned as item participants.';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_CHECKLISTITEMDTO_ACCOMPLICES_TITLE'] = 'Participants';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_CHECKLISTITEMDTO_ATTACHMENTS_DESCRIPTION'] = 'Files attached to the item: id is the attachment ID, objectId is the Drive file ID. Read-only. Use the tasks.template.checklist.item.attachment.* methods to change attachments.';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_CHECKLISTITEMDTO_ATTACHMENTS_TITLE'] = 'Files';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_CHECKLISTITEMDTO_AUDITORS_DESCRIPTION'] = 'Employees assigned as item observers.';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_CHECKLISTITEMDTO_AUDITORS_TITLE'] = 'Observers';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_CHECKLISTITEMDTO_COLLAPSED_DESCRIPTION'] = 'Indicates that nested items are collapsed. Each employee has their own value; the response returns the value for the user who makes the request. Read-only. Use the tasks.template.checklist.item.collapse and tasks.template.checklist.item.expand methods to change it.';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_CHECKLISTITEMDTO_COLLAPSED_TITLE'] = 'Collapsed item';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_CHECKLISTITEMDTO_CREATORID_DESCRIPTION'] = 'ID of the employee who created the item. Read-only.';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_CHECKLISTITEMDTO_CREATORID_TITLE'] = 'Author ID';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_CHECKLISTITEMDTO_ID_DESCRIPTION'] = 'Checklist item ID. In tasks.template.checklist.save, it refers to an existing item. Items without an ID are created.';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_CHECKLISTITEMDTO_ID_TITLE'] = 'Item ID';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_CHECKLISTITEMDTO_ISCOMPLETE_DESCRIPTION'] = 'Indicates that the item is marked as completed. The tasks.template.checklist.item.complete and tasks.template.checklist.item.renew methods also set and clear this mark.';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_CHECKLISTITEMDTO_ISCOMPLETE_TITLE'] = 'Completed';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_CHECKLISTITEMDTO_ISIMPORTANT_DESCRIPTION'] = 'Indicates that the item is marked as important.';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_CHECKLISTITEMDTO_ISIMPORTANT_TITLE'] = 'Important item';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_CHECKLISTITEMDTO_PARENTID_DESCRIPTION'] = 'ID of the parent item in the same template, or 0 for a root checklist item. The parent must be an existing item and cannot be the item itself or any of its nested items. In tasks.template.checklist.save, if this field is omitted for an item with an ID, its parent does not change.';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_CHECKLISTITEMDTO_PARENTID_TITLE'] = 'Parent item ID';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_CHECKLISTITEMDTO_SORTINDEX_DESCRIPTION'] = 'Zero-based position of the item among items with the same parent. If the position is not passed, tasks.template.checklist.save places the item in request order, tasks.template.checklist.item.add places it last and tasks.template.checklist.item.update keeps it in place. When tasks.template.checklist.item.update changes the position or parent, sibling items are renumbered without gaps.';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_CHECKLISTITEMDTO_SORTINDEX_TITLE'] = 'Position';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_CHECKLISTITEMDTO_TITLE_DESCRIPTION'] = 'Checklist item text. Required when creating an item.';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_CHECKLISTITEMDTO_TITLE_TITLE'] = 'Title';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_CHECKLISTITEMDTO_TOGGLEDBYID_DESCRIPTION'] = 'ID of the employee who last marked the item as completed or cleared the mark. Read-only.';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_CHECKLISTITEMDTO_TOGGLEDBYID_TITLE'] = 'Last marked by (user ID)';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_CHECKLISTITEMDTO_TOGGLEDDATE_DESCRIPTION'] = 'Date and time the item was last marked as completed or the mark was cleared. Read-only.';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_CHECKLISTITEMDTO_TOGGLEDDATE_TITLE'] = 'Last marked on';

@@ -1,3 +1,4 @@
+import { Type } from 'main.core';
 import { Dexie } from 'ui.dexie';
 
 import { LocalStorageManager } from 'im.v2.lib.local-storage';
@@ -70,5 +71,15 @@ export class IndexedDbManager
 		const value = await this.db.drafts.get(key);
 
 		return value || defaultValue;
+	}
+
+	async update(key: string, mutator: (current: Object) => Object): Promise<void>
+	{
+		await this.migrateFromLocalStorage();
+		await this.db.transaction('rw', this.db.drafts, async () => {
+			const current = await this.db.drafts.get(key);
+			const copy = Type.isPlainObject(current) ? { ...current } : {};
+			await this.db.drafts.put(mutator(copy), key);
+		});
 	}
 }

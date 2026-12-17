@@ -521,7 +521,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 			};
 		}
 		#openTransferRightsHelpdesk() {
-			BX.Helper.show(TransferRightsHelpdeskCode);
+			top.BX.Helper.show(TransferRightsHelpdeskCode);
 		}
 		#openPortalDelete() {
 			this.#openUrl(PortalDeleteUrl);

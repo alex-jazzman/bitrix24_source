@@ -1533,7 +1533,7 @@ if(typeof(BX.CrmProgressControl) === "undefined")
 		},
 		isDisableStep(step)
 		{
-			if (this.isLoading)
+			if (this._isReadOnly || this.isLoading)
 			{
 				return true;
 			}
@@ -2094,7 +2094,8 @@ if(typeof(BX.CrmProgressControl) === "undefined")
 					}
 
 					cleanup();
-					reject(error);
+					const message = BX.prop.getString(error, 'ERROR', '');
+					reject(message === '' ? error : { ...error, message });
 				};
 
 				const cleanup = () => {
@@ -2462,12 +2463,17 @@ if(typeof(BX.CrmProgressControl) === "undefined")
 						var isRequiredFieldsError = false;
 						var checkErrors = {};
 						var errorMessage = '';
+						var errorCode = '';
 						for (var i in response.errors)
 						{
 							if (response.errors[i].code === 'CRM_FIELD_ERROR_REQUIRED')
 							{
 								checkErrors[response.errors[i].customData.fieldName] = response.errors[i].message;
 								isRequiredFieldsError = true;
+							}
+							if (response.errors[i].code === BX.CrmProgressControl.hiddenRequiredFieldErrorCode)
+							{
+								errorCode = response.errors[i].code;
 							}
 							if (errorMessage === '')
 							{
@@ -2482,6 +2488,7 @@ if(typeof(BX.CrmProgressControl) === "undefined")
 						var errors = {
 							'CHECK_ERRORS': checkErrors,
 							'ERROR': errorMessage,
+							'ERROR_CODE': errorCode,
 							'ID': this.getEntityId(),
 							'TYPE': this.getEntityType(),
 							'VALUE': this.getCurrentStepId(),
@@ -2546,7 +2553,41 @@ if(typeof(BX.CrmProgressControl) === "undefined")
 				return;
 			}
 
+			if (this.getEntityType() !== 'ORDER' && BX.prop.getString(data, 'ERROR', '') !== '')
+			{
+				this._onSaveRequestFailure(data, stageTransitionAttemptId);
+
+				return;
+			}
+
 			this._completeSaveRequestSuccess(data, stageTransitionAttemptId);
+		},
+		_notifySaveRequestFailure: function(data)
+		{
+			var message = BX.prop.getString(data, 'ERROR', '');
+			if (message === '')
+			{
+				return;
+			}
+
+			// The text of an error is not markup: the line breaks of a legacy entity become plain ones, the rest is
+			// encoded, as the kanban does.
+			var content = BX.Text.encode(message.replace(/<br\s*\/?>/gi, '\n'));
+			var notify = function() {
+				BX.UI.Notification.Center.notify({
+					content: content,
+					autoHideDelay: 5000,
+				});
+			};
+
+			if (BX.UI && BX.UI.Notification && BX.UI.Notification.Center)
+			{
+				notify();
+			}
+			else
+			{
+				BX.Runtime.loadExtension('ui.notification').then(notify);
+			}
 		},
 		_completeSaveRequestSuccess(data, stageTransitionAttemptId)
 		{
@@ -2570,6 +2611,19 @@ if(typeof(BX.CrmProgressControl) === "undefined")
 			{
 				this._registerAnalyticsEvent(BX.Crm.Integration.Analytics.Dictionary.STATUS_ERROR);
 			}
+			if (this._previousStepId && this._findStepInfoIndex(this._previousStepId) >= 0)
+			{
+				this._currentStepId = this._previousStepId;
+				this._layout();
+			}
+
+			const isAwaitedTransition = stageTransitionAttemptId !== null
+				&& this._activeStageTransitionAttempt?.id === stageTransitionAttemptId;
+			if (!isAwaitedTransition)
+			{
+				this._notifySaveRequestFailure(data);
+			}
+
 			BX.onCustomEvent(this, 'CrmProgressControlAfterSaveFailed', [
 				this,
 				data,
@@ -2747,6 +2801,8 @@ if(typeof(BX.CrmProgressControl) === "undefined")
 	};
 
 	BX.CrmProgressControl.items = {};
+	// HiddenRequiredFieldGuard::ERROR_CODE on the server
+	BX.CrmProgressControl.hiddenRequiredFieldErrorCode = 'CRM_FIELD_ERROR_REQUIRED_HIDDEN';
 	BX.CrmProgressControl._finalTransitionExtensionPromise = null;
 	BX.CrmProgressControl.getFinalTransitionExtension = function()
 	{

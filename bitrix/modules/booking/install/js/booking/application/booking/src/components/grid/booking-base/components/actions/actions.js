@@ -64,6 +64,7 @@ export const Actions = {
 			ref="node"
 			class="booking-booking-booking-actions"
 			data-element="booking-booking-actions-button"
+			:data-testid="'booking-card-actions-' + bookingId"
 			:data-id="bookingId"
 			:data-resource-id="resourceId"
 			@click="clickHandler"

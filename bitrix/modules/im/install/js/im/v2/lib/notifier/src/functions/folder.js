@@ -1,9 +1,22 @@
 import { Loc } from 'main.core';
+import { type Balloon } from 'ui.notification';
 
-import { ErrorCode } from 'im.v2.const';
+import { ErrorCode, type SystemFolderCodeItem } from 'im.v2.const';
+import { FolderManager } from 'im.v2.lib.folder';
 import { type RunActionError } from 'im.v2.lib.rest';
 
 import { showNotification } from '../utils/notification.js';
+
+// `ui.notification` draws the action itself, so the locator of the way back is an option of the action
+// and not markup of ours: a balloon stands outside the tree of whoever asked for it.
+const HIDE_UNDO_TEST_ID = 'im-folder-hide-undo';
+
+// One name for every notice of a hide, the one offering a way back and the one promising nothing
+// alike: `ui.notification` keeps a single balloon per name and rewrites it, text and actions
+// together, so the next hide replaces the notice of the previous one instead of standing beside it.
+// Two of them read the same word for word and neither names its folder, and a balloon carrying a
+// way back lives at least twenty seconds - long enough for the second hide to land next to it.
+const HIDE_NOTIFICATION_ID = 'im-folder-hide';
 
 export const FolderNotifier = {
 	handleCompositionError(error: RunActionError): void
@@ -70,13 +83,30 @@ export const FolderNotifier = {
 		showNotification(Loc.getMessage('IM_NOTIFIER_FOLDER_CHAT_ADD_COMPLETE'));
 	},
 
-	// Both confirmations speak of the navigation alone and never of the composition of "All": that link
-	// is explained where the user meets it - by the caption of the hidden section and by the locked
-	// source row - and a message that fades cannot answer a question asked a week later. Neither phrase
-	// carries a count: one save brings back as many folders as it likes and still says this once.
-	onHideComplete(): void
+	// The promise follows a property of the folder and not the change this hide made: a folder whose
+	// chats were in "All" already reads the very same phrase.
+	onHideComplete(folderCode: ?SystemFolderCodeItem, onUndo: (event: Event, balloon: Balloon) => void): void
 	{
-		showNotification(Loc.getMessage('IM_NOTIFIER_FOLDER_HIDE_COMPLETE'));
+		if (!FolderManager.hasOwnSourceInAll(folderCode))
+		{
+			showNotification(Loc.getMessage('IM_NOTIFIER_FOLDER_HIDE_COMPLETE'), {
+				id: HIDE_NOTIFICATION_ID,
+				// The rewrite of a balloon drops what the previous hide offered, so a notice that has
+				// no way back of its own says so instead of leaving the one standing there.
+				actions: [],
+			});
+
+			return;
+		}
+
+		showNotification(Loc.getMessage('IM_NOTIFIER_FOLDER_HIDE_COMPLETE_CHATS_IN_ALL'), {
+			id: HIDE_NOTIFICATION_ID,
+			actions: [{
+				title: Loc.getMessage('IM_NOTIFIER_FOLDER_HIDE_UNDO'),
+				testId: HIDE_UNDO_TEST_ID,
+				events: { click: onUndo },
+			}],
+		});
 	},
 
 	onShowComplete(): void

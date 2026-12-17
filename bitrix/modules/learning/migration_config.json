@@ -1,0 +1,11 @@
+{
+	"defaultTableName": "b_learn_lesson",
+	"installDirectoriesMapping": {
+		"install/admin": "admin",
+		"install/components": "components",
+		"install/images": "images/learning",
+		"install/public/js": "js",
+		"install/public/template": "templates/learning",
+		"install/themes": "themes"
+	}
+}

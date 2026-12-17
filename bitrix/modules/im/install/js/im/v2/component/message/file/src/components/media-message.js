@@ -115,9 +115,7 @@ export const MediaMessage = {
 				return false;
 			}
 
-			const reactions = this.$store.getters['messages/reactions/getByMessageId'](this.message.id);
-
-			return Object.keys(reactions?.reactionCounters ?? {}).length > 0;
+			return this.$store.getters['messages/reactions/getTotalCountByMessageId'](this.message.id) > 0;
 		},
 		// The plate of the thread is drawn inside the bubble and takes its rounding from it, so a media
 		// message carrying one needs the bubble - without it the plate hangs under the picture as a bare

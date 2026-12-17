@@ -122,7 +122,6 @@ export class BitrixCallLegacy extends AbstractCall
 	// The reconnect event is sent by the reconnectionEventCount setter, which sees no reason of its own.
 	#reconnectionReason: ?string = null;
 	#reconnectionReasonInfo: ?string = null;
-	#cameraOffHeldForRecapture = false;
 
 	// ALG-01 state. It belongs to this connection and dies with it: the counter and the timer are
 	// dropped in destroy(), and every connection point starts a new incident.
@@ -135,6 +134,22 @@ export class BitrixCallLegacy extends AbstractCall
 	// The name of the refusal the last camera capture ended with. The client API reports the error and
 	// the failed publication as two separate events; this carries the first over to the second.
 	#cameraCaptureRefusal: ?string = null;
+	// Set while a published camera is captured again and its "off" has not been sent for that capture.
+	#cameraOffHeldForRecapture = false;
+	// Set while this engine keeps the camera button held for its own publishing. The block the hold asks
+	// for is a plain flag in the view, shared with every other reason that blocks the same button - a
+	// missing right to broadcast video, a legacy mobile peer, a camera the browser will not give. An
+	// unconditional release would clear those blocks too, and the outcomes of one publication arrive
+	// more than once: a first capture ends with GetUserMediaEnded and then with PublishSucceed.
+	#cameraPublishingHold: boolean = false;
+	// Number of camera captures started by setCameraId() that have not settled yet. A capture owns the
+	// hold for as long as it runs: the client reports the outcomes of the switch itself - a
+	// GetUserMediaEnded, then a PublishSucceed - and one of them arriving mid-switch would unblock the
+	// button while the capture behind it is still going. A second setCameraId() during a running switch
+	// does not start a second capture: the client puts the device aside and hands back the very promise
+	// of the switch in flight, so both callers wake on one settlement, and the count is what makes the
+	// last of them the only one allowed to let the hold go.
+	#cameraCaptureCount: number = 0;
 	#screenSharedAt = null;
 
 	constructor(config)
@@ -712,50 +727,60 @@ export class BitrixCallLegacy extends AbstractCall
 				this.#setPublishingState(MediaStreamsKinds.Camera, true);
 			}
 
+			this.#cameraCaptureCount++;
+
 			this.CallApi.switchActiveVideoDevice(this.cameraId)
 				.then(() => {
-					if (Hardware.isCameraOn)
+					// The capture is over before anything below it runs: the branches that follow are the
+					// ones that give the hold up, and a count still standing would make them no-op.
+					this.#endCameraCapture();
+
+					try
 					{
-						this.runCallback('onUpdateLastUsedCameraId');
-
-						if (this.CallApi.isVideoPublished() && this.canChangeMediaDevices())
+						if (Hardware.isCameraOn)
 						{
-							const track = CallStreamManager.getLocalStream(MediaStreamsKinds.Camera);
-							const kind = Util.MediaKind[MediaStreamsKinds.Camera];
-							const mediaRenderer = new MediaRenderer({ kind, track });
+							this.runCallback('onUpdateLastUsedCameraId');
 
-							this.runCallback(CallEvent.onLocalMediaReceived, {
-								mediaRenderer,
-								tag: 'main',
-								stream: mediaRenderer.stream,
-							});
-
-							if (this.CallApi.isVideoPublished())
+							if (this.CallApi.isVideoPublished() && this.canChangeMediaDevices())
 							{
-								this.#setPublishingState(MediaStreamsKinds.Camera, false);
+								const track = CallStreamManager.getLocalStream(MediaStreamsKinds.Camera);
+								const kind = Util.MediaKind[MediaStreamsKinds.Camera];
+								const mediaRenderer = new MediaRenderer({ kind, track });
+
+								this.runCallback(CallEvent.onLocalMediaReceived, {
+									mediaRenderer,
+									tag: 'main',
+									stream: mediaRenderer.stream,
+								});
+
+								if (this.CallApi.isVideoPublished())
+								{
+									this.#releaseCameraPublishingHold();
+								}
 							}
-						}
-						else if (!this.canChangeMediaDevices())
-						{
-							this.runCallback(CallEvent.onNeedResetMediaDevicesState);
+							else if (!this.canChangeMediaDevices())
+							{
+								this.runCallback(CallEvent.onNeedResetMediaDevicesState);
+							}
+							else
+							{
+								this.#setPublishingState(MediaStreamsKinds.Camera, true);
+								this.localVideoShown = true;
+								this.CallApi.enableVideo({calledFrom: 'switchActiveVideoDevice', skipUnpause: true});
+							}
 						}
 						else
 						{
-							this.#setPublishingState(MediaStreamsKinds.Camera, true);
-							this.localVideoShown = true;
-							this.CallApi.enableVideo({calledFrom: 'switchActiveVideoDevice', skipUnpause: true});
+							this.#releaseCameraPublishingHold();
 						}
 					}
-					else
+					catch (error)
 					{
-						this.#setPublishingState(MediaStreamsKinds.Camera, false);
+						this.#onCameraSwitchFailed(error);
 					}
-				})
-				.catch((e) =>
-				{
-					this.log(e);
-					console.error(e);
-					this.#onBeforeLocalMediaRendererRemoved(MediaStreamsKinds.Camera);
+				}, (error) => {
+					this.#endCameraCapture();
+					this.#onCameraSwitchFailed(error);
 				});
 		}
 	};
@@ -811,6 +836,7 @@ export class BitrixCallLegacy extends AbstractCall
 	{
 		if (deviceType === MediaStreamsKinds.Camera)
 		{
+			this.#cameraPublishingHold = publishing;
 			this.runCallback(CallEvent.onCameraPublishing, {
 				publishing
 			});
@@ -820,6 +846,66 @@ export class BitrixCallLegacy extends AbstractCall
 			this.runCallback(CallEvent.onMicrophonePublishing, {
 				publishing
 			});
+		}
+	}
+
+	/**
+	 * One capture less, and never fewer than none. The guard of the hold asks for a count back at zero,
+	 * so a decrement past it would keep the button blocked for the rest of the call. The count is
+	 * raised once per capture, but the continuations that lower it run on wake-up, where a throw of
+	 * their own can meet the one the client reports - a floor keeps the guard reachable from both.
+	 */
+	#endCameraCapture(): void
+	{
+		this.#cameraCaptureCount = Math.max(0, this.#cameraCaptureCount - 1);
+	}
+
+	/**
+	 * The one way a camera switch ends badly, wherever the throw comes from: the client refusing the
+	 * switch, or a branch of the continuation reaching for a call that is already gone. Both owe the
+	 * log the error and the view a teardown, and the teardown is what gives the hold up.
+	 */
+	#onCameraSwitchFailed(error): void
+	{
+		this.log(error);
+		console.error(error);
+		this.#onBeforeLocalMediaRendererRemoved(MediaStreamsKinds.Camera);
+	}
+
+	/**
+	 * Drops what the previous connection left behind, as the next CallApi is built. Both fields belong
+	 * to the client that is gone: a hold kept here would be given up by the first outcome of the new
+	 * connection, which never took it, and a count kept here would answer the guard forever. No
+	 * continuation of the old client wakes up to lower the count itself: the promise of a client
+	 * that is gone settles for nobody, which is why the count is stuck in the first place. Should one
+	 * ever wake, it would run its whole body against the new client, and the floor in
+	 * #endCameraCapture() is what keeps the count of that from going below zero.
+	 */
+	#resetCameraPublishingState(): void
+	{
+		this.#cameraPublishingHold = false;
+		this.#cameraCaptureCount = 0;
+	}
+
+	/**
+	 * Ends the camera publishing hold, once. Every outcome of a publication releases it, and a single
+	 * publication brings more than one: the capture of a camera that is not live yet ends with
+	 * GetUserMediaEnded, the publication that follows it with PublishSucceed, and a teardown can arrive
+	 * on top of both. The hold answers which of them is the one that releases - the first, whichever it
+	 * turns out to be - so the button is unblocked once and the outcomes after it cost nothing.
+	 *
+	 * It also keeps the release addressed: the view keeps one blocked flag per button, so a release with
+	 * no hold of this engine behind it would lift a block another reason still holds.
+	 *
+	 * A capture still running holds on to it whatever the outcome says: the events of a device switch
+	 * arrive while the switch is in the middle of it, and the switch gives the hold up itself once it
+	 * is over.
+	 */
+	#releaseCameraPublishingHold(): void
+	{
+		if (this.#cameraPublishingHold && this.#cameraCaptureCount === 0)
+		{
+			this.#setPublishingState(MediaStreamsKinds.Camera, false);
 		}
 	}
 
@@ -984,6 +1070,13 @@ export class BitrixCallLegacy extends AbstractCall
 	 */
 	inviteUsers(config: { users: number[], show?: boolean, manualInvite?: boolean } = {}): Promise
 	{
+		if (!this.ready)
+		{
+			// The classic scheme has no join preparation, so the episode is signed here, before its
+			// first signal. An invite in the middle of a call opens no episode and keeps the value.
+			this.rotateInstanceId(Util.getUuidv4());
+		}
+
 		this.beginParticipation();
 		let users = Type.isArray(config.users) ? config.users : this.users;
 
@@ -1133,6 +1226,11 @@ export class BitrixCallLegacy extends AbstractCall
 	 */
 	answer(config = {})
 	{
+		if (!this.ready)
+		{
+			this.rotateInstanceId(Util.getUuidv4());
+		}
+
 		this.beginParticipation();
 		const joinAsViewer = config.joinAsViewer === true;
 		this.videoEnabled = Hardware.isCameraOn;
@@ -1311,6 +1409,8 @@ export class BitrixCallLegacy extends AbstractCall
 				this.#setMediaLogContext();
 				this.CallApi = new CallLegacy(this.userId);
 
+				this.#resetCameraPublishingState();
+
 				/*if (Hardware.isCameraOn) // transfered to #onCallConnected
 				{
 					this.localVideoShown = true;
@@ -1473,6 +1573,7 @@ export class BitrixCallLegacy extends AbstractCall
 		this.CallApi.on('MediaMutedBySystem', this.#onMediaMutedBySystem);
 		this.CallApi.on('PublishFailed', this.#onLocalMediaRendererEnded);
 		this.CallApi.on('PublishEnded', this.#onLocalMediaRendererEnded);
+		this.CallApi.on('PublishSkipped', this.#onLocalMediaPublishSkipped);
 		this.CallApi.on('GetUserMediaStarted', this.#onGetUserMediaStarted.bind(this));
 		this.CallApi.on('GetUserMediaEnded', this.#onGetUserMediaEnded);
 		this.CallApi.on('GetUserMediaSuccess', this.#onGetUserMediaSuccess.bind(this));
@@ -1522,6 +1623,7 @@ export class BitrixCallLegacy extends AbstractCall
 			this.CallApi.on('PublishSucceed', BX.DoNothing);
 			this.CallApi.on('PublishFailed', BX.DoNothing);
 			this.CallApi.on('PublishEnded', BX.DoNothing);
+			this.CallApi.on('PublishSkipped', BX.DoNothing);
 			this.CallApi.on('GetUserMediaEnded', BX.DoNothing);
 			this.CallApi.on('RemoteMediaAvailable',  BX.DoNothing);
 			this.CallApi.on('RemoteMediaUnavailable',  BX.DoNothing);
@@ -1730,7 +1832,9 @@ export class BitrixCallLegacy extends AbstractCall
 
 	__onPullEventAnswerSelf(params)
 	{
-		if (params.callInstanceId === this.instanceId)
+		// The echo of our own answer, from this episode or from one we have already left, is not
+		// an answer from another device.
+		if (this.isOwnInstanceId(params.callInstanceId))
 		{
 			return;
 		}
@@ -1798,7 +1902,7 @@ export class BitrixCallLegacy extends AbstractCall
 		// Removal from the chat is not such a path: there the hangup is addressed after the user
 		// is dropped from the call, so it never reaches them, and their client is taken out of
 		// the call by `im` instead (ChatUserLeave -> onChatAccessLost -> leaveCurrentCall).
-		const isOwnSession = !callInstanceId || callInstanceId === this.instanceId;
+		const isOwnSession = this.isOwnInstanceId(callInstanceId);
 
 		if (!this.ready)
 		{
@@ -1814,9 +1918,10 @@ export class BitrixCallLegacy extends AbstractCall
 			return;
 		}
 
-		if (!isOwnSession)
+		if (!this.isCurrentInstanceId(callInstanceId))
 		{
-			// Another device of ours left, this session stays.
+			// Another device of ours, or an episode of ours that has already ended: either way the
+			// decision is not about the episode we are in now, and this one stays.
 			return;
 		}
 
@@ -1902,7 +2007,10 @@ export class BitrixCallLegacy extends AbstractCall
 
 	#onPullEventPing = (params) =>
 	{
-		if (params.callInstanceId === this.instanceId)
+		// An episode of ours that has already ended pings no less than the current one: its echo
+		// is not an entry somewhere else. A ping that names no episode at all is left to the
+		// sender check below, the way it was before.
+		if (params.callInstanceId && this.isOwnInstanceId(params.callInstanceId))
 		{
 			// ignore self ping
 			return;
@@ -1987,6 +2095,10 @@ export class BitrixCallLegacy extends AbstractCall
 				// The discrepancy the series chases is gone: the camera is published again.
 				this.#resetRecovery();
 
+				// An outcome of the publication ends the hold whatever the intent is by now, so the
+				// release stands before the early return and not after it.
+				this.#releaseCameraPublishingHold();
+
 				if (!this.videoEnabled)
 				{
 					return;
@@ -2042,7 +2154,7 @@ export class BitrixCallLegacy extends AbstractCall
 		}
 		else if (source === MediaStreamsKinds.Camera)
 		{
-			this.#setPublishingState(MediaStreamsKinds.Camera, false);
+			this.#releaseCameraPublishingHold();
 		}
 	};
 
@@ -2084,6 +2196,23 @@ export class BitrixCallLegacy extends AbstractCall
 				break;
 		}
 	}
+
+	/**
+	 * The publication never started: the client left enableVideo before any capture or publication, so no
+	 * outcome of a publication follows and the hold taken for that attempt has nothing else to release it.
+	 * The hold is all this handler answers for - the track was never touched, which leaves the teardown,
+	 * the recovery series and the camera intent to the outcomes that do touch it.
+	 */
+	#onLocalMediaPublishSkipped = (mediaStreamsKind, reason) => {
+		if (mediaStreamsKind !== MediaStreamsKinds.Camera)
+		{
+			return;
+		}
+
+		this.log('__onLocalMediaPublishSkipped', reason);
+
+		this.#releaseCameraPublishingHold();
+	};
 
 	/**
 	 * The camera half of the shared teardown handler: the microphone and the screen keep their behaviour
@@ -2170,6 +2299,7 @@ export class BitrixCallLegacy extends AbstractCall
 		{
 			this.#cameraCaptureRefusal = null;
 			this.getUserMediaFulfilled.video = false;
+			// A re-capture holds the "off" back until it ends without a camera, see CallLegacy.#getUserMedia.
 			if (options.recapture)
 			{
 				this.#cameraOffHeldForRecapture = true;
@@ -2188,6 +2318,7 @@ export class BitrixCallLegacy extends AbstractCall
 	};
 
 	#onGetUserMediaSuccess = (options) => {
+		// A camera switched off during the re-capture keeps the "off" held: GetUserMediaEnded reports it.
 		if (options.video && Hardware.isCameraOn)
 		{
 			this.#cameraOffHeldForRecapture = false;
@@ -2208,13 +2339,14 @@ export class BitrixCallLegacy extends AbstractCall
 	#onGetUserMediaEnded = (options) => {
 		if (options.video && this.#cameraOffHeldForRecapture)
 		{
+			// The re-capture ended without a camera on, so nothing is published any more.
 			this.#cameraOffHeldForRecapture = false;
 			this.signaling.sendCameraState(false);
 		}
 
 		if (options.video)
 		{
-			this.#setPublishingState(MediaStreamsKinds.Camera, false);
+			this.#releaseCameraPublishingHold();
 			this.getUserMediaFulfilled.video = true;
 		}
 
@@ -2331,6 +2463,7 @@ export class BitrixCallLegacy extends AbstractCall
 					stream: new MediaStream(),
 					removed: true,
 				});
+				this.#releaseCameraPublishingHold();
 				break;
 			case MediaStreamsKinds.Microphone:
 				this.#setPublishingState(MediaStreamsKinds.Microphone, false);

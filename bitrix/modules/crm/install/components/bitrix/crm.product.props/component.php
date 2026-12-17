@@ -126,5 +126,26 @@ $arResult =
 		$arResult
 	);
 
+if (
+	$componentPage === 'productprops_edit'
+	&& !empty($arParams['SETTINGS_HUB_URL'])
+	&& \Bitrix\Main\Context::getCurrent()->getRequest()->getQuery('SIDE_PANEL_SAVE') === 'Y'
+)
+{
+	?>
+	<script>
+		BX.ready(function() {
+			var panel = top.BX && top.BX.SidePanel && top.BX.SidePanel.Instance;
+			var slider = panel && panel.getSliderByWindow(window);
+			if (slider)
+			{
+				slider.close();
+			}
+		});
+	</script>
+	<?
+	return;
+}
+
 $this->IncludeComponentTemplate($componentPage);
 ?>

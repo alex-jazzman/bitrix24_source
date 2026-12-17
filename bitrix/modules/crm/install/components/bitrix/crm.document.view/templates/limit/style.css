@@ -3,7 +3,7 @@
 }
 
 .document-limit-inner {
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 	padding: 50px 24px 175px 24px;
 	border-radius: var(--document-limit-border-radius, var(--ui-border-radius-md));
 }
@@ -11,14 +11,14 @@
 .document-limit-desc {
 	padding: 0 0 75px 200px;
 	margin-bottom: 30px;
-	border-bottom: 1px solid #eeeef0;
+	border-bottom: 1px solid var(--ui-color-raw-border-eef, #eeeef0);
 	position: relative;
 }
 
 .document-limit-desc-text {
 	font: 16px/24px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
-	color: #525c69;
+	color: var(--ui-color-raw-text-556, #525c69);
 }
 
 .document-limit-desc-number {

@@ -14,12 +14,12 @@ import { CrmHubShell, CrmHubSavePanel, normalizeHubDescription } from 'crm.setti
 
 import { SpControlType } from '../const/descriptor';
 import { useTypeHubStore } from '../model/type-hub-store';
-import { TypeFormAdapter } from '../infrastructure/service/type-form-adapter';
-import { SaveType, getCurrentSlider } from '../feature/save-type';
+import { TypeFormAdapter, type TypeFormSaveError } from '../infrastructure/service/type-form-adapter';
+import { SaveType, getCurrentSlider, routeSaveErrors } from '../feature/save-type';
 import { DeleteType } from '../feature/delete-type';
 import { ConfirmCloseGuard } from '../feature/confirm-close';
 import { DeferredTypeUpdate } from '../feature/deferred-type-update';
-import { dropFrameQueryParams, readSavedCustomSectionState, resolveAfterSaveAction } from '../lib/after-save/after-save';
+import { dropFrameQueryParams, resolveAfterSaveAction } from '../lib/after-save/after-save';
 import { applyChildToggle, applyMasterToggle } from '../lib/linked-user-fields-sync/linked-user-fields-sync';
 import { canRegisterCancelEvent, resolveCancelElement } from '../lib/cancel-attribution/cancel-attribution';
 import { resolveCreationPreviewState } from '../lib/creation-preview/creation-preview';
@@ -43,17 +43,28 @@ import {
 	RECYCLE_BIN_ACTION,
 } from '../const/action-keys';
 import { resolveActionUrl } from '../lib/resolve-feature-card-action/resolve-feature-card-action';
+import {
+	resolveMultifieldsControlDisabled,
+} from '../lib/resolve-multifields-control-disabled/resolve-multifields-control-disabled';
 import { revertForm } from '../lib/revert-form/revert-form';
 import { settleSavedDescription, toDescriptionValue } from '../lib/saved-description/saved-description';
-import { type HubBaseline } from '../lib/hub-baseline/hub-baseline';
+import { type HubBaseline, readAdditionalCustomSectionIds } from '../lib/hub-baseline/hub-baseline';
+import {
+	resolveSavedInPlaceCustomSections,
+	type WorkspaceUpdate,
+} from '../lib/custom-sections-snapshot/custom-sections-snapshot';
 import { isTypeHubPanelFixed } from '../lib/panel-fixed-state/panel-fixed-state';
+import {
+	hasPrimaryCustomSection,
+	isPageCodeWithoutSection,
+	readSavedPageAddress,
+} from '../lib/collect-type-fields/collect-type-fields';
 import { CrmTypeHubRelationControl } from '../component/relation-control';
 import { CrmTypeHubCustomSectionControl } from '../component/custom-section-control';
 import { CrmTypeHubLinkedUserFieldsControl } from '../component/linked-user-fields-control';
 import { CrmTypeHubStartCatalogControl } from '../component/start-catalog-control';
-import { CrmTypeHubStartCatalogCheckboxControl } from '../component/start-catalog-checkbox-control';
 import { CrmTypeHubCardsSection } from '../component/cards-section';
-import { CrmTypeHubPassport } from '../component/passport';
+import { CrmTypeHubPassport, resolvePageAddressPrefix } from '../component/passport';
 import { CrmTypeHubPermissionsSection } from '../component/permissions-section';
 import { CrmTypeHubRelationsSection } from '../component/relations-section';
 
@@ -73,6 +84,12 @@ const HOST_CLASS = 'crm-type-hub-host';
 // params, because that is where they arrived from and what the next load parses again.
 const CARRIED_QUERY_PARAM_NAMES: ReadonlyArray<string> = ['isExternal', 'automatedSolutionId', 'c_sub_section'];
 
+type HubAppParams = Record<string, any> & {
+	isCreationPreview?: unknown;
+	isPersonAvailable?: unknown;
+	personUnavailableReason?: unknown;
+};
+
 const HubApp = defineComponent({
 	name: 'CrmTypeHubApp',
 	components: {
@@ -86,7 +103,7 @@ const HubApp = defineComponent({
 	},
 	props: {
 		params: {
-			type: Object as PropType<Record<string, any>>,
+			type: Object as PropType<HubAppParams>,
 			required: true,
 		},
 	},
@@ -105,6 +122,8 @@ const HubApp = defineComponent({
 
 		const isWaiting = ref(false);
 		const errors = ref<string[]>([]);
+		// The refusal of the page address, shown under its field instead of the alert above.
+		const pageCodeError = ref('');
 		const isCancelEventRegistered = ref(false);
 		// Element of a close whose cancel event is postponed until the exit is confirmed (Esc).
 		const deferredCancelElement = ref<string | null>(null);
@@ -147,6 +166,24 @@ const HubApp = defineComponent({
 		const getTypeId = (): number => Number(adapter.getModel().getId() ?? 0);
 		const showErrors = (list: string[]): void => {
 			errors.value = Array.isArray(list) ? list : [String(list)];
+		};
+
+		store.setSavedPage(readSavedPageAddress(params) ?? { pageCode: null, pageUrl: null });
+		// The address of the page is offered with the placement it belongs to: the version capability of the server,
+		// and the rights of the placement itself.
+		const isPageAddressOffered = Boolean(params.isCustomSectionsAvailable)
+			&& Boolean(params.isAddressEditingSupported)
+			&& customSectionMeta.canEditAutomatedSolution
+		;
+		const showSaveErrors = (error: TypeFormSaveError): void => {
+			if (error.savedPage)
+			{
+				store.applySavedPage(error.savedPage, error.submittedPageCode);
+			}
+
+			const view = routeSaveErrors(error, isPageAddressOffered);
+			pageCodeError.value = view.pageCodeError;
+			errors.value = view.messages;
 		};
 
 		// The update event of a save that leaves the slider open waits for the slider to close
@@ -306,6 +343,7 @@ const HubApp = defineComponent({
 				// 'stay'. The banner of an earlier failed attempt goes: success used to close the slider,
 				// so nothing ever had to clear it.
 				errors.value = [];
+				pageCodeError.value = '';
 
 				if (slider)
 				{
@@ -322,7 +360,7 @@ const HubApp = defineComponent({
 			setWaiting: (waiting) => {
 				isWaiting.value = waiting;
 			},
-			showErrors,
+			showSaveErrors,
 			markCancelEventRegistered: () => {
 				isCancelEventRegistered.value = true;
 			},
@@ -423,17 +461,21 @@ const HubApp = defineComponent({
 		const records = resolveHubRecords(
 			Boolean(params.isCustomSectionsAvailable),
 			isSmartProcessStartFormsEnabled,
+			params.personUnavailableReason,
 		);
 
 		const controlRegistry: Record<string, any> = {};
 		provide('hubControlRegistry', controlRegistry);
+		// A workplace renamed in its own slider keeps the new title in the snapshot of the next save.
+		provide('hubCustomSectionRenamed', (update: WorkspaceUpdate): void => {
+			adapter.renameCustomSectionInSnapshot(update.id, update.title);
+		});
 
 		const formControls = markRaw({
 			[SpControlType.Relation]: CrmTypeHubRelationControl,
 			[SpControlType.CustomSection]: CrmTypeHubCustomSectionControl,
 			[SpControlType.LinkedUserFields]: CrmTypeHubLinkedUserFieldsControl,
 			[SpControlType.StartCatalog]: CrmTypeHubStartCatalogControl,
-			[SpControlType.Checkbox]: CrmTypeHubStartCatalogCheckboxControl,
 		});
 
 		return {
@@ -455,6 +497,8 @@ const HubApp = defineComponent({
 			startCatalogMeta,
 			isWaiting,
 			errors,
+			pageCodeError,
+			isPageAddressOffered,
 			isCancelEventRegistered,
 			deferredCancelElement,
 			currentSliderEvent,
@@ -468,6 +512,8 @@ const HubApp = defineComponent({
 			cardsSections: resolveCardsLayouts().map((layout) => ({
 				slotName: `section-${layout.sectionId}`,
 				layout,
+				allowPersonPreview: creationPreview.allowPersonPreview
+					&& layout.cards.some((card) => card.recordId === 'sp-person'),
 			})),
 		};
 	},
@@ -503,9 +549,8 @@ const HubApp = defineComponent({
 		{
 			return isTypeHubPanelFixed(this.isDirty, Boolean(this.params.isNew), this.creationPreview.active);
 		},
-		// Handed to the content of every section slot as `:inert`, never to the root: the hero is
-		// rendered INSIDE the shell (slot #passport), inert is inherited, and no descendant can opt out
-		// of it — the hero would go dark together with the sections it is supposed to survive.
+		// The hero stays outside the inert sections. The card section that owns the person setting is the
+		// only exception during creation preview; that component inerts its neighboring controls itself.
 		contentInert(): boolean
 		{
 			return this.creationPreview.contentInert;
@@ -526,6 +571,24 @@ const HubApp = defineComponent({
 		isCreationSaveDisabled(): boolean
 		{
 			return String(this.store.title ?? '').trim() === '';
+		},
+		// The typed code until the save answer or "Отменить" replace it, the saved one otherwise.
+		pageCode(): string
+		{
+			return this.store.customSectionPageCode ?? this.store.pageCode ?? '';
+		},
+		// The saved address names the section of the saved placement only; another workplace has no known prefix yet.
+		pagePrefix(): string
+		{
+			const isSavedPlacement = String(this.store.customSectionId) === String(this.store.snapshot.customSectionId);
+
+			return resolvePageAddressPrefix(isSavedPlacement ? this.store.pageUrl : null);
+		},
+		// Without the primary workplace there is no page to address. A code typed before the workplace was dropped
+		// stays editable: the save refuses it, and typing the saved code back is one of the ways out.
+		isPageCodeLocked(): boolean
+		{
+			return !hasPrimaryCustomSection(this.store.customSectionId) && this.store.customSectionPageCode === null;
 		},
 	},
 	mounted(): void
@@ -564,6 +627,16 @@ const HubApp = defineComponent({
 				// would be compared by isDirty and could leak into the save payload.
 				categoriesCount: Number(this.params.categoriesCount ?? 0),
 				isRecyclebinControlDisabled: this.params.isRecyclebinControlDisabled,
+				// From the committed snapshot, not the values: switching the flag off locks the switch on a
+				// type with a schema that is not ready only after the save has gone through.
+				isMultifieldsControlDisabled: resolveMultifieldsControlDisabled(
+					this.params.isMultifieldsSchemaReady,
+					this.store.snapshot.isMultifieldsEnabled === true,
+				),
+				isPersonAvailable: this.params.isPersonAvailable === true,
+				savedIsPersonEnabled: this.store.snapshot.isPersonEnabled === true,
+				personUnavailableReason: this.params.personUnavailableReason ?? null,
+				isWaiting: this.isWaiting,
 				hubActionUrls: this.actionUrls,
 				linkedUserFieldsMeta: this.linkedUserFieldsMeta,
 				relationsCatalog: this.params.relationsCatalog,
@@ -728,12 +801,26 @@ const HubApp = defineComponent({
 		},
 		handleSave(): void
 		{
+			// A code typed for the page of a workplace that is no longer chosen is refused here, before the request:
+			// the unchanged code goes away with the workplace, a changed one has nowhere to go.
+			if (this.isPageAddressOffered && isPageCodeWithoutSection(this.store.values))
+			{
+				this.pageCodeError = Loc.getMessage('CRM_TYPE_DETAIL_HUB_PAGE_ADDRESS_WITHOUT_SECTION') ?? '';
+
+				return;
+			}
+
 			this.saveType.execute();
+		},
+		handlePageCodeUpdate(value: string): void
+		{
+			this.store.setPageCode(value);
 		},
 		// Cancel action: the baseline is composed after the store revert and handed to the controls, since
 		// their `snapshot` prop is still the pre-revert render at this point.
 		handleCancel(): void
 		{
+			this.pageCodeError = '';
 			revertForm(this.store, Object.values(this.controlRegistry), () => this.buildSnapshot());
 		},
 		// A save that leaves the screen open (afterSave, 'stay'): the form becomes the saved state, as if
@@ -742,7 +829,7 @@ const HubApp = defineComponent({
 		//    the form dirty, and then nothing is re-seeded: the revert below would wipe that edit.
 		//  - The placement is taken from the server's answer: the store follows customSectionId only,
 		//    its isSelected flags are those of the load, and a section typed in the inline editor still
-		//    carries its temporary id.
+		//    carries its temporary id. The snapshot of the workplaces follows the re-seeded list only.
 		//  - Then the same path as "Отменить": the store "reverts" to the snapshot just committed, that
 		//    is stays as it is, and every registered control gets the full baseline — the placement
 		//    control re-reads its original section and drops the permissions warning, the relations
@@ -750,16 +837,27 @@ const HubApp = defineComponent({
 		handleSavedInPlace(event: BaseEvent): void
 		{
 			const data = event.getData() as { responseData?: unknown } | null;
-			if (!settleSavedDescription(this.store, data?.responseData))
+			// Before the dirty check: a moved page comes back with a generated code the form did not send.
+			const savedPage = readSavedPageAddress(data?.responseData);
+			if (savedPage !== null)
 			{
-				return;
+				this.store.applySavedPage(savedPage);
 			}
-
-			const saved = readSavedCustomSectionState(data?.responseData);
+			const isClean = settleSavedDescription(this.store, data?.responseData);
+			const saved = resolveSavedInPlaceCustomSections(isClean, data?.responseData);
 			if (saved !== null)
 			{
-				this.store.setCustomSectionState(saved);
+				this.adapter.takeCustomSectionsSnapshotFromSaveResponse(data?.responseData);
+				this.store.setCustomSectionState({
+					...saved,
+					additionalCustomSectionIds: readAdditionalCustomSectionIds(data?.responseData as HubBaseline),
+				});
 				this.store.commitSnapshot();
+			}
+
+			if (!isClean)
+			{
+				return;
 			}
 
 			revertForm(this.store, Object.values(this.controlRegistry), () => this.buildSnapshot());
@@ -1005,7 +1103,14 @@ const HubApp = defineComponent({
 						:creation-save-in-progress="isWaiting"
 						:creation-save-disabled="isCreationSaveDisabled"
 						:creation-mode="creationPreview.active"
+						:page-address-offered="isPageAddressOffered"
+						:page-code="pageCode"
+						:page-prefix="pagePrefix"
+						:has-page-address="store.pageUrl !== null"
+						:page-code-locked="isPageCodeLocked"
+						:page-code-error="pageCodeError"
 						@update="handleUpdate"
+						@update:page-code="handlePageCodeUpdate"
 						@creation-save="handleSave"
 						@creation-cancel="handleCreationCancel"
 					/>
@@ -1025,7 +1130,8 @@ const HubApp = defineComponent({
 						:records="sectionRecords"
 						:snapshot="snapshot"
 						:controls="formControls"
-						:inert="contentInert || null"
+						:inert="contentInert && !entry.allowPersonPreview ? '' : null"
+						:allow-person-preview="entry.allowPersonPreview"
 						@update="handleUpdate"
 						@action="handleAction"
 					/>
@@ -1185,6 +1291,7 @@ function buildInitialValues(params: Record<string, any>): Record<string, unknown
 			child: catalogToEntries(catalog.child),
 		},
 		customSectionId: Number(type.customSectionId ?? 0),
+		additionalCustomSectionIds: readAdditionalCustomSectionIds({ type }),
 		customSections: Array.isArray(type.customSections) ? type.customSections : [],
 		isExternal: Boolean(params.isExternal),
 		// Not a boolean, so pickBooleans leaves it behind: the bound form is seeded by name.

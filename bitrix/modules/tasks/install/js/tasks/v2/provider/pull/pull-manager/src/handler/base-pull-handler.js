@@ -22,4 +22,9 @@ export class BasePullHandler
 	{
 		return data?.FROM_AI === true;
 	}
+
+	isFromGroupAction(data: { FROM_GROUP_ACTION?: boolean }): boolean
+	{
+		return data?.FROM_GROUP_ACTION === true;
+	}
 }

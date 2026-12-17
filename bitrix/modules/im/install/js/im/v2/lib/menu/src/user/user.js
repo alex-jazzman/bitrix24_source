@@ -45,6 +45,7 @@ export class UserMenu extends BaseMenu
 
 		return {
 			title: this.#getKickItemText(),
+			dataset: { testid: `im-user-menu-kick-${this.context.user.id}` },
 			onClick: async () => {
 				const userChoice = await showKickUserConfirm(this.context.dialog.dialogId, this.context.user.id);
 				if (userChoice !== true)

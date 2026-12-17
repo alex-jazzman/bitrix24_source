@@ -1,7 +1,7 @@
 import { Type } from 'main.core';
 
 import { ErrorCode, ErrorKind, type ErrorKindValue } from '../../const/error-code';
-import { type DocumentState, type EditOptions, type EditRefusal, type PageState } from './types';
+import { type DocumentState, type EditOptions, type EditRefusal, type PageState, type WatchOptions } from './types';
 
 /** DTO-02 timings of an editing session, in seconds, for a block which carries none of its own. */
 export const EditTimingDefaults = Object.freeze({
@@ -25,7 +25,24 @@ export function normalizeDocumentState(raw: unknown): DocumentState
 		editRefusal: normalizeEditRefusal(document.editRefusal),
 		edit: normalizeEditOptions(document.edit),
 		pullTag: Type.isStringFilled(document.pullTag) ? document.pullTag : null,
+		watch: normalizeWatchOptions(document.watch),
 	};
+}
+
+/** DTO-02 `watch`: an invalid block is no block at all, the page then renews nothing. */
+export function normalizeWatchOptions(raw: unknown): WatchOptions | null
+{
+	if (!Type.isPlainObject(raw))
+	{
+		return null;
+	}
+
+	const watch = raw as Record<string, unknown>;
+	const fileId = toIdOrNull(watch.fileId);
+
+	return fileId === null
+		? null
+		: { fileId, uniqueCode: Type.isStringFilled(watch.uniqueCode) ? watch.uniqueCode : null };
 }
 
 /** DTO-02 `edit`: an invalid block is no block at all, the page then stays a viewer. */

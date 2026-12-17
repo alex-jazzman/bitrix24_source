@@ -9,19 +9,20 @@ import { Model, NotificationFieldsMap, NotificationTemplateType } from 'booking.
 import { type TemplateTypePreselectionContext } from 'booking.model.resource-creation-wizard';
 import { type ResourceTypeModel } from 'booking.model.resource-types';
 import { type SlotRange } from 'booking.model.resources';
-import { resourceCreationWizardService } from 'booking.provider.service.resource-creation-wizard-service';
+import { resourceCreationWizardFeature } from 'booking.feature.resource-creation-wizard';
 
 import {
 	isMultidayTemplateAvailable,
 	normalizeSlotLength,
 	resolvePreselectedTemplateTypes,
 	shouldPreselectTemplateTypes,
-	type MultidayTemplateAvailability,
-	type TemplateTypeSelection,
 } from '../../lib/slot-length';
+import { type MultidayTemplateAvailability, type TemplateTypeSelection } from '../../lib/types';
 
 import { BaseFields } from './base-fields/base-fields';
+import { Deal } from './deal/deal';
 import { Integration } from './integration/integration';
+import { Overbooking } from './overbooking/overbooking';
 import { ScheduleTypes } from './schedule-types/schedule-types';
 import { ServicesSkus } from './services-skus/services-skus';
 import { SlotLength } from './slot-length/slot-length';
@@ -37,9 +38,11 @@ export const ResourceSettingsCard = {
 	components: {
 		BaseFields,
 		ScheduleTypes,
+		Overbooking,
 		WorkTime,
 		SlotLength,
 		ServicesSkus,
+		Deal,
 		Integration,
 	},
 	data(): Object
@@ -58,8 +61,10 @@ export const ResourceSettingsCard = {
 			companyScheduleSlots: 'getCompanyScheduleSlots',
 			isCompanyScheduleAccess: 'isCompanyScheduleAccess',
 			companyScheduleUrl: 'companyScheduleUrl',
-			isGlobalSchedule: 'isGlobalSchedule',
+			isCompanySchedule: 'isCompanySchedule',
 			templateTypePreselectionContext: 'templateTypePreselectionContext',
+			isCreateMode: 'isCreateMode',
+			isCopyMode: 'isCopyMode',
 		}),
 		resourceName(): string
 		{
@@ -90,7 +95,7 @@ export const ResourceSettingsCard = {
 		},
 		defaultSlotRange(): SlotRange
 		{
-			return this.companyScheduleSlots[0];
+			return { ...this.companyScheduleSlots[0], timezone: this.timezone };
 		},
 		slotSize(): number
 		{
@@ -114,7 +119,7 @@ export const ResourceSettingsCard = {
 		},
 		isEditForm(): boolean
 		{
-			return this.resource.id !== null;
+			return !this.isCreateMode;
 		},
 		resourceTypeTemplateDefaults(): TemplateTypeSelection
 		{
@@ -144,13 +149,7 @@ export const ResourceSettingsCard = {
 		this.initialTimezone = this.getInitialSlotTimeZone();
 		this.selectedSlotLength = this.slotSize;
 
-		const slotRanges = (
-			Type.isArrayFilled(this.resource.slotRanges)
-				? this.resource.slotRanges
-				: this.companyScheduleSlots
-		);
-
-		this.updateSlotRanges(slotRanges);
+		this.updateSlotRanges(this.getInitialSlotRanges());
 		this.applyPreselectedTemplateTypes();
 	},
 	methods: {
@@ -161,7 +160,7 @@ export const ResourceSettingsCard = {
 			'setInvalidResourceType',
 		]),
 		...mapMutations([
-			'setGlobalSchedule',
+			'setIsCompanySchedule',
 			'setTemplateTypePreselectionContext',
 		]),
 		updateResourceName(name): void
@@ -245,6 +244,19 @@ export const ResourceSettingsCard = {
 		{
 			this.updateResource({ slotRanges: this.updateSlotDataForAllRanges(slotRanges) });
 		},
+		getInitialSlotRanges(): SlotRange[]
+		{
+			if (Type.isArrayFilled(this.resource.slotRanges))
+			{
+				return this.resource.slotRanges;
+			}
+
+			return this.markCompanySchedule(this.companyScheduleSlots, this.isCompanySchedule);
+		},
+		markCompanySchedule(slotRanges: SlotRange[], isCompanySchedule: boolean): SlotRange[]
+		{
+			return slotRanges.map((slotRange: SlotRange) => ({ ...slotRange, isCompanySchedule }));
+		},
 		updateSlotLength(value): void
 		{
 			const selectedSlotLength = normalizeSlotLength(value, this.isMultidayFeatureEnabled);
@@ -261,27 +273,42 @@ export const ResourceSettingsCard = {
 		updateSlotDataForAllRanges(inputSlotRanges: SlotRange[]): SlotRange[]
 		{
 			const slotRanges = inputSlotRanges || this.resource.slotRanges;
+			const timezone = this.isCompanySchedule && this.isEditForm
+				? (this.initialTimezone || this.timezone)
+				: this.timezone;
 
 			return slotRanges.map((slotRange: SlotRange) => {
 				return {
 					...slotRange,
 					slotSize: normalizeSlotLength(this.selectedSlotLength, this.isMultidayFeatureEnabled),
-					timezone: this.timezone,
+					timezone: this.isCopyMode ? slotRange.timezone : timezone,
+					isCompanySchedule: this.isCompanySchedule,
 				};
 			});
 		},
-		updateGlobalSchedule(checked: boolean): void
+		updateCompanySchedule(isCompanySchedule: boolean): void
 		{
-			this.setGlobalSchedule(checked);
+			if (isCompanySchedule && !Type.isArrayFilled(this.companyScheduleSlots))
+			{
+				return;
+			}
+
+			this.setIsCompanySchedule(isCompanySchedule);
+
+			const slotRanges = isCompanySchedule ? this.companyScheduleSlots : this.resource.slotRanges;
+
+			this.updateSlotRanges(this.markCompanySchedule(slotRanges, isCompanySchedule));
 		},
 		async fetchData(): void
 		{
-			await resourceCreationWizardService.fetchData();
+			await resourceCreationWizardFeature.fetchData();
 
-			if (!this.isEditForm)
+			if (!this.isCompanySchedule || !Type.isArrayFilled(this.companyScheduleSlots))
 			{
-				this.updateSlotRanges(this.companyScheduleSlots);
+				return;
 			}
+
+			this.updateSlotRanges(this.markCompanySchedule(this.companyScheduleSlots, true));
 		},
 		getInitialSlotTimeZone(): string
 		{
@@ -304,23 +331,25 @@ export const ResourceSettingsCard = {
 				@avatarFileUpdate="updateResourceAvatarFile"
 			/>
 			<ServicesSkus/>
+			<Deal/>
 			<ScheduleTypes
 				data-id="brcw-resource-settings-schedule-types"
 				v-model="isMain"
 			/>
+			<Overbooking/>
 			<Integration/>
 			<WorkTime
 				data-id="brcw-resource-settings-work-time"
 				:initialSlotRanges="slotRanges"
 				:defaultSlotRange="defaultSlotRange"
-				:isGlobalSchedule="isGlobalSchedule"
+				:isCompanySchedule="isCompanySchedule"
 				:initialTimezone="initialTimezone"
 				:currentTimezone="timezone"
 				:isCompanyScheduleAccess="isCompanyScheduleAccess"
 				:companyScheduleUrl="companyScheduleUrl"
 				@update="updateSlotRanges"
-				@updateGlobalSchedule="updateGlobalSchedule"
-				@getGlobalSchedule="fetchData"
+				@updateCompanySchedule="updateCompanySchedule"
+				@getCompanySchedule="fetchData"
 			/>
 			<SlotLength
 				data-id="brcw-resource-settings-slot-length"

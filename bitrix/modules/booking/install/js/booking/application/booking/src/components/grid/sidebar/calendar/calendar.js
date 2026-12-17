@@ -7,7 +7,7 @@ import 'ui.icon-set.main';
 import 'ui.icon-set.actions';
 
 import { EventName, DateFormat, Model, Option, Grid, NavigationUnit, NavigationDirection } from 'booking.const';
-import { optionService } from 'booking.provider.service.option-service';
+import { optionFeature } from 'booking.feature.option';
 import { CounterFloating } from 'booking.component.counter-floating';
 
 import './calendar.css';
@@ -316,7 +316,7 @@ export const Calendar = {
 		{
 			await Promise.all([
 				this.$store.dispatch(`${Model.Interface}/setCalendarExpanded`, !this.calendarExpanded),
-				optionService.setBool(Option.CalendarExpanded, this.calendarExpanded),
+				optionFeature.setBool(Option.CalendarExpanded, this.calendarExpanded),
 			]);
 		},
 		syncWeekRangeSelection(): void

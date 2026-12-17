@@ -18,6 +18,8 @@ export class Modification extends Base
 		return (item.getType() === 'Modification')
 			|| (item.getType() === 'TasksTaskModification')
 			|| (item.getType() === 'RestartAutomation')
+			|| (item.getType() === 'StaffTrackVisitDateChanged')
+			|| (item.getType() === 'StaffTrackVisitWindowChanged')
 			;
 	}
 }

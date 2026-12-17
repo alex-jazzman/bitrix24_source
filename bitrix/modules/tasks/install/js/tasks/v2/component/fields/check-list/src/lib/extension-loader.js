@@ -14,3 +14,8 @@ export function loadAutoLaunch(): Promise<Object>
 {
 	return Runtime.loadExtension('ui.auto-launch');
 }
+
+export function loadCheckListEditor(): Promise<{ CheckListEditorAdapter: Function }>
+{
+	return Runtime.loadExtension('tasks.v2.component.fields.check-list.editor');
+}

@@ -287,6 +287,35 @@ jn.define('im/messenger/controller/recent/manager', (require, exports, module) =
 			}
 		}
 
+		/**
+		 * Destroys the global recent list controllers of the given tabs: a tab that leaves the bar
+		 * takes its list with it. Kept symmetric to the nested one above, and needed for the same
+		 * reason - a tab of a folder is created and destroyed while the app runs.
+		 *
+		 * Without it the collections keep a controller bound to a widget the bar no longer carries,
+		 * and a tab coming back under the same id is woken up instead of built: the wake-up leaves
+		 * on its first question, since nobody marked the list inactive, so the new widget is never
+		 * drawn into.
+		 *
+		 * @param {string[]} recentIds
+		 */
+		destroyGlobalControllers(recentIds)
+		{
+			logger.warn('destroyGlobalControllers', recentIds);
+
+			for (const recentId of recentIds)
+			{
+				const controller = this.controllerCollection.get(recentId);
+				if (controller)
+				{
+					controller.destroy();
+				}
+
+				this.controllerCollection.delete(recentId);
+				this.initializedLists.delete(recentId);
+			}
+		}
+
 		inactiveRecents(mode)
 		{
 			for (const controller of this.controllerCollection.values())

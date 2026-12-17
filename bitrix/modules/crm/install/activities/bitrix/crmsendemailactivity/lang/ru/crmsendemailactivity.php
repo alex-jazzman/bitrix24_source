@@ -25,6 +25,7 @@ $MESS['CRM_SEMA_TIMELINE_ERROR'] = 'Письмо не отправлено. #ERR
 $MESS['CRM_SEMA_ACTIVITY_LINK_LABEL'] = 'Открыть письмо';
 $MESS['CRM_SEMA_ACTIVITY_EMAIL_MAX_SIZE_EXCEED'] = 'Превышен максимальный размер вложений (#SIZE#)';
 $MESS['CRM_SEMA_ATTACHMENT_DISK_CHOOSE'] = 'Выбрать на диске';
+$MESS['CRM_SEMA_ATTACHMENT_DISK_EXPRESSION'] = 'Файлы из значений процесса';
 $MESS['CRM_SEMA_ATTACHMENT_DISK_REMOVE_ARIA'] = 'Открепить файл';
 $MESS['CRM_SEMA_ATTACHMENT_INVALID'] = 'Укажите ID файла или поле с файлом в поле «Файлы»';
 $MESS['CRM_SEMA_DISK_ATTACHMENT_DROPPED'] = 'Файлы с Диска не прикреплены: #COUNT#. Файлы не найдены или недоступны автору робота, бизнес-процесса или ответственному';

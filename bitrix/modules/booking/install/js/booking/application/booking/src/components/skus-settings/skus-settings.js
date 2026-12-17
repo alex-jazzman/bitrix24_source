@@ -4,8 +4,8 @@ import { Notifier } from 'ui.notification-manager';
 
 import { EventName, Model } from 'booking.const';
 import { SkuResourcesEditor } from 'booking.application.sku-resources-editor';
-import { resourceService } from 'booking.provider.service.resources-service';
-import { resourceDialogService } from 'booking.provider.service.resource-dialog-service';
+import { resourceFeature } from 'booking.feature.resources';
+import { resourceDialogFeature } from 'booking.feature.resource-dialog';
 
 import type { ResourceModel } from 'booking.model.resources';
 import type { CatalogSkuEntityOptions } from 'booking.model.sku';
@@ -36,11 +36,11 @@ export const SkusSettings = {
 		},
 		async fetchResourceSkuRelations(): Promise<void>
 		{
-			await resourceService.loadResourceSkuRelations();
+			await resourceFeature.loadResourceSkuRelations();
 		},
 		async fetchMainResources(): Promise<void>
 		{
-			await resourceDialogService.getMainResources();
+			await resourceDialogFeature.getMainResources();
 		},
 		getCatalogSkuEntityOptions(): CatalogSkuEntityOptions
 		{
@@ -64,7 +64,7 @@ export const SkusSettings = {
 
 			try
 			{
-				await resourceService.updateResourceSkuRelations(data.resources);
+				await resourceFeature.updateResourceSkuRelations(data.resources);
 
 				Notifier.notify(this.prepareNotificationOptions(
 					this.loc('BOOKING_BOOKING_SKUS_SETTINGS_UPDATE_SUCCESS_MESSAGE'),

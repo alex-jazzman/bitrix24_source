@@ -27,6 +27,7 @@ const BUTTONS_CONTAINER_CLASS = 'crm-entity-stream-content-gotochat-buttons-cont
 const CLIENTS_SELECTOR_TITLE_CLASS = 'crm-entity-stream-content-gotochat-clients-selector-title';
 
 const HELP_ARTICLE_CODE = '18114500';
+const RECEIVERS_CHANGED_EVENT = 'BX.Crm.MessageSender.ReceiverRepository:OnReceiversChanged';
 
 /** @memberof BX.Crm.Timeline.MenuBar */
 export default class GoToChat extends Item
@@ -76,19 +77,27 @@ export default class GoToChat extends Item
 
 	#subscribeToReceiversChanges(): void
 	{
-		EventEmitter.subscribe('BX.Crm.MessageSender.ReceiverRepository:OnReceiversChanged', (event: BaseEvent) => {
-			const { item } = event.getData();
+		EventEmitter.subscribe(RECEIVERS_CHANGED_EVENT, this.#onReceiversChanged);
+	}
 
-			if (this.getEntityTypeId() !== item?.entityTypeId || this.getEntityId() !== item?.entityId)
-			{
-				return;
-			}
+	#onReceiversChanged = (event: BaseEvent): void => {
+		const { item } = event.getData();
 
-			this.#hideContent();
-			this.#removeCurrentClient();
+		if (this.getEntityTypeId() !== item?.entityTypeId || this.getEntityId() !== item?.entityId)
+		{
+			return;
+		}
 
-			this.#fetchConfig(true);
-		});
+		this.#hideContent();
+		this.#removeCurrentClient();
+
+		this.#fetchConfig(true);
+	};
+
+	destroy(): void
+	{
+		super.destroy();
+		EventEmitter.unsubscribe(RECEIVERS_CHANGED_EVENT, this.#onReceiversChanged);
 	}
 
 	initializeSettings(): void

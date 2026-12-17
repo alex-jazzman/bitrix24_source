@@ -1,10 +1,10 @@
 .b24-form-basket {
-	border: 1px solid #0f58d0;
+	border: 1px solid var(--ui-color-raw-border-05d, #0f58d0);
 	border: 1px solid var(--b24-primary-color);
 	border-radius: 6px;
 	font: 14px/16px "Helvetica Neue", Helvetica, Arial, sans-serif;
 	font: 14px/16px var(--b24-font-family);
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 	color: var(--b24-text-color);
 	text-align: right;
 }
@@ -19,7 +19,7 @@
 }
 
 .b24-form-basket-discount {
-	color: #0f58d0;
+	color: var(--ui-color-raw-text-05d, #0f58d0);
 	color: var(--b24-primary-color);
 }
 
@@ -27,7 +27,7 @@
 
 .b24-form-basket-sum,
 .b24-form-basket-pay {
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 	color: var(--b24-text-color);
 }
 

@@ -1,0 +1,292 @@
+.bx-im-quick-actions-bar__container {
+	/* The set the row walks round: a button takes its colour by the place of its action in the
+	   composition, and a row longer than the set starts the colours over. */
+	--im-quick-actions-bar__color_glow-1: #FCD092;
+	--im-quick-actions-bar__color_glow-2: #93FDCC;
+	--im-quick-actions-bar__color_glow-3: #BEFC92;
+	--im-quick-actions-bar__color_glow-4: #D092FC;
+	--im-quick-actions-bar__color_glow-5: #92EAFC;
+	--im-quick-actions-bar__color_glow-6: #FC92C7;
+	--im-quick-actions-bar__color_glow-7: #B3E2FF;
+
+	--im-quick-actions-bar__height_row: 24px;
+	--im-quick-actions-bar__height_glow: var(--ui-size-md);
+	/* a step of the inline scale plus the hairline that stands in the gap; the scale holds no step of thirteen */
+	--im-quick-actions-bar__gap_actions: calc(var(--ui-space-inline-sm) + var(--ui-border-width-thin));
+	/* a shift from the resting top and not a top of its own: a top is laid out anew on every frame of the
+	   hover and blurs the pad too. It lands the glow on the centre of the row and one short step lower, by
+	   eye: the pad ends at the white field, and a glow on the exact centre reads above the button */
+	--im-quick-actions-bar__offset_glow-centred: calc(
+		(var(--im-quick-actions-bar__height_row) - var(--im-quick-actions-bar__height_glow)) / 2
+		+ var(--ui-space-stack-2xs) - var(--ui-space-stack-md2));
+
+	display: flex;
+	align-items: center;
+	gap: var(--im-quick-actions-bar__gap_actions);
+	margin: 0 var(--ui-space-inline-xs);
+	padding: var(--ui-space-inset-3xs);
+	border-radius: var(--ui-border-radius-lg) var(--ui-border-radius-lg) 0 0;
+	/* the defaults belong at the readings: declared in this block they would outrank what the chat
+	   container sets, and all three light backgrounds would be left with the dark numbers */
+	background: var(--im-quick-actions-bar__tint_pad, transparent);
+	/* the short step of the blur scale, not the token named after a surface: nothing drives under the pad;
+	   the saturation gives back the colour the step down dims, and no scale of saturation exists */
+	-webkit-backdrop-filter: var(--ui-bg-blur-less-more)
+		brightness(var(--im-quick-actions-bar__brightness_pad, 0.80))
+		saturate(var(--im-quick-actions-bar__saturation_pad, 1.8));
+	backdrop-filter: var(--ui-bg-blur-less-more)
+		brightness(var(--im-quick-actions-bar__brightness_pad, 0.80))
+		saturate(var(--im-quick-actions-bar__saturation_pad, 1.8));
+	/* the glow lives inside the pad, and the clip holds the buttons inside the rounded top */
+	position: relative;
+	z-index: 0;
+	overflow: hidden;
+}
+
+.bx-im-content-chat__container.--sky-background {
+	--im-quick-actions-bar__brightness_pad: 0.72;
+	--im-quick-actions-bar__saturation_pad: 3.6;
+	--im-quick-actions-bar__veil_pad: color-mix(in srgb, #000000 28%, transparent);
+}
+
+.bx-im-content-chat__container.--peach-background {
+	--im-quick-actions-bar__brightness_pad: 0.78;
+	--im-quick-actions-bar__saturation_pad: 4.6;
+	--im-quick-actions-bar__veil_pad: color-mix(in srgb, #000000 22%, transparent);
+}
+
+.bx-im-content-chat__container.--frost-background {
+	--im-quick-actions-bar__brightness_pad: 0.86;
+	--im-quick-actions-bar__saturation_pad: 3.6;
+	--im-quick-actions-bar__tint_pad: color-mix(in srgb, #0075FF 30%, transparent);
+	--im-quick-actions-bar__veil_pad: color-mix(in srgb, #000000 14%, transparent);
+}
+
+/* The platform switches the blur off on weak graphics, and the step down in brightness that gives the
+   pad its colour stands in the same filter: the value stops being valid as a whole and the browser
+   drops the declaration with it. So the pad takes the same step as an ordinary translucent layer, and
+   the blur does not come back - the platform turned it off on purpose. The tint goes above the veil:
+   on frost the step belongs to the wallpaper, not to the colour the pad brings with it. */
+.--ui-reset-bg-blur .bx-im-quick-actions-bar__container {
+	background:
+		linear-gradient(var(--im-quick-actions-bar__tint_pad, transparent) 0 0),
+		var(--im-quick-actions-bar__veil_pad, color-mix(in srgb, #000000 20%, transparent));
+}
+
+/* the modifier is weightless here, or this rule would start beating the reduced motion one below */
+.bx-im-quick-actions-bar__container:where(.--animated) {
+	/* the design system holds no token of duration or of easing */
+	animation: bx-im-quick-actions-bar-slide-in 440ms cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+@keyframes bx-im-quick-actions-bar-slide-in {
+	from {
+		transform: translateY(100%);
+		opacity: var(--ui-opacity-none);
+	}
+
+	to {
+		transform: translateY(0);
+		opacity: var(--ui-opacity-full);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bx-im-quick-actions-bar__container {
+		animation: none;
+	}
+}
+
+/* no bottom side, there the pad meets the field */
+.bx-im-quick-actions-bar__container::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	padding: var(--ui-border-width-thin) var(--ui-border-width-thin) 0;
+	border-radius: inherit;
+	background: linear-gradient(135deg,
+		color-mix(in srgb, var(--ui-color-base-white-fixed) 32%, transparent) 0%,
+		transparent 50%,
+		color-mix(in srgb, var(--ui-color-base-white-fixed) 32%, transparent) 100%);
+	/* what is left of the layer is its own padding: the two boxes keep only what they do not share */
+	-webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	-webkit-mask-composite: xor;
+	mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	mask-composite: exclude;
+	/* the layer covers the buttons too, so without this it would eat the presses on them */
+	pointer-events: none;
+}
+
+.bx-im-quick-actions-bar__items-container {
+	/* the offset of a button is read from its nearest positioned ancestor, so the row must be positioned */
+	position: relative;
+	display: flex;
+	flex: 1;
+	min-width: 0;
+	align-items: center;
+	align-content: flex-start;
+	flex-wrap: wrap;
+	gap: var(--im-quick-actions-bar__gap_actions);
+	height: var(--im-quick-actions-bar__height_row);
+	/* without the clip margin the glow ends an inset above the edge of the pad, and the inset left bare
+	   under the button reads as a strip */
+	overflow: clip;
+	overflow-clip-margin: var(--ui-space-inset-3xs);
+}
+
+.bx-im-quick-actions-bar__more {
+	/* an unpositioned holder would send its hairline to the edge of the bar */
+	position: relative;
+	display: flex;
+	flex: 0 0 auto;
+}
+
+/* invisible rather than away: the room the button takes never moves under the measure of the row */
+.bx-im-quick-actions-bar__more.--empty {
+	visibility: hidden;
+}
+
+/* `appearance: none` takes the face of the browser off a button and leaves its border and background
+   behind. `box-sizing` is load-bearing: counted the other way a native button stands 26 points tall
+   against a row of 24, and the row clips it silently. The rounding stays for the ring of the focus. */
+.bx-im-quick-actions-bar__button {
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	flex: 0 0 auto;
+	gap: var(--ui-space-inline-3xs);
+	min-height: var(--im-quick-actions-bar__height_row);
+	padding: var(--ui-space-inset-3xs) var(--ui-space-inset-2xs2);
+	border: 0;
+	border-radius: var(--ui-border-radius-md);
+	background: transparent;
+	cursor: pointer;
+	margin: 0;
+	font: inherit;
+	color: inherit;
+	text-align: inherit;
+	appearance: none;
+
+	/* no z-index next to this line: a stack of its own would lift the glow over the labels next to it */
+	position: relative;
+}
+
+/* the ring is drawn outside the border box, and the row cuts off what sticks out, so it is pulled in;
+   the hairline under it is what the blue is read against - the pad of the bar is blue-grey itself */
+.bx-im-quick-actions-bar__button:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: calc(-1 * var(--ui-border-width-thin) - var(--ui-focus-outline-width));
+	box-shadow: inset 0 0 0 var(--ui-border-width-thin) var(--ui-color-base-black-fixed);
+}
+
+.bx-im-quick-actions-bar__button-icon {
+	--ui-icon-set__icon-color: var(--ui-color-base-1);
+	--ui-icon-set__icon-size: var(--ui-size-md2);
+
+	display: grid;
+	place-items: center;
+	width: var(--ui-size-md2);
+	min-width: var(--ui-size-md2);
+	min-height: var(--ui-size-md2);
+}
+
+/* The colour comes from the edge context the bar declares. Two classes, or the winner is the
+   stylesheet the page puts last. */
+.bx-im-quick-actions-bar__button .bx-im-quick-actions-bar__button-text {
+	overflow: hidden;
+	color: var(--ui-color-base-1);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+/* neighbouring glows running into one band is meant, not an overlap to fix; the resting top is by eye: the glow
+   sinks under the button and past the row, on to the edge of the pad, where the pad cuts it - Safari ignores
+   the clip margin of the row, and there the row cuts it an inset higher */
+.bx-im-quick-actions-bar__button::before {
+	content: '';
+	position: absolute;
+	top: var(--ui-space-stack-md2);
+	right: 0;
+	left: 0;
+	z-index: -1;
+	height: var(--im-quick-actions-bar__height_glow);
+	border-radius: var(--ui-border-radius-pill);
+	background: var(--im-quick-actions-bar__color_glow, transparent);
+	opacity: var(--ui-opacity-60);
+	/* a little under the height of the glow; the blur scale of the design system holds no step of ten */
+	filter: blur(10px);
+	pointer-events: none;
+	transition: transform 200ms ease, opacity 200ms ease;
+}
+
+.bx-im-quick-actions-bar__button:hover::before {
+	transform: translateY(var(--im-quick-actions-bar__offset_glow-centred));
+	opacity: var(--ui-opacity-80);
+}
+
+/* the solid set holds no poll, and its path is used as a mask, so our glyph lives like the glyphs of the set */
+.bx-im-quick-actions-bar__button.--vote .ui-icon-set {
+	--ui-icon-set__icon-path: url('./images/poll-solid.svg');
+}
+
+.bx-im-quick-actions-bar__button.--glow-1 {
+	--im-quick-actions-bar__color_glow: var(--im-quick-actions-bar__color_glow-1);
+}
+
+.bx-im-quick-actions-bar__button.--glow-2 {
+	--im-quick-actions-bar__color_glow: var(--im-quick-actions-bar__color_glow-2);
+}
+
+.bx-im-quick-actions-bar__button.--glow-3 {
+	--im-quick-actions-bar__color_glow: var(--im-quick-actions-bar__color_glow-3);
+}
+
+.bx-im-quick-actions-bar__button.--glow-4 {
+	--im-quick-actions-bar__color_glow: var(--im-quick-actions-bar__color_glow-4);
+}
+
+.bx-im-quick-actions-bar__button.--glow-5 {
+	--im-quick-actions-bar__color_glow: var(--im-quick-actions-bar__color_glow-5);
+}
+
+.bx-im-quick-actions-bar__button.--glow-6 {
+	--im-quick-actions-bar__color_glow: var(--im-quick-actions-bar__color_glow-6);
+}
+
+.bx-im-quick-actions-bar__button.--glow-7 {
+	--im-quick-actions-bar__color_glow: var(--im-quick-actions-bar__color_glow-7);
+}
+
+/* the more button is no action of its own, so the palette holds no colour for it: white and unseen */
+.bx-im-quick-actions-bar__button.--more {
+	--im-quick-actions-bar__color_glow: var(--ui-color-base-white-fixed);
+}
+
+.bx-im-quick-actions-bar__button.--more::before {
+	transform: translateY(var(--im-quick-actions-bar__offset_glow-centred));
+	opacity: var(--ui-opacity-none);
+	transition: opacity 160ms ease;
+}
+
+.bx-im-quick-actions-bar__button.--more:hover::before {
+	opacity: var(--ui-opacity-10);
+}
+
+/* an element of its own would be a stray child of the row, where the keyboard walk counts buttons only;
+   the more button stands outside the row, so its holder carries the hairline in its stead */
+.bx-im-quick-actions-bar__button:not(:first-child)::after,
+.bx-im-quick-actions-bar__more::after {
+	content: '';
+	position: absolute;
+	top: 50%;
+	left: calc(-1 * (var(--im-quick-actions-bar__gap_actions) + var(--ui-border-width-thin)) / 2);
+	width: var(--ui-border-width-thin);
+	height: var(--ui-size-sm2);
+	background: linear-gradient(180deg,
+		transparent 0%,
+		var(--ui-color-base-white-fixed) 50%,
+		transparent 100%);
+	opacity: var(--ui-opacity-30);
+	transform: translateY(-50%);
+	pointer-events: none;
+}

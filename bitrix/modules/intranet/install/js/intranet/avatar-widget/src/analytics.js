@@ -11,6 +11,9 @@ export class Analytics
 	static EVENT_CLICK_INSTALL_DESKTOP_APP = 'click_install_desktop_app';
 	static EVENT_CLICK_INSTALL_MOBILE_APP = 'click_install_mobile_app';
 	static EVENT_CLICK_FAST_MOBILE_AUTH = 'click_fast_mobile_auth';
+	static EVENT_CLICK_OPEN_COWORK = 'click_open_cowork';
+	static EVENT_CLICK_COWORK_LOGIN = 'click_cowork_login';
+	static EVENT_CLICK_COWORK_DOWNLOAD = 'click_cowork_download';
 	static EVENT_CLICK_2FA_SETUP = 'click_2fa_setup';
 	static EVENT_CLICK_EXTENSION = 'click_extension';
 	static EVENT_CLICK_LOGOUT = 'click_logout';

@@ -7,6 +7,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 return [
     'js' => './dist/data-grid.bundle.js',
     'css' => './dist/data-grid.bundle.css',
+    'namespace' => 'BX.UI.DataGrid',
     'rel' => [
 		'main.core',
 		'main.core.events',

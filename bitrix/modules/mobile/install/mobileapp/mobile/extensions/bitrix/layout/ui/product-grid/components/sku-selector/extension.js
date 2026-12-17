@@ -3,7 +3,7 @@
  */
 jn.define('layout/ui/product-grid/components/sku-selector', (require, exports, module) => {
 	const { Loc } = require('loc');
-	const AppTheme = require('apptheme');
+	const { Color } = require('tokens');
 	const { get, clone, mergeImmutable, isEqual } = require('utils/object');
 	const { FocusContext } = require('layout/ui/product-grid/services/focus-context');
 	const {
@@ -16,6 +16,9 @@ jn.define('layout/ui/product-grid/components/sku-selector', (require, exports, m
 	} = require('layout/ui/product-grid/components/sku-selector/elements');
 	const { LoadingScreenComponent } = require('layout/ui/loading-screen');
 
+	/**
+	 * @extends {LayoutComponent<SkuSelectorProps, SkuSelectorState>}
+	 */
 	class SkuSelector extends LayoutComponent
 	{
 		/**
@@ -27,6 +30,7 @@ jn.define('layout/ui/product-grid/components/sku-selector', (require, exports, m
 
 			this.layout = props.layout;
 			this.state = { loading: true };
+			/** @type {Record<number, SkuSelectorVariation>|null} */
 			this.productVariations = null;
 			this.wrapperRef = null;
 
@@ -50,6 +54,9 @@ jn.define('layout/ui/product-grid/components/sku-selector', (require, exports, m
 			};
 		}
 
+		/**
+		 * @returns {void}
+		 */
 		initLayout()
 		{
 			this.layout.setTitle({ text: Loc.getMessage('PRODUCT_GRID_CONTROL_SKU_SELECTOR_CHOOSE_VARIATION') });
@@ -58,7 +65,7 @@ jn.define('layout/ui/product-grid/components/sku-selector', (require, exports, m
 
 		/**
 		 * @abstract
-		 * @returns {Promise}
+		 * @returns {Promise<Record<number, SkuSelectorVariation>>}
 		 */
 		preloadSkuCollection()
 		{
@@ -66,7 +73,7 @@ jn.define('layout/ui/product-grid/components/sku-selector', (require, exports, m
 		}
 
 		/**
-		 * @returns {object}
+		 * @returns {SkuSelectorSkuTree}
 		 */
 		get skuTree()
 		{
@@ -82,7 +89,7 @@ jn.define('layout/ui/product-grid/components/sku-selector', (require, exports, m
 		}
 
 		/**
-		 * @returns {object}
+		 * @returns {SkuSelectorSkuTreeValues}
 		 */
 		get selectedPropertyValues()
 		{
@@ -91,6 +98,9 @@ jn.define('layout/ui/product-grid/components/sku-selector', (require, exports, m
 			return offer ? offer.TREE : {};
 		}
 
+		/**
+		 * @returns {ReturnType<typeof View>}
+		 */
 		render()
 		{
 			return this.wrap(() => [
@@ -105,10 +115,14 @@ jn.define('layout/ui/product-grid/components/sku-selector', (require, exports, m
 			]);
 		}
 
+		/**
+		 * @param {() => Array<ReturnType<typeof View>>} contentFn
+		 * @returns {ReturnType<typeof View>}
+		 */
 		wrap(contentFn)
 		{
 			const children = this.state.loading
-				? [new LoadingScreenComponent({ backgroundColor: AppTheme.colors.bgSecondary })]
+				? [new LoadingScreenComponent({ backgroundColor: Color.bgSecondary.toHex() })]
 				: contentFn();
 
 			return View(
@@ -127,6 +141,9 @@ jn.define('layout/ui/product-grid/components/sku-selector', (require, exports, m
 			);
 		}
 
+		/**
+		 * @returns {ReturnType<typeof SkuTreeContainer>}
+		 */
 		renderSkuTree()
 		{
 			const allProps = Object.values(this.skuTree.OFFERS_PROP || {});
@@ -139,6 +156,11 @@ jn.define('layout/ui/product-grid/components/sku-selector', (require, exports, m
 			);
 		}
 
+		/**
+		 * @param {SkuSelectorSkuTreeProperty} property
+		 * @param {number} index
+		 * @returns {Array<ReturnType<typeof SkuTreePropertyValue>|null>}
+		 */
 		renderPropertyValues(property, index)
 		{
 			const allValues = property.VALUES || [];
@@ -169,6 +191,9 @@ jn.define('layout/ui/product-grid/components/sku-selector', (require, exports, m
 			});
 		}
 
+		/**
+		 * @returns {ReturnType<typeof BottomPanel>}
+		 */
 		renderSavePanel()
 		{
 			const saveButtonCaption = this.props.saveButtonCaption || Loc.getMessage(
@@ -181,7 +206,7 @@ jn.define('layout/ui/product-grid/components/sku-selector', (require, exports, m
 		}
 
 		/**
-		 * @param {object} property
+		 * @param {SkuSelectorSkuTreeProperty} property
 		 * @param {number} index
 		 * @returns {number[]}
 		 */
@@ -236,6 +261,7 @@ jn.define('layout/ui/product-grid/components/sku-selector', (require, exports, m
 		/**
 		 * @param {number} propertyId
 		 * @param {number} valueId
+		 * @returns {void}
 		 */
 		toggleSelection(propertyId, valueId)
 		{
@@ -290,8 +316,8 @@ jn.define('layout/ui/product-grid/components/sku-selector', (require, exports, m
 		/**
 		 * @param {number} propertyId
 		 * @param {number[]|number} propertyValue
-		 * @param {object} variationValues
-		 * @returns {object|null}
+		 * @param {SkuSelectorSkuTreeValues} variationValues
+		 * @returns {SkuSelectorSkuTreeOffer|null}
 		 */
 		findNextVariation(propertyId, propertyValue, variationValues)
 		{
@@ -318,6 +344,9 @@ jn.define('layout/ui/product-grid/components/sku-selector', (require, exports, m
 			return nextVariation;
 		}
 
+		/**
+		 * @returns {void}
+		 */
 		save()
 		{
 			if (this.props.onSave)
@@ -335,6 +364,9 @@ jn.define('layout/ui/product-grid/components/sku-selector', (require, exports, m
 			this.layout.close();
 		}
 
+		/**
+		 * @returns {void}
+		 */
 		fadeIn()
 		{
 			if (this.wrapperRef)

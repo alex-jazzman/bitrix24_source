@@ -6,6 +6,7 @@ jn.define('im/messenger/lib/chat-search/src/message-open-handler', (require, exp
 	const { PerfPoint } = require('debug/prism');
 	const { DialogType, ErrorType } = require('im/messenger/const');
 	const { Loc } = require('im/messenger/loc');
+	const { Feature } = require('im/messenger/lib/feature');
 	const { Logger } = require('im/messenger/lib/logger');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { Notification } = require('im/messenger/lib/ui/notification');
@@ -178,8 +179,17 @@ jn.define('im/messenger/lib/chat-search/src/message-open-handler', (require, exp
 		{
 			if (MessageOpenHandler.#isOpenline(params))
 			{
-				// an openline opens without positioning on the message (AC-016a)
-				return { dialogId: params.dialogId };
+				// without the native dialog an openline opens in the WebView, with no positioning (AC-016a)
+				if (!Feature.isOpenlinesNativeDialogAvailable)
+				{
+					return { dialogId: params.dialogId };
+				}
+
+				return {
+					dialogId: params.dialogId,
+					messageId: params.messageId,
+					withMessageHighlight: true,
+				};
 			}
 
 			if (params.chatType === DialogType.comment)

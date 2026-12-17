@@ -15,7 +15,8 @@ export const MESSAGES_GROUP_ID = 'messages';
 export const MESSAGE_PORTION_SIZE = 20;
 
 // Sort of the message search output. Values are the wire codes of API-01.
+// Key order is the order of the sort menu: date is the default and the first item.
 export const MessageSearchSortType = {
-	relevance: 'relevance',
 	date: 'date',
+	relevance: 'relevance',
 } as const;

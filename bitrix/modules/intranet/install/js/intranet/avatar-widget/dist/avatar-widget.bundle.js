@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, main_core_events, ui_a11y, ui_popupcomponentsmaker, ui_analytics, ui_cnt, ui_buttons, main_popup, intranet_desktopDownload, intranet_desktopAccountList, main_sidepanel, im_v2_lib_desktopApi, ui_avatar, timeman_workStatusControlPanel, pull_client, ui_infoHelper, crm_router, humanresources_hcmlink_salaryVacationMenu, ui_shortQrAuth) {
+(function (exports, main_core, main_core_events, ui_a11y, ui_popupcomponentsmaker, ui_analytics, ui_cnt, ui_buttons, main_popup, intranet_desktopDownload, im_v2_lib_desktopApi, intranet_desktopAccountList, main_sidepanel, ui_avatar, timeman_workStatusControlPanel, pull_client, ui_infoHelper, crm_router, humanresources_hcmlink_salaryVacationMenu, ui_shortQrAuth) {
 	'use strict';
 
 	class Analytics {
@@ -13,6 +13,9 @@ this.BX = this.BX || {};
 		static EVENT_CLICK_INSTALL_DESKTOP_APP = 'click_install_desktop_app';
 		static EVENT_CLICK_INSTALL_MOBILE_APP = 'click_install_mobile_app';
 		static EVENT_CLICK_FAST_MOBILE_AUTH = 'click_fast_mobile_auth';
+		static EVENT_CLICK_OPEN_COWORK = 'click_open_cowork';
+		static EVENT_CLICK_COWORK_LOGIN = 'click_cowork_login';
+		static EVENT_CLICK_COWORK_DOWNLOAD = 'click_cowork_download';
 		static EVENT_CLICK_2FA_SETUP = 'click_2fa_setup';
 		static EVENT_CLICK_EXTENSION = 'click_extension';
 		static EVENT_CLICK_LOGOUT = 'click_logout';
@@ -72,8 +75,18 @@ this.BX = this.BX || {};
 		}
 	}
 
+	const ARTWORK_VARIANTS = ['crown', 'polaroid', 'headphones', 'boot', 'horn', 'vinyl'];
 	class AnnualSummaryContent extends Content {
 		#annualSummaryPopup = null;
+		#loading = false;
+		#artworkVariant = null;
+		getConfig() {
+			return {
+				...super.getConfig(),
+				margin: '-20px 13px 5px',
+				withoutBackground: true
+			};
+		}
 		getLayout() {
 			return this.cache.remember('layout', () => {
 				return main_core.Tag.render`
@@ -83,44 +96,63 @@ this.BX = this.BX || {};
 						onclick="${this.onClick.bind(this)}"
 						class="intranet-avatar-widget-item__wrapper intranet-avatar-widget-annual-summary-tool__wrapper"
 						>
-						<div class="intranet-avatar-widget-annual-summary-tool__background"></div>
-						<span class="intranet-avatar-widget-annual-summary-tool__title">
-							${this.getTitle()}
+						<span class="intranet-avatar-widget-annual-summary-tool__background" aria-hidden="true"></span>
+						<span class="intranet-avatar-widget-annual-summary-tool__pill">
+							<span class="intranet-avatar-widget-annual-summary-tool__title">${this.getTitle()}</span>
 						</span>
+						<span class="intranet-avatar-widget-annual-summary-tool__illustration" aria-hidden="true"></span>
 				</button>
 			`;
 			});
+		}
+		onProfileShow() {
+			const candidates = ARTWORK_VARIANTS.filter(variant => variant !== this.#artworkVariant);
+			const variant = candidates[Math.floor(Math.random() * candidates.length)];
+			const layout = this.getLayout();
+			const classPrefix = 'intranet-avatar-widget-annual-summary-tool__wrapper--';
+			if (this.#artworkVariant !== null) {
+				main_core.Dom.removeClass(layout, `${classPrefix}${this.#artworkVariant}`);
+			}
+			main_core.Dom.addClass(layout, `${classPrefix}${variant}`);
+			this.#artworkVariant = variant;
 		}
 		getTitle() {
 			return this.getOptions().title;
 		}
 		onClick() {
+			if (this.#loading) {
+				return;
+			}
 			if (this.#annualSummaryPopup) {
 				this.#annualSummaryPopup.show();
 				main_core_events.EventEmitter.emit('BX.Intranet.AvatarWidget.Popup:openChild');
 				return;
 			}
+			this.#loading = true;
 			const layout = this.getLayout();
 			layout.disabled = true;
 			layout.setAttribute('aria-busy', 'true');
 			main_core.Dom.addClass(layout, 'intranet-avatar-widget-annual-summary-tool__wrapper--loading');
-			Promise.all([main_core.ajax.runAction('intranet.v2.AnnualSummary.load', {}), main_core.Runtime.loadExtension('intranet.notify-banner.annual-summary')]).then(([response, {
-				AnnualSummary
+			Promise.all([main_core.Runtime.loadExtension('intranet.notify-banner.annual-summary'), main_core.ajax.runAction('intranet.v2.AnnualSummary.load')]).then(([{
+				AnnualSummary,
+				markAnnualSummaryOnShow
+			}, {
+				data: cards
 			}]) => {
-				const {
-					topFeatures,
-					options
-				} = response.data;
+				if (!Array.isArray(cards) || cards.length === 0) {
+					return;
+				}
 				main_core_events.EventEmitter.emit('BX.Intranet.AvatarWidget.Popup:openChild');
-				this.#annualSummaryPopup = new AnnualSummary(topFeatures, {
-					...options,
-					section: 'profile'
+				this.#annualSummaryPopup = new AnnualSummary(cards, {
+					section: 'profile',
+					initiator: layout
 				});
-				this.#annualSummaryPopup.subscribe('onShow', () => BX.userOptions.save('intranet', 'annual_summary_25_last_show', null, Math.floor(Date.now() / 1000)));
+				markAnnualSummaryOnShow(this.#annualSummaryPopup);
 				this.#annualSummaryPopup.show();
 			}).catch(error => {
 				console.error(error);
 			}).finally(() => {
+				this.#loading = false;
 				layout.disabled = false;
 				layout.removeAttribute('aria-busy');
 				main_core.Dom.removeClass(layout, 'intranet-avatar-widget-annual-summary-tool__wrapper--loading');
@@ -415,6 +447,44 @@ this.BX = this.BX || {};
 		}
 	}
 
+	class CoworkTool extends BaseSecondaryTool {
+		getTitle() {
+			return main_core.Loc.getMessage('INTRANET_AVATAR_WIDGET_COWORK_QUICK_LOGIN', {
+				'#TITLE#': this.options.title
+			});
+		}
+		static isAvailable(options) {
+			if (!main_core.Type.isPlainObject(options)) {
+				return false;
+			}
+			const cowork = options;
+			const fields = [cowork.title, cowork.loginUrl, cowork.downloadUrl];
+			if (!fields.every(value => main_core.Type.isStringFilled(value))) {
+				return false;
+			}
+			try {
+				return [cowork.loginUrl, cowork.downloadUrl].every(url => {
+					return ['http:', 'https:'].includes(new URL(url, location.origin).protocol);
+				});
+			} catch {
+				return false;
+			}
+		}
+		getIconElement() {
+			return main_core.Tag.render`<span class="intranet-avatar-widget-cowork-tool__icon" aria-hidden="true"></span>`;
+		}
+		onClick(event) {
+			Analytics.send(Analytics.EVENT_CLICK_OPEN_COWORK);
+			main_core_events.EventEmitter.emit('BX.Intranet.AvatarWidget.Cowork:open', {
+				focusTarget: event.currentTarget,
+				options: this.options
+			});
+		}
+		getId() {
+			return 'cowork';
+		}
+	}
+
 	class ApplicationContent extends Content {
 		getLayout() {
 			return this.cache.remember('layout', () => {
@@ -430,8 +500,108 @@ this.BX = this.BX || {};
 		#getTools() {
 			return this.cache.remember('tools', () => {
 				const tools = this.getOptions().tools;
-				return [tools.installMobile ? new InstallMobileTool(tools.installMobile) : null, tools.fastMobileAuth ? new FastMobileAuthTool(tools.fastMobileAuth) : null, tools.applicationsInstaller ? new ApplicationsInstallerTool(tools.applicationsInstaller) : null].filter(Boolean);
+				return [tools.installMobile ? new InstallMobileTool(tools.installMobile) : null, tools.fastMobileAuth ? new FastMobileAuthTool(tools.fastMobileAuth) : null, CoworkTool.isAvailable(tools.cowork) ? new CoworkTool(tools.cowork) : null, tools.applicationsInstaller ? new ApplicationsInstallerTool(tools.applicationsInstaller) : null].filter(Boolean);
 			});
+		}
+	}
+
+	class HeaderSubsectionContent extends Content {
+		getConfig() {
+			return {
+				html: this.getLayout()
+			};
+		}
+		getLayout() {
+			return this.cache.remember('layout', () => {
+				return main_core.Tag.render`
+				<div data-testid="bx-avatar-widget-content-${this.getId()}" class="intranet-avatar-widget-item__wrapper">
+					<div class="intranet-avatar-widget-item-subsection__header">
+						${this.#getBackButton().render()}
+						<span class="intranet-avatar-widget-item-subsection__title">
+							${this.getOptions().title}
+						</span>
+					</div>
+					${this.getContentWrapper()}
+				</div>
+			`;
+			});
+		}
+		#getBackButton() {
+			return this.cache.remember('backButton', () => {
+				const button = new ui_buttons.Button({
+					icon: 'chevron-left-l',
+					size: ui_buttons.Button.Size.EXTRA_EXTRA_SMALL,
+					style: ui_buttons.AirButtonStyle.OUTLINE,
+					useAirDesign: true,
+					onclick: () => {
+						main_core_events.EventEmitter.emit('BX.Intranet.AvatarWidget.Subsection:back');
+					}
+				});
+				button.setCollapsed(true);
+				button.render().setAttribute('aria-label', main_core.Loc.getMessage('INTRANET_AVATAR_WIDGET_BACK'));
+				return button;
+			});
+		}
+		getId() {
+			return '';
+		}
+	}
+
+	class CoworkContent extends HeaderSubsectionContent {
+		getLayout() {
+			return this.cache.remember('coworkLayout', () => {
+				const layout = super.getLayout();
+				main_core.Dom.addClass(layout, 'intranet-avatar-widget-cowork');
+				return layout;
+			});
+		}
+		getContentWrapper() {
+			return this.cache.remember('content', () => {
+				return main_core.Tag.render`
+				<div class="intranet-avatar-widget-cowork__content">
+					<p class="intranet-avatar-widget-cowork__introduction">
+						${main_core.Loc.getMessage('INTRANET_AVATAR_WIDGET_COWORK_DESCRIPTION')}
+					</p>
+					<div class="intranet-avatar-widget-cowork__actions">
+						${this.#getAction('LOGIN', this.getOptions().loginUrl, ui_buttons.AirButtonStyle.OUTLINE, Analytics.EVENT_CLICK_COWORK_LOGIN)}
+						${this.#getAction('DOWNLOAD', this.getOptions().downloadUrl, ui_buttons.AirButtonStyle.FILLED, Analytics.EVENT_CLICK_COWORK_DOWNLOAD)}
+					</div>
+				</div>
+			`;
+			});
+		}
+		#getAction(action, url, style, analyticsEvent) {
+			const button = new ui_buttons.Button({
+				text: main_core.Loc.getMessage(`INTRANET_AVATAR_WIDGET_COWORK_${action}`),
+				link: url,
+				size: ui_buttons.Button.Size.MEDIUM,
+				style,
+				useAirDesign: true,
+				noCaps: true
+			}).render();
+			main_core.Dom.addClass(button, 'intranet-avatar-widget-cowork__button');
+			main_core.Dom.attr(button, {
+				target: '_blank',
+				rel: 'noopener noreferrer'
+			});
+			main_core.Event.bind(button, 'click', event => {
+				Analytics.send(analyticsEvent);
+				if (im_v2_lib_desktopApi.DesktopApi.isDesktop()) {
+					event.preventDefault();
+					im_v2_lib_desktopApi.DesktopApi.openInBrowser(new URL(url, location.origin).href);
+				}
+			});
+			return main_core.Tag.render`
+			<div class="intranet-avatar-widget-cowork__action">
+				<div class="intranet-avatar-widget-cowork__description">
+					${main_core.Loc.getMessage(`INTRANET_AVATAR_WIDGET_COWORK_${action}_DESCRIPTION`)}
+				</div>
+				${button}
+			</div>
+		`;
+		}
+		getId() {
+			return 'cowork';
 		}
 	}
 
@@ -679,6 +849,17 @@ this.BX = this.BX || {};
 				return [tools.theme ? new ThemeTool(tools.theme) : null, tools.pulse ? new PulseTool(tools.pulse) : null, tools.logout ? new LogoutTool(tools.logout) : null].filter(Boolean);
 			});
 		}
+	}
+
+	function getCachedWorkStatusPanel(cache, render, onError) {
+		return cache.remember('taskStatusActions', () => {
+			try {
+				return render();
+			} catch (error) {
+				onError(error);
+				return null;
+			}
+		});
 	}
 
 	class BaseMainTool extends BaseTool {
@@ -1013,6 +1194,11 @@ this.BX = this.BX || {};
 
 	class MainContent extends Content {
 		#activeOnclick = true;
+		#workStatusControlPanel = null;
+		destroy() {
+			this.#workStatusControlPanel?.destroy?.();
+			this.#workStatusControlPanel = null;
+		}
 		getConfig() {
 			return {
 				html: this.getLayout()
@@ -1156,13 +1342,12 @@ this.BX = this.BX || {};
 			});
 		}
 		#getWorkStatusControlPanel() {
-			return this.cache.remember('taskStatusActions', () => {
-				try {
-					return new timeman_workStatusControlPanel.WorkStatusControlPanel().renderWorkStatusControlPanel();
-				} catch (error) {
-					console.error(error);
-					return null;
-				}
+			return getCachedWorkStatusPanel(this.cache, () => {
+				this.#workStatusControlPanel = new timeman_workStatusControlPanel.WorkStatusControlPanel();
+				return this.#workStatusControlPanel.renderWorkStatusControlPanel();
+			}, error => {
+				this.destroy();
+				console.error(error);
 			});
 		}
 		#getToolsContainer() {
@@ -1217,48 +1402,6 @@ this.BX = this.BX || {};
 				this.#activeOnclick = false;
 				this.#getProfileButton().removeAttribute('aria-haspopup');
 			});
-		}
-	}
-
-	class HeaderSubsectionContent extends Content {
-		getConfig() {
-			return {
-				html: this.getLayout()
-			};
-		}
-		getLayout() {
-			return this.cache.remember('layout', () => {
-				return main_core.Tag.render`
-				<div data-testid="bx-avatar-widget-content-${this.getId()}" class="intranet-avatar-widget-item__wrapper">
-					<div class="intranet-avatar-widget-item-subsection__header">
-						${this.#getBackButton().render()}
-						<span class="intranet-avatar-widget-item-subsection__title">
-							${this.getOptions().title}
-						</span>
-					</div>
-					${this.getContentWrapper()}
-				</div>
-			`;
-			});
-		}
-		#getBackButton() {
-			return this.cache.remember('backButton', () => {
-				const button = new ui_buttons.Button({
-					icon: 'chevron-left-l',
-					size: ui_buttons.Button.Size.EXTRA_EXTRA_SMALL,
-					style: ui_buttons.AirButtonStyle.OUTLINE,
-					useAirDesign: true,
-					onclick: () => {
-						main_core_events.EventEmitter.emit('BX.Intranet.AvatarWidget.Subsection:back');
-					}
-				});
-				button.setCollapsed(true);
-				button.render().setAttribute('aria-label', main_core.Loc.getMessage('INTRANET_AVATAR_WIDGET_BACK'));
-				return button;
-			});
-		}
-		getId() {
-			return '';
 		}
 	}
 
@@ -1320,6 +1463,7 @@ this.BX = this.BX || {};
 			const popup = this.getBasePopup();
 			const isShown = popup.isShown();
 			if (isShown) {
+				this.emit('show');
 				if (focusFirst && !this.focusFirst()) {
 					popup.getPopup().subscribeOnce('onAfterShow', () => this.focusFirst());
 				}
@@ -1361,7 +1505,6 @@ this.BX = this.BX || {};
 						popup.getPopup().showOverlay();
 					}
 				};
-				setOverlay();
 				popup.getPopup().subscribe('onClose', () => {
 					this.#popupsShowAfterBasePopup = [];
 					popup.getPopup().setAutoHide(true);
@@ -1370,10 +1513,23 @@ this.BX = this.BX || {};
 					main_core.Dom.style(popup.getPopup().getPopupContainer(), 'visibility', null);
 					popup.getPopup().removeOverlay();
 				});
+				popup.getPopup().subscribe('onDestroy', () => {
+					this.#cache.get('mainContent')?.destroy();
+					this.#cache.delete('mainContent');
+					this.emit('destroy');
+				});
 				popup.getPopup().subscribe('onAfterClose', () => {
+					this.emit('close');
 					popup.getPopup().setContent(this.#cache.get('contentWrapper') ?? popup.getContentWrapper());
 				});
 				popup.getPopup().subscribe('onBeforeShow', setOverlay);
+				if (this.getOptions().content.promo) {
+					const refreshArtwork = () => this.#getAnnualSummaryContent().onProfileShow();
+					popup.getPopup().subscribe('onBeforeShow', refreshArtwork);
+					if (popup.isShown()) {
+						refreshArtwork();
+					}
+				}
 				this.#cache.set('popup', popup);
 				this.#cache.set('contentWrapper', popup.getContentWrapper());
 				this.emit('afterInit');
@@ -1581,6 +1737,22 @@ this.BX = this.BX || {};
 			});
 		}
 		#setSubsectionEventHandlers() {
+			main_core_events.EventEmitter.subscribe('BX.Intranet.AvatarWidget.Cowork:open', event => {
+				const {
+					focusTarget,
+					options
+				} = event.getData();
+				const popup = this.getBasePopup().getPopup();
+				const subsection = this.#cache.remember('coworkSubsection', () => {
+					return new ui_popupcomponentsmaker.PopupComponentsMaker({
+						content: [new CoworkContent(options).getConfig()]
+					}).getContentWrapper();
+				});
+				this.#subsectionFocusTarget = focusTarget;
+				ui_a11y.FocusNavigator.focusContainer(popup.getPopupContainer());
+				popup.setContent(subsection);
+				ui_a11y.FocusNavigator.focusBySelector(subsection, '.intranet-avatar-widget-item-subsection__header button');
+			});
 			const openFastMobileAuthSubsection = (focusTarget = null) => {
 				const popup = this.getBasePopup().getPopup();
 				const subsection = this.#getFastMobileAuthSubsection();
@@ -1631,18 +1803,22 @@ this.BX = this.BX || {};
 		}
 		#getPopup() {
 			return this.#cache.remember('popup', () => {
-				return new Popup({
+				const popup = new Popup({
 					target: this.getOptions().buttonWrapper,
 					loader: this.getOptions().loader,
 					content: {
 						...this.getOptions().data
 					}
 				});
+				popup.subscribe('destroy', () => {
+					this.#cache.delete('popup');
+				});
+				return popup;
 			});
 		}
 	}
 
 	exports.AvatarWidget = AvatarWidget;
 
-})(this.BX.Intranet = this.BX.Intranet || {}, BX, BX.Event, BX.UI.Accessibility, BX.UI, BX.UI.Analytics, BX.UI, BX.UI, BX.Main, BX.Intranet, BX.Intranet, BX.SidePanel, BX.Messenger.v2.Lib, BX.UI, BX.Timeman, BX, BX.UI, BX.Crm, BX.HumanResources.HcmLink, BX.UI);
+})(this.BX.Intranet = this.BX.Intranet || {}, BX, BX.Event, BX.UI.Accessibility, BX.UI, BX.UI.Analytics, BX.UI, BX.UI, BX.Main, BX.Intranet, BX.Messenger.v2.Lib, BX.Intranet, BX.SidePanel, BX.UI, BX.Timeman, BX, BX.UI, BX.Crm, BX.HumanResources.HcmLink, BX.UI);
 //# sourceMappingURL=avatar-widget.bundle.js.map

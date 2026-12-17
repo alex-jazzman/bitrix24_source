@@ -7,15 +7,16 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 return [
 	'css' => 'dist/view.bundle.css',
 	'js' => 'dist/view.bundle.js',
+	'namespace' => 'BX.UI.FormElements',
 	'rel' => [
-		'main.core.events',
-		'ui.section',
-		'main.popup',
-		'ui.switcher',
-		'ui.entity-selector',
-		'ui.info-helper',
-		'ui.form-elements.view',
 		'main.core',
+		'main.core.events',
+		'main.popup',
+		'ui.entity-selector',
+		'ui.forms',
+		'ui.info-helper',
+		'ui.section',
+		'ui.switcher',
 	],
 	'skip_core' => false,
 ];

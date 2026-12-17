@@ -102,6 +102,7 @@ jn.define('settings-v2/const', (require, exports, module) => {
 		APP_BUNDLE: 'app_bundle',
 		APP_THEME: 'app_theme',
 		APP_FONT_SIZE: 'app_font_size',
+		APP_FONT_SIZE_SYSTEM: 'app_font_size_system',
 	};
 
 	const DEFAULT_APP_BUNDLE = 'vibecode';

@@ -1,7 +1,17 @@
 .biconnector-row-rules-popup {
 	display: flex;
 	flex-direction: column;
-	gap: var(--ui-space-stack-md);
+	gap: var(--ui-space-stack-sm);
+}
+
+/* The alert of the platform sets a smaller text than the one of the form. */
+.biconnector-row-rules-popup__in-use .ui-text.--2xs {
+	--ui-text-2xs-font-size: var(--ui-text-xs-font-size);
+	--ui-text-2xs-line-height: var(--ui-text-xs-line-height);
+}
+
+.biconnector-row-rules-popup__in-use .ui-system-alert-inner {
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-lg2);
 }
 
 .biconnector-row-rules-popup__notice {
@@ -22,7 +32,7 @@
 	position: relative;
 	display: flex;
 	flex-direction: column;
-	gap: var(--ui-space-stack-md);
+	gap: var(--ui-space-stack-sm);
 	font-family: var(--ui-font-family-system);
 	font-size: var(--ui-font-size-sm);
 	color: var(--ui-color-base-1);
@@ -31,7 +41,7 @@
 .biconnector-row-rules-form__field {
 	display: flex;
 	flex-direction: column;
-	gap: var(--ui-space-stack-2xs);
+	gap: var(--ui-space-stack-2xs2);
 	min-width: 0;
 	margin: 0;
 	padding: 0;
@@ -43,21 +53,32 @@
 	color: var(--ui-color-base-3);
 }
 
-.biconnector-row-rules-form__field.--invalid .ui-tag-selector-outer-container,
-.biconnector-row-rules-form__field.--invalid .biconnector-row-rules-form__description {
-	border-color: var(--ui-color-text-alert);
-}
-
-.biconnector-row-rules-form__options {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--ui-space-inline-md);
-}
-
-.biconnector-row-rules-form__option {
+/* The hint stands right after the text of its label. */
+.biconnector-row-rules-form__label-row {
 	display: flex;
 	align-items: center;
 	gap: var(--ui-space-inline-2xs);
+}
+
+/* The wrapper of the hint is a line box taller than its button: as a flex box it centers the button with the label. */
+.biconnector-row-rules-form__label-row > :last-child {
+	display: flex;
+}
+
+.biconnector-row-rules-form__intro {
+	margin: 0;
+	color: var(--ui-color-base-2);
+}
+
+/* The field has its own label above the select: the empty label of the input would add its margin. */
+.biconnector-row-rules-form__field .ui-system-input-label {
+	display: none;
+}
+
+.biconnector-row-rules-form__field.--invalid .ui-system-input-container,
+.biconnector-row-rules-form__field.--invalid .ui-tag-selector-outer-container,
+.biconnector-row-rules-form__field.--invalid .biconnector-row-rules-form__description {
+	border-color: var(--ui-color-text-alert);
 }
 
 .biconnector-row-rules-form__description {
@@ -67,7 +88,13 @@
 	border: 1px solid var(--ui-color-divider-default);
 	border-radius: var(--ui-border-radius-sm);
 	font: inherit;
-	resize: vertical;
+	/* Three rows at most: a stretched field would push the save button out of the window. Longer text scrolls. */
+	resize: none;
+	overflow-y: auto;
+}
+
+.biconnector-row-rules-form__hint {
+	color: var(--ui-color-base-3);
 }
 
 .biconnector-row-rules-form__error {
@@ -102,6 +129,19 @@
 	display: none;
 }
 
+/* A locked select is pale and keeps its line: the grey fill of the design system read as a filled field. */
+.biconnector-row-rules-form .ui-system-input.--disabled {
+	--background: var(--ui-color-accent-soft-grey-2, #fcfcfd);
+	--border-color: var(--ui-color-base-6, #dfe0e3);
+	--text-color: var(--ui-color-base-5, #bdc1c6);
+	--placeholder-color: var(--ui-color-base-5, #bdc1c6);
+	--label-color: var(--ui-color-base-3, #828b95);
+}
+
+.biconnector-row-rules-form .ui-system-input.--disabled .ui-icon-set {
+	--ui-icon-set__icon-color: var(--ui-color-base-5, #bdc1c6);
+}
+
 /* The chosen table and column come from the server: until they do, the form is covered rather than shown empty. */
 .biconnector-row-rules-form__loader {
 	position: absolute;
@@ -110,17 +150,95 @@
 	background: var(--ui-color-bg-content-primary);
 }
 
+/* the column icons of ui.icon-set come in different colors: each column type repaints its glyph and plate as masks */
+.biconnector-row-rules-form-dialog .ui-selector-item-avatar[style*="/ui/icon-set/outline/"],
+.biconnector-row-rules-form .ui-tag-selector-tag-avatar[style*="/ui/icon-set/outline/"] {
+	position: relative;
+	background-color: var(--biconnector-row-rules-icon-bg) !important;
+	background-image: none !important;
+}
+
+.biconnector-row-rules-form-dialog .ui-selector-item-avatar[style*="/ui/icon-set/outline/"]::before,
+.biconnector-row-rules-form .ui-tag-selector-tag-avatar[style*="/ui/icon-set/outline/"]::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background-color: var(--biconnector-row-rules-icon-color);
+	-webkit-mask: var(--biconnector-row-rules-icon) center / 20px no-repeat;
+	mask: var(--biconnector-row-rules-icon) center / 20px no-repeat;
+}
+
+/* the tag is tinted already: a plate on it would merge with the blue one, so the tag keeps the colored glyph alone */
+.biconnector-row-rules-form .ui-tag-selector-tag-avatar[style*="/ui/icon-set/outline/"] {
+	background-color: transparent !important;
+}
+
+.biconnector-row-rules-form .ui-tag-selector-tag-avatar[style*="/ui/icon-set/outline/"]::before {
+	-webkit-mask-size: contain;
+	mask-size: contain;
+}
+
+.biconnector-row-rules-form-dialog .ui-selector-item-avatar[style*="/person.svg"],
+.biconnector-row-rules-form .ui-tag-selector-tag-avatar[style*="/person.svg"] {
+	--biconnector-row-rules-icon: url('/bitrix/js/ui/icon-set/outline/dist/images/person.svg');
+	--biconnector-row-rules-icon-color: var(--ui-color-accent-soft-element-violet);
+	--biconnector-row-rules-icon-bg: var(--ui-color-accent-soft-violet-1);
+}
+
+.biconnector-row-rules-form-dialog .ui-selector-item-avatar[style*="/calendar.svg"],
+.biconnector-row-rules-form .ui-tag-selector-tag-avatar[style*="/calendar.svg"] {
+	--biconnector-row-rules-icon: url('/bitrix/js/ui/icon-set/outline/dist/images/calendar.svg');
+	--biconnector-row-rules-icon-color: var(--ui-color-accent-extra-orange);
+	--biconnector-row-rules-icon-bg: var(--ui-color-accent-soft-orange-2);
+}
+
+.biconnector-row-rules-form-dialog .ui-selector-item-avatar[style*="/digits123.svg"],
+.biconnector-row-rules-form .ui-tag-selector-tag-avatar[style*="/digits123.svg"] {
+	--biconnector-row-rules-icon: url('/bitrix/js/ui/icon-set/outline/dist/images/digits123.svg');
+	--biconnector-row-rules-icon-color: var(--ui-color-accent-extra-grass);
+	--biconnector-row-rules-icon-bg: var(--ui-color-accent-soft-green-3);
+}
+
+.biconnector-row-rules-form-dialog .ui-selector-item-avatar[style*="/text.svg"],
+.biconnector-row-rules-form .ui-tag-selector-tag-avatar[style*="/text.svg"] {
+	--biconnector-row-rules-icon: url('/bitrix/js/ui/icon-set/outline/dist/images/text.svg');
+	--biconnector-row-rules-icon-color: var(--ui-color-accent-main-primary);
+	--biconnector-row-rules-icon-bg: var(--ui-color-accent-soft-blue-2);
+}
+
 .biconnector-row-rules-values {
 	display: flex;
 	flex-direction: column;
-	gap: var(--ui-space-stack-2xs);
+	gap: var(--ui-space-stack-2xs2);
 	font-family: var(--ui-font-family-system);
 	font-size: var(--ui-font-size-sm);
 	color: var(--ui-color-base-1);
 }
 
+.biconnector-row-rules-values__label-row {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+}
+
+/* The wrapper of the hint is a line box taller than its button: as a flex box it centers the button with the label. */
+.biconnector-row-rules-values__label-row > :last-child {
+	display: flex;
+}
+
 .biconnector-row-rules-values__label {
 	color: var(--ui-color-base-3);
+}
+
+.biconnector-row-rules-values__selector {
+	min-width: 0;
+}
+
+/* The text box takes the rest of the row after the tags instead of its own minimum width; the add button
+   stays next to the tags, as in other selectors, rather than after the stretched box */
+.biconnector-row-rules-values__selector .ui-tag-selector-text-box {
+	flex-grow: 1;
+	order: 1;
 }
 
 .biconnector-row-rules-values.--invalid .ui-tag-selector-outer-container {
@@ -133,6 +251,40 @@
 
 .biconnector-row-rules-values__error {
 	color: var(--ui-color-text-alert);
+}
+
+/* The locked box looks like a locked select of the form: pale, with its line, without the white veil. */
+.biconnector-row-rules-values .ui-tag-selector-outer-container.ui-tag-selector-container-locked {
+	border-color: var(--ui-color-base-6, #dfe0e3);
+	background: var(--ui-color-accent-soft-grey-2, #fcfcfd);
+}
+
+.biconnector-row-rules-values .ui-tag-selector-container-locked::after {
+	display: none;
+}
+
+.biconnector-row-rules-values .ui-tag-selector-container-locked .ui-tag-selector-text-box {
+	background: transparent;
+	color: var(--ui-color-base-5, #bdc1c6);
+}
+
+.biconnector-row-rules-values .ui-tag-selector-container-locked .ui-tag-selector-text-box::placeholder,
+.biconnector-row-rules-values .ui-tag-selector-container-locked .ui-tag-selector-add-button-caption {
+	color: var(--ui-color-base-5, #bdc1c6);
+}
+
+/* The title of the box is centred on the line of its closer; both sit lower than the box puts its closer. */
+.ui-message-box.--air.biconnector-row-rules-confirm .popup-window-titlebar {
+	min-height: 0;
+	padding-top: var(--ui-space-inset-md);
+}
+
+.ui-message-box.--air.biconnector-row-rules-confirm .popup-window-close-icon {
+	transform: translateY(var(--ui-space-inset-2xs2));
+}
+
+.ui-message-box.--air.biconnector-row-rules-confirm .popup-window-buttons {
+	padding-bottom: var(--ui-space-inset-md);
 }
 
 .biconnector-row-rules-delete-confirm {

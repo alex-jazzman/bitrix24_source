@@ -1,7 +1,4 @@
-<?php if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
-{
-	die();
-}
+<?php
 /** @var array $arParams */
 /** @var array $arResult */
 /** @var CMain $APPLICATION */
@@ -13,6 +10,10 @@
 /** @var string $templateFolder */
 /** @var string $componentPath */
 /** @var CBitrixComponent $component */
+if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
+{
+	die();
+}
 
 foreach ($arResult['MESSAGE'] as $itemValue)
 {

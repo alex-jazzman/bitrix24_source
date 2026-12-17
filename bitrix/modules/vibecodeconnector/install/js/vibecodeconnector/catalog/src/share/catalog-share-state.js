@@ -4,6 +4,7 @@ import {
 	Audience,
 	LinkAvailability,
 	type AudienceValue,
+	type ExternalModeValue,
 	type CatalogLinkState,
 	type CatalogShareParticipant,
 	type CatalogShareState,
@@ -135,6 +136,12 @@ export function audienceAddsCompanyToChat(audience: AudienceValue, portalAutoAdd
 	return portalAutoAddEnabled === true && isPortalOrWiderAudience(audience);
 }
 
+export function externalAccessExpands(before: ?ExternalModeValue, after: ?ExternalModeValue): boolean
+{
+	return (after === 'NETWORK' && ['CLOSED', 'LEGACY'].includes(before))
+		|| (after === 'PUBLIC' && ['CLOSED', 'LEGACY', 'NETWORK'].includes(before));
+}
+
 export function isPortalOrWiderAudience(audience: AudienceValue): boolean
 {
 	return audience === Audience.Portal || GLOBAL_AUDIENCES.has(audience);
@@ -152,6 +159,7 @@ function cloneShare(share: CatalogShareState): CatalogShareState
 		users: cloneParticipants(share.users),
 		departments: cloneParticipants(share.departments),
 		...(Type.isBoolean(share.portalAutoAddEnabled) ? { portalAutoAddEnabled: share.portalAutoAddEnabled } : {}),
+		...(share.external ? { external: { ...share.external } } : {}),
 	};
 }
 
@@ -416,7 +424,7 @@ export class CatalogShareStateMachine
 
 	selectAudience(audience: AudienceValue): boolean
 	{
-		if (!this.#isAudienceEditable())
+		if (!this.#isAudienceEditable() || (this.#share.external && GLOBAL_AUDIENCES.has(audience)))
 		{
 			return false;
 		}
@@ -424,7 +432,7 @@ export class CatalogShareStateMachine
 		const revokesLink = GLOBAL_AUDIENCES.has(audience) && this.#hasActiveLink();
 		const addsCompanyToChat = audienceAddsCompanyToChat(audience, this.#share?.portalAutoAddEnabled)
 			&& !audienceAddsCompanyToChat(this.#share?.audience, this.#share?.portalAutoAddEnabled);
-		if (revokesLink || addsCompanyToChat)
+		if ((revokesLink || addsCompanyToChat) && !this.#share.external)
 		{
 			this.#pendingAudience = audience;
 			this.#pendingAudienceAddsCompanyToChat = addsCompanyToChat;
@@ -434,6 +442,25 @@ export class CatalogShareStateMachine
 		}
 
 		this.#applyAudience(audience);
+
+		return true;
+	}
+
+	selectExternal(mode: ExternalModeValue): boolean
+	{
+		if (
+			!this.#isAudienceEditable()
+			|| !this.#draftShare.external
+			|| this.#pendingAudience !== null
+			|| this.#ownerOnlyConfirmationRequired
+			|| !['CLOSED', 'NETWORK', 'PUBLIC'].includes(mode)
+		)
+		{
+			return false;
+		}
+
+		this.#draftShare.external = { mode };
+		this.#errorCode = null;
 
 		return true;
 	}
@@ -554,7 +581,13 @@ export class CatalogShareStateMachine
 		this.#status = CatalogShareViewState.SavingShare;
 		this.#errorCode = null;
 
-		return cloneShare(this.#draftShare);
+		const payload = cloneShare(this.#draftShare);
+		if (payload.external?.mode === this.#share.external?.mode)
+		{
+			delete payload.external;
+		}
+
+		return payload;
 	}
 
 	completeShareSave(share: CatalogShareState): boolean
@@ -920,7 +953,7 @@ export class CatalogShareStateMachine
 		}
 
 		this.#draftShare = {
-			...cloneShare(this.#share),
+			...cloneShare(this.#draftShare ?? this.#share),
 			audience,
 			users: keepMembers ? cloneParticipants(this.#specificMembersDraft.users) : [],
 			departments: keepMembers ? cloneParticipants(this.#specificMembersDraft.departments) : [],
@@ -987,7 +1020,10 @@ export class CatalogShareStateMachine
 			return false;
 		}
 
-		if (this.#share.audience !== this.#draftShare.audience)
+		if (
+			this.#share.audience !== this.#draftShare.audience
+			|| this.#share.external?.mode !== this.#draftShare.external?.mode
+		)
 		{
 			return true;
 		}

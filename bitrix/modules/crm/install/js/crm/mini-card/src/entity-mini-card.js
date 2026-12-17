@@ -34,6 +34,11 @@ export class EntityMiniCard
 		});
 	}
 
+	destroy(): void
+	{
+		this.#miniCard.destroy();
+	}
+
 	getMiniCard(): MiniCard
 	{
 		return this.#miniCard;

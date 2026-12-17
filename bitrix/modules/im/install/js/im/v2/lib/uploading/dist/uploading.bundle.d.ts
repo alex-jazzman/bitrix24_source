@@ -116,10 +116,10 @@ declare namespace BX.Messenger.v2.Lib {
 	}
 
 	const FileValidationError: {
-		readonly INVALID_FILE_FORMAT: "INVALID_FILE_FORMAT";
-		readonly FILE_TOO_LARGE: "FILE_TOO_LARGE";
-		readonly TOO_MANY_FILES: "TOO_MANY_FILES";
-		readonly DUPLICATE_FILE: "DUPLICATE_FILE";
+		readonly INVALID_FILE_FORMAT: 'INVALID_FILE_FORMAT';
+		readonly FILE_TOO_LARGE: 'FILE_TOO_LARGE';
+		readonly TOO_MANY_FILES: 'TOO_MANY_FILES';
+		readonly DUPLICATE_FILE: 'DUPLICATE_FILE';
 	};
 
 	function makeChunks<T>(options: MakeChunksOptions<T>): Array<Array<T>>;

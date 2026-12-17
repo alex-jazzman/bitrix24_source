@@ -460,7 +460,7 @@
 			{
 				if(BX.SidePanel)
 				{
-					BX.SidePanel.Instance.open(this.editTemplateUrl, {width: 845});
+					BX.SidePanel.Instance.open(this.editTemplateUrl, {width: 845, cacheable: false});
 				}
 				else
 				{
@@ -540,6 +540,7 @@
 					this.editDocumentUrl,
 					{
 						width: 500,
+						cacheable: false,
 						data: {
 							mode: 'edit',
 							sliderUrl,

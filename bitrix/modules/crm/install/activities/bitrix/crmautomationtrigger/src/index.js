@@ -1,4 +1,4 @@
-import { ajax, Dom, Type, Tag, Reflection } from 'main.core';
+import { ajax, Dom, Event, Type, Tag, Reflection } from 'main.core';
 import { BaseEvent, EventEmitter } from 'main.core.events';
 import { getGlobalContext, ConditionGroup, ConditionGroupSelector, setGlobalContext, Context, Document } from 'bizproc.automation';
 
@@ -27,6 +27,7 @@ export class CrmAutomationTriggerRenderer
 {
 	#form: HTMLFormElement = null;
 	#conditionFields: [] = [];
+	#conditionControls: Array<{ selector: ConditionGroupSelector, node: HTMLElement }> = [];
 	#conditionField: HTMLElement = null;
 	#triggerConditionField: {};
 	#triggerConditionNode: HTMLElement = null;
@@ -38,6 +39,7 @@ export class CrmAutomationTriggerRenderer
 	#onDocumentChangeHandler: Function;
 	#onDocumentRemoveHandler: Function;
 	#onConditionChangeHandler: Function;
+	#onConditionClickHandler: Function;
 
 	constructor()
 	{
@@ -47,6 +49,7 @@ export class CrmAutomationTriggerRenderer
 		this.#onDocumentChangeHandler = this.#onDocumentChange.bind(this);
 		this.#onDocumentRemoveHandler = this.#onDocumentRemove.bind(this);
 		this.#onConditionChangeHandler = this.#syncConditionValue.bind(this);
+		this.#onConditionClickHandler = this.#onConditionClick.bind(this);
 	}
 
 	afterFormRender(form: HTMLFormElement): void
@@ -61,6 +64,7 @@ export class CrmAutomationTriggerRenderer
 		// The panel reads the form right after this call and keeps that read as its pristine state.
 		this.#syncConditionValue();
 		this.#observeConditionRow();
+		Event.bind(this.#form, 'click', this.#onConditionClickHandler);
 
 		EventEmitter.subscribe(
 			'Bizproc.NodeSettings:nodeSettingsSaving',
@@ -106,18 +110,32 @@ export class CrmAutomationTriggerRenderer
 		Dom.remove(this.#conditionValueNode);
 		this.#conditionValueNode = null;
 
-		// A node whose parameter the panel withholds carries an input of the panel under the same name.
-		if (!this.#form || Type.isNil(this.#conditionSelector))
+		if (!this.#form)
 		{
 			return;
 		}
 
+		const formData = ajax.prepareForm(this.#form).data;
 		this.#conditionValueNode = Tag.render`<div hidden></div>`;
-		this.#renderValueInputs(
-			this.#conditionValueNode,
-			CONDITION_FIELD_NAME,
-			this.#serializeCondition(ajax.prepareForm(this.#form).data),
-		);
+		for (const property of this.#conditionFields)
+		{
+			this.#renderValueInputs(
+				this.#conditionValueNode,
+				property,
+				ConditionGroup.createFromForm(formData, property).serialize(),
+			);
+		}
+
+		// A withheld parameter already has an input supplied by the panel.
+		if (!Type.isNil(this.#conditionSelector))
+		{
+			this.#renderValueInputs(
+				this.#conditionValueNode,
+				CONDITION_FIELD_NAME,
+				this.#serializeCondition(formData),
+			);
+		}
+
 		Dom.append(this.#conditionValueNode, this.#form);
 	}
 
@@ -131,14 +149,34 @@ export class CrmAutomationTriggerRenderer
 		this.#conditionObserver?.disconnect();
 		this.#conditionObserver = null;
 
-		if (!Type.isDomNode(this.#conditionField))
+		const conditionNodes = [
+			this.#conditionField,
+			...this.#conditionControls.map(({ node }) => node),
+		].filter((node) => Type.isDomNode(node));
+		if (conditionNodes.length === 0)
 		{
 			return;
 		}
 
-		// The value lives in the form and outside this row, so rebuilding it raises no mutation here.
+		// Mirrors live outside the observed controls, so rebuilding them cannot loop.
 		this.#conditionObserver = new MutationObserver(() => this.#syncConditionValue());
-		this.#conditionObserver.observe(this.#conditionField, { childList: true, subtree: true });
+		conditionNodes.forEach((node) => {
+			this.#conditionObserver.observe(node, { childList: true, subtree: true });
+		});
+	}
+
+	#onConditionClick(event: MouseEvent): void
+	{
+		const conditionNodes = [
+			this.#conditionField,
+			...this.#conditionControls.map(({ node }) => node),
+		];
+		if (conditionNodes.some((node) => node?.contains(event.target)))
+		{
+			// The legacy AND/OR switcher writes input.value without emitting onChange. Bubbling runs
+			// after that write, before a synchronous form read; mutation delivery would be too late.
+			this.#syncConditionValue();
+		}
 	}
 
 	#renderValueInputs(container: HTMLElement, name: string, value: mixed): void
@@ -266,7 +304,11 @@ export class CrmAutomationTriggerRenderer
 			},
 		);
 
-		return selector.createNode();
+		selector.subscribe('onChange', this.#onConditionChangeHandler);
+		const node = selector.createNode();
+		this.#conditionControls.push({ selector, node });
+
+		return node;
 	}
 
 	/**
@@ -379,8 +421,17 @@ export class CrmAutomationTriggerRenderer
 
 	destroy(): void
 	{
+		if (this.#form)
+		{
+			Event.unbind(this.#form, 'click', this.#onConditionClickHandler);
+		}
 		this.#form = null;
 		this.#conditionFields = [];
+		this.#conditionControls.forEach(({ selector }) => {
+			selector.unsubscribe('onChange', this.#onConditionChangeHandler);
+			selector.destroy();
+		});
+		this.#conditionControls = [];
 		this.#conditionObserver?.disconnect();
 		this.#conditionObserver = null;
 		Dom.remove(this.#conditionValueNode);

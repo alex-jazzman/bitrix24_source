@@ -1,4 +1,8 @@
-import { type TypeFormAdapter } from '../infrastructure/service/type-form-adapter';
+import {
+	type TypeFormAdapter,
+	type TypeFormFieldError,
+	type TypeFormSaveError,
+} from '../infrastructure/service/type-form-adapter';
 import { createSaveRequest } from '../lib/save-request/save-request';
 import { type TypeHubValues } from '../model/type-hub-store';
 
@@ -18,7 +22,8 @@ export type SaveTypeDeps = {
 	showRestriction: () => void;
 	afterSave: (response: Awaited<ReturnType<TypeFormAdapter['save']>>) => void;
 	setWaiting: (waiting: boolean) => void;
-	showErrors: (errors: string[]) => void;
+	// The refusal of the save itself; other flows of the screen keep their own list of texts.
+	showSaveErrors: (error: TypeFormSaveError) => void;
 	// Suppresses the duplicate cancel analytics after a successful save (prod #isCancelEventRegistered).
 	markCancelEventRegistered: () => void;
 };
@@ -68,14 +73,71 @@ export class SaveType
 			this.#inProgress = false;
 			deps.setWaiting(false);
 			deps.afterSave(response);
-		}).catch((errors) => {
+		}).catch((reason: unknown) => {
 			deps.sendAnalytics('error', deps.getTypeId());
 
-			deps.showErrors(errors);
+			deps.showSaveErrors(toTypeFormSaveError(reason));
 			this.#inProgress = false;
 			deps.setWaiting(false);
 		});
 	}
+}
+
+// The field of the page address the server binds its errors to (customData.field).
+export const PAGE_CODE_FIELD = 'CUSTOM_SECTION_PAGE_CODE';
+const ADDRESS_ERROR_CODES: ReadonlySet<string> = new Set(['INVALID_ADDRESS', 'ADDRESS_ALREADY_EXISTS', 'ADDRESS_BUSY']);
+
+export type SaveErrorsView = {
+	// Under the field of the page address.
+	pageCodeError: string,
+	// The common alert of the screen.
+	messages: string[],
+};
+
+export function isPageCodeError(error: TypeFormFieldError): boolean
+{
+	return error.customData?.field === PAGE_CODE_FIELD && ADDRESS_ERROR_CODES.has(error.code);
+}
+
+// The address errors of the page go under its field while the field is offered, the rest stay in the alert, so no
+// message is shown twice. A message is matched to its server error by position: both lists are made of the same
+// answer. A local refusal of the model has no server errors, and all its messages go to the alert.
+export function routeSaveErrors(error: TypeFormSaveError, isPageCodeOffered: boolean): SaveErrorsView
+{
+	const isAligned = error.fieldErrors.length === error.messages.length;
+	const pageCodeIndexes = isPageCodeOffered && isAligned
+		? error.fieldErrors.flatMap((fieldError, index) => (isPageCodeError(fieldError) ? [index] : []))
+		: [];
+
+	return {
+		pageCodeError: pageCodeIndexes.length > 0 ? error.messages[pageCodeIndexes[0]] : '',
+		messages: error.messages.filter((message, index) => !pageCodeIndexes.includes(index)),
+	};
+}
+
+// The adapter rejects with TypeFormSaveError; anything else that ends up here (an exception thrown after the
+// answer) is shown as text, the way the list of texts showed it before.
+export function toTypeFormSaveError(reason: unknown): TypeFormSaveError
+{
+	if (isTypeFormSaveError(reason))
+	{
+		return reason;
+	}
+
+	return {
+		messages: Array.isArray(reason) ? reason.map(String) : [String(reason)],
+		fieldErrors: [],
+	};
+}
+
+function isTypeFormSaveError(reason: unknown): reason is TypeFormSaveError
+{
+	return reason instanceof Object
+		&& 'messages' in reason
+		&& 'fieldErrors' in reason
+		&& Array.isArray(reason.messages)
+		&& Array.isArray(reason.fieldErrors)
+	;
 }
 
 export function getCurrentSlider(): any

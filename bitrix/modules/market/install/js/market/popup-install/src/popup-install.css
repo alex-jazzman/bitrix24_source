@@ -208,7 +208,7 @@
 }
 
 .market-popup__container.--install .market-popup__agreement {
-	margin-top: auto;
+	margin-top: 0;
 	padding-top: var(--ui-space-stack-3xl, 32px);
 	border-top: none;
 }
@@ -532,75 +532,6 @@
 
 .market-popup__update-body {
 	padding: 0 var(--ui-space-inset-xl, 24px);
-}
-
-.market-popup__update-card {
-	overflow: hidden;
-	border: var(--ui-border-width-thin, 1px) solid var(--ui-color-divider-default);
-	border-radius: var(--ui-border-radius-xl, 14px);
-}
-
-.market-popup__update-card-header {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--ui-space-inline-sm, 12px);
-	padding: 7px var(--ui-space-inset-lg, 20px);
-	border-bottom: var(--ui-border-width-thin, 1px) solid var(--ui-color-divider-default);
-}
-
-.market-popup__update-version {
-	display: flex;
-	align-items: center;
-	gap: var(--ui-space-inline-2xs, 4px);
-	flex-shrink: 0;
-}
-
-.market-popup__update-version-text {
-	padding: var(--ui-space-inset-xs, 8px) var(--ui-space-inset-sm, 12px);
-	border: var(--ui-border-width-thin, 1px) solid var(--ui-color-divider-default);
-	border-radius: var(--ui-border-radius-sm, 8px);
-	color: var(--ui-color-base-3);
-	background: var(--ui-color-bg-content-primary);
-	white-space: nowrap;
-}
-
-.market-popup__update-version-button {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 28px;
-	height: 28px;
-	padding: 0;
-	border: none;
-	border-radius: var(--ui-border-radius-circle, 50%);
-	background: transparent;
-	cursor: pointer;
-}
-
-.market-popup__update-version-button:hover {
-	background: var(--ui-color-bg-content-secondary);
-}
-
-.market-popup__update-version-button:focus-visible {
-	outline: var(--ui-border-width-medium, 2px) solid var(--ui-color-accent-main-primary);
-	outline-offset: var(--ui-space-inline-3xs, 2px);
-}
-
-.market-popup__update-card-content {
-	height: 228px;
-	padding: var(--ui-space-inset-md, 16px) var(--ui-space-inset-lg, 20px);
-	box-sizing: border-box;
-	overflow: auto;
-	color: var(--ui-color-base-2);
-}
-
-.market-popup__update-card-content > :first-child {
-	margin-top: 0;
-}
-
-.market-popup__update-card-content > :last-child {
-	margin-bottom: 0;
 }
 
 .market-popup__update-agreement {

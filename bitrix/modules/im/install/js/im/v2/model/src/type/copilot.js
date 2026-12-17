@@ -30,6 +30,9 @@ export type CopilotMcpAuth = {
 	id: number,
 	name: string,
 	icon: ?string,
+	// the server tells the unavailable connections of the set apart; an auth built on the client
+	// carries no sign of availability, and the absent key reads as available
+	available?: boolean,
 };
 
 export type CopilotGenerationState = {

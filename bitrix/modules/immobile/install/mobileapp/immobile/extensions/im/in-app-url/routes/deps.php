@@ -16,5 +16,6 @@ return [
 	],
 	'bundle' => [
 		'./src/sharing-link-handler',
+		'./src/openline-link-handler',
 	],
 ];

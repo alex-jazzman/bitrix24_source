@@ -1,7 +1,7 @@
 import { Core } from 'booking.core';
 import { Model } from 'booking.const';
 import { deepToRaw } from 'booking.lib.deep-to-raw';
-import { resourceDialogService } from 'booking.provider.service.resource-dialog-service';
+import { resourceDialogFeature } from 'booking.feature.resource-dialog';
 import type { SkuInfo } from 'booking.model.sku-resources-editor';
 
 import { getServicesCollection } from './get-services-collection';
@@ -25,7 +25,7 @@ async function loadResourcesBySkuIds(skuIds: number[]): Promise<SkuInfo[]>
 
 	try
 	{
-		await resourceDialogService.loadBySkuIds(
+		await resourceDialogFeature.loadBySkuIds(
 			skuIds,
 			Math.round(Date.now() / 1000),
 		);

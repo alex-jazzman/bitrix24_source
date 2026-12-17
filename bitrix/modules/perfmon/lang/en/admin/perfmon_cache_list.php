@@ -33,3 +33,4 @@ $MESS['PERFMON_CACHE_HIT_RATIO'] = "Hit rate";
 $MESS['PERFMON_CACHE_MANAGED'] = "managed";
 $MESS['PERFMON_CACHE_UNMANAGED'] = "unmanaged";
 $MESS['PERFMON_CACHE_PAGE'] = "cache";
+$MESS['PERFMON_CACHE_START_TIME'] = 'Start time';

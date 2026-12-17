@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Disk = this.BX.Disk || {};
-(function (exports, ui_designTokens, main_core, ui_buttons, ui_system_alert, ui_loader, disk_viewer_markdownDocument, ui_dialogs_messagebox, disk_documentHeader) {
+(function (exports, ui_designTokens, main_core, ui_buttons, ui_system_alert, ui_loader, disk_viewer_markdownDocument, ui_iconSet_api_core, ui_iconSet_outline, ui_dialogs_messagebox, disk_documentHeader) {
 	'use strict';
 
 	const KeyPrefix = 'disk.markdownEditor.';
@@ -156,6 +156,7 @@ this.BX.Disk = this.BX.Disk || {};
 	}
 
 	const NetworkErrorCode = 'network';
+	const ContentChangedErrorCode = 'content_changed';
 	const PreviewErrorCode = Object.freeze({
 		accessDenied: 'access_denied',
 		featureDisabled: 'feature_disabled',
@@ -225,7 +226,8 @@ this.BX.Disk = this.BX.Disk || {};
 			},
 			editRefusal: mapEditRefusal(document.editRefusal),
 			edit: mapEditOptions(document.edit),
-			pullTag: main_core.Type.isStringFilled(document.pullTag) ? document.pullTag : null
+			pullTag: main_core.Type.isStringFilled(document.pullTag) ? document.pullTag : null,
+			watch: mapWatchOptions(document.watch)
 		};
 	}
 	function mapReadinessDtoToModel(dto) {
@@ -255,6 +257,17 @@ this.BX.Disk = this.BX.Disk || {};
 			code: NetworkErrorCode,
 			message: '',
 			customData: null
+		};
+	}
+	function mapWatchOptions(dto) {
+		if (!main_core.Type.isPlainObject(dto)) {
+			return null;
+		}
+		const watch = dto;
+		const fileId = toPositiveInteger(watch.fileId);
+		return fileId === null ? null : {
+			fileId,
+			uniqueCode: main_core.Type.isStringFilled(watch.uniqueCode) ? watch.uniqueCode : null
 		};
 	}
 	function mapEditOptions(dto) {
@@ -397,13 +410,16 @@ this.BX.Disk = this.BX.Disk || {};
 				return false;
 			}
 		},
-		watchObject(pullTag) {
-			const pull = main_core.Reflection.getClass('BX.PULL');
-			if (!main_core.Type.isStringFilled(pullTag) || !main_core.Type.isFunction(pull?.extendWatch)) {
-				return false;
-			}
-			pull.extendWatch(pullTag);
-			return true;
+		async watch(target) {
+			const payload = {
+				fileId: target.fileId,
+				uniqueCode: target.uniqueCode
+			};
+			return runAction('watch', payload, data => {
+				return main_core.Type.isBoolean(data.watching) ? {
+					watching: data.watching
+				} : null;
+			});
 		}
 	});
 	async function runAction(name, data, map) {
@@ -440,9 +456,10 @@ this.BX.Disk = this.BX.Disk || {};
 		}
 	});
 
+	const WatchIntervalMs = 600_000;
 	class NewVersionNotice {
 		#scheduler;
-		#watchObject;
+		#renew;
 		#reload;
 		#getCurrentUserId;
 		#watch = null;
@@ -451,18 +468,34 @@ this.BX.Disk = this.BX.Disk || {};
 		#notice = null;
 		constructor(deps = {}) {
 			this.#scheduler = deps.scheduler ?? browserScheduler;
-			this.#watchObject = deps.watchObject ?? (pullTag => markdownEditorService.watchObject(pullTag));
+			this.#renew = deps.watch ?? (target => markdownEditorService.watch(target));
 			this.#reload = deps.reload ?? (() => {
 				globalThis.location.reload();
 			});
 			this.#getCurrentUserId = deps.getCurrentUserId ?? getCurrentUserId;
 		}
 		watch(watch) {
-			if (!main_core.Type.isStringFilled(watch.pullTag) || watch.objectId <= 0) {
+			if (this.#watch !== null || !main_core.Type.isStringFilled(watch.pullTag) || watch.objectId <= 0) {
 				return;
 			}
 			this.#watch = watch;
-			this.#watchObject(watch.pullTag);
+			if (watch.target !== null) {
+				void this.#renewWatch(watch.target);
+			}
+		}
+		async #renewWatch(target) {
+			let result = null;
+			try {
+				result = await this.#renew(target);
+			} catch {
+				result = null;
+			}
+			if (result?.success === true && !result.data.watching) {
+				return;
+			}
+			this.#scheduler.setTimeout(() => {
+				void this.#renewWatch(target);
+			}, WatchIntervalMs);
 		}
 		setEditing(isEditing) {
 			this.#isEditing = isEditing;
@@ -525,7 +558,7 @@ this.BX.Disk = this.BX.Disk || {};
 	const pageNewVersionNotice = new NewVersionNotice();
 
 	const ModuleId$1 = 'disk';
-	const Command$1 = 'contentUpdated';
+	const Command$1 = 'markdownContentUpdated';
 	class ContentUpdatedPullHandler {
 		getModuleId() {
 			return ModuleId$1;
@@ -536,15 +569,14 @@ this.BX.Disk = this.BX.Disk || {};
 			};
 		}
 		#handleContentUpdated = params => {
-			const object = main_core.Type.isPlainObject(params) ? params.object : null;
-			if (!main_core.Type.isPlainObject(object)) {
+			if (!main_core.Type.isPlainObject(params)) {
 				return;
 			}
 			const {
-				id,
+				objectId: rawObjectId,
 				updatedBy
-			} = object;
-			const objectId = toId(id);
+			} = params;
+			const objectId = toId(rawObjectId);
 			if (objectId === null) {
 				return;
 			}
@@ -740,7 +772,19 @@ this.BX.Disk = this.BX.Disk || {};
 			},
 			editRefusal: normalizeEditRefusal(document.editRefusal),
 			edit: normalizeEditOptions(document.edit),
-			pullTag: main_core.Type.isStringFilled(document.pullTag) ? document.pullTag : null
+			pullTag: main_core.Type.isStringFilled(document.pullTag) ? document.pullTag : null,
+			watch: normalizeWatchOptions(document.watch)
+		};
+	}
+	function normalizeWatchOptions(raw) {
+		if (!main_core.Type.isPlainObject(raw)) {
+			return null;
+		}
+		const watch = raw;
+		const fileId = toIdOrNull(watch.fileId);
+		return fileId === null ? null : {
+			fileId,
+			uniqueCode: main_core.Type.isStringFilled(watch.uniqueCode) ? watch.uniqueCode : null
 		};
 	}
 	function normalizeEditOptions(raw) {
@@ -1505,11 +1549,13 @@ this.BX.Disk = this.BX.Disk || {};
 	}
 
 	const DefaultDelayMs$1 = 5000;
+	const DefaultMaxWaitMs$1 = 30000;
 	class Autosave {
 		#getText;
 		#write;
 		#scheduler;
 		#delayMs;
+		#maxWaitMs;
 		#onStatus;
 		#lastSavedText = '';
 		#hasSaved = false;
@@ -1517,6 +1563,7 @@ this.BX.Disk = this.BX.Disk || {};
 		#isStopped = false;
 		#isDisposed = false;
 		#timerId = null;
+		#maxWaitTimerId = null;
 		#inFlight = null;
 		#isWriteDue = false;
 		#status = {
@@ -1527,10 +1574,11 @@ this.BX.Disk = this.BX.Disk || {};
 			this.#write = options.write;
 			this.#scheduler = options.scheduler;
 			this.#delayMs = options.delayMs ?? DefaultDelayMs$1;
+			this.#maxWaitMs = options.maxWaitMs ?? DefaultMaxWaitMs$1;
 			this.#onStatus = options.onStatus;
 		}
 		start(savedText) {
-			this.#cancelTimer();
+			this.#cancelTimers();
 			this.#lastSavedText = savedText;
 			this.#hasSaved = false;
 			this.#isStarted = true;
@@ -1550,6 +1598,11 @@ this.BX.Disk = this.BX.Disk || {};
 				this.#timerId = null;
 				this.#onTimer();
 			}, this.#delayMs);
+			this.#maxWaitTimerId ??= this.#scheduler.setTimeout(() => {
+				this.#maxWaitTimerId = null;
+				this.#cancelTimer();
+				this.#onTimer();
+			}, this.#maxWaitMs);
 			if (this.#inFlight === null && this.#status.state !== 'autosave') {
 				this.#setStatus({
 					state: 'autosave'
@@ -1560,7 +1613,7 @@ this.BX.Disk = this.BX.Disk || {};
 			if (!this.#isActive()) {
 				return 'clean';
 			}
-			this.#cancelTimer();
+			this.#cancelTimers();
 			while (this.#inFlight !== null) {
 				const isWritten = await this.#inFlight;
 				if (!isWritten) {
@@ -1587,7 +1640,7 @@ this.BX.Disk = this.BX.Disk || {};
 			}
 			this.#isStopped = true;
 			this.#isWriteDue = false;
-			this.#cancelTimer();
+			this.#cancelTimers();
 			this.#setStatus({
 				state: 'failed',
 				errorMessage: message,
@@ -1607,7 +1660,7 @@ this.BX.Disk = this.BX.Disk || {};
 			return this.#status;
 		}
 		dispose() {
-			this.#cancelTimer();
+			this.#cancelTimers();
 			this.#isDisposed = true;
 			this.#isWriteDue = false;
 		}
@@ -1623,6 +1676,7 @@ this.BX.Disk = this.BX.Disk || {};
 				return;
 			}
 			if (this.#getText() === this.#lastSavedText) {
+				this.#cancelMaxWaitTimer();
 				this.#setStatus({
 					state: this.#hasSaved ? 'saved' : 'autosave'
 				});
@@ -1633,6 +1687,7 @@ this.BX.Disk = this.BX.Disk || {};
 		#runWrite() {
 			const text = this.#getText();
 			this.#isWriteDue = false;
+			this.#cancelMaxWaitTimer();
 			this.#setStatus({
 				state: 'saving'
 			});
@@ -1688,9 +1743,85 @@ this.BX.Disk = this.BX.Disk || {};
 				this.#timerId = null;
 			}
 		}
+		#cancelMaxWaitTimer() {
+			if (this.#maxWaitTimerId !== null) {
+				this.#scheduler.clearTimeout(this.#maxWaitTimerId);
+				this.#maxWaitTimerId = null;
+			}
+		}
+		#cancelTimers() {
+			this.#cancelTimer();
+			this.#cancelMaxWaitTimer();
+		}
 		#setStatus(status) {
 			this.#status = status;
 			this.#onStatus(status);
+		}
+	}
+
+	const EditorThemeStorageKey = 'disk.markdown-editor.theme';
+	const DarkSchemeQuery = '(prefers-color-scheme: dark)';
+	class EditorThemePreference {
+		#storage;
+		#storageKey;
+		#media;
+		#choice;
+		#listeners = new Set();
+		constructor(options) {
+			this.#storageKey = options.storageKey ?? EditorThemeStorageKey;
+			this.#storage = readStorage(options.win);
+			this.#media = main_core.Type.isFunction(options.win?.matchMedia) ? options.win.matchMedia(DarkSchemeQuery) : null;
+			this.#choice = this.#readChoice();
+			this.#media?.addEventListener?.('change', this.#onSchemeChange);
+		}
+		current() {
+			return this.#choice ?? this.#systemTheme();
+		}
+		hasChoice() {
+			return this.#choice !== null;
+		}
+		choose(theme) {
+			this.#choice = theme;
+			try {
+				this.#storage?.setItem(this.#storageKey, theme);
+			} catch {
+			}
+			this.#notify();
+		}
+		subscribe(listener) {
+			this.#listeners.add(listener);
+			return () => {
+				this.#listeners.delete(listener);
+			};
+		}
+		#onSchemeChange = () => {
+			if (this.#choice === null) {
+				this.#notify();
+			}
+		};
+		#notify() {
+			const theme = this.current();
+			this.#listeners.forEach(listener => {
+				listener(theme);
+			});
+		}
+		#systemTheme() {
+			return this.#media?.matches === true ? 'dark' : 'light';
+		}
+		#readChoice() {
+			try {
+				const value = this.#storage?.getItem(this.#storageKey) ?? null;
+				return value === 'light' || value === 'dark' ? value : null;
+			} catch {
+				return null;
+			}
+		}
+	}
+	function readStorage(win) {
+		try {
+			return win?.localStorage ?? null;
+		} catch {
+			return null;
 		}
 	}
 
@@ -1896,12 +2027,13 @@ this.BX.Disk = this.BX.Disk || {};
 		}
 	}
 
-	const RefusingCodes = new Set(['session_busy', 'content_changed']);
+	const RefusingCodes = new Set(['session_busy', 'content_changed', 'access_denied']);
 	class Heartbeat {
 		#options;
 		#timerId = null;
 		#isRunning = false;
 		#isSending = false;
+		#isPaused = false;
 		constructor(options) {
 			this.#options = options;
 		}
@@ -1910,17 +2042,26 @@ this.BX.Disk = this.BX.Disk || {};
 				return;
 			}
 			this.#isRunning = true;
+			this.#isPaused = false;
 			this.#schedule();
 		}
 		stop() {
 			this.#isRunning = false;
-			if (this.#timerId !== null) {
-				this.#options.scheduler.clearTimeout(this.#timerId);
-				this.#timerId = null;
+			this.#isPaused = false;
+			this.#cancelTimer();
+		}
+		resume() {
+			if (!this.#isRunning || !this.#isPaused) {
+				return;
 			}
+			this.#isPaused = false;
+			this.#schedule();
 		}
 		isRunning() {
 			return this.#isRunning;
+		}
+		isPaused() {
+			return this.#isPaused;
 		}
 		#schedule() {
 			this.#timerId = this.#options.scheduler.setTimeout(() => {
@@ -1930,7 +2071,7 @@ this.BX.Disk = this.BX.Disk || {};
 			}, this.#options.intervalMs);
 		}
 		async #tick() {
-			if (!this.#isRunning || this.#isSending || this.#wasWrittenRecently()) {
+			if (!this.#isRunning || this.#isPaused || this.#isSending || this.#wasWrittenRecently()) {
 				return;
 			}
 			this.#isSending = true;
@@ -1941,11 +2082,13 @@ this.BX.Disk = this.BX.Disk || {};
 			} finally {
 				this.#isSending = false;
 			}
-			if (!this.#isRunning || outcome === null) {
+			if (!this.#isRunning || this.#isPaused || outcome === null) {
 				return;
 			}
 			if (outcome.success) {
 				if (outcome.isExpired) {
+					this.#isPaused = true;
+					this.#cancelTimer();
 					this.#options.onExpired?.();
 				}
 				return;
@@ -1953,6 +2096,12 @@ this.BX.Disk = this.BX.Disk || {};
 			if (RefusingCodes.has(outcome.code)) {
 				this.stop();
 				this.#options.onRefused(outcome.message, outcome.code);
+			}
+		}
+		#cancelTimer() {
+			if (this.#timerId !== null) {
+				this.#options.scheduler.clearTimeout(this.#timerId);
+				this.#timerId = null;
 			}
 		}
 		#wasWrittenRecently() {
@@ -2038,6 +2187,7 @@ this.BX.Disk = this.BX.Disk || {};
 	}
 
 	const DefaultDelayMs = 400;
+	const DefaultMaxWaitMs = 2000;
 	const BomBytes = 3;
 	function sourceBytes(text, hasBom) {
 		return new TextEncoder().encode(text).length + (hasBom ? BomBytes : 0);
@@ -2049,6 +2199,7 @@ this.BX.Disk = this.BX.Disk || {};
 		#maxBytes;
 		#previewMaxBytes;
 		#delayMs;
+		#maxWaitMs;
 		#send;
 		#onOutcome;
 		#isRunning = false;
@@ -2058,6 +2209,8 @@ this.BX.Disk = this.BX.Disk || {};
 		#isDue = false;
 		#lastSentText = null;
 		#lastSentAt = 0;
+		#lastChangeAt = 0;
+		#pendingSince = null;
 		constructor(options) {
 			this.#scheduler = options.scheduler;
 			this.#getText = options.getText;
@@ -2065,6 +2218,7 @@ this.BX.Disk = this.BX.Disk || {};
 			this.#maxBytes = options.maxBytes;
 			this.#previewMaxBytes = Math.min(options.previewMaxBytes ?? options.maxBytes, options.maxBytes);
 			this.#delayMs = options.delayMs ?? DefaultDelayMs;
+			this.#maxWaitMs = Math.max(options.maxWaitMs ?? DefaultMaxWaitMs, this.#delayMs);
 			this.#send = options.send;
 			this.#onOutcome = options.onOutcome;
 		}
@@ -2075,17 +2229,21 @@ this.BX.Disk = this.BX.Disk || {};
 			this.#isInFlight = false;
 			this.#isDue = false;
 			this.#lastSentText = null;
+			this.#pendingSince = null;
 			this.#render();
 		}
 		notifyChange() {
-			if (!this.#isRunning || this.#timerId !== null) {
+			if (!this.#isRunning) {
 				return;
 			}
+			this.#lastChangeAt = this.#scheduler.now();
+			this.#pendingSince ??= this.#lastChangeAt;
 			if (this.#isInFlight) {
 				this.#isDue = true;
 				return;
 			}
-			this.#schedule(this.#delayMs);
+			this.#cancelTimer();
+			this.#renderWhenDue();
 		}
 		stop() {
 			this.#cancelTimer();
@@ -2093,6 +2251,17 @@ this.BX.Disk = this.BX.Disk || {};
 			this.#isRunning = false;
 			this.#isInFlight = false;
 			this.#isDue = false;
+			this.#pendingSince = null;
+		}
+		#renderWhenDue() {
+			const pendingSince = this.#pendingSince ?? this.#lastChangeAt;
+			const dueAt = Math.max(Math.min(this.#lastChangeAt + this.#delayMs, pendingSince + this.#maxWaitMs), this.#lastSentAt + this.#delayMs);
+			const wait = dueAt - this.#scheduler.now();
+			if (wait > 0) {
+				this.#schedule(wait);
+			} else {
+				this.#render();
+			}
 		}
 		#schedule(delayMs) {
 			this.#timerId = this.#scheduler.setTimeout(() => {
@@ -2109,6 +2278,7 @@ this.BX.Disk = this.BX.Disk || {};
 				return;
 			}
 			const text = this.#getText();
+			this.#pendingSince = null;
 			if (text === this.#lastSentText) {
 				return;
 			}
@@ -2155,12 +2325,7 @@ this.BX.Disk = this.BX.Disk || {};
 				return;
 			}
 			this.#isDue = false;
-			const wait = this.#lastSentAt + this.#delayMs - this.#scheduler.now();
-			if (wait > 0) {
-				this.#schedule(wait);
-			} else {
-				this.#render();
-			}
+			this.#renderWhenDue();
 		}
 		#cancelTimer() {
 			if (this.#timerId !== null) {
@@ -2571,8 +2736,7 @@ this.BX.Disk = this.BX.Disk || {};
 	const EditorExtensionName = 'disk.markdown-editor';
 	const EditorLoadRefusalCode = 'editor_unavailable';
 	const OwnEventsAfterReleaseMs = 10000;
-	const DarkThemeClass = 'bitrix24-dark-theme';
-	const PullTagPattern$1 = /^object_(\d+)$/;
+	const PullTagPattern$1 = /^disk_md_object_(\d+)$/;
 	class EditModeController {
 		editorAdapter;
 		#options;
@@ -2589,6 +2753,7 @@ this.BX.Disk = this.BX.Disk || {};
 		#onDocument;
 		#createPreview;
 		#previewService;
+		#themePreference;
 		#state;
 		#stateListeners = new Set();
 		#saveStatus = {
@@ -2600,7 +2765,8 @@ this.BX.Disk = this.BX.Disk || {};
 		#autosave = null;
 		#heartbeat = null;
 		#guard = null;
-		#themeObserver = null;
+		#unsubscribeTheme = null;
+		#themeToggle = null;
 		#lastRevision = null;
 		#starting = null;
 		#unreleasedHash = null;
@@ -2643,6 +2809,9 @@ this.BX.Disk = this.BX.Disk || {};
 			this.#onDocument = deps.onDocument ?? (() => {});
 			this.#previewService = deps.previewService ?? markdownEditorService;
 			this.#createPreview = deps.createPreview ?? createSplitPreview;
+			this.#themePreference = deps.themePreference ?? new EditorThemePreference({
+				win: this.#win
+			});
 			this.#refusal = options.document.editRefusal;
 			this.#document = options.document;
 			const checkReadiness = deps.checkReadiness ?? markdownEditorService.checkReadiness;
@@ -2937,7 +3106,7 @@ this.BX.Disk = this.BX.Disk || {};
 			this.#editor = module.createMarkdownEditor(host, {
 				text: source.text,
 				lineSeparator: source.lineSeparator,
-				theme: this.#portalTheme(),
+				theme: this.#themePreference.current(),
 				onChange: () => {
 					this.#catchUpAnchor = null;
 					autosave.notifyChange();
@@ -2949,6 +3118,7 @@ this.BX.Disk = this.BX.Disk || {};
 					}
 					this.#catchUpAnchor = null;
 					session.noteActivity();
+					this.#heartbeat?.resume();
 				},
 				onSaveShortcut: () => {
 					void autosave.flush();
@@ -2996,7 +3166,7 @@ this.BX.Disk = this.BX.Disk || {};
 			});
 			this.#guard.bind();
 			main_core.Event.bind(this.#doc, 'keydown', this.#onKeyDown);
-			this.#watchTheme();
+			this.#watchTheme(this.#editor, host);
 			this.#notice.setEditing(true);
 			this.#editor.focus();
 			this.#view.revealEditor?.();
@@ -3032,6 +3202,8 @@ this.BX.Disk = this.BX.Disk || {};
 			}
 			const outcome = await session.write(text);
 			if (outcome.success && session === this.#session) {
+				this.#heartbeat?.start();
+				this.#heartbeat?.resume();
 				this.#lastRevision = outcome.revision;
 				this.#hasWritten = true;
 				if (this.#target.externalLinkHash === null && main_core.Type.isStringFilled(outcome.revision.downloadUrl)) {
@@ -3094,6 +3266,8 @@ this.BX.Disk = this.BX.Disk || {};
 			this.#stopPreview();
 			this.#editor?.destroy();
 			this.#editor = null;
+			this.#themeToggle?.node.remove();
+			this.#themeToggle = null;
 			this.#session = null;
 			this.#isSessionReleased = false;
 			this.#notice.setEditing(false);
@@ -3193,8 +3367,8 @@ this.BX.Disk = this.BX.Disk || {};
 			this.#guard?.unbind();
 			this.#guard = null;
 			main_core.Event.unbind(this.#doc, 'keydown', this.#onKeyDown);
-			this.#themeObserver?.disconnect();
-			this.#themeObserver = null;
+			this.#unsubscribeTheme?.();
+			this.#unsubscribeTheme = null;
 		}
 		#stopPreview() {
 			if (this.#preview !== null) {
@@ -3213,24 +3387,42 @@ this.BX.Disk = this.BX.Disk || {};
 			event.preventDefault();
 			void this.#autosave?.flush();
 		};
-		#portalTheme() {
-			if (main_core.Dom.hasClass(this.#doc.body, DarkThemeClass)) {
-				return 'dark';
-			}
-			return this.#options.theme === 'dark' ? 'dark' : 'light';
+		#watchTheme(editor, host) {
+			const label = getMessage$1('DISK_MARKDOWN_PAGE_EDITOR_DARK_THEME_ARIA');
+			const button = new ui_buttons.Button({
+				useAirDesign: true,
+				style: ui_buttons.AirButtonStyle.PLAIN,
+				size: ui_buttons.ButtonSize.SMALL,
+				icon: ui_iconSet_api_core.Outline.THEME,
+				props: {
+					title: label,
+					'aria-label': label
+				},
+				dataset: {
+					testid: 'disk-md-editor-theme-toggle'
+				},
+				onclick: () => {
+					this.#themePreference.choose(this.#themePreference.current() === 'dark' ? 'light' : 'dark');
+				}
+			});
+			const node = main_core.Tag.render`<div class="disk-md-viewer-page__editor-theme"></div>`;
+			button.renderTo(node);
+			main_core.Dom.prepend(node, host);
+			this.#themeToggle = {
+				node,
+				button
+			};
+			this.#showTheme(this.#themePreference.current());
+			this.#unsubscribeTheme = this.#themePreference.subscribe(theme => {
+				editor.setTheme(theme);
+				this.#showTheme(theme);
+			});
 		}
-		#watchTheme() {
-			const body = this.#doc.body;
-			if (!body || !main_core.Type.isFunction(globalThis.MutationObserver)) {
-				return;
+		#showTheme(theme) {
+			const container = this.#themeToggle?.button.getContainer();
+			if (container) {
+				main_core.Dom.attr(container, 'aria-pressed', theme === 'dark' ? 'true' : 'false');
 			}
-			this.#themeObserver = new MutationObserver(() => {
-				this.#editor?.setTheme(this.#portalTheme());
-			});
-			this.#themeObserver.observe(body, {
-				attributes: true,
-				attributeFilter: ['class']
-			});
 		}
 		#applyDocument(document) {
 			this.#document = document;
@@ -3249,6 +3441,9 @@ this.BX.Disk = this.BX.Disk || {};
 				next.errorMessage = status.errorMessage ?? '';
 				if (!main_core.Type.isStringFilled(next.errorMessage) && status.errorCode === NetworkErrorCode) {
 					next.errorMessage = getMessage$1('DISK_MARKDOWN_PAGE_SAVE_NETWORK_ERROR');
+				}
+				if (status.errorCode === ContentChangedErrorCode) {
+					next.isReasonVisible = true;
 				}
 			}
 			this.#saveStatus = next;
@@ -3524,7 +3719,7 @@ this.BX.Disk = this.BX.Disk || {};
 	};
 
 	const HeaderContainerSelector = '.disk-document-header-container';
-	const PullTagPattern = /^object_(\d+)$/;
+	const PullTagPattern = /^disk_md_object_(\d+)$/;
 	const ContentSelector = '[data-testid="disk-md-viewer-content"]';
 	const DocumentRegionPhrase = 'DISK_MARKDOWN_PAGE_DOCUMENT_REGION_ARIA';
 	const EditorLoaderDelayMs = 300;
@@ -3609,8 +3804,7 @@ this.BX.Disk = this.BX.Disk || {};
 				edit,
 				document: this.#state.document,
 				contentUrl: this.#options.contentUrl,
-				name: this.#options.name,
-				theme: this.#options.theme
+				name: this.#options.name
 			}, {
 				...this.#deps,
 				view: {
@@ -3653,6 +3847,7 @@ this.BX.Disk = this.BX.Disk || {};
 			pageNewVersionNotice.watch({
 				objectId: Number(match[1]),
 				pullTag,
+				target: this.#state.document.watch,
 				onShow: notice => {
 					main_core.Dom.insertBefore(notice, this.#content);
 				}
@@ -4037,8 +4232,7 @@ this.BX.Disk = this.BX.Disk || {};
 			portalUrl: main_core.Type.isString(raw.portalUrl) ? raw.portalUrl : '',
 			composition: main_core.Type.isNil(raw.composition) ? null : raw.composition,
 			document: normalizeDocumentState(raw.document),
-			mode: 'view',
-			theme: raw.theme === 'dark' ? 'dark' : 'light'
+			mode: 'view'
 		};
 	}
 	function getMessage(code) {
@@ -4050,5 +4244,5 @@ this.BX.Disk = this.BX.Disk || {};
 
 	exports.MarkdownPage = MarkdownPage;
 
-})(this.BX.Disk.Viewer = this.BX.Disk.Viewer || {}, window, BX, BX.UI, BX.UI.System.Alert, BX.UI, BX.Disk.Viewer.MarkdownDocument, BX.UI.Dialogs, BX.Disk);
+})(this.BX.Disk.Viewer = this.BX.Disk.Viewer || {}, window, BX, BX.UI, BX.UI.System.Alert, BX.UI, BX.Disk.Viewer.MarkdownDocument, BX.UI.IconSet, window, BX.UI.Dialogs, BX.Disk);
 //# sourceMappingURL=markdown-page.bundle.js.map

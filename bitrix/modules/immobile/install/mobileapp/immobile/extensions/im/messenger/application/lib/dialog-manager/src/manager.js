@@ -8,7 +8,7 @@ jn.define('im/messenger/application/lib/dialog-manager/src/manager', (require, e
 		ErrorType,
 		EventType,
 	} = require('im/messenger/const');
-	const { DialogHelper } = require('im/messenger/lib/helper');
+	const { DialogHelper, OpenlineHelper } = require('im/messenger/lib/helper');
 	const { VisibilityManager } = require('im/messenger/lib/visibility-manager');
 	const { createOpenTaskCommentsOptions } = require('im/messenger/lib/integration/tasksmobile/comments/opener');
 	const {
@@ -366,7 +366,8 @@ jn.define('im/messenger/application/lib/dialog-manager/src/manager', (require, e
 			if (
 				!Type.isPlainObject(originalOptions.integrationSettings)
 				&& dialogModel.type === DialogType.tasksTask
-				&& Type.isStringFilled(dialogModel.entityId)
+				// the model read from the local database carries entityId as a number, the server one as a string
+				&& (Type.isStringFilled(dialogModel.entityId) || Number(dialogModel.entityId) > 0)
 			)
 			{
 				options = {
@@ -539,7 +540,7 @@ jn.define('im/messenger/application/lib/dialog-manager/src/manager', (require, e
 		 */
 		#isOpenline(dialogHelper)
 		{
-			return dialogHelper?.isOpenlines === true;
+			return OpenlineHelper.shouldUseWebDialog(dialogHelper?.dialogModel?.type);
 		}
 
 		/**

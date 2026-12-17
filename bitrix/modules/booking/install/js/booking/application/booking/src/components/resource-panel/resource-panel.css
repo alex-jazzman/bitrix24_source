@@ -16,6 +16,17 @@
 	flex-direction: row;
 }
 
+.booking-booking__resource-panel_announcer {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+}
+
 /* region week-mode */
 .booking-booking__base-component.--week-mode .booking-booking__resource-panel {
 	flex-direction: column;

@@ -14,6 +14,7 @@ return [
 		'im.v2.lib.logger',
 		'im.v2.lib.notifier',
 		'im.v2.lib.rest',
+		'im.v2.lib.sticker',
 		'main.core',
 	],
 	'skip_core' => false,

@@ -9,6 +9,7 @@ return [
 		'layout/ui/buttons-toolbar',
 		'notify',
 		'rest',
+		'ui-system/form/buttons/button',
 		'utils/guid',
 	],
 ];

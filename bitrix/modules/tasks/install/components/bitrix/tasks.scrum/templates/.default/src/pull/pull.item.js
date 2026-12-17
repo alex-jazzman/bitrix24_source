@@ -426,7 +426,10 @@ export class PullItem
 						let item = this.entityStorage.findItemByItemId(itemData.id);
 						if (!item)
 						{
-							pendingItemOperations.push(this.addItemToEntity(freshItem, parentRequests.get(itemData.id)));
+							pendingItemOperations.push(
+								this.addItemToEntity(freshItem, parentRequests.get(itemData.id), null, false),
+							);
+							freshItems.set(freshItem.getId(), freshItem);
 
 							return;
 						}
@@ -575,7 +578,12 @@ export class PullItem
 		return entities;
 	}
 
-	addItemToEntity(item: Item, parentRequest = null, isOriginRequestCurrent = null)
+	addItemToEntity(
+		item: Item,
+		parentRequest = null,
+		isOriginRequestCurrent = null,
+		reconcileHierarchy: boolean = true,
+	)
 	{
 		if (item.isSubTask())
 		{
@@ -629,7 +637,10 @@ export class PullItem
 
 			entity.adjustNumberTasks(1);
 			this.itemMover.moveToPosition(entity, entity, item);
-			return this.reconcileVisibleSubTasks(item);
+			if (reconcileHierarchy)
+			{
+				return this.reconcileVisibleSubTasks(item);
+			}
 		}).catch((response) => {
 			this.requestSender.showErrorAlert(response);
 		});
@@ -747,7 +758,7 @@ export class PullItem
 				const parentItem = this.entityStorage.findItemBySourceId(item.getParentTaskId());
 				if (parentItem && parentItem !== item && parentItem.isParentTask())
 				{
-					parentItem.getSubTasks().getList().delete(item.getId());
+					parentItem.getSubTasks()?.getList().delete(item.getId());
 				}
 
 				entity.removeItem(item);

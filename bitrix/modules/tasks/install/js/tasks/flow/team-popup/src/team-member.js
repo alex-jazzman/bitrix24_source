@@ -1,10 +1,10 @@
-import { Tag, Text, Type } from 'main.core';
+import { Dom, Tag, Text, Type } from 'main.core';
 
 export type MemberData = {
-	id: number,
+	id: string | number,
 	name: string,
-	avatar: string,
-	workPosition: string,
+	avatar: string | null,
+	workPosition: string | null,
 	pathToProfile: string,
 };
 
@@ -20,36 +20,35 @@ export class TeamMember
 	render(): HTMLElement
 	{
 		return Tag.render`
-			<div class="tasks-flow__team-popup_member" data-id="tasks-flow-team-popup-member-${this.#data.id}">
-				${this.#renderIcon()}
-				<div class="tasks-flow__team-popup_member-name-content">
-					<a class="tasks-flow__team-popup_member-name" href="${Text.encode(this.#data.pathToProfile)}">
-						${Text.encode(this.#data.name)}
-					</a>
-					${this.#renderWorkPosition()}
-				</div>
-			</div>
+			<li class="tasks-flow__team-popup_member"
+				data-id="tasks-flow-team-popup-member-${Text.encode(String(this.#data.id))}">
+				<a class="tasks-flow__team-popup_member-link" href="${Text.encode(this.#data.pathToProfile)}">
+					${this.#renderIcon()}
+					<span class="tasks-flow__team-popup_member-name-content">
+						<span class="tasks-flow__team-popup_member-name">${Text.encode(this.#data.name)}</span>
+						${this.#renderWorkPosition()}
+					</span>
+				</a>
+			</li>
 		`;
 	}
 
 	#renderIcon(): HTMLElement
 	{
-		let photoIcon = '<i></i>';
+		const icon = Tag.render`
+			<span class="tasks-flow__team-popup_member-avatar ui-icon ui-icon-common-user" aria-hidden="true">
+				<i></i>
+			</span>
+		`;
 		if (Type.isStringFilled(this.#data.avatar))
 		{
-			photoIcon = `<i style="background-image: url('${encodeURI(this.#data.avatar)}')"></i>`;
+			Dom.style(icon.firstElementChild, 'background-image', `url("${encodeURI(this.#data.avatar)}")`);
 		}
 
-		return Tag.render`
-			<a href="${Text.encode(this.#data.pathToProfile)}">
-				<div class="tasks-flow__team-popup_member-avatar ui-icon ui-icon-common-user">
-					${photoIcon}
-				</div>
-			</a>
-		`;
+		return icon;
 	}
 
-	#renderWorkPosition(): HTMLElement|string
+	#renderWorkPosition(): HTMLElement | string
 	{
 		if (!Type.isStringFilled(this.#data.workPosition))
 		{
@@ -57,9 +56,7 @@ export class TeamMember
 		}
 
 		return Tag.render`
-			<span class="tasks-flow__team-popup_member-position">
-				${Text.encode(this.#data.workPosition)}
-			</span>
+			<span class="tasks-flow__team-popup_member-position">${Text.encode(this.#data.workPosition)}</span>
 		`;
 	}
 }

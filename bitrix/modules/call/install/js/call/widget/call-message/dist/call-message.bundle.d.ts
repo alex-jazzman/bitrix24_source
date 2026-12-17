@@ -237,10 +237,19 @@ declare namespace BX.Call.Widget {
 						type: StringConstructor;
 						required: true;
 					};
+					beforeActivate: {
+						type: BX.Vue3.PropType<(button: import("im.v2.const").KeyboardButtonConfig) => boolean | Promise<boolean>>;
+						default: null;
+					};
+					buttons: {
+						type: BX.Vue3.PropType<import("im.v2.const").KeyboardButtonConfig[]>;
+						required: false;
+					};
 				}>, {}, {}, {
 					message(): BX.Messenger.v2.Model.ImModelMessage;
 					dialog(): BX.Messenger.v2.Model.ImModelChat;
 					user(): import("im.v2.model").ImModelUser;
+					keyboardButtons(): import("im.v2.const").KeyboardButtonConfig[];
 				}, {}, BX.Vue3.ComponentOptionsMixin, BX.Vue3.ComponentOptionsMixin, "click"[], "click", BX.Vue3.PublicProps, Readonly<BX.Vue3.ExtractPropTypes<{
 					item: {
 						type: BX.Vue3.PropType<BX.Messenger.v2.Model.ImModelMessage>;
@@ -250,9 +259,19 @@ declare namespace BX.Call.Widget {
 						type: StringConstructor;
 						required: true;
 					};
+					beforeActivate: {
+						type: BX.Vue3.PropType<(button: import("im.v2.const").KeyboardButtonConfig) => boolean | Promise<boolean>>;
+						default: null;
+					};
+					buttons: {
+						type: BX.Vue3.PropType<import("im.v2.const").KeyboardButtonConfig[]>;
+						required: false;
+					};
 				}>> & Readonly<{
 					onClick?: ((...args: any[]) => any) | undefined;
-				}>, {}, {}, {
+				}>, {
+					beforeActivate: (button: import("im.v2.const").KeyboardButtonConfig) => boolean | Promise<boolean>;
+				}, {}, {
 					Keyboard: BX.Messenger.v2.Component.Elements.Keyboard;
 				}, {}, string, BX.Vue3.ComponentProvideOptions, true, {}, any>;
 				ReactionSelector: BX.Vue3.DefineComponent<BX.Vue3.ExtractPropTypes<{

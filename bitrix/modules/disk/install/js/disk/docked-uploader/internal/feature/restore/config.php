@@ -9,6 +9,7 @@ return [
 	'rel' => [
 		'disk.docked-uploader.internal.const.ownership',
 		'disk.docked-uploader.internal.const.status',
+		'disk.docked-uploader.internal.feature.analytics',
 		'disk.docked-uploader.internal.feature.queue-actions',
 		'disk.docked-uploader.internal.infrastructure.service.queue-service',
 		'disk.docked-uploader.internal.lib.tab-id',

@@ -27,6 +27,7 @@ return [
 	],
 	'bundle' => [
 		'./src/action-panel',
+		'./src/bottom-buttons-panel',
 		'./src/comments-button',
 		'./src/dialog',
 		'./src/join-button',

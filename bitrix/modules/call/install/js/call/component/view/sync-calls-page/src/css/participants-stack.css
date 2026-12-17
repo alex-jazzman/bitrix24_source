@@ -1,0 +1,112 @@
+/* The stack of participants stands in the text of the row between the title and the caption, the third line that
+   makes the row the tall one (css/call-row.css).
+
+   Eight places of 20 px with a step of 17 px, as the frame of the mock lays them out: seven faces and the circle of
+   the remainder. The insets are the ones of the frame: they hold the stack away from the title above and from the
+   caption below. The ring around a face is the colour of what lies under the row, so that it parts the faces on a
+   selected row as well. */
+.call-sync-calls-participants-stack {
+	--call-sync-calls-participants-stack-size: 20px;
+	--call-sync-calls-participants-stack-step: 17px;
+	--call-sync-calls-participants-stack-ring: 2px;
+	--call-sync-calls-participants-stack-color-ring: var(--ui-color-bg-content-primary);
+
+	/* As wide as the faces: a stretched stack would take the presses meant for the row along the whole width. */
+	align-self: flex-start;
+	margin: 0;
+	padding: var(--ui-space-stack-2xs) 0 var(--ui-space-stack-3xs);
+	border: none;
+	border-radius: var(--ui-border-radius-xs);
+	background: none;
+	color: inherit;
+	font: inherit;
+	/* The content of the row lets no press through (css/call-row.css); the stack takes its own back. */
+	pointer-events: auto;
+	cursor: pointer;
+}
+
+/* The ring of the stack is told apart from the thin ring of the row it stands in: thicker and of the accent. Inset
+   like the ring of the row, since the page clips whatever leaves the column. */
+.call-sync-calls-participants-stack:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: -1px;
+}
+
+.call-sync-calls-row.--selected .call-sync-calls-participants-stack {
+	--call-sync-calls-participants-stack-color-ring: var(--call-sync-calls-row-color-selected);
+}
+
+.call-sync-calls-participants-stack__faces {
+	display: flex;
+	align-items: center;
+}
+
+/* The face on the left lies over its right neighbour, so the ring breaks the circle it runs into. The flow draws the
+   neighbour later, so the eight places are ordered one by one; the z-index of a flex item needs no positioning. */
+.call-sync-calls-participants-stack__faces > :nth-child(1) {
+	z-index: 8;
+}
+
+.call-sync-calls-participants-stack__faces > :nth-child(2) {
+	z-index: 7;
+}
+
+.call-sync-calls-participants-stack__faces > :nth-child(3) {
+	z-index: 6;
+}
+
+.call-sync-calls-participants-stack__faces > :nth-child(4) {
+	z-index: 5;
+}
+
+.call-sync-calls-participants-stack__faces > :nth-child(5) {
+	z-index: 4;
+}
+
+.call-sync-calls-participants-stack__faces > :nth-child(6) {
+	z-index: 3;
+}
+
+.call-sync-calls-participants-stack__faces > :nth-child(7) {
+	z-index: 2;
+}
+
+.call-sync-calls-participants-stack__faces > :nth-child(8) {
+	z-index: 1;
+}
+
+/* An outline and not a border: a border would be counted into the size and shrink the face the step is measured
+   off. */
+.call-sync-calls-participants-stack__face,
+.call-sync-calls-participants-stack__more {
+	flex: 0 0 auto;
+	box-sizing: border-box;
+	outline: var(--call-sync-calls-participants-stack-ring) solid
+		var(--call-sync-calls-participants-stack-color-ring);
+	border-radius: var(--ui-border-radius-circle);
+}
+
+.call-sync-calls-participants-stack__face:not(:first-child),
+.call-sync-calls-participants-stack__more:not(:first-child) {
+	margin-left: calc(
+		var(--call-sync-calls-participants-stack-step) - var(--call-sync-calls-participants-stack-size)
+	);
+}
+
+/* Two classes: the size of CallAvatar is set by its own single class rule. */
+.call-sync-calls-participants-stack .call-sync-calls-participants-stack__face {
+	--call-avatar-size: var(--call-sync-calls-participants-stack-size);
+}
+
+.call-sync-calls-participants-stack__more {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--call-sync-calls-participants-stack-size);
+	height: var(--call-sync-calls-participants-stack-size);
+	background: var(--ui-color-base-7);
+	color: var(--ui-color-base-2);
+	font-size: var(--ui-font-size-4xs);
+	font-weight: var(--ui-font-weight-medium);
+	line-height: var(--ui-font-line-height-reset);
+}

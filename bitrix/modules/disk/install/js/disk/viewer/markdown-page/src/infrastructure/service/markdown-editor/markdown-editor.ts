@@ -1,4 +1,4 @@
-import { ajax as Ajax, Loc, Reflection, Type } from 'main.core';
+import { ajax as Ajax, Loc, Type } from 'main.core';
 
 import { type DocumentState } from '../../../model/page-state/types';
 import {
@@ -37,6 +37,15 @@ export type HeartbeatData = {
 export type SaveData = {
 	state: SessionStateModel,
 	revision: SavedRevisionModel,
+};
+
+export type WatchTarget = {
+	fileId: number,
+	uniqueCode: string | null,
+};
+
+export type WatchData = {
+	watching: boolean,
 };
 
 export type ReleaseData = {
@@ -170,18 +179,17 @@ export const markdownEditorService = Object.freeze({
 		}
 	},
 
-	/** PULL-01: the page subscribed the viewer to the tag; the client keeps the watch alive. */
-	watchObject(pullTag: string | null): boolean
+	/**
+	 * PULL-01: renews the subscription to the tag of the object; the server checks the right to read the file
+	 * and answers whether the viewer is still watched.
+	 */
+	async watch(target: WatchTarget): Promise<ServiceResult<WatchData>>
 	{
-		const pull = Reflection.getClass('BX.PULL') as { extendWatch?: (tag: string) => void } | null;
-		if (!Type.isStringFilled(pullTag) || !Type.isFunction(pull?.extendWatch))
-		{
-			return false;
-		}
+		const payload = { fileId: target.fileId, uniqueCode: target.uniqueCode };
 
-		pull.extendWatch(pullTag);
-
-		return true;
+		return runAction('watch', payload, (data: { watching?: unknown }): WatchData | null => {
+			return Type.isBoolean(data.watching) ? { watching: data.watching } : null;
+		});
 	},
 });
 

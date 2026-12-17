@@ -288,46 +288,51 @@ if (
 	}
 }
 
-ClearVars();
-$str_ACTIVE = 'Y';
-$str_DISCONNECTED  = 'N';
-$str_NAME = '';
-$str_URL = '';
-$str_SECRET_ID = '';
-$str_DATE_CREATE = '';
-$str_TIMESTAMP_X = '';
-$str_CREATED_BY_USER = '';
-$str_TIMESTAMP_X = '';
-$str_MODIFIED_BY_USER = '';
-$str_HOSTNAME = '';
-$str_CONTROLLER_GROUP_ID = '';
-$str_SITE_ACTIVE = '';
-$str_IN_GROUP_FROM = '';
-$str_SHARED_KERNEL = 'N';
-$str_DATE_ACTIVE_FROM = '';
-$str_DATE_ACTIVE_TO = '';
-$str_CONTACT_PERSON = '';
-$str_EMAIL = '';
-$str_NOTES = '';
-$str_COUNTERS_UPDATED = '';
-$str_COUNTER_FREE_SPACE = '';
-$str_COUNTER_SITES = '';
-$str_COUNTER_USERS = '';
-$str_COUNTER_LAST_AUTH = '';
+$arMemberFields = [
+	'ACTIVE' => 'Y',
+	'DISCONNECTED' => 'N',
+	'NAME' => '',
+	'URL' => '',
+	'SECRET_ID' => '',
+	'DATE_CREATE' => '',
+	'TIMESTAMP_X' => '',
+	'CREATED_BY_USER' => '',
+	'MODIFIED_BY_USER' => '',
+	'HOSTNAME' => '',
+	'CONTROLLER_GROUP_ID' => '',
+	'SITE_ACTIVE' => '',
+	'IN_GROUP_FROM' => '',
+	'SHARED_KERNEL' => 'N',
+	'DATE_ACTIVE_FROM' => '',
+	'DATE_ACTIVE_TO' => '',
+	'CONTACT_PERSON' => '',
+	'EMAIL' => '',
+	'NOTES' => '',
+	'COUNTERS_UPDATED' => '',
+	'COUNTER_FREE_SPACE' => '',
+	'COUNTER_SITES' => '',
+	'COUNTER_USERS' => '',
+	'COUNTER_LAST_AUTH' => '',
+];
 
 if ($_REQUEST['MEMBER_ID'] <> '')
 {
-	$str_MEMBER_ID = htmlspecialcharsbx(mb_substr($_REQUEST['MEMBER_ID'], 0, 32));
+	$arMemberFields['MEMBER_ID'] = mb_substr($_REQUEST['MEMBER_ID'], 0, 32);
 }
 else
 {
-	$str_MEMBER_ID = 'm' . \Bitrix\Main\Security\Random::getString(31);
+	$arMemberFields['MEMBER_ID'] = 'm' . \Bitrix\Main\Security\Random::getString(31);
 }
 
 $mb = CControllerMember::GetByID($_REQUEST['reconnect_id'] > 0 ? $_REQUEST['reconnect_id'] : $ID);
-if (!$USER->CanDoOperation('controller_member_view') || (!$mb->ExtractFields('str_')))
+$arMember = $USER->CanDoOperation('controller_member_view') ? $mb->Fetch() : false;
+if (!$arMember)
 {
 	$ID = 0;
+}
+else
+{
+	$arMemberFields = array_merge($arMemberFields, $arMember);
 }
 
 if (
@@ -387,8 +392,21 @@ if (
 
 if (($message && !$bUnregisterError) || ($ID == 0 && $_REQUEST['reconnect_id'] == 0))
 {
-	$URL = $_REQUEST['PROTOCOL'] . $_REQUEST['URL'];
-	$DB->InitTableVarsForEdit('b_controller_member', '', 'str_');
+	$arEditableFields = [
+		'ACTIVE', 'NAME', 'URL', 'SECRET_ID', 'MEMBER_ID', 'HOSTNAME', 'CONTROLLER_GROUP_ID',
+		'SHARED_KERNEL', 'DATE_ACTIVE_FROM', 'DATE_ACTIVE_TO', 'CONTACT_PERSON', 'EMAIL', 'NOTES',
+	];
+	foreach ($arEditableFields as $sFieldName)
+	{
+		if (isset($_REQUEST[$sFieldName]))
+		{
+			$arMemberFields[$sFieldName] = $_REQUEST[$sFieldName];
+		}
+	}
+	if (isset($_REQUEST['PROTOCOL']))
+	{
+		$arMemberFields['URL'] = $_REQUEST['PROTOCOL'] . $arMemberFields['URL'];
+	}
 }
 
 $sDocTitle = ($ID > 0) ? preg_replace("'#ID#'i", $ID, GetMessage('CTRLR_MEM_EDIT_TITLE')) : GetMessage('CTRLR_MEM_EDIT_TITLE_NEW');
@@ -430,7 +448,7 @@ if ($ID > 0)
 		];
 	}
 
-	if ($str_DISCONNECTED !== 'Y')
+	if ($arMemberFields['DISCONNECTED'] !== 'Y')
 	{
 		if ($USER->CanDoOperation('controller_member_disconnect'))
 		{
@@ -473,7 +491,7 @@ if ($_REQUEST['act'] == 'unregister' && $ID > 0):
 		setTimeout('_TryDelete()', 1);
 		function _TryDelete()
 		{
-			if (confirm('<?=CUtil::JSEscape(GetMessage('CTRLR_MEM_EDIT_MARK_DISCN_CONFIRM', ['#MEMBER_NAME#' => $str_NAME . ' (' . $str_URL . ')']))?>'))
+			if (confirm('<?=CUtil::JSEscape(GetMessage('CTRLR_MEM_EDIT_MARK_DISCN_CONFIRM', ['#MEMBER_NAME#' => $arMemberFields['NAME'] . ' (' . $arMemberFields['URL'] . ')']))?>'))
 			{
 				document.getElementById('unregister').value = 'Y';
 				document.getElementById('form1').submit();
@@ -482,19 +500,14 @@ if ($_REQUEST['act'] == 'unregister' && $ID > 0):
 	</script>
 <?php endif ?>
 
-<?php
-if (method_exists($USER_FIELD_MANAGER, 'showscript'))
-{
-	echo $USER_FIELD_MANAGER->ShowScript();
-}
-?>
+<?php echo $USER_FIELD_MANAGER->ShowScript() ?>
 
 <form method="POST" action="<?php echo $APPLICATION->GetCurPage() ?>?lang=<?=LANGUAGE_ID?><?php echo $ID > 0 ? '&amp;ID=' . $ID : '' ?><?php echo $_REQUEST['reconnect_id'] > 0 ? '&amp;reconnect_id=' . intval($_REQUEST['reconnect_id']) : '' ?>" name="form1" id="form1">
 	<?=bitrix_sessid_post()?>
 	<?php echo GetFilterHiddens('find_'); ?>
 
 	<?php if ($ID == 0 && ($_REQUEST['SECRET_ID'] <> '' || $_REQUEST['reconnect_id'] > 0)): ?>
-		<input type="hidden" name="SECRET_ID" value="<?=$str_SECRET_ID?>">
+		<input type="hidden" name="SECRET_ID" value="<?=htmlspecialcharsbx($arMemberFields['SECRET_ID'])?>">
 	<?php endif ?>
 
 	<?php if ($ID == 0 && $_REQUEST['TICKET_ID'] <> ''): ?>
@@ -515,40 +528,40 @@ if (method_exists($USER_FIELD_MANAGER, 'showscript'))
 			<td align="right" width="40%">ID:</td>
 			<td><?php echo $ID ?></td>
 		</tr>
-		<?php if ($str_DISCONNECTED === 'Y'): ?>
+		<?php if ($arMemberFields['DISCONNECTED'] === 'Y'): ?>
 			<tr>
 				<td align="right" width="40%"><?php echo GetMessage('CTRLR_MEM_EDIT_DISCN') ?></td>
 				<td><font color="red"><b><?php echo GetMessage('CTRLR_MEM_EDIT_DISCN_YES') ?></b></font>
 				</td>
 			</tr>
 		<?php endif ?>
-		<?php if ($str_DISCONNECTED === 'I'): ?>
+		<?php if ($arMemberFields['DISCONNECTED'] === 'I'): ?>
 			<tr>
 				<td align="right" width="40%"><?php echo GetMessage('CTRLR_MEM_EDIT_DISCN') ?></td>
 				<td><?php echo GetMessage('CTRLR_MEM_EDIT_DISCN_INIT') ?></td>
 			</tr>
 		<?php endif ?>
 	<?php endif ?>
-	<?php if ($str_DATE_CREATE !== ''): ?>
+	<?php if ($arMemberFields['DATE_CREATE'] !== ''): ?>
 		<tr>
 			<td align="right" width="40%"><?php echo GetMessage('CTRLR_MEM_EDIT_CREATED') ?></td>
-			<td><?php echo $str_DATE_CREATE, ' ', $str_CREATED_BY_USER ?></td>
+			<td><?php echo htmlspecialcharsEx($arMemberFields['DATE_CREATE']), ' ', htmlspecialcharsEx($arMemberFields['CREATED_BY_USER']) ?></td>
 		</tr>
 	<?php endif; ?>
-	<?php if ($str_TIMESTAMP_X !== ''): ?>
+	<?php if ($arMemberFields['TIMESTAMP_X'] !== ''): ?>
 		<tr>
 			<td align="right" width="40%"><?php echo GetMessage('CTRLR_MEM_EDIT_MODIFIED') ?></td>
-			<td><?php echo $str_TIMESTAMP_X, ' ', $str_MODIFIED_BY_USER ?></td>
+			<td><?php echo htmlspecialcharsEx($arMemberFields['TIMESTAMP_X']), ' ', htmlspecialcharsEx($arMemberFields['MODIFIED_BY_USER']) ?></td>
 		</tr>
 	<?php endif; ?>
 	<tr class="adm-detail-required-field">
 		<td align="right" width="40%"><?php echo GetMessage('CTRLR_MEM_EDIT_NAME') ?></td>
-		<td><input type="text" name="NAME" size="53" maxlength="255" value="<?=$str_NAME?>"></td>
+		<td><input type="text" name="NAME" size="53" maxlength="255" value="<?=htmlspecialcharsbx($arMemberFields['NAME'])?>"></td>
 	</tr>
 	<tr class="adm-detail-required-field">
 		<td align="right" width="40%"><?php echo GetMessage('CTRLR_MEM_EDIT_UID') ?></td>
 		<td>
-			<input type="text" name="MEMBER_ID" size="53" maxlength="255" <?php echo ($ID > 0) ? 'readonly' : ''?> value="<?=$str_MEMBER_ID?>">
+			<input type="text" name="MEMBER_ID" size="53" maxlength="255" <?php echo ($ID > 0) ? 'readonly' : ''?> value="<?=htmlspecialcharsbx($arMemberFields['MEMBER_ID'])?>">
 		</td>
 	</tr>
 	<tr class="adm-detail-required-field">
@@ -556,23 +569,24 @@ if (method_exists($USER_FIELD_MANAGER, 'showscript'))
 		<td>
 			<select name="PROTOCOL">
 				<option value="http://">http://</option>
-				<option value="https://"<?php echo preg_match('/^https:/i', $str_URL) ? ' selected' : ''?>>
+				<option value="https://"<?php echo preg_match('/^https:/i', $arMemberFields['URL']) ? ' selected' : ''?>>
 					https://
 				</option>
 			</select>
 			<?php
-			if (mb_strpos($str_URL, '://') > 0)
+			$sMemberUrl = $arMemberFields['URL'];
+			if (mb_strpos($sMemberUrl, '://') > 0)
 			{
-				$str_URL = mb_substr($str_URL, mb_strpos($str_URL, '://') + 3);
+				$sMemberUrl = mb_substr($sMemberUrl, mb_strpos($sMemberUrl, '://') + 3);
 			}
 			?>
-			<input type="text" name="URL" size="42" maxlength="255" value="<?=$str_URL?>">
+			<input type="text" name="URL" size="42" maxlength="255" value="<?=htmlspecialcharsbx($sMemberUrl)?>">
 		</td>
 	</tr>
 	<?php if (COption::GetOptionString('controller', 'show_hostname') == 'Y'): ?>
 		<tr>
 			<td align="right" width="40%"><?php echo GetMessage('CTRLR_MEM_EDIT_HOSTNAME') ?></td>
-			<td><input type="text" name="HOSTNAME" size=43 maxlength="255" value="<?=$str_HOSTNAME?>"></td>
+			<td><input type="text" name="HOSTNAME" size=43 maxlength="255" value="<?=htmlspecialcharsbx($arMemberFields['HOSTNAME'])?>"></td>
 		</tr>
 	<?php endif ?>
 	<tr class="adm-detail-required-field">
@@ -582,12 +596,12 @@ if (method_exists($USER_FIELD_MANAGER, 'showscript'))
 				$iTrialPeriod = 0;
 				$dbr_group = CControllerGroup::GetList(['SORT' => 'ASC', 'NAME' => 'ASC', 'ID' => 'ASC']);
 				while ($ar_group = $dbr_group->GetNext()):
-					if ($str_CONTROLLER_GROUP_ID == $ar_group['ID'] && $ar_group['TRIAL_PERIOD'] > 0)
+					if ($arMemberFields['CONTROLLER_GROUP_ID'] == $ar_group['ID'] && $ar_group['TRIAL_PERIOD'] > 0)
 					{
 						$iTrialPeriod = $ar_group['TRIAL_PERIOD'];
 					}
 					?>
-					<option value="<?=$ar_group['ID']?>"<?php echo ($str_CONTROLLER_GROUP_ID == $ar_group['ID']) ? ' selected' : ''?>><?=$ar_group['NAME']?></option>
+					<option value="<?=$ar_group['ID']?>"<?php echo ($arMemberFields['CONTROLLER_GROUP_ID'] == $ar_group['ID']) ? ' selected' : ''?>><?=$ar_group['NAME']?></option>
 				<?php endwhile; ?>
 			</select>
 		</td>
@@ -610,7 +624,7 @@ if (method_exists($USER_FIELD_MANAGER, 'showscript'))
 		<tr>
 			<td align="right" width="40%"><?php echo GetMessage('CTRLR_MEM_EDIT_SHARED_KERNEL') ?></td>
 			<td>
-				<input type="checkbox" name="SHARED_KERNEL" value="Y"<?php echo ($str_SHARED_KERNEL === 'Y') ? ' checked' : ''?>>
+				<input type="checkbox" name="SHARED_KERNEL" value="Y"<?php echo ($arMemberFields['SHARED_KERNEL'] === 'Y') ? ' checked' : ''?>>
 			</td>
 		</tr>
 	<?php endif ?>
@@ -620,19 +634,19 @@ if (method_exists($USER_FIELD_MANAGER, 'showscript'))
 	<tr>
 		<td align="right" width="40%"><?php echo GetMessage('CTRLR_MEM_EDIT_AVAIL_CUR') ?></td>
 		<td>
-			<?php if ($str_SITE_ACTIVE === 'N'): ?>
+			<?php if ($arMemberFields['SITE_ACTIVE'] === 'N'): ?>
 				<?php echo GetMessage('CTRLR_MEM_EDIT_AVAIL_CLOSED') ?>
 			<?php else: ?>
 				<?php echo GetMessage('CTRLR_MEM_EDIT_AVAIL_OPENED') ?>
 			<?php endif ?>
 		</td>
 	</tr>
-	<?php if ($ID > 0 && $str_DISCONNECTED === 'N' && $iTrialPeriod > 0 && $str_IN_GROUP_FROM !== ''): ?>
+	<?php if ($ID > 0 && $arMemberFields['DISCONNECTED'] === 'N' && $iTrialPeriod > 0 && $arMemberFields['IN_GROUP_FROM'] !== ''): ?>
 		<tr>
 			<td align="right" width="40%"><?php echo GetMessage('CTRLR_MEM_EDIT_AVAIL_TRIAL') ?></td>
 			<td>
 				<?php
-				$tFrom = MakeTimeStamp($str_IN_GROUP_FROM, FORMAT_DATE);
+				$tFrom = MakeTimeStamp($arMemberFields['IN_GROUP_FROM'], FORMAT_DATE);
 				$tTo = $tFrom + $iTrialPeriod * 24 * 60 * 60 - 1;
 				$iDays = (($tTo - time()) / 60 / 60 / 24);
 				if ($iDays < 0)
@@ -664,28 +678,28 @@ if (method_exists($USER_FIELD_MANAGER, 'showscript'))
 						return confirm("<?php echo GetMessage('CTRLR_MEM_EDIT_ACTIVE_CONFIRM')?>");
 				}
 			</script>
-			<input type="checkbox" name="ACTIVE" id="ACTIVE" value="Y"<?php echo ($str_ACTIVE === 'Y') ? ' checked' : ''?> onclick="return __ActiveOnClick(this);">
+			<input type="checkbox" name="ACTIVE" id="ACTIVE" value="Y"<?php echo ($arMemberFields['ACTIVE'] === 'Y') ? ' checked' : ''?> onclick="return __ActiveOnClick(this);">
 		</td>
 	</tr>
 	<tr>
 		<td align="right" width="40%"><?php echo GetMessage('CTRLR_MEM_EDIT_ACTIVE_PERIOD') ?></td>
-		<td><?php echo CalendarPeriod('DATE_ACTIVE_FROM', $str_DATE_ACTIVE_FROM, 'DATE_ACTIVE_TO', $str_DATE_ACTIVE_TO, 'form1') ?></td>
+		<td><?php echo CalendarPeriod('DATE_ACTIVE_FROM', $arMemberFields['DATE_ACTIVE_FROM'], 'DATE_ACTIVE_TO', $arMemberFields['DATE_ACTIVE_TO'], 'form1') ?></td>
 	</tr>
 	<tr class="heading">
 		<td colspan="2"><?php echo GetMessage('CTRLR_MEM_EDIT_ADD') ?></td>
 	</tr>
 	<tr>
 		<td align="right" width="40%"><?php echo GetMessage('CTRLR_MEM_EDIT_CONTACT_PERSON') ?></td>
-		<td><input type="text" name="CONTACT_PERSON" size="53" maxlength="255" value="<?=$str_CONTACT_PERSON?>">
+		<td><input type="text" name="CONTACT_PERSON" size="53" maxlength="255" value="<?=htmlspecialcharsbx($arMemberFields['CONTACT_PERSON'])?>">
 		</td>
 	</tr>
 	<tr>
 		<td align="right" width="40%"><?php echo GetMessage('CTRLR_MEM_EDIT_EMAIL') ?></td>
-		<td><input type="text" name="EMAIL" size="53" maxlength="255" value="<?=$str_EMAIL?>"></td>
+		<td><input type="text" name="EMAIL" size="53" maxlength="255" value="<?=htmlspecialcharsbx($arMemberFields['EMAIL'])?>"></td>
 	</tr>
 	<tr class="adm-detail-valign-top">
 		<td align="right" width="40%"><?php echo GetMessage('CTRLR_MEM_EDIT_DESCR') ?></td>
-		<td><textarea name="NOTES" cols="40" rows="5"><?php echo $str_NOTES ?></textarea>
+		<td><textarea name="NOTES" cols="40" rows="5"><?php echo htmlspecialcharsbx($arMemberFields['NOTES']) ?></textarea>
 		</td>
 	</tr>
 	<?php if ($ID > 0): ?>
@@ -726,39 +740,39 @@ if (method_exists($USER_FIELD_MANAGER, 'showscript'))
 		</script>
 		<tr class="adm-detail-valign-top">
 			<td align="right" width="40%"><?php echo GetMessage('CTRLR_MEM_EDIT_COUNTERS') ?></td>
-			<td><span id="COUNTERS_UPDATED"><?php echo $str_COUNTERS_UPDATED ?></span>
+			<td><span id="COUNTERS_UPDATED"><?php echo htmlspecialcharsEx($arMemberFields['COUNTERS_UPDATED']) ?></span>
 				<?php if ($USER->CanDoOperation('controller_member_counters_update')):?>
 				[<a href="javascript:void(0)" onclick="UpdateCounters(); return false;"><?php echo GetMessage('CTRLR_MEM_EDIT_COUNTERS_REFRESH') ?></a>]
 				<?php endif?>
 			</td>
 		</tr>
 		<?php
-		$mb = CControllerGroup::GetByID($str_CONTROLLER_GROUP_ID);
+		$mb = CControllerGroup::GetByID($arMemberFields['CONTROLLER_GROUP_ID']);
 		$arGroup = $mb->Fetch();
 		if ($arGroup['CHECK_COUNTER_FREE_SPACE'] == 'Y'): ?>
 			<tr>
 				<td align="right" width="40%"><?php echo GetMessage('CTRLR_MEM_EDIT_COUNTERS_FREE') ?></td>
 				<td>
-					<span id="COUNTER_FREE_SPACE"><?php echo $str_COUNTER_FREE_SPACE ?></span><?php echo GetMessage('CTRLR_MEM_EDIT_COUNTERS_FREE_Kb') ?>
+					<span id="COUNTER_FREE_SPACE"><?php echo htmlspecialcharsEx($arMemberFields['COUNTER_FREE_SPACE']) ?></span><?php echo GetMessage('CTRLR_MEM_EDIT_COUNTERS_FREE_Kb') ?>
 				</td>
 			</tr>
 		<?php endif; ?>
 		<?php if ($arGroup['CHECK_COUNTER_SITES'] == 'Y'): ?>
 			<tr>
 				<td align="right" width="40%"><?php echo GetMessage('CTRLR_MEM_EDIT_COUNTERS_SITES') ?></td>
-				<td><span id="COUNTER_SITES"><?php echo $str_COUNTER_SITES ?></span></td>
+				<td><span id="COUNTER_SITES"><?php echo htmlspecialcharsEx($arMemberFields['COUNTER_SITES']) ?></span></td>
 			</tr>
 		<?php endif; ?>
 		<?php if ($arGroup['CHECK_COUNTER_USERS'] == 'Y'): ?>
 			<tr>
 				<td align="right" width="40%"><?php echo GetMessage('CTRLR_MEM_EDIT_COUNTERS_USERS') ?></td>
-				<td><span id="COUNTER_USERS"><?php echo $str_COUNTER_USERS ?></span></td>
+				<td><span id="COUNTER_USERS"><?php echo htmlspecialcharsEx($arMemberFields['COUNTER_USERS']) ?></span></td>
 			</tr>
 		<?php endif; ?>
 		<?php if ($arGroup['CHECK_COUNTER_LAST_AUTH'] == 'Y'): ?>
 			<tr>
 				<td align="right" width="40%"><?php echo GetMessage('CTRLR_MEM_EDIT_COUNTERS_LAST_AU') ?></td>
-				<td><span id="COUNTER_LAST_AUTH"><?php echo $str_COUNTER_LAST_AUTH ?></span></td>
+				<td><span id="COUNTER_LAST_AUTH"><?php echo htmlspecialcharsEx($arMemberFields['COUNTER_LAST_AUTH']) ?></span></td>
 			</tr>
 		<?php endif; ?>
 		<?php

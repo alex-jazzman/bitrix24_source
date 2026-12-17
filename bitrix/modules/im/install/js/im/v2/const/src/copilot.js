@@ -9,11 +9,24 @@ export const CopilotGenerationStatus = {
 	error: 'error',
 };
 
+// restoring is the set of the chat being read on its opening, saving is a choice of the user being
+// written: both are a request in flight, but only the first one leaves the user without a set to edit
 export const CopilotMcpSelectionStatus = {
 	restoring: 'restoring',
+	saving: 'saving',
 	ready: 'ready',
+	partial: 'partial',
 	error: 'error',
 	unavailable: 'unavailable',
+};
+
+// Refusal codes of the MCP selection saving. They come from aiassistant as plain strings: the
+// constants behind them are private there, so im keeps its own dictionary of the codes it reacts to.
+export const CopilotMcpSelectionError = {
+	authIdsInvalid: 'MCP_AUTH_IDS_INVALID',
+	authNotAvailable: 'MCP_AUTH_NOT_AVAILABLE',
+	featureUnavailable: 'MCP_FEATURE_UNAVAILABLE',
+	persistenceFailed: 'PERSISTENCE_FAILED',
 };
 
 export const AiAssistantSearchBlockName = 'aiAssistantSearch';

@@ -14,11 +14,11 @@
 
 .crm-tracking-report-source-link {
 	cursor: pointer;
-	color: #2066B0;
+	color: var(--ui-color-raw-text-26b, #2066B0);
 	border-bottom: 1px dashed transparent;
 }
 .crm-tracking-report-source-link:hover {
-	border-bottom: 1px solid #2066B0;
+	border-bottom: 1px solid var(--ui-color-raw-border-26b, #2066B0);
 }
 .crm-tracking-report-source-title {
 	display: flex;
@@ -26,7 +26,7 @@
 }
 .crm-tracking-report-source-status {
 	position: relative;
-	background: #dcffdc;
+	background: var(--ui-color-raw-bg-dfd, #dcffdc);
 	width: 11px;
 	height: 11px;
 	min-width: 11px;
@@ -37,13 +37,13 @@
 	cursor: pointer;
 }
 .main-grid-row:hover .crm-tracking-report-source-status {
-	background: #8efa8e;
+	background: var(--ui-color-raw-bg-8f8, #8efa8e);
 }
 .crm-tracking-report-source-status.crm-tracking-report-source-status-disabled {
-	background: #e5e5e5;
+	background: var(--ui-color-raw-bg-eee, #e5e5e5);
 }
 .main-grid-row:hover .crm-tracking-report-source-status.crm-tracking-report-source-status-disabled {
-	background: #c3c3c3;
+	background: var(--ui-color-raw-bg-ccc, #c3c3c3);
 }
 
 .crm-tracking-report-source-status div {
@@ -56,7 +56,7 @@
 	margin-left: 6px;
 	width: 8px;
 	border: 4px solid transparent;
-	border-top-color: #c3c3c3;
+	border-top-color: var(--ui-color-raw-border-ccc, #c3c3c3);
 	background: none;
 	content: '';
 	transition: 160ms background-color linear, 160ms color linear, 160ms opacity linear, 160ms border-color linear;
@@ -70,7 +70,7 @@
 .crm-tracking-report-source-selector {
 	font-size: 14px;
 	margin: 10px 0 0 0;
-	color: #8f8f8f;
+	color: var(--ui-color-raw-text-888, #8f8f8f);
 }
 .crm-tracking-report-source-selector-text {
 	position: relative;
@@ -81,8 +81,8 @@
 	position: relative;
 	font-size: 14px;
 	margin: 10px 0 0 0;
-	color: #808993;
-	border-bottom: 1px dashed #808993;
+	color: var(--ui-color-raw-text-889, #808993);
+	border-bottom: 1px dashed var(--ui-color-raw-border-889, #808993);
 	cursor: pointer;
 }
 .crm-tracking-report-source-selector-link::after {
@@ -98,7 +98,7 @@
 .crm-tracking-report-source-row-text {
 	margin: 5px 0 0 0;
 	font: 12px/10px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: rgba(128, 137, 147, 0.7);
+	color: var(--ui-color-raw-text-889-ab, rgba(128, 137, 147, 0.7));
 	white-space: nowrap;
 }
 
@@ -112,13 +112,13 @@
 	width: 5px;
 	height: 5px;
 	border-radius: 100%;
-	background: rgba(128, 137, 147, 0.7);
+	background: var(--ui-color-raw-bg-889-ab, rgba(128, 137, 147, 0.7));
 }
 .crm-tracking-report-source-rating-value {
 	display: inline-block;
 	margin: 0 8px 0 0;
 	padding: 0 8px 0 0 ;
-	border-right: 1px solid rgba(82,92,105,.17);
+	border-right: 1px solid var(--ui-color-raw-border-556-a2, rgba(82,92,105,.17));
 	font: 13px/10px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 }
 .crm-tracking-report-source-rating-text {
@@ -126,27 +126,27 @@
 	text-transform: uppercase;
 	font-weight: var(--ui-font-weight-bold);
 	white-space: nowrap;
-	color: rgba(128, 137, 147, 0.7);
+	color: var(--ui-color-raw-text-889-ab, rgba(128, 137, 147, 0.7));
 }
 .crm-tracking-report-source-rating-bold .crm-tracking-report-source-rating-value,
 .crm-tracking-report-source-rating-bold .crm-tracking-report-source-rating-text {
 	font-weight: var(--ui-font-weight-bold);
 }
 .crm-tracking-report-source-rating-success .crm-tracking-report-source-rating-text {
-	color: #6F9300;
+	color: var(--ui-color-raw-text-690, #6F9300);
 }
 .crm-tracking-report-source-rating-success .crm-tracking-report-source-rating-icon {
-	background: #6F9300;
+	background: var(--ui-color-raw-bg-690, #6F9300);
 }
 .crm-tracking-report-source-rating-warning .crm-tracking-report-source-rating-text {
-	color: #FF5752;
+	color: var(--ui-color-raw-text-f55, #FF5752);
 }
 .crm-tracking-report-source-rating-warning .crm-tracking-report-source-rating-icon {
-	background: #FF5752;
+	background: var(--ui-color-raw-bg-f55, #FF5752);
 }
 .crm-tracking-report-source-rating-normal .crm-tracking-report-source-rating-text {
-	color: #1DB0DE;
+	color: var(--ui-color-raw-text-1bd, #1DB0DE);
 }
 .crm-tracking-report-source-rating-normal .crm-tracking-report-source-rating-icon {
-	background: #2FC6F6;
+	background: var(--ui-color-raw-bg-2cf, #2FC6F6);
 }

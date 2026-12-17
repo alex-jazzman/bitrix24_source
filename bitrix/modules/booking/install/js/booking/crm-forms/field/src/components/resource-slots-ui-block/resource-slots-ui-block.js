@@ -3,6 +3,7 @@ import { Loader } from 'main.loader';
 
 import { locMixin } from 'booking.component.mixin.loc-mixin';
 
+import { SlotsCreator } from '../../lib/slots-creator';
 import { type Resource, type ResourceSlot } from '../../types';
 
 import './resource-slots.css';
@@ -27,6 +28,10 @@ export const ResourceSlotsUiBlock = {
 		},
 		date: {
 			type: Date,
+			required: true,
+		},
+		timezone: {
+			type: String,
 			required: true,
 		},
 		/**
@@ -65,8 +70,13 @@ export const ResourceSlotsUiBlock = {
 		},
 		emptySlotsMessage(): string
 		{
-			const day = this.date.getDay();
-			if (this.resource.slotRanges.every(({ weekDays }) => !weekDays.includes(day)))
+			const slotsCreator = new SlotsCreator({
+				date: this.date,
+				slotRanges: this.resource.slotRanges,
+				timezone: this.timezone,
+			});
+
+			if (!slotsCreator.hasWorkingTime())
 			{
 				return this.loc('BOOKING_CRM_FORMS_RESOURCE_RESOURCE_NOT_WORKING_MESSAGE');
 			}

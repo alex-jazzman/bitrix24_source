@@ -127,13 +127,16 @@ export const MainReactionOnboarding = defineComponent({
 				return;
 			}
 
-			this.isDisplayConfirmed = PromoManager.getInstance().confirmShown(
-				PromoId.mainReactionOnboarding,
-			);
-			if (!this.isDisplayConfirmed)
+			const promoManager = PromoManager.getInstance();
+			if (!promoManager.needToShow(PromoId.mainReactionOnboarding))
 			{
 				this.isClosed = true;
+
+				return;
 			}
+
+			this.isDisplayConfirmed = true;
+			void promoManager.markAsWatched(PromoId.mainReactionOnboarding);
 		},
 		close(): void
 		{

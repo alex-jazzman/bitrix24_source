@@ -1,0 +1,23 @@
+<?php
+$MESS["BICONNECTOR_AI_AGENTS_PRESET_ASK_DATA_DESCRIPTION"] = "Ask a question like \"Which customers brought in the most revenue for the quarter?\" The agent will find the data and give you an answer.";
+$MESS["BICONNECTOR_AI_AGENTS_PRESET_ASK_DATA_PROMPT"] = "Use BI Builder to answer my question. Find the relevant dashboards and datasets, and back up your answer with numbers. If needed, ask me to clarify the question or the date range.";
+$MESS["BICONNECTOR_AI_AGENTS_PRESET_ASK_DATA_TITLE"] = "Get answers without searching through dashboards";
+$MESS["BICONNECTOR_AI_AGENTS_PRESET_CONNECT_SOURCES_DESCRIPTION"] = "Ask the agent to connect a data source using a connector. It can help you combine external data with your Bitrix24 data to see how your business is doing.";
+$MESS["BICONNECTOR_AI_AGENTS_PRESET_CONNECT_SOURCES_PROMPT"] = "Help me connect an external data source using a BI Builder connector and combine its data with Bitrix24 data in one dashboard. If needed, ask me which service and data to use.";
+$MESS["BICONNECTOR_AI_AGENTS_PRESET_CONNECT_SOURCES_TITLE"] = "Bring data from different services into one dashboard";
+$MESS["BICONNECTOR_AI_AGENTS_PRESET_DASHBOARD_DIGEST_DESCRIPTION"] = "Choose a dashboard to get a short summary of what went up, what went down, and what needs your attention.";
+$MESS["BICONNECTOR_AI_AGENTS_PRESET_DASHBOARD_DIGEST_PROMPT"] = "Summarize the week's dashboard data. Tell me what went up, what went down, and what I should pay attention to. If needed, ask me which dashboard to use.";
+$MESS["BICONNECTOR_AI_AGENTS_PRESET_DASHBOARD_DIGEST_TITLE"] = "See how the week went";
+$MESS["BICONNECTOR_AI_AGENTS_PRESET_MONDAY_DIGEST_DESCRIPTION"] = "Choose a dashboard, a time, and a chat. The agent will send a summary to that chat at the start of each workweek.";
+$MESS["BICONNECTOR_AI_AGENTS_PRESET_MONDAY_DIGEST_PROMPT"] = "Send a dashboard summary to the chat at the start of the workweek every Monday. If needed, ask me which dashboard to use, when to send the summary, and which chat to send it to.";
+$MESS["BICONNECTOR_AI_AGENTS_PRESET_MONDAY_DIGEST_TITLE"] = "Get a summary in chat every Monday";
+$MESS["BICONNECTOR_AI_AGENTS_PRESET_NEW_CHAT_TITLE"] = "New chat";
+$MESS["BICONNECTOR_AI_AGENTS_PRESET_SALES_DROP_DESCRIPTION"] = "Ask about a change in your dashboard. The agent compares date ranges to help you see which products, lines of business, or teams affected the results.";
+$MESS["BICONNECTOR_AI_AGENTS_PRESET_SALES_DROP_PROMPT"] = "Find out why sales are falling. Compare date ranges in the dashboard and identify which products, lines of business, or teams affected the results. If needed, ask me which dashboard and date ranges to use.";
+$MESS["BICONNECTOR_AI_AGENTS_PRESET_SALES_DROP_TITLE"] = "Find out why sales are falling";
+$MESS["BICONNECTOR_AI_AGENTS_PRESET_TEAM_MEETING_REPORT_DESCRIPTION"] = "Tell the agent what you want to discuss. It will build a dashboard with the metrics you need, such as progress toward targets and individual managers' results.";
+$MESS["BICONNECTOR_AI_AGENTS_PRESET_TEAM_MEETING_REPORT_PROMPT"] = "Build a dashboard for our team meeting with the metrics we need, such as progress toward targets and how each manager performed. If needed, ask me what we'll discuss and which date range to cover.";
+$MESS["BICONNECTOR_AI_AGENTS_PRESET_TEAM_MEETING_REPORT_TITLE"] = "Build a dashboard for your team meeting";
+$MESS["BICONNECTOR_AI_AGENTS_PRESET_VIBECODE_APP_DESCRIPTION"] = "Ask the agent to connect an app you built with Vibecode to BI Builder. It will help you combine app data with your Bitrix24 data in one dashboard.";
+$MESS["BICONNECTOR_AI_AGENTS_PRESET_VIBECODE_APP_PROMPT"] = "Connect my Vibecode app to BI Builder and help me combine its data with our Bitrix24 data in one dashboard. If needed, ask me which app and metrics to use.";
+$MESS["BICONNECTOR_AI_AGENTS_PRESET_VIBECODE_APP_TITLE"] = "Track your app's performance";

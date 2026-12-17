@@ -12,12 +12,18 @@ $config = [
 	'css' => './dist/comment-text-editor.bundle.css',
 	'rel' => [
 		'main.core',
+		'main.core.events',
 		'main.popup',
+		'ui.cnt',
+		'ui.icon-set.api.core',
 		'ui.icon-set.editor',
+		'ui.icon-set.outline',
 		'ui.rich-text-area',
+		'ui.system.menu.vue',
 		'ui.text-editor',
 		'ui.uploader.core',
 		'ui.vue3',
+		'ui.vue3.components.button',
 	],
 	'skip_core' => false,
 	'lang' => [

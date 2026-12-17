@@ -102,6 +102,7 @@ $MESS['BB_ACTIONS_POPUP_FULL_FORM_LABEL'] = 'Полная форма';
 
 $MESS['BB_ACTIONS_POPUP_OVERBOOKING_LABEL'] = 'Овербукинг';
 $MESS['BB_ACTIONS_POPUP_OVERBOOKING_DISABLED_HINT'] = 'Это время уже занято двумя записями';
+$MESS['BB_ACTIONS_POPUP_OVERBOOKING_DENIED_BY_RESOURCE_HINT'] = 'Выключен в настройках ресурса';
 $MESS['BB_ACTIONS_POPUP_OVERBOOKING_LIST'] = 'В лист ожидания';
 $MESS['BB_ACTIONS_POPUP_OVERBOOKING_REMOVE'] = 'Удалить';
 $MESS['BB_ACTIONS_POPUP_LABEL_SOON'] = 'СКОРО';
@@ -109,7 +110,7 @@ $MESS['BB_ACTIONS_POPUP_LABEL_SOON'] = 'СКОРО';
 $MESS['BOOKING_RESOURCE_MENU_ADD_BOOKING'] = 'Создать запись';
 $MESS['BOOKING_RESOURCE_MENU_EDIT_RESOURCE'] = 'Изменить настройки';
 $MESS['BOOKING_RESOURCE_MENU_EDIT_NOTIFY'] = 'Настроить уведомления';
-$MESS['BOOKING_RESOURCE_MENU_CREATE_COPY'] = 'Создать копию';
+$MESS['BOOKING_RESOURCE_MENU_CREATE_COPY'] = 'Копировать';
 $MESS['BOOKING_RESOURCE_MENU_DELETE'] = 'Удалить';
 $MESS['BOOKING_RESOURCE_MENU_HIDE'] = 'Скрыть';
 
@@ -229,4 +230,17 @@ $MESS['BOOKING_BOOKING_WEEK_STATS_CELL_FREE'] = 'Свободно';
 
 $MESS['BOOKING_BOOKING_DAY_CELL_RESTRICTION'] = 'В расписание на день можно добавлять записи длительностью до 12 часов';
 
+$MESS['BOOKING_BOOKING_RESOURCE_CREATED_ANNOUNCEMENT'] = 'Создан ресурс «#NAME#»';
+$MESS['BOOKING_BOOKING_RESOURCE_UNAVAILABLE_RESTRICTION'] = 'Ресурс недоступен до #DATE_TIME#';
+$MESS['BOOKING_BOOKING_RESOURCE_UNAVAILABLE_UNTIL'] = 'Недоступен до #DATE_TIME#';
+$MESS['BOOKING_BOOKING_RESOURCE_UNAVAILABLE_FROM'] = 'Будет недоступен с #DATE_TIME#';
+$MESS['BOOKING_BOOKING_RESOURCE_UNAVAILABLE_SCHEDULED'] = 'Ресурс будет недоступен с #DATE_FROM# до #DATE_TO#';
+$MESS['BOOKING_BOOKING_RESOURCE_ORDER_MOVED'] = 'Ресурс «#NAME#» перемещён на место #POSITION# из #TOTAL#';
+$MESS['BOOKING_BOOKING_RESOURCE_ORDER_SAVE_ERROR'] = 'Не удалось сохранить порядок ресурсов';
 $MESS['BOOKING_COMPONENT_BANNER_AI_CALL_ENABLE_ERROR'] = 'Не удалось включить AI-звонки, обратитесь к администратору вашего Битрикс24';
+$MESS['BOOKING_RESOURCE_MENU_BUTTON'] = 'Открыть меню ресурса';
+$MESS['BOOKING_RESOURCE_MENU_DISABLE'] = 'Приостановить';
+$MESS['BOOKING_RESOURCE_MENU_ENABLE'] = 'Возобновить';
+$MESS['BOOKING_BOOKING_OVERBOOKING_RESOURCE_RESTRICTION'] = 'На занятое время нельзя добавить запись: для ресурса выключен овербукинг';
+$MESS['BOOKING_BOOKING_RESOURCE_UNAVAILABLE_DRAG_RESTRICTION'] = 'На это время нельзя добавить запись: ресурс приостановлен';
+$MESS['BOOKING_RESOURCE_MENU_CANCEL_DISABLE'] = 'Отменить паузу';

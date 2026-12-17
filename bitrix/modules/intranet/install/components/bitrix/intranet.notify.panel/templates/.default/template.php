@@ -98,17 +98,56 @@ if (isset($arResult['config']['notify']) && !empty($arResult['config']['notify']
 	</script>
 	<?php
 }
-if (isset($arResult['annualSummary'])):
-	Extension::load(['ui.banner-dispatcher', 'intranet.notify-banner.annual-summary']);
 ?>
+<?php if (!empty($arResult['AI_LIMITS_PERSONAL_URL'])): ?>
 	<script>
-		const features = <?= Web\Json::encode($arResult['annualSummary']['features'])?>;
-		const options = <?= Web\Json::encode($arResult['annualSummary']['options'])?>;
-		const annualSummary = new BX.Intranet.NotifyBanner.AnnualSummary(features, options);
-		BX.UI.BannerDispatcher.high.toQueue(async (onDone) => {
-			annualSummary.subscribe('onClose', onDone);
-			annualSummary.subscribe('onShow', () => BX.userOptions.save('intranet', 'annual_summary_25_last_show', null, Math.floor(Date.now() / 1000)));
-			annualSummary.show();
+		BX.ready(() => {
+			if (BX.VibecodeconnectorAiLimitsWidgetQueued)
+			{
+				return;
+			}
+			BX.VibecodeconnectorAiLimitsWidgetQueued = true;
+
+			BX.loadExt('ui.banner-dispatcher').then(({ BannerDispatcher }) => {
+				BannerDispatcher.normal.toQueue((onDone) => {
+					let limits;
+					let released = false;
+					const release = () => {
+						if (released)
+						{
+							return;
+						}
+						released = true;
+						try
+						{
+							limits?.destroy();
+						}
+						finally
+						{
+							onDone();
+						}
+					};
+
+					BX.loadExt('vibecodeconnector.ai-limits').then(({ AiLimits }) => {
+						limits = new AiLimits({
+							personalUrl: <?= Web\Json::encode($arResult['AI_LIMITS_PERSONAL_URL']) ?>,
+						});
+						if (!limits.openPersonal(release))
+						{
+							release();
+						}
+					}).catch(release);
+				}, { id: 'vibecodeconnector-ai-limits-personal' });
+			}).catch(() => {});
+		});
+	</script>
+<?php endif; ?>
+<?php if (!empty($arResult['COWORK_ADMIN_LINK'])): ?>
+	<script>
+		BX.ready(() => {
+			BX.loadExt('vibecodeconnector.cowork-admin')
+				.then(({ openCoworkAdminByLink }) => openCoworkAdminByLink())
+				.catch(() => {});
 		});
 	</script>
 <?php endif; ?>
@@ -141,6 +180,54 @@ if (isset($arResult['annualSummary'])):
 
 					promoter.show();
 				});
+			});
+		});
+	</script>
+<?php endif; ?>
+
+<?php if ($arResult['ANNUAL_SUMMARY'] ?? false):
+	Extension::load(['intranet.notify-banner.annual-summary', 'ui.banner-dispatcher']);
+?>
+	<script>
+		BX.ready(() => {
+			BX.UI.BannerDispatcher.high.toQueue((onDone) => {
+				let done = false;
+				const finish = () => {
+					if (!done)
+					{
+						done = true;
+						onDone();
+					}
+				};
+				let annualSummary = null;
+				try
+				{
+					const summary = <?= \Bitrix\Main\Web\Json::encode($arResult['ANNUAL_SUMMARY_CARDS'] ?? []) ?>;
+					if (summary.length === 0)
+					{
+						finish();
+						return;
+					}
+
+					annualSummary = new BX.Intranet.NotifyBanner.AnnualSummary(summary, {
+						section: 'auto',
+					});
+					annualSummary.subscribe('onClose', finish);
+					BX.Intranet.NotifyBanner.markAnnualSummaryOnShow(annualSummary);
+					annualSummary.show();
+				}
+				catch (error)
+				{
+					console.error(error);
+					try
+					{
+						annualSummary?.close();
+					}
+					finally
+					{
+						finish();
+					}
+				}
 			});
 		});
 	</script>

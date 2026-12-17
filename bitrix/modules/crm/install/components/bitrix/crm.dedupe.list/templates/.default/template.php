@@ -8,6 +8,7 @@ UI\Extension::load([
 	'ui.design-tokens',
 	'ui.fonts.opensans',
 	'ui.tooltip',
+	'ui.dialogs.messagebox',
 	'intranet.old-interface.intranet-common',
 ]);
 
@@ -439,7 +440,9 @@ foreach($arResult['ITEMS'] as $item)
 				companyReadCollision: "<?=GetMessageJS('CRM_DEDUPE_LIST_COMPANY_MERGE_READ_COLLISION')?>",
 				companyUpdateCollision: "<?=GetMessageJS('CRM_DEDUPE_LIST_COMPANY_MERGE_UPDATE_COLLISION')?>",
 				companyReadUpdateCollision: "<?=GetMessageJS('CRM_DEDUPE_LIST_COMPANY_MERGE_READ_UPDATE_COLLISION')?>",
-				companySeedExternalOwnershipCollision: "<?=GetMessageJS('CRM_DEDUPE_LIST_COMPANY_MERGE_SEED_EXTERNAL_OWNERSHIP_COLLISION')?>"
+				companySeedExternalOwnershipCollision: "<?=GetMessageJS('CRM_DEDUPE_LIST_COMPANY_MERGE_SEED_EXTERNAL_OWNERSHIP_COLLISION')?>",
+				systemFieldsClosed: "<?=GetMessageJS('CRM_DEDUPE_LIST_MERGE_SYSTEM_FIELDS_CLOSED')?>",
+				closedFieldsMergeButton: "<?=GetMessageJS('CRM_DEDUPE_LIST_BUTTON_MERGE')?>"
 			};
 
 			var list = BX.CrmDedupeList.create(

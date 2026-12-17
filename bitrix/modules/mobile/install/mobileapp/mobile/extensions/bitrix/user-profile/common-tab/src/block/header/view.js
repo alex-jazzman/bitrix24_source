@@ -23,7 +23,6 @@ jn.define('user-profile/common-tab/src/block/header/view', (require, exports, mo
 	const { requireLazy } = require('require-lazy');
 	const { PopupMenu } = require('ui-system/popups/popup-menu');
 	const { syncEntryLoader, SYNC_AVAILABILITY_CHANGED_EVENT } = require('syncconnector-loader');
-	const { ReinviteEntry } = require('intranet/reinvite/entry');
 	const { PropTypes } = require('utils/validation');
 	const { isCloudAccount } = require('user/account');
 	const {
@@ -497,15 +496,18 @@ jn.define('user-profile/common-tab/src/block/header/view', (require, exports, mo
 		};
 
 		#onVideoCallButtonClick = () => {
-			if (syncEntryLoader.isCallAvailable())
-			{
-				this.#showCallMenu();
-
-				return;
-			}
-
 			void this.#createCall();
 		};
+
+		/**
+		 * The long-lived JS context that opened the profile may hold an older loader without the method.
+		 *
+		 * @return {boolean}
+		 */
+		#isSyncOnly()
+		{
+			return typeof syncEntryLoader.isSyncOnly === 'function' && syncEntryLoader.isSyncOnly() === true;
+		}
 
 		#showCallMenu()
 		{
@@ -535,7 +537,7 @@ jn.define('user-profile/common-tab/src/block/header/view', (require, exports, mo
 
 		#openChat = () => DialogOpener.open({ dialogId: this.props.id });
 
-		#onReinviteButtonClick = () => {
+		#onReinviteButtonClick = async () => {
 			const userId = this.props.id;
 
 			if (!isCloudAccount())
@@ -548,19 +550,43 @@ jn.define('user-profile/common-tab/src/block/header/view', (require, exports, mo
 				return;
 			}
 
-			void ReinviteEntry.tryToOpenReinvite({
-				userId,
-				parentWidget: this.props.parentWidget,
-				onSave: (newValue, valueType) => {
-					dispatch(
-						reinviteWithChangeContact({
-							userId,
-							[valueType]: newValue,
-						}),
-					);
-					this.#onReinviteSent();
-				},
-			});
+			if (this.#isReinviteOpening)
+			{
+				return;
+			}
+
+			this.#isReinviteOpening = true;
+			try
+			{
+				const reinviteModule = await requireLazy('intranet:reinvite/entry');
+				if (!reinviteModule?.ReinviteEntry?.tryToOpenReinvite || !this.isComponentMounted)
+				{
+					return;
+				}
+
+				const { ReinviteEntry } = reinviteModule;
+				void ReinviteEntry.tryToOpenReinvite({
+					userId,
+					parentWidget: this.props.parentWidget,
+					onSave: (newValue, valueType) => {
+						dispatch(
+							reinviteWithChangeContact({
+								userId,
+								[valueType]: newValue,
+							}),
+						);
+						this.#onReinviteSent();
+					},
+				}).catch(console.error);
+			}
+			catch (error)
+			{
+				console.error(error);
+			}
+			finally
+			{
+				this.#isReinviteOpening = false;
+			}
 		};
 
 		#onReinviteSent = () => {

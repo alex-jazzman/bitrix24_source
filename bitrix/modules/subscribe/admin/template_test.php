@@ -12,7 +12,7 @@ if ($POST_RIGHT == 'D')
 	$APPLICATION->AuthForm(GetMessage('ACCESS_DENIED'));
 }
 
-/* @var $request \Bitrix\Main\HttpRequest */
+/** @var \Bitrix\Main\HttpRequest $request */
 $request = \Bitrix\Main\Context::getCurrent()->getRequest();
 
 $aTabs = [

@@ -10,6 +10,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 return [
 	'css' => 'dist/qrauthorization.bundle.css',
 	'js' => 'dist/qrauthorization.bundle.js',
+	'namespace' => 'BX.UI',
 	'rel' => [
 		'main.core',
 		'main.loader',

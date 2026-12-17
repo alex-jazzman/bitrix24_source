@@ -16,7 +16,7 @@
 .b24-form-progress { transform: rotate(-90deg); }
 
 .b24-form-progress-track {
-	stroke: #c0c0c0;
+	stroke: var(--ui-color-raw-text-ccc, #c0c0c0);
 	stroke: var(--b24-field-border-color);
 	stroke-dashoffset: 0;
 	stroke-dasharray: 0;
@@ -25,7 +25,7 @@
 
 .b24-form-progress-bar {
 	fill: transparent;
-	stroke: #0f58d0;
+	stroke: var(--ui-color-raw-text-05d, #0f58d0);
 	stroke: var(--b24-primary-color);
 	transition: 120ms linear;
 }
@@ -38,7 +38,7 @@
 	font: 13px/18px "Helvetica Neue", Helvetica, Arial, sans-serif;
 	font: 13px/18px var(--b24-font-family);
 	text-align: center;
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 	color: var(--b24-text-color);
 	white-space: nowrap;
 }
@@ -48,6 +48,6 @@
 	vertical-align: middle;
 	font: 600 18px/24px "Helvetica Neue", Helvetica, Arial, sans-serif;
 	font: 600 18px/24px var(--b24-font-family);
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 	color: var(--b24-text-color);
 }

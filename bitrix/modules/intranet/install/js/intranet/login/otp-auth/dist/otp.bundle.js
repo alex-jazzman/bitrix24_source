@@ -1241,6 +1241,8 @@ this.BX.Intranet = this.BX.Intranet || {};
 	`
 	};
 
+	const pendingSmsRequests = new WeakMap();
+
 	// @vue/component
 	const Sms = {
 		components: {
@@ -1281,6 +1283,11 @@ this.BX.Intranet = this.BX.Intranet || {};
 		data() {
 			return {
 				isWaiting: false,
+				isSmsSending: false,
+				isViewMounted: false,
+				wasSmsSent: false,
+				smsSendError: null,
+				smsResendAt: null,
 				code: '',
 				isSmsBlockVisible: true,
 				isCaptchaBlockVisible: false,
@@ -1291,11 +1298,11 @@ this.BX.Intranet = this.BX.Intranet || {};
 		computed: {
 			phoneMessage() {
 				return this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_SMS_SENDED', {
-					'#NUMBER#': `<strong>${this.maskedUserAuthPhoneNumber}</strong>`
+					'#NUMBER#': `<strong>${main_core.Text.encode(this.maskedUserAuthPhoneNumber)}</strong>`
 				});
 			},
 			isResendSmsAvailable() {
-				return main_core.Type.isNumber(this.countdown) && this.countdown <= 0;
+				return !this.isSmsSending && main_core.Type.isNumber(this.countdown) && this.countdown <= 0;
 			},
 			isCountdownVisible() {
 				return this.countdown && this.countdown > 0;
@@ -1305,7 +1312,14 @@ this.BX.Intranet = this.BX.Intranet || {};
 			}
 		},
 		mounted() {
-			if (this.confirmationState?.wasSmsSent()) {
+			this.isViewMounted = true;
+			const state = this.confirmationState;
+			const pendingRequest = state === null ? null : pendingSmsRequests.get(state);
+			if (pendingRequest?.phoneRevision === state?.getPhoneRevision()) {
+				this.sendSmsCode();
+			} else if (state !== null && (state.wasSmsSent() || state.getSmsSendError() !== null)) {
+				this.wasSmsSent = state.wasSmsSent();
+				this.smsSendError = state.getSmsSendError();
 				this.restoreResendDeadline();
 			} else {
 				this.sendSmsCode();
@@ -1313,6 +1327,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 			this.sendAnalytics('sms_show');
 		},
 		beforeUnmount() {
+			this.isViewMounted = false;
 			clearInterval(this.countdownInterval);
 		},
 		methods: {
@@ -1323,34 +1338,71 @@ this.BX.Intranet = this.BX.Intranet || {};
 				this.handleFormSubmit(event);
 			},
 			async sendSmsCode() {
-				const sendSms = this.smsSender ?? (() => Ajax.sendAuthSms());
-				await sendSms().then(response => {
-					this.applyResendDeadline(response.data);
-				}, response => {
-					this.applyResendDeadline(response.data);
-				}).catch(error => console.error(error));
-			},
-			applyResendDeadline(data) {
-				if (this.confirmationState === null) {
-					this.countdown = main_core.Type.isNumber(data?.timeLeft) ? data.timeLeft : 0;
-					this.startCountdownTimer();
+				const state = this.confirmationState;
+				if (this.isSmsSending || state?.isCompleted()) {
 					return;
 				}
-				const resendAt = intranet_phoneConfirmation.resolveResendAt(data?.smsResendAt, data?.timeLeft);
-				this.confirmationState.markSmsSent(resendAt);
-				this.countdown = resendAt === null ? 0 : intranet_phoneConfirmation.getRemainingSecondsFromNow(resendAt);
-				this.startCountdownTimer();
-			},
-			/**
-			 * Continues the deadline of a code sent before this view was mounted, so a return from the
-			 * call channel neither sends a new code nor restarts the server side interval.
-			 */
-			restoreResendDeadline() {
-				const resendAt = this.confirmationState.getSmsResendAt();
-				this.countdown = main_core.Type.isNumber(resendAt) ? intranet_phoneConfirmation.getRemainingSecondsFromNow(resendAt) : 0;
-				if (this.countdown > 0) {
-					this.startCountdownTimer();
+				this.isSmsSending = true;
+				this.wasSmsSent = false;
+				this.smsSendError = null;
+				const phoneRevision = state?.getPhoneRevision();
+				let request = state === null ? null : pendingSmsRequests.get(state);
+				if (!request || request.phoneRevision !== phoneRevision) {
+					const sendSms = this.smsSender ?? (() => Ajax.sendAuthSms());
+					request = {
+						phoneRevision,
+						promise: null
+					};
+					request.promise = Promise.resolve().then(sendSms).then(response => this.resolveSmsSend(state, phoneRevision, response, null), response => this.resolveSmsSend(state, phoneRevision, response, this.getSendError())).finally(() => {
+						if (state !== null && pendingSmsRequests.get(state) === request) {
+							pendingSmsRequests.delete(state);
+						}
+					});
+					if (state !== null) {
+						pendingSmsRequests.set(state, request);
+					}
 				}
+				const result = await request.promise;
+				if (!this.isViewMounted) {
+					return;
+				}
+				this.isSmsSending = false;
+				if (result === null) {
+					return;
+				}
+				this.wasSmsSent = result.error === null;
+				this.smsSendError = result.error;
+				this.smsResendAt = result.resendAt;
+				this.restoreResendDeadline();
+			},
+			getSendError() {
+				return this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_SMS_SEND_ERROR');
+			},
+			resolveSmsSend(state, phoneRevision, response, error) {
+				if (state !== null && (state.isCompleted() || state.getPhoneRevision() !== phoneRevision)) {
+					return null;
+				}
+				const preserveSent = error !== null && main_core.Type.isArrayFilled(response?.errors) && response.errors.every(responseError => responseError?.code === 'SMS_TIMEOUT') && state?.wasSmsSent();
+				const data = response?.data;
+				const suppliedDeadline = state === null && !main_core.Type.isNumber(data?.smsResendAt) && main_core.Type.isNumber(data?.timeLeft) ? Date.now() / 1000 + data.timeLeft : intranet_phoneConfirmation.resolveResendAt(data?.smsResendAt, data?.timeLeft);
+				const resendAt = error === null ? suppliedDeadline : suppliedDeadline ?? state?.getSmsResendAt() ?? this.smsResendAt;
+				if (error === null) {
+					state?.markSmsSent(resendAt);
+				} else if (preserveSent) {
+					state.setSmsResendAt(resendAt);
+				} else {
+					state?.setSmsResendAt(resendAt);
+					state?.markSmsSendFailed(error);
+				}
+				return {
+					error: preserveSent ? null : error,
+					resendAt
+				};
+			},
+			restoreResendDeadline() {
+				const resendAt = this.confirmationState?.getSmsResendAt() ?? this.smsResendAt;
+				this.countdown = main_core.Type.isNumber(resendAt) ? intranet_phoneConfirmation.getRemainingSecondsFromNow(resendAt) : 0;
+				this.startCountdownTimer();
 			},
 			async resendSendSmsCode() {
 				this.sendAnalytics('sms_repeat_click');
@@ -1358,6 +1410,9 @@ this.BX.Intranet = this.BX.Intranet || {};
 			},
 			startCountdownTimer() {
 				clearInterval(this.countdownInterval);
+				if (this.countdown <= 0) {
+					return;
+				}
 				this.countdownInterval = setInterval(() => {
 					this.countdown--;
 					if (this.countdown < 0) {
@@ -1413,9 +1468,20 @@ this.BX.Intranet = this.BX.Intranet || {};
 					<Headline size='lg' class="intranet-form-title --padding">
 						{{ this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_CONFIRM_LOGIN') }}
 					</Headline>
-					<span class="intranet-island-otp-push-sms__description">
-						<div v-html="phoneMessage"></div>
+					<span
+						:class="{ 'intranet-island-otp-push-sms__description': wasSmsSent }"
+						role="status"
+						aria-live="polite"
+						aria-atomic="true"
+					>
+						<div v-if="wasSmsSent" data-testid="intranet-2fa-sms-sent" v-html="phoneMessage"></div>
 					</span>
+					<div
+						v-if="smsSendError !== null"
+						class="intranet-otp-error-block"
+						role="alert"
+						data-testid="intranet-2fa-sms-send-error"
+					>{{ smsSendError }}</div>
 					<VerificationCode
 						data-testid="bx-intranet-2fa-sms-code"
 						:code="code"
@@ -2854,6 +2920,10 @@ this.BX.Intranet = this.BX.Intranet || {};
 				type: String,
 				default: ''
 			},
+			smsSendState: {
+				type: Object,
+				default: null
+			},
 			showPushOtpFailureDetails: {
 				type: Boolean,
 				default: false
@@ -2895,13 +2965,23 @@ this.BX.Intranet = this.BX.Intranet || {};
 		},
 		data() {
 			const currentStep = this.resolveInitialStep();
+			// A raw instance: reactivity would break the private fields of the state class.
+			const confirmationState = ui_vue3.markRaw(new intranet_phoneConfirmation.PhoneConfirmationState());
+			const snapshot = this.smsSendState;
+			if (main_core.Type.isPlainObject(snapshot) && ['sent', 'failed'].includes(snapshot.outcome) && (main_core.Type.isNull(snapshot.resendAt) || main_core.Type.isInteger(snapshot.resendAt) && snapshot.resendAt >= 0)) {
+				if (snapshot.outcome === 'sent') {
+					confirmationState.markSmsSent(snapshot.resendAt);
+				} else {
+					confirmationState.setSmsResendAt(snapshot.resendAt);
+					confirmationState.markSmsSendFailed(main_core.Loc.getMessage('INTRANET_AUTH_OTP_SMS_SEND_ERROR'));
+				}
+			}
 			return {
 				isWaiting: false,
 				errorMessage: this.errorMessageText,
 				currentAuthStep: currentStep,
 				pullClient: null,
-				// A raw instance: reactivity would break the private fields of the state class.
-				confirmationState: this.canLoginByCall ? ui_vue3.markRaw(new intranet_phoneConfirmation.PhoneConfirmationState()) : null,
+				confirmationState,
 				callRuntime: null,
 				callAttempt: null,
 				hasCallAttemptStarted: false,
@@ -3200,7 +3280,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 				this.errorMessage = '';
 			},
 			initConfirmationCall() {
-				if (this.confirmationState === null) {
+				if (this.canLoginByCall === false || this.confirmationState === null) {
 					return;
 				}
 
@@ -3523,6 +3603,7 @@ this.BX.Intranet = this.BX.Intranet || {};
 				userData: params.userData,
 				accountChangeUrl: params.accountChangeUrl,
 				currentStep: params.currentStep,
+				smsSendState: params.smsSendState,
 				showPushOtpFailureDetails: params.showPushOtpFailureDetails,
 				canUseMessengerConfirm: params.canUseMessengerConfirm,
 				errorMessageText: params.errorMessage,

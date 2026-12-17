@@ -15,4 +15,13 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) die();
 
 $message = $arResult['MESSAGE'];
 
-include __DIR__ . '/__files.php';
+// the files arrive into a letter of the reading form, which lays them out in its own way
+if (\Bitrix\Mail\Helper\Config\Feature::isReadRedesignAvailable())
+{
+	\Bitrix\Main\Localization\Loc::loadMessages(dirname(__DIR__) . '/read/__body.php');
+	include dirname(__DIR__) . '/read/__files.php';
+}
+else
+{
+	include __DIR__ . '/__files.php';
+}

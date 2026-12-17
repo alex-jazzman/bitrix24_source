@@ -443,24 +443,21 @@ define("BX_DIR_PERMISSIONS", ' . preg_replace('/\D/', '', $arParams['DIR_PERMISS
 		$filename = '';
 		if ($this->initComponentTemplate())
 		{
-			$template = &$this->getTemplate();
-			if ($template)
+			$template = $this->getTemplate();
+			$folderPath = $template->GetFolder();
+			if ($folderPath <> '')
 			{
-				$folderPath = $template->GetFolder();
-				if ($folderPath <> '')
+				$filename = $_SERVER['DOCUMENT_ROOT'] . $folderPath . '/apache.conf.php';
+				if (file_exists($filename))
 				{
-					$filename = $_SERVER['DOCUMENT_ROOT'] . $folderPath . '/apache.conf.php';
-					if (file_exists($filename))
+					$f = fopen($filename, 'rb');
+					if ($f)
 					{
-						$f = fopen($filename, 'rb');
-						if ($f)
+						$apache_template = fread($f, filesize($filename));
+						fclose($f);
+						if (mb_strlen($apache_template) != filesize($filename))
 						{
-							$apache_template = fread($f, filesize($filename));
-							fclose($f);
-							if (mb_strlen($apache_template) != filesize($filename))
-							{
-								$apache_template = false;
-							}
+							$apache_template = false;
 						}
 					}
 				}
@@ -505,24 +502,21 @@ define("BX_DIR_PERMISSIONS", ' . preg_replace('/\D/', '', $arParams['DIR_PERMISS
 		$filename = '';
 		if ($this->initComponentTemplate())
 		{
-			$template = &$this->getTemplate();
-			if ($template)
+			$template = $this->getTemplate();
+			$folderPath = $template->GetFolder();
+			if ($folderPath <> '')
 			{
-				$folderPath = $template->GetFolder();
-				if ($folderPath <> '')
+				$filename = $_SERVER['DOCUMENT_ROOT'] . $folderPath . '/nginx.conf.php';
+				if (file_exists($filename))
 				{
-					$filename = $_SERVER['DOCUMENT_ROOT'] . $folderPath . '/nginx.conf.php';
-					if (file_exists($filename))
+					$f = fopen($filename, 'rb');
+					if ($f)
 					{
-						$f = fopen($filename, 'rb');
-						if ($f)
+						$nginx_template = fread($f, filesize($filename));
+						fclose($f);
+						if (mb_strlen($nginx_template) != filesize($filename))
 						{
-							$nginx_template = fread($f, filesize($filename));
-							fclose($f);
-							if (mb_strlen($nginx_template) != filesize($filename))
-							{
-								$nginx_template = false;
-							}
+							$nginx_template = false;
 						}
 					}
 				}

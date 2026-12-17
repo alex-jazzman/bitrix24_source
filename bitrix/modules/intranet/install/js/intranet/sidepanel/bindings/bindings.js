@@ -19,6 +19,7 @@
 		.replace(/\/+/g, '/')
 	;
 
+
 	const invitationPath = `${(BX.message.SITE_DIR || '/').replace(/\/$/, '')}/mail/invitation/`;
 	const escapeInvitationPattern = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 	const invitationCondition = new RegExp(
@@ -795,6 +796,7 @@
 				loader: "intranet:crm-entity-details-loader",
 				options: {
 					cacheable: false,
+					printable: true,
 					label: {
 						text: BX.message("INTRANET_BINDINGS_SMART_INVOICE"),
 						bgColor: "#1E6EC2",
@@ -815,6 +817,7 @@
 				loader: "intranet:crm-entity-details-loader",
 				options: {
 					cacheable: false,
+					printable: true,
 					label: {
 						text: BX.message("INTRANET_BINDINGS_QUOTE_MSGVER_1"),
 						bgColor: "#00B4AC",
@@ -854,6 +857,7 @@
 				},
 				options: {
 					cacheable: false,
+					printable: true,
 					width: detectCrmSliderWidth(),
 				},
 			},
@@ -922,6 +926,36 @@
 					new RegExp(`(?<url>/company/personal/user/(?<userId>[0-9]+)/)($|\\?)`, 'i'),
 					new RegExp(`(?<url>/contacts/personal/user/(?<userId>[0-9]+)/)($|\\?)`, 'i'),
 				],
+				handler: function(event, link) {
+					const intent = BX.Timeman?.resolveManualDayReport?.(
+						link.url,
+						document.location.origin,
+						BX.message('USER_ID'),
+					);
+					if (intent)
+					{
+						if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+						{
+							return;
+						}
+						event.preventDefault();
+						intent.open({
+							initiator: link.anchor,
+							bindElement: document.querySelector('[data-id="bx-avatar-widget"]'),
+						}).catch((error) => console.error(error));
+						return;
+					}
+
+					event.preventDefault();
+					if (event.target && BX.Dom.attr(event.target, 'data-slider-maximize') !== null)
+					{
+						BX.SidePanel.Instance.maximize(link.url, this.options);
+					}
+					else
+					{
+						BX.SidePanel.Instance.open(link.url, this.options);
+					}
+				},
 				minimizeOptions: (link) => {
 					return {
 						entityType: 'socialnetwork:user',

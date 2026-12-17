@@ -20,12 +20,6 @@ import { AppsProgressRing } from './apps-progress-ring';
 
 import './application-limit-popup.css';
 
-type BitrixWithHelper = typeof BX & {
-	Helper: {
-		show(code: string): void,
-	},
-};
-
 export const ApplicationLimitPopupComponent = {
 	name: 'MarketVibePlusApplicationLimitPopup',
 	components: {
@@ -76,7 +70,7 @@ export const ApplicationLimitPopupComponent = {
 		{
 			const suffix = this.presentation.variant === 'transition' ? 'TRANSITION' : 'ACTIVE';
 
-			return Loc.getMessage(`MARKET_VIBE_PLUS_APPLICATION_LIMIT_POPUP_TITLE_${suffix}`) ?? '';
+			return Loc.getMessage(`MARKET_VIBE_PLUS_APPLICATION_LIMIT_POPUP_TITLE_${suffix}_MSGVER_1`) ?? '';
 		},
 		contentParagraphs(this: any): string[]
 		{
@@ -87,13 +81,13 @@ export const ApplicationLimitPopupComponent = {
 			};
 			const codes = this.presentation.variant === 'transition'
 				? [
-					'MARKET_VIBE_PLUS_APPLICATION_LIMIT_POPUP_SUMMARY_TRANSITION',
-					'MARKET_VIBE_PLUS_APPLICATION_LIMIT_POPUP_ACTION_TRANSITION',
+					'MARKET_VIBE_PLUS_APPLICATION_LIMIT_POPUP_SUMMARY_TRANSITION_MSGVER_1',
+					'MARKET_VIBE_PLUS_APPLICATION_LIMIT_POPUP_ACTION_TRANSITION_MSGVER_1',
 				]
 				: [
-					'MARKET_VIBE_PLUS_APPLICATION_LIMIT_POPUP_SUMMARY_ACTIVE',
-					'MARKET_VIBE_PLUS_APPLICATION_LIMIT_POPUP_WARNING_ACTIVE',
-					'MARKET_VIBE_PLUS_APPLICATION_LIMIT_POPUP_ACTION_ACTIVE',
+					'MARKET_VIBE_PLUS_APPLICATION_LIMIT_POPUP_SUMMARY_ACTIVE_MSGVER_1',
+					'MARKET_VIBE_PLUS_APPLICATION_LIMIT_POPUP_WARNING_ACTIVE_MSGVER_1',
+					'MARKET_VIBE_PLUS_APPLICATION_LIMIT_POPUP_ACTION_ACTIVE_MSGVER_1',
 				];
 
 			return codes
@@ -107,10 +101,8 @@ export const ApplicationLimitPopupComponent = {
 				return '';
 			}
 
-			const dateFormat = Loc.getMessage('MARKET_VIBE_PLUS_APPLICATION_LIMIT_POPUP_DATE_FORMAT') ?? 'j F';
-
 			return DateTimeFormat.format(
-				`${dateFormat} Y`,
+				DateTimeFormat.getFormat('LONG_DATE_FORMAT') ?? 'j F Y',
 				this.presentation.transitionEndAt,
 			);
 		},
@@ -153,7 +145,8 @@ export const ApplicationLimitPopupComponent = {
 		},
 		showChangesInfo(): void
 		{
-			(BX as BitrixWithHelper).Helper.show('redirect=detail&code=26027119');
+			// @ts-expect-error The portal initializes the legacy BX.Helper in the top window.
+			top.BX.Helper.show('redirect=detail&code=26027119');
 		},
 	},
 	template: `

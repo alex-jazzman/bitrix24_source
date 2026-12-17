@@ -73,6 +73,8 @@ export default class Column extends Kanban.Column
 			.subscribe('Marker:error', this.onMarkerError.bind(this));
 
 
+		this.handleStageMouseEnter = this.handleStageMouseEnter.bind(this);
+		this.handleStageMouseLeave = this.handleStageMouseLeave.bind(this);
 		this.onTransitionStart = this.onTransitionStart.bind(this);
 		this.onTransitionEnd = this.onTransitionEnd.bind(this);
 	}
@@ -94,8 +96,12 @@ export default class Column extends Kanban.Column
 			&& this.isAllowedTransitionProperty(event.propertyName)
 		)
 		{
-			clearInterval(this.intervalId);
-			this.intervalId = setInterval(Marker.adjustLinks, 16);
+			cancelAnimationFrame(this.transitionFrameId);
+			const adjustLinks = () => {
+				Marker.adjustLinks();
+				this.transitionFrameId = requestAnimationFrame(adjustLinks);
+			};
+			this.transitionFrameId = requestAnimationFrame(adjustLinks);
 		}
 	}
 
@@ -106,8 +112,14 @@ export default class Column extends Kanban.Column
 			&& this.isAllowedTransitionProperty(event.propertyName)
 		)
 		{
-			clearInterval(this.intervalId);
-			this.intervalId = null;
+			cancelAnimationFrame(this.transitionFrameId);
+			this.transitionFrameId = null;
+			if (this.stageHoverStyles)
+			{
+				this.layout.container.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+			}
+			this.releaseStageWidths();
+			Marker.adjustLinks();
 		}
 	}
 
@@ -341,7 +353,8 @@ export default class Column extends Kanban.Column
 		if (!Type.isDomNode(this.dot))
 		{
 			const title = Loc.getMessage('CRM_ST_DOT_TITLE');
-			this.dot = Tag.render`<div class="crm-st-kanban-column-dot" title="${title}">
+			this.dot = Tag.render`<div class="crm-st-kanban-column-dot"
+				data-testid="crm-sales-tunnels-stage-dot" title="${title}">
 				<span class="crm-st-kanban-column-dot-disallow-icon"> </span>
 				<span class="crm-st-kanban-column-dot-pulse"> </span>
 			</div>`;
@@ -372,20 +385,11 @@ export default class Column extends Kanban.Column
 
 	renderTitle()
 	{
-		return finalizeStageTitleRender(this, super.renderTitle(), getStageTextColor(this.getColor()));
-	}
+		const title = super.renderTitle();
+		Dom.style(this.layout.titleArrow, 'pointer-events', 'none');
+		Dom.style(this.layout.editForm, 'pointer-events', 'none');
 
-	getAddColumnButton()
-	{
-		const button = super.getAddColumnButton();
-		button.dataset.testid = `crm-sales-tunnels-stage-add-${this.getId()}`;
-
-		Event.unbind(button, 'mouseenter', this.handleAddColumnButtonMouseEnter);
-		Event.unbind(button, 'mouseleave', this.handleAddColumnButtonMouseLeave);
-		Event.bind(button, 'mouseenter', this.handleAddColumnButtonMouseEnter);
-		Event.bind(button, 'mouseleave', this.handleAddColumnButtonMouseLeave);
-
-		return button;
+		return finalizeStageTitleRender(this, title, getStageTextColor(this.getColor()));
 	}
 
 	bindStageInteractions()
@@ -577,7 +581,227 @@ export default class Column extends Kanban.Column
 
 		Event.bind(container, 'transitionstart', this.onTransitionStart);
 		Event.bind(container, 'transitionend', this.onTransitionEnd);
+		Event.bind(container, 'transitioncancel', this.onTransitionEnd);
+		Event.bind(container, 'mouseenter', this.handleStageMouseEnter);
+		Event.bind(container, 'mouseleave', this.handleStageMouseLeave);
+
 		return container;
+	}
+
+	onGridRender(event)
+	{
+		super.onGridRender(event);
+		const grid = event.getData()[0];
+		if (grid !== this.getGrid() || grid.getColumns()[0] !== this)
+		{
+			return;
+		}
+
+		const container = this.getContainer();
+		const group = Object.values(this.getData().stagesGroups).find((stageGroup) => stageGroup.contains(container));
+		const content = grid.getGridContainer();
+		if (group && content.scrollWidth > content.clientWidth)
+		{
+			const listStyle = getComputedStyle(group.querySelector('.crm-st-category-stages-list'));
+			const minWidth = content.scrollWidth + parseFloat(listStyle.paddingLeft) + parseFloat(listStyle.paddingRight);
+			const groupMinWidth = getComputedStyle(group).minWidth;
+			Dom.style(group, 'min-width', `max(${groupMinWidth === 'auto' ? '0px' : groupMinWidth}, ${minWidth}px)`);
+		}
+	}
+
+	handleStageMouseEnter()
+	{
+		const container = this.getContainer();
+		Dom.style(this.layout.addColumnButton, 'pointer-events', 'auto');
+		const name = this.layout.nameInner;
+		const info = this.layout.info;
+		if (
+			!this.getData().areStagesEditable
+			|| !Type.isElementNode(name)
+			|| !Type.isElementNode(info)
+			|| this.stageHoverStyles
+		)
+		{
+			return;
+		}
+
+		if (container.closest('.crm-st-category-stages-group-success'))
+		{
+			this.stageHoverMaxWidth = this.getInlineStyle(container, 'max-width');
+			Dom.style(container, 'max-width', `${container.offsetWidth}px`);
+		}
+
+		if (this.layout.editButton)
+		{
+			this.stageHoverEditStyle = this.layout.editButton.getAttribute('style');
+			Dom.style(this.layout.editButton, { width: '19px', flexShrink: 0, opacity: 0.4 });
+		}
+
+		const infoStyle = getComputedStyle(info);
+		let rightMargin = parseFloat(infoStyle.marginRight);
+		const addButton = this.layout.addColumnButton;
+		if (Type.isElementNode(addButton) && addButton.offsetWidth > 0)
+		{
+			const addStyle = getComputedStyle(addButton);
+			rightMargin = Math.max(rightMargin, parseFloat(addStyle.width) + parseFloat(addStyle.right) + 2);
+		}
+
+		const nameStyle = getComputedStyle(this.layout.name);
+		const containerStyle = getComputedStyle(container);
+		const titleStyle = getComputedStyle(this.layout.title);
+		const horizontalPadding = parseFloat(containerStyle.paddingLeft) + parseFloat(containerStyle.paddingRight)
+			+ parseFloat(titleStyle.paddingLeft) + parseFloat(titleStyle.paddingRight);
+		const minWidth = Math.ceil(
+			parseFloat(infoStyle.marginLeft) + rightMargin + parseFloat(nameStyle.marginRight) + 19 + horizontalPadding + 2,
+		);
+		if (minWidth <= container.offsetWidth || container.closest('.crm-st-category-stages-group-success'))
+		{
+			return;
+		}
+
+		const grid = this.getGrid();
+		const owner = grid.stageHover?.owner;
+		if (owner && owner !== this)
+		{
+			owner.handleStageMouseLeave();
+		}
+		const frozen = grid.stageHover?.columns ?? [];
+		const stale = frozen.length > 0 && (
+			!frozen.some((column) => column.node === container) || frozen.some((column) => !column.node.isConnected)
+		);
+		if (stale)
+		{
+			this.releaseStageWidths();
+		}
+		grid.stageHover ??= this.freezeStageWidths();
+		const { columns, groupWidth } = grid.stageHover;
+		const current = columns.find((column) => column.node === container);
+		const room = columns.reduce((sum, column) => (
+			column === current ? sum : sum + Math.max(0, column.width - column.floor)
+		), 0);
+		grid.stageHover.owner = this;
+		this.stageHoverStyles = { marginRight: this.getInlineStyle(info, 'margin-right') };
+		const shortage = Math.max(0, minWidth - current.width - room);
+		this.resizeStageGroup(groupWidth + shortage);
+		Dom.style(container, { flex: `0 0 ${current.width}px`, minWidth: `${minWidth}px` });
+		Dom.style(info, 'margin-right', `${rightMargin}px`);
+		Marker.adjustLinks();
+	}
+
+	resizeStageGroup(width: number): void
+	{
+		Dom.style(this.getGrid().stageHover.group, { minWidth: `${width}px`, maxWidth: `${width}px` });
+	}
+
+	// eslint-disable-next-line max-len
+	freezeStageWidths(): { columns: Array<Object>, group: HTMLElement, groupStyles: Object, groupWidth: number, owner: ?Column, releaseTimeoutId?: number }
+	{
+		const group = Object.values(this.getData().stagesGroups)
+			.find((stageGroup) => stageGroup.contains(this.getContainer()))
+		;
+		const groupStyles = {
+			minWidth: this.getInlineStyle(group, 'min-width'),
+			maxWidth: this.getInlineStyle(group, 'max-width'),
+			transition: this.getInlineStyle(group, 'transition'),
+		};
+		const groupWidth = group.offsetWidth;
+		const columns = this.getGrid().getColumns().map((column) => {
+			const node = column.getContainer();
+			const width = node.getBoundingClientRect().width;
+
+			return {
+				node,
+				width,
+				floor: Math.min(width, 30),
+				flex: this.getInlineStyle(node, 'flex'),
+				minWidth: this.getInlineStyle(node, 'min-width'),
+				transition: this.getInlineStyle(node, 'transition'),
+			};
+		});
+		Dom.style(group, { minWidth: `${groupWidth}px`, maxWidth: `${groupWidth}px` });
+		columns.forEach(({ node, width, floor }) => {
+			Dom.style(node, { flex: `0 1 ${width}px`, minWidth: `${floor}px`, transition: 'none' });
+		});
+		group.getBoundingClientRect();
+		columns.forEach(({ node, transition }) => Dom.style(node, 'transition', transition));
+		Dom.style(group, 'transition', 'min-width 200ms ease, max-width 200ms ease');
+
+		return { columns, group, groupStyles, groupWidth, owner: null };
+	}
+
+	releaseStageWidths()
+	{
+		const state = this.getGrid().stageHover;
+		if (!state || state.owner)
+		{
+			return;
+		}
+
+		state.columns.forEach(({ node, flex, minWidth }) => {
+			Dom.style(node, { flex, minWidth, transition: 'none' });
+		});
+		Dom.style(state.group, state.groupStyles);
+		state.group.getBoundingClientRect();
+		state.columns.forEach(({ node, transition }) => Dom.style(node, 'transition', transition));
+		clearTimeout(state.releaseTimeoutId);
+		this.getGrid().stageHover = null;
+		Marker.adjustLinks();
+	}
+
+	handleStageMouseLeave()
+	{
+		Dom.style(this.layout.addColumnButton, 'pointer-events', 'none');
+		const state = this.getGrid()?.stageHover;
+		if (this.stageHoverStyles)
+		{
+			const current = state.columns.find((column) => column.node === this.getContainer());
+			Dom.style(this.getContainer(), { flex: `0 1 ${current.width}px`, minWidth: `${current.floor}px` });
+			this.resizeStageGroup(state.groupWidth);
+			Dom.style(this.layout.info, 'margin-right', this.stageHoverStyles.marginRight);
+			this.stageHoverStyles = null;
+			state.owner = null;
+			Marker.adjustLinks();
+			clearTimeout(state.releaseTimeoutId);
+			state.releaseTimeoutId = setTimeout(() => this.releaseStageWidths(), 250);
+		}
+
+		if (this.stageHoverMaxWidth !== undefined)
+		{
+			Dom.style(this.getContainer(), 'max-width', this.stageHoverMaxWidth || null);
+			this.stageHoverMaxWidth = undefined;
+		}
+
+		if (this.layout.editButton && this.stageHoverEditStyle !== undefined)
+		{
+			if (this.stageHoverEditStyle === null)
+			{
+				this.layout.editButton.removeAttribute('style');
+			}
+			else
+			{
+				this.layout.editButton.setAttribute('style', this.stageHoverEditStyle);
+			}
+			this.stageHoverEditStyle = undefined;
+		}
+	}
+
+	getInlineStyle(element, property)
+	{
+		// eslint-disable-next-line @bitrix24/bitrix24-rules/no-style -- Preserve responsive inline overrides.
+		return element.style.getPropertyValue(property);
+	}
+
+	destroy()
+	{
+		this.handleStageMouseLeave();
+		cancelAnimationFrame(this.transitionFrameId);
+		Event.unbind(this.layout.container, 'transitionstart', this.onTransitionStart);
+		Event.unbind(this.layout.container, 'transitionend', this.onTransitionEnd);
+		Event.unbind(this.layout.container, 'transitioncancel', this.onTransitionEnd);
+		Event.unbind(this.layout.container, 'mouseenter', this.handleStageMouseEnter);
+		Event.unbind(this.layout.container, 'mouseleave', this.handleStageMouseLeave);
+		this.closeStageDescriptionTooltip();
+		super.destroy();
 	}
 
 	getTotalItem()
@@ -590,6 +814,11 @@ export default class Column extends Kanban.Column
 	{
 		const button = super.getAddColumnButton();
 		button.setAttribute('data-testid', 'crm-sales-tunnels-stage-add-btn');
+		Dom.style(button, 'pointer-events', this.stageHoverStyles ? 'auto' : 'none');
+		Event.unbind(button, 'mouseenter', this.handleAddColumnButtonMouseEnter);
+		Event.unbind(button, 'mouseleave', this.handleAddColumnButtonMouseLeave);
+		Event.bind(button, 'mouseenter', this.handleAddColumnButtonMouseEnter);
+		Event.bind(button, 'mouseleave', this.handleAddColumnButtonMouseLeave);
 
 		return button;
 	}
@@ -640,6 +869,7 @@ export default class Column extends Kanban.Column
 		}
 
 		super.switchToEditMode();
+		Dom.style(this.layout.editForm, 'pointer-events', 'auto');
 	}
 
 	handleRemoveButtonClick(event: any)
@@ -694,6 +924,7 @@ export default class Column extends Kanban.Column
 		}
 
 		super.applyEditMode();
+		Dom.style(this.layout.editForm, 'pointer-events', 'none');
 
 		if (titleChanged || colorChanged)
 		{

@@ -1,5 +1,8 @@
+import { BIcon, Outline as OutlineIcons } from 'ui.icon-set.api.vue';
+
 import { Type } from 'main.core';
 
+import { PlaybackSurface, StickerType } from 'im.v2.const';
 import { BaseMessage } from 'im.v2.component.message.base';
 import {
 	CompactCommentsPanel,
@@ -8,7 +11,9 @@ import {
 	ReactionList,
 	Reply,
 } from 'im.v2.component.message.elements';
+import { AnimatedSticker } from 'im.v2.component.sticker';
 
+import { acquireFeedStickersObserver, releaseFeedStickersObserver } from './classes/feed-stickers-observer';
 import { PackPopup } from './components/pack-popup/pack-popup';
 import { StickerFallback } from './components/sticker-fallback';
 
@@ -29,6 +34,8 @@ export const StickerMessage = {
 		StickerFallback,
 		PackPopup,
 		Reply,
+		AnimatedSticker,
+		BIcon,
 	},
 	props: {
 		item: {
@@ -44,9 +51,13 @@ export const StickerMessage = {
 	{
 		return {
 			showPackPopup: false,
+			visible: false,
+			failed: false,
 		};
 	},
 	computed: {
+		OutlineIcons: () => OutlineIcons,
+		PlaybackSurface: () => PlaybackSurface,
 		message(): ImModelMessage
 		{
 			return this.item;
@@ -65,13 +76,30 @@ export const StickerMessage = {
 
 			return this.$store.getters['stickers/get'](sticker);
 		},
-		imageUri(): ?string
+		stickerUri(): ?string
 		{
 			return this.sticker?.uri;
 		},
 		hasStickerUri(): boolean
 		{
-			return Type.isStringFilled(this.imageUri);
+			return Type.isStringFilled(this.stickerUri);
+		},
+		isAnimated(): boolean
+		{
+			return this.sticker?.type === StickerType.webm;
+		},
+		isPlaying(): boolean
+		{
+			return this.isAnimated && this.visible && !this.failed;
+		},
+		frameUri(): ?string
+		{
+			return this.isAnimated ? this.sticker.previewUri : this.stickerUri;
+		},
+		// an animated sticker may come without a frame, and there is nothing to draw it by until it plays
+		hasFrameUri(): boolean
+		{
+			return Type.isStringFilled(this.frameUri);
 		},
 		imageHeightStyles(): {height?: string}
 		{
@@ -90,7 +118,65 @@ export const StickerMessage = {
 			};
 		},
 	},
+	watch: {
+		isAnimated()
+		{
+			this.syncVisibilityWatch();
+		},
+	},
+	created()
+	{
+		this.stickersObserver = null;
+	},
+	mounted()
+	{
+		this.syncVisibilityWatch();
+	},
+	beforeUnmount()
+	{
+		this.stopWatchingVisibility();
+	},
 	methods: {
+		// an animated sticker plays only while the message is on screen; the sticker itself may
+		// arrive in the store later than the message, hence the same call from the watcher
+		syncVisibilityWatch()
+		{
+			if (!this.isAnimated)
+			{
+				this.stopWatchingVisibility();
+
+				return;
+			}
+
+			if (this.stickersObserver)
+			{
+				return;
+			}
+
+			this.stickersObserver = acquireFeedStickersObserver();
+			this.stickersObserver.observe(this.$refs.container, this.setVisible);
+		},
+		stopWatchingVisibility()
+		{
+			if (!this.stickersObserver)
+			{
+				return;
+			}
+
+			this.stickersObserver.unobserve(this.$refs.container);
+			this.stickersObserver = null;
+			this.visible = false;
+			releaseFeedStickersObserver();
+		},
+		setVisible(isVisible: boolean)
+		{
+			this.visible = isVisible;
+		},
+		// the message draws nothing but its frame from now on
+		onPlaybackFailed()
+		{
+			this.failed = true;
+		},
 		onStickerClick()
 		{
 			if (!this.hasStickerUri)
@@ -125,14 +211,22 @@ export const StickerMessage = {
 				:isForward="isForward"
 			/>
 			<div class="bx-im-message-sticker__container">
-				<div class="bx-im-message-sticker__content">
+				<div class="bx-im-message-sticker__content" ref="container">
 					<div
 						v-if="hasStickerUri"
 						class="bx-im-message-sticker__image"
 						:style="imageHeightStyles"
 						@click="onStickerClick"
 					>
-						<img :src="imageUri" alt="" loading="lazy"/>
+						<AnimatedSticker
+							v-if="isPlaying"
+							:uri="stickerUri"
+							:frameUri="sticker.previewUri"
+							:surface="PlaybackSurface.feed"
+							@playbackFailed="onPlaybackFailed"
+						/>
+						<img v-else-if="hasFrameUri" :src="frameUri" alt="" loading="lazy"/>
+						<BIcon v-else :name="OutlineIcons.STICKER" />
 					</div>
 					<StickerFallback v-else />
 					<div class="bx-im-message-sticker__message-status-container">

@@ -140,23 +140,6 @@ return [
 		],
 		'readonly' => true,
 	],
-	'marketing' => [
-		'value' => [
-			'facts' => [
-				\Bitrix\Mobile\Internal\Service\Marketing\Fact\PortalFacts::class,
-				\Bitrix\Mobile\Internal\Service\Marketing\Fact\UserFacts::class,
-				\Bitrix\Mobile\Internal\Service\Marketing\Fact\ActionFacts::class,
-				\Bitrix\Mobile\Internal\Service\Marketing\Fact\PermissionFacts::class,
-				\Bitrix\Mobile\Internal\Onboarding\Fact\CampaignHistoryFacts::class,
-			],
-			'rules' => [
-				\Bitrix\Mobile\Internal\Onboarding\Rule\CampaignRuleSet::class,
-				\Bitrix\Mobile\Internal\Service\Marketing\Rule\SupportBannersRuleSet::class,
-				\Bitrix\Mobile\Internal\Service\Marketing\Rule\TasksActivationBannerRuleSet::class,
-			],
-		],
-		'readonly' => true,
-	],
 	'messenger' => [
 		'value' => [
 			'queues' => [

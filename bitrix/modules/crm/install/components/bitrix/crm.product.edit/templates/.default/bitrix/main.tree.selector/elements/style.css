@@ -1,13 +1,13 @@
 div.settings-float-form {
-	background-color:#F8F9FC;
-	border:1px solid #ABB7D8;
+	background-color:var(--ui-color-raw-bg-fff, #F8F9FC);
+	border:1px solid var(--ui-color-raw-border-abd, #ABB7D8);
 	width:510px;
 }
 
 div.settings-float-form div.content {
 	margin:0px;
 	padding:5px;
-	background-color:white;
+	background-color:var(--ui-color-raw-bg-fff, white);
 }
 
 div.settings-float-form div.content td {
@@ -31,7 +31,7 @@ div.settings-float-form .button {
 }
 
 div.settings-float-form div.title {
-	background-color:#23468A;
+	background-color:var(--ui-color-raw-bg-248, #23468A);
 	background-image:url(images/title_bg.gif);
 	background-repeat:repeat-x;
 	background-position:left top;
@@ -40,7 +40,7 @@ div.settings-float-form div.title {
 div.settings-float-form div.title td.title-text {
 	font-size:11px;
 	font-weight:bold;
-	color:#EEF1F7;
+	color:var(--ui-color-raw-text-eff, #EEF1F7);
 	padding:3px;
 	cursor:move;
 	vertical-align:top;
@@ -59,8 +59,8 @@ div.settings-float-form a.close {
 }
 
 div.mts-section-list {
-	background-color:white;
-	border:1px solid #B8C1DD;
+	background-color:var(--ui-color-raw-bg-fff, white);
+	border:1px solid var(--ui-color-raw-border-bcd, #B8C1DD);
 	overflow: auto;
 	height: 375px;
 }
@@ -86,7 +86,7 @@ div.mts-section-first {
 	background-position: left center;
 	background-repeat: repeat-x;
 	background-image: url(images/group_bg_active.gif);
-	color: white;
+	color: var(--ui-color-raw-text-fff, white);
 	text-align: left;
 }
 
@@ -103,7 +103,7 @@ div.mts-section-name {
 }
 
 div.mts-section div.mts-section-name {
-	color: black;
+	color: var(--ui-color-raw-text-000, black);
 }
 
 div.mts-section div.mts-closed {
@@ -117,7 +117,7 @@ div.mts-section-first div.mts-closed {
 }
 
 div.mts-section-first div.mts-section-name {
-	color: white;
+	color: var(--ui-color-raw-text-fff, white);
 }
 
 div.mts-section div.mts-opened {
@@ -147,17 +147,17 @@ div.mts-row input {
 }
 
 div.mts-selected {
-	background-color: #f3f3e3;
+	background-color: var(--ui-color-raw-bg-ffe, #f3f3e3);
 }
 
 input.bx-search-control-empty {
 	font-style: italic;
-	color: #CACACA;
+	color: var(--ui-color-raw-text-ccc, #CACACA);
 }
 
 div.mts-search-result {
-	background-color: white;
-	border: solid 1px #ABB7D8;
+	background-color: var(--ui-color-raw-bg-fff, white);
+	border: solid 1px var(--ui-color-raw-border-abd, #ABB7D8);
 	position: absolute;
 	width: 494px;
 	padding: 1px;
@@ -171,5 +171,5 @@ div.mts-search-result-row {
 }
 
 div.mts-search-result-row:hover, div.mts-search-result-row-selected {
-	background-color: #f3f3e3;
+	background-color: var(--ui-color-raw-bg-ffe, #f3f3e3);
 }

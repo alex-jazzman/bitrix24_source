@@ -26,6 +26,7 @@ $GLOBALS['APPLICATION']->IncludeComponent(
 				'TYPE' => 'custom',
 				'LAYOUT' =>
 					SaveButton::create()
+					->addDataAttribute('testid', 'intranet-invitation-guest-submit')
 					->addDataAttribute('id', $containerId.'-save-btn')
 					->setText(Loc::getMessage('INTRANET_INVITATION_GUEST_INVITE_BUTTON'))
 					->render(),
@@ -34,6 +35,7 @@ $GLOBALS['APPLICATION']->IncludeComponent(
 				'TYPE' => 'custom',
 				'LAYOUT' =>
 					CloseButton::create()
+					->addDataAttribute('testid', 'intranet-invitation-guest-cancel')
 					->addDataAttribute('id', $containerId.'-cancel-btn')
 					->render(),
 			]

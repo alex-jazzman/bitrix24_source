@@ -45,6 +45,11 @@ export const ErrorCode = Object.freeze({
 	sticker: {
 		maxPacks: 'MAX_PACKS_ERROR',
 		maxStickers: 'MAX_STICKERS_ERROR',
+		wrongFileFormat: 'WRONG_FILE_FORMAT',
+		wrongVideoCodec: 'WRONG_VIDEO_CODEC',
+		fileLimitExceeded: 'FILE_LIMIT_EXCEEDED',
+		brokenFile: 'BROKEN_FILE',
+		previewRequired: 'PREVIEW_REQUIRED',
 	},
 	scheduledMessage: {
 		sendAtOutOfRange: 'SCHEDULED_MESSAGE_SEND_AT_OUT_OF_RANGE',

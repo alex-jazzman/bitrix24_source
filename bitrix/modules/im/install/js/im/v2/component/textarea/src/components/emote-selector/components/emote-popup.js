@@ -1,4 +1,4 @@
-import { Event, Text } from 'main.core';
+import { Dom, Event, Text } from 'main.core';
 import { Popup } from 'main.popup';
 import { markRaw } from 'ui.vue3';
 import { FocusKeys } from 'ui.a11y';
@@ -10,13 +10,14 @@ import { LocalStorageManager } from 'im.v2.lib.local-storage';
 import { Analytics } from 'im.v2.lib.analytics';
 import { createListFocusZone } from 'im.v2.lib.a11y';
 
+import { getPanelPlacement } from '../helpers/panel-placement';
 import { activateWhenVisible } from '../helpers/deferred-activation';
 import { TabEmoji } from './tab-emoji/tab-emoji';
 import { TabStickers } from './tab-stickers/tab-stickers';
 
 import '../css/emote-popup.css';
 
-import type { PopupOptions } from 'main.popup';
+import type { PopupOptions, PositionEvent } from 'main.popup';
 
 const TabType = {
 	emoji: 'emoji',
@@ -26,6 +27,10 @@ const TabType = {
 // The two switcher chips share their container: horizontal arrows rove focus between them, selection
 // stays on Enter/Space (deferred activation, matching the sticker pack toolbar below).
 const TAB_SELECTOR = '[role="tab"]';
+
+// Read by the emoji tab as its max-height: the panel in a short screen is cut to the room it has.
+const MAX_HEIGHT_PROPERTY = '--im-emote-popup__max-height';
+const SCREEN_MARGIN = 8;
 
 const FOCUSABLE_SELECTOR = [
 	'a[href]',
@@ -53,6 +58,14 @@ export const EmotePopup = {
 			type: Boolean,
 			default: false,
 		},
+		isOnlyEmoji: {
+			type: Boolean,
+			default: false,
+		},
+		targetContainer: {
+			type: Object,
+			default: null,
+		},
 	},
 	emits: ['close', 'searchFocusOwner'],
 	data(): { currentTab: string, autofocusCancelled: boolean }
@@ -69,7 +82,7 @@ export const EmotePopup = {
 		ChipSize: () => ChipSize,
 		popupConfig(): PopupOptions
 		{
-			return {
+			const config: PopupOptions = {
 				width: 365,
 				bindElement: this.bindElement,
 				bindOptions: {
@@ -82,13 +95,26 @@ export const EmotePopup = {
 				background: 'transparent',
 				// main.popup renders the shell as role="dialog" and puts this on it as its aria-label, so
 				// the dialog opened from the trigger has an accessible name.
-				ariaLabel: this.loc('IM_TEXTAREA_EMOTE_POPUP_ARIA'),
+				// With the tab switcher gone, this name is all that tells the emoji-only panel apart.
+				ariaLabel: this.isOnlyEmoji
+					? this.loc('IM_TEXTAREA_EMOJI_POPUP_ARIA')
+					: this.loc('IM_TEXTAREA_EMOTE_POPUP_ARIA'),
 				// Initial focus inside the popup is ours: the keyboard path lands on a grid cell, and a
 				// mouse click has to leave the caret in the field, where the trap would park focus on the
 				// dialog shell. Conditional: a non-empty option would create a trap even where the setting
 				// keeps it off.
 				focusTrap: Popup.shouldUseFocusTrapByDefault() ? { initialFocus: false } : undefined,
 			};
+
+			if (this.targetContainer)
+			{
+				// Like the mention list: positioned inside the container. No disableScroll here - it would put
+				// overflow: hidden on the container and clip the panel sticking out of it.
+				config.targetContainer = this.targetContainer;
+				config.fixed = false;
+			}
+
+			return config;
 		},
 	},
 	created()
@@ -99,18 +125,84 @@ export const EmotePopup = {
 		this.tabSwitcherFocusZone = null;
 		this.cancelTabSwitcherActivation = null;
 		this.ownFocusMovePending = false;
+		// The main.popup instance the placement listener is attached to.
+		this.placementPopup = null;
 	},
 	mounted()
 	{
 		this.initTabSwitcherFocusZone();
 		Event.bind(document, 'focusin', this.onDocumentFocusIn, true);
+		this.initContainerPlacement();
 	},
 	beforeUnmount()
 	{
 		Event.unbind(document, 'focusin', this.onDocumentFocusIn, true);
 		this.destroyTabSwitcherFocusZone();
+		this.destroyContainerPlacement();
 	},
 	methods: {
+		adjustPosition(): void
+		{
+			this.$refs.popup?.adjustPosition();
+		},
+		initContainerPlacement(): void
+		{
+			if (!this.targetContainer)
+			{
+				return;
+			}
+
+			// Subscribed on the instance, not through config.events: those would replace the default
+			// onPopupClose handler of MessengerPopup.
+			this.placementPopup = this.$refs.popup.getPopupInstance();
+			this.placementPopup.subscribe('onBeforeAdjustPosition', this.onBeforeAdjustPosition);
+			// MessengerPopup made its first placement in its own mounted hook, before this subscription.
+			this.adjustPosition();
+		},
+		destroyContainerPlacement(): void
+		{
+			this.placementPopup?.unsubscribe('onBeforeAdjustPosition', this.onBeforeAdjustPosition);
+			this.placementPopup = null;
+		},
+		/**
+		 * main.popup measures the room against the container, so in a short window it flips the panel below
+		 * the trigger - past the bottom of the window and of the screen. The panel keeps to the screen
+		 * instead: above the trigger, over the top of the window, while the screen has room; else below the
+		 * trigger; else on the side with more room, cut to it - the list inside scrolls. The cut is
+		 * dropped before measuring, so a recount in a tall screen gives the panel its own height back.
+		 */
+		onBeforeAdjustPosition(event: PositionEvent): void
+		{
+			const popup = this.placementPopup;
+			const content = this.$refs.container;
+			if (!popup || !this.targetContainer || !content)
+			{
+				return;
+			}
+
+			Dom.style(content, MAX_HEIGHT_PROPERTY, null);
+			const popupHeight = popup.getPopupContainer().offsetHeight;
+
+			const { top, maxHeight } = getPanelPlacement({
+				triggerRect: this.bindElement.getBoundingClientRect(),
+				containerRect: this.targetContainer.getBoundingClientRect(),
+				popupHeight,
+				// The same distance main.popup keeps when the panel fits above the trigger.
+				gap: this.$refs.popup.getPopupConfig().offsetTop + Popup.getOption('offsetTop', 0),
+				screenHeight: document.documentElement.clientHeight,
+				screenMargin: SCREEN_MARGIN,
+			});
+			if (maxHeight !== null)
+			{
+				// The limit is for the whole popup; the content gets it less the frame around it.
+				const frameHeight = popupHeight - content.offsetHeight;
+				Dom.style(content, MAX_HEIGHT_PROPERTY, `${Math.max(maxHeight - frameHeight, 0)}px`);
+			}
+
+			// The event is how main.popup takes the corrected place.
+			// eslint-disable-next-line no-param-reassign
+			event.top = top;
+		},
 		initTabSwitcherFocusZone(): void
 		{
 			const container = this.$refs.tabSwitcher;
@@ -150,6 +242,11 @@ export const EmotePopup = {
 		},
 		getInitialTab(): string
 		{
+			if (this.isOnlyEmoji)
+			{
+				return TabType.emoji;
+			}
+
 			return LocalStorageManager.getInstance().get(LocalStorageKey.emotePopupTab, TabType.emoji);
 		},
 		loc(phraseCode: string): string
@@ -163,6 +260,11 @@ export const EmotePopup = {
 				this.cancelPendingAutofocus();
 			}
 			this.currentTab = type;
+			if (this.isOnlyEmoji)
+			{
+				return;
+			}
+
 			LocalStorageManager.getInstance().set(LocalStorageKey.emotePopupTab, type);
 
 			if (type === TabType.stickers)
@@ -226,6 +328,7 @@ export const EmotePopup = {
 	},
 	template: `
 		<MessengerPopup
+			ref="popup"
 			:config="popupConfig"
 			:id="PopupType.emoteSelector"
 			@close="$emit('close')"
@@ -241,15 +344,15 @@ export const EmotePopup = {
 					:dialogId="dialogId"
 					:autofocusSearch="autofocusSearch && !autofocusCancelled"
 					:opener="bindElement"
-					role="tabpanel"
+					:role="isOnlyEmoji ? null : 'tabpanel'"
 					:id="panelId(TabType.emoji)"
-					:aria-labelledby="tabId(TabType.emoji)"
+					:aria-labelledby="isOnlyEmoji ? null : tabId(TabType.emoji)"
 					data-testid="im-textarea-emote-panel-emoji"
 					@searchFocusOwner="$emit('searchFocusOwner', $event)"
 					@ownFocusMove="markOwnFocusMove"
 				/>
 				<TabStickers
-					v-if="currentTab === TabType.stickers"
+					v-if="!isOnlyEmoji && currentTab === TabType.stickers"
 					:dialogId="dialogId"
 					role="tabpanel"
 					:id="panelId(TabType.stickers)"
@@ -258,6 +361,7 @@ export const EmotePopup = {
 					@close="$emit('close')"
 				/>
 				<div
+					v-if="!isOnlyEmoji"
 					class="bx-im-emote-popup__buttons-container"
 					role="tablist"
 					:aria-label="loc('IM_TEXTAREA_EMOTE_TABS_ARIA')"

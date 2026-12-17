@@ -6,6 +6,7 @@ jn.define('im/messenger/const/attach-picker', (require, exports, module) => {
 		camera: 'camera',
 		mediateka: 'mediateka',
 		disk: 'disk',
+		files: 'files',
 		task: 'task',
 		meeting: 'meeting',
 		checkIn: 'checkin',

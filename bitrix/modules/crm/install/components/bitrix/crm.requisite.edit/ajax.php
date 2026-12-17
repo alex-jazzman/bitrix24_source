@@ -103,6 +103,37 @@ elseif($action === 'GET_ENTITY_ADDRESS')
 	$entityID = isset($_POST['ENTITY_ID']) ? (int)$_POST['ENTITY_ID'] : 0;
 	$typeID = isset($_POST['TYPE_ID']) ? (int)$_POST['TYPE_ID'] : 0;
 
+	// The type is checked first: the facade answers with a type-level right when the type and ID are not positive.
+	if ($entityTypeID !== CCrmOwnerType::Company && $entityTypeID !== CCrmOwnerType::Contact)
+	{
+		__CrmRequisiteEditEndResponse(['ERROR' => 'Access denied.']);
+	}
+
+	if ($entityID <= 0)
+	{
+		__CrmRequisiteEditEndResponse(
+			[
+				'DATA' => [
+					'ENTITY_TYPE_ID' => $entityTypeID,
+					'ENTITY_ID' => $entityID,
+					'FIELDS' => null,
+				],
+			]
+		);
+	}
+
+	$requisite = EntityRequisite::getSingleInstance();
+	// A missing entity gets the same answer as a denied one, so the response does not reveal which IDs exist.
+	if (!$requisite->validateEntityExists($entityTypeID, $entityID))
+	{
+		__CrmRequisiteEditEndResponse(['ERROR' => 'Access denied.']);
+	}
+
+	if (!$requisite->validateEntityReadPermission($entityTypeID, $entityID))
+	{
+		__CrmRequisiteEditEndResponse(['ERROR' => 'Access denied.']);
+	}
+
 	$fields = \Bitrix\Crm\EntityAddress::getByOwner($typeID, $entityTypeID, $entityID);
 	__CrmRequisiteEditEndResponse(
 		array(
@@ -292,6 +323,11 @@ elseif ($action === 'FIND_DUPLICATES')
 
 		$adapter = EntityAdapterFactory::create($fields, CCrmOwnerType::Company);
 		$dups = $checker->findDuplicates($adapter, new DuplicateSearchParams($fieldNames));
+		$duplicateSearchConcealment = new \Bitrix\Crm\V2\Internal\Service\SystemField\DuplicateSearchConcealment();
+		$closedMultifieldTypes = $duplicateSearchConcealment->conceal(
+			$dups,
+			(int)\Bitrix\Crm\Service\Container::getInstance()->getContext()->getUserId(),
+		);
 
 		$entityInfoByType = [];
 		foreach ($dups as $dup)
@@ -339,6 +375,11 @@ elseif ($action === 'FIND_DUPLICATES')
 					'PHOTO_SIZE' => ['WIDTH' => 20, 'HEIGHT' => 20],
 				]
 			);
+			$duplicateSearchConcealment->concealEntityInfos(
+				(int)$entityTypeID,
+				$entityInfos,
+				(int)\Bitrix\Crm\Service\Container::getInstance()->getContext()->getUserId(),
+			);
 
 			$multiFieldResult = CCrmFieldMulti::GetListEx(
 				[],
@@ -370,7 +411,11 @@ elseif ($action === 'FIND_DUPLICATES')
 
 					$typeID = $multiFields['TYPE_ID'] ?? '';
 					$value = $multiFields['VALUE'] ?? '';
-					if ($typeID === '' || $value === '')
+					if (
+						$typeID === ''
+						|| $value === ''
+						|| in_array($typeID, $closedMultifieldTypes[$entityTypeID][$entityID] ?? [], true)
+					)
 					{
 						continue;
 					}

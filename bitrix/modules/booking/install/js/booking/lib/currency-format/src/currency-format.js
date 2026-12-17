@@ -1,15 +1,7 @@
 import { Extension } from 'main.core';
 import { CurrencyCore } from 'currency.currency-core';
 
-type Settings = {
-	baseCurrencyId: string,
-	currencies: Currency[],
-};
-
-type Currency = {
-	CURRENCY: string,
-	FORMAT: Object,
-};
+import { type Settings } from './types';
 
 class CurrencyFormat
 {

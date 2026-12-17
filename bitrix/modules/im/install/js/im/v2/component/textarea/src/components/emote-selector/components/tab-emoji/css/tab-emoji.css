@@ -6,6 +6,8 @@
 	display: flex;
 	flex-direction: column;
 	height: var(--im-emoji-content__height);
+	/* Set by the emote popup when the screen has less room than the panel needs. */
+	max-height: var(--im-emote-popup__max-height, none);
 	overflow: hidden;
 	background-color: var(--ui-color-bg-vibrant-default);
 }

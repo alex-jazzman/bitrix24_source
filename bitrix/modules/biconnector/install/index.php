@@ -2,6 +2,8 @@
 /** @noinspection ClassConstantCanBeUsedInspection */
 
 use Bitrix\BIConnector\Integration\Superset\SupersetInitializer;
+use Bitrix\BIConnector\Internal\Services\TableLink\DefaultTableLinksInstaller;
+use Bitrix\BIConnector\Public\Command\TableLink\InstallDefaultTableLinksCommand;
 use Bitrix\BIConnector\Superset\Install\SiteTemplateInstaller;
 use Bitrix\Main\Config\Option;
 use Bitrix\Main\Localization\Loc;
@@ -133,7 +135,41 @@ class BIConnector extends \CModule
 			]);
 		}
 
+		$this->InstallTableLinkPresets();
+
 		return true;
+	}
+
+	/**
+	 * Installs the default table links. A failure does not stop the installation of the module: the agent of the next
+	 * update installs them again.
+	 */
+	private function InstallTableLinkPresets(): void
+	{
+		if (!\Bitrix\Main\Loader::includeModule($this->MODULE_ID))
+		{
+			return;
+		}
+
+		try
+		{
+			$errors = (new InstallDefaultTableLinksCommand())->run()->getErrorMessages();
+		}
+		catch (\Throwable $exception)
+		{
+			$errors = [$exception->getMessage()];
+		}
+
+		if ($errors !== [])
+		{
+			\CEventLog::Add([
+				'SEVERITY' => \CEventLog::SEVERITY_WARNING,
+				'AUDIT_TYPE_ID' => 'BICONNECTOR_INSTALL_WARNING',
+				'MODULE_ID' => $this->MODULE_ID,
+				'ITEM_ID' => InstallDefaultTableLinksCommand::LOG_SOURCE,
+				'DESCRIPTION' => implode('; ', $errors),
+			]);
+		}
 	}
 
 	public function InstallEvents()
@@ -154,6 +190,12 @@ class BIConnector extends \CModule
 		if (!$migrationResult->isSuccess())
 		{
 			$this->errors = $migrationResult->getErrorMessages();
+		}
+
+		if ($dropTables)
+		{
+			// The markers of the installed batches live as long as the table of the links.
+			(new DefaultTableLinksInstaller())->forgetBatches();
 		}
 
 		$this->UnInstallTasks();

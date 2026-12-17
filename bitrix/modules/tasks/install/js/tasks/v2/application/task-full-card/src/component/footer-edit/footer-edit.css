@@ -58,7 +58,7 @@
 	gap: 4px;
 	padding: 2px 6px 2px 6px;
 	min-height: 28px;
-	color: var(--ui-color-design-plain-na-content);
+	color: var(--ui-color-base-2);
 	font-weight: var(--ui-font-weight-normal);
 }
 

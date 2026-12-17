@@ -1,5 +1,6 @@
 export {
 	ChatType,
+	ErrorCode,
 	RecentCallStatus,
 	Layout,
 	EventType,

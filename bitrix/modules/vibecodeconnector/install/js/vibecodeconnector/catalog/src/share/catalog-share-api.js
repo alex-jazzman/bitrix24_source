@@ -57,6 +57,11 @@ export class CatalogShareApi
 			data.departments = share.departments;
 		}
 
+		if (share.external)
+		{
+			data.external = share.external;
+		}
+
 		return ajax.runAction('vibecodeconnector.Catalog.setShare', {
 			data,
 		}).then((response: ShareResponse) => response.data.share);

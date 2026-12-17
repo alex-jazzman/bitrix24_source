@@ -12,6 +12,7 @@ $hasCollectDataOption = Option::get('ui', 'ui_analytics_collect_data', 'N') === 
 
 return [
 	'js' => 'dist/analytics.bundle.js',
+	'namespace' => 'BX.UI.Analytics',
 	'rel' => [
 		'main.core',
 	],

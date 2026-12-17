@@ -30,6 +30,12 @@ export class Processor
 	_processedItemCount = 0;
 	_totalItemCount = 0;
 	_errors = [];
+	_sequence = 0;
+	_failureAttempts = 0;
+	_maxFailureAttempts = 5;
+	_lastServerSnapshot = null;
+	_stopAfterCurrent = false;
+	_stopWaiters = [];
 
 	static get messages()
 	{
@@ -58,6 +64,19 @@ export class Processor
 		}
 
 		return Processor.create(id, settings);
+	}
+
+	destroy(): void
+	{
+		if (Processor.items[this._id] === this)
+		{
+			delete Processor.items[this._id];
+		}
+		this.clearLayout();
+		this._container = null;
+		this._panel = null;
+		this._settings = {};
+		this._params = null;
 	}
 
 	constructor(id: string, settings: Object)
@@ -235,6 +254,11 @@ export class Processor
 
 	refresh()
 	{
+		if (!BX.prop.getBoolean(this._settings, 'enableProgressLayout', true))
+		{
+			return;
+		}
+
 		if (!this._hasLayout)
 		{
 			this.layout();
@@ -250,6 +274,11 @@ export class Processor
 	getState()
 	{
 		return this._state;
+	}
+
+	getServerSnapshot(): ?Object
+	{
+		return this._lastServerSnapshot;
 	}
 
 	getProcessedItemCount()
@@ -279,6 +308,33 @@ export class Processor
 			this._state = ProcessState.intermediate;
 		}
 		this.startRequest();
+	}
+
+	stopAfterCurrentRequest(): Promise<Object>
+	{
+		if (this._runHandle > 0)
+		{
+			window.clearTimeout(this._runHandle);
+			this._runHandle = 0;
+		}
+
+		if (!BX.prop.getBoolean(this._settings, 'reliableLifecycle', false))
+		{
+			this.stop();
+
+			return Promise.resolve(this._lastServerSnapshot);
+		}
+
+		this._stopAfterCurrent = true;
+		if (!this._requestIsRunning)
+		{
+			this._state = ProcessState.stopped;
+			BX.onCustomEvent(this, 'ON_AUTORUN_PROCESS_STATE_CHANGE', [this]);
+
+			return Promise.resolve(this._lastServerSnapshot);
+		}
+
+		return new Promise((resolve) => this._stopWaiters.push(resolve));
 	}
 
 	runAfter(timeout)
@@ -329,14 +385,15 @@ export class Processor
 		{
 			if (this._params)
 			{
-				data.params = this._params;
+				data.params = this.#getRequestParams();
 			}
 
 			Ajax.runAction(this._controllerActionName, { data })
 				.then((result) => {
 					this.onRequestSuccess(BX.prop.getObject(result, 'data', {}));
 				}).catch((result) => {
-					this.onRequestFailure(BX.prop.getObject(result, 'data', {}));
+					this.onRequestFailure(BX.prop.getBoolean(this._settings, 'reliableLifecycle', false)
+						? result : BX.prop.getObject(result, 'data', {}));
 				});
 		}
 		else
@@ -348,7 +405,7 @@ export class Processor
 
 			if (this._params)
 			{
-				data.PARAMS = this._params;
+				data.PARAMS = this.#getRequestParams();
 			}
 			data.sessid = BX.bitrix_sessid();
 
@@ -368,9 +425,15 @@ export class Processor
 	onRequestSuccess(result)
 	{
 		this._requestIsRunning = false;
-		if (this._state === ProcessState.stopped)
+		this._failureAttempts = 0;
+		if (this._state === ProcessState.stopped && !this._stopAfterCurrent)
 		{
 			return;
+		}
+		this._lastServerSnapshot = result;
+		if (BX.prop.getBoolean(this._settings, 'reliableLifecycle', false))
+		{
+			this._sequence = BX.prop.getInteger(result, 'sequence', this._sequence + 1);
 		}
 
 		if (this._serviceUrl === '')
@@ -384,6 +447,10 @@ export class Processor
 			else if (status === 'COMPLETED')
 			{
 				this._state = ProcessState.completed;
+			}
+			else if (status === 'STOPPED')
+			{
+				this._state = ProcessState.stopped;
 			}
 
 			if (this._state === ProcessState.error)
@@ -409,6 +476,10 @@ export class Processor
 			{
 				this._state = ProcessState.completed;
 			}
+			else if (status === 'STOPPED')
+			{
+				this._state = ProcessState.stopped;
+			}
 
 			if (this._state === ProcessState.error)
 			{
@@ -423,7 +494,17 @@ export class Processor
 		}
 
 		this.refresh();
-		if (this._state === ProcessState.running)
+		if (this._stopAfterCurrent)
+		{
+			this._stopAfterCurrent = false;
+			this._state = ProcessState.stopped;
+			this.#resolveStopWaiters();
+		}
+		else if (this._state === ProcessState.stopped)
+		{
+			this.#resolveStopWaiters();
+		}
+		else if (this._state === ProcessState.running)
 		{
 			window.setTimeout(this.startRequest.bind(this), this.getTimeout());
 		}
@@ -440,12 +521,63 @@ export class Processor
 	onRequestFailure(result)
 	{
 		this._requestIsRunning = false;
+		if (BX.prop.getBoolean(this._settings, 'reliableLifecycle', false))
+		{
+			this._failureAttempts++;
+			const errors = BX.prop.getArray(result, 'errors', BX.prop.getArray(result, 'ERRORS', []));
+			const errorCode = BX.prop.getString(errors[0] || {}, 'code', '');
+			const permanentCodes = [
+				'INVALID_ARGUMENT',
+				'OPERATION_NOT_FOUND',
+				'DUPLICATE_SEARCH_RESTRICTED',
+				'DUPLICATE_SEARCH_ACCESS_DENIED',
+			];
+			if (!permanentCodes.includes(errorCode) && this._failureAttempts < this._maxFailureAttempts)
+			{
+				window.setTimeout(this.startRequest.bind(this), this.getTimeout());
+
+				return;
+			}
+
+			this._state = ProcessState.error;
+			this.#setErrorsFromResponseData(result);
+			this._lastServerSnapshot = {
+				...(this._lastServerSnapshot ?? {}),
+				status: 'ERROR',
+				errors: this._errors,
+			};
+			this.refresh();
+			this.#resolveStopWaiters();
+			BX.onCustomEvent(this, 'ON_AUTORUN_PROCESS_STATE_CHANGE', [this]);
+
+			return;
+		}
 
 		this._state = ProcessState.error;
 		this.#setErrorsFromResponseData(result);
+		this.#resolveStopWaiters();
 
 		this.refresh();
 		BX.onCustomEvent(this, 'ON_AUTORUN_PROCESS_STATE_CHANGE', [this]);
+	}
+
+	#getRequestParams(): Object
+	{
+		if (!BX.prop.getBoolean(this._settings, 'reliableLifecycle', false))
+		{
+			return this._params;
+		}
+
+		return { ...this._params, sequence: this._sequence + 1 };
+	}
+
+	#resolveStopWaiters(): void
+	{
+		for (const resolve of this._stopWaiters)
+		{
+			resolve(this._lastServerSnapshot);
+		}
+		this._stopWaiters = [];
 	}
 
 	#setErrorsFromResponseData(responseData): void

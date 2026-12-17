@@ -7,7 +7,7 @@ this.BX.UI.Vue3 = this.BX.UI.Vue3 || {};
 
 	const SIDE_PANEL_FREEZE = 'sidePanel';
 	const getTopEventEmitter = () => {
-		return main_core.Reflection.getClass('top.BX.Event.EventEmitter');
+		return main_core.Page.getRootWindow().BX?.Event?.EventEmitter ?? null;
 	};
 	class SidePanelIntegration {
 		popup;
@@ -77,7 +77,11 @@ this.BX.UI.Vue3 = this.BX.UI.Vue3 || {};
 		isPopupInSlider(slider) {
 			const frameWindow = slider.getFrameWindow();
 			if (frameWindow) {
-				return frameWindow.document.contains(this.getPopup().getPopupContainer());
+				try {
+					return frameWindow.document.contains(this.getPopup().getPopupContainer());
+				} catch {
+					return false;
+				}
 			}
 			return slider.getContainer().contains(this.getPopup().getPopupContainer());
 		}

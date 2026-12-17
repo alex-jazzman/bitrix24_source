@@ -21,8 +21,30 @@ this.BX = this.BX || {};
 	function mapTasksToLevels(tasks) {
 		return Object.values(tasks).map(task => ({
 			id: String(task.ID),
-			title: task.TITLE
+			title: task.TITLE,
+			isAssignable: true
 		}));
+	}
+	function getLastRight(rightsOfCode) {
+		const list = Object.values(rightsOfCode);
+		return list[list.length - 1];
+	}
+	function mapGrantedLevels(rights, levels) {
+		const known = new Set(levels.map(level => level.id));
+		const granted = [];
+		Object.values(rights).forEach(rightsOfCode => {
+			const task = getLastRight(rightsOfCode)?.TASK;
+			if (main_core.Type.isNil(task) || known.has(String(task.ID))) {
+				return;
+			}
+			known.add(String(task.ID));
+			granted.push({
+				id: String(task.ID),
+				title: task.TITLE,
+				isAssignable: false
+			});
+		});
+		return granted;
 	}
 	function getFullName(accessCode, accessCodeName) {
 		if (main_core.Type.isNil(accessCodeName)) {
@@ -36,8 +58,7 @@ this.BX = this.BX || {};
 	function mapRightsToMembers(rights, accessCodeNames, isBitrix24) {
 		const members = [];
 		Object.entries(rights).forEach(([accessCode, rightsOfCode]) => {
-			const list = Object.values(rightsOfCode);
-			const right = list[list.length - 1];
+			const right = getLastRight(rightsOfCode);
 			if (main_core.Type.isNil(right)) {
 				return;
 			}
@@ -156,13 +177,17 @@ this.BX = this.BX || {};
 		}
 		return main_core.Loc.getMessage(FallbackPhrase$1[status]) ?? '';
 	}
+	function getLevels(tasks, rights) {
+		const assignable = mapTasksToLevels(tasks);
+		return [...assignable, ...mapGrantedLevels(rights, assignable)];
+	}
 	function toStorageSnapshot(data, isBitrix24) {
 		return {
 			mode: RightsPopupMode.Storage,
 			title: getTitle(data.storage.name),
 			objectName: data.storage.name,
 			isFolder: false,
-			levels: mapTasksToLevels(data.tasks),
+			levels: getLevels(data.tasks, data.rights),
 			members: mapRightsToMembers(data.rights, data.accessCodeNames, isBitrix24),
 			showExtendedRights: Boolean(data.showExtendedRights),
 			systemFolderNames: data.systemFolders?.show ? [...data.systemFolders.names] : []
@@ -178,7 +203,7 @@ this.BX = this.BX || {};
 			title: getTitle(data.object.name),
 			objectName: params.objectName,
 			isFolder: params.isFolder,
-			levels: mapTasksToLevels(data.tasks),
+			levels: getLevels(data.tasks, data.rights),
 			members,
 			showExtendedRights: false,
 			systemFolderNames: []
@@ -405,8 +430,11 @@ this.BX = this.BX || {};
 			visibleMembers(state) {
 				return state.members.filter(member => !member.isHidden);
 			},
+			assignableLevels(state) {
+				return state.levels.filter(level => level.isAssignable);
+			},
 			firstLevelId(state) {
-				return state.levels[0]?.id ?? null;
+				return state.levels.find(level => level.isAssignable)?.id ?? null;
 			},
 			getLevelTitle(state) {
 				return taskId => state.levels.find(level => level.id === taskId)?.title ?? '';
@@ -732,7 +760,7 @@ this.BX = this.BX || {};
 				return this.store.getLevelTitle(this.modelValue);
 			},
 			levels() {
-				return this.store.levels;
+				return this.store.assignableLevels;
 			},
 			accessibleName() {
 				return main_core.Loc.getMessage('JS_DISK_RIGHTS_POPUP_LEVEL_LABEL', {

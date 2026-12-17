@@ -3,6 +3,8 @@ import { Loc, Type } from 'main.core';
 import {
 	documentHeaderService,
 	type HeaderServiceError,
+	type HeaderServiceResult,
+	type RenameDto,
 	RenameRefusal,
 	type RenameResult,
 	toEditableName,
@@ -14,9 +16,15 @@ import { useCompositionStore } from '../../model/composition/composition';
 /** The code the controller answers with when the module refuses to store the name. */
 const InvalidNameErrorCode = 'INVALID_NAME';
 
+type RenameRequest = (name: string) => Promise<HeaderServiceResult<RenameDto>>;
+
 /**
  * Renaming of the opened object: the new name is shown at once and rolled back if the server refuses
  * it. The refusal is handed over to the caller with its reason - the header never swallows it.
+ *
+ * An opening with a session of a document stores the name by the session, so the editor learns
+ * about it; an opening without one - a page of a markdown file - renames the object by its unified
+ * link, the way the Disk does, with the whole name.
  *
  * @param newName the name without the extension: the extension is appended by the server
  */
@@ -25,15 +33,16 @@ export async function renameObject(
 	newName: string,
 ): Promise<RenameResult>
 {
-	// the controller stores the name by the session of the opening; without one the name is not touched
-	if (!Type.isStringFilled(documentSessionHash))
+	const store = useCompositionStore();
+	const extension = store.composition?.object.extension ?? '';
+	const request = chooseRequest(documentSessionHash, store.composition?.object.uniqueCode ?? null, extension);
+	// neither a session nor an object to store the name by: the name is not touched
+	if (request === null)
 	{
 		return { success: false, refusal: RenameRefusal.Refused, message: '' };
 	}
 
-	const store = useCompositionStore();
 	const previousName = store.composition?.object.name ?? '';
-	const extension = store.composition?.object.extension ?? '';
 	const name = newName.trim();
 
 	if (!Type.isStringFilled(name))
@@ -53,7 +62,7 @@ export async function renameObject(
 
 	store.setObjectName(toStoredName(name, extension));
 
-	const result = await documentHeaderService.rename(documentSessionHash, name);
+	const result = await request(name);
 	if (!result.success)
 	{
 		store.setObjectName(previousName);
@@ -70,6 +79,25 @@ export async function renameObject(
 		// a name stored without the editor knowing about it is still a stored name, not a failure
 		editorSynchronized: result.data.editorSynchronized,
 	};
+}
+
+function chooseRequest(
+	documentSessionHash: string | undefined,
+	uniqueCode: string | null,
+	extension: string,
+): RenameRequest | null
+{
+	if (Type.isStringFilled(documentSessionHash))
+	{
+		return (name: string) => documentHeaderService.rename(documentSessionHash, name);
+	}
+
+	if (Type.isStringFilled(uniqueCode))
+	{
+		return (name: string) => documentHeaderService.renameByUnifiedLink(uniqueCode, toStoredName(name, extension));
+	}
+
+	return null;
 }
 
 function refuse(error: HeaderServiceError): RenameResult

@@ -60,6 +60,10 @@ jn.define('im/messenger/lib/promotion/src/entities/folder-all', (require, export
 	 * them. The hint keeps the step in its own state, so moving between the steps only changes what
 	 * the popup draws - it is neither a refusal nor a new show.
 	 *
+	 * A step whose tab the rail carries no card of is skipped whole - neither is its tab asked for,
+	 * nor is its hint drawn: a hint pointing at a card that is not there is of no use to the user.
+	 * The rail misses it either because the portal shows no such section or because the user hid it.
+	 *
 	 * The promo is marked read on the last step reaching the popup or on the close button, and the
 	 * queue is released once, whichever way the onboarding ends. A show declined while the app is in
 	 * background or while something stands over the messenger tabs is reported to the queue as
@@ -185,9 +189,11 @@ jn.define('im/messenger/lib/promotion/src/entities/folder-all', (require, export
 				return;
 			}
 
-			if (step < STEP_COUNT)
+			const nextStep = this.#resolveNextStepOnVisibleTab(step);
+
+			if (nextStep !== null)
 			{
-				this.#showStep(step + 1);
+				this.#showStep(nextStep);
 
 				return;
 			}
@@ -267,10 +273,52 @@ jn.define('im/messenger/lib/promotion/src/entities/folder-all', (require, export
 
 			// the popup is already on the screen, so the last step reaching it is a show that happened:
 			// nothing between here and the screen can lose it any more
-			if (step === STEP_COUNT)
+			if (this.#resolveNextStepOnVisibleTab(step) === null)
 			{
 				this.#markRead();
 			}
+		}
+
+		/**
+		 * The step the user is taken to next: the steps standing on the tab of a folder they hid are
+		 * passed over, and null means the step they are on is the last one they get.
+		 *
+		 * @param {number} step
+		 * @return {?number}
+		 */
+		#resolveNextStepOnVisibleTab(step)
+		{
+			for (let nextStep = step + 1; nextStep <= STEP_COUNT; nextStep++)
+			{
+				if (this.#isStepTabVisible(nextStep))
+				{
+					return nextStep;
+				}
+			}
+
+			return null;
+		}
+
+		/**
+		 * Whether the rail carries a card of the step to point at. Two things take it away: a section
+		 * the portal does not show at all, which no folder of the model stands for either, and a
+		 * section whose folder the user hid, which the navigation answers with another tab.
+		 *
+		 * @param {number} step
+		 * @return {boolean}
+		 */
+		#isStepTabVisible(step)
+		{
+			const tabId = STEP_TAB_IDS[step - 1];
+
+			if (!NavigationHelper.isTabAvailable(tabId))
+			{
+				return false;
+			}
+
+			const navigationManager = serviceLocator.get('navigation-manager');
+
+			return (navigationManager?.resolveVisibleTabId(tabId) ?? tabId) === tabId;
 		}
 
 		/**

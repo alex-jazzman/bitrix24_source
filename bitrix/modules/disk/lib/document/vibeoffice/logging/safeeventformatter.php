@@ -205,6 +205,7 @@ final class SafeEventFormatter
 		'untrusted_transport', 'saved_state_failed', 'saved_state_not_ready', 'placement_mismatch', 'close_delivery_missing',
 		'lock_timeout', 'proof_refused', 'proof', 'not_settled', 'exception',
 		'confirmation_scope', 'retirement_proof_failed',
+		'close_unproven', 'state_changed', 'room_not_absent', 'readiness_invalid', 'readiness_failed', 'save_recovery_failed',
 	];
 
 	private const SAVE_RECOVERY_STAGES = [
@@ -230,7 +231,7 @@ final class SafeEventFormatter
 		'missing_object' => ['source', 'result', 'both', 'unknown', 'none'],
 		'result_kind' => ['original', 'newversion', 'conflictcopy', 'unknown'],
 		'delivery_status' => ['pending', 'staged', 'applied', 'done'],
-		'download_failure' => ['transport', 'http_status', 'content_length', 'body_write', 'temp_file', 'client'],
+		'download_failure' => ['transport', 'http_status', 'content_length', 'body_write', 'temp_file', 'client', 'deadline'],
 		'transport_framework_code' => [
 			'NETWORK', 'URI_SCHEME', 'URI_HOST', 'URI_PUNICODE', 'PRIVATE_IP', 'REDIRECT', 'MULTIPART', 'OTHER',
 		],
@@ -267,6 +268,7 @@ final class SafeEventFormatter
 		'/v1/documents/{docKey}/save-recovery',
 		'/v1/documents/{docKey}/save-recovery/copy',
 		'/v1/documents/{docKey}/save-recovery/preserve',
+		'/v1/documents/{docKey}/retirement-readiness',
 		'/v1/documents/{docKey}/retire-absent',
 		'/v1/documents/{docKey}/retire-retained',
 		'/v1/documents/{docKey}/meta',

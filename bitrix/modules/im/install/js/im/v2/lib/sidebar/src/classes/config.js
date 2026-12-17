@@ -16,6 +16,7 @@ export class SidebarConfig
 	#areChatMembersEnabled: () => boolean;
 	#isHeaderMenuEnabled: () => boolean;
 	#areSharedChatsEnabled: boolean;
+	#areCallsEnabled: () => boolean;
 	#isAutoDeleteEnabled: boolean;
 	#getHeaderMenu: () => ?typeof BaseMenu;
 	#getMembersMenu: () => ?typeof BaseMenu;
@@ -31,6 +32,7 @@ export class SidebarConfig
 			isHeaderMenuEnabled,
 			getCustomDescription,
 			areSharedChatsEnabled,
+			areCallsEnabled,
 			areChatMembersEnabled,
 			isAutoDeleteEnabled,
 			getHeaderMenu,
@@ -42,6 +44,7 @@ export class SidebarConfig
 		this.#blocks = blocks;
 		this.#getHeaderTitle = getHeaderTitle;
 		this.#areSharedChatsEnabled = areSharedChatsEnabled;
+		this.#areCallsEnabled = areCallsEnabled;
 		this.#areChatMembersEnabled = areChatMembersEnabled;
 		this.#getCustomDescription = getCustomDescription;
 		this.#isHeaderMenuEnabled = isHeaderMenuEnabled;
@@ -79,6 +82,11 @@ export class SidebarConfig
 	areSharedChatsEnabled(): boolean
 	{
 		return this.#areSharedChatsEnabled();
+	}
+
+	areCallsEnabled(): boolean
+	{
+		return this.#areCallsEnabled();
 	}
 
 	areChatMembersEnabled(): boolean

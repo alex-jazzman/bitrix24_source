@@ -76,6 +76,19 @@ class ApacheSupersetConfigPermissionsAjaxController extends \Bitrix\Main\Engine\
 			return null;
 		}
 
+		// Asked of the payload as it came: the changes of the links in a group row the cut below would drop are
+		// refused with the whole save, not lost with the row.
+		$tableLinksResult = RolePermissionService::checkTableLinkChanges($accessRights);
+		if (!$tableLinksResult->isSuccess())
+		{
+			foreach ($tableLinksResult->getErrors() as $error)
+			{
+				$this->errorCollection[] = $error;
+			}
+
+			return null;
+		}
+
 		// The payload is cut down to the sections of the person before the first write: a row of a
 		// section he does not have was drawn to him read only, so a value of it is not his to write,
 		// and for the deleted ones it is the deletion of a group he may not set up.
@@ -122,9 +135,13 @@ class ApacheSupersetConfigPermissionsAjaxController extends \Bitrix\Main\Engine\
 		}
 
 		// A table has a row under each of its groups, while its override is one for a role: the rows become
-		// the cells of the role, refused whole when the rows of one table disagree.
+		// the cells of the role, refused whole when the rows of one table disagree. The rows of a group drawn
+		// before the save count only while the save creates the group.
 		$tableCellPayload = TableCellPayload::forRequest($parameters);
-		$tableCellResult = $tableCellPayload->extract($userGroups);
+		$tableCellResult = $tableCellPayload->extract(
+			$userGroups,
+			TableCellPayload::getDeclaredPlaceholders($accessRights),
+		);
 		if (!$tableCellResult->isSuccess())
 		{
 			foreach ($tableCellResult->getErrors() as $error)
@@ -137,6 +154,27 @@ class ApacheSupersetConfigPermissionsAjaxController extends \Bitrix\Main\Engine\
 		$userGroups = $tableCellResult->getData()['userGroups'];
 		$accessRights = $tableCellPayload->dropTableRows($accessRights);
 
+		$deletedGroupPermissionIdList = array_filter($deletedAccessRights, function ($deletedAccessRight) {
+			return PermissionDictionary::isDashboardGroupPermission($deletedAccessRight);
+		});
+
+		// The roles and the groups of dashboards are deleted before the save and apart from it, so the changes of
+		// the links are checked first: a refusal of the save must not come after a deletion it can no longer take
+		// back.
+		if (!empty($deletedUserGroups) || !empty($deletedGroupPermissionIdList))
+		{
+			$tableLinksResult = (new RolePermissionService())->checkTableLinkChangesBeforeSave($accessRights);
+			if (!$tableLinksResult->isSuccess())
+			{
+				foreach ($tableLinksResult->getErrors() as $error)
+				{
+					$this->errorCollection[] = $error;
+				}
+
+				return null;
+			}
+		}
+
 		if (!empty($deletedUserGroups))
 		{
 			$deleteResult = $this->deleteRoles($deletedUserGroups);
@@ -148,9 +186,6 @@ class ApacheSupersetConfigPermissionsAjaxController extends \Bitrix\Main\Engine\
 			}
 		}
 
-		$deletedGroupPermissionIdList = array_filter($deletedAccessRights, function ($deletedAccessRight) {
-			return PermissionDictionary::isDashboardGroupPermission($deletedAccessRight);
-		});
 		if (!empty($deletedGroupPermissionIdList))
 		{
 			$groupIdList = [];

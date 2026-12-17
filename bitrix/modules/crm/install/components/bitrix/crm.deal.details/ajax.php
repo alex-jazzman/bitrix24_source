@@ -8,6 +8,7 @@ define('DisableEventsCheck', true);
 require_once($_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_before.php');
 
 use Bitrix\Crm;
+use Bitrix\Crm\Component\EntityDetails\ClientContacts;
 use Bitrix\Crm\Conversion\DealConversionConfig;
 use Bitrix\Crm\Conversion\DealConversionWizard;
 use Bitrix\Crm\Field;
@@ -51,7 +52,12 @@ if(!function_exists('__CrmDealDetailsEndJsonResonse'))
 		Header('Content-Type: application/x-javascript; charset='.LANG_CHARSET);
 		if(!empty($result))
 		{
-			echo Json::encode(\Bitrix\Crm\Component\Utils\JsonCompatibleConverter::convert((array)$result));
+			echo Json::encode(
+				ClientContacts\ContactsWindow::keepClientInfoTypes(
+					\Bitrix\Crm\Component\Utils\JsonCompatibleConverter::convert((array)$result),
+					(array)$result,
+				)
+			);
 		}
 		if(!defined('PUBLIC_AJAX_MODE'))
 		{
@@ -119,6 +125,14 @@ elseif($action === 'MOVE_TO_CATEGORY')
 	if($newCategoryID < 0)
 	{
 		__CrmDealDetailsEndJsonResonse(array('ERROR'=>'CATEGORY ID IS NOT FOUND!'));
+	}
+
+	if ($newCategoryID !== 0 && !\Bitrix\Crm\Category\DealCategory::exists($newCategoryID))
+	{
+		__CrmDealDetailsEndJsonResonse([
+			'ERROR' => GetMessage('CRM_DEAL_MOVE_TO_CATEGORY_ERROR'),
+			'ERROR_CODE' => 'CATEGORY_NOT_FOUND',
+		]);
 	}
 
 	if(!\CCrmDeal::CheckCreatePermission($currentUserPermissions, $newCategoryID))
@@ -391,13 +405,14 @@ elseif($action === 'SAVE')
 
 	$contactIDs = null;
 	$bindContactIDs = null;
+	$createdContactIDsByIndex = [];
 	$contactEntity = new \CCrmContact(false);
 	if(isset($clientData['CONTACT_DATA']) && is_array($clientData['CONTACT_DATA']))
 	{
 		$contactIDs = array();
 		$contactData = $clientData['CONTACT_DATA'];
 		$defaultContactName = \CCrmContact::GetDefaultName();
-		foreach($contactData as $contactItem)
+		foreach($contactData as $contactIndex => $contactItem)
 		{
 			if(!is_array($contactItem))
 			{
@@ -438,6 +453,7 @@ elseif($action === 'SAVE')
 						$createdEntities[CCrmOwnerType::Contact] = array();
 					}
 					$createdEntities[CCrmOwnerType::Contact][] = $contactID;
+					$createdContactIDsByIndex[$contactIndex] = $contactID;
 				}
 			}
 			elseif(
@@ -482,6 +498,20 @@ elseif($action === 'SAVE')
 				$contactBindings
 			);
 		}
+	}
+
+	// the block in the mode of the window sends its explicit changes: the bindings it does not show are kept
+	$contactChanges = ClientContacts\ContactChangeSet::tryFromClientData($clientData);
+	if (
+		$contactChanges !== null
+		&& ClientContacts\ContactChangesResolver::isAccepted(CCrmOwnerType::Deal, $ID)
+	)
+	{
+		unset($fields['CONTACT_IDS']);
+		$fields['CONTACT_BINDINGS'] = (new ClientContacts\ContactChangesResolver())->resolve(
+			new Crm\ItemIdentifier(CCrmOwnerType::Deal, $ID),
+			$contactChanges->withCreated($createdContactIDsByIndex),
+		);
 	}
 	//endregion
 
@@ -883,20 +913,34 @@ elseif($action === 'SAVE')
 		{
 			if($isCopyMode)
 			{
+				$copyRule = (new \Bitrix\Crm\V2\Internal\Service\SystemField\LegacySurfaceGuard())->copyRule(
+					\Bitrix\Crm\V2\Public\EntityType::deal(),
+					$categoryID,
+					(int)($sourceFields['CATEGORY_ID'] ?? $categoryID),
+					(int)$currentUserID,
+				);
+				$fields = $copyRule->withoutSubstitutes($fields);
+
 				if(!isset($fields['ASSIGNED_BY_ID']))
 				{
 					$fields['ASSIGNED_BY_ID'] = $currentUserID;
 				}
 
 				\Bitrix\Crm\Entity\EntityEditor::prepareForCopy($fields, $userType);
+				$formFields = $fields;
 				$merger = new \Bitrix\Crm\Merger\DealMerger($currentUserID, false);
 				//Merge with disabling of multiple user fields (SKIP_MULTIPLE_USER_FIELDS = TRUE)
+				//and keeping "No" of boolean user fields chosen in the copy form (PRESERVE_TARGET_BOOLEAN_FALSE = TRUE)
 				$merger->mergeFields(
 					$sourceFields,
 					$fields,
 					true,
-					array('SKIP_MULTIPLE_USER_FIELDS' => true)
+					array(
+						'SKIP_MULTIPLE_USER_FIELDS' => true,
+						'PRESERVE_TARGET_BOOLEAN_FALSE' => true,
+					)
 				);
+				$fields = $copyRule->applyTo($fields, $formFields, $sourceFields);
 			}
 
 			Tracking\UI\Details::appendEntityFieldValue($fields, $_POST);
@@ -998,7 +1042,39 @@ elseif($action === 'SAVE')
 					$saveOptions['ITEM_OPTIONS']['KANBAN_CREATE_ORIGIN'] = true;
 				}
 
-				$ID = $entity->Add($fields, true, $saveOptions);
+			$copyPlan = null;
+			if ($isCopyMode)
+			{
+				$factory = Container::getInstance()->getFactory(\CCrmOwnerType::Deal);
+				$sourceItem = $factory?->getItem($sourceEntityID);
+				if ($sourceItem === null)
+				{
+					__CrmDealDetailsEndJsonResonse([
+						'ERROR' => \Bitrix\Main\Localization\Loc::getMessage('CRM_COMMON_ERROR_ACCESS_DENIED'),
+					]);
+				}
+				$copyPlan = (new Crm\Integration\UI\RichTextFile\Disk\DiskCopyFromFields())->prepare(
+					$sourceItem, $fields, $factory, $currentUserID,
+				);
+			}
+			try
+			{
+				$save = static fn() => $copyPlan === null
+					? $entity->Add($fields, true, $saveOptions)
+					: Crm\Integration\UI\RichTextFile\Disk\DiskCopyIntent::run(
+						$copyPlan, static fn() => $entity->Add($fields, true, $saveOptions),
+					);
+				$ID = $conversionWizard instanceof Crm\Conversion\LeadConversionWizard
+					? $conversionWizard->runWithPreparedDiskCopy($save)
+					: $save();
+			}
+			finally
+			{
+				if ($copyPlan !== null && $ID <= 0)
+				{
+					$copyPlan->cleanup();
+				}
+			}
 				if ($ID <= 0)
 				{
 					$checkExceptions = $entity->GetCheckExceptions();
@@ -1126,12 +1202,33 @@ elseif($action === 'SAVE')
 		}
 
 
+		$runActualFields = $fields;
+		$runPreviousFields = is_array($previousFields) ? $previousFields : [];
+		if (!$isNew)
+		{
+			// The source before the write and the one the write sets: the triggers compare them as a changed field.
+			Tracking\UI\Details::appendSourceComparison(
+				\CCrmOwnerType::Deal,
+				(int)$ID,
+				$_POST,
+				$runActualFields,
+				$runPreviousFields
+			);
+		}
+
 		Tracking\UI\Details::saveEntityData(
 			\CCrmOwnerType::Deal,
 			$ID,
 			$_POST,
 			$isNew
 		);
+
+		if ($isNew && $conversionWizard !== null)
+		{
+			// After the form: bound earlier, the trace of the converted entity would take the source of the form.
+			// Before the business processes started below: they must see the trace of the converted entity.
+			$conversionWizard->bindSourceTraceTo(\CCrmOwnerType::Deal, $ID);
+		}
 
 
 		$editorSettings = new \Bitrix\Crm\Settings\EntityEditSettings(
@@ -1210,8 +1307,8 @@ elseif($action === 'SAVE')
 
 			$parameters = $_POST['bizproc_parameters'] ?? null;
 			$runData = new RunDataDto(
-				actualFields: $fields,
-				previousFields: is_array($previousFields) ? $previousFields : [],
+				actualFields: $runActualFields,
+				previousFields: $runPreviousFields,
 				userId: max($currentUserID, 0),
 				parameters: is_string($parameters) || is_array($parameters) ? $parameters : null,
 				isManual: true,

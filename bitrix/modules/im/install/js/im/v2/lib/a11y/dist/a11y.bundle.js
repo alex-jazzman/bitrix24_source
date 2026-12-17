@@ -8,10 +8,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	const CHAT_DETAIL_FOCUS_CONTEXT = 'chatDetailFocusContext';
 	const DetailArea = Object.freeze({
 		header: 'header',
-		preFeed: 'pre-feed',
-		feed: 'feed',
-		composerOrReplacement: 'composer-or-replacement',
-		postComposer: 'post-composer',
+		afterHeader: 'after-header',
+		dialog: 'dialog',
+		footer: 'footer',
+		afterTextarea: 'after-textarea',
 		sidebar: 'sidebar'
 	});
 	const DetailLayer = Object.freeze({

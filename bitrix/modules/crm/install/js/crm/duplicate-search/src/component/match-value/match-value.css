@@ -1,0 +1,17 @@
+.crm-duplicate-search-match-value {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+}
+
+.crm-duplicate-search-match-value__title {
+	color: var(--ui-color-base-3);
+}
+
+.crm-duplicate-search-match-value__hidden {
+	color: var(--ui-color-base-4);
+}
+
+.crm-duplicate-search-match-value__normalized {
+	color: var(--ui-color-base-3);
+}

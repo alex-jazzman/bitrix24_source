@@ -3,8 +3,9 @@ import { Event, Type } from 'main.core';
 import { locMixin } from 'booking.component.mixin.loc-mixin';
 
 import { AllResource } from './const/const';
+import { createOccupancy } from './lib/create-occupancy';
 import { mapDtoToResource, mapResourcesToFormData } from './lib/mappers';
-import { Occupancy, createOccupancy } from './occupancy';
+import { Occupancy } from './occupancy';
 import { SkuSelectBlock } from './components/sku-select-block/sku-select-block';
 import { ResourceSelectBlock } from './components/resource-select-block/resource-select-block';
 import { CalendarBlock } from './components/calendar-block/calendar-block';

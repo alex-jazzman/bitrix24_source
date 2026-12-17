@@ -8,6 +8,7 @@ jn.define('settings-v2/ui/items/src/theme-switch', (require, exports, module) =>
 	const { Color, Indent, Component } = require('tokens');
 	const { Loc } = require('loc');
 	const { ASSET_PATH, ThemeType } = require('settings-v2/const');
+	const { ConfirmedValue } = require('settings-v2/ui/items/src/confirmed-value');
 
 	const THEME_ASSET_PATH = `${ASSET_PATH}theme/`;
 
@@ -32,12 +33,7 @@ jn.define('settings-v2/ui/items/src/theme-switch', (require, exports, module) =>
 			});
 
 			this.state.selectedTheme = props.value;
-
-			props.controller.setOnCancel(() => {
-				this.setState({
-					selectedTheme: props.value,
-				});
-			});
+			this.confirmedTheme = new ConfirmedValue(props.value);
 		}
 
 		render()
@@ -119,8 +115,7 @@ jn.define('settings-v2/ui/items/src/theme-switch', (require, exports, module) =>
 			);
 		}
 
-		onChange = (themeType) => {
-
+		onChange = async (themeType) => {
 			if (this.state.selectedTheme === themeType)
 			{
 				return;
@@ -130,12 +125,19 @@ jn.define('settings-v2/ui/items/src/theme-switch', (require, exports, module) =>
 
 			this.setState({
 				selectedTheme: themeType,
-			}, () => {
-				if (onChange)
-				{
-					onChange(id, controller, themeType);
-				}
 			});
+
+			const { settled, value } = await this.confirmedTheme.apply(
+				themeType,
+				() => onChange?.(id, controller, themeType),
+			);
+
+			if (settled && value !== this.state.selectedTheme)
+			{
+				this.setState({
+					selectedTheme: value,
+				});
+			}
 		};
 	}
 

@@ -1,0 +1,275 @@
+.intranet-implementation-section-path-dialog {
+	position: fixed;
+	z-index: 3200;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 18px;
+	background: linear-gradient(to bottom, #00204E85 52%, #00204E 100%);
+}
+
+.intranet-implementation-section-path-dialog__panel {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	width: min(772px, 100%);
+	min-height: 0;
+	max-height: calc(100dvh - 36px);
+	padding: 20px;
+	border-radius: 20px;
+	gap: 12px;
+	background: #fff;
+	box-shadow: 0 12px 32px rgba(0, 0, 0, .2);
+	overflow-y: auto;
+}
+
+.intranet-implementation-section-path-dialog__hero {
+	display: flex;
+	align-items: flex-start;
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 143px;
+	padding: 0;
+	background: transparent;
+	overflow: hidden;
+}
+
+.intranet-implementation-section-path-dialog__company-card {
+	display: flex;
+	position: relative;
+	z-index: 1;
+	align-items: flex-start;
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 0;
+	padding: 0;
+	padding-right: 190px;
+	border-radius: 0;
+	gap: 0;
+	background: transparent;
+	box-shadow: none;
+}
+
+.intranet-implementation-section-path-dialog__company-avatar {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	position: absolute;
+	top: 0;
+	right: 28px;
+	flex: 0 0 143px;
+	width: 143px;
+	height: 143px;
+	border-radius: 50%;
+	background: var(--ui-color-blue-20) image-set(
+		url('../../img/zephyr_instrument-1x.webp?no-inline') 1x,
+		url('../../img/zephyr_instrument-2x.webp?no-inline') 2x
+	) center / cover no-repeat;
+}
+
+.intranet-implementation-section-path-dialog__company-copy {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-width: 0;
+	gap: 10px;
+}
+
+.intranet-implementation-section-path-dialog__company-title {
+	font-size: var(--ui-font-size-4xl) !important;
+	font-weight: var(--ui-font-weight-medium, 500);
+	line-height: 33px !important;
+}
+
+.intranet-implementation-section-path-dialog__company-description {
+	font-size: 15px !important;
+	line-height: 20px !important;
+}
+
+.intranet-implementation-section-path-dialog__choice-area {
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	width: 100%;
+	padding: 0;
+	border-radius: 0;
+	background: transparent;
+}
+
+.intranet-implementation-section-path-dialog__close {
+	position: absolute;
+	z-index: 2;
+	top: 10px;
+	right: 10px;
+	width: 32px;
+	height: 32px;
+	border: 0;
+	border-radius: var(--ui-border-radius-circle);
+	background: transparent;
+	cursor: pointer;
+}
+
+.intranet-implementation-section-path-dialog__close::before,
+.intranet-implementation-section-path-dialog__close::after {
+	content: '';
+	position: absolute;
+	top: 15px;
+	left: 8px;
+	width: 16px;
+	height: 2px;
+	background: var(--ui-color-base-3);
+}
+
+.intranet-implementation-section-path-dialog__close::before {
+	transform: rotate(45deg);
+}
+
+.intranet-implementation-section-path-dialog__close::after {
+	transform: rotate(-45deg);
+}
+
+.intranet-implementation-section-path-dialog__subtitle {
+	color: var(--ui-color-base-3);
+}
+
+.intranet-implementation-section-path-dialog__options {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 12px;
+}
+
+.intranet-implementation-section-path-dialog__option {
+	display: flex;
+	flex-direction: column;
+	min-height: 238px;
+	padding: 16px;
+	border: 1px solid #bcdfff;
+	border-radius: 12px;
+	gap: 14px;
+	background: var(--ui-color-bg-content-primary);
+	color: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.intranet-implementation-section-path-dialog__option-head {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+}
+
+.intranet-implementation-section-path-dialog__option-avatar {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 44px;
+	width: 44px;
+	height: 44px;
+	border-radius: 6px;
+}
+
+.intranet-implementation-section-path-dialog__option-avatar.--self {
+	background: #e6f4ff;
+}
+
+.intranet-implementation-section-path-dialog__option-avatar.--integrator {
+	background: #e5f8eb;
+}
+
+.intranet-implementation-section-path-dialog__option.--integrator {
+	order: -1;
+	border-color: var(--ui-color-accent-main-success);
+}
+
+.intranet-implementation-section-path-dialog__option-copy,
+.intranet-implementation-section-path-dialog__checklist {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-width: 0;
+	gap: 2px;
+}
+
+.intranet-implementation-section-path-dialog__divider {
+	width: 100%;
+	height: 1px;
+	background: var(--ui-color-divider-less);
+}
+
+.intranet-implementation-section-path-dialog__checklist {
+	gap: 8px;
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-2xs);
+	line-height: var(--ui-font-line-height-sm);
+}
+
+.intranet-implementation-section-path-dialog__checklist > span {
+	display: flex;
+	align-items: flex-start;
+	gap: 9px;
+}
+
+.intranet-implementation-section-path-dialog__option-action {
+	display: inline-flex;
+	align-items: center;
+	align-self: flex-start;
+	min-height: 34px;
+	padding: 0 12px;
+	border-radius: 8px;
+	background: var(--ui-color-accent-main-primary);
+	color: #fff;
+	font-size: 14px;
+	gap: 4px;
+}
+
+.intranet-implementation-section-path-dialog__option-action .ui-icon-set {
+	color: inherit;
+}
+
+.intranet-implementation-section-path-dialog__consultation {
+	display: flex;
+	align-items: center;
+	min-height: 60px;
+	padding: 0 16px;
+	border-radius: 12px;
+	gap: 12px;
+	background: var(--ui-color-blue-20);
+}
+
+.intranet-implementation-section-path-dialog__consultation-icon {
+	display: flex;
+}
+
+.intranet-implementation-section-path-dialog__consultation-copy {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-width: 0;
+	gap: 2px;
+	color: var(--ui-color-base-3);
+}
+
+.intranet-implementation-section-path-dialog__consultation-copy > :first-child {
+	color: var(--ui-color-base-1);
+}
+
+.intranet-implementation-section-path-dialog__consultation-title {
+	font-weight: var(--ui-font-weight-bold, 700);
+}
+
+.intranet-implementation-section-path-dialog__option-action.--integrator {
+	background: var(--ui-color-accent-main-success);
+	--ui-icon-set__icon-color: var(--ui-color-base-8);
+}
+
+.intranet-implementation-section-path-dialog__option:hover {
+	border-color: var(--ui-color-accent-main-primary);
+}
+
+@media (max-width: 560px) {
+	.intranet-implementation-section-path-dialog__options {
+		grid-template-columns: 1fr;
+	}
+}

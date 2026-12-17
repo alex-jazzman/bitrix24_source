@@ -2,7 +2,13 @@
  * @module layout/ui/product-grid/components/sku-selector/elements/bottom-panel
  */
 jn.define('layout/ui/product-grid/components/sku-selector/elements/bottom-panel', (require, exports, module) => {
+	const { Button, ButtonDesign, ButtonSize } = require('ui-system/form/buttons/button');
+	const { Color } = require('tokens');
 
+	/**
+	 * @param {SkuSelectorBottomPanelProps} props
+	 * @returns {BottomToolbar}
+	 */
 	function BottomPanel(props)
 	{
 		return new UI.BottomToolbar({
@@ -11,6 +17,7 @@ jn.define('layout/ui/product-grid/components/sku-selector/elements/bottom-panel'
 				paddingLeft: 20,
 				paddingRight: 20,
 				paddingBottom: 16,
+				backgroundColor: Color.bgContentPrimary.toHex(),
 			},
 			renderContent: () => View(
 				{
@@ -19,20 +26,15 @@ jn.define('layout/ui/product-grid/components/sku-selector/elements/bottom-panel'
 						flexGrow: 1,
 					}
 				},
-				View(
-					{
-						style: {
-							paddingLeft: 40,
-							paddingRight: 40,
-						}
-					},
-					new PrimaryButton({
-						text: props.saveButtonCaption,
-						rounded: true,
-						style: {},
-						onClick: () => props.onSave(),
-					})
-				),
+				Button({
+					testId: 'PRIMARYBUTTON',
+					design: ButtonDesign.FILLED,
+					rounded: true,
+					size: ButtonSize.L,
+					stretched: true,
+					text: props.saveButtonCaption,
+					onClick: () => props.onSave(),
+				}),
 			),
 		});
 	}

@@ -138,6 +138,7 @@ $migration->table('b_rest_log')->create(function (\Bitrix\Main\UpdateSystem\Migr
 	$columns->varchar('RESPONSE_STATUS', 20);
 	$columns->longText('RESPONSE_DATA');
 	$columns->longText('MESSAGE');
+	$columns->varchar('REQUEST_ID', 50);
 	$table->addPrimaryKey('ID');
 });
 

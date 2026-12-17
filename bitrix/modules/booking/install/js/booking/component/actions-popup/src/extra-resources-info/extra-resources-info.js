@@ -5,7 +5,7 @@ import { BIcon as UiIcon, Outline, Set as IconSet } from 'ui.icon-set.api.vue';
 import { LimitFeatureId, Model } from 'booking.const';
 import { Button as UiButton, AirButtonStyle, ButtonColor, ButtonSize, ButtonStyle } from 'booking.component.button';
 import { limit } from 'booking.lib.limit';
-import { bookingService } from 'booking.provider.service.booking-service';
+import { bookingFeature } from 'booking.feature.booking';
 
 import { ExtraResourcesDialog } from './extra-resources-dialog';
 import { ExtraResourcesInfoPopup } from './extra-resources-info-popup';
@@ -128,7 +128,7 @@ export const ExtraResourcesInfo = {
 
 			const resourcesIds = new Set([this.booking.resourcesIds[0], ...extraResources]);
 
-			void bookingService.update({
+			void bookingFeature.update({
 				id: this.booking.id,
 				resourcesIds: [...resourcesIds],
 			});

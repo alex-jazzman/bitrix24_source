@@ -276,6 +276,7 @@ if(typeof BX.Crm.EntityEditorUserField === "undefined")
 	BX.Crm.EntityEditorUserField = function()
 	{
 		BX.Crm.EntityEditorUserField.superclass.constructor.apply(this);
+		this.emptyMultipleListInput = null;
 	};
 
 	BX.extend(BX.Crm.EntityEditorUserField, BX.UI.EntityEditorUserField);
@@ -291,6 +292,65 @@ if(typeof BX.Crm.EntityEditorUserField === "undefined")
 	{
 		return this._schemeElement.getDataParam("options", {});
 	};
+	BX.Crm.EntityEditorUserField.prototype.validateAddress = function(result)
+	{
+		if (this.getFieldType() !== 'address' || this.getMode() !== BX.UI.EntityEditorMode.edit
+			|| !this.isEditable() || !this.isAddressRequired())
+		{
+			return;
+		}
+
+		const value = BX.Main.UF.Factory.getValue(this.getName());
+		const values = BX.Type.isArray(value) ? value : [value];
+		const hasAddress = values.some((item) => BX.Type.isStringFilled(item) && !/^\d+_del$/.test(item));
+		if (!hasAddress)
+		{
+			result.addError(BX.UI.EntityValidationError.create({ field: this }));
+			this.showRequiredFieldError(this.getFieldNode());
+		}
+	};
+	BX.Crm.EntityEditorUserField.prototype.isAddressRequired = function()
+	{
+		if (this.isRequired() || this.isRequiredByAttribute())
+		{
+			return true;
+		}
+
+		const editor = this.getEditor();
+		const manager = editor.getAttributeManager();
+		const config = this.getAttributeConfiguration(BX.UI.EntityFieldAttributeType.required);
+		const groups = BX.prop.getArray(config, 'groups', []);
+		if (!manager || groups.length === 0)
+		{
+			return false;
+		}
+		if (!manager.isPhaseDependent())
+		{
+			return true;
+		}
+
+		const stageControl = editor.getControlById('STAGE_ID') ?? editor.getControlById('STATUS_ID');
+		const stageId = stageControl?.getRuntimeValue()
+			|| editor.getModel().getField('STAGE_ID', editor.getModel().getField('STATUS_ID', ''))
+		;
+		const phaseIds = manager.getEntityPhases().map((phase) => phase.id);
+		const stageIndex = phaseIds.indexOf(stageId);
+
+		return groups.some((group) => {
+			if (BX.prop.getInteger(group, 'phaseGroupTypeId', 0) === BX.UI.EntityFieldAttributePhaseGroupType.general)
+			{
+				return true;
+			}
+			return BX.prop.getArray(group, 'items', []).some((item) => {
+				const startIndex = phaseIds.indexOf(item.startPhaseId);
+				const finishIndex = phaseIds.indexOf(item.finishPhaseId);
+
+				return stageIndex >= 0 && startIndex >= 0 && finishIndex >= 0
+					&& stageIndex >= startIndex && stageIndex <= finishIndex
+				;
+			});
+		});
+	};
 	BX.Crm.EntityEditorUserField.prototype.doGetEditPriority = function()
 	{
 		return (BX.prop.get(BX.prop.getObject(this.getFieldInfo(), "SETTINGS"), "DEFAULT_VALUE")
@@ -298,11 +358,123 @@ if(typeof BX.Crm.EntityEditorUserField === "undefined")
 				: BX.UI.EntityEditorPriority.normal
 		);
 	};
+
 	BX.Crm.EntityEditorUserField.prototype.doClearLayout = function(options)
 	{
+		this.clearEmptyMultipleListInput();
 		this._innerWrapper = null;
 		this.removeExternalEventsHandlers();
 	};
+
+	BX.Crm.EntityEditorUserField.prototype.clearEmptyMultipleListInput = function()
+	{
+		BX.remove(this.emptyMultipleListInput);
+		this.emptyMultipleListInput = null;
+	};
+
+	BX.Crm.EntityEditorUserField.prototype.setVisible = function(visible, ...args)
+	{
+		if (!visible)
+		{
+			this.clearEmptyMultipleListInput();
+		}
+		BX.Crm.EntityEditorUserField.superclass.setVisible.call(this, visible, ...args);
+	};
+
+	BX.Crm.EntityEditorUserField.prototype.onBeforeSubmit = function(...args)
+	{
+		if (this.getMode() === BX.UI.EntityEditorMode.edit
+			&& ['date', 'datetime'].includes(this.getFieldType()))
+		{
+			const wrapper = this.getContentWrapper();
+			if (wrapper)
+			{
+				wrapper.querySelectorAll('input').forEach((input) => {
+					if (input.type === 'text')
+					{
+						input.value = BX.Crm.EntityEditorDatetime.normalizeShortYear(input.value);
+					}
+				});
+			}
+		}
+		this.clearEmptyMultipleListInput();
+		BX.Crm.EntityEditorUserField.superclass.onBeforeSubmit.apply(this, args);
+
+		const editor = this.getEditor();
+		if (!editor || !editor.isNew()
+			|| editor.getEntityTypeId() !== BX.CrmEntityType.enumeration.smartinvoice
+			|| !this.hasLayout() || !this.isVisible() || !this.isEditable() || this.isReadOnly()
+			|| this.getMode() !== BX.UI.EntityEditorMode.edit
+			|| !['enumeration', 'iblock_element', 'iblock_section'].includes(this.getFieldType()) || !this.isMultiple()
+			|| this.getFieldSettings().DISPLAY !== 'LIST')
+		{
+			return;
+		}
+
+		const context = editor.getContext();
+		const source = BX.prop.getObject(context, 'CONVERSION_SOURCE', null);
+		if (BX.prop.getInteger(context, 'MODE', 0) !== 5 || !source
+			|| BX.prop.getInteger(source, 'entityTypeId', 0) !== BX.CrmEntityType.enumeration.deal
+			|| BX.prop.getInteger(source, 'entityId', 0) <= 0)
+		{
+			return;
+		}
+
+		const select = this.getEmptyMultipleListSelect();
+		if (select)
+		{
+			this.emptyMultipleListInput = BX.create('input', { props: { type: 'hidden', name: select.name, value: '' } });
+			BX.Dom.append(this.emptyMultipleListInput, this.getContentWrapper());
+		}
+	};
+
+	BX.Crm.EntityEditorUserField.prototype.getEmptyMultipleListSelect = function()
+	{
+		const form = this.getEditor().getFormElement();
+		const wrapper = this.getWrapper();
+		const content = this.getContentWrapper();
+		if (!form || !wrapper || !content
+			|| !form.isConnected || !form.contains(wrapper) || !wrapper.contains(content))
+		{
+			return null;
+		}
+
+		const name = this.getName();
+		const inputName = `${name}[]`;
+		let select = null;
+		for (const control of wrapper.querySelectorAll('input, select, textarea'))
+		{
+			if (control.name !== name && control.name !== inputName)
+			{
+				continue;
+			}
+
+			if (select || control.tagName !== 'SELECT' || !control.multiple || control.name !== inputName)
+			{
+				return null;
+			}
+
+			select = control;
+		}
+
+		if (!select || !content.contains(select) || select.form !== form
+			|| select.matches(':disabled') || select.hasAttribute('readonly')
+			|| select.getClientRects().length === 0 || getComputedStyle(select).visibility !== 'visible')
+		{
+			return null;
+		}
+
+		for (const option of select.options)
+		{
+			if (option.selected)
+			{
+				return null;
+			}
+		}
+
+		return select;
+	};
+
 	BX.Crm.EntityEditorUserField.prototype.addExternalEventsHandlers = function()
 	{
 		this.removeExternalEventsHandlers();
@@ -317,6 +489,7 @@ if(typeof BX.Crm.EntityEditorUserField === "undefined")
 	};
 	BX.Crm.EntityEditorUserField.prototype.release = function()
 	{
+		this.clearEmptyMultipleListInput();
 		this.removeExternalEventsHandlers();
 	};
 	//region Context Menu

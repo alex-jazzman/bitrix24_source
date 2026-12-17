@@ -34,6 +34,9 @@ export type HtmlFormatterOptions = FormatterOptions & {
 	},
 	fileMode: 'disk' | 'file',
 	containerMode: 'none' | 'void' | 'collapsed',
+	// true keeps the marker of an item that holds only a nested list, which BBCode nests a list by:
+	// a source such as Markdown has no items without a marker.
+	markEveryListItem?: boolean,
 };
 
 const globalSettings = Extension.getSettings('ui.bbcode.formatter.html-formatter');
@@ -47,6 +50,7 @@ export class HtmlFormatter extends Formatter
 	#mentionSettings: HtmlFormatterOptions['mention'];
 	#fileMode: HtmlFormatterOptions['fileMode'];
 	#containerMode: HtmlFormatterOptions['container'];
+	#markEveryListItem: boolean;
 
 	constructor(options: HtmlFormatterOptions = {})
 	{
@@ -63,6 +67,7 @@ export class HtmlFormatter extends Formatter
 		});
 
 		this.#fileMode = ['file', 'disk'].includes(options.fileMode) ? options.fileMode : null;
+		this.#markEveryListItem = options.markEveryListItem === true;
 
 		const defaultFormatters = Object.values(NodeFormatters).map((FormatterClass: NodeFormatter) => {
 			return new FormatterClass({ formatter: this });
@@ -97,6 +102,11 @@ export class HtmlFormatter extends Formatter
 	getFileMode(): HtmlFormatterOptions['fileMode'] | null
 	{
 		return this.#fileMode;
+	}
+
+	isMarkingEveryListItem(): boolean
+	{
+		return this.#markEveryListItem;
 	}
 
 	setMentionSettings(settings: HtmlFormatterOptions['mention'])

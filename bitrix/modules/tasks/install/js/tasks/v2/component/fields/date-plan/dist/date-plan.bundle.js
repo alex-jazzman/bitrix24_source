@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
 this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
-(function (exports, main_core, ui_iconSet_api_core, tasks_v2_component_elements_fieldList, tasks_v2_component_elements_fieldHoverButton, tasks_v2_const, tasks_v2_component_elements_hoverPill, tasks_v2_lib_calendar, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_component_elements_fieldAdd, tasks_v2_component_elements_questionMark, ui_datePicker, ui_notificationManager, ui_vue3_components_button, ui_system_typography_vue, ui_system_input_vue, ui_system_menu_vue, tasks_v2_core, tasks_v2_component_elements_bottomSheet, tasks_v2_component_elements_duration, tasks_v2_lib_analytics, tasks_v2_lib_fieldHighlighter, tasks_v2_lib_timezone, tasks_v2_provider_service_taskService, tasks_v2_lib_showLimit, ui_switcher, ui_vue3_components_switcher, ui_system_chip_vue) {
+(function (exports, main_core, ui_iconSet_api_core, tasks_v2_component_elements_fieldList, tasks_v2_component_elements_fieldHoverButton, tasks_v2_const, tasks_v2_component_elements_hoverPill, tasks_v2_lib_calendar, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_component_elements_fieldAdd, tasks_v2_component_elements_questionMark, ui_datePicker, ui_a11y, ui_notificationManager, ui_vue3_components_button, ui_system_typography_vue, ui_system_input_vue, ui_system_menu_vue, tasks_v2_core, tasks_v2_component_elements_bottomSheet, tasks_v2_component_elements_duration, tasks_v2_lib_analytics, tasks_v2_lib_fieldHighlighter, tasks_v2_lib_timezone, tasks_v2_provider_service_taskService, tasks_v2_lib_showLimit, ui_switcher, ui_vue3_components_switcher, ui_system_chip_vue) {
 	'use strict';
 
 	const datePlanMeta = Object.freeze({
@@ -223,6 +223,10 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			sheetBindProps: {
 				type: Object,
 				required: true
+			},
+			resolveOpener: {
+				type: Function,
+				default: null
 			}
 		},
 		emits: ['close'],
@@ -233,7 +237,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				ButtonSize: ui_vue3_components_button.ButtonSize,
 				ButtonColor: ui_vue3_components_button.ButtonColor,
 				wasEmpty: false,
-				pickerPopupId: `tasks-date-plan-picker-${main_core.Text.getRandom()}`
+				pickerPopupId: `tasks-date-plan-picker-${main_core.Text.getRandom()}`,
+				durationErrorId: `tasks-date-plan-duration-error-${main_core.Text.getRandom()}`
 			};
 		},
 		data() {
@@ -387,6 +392,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			}
 		},
 		created() {
+			this.opener = ui_a11y.FocusNavigator.getActiveElement();
+			this.sheetDialog = null;
+			this.shouldRestoreOpener = null;
 			this.wasEmpty = !this.wasFilled;
 			this.updateDuration(this.task.startPlanTs, this.task.endPlanTs);
 			this.startDatePlanAfter = this.task.startDatePlanAfter;
@@ -402,9 +410,34 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			main_core.Event.bind(window, 'keyup', this.handleWindowKeyUp, true);
 		},
 		beforeUnmount() {
+			this.captureRestoreEligibility();
 			main_core.Event.unbind(window, 'keyup', this.handleWindowKeyUp, true);
 		},
+		unmounted() {
+			const opener = this.opener?.isConnected ? this.opener : this.resolveOpener?.();
+			const active = ui_a11y.FocusNavigator.getActiveElement();
+			const activeDialog = active?.closest('[role="dialog"], [aria-modal="true"]');
+			const openerDialog = opener?.closest('[role="dialog"], [aria-modal="true"]');
+			if (this.shouldRestoreOpener && opener?.isConnected && !ui_a11y.InteractivityChecker.isDisabled(opener) && (!activeDialog || activeDialog === openerDialog || activeDialog === this.sheetDialog)) {
+				// Native focus reveals opacity-hidden hover buttons through their focus-visible style.
+				ui_a11y.FocusNavigator.restoreFocus(opener, {
+					preventScroll: true
+				});
+			}
+		},
 		methods: {
+			captureRestoreEligibility() {
+				if (this.shouldRestoreOpener === null) {
+					this.sheetDialog = this.$refs.sheet?.closest('[role="dialog"], [aria-modal="true"]');
+					this.shouldRestoreOpener = ui_a11y.FocusNavigator.isFocusLost() || this.$refs.sheet?.contains(ui_a11y.FocusNavigator.getActiveElement());
+				}
+			},
+			handleDurationFocus() {
+				this.isEndDuration = !this.startTs;
+			},
+			handleDurationBlur() {
+				this.isEndDuration = false;
+			},
 			triggerEl(ref) {
 				return this.$refs[ref]?.$el;
 			},
@@ -594,6 +627,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				});
 			},
 			close() {
+				this.captureRestoreEligibility();
 				if (this.isTemplate) {
 					this.handleTemplateUpdate();
 				} else if (!this.maxDurationReached) {
@@ -664,6 +698,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				});
 			},
 			showError(error) {
+				if (!error?.message) {
+					return;
+				}
 				ui_notificationManager.Notifier.notifyViaBrowserProvider({
 					id: 'tasks-date-plan-update-error',
 					text: error?.message
@@ -676,7 +713,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			:ariaLabel="loc('TASKS_V2_DATE_PLAN_TITLE_SHEET')"
 			@close="close"
 		>
-			<div class="tasks-field-date-plan-sheet" data-testid="tasks-date-plan-sheet">
+			<div ref="sheet" class="tasks-field-date-plan-sheet" data-testid="tasks-date-plan-sheet">
 				<div class="tasks-field-date-plan-header">
 					<HeadlineMd>{{ loc('TASKS_V2_DATE_PLAN_TITLE_SHEET') }}</HeadlineMd>
 					<button
@@ -742,18 +779,34 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 							@click="handleDateClick($event, { isEnd: true })"
 							@keydown="handleKeydown($event, 'end')"
 						/>
-						<Duration
-							v-model="duration"
-							:matchesWorkTime
-							:label="loc('TASKS_V2_DATE_PLAN_DURATION')"
-							:unitAriaLabel="loc('TASKS_V2_DATE_PLAN_DURATION_UNIT_ARIA_LABEL')"
-							data-testid="tasks-date-plan-duration"
-							:design="inputDesign"
-							:error="maxDurationReached ? ' ' : null"
-							:maxValue="Infinity"
-							@focus="isEndDuration = !startTs"
-							@blur="isEndDuration = false"
-						/>
+						<div
+							class="tasks-field-date-plan-duration-group"
+							role="group"
+							:aria-label="loc('TASKS_V2_DATE_PLAN_DURATION')"
+							:aria-describedby="durationErrorId"
+						>
+							<Duration
+								v-model="duration"
+								:matchesWorkTime
+								:label="loc('TASKS_V2_DATE_PLAN_DURATION')"
+								:unitAriaLabel="loc('TASKS_V2_DATE_PLAN_DURATION_UNIT_ARIA_LABEL')"
+								data-testid="tasks-date-plan-duration"
+								:design="inputDesign"
+								:error="maxDurationReached ? ' ' : null"
+								:maxValue="Infinity"
+								@focus="handleDurationFocus"
+								@blur="handleDurationBlur"
+							/>
+							<TextSm
+								:id="durationErrorId"
+								class="tasks-field-date-plan-duration-error"
+								tag="div"
+								role="alert"
+								aria-atomic="true"
+							>
+								{{ maxDurationReached ? loc('TASKS_V2_DATE_PLAN_DURATION_ERROR') : '' }}
+							</TextSm>
+						</div>
 					</template>
 				</div>
 				<div class="tasks-field-date-plan-switchers">
@@ -921,6 +974,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				}
 				return this.$refs.editButton?.$el ?? this.$refs.field?.querySelector('button, [role="button"]') ?? null;
 			},
+			resolveOpener() {
+				return this.$refs.editButton?.$el ?? null;
+			},
 			setSheetShown(isShown) {
 				this.$emit('update:isSheetShown', isShown);
 			}
@@ -956,7 +1012,12 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				<FieldList :fields/>
 			</div>
 		</div>
-		<DatePlanSheet v-if="isSheetShown" :sheetBindProps @close="setSheetShown(false)"/>
+		<DatePlanSheet
+			v-if="isSheetShown"
+			:sheetBindProps
+			:resolveOpener
+			@close="setSheetShown(false)"
+		/>
 	`
 	};
 
@@ -1067,5 +1128,5 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	exports.DatePlanSheet = DatePlanSheet;
 	exports.datePlanMeta = datePlanMeta;
 
-})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX, BX.UI.IconSet, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Const, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.UI.IconSet, window, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.UI.DatePicker, BX.UI.NotificationManager, BX.Vue3.Components, BX.UI.System.Typography.Vue, BX.UI.System.Input.Vue, BX.UI.System.Menu, BX.Tasks.V2, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Lib, BX.UI, BX.UI.Vue3.Components, BX.UI.System.Chip.Vue);
+})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX, BX.UI.IconSet, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Const, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.UI.IconSet, window, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.UI.DatePicker, BX.UI.Accessibility, BX.UI.NotificationManager, BX.Vue3.Components, BX.UI.System.Typography.Vue, BX.UI.System.Input.Vue, BX.UI.System.Menu, BX.Tasks.V2, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Lib, BX.UI, BX.UI.Vue3.Components, BX.UI.System.Chip.Vue);
 //# sourceMappingURL=date-plan.bundle.js.map

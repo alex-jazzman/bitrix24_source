@@ -1,10 +1,10 @@
 import { type Store } from 'ui.vue3.vuex';
 
-import { Core } from 'booking.core';
+import { bookingStore } from 'booking.lib.store';
 import { Grid, Model } from 'booking.const';
 import { Utils } from 'booking.lib.utils';
 import { Duration } from 'booking.lib.duration';
-import { calendarService } from 'booking.provider.service.calendar-service';
+import { calendarFeature } from 'booking.feature.calendar';
 
 const DayMs = Duration.getUnitDurations().d;
 const WeekMs = DayMs * Grid.Duration.Week;
@@ -17,7 +17,7 @@ class FilterResultNavigator
 	{
 		if (!this.#store)
 		{
-			this.#store = Core.getStore();
+			this.#store = bookingStore.get();
 		}
 
 		return this.#store;
@@ -272,7 +272,7 @@ class FilterResultNavigator
 	{
 		const filterFields = this.$store.getters[`${Model.Filter}/fields`];
 
-		await calendarService.loadNextFilterMarks(filterFields, selectedDateTs, limitDateTs);
+		await calendarFeature.loadNextFilterMarks(filterFields, selectedDateTs, limitDateTs);
 	}
 
 	#findPreviousDate(selectedDateTs: number): number | undefined

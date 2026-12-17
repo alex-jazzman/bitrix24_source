@@ -8,6 +8,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 return [
 	'js' => 'dist/ui.uploader.tile-widget.bundle.js',
 	'css' => 'dist/ui.uploader.tile-widget.bundle.css',
+	'namespace' => 'BX.UI.Uploader',
 	'rel' => [
 		'main.core',
 		'main.popup',

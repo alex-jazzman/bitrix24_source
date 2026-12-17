@@ -1,5 +1,6 @@
 import { Dom, Event, Loc, Text, Type } from 'main.core';
 import { EventEmitter } from 'main.core.events';
+import { Button, ButtonColor, ButtonSize } from 'ui.buttons';
 import { Utils } from 'im.v2.lib.utils';
 import { Util } from 'call.core';
 import { UserModelField } from './user/user-registry';
@@ -179,16 +180,16 @@ export class FloorRequest extends EventEmitter
 		const messageKey = this.userModel.gender === 'F' ? 'IM_CALL_WANTS_TO_SAY_F' : 'IM_CALL_WANTS_TO_SAY_M';
 		const nameSpan = `<span class ="bx-call-view-floor-request-notification-text-name">${Text.encode(this.userModel.name)}</span>`;
 
-		return Loc.getMessage(messageKey).replace('#NAME#', nameSpan);
+		return Loc.getMessage(messageKey).replace('#NAME#', () => nameSpan);
 	}
 
 	createAllowPermissionButton()
 	{
-		return new BX.UI.Button({
+		return new Button({
 			baseClass: 'ui-btn ui-btn-icon-mic',
 			text: Loc.getMessage('CALL_RAISE_HAND_NOTIFY_ALLOW'),
-			size: BX.UI.Button.Size.EXTRA_SMALL,
-			color: BX.UI.Button.Color.LIGHT_BORDER,
+			size: ButtonSize.EXTRA_SMALL,
+			color: ButtonColor.LIGHT_BORDER,
 			noCaps: true,
 			round: true,
 			events: {
@@ -226,7 +227,7 @@ export class FloorRequest extends EventEmitter
 
 		if (this.elements.name)
 		{
-			this.elements.name.innerHtml = this.#buildNameHtml();
+			this.elements.name.innerHTML = this.#buildNameHtml();
 		}
 	}
 

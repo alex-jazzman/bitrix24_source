@@ -2,6 +2,7 @@
 
 use Bitrix\Crm\Activity\Provider\Sms\MessageDto;
 use Bitrix\Crm\Activity\Provider\Sms\TemplatePlaceholderDto;
+use Bitrix\Crm\Integration\DocumentGenerator\DataProvider\CrmEntityDataProvider;
 use Bitrix\Crm\Integration\DocumentGeneratorManager;
 use Bitrix\Crm\Integration\NotificationsManager;
 use Bitrix\Crm\ItemIdentifier;
@@ -500,7 +501,15 @@ elseif ($action === 'SAVE_SMS_MESSAGE')
 	if ($isTemplatesWithPlaceholdersBased && Loader::includeModule('documentgenerator'))
 	{
 		$documentGeneratorManager = DocumentGeneratorManager::getInstance();
-		$htmlMessageBody = $documentGeneratorManager->replacePlaceholdersInText($ownerTypeId, $ownerId, $messageBody, ' ');
+		$htmlMessageBody = CrmEntityDataProvider::forSender(
+			(int)CCrmSecurityHelper::GetCurrentUserID(),
+			static fn () => $documentGeneratorManager->replacePlaceholdersInText(
+				$ownerTypeId,
+				$ownerId,
+				$messageBody,
+				' ',
+			),
+		);
 
 		$messageBody = html_entity_decode(
 			preg_replace('/<br\/?>/i', PHP_EOL, $htmlMessageBody),
@@ -776,6 +785,17 @@ elseif($action == 'DELETE_COMMENT') // OBSOLETE: new API 'crm.timeline.comment.d
 		__CrmTimelineEndResponse(array('ERROR' => "Entity is not found"));
 	}
 
+	// A record the reader may not read is refused the same way bound to the entry or not.
+	if (
+		\Bitrix\Crm\V2\Internal\Service\Activity\Read\FormActivityConcealment::forHitReader((int)$currentUser->GetID())
+			->mayClose()
+		&& !\Bitrix\Crm\Security\EntityAuthorization::checkReadPermission($ownerTypeID, $ownerID)
+		&& !\Bitrix\Crm\Security\EntityAuthorization::checkUpdatePermission($ownerTypeID, $ownerID)
+	)
+	{
+		__CrmTimelineEndResponse(array('ERROR' => 'Could not delete comment.'));
+	}
+
 	$resultBind = Bitrix\Crm\Timeline\Entity\TimelineBindingTable::getList(
 		array(
 			'filter' => array('=OWNER_ID' => $id),
@@ -867,6 +887,17 @@ elseif($action == 'DELETE_DOCUMENT')
 	if ($id <= 0)
 	{
 		__CrmTimelineEndResponse(['ERROR' => "Entity is not found"]);
+	}
+
+	// A record the reader may not read is refused the same way bound to the entry or not.
+	if (
+		\Bitrix\Crm\V2\Internal\Service\Activity\Read\FormActivityConcealment::forHitReader((int)$currentUser->GetID())
+			->mayClose()
+		&& !\Bitrix\Crm\Security\EntityAuthorization::checkReadPermission($ownerTypeID, $ownerID)
+		&& !\Bitrix\Crm\Security\EntityAuthorization::checkUpdatePermission($ownerTypeID, $ownerID)
+	)
+	{
+		__CrmTimelineEndResponse(['ERROR' => 'Could not delete document.']);
 	}
 
 	$resultBind = Bitrix\Crm\Timeline\Entity\TimelineBindingTable::getList(

@@ -804,7 +804,14 @@ export class Dialog
 				Dom.style(this.progressBarBlock, 'display', '');
 				this.progressBar.setColor(ProgressBar.Color.PRIMARY);
 				this.progressBar.setMaxValue(totalItems);
-				this.progressBar.setTextBefore(textBefore || '');
+				if (Type.isStringFilled(textBefore))
+				{
+					this.progressBar.setTextBefore(textBefore);
+				}
+				else
+				{
+					this.progressBar.clearTextBefore();
+				}
 				this.progressBar.update(processedItems);
 			}
 			else

@@ -11,6 +11,10 @@ jn.define('im/messenger/controller/recent/service/lib/folder-composition', (requ
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { Feature } = require('im/messenger/lib/feature');
 
+	// Folders the general list carries no source of (AllFolder::getDefaultDefinition), so the notice of
+	// a hide must promise no chats there; the server sends no such flag, and new ones go here.
+	const FOLDER_CODES_WITHOUT_OWN_SOURCE = Object.freeze(['lines', 'openChannel']);
+
 	/**
 	 * @param {?FolderModelState} folder
 	 * @return {boolean}
@@ -44,6 +48,18 @@ jn.define('im/messenger/controller/recent/service/lib/folder-composition', (requ
 	 * @return {boolean}
 	 */
 	const canHideFolder = (folder) => folder?.canHide === true;
+
+	/**
+	 * Whether the chats of the folder reach the general list once it is hidden: hiding turns the source
+	 * of the folder back on there. The navigation map holds every folder code this client knows, so a
+	 * folder outside it - one of a newer server - is promised nothing instead of chats it may not have.
+	 *
+	 * @param {?FolderModelState} folder
+	 * @return {boolean}
+	 */
+	const hasOwnSourceInAll = (folder) => Object.hasOwn(NavigationTabByFolderCode, folder?.code)
+		&& !FOLDER_CODES_WITHOUT_OWN_SOURCE.includes(folder.code)
+	;
 
 	/**
 	 * Whether the folder is offered the item that switches its notification rule. The whole gate
@@ -145,6 +161,7 @@ jn.define('im/messenger/controller/recent/service/lib/folder-composition', (requ
 		canHideFolder,
 		canMuteFolder,
 		hasFolderSettingsEntry,
+		hasOwnSourceInAll,
 		isCompositeFolder,
 		isMutedFolder,
 		isPersonalFolder,

@@ -24,8 +24,8 @@ export type ReconcileResult = {
 	isModified: boolean,
 };
 
-// Draft fields the server answer may replace; the selected types always stay in the draft.
-type ServerDraftField = 'title' | 'description' | 'isVibeEnabled';
+// Draft fields the server answer may replace; the selected types of both lists always stay in the draft.
+type ServerDraftField = 'title' | 'description' | 'isVibeEnabled' | 'code';
 
 // Merges a failed save with what the server has actually stored. The server values form the new baseline; the draft
 // takes them only for fields not edited after the request.
@@ -43,6 +43,21 @@ export function reconcileSave(input: ReconcileInput): ReconcileResult
 		intranetCustomSectionId: pickServerValue(server, previousBaseline, 'intranetCustomSectionId'),
 	};
 
+	for (const key of ['code', 'url'] as const)
+	{
+		if (Object.hasOwn(server, key) || Object.hasOwn(previousBaseline, key))
+		{
+			baseline[key] = pickServerValue(server, previousBaseline, key);
+		}
+	}
+
+	// Additional types unknown on both sides stay absent: the store then keeps the ones the form has.
+	const baselineAdditionalTypeIds = pickServerValue(server, previousBaseline, 'additionalTypeIds');
+	if (baselineAdditionalTypeIds)
+	{
+		baseline.additionalTypeIds = [...baselineAdditionalTypeIds];
+	}
+
 	const takeServer = (field: ServerDraftField): boolean => {
 		return Object.hasOwn(server, field) && !isEditedAfterSubmit(input, field);
 	};
@@ -53,6 +68,16 @@ export function reconcileSave(input: ReconcileInput): ReconcileResult
 		typeIds: [...current.typeIds],
 		isVibeEnabled: takeServer('isVibeEnabled') ? baseline.isVibeEnabled : current.isVibeEnabled,
 	};
+
+	if (Object.hasOwn(current, 'code') || Object.hasOwn(server, 'code'))
+	{
+		draft.code = takeServer('code') ? baseline.code : current.code;
+	}
+
+	if (current.additionalTypeIds)
+	{
+		draft.additionalTypeIds = [...current.additionalTypeIds];
+	}
 
 	return {
 		baseline,
@@ -82,7 +107,9 @@ function isDraftSaved(draft: SolutionDraft, baseline: SolutionBaseline): boolean
 		draft.title === baseline.title
 		&& draft.description === baseline.description
 		&& draft.isVibeEnabled === baseline.isVibeEnabled
+		&& (draft.code ?? null) === (baseline.code ?? null)
 		&& isSameTypeIds(draft.typeIds, baseline.typeIds)
+		&& isSameTypeIds(draft.additionalTypeIds ?? [], baseline.additionalTypeIds ?? [])
 	);
 }
 

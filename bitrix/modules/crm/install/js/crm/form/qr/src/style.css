@@ -22,15 +22,15 @@
 	--graphite_alpha_02: rgba(82,92,105,.02);
 	--graphite_alpha_08: rgba(82,92,105,.08);
 	--graphite_alpha_09: rgba(82,92,105,.09);
-	--graphite_alpha_10: rgba(82,92,105,.1);
+	--graphite_alpha_10: var(--ui-color-raw-border-556-a1, rgba(82,92,105,.1));
 	--graphite_alpha_15: rgba(82,92,105,.15);
-	--graphite_alpha_30: rgba(82,92,105,.3);
+	--graphite_alpha_30: var(--ui-color-raw-border-556-a4, rgba(82,92,105,.3));
 	--graphite_alpha_40: rgba(82,92,105,.4);
 	--graphite_alpha_50: rgba(82,92,105,.5);
 	--graphite_alpha_70: rgba(82,92,105,.7);
 	--graphite_alpha_78: rgba(82,92,105,.78);
-	--graphite_alpha_80: rgba(82,92,105,.8);
-	--graphite_alpha_87: rgba(82,92,105,.87);
+	--graphite_alpha_80: var(--ui-color-raw-text-556-ac, rgba(82,92,105,.8));
+	--graphite_alpha_87: var(--ui-color-raw-text-556-ad, rgba(82,92,105,.87));
 
 	--black: rgba(0,0,0,1);
 	--black_alpha_10: rgba(0,0,0,.1);
@@ -50,9 +50,9 @@
 
 	--fiery-orange: rgba(251,60,26,1);
 	--green: rgba(157,207,0,1);
-	--blue: rgba(47,198,246,1);
+	--blue: var(--ui-color-raw-bg-2cf, rgba(47,198,246,1));
 	--red: rgba(255,87,82,1);
-	--gray: rgba(51,51,51,1);
+	--gray: var(--ui-color-raw-text-333, rgba(51,51,51,1));
 	--dark-grey: rgba(32,32,32,1);
 
 	--font_helvetica: var(--ui-font-family-primary, var(--ui-font-family-helvetica));
@@ -139,12 +139,12 @@
 	transform: rotate(-135deg);
 }
 .crm-webform__qr:hover {
-	background: rgba(82,92,105,.09);
+	background: var(--ui-color-raw-bg-556-a1, rgba(82,92,105,.09));
 	transition: .1s;
 }
 
 .crm-webform__qr.--hover {
-	background: rgba(82,92,105,.09);
+	background: var(--ui-color-raw-bg-556-a1, rgba(82,92,105,.09));
 }
 
 .crm-webform__qr-round {
@@ -152,7 +152,7 @@
 	width: 9px;
 	height: 9px;
 	margin: 0 6px 0 7px;
-	background: rgba(82,92,105,.09);
+	background: var(--ui-color-raw-bg-556-a1, rgba(82,92,105,.09));
 	border-radius: 100%;
 }
 .crm-webform__qr_disabled,

@@ -33,6 +33,9 @@ if(typeof BX.Crm.EntityDetailProgressControl === "undefined")
 
 		this._entityEditorDialog = null;
 		this._entityEditorDialogHandler = BX.delegate(this.onEntityEditorDialogClose, this);
+		this._entityModelChangeHandler = this.onEntityModelChange.bind(this);
+		this._entityReloadHandler = this.onEntityReload.bind(this);
+		this._entityEditorInitHandler = this.addEventIdToEntityEditor.bind(this);
 		this._analyticsData = null;
 		this.isLoading = false;
 		this.loadingNotificationMessage = null;
@@ -151,9 +154,24 @@ if(typeof BX.Crm.EntityDetailProgressControl === "undefined")
 					this.adjustStepCurrent();
 				}
 
-				BX.addCustomEvent(window, 'Crm.EntityModel.Change', this.onEntityModelChange.bind(this));
-				BX.addCustomEvent(window, 'BX.Crm.EntityEditor:onEntityReload', this.onEntityReload.bind(this));
-				BX.addCustomEvent(window, 'BX.Crm.EntityEditor:onInit', this.addEventIdToEntityEditor.bind(this));
+				BX.addCustomEvent(window, 'Crm.EntityModel.Change', this._entityModelChangeHandler);
+				BX.addCustomEvent(window, 'BX.Crm.EntityEditor:onEntityReload', this._entityReloadHandler);
+				BX.addCustomEvent(window, 'BX.Crm.EntityEditor:onInit', this._entityEditorInitHandler);
+			},
+			// before the bar is replaced by the bar of another funnel
+			release()
+			{
+				BX.removeCustomEvent('Crm.Stage.DescriptionChanged', this._stageDescriptionChangeHandler);
+				BX.removeCustomEvent(window, 'Crm.EntityModel.Change', this._entityModelChangeHandler);
+				BX.removeCustomEvent(window, 'BX.Crm.EntityEditor:onEntityReload', this._entityReloadHandler);
+				BX.removeCustomEvent(window, 'BX.Crm.EntityEditor:onInit', this._entityEditorInitHandler);
+				BX.removeCustomEvent(window, 'Crm.PartialEditorDialog.Close', this._entityEditorDialogHandler);
+				this.hideStageDescriptionTooltip();
+
+				if (BX.Crm.EntityDetailProgressControl.items[this._id] === this)
+				{
+					delete BX.Crm.EntityDetailProgressControl.items[this._id];
+				}
 			},
 			onEntityReload(event)
 			{
@@ -327,6 +345,11 @@ if(typeof BX.Crm.EntityDetailProgressControl === "undefined")
 			},
 			isStepDisableByPermissions(id)
 			{
+				if (this._isReadOnly)
+				{
+					return true;
+				}
+
 				const step = this.getStepById(id);
 				if (!step)
 				{
@@ -645,6 +668,13 @@ if(typeof BX.Crm.EntityDetailProgressControl === "undefined")
 			completeSaveRequestSuccess(data)
 			{
 				this._registerAnalyticsEvent(BX.Crm.Integration.Analytics.Dictionary.STATUS_SUCCESS);
+				if (
+					BX.Type.isInteger(this._entityTypeId) && this._entityTypeId > 0
+					&& BX.Type.isInteger(this._entityId) && this._entityId > 0
+				)
+				{
+					BX.Crm.EntityEvent.fireUpdate(this._entityTypeId, this._entityId, '');
+				}
 
 				BX.onCustomEvent(
 					window,
@@ -1545,10 +1575,12 @@ if(typeof BX.Crm.EntityDetailProgressControl === "undefined")
 		return BX.Crm.EntityDetailProgressControl.defaultColors[semantics];
 	};
 
+	BX.Crm.EntityDetailProgressControl.items = {};
 	BX.Crm.EntityDetailProgressControl.create = function(id, settings)
 	{
 		var self = new BX.Crm.EntityDetailProgressControl();
 		self.initialize(id, settings);
+		this.items[self._id] = self;
 		return self;
 	};
 }

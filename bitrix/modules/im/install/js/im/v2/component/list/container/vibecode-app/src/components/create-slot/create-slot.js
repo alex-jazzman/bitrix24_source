@@ -2,6 +2,7 @@ import { type JsonObject } from 'main.core';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import { BLine } from 'ui.system.skeleton.vue';
 
+import { Analytics } from 'im.v2.lib.analytics';
 import { Logger } from 'im.v2.lib.logger';
 import { loadAppCreationFunctions } from 'im.v2.lib.vibecode-catalog';
 
@@ -52,8 +53,11 @@ export const VibecodeCreateSlot = {
 		},
 		handleCreateClick(): void
 		{
+			Analytics.getInstance().vibecodeApp.onCreateFromChatList();
+
 			try
 			{
+				// without the analytics option: click_create is already sent above
 				this.openAppCreation();
 			}
 			catch (error)

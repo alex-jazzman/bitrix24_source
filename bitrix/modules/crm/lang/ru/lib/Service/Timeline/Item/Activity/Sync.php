@@ -1,4 +1,22 @@
 <?php
-$MESS["CRM_TIMELINE_ITEM_SYNC_TITLE"] = "Синк";
-$MESS["CRM_TIMELINE_ITEM_SYNC_ACTION_BAR_CALLS"] = "Звонки";
-$MESS["CRM_TIMELINE_ITEM_SYNC_BUTTON_OPEN"] = "Открыть";
+$MESS["CRM_TIMELINE_ITEM_SYNC_TITLE_SCHEDULED"] = "Синк создан";
+$MESS["CRM_TIMELINE_ITEM_SYNC_TITLE_COMPLETED"] = "Синк завершён";
+$MESS["CRM_TIMELINE_ITEM_SYNC_CREATED"] = "Создан синк: #SUBJECT#";
+$MESS["CRM_TIMELINE_ITEM_SYNC_ACTION_BAR_CALLS"] = "История звонков";
+$MESS["CRM_TIMELINE_ITEM_SYNC_BUTTON_START_CALL"] = "Начать звонок";
+$MESS["CRM_TIMELINE_ITEM_SYNC_BUTTON_OPEN"] = "Открыть чат";
+$MESS["CRM_TIMELINE_ITEM_SYNC_CALLS_NONE"] = "Звонков пока нет";
+$MESS["CRM_TIMELINE_ITEM_SYNC_CALLS_STATE"] = "Звонков: #COUNT#, последний #DATE#";
+$MESS["CRM_TIMELINE_ITEM_SYNC_DELETE_CONFIRM"] = "Удалить синк? Дело и чат синка будут удалены";
+$MESS["CRM_TIMELINE_ITEM_SYNC_MENU_COPY_GUEST_LINK"] = "Скопировать ссылку для гостя";
+$MESS["CRM_TIMELINE_ITEM_SYNC_GUEST_LINK_TITLE"] = "Ссылка для гостя";
+$MESS["CRM_TIMELINE_ITEM_SYNC_GUEST_LINK_GET"] = "Получить ссылку";
+$MESS["CRM_TIMELINE_ITEM_SYNC_GUEST_LINK_EXPIRES"] = "действует до #DATE#";
+$MESS["CRM_TIMELINE_ITEM_SYNC_GUEST_LINK_EXPIRES_TODAY"] = "действует сегодня до #TIME#";
+$MESS["CRM_TIMELINE_ITEM_SYNC_GUEST_LINK_EXPIRES_TOMORROW"] = "действует до завтра, #TIME#";
+$MESS["CRM_TIMELINE_ITEM_SYNC_GUEST_LINK_EXPIRED"] = "Срок истёк";
+$MESS["CRM_TIMELINE_ITEM_SYNC_GUEST_LINK_COPY_ARIA"] = "Скопировать ссылку для гостя";
+$MESS["CRM_TIMELINE_ITEM_SYNC_GUEST_LINK_COPY_ERROR"] = "Не удалось скопировать ссылку, скопируйте её вручную";
+$MESS["CRM_TIMELINE_ITEM_SYNC_GUEST_LINK_COPIED"] = "Ссылка скопирована, действует до #DATE#";
+$MESS["CRM_TIMELINE_ITEM_SYNC_GUEST_LINK_COPIED_TODAY"] = "Ссылка скопирована, действует сегодня до #TIME#";
+$MESS["CRM_TIMELINE_ITEM_SYNC_GUEST_LINK_COPIED_TOMORROW"] = "Ссылка скопирована, действует до завтра, #TIME#";

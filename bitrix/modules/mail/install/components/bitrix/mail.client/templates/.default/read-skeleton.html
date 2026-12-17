@@ -1,54 +1,75 @@
-<div style="box-sizing: border-box; min-height: 100%; padding: 24px 20px; background: var(--ui-color-bg-content-primary);">
-	<div style="display: flex; align-items: center; gap: 16px; min-height: 36px; margin-bottom: 22px;">
-		<div style="width: 360px; max-width: 40%;">Line(null,24,6)</div>
+<style>
+	/* The slider puts this skeleton into a bare wrapper of its own; the wrapper is laid over the page of the letter here,
+	   the way the slider lays its own loaders. One declaration per line: a rule written on one line reads as a placeholder. */
+	:host {
+		position: absolute;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		left: 0;
+		z-index: 3200;
+		overflow: hidden;
+		border-radius: var(--sidepanel-border-radius);
+		background: var(--ui-color-bg-content-primary);
+	}
+</style>
+<div style="box-sizing: border-box; min-height: 100%; padding: 12px 35px 24px 20px; background: var(--ui-color-bg-content-primary);">
+	<div style="display: flex; align-items: center; gap: 16px; min-height: 34px; margin-bottom: 23px;">
+		<div style="width: 440px; max-width: 50%;">Line(null,22,6)</div>
 		<div style="flex: 1 1 auto;"></div>
-		<div style="width: 168px;">Line(null,36,6)</div>
-		<div style="display: flex; gap: 10px;">
-			Circle(24)
-			Circle(24)
-		</div>
+		<div style="width: 169px;">Line(null,34,8)</div>
 	</div>
-	<div style="box-sizing: border-box; min-height: 790px; padding: 20px; border: 1px solid var(--ui-color-divider-default); border-radius: 10px; background: var(--ui-color-bg-content-primary);">
-		<div style="display: flex; align-items: flex-start; gap: 14px;">
-			Circle(40)
-			<div style="display: flex; flex: 1 1 auto; flex-direction: column; gap: 8px; padding-top: 2px;">
-				<div style="display: flex; align-items: center; gap: 10px;">
-					<div style="width: 170px;">Line(null,16,5)</div>
-					<div style="width: 210px;">Line(null,12,5)</div>
-					<div style="flex: 1 1 auto;"></div>
-					<div style="width: 180px;">Line(null,12,5)</div>
+	<div style="box-sizing: border-box; overflow: hidden; border: 1px solid var(--ui-color-divider-accent); border-radius: 10px; background: var(--ui-color-bg-content-primary);">
+		<div style="padding: 18px;">
+			<div style="display: flex; align-items: flex-start; gap: 16px;">
+				Circle(40)
+				<div style="display: flex; flex: 1 1 auto; flex-direction: column; gap: 17px; min-width: 0;">
+					<div style="display: flex; align-items: center; gap: 10px; min-height: 20px;">
+						<div style="width: 110px;">Line(null,16,5)</div>
+						<div style="width: 170px;">Line(null,12,5)</div>
+						<div style="flex: 1 1 auto;"></div>
+						<div style="width: 130px;">Line(null,12,5)</div>
+						<div style="display: flex; gap: 14px; margin-left: 16px;">
+							Circle(20)
+							Circle(20)
+							Circle(20)
+						</div>
+					</div>
+					<div style="display: flex; align-items: center; gap: 8px;">
+						<div style="width: 34px;">Line(null,12,5)</div>
+						<div style="width: 110px;">Line(null,20,10)</div>
+						<div style="width: 40px; margin-left: 8px;">Line(null,12,5)</div>
+						<div style="width: 124px;">Line(null,20,10)</div>
+						<div style="width: 116px;">Line(null,20,10)</div>
+					</div>
 				</div>
-				<div style="width: 230px;">Line(null,12,5)</div>
+			</div>
+			<div style="display: flex; flex-direction: column; gap: 18px; padding: 46px 0 40px;">
+				<div style="width: 22%;">Line(null,12,5)</div>
+				<div style="width: 78%;">Line(null,12,5)</div>
+				<div style="width: 64%;">Line(null,12,5)</div>
+				<div style="width: 84%;">Line(null,12,5)</div>
+				<div style="width: 46%;">Line(null,12,5)</div>
+				<div style="height: 120px;"></div>
+				<div style="width: 18%;">Line(null,12,5)</div>
+				<div style="width: 32%;">Line(null,12,5)</div>
+				<div style="width: 26%;">Line(null,12,5)</div>
 			</div>
 		</div>
-		<div style="display: flex; gap: 12px; margin: 24px 0 18px;">
-			<div style="width: 104px;">Line(null,36,6)</div>
-			<div style="width: 126px;">Line(null,36,6)</div>
-			<div style="width: 110px;">Line(null,36,6)</div>
-			<div style="width: 72px;">Line(null,36,6)</div>
+		<div style="padding: 10px 18px 18px; border-top: 1px solid var(--ui-color-divider-default);">
+			<div style="display: flex; align-items: center; min-height: 32px; margin-bottom: 8px;">
+				<div style="width: 48px;">Line(null,12,5)</div>
+				<div style="flex: 1 1 auto;"></div>
+				<div style="width: 220px;">Line(null,12,5)</div>
+			</div>
+			<div style="display: flex; flex-wrap: wrap; gap: 8px;">
+				<div style="width: 240px; max-width: 100%;">Line(null,42,8)</div>
+				<div style="width: 240px; max-width: 100%;">Line(null,42,8)</div>
+			</div>
 		</div>
-		<div style="height: 1px; margin: 0 -20px; background: var(--ui-color-divider-default);"></div>
-		<div style="display: flex; flex-direction: column; gap: 14px; padding: 30px 20px 0;">
-			<div style="width: 44%;">Line(null,14,5)</div>
-			<div style="width: 76%;">Line(null,14,5)</div>
-			<div style="width: 68%;">Line(null,14,5)</div>
-			<div style="width: 82%;">Line(null,14,5)</div>
-			<div style="width: 58%;">Line(null,14,5)</div>
-			<div style="height: 210px;"></div>
-			<div style="width: 70%;">Line(null,14,5)</div>
-			<div style="width: 52%;">Line(null,14,5)</div>
+		<div style="display: flex; align-items: center; gap: 10px; height: 54px; padding: 0 26px; background: var(--ui-color-bg-content-secondary);">
+			Circle(16)
+			<div style="width: 300px; max-width: 60%;">Line(null,12,5)</div>
 		</div>
-		<div style="height: 1px; margin: 28px -20px 0; background: var(--ui-color-divider-default);"></div>
-		<div style="display: flex; align-items: center; gap: 16px; padding: 16px 0;">
-			<div style="width: 72px;">Line(null,14,5)</div>
-			<div style="flex: 1 1 auto;"></div>
-			<div style="width: 132px;">Line(null,14,5)</div>
-			<div style="width: 188px;">Line(null,14,5)</div>
-		</div>
-		<div style="display: flex; gap: 10px;">
-			<div style="width: 32%;">Line(null,58,7)</div>
-			<div style="width: 32%;">Line(null,58,7)</div>
-		</div>
-		<div style="width: 390px; margin-top: 28px;">Line(null,54,8)</div>
 	</div>
 </div>

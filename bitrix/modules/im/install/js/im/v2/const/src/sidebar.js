@@ -43,7 +43,6 @@ export const SidebarMainPanelBlock = {
 	selfChat: 'selfChat',
 	user: 'user',
 	copilot: 'copilot',
-	copilotInfo: 'copilotInfo',
 	info: 'info',
 	post: 'post',
 	fileList: 'fileList',

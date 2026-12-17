@@ -12,6 +12,7 @@ return [
 		'main.popup',
 		'market.install-store',
 		'market.market-links',
+		'market.version-history',
 		'ui.a11y',
 		'ui.icon-set.api.vue',
 		'ui.icon-set.outline',

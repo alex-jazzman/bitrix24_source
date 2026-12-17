@@ -116,9 +116,8 @@ jn.define('im/messenger/controller/dialog/lib/reply-manager', (require, exports,
 
 		/**
 		 * @desc Text that was in the input field before the edit mode took the field over, or null when
-		 *   the user entered the edit mode from an empty field. Part of the interface on purpose: the send
-		 *   flow compares the field against this buffer to tell the text returned by finishEditingMessage()
-		 *   from text the user typed himself.
+		 *   the user entered the edit mode from an empty field. finishEditingMessage() returns it into the
+		 *   field and resets it.
 		 * @return {?string}
 		 */
 		get inputTextBuffer()
@@ -185,6 +184,25 @@ jn.define('im/messenger/controller/dialog/lib/reply-manager', (require, exports,
 			return this.quoteMessage;
 		}
 
+		#getInputQuoteMessage(quoteMessage)
+		{
+			const preview = quoteMessage.preview;
+			if (
+				preview?.type !== 'sticker'
+				|| preview.stickerType !== 'webm'
+				|| !Type.isStringFilled(preview.urlPreview)
+			)
+			{
+				return quoteMessage;
+			}
+
+			return {
+				...quoteMessage,
+				type: MessageType.image,
+				image: { url: preview.urlPreview },
+			};
+		}
+
 		/**
 		 * Rebuilds reply plaque media preview after chat history hydration.
 		 * Draft restore runs in initManagers before messages/files are in the store.
@@ -205,7 +223,7 @@ jn.define('im/messenger/controller/dialog/lib/reply-manager', (require, exports,
 
 			this.quoteMessage = quoteMessage;
 
-			return this.dialogView.setInputQuote(quoteMessage, {
+			return this.dialogView.setInputQuote(this.#getInputQuoteMessage(quoteMessage), {
 				type: InputQuoteType.reply,
 				openKeyboard: false,
 			});
@@ -572,14 +590,6 @@ jn.define('im/messenger/controller/dialog/lib/reply-manager', (require, exports,
 				this.dialogView.enableAlwaysSendButtonMode(false);
 			}
 
-			// the buffer will be filled if we replied to the message, but did not send it,
-			// but opened the message editing on top.
-			if (this.#inputTextBuffer !== null)
-			{
-				this.dialogView.setInput(this.#inputTextBuffer);
-				this.#inputTextBuffer = null;
-			}
-
 			if (this.isQuoteInProcess)
 			{
 				this.finishQuotingMessage().then(() => {
@@ -603,7 +613,7 @@ jn.define('im/messenger/controller/dialog/lib/reply-manager', (require, exports,
 				type: InputQuoteType.reply,
 				openKeyboard,
 			};
-			this.dialogView.setInputQuote(quoteMessage, params);
+			this.dialogView.setInputQuote(this.#getInputQuoteMessage(quoteMessage), params);
 			if (this.draftManager)
 			{
 				this.draftManager.setQuotMessageInStore(quoteMessage, InputQuoteType.reply, this.dialogView.getInput());
@@ -617,10 +627,12 @@ jn.define('im/messenger/controller/dialog/lib/reply-manager', (require, exports,
 				this.#resetAttachingFilesProcess();
 			}
 
-			const inputText = this.dialogView.getInput();
-			if (!this.isEditInProcess && inputText !== '')
+			if (!this.isEditInProcess)
 			{
-				this.#inputTextBuffer = inputText;
+				const inputText = this.dialogView.getInput();
+				// the draft is written before the field is taken over, while the reply quote is still active
+				void this.draftManager?.flush(inputText);
+				this.#inputTextBuffer = inputText || null;
 			}
 
 			if (this.isForwardInProcess)
@@ -645,10 +657,6 @@ jn.define('im/messenger/controller/dialog/lib/reply-manager', (require, exports,
 
 			const editMessageText = modelMessage.text || '';
 			this.dialogView.setInput(editMessageText);
-			if (this.draftManager)
-			{
-				this.draftManager.setQuotMessageInStore(editMessage, InputQuoteType.edit, editMessageText);
-			}
 		}
 
 		/**
@@ -704,7 +712,7 @@ jn.define('im/messenger/controller/dialog/lib/reply-manager', (require, exports,
 
 			if (this.isEditInProcess)
 			{
-				this.#resetEditingMessageProcess();
+				this.resetEditingMessageProcess();
 			}
 
 			// Push active quote to background so it survives while attach is shown (AC-003/023/024).
@@ -836,7 +844,13 @@ jn.define('im/messenger/controller/dialog/lib/reply-manager', (require, exports,
 			return this.dialogView.removeInputQuote();
 		}
 
-		#resetEditingMessageProcess()
+		/**
+		 * @desc Drops the edit mode without touching the field: neither the buffered text returns to the
+		 * input nor a background quote comes back, unlike finishEditingMessage(). This is how a send that
+		 * displaces the edit leaves it - the file path enters through startAttachingFiles(), and a path
+		 * that raises no plaque of its own calls this directly.
+		 */
+		resetEditingMessageProcess()
 		{
 			this.#inputTextBuffer = null;
 			this.#isEditInProcess = false;
@@ -844,19 +858,20 @@ jn.define('im/messenger/controller/dialog/lib/reply-manager', (require, exports,
 
 		finishEditingMessage()
 		{
-			this.#isEditInProcess = false;
-			this.dialogView.clearInput();
-			this.draftManager.cancelEditingMessage();
-			// the buffer is deliberately NOT reset here, unlike #resetEditingMessageProcess() and the quote
-			// path above: MessageSender#isInputFieldBusy() tells the text returned into the field from text
-			// the user typed by comparing the field against inputTextBuffer. Resetting it here requires a
-			// paired change of that check, otherwise a failed edit loses the caption silently — the test
-			// double repeats this behaviour, so the suite would stay green
-			if (this.#inputTextBuffer !== null)
+			// the field is refilled while the edit mode is still on, so DraftManager ignores these changes:
+			// the draft was written on the way into the edit mode
+			if (this.#isEditInProcess)
 			{
-				this.dialogView.setInput(this.#inputTextBuffer);
-				this.draftManager.saveDraft(this.#inputTextBuffer);
+				this.dialogView.clearInput();
+				if (this.#inputTextBuffer)
+				{
+					this.dialogView.setInput(this.#inputTextBuffer);
+				}
+
+				this.#inputTextBuffer = null;
 			}
+
+			this.#isEditInProcess = false;
 
 			this.dialogView.removeInputQuote().then(() => {
 				if (this.isQuoteInBackground)
@@ -897,18 +912,6 @@ jn.define('im/messenger/controller/dialog/lib/reply-manager', (require, exports,
 			this.dialogView.removeInputQuote();
 		}
 
-		initializeEditingMessage(message, initWithForward)
-		{
-			this.editMessage = message;
-
-			this.#isEditInProcess = true;
-			const params = {
-				type: InputQuoteType.edit,
-				openKeyboard: false,
-			};
-			this.dialogView.setInputQuote(message, params);
-		}
-
 		initializeQuotingMessage(message, initWithForward)
 		{
 			const quoteMessage = { ...message };
@@ -925,7 +928,7 @@ jn.define('im/messenger/controller/dialog/lib/reply-manager', (require, exports,
 				type: InputQuoteType.reply,
 				openKeyboard: false,
 			};
-			this.dialogView.setInputQuote(quoteMessage, params);
+			this.dialogView.setInputQuote(this.#getInputQuoteMessage(quoteMessage), params);
 		}
 
 		/**

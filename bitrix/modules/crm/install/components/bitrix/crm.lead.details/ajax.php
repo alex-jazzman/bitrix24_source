@@ -7,6 +7,7 @@ define('DisableEventsCheck', true);
 require_once($_SERVER['DOCUMENT_ROOT'].'/bitrix/modules/main/include/prolog_before.php');
 
 use Bitrix\Crm;
+use Bitrix\Crm\Component\EntityDetails\ClientContacts;
 use Bitrix\Crm\Service\ClientRecentCategoryResolver;
 use Bitrix\Crm\Service\Container;
 use Bitrix\Crm\Integration\Analytics\KanbanCreateOrigin;
@@ -37,7 +38,12 @@ if(!function_exists('__CrmLeadDetailsEndJsonResponse'))
 		Header('Content-Type: application/x-javascript; charset='.LANG_CHARSET);
 		if(!empty($result))
 		{
-			echo Main\Web\Json::encode(\Bitrix\Crm\Component\Utils\JsonCompatibleConverter::convert((array)$result));
+			echo Main\Web\Json::encode(
+				ClientContacts\ContactsWindow::keepClientInfoTypes(
+					\Bitrix\Crm\Component\Utils\JsonCompatibleConverter::convert((array)$result),
+					(array)$result,
+				)
+			);
 		}
 		if(!defined('PUBLIC_AJAX_MODE'))
 		{
@@ -351,12 +357,13 @@ elseif($action === 'SAVE')
 
 	$contactIDs = null;
 	$bindContactIDs = null;
+	$createdContactIDsByIndex = [];
 	$contactEntity = new \CCrmContact(false);
 	if(isset($clientData['CONTACT_DATA']) && is_array($clientData['CONTACT_DATA']))
 	{
 		$contactIDs = array();
 		$contactData = $clientData['CONTACT_DATA'];
-		foreach($contactData as $contactItem)
+		foreach($contactData as $contactIndex => $contactItem)
 		{
 			if(!is_array($contactItem))
 			{
@@ -397,6 +404,7 @@ elseif($action === 'SAVE')
 						$createdEntities[CCrmOwnerType::Contact] = array();
 					}
 					$createdEntities[CCrmOwnerType::Contact][] = $contactID;
+					$createdContactIDsByIndex[$contactIndex] = $contactID;
 				}
 			}
 			elseif(
@@ -441,6 +449,20 @@ elseif($action === 'SAVE')
 				$contactBindings
 			);
 		}
+	}
+
+	// the block in the mode of the window sends its explicit changes: the bindings it does not show are kept
+	$contactChanges = ClientContacts\ContactChangeSet::tryFromClientData($clientData);
+	if (
+		$contactChanges !== null
+		&& ClientContacts\ContactChangesResolver::isAccepted(CCrmOwnerType::Lead, $ID)
+	)
+	{
+		unset($fields['CONTACT_IDS']);
+		$fields['CONTACT_BINDINGS'] = (new ClientContacts\ContactChangesResolver())->resolve(
+			new Crm\ItemIdentifier(CCrmOwnerType::Lead, $ID),
+			$contactChanges->withCreated($createdContactIDsByIndex),
+		);
 	}
 	//endregion
 
@@ -555,20 +577,34 @@ elseif($action === 'SAVE')
 		{
 			if($isCopyMode)
 			{
+				$copyRule = (new \Bitrix\Crm\V2\Internal\Service\SystemField\LegacySurfaceGuard())->copyRule(
+					\Bitrix\Crm\V2\Public\EntityType::lead(),
+					null,
+					null,
+					(int)$currentUserID,
+				);
+				$fields = $copyRule->withoutSubstitutes($fields);
+
 				if(!isset($fields['ASSIGNED_BY_ID']))
 				{
 					$fields['ASSIGNED_BY_ID'] = $currentUserID;
 				}
 
 				\Bitrix\Crm\Entity\EntityEditor::prepareForCopy($fields, $userType);
+				$formFields = $fields;
 				$merger = new \Bitrix\Crm\Merger\LeadMerger($currentUserID, false);
 				//Merge with disabling of multiple user fields (SKIP_MULTIPLE_USER_FIELDS = TRUE)
+				//and keeping "No" of boolean user fields chosen in the copy form (PRESERVE_TARGET_BOOLEAN_FALSE = TRUE)
 				$merger->mergeFields(
 					$sourceFields,
 					$fields,
 					true,
-					array('SKIP_MULTIPLE_USER_FIELDS' => true)
+					array(
+						'SKIP_MULTIPLE_USER_FIELDS' => true,
+						'PRESERVE_TARGET_BOOLEAN_FALSE' => true,
+					)
 				);
+				$fields = $copyRule->applyTo($fields, $formFields, $sourceFields);
 			}
 
 			Tracking\UI\Details::appendEntityFieldValue($fields, $_POST);
@@ -774,6 +810,20 @@ elseif($action === 'SAVE')
 			\CCrmProductRow::SaveSettings('L', $ID, $productRowSettings);
 		}
 
+		$runActualFields = $fields;
+		$runPreviousFields = $previousFields;
+		if (!$isNew && is_array($runPreviousFields))
+		{
+			// The source before the write and the one the write sets: the triggers compare them as a changed field.
+			Tracking\UI\Details::appendSourceComparison(
+				\CCrmOwnerType::Lead,
+				(int)$ID,
+				$_POST,
+				$runActualFields,
+				$runPreviousFields
+			);
+		}
+
 		Tracking\UI\Details::saveEntityData(
 			\CCrmOwnerType::Lead,
 			$ID,
@@ -821,8 +871,8 @@ elseif($action === 'SAVE')
 		);
 		$bpParameters = $_POST['bizproc_parameters'] ?? null;
 		$starterData = new Crm\Integration\BizProc\Starter\Dto\RunDataDto(
-			actualFields: $fields,
-			previousFields: $previousFields,
+			actualFields: $runActualFields,
+			previousFields: $runPreviousFields,
 			userId: \Bitrix\Crm\Service\Container::getInstance()->getContext()->getUserId(),
 			parameters: is_array($bpParameters) || is_string($bpParameters) ? $bpParameters : null,
 			isManual: true,
@@ -945,6 +995,11 @@ elseif($action === 'EXCLUDE')
 	}
 
 	if(!(\Bitrix\Crm\Exclusion\Access::current()->canWrite()))
+	{
+		__CrmLeadDetailsEndJsonResponse(['ERROR'=> \Bitrix\Main\Localization\Loc::getMessage('CRM_COMMON_ERROR_ACCESS_DENIED')]);
+	}
+
+	if (!Container::getInstance()->getUserPermissions()->item()->canRead(CCrmOwnerType::Lead, $ID))
 	{
 		__CrmLeadDetailsEndJsonResponse(['ERROR'=> \Bitrix\Main\Localization\Loc::getMessage('CRM_COMMON_ERROR_ACCESS_DENIED')]);
 	}

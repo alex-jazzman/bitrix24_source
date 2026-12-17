@@ -5,8 +5,7 @@ import { type BBCodeNode } from 'ui.bbcode.model';
 /**
  * What a plugin passes to createBBCodeElement(); `scheme` is added by the scheme itself.
  *
- * `value` is as wide as BBCodeNode.setValue() accepts — a mention writes the numeric entity id
- * there, and the declared parameter of createElement() calls it a string.
+ * `value` is as wide as BBCodeNode.setValue() accepts: a mention writes the numeric entity id there.
  */
 export type BBCodeElementOptions = {
 	name: string;

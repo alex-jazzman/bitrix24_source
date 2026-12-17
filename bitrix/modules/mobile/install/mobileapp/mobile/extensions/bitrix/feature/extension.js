@@ -99,6 +99,11 @@ jn.define('feature', (require, exports, module) => {
 			return Boolean(feature?.isFeatureEnabled('app_font_size_enabled'));
 		}
 
+		static isAppFontSizeSystemEnabled()
+		{
+			return Boolean(feature?.isFeatureEnabled('app_font_size_system_enabled'));
+		}
+
 		static isDefaultReactionAvailable()
 		{
 			return Boolean(feature?.isFeatureEnabled('chat_primary_reaction'));

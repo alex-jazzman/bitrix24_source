@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, ui_designTokens, main_core, main_popup, main_polyfill_intersectionobserver, main_core_events, main_loader) {
+(function (exports, ui_designTokens, main_core, main_popup, main_core_events, main_loader) {
 	'use strict';
 
 	const allowedProtocols = new Set(['http:', 'https:']);
@@ -488,5 +488,5 @@ this.BX = this.BX || {};
 
 	exports.Users = Users;
 
-})(this.BX.Disk = this.BX.Disk || {}, window, BX, BX.Main, BX, BX.Event, BX);
+})(this.BX.Disk = this.BX.Disk || {}, window, BX, BX.Main, BX.Event, BX);
 //# sourceMappingURL=users.bundle.js.map

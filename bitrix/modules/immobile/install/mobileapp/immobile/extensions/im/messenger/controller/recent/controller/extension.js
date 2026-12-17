@@ -708,6 +708,12 @@ jn.define('im/messenger/controller/recent/controller', (require, exports, module
 					inviteBanner.subscribeEvents();
 					inviteBanner.redraw();
 				}
+
+				// the entry of Sync is not imported on a cold start ahead of the list
+				if (this.locator.has('active-call'))
+				{
+					this.locator.get('active-call').requestSyncEntry();
+				}
 			});
 		}
 

@@ -12,8 +12,9 @@
 	overflow-anchor: none;
 }
 
-/* The area is the stop of the Tab walk, and a focus nobody can see is a focus nobody can follow. The
-   ring is inset, the one the empty state draws: the page container clips its overflow. */
+/* The area is the stop of the Tab walk while no active row stands in the window (otherwise the button of
+   that row is), and a focus nobody can see is a focus nobody can follow. The ring is inset, the one the
+   empty state draws: the page container clips its overflow. */
 .call-sync-calls-list:focus-visible {
 	outline: 1px solid var(--ui-color-accent-main-link);
 	outline-offset: -2px;
@@ -115,11 +116,13 @@
 }
 
 /* Two strips of one shape: the refusal of an appended page under the rows and the refusal of a reload
-   above the area. Both are as tall as a tile of the skeleton -- the height of a row,
+   above the area. Both are at least as tall as a tile of the skeleton -- the height of a row,
    --call-sync-calls-row-height in css/call-row.css; a strip is no descendant of either node, so the
    value is written out and changed together with both. A strip holds two lines, the message and the
    button under it: in one line the message would have to be cut to two words to stand beside the
-   button in a column this narrow.
+   button in a column this narrow. The height is a floor and not a size: with the spacing of the text
+   raised by the reader (WCAG 1.4.12) the two lines grow, and a strip of a fixed height would let the
+   button run over the rows under it.
 
    A line runs along the edge a strip meets the rows on -- the top one here, the bottom one for the
    strip of a reload below: standing next to the rows with nothing between, a strip would be read as
@@ -135,7 +138,7 @@
 	align-content: safe center;
 	justify-items: center;
 	box-sizing: border-box;
-	height: 75px;
+	min-height: 75px;
 	/* The height centres the two lines; the inset keeps the ring of the focus and a message that
 	   wraps off the edge of the strip. */
 	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-lg);

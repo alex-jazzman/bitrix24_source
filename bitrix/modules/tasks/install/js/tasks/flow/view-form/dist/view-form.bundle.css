@@ -73,7 +73,7 @@
 	letter-spacing: var(--ui-text-letter-spacing-neg-1);
 	text-align: center;
 	font-weight: var(--ui-font-weight-medium);
-	color: var(--ui-color-base-50);
+	color: var(--ui-color-base-2);
 	opacity: 1;
 	cursor: pointer;
 	transition: .2s;
@@ -81,7 +81,9 @@
 
 .tasks-flow__segment-button-segment.--active {
 	background: var(--ui-color-background-primary);
-	color: var(--ui-color-base-90);
+	color: var(--ui-color-base-1);
+	font-weight: var(--ui-font-weight-semi-bold);
+	box-shadow: inset 0 0 0 1px var(--ui-color-base-3);
 }
 
 .tasks-flow__segment-button-segment:hover {
@@ -119,7 +121,7 @@
 }
 
 .tasks-flow__view-form_entity:hover .tasks-flow__view-form_entity-name {
-	color: rgba(var(--ui-color-link-primary-base-rgb), var(--ui-opacity-80));
+	text-decoration-line: underline;
 }
 
 .tasks-flow__view-form_avatar {
@@ -171,16 +173,16 @@
 
 .tasks-flow__view-form_similar-flows::-webkit-scrollbar-thumb {
 	border-radius: var(--ui-border-radius-2xs);
-	background: var(--ui-color-base-20);
+	background: var(--ui-color-base-3);
 }
 
 .tasks-flow__view-form_similar-flows::-webkit-scrollbar-track {
 	border-radius: var(--ui-border-radius-2xs);
-	background: var(--ui-color-base-02);
+	background: transparent;
 }
 
 .tasks-flow__view-form_similar-flows-title {
-	color: #959697;
+	color: var(--ui-color-base-2);
 	display: flex;
 	justify-content: center;
 	align-items: center;
@@ -249,11 +251,11 @@
 	align-items: center;
 	gap: 5px;
 	cursor: pointer;
-	--ui-icon-set__icon-color: var(--ui-color-base-50);
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
 }
 
 .tasks-flow__view-form-header_title-link:hover {
-	--ui-icon-set__icon-color: var(--ui-color-base-80);
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
 }
 
 .tasks-flow__view-form-header_title-link-icon {

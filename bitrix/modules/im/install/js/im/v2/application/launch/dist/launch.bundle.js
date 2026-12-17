@@ -5,9 +5,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 (function (exports, main_core, im_v2_lib_logger, im_v2_lib_utils) {
 	'use strict';
 
+	/* global $Values -- a built-in Flow type operator, unknown to the linter */
+
 	const ChatEmbeddedApplication = {
 		task: 'task',
-		aiAssistantWidget: 'aiAssistantWidget'
+		aiAssistantWidget: 'aiAssistantWidget',
+		workflow: 'workflow'
 	};
 
 	const RESERVED_NAMES = new Set(['Launch', 'Core']);

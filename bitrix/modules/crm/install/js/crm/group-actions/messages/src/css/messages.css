@@ -11,8 +11,8 @@
 .bx-crm-group-actions-messages__editor {
 	padding: 16px;
 	border-radius: var(--ui-border-radius-xl);
-	border: 1px solid #f0f0f0;
-	border: var(--ui-border-width-thin) var(--ui-text-decoration-style-solid) #f0f0f0;
+	border: 1px solid var(--ui-color-raw-border-fff, #f0f0f0);
+	border: var(--ui-border-width-thin) var(--ui-text-decoration-style-solid) var(--ui-color-raw-border-fff, #f0f0f0);
 }
 
 .bx-crm-group-actions-messages__button

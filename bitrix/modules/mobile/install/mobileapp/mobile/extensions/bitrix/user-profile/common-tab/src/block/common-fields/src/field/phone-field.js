@@ -15,15 +15,23 @@ jn.define('user-profile/common-tab/src/block/common-fields/src/field/phone-field
 		InputMode,
 		PhoneInput,
 	} = require('ui-system/form/inputs/phone');
-	const { openPhoneMenu } = require('communication/phone-menu');
+	const { requireLazy } = require('require-lazy');
 	const { copyToClipboard } = require('utils/copy');
 
 	class PhoneField extends BaseField
 	{
+		#isPhoneMenuOpening = false;
+		#isUnmounted = false;
+
 		constructor(props)
 		{
 			super(props);
 			this.debouncedUpdateIsValidState = debounce(this.#updateIsValidState, 300);
+		}
+
+		componentWillUnmount()
+		{
+			this.#isUnmounted = true;
 		}
 
 		renderViewModeFieldValue(value, idx)
@@ -37,13 +45,37 @@ jn.define('user-profile/common-tab/src/block/common-fields/src/field/phone-field
 					testId: this.getTestId(`phone-${id.toLowerCase()}-${idx}`),
 					text: getFormattedNumber(value),
 					numberOfLines: 1,
-					onClick: () => {
-						openPhoneMenu({
-							number: value,
-							canUseTelephony,
-							layoutWidget: parentWidget,
-							extraParams: this.getPhoneMenuParams(),
-						});
+					onClick: async () => {
+						if (this.#isPhoneMenuOpening)
+						{
+							return;
+						}
+
+						this.#isPhoneMenuOpening = true;
+						try
+						{
+							const phoneMenuModule = await requireLazy('communication/phone-menu');
+							if (!phoneMenuModule?.openPhoneMenu || this.#isUnmounted)
+							{
+								return;
+							}
+
+							const { openPhoneMenu } = phoneMenuModule;
+							await openPhoneMenu({
+								number: value,
+								canUseTelephony,
+								layoutWidget: parentWidget,
+								extraParams: this.getPhoneMenuParams(),
+							});
+						}
+						catch (error)
+						{
+							console.error(error);
+						}
+						finally
+						{
+							this.#isPhoneMenuOpening = false;
+						}
 					},
 					onLongClick: () => {
 						void copyToClipboard(value, Loc.getMessage('PHONE_COPY_DONE'));

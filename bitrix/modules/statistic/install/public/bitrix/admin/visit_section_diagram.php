@@ -1,1 +1,1 @@
-<?require ($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/statistic/admin/visit_section_diagram.php");?>
+<?php require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/statistic/admin/visit_section_diagram.php';

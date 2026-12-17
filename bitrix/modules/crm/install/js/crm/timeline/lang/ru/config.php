@@ -37,3 +37,8 @@ $MESS["CRM_TIMELINE_USER_NOTE_SAVE"] = "Сохранить";
 $MESS["CRM_TIMELINE_USER_NOTE_CANCEL"] = "Отмена";
 $MESS["CRM_TIMELINE_USER_NOTE_PLACEHOLDER"] = "Введите текст заметки";
 $MESS["CRM_TIMELINE_PRODUCT_COMPILATION_DEAL_CREATED"] = "Клиент оформил заказ. Создана сделка #DEAL_TITLE# #DEAL_LEGEND#";
+
+$MESS['CRM_TIMELINE_ORIGIN_ACTIVITY_NOT_FOUND'] = 'Запись дела не найдена в истории';
+$MESS['CRM_TIMELINE_ORIGIN_ACTIVITY_NOT_FOUND_FILTERED'] = 'Запись дела не найдена. Возможно, она скрыта фильтром';
+$MESS['CRM_TIMELINE_ORIGIN_ACTIVITY_LOAD_ERROR'] = 'Не удалось загрузить историю. Попробуйте ещё раз';
+$MESS["CRM_TIMELINE_HISTORY_LOAD_MORE"] = "Показать ещё";

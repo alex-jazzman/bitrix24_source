@@ -18,7 +18,7 @@
 }
 
 .crm-copilot-wrapper .ui-sidepanel-layout-title{
-	color: white;
+	color: var(--ui-color-raw-text-fff, white);
 	position: relative;
 	overflow: visible;
 	margin-left: var(--copilot-icon-width);

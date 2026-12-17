@@ -1,0 +1,22 @@
+<?php
+
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_HISTORY_RECORD_ID_TITLE'] = 'ID записи';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_HISTORY_RECORD_ID_DESCRIPTION'] = 'Уникальный идентификатор записи истории';
+
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_HISTORY_RECORD_TEMPLATE_ID_TITLE'] = 'ID шаблона';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_HISTORY_RECORD_TEMPLATE_ID_DESCRIPTION'] = 'Идентификатор шаблона, к истории которого относится запись. Условие по нему в filter обязательно, в ответе возвращается то же значение';
+
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_HISTORY_RECORD_TYPE_TITLE'] = 'Тип события';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_HISTORY_RECORD_TYPE_DESCRIPTION'] = 'Тип события повторения: message — информационное сообщение, error — сообщение об ошибке';
+
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_HISTORY_RECORD_CREATED_TITLE'] = 'Дата события';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_HISTORY_RECORD_CREATED_DESCRIPTION'] = 'Дата и время, когда событие записано в историю';
+
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_HISTORY_RECORD_MESSAGE_TITLE'] = 'Сообщение';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_HISTORY_RECORD_MESSAGE_DESCRIPTION'] = 'Текст события до 255 символов. Возвращается на том языке, на котором записан в историю';
+
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_HISTORY_RECORD_RELATED_TASK_ID_TITLE'] = 'ID связанной задачи';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_HISTORY_RECORD_RELATED_TASK_ID_DESCRIPTION'] = 'Идентификатор задачи, упомянутой в сообщении события. Пусто, если задача в сообщении не упомянута';
+
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_HISTORY_RECORD_ERRORS_TITLE'] = 'Ошибки события';
+$MESS['TASKS_V2_INFRASTRUCTURE_REST_DTO_TEMPLATE_HISTORY_RECORD_ERRORS_DESCRIPTION'] = 'Ошибки, с которыми завершилось событие. У успешных событий список пуст';

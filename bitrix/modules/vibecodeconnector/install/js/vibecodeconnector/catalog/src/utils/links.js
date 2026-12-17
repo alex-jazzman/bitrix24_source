@@ -2,6 +2,7 @@ import { Extension, Type } from 'main.core';
 import { startCatalogLaunch, finishCatalogLaunch, type CatalogSource } from 'vibecodeconnector.catalog-analytics';
 import { Messenger } from 'im.public';
 import { openUrl, openAppSlider, type OpenAppPresentation } from 'vibecodeconnector.open-app';
+import { getPlatformUrl, openPlatform, openPlatformUrl } from 'vibecodeconnector.open-platform';
 
 export {
 	buildAppPageUrl,
@@ -23,19 +24,16 @@ export function openCatalogAppById(itemId: number, presentation: OpenAppPresenta
 
 export const VIBECODE_URL = Extension.getSettings('vibecodeconnector.catalog')
 	.get('vibecodeUrl', 'https://vibecode.bitrix24.tech');
-const dashboardUrl = Extension.getSettings('vibecodeconnector.catalog').get('dashboardUrl', null);
-export const VIBECODE_DASHBOARD_URL = Type.isStringFilled(dashboardUrl)
-	? dashboardUrl
-	: `${VIBECODE_URL}/dashboard`;
+export const VIBECODE_DASHBOARD_URL = getPlatformUrl();
 
 export function openVibecodeDashboard(): void
 {
-	openUrl(VIBECODE_DASHBOARD_URL);
+	openPlatform();
 }
 
 export function openVibecodeUrl(): void
 {
-	openUrl(VIBECODE_URL);
+	openPlatformUrl(VIBECODE_URL);
 }
 
 export function openCatalogChat(appChatId: ?number, appId: number = 0, source?: CatalogSource): Promise<boolean>

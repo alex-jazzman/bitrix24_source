@@ -5,9 +5,9 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 	die();
 }
 
-use Bitrix\Crm\Color\PhaseColorScheme;
-use Bitrix\Crm\Integration\PullManager;
+use Bitrix\Crm\Component\ConfigStatus\Seed;
 use Bitrix\Crm\PhaseSemantics;
+use Bitrix\Main\Config\Option;
 use Bitrix\Main\Context;
 use Bitrix\Main\Web\Uri;
 
@@ -33,6 +33,55 @@ if (!CModule::IncludeModule('sale'))
 	return;
 }
 
+$readStatuses = static function (array $filter): iterable {
+	$list = \Bitrix\Crm\StatusTable::getList([
+		'filter' => $filter,
+		'order' => [
+			'SORT' => 'ASC',
+		],
+	]);
+	while ($status = $list->fetch())
+	{
+		yield $status;
+	}
+};
+
+// Lazy tab load from ajax.php: renders a single entity without the surrounding page.
+$renderEntityId = (string)($arParams['~RENDER_ENTITY_ID'] ?? '');
+if ($renderEntityId !== '')
+{
+	$entityTypes = CCrmStatus::GetEntityTypes();
+	$instanceId = (string)($arParams['~INSTANCE_ID'] ?? '');
+	if (
+		preg_match('/^[A-Za-z0-9_]{1,100}$/D', $instanceId) !== 1
+		|| !isset($entityTypes[$renderEntityId])
+		|| ($entityTypes[$renderEntityId]['IS_ENABLED'] ?? true) === false
+		|| !CCrmStatus::CheckCreatePermission($renderEntityId)
+	)
+	{
+		return;
+	}
+
+	$statuses = $readStatuses(['=ENTITY_ID' => $renderEntityId]);
+	$entity = Seed::build([$renderEntityId => $entityTypes[$renderEntityId]], $statuses)['entities'][$renderEntityId];
+
+	$arResult['CONFIG_STATUS_ENTITY'] = $entity;
+	$arResult['ACTIVE_ENTITY_ID'] = $renderEntityId;
+	$arResult['ACTIVE_TAB'] = 'status_tab_' . $renderEntityId;
+	$arResult['ENTITY'] = $entity['hasSemantics'] ? [$renderEntityId => $entity['settings']] : [];
+	foreach (Seed::toLegacyEntity($entity) as $key => $value)
+	{
+		if ($key !== 'ENTITY')
+		{
+			$arResult[$key][$renderEntityId] = $value;
+		}
+	}
+	$arResult['RAND_STRING'] = $instanceId;
+
+	$this->IncludeComponentTemplate('entity_ajax');
+
+	return;
+}
 
 $statusEntityTypes = array_filter(
 	CCrmStatus::GetEntityTypes(),
@@ -86,7 +135,8 @@ else
 if($_SERVER['REQUEST_METHOD'] == 'POST' && check_bitrix_sessid() &&
 	isset($_POST['ACTION']) && $_POST['ACTION'] == 'save')
 {
-	if (!is_array($_POST['LIST'] ?? null) || array_diff_key($_POST['LIST'], $availableStatusEntityIds))
+	$statusList = array_key_exists('LIST', $_POST) ? $_POST['LIST'] : [];
+	if (!is_array($statusList) || array_diff_key($statusList, $availableStatusEntityIds))
 	{
 		ShowError(GetMessage('CRM_PERMISSION_DENIED'));
 		return;
@@ -111,7 +161,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && check_bitrix_sessid() &&
 		return (string)(new Uri($APPLICATION->GetCurPage()))->addParams($params);
 	};
 
-	foreach ((array)($_POST['LIST'] ?? []) as $entityId => $arFields)
+	foreach ($statusList as $entityId => $arFields)
 	{
 		$hasSemantics = isset($statusEntityTypes[$entityId]['SEMANTIC_INFO'])
 			&& is_array($statusEntityTypes[$entityId]['SEMANTIC_INFO']);
@@ -153,7 +203,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && check_bitrix_sessid() &&
 	$arUpdate = array();
 	$arDelete = array();
 
-	foreach($_POST['LIST'] as $entityId => $arFields)
+	foreach ($statusList as $entityId => $arFields)
 	{
 		$arAdd = [];
 		$arUpdate = [];
@@ -161,12 +211,6 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && check_bitrix_sessid() &&
 		$CCrmStatus = false;
 		$hasSemantics = isset($statusEntityTypes[$entityId]['SEMANTIC_INFO'])
 			&& is_array($statusEntityTypes[$entityId]['SEMANTIC_INFO']);
-		$entityTypeName = $hasSemantics
-			? CCrmOwnerType::ResolveName((int)($statusEntityTypes[$entityId]['ENTITY_TYPE_ID'] ?? 0))
-			: '';
-		$kanbanEntity = $entityTypeName !== ''
-			? \Bitrix\Crm\Kanban\Entity::getInstance($entityTypeName)
-			: null;
 
 		/* Here we can define our own class to process own status type (if we need).
 		 * It may be inherited from CCrmStatus.
@@ -204,19 +248,6 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && check_bitrix_sessid() &&
 					if(!$result)
 					{
 						$listField[] = '"'.$arCurrentData['NAME'].'"';
-					}
-					else
-					{
-						if ($kanbanEntity)
-						{
-							PullManager::getInstance()->sendStageDeletedEvent(
-								$kanbanEntity->createPullStage($arCurrentData),
-								[
-									'TYPE' => $entityTypeName,
-									'CATEGORY_ID' => (int)($arCurrentData['CATEGORY_ID'] ?? 0),
-								],
-							);
-						}
 					}
 				}
 				else
@@ -304,16 +335,6 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && check_bitrix_sessid() &&
 				if(is_array($arCurrentData) && isset($arCurrentData['STATUS_ID']))
 				{
 					$arField['STATUS_ID'] = $arCurrentData['STATUS_ID'];
-					if ($kanbanEntity)
-					{
-						PullManager::getInstance()->sendStageAddedEvent(
-							$kanbanEntity->createPullStage($arCurrentData),
-							[
-								'TYPE' => $entityTypeName,
-								'CATEGORY_ID' => (int)($arCurrentData['CATEGORY_ID'] ?? 0),
-							],
-						);
-					}
 				}
 				else
 				{
@@ -353,18 +374,6 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && check_bitrix_sessid() &&
 					{
 						LocalRedirect($getRedirectUrl($CCrmStatus->GetLastError()));
 					}
-
-					$arCurrentData = $CCrmStatus->GetStatusById($id);
-					if ($kanbanEntity && is_array($arCurrentData) && isset($arCurrentData['STATUS_ID']))
-					{
-						PullManager::getInstance()->sendStageUpdatedEvent(
-							$kanbanEntity->createPullStage($arCurrentData),
-							[
-								'TYPE' => $entityTypeName,
-								'CATEGORY_ID' => (int)($arCurrentData['CATEGORY_ID'] ?? 0),
-							],
-						);
-					}
 				}
 			}
 		}
@@ -373,181 +382,41 @@ if($_SERVER['REQUEST_METHOD'] == 'POST' && check_bitrix_sessid() &&
 	LocalRedirect($getRedirectUrl());
 }
 
-$arResult['HEADERS'] = array();
-$arResult['ROWS'] = array();
-$arResult['ENTITY'] = array();
-$settings = array();
-$colorSchemes = array();
+$statuses = $readStatuses([]);
 
-foreach($statusEntityTypes as $entityId => $arEntityType)
+$arResult['CONFIG_STATUS_SEED'] = Seed::build($statusEntityTypes, $statuses);
+$arResult['HEADERS'] = [];
+$arResult['ENTITY'] = [];
+foreach ($arResult['CONFIG_STATUS_SEED']['entityOrder'] as $entityId)
 {
-	if (isset($arEntityType['IS_ENABLED']) && $arEntityType['IS_ENABLED'] === false)
+	$entity = $arResult['CONFIG_STATUS_SEED']['entities'][$entityId];
+	$arResult['HEADERS'][$entityId] = $entity['title'];
+	if ($entity['hasSemantics'])
 	{
-		continue;
-	}
-
-	$arResult['HEADERS'][$entityId] = $arEntityType['NAME'];
-	$arResult['ROWS'][$entityId] = Array();
-
-	if(isset($arEntityType['SEMANTIC_INFO']) && is_array($arEntityType['SEMANTIC_INFO']))
-	{
-		$arResult['ENTITY'][$entityId] = $arEntityType['SEMANTIC_INFO'];
-		$arResult['ENTITY'][$entityId]['ENTITY_TYPE_ID'] = (int)($arEntityType['ENTITY_TYPE_ID'] ?? 0);
-		$arResult['ENTITY'][$entityId]['ENTITY_TYPE_NAME'] = CCrmOwnerType::ResolveName(
-			$arResult['ENTITY'][$entityId]['ENTITY_TYPE_ID']
-		);
-		if (isset($arEntityType['CATEGORY_ID']))
-		{
-			$arResult['ENTITY'][$entityId]['CATEGORY_ID'] = $arEntityType['CATEGORY_ID'];
-		}
-
-		$entityTypeId = (int)($arEntityType['ENTITY_TYPE_ID'] ?? 0);
-		$parentEntityID = isset($arEntityType['PARENT_ID']) ? $arEntityType['PARENT_ID'] : '';
-		$isStageEntity = \CCrmOwnerType::isUseDynamicTypeBasedApproach($entityTypeId)
-			|| in_array($entityTypeId, [
-				CCrmOwnerType::Lead,
-				CCrmOwnerType::Deal,
-				CCrmOwnerType::Quote,
-				CCrmOwnerType::SmartInvoice,
-			], true);
-		$addCaption = GetMessage("CRM_STATUS_ADD_{$entityId}");
-		if ($isStageEntity)
-		{
-			$addCaption = GetMessage("CRM_STATUS_ADD_DEAL_STAGE");
-		}
-		if($addCaption == '' && $parentEntityID !== '')
-		{
-			$addCaption = GetMessage("CRM_STATUS_ADD_{$parentEntityID}");
-		}
-		$arResult['ENTITY'][$entityId]['ADD_CAPTION'] = $addCaption;
-
-		$defaultName = GetMessage("CRM_STATUS_DEFAULT_NAME_{$entityId}");
-		if ($isStageEntity)
-		{
-			$defaultName = GetMessage('CRM_STATUS_DEFAULT_NAME_DEAL_STAGE');
-		}
-		if($defaultName == '' && $parentEntityID !== '')
-		{
-			$defaultName = GetMessage("CRM_STATUS_DEFAULT_NAME_{$parentEntityID}");
-		}
-		$arResult['ENTITY'][$entityId]['DEFAULT_NAME'] = $defaultName;
-
-		$deletionConfirmation = GetMessage("CRM_STATUS_DELETION_CONFIRMATION_{$entityId}");
-		if($deletionConfirmation == '' && $parentEntityID !== '')
-		{
-			$deletionConfirmation = GetMessage("CRM_STATUS_DELETION_CONFIRMATION_{$parentEntityID}");
-		}
-		$arResult['ENTITY'][$entityId]['DELETION_CONFIRMATION'] = $deletionConfirmation;
+		$arResult['ENTITY'][$entityId] = $entity['settings'];
 	}
 }
 
-$list = \Bitrix\Crm\StatusTable::getList([
-	'order' => [
-		'SORT' => 'ASC',
-	],
-]);
-while($status = $list->fetch())
+// Small dictionaries are rendered whole; larger ones carry only the active entity and load the rest on demand.
+$eagerWeightLimit = (int)Option::get('crm', 'config_status_eager_weight_limit', 2500);
+$renderedEntityIds = Seed::weight($arResult['CONFIG_STATUS_SEED']) <= $eagerWeightLimit
+	? $arResult['CONFIG_STATUS_SEED']['entityOrder']
+	: [$arResult['ACTIVE_ENTITY_ID']];
+foreach ($renderedEntityIds as $entityId)
 {
-	if (isset($availableStatusEntityIds[$status['ENTITY_ID']]))
+	$entityData = Seed::toLegacyEntity($arResult['CONFIG_STATUS_SEED']['entities'][$entityId]);
+	foreach ($entityData as $key => $value)
 	{
-		$arResult['ROWS'][$status['ENTITY_ID']][$status['ID']] = $status;
+		if ($key !== 'ENTITY')
+		{
+			$arResult[$key][$entityId] = $value;
+		}
 	}
 }
-
-$entityNumbers = [];
-
-/* Preparation of data for different settings */
-foreach($arResult['ENTITY'] as $entityId => $dataEntity)
-{
-	$arResult['INITIAL_FIELDS'][$entityId] = array();
-	$arResult['EXTRA_FIELDS'][$entityId] = array();
-	$arResult['FINAL_FIELDS'][$entityId] = array();
-	$arResult['EXTRA_FINAL_FIELDS'][$entityId] = array();
-	$arResult['SUCCESS_FIELDS'][$entityId] = array();
-	$arResult['UNSUCCESS_FIELDS'][$entityId] = array();
-	$number = 1;
-	$colorOffset = -1;
-	foreach($arResult['ROWS'][$entityId] as $status)
-	{
-		$status['NUMBER'] = $number;
-		if(
-			$status['SEMANTICS'] !== \Bitrix\Crm\PhaseSemantics::SUCCESS
-			&& $status['SEMANTICS'] !== \Bitrix\Crm\PhaseSemantics::FAILURE
-		)
-		{
-			$colorOffset++;
-		}
-		if(empty($status['COLOR']))
-		{
-			$status['COLOR'] = PhaseColorScheme::getDefaultColorBySemantics($status['SEMANTICS'], [
-				'offset' => $colorOffset,
-			]);
-		}
-		$arResult['ROWS'][$entityId][$status['ID']]['COLOR'] = $status['COLOR'];
-		if (empty($arResult['INITIAL_FIELDS'][$entityId]))
-		{
-			$arResult['INITIAL_FIELDS'][$entityId] = $status;
-			$arResult['SUCCESS_FIELDS'][$entityId][] = $status;
-		}
-		elseif($status['SEMANTICS'] === \Bitrix\Crm\PhaseSemantics::SUCCESS)
-		{
-			$arResult['FINAL_FIELDS'][$entityId]['SUCCESSFUL'] = $status;
-			$arResult['SUCCESS_FIELDS'][$entityId][] = $status;
-		}
-		elseif($status['SEMANTICS'] === \Bitrix\Crm\PhaseSemantics::FAILURE)
-		{
-			if(!isset($arResult['FINAL_FIELDS'][$entityId]['UNSUCCESSFUL']))
-			{
-				$arResult['FINAL_FIELDS'][$entityId]['UNSUCCESSFUL'] = $status;
-			}
-			else
-			{
-				$arResult['EXTRA_FINAL_FIELDS'][$entityId][] = $status;
-			}
-			$arResult['UNSUCCESS_FIELDS'][$entityId][] = $status;
-		}
-		else
-		{
-			$arResult['EXTRA_FIELDS'][$entityId][] = $status;
-			$arResult['SUCCESS_FIELDS'][$entityId][] = $status;
-		}
-		$number++;
-	}
-	$entityNumbers[$entityId] = $number;
-}
-
-foreach($arResult['ENTITY'] as $entityId => $dataEntity)
-{
-	if(empty($arResult['FINAL_FIELDS'][$entityId]['SUCCESSFUL']))
-	{
-		$sort = 1000;
-		if(!empty($arResult['FINAL_FIELDS'][$entityId]['UNSUCCESSFUL']))
-		{
-			$sort = $arResult['FINAL_FIELDS'][$entityId]['UNSUCCESSFUL']['SORT'] - 5;
-		}
-		$finalStatusId = $dataEntity['FINAL_SUCCESS_FIELD'];
-		$existingStatusIds = array_column($arResult['ROWS'][$entityId], 'STATUS_ID');
-		if(in_array($finalStatusId, $existingStatusIds))
-		{
-			$finalStatusId = \Bitrix\Main\Security\Random::getString(5);
-		}
-		$successfulField = [
-			'ID' => 'n' . $entityNumbers[$entityId],
-			'NUMBER' => $entityNumbers[$entityId],
-			'NAME' => '',
-			'DESCRIPTION' => '',
-			'COLOR' => PhaseColorScheme::getDefaultColorBySemantics(\Bitrix\Crm\PhaseSemantics::SUCCESS),
-			'ENTITY_ID' => $entityId,
-			'SEMANTICS' => \Bitrix\Crm\PhaseSemantics::SUCCESS,
-			'SORT' => $sort,
-			'STATUS_ID' => $finalStatusId,
-			'CATEGORY_ID' => $dataEntity['CATEGORY_ID'] ?? null,
-			'SYSTEM' => 'N',
-		];
-		$arResult['FINAL_FIELDS'][$entityId]['SUCCESSFUL'] = $successfulField;
-		$arResult['ROWS'][$entityId][$successfulField['ID']] = $successfulField;
-	}
-}
+$arResult['CONFIG_STATUS_SEED']['entities'] = array_intersect_key(
+	$arResult['CONFIG_STATUS_SEED']['entities'],
+	array_flip($renderedEntityIds),
+);
 
 $arResult['NEED_FOR_FIX_STATUSES'] = false;
 if(CCrmPerms::IsAdmin() && COption::GetOptionString('crm', '~CRM_FIX_STATUSES', 'N') === 'Y')

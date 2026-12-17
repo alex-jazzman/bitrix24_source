@@ -7,6 +7,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 return [
 	'js' => 'dist/disk-icon.bundle.js',
 	'css' => 'dist/disk-icon.bundle.css',
+	'namespace' => 'BX.UI.IconSet.Api.Disk',
 	'rel' => [
 		'main.core',
 		'ui.icon-set.api.core',

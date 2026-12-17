@@ -7,8 +7,8 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 return [
 	'js' => './dist/analytics.bundle.js',
 	'rel' => [
-		'main.polyfill.core',
+		'main.core',
 		'ui.analytics',
 	],
-	'skip_core' => true,
+	'skip_core' => false,
 ];

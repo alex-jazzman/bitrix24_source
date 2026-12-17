@@ -5,7 +5,7 @@ import { CallTokenManager } from 'call.lib.call-token-manager';
 
 import { Messenger } from 'im.public';
 import { Core } from 'im.v2.application.core';
-import { RestMethod, ErrorCode, CopilotGenerationStatus } from 'im.v2.const';
+import { RestMethod, ErrorCode, CopilotGenerationStatus, ChatType } from 'im.v2.const';
 import { CopilotManager } from 'im.v2.lib.copilot';
 import { Feature, FeatureManager, TariffManager } from 'im.v2.lib.feature';
 import { LayoutManager } from 'im.v2.lib.layout';
@@ -21,6 +21,7 @@ import {
 	type ImModelMessage,
 } from 'im.v2.model';
 import { MessageService, PinService } from 'im.v2.provider.service.message';
+import { type RawCopilot } from 'im.v2.provider.service.types';
 
 import { type ChatLoadRestResult, type CommentInfoRestResult, type LoadChatOptions } from '../types/chat';
 import { ChatDataExtractor } from './chat-data-extractor';
@@ -38,6 +39,11 @@ type CopilotLoadStateSnapshot = {
 	dialogId: ?string,
 	generationState: ?ImModelCopilotGenerationState,
 	inputActions: ImModelInputActions,
+	titleIsCustom?: boolean,
+	titleIsDefault?: boolean,
+	title?: string,
+	hasTitleTransition?: boolean,
+	titleTransitionCount?: number,
 };
 
 export class LoadService
@@ -260,21 +266,52 @@ export class LoadService
 		return dialog.savedPositionMessageId || initialMessageId;
 	}
 
-	async #requestChat(
+	#requestChat(
 		actionName: string,
 		params: Object<string, any>,
 		options: LoadChatOptions = {},
 	): Promise<{ dialogId: string, chatId: number }>
 	{
+		const snapshot = this.#getCopilotLoadStateSnapshot(params.dialogId, params.chatId);
+		let unsubscribe = () => {};
+
+		if (this.#store.getters['chats/get']?.(snapshot.dialogId)?.type === ChatType.copilot)
+		{
+			let canApplyAutomaticTitle = this.#store.getters['copilot/chats/canApplyDefaultTitle'](snapshot.dialogId);
+			unsubscribe = this.#store.subscribe(({ type, payload }) => {
+				if (!['copilot/chats/update', 'copilot/chats/add'].includes(type)
+					|| payload?.dialogId !== snapshot.dialogId)
+				{
+					return;
+				}
+
+				if (Type.isString(payload.confirmedTitle) && (!payload.titleIsAutomatic || canApplyAutomaticTitle))
+				{
+					snapshot.hasTitleTransition = true;
+					snapshot.titleTransitionCount = (snapshot.titleTransitionCount ?? 0) + 1;
+				}
+				canApplyAutomaticTitle = this.#store.getters['copilot/chats/canApplyDefaultTitle'](snapshot.dialogId);
+			});
+		}
+
+		return this.#loadChat(actionName, params, options, snapshot).finally(unsubscribe);
+	}
+
+	async #loadChat(
+		actionName: string,
+		params: Object<string, any>,
+		options: LoadChatOptions,
+		copilotLoadStateSnapshot: CopilotLoadStateSnapshot,
+	): Promise<{ dialogId: string, chatId: number }>
+	{
 		const { dialogId, messageId } = params;
 		const { silent = false } = options;
-		const copilotLoadStateSnapshot = this.#getCopilotLoadStateSnapshot(dialogId, params.chatId);
 		if (this.#affectsDialogLoadingState(actionName))
 		{
 			this.#markDialogAsLoading(dialogId);
 		}
 
-		const actionResult = await runAction(actionName, { data: params })
+		let actionResult = await runAction(actionName, { data: params })
 			.catch(([error]: RunActionError[]) => {
 				console.error('ChatService: Load: error loading chat', error);
 				if (this.#isTariffError(error))
@@ -304,10 +341,41 @@ export class LoadService
 			return this.#redirectToLayout(actionResult, messageId);
 		}
 
+		let refreshedTitle = false;
+		if (this.#needsCopilotTitleRefresh(actionResult, copilotLoadStateSnapshot))
+		{
+			const titleBeforeRefresh = this.#store.getters['chats/get']?.(copilotLoadStateSnapshot.dialogId)?.name;
+			const titleStateBeforeRefresh = this.#store.state?.copilot?.chats.collection[copilotLoadStateSnapshot.dialogId];
+			const wasCustom = titleStateBeforeRefresh?.titleIsCustom;
+			const wasDefault = titleStateBeforeRefresh?.titleIsDefault;
+			const transitionsBeforeRefresh = copilotLoadStateSnapshot.titleTransitionCount ?? 0;
+			try
+			{
+				const refreshedResult = await runAction(actionName, { data: params });
+				const titleStateAfterRefresh = this.#store.state?.copilot?.chats.collection[copilotLoadStateSnapshot.dialogId];
+				if (
+					!this.#checkFeatureDisabled(refreshedResult)
+					&& !this.#needLayoutRedirect(refreshedResult)
+					&& this.#store.getters['chats/get']?.(copilotLoadStateSnapshot.dialogId)?.name === titleBeforeRefresh
+					&& titleStateAfterRefresh?.titleIsCustom === wasCustom
+					&& titleStateAfterRefresh?.titleIsDefault === wasDefault
+					&& (copilotLoadStateSnapshot.titleTransitionCount ?? 0) === transitionsBeforeRefresh
+				)
+				{
+					actionResult = refreshedResult;
+					refreshedTitle = true;
+				}
+			}
+			catch (error)
+			{
+				console.error('ChatService: Load: error refreshing Copilot title', error);
+			}
+		}
+
 		const {
 			dialogId: loadedDialogId,
 			chatId,
-		} = await this.#updateModels(actionResult, copilotLoadStateSnapshot);
+		} = await this.#updateModels(actionResult, copilotLoadStateSnapshot, refreshedTitle);
 
 		const { callInfo } = actionResult;
 
@@ -334,11 +402,43 @@ export class LoadService
 			return { dialogId: null, generationState: null, inputActions: [] };
 		}
 
+		const titleState = this.#store.state?.copilot?.chats.collection[storedDialogId];
+
 		return {
 			dialogId: storedDialogId,
+			titleIsCustom: titleState?.titleIsCustom,
+			titleIsDefault: titleState?.titleIsDefault,
+			title: this.#store.getters['chats/get']?.(storedDialogId)?.name,
 			generationState: this.#store.getters['copilot/chats/getGenerationState']?.(storedDialogId) ?? null,
 			inputActions: [...(this.#store.getters['chats/inputActions/getByDialogId']?.(storedDialogId) ?? [])],
 		};
+	}
+
+	#needsCopilotTitleRefresh(restResult: ChatLoadRestResult, snapshot: CopilotLoadStateSnapshot): boolean
+	{
+		if (!snapshot.dialogId)
+		{
+			return false;
+		}
+
+		const currentTitleState = this.#store.state?.copilot?.chats.collection[snapshot.dialogId];
+		const currentTitle = this.#store.getters['chats/get']?.(snapshot.dialogId)?.name;
+		if (currentTitleState?.titleIsCustom !== true
+			|| currentTitleState.titleIsDefault !== false
+			|| currentTitle === snapshot.title)
+		{
+			return false;
+		}
+
+		const extractor = new ChatDataExtractor(restResult);
+		const loadedChat = extractor.getChats().find((chat) => chat.dialogId === snapshot.dialogId);
+		const loadedTitleState = extractor.getCopilot()?.chats?.find((chat) => chat.dialogId === snapshot.dialogId);
+
+		return Type.isStringFilled(loadedChat?.name)
+			&& loadedTitleState?.titleIsCustom === true
+			&& loadedTitleState.titleIsDefault === false
+			&& loadedChat?.name !== snapshot.title
+			&& loadedChat?.name !== currentTitle;
 	}
 
 	#markDialogAsLoading(dialogId: string)
@@ -373,14 +473,52 @@ export class LoadService
 		return actionName !== RestMethod.imV2ChatShallowLoad;
 	}
 
+	#reconcileCopilotTitle(
+		chats: ImModelChat[],
+		copilotData: RawCopilot,
+		snapshot: CopilotLoadStateSnapshot,
+		refreshedTitle: boolean,
+	): void
+	{
+		const currentTitleState = this.#store.state?.copilot?.chats.collection[snapshot.dialogId];
+		const currentTitle = this.#store.getters['chats/get']?.(snapshot.dialogId)?.name;
+		const loadedChat = chats.find((chat) => chat.dialogId === snapshot.dialogId && chat.type === ChatType.copilot);
+		const loadedTitleState = copilotData?.chats?.find((chat) => chat.dialogId === snapshot.dialogId);
+		const titleChangedDuringLoad = snapshot.hasTitleTransition
+			|| currentTitleState?.titleIsCustom !== snapshot.titleIsCustom
+			|| currentTitleState?.titleIsDefault !== snapshot.titleIsDefault
+			|| currentTitle !== snapshot.title
+		;
+		const newServerTitle = Type.isStringFilled(loadedChat?.name)
+			&& loadedTitleState?.titleIsCustom === true
+			&& loadedTitleState.titleIsDefault === false
+			&& loadedChat.name !== snapshot.title
+			&& (currentTitleState?.titleIsDefault || refreshedTitle)
+		;
+		if (currentTitleState?.titleIsCustom && titleChangedDuringLoad && !newServerTitle
+			&& loadedChat && Type.isString(currentTitle))
+		{
+			loadedChat.name = currentTitle;
+			if (currentTitleState.titleIsDefault && loadedTitleState)
+			{
+				loadedTitleState.titleIsCustom = true;
+				loadedTitleState.titleIsDefault = true;
+			}
+		}
+	}
+
 	async #updateModels(
 		restResult: ChatLoadRestResult,
 		copilotLoadStateSnapshot: CopilotLoadStateSnapshot,
+		refreshedTitle: boolean = false,
 	): Promise<UpdateModelsResult>
 	{
 		const extractor = new ChatDataExtractor(restResult);
 
-		const chatsPromise = this.#store.dispatch('chats/set', extractor.getChats());
+		const chats = extractor.getChats();
+		const copilotData = extractor.getCopilot();
+		this.#reconcileCopilotTitle(chats, copilotData, copilotLoadStateSnapshot, refreshedTitle);
+		const chatsPromise = this.#store.dispatch('chats/set', chats);
 		const filesPromise = this.#store.dispatch('files/set', extractor.getFiles());
 		const autoDeletePromise = this.#store.dispatch('chats/autoDelete/set', extractor.getAutoDeleteConfig());
 
@@ -389,10 +527,16 @@ export class LoadService
 			this.#store.dispatch('users/set', extractor.getUsers()),
 			userManager.addUsersToModel(extractor.getAdditionalUsers()),
 		]);
-		const messagesPromise = Promise.all([
+		const messages = extractor.getMessages();
+		const messageSnapshotsPromise = Promise.all(messages.map((message) => this.#store.dispatch(
+			'messages/applyRecentGenerationSnapshot',
+			{ message, block: message.block, source: 'rest', addToChatCollection: false },
+		)));
+		const messagesPromise = messageSnapshotsPromise.then(() => Promise.all([
 			this.#store.dispatch('messages/setChatCollection', {
-				messages: extractor.getMessages(),
+				messages: messages.map((message) => this.#store.getters['messages/getById'](message.id)).filter(Boolean),
 				clearCollection: true,
+				preservePreviewEvidence: true,
 			}),
 			this.#store.dispatch('messages/store', extractor.getMessagesToStore()),
 			this.#store.dispatch('messages/pin/setPinned', {
@@ -409,7 +553,7 @@ export class LoadService
 				: null,
 			this.#store.dispatch('messages/reactions/set', extractor.getReactions()),
 			this.#store.dispatch('messages/comments/set', extractor.getCommentInfo()),
-		]);
+		]));
 
 		const copilotManager = new CopilotManager();
 		const dialogId = extractor.getDialogId();
@@ -419,7 +563,7 @@ export class LoadService
 		// the server sends none and the store has none either — skip the dispatch on every regular chat load
 		const hasStoredGenerationState = this.#store.getters['copilot/chats/getGenerationState'](dialogId) !== null;
 		const copilotPromise = Promise.all([
-			copilotManager.handleChatLoadResponse(extractor.getCopilot()),
+			copilotManager.handleChatLoadResponse(copilotData),
 			(isCopilotLoadStateActual && (copilotGenerationState || hasStoredGenerationState))
 				? this.#store.dispatch('copilot/chats/setGenerationState', {
 					dialogId,
@@ -438,7 +582,6 @@ export class LoadService
 			this.#store.dispatch('stickers/set', extractor.getStickers()),
 		]);
 
-		const builderPromise = this.#store.dispatch('messages/builder/set', extractor.getMessages());
 		const customPromises = this.updateChatCustomModels(restResult);
 
 		await Promise.all([
@@ -450,7 +593,6 @@ export class LoadService
 			collabPromise,
 			autoDeletePromise,
 			stickersPromise,
-			builderPromise,
 			...customPromises,
 		]);
 

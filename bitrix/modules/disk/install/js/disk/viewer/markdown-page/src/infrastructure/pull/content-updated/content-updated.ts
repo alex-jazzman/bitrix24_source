@@ -2,13 +2,13 @@ import { Reflection, Type } from 'main.core';
 
 import { pageNewVersionNotice } from '../../../feature/new-version-notice/new-version-notice';
 
-// PULL-01: the existing event of a new content of a file, sent to the tag of the object on every write.
+// PULL-01: the light signal of a new content of a file, sent to the tag of the object on every write.
 const ModuleId = 'disk';
-const Command = 'contentUpdated';
+const Command = 'markdownContentUpdated';
 
 type PullClient = { subscribe: (handler: unknown) => unknown };
 
-/** Delivers `disk`/`contentUpdated` to the notice of the page; what the event means is decided there. */
+/** Delivers `disk`/`markdownContentUpdated` to the notice of the page; what the event means is decided there. */
 export class ContentUpdatedPullHandler
 {
 	getModuleId(): string
@@ -22,14 +22,13 @@ export class ContentUpdatedPullHandler
 	}
 
 	#handleContentUpdated = (params: unknown): void => {
-		const object = Type.isPlainObject(params) ? (params as Record<string, unknown>).object : null;
-		if (!Type.isPlainObject(object))
+		if (!Type.isPlainObject(params))
 		{
 			return;
 		}
 
-		const { id, updatedBy } = object as Record<string, unknown>;
-		const objectId = toId(id);
+		const { objectId: rawObjectId, updatedBy } = params as Record<string, unknown>;
+		const objectId = toId(rawObjectId);
 		if (objectId === null)
 		{
 			return;

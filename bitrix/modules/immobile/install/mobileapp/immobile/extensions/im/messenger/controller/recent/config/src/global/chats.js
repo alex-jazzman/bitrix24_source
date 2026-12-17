@@ -3,8 +3,8 @@
  */
 jn.define('im/messenger/controller/recent/config/src/global/chats', (require, exports, module) => {
 	const {
-		DialogType,
 		ActionByUserType,
+		ChatsTabExceptDialogTypes,
 		RecentTab,
 	} = require('im/messenger/const');
 	const { UserPermission } = require('im/messenger/lib/permission-manager');
@@ -27,11 +27,7 @@ jn.define('im/messenger/controller/recent/config/src/global/chats', (require, ex
 				props: {
 					savePageAction: 'recentModel/setChat',
 					filter: {
-						exceptDialogTypes: [
-							DialogType.lines,
-							DialogType.comment,
-							DialogType.tasksTask,
-						],
+						exceptDialogTypes: ChatsTabExceptDialogTypes,
 						parentChatId: 0,
 						limit: 50,
 					},

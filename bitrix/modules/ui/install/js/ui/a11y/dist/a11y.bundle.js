@@ -616,8 +616,8 @@ this.BX.UI = this.BX.UI || {};
 		static initialize() {
 			const topWindow = main_core.Page.getRootWindow();
 			if (topWindow !== window) {
-				const monitor = main_core.Reflection.getClass('top.BX.UI.Accessibility.FocusMonitor');
-				if (monitor !== null) {
+				const monitor = topWindow.BX?.UI?.Accessibility?.FocusMonitor;
+				if (monitor) {
 					return monitor.Instance;
 				}
 			}

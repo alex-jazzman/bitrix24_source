@@ -134,7 +134,7 @@ const UserListHeader = {
 		<div class="bx-im-component-call-user-list-header">
 			<div class="bx-im-component-call-user-list-header-top-actions">
 				<div class="bx-im-component-call-user-list-header-left">
-					<div @click="onCloseUsers" class="bx-im-component-call-user-list-header-close" :title="$Bitrix.Loc.getMessage['BX_IM_COMPONENT_CALL_CHAT_CLOSE_TITLE']"></div>
+					<div @click="onCloseUsers" class="bx-im-component-call-user-list-header-close" :title="$Bitrix.Loc.getMessage('BX_IM_COMPONENT_CALL_USERS_LIST_CLOSE_TITLE')"></div>
 				</div>
 				<div class="bx-im-component-call-user-list-header-right">
 					<div @click="openMenu" class="bx-im-component-call-user-list-header-more" ref="user-list-header-menu"></div>

@@ -1868,6 +1868,11 @@ this.BX = this.BX || {};
 					}
 				});
 			}
+			if (this.hasValue('general_chat_message_invite')) {
+				let inviteMessageField = new ui_formElements_view.Checker(this.getValue('general_chat_message_invite'));
+				inviteMessageField.switcher.node.dataset.testid = 'intranet-settings-chat-invitation-message-switcher';
+				CommunicationPage.addToSectionHelper(inviteMessageField, settingsSection);
+			}
 			if (this.hasValue('general_chat_message_leave')) {
 				let leaveMessageField = new ui_formElements_view.Checker(this.getValue('general_chat_message_leave'));
 				CommunicationPage.addToSectionHelper(leaveMessageField, settingsSection);
@@ -4463,6 +4468,16 @@ this.BX = this.BX || {};
 				});
 				new ui_formElements_field.SettingsRow({
 					row: allowSkipDeviceConnectRow,
+					parent: section
+				});
+			}
+			if (this.hasValue('fieldAdminOtpBotNotifications')) {
+				const adminOtpBotNotificationsChecker = new ui_formElements_view.Checker(this.getValue('fieldAdminOtpBotNotifications'));
+				const adminOtpBotNotificationsRow = new ui_section.Row({
+					content: adminOtpBotNotificationsChecker.render()
+				});
+				new ui_formElements_field.SettingsRow({
+					row: adminOtpBotNotificationsRow,
 					parent: section
 				});
 			}

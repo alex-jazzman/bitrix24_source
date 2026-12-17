@@ -30,6 +30,18 @@ $event
 	->register('rest', 'OnRestApplicationConfigurationGetManifest', '\Bitrix\Rest\Configuration\AppConfiguration', 'getManifestList')
 	->register('main', 'OnAfterSetOption_~mp24_paid_date', '\Bitrix\Rest\Marketplace\Client', 'onChangeSubscriptionDate')
 	->register('main', 'OnAfterSetOption_~mp24_paid_date', '\Bitrix\Rest\Integration\Main\EventHandler', 'onSubscriptionChange')
+	->register(
+		'main',
+		'OnAfterSetOption_~mp24_paid',
+		\Bitrix\Rest\Internal\Integration\Main\EventHandlers\MarketTrialNotificationEventHandler::class,
+		'onSubscriptionStatusChanged',
+	)
+	->register(
+		'main',
+		'OnAfterSetOption_~mp24_paid_date',
+		\Bitrix\Rest\Internal\Integration\Main\EventHandlers\MarketTrialNotificationEventHandler::class,
+		'onSubscriptionActivationCompleted',
+	)
 	->register('rest', 'onRestCheckAuth', '\Bitrix\Rest\APAuth\Auth', 'onRestCheckAuth')
 	->register('rest', 'onRestCheckAuth', '\Bitrix\Rest\SessionAuth\Auth', 'onRestCheckAuth')
 	->register('main', 'OnAfterRegisterModule', '\Bitrix\Rest\Engine\ScopeManager', 'onChangeRegisterModule')

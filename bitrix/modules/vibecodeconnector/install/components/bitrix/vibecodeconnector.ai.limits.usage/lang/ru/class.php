@@ -1,0 +1,4 @@
+<?php
+$MESS['VIBECODECONNECTOR_AI_LIMITS_USAGE_TITLE_DAY'] = 'Расход квоты за день';
+$MESS['VIBECODECONNECTOR_AI_LIMITS_USAGE_TITLE_MONTH'] = 'Расход квоты за месяц';
+$MESS['VIBECODECONNECTOR_AI_LIMITS_USAGE_TITLE_WEEK'] = 'Расход квоты за неделю';

@@ -382,15 +382,35 @@ if(typeof BX.Crm.QuoteModel === "undefined")
 			return title;
 		}
 		var caption = null;
-		if (this.getField('IS_USE_NUMBER_IN_TITLE_PLACEHOLDER'))
+		// A number or a date closed to the reader is left out, as the server builds the heading
+		var isNumberClosed = !!this.getField('IS_NUMBER_CLOSED_IN_TITLE_PLACEHOLDER');
+		var isDateClosed = !!this.getField('IS_BEGINDATE_CLOSED_IN_TITLE_PLACEHOLDER');
+		if (this.getField('IS_USE_NUMBER_IN_TITLE_PLACEHOLDER') && !(isNumberClosed && isDateClosed))
 		{
-			caption = BX.Loc.getMessage(
-				'CRM_QUOTE_TITLE_MSGVER_1',
-				{
-					'#QUOTE_NUMBER#': this.getField('QUOTE_NUMBER'),
-					'#BEGINDATE#': this.getField('BEGINDATE')
-				}
-			);
+			if (isDateClosed)
+			{
+				caption = BX.Loc.getMessage(
+					'CRM_QUOTE_TITLE_WITHOUT_DATE',
+					{ '#QUOTE_NUMBER#': this.getField('QUOTE_NUMBER') }
+				);
+			}
+			else if (isNumberClosed)
+			{
+				caption = BX.Loc.getMessage(
+					'CRM_QUOTE_TITLE_WITHOUT_NUMBER',
+					{ '#BEGINDATE#': this.getField('BEGINDATE') }
+				);
+			}
+			else
+			{
+				caption = BX.Loc.getMessage(
+					'CRM_QUOTE_TITLE_MSGVER_1',
+					{
+						'#QUOTE_NUMBER#': this.getField('QUOTE_NUMBER'),
+						'#BEGINDATE#': this.getField('BEGINDATE')
+					}
+				);
+			}
 		}
 		else
 		{
@@ -478,15 +498,35 @@ if(typeof BX.Crm.SmartInvoiceModel === "undefined")
 			return title;
 		}
 		var caption = null;
-		if (this.getField('IS_USE_NUMBER_IN_TITLE_PLACEHOLDER'))
+		// A number or a date closed to the reader is left out, as the server builds the heading
+		var isNumberClosed = !!this.getField('IS_NUMBER_CLOSED_IN_TITLE_PLACEHOLDER');
+		var isDateClosed = !!this.getField('IS_BEGINDATE_CLOSED_IN_TITLE_PLACEHOLDER');
+		if (this.getField('IS_USE_NUMBER_IN_TITLE_PLACEHOLDER') && !(isNumberClosed && isDateClosed))
 		{
-			caption = BX.Loc.getMessage(
-				'CRM_SMART_INVOICE_TITLE',
-				{
-					'#NUMBER#': this.getField('ACCOUNT_NUMBER'),
-					'#BEGINDATE#': this.getField('BEGINDATE')
-				}
-			);
+			if (isDateClosed)
+			{
+				caption = BX.Loc.getMessage(
+					'CRM_SMART_INVOICE_TITLE_WITHOUT_DATE',
+					{ '#NUMBER#': this.getField('ACCOUNT_NUMBER') }
+				);
+			}
+			else if (isNumberClosed)
+			{
+				caption = BX.Loc.getMessage(
+					'CRM_SMART_INVOICE_TITLE_WITHOUT_NUMBER',
+					{ '#BEGINDATE#': this.getField('BEGINDATE') }
+				);
+			}
+			else
+			{
+				caption = BX.Loc.getMessage(
+					'CRM_SMART_INVOICE_TITLE',
+					{
+						'#NUMBER#': this.getField('ACCOUNT_NUMBER'),
+						'#BEGINDATE#': this.getField('BEGINDATE')
+					}
+				);
+			}
 		}
 		else
 		{

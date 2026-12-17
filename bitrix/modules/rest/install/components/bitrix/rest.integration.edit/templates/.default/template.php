@@ -37,7 +37,7 @@ $applicationMode = $arResult['APPLICATION_MODE_SAVED'];
 						</div>
 					<?php endif?>
 				<?php endforeach?>
-				<div id="rest-integration-form-error"></div>
+				<div id="rest-integration-form-error" data-testid="rest-integration-form-error"></div>
 				<? if (in_array('INCOMING', $arResult['BLOCK_LIST'])): ?>
 					<div class="integration-row">
 						<div class="integration-row-input-title">
@@ -357,6 +357,7 @@ $applicationMode = $arResult['APPLICATION_MODE_SAVED'];
 											<input
 												type="url"
 												name="<?=$block?>_HANDLER_URL"
+												data-testid="rest-integration-outgoing-url"
 												class="ui-ctl-element integration-required"
 												placeholder="https://example.com/handler.php"
 												value="<?=htmlspecialcharsbx($arResult[$block . '_HANDLER_URL'])?>"

@@ -7,6 +7,7 @@ export type CreationPreviewState = {
 	active: boolean,
 	rootModifierClass: string | null,
 	contentInert: boolean,
+	allowPersonPreview: boolean,
 	hideGlobalSavePanel: boolean,
 	showHeroSaveButton: boolean,
 };
@@ -15,10 +16,8 @@ export type CreationPreviewState = {
 // class, so renaming it here silently un-dims the whole hub.
 const CREATION_PREVIEW_ROOT_CLASS = 'crm-type-hub--creation-preview';
 
-// Deliberately a separate step from "is the mode on": the customer asked for content that is visible
-// but not operable, and inert is how that is done today (opacity alone leaves the controls reachable
-// by keyboard and screen reader). If the ask turns into "let them click around", this one return
-// value becomes false and nothing else in the mode changes.
+// The preview keeps the form visible while its controls stay inert. The person setting is the single
+// exception; other controls remain inert for keyboard and screen-reader users as well as pointer input.
 function shouldInertContent(active: boolean): boolean
 {
 	return active;
@@ -37,7 +36,18 @@ export function resolveCreationPreviewState(params: { isCreationPreview?: unknow
 		active,
 		rootModifierClass: active ? CREATION_PREVIEW_ROOT_CLASS : null,
 		contentInert: shouldInertContent(active),
+		allowPersonPreview: active,
 		hideGlobalSavePanel: active,
 		showHeroSaveButton: active,
 	};
+}
+
+// Cards-section layout opts only the section that owns sp-person out of the section-wide inert state.
+// Within that section every neighboring feature card remains inert during creation preview.
+export function shouldInertCreationPreviewFeatureCard(
+	allowPersonPreview: boolean,
+	recordId: string,
+): boolean
+{
+	return allowPersonPreview && recordId !== 'sp-person';
 }

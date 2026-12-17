@@ -84,10 +84,9 @@ $tagsAreConverting = TagConverter::isProceed();
 		<?php endif; ?>
 
 		BX.Tasks.Scrum.Entry.renderTo(document.getElementById('tasks-scrum-container'));
+		(new BX.UI.ActionsBar.RightButtons({
+			buttonsContainer: document.getElementById('tasks-scrum-right-container'),
+			collapsable: false,
+		})).init();
 	});
-
-	(new BX.UI.ActionsBar.RightButtons({
-		buttonsContainer: document.getElementById('tasks-scrum-right-container'),
-		collapsable: false,
-	})).init();
 </script>

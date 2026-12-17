@@ -23,6 +23,66 @@ jn.define('im/messenger/provider/services/sending/upload-manager', (require, exp
 		error: 'error',
 	});
 
+	// a photo is downscaled only when both of its sides exceed this
+	const RESIZE_LIMIT = 1080;
+
+	// box and quality of the downscale, today's values
+	const RESIZE_PARAMS = Object.freeze({
+		height: 1080,
+		width: 1920,
+		quality: 80,
+	});
+
+	/**
+	 * The only rule of the client-side downscale (ALG-02). A file of the Disk is never touched, the
+	 * flag of sending without compression turns the downscale off, video is always downscaled and a
+	 * photo only when both of its sides exceed the box.
+	 *
+	 * A video note keeps its original only where the caller asks for it: the two upload paths treat
+	 * it differently, and each keeps its own behaviour.
+	 *
+	 * The type is taken from the file system and not from the object of the media library: that is
+	 * the value the task is built on.
+	 *
+	 * @param {{
+	 *  deviceFile: DeviceFile,
+	 *  mimeType: string,
+	 *  sendWithoutCompression: boolean,
+	 *  keepVideoNote?: boolean,
+	 * }} params
+	 * @return {boolean}
+	 */
+	const resolveResize = ({ deviceFile, mimeType, sendWithoutCompression, keepVideoNote = false }) => {
+		if (Type.isPlainObject(deviceFile?.dataAttributes))
+		{
+			return false;
+		}
+
+		if (sendWithoutCompression === true)
+		{
+			return false;
+		}
+
+		if (keepVideoNote === true && Boolean(deviceFile?.isVideoNote))
+		{
+			return false;
+		}
+
+		const fileType = String(mimeType).split('/')[0];
+
+		if (fileType === FileType.video)
+		{
+			return true;
+		}
+
+		if (fileType === FileType.image)
+		{
+			return deviceFile?.height > RESIZE_LIMIT && deviceFile?.width > RESIZE_LIMIT;
+		}
+
+		return false;
+	};
+
 	/**
 	 * @class UploadManager
 	 */
@@ -89,6 +149,7 @@ jn.define('im/messenger/provider/services/sending/upload-manager', (require, exp
 				temporaryFileId,
 				deviceFile,
 				diskFolderId,
+				asFile,
 			} = messageWithFile;
 
 			let deviceFileUrl = deviceFile.url;
@@ -109,9 +170,15 @@ jn.define('im/messenger/provider/services/sending/upload-manager', (require, exp
 
 			const fileInfo = await Filesystem.getFile(deviceFileUrl);
 
+			const shouldResize = resolveResize({
+				deviceFile,
+				mimeType: fileInfo.type,
+				sendWithoutCompression: asFile === true,
+			});
+
 			const taskOptions = {
 				taskId: temporaryFileId,
-				resize: false,
+				resize: shouldResize ? { ...RESIZE_PARAMS } : false,
 				type: fileInfo.type,
 				mimeType: fileInfo.type,
 				folderId: diskFolderId,
@@ -122,29 +189,6 @@ jn.define('im/messenger/provider/services/sending/upload-manager', (require, exp
 					temporaryMessageId,
 				},
 			};
-
-			const fileType = fileInfo.type.split('/')[0];
-			if (
-				fileType === FileType.image && (deviceFile.height > 1080 && deviceFile.width > 1080)
-			)
-			{
-				taskOptions.resize = {
-					height: 1080,
-					width: 1920,
-					quality: 80,
-				};
-			}
-
-			if (
-				fileType === FileType.video
-			)
-			{
-				taskOptions.resize = {
-					height: 1080,
-					width: 1920,
-					quality: 80,
-				};
-			}
 
 			const task = new UploadTask(taskOptions);
 			this.client.addTask(task);
@@ -177,6 +221,7 @@ jn.define('im/messenger/provider/services/sending/upload-manager', (require, exp
 				temporaryFileId,
 				deviceFile,
 				diskFolderId,
+				asFile,
 			} = file;
 
 			let deviceFileUrl = deviceFile.url;
@@ -196,9 +241,17 @@ jn.define('im/messenger/provider/services/sending/upload-manager', (require, exp
 			}
 
 			const fileInfo = await Filesystem.getFile(deviceFileUrl);
+
+			const shouldResize = resolveResize({
+				deviceFile,
+				mimeType: fileInfo.type,
+				sendWithoutCompression: asFile === true,
+				keepVideoNote: true,
+			});
+
 			const taskOptions = {
 				taskId: temporaryFileId,
-				resize: false,
+				resize: shouldResize ? { ...RESIZE_PARAMS } : false,
 				type: fileInfo.type,
 				mimeType: fileInfo.type,
 				folderId: diskFolderId,
@@ -212,27 +265,6 @@ jn.define('im/messenger/provider/services/sending/upload-manager', (require, exp
 					isVideoNote: Boolean(deviceFile.isVideoNote),
 				},
 			};
-
-			const fileType = fileInfo.type.split('/')[0];
-			if (
-				fileType === FileType.image && (deviceFile.height > 1080 && deviceFile.width > 1080)
-			)
-			{
-				taskOptions.resize = {
-					height: 1080,
-					width: 1920,
-					quality: 80,
-				};
-			}
-
-			if (fileType === FileType.video && !deviceFile.isVideoNote)
-			{
-				taskOptions.resize = {
-					height: 1080,
-					width: 1920,
-					quality: 80,
-				};
-			}
 
 			const task = new UploadTask(taskOptions);
 
@@ -284,5 +316,6 @@ jn.define('im/messenger/provider/services/sending/upload-manager', (require, exp
 	module.exports = {
 		UploadManager,
 		UploaderManagerEvent,
+		resolveResize,
 	};
 });

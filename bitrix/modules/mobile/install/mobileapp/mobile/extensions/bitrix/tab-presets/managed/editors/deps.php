@@ -8,7 +8,7 @@ return [
 		'loc',
 		'notify',
 		'selector/widget/entity/tree-selectors/nested-department-selector',
-		'tab-presets',
+		'tab-presets/settings',
 		'tab-presets/managed',
 		'toast',
 		'tokens',

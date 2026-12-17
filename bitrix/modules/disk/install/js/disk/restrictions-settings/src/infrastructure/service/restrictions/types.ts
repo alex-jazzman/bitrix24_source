@@ -22,10 +22,6 @@ export type FormatPolicyResponseDto = {
 	policy: FormatPolicySnapshotDto,
 	presetMap: FormatPresetDto[],
 	availability: string,
-	// None is sent by a server of the first version.
-	departmentsAvailable?: boolean,
-	teamsAvailable?: boolean,
-	rulesLimit?: number,
 };
 
 export type FormatPolicySaveResponseDto = {

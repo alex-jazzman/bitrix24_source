@@ -251,6 +251,14 @@ else
 			unset($result[$code]);
 		}
 	}
+
+	// The list above is a copy of its own, so the system fields closed to the reader leave it here too. The
+	// request names no pipeline of the board: the list is cut by the union of the pipelines.
+	$kanbanEntity = \Bitrix\Crm\Kanban\Entity::getInstance(mb_strtoupper($entityType));
+	if ($kanbanEntity)
+	{
+		$result = $kanbanEntity->setCategoryId(-1)->withoutClosedFields($result);
+	}
 }
 
 $response = Main\Context::getCurrent()->getResponse()->copyHeadersTo(new Main\Engine\Response\Json(array_values($result)));

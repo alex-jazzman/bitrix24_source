@@ -4,7 +4,7 @@
 	flex-wrap: nowrap;
 	align-items: stretch;
 	margin-right: 20px;
-	border: var(--ui-border-width-thin) solid rgba(0, 0, 0, 0.1);
+	border: var(--ui-border-width-thin) solid var(--ui-color-raw-border-000-a1, rgba(0, 0, 0, 0.1));
 	gap: var(--ui-space-inline-2xs);
 	padding: var(--ui-space-inset-md);
 	margin-top: var(--ui-space-stack-xs);

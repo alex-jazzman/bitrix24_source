@@ -2,7 +2,7 @@ import { ajax, Type, type AjaxError, type AjaxResponse } from 'main.core';
 
 import { type CompositionModel } from '../../../model/composition/types';
 import { type PresenceRoster } from '../../../model/presence/types';
-import { mapCompositionDtoToModel, mapPresenceDtoToModel, mapRenameDto } from './mappers';
+import { mapCompositionDtoToModel, mapPresenceDtoToModel, mapRenameDto, mapUnifiedLinkRenameDto } from './mappers';
 import {
 	type CompositionRequest,
 	type HeaderServiceError,
@@ -10,6 +10,7 @@ import {
 	type PresenceRequest,
 	type RenameDto,
 	type RenameRequest,
+	type UnifiedLinkRenameRequest,
 } from './types';
 
 /** Codes the service produces itself; every other code comes from the controller as is. */
@@ -17,6 +18,9 @@ export const HeaderServiceErrorCode = Object.freeze({
 	Unexpected: 'UNEXPECTED',
 	InvalidResponse: 'INVALID_RESPONSE',
 } as const);
+
+/** The actions of the Disk on an object named by its unified link. */
+const UnifiedLinkActionPrefix = 'disk.api.unifiedlinkactions';
 
 /**
  * The `disk.api.documentHeader` controller. A refusal is returned to the caller instead of being
@@ -69,24 +73,44 @@ class DocumentHeaderService
 	{
 		const request: RenameRequest = { documentSessionHash, newName };
 		const response = await this.#runAction('rename', request);
+
+		return mapRenameResponse(response);
+	}
+
+	/**
+	 * The renaming of an opening which holds no session of a document: the object is renamed by its unified
+	 * link, as the Disk renames it, so the rights of the link count as well as the rights on the object.
+	 *
+	 * @param newName the whole name, the extension included
+	 */
+	async renameByUnifiedLink(uniqueCode: string, newName: string): Promise<HeaderServiceResult<RenameDto>>
+	{
+		const request: UnifiedLinkRenameRequest = {
+			uniqueCode,
+			newName,
+			autoCorrect: true,
+			generateUniqueName: true,
+		};
+		const response = await this.#runAction('rename', request, UnifiedLinkActionPrefix);
 		if (!response.success)
 		{
 			return response;
 		}
 
-		const renamed = mapRenameDto(response.data);
+		const renamed = mapUnifiedLinkRenameDto(response.data);
 
 		return renamed === null ? refuseInvalidResponse() : { success: true, data: renamed };
 	}
 
 	async #runAction(
 		action: string,
-		data: CompositionRequest | PresenceRequest | RenameRequest,
+		data: CompositionRequest | PresenceRequest | RenameRequest | UnifiedLinkRenameRequest,
+		actionPrefix: string = this.#actionPrefix,
 	): Promise<HeaderServiceResult<unknown>>
 	{
 		try
 		{
-			const response = await ajax.runAction(`${this.#actionPrefix}.${action}`, { data });
+			const response = await ajax.runAction(`${actionPrefix}.${action}`, { data });
 
 			return { success: true, data: response.data };
 		}
@@ -105,6 +129,18 @@ class DocumentHeaderService
 function signatureField(unifiedLinkSignature: string | undefined): { _uls?: string }
 {
 	return Type.isStringFilled(unifiedLinkSignature) ? { _uls: unifiedLinkSignature } : {};
+}
+
+function mapRenameResponse(response: HeaderServiceResult<unknown>): HeaderServiceResult<RenameDto>
+{
+	if (!response.success)
+	{
+		return response;
+	}
+
+	const renamed = mapRenameDto(response.data);
+
+	return renamed === null ? refuseInvalidResponse() : { success: true, data: renamed };
 }
 
 function refuseInvalidResponse(): HeaderServiceResult<never>

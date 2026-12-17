@@ -6,6 +6,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 
 return [
 	'js' => './dist/vue.bundle.js',
+	'namespace' => 'BX.UI.System.Hint.Vue',
 	'rel' => [
 		'main.core',
 		'ui.system.hint',

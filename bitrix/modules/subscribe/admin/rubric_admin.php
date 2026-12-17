@@ -12,7 +12,6 @@ if ($POST_RIGHT == 'D')
 	$APPLICATION->AuthForm(GetMessage('ACCESS_DENIED'));
 }
 
-$request = \Bitrix\Main\Context::getCurrent()->getRequest();
 $sTableID = 'tbl_rubric';
 $oSort = new CAdminSorting($sTableID, 'ID', 'desc');
 $by = mb_strtoupper($oSort->getField());
@@ -47,10 +46,16 @@ $arFilter = [
 	'CODE' => $currentFilter['find_code'],
 ];
 
-if ($lAdmin->EditAction() && $POST_RIGHT == 'W')
+// EditAction() strips tilde-prefixed keys from $_POST only, not from the request object: read FIELDS after it.
+if ($lAdmin->EditAction() && $POST_RIGHT == 'W' && is_array($_POST['FIELDS'] ?? null))
 {
-	foreach ($request['FIELDS'] as $ID => $arFields)
+	foreach ($_POST['FIELDS'] as $ID => $arFields)
 	{
+		if (!is_array($arFields))
+		{
+			continue;
+		}
+
 		if (!$lAdmin->IsUpdated($ID))
 		{
 			continue;
@@ -202,7 +207,7 @@ $lAdmin->AddHeaders([
 
 while ($arRes = $rsData->GetNext())
 {
-	$row =& $lAdmin->AddRow($arRes['ID'], $arRes);
+	$row = $lAdmin->AddRow($arRes['ID'], $arRes);
 
 	$row->AddInputField('NAME', ['size' => 20]);
 	$row->AddViewField('NAME', '<a href="rubric_edit.php?ID=' . $arRes['ID'] . '&amp;lang=' . LANGUAGE_ID . '">' . $arRes['NAME'] . '</a>');

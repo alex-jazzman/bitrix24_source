@@ -9,7 +9,8 @@
 	width: var(--im-message-base__offset_context-menu);
 	align-self: stretch;
 	flex-shrink: 0;
-	padding: 3px 0;
+	/* The sticky button stops above the quick reaction plate, which rises 16px into the bubble */
+	padding: 3px 0 16px;
 }
 
 .bx-im-message-context-menu__button {

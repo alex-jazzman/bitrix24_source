@@ -45,7 +45,9 @@ this.BX.IM.V2.Component.List = this.BX.IM.V2.Component.List || {};
 				}
 			},
 			handleCreateClick() {
+				im_v2_lib_analytics.Analytics.getInstance().vibecodeApp.onCreateFromChatList();
 				try {
+					// without the analytics option: click_create is already sent above
 					this.openAppCreation();
 				} catch (error) {
 					im_v2_lib_logger.Logger.error('VibecodeCreateSlot: failed to open app creation', error);

@@ -11,12 +11,15 @@ this.BX.UI = this.BX.UI || {};
 	const mailboxType = 'mailbox';
 	class ProviderShowcase {
 		#wasSenderUpdated = false;
+		#companyMail = null;
+		#isCompanyMailActionRunning = false;
 		constructor(options = null) {
 			this.isSender = options.isSender ?? false;
 			this.setSenderCallback = options.setSenderCallback ?? null;
 			this.addSenderCallback = options.addSenderCallback ?? null;
 			this.updateSenderList = options.updateSenderList ?? null;
 			this.sliderOptions = options.sliderOptions ?? {};
+			this.#companyMail = this.#prepareCompanyMailOptions(options.companyMail);
 			this.container = main_core.Tag.render`
 			<div class="showcase-container"></div>
 		`;
@@ -170,6 +173,7 @@ this.BX.UI = this.BX.UI || {};
 			this.showcaseNode = main_core.Tag.render`
 			<ul class="mail-provider-list" aria-label="${main_core.Loc.getMessage('UI_MAIL_PROVIDER_SHOWCASE_TITLE')}"></ul>
 		`;
+			this.#renderCompanyMail();
 			main_core.Dom.append(this.showcaseNode, this.container);
 			this.#createProvidersList();
 			if (!this.isSender || !this.options.isSmtpAvailable) {
@@ -186,6 +190,83 @@ this.BX.UI = this.BX.UI || {};
 				return;
 			}
 			this.#createPromotionShowcase();
+		}
+		#prepareCompanyMailOptions(companyMail) {
+			if (!main_core.Type.isPlainObject(companyMail) || !main_core.Type.isStringFilled(companyMail.title) || !main_core.Type.isStringFilled(companyMail.buttonText) || !main_core.Type.isFunction(companyMail.onButtonClick)) {
+				return null;
+			}
+			return companyMail;
+		}
+		#renderCompanyMail() {
+			if (!this.#companyMail) {
+				return;
+			}
+			const {
+				title,
+				description,
+				buttonText,
+				tilesTitle
+			} = this.#companyMail;
+			const descriptionText = main_core.Type.isString(description) ? description : '';
+			const {
+				root,
+				button
+			} = main_core.Tag.render`
+			<section class="mail-provider-showcase-company-mail" data-testid="mail-provider-showcase-company-mail">
+				<div class="mail-provider-showcase-company-mail-content">
+					<h3 class="mail-provider-showcase-company-mail-title">${main_core.Text.encode(title)}</h3>
+					<p class="mail-provider-showcase-company-mail-description">${main_core.Text.encode(descriptionText)}</p>
+				</div>
+				<button
+					type="button"
+					class="ui-btn ui-btn-primary ui-btn-round mail-provider-showcase-company-mail-button"
+					data-testid="mail-provider-showcase-company-mail-button"
+					ref="button"
+				>${main_core.Text.encode(buttonText)}</button>
+			</section>
+		`;
+			main_core.Event.bind(button, 'click', () => this.#handleCompanyMailClick(button));
+			main_core.Dom.append(root, this.container);
+			if (main_core.Type.isStringFilled(tilesTitle)) {
+				main_core.Dom.append(main_core.Tag.render`
+				<h3 class="mail-provider-showcase-tiles-title">${main_core.Text.encode(tilesTitle)}</h3>
+			`, this.container);
+			}
+		}
+		#handleCompanyMailClick(button) {
+			if (this.#isCompanyMailActionRunning) {
+				return;
+			}
+			let result = null;
+			try {
+				// Called synchronously: the handler may open a window, which browsers allow only within the click.
+				result = this.#companyMail.onButtonClick();
+			} catch {
+				return;
+			}
+			if (!main_core.Type.isObjectLike(result) || !main_core.Type.isFunction(result.then)) {
+				return;
+			}
+			this.#setCompanyMailButtonBusy(button, true);
+			Promise.resolve(result).catch(() => {}).finally(() => {
+				this.#setCompanyMailButtonBusy(button, false);
+			});
+		}
+		#setCompanyMailButtonBusy(button, isBusy) {
+			this.#isCompanyMailActionRunning = isBusy;
+			if (isBusy) {
+				main_core.Dom.addClass(button, 'ui-btn-wait');
+				main_core.Dom.attr(button, {
+					'aria-busy': 'true',
+					disabled: 'disabled'
+				});
+			} else {
+				main_core.Dom.removeClass(button, 'ui-btn-wait');
+				main_core.Dom.attr(button, {
+					'aria-busy': null,
+					disabled: null
+				});
+			}
 		}
 		#createProvidersList() {
 			if (!this.providers) {

@@ -41,7 +41,7 @@
 .tasks-task-time-tracking-sheet-close {
 	display: flex;
 	align-items: center;
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
 }
 
 .tasks-task-time-tracking-sheet-filter:focus-visible,

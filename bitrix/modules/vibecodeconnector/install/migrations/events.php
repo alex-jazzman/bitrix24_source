@@ -3,6 +3,13 @@
 $migration = \Bitrix\Main\UpdateSystem\Migration::getInstance();
 $event = $migration->event();
 
+$event->register(
+	'main',
+	'OnAfterSetOption',
+	\Bitrix\Vibecodeconnector\Internal\Integration\Main\EventHandler\MarketSubscriptionEventHandler::class,
+	'onAfterSetOption',
+);
+
 $event->registerCompatible(
 	'main',
 	'OnAfterUserAdd',
@@ -20,19 +27,19 @@ $event
 	->register(
 		'im',
 		'OnBeforeCreateExternalChatVibecodeApp',
-		\Bitrix\Vibecodeconnector\Infrastructure\Integration\Im\EventHandler\GuardCreate::class,
+		\Bitrix\Vibecodeconnector\Internal\Integration\Im\EventHandler\GuardCreate::class,
 		'execute',
 	)
 	->register(
 		'im',
 		'OnFilterUsersByAccessExternalChatVibecodeApp',
-		\Bitrix\Vibecodeconnector\Infrastructure\Integration\Im\EventHandler\FilterUsersByAccess::class,
+		\Bitrix\Vibecodeconnector\Internal\Integration\Im\EventHandler\FilterUsersByAccess::class,
 		'execute',
 	)
 	->register(
 		'im',
 		'OnGetUsersForRecentExternalChatVibecodeApp',
-		\Bitrix\Vibecodeconnector\Infrastructure\Integration\Im\EventHandler\GetUsersForRecent::class,
+		\Bitrix\Vibecodeconnector\Internal\Integration\Im\EventHandler\GetUsersForRecent::class,
 		'execute',
 	)
 	->register(
@@ -50,13 +57,13 @@ $event
 	->register(
 		'im',
 		'OnResolveManageCapabilityExternalChatVibecodeApp',
-		\Bitrix\Vibecodeconnector\Infrastructure\Integration\Im\EventHandler\ResolveManageCapability::class,
+		\Bitrix\Vibecodeconnector\Internal\Integration\Im\EventHandler\ResolveManageCapability::class,
 		'execute',
 	)
 	->register(
 		'im',
 		'OnCreateEntityLinkExternalChatVibecodeApp',
-		\Bitrix\Vibecodeconnector\Infrastructure\Integration\Im\EventHandler\CreateEntityLink::class,
+		\Bitrix\Vibecodeconnector\Internal\Integration\Im\EventHandler\CreateEntityLink::class,
 		'execute',
 	)
 	->registerCompatible(
@@ -82,6 +89,42 @@ $event
 		'OnMemberDeleted',
 		\Bitrix\Vibecodeconnector\Internal\Integration\Main\EventHandler\UserEventHandler::class,
 		'onMemberDeleted',
+	)
+	->register(
+		'humanresources',
+		'OnNodeAdded',
+		\Bitrix\Vibecodeconnector\Internal\Integration\HumanResources\EventHandler\StructureEventHandler::class,
+		'onNodeAdded',
+	)
+	->register(
+		'humanresources',
+		'OnNodeUpdated',
+		\Bitrix\Vibecodeconnector\Internal\Integration\HumanResources\EventHandler\StructureEventHandler::class,
+		'onNodeUpdated',
+	)
+	->register(
+		'humanresources',
+		'OnNodeDeleted',
+		\Bitrix\Vibecodeconnector\Internal\Integration\HumanResources\EventHandler\StructureEventHandler::class,
+		'onNodeDeleted',
+	)
+	->register(
+		'humanresources',
+		'OnRelationAdded',
+		\Bitrix\Vibecodeconnector\Internal\Integration\HumanResources\EventHandler\StructureEventHandler::class,
+		'onRelationAdded',
+	)
+	->register(
+		'humanresources',
+		'OnRelationDeleted',
+		\Bitrix\Vibecodeconnector\Internal\Integration\HumanResources\EventHandler\StructureEventHandler::class,
+		'onRelationDeleted',
+	)
+	->register(
+		'humanresources',
+		'OnRelationPartDeleted',
+		\Bitrix\Vibecodeconnector\Internal\Integration\HumanResources\EventHandler\StructureEventHandler::class,
+		'onRelationPartDeleted',
 	)
 	->registerCompatible(
 		'main',
@@ -118,6 +161,12 @@ $event
 		'onCollectSidePanelBindings',
 		\Bitrix\Vibecodeconnector\Internal\Integration\Intranet\EventHandler\CollectSidePanelBindings::class,
 		'handle',
+	)
+	->register(
+		'intranet',
+		'onLicenseHasChanged',
+		\Bitrix\Vibecodeconnector\Internal\Integration\Intranet\EventHandler\PortalTariffEventHandler::class,
+		'onLicenseHasChanged',
 	)
 	->register(
 		'intranet',

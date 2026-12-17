@@ -1,10 +1,16 @@
 import { defineComponent, type PropType } from 'ui.vue3';
 import { locMixin } from 'ui.vue3.mixins.loc-mixin';
 import { TextXs } from 'ui.system.typography.vue';
+import { BInput, InputSize } from 'ui.system.input.vue';
 import { Button as UiButton, AirButtonStyle, ButtonSize } from 'ui.vue3.components.button';
 import { CrmHubPassportHero, type ScalarRecord, type SettingsRecord } from 'crm.settings-hub';
 
-import { hasPassportAddress } from '../lib/passport-address/passport-address';
+import {
+	ADDRESS_PREFIX,
+	canEditAddress,
+	hasPassportAddress,
+	shouldWarnAboutAddress,
+} from '../lib/passport-address/passport-address';
 import { readSectionUrl } from '../lib/read-section-url/read-section-url';
 import { canSubmitCreate } from '../lib/create-mode/create-mode';
 import { buildPassportUpdate } from '../lib/hub-update/hub-update';
@@ -42,9 +48,13 @@ const DESCRIPTION_PLACEHOLDER_PHRASE = 'CRM_AUTOMATED_SOLUTION_DETAILS_HUB_DESCR
 // phrase that says what to write, as the smart process passport does (PM, 12.10).
 const DESCRIPTION_FIELD_PLACEHOLDER_PHRASE = 'CRM_AUTOMATED_SOLUTION_DETAILS_HUB_DESCRIPTION_FIELD_PLACEHOLDER';
 
+// The field holds only the code, so its accessible name says which part of the address it is.
+const ADDRESS_CODE_ARIA_PHRASE = 'CRM_AUTOMATED_SOLUTION_DETAILS_HUB_ADDRESS_CODE_ARIA';
+const ADDRESS_WARNING_PHRASE = 'CRM_AUTOMATED_SOLUTION_DETAILS_HUB_ADDRESS_WARNING';
+
 export const CrmHubCrmPassport = defineComponent({
 	name: 'CrmHubCrmPassport',
-	components: { CrmHubPassportHero, TextXs, UiButton },
+	components: { CrmHubPassportHero, TextXs, UiButton, BInput },
 	mixins: [locMixin],
 	props: {
 		// ПОЛНЫЙ список записей, не срез раздела: паспорт стоит над секциями, и своих записей слот
@@ -72,11 +82,23 @@ export const CrmHubCrmPassport = defineComponent({
 			type: Boolean,
 			default: false,
 		},
+		// The server message of a refused address; the other save errors stay in the alert of the app.
+		addressError: {
+			type: String,
+			default: '',
+		},
 	},
-	emits: ['update', 'save', 'cancel'],
+	emits: ['update', 'update:code', 'save', 'cancel'],
 	setup(): Object
 	{
-		return { AirButtonStyle, ButtonSize };
+		return {
+			AirButtonStyle,
+			ButtonSize,
+			InputSize,
+			ADDRESS_PREFIX,
+			ADDRESS_CODE_ARIA_PHRASE,
+			ADDRESS_WARNING_PHRASE,
+		};
 	},
 	data(): { isHeroEditing: boolean }
 	{
@@ -141,6 +163,25 @@ export const CrmHubCrmPassport = defineComponent({
 		hasAddress(): boolean
 		{
 			return hasPassportAddress(this.addressUrl, this.addressRecord);
+		},
+		// The typed code, kept as it is until the save answer or "Cancel" replace it.
+		code(): string
+		{
+			return String(this.snapshot.code ?? '');
+		},
+		isAddressEditable(): boolean
+		{
+			return canEditAddress({
+				isSupported: this.snapshot.isAddressEditingSupported === true,
+				readOnly: this.readOnly,
+				isCreateMode: this.isCreateMode,
+				addressUrl: this.addressUrl,
+				addressRecord: this.addressRecord,
+			});
+		},
+		showAddressWarning(): boolean
+		{
+			return shouldWarnAboutAddress(this.isAddressEditable, this.isCreateMode);
 		},
 		// Имя — единственное обязательное поле рабочего места, без него crm.automatedsolution.add
 		// вернёт ошибку. `disabled` тут законен: запрет заказчика на disabled относится к содержимому
@@ -264,6 +305,10 @@ export const CrmHubCrmPassport = defineComponent({
 		{
 			this.$emit('cancel');
 		},
+		handleCodeUpdate(value: string): void
+		{
+			this.$emit('update:code', value);
+		},
 		handleDescriptionUpdate(value: string): void
 		{
 			const update = buildPassportUpdate(this.records, 'crm-description', value);
@@ -329,14 +374,47 @@ export const CrmHubCrmPassport = defineComponent({
 				Адрес — в слот placement (под названием и подписью), а НЕ в prop locationTitle: тот
 				прогоняется через loc() и ждёт код фразы, поэтому URL там стал бы пустой строкой.
 			-->
-			<template v-if="hasAddress" #placement>
+			<!--
+				The saved address stays above the field as the server built it; the field edits only its code, the
+				fixed prefix is not part of the value. On creation there is no address yet: an empty field leaves
+				it to the server.
+			-->
+			<template v-if="hasAddress || isAddressEditable" #placement>
 				<span
 					class="crm-automated-solution-hub-passport__address"
 					data-testid="crm-automated-solution-hub-passport-address"
 				>
 					<TextXs class="crm-automated-solution-hub-passport__address-label">{{ loc(addressRecord.title) }}</TextXs>
-					<TextXs accent class="crm-automated-solution-hub-passport__address-value">{{ addressUrl }}</TextXs>
+					<TextXs
+						v-if="hasAddress"
+						accent
+						class="crm-automated-solution-hub-passport__address-value"
+					>{{ addressUrl }}</TextXs>
 				</span>
+				<div v-if="isAddressEditable" class="crm-automated-solution-hub-passport__address-edit">
+					<div class="crm-automated-solution-hub-passport__address-field">
+						<TextXs
+							class="crm-automated-solution-hub-passport__address-prefix"
+							data-testid="crm-automated-solution-hub-passport-address-prefix"
+						>{{ ADDRESS_PREFIX }}</TextXs>
+						<BInput
+							class="crm-automated-solution-hub-passport__address-input"
+							:model-value="code"
+							:size="InputSize.Sm"
+							:error="addressError"
+							:aria-label="loc(ADDRESS_CODE_ARIA_PHRASE)"
+							:readonly="isWaiting"
+							data-testid="crm-automated-solution-hub-passport-address-input"
+							stretched
+							@update:modelValue="handleCodeUpdate"
+						/>
+					</div>
+					<TextXs
+						v-if="showAddressWarning"
+						class="crm-automated-solution-hub-passport__address-warning"
+						data-testid="crm-automated-solution-hub-passport-address-warning"
+					>{{ loc(ADDRESS_WARNING_PHRASE) }}</TextXs>
+				</div>
 			</template>
 		</CrmHubPassportHero>
 	`,

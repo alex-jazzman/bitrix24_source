@@ -15,7 +15,21 @@ export type HtmlFragmentContext = ImageContext & {
 export const SUMMARY_PLAN = '#summary';
 
 // The source is where a node the DOM keeps only as a comment takes its spelling back from.
-type FragmentContext = HtmlFragmentContext & { readonly source: string };
+type FragmentContext = HtmlFragmentContext & {
+	readonly source: string;
+	// The texts of the comment nodes that the source spells as a comment; read once, on the first of them.
+	readonly spelledComments: () => ReadonlySet<string>;
+	// The processing instructions of the source by what the parser reads out of them; read once as well.
+	readonly instructions: () => InstructionSpellings;
+};
+
+type InstructionSpellings = {
+	readonly values: readonly string[];
+	// The index of the first instruction whose name runs straight into its data, by the two joined.
+	readonly joined: ReadonlyMap<string, number>;
+	// The same for a name and data with whitespace between them, by the two with a line feed between.
+	readonly spaced: ReadonlyMap<string, number>;
+};
 
 const supportedElements = new Set([
 	'table', 'thead', 'tbody', 'tr', 'th', 'td', 'p', 'br', 'strong', 'b', 'em', 'i', 'del', 's', 'ins', 'u',
@@ -84,7 +98,22 @@ export function convertHtmlFragment(
 	template.innerHTML = source;
 	new WhitespaceCollapser().collapse(template.content);
 	const nodes = [...template.content.childNodes];
-	const fragment = { ...context, source };
+	let spelled: ReadonlySet<string> | null = null;
+	let instructions: InstructionSpellings | null = null;
+	const fragment = {
+		...context,
+		source,
+		spelledComments: (): ReadonlySet<string> => {
+			spelled ??= spelledComments(template.content, source);
+
+			return spelled;
+		},
+		instructions: (): InstructionSpellings => {
+			instructions ??= instructionSpellings(source);
+
+			return instructions;
+		},
+	};
 	const kept = nodes.filter((node) => !isLayoutBesideBlock(node));
 	const plans = parent === 'details' && !context.supportedTags.has('spoiler')
 		? unwrappedDetailsBody(kept, fragment)
@@ -123,7 +152,9 @@ class WhitespaceCollapser
 
 	#collapseChildren(parent: Node): void
 	{
-		for (const node of parent.childNodes)
+		// Walked by the sibling links: a change of a text node makes WebKit count a live childNodes list
+		// from its start again, so a cell of thousands of paragraphs took a square of their number
+		for (let node = parent.firstChild; !Type.isNull(node); node = node.nextSibling)
 		{
 			if (Type.isTextNode(node))
 			{
@@ -213,7 +244,7 @@ function convertNode(node: Node, context: FragmentContext, parentTag: string | n
 	{
 		context.loss('literal-fallback');
 
-		return context.text(processingInstructionSpelling(node, context.source));
+		return context.text(processingInstructionSpelling(node, context.instructions()));
 	}
 
 	// CDATA sections and processing instructions can also arrive as comments.
@@ -221,7 +252,7 @@ function convertNode(node: Node, context: FragmentContext, parentTag: string | n
 	{
 		context.loss('literal-fallback');
 
-		return context.text(commentSpelling(node.textContent ?? '', context.source));
+		return context.text(commentSpelling(node.textContent ?? '', context.spelledComments()));
 	}
 
 	if (node.nodeType === Node.PROCESSING_INSTRUCTION_NODE)
@@ -241,28 +272,111 @@ function convertNode(node: Node, context: FragmentContext, parentTag: string | n
 	return convertElement(node, context, parentTag);
 }
 
-function processingInstructionSpelling(node: Node, source: string): string
+// The first instruction of the source that reads as the node does: its name, whitespace or none, its data.
+function processingInstructionSpelling(node: Node, spellings: InstructionSpellings): string
 {
-	const opening = `<?${node.nodeName}`;
+	const name = node.nodeName;
 	const data = node.textContent ?? '';
-	const instruction = source.match(/<\?[\s\S]*?\?>/g)?.find((value) => (
-		value.startsWith(opening)
-		&& value.slice(opening.length, -2).replace(/^[\t\n\f\r ]+/, '') === data
-	));
+	// data never opens with whitespace: the parser leaves it between the name and the data
+	const found = /^[\t\n\f\r ]/.test(data)
+		? []
+		: [spellings.joined.get(`${name}${data}`), spellings.spaced.get(`${name}\n${data}`)]
+			.filter((index) => !Type.isUndefined(index))
+	;
 
-	return instruction ?? `${opening} ${data}?>`;
+	return found.length > 0 ? spellings.values[Math.min(...found)] : `<?${name} ${data}?>`;
+}
+
+// The source is read once for all its instructions: matched against the source node by node,
+// the same costs a square of their number.
+function instructionSpellings(source: string): InstructionSpellings
+{
+	const values: string[] = [];
+	const joined = new Map<string, number>();
+	const spaced = new Map<string, number>();
+	for (let start = source.indexOf('<?'); start !== -1;)
+	{
+		const end = source.indexOf('?>', start + 2);
+		if (end === -1)
+		{
+			break;
+		}
+
+		const body = source.slice(start + 2, end);
+		const index = values.push(source.slice(start, end + 2)) - 1;
+		if (!joined.has(body))
+		{
+			joined.set(body, index);
+		}
+
+		// a name holds no whitespace, so the first run of it is where the name ends
+		const space = /[\t\n\f\r ]+/.exec(body);
+		const key = space ? `${body.slice(0, space.index)}\n${body.slice(space.index + space[0].length)}` : null;
+		if (!Type.isNull(key) && !spaced.has(key))
+		{
+			spaced.set(key, index);
+		}
+
+		start = source.indexOf('<?', end + 2);
+	}
+
+	return { values, joined, spaced };
 }
 
 // A processing instruction or a CDATA section arrives as a comment and takes back its own spelling.
-function commentSpelling(data: string, source: string): string
+function commentSpelling(data: string, spelled: ReadonlySet<string>): string
 {
-	const comment = `<!--${data}-->`;
-	if (source.includes(comment))
+	if (spelled.has(data))
 	{
-		return comment;
+		return `<!--${data}-->`;
 	}
 
 	return data.startsWith('?') ? `<${data}>` : `<!${data}>`;
+}
+
+// The texts of the comment nodes of a fragment whose spelling as a comment stands anywhere in its source.
+// The source is read once for all of them: asked of the source node by node, the same costs a square
+// of their number. A comment text holds no "-->", so the spelling can only run from a "<!--"
+// to the first "-->" after it.
+function spelledComments(root: Node, source: string): ReadonlySet<string>
+{
+	const texts = new Set<string>();
+	const lengths = new Set<number>();
+	const walker = document.createTreeWalker(root, NodeFilter.SHOW_COMMENT);
+	for (let node = walker.nextNode(); !Type.isNull(node); node = walker.nextNode())
+	{
+		const text = node.textContent ?? '';
+		texts.add(text);
+		lengths.add(text.length);
+	}
+
+	const spelled = new Set<string>();
+	let end = -1;
+	for (let opening = source.indexOf('<!--'); opening !== -1; opening = source.indexOf('<!--', opening + 1))
+	{
+		const start = opening + 4;
+		if (end < start)
+		{
+			end = source.indexOf('-->', start);
+			if (end === -1)
+			{
+				break;
+			}
+		}
+
+		// The length is compared first: the texts of nested openings overlap, and cutting each of them out
+		// to look it up would cost a square again
+		if (lengths.has(end - start))
+		{
+			const text = source.slice(start, end);
+			if (texts.has(text))
+			{
+				spelled.add(text);
+			}
+		}
+	}
+
+	return spelled;
 }
 
 function convertElement(element: Element, context: FragmentContext, parentTag: string | null): NodePlan[]

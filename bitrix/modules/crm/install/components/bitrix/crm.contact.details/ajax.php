@@ -101,6 +101,18 @@ elseif($action === 'SAVE')
 
 	$ID = isset($_POST['ACTION_ENTITY_ID']) ? max((int)$_POST['ACTION_ENTITY_ID'], 0) : 0;
 
+	if ($ID > 0)
+	{
+		// the category of an existing item is read from the database: the request value is not trusted
+		$categoryID = Container::getInstance()->getFactory(\CCrmOwnerType::Contact)->getItemCategoryId($ID);
+		if ($categoryID === null)
+		{
+			__CrmContactDetailsEndJsonResonse([
+				'ERROR' => \Bitrix\Main\Localization\Loc::getMessage('CRM_TYPE_ITEM_PERMISSIONS_UPDATE_DENIED'),
+			]);
+		}
+	}
+
 	if(($ID > 0 && !\CCrmContact::CheckUpdatePermission($ID, $currentUserPermissions, $categoryID))
 		|| ($ID === 0 && !\CCrmContact::CheckCreatePermission($currentUserPermissions, $categoryID))
 	)
@@ -421,20 +433,34 @@ elseif($action === 'SAVE')
 		{
 			if($isCopyMode)
 			{
+				$copyRule = (new \Bitrix\Crm\V2\Internal\Service\SystemField\LegacySurfaceGuard())->copyRule(
+					\Bitrix\Crm\V2\Public\EntityType::contact(),
+					$categoryID,
+					(int)($sourceFields['CATEGORY_ID'] ?? $categoryID),
+					(int)$currentUserID,
+				);
+				$fields = $copyRule->withoutSubstitutes($fields);
+
 				if(!isset($fields['ASSIGNED_BY_ID']))
 				{
 					$fields['ASSIGNED_BY_ID'] = $currentUserID;
 				}
 
 				\Bitrix\Crm\Entity\EntityEditor::prepareForCopy($fields, $userType);
+				$formFields = $fields;
 				$merger = new \Bitrix\Crm\Merger\ContactMerger($currentUserID, false);
 				//Merge with disabling of multiple user fields (SKIP_MULTIPLE_USER_FIELDS = TRUE)
+				//and keeping "No" of boolean user fields chosen in the copy form (PRESERVE_TARGET_BOOLEAN_FALSE = TRUE)
 				$merger->mergeFields(
 					$sourceFields,
 					$fields,
 					true,
-					array('SKIP_MULTIPLE_USER_FIELDS' => true)
+					array(
+						'SKIP_MULTIPLE_USER_FIELDS' => true,
+						'PRESERVE_TARGET_BOOLEAN_FALSE' => true,
+					)
 				);
+				$fields = $copyRule->applyTo($fields, $formFields, $sourceFields);
 			}
 
 			Tracking\UI\Details::appendEntityFieldValue($fields, $_POST);
@@ -468,7 +494,16 @@ elseif($action === 'SAVE')
 					$fields['EXPORT'] = 'Y';
 				}
 
-				$ID = $entity->Add($fields, true, $saveOptions);
+				$save = static function () use ($entity, &$fields, $saveOptions) {
+					return $entity->Add($fields, true, $saveOptions);
+				};
+				$ID = $conversionWizard instanceof \Bitrix\Crm\Conversion\LeadConversionWizard
+					? $conversionWizard->runWithPreparedDiskCopy($save)
+					: ($isCopyMode
+						? (new Crm\Integration\UI\RichTextFile\Disk\DiskCopyFromFields())->runSameTypeCopy(
+							\CCrmOwnerType::Contact, $sourceEntityID, $fields, $currentUserID, $save,
+						)
+						: $save());
 				if($ID <= 0)
 				{
 					$checkExceptions = $entity->GetCheckExceptions();
@@ -477,6 +512,9 @@ elseif($action === 'SAVE')
 			}
 			else
 			{
+				// a required field the card sent empty must not be saved even if it was empty before
+				$saveOptions[Crm\Entity\Compatibility\Adapter\Operation::OPTION_CHECK_REQUIRED_SUBMITTED_FIELDS] = true;
+
 				if(!$entity->Update($ID, $fields, true, true,  $saveOptions))
 				{
 					$checkExceptions = $entity->GetCheckExceptions();
@@ -549,6 +587,20 @@ elseif($action === 'SAVE')
 		);
 		//endregion
 
+		$runActualFields = $fields;
+		$runPreviousFields = $presentFields;
+		if (!$isNew)
+		{
+			// The source before the write and the one the write sets: the triggers compare them as a changed field.
+			Tracking\UI\Details::appendSourceComparison(
+				\CCrmOwnerType::Contact,
+				(int)$ID,
+				$_POST,
+				$runActualFields,
+				$runPreviousFields
+			);
+		}
+
 		Tracking\UI\Details::saveEntityData(
 			\CCrmOwnerType::Contact,
 			$ID,
@@ -556,14 +608,21 @@ elseif($action === 'SAVE')
 			$isNew
 		);
 
+		if ($isNew && $conversionWizard !== null)
+		{
+			// After the form: bound earlier, the trace of the converted entity would take the source of the form.
+			// Before the business processes started below: they must see the trace of the converted entity.
+			$conversionWizard->bindSourceTraceTo(\CCrmOwnerType::Contact, $ID);
+		}
+
 		$bpParameters = $_POST['bizproc_parameters'] ?? null;
 		$starter = new Crm\Integration\BizProc\Starter\CrmStarter(
 			new Crm\Integration\BizProc\Starter\Dto\DocumentDto(\CCrmOwnerType::Contact, (int)$ID)
 		);
 		$starter->runProcess(
 			new Crm\Integration\BizProc\Starter\Dto\RunDataDto(
-				actualFields: $fields,
-				previousFields: $presentFields,
+				actualFields: $runActualFields,
+				previousFields: $runPreviousFields,
 				userId: $currentUserID,
 				parameters: is_array($bpParameters) || is_string($bpParameters) ? $bpParameters : null,
 			),

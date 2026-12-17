@@ -18,7 +18,6 @@ $MESS["CRM_LEAD_SUBSCRIBE_TITLE"] = "Отправить письмо";
 $MESS["CRM_LEAD_SUBSCRIBE"] = "Отправить письмо";
 $MESS["CRM_LEAD_DELETE_CONFIRM"] = "Вы уверены, что хотите удалить?";
 $MESS["CRM_LEAD_CONVERT_TITLE"] = "Конвертировать лид";
-$MESS["CRM_LEAD_CONVERT"] = "Конвертировать лид";
 $MESS["CRM_STATUS_INIT_MSGVER_1"] = "- Стадия лида -";
 $MESS["CRM_LEAD_CALENDAR_TITLE"] = "Добавить новую запись в календарь";
 $MESS["CRM_LEAD_CALENDAR"] = "Добавить звонок/встречу";

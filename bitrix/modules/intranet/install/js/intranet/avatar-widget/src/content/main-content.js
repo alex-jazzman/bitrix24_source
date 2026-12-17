@@ -3,6 +3,7 @@ import { EventEmitter } from 'main.core.events';
 import { AvatarRound, AvatarRoundExtranet, AvatarRoundGuest, AvatarBase } from 'ui.avatar';
 import { WorkStatusControlPanel } from 'timeman.work-status-control-panel';
 import { Content } from './content';
+import { getCachedWorkStatusPanel } from './work-status-panel';
 import { Analytics } from '../analytics';
 import type { MainContentOptions } from '../types';
 import { ExtensionTool } from '../tools/extension-tool';
@@ -14,6 +15,13 @@ import { SalaryVacationTool } from '../tools/salary-vacation-tool';
 export class MainContent extends Content
 {
 	#activeOnclick: boolean = true;
+	#workStatusControlPanel: ?WorkStatusControlPanel = null;
+
+	destroy(): void
+	{
+		this.#workStatusControlPanel?.destroy?.();
+		this.#workStatusControlPanel = null;
+	}
 
 	getConfig(): Object
 	{
@@ -209,18 +217,18 @@ export class MainContent extends Content
 
 	#getWorkStatusControlPanel(): ?HTMLElement
 	{
-		return this.cache.remember('taskStatusActions', () => {
-			try
-			{
-				return (new WorkStatusControlPanel()).renderWorkStatusControlPanel();
-			}
-			catch (error)
-			{
-				console.error(error);
+		return getCachedWorkStatusPanel(
+			this.cache,
+			() => {
+				this.#workStatusControlPanel = new WorkStatusControlPanel();
 
-				return null;
-			}
-		});
+				return this.#workStatusControlPanel.renderWorkStatusControlPanel();
+			},
+			(error) => {
+				this.destroy();
+				console.error(error);
+			},
+		);
 	}
 
 	#getToolsContainer(): ?HTMLElement

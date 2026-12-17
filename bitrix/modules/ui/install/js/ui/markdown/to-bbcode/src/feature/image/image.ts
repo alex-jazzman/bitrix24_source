@@ -4,6 +4,8 @@ import { type NodePlan } from '../../model/result/result';
 
 export type ImageContext = {
 	readonly supportedTags: ReadonlySet<string>;
+	// The alt goes to the attribute of [img] instead of the text next to it
+	readonly altAttribute: boolean;
 	readonly plan: (
 		name: string,
 		children?: readonly NodePlan[],
@@ -15,7 +17,8 @@ export type ImageContext = {
 	readonly url: (value: string, image: boolean) => boolean;
 };
 
-// A picture of Markdown or of HTML keeps its alt and title as text next to it; only an img element has a size.
+// A picture of Markdown or of HTML keeps its alt and title as text next to it, or its alt as the attribute when
+// the context asks; only an img element has a size.
 export function imagePlans(
 	source: string,
 	alt: string,
@@ -30,8 +33,10 @@ export function imagePlans(
 	const allowed = context.url(source, holdsImages);
 	if (allowed && holdsImages)
 	{
-		const image = context.plan('img', context.text(encodeTagValue(source)), '', size);
-		const metadata = [alt, extraTitle].filter((value) => value.length > 0);
+		const altAttribute = context.altAttribute && alt.length > 0;
+		const attributes = altAttribute ? { ...size, alt } : size;
+		const image = context.plan('img', context.text(encodeTagValue(source)), '', attributes);
+		const metadata = [altAttribute ? '' : alt, extraTitle].filter((value) => value.length > 0);
 		if (metadata.length === 0)
 		{
 			return [image];

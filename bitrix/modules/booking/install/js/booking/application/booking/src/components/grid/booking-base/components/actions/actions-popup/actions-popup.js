@@ -184,6 +184,7 @@ export const BookingActionsPopup = {
 					:bookingId
 					:resourceId
 					:disabled="Boolean(options?.overbooking?.disabled)"
+					:disabledHint="options?.overbooking?.disabledHint ?? ''"
 					@close="$emit('close')"
 				/>
 				<Waitlist v-if="!options?.waitList?.hidden" :bookingId/>

@@ -5,3 +5,4 @@ $MESS['CRM_APR_DESC'] = 'Добавить товарную позицию в д�
 $MESS['CRM_APR_NAME_1'] = 'Добавить товар';
 $MESS['CRM_APR_DESC_1'] = 'Добавляет нужные товары в элемент';
 $MESS['CRM_APR_DESC_2'] = 'Добавляет нужную товарную позицию в элемент';
+$MESS['CRM_APR_RETURN_PRODUCT_ROW_ID'] = 'ID товарной позиции';

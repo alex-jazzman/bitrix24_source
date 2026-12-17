@@ -4,7 +4,7 @@ import { Outline } from 'ui.icon-set.api.core';
 import { Notifier } from 'ui.notification-manager';
 
 import { UiResourceWizardItem } from 'booking.component.ui-resource-wizard-item';
-import { aiAgentLauncherService, AiAgentErrorCode } from 'booking.provider.service.ai-agent-launcher-service';
+import { aiAgentLauncherFeature, AiAgentErrorCode } from 'booking.feature.ai-agent-launcher';
 import 'ui.buttons';
 import './ai-settings.css';
 
@@ -39,7 +39,7 @@ export const AiSettings = {
 			this.isLoading = true;
 			try
 			{
-				const { errors } = await aiAgentLauncherService.launch();
+				const { errors } = await aiAgentLauncherFeature.launch();
 
 				const isAccessDenied = errors.some(
 					(error) => error.code === AiAgentErrorCode.START_ACCESS_DENIED,

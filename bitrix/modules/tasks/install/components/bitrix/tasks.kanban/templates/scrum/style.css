@@ -47,7 +47,20 @@
 	border-bottom: 1px solid transparent;
 	background: none;
 	outline: none;
-	padding: 0;
+	padding: 1px 0 0;
+	line-height: 1.375;
+}
+
+.tasks-scrum-kanban-group-header-tick .ui-btn:focus-visible,
+html[data-input-modality="keyboard"] .tasks-scrum-kanban-group-header-tick .ui-btn:focus:not(:focus-visible) {
+	outline-width: var(--ui-focus-outline-width);
+	outline-color: var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset-inset);
+}
+
+.tasks-scrum-kanban-group-header-name a:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
 }
 
 .tasks-scrum-kanban-group-header-story-points {
@@ -95,6 +108,14 @@
 	border-radius: var(--ui-border-radius-md);
 	font: 31px/42px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-light, 300);
+}
+
+.bitrix24-light-theme .tasks-kanban__start {
+	color: var(--ui-color-base-black-fixed);
+}
+
+.bitrix24-dark-theme .tasks-kanban__start {
+	color: var(--ui-color-base-1);
 }
 
 .bitrix24-default-theme .tasks-kanban__start,

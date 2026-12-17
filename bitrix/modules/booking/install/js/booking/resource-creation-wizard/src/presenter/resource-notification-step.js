@@ -2,17 +2,22 @@ import { Event, Loc, Text, Type } from 'main.core';
 import { Notifier } from 'ui.notification-manager';
 import { ConditionChecker, Types as SenderTypes } from 'crm.messagesender';
 
-import { Communication, EventName, Model, NotificationFieldsMap } from 'booking.const';
-import { resourceService } from 'booking.provider.service.resources-service';
-import { resourceTypeService } from 'booking.provider.service.resources-type-service';
+import { Communication, ErrorCode, EventName, Model, NotificationFieldsMap } from 'booking.const';
+import { resourceFeature } from 'booking.feature.resources';
+import { resourceTypeFeature } from 'booking.feature.resource-type';
 import { RcwAnalytics } from 'booking.lib.analytics';
-import type { SlotRange, ResourceModel } from 'booking.model.resources';
+import type { ResourceModel } from 'booking.model.resources';
 import type { ResourceTypeModel } from 'booking.model.resource-types';
 
 import { Step } from './step';
 
+// main.core answers so for a request that never reached the server, and its message is not localized
+const NETWORK_ERROR_CODE = 'NETWORK_ERROR';
+
 export class ResourceNotificationStep extends Step
 {
+	#createdResourceId: number | null = null;
+
 	constructor()
 	{
 		super();
@@ -30,11 +35,26 @@ export class ResourceNotificationStep extends Step
 		return this.store.getters[`${Model.ResourceCreationWizard}/entityCalendar`];
 	}
 
+	get #isEditMode(): boolean
+	{
+		return this.store.getters[`${Model.ResourceCreationWizard}/isEditMode`];
+	}
+
+	get #isCopyMode(): boolean
+	{
+		return this.store.getters[`${Model.ResourceCreationWizard}/isCopyMode`];
+	}
+
+	get #sourceResourceId(): number | null
+	{
+		return this.store.getters[`${Model.ResourceCreationWizard}/sourceResourceId`];
+	}
+
 	get labelNext(): string
 	{
-		return Type.isNull(this.#resource.id ?? null)
-			? Loc.getMessage('BRCW_BUTTON_CREATE_RESOURCE')
-			: Loc.getMessage('BRCW_BUTTON_UPDATE_RESOURCE');
+		return this.#isEditMode
+			? Loc.getMessage('BRCW_BUTTON_UPDATE_RESOURCE')
+			: Loc.getMessage('BRCW_BUTTON_CREATE_RESOURCE');
 	}
 
 	get #resourceAvatarFile(): File | null
@@ -45,21 +65,36 @@ export class ResourceNotificationStep extends Step
 	async next(): Promise<void>
 	{
 		this.store.commit(`${Model.ResourceCreationWizard}/setSaving`, true);
+
+		let isSaved = false;
+
+		try
+		{
+			isSaved = await this.#save();
+		}
+		catch (error)
+		{
+			console.error('ResourceNotificationStep: save error', error);
+		}
+
+		if (isSaved)
+		{
+			Event.EventEmitter.emit(EventName.CloseWizard, { createdResourceId: this.#createdResourceId });
+		}
+		else
+		{
+			this.store.commit(`${Model.ResourceCreationWizard}/setSaving`, false);
+		}
+	}
+
+	async #save(): Promise<boolean>
+	{
 		RcwAnalytics.sendAddResourceFinish();
 
 		const isApproved = await this.#isBitrix24Approved();
 		if (!isApproved)
 		{
-			this.store.commit(`${Model.ResourceCreationWizard}/setSaving`, false);
-
-			return;
-		}
-
-		if (this.store.getters[`${Model.ResourceCreationWizard}/isGlobalSchedule`])
-		{
-			await this.store.dispatch(`${Model.ResourceCreationWizard}/updateResource`, {
-				slotRanges: this.#prepareCompanySlotRanges(this.#resource),
-			});
+			return false;
 		}
 
 		this.#checkEntityCalendar();
@@ -67,17 +102,18 @@ export class ResourceNotificationStep extends Step
 		const isSuccess = await this.#upsertResource(this.#resource);
 		if (!isSuccess)
 		{
-			this.store.commit(`${Model.ResourceCreationWizard}/setSaving`, false);
-
-			return;
+			return false;
 		}
 
-		await resourceTypeService.update({
-			id: this.#resource.typeId,
-			...this.#prepareResourceTypeNotifications(this.#resource),
-		});
+		if (this.#shouldSyncResourceTypeNotifications())
+		{
+			await resourceTypeFeature.update({
+				id: this.#resource.typeId,
+				...this.#prepareResourceTypeNotifications(this.#resource),
+			});
+		}
 
-		Event.EventEmitter.emit(EventName.CloseWizard);
+		return true;
 	}
 
 	#isBitrix24Approved(): Promise<boolean>
@@ -111,69 +147,121 @@ export class ResourceNotificationStep extends Step
 		return bitrix24Sender.canUse;
 	}
 
-	#prepareCompanySlotRanges(resource: ResourceModel): SlotRange[]
+	get #notificationTypes(): string[]
 	{
-		const slotSize = resource.slotRanges[0]?.slotSize ?? 60;
-		const scheduleSlots = this.store.getters[`${Model.ResourceCreationWizard}/getCompanyScheduleSlots`];
-		const timezone = this.store.getters[`${Model.Interface}/timezone`];
+		return Object.values(this.store.getters[`${Model.Dictionary}/getNotifications`])
+			.map(({ value }) => value)
+			.filter((type: string) => Type.isArray(NotificationFieldsMap.Settings[type]))
+		;
+	}
 
-		return scheduleSlots.map((slotRange: SlotRange) => ({
-			...slotRange,
-			slotSize,
-			timezone,
-		}));
+	#isCheckedForAll(type: string): boolean
+	{
+		return this.store.getters[`${Model.ResourceCreationWizard}/isCheckedForAll`](type);
+	}
+
+	#shouldSyncResourceTypeNotifications(): boolean
+	{
+		return !this.#isCopyMode || this.#notificationTypes.some((type) => this.#isCheckedForAll(type));
 	}
 
 	#prepareResourceTypeNotifications(resource: ResourceModel): Partial<ResourceTypeModel>
 	{
 		const resourceType = this.store.getters[`${Model.ResourceTypes}/getById`](resource.typeId);
 
-		const reduceResult = Object.values(this.store.getters[`${Model.Dictionary}/getNotifications`])
-			.map(({ value }) => value)
-			.reduce((acc: Object, type: string) => {
-				const notificationOnField = NotificationFieldsMap.NotificationOn[type];
-				const templateTypeField = NotificationFieldsMap.TemplateType[type];
-				const settingsFields = NotificationFieldsMap.Settings[type];
+		const notifications = this.#notificationTypes.reduce((acc: Object, type: string) => {
+			const isCheckedForAll = this.#isCheckedForAll(type);
 
-				const isCheckedForAll = this.store.getters[`${Model.ResourceCreationWizard}/isCheckedForAll`](type);
+			return [
+				NotificationFieldsMap.NotificationOn[type],
+				NotificationFieldsMap.TemplateType[type],
+				...NotificationFieldsMap.Settings[type],
+			]
+				.filter((field: ?string) => Type.isStringFilled(field))
+				.reduce((fields, field: string) => ({
+					...fields,
+					[field]: isCheckedForAll ? resource[field] : resourceType[field],
+				}), acc)
+			;
+		}, {});
 
-				return {
-					...acc,
-					[notificationOnField]: isCheckedForAll ? resource[notificationOnField] : resourceType[notificationOnField],
-					[templateTypeField]: isCheckedForAll ? resource[templateTypeField] : resourceType[templateTypeField],
-					...settingsFields.reduce((fields, field) => ({
-						...fields,
-						[field]: isCheckedForAll ? resource[field] : resourceType[field],
-					}), {}),
-				};
-			}, {})
-		;
+		if (this.#isCopyMode)
+		{
+			return notifications;
+		}
 
 		return {
-			...reduceResult,
+			...notifications,
 			senderCode: resource.senderCode,
 		};
 	}
 
 	async #upsertResource(resource: ResourceModel): Promise<boolean>
 	{
-		const isUpdate = Boolean(resource.id);
+		const isUpdate = this.#isEditMode;
 		const resourceToProcess = this.#prepareResourceToProcess(resource);
 
 		const result = await (isUpdate
-			? resourceService.update(resourceToProcess)
-			: resourceService.add(resourceToProcess)
+			? resourceFeature.update(resourceToProcess)
+			: resourceFeature.add(resourceToProcess, resourceToProcess.avatar ? this.#sourceResourceId : null)
 		);
 
-		let text = Loc.getMessage(isUpdate ? 'BRCW_UPDATE_SUCCESS_MESSAGE' : 'BRCW_CREATE_SUCCESS_MESSAGE');
-		if (Type.isArrayFilled(result.errors))
-		{
-			text = result.errors[0].message;
-		}
+		const failure = this.#failureOf(result);
+		const text = failure === null
+			? Loc.getMessage(isUpdate ? 'BRCW_UPDATE_SUCCESS_MESSAGE' : 'BRCW_CREATE_SUCCESS_MESSAGE')
+			: failure.message
+		;
 
 		Notifier.notify(this.#prepareNotificationOptions(text));
 
-		return !Type.isArrayFilled(result.errors);
+		this.#createdResourceId = failure === null && !isUpdate ? result.id : null;
+
+		if (failure === null)
+		{
+			return true;
+		}
+
+		await this.#handleRemovedResourceType(failure, resource.typeId);
+		await this.#handleRefusedRoom(failure);
+
+		return false;
+	}
+
+	#failureOf(result: Object): SaveError | null
+	{
+		const error = Type.isArrayFilled(result?.errors) ? result.errors[0] : null;
+		if (error?.code === NETWORK_ERROR_CODE)
+		{
+			return { message: Loc.getMessage('BRCW_SAVE_ERROR_MESSAGE') };
+		}
+
+		return error;
+	}
+
+	// The type could have been removed while the wizard was open and the push about it has not
+	// reached this tab yet. The answer of the server goes into the store the same way the push
+	// would put it there, and the settings step, shown again, clears the "Type" field and marks it
+	// as removed — the rest of the data of the wizard is left alone (AC-082, ERR-003).
+	async #handleRemovedResourceType(failure: Object, typeId: number | null): Promise<void>
+	{
+		if (failure?.code !== ErrorCode.ResourceTypeNotFound || !typeId)
+		{
+			return;
+		}
+
+		await this.store.dispatch(`${Model.ResourceTypes}/remove`, { id: Number(typeId) });
+		await this.store.dispatch(`${Model.ResourceCreationWizard}/prevStep`);
+	}
+
+	async #handleRefusedRoom(failure: SaveError): Promise<void>
+	{
+		if (Number(failure.code) !== ErrorCode.ResourceCalendarAccessDenied)
+		{
+			return;
+		}
+
+		await this.store.dispatch(`${Model.ResourceCreationWizard}/setInvalidIntegrationCalendarRoom`, true);
+		await this.store.dispatch(`${Model.ResourceCreationWizard}/prevStep`);
 	}
 
 	#prepareResourceToProcess(resource: ResourceModel): ResourceModel
@@ -228,3 +316,9 @@ export class ResourceNotificationStep extends Step
 		});
 	}
 }
+
+type SaveError = {
+	message: string;
+	code: number | string;
+	customData: Object;
+};

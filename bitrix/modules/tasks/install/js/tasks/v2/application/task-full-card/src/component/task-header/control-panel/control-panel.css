@@ -8,10 +8,30 @@
 
 .tasks-full-card-header__control-panel-opener {
 	flex-shrink: 0;
+	position: relative;
 	margin: var(--margin-button);
 	padding: var(--padding-button);
 	line-height: 0;
 	cursor: pointer;
+	isolation: isolate;
+}
+
+/* Same hover layer as .tasks-field-importance::before, so the neighbouring buttons match. */
+.tasks-full-card-header__control-panel-opener::before {
+	content: "";
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	z-index: -1;
+	width: calc(var(--size-icon, 24px) + 2 * var(--ui-space-inset-2xs2));
+	height: calc(var(--size-icon, 24px) + 2 * var(--ui-space-inset-2xs2));
+	border-radius: var(--ui-border-radius-md);
+	translate: -50% -50%;
+	transition: background-color 150ms ease;
+}
+
+.tasks-full-card-header__control-panel-opener:hover::before {
+	background-color: var(--ui-color-bg-state-hover-default);
 }
 
 .tasks-full-card-header__control-panel-opener:focus-visible {

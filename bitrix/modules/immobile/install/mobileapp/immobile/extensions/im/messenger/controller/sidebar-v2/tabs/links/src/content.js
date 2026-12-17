@@ -149,7 +149,7 @@ jn.define('im/messenger/controller/sidebar-v2/tabs/links/src/content', (require,
 
 			const linkAuthorId = item.data.authorId;
 			const linkId = item.data.id;
-			if (linkAuthorId === this.currentUserId && linkId)
+			if (linkAuthorId === this.currentUserId && linkId && this.permissionManager.canDeleteOwnSidebarItem())
 			{
 				actions.push({
 					id: 'delete-link',

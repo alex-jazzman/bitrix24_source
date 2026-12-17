@@ -46,21 +46,21 @@ span.bx-filter-hellip { margin: 0 2px 0 0 !important; }
 
 div.crm-info-links-wrapper .crm-info-contact-wrapper,
 div.crm-info-links-wrapper .crm-info-contact-wrapper a {
-	color: #2067B0;
+	color: var(--ui-color-raw-text-26b, #2067B0);
 	/*font-size: 11px;*/
 }
 div.crm-info-links-wrapper .crm-info-company-wrapper,
 div.crm-info-links-wrapper .crm-info-company-wrapper a {
-	color: #484848;
+	color: var(--ui-color-raw-text-444, #484848);
 	font-size: 12px;
 }
 div.crm-info-links-wrapper .crm-info-deal-wrapper,
 div.crm-info-links-wrapper .crm-info-deal-wrapper a {
-	color: black;
+	color: var(--ui-color-raw-text-000, black);
 	font-size: 12px;
 }
 div.crm-info-links-wrapper .crm-info-lead-wrapper,
 div.crm-info-links-wrapper .crm-info-lead-wrapper a {
-	color: #0f80b0;
+	color: var(--ui-color-raw-text-08b, #0f80b0);
 	font-size: 12px;
 }

@@ -13,6 +13,9 @@ return array(
 	'DISK_ACCESS_SHARING' => array(
 		'title' => Loc::getMessage('TASK_NAME_DISK_SHARING'),
 	),
+	'DISK_ACCESS_READ_SHARING' => array(
+		'title' => Loc::getMessage('TASK_NAME_DISK_READ_SHARING'),
+	),
 	'DISK_ACCESS_EDIT' => array(
 		'title' => Loc::getMessage('TASK_NAME_DISK_EDIT'),
 	),

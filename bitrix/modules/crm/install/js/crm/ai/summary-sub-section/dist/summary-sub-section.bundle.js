@@ -5,6 +5,9 @@ this.BX.Crm = this.BX.Crm || {};
 	'use strict';
 
 	const SubSection = Object.freeze({
+		LeadHeader: 'lead_details',
+		LeadClientField: 'lead_client_field',
+		DealClientField: 'deal_client_field',
 		ContactHeader: 'contact_details',
 		CompanyHeader: 'company_details',
 		CallCard: 'call_card'

@@ -19,10 +19,14 @@ jn.define('im/messenger/controller/dialog/lib/transcript-manager', (require, exp
 	const { MessageHelper } = require('im/messenger/lib/helper');
 	const { parser } = require('im/messenger/lib/parser');
 	const { AnalyticsService } = require('im/messenger/provider/services/analytics');
+	const {
+		AI_LIMIT_BAAS_ERROR_CODE,
+		isAiLimitError,
+		getAiLimitSubscriptionText,
+		showAiLimitNotification,
+	} = require('im/messenger/controller/dialog/lib/transcript-manager/src/limit-notification');
 
 	const logger = getLogger('dialog--transcript-manager');
-
-	const TRANSCRIPT_LIMIT_IS_EXCEEDED_BAAS_LINK = '/online/?FEATURE_PROMOTER=limit_subscription_market_access_buy_marketplus';
 
 	/**
 	 * @class {TranscriptManager}
@@ -395,15 +399,9 @@ jn.define('im/messenger/controller/dialog/lib/transcript-manager', (require, exp
 		 */
 		#getErrorMessage(errorCode)
 		{
-			if (errorCode === 'LIMIT_IS_EXCEEDED_BAAS')
+			if (errorCode === AI_LIMIT_BAAS_ERROR_CODE)
 			{
-				let text = Loc.getMessageWithCopilotBotName(
-					'IMMOBILE_ELEMENT_DIALOG_MESSAGE_FILE_TRANSCRIPT_BAAS_LIMIT_ERROR_MSGVER_1',
-					{
-						'#LINK#': `[URL=${TRANSCRIPT_LIMIT_IS_EXCEEDED_BAAS_LINK}]`,
-						'#/LINK#': '[/URL]',
-					},
-				);
+				let text = getAiLimitSubscriptionText();
 
 				if (!Feature.isTranscribationBbcodeEventsSupported)
 				{
@@ -443,5 +441,9 @@ jn.define('im/messenger/controller/dialog/lib/transcript-manager', (require, exp
 		}
 	}
 
-	module.exports = { TranscriptManager };
+	module.exports = {
+		TranscriptManager,
+		isAiLimitError,
+		showAiLimitNotification,
+	};
 });

@@ -11,12 +11,14 @@ export class MarkdownToBBCodeConverter
 {
 	#limits: ConversionLimits;
 	#rejectLoss: boolean;
+	#altAttribute: boolean;
 
 	constructor(options: MarkdownToBBCodeOptions = {})
 	{
 		const configured = settings(options);
 		this.#limits = configured.limits;
 		this.#rejectLoss = configured.rejectLoss;
+		this.#altAttribute = configured.altAttribute;
 	}
 
 	getLimits(): ConversionLimits
@@ -26,6 +28,6 @@ export class MarkdownToBBCodeConverter
 
 	convert(input: MarkdownToBBCodeInput): MarkdownToBBCodeResult
 	{
-		return new Conversion(input, this.#limits, this.#rejectLoss).run();
+		return new Conversion(input, this.#limits, this.#rejectLoss, this.#altAttribute).run();
 	}
 }

@@ -1,11 +1,10 @@
-import { sendData } from 'ui.analytics';
-
 import {
 	AnalyticsCategory,
 	AnalyticsEvent,
 	AnalyticsTool,
 	AnalyticsType,
 } from '../const';
+import { sendCallAnalytics } from '../payload';
 
 export class SyncTabBanner
 {
@@ -21,7 +20,7 @@ export class SyncTabBanner
 
 	#sendData(event: string): void
 	{
-		sendData({
+		sendCallAnalytics({
 			tool: AnalyticsTool.im,
 			category: AnalyticsCategory.syncPopup,
 			type: AnalyticsType.syncTabPromo,

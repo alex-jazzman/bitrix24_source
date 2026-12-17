@@ -5,6 +5,7 @@ import { BaseView, MOBILE_POPUP_WIDTH } from './base-view';
 import { CodeInput } from '../code-input';
 import './css/enter-code.css';
 import { Analytics } from '../analytics';
+import { getOtpErrorMessage, isOtpConnectionSuccessful } from '../otp-error.ts';
 import { createSwitchChannelButton } from './switch-channel-button';
 
 export class EmailEnterCodeView extends BaseView
@@ -62,7 +63,7 @@ export class EmailEnterCodeView extends BaseView
 			<div class="intranet-push-otp-connect-popup__view-enter-code-cooldown"></div>
 		`;
 		this.#errorContainer = Tag.render`
-			<div class="intranet-push-otp-connect-popup__view-enter-code-errors"></div>
+			<div class="intranet-push-otp-connect-popup__view-enter-code-errors" role="alert"></div>
 		`;
 	}
 
@@ -200,11 +201,15 @@ export class EmailEnterCodeView extends BaseView
 				signedUserId: this.#signedUserId,
 			},
 		}).then((response) => {
-			if (response.status === 'success')
+			if (isOtpConnectionSuccessful(response))
 			{
 				this.#signedData = response.data.signedData;
 				this.#cooldown = Type.isNumber(response.data?.timeLeft) ? response.data.timeLeft : 0;
 				this.#startCooldownTimer();
+			}
+			else
+			{
+				this.#setError(response?.errors ?? []);
 			}
 			this.#button.setWaiting(false);
 		}, (response) => {
@@ -342,8 +347,10 @@ export class EmailEnterCodeView extends BaseView
 						signedUserId: this.#signedUserId,
 					},
 				});
-				if (response.status !== 'success')
+				if (!isOtpConnectionSuccessful(response))
 				{
+					this.#setError(response?.errors ?? []);
+
 					return;
 				}
 
@@ -351,7 +358,7 @@ export class EmailEnterCodeView extends BaseView
 			}
 
 			response = await this.#onContactConfirmed(flowId) ?? response;
-			if (response?.status === 'success')
+			if (isOtpConnectionSuccessful(response))
 			{
 				this.emit(
 					'onNextView',
@@ -364,6 +371,10 @@ export class EmailEnterCodeView extends BaseView
 						},
 					},
 				);
+			}
+			else
+			{
+				this.#setError(response?.errors ?? []);
 			}
 		}
 		catch (response)
@@ -380,8 +391,16 @@ export class EmailEnterCodeView extends BaseView
 	{
 		this.#input.setInputClass('confirm-code-input --danger');
 		Dom.clean(this.#errorContainer);
-		errors.forEach((error) => {
-			Dom.append(Tag.render`<span>${error.message}</span>`, this.#errorContainer);
+		const errorList = Type.isArrayFilled(errors) ? errors : [{}];
+		errorList.forEach((error) => {
+			const node = Dom.create('span', {
+				text: getOtpErrorMessage({ errors: [error] }),
+			});
+			if (Type.isStringFilled(error?.code))
+			{
+				node.dataset.errorCode = error.code;
+			}
+			Dom.append(node, this.#errorContainer);
 		});
 	}
 

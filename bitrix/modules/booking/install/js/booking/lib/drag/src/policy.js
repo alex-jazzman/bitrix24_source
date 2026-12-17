@@ -1,21 +1,12 @@
 import { type Store } from 'ui.vue3.vuex';
 
 import { Model } from 'booking.const';
-import { Core } from 'booking.core';
+import { bookingStore } from 'booking.lib.store';
 import { isRealId } from 'booking.lib.is-real-id';
 import { type BookingModel } from 'booking.model.bookings';
 
 import { MaxInteractionBookingDurationsMs } from './const';
-
-export type BookingGridDragPolicyParams = {
-	booking: BookingModel | null,
-	isWeekMode: boolean,
-};
-
-export type BookingCheckListDragPolicyParams = {
-	draggedBookingId: number | string | null,
-	draggedBookingResourceId: ?number,
-};
+import { type BookingCheckListDragPolicyParams } from './types';
 
 class DragPolicy
 {
@@ -39,7 +30,7 @@ class DragPolicy
 
 	get #store(): Store
 	{
-		return Core.getStore();
+		return bookingStore.get();
 	}
 
 	get #isWeekMode(): boolean

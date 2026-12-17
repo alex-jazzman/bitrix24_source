@@ -4,7 +4,7 @@ import { Loader } from 'main.loader';
 import { UI } from 'ui.notification';
 import { BitrixVue, markRaw } from 'ui.vue3';
 import { CommentEditor } from 'crm.timeline.editors.comment-editor';
-import { BLine } from 'ui.system.skeleton.vue';
+import { BCircle, BLine } from 'ui.system.skeleton.vue';
 
 import { Action } from '../../action';
 import { EditableDescription } from './editable-description';
@@ -23,6 +23,7 @@ const TEXT_EDITOR_SKELETON_DELAY = 200;
  */
 export default BitrixVue.cloneComponent(EditableDescription, {
 	components: {
+		BCircle,
 		BLine,
 	},
 
@@ -31,6 +32,11 @@ export default BitrixVue.cloneComponent(EditableDescription, {
 			type: Number,
 			required: false,
 			default: 0,
+		},
+		filesKey: {
+			type: String,
+			required: false,
+			default: '',
 		},
 		hasInlineFiles: {
 			type: Boolean,
@@ -56,6 +62,7 @@ export default BitrixVue.cloneComponent(EditableDescription, {
 			isMoving: false,
 			isFilesBlockDisplayed: this.filesCount > 0,
 			filesHtmlBlock: null,
+			viewerGroupPrefix: Text.getRandom(16),
 			textEditorConfig: null,
 			textEditorComponent: null,
 			isTextEditorLoading: false,
@@ -103,9 +110,36 @@ export default BitrixVue.cloneComponent(EditableDescription, {
 			return !this.isEdit && !this.isTextEditorSkeletonVisible;
 		},
 
+		// with the text editor the pencil of a long comment stands after the text, as the one of a short comment
 		hasCornerButtonPair(): boolean
 		{
-			return this.isLongText && this.isCopied && this.isEditable && this.isEditButtonVisible;
+			return this.isLongText
+				&& this.isCopied
+				&& this.isEditable
+				&& this.isEditButtonVisible
+				&& !this.isTextEditorMode
+			;
+		},
+
+		isCornerEditVisible(): boolean
+		{
+			return this.isLongText
+				&& this.isTextViewVisible
+				&& this.isEditable
+				&& this.isEditButtonVisible
+				&& !this.isTextEditorMode
+			;
+		},
+
+		hasInlineButtons(): boolean
+		{
+			return this.isTextViewVisible && (!this.isLongText || this.isTextEditorMode);
+		},
+
+		// with the text editor the copy stays in the top right corner whatever the length of the text
+		isCornerCopyVisible(): boolean
+		{
+			return this.isCopied && this.isTextViewVisible && (this.isLongText || this.isTextEditorMode);
 		},
 
 		saveTextButtonState(): string
@@ -577,6 +611,8 @@ export default BitrixVue.cloneComponent(EditableDescription, {
 				return;
 			}
 
+			this.registerViewerGroups(node);
+
 			const idsList = [];
 			const commentImages = node.querySelectorAll('[data-viewer-type="image"]');
 			const commentImagesLength = commentImages.length;
@@ -598,6 +634,23 @@ export default BitrixVue.cloneComponent(EditableDescription, {
 			}
 
 			BX.LazyLoad.registerImages(idsList, null, { dataSrcName: 'thumbSrc' });
+		},
+
+		registerViewerGroups(node: HTMLElement): void
+		{
+			if (!Type.isDomNode(node))
+			{
+				return;
+			}
+
+			const prefix = `${this.viewerGroupPrefix}-`;
+			node.querySelectorAll('[data-viewer][data-viewer-group-by]').forEach((item) => {
+				const group = item.dataset.viewerGroupBy;
+				if (group && !item.dataset.viewerSeparateItem && !group.startsWith(prefix))
+				{
+					item.setAttribute('data-viewer-group-by', `${prefix}${group}`);
+				}
+			});
 		},
 
 		showLoader(showLoader: boolean): void
@@ -681,9 +734,23 @@ export default BitrixVue.cloneComponent(EditableDescription, {
 				this.executeLoadAction(TYPE_LOAD_FILES_BLOCK, this.$refs.files);
 			});
 		},
+
+		filesKey(): void
+		{
+			if (this.isMoving)
+			{
+				return;
+			}
+
+			this.$nextTick((): void => {
+				this.executeLoadAction(TYPE_LOAD_FILES_BLOCK, this.$refs.files);
+			});
+		},
 	},
 
 	mounted() {
+		this.registerViewerGroups(this.$refs.text);
+
 		if (!this.isTextEditorMode)
 		{
 			this.createEditor();
@@ -696,6 +763,9 @@ export default BitrixVue.cloneComponent(EditableDescription, {
 	},
 
 	updated() {
+		this.registerViewerGroups(this.$refs.text);
+		this.registerViewerGroups(this.$refs.files);
+
 		if (!this.isTextEditorMode)
 		{
 			this.createEditor();
@@ -708,29 +778,37 @@ export default BitrixVue.cloneComponent(EditableDescription, {
 				ref="rootElement"
 				:class="[
 					className,
-					{ '--with-copy-pair': hasCornerButtonPair, '--is-text-editor': hasTextEditorFrame },
+					{
+						'--with-copy-pair': hasCornerButtonPair,
+						'--is-text-editor': hasTextEditorFrame,
+						'--is-text-editor-mode': isTextEditorMode,
+					},
 				]"
 			>
 				<button
-					v-if="isLongText && isTextViewVisible && isEditable && isEditButtonVisible"
+					v-if="isCornerEditVisible"
 					:disabled="isSaving"
 					@click="startEditing"
 					:aria-label="editButtonLabel"
 					class="crm-timeline__editable-text_edit-btn"
+					:class="{ '--ui-hoverable-overlay': isTextEditorMode }"
 					data-testid="crm-timeline-comment-corner-edit-btn"
 				>
-					<i class="crm-timeline__editable-text_edit-icon"></i>
+					<span v-if="isTextEditorMode" class="ui-icon-set --edit-l" aria-hidden="true"></span>
+					<i v-else class="crm-timeline__editable-text_edit-icon"></i>
 				</button>
 				<button
-					v-if="isLongText && isCopied && isTextViewVisible"
+					v-if="isCornerCopyVisible"
 					ref="copyTextBtn"
 					type="button"
 					@click="copyText"
 					:aria-label="copyButtonLabel"
 					class="crm-timeline__text_copy-btn"
+					:class="{ '--ui-hoverable-overlay': isTextEditorMode }"
 					data-testid="crm-timeline-comment-corner-copy-btn"
 				>
-					<i class="crm-timeline__editable-text_fixed-icon --copy"></i>
+					<span v-if="isTextEditorMode" class="ui-icon-set --o-copy" aria-hidden="true"></span>
+					<i v-else class="crm-timeline__editable-text_fixed-icon --copy"></i>
 				</button>
 				<div class="crm-timeline__editable-text_inner" @keydown="onEditKeyDown">
 					<div :class="textWrapperClassName">
@@ -741,6 +819,7 @@ export default BitrixVue.cloneComponent(EditableDescription, {
 							:config="textEditorConfig"
 							:disabled="isSaving"
 							:editor-events="textEditorEvents"
+							layout="message"
 							@upload-state-change="onTextEditorUploadStateChange"
 						/>
 						<div
@@ -755,21 +834,15 @@ export default BitrixVue.cloneComponent(EditableDescription, {
 							data-testid="crm-timeline-comment-edit-skeleton"
 						>
 							<div class="crm-timeline__editable-text_skeleton-frame">
-								<div class="crm-timeline__editable-text_skeleton-toolbar">
-									<BLine :width="126" :height="16" :radius="8"/>
-									<BLine :width="58" :height="16" :radius="8"/>
-									<BLine :width="24" :height="16" :radius="8"/>
-								</div>
 								<div class="crm-timeline__editable-text_skeleton-body"></div>
 								<div class="crm-timeline__editable-text_skeleton-footer">
-									<BLine :width="56" :height="10" :radius="8"/>
-									<BLine :width="126" :height="10" :radius="8"/>
 									<BLine :width="84" :height="10" :radius="8"/>
+									<BCircle :size="24"/>
 								</div>
 							</div>
 							<div class="crm-timeline__editable-text_skeleton-actions">
 								<BLine :width="100" :height="34" :radius="8"/>
-								<BLine :width="79" :height="34" :radius="8"/>
+								<BLine :width="56" :height="10" :radius="8"/>
 							</div>
 						</div>
 						<span 
@@ -780,7 +853,7 @@ export default BitrixVue.cloneComponent(EditableDescription, {
 						>
 						</span>
 						<span
-							v-if="isTextViewVisible && !isLongText"
+							v-if="hasInlineButtons"
 							class="crm-timeline__editable-text_text-buttons"
 							data-testid="crm-timeline-comment-inline-buttons"
 						>
@@ -790,12 +863,14 @@ export default BitrixVue.cloneComponent(EditableDescription, {
 								@click="startEditing"
 								:aria-label="editButtonLabel"
 								class="crm-timeline__editable-text_text-edit-icon"
+								:class="{ '--ui-hoverable-overlay': isTextEditorMode }"
 								data-testid="crm-timeline-comment-inline-edit-btn"
 							>
-								<span class="crm-timeline__editable-text_edit-icon"></span>
+								<span v-if="isTextEditorMode" class="ui-icon-set --edit-l" aria-hidden="true"></span>
+								<span v-else class="crm-timeline__editable-text_edit-icon"></span>
 							</button>
 							<button
-								v-if="isCopied"
+								v-if="isCopied && !isTextEditorMode"
 								ref="copyTextBtn"
 								type="button"
 								@click="copyText"

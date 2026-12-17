@@ -1531,10 +1531,13 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				if (!this.isVisible || !content?.isConnected) {
 					return;
 				}
-				this.isDisplayConfirmed = im_v2_lib_promo.PromoManager.getInstance().confirmShown(im_v2_const.PromoId.mainReactionOnboarding);
-				if (!this.isDisplayConfirmed) {
+				const promoManager = im_v2_lib_promo.PromoManager.getInstance();
+				if (!promoManager.needToShow(im_v2_const.PromoId.mainReactionOnboarding)) {
 					this.isClosed = true;
+					return;
 				}
+				this.isDisplayConfirmed = true;
+				void promoManager.markAsWatched(im_v2_const.PromoId.mainReactionOnboarding);
 			},
 			close() {
 				this.isClosed = true;
@@ -1779,6 +1782,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					class="bx-im-reaction-selector__icon"
 					:key="currentReaction"
 					:name="currentReaction"
+					use-alternative-image
 				>
 				</Reaction>
 			</div>
@@ -1890,7 +1894,10 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				}
 				const stickerId = this.$store.getters['stickers/messages/getStickerByMessageId'](this.replyMessage.id);
 				const sticker = this.$store.getters['stickers/get'](stickerId);
-				return sticker?.uri ?? null;
+				if (!sticker) {
+					return null;
+				}
+				return sticker.type === im_v2_const.StickerType.webm ? sticker.previewUri : sticker.uri;
 			},
 			galleryCount() {
 				return this.messageFiles.length;
@@ -6028,9 +6035,35 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	function linkButtonHandler(params) {
 		openUrl(params.button.url);
 	}
-	const openUrl = url => {
+	const openInSliderWithContext = (url, context) => {
+		const sliderManager = main_sidepanel.SidePanel?.Instance;
+		if (!sliderManager || !main_core.Type.isFunction(sliderManager.getUrlRule)) {
+			return false;
+		}
+		const link = {
+			url,
+			anchor: null,
+			target: null
+		};
+		const rule = sliderManager.getUrlRule(url, link);
+		if (!rule || main_core.Type.isFunction(rule.handler)) {
+			return false;
+		}
+		if (!main_core.Type.isFunction(sliderManager.isValidLink) || !sliderManager.isValidLink(rule, link)) {
+			return false;
+		}
+		sliderManager.open(url, {
+			requestMethod: 'post',
+			requestParams: context
+		});
+		return true;
+	};
+	const openUrl = (url, context) => {
 		const isUrl = im_v2_lib_utils.Utils.text.checkUrl(url);
 		if (!isUrl) {
+			return;
+		}
+		if (context && openInSliderWithContext(url, context)) {
 			return;
 		}
 		const a = main_core.Dom.create({
@@ -7935,6 +7968,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	`
 	});
 
+	const OPEN_KEY = 'Enter';
 	const MapBlock = ui_vue3.defineComponent({
 		name: 'MapBlock',
 		components: {
@@ -7977,6 +8011,57 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			},
 			hasMarker() {
 				return !this.hasStatus && main_core.Type.isStringFilled(this.imageSource);
+			},
+			actionUrl() {
+				const action = this.mapBlock.action;
+				if (!main_core.Type.isPlainObject(action) || action.type !== im_v2_const.FooterElementBehavior.linkButton) {
+					return null;
+				}
+				return main_core.Type.isStringFilled(action.url) ? action.url : null;
+			},
+			hasAction() {
+				return this.actionUrl !== null;
+			},
+			accessibleName() {
+				if (!this.hasText) {
+					return main_core.Loc.getMessage('IM_MESSAGE_BUILDER_MAP_OPEN_ARIA') ?? '';
+				}
+				return main_core.Loc.getMessage('IM_MESSAGE_BUILDER_MAP_OPEN_WITH_ADDRESS_ARIA', {
+					'#ADDRESS#': this.mapBlock.text ?? ''
+				}) ?? '';
+			},
+			imageAlt() {
+				if (this.hasText) {
+					return this.mapBlock.text ?? '';
+				}
+				return main_core.Loc.getMessage('IM_MESSAGE_BUILDER_MAP_IMAGE_ARIA') ?? '';
+			},
+			actionListeners() {
+				if (!this.hasAction) {
+					return {};
+				}
+				return {
+					click: this.onActionClick,
+					keydown: this.onActionKeydown
+				};
+			}
+		},
+		methods: {
+			onActionClick() {
+				if (this.actionUrl === null) {
+					return;
+				}
+				openUrl(this.actionUrl, {
+					messageId: this.message.id,
+					blockId: this.mapBlock.id
+				});
+			},
+			onActionKeydown(event) {
+				if (event.key !== OPEN_KEY) {
+					return;
+				}
+				event.preventDefault();
+				this.onActionClick();
 			}
 		},
 		template: `
@@ -7985,9 +8070,17 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			:block="block"
 			:dialogId="dialogId"
 		>
-			<div class="bx-im-message-block-map__container">
-				<div class="bx-im-message-block-map__image-container">
-					<img :src="imageSource" :alt="mapBlock.text" class="bx-im-message-block-map__image">
+			<div class="bx-im-message-block-map__container" data-testid="im-message-block-map">
+				<div
+					:class="{ '--clickable': hasAction }"
+					:role="hasAction ? 'link' : undefined"
+					:tabindex="hasAction ? 0 : undefined"
+					:aria-label="hasAction ? accessibleName : undefined"
+					class="bx-im-message-block-map__image-container"
+					data-testid="im-message-block-map-image-container"
+					v-on="actionListeners"
+				>
+					<img :src="imageSource" :alt="imageAlt" class="bx-im-message-block-map__image">
 					<div
 						v-if="hasStatus"
 						:title="mapBlock.status"

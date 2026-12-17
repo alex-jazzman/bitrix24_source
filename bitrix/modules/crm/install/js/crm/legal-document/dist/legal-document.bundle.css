@@ -25,7 +25,8 @@
 	background: var(--ui-color-bg-content-primary);
 }
 
-.crm-legal-document-fields__select:focus-visible {
+.crm-legal-document-fields__select:focus-visible,
+.crm-legal-document-catalog__table-wrap:focus-visible {
 	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-primary);
 	outline-offset: var(--ui-focus-outline-offset, 2px);
 }
@@ -40,4 +41,55 @@
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--ui-space-inline-sm);
+}
+
+.crm-legal-document-fact__evidence {
+	max-width: 100%;
+	white-space: pre-wrap;
+}
+
+.crm-legal-document-revoke-dialog {
+	min-width: min(400px, 100vw);
+	max-width: min(420px, 100vw);
+}
+
+.crm-legal-document-export-dialog {
+	min-width: min(500px, 100vw);
+	max-width: min(1000px, 100vw);
+}
+
+.crm-legal-document-revoke-dialog .popup-window-buttons,
+.crm-legal-document-export-dialog .popup-window-buttons {
+	flex-wrap: wrap;
+}
+
+.crm-legal-document-export-dialog .popup-window-titlebar-text {
+	white-space: normal;
+}
+
+@media (max-width: 600px) {
+	.crm-legal-document-registry-filter.main-ui-filter-search {
+		width: 100%;
+		min-width: 0;
+		max-width: 100%;
+		box-sizing: border-box;
+	}
+
+	.crm-legal-document-export-dialog .bx-stepprocessing-dialog-process-option-container {
+		flex-wrap: wrap;
+	}
+
+	.crm-legal-document-export-dialog .bx-stepprocessing-dialog-process-options
+	.bx-stepprocessing-dialog-process-options-title,
+	.crm-legal-document-export-dialog .bx-stepprocessing-dialog-process-options
+	.bx-stepprocessing-dialog-process-options-input {
+		width: 100%;
+		min-width: 0;
+		text-align: left;
+		overflow-wrap: anywhere;
+	}
+}
+
+.crm-legal-document-catalog__table-wrap {
+	overflow-x: auto;
 }

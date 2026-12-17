@@ -13,6 +13,12 @@
 	margin: var(--margin-button);
 	padding: var(--padding-button);
 	line-height: 0;
+	border-radius: var(--ui-border-radius-md);
+	transition: background-color 150ms ease;
+}
+
+.tasks-closer-embedded:hover {
+	background: var(--ui-color-bg-state-hover-default);
 }
 
 .tasks-closer-embedded:focus-visible {

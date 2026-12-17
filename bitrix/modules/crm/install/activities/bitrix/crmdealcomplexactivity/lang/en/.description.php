@@ -1,5 +1,6 @@
 <?php
-$MESS['CRM_COMPLEX_ACTIVITY_DEAL_DESCRIPTION_1'] = 'Lets you choose a deal action in CRM: create a deal or update its details';
+$MESS['CRM_COMPLEX_ACTIVITY_DEAL_DESCRIPTION_1'] = 'Creates a deal or updates existing deal details.';
+$MESS["CRM_COMPLEX_ACTIVITY_DEAL_DESCRIPTION_NODE_ACTION_ADD_COMMENT"] = "Add comment";
 $MESS["CRM_COMPLEX_ACTIVITY_DEAL_DESCRIPTION_NODE_ACTION_CHANGE_CATEGORY"] = "Change pipeline";
 $MESS["CRM_COMPLEX_ACTIVITY_DEAL_DESCRIPTION_NODE_ACTION_CHANGE_COMPANY"] = "Change associated company";
 $MESS["CRM_COMPLEX_ACTIVITY_DEAL_DESCRIPTION_NODE_ACTION_CHANGE_CONTACT"] = "Change associated contact";

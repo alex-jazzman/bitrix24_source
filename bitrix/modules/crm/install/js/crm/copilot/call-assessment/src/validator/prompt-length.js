@@ -1,6 +1,6 @@
 import { Loc } from 'main.core';
 
-const LENGTH_RANGE = {
+export const LENGTH_RANGE = {
 	MIN: 100,
 	MAX: 5000,
 };

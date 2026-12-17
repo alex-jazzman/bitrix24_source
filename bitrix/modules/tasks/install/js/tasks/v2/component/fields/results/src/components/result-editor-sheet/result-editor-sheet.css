@@ -18,15 +18,6 @@
 	font-weight: var(--ui-font-weight-medium);
 }
 
-.tasks-result-editor-header .ui-icon-set {
-	opacity: 0.7;
-	cursor: pointer;
-}
-
-.tasks-result-editor-header .ui-icon-set:hover {
-	opacity: 1;
-}
-
 .tasks-result-editor-field-actions {
 	margin-left: auto;
 	display: flex;
@@ -39,12 +30,20 @@
 	-webkit-appearance: none;
 	background: none;
 	border: none;
-	padding: 0;
+	/* The hover background gets the inset of a collapsed air button; the negative margin keeps the layout. */
+	padding: var(--ui-space-inset-2xs2);
+	margin: calc(-1 * var(--ui-space-inset-2xs2));
 	color: inherit;
 	display: flex;
 	align-items: center;
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
 	cursor: pointer;
+	border-radius: var(--ui-border-radius-md);
+	transition: background-color 150ms ease;
+}
+
+.tasks-result-editor-field-icon:hover {
+	background: var(--ui-color-bg-state-hover-default);
 }
 
 .tasks-result-editor-field-icon:focus-visible {

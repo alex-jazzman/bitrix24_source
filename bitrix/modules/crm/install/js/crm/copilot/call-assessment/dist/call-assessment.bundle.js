@@ -407,12 +407,24 @@ this.BX.Crm = this.BX.Crm || {};
 		data() {
 			return {
 				id: 'about',
-				promptLengthError: null
+				promptLengthError: null,
+				promptLength: 0
 			};
 		},
 		created() {
 			this.parser = new ui_bbcode_parser.BBCodeParser();
 			this.promptLengthValidator = new PromptLength();
+			this.updatePromptLength();
+		},
+		mounted() {
+			this.updatePromptLengthAfterRender();
+		},
+		watch: {
+			isActive(isActive) {
+				if (isActive) {
+					this.updatePromptLengthAfterRender();
+				}
+			}
 		},
 		methods: {
 			getData() {
@@ -431,13 +443,32 @@ this.BX.Crm = this.BX.Crm || {};
 			},
 			onChange() {
 				this.promptLengthError = null;
+				this.updatePromptLength();
 				BasePage.methods.onChange.call(this);
+			},
+			updatePromptLength() {
+				this.promptLength = this.getPlainPromptText().length;
+			},
+			updatePromptLengthAfterRender() {
+				// the editor applies its initial content asynchronously when it is rendered
+				void this.$nextTick(() => this.updatePromptLength());
 			},
 			getPlainPromptText() {
 				return this.parser.parse(this.textEditor.getText()).toPlainText().trim();
 			}
 		},
 		computed: {
+			isPromptLengthOverflow() {
+				return this.promptLength > LENGTH_RANGE.MAX;
+			},
+			promptLengthCounter() {
+				return main_core.Loc.getMessage('CRM_COPILOT_CALL_ASSESSMENT_PAGE_ABOUT_PROMPT_LENGTH_COUNTER', {
+					'[count]': '<span class="crm-copilot__call-assessment_prompt-counter-value">',
+					'#COUNT#': main_core.Text.toInteger(this.promptLength),
+					'[/count]': '</span>',
+					'#MAX#': LENGTH_RANGE.MAX
+				});
+			},
 			pageTitle() {
 				return main_core.Loc.getMessage('CRM_COPILOT_CALL_ASSESSMENT_PAGE_ABOUT_TITLE');
 			},
@@ -465,6 +496,13 @@ this.BX.Crm = this.BX.Crm || {};
 							:textEditor="textEditor"
 							@change="onChange"
 						/>
+						<div class="crm-copilot__call-assessment_prompt-length">
+							<div
+								class="crm-copilot__call-assessment_prompt-counter"
+								:class="{ '--overflow': isPromptLengthOverflow }"
+								v-html="promptLengthCounter"
+							></div>
+						</div>
 						<div v-if="promptLengthError" class="crm-copilot__call-assessment_page-section-body-field-error">
 							{{ promptLengthError }}
 						</div>

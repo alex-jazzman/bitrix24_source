@@ -10,7 +10,7 @@
 }
 
 .tasks-time-tracking-list-column.--header .ui-text {
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-2);
 }
 
 .tasks-time-tracking-list-column.--header.--author {

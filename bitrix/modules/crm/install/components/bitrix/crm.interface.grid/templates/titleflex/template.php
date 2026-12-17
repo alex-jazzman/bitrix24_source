@@ -130,6 +130,7 @@ $APPLICATION->IncludeComponent(
 		'GRID_ID' => $gridID,
 		'HEADERS' => $arParams['~HEADERS'] ?? [],
 		'HEADERS_SECTIONS' => $headerSections,
+		'HEADERS_CATEGORIES' => $arParams['~HEADERS_CATEGORIES'] ?? [],
 		'ENABLE_FIELDS_SEARCH' => $arParams['~ENABLE_FIELDS_SEARCH'] ?? 'N',
 		'SORT' => $arParams['~SORT'] ?? [],
 		'SORT_VARS' => $arParams['~SORT_VARS'] ?? [],

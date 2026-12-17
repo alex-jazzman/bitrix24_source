@@ -1,0 +1,2 @@
+<?php
+$MESS['TASKS_CHECKLIST_COPY_TITLE_SUFFIX'] = 'copy';

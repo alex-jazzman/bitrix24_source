@@ -14,3 +14,4 @@ $MESS['DISK_RESTRICTIONS_GRID_LOAD_ERROR'] = 'Не удалось загрузи
 $MESS['DISK_RESTRICTIONS_GRID_FILTER_EMPTY'] = 'Таких сотрудников нет. В списке только сотрудники с установленным лимитом. Измените условия или сбросьте фильтр';
 $MESS['DISK_RESTRICTIONS_GRID_FILTER_RESET'] = 'Сбросить фильтр';
 $MESS['DISK_RESTRICTIONS_GRID_EMPTY'] = 'Лимитов пока нет. Установите лимит, чтобы ограничить место на личном диске сотрудника';
+$MESS['DISK_RESTRICTIONS_GRID_SETTINGS_TITLE'] = 'Лимиты для сотрудников';

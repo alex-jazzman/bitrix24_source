@@ -75,4 +75,3 @@ $MESS["COMPANY_DEDUPE_HELP"] = "Как работать с дубликатам�
 $MESS["COMPANY_DETACH_OPEN_LINE"] = "Открепить компанию от всех чатов";
 $MESS['CRM_AI_SUMMARY_BUTTON_TEXT'] = 'Сводка по клиенту';
 $MESS['CRM_AI_SUMMARY_BUTTON_TITLE'] = 'Открыть чат со сводкой по клиенту';
-?>

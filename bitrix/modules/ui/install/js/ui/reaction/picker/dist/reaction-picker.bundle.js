@@ -329,15 +329,17 @@ this.BX.UI.Reaction = this.BX.UI.Reaction || {};
 		}
 		#initPopover() {
 			if (!this.#popover) {
-				this.#listContainer = this.#renderReactionsList(this.#getReactionsNames().slice(0, ReactionPicker.#rowSize - 1));
+				const reactionNames = this.#getReactionsNames();
+				const hasHiddenReactions = reactionNames.length > ReactionPicker.#rowSize;
+				const collapsedCount = hasHiddenReactions ? ReactionPicker.#rowSize - 1 : ReactionPicker.#rowSize;
+				this.#listContainer = this.#renderReactionsList(reactionNames.slice(0, collapsedCount));
 				this.#expandedListContainer = main_core.Tag.render`
 				<div class="reactions-select-popover__expanded-list" role="none"></div>
 			`;
-				const showExpandButton = this.#getReactionsNames().length > ReactionPicker.#rowSize;
 				this.#menuContainer = main_core.Tag.render`
 				<div class="reactions-select-popover__inner" role="menu">
 					${this.#listContainer}
-					${showExpandButton ? this.#renderExpandButton() : null}
+					${hasHiddenReactions ? this.#renderExpandButton() : null}
 					${this.#expandedListContainer}
 				</div>
 			`;

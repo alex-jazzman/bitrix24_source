@@ -2,13 +2,18 @@ import { Dom, Event, Loc, Tag, Type } from 'main.core';
 import { AirButtonStyle, Button, ButtonSize } from 'ui.buttons';
 import { Alert, AlertDesign } from 'ui.system.alert';
 
-import { markdownEditorService } from '../../infrastructure/service/markdown-editor/markdown-editor';
+import {
+	markdownEditorService,
+	type WatchData,
+	type WatchTarget,
+} from '../../infrastructure/service/markdown-editor/markdown-editor';
+import { type ServiceResult } from '../../infrastructure/service/markdown-editor/types';
 import { browserScheduler, type Scheduler } from '../../lib/scheduler/scheduler';
 
 export type NewVersionNoticeDeps = {
 	scheduler?: Scheduler,
-	// PULL-01: keeps the subscription of the viewer to the tag of the object alive
-	watchObject?: (pullTag: string) => boolean,
+	// PULL-01: renews the subscription of the viewer to the tag of the object, the server checks the right
+	watch?: (target: WatchTarget) => Promise<ServiceResult<WatchData>>,
 	reload?: () => void,
 	getCurrentUserId?: () => number,
 };
@@ -16,9 +21,13 @@ export type NewVersionNoticeDeps = {
 export type NewVersionWatch = {
 	objectId: number,
 	pullTag: string | null,
+	// what the renewal of the subscription is asked about; null - nothing to renew
+	target: WatchTarget | null,
 	// the plaque is ready: the page puts it over the content
 	onShow: (notice: HTMLElement) => void,
 };
+
+const WatchIntervalMs = 600_000;
 
 /**
  * The plaque "a new version of the file appeared" over a viewing tab (AC-038): one plaque until the page
@@ -28,7 +37,7 @@ export type NewVersionWatch = {
 export class NewVersionNotice
 {
 	#scheduler: Scheduler;
-	#watchObject: (pullTag: string) => boolean;
+	#renew: (target: WatchTarget) => Promise<ServiceResult<WatchData>>;
 	#reload: () => void;
 	#getCurrentUserId: () => number;
 
@@ -40,25 +49,53 @@ export class NewVersionNotice
 	constructor(deps: NewVersionNoticeDeps = {})
 	{
 		this.#scheduler = deps.scheduler ?? browserScheduler;
-		this.#watchObject = deps.watchObject ?? (
-			(pullTag: string): boolean => markdownEditorService.watchObject(pullTag)
-		);
+		this.#renew = deps.watch ?? ((target: WatchTarget) => markdownEditorService.watch(target));
 		this.#reload = deps.reload ?? ((): void => {
 			globalThis.location.reload();
 		});
 		this.#getCurrentUserId = deps.getCurrentUserId ?? getCurrentUserId;
 	}
 
-	/** A guest has no tag: the page then never hears of new versions. */
+	/**
+	 * A guest has no tag: the page then never hears of new versions. The page is watched once: a repeated call
+	 * would start a second chain of renewals.
+	 */
 	watch(watch: NewVersionWatch): void
 	{
-		if (!Type.isStringFilled(watch.pullTag) || watch.objectId <= 0)
+		if (this.#watch !== null || !Type.isStringFilled(watch.pullTag) || watch.objectId <= 0)
 		{
 			return;
 		}
 
 		this.#watch = watch;
-		this.#watchObject(watch.pullTag);
+		if (watch.target !== null)
+		{
+			void this.#renewWatch(watch.target);
+		}
+	}
+
+	async #renewWatch(target: WatchTarget): Promise<void>
+	{
+		let result: ServiceResult<WatchData> | null = null;
+		try
+		{
+			result = await this.#renew(target);
+		}
+		catch
+		{
+			result = null;
+		}
+
+		// The server no longer lets the viewer watch (no right to read): no renewals until the reload.
+		if (result?.success === true && !result.data.watching)
+		{
+			return;
+		}
+
+		// A failure is retried by the next tick.
+		this.#scheduler.setTimeout((): void => {
+			void this.#renewWatch(target);
+		}, WatchIntervalMs);
 	}
 
 	setEditing(isEditing: boolean): void
@@ -72,7 +109,7 @@ export class NewVersionNotice
 		this.#suppressOwnUntil = Math.max(this.#suppressOwnUntil, timestamp);
 	}
 
-	/** PULL-01 `disk`/`contentUpdated`: the object and the user who wrote it. */
+	/** PULL-01 `disk`/`markdownContentUpdated`: the object and the user who wrote it. */
 	applyFromPull(objectId: number, updatedBy: number | null): void
 	{
 		if (this.#watch === null || this.#notice !== null || objectId !== this.#watch.objectId)

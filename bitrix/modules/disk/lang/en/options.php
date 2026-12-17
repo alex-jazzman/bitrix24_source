@@ -15,6 +15,7 @@ $MESS["DISK_CUSTOM_SERVERS"] = "Custom document server";
 $MESS["DISK_DEFAULT_VIEWER_SERVICE"] = "View documents using";
 $MESS["DISK_DEFAULT_VIEWER_SERVICE_BOARD"] = "Bitrix24 Boards";
 $MESS["DISK_DEFAULT_VIEWER_SERVICE_NOTICE_SOC_SERVICE"] = "The social networking service <a href='/bitrix/admin/settings.php?lang=#LANG#&mid=socialservices' target='_blank'>#NAME#</a> is not configured.";
+$MESS["DISK_ENABLE_NGINX_MOD_ZIP_INVALID_CRC_NOTICE"] = "The <a href='#LINK#' target='_blank'>mod_zip</a> module writes incorrect file checksums (CRC) to archives, so the archives open with errors. Update mod_zip to a version with the CRC fix or build nginx with mod_zip as a static module";
 $MESS["DISK_ENABLE_NGINX_MOD_ZIP_SUPPORT"] = "Enable \"download files as archive\" feature";
 $MESS["DISK_ENABLE_NGINX_MOD_ZIP_SUPPORT_NOTICE"] = "The module <a href='#LINK#' target='_blank'>mod_zip</a> is not installed";
 $MESS["DISK_ENABLE_OBJECT_LOCK_SUPPORT"] = "Allow document locking";

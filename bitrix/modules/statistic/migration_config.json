@@ -1,0 +1,10 @@
+{
+    "defaultTableName": "b_stat_adv_searcher",
+    "installDirectoriesMapping": {
+        "install/components": "components",
+        "install/gadgets": "gadgets"
+    },
+    "publicDirectoriesMapping": {
+        "install/public": ""
+    }
+}

@@ -1,6 +1,5 @@
-import { CopilotContent } from 'im.v2.component.content.chat';
+import { CopilotContent, CopilotDialog } from 'im.v2.component.content.chat';
 import { LocalStorageKey } from 'im.v2.const';
-import { ChatDialog } from 'im.v2.component.dialog.chat';
 import { SpecialBackground } from 'im.v2.lib.theme';
 
 import { WidgetChatManager } from '../../../classes/widget-chat-manager';
@@ -12,7 +11,7 @@ import '../css/chat-content.css';
 // @vue/component
 export const CopilotWidgetChatContent = {
 	name: 'CopilotWidgetChatContent',
-	components: { CopilotContent, ChatDialog, AiAssistantWidgetChatHeader, AiAssistantWidgetEmptyState },
+	components: { CopilotContent, CopilotDialog, AiAssistantWidgetChatHeader, AiAssistantWidgetEmptyState },
 	props: {
 		dialogId: {
 			type: String,
@@ -86,6 +85,7 @@ export const CopilotWidgetChatContent = {
 			:withSidebar="withSidebar"
 			:backgroundId="SpecialBackground.transparent"
 			:heightConfig="heightConfig"
+			:withDictation="true"
 		>
 			<template #header>
 				<div class="--ui-context-content-dark">
@@ -100,7 +100,7 @@ export const CopilotWidgetChatContent = {
 			</template>
 			<template #dialog>
 				<div class="bx-im-ai-assistant-widget-dialog-context --ui-context-content-light">
-					<ChatDialog :dialogId="dialogId" :key="dialogId"/>
+					<CopilotDialog :dialogId="dialogId" :key="dialogId"/>
 				</div>
 			</template>
 		</CopilotContent>

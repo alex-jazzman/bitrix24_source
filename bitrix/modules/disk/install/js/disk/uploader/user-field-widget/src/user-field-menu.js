@@ -83,7 +83,7 @@ export class UserFieldMenu
 				},
 			},
 			{
-				title: Loc.getMessage('DISK_UF_WIDGET_MY_DRIVE'),
+				title: userFieldSettings.getFilesTerminologyMessage('DISK_UF_WIDGET_MY_DRIVE'),
 				icon: Outline.UPLOAD,
 				onClick: () => {
 					openDiskFileDialog({

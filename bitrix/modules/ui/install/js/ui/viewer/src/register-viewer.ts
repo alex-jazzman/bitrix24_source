@@ -1,4 +1,4 @@
-import { Event, Reflection, type Uri, type loadExt } from 'main.core';
+import { Event, Page, Reflection, type Uri, type loadExt } from 'main.core';
 import 'ui.icon-set.actions';
 import 'ui.icon-set.main';
 import 'ui.icon-set.outline';
@@ -13,6 +13,7 @@ import { type Audio } from './item-audio';
 import { type Document } from './item-document';
 import { type HightlightCode } from './item-hightlight-code';
 import { type Image, type ViewerImageElement } from './item-image';
+import { type Markdown } from './item-markdown';
 import { type PlainText } from './item-plain-text';
 import { type Unknown } from './item-unknown';
 import { type Video } from './item-video';
@@ -25,6 +26,7 @@ export interface ViewerApi
 	PlainText: typeof PlainText;
 	Audio: typeof Audio;
 	HightlightCode: typeof HightlightCode;
+	Markdown: typeof Markdown;
 	Unknown: typeof Unknown;
 	Video: typeof Video;
 	Controller: typeof Controller;
@@ -60,7 +62,6 @@ export type ViewerWindow = Omit<Window & typeof globalThis, 'Image' | 'open'> & 
 };
 
 declare const window: ViewerWindow;
-declare const top: ViewerWindow;
 
 function registerApi(namespace: object): void
 {
@@ -78,21 +79,23 @@ function bootstrap(): void
 			return;
 		}
 
-		if (window.top !== window && !Reflection.getClass('window.top.BX.UI.Viewer.Instance'))
+		const rootWindow = Page.getRootWindow() as ViewerWindow;
+		if (rootWindow !== window && !rootWindow.BX?.UI?.Viewer?.Instance)
 		{
-			void top.BX.loadExt('ui.viewer').then(() => {
-				top.BX.UI.Viewer.Instance.handleDocumentClick(event);
+			void rootWindow.BX.loadExt('ui.viewer').then(() => {
+				rootWindow.BX.UI.Viewer.Instance.handleDocumentClick(event);
 			});
 		}
 		else
 		{
-			top.BX.UI.Viewer.Instance.handleDocumentClick(event);
+			rootWindow.BX.UI.Viewer.Instance.handleDocumentClick(event);
 		}
 	}, true);
 
-	if (window.top !== window && !Reflection.getClass('window.top.BX.UI.Viewer.Instance'))
+	const rootWindow = Page.getRootWindow() as ViewerWindow;
+	if (rootWindow !== window && !rootWindow.BX?.UI?.Viewer?.Instance)
 	{
-		top.BX.loadExt('ui.viewer');
+		rootWindow.BX.loadExt('ui.viewer');
 	}
 }
 

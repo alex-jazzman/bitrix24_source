@@ -57,7 +57,7 @@ a.bizproc_status_inprogress {
 .crm-order-list-basket-item,
 .crm-order-list-shipment,
 .crm-order-list-payment{
-    border-bottom: 1px solid lightgray;
+    border-bottom: 1px solid var(--ui-color-raw-border-ddd, lightgray);
     padding: 1px 0 1px 0;
 }
 
@@ -76,7 +76,7 @@ a.bizproc_status_inprogress {
 
 .crm-order-list-shipment div.marked,
 .crm-order-list-payment div.marked{
-    color: red;
+    color: var(--ui-color-raw-text-f00, red);
 }
 
 .crm-order-list-props-group-name{

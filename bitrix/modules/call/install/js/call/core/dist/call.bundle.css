@@ -794,12 +794,6 @@
 	background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' fill='none' viewBox='0 0 20 20'%3E%3Cpath fill='%23fff' d='M5.202 5.302a.667.667 0 0 0-.666.667v6.396c0 .368.298.667.666.667H14.8a.667.667 0 0 0 .667-.667v-2a.583.583 0 1 1 1.166 0v2c0 1.013-.82 1.833-1.833 1.833H5.202a1.833 1.833 0 0 1-1.833-1.833V5.97c0-1.013.82-1.834 1.833-1.834h4.799a.583.583 0 0 1 0 1.167z'/%3E%3Cpath fill='%23fff' d='M10.946 8.955a.583.583 0 1 0 .825.825l3.694-3.695v1.403a.583.583 0 0 0 1.167 0V5.635a1.5 1.5 0 0 0-1.5-1.5h-2.107a.583.583 0 0 0 0 1.167h1.574zM6.667 15.25a.583.583 0 1 0 0 1.167h6.667a.583.583 0 1 0 0-1.167z'/%3E%3C/svg%3E");
 }
 
-.bx-call-view-device-selector-menu-container {
-	position: relative;
-	padding-bottom: 20px;
-	min-width: 200px;
-}
-
 .bx-call-view-participants-permissions-switch .ui-switcher-enabled {
 	font-size: 0;
 	background: var(--call-participants-permission-popup__top-list-switch-enabled-background-color);

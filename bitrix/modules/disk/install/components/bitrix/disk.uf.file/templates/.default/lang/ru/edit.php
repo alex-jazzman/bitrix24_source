@@ -23,3 +23,4 @@ $MESS["WDUF_ITEM_MENU_RENAME_CANCEL"] = "Отменить";
 $MESS["WDUF_ITEM_MENU_FILE"] = "Файл";
 $MESS["WDUF_ITEM_ERROR"] = "Ошибка";
 $MESS["DISK_UF_FILE_EDIT_SERVICE_LABEL"] = "Создавать документ через #NAME#";
+$MESS['WDUF_MY_DISK_FILES'] = 'Мои файлы';

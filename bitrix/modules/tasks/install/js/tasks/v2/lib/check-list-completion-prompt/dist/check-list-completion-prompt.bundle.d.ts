@@ -98,15 +98,15 @@ declare namespace BX.Tasks.V2.Lib {
 	}
 
 	const CompletionVariants: Readonly<{
-		readonly Checklist: 'checklist';
-		readonly AsIs: 'asIs';
+		readonly Checklist: "checklist";
+		readonly AsIs: "asIs";
 	}>;
 
 	const CompletionStates: Readonly<{
-		readonly Success: 'success';
-		readonly Returned: 'returned';
-		readonly Cancelled: 'cancelled';
-		readonly Failed: 'failed';
+		readonly Success: "success";
+		readonly Returned: "returned";
+		readonly Cancelled: "cancelled";
+		readonly Failed: "failed";
 	}>;
 
 	const checkListSnapshotService: CheckListSnapshotService;

@@ -345,7 +345,7 @@ this.BX = this.BX || {};
 				enabled: true,
 				mode: this.#mode,
 				labels: {
-					action: main_core.Loc.getMessage('BICONNECTOR_CHART_ANALYSIS_ACTION', replacements) ?? '',
+					action: (this.#config.isAgentRenamed === true ? main_core.Loc.getMessage('BICONNECTOR_CHART_ANALYSIS_ACTION_AGENT') : main_core.Loc.getMessage('BICONNECTOR_CHART_ANALYSIS_ACTION', replacements)) ?? '',
 					unavailable: main_core.Loc.getMessage('BICONNECTOR_CHART_ANALYSIS_UNAVAILABLE', replacements) ?? '',
 					busy: main_core.Loc.getMessage('BICONNECTOR_CHART_ANALYSIS_BUSY', replacements) ?? ''
 				}

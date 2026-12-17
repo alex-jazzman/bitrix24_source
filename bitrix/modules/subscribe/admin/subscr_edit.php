@@ -13,7 +13,7 @@ if ($POST_RIGHT == 'D')
 	$APPLICATION->AuthForm(GetMessage('ACCESS_DENIED'));
 }
 
-/* @var $request \Bitrix\Main\HttpRequest */
+/** @var \Bitrix\Main\HttpRequest $request */
 $request = \Bitrix\Main\Context::getCurrent()->getRequest();
 
 $aTabs = [
@@ -89,30 +89,59 @@ if (
 	}
 }
 
-ClearVars();
-$str_FORMAT = 'text';
-$str_ACTIVE = 'Y';
-$str_USER_ID = 0;
-$str_DATE_INSERT = '';
-$str_DATE_UPDATE = '';
-$str_CONFIRMED = '';
-$str_CONFIRM_CODE = '';
-$str_DATE_CONFIRM = '';
-$str_EMAIL = '';
-$str_DATE_UPDATE = '';
+$requestFields = [];
+$row = [
+	'FORMAT' => 'text',
+	'ACTIVE' => 'Y',
+	'USER_ID' => 0,
+	'DATE_INSERT' => '',
+	'DATE_UPDATE' => '',
+	'CONFIRMED' => '',
+	'CONFIRM_CODE' => '',
+	'DATE_CONFIRM' => '',
+	'EMAIL' => '',
+];
 
 if ($ID > 0)
 {
-	$subscr = CSubscription::GetByID($ID);
-	if (!$subscr->ExtractFields('str_'))
+	$subscrRow = CSubscription::GetByID($ID)->Fetch();
+	if (!$subscrRow)
 	{
 		$ID = 0;
+	}
+	else
+	{
+		$row = array_merge($row, $subscrRow);
 	}
 }
 
 if ($bVarsFromForm)
 {
-	$DB->InitTableVarsForEdit('b_subscription', '', 'str_');
+	foreach ($DB->GetTableFields('b_subscription') as $columnName => $field)
+	{
+		if (isset($_REQUEST[$columnName]))
+		{
+			$row[$columnName] = $_REQUEST[$columnName];
+			$requestFields[$columnName] = true;
+		}
+	}
+}
+
+$formData = [];
+foreach ($row as $fieldName => $fieldValue)
+{
+	if (is_array($fieldValue))
+	{
+		$formData[$fieldName] = $fieldValue;
+	}
+	elseif (isset($requestFields[$fieldName]))
+	{
+		$formData[$fieldName] = htmlspecialcharsbx($fieldValue);
+	}
+	else
+	{
+		$formData[$fieldName] = htmlspecialcharsEx($fieldValue);
+	}
 }
 
 $APPLICATION->SetTitle(($ID > 0 ? GetMessage('subscr_title_edit') . $ID : GetMessage('subscr_title_add')));
@@ -171,61 +200,61 @@ $tabControl->BeginNextTab();
 	<?php if ($ID > 0):?>
 		<tr>
 			<td><?php echo GetMessage('subscr_date_add')?></td>
-			<td><?php echo $str_DATE_INSERT;?></td>
+			<td><?php echo $formData['DATE_INSERT'];?></td>
 		</tr>
-		<?php if ($str_DATE_UPDATE !== ''):?>
+		<?php if ($formData['DATE_UPDATE'] !== ''):?>
 			<tr>
 				<td><?php echo GetMessage('subscr_date_upd')?></td>
-				<td><?php echo $str_DATE_UPDATE;?></td>
+				<td><?php echo $formData['DATE_UPDATE'];?></td>
 			</tr>
 		<?php endif?>
 	<?php endif?>
 	<tr>
 		<td width="40%"><?php echo GetMessage('subscr_conf')?></td>
-		<td width="60%"><input type="checkbox" name="CONFIRMED" value="Y" <?php echo ($str_CONFIRMED === 'Y') ? 'checked' : '';?>></td>
+		<td width="60%"><input type="checkbox" name="CONFIRMED" value="Y" <?php echo ($formData['CONFIRMED'] === 'Y') ? 'checked' : '';?>></td>
 	</tr>
 	<?php if ($ID > 0):?>
 		<tr>
 			<td><?php echo GetMessage('subscr_conf_code')?></td>
-			<td><?php echo $str_CONFIRM_CODE?></td>
+			<td><?php echo $formData['CONFIRM_CODE']?></td>
 		</tr>
 		<tr>
 			<td><?php echo GetMessage('subscr_date_conf')?></td>
-			<td><?php echo $str_DATE_CONFIRM;?></td>
+			<td><?php echo $formData['DATE_CONFIRM'];?></td>
 		</tr>
 	<?php endif;?>
 	<tr>
 		<td><?php echo GetMessage('subscr_anonym')?></td>
-		<td><input type="checkbox" name="ANONYMOUS" value="Y" <?php echo ((integer)$str_USER_ID == 0) ? 'checked' : '';?> onClick="document.subscrform.USER_ID.disabled=document.subscrform.FindUser.disabled=this.checked;"></td>
+		<td><input type="checkbox" name="ANONYMOUS" value="Y" <?php echo ((int)$formData['USER_ID'] == 0) ? 'checked' : '';?> onClick="document.subscrform.USER_ID.disabled=document.subscrform.FindUser.disabled=this.checked;"></td>
 	</tr>
 	<tr>
 		<td><?php echo GetMessage('subscr_user')?></td>
 		<td>
 		<?php
 		$sUser = '';
-		if ($ID > 0 && $str_USER_ID > 0)
+		if ($ID > 0 && $formData['USER_ID'] > 0)
 		{
-			$rsUser = CUser::GetByID($str_USER_ID);
+			$rsUser = CUser::GetByID($formData['USER_ID']);
 			$arUser = $rsUser->GetNext();
 			if ($arUser)
 			{
 				$sUser = '[<a href="user_edit.php?ID=' . $arUser['ID'] . '&amp;lang=' . LANGUAGE_ID . '">' . $arUser['ID'] . '</a>] (' . $arUser['LOGIN'] . ') ' . $arUser['NAME'] . ' ' . $arUser['LAST_NAME'];
 			}
 		}
-		echo FindUserID('USER_ID', ($str_USER_ID > 0 ? $str_USER_ID : ''), $sUser, 'subscrform', '10', '', ' ... ', '', '');
+		echo FindUserID('USER_ID', ($formData['USER_ID'] > 0 ? $formData['USER_ID'] : ''), $sUser, 'subscrform', '10', '', ' ... ', '', '');
 
-		if ((integer)$str_USER_ID == 0):
+		if ((int)$formData['USER_ID'] == 0):
 		?><script>document.subscrform.USER_ID.disabled=document.subscrform.FindUser.disabled=true;</script><?php
 		endif;
 		?></td>
 	</tr>
 	<tr>
 		<td><?php echo GetMessage('subscr_active')?></td>
-		<td><input type="checkbox" name="ACTIVE" value="Y" <?php echo ($str_ACTIVE === 'Y') ? 'checked' : '';?>></td>
+		<td><input type="checkbox" name="ACTIVE" value="Y" <?php echo ($formData['ACTIVE'] === 'Y') ? 'checked' : '';?>></td>
 	</tr>
 	<tr class="adm-detail-required-field">
 		<td>E-Mail:</td>
-		<td><input type="text" name="EMAIL" value="<?php echo $str_EMAIL;?>" size="30" maxlength="255"></td>
+		<td><input type="text" name="EMAIL" value="<?php echo $formData['EMAIL'];?>" size="30" maxlength="255"></td>
 	</tr>
 	<tr>
 		<td><?php echo GetMessage('subscr_send_conf')?></td>
@@ -246,7 +275,7 @@ $tabControl->BeginNextTab();
 ?>
 	<tr>
 		<td><?php echo GetMessage('subscr_fmt')?></td>
-		<td><input type="radio" id="FORMAT_1" name="FORMAT" value="text" <?php echo ($str_FORMAT === 'text') ? 'checked' : '';?>><label for="FORMAT_1"><?php echo GetMessage('subscr_fmt_text')?></label>&nbsp;/<input type="radio" id="FORMAT_2" name="FORMAT" value="html" <?php echo ($str_FORMAT === 'html') ? 'checked' : '';?>><label for="FORMAT_2">HTML</label></td>
+		<td><input type="radio" id="FORMAT_1" name="FORMAT" value="text" <?php echo ($formData['FORMAT'] === 'text') ? 'checked' : '';?>><label for="FORMAT_1"><?php echo GetMessage('subscr_fmt_text')?></label>&nbsp;/<input type="radio" id="FORMAT_2" name="FORMAT" value="html" <?php echo ($formData['FORMAT'] === 'html') ? 'checked' : '';?>><label for="FORMAT_2">HTML</label></td>
 	</tr>
 	<tr>
 		<td width="40%" class="adm-detail-valign-top"><?php echo GetMessage('subscr_rub')?></td>

@@ -12,6 +12,8 @@ type SliderSurface = {
 
 export type AiAgentsSliderFrameParams = {
 	width: number,
+	// The light section keeps the labels where the slider puts them.
+	keepLabels?: boolean,
 };
 
 type SliderManager = {
@@ -65,7 +67,10 @@ export class AiAgentsSliderFrame
 			background: 'transparent',
 			boxShadow: 'none',
 		});
-		Dom.style(slider.getLabelsContainer(), 'top', `${LABELS_TOP}px`);
+		if (params?.keepLabels !== true)
+		{
+			Dom.style(slider.getLabelsContainer(), 'top', `${LABELS_TOP}px`);
+		}
 
 		return true;
 	}

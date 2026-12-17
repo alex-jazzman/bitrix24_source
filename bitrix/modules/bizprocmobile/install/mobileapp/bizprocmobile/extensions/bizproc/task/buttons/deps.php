@@ -8,6 +8,8 @@ return [
 		'./decline-button',
 		'./detail-button',
 		'./start-button',
+		'./src/answer',
+		'./src/more',
 		'./delegate-button',
 	],
 	'extensions' => [
@@ -25,6 +27,7 @@ return [
 
 		'layout/ui/buttons/primary',
 		'layout/ui/buttons/cancel',
+		'layout/ui/context-menu',
 		'selector/widget/factory',
 
 		'bizproc:helper/network-error',

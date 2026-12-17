@@ -9,6 +9,7 @@ jn.define('vibecode/app-opener/src/app-page', (require, exports, module) => {
 		render()
 		{
 			return WebView({
+				internalNavigationEnabled: true,
 				style: {
 					flex: 1,
 					backgroundColor: Color.bgContentPrimary.toHex(),

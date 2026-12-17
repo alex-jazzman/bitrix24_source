@@ -1,7 +1,7 @@
 import 'ui.icon-set.main';
 
 import { Document } from 'booking.component.actions-popup';
-import { bookingActionsService } from 'booking.provider.service.booking-actions-service';
+import { bookingActionsFeature } from 'booking.feature.booking-actions';
 
 export const BookingDocument = {
 	name: 'BookingActionsPopupDocument',
@@ -19,7 +19,7 @@ export const BookingDocument = {
 	},
 	async mounted()
 	{
-		await bookingActionsService.getDocData();
+		await bookingActionsFeature.getDocData();
 
 		this.isLoading = false;
 	},

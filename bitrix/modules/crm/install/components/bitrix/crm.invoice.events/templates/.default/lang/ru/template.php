@@ -14,4 +14,3 @@ $MESS["CRM_EVENT_VIEW_ADD_SHORT"] = "Событие";
 $MESS["CRM_EVENT_VIEW_ADD"] = "Добавить событие";
 $MESS["CRM_EVENT_VIEW_SHOW_FILTER_SHORT"] = "Фильтр";
 $MESS["CRM_EVENT_VIEW_SHOW_FILTER"] = "Показать/скрыть форму фильтра";
-?>

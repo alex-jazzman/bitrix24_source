@@ -34,12 +34,12 @@
 }
 
 .tasks-field-gantt-popup-header .ui-icon-set {
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
 }
 
 .tasks-field-gantt-popup-description {
 	margin: 8px 0;
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 }
 
 .tasks-field-gantt-popup-description-help {

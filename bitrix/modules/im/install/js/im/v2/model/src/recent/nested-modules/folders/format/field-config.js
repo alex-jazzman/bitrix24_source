@@ -9,15 +9,12 @@ const isValidFolderType = (type) => Boolean(FolderType[type]);
 const isValidFolderCode = (code) => folderCodes.includes(code);
 const isValidRecentType = (type) => Object.values(RecentType).includes(type);
 
+// The `sort` the server sends is left out on purpose: the place of a folder is its place in the list
+// of the model, and a number taken from an event about one folder would move it along the rail.
 export const folderFieldsConfig: FieldsConfig = [
 	{
 		fieldName: 'id',
 		targetFieldName: 'id',
-		checkFunction: Type.isNumber,
-	},
-	{
-		fieldName: 'sort',
-		targetFieldName: 'sort',
 		checkFunction: Type.isNumber,
 	},
 	{

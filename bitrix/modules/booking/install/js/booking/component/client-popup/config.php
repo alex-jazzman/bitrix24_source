@@ -11,7 +11,7 @@ return [
 		'booking.component.button',
 		'booking.component.popup',
 		'booking.const',
-		'booking.provider.service.client-service',
+		'booking.feature.client',
 		'crm.entity-editor.field.phone-number-input',
 		'main.core',
 		'main.core.events',

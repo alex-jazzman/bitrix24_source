@@ -2,6 +2,7 @@ export type MeasureGridOptions = Readonly<{
 	gridId: string;
 	componentName: string;
 	editUrlTemplate: string;
+	routingMode: 'page' | 'legacy';
 	isSlider: boolean;
 }>;
 
@@ -38,8 +39,10 @@ export type GridInstance = {
 };
 
 export type SidePanelSlider = {
+	getUrl: () => string;
 	getData: () => {
 		get: (key: string) => unknown;
+		delete: (key: string) => void;
 	};
 };
 
@@ -48,6 +51,8 @@ export type SidePanelEvent = {
 };
 
 export type SidePanelInstance = {
+	getSliderByWindow: (targetWindow: Window) => SidePanelSlider | null;
+	getPreviousSlider: (slider: SidePanelSlider) => SidePanelSlider | null;
 	open: (
 		url: string,
 		options: {
@@ -57,6 +62,15 @@ export type SidePanelInstance = {
 			};
 		},
 	) => boolean;
+};
+
+export type RootEventEmitter = {
+	subscribe: (eventName: string, handler: (event: RootBaseEvent) => void) => void;
+	unsubscribe: (eventName: string, handler: (event: RootBaseEvent) => void) => void;
+};
+
+export type RootBaseEvent = {
+	getData: () => [SidePanelEvent];
 };
 
 export type StepProcess = {

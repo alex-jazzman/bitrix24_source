@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, market_slider, market_listItem, market_rating, market_ratingStars, market_popupUninstall, market_popupRequestInstall, market_scopeList, market_installStore, market_uninstallStore, market_aiSearchEvent, main_core, main_core_events, main_popup, ui_ears, ui_iconSet_api_vue, ui_designTokens, ui_vue3, ui_vue3_pinia) {
+(function (exports, market_slider, market_listItem, market_rating, market_ratingStars, market_popupUninstall, market_popupRequestInstall, market_scopeList, market_installStore, market_uninstallStore, market_aiSearchEvent, main_core, main_core_events, main_popup, ui_ears, ui_iconSet_api_vue, ui_designTokens, ui_vue3, ui_vue3_pinia, market_versionHistory) {
 	'use strict';
 
 	let vibePlusApplicationLimitPopupPromise = null;
@@ -34,14 +34,16 @@ this.BX = this.BX || {};
 			RatingStars: market_ratingStars.RatingStars,
 			PopupUninstall: market_popupUninstall.PopupUninstall,
 			ScopeList: market_scopeList.ScopeList,
-			BIcon: ui_iconSet_api_vue.BIcon
+			BIcon: ui_iconSet_api_vue.BIcon,
+			VersionHistory: market_versionHistory.VersionHistory
 		},
 		props: ['params', 'result'],
 		setup: function () {
 			return {
 				menuPopup1: null,
 				menuPopup2: null,
-				popupInstallLoadingPromise: null
+				popupInstallLoadingPromise: null,
+				subscriptionActionOpening: false
 			};
 		},
 		data() {
@@ -59,6 +61,18 @@ this.BX = this.BX || {};
 			};
 		},
 		computed: {
+			pricePolicyDisplay() {
+				return market_installStore.getPricePolicyDisplay(this.result?.APP, () => this.isSubscriptionApp());
+			},
+			isSubscriptionPricePolicy() {
+				return market_installStore.isSubscriptionPricePolicy(this.pricePolicyDisplay);
+			},
+			isFreePricePolicy() {
+				return market_installStore.isFreePricePolicy(this.pricePolicyDisplay);
+			},
+			freePricePolicyLabel() {
+				return this.result.FREE_PRICE_POLICY_LABEL || this.$Bitrix.Loc.getMessage('MARKET_DETAIL_ITEM_JS_IS_FREE');
+			},
 			isFavoriteApp: function () {
 				return this.result.APP.IS_FAVORITE === 'Y';
 			},
@@ -72,6 +86,9 @@ this.BX = this.BX || {};
 				return this.installDescriptionIsLanding ? 880 : false;
 			},
 			pricePolicySlider: function () {
+				if (Object.prototype.hasOwnProperty.call(this.result, 'PRICE_POLICY_ACTION')) {
+					return this.result.PRICE_POLICY_ACTION?.code || '';
+				}
 				return this.result.PRICE_POLICY_SLIDER && this.result.PRICE_POLICY_SLIDER.length > 0 ? this.result.PRICE_POLICY_SLIDER : '';
 			},
 			showInstallButton: function () {
@@ -159,6 +176,11 @@ this.BX = this.BX || {};
 			this.setAppInfo(this.result.APP);
 			this.setSearchContext(this.result.SEARCH_CONTEXT ?? '');
 			this.sendSearchEvent(market_aiSearchEvent.AiSearchEventType.AppDetailOpened);
+			for (const action of [this.result.ACCESS_ACTION, this.result.PRICE_POLICY_ACTION]) {
+				if (action && action.type !== 'none') {
+					this.sendSubscriptionAnalytics('market_subscription_action_show', action);
+				}
+			}
 			main_core_events.EventEmitter.subscribe('BX.Main.Popup:onShow', this.onShowPopup);
 			main_core_events.EventEmitter.subscribe('BX.Main.Popup:onClose', this.onClosePopup);
 			this.initOther();
@@ -175,6 +197,107 @@ this.BX = this.BX || {};
 			window.removeEventListener('scroll', this.handleScroll);
 		},
 		methods: {
+			sendSubscriptionAnalytics: function (event, action, result) {
+				const delivery = this.result?.SUBSCRIPTION_DELIVERY;
+				if (delivery !== 'cloud' && delivery !== 'box') {
+					return;
+				}
+				const analytics = action.analytics && typeof action.analytics === 'object' ? action.analytics : {};
+				BX.UI.Analytics?.sendData({
+					tool: 'intranet',
+					category: 'market_subscription',
+					event,
+					source: analytics.source || 'market_detail',
+					delivery,
+					actionType: analytics.actionType || action.type,
+					target: analytics.target || action.url || action.code || '',
+					...(event !== 'market_subscription_purchase_result' || result === undefined ? {} : {
+						result
+					})
+				});
+			},
+			executeSubscriptionAction: function (action) {
+				if (this.subscriptionActionOpening || !action || typeof action !== 'object') {
+					return;
+				}
+				const {
+					type,
+					code,
+					url,
+					openMode
+				} = action;
+				if (type === 'none' && openMode === 'none') {
+					return;
+				}
+				if (type === 'infoHelper' && openMode === 'infoHelper' && typeof code === 'string' && code) {
+					this.subscriptionActionOpening = true;
+					this.sendSubscriptionAnalytics('market_subscription_action_click', action);
+					try {
+						top.BX.UI.InfoHelper.show(code);
+						this.sendSubscriptionAnalytics('market_subscription_target_open', action);
+					} catch {
+						this.sendSubscriptionAnalytics('market_subscription_purchase_result', action, 'error');
+					} finally {
+						Promise.resolve().then(() => {
+							this.subscriptionActionOpening = false;
+						});
+					}
+					return;
+				}
+				if (type !== 'url' || typeof url !== 'string' || !url) {
+					return;
+				}
+				let target;
+				try {
+					target = new URL(url, window.location.href);
+				} catch {
+					return;
+				}
+				if (!['http:', 'https:'].includes(target.protocol)) {
+					return;
+				}
+				if (!['sideSlider', 'newTab'].includes(openMode)) {
+					return;
+				}
+				this.subscriptionActionOpening = true;
+				this.sendSubscriptionAnalytics('market_subscription_action_click', action);
+				const restoreOpening = () => {
+					this.subscriptionActionOpening = false;
+				};
+				try {
+					let opened;
+					if (openMode === 'sideSlider') {
+						const params = action.params && typeof action.params === 'object' ? action.params : {};
+						const onClose = params.events?.onClose;
+						opened = top.BX.SidePanel.Instance.open(target.href, {
+							...params,
+							events: {
+								...params.events,
+								onClose: event => {
+									if (typeof onClose === 'function') {
+										onClose(event);
+									}
+									restoreOpening();
+								}
+							}
+						});
+					} else if (openMode === 'newTab') {
+						opened = window.open(target.href, '_blank', 'noopener,noreferrer');
+					}
+					if (!opened) {
+						restoreOpening();
+						this.sendSubscriptionAnalytics('market_subscription_purchase_result', action, 'error');
+						return;
+					}
+					this.sendSubscriptionAnalytics('market_subscription_target_open', action);
+					if (openMode === 'newTab') {
+						Promise.resolve().then(restoreOpening);
+					}
+				} catch {
+					restoreOpening();
+					this.sendSubscriptionAnalytics('market_subscription_purchase_result', action, 'error');
+				}
+			},
 			onShowPopup: function (event) {
 				if (event.target.popupContainer.id === 'menu-popup-detail-popup-menu-2') {
 					return;
@@ -267,8 +390,18 @@ this.BX = this.BX || {};
 				if (await showVibePlusApplicationLimitPopup(this.result.VIBE_PLUS_APPLICATION_LIMIT)) {
 					return;
 				}
-				if (this.result.ACCESS_HELPER_CODE) {
-					top.BX.UI.InfoHelper.show(this.result.ACCESS_HELPER_CODE);
+				if (Object.prototype.hasOwnProperty.call(this.result, 'ACCESS_ACTION')) {
+					const action = this.result.ACCESS_ACTION;
+					if (action?.type !== 'none' || action?.openMode !== 'none') {
+						this.executeSubscriptionAction(action);
+						return;
+					}
+				} else if (this.result.ACCESS_HELPER_CODE) {
+					this.executeSubscriptionAction({
+						type: 'infoHelper',
+						code: this.result.ACCESS_HELPER_CODE,
+						openMode: 'infoHelper'
+					});
 					return;
 				}
 				if (!this.showInstallButton) {
@@ -419,7 +552,11 @@ this.BX = this.BX || {};
 				});
 			},
 			pricePolicyClick: function () {
-				if (!this.pricePolicySlider) {
+				const hasAction = Object.prototype.hasOwnProperty.call(this.result, 'PRICE_POLICY_ACTION');
+				if (hasAction && this.result.PRICE_POLICY_ACTION?.type === 'none') {
+					return;
+				}
+				if (!hasAction && !this.pricePolicySlider) {
 					return;
 				}
 				if (this.result.ADDITIONAL_MARKET_ACTION) {
@@ -427,7 +564,11 @@ this.BX = this.BX || {};
 						eval(this.result.ADDITIONAL_MARKET_ACTION);
 					} catch (e) {}
 				}
-				BX.UI.InfoHelper.show(this.pricePolicySlider);
+				this.executeSubscriptionAction(hasAction ? this.result.PRICE_POLICY_ACTION : {
+					type: 'infoHelper',
+					code: this.pricePolicySlider,
+					openMode: 'infoHelper'
+				});
 			},
 			...ui_vue3_pinia.mapActions(market_installStore.marketInstallState, ['showInstallPopup', 'setAppInfo', 'setSearchContext', 'openSliderWithContent', 'reloadSlider', 'isSubscriptionApp', 'isHiddenBuy', 'closeDetailAfterInstall', 'openApplication', 'requestInstall', 'showError', 'stopOpenAppAfterInstall', 'isInstallPopupEvent', 'sendSearchEvent']),
 			...ui_vue3_pinia.mapActions(market_uninstallStore.marketUninstallState, ['deleteAction', 'setDeleteActionInfo'])
@@ -505,12 +646,12 @@ this.BX = this.BX || {};
 							</a>
 						</div>
 						<template v-if="!showNoAccessInstallButton">
-							<span class="market-detail__header-separator"></span>
-							<div class="market-detail__header_info-available"
+							<span v-if="pricePolicyDisplay" class="market-detail__header-separator"></span>
+							<div v-if="pricePolicyDisplay" class="market-detail__header_info-available"
 								 :class="{'market-detail__header_info-available-click': pricePolicySlider}"
 								 @click="pricePolicyClick"
 							>
-								<template v-if="isSubscriptionApp()">
+								<template v-if="isSubscriptionPricePolicy">
 									<svg class="market-detail__header-fixed_info-available-svg" width="15" height="16"
 										 viewBox="0 0 15 16" fill="none" xmlns="http://www.w3.org/2000/svg">
 										<circle cx="7.5" cy="8" r="7.5" fill="#8DBB00"/>
@@ -522,12 +663,12 @@ this.BX = this.BX || {};
 									{{ $Bitrix.Loc.getMessage('MARKET_DETAIL_ITEM_JS_AVAILABLE_IN_SUBCRIPTION') }}
 								</template>
 								<template v-else>
-									{{ $Bitrix.Loc.getMessage('MARKET_DETAIL_ITEM_JS_IS_FREE') }}
+									{{ freePricePolicyLabel }}
 								</template>
 							</div>
 						</template>
 						<template v-else>
-							<div class="market-detail__no-access-hint ui-text --xs" data-test-id="market_detail__no-access-hint">
+							<div class="market-detail__no-access-hint ui-text --xs" data-testid="market-detail-no-access-hint">
 								<BIcon :name="noAccessHint.icon" :size="18" :color="noAccessHint.color" aria-hidden="true" />
 								{{ noAccessHint.message }}
 							</div>
@@ -643,12 +784,12 @@ this.BX = this.BX || {};
 							{{ $Bitrix.Loc.getMessage('MARKET_DETAIL_ACTION_JS_OPEN_APP') }}
 						</a>
 						<template v-if="!showNoAccessInstallButton">
-							<span class="market-detail__header-separator"></span>
-							<div class="market-detail__header_info-available"
+							<span v-if="pricePolicyDisplay" class="market-detail__header-separator"></span>
+							<div v-if="pricePolicyDisplay" class="market-detail__header_info-available"
 								 :class="{'market-detail__header_info-available-click': pricePolicySlider}"
 								 @click="pricePolicyClick"
 							>
-								<template v-if="isSubscriptionApp()">
+								<template v-if="isSubscriptionPricePolicy">
 									<svg class="market-detail__header-fixed_info-available-svg" width="15" height="16"
 										 viewBox="0 0 15 16" fill="none" xmlns="http://www.w3.org/2000/svg">
 										<circle cx="7.5" cy="8" r="7.5" fill="#8DBB00"/>
@@ -660,12 +801,12 @@ this.BX = this.BX || {};
 									{{ $Bitrix.Loc.getMessage('MARKET_DETAIL_ITEM_JS_AVAILABLE_IN_SUBCRIPTION') }}
 								</template>
 								<template v-else>
-									{{ $Bitrix.Loc.getMessage('MARKET_DETAIL_ITEM_JS_IS_FREE') }}
+									{{ freePricePolicyLabel }}
 								</template>
 							</div>
 						</template>
 						<template v-else>
-							<div class="market-detail__no-access-hint ui-text --xs" data-test-id="market_detail__no-access-hint">
+							<div class="market-detail__no-access-hint ui-text --xs" data-testid="market-detail-no-access-hint">
 								<BIcon :name="noAccessHint.icon" :size="18" :color="noAccessHint.color" aria-hidden="true" />
 								{{ noAccessHint.message }}
 							</div>
@@ -799,6 +940,13 @@ this.BX = this.BX || {};
 					<div class="market-detail__description_text-more-btn"></div>
 				</div>
 			</div>
+
+			<VersionHistory
+				view="accordion"
+				:versions="result.APP.VERSIONS_FORMAT ?? []"
+				:installedVersion="result.APP.VERSION ?? null"
+				:active="result.APP.ACTIVE ?? null"
+			/>
 
 			<div class="market-detail__useful-links">
 				<span class="market-detail__useful-links_item --link"
@@ -979,4 +1127,4 @@ this.BX = this.BX || {};
 
 	exports.DetailComponent = DetailComponent;
 
-})(this.BX.Market = this.BX.Market || {}, BX.Market, BX.Market, BX.Market, BX.Market, BX.Market, BX.Market, BX.Market, BX.Market, BX.Market, BX.Market, BX, BX.Event, BX.Main, BX.UI, BX.UI.IconSet, window, BX.Vue3, BX.Vue3.Pinia);
+})(this.BX.Market = this.BX.Market || {}, BX.Market, BX.Market, BX.Market, BX.Market, BX.Market, BX.Market, BX.Market, BX.Market, BX.Market, BX.Market, BX, BX.Event, BX.Main, BX.UI, BX.UI.IconSet, window, BX.Vue3, BX.Vue3.Pinia, BX.Market);

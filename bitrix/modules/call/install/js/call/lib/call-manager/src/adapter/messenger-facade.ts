@@ -11,9 +11,13 @@ type MessengerFacadeDeps = {
 	getDialog: (dialogId: string) => { type: string } | null,
 	getRecentCalls: () => RecentCall[],
 	showUserSelector: Function,
+	embeddedChatRouter?: { route(dialogId: string): boolean },
 };
 
 export type MessengerFacade = Record<string, unknown>;
+
+export const isRecentCallJoined = (recentCalls: RecentCall[] | null, uuid: string): boolean => (recentCalls ?? [])
+	.some((item) => item.call?.uuid === uuid && item.state === RecentCallStatus.joined);
 
 export const createMessengerFacade = (deps: MessengerFacadeDeps): MessengerFacade =>
 {
@@ -21,6 +25,12 @@ export const createMessengerFacade = (deps: MessengerFacadeDeps): MessengerFacad
 
 	const openMessenger = (dialogId: string, force: boolean = false) =>
 	{
+		// The controller tells its entries apart by the promise, so a taken call still gets a fresh one.
+		if (deps.embeddedChatRouter?.route(dialogId))
+		{
+			return Promise.resolve();
+		}
+
 		if (!force)
 		{
 			const dialog = deps.getDialog(dialogId);
@@ -70,7 +80,6 @@ export const createMessengerFacade = (deps: MessengerFacadeDeps): MessengerFacad
 		stopRepeatSound: (type: string, skipBroadcast: boolean = false) => ui.stopSound(type, skipBroadcast),
 		showUserSelector: deps.showUserSelector,
 		getCurrentUser: () => deps.getCurrentUser(),
-		isCallJoinedOnDevice: (callUuid: string): boolean => (deps.getRecentCalls() ?? [])
-			.some((item) => item.call?.uuid === callUuid && item.state === RecentCallStatus.joined),
+		isCallJoinedOnDevice: (callUuid: string): boolean => isRecentCallJoined(deps.getRecentCalls(), callUuid),
 	};
 };

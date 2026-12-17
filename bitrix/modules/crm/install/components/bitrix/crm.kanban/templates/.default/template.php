@@ -119,7 +119,7 @@ if ($entityTypeId === CCrmOwnerType::Lead || $entityTypeId === CCrmOwnerType::De
 	echo \Bitrix\Crm\Tour\ImOpenLines\AiAgent\OnboardingPopup::getInstance()->build();
 }
 
-if ($arResult['IS_STAGE_DESCRIPTION_SUPPORTED'] ?? false)
+if ($arResult['CAN_SHOW_STAGE_DESCRIPTION_TOUR'] ?? false)
 {
 	echo Tour\StageDescription::getInstance()->build();
 }
@@ -249,6 +249,7 @@ if (defined('AIR_SITE_TEMPLATE'))
 							showActivity: <?= $showActivity ?>,
 							currency: "<?= $arParams['CURRENCY']?>",
 							lastId: <?= (int)$data['last_id']?>,
+							systemFieldFilterHint: <?= Json::encode($data['systemFieldFilterHint'] ?? null) ?>,
 							isLockedEntity: <?= $arResult['IS_LOCKED_ENTITY'] ? 'true' : 'false' ?>,
 							lockedEntitySliderCode: 'limit_v2_crm_automated_solution_marketplace',
 							rights: {
@@ -291,7 +292,7 @@ if (defined('AIR_SITE_TEMPLATE'))
 								$arParams['ENTITY_TYPE_CHR'],
 								$arParams['EXTRA']
 							)) ?>",
-							additionalPullTags: <?= Json::encode(PullManager::getInstance()->getAdditionalPullTags(
+							additionalPullTags: <?= Json::encode(PullManager::getInstance()->subscribeOnAdditionalKanbanTags(
 								$arParams['ENTITY_TYPE_CHR'],
 								$arParams['EXTRA']
 							)) ?>,
@@ -373,6 +374,7 @@ if (defined('AIR_SITE_TEMPLATE'))
 						->setGetRootMenuJsCallback('Kanban.getSettingsButtonMenu()')
 						->setGetKanbanSortSettingsControllerJsCallback('BX.CRM.Kanban.Sort.SettingsController.Instance')
 						->setGetKanbanRestrictionJsCallback('BX.CRM.Kanban.Restriction.Instance')
+						->setGridId($gridId)
 					;
 
 					echo $settingsButtonExtenderParams->buildJsInitCode();

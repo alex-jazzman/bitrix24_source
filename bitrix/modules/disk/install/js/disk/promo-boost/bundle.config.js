@@ -1,9 +1,6 @@
 module.exports = {
 	input: 'src/index.js',
-	output: {
-		js: 'dist/promo-boost.bundle.js',
-		css: 'dist/promo-boost.bundle.css',
-	},
+	output: 'dist/promo-boost.bundle.js',
 	namespace: 'BX.Disk.PromoBoost',
 	browserslist: true,
 	minification: false,

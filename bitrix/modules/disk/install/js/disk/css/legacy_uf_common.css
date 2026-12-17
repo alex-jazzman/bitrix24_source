@@ -1898,3 +1898,23 @@ a.feed-file-history-list-name {
 	display: none;
 }
 /* endregion */
+
+/* The thumbnail of a video, a document or an svg stands in the box of the file icon, in the list and in the grid
+of the attachments alike. */
+.diskuf-files-entity .disk-uf-file-thumbnail {
+	position: absolute;
+	top: 2px;
+	left: 0;
+	display: block;
+	box-sizing: border-box;
+	width: 16px;
+	height: 16px;
+	object-fit: contain;
+}
+
+/* A document is a page on white with a thin border. */
+.diskuf-files-entity .disk-uf-file-thumbnail-document {
+	border: 1px solid var(--ui-color-base-10, #dfe0e3);
+	border-radius: 2px;
+	background-color: var(--ui-color-background-primary, #fff);
+}

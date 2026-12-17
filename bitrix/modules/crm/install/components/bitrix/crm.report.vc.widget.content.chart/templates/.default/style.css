@@ -11,26 +11,26 @@
     width: 100%;
     height: 400px;
     font-size: 26px;
-    color: #a0a0a0;
+    color: var(--ui-color-raw-text-aaa, #a0a0a0);
 }
 
 .crm-report-chart-item {}
 .crm-report-chart-visual {}
 .crm-report-chart-card {
     padding: 0 19px;
-    border-left: 1px solid rgba(224,224,224,.6);
+    border-left: 1px solid var(--ui-color-raw-border-eee-a9, rgba(224,224,224,.6));
 }
 .crm-report-chart-card-title.crm-report-chart-th {
     /*display: block;*/
     padding-bottom: 8px;
     font: 14px/16px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-semi-bold, 600);
-    color: #333;
+    color: var(--ui-color-raw-text-333, #333);
 }
 .crm-report-chart-card-subtitle {
     /*display: block;*/
     font: 12px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-    color: #A8ADB4;
+    color: var(--ui-color-raw-text-aab, #A8ADB4);
     opacity: .84;
 }
 .crm-report-chart-card-info {
@@ -54,12 +54,12 @@
     max-width: 100%;
     font: 1.8vw var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
-    color: #333;
+    color: var(--ui-color-raw-text-333, #333);
 }
 .crm-report-chart-card-info-percent {
     font: 1.2vw var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
-    color: #FF5752;
+    color: var(--ui-color-raw-text-f55, #FF5752);
 }
 .crm-report-chart-card-info-value {
     display: inline-block;
@@ -76,12 +76,12 @@
 .crm-report-chart-card-info-value-box .crm-report-chart-card-info-symbol {
     font: 1.4vw var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
-    color: #828B95;
+    color: var(--ui-color-raw-text-889, #828B95);
 }
 .crm-report-chart-card-info-percent .crm-report-chart-card-info-symbol {
     font: .9vw var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
-    color: #828B95;
+    color: var(--ui-color-raw-text-889, #828B95);
     opacity: .72;
 }
 .crm-report-chart-card-info-percent .ui-hint {
@@ -89,7 +89,7 @@
     /*margin: -3px 0 0 0;*/
 }
 .crm-report-chart-card-info-item:first-child {
-    border-right: 1px solid rgba(224,224,224,.6);
+    border-right: 1px solid var(--ui-color-raw-border-eee-a9, rgba(224,224,224,.6));
     margin: 0 15px 0 0;
     padding: 0 15px 0 0;
 }
@@ -134,7 +134,7 @@
 .crm-report-chart-td,
 .crm-report-chart-th {
     padding: 0 1.9%;
-    border-left: 1px solid rgba(224,224,224,.6);
+    border-left: 1px solid var(--ui-color-raw-border-eee-a9, rgba(224,224,224,.6));
     vertical-align: top;
     text-align: left;
     word-wrap: break-word;
@@ -169,7 +169,7 @@
     margin: 0 0 17px 0;
     height: 190px;
     border-radius: 2px 2px 0 0;
-    border-bottom: 1px solid rgba(224,224,224,.6);
+    border-bottom: 1px solid var(--ui-color-raw-border-eee-a9, rgba(224,224,224,.6));
     overflow: hidden;
 }
 
@@ -198,7 +198,7 @@
     display: block;
     height: 0;
     min-height: 2%;
-    border-top: 2px solid #fff;
+    border-top: 2px solid var(--ui-color-raw-border-fff, #fff);
 }
 .crm-report-chart-through-funnel-widget-2 .crm-report-chart-through-funnel-widget-item {
     height: 17px;
@@ -217,14 +217,14 @@
 .crm-report-chart-through-funnel-widget-conversion {
     padding: 0;
     width: 100%;
-    background: #fff;
+    background: var(--ui-color-raw-bg-fff, #fff);
     text-align: right;
 }
 
 .crm-report-chart-through-funnel-widget-title {
     margin: 0 0 10px 0;
     font: 12px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-    color: rgba(51,51,51,.56);
+    color: var(--ui-color-raw-text-333-a8, rgba(51,51,51,.56));
 }
 .crm-report-chart-through-funnel-widget-value-box {
     display: flex;
@@ -235,12 +235,12 @@
     margin: 0 6px 0 0;
     font: 38px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
-    color: #333;
+    color: var(--ui-color-raw-text-333, #333);
 }
 .crm-report-chart-through-funnel-widget-percent {
     font: 29px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
-    color: #828B95;
+    color: var(--ui-color-raw-text-889, #828B95);
 }
 
 .crm-report-chart-funnel-through-funnel-widget-conversion-inline.crm-report-chart-through-funnel-widget-conversion {
@@ -263,7 +263,7 @@
     padding: 15px 16px 0 13px;
     min-width: 157px;
     border-left: 3px solid transparent;
-    background: #fff;
+    background: var(--ui-color-raw-bg-fff, #fff);
     box-shadow: 0 6px 21px 0 rgba(83,92,105,.15);
     box-sizing: border-box;
 }
@@ -272,10 +272,10 @@
     display: block;
     margin: 0 0 17px 0;
     padding: 0 0 12px 0;
-    border-bottom: 1px solid rgba(130,139,149,.19);
+    border-bottom: 1px solid var(--ui-color-raw-border-889-a3, rgba(130,139,149,.19));
     font: 13px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-semi-bold, 600);
-    color: #333;
+    color: var(--ui-color-raw-text-333, #333);
 }
 .crm-report-chart-modal-title {
     display: flex;
@@ -298,7 +298,7 @@
     display: block;
     margin: 0 0 2px 0;
     font: 11px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-    color: #A8ADB4;
+    color: var(--ui-color-raw-text-aab, #A8ADB4);
     opacity: .84;
 }
 .crm-report-chart-modal-main .crm-report-chart-card-subtitle {
@@ -318,14 +318,14 @@
 	font-weight: var(--ui-font-weight-regular, 400);
 }
 .crm-report-chart-modal-value-grey {
-    color: #828B95;
+    color: var(--ui-color-raw-text-889, #828B95);
 }
 .crm-report-chart-modal-value-black {
-    color: #333;
+    color: var(--ui-color-raw-text-333, #333);
 }
 .crm-report-chart-modal-arrow-right {
     margin: 0 7px 0 11px;
-    color: #A8ADB4;
+    color: var(--ui-color-raw-text-aab, #A8ADB4);
 }
 .crm-report-chart-modal-main .crm-report-chart-card-info-price,
 .crm-report-chart-modal-main .crm-report-chart-card-info-value-box {
@@ -358,7 +358,7 @@
     align-items: center;
     padding: 0 0 0 5px;
     height: 20px;
-    background: #fff;
+    background: var(--ui-color-raw-bg-fff, #fff);
     border-radius: 2px;
     box-shadow: -1px 2px 4px -1px rgba(0,0,0,.21);
     transition: all 0.3s ease;
@@ -373,7 +373,7 @@
     display: block;
     width: 16px;
     height: 16px;
-    background: #fff;
+    background: var(--ui-color-raw-bg-fff, #fff);
     border-radius: 3px 0 3px 0;
     box-shadow: 2px 0 2px -1px rgba(0,0,0,.21);
     transform: rotate(45deg);
@@ -388,12 +388,12 @@
 .crm-report-chart-tooltip-value {
     font: 11px/20px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	font-weight: var(--ui-font-weight-bold);
-    color: #525C69;
+    color: var(--ui-color-raw-text-556, #525C69);
 }
 .crm-report-chart-tooltip-percent {
     font: 9px/20px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	font-weight: var(--ui-font-weight-bold);
-    color: #828B95;
+    color: var(--ui-color-raw-text-889, #828B95);
 }
 /* END OF TOOLTIP */
 
@@ -405,7 +405,7 @@
     flex: 1;
     /*width: 26px;*/
     height: 190px;
-    border-right: 1px solid #E0E0E0;
+    border-right: 1px solid var(--ui-color-raw-border-eee, #E0E0E0);
 }
 .crm-report-chart-scale-box {
     display: flex;
@@ -421,12 +421,12 @@
     display: block;
     width: 19px;
     height: 1px;
-    background: #E0E0E0;
+    background: var(--ui-color-raw-bg-eee, #E0E0E0);
 }
 .crm-report-chart-scale-item {
     margin: 0 8px 0 0;
     font: 10px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-    color: #808992;
+    color: var(--ui-color-raw-text-889, #808992);
 }
 
 .crm-report-vc-chart-config {
@@ -448,7 +448,7 @@
 	width: 132px;
 	height: 292px;
 	z-index: 999;
-    border-top: 2px solid #fff;
+    border-top: 2px solid var(--ui-color-raw-border-fff, #fff);
 }
 
 .crm-report-chart-temporary-content {
@@ -463,14 +463,14 @@
 	display: block;
 	font: 14px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 }
 .crm-report-chart-temporary-btn {
 	display: block;
 	margin: 35px 0 0 0;
 	font: 14px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
-	color: #525252;
+	color: var(--ui-color-raw-text-555, #525252);
 }
 
 .crm-report-chart-temporary-active .crm-report-chart-temporary-box {
@@ -496,12 +496,12 @@
 	margin: 0 0 18px 0;
 	height: 184px;
 	width: 100%;
-    border: 2px dashed #e0e0e0;
+    border: 2px dashed var(--ui-color-raw-border-eee, #e0e0e0);
 }
 
 .crm-report-chart-temporary-info {
 	padding: 0 0 0 10px;
-	border-left: 1px solid rgb(165, 165, 165);
+	border-left: 1px solid var(--ui-color-raw-border-aaa, rgb(165, 165, 165));
 }
 
 .crm-report-chart-temporary-info .crm-report-chart-th  {
@@ -550,9 +550,9 @@
     display: inline-block;
     margin: 0 8px 0 0;
     padding: 0 8px 0 0;
-    border-right: 1px solid rgba(82,92,105,.17);
+    border-right: 1px solid var(--ui-color-raw-border-556-a2, rgba(82,92,105,.17));
     font: 13px/10px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-    color: #364150;
+    color: var(--ui-color-raw-text-345, #364150);
 }
 .crm-report-chart-grid-rating-text {
     font: 10px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
@@ -563,22 +563,22 @@
     font-weight: var(--ui-font-weight-bold);
 }
 .crm-report-chart-grid-rating-success .crm-report-chart-grid-rating-text {
-    color: #6F9300;
+    color: var(--ui-color-raw-text-690, #6F9300);
 }
 .crm-report-chart-grid-rating-success .crm-report-chart-grid-rating-icon {
-    background: #B3E600;
+    background: var(--ui-color-raw-bg-be0, #B3E600);
 }
 .crm-report-chart-grid-rating-warning .crm-report-chart-grid-rating-text {
-    color: #E22E29;
+    color: var(--ui-color-raw-text-e22, #E22E29);
 }
 .crm-report-chart-grid-rating-warning .crm-report-chart-grid-rating-icon {
-    background: #FF5752;
+    background: var(--ui-color-raw-bg-f55, #FF5752);
 }
 .crm-report-chart-grid-rating-normal .crm-report-chart-grid-rating-text {
-    color: #1DB0DE;
+    color: var(--ui-color-raw-text-1bd, #1DB0DE);
 }
 .crm-report-chart-grid-rating-normal .crm-report-chart-grid-rating-icon {
-    background: #2FC6F6;
+    background: var(--ui-color-raw-bg-2cf, #2FC6F6);
 }
 
 /******** END RATING BLOCK ***********************/

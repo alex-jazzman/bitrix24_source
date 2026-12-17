@@ -5,7 +5,7 @@ import 'ui.icon-set.actions';
 
 import { EventName, LimitFeatureId, Model, Option } from 'booking.const';
 import { dragActions, dragPolicy } from 'booking.lib.drag';
-import { optionService } from 'booking.provider.service.option-service';
+import { optionFeature } from 'booking.feature.option';
 
 import { WaitListLayout } from './components/wait-list-layout/wait-list-layout';
 import { WaitListGroups } from './components/wait-list-groups/wait-list-groups';
@@ -77,7 +77,7 @@ export const WaitList = {
 		{
 			if (newValue !== oldValue)
 			{
-				await optionService.setBool(Option.WaitListExpanded, newValue);
+				await optionFeature.setBool(Option.WaitListExpanded, newValue);
 			}
 		},
 	},

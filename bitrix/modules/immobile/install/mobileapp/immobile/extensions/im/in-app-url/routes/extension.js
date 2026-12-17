@@ -4,11 +4,10 @@
 jn.define('im/in-app-url/routes', (require, exports, module) => {
 	const { Type } = require('type');
 	const { requireLazy } = require('require-lazy');
-	const { NotifyManager } = require('notify-manager');
-	const { Haptics } = require('haptics');
 	const { openPortalPage } = require('in-app-url/portal-page');
 	const { Loc } = require('im/messenger/loc');
 	const { joinBySharingLink } = require('im/in-app-url/routes/src/sharing-link-handler');
+	const { OpenlineLinkHandler } = require('im/in-app-url/routes/src/openline-link-handler');
 
 	const {
 		EventType,
@@ -18,9 +17,6 @@ jn.define('im/in-app-url/routes', (require, exports, module) => {
 		OpenDialogContextType,
 	} = require('im/messenger/const');
 	const { MessengerEmitter } = require('im/messenger/lib/emitter');
-	const { DialogOpener } = require('im/messenger/api/dialog-opener');
-
-	const openlinesPrefix = 'imol|';
 
 	const checkIsMessengerComponent = () => {
 		return BX.componentParameters.get('COMPONENT_CODE', '') === ComponentCode.imMessenger;
@@ -140,36 +136,6 @@ jn.define('im/in-app-url/routes', (require, exports, module) => {
 		MessengerEmitter.emit(EventType.messenger.openDialog, openDialogEvent);
 	};
 
-	/**
-	 * @param {string} dialogId
-	 */
-	const checkIsOpenLineSessionId = (dialogId) => {
-		if (!Type.isStringFilled(dialogId))
-		{
-			return false;
-		}
-
-		if (!dialogId.startsWith(openlinesPrefix))
-		{
-			return false;
-		}
-
-		const sessionIdParts = dialogId.split(openlinesPrefix);
-		if (sessionIdParts.length !== 2)
-		{
-			return false;
-		}
-
-		return Type.isNumber(Number(sessionIdParts[1]));
-	};
-
-	/**
-	 * @param {string} dialogId
-	 */
-	const checkIsOpenLineUserCode = (dialogId) => {
-		return !checkIsOpenLineSessionId(dialogId) && dialogId.startsWith(openlinesPrefix);
-	};
-
 	const openLineByDialogId = (dialogId, messageId = null) => {
 		const openDialogEvent = {
 			dialogId,
@@ -187,55 +153,36 @@ jn.define('im/in-app-url/routes', (require, exports, module) => {
 		MessengerEmitter.emit(EventType.messenger.openLine, openDialogEvent);
 	};
 
-	const openLineBySessionId = (sessionId, fallbackUrl) => {
-		return openLineWithUnknownDialogId({
-			sessionId,
-			fallbackUrl,
-		});
-	};
+	/**
+	 * @param {{ userCode: string } | { sessionId: number } | null} target
+	 * @param {string} url the link itself, opened in the browser when the chat cannot be opened
+	 * @return {Promise<void>|null}
+	 */
+	const openLineByLink = (target, url) => {
+		if (target === null)
+		{
+			return null;
+		}
 
-	const openLineByUserCode = (userCode, fallbackUrl) => {
-		return openLineWithUnknownDialogId({
-			userCode,
-			fallbackUrl,
-		});
+		return new OpenlineLinkHandler().open(target, url);
 	};
 
 	/**
-	 * @param {object} options
+	 * An openline value matches the IM_DIALOG path routes too, as their param class allows '|'.
+	 *
+	 * @param {string} dialogId the raw path param
+	 * @param {string|null} messageId
+	 * @param {string} url
+	 * @return {Promise<void>|null}
 	 */
-	const openLineWithUnknownDialogId = async (options = {}) => {
-		await NotifyManager.showLoadingIndicator();
-
-		let openLinePromise = Promise.reject();
-		if (options.userCode)
+	const openDialogByPathValue = (dialogId, messageId, url) => {
+		const value = OpenlineLinkHandler.decodePathValue(dialogId);
+		if (OpenlineLinkHandler.isOpenlineValue(value))
 		{
-			openLinePromise = DialogOpener.openLine({
-				userCode: options.userCode,
-			});
-		}
-		else if (options.sessionId)
-		{
-			openLinePromise = DialogOpener.openLine({
-				sessionId: Number(options.sessionId),
-			});
+			return openLineByLink(OpenlineLinkHandler.parse(value), url);
 		}
 
-		openLinePromise
-			.catch((error) => {
-				console.error(error);
-
-				Haptics.notifyFailure();
-
-				if (Type.isStringFilled(options.fallbackUrl))
-				{
-					Application.openUrl(options.fallbackUrl);
-				}
-			})
-			.finally(() => {
-				NotifyManager.hideLoadingIndicatorWithoutFallback();
-			})
-		;
+		return openDialog(dialogId, messageId);
 	};
 
 	const openMessageAttach = (messageId) => {
@@ -347,12 +294,12 @@ jn.define('im/in-app-url/routes', (require, exports, module) => {
 		// chat and channel
 		inAppUrl.register(
 			'/online/\\?IM_DIALOG=:dialogId$',
-			({ dialogId }) => openDialog(dialogId),
+			({ dialogId }, { url = '' } = {}) => openDialogByPathValue(dialogId, null, url),
 		).name('im:dialog:openDialog');
 
 		inAppUrl.register(
 			'/online/\\?IM_DIALOG=:dialogId&IM_MESSAGE=:messageId$',
-			({ dialogId, messageId }) => openDialog(dialogId, messageId),
+			({ dialogId, messageId }, { url = '' } = {}) => openDialogByPathValue(dialogId, messageId, url),
 		).name('im:dialog:goToMessageContext');
 
 		inAppUrl.register(
@@ -437,30 +384,15 @@ jn.define('im/in-app-url/routes', (require, exports, module) => {
 
 		inAppUrl.register(
 			'/online/\\?IM_DIALOG=',
-			(params, { queryParams = {}, url = '' }) => {
-				const dialogId = queryParams.IM_DIALOG;
-				if (checkIsOpenLineUserCode(dialogId))
-				{
-					void openLineByUserCode(dialogId, url);
-				}
-				else if (checkIsOpenLineSessionId(dialogId))
-				{
-					const sessionId = dialogId.replace(openlinesPrefix, '');
-					void openLineBySessionId(sessionId, url);
-				}
-			},
+			(params, { queryParams = {}, url = '' }) => openLineByLink(OpenlineLinkHandler.parse(queryParams.IM_DIALOG), url),
 		).name('im:openline:openDialog');
 
 		inAppUrl.register(
 			'/online/\\?IM_HISTORY=',
-			(params, { queryParams = {}, url = '' }) => {
-				const historyId = queryParams.IM_HISTORY;
-				if (checkIsOpenLineSessionId(historyId))
-				{
-					const sessionId = historyId.replace(openlinesPrefix, '');
-					void openLineBySessionId(sessionId, url);
-				}
-			},
+			(params, { queryParams = {}, url = '' }) => openLineByLink(
+				OpenlineLinkHandler.parse(queryParams.IM_HISTORY, { historyOnly: true }),
+				url,
+			),
 		).name('im:openline:openHistory');
 
 		// internal handlers

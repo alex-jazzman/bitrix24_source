@@ -1,8 +1,9 @@
 import type { ColorSettings } from 'crm.activity.todo-editor-v2';
 import { TodoEditorV2 } from 'crm.activity.todo-editor-v2';
 import { TourManager } from 'crm.tour-manager';
-import { Dom, Loc, Tag, Type } from 'main.core';
+import { Loc, Tag, Type } from 'main.core';
 import { type BaseEvent } from 'main.core.events';
+import { AirButtonStyle, Button, ButtonSize } from 'ui.buttons';
 
 import Context from '../../context';
 import Item from '../../item';
@@ -28,7 +29,8 @@ export default class ToDo extends Item
 {
 	#toDoEditor: TodoEditorV2 = null;
 	#todoEditorContainer: HTMLElement = null;
-	#saveButton: HTMLElement = null;
+	#saveButton: ?Button = null;
+	#cancelButton: ?Button = null;
 	#isTourViewed: boolean = false;
 
 	initialize(context: Context, settings: Settings): void
@@ -39,15 +41,27 @@ export default class ToDo extends Item
 	createLayout(): HTMLElement
 	{
 		this.#todoEditorContainer = Tag.render`<div></div>`;
-
-		this.#saveButton = Tag.render`<button onclick="${this.onSaveButtonClick.bind(this)}" class="ui-btn ui-btn-xs ui-btn-primary ui-btn-round ui-btn-disabled" >${Loc.getMessage('CRM_TIMELINE_SAVE_BUTTON')}</button>`;
+		this.#saveButton = new Button({
+			text: Loc.getMessage('CRM_TIMELINE_SAVE_BUTTON'),
+			size: ButtonSize.MEDIUM,
+			useAirDesign: true,
+			style: AirButtonStyle.FILLED,
+			onclick: () => this.onSaveButtonClick(),
+		});
+		this.#cancelButton = new Button({
+			text: Loc.getMessage('CRM_TIMELINE_CANCEL_BTN'),
+			size: ButtonSize.MEDIUM,
+			useAirDesign: true,
+			style: AirButtonStyle.PLAIN,
+			onclick: () => this.onCancelButtonClick(),
+		});
 
 		return Tag.render`
 			<div class="crm-entity-stream-content-new-detail crm-entity-stream-content-new-detail-todo --hidden">
 				${this.#todoEditorContainer}
 				<div class="crm-entity-stream-content-new-comment-btn-container">
-					${this.#saveButton}
-					<span onclick="${this.onCancelButtonClick.bind(this)}"  class="ui-btn ui-btn-xs ui-btn-link">${Loc.getMessage('CRM_TIMELINE_CANCEL_BTN')}</span>
+					${this.#saveButton.render()}
+					${this.#cancelButton.render()}
 				</div>
 			</div>
 		`;
@@ -55,8 +69,6 @@ export default class ToDo extends Item
 
 	initializeLayout(): void
 	{
-		Dom.removeClass(this.#saveButton, 'ui-btn-disabled');
-
 		this.#createEditor();
 	}
 
@@ -65,11 +77,17 @@ export default class ToDo extends Item
 		this.#isTourViewed = this.getSetting('isTourViewed');
 	}
 
+	destroy(): void
+	{
+		super.destroy();
+		this.#toDoEditor?.destroy();
+	}
+
 	onSaveButtonClick()
 	{
 		if (
 			this.isLocked()
-			|| Dom.hasClass(this.#saveButton, 'ui-btn-disabled')
+			|| this.#saveButton?.isDisabled()
 		)
 		{
 			return;
@@ -84,8 +102,20 @@ export default class ToDo extends Item
 
 	onCancelButtonClick()
 	{
+		if (this.isLocked() || this.#cancelButton?.isDisabled())
+		{
+			return;
+		}
+
 		this.cancel();
 		this.emitFinishEditEvent();
+	}
+
+	setLocked(isLocked: Boolean): void
+	{
+		super.setLocked(isLocked);
+		this.#saveButton?.setDisabled(isLocked);
+		this.#cancelButton?.setDisabled(isLocked);
 	}
 
 	#createEditor(): void
@@ -126,7 +156,7 @@ export default class ToDo extends Item
 
 	save(): Promise
 	{
-		if (Dom.hasClass(this.#saveButton, 'ui-btn-disabled'))
+		if (this.#saveButton?.isDisabled() && !this.isLocked())
 		{
 			return false;
 		}

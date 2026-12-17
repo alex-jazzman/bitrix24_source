@@ -153,8 +153,9 @@ export class CrmMassConfigForm
 			return;
 		}
 
+		const question = Loc.getMessage('MAIL_MAILBOX_CRM_MASS_APPLY_CONFIRM');
 		const messageBox = MessageBox.create({
-			message: Loc.getMessage('MAIL_MAILBOX_CRM_MASS_APPLY_CONFIRM'),
+			message: question,
 			okCaption: Loc.getMessage('MAIL_MAILBOX_CRM_MASS_APPLY_CONFIRM_OK'),
 			cancelCaption: Loc.getMessage('MAIL_MAILBOX_CRM_MASS_APPLY_CONFIRM_CANCEL'),
 			buttons: MessageBoxButtons.OK_CANCEL,
@@ -167,6 +168,9 @@ export class CrmMassConfigForm
 			{
 				messageBox.close();
 				this.#resetApplyButtonWait();
+			},
+			popupOptions: {
+				ariaLabel: question,
 			},
 		});
 

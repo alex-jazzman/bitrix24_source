@@ -1,4 +1,4 @@
-import {Reflection, Dom, Text, Type} from 'main.core';
+import {Reflection, Dom, Type} from 'main.core';
 
 const namespace = Reflection.namespace('BX.Crm.Automation.Activity');
 
@@ -112,7 +112,7 @@ export class CompleteTaskActivity
 				if (this.#stages.hasOwnProperty(categoryId))
 				{
 					this.#stages[categoryId].forEach(({id, name}) => {
-						const stageName = Text.encode(`${categoryName} / ${name}`);
+						const stageName = `${categoryName} / ${name}`;
 						const option = new Option(stageName, id, false, this.#chosenStages.has(id));
 
 						this.#stagesContainer.append(option);

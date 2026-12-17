@@ -9,6 +9,7 @@ jn.define('im/messenger/controller/recent/service/action/lib/handler', (require,
 		OpenlineStatus,
 		ROOT_PARENT_CHAT_ID,
 	} = require('im/messenger/const');
+	const { Feature } = require('im/messenger/lib/feature');
 	const { MessengerParams } = require('im/messenger/lib/params');
 	const { MessengerNotifier } = require('im/messenger/lib/ui/notification/messenger-notifier');
 	const { openDialog } = require('im/messenger/controller/recent/service/select/lib/opener');
@@ -28,7 +29,7 @@ jn.define('im/messenger/controller/recent/service/action/lib/handler', (require,
 		RecentDataProvider,
 		ChatDataProvider,
 	} = require('im/messenger/provider/data');
-	const { showPinLimitAlert } = require('im/messenger/provider/services/recent');
+	const { RecentService, showPinLimitAlert } = require('im/messenger/provider/services/recent');
 
 	/** @type {PinLimitPhraseCodes} */
 	const PIN_LIMIT_PHRASES = Object.freeze({
@@ -38,6 +39,8 @@ jn.define('im/messenger/controller/recent/service/action/lib/handler', (require,
 	});
 
 	const { clone } = require('utils/object');
+
+	require('im/messenger/provider/services/openline');
 
 	/**
 	 * @param {MessengerCoreStore} store
@@ -356,6 +359,193 @@ jn.define('im/messenger/controller/recent/service/action/lib/handler', (require,
 		}
 	}
 
+	/**
+	 * @desc The row leaves the list at once and comes back to every section it was in when the service
+	 * refuses, including a refusal while the answer of the chat is still pending. A done action ends
+	 * through the finalizer of the service.
+	 * @param {{store: MessengerCoreStore, logger: Logger, recentLocator: RecentLocator}} deps
+	 * @param {string} itemId
+	 * @param {'skip' | 'spam' | 'finish'} action
+	 * @returns {Promise<void>}
+	 */
+	async function handleOperatorClosing(deps, itemId, action)
+	{
+		const { store, logger, recentLocator } = deps;
+		const dialog = getDialogById(store, itemId);
+		if (Type.isNil(dialog))
+		{
+			return;
+		}
+
+		const recentItem = getRecentItemById(store, itemId);
+		const sectionsToRestore = getRecentSectionsByParentChatId(store, itemId, [
+			ROOT_PARENT_CHAT_ID,
+			dialog.parentChatId ?? ROOT_PARENT_CHAT_ID,
+		]);
+
+		await handleDeleteChatFromRecentModel(deps, itemId);
+		renderRecent(recentLocator);
+
+		const service = serviceLocator.get('openline-service');
+		let isDone = false;
+		try
+		{
+			isDone = await service[action](itemId);
+		}
+		catch (error)
+		{
+			logger.error(`handler recent item operator ${action} error: `, error);
+		}
+
+		if (isDone)
+		{
+			await service.finalizeClosedChat(itemId);
+
+			return;
+		}
+
+		if (Type.isNil(recentItem))
+		{
+			return;
+		}
+
+		await Promise.all([...sectionsToRestore].map(([parentChatId, sections]) => store.dispatch(
+			'recentModel/setByRecentConfigTabs',
+			{ sections, itemList: [recentItem], parentChatId },
+		)));
+		renderRecent(recentLocator);
+	}
+
+	const LegacyOperatorClosingRequest = {
+		skip: (chatId) => RecentRest.skipOpenline(chatId),
+		spam: (chatId) => RecentRest.spamOpenline(chatId),
+		finish: (chatId) => RecentRest.finishOpenline(chatId),
+	};
+
+	/**
+	 * @desc The path of the openline chat opened in the legacy WebView: only the row leaves the list,
+	 * and a refused request does not bring it back.
+	 * @param {{store: MessengerCoreStore, logger: Logger, recentLocator: RecentLocator}} deps
+	 * @param {string} itemId
+	 * @param {'skip' | 'spam' | 'finish'} action
+	 * @returns {Promise<void>}
+	 */
+	async function handleLegacyOperatorClosing(deps, itemId, action)
+	{
+		const dialog = getDialogById(deps.store, itemId);
+		if (Type.isNil(dialog))
+		{
+			return;
+		}
+
+		const { logger } = deps;
+		try
+		{
+			await handleDeleteChatFromRecentModel(deps, itemId);
+			await LegacyOperatorClosingRequest[action](dialog.chatId);
+			await handleFullDeleteChat(deps, itemId);
+		}
+		catch (error)
+		{
+			logger.error(`handler recent item operator ${action} error: `, error);
+		}
+	}
+
+	/** @type {RecentOperatorActions} */
+	const LegacyOperatorActions = {
+		answer: async ({ store, logger, recentLocator }, itemId) => {
+			const recentItem = getRecentItemById(store, itemId);
+			const dialog = getDialogById(store, itemId);
+			const counterState = getCounterStateById(store, itemId);
+			if (Type.isNil(dialog) || Type.isNil(recentItem) || Type.isNil(counterState))
+			{
+				return;
+			}
+
+			const { chatId } = dialog;
+			await store.dispatch('counterModel/setList', {
+				counterList: [{
+					...counterState,
+					counter: 0,
+				}],
+			});
+			await store.dispatch('dialoguesModel/openlinesModel/update', {
+				chatId,
+				fields: { status: OpenlineStatus.work },
+			});
+			await store.dispatch('dialoguesModel/update', {
+				dialogId: itemId,
+				fields: {
+					owner: MessengerParams.getUserId(),
+				},
+			});
+
+			renderRecent(recentLocator);
+			openDialog(itemId);
+
+			try
+			{
+				await RecentRest.answerOpenline(chatId);
+			}
+			catch (error)
+			{
+				logger.error('handler recent item answer error: ', error);
+				await store.dispatch('dialoguesModel/openlinesModel/update', {
+					chatId,
+					fields: { status: OpenlineStatus.new },
+				});
+				await store.dispatch('dialoguesModel/update', { dialogId: itemId, owner: 0 });
+
+				renderRecent(recentLocator);
+			}
+		},
+		skip: (deps, itemId) => handleLegacyOperatorClosing(deps, itemId, 'skip'),
+		spam: (deps, itemId) => handleLegacyOperatorClosing(deps, itemId, 'spam'),
+		finish: (deps, itemId) => handleLegacyOperatorClosing(deps, itemId, 'finish'),
+	};
+
+	/** @type {RecentOperatorActions} */
+	const NativeOperatorActions = {
+		answer: async ({ store, recentLocator }, itemId) => {
+			const recentItem = getRecentItemById(store, itemId);
+			const dialog = getDialogById(store, itemId);
+			const counterState = getCounterStateById(store, itemId);
+			if (Type.isNil(dialog) || Type.isNil(recentItem) || Type.isNil(counterState))
+			{
+				return;
+			}
+
+			await store.dispatch('counterModel/setList', {
+				counterList: [{
+					...counterState,
+					counter: 0,
+				}],
+			});
+
+			const answering = serviceLocator.get('openline-service').answer(itemId);
+			renderRecent(recentLocator);
+			openDialog(itemId);
+
+			if (!(await answering))
+			{
+				renderRecent(recentLocator);
+			}
+		},
+		skip: (deps, itemId) => handleOperatorClosing(deps, itemId, 'skip'),
+		spam: (deps, itemId) => handleOperatorClosing(deps, itemId, 'spam'),
+		finish: (deps, itemId) => handleOperatorClosing(deps, itemId, 'finish'),
+	};
+
+	/**
+	 * @desc The native openline chat closes the session through the openline service. The flag is read
+	 * on every action: the server may change it while the list is open.
+	 * @returns {RecentOperatorActions}
+	 */
+	function getOperatorActions()
+	{
+		return Feature.isOpenlinesNativeDialogAvailable ? NativeOperatorActions : LegacyOperatorActions;
+	}
+
 	const handlers = {
 		/**
 		 * @param {{store: MessengerCoreStore, logger: Logger, recentLocator: RecentLocator}} deps
@@ -381,6 +571,9 @@ jn.define('im/messenger/controller/recent/service/action/lib/handler', (require,
 			const hasCounterChat = Type.isNumber(counterChatId) && counterChatId > 0;
 			const recentSections = getRecentSectionsForTab(store, recentLocator, recentItem);
 
+			// before the row leaves the sets: the draft of the chat would otherwise put it back
+			const recentService = new RecentService();
+			recentService.markChatHidden(recentItem.id);
 			await store.dispatch('recentModel/hideByRecentConfigTabs', {
 				id: recentItem.id,
 				fromSections: recentSections,
@@ -404,6 +597,7 @@ jn.define('im/messenger/controller/recent/service/action/lib/handler', (require,
 			{
 				logger.error('handler recent item hide error: ', error?.error?.() ?? error?.message);
 				// Rollback of the optimistic hide: the item returns to the very sections it was taken from.
+				recentService.unmarkChatHidden(recentItem.id);
 				await store.dispatch('recentModel/setByRecentConfigTabs', {
 					sections: recentSections,
 					itemList: [recentItem],
@@ -669,121 +863,28 @@ jn.define('im/messenger/controller/recent/service/action/lib/handler', (require,
 		 * @param {string} itemId
 		 * @returns {Promise<void>}
 		 */
-		operatorAnswer: async ({ store, logger, recentLocator }, itemId) => {
-			const recentItem = getRecentItemById(store, itemId);
-			const dialog = getDialogById(store, itemId);
-			const counterState = getCounterStateById(store, itemId);
-			if (Type.isNil(dialog) || Type.isNil(recentItem) || Type.isNil(counterState))
-			{
-				return;
-			}
-
-			const { chatId } = dialog;
-			await store.dispatch('counterModel/setList', {
-				counterList: [{
-					...counterState,
-					counter: 0,
-				}],
-			});
-			await store.dispatch('dialoguesModel/openlinesModel/update', { chatId, fields: { status: OpenlineStatus.work } });
-			await store.dispatch('dialoguesModel/update', {
-				dialogId: itemId,
-				fields: {
-					owner: MessengerParams.getUserId(),
-				},
-			});
-
-			renderRecent(recentLocator);
-			openDialog(itemId);
-
-			try
-			{
-				await RecentRest.answerOpenline(chatId);
-			}
-			catch (error)
-			{
-				logger.error('handler recent item answer error: ', error);
-				await store.dispatch('dialoguesModel/openlinesModel/update', { chatId, fields: { status: OpenlineStatus.new } });
-				await store.dispatch('dialoguesModel/update', { dialogId: itemId, owner: 0 });
-
-				renderRecent(recentLocator);
-			}
-		},
+		operatorAnswer: (deps, itemId) => getOperatorActions().answer(deps, itemId),
 
 		/**
 		 * @param {{store: MessengerCoreStore, logger: Logger, recentLocator: RecentLocator}} deps
 		 * @param {string} itemId
 		 * @returns {Promise<void>}
 		 */
-		operatorSkip: async (deps, itemId) => {
-			const dialog = getDialogById(deps.store, itemId);
-			if (Type.isNil(dialog))
-			{
-				return;
-			}
-
-			const { logger } = deps;
-			try
-			{
-				await handleDeleteChatFromRecentModel(deps, itemId);
-				await RecentRest.skipOpenline(dialog.chatId);
-				await handleFullDeleteChat(deps, itemId);
-			}
-			catch (error)
-			{
-				logger.error('handler recent item operator skip error: ', error);
-			}
-		},
+		operatorSkip: (deps, itemId) => getOperatorActions().skip(deps, itemId),
 
 		/**
 		 * @param {{store: MessengerCoreStore, logger: Logger, recentLocator: RecentLocator}} deps
 		 * @param {string} itemId
 		 * @returns {Promise<void>}
 		 */
-		operatorSpam: async (deps, itemId) => {
-			const dialog = getDialogById(deps.store, itemId);
-			if (Type.isNil(dialog))
-			{
-				return;
-			}
-
-			const { logger } = deps;
-			try
-			{
-				await handleDeleteChatFromRecentModel(deps, itemId);
-				await RecentRest.spamOpenline(dialog.chatId);
-				await handleFullDeleteChat(deps, itemId);
-			}
-			catch (error)
-			{
-				logger.error('handler recent item operator spam error: ', error);
-			}
-		},
+		operatorSpam: (deps, itemId) => getOperatorActions().spam(deps, itemId),
 
 		/**
 		 * @param {{store: MessengerCoreStore, logger: Logger, recentLocator: RecentLocator}} deps
 		 * @param {string} itemId
 		 * @returns {Promise<void>}
 		 */
-		operatorFinish: async (deps, itemId) => {
-			const dialog = getDialogById(deps.store, itemId);
-			if (Type.isNil(dialog))
-			{
-				return;
-			}
-
-			const { logger } = deps;
-			try
-			{
-				await handleDeleteChatFromRecentModel(deps, itemId);
-				await RecentRest.finishOpenline(dialog.chatId);
-				await handleFullDeleteChat(deps, itemId);
-			}
-			catch (error)
-			{
-				logger.error('handler recent item operator finish error: ', error);
-			}
-		},
+		operatorFinish: (deps, itemId) => getOperatorActions().finish(deps, itemId),
 
 		/**
 		 * @param {{store: MessengerCoreStore, logger: Logger, recentLocator: RecentLocator}} deps

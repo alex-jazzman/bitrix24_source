@@ -1,5 +1,10 @@
 import { Type, Dom, Tag } from 'main.core';
 
+function normalizeErrorMessage(message: string): string
+{
+	return Type.isString(message) ? message.replaceAll(/<br\s*\/?>/gi, ' ').trim() : '';
+}
+
 export class MessageBar
 {
 	#errorContainer: HTMLElement;
@@ -35,18 +40,19 @@ export class MessageBar
 
 	showError(message: string)
 	{
-		if (!this.#errorContainer || !Type.isStringFilled(message))
+		const text = normalizeErrorMessage(message);
+		if (!this.#errorContainer || !Type.isStringFilled(text))
 		{
 			return;
 		}
 
 		if (this.#generalErrorElement)
 		{
-			this.#generalErrorElement.textContent = message;
+			this.#generalErrorElement.textContent = text;
 		}
 		else
 		{
-			this.#generalErrorElement = this.#wrapMessage(message);
+			this.#generalErrorElement = this.#wrapMessage(text);
 			this.#generalErrorElement.setAttribute('role', 'alert');
 			Dom.append(this.#generalErrorElement, this.#errorContainer);
 		}
@@ -56,7 +62,8 @@ export class MessageBar
 
 	showFieldError(id: string, message: string, announce: boolean = true, link: ?HTMLElement = null): void
 	{
-		if (!this.#errorContainer || !Type.isStringFilled(id) || !Type.isStringFilled(message))
+		const text = normalizeErrorMessage(message);
+		if (!this.#errorContainer || !Type.isStringFilled(id) || !Type.isStringFilled(text))
 		{
 			return;
 		}
@@ -64,11 +71,11 @@ export class MessageBar
 		let errorElement = this.#fieldErrorElements.get(id);
 		if (errorElement)
 		{
-			errorElement.textContent = message;
+			errorElement.textContent = text;
 		}
 		else
 		{
-			errorElement = Tag.render`<span>${BX.util.htmlspecialchars(message)}</span>`;
+			errorElement = Tag.render`<span>${BX.util.htmlspecialchars(text)}</span>`;
 			Dom.attr(errorElement, {
 				id,
 				'data-testid': id,

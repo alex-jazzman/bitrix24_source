@@ -57,7 +57,7 @@
 
 .crm-dups-item {
 	display: block;
-	background-color: white;
+	background-color: var(--ui-color-raw-bg-fff, white);
 	padding: 8px 16px 16px 15px;
 	border-radius: var(--ui-border-radius-md, 2px);
 	margin-bottom: 12px;
@@ -95,7 +95,7 @@
 	display: block;
 	width: 20px;
 	height: 20px;
-	background-color: #9dcf00;
+	background-color: var(--ui-color-raw-bg-9c0, #9dcf00);
 	border-radius: 50%;
 	box-shadow: 0 2px 4px 0 rgba(0, 0, 0, 0.11);
 	z-index: 10;
@@ -106,7 +106,7 @@
 	background-color: transparent;
 	width: 7px;
 	height: 11px;
-	border: 2px solid #fff;
+	border: 2px solid var(--ui-color-raw-border-fff, #fff);
 	transform: rotate(45deg) translate(-2px, 6px);
 	z-index: 20;
 	border-top: none;
@@ -172,7 +172,7 @@
 }
 
 .crm-dups-item-details-matched {
-	color: #41484F;
+	color: var(--ui-color-raw-text-444, #41484F);
 	font-weight: 650;
 }
 

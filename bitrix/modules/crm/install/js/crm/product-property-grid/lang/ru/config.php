@@ -1,0 +1,22 @@
+<?php
+$MESS['CRM_PRODUCT_PROPERTY_GRID_CANCEL'] = 'Остановить';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_COMPLETED'] = 'Свойства товаров сохраняются';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_DELETE_ALL_CONFIRM'] = 'Удалить все свойства по фильтру (#COUNT#)?';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_DELETE_BULK_CONTENT'] = 'Будут удалены все свойства по этому фильтру, включая скрытые свойства и свойства на других страницах. Восстановить их не получится';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_DELETE_DIALOG_CANCEL'] = 'Отмена';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_DELETE_DIALOG_DELETE'] = 'Да, удалить';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_DELETE_FAILED'] = 'Не удалось удалить свойства';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_DELETE_PROCESS_PROGRESS'] = 'Обработано';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_DELETE_PROCESS_SUMMARY'] = 'Свойства товаров удаляются';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_DELETE_PROCESS_TITLE'] = 'Свойства товаров удаляются';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_DELETE_ROW_CONFIRM'] = 'Удалить свойство № #ID#?';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_DELETE_ROW_CONTENT'] = 'Восстановить свойство не получится';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_DELETE_SELECTED_CONFIRM'] = 'Удалить эти свойства?';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_DELETE_SELECTED_CONTENT'] = 'Выбрано свойств: #COUNT#. Восстановить их не получится';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_EDIT_ALL_UNSUPPORTED'] = 'Снимите выбор с настройки «Для всех» и выберите строки для редактирования ещё раз';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_NETWORK_ERROR'] = 'Не удалось выполнить действие. Попробуйте ещё раз';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_NOTHING_SELECTED'] = 'Выберите хотя бы одно свойство';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_PARTIAL_RESULT'] = 'Не удалось выполнить действие. Обработано свойств: #PROCESSED# из #TOTAL#';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_RETRY'] = 'Повторить';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_ROW_ERROR'] = 'Ошибка в свойстве № #ID#: #MESSAGE#';
+$MESS['CRM_PRODUCT_PROPERTY_GRID_SAVE_SUCCESS'] = 'Свойства товаров сохранены';

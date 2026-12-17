@@ -8,12 +8,12 @@ import { type BitrixVueComponentProps } from 'ui.vue3';
 
 import { idUtils } from 'tasks.v2.lib.id-utils';
 import { type TaskModel } from 'tasks.v2.model.tasks';
+import { type CheckListCopyDraftPayload } from 'tasks.v2.provider.service.check-list-service';
 import './task-card.css';
 
 export type Params = TaskModel & {
 	taskId?: number,
-	// Item the task is created from: a service key, kept out of the fields of the task model on purpose.
-	checkListItemId?: number,
+	checkListCopyDraft?: CheckListCopyDraftPayload,
 	embedded?: boolean,
 	analytics: AnalyticsParams,
 	url?: string,
@@ -129,10 +129,17 @@ export class TaskCard
 			closeByEsc: true,
 			autoHide: true,
 			// Keep and restore focus regardless of the server-side accessibility default (trap is off by default).
-			focusTrap: true,
+			focusTrap: {
+				looped: true,
+				restoreFocus: true,
+				startBoundary: () => card?.getParticipantsHintBoundary('last') ?? null,
+				endBoundary: () => card?.getParticipantsHintBoundary('first') ?? null,
+			},
 			ariaLabel: Loc.getMessage('TASKS_V2_TC_COMPACT_DIALOG_LABEL'),
 			events: {
+				onClose: (): void => card?.onClose(),
 				onAfterClose: (): void => card?.unmount(),
+				onDestroy: (): void => card?.unmount(),
 			},
 			overlay: {
 				opacity: 100,
@@ -252,7 +259,8 @@ export class TaskCard
 	{
 		if (params.focusVisible === undefined && FocusMonitor.Instance.getLastInputModality() !== 'keyboard')
 		{
-			params.focusVisible = false;
+			const cardParams = params;
+			cardParams.focusVisible = false;
 		}
 	}
 }

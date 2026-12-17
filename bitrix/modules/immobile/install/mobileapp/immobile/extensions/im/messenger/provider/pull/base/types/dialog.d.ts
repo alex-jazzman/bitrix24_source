@@ -74,6 +74,12 @@ export type ChatManagersPullHandlerParams = {
 	list: number[]
 };
 
+export type ChatOwnerPullHandlerParams = {
+	dialogId: string,
+	chatId: number,
+	userId: number,
+};
+
 export type ChatDeletePullHandlerParams = {
 	dialogId: string,
 	chatId: number,

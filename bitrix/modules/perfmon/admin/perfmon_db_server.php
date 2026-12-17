@@ -24,6 +24,14 @@ $node_id = 0;
 $statDB = $DB;
 $queryOptions = ['fixed_connection' => true];
 
+if ($statDB->type !== 'MYSQL')
+{
+	$APPLICATION->SetTitle(GetMessage('PERFMON_DB_SERVER_TITLE'));
+	require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_after.php';
+	ShowError(GetMessage('PERFMON_DB_SERVER_UNSUPPORTED_DB_TYPE', ['#DB_TYPE#' => $statDB->type]));
+	require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/epilog_admin.php';
+}
+
 $arClusterNodes = [];
 if ($bCluster)
 {

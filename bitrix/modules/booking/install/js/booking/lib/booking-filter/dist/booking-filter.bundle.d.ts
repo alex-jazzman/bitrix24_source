@@ -1,5 +1,5 @@
 /* eslint-disable */
-type BookingStore = ReturnType<typeof BX.Booking.Core.getStore>;
+type BookingStore = ReturnType<typeof BX.Booking.Lib.bookingStore.get>;
 
 type BookingUIFilter = {
 	CREATED_BY?: string[];
@@ -40,6 +40,8 @@ declare namespace BX.Booking.Lib {
 	class BookingFilter {
 		private store;
 		get $store(): BookingStore;
+		protected getTransferUntilTs(): number | null;
+		protected getTransferFromTs(): number;
 		prepareFilter(fields: BookingUIFilter, withinMonth?: boolean): BookingListFilterWithPeriod;
 		private getPeriodStartTs;
 		private getPeriodEndTs;

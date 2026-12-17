@@ -135,6 +135,51 @@ jn.define('im/messenger/provider/services/analytics/file-sending', (require, exp
 		}
 
 		/**
+		 * @desc Success metric of the attach preview: the share of sends where the composition or the
+		 *       order of the set was changed. The flag comes with the event of the attach surface and
+		 *       exists nowhere else, and a send of a caption alone carries no set, so it is not reported.
+		 * @param {DialogId} dialogId
+		 * @param {number} filesCount
+		 * @param {boolean} compositionChanged
+		 */
+		sendAttachSetPublished({ dialogId, filesCount, compositionChanged })
+		{
+			const dialog = this.store.getters['dialoguesModel/getById'](dialogId);
+			const helper = DialogHelper.createByModel(dialog);
+
+			try
+			{
+				const analytics = new AnalyticsEvent()
+					.setTool(Analytics.Tool.im)
+					.setCategory(this.#getChatCategory(helper))
+					.setEvent(Analytics.Event.sendAttachSet)
+					.setType(compositionChanged
+						? Analytics.Type.AttachSetComposition.changed
+						: Analytics.Type.AttachSetComposition.unchanged)
+					.setSection(this.#getChatSection())
+					.setP1(AnalyticsHelper.getP1ByDialog(dialog))
+					.setP3(`filesCount_${filesCount}`)
+				;
+
+				if (helper?.isChannelOrComment)
+				{
+					analytics.setP4(`parentChatId_${dialog.parentChatId}`);
+				}
+
+				if (helper?.isCollab)
+				{
+					analytics.setP2(AnalyticsHelper.getP2ByUserType());
+				}
+
+				analytics.send();
+			}
+			catch (error)
+			{
+				this.logger.error(`${this.constructor.name}.sendAttachSetPublished.catch:`, error);
+			}
+		}
+
+		/**
 		 * @param {DialogHelper|null} dialogHelper
 		 * @return {string}
 		 */

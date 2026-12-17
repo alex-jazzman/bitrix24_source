@@ -10,6 +10,6 @@
 	right: 0;
 	bottom: 0;
 	left: 0;
-	background: rgba(255,255,255,.9) url('images/graph.svg') center center no-repeat;
+	background: var(--ui-color-raw-bg-fff-ae, rgba(255,255,255,.9)) url('images/graph.svg') center center no-repeat;
 	z-index: 9;
 }

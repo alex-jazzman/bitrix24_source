@@ -1,4 +1,5 @@
-import { Dom } from 'main.core';
+import { Dom, Type } from 'main.core';
+import { SidePanel } from 'main.sidepanel';
 
 import { type AnyButtonBlock, type EventButtonBlockType } from 'im.v2.const';
 import { Utils } from 'im.v2.lib.utils';
@@ -60,9 +61,40 @@ function linkButtonHandler(params: ButtonClickParams)
 // The one way an address from a block is opened, shared with the block footer: an internal address
 // lands in the side panel and an external one follows the chat's link policy, both through the
 // bindings of a real link. No address policy of our own (AC-012).
-export const openUrl = (url: string): void => {
+export type OpenUrlContext = Record<string, string | number>;
+
+const openInSliderWithContext = (url: string, context: OpenUrlContext): boolean => {
+	const sliderManager = SidePanel?.Instance;
+	if (!sliderManager || !Type.isFunction(sliderManager.getUrlRule))
+	{
+		return false;
+	}
+
+	const link = { url, anchor: null, target: null };
+	const rule = sliderManager.getUrlRule(url, link);
+	if (!rule || Type.isFunction(rule.handler))
+	{
+		return false;
+	}
+
+	if (!Type.isFunction(sliderManager.isValidLink) || !sliderManager.isValidLink(rule, link))
+	{
+		return false;
+	}
+
+	sliderManager.open(url, { requestMethod: 'post', requestParams: context });
+
+	return true;
+};
+
+export const openUrl = (url: string, context?: OpenUrlContext): void => {
 	const isUrl = Utils.text.checkUrl(url);
 	if (!isUrl)
+	{
+		return;
+	}
+
+	if (context && openInSliderWithContext(url, context))
 	{
 		return;
 	}

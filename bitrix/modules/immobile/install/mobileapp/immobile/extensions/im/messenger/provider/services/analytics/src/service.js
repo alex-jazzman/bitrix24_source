@@ -771,6 +771,16 @@ jn.define('im/messenger/provider/services/analytics/service', (require, exports,
 		}
 
 		/**
+		 * @param {DialogId} dialogId
+		 * @param {number} filesCount
+		 * @param {boolean} compositionChanged
+		 */
+		sendAttachSetPublished({ dialogId, filesCount, compositionChanged })
+		{
+			return this.fileSending.sendAttachSetPublished({ dialogId, filesCount, compositionChanged });
+		}
+
+		/**
 		 * @param {sendAnalyticsParams} params
 		 */
 		sendDownloadToDevice(params)
@@ -824,6 +834,15 @@ jn.define('im/messenger/provider/services/analytics/service', (require, exports,
 		sendShowImagePicker(dialogId)
 		{
 			return this.imagePicker.sendShowImagePicker(dialogId);
+		}
+
+		/**
+		 * @param {DialogId} dialogId
+		 * @param {string} sourceId
+		 */
+		sendOpenAttachSource(dialogId, sourceId)
+		{
+			return this.imagePicker.sendOpenAttachSource(dialogId, sourceId);
 		}
 
 		/**

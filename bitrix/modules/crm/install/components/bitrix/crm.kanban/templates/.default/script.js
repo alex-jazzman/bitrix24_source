@@ -19,6 +19,16 @@ BX.Crm.KanbanComponent.returnItem = function(item)
 	var grid = item.getGrid();
 	var price = parseFloat(data.price);
 
+	if (grid.itemMoving?.item === item)
+	{
+		grid.clearItemMoving();
+	}
+
+	if (this.currentPopupItem === item)
+	{
+		this.currentPopupItem = null;
+	}
+
 	data.columnId = lastPosition.columnId;
 	data.targetId = lastPosition.targetId;
 
@@ -93,31 +103,13 @@ BX.Crm.KanbanComponent.showPopup = function(containerId, handlerData, handlerTyp
 
 	if (containerId === "crm_kanban_lead_win")
 	{
-		var itemData = handlerData.item.getData();
-		var items = BX.findChildren(
-			BX(containerId),
-			{
-				className: "kanban-converttype"
-			},
-			true,
-			true
-		);
-		for (var i = 0, c = items.length; i < c; i++)
-		{
-			if (itemData.return)
-			{
-				items[i].style.display = (BX.data(items[i], 'type') === "deal")
-										? "block" : "none";
-			}
-			else
-			{
-				items[i].style.display = "block";
-			}
-		}
+		this.updateLeadConversionActions(containerId, handlerData.item);
 	}
 
 	BX.Crm.KanbanComponent.currentPopupItem = handlerData.item;
-	this.currentPopup = new BX.PopupWindow(
+	const popupContent = BX(containerId);
+	const popupContentParent = popupContent.parentNode;
+	const popup = new BX.PopupWindow(
 		"kanban_column_popup",
 		window.body,
 		{
@@ -132,12 +124,7 @@ BX.Crm.KanbanComponent.showPopup = function(containerId, handlerData, handlerTyp
 			events: {
 				onPopupClose: function()
 				{
-					if (!this.successClosePopup)
-					{
-						this.returnItem(handlerData.item);
-					}
-					BX.Crm.KanbanComponent.activePopups[containerId] = false;
-					this.dropConfirmed = false;
+					this.onColumnPopupClose(popup, containerId, handlerData.item, popupContentParent);
 				}.bind(this)
 			},
 			buttons: [
@@ -182,7 +169,7 @@ BX.Crm.KanbanComponent.showPopup = function(containerId, handlerData, handlerTyp
 
 									this.successClosePopup = true;
 								}
-								this.currentPopup.close();
+								popup.close();
 							}.bind(this)
 						}
 					}
@@ -195,22 +182,75 @@ BX.Crm.KanbanComponent.showPopup = function(containerId, handlerData, handlerTyp
 						className: "popup-window-button-decline",
 						events:
 						{
-							click: function()
+							click()
 							{
-								this.returnItem(handlerData.item);
-								this.currentPopup.close();
-							}.bind(this)
+								popup.close();
+							}
 						}
 					}
 				)
 			]
 		}
 	);
+	this.currentPopup = popup;
 	BX.Crm.KanbanComponent.activePopups[containerId] = true;
 	this.clearPopup(containerId);
 	this.currentPopup.setContent(BX(containerId));
 	this.currentPopup.setTitleBar(BX.data(BX(containerId), "title"));
 	this.currentPopup.show();
+};
+
+BX.Crm.KanbanComponent.updateLeadConversionActions = function(containerId, item)
+{
+	const itemData = item.getData();
+	const converter = BX.Crm.Conversion.Manager.Instance.getConverter(item.getGrid().getData().converterId);
+	const items = BX.findChildren(BX(containerId), { className: 'kanban-converttype' }, true, true);
+	const scheme = converter ? converter.getConfig().getScheme() : null;
+	for (const action of items)
+	{
+		const type = BX.data(action, 'type');
+		// the popup markup passes the scheme item id only to leadConvert()
+		const schemeItemId = /leadConvert\('([^']*)'\)/.exec(action.getAttribute('onclick') || '')?.[1] || '';
+		const visible = type === 'select'
+			? !itemData.return && this.isLeadClientSelectionAvailable(converter)
+			: (!itemData.return || type === 'deal') && Boolean(scheme?.getItemById(schemeItemId));
+		BX.Dom.style(action, 'display', visible ? 'block' : 'none');
+	}
+};
+
+BX.Crm.KanbanComponent.onColumnPopupClose = function(popup, containerId, item, popupContentParent)
+{
+	if (this.currentPopup === popup)
+	{
+		if (!this.successClosePopup)
+		{
+			this.returnItem(item);
+		}
+		BX.Crm.KanbanComponent.activePopups[containerId] = false;
+		this.dropConfirmed = false;
+		this.currentPopup = null;
+		if (this.currentData?.item === item)
+		{
+			this.currentData = null;
+		}
+	}
+
+	// Keep the shared form in the document before destroying its popup.
+	const popupContent = BX(containerId);
+	if (popupContent.parentNode === popup.getContentContainer())
+	{
+		BX.Dom.style(popupContent, 'display', 'none');
+		BX.Dom.append(popupContent, popupContentParent);
+	}
+	popup.destroy();
+};
+
+BX.Crm.KanbanComponent.isLeadClientSelectionAvailable = function(converter)
+{
+	return Boolean(converter && converter.getConfig().getScheme().getItemForEntityTypeIds([
+		BX.CrmEntityType.enumeration.contact,
+		BX.CrmEntityType.enumeration.company,
+	]));
 };
 
 /**
@@ -222,7 +262,7 @@ BX.Crm.KanbanComponent.leadConvert = function(schema)
 {
 	const data = this.currentData;
 
-	if (!data || !data.item)
+	if (!data || !data.item || !this.currentPopup)
 	{
 		return;
 	}
@@ -235,9 +275,7 @@ BX.Crm.KanbanComponent.leadConvert = function(schema)
 	}
 
 	const id = data.item.getId();
-
-	this.successClosePopup = true;
-	this.currentPopup.close();
+	const popup = this.currentPopup;
 
 	const converter = BX.Crm.Conversion.Manager.Instance.getConverter(data.grid.data.converterId);
 	if (!converter)
@@ -249,19 +287,72 @@ BX.Crm.KanbanComponent.leadConvert = function(schema)
 
 	converter.setAnalyticsElement(BX.Crm.Integration.Analytics.Dictionary.ELEMENT_DRAG_N_DROP);
 
+	const item = data.item;
 	if (schema === 'SELECT')
 	{
-		const selector = BX.Crm.Conversion.Manager.Instance.createEntitySelector(
-			converter.getId(),
-			[BX.CrmEntityType.enumeration.contact, BX.CrmEntityType.enumeration.company],
-			id,
-		);
+		const selector = this.isLeadClientSelectionAvailable(converter)
+			? BX.Crm.Conversion.Manager.Instance.createEntitySelector(
+				converter.getId(),
+				[BX.CrmEntityType.enumeration.contact, BX.CrmEntityType.enumeration.company],
+				id,
+			)
+			: null
+		;
+		if (!selector)
+		{
+			this.returnItem(item);
+			popup.close();
+
+			return;
+		}
+
+		this.successClosePopup = true;
+		popup.close();
+		this.waitLeadConversion(item, selector.getResult());
 		void selector.show();
 	}
 	else
 	{
-		converter.convertBySchemeItemId(schema, id);
+		this.successClosePopup = true;
+		popup.close();
+		this.waitLeadConversion(item, converter.convertBySchemeItemId(schema, id));
 	}
+};
+
+/**
+ * Keeps the card in the stage it was dropped to until the conversion is over: the move context is needed
+ * by the form of required fields, and the card is not moved again meanwhile.
+ * @param {BX.CRM.Kanban.Item} item
+ * @param {Promise} conversion Resolves with {isCanceled, isFinished, isFailed}.
+ * @returns {void}
+ */
+BX.Crm.KanbanComponent.waitLeadConversion = function(item, conversion)
+{
+	const draggable = item.draggable;
+	item.draggable = false;
+	item.toggleDragging();
+
+	void conversion.then((result) => {
+		item.draggable = draggable;
+		item.toggleDragging();
+		if (result.isCanceled || result.isFailed)
+		{
+			const grid = item.getGrid();
+			if (grid.itemMoving?.item === item)
+			{
+				grid.clearItemMoving();
+			}
+
+			if (this.currentPopupItem === item)
+			{
+				this.currentPopupItem = null;
+			}
+
+			grid.unhideItem(item);
+			// another user may have moved the lead while it was converting: the server knows its stage
+			grid.reloadItemsFromServer([item.getId()]);
+		}
+	});
 };
 
 /**
@@ -378,6 +469,11 @@ BX.Crm.KanbanComponent.dropPopup = function(grid, dropEvent)
  */
 BX.Crm.KanbanComponent.onPopupClose = function(popupWindow)
 {
+	if (!popupWindow)
+	{
+		return;
+	}
+
 	BX.Crm.KanbanComponent.activePopups[popupWindow.uniquePopupId] = false;
 	// detect lead converter cancel (second step)
 	if (
@@ -387,11 +483,17 @@ BX.Crm.KanbanComponent.onPopupClose = function(popupWindow)
 		BX.Crm.KanbanComponent.currentPopupItem !== null
 	)
 	{
+		const item = BX.Crm.KanbanComponent.currentPopupItem;
+		const grid = item.getGrid();
+		const moveCount = grid.getItemMoveCount(item.getId());
 		setTimeout(function()
 		{
-			if (BX.Crm.KanbanComponent.currentPopupItem !== null)
+			if (
+				BX.Crm.KanbanComponent.currentPopupItem === item
+				&& grid.getItemMoveCount(item.getId()) === moveCount
+			)
 			{
-				BX.Crm.KanbanComponent.returnItem(BX.Crm.KanbanComponent.currentPopupItem);
+				BX.Crm.KanbanComponent.returnItem(item);
 			}
 		}, 300);
 	}

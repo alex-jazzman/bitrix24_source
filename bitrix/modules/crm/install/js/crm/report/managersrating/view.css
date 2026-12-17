@@ -5,7 +5,7 @@
 .crm-fr-main-div rect[fill="#e6f8fe"] {
 	/*stroke-dasharray: 3000,200;*/
 	stroke-width: 2px;
-	stroke: #2FC6F6;
+	stroke: var(--ui-color-raw-text-2cf, #2FC6F6);
 }
 
 .crm-fr-main-div g[transform="translate(84,20)"] {
@@ -22,7 +22,7 @@
 	padding: 15px 16px 0 13px;
 	min-width: 157px;
 	border-left: 3px solid transparent;
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 	box-shadow: 0 6px 21px 0 rgba(83,92,105,.15);
 	box-sizing: border-box;
 }
@@ -34,7 +34,7 @@
 	/*border-bottom: 1px solid rgba(130,139,149,.19);*/
 	font: 18px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-semi-bold, 600);
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 	text-align: left;
 }
 
@@ -42,7 +42,7 @@
 	display: flex;
 	align-items: center;
 	margin-bottom: 10px;
-	border-bottom: 1px solid rgba(224,224,224,.6);
+	border-bottom: 1px solid var(--ui-color-raw-border-eee-a9, rgba(224,224,224,.6));
 }
 
 .crm-report-financial-rating-group-values:last-child {
@@ -70,7 +70,7 @@
 	margin: 0 0 12px 0;
 	/*font: 20px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);*/
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 	text-align: left;
 }
 
@@ -90,7 +90,7 @@
 	display: block;
 	margin: 0 0 2px 0;
 	font: 11px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #A8ADB4;
+	color: var(--ui-color-raw-text-aab, #A8ADB4);
 	opacity: .84;
 }
 
@@ -104,7 +104,7 @@
 	display: inline-block;
 	font: 20px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
-	color: #2fc6f6;
+	color: var(--ui-color-raw-text-2cf, #2fc6f6);
 }
 
 .crm-report-financial-rating-value-up,
@@ -113,7 +113,7 @@
 	padding-left: 15px;
 	font: 14px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
-	color: #525c69;
+	color: var(--ui-color-raw-text-556, #525c69);
 }
 
 .crm-report-financial-rating-value-up:before,
@@ -130,12 +130,12 @@
 
 .crm-report-financial-rating-value-up:before {
 	border-width: 0 5.5px 7px 5.5px;
-	border-color: transparent transparent #7cd500 transparent;
+	border-color: transparent transparent var(--ui-color-raw-border-7d0, #7cd500) transparent;
 }
 
 .crm-report-financial-rating-value-down:before {
 	border-width: 7px 5.5px 0 5.5px;
-	border-color: #ff5752 transparent transparent transparent;
+	border-color: var(--ui-color-raw-border-f55, #ff5752) transparent transparent transparent;
 }
 
 /* region Star icons */

@@ -101,14 +101,29 @@ export class AiCycle implements EditorAi
 		}
 		cycle ??= this.#newCycle('drain');
 
-		return this.#run(() => this.#prepare()) as Promise<AiPrepared | AiFailure>;
+		return this.#run(async () => {
+			const result = await this.#prepare();
+			if (!result.ok && result.code === 'editing-preparation-stale')
+			{
+				cycle.selection = undefined;
+			}
+
+			return result;
+		}) as Promise<AiPrepared | AiFailure>;
 	}
 
 	resume(options: { requestTimeoutMs?: number } = {}): Promise<AiResumed | AiFailure>
 	{
 		const requestTimeoutMs = options.requestTimeoutMs === undefined
 			? this.#options.requestTimeoutMs : options.requestTimeoutMs;
-		validateAiOptions({ ...this.#options, requestTimeoutMs });
+		try
+		{
+			validateAiOptions({ ...this.#options, requestTimeoutMs });
+		}
+		catch (error)
+		{
+			return Promise.reject(error);
+		}
 		const refused = this.#availability();
 		if (refused || this.#cycle)
 		{

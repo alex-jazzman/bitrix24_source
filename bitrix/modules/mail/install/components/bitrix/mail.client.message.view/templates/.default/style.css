@@ -218,6 +218,11 @@
 	background: url(images/task-list-sprite.svg);
 }
 
+/* the arrow of the direction has no room for a photo, the reading layout shows it instead */
+.mail-msg-view-log-item-avatar-image {
+	display: none;
+}
+
 .mail-msg-view-log-item-icon.active-mail {
 	background-position: -50px -50px;
 }
@@ -306,6 +311,9 @@
 	opacity: 1;
 	position: static;
 }
+
+/* the snippet is laid out by the read template only */
+.mail-msg-view-log-item-snippet { display: none; }
 
 .mail-msg-view-log-item-loading,
 .mail-msg-view-log-item-error {
@@ -1108,6 +1116,40 @@
 	border-radius: 10px;
 }
 /* endregion */
+
+/* Labels of the message follow its subject in the page title, and wrap under it when there are many. */
+.mail-msg-view-title-labels {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs, 4px);
+	margin-left: var(--ui-space-inline-xs, 8px);
+	vertical-align: middle;
+}
+
+.mail-msg-view-title-labels:empty {
+	display: none;
+}
+
+.mail-msg-view-title-label {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs, 4px);
+	max-width: 180px;
+	padding: 0 var(--ui-space-inset-2xs2, 6px);
+	border-radius: var(--ui-border-radius-pill, 99rem);
+	background: var(--ui-color-base-7);
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-xs, 12px);
+	font-weight: var(--ui-font-weight-normal, 400);
+	line-height: 22px;
+}
+
+.mail-msg-view-title-label-text {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
 
 .mail-msg-send-error {
 	margin-bottom: var(--ui-space-stack-md);

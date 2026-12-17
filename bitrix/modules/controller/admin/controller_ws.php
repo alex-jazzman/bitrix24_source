@@ -116,6 +116,9 @@ else
 			}
 		}
 
+		// OnBeforeUserLogin handlers fill OTP by reference, see CUser::Login()
+		/** @var array{LOGIN: mixed, PASSWORD: mixed, PASSWORD_ORIGINAL: string, OTP?: string, USER_ID?: int} $arParams */
+
 		$user_id = 0;
 		if (!$err)
 		{
@@ -168,7 +171,7 @@ else
 			$user_id > 0 //External auth
 			|| \Bitrix\Main\Security\Password::equals($arUser['PASSWORD'], $oRequest->arParameters['password'], true)
 			|| (
-				$arParams['OTP']
+				!empty($arParams['OTP'])
 				&& \Bitrix\Main\Security\Password::equals($arUser['PASSWORD'], mb_substr($oRequest->arParameters['password'], 0, -6), true)
 			)
 		)

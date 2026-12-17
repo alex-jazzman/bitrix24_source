@@ -68,7 +68,7 @@
 	left: 0;
 	width: 100%;
 	height: 100%;
-	background: rgba(255, 255, 255, 0.3);
+	background: var(--ui-color-raw-bg-fff-a4, rgba(255, 255, 255, 0.3));
 	display: block;
 }
 
@@ -162,7 +162,7 @@
 	color: var(--ui-color-base-70, #828B95);
 	background-color: var(--ui-color-background-note, #fff8cf);
 	outline: none;
-	border: 1px solid rgba(0, 0, 0, 0.1);
+	border: 1px solid var(--ui-color-raw-border-000-a1, rgba(0, 0, 0, 0.1));
 	border-radius: 64px;
 	box-shadow: 0px 1px 2px rgba(0, 0, 0, 0.08);
 	transition: box-shadow 0.2s linear;

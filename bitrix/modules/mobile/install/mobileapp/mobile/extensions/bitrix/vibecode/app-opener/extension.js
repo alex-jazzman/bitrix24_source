@@ -3,6 +3,7 @@
  */
 jn.define('vibecode/app-opener', (require, exports, module) => {
 	const { RunActionExecutor } = require('rest/run-action-executor');
+	const { AppPage } = require('vibecode/app-opener/src/app-page');
 	const {
 		normalizePositiveInteger,
 		openAppPage,
@@ -97,6 +98,7 @@ jn.define('vibecode/app-opener', (require, exports, module) => {
 	}
 
 	module.exports = {
+		AppPage,
 		VibeCodeAppOpener,
 		VibeCodeAppSource,
 		catalogSource,

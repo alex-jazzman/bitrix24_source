@@ -1,4 +1,4 @@
-import { Loc, Tag } from 'main.core';
+import { Loc, Tag, Text } from 'main.core';
 import { MessageBox } from 'ui.dialogs.messagebox';
 import { Button, AirButtonStyle } from 'ui.buttons';
 
@@ -6,11 +6,14 @@ export function showProviderRestrictionPopup(providerName: string, onConfirm?: (
 {
 	const replace = { '#PROVIDER#': providerName };
 	const message = (key: string): string => Loc.getMessage(key, replace) ?? '';
+	const titleId = `mail-provider-restriction-popup-title-${Text.getRandom(8)}`;
 
 	const content = Tag.render`
 		<div class="mail-provider-restriction-popup__content">
 			<div class="mail-provider-restriction-popup__icon"></div>
-			<div class="mail-provider-restriction-popup__title">${message('MAIL_CONFIG_FORM_PROVIDER_RESTRICTION_TITLE')}</div>
+			<div class="mail-provider-restriction-popup__title" id="${titleId}">
+				${message('MAIL_CONFIG_FORM_PROVIDER_RESTRICTION_TITLE')}
+			</div>
 			<p class="mail-provider-restriction-popup__text">${message('MAIL_CONFIG_FORM_PROVIDER_RESTRICTION_TEXT_1')}</p>
 			<p class="mail-provider-restriction-popup__text">${message('MAIL_CONFIG_FORM_PROVIDER_RESTRICTION_TEXT_2')}</p>
 			<div class="mail-provider-restriction-popup__subtitle">${message('MAIL_CONFIG_FORM_PROVIDER_RESTRICTION_WHAT_TODO')}</div>
@@ -43,6 +46,7 @@ export function showProviderRestrictionPopup(providerName: string, onConfirm?: (
 		buttons: [okButton],
 		popupOptions: {
 			className: 'mail-provider-restriction-popup',
+			ariaLabelledBy: titleId,
 		},
 	});
 

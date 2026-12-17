@@ -21,4 +21,5 @@ export type ActionsPopupOptions = {
 export type ActionOptions = {
 	hidden?: boolean,
 	disabled?: boolean,
+	disabledHint?: string,
 }

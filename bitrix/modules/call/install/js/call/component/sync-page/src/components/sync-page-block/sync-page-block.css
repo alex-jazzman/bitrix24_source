@@ -40,6 +40,8 @@
 	max-width: 660px;
 	height: 176px;
 	overflow: hidden;
+	backdrop-filter: none;
+	isolation: isolate;
 	background: linear-gradient(90deg, var(--call-sync-page-block-gradient-start) 0%, var(--call-sync-page-block-gradient-end) 100%);
 	border: none;
 	box-shadow:

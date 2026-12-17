@@ -9,7 +9,14 @@ return [
 	'css' => './dist/message-view.bundle.css',
 	'rel' => [
 		'main.core',
+		'ui.icon-set.api.core',
+		'ui.icon-set.api.vue',
+		'ui.icon-set.outline',
+		'ui.system.chip',
+		'ui.system.menu',
+		'ui.system.skeleton.vue',
 		'ui.vue3',
+		'ui.vue3.components.button',
 	],
 	'skip_core' => false,
 ];

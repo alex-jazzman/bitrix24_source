@@ -13,4 +13,5 @@ $MESS["WDUF_FILE_ONLINE_EDIT_IN_SERVICE"] = "is currently being edited in #SERVI
 $MESS["WDUF_FILE_EDIT"] = "Edit";
 $MESS["WDUF_HISTORY_FILE"] = "Version #NUMBER#:";
 $MESS["WDUF_FILE_DOWNLOAD_ARCHIVE"] = "Download all files as archive";
+$MESS['WD_MY_LIBRARY_FILES'] = 'My files';
 ?>

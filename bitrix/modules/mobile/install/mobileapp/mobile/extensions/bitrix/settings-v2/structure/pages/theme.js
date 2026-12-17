@@ -10,8 +10,10 @@ jn.define('settings-v2/structure/pages/theme', (require, exports, module) => {
 		createStyleSwitch,
 		createAppearanceBundleSwitch,
 		createDescription,
+		createToggle,
 	} = require('settings-v2/structure/helpers/item-create-helper');
 	const { NativeSettingController } = require('settings-v2/controller/native');
+	const { FontSizeSettingController } = require('settings-v2/controller/font-size');
 	const { AppearanceAnalytics } = require('settings-v2/analytics');
 	const {
 		SettingsPageId,
@@ -23,6 +25,9 @@ jn.define('settings-v2/structure/pages/theme', (require, exports, module) => {
 	const { appConfig } = require('native/config');
 	const { Feature } = require('feature');
 	const { Loc } = require('loc');
+	const { Type } = require('type');
+
+	const FONT_SIZE_ITEM_ID = 'font-size';
 
 	/**
 	 * @returns {NativeSettingController}
@@ -51,15 +56,23 @@ jn.define('settings-v2/structure/pages/theme', (require, exports, module) => {
 		});
 	};
 
-	const createFontSizeController = () => {
-		return new NativeSettingController({
-			settingId: NativeSettingsId.APP_FONT_SIZE,
-			fallbackValue: '1.0',
-			onChangeAlertTitle: Loc.getMessage('SETTINGS_V2_STRUCTURE_FONT_SIZE_ON_CHANGE_ALERT_TITLE'),
-			onChangeAlertDescription: Loc.getMessage('SETTINGS_V2_STRUCTURE_FONT_SIZE_ON_CHANGE_ALERT_DESCRIPTION'),
-			onChangeAlertOkButton: Loc.getMessage('SETTINGS_V2_STRUCTURE_FONT_SIZE_ON_CHANGE_ALERT_OK_BUTTON'),
-		});
+	const fontSizeOnChangeAlert = {
+		onChangeAlertTitle: Loc.getMessage('SETTINGS_V2_STRUCTURE_FONT_SIZE_ON_CHANGE_ALERT_TITLE'),
+		onChangeAlertDescription: Loc.getMessage('SETTINGS_V2_STRUCTURE_FONT_SIZE_ON_CHANGE_ALERT_DESCRIPTION'),
+		onChangeAlertOkButton: Loc.getMessage('SETTINGS_V2_STRUCTURE_FONT_SIZE_ON_CHANGE_ALERT_OK_BUTTON'),
 	};
+
+	const fontSizeController = new FontSizeSettingController({
+		settingId: NativeSettingsId.APP_FONT_SIZE,
+		fallbackValue: '1.0',
+		...fontSizeOnChangeAlert,
+	});
+
+	const fontSizeSystemController = new NativeSettingController({
+		settingId: NativeSettingsId.APP_FONT_SIZE_SYSTEM,
+		fallbackValue: false,
+		...fontSizeOnChangeAlert,
+	});
 
 	/**
 	 * @param {Array<NativeSetting>} allSettings
@@ -91,17 +104,58 @@ jn.define('settings-v2/structure/pages/theme', (require, exports, module) => {
 		}
 	};
 
-	const requestSettingsData = async () => {
+	/**
+	 * The system text size mode switches without a restart, so the open page re-renders the cards
+	 * for the applied mode until it is closed.
+	 *
+	 * @param {SettingPageDataRequestParams} params
+	 */
+	const subscribeToSystemModeChange = ({ onSettingsDataChange, addCloseHandler }) => {
+		const onSystemModeChange = async (systemModeEnabled) => {
+			const fontSize = await fontSizeController.applySystemMode(systemModeEnabled);
+
+			if (!Type.isFunction(onSettingsDataChange))
+			{
+				return;
+			}
+
+			// the lock is already applied; a failed read keeps the shown card
+			await onSettingsDataChange(null, {
+				preserveItems: true,
+				controllerValues: fontSize === null ? {} : { [FONT_SIZE_ITEM_ID]: fontSize },
+			});
+		};
+
+		fontSizeSystemController.setOnChange(onSystemModeChange);
+
+		addCloseHandler?.(() => {
+			if (fontSizeSystemController.onChange === onSystemModeChange)
+			{
+				fontSizeSystemController.setOnChange(null);
+			}
+		});
+	};
+
+	/**
+	 * @param {SettingPageDataRequestParams} [params]
+	 */
+	const requestSettingsData = async (params = {}) => {
+		subscribeToSystemModeChange(params);
+
 		const allSettings = await appConfig.getSettings() ?? [];
 
 		const isStyleCustomizationEnabled = allSettings.some((setting) => setting.id === NativeSettingsId.APP_STYLE);
 		const isAppearanceBundleCustomizationEnabled = isAppearanceBundleCustomizationAvailable(allSettings);
 		const isFontSizeEnabled = Feature.isAppFontSizeEnabled();
+		const isSystemFontSizeAvailable = isFontSizeEnabled
+			&& Feature.isAppFontSizeSystemEnabled()
+			&& allSettings.some((setting) => setting.id === NativeSettingsId.APP_FONT_SIZE_SYSTEM);
 
 		return {
 			isStyleCustomizationEnabled,
 			isAppearanceBundleCustomizationEnabled,
 			isFontSizeEnabled,
+			isSystemFontSizeAvailable,
 		};
 	};
 
@@ -168,9 +222,15 @@ jn.define('settings-v2/structure/pages/theme', (require, exports, module) => {
 				title: Loc.getMessage('SETTINGS_V2_STRUCTURE_FONT_SIZE_SECTION'),
 				divider: false,
 				items: [
+					createToggle({
+						id: 'font-size-system',
+						title: Loc.getMessage('SETTINGS_V2_STRUCTURE_FONT_SIZE_SYSTEM_TITLE'),
+						controller: fontSizeSystemController,
+						prefilter: (settingsData) => settingsData.isSystemFontSizeAvailable === true,
+					}),
 					createFontSizeSwitch({
-						id: 'font-size',
-						controller: createFontSizeController(),
+						id: FONT_SIZE_ITEM_ID,
+						controller: fontSizeController,
 						divider: false,
 					}),
 				],

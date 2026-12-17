@@ -1,7 +1,7 @@
 <?php
 
 $DB_test = CDatabase::GetModuleConnection('statistic', true);
-if(!is_object($DB_test))
+if (!is_object($DB_test))
 {
 	return false;
 }
@@ -11,28 +11,27 @@ IncludeModuleLangFile(__FILE__);
 require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/statistic/stat_tools.php';
 require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/statistic/ip_tools.php';
 
-$dbType = strtolower($DB_test->type);
 CModule::AddAutoloadClasses(
 	'statistic',
 	[
 		'CKeepStatistics' => 'classes/general/keepstatistic.php',
 		'CAllStatistics' => 'classes/general/statistic.php',
-		'CStatistics' => 'classes/' . $dbType . '/statistic.php',
-		'CAdv' => 'classes/' . $dbType . '/adv.php',
-		'CGuest' => 'classes/' . $dbType . '/guest.php',
-		'CTraffic' => 'classes/' . $dbType . '/traffic.php',
-		'CUserOnline' => 'classes/' . $dbType . '/useronline.php',
-		'CStoplist' => 'classes/' . $dbType . '/stoplist.php',
+		'CStatistics' => 'classes/mysql/statistic.php',
+		'CAdv' => 'classes/mysql/adv.php',
+		'CGuest' => 'classes/mysql/guest.php',
+		'CTraffic' => 'classes/mysql/traffic.php',
+		'CUserOnline' => 'classes/mysql/useronline.php',
+		'CStopList' => 'classes/mysql/stoplist.php',
 		'CHit' => 'classes/general/hit.php',
-		'CSession' => 'classes/' . $dbType . '/session.php',
+		'CSession' => 'classes/mysql/session.php',
 		'CReferer' => 'classes/general/referer.php',
 		'CPhrase' => 'classes/general/phrase.php',
-		'CSearcher' => 'classes/' . $dbType . '/searcher.php',
+		'CSearcher' => 'classes/mysql/searcher.php',
 		'CSearcherHit' => 'classes/general/searcherhit.php',
-		'CPage' => 'classes/' . $dbType . '/page.php',
-		'CStatEvent' => 'classes/' . $dbType . '/statevent.php',
-		'CStatEventType' => 'classes/' . $dbType . '/stateventtype.php',
-		'CAutoDetect' => 'classes/' . $dbType . '/autodetect.php',
+		'CPage' => 'classes/mysql/page.php',
+		'CStatEvent' => 'classes/mysql/statevent.php',
+		'CStatEventType' => 'classes/mysql/stateventtype.php',
+		'CAutoDetect' => 'classes/mysql/autodetect.php',
 		'CCountry' => 'classes/general/country.php',
 		'CCity' => 'classes/general/city.php',
 		'CStatRegion' => 'classes/general/city.php',
@@ -52,3 +51,9 @@ CModule::AddAutoloadClasses(
 		'statistic' => 'install/index.php',
 	]
 );
+
+// developer mode
+if (is_dir(__DIR__ . '/dev'))
+{
+	\Bitrix\Main\Loader::registerNamespace('Dev\Statistic', __DIR__ . '/dev');
+}

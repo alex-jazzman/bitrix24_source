@@ -1,8 +1,15 @@
-import { Runtime } from 'main.core';
+import { Runtime, Type } from 'main.core';
 import { canShowVibe, type VibeVisibility } from '../vibe-state/vibe-state';
+
+export type AddressContext = {
+	isSupported: boolean,
+	// The stored code the draft is compared with.
+	savedCode: string | null,
+};
 
 type SolutionFields = {
 	typeIds: number[],
+	additionalTypeIds?: number[],
 	description?: unknown,
 	[field: string]: unknown,
 };
@@ -15,6 +22,7 @@ export function buildSaveFields(
 	automatedSolution: SolutionFields,
 	normalizeDescription: (value: unknown) => string,
 	vibeVisibility: VibeVisibility | null = null,
+	address: AddressContext | null = null,
 ): Record<string, unknown>
 {
 	const fields: Record<string, unknown> = Runtime.clone(automatedSolution);
@@ -26,11 +34,35 @@ export function buildSaveFields(
 		delete fields.isVibeEnabled;
 	}
 
+	// The code is sent only as an explicit edit: an unchanged one is left out, so a rename keeps the address. An erased
+	// saved code goes out as '' for the server to refuse; without a saved one an empty field is no input, the server
+	// generates the code.
+	if (!address || !address.isSupported || !isCodeEdited(automatedSolution.code, address.savedCode))
+	{
+		delete fields.code;
+	}
+
 	if (automatedSolution.typeIds.length <= 0)
 	{
 		// we cant send an empty array in form data
 		fields.typeIds = false;
 	}
 
+	// The server reads false as an empty set; a left out field would keep the current additional types.
+	if (Array.isArray(automatedSolution.additionalTypeIds) && automatedSolution.additionalTypeIds.length <= 0)
+	{
+		fields.additionalTypeIds = false;
+	}
+
 	return fields;
+}
+
+function isCodeEdited(code: unknown, savedCode: string | null): boolean
+{
+	if (Type.isNil(code) || (savedCode === null && code === ''))
+	{
+		return false;
+	}
+
+	return code !== savedCode;
 }

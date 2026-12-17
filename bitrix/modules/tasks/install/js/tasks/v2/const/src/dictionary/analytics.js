@@ -31,7 +31,6 @@ const Event = Object.freeze({
 	TimeEntryCreate: 'time_entry_create',
 	DescriptionEdit: 'description_edit',
 	DescriptionExpand: 'description_expand',
-	LinkTaskCreate: 'link_task_create',
 	LinkTaskClick: 'link_task_click',
 	LinkRemove: 'link_remove',
 	CloseSuggestBanner: 'close_suggest_banner',
@@ -46,6 +45,7 @@ const Event = Object.freeze({
 	OpenMarket: 'open_market',
 	StopViewing: 'stop_viewing',
 	CheckListAdd: 'checklist_add',
+	CheckListAutoNumbering: 'checklist_auto_numbering',
 	AttachFileAnalytics: 'attach_file_analytics',
 	FlowLink: 'flow_link',
 	TagAdd: 'tag_add',
@@ -162,7 +162,6 @@ const Params = Object.freeze({
 	FilterEnabled: (enabled: string): string => `filter_${enabled ? 'on' : 'off'}`,
 	TaskId: (taskId: number): string => `taskId_${taskId}`,
 	ProjectId: (projectId: number): string => `projectId_${projectId}`,
-	ItemId: (itemId: number): string => `itemId_${itemId}`,
 });
 
 export const Analytics = Object.freeze({

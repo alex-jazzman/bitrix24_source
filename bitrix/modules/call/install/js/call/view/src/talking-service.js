@@ -1,14 +1,7 @@
-import { CallUser } from './call-user';
 import { TalkingPopup } from './talking-popup';
 
 export class TalkingService
 {
-	talkingPopup: ?TalkingPopup;
-	activeId: ?number | null;
-	queue: number[];
-	users: { [key: number]: CallUser; };
-	root: ?HTMLElement | null;
-
 	constructor(config)
 	{
 		this.hasQueue = this.hasQueue.bind(this);
@@ -25,22 +18,26 @@ export class TalkingService
 		this.queue = [];
 	}
 
-	init(config) {
+	init(config)
+	{
 		this.root = config?.root ?? null;
 	}
 
-	hasQueue() {
+	hasQueue()
+	{
 		return this.queue.length > 0;
 	}
 
-	refreshQueue() {
+	refreshQueue()
+	{
 		if (this.hasQueue())
 		{
 			this.updateQueue();
 		}
 	}
 
-	watchTalking(event) {
+	watchTalking(event)
+	{
 		const eventData = event.data;
 
 		const userId = BX.prop.getInteger(eventData.user.data, 'id', 0);
@@ -65,7 +62,8 @@ export class TalkingService
 		}
 	}
 
-	deleteFromQueue(userId) {
+	deleteFromQueue(userId)
+	{
 		const index = this.queue.indexOf(userId);
 		if (index > -1)
 		{
@@ -74,9 +72,23 @@ export class TalkingService
 		}
 	}
 
+	#addToQueue(user)
+	{
+		if (!this.users[user.id])
+		{
+			this.queue.push(user.id);
+			this.users[user.id] = user;
+		}
+	}
+
 	#isTalking(userId)
 	{
 		return this.users[userId]?.talking === true;
+	}
+
+	#hasCard(userId)
+	{
+		return Boolean(this.root?.querySelector(`.bx-messenger-videocall-user[data-user-id="${userId}"]`));
 	}
 
 	// A queue record is valid only while the participant still talks: the delayed close that used to
@@ -88,68 +100,43 @@ export class TalkingService
 			.forEach((userId) => this.deleteFromQueue(userId));
 	}
 
-	updateQueue(config) {
+	// The first queued participant who talks off screen, apart from the active one and the one who has
+	// just gone silent.
+	#findOffScreenSpeaker(mutedUserId)
+	{
+		return this.queue.find((userId) => {
+			const isOtherSpeaker = userId !== mutedUserId && userId !== this.activeId && this.#isTalking(userId);
+
+			return isOtherSpeaker && !this.#hasCard(userId);
+		}) ?? null;
+	}
+
+	updateQueue(config)
+	{
 		this.#dropSilentUsers();
 
-		let user = null;
-		let isUserTalking = false;
-		if (config)
+		const user = config?.user;
+		const isUserTalking = Boolean(user && config.isUserTalking);
+		const mutedUserId = isUserTalking ? null : user?.id;
+		if (isUserTalking)
 		{
-			user = config.user;
-			isUserTalking = config.isUserTalking;
-		}
-
-		let mutedUserId = null;
-		let newActiveId = null;
-
-		if (user)
-		{
-			if (isUserTalking)
-			{
-				if (!this.users[user.id])
-				{
-					this.queue.push(user.id);
-					this.users[user.id] = user;
-				}
-			}
-			else
-			{
-				mutedUserId = user.id;
-			}
-		}
-
-		let activeUserCard = null;
-
-		if (this.activeId)
-		{
-			activeUserCard = this.root?.querySelector(`.bx-messenger-videocall-user[data-user-id="${this.activeId}"]`);
+			this.#addToQueue(user);
 		}
 
 		const popupClosing = Boolean(this.talkingPopup?.closingTimeout);
-		const userTalkAgain = user && user?.id === this.activeId && isUserTalking && popupClosing;
+		const userTalkAgain = isUserTalking && user.id === this.activeId && popupClosing;
 		const activeUserSilent = !this.#isTalking(this.activeId);
-		const canPopupClose = Boolean(!this.activeId || activeUserCard
-			|| (mutedUserId && mutedUserId === this.activeId) || (activeUserSilent && !popupClosing));
+		const canPopupClose = !this.activeId || this.#hasCard(this.activeId)
+			|| mutedUserId === this.activeId || (activeUserSilent && !popupClosing);
+
+		let newActiveId = null;
 
 		// A silent activeId opens the scan below too, so the popup can pass to somebody who really talks
 		// even while its close is already running. `!popupClosing` sits on the silence alone: once that
 		// close runs, silence no longer opens canPopupClose, while a returned card or an explicit mute do.
 		if (canPopupClose || activeUserSilent)
 		{
-			for (const userId of this.queue)
-			{
-				if (userId === mutedUserId || userId === this.activeId || !this.#isTalking(userId))
-				{
-					continue;
-				}
-				const userCard = this.root?.querySelector(`.bx-messenger-videocall-user[data-user-id="${userId}"]`);
-
-				if (!userCard)
-				{
-					newActiveId = userId;
-					break;
-				}
-			}
+			newActiveId = this.#findOffScreenSpeaker(mutedUserId);
 		}
 		else if (!userTalkAgain)
 		{
@@ -162,19 +149,19 @@ export class TalkingService
 				this.activeId = null;
 			});
 		}
-		else if ((this.activeId && newActiveId && this.activeId !== newActiveId)
-			|| (!this.activeId && newActiveId))
+		else if (newActiveId)
 		{
 			this.showPopup(this.users[newActiveId]);
 			this.activeId = newActiveId;
 		}
 		else if (userTalkAgain)
 		{
-			this.showPopup(this.users[user?.id]);
+			this.showPopup(this.users[user.id]);
 		}
 	}
 
-	showPopup(user) {
+	showPopup(user)
+	{
 		if (!this.talkingPopup)
 		{
 			this.talkingPopup = new TalkingPopup({
@@ -191,7 +178,8 @@ export class TalkingService
 		this.talkingPopup.show();
 	}
 
-	hidePopup(isForce, callback) {
+	hidePopup(isForce, callback)
+	{
 		if (!this.talkingPopup)
 		{
 			return;
@@ -200,7 +188,8 @@ export class TalkingService
 		this.talkingPopup.closeWithDelay(isForce, callback);
 	}
 
-	destroy() {
+	destroy()
+	{
 		this.hidePopup(true);
 		this.talkingPopup?.destroy();
 		this.users = {};

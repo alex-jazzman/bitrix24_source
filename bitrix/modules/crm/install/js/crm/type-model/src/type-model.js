@@ -25,6 +25,8 @@ export type TypeModelData = {
 	isStartCatalogEnabled?: boolean,
 	startCatalogFormId?: ?number,
 	isCreateByFormEnabled?: boolean,
+	isMultifieldsEnabled?: boolean,
+	isPersonEnabled?: boolean,
 	isSetOpenPermissions?: boolean,
 	conversionMap?: {
 		//we can't send an empty array via ajax. therefore, it's stored as 'false'
@@ -313,6 +315,26 @@ export class TypeModel extends Model
 		this.data.isCreateByFormEnabled = (isCreateByFormEnabled === true);
 	}
 
+	getIsMultifieldsEnabled(): boolean
+	{
+		return this.data.isMultifieldsEnabled === true;
+	}
+
+	setIsMultifieldsEnabled(isMultifieldsEnabled: boolean)
+	{
+		this.data.isMultifieldsEnabled = (isMultifieldsEnabled === true);
+	}
+
+	getIsPersonEnabled(): boolean
+	{
+		return this.data.isPersonEnabled === true;
+	}
+
+	setIsPersonEnabled(isPersonEnabled: boolean): void
+	{
+		this.data.isPersonEnabled = (isPersonEnabled === true);
+	}
+
 	getIsSetOpenPermissions(): boolean
 	{
 		return this.data.isSetOpenPermissions;
@@ -483,6 +505,8 @@ export class TypeModel extends Model
 			'isCreateByFormEnabled',
 			'isSetOpenPermissions',
 			'isCountersEnabled',
+			'isMultifieldsEnabled',
+			'isPersonEnabled',
 		];
 	}
 }

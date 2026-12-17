@@ -3,7 +3,7 @@ import { createNamespacedHelpers } from 'ui.vue3.vuex';
 import { Model } from 'booking.const';
 import { busySlots } from 'booking.lib.busy-slots';
 import { GridFactory, type GridBase } from 'booking.lib.grid';
-import { bookingService } from 'booking.lib.booking';
+import { bookingGeometry } from 'booking.lib.booking';
 import { Duration } from 'booking.lib.duration';
 
 import { type DatePeriodTs } from 'booking.lib.date-period';
@@ -16,7 +16,7 @@ import {
 	getResourceBookingUiGroups,
 } from '../../grid/bookings/libs';
 import { InsufficientZoomMinVisibleDurationMs, InsufficientZoomThreshold } from '../const';
-import { weekCellService } from '../lib/cell';
+import { weekCellPolicy } from '../lib/cell-policy';
 import { WeekBusySlot } from './busy-slot/busy-slot';
 import { BookingWeek } from './booking/booking';
 import { WeekPlacementSlot } from './placement-slot/placement-slot';
@@ -63,10 +63,17 @@ export const Bookings = {
 		{
 			return GridFactory.getGrid();
 		},
+		// Both boundaries belong in the hash: a beginning can move while the end stays put.
 		resourcesHash(): string
 		{
 			const resources = this.$store.getters[`${Model.Resources}/getByIds`](this.resourcesIds)
-				.map(({ id, slotRanges }) => ({ id, slotRanges }))
+				.map(({ id, slotRanges, unavailableFrom, unavailableUntil }) => ({
+					id,
+					slotRanges,
+					unavailableFrom,
+					unavailableUntil,
+				}))
+				.sort((a, b) => a.id - b.id)
 			;
 
 			return JSON.stringify(resources);
@@ -137,7 +144,7 @@ export const Bookings = {
 			{
 				if (
 					this.shouldFilterByMinVisibleBookingDuration
-					&& !bookingService.isVisibleByMinDuration(
+					&& !bookingGeometry.isVisibleByMinDuration(
 						booking,
 						this.visiblePeriod,
 						InsufficientZoomMinVisibleDurationMs,
@@ -147,7 +154,7 @@ export const Bookings = {
 					continue;
 				}
 
-				visibleBookingsMap.set(bookingService.generateKey(booking), booking);
+				visibleBookingsMap.set(bookingGeometry.generateKey(booking), booking);
 			}
 
 			return visibleBookingsMap;
@@ -173,10 +180,11 @@ export const Bookings = {
 		},
 		placementSlots(): Cell[]
 		{
-			const selected = Object.values(this.selectedPlacementSlots);
+			const selected = Object.values(this.selectedPlacementSlots)
+				.filter((cell: Cell) => weekCellPolicy.isCreationAvailable(cell));
 			const hovered = this.hoveredPlacementSlot;
 
-			if (hovered && !this.selectedPlacementSlots[hovered.id] && weekCellService.isCreationAvailable(hovered))
+			if (hovered && !this.selectedPlacementSlots[hovered.id] && weekCellPolicy.isCreationAvailable(hovered))
 			{
 				return [...selected, hovered];
 			}

@@ -60,6 +60,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					popupLegacy.setTargetContainer(popupContent);
 					popupLegacy.show();
 					this.freezePopupLegacy();
+					this.startPopupLegacyWorkaround();
 					const popupRef = this.$refs.entityDemonstratorPopup;
 					popupRef.setCoordsForPopup();
 				} else {
@@ -67,27 +68,31 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				}
 			}
 		},
-		async mounted() {
-			this.buildEntityPicker();
-			// TODO: "BOTTOMSHEET REMOVING BINDINGS BUG"
-			this.intervalRefreshPopupLegacyWorkaround = setInterval(() => {
-				this.freezePopupLegacy();
-			}, 100);
-		},
 		async beforeUnmount() {
-			// TODO: "BOTTOMSHEET REMOVING BINDINGS BUG"
-			if (this.intervalRefreshPopupLegacyWorkaround) {
-				clearInterval(this.intervalRefreshPopupLegacyWorkaround);
-			}
+			this.stopPopupLegacyWorkaround();
 		},
 		methods: {
 			closePopup() {
 				this.$emit('close');
 			},
 			freezePopupLegacy() {
-				const popupLegacy = this.dialog.getPopup();
-				popupLegacy.setAutoHide(false);
-				popupLegacy.setClosingByEsc(false);
+				const popupLegacy = this.dialog?.getPopup();
+				popupLegacy?.setAutoHide(false);
+				popupLegacy?.setClosingByEsc(false);
+			},
+			startPopupLegacyWorkaround() {
+				// TODO: "BOTTOMSHEET REMOVING BINDINGS BUG"
+				this.stopPopupLegacyWorkaround();
+				this.intervalRefreshPopupLegacyWorkaround = setInterval(() => {
+					this.freezePopupLegacy();
+				}, 100);
+			},
+			stopPopupLegacyWorkaround() {
+				// TODO: "BOTTOMSHEET REMOVING BINDINGS BUG"
+				if (this.intervalRefreshPopupLegacyWorkaround) {
+					clearInterval(this.intervalRefreshPopupLegacyWorkaround);
+					this.intervalRefreshPopupLegacyWorkaround = null;
+				}
 			},
 			handleAfterCloseEntityPickerDialog() {
 				setTimeout(() => {
@@ -103,6 +108,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					events: {
 						'Item:onSelect': event => {
 							this.$emit('select', this.dialog);
+							// the consumer deselects the item in the handler, so the dialog does not hide on select itself
+							this.closePopup();
 						}
 					},
 					...this.optionsEntityPicker,
@@ -117,11 +124,8 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				this.dialog.load();
 			},
 			closeEntityPickerDialog() {
-				if (this.intervalRefreshPopupLegacyWorkaround) {
-					clearInterval(this.intervalRefreshPopupLegacyWorkaround);
-				}
-				const popupLegacy = this.dialog.getPopup();
-				popupLegacy.close();
+				this.stopPopupLegacyWorkaround();
+				this.dialog?.getPopup().close();
 			},
 			handleCloseDemonstratorPopup() {
 				this.closePopup();

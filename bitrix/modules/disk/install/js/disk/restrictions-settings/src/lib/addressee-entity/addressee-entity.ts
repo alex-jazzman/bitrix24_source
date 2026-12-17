@@ -1,12 +1,10 @@
 import { Type } from 'main.core';
 
 // The shapes are written out rather than imported: a lib knows nothing of the model.
-type AddresseeType = 'user' | 'department' | 'team';
-
 export type SelectedAddressee = {
-	type: AddresseeType,
+	type: 'user' | 'department',
 	id: number,
-	// Whether the nested departments or teams are reached too; an employee has none.
+	// Whether the nested departments are reached too; an employee has none.
 	includeNested: boolean,
 	title: string,
 	avatar: string | null,
@@ -32,21 +30,12 @@ export type SnapshotAddressee = {
 // An addressee of a limit: an employee, a department of the intranet structure or a snapshot.
 export type QuotaAddressee = SelectedAddressee | SnapshotAddressee;
 
-// What the picker is to show chosen: an addressee of the editor or one the picker handed over.
-export type PreselectedAddressee = {
-	type: string,
-	id: number,
-	includeNested?: boolean,
-};
-
 const USER_ENTITY = 'user';
 const DEPARTMENT_ENTITY = 'department';
-const NODE_ENTITY = 'structure-node';
-const TEAM_NODE_TYPE = 'team';
-// The picker names the item of a department or a team without its nested ones by this postfix.
+// The picker names the item of a department without its nested ones by this postfix.
 const FLAT_POSTFIX = ':F';
 
-// The item of ui.entity-selector as far as the rule reads it. Written out here so that the picker,
+// The item of ui.entity-selector as far as the field reads it. Written out here so that the picker,
 // fetched on demand, is not named among the dependencies of the section.
 export type SelectorItem = {
 	getEntityId: () => string,
@@ -61,54 +50,6 @@ export type SelectorEntity = {
 	options: Record<string, unknown>,
 };
 
-export type SelectorAvailability = {
-	departmentsAvailable: boolean,
-	teamsAvailable: boolean,
-};
-
-// Employees always; departments of the intranet structure and teams of the HR structure where the portal has them.
-export function selectorEntities(availability: SelectorAvailability): SelectorEntity[]
-{
-	// External users and guests write to Disk too; a mail user has nothing to write to.
-	const entities: SelectorEntity[] = [{
-		id: USER_ENTITY,
-		options: {
-			intranetUsersOnly: false,
-			emailUsers: false,
-			inviteEmployeeLink: false,
-			inviteGuestLink: false,
-		},
-	}];
-
-	if (availability.departmentsAvailable)
-	{
-		entities.push({
-			id: DEPARTMENT_ENTITY,
-			options: {
-				selectMode: 'departmentsOnly',
-				allowFlatDepartments: true,
-				allowSelectRootDepartment: true,
-			},
-		});
-	}
-
-	// Departments of the HR structure are not offered: a department is chosen from the intranet one.
-	// Without multiple tabs the provider puts every node on the departments tab, which the dialog lacks.
-	if (availability.teamsAvailable)
-	{
-		entities.push({
-			id: NODE_ENTITY,
-			options: {
-				selectMode: 'departmentsOnly',
-				includedNodeEntityTypes: [TEAM_NODE_TYPE],
-				useMultipleTabs: true,
-			},
-		});
-	}
-
-	return entities;
-}
-
 /**
  * Employees always and departments of the intranet structure where the portal has them, picked
  * either as a whole department or employee by employee from inside it. A limit is never assigned
@@ -116,7 +57,17 @@ export function selectorEntities(availability: SelectorAvailability): SelectorEn
  */
 export function quotaSelectorEntities(departmentsAvailable: boolean): SelectorEntity[]
 {
-	const [userEntity] = selectorEntities({ departmentsAvailable: false, teamsAvailable: false });
+	// External users and guests write to Disk too; a mail user has nothing to write to.
+	const userEntity: SelectorEntity = {
+		id: USER_ENTITY,
+		options: {
+			intranetUsersOnly: false,
+			emailUsers: false,
+			inviteEmployeeLink: false,
+			inviteGuestLink: false,
+		},
+	};
+
 	if (!departmentsAvailable)
 	{
 		return [userEntity];
@@ -149,26 +100,6 @@ export function toQuotaAddressee(item: SelectorItem): QuotaAddressee | null
 		};
 	}
 
-	if (entityId !== USER_ENTITY && entityId !== DEPARTMENT_ENTITY)
-	{
-		return null;
-	}
-
-	return toAddressee(item);
-}
-
-export function toQuotaPreselected(addressee: QuotaAddressee): [string, number | string]
-{
-	return addressee.type === 'department-snapshot'
-		? [QUOTA_SNAPSHOT_ENTITY, addressee.id]
-		: toPreselected(addressee);
-}
-
-// The addressee the chosen item stands for, or nothing where the item is no addressee of a rule.
-export function toAddressee(item: SelectorItem): SelectedAddressee | null
-{
-	const entityId = item.getEntityId();
-
 	if (entityId === USER_ENTITY)
 	{
 		const id = toWholeId(item.getId());
@@ -186,39 +117,37 @@ export function toAddressee(item: SelectorItem): SelectedAddressee | null
 
 	if (entityId === DEPARTMENT_ENTITY)
 	{
-		return toScopedAddressee(item, 'department');
-	}
-
-	if (entityId === NODE_ENTITY && item.getCustomData().get('nodeEntityType') === TEAM_NODE_TYPE)
-	{
-		return toScopedAddressee(item, 'team');
+		return toDepartmentAddressee(item);
 	}
 
 	return null;
 }
 
-export function toPreselected(addressee: PreselectedAddressee): [string, number | string]
+export function toQuotaPreselected(addressee: QuotaAddressee): [string, number | string]
 {
+	if (addressee.type === 'department-snapshot')
+	{
+		return [QUOTA_SNAPSHOT_ENTITY, addressee.id];
+	}
+
 	if (addressee.type === 'user')
 	{
 		return [USER_ENTITY, addressee.id];
 	}
 
-	const entityId = addressee.type === 'team' ? NODE_ENTITY : DEPARTMENT_ENTITY;
-
-	return addressee.includeNested === false
-		? [entityId, `${addressee.id}${FLAT_POSTFIX}`]
-		: [entityId, addressee.id];
+	return addressee.includeNested
+		? [DEPARTMENT_ENTITY, addressee.id]
+		: [DEPARTMENT_ENTITY, `${addressee.id}${FLAT_POSTFIX}`];
 }
 
-function toScopedAddressee(item: SelectorItem, type: 'department' | 'team'): SelectedAddressee | null
+function toDepartmentAddressee(item: SelectorItem): SelectedAddressee | null
 {
 	const rawId = String(item.getId());
 	const isFlat = rawId.endsWith(FLAT_POSTFIX);
 	const id = toWholeId(isFlat ? rawId.slice(0, -FLAT_POSTFIX.length) : item.getId());
 
 	return id === null ? null : {
-		type,
+		type: 'department',
 		id,
 		includeNested: !isFlat,
 		title: item.getTitle(),

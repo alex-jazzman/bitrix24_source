@@ -7,6 +7,7 @@ import { AddStickerButton } from './components/add-sticker-button';
 import { StickerItem } from '../sticker-item/sticker-item';
 import { StickerPreview } from '../sticker-preview/sticker-preview';
 import { StickerPreviewManager } from '../../classes/sticker-preview-manager';
+import { VisibleStickersObserver } from '../../classes/visible-stickers-observer';
 
 import './css/pack-stickers.css';
 
@@ -47,6 +48,12 @@ export const PackStickers = {
 		},
 	},
 	emits: ['clickSticker', 'openContextMenuSticker', 'stickerKeydown'],
+	provide(): JsonObject
+	{
+		this.stickersObserver = new VisibleStickersObserver();
+
+		return { stickersObserver: this.stickersObserver };
+	},
 	data(): JsonObject
 	{
 		return {
@@ -122,6 +129,11 @@ export const PackStickers = {
 	beforeUnmount()
 	{
 		this.unsubscribeFromPreviewManager();
+	},
+	// the cells give their observation up on their own, and they do it after their grid is unmounted
+	unmounted()
+	{
+		this.stickersObserver.destroy();
 	},
 	methods: {
 		getStickerUniqueKey(sticker: ImModelSticker): string

@@ -1,6 +1,41 @@
-import { Dom, Event, Tag, Loc, Text } from 'main.core';
+import { Dom, Event, Tag, Loc, Text, Type } from 'main.core';
+import { EventEmitter } from 'main.core.events';
 
 import './css/style.css';
+
+const SLIDER_MESSAGE_EVENT = 'SidePanel.Slider:onMessage';
+// Sent by mail.connecting.config-form once a changed image of a mailbox is stored.
+const MAILBOX_AVATAR_CHANGED_MESSAGE = 'mail-mailbox-avatar-changed';
+const CURRENT_AVATAR_TEST_ID = 'mail-mailbox-selector-current-avatar';
+
+// A selector drawn again into the same root takes the place of the previous one, so only one of them listens.
+const avatarChangeUnsubscribers = new WeakMap();
+
+/**
+ * The image goes into a src attribute, so any other address a slider message names is dropped.
+ * Returns null for an address that is not taken, an empty string for a mailbox left without an image.
+ */
+function toAvatarUrl(value)
+{
+	if (value === null || value === '')
+	{
+		return '';
+	}
+
+	if (!Type.isStringFilled(value))
+	{
+		return null;
+	}
+
+	try
+	{
+		return new URL(value, window.location.href).origin === window.location.origin ? value : null;
+	}
+	catch
+	{
+		return null;
+	}
+}
 
 export class MailboxSelector
 {
@@ -21,6 +56,7 @@ export class MailboxSelector
 		this.initMailboxes(config.selectorConfig);
 		this.bindToggle();
 		this.subscribeToOpenMessage();
+		this.#subscribeToAvatarChange(config.root);
 	}
 
 	#renderTitleButton(root, selectorConfig)
@@ -41,10 +77,7 @@ export class MailboxSelector
 		const markerHidden = (this.isAllMailMode || unseenInOthers <= 0) ? 'mail-hidden-element' : '';
 		const avatar = this.isAllMailMode
 			? null
-			: this.#renderMailboxAvatar(
-				selectorConfig.currentMailboxAvatarUrl,
-				'mail-mailbox-selector-current-avatar',
-			)
+			: this.#renderMailboxAvatar(selectorConfig.currentMailboxAvatarUrl, CURRENT_AVATAR_TEST_ID)
 		;
 
 		const button = Tag.render`
@@ -108,6 +141,105 @@ export class MailboxSelector
 		container?.querySelectorAll('[data-testid^="mail-mailbox-selector-menu-avatar-"]').forEach(
 			(image) => this.#bindAvatarFallback(image),
 		);
+	}
+
+	/**
+	 * The settings of the current mailbox open in a slider over this page, and neither a save of the same
+	 * mailbox nor a refresh of the account photo reloads the page, so the stored image is taken from the message.
+	 */
+	#subscribeToAvatarChange(root)
+	{
+		if (!root || !this.mailboxMenuToggle)
+		{
+			return;
+		}
+
+		avatarChangeUnsubscribers.get(root)?.();
+
+		const button = this.mailboxMenuToggle;
+		const unsubscribe = () => {
+			EventEmitter.unsubscribe(SLIDER_MESSAGE_EVENT, listener);
+			if (avatarChangeUnsubscribers.get(root) === unsubscribe)
+			{
+				avatarChangeUnsubscribers.delete(root);
+			}
+		};
+
+		const listener = (event) => {
+			// A button taken off the page belongs to a selector nobody sees any more.
+			if (!button.isConnected)
+			{
+				unsubscribe();
+
+				return;
+			}
+
+			const [message] = event.getCompatData();
+			if (message?.getEventId?.() === MAILBOX_AVATAR_CHANGED_MESSAGE)
+			{
+				this.#applyAvatarChange(message.getData());
+			}
+		};
+
+		EventEmitter.subscribe(SLIDER_MESSAGE_EVENT, listener);
+		avatarChangeUnsubscribers.set(root, unsubscribe);
+	}
+
+	#applyAvatarChange(data)
+	{
+		const mailboxId = Number(data?.mailboxId) || 0;
+		const avatarUrl = toAvatarUrl(data?.avatarUrl);
+		if (mailboxId <= 0 || String(mailboxId) !== this.getCurrentMailboxId() || avatarUrl === null)
+		{
+			return;
+		}
+
+		if (!this.isAllMailMode)
+		{
+			this.#replaceCurrentAvatar(avatarUrl);
+		}
+
+		this.#replaceMenuAvatar(String(mailboxId), avatarUrl);
+	}
+
+	#replaceCurrentAvatar(avatarUrl)
+	{
+		const title = this.mailboxMenuToggle.querySelector('.mail-btn-dropdown-title');
+		if (!title)
+		{
+			return;
+		}
+
+		Dom.remove(title.querySelector(`[data-testid="${CURRENT_AVATAR_TEST_ID}"]`));
+		const image = this.#renderMailboxAvatar(avatarUrl, CURRENT_AVATAR_TEST_ID);
+		if (image)
+		{
+			Dom.prepend(image, title);
+		}
+	}
+
+	#replaceMenuAvatar(mailboxId, avatarUrl)
+	{
+		const item = this.mailboxMenu.find((candidate) => candidate?.dataset?.mailboxId === mailboxId);
+		if (!item)
+		{
+			return;
+		}
+
+		// The item is kept as markup built by #renderMailboxItem; an inert template neither runs nor loads it.
+		const testId = `mail-mailbox-selector-menu-avatar-${mailboxId}`;
+		const template = document.createElement('template');
+		template.innerHTML = item.html;
+		Dom.remove(template.content.querySelector(`[data-testid="${testId}"]`));
+		const wrapper = template.content.querySelector('.mail-menu-popup-item-text-wrapper');
+		const image = this.#renderMailboxAvatar(avatarUrl, testId, { bindFallback: false, lazy: true });
+		if (wrapper && image)
+		{
+			Dom.prepend(image, wrapper);
+		}
+
+		item.html = template.innerHTML;
+		BX.Main.MenuManager.destroy(this.mailboxPopupMenuId);
 	}
 
 	subscribeToOpenMessage()

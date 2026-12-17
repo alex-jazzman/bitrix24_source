@@ -64,6 +64,8 @@ export default class FileSelector extends DefaultController
 
 	convertToItemSavedType(item: ItemSelectedType) :ItemSavedType
 	{
+		const storageTitle = this.getContainer()?.getAttribute('data-storage-title') || Loc.getMessage('WDUF_MY_DISK');
+
 		return {
 			ID: item.id,
 			IS_LOCKED: false,
@@ -89,7 +91,7 @@ export default class FileSelector extends DefaultController
 			NAME: item.name,
 			SIZE: item.size,
 			SIZE_BYTES: item.sizeInt,
-			STORAGE: item['storage'] ?? Loc.getMessage('WDUF_MY_DISK'),
+			STORAGE: item['storage'] ?? storageTitle,
 		};
 	}
 }

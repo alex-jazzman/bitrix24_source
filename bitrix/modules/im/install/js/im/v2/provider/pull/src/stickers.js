@@ -30,8 +30,9 @@ export class StickersPullHandler
 	handleStickerPackAdd(params: {pack: ImModelStickerPack, stickers: ImModelSticker[], uuids: StickerUuid[]})
 	{
 		const { pack, stickers } = params;
-		void Core.getStore().dispatch('stickers/packs/set', [pack]);
-		void Core.getStore().dispatch('stickers/set', stickers);
+		this.#setPack(pack, stickers);
+		// a pack added to the user comes first from the server, so it takes the head of the list
+		void Core.getStore().dispatch('stickers/packs/prependSortOrder', [pack]);
 	}
 
 	handleStickerPackLink(params: {pack: ImModelStickerPack, stickers: ImModelSticker[]})
@@ -55,13 +56,21 @@ export class StickersPullHandler
 		void Core.getStore().dispatch('stickers/packs/rename', params);
 	}
 
+	// stickers added to a pack the user already has leave its place in the list alone
 	handleStickerAdd(params: {pack: ImModelStickerPack, stickers: ImModelSticker[]})
 	{
-		this.handleStickerPackAdd(params);
+		const { pack, stickers } = params;
+		this.#setPack(pack, stickers);
 	}
 
 	handleStickerDelete(params: {ids: number[], packType: string, packId: number})
 	{
 		void Core.getStore().dispatch('stickers/delete', params);
+	}
+
+	#setPack(pack: ImModelStickerPack, stickers: ImModelSticker[])
+	{
+		void Core.getStore().dispatch('stickers/packs/set', [pack]);
+		void Core.getStore().dispatch('stickers/set', stickers);
 	}
 }

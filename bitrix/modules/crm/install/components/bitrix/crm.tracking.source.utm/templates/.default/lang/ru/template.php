@@ -15,4 +15,3 @@ $MESS["CRM_TRACKING_SOURCE_UTM_POSITION"] = "Позиция объявления
 $MESS["CRM_TRACKING_SOURCE_UTM_POSITION_DESC_GOOGLE"] = "Возможные значения: 1t2 (страница 1, вверху, место 2), 1s3 (страница 1, справа, место 3) или none (КМС)";
 $MESS["CRM_TRACKING_SOURCE_UTM_MATCHTYPE_GOOGLE"] = "Тип соответствия ключевого слова";
 $MESS["CRM_TRACKING_SOURCE_UTM_MATCHTYPE_DESC_GOOGLE"] = "Возможные значения: e (точное соответствие), p (фразовое) или b (широкое)";
-?>

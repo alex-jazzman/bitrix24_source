@@ -1,4 +1,7 @@
 import { type ComponentOptions, type PropType } from 'ui.vue3';
+import { BIcon, Outline } from 'ui.icon-set.api.vue';
+import 'ui.icon-set.outline';
+import { BCircle, BLine } from 'ui.system.skeleton.vue';
 
 import {
 	type ThreadItemState,
@@ -56,6 +59,11 @@ const TestId = {
 // @vue/component
 export const ThreadComponent = {
 	name: 'MailMessageViewThread',
+	components: {
+		BIcon,
+		BCircle,
+		BLine,
+	},
 	props: {
 		sideState: {
 			type: Object as PropType<ThreadSideState>,
@@ -92,6 +100,7 @@ export const ThreadComponent = {
 	{
 		return {
 			TestId,
+			Outline,
 		};
 	},
 	computed: {
@@ -110,10 +119,6 @@ export const ThreadComponent = {
 		separatorLabel(): string
 		{
 			return this.side === 'before' ? this.labels.beforeSeparator : this.labels.afterSeparator;
-		},
-		loadLabel(): string
-		{
-			return this.side === 'before' ? this.labels.loadBefore : this.labels.loadAfter;
 		},
 		loadingLabel(): string
 		{
@@ -135,10 +140,6 @@ export const ThreadComponent = {
 		{
 			return `mail-message-view-thread-${this.side}-content`;
 		},
-		canLoadSide(): boolean
-		{
-			return this.sideState.hasMore && this.sideState.status === 'idle';
-		},
 		canRetrySide(): boolean
 		{
 			return this.sideState.status === 'error' && this.sideState.canRetry;
@@ -146,6 +147,10 @@ export const ThreadComponent = {
 		isSideLoading(): boolean
 		{
 			return this.sideState.status === 'loading';
+		},
+		hasSideControls(): boolean
+		{
+			return this.isSideLoading || this.sideState.status === 'error';
 		},
 	},
 	methods: {
@@ -159,14 +164,29 @@ export const ThreadComponent = {
 		{
 			this.$emit('load-side', { side: this.side });
 		},
-		handleToggleItem(item: ThreadItemState): void
+		async handleToggleItem(item: ThreadItemState, event?: Event): Promise<void>
 		{
+			const heading = event?.currentTarget instanceof HTMLElement ? event.currentTarget : null;
 			this.$emit('toggle-item', {
 				id: item.pair.id,
 				side: item.side,
 				rowHostId: item.pair.rowKey,
 				detailsHostId: item.pair.detailsKey,
 			});
+			if (!heading)
+			{
+				return;
+			}
+
+			// The heading of an expanded letter leaves the page, and the focus it holds would fall to the body:
+			// the collapse control of the same letter stays visible and takes the focus over.
+			await this.$nextTick();
+			const current = this.items.find((candidate: ThreadItemState) => candidate.pair.id === item.pair.id);
+			const collapse = heading.parentElement?.querySelector('.mail-message-view-thread-collapse');
+			if (current?.expanded && collapse instanceof HTMLElement)
+			{
+				collapse.focus();
+			}
 		},
 		handleRetryItem(item: ThreadItemState): void
 		{
@@ -198,25 +218,30 @@ export const ThreadComponent = {
 			<div
 				v-if="shouldPlaceControlsBeforeItems"
 				class="mail-message-view-thread-separator"
+				:class="{ '--empty': !hasSideControls }"
 			>
 				<div
 					class="mail-message-view-thread-separator-line"
 					role="separator"
 					:aria-label="separatorLabel"
 				></div>
-				<button
-					v-if="canLoadSide"
-					type="button"
-					class="mail-message-view-thread-load"
-					:data-testid="loadButtonTestId"
-					@click="handleLoadSide"
-				>{{ loadLabel }}</button>
-				<span
+				<div
 					v-if="isSideLoading"
-					class="mail-message-view-thread-state"
+					class="mail-message-view-thread-skeleton"
 					:data-testid="TestId.loading"
 					aria-live="polite"
-				>{{ loadingLabel }}</span>
+				>
+					<BCircle :size="40"/>
+					<div class="mail-message-view-thread-skeleton-lines">
+						<div class="mail-message-view-thread-skeleton-line">
+							<BLine :width="140" :height="14" :radius="6"/>
+							<span class="mail-message-view-thread-skeleton-spacer"></span>
+							<BLine :width="96" :height="10" :radius="5"/>
+						</div>
+						<BLine :height="10" :radius="5"/>
+					</div>
+					<span class="mail-message-view-visually-hidden">{{ loadingLabel }}</span>
+				</div>
 				<span
 					v-if="sideState.status === 'error'"
 					class="mail-message-view-thread-state"
@@ -235,6 +260,7 @@ export const ThreadComponent = {
 					v-for="item in items"
 					:key="item.pair.id"
 					class="mail-message-view-thread-item"
+					:class="{ '--expanded': item.expanded }"
 					:data-testid="TestId.item"
 					:data-id="item.pair.id"
 					:data-message-id="item.pair.id"
@@ -249,17 +275,25 @@ export const ThreadComponent = {
 							:aria-expanded="item.expanded ? 'true' : 'false'"
 							:aria-controls="item.pair.detailsKey"
 							:aria-busy="isItemLoading(item) ? 'true' : 'false'"
-							@click="handleToggleItem(item)"
+							@click="handleToggleItem(item, $event)"
 						></button>
 						<button
 							type="button"
 							class="mail-message-view-thread-collapse"
 							:data-testid="TestId.collapse"
+							:title="getItemToggleLabel(item)"
 							:aria-expanded="item.expanded ? 'true' : 'false'"
 							:aria-controls="item.pair.detailsKey"
 							:aria-busy="isItemLoading(item) ? 'true' : 'false'"
 							@click="handleToggleItem(item)"
-						>{{ getItemToggleLabel(item) }}</button>
+						>
+							<BIcon
+								:name="item.expanded ? Outline.CHEVRON_TOP_S : Outline.CHEVRON_DOWN_S"
+								:size="20"
+								color="currentColor"
+							/>
+							<span class="mail-message-view-visually-hidden">{{ getItemToggleLabel(item) }}</span>
+						</button>
 						<div
 							:id="item.pair.rowKey"
 							class="mail-message-view-host mail-message-view-thread-row-host"
@@ -279,12 +313,40 @@ export const ThreadComponent = {
 							class="mail-message-view-host mail-message-view-thread-details-host"
 							v-bind="getHostAttribute(item.pair.detailsKey)"
 						></div>
-						<span
+						<div
 							v-if="isItemLoading(item)"
-							class="mail-message-view-thread-state"
+							class="mail-message-view-thread-item-skeleton"
 							:data-testid="TestId.loading"
 							aria-live="polite"
-						>{{ labels.loadingItem }}</span>
+						>
+							<div class="mail-message-view-thread-skeleton --letter">
+								<BCircle :size="40"/>
+								<div class="mail-message-view-thread-skeleton-lines">
+									<div class="mail-message-view-thread-skeleton-line">
+										<BLine :width="110" :height="14" :radius="6"/>
+										<BLine :width="170" :height="10" :radius="5"/>
+										<span class="mail-message-view-thread-skeleton-spacer"></span>
+										<BLine :width="130" :height="10" :radius="5"/>
+										<div class="mail-message-view-thread-skeleton-actions">
+											<BCircle :size="20"/>
+											<BCircle :size="20"/>
+											<BCircle :size="20"/>
+										</div>
+									</div>
+									<div class="mail-message-view-thread-skeleton-line">
+										<BLine :width="34" :height="10" :radius="5"/>
+										<BLine :width="110" :height="20" :radius="10"/>
+										<BLine :width="124" :height="20" :radius="10"/>
+									</div>
+								</div>
+							</div>
+							<div class="mail-message-view-thread-skeleton-body">
+								<BLine :width="260" :height="10" :radius="5"/>
+								<BLine :height="10" :radius="5"/>
+								<BLine :height="10" :radius="5"/>
+							</div>
+							<span class="mail-message-view-visually-hidden">{{ labels.loadingItem }}</span>
+						</div>
 						<span
 							v-if="isItemError(item)"
 							class="mail-message-view-thread-state"
@@ -302,25 +364,30 @@ export const ThreadComponent = {
 			<div
 				v-if="!shouldPlaceControlsBeforeItems"
 				class="mail-message-view-thread-separator"
+				:class="{ '--empty': !hasSideControls }"
 			>
 				<div
 					class="mail-message-view-thread-separator-line"
 					role="separator"
 					:aria-label="separatorLabel"
 				></div>
-				<button
-					v-if="canLoadSide"
-					type="button"
-					class="mail-message-view-thread-load"
-					:data-testid="loadButtonTestId"
-					@click="handleLoadSide"
-				>{{ loadLabel }}</button>
-				<span
+				<div
 					v-if="isSideLoading"
-					class="mail-message-view-thread-state"
+					class="mail-message-view-thread-skeleton"
 					:data-testid="TestId.loading"
 					aria-live="polite"
-				>{{ loadingLabel }}</span>
+				>
+					<BCircle :size="40"/>
+					<div class="mail-message-view-thread-skeleton-lines">
+						<div class="mail-message-view-thread-skeleton-line">
+							<BLine :width="140" :height="14" :radius="6"/>
+							<span class="mail-message-view-thread-skeleton-spacer"></span>
+							<BLine :width="96" :height="10" :radius="5"/>
+						</div>
+						<BLine :height="10" :radius="5"/>
+					</div>
+					<span class="mail-message-view-visually-hidden">{{ loadingLabel }}</span>
+				</div>
 				<span
 					v-if="sideState.status === 'error'"
 					class="mail-message-view-thread-state"

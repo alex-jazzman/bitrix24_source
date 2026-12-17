@@ -1,0 +1,7 @@
+<?php
+$MESS['CRM_LOCATION_IMPORT_EXTRA_ISO_3166_NUMERIC'] = 'Числовые коды стран (ISO 3166-1)';
+$MESS['CRM_LOCATION_IMPORT_EXTRA_YAMARKET'] = 'Коды Яндекс.Маркета';
+$MESS['CRM_LOCATION_IMPORT_EXTRA_ZIP'] = 'Почтовые индексы (ZIP-коды)';
+$MESS['CRM_LOCATION_IMPORT_PACK_EXTENDED'] = 'Расширенный';
+$MESS['CRM_LOCATION_IMPORT_PACK_STANDARD'] = 'Стандартный';
+$MESS['CRM_LOCATION_IMPORT_WORLD_CATEGORY'] = 'Остальной мир';

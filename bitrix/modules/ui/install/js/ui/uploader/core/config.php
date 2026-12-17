@@ -11,6 +11,7 @@ $defaultConfig = new \Bitrix\UI\FileUploader\Configuration();
 
 return [
 	'js' => 'dist/ui.uploader.bundle.js',
+	'namespace' => 'BX.UI.Uploader',
 	'rel' => [
 		'main.core',
 	],

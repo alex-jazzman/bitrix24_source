@@ -114,14 +114,14 @@ declare namespace BX.Messenger.v2.Component.Elements {
 	}>> & Readonly<{
 		onClose?: ((...args: any[]) => any) | undefined;
 	}>, {
+		testId: string;
 		title: string;
 		width: number;
 		className: string;
-		closeByEsc: boolean;
 		hasOverlay: boolean;
-		hasVerticalPadding: boolean;
 		hasHorizontalPadding: boolean;
+		hasVerticalPadding: boolean;
+		closeByEsc: boolean;
 		closeByClickOutside: boolean;
-		testId: string;
 	}, {}, {}, {}, string, BX.Vue3.ComponentProvideOptions, true, {}, any>;
 }

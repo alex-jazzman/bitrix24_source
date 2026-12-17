@@ -37,6 +37,42 @@ import {
 	shouldOpenNewTab,
 } from './functions/helpers';
 
+function isConferenceWindow(targetWindow: Window, code: string): boolean
+{
+	const expectedUrl = new URL(Utils.conference.getUrlByCode(code), window.location.href);
+	const actualUrl = new URL(targetWindow.location.href, window.location.href);
+
+	return targetWindow.name === Utils.conference.getWindowNameByCode(code)
+		&& actualUrl.origin === expectedUrl.origin
+		&& actualUrl.pathname.replace(/\/$/, '') === expectedUrl.pathname.replace(/\/$/, '')
+	;
+}
+
+function openConferenceWindow(conferenceWindow: Window, code: string, isReservation: boolean)
+{
+	const targetWindow = conferenceWindow;
+	if (targetWindow.closed)
+	{
+		throw new Error('Closed conference window');
+	}
+
+	if (isConferenceWindow(targetWindow, code))
+	{
+		targetWindow.focus();
+
+		return;
+	}
+
+	const windowName = Utils.conference.getWindowNameByCode(code);
+	if (targetWindow.location.href !== 'about:blank' || (!isReservation && targetWindow.name !== windowName))
+	{
+		throw new Error('Invalid conference window');
+	}
+
+	targetWindow.name = windowName;
+	targetWindow.location.replace(Utils.conference.getUrlByCode(code));
+}
+
 // One source of the layout for every regular chat opened by this module: the epic of folders replaces
 // it with the layout of the folder the user came from, and a second hardcoded constant would take them
 // out of that folder.
@@ -296,13 +332,54 @@ export const Opener = {
 		return Promise.resolve();
 	},
 
-	openConference(code: string = ''): Promise
+	openConference(code: string = '', conferenceWindow?: Window, options?: { windowOwned: boolean }): Promise
 	{
 		Logger.warn('Slider: openConference', code);
 
 		if (!Utils.conference.isValidCode(code))
 		{
 			return Promise.reject();
+		}
+
+		if (conferenceWindow)
+		{
+			try
+			{
+				if (conferenceWindow.closed)
+				{
+					return Promise.reject();
+				}
+
+				if (isConferenceWindow(conferenceWindow, code))
+				{
+					conferenceWindow.focus();
+
+					return Promise.resolve();
+				}
+
+				if (conferenceWindow.location.href !== 'about:blank')
+				{
+					return Promise.reject();
+				}
+
+				const windowName = Utils.conference.getWindowNameByCode(code);
+				const targetWindow = window.open('', windowName) || conferenceWindow;
+
+				openConferenceWindow(targetWindow, code, targetWindow === conferenceWindow);
+
+				if (targetWindow !== conferenceWindow
+					&& (options?.windowOwned === true || (options?.windowOwned === undefined && !conferenceWindow.name))
+					&& conferenceWindow.location.href === 'about:blank')
+				{
+					conferenceWindow.close();
+				}
+
+				return Promise.resolve();
+			}
+			catch
+			{
+				return Promise.reject();
+			}
 		}
 
 		const url = Utils.conference.getUrlByCode(code);

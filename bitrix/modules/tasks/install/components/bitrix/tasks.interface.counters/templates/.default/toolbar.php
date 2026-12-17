@@ -19,6 +19,8 @@ use Bitrix\Main\Localization\Loc;
 	'tasks.viewed',
 	'ui.analytics',
 	'ui.counterpanel',
+	'ui.system.dialog',
+	'ui.a11y',
 ]);
 ?>
 

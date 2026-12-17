@@ -429,6 +429,7 @@ export class Meetings
 			overlay: true,
 			focusTrap: {
 				isolateOutside: true,
+				preventScroll: false,
 				initialFocus: () => this.getInitialFocusTarget(popup, surfaceGeneration),
 				restoreFocus: this.createRestoreFocusHandler(targetNode, () => popup.getPopupContainer()),
 			},
@@ -520,9 +521,6 @@ export class Meetings
 					},
 					html: [
 						{
-							html: this.eventsStatusNode,
-						},
-						{
 							html: meetingsContent,
 						},
 					],
@@ -535,9 +533,6 @@ export class Meetings
 						'aria-label': Loc.getMessage('TSM_CHATS_HEADER_TITLE'),
 					},
 					html: [
-						{
-							html: this.chatsStatusNode,
-						},
 						{
 							html: chatsContent,
 						},
@@ -555,6 +550,8 @@ export class Meetings
 		});
 		this.meetingsSectionNode = this.popupContentNode.querySelector('[data-role="meetings-section"]');
 		this.chatsSectionNode = this.popupContentNode.querySelector('[data-role="chats-section"]');
+		Dom.prepend(this.eventsStatusNode, this.meetingsSectionNode);
+		Dom.prepend(this.chatsStatusNode, this.chatsSectionNode);
 	}
 
 	connectSectionsToHeadings()
@@ -685,7 +682,6 @@ export class Meetings
 								<button
 									type="button"
 									class="tasks-scrum__widget-meetings--chat-container"
-									aria-labelledby="${chatNameId}"
 									aria-describedby="${chatParticipantsId}"
 									data-testid="scrum-meetings-chat-${chat.id}"
 								>
@@ -711,6 +707,9 @@ export class Meetings
 							</li>
 						`;
 						const chatButton = chatNode.querySelector('button');
+						Dom.attr(chatButton, 'aria-label', Loc.getMessage('TSM_MEETINGS_CHAT_ACCESSIBLE_NAME', {
+							'#CHAT_NAME#': chat.name,
+						}));
 
 						this.setIconBackground(chatNode.querySelector('.chat-icon'), chat.icon);
 						Event.bind(chatButton, 'click', this.openChat.bind(this, chat, chatButton));
@@ -984,7 +983,7 @@ export class Meetings
 				);
 				if (InteractivityChecker.isFocusable(firstTemplateButton))
 				{
-					FocusNavigator.focusTarget(firstTemplateButton, { preventScroll: true });
+					FocusNavigator.focusTarget(firstTemplateButton, { preventScroll: false });
 				}
 			});
 		}
@@ -1751,7 +1750,7 @@ export class Meetings
 		const target = this.getInitialFocusTarget(popup, surfaceGeneration);
 		if (target)
 		{
-			FocusNavigator.focusTarget(target, { preventScroll: true });
+			FocusNavigator.focusTarget(target, { preventScroll: false });
 		}
 	}
 
@@ -1801,7 +1800,7 @@ export class Meetings
 		const createButton = this.popupContentNode?.querySelector('[data-role="create-default-event"]');
 		if (InteractivityChecker.isFocusable(createButton))
 		{
-			FocusNavigator.focusTarget(createButton, { preventScroll: true });
+			FocusNavigator.focusTarget(createButton, { preventScroll: false });
 		}
 	}
 

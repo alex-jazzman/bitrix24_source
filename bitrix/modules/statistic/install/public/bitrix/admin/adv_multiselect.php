@@ -1,1 +1,1 @@
-<?require($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/statistic/admin/adv_multiselect.php");?>
+<?php require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/statistic/admin/adv_multiselect.php';

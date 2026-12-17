@@ -1,4 +1,5 @@
 /* eslint-disable @bitrix24/bitrix24-rules/no-pseudo-private,no-underscore-dangle,no-throw-literal */
+import 'crm_common';
 import { ajax as Ajax, Type } from 'main.core';
 import { ProcessRegistry } from '../process/process-registry';
 import { ProcessState } from '../process/process-state';
@@ -18,6 +19,10 @@ export class BatchManager
 	_entityIds = null;
 	_filter = null;
 	_operationHash = '';
+	_startedPreparedHashes = new Set();
+	_isReliableStopping = false;
+	_cancelAndWaitPromise = null;
+	_terminalSnapshot = null;
 
 	_containerId = '';
 	_errors = null;
@@ -26,6 +31,7 @@ export class BatchManager
 	_hasLayout = false;
 
 	_isRunning = false;
+	_isProcessRegistered = false;
 	#isRunStateReported = false;
 
 	_progressChangeHandler = this.onProgress.bind(this);
@@ -65,6 +71,8 @@ export class BatchManager
 				timeout: 1000,
 				stateTemplate: BX.prop.getString(this._settings, 'stateTemplate', null),
 				enableLayout: false,
+				reliableLifecycle: BX.prop.getBoolean(this._settings, 'reliableLifecycle', false),
+				enableProgressLayout: BX.prop.getBoolean(this._settings, 'enableProgressLayout', true),
 			},
 		);
 		// region
@@ -236,6 +244,16 @@ export class BatchManager
 		return this._progress;
 	}
 
+	getTerminalSnapshot(): Object
+	{
+		return this._terminalSnapshot ?? this._progress.getServerSnapshot() ?? {};
+	}
+
+	setTerminalSnapshot(snapshot: Object): void
+	{
+		this._terminalSnapshot = snapshot;
+	}
+
 	getProcessedItemCount(): number
 	{
 		return this._progress.getProcessedItemCount();
@@ -265,13 +283,7 @@ export class BatchManager
 		{
 			return;
 		}
-		this._isRunning = true;
-		ProcessRegistry.Instance.registerProcessRun(this._gridId);
-		this.#reportRunState(true);
-
-		BX.bind(window, 'beforeunload', this._documentUnloadHandler);
-		this.enableGridFilter(false);
-
+		this.#beginRun();
 		Ajax.runAction(
 			this.getPrepareActionName(),
 			{
@@ -293,14 +305,66 @@ export class BatchManager
 				return;
 			}
 
-			this._operationHash = hash;
-			this._progress.setParams({ hash: this._operationHash });
-			this._progress.run();
-
-			BX.addCustomEvent(this._progress, 'ON_AUTORUN_PROCESS_STATE_CHANGE', this._progressChangeHandler);
+			this._startedPreparedHashes.add(hash);
+			this.#startPreparedProcess(hash);
 		}).catch(() => {
-			this.reset();
+			this.onPrepareFailure();
 		});
+	}
+
+	prepareOnly(params: Object = this.getPrepareActionParams()): Promise<Object>
+	{
+		return Ajax.runAction(
+			this.getPrepareActionName(),
+			{ data: { params } },
+		).then((response) => BX.prop.getObject(response, 'data', {}));
+	}
+
+	runPrepared(preparedResponse: Object): boolean
+	{
+		const hash = BX.prop.getString(preparedResponse, 'hash', '');
+		if (hash === '' || this._isRunning || this._startedPreparedHashes.has(hash))
+		{
+			return false;
+		}
+
+		this._startedPreparedHashes.add(hash);
+		if (BX.prop.getBoolean(this._settings, 'reliableLifecycle', false))
+		{
+			this._terminalSnapshot = {
+				...preparedResponse,
+				succeededCount: 0,
+				failedCount: 0,
+				unprocessedCount: BX.prop.getInteger(preparedResponse, 'preparedCount', 0),
+			};
+		}
+		this.#beginRun();
+		this.#startPreparedProcess(hash);
+
+		return true;
+	}
+
+	#beginRun(): void
+	{
+		this._isRunning = true;
+		ProcessRegistry.Instance.registerProcessRun(this._gridId);
+		this._isProcessRegistered = true;
+		this.#reportRunState(true);
+		BX.bind(window, 'beforeunload', this._documentUnloadHandler);
+		this.enableGridFilter(false);
+	}
+
+	#startPreparedProcess(hash: string): void
+	{
+		this._operationHash = hash;
+		this._progress.setParams({ hash });
+		this._progress.run();
+		BX.addCustomEvent(this._progress, 'ON_AUTORUN_PROCESS_STATE_CHANGE', this._progressChangeHandler);
+	}
+
+	onPrepareFailure(): void
+	{
+		this.reset();
 	}
 
 	getPrepareActionParams(): Object
@@ -321,6 +385,10 @@ export class BatchManager
 
 	stop()
 	{
+		if (BX.prop.getBoolean(this._settings, 'reliableLifecycle', false))
+		{
+			return this.cancelAndWait();
+		}
 		if (!this._isRunning)
 		{
 			return;
@@ -335,13 +403,96 @@ export class BatchManager
 		this.reset();
 	}
 
+	async cancelAndWait(): Promise<Object | null>
+	{
+		if (this._cancelAndWaitPromise)
+		{
+			return this._cancelAndWaitPromise;
+		}
+		if (!this._isRunning)
+		{
+			return null;
+		}
+
+		this._isReliableStopping = true;
+		this._cancelAndWaitPromise = (async () => {
+			try
+			{
+				const processSnapshot = await this._progress.stopAfterCurrentRequest();
+				const response = await Ajax.runAction(
+					this.getCancelActionName(),
+					{ data: { params: { hash: this._operationHash } } },
+				);
+				const terminalSnapshot = BX.prop.getObject(response, 'data', processSnapshot ?? {});
+				this._terminalSnapshot = terminalSnapshot;
+				this.#showReliableSummary(terminalSnapshot);
+				this._isReliableStopping = false;
+				this.reset();
+				BX.onCustomEvent(
+					window,
+					`${this.getEventNamespace()}:onProcessComplete`,
+					[this],
+				);
+
+				return terminalSnapshot;
+			}
+			catch (error)
+			{
+				this._isReliableStopping = false;
+				throw error;
+			}
+			finally
+			{
+				this._cancelAndWaitPromise = null;
+			}
+		})();
+
+		return this._cancelAndWaitPromise;
+	}
+
+	#getReliableMessages(): Object
+	{
+		return BX.prop.getObject(this._settings, 'messages', this.constructor.messages);
+	}
+
+	#showReliableSummary(snapshot: Object): void
+	{
+		if (!BX.prop.getBoolean(this._settings, 'enableSummaryLayout', true))
+		{
+			return;
+		}
+
+		const errors = BX.prop.getArray(snapshot, 'errors', []);
+		BX.addCustomEvent(window, 'BX.Crm.ProcessSummaryPanel:onLayout', this._summaryLayoutHandler);
+		SummaryPanel.create(
+			this._id,
+			{
+				container: this._containerId,
+				data: {
+					succeededCount: BX.prop.getInteger(snapshot, 'succeededCount', 0),
+					failedCount: BX.prop.getInteger(snapshot, 'failedCount', errors.length),
+					unprocessedCount: BX.prop.getInteger(snapshot, 'unprocessedCount', 0),
+					selectionChanged: BX.prop.getBoolean(snapshot, 'selectionChanged', false),
+					errors,
+				},
+				messages: this.#getReliableMessages(),
+				numberSubstitution: '#number#',
+				displayTimeout: 1500,
+			},
+		).layout();
+	}
+
 	reset()
 	{
 		BX.unbind(window, 'beforeunload', this._documentUnloadHandler);
 		BX.removeCustomEvent(this._progress, 'ON_AUTORUN_PROCESS_STATE_CHANGE', this._progressChangeHandler);
 
 		this._isRunning = false;
-		ProcessRegistry.Instance.registerProcessStop(this._gridId);
+		if (this._isProcessRegistered)
+		{
+			ProcessRegistry.Instance.registerProcessStop(this._gridId);
+			this._isProcessRegistered = false;
+		}
 		this._operationHash = '';
 		this._errors = [];
 
@@ -354,7 +505,7 @@ export class BatchManager
 		}
 
 		this.enableGridFilter(true);
-		if (enableGridReload)
+		if (enableGridReload && BX.prop.getBoolean(this._settings, 'enableGridReload', true))
 		{
 			BX.Main.gridManager?.reload(this._gridId);
 		}
@@ -363,6 +514,14 @@ export class BatchManager
 		{
 			this.#reportRunState(false);
 		}
+	}
+
+	destroy()
+	{
+		this.reset();
+		this._progress.destroy();
+		this._progress = null;
+		this._settings = {};
 	}
 
 	/**
@@ -380,6 +539,11 @@ export class BatchManager
 
 	enableGridFilter(enable)
 	{
+		if (!BX.prop.getBoolean(this._settings, 'enableGridFilter', true))
+		{
+			return;
+		}
+
 		const container = this._gridId === '' ? null : BX(`${this._gridId}_search_container`);
 		if (!container)
 		{
@@ -422,8 +586,29 @@ export class BatchManager
 	onProgress(sender): void
 	{
 		const state = this._progress.getState();
+		if (this._isReliableStopping
+			&& [ProcessState.stopped, ProcessState.completed, ProcessState.error].includes(state))
+		{
+			return;
+		}
+		const serverSnapshot = this._progress.getServerSnapshot();
+		const snapshot = serverSnapshot ? { ...this._terminalSnapshot, ...serverSnapshot } : null;
+		if (snapshot && BX.prop.getBoolean(this._settings, 'reliableLifecycle', false))
+		{
+			this._terminalSnapshot = snapshot;
+		}
+
+		if (snapshot && Type.isFunction(this._settings.onProgress))
+		{
+			this._settings.onProgress(snapshot);
+		}
+
 		if (state === ProcessState.stopped)
 		{
+			if (this._isReliableStopping)
+			{
+				return;
+			}
 			this.stop();
 
 			return;
@@ -444,6 +629,18 @@ export class BatchManager
 
 		if (state === ProcessState.completed || state === ProcessState.error)
 		{
+			if (BX.prop.getBoolean(this._settings, 'reliableLifecycle', false))
+			{
+				this._terminalSnapshot = snapshot;
+				this.#showReliableSummary(snapshot ?? {});
+				this.reset();
+				window.setTimeout(() => {
+					BX.onCustomEvent(window, `${this.getEventNamespace()}:onProcessComplete`, [this]);
+				}, 300);
+
+				return;
+			}
+
 			const failed = this.getErrorCount();
 			const succeeded = this.getProcessedItemCount() - failed;
 

@@ -8423,6 +8423,7 @@ if(typeof BX.UI.EntityEditorList === "undefined")
 		var value = this.getValue();
 		var item = this.getItemByValue(value);
 		var isHtmlOption = this.getDataBooleanParam('isHtml', false);
+		var emptyValueCaption = this._schemeElement.getDataParam('emptyValueCaption', '');
 		var containerProps = {};
 
 		if(!item)
@@ -8531,9 +8532,13 @@ if(typeof BX.UI.EntityEditorList === "undefined")
 			this._wrapper.appendChild(this.createTitleNode(title));
 
 			var text = "";
+			var useEmptyValueCaption = false;
 			if(!this.hasContentToDisplay())
 			{
-				text = BX.message("UI_ENTITY_EDITOR_FIELD_EMPTY");
+				useEmptyValueCaption = typeof emptyValueCaption === 'string' && emptyValueCaption !== '';
+				text = useEmptyValueCaption
+					? emptyValueCaption
+					: BX.message("UI_ENTITY_EDITOR_FIELD_EMPTY");
 				BX.addClass(this._wrapper, "ui-entity-editor-content-block-click-empty");
 			}
 			else if(item)
@@ -8547,7 +8552,7 @@ if(typeof BX.UI.EntityEditorList === "undefined")
 
 			containerProps = {props: { className: "ui-entity-editor-content-block-text" }};
 
-			if (isHtmlOption)
+			if (isHtmlOption && !useEmptyValueCaption)
 			{
 				containerProps.html = text;
 			}
@@ -8622,7 +8627,16 @@ if(typeof BX.UI.EntityEditorList === "undefined")
 		}
 		else if(this._mode === BX.UI.EntityEditorMode.view && this._innerWrapper)
 		{
-			this._innerWrapper.innerHTML = this.getDataBooleanParam('isHtml', false) ? text : BX.util.htmlspecialchars(text);
+			var emptyValueCaption = this._schemeElement.getDataParam('emptyValueCaption', '');
+			var useEmptyValueCaption = !this.hasContentToDisplay()
+				&& typeof emptyValueCaption === 'string' && emptyValueCaption !== '';
+			if(useEmptyValueCaption)
+			{
+				text = emptyValueCaption;
+			}
+			this._innerWrapper.innerHTML = this.getDataBooleanParam('isHtml', false) && !useEmptyValueCaption
+				? text
+				: BX.util.htmlspecialchars(text);
 		}
 	};
 	BX.UI.EntityEditorList.prototype.validate = function(result)

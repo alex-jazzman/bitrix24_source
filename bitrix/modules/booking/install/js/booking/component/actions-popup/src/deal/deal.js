@@ -1,17 +1,17 @@
 import { Event, Runtime } from 'main.core';
 import { DateTimeFormat } from 'main.date';
-import { MenuManager } from 'main.popup';
-import type { MenuItemOptions } from 'main.popup';
+import { MenuManager, type Menu, type MenuItemOptions } from 'main.popup';
 
 import { mapGetters } from 'ui.vue3.vuex';
 import { Dialog } from 'ui.entity-selector';
+import { hint } from 'ui.vue3.directives.hint';
 import { BIcon as Icon, Set as IconSet } from 'ui.icon-set.api.vue';
 import 'ui.icon-set.main';
 
 import { EntitySelectorEntity, HelpDesk, Model } from 'booking.const';
 import { limit } from 'booking.lib.limit';
 import { helpDesk } from 'booking.lib.help-desk';
-import { DealHelper } from 'booking.lib.deal-helper';
+import { DealCreationOutcome, DealHelper, type DealCreationOffer } from 'booking.lib.deal-helper';
 import { Button, ButtonSize, ButtonColor } from 'booking.component.button';
 import { Loader } from 'booking.component.loader';
 import { currencyFormat } from 'booking.lib.currency-format';
@@ -27,6 +27,7 @@ export const Deal = {
 		Icon,
 		Loader,
 	},
+	directives: { hint },
 	props: {
 		/**
 		 * @type DealData
@@ -55,6 +56,10 @@ export const Deal = {
 			type: Object,
 			default: null,
 		},
+		resourceDealCreationEnabled: {
+			type: Boolean,
+			default: true,
+		},
 	},
 	emits: ['freeze', 'unfreeze'],
 	setup(): Object
@@ -69,11 +74,15 @@ export const Deal = {
 	{
 		return {
 			isLoading: false,
+			creationOffer: null,
+			isDealCategoryDeleted: false,
 		};
 	},
 	created(): void
 	{
 		this.saveDealDebounce = Runtime.debounce(this.saveDeal, 10, this);
+
+		void this.loadCreationOffer();
 	},
 	computed: {
 		...mapGetters({
@@ -82,6 +91,43 @@ export const Deal = {
 		menuId(): string
 		{
 			return `${this.dataElementPrefix}-actions-popup-deal-menu-${this.dataId}`;
+		},
+		categoryMenuId(): string
+		{
+			return `${this.dataElementPrefix}-actions-popup-deal-category-menu-${this.dataId}`;
+		},
+		supportsCategorySelection(): boolean
+		{
+			return this.dealHelper.supportsCategorySelection();
+		},
+		// The button works as before while the offer is unknown; it goes away only when the helper
+		// answered that no category takes a deal from this manager (AC-022).
+		canCreateDeal(): boolean
+		{
+			return this.creationOffer?.canCreate ?? true;
+		},
+		// A button that opens a menu says so; with a single category the click creates the deal.
+		hasCategoryMenu(): boolean
+		{
+			return this.creationOffer?.hasCategoryMenu ?? false;
+		},
+		createDealText(): string
+		{
+			return this.loc('BOOKING_ACTIONS_POPUP_DEAL_CREATE_HINT');
+		},
+		createDealHint(): Object
+		{
+			return { text: this.createDealText };
+		},
+		dealLabel(): string
+		{
+			return this.resourceDealCreationEnabled
+				? this.loc('BB_ACTIONS_POPUP_DEAL_ADD_LABEL')
+				: this.loc('BOOKING_ACTIONS_POPUP_DEAL_DISABLED_BY_RESOURCE');
+		},
+		hasDealCategoryDeletedWarning(): boolean
+		{
+			return !this.deal && this.isDealCategoryDeleted;
 		},
 		dateFormatted(): string
 		{
@@ -130,6 +176,7 @@ export const Deal = {
 	beforeUnmount(): void
 	{
 		Event.unbind(document, 'scroll', this.adjustPosition, true);
+		MenuManager.destroy(this.categoryMenuId);
 	},
 	methods: {
 		freeze(): void
@@ -138,14 +185,18 @@ export const Deal = {
 		},
 		unfreeze(): void
 		{
-			if (this.dialog?.isOpen() || this.getMenu()?.getPopupWindow().isShown())
+			const isMenuShown = this.getMenu()?.getPopupWindow().isShown()
+				|| this.getCategoryMenu()?.getPopupWindow().isShown()
+			;
+
+			if (this.dialog?.isOpen() || isMenuShown)
 			{
 				return;
 			}
 
 			this.$emit('unfreeze');
 		},
-		createDeal(): void
+		async createDeal(): Promise<void>
 		{
 			if (!this.isFeatureEnabled)
 			{
@@ -154,7 +205,46 @@ export const Deal = {
 				return;
 			}
 
-			this.dealHelper.createDeal();
+			// One path for every control that creates a deal by hand: the helper resolves the
+			// category, offers the menu where there is a choice and names the outcome.
+			await this.dealHelper.createDealByHand({
+				bindElement: this.$refs.createButton.$el,
+				menuId: this.categoryMenuId,
+				onOutcome: (outcome: string) => this.handleCreationOutcome(outcome),
+				onMenuShow: this.freeze,
+				onMenuClose: this.unfreeze,
+			});
+		},
+		async loadCreationOffer(): Promise<void>
+		{
+			if (!this.supportsCategorySelection)
+			{
+				return;
+			}
+
+			const offer: DealCreationOffer = await this.dealHelper.getCreationOffer();
+
+			this.creationOffer = offer;
+		},
+		handleCreationOutcome(outcome: string): void
+		{
+			if (outcome === DealCreationOutcome.Choosing)
+			{
+				return;
+			}
+
+			this.isDealCategoryDeleted = outcome === DealCreationOutcome.CategoryGone;
+
+			if (this.isDealCategoryDeleted)
+			{
+				// The helper dropped the stale list; the block asks for the fresh one (ERR-006).
+				this.creationOffer = null;
+				void this.loadCreationOffer();
+			}
+		},
+		getCategoryMenu(): Menu | null
+		{
+			return MenuManager.getMenuById(this.categoryMenuId);
 		},
 		showMenu(): void
 		{
@@ -217,6 +307,7 @@ export const Deal = {
 			this.dialog.setTargetNode(this.getDialogButton());
 			this.dialog.adjustPosition();
 			this.getMenu()?.getPopupWindow().adjustPosition();
+			this.getCategoryMenu()?.getPopupWindow().adjustPosition();
 		},
 		getMenu(): Menu | null
 		{
@@ -294,8 +385,20 @@ export const Deal = {
 							</div>
 						</template>
 						<template v-else>
-							<div class="booking-actions-popup-item-subtitle">
-								{{ loc('BB_ACTIONS_POPUP_DEAL_ADD_LABEL') }}
+							<div
+								class="booking-actions-popup-item-subtitle"
+								:data-element="dataElementPrefix + '-menu-deal-label'"
+								v-bind="dataAttributes"
+							>
+								{{ dealLabel }}
+							</div>
+							<div
+								v-if="hasDealCategoryDeletedWarning"
+								class="booking-actions-popup-item-subtitle"
+								:data-element="dataElementPrefix + '-menu-deal-category-deleted'"
+								v-bind="dataAttributes"
+							>
+								{{ loc('BOOKING_ACTIONS_POPUP_DEAL_CATEGORY_DELETED') }}
 							</div>
 						</template>
 					</div>
@@ -327,6 +430,10 @@ export const Deal = {
 					</template>
 					<template v-else>
 						<Button
+							v-if="canCreateDeal"
+							v-hint="createDealHint"
+							:ariaLabel="createDealText"
+							:ariaHasPopup="hasCategoryMenu ? 'menu' : null"
 							:data-element="dataElementPrefix + '-menu-deal-create-button'"
 							v-bind="dataAttributes"
 							class="booking-actions-popup-plus-button"
@@ -335,6 +442,7 @@ export const Deal = {
 							:size="ButtonSize.EXTRA_SMALL"
 							:color="ButtonColor.LIGHT"
 							:round="true"
+							ref="createButton"
 							@click="createDeal"
 						>
 							<Icon v-if="isFeatureEnabled" :name="IconSet.PLUS_30"/>

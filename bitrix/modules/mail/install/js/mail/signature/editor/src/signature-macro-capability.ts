@@ -1,11 +1,11 @@
 import { Dom, Loc, Text } from 'main.core';
-import { Button, ButtonColor } from 'ui.buttons';
+import { AirButtonStyle, Button } from 'ui.buttons';
 
-import type {
-	SignatureEditorContext,
-	SignatureMacroCapabilityOptions,
-	SignatureMacroCatalogGroup,
-	SignatureMacroCatalogItem,
+import {
+	type SignatureEditorContext,
+	type SignatureMacroCapabilityOptions,
+	type SignatureMacroCatalogGroup,
+	type SignatureMacroCatalogItem,
 } from './types';
 
 type MenuItemOptions = {
@@ -94,8 +94,8 @@ export class SignatureMacroCapability
 		this.#context = context;
 		this.#button = new Button({
 			text: Loc.getMessage('MAIL_SIGNATURE_MACRO_ADD') ?? '',
-			color: ButtonColor.LIGHT_BORDER,
-			noCaps: true,
+			useAirDesign: true,
+			style: AirButtonStyle.OUTLINE_NO_ACCENT,
 			systemMenu: buildSignatureMacroMenuOptions(
 				this.#options.catalog.getGroups(),
 				(item: SignatureMacroCatalogItem) => this.#insert(item),

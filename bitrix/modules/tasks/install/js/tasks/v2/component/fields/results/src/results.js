@@ -706,7 +706,6 @@ export const Results = {
 						<BIcon
 							class="tasks-field-results-title-icon --auto-left print-ignore"
 							:name="Outline.CHEVRON_RIGHT_L"
-							hoverable
 							aria-hidden="true"
 						/>
 					</button>
@@ -721,7 +720,6 @@ export const Results = {
 						<BIcon
 							class="tasks-field-results-title-icon --auto-left"
 							:name="Outline.PLUS_L"
-							hoverable
 							aria-hidden="true"
 						/>
 					</button>

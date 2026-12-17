@@ -1,3 +1,5 @@
+import { Dom, Event } from 'main.core';
+
 export class VideoFrameKeeper
 {
 	/** @type {HTMLCanvasElement|null} */
@@ -14,9 +16,6 @@ export class VideoFrameKeeper
 
 	/** @type {HTMLVideoElement|null} */
 	#videoElement = null;
-
-	/** @type {boolean} */
-	#isOverlayVisible = false;
 
 	/** @type {(() => void)|null} */
 	#onLoadedDataHandler = null;
@@ -39,7 +38,7 @@ export class VideoFrameKeeper
 
 		this.#videoElement = videoElement;
 		this.#onLoadedDataHandler = this.#onLoadedData.bind(this);
-		videoElement.addEventListener('loadeddata', this.#onLoadedDataHandler);
+		Event.bind(videoElement, 'loadeddata', this.#onLoadedDataHandler);
 
 		if (options.captureInterval !== undefined)
 		{
@@ -56,7 +55,7 @@ export class VideoFrameKeeper
 
 		if (this.#videoElement && this.#onLoadedDataHandler)
 		{
-			this.#videoElement.removeEventListener('loadeddata', this.#onLoadedDataHandler);
+			Event.unbind(this.#videoElement, 'loadeddata', this.#onLoadedDataHandler);
 			this.#onLoadedDataHandler = null;
 		}
 		this.#videoElement = null;
@@ -155,13 +154,14 @@ export class VideoFrameKeeper
 			this.#overlayElement.className = 'video-frame-keeper-overlay';
 		}
 
-		this.#overlayElement.style.backgroundImage = `url('${this.#lastFrameData}')`;
-		this.#overlayElement.style.display = 'block';
-		this.#isOverlayVisible = true;
+		Dom.style(this.#overlayElement, {
+			backgroundImage: `url('${this.#lastFrameData}')`,
+			display: 'block',
+		});
 
 		if (!this.#overlayElement.parentElement)
 		{
-			containerElement.appendChild(this.#overlayElement);
+			Dom.append(this.#overlayElement, containerElement);
 		}
 
 		this.#startHideTimeout();
@@ -173,8 +173,7 @@ export class VideoFrameKeeper
 
 		if (this.#overlayElement)
 		{
-			this.#overlayElement.style.display = 'none';
-			this.#isOverlayVisible = false;
+			Dom.style(this.#overlayElement, 'display', 'none');
 		}
 	}
 
@@ -183,11 +182,7 @@ export class VideoFrameKeeper
 		this.detach();
 		this.hideLastFrame();
 
-		if (this.#overlayElement && this.#overlayElement.parentElement)
-		{
-			this.#overlayElement.parentElement.removeChild(this.#overlayElement);
-		}
-
+		Dom.remove(this.#overlayElement);
 		this.#overlayElement = null;
 		this.#canvas = null;
 		this.#context = null;

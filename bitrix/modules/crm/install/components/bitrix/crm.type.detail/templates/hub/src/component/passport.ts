@@ -1,5 +1,7 @@
 import { defineComponent, type Component, type PropType } from 'ui.vue3';
 import { locMixin } from 'ui.vue3.mixins.loc-mixin';
+import { TextXs } from 'ui.system.typography.vue';
+import { BInput, InputDesign, InputSize } from 'ui.system.input.vue';
 import { Button as UiButton, AirButtonStyle, ButtonSize } from 'ui.vue3.components.button';
 import { CrmHubPassportHero, type ScalarRecord, type SettingsRecord } from 'crm.settings-hub';
 
@@ -9,6 +11,23 @@ import {
 	resolvePlacementButtonLabel,
 	resolvePlacementTitle,
 } from '../lib/resolve-placement-title/resolve-placement-title';
+
+// The field holds only the last segment of the address, so its accessible name says which part it is.
+const PAGE_ADDRESS_ARIA_PHRASE = 'CRM_TYPE_DETAIL_HUB_PAGE_ADDRESS_CODE_ARIA';
+const PAGE_ADDRESS_WARNING_PHRASE = 'CRM_TYPE_DETAIL_HUB_PAGE_ADDRESS_WARNING';
+const PAGE_ADDRESS_PLACEHOLDER_PHRASE = 'CRM_TYPE_DETAIL_HUB_PAGE_ADDRESS_PLACEHOLDER';
+
+// The section part of a workplace the form knows no address of yet: another workplace than the saved one, or a new one.
+const UNKNOWN_SECTION_PREFIX = '/page/…/';
+
+// The fixed part of the page address before its code: the saved address without its last segment.
+export function resolvePageAddressPrefix(pageUrl: string | null): string
+{
+	const path = (pageUrl ?? '').split(/[#?]/)[0].replace(/\/+$/, '');
+	const lastSlash = path.lastIndexOf('/');
+
+	return lastSlash > 0 ? path.slice(0, lastSlash + 1) : UNKNOWN_SECTION_PREFIX;
+}
 
 // Passport of the process: name, description and the placement button. It lives in the shell's
 // `passport` slot, so it is shown above every section instead of disappearing when the reader leaves
@@ -34,6 +53,8 @@ export const CrmTypeHubPassport = defineComponent({
 	components: {
 		CrmHubPassportHero,
 		UiButton,
+		TextXs,
+		BInput,
 	},
 	mixins: [locMixin],
 	props: {
@@ -80,8 +101,36 @@ export const CrmTypeHubPassport = defineComponent({
 			type: Boolean,
 			default: false,
 		},
+		// The address of the page in the primary workplace, next to the placement. The app decides whether it is
+		// offered (capability and the rights of the placement) and what the field shows: the typed or the saved code.
+		pageAddressOffered: {
+			type: Boolean,
+			default: false,
+		},
+		pageCode: {
+			type: String,
+			default: '',
+		},
+		pagePrefix: {
+			type: String,
+			default: UNKNOWN_SECTION_PREFIX,
+		},
+		// The page has an address now, so a new one breaks the old links.
+		hasPageAddress: {
+			type: Boolean,
+			default: false,
+		},
+		// Without the primary workplace there is no page to address.
+		pageCodeLocked: {
+			type: Boolean,
+			default: false,
+		},
+		pageCodeError: {
+			type: String,
+			default: '',
+		},
 	},
-	emits: ['update', 'creation-save', 'creation-cancel'],
+	emits: ['update', 'update:page-code', 'creation-save', 'creation-cancel'],
 	watch: {
 		// The kit's readOnly only blocks OPENING the editor, so the name already open on the creation
 		// screen would stay contenteditable through the save. It is closed here for the wait and
@@ -105,7 +154,12 @@ export const CrmTypeHubPassport = defineComponent({
 	},
 	setup(): Object
 	{
-		return { AirButtonStyle, ButtonSize };
+		return {
+			AirButtonStyle,
+			ButtonSize,
+			InputSize,
+			PAGE_ADDRESS_WARNING_PHRASE,
+		};
 	},
 	data(): { placementAnchor: HTMLElement | null, isHeroEditing: boolean }
 	{
@@ -220,6 +274,24 @@ export const CrmTypeHubPassport = defineComponent({
 		{
 			return !canEditCustomSection(this.snapshot, this.readOnly);
 		},
+		isPageCodeReadOnly(): boolean
+		{
+			return this.pageCodeLocked || this.readOnly;
+		},
+		// The disabled look hides the error of the field, so a refused code keeps the ordinary one.
+		pageCodeDesign(): string
+		{
+			return this.isPageCodeReadOnly && this.pageCodeError === '' ? InputDesign.Disabled : InputDesign.Grey;
+		},
+		// An erased code of an existing page is refused, so the promise of a generated one is made only to a new page.
+		pageCodePlaceholder(): string
+		{
+			return this.hasPageAddress ? '' : (this.loc(PAGE_ADDRESS_PLACEHOLDER_PHRASE) ?? '');
+		},
+		pageCodeAriaLabel(): string
+		{
+			return this.loc(PAGE_ADDRESS_ARIA_PHRASE, { '#PREFIX#': this.pagePrefix }) ?? '';
+		},
 	},
 	methods: {
 		findRecord(id: string): SettingsRecord | null
@@ -323,6 +395,10 @@ export const CrmTypeHubPassport = defineComponent({
 				this.$emit('update', { id: record.id, valueKey: (record as ScalarRecord).valueKey, value });
 			}
 		},
+		handlePageCodeUpdate(value: string): void
+		{
+			this.$emit('update:page-code', value);
+		},
 		openPlacementSelector(): void
 		{
 			(this.$refs.customSectionControl as any)?.openSelector?.();
@@ -401,6 +477,40 @@ export const CrmTypeHubPassport = defineComponent({
 					data-testid="crm-type-hub-main-location-control"
 					@update="handleCustomSectionUpdate"
 				/>
+				<!--
+					The address of the page right under its placement: the fixed prefix of the workplace and the code,
+					the only part the field edits. The warning stands under it while the page has an address to lose.
+				-->
+				<div
+					v-if="pageAddressOffered"
+					class="crm-type-hub-passport__page-address"
+					data-testid="crm-type-hub-page-address"
+				>
+					<div class="crm-type-hub-passport__page-address-field">
+						<TextXs
+							class="crm-type-hub-passport__page-address-prefix"
+							data-testid="crm-type-hub-page-address-prefix"
+						>{{ pagePrefix }}</TextXs>
+						<BInput
+							class="crm-type-hub-passport__page-address-input"
+							:model-value="pageCode"
+							:size="InputSize.Sm"
+							:design="pageCodeDesign"
+							:error="pageCodeError"
+							:placeholder="pageCodePlaceholder"
+							:aria-label="pageCodeAriaLabel"
+							:readonly="isPageCodeReadOnly"
+							data-testid="crm-type-hub-page-address-input"
+							stretched
+							@update:modelValue="handlePageCodeUpdate"
+						/>
+					</div>
+					<TextXs
+						v-if="hasPageAddress"
+						class="crm-type-hub-passport__page-address-warning"
+						data-testid="crm-type-hub-page-address-warning"
+					>{{ loc(PAGE_ADDRESS_WARNING_PHRASE) }}</TextXs>
+				</div>
 			</template>
 			<!--
 				The "action" slot of the kit draws the tinted row under the hero. The v-if sits on the

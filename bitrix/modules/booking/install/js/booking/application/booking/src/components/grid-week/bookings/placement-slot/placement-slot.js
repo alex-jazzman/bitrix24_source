@@ -34,6 +34,7 @@ export const WeekPlacementSlot = {
 			selectedPlacementSlots: `${Model.Interface}/selectedPlacementSlots`,
 			zoom: `${Model.Interface}/zoom`,
 			overbookingMap: `${Model.Bookings}/overbookingMap`,
+			isOverbookingAllowed: `${Model.Resources}/isOverbookingAllowed`,
 		}),
 		grid(): GridBase
 		{
@@ -74,13 +75,21 @@ export const WeekPlacementSlot = {
 
 			return baseTop;
 		},
+		slotWidth(): number
+		{
+			return this.grid.calculateWidth(this.cell.fromTs, this.cell.toTs);
+		},
+		maxSlotWidth(): number
+		{
+			const gridWidth = gridTokens.get(GridTokenKey.WeekCellWidth) * Grid.Duration.Week * this.zoom;
+
+			return gridWidth + MaxOverflowPx - this.left;
+		},
 		width(): number
 		{
-			const slotWidthPx = this.grid.calculateWidth(this.cell.fromTs, this.cell.toTs);
-			const gridWidthPx = gridTokens.get(GridTokenKey.WeekCellWidth) * Grid.Duration.Week * this.zoom;
-			const maxSlotWidthPx = gridWidthPx + MaxOverflowPx - this.left;
+			const readableWidth = Math.max(MinSlotWidthPx, this.maxSlotWidth);
 
-			return Math.max(MinSlotWidthPx, Math.min(slotWidthPx, maxSlotWidthPx));
+			return Math.min(this.slotWidth, readableWidth);
 		},
 		height(): number
 		{
@@ -140,6 +149,14 @@ export const WeekPlacementSlot = {
 		calcOverbookingPositionsInCell(): void
 		{
 			const resourceId = this.cell.resourceId;
+
+			if (!this.isOverbookingAllowed(resourceId))
+			{
+				this.overbookingPositionsInCell = [];
+
+				return;
+			}
+
 			const cellTimespan = {
 				dateFromTs: this.cell.fromTs,
 				dateToTs: this.cell.toTs,
@@ -202,6 +219,7 @@ export const WeekPlacementSlot = {
 			class="booking-booking-week-selected-cell"
 			:class="{ '--fixed': isFixed }"
 			:style="positionStyle"
+			:data-testid="'booking-week-placement-slot-' + cell.resourceId"
 			@click.stop="onCellClick"
 			@mouseleave="onMouseLeave"
 		>

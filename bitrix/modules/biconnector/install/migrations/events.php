@@ -109,6 +109,7 @@ $event
 	->register('biconnector', 'OnBIBuilderDataSources', '\Bitrix\BIConnector\ExternalSource\Dataset\Base', 'onBIBuilderExternalDataSources')
 	->register('biconnector', 'OnBIBuilderDataSources', '\Bitrix\BIConnector\Integration\Crm\Tracking\Dataset\SourceExpenses', 'onBIBuilderDataSources')
 	->register('biconnector', 'OnBIBuilderDataSources', '\Bitrix\BIConnector\Integration\Crm\Tracking\Dataset\Source', 'onBIBuilderDataSources')
+	->register('biconnector', 'OnBIConnectorDataSources', 'Bitrix\BIConnector\Integration\Timeman\TimemanWorkTime', 'onBIConnectorDataSources')
 
 	->register('main', 'OnAfterSetOption_~controller_group_name', '\Bitrix\BIConnector\LimitManager', 'onBitrix24LicenseChange')
 	->register('main', 'OnAfterSetOption_~controller_group_name', '\Bitrix\BIConnector\Integration\Superset\SupersetInitializer', 'onBitrix24LicenseChange')

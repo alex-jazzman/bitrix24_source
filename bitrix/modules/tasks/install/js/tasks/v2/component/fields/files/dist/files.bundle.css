@@ -84,7 +84,7 @@
 
 .tasks-field-files-view-switcher-icon {
 	--ui-icon-set__icon-size: 20px;
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
 }
 
 .tasks-field-files-text {
@@ -99,7 +99,7 @@
 .tasks-field-files-add {
 	margin-left: auto;
 	--ui-icon-set__icon-size: 20px;
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
 	cursor: pointer;
 }
 
@@ -200,7 +200,7 @@
 	width: 98px;
 	align-self: stretch;
 	overflow: hidden;
-	background: url("images/component/files-view-aha/files-view-aha.png") no-repeat -38px -8px;
+	background: url("images/component/files-view-aha/files-view-aha.webp") no-repeat -38px -8px;
 	background-size: 149px 149px;
 }
 

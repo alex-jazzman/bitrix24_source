@@ -164,8 +164,10 @@ this.BX.Intranet = this.BX.Intranet || {};
 				main_core_events.EventEmitter.subscribe('SidePanel.Slider:onOpen', () => {
 					this.getEar().hide();
 				});
-				const onClose = () => {
-					if (BX.SidePanel.Instance.getOpenSlidersCount() === 0) {
+				const onClose = event => {
+					// The release slider decides about the ear itself, after it has settled the deactivation.
+					const [sliderEvent] = event.getData();
+					if (sliderEvent.getSlider()?.getUrl() !== this.getSlider().getId() && this.#canShowEar()) {
 						this.getEar().show(true);
 					}
 				};
@@ -224,10 +226,10 @@ this.BX.Intranet = this.BX.Intranet || {};
 				});
 			}
 		}
+		#canShowEar() {
+			return this.#showEar && this.#deactivated === false && BX.SidePanel.Instance.getOpenSlidersCount() === 0;
+		}
 		#handleSliderClose() {
-			if (this.#showEar && BX.SidePanel.Instance.getOpenSlidersCount() === 0) {
-				this.getEar().show(true);
-			}
 			const AutoLauncher = main_core.Reflection.getClass('BX.UI.AutoLaunch.AutoLauncher');
 			if (AutoLauncher) {
 				setTimeout(() => {
@@ -242,9 +244,16 @@ this.BX.Intranet = this.BX.Intranet || {};
 			} else {
 				this.#deactivate();
 			}
+
+			// A deactivated release is over on this page as well: the ear returns only while it is active.
+			if (this.#canShowEar()) {
+				this.getEar().show(true);
+			}
 		}
 		#handleEarClick() {
 			this.getEar().hide();
+			// A manual opening ends the auto-launch flow: closing this slider deactivates the release.
+			this.#autoLaunch = false;
 			this.getSlider().show();
 			void this.#runAction('show', {
 				context: 'ear-click'

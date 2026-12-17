@@ -263,10 +263,6 @@ class Engine
 									isNew: false,
 								});
 							}
-							else
-							{
-								instanceId = call.instanceId;
-							}
 						}
 					}
 				}
@@ -336,6 +332,9 @@ class Engine
 				{
 					console.warn(`Call ${data.result.roomId} already exists, returning it instead of creating a new one`);
 
+					// The join was signed with instanceId, so the object must carry it: the episode
+					// it names is the one we are entering now.
+					this.calls[data.result.roomId].rotateInstanceId(instanceId);
 					this.calls[data.result.roomId].connectionData = connectionData;
 
 					return resolve({

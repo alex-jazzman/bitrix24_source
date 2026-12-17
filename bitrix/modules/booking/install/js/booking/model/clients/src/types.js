@@ -6,16 +6,17 @@ export type ClientsState = {
 
 export type ClientModel = {
 	id: number,
-	name: string,
-	image: string,
+	name?: string,
+	image?: string,
 	type: {
 		module: string,
 		code: string,
 	},
-	contactId: number | null,
+	contactId?: number | null,
 	phones: string[],
 	emails: string[],
-	isReturning: boolean,
+	isReturning?: boolean,
+	isHidden?: boolean,
 };
 
 export type ClientData = {

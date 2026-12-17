@@ -2,8 +2,8 @@ import { Loc } from 'main.core';
 import 'ui.notification';
 
 import { Model } from 'booking.const';
-import { Core } from 'booking.core';
-import { resourceService } from 'booking.provider.service.resources-service';
+import { bookingStore } from 'booking.lib.store';
+import { resourceFeature } from 'booking.feature.resources';
 
 import { RemoveConfirmation } from './remove-confirmation';
 
@@ -29,14 +29,14 @@ export class RemoveResource
 	{
 		await this.#cancelRemovingResource();
 
-		const hasFutureBookings = await resourceService.hasFutureBookings(this.#resourceId);
+		const hasFutureBookings = await resourceFeature.hasFutureBookings(this.#resourceId);
 
 		if (hasFutureBookings)
 		{
 			const shouldMoveFutureBookings = await RemoveConfirmation.confirmMoveFutureBooking(this.#resourceId);
 			if (shouldMoveFutureBookings)
 			{
-				await Core.getStore().dispatch(`${Model.Filter}/setDeletingResourceFilter`, {
+				await bookingStore.get().dispatch(`${Model.Filter}/setDeletingResourceFilter`, {
 					resourceId: this.#resourceId,
 				});
 			}
@@ -60,13 +60,13 @@ export class RemoveResource
 	{
 		await this.#cancelRemovingResource();
 
-		const hasFutureBookings = await resourceService.hasFutureBookings(this.#resourceId);
+		const hasFutureBookings = await resourceFeature.hasFutureBookings(this.#resourceId);
 		if (hasFutureBookings)
 		{
 			return;
 		}
 
-		const resource = Core.getStore().getters[`${Model.Resources}/getById`](this.#resourceId);
+		const resource = bookingStore.get().getters[`${Model.Resources}/getById`](this.#resourceId);
 		const isDeletionConfirmed = await RemoveConfirmation.confirmAfterMoveFutureBooking(resource);
 
 		if (isDeletionConfirmed)
@@ -100,16 +100,16 @@ export class RemoveResource
 
 	#runCountdown(): void
 	{
-		void Core.getStore().dispatch(`${Model.Interface}/addDeletingResource`, this.#resourceId);
+		void bookingStore.get().dispatch(`${Model.Interface}/addDeletingResource`, this.#resourceId);
 
 		if (this.#shouldRemoveFutureBookings)
 		{
-			const futureBookings = Core.getStore().getters[`${Model.Bookings}/getFutureByResourceId`](this.#resourceId);
+			const futureBookings = bookingStore.get().getters[`${Model.Bookings}/getFutureByResourceId`](this.#resourceId);
 			this.#futureBookingIds = futureBookings.map((booking) => booking.id);
 
 			if (this.#futureBookingIds.length > 0)
 			{
-				void Core.getStore().dispatch(`${Model.Interface}/addDeletingBooking`, this.#futureBookingIds);
+				void bookingStore.get().dispatch(`${Model.Interface}/addDeletingBooking`, this.#futureBookingIds);
 			}
 		}
 
@@ -136,11 +136,11 @@ export class RemoveResource
 		this.#isDeletionCancelled = true;
 		this.#balloon.close();
 
-		void Core.getStore().dispatch(`${Model.Interface}/removeDeletingResource`, this.#resourceId);
+		void bookingStore.get().dispatch(`${Model.Interface}/removeDeletingResource`, this.#resourceId);
 
 		if (this.#futureBookingIds.length > 0)
 		{
-			void Core.getStore().dispatch(`${Model.Interface}/removeDeletingBooking`, this.#futureBookingIds);
+			void bookingStore.get().dispatch(`${Model.Interface}/removeDeletingBooking`, this.#futureBookingIds);
 		}
 	};
 
@@ -154,12 +154,12 @@ export class RemoveResource
 			return;
 		}
 
-		void resourceService.delete(this.#resourceId, this.#shouldRemoveFutureBookings);
+		void resourceFeature.delete(this.#resourceId, this.#shouldRemoveFutureBookings);
 	};
 
 	async #cancelRemovingResource(): Promise<void>
 	{
-		const $store = Core.getStore();
+		const $store = bookingStore.get();
 
 		if ($store.getters[`${Model.Filter}/isDeletingResourceFilterMode`])
 		{

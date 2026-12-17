@@ -2,8 +2,11 @@
 
 declare(strict_types=1);
 
+use Bitrix\Main\Loader;
 use Bitrix\Main\UI\Extension;
+use Bitrix\Main\UI\Filter\Theme;
 use Bitrix\Main\Web\Json;
+use Bitrix\UI\Toolbar\Facade\Toolbar;
 
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 {
@@ -25,6 +28,7 @@ if ($arResult['ERROR'] !== null)
 Extension::load([$arResult['EXTENSION']]);
 
 $quotaGrid = $arResult['QUOTA_GRID'];
+$isAirDesign = Loader::includeModule('ui') && Toolbar::hasAirDesign();
 $quotaGridOptions = $quotaGrid === null ? null : ['id' => $quotaGrid['GRID_ID'], 'hostId' => $quotaGrid['HOST_ID']];
 
 ?>
@@ -41,6 +45,9 @@ $quotaGridOptions = $quotaGrid === null ? null : ['id' => $quotaGrid['GRID_ID'],
 				'FILTER' => $arResult['QUOTA_FILTER_FIELDS'],
 				'ENABLE_LIVE_SEARCH' => true,
 				'ENABLE_LABEL' => true,
+				// The filter stands in the section rather than in the toolbar, so it asks for the look
+				// the toolbar would give it: the field of the design system, without margins of its own.
+				...($isAirDesign ? ['THEME' => Theme::AIR] : []),
 			],
 			$component,
 			['HIDE_ICONS' => 'Y'],
@@ -85,6 +92,8 @@ $quotaGridOptions = $quotaGrid === null ? null : ['id' => $quotaGrid['GRID_ID'],
 				'SHOW_SELECT_ALL_RECORDS_CHECKBOX' => false,
 				'SHOW_ROW_ACTIONS_MENU' => true,
 				'SHOW_GRID_SETTINGS_MENU' => true,
+				'USE_CHECKBOX_LIST_FOR_SETTINGS_POPUP' => true,
+				'SETTINGS_WINDOW_TITLE' => $quotaGrid['SETTINGS_TITLE'],
 				'SHOW_ACTION_PANEL' => false,
 				'SHOW_SELECTED_COUNTER' => false,
 				'SHOW_TOTAL_COUNTER' => true,

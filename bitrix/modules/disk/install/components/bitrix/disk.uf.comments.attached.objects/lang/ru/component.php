@@ -12,4 +12,5 @@ $MESS["WDUF_FILE_ONLINE_EDIT_IN_SERVICE"] = "сейчас редактирует
 $MESS["WDUF_FILE_EDIT"] = "Редактировать";
 $MESS["WDUF_HISTORY_FILE"] = "Версия #NUMBER#:";
 $MESS["DISK_UF_ATTACHED_ACTION_SAVE_TO_OWN_FILES"] = "Сохранить на Битрикс24.Диск";
+$MESS['WD_MY_LIBRARY_FILES'] = 'Мои файлы';
 ?>

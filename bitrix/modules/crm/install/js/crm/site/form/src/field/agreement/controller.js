@@ -171,7 +171,7 @@ class Controller extends BaseField.Controller
 		this.agreementNoticeTimer = setTimeout(() => {
 			this.agreementNoticeVisible = false;
 			this.agreementNoticeTimer = null;
-		}, 3000);
+		}, 8000);
 
 		return true;
 	}

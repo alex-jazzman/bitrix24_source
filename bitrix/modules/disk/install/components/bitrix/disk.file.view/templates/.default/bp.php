@@ -95,7 +95,8 @@ BX.message({
 						<tr>
 							<th class="bizproc-field-name"><?=htmlspecialcharsbx($bizProcArray['TEMPLATE_NAME'])?></th>
 							<th class="bizproc-field-value">
-								<?php if($bizProcArray["WORKFLOW_STATUS"] <> '') { ?>
+								<?php $isWorkflowActive = $bizProcArray["WORKFLOW_STATUS"] <> ''; ?>
+								<?php if($isWorkflowActive && $arResult['BIZPROC_PERMISSION']['STOP']) { ?>
 									<?= (new Button([
 										'tag' => 'a',
 										'link' => $strStopBizProc,
@@ -103,7 +104,7 @@ BX.message({
 										'text' => Loc::getMessage('DISK_FILE_VIEW_BIZPROC_STOP_BUTTON'),
 									]))->render(false)
 									?>
-								<?php }else if($arResult['BIZPROC_PERMISSION']['DROP']) { $checkAction = false; ?>
+								<?php }else if(!$isWorkflowActive && $arResult['BIZPROC_PERMISSION']['DROP']) { $checkAction = false; ?>
 									<?= (new Button([
 										'tag' => 'a',
 										'link' => $strDelBizProc,
@@ -191,7 +192,11 @@ BX.message({
 					<tr>
 						<th class="bizproc-field-name"><?=htmlspecialcharsbx($arResult['BIZPROC_LIST'][$_GET['log_workflow']]['TEMPLATE_NAME'])?></th>
 						<th class="bizproc-field-value">
-							<?php if($arResult['BIZPROC_LIST'][$_GET['log_workflow']]["WORKFLOW_STATUS"] <> '') { ?>
+							<?php
+							$isWorkflowActive =
+								$arResult['BIZPROC_LIST'][$_GET['log_workflow']]["WORKFLOW_STATUS"] <> '';
+							?>
+							<?php if($isWorkflowActive && $arResult['BIZPROC_PERMISSION']['STOP']) { ?>
 								<?=
 								(new Button([
 									'text' => Loc::getMessage('DISK_FILE_VIEW_BIZPROC_STOP_BUTTON'),
@@ -200,7 +205,7 @@ BX.message({
 									'link' => $strStopBizProc,
 								]))->render(false)
 								?>
-							<?php }else if($arResult['BIZPROC_PERMISSION']['DROP']) { $checkAction = false; ?>
+							<?php }else if(!$isWorkflowActive && $arResult['BIZPROC_PERMISSION']['DROP']) { $checkAction = false; ?>
 								<?=
 								(new Button([
 									'text' => Loc::getMessage('DISK_FILE_VIEW_BIZPROC_DELETE_BUTTON'),

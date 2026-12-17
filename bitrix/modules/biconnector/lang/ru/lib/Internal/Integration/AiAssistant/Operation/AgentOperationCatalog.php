@@ -36,7 +36,7 @@ $MESS['BIC_AI_OP_UPDATE_DASHBOARD_METADATA'] = 'Изменение назван�
 $MESS['BIC_AI_OP_UPDATE_DATASET'] = 'Изменение состава колонок датасета';
 $MESS['BIC_AI_OP_UPDATE_DATASET_WARNING'] = 'Прежний состав колонок датасета будет заменён. Графики, построенные на удалённых колонках, перестанут работать';
 
-$MESS['BIC_AI_OP_GET_DASHBOARD_PLACEMENT'] = 'Просмотр групп и областей видимости отчёта';
+$MESS['BIC_AI_OP_GET_DASHBOARD_PLACEMENT'] = 'Просмотр групп и зон видимости отчёта';
 $MESS['BIC_AI_OP_LIST_DASHBOARD_PLACEMENT_OPTIONS'] = 'Просмотр вариантов размещения отчёта';
 $MESS['BIC_AI_OP_SET_DASHBOARD_PLACEMENT'] = 'Изменение размещения отчёта';
 $MESS['BIC_AI_OP_SET_DASHBOARD_PLACEMENT_WARNING'] = 'Размещение отчёта изменится. Нужно подтверждение';

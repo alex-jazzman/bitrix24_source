@@ -20,7 +20,7 @@ this.BX = this.BX || {};
 	const POPUP_ID = 'disk-restrictions-onboarding';
 	const TITLE_ID = `${POPUP_ID}-title`;
 	const POPUP_WIDTH = 320;
-	const SECTION_SLIDER_WIDTH = 1120;
+	const SECTION_SLIDER_WIDTH = 1360;
 	const SETTINGS_BUTTON_SELECTOR = '.js-disk-settings-button';
 	function phrase(code) {
 		return main_core.Loc.getMessage(code) ?? '';

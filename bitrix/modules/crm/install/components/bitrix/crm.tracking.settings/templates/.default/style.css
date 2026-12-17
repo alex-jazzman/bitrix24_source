@@ -3,7 +3,7 @@
 }
 
 .crm-analytics-source-block {
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 	padding: 23px 22px 29px;
 	border-radius: var(--ui-border-radius-md);
 }
@@ -19,7 +19,7 @@
 .crm-analytics-source-desc-text {
 	font-size: 14px;
 	line-height: 20px;
-	color: #525c69;
+	color: var(--ui-color-raw-text-556, #525c69);
 }
 
 .crm-analytics-source-block-desc {
@@ -32,7 +32,7 @@
 .crm-analytics-source-icon {
 	display: block;
 	border-radius: 50%;
-	border: 1px solid #ececec;
+	border: 1px solid var(--ui-color-raw-border-eee, #ececec);
 	width: 95px;
 	height: 95px;
 	margin-right: 24px;

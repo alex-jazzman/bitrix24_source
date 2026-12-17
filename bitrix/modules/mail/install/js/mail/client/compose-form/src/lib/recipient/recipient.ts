@@ -101,7 +101,8 @@ function getCrmEntities(): RecipientEntityConfig[]
 export function getRecipientEntities(): RecipientEntityConfig[]
 {
 	return [
-		{ id: 'address_book', dynamicLoad: true },
+		// Only this form shows the shared photos of senders: `AddressBookProvider` looks them up on request.
+		{ id: 'address_book', dynamicLoad: true, options: { senderAvatars: true } },
 		...getCrmEntities(),
 		{ id: 'mail_crm_recipient', dynamicLoad: true },
 		{

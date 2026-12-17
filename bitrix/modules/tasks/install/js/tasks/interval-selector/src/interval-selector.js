@@ -1,5 +1,5 @@
-import { Event, Loc, Tag } from 'main.core';
-import { MenuManager } from 'main.popup';
+import { Dom, Event, Loc, Tag } from 'main.core';
+import { type Menu, MenuManager } from 'main.popup';
 import { EventEmitter } from 'main.core.events';
 import './style.css';
 
@@ -25,6 +25,8 @@ export class IntervalSelector extends EventEmitter
 	#intervals: Interval[];
 	#currentInterval: Interval;
 	#showDropdownIcon: boolean = false;
+	#menu: ?Menu = null;
+	#handleScroll: Function = this.#onScroll.bind(this);
 
 	constructor(params: Params = {})
 	{
@@ -51,14 +53,28 @@ export class IntervalSelector extends EventEmitter
 	render(): HTMLElement
 	{
 		this.#layout.intervalSelector = Tag.render`
-			<div class="tasks-interval-selector${this.#showDropdownIcon ? ' tasks-interval-selector-dropdown' : ''}">
-				${this.#getIntervalPhrase(this.#currentInterval)}
-			</div>
+			<button
+				type="button"
+				class="tasks-interval-selector${this.#showDropdownIcon ? ' tasks-interval-selector-dropdown' : ''}"
+				aria-haspopup="menu"
+				aria-expanded="false"
+			>${this.#getIntervalPhrase(this.#currentInterval)}</button>
 		`;
 
-		Event.bind(this.#layout.intervalSelector, 'click', this.#showIntervalMenu.bind(this));
+		Event.bind(this.#layout.intervalSelector, 'click', this.#onTriggerClick.bind(this));
 
 		return this.#layout.intervalSelector;
+	}
+
+	getTrigger(): HTMLElement
+	{
+		return this.#layout.intervalSelector ?? this.render();
+	}
+
+	destroy(): void
+	{
+		// The owner goes away: the menu closes without sending focus back to a trigger that leaves with it.
+		this.#closeMenu(false);
 	}
 
 	getInterval(): Interval
@@ -102,32 +118,37 @@ export class IntervalSelector extends EventEmitter
 		}
 	}
 
+	#onTriggerClick(): void
+	{
+		if (this.#menu)
+		{
+			this.#closeMenu();
+
+			return;
+		}
+
+		this.#showIntervalMenu();
+	}
+
 	#showIntervalMenu(): void
 	{
-		let menu;
-
-		const handleScroll = () => {
-			const popup = menu.getPopupWindow();
-			popup.adjustPosition();
-
-			const popupRect = popup.bindElement.getBoundingClientRect();
-			if (popupRect.top > window.innerHeight || popupRect.bottom < 0)
-			{
-				menu.close();
-			}
-		};
-
-		menu = MenuManager.create({
+		const trigger = this.#layout.intervalSelector;
+		const menu = MenuManager.create({
 			id: 'tasks-flow-create-planned-completion-time-interval-menu' + Date.now(),
-			bindElement: this.#layout.intervalSelector,
+			bindElement: trigger,
+			// Explicit, whatever the portal default: the keyboard cycle of the menu and the return of focus
+			// to the trigger after it closes both belong to the focus trap.
+			focusTrap: { initialFocus: 'container' },
+			// Every adjustment is applied: the menu is placed before it is shown and centred once it has a size.
+			bindOptions: { forceBindPosition: true },
 			items: this.#intervals.map((interval: Interval) => ({
 				id: interval,
 				text: this.#getIntervalPhrase(interval),
 				onclick: (e, item) => {
 					this.setInterval(item.id);
-					this.emit('intervalChanged', {'interval': item.id});
+					this.emit('intervalChanged', { interval: item.id });
 
-					menu.close();
+					this.#closeMenu();
 				},
 			})),
 			events: {
@@ -139,17 +160,78 @@ export class IntervalSelector extends EventEmitter
 					popup.setOffset({ offsetLeft: elementWidth / 2 - popupWidth / 2 + 4, offsetTop: 5 });
 					popup.adjustPosition();
 
-					Event.bind(window, 'scroll', handleScroll, true);
+					Dom.attr(trigger, 'aria-expanded', 'true');
+					Event.bind(window, 'scroll', this.#handleScroll, true);
 				},
 				onClose: () => {
-					menu.destroy();
+					const focusTrap = menu.getFocusTrap();
+					// Closing during the opening animation precedes activation and its automatic focus return.
+					if (trigger.isConnected && focusTrap && !focusTrap.isActive())
+					{
+						focusTrap.restoreFocus();
+					}
 
-					Event.unbind(window, 'scroll', handleScroll, true);
+					menu.destroy();
+				},
+				onDestroy: () => {
+					// A trigger taken out of the document cannot receive focus back: nothing else should get it.
+					if (!trigger.isConnected)
+					{
+						menu.getPopupWindow().getFocusTrap()?.setRestoreFocus(false);
+					}
+
+					Event.unbind(window, 'scroll', this.#handleScroll, true);
+					Dom.attr(trigger, 'aria-expanded', 'false');
+					if (this.#menu === menu)
+					{
+						this.#menu = null;
+					}
 				},
 			},
 		});
 
+		this.#menu = menu;
+		// The keyboard focus enters the first item before the popup positions itself on show; placed beside
+		// the trigger in advance, the item does not scroll a scrolled owner of the popup (a wizard step) away.
+		menu.getPopupWindow().adjustPosition();
 		menu.show();
+	}
+
+	#closeMenu(restoreFocus: boolean = true): void
+	{
+		const menu = this.#menu;
+		if (!menu)
+		{
+			return;
+		}
+
+		if (!restoreFocus)
+		{
+			menu.getPopupWindow().getFocusTrap()?.setRestoreFocus(false);
+		}
+
+		menu.close();
+		if (this.#menu === menu)
+		{
+			menu.destroy();
+		}
+	}
+
+	#onScroll(): void
+	{
+		const popup = this.#menu?.getPopupWindow();
+		if (!popup)
+		{
+			return;
+		}
+
+		popup.adjustPosition();
+
+		const popupRect = popup.bindElement.getBoundingClientRect();
+		if (popupRect.top > window.innerHeight || popupRect.bottom < 0)
+		{
+			this.#closeMenu();
+		}
 	}
 
 	#getIntervalPhrase(interval: Interval): string

@@ -1,6 +1,6 @@
 import { Model } from 'booking.const';
 import { Confirmation } from 'booking.component.actions-popup';
-import { bookingService } from 'booking.provider.service.booking-service';
+import { bookingFeature } from 'booking.feature.booking';
 import type { BookingModel } from 'booking.model.bookings';
 import type { UpdateConfirmationStatusPayload } from 'booking.component.actions-popup';
 
@@ -22,7 +22,7 @@ export const BookingConfirmation = {
 	methods: {
 		updateConfirmationStatus({ isConfirmed }: UpdateConfirmationStatusPayload): void
 		{
-			void bookingService.confirm(this.booking.id, isConfirmed);
+			void bookingFeature.confirm(this.booking.id, isConfirmed);
 		},
 	},
 	components: {

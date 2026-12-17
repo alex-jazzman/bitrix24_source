@@ -24,7 +24,14 @@ import { Responsible, responsibleMeta } from 'tasks.v2.component.fields.responsi
 import { Deadline, deadlineMeta } from 'tasks.v2.component.fields.deadline';
 import { Status, statusMeta } from 'tasks.v2.component.fields.status';
 import { Files, FilesChip } from 'tasks.v2.component.fields.files';
-import { CheckList, CheckListChip } from 'tasks.v2.component.fields.check-list';
+import {
+	CheckList,
+	CheckListChip,
+	CheckListNotifier,
+	CopyErrorCode,
+	getCopyTargetConfig,
+	type CopyTargetConfig,
+} from 'tasks.v2.component.fields.check-list';
 import { Group, Stage, Epic, StoryPoints, GroupChip, groupMeta } from 'tasks.v2.component.fields.group';
 import { Flow, FlowChip, flowMeta } from 'tasks.v2.component.fields.flow';
 import { Accomplices, AccomplicesChip, accomplicesMeta } from 'tasks.v2.component.fields.accomplices';
@@ -65,10 +72,17 @@ import { Chat } from './chat/chat';
 import { Chips } from './chips/chips';
 import { FooterCreate } from './footer-create/footer-create';
 import { FooterEdit } from './footer-edit/footer-edit';
+import {
+	CopyDraftAction,
+	hasOpenCopyDraft,
+	resolveCopyDraftReceipt,
+	resolveCopyDraftRefusal,
+	resolveHasChanges,
+} from '../lib/check-list-copy-draft';
 import { getInitialRequireResult } from '../lib/initial-require-result';
 import { createSheetBindProps } from '../lib/sheet-bind-props';
-import { hasUserChanges } from '../lib/has-user-changes';
 import { openedCards } from '../lib/opened-cards';
+import { isSameTaskId } from '../lib/is-same-task-id';
 import { Placeholder } from './placeholder/placeholder';
 import { MuteStoreMixin } from '../lib/mute-store-mixin';
 import iconUrl from '../images/marshmallow_sad_pink_with_orange_lock.webp';
@@ -122,7 +136,6 @@ export const App = {
 			popupTeleportTarget: this.popupTeleportTarget,
 			focusVisible: this.focusVisible,
 			cardType: CardType.Full,
-			checkListItemId: this.checkListItemId,
 			/** @type { TaskModel } */
 			task: computed((): TaskModel => taskService.getStoreTask(this.taskId)),
 			/** @type { number | string } */
@@ -146,9 +159,10 @@ export const App = {
 			type: Object,
 			required: true,
 		},
-		checkListItemId: {
-			type: Number,
-			default: 0,
+		checkListCopyDraft: {
+			/** @type CheckListCopyDraftPayload */
+			type: Object,
+			default: null,
 		},
 		analytics: {
 			type: Object,
@@ -250,6 +264,7 @@ export const App = {
 			taskUserFieldScheme: `${Model.Interface}/taskUserFieldScheme`,
 			templateUserFieldScheme: `${Model.Interface}/templateUserFieldScheme`,
 			currentUserId: `${Model.Interface}/currentUserId`,
+			checkListCopyDrafts: `${Model.Interface}/checkListCopyDrafts`,
 		}),
 		task(): TaskModel
 		{
@@ -271,6 +286,14 @@ export const App = {
 			}
 
 			return this.$store.getters[`${Model.CheckList}/getByIds`](this.task.checklist);
+		},
+		hasCheckListCopyDraft(): boolean
+		{
+			return hasOpenCopyDraft(this.checkListCopyDrafts, this.taskId);
+		},
+		checkListCopyTargetConfig(): ?CopyTargetConfig
+		{
+			return getCopyTargetConfig(this.taskId);
 		},
 		isEdit(): boolean
 		{
@@ -1020,13 +1043,14 @@ export const App = {
 
 			await this.$store.dispatch(`${Model.Tasks}/clearFieldsFilled`, this.taskId);
 
-			if (openedCards.shouldLoadTaskFromServer(
+			const shouldLoadTask = openedCards.shouldLoadTaskFromServer(
 				this.taskId,
 				this.isEdit,
 				this.isTemplate,
 				Boolean(this.task),
 				this.isPartiallyLoaded,
-			))
+			);
+			if (shouldLoadTask)
 			{
 				taskService.setSilentErrorMode(true);
 
@@ -1034,12 +1058,17 @@ export const App = {
 
 				taskService.setSilentErrorMode(false);
 
-				this.taskGetError = error;
+				// A read dropped by a lost access returns no error, the card must stay in NoRights.
+				this.taskGetError = error ?? this.taskGetError;
 
 				if (!this.isTemplate)
 				{
 					await viewersService.count(this.taskId);
 				}
+			}
+			else if (this.isEdit)
+			{
+				void taskService.restorePendingRelationsForOwner(this.taskId);
 			}
 
 			if (!this.task)
@@ -1052,6 +1081,8 @@ export const App = {
 					? Loc.getMessage('TASKS_V2_TASK_FULL_CARD_PLACEHOLDER_ACCESS_ALREADY_REQUESTED')
 					: null
 				;
+
+				this.refuseCheckListCopyDraft(CopyErrorCode.AccessDenied);
 
 				this.announceBootstrapEnd(EventName.FullCardInitFailed, { taskId: this.taskId });
 
@@ -1085,6 +1116,8 @@ export const App = {
 			this.applyRequestedFilledFields();
 
 			this.openInitialField();
+
+			await this.receiveCheckListCopyDraft();
 
 			if (this.openReplicationSheet && this.wasFilled(TaskField.Replication))
 			{
@@ -1148,16 +1181,31 @@ export const App = {
 		subscribeEvents(): void
 		{
 			EventEmitter.subscribe(EventName.FullCardHasChanges, this.handleHasChanges);
+			EventEmitter.subscribe(EventName.TaskAccessRevoked, this.handleTaskAccessRevoked);
 			EventEmitter.subscribe(EventName.CloseAllBottomSheets, this.closeAllSheets);
+			EventEmitter.subscribe(EventName.TaskLostAccess, this.handleTaskLostAccess);
 			EventEmitter.subscribe('BX.Main.Popup:onShow', this.handlePopupShow);
 			Event.bind(document, 'keydown', this.handleKeyDown, { capture: true });
 		},
 		unsubscribeEvents(): void
 		{
 			EventEmitter.unsubscribe(EventName.FullCardHasChanges, this.handleHasChanges);
+			EventEmitter.unsubscribe(EventName.TaskAccessRevoked, this.handleTaskAccessRevoked);
 			EventEmitter.unsubscribe(EventName.CloseAllBottomSheets, this.closeAllSheets);
+			EventEmitter.unsubscribe(EventName.TaskLostAccess, this.handleTaskLostAccess);
 			EventEmitter.unsubscribe('BX.Main.Popup:onShow', this.handlePopupShow);
 			Event.unbind(document, 'keydown', this.handleKeyDown, { capture: true });
+		},
+		handleTaskAccessRevoked(event: BaseEvent): void
+		{
+			const { id } = event.getData();
+			if (id !== this.taskId)
+			{
+				return;
+			}
+
+			this.taskGetError = { message: 'access_denied' };
+			this.isLoading = false;
 		},
 		closeAllSheets(event: BaseEvent): void
 		{
@@ -1195,6 +1243,24 @@ export const App = {
 					this[sheet] = false;
 				}
 			}
+		},
+		handleTaskLostAccess(event: BaseEvent): void
+		{
+			const { taskId } = event.getData() || {};
+			if (!isSameTaskId(taskId, this.taskId))
+			{
+				return;
+			}
+
+			this.closeAllSheets(new BaseEvent({ data: {} }));
+			this.taskGetError = new Error('access_denied');
+			void taskService.isAccessRequested(this.taskId).then((isRequested) => {
+				this.isAccessRequested = isRequested;
+				this.accessRequestError = this.isAccessRequested
+					? Loc.getMessage('TASKS_V2_TASK_FULL_CARD_PLACEHOLDER_ACCESS_ALREADY_REQUESTED')
+					: null
+				;
+			});
 		},
 		handlePopupShow(event): void
 		{
@@ -1294,19 +1360,28 @@ export const App = {
 
 			this.taskId = id;
 
-			fileService.replace(this.id, id);
-
-			entityTextEditor.replace(this.id, id);
-
-			const isSuccess = Boolean(id);
-
-			this.sendAddTaskAnalytics(isSuccess, checklists);
-
-			this.fireLegacyGlobalEvent();
-
-			if (!this.isTemplate)
+			// The task is the server's already, so a refusal of anything below is ours alone: the card has
+			// switched to the created task, and telling the user about a failure would offer a repeat of it.
+			try
 			{
-				await viewersService.count(this.taskId);
+				fileService.replace(this.id, id);
+
+				entityTextEditor.replace(this.id, id);
+
+				const isSuccess = Boolean(id);
+
+				this.sendAddTaskAnalytics(isSuccess, checklists);
+
+				this.fireLegacyGlobalEvent();
+
+				if (!this.isTemplate)
+				{
+					await viewersService.count(this.taskId);
+				}
+			}
+			catch (applyError)
+			{
+				console.error('TaskFullCard: the created task is applied only in part', applyError);
 			}
 		},
 		async copyTask(event: Object): Promise<void>
@@ -1388,44 +1463,6 @@ export const App = {
 
 			this.fireLegacyGlobalEvent();
 		},
-		async createFromCheckListItem(): Promise<void>
-		{
-			this.flushDescriptionChanges();
-
-			const [id, error] = await checkListService.createTaskFromItem(
-				this.checkListItemId,
-				this.task,
-			);
-
-			if (!id)
-			{
-				this.handleCreationError(error);
-
-				return;
-			}
-
-			this.taskId = id;
-
-			// The task and the link are the server's already, so a refusal of anything below is ours alone: the card
-			// has switched to the created task, and telling the user about a failure would offer a repeat of it.
-			try
-			{
-				fileService.replace(this.id, id);
-
-				entityTextEditor.replace(this.id, id);
-
-				this.fireLegacyGlobalEvent();
-
-				await viewersService.count(this.taskId);
-
-				// Last of the steps: the funnel is the one thing the card itself does not need.
-				analytics.sendLinkTaskCreate(this.analytics, { taskId: id, itemId: this.checkListItemId });
-			}
-			catch (error)
-			{
-				console.error('TaskFullCard: the created task is applied only in part', error);
-			}
-		},
 		handleCreationError(error: Error): void
 		{
 			this.creationError = true;
@@ -1449,10 +1486,61 @@ export const App = {
 				],
 			}));
 		},
-		openCheckList(checkListId?: number): void
+		openCheckList(checkListId?: number | string): void
 		{
 			this.checkListId = checkListId;
 			this.isCheckListSheetShown = true;
+		},
+		async receiveCheckListCopyDraft(): Promise<void>
+		{
+			const receipt = resolveCopyDraftReceipt({
+				draft: this.checkListCopyDraft,
+				task: this.task,
+				targetConfig: this.checkListCopyTargetConfig,
+				hasOpenDraft: this.hasCheckListCopyDraft,
+				isUnmounted: this.isUnmounted,
+			});
+
+			if (receipt.action === CopyDraftAction.Ignore)
+			{
+				return;
+			}
+
+			if (receipt.action === CopyDraftAction.Refuse)
+			{
+				this.refuseCheckListCopyDraft(receipt.errorCode);
+
+				return;
+			}
+
+			try
+			{
+				await checkListService.registerCopyDraft(this.taskId, this.checkListCopyDraft);
+			}
+			catch (error)
+			{
+				console.error('TaskFullCard: failed to put the checklist copy draft on the card', error);
+
+				this.refuseCheckListCopyDraft(CopyErrorCode.CopyFailed);
+
+				return;
+			}
+
+			this.openCheckList(receipt.rootId);
+		},
+		refuseCheckListCopyDraft(code: string): void
+		{
+			const presentation = resolveCopyDraftRefusal({
+				draft: this.checkListCopyDraft,
+				errorCode: code,
+				targetConfig: this.checkListCopyTargetConfig,
+				isUnmounted: this.isUnmounted,
+			});
+
+			if (presentation)
+			{
+				CheckListNotifier.notifyCopyError(Loc.getMessage(presentation.labelKey));
+			}
 		},
 		closeCheckList(checkListId?: number): void
 		{
@@ -1495,16 +1583,24 @@ export const App = {
 		{
 			const handleResult = { taskId: this.taskId };
 
-			if (this.isEdit || event.getData().taskId !== this.taskId)
+			if (event.getData().taskId !== this.taskId)
 			{
 				handleResult.hasChanges = false;
 
 				return handleResult;
 			}
 
-			this.flushDescriptionChanges();
+			if (!this.isEdit)
+			{
+				this.flushDescriptionChanges();
+			}
 
-			handleResult.hasChanges = hasUserChanges(this.task, this.taskInitial);
+			handleResult.hasChanges = resolveHasChanges({
+				hasOpenDraft: this.hasCheckListCopyDraft,
+				isEdit: this.isEdit,
+				task: this.task,
+				taskInitial: this.taskInitial,
+			});
 
 			return handleResult;
 		},
@@ -1850,7 +1946,6 @@ export const App = {
 						@addTask="addTask"
 						@copyTask="copyTask"
 						@fromTemplate="createFromTemplate"
-						@fromCheckListItem="createFromCheckListItem"
 						@close="tryClose"
 						ref="footerCreate"
 					/>

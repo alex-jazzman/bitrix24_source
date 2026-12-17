@@ -27,3 +27,14 @@
 	width: calc(100% - 15px);
 	padding: var(--ui-space-inset-2xs, 4px) 0;
 }
+
+.mail-label-menu__body {
+	display: flex;
+	flex-direction: column;
+}
+
+.mail-label-menu__create {
+	display: flex;
+	width: calc(100% - 15px);
+	padding: var(--ui-space-inset-2xs, 4px) 0;
+}

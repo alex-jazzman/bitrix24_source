@@ -1,4 +1,5 @@
 <?php
+$MESS["KANBAN_GROUP_SUBTASKS_TOGGLE_ARIA"] = "Подзадачи задачи «#NAME#», № #ID#";
 $MESS["KANBAN_SORT_TITLE_MY"] = "Сортировка:";
 $MESS["KANBAN_SORT_TITLE"] = "Новые задачи:";
 $MESS["KANBAN_SORT_DESC"] = "Сверху";
@@ -30,4 +31,3 @@ $MESS["KANBAN_NO_COMPLETED_SPRINT"] = "У вас нет ни одного зав
 $MESS["KANBAN_QUICK_TASK"] = "Быстрая задача";
 $MESS["KANBAN_QUICK_TASK_ITEM_INFO"] = "Нажмите <span>Enter</span> чтобы создать";
 $MESS["KANBAN_CHECKLIST_COMPLETE_RETURN_BUTTON"] = "Перейти к задаче";
-?>

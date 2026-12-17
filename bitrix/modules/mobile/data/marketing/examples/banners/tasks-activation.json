@@ -1,0 +1,143 @@
+{
+	"meta": {
+		"schemaVersion": 1,
+		"revision": "2026-09-30.1"
+	},
+	"banners": [
+		{
+			"code": "tasks.activation",
+			"placements": [
+				"tasks.list"
+			],
+			"priority": 100,
+			"display": {
+				"onDismiss": "day"
+			},
+			"audience": {
+				"allOf": [
+					{
+						"fact": "portal.cloud",
+						"op": "in",
+						"values": [
+							true
+						]
+					},
+					{
+						"fact": "portal.region",
+						"op": "in",
+						"values": [
+							"ru"
+						]
+					},
+					{
+						"fact": "portal.mobileOrigin",
+						"op": "in",
+						"values": [
+							true
+						]
+					},
+					{
+						"fact": "user.firstAdmin",
+						"op": "in",
+						"values": [
+							true
+						]
+					},
+					{
+						"fact": "qualification.tools",
+						"op": "in",
+						"values": [
+							"tasks"
+						]
+					}
+				]
+			},
+			"steps": [
+				{
+					"code": "create_task",
+					"when": {
+						"allOf": [
+							{
+								"fact": "action.taskCreated",
+								"op": "in",
+								"values": [
+									false
+								],
+								"since": "portalCreatedAt"
+							},
+							{
+								"fact": "permission.createTask",
+								"op": "in",
+								"values": [
+									true
+								]
+							}
+						]
+					},
+					"content": {
+						"kind": "text",
+						"title": "Поставьте первую задачу",
+						"description": "Запишите дело, назначьте срок и ответственного — задача ничего не даст забыть",
+						"button": "Создать задачу",
+						"action": "tasks.create"
+					}
+				},
+				{
+					"code": "invite",
+					"when": {
+						"allOf": [
+							{
+								"fact": "action.addressedInvitationSent",
+								"op": "in",
+								"values": [
+									false
+								],
+								"since": "portalCreatedAt"
+							},
+							{
+								"fact": "permission.invite",
+								"op": "in",
+								"values": [
+									true
+								]
+							}
+						]
+					},
+					"content": {
+						"kind": "text",
+						"title": "Пригласите коллегу",
+						"description": "Работать с задачами вместе удобнее: ставьте их коллегам и следите за результатом",
+						"button": "Пригласить сейчас",
+						"action": "intranet.invite"
+					}
+				},
+				{
+					"code": "open_go_to_web",
+					"when": {
+						"allOf": [
+							{
+								"fact": "action.goToWebScreenOpened",
+								"op": "in",
+								"values": [
+									false
+								]
+							}
+						]
+					},
+					"content": {
+						"kind": "text",
+						"title": "Войдите с компьютера",
+						"description": "На большом экране удобнее планировать задачи и работать с отчётами",
+						"button": "Посмотреть",
+						"action": "more.goToWeb"
+					}
+				}
+			],
+			"analytics": {
+				"tool": "tasks",
+				"category": "banner",
+				"section": "tasks_list"
+			}
+		}
+	]
+}

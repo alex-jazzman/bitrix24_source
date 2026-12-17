@@ -17,6 +17,10 @@ jn.define('im/messenger/controller/sidebar-v2/controller/copilot', (require, exp
 	const { CopilotSidebarPermissionManager } = require('im/messenger/controller/sidebar-v2/controller/copilot/src/permission-manager');
 	const { Notification, ToastType } = require('im/messenger/lib/ui/notification');
 	const { SidebarParticipantsTab } = require('im/messenger/controller/sidebar-v2/tabs/participants');
+	const { SidebarMediaTab } = require('im/messenger/controller/sidebar-v2/tabs/media');
+	const { SidebarFilesTab } = require('im/messenger/controller/sidebar-v2/tabs/files');
+	const { SidebarLinksTab } = require('im/messenger/controller/sidebar-v2/tabs/links');
+	const { SidebarAudioTab } = require('im/messenger/controller/sidebar-v2/tabs/audio');
 	const { onAddParticipants } = require('im/messenger/controller/sidebar-v2/user-actions/participants');
 	const { onDeleteChat } = require('im/messenger/controller/sidebar-v2/user-actions/chat');
 	const { onLeaveChat } = require('im/messenger/controller/sidebar-v2/user-actions/user');
@@ -260,7 +264,7 @@ jn.define('im/messenger/controller/sidebar-v2/controller/copilot', (require, exp
 
 		/**
 		 * @override
-		 * @return {SidebarParticipantsTab[]}
+		 * @return {SidebarBaseTab[]}
 		 */
 		createTabs()
 		{
@@ -268,6 +272,10 @@ jn.define('im/messenger/controller/sidebar-v2/controller/copilot', (require, exp
 
 			return [
 				new SidebarParticipantsTab(props),
+				new SidebarMediaTab(props),
+				new SidebarFilesTab(props),
+				new SidebarLinksTab(props),
+				new SidebarAudioTab(props),
 			];
 		}
 

@@ -1,9 +1,11 @@
 <?php
 
 use Bitrix\Crm\Activity\CallDeletionRestriction;
+use Bitrix\Crm\Activity\OrphanActivityAccess;
 use Bitrix\Crm\Activity\Provider;
 use Bitrix\Crm\Activity\Provider\Tasks\Task;
 use Bitrix\Crm\Integration\IntranetManager;
+use Bitrix\Crm\V2\Internal\Service\Activity\Read\FormActivityConcealment;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Text\Emoji;
 
@@ -664,11 +666,27 @@ foreach ($arFilter as $k => $v)
 	}
 }
 
-if(!empty($arUserBindings))
+// The records the list is opened for are named by the reader himself.
+$namedRecords = array();
+foreach($arBindingFilter as $binding)
 {
-	//override bindings
-	$arFilter['BINDINGS'] = $arUserBindings;
+	$namedRecords[] = array(
+		'ENTITY_TYPE_ID' => $binding['OWNER_TYPE_ID'],
+		'ENTITY_ID' => $binding['OWNER_ID'] ?? 0,
+	);
 }
+
+// One cut serves the hit: the selection, the page and the clients of the page.
+$activityConcealment = FormActivityConcealment::forHitReader((int)$currentUserID);
+
+// A selection by a contact or a company next to a condition that names an activity or a record answers whether
+// that client is bound there - the value of the client field of the record: the rule is the one of the cut, and
+// so is the selection of the counter of the rows fed by the stored filter. The bindings of the filter override
+// the ones of the list; with none of them left the list stays the one of its records.
+$arFilter = $activityConcealment->withoutClientConditions(
+	(empty($arUserBindings) ? array() : array('BINDINGS' => $arUserBindings)) + $arFilter,
+	$namedRecords
+) + array_intersect_key($arFilter, array('BINDINGS' => true));
 
 $arGridSort = $gridOptions->GetSorting(
 	array(
@@ -825,6 +843,10 @@ if (!$enableWidgetFilter)
 	}
 }
 
+// A selection by the subject or by the type of a provider tells the CRM form of an activity: for a reader the form
+// is closed to it has no activity of a closed form, and so has the counter of the rows fed by the stored filter.
+$arFilter = $activityConcealment->withoutClosedForms($arFilter, $arSort);
+
 if ($permissionType === 'WRITE' && $actionData['ACTIVE'] && $actionData['METHOD'] == 'POST')
 {
 	$actionName = $actionData['NAME'];
@@ -894,6 +916,11 @@ if ($permissionType === 'WRITE' && $actionData['ACTIVE'] && $actionData['METHOD'
 					}
 				}
 
+				$arUpdateData = (new FormActivityConcealment((int)$currentUserID))->withoutClosedInput(
+					$arUpdateData,
+					(int)$ID,
+				);
+
 				if (!empty($arUpdateData))
 				{
 					CCrmActivity::Update($ID, $arUpdateData);
@@ -904,6 +931,36 @@ if ($permissionType === 'WRITE' && $actionData['ACTIVE'] && $actionData['METHOD'
 	elseif($actionName === 'mark_as_completed' || $actionName === 'mark_as_not_completed')
 	{
 		$completed = $actionName === 'mark_as_completed' ? 'Y' : 'N';
+		$orphanActivityAccess = new OrphanActivityAccess($currentUserPermissions, (int)$currentUserID);
+		$markActivities = static function(array $activities) use (
+			$completed,
+			$currentUserPermissions,
+			$orphanActivityAccess,
+		): void
+		{
+			$orphans = $orphanActivityAccess->loadOrphans($activities);
+			foreach ($activities as $arActivity)
+			{
+				$orphanFields = $orphans[(int)$arActivity['ID']] ?? null;
+				$canComplete = $orphanFields !== null
+					? $orphanActivityAccess->canComplete($orphanFields)
+					: CCrmActivity::CheckCompletePermission(
+						$arActivity['OWNER_TYPE_ID'],
+						$arActivity['OWNER_ID'],
+						$currentUserPermissions,
+						array('FIELDS' => $arActivity)
+					)
+				;
+				if(!$canComplete)
+				{
+					continue;
+				}
+
+				$arActivity['COMPLETED'] = $completed;
+				CCrmActivity::Update($arActivity['ID'], $arActivity);
+			}
+		};
+
 		if($forAll)
 		{
 			$arActionFilter = $arFilter;
@@ -915,6 +972,7 @@ if ($permissionType === 'WRITE' && $actionData['ACTIVE'] && $actionData['METHOD'
 				array('ID', 'OWNER_TYPE_ID', 'OWNER_ID', 'TYPE_ID', 'ASSOCIATED_ENTITY_ID', 'COMPLETED')
 			);
 
+			$pendingActivities = [];
 			while($arActivity = $dbResult->Fetch())
 			{
 				if($arActivity['COMPLETED'] === $completed)
@@ -922,18 +980,14 @@ if ($permissionType === 'WRITE' && $actionData['ACTIVE'] && $actionData['METHOD'
 					continue;
 				}
 
-				if(!CCrmActivity::CheckCompletePermission(
-					$arActivity['OWNER_TYPE_ID'],
-					$arActivity['OWNER_ID'],
-					$currentUserPermissions,
-					array('FIELDS' => $arActivity)))
+				$pendingActivities[] = $arActivity;
+				if(count($pendingActivities) >= 100)
 				{
-					continue;
+					$markActivities($pendingActivities);
+					$pendingActivities = [];
 				}
-
-				$arActivity['COMPLETED'] = $completed;
-				CCrmActivity::Update($arActivity['ID'], $arActivity);
 			}
+			$markActivities($pendingActivities);
 		}
 		elseif(isset($actionData['ID']) && !empty($actionData['ID']))
 		{
@@ -946,6 +1000,7 @@ if ($permissionType === 'WRITE' && $actionData['ACTIVE'] && $actionData['METHOD'
 				false,
 				array('ID', 'OWNER_TYPE_ID', 'OWNER_ID', 'TYPE_ID', 'ASSOCIATED_ENTITY_ID', 'COMPLETED')
 			);
+			$pendingActivities = [];
 			while($arActivity = $dbResult->Fetch())
 			{
 				if($arActivity['COMPLETED'] === $completed)
@@ -953,19 +1008,14 @@ if ($permissionType === 'WRITE' && $actionData['ACTIVE'] && $actionData['METHOD'
 					continue;
 				}
 
-
-				if(!CCrmActivity::CheckCompletePermission(
-					$arActivity['OWNER_TYPE_ID'],
-					$arActivity['OWNER_ID'],
-					$currentUserPermissions,
-					array('FIELDS' => $arActivity)))
+				$pendingActivities[] = $arActivity;
+				if(count($pendingActivities) >= 100)
 				{
-					continue;
+					$markActivities($pendingActivities);
+					$pendingActivities = [];
 				}
-
-				$arActivity['COMPLETED'] = $completed;
-				CCrmActivity::Update($arActivity['ID'], $arActivity);
 			}
+			$markActivities($pendingActivities);
 		}
 	}
 	elseif ($actionName === 'assign_to')
@@ -1213,8 +1263,17 @@ while($arRes = $dbRes->GetNext())
 		$arRes['~DEADLINE'] = $arRes['DEADLINE'] = '';
 	}
 
-	$ownerTypeID = isset($arRes['OWNER_TYPE_ID']) ? (int)$arRes['OWNER_TYPE_ID'] : 0;
-	$ownerID = isset($arRes['OWNER_ID']) ? (int)$arRes['OWNER_ID'] : 0;
+	$items[$itemID] = $arRes;
+}
+
+// An activity of a CRM form names the form of its record: one reading of the bindings for the page.
+$items = $activityConcealment->ofActivities($items, $namedRecords);
+
+// The owners are described by the rows the reader is given.
+foreach($items as $item)
+{
+	$ownerTypeID = isset($item['OWNER_TYPE_ID']) ? (int)$item['OWNER_TYPE_ID'] : 0;
+	$ownerID = isset($item['OWNER_ID']) ? (int)$item['OWNER_ID'] : 0;
 
 	if ($ownerID > 0
 		&& (
@@ -1235,8 +1294,6 @@ while($arRes = $dbRes->GetNext())
 			$ownerMap[$ownerTypeID][$ownerID] = array();
 		}
 	}
-
-	$items[$itemID] = $arRes;
 }
 
 $arResult['OWNER_INFOS'] = array();
@@ -1248,13 +1305,37 @@ foreach($ownerMap as $ownerTypeID => $ownerInfos)
 
 if($displayClient && !empty($items))
 {
-	$clientInfos = CCrmActivity::PrepareClientInfos(array_keys($items));
+	// The client of an activity is the value of the client field of the records the activity is bound to: closed
+	// to the reader in any of them, it is a hidden client. A record the list is opened for stays.
+	$clientInfos = CCrmActivity::PrepareClientInfos(
+		array_keys($items),
+		array('NAMED_RECORDS' => $namedRecords, 'CONCEALMENT' => $activityConcealment)
+	);
 
 	foreach($clientInfos as $itemID => &$clientInfo)
 	{
 		$items[$itemID]['CLIENT_INFO'] = $clientInfo;
 	}
 	unset($clientInfo);
+}
+
+if(!$arResult['READ_ONLY'] && !empty($items))
+{
+	$orphanActivityAccess = new OrphanActivityAccess($currentUserPermissions, (int)$currentUserID);
+	$orphans = $orphanActivityAccess->loadOrphans(array_map(
+		static fn(array $item): array => [
+			'ID' => $item['~ID'],
+			'TYPE_ID' => $item['~TYPE_ID'],
+			'PROVIDER_ID' => $item['~PROVIDER_ID'] ?? null,
+			'OWNER_TYPE_ID' => $item['~OWNER_TYPE_ID'],
+			'OWNER_ID' => $item['~OWNER_ID'],
+		],
+		$items
+	));
+	foreach($orphans as $orphanID => $orphanFields)
+	{
+		$items[$orphanID] = array_merge($items[$orphanID], $orphanActivityAccess->getFlags($orphanFields));
+	}
 }
 
 $arResult['ITEMS'] = array_values($items);

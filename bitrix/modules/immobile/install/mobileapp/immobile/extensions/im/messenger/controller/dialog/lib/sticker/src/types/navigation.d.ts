@@ -21,7 +21,8 @@ declare type StickerNavigationBarState = {
 }
 
 declare type StickerPackNavigationButtonProps = {
-	uri: string;
+	// still image of the first sticker that has one; null when the pack has nothing to draw the cover with
+	uri: string | null;
 	packId: StickerPackId,
 	packType: StickerPackType,
 	isActive: boolean,

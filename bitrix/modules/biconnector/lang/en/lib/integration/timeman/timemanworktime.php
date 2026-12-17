@@ -1,0 +1,27 @@
+<?php
+$MESS["TIMEMAN_WORKTIME_FIELD_ACTIVE_TIME"] = "Active worktime, seconds";
+$MESS["TIMEMAN_WORKTIME_FIELD_ACTIVE_TIME_FULL"] = "Employee's active worktime in seconds, calculated after the workday ends. The value is unavailable (NULL) until then.";
+$MESS["TIMEMAN_WORKTIME_FIELD_BREAK_COUNTER"] = "Breaks";
+$MESS["TIMEMAN_WORKTIME_FIELD_BREAK_COUNTER_FULL"] = "Number of times the employee paused the workday.";
+$MESS["TIMEMAN_WORKTIME_FIELD_BREAK_TIME"] = "Break time, seconds";
+$MESS["TIMEMAN_WORKTIME_FIELD_BREAK_TIME_FULL"] = "Employee's total break time in seconds, calculated after the workday ends. The value is unavailable (NULL) until then.";
+$MESS["TIMEMAN_WORKTIME_FIELD_END_COUNTER"] = "Workday end count";
+$MESS["TIMEMAN_WORKTIME_FIELD_END_COUNTER_FULL"] = "Number of times the employee ended the workday, including when the end time was adjusted.";
+$MESS["TIMEMAN_WORKTIME_FIELD_START_COUNTER"] = "Workday start count";
+$MESS["TIMEMAN_WORKTIME_FIELD_START_COUNTER_FULL"] = "Number of times the employee started the workday, including when the start time was adjusted.";
+$MESS['TIMEMAN_WORKTIME_FIELD_WORKER_BY'] = 'Employee';
+$MESS['TIMEMAN_WORKTIME_FIELD_WORKER_BY_FULL'] = 'Employee ID, first and last name in the "[ID] First name Last name" format.';
+$MESS["TIMEMAN_WORKTIME_FIELD_WORKER_BY_FULL_NAME"] = "Employee first and last name";
+$MESS["TIMEMAN_WORKTIME_FIELD_WORKER_BY_FULL_NAME_FULL"] = "Employee's first and last name, without the ID.";
+$MESS['TIMEMAN_WORKTIME_FIELD_WORKER_BY_ID'] = 'Employee ID';
+$MESS['TIMEMAN_WORKTIME_FIELD_WORKER_BY_ID_FULL'] = 'Unique ID of the employee.';
+$MESS["TIMEMAN_WORKTIME_FIELD_WORKTIME_DURATION"] = "Workday duration, seconds";
+$MESS["TIMEMAN_WORKTIME_FIELD_WORKTIME_DURATION_FULL"] = "Total workday duration in seconds, calculated as active worktime plus break time.";
+$MESS["TIMEMAN_WORKTIME_FIELD_WORKTIME_END"] = "Workday end";
+$MESS["TIMEMAN_WORKTIME_FIELD_WORKTIME_END_FULL"] = "Date and time the workday ended.";
+$MESS["TIMEMAN_WORKTIME_FIELD_WORKTIME_ID"] = "Worktime record ID";
+$MESS["TIMEMAN_WORKTIME_FIELD_WORKTIME_ID_FULL"] = "Unique ID of the worktime record.";
+$MESS["TIMEMAN_WORKTIME_FIELD_WORKTIME_START"] = "Workday start";
+$MESS["TIMEMAN_WORKTIME_FIELD_WORKTIME_START_FULL"] = "Date and time the workday started.";
+$MESS['TIMEMAN_WORKTIME_TABLE'] = 'Worktime over a period';
+$MESS["TIMEMAN_WORKTIME_TABLE_DESCRIPTION_FULL"] = "Employee worktime data over a period.";

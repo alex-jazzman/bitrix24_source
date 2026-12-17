@@ -9,6 +9,7 @@ $MESS["CRM_ACT_EMAIL_BTN_REPLY"] = "Reply";
 $MESS["CRM_ACT_EMAIL_BTN_REPLY_All"] = "Reply to all";
 $MESS["CRM_ACT_EMAIL_BTN_SKIP"] = "Exclude from CRM";
 $MESS["CRM_ACT_EMAIL_BTN_SPAM"] = "Mark as spam";
+$MESS['CRM_ACT_EMAIL_CLOSED_LETTER'] = 'Email content is hidden.';
 $MESS["CRM_ACT_EMAIL_CREATE_BATCH"] = "Send as newsletter";
 $MESS["CRM_ACT_EMAIL_CREATE_BATCH_HINT"] = "Send individual message to each recipient";
 $MESS["CRM_ACT_EMAIL_CREATE_BCC"] = "BCC";

@@ -1,5 +1,5 @@
 .sidebar-widget {
-    background: none repeat scroll 0 0 #ffffff;
+    background: none repeat scroll 0 0 var(--ui-color-raw-bg-fff, #ffffff);
     margin-bottom: 17px;
 }
 .sidebar-widget-top {
@@ -8,7 +8,7 @@
 }
 .sidebar-widget-item {
     border-bottom: medium none;
-    color: #2067b0;
+    color: var(--ui-color-raw-text-26b, #2067b0);
     cursor: pointer;
     display: block;
     font-size: 14px;
@@ -28,7 +28,7 @@
 	overflow: hidden;
 }
 .user-avatar {
-    background-color: #7e8691;
+    background-color: var(--ui-color-raw-bg-789, #7e8691);
     background-image: url("images/user-icon.webp");
     background-repeat: no-repeat;
     background-position: center center;
@@ -46,12 +46,12 @@
 	width: 100%;
 }
 .user-birth-date {
-	color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
 	display: inline-block;
 	font-size: 14px;
 	font-weight: normal;
 	width: 100%;
 }
 .today-birth .user-birth-date {
-	color: #d58f06;
+	color: var(--ui-color-raw-text-d80, #d58f06);
 }

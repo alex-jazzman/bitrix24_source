@@ -1,10 +1,18 @@
-<?
+<?php
+
 define('STOP_STATISTICS', true);
 define('BX_SECURITY_SHOW_MESSAGE', true);
 define('NO_KEEP_STATISTIC', 'Y');
 define('NO_AGENT_STATISTIC','Y');
 define('NO_AGENT_CHECK', true);
 define('DisableEventsCheck', true);
+
+$action = isset($_REQUEST['ACTION']) ? $_REQUEST['ACTION'] : '';
+if ($action === 'RENDER_ENTITY')
+{
+	define('PUBLIC_AJAX_MODE', true);
+	define('NOT_CHECK_FILE_PERMISSIONS', true);
+}
 
 require_once($_SERVER['DOCUMENT_ROOT'].'/bitrix/modules/main/include/prolog_before.php');
 global $DB, $APPLICATION;
@@ -23,9 +31,98 @@ if(!function_exists('__CrmConfigStatusEndResponse'))
 	}
 }
 
+if (!function_exists('__CrmConfigStatusEndHttpResponse'))
+{
+	function __CrmConfigStatusEndHttpResponse(int $status, ?array $payload = null): never
+	{
+		$GLOBALS['APPLICATION']->RestartBuffer();
+		http_response_code($status);
+		if ($payload !== null)
+		{
+			Header('Content-Type: application/json; charset=' . LANG_CHARSET);
+			echo \Bitrix\Main\Web\Json::encode($payload);
+		}
+		require_once($_SERVER['DOCUMENT_ROOT'].'/bitrix/modules/main/include/epilog_after.php');
+		die();
+	}
+}
+
 if (!CModule::IncludeModule('crm'))
 {
+	if ($action === 'RENDER_ENTITY')
+	{
+		__CrmConfigStatusEndHttpResponse(500);
+	}
 	__CrmConfigStatusEndResponse(array('ERROR' => 'Could not include crm module.'));
+}
+
+if ($action === 'RENDER_ENTITY')
+{
+	if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST')
+	{
+		__CrmConfigStatusEndHttpResponse(400);
+	}
+	if (!CCrmPerms::IsAuthorized())
+	{
+		__CrmConfigStatusEndHttpResponse(401);
+	}
+	if (!check_bitrix_sessid())
+	{
+		__CrmConfigStatusEndHttpResponse(403);
+	}
+
+	$entityId = $_POST['ENTITY_ID'] ?? null;
+	$instanceId = $_POST['INSTANCE_ID'] ?? null;
+	if (
+		!is_string($entityId)
+		|| !is_string($instanceId)
+		|| preg_match('/^[A-Za-z0-9_]{1,100}$/D', $instanceId) !== 1
+	)
+	{
+		__CrmConfigStatusEndHttpResponse(400);
+	}
+
+	$entityTypes = CCrmStatus::GetEntityTypes();
+	if (
+		!isset($entityTypes[$entityId])
+		|| ($entityTypes[$entityId]['IS_ENABLED'] ?? true) === false
+		|| !CCrmStatus::CheckCreatePermission($entityId)
+	)
+	{
+		__CrmConfigStatusEndHttpResponse(403);
+	}
+
+	try
+	{
+		ob_start();
+		$result = $APPLICATION->IncludeComponent(
+			'bitrix:crm.config.status',
+			'',
+			[
+				'RENDER_ENTITY_ID' => $entityId,
+				'INSTANCE_ID' => $instanceId,
+			],
+			null,
+			['HIDE_ICONS' => 'Y'],
+			true,
+		);
+		$html = (string)ob_get_clean();
+		$entity = $result['CONFIG_STATUS_ENTITY'] ?? null;
+		if (!is_array($entity))
+		{
+			__CrmConfigStatusEndHttpResponse(500);
+		}
+
+		__CrmConfigStatusEndHttpResponse(200, ['entityId' => $entityId, 'html' => $html, 'entity' => $entity]);
+	}
+	catch (Throwable)
+	{
+		if (ob_get_level() > 0)
+		{
+			ob_end_clean();
+		}
+		__CrmConfigStatusEndHttpResponse(500);
+	}
 }
 
 $userPerms = CCrmPerms::GetCurrentUserPermissions();
@@ -34,7 +131,6 @@ if(!CCrmPerms::IsAuthorized())
 	__CrmConfigStatusEndResponse(array('ERROR' => 'Access denied.'));
 }
 
-$action = isset($_REQUEST['ACTION']) ? $_REQUEST['ACTION'] : '';
 if ($action === 'FIX_STATUSES')
 {
 	if(COption::GetOptionString('crm', '~CRM_FIX_STATUSES', 'N') !== 'Y')

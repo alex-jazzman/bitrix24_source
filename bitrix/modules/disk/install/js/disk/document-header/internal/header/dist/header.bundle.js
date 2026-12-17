@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Disk = this.BX.Disk || {};
-(function (exports, main_core, ui_vue3, ui_vue3_pinia, disk_documentHeader, ui_analytics, ui_system_typography_vue, ui_iconSet_api_core, ui_iconSet_outline, ui_vue3_components_button, main_loader, ui_iconSet_api_vue, ui_vue3_directives_hint, ui_iconSet_main, ui_a11y, ui_notificationPanel) {
+(function (exports, main_core, ui_vue3, ui_vue3_pinia, disk_documentHeader, ui_analytics, ui_system_typography_vue, ui_iconSet_api_core, ui_iconSet_outline, ui_vue3_components_button, ui_iconSet_api_vue, ui_vue3_directives_hint, ui_iconSet_main, ui_a11y, ui_notificationPanel, main_loader) {
 	'use strict';
 
 	const HeaderTestId = Object.freeze({
@@ -96,16 +96,17 @@ this.BX.Disk = this.BX.Disk || {};
 
 	const InvalidNameErrorCode = 'INVALID_NAME';
 	async function renameObject(documentSessionHash, newName) {
-		if (!main_core.Type.isStringFilled(documentSessionHash)) {
+		const store = useCompositionStore();
+		const extension = store.composition?.object.extension ?? '';
+		const request = chooseRequest(documentSessionHash, store.composition?.object.uniqueCode ?? null, extension);
+		if (request === null) {
 			return {
 				success: false,
 				refusal: disk_documentHeader.RenameRefusal.Refused,
 				message: ''
 			};
 		}
-		const store = useCompositionStore();
 		const previousName = store.composition?.object.name ?? '';
-		const extension = store.composition?.object.extension ?? '';
 		const name = newName.trim();
 		if (!main_core.Type.isStringFilled(name)) {
 			return {
@@ -122,7 +123,7 @@ this.BX.Disk = this.BX.Disk || {};
 			};
 		}
 		store.setObjectName(disk_documentHeader.toStoredName(name, extension));
-		const result = await disk_documentHeader.documentHeaderService.rename(documentSessionHash, name);
+		const result = await request(name);
 		if (!result.success) {
 			store.setObjectName(previousName);
 			return refuse(result.error);
@@ -133,6 +134,15 @@ this.BX.Disk = this.BX.Disk || {};
 			name: result.data.name,
 			editorSynchronized: result.data.editorSynchronized
 		};
+	}
+	function chooseRequest(documentSessionHash, uniqueCode, extension) {
+		if (main_core.Type.isStringFilled(documentSessionHash)) {
+			return name => disk_documentHeader.documentHeaderService.rename(documentSessionHash, name);
+		}
+		if (main_core.Type.isStringFilled(uniqueCode)) {
+			return name => disk_documentHeader.documentHeaderService.renameByUnifiedLink(uniqueCode, disk_documentHeader.toStoredName(name, extension));
+		}
+		return null;
 	}
 	function refuse(error) {
 		return {
@@ -395,22 +405,6 @@ this.BX.Disk = this.BX.Disk || {};
 		return elapsed;
 	}
 
-	class ButtonSpinner {
-		#loader = null;
-		showOver(target) {
-			this.#loader ??= new main_loader.Loader({
-				size: 20,
-				color: 'var(--ui-color-accent-main-primary)',
-				strokeWidth: 2
-			});
-			void this.#loader.show(target);
-		}
-		destroy() {
-			this.#loader?.destroy();
-			this.#loader = null;
-		}
-	}
-
 	const PublicDomainHostname = 'bitrix24public.com';
 	function resolvePageUrl(url, location = window.location) {
 		if (location.hostname !== PublicDomainHostname || !url.startsWith('/') || url.startsWith('//')) {
@@ -499,6 +493,7 @@ this.BX.Disk = this.BX.Disk || {};
 			return {
 				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
 				ButtonSize: ui_vue3_components_button.ButtonSize,
+				ButtonState: ui_vue3_components_button.ButtonState,
 				fileChatAdapter: ui_vue3.inject(disk_documentHeader.FileChatAdapterInjectionKey, null),
 				presentationAdapter: ui_vue3.inject(disk_documentHeader.PresentationAdapterInjectionKey, null)
 			};
@@ -506,7 +501,6 @@ this.BX.Disk = this.BX.Disk || {};
 		data() {
 			return {
 				waitingElement: null,
-				spinner: null,
 				isPresentationActive: false,
 				unsubscribeFromPresentation: null,
 				isChatExpanded: false,
@@ -547,7 +541,6 @@ this.BX.Disk = this.BX.Disk || {};
 		watch: {
 			waitingElement() {
 				this.syncButtonAttributes();
-				this.syncSpinner();
 			},
 			isChatExpanded() {
 				this.syncButtonAttributes();
@@ -569,18 +562,15 @@ this.BX.Disk = this.BX.Disk || {};
 				this.subscribeToChat();
 			}
 			this.syncButtonAttributes();
-			this.syncSpinner();
 		},
 		updated() {
 			this.syncButtonAttributes();
-			this.syncSpinner();
 		},
 		beforeUnmount() {
 			this.unsubscribeFromPresentation?.();
 			this.unsubscribeFromPresentation = null;
 			this.unsubscribeFromChat?.();
 			this.unsubscribeFromChat = null;
-			this.destroySpinner();
 		},
 		methods: {
 			subscribeToChat() {
@@ -686,22 +676,6 @@ this.BX.Disk = this.BX.Disk || {};
 					main_core.Dom.attr(node, 'aria-busy', String(isWaiting));
 					main_core.Dom.attr(node, 'aria-disabled', isWaiting ? 'true' : null);
 				});
-			},
-			syncSpinner() {
-				if (this.waitingElement === null) {
-					this.destroySpinner();
-					return;
-				}
-				const target = this.findActionNode(this.waitingElement);
-				if (target === null) {
-					return;
-				}
-				this.spinner ??= ui_vue3.markRaw(new ButtonSpinner());
-				this.spinner.showOver(target);
-			},
-			destroySpinner() {
-				this.spinner?.destroy();
-				this.spinner = null;
 			}
 		},
 		template: `
@@ -715,39 +689,11 @@ this.BX.Disk = this.BX.Disk || {};
 				:link="action.linkUrl"
 				:size="ButtonSize.MEDIUM"
 				:style="action.style"
+				:state="action.element === waitingElement ? ButtonState.WAITING : null"
 				:class="action.buttonClass"
 				@click="handleAction(action)"
 			/>
 		</div>
-	`
-	});
-
-	const BoostSlot = ui_vue3.defineComponent({
-		name: 'DiskDocumentHeaderBoostSlot',
-		props: {
-			containerId: {
-				type: String,
-				required: true
-			}
-		},
-		setup() {
-			return {
-				HeaderTestId
-			};
-		},
-		computed: {
-			...ui_vue3_pinia.mapState(useCompositionStore, ['hasElement']),
-			isPresent() {
-				return this.hasElement(disk_documentHeader.HeaderElement.Boost);
-			}
-		},
-		template: `
-		<div
-			v-if="isPresent"
-			:id="containerId"
-			class="disk-document-header-boost-slot"
-			:data-testid="HeaderTestId.Boost"
-		></div>
 	`
 	});
 
@@ -844,6 +790,7 @@ this.BX.Disk = this.BX.Disk || {};
 			return {
 				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
 				ButtonSize: ui_vue3_components_button.ButtonSize,
+				ButtonState: ui_vue3_components_button.ButtonState,
 				EditControl,
 				EditIcon: ui_iconSet_api_core.Outline.EDIT_L,
 				EditorsControl,
@@ -863,10 +810,8 @@ this.BX.Disk = this.BX.Disk || {};
 				closedAt: 0,
 				menuComponent: null,
 				isMenuLoading: false,
-				spinner: null,
 				editModeState: null,
-				unsubscribeFromEditMode: null,
-				modeSpinner: null
+				unsubscribeFromEditMode: null
 			};
 		},
 		computed: {
@@ -932,14 +877,12 @@ this.BX.Disk = this.BX.Disk || {};
 		},
 		updated() {
 			this.syncButtonAttributes();
-			this.syncSpinner();
+			this.syncMenuBusy();
 			this.syncModeBusy();
 		},
 		beforeUnmount() {
 			this.unsubscribeFromEditMode?.();
 			this.unsubscribeFromEditMode = null;
-			this.destroySpinner();
-			this.destroyModeSpinner();
 		},
 		methods: {
 			async applyEditModeState(state) {
@@ -1012,7 +955,7 @@ this.BX.Disk = this.BX.Disk || {};
 				this.anchor = ui_vue3.markRaw(anchor);
 				if (this.menuComponent === null) {
 					this.isMenuLoading = true;
-					this.syncSpinner();
+					this.syncMenuBusy();
 					const component = await disk_documentHeader.loadMenu();
 					this.isMenuLoading = false;
 					this.menuComponent = component === null ? null : ui_vue3.markRaw(component);
@@ -1025,43 +968,14 @@ this.BX.Disk = this.BX.Disk || {};
 				this.isMenuOpen = false;
 				this.closedAt = performance.now();
 			},
-			syncSpinner() {
-				const control = this.control(EditorsControl);
-				if (control === null) {
-					return;
-				}
-				main_core.Dom.attr(control, 'aria-busy', String(this.isMenuLoading));
-				if (this.isMenuLoading) {
-					this.spinner ??= ui_vue3.markRaw(new ButtonSpinner());
-					this.spinner.showOver(control);
-					return;
-				}
-				this.destroySpinner();
-			},
-			destroySpinner() {
-				this.spinner?.destroy();
-				this.spinner = null;
+			syncMenuBusy() {
+				main_core.Dom.attr(this.control(EditorsControl), 'aria-busy', String(this.isMenuLoading));
 			},
 			syncModeBusy() {
 				if (this.editModeState === null) {
 					return;
 				}
-				const control = this.control(this.isViewOffered ? ViewControl : EditControl);
-				if (control === null) {
-					this.destroyModeSpinner();
-					return;
-				}
-				main_core.Dom.attr(control, 'aria-busy', String(this.isBusy));
-				if (this.isBusy) {
-					this.modeSpinner ??= ui_vue3.markRaw(new ButtonSpinner());
-					this.modeSpinner.showOver(control);
-					return;
-				}
-				this.destroyModeSpinner();
-			},
-			destroyModeSpinner() {
-				this.modeSpinner?.destroy();
-				this.modeSpinner = null;
+				main_core.Dom.attr(this.control(this.isViewOffered ? ViewControl : EditControl), 'aria-busy', String(this.isBusy));
 			},
 			async startEditing(editorCode) {
 				const composition = this.composition;
@@ -1099,6 +1013,7 @@ this.BX.Disk = this.BX.Disk || {};
 				:dataset="{ headerAction: ViewControl, testid: HeaderTestId.View }"
 				:size="ButtonSize.MEDIUM"
 				:style="AirButtonStyle.OUTLINE"
+				:state="isBusy ? ButtonState.WAITING : null"
 				@click="handleView"
 			/>
 			<UiButton
@@ -1110,6 +1025,7 @@ this.BX.Disk = this.BX.Disk || {};
 				:size="ButtonSize.MEDIUM"
 				:style="AirButtonStyle.FILLED"
 				:removeRightCorners="hasMenu"
+				:state="isBusy ? ButtonState.WAITING : null"
 				@click="handleEdit"
 			/>
 			<UiButton
@@ -1120,6 +1036,7 @@ this.BX.Disk = this.BX.Disk || {};
 				:style="AirButtonStyle.FILLED"
 				removeLeftCorners
 				dropdown
+				:state="isMenuLoading ? ButtonState.WAITING : null"
 				@click="toggleMenu"
 			/>
 			<component :is="menuComponent" v-if="isMenuOpen" :options="menuOptions" @close="closeMenu"/>
@@ -1221,6 +1138,22 @@ this.BX.Disk = this.BX.Disk || {};
 		</span>
 	`
 	});
+
+	class ButtonSpinner {
+		#loader = null;
+		showOver(target) {
+			this.#loader ??= new main_loader.Loader({
+				size: 20,
+				color: 'var(--ui-color-accent-main-primary)',
+				strokeWidth: 2
+			});
+			void this.#loader.show(target);
+		}
+		destroy() {
+			this.#loader?.destroy();
+			this.#loader = null;
+		}
+	}
 
 	const PencilSize = 20;
 	const CheckSize = 24;
@@ -1883,6 +1816,7 @@ this.BX.Disk = this.BX.Disk || {};
 			return {
 				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
 				ButtonSize: ui_vue3_components_button.ButtonSize,
+				ButtonState: ui_vue3_components_button.ButtonState,
 				HeaderTestId,
 				IconSize,
 				RetryControl,
@@ -1897,7 +1831,7 @@ this.BX.Disk = this.BX.Disk || {};
 			return {
 				spinner: null,
 				isRetrying: false,
-				retrySpinner: null
+				isFocusParked: false
 			};
 		},
 		computed: {
@@ -1936,19 +1870,17 @@ this.BX.Disk = this.BX.Disk || {};
 				if (!this.isFailed) {
 					return main_core.Loc.getMessage('DISK_DOCUMENT_HEADER_SAVE_STATUS_SAVED') ?? '';
 				}
-				if (this.editsInPlace) {
-					return this.failedLabel;
+				if (!this.editsInPlace && main_core.Type.isStringFilled(this.status.errorMessage)) {
+					return this.status.errorMessage;
 				}
-				return main_core.Type.isStringFilled(this.status.errorMessage) ? this.status.errorMessage : this.failedLabel;
-			},
-			failedLabel() {
 				return main_core.Loc.getMessage('DISK_DOCUMENT_HEADER_SAVE_STATUS_FAILED') ?? '';
 			},
 			reason() {
-				if (!this.isFailed || !this.editsInPlace || !main_core.Type.isStringFilled(this.status.errorMessage)) {
-					return '';
-				}
-				return this.status.errorMessage;
+				return this.isFailed && this.editsInPlace && main_core.Type.isStringFilled(this.status.errorMessage) ? this.status.errorMessage : '';
+			},
+			visibleReason() {
+				const isShown = this.isFailed && this.status.isReasonVisible === true;
+				return isShown ? this.reason : '';
 			},
 			announcement() {
 				return this.reason === '' ? this.message : `${this.message}. ${this.reason}`;
@@ -1963,6 +1895,15 @@ this.BX.Disk = this.BX.Disk || {};
 		watch: {
 			state() {
 				this.announceOutcome();
+			},
+			canRetry(isOffered) {
+				if (!isOffered) {
+					this.parkFocus();
+					return;
+				}
+				void this.$nextTick(() => {
+					this.restoreFocus();
+				});
 			}
 		},
 		mounted() {
@@ -1970,12 +1911,11 @@ this.BX.Disk = this.BX.Disk || {};
 		},
 		updated() {
 			this.syncSpinner();
-			this.syncRetrySpinner();
+			this.syncRetryBusy();
 		},
 		beforeUnmount() {
 			this.spinner?.destroy();
 			this.spinner = null;
-			this.destroyRetrySpinner();
 		},
 		methods: {
 			handleRetry() {
@@ -1986,31 +1926,48 @@ this.BX.Disk = this.BX.Disk || {};
 					return;
 				}
 				this.isRetrying = true;
-				this.syncRetrySpinner();
+				this.syncRetryBusy();
 				try {
 					await this.adapter.retrySave();
 				} finally {
 					this.isRetrying = false;
-					this.syncRetrySpinner();
+					this.syncRetryBusy();
 				}
 			},
-			syncRetrySpinner() {
+			syncRetryBusy() {
+				const control = this.findRetryControl();
+				if (control !== null) {
+					main_core.Dom.attr(control, 'aria-busy', String(this.isRetrying));
+				}
+			},
+			findRetryControl() {
 				const control = this.$el instanceof HTMLElement ? this.$el.querySelector(`[data-header-action="${RetryControl}"]`) : null;
-				if (!(control instanceof HTMLElement)) {
-					this.destroyRetrySpinner();
-					return;
-				}
-				main_core.Dom.attr(control, 'aria-busy', String(this.isRetrying));
-				if (this.isRetrying) {
-					this.retrySpinner ??= ui_vue3.markRaw(new ButtonSpinner());
-					this.retrySpinner.showOver(control);
-					return;
-				}
-				this.destroyRetrySpinner();
+				return control instanceof HTMLElement ? control : null;
 			},
-			destroyRetrySpinner() {
-				this.retrySpinner?.destroy();
-				this.retrySpinner = null;
+			parkFocus() {
+				const control = this.findRetryControl();
+				const focused = document.activeElement;
+				if (control === null || focused === null || !control.contains(focused)) {
+					return;
+				}
+				if (this.$el instanceof HTMLElement && this.isPresent) {
+					this.$el.focus({
+						preventScroll: true
+					});
+					this.isFocusParked = document.activeElement === this.$el;
+				}
+			},
+			restoreFocus() {
+				const isParkedHere = this.isFocusParked && this.$el instanceof HTMLElement && document.activeElement === this.$el;
+				this.isFocusParked = false;
+				if (isParkedHere) {
+					this.findRetryControl()?.focus({
+						preventScroll: true
+					});
+				}
+			},
+			handleBlur() {
+				this.isFocusParked = false;
 			},
 			announceOutcome() {
 				if (this.state === 'neutral' || this.isSaving || this.isAutosave) {
@@ -2037,6 +1994,8 @@ this.BX.Disk = this.BX.Disk || {};
 			class="disk-document-header-save-status"
 			:class="{ '--failed': isFailed }"
 			:data-testid="HeaderTestId.SaveStatus"
+			tabindex="-1"
+			@blur="handleBlur"
 		>
 			<div v-if="isSaving" ref="spinnerBox" class="disk-document-header-save-status__spinner"></div>
 			<BIcon
@@ -2045,19 +2004,21 @@ this.BX.Disk = this.BX.Disk || {};
 				:name="icon"
 				:color="iconColor"
 				:size="IconSize"
+				aria-hidden="true"
 			/>
 			<TextXs class="disk-document-header-save-status__text">{{ message }}</TextXs>
 			<TextXs
-				v-if="reason !== ''"
+				v-if="visibleReason !== ''"
 				class="disk-document-header-save-status__text disk-document-header-save-status__reason"
-			>{{ reason }}</TextXs>
+			>{{ visibleReason }}</TextXs>
 			<UiButton
 				v-if="canRetry"
 				class="disk-document-header-save-status__retry"
 				:text="retryCaption"
 				:dataset="{ headerAction: RetryControl, testid: HeaderTestId.SaveStatusRetry }"
-				:size="ButtonSize.EXTRA_SMALL"
-				:style="AirButtonStyle.PLAIN_ACCENT"
+				:size="ButtonSize.SMALL"
+				:style="AirButtonStyle.FILLED"
+				:state="isRetrying ? ButtonState.WAITING : null"
 				@click="handleRetry"
 			/>
 		</div>
@@ -2068,7 +2029,6 @@ this.BX.Disk = this.BX.Disk || {};
 		name: 'DiskDocumentHeader',
 		components: {
 			ActionBar,
-			BoostSlot,
 			ContentWarning,
 			EditAction,
 			EditRefusal,
@@ -2081,10 +2041,6 @@ this.BX.Disk = this.BX.Disk || {};
 			documentSessionHash: {
 				type: String,
 				default: ''
-			},
-			boostContainerId: {
-				type: String,
-				required: true
 			},
 			logoUrl: {
 				type: String,
@@ -2169,7 +2125,6 @@ this.BX.Disk = this.BX.Disk || {};
 				<SaveStatusIndicator/>
 			</div>
 			<div class="disk-document-header__end">
-				<BoostSlot :containerId="boostContainerId"/>
 				<EditRefusal/>
 				<ActionBar v-if="isView" chatOnly/>
 				<EditAction :showCaption="adaptation.showEditCaption"/>
@@ -2190,10 +2145,6 @@ this.BX.Disk = this.BX.Disk || {};
 				type: String,
 				default: ''
 			},
-			boostContainerId: {
-				type: String,
-				required: true
-			},
 			logoUrl: {
 				type: String,
 				default: ''
@@ -2202,7 +2153,6 @@ this.BX.Disk = this.BX.Disk || {};
 		template: `
 		<DocumentHeaderView
 			:documentSessionHash="documentSessionHash"
-			:boostContainerId="boostContainerId"
 			:logoUrl="logoUrl"
 		/>
 	`
@@ -2273,18 +2223,10 @@ this.BX.Disk = this.BX.Disk || {};
 			if (store.hasElement(disk_documentHeader.HeaderElement.Presence)) {
 				void loadInitialPresence(this.#context.documentSessionHash, this.#context.unifiedLinkSignature);
 			}
-			if (store.hasElement(disk_documentHeader.HeaderElement.Boost)) {
-				void disk_documentHeader.showBoost({
-					containerId: this.#context.boostContainerId,
-					sessionBoost: this.#context.sessionBoost,
-					isCancelled: () => this.#isUnmounted
-				});
-			}
 		}
 		#mount(pinia) {
 			const app = ui_vue3.BitrixVue.createApp(App, {
 				documentSessionHash: this.#context.documentSessionHash,
-				boostContainerId: this.#context.boostContainerId,
 				logoUrl: this.#context.logoUrl
 			});
 			app.use(pinia);
@@ -2310,6 +2252,7 @@ this.BX.Disk = this.BX.Disk || {};
 				const readsAsSaved = objectType === 'document' && !this.#editsInPlace();
 				this.#saveStatus.state = status.state === 'neutral' && readsAsSaved ? 'saved' : status.state;
 				this.#saveStatus.errorMessage = status.errorMessage;
+				this.#saveStatus.isReasonVisible = status.isReasonVisible;
 			});
 			this.#unsubscribeFromAdapter = main_core.Type.isFunction(unsubscribe) ? unsubscribe : null;
 		}
@@ -2836,7 +2779,6 @@ this.BX.Disk = this.BX.Disk || {};
 	}
 
 	exports.ActionBar = ActionBar;
-	exports.BoostSlot = BoostSlot;
 	exports.ContentWarning = ContentWarning;
 	exports.EditAction = EditAction;
 	exports.EditRefusal = EditRefusal;
@@ -2855,5 +2797,5 @@ this.BX.Disk = this.BX.Disk || {};
 	exports.useCompositionStore = useCompositionStore;
 	exports.usePresenceStore = usePresenceStore;
 
-})(this.BX.Disk.DocumentHeaderInternal = this.BX.Disk.DocumentHeaderInternal || {}, BX, BX.Vue3, BX.Vue3.Pinia, BX.Disk, BX.UI.Analytics, BX.UI.System.Typography.Vue, BX.UI.IconSet, window, BX.Vue3.Components, BX, BX.UI.IconSet, BX.Vue3.Directives, window, BX.UI.Accessibility, BX.UI);
+})(this.BX.Disk.DocumentHeaderInternal = this.BX.Disk.DocumentHeaderInternal || {}, BX, BX.Vue3, BX.Vue3.Pinia, BX.Disk, BX.UI.Analytics, BX.UI.System.Typography.Vue, BX.UI.IconSet, window, BX.Vue3.Components, BX.UI.IconSet, BX.Vue3.Directives, window, BX.UI.Accessibility, BX.UI, BX);
 //# sourceMappingURL=header.bundle.js.map

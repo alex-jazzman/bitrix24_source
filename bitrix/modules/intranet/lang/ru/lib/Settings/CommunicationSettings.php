@@ -45,3 +45,4 @@ $MESS["INTRANET_SETTINGS_FIELD_HINT_ALLOW_SEARCH_DOC_ON_MSGVER_1"] = 'Досту
 $MESS["INTRANET_SETTINGS_FIELD_HINT_ALLOW_BLOCK_DOC_ON_MSGVER_1"] = 'Блокировка не дает нескольким сотрудникам одновременно редактировать документ. #MORE_DETAILS#';
 $MESS['INTRANET_SETTINGS_FIELD_HINT_ALLOW_VIDEO_NOTE_DOWNLOAD_ON'] = 'Сотрудники смогут скачивать видеосообщения из чатов и сохранять их на Диск. Гостям скачивание недоступно независимо от настройки';
 $MESS['INTRANET_SETTINGS_FIELD_LABEL_ALLOW_VIDEO_NOTE_DOWNLOAD'] = 'Разрешить скачивать видеосообщения';
+$MESS['INTRANET_SETTINGS_FIELD_LABEL_SHOW_MESSAGE_INVITE'] = 'Показывать сообщения о приглашении сотрудников в общий чат';

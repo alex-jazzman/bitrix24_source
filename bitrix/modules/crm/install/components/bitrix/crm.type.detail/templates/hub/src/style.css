@@ -247,6 +247,19 @@
 	background: none;
 }
 
+/* While the dialog is open its search field, inside this host, holds the keyboard focus: the dialog puts the
+   focus there and points aria-activedescendant at the active option. A visibility: hidden field cannot take
+   the focus, so the host is visible for that time and still clipped to nothing. WCAG 2.1.1 / 4.1.2. */
+.crm-type-hub-custom-section__host.--dialog-open {
+	visibility: visible;
+}
+
+/* Only the search field is let out: the tags would otherwise reach the accessibility tree as unseen buttons
+   repeating the names of the passport button and of the dialog options. */
+.crm-type-hub-custom-section__host.--dialog-open .ui-tag-selector-tag {
+	visibility: hidden;
+}
+
 /* Days-before-close field of the dates feature: the bordered box is ours, the input is naked inside it. */
 /* The field draws itself now. It used to be a hand-built box — this div carried the border, the
    background and the radius, and the input inside was Naked — because the unit had to sit next to
@@ -324,7 +337,7 @@
 	align-self: center;
 	height: 90px;
 	margin-top: 0;
-	background: url('images/sp-passport-artwork-2.png') center / contain no-repeat;
+	background: url('images/sp-passport-artwork-2.webp') center / contain no-repeat;
 	border-radius: 0;
 }
 
@@ -381,6 +394,49 @@
 	max-width: 100%;
 }
 
+/* The address of the page under the placement button: the fixed prefix and the code in one row, the warning under
+   them. It takes the width of the content column, which the placement slot of the kit otherwise shrinks to. */
+.crm-type-hub-passport__page-address {
+	display: flex;
+	flex-direction: column;
+	align-self: stretch;
+	gap: var(--ui-space-stack-2xs);
+	margin-top: var(--ui-space-stack-2xs);
+}
+
+/* Baseline, not centre: the input shows its error under itself, and the prefix stays level with the typed code. */
+.crm-type-hub-passport__page-address-field {
+	display: flex;
+	align-items: baseline;
+	gap: var(--ui-space-inline-xs);
+}
+
+.crm-type-hub-passport__page-address-prefix {
+	flex: none;
+	max-width: 50%;
+	overflow: hidden;
+	color: var(--ui-color-base-3);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.crm-type-hub-passport__page-address-input {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.crm-type-hub-passport__page-address-input.--error {
+	margin-bottom: var(--ui-space-stack-xs);
+}
+
+.crm-type-hub-passport__page-address-input.--error input {
+	padding-block: var(--ui-space-inset-xs);
+}
+
+.crm-type-hub-passport__page-address-warning {
+	color: var(--ui-color-base-3);
+}
+
 /* Cards of a section stand 20px apart, like everything else in the shell column (the mockup keeps
    one rhythm for the header and the cards). The class had no rule at all, so the cards of the new
    tree were touching. */
@@ -388,22 +444,6 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--ui-space-stack-lg);
-}
-
-.crm-type-hub-start-catalog-section .crm-type-hub-feature-rows {
-	display: none;
-}
-
-.crm-type-hub-start-catalog-checkbox-control {
-	display: flex;
-	flex-direction: column;
-	gap: var(--ui-space-stack-3xs);
-}
-
-.crm-type-hub-start-catalog-checkbox-control__label {
-	display: flex;
-	align-items: flex-start;
-	gap: var(--ui-space-inline-xs);
 }
 
 /* The settings block of the wizard mockup: a tinted panel inside the section card holding one
@@ -1179,30 +1219,38 @@
 	margin-bottom: var(--ui-space-stack-xl);
 }
 
-/* Creation preview: the hub opened for a type that does not exist yet. The hero is the only live
-   block; every setting below it stays VISIBLE, defaults included — that is the whole reason the full
-   hub is opened on creation — and merely stops being operable.
+/* Creation preview: the hub opened for a type that does not exist yet. The hero stays live and visible;
+   settings stay visible but inert, except for the person tile.
 
-   The dimming hangs on the shell's own sections container, the single node whose reach is exactly
-   "every section and nothing else": the hero sits in a sibling slot (__passport) and the errors banner
-   is outside the shell altogether, so both keep full opacity and live pointers without one exception
-   rule. Selecting a class of the kit is deliberate, and the precedent is the panel z-index rule above:
-   the node is rendered by crm.settings-hub, no markup of ours reaches it, and the kit itself is not
-   touched by this.
+   The shell's sections wrapper provides the pointer guard. Each rendered section is dimmed separately
+   so the person section can stay fully visible, and only the section marked `card` opts back into pointer
+   input. The exception is tied to the recomposed tree, where that section owns sp-person.
 
-   opacity and pointer-events, and nothing else. filter, transform and contain would each make this
+   Use opacity and pointer-events only. filter, transform and contain would each make this
    element the containing block of the position:fixed save panel (hub-shell.css) and re-pin that bar
    from the slider to this column — the same trap the kit's own comment warns about. opacity does open
    a stacking context, but the popups and hints of the kit are rendered into <body>, outside this
-   subtree, so none of them is caught by it.
-
-   The keyboard and the screen reader are stopped elsewhere: app.ts puts `inert` on the content of
-   every section slot. pointer-events here is not a duplicate of it but the guard for a browser that
-   does not know `inert` yet — the save payload is collected from the store whole, so one click landing
-   on a toggle there would travel to the server with everything else. */
+   subtree, so none of them is caught by it. Keyboard and screen-reader blocking uses `inert` on each
+   control except the person tile; this pointer guard also covers browsers without inert support. */
 .crm-type-hub--creation-preview .crm-settings-hub-shell__sections {
-	opacity: .3;
 	pointer-events: none;
+}
+
+/* Other sections keep the original dimmed preview. The card section is undimmed because it contains
+   the one interactive setting. */
+.crm-type-hub--creation-preview .crm-settings-hub-shell__sections > .crm-settings-hub-section {
+	opacity: .3;
+}
+
+.crm-type-hub--creation-preview .crm-settings-hub-shell__sections > .crm-settings-hub-section[data-section-id="card"] {
+	opacity: 1;
+	pointer-events: auto;
+}
+
+/* Every neighbor, nested control, and fallback control in the person section stays dim and inert. */
+.crm-type-hub--creation-preview .crm-type-hub-cards-section.--person-preview [inert] {
+	pointer-events: none;
+	opacity: .3;
 }
 
 /* The hero's own Save and Cancel go into the kit's `action` slot, and the kit draws that slot inside its
@@ -1275,13 +1323,10 @@
 	}
 }
 
-/* The form the catalog of processes opens: a row of the "Движение процесса" card, drawn under the
-   grid of switches and belonging to the switch above it. */
 .crm-type-hub-start-catalog {
 	display: flex;
 	flex-direction: column;
-	gap: var(--ui-space-stack-2xs);
-	padding-top: var(--ui-space-inset-sm);
+	gap: var(--ui-space-stack-md);
 }
 
 .crm-type-hub-start-catalog__controls {
@@ -1289,14 +1334,6 @@
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--ui-space-inline-xs);
-}
-
-.crm-type-hub-start-catalog__title {
-	color: var(--ui-color-base-2);
-}
-
-.crm-type-hub-start-catalog__note {
-	color: var(--ui-color-base-4);
 }
 
 .crm-type-hub-start-catalog__error {

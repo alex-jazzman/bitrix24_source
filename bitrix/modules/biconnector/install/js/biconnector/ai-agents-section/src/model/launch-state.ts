@@ -1,6 +1,5 @@
 /** Values also identify rendered states in tests. */
 export const LaunchState = Object.freeze({
-	CardPending: 'ai-agents-card-pending',
 	RefusalTariff: 'ai-agents-refusal-tariff',
 	RefusalUnavailable: 'ai-agents-refusal-unavailable',
 	RefusalPreparing: 'ai-agents-refusal-preparing',
@@ -59,7 +58,7 @@ const PRESENTATION: { [state: string]: StatusPresentation } = Object.freeze({
 		severity: Severity.Error,
 	},
 	[LaunchState.RefusalPreparing]: {
-		phraseId: 'BICONNECTOR_AI_AGENTS_SECTION_REFUSAL_PREPARING',
+		phraseId: 'BICONNECTOR_AI_AGENTS_SECTION_REFUSAL_PREPARING_AGENT',
 		action: StatusAction.None,
 		severity: Severity.Error,
 	},

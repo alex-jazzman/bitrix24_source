@@ -1,7 +1,11 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, main_core_events, ui_popupcomponentsmaker, ui_infoHelper, ui_feedback_partnerform, main_popup, ui_buttons, ui_iconSet_outlined, intranet_partnerDiscontinue, main_date, intranet_vibeBalanceFormat, ui_system_tooltip, ui_a11y) {
+(function (exports, main_core, ui_notification, main_date, vibecodeconnector_openPlatform, intranet_vibeBalanceFormat, ui_system_tooltip, ui_iconSet_actions, ui_iconSet_outline, main_core_events, ui_a11y, ui_infoHelper, ui_popupcomponentsmaker, main_sidepanel, vibecodeconnector_aiLimits, vibecodeconnector_coworkAdmin, intranet_licenseWidget_implementationSection, ui_feedback_partnerform, main_popup, ui_buttons, ui_iconSet_outlined, intranet_partnerDiscontinue) {
 	'use strict';
+
+	function isVibeBalanceVisible(options) {
+		return options?.isAvailable === true && (options.balanceState === 'available' && options.balance !== null || options.balanceState === 'unavailable' && Boolean(options.dashboardUrl));
+	}
 
 	class Content extends main_core_events.EventEmitter {
 		cache = new main_core.Cache.MemoryCache();
@@ -25,6 +29,356 @@ this.BX = this.BX || {};
 				html: this.getLayout(),
 				minHeight: '58px'
 			};
+		}
+	}
+
+	class VibeBalanceAction {
+		#operationInProgress = false;
+		#onWaiting;
+		#onSettled;
+		#onActionChange;
+		#onError;
+		#purchaseUrl;
+		#refreshInProgress = false;
+		#onRefresh;
+		#onRefreshWaiting;
+		#onRefreshSettled;
+		constructor({
+			purchaseUrl = null,
+			onWaiting,
+			onSettled,
+			onActionChange,
+			onError,
+			onRefresh = () => {},
+			onRefreshWaiting = () => {},
+			onRefreshSettled = () => {}
+		} = {}) {
+			this.#purchaseUrl = purchaseUrl;
+			this.#onRefresh = onRefresh;
+			this.#onRefreshWaiting = onRefreshWaiting;
+			this.#onRefreshSettled = onRefreshSettled;
+			this.#onWaiting = main_core.Type.isFunction(onWaiting) ? onWaiting : () => {};
+			this.#onSettled = main_core.Type.isFunction(onSettled) ? onSettled : () => {};
+			this.#onActionChange = main_core.Type.isFunction(onActionChange) ? onActionChange : () => {};
+			this.#onError = main_core.Type.isFunction(onError) ? onError : () => {};
+		}
+		async run(action) {
+			if (action === 'purchase') {
+				this.#purchase();
+				return;
+			}
+			if (this.#operationInProgress || action !== 'request') {
+				return;
+			}
+			this.#operationInProgress = true;
+			this.#onWaiting();
+			try {
+				await this.#request();
+			} catch {
+				const message = main_core.Loc.getMessage('INTRANET_LICENSE_WIDGET_VIBE_BALANCE_ACTION_ERROR');
+				this.#onError(message);
+				ui_a11y.LiveAnnouncer.announce(message, 'assertive');
+			} finally {
+				this.#operationInProgress = false;
+				this.#onSettled();
+			}
+		}
+		async refresh() {
+			if (this.#refreshInProgress) {
+				return;
+			}
+			this.#refreshInProgress = true;
+			this.#onRefreshWaiting();
+			try {
+				const {
+					data
+				} = await main_core.ajax.runAction('vibecodeconnector.VibeBalance.refresh');
+				this.#onRefresh(data);
+			} catch {
+				const message = main_core.Loc.getMessage('INTRANET_VIBE_BALANCE_REFRESH_ERROR');
+				this.#onError(message);
+				ui_a11y.LiveAnnouncer.announce(message, 'assertive');
+			} finally {
+				this.#refreshInProgress = false;
+				this.#onRefreshSettled();
+			}
+		}
+		#purchase() {
+			const url = this.#purchaseUrl;
+			main_core.Page.redirect(url, {
+				allowedOrigins: [new URL(url).origin],
+				newTab: true
+			});
+		}
+		async #request() {
+			await main_core.ajax.runAction('vibecodeconnector.VibeBalance.requestTopUp', {
+				data: {}
+			});
+			this.#onActionChange('requested');
+			ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('INTRANET_LICENSE_WIDGET_VIBE_BALANCE_REQUEST_SENT'), 'polite');
+		}
+	}
+
+	class VibeBalanceContent extends Content {
+		#action;
+		#button = null;
+		#currentAction;
+		#balanceTooltip;
+		#formattedBalance;
+		#refreshButton = null;
+		constructor(options) {
+			super(options);
+			this.#formattedBalance = this.#hasBalance() ? intranet_vibeBalanceFormat.formatVibeBalance(options.balance) : null;
+			this.#currentAction = options.action;
+			this.#balanceTooltip = this.#getBalanceTooltip(options.lastFetchedAt);
+			this.#action = new VibeBalanceAction({
+				purchaseUrl: options.purchaseUrl,
+				onWaiting: () => this.#setWaiting(true),
+				onSettled: () => this.#setWaiting(false),
+				onActionChange: action => this.#setAction(action),
+				onError: message => this.#showError(message),
+				onRefresh: data => this.#updateBalance(data),
+				onRefreshWaiting: () => this.#setRefreshWaiting(true),
+				onRefreshSettled: () => this.#setRefreshWaiting(false)
+			});
+		}
+		getConfig() {
+			return {
+				html: this.getLayout(),
+				minHeight: '55px'
+			};
+		}
+		getLayout() {
+			return this.cache.remember('layout', () => main_core.Tag.render`
+			<div
+				class="license-widget-item license-widget-item--secondary license-widget-vibe-balance"
+				data-balance-alert="${this.getOptions().balanceAlert ?? 'none'}"
+				data-testid="intranet-vibe-balance-root"
+			>
+				<div class="license-widget-inner">
+					<div class="license-widget-vibe-balance__main">
+						${this.#getMain()}
+					</div>
+					${this.#getAction()}
+				</div>
+			</div>
+		`);
+		}
+		#hasBalance() {
+			return this.getOptions().balanceState === 'available' && this.getOptions().balance !== null && this.getOptions().balance !== undefined;
+		}
+		#getValue() {
+			const value = main_core.Tag.render`
+			<span>
+				<span data-testid="intranet-vibe-balance-value">${this.#formattedBalance}</span>
+				<span aria-hidden="true">\u00A0Ꝟ</span>
+			</span>
+		`;
+			if (this.#balanceTooltip !== '') {
+				main_core.Dom.attr(value, 'data-ui-tooltip', this.#balanceTooltip);
+				main_core.Dom.attr(value, 'data-ui-tooltip-position', 'bottom');
+			}
+			return value;
+		}
+		#getBalanceTooltip(timestamp) {
+			if (!Number.isInteger(timestamp) || timestamp <= 0) {
+				return '';
+			}
+			const format = main_date.DateTimeFormat.getFormat('FORMAT_DATETIME');
+			if (!format) {
+				return '';
+			}
+			const date = main_date.DateTimeFormat.format(format, main_date.Timezone.UserTime.getDate(timestamp));
+			return main_core.Loc.getMessage('INTRANET_LICENSE_WIDGET_VIBE_BALANCE_UPDATED_AT', {
+				'#DATE#': date
+			}) ?? '';
+		}
+		#getMain() {
+			const icon = main_core.Tag.render`
+			<span class="license-widget-item-icon license-widget-vibe-balance__icon" aria-hidden="true">
+				<span class="ui-icon-set --o-vibecode"></span>
+			</span>
+		`;
+			const title = main_core.Tag.render`<span>${main_core.Loc.getMessage('INTRANET_LICENSE_WIDGET_VIBE_BALANCE_TITLE') ?? ''}</span>`;
+			return main_core.Tag.render`
+			<div class="license-widget-content">
+				${this.#getPlatformButton(icon, 'platform-icon')}
+				<div class="license-widget-item-content license-widget-vibe-balance__content">
+					<div class="license-widget-item-name">
+						${this.#getPlatformButton(title, 'platform')}
+						${this.#hasBalance() ? this.#getHelp(true) : null}
+					</div>
+					${this.#hasBalance() ? main_core.Tag.render`
+						<div class="license-widget-item-info license-widget-vibe-balance__value-row">
+							<span class="license-widget-item-info-text">
+								${this.#getPlatformButton(this.#getValue(), 'platform-balance')}
+							</span>
+							${this.#getRefreshButton()}
+						</div>
+					` : main_core.Tag.render`<div class="license-widget-item-link">${this.#getHelp(false)}</div>`}
+				</div>
+			</div>
+		`;
+		}
+		#getRefreshButton() {
+			this.#refreshButton = main_core.Tag.render`
+			<button
+				type="button"
+				class="license-widget-vibe-balance__refresh"
+				data-testid="intranet-vibe-balance-refresh"
+				aria-label="${main_core.Loc.getMessage('INTRANET_VIBE_BALANCE_REFRESH_ARIA')}"
+				onclick="${() => this.#action.refresh()}"
+			>
+				<span class="ui-icon-set --o-refresh" aria-hidden="true"></span>
+			</button>
+		`;
+			return this.#refreshButton;
+		}
+		#setRefreshWaiting(waiting) {
+			main_core.Dom.attr(this.#refreshButton, 'aria-disabled', waiting ? 'true' : 'false');
+			main_core.Dom.attr(this.#refreshButton, 'aria-busy', waiting ? 'true' : 'false');
+			main_core.Dom.toggleClass(this.#refreshButton, '--waiting', waiting);
+		}
+		#updateBalance({
+			balance,
+			lastFetchedAt,
+			balanceAlert
+		}) {
+			const options = this.getOptions();
+			this.setOptions({
+				...options,
+				balance,
+				lastFetchedAt,
+				balanceAlert
+			});
+			this.#formattedBalance = intranet_vibeBalanceFormat.formatVibeBalance(balance);
+			this.#balanceTooltip = this.#getBalanceTooltip(lastFetchedAt);
+			const layout = this.getLayout();
+			main_core.Dom.attr(layout, 'data-balance-alert', balanceAlert ?? 'none');
+			const value = layout.querySelector('[data-testid="intranet-vibe-balance-value"]');
+			main_core.Dom.replace(value.parentElement, this.#getValue());
+			const label = main_core.Loc.getMessage('INTRANET_LICENSE_WIDGET_VIBE_BALANCE_GO') ?? '';
+			const title = main_core.Loc.getMessage('INTRANET_LICENSE_WIDGET_VIBE_BALANCE_TITLE') ?? '';
+			for (const target of ['platform-icon', 'platform', 'platform-balance']) {
+				const button = layout.querySelector(`[data-testid="intranet-vibe-balance-${target}"]`);
+				const name = [`${label}: ${title}`, target === 'platform-balance' ? this.#formattedBalance : null, this.#balanceTooltip].filter(Boolean).join('. ');
+				main_core.Dom.attr(button, 'aria-label', name);
+			}
+		}
+		#getHelp(asIcon) {
+			const label = main_core.Loc.getMessage('INTRANET_LICENSE_WIDGET_VIBE_BALANCE_HELP_ARIA') ?? '';
+			return main_core.Tag.render`
+			<button
+				type="button"
+				class="${asIcon ? 'license-widget-item-help' : 'license-widget-item-link-text'}"
+				data-testid="intranet-vibe-balance-help"
+				aria-label="${label}"
+				onclick="${() => BX.Helper.show('redirect=detail&code=28506820')}"
+			>
+				${asIcon ? '' : label}
+			</button>
+		`;
+		}
+		#getPlatformButton(content, target) {
+			const label = main_core.Loc.getMessage('INTRANET_LICENSE_WIDGET_VIBE_BALANCE_GO') ?? '';
+			const accessibleLabel = [`${label}: ${main_core.Loc.getMessage('INTRANET_LICENSE_WIDGET_VIBE_BALANCE_TITLE') ?? ''}`, target === 'platform-balance' ? this.#formattedBalance : null, this.#balanceTooltip].filter(Boolean).join('. ');
+			const button = main_core.Tag.render`
+			<button
+				type="button"
+				class="license-widget-vibe-balance__platform-button"
+				data-testid="intranet-vibe-balance-${target}"
+				aria-label="${accessibleLabel}"
+				onclick="${() => this.#openDashboard()}"
+			>
+				${content}
+			</button>
+		`;
+			button.disabled = !vibecodeconnector_openPlatform.getPlatformUrl();
+			return button;
+		}
+		#getAction() {
+			if (this.#hasBalance() && this.#currentAction === 'none') {
+				return null;
+			}
+			if (!this.#hasBalance() && !vibecodeconnector_openPlatform.getPlatformUrl()) {
+				return null;
+			}
+			if (this.#hasBalance() && this.#currentAction === 'requested') {
+				return this.#getRequestedStatus();
+			}
+			const label = this.#hasBalance() ? this.#getActionLabel(this.#currentAction) : main_core.Loc.getMessage('INTRANET_LICENSE_WIDGET_VIBE_BALANCE_GO') ?? '';
+			this.#button = main_core.Tag.render`
+			<button
+				type="button"
+				class="license-widget-item-btn license-widget-vibe-balance__button"
+				data-testid="intranet-vibe-balance-action"
+				aria-label="${label}"
+				onclick="${() => this.#runAction()}"
+			>
+				${label}
+			</button>
+		`;
+			return this.#button;
+		}
+		#getRequestedStatus() {
+			return main_core.Tag.render`
+			<span class="license-widget-vibe-balance__status" data-testid="intranet-vibe-balance-action">
+				${this.#getActionLabel('requested')}
+			</span>
+		`;
+		}
+		#runAction() {
+			if (this.#hasBalance()) {
+				this.#action.run(this.#currentAction);
+				return;
+			}
+			this.#openDashboard();
+		}
+		#openDashboard() {
+			vibecodeconnector_openPlatform.openPlatform();
+		}
+		#getActionLabel(action) {
+			const suffix = {
+				purchase: 'PURCHASE',
+				request: 'REQUEST',
+				requested: 'REQUESTED'
+			}[action];
+			return main_core.Loc.getMessage(`INTRANET_LICENSE_WIDGET_VIBE_BALANCE_${suffix}`) ?? '';
+		}
+		#setWaiting(waiting) {
+			if (this.#button) {
+				main_core.Dom.attr(this.#button, 'aria-disabled', waiting ? 'true' : 'false');
+				main_core.Dom.toggleClass(this.#button, '--waiting', waiting);
+			}
+		}
+		#setAction(action) {
+			this.#currentAction = action;
+			if (this.#button) {
+				if (action === 'requested') {
+					const restoreFocus = document.activeElement === this.#button;
+					const status = this.#getRequestedStatus();
+					if (restoreFocus) {
+						main_core.Dom.attr(status, 'tabindex', '-1');
+					}
+					main_core.Dom.replace(this.#button, status);
+					this.#button = null;
+					if (restoreFocus) {
+						status.focus();
+					}
+					return;
+				}
+				this.#button.textContent = this.#getActionLabel(action);
+				this.#button.disabled = true;
+				main_core.Dom.attr(this.#button, 'aria-label', this.#getActionLabel(action));
+			}
+		}
+		#showError(message) {
+			ui_notification.Center.notify({
+				content: main_core.Text.encode(message),
+				position: ui_notification.Position.TOP_RIGHT,
+				useAirDesign: true,
+				announce: false
+			});
 		}
 	}
 
@@ -152,6 +506,42 @@ this.BX = this.BX || {};
 		}
 	}
 
+	class AiLimitsContent extends Content {
+		#widget = null;
+		getLayout() {
+			return this.cache.remember('layout', () => {
+				const scope = this.getOptions().view.scope;
+				const container = main_core.Tag.render`<div data-testid="ai-limits-${scope}-widget-row"></div>`;
+				this.#widget = new vibecodeconnector_aiLimits.AiLimitsWidget(container, this.getOptions().view, {
+					onHintVisibility: this.getOptions().onHintVisibility,
+					onPersonalOpen: view => {
+						const host = this.getOptions().host;
+						this.#widget.openPersonalFromWidget(host.getBasePopup().getPopup(), host.getOptions().target, view, () => host.show());
+					}
+				});
+				return container;
+			});
+		}
+		getConfig() {
+			return {
+				html: this.getLayout(),
+				padding: 0,
+				attrs: {
+					'data-vibecodeconnector-ai-limits-widget': this.getOptions().view.scope
+				}
+			};
+		}
+		show() {
+			void this.#widget?.show();
+		}
+		close() {
+			this.#widget?.close();
+		}
+		destroy() {
+			this.#widget?.destroy();
+		}
+	}
+
 	const baasWidgetMarker = Symbol('baas widget');
 	class BaasContent extends MarketContent {
 		getConfig() {
@@ -264,6 +654,42 @@ this.BX = this.BX || {};
 				return '--baas-active';
 			}
 			return '--baas-default';
+		}
+	}
+
+	class ImplementationSectionContent extends Content {
+		#card = null;
+		constructor(options) {
+			super(options);
+			this.setEventNamespace('BX.Intranet.LicenseWidget.Content.ImplementationSection');
+		}
+		getConfig() {
+			return {
+				html: this.getLayout(),
+				className: 'license-widget-section-with-box'
+			};
+		}
+		getLayout() {
+			return this.#getCard().getLayout();
+		}
+		updateProgress(options) {
+			this.setOptions({
+				...this.getOptions(),
+				...options
+			});
+			this.#card?.updateProgress(this.getOptions().progress);
+		}
+		destroy() {
+			this.#card?.destroy();
+		}
+		#getCard() {
+			if (!this.#card) {
+				this.#card = new intranet_licenseWidget_implementationSection.ImplementationSectionCard(this.getOptions());
+				this.#card.subscribe('openChild', () => {
+					main_core_events.EventEmitter.emit(main_core_events.EventEmitter.GLOBAL_TARGET, 'BX.Intranet.LicenseWidget.Popup:openChild');
+				});
+			}
+			return this.#card;
 		}
 	}
 
@@ -1070,283 +1496,6 @@ this.BX = this.BX || {};
 		}
 	}
 
-	class VibeBalanceAction {
-		#operationInProgress = false;
-		#onWaiting;
-		#onSettled;
-		#onActionChange;
-		#onError;
-		#purchaseUrl;
-		constructor({
-			purchaseUrl = null,
-			onWaiting,
-			onSettled,
-			onActionChange,
-			onError
-		} = {}) {
-			this.#purchaseUrl = purchaseUrl;
-			this.#onWaiting = main_core.Type.isFunction(onWaiting) ? onWaiting : () => {};
-			this.#onSettled = main_core.Type.isFunction(onSettled) ? onSettled : () => {};
-			this.#onActionChange = main_core.Type.isFunction(onActionChange) ? onActionChange : () => {};
-			this.#onError = main_core.Type.isFunction(onError) ? onError : () => {};
-		}
-		async run(action) {
-			if (action === 'purchase') {
-				this.#purchase();
-				return;
-			}
-			if (this.#operationInProgress || action !== 'request') {
-				return;
-			}
-			this.#operationInProgress = true;
-			this.#onWaiting();
-			try {
-				await this.#request();
-			} catch {
-				const message = main_core.Loc.getMessage('INTRANET_LICENSE_WIDGET_VIBE_BALANCE_ACTION_ERROR');
-				this.#onError(message);
-				ui_a11y.LiveAnnouncer.announce(message, 'assertive');
-			} finally {
-				this.#operationInProgress = false;
-				this.#onSettled();
-			}
-		}
-		#purchase() {
-			const url = this.#purchaseUrl;
-			main_core.Page.redirect(url, {
-				allowedOrigins: [new URL(url).origin],
-				newTab: true
-			});
-		}
-		async #request() {
-			await main_core.ajax.runAction('vibecodeconnector.VibeBalance.requestTopUp', {
-				data: {}
-			});
-			this.#onActionChange('requested');
-			ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('INTRANET_LICENSE_WIDGET_VIBE_BALANCE_REQUEST_SENT'), 'polite');
-		}
-	}
-
-	class VibeBalanceContent extends Content {
-		#action;
-		#button = null;
-		#error = null;
-		#currentAction;
-		#balanceTooltip;
-		#formattedBalance;
-		constructor(options) {
-			super(options);
-			this.#formattedBalance = this.#hasBalance() ? intranet_vibeBalanceFormat.formatVibeBalance(options.balance) : null;
-			this.#currentAction = options.action;
-			this.#balanceTooltip = this.#getBalanceTooltip(options.lastFetchedAt);
-			this.#action = new VibeBalanceAction({
-				purchaseUrl: options.purchaseUrl,
-				onWaiting: () => this.#setWaiting(true),
-				onSettled: () => this.#setWaiting(false),
-				onActionChange: action => this.#setAction(action),
-				onError: message => this.#showError(message)
-			});
-		}
-		getConfig() {
-			return {
-				html: this.getLayout(),
-				minHeight: '55px'
-			};
-		}
-		getLayout() {
-			return this.cache.remember('layout', () => main_core.Tag.render`
-			<div
-				class="license-widget-item license-widget-item--secondary license-widget-vibe-balance"
-				data-balance-alert="${this.getOptions().balanceAlert ?? 'none'}"
-				data-testid="intranet-vibe-balance-root"
-			>
-				<div class="license-widget-inner">
-					<div class="license-widget-vibe-balance__main">
-						${this.#getMain()}
-							<div class="license-widget-vibe-balance__error" role="status" aria-live="polite"></div>
-						</div>
-					${this.#getAction()}
-				</div>
-			</div>
-		`);
-		}
-		#hasBalance() {
-			return this.getOptions().balanceState === 'available' && this.getOptions().balance !== null;
-		}
-		#getValue() {
-			const value = main_core.Tag.render`
-			<span>
-				<span data-testid="intranet-vibe-balance-value">${this.#formattedBalance}</span>
-				<span aria-hidden="true">\u00A0Ꝟ</span>
-			</span>
-		`;
-			if (this.#balanceTooltip !== '') {
-				main_core.Dom.attr(value, 'data-ui-tooltip', this.#balanceTooltip);
-				main_core.Dom.attr(value, 'data-ui-tooltip-position', 'bottom');
-			}
-			return value;
-		}
-		#getBalanceTooltip(timestamp) {
-			if (!Number.isInteger(timestamp) || timestamp <= 0) {
-				return '';
-			}
-			const format = main_date.DateTimeFormat.getFormat('FORMAT_DATETIME');
-			if (!format) {
-				return '';
-			}
-			const date = main_date.DateTimeFormat.format(format, timestamp);
-			return main_core.Loc.getMessage('INTRANET_LICENSE_WIDGET_VIBE_BALANCE_UPDATED_AT', {
-				'#DATE#': date
-			}) ?? '';
-		}
-		#getMain() {
-			const icon = main_core.Tag.render`
-			<span class="license-widget-item-icon license-widget-vibe-balance__icon" aria-hidden="true">
-				<span class="ui-icon-set --o-vibecode"></span>
-			</span>
-		`;
-			const title = main_core.Tag.render`<span>${main_core.Loc.getMessage('INTRANET_LICENSE_WIDGET_VIBE_BALANCE_TITLE') ?? ''}</span>`;
-			return main_core.Tag.render`
-			<div class="license-widget-content">
-				${this.#getPlatformButton(icon, 'platform-icon')}
-				<div class="license-widget-item-content license-widget-vibe-balance__content">
-					<div class="license-widget-item-name">
-						${this.#getPlatformButton(title, 'platform')}
-						${this.#hasBalance() ? this.#getHelp(true) : null}
-					</div>
-					${this.#hasBalance() ? main_core.Tag.render`
-						<div class="license-widget-item-info license-widget-vibe-balance__value-row">
-							<span class="license-widget-item-info-text">
-								${this.#getPlatformButton(this.#getValue(), 'platform-balance')}
-							</span>
-						</div>
-					` : main_core.Tag.render`<div class="license-widget-item-link">${this.#getHelp(false)}</div>`}
-				</div>
-			</div>
-		`;
-		}
-		#getHelp(asIcon) {
-			const label = main_core.Loc.getMessage('INTRANET_LICENSE_WIDGET_VIBE_BALANCE_HELP_ARIA') ?? '';
-			return main_core.Tag.render`
-			<button
-				type="button"
-				class="${asIcon ? 'license-widget-item-help' : 'license-widget-item-link-text'}"
-				data-testid="intranet-vibe-balance-help"
-				aria-label="${label}"
-				onclick="${() => BX.Helper.show('redirect=detail&code=28506820')}"
-			>
-				${asIcon ? '' : label}
-			</button>
-		`;
-		}
-		#getPlatformButton(content, target) {
-			const label = main_core.Loc.getMessage('INTRANET_LICENSE_WIDGET_VIBE_BALANCE_GO') ?? '';
-			const accessibleLabel = [`${label}: ${main_core.Loc.getMessage('INTRANET_LICENSE_WIDGET_VIBE_BALANCE_TITLE') ?? ''}`, target === 'platform-balance' ? this.#formattedBalance : null, this.#balanceTooltip].filter(Boolean).join('. ');
-			const button = main_core.Tag.render`
-			<button
-				type="button"
-				class="license-widget-vibe-balance__platform-button"
-				data-testid="intranet-vibe-balance-${target}"
-				aria-label="${accessibleLabel}"
-				onclick="${() => this.#openDashboard()}"
-			>
-				${content}
-			</button>
-		`;
-			button.disabled = !this.getOptions().dashboardUrl;
-			return button;
-		}
-		#getAction() {
-			if (this.#hasBalance() && this.#currentAction === 'none') {
-				return null;
-			}
-			if (!this.#hasBalance() && !this.getOptions().dashboardUrl) {
-				return null;
-			}
-			if (this.#hasBalance() && this.#currentAction === 'requested') {
-				return this.#getRequestedStatus();
-			}
-			const label = this.#hasBalance() ? this.#getActionLabel(this.#currentAction) : main_core.Loc.getMessage('INTRANET_LICENSE_WIDGET_VIBE_BALANCE_GO') ?? '';
-			this.#button = main_core.Tag.render`
-			<button
-				type="button"
-				class="license-widget-item-btn license-widget-vibe-balance__button"
-				data-testid="intranet-vibe-balance-action"
-				aria-label="${label}"
-				onclick="${() => this.#runAction()}"
-			>
-				${label}
-			</button>
-		`;
-			return this.#button;
-		}
-		#getRequestedStatus() {
-			return main_core.Tag.render`
-			<span class="license-widget-vibe-balance__status" data-testid="intranet-vibe-balance-action">
-				${this.#getActionLabel('requested')}
-			</span>
-		`;
-		}
-		#runAction() {
-			if (this.#hasBalance()) {
-				this.#action.run(this.#currentAction);
-				return;
-			}
-			this.#openDashboard();
-		}
-		#openDashboard() {
-			const url = this.getOptions().dashboardUrl;
-			const origin = new URL(url, main_core.Page.getRootWindow().location.href).origin;
-			main_core.Page.redirect(url, {
-				allowedOrigins: [origin],
-				newTab: true
-			});
-		}
-		#getActionLabel(action) {
-			const suffix = {
-				purchase: 'PURCHASE',
-				request: 'REQUEST',
-				requested: 'REQUESTED'
-			}[action];
-			return main_core.Loc.getMessage(`INTRANET_LICENSE_WIDGET_VIBE_BALANCE_${suffix}`) ?? '';
-		}
-		#setWaiting(waiting) {
-			if (this.#button) {
-				main_core.Dom.attr(this.#button, 'aria-disabled', waiting ? 'true' : 'false');
-				main_core.Dom.toggleClass(this.#button, '--waiting', waiting);
-			}
-		}
-		#setAction(action) {
-			this.#currentAction = action;
-			if (this.#button) {
-				if (action === 'requested') {
-					const restoreFocus = document.activeElement === this.#button;
-					const status = this.#getRequestedStatus();
-					if (restoreFocus) {
-						main_core.Dom.attr(status, 'tabindex', '-1');
-					}
-					main_core.Dom.replace(this.#button, status);
-					this.#button = null;
-					if (restoreFocus) {
-						status.focus();
-					}
-					return;
-				}
-				this.#button.textContent = this.#getActionLabel(action);
-				this.#button.disabled = true;
-				main_core.Dom.attr(this.#button, 'aria-label', this.#getActionLabel(action));
-			}
-		}
-		#showError(message) {
-			this.#error ??= this.getLayout().querySelector('.license-widget-vibe-balance__error');
-			this.#error.textContent = message;
-		}
-	}
-
-	function isVibeBalanceVisible(options) {
-		return options?.isAvailable === true && (options.balanceState === 'available' && options.balance !== null || options.balanceState === 'unavailable' && Boolean(options.dashboardUrl));
-	}
-
 	class Popup extends main_core_events.EventEmitter {
 		#cache = new main_core.Cache.MemoryCache();
 		constructor(options) {
@@ -1361,8 +1510,21 @@ this.BX = this.BX || {};
 		getOptions() {
 			return this.#cache.get('options', {});
 		}
+		updateImplementationSection(implementationSection) {
+			this.setOptions({
+				...this.getOptions(),
+				content: {
+					...this.getOptions().content,
+					implementationSection
+				}
+			});
+			const implementationSectionContent = this.#cache.get('implementation-section-content', null);
+			implementationSectionContent?.updateProgress(implementationSection);
+		}
 		show() {
 			this.getBasePopup().show();
+			this.#cache.get('ai-limits-content')?.show();
+			this.#cache.get('personal-ai-limits')?.show();
 			this.emit('show');
 		}
 		close() {
@@ -1371,12 +1533,23 @@ this.BX = this.BX || {};
 		getBasePopup() {
 			return this.#cache.remember('popup', () => {
 				this.emit('init');
-				return new ui_popupcomponentsmaker.PopupComponentsMaker({
+				const popup = new ui_popupcomponentsmaker.PopupComponentsMaker({
 					target: this.getOptions().target,
 					width: 374,
 					content: this.#getContent(),
 					popupLoader: this.getOptions().loader
 				});
+				popup.getPopup().subscribe('onAfterClose', () => {
+					this.#cache.get('ai-limits-content')?.close();
+					this.#cache.get('personal-ai-limits')?.close();
+					this.emit('close');
+				});
+				popup.getPopup().subscribe('onDestroy', () => {
+					this.#cache.get('ai-limits-content')?.destroy();
+					this.#cache.get('personal-ai-limits')?.destroy();
+					this.emit('destroy');
+				});
+				return popup;
 			});
 		}
 		#getContent() {
@@ -1385,14 +1558,57 @@ this.BX = this.BX || {};
 				if (this.getOptions().content.license.isAvailable) {
 					content.push(this.#getLicenseContent().getConfig());
 				}
-				if (isVibeBalanceVisible(this.getOptions().content.vibeBalance)) {
-					content.push(this.#getVibeBalanceContent().getConfig());
-				}
+				const rows = [];
+				const company = this.#getAiLimitsContent();
 				if (this.getOptions().content.market.isAvailable) {
-					content.push(this.#getMarketContent(false).getConfig());
+					const market = this.#getMarketContent(false).getConfig();
+					if (company) {
+						rows.push({
+							...market,
+							minHeight: '48px'
+						});
+					} else {
+						content.push(market);
+					}
+				}
+				if (company) {
+					rows.push(company.getConfig());
+				}
+				if (isVibeBalanceVisible(this.getOptions().content.vibeBalance)) {
+					rows.push(this.#getVibeBalanceContent().getConfig());
+				}
+				const cowork = this.getOptions().content.cowork;
+				const personal = cowork?.personalAiLimits;
+				if (personal?.scope === 'personal' && personal.ui?.eligible === true) {
+					const limits = new AiLimitsContent({
+						view: personal,
+						host: this
+					});
+					this.#cache.set('personal-ai-limits', limits);
+					rows.push(vibecodeconnector_coworkAdmin.createCoworkSubscriptionRow(limits.getConfig(), cowork.isAdminAvailable));
+				} else if (cowork?.isAdminAvailable) {
+					rows.push({
+						html: vibecodeconnector_coworkAdmin.createCoworkAdminLink(),
+						padding: 0
+					});
+				}
+				if (rows.length > 0) {
+					content.push({
+						html: rows.map(row => ({
+							...row,
+							withoutBackground: true
+						})),
+						className: 'intranet-license-widget-subscription-group',
+						attrs: {
+							'data-testid': 'license-widget-subscription-group'
+						}
+					});
 				}
 				if (this.getOptions().content.baas.isAvailable) {
 					content.push(this.#getBaasContent(false).getConfig());
+				}
+				if (this.getOptions().content.implementationSection?.isAvailable) {
+					content.push(this.#getImplementationSectionContent().getConfig());
 				}
 				if (this.getOptions().content.integrator?.isAvailable) {
 					content.push(this.#getIntegratorContent(false).getConfig());
@@ -1413,6 +1629,20 @@ this.BX = this.BX || {};
 					content.push(consultationContent);
 				}
 				return content;
+			});
+		}
+		#getAiLimitsContent() {
+			return this.#cache.remember('ai-limits-content', () => {
+				const view = this.getOptions().content.aiLimits;
+				if (view?.scope !== 'company' || view.ui?.eligible !== true) {
+					return null;
+				}
+				return new AiLimitsContent({
+					view,
+					onHintVisibility: (shown, sliderOpening) => {
+						this.getBasePopup().getPopup().setAutoHide(!shown && !sliderOpening && !main_sidepanel.SidePanel.Instance.isOpen());
+					}
+				});
 			});
 		}
 		#getLicenseContent() {
@@ -1453,6 +1683,13 @@ this.BX = this.BX || {};
 				});
 			});
 		}
+		#getImplementationSectionContent() {
+			return this.#cache.remember('implementation-section-content', () => {
+				return new ImplementationSectionContent({
+					...this.getOptions().content.implementationSection
+				});
+			});
+		}
 		#getPurchaseHistoryContent() {
 			return this.#cache.remember('purchase-history-content', () => {
 				return new PurchaseHistoryContent({
@@ -1489,12 +1726,42 @@ this.BX = this.BX || {};
 			});
 		}
 		setEventHandlers() {
+			let openSliders = 0;
 			const close = () => {
 				this.close();
 			};
+			const keepOpenForSlider = () => {
+				const popup = this.getBasePopup().getPopup();
+				if (popup.isShown()) {
+					openSliders++;
+					popup.setAutoHide(false);
+					popup.setClosingByEsc(false);
+				}
+			};
+			const restoreAutoHide = () => {
+				if (openSliders === 0) {
+					return;
+				}
+				openSliders--;
+				if (openSliders === 0) {
+					setTimeout(() => {
+						if (openSliders === 0) {
+							const popup = this.getBasePopup().getPopup();
+							popup.setAutoHide(true);
+							popup.setClosingByEsc(true);
+						}
+					}, 0);
+				}
+			};
 			this.subscribe('init', () => {
-				main_core_events.EventEmitter.subscribe(main_core_events.EventEmitter.GLOBAL_TARGET, 'SidePanel.Slider:onOpenStart', close);
+				main_core_events.EventEmitter.subscribe(main_core_events.EventEmitter.GLOBAL_TARGET, 'SidePanel.Slider:onOpenStart', keepOpenForSlider);
+				main_core_events.EventEmitter.subscribe(main_core_events.EventEmitter.GLOBAL_TARGET, 'SidePanel.Slider:onCloseComplete', restoreAutoHide);
 				main_core_events.EventEmitter.subscribe(main_core_events.EventEmitter.GLOBAL_TARGET, 'BX.Intranet.LicenseWidget.Popup:openChild', close);
+			});
+			this.subscribe('destroy', () => {
+				main_core_events.EventEmitter.unsubscribe(main_core_events.EventEmitter.GLOBAL_TARGET, 'SidePanel.Slider:onOpenStart', keepOpenForSlider);
+				main_core_events.EventEmitter.unsubscribe(main_core_events.EventEmitter.GLOBAL_TARGET, 'SidePanel.Slider:onCloseComplete', restoreAutoHide);
+				main_core_events.EventEmitter.unsubscribe(main_core_events.EventEmitter.GLOBAL_TARGET, 'BX.Intranet.LicenseWidget.Popup:openChild', close);
 			});
 		}
 	}
@@ -1502,6 +1769,14 @@ this.BX = this.BX || {};
 	class LicenseWidget {
 		#cache = new main_core.Cache.MemoryCache();
 		static #instance;
+		constructor() {
+			main_core_events.EventEmitter.subscribe(main_core_events.EventEmitter.GLOBAL_TARGET, 'BX.Intranet.ImplementationSection:stateChanged', event => {
+				const implementationSection = event.getData()?.implementationSection;
+				if (main_core.Type.isPlainObject(implementationSection)) {
+					this.#updateImplementationSection(implementationSection);
+				}
+			});
+		}
 		static getInstance() {
 			if (!this.#instance) {
 				this.#instance = new this();
@@ -1509,9 +1784,6 @@ this.BX = this.BX || {};
 			return this.#instance;
 		}
 		show() {
-			if (this.#getPopup().getBasePopup().isShown()) {
-				return;
-			}
 			this.#getPopup().show();
 		}
 		setOptions(options) {
@@ -1520,6 +1792,22 @@ this.BX = this.BX || {};
 		}
 		getOptions() {
 			return this.#cache.get('options', {});
+		}
+		#updateImplementationSection(implementationSection) {
+			const options = this.getOptions();
+			const implementationSectionOptions = {
+				...options.data?.implementationSection,
+				...implementationSection
+			};
+			this.#cache.set('options', {
+				...options,
+				data: {
+					...options.data,
+					implementationSection: implementationSectionOptions
+				}
+			});
+			const popup = this.#cache.get('popup', null);
+			popup?.updateImplementationSection(implementationSectionOptions);
 		}
 		#getPopup() {
 			return this.#cache.remember('popup', () => {
@@ -1533,8 +1821,22 @@ this.BX = this.BX || {};
 			});
 		}
 	}
+	function renderLicenseBilling(options) {
+		const content = [];
+		if (options.market?.isAvailable === true) {
+			content.push(new MarketContent({
+				...options.market,
+				isSmall: false
+			}).getLayout());
+		}
+		if (isVibeBalanceVisible(options.vibeBalance)) {
+			content.push(new VibeBalanceContent(options.vibeBalance).getLayout());
+		}
+		return main_core.Tag.render`<div>${content}</div>`;
+	}
 
 	exports.LicenseWidget = LicenseWidget;
+	exports.renderLicenseBilling = renderLicenseBilling;
 
-})(this.BX.Intranet = this.BX.Intranet || {}, BX, BX.Event, BX.UI, BX.UI, BX.UI.Feedback, BX.Main, BX.UI, BX, BX.Intranet, BX.Main, BX.Intranet, BX.UI.System.Tooltip, BX.UI.Accessibility);
+})(this.BX.Intranet = this.BX.Intranet || {}, BX, BX.UI.Notification, BX.Main, BX.Vibecodeconnector, BX.Intranet, BX.UI.System.Tooltip, window, window, BX.Event, BX.UI.Accessibility, BX.UI, BX.UI, BX.SidePanel, BX.Vibecodeconnector, BX.Vibecodeconnector, BX.Intranet.LicenseWidgetImplementationSection, BX.UI.Feedback, BX.Main, BX.UI, BX, BX.Intranet);
 //# sourceMappingURL=license-widget.bundle.js.map

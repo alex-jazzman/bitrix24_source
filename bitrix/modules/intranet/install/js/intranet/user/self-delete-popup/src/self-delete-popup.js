@@ -257,7 +257,7 @@ export class SelfDeletePopup
 
 	#openTransferRightsHelpdesk(): void
 	{
-		BX.Helper.show(TransferRightsHelpdeskCode);
+		top.BX.Helper.show(TransferRightsHelpdeskCode);
 	}
 
 	#openPortalDelete(): void

@@ -2,24 +2,41 @@ import { MenuManager, Menu } from 'main.popup';
 import { Dom, Tag, Event, Type } from 'main.core';
 import { RatingStars } from "market.rating-stars";
 import { MarketLinks } from "market.market-links";
+import { RichLoc } from 'ui.vue3.components.rich-loc';
 import { AiSearchEventType, sendAiSearchEvent } from 'market.ai-search-event';
 import { buildSearchAction, createRequestCounter, appendUniqueApps } from './search-request';
 import { SearchCorrection } from './search-correction';
 import { BIcon, Set as IconSet } from 'ui.icon-set.api.vue';
+import { getApplicationLimitStatus } from 'market.application-limit-status';
 
 import 'ui.forms';
 import 'ui.icon-set.main';
 import 'ui.design-tokens';
 import "./toolbar.css";
 
+function createApplicationLimitLabel(name, count)
+{
+	const label = document.createElement('span');
+	label.textContent = name;
+
+	const counter = document.createElement('span');
+	counter.className = 'market-toolbar__application-limit-counter';
+	counter.textContent = count > 99 ? '99+' : String(count);
+	counter.setAttribute('aria-hidden', 'true');
+	label.append(counter);
+
+	return label;
+}
+
 export const Toolbar = {
 	components: {
 		RatingStars,
+		RichLoc,
 		SearchCorrection,
 		BIcon,
 	},
 	props: [
-		'categories', 'searchFilters', 'menuInfo', 'marketAction', 'searchAction', 'aiSearchEnabled',
+		'categories', 'searchFilters', 'menuInfo', 'marketAction', 'searchAction', 'aiSearchEnabled', 'vibecodeDashboardUrl',
 	],
 	setup: function ()
 	{
@@ -62,6 +79,13 @@ export const Toolbar = {
 		}
 	},
 	computed: {
+		integrationDescriptionMessageCode(): string
+		{
+			return this.vibecodeDashboardUrl
+				? 'MARKET_TOOLBAR_JS_MAKE_OR_PUBLISH_YOUR_INTEGRATION_WITH_VIBECODE'
+				: 'MARKET_TOOLBAR_JS_MAKE_OR_PUBLISH_YOUR_INTEGRATION'
+			;
+		},
 		searchIconName()
 		{
 			return IconSet.SEARCH_2;
@@ -93,6 +117,10 @@ export const Toolbar = {
 		},
 	},
 	watch: {
+		menuInfo()
+		{
+			this.createMoreMenu();
+		},
 		'search.text': function() {
 			this.search.correctionMode = 'auto';
 
@@ -158,6 +186,12 @@ export const Toolbar = {
 			});
 		},
 		createMoreMenu: function() {
+			if (this.moreMenu)
+			{
+				this.moreMenu.destroy();
+				this.moreMenu = null;
+			}
+
 			if (!this.menuInfo || !BX.type.isArray(this.menuInfo)) {
 				return;
 			}
@@ -184,6 +218,16 @@ export const Toolbar = {
 						(item.PARAMS.NEED_UPDATE_LIST && item.PARAMS.NEED_UPDATE_LIST === 'Y')
 					) {
 						menuItem.onclick = this.$root.emitLoadContent;
+					}
+
+					const status = item.PARAMS.INSTALLED_LIST === 'Y'
+						? getApplicationLimitStatus(item.PARAMS.APPLICATION_LIMIT_STATUS)
+						: null
+					;
+					if (status)
+					{
+						menuItem.html = createApplicationLimitLabel(item.NAME, status.count);
+						menuItem.attrs = { 'aria-label': `${item.NAME}, ${status.count}` };
 					}
 
 					if (item.PARAMS.DATASET) {
@@ -942,7 +986,25 @@ export const Toolbar = {
 									<div class="market-menu-catalog__search-empty" v-else-if="isEmptySearch()">
 										<BIcon :name="searchIconName" :size="92" color="#DFE0E3"/>
 										<div class="market-menu-catalog__search-title">{{ $Bitrix.Loc.getMessage('MARKET_TOOLBAR_JS_NO_SEARCH_RESULT_TITLE') }}</div>
-										<div class="market-menu-catalog__search-description">{{ $Bitrix.Loc.getMessage('MARKET_TOOLBAR_JS_NO_SEARCH_RESULT_DESCRIPTION') }}</div>
+										<div class="market-menu-catalog__search-description">
+											<RichLoc
+												v-if="vibecodeDashboardUrl"
+												:text="$Bitrix.Loc.getMessage('MARKET_TOOLBAR_JS_NO_SEARCH_RESULT_DESCRIPTION_WITH_VIBECODE')"
+												placeholder="[link]"
+												tag="span"
+											>
+												<template #link="{ text }">
+													<a
+														class="market-menu-catalog__search-description_link"
+														:href="vibecodeDashboardUrl"
+														target="_blank"
+														rel="noopener noreferrer"
+														data-testid="market-toolbar-vibecode-platform-link"
+													>{{ text }}</a>
+												</template>
+											</RichLoc>
+											<span v-else>{{ $Bitrix.Loc.getMessage('MARKET_TOOLBAR_JS_NO_SEARCH_RESULT_DESCRIPTION') }}</span>
+										</div>
 										<SearchCorrection
 											v-if="search.correction"
 											:correction="search.correction"
@@ -987,7 +1049,7 @@ export const Toolbar = {
 														<span class="market-menu-catalog__search-item_title">
 															{{ appItem.NAME }}
 														</span>
-													<span class="market-menu-catalog__search-item_label"
+													<span v-if="appItem.PRICE_POLICY_NAME" class="market-menu-catalog__search-item_label"
 														  :class="{'--blue': appItem.PRICE_POLICY_BLUE}"
 													>{{ appItem.PRICE_POLICY_NAME }}</span>
 												</div>
@@ -1026,7 +1088,7 @@ export const Toolbar = {
 										{{ $Bitrix.Loc.getMessage('MARKET_TOOLBAR_JS_DIDNT_FIND_SUITABLE_SOLUTION') }}
 									</div>
 									<div class="market-menu-catalog__suggestions_description">
-										{{ $Bitrix.Loc.getMessage('MARKET_TOOLBAR_JS_MAKE_OR_PUBLISH_YOUR_INTEGRATION') }}
+										{{ $Bitrix.Loc.getMessage(integrationDescriptionMessageCode) }}
 									</div>
 								</div>
 								<a class="market-menu-catalog__suggestions_btn"

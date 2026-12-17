@@ -1,112 +1,53 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Crm = this.BX.Crm || {};
-(function (exports, crm_timeline_item, main_core, main_core_events, main_date, crm_timeline_tools, ui_vue3, main_loader, ui_iconSet_api_vue, rest_client, ui_analytics, ui_notification, ui_infoHelper, ui_system_menu, ui_buttons, ui_vue3_directives_hint, main_popup, ui_iconSet_api_core, ui_vue3_components_button, crm_field_colorSelector, ui_designTokens, ui_system_label, ui_cnt, crm_timeline_dialog) {
+(function (exports, crm_timeline_item, main_core, ui_a11y, main_date, crm_timeline_tools, main_core_events, crm_common, ui_vue3, main_loader, ui_iconSet_api_vue, rest_client, ui_analytics, ui_notification, ui_infoHelper, ui_system_menu, ui_buttons, ui_vue3_directives_hint, main_popup, ui_iconSet_api_core, ui_vue3_components_button, crm_field_colorSelector, ui_designTokens, ui_system_label, ui_cnt, crm_timeline_dialog) {
 	'use strict';
 
-	/** @memberof BX.Crm.Timeline.Animation */
-	class Expand {
-		#overlay;
-		#startHeight;
-		#node;
-		#callback;
-		constructor() {
-			this.#node = null;
-			this.#callback = null;
-			this.#overlay = null;
-			this.#startHeight = 0;
+	function normalizeValue(value) {
+		if (value === null || value === undefined) {
+			return null;
 		}
-		initialize(node, callback, options) {
-			this.#node = node;
-			this.#callback = BX.type.isFunction(callback) ? callback : null;
-			this.#startHeight = options?.startHeight || 0;
+		if (Array.isArray(value)) {
+			const values = value.map(entry => normalizeValue(entry)).filter(entry => entry !== null);
+			const unique = [...new Set(values.map(entry => JSON.stringify(entry)))].sort().map(entry => JSON.parse(entry));
+			return unique.length > 0 ? unique : null;
 		}
-		run() {
-			if (this.#isNodeVisible(this.#node) === false) {
-				if (this.#callback) {
-					this.#callback();
-				}
-				return;
+		if (main_core.Type.isPlainObject(value)) {
+			const entries = Object.keys(value).sort().filter(key => !key.endsWith('_label')).map(key => [key, normalizeValue(value[key])]).filter(([, entry]) => entry !== null);
+			return entries.length > 0 ? Object.fromEntries(entries) : null;
+		}
+		const text = String(value).trim();
+		return text === '' ? null : text;
+	}
+	function normalizeConditions(raw = {}) {
+		const fields = {
+			...raw.native?.fields
+		};
+		Object.keys(fields).filter(key => key.endsWith('_datesel')).forEach(key => {
+			const selection = String(fields[key] ?? '').trim();
+			if (selection === '' || selection === 'NONE') {
+				const prefix = key.slice(0, -'datesel'.length);
+				Object.keys(fields).filter(field => field.startsWith(prefix)).forEach(field => delete fields[field]);
 			}
-			requestAnimationFrame(() => {
-				const position = main_core.Dom.getPosition(this.#node);
-				const elemStyle = getComputedStyle(this.#node);
-				const paddingTop = parseInt(elemStyle.getPropertyValue('padding-top'), 10);
-				const paddingBottom = parseInt(elemStyle.getPropertyValue('padding-bottom'), 10);
-				const marginBottom = parseInt(elemStyle.getPropertyValue('margin-bottom'), 10);
-				const startHeight = this.#startHeight;
-				main_core.Dom.style(this.#node, {
-					height: `${startHeight}px`,
-					overflowY: 'clip',
-					position: 'relative',
-					padding: 0,
-					marginBottom: 0
-				});
-				requestAnimationFrame(() => {
-					main_core.Dom.style(this.#node, 'transition', 'transition: height 220ms ease, opacity 220ms ease, background-color 220ms ease');
-					this.#overlay = main_core.Tag.render`<div class="crm-timeline__card_overlay crm-timeline__card-scope"></div>`;
-					main_core.Dom.append(this.#overlay, this.#node);
-					setTimeout(() => {
-						// eslint-disable-next-line new-cap
-						new BX.easing({
-							duration: 400,
-							start: {
-								height: startHeight,
-								overlayOpacity: 0,
-								paddingTop: 0,
-								paddingBottom: 0,
-								marginBottom: 0
-							},
-							finish: {
-								height: position.height,
-								overlayOpacity: 50,
-								paddingTop,
-								paddingBottom,
-								marginBottom
-							},
-							transition: BX.easing.makeEaseOut(BX.easing.transitions.quart),
-							step: this.onNodeHeightStep.bind(this),
-							complete: this.onNodeHeightComplete.bind(this)
-						}).animate();
-					}, 200);
-				});
-			});
-		}
-		onNodeHeightStep(state) {
-			main_core.Dom.style(this.#overlay, 'opacity', 1 - state.overlayOpacity / 100);
-			main_core.Dom.style(this.#node, {
-				height: `${state.height}px`,
-				paddingTop: `${state.paddingTop}px`,
-				paddingBottom: `${state.paddingBottom}px`,
-				marginBottom: `${state.marginBottom}px`
-			});
-		}
-		onNodeHeightComplete() {
-			setTimeout(() => {
-				main_core.bindOnce(this.#overlay, 'transitionend', () => {
-					main_core.Dom.remove(this.#overlay);
-					this.#overlay = null;
-					const color = main_core.Dom.style(this.#node, '--crm-timeline__card-color-background');
-					main_core.Dom.style(this.#node, null);
-					if (main_core.Type.isStringFilled(color)) {
-						main_core.Dom.style(this.#node, '--crm-timeline__card-color-background', color);
-					}
-				});
-				main_core.Dom.style(this.#overlay, 'opacity', 0);
-				if (this.#callback) {
-					this.#callback();
-				}
-			}, 400);
-		}
-		#isNodeVisible(node) {
-			const position = main_core.Dom.getPosition(this.#node);
-			return position.width !== 0 && position.height !== 0;
-		}
-		static create(node, callback, options) {
-			const self = new Expand();
-			self.initialize(node, callback, options);
-			return self;
-		}
+		});
+		const native = normalizeValue({
+			fields,
+			find: raw.native?.find
+		});
+		const typeKeys = normalizeValue(raw.crm?.typeKeys);
+		const crm = {
+			typeKeys: typeKeys ?? [],
+			typeMode: raw.crm?.typeMode === 'except' ? 'except' : 'only'
+		};
+		return Object.fromEntries([['native', native], ['crm', crm]].filter(([, value]) => value !== null));
+	}
+	function toConditionsKey(raw) {
+		return JSON.stringify(normalizeConditions(raw));
+	}
+	function isConditionsActive(raw) {
+		const conditions = normalizeConditions(raw);
+		return Boolean(conditions.native || conditions.crm.typeKeys.length > 0);
 	}
 
 	/** @memberof BX.Crm.Timeline.Types */
@@ -1142,6 +1083,309 @@ this.BX.Crm = this.BX.Crm || {};
 		static create(id, settings) {
 			const self = new Scheduled();
 			self.initialize(id, settings);
+			return self;
+		}
+	}
+
+	function findOriginRecord({
+		schedule,
+		fixedHistory,
+		history
+	}, activityId) {
+		for (const stream of [schedule, fixedHistory, history]) {
+			const record = stream?.getItems().find(item => {
+				if (item instanceof crm_timeline_item.ConfigurableItem) {
+					return item.getActivityId() === activityId;
+				}
+				const isActivityRecord = item instanceof Scheduled || [Item$1.activity, Item$1.creation].includes(item.getTypeId());
+				return isActivityRecord && item.getAssociatedEntityTypeId() === BX.CrmEntityType.enumeration.activity && item.getAssociatedEntityId() === activityId;
+			});
+			if (record) {
+				return record;
+			}
+		}
+		return null;
+	}
+
+	class OriginActivityNavigator {
+		#manager;
+		#notify;
+		#root;
+		#target = null;
+		#unsubscribe = null;
+		#listeners = [];
+		#page = null;
+		#scroll = null;
+		#frame = null;
+		constructor({
+			manager,
+			notify,
+			root = document
+		}) {
+			this.#manager = manager;
+			this.#notify = notify;
+			this.#root = root;
+		}
+		show(activityId) {
+			if (!Number.isInteger(activityId) || activityId <= 0) {
+				return;
+			}
+			this.#stop();
+			const history = this.#manager.getHistory();
+			const target = {
+				activityId,
+				key: toConditionsKey(history.getConditionsSnapshot()),
+				autoScroll: true,
+				source: ui_a11y.FocusNavigator.getActiveElement(this.#root)
+			};
+			this.#target = target;
+			this.#unsubscribe = history.subscribeConditionsApplied(() => {
+				if (target.key !== toConditionsKey(history.getConditionsSnapshot())) {
+					this.#stop();
+				}
+			});
+			this.#bindInput(target);
+			void this.#search(target);
+		}
+		destroy() {
+			this.#stop();
+		}
+		async #search(target) {
+			const history = this.#manager.getHistory();
+			while (this.#target === target) {
+				const record = findOriginRecord({
+					schedule: this.#manager.getSchedule(),
+					fixedHistory: this.#manager.getFixedHistory(),
+					history
+				}, target.activityId);
+				if (record) {
+					if (target.autoScroll) {
+						const wrapper = record.getWrapper();
+						const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+						if (wrapper && !reducedMotion) {
+							this.#watchScroll(wrapper);
+						}
+						wrapper?.scrollIntoView({
+							block: 'center',
+							behavior: reducedMotion ? 'instant' : 'smooth'
+						});
+						if (wrapper && ui_a11y.FocusNavigator.getActiveElement(this.#root) === target.source) {
+							ui_a11y.FocusNavigator.focusContainer(wrapper, {
+								preventScroll: true
+							});
+						}
+					}
+					if (!this.#scroll) {
+						this.#stop();
+					}
+					return;
+				}
+				const pending = history.getPendingPage?.();
+				if (pending) {
+					try {
+						// eslint-disable-next-line no-await-in-loop
+						await pending;
+					} catch {
+						this.#finish(target, 'CRM_TIMELINE_ORIGIN_ACTIVITY_LOAD_ERROR');
+						return;
+					}
+					continue;
+				}
+				if (!history.isLoadingEnabled()) {
+					this.#finish(target, isConditionsActive(history.getConditionsSnapshot()) ? 'CRM_TIMELINE_ORIGIN_ACTIVITY_NOT_FOUND_FILTERED' : 'CRM_TIMELINE_ORIGIN_ACTIVITY_NOT_FOUND');
+					return;
+				}
+				try {
+					if (!this.#page) {
+						this.#page = history.loadNextPage().finally(() => {
+							this.#page = null;
+						});
+					}
+					// eslint-disable-next-line no-await-in-loop
+					await this.#page;
+				} catch {
+					this.#finish(target, 'CRM_TIMELINE_ORIGIN_ACTIVITY_LOAD_ERROR');
+					return;
+				}
+			}
+		}
+		#finish(target, key) {
+			if (this.#target === target) {
+				this.#stop();
+				this.#notify(key);
+			}
+		}
+		#watchScroll(wrapper) {
+			const containers = new Set([wrapper.ownerDocument.scrollingElement]);
+			for (let node = wrapper.parentElement; node; node = node.parentElement) {
+				if (node.scrollHeight > node.clientHeight || node.scrollWidth > node.clientWidth) {
+					containers.add(node);
+				}
+			}
+			containers.delete(null);
+			this.#scroll = [...containers];
+			let positions = this.#scroll.map(node => [node.scrollLeft, node.scrollTop]);
+			const started = performance.now();
+			let lastMovement = started;
+			let firstFrame = true;
+			const check = () => {
+				const now = performance.now();
+				const current = this.#scroll.map(node => [node.scrollLeft, node.scrollTop]);
+				if (firstFrame || current.some(([x, y], index) => x !== positions[index][0] || y !== positions[index][1])) {
+					firstFrame = false;
+					lastMovement = now;
+					positions = current;
+				}
+				if (now - lastMovement >= 150 || now - started >= 5000) {
+					this.#stop();
+					return;
+				}
+				this.#frame = requestAnimationFrame(check);
+			};
+			this.#frame = requestAnimationFrame(check);
+		}
+		#stop() {
+			if (this.#frame !== null) {
+				cancelAnimationFrame(this.#frame);
+				this.#frame = null;
+			}
+			this.#scroll?.forEach(node => node.scrollTo({
+				left: node.scrollLeft,
+				top: node.scrollTop,
+				behavior: 'instant'
+			}));
+			this.#scroll = null;
+			this.#target = null;
+			this.#unsubscribe?.();
+			this.#unsubscribe = null;
+			this.#listeners.forEach(([name, handler]) => main_core.Event.unbind(this.#root, name, handler, true));
+			this.#listeners = [];
+		}
+		#bindInput(target) {
+			const currentTarget = target;
+			const disable = () => {
+				currentTarget.autoScroll = false;
+				if (this.#scroll) {
+					this.#stop();
+				}
+			};
+			const keydown = event => {
+				if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) {
+					disable();
+				}
+			};
+			const mousedown = event => {
+				const documentElement = this.#root.ownerDocument?.documentElement ?? this.#root.documentElement;
+				if (documentElement && (event.clientX >= documentElement.clientWidth || event.clientY >= documentElement.clientHeight)) {
+					disable();
+				}
+			};
+			this.#listeners = [['wheel', disable], ['touchmove', disable], ['keydown', keydown], ['mousedown', mousedown]];
+			this.#listeners.forEach(([name, handler]) => main_core.Event.bind(this.#root, name, handler, true));
+		}
+	}
+
+	/** @memberof BX.Crm.Timeline.Animation */
+	class Expand {
+		#overlay;
+		#startHeight;
+		#node;
+		#callback;
+		constructor() {
+			this.#node = null;
+			this.#callback = null;
+			this.#overlay = null;
+			this.#startHeight = 0;
+		}
+		initialize(node, callback, options) {
+			this.#node = node;
+			this.#callback = BX.type.isFunction(callback) ? callback : null;
+			this.#startHeight = options?.startHeight || 0;
+		}
+		run() {
+			if (this.#isNodeVisible(this.#node) === false) {
+				if (this.#callback) {
+					this.#callback();
+				}
+				return;
+			}
+			requestAnimationFrame(() => {
+				const position = main_core.Dom.getPosition(this.#node);
+				const elemStyle = getComputedStyle(this.#node);
+				const paddingTop = parseInt(elemStyle.getPropertyValue('padding-top'), 10);
+				const paddingBottom = parseInt(elemStyle.getPropertyValue('padding-bottom'), 10);
+				const marginBottom = parseInt(elemStyle.getPropertyValue('margin-bottom'), 10);
+				const startHeight = this.#startHeight;
+				main_core.Dom.style(this.#node, {
+					height: `${startHeight}px`,
+					overflowY: 'clip',
+					position: 'relative',
+					padding: 0,
+					marginBottom: 0
+				});
+				requestAnimationFrame(() => {
+					main_core.Dom.style(this.#node, 'transition', 'transition: height 220ms ease, opacity 220ms ease, background-color 220ms ease');
+					this.#overlay = main_core.Tag.render`<div class="crm-timeline__card_overlay crm-timeline__card-scope"></div>`;
+					main_core.Dom.append(this.#overlay, this.#node);
+					setTimeout(() => {
+						// eslint-disable-next-line new-cap
+						new BX.easing({
+							duration: 400,
+							start: {
+								height: startHeight,
+								overlayOpacity: 0,
+								paddingTop: 0,
+								paddingBottom: 0,
+								marginBottom: 0
+							},
+							finish: {
+								height: position.height,
+								overlayOpacity: 50,
+								paddingTop,
+								paddingBottom,
+								marginBottom
+							},
+							transition: BX.easing.makeEaseOut(BX.easing.transitions.quart),
+							step: this.onNodeHeightStep.bind(this),
+							complete: this.onNodeHeightComplete.bind(this)
+						}).animate();
+					}, 200);
+				});
+			});
+		}
+		onNodeHeightStep(state) {
+			main_core.Dom.style(this.#overlay, 'opacity', 1 - state.overlayOpacity / 100);
+			main_core.Dom.style(this.#node, {
+				height: `${state.height}px`,
+				paddingTop: `${state.paddingTop}px`,
+				paddingBottom: `${state.paddingBottom}px`,
+				marginBottom: `${state.marginBottom}px`
+			});
+		}
+		onNodeHeightComplete() {
+			setTimeout(() => {
+				main_core.bindOnce(this.#overlay, 'transitionend', () => {
+					main_core.Dom.remove(this.#overlay);
+					this.#overlay = null;
+					const color = main_core.Dom.style(this.#node, '--crm-timeline__card-color-background');
+					main_core.Dom.style(this.#node, null);
+					if (main_core.Type.isStringFilled(color)) {
+						main_core.Dom.style(this.#node, '--crm-timeline__card-color-background', color);
+					}
+				});
+				main_core.Dom.style(this.#overlay, 'opacity', 0);
+				if (this.#callback) {
+					this.#callback();
+				}
+			}, 400);
+		}
+		#isNodeVisible(node) {
+			const position = main_core.Dom.getPosition(this.#node);
+			return position.width !== 0 && position.height !== 0;
+		}
+		static create(node, callback, options) {
+			const self = new Expand();
+			self.initialize(node, callback, options);
 			return self;
 		}
 	}
@@ -9020,8 +9264,16 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 	}
 
+	/**
+	 * The empty pages asked on their own one after another; each is up to five portions of the history read by the server,
+	 * so opening a card reads no more than (3 + 1) x 5 portions before the user asks for more.
+	 */
+	const MAX_EMPTY_PAGES_LOADED_IN_A_ROW = 3;
+
 	/** @memberof BX.Crm.Timeline.Streams */
 	class History extends Steam {
+		#emptyPagesLoadedInARow = 0;
+		#loadMoreSection = null;
 		constructor() {
 			super();
 			this._items = [];
@@ -9042,6 +9294,9 @@ this.BX.Crm = this.BX.Crm || {};
 			this._isFilterApplied = false;
 			this._isFilterShown = false;
 			this._isRequestRunning = false;
+			this._pagePromise = null;
+			this._requestGeneration = 0;
+			this._conditionsSubscribers = new Set();
 			this._filterButton = null;
 			this._filterWrapper = null;
 			this._filterResultStub = null;
@@ -9100,8 +9355,9 @@ this.BX.Crm = this.BX.Crm || {};
 					item._lastDate = this._lastDate;
 					item.layout();
 				}
-				this.enableLoading(this._items.length > 0);
+				this.enableLoading(this._items.length > 0 || main_core.Type.isStringFilled(this.getNavigation()?.OFFSET_TIMESTAMP));
 				this.refreshLayout();
+				this.loadNextPageIfEmpty(this._items.length);
 			} else {
 				this._currentDaySection = this._lastDaySection = this.createCurrentDaySection();
 				this._wrapper.appendChild(this._currentDaySection);
@@ -9789,6 +10045,7 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 			this._items = [];
 			this._currentDaySection = this._lastDaySection = this._emptySection = this._filterEmptyResultSection = null;
+			this.#loadMoreSection = null;
 			this._anchor = null;
 			this._lastDate = null;
 
@@ -9810,6 +10067,7 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 			const pos = this._loadingWaiter.getBoundingClientRect();
 			if (pos.top <= document.documentElement.clientHeight) {
+				this.#emptyPagesLoadedInARow = 0;
 				this.loadItems();
 			}
 		}
@@ -9817,6 +10075,7 @@ this.BX.Crm = this.BX.Crm || {};
 			if (id !== this._filterId) {
 				return;
 			}
+			this.notifyConditionsApplied();
 			if (this._navigationDelegate) {
 				params.autoResolve = false;
 				this._navigationDelegate.onNativeApply({
@@ -9827,27 +10086,11 @@ this.BX.Crm = this.BX.Crm || {};
 				return;
 			}
 			params.autoResolve = false;
-			this._isFilterApplied = BX.prop.getString(data, "action", "") === "apply";
-			this._isRequestRunning = true;
-			BX.CrmDataLoader.create(this._id, {
-				serviceUrl: this.getSetting("serviceUrl", ""),
-				action: "GET_HISTORY_ITEMS",
-				params: {
-					"GUID": this._id,
-					"OWNER_TYPE_ID": this._manager.getOwnerTypeId(),
-					"OWNER_ID": this._manager.getOwnerId()
-				}
-			}).load(function (sender, result) {
-				this.resetLayout();
-				this.bulkCreateItems(BX.prop.getArray(result, "HISTORY_ITEMS", []));
-				this.setNavigation(BX.prop.getObject(result, "HISTORY_NAVIGATION", {}));
-				this.refreshLayout();
-				if (this._items.length > 0) {
-					this._manager.processHistoryLayoutChange();
-				}
-				promise.fulfill();
-				this._isRequestRunning = false;
-			}.bind(this));
+			this._isFilterApplied = BX.prop.getString(data, 'action', '') === 'apply';
+			this.#emptyPagesLoadedInARow = 0;
+			this._requestGeneration++;
+			this._pagePromise = null;
+			this.requestLegacyPage(true, true).then(() => promise.fulfill(), () => promise.reject());
 		}
 		bulkCreateItems(itemData) {
 			const length = itemData.length;
@@ -9884,29 +10127,155 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 		}
 		loadItems() {
+			this.loadNextPage(true).catch(() => {});
+		}
+		getPendingPage() {
+			return this._pagePromise ?? this._navigationDelegate?.getPendingPage?.() ?? null;
+		}
+		loadNextPage(autoLoadEmpty = false) {
+			if (this._pagePromise) {
+				return this._pagePromise;
+			}
+			if (!this.isLoadingEnabled()) {
+				return Promise.resolve();
+			}
+			this.removeLoadMoreSection();
 			if (this._navigationDelegate) {
-				this._navigationDelegate.requestPage();
+				return this.trackPagePromise(Promise.resolve(this._navigationDelegate.requestPage()));
+			}
+			return this.requestLegacyPage(false, autoLoadEmpty);
+		}
+		trackPagePromise(request) {
+			const tracked = request.finally(() => {
+				if (this._pagePromise === tracked) {
+					this._pagePromise = null;
+					this._isRequestRunning = false;
+				}
+			});
+			this._pagePromise = tracked;
+			return tracked;
+		}
+		requestLegacyPage(replace, autoLoadEmpty = false) {
+			const generation = this._requestGeneration;
+			let itemCount = null;
+			this._isRequestRunning = true;
+			const request = new Promise((resolve, reject) => {
+				const params = {
+					GUID: this._id,
+					OWNER_TYPE_ID: this._manager.getOwnerTypeId(),
+					OWNER_ID: this._manager.getOwnerId()
+				};
+				if (!replace) {
+					params.NAVIGATION = this._navigation;
+				}
+				BX.CrmDataLoader.create(this._id, {
+					serviceUrl: this.getSetting('serviceUrl', ''),
+					action: 'GET_HISTORY_ITEMS',
+					params
+				}).load((sender, result) => {
+					if (generation !== this._requestGeneration) {
+						resolve();
+						return;
+					}
+					if (!Array.isArray(result?.HISTORY_ITEMS)) {
+						reject(new Error('Invalid history page'));
+						return;
+					}
+					try {
+						if (replace) {
+							this.resetLayout();
+						}
+						itemCount = result.HISTORY_ITEMS.length;
+						this.bulkCreateItems(result.HISTORY_ITEMS);
+						this.setNavigation(BX.prop.getObject(result, 'HISTORY_NAVIGATION', {}));
+						this.refreshLayout();
+						if (this._items.length > 0) {
+							this._manager.processHistoryLayoutChange();
+						}
+						resolve();
+					} catch (error) {
+						reject(error);
+					}
+				});
+			});
+			const tracked = this.trackPagePromise(request);
+			if (autoLoadEmpty) {
+				tracked.then(() => {
+					if (generation === this._requestGeneration && itemCount !== null) {
+						this.loadNextPageIfEmpty(itemCount);
+					}
+				}, () => {});
+			}
+			return tracked;
+		}
+		getConditionsSnapshot() {
+			if (this._navigationDelegate) {
+				return this._navigationDelegate.getConditionsSnapshot();
+			}
+			const filter = BX.Main?.filterManager?.getById?.(this._filterId);
+			const fields = filter?.getFilterFieldsValues() ?? {};
+			return {
+				native: {
+					fields,
+					find: fields.FIND ?? filter?.getSearch?.().getInput?.().value ?? ''
+				},
+				crm: {
+					typeKeys: []
+				}
+			};
+		}
+		subscribeConditionsApplied(callback) {
+			this._conditionsSubscribers.add(callback);
+			return () => this._conditionsSubscribers.delete(callback);
+		}
+		notifyConditionsApplied() {
+			this._conditionsSubscribers.forEach(callback => callback());
+		}
+
+		/**
+		 * The server stops a page after a limited number of reads, and a page of the entries hidden from the user
+		 * may come back empty with the offset to go on from: it adds nothing to scroll by, so the next is asked at once,
+		 * but only a few times in a row - then the user goes on with the button.
+		 */
+		loadNextPageIfEmpty(itemCount) {
+			if (itemCount > 0 || !main_core.Type.isStringFilled(this.getNavigation()?.OFFSET_TIMESTAMP)) {
+				this.#emptyPagesLoadedInARow = 0;
 				return;
 			}
-			this._isRequestRunning = true;
-			BX.CrmDataLoader.create(this._id, {
-				serviceUrl: this.getSetting("serviceUrl", ""),
-				action: "GET_HISTORY_ITEMS",
-				params: {
-					"GUID": this._id,
-					"OWNER_TYPE_ID": this._manager.getOwnerTypeId(),
-					"OWNER_ID": this._manager.getOwnerId(),
-					"NAVIGATION": this._navigation
-				}
-			}).load(function (sender, result) {
-				this.bulkCreateItems(BX.prop.getArray(result, "HISTORY_ITEMS", []));
-				this.setNavigation(BX.prop.getObject(result, "HISTORY_NAVIGATION", {}));
-				this.refreshLayout();
-				if (this._items.length > 0) {
-					this._manager.processHistoryLayoutChange();
-				}
-				this._isRequestRunning = false;
-			}.bind(this));
+			if (this.isRequestRunning()) {
+				return;
+			}
+			if (this.#emptyPagesLoadedInARow >= MAX_EMPTY_PAGES_LOADED_IN_A_ROW) {
+				this.showLoadMoreSection();
+				return;
+			}
+			this.#emptyPagesLoadedInARow++;
+			this.loadItems();
+		}
+		isRequestRunning() {
+			return this._isRequestRunning;
+		}
+		showLoadMoreSection() {
+			if (this.#loadMoreSection) {
+				return;
+			}
+			const button = main_core.Tag.render`
+			<button class="ui-btn ui-btn-sm ui-btn-light-border ui-btn-round">
+				${main_core.Loc.getMessage('CRM_TIMELINE_HISTORY_LOAD_MORE')}
+			</button>
+		`;
+			main_core.Event.bind(button, 'click', () => {
+				this.#emptyPagesLoadedInARow = 0;
+				this.loadItems();
+			});
+			this.#loadMoreSection = main_core.Tag.render`
+			<div class="crm-entity-stream-section crm-entity-stream-section-history-load-more">${button}</div>
+		`;
+			main_core.Dom.append(this.#loadMoreSection, this._wrapper);
+		}
+		removeLoadMoreSection() {
+			main_core.Dom.remove(this.#loadMoreSection);
+			this.#loadMoreSection = null;
 		}
 		setNavigationDelegate(delegate) {
 			this._navigationDelegate = delegate || null;
@@ -9997,6 +10366,9 @@ this.BX.Crm = this.BX.Crm || {};
 			enable = !!enable;
 			this._loadingWaiter = enable && this._items.length > 0 ? this._items[this._items.length - 1].getWrapper() : null;
 			if (this._enableLoading === enable) {
+				if (enable && !this._loadingWaiter && this._items.length > 0) {
+					this._loadingWaiter = this._items[this._items.length - 1].getWrapper();
+				}
 				return;
 			}
 			this._enableLoading = enable;
@@ -12071,6 +12443,7 @@ this.BX.Crm = this.BX.Crm || {};
 	class Manager {
 		#itemPullActionProcessor = null;
 		constructor() {
+			this._originActivityNavigator = null;
 			this._id = "";
 			this._settings = {};
 			this._container = null;
@@ -12090,6 +12463,7 @@ this.BX.Crm = this.BX.Crm || {};
 			this._calendarSettings = null;
 			this._colorSettings = null;
 			this._pullTagName = "";
+			this._activityOwnerUpdatePending = false;
 		}
 		initialize(id, settings) {
 			this._id = BX.type.isNotEmptyString(id) ? id : BX.util.getRandomString(4);
@@ -12187,6 +12561,7 @@ this.BX.Crm = this.BX.Crm || {};
 				BX.addCustomEvent("onPullEvent-crm", BX.delegate(this.onPullEvent, this));
 				this.extendWatch();
 			}
+			main_core_events.EventEmitter.subscribe(crm_timeline_item.ORIGIN_ACTIVITY_EVENT, this.onShowOriginActivity.bind(this));
 			main_core_events.EventEmitter.subscribe("BX.Crm.Timeline.Comment:onSaved", this.onCommentSaved.bind(this));
 			BX.addCustomEvent(window, "Crm.EntityProgress.Change", BX.delegate(this.onEntityProgressChange, this));
 			BX.ready(function () {
@@ -12195,16 +12570,66 @@ this.BX.Crm = this.BX.Crm || {};
 				}, 80));
 			});
 		}
+		onShowOriginActivity(event) {
+			const {
+				timelineId,
+				activityId
+			} = event.getData();
+			if (timelineId !== this.getId()) {
+				return;
+			}
+			if (!this._originActivityNavigator) {
+				this._originActivityNavigator = new OriginActivityNavigator({
+					manager: this,
+					root: document,
+					notify: key => BX.UI.Notification.Center.notify({
+						content: main_core.Loc.getMessage(key)
+					})
+				});
+			}
+			this._originActivityNavigator.show(activityId);
+		}
 		extendWatch() {
 			if (BX.type.isFunction(BX.PULL) && this._pullTagName !== "") {
 				BX.PULL.extendWatch(this._pullTagName);
 				window.setTimeout(BX.delegate(this.extendWatch, this), 60000);
 			}
 		}
+		notifyActivityOwnerUpdate(command, params) {
+			if (!main_core.Type.isInteger(this._ownerTypeId) || this._ownerTypeId <= 0 || !main_core.Type.isInteger(this._ownerId) || this._ownerId <= 0) {
+				return;
+			}
+			const changesScheduledActivity = command === 'timeline_item_action' && ['add', 'update', 'delete', 'move'].includes(params.action) && (params.stream === 'scheduled' || params.params?.fromStream === 'scheduled');
+			if (changesScheduledActivity || ['timeline_activity_add', 'timeline_activity_update', 'timeline_activity_delete'].includes(command)) {
+				const slider = BX.SidePanel?.Instance?.getSliderByWindow?.(window);
+				const notify = () => {
+					const additionalParams = {
+						updateSource: BX.Crm.EntityEvent.updateSources.activity
+					};
+					if (slider) {
+						additionalParams.sliderUrl = slider.getUrl();
+					}
+					BX.Crm.EntityEvent.fireUpdate(this._ownerTypeId, this._ownerId, '', additionalParams);
+				};
+				if (slider?.isOpen()) {
+					if (this._activityOwnerUpdatePending) {
+						return;
+					}
+					this._activityOwnerUpdatePending = true;
+					main_core.Page.getRootWindow().BX.Event.EventEmitter.subscribeOnce(slider, 'SidePanel.Slider:onCloseComplete', () => {
+						this._activityOwnerUpdatePending = false;
+					});
+					notify();
+				} else {
+					notify();
+				}
+			}
+		}
 		onPullEvent(command, params) {
 			if (this._pullTagName !== BX.prop.getString(params, "TAG", "")) {
 				return;
 			}
+			this.notifyActivityOwnerUpdate(command, params);
 			if (command === 'timeline_item_action') {
 				this.#getItemPullActionProcessor().processAction(params);
 				return;
@@ -13167,5 +13592,5 @@ this.BX.Crm = this.BX.Crm || {};
 	exports.Tools = Tools;
 	exports.Types = types;
 
-})(this.BX.Crm.Timeline = this.BX.Crm.Timeline || {}, BX.Crm.Timeline, BX, BX.Event, BX.Main, BX.Crm.Timeline, BX.Vue3, BX, BX.UI.IconSet, BX, BX.UI.Analytics, BX.UI.Notification, BX.UI, BX.UI.System, BX.UI, BX.Vue3.Directives, BX.Main, BX.UI.IconSet, BX.Vue3.Components, BX.Crm.Field, window, BX.UI.System.Label, BX.UI, BX.Crm.Timeline);
+})(this.BX.Crm.Timeline = this.BX.Crm.Timeline || {}, BX.Crm.Timeline, BX, BX.UI.Accessibility, BX.Main, BX.Crm.Timeline, BX.Event, BX, BX.Vue3, BX, BX.UI.IconSet, BX, BX.UI.Analytics, BX.UI.Notification, BX.UI, BX.UI.System, BX.UI, BX.Vue3.Directives, BX.Main, BX.UI.IconSet, BX.Vue3.Components, BX.Crm.Field, window, BX.UI.System.Label, BX.UI, BX.Crm.Timeline);
 //# sourceMappingURL=timeline.bundle.js.map

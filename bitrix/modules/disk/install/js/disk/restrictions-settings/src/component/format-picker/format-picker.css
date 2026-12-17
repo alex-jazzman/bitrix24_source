@@ -1,0 +1,66 @@
+.disk-restrictions-settings-format-picker {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+}
+
+.disk-restrictions-settings-format-picker__preview {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	padding: var(--ui-space-inset-2xs);
+	border: 1px solid var(--ui-color-g-content-blue-3);
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-bg-content-primary);
+}
+
+.disk-restrictions-settings-format-picker__preview:focus-within {
+	border-color: var(--ui-color-accent-main-link);
+}
+
+/* The field keeps the accent frame of the primary input of the design system. */
+.disk-restrictions-settings-format-picker__field .ui-tag-selector-outer-container {
+	border-color: var(--ui-color-g-content-blue-3);
+	transition: border-color 150ms ease;
+}
+
+.disk-restrictions-settings-format-picker__field.--active .ui-tag-selector-outer-container,
+.disk-restrictions-settings-format-picker__field:focus-within .ui-tag-selector-outer-container {
+	border-color: var(--ui-color-accent-main-link);
+}
+
+/* The clearing of the list stands under the field, at its left edge. */
+.disk-restrictions-settings-format-picker__actions {
+	display: flex;
+	justify-content: flex-start;
+}
+
+/* The presets carry a line of composition each: the rows grow with it and stand apart. */
+.disk-restrictions-settings-format-picker-popup .ui-selector-item-box {
+	height: auto;
+	padding-bottom: var(--ui-space-stack-2xs);
+}
+
+.disk-restrictions-settings-format-picker-popup .ui-selector-item {
+	margin-bottom: 0;
+}
+
+/* The empty search fits the list without a scroll. */
+.disk-restrictions-settings-format-picker-popup .ui-selector-tab-default-stub-icon {
+	width: 120px;
+	min-height: 96px;
+}
+
+.disk-restrictions-settings-format-picker-popup .ui-selector-tab-default-stub-titles {
+	margin-top: var(--ui-space-stack-md);
+}
+
+.disk-restrictions-settings-format-picker-popup .ui-selector-tab-default-stub-title {
+	font-size: var(--ui-font-size-lg);
+}
+
+.disk-restrictions-settings-format-picker-popup .ui-selector-tab-default-stub-subtitle {
+	margin-top: var(--ui-space-stack-2xs);
+	font-size: var(--ui-font-size-sm);
+}

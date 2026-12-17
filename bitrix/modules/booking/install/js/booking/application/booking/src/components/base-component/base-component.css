@@ -83,6 +83,12 @@
 	padding-right: 0 !important;
 }
 
+/* while a header is dragged the panel geometry is read by the drag library, animating it desyncs them */
+.booking-booking__resource-panel.--dragging .booking-transition-resource-enter-active,
+.booking-booking__resource-panel.--dragging .booking-transition-resource-leave-active {
+	transition: none;
+}
+
 .booking-booking__base-component_actions {
 	grid-column: 1 / 2;
 	grid-row: 1 / 3;

@@ -7,10 +7,10 @@
 	margin-bottom: 27px;
 	padding-bottom: 14px;
 	width: 100%;
-	border-bottom: 1px solid rgba(82, 92, 105, .1);
+	border-bottom: 1px solid var(--ui-color-raw-border-556-a1, rgba(82, 92, 105, .1));
 	font: 22px/28px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-light, 300);
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 }
 
 .crm-automated-solution-details .ui-title-3 {
@@ -25,7 +25,7 @@
 .crm-automated-solution-details .ui-form-label {
 	margin-bottom: 5px;
 	font-size: 14px;
-	color: #67707c;
+	color: var(--ui-color-raw-text-677, #67707c);
 }
 
 .crm-automated-solution-details-vibe-switcher:focus-visible {

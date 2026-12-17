@@ -1,7 +1,7 @@
 <?php
 $MESS['MAIL_VACATION_AUTO_REPLY_ACTIVE_LABEL'] = 'Enable vacation auto-reply';
 $MESS['MAIL_VACATION_AUTO_REPLY_BODY_LABEL'] = 'Auto-reply message';
-$MESS['MAIL_VACATION_AUTO_REPLY_EXCLUSIONS_HINT'] = 'Auto-reply is not sent to mailing lists or automatic notifications. Each sender receives it once per period.';
+$MESS['MAIL_VACATION_AUTO_REPLY_EXCLUSIONS_HINT'] = 'Newsletters and automated notifications never get an auto reply. Each sender receives it once per period.';
 $MESS['MAIL_VACATION_AUTO_REPLY_LOAD_ERROR'] = 'Could not load auto-reply settings.';
 $MESS['MAIL_VACATION_AUTO_REPLY_MAILBOX_LABEL'] = 'Mailbox';
 $MESS['MAIL_VACATION_AUTO_REPLY_MAILBOX_LIST'] = 'Go to mailbox list';

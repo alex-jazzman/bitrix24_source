@@ -3,8 +3,8 @@ import {
 	CloudRequestError,
 	getCloudSources,
 	listCloudFolder,
+	type CloudCatalogue,
 	type CloudItem,
-	type CloudService,
 } from '../../infrastructure/service/cloud/cloud';
 import { pickerErrorCode } from '../../infrastructure/service/file-picker/file-picker';
 import { type CloudLevel, useCloudStore } from '../../model/cloud/cloud';
@@ -97,8 +97,7 @@ function openLevels(serviceId: string, levels: CloudLevel[]): Promise<void>
 	return loadActiveLevel();
 }
 
-// A failure only costs the sidebar group: without services it is not shown.
-export async function loadCloudSources(): Promise<void>
+async function requestCatalogue(onFailure: CloudCatalogue | null): Promise<void>
 {
 	const session = useSessionStore();
 	if (!session.isSessionActive())
@@ -106,11 +105,23 @@ export async function loadCloudSources(): Promise<void>
 		return;
 	}
 
-	const services = await getCloudSources().catch((): CloudService[] => []);
-	if (session.isSessionActive())
+	const catalogue = await getCloudSources().catch(() => onFailure);
+	if (catalogue !== null && session.isSessionActive())
 	{
-		useCloudStore().setServices(services);
+		useCloudStore().setCatalogue(catalogue);
 	}
+}
+
+// A failure only costs the sidebar group: without services it is not shown.
+export function loadCloudSources(): Promise<void>
+{
+	return requestCatalogue({ sources: [], connectable: [], allServices: [] });
+}
+
+// Re-reads the catalogue of an opened picker: a failure leaves the shown list as it was.
+export function refreshCloudSources(): Promise<void>
+{
+	return requestCatalogue(null);
 }
 
 // Switches the main feed to the root of a drive. Like any feed change it drops the visible
@@ -137,7 +148,7 @@ export function openCloudService(serviceId: string): Promise<void>
 	session.setLoading(false);
 	session.markInitialized();
 
-	const title = useCloudStore().services.find((service) => service.serviceId === serviceId)?.title ?? '';
+	const title = useCloudStore().serviceTitle(serviceId);
 
 	return openLevels(serviceId, [{ path: ROOT_PATH, folderId: ROOT_FOLDER_ID, name: title }]);
 }

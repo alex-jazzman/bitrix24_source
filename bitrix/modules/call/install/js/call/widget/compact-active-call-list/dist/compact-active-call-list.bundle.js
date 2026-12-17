@@ -1,11 +1,10 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Call = this.BX.Call || {};
-(function (exports, call_widget_compactActiveCall, call_widget_syncActiveCallsSlot) {
+(function (exports, ui_vue3, call_widget_compactActiveCall, call_widget_syncActiveCallsSlot) {
 	'use strict';
 
-	// @vue/component
-	const CompactActiveCallList = {
+	const CompactActiveCallList = ui_vue3.defineComponent({
 		name: 'CompactActiveCallList',
 		components: {
 			CompactActiveCall: call_widget_compactActiveCall.CompactActiveCall,
@@ -59,9 +58,9 @@ this.BX.Call = this.BX.Call || {};
 			</div>
 		</template>
 	`
-	};
+	});
 
 	exports.CompactActiveCallList = CompactActiveCallList;
 
-})(this.BX.Call.Widget = this.BX.Call.Widget || {}, BX.Call.Widget, BX.Call.Widget);
+})(this.BX.Call.Widget = this.BX.Call.Widget || {}, BX.Vue3, BX.Call.Widget, BX.Call.Widget);
 //# sourceMappingURL=compact-active-call-list.bundle.js.map

@@ -10,6 +10,8 @@ this.BX.Crm = this.BX.Crm || {};
 	const FOR_ALL_VALUE = 'Y';
 	const MEASURE_ID_PLACEHOLDER = '#measure_id#';
 	const SLIDER_SAVE_STATUS_KEY = 'crmMeasureSaveSucceeded';
+	const SLIDER_CLOSE_EVENT = 'SidePanel.Slider:onCloseStart';
+	const URL_MARKER = 'MEASURE_ID_PLACEHOLDER';
 	class MeasureGrid {
 		static #instances = new Map();
 		#options;
@@ -21,6 +23,10 @@ this.BX.Crm = this.BX.Crm || {};
 		#originalSendRowAction = null;
 		#singleDeletePending = false;
 		#batchDeletePending = false;
+		#rootWindow = window.top ?? window;
+		#sidePanelManager = null;
+		#rootEventEmitter = null;
+		#gridSlider = null;
 		constructor(options, grid) {
 			this.#options = options;
 			this.#grid = grid;
@@ -44,13 +50,13 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 		static handleEditAction(gridId, url) {
 			const instance = MeasureGrid.#instances.get(gridId);
-			if (!instance || !instance.#options.isSlider) {
+			if (!instance || instance.#options.routingMode !== 'legacy' || !instance.#options.isSlider) {
 				return true;
 			}
 			return !instance.#openEditSlider(url);
 		}
 		static #validateOptions(options) {
-			if (!main_core.Type.isPlainObject(options) || !main_core.Type.isStringFilled(options.gridId) || !main_core.Type.isStringFilled(options.componentName) || !main_core.Type.isString(options.editUrlTemplate) || !main_core.Type.isBoolean(options.isSlider)) {
+			if (!main_core.Type.isPlainObject(options) || !main_core.Type.isStringFilled(options.gridId) || !main_core.Type.isStringFilled(options.componentName) || !main_core.Type.isString(options.editUrlTemplate) || !['page', 'legacy'].includes(options.routingMode) || !main_core.Type.isBoolean(options.isSlider)) {
 				throw new TypeError('Invalid MeasureGrid options.');
 			}
 		}
@@ -61,13 +67,19 @@ this.BX.Crm = this.BX.Crm || {};
 			return BX.Main.gridManager.getInstanceById(gridId) ?? null;
 		}
 		#reinitialize(options, grid) {
-			this.#options = options;
-			if (this.#grid === grid) {
-				return;
+			const modeChanged = this.#options.routingMode !== options.routingMode;
+			if (modeChanged) {
+				this.#unbindPageEvents();
 			}
-			this.#unbindGridActions();
-			this.#grid = grid;
-			this.#bindGridActions();
+			this.#options = options;
+			if (this.#grid !== grid) {
+				this.#unbindGridActions();
+				this.#grid = grid;
+				this.#bindGridActions();
+			}
+			if (modeChanged) {
+				this.#bindPageEvents();
+			}
 		}
 		#bindGridActions() {
 			this.#originalRemoveSelected = this.#grid.removeSelected;
@@ -86,11 +98,27 @@ this.BX.Crm = this.BX.Crm || {};
 			this.#originalSendRowAction = null;
 		}
 		#bindPageEvents() {
-			main_core.Event.bind(document, 'click', this.#handleDocumentClick);
+			if (this.#options.routingMode === 'page') {
+				this.#rootWindow = window.top ?? window;
+				const root = this.#rootWindow;
+				this.#sidePanelManager = root.BX?.SidePanel?.Instance ?? null;
+				this.#rootEventEmitter = root.BX?.Event?.EventEmitter ?? null;
+				this.#gridSlider = this.#sidePanelManager?.getSliderByWindow(window) ?? null;
+				this.#rootEventEmitter?.subscribe(SLIDER_CLOSE_EVENT, this.#handlePageSliderClose);
+			} else {
+				main_core.Event.bind(document, 'click', this.#handleDocumentClick);
+			}
 			main_core.Event.bind(window, 'unload', this.#destroy);
 		}
 		#unbindPageEvents() {
-			main_core.Event.unbind(document, 'click', this.#handleDocumentClick);
+			if (this.#options.routingMode === 'page') {
+				this.#rootEventEmitter?.unsubscribe(SLIDER_CLOSE_EVENT, this.#handlePageSliderClose);
+				this.#rootEventEmitter = null;
+				this.#sidePanelManager = null;
+				this.#gridSlider = null;
+			} else {
+				main_core.Event.unbind(document, 'click', this.#handleDocumentClick);
+			}
 			main_core.Event.unbind(window, 'unload', this.#destroy);
 		}
 		#destroy = () => {
@@ -99,7 +127,7 @@ this.BX.Crm = this.BX.Crm || {};
 			MeasureGrid.#instances.delete(this.#options.gridId);
 		};
 		#handleDocumentClick = event => {
-			if (!this.#options.isSlider || event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !(event.target instanceof Element)) {
+			if (this.#options.routingMode !== 'legacy' || !this.#options.isSlider || event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !(event.target instanceof Element)) {
 				return;
 			}
 			const link = event.target.closest('a[href]');
@@ -147,6 +175,44 @@ this.BX.Crm = this.BX.Crm || {};
 				this.#grid.reload();
 			}
 		};
+		#handlePageSliderClose = event => {
+			const formSlider = event.getData()[0]?.getSlider();
+			const manager = this.#sidePanelManager;
+			if (!formSlider || !manager || !this.#isPageEditUrl(formSlider.getUrl()) || manager.getPreviousSlider(formSlider) !== this.#gridSlider || this.#gridSlider === null && window !== this.#rootWindow) {
+				return;
+			}
+			const data = formSlider.getData();
+			if (data.get(SLIDER_SAVE_STATUS_KEY) === true) {
+				data.delete(SLIDER_SAVE_STATUS_KEY);
+				this.#grid.reload();
+			}
+		};
+		#isPageEditUrl(url) {
+			try {
+				const template = new URL(this.#options.editUrlTemplate.replace(MEASURE_ID_PLACEHOLDER, URL_MARKER), this.#rootWindow.location.href);
+				const actual = new URL(url, this.#rootWindow.location.href);
+				if (actual.origin !== template.origin || actual.searchParams.get('c') !== template.searchParams.get('c')) {
+					return false;
+				}
+				const templateQueryId = template.searchParams.get('cp[measureId]');
+				if (templateQueryId === URL_MARKER) {
+					return actual.pathname === template.pathname && /^\d+$/.test(actual.searchParams.get('cp[measureId]') ?? '');
+				}
+				const markerPosition = template.pathname.indexOf(URL_MARKER);
+				if (markerPosition < 0) {
+					return false;
+				}
+				const prefix = template.pathname.slice(0, markerPosition);
+				const suffix = template.pathname.slice(markerPosition + URL_MARKER.length);
+				if (!actual.pathname.startsWith(prefix) || !actual.pathname.endsWith(suffix)) {
+					return false;
+				}
+				const id = actual.pathname.slice(prefix.length, suffix === '' ? undefined : -suffix.length);
+				return /^\d+$/.test(id);
+			} catch {
+				return false;
+			}
+		}
 		#handleRemoveSelected = () => {
 			if (this.#process && (this.#process.getState() === ui_stepprocessing.ProcessState.running || this.#process.getState() === ui_stepprocessing.ProcessState.canceling)) {
 				this.#process.showDialog();

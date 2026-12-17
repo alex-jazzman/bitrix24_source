@@ -17,6 +17,7 @@ if(!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true) die();
 $connecting = $arResult['VIBEOFFICE_CONNECTING'] ?? null;
 $editorParams = match (true)
 {
+	isset($arResult['VIBEOFFICE_CLOSE_UNPROVEN']) => $arResult['VIBEOFFICE_CLOSE_UNPROVEN'],
 	!empty($arResult['VIBEOFFICE_RETRY_EXPIRED']) => ['TEMPLATE' => 'cloud-error'],
 	$connecting !== null => [
 		'TEMPLATE' => 'connecting',

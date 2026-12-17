@@ -1,11 +1,40 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Crm = this.BX.Crm || {};
-(function (exports, ui_vue3, ui_vue3_components_button, ui_vue3_vuex, ui_vue3_mixins_locMixin, main_core_events, main_core, crm_integration_analytics, crm_dialog, ui_analytics, crm_settingsHub, ui_system_typography_vue, crm_toolbarComponent, ui_infoHelper, crm_router, ui_dialogs_messagebox, ui_entitySelector, ui_a11y, ui_system_skeleton_vue) {
+(function (exports, ui_vue3, ui_vue3_components_button, ui_vue3_vuex, ui_vue3_mixins_locMixin, main_core_events, main_core, crm_integration_analytics, crm_dialog, ui_analytics, crm_settingsHub, ui_system_typography_vue, ui_system_input_vue, crm_toolbarComponent, ui_infoHelper, ui_a11y, crm_router, ui_dialogs_messagebox, ui_entitySelector, ui_system_skeleton_vue) {
 	'use strict';
 
 	function hasPassportAddress(addressUrl, addressRecord) {
 		return addressRecord !== null && addressRecord !== undefined && addressUrl !== '';
+	}
+	const ADDRESS_PREFIX = '/page/';
+	const ADDRESS_FIELD = 'CODE';
+	const ADDRESS_ERROR_CODES = new Set(['INVALID_ADDRESS', 'ADDRESS_ALREADY_EXISTS', 'ADDRESS_BUSY']);
+	function canEditAddress({
+		isSupported,
+		readOnly,
+		isCreateMode,
+		addressUrl,
+		addressRecord
+	}) {
+		if (!isSupported || readOnly || addressRecord === null || addressRecord === undefined) {
+			return false;
+		}
+		return isCreateMode || addressUrl !== '';
+	}
+	function shouldWarnAboutAddress(isEditable, isCreateMode) {
+		return isEditable && !isCreateMode;
+	}
+	function isAddressError(error) {
+		const field = main_core.Type.isPlainObject(error.customData) ? error.customData.field : null;
+		return field === ADDRESS_FIELD && ADDRESS_ERROR_CODES.has(String(error.code ?? ''));
+	}
+	function splitAddressErrors(errors) {
+		const addressErrors = errors.filter(error => isAddressError(error));
+		return {
+			addressError: addressErrors[0]?.message ?? '',
+			otherErrors: errors.filter(error => !addressErrors.includes(error))
+		};
 	}
 
 	function readSectionUrl(state) {
@@ -78,17 +107,20 @@ this.BX.Crm = this.BX.Crm || {};
 		if (canCrm && !canExternal) {
 			return {
 				showAutomatedSolutionBadge: true,
+				showCrmBadge: true,
 				isOnlyCrmTypes: true
 			};
 		}
 		if (canExternal && !canCrm) {
 			return {
 				showAutomatedSolutionBadge: true,
+				showCrmBadge: true,
 				isOnlyExternalTypes: true
 			};
 		}
 		return {
-			showAutomatedSolutionBadge: true
+			showAutomatedSolutionBadge: true,
+			showCrmBadge: true
 		};
 	}
 
@@ -126,12 +158,15 @@ this.BX.Crm = this.BX.Crm || {};
 	const CREATE_TITLE_PLACEHOLDER_PHRASE = 'CRM_AUTOMATED_SOLUTION_DETAILS_HUB_CREATE_TITLE_PLACEHOLDER';
 	const DESCRIPTION_PLACEHOLDER_PHRASE = 'CRM_AUTOMATED_SOLUTION_DETAILS_HUB_DESCRIPTION_PLACEHOLDER';
 	const DESCRIPTION_FIELD_PLACEHOLDER_PHRASE = 'CRM_AUTOMATED_SOLUTION_DETAILS_HUB_DESCRIPTION_FIELD_PLACEHOLDER';
+	const ADDRESS_CODE_ARIA_PHRASE = 'CRM_AUTOMATED_SOLUTION_DETAILS_HUB_ADDRESS_CODE_ARIA';
+	const ADDRESS_WARNING_PHRASE = 'CRM_AUTOMATED_SOLUTION_DETAILS_HUB_ADDRESS_WARNING';
 	const CrmHubCrmPassport = ui_vue3.defineComponent({
 		name: 'CrmHubCrmPassport',
 		components: {
 			CrmHubPassportHero: crm_settingsHub.CrmHubPassportHero,
 			TextXs: ui_system_typography_vue.TextXs,
-			UiButton: ui_vue3_components_button.Button
+			UiButton: ui_vue3_components_button.Button,
+			BInput: ui_system_input_vue.BInput
 		},
 		mixins: [ui_vue3_mixins_locMixin.locMixin],
 		props: {
@@ -154,13 +189,21 @@ this.BX.Crm = this.BX.Crm || {};
 			isWaiting: {
 				type: Boolean,
 				default: false
+			},
+			addressError: {
+				type: String,
+				default: ''
 			}
 		},
-		emits: ['update', 'save', 'cancel'],
+		emits: ['update', 'update:code', 'save', 'cancel'],
 		setup() {
 			return {
 				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
-				ButtonSize: ui_vue3_components_button.ButtonSize
+				ButtonSize: ui_vue3_components_button.ButtonSize,
+				InputSize: ui_system_input_vue.InputSize,
+				ADDRESS_PREFIX,
+				ADDRESS_CODE_ARIA_PHRASE,
+				ADDRESS_WARNING_PHRASE
 			};
 		},
 		data() {
@@ -198,6 +241,21 @@ this.BX.Crm = this.BX.Crm || {};
 			},
 			hasAddress() {
 				return hasPassportAddress(this.addressUrl, this.addressRecord);
+			},
+			code() {
+				return String(this.snapshot.code ?? '');
+			},
+			isAddressEditable() {
+				return canEditAddress({
+					isSupported: this.snapshot.isAddressEditingSupported === true,
+					readOnly: this.readOnly,
+					isCreateMode: this.isCreateMode,
+					addressUrl: this.addressUrl,
+					addressRecord: this.addressRecord
+				});
+			},
+			showAddressWarning() {
+				return shouldWarnAboutAddress(this.isAddressEditable, this.isCreateMode);
 			},
 			canSave() {
 				return canSubmitCreate(this.title);
@@ -262,6 +320,9 @@ this.BX.Crm = this.BX.Crm || {};
 			handleCancel() {
 				this.$emit('cancel');
 			},
+			handleCodeUpdate(value) {
+				this.$emit('update:code', value);
+			},
 			handleDescriptionUpdate(value) {
 				const update = buildPassportUpdate(this.records, 'crm-description', value);
 				if (update) {
@@ -325,14 +386,47 @@ this.BX.Crm = this.BX.Crm || {};
 				Адрес — в слот placement (под названием и подписью), а НЕ в prop locationTitle: тот
 				прогоняется через loc() и ждёт код фразы, поэтому URL там стал бы пустой строкой.
 			-->
-			<template v-if="hasAddress" #placement>
+			<!--
+				The saved address stays above the field as the server built it; the field edits only its code, the
+				fixed prefix is not part of the value. On creation there is no address yet: an empty field leaves
+				it to the server.
+			-->
+			<template v-if="hasAddress || isAddressEditable" #placement>
 				<span
 					class="crm-automated-solution-hub-passport__address"
 					data-testid="crm-automated-solution-hub-passport-address"
 				>
 					<TextXs class="crm-automated-solution-hub-passport__address-label">{{ loc(addressRecord.title) }}</TextXs>
-					<TextXs accent class="crm-automated-solution-hub-passport__address-value">{{ addressUrl }}</TextXs>
+					<TextXs
+						v-if="hasAddress"
+						accent
+						class="crm-automated-solution-hub-passport__address-value"
+					>{{ addressUrl }}</TextXs>
 				</span>
+				<div v-if="isAddressEditable" class="crm-automated-solution-hub-passport__address-edit">
+					<div class="crm-automated-solution-hub-passport__address-field">
+						<TextXs
+							class="crm-automated-solution-hub-passport__address-prefix"
+							data-testid="crm-automated-solution-hub-passport-address-prefix"
+						>{{ ADDRESS_PREFIX }}</TextXs>
+						<BInput
+							class="crm-automated-solution-hub-passport__address-input"
+							:model-value="code"
+							:size="InputSize.Sm"
+							:error="addressError"
+							:aria-label="loc(ADDRESS_CODE_ARIA_PHRASE)"
+							:readonly="isWaiting"
+							data-testid="crm-automated-solution-hub-passport-address-input"
+							stretched
+							@update:modelValue="handleCodeUpdate"
+						/>
+					</div>
+					<TextXs
+						v-if="showAddressWarning"
+						class="crm-automated-solution-hub-passport__address-warning"
+						data-testid="crm-automated-solution-hub-passport-address-warning"
+					>{{ loc(ADDRESS_WARNING_PHRASE) }}</TextXs>
+				</div>
 			</template>
 		</CrmHubPassportHero>
 	`
@@ -434,12 +528,12 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 	}
 	const FIELD_MAPPERS = {
+		code: value => main_core.Type.isStringFilled(value) ? value : null,
+		url: value => main_core.Type.isStringFilled(value) ? value : null,
 		title: value => main_core.Type.isNil(value) ? null : String(value),
 		description: value => main_core.Type.isNil(value) ? '' : String(value),
-		typeIds: value => {
-			const typeIds = Array.isArray(value) ? value : [];
-			return typeIds.map(typeId => main_core.Text.toInteger(typeId)).filter(typeId => typeId > 0);
-		},
+		typeIds: value => mapTypeIds(value),
+		additionalTypeIds: value => mapTypeIds(value),
 		isVibeEnabled: value => main_core.Text.toBoolean(value),
 		vibeId: value => Math.max(main_core.Text.toInteger(value), 0),
 		intranetCustomSectionId: value => {
@@ -447,6 +541,10 @@ this.BX.Crm = this.BX.Crm || {};
 			return sectionId > 0 ? sectionId : null;
 		}
 	};
+	function mapTypeIds(value) {
+		const typeIds = Array.isArray(value) ? value : [];
+		return typeIds.map(typeId => main_core.Text.toInteger(typeId)).filter(typeId => typeId > 0);
+	}
 	function mapSolutionDto(dto) {
 		if (!main_core.Type.isPlainObject(dto)) {
 			return null;
@@ -482,6 +580,15 @@ this.BX.Crm = this.BX.Crm || {};
 			vibeId: pickServerValue(server, previousBaseline, 'vibeId'),
 			intranetCustomSectionId: pickServerValue(server, previousBaseline, 'intranetCustomSectionId')
 		};
+		for (const key of ['code', 'url']) {
+			if (Object.hasOwn(server, key) || Object.hasOwn(previousBaseline, key)) {
+				baseline[key] = pickServerValue(server, previousBaseline, key);
+			}
+		}
+		const baselineAdditionalTypeIds = pickServerValue(server, previousBaseline, 'additionalTypeIds');
+		if (baselineAdditionalTypeIds) {
+			baseline.additionalTypeIds = [...baselineAdditionalTypeIds];
+		}
 		const takeServer = field => {
 			return Object.hasOwn(server, field) && !isEditedAfterSubmit(input, field);
 		};
@@ -491,6 +598,12 @@ this.BX.Crm = this.BX.Crm || {};
 			typeIds: [...current.typeIds],
 			isVibeEnabled: takeServer('isVibeEnabled') ? baseline.isVibeEnabled : current.isVibeEnabled
 		};
+		if (Object.hasOwn(current, 'code') || Object.hasOwn(server, 'code')) {
+			draft.code = takeServer('code') ? baseline.code : current.code;
+		}
+		if (current.additionalTypeIds) {
+			draft.additionalTypeIds = [...current.additionalTypeIds];
+		}
 		return {
 			baseline,
 			draft,
@@ -508,7 +621,7 @@ this.BX.Crm = this.BX.Crm || {};
 		return revisions.current[field] !== revisions.submitted[field] && current[field] !== submitted[field];
 	}
 	function isDraftSaved(draft, baseline) {
-		return draft.title === baseline.title && draft.description === baseline.description && draft.isVibeEnabled === baseline.isVibeEnabled && isSameTypeIds(draft.typeIds, baseline.typeIds);
+		return draft.title === baseline.title && draft.description === baseline.description && draft.isVibeEnabled === baseline.isVibeEnabled && (draft.code ?? null) === (baseline.code ?? null) && isSameTypeIds(draft.typeIds, baseline.typeIds) && isSameTypeIds(draft.additionalTypeIds ?? [], baseline.additionalTypeIds ?? []);
 	}
 	function isSameTypeIds(left, right) {
 		const rightSet = new Set(right);
@@ -525,9 +638,14 @@ this.BX.Crm = this.BX.Crm || {};
 					title: solution.title,
 					description: solution.description,
 					typeIds: [...state.automatedSolutionOrigTypeIds],
+					additionalTypeIds: [...state.automatedSolutionOrigAdditionalTypeIds],
 					isVibeEnabled: state.automatedSolutionOrigIsVibeEnabled,
 					vibeId: solution.vibeId,
-					intranetCustomSectionId: solution.intranetCustomSectionId
+					intranetCustomSectionId: solution.intranetCustomSectionId,
+					...(main_core.Type.isNil(solution.code) ? {} : {
+						code: state.automatedSolutionOrigCode
+					}),
+					url: state.intranetCustomSectionUrl
 				},
 				submitted: readDraft(state),
 				revisions: {
@@ -540,7 +658,7 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 		static startFromSaveError(store, response, context, deps) {
 			const answer = mapSolutionDto(response?.data?.automatedSolution);
-			if (!answer || !isPartialSave(response, context)) {
+			if (!answer || !isPartialSave(response, context, answer)) {
 				return null;
 			}
 			store.commit('acceptIdentity', {
@@ -578,7 +696,7 @@ this.BX.Crm = this.BX.Crm || {};
 			return readBack(store, context, deps);
 		}
 	}
-	function isPartialSave(response, context) {
+	function isPartialSave(response, context, answer) {
 		if (context.previousBaseline.id === null) {
 			return true;
 		}
@@ -586,7 +704,7 @@ this.BX.Crm = this.BX.Crm || {};
 		if (errors.some(error => main_core.Type.isStringFilled(error?.code) && error.code.startsWith('VIBE_'))) {
 			return true;
 		}
-		return !Object.hasOwn(response.data.automatedSolution, 'intranetCustomSectionId');
+		return Object.hasOwn(answer, 'code') && answer.code !== context.previousBaseline.code || !Object.hasOwn(response.data.automatedSolution, 'intranetCustomSectionId');
 	}
 	function readBack(store, context, deps) {
 		const solutionId = context.previousBaseline.id;
@@ -648,7 +766,11 @@ this.BX.Crm = this.BX.Crm || {};
 			title: solution.title,
 			description: solution.description,
 			typeIds: [...solution.typeIds],
-			isVibeEnabled: solution.isVibeEnabled
+			additionalTypeIds: [...(solution.additionalTypeIds ?? [])],
+			isVibeEnabled: solution.isVibeEnabled,
+			...(main_core.Type.isNil(solution.code) ? {} : {
+				code: solution.code
+			})
 		};
 	}
 	function pickPresent(solution, keys) {
@@ -669,17 +791,29 @@ this.BX.Crm = this.BX.Crm || {};
 		return featureEnabled === true && available === true && readOnly !== true;
 	}
 
-	function buildSaveFields(automatedSolution, normalizeDescription, vibeVisibility = null) {
+	function buildSaveFields(automatedSolution, normalizeDescription, vibeVisibility = null, address = null) {
 		const fields = main_core.Runtime.clone(automatedSolution);
 		fields.description = normalizeDescription(automatedSolution.description);
 		delete fields.vibeId;
 		if (!vibeVisibility || !canShowVibe(vibeVisibility)) {
 			delete fields.isVibeEnabled;
 		}
+		if (!address || !address.isSupported || !isCodeEdited(automatedSolution.code, address.savedCode)) {
+			delete fields.code;
+		}
 		if (automatedSolution.typeIds.length <= 0) {
 			fields.typeIds = false;
 		}
+		if (Array.isArray(automatedSolution.additionalTypeIds) && automatedSolution.additionalTypeIds.length <= 0) {
+			fields.additionalTypeIds = false;
+		}
 		return fields;
+	}
+	function isCodeEdited(code, savedCode) {
+		if (main_core.Type.isNil(code) || savedCode === null && code === '') {
+			return false;
+		}
+		return code !== savedCode;
 	}
 
 	function normalizeId(id) {
@@ -753,8 +887,17 @@ this.BX.Crm = this.BX.Crm || {};
 		removeTypeId: (store, typeId) => {
 			store.commit('removeTypeId', typeId);
 		},
+		addAdditionalTypeId: (store, typeId) => {
+			store.commit('addAdditionalTypeId', typeId);
+		},
+		removeAdditionalTypeId: (store, typeId) => {
+			store.commit('removeAdditionalTypeId', typeId);
+		},
 		setIsVibeEnabled: (store, isVibeEnabled) => {
 			store.commit('setIsVibeEnabled', isVibeEnabled);
+		},
+		setCode: (store, code) => {
+			store.commit('setCode', code);
 		},
 		save: (store, payload = {}) => {
 			if (RecoverSolution.isPending(store.state)) {
@@ -762,7 +905,10 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 			let savePromise = null;
 			const saveContext = RecoverSolution.captureContext(store.state);
-			const fields = buildSaveFields(store.state.automatedSolution, payload.normalizeDescription ?? toDescriptionValue, resolveVibeVisibility(store.state, payload.readOnly));
+			const fields = buildSaveFields(store.state.automatedSolution, payload.normalizeDescription ?? toDescriptionValue, resolveVibeVisibility(store.state, payload.readOnly), {
+				isSupported: store.state.isAddressEditingSupported,
+				savedCode: store.state.automatedSolutionOrigCode
+			});
 			if (store.getters.isNew) {
 				savePromise = runAjaxAction('crm.automatedsolution.add', {
 					data: {
@@ -881,14 +1027,27 @@ this.BX.Crm = this.BX.Crm || {};
 			const typeIds = normalizeTypesIds(stateToSet.automatedSolution?.typeIds);
 			state.automatedSolution.typeIds = [...typeIds];
 			state.automatedSolutionOrigTypeIds = [...typeIds];
+			const additionalTypeIds = normalizeTypesIds(stateToSet.automatedSolution?.additionalTypeIds);
+			state.automatedSolution.additionalTypeIds = [...additionalTypeIds];
+			state.automatedSolutionOrigAdditionalTypeIds = [...additionalTypeIds];
 			state.automatedSolution.isVibeEnabled = normalizeVibeEnabled(stateToSet.automatedSolution?.isVibeEnabled);
 			state.automatedSolutionOrigIsVibeEnabled = state.automatedSolution.isVibeEnabled;
 			state.automatedSolution.vibeId = normalizeVibeId(stateToSet.automatedSolution?.vibeId);
+			state.automatedSolution.code = normalizeCode(stateToSet.automatedSolution?.code);
+			state.automatedSolutionOrigCode = state.automatedSolution.code;
+			if (Object.hasOwn(stateToSet, 'intranetCustomSectionUrl')) {
+				state.intranetCustomSectionUrl = normalizeUrl(stateToSet.intranetCustomSectionUrl);
+			} else if (Object.hasOwn(stateToSet.automatedSolution ?? {}, 'url')) {
+				state.intranetCustomSectionUrl = normalizeUrl(stateToSet.automatedSolution.url);
+			}
 			if (Object.hasOwn(stateToSet, 'isVibeFeatureEnabled')) {
 				state.isVibeFeatureEnabled = main_core.Text.toBoolean(stateToSet.isVibeFeatureEnabled);
 			}
 			if (Object.hasOwn(stateToSet, 'isVibeAvailable')) {
 				state.isVibeAvailable = main_core.Text.toBoolean(stateToSet.isVibeAvailable);
+			}
+			if (Object.hasOwn(stateToSet, 'isAddressEditingSupported')) {
+				state.isAddressEditingSupported = main_core.Text.toBoolean(stateToSet.isAddressEditingSupported);
 			}
 			state.permissions.canMoveSmartProcessFromCrm = main_core.Text.toBoolean(stateToSet.permissions?.canMoveSmartProcessFromCrm ?? false);
 			state.permissions.canMoveSmartProcessFromAnotherAutomatedSolution = main_core.Text.toBoolean(stateToSet.permissions?.canMoveSmartProcessFromAnotherAutomatedSolution ?? false);
@@ -903,17 +1062,34 @@ this.BX.Crm = this.BX.Crm || {};
 			isModified
 		}) => {
 			const draftTypeIds = normalizeTypesIds(draft.typeIds);
+			const draftAdditionalTypeIds = normalizeTypesIds(draft.additionalTypeIds ?? state.automatedSolution.additionalTypeIds);
+			const baselineAdditionalTypeIds = normalizeTypesIds(baseline.additionalTypeIds ?? state.automatedSolutionOrigAdditionalTypeIds);
+			const hasAdditionalTypeIds = draftAdditionalTypeIds.length > 0 || baselineAdditionalTypeIds.length > 0;
+			const code = Object.hasOwn(draft, 'code') ? draft.code : state.automatedSolution.code;
 			state.automatedSolution = {
 				id: normalizeId(baseline.id),
 				title: normalizeTitle(draft.title),
 				typeIds: [...draftTypeIds],
+				...(hasAdditionalTypeIds ? {
+					additionalTypeIds: [...draftAdditionalTypeIds]
+				} : {}),
 				intranetCustomSectionId: normalizeId(baseline.intranetCustomSectionId),
 				description: toDescriptionValue(draft.description),
 				isVibeEnabled: normalizeVibeEnabled(draft.isVibeEnabled),
-				vibeId: normalizeVibeId(baseline.vibeId)
+				vibeId: normalizeVibeId(baseline.vibeId),
+				...(main_core.Type.isNil(code) ? {} : {
+					code
+				})
 			};
 			state.automatedSolutionOrigTypeIds = [...normalizeTypesIds(baseline.typeIds)];
+			state.automatedSolutionOrigAdditionalTypeIds = [...baselineAdditionalTypeIds];
 			state.automatedSolutionOrigIsVibeEnabled = normalizeVibeEnabled(baseline.isVibeEnabled);
+			if (Object.hasOwn(baseline, 'code')) {
+				state.automatedSolutionOrigCode = normalizeCode(baseline.code);
+			}
+			if (Object.hasOwn(baseline, 'url')) {
+				state.intranetCustomSectionUrl = normalizeUrl(baseline.url);
+			}
 			state.isModified = Boolean(isModified);
 		},
 		acceptIdentity: (state, {
@@ -956,26 +1132,24 @@ this.BX.Crm = this.BX.Crm || {};
 			state.automatedSolution.description = newDescription;
 		},
 		addTypeId: (state, typeId) => {
-			const normalizedTypeId = normalizeTypeId(typeId);
-			if (normalizedTypeId <= 0) {
-				return;
-			}
-			if (state.automatedSolution.typeIds.includes(normalizedTypeId)) {
-				return;
-			}
-			state.automatedSolution.typeIds.push(normalizedTypeId);
-			markEdited(state, 'typeIds');
+			addToTypeList(state, 'typeIds', typeId);
 		},
 		removeTypeId: (state, typeId) => {
-			const normalizedTypeId = normalizeTypeId(typeId);
-			if (normalizedTypeId <= 0) {
-				return;
+			removeFromTypeList(state, 'typeIds', typeId);
+		},
+		addAdditionalTypeId: (state, typeId) => {
+			addToTypeList(state, 'additionalTypeIds', typeId);
+		},
+		removeAdditionalTypeId: (state, typeId) => {
+			removeFromTypeList(state, 'additionalTypeIds', typeId);
+		},
+		setCode: (state, code) => {
+			const newCode = String(code ?? '');
+			if (newCode !== state.automatedSolution.code) {
+				markEdited(state, 'code');
+				state.errors = state.errors.filter(error => !isAddressError(error));
 			}
-			const newTypeIds = state.automatedSolution.typeIds.filter(id => id !== normalizedTypeId);
-			if (newTypeIds.length !== state.automatedSolution.typeIds.length) {
-				markEdited(state, 'typeIds');
-			}
-			state.automatedSolution.typeIds = newTypeIds;
+			state.automatedSolution.code = newCode;
 		},
 		setIsVibeEnabled: (state, isVibeEnabled) => {
 			const newIsVibeEnabled = normalizeVibeEnabled(isVibeEnabled);
@@ -990,11 +1164,45 @@ this.BX.Crm = this.BX.Crm || {};
 		state.isModified = true;
 		state.revisions[field] += 1;
 	}
+	function addToTypeList(state, field, typeId) {
+		const normalizedTypeId = normalizeTypeId(typeId);
+		if (normalizedTypeId <= 0) {
+			return;
+		}
+		if (readTypeList(state, field).includes(normalizedTypeId)) {
+			return;
+		}
+		removeFromTypeList(state, field === 'typeIds' ? 'additionalTypeIds' : 'typeIds', normalizedTypeId);
+		state.automatedSolution[field] = [...readTypeList(state, field), normalizedTypeId];
+		markEdited(state, field);
+	}
+	function removeFromTypeList(state, field, typeId) {
+		const normalizedTypeId = normalizeTypeId(typeId);
+		if (normalizedTypeId <= 0) {
+			return;
+		}
+		const typeIds = readTypeList(state, field);
+		const newTypeIds = typeIds.filter(id => id !== normalizedTypeId);
+		if (newTypeIds.length === typeIds.length) {
+			return;
+		}
+		state.automatedSolution[field] = newTypeIds;
+		markEdited(state, field);
+	}
+	function readTypeList(state, field) {
+		return state.automatedSolution[field] ?? [];
+	}
 	function normalizeVibeEnabled(isVibeEnabled) {
 		return main_core.Text.toBoolean(isVibeEnabled ?? false);
 	}
 	function normalizeVibeId(vibeId) {
 		return Math.max(main_core.Text.toInteger(vibeId ?? 0), 0);
+	}
+	function normalizeCode(code) {
+		return main_core.Type.isStringFilled(code) ? code : null;
+	}
+	function normalizeUrl(url) {
+		return main_core.Type.isStringFilled(url) ? url : null;
 	}
 
 	const store = {
@@ -1002,17 +1210,22 @@ this.BX.Crm = this.BX.Crm || {};
 		state() {
 			return {
 				automatedSolutionOrigTypeIds: [],
+				automatedSolutionOrigAdditionalTypeIds: [],
 				automatedSolutionOrigIsVibeEnabled: false,
+				automatedSolutionOrigCode: null,
 				automatedSolution: {
 					id: null,
 					title: null,
 					typeIds: [],
+					additionalTypeIds: [],
 					intranetCustomSectionId: null,
 					description: '',
 					isVibeEnabled: false,
-					vibeId: 0
+					vibeId: 0,
+					code: null
 				},
 				isVibeFeatureEnabled: false,
+				isAddressEditingSupported: false,
 				isVibeAvailable: false,
 				permissions: {
 					canMoveSmartProcessFromCrm: false,
@@ -1027,7 +1240,9 @@ this.BX.Crm = this.BX.Crm || {};
 					title: 0,
 					description: 0,
 					typeIds: 0,
-					isVibeEnabled: 0
+					additionalTypeIds: 0,
+					isVibeEnabled: 0,
+					code: 0
 				},
 				recovery: {
 					token: 0,
@@ -1195,12 +1410,23 @@ this.BX.Crm = this.BX.Crm || {};
 					title: server.title,
 					description: server.description,
 					typeIds: [...server.typeIds],
+					additionalTypeIds: [...(server.additionalTypeIds ?? [])],
 					intranetCustomSectionId: server.intranetCustomSectionId,
 					isVibeEnabled: server.isVibeEnabled,
-					vibeId: server.vibeId
+					vibeId: server.vibeId,
+					...(Object.hasOwn(server, 'code') ? {
+						code: server.code
+					} : {})
 				},
 				automatedSolutionOrigTypeIds: [...server.typeIds],
+				automatedSolutionOrigAdditionalTypeIds: [...(server.additionalTypeIds ?? [])],
 				automatedSolutionOrigIsVibeEnabled: server.isVibeEnabled,
+				...(Object.hasOwn(server, 'code') ? {
+					automatedSolutionOrigCode: server.code
+				} : {}),
+				...(Object.hasOwn(server, 'url') ? {
+					intranetCustomSectionUrl: server.url
+				} : {}),
 				isModified: false
 			},
 			typesControlState: typesBaseline
@@ -1239,12 +1465,21 @@ this.BX.Crm = this.BX.Crm || {};
 		} : {};
 	}
 
-	function buildTypeRows(revealedTypeIds, boundTypeIds, titles) {
-		const bound = new Set((boundTypeIds ?? []).map(id => Number(id)));
+	function buildTypeRows(revealedTypeIds, boundTypeIds, titles, additionalTypeIds) {
+		const primary = new Set((boundTypeIds ?? []).map(id => Number(id)));
+		if (additionalTypeIds === undefined) {
+			return revealedTypeIds.map(typeId => ({
+				typeId,
+				title: titles[String(typeId)] ?? '',
+				checked: primary.has(typeId)
+			}));
+		}
+		const additional = new Set((additionalTypeIds ?? []).map(id => Number(id)));
 		return revealedTypeIds.map(typeId => ({
 			typeId,
 			title: titles[String(typeId)] ?? '',
-			checked: bound.has(typeId)
+			checked: primary.has(typeId) || additional.has(typeId),
+			isPrimary: primary.has(typeId)
 		}));
 	}
 
@@ -1285,6 +1520,33 @@ this.BX.Crm = this.BX.Crm || {};
 			...titles,
 			[String(typeId)]: title
 		};
+	}
+
+	function resolveTypePlacement(itemAutomatedSolutionId, currentAutomatedSolutionId) {
+		const itemId = Number(itemAutomatedSolutionId) || 0;
+		const currentId = Number(currentAutomatedSolutionId) || 0;
+		if (itemId > 0 && itemId !== currentId) {
+			return 'additional';
+		}
+		return 'primary';
+	}
+	function findTypePlacement(typeId, lists) {
+		if (lists.typeIds.includes(typeId)) {
+			return 'primary';
+		}
+		if (lists.additionalTypeIds.includes(typeId)) {
+			return 'additional';
+		}
+		return null;
+	}
+	function resolveTypeListAction(placement, checked) {
+		if (placement === 'additional') {
+			return checked ? 'addAdditionalTypeId' : 'removeAdditionalTypeId';
+		}
+		return checked ? 'addTypeId' : 'removeTypeId';
+	}
+	function hasPrimaryTypesChanged(typeIds, originalTypeIds) {
+		return typeIds.some(id => !originalTypeIds.includes(id)) || originalTypeIds.some(id => !typeIds.includes(id));
 	}
 
 	function captureTypesSnapshot(revealedTypeIds, titles) {
@@ -1374,6 +1636,7 @@ this.BX.Crm = this.BX.Crm || {};
 		name: 'CrmHubCrmTypesControl',
 		components: {
 			CrmHubFeatureCard: crm_settingsHub.CrmHubFeatureCard,
+			TextXs: ui_system_typography_vue.TextXs,
 			UiButton: ui_vue3_components_button.Button
 		},
 		inject: {
@@ -1428,7 +1691,8 @@ this.BX.Crm = this.BX.Crm || {};
 			return {
 				typeDialog: null,
 				revealedTypeIds: [],
-				typeTitles: {}
+				typeTitles: {},
+				typePlacements: {}
 			};
 		},
 		computed: {
@@ -1437,7 +1701,13 @@ this.BX.Crm = this.BX.Crm || {};
 				return isCreateTypeLocked(readCreateMode ? readCreateMode() : this.isCreateModeOnMount);
 			},
 			rows() {
-				return buildTypeRows(this.revealedTypeIds, this.store.state.automatedSolution.typeIds, this.typeTitles);
+				return buildTypeRows(this.revealedTypeIds, this.store.state.automatedSolution.typeIds, this.typeTitles, this.store.state.automatedSolution.additionalTypeIds ?? []);
+			},
+			typeLists() {
+				return {
+					typeIds: this.store.state.automatedSolution.typeIds,
+					additionalTypeIds: this.store.state.automatedSolution.additionalTypeIds ?? []
+				};
 			},
 			locks() {
 				return computeTypesLocks(this.readOnly, this.store.state.permissions);
@@ -1446,14 +1716,19 @@ this.BX.Crm = this.BX.Crm || {};
 				if (!this.store.state.isPermissionsLayoutV2Enabled) {
 					return false;
 				}
-				const currentTypeIds = [...this.store.state.automatedSolution.typeIds];
-				const originallyTypeIds = [...this.store.state.automatedSolutionOrigTypeIds];
-				return currentTypeIds.some(id => !originallyTypeIds.includes(id)) || originallyTypeIds.some(id => !currentTypeIds.includes(id));
+				return hasPrimaryTypesChanged(this.store.state.automatedSolution.typeIds, this.store.state.automatedSolutionOrigTypeIds);
+			}
+		},
+		watch: {
+			isShowPermissionsResetAlert(isShown) {
+				if (isShown) {
+					ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('CRM_AUTOMATED_SOLUTION_DETAILS_PERMISSIONS_WILL_BE_RESET_ALERT') ?? '', 'polite');
+				}
 			}
 		},
 		created() {
 			this.typeTitles = seedTypeTitles(this.store.state.dynamicTypesTitles);
-			this.revealedTypeIds = seedRevealedTypeIds(this.store.state.automatedSolution.typeIds);
+			this.revealedTypeIds = seedRevealedTypeIds([...this.store.state.automatedSolution.typeIds, ...(this.store.state.automatedSolution.additionalTypeIds ?? [])]);
 			this.registerInRegistry();
 		},
 		beforeUnmount() {
@@ -1468,7 +1743,18 @@ this.BX.Crm = this.BX.Crm || {};
 				if (this.locks.rowsLocked) {
 					return;
 				}
-				this.store.dispatch(checked ? 'addTypeId' : 'removeTypeId', row.typeId);
+				this.toggleType(row.typeId, checked, this.typePlacements[String(row.typeId)] ?? 'primary');
+			},
+			toggleType(typeId, checked, placementToBind) {
+				const placement = checked ? placementToBind : findTypePlacement(typeId, this.typeLists);
+				if (!placement) {
+					return;
+				}
+				this.typePlacements = {
+					...this.typePlacements,
+					[String(typeId)]: placement
+				};
+				this.store.dispatch(resolveTypeListAction(placement, checked), typeId);
 			},
 			openTypePicker() {
 				if (this.locks.pickerLocked) {
@@ -1484,7 +1770,7 @@ this.BX.Crm = this.BX.Crm || {};
 					return;
 				}
 				this.destroyTypeDialog();
-				const boundTypeIds = [...this.store.state.automatedSolution.typeIds];
+				const boundTypeIds = [...this.store.state.automatedSolution.typeIds, ...(this.store.state.automatedSolution.additionalTypeIds ?? [])];
 				this.typeDialog = ui_vue3.markRaw(new ui_entitySelector.Dialog({
 					targetNode,
 					multiple: true,
@@ -1516,12 +1802,12 @@ this.BX.Crm = this.BX.Crm || {};
 					return;
 				}
 				if (!checked) {
-					this.store.dispatch('removeTypeId', typeId);
+					this.toggleType(typeId, false, 'primary');
 					return;
 				}
 				this.typeTitles = withTypeTitle(this.typeTitles, typeId, String(item.getTitle() ?? ''));
 				this.revealedTypeIds = withRevealedTypeId(this.revealedTypeIds, typeId);
-				this.store.dispatch('addTypeId', typeId);
+				this.toggleType(typeId, true, resolveTypePlacement(Number(item.getCustomData?.()?.get?.('automatedSolutionId') ?? 0), Number(this.store.state.automatedSolution.id ?? 0)));
 			},
 			destroyTypeDialog() {
 				this.typeDialog?.destroy?.();
@@ -1617,7 +1903,13 @@ this.BX.Crm = this.BX.Crm || {};
 					:checked="row.checked"
 					:disabled="locks.rowsLocked"
 					@update="handleRowToggle(row, $event)"
-				/>
+				>
+					<template v-if="row.isPrimary" #note>
+						<TextXs accent data-testid="crm-automated-solution-type-primary-badge">
+							{{ loc('CRM_AUTOMATED_SOLUTION_DETAILS_HUB_TYPE_PRIMARY_BADGE') }}
+						</TextXs>
+					</template>
+				</CrmHubFeatureCard>
 			</div>
 			<div class="crm-automated-solution-hub-types__actions">
 				<span ref="pickerAnchor">
@@ -2197,8 +2489,21 @@ this.BX.Crm = this.BX.Crm || {};
 			isPanelFixed() {
 				return isSavePanelFixed(this.isCreateMode, this.isReadOnly);
 			},
+			splitErrors() {
+				const errors = this.store.state.errors;
+				if (!this.store.state.isAddressEditingSupported || this.isReadOnly) {
+					return {
+						addressError: '',
+						otherErrors: errors
+					};
+				}
+				return splitAddressErrors(errors);
+			},
 			errors() {
-				return this.store.state.errors;
+				return this.splitErrors.otherErrors;
+			},
+			addressError() {
+				return this.splitErrors.addressError;
 			},
 			hasErrors() {
 				return main_core.Type.isArrayFilled(this.errors);
@@ -2229,7 +2534,9 @@ this.BX.Crm = this.BX.Crm || {};
 					description: state.automatedSolution.description,
 					typeIds: state.automatedSolution.typeIds,
 					intranetCustomSectionId: this.params.state?.automatedSolution?.intranetCustomSectionId ?? null,
-					intranetCustomSectionUrl: readSectionUrl(this.params.state),
+					intranetCustomSectionUrl: readSectionUrl(state),
+					code: state.automatedSolution.code ?? null,
+					isAddressEditingSupported: state.isAddressEditingSupported,
 					dynamicTypesTitles: state.dynamicTypesTitles,
 					permissions: state.permissions,
 					automatedSolutionOrigTypeIds: state.automatedSolutionOrigTypeIds,
@@ -2270,6 +2577,9 @@ this.BX.Crm = this.BX.Crm || {};
 			handleSave() {
 				this.saveSolution.execute();
 			},
+			handleCodeUpdate(code) {
+				this.store.dispatch('setCode', code);
+			},
 			handleCancel() {
 				this.revert();
 			},
@@ -2307,7 +2617,7 @@ this.BX.Crm = this.BX.Crm || {};
 				}
 				const typesControl = this.controlRegistry['crm-types'];
 				const previousTypes = this.savedSnapshot?.typesControlState ?? null;
-				const typesBaseline = typesControl ? typesControl.rebaseSnapshot(previousTypes, server.typeIds) : previousTypes;
+				const typesBaseline = typesControl ? typesControl.rebaseSnapshot(previousTypes, [...server.typeIds, ...(server.additionalTypeIds ?? [])]) : previousTypes;
 				this.savedSnapshot = commitBaseline(this.savedSnapshot, server, typesBaseline);
 			},
 			handleSliderLoad(event) {
@@ -2410,7 +2720,9 @@ this.BX.Crm = this.BX.Crm || {};
 						:read-only="isReadOnly"
 						:is-create-mode="isCreateMode"
 						:is-waiting="isWaiting"
+						:address-error="addressError"
 						@update="handleUpdate"
+						@update:code="handleCodeUpdate"
 						@save="handleSave"
 						@cancel="handleCreateCancel"
 					/>
@@ -2513,5 +2825,5 @@ this.BX.Crm = this.BX.Crm || {};
 
 	exports.App = App;
 
-})(this.BX.Crm.AutomatedSolutionDetailsHub = this.BX.Crm.AutomatedSolutionDetailsHub || {}, BX.Vue3, BX.Vue3.Components, BX.Vue3.Vuex, BX.Vue3.Mixins, BX.Event, BX, BX.Crm.Integration.Analytics, BX.Crm, BX.UI.Analytics, BX.Crm.SettingsHub, BX.UI.System.Typography.Vue, BX.Crm, BX.UI, BX.Crm, BX.UI.Dialogs, BX.UI.EntitySelector, BX.UI.Accessibility, BX.UI.System.Skeleton.Vue);
+})(this.BX.Crm.AutomatedSolutionDetailsHub = this.BX.Crm.AutomatedSolutionDetailsHub || {}, BX.Vue3, BX.Vue3.Components, BX.Vue3.Vuex, BX.Vue3.Mixins, BX.Event, BX, BX.Crm.Integration.Analytics, BX.Crm, BX.UI.Analytics, BX.Crm.SettingsHub, BX.UI.System.Typography.Vue, BX.UI.System.Input.Vue, BX.Crm, BX.UI, BX.UI.Accessibility, BX.Crm, BX.UI.Dialogs, BX.UI.EntitySelector, BX.UI.System.Skeleton.Vue);
 //# sourceMappingURL=script.js.map

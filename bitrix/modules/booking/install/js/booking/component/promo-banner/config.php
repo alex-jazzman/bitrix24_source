@@ -11,7 +11,7 @@ return [
 		'main.polyfill.core',
 		'booking.component.button',
 		'booking.component.popup',
-		'booking.provider.service.main-page-service',
+		'booking.feature.main-page',
 		'ui.icon-set.actions',
 		'ui.icon-set.api.vue',
 		'ui.icon-set.main',

@@ -583,6 +583,7 @@ jn.define('im/messenger/lib/helper/dialog', (require, exports, module) => {
 				[DialogType.copilot]: UrlGetParameter.openCopilotChat,
 				[DialogType.tasksTask]: UrlGetParameter.openTaskChat,
 				[DialogType.collab]: UrlGetParameter.openCollab,
+				[DialogType.lines]: UrlGetParameter.openLines,
 			};
 
 			const chatGetParameter = parameters[this.dialogModel.type] ?? UrlGetParameter.openChat;

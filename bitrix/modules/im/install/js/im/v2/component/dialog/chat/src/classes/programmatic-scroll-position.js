@@ -6,10 +6,12 @@ export class ProgrammaticScrollPosition
 {
 	#container: HTMLElement;
 	#lastWritten: number | null = null;
+	#onWrite: () => void;
 
-	constructor(container: HTMLElement)
+	constructor(container: HTMLElement, onWrite: () => void = () => {})
 	{
 		this.#container = container;
+		this.#onWrite = onWrite;
 	}
 
 	// the browser clamps the write, so the value is read back rather than remembered as asked for
@@ -17,6 +19,7 @@ export class ProgrammaticScrollPosition
 	{
 		this.#container.scrollTop = value;
 		this.#lastWritten = this.#container.scrollTop;
+		this.#onWrite();
 	}
 
 	get scrollTop(): number

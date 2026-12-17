@@ -17,3 +17,4 @@ $MESS["DISK_VOLUME_RUN_CLEANER"] = "Выполнить очистку";
 $MESS["DISK_VOLUME_AVAILABLE_SPACE"] = "свободного места после очистки";
 $MESS["DISK_VOLUME_CANNT_DROP"] = "Объектов для безопасного удаления не найдено.";
 $MESS["DISK_VOLUME_CANCEL"] = "Отменить";
+$MESS['DISK_VOLUME_START_COMMENT_EXPERT_FILES'] = 'В экспертном режиме можно провести детальный анализ всех файлов';

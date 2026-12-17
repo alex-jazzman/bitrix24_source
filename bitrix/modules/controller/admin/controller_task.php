@@ -31,51 +31,48 @@ if (
 	$endTime = microtime(true) + COption::GetOptionString('controller', 'tasks_run_step_time');
 
 	require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_js.php';
-	if ($USER->CanDoOperation('controller_task_run'))
+	//1. Finish partial
+	//2. Execute new tasks
+	//3. Retry failed tasks
+	//4. Run low priority tasks
+	foreach (['P', 'N', 'R', 'L'] as $status2exec)
 	{
-		//1. Finish partial
-		//2. Execute new tasks
-		//3. Retry failed tasks
-		//4. Run low priority tasks
-		foreach (['P', 'N', 'R', 'L'] as $status2exec)
+		$dbrTask = CControllerTask::GetList(
+			['ID' => 'ASC'],
+			['=STATUS' => $status2exec],
+			['ID', 'RETRY_TIMEOUT', 'EXECUTED_INTERVAL']
+		);
+		while ($arTask = $dbrTask->Fetch())
 		{
-			$dbrTask = CControllerTask::GetList(
-				['ID' => 'ASC'],
-				['=STATUS' => $status2exec],
-				['ID', 'RETRY_TIMEOUT', 'EXECUTED_INTERVAL']
-			);
-			while ($arTask = $dbrTask->Fetch())
+			if ($status2exec === 'R')
 			{
-				if ($status2exec === 'R')
+				//check timeout
+				if ($arTask['EXECUTED_INTERVAL'] < $arTask['RETRY_TIMEOUT'])
 				{
-					//check timeout
-					if ($arTask['EXECUTED_INTERVAL'] < $arTask['RETRY_TIMEOUT'])
-					{
-						$onlyRetry = true;
-						continue;
-					}
+					$onlyRetry = true;
+					continue;
 				}
-				$onlyRetry = false;
+			}
+			$onlyRetry = false;
 
+			$status = CControllerTask::ProcessTask($arTask['ID']);
+			while ($status === 'P')
+			{
 				$status = CControllerTask::ProcessTask($arTask['ID']);
-				while ($status === 'P')
-				{
-					$status = CControllerTask::ProcessTask($arTask['ID']);
-					if (microtime(true) > $endTime)
-					{
-						break;
-					}
-				}
-
-				if ($status !== 'P')
-				{
-					$iCntExecuted++;
-				}
-
 				if (microtime(true) > $endTime)
 				{
 					break;
 				}
+			}
+
+			if ($status !== 'P')
+			{
+				$iCntExecuted++;
+			}
+
+			if (microtime(true) > $endTime)
+			{
+				break;
 			}
 		}
 	}
@@ -453,7 +450,7 @@ $lAdmin->BeginPrologContent();
 ?>
 <div id="progress">
 	<?php
-	$iTaskNCnt = $USER->CanDoOperation('controller_task_run') ? CControllerTask::GetList([],['=STATUS' => ['P', 'N', 'R', 'L']],['ID'],['bOnlyCount' => true]) : 0;
+	$iTaskNCnt = $USER->CanDoOperation('controller_task_run') ? CControllerTask::GetList([], ['=STATUS' => ['P', 'N', 'R', 'L']], ['ID'], ['bOnlyCount' => true]) : 0;
 	if ($iTaskNCnt > 0)
 	{
 		$message = new CAdminMessage([

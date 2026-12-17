@@ -115,6 +115,7 @@ declare namespace BX.Intranet.PhoneConfirmation {
 		getChannel(): ConfirmationChannel;
 		getCallAttempt(): CallAttempt | null;
 		getSmsResendAt(): number | null;
+		getSmsSendError(): string | null;
 		wasSmsSent(): boolean;
 		getTerminalStatus(): ConfirmationChannel | null;
 		isCompleted(): boolean;
@@ -134,6 +135,8 @@ declare namespace BX.Intranet.PhoneConfirmation {
 		 */
 		switchToCall(): boolean;
 		markSmsSent(smsResendAt?: number | null): void;
+		markSmsSendFailed(message: string): void;
+		setSmsResendAt(smsResendAt: number | null): void;
 		confirm(channel: ConfirmationChannel): boolean;
 	}
 

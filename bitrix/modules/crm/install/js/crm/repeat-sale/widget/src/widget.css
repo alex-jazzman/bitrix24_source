@@ -29,7 +29,7 @@
 
 .crm-rs__w-body-content {
 	border-radius: 8px;
-	background: rgba(255, 255, 255, 0.15);
+	background: var(--ui-color-raw-bg-fff-a2, rgba(255, 255, 255, 0.15));
 	backdrop-filter: blur(12px);
 	padding: 15px 55px 19px 18px;
 	box-sizing: border-box;
@@ -81,7 +81,7 @@
 }
 
 .crm-rs__w-body-description {
-	color: rgba(255, 255, 255, 0.70);
+	color: var(--ui-color-raw-text-fff-ab, rgba(255, 255, 255, 0.70));
 	font-size: var(--ui-font-size-sm);
 	font-weight: var(--ui-font-weight-medium);
 	line-height: 18px;
@@ -97,7 +97,7 @@
 .crm-rs__w-body-description-border {
 	margin-top: 6px;
 	padding-bottom: 10px;
-	border-top: 1px solid rgba(255, 255, 255, 0.30);
+	border-top: 1px solid var(--ui-color-raw-border-fff-a4, rgba(255, 255, 255, 0.30));
 	width: 100%;
 }
 
@@ -109,7 +109,7 @@
 .crm-rs__w-body-description-text .ui-link {
 	--ui-link-color: var(--crm-repeat-sale-widget-popup-base-color);
 	--ui-link-border-color: rgba(255, 255, 255, 0.28);
-	border-bottom: var(--ui-border-width-thin) var(--ui-text-decoration-style-dashed) rgba(255, 255, 255, 0.28);
+	border-bottom: var(--ui-border-width-thin) var(--ui-text-decoration-style-dashed) var(--ui-color-raw-border-fff-a4, rgba(255, 255, 255, 0.28));
 }
 
 .crm-rs__w-body-description-text:before {
@@ -130,7 +130,7 @@
 }
 
 .crm-rs__w-body-description-btn {
-	border: var(--ui-border-width-thin) solid #B0C2E9;
+	border: var(--ui-border-width-thin) solid var(--ui-color-raw-border-bce, #B0C2E9);
 	border-radius: var(--ui-border-radius-sm);
 	text-align: center;
 	font-weight: var(--ui-font-weight-medium);
@@ -173,7 +173,7 @@
 }
 
 .crm-rs__w-footer {
-	color: rgba(255, 255, 255, 0.70);
+	color: var(--ui-color-raw-text-fff-ab, rgba(255, 255, 255, 0.70));
 	font-size: var(--ui-font-size-sm);
 	font-weight: var(--ui-font-weight-medium);
 	line-height: 18px;
@@ -189,7 +189,7 @@
 }
 
 .crm-rs__w-footer-button {
-	color: rgba(255, 255, 255, 0.90);
+	color: var(--ui-color-raw-text-fff-ae, rgba(255, 255, 255, 0.90));
 	font-size: var(--ui-font-size-sm);
 	font-weight: var(--ui-font-weight-medium);
 	line-height: 17px;

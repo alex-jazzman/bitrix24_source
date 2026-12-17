@@ -1,6 +1,6 @@
 .crm-alert {
 	width: 100%;
-	background: #FCFBE4;
+	background: var(--ui-color-raw-bg-ffe, #FCFBE4);
 	margin-bottom: 4px;
 	text-align: center;
 	overflow: hidden;
@@ -46,7 +46,7 @@
 	font: 14px/17px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-semi-bold, 600);
 	vertical-align: middle;
-	color: #525C69;
+	color: var(--ui-color-raw-text-556, #525C69);
 	margin-right: 7px;
 }
 
@@ -64,8 +64,8 @@
 	font: 11px/14px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
 	vertical-align: middle;
-	color: #333;
-	border: 1px solid rgba(82, 92, 105, 0.31);
+	color: var(--ui-color-raw-text-333, #333);
+	border: 1px solid var(--ui-color-raw-border-556-a4, rgba(82, 92, 105, 0.31));
 }
 
 .crm-alert-entity-counter-animate-wrap > span { display: block; }

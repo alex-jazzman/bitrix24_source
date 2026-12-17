@@ -1,12 +1,16 @@
 /* eslint-disable */
-type RootWindow = {
-	[ANCHORS_BOUND_FLAG]?: boolean;
-};
+declare global {
+	namespace BX.Vibecodeconnector {
+		type RootWindow = {
+			[ANCHORS_BOUND_FLAG]?: boolean;
+		};
 
-declare namespace BX.Vibecodeconnector {
-	function bindAppPageAnchors(): boolean;
+		function bindAppPageAnchors(): boolean;
 
-	function bindAppPageAnchorsTo(rootWindow: RootWindow | null, sliderManager: BX.SidePanel.SliderManager | null): boolean;
-
-	const ANCHORS_BOUND_FLAG = "vibecodeconnectorAppPageAnchorsBound";
+		function bindAppPageAnchorsTo(rootWindow: RootWindow | null, sliderManager: BX.SidePanel.SliderManager | null): boolean;
+	}
 }
+
+declare const ANCHORS_BOUND_FLAG = "vibecodeconnectorAppPageAnchorsBound";
+
+export {};

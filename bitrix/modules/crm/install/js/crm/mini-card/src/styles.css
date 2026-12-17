@@ -13,7 +13,7 @@
 }
 
 .crm-mini-card-content__header {
-	border-bottom: 1px rgba(247, 247, 247, 1) solid;
+	border-bottom: 1px var(--ui-color-raw-border-fff, rgba(247, 247, 247, 1)) solid;
 }
 
 .crm-mini-card-content__header-info {

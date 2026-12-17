@@ -1,0 +1,20 @@
+<?php
+$MESS['CRM_REQUISITE_PRESET_LIST_ACTION_ERROR'] = 'Cannot complete action. Please try again.';
+$MESS['CRM_REQUISITE_PRESET_LIST_BATCH_ABORTED'] = 'Could not complete processing. Changes already made have not been undone.';
+$MESS['CRM_REQUISITE_PRESET_LIST_BATCH_CANCELED'] = 'Could not complete processing. Changes already made have not been undone.';
+$MESS['CRM_REQUISITE_PRESET_LIST_BATCH_CANCEL_UNCONFIRMED'] = 'Could not confirm whether processing has stopped. Check the results in the template list.';
+$MESS['CRM_REQUISITE_PRESET_LIST_BATCH_ERRORS_TRUNCATED'] = 'Showing #VISIBLE# of #TOTAL# errors.';
+$MESS['CRM_REQUISITE_PRESET_LIST_BATCH_FINALIZE_ERROR'] = 'Could not clear temporary data for this operation. Changes already made have been saved.';
+$MESS['CRM_REQUISITE_PRESET_LIST_BATCH_INVALID_ACTIVE'] = 'Select a value for the "Active" field in row #ID#.';
+$MESS['CRM_REQUISITE_PRESET_LIST_BATCH_INVALID_NAME'] = 'Enter 1 to 255 characters in the "Name" field in row #ID#.';
+$MESS['CRM_REQUISITE_PRESET_LIST_BATCH_INVALID_SORT'] = 'Enter an integer from -2147483648 to 2147483647 in the "Sort order" field in row #ID#.';
+$MESS['CRM_REQUISITE_PRESET_LIST_BATCH_READ_ERROR'] = 'Could not retrieve data for the selected templates. Try again.';
+$MESS['CRM_REQUISITE_PRESET_LIST_BATCH_SUMMARY'] = '#STATE# Templates processed: #PROCESSED#. Successful: #SUCCEEDED#. Failed: #FAILED#.';
+$MESS['CRM_REQUISITE_PRESET_LIST_BATCH_EDIT_TITLE'] = 'Edit details templates';
+$MESS['CRM_REQUISITE_PRESET_LIST_BATCH_DELETE_TITLE'] = 'Delete details templates';
+$MESS['CRM_REQUISITE_PRESET_LIST_BATCH_PROGRESS'] = 'Processed';
+$MESS['CRM_REQUISITE_PRESET_LIST_DELETE_ALL_TEXT'] = 'Default templates and templates in use will be kept. Deleted templates cannot be restored.';
+$MESS['CRM_REQUISITE_PRESET_LIST_DELETE_ALL_TITLE'] = 'Delete all templates';
+$MESS['CRM_REQUISITE_PRESET_LIST_DELETE_CONFIRM'] = 'Yes, delete';
+$MESS['CRM_REQUISITE_PRESET_LIST_DELETE_SELECTED_TEXT'] = 'Templates selected: #COUNT#. Default templates and templates in use will be kept. Deleted templates cannot be restored.';
+$MESS['CRM_REQUISITE_PRESET_LIST_DELETE_SELECTED_TITLE'] = 'Delete selected templates';

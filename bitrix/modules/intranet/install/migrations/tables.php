@@ -227,3 +227,33 @@ $migration->table('b_intranet_user')->create(function (\Bitrix\Main\UpdateSystem
 	$table->addUniqueIndex('ux_b_intranet_user_user_id', ['USER_ID']);
 	$table->addIndex('IX_B_USER_ID_INITIALIZED', ['USER_ID', 'INITIALIZED']);
 });
+
+$migration->table('b_intranet_annual_summary_card')->create(function (CreateTableBuilder $table) {
+	$table->addId();
+	$columns = $table->addColumn();
+	$columns->int('USER_ID')->notNull();
+	$columns->varchar('CARD_TYPE', 64)->notNull();
+	$columns->text('TITLE');
+	$columns->text('STATISTIC');
+	$columns->text('DESCRIPTION');
+	$columns->text('THEME');
+	$table->addUniqueIndex('UX_INTRANET_ANNUAL_SUMMARY_CARD_USER_TYPE', ['USER_ID', 'CARD_TYPE']);
+});
+
+$migration->table('b_intranet_annual_summary_generation_batch')->create(function (CreateTableBuilder $table) {
+	$table->addId();
+	$columns = $table->addColumn();
+	$columns->int('USER_ID')->notNull();
+	$columns->varchar('CARD_TYPE', 64)->notNull();
+	$columns->varchar('STATUS', 32)->notNull();
+	$table->addIndex('IX_INTRANET_ANNUAL_SUMMARY_GENERATION_BATCH_STATUS_ID', ['STATUS', 'ID']);
+});
+
+$migration->table('b_intranet_annual_summary_text_choice')->create(function (CreateTableBuilder $table) {
+	$table->addId();
+	$columns = $table->addColumn();
+	$columns->int('USER_ID')->notNull();
+	$columns->varchar('CARD_TYPE', 64)->notNull();
+	$columns->varchar('VARIANT_CODE', 64)->notNull();
+	$table->addUniqueIndex('ux_intranet_annual_summary_text_choice_user_type', ['USER_ID', 'CARD_TYPE']);
+});

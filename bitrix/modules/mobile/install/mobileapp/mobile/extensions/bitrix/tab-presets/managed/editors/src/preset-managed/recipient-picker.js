@@ -12,7 +12,7 @@ jn.define('tab-presets/managed/editors/src/preset-managed/recipient-picker', (re
 		PresetBottomMenuAnalyticsEvent,
 		PresetBottomMenuAnalyticsRole,
 		PresetBottomMenuAnalyticsType,
-	} = require('tab-presets');
+	} = require('tab-presets/settings');
 	const { RecipientPickerState } = require('tab-presets/managed/editors/src/preset-managed/recipient-picker-state');
 
 	class RecipientPicker

@@ -63,3 +63,4 @@ $MESS['SALE_SLI_EXPAND_LOCATION_SET'] = 'Show nested locations';
 $MESS['SALE_SLI_COLLAPSE_LOCATION_SET'] = 'Hide nested locations';
 $MESS['SALE_SLI_IMPORT_FILE_LABEL'] = 'Locations file';
 $MESS['SALE_SLI_IMPORT_PROGRESS'] = 'Importing';
+$MESS['SALE_SLI_STAGE_CHECK_FILE_TYPES'] = 'checking location types in CSV';

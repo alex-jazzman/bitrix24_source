@@ -12,6 +12,7 @@ jn.define('user-profile/common-tab', (require, exports, module) => {
 	const { getTabsDataRunActionExecutor } = require('user-profile/api');
 	const { TabsCacheManager } = require('user-profile/common-tab/src/cache-manager');
 	const { ProfileBlockFactory } = require('user-profile/common-tab/src/block/factory');
+	const { withOffice } = require('user-profile/common-tab/src/block/office/assignment');
 	const { createTestIdGenerator } = require('utils/test');
 	const { Animated } = require('animation/animated');
 	const { Haptics } = require('haptics');
@@ -440,8 +441,17 @@ jn.define('user-profile/common-tab', (require, exports, module) => {
 				cacheManager: this.cacheManager,
 				onChange: this.onFieldChange,
 				onFocus: this.onFieldFocus,
+				onOfficeChange: this.#onOfficeChange,
 			});
 		}
+
+		#onOfficeChange = (card) => {
+			const data = withOffice(this.state.data, card);
+
+			this.setState({ data }, () => {
+				this.cacheManager?.modifyCommonTabDataInCache(data);
+			});
+		};
 
 		#renderDeleteProfileButton()
 		{

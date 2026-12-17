@@ -23,6 +23,9 @@ $MESS["JS_UI_VIEWER_ITEM_PREPARING_TO_PRINT"] = "Подготовка докум
 $MESS["JS_UI_VIEWER_SINGLE_DOCUMENT_LISTING_PAGES"] = "Стр. #CURRENT#<div class=\"ui-viewer__single-document--listing-pages-all\">/#ALL#</div>";
 $MESS["JS_UI_VIEWER_SINGLE_DOCUMENT_SCALE_ZOOM_IN"] = "Увеличить";
 $MESS["JS_UI_VIEWER_SINGLE_DOCUMENT_SCALE_ZOOM_OUT"] = "Уменьшить";
+$MESS['JS_UI_VIEWER_ITEM_ACTION_COPY_TEXT'] = 'Скопировать текст';
+$MESS['JS_UI_VIEWER_ITEM_ACTION_COPY_TEXT_ERROR'] = 'Не удалось скопировать текст';
+$MESS['JS_UI_VIEWER_ITEM_ACTION_COPY_TEXT_SUCCESS'] = 'Текст скопирован';
 $MESS["JS_UI_VIEWER_ITEM_ACTION_INFO"] = "Подробнее";
 $MESS["JS_UI_VIEWER_ITEM_ACTION_PRINT"] = "Печать";
 $MESS["JS_UI_VIEWER_ITEM_ACTION_ROTATE"] = "Перевернуть";

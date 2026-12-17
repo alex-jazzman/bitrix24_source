@@ -1,5 +1,5 @@
 import { Dom } from 'main.core';
-import { Popup as MainPopup, PopupManager } from 'main.popup';
+import { Popup as MainPopup, PopupManager, type PopupOptions } from 'main.popup';
 import { SliderIntegration } from './integration/slider-integration';
 import './popup.css';
 
@@ -17,14 +17,21 @@ export const Popup = {
 	},
 	created(): void
 	{
+		this.instance = null;
+		this.isClosed = false;
 		new SliderIntegration(this);
 	},
 	beforeMount(): void
 	{
-		this.getPopupInstance().show();
+		this.getPopupInstance()?.show();
 	},
 	mounted(): void
 	{
+		if (!this.getPopupInstance())
+		{
+			return;
+		}
+
 		this.adjustPosition();
 		this.getPopupInstance().getContentContainer().remove();
 
@@ -40,9 +47,9 @@ export const Popup = {
 		{
 			return `#${this.id}`;
 		},
-		container(): HTMLElement
+		container(): ?HTMLElement
 		{
-			return this.getPopupInstance().getPopupContainer();
+			return this.getPopupInstance()?.getPopupContainer() ?? null;
 		},
 		options(): PopupOptions
 		{
@@ -72,22 +79,27 @@ export const Popup = {
 	methods: {
 		contains(element: HTMLElement): boolean
 		{
-			return this.container.contains(element) ?? false;
+			return this.container?.contains(element) ?? false;
 		},
 		adjustPosition(): void
 		{
-			this.getPopupInstance().adjustPosition(this.options.bindOptions);
+			this.getPopupInstance()?.adjustPosition(this.options.bindOptions);
 		},
 		freeze(): void
 		{
-			this.getPopupInstance().setAutoHide(false);
+			this.getPopupInstance()?.setAutoHide(false);
 		},
 		unfreeze(): void
 		{
-			this.getPopupInstance().setAutoHide(this.options.autoHide);
+			this.getPopupInstance()?.setAutoHide(this.options.autoHide);
 		},
-		getPopupInstance(): MainPopup
+		getPopupInstance(): ?MainPopup
 		{
+			if (this.isClosed)
+			{
+				return null;
+			}
+
 			if (!this.instance)
 			{
 				PopupManager.getPopupById(this.id)?.destroy();
@@ -99,6 +111,12 @@ export const Popup = {
 		},
 		closePopup(): void
 		{
+			if (this.isClosed)
+			{
+				return;
+			}
+
+			this.isClosed = true;
 			this.instance?.destroy();
 			this.instance = null;
 			this.$emit('close');

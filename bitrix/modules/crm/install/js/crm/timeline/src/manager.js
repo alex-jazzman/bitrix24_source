@@ -1,8 +1,10 @@
 /* eslint-disable */
 
-import { Item } from 'crm.timeline.item';
-import { ajax } from 'main.core';
+import { Item, ORIGIN_ACTIVITY_EVENT } from 'crm.timeline.item';
+import { ajax, Loc, Page, Type } from 'main.core';
+import { OriginActivityNavigator } from './origin-navigation/navigator';
 import { EventEmitter } from 'main.core.events';
+import 'crm_common';
 import Expand from './animations/expand';
 import Scheduled from './items/scheduled';
 import PullActionProcessor from './pull-action-processor';
@@ -19,6 +21,7 @@ export default class Manager
 
 	constructor()
 	{
+		this._originActivityNavigator = null;
 		this._id = "";
 		this._settings = {};
 		this._container = null;
@@ -40,6 +43,7 @@ export default class Manager
 		this._calendarSettings = null;
 		this._colorSettings = null;
 		this._pullTagName = "";
+		this._activityOwnerUpdatePending = false;
 	}
 
 	initialize(id, settings)
@@ -168,6 +172,8 @@ export default class Manager
 			this.extendWatch();
 		}
 
+		EventEmitter.subscribe(ORIGIN_ACTIVITY_EVENT, this.onShowOriginActivity.bind(this));
+
 		EventEmitter.subscribe("BX.Crm.Timeline.Comment:onSaved", this.onCommentSaved.bind(this));
 
 		BX.addCustomEvent(window, "Crm.EntityProgress.Change", BX.delegate(this.onEntityProgressChange, this));
@@ -176,6 +182,24 @@ export default class Manager
 				BX.LazyLoad.onScroll();
 			}, 80));
 		});
+	}
+
+	onShowOriginActivity(event)
+	{
+		const { timelineId, activityId } = event.getData();
+		if (timelineId !== this.getId())
+		{
+			return;
+		}
+		if (!this._originActivityNavigator)
+		{
+			this._originActivityNavigator = new OriginActivityNavigator({
+				manager: this,
+				root: document,
+				notify: (key) => BX.UI.Notification.Center.notify({ content: Loc.getMessage(key) }),
+			});
+		}
+		this._originActivityNavigator.show(activityId);
 	}
 
 	extendWatch()
@@ -187,12 +211,67 @@ export default class Manager
 		}
 	}
 
+	notifyActivityOwnerUpdate(command, params)
+	{
+		if (
+			!Type.isInteger(this._ownerTypeId) || this._ownerTypeId <= 0
+			|| !Type.isInteger(this._ownerId) || this._ownerId <= 0
+		)
+		{
+			return;
+		}
+
+		const changesScheduledActivity = command === 'timeline_item_action'
+			&& ['add', 'update', 'delete', 'move'].includes(params.action)
+			&& (params.stream === 'scheduled' || params.params?.fromStream === 'scheduled');
+		if (
+			changesScheduledActivity
+			|| ['timeline_activity_add', 'timeline_activity_update', 'timeline_activity_delete'].includes(command)
+		)
+		{
+			const slider = BX.SidePanel?.Instance?.getSliderByWindow?.(window);
+			const notify = () => {
+				const additionalParams = {
+					updateSource: BX.Crm.EntityEvent.updateSources.activity,
+				};
+				if (slider)
+				{
+					additionalParams.sliderUrl = slider.getUrl();
+				}
+				BX.Crm.EntityEvent.fireUpdate(this._ownerTypeId, this._ownerId, '', additionalParams);
+			};
+			if (slider?.isOpen())
+			{
+				if (this._activityOwnerUpdatePending)
+				{
+					return;
+				}
+
+				this._activityOwnerUpdatePending = true;
+				Page.getRootWindow().BX.Event.EventEmitter.subscribeOnce(
+					slider,
+					'SidePanel.Slider:onCloseComplete',
+					() => {
+						this._activityOwnerUpdatePending = false;
+					},
+				);
+				notify();
+			}
+			else
+			{
+				notify();
+			}
+		}
+	}
+
 	onPullEvent(command, params)
 	{
 		if (this._pullTagName !== BX.prop.getString(params, "TAG", ""))
 		{
 			return;
 		}
+
+		this.notifyActivityOwnerUpdate(command, params);
 
 		if (command === 'timeline_item_action')
 		{

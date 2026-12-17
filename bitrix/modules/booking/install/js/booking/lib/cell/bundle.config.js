@@ -1,6 +1,6 @@
 module.exports = {
-	input: 'src/cell-service.js',
-	output: 'dist/cell-service.bundle.js',
+	input: 'src/cell.js',
+	output: 'dist/cell.bundle.js',
 	namespace: 'BX.Booking.Lib',
 	browserslist: true,
 };

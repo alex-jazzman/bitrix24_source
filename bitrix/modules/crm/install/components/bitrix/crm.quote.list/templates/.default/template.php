@@ -250,7 +250,8 @@ foreach($arResult['QUOTE'] as $sKey =>  $arQuote)
 		'data' => $arQuote,
 		'editable' => !$arQuote['EDIT'] ? ($arResult['INTERNAL'] ? 'N' : $arColumns) : 'Y',
 		'columns' => array(
-			'QUOTE_NUMBER' => '<a target="_top" href="'.$arQuote['PATH_TO_QUOTE_SHOW'].'">'.$arQuote['QUOTE_NUMBER'].'</a>',
+			'QUOTE_NUMBER' => '<a target="_top" href="'.$arQuote['PATH_TO_QUOTE_SHOW'].'">'
+				.($arQuote['QUOTE_NUMBER'] ?? '').'</a>',
 			'QUOTE_SUMMARY' => CCrmViewHelper::RenderInfo1(
 				$arQuote['PATH_TO_QUOTE_SHOW'],
 				$arQuote['ID'],
@@ -299,7 +300,7 @@ foreach($arResult['QUOTE'] as $sKey =>  $arQuote)
 			'COMMENTS' => htmlspecialcharsback($arQuote['COMMENTS'] ?? null),
 			'SUM' => '<nobr>'.$arQuote['FORMATTED_OPPORTUNITY'].'</nobr>',
 			'OPPORTUNITY' => '<nobr>'.$arQuote['OPPORTUNITY'].'</nobr>',
-			'DATE_CREATE' => FormatDate($arResult['TIME_FORMAT'], MakeTimeStamp($arQuote['DATE_CREATE']), $now),
+			'DATE_CREATE' => FormatDate($arResult['TIME_FORMAT'], MakeTimeStamp($arQuote['DATE_CREATE'] ?? ''), $now),
 			'DATE_MODIFY' => FormatDate($arResult['TIME_FORMAT'], MakeTimeStamp($arQuote['DATE_MODIFY'] ?? null), $now),
 			'CURRENCY_ID' => CCrmCurrency::GetEncodedCurrencyName($arQuote['CURRENCY_ID']),
 			'PRODUCT_ID' => isset($arQuote['PRODUCT_ROWS']) ? htmlspecialcharsbx(CCrmProductRow::RowsToString($arQuote['PRODUCT_ROWS'])) : '',
@@ -523,6 +524,10 @@ if ($isInternal && $enableGroupActions)
 	$actionPanelItems = \Bitrix\Crm\Component\EntityList\Grid\Panel\ActionPanelItems::withoutForAllCheckbox($actionPanelItems);
 }
 
+\Bitrix\Crm\Component\EntityList\SystemFieldFilterHint::show(
+	(bool)($arResult['IS_ANY_SYSTEM_FIELD_CONDITION_DROPPED'] ?? false),
+);
+
 $APPLICATION->IncludeComponent(
 	'bitrix:crm.interface.grid',
 	'titleflex',
@@ -611,6 +616,14 @@ if ($isEmbeddedListLayout)
 }
 
 ?>
+<?php
+$duplicateSearchOnboardingParams =
+	\Bitrix\Crm\UI\SettingsButtonExtender\SettingsButtonExtenderParams::createDefaultForGrid(
+	\CCrmOwnerType::Quote,
+	$arResult['GRID_ID'],
+);
+$duplicateSearchOnboardingJs = $duplicateSearchOnboardingParams->buildOnboardingJsInitCode();
+?>
 <script>
 	BX.ready(
 		function()
@@ -631,8 +644,10 @@ if ($isEmbeddedListLayout)
 					requestError: "<?=GetMessageJS('CRM_PSRQ_LRP_DLG_REQUEST_ERR')?>"
 				};
 
+			<?= $duplicateSearchOnboardingJs ?>
 			BX.Crm.EntityList.Panel.init(<?= \CUtil::PhpToJSObject([
 				'gridId' => $arResult['GRID_ID'],
+				'entityTypeId' => \CCrmOwnerType::Quote,
 				'progressBarContainerId' => 'crm-quote-list-progress-bar-container',
 			]) ?>);
 		}
@@ -653,7 +668,7 @@ if (
 	echo <<<HTML
 <script>
 	BX.ready(() => {
-		{$settingsButtonExtenderParams->buildJsInitCode()}
+		{$settingsButtonExtenderParams->buildJsInitCode(false)}
 	});
 </script>
 HTML;

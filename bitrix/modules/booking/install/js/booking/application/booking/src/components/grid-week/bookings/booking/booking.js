@@ -1,4 +1,4 @@
-import { bookingService } from 'booking.lib.booking';
+import { bookingGeometry } from 'booking.lib.booking';
 import { Duration } from 'booking.lib.duration';
 import type { DatePeriodTs } from 'booking.lib.date-period';
 
@@ -20,7 +20,7 @@ export const BookingWeek = {
 		},
 		bookingVisiblePeriod(): DatePeriodTs
 		{
-			return bookingService.getVisiblePeriod(this.booking, this.visiblePeriod);
+			return bookingGeometry.getVisiblePeriod(this.booking, this.visiblePeriod);
 		},
 		realHeight(): number
 		{

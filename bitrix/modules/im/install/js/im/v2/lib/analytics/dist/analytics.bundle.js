@@ -144,7 +144,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		clickHide: 'click_hide',
 		clickShow: 'click_show',
 		goToDate: 'go_to_date',
-		record: 'record'
+		record: 'record',
+		clickCreate: 'click_create',
+		openApp: 'open_app'
 	});
 	const AnalyticsTool = Object.freeze({
 		ai: 'ai',
@@ -153,7 +155,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		infoHelper: 'InfoHelper',
 		inform: 'inform',
 		notification: 'notification',
-		tasks: 'tasks'
+		tasks: 'tasks',
+		intranet: 'intranet'
 	});
 	const AnalyticsCategory = Object.freeze({
 		chatOperations: 'chat_operations',
@@ -176,7 +179,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		notificationOperations: 'notif_ops',
 		popups: 'popups',
 		taskOperations: 'task_operations',
-		folders: 'folders'
+		folders: 'folders',
+		leftPannel: 'left_pannel'
 	});
 	const AnalyticsType = Object.freeze({
 		ai: 'ai',
@@ -245,7 +249,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		folderMenu: 'folder_menu',
 		readAllButton: 'read_all_button',
 		search: 'search',
-		dateDivider: 'dateDivider'
+		dateDivider: 'dateDivider',
+		emptyState: 'empty_state',
+		chatTopBar: 'chat_top_bar'
 	});
 	const AnalyticsSubSection = Object.freeze({
 		contextMenu: 'context_menu',
@@ -865,6 +871,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 	}
 
+	function getChatEntityLinkType(dialogId) {
+		const chat = im_v2_application_core.Core.getStore().getters['chats/get'](dialogId);
+		return chat?.entityLink?.type ?? null;
+	}
+
 	/**
 	 * The chat-id axis (p5) of an event: a discussion names the chat it hangs on, every other chat names
 	 * itself (ARD section 2.3, the whole `chatType_comment` group). The id of the comment chat itself is
@@ -898,7 +909,59 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		return getCategoryByChatType(chat.type) === AnalyticsCategory.channel && chat.type !== im_v2_const.ChatType.comment;
 	}
 
+	// Labels of the chat of Vibecode applications. Every entry point sends its own label once per click:
+	// no deduplication and no conditions here, the caller decides whether the label applies.
+	class VibecodeApp {
+		#sendData;
+		constructor(sendDataHandler = ui_analytics.sendData) {
+			this.#sendData = sendDataHandler;
+		}
+		onCreateFromChatList() {
+			this.#send(AnalyticsEvent.clickCreate, AnalyticsSection.chatList);
+		}
+		onCreateFromEmptyState() {
+			this.#send(AnalyticsEvent.clickCreate, AnalyticsSection.emptyState);
+		}
+		onOpenFromRecent() {
+			this.#send(AnalyticsEvent.openApp, AnalyticsSection.chatList);
+		}
+		onOpenFromHeader() {
+			this.#send(AnalyticsEvent.openApp, AnalyticsSection.chatTopBar);
+		}
+		onOpenFromMessage() {
+			this.#send(AnalyticsEvent.openApp, AnalyticsSection.chat);
+		}
+		#send(event, section) {
+			const params = {
+				tool: AnalyticsTool.intranet,
+				category: AnalyticsCategory.leftPannel,
+				event,
+				p1: String(im_v2_application_core.Core.getUserId())
+			};
+			if (section) {
+				params.c_section = section;
+			}
+			this.#sendData(params);
+		}
+	}
+
 	class ChatEntities {
+		#vibecodeApp = new VibecodeApp();
+		#recentEntityLinkHandlers = {
+			[im_v2_const.ChatEntityLinkType.vibecodeApp]: () => this.#vibecodeApp.onOpenFromRecent()
+		};
+		#headerEntityLinkHandlers = {
+			[im_v2_const.ChatEntityLinkType.vibecodeApp]: () => this.#vibecodeApp.onOpenFromHeader()
+		};
+
+		// The entity link of a chat list item and of the chat header: the label depends on the entity
+		// the chat is linked to, an entity not in the map sends nothing.
+		onRecentEntityLinkClick(dialogId) {
+			this.#handleEntityLinkClick(dialogId, this.#recentEntityLinkHandlers);
+		}
+		onHeaderEntityLinkClick(dialogId) {
+			this.#handleEntityLinkClick(dialogId, this.#headerEntityLinkHandlers);
+		}
 		onCreateTaskFromSidebarClick(dialogId) {
 			this.#onClick({
 				dialogId,
@@ -970,6 +1033,11 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				}
 			}
 			ui_analytics.sendData(params);
+		}
+		#handleEntityLinkClick(dialogId, handlers) {
+			const type = getChatEntityLinkType(dialogId);
+			const handler = type ? handlers[type] : null;
+			handler?.();
 		}
 	}
 
@@ -1052,8 +1120,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	const convertToReadableValue = value => value ? 'on' : 'off';
 	function getCopilotContext(dialogId, suggestsCount = null) {
 		const store = im_v2_application_core.Core.getStore();
-		const mcpAuth = store.getters['copilot/chats/getMcpAuth'](dialogId);
-		const isMcpEnabled = Boolean(mcpAuth);
+		const mcpAuths = store.getters['copilot/chats/getMcpAuths'](dialogId);
+		const isMcpEnabled = mcpAuths.length > 0;
 		const role = store.getters['copilot/chats/getRole'](dialogId);
 		const context = {
 			mcp: convertToReadableValue(isMcpEnabled),
@@ -1067,7 +1135,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			context.reasoning = convertToReadableValue(store.getters['copilot/chats/isReasoningEnabled'](dialogId));
 		}
 		if (isMcpEnabled) {
-			context.mcpServer = mcpAuth.name;
+			context.mcpCount = mcpAuths.length;
+		}
+		if (mcpAuths.length === 1) {
+			context.mcpServer = mcpAuths[0].name;
 		}
 		if (suggestsCount !== null) {
 			context.suggestsCount = suggestsCount;
@@ -1242,8 +1313,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				return;
 			}
 			const chat = im_v2_application_core.Core.getStore().getters['chats/get'](dialogId);
-			const mcpAuth = im_v2_application_core.Core.getStore().getters['copilot/chats/getMcpAuth'](dialogId);
-			const isEnabled = Boolean(mcpAuth);
+			const mcpAuths = im_v2_application_core.Core.getStore().getters['copilot/chats/getMcpAuths'](dialogId);
+			const isEnabled = mcpAuths.length > 0;
 			const params = {
 				event: AnalyticsEvent.modeChange,
 				tool: AnalyticsTool.ai,
@@ -1430,7 +1501,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		[im_v2_const.SystemFolderCode.openChannel]: AnalyticsFolderType.channels,
 		[im_v2_const.SystemFolderCode.collab]: AnalyticsFolderType.projects,
 		[im_v2_const.SystemFolderCode.copilot]: AnalyticsFolderType.copilot,
-		[im_v2_const.SystemFolderCode.openlines]: AnalyticsFolderType.lines
+		[im_v2_const.SystemFolderCode.openlines]: AnalyticsFolderType.lines,
+		[im_v2_const.SystemFolderCode.vibecodeApp]: AnalyticsFolderType.vibecodeApp
 	};
 	function getFolderType(folder) {
 		if (folder.type === im_v2_const.FolderType.personal) {
@@ -2385,6 +2457,20 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				p1: `chatType_${chat.type}`,
 				p5: `parentChatId_${chat.chatId}`
 			});
+		}
+	}
+
+	// A click of a link button of the keyboard of a message: the label depends on the entity the chat is linked to,
+	// a chat linked to nothing in the map sends nothing.
+	class MessageKeyboard {
+		#vibecodeApp = new VibecodeApp();
+		#linkClickHandlers = {
+			[im_v2_const.ChatEntityLinkType.vibecodeApp]: () => this.#vibecodeApp.onOpenFromMessage()
+		};
+		onLinkClick(dialogId) {
+			const type = getChatEntityLinkType(dialogId);
+			const handler = type ? this.#linkClickHandlers[type] : null;
+			handler?.();
 		}
 	}
 
@@ -3546,6 +3632,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		folder = new Folder();
 		settings = new Settings();
 		scheduledMessages = new ScheduledMessages();
+		messageKeyboard = new MessageKeyboard();
+		vibecodeApp = new VibecodeApp();
 		#isBitrixGptV2Available = im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isBitrixGptV2Available);
 		static #instance;
 		static getInstance() {

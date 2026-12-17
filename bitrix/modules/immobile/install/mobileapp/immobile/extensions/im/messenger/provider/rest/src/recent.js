@@ -391,6 +391,70 @@ jn.define('im/messenger/provider/rest/recent', (require, exports, module) => {
 
 			return callMethod(RestMethod.imopenlinesOperatorFinish, methodParams);
 		}
+
+		/**
+		 * @param {number} chatId
+		 * @param {number|string} transferId
+		 * @returns {Promise<RestResult>}
+		 */
+		transferOpenline(chatId, transferId)
+		{
+			if (Type.isUndefined(chatId))
+			{
+				throw new TypeError(`${this.constructor.name}: chatId is required.`);
+			}
+
+			if (!DialogHelper.isChatId(chatId))
+			{
+				throw new Error(`${this.constructor.name}: chatId is invalid.`);
+			}
+
+			const methodParams = { CHAT_ID: chatId, TRANSFER_ID: transferId };
+
+			return callMethod(RestMethod.imopenlinesOperatorTransfer, methodParams);
+		}
+
+		/**
+		 * @param {number} chatId
+		 * @returns {Promise<RestResult>}
+		 */
+		pinOpenline(chatId)
+		{
+			if (Type.isUndefined(chatId))
+			{
+				throw new TypeError(`${this.constructor.name}: chatId is required.`);
+			}
+
+			if (!DialogHelper.isChatId(chatId))
+			{
+				throw new Error(`${this.constructor.name}: chatId is invalid.`);
+			}
+
+			const methodParams = { CHAT_ID: chatId, ACTIVATE: 'Y' };
+
+			return callMethod(RestMethod.imopenlinesSessionModePin, methodParams);
+		}
+
+		/**
+		 * @param {number} chatId
+		 * @returns {Promise<RestResult>}
+		 */
+		unpinOpenline(chatId)
+		{
+			if (Type.isUndefined(chatId))
+			{
+				throw new TypeError(`${this.constructor.name}: chatId is required.`);
+			}
+
+			if (!DialogHelper.isChatId(chatId))
+			{
+				throw new Error(`${this.constructor.name}: chatId is invalid.`);
+			}
+
+			const methodParams = { CHAT_ID: chatId };
+
+			return callMethod(RestMethod.imopenlinesSessionModeUnpin, methodParams);
+		}
 	}
 
 	module.exports = {

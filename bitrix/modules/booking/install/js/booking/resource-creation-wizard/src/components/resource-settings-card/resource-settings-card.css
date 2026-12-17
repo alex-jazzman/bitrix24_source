@@ -7,6 +7,13 @@
 	background: var(--ui-color-palette-white-base);
 }
 
+.resource-creation-wizard__form-settings-header-row {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+	justify-content: space-between;
+}
+
 .resource-creation-wizard__form-settings .ui-ctl-element {
 	border-radius: var(--ui-border-radius-xs);
 }

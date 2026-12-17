@@ -75,10 +75,10 @@ export const TaskCardPromo = {
 	},
 	created()
 	{
-		// Not in data(): neither the nodes of somebody else's popup nor the spent close reach the template.
+		// Not in data(): neither the nodes of somebody else's popup nor the teardown reach the template.
 		this.promoSurface = null;
 		this.closeButton = null;
-		this.isClosed = false;
+		this.isUnmounting = false;
 	},
 	mounted()
 	{
@@ -88,7 +88,7 @@ export const TaskCardPromo = {
 	{
 		// A promo taken away by its owner - the chat changing under it - is no close by the user: the
 		// popup tears itself down together with this component, and that teardown reports nothing.
-		this.isClosed = true;
+		this.isUnmounting = true;
 		this.unregisterCloseButton();
 	},
 	methods: {
@@ -136,17 +136,13 @@ export const TaskCardPromo = {
 		 * close icon is a native button, and `main.popup` owns Escape for the surface it draws. That
 		 * ownership is also what counts the key as handled - the shared `EscManager` stops before its own
 		 * chain while a popup is shown - so the chat behind the promo does not close along with it.
-		 *
-		 * The popup reports its close twice, on the close and on the destroy that follows it, so the
-		 * gesture is spent the first time: one activation takes the promo away exactly once.
 		 */
 		onPopupClose(): void
 		{
-			if (this.isClosed)
+			if (this.isUnmounting)
 			{
 				return;
 			}
-			this.isClosed = true;
 
 			this.returnFocusToOpener();
 			this.$emit('close');
@@ -160,7 +156,7 @@ export const TaskCardPromo = {
 		 */
 		onCloseButtonKeydown(event: KeyboardEvent): void
 		{
-			if (event.key !== TAB_KEY || this.isClosed)
+			if (event.key !== TAB_KEY)
 			{
 				return;
 			}

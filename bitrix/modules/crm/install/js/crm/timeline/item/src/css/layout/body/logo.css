@@ -24,7 +24,7 @@
 	position: absolute;
 	width: 100%;
 	height: 100%;
-	background-color: rgba(0, 0, 0, 0.03);
+	background-color: var(--ui-color-raw-bg-000-a0, rgba(0, 0, 0, 0.03));
 	z-index: 1;
 	opacity: 0;
 	transition: opacity 0.2s linear;
@@ -203,7 +203,7 @@
 
 .crm-timeline__card-logo_icon.--ai-copilot > i {
 	mask-image: none;
-	background-color: #eee6fa;;
+	background-color: var(--ui-color-raw-bg-eef, #eee6fa);;
 	background-image: url('../../../images/timeline-card-logos/ai/crm-timeline__ai-copilot.svg');
 }
 

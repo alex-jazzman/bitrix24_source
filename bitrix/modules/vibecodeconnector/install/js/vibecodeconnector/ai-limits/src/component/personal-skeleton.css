@@ -1,0 +1,25 @@
+.vibecodeconnector-ai-limits-personal-skeleton {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+	min-width: 0;
+}
+
+.vibecodeconnector-ai-limits-personal-skeleton .vibecodeconnector-ai-limits-personal__card.--subscription {
+	background: var(--ui-color-bg-content-secondary);
+}
+
+.vibecodeconnector-ai-limits-personal-skeleton__charge {
+	width: 236px;
+	max-width: 100%;
+}
+
+.vibecodeconnector-ai-limits-personal-skeleton__explanation-title {
+	margin-bottom: var(--ui-space-stack-2xs);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.vibecodeconnector-ai-limits-personal-skeleton *::after {
+		animation: none;
+	}
+}

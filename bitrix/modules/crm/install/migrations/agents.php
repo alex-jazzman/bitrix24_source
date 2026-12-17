@@ -1,8 +1,11 @@
 <?php
 
 use Bitrix\Crm\WebForm\Telemetry\AttemptCleanupAgent;
+use Bitrix\Crm\Agent\PersonPhotoCleanup;
 
 $agent = \Bitrix\Main\UpdateSystem\Migration::getInstance()->agent();
+
+$agent->add([PersonPhotoCleanup::class, 'run'], 86400);
 
 $agent->add([AttemptCleanupAgent::class, 'run'], 86400);
 
@@ -55,6 +58,9 @@ $agent->add('Bitrix\Crm\Agent\Copilot\CallScoringV2BootstrapAgent::run();', 8640
  * @see \Bitrix\Crm\V2\Internal\Integration\AiAssistant\Trigger\Install\TriggerSyncAgent
  */
 $agent->add([\Bitrix\Crm\V2\Internal\Integration\AiAssistant\Trigger\Install\TriggerSyncAgent::class, 'run'], 1200);
+
+$agent->add([Bitrix\Crm\Agent\Duplicate\Search\SearchRunnerAgent::class, 'run'], 60);
+$agent->add([Bitrix\Crm\Agent\Duplicate\Search\SearchKeyCleanerAgent::class, 'run'], 86400);
 
 // One-time rollout of the RepeatSale "subscription seen" marker: on portals that already have a
 // subscription, mark it as seen so the first onSubscriptionRenew does not misfire as a

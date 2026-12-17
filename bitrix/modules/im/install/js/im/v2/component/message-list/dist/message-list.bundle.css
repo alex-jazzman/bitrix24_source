@@ -3,8 +3,13 @@
 	flex-direction: column;
 	justify-content: flex-end;
 	width: 100%;
-	min-height: 100%;
 	padding: 0 0 0 18px;
+}
+
+/* content shorter than the window is held at its bottom; a chat keeping a message at the top starts its
+   content from the top instead */
+.bx-im-message-list__container.--content-at-bottom {
+	min-height: 100%;
 }
 
 .bx-im-content-chat__container.--center-align .bx-im-message-list__container {

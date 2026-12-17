@@ -1,25 +1,17 @@
 import { Event, Loc } from 'main.core';
+import { sendData } from 'ui.analytics';
 import { defineComponent, markRaw, type PropType } from 'ui.vue3';
-import { LiveAnnouncer } from 'ui.a11y';
+import { Center as Notifications } from 'ui.notification';
 import { AlertDesign } from 'ui.system.alert';
 import { Alert } from 'ui.system.alert.vue';
-import { Checkbox, CheckboxSize } from 'ui.system.checkbox.vue';
-import { LabelSize, LabelStyle } from 'ui.system.label';
-import { Label } from 'ui.system.label.vue';
 import { BLine } from 'ui.system.skeleton.vue';
-import { HeadlineLg, HeadlineXs, Text2Xs, TextXs } from 'ui.system.typography.vue';
-import { AirButtonStyle, Button as UiButton, ButtonSize } from 'ui.vue3.components.button';
+import { HeadlineXl, TextXs } from 'ui.system.typography.vue';
 // The pictures of the button icons live inside the bundle of ui.buttons.icons, and the buttons do
 // not ask for that bundle: the toolbar of the slider used to bring it, and the page has no toolbar
 // any more, so without this line every icon of the section is a filled square.
 import 'ui.buttons.icons';
 
-import { FormatChips } from '../component/format-chips/format-chips';
-import { FormatInput } from '../component/format-input/format-input';
-import {
-	FORMAT_RULES_PAGE_SIZE,
-	FormatRulesSection,
-} from '../component/format-rules-section/format-rules-section';
+import { FormatsSection } from '../component/formats-section/formats-section';
 import {
 	type QuotaFilterOptions,
 	type QuotaGridOptions,
@@ -27,43 +19,27 @@ import {
 } from '../component/quota-section/quota-section';
 import { SectionRail } from '../component/section-rail/section-rail';
 import { loadFormatPolicy } from '../feature/load-format-policy/load-format-policy';
-import { type FormatRulePage, loadFormatRulePage } from '../feature/load-format-rules/load-format-rules';
 import {
 	type FormatPolicySaveFailure,
 	saveFormatPolicy,
 } from '../feature/save-format-policy/save-format-policy';
 import { UnsavedChangesGuard } from '../lib/unsaved-changes-guard/unsaved-changes-guard';
-import { FormatPolicy } from '../model/format-policy/format-policy';
+import { FormatPolicy, holdsSameItems } from '../model/format-policy/format-policy';
 import { type FormatPreset } from '../model/format-policy/types';
 import { Sections } from '../model/sections/sections';
 
 import './app.css';
-
-// The hint of the card is what the field of the section is described by.
-const HINT_ID = 'disk-restrictions-settings-formats-hint';
-
-// The checkbox is a bare box, and the text next to it names it through this id.
-const NO_EXTENSION_ID = 'disk-restrictions-settings-formats-global-no-extension';
-
-const FIRST_RULES_PAGE = 1;
 
 export const App = defineComponent({
 	name: 'DiskRestrictionsSettingsApp',
 	components: {
 		Alert,
 		BLine,
-		Checkbox,
-		FormatChips,
-		FormatInput,
-		FormatRulesSection,
-		HeadlineLg,
-		HeadlineXs,
-		Label,
+		FormatsSection,
+		HeadlineXl,
 		QuotaSection,
 		SectionRail,
-		Text2Xs,
 		TextXs,
-		UiButton,
 	},
 	// <visually-hidden> is an element of ui.a11y, not a component of the section.
 	compilerOptions: {
@@ -99,43 +75,26 @@ export const App = defineComponent({
 	setup(): Object
 	{
 		return {
-			AirButtonStyle,
 			AlertDesign,
-			ButtonSize,
-			CheckboxSize,
-			LabelSize,
-			LabelStyle,
-			hintId: HINT_ID,
-			noExtensionId: NO_EXTENSION_ID,
 		};
 	},
 	data(): {
 		sections: Sections,
 		policy: FormatPolicy,
-		departmentsAvailable: boolean,
-		teamsAvailable: boolean,
-		rulesLimit: number,
 		errorMessage: string | null,
 		saveFailure: FormatPolicySaveFailure | null,
 		isSaving: boolean,
 		isPolicyRequested: boolean,
-		rulesPrefetch: Promise<[string | null, FormatRulePage | null]> | null,
-		hasUnsavedRule: boolean,
 		guard: UnsavedChangesGuard | null,
 		}
 	{
 		return {
 			sections: new Sections(this.availableSections, this.initialSection),
 			policy: new FormatPolicy(),
-			departmentsAvailable: false,
-			teamsAvailable: false,
-			rulesLimit: 0,
 			errorMessage: null,
 			saveFailure: null,
 			isSaving: false,
 			isPolicyRequested: false,
-			rulesPrefetch: null,
-			hasUnsavedRule: false,
 			guard: null,
 		};
 	},
@@ -153,54 +112,11 @@ export const App = defineComponent({
 		{
 			return this.policy.snapshot === null && this.errorMessage === null;
 		},
-		forbiddenCount(): string
-		{
-			return String(this.policy.extensions.length);
-		},
-		// The badge is a bare number on the screen, and a bare number is what it would be read as.
-		forbiddenCountText(): string
-		{
-			return Loc.getMessage('DISK_RESTRICTIONS_SETTINGS_FORMATS_COUNT_ARIA', {
-				'#COUNT#': this.forbiddenCount,
-			}) ?? '';
-		},
-		/**
-		 * What the global rule bans as it stands on the screen. An empty rule is a rule too: it lifts
-		 * the global restrictions, and the save is offered for it like for any other.
-		 */
-		globalSummary(): string
-		{
-			const count = this.policy.extensions.length;
-			const blocksNoExtension = this.policy.blockNoExtension;
-
-			if (count === 0)
-			{
-				return phrase(blocksNoExtension
-					? 'DISK_RESTRICTIONS_SETTINGS_FORMATS_SUMMARY_NO_EXTENSION'
-					: 'DISK_RESTRICTIONS_SETTINGS_FORMATS_SUMMARY_EMPTY');
-			}
-
-			const code = blocksNoExtension
-				? 'DISK_RESTRICTIONS_SETTINGS_FORMATS_SUMMARY_EXTENSIONS_AND_NO_EXTENSION'
-				: 'DISK_RESTRICTIONS_SETTINGS_FORMATS_SUMMARY_EXTENSIONS';
-
-			return Loc.getMessage(code, { '#COUNT#': String(count) }) ?? '';
-		},
 		// The edits the saved snapshot does not hold yet: what the save is offered for and what
 		// leaving the page would cost.
 		hasUnsavedChanges(): boolean
 		{
 			return this.policy.isDirty();
-		},
-		// What closing the slider would lose: the edits of the global rule and the draft of an open private rule.
-		hasUnsavedEdits(): boolean
-		{
-			return this.hasUnsavedChanges || this.hasUnsavedRule;
-		},
-		// There is nothing to save while the list stands as it was saved, and nothing to send twice.
-		isSaveDisabled(): boolean
-		{
-			return this.isSaving || !this.hasUnsavedChanges;
 		},
 		/**
 		 * A refusal of the checks names the items it refused, and they are what the administrator
@@ -261,7 +177,7 @@ export const App = defineComponent({
 		// The guard holds a dialog of its own and reads private fields through it: a reactive
 		// proxy over the instance would break that.
 		this.guard = markRaw(new UnsavedChangesGuard({
-			hasUnsavedChanges: (): boolean => this.hasUnsavedEdits,
+			hasUnsavedChanges: (): boolean => this.hasUnsavedChanges,
 			texts: {
 				title: phrase('DISK_RESTRICTIONS_SETTINGS_UNSAVED_TITLE'),
 				message: phrase('DISK_RESTRICTIONS_SETTINGS_UNSAVED_TEXT'),
@@ -281,9 +197,6 @@ export const App = defineComponent({
 		 * The saved policy is the ground of the section of the formats, and it is read for that
 		 * section alone. Returning to it asks no second time, and neither does a return while the
 		 * first read is still on its way.
-		 *
-		 * The first page of the private rules does not depend on the policy, so it is asked for at
-		 * the same time and handed to the list once the list is mounted.
 		 */
 		async readPolicyOnce(): Promise<void>
 		{
@@ -294,22 +207,22 @@ export const App = defineComponent({
 
 			this.isPolicyRequested = true;
 
-			const policyRead = loadFormatPolicy();
-			this.rulesPrefetch = markRaw(loadFormatRulePage(FIRST_RULES_PAGE, FORMAT_RULES_PAGE_SIZE));
-
-			const [errorMessage, loaded] = await policyRead;
-			this.errorMessage = errorMessage;
-
-			if (loaded === null)
+			try
 			{
-				return;
-			}
+				const [errorMessage, loaded] = await loadFormatPolicy();
+				this.errorMessage = errorMessage;
+				if (loaded === null)
+				{
+					return;
+				}
 
-			this.departmentsAvailable = loaded.departmentsAvailable;
-			this.teamsAvailable = loaded.teamsAvailable;
-			this.rulesLimit = loaded.rulesLimit;
-			this.policy.setPresetMap(loaded.presetMap);
-			this.policy.applySnapshot(loaded.policy);
+				this.policy.setPresetMap(loaded.presetMap);
+				this.policy.applySnapshot(loaded.policy);
+			}
+			catch
+			{
+				this.errorMessage = phrase('DISK_RESTRICTIONS_SETTINGS_LOAD_ERROR');
+			}
 		},
 		/**
 		 * Title the preset is known by in the list it is chosen from. A preset the section does not
@@ -331,12 +244,6 @@ export const App = defineComponent({
 		 * warning. It is asked for while the list carries edits and given up as soon as the saved
 		 * snapshot is the ground again.
 		 */
-		// The prefetched page belongs to the first mount of the list: a list mounted again on the way
-		// back to the section reads the page anew.
-		dropRulesPrefetch(): void
-		{
-			this.rulesPrefetch = null;
-		},
 		holdLeavingWhileUnsaved(isHeld: boolean): void
 		{
 			if (isHeld)
@@ -380,10 +287,27 @@ export const App = defineComponent({
 				return;
 			}
 
+			const previous = this.policy.snapshot;
 			this.policy.applySnapshot(snapshot);
-			// A save that went through leaves nothing on the screen: the button simply goes
-			// inactive again, and that alone is said to no one.
-			LiveAnnouncer.announce(phrase('DISK_RESTRICTIONS_SETTINGS_SAVE_SUCCESS'));
+			if (
+				previous !== null
+				&& (
+					previous.blockNoExtension !== snapshot.blockNoExtension
+					|| !holdsSameItems(previous.extensions, snapshot.extensions)
+				)
+			)
+			{
+				sendData({
+					tool: 'files',
+					category: 'restrictions',
+					event: 'save_restriction',
+					type: 'upload_format',
+					status: 'success',
+					p1: this.policy.isEmpty() ? 'action_clear' : 'action_apply',
+				});
+			}
+			// The notification reads itself out, so it is not announced once more here.
+			Notifications.notify({ content: phrase('DISK_RESTRICTIONS_SETTINGS_SAVE_SUCCESS') });
 		},
 	},
 	template: `
@@ -395,18 +319,20 @@ export const App = defineComponent({
 					class="disk-restrictions-settings__section"
 					data-testid="disk-restrictions-formats-section-box"
 				>
+					<!-- Once the policy is read, the section draws the head itself, with the card under it. -->
 					<div
+						v-if="isLoading || errorMessage !== null"
 						class="disk-restrictions-settings__head"
 						data-testid="disk-restrictions-formats-head-box"
 					>
-						<HeadlineLg tag="h1" data-testid="disk-restrictions-formats-title">
+						<HeadlineXl tag="h1" data-testid="disk-restrictions-formats-title">
 							{{ loc('DISK_RESTRICTIONS_SETTINGS_FORMATS_TITLE') }}
-						</HeadlineLg>
+						</HeadlineXl>
 						<TextXs
 							class="disk-restrictions-settings__subtitle"
 							data-testid="disk-restrictions-formats-subtitle"
 						>
-							{{ loc('DISK_RESTRICTIONS_SETTINGS_FORMATS_SUBTITLE') }}
+							{{ loc('DISK_RESTRICTIONS_SETTINGS_FORMATS_SECTION_SUBTITLE') }}
 						</TextXs>
 					</div>
 					<div
@@ -425,100 +351,12 @@ export const App = defineComponent({
 						{{ errorMessage }}
 					</Alert>
 					<template v-else>
-						<div
-							class="disk-restrictions-settings__panel"
-							data-testid="disk-restrictions-formats-panel-box"
-						>
-							<div
-								class="disk-restrictions-settings__panel-head"
-								data-testid="disk-restrictions-formats-panel-head-box"
-							>
-								<div
-									class="disk-restrictions-settings__panel-title-row"
-									data-testid="disk-restrictions-formats-panel-title-row"
-								>
-									<HeadlineXs tag="h2" data-testid="disk-restrictions-formats-panel-title">
-										{{ loc('DISK_RESTRICTIONS_SETTINGS_FORMATS_LIST_TITLE') }}
-									</HeadlineXs>
-									<Label
-										:value="forbiddenCount"
-										:style="LabelStyle.FILLED"
-										:size="LabelSize.SM"
-										aria-hidden="true"
-										data-testid="disk-restrictions-formats-count-badge"
-									/>
-									<visually-hidden data-testid="disk-restrictions-formats-count-text">
-										{{ forbiddenCountText }}
-									</visually-hidden>
-								</div>
-								<Text2Xs
-									:id="hintId"
-									class="disk-restrictions-settings__panel-hint"
-									data-testid="disk-restrictions-formats-panel-hint"
-								>
-									{{ loc('DISK_RESTRICTIONS_SETTINGS_FORMATS_LIST_HINT') }}
-								</Text2Xs>
-							</div>
-							<FormatInput :policy="policy" :hintId="hintId"/>
-							<FormatChips :policy="policy"/>
-							<div
-								class="disk-restrictions-settings__option"
-								data-testid="disk-restrictions-formats-global-no-extension-box"
-							>
-								<Checkbox
-									:id="noExtensionId"
-									:modelValue="policy.blockNoExtension"
-									:size="CheckboxSize.Md"
-									data-testid="disk-restrictions-formats-global-no-extension-checkbox"
-									@update:modelValue="policy.setBlockNoExtension($event)"
-								/>
-								<TextXs
-									tag="label"
-									:for="noExtensionId"
-									class="disk-restrictions-settings__option-label"
-									data-testid="disk-restrictions-formats-global-no-extension-label"
-								>
-									{{ loc('DISK_RESTRICTIONS_SETTINGS_FORMATS_NO_EXTENSION') }}
-								</TextXs>
-							</div>
-							<Text2Xs
-								class="disk-restrictions-settings__summary"
-								data-testid="disk-restrictions-formats-global-summary"
-							>
-								{{ globalSummary }}
-							</Text2Xs>
-						</div>
-						<Alert
-							v-if="saveFailure !== null"
-							:design="AlertDesign.tintedAlert"
-							role="alert"
-							data-testid="disk-restrictions-formats-save-error"
-						>
-							{{ saveFailureText }}
-						</Alert>
-						<div
-							class="disk-restrictions-settings__actions"
-							data-testid="disk-restrictions-formats-actions-box"
-						>
-							<UiButton
-								:text="loc('DISK_RESTRICTIONS_SETTINGS_SAVE')"
-								:style="AirButtonStyle.FILLED"
-								:size="ButtonSize.MEDIUM"
-								:disabled="isSaveDisabled"
-								:loading="isSaving"
-								:dataset="{ testid: 'disk-restrictions-formats-save-btn' }"
-								@click="handleSave"
-							/>
-						</div>
-						<FormatRulesSection
-							:global="policy.snapshot"
-							:presetMap="policy.presetMap"
-							:departmentsAvailable="departmentsAvailable"
-							:teamsAvailable="teamsAvailable"
-							:rulesLimit="rulesLimit"
-							:initialPage="rulesPrefetch"
-							@unsavedRuleChange="hasUnsavedRule = $event"
-							@vue:mounted="dropRulesPrefetch"
+						<FormatsSection
+							:policy="policy"
+							:isSaving="isSaving"
+							:canSave="hasUnsavedChanges"
+							:failureText="saveFailureText"
+							@saveGlobal="handleSave"
 						/>
 					</template>
 				</div>

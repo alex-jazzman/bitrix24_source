@@ -749,7 +749,8 @@ this.BX.Intranet = this.BX.Intranet || {};
 		update_required: ui_system_chip.ChipDesign.TintedWarning,
 		update_recommended: ui_system_chip.ChipDesign.Filled,
 		enable_required: ui_system_chip.ChipDesign.TintedAlert,
-		disabled: ui_system_chip.ChipDesign.TintedNoAccent
+		disabled: ui_system_chip.ChipDesign.TintedNoAccent,
+		mandatory_exempted: ui_system_chip.ChipDesign.TintedNoAccent
 	};
 	const otpHint = ui_hint.Hint.createInstance({
 		popupParameters: {
@@ -1272,8 +1273,8 @@ this.BX.Intranet = this.BX.Intranet || {};
 			this.grid.tableUnfade();
 			this.unselectRows(this.grid);
 			console.error(result);
-			if (this.showPopups && Type.isArrayFilled(result.errors)) {
-				const errors = result.errors.map(error => error.message);
+			if (this.showPopups && main_core.Type.isArrayFilled(result.errors)) {
+				const errors = result.errors.map(error => main_core.Text.encode(error.message));
 				ui_formElements_field.ErrorCollection.showSystemError(errors.join('<br>'));
 			}
 		}

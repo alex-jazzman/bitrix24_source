@@ -91,6 +91,17 @@ function linkifyRun(
 	}
 	release(run.length);
 	const literals = literalRanges(run);
+	// The tokens and the literal ranges both go in the order of the text, so a range that ends before a link
+	// is left behind for good: looking through all of them for every link cost a square of their number
+	let literal = 0;
+	const isLiteral = (start: number, end: number): boolean => {
+		while (literal < literals.length && literals[literal][1] <= start)
+		{
+			literal++;
+		}
+
+		return literal < literals.length && literals[literal][0] < end;
+	};
 	const result: NodePlan[] = [];
 	let text = '';
 	let offset = 0;
@@ -101,7 +112,7 @@ function linkifyRun(
 		const end = start + value.length;
 		offset = end;
 		const href = tagValueOf(token);
-		if (Type.isNull(href) || !isAllowedUrl(href) || literals.some(([from, to]) => start < to && from < end))
+		if (Type.isNull(href) || !isAllowedUrl(href) || isLiteral(start, end))
 		{
 			text += value;
 			continue;

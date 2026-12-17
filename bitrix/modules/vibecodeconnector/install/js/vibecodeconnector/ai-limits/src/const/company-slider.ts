@@ -1,0 +1,2 @@
+export const COMPANY_SLIDER_WIDTH = 830;
+export const COMPANY_USAGE_SLIDER_WIDTH = 740;

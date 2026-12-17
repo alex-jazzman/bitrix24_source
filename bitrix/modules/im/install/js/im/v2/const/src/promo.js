@@ -28,4 +28,8 @@ export const PromoId = Object.freeze({
 	checkInFromChat: 'im:check-in-from-chat:28082026:all',
 	soundVolume: 'im:sound-volume:14092026:all',
 	folderAllSettingsBanner: 'im:folder-all-settings-banner:19102026:all',
+	// one record for the web and for the app: the onboarding walked through on one of them is done
+	copilotDictation: 'im:copilot-dictation:22092026:all',
 });
+
+export type PromoIdType = $Values<typeof PromoId>;

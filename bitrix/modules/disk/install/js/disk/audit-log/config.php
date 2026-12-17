@@ -14,6 +14,7 @@ return [
 		'main.core.events',
 		'main.date',
 		'main.popup',
+		'ui.analytics',
 		'ui.buttons',
 		'ui.dialogs.messagebox',
 		'ui.icon-set.api.vue',

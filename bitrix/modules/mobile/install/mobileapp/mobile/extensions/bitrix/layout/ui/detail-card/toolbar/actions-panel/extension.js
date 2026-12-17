@@ -5,6 +5,7 @@ jn.define('layout/ui/detail-card/toolbar/actions-panel', (require, exports, modu
 	const { throttle } = require('utils/function');
 	const { get } = require('utils/object');
 	const { ButtonsToolbar } = require('layout/ui/buttons-toolbar');
+	const { Button, ButtonDesign, ButtonSize } = require('ui-system/form/buttons/button');
 
 	const ButtonTypes = {
 		PRIMARY: 'primary',
@@ -12,10 +13,13 @@ jn.define('layout/ui/detail-card/toolbar/actions-panel', (require, exports, modu
 	};
 
 	/**
-	 * @class ActionsPanel
+	 * @extends {LayoutComponent<ActionsPanelProps, ActionsPanelState>}
 	 */
 	class ActionsPanel extends LayoutComponent
 	{
+		/**
+		 * @param {ActionsPanelProps} props
+		 */
 		constructor(props)
 		{
 			super(props);
@@ -29,11 +33,17 @@ jn.define('layout/ui/detail-card/toolbar/actions-panel', (require, exports, modu
 			this.handleActionClick = throttle(this.handleActionClick, 500, this);
 		}
 
+		/**
+		 * @param {ActionsPanelProps} newProps
+		 */
 		componentWillReceiveProps(newProps)
 		{
 			this.setModel(newProps.model);
 		}
 
+		/**
+		 * @param {ActionsPanelModel|null} [model]
+		 */
 		setModel(model)
 		{
 			this.model = model;
@@ -55,6 +65,9 @@ jn.define('layout/ui/detail-card/toolbar/actions-panel', (require, exports, modu
 			}
 		}
 
+		/**
+		 * @returns {number}
+		 */
 		getSafeAreaBottomHeight()
 		{
 			if (Application.getPlatform() === 'android')
@@ -65,6 +78,10 @@ jn.define('layout/ui/detail-card/toolbar/actions-panel', (require, exports, modu
 			return get(device.screen, ['safeArea', 'bottom'], 0);
 		}
 
+		/**
+		 * @param {boolean} visible
+		 * @returns {number}
+		 */
 		getHeight(visible)
 		{
 			if (!visible)
@@ -96,20 +113,29 @@ jn.define('layout/ui/detail-card/toolbar/actions-panel', (require, exports, modu
 			);
 		}
 
+		/**
+		 * @returns {Array<ReturnType<typeof Button>>}
+		 */
 		prepareButtons()
 		{
 			const filteredItems = this.props.actions.filter((action) => action.onActiveCallback(this.props.item));
 
 			return (
 				filteredItems
-					.map((action) => new PrimaryButton({
+					.map((action) => Button({
+						testId: 'PRIMARYBUTTON',
+						design: ButtonDesign.PLAN_ACCENT,
+						size: ButtonSize.L,
+						stretched: true,
 						text: action.title,
 						onClick: () => this.handleActionClick(action),
-
 					}))
 			);
 		}
 
+		/**
+		 * @param {ActionsPanelAction} action
+		 */
 		handleActionClick(action)
 		{
 			this.props.onActionStart(action);

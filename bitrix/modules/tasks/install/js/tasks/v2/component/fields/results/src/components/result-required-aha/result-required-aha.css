@@ -8,7 +8,7 @@
 	width: 137px;
 	max-width: 100%;
 	aspect-ratio: 137 / 113;
-	background: url('./result-aha-icon.webp') no-repeat center center;
+	background: url('./result-aha-icon.webp?no-inline') no-repeat center center;
 	background-size: contain;
 	margin: 0 auto;
 }

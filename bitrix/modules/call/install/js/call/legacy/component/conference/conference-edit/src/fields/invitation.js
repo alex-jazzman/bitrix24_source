@@ -149,7 +149,7 @@ export const FieldInvitation =
 							</div>
 							<div class="im-conference-create-invitation-content">
 								<template v-if="isViewMode">
-									<div @click="onEditClick" v-html="formattedInvitation" contenteditable="false" ref="view" class="im-conference-create-invitation-content-text"></div>
+									<div @click="onEditClick" v-html="formattedInvitation" contenteditable="false" ref="view" data-testid="call-conference-edit-invitation-text" class="im-conference-create-invitation-content-text"></div>
 									<div @click="onEditClick" class="im-conference-create-invitation-edit"></div>
 								</template>
 								<template v-else>

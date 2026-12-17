@@ -1,5 +1,9 @@
 export { fetchCommentEditorConfig } from './infrastructure/service/comment-editor-config/comment-editor-config';
-export { mapConfigDto } from './infrastructure/service/comment-editor-config/mappers';
+// the add form of the menu bar takes this extension from the page, where the server puts it under the flag only
+// (Item\Comment::loadAssets(), it is not in the rel of the menu bar), and gets the config of a new comment with
+// the settings of its item, as getConfig answers it for commentId 0: it maps the config by mapConfigDto and asks
+// for nothing
+export { mapConfigDto, mapConfigError } from './infrastructure/service/comment-editor-config/mappers';
 export {
 	COMMENT_EXTRA_PLUGINS,
 	buildCommentEditorOptions,
@@ -13,4 +17,4 @@ export type {
 	CommentEditorConfigError,
 	CommentEditorConfigParams,
 } from './infrastructure/service/comment-editor-config/types';
-export type { CommentEditorOverrides } from './feature/editor-options/editor-options';
+export type { CommentEditorOverrides, CommentTextAreaLayout } from './feature/editor-options/editor-options';

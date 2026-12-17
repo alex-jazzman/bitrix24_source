@@ -57,6 +57,8 @@ jn.define('im/messenger/const/analytics', (require, exports, module) => {
 		clickCreateEvent: 'click_create_event',
 		clickCreateCheckIn: 'click_create_checkin',
 		clickAttach: 'click_attach',
+		clickAttachSource: 'click_attach_source',
+		sendAttachSet: 'send_attach_set',
 		galleryLimitException: 'gallery_limit_exception',
 		cancelFileUpload: 'cancel_file_upload',
 		pinMessage: 'pin_message',
@@ -253,6 +255,27 @@ jn.define('im/messenger/const/analytics', (require, exports, module) => {
 		ForwardResult: {
 			initial: 'initial',
 			retry: 'retry',
+		},
+
+		/**
+		 * @desc Source behind a tile of the attach sheet. The values repeat the source ids the native
+		 *       call carries, so the report reads the same source name the call does.
+		 */
+		AttachSource: {
+			mediateka: 'mediateka',
+			camera: 'camera',
+			disk: 'disk',
+			files: 'files',
+		},
+
+		/**
+		 * @desc Whether the composition or the order of the set was changed inside the attach surface.
+		 *       The axis feeds the success metric of the preview and is the only reason the publication
+		 *       reports anything at all.
+		 */
+		AttachSetComposition: {
+			changed: 'changed',
+			unchanged: 'unchanged',
 		},
 
 		/** @deprecated the region approach bellow is deprecated, use nested objects instead */

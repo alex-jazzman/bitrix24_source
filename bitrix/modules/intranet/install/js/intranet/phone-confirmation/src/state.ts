@@ -35,6 +35,7 @@ export class PhoneConfirmationState
 	#callAttempt: CallAttempt | null = null;
 	#smsResendAt: number | null = null;
 	#smsWasSent: boolean = false;
+	#smsSendError: string | null = null;
 	#terminalStatus: ConfirmationChannel | null = null;
 	#requestEpoch: number = 0;
 	#channelRevision: number = 0;
@@ -62,6 +63,11 @@ export class PhoneConfirmationState
 	getSmsResendAt(): number | null
 	{
 		return this.#smsResendAt;
+	}
+
+	getSmsSendError(): string | null
+	{
+		return this.#smsSendError;
 	}
 
 	wasSmsSent(): boolean
@@ -92,6 +98,7 @@ export class PhoneConfirmationState
 		this.#channelRevision += 1;
 		this.#channel = ConfirmationChannel.Sms;
 		this.#smsWasSent = false;
+		this.#smsSendError = null;
 		this.#smsResendAt = null;
 	}
 
@@ -189,7 +196,27 @@ export class PhoneConfirmationState
 		}
 
 		this.#smsWasSent = true;
+		this.#smsSendError = null;
 		this.#smsResendAt = smsResendAt;
+	}
+
+	markSmsSendFailed(message: string): void
+	{
+		if (this.isCompleted())
+		{
+			return;
+		}
+
+		this.#smsWasSent = false;
+		this.#smsSendError = message;
+	}
+
+	setSmsResendAt(smsResendAt: number | null): void
+	{
+		if (!this.isCompleted())
+		{
+			this.#smsResendAt = smsResendAt;
+		}
 	}
 
 	confirm(channel: ConfirmationChannel): boolean

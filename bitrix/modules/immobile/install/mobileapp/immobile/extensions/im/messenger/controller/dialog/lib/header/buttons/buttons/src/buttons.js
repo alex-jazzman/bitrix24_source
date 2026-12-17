@@ -28,6 +28,7 @@ jn.define('im/messenger/controller/dialog/lib/header/buttons/buttons/buttons', (
 	} = require('im/messenger/lib/permission-manager');
 	const { Logger } = require('im/messenger/lib/logger');
 	const { AnalyticsService } = require('im/messenger/provider/services/analytics');
+	const { OpenlineHeaderMenuController } = require('im/messenger/controller/dialog/lib/openline-menu');
 
 	const { Feature } = require('im/messenger/lib/feature');
 	const {
@@ -37,6 +38,7 @@ jn.define('im/messenger/controller/dialog/lib/header/buttons/buttons/buttons', (
 		SubscribedToCommentsButton,
 		ThreadMenuButton,
 		AddUsersButton,
+		OpenlineActionsButton,
 	} = require('im/messenger/controller/dialog/lib/header/buttons/buttons/button-configuration');
 	const { ThreadHeaderMenu } = require('im/messenger/controller/dialog/lib/header/buttons/buttons/thread-menu');
 	const { DialogHeaderCallMenu } = require('im/messenger/controller/dialog/lib/header/buttons/buttons/call-menu');
@@ -74,6 +76,12 @@ jn.define('im/messenger/controller/dialog/lib/header/buttons/buttons/buttons', (
 			 * @type {IServiceLocator<DialogLocatorServices>|null}
 			 */
 			this.dialogLocator = null;
+
+			/**
+			 * @protected
+			 * @type {() => boolean}
+			 */
+			this.isOnline = isOnline;
 		}
 
 		get dialogId()
@@ -123,7 +131,7 @@ jn.define('im/messenger/controller/dialog/lib/header/buttons/buttons/buttons', (
 				return;
 			}
 
-			if (!isOnline())
+			if (!this.isOnline())
 			{
 				Notification.showOfflineToast();
 
@@ -163,6 +171,11 @@ jn.define('im/messenger/controller/dialog/lib/header/buttons/buttons/buttons', (
 					break;
 				}
 
+				case OpenlineActionsButton.id: {
+					this.getOpenlineMenu().show();
+					break;
+				}
+
 				default: {
 					break;
 				}
@@ -170,9 +183,7 @@ jn.define('im/messenger/controller/dialog/lib/header/buttons/buttons/buttons', (
 		}
 
 		/**
-		 * The chat offers a call of Sync beside the call of the button while Sync is available at the
-		 * moment of the tap; otherwise the button calls as before. A group chat calls all its members by
-		 * Sync, so a chat with nobody else in it has no menu: there is nobody to call.
+		 * The call controller chooses the transport; the header keeps the audio/video action of the button.
 		 *
 		 * @private
 		 * @param {string} buttonId
@@ -180,29 +191,6 @@ jn.define('im/messenger/controller/dialog/lib/header/buttons/buttons/buttons', (
 		 */
 		handleCallButtonTap(buttonId)
 		{
-			if (!DialogHelper.isDialogId(this.dialogId))
-			{
-				if (syncEntryLoader.isCallAvailable())
-				{
-					this.openCallMenu(buttonId, () => syncEntryLoader.startCall(Number(this.dialogId)));
-
-					return;
-				}
-
-				this.startPreviousCall(buttonId);
-
-				return;
-			}
-
-			const dialog = this.store.getters['dialoguesModel/getById'](this.dialogId);
-			const verdict = dialog ? ChatPermission.canCall(dialog, true) : false;
-			if (verdict?.canCall === true && dialog.userCounter > 1 && this.isSyncChatCallAvailable())
-			{
-				this.openCallMenu(buttonId, () => syncEntryLoader.startChatCall(Number(dialog.chatId)));
-
-				return;
-			}
-
 			this.startPreviousCall(buttonId);
 		}
 
@@ -218,6 +206,25 @@ jn.define('im/messenger/controller/dialog/lib/header/buttons/buttons/buttons', (
 			try
 			{
 				return syncEntryLoader.isChatCallAvailable() === true;
+			}
+			catch
+			{
+				return false;
+			}
+		}
+
+		/**
+		 * The loader of an older `mobile` has no such method either: the mode counts as off, and the buttons
+		 * behave as without it.
+		 *
+		 * @private
+		 * @return {boolean}
+		 */
+		isSyncOnly()
+		{
+			try
+			{
+				return syncEntryLoader.isSyncOnly() === true;
 			}
 			catch
 			{
@@ -321,6 +328,10 @@ jn.define('im/messenger/controller/dialog/lib/header/buttons/buttons/buttons', (
 					return this.getCopilotButtons();
 				}
 
+				case DialogType.lines: {
+					return this.getOpenlineButtons();
+				}
+
 				default: {
 					return this.getDefaultChatButtons();
 				}
@@ -340,6 +351,34 @@ jn.define('im/messenger/controller/dialog/lib/header/buttons/buttons/buttons', (
 			}
 
 			return [CallVideoButton, CallAudioButton];
+		}
+
+		/**
+		 * @desc The operator actions of the openline chat live behind the more button instead of calls,
+		 * and the button is shown only while the menu has items beside the bottom panel.
+		 * @private
+		 * @return {Array<DialogHeaderButton>}
+		 */
+		getOpenlineButtons()
+		{
+			if (!Type.isArrayFilled(OpenlineHeaderMenuController.getMenuActions(this.dialogId)))
+			{
+				return [];
+			}
+
+			return [OpenlineActionsButton];
+		}
+
+		/**
+		 * @desc The menu lives in the dialog locator, so the dialog refreshes the same menu the header opens.
+		 * @return {OpenlineHeaderMenuController}
+		 */
+		getOpenlineMenu()
+		{
+			return OpenlineHeaderMenuController.getOrCreate({
+				dialogId: this.dialogId,
+				dialogLocator: this.dialogLocator,
+			});
 		}
 
 		/**

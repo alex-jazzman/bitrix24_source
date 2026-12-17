@@ -16,7 +16,9 @@ else
 	{
 		?>
 		<div class="crm-contact-element">
+			<?php if (array_key_exists('DATE_CREATE', $arContact)): ?>
 			<div class="crm-contact-element-date"><?=FormatDate('x', MakeTimeStamp($arContact['DATE_CREATE']), (time() + CTimeZone::GetOffset()))?></div>
+			<?php endif; ?>
 			<div class="crm-contact-element-title">
 				<?=
 					(new MiniCardHtmlBuilder(CCrmOwnerType::Contact, (int)$arContact['~ID']))
@@ -24,8 +26,11 @@ else
 						->build()
 				?>
 			</div>
+			<?php if (array_key_exists('TYPE_ID', $arContact)): ?>
 			<div class="crm-contact-element-status">
-				<?= Loc::getMessage('CRM_COLUMN_CONTACT_TYPE') ?>: <span><?=$arResult['TYPE_LIST'][$arContact['TYPE_ID']]?></span></div>
+				<?= Loc::getMessage('CRM_COLUMN_CONTACT_TYPE') ?>:
+				<span><?= $arResult['TYPE_LIST'][$arContact['TYPE_ID']] ?? '' ?></span></div>
+			<?php endif; ?>
 		</div>
 		<?php
 	}

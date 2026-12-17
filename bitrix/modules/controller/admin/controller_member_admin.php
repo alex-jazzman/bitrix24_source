@@ -486,7 +486,7 @@ while ($arRes = $rsData->Fetch())
 		break;
 	}
 
-	$row = &$lAdmin->AddRow($arRes['ID'], $arRes, 'controller_member_edit.php?lang=' . LANGUAGE_ID . '&ID=' . intval($arRes['ID']));
+	$row = $lAdmin->AddRow($arRes['ID'], $arRes, 'controller_member_edit.php?lang=' . LANGUAGE_ID . '&ID=' . intval($arRes['ID']));
 	$USER_FIELD_MANAGER->AddUserFields($entity_id, $arRes, $row);
 
 	adminListAddUserLink($row, 'MODIFIED_BY', $arRes['MODIFIED_BY'], $arRes['MODIFIED_BY_USER']);

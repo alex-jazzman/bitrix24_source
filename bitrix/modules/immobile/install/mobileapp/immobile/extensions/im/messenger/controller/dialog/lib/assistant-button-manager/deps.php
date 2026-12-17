@@ -12,12 +12,15 @@ return [
 		'im:messenger/const',
 		'im:messenger/lib/logger',
 		'im:messenger/lib/feature',
+		'im:messenger/lib/helper',
 		'im:messenger/lib/params',
 		'im:messenger/lib/ui/notification',
 		'im:messenger/lib/di/service-locator',
 		'im:messenger/lib/reasoning',
 		'im:messenger/provider/services/analytics',
 		'im:messenger/provider/services/chat',
+		'im:messenger/controller/dialog/lib/dictation',
+		'im:messenger/controller/dialog/lib/transcript-manager',
 	],
 	'bundle' => [
 		'./src/const/type',
@@ -28,6 +31,7 @@ return [
 		'./src/button-managers/agent',
 		'./src/button-managers/market',
 		'./src/button-managers/request-template',
+		'./src/button-managers/dictation',
 		'./src/button-managers/legacy',
 	],
 ];

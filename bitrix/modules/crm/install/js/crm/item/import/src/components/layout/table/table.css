@@ -15,7 +15,7 @@
 }
 
 .crm-item-import__table {
-	border: 1px solid #E8E8E8;
+	border: 1px solid var(--ui-color-raw-border-eee, #E8E8E8);
 }
 
 .crm-item-import__table tr th:first-child,
@@ -25,13 +25,13 @@
 .crm-item-import__table tr th,
 .crm-item-import__table tr td {
 	padding: 5px;
-	border-left: 1px solid #E8E8E8;
+	border-left: 1px solid var(--ui-color-raw-border-eee, #E8E8E8);
 	white-space: nowrap;
-	border-bottom: 1px solid #E8E8E8;
+	border-bottom: 1px solid var(--ui-color-raw-border-eee, #E8E8E8);
 }
 
 .crm-item-import__table .crm-item-import__error {
-	color: red;
+	color: var(--ui-color-raw-text-f00, red);
 	padding-top: 18px;
 }
 

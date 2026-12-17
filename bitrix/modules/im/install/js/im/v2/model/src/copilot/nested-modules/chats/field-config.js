@@ -3,6 +3,19 @@ import { Type } from 'main.core';
 import { CopilotMcpSelectionStatus } from 'im.v2.const';
 import type { FieldsConfig } from 'im.v2.model';
 
+const isAvailable = (mcpAuth): boolean => mcpAuth?.available !== false;
+
+// the server still sends the single-selection field through the transition period, and null there
+// is the server saying the selection is cleared
+const toAuthList = (target) => {
+	if (Type.isArray(target))
+	{
+		return target;
+	}
+
+	return target ? [target] : [];
+};
+
 export const chatFieldsConfig: FieldsConfig = [
 	{
 		fieldName: 'dialogId',
@@ -25,31 +38,42 @@ export const chatFieldsConfig: FieldsConfig = [
 		checkFunction: Type.isBoolean,
 	},
 	{
-		fieldName: 'mcpAuth',
-		targetFieldName: 'mcpAuth',
-		// null is the server saying the selection is cleared, so it has to reach the store too
-		checkFunction: [Type.isPlainObject, Type.isNull],
+		fieldName: 'titleIsDefault',
+		targetFieldName: 'titleIsDefault',
+		checkFunction: Type.isBoolean,
+	},
+	{
+		fieldName: ['mcpAuths', 'mcpAuth'],
+		targetFieldName: 'mcpAuths',
+		checkFunction: [Type.isArray, Type.isPlainObject, Type.isNull],
 		formatFunction: (target) => {
-			if (!target)
-			{
-				return null;
-			}
-
-			return {
-				id: target.id,
-				name: target.name,
-				icon: target.icon ?? null,
-			};
+			// an unavailable connection stays in the set: otherwise it disappears silently and
+			// there is nothing left to remove it with
+			return toAuthList(target).map((mcpAuth) => {
+				return {
+					id: mcpAuth.id,
+					name: mcpAuth.name,
+					icon: mcpAuth.icon ?? null,
+					available: isAvailable(mcpAuth),
+				};
+			});
 		},
 	},
 	{
-		fieldName: 'mcpAuth',
+		fieldName: ['mcpAuths', 'mcpAuth'],
 		targetFieldName: 'mcpSelectionStatus',
-		checkFunction: [Type.isPlainObject, Type.isNull],
+		checkFunction: [Type.isArray, Type.isPlainObject, Type.isNull],
 		formatFunction: (target) => {
-			return target?.available === false
-				? CopilotMcpSelectionStatus.unavailable
-				: CopilotMcpSelectionStatus.ready;
+			const authList = toAuthList(target);
+			const availableCount = authList.filter((mcpAuth) => isAvailable(mcpAuth)).length;
+			if (availableCount === authList.length)
+			{
+				return CopilotMcpSelectionStatus.ready;
+			}
+
+			return availableCount > 0
+				? CopilotMcpSelectionStatus.partial
+				: CopilotMcpSelectionStatus.unavailable;
 		},
 	},
 ];

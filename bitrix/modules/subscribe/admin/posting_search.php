@@ -67,7 +67,7 @@ $tabControl->BeginNextTab();
 			<select name="SUBSCR_FORMAT">
 				<option value="" <?php echo ($SUBSCR_FORMAT === '') ? 'selected' : '';?>><?php echo GetMessage('post_format_any')?></option>
 				<option value="text" <?php echo ($SUBSCR_FORMAT === 'text') ? 'selected' : '';?>><?php echo GetMessage('post_format_text')?></option>
-				<option value="html" <?php echo ($SUBSCR_FORMAT === 'html')? 'selected' : '';?>>HTML</option>
+				<option value="html" <?php echo ($SUBSCR_FORMAT === 'html') ? 'selected' : '';?>>HTML</option>
 			</select>
 		</td>
 	</tr>
@@ -127,7 +127,7 @@ while ($subscr_arr = $subscr->Fetch())
 }
 
 /*users by groups*/
-if (is_array($GROUP_ID) && count($GROUP_ID) > 0)
+if (count($GROUP_ID) > 0)
 {
 	$arFilter = ['ACTIVE' => 'Y', 'EMAIL' => $EMAIL_FILTER];
 	if (!in_array(2, $GROUP_ID))
@@ -150,7 +150,7 @@ $aEmail = array_keys($aEmail);
 if (count($aEmail) > 0):?>
 	<h2><?php echo GetMessage('post_result')?></h2>
 	<p class="subscribe_border">
-		<?php echo implode(', ',$aEmail)?>
+		<?php echo implode(', ', $aEmail)?>
 	</p>
 	<p><?php echo GetMessage('post_total')?> <b><?php echo count($aEmail);?></b></p><?php
 else:

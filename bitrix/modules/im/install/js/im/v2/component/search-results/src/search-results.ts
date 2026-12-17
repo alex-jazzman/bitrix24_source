@@ -152,7 +152,7 @@ export const SearchResults = defineComponent({
 			isChatsExpanded: false,
 			// The switcher stands in the header of the messages section, and the header belongs to the layer,
 			// so the sort it shows is held here and handed to the block that searches by it.
-			messageSort: MessageSearchSortType.relevance,
+			messageSort: MessageSearchSortType.date,
 			// The state of ERR-009 as the block published it. The panel that shows it carries the retry, and
 			// a control may not live inside the listbox, so the panel is drawn here and not by the block.
 			messageError: null,
@@ -350,7 +350,7 @@ export const SearchResults = defineComponent({
 		{
 			if (!newValue)
 			{
-				this.messageSort = MessageSearchSortType.relevance;
+				this.messageSort = MessageSearchSortType.date;
 				this.chatResultCount = null;
 			}
 		},

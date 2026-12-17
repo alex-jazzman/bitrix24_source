@@ -14,7 +14,7 @@ export const SpControlType = Object.freeze({
 	Checkbox: 'checkbox',
 });
 
-// Live boolean field names (18): the single source of truth shared by the store, the descriptor
+// Live boolean field names (20): the single source of truth shared by the store, the descriptor
 // and the save payload. The dead field isCrmTrackingEnabled is intentionally absent:
 // prod keeps it in getBooleanFieldNames() but skips it via if(fieldNode); the hub never seeds it.
 export const LIVE_BOOLEAN_FIELD_NAMES: string[] = [
@@ -36,6 +36,8 @@ export const LIVE_BOOLEAN_FIELD_NAMES: string[] = [
 	'isCreateByFormEnabled',
 	'isSetOpenPermissions',
 	'isCountersEnabled',
+	'isMultifieldsEnabled',
+	'isPersonEnabled',
 ];
 
 // Bounds of the days-before-close field, mirroring Bitrix\Crm\Field\CloseDate::MIN_DAYS_BEFORE_CLOSE
@@ -109,6 +111,32 @@ export const SP_HUB_RECORDS: SettingsRecord[] = [
 		availableFromStep: 1,
 		valueKey: 'isSourceEnabled',
 		legacyBinding: { name: 'isSourceEnabled', dataName: 'isSourceEnabled' },
+	},
+	{
+		id: 'sp-multifields',
+		sectionId: SpSectionId.Main,
+		kind: 'scalar',
+		controlType: 'toggle',
+		title: 'CRM_TYPE_TYPE_IS_MULTIFIELDS_ENABLED_TITLE',
+		description: 'CRM_TYPE_DETAIL_HUB_FEATURE_MULTIFIELDS_DESCRIPTION',
+		availableFromStep: 1,
+		valueKey: 'isMultifieldsEnabled',
+		legacyBinding: { name: 'isMultifieldsEnabled', dataName: 'isMultifieldsEnabled' },
+		disabled: {
+			condition: 'isMultifieldsControlDisabled',
+			reasonSource: 'CRM_TYPE_DETAIL_MULTIFIELDS_DISABLED_HINT',
+		},
+	},
+	{
+		id: 'sp-person',
+		sectionId: SpSectionId.Main,
+		kind: 'scalar',
+		controlType: 'toggle',
+		title: 'CRM_TYPE_DETAIL_PERSON_SETTING_TITLE',
+		description: 'CRM_TYPE_DETAIL_PERSON_SETTING_DESCRIPTION',
+		availableFromStep: 1,
+		valueKey: 'isPersonEnabled',
+		legacyBinding: { name: 'isPersonEnabled', dataName: 'isPersonEnabled' },
 	},
 	{
 		id: 'sp-begin-close-dates',

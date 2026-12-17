@@ -64,6 +64,7 @@ export const Waitlist = {
 				'--disabled': disabled,
 				'--locked': !featureEnabled,
 			}"
+			data-testid="booking-booking-actions-popup-waitlist"
 			@click="toWaitList"
 		>
 			<Icon

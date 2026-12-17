@@ -3,6 +3,7 @@
  */
 jn.define('demo-activation/success', (require, exports, module) => {
 	const { BottomSheet } = require('bottom-sheet');
+	const { ComponentHelper } = require('helpers/component');
 	const { Color, Indent } = require('tokens');
 	const { Loc } = require('loc');
 	const { makeLibraryImagePath } = require('asset-manager');
@@ -25,14 +26,101 @@ jn.define('demo-activation/success', (require, exports, module) => {
 		 */
 		static open(parentWidget = PageManager, { skipRelogin = false } = {})
 		{
-			void new BottomSheet({
-				component: (layout) => new DemoActivationSuccess({ layout, skipRelogin }),
+			const portalId = currentDomain;
+			const userId = env.userId;
+			let component = null;
+			const sheet = DemoActivationSuccess.#createSheet((layout) => {
+				if (portalId !== currentDomain || String(userId) !== String(env.userId))
+				{
+					throw new Error('Demo activation scope changed');
+				}
+
+				component = new DemoActivationSuccess({ layout, skipRelogin });
+				component.portalId = portalId;
+				component.userId = userId;
+
+				return component;
 			})
 				.setParentWidget(parentWidget)
+			;
+
+			return sheet.openOrThrow().catch(async (error) => {
+				component?.cancelRelogin();
+				await sheet.close();
+				console.error(error);
+
+				return null;
+			});
+		}
+
+		/**
+		 * Schedule a root UI component from a background context.
+		 * The native openComponent API does not report asynchronous opening failures.
+		 * @returns {boolean} whether the dispatch was accepted, not whether the view mounted
+		 */
+		static openComponent(scope)
+		{
+			if (scope?.portalId !== currentDomain || String(scope?.userId) !== String(env.userId))
+			{
+				return false;
+			}
+
+			const sheet = DemoActivationSuccess.#createSheet();
+			ComponentHelper.openLayout({
+				name: 'demo-activation-success',
+				canOpenInDefault: true,
+				widgetParams: sheet.widgetOptions,
+				componentParams: { scope },
+			});
+
+			return true;
+		}
+
+		static showComponent(layout, scope)
+		{
+			const isCurrent = () => scope?.portalId === currentDomain
+				&& String(scope?.userId) === String(env.userId);
+			if (!isCurrent())
+			{
+				layout.close();
+
+				return;
+			}
+
+			let component = null;
+			try
+			{
+				component = new DemoActivationSuccess({ layout });
+				layout.showComponent(component);
+			}
+			catch (error)
+			{
+				component?.cancelRelogin();
+				console.error(error);
+				layout.close(() => {
+					if (isCurrent())
+					{
+						Application.clearCache();
+						Application.relogin();
+					}
+				});
+			}
+		}
+
+		static #createSheet(component = null)
+		{
+			return new BottomSheet({ component })
 				.setMediumPositionHeight(460)
 				.disableSwipe()
-				.open()
 			;
+		}
+
+		constructor(props)
+		{
+			super(props);
+			this.portalId = currentDomain;
+			this.userId = env.userId;
+			this.dismissed = false;
 		}
 
 		componentDidMount()
@@ -95,8 +183,24 @@ jn.define('demo-activation/success', (require, exports, module) => {
 			);
 		}
 
+		cancelRelogin()
+		{
+			this.dismissed = true;
+		}
+
 		#onDismiss()
 		{
+			if (this.dismissed)
+			{
+				return;
+			}
+
+			this.dismissed = true;
+			if (this.portalId !== currentDomain || String(this.userId) !== String(env.userId))
+			{
+				return;
+			}
+
 			// Relogin is what picks up the new rights, so it is skipped only when the caller
 			// knows nothing was activated — the flag of the caller's own demo mode is not
 			// readable here: this screen is shared with the real activation in plan-restriction.

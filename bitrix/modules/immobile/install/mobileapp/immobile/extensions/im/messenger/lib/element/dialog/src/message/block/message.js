@@ -928,27 +928,42 @@ jn.define('im/messenger/lib/element/dialog/message/block/message', (require, exp
 		}
 
 		/**
-		 * The application drops the keys it does not know, so both are sent before the build that
-		 * reads them is out: until then the element is drawn by its title.
+		 * Only a build that declares the icon-only footer element draws an element without a title,
+		 * so the title is hidden for it alone: the empty text overrides the title of the element,
+		 * and the title travels on as its accessible name and as the text the build draws when it
+		 * does not know the icon. Any other build draws the title next to the icon. The flag of the
+		 * server is never sent on.
 		 *
 		 * @param {object} item
 		 * @return {object}
 		 */
 		static #resolveFooterAppearance(item)
 		{
-			const iconName = BlockFooterIconMap[item.icon];
-			const canHideTitle = Type.isStringFilled(iconName);
-			if (!canHideTitle)
+			const entry = Object.hasOwn(BlockFooterIconMap, item.icon) ? BlockFooterIconMap[item.icon] : null;
+			if (!Type.isStringFilled(entry?.iconName))
 			{
 				return {};
 			}
 
-			if (item.showTitle !== false)
+			const { iconName, fallbackIcon } = entry;
+			if (item.showTitle !== false || !Feature.isMessageBlockFooterIconOnlySupported)
 			{
 				return { iconName };
 			}
 
-			return { iconName, showTitle: false, accessibilityLabel: item.title };
+			const appearance = {
+				text: '',
+				iconName,
+				accessibilityLabel: item.title,
+				fallbackTitle: item.title,
+			};
+
+			if (Type.isStringFilled(fallbackIcon))
+			{
+				appearance.fallbackIcon = fallbackIcon;
+			}
+
+			return appearance;
 		}
 
 		/**

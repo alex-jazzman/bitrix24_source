@@ -7,7 +7,7 @@ import { Popup } from 'ui.vue3.components.popup';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import 'ui.icon-set.outline';
 
-import { Model } from 'tasks.v2.const';
+import { Endpoint, Model } from 'tasks.v2.const';
 import { QuestionMark } from 'tasks.v2.component.elements.question-mark';
 import { calendar } from 'tasks.v2.lib.calendar';
 import { deadlineService } from 'tasks.v2.provider.service.deadline-service';
@@ -158,8 +158,9 @@ export const TaskSettingsPopup = {
 			try
 			{
 				const isMaxDeadlineChangesChanged = (
-					this.pendingDeadlineUserOption.maxDeadlineChanges
-					&& this.task.maxDeadlineChanges !== this.pendingDeadlineUserOption.maxDeadlineChanges
+					'maxDeadlineChanges' in this.pendingDeadlineUserOption
+					&& String(this.task.maxDeadlineChanges)
+						!== String(this.pendingDeadlineUserOption.maxDeadlineChanges)
 				);
 
 				if (this.isEdit)
@@ -295,11 +296,23 @@ export const TaskSettingsPopup = {
 
 				const updatePromise = taskService.update(this.taskId, updateFields);
 				this.$emit('close');
-				await updatePromise;
+				const updateResult = await updatePromise;
 
-				if (this.isEdit && isMaxDeadlineChangesChanged)
+				if (
+					this.isEdit
+					&& !this.isTemplate
+					&& isMaxDeadlineChangesChanged
+					&& taskService.isUpdateConfirmed(this.taskId, updateResult, Endpoint.TaskUpdate)
+				)
 				{
-					void deadlineService.cleanChangeLog(this.task.id);
+					try
+					{
+						await deadlineService.updateDeadlineChangeCount(this.taskId);
+					}
+					catch (error)
+					{
+						console.error(Endpoint.TaskDeadlineGetDeadlineChangeCount, error);
+					}
 				}
 			}
 			finally

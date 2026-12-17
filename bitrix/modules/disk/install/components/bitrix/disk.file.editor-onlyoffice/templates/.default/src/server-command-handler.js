@@ -35,15 +35,16 @@ export default class ServerCommandHandler extends BaseCommandHandler
 		// the channel speaks on the end of the session, whatever it ended with, so the message is asked
 		// what became of the document: a save is confirmed only by the write to Disk, and the saves
 		// inside the session are told by the editor itself
+		const isOwnSession = this.isCurrentDocumentSession(data.documentSession?.hash);
+		if (isOwnSession)
+		{
+			this.onlyOffice.noteSessionStatus(data.documentSessionInfo.contentStatus);
+		}
+
 		if (data.documentSessionInfo.wasFinallySaved)
 		{
 			this.onlyOffice.getSaveAdapter().handleSaveConfirmed();
-
-			// the notification, unlike the status, belongs to the end of the session and never hides itself
-			BX.UI.Notification.Center.notify({
-				autoHide: false,
-				content: Loc.getMessage('DISK_FILE_EDITOR_ONLYOFFICE_SAVED_AFTER_IDLE'),
-			});
+			this.#handleSessionEndedWithSave(isOwnSession);
 
 			return;
 		}
@@ -54,7 +55,7 @@ export default class ServerCommandHandler extends BaseCommandHandler
 		// this very page, and a viewing tab or a session of somebody else has no save to take back
 		if (
 			data.documentSessionInfo.contentStatus !== CONTENT_STATUS_NO_CHANGES
-			&& this.isCurrentDocumentSession(data.documentSession?.hash)
+			&& isOwnSession
 		)
 		{
 			this.onlyOffice.getSaveAdapter().handleSaveRejected(
@@ -62,6 +63,32 @@ export default class ServerCommandHandler extends BaseCommandHandler
 				data.documentSessionInfo.contentStatus ?? null,
 			);
 		}
+	}
+
+	/**
+	 * A viewing tab has no work of its own to end, and only the session of this page is over: the channel
+	 * belongs to the object, and the end of another key of the same document (an opening made while this
+	 * one was cut off from the editor server, say) leaves the editor of this page working.
+	 */
+	#handleSessionEndedWithSave(isOwnSession: boolean): void
+	{
+		if (!this.onlyOffice.isEditMode() || !isOwnSession)
+		{
+			return;
+		}
+
+		if (this.onlyOffice.isSessionEndLockEnabled())
+		{
+			this.onlyOffice.lockEndedSession();
+
+			return;
+		}
+
+		// the notification, unlike the status, belongs to the end of the session and never hides itself
+		BX.UI.Notification.Center.notify({
+			autoHide: false,
+			content: Loc.getMessage('DISK_FILE_EDITOR_ONLYOFFICE_SAVED_AFTER_IDLE'),
+		});
 	}
 
 	/**

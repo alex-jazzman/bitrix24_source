@@ -5,6 +5,26 @@ this.BX.Crm.Store = this.BX.Crm.Store || {};
 (function (exports, ui_designTokens, main_core, catalog_entityCard, main_core_events, main_popup, ui_buttons, ui_label, spotlight, catalog_storeEnableWizard, catalog_toolAvailabilityManager) {
 	'use strict';
 
+	/**
+	 * Resolves catalog.store-a11y at runtime: catalog versions without the extension
+	 * must keep the card working, only without the accessibility additions.
+	 */
+	function getStoreA11yFunction(name) {
+		const storeA11y = main_core.Reflection.getClass('BX.Catalog.StoreA11y');
+		const fn = storeA11y?.[name];
+		return main_core.Type.isFunction(fn) ? fn : null;
+	}
+	function withDialogDefaults(options, accessibleName) {
+		const fn = getStoreA11yFunction('withDialogDefaults');
+		return fn ? fn(options, accessibleName) : options;
+	}
+	function announceError(errorText) {
+		getStoreA11yFunction('announceError')?.(errorText);
+	}
+	function announceOperationResult(message, isError) {
+		getStoreA11yFunction('announceOperationResult')?.(message, isError);
+	}
+
 	class DocumentOnboardingManager {
 		#onboardingData;
 		#documentGuid;
@@ -94,6 +114,7 @@ this.BX.Crm.Store = this.BX.Crm.Store || {};
 		static cancelDeductAction = 'cancelDeduct';
 		static HELP_COST_CALCULATION_MODE_ARTICLE_ID = 17858278;
 		#documentOnboardingManager = null;
+		#pendingOutcome = null;
 		constructor(id, settings) {
 			super(id, settings);
 			this.isDocumentDeducted = settings.documentStatus === 'Y';
@@ -114,12 +135,18 @@ this.BX.Crm.Store = this.BX.Crm.Store || {};
 				main_core_events.EventEmitter.emit('BX.Catalog.EntityCard.TabManager:onOpenTab', {
 					tabId: 'main'
 				});
+				if (event.data[0] === BX.Crm.EntityEditor.getDefault()) {
+					this.#announceFailure(event.data[1]?.getErrors?.() ?? []);
+				}
 			});
 			main_core_events.EventEmitter.subscribe('onProductsCheckFailed', event => {
 				main_core_events.EventEmitter.emit('BX.Catalog.EntityCard.TabManager:onOpenTab', {
 					tabId: 'tab_products'
 				});
+				const editor = BX.Crm.EntityEditor.getDefault();
+				this.#announceFailure(this.getControllersIssues(editor?.getControllers() ?? []));
 			});
+			this.#subscribeToOutcomeEvents();
 			main_core_events.EventEmitter.subscribe('BX.Crm.EntityEditor:onSave', event => {
 				const eventEditor = event.data[0];
 				if (eventEditor && eventEditor._ajaxForm) {
@@ -142,6 +169,14 @@ this.BX.Crm.Store = this.BX.Crm.Store || {};
 						// for consistency in analytics tags
 						action = 'save';
 					}
+					const saveEventArgs = event.data[1];
+					this.#pendingOutcome = action === Document.saveAndDeductAction ? 'CONDUCTED' : 'SAVED';
+					// A later subscriber may cancel the save: the editor checks the flag right after the event.
+					queueMicrotask(() => {
+						if (saveEventArgs.cancel) {
+							this.#pendingOutcome = null;
+						}
+					});
 					const urlParams = {
 						isNewDocument: this.entityId <= 0 ? 'Y' : 'N',
 						inventoryManagementSource: this.inventoryManagementSource
@@ -329,6 +364,7 @@ this.BX.Crm.Store = this.BX.Crm.Store || {};
 						button.setState(ui_buttons.ButtonState.CLOCKING);
 						savePanel.setLocked(true);
 						const actionName = Document.deductAction;
+						this.#pendingOutcome = 'CONDUCTED';
 						const controllers = editor.getControllers();
 						const errorCollection = [];
 						controllers.forEach(controller => {
@@ -396,6 +432,7 @@ this.BX.Crm.Store = this.BX.Crm.Store || {};
 						button.setState(ui_buttons.ButtonState.CLOCKING);
 						savePanel.setLocked(true);
 						const actionName = Document.cancelDeductAction;
+						this.#pendingOutcome = 'CONDUCT_CANCELLED';
 						let formData = {};
 						if (window.EntityEditorDocumentOrderShipmentController) {
 							formData = window.EntityEditorDocumentOrderShipmentController.demandFormData();
@@ -493,6 +530,41 @@ this.BX.Crm.Store = this.BX.Crm.Store || {};
 				this.setViewModeButtons(editor);
 			}
 		}
+		#subscribeToOutcomeEvents() {
+			const announceSuccess = event => {
+				const params = event.data[0];
+				if (this.#pendingOutcome === null || params?.sender !== BX.Crm.EntityEditor.getDefault()) {
+					return;
+				}
+				const outcome = this.#pendingOutcome;
+				this.#pendingOutcome = null;
+				// A new shipment gets its title on the server, before the creation form redirects.
+				const savedTitle = params.entityData?.TITLE;
+				const title = main_core.Type.isStringFilled(savedTitle) ? savedTitle : document.title.trim();
+				announceOperationResult(main_core.Loc.getMessage(`CRM_STORE_DOCUMENT_DETAIL_${outcome}_ARIA`, {
+					'#DOCUMENT_TITLE#': title
+				}), false);
+			};
+			main_core_events.EventEmitter.subscribe('onCrmEntityCreate', announceSuccess);
+			main_core_events.EventEmitter.subscribe('onCrmEntityUpdate', announceSuccess);
+			const announceSaveError = event => {
+				if (this.#pendingOutcome === null) {
+					return;
+				}
+				const params = event.data[0];
+				const checkErrors = main_core.Type.isPlainObject(params?.checkErrors) ? Object.values(params.checkErrors) : [];
+				// With check errors, `error` only repeats those of the fields without a control.
+				this.#announceFailure(checkErrors.length > 0 ? checkErrors : [params?.error]);
+			};
+			main_core_events.EventEmitter.subscribe('onCrmEntityCreateError', announceSaveError);
+			main_core_events.EventEmitter.subscribe('onCrmEntityUpdateError', announceSaveError);
+			main_core_events.EventEmitter.subscribe('BX.Crm.EntityEditor:onEntitySaveFailure', event => {
+				const params = event.data[0];
+				if (params?.sender === BX.Crm.EntityEditor.getDefault()) {
+					this.#announceFailure(params.errors ?? []);
+				}
+			});
+		}
 		showCancelDeductWarnings(result) {
 			const warnings = result?.WARNINGS;
 			if (!main_core.Type.isArrayFilled(warnings)) {
@@ -505,6 +577,34 @@ this.BX.Crm.Store = this.BX.Crm.Store || {};
 					});
 				}
 			});
+		}
+		#announceFailure(errors) {
+			const failurePhrases = {
+				SAVED: 'CRM_STORE_DOCUMENT_DETAIL_SAVE_FAILED_ARIA',
+				CONDUCTED: 'CRM_STORE_DOCUMENT_DETAIL_CONDUCT_FAILED_ARIA',
+				CONDUCT_CANCELLED: 'CRM_STORE_DOCUMENT_DETAIL_CANCEL_CONDUCT_FAILED_ARIA'
+			};
+			const phrase = failurePhrases[this.#pendingOutcome] ?? failurePhrases.SAVED;
+			this.#pendingOutcome = null;
+			const texts = [...new Set(errors.flatMap(error => Document.#getErrorTexts(error)))];
+			if (texts.length > 0) {
+				announceError(texts.map(text => /[!.?\u2026]$/.test(text) ? text : `${text}.`).join(' '));
+				return;
+			}
+			announceOperationResult(main_core.Loc.getMessage(phrase, {
+				'#DOCUMENT_TITLE#': document.title.trim()
+			}), true);
+		}
+		static #getErrorTexts(error) {
+			const text = main_core.Type.isFunction(error?.getMessage) ? error.getMessage() : main_core.Type.isPlainObject(error) ? error.message : error;
+			if (!main_core.Type.isStringFilled(text)) {
+				return [];
+			}
+
+			// Messages are joined by line breaks, either as markup or as its escaped text.
+			const lineBreak = /<br\s*\/?>/gi;
+			const html = text.replaceAll(lineBreak, '\n');
+			return new DOMParser().parseFromString(html, 'text/html').body.textContent.replaceAll(lineBreak, '\n').split('\n').map(line => line.trim()).filter(line => line !== '');
 		}
 		showPlanRestrictedSlider() {
 			if (this.isOnecMode) {
@@ -520,7 +620,7 @@ this.BX.Crm.Store = this.BX.Crm.Store || {};
 			return this.isOnecMode;
 		}
 		showCancellationInfo() {
-			const popup = new main_popup.Popup(null, null, {
+			const popup = new main_popup.Popup(null, null, withDialogDefaults({
 				events: {
 					onPopupClose: () => {
 						popup.destroy();
@@ -545,7 +645,7 @@ this.BX.Crm.Store = this.BX.Crm.Store || {};
 						popup.close();
 					}
 				})]
-			});
+			}, main_core.Loc.getMessage('CRM_STORE_DOCUMENT_WAREHOUSE_PRODUCT_CANCELLATION_POPUP_TITLE')));
 			popup.show();
 		}
 		getCancellationPopupContent() {

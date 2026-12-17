@@ -25,6 +25,7 @@ export class AddingPopup
 	#pingSettings: Object = null;
 	#calendarSettings: Object = null;
 	#colorSettings: Object = null;
+	#actionMenuSettings: Object = null;
 	#popup: ?Popup = null;
 	#popupContainer: HTMLElement = null;
 	#popupToDoEditorContainer: HTMLElement = null;
@@ -48,6 +49,7 @@ export class AddingPopup
 			this.#pingSettings = settings.pingSettings ?? null;
 			this.#calendarSettings = settings.calendarSettings ?? null;
 			this.#colorSettings = settings.colorSettings ?? null;
+			this.#actionMenuSettings = settings.actionMenuSettings ?? null;
 		}
 
 		if (!Type.isPlainObject(params))
@@ -185,6 +187,7 @@ export class AddingPopup
 
 		params.calendarSettings = this.#calendarSettings;
 		params.colorSettings = this.#colorSettings;
+		params.actionMenuSettings = this.#actionMenuSettings;
 		params.defaultDescription = '';
 		params.analytics = {
 			section,

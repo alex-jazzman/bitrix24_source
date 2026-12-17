@@ -19,6 +19,14 @@ export const SettingsItem = {
 			type: String,
 			default: null,
 		},
+		errorId: {
+			type: String,
+			default: null,
+		},
+		errorTestId: {
+			type: String,
+			default: null,
+		},
 	},
 	template: `
 		<div class="resource-creation-wizard__integration-block-settings-item">
@@ -31,7 +39,7 @@ export const SettingsItem = {
 				</div>
 			</div>
 			<slot/>
-			<UiErrorMessage v-if="errorMessage" :message="errorMessage"/>
+			<UiErrorMessage v-if="errorMessage" :id="errorId" :data-testid="errorTestId" :message="errorMessage"/>
 		</div>
 	`,
 };

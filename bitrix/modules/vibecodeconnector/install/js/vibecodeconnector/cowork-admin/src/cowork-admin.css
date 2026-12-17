@@ -1,6 +1,39 @@
 .vibecodeconnector-cowork-admin-icon {
-	background-image: url('../images/cowork.webp');
+	background-image: url('../images/cowork-platform-light.webp?no-inline');
 	background-repeat: no-repeat;
 	background-position: center;
 	background-size: contain;
+}
+
+.vibecodeconnector-cowork-admin-link {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-sm);
+	width: 100%;
+	min-height: 40px;
+	padding: var(--ui-space-inset-xs) var(--ui-space-inset-md);
+	border: 0;
+	background: transparent;
+	color: var(--ui-color-base-2);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.vibecodeconnector-cowork-admin-link:hover {
+	color: var(--ui-color-accent-main-primary);
+}
+
+.vibecodeconnector-cowork-admin-link:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: -2px;
+}
+
+.vibecodeconnector-ai-limits-personal-card .vibecodeconnector-cowork-admin-caption {
+	display: block;
+	width: fit-content;
+	max-width: calc(100% - var(--vcc-title-inset) - var(--ui-space-inset-md));
+	margin-inline-start: var(--vcc-title-inset);
+	margin-block-end: var(--ui-space-stack-sm);
 }

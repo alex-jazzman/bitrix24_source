@@ -4,6 +4,7 @@
 jn.define('im/messenger/controller/dialog/lib/message-menu/src/saver/save-toast', (require, exports, module) => {
 	const { Loc } = require('im/messenger/loc');
 	const { Icon } = require('assets/icons');
+	const { Alert, ButtonType } = require('alert');
 	const { FileDownloadType } = require('im/messenger/const');
 	const { Notification } = require('im/messenger/lib/ui/notification');
 
@@ -102,9 +103,35 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/src/saver/save-toast'
 		);
 	}
 
+	/**
+	 * The gallery of the device refused the save for want of access: the person is offered the
+	 * settings of the application, where the access is given back.
+	 */
+	function showGalleryAccessAlert()
+	{
+		Alert.confirm(
+			null,
+			Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_MESSAGE_MENU_DOWNLOAD_TO_GALLERY_FAILURE'),
+			[
+				{
+					type: ButtonType.DEFAULT,
+					text: Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_MESSAGE_MENU_DOWNLOAD_TO_GALLERY_FAILURE_NO'),
+				},
+				{
+					type: ButtonType.DEFAULT,
+					text: Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_MESSAGE_MENU_DOWNLOAD_TO_GALLERY_FAILURE_SETTINGS'),
+					onPress: () => {
+						Application.openSettings();
+					},
+				},
+			],
+		);
+	}
+
 	module.exports = {
 		SavedFilesKind,
 		showDownloadRestrictedToast,
+		showGalleryAccessAlert,
 		showSaveFailureToast,
 		showSuccessSaveToast,
 	};

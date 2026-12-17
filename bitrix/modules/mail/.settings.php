@@ -1,6 +1,7 @@
 <?php
 
 use Bitrix\Mail\Internal\Async\Model\MessengerTable;
+use Bitrix\Mail\Internal\Async\Receiver\ApplyLabelRulesReceiver;
 use Bitrix\Mail\Internal\Async\Receiver\ClassifyMailMessageReceiver;
 use Bitrix\Mail\Internal\Async\Receiver\MailboxAccessNotificationReceiver;
 use Bitrix\Mail\Internal\Async\Receiver\MailboxMigrationNotificationReceiver;
@@ -20,6 +21,7 @@ use Bitrix\Mail\Integration\UI\EntitySelector\MailCrmRecipientAppearanceFilter;
 use Bitrix\Mail\Integration\UI\EntitySelector\DiscussInChatAppearanceFilter;
 use Bitrix\Mail\Public\Features\Bitrix24MailFeature;
 use Bitrix\Mail\Public\Features\MailboxAvatarFeature;
+use Bitrix\Mail\Public\Features\MailboxProviderAvatarFeature;
 use Bitrix\Mail\Public\Features\MobileMessageDarkThemeFeature;
 use Bitrix\Mail\Public\Features\SenderAvatarFeature;
 
@@ -49,6 +51,7 @@ return array(
 		'value' => [
 			'defaultNamespace' => '\\Bitrix\\Mail\\Public\\Features',
 			MailboxAvatarFeature::class,
+			MailboxProviderAvatarFeature::class,
 			MobileMessageDarkThemeFeature::class,
 			SenderAvatarFeature::class,
 			Bitrix24MailFeature::class,
@@ -157,6 +160,12 @@ return array(
 				],
 				'mail_connection_request_chats_repair' => [
 					'handler' => RepairConnectionRequestChatsReceiver::class,
+				],
+				'mail_label_rules' => [
+					'handler' => ApplyLabelRulesReceiver::class,
+					'limit' => 50,
+					// Keep a full fresh batch reachable behind interrupted processing batches.
+					'total_processing_limit' => 500,
 				],
 				'mail_scheduled_message_failed' => [
 					'handler' => ScheduledMessageFailedReceiver::class,

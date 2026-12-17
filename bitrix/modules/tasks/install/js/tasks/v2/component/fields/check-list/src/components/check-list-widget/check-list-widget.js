@@ -13,6 +13,8 @@ import type { CheckListModel } from 'tasks.v2.model.check-list';
 import { CheckListItemDragManager } from '../../lib/check-list-item-drag-manager';
 import { CheckListListDragManager } from '../../lib/check-list-list-drag-manager';
 import { CheckListManager } from '../../lib/check-list-manager';
+import { buildDisplayNumbers } from '../../lib/check-list-numbering';
+import { buildCopyText, type CheckListCopySelection } from '../../lib/check-list-copy-text';
 
 import { CheckListParentItem } from './component/check-list-parent-item';
 import { CheckListChildItem } from './component/check-list-child-item';
@@ -39,6 +41,7 @@ export const CheckListWidget = {
 	inject: {
 		task: {},
 		taskId: {},
+		checkListCopyDraftScope: { default: () => ({ hasItem: () => false, isSending: () => false }) },
 	},
 	props: {
 		checkListId: {
@@ -75,6 +78,7 @@ export const CheckListWidget = {
 		'startGroupMode',
 		'toggleGroupModeSelected',
 		'openCheckList',
+		'copyTargetSelect',
 		'itemPointerEnter',
 		'itemPointerLeave',
 		'panelTab',
@@ -94,7 +98,27 @@ export const CheckListWidget = {
 			currentUserId: `${Model.Interface}/currentUserId`,
 			disableCheckListAnimations: `${Model.Interface}/disableCheckListAnimations`,
 			draggedCheckListId: `${Model.Interface}/draggedCheckListId`,
+			deletingCheckListIds: `${Model.Interface}/deletingCheckListIds`,
 		}),
+		autonumberingEnabled(): boolean
+		{
+			return this.task.checklistAutonumbering === true;
+		},
+		displayNumbers(): Map<number | string, string>
+		{
+			const numbers = new Map();
+			if (!this.autonumberingEnabled)
+			{
+				return numbers;
+			}
+
+			const excludedIds = new Set(Object.values(this.deletingCheckListIds ?? {}));
+			this.checkLists.filter((item: CheckListModel) => item.parentId === 0).forEach((root: CheckListModel) => {
+				buildDisplayNumbers(this.checkLists, root.id, excludedIds).forEach((number, id) => numbers.set(id, number));
+			});
+
+			return numbers;
+		},
 		checkLists(): CheckListModel[]
 		{
 			return this.$store.getters[`${Model.CheckList}/getByIds`](this.task.checklist);
@@ -151,6 +175,12 @@ export const CheckListWidget = {
 			});
 
 			return stickyParentCheckLists[stickyParentCheckLists.length - 1]?.id ?? this.parentCheckLists[0].id;
+		},
+	},
+	watch: {
+		displayNumbers(numbers): void
+		{
+			this.itemDragManager?.updateDisplayNumbers(numbers);
 		},
 	},
 	created(): void
@@ -219,6 +249,108 @@ export const CheckListWidget = {
 		this.unsubscribeFromEvents();
 	},
 	methods: {
+		handleCopy(event: ClipboardEvent): void
+		{
+			if (!this.autonumberingEnabled || !event.clipboardData || this.isCopyEditor(event.target))
+			{
+				return;
+			}
+
+			const selection = this.$el.ownerDocument.getSelection();
+			if (!selection || selection.isCollapsed || selection.rangeCount !== 1)
+			{
+				return;
+			}
+
+			const range = selection.getRangeAt(0);
+			if (
+				!this.$el.contains(range.startContainer) || !this.$el.contains(range.endContainer)
+				|| this.isCopyEditor(range.startContainer) || this.isCopyEditor(range.endContainer)
+			)
+			{
+				return;
+			}
+
+			const rows = this.getCopySelection(range);
+			if (rows.length === 0 || (rows.length === 1 && !rows[0].fullySelected))
+			{
+				return;
+			}
+
+			event.clipboardData.setData('text/plain', buildCopyText(rows, this.displayNumbers));
+			event.preventDefault();
+		},
+		isCopyEditor(node: Node): boolean
+		{
+			const element = Type.isElementNode(node) ? node : node?.parentElement;
+			const selector = [
+				'textarea',
+				'input:not([type="checkbox"]):not([type="radio"])',
+				'[contenteditable="true"]',
+				'.tasks-check-list-formatting-layer-editor',
+			].join(', ');
+
+			return Boolean(element?.closest(selector));
+		},
+		getCopySelection(range: Range): Array<CheckListCopySelection & { fullySelected: boolean }>
+		{
+			const rows = [];
+			const seen = new Set();
+			const selector = '[data-testid="tasks-check-list-formatting-layer-display"]';
+			this.$el.querySelectorAll(selector).forEach((title: HTMLElement) => {
+				if (
+					title.getClientRects().length === 0 || getComputedStyle(title).visibility === 'hidden'
+					|| !range.intersectsNode(title)
+				)
+				{
+					return;
+				}
+
+				const id = title.closest('[data-id]')?.dataset.id;
+				const item = this.checkLists.find((candidate: CheckListModel) => String(candidate.id) === id);
+				if (!item || item.hidden || seen.has(item.id) || (item.parentId !== 0 && !this.displayNumbers.has(item.id)))
+				{
+					return;
+				}
+
+				const contents = title.ownerDocument.createRange();
+				contents.selectNodeContents(title);
+				const selected = range.cloneRange();
+				if (range.compareBoundaryPoints(Range.START_TO_START, contents) < 0)
+				{
+					selected.setStart(contents.startContainer, contents.startOffset);
+				}
+
+				if (range.compareBoundaryPoints(Range.END_TO_END, contents) > 0)
+				{
+					selected.setEnd(contents.endContainer, contents.endOffset);
+				}
+
+				const selectedText = selected.toString();
+				if (!selectedText)
+				{
+					return;
+				}
+
+				seen.add(item.id);
+				rows.push({
+					itemId: item.id,
+					selectedText,
+					level: this.getItemLevel(item),
+					isChecklistTitle: item.parentId === 0,
+					fullySelected: selectedText === contents.toString(),
+				});
+			});
+
+			return rows;
+		},
+		isCopyDraftLocked(itemId: number | string): boolean
+		{
+			return (
+				this.checkListCopyDraftScope.hasItem(itemId)
+				&& this.checkListCopyDraftScope.isSending?.() === true
+			);
+		},
 		subscribeToEvents(): void
 		{
 			EventEmitter.subscribe(EventName.ShowCheckList, this.handleShowCheckListEvent);
@@ -501,7 +633,7 @@ export const CheckListWidget = {
 		},
 	},
 	template: `
-		<div class="check-list-widget-container" data-testid="tasks-check-list-widget">
+		<div class="check-list-widget-container" data-testid="tasks-check-list-widget" @copy="handleCopy">
 			<TransitionGroup
 				:css="!disableCheckListAnimations"
 				name="check-list"
@@ -545,6 +677,7 @@ export const CheckListWidget = {
 							@formattingSelectionChange="(itemId, actions) => $emit('formattingSelectionChange', itemId, actions)"
 							@startGroupMode="(id) => $emit('startGroupMode', id)"
 							@openCheckList="(id) => $emit('openCheckList', id)"
+							@copyTargetSelect="(data) => $emit('copyTargetSelect', data)"
 							@panelTab="(data) => $emit('panelTab', data)"
 							@close="$emit('close')"
 							@stickinessChange="handleParentStickinessChange"
@@ -577,6 +710,7 @@ export const CheckListWidget = {
 							<template v-else>
 								<CheckListChildItem
 									:id="childItem.id"
+									:displayNumber="displayNumbers.get(childItem.id) ?? null"
 									:itemOffset="getItemOffset(childItem)"
 									:isPreview
 									:checkListId
@@ -606,7 +740,7 @@ export const CheckListWidget = {
 							class="check-list-widget-item check-list-draggable-item"
 						>
 							<CheckListAddItem
-								v-if="canAddItem"
+								v-if="canAddItem && !isCopyDraftLocked(parentItem.id)"
 								:isPreview
 								@addItem="$emit('addItemFromBtn', parentItem.id)"
 							/>

@@ -68,7 +68,7 @@
 
 	box-shadow: 0px 1px 2px 0px rgba(0, 0, 0, .13);
 	border: 2px solid rgba(0, 0, 0, 0);
-	background: linear-gradient(112.09deg, rgba(255, 255, 255, 0.3) 4.81%, rgba(255, 255, 255, 0.1) 34.16%, rgba(255, 255, 255, 0.1) 52.38%, rgba(255, 255, 255, 0.3) 100.44%);
+	background: linear-gradient(112.09deg, var(--ui-color-raw-bg-fff-a4, rgba(255, 255, 255, 0.3)) 4.81%, var(--ui-color-raw-bg-fff-a1, rgba(255, 255, 255, 0.1)) 34.16%, var(--ui-color-raw-bg-fff-a1, rgba(255, 255, 255, 0.1)) 52.38%, var(--ui-color-raw-bg-fff-a4, rgba(255, 255, 255, 0.3)) 100.44%);
 }
 
 .crm-imopenlines-ai-agent-onboarding-popup__preview-wrapper {

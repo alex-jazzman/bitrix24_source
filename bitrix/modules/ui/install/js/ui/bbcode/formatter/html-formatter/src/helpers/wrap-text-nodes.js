@@ -1,3 +1,4 @@
+import { Type } from 'main.core';
 import { BBCodeElementNode, BBCodeNode, BBCodeScheme } from 'ui.bbcode.model';
 import { createEmptyParagraphs } from './create-empty-paragraphs';
 import { shouldWrapInParagraph } from './should-wrap-in-paragraph';
@@ -7,6 +8,7 @@ export function wrapTextNodes(nodes: Array<BBCodeNode>, scheme: BBCodeScheme): A
 	const result = [];
 	let currentParagraph = null;
 	let lineBreaks = 0;
+	const dropsTabs = paragraphDropsTabs(scheme);
 
 	for (const node of nodes)
 	{
@@ -30,7 +32,12 @@ export function wrapTextNodes(nodes: Array<BBCodeNode>, scheme: BBCodeScheme): A
 				currentParagraph.appendChild(scheme.createNewLine());
 			}
 
-			currentParagraph.appendChild(node);
+			// A paragraph that takes no tab drops it once it is in the tree. Handed over one by one, the tabs
+			// are copied into its list of refused children anew each time: a square of their number
+			if (!dropsTabs || !scheme.isTab(node))
+			{
+				currentParagraph.appendChild(node);
+			}
 		}
 		else
 		{
@@ -53,4 +60,15 @@ export function wrapTextNodes(nodes: Array<BBCodeNode>, scheme: BBCodeScheme): A
 	}
 
 	return result;
+}
+
+// The paragraph drops a tab on its own when it neither takes it, nor converts its children, nor decides on refused ones
+function paragraphDropsTabs(scheme: BBCodeScheme): boolean
+{
+	const paragraph = scheme.getTagScheme('p');
+
+	return Boolean(paragraph)
+		&& !scheme.isChildAllowed('p', '#tab')
+		&& !Type.isFunction(paragraph.getChildConverter())
+		&& !paragraph.hasNotAllowedChildrenCallback();
 }

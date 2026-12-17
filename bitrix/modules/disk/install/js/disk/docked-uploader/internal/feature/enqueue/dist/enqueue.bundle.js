@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Disk = this.BX.Disk || {};
 this.BX.Disk.DockedUploaderInternal = this.BX.Disk.DockedUploaderInternal || {};
-(function (exports, main_core, disk_dockedUploader_internal_const_status, disk_dockedUploader_internal_const_conflictPolicy, disk_dockedUploader_internal_lib_chunk, disk_dockedUploader_internal_model, disk_dockedUploader_internal_infrastructure_service_queueService, disk_dockedUploader_internal_feature_gridRefresh) {
+(function (exports, main_core, disk_dockedUploader_internal_const_status, disk_dockedUploader_internal_const_conflictPolicy, disk_dockedUploader_internal_lib_chunk, disk_dockedUploader_internal_model, disk_dockedUploader_internal_infrastructure_service_queueService, disk_dockedUploader_internal_feature_gridRefresh, disk_dockedUploader_internal_feature_analytics) {
 	'use strict';
 
 	const NODE_BUDGET = 200;
@@ -259,6 +259,8 @@ this.BX.Disk.DockedUploaderInternal = this.BX.Disk.DockedUploaderInternal || {};
 			const draft = buildDraft(picks, context.folderId, context.storageId);
 			const tempQueueId = `temp-${Date.now()}-${main_core.Text.getRandom(6)}`;
 			const hasFolder = draft.folders.length > 0;
+			const hasFile = picks.some(pick => pick.kind === 'file');
+			const selectionType = hasFolder ? hasFile ? 'mixed' : 'folders' : 'files';
 			store.upsertQueue(optimisticQueue(tempQueueId, draft.optimisticItems, draft.totalSize));
 			const [error, mappedQueue] = await disk_dockedUploader_internal_infrastructure_service_queueService.QueueService.create(draft.createItems, hasFolder ? conflictPolicy : undefined);
 			if (error !== null || mappedQueue === null) {
@@ -267,6 +269,13 @@ this.BX.Disk.DockedUploaderInternal = this.BX.Disk.DockedUploaderInternal || {};
 					code: 'DISK_DOCKED_UNKNOWN',
 					message: ''
 				}, null];
+			}
+			const acceptedItems = mappedQueue.items.filter(item => item.status === 'pending');
+			if (acceptedItems.length > 0) {
+				disk_dockedUploader_internal_feature_analytics.StartUploadAnalytics.remember(mappedQueue.queueId, selectionType);
+				if (acceptedItems.some(item => item.type === disk_dockedUploader_internal_model.ItemType.Folder)) {
+					disk_dockedUploader_internal_feature_analytics.StartUploadAnalytics.completeLive(mappedQueue.queueId);
+				}
 			}
 			store.removeQueue(tempQueueId);
 			store.upsertQueue(mappedQueue);
@@ -327,5 +336,5 @@ this.BX.Disk.DockedUploaderInternal = this.BX.Disk.DockedUploaderInternal || {};
 	exports.NODE_BUDGET = NODE_BUDGET;
 	exports.createRowCount = createRowCount;
 
-})(this.BX.Disk.DockedUploaderInternal.Feature = this.BX.Disk.DockedUploaderInternal.Feature || {}, BX, BX.Disk.DockedUploaderInternal.Const, BX.Disk.DockedUploaderInternal.Const, BX.Disk.DockedUploaderInternal.Lib, BX.Disk.DockedUploaderInternal, BX.Disk.DockedUploaderInternal.Infrastructure.Service, BX.Disk.DockedUploaderInternal.Feature);
+})(this.BX.Disk.DockedUploaderInternal.Feature = this.BX.Disk.DockedUploaderInternal.Feature || {}, BX, BX.Disk.DockedUploaderInternal.Const, BX.Disk.DockedUploaderInternal.Const, BX.Disk.DockedUploaderInternal.Lib, BX.Disk.DockedUploaderInternal, BX.Disk.DockedUploaderInternal.Infrastructure.Service, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature);
 //# sourceMappingURL=enqueue.bundle.js.map

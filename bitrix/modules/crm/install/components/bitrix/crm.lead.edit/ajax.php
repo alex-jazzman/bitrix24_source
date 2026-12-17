@@ -4,12 +4,15 @@ use Bitrix\Crm\Binding\ContactCompanyTable;
 use Bitrix\Crm\Binding\LeadContactTable;
 use Bitrix\Crm\EntityAdapterFactory;
 use Bitrix\Crm\EntityAddress;
+use Bitrix\Crm\Feature\SmartProcessPerson;
 use Bitrix\Crm\Format\PersonNameFormatter;
 use Bitrix\Crm\Integrity\Duplicate;
+use Bitrix\Crm\Integrity\DuplicateControl;
 use Bitrix\Crm\Integrity\DuplicateCommunicationCriterion;
 use Bitrix\Crm\Integrity\DuplicateCriterion;
 use Bitrix\Crm\Integrity\DuplicateEntity;
 use Bitrix\Crm\Integrity\DuplicateSearchParams;
+use Bitrix\Crm\Multifield\OwnerEntityIdConverter;
 use Bitrix\Crm\Service\Container;
 
 define('STOP_STATISTICS', true);
@@ -121,6 +124,20 @@ elseif ($action === 'FIND_DUPLICATES')
 	$userProfileUrlTemplate = COption::GetOptionString("main", "TOOLTIP_PATH_TO_USER", "", SITE_ID);
 
 	$checker = new \Bitrix\Crm\Integrity\LeadDuplicateChecker();
+	$personAllowedEntityTypeIds = [CCrmOwnerType::Lead, CCrmOwnerType::Contact];
+	if (SmartProcessPerson::isEnabled() && DuplicateControl::isControlEnabledFor(CCrmOwnerType::Lead))
+	{
+		foreach (Container::getInstance()->getDynamicTypesMap()->getTypesCollection() as $type)
+		{
+			$factory = Container::getInstance()->getFactory((int)$type->getEntityTypeId());
+			if ($factory?->isPersonEnabled())
+			{
+				$personAllowedEntityTypeIds[] = (int)$type->getEntityTypeId();
+			}
+		}
+	}
+	$checker->setPersonAllowedEntityTypeIds($personAllowedEntityTypeIds);
+	$itemPermissions = Container::getInstance()->getUserPermissions()->item();
 	$groupResults = [];
 	$groupData = isset($params['GROUPS']) && is_array($params['GROUPS']) ? $params['GROUPS'] : [];
 	foreach ($groupData as &$group)
@@ -184,9 +201,15 @@ elseif ($action === 'FIND_DUPLICATES')
 		}
 		$adapter = EntityAdapterFactory::create($fields, CCrmOwnerType::Lead);
 		$dups = $checker->findDuplicates($adapter, new DuplicateSearchParams($fieldNames));
+		$duplicateSearchConcealment = new \Bitrix\Crm\V2\Internal\Service\SystemField\DuplicateSearchConcealment();
+		$closedMultifieldTypes = $duplicateSearchConcealment->conceal(
+			$dups,
+			(int)\Bitrix\Crm\Service\Container::getInstance()->getContext()->getUserId(),
+		);
 
 		$ignoredEntities = (array)($params['IGNORED_ITEMS'] ?? []);
 		$entityInfoByType = [];
+		$entityIdsByType = [];
 		foreach ($dups as $dup)
 		{
 			if (!($dup instanceof Duplicate))
@@ -228,6 +251,7 @@ elseif ($action === 'FIND_DUPLICATES')
 					continue;
 				}
 
+				$entityIdsByType[$entityTypeID][$entityID] = $entityID;
 				if (!isset($entityInfoByType[$entityTypeID]))
 				{
 					$entityInfoByType[$entityTypeID] = [$entityID => []];
@@ -244,8 +268,36 @@ elseif ($action === 'FIND_DUPLICATES')
 
 		$totalEntities = 0;
 		$entityMultiFields = [];
+		$entityPermissions = [];
 		foreach ($entityInfoByType as $entityTypeID => &$entityInfos)
 		{
+			$itemPermissions->startPermissionAttributesBatch();
+			try
+			{
+				$itemPermissions->preloadPermissionAttributes($entityTypeID, array_values($entityIdsByType[$entityTypeID]));
+				foreach ($entityIdsByType[$entityTypeID] as $permissionEntityId)
+				{
+					$canRead = $itemPermissions->canRead($entityTypeID, $permissionEntityId);
+					$entityPermissions[$entityTypeID][$permissionEntityId] = [
+						'READ' => $canRead,
+						'UPDATE' => $canRead
+							&& isset($entityInfos[$permissionEntityId])
+							&& $itemPermissions->canUpdate($entityTypeID, $permissionEntityId),
+					];
+					if (!$canRead && CCrmOwnerType::isPossibleDynamicTypeId($entityTypeID))
+					{
+						unset($entityInfos[$permissionEntityId]);
+					}
+				}
+			}
+			finally
+			{
+				$itemPermissions->stopPermissionAttributesBatch();
+			}
+			if (empty($entityInfos))
+			{
+				continue;
+			}
 			$totalEntities += count($entityInfos);
 			CCrmOwnerType::PrepareEntityInfoBatch(
 				$entityTypeID,
@@ -257,11 +309,36 @@ elseif ($action === 'FIND_DUPLICATES')
 					'PHOTO_SIZE' => ['WIDTH' => 20, 'HEIGHT' => 20],
 				]
 			);
+			$duplicateSearchConcealment->concealEntityInfos(
+				(int)$entityTypeID,
+				$entityInfos,
+				(int)\Bitrix\Crm\Service\Container::getInstance()->getContext()->getUserId(),
+			);
+
+			if (CCrmOwnerType::isUseDynamicTypeBasedApproach($entityTypeID))
+			{
+				$factory = Container::getInstance()->getFactory($entityTypeID);
+				if ($factory && $factory->isCategoriesSupported())
+				{
+					$items = $factory->getItems([
+						'select' => ['ID', 'CATEGORY_ID'],
+						'filter' => ['@ID' => array_keys($entityInfos)],
+					]);
+					foreach ($items as $item)
+					{
+						$entityInfos[$item->getId()]['SHOW_URL'] = Container::getInstance()->getRouter()->getItemDetailUrl(
+							$entityTypeID,
+							$item->getId(),
+							$item->getCategoryId(),
+						)?->getUri() ?? '';
+					}
+				}
+			}
 
 			$multiFieldResult = CCrmFieldMulti::GetListEx(
 				[],
 				[
-					'=ENTITY_ID' => CCrmOwnerType::ResolveName($entityTypeID),
+					'=ENTITY_ID' => OwnerEntityIdConverter::toEntityId($entityTypeID),
 					'@ELEMENT_ID' => array_keys($entityInfos),
 					'@TYPE_ID' => ['PHONE', 'EMAIL'],
 				],
@@ -288,7 +365,11 @@ elseif ($action === 'FIND_DUPLICATES')
 
 					$typeID = $multiFields['TYPE_ID'] ?? '';
 					$value = $multiFields['VALUE'] ?? '';
-					if ($typeID === '' || $value === '')
+					if (
+						$typeID === ''
+						|| $value === ''
+						|| in_array($typeID, $closedMultifieldTypes[$entityTypeID][$entityID] ?? [], true)
+					)
 					{
 						continue;
 					}
@@ -353,19 +434,16 @@ elseif ($action === 'FIND_DUPLICATES')
 				$entityTypeID = $entity->getEntityTypeID();
 				$entityID = $entity->getEntityID();
 
+				$isReadable = $entityPermissions[$entityTypeID][$entityID]['READ'] ?? false;
+				if (!$isReadable && CCrmOwnerType::isPossibleDynamicTypeId($entityTypeID))
+				{
+					continue;
+				}
+
 				$info = [
 					'ENTITY_TYPE_ID' => $entityTypeID,
 					'ENTITY_ID' => $entityID,
 				];
-
-				$isReadable = Container::getInstance()
-					->getUserPermissions()
-					->item()
-					->canRead(
-						$entityTypeID,
-						$entityID
-					)
-				;
 
 				if (
 					$isReadable
@@ -408,11 +486,7 @@ elseif ($action === 'FIND_DUPLICATES')
 							);
 						}
 
-						$isEditable = CCrmAuthorizationHelper::CheckUpdatePermission(
-							$entityTypeName,
-							$entityID,
-							$userPermissions
-						);
+						$isEditable = $entityPermissions[$entityTypeID][$entityID]['UPDATE'] ?? false;
 
 						if ($isEditable && isset($entityInfo['EDIT_URL']))
 						{
@@ -478,7 +552,10 @@ elseif ($action === 'FIND_DUPLICATES')
 				unset($info);
 			}
 
-			$dupInfos[] = &$dupInfo;
+			if (!empty($dupInfo['ENTITIES']))
+			{
+				$dupInfos[] = &$dupInfo;
+			}
 			unset($dupInfo);
 		}
 
@@ -612,6 +689,7 @@ elseif ($action === 'GET_SECONDARY_ENTITY_INFOS')
 	}
 
 	$secondaryInfos = [];
+	$secondaryInfoIDs = [];
 	foreach ($secondaryIDs as $entityID)
 	{
 		if (!CCrmContact::CheckReadPermission($entityID, $userPermissions))
@@ -619,6 +697,7 @@ elseif ($action === 'GET_SECONDARY_ENTITY_INFOS')
 			continue;
 		}
 
+		$secondaryInfoIDs[] = (int)$entityID;
 		$secondaryInfos[] = CCrmEntitySelectorHelper::PrepareEntityInfo(
 			CCrmOwnerType::ContactName,
 			$entityID,
@@ -631,7 +710,16 @@ elseif ($action === 'GET_SECONDARY_ENTITY_INFOS')
 		);
 	}
 
-	__CrmLeadEditEndResponse(['ENTITY_INFOS' => $secondaryInfos]);
+	$response = ['ENTITY_INFOS' => $secondaryInfos];
+	$alreadyBoundIDs = (new \Bitrix\Crm\Component\EntityDetails\ClientContacts\AlreadyBoundContacts())
+		->forSecondaryInfos($ownerTypeID, $params, $secondaryInfoIDs)
+	;
+	if ($alreadyBoundIDs !== null)
+	{
+		$response['ALREADY_BOUND_IDS'] = $alreadyBoundIDs;
+	}
+
+	__CrmLeadEditEndResponse($response);
 }
 else
 {

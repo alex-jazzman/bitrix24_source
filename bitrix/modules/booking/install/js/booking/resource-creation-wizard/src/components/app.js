@@ -1,5 +1,5 @@
 import { mapState, mapGetters, mapActions, mapMutations } from 'ui.vue3.vuex';
-import { resourceCreationWizardService } from 'booking.provider.service.resource-creation-wizard-service';
+import { resourceCreationWizardFeature } from 'booking.feature.resource-creation-wizard';
 import { ResourceCreationWizardLayout } from './layout/layout';
 import { ResourceCreationWizardHeader } from './header/header';
 import { ResourceCreationWizardFooter } from './footer/footer';
@@ -30,7 +30,6 @@ export const App = {
 		}),
 		...mapGetters('resource-creation-wizard', [
 			'invalidCurrentCard',
-			'resourceId',
 		]),
 		currentView(): string
 		{
@@ -45,10 +44,6 @@ export const App = {
 				default:
 					return 'ResourceCategoryCard';
 			}
-		},
-		isEditForm(): boolean
-		{
-			return this.resourceId !== null;
 		},
 	},
 	async beforeMount()
@@ -65,7 +60,6 @@ export const App = {
 			[
 				'prevStep',
 				'updateFetching',
-				'setGlobalSchedule',
 			],
 		),
 		async initApp()
@@ -79,7 +73,7 @@ export const App = {
 			try
 			{
 				this.updateFetching(true);
-				await resourceCreationWizardService.fetchData();
+				await resourceCreationWizardFeature.fetchData();
 			}
 			catch (error)
 			{
@@ -88,10 +82,6 @@ export const App = {
 			finally
 			{
 				this.updateFetching(false);
-				if (!this.isEditForm)
-				{
-					this.setGlobalSchedule(true);
-				}
 			}
 		},
 	},

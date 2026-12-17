@@ -5,14 +5,15 @@ import { Model } from 'booking.const';
 import { DatePeriod, type DatePeriodTs } from 'booking.lib.date-period';
 import { Duration } from 'booking.lib.duration';
 import { EmptyFilterResultsPopup } from 'booking.component.empty-filter-results-popup';
-import { mainPageService } from 'booking.provider.service.main-page-service';
-import { saleChannelsService } from 'booking.provider.service.sale-channels-service';
-import { dictionaryService } from 'booking.provider.service.dictionary-service';
-import { bookingService } from 'booking.provider.service.booking-service';
-import { calendarService } from 'booking.provider.service.calendar-service';
-import { resourceDialogService } from 'booking.provider.service.resource-dialog-service';
+import { mainPageFeature } from 'booking.feature.main-page';
+import { saleChannelsFeature } from 'booking.feature.sale-channels';
+import { dictionaryFeature } from 'booking.feature.dictionary';
+import { bookingFeature } from 'booking.feature.booking';
+import { calendarFeature } from 'booking.feature.calendar';
+import { resourceDialogFeature } from 'booking.feature.resource-dialog';
 import { SectionAnalytics } from 'booking.lib.analytics';
 import { mousePosition } from 'booking.lib.mouse-position';
+import { showFilteredResources } from 'booking.lib.resources';
 import {
 	filterResultNavigator,
 	deletingResourceFilterResultCountActualizer,
@@ -56,6 +57,7 @@ export const App = {
 	props: {
 		afterTitleContainer: HTMLElement,
 		counterPanelContainer: HTMLElement,
+		actionsContainer: HTMLElement,
 		settingsButtonContainer: HTMLElement,
 		filterId: {
 			type: String,
@@ -268,7 +270,7 @@ export const App = {
 		SectionAnalytics.sendOpenSection();
 
 		await Promise.all([
-			dictionaryService.fetchData(),
+			dictionaryFeature.fetchData(),
 			this.fetchPage(),
 		]);
 
@@ -283,14 +285,12 @@ export const App = {
 		{
 			this.showLoader();
 
-			await Promise.all([
-				mainPageService.fetchData(datePeriod),
-				saleChannelsService.loadData(),
-			]);
+			void saleChannelsFeature.loadData();
+			await mainPageFeature.fetchData(datePeriod);
 
 			if (this.extraResourcesIds.length > 0)
 			{
-				await resourceDialogService.loadByIds(
+				await resourceDialogFeature.loadByIds(
 					this.extraResourcesIds,
 					this.selectedDateTs / 1000,
 				);
@@ -333,7 +333,7 @@ export const App = {
 				this.$store.dispatch(`${Model.Filter}/setFilterMode`, true),
 				this.updateMarks(),
 				// eslint-disable-next-line unicorn/no-array-callback-reference
-				bookingService.filter(this.requestFields),
+				bookingFeature.filter(this.requestFields),
 			]);
 
 			if (fromFilter && (this.filteredBookingsIds.length === 0 || Date.now() > this.selectedDateTs))
@@ -379,7 +379,7 @@ export const App = {
 			await Promise.all([
 				this.updateMarks(),
 				// eslint-disable-next-line unicorn/no-array-callback-reference
-				bookingService.filter(this.requestFields),
+				bookingFeature.filter(this.requestFields),
 			]);
 
 			if (force && this.getFutureBookingsByResourceId(resource.id).length === 0)
@@ -444,8 +444,8 @@ export const App = {
 		{
 			this.setCounterItem(null);
 
-			calendarService.clearFilterCache();
-			bookingService.clearFilterCache();
+			calendarFeature.clearFilterCache();
+			bookingFeature.clearFilterCache();
 
 			await Promise.all([
 				this.$store.dispatch(`${Model.Interface}/setResourcesIds`, this.resourcesIds),
@@ -492,7 +492,7 @@ export const App = {
 		},
 		showResourcesWithBookings(): void
 		{
-			void this.$store.dispatch(`${Model.Interface}/setResourcesIds`, this.filteredResourcesIds);
+			void showFilteredResources(this.filteredResourcesIds);
 		},
 		async updateMarks(): Promise<void>
 		{
@@ -521,7 +521,7 @@ export const App = {
 
 			await this.$store.dispatch(`${Model.Interface}/setFreeMarks`, []);
 
-			await calendarService.loadMarks(this.viewDateTs, resources);
+			await calendarFeature.loadMarks(this.viewDateTs, resources);
 		},
 		async updateFilterMarks(): Promise<void>
 		{
@@ -529,17 +529,17 @@ export const App = {
 
 			await this.$store.dispatch(`${Model.Filter}/setFilteredMarks`, []);
 
-			await calendarService.loadFilterMarks(fields, this.isDeletingResourceFilterMode);
+			await calendarFeature.loadFilterMarks(fields, this.isDeletingResourceFilterMode);
 		},
 		async updateCounterMarks(): Promise<void>
 		{
-			await calendarService.loadCounterMarks(this.viewDateTs);
+			await calendarFeature.loadCounterMarks(this.viewDateTs);
 		},
 		async updateFilterBookingsCount(): Promise<void>
 		{
 			const fields = this.$refs.filter.getFields();
 
-			await calendarService.loadBookingsDateCount(fields, this.isDeletingResourceFilterMode);
+			await calendarFeature.loadBookingsDateCount(fields, this.isDeletingResourceFilterMode);
 		},
 		showLoader(): void
 		{
@@ -560,7 +560,7 @@ export const App = {
 			<MultiBooking v-if="hasSelectedCells"/>
 			<AfterTitle ref="afterTitle"/>
 			<IntegrationsButton :container="settingsButtonContainer"/>
-			<SwitchViewButton :container="counterPanelContainer"/>
+			<SwitchViewButton :container="actionsContainer"/>
 			<BookingFilter
 				:filterId="filterId"
 				ref="filter"

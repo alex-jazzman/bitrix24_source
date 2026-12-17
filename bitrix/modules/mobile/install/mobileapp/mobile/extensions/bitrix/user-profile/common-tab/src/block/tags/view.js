@@ -10,13 +10,16 @@ jn.define('user-profile/common-tab/src/block/tags/view', (require, exports, modu
 	const { Loc } = require('loc');
 	const { ChipButton, ChipButtonDesign, ChipButtonMode } = require('ui-system/blocks/chips/chip-button');
 	const { AvatarStack } = require('ui-system/blocks/avatar-stack');
-	const { ProfileTagSelector } = require('selector/widget/entity/intranet/profile/tag');
+	const { requireLazy } = require('require-lazy');
 	const { uniqBy } = require('utils/array');
 
 	const MAX_TAGS_COUNT_FOR_COLLAPSED = 4;
 
 	class Tags extends LayoutComponent
 	{
+		#isTagSelectorOpening = false;
+		#isUnmounted = false;
+
 		constructor(props)
 		{
 			super(props);
@@ -31,6 +34,11 @@ jn.define('user-profile/common-tab/src/block/tags/view', (require, exports, modu
 		componentWillReceiveProps(props)
 		{
 			this.initState(props);
+		}
+
+		componentWillUnmount()
+		{
+			this.#isUnmounted = true;
 		}
 
 		initState(props)
@@ -226,31 +234,55 @@ jn.define('user-profile/common-tab/src/block/tags/view', (require, exports, modu
 			});
 		}
 
-		onClickAddTagButton = () => {
-			const selector = ProfileTagSelector.make({
-				closeOnSelect: false,
-				events: {
-					onSelectedChanged: (newTags) => {
-						this.onChange(newTags);
+		onClickAddTagButton = async () => {
+			if (this.#isTagSelectorOpening)
+			{
+				return;
+			}
+
+			this.#isTagSelectorOpening = true;
+			try
+			{
+				const selectorModule = await requireLazy('selector/widget/entity/intranet/profile/tag');
+				if (!selectorModule?.ProfileTagSelector?.make || this.#isUnmounted)
+				{
+					return;
+				}
+
+				const { ProfileTagSelector } = selectorModule;
+				const selector = ProfileTagSelector.make({
+					closeOnSelect: false,
+					events: {
+						onSelectedChanged: (newTags) => {
+							this.onChange(newTags);
+						},
+						onCreate: (data) => {
+							this.onCreateTag(data.items[0]);
+						},
 					},
-					onCreate: (data) => {
-						this.onCreateTag(data.items[0]);
+					provider: {
+						ownerId: this.ownerId,
+						selectedItems: this.items,
 					},
-				},
-				provider: {
-					ownerId: this.ownerId,
-					selectedItems: this.items,
-				},
-				initSelectedIds: this.items.map((item) => item.name),
-				allowMultipleSelection: true,
-				widgetParams: {
-					backdrop: {
-						mediumPositionPercent: 80,
-						horizontalSwipeAllowed: false,
+					initSelectedIds: this.items.map((item) => item.name),
+					allowMultipleSelection: true,
+					widgetParams: {
+						backdrop: {
+							mediumPositionPercent: 80,
+							horizontalSwipeAllowed: false,
+						},
 					},
-				},
-			});
-			selector.show({}, this.parentWidget);
+				});
+				await selector.show({}, this.parentWidget);
+			}
+			catch (error)
+			{
+				console.error(error);
+			}
+			finally
+			{
+				this.#isTagSelectorOpening = false;
+			}
 		};
 
 		onCreateTag = (tag) => {

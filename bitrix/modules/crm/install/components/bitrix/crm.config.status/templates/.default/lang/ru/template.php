@@ -45,4 +45,5 @@ $MESS["CRM_STATUS_REMOVE_ERROR"] = "Ошибка удаления.";
 $MESS["CRM_STATUS_CLOSE_POPUP_REMOVE_ERROR"] = "Закрыть";
 $MESS["CRM_STATUS_FOOTER_PIN_ON"] = "Прикрепить панель";
 $MESS["CRM_STATUS_FOOTER_PIN_OFF"] = "Открепить панель";
+$MESS['CRM_STATUS_LOAD_ERROR'] = 'Не удалось загрузить справочник';
 ?>

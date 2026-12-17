@@ -49,19 +49,32 @@ export const MiniCardComponent: BitrixVueComponentProps = {
 		this.subscribeInternalEvents();
 	},
 
+	beforeUnmount(): void
+	{
+		this.$Bitrix.eventEmitter.unsubscribe(
+			EVENTS.INTERNAL_ON_MOUSE_ENTER_CHILD_POPUP,
+			this.onMouseEnterChildPopup,
+		);
+		this.$Bitrix.eventEmitter.unsubscribe(
+			EVENTS.INTERNAL_ON_MOUSE_LEAVE_CHILD_POPUP,
+			this.onMouseLeaveChildPopup,
+		);
+		Event.EventEmitter.unsubscribe(EVENTS.GLOBAL_ON_CLOSE_MAIN_POPUP, this.onCloseMainPopup);
+	},
+
 	methods: {
 		subscribeInternalEvents() {
 			this.$Bitrix.eventEmitter.subscribe(
 				EVENTS.INTERNAL_ON_MOUSE_ENTER_CHILD_POPUP,
-				this.onMouseEnterChildPopup.bind(this),
+				this.onMouseEnterChildPopup,
 			);
 
 			this.$Bitrix.eventEmitter.subscribe(
 				EVENTS.INTERNAL_ON_MOUSE_LEAVE_CHILD_POPUP,
-				this.onMouseLeaveChildPopup.bind(this),
+				this.onMouseLeaveChildPopup,
 			);
 
-			Event.EventEmitter.subscribe(EVENTS.GLOBAL_ON_CLOSE_MAIN_POPUP, this.onCloseMainPopup.bind(this));
+			Event.EventEmitter.subscribe(EVENTS.GLOBAL_ON_CLOSE_MAIN_POPUP, this.onCloseMainPopup);
 		},
 
 		onCloseMainPopup(event: BaseEvent): void

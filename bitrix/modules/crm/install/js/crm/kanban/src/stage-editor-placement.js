@@ -65,6 +65,28 @@ export function normalizeStageRealSorts(columns): void
 	}
 }
 
+/**
+ * Numbers the stages in the order of the board the way crm.kanban numbers them after it has placed a stage.
+ */
+export function renumberStageRealSorts(columns): void
+{
+	let realSort = 0;
+	for (const column of columns)
+	{
+		const data = column.getData();
+		if (!Type.isStringFilled(getStageType(data)))
+		{
+			continue;
+		}
+
+		realSort += 10;
+		column.setData({
+			...data,
+			real_sort: realSort,
+		});
+	}
+}
+
 export function getStageTargetColumn(stage, columns, ignoredColumn = null)
 {
 	if (getStageType(stage) === 'WIN')

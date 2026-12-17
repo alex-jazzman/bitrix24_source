@@ -7,18 +7,19 @@ export type HeartbeatOptions = {
 	getLastWriteAt: () => number | null,
 	getIdleSeconds: () => number,
 	send: (idleSeconds: number) => Promise<PulseOutcome>,
-	// the session is lost to another editor or the file has changed (AC-033)
+	// the session is lost to another editor, the file has changed or the access is gone (AC-033)
 	onRefused: (message: string, code: string) => void,
 	onExpired?: () => void,
 };
 
 // The answers which mean the session cannot be kept: the autosave stops with the message of the server.
-const RefusingCodes: ReadonlySet<string> = new Set(['session_busy', 'content_changed']);
+const RefusingCodes: ReadonlySet<string> = new Set(['session_busy', 'content_changed', 'access_denied']);
 
 /**
  * Keeps the editing session alive: a pulse every interval for the whole edit mode, whatever the user
  * does; a write in the last interval is a pulse of its own, so that pulse is skipped. An expired session
- * is only marked: the next write takes it again (AC-058).
+ * is only marked: the next write takes it again (AC-058). There is nothing to keep then, so the pulses
+ * pause until the user is back in the editor.
  */
 export class Heartbeat
 {
@@ -26,6 +27,7 @@ export class Heartbeat
 	#timerId: number | null = null;
 	#isRunning: boolean = false;
 	#isSending: boolean = false;
+	#isPaused: boolean = false;
 
 	constructor(options: HeartbeatOptions)
 	{
@@ -40,22 +42,37 @@ export class Heartbeat
 		}
 
 		this.#isRunning = true;
+		this.#isPaused = false;
 		this.#schedule();
 	}
 
 	stop(): void
 	{
 		this.#isRunning = false;
-		if (this.#timerId !== null)
+		this.#isPaused = false;
+		this.#cancelTimer();
+	}
+
+	/** The user acts in the editor: the pulses paused by an expired session go on. */
+	resume(): void
+	{
+		if (!this.#isRunning || !this.#isPaused)
 		{
-			this.#options.scheduler.clearTimeout(this.#timerId);
-			this.#timerId = null;
+			return;
 		}
+
+		this.#isPaused = false;
+		this.#schedule();
 	}
 
 	isRunning(): boolean
 	{
 		return this.#isRunning;
+	}
+
+	isPaused(): boolean
+	{
+		return this.#isPaused;
 	}
 
 	#schedule(): void
@@ -69,7 +86,7 @@ export class Heartbeat
 
 	async #tick(): Promise<void>
 	{
-		if (!this.#isRunning || this.#isSending || this.#wasWrittenRecently())
+		if (!this.#isRunning || this.#isPaused || this.#isSending || this.#wasWrittenRecently())
 		{
 			return;
 		}
@@ -89,7 +106,7 @@ export class Heartbeat
 			this.#isSending = false;
 		}
 
-		if (!this.#isRunning || outcome === null)
+		if (!this.#isRunning || this.#isPaused || outcome === null)
 		{
 			return;
 		}
@@ -98,6 +115,8 @@ export class Heartbeat
 		{
 			if (outcome.isExpired)
 			{
+				this.#isPaused = true;
+				this.#cancelTimer();
 				this.#options.onExpired?.();
 			}
 
@@ -108,6 +127,15 @@ export class Heartbeat
 		{
 			this.stop();
 			this.#options.onRefused(outcome.message, outcome.code);
+		}
+	}
+
+	#cancelTimer(): void
+	{
+		if (this.#timerId !== null)
+		{
+			this.#options.scheduler.clearTimeout(this.#timerId);
+			this.#timerId = null;
 		}
 	}
 

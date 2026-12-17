@@ -4,11 +4,11 @@ import { mapGetters } from 'ui.vue3.vuex';
 
 import { Model } from 'booking.const';
 import { Duration } from 'booking.lib.duration';
-import { bookingService } from 'booking.lib.booking';
+import { bookingGeometry } from 'booking.lib.booking';
 import { isRealId } from 'booking.lib.is-real-id';
 import { busySlots } from 'booking.lib.busy-slots';
 import { GridFactory, type GridBase } from 'booking.lib.grid';
-import { bookingService as bookingProviderService } from 'booking.provider.service.booking-service';
+import { bookingFeature } from 'booking.feature.booking';
 import { type BookingModel, type OverbookingMap } from 'booking.model.bookings';
 
 import './resize.css';
@@ -58,6 +58,7 @@ export const Resize = {
 			selectedDateTs: `${Model.Interface}/selectedDateTs`,
 			offset: `${Model.Interface}/offset`,
 			overbookingMap: `${Model.Bookings}/overbookingMap`,
+			isOverbookingAllowed: `${Model.Resources}/isOverbookingAllowed`,
 		}),
 		grid(): GridBase
 		{
@@ -66,6 +67,10 @@ export const Resize = {
 		featureOverbookingEnabled(): boolean
 		{
 			return this.$store.state[Model.Interface].enabledFeature.bookingOverbooking;
+		},
+		resourceOverbookingAllowed(): boolean
+		{
+			return this.isOverbookingAllowed(this.resourceId);
 		},
 		booking(): BookingModel
 		{
@@ -106,7 +111,7 @@ export const Resize = {
 		},
 		excludeBookings(): number[] | (booking: BookingModel) => boolean
 		{
-			if (!this.featureOverbookingEnabled)
+			if (!this.featureOverbookingEnabled || !this.resourceOverbookingAllowed)
 			{
 				return [this.bookingId];
 			}
@@ -219,7 +224,7 @@ export const Resize = {
 			}
 
 			const rect = this.$el.getBoundingClientRect();
-			const visiblePeriod = bookingService.getVisiblePeriod(this.booking, this.limits);
+			const visiblePeriod = bookingGeometry.getVisiblePeriod(this.booking, this.limits);
 			const visibleDuration = Math.max(visiblePeriod.toTs - visiblePeriod.fromTs, minInitialDuration);
 			const resizeHeight = this.resizeDirection === ResizeDirection.To
 				? event.clientY - rect.top
@@ -384,7 +389,7 @@ export const Resize = {
 				return;
 			}
 
-			void bookingProviderService.update({
+			void bookingFeature.update({
 				id,
 				...booking,
 			});
@@ -398,8 +403,18 @@ export const Resize = {
 	},
 	template: `
 		<div>
-			<div ref="bookingResizeTop" class="booking-booking-resize --from" @mousedown="onMouseDown"></div>
-			<div ref="bookingResizeBottom" class="booking-booking-resize --to" @mousedown="onMouseDown"></div>
+			<div
+				ref="bookingResizeTop"
+				class="booking-booking-resize --from"
+				:data-testid="'booking-card-resize-from-' + bookingId"
+				@mousedown="onMouseDown"
+			></div>
+			<div
+				ref="bookingResizeBottom"
+				class="booking-booking-resize --to"
+				:data-testid="'booking-card-resize-to-' + bookingId"
+				@mousedown="onMouseDown"
+			></div>
 		</div>
 	`,
 };

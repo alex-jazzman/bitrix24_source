@@ -1,6 +1,8 @@
-import { Utils } from 'im.v2.lib.utils';
 import { Dom, Loc, Type } from 'main.core';
 import { Popup } from 'main.popup';
+
+import { Utils } from 'im.v2.lib.utils';
+
 import './css/talking-popup.css';
 
 export class TalkingPopup
@@ -68,7 +70,9 @@ export class TalkingPopup
 					onClose: () => {
 						this.destroy();
 					},
-					onDestroy: () => this.popup = null,
+					onDestroy: () => {
+						this.popup = null;
+					},
 				},
 			});
 		}
@@ -119,7 +123,8 @@ export class TalkingPopup
 		this.popup.setContent(this.render());
 	}
 
-	close(callback) {
+	close(callback)
+	{
 		this.clearClosingTimeout();
 
 		if (this.popup)
@@ -148,7 +153,8 @@ export class TalkingPopup
 		}, this.closingDuration);
 	}
 
-	clearClosingTimeout() {
+	clearClosingTimeout()
+	{
 		clearTimeout(this.closingTimeout);
 		this.closingTimeout = null;
 	}

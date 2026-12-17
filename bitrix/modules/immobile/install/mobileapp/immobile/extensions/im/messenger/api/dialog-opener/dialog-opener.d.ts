@@ -1,5 +1,6 @@
 import { JNWidgetTitleParams } from '../../../../../../../../../mobile/dev/janative/api';
 import { ForwardMessageIds } from '../../controller/dialog/lib/reply-manager/types/reply-manager';
+import { DialogId } from '../../types/common';
 
 declare type DialogOpenOptions = {
 	dialogId: string,
@@ -9,6 +10,7 @@ declare type DialogOpenOptions = {
 	forwardMessageIds?: ForwardMessageIds,
 	chatType?: string,
 	userCode?: string, // for openlines dialog only
+	sessionId?: number, // for openlines dialog only
 	fallbackUrl?: string, // for openlines dialog only
 	parentWidget?: object,
 	botContextData?: object,
@@ -33,6 +35,26 @@ declare type DialogOpenAnalytics = {
 	section?: string,
 	subSection?: string,
 }
+
+/**
+ * DialogOpener.openLine asks the messenger by EventType.messenger.getOpenLineParams.
+ * An opener older than version 5 does not send nativeDialogSupported.
+ */
+declare type OpenLineParamsRequest = {
+	userCode?: string,
+	sessionId?: number,
+	dialogTitleParams?: DialogTitleParams,
+	nativeDialogSupported?: boolean,
+};
+
+/**
+ * The messenger answers with the native dialog or its refusal when the opener supports it
+ * and the flag is on, otherwise with the WebView params.
+ */
+declare type OpenLineParamsResponse =
+	| { nativeDialog: { dialogId: DialogId } }
+	| { error: { code: string, text: string } }
+	| { data: { DIALOG_ID: DialogId | 0 } };
 
 type DialogOptionActionsAfterOpen = [
 	{

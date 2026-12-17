@@ -17,6 +17,8 @@ if (Loader::includeModule('booking'))
 return [
 	'js' => 'dist/core.bundle.js',
 	'rel' => [
+		'booking.infrastructure.pull.booking-pull-manager',
+		'booking.lib.store',
 		'booking.model.bookings',
 		'booking.model.clients',
 		'booking.model.counters',
@@ -32,7 +34,6 @@ return [
 		'booking.model.sale-channels',
 		'booking.model.sku',
 		'booking.model.wait-list',
-		'booking.provider.pull.booking-pull-manager',
 		'main.core',
 		'ui.vue3.vuex',
 	],

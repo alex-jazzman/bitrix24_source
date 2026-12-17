@@ -78,6 +78,7 @@ class learning extends CModule
 			RegisterModule("learning");
 			RegisterModuleDependences("main", "OnGroupDelete", "learning", "CCourse", "OnGroupDelete");
 			RegisterModuleDependences("main", "OnBeforeLangDelete", "learning", "CCourse", "OnBeforeLangDelete");
+			RegisterModuleDependences("main", "OnAfterUserAdd", "learning", "CStudent", "OnAfterUserAdd");
 			RegisterModuleDependences("main", "OnUserDelete", "learning", "CCourse", "OnUserDelete");
 			RegisterModuleDependences("main", "OnSiteDelete", "learning", "CSitePath", "DeleteBySiteID");
 			RegisterModuleDependences("search", "OnReindex", "learning", "CCourse", "OnSearchReindex");
@@ -140,6 +141,7 @@ class learning extends CModule
 		UnRegisterModuleDependences("main", "OnGroupDelete", "learning", "CCourse", "OnGroupDelete");
 		UnRegisterModuleDependences("main", "OnBeforeLangDelete", "learning", "CCourse", "OnBeforeLangDelete");
 		UnRegisterModuleDependences("main", "OnUserDelete", "learning", "CCourse", "OnUserDelete");
+		UnRegisterModuleDependences("main", "OnAfterUserAdd", "learning", "CStudent", "OnAfterUserAdd");
 		UnRegisterModuleDependences("main", "OnGetRatingContentOwner", "learning", "CRatingsComponentsLearning", "OnGetRatingContentOwner");
 		UnRegisterModuleDependences("main", "OnAddRatingVote", "learning", "CRatingsComponentsLearning", "OnAddRatingVote");
 		UnRegisterModuleDependences("main", "OnCancelRatingVote", "learning", "CRatingsComponentsLearning", "OnCancelRatingVote");

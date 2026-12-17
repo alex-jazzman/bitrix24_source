@@ -159,18 +159,157 @@ this.BX.Tasks = this.BX.Tasks || {};
 		}
 	}
 
+	const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+	// How long past its declared duration the end event of a motion is waited for.
+	const MOTION_END_GRACE = 500;
+	const MEMBER_SELECTOR = '.tasks-flow__list-members-icon_element';
+	const MEMBERS_LIST_SELECTOR = '.tasks-flow__list-members';
+	// The members a status draws without motion, as column/users_avatar.php draws them.
+	const VISIBLE_MEMBERS = 3;
+	const VISIBLE_MEMBERS_BESIDE_COUNTER = 2;
+	const MAX_COUNTER = 99;
+	const COUNTER_CLASSES = {
+		AT_WORK: '--at-work',
+		COMPLETED: '--completed'
+	};
+	const MotionEnd = {
+		end: 'end',
+		cancel: 'cancel',
+		detached: 'detached',
+		limit: 'limit',
+		skipped: 'skipped'
+	};
+	function toMilliseconds(times) {
+		return times.split(',').map(time => {
+			const value = time.trim();
+			const amount = Number.parseFloat(value) || 0;
+			return value.endsWith('ms') ? amount : amount * 1000;
+		});
+	}
+	function getDeclaredDuration(node, eventName) {
+		const kind = eventName.startsWith('animation') ? 'animation' : 'transition';
+		const nameProperty = kind === 'animation' ? 'animationName' : 'transitionProperty';
+		return [null, '::before', '::after'].reduce((longest, pseudoElement) => {
+			const style = getComputedStyle(node, pseudoElement);
+			if (!main_core.Type.isStringFilled(style[nameProperty]) || style[nameProperty] === 'none') {
+				return longest;
+			}
+			const durations = toMilliseconds(style[`${kind}Duration`] || '0s');
+			const delays = toMilliseconds(style[`${kind}Delay`] || '0s');
+			return durations.reduce((result, duration, index) => {
+				return Math.max(result, duration + Math.max(0, delays[index % delays.length]));
+			}, longest);
+		}, 0);
+	}
+	function isMotionReduced() {
+		return window.matchMedia?.(REDUCED_MOTION_QUERY).matches === true;
+	}
+	function isMoving(node, eventName) {
+		return !isMotionReduced() && node.isConnected && node.getClientRects().length > 0 && getDeclaredDuration(node, eventName) > 0;
+	}
+
+	// Settles once, with the first of: the end bound by bindEnd, the node leaving the document or the limit.
+	// Whatever comes first releases the end listeners, the observer and the timer.
+	function settle(node, limit, bindEnd) {
+		return new Promise(resolve => {
+			let isSettled = false;
+			let unbindEnd = null;
+			let observer = null;
+			let timer = null;
+			const finish = reason => {
+				if (isSettled) {
+					return;
+				}
+				isSettled = true;
+				unbindEnd?.();
+				observer?.disconnect();
+				clearTimeout(timer);
+				resolve(reason);
+			};
+			observer = new MutationObserver(() => {
+				if (!node.isConnected) {
+					finish(MotionEnd.detached);
+				}
+			});
+			observer.observe(node.ownerDocument.documentElement, {
+				childList: true,
+				subtree: true
+			});
+			timer = setTimeout(() => finish(MotionEnd.limit), limit);
+			unbindEnd = bindEnd(finish);
+			if (isSettled) {
+				unbindEnd();
+			} else if (!node.isConnected) {
+				finish(MotionEnd.detached);
+			}
+		});
+	}
 	class QueueAnimationHelper {
 		#rowId;
 		constructor(rowId) {
 			this.#rowId = rowId;
 		}
+
+		// Without a motion to wait for - reduced motion, nothing declared, a node out of the document or not drawn -
+		// the wait is over at once.
+		static waitForMotionEnd(node, eventName) {
+			if (!isMoving(node, eventName)) {
+				return Promise.resolve(MotionEnd.skipped);
+			}
+			const cancelEventName = eventName === 'animationend' ? 'animationcancel' : 'transitioncancel';
+			const limit = getDeclaredDuration(node, eventName) + MOTION_END_GRACE;
+			return settle(node, limit, finish => {
+				const onEnd = event => {
+					if (event.target === node) {
+						finish(MotionEnd.end);
+					}
+				};
+				const onCancel = event => {
+					if (event.target === node) {
+						finish(MotionEnd.cancel);
+					}
+				};
+				main_core.Event.bind(node, eventName, onEnd);
+				main_core.Event.bind(node, cancelEventName, onCancel);
+				return () => {
+					main_core.Event.unbind(node, eventName, onEnd);
+					main_core.Event.unbind(node, cancelEventName, onCancel);
+				};
+			});
+		}
+
+		// A motion made of several steps ends when its promise does; a rejected motion counts as cancelled.
+		static settleMotion(node, motion, limit) {
+			return settle(node, limit, finish => {
+				motion.then(() => finish(MotionEnd.end)).catch(() => finish(MotionEnd.cancel));
+				return () => {};
+			});
+		}
+		canMoveMembers(node) {
+			const member = node.querySelector(MEMBER_SELECTOR);
+			return main_core.Type.isElementNode(member) && isMoving(member, 'transitionend');
+		}
+
+		// The final members go into a new list: a motion still under way keeps the old list and its live children,
+		// so its late steps touch the old nodes only.
+		applyFinalState(statusId, node, users, state) {
+			const list = node.querySelector(MEMBERS_LIST_SELECTOR);
+			if (main_core.Type.isElementNode(list)) {
+				const finalList = list.cloneNode(false);
+				this.#renderFinalMembers(statusId, users, state.total).forEach(member => {
+					main_core.Dom.append(member, finalList);
+				});
+				main_core.Dom.replace(list, finalList);
+			}
+			this.changeNodeAttributes(statusId, node, state, state.total === 0);
+		}
 		changeAvatarsToEmpty(nodes) {
 			const promises = nodes.map(node => {
-				return new Promise(resolve => {
-					main_core.Dom.addClass(node, '--icon');
-					main_core.Event.bindOnce(node, 'transitionend', () => {
-						main_core.Dom.style(node, null);
-						main_core.Dom.append(this.#renderPersonNode(), node);
+				main_core.Dom.addClass(node, '--icon');
+				return QueueAnimationHelper.waitForMotionEnd(node, 'transitionend').then(() => {
+					main_core.Dom.style(node, null);
+					main_core.Dom.append(this.#renderPersonNode(), node);
+					return new Promise(resolve => {
 						requestAnimationFrame(() => {
 							resolve();
 						});
@@ -181,23 +320,15 @@ this.BX.Tasks = this.BX.Tasks || {};
 		}
 		async showAvatars(nodes) {
 			const promises = nodes.map(node => {
-				return new Promise(resolve => {
-					main_core.Dom.removeClass(node, '--hidden');
-					main_core.Event.bindOnce(node, 'transitionend', () => {
-						resolve();
-					});
-				});
+				main_core.Dom.removeClass(node, '--hidden');
+				return QueueAnimationHelper.waitForMotionEnd(node, 'transitionend');
 			});
 			return Promise.all(promises);
 		}
 		async hideAvatars(nodes) {
 			const promises = nodes.map(node => {
-				return new Promise(resolve => {
-					main_core.Dom.addClass(node, '--hidden');
-					main_core.Event.bindOnce(node, 'transitionend', () => {
-						resolve(node);
-					});
-				});
+				main_core.Dom.addClass(node, '--hidden');
+				return QueueAnimationHelper.waitForMotionEnd(node, 'transitionend').then(() => node);
 			});
 			return Promise.all(promises);
 		}
@@ -278,12 +409,9 @@ this.BX.Tasks = this.BX.Tasks || {};
 			}
 		}
 		blinkAvatar(node) {
-			return new Promise(resolve => {
-				main_core.Event.bindOnce(node, 'animationend', () => {
-					main_core.Dom.removeClass(node, ['--blink']);
-					resolve();
-				});
-				main_core.Dom.addClass(node, ['--blink']);
+			main_core.Dom.addClass(node, ['--blink']);
+			return QueueAnimationHelper.waitForMotionEnd(node, 'animationend').then(() => {
+				main_core.Dom.removeClass(node, ['--blink']);
 			});
 		}
 		removeClassesWithoutAnimation(node, classes) {
@@ -316,6 +444,47 @@ this.BX.Tasks = this.BX.Tasks || {};
 			} else {
 				main_core.Dom.addClass(node, '--link');
 			}
+		}
+		#renderFinalMembers(statusId, users, total) {
+			if (total <= 0) {
+				return Array.from({
+					length: VISIBLE_MEMBERS
+				}, () => this.#renderEmptyMember());
+			}
+			if (total <= VISIBLE_MEMBERS) {
+				return users.slice(0, total).map(user => this.#renderMember(user));
+			}
+			const counter = Math.min(total - VISIBLE_MEMBERS_BESIDE_COUNTER, MAX_COUNTER);
+			return [...users.slice(0, VISIBLE_MEMBERS_BESIDE_COUNTER).map(user => this.#renderMember(user)), this.#renderCounter(statusId, counter)];
+		}
+		#renderMember(user) {
+			const photo = user?.photo?.src;
+			if (!main_core.Type.isStringFilled(photo)) {
+				return main_core.Tag.render`
+				<div class="tasks-flow__list-members-icon_element ui-icon ui-icon-common-user ui-icon-xs">
+					<i></i>
+				</div>
+			`;
+			}
+			const member = main_core.Tag.render`<div class="tasks-flow__list-members-icon_element"></div>`;
+			main_core.Dom.style(member, 'background-image', `url('${encodeURI(photo)}')`);
+			return member;
+		}
+		#renderEmptyMember() {
+			return main_core.Tag.render`
+			<div class="tasks-flow__list-members-icon_element --icon">
+				${this.#renderPersonNode()}
+			</div>
+		`;
+		}
+		#renderCounter(statusId, counter) {
+			const statusClass = Object.hasOwn(COUNTER_CLASSES, statusId) ? COUNTER_CLASSES[statusId] : '';
+			return main_core.Tag.render`
+			<div class="tasks-flow__list-members-icon_element --count ${statusClass}">
+				<span class="tasks-flow__warning-icon_element-plus">+</span>
+				<span class="tasks-flow__warning-icon_element-number">${counter}</span>
+			</div>
+		`;
 		}
 		#renderPersonNode() {
 			return main_core.Tag.render`
@@ -645,6 +814,10 @@ this.BX.Tasks = this.BX.Tasks || {};
 		}
 	}
 
+	// The longest motion of a status - two avatar transitions, the frames between them and a blink - takes under
+	// two seconds; past this limit the status is drawn in its final state.
+	const STATUS_MOTION_LIMIT = 4000;
+	const PAUSE_AFTER_MOTION = 500;
 	class QueueAnimationManager {
 		#animationHelper;
 		constructor(rowId) {
@@ -658,22 +831,40 @@ this.BX.Tasks = this.BX.Tasks || {};
 				3: new TripleState(this.#animationHelper),
 				default: new CounterState(this.#animationHelper)
 			};
-			const processStatusAnimation = async newStateOfStatuses => {
-				for (const [statusId, state] of newStateOfStatuses) {
-					const animationState = animationStates[state.total] || animationStates.default;
-					const node = animationInfo.linkToNodes.get(statusId);
-					const users = animationInfo.linkToQueueData.get(statusId);
-
+			let hasMoved = false;
+			for (const [statusId, state] of animationInfo.newStateOfStatuses) {
+				const animationState = animationStates[state.total] || animationStates.default;
+				const node = animationInfo.linkToNodes.get(statusId);
+				const users = animationInfo.linkToQueueData.get(statusId) ?? [];
+				if (main_core.Type.isElementNode(node)) {
 					// eslint-disable-next-line no-await-in-loop
-					await animationState.animate(node, users, state, statusId).then(() => {
-						this.#animationHelper.changeNodeAttributes(statusId, node, state, state.total === 0);
-					});
+					const motionEnd = await this.#animateStatus(animationState, statusId, node, users, state);
+					hasMoved = hasMoved || motionEnd === MotionEnd.end;
 				}
-			};
-			await processStatusAnimation(animationInfo.newStateOfStatuses);
+			}
+			if (hasMoved) {
+				await new Promise(resolve => {
+					setTimeout(resolve, PAUSE_AFTER_MOTION);
+				});
+			}
+		}
 
-			// eslint-disable-next-line no-promise-executor-return
-			return new Promise(resolve => setTimeout(resolve, 500));
+		// The motion is chosen when each status starts: reduced motion or nothing to move draws the final state at once.
+		async #animateStatus(animationState, statusId, node, users, state) {
+			if (!this.#animationHelper.canMoveMembers(node)) {
+				this.#animationHelper.applyFinalState(statusId, node, users, state);
+				return MotionEnd.skipped;
+			}
+			const motion = new Promise(resolve => {
+				resolve(animationState.animate(node, users, state, statusId));
+			});
+			const motionEnd = await QueueAnimationHelper.settleMotion(node, motion, STATUS_MOTION_LIMIT);
+			if (motionEnd === MotionEnd.end) {
+				this.#animationHelper.changeNodeAttributes(statusId, node, state, state.total === 0);
+			} else if (motionEnd !== MotionEnd.detached) {
+				this.#animationHelper.applyFinalState(statusId, node, users, state);
+			}
+			return motionEnd;
 		}
 	}
 
@@ -722,8 +913,13 @@ this.BX.Tasks = this.BX.Tasks || {};
 		}
 		#getNodes() {
 			const list = new Map();
+
+			// A status whose column is hidden has no cell to draw in.
 			const addToList = statusId => {
-				list.set(statusId, this.#getCell(statusId));
+				const cell = this.#getCell(statusId);
+				if (main_core.Type.isElementNode(cell?.querySelector('.tasks-flow__list-members'))) {
+					list.set(statusId, cell);
+				}
 			};
 			if ('newStatus' in this.#data) {
 				addToList(this.#data.newStatus.id);
@@ -767,7 +963,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 			return this.#grid.getRows().getById(this.#rowId);
 		}
 		#getCell(columnId) {
-			return this.#getRow(this.#rowId).getCellById(columnId);
+			return this.#getRow()?.getCellById(columnId) ?? null;
 		}
 		#isValidSequence(sequence) {
 			const regex = /^\d+(,\d+)*$/;
@@ -809,7 +1005,412 @@ this.BX.Tasks = this.BX.Tasks || {};
 		}
 	}
 
-	// One entry per outcome of a shell read; an outcome without an entry cannot be announced.
+	function createAttemptRecord(context, resolveReturnFocus) {
+		return {
+			context,
+			resolveReturnFocus,
+			handlers: new Map(),
+			state: 'provisional',
+			started: false,
+			revoked: false,
+			binding: false,
+			slider: null,
+			manager: null,
+			setState(state) {
+				this.state = state;
+			},
+			markStarted() {
+				this.started = true;
+			},
+			revoke() {
+				this.revoked = true;
+			},
+			setBinding(binding) {
+				this.binding = binding;
+			},
+			setManager(manager) {
+				this.manager = manager;
+			},
+			bindSlider(slider) {
+				this.slider = slider;
+			}
+		};
+	}
+	const EVENT_PREFIX = 'SidePanel.Slider:';
+	const OPEN_EVENT = `${EVENT_PREFIX}onOpen`;
+	const CONCRETE_EVENTS = ['onOpenStart', 'onLoad', 'onCloseStart', 'onCloseComplete', 'onDestroy'];
+	const TITLE_CODE = 'TASKS_FLOW_LIST_LIMIT_ARIA_TITLE';
+	const OPEN_ERROR_CODE = 'TASKS_FLOW_LIST_LIMIT_OPEN_ERROR';
+	const BUSY_ERROR_CODE = 'TASKS_FLOW_LIST_LIMIT_BUSY_ERROR';
+	const STATUS_MESSAGE_CLASS = 'tasks-flow__list-limit-status-message';
+
+	/**
+	 * Opens the feature limit of flows through the shared promoter and owns one attempt at a time:
+	 * the name of the dialog before its layout, a single terminal after the native cleanup and one guarded return.
+	 */
+	class FlowLimitBridge {
+		#options;
+		#attempt = null;
+		#statusNode = null;
+		#disposed = false;
+		constructor(options) {
+			this.#options = options;
+		}
+		show(context = {}) {
+			if (this.#attempt !== null && this.#attempt.state !== 'finalized') {
+				return 'coalesced';
+			}
+			const attempt = this.#createAttempt(main_core.Type.isPlainObject(context) ? context : {});
+			this.#attempt = attempt;
+			if (this.#disposed) {
+				attempt.revoke();
+				return this.#failBeforeOpen(attempt, 'incompatible', null);
+			}
+			let promoter = null;
+			let provider = null;
+			let manager = null;
+			let id = '';
+			let known = new Set();
+			try {
+				promoter = this.#options.getPromoter({
+					code: this.#options.code
+				});
+				provider = main_core.Type.isFunction(promoter?.getProvider) ? promoter.getProvider() : null;
+				manager = this.#options.getSliderManager();
+				if (!this.#isCompatible(promoter, provider, manager)) {
+					return this.#failBeforeOpen(attempt, 'incompatible', OPEN_ERROR_CODE);
+				}
+				id = manager.refineUrl(provider.getId());
+				if (!main_core.Type.isStringFilled(id)) {
+					return this.#failBeforeOpen(attempt, 'incompatible', OPEN_ERROR_CODE);
+				}
+				if (this.#hasSharedRecord(provider, manager, id)) {
+					return this.#failBeforeOpen(attempt, 'busy', BUSY_ERROR_CODE);
+				}
+				known = this.#collectRecords(provider, manager, id);
+			} catch {
+				return this.#failBeforeOpen(attempt, 'incompatible', OPEN_ERROR_CODE);
+			}
+			attempt.setManager(manager);
+
+			// Only the synchronous stack of this attempt may name and bind the slider it opens.
+			const handleOpen = event => {
+				const slider = main_core.Type.isFunction(event?.getSlider) ? event.getSlider() : null;
+				if (!attempt.binding || attempt.slider !== null || slider === null || known.has(slider) || slider.getUrl() !== id) {
+					return;
+				}
+				attempt.bindSlider(slider);
+				const title = main_core.Loc.getMessage(TITLE_CODE);
+				if (main_core.Type.isStringFilled(title)) {
+					slider.setTitle(title);
+				}
+				this.#bindConcrete(attempt, slider);
+			};
+			let thrown = false;
+			attempt.setBinding(true);
+			main_core_events.EventEmitter.subscribe(OPEN_EVENT, handleOpen, {
+				compatMode: true
+			});
+			try {
+				promoter.show();
+			} catch {
+				thrown = true;
+			} finally {
+				attempt.setBinding(false);
+				main_core_events.EventEmitter.unsubscribe(OPEN_EVENT, handleOpen);
+			}
+			return this.#settleAfterShow(attempt, provider, manager, id, thrown);
+		}
+		dispose() {
+			if (this.#disposed) {
+				return;
+			}
+			this.#disposed = true;
+			this.#clearStatus();
+			const attempt = this.#attempt;
+			if (attempt !== null && attempt.state !== 'finalized') {
+				// Handlers of a started record stay until its real end, which then reports origin-destroyed.
+				attempt.revoke();
+			}
+		}
+		#createAttempt(context) {
+			let resolveReturnFocus = context.resolveReturnFocus;
+			if (!main_core.Type.isFunction(resolveReturnFocus)) {
+				const active = document.activeElement;
+				const captured = active instanceof HTMLElement && active !== document.body ? active : null;
+				resolveReturnFocus = () => captured;
+			}
+			return createAttemptRecord(context, resolveReturnFocus);
+		}
+		#isCompatible(promoter, provider, manager) {
+			return main_core.Type.isObject(promoter) && main_core.Type.isFunction(promoter.show) && main_core.Type.isObject(provider) && main_core.Type.isFunction(provider.getId) && main_core.Type.isFunction(provider.getSlider) && main_core.Type.isFunction(provider.isOpen) && main_core.Type.isObject(manager) && main_core.Type.isFunction(manager.getSlider) && main_core.Type.isFunction(manager.getLastOpenSlider) && main_core.Type.isFunction(manager.refineUrl);
+		}
+
+		// A same-id lastOpenSlider is reused by the manager with its old options, so it blocks a show as well.
+		#hasSharedRecord(provider, manager, id) {
+			if (provider.getSlider() || manager.getSlider(id)) {
+				return true;
+			}
+			const lastOpenSlider = manager.getLastOpenSlider();
+			return Boolean(lastOpenSlider) && manager.refineUrl(lastOpenSlider.getUrl()) === id;
+		}
+		#collectRecords(provider, manager, id) {
+			const openSliders = main_core.Type.isFunction(manager.getOpenSliders) ? manager.getOpenSliders() : [];
+			const records = [provider.getSlider(), manager.getSlider(id), manager.getLastOpenSlider(), ...(main_core.Type.isArray(openSliders) ? openSliders : [])];
+			return new Set(records.filter(record => Boolean(record)));
+		}
+		#settleAfterShow(attempt, provider, manager, id, thrown) {
+			if (attempt.state === 'terminal-pending' || attempt.state === 'finalized') {
+				return 'started';
+			}
+			const slider = attempt.slider;
+			if (slider === null) {
+				return this.#settleWithoutCandidate(attempt, provider, manager, id);
+			}
+			if (!attempt.started) {
+				return this.#settleBeforeStart(attempt, slider);
+			}
+			let consistent = false;
+			try {
+				consistent = provider.getSlider() === slider && (attempt.state === 'closing' || slider.isOpen());
+			} catch {
+				consistent = false;
+			}
+			if (thrown || !consistent) {
+				if (attempt.state === 'started') {
+					attempt.setState('unknown');
+				}
+				return 'unknown';
+			}
+			return 'started';
+		}
+		#settleWithoutCandidate(attempt, provider, manager, id) {
+			let appeared = true;
+			try {
+				appeared = this.#hasSharedRecord(provider, manager, id);
+			} catch {
+				appeared = true;
+			}
+			if (appeared) {
+				// A record of the id appeared without the open event of this attempt: it is not proven own.
+				attempt.setState('finalized');
+				return 'incompatible';
+			}
+			return this.#failBeforeOpen(attempt, 'failed-before-open', OPEN_ERROR_CODE);
+		}
+		#settleBeforeStart(attempt, slider) {
+			let isOpen = true;
+			try {
+				isOpen = slider.isOpen();
+			} catch {
+				isOpen = true;
+			}
+			if (!isOpen) {
+				return this.#failBeforeOpen(attempt, 'failed-before-open', OPEN_ERROR_CODE);
+			}
+			attempt.markStarted();
+			attempt.setState('unknown');
+			return 'unknown';
+		}
+		#failBeforeOpen(attempt, outcome, messageCode) {
+			this.#unbindConcrete(attempt);
+			attempt.setState('terminal-pending');
+			if (!attempt.revoked && messageCode !== null) {
+				this.#showStatus(messageCode);
+			}
+			queueMicrotask(() => {
+				if (attempt.state === 'finalized') {
+					return;
+				}
+				attempt.setState('finalized');
+				if (outcome !== 'busy' && !attempt.revoked && this.#isOriginAlive(attempt) && this.#isFocusLost(null)) {
+					this.#restoreFocusTo(attempt);
+				}
+				this.#notify(attempt, attempt.revoked ? 'origin-destroyed' : 'failed-before-open');
+			});
+			return outcome;
+		}
+		#bindConcrete(attempt, slider) {
+			CONCRETE_EVENTS.forEach(name => {
+				const fullName = `${EVENT_PREFIX}${name}`;
+				const handler = event => {
+					const eventSlider = main_core.Type.isFunction(event?.getSlider) ? event.getSlider() : null;
+					if (eventSlider !== slider || attempt.slider !== slider || attempt.state === 'finalized') {
+						return;
+					}
+					this.#handleSliderEvent(attempt, slider, name);
+				};
+				attempt.handlers.set(fullName, handler);
+				main_core_events.EventEmitter.subscribe(slider, fullName, handler, {
+					compatMode: true
+				});
+			});
+		}
+		#unbindConcrete(attempt) {
+			const slider = attempt.slider;
+			if (slider !== null) {
+				attempt.handlers.forEach((handler, fullName) => {
+					main_core_events.EventEmitter.unsubscribe(slider, fullName, handler);
+				});
+			}
+			attempt.handlers.clear();
+		}
+		#handleSliderEvent(attempt, slider, name) {
+			if (name === 'onOpenStart') {
+				attempt.markStarted();
+				if (attempt.state === 'provisional') {
+					attempt.setState('started');
+				}
+				if (!attempt.revoked) {
+					this.#clearStatus();
+				}
+				return;
+			}
+
+			// Slider.close() bails out on a slider that is not open, so its events prove the start even when a listener
+			// subscribed before the bridge closed the slider inside onOpenStart.
+			if (name === 'onCloseStart') {
+				attempt.markStarted();
+				if (['provisional', 'started', 'unknown'].includes(attempt.state)) {
+					attempt.setState('closing');
+				}
+				return;
+			}
+			if (name === 'onCloseComplete') {
+				attempt.markStarted();
+			} else if (name !== 'onDestroy') {
+				return;
+			}
+			if (!attempt.started || attempt.state === 'terminal-pending') {
+				return;
+			}
+
+			// The native trap restores the focus right after onCloseComplete and on destroy: the bridge returns it once.
+			this.#suppressNativeRestore(slider);
+			attempt.setState('terminal-pending');
+			queueMicrotask(() => this.#finalize(attempt));
+		}
+		#suppressNativeRestore(slider) {
+			try {
+				if (!slider.isDestroyed()) {
+					slider.getFocusTrap()?.setRestoreFocus(false);
+				}
+			} catch {
+				// An incompatible trap keeps its own restore; the bridge still returns the focus at most once.
+			}
+		}
+		#finalize(attempt) {
+			if (attempt.state === 'finalized') {
+				return;
+			}
+			attempt.setState('finalized');
+			this.#unbindConcrete(attempt);
+			const reason = attempt.revoked || !this.#isOriginAlive(attempt) ? 'origin-destroyed' : 'closed';
+			if (reason === 'closed' && !this.#hasOtherTopSurface(attempt) && this.#isFocusLost(attempt.slider)) {
+				this.#restoreFocusTo(attempt);
+			}
+			this.#notify(attempt, reason);
+		}
+		#isOriginAlive(attempt) {
+			const isOriginAlive = attempt.context.isOriginAlive;
+			if (!main_core.Type.isFunction(isOriginAlive)) {
+				return true;
+			}
+			try {
+				return isOriginAlive() === true;
+			} catch {
+				return false;
+			}
+		}
+		#hasOtherTopSurface(attempt) {
+			try {
+				const topSlider = main_core.Type.isFunction(attempt.manager?.getTopSlider) ? attempt.manager.getTopSlider() : null;
+				return Boolean(topSlider) && topSlider !== attempt.slider;
+			} catch {
+				return true;
+			}
+		}
+
+		// A focus the user moved to another live control is left alone.
+		#isFocusLost(slider) {
+			const active = document.activeElement;
+			if (!active || active === document.body || active === document.documentElement || !active.isConnected) {
+				return true;
+			}
+			const overlay = slider && main_core.Type.isFunction(slider.getOverlay) ? slider.getOverlay() : null;
+			return main_core.Type.isElementNode(overlay) && overlay.contains(active);
+		}
+		#restoreFocusTo(attempt) {
+			let target = null;
+			try {
+				target = attempt.resolveReturnFocus();
+			} catch {
+				target = null;
+			}
+			if (this.#isReturnTarget(target)) {
+				this.#options.restoreFocus(target);
+			}
+		}
+		#isReturnTarget(target) {
+			return main_core.Type.isElementNode(target) && target.isConnected && !target.matches(':disabled') && target.closest('[inert]') === null && target.getClientRects().length > 0 && this.#options.isFocusable(target) === true;
+		}
+		#notify(attempt, reason) {
+			if (main_core.Type.isFunction(attempt.context.onTerminal)) {
+				attempt.context.onTerminal({
+					reason
+				});
+			}
+		}
+		#showStatus(code) {
+			this.#clearStatus();
+			const host = this.#options.getStatusHost();
+			const text = main_core.Loc.getMessage(code);
+			if (!main_core.Type.isElementNode(host) || !main_core.Type.isStringFilled(text)) {
+				return;
+			}
+			const node = document.createElement('div');
+			node.className = STATUS_MESSAGE_CLASS;
+			node.setAttribute('role', 'alert');
+			node.textContent = text;
+			main_core.Dom.append(node, host);
+			this.#statusNode = node;
+		}
+		#clearStatus() {
+			if (this.#statusNode !== null) {
+				main_core.Dom.remove(this.#statusNode);
+				this.#statusNode = null;
+			}
+		}
+	}
+
+	// LiveAnnouncer cuts a longer message wherever the limit falls, the outcome included.
+	const ANNOUNCEMENT_MAX_LENGTH = 160;
+	const FLOW_PLACEHOLDER = '#FLOW#';
+	const ELLIPSIS = '…';
+
+	// The message keeps its outcome whole: only the name of the flow gives way, ending with an ellipsis.
+	function fitFlowName(flowName, phrase) {
+		const name = flowName.replaceAll(/\s+/g, ' ').trim();
+		const occurrences = phrase.split(FLOW_PLACEHOLDER).length - 1;
+		const outcomeLength = phrase.length - occurrences * FLOW_PLACEHOLDER.length;
+		if (outcomeLength + occurrences * name.length <= ANNOUNCEMENT_MAX_LENGTH) {
+			return name;
+		}
+		const budget = Math.floor((ANNOUNCEMENT_MAX_LENGTH - outcomeLength) / occurrences) - ELLIPSIS.length;
+		if (occurrences === 0 || budget < 1) {
+			throw new Error('BX.Tasks.Flow.Grid: the announcement phrase leaves no room for the name of the flow');
+		}
+		let fitted = '';
+		for (const character of name) {
+			if (fitted.length + character.length > budget) {
+				break;
+			}
+			fitted += character;
+		}
+		return `${fitted.trimEnd()}${ELLIPSIS}`;
+	}
+
+	// One entry per outcome of a shell read or of a row; an outcome without an entry cannot be announced.
 	const AnnouncementPhrases = {
 		loading: {
 			code: 'TASKS_FLOW_LIST_ANNOUNCE_LOADING'
@@ -834,9 +1435,75 @@ this.BX.Tasks = this.BX.Tasks || {};
 		},
 		pageEmpty: {
 			code: 'TASKS_FLOW_LIST_ANNOUNCE_PAGE_EMPTY'
+		},
+		// The row the user is on was drawn again with something new.
+		rowUpdated: {
+			code: 'TASKS_FLOW_LIST_ANNOUNCE_ROW_UPDATED_ARIA',
+			replacements: ({
+				flowName
+			}, phrase) => ({
+				[FLOW_PLACEHOLDER]: fitFlowName(flowName ?? '', phrase)
+			})
 		}
 	};
 	const EMPTY_OUTCOME_TYPES = new Set(['filterEmpty', 'empty', 'emptyExtranet', 'pageEmpty']);
+
+	// The operation ends with one outcome: 'success' when its answer was drawn, 'stale' when the answer was dropped
+	// untouched, 'failure' when the request failed.
+
+	// 'answered' with the raw body, 'failed' or 'cancelled' by a handler of Grid::beforeRequest.
+
+	// A request of the frame for the same grid, from Grid::beforeRequest to its confirmed end.
+
+	// The logical address of a row control (DTO-ROW-FOCUS): a redrawn row is searched by it, never by the node.
+
+	// The row control an answer of ours took the focus from, held until the answer has its outcome.
+
+	// An answer of ours that was drawn and is not announced yet: the view it was drawn in, and the row the focus it
+	// took came from.
+
+	// The order of the requests of the grid; a binding rebuilt over the same grid carries on with it.
+
+	// The parts of an answer the frame reads through BX.Grid.Data, read here from the answer of a request of ours.
+
+	// Row.update with this business action removes the flow on the server: it is a change, not a read.
+	const REMOVE_ACTION = 'remove';
+
+	// The controls of ours a focus address names, each in its cell of the frame row. A user meets them in the order of
+	// the cells, which the settings of the grid decide, so a fallback takes the first of them in the row.
+	const OWN_ROW_CONTROLS = [{
+		action: 'create-task',
+		columnId: 'CREATE_TASK',
+		selector: flowId => `#tasks-flow-list-create-task-${flowId}`
+	}, {
+		action: 'owner',
+		columnId: 'OWNER_ID',
+		selector: () => 'a.tasks-flow__list-owner'
+	}];
+
+	// The menu button of the frame row has an address of its own, but a fallback is always a control of ours.
+	const ROW_MENU_ACTION = 'row-menu';
+
+	// The visible name of the flow in its row: the name an announcement of the row speaks.
+	const FLOW_NAME_SELECTOR = '.tasks-flow__list-name_flow-name';
+	const ROW_ACTIONS_PHRASE = 'TASKS_FLOW_LIST_ROW_ACTIONS_ARIA';
+
+	// A first render keeps the scripts of the cells in place, while an answer of ours runs them apart from the markup:
+	// their text is not something the row shows.
+	const UNSHOWN_TEXT_PARENTS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT']);
+
+	// The average time tasks wait in a queue grows with the clock: every read draws it anew with nothing new happening.
+	// The queue itself is told by its count.
+	const ELAPSED_TIME_SELECTOR = '.tasks-flow__list-members_info';
+
+	// main.ui.grid shows the container of a grid it read with a load animation whose first frame hides the whole grid
+	// (main-grid-load-animation), and a control whose transition takes in visibility comes back by it a moment later: no
+	// row and no control is in reach until they end. Nothing waits for them longer than this.
+	const GRID_SHOWN_WAIT_LIMIT = 500;
+
+	// The component wrapper of an ajax answer updates the title and the head scripts of the page in an early script.
+	// Data.request of the frame mutes that update for the answers of the grid, so a request of ours leaves it out.
+	const PAGE_DATA_SCRIPT = /\bBX\.ajax\.UpdatePageData\(arAjaxPageData\)/;
 	class Grid {
 		// The events below are global and carry the grid they belong to, so a binding built over the same grid
 		// earlier would answer each of them next to the live one: it is dropped when its place is taken.
@@ -848,6 +1515,23 @@ this.BX.Tasks = this.BX.Tasks || {};
 		#shellRead = null;
 		#pendingFilterRequests = 0;
 		#loadErrorNode = null;
+		#flowLimitBridge;
+		#rowUpdates = {
+			waiting: [],
+			current: null,
+			viewEpoch: 0,
+			foreignRequests: [],
+			settledConfigs: new WeakSet(),
+			ownConfigs: new WeakSet(),
+			isStartingOwnRequest: false,
+			isFadeHeld: false,
+			isUnfadeOwed: false,
+			focusIntent: null,
+			isApplyingOwnAnswer: false,
+			ownAnswersDrawn: 0,
+			drawnAnswer: null,
+			rowSnapshots: null
+		};
 		#instantPullHandlers;
 		#delayedPullFlowHandlers;
 		#delayedPullTasksHandlers;
@@ -862,6 +1546,16 @@ this.BX.Tasks = this.BX.Tasks || {};
 			this.#grid = BX.Main.gridManager.getById(this.#params.gridId).instance;
 			this.#shellRegion = this.#grid.getContainer().closest('.tasks-flow__list-region');
 			this.#loadErrorNode = this.#shellRegion?.querySelector(':scope > .tasks-flow__list-error') ?? null;
+			this.#flowLimitBridge = new FlowLimitBridge({
+				code: this.#params.flowLimitCode,
+				getPromoter: config => ui_infoHelper.FeaturePromotersRegistry.getPromoter(config),
+				getSliderManager: () => BX.SidePanel.Instance,
+				restoreFocus: element => ui_a11y.FocusNavigator.restoreFocus(element, {
+					focusVisible: true
+				}),
+				isFocusable: element => ui_a11y.InteractivityChecker.isFocusable(element) && !ui_a11y.InteractivityChecker.isDisabled(element),
+				getStatusHost: () => this.#shellRegion?.querySelector(':scope > .tasks-flow__list-limit-status') ?? null
+			});
 			this.#instantPullHandlers = {
 				comment_read_all: this.#commentReadAll,
 				flow_add: this.#onFlowAdd,
@@ -882,11 +1576,18 @@ this.BX.Tasks = this.BX.Tasks || {};
 			this.#subscribeToPull();
 			this.#subscribeToGridEvents();
 			this.#subscribeToShellReads();
+			this.#subscribeToForeignRequests();
 			this.#clearAnalyticsParams();
 			this.#activateHint();
 			this.#colorPinnedRows();
+			this.#nameRowActions();
 			this.#showFlowCreationWizard();
 			this.#showAhaCopilotAdvice();
+
+			// The first render is taken as heard; a binding rebuilt over the same grid keeps what was heard before.
+			if (this.#rowUpdates.rowSnapshots === null) {
+				this.#rememberRowSnapshots();
+			}
 		}
 		static composeAnnouncement(outcome) {
 			if (!Object.hasOwn(AnnouncementPhrases, outcome.type)) {
@@ -900,7 +1601,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 			if (!main_core.Type.isStringFilled(phrase) || phrase.trim() === '') {
 				throw new Error(`BX.Tasks.Flow.Grid: the announcement phrase ${code} is missing`);
 			}
-			return main_core.Loc.getMessage(code, replacements?.(outcome) ?? null);
+			return main_core.Loc.getMessage(code, replacements?.(outcome, phrase) ?? null);
 		}
 		activateFlow(flowId) {
 			// eslint-disable-next-line promise/catch-or-return
@@ -965,10 +1666,22 @@ this.BX.Tasks = this.BX.Tasks || {};
 				bindElement
 			});
 		}
-		showFlowLimit() {
-			ui_infoHelper.FeaturePromotersRegistry.getPromoter({
-				code: this.#params.flowLimitCode
-			}).show();
+		showFlowLimit(openingContext) {
+			if (openingContext?.source === 'toolbar') {
+				this.#flowLimitBridge.show({
+					...openingContext,
+					resolveReturnFocus: () => {
+						const button = document.getElementById('tasks-flow-add-button');
+						if (button && ui_a11y.InteractivityChecker.isFocusable(button) && !ui_a11y.InteractivityChecker.isDisabled(button)) {
+							return button;
+						}
+						return this.#shellRegion?.isConnected ? this.#shellRegion : null;
+					},
+					isOriginAlive: () => Grid.#bindings.get(this.#params.gridId) === this && this.#shellRegion?.isConnected === true
+				});
+				return;
+			}
+			this.#flowLimitBridge.show(openingContext);
 		}
 		showNotificationHint(notificationId, textHint) {
 			if (!this.#notificationList.has(notificationId)) {
@@ -1004,25 +1717,732 @@ this.BX.Tasks = this.BX.Tasks || {};
 				}
 			});
 		}
+
+		// The address of the row control a node is: the flow by the row of the frame, the action by the cell the control
+		// lives in, the neighbours among the rows a user sees. A node that is no such control of this grid has none.
+		captureRowFocus(element) {
+			const rows = this.#getVisibleRows();
+			const index = main_core.Type.isElementNode(element) ? rows.findIndex(row => row.getNode().contains(element)) : -1;
+			if (index === -1) {
+				return null;
+			}
+			const row = rows[index];
+			const flowId = this.#readFlowId(row);
+			const action = [...OWN_ROW_CONTROLS.map(control => control.action), ROW_MENU_ACTION].find(candidate => this.#findRowControl(row, flowId, candidate)?.contains(element) === true);
+			if (action === undefined) {
+				return null;
+			}
+			return {
+				gridId: this.#params.gridId,
+				flowId,
+				action,
+				statusId: null,
+				nextFlowId: index + 1 < rows.length ? this.#readFlowId(rows[index + 1]) : null,
+				previousFlowId: index > 0 ? this.#readFlowId(rows[index - 1]) : null
+			};
+		}
+
+		// The control of the address in the rows drawn now; failing it, the first control of ours in the row of the
+		// address, then in its next row, its previous row and the first row that has one; failing all, the region of the
+		// shell. A control out of reach is passed over. Nothing is focused here: the caller owns the moment of the focus.
+		resolveRowFocus(address) {
+			const region = this.#shellRegion ?? this.#grid.getContainer();
+			if (!main_core.Type.isPlainObject(address) || address.gridId !== this.#params.gridId) {
+				return region;
+			}
+			const rows = this.#getVisibleRows();
+			const findRow = flowId => rows.find(row => this.#readFlowId(row) === flowId) ?? null;
+			const row = findRow(address.flowId);
+			const exact = row ? this.#findRowControl(row, address.flowId, address.action) : null;
+			if (this.#isInReach(exact)) {
+				return exact;
+			}
+			const candidates = [row, findRow(address.nextFlowId), findRow(address.previousFlowId), ...rows];
+			for (const candidate of candidates) {
+				const control = candidate ? this.#findFirstOwnControl(candidate) : null;
+				if (control) {
+					return control;
+				}
+			}
+			return region;
+		}
+
+		// The body rows of the frame a user sees: hidden rows and the template row of the frame have no address.
+		#getVisibleRows() {
+			return this.#grid.getRows().getBodyChild().filter(row => this.#readFlowId(row) !== null && ui_a11y.InteractivityChecker.isVisible(row.getNode()));
+		}
+		#readFlowId(row) {
+			const flowId = Number(row.getId());
+			return Number.isInteger(flowId) && flowId > 0 ? flowId : null;
+		}
+		#findRowControl(row, flowId, action) {
+			if (action === ROW_MENU_ACTION) {
+				return row.getActionsButton() ?? null;
+			}
+			const control = OWN_ROW_CONTROLS.find(own => own.action === action);
+			const cell = control ? row.getCellById(control.columnId) : null;
+			return main_core.Type.isElementNode(cell) ? cell.querySelector(control.selector(flowId)) : null;
+		}
+		#findFirstOwnControl(row) {
+			const flowId = this.#readFlowId(row);
+			const controls = new Set(OWN_ROW_CONTROLS.map(({
+				action
+			}) => this.#findRowControl(row, flowId, action)).filter(control => this.#isInReach(control)));
+			return controls.size === 0 ? null : [...row.getNode().querySelectorAll('*')].find(node => controls.has(node));
+		}
+
+		// A control a user reaches: in the document, shown, outside an inert subtree and not disabled.
+		#isInReach(control) {
+			return main_core.Type.isElementNode(control) && ui_a11y.InteractivityChecker.isFocusable(control) && !ui_a11y.InteractivityChecker.isDisabled(control);
+		}
+
+		// A control the row offers: drawn in it, outside an inert subtree and not disabled. Unlike its reach, it does not
+		// hang on a motion of the frame or a transition of the control that hides it for a moment.
+		#isOffered(control) {
+			return main_core.Type.isElementNode(control) && control.isConnected && control.getClientRects().length > 0 && control.closest('[inert]') === null && !ui_a11y.InteractivityChecker.isDisabled(control);
+		}
 		#reload() {
-			this.#grid.reload(this.#params.currentUrl);
+			return this.#enqueueRowOperation({
+				kind: 'reload',
+				flowId: null,
+				action: null,
+				callback: null
+			});
 		}
 		#updateRow(flowId, action) {
-			this.#grid.updateRow(flowId, {
+			return this.#enqueueRowOperation({
+				kind: 'update',
+				flowId,
 				action,
-				currentPage: this.#grid.getCurrentPage()
-			}, this.#params.currentUrl, this.#afterRowUpdated.bind(this));
+				callback: this.#afterRowUpdated.bind(this)
+			});
 		}
 		#removeRow(rowId) {
-			this.#grid.removeRow(rowId);
+			return this.#enqueueRowOperation({
+				kind: 'remove',
+				flowId: rowId,
+				action: null,
+				callback: null
+			});
+		}
+
+		// The answer of any request of ours redraws the whole body, its order and the footer, so the requests of the
+		// grid go one at a time. A read still waiting for its turn brings what a new read of the same row asks for;
+		// a read already on its way may not, and a removal never joins a read.
+		#enqueueRowOperation(request) {
+			const updates = this.#rowUpdates;
+			const isRead = request.kind === 'reload' || request.kind === 'update' && request.action !== REMOVE_ACTION;
+			const waitingRead = isRead ? updates.waiting.find(operation => operation.isRead && operation.kind === request.kind && operation.flowId === request.flowId && operation.action === request.action) : null;
+			if (waitingRead) {
+				return waitingRead.promise;
+			}
+			let settle = null;
+			const promise = new Promise(resolve => {
+				settle = resolve;
+			});
+			updates.waiting.push({
+				...request,
+				isRead,
+				promise,
+				settle
+			});
+			this.#startNextRowOperation();
+			return promise;
+		}
+
+		// A request of ours goes only while no other request of ours and no foreign request of the grid is on its way.
+		#startNextRowOperation() {
+			const updates = this.#rowUpdates;
+			if (updates.current !== null || updates.foreignRequests.length > 0 || updates.waiting.length === 0) {
+				return;
+			}
+			const operation = updates.waiting.shift();
+			updates.current = operation;
+
+			// eslint-disable-next-line promise/catch-or-return
+			this.#runRowOperation(operation).then(outcome => this.#settleWhenShown(outcome)).catch(error => {
+				this.#consoleError('row update', error);
+				return 'failure';
+			}).then(outcome => {
+				updates.current = null;
+				const binding = this.#getLiveBinding();
+				const focusedFlowId = updates.focusIntent?.address.flowId ?? null;
+				binding.#settleRowFocus(outcome);
+				binding.#settleRowAnnouncement(outcome, focusedFlowId);
+				operation.settle(outcome);
+				binding.#startNextRowOperation();
+			});
+		}
+
+		// The focus an answer gives back and its announcement read the rows it drew: a drawn answer ends once the frame
+		// shows them. The operation stays the current one meanwhile, so the next request of ours waits for that end.
+		#settleWhenShown(outcome) {
+			const shown = outcome === 'success' ? this.#whenGridShown() : null;
+			return shown === null ? outcome : shown.then(() => outcome);
+		}
+
+		// The end of the animations that have one in the grid container and in the nodes it holds, the load animation of
+		// the frame among them, or of the limit, whichever comes first; null while none runs. The end of the load
+		// animation starts the transitions of the controls it shows again, so the grid is looked at anew after each end.
+		#whenGridShown() {
+			const animations = this.#readEndingAnimations();
+			if (animations.length === 0) {
+				return null;
+			}
+			let limit = null;
+			let isLimitReached = false;
+			const waitForEnd = running => Promise.allSettled(running.map(({
+				finished
+			}) => finished)).then(() => {
+				const started = isLimitReached ? [] : this.#readEndingAnimations();
+				return started.length === 0 ? undefined : waitForEnd(started);
+			});
+			return Promise.race([waitForEnd(animations), new Promise(resolve => {
+				limit = setTimeout(() => {
+					isLimitReached = true;
+					resolve();
+				}, GRID_SHOWN_WAIT_LIMIT);
+			})]).then(() => clearTimeout(limit));
+		}
+		#readEndingAnimations() {
+			const container = this.#grid.getContainer();
+			if (!main_core.Type.isElementNode(container) || !main_core.Type.isFunction(container.getAnimations)) {
+				return [];
+			}
+			return container.getAnimations({
+				subtree: true
+			}).filter(animation => animation.playState === 'running' && Number.isFinite(animation.effect?.getComputedTiming().endTime));
+		}
+
+		// The binding the page holds now: a rebuilt one carries on with the operations of the binding it replaced.
+		#getLiveBinding() {
+			const live = Grid.#bindings.get(this.#params.gridId);
+			return live?.#rowUpdates === this.#rowUpdates ? live : this;
+		}
+		#runRowOperation(operation) {
+			return new Promise(resolve => {
+				const row = operation.kind === 'reload' ? null : this.#getRowById(operation.flowId);
+
+				// Grid.updateRow and Grid.removeRow send nothing for a row the grid no longer draws. A confirmed removal
+				// of the flow changes the data, not only the view, so it goes even when its row left the view meanwhile.
+				if (operation.kind !== 'reload' && !row && !this.#isFlowRemoval(operation)) {
+					resolve('stale');
+					return;
+				}
+				const viewEpoch = this.#rowUpdates.viewEpoch;
+				const request = this.#composeOwnRequest(operation, row);
+				this.#holdOwnLoading(operation, row);
+				this.#sendOwnRequest(request, answer => {
+					this.#takeOwnAnswer({
+						operation,
+						row,
+						request,
+						viewEpoch,
+						answer,
+						resolve
+					});
+				});
+			});
+		}
+		#isFlowRemoval(operation) {
+			return operation.kind === 'update' && operation.action === REMOVE_ACTION;
+		}
+
+		// The fields Row.update, Row.remove and Grid.reload send, read at the moment the request goes. A removal whose
+		// row left the view sends the flow alone: the component reads only the id and the action of it.
+		#composeOwnRequest(operation, row) {
+			if (operation.kind === 'reload') {
+				return {
+					method: 'GET',
+					url: this.#params.currentUrl,
+					data: {},
+					rowData: null
+				};
+			}
+			const isUpdate = operation.kind === 'update';
+			const rowData = isUpdate ? {
+				action: operation.action,
+				currentPage: this.#grid.getCurrentPage()
+			} : '';
+			const action = this.#grid.getUserOptions().getAction(isUpdate ? 'GRID_UPDATE_ROW' : 'GRID_DELETE_ROW');
+			return {
+				method: 'POST',
+				url: isUpdate ? this.#params.currentUrl : '',
+				data: row ? {
+					id: row.getId(),
+					parentId: row.getParentId(),
+					action,
+					depth: row.getDepth(),
+					data: rowData
+				} : {
+					id: String(operation.flowId),
+					action,
+					data: rowData
+				},
+				rowData
+			};
+		}
+		#holdOwnLoading(operation, row) {
+			if (operation.kind === 'reload') {
+				this.#rowUpdates.isFadeHeld = true;
+				this.#grid.tableFade();
+			} else {
+				row?.stateLoad();
+			}
+		}
+
+		// A fade of ours is removed only while no foreign request is on its way: such a request owns the fade it
+		// may have set, and the fade of ours left for it goes once the last of them ends.
+		#releaseOwnLoading(operation, row) {
+			this.#grid.enableCheckAllCheckboxes();
+			if (operation.kind !== 'reload') {
+				row?.stateUnload();
+				return;
+			}
+			this.#rowUpdates.isFadeHeld = false;
+			if (this.#rowUpdates.foreignRequests.length > 0) {
+				this.#rowUpdates.isUnfadeOwed = true;
+				return;
+			}
+			this.#unfadeOwnRead();
+		}
+		#unfadeOwnRead() {
+			const table = this.#grid.getTable();
+			if (main_core.Type.isElementNode(table) && main_core.Dom.hasClass(table, this.#grid.settings.get('classTableFade'))) {
+				this.#grid.tableUnfade();
+			}
+		}
+
+		// Data.request of the frame with the raw answer of the transport: the same Grid::beforeRequest with its cancel
+		// and its changes, the same address, fields and headers. Nothing of the answer is parsed or run on the way, so
+		// its turn is checked first.
+		#sendOwnRequest(request, onAnswer) {
+			const grid = this.#grid;
+			const updates = this.#rowUpdates;
+			const {
+				data
+			} = request;
+			const eventArgs = {
+				gridId: grid.getId(),
+				url: request.url,
+				method: request.method,
+				data
+			};
+			grid.disableCheckAllCheckboxes();
+			updates.isStartingOwnRequest = true;
+			try {
+				main_core.onCustomEvent(window, 'Grid::beforeRequest', [grid.getData(), eventArgs]);
+			} finally {
+				updates.isStartingOwnRequest = false;
+			}
+			if (eventArgs.cancelRequest === true) {
+				onAnswer({
+					status: 'cancelled'
+				});
+				return;
+			}
+			const {
+				Utils
+			} = BX.Grid;
+			let url = main_core.Type.isStringFilled(eventArgs.url) ? eventArgs.url : grid.baseUrl;
+			url = Utils.addUrlParams(url, {
+				sessid: main_core.bitrix_sessid(),
+				internal: 'true',
+				grid_id: grid.getId()
+			});
+			url = data.apply_filter === 'Y' ? Utils.addUrlParams(url, {
+				apply_filter: 'Y'
+			}) : BX.util.remove_url_param(url, 'apply_filter');
+			url = data.clear_nav === 'Y' ? Utils.addUrlParams(url, {
+				clear_nav: 'Y'
+			}) : BX.util.remove_url_param(url, 'clear_nav');
+			url = Utils.addUrlParams(url, {
+				grid_action: 'showpage'
+			});
+			const formData = main_core.Http.Data.convertObjectToFormData(eventArgs.data);
+			const config = {
+				url: Utils.ajaxUrl(url, grid.getAjaxId()),
+				data: formData,
+				method: eventArgs.method,
+				dataType: 'html',
+				headers: [{
+					name: 'X-Ajax-Grid-UID',
+					value: grid.getAjaxId()
+				}, {
+					name: 'X-Ajax-Grid-Req',
+					value: JSON.stringify({
+						action: 'showpage'
+					})
+				}],
+				processData: false,
+				scriptsRunFirst: false,
+				start: false,
+				preparePost: false,
+				onsuccess: raw => onAnswer({
+					status: 'answered',
+					raw
+				}),
+				onfailure: () => onAnswer({
+					status: 'failed'
+				})
+			};
+			updates.ownConfigs.add(config);
+			main_core.ajax(config).send(formData);
+		}
+
+		// Runs inside the callback of the transport: an accepted answer is drawn before the transport reports it, and
+		// its late scripts run after that report, the order Data.request gives the answers of the grid.
+		#takeOwnAnswer({
+			operation,
+			row,
+			request,
+			viewEpoch,
+			answer,
+			resolve
+		}) {
+			const isActual = this.#isViewActual(viewEpoch);
+			const fail = () => {
+				this.#getLiveBinding().#failOwnOperation(operation, row);
+				resolve('failure');
+			};
+			if (answer.status !== 'answered' || !isActual) {
+				if (answer.status === 'failed' && isActual) {
+					fail();
+					return;
+				}
+				this.#releaseOwnLoading(operation, row);
+				resolve('stale');
+				return;
+			}
+
+			// An error of the component comes as JSON with messages, a lost session or an empty body carries no grid:
+			// none of them gets to the markup parser or to the scripts.
+			if (!this.#isOwnGridAnswer(answer.raw)) {
+				fail();
+				return;
+			}
+			const parsed = main_core.processHTML(answer.raw, false);
+			const container = main_core.Dom.create('div', {
+				html: parsed.HTML
+			}).querySelector(`#${this.#grid.getContainerId()}`);
+			if (!main_core.Type.isElementNode(container)) {
+				fail();
+				return;
+			}
+			const scripts = parsed.SCRIPT.filter(script => !(script.isInternal && PAGE_DATA_SCRIPT.test(script.JS)));
+			if (parsed.STYLE.length > 0) {
+				main_core.loadCSS(parsed.STYLE);
+			}
+			main_core.ajax.processScripts(scripts, true);
+			if (!this.#isViewActual(viewEpoch)) {
+				this.#releaseOwnLoading(operation, row);
+				resolve('stale');
+				return;
+			}
+			this.#holdRowFocus();
+			const updates = this.#rowUpdates;
+			updates.isApplyingOwnAnswer = true;
+			updates.ownAnswersDrawn += 1;
+			try {
+				this.#applyOwnAnswer(operation, row, request, this.#readGridAnswer(container));
+			} catch (error) {
+				this.#consoleError('row update', error);
+				fail();
+				return;
+			} finally {
+				updates.isApplyingOwnAnswer = false;
+			}
+			queueMicrotask(() => {
+				main_core.ajax.processScripts(scripts, false, () => {
+					const gridContainer = this.#grid.getContainer();
+					resolve(main_core.Type.isElementNode(gridContainer) && gridContainer.isConnected ? 'success' : 'stale');
+				});
+			});
+		}
+
+		// A newer foreign request of the grid, started or still on its way, makes our answer obsolete.
+		#isViewActual(viewEpoch) {
+			return this.#rowUpdates.viewEpoch === viewEpoch && this.#rowUpdates.foreignRequests.length === 0;
+		}
+		#isOwnGridAnswer(raw) {
+			return main_core.Type.isStringFilled(raw) && raw.includes(`id="${this.#grid.getContainerId()}"`);
+		}
+
+		// The getters of BX.Grid.Data over the container of an answer of ours.
+		#readGridAnswer(container) {
+			const {
+				settings
+			} = this.#grid;
+			const {
+				Utils
+			} = BX.Grid;
+			const first = className => Utils.getByClass(container, settings.get(className), true);
+			const all = className => Utils.getByClass(container, settings.get(className));
+			return {
+				getResponse: () => container,
+				getContainer: () => main_core.Dom.hasClass(container, settings.get('classContainer')) ? container : first('classContainer'),
+				getHeadRows: () => all('classHeadRow'),
+				getBodyRows: () => all('classBodyRow'),
+				getFootRows: () => all('classFootRow'),
+				getMoreButton: () => first('classMoreButton'),
+				getPagination: () => {
+					const pagination = first('classPagination');
+					return main_core.Type.isDomNode(pagination) ? main_core.firstChild(pagination) : pagination;
+				},
+				getCounterTotal: () => Utils.getBySelector(container, `.${settings.get('classCounterTotal')} .${settings.get('classPanelCellContent')}`, true),
+				getActionPanel: () => first('classActionPanel')
+			};
+		}
+
+		// Row.update, Row.remove and Grid.reloadTable of the frame, step by step, with their events and callback.
+		#applyOwnAnswer(operation, row, request, answer) {
+			const grid = this.#grid;
+			grid.enableCheckAllCheckboxes();
+			if (operation.kind === 'reload') {
+				this.#applyOwnReload(answer);
+				return;
+			}
+			const updater = grid.getUpdater();
+			const bodyRows = answer.getBodyRows();
+			updater.updateBodyRows(bodyRows);
+			row?.stateUnload();
+			grid.getRows().reset();
+			this.#nameRowActions();
+			updater.updateFootRows(answer.getFootRows());
+			updater.updatePagination(answer.getPagination());
+			updater.updateMoreButton(answer.getMoreButton());
+			updater.updateCounterTotal(answer.getCounterTotal());
+			grid.bindOnRowEvents();
+			grid.adjustEmptyTable(bodyRows);
+			grid.bindOnMoreButtonEvents();
+			grid.bindOnClickPaginationLinks();
+			grid.updateCounterDisplayed();
+			grid.updateCounterSelected();
+			this.#reinitSortable();
+			const {
+				id
+			} = request.data;
+			const data = request.rowData;
+			const eventName = operation.kind === 'update' ? 'Grid::rowUpdated' : 'Grid::rowRemoved';
+			main_core.onCustomEvent(window, eventName, [{
+				id,
+				data,
+				grid,
+				response: answer
+			}]);
+			main_core.onCustomEvent(window, 'Grid::updated', [grid]);
+			if (main_core.Type.isFunction(operation.callback)) {
+				operation.callback({
+					id,
+					data,
+					grid,
+					response: answer
+				});
+			}
+		}
+		#applyOwnReload(answer) {
+			const grid = this.#grid;
+			const updater = grid.getUpdater();
+			main_core.onCustomEvent(window, 'BX.Main.Grid:onBeforeReload', [grid]);
+			grid.getRows().reset();
+			const bodyRows = answer.getBodyRows();
+			updater.updateContainer(answer.getContainer());
+			if (main_core.Type.isFunction(updater.updateSettingsWindow)) {
+				updater.updateSettingsWindow(answer.getContainer());
+			}
+			updater.updateHeadRows(answer.getHeadRows());
+			updater.updateBodyRows(bodyRows);
+			this.#nameRowActions();
+			updater.updateFootRows(answer.getFootRows());
+			updater.updatePagination(answer.getPagination());
+			updater.updateMoreButton(answer.getMoreButton());
+			updater.updateCounterTotal(answer.getCounterTotal());
+			grid.adjustEmptyTable(bodyRows);
+			grid.bindOnRowEvents();
+			grid.bindOnMoreButtonEvents();
+			grid.bindOnClickPaginationLinks();
+			grid.bindOnClickHeader();
+			grid.bindOnCheckAll();
+			grid.updateCounterDisplayed();
+			grid.updateCounterSelected();
+			grid.disableActionsPanel();
+			grid.disableForAllCounter();
+			if (grid.getParam('SHOW_ACTION_PANEL')) {
+				updater.updateGroupActions(answer.getActionPanel());
+			}
+			this.#reinitSortable();
+			this.#rowUpdates.isFadeHeld = false;
+			grid.tableUnfade();
+			main_core.onCustomEvent(window, 'Grid::updated', [grid]);
+			if (grid.getParam('ALLOW_PIN_HEADER')) {
+				// eslint-disable-next-line no-underscore-dangle
+				grid.getPinHeader()._onGridUpdate();
+			}
+		}
+		#reinitSortable() {
+			if (this.#grid.getParam('ALLOW_COLUMNS_SORT')) {
+				this.#grid.colsSortable.reinit();
+			}
+			if (this.#grid.getParam('ALLOW_ROWS_SORT')) {
+				this.#grid.rowsSortable.reinit();
+			}
+		}
+
+		// The failure of a request of ours goes to the visible message of a failed read of the shell, released in the
+		// same order: the busy state, then the fade of a read of ours, then the message. Nothing is announced.
+		#failOwnOperation(operation, row) {
+			if (operation.kind === 'reload') {
+				this.#setShellBusy(false);
+			}
+			this.#releaseOwnLoading(operation, row);
+			this.#showLoadError();
+		}
+
+		// An answer of ours redraws the whole body, so the control the user is on goes whatever row was read: its address
+		// is taken right before the body goes. Until the answer has its outcome the focus it takes has one owner, and the
+		// platform restoration of a lost focus, which would put it on another control first, is turned down meanwhile.
+		#holdRowFocus() {
+			const updates = this.#rowUpdates;
+			updates.focusIntent?.release();
+			updates.focusIntent = null;
+			const address = this.captureRowFocus(document.activeElement);
+			if (address === null) {
+				return;
+			}
+			const turnDownPlatformRestore = event => {
+				if (this.#isFocusLost(document.activeElement)) {
+					event.preventDefault();
+				}
+			};
+			main_core.Event.bind(document, ui_a11y.RESTORE_FOCUS_EVENT, turnDownPlatformRestore, true);
+			updates.focusIntent = {
+				address,
+				release: () => main_core.Event.unbind(document, ui_a11y.RESTORE_FOCUS_EVENT, turnDownPlatformRestore, true)
+			};
+		}
+
+		// The focus goes back only once the answer is drawn, and only while nothing holds it: a control, a field or
+		// a window the user went to meanwhile keeps it, and the surface that holds it decides where it goes later.
+		#settleRowFocus(outcome) {
+			const intent = this.#rowUpdates.focusIntent;
+			if (!intent) {
+				return;
+			}
+			this.#rowUpdates.focusIntent = null;
+			intent.release();
+			if (outcome === 'success') {
+				this.#applyShellFocus(this.resolveRowFocus(intent.address));
+			}
+		}
+
+		// A row speaks only for the row the user is on, once an answer that changed it is drawn and the focus is back in
+		// it. Answers that follow one another speak once, by the last of them, of the state they left; a failure speaks
+		// through its visible message alone, and an answer a foreign read overtook leaves the rows to that read.
+		#settleRowAnnouncement(outcome, focusedFlowId) {
+			const updates = this.#rowUpdates;
+			if (outcome === 'success') {
+				updates.drawnAnswer = {
+					viewEpoch: updates.viewEpoch,
+					flowId: focusedFlowId
+				};
+			}
+			const drawn = updates.drawnAnswer;
+			if (drawn === null || updates.waiting.length > 0) {
+				return;
+			}
+			updates.drawnAnswer = null;
+			if (outcome === 'failure' || !this.#isViewActual(drawn.viewEpoch)) {
+				return;
+			}
+			this.#announceFocusedRow(drawn.flowId);
+			this.#rememberRowSnapshots();
+		}
+
+		// A row that shows what it was last drawn with is not announced, however late an echo of the same state comes; a
+		// row that came back to an earlier state is, as any other change.
+		#announceFocusedRow(flowId) {
+			const row = this.#getVisibleRows().find(candidate => this.#readFlowId(candidate) === flowId);
+			if (!row || !row.getNode().contains(document.activeElement)) {
+				return;
+			}
+			const heard = this.#rowUpdates.rowSnapshots?.get(flowId);
+			const flowName = this.#readFlowName(row);
+			if (heard === undefined || heard === this.#readRowSnapshot(row) || flowName === '') {
+				return;
+			}
+			try {
+				// Two changes in a row may read the same: each is a message of its own, not a repeat to drop.
+				const message = Grid.composeAnnouncement({
+					type: 'rowUpdated',
+					flowName
+				});
+				ui_a11y.LiveAnnouncer.announce(message, 'polite', {
+					preserveDuplicates: true
+				});
+			} catch (error) {
+				this.#consoleError('announcement', error);
+			}
+		}
+		#rememberRowSnapshots() {
+			this.#rowUpdates.rowSnapshots = new Map(this.#getVisibleRows().map(row => [this.#readFlowId(row), this.#readRowSnapshot(row)]));
+		}
+
+		// What a user gets from a row: the name of the flow, which controls of ours it offers, and what its cells say and
+		// count. The look of a control, a frame of a motion, the time elapsed and the focus are not part of it.
+		#readRowSnapshot(row) {
+			const flowId = this.#readFlowId(row);
+			return JSON.stringify({
+				name: this.#readFlowName(row),
+				actions: OWN_ROW_CONTROLS.map(({
+					action
+				}) => this.#isOffered(this.#findRowControl(row, flowId, action))),
+				cells: [...row.getNode().cells].map(cell => [this.#readShownText(cell, ELAPSED_TIME_SELECTOR), ...[...cell.querySelectorAll('[data-total]')].map(node => node.dataset.total)])
+			});
+		}
+		#readFlowName(row) {
+			const name = row.getNode().querySelector(FLOW_NAME_SELECTOR);
+			return main_core.Type.isElementNode(name) ? this.#readShownText(name) : '';
+		}
+		#readShownText(node, skippedSelector = null) {
+			const texts = [];
+			const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+			for (let text = walker.nextNode(); text !== null; text = walker.nextNode()) {
+				const parent = text.parentElement;
+				if (!UNSHOWN_TEXT_PARENTS.has(parent?.tagName) && (skippedSelector === null || parent?.closest(skippedSelector) === null)) {
+					texts.push(text.data);
+				}
+			}
+			return texts.join(' ').replaceAll(/\s+/g, ' ').trim();
+		}
+
+		// A foreign read draws rows the shell or the frame speaks of: what it drew is taken as heard, read once the frame
+		// shows the rows. An answer of ours drawn before that reads them itself when it ends.
+		#onRowsRedrawn(event) {
+			const updates = this.#rowUpdates;
+			if (!this.#isOwnGridEvent(event) || updates.isApplyingOwnAnswer) {
+				return;
+			}
+			const shown = this.#whenGridShown();
+			if (shown === null) {
+				this.#rememberRowSnapshots();
+				return;
+			}
+			const ownAnswersDrawn = updates.ownAnswersDrawn;
+			// eslint-disable-next-line promise/catch-or-return
+			shown.then(() => {
+				if (updates.ownAnswersDrawn === ownAnswersDrawn) {
+					this.#getLiveBinding().#rememberRowSnapshots();
+				}
+			});
 		}
 		#moveRowToFirstPosition(rowId) {
 			return new Promise(resolve => {
 				const inputRow = this.#getRowById(rowId);
 				const firstRow = this.#isPinned(inputRow.getNode()) ? this.#getFirstPinnedRow() : this.#getFirstUnpinnedRow();
-
-				// eslint-disable-next-line @bitrix24/bitrix24-rules/no-native-dom-methods
-				this.#grid.getRows().insertBefore(rowId, firstRow.getId());
+				this.#keepFocusInMovedRow(inputRow, () => {
+					// eslint-disable-next-line @bitrix24/bitrix24-rules/no-native-dom-methods
+					this.#grid.getRows().insertBefore(rowId, firstRow.getId());
+				});
 
 				// eslint-disable-next-line promise/catch-or-return
 				this.#highlightRow(rowId).then(() => {
@@ -1030,15 +2450,26 @@ this.BX.Tasks = this.BX.Tasks || {};
 				});
 			});
 		}
-		#highlightRow(rowId) {
-			return new Promise(resolve => {
-				const rowNode = this.#getRowById(rowId).getNode();
-				main_core.Event.bindOnce(rowNode, 'animationend', () => {
-					resolve();
-					main_core.Dom.removeClass(rowNode, 'tasks-flow__list-flow-highlighted');
-				});
-				main_core.Dom.addClass(rowNode, 'tasks-flow__list-flow-highlighted');
-			});
+
+		// The frame moves the row node itself, and a node taken out of the document drops the focus it holds. The element
+		// the user is on takes it back in its new place at once: the focus does not wait on the body for the read of the
+		// row, and the platform restoration of a lost focus finds nothing to give back.
+		#keepFocusInMovedRow(row, move) {
+			const active = document.activeElement;
+			const focused = row.getNode().contains(active) ? active : null;
+			move();
+			if (focused?.isConnected) {
+				this.#applyShellFocus(focused);
+			}
+		}
+		async #highlightRow(rowId) {
+			const rowNode = this.#getRowById(rowId)?.getNode();
+			if (!main_core.Type.isElementNode(rowNode)) {
+				return;
+			}
+			main_core.Dom.addClass(rowNode, 'tasks-flow__list-flow-highlighted');
+			await QueueAnimationHelper.waitForMotionEnd(rowNode, 'animationend');
+			main_core.Dom.removeClass(rowNode, 'tasks-flow__list-flow-highlighted');
 		}
 		#isFirstRow(rowId) {
 			const inputRow = this.#getRowById(rowId);
@@ -1105,9 +2536,20 @@ this.BX.Tasks = this.BX.Tasks || {};
 
 		// One binding per grid answers the events of the page: the binding built before this one over the same
 		// grid drops its subscriptions, so a read is announced once, the region is made busy once and the focus
-		// is moved once, however many times the page built its bindings.
+		// is moved once, however many times the page built its bindings. A binding rebuilt over the same instance of
+		// the grid, as a script of an answer may do it, carries on with what the previous one had going: the requests
+		// of the grid in their order, the foreign requests on their way, the focus an answer of ours took from a row with
+		// its address, the drawn answer still to be announced with what the rows were last drawn with, and the read of
+		// the shell.
 		#takePlaceOfPreviousBinding() {
-			Grid.#bindings.get(this.#params.gridId)?.#unsubscribeFromEvents();
+			const previous = Grid.#bindings.get(this.#params.gridId);
+			if (previous && previous.#grid === this.#grid) {
+				this.#rowUpdates = previous.#rowUpdates;
+				this.#shellRead = previous.#shellRead;
+				this.#pendingFilterRequests = previous.#pendingFilterRequests;
+			}
+			previous?.#flowLimitBridge.dispose();
+			previous?.#unsubscribeFromEvents();
 			Grid.#bindings.set(this.#params.gridId, this);
 		}
 		#subscribe(eventName, handler) {
@@ -1123,7 +2565,9 @@ this.BX.Tasks = this.BX.Tasks || {};
 				this.#activateHint();
 				this.#highlightAddedFlow();
 				this.#colorPinnedRows();
+				this.#nameRowActions();
 			});
+			this.#subscribe('Grid::updated', this.#onRowsRedrawn.bind(this));
 		}
 
 		// Grid events are emitted without an address and arrive from every grid of the page, so each handler
@@ -1235,7 +2679,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 		// waits for another filter request is left to that request.
 		#onAjaxFailure(event) {
 			const config = this.#getEventArguments(event)[2];
-			if (!this.#isOwnGridRequest(config) || this.#isRowRequest(config)) {
+			if (!this.#isOwnGridRequest(config) || this.#isRowRequest(config) || this.#rowUpdates.ownConfigs.has(config)) {
 				return;
 			}
 
@@ -1260,6 +2704,100 @@ this.BX.Tasks = this.BX.Tasks || {};
 				this.#applyShellFocus(this.#getShellFocusTarget(read));
 			}
 			this.#showLoadError();
+		}
+
+		// Every request of the frame for the grid redraws what an answer of ours would. From its Grid::beforeRequest to
+		// its confirmed end no request of ours goes, and the one already on its way becomes obsolete. Only the transport
+		// confirms the end: the success finish or the failure of that very request. A request the transport got no answer
+		// to, status 0, ends the same way: BX.ajax has closed it by then and nothing of it comes later. An end only
+		// releases the barrier and is no outcome of a request of ours. A request whose end never comes keeps the barrier
+		// until the page is left.
+		#subscribeToForeignRequests() {
+			this.#subscribe('Grid::beforeRequest', this.#onForeignRequestStart.bind(this));
+			this.#subscribe('onAjaxSuccess', this.#onForeignRequestAnswer.bind(this));
+			this.#subscribe('onAjaxSuccessFinish', this.#onForeignRequestFinish.bind(this));
+			this.#subscribe('onAjaxFailure', this.#onForeignRequestFailure.bind(this));
+		}
+		#onForeignRequestStart(event) {
+			const updates = this.#rowUpdates;
+			const eventArgs = this.#getEventArguments(event)[1];
+			if (updates.isStartingOwnRequest || !main_core.Type.isObject(eventArgs) || eventArgs.gridId !== this.#params.gridId) {
+				return;
+			}
+			const request = {
+				config: null
+			};
+			updates.foreignRequests.push(request);
+			updates.viewEpoch += 1;
+
+			// Data.request reads the cancel once every handler of the event has run.
+			queueMicrotask(() => {
+				if (eventArgs.cancelRequest === true) {
+					this.#settleForeignRequest(request);
+				}
+			});
+		}
+
+		// The transport reports the answer before the success finish, so the config is tied to its record here: the finish
+		// comes later and ends that very record.
+		#onForeignRequestAnswer(event) {
+			const config = this.#getEventArguments(event)[1];
+			const request = this.#findForeignRequest(config, true);
+			if (request !== null) {
+				request.config = config;
+			}
+		}
+		#onForeignRequestFinish(event) {
+			const config = this.#getEventArguments(event)[0];
+			const request = this.#findForeignRequest(config, false);
+			if (request !== null) {
+				this.#rowUpdates.settledConfigs.add(config);
+				this.#settleForeignRequest(request);
+			}
+		}
+		#onForeignRequestFailure(event) {
+			const config = this.#getEventArguments(event)[2];
+			const request = this.#findForeignRequest(config, true);
+			if (request !== null) {
+				this.#rowUpdates.settledConfigs.add(config);
+				this.#settleForeignRequest(request);
+			}
+		}
+
+		// A record is found by the config the transport reported for it; an answer or a failure without one takes the
+		// earliest record still waiting for its config. Requests of ours, of other grids, and an end reported once
+		// already, find nothing.
+		#findForeignRequest(config, canTakeWaiting) {
+			const updates = this.#rowUpdates;
+			if (!this.#isOwnGridRequest(config) || updates.ownConfigs.has(config) || updates.settledConfigs.has(config)) {
+				return null;
+			}
+			const bound = updates.foreignRequests.find(request => request.config === config);
+			if (bound !== undefined) {
+				return bound;
+			}
+			return (canTakeWaiting ? updates.foreignRequests.find(request => request.config === null) : null) ?? null;
+		}
+		#settleForeignRequest(request) {
+			const updates = this.#rowUpdates;
+			const index = updates.foreignRequests.indexOf(request);
+			if (index === -1) {
+				return;
+			}
+			updates.foreignRequests.splice(index, 1);
+
+			// The transport reports the end from inside the handlers of the frame: ours go after them.
+			queueMicrotask(() => {
+				if (updates.foreignRequests.length > 0) {
+					return;
+				}
+				const binding = this.#getLiveBinding();
+				if (updates.isUnfadeOwed && !updates.isFadeHeld) {
+					binding.#unfadeOwnRead();
+				}
+				updates.isUnfadeOwed = false;
+				binding.#startNextRowOperation();
+			});
 		}
 
 		// The failure event carries only the request config: the frame puts the grid id into the address and
@@ -1457,7 +2995,9 @@ this.BX.Tasks = this.BX.Tasks || {};
 			await processItemAnimation();
 			return Promise.resolve();
 		}
-		#processItemAnimation(item) {
+
+		// A failed motion does not stop the queue: the read of the row that follows draws the row anyway.
+		async #processItemAnimation(item) {
 			const {
 				data: {
 					action,
@@ -1465,83 +3005,78 @@ this.BX.Tasks = this.BX.Tasks || {};
 					id
 				}
 			} = item;
-			return new Promise((resolve, reject) => {
-				if (action === 'flow_update' && 'activity' in actionParams && this.#isRowExist(id)) {
-					if (this.#isFirstPage() && !this.#isFirstRow(id)) {
-						// eslint-disable-next-line promise/catch-or-return
-						this.#moveRowToFirstPosition(id).then(() => {
-							new QueueAnimation(this.#grid, actionParams).start().then(() => resolve()).catch(() => resolve());
-						});
-					} else {
-						new QueueAnimation(this.#grid, actionParams).start().then(() => resolve()).catch(() => resolve());
-					}
-				} else {
-					resolve();
+			if (action !== 'flow_update' || !('activity' in actionParams) || !this.#isRowExist(id)) {
+				return;
+			}
+			try {
+				if (this.#isFirstPage() && !this.#isFirstRow(id)) {
+					await this.#moveRowToFirstPosition(id);
 				}
-			});
+				await new QueueAnimation(this.#grid, actionParams).start();
+			} catch {
+				// The row is read again right after the motion.
+			}
 		}
+
+		// A failure rejects, so the batch of the queue ends instead of waiting forever; the queue manager decides
+		// whether the batch is tried again.
 		#getMapIds(taskIds) {
-			return new Promise(resolve => {
-				// eslint-disable-next-line promise/catch-or-return
-				main_core.ajax.runComponentAction('bitrix:tasks.flow.list', 'getMapIds', {
-					mode: 'class',
-					data: {
-						taskIds
-					}
-				}).then(response => {
-					resolve(main_core.Type.isArray(response.data) ? {} : response.data);
-				}).catch(error => {
-					this.#consoleError('getMapIds', error);
-				});
+			return main_core.ajax.runComponentAction('bitrix:tasks.flow.list', 'getMapIds', {
+				mode: 'class',
+				data: {
+					taskIds
+				}
+			}).then(response => main_core.Type.isArray(response.data) ? {} : response.data).catch(error => {
+				this.#consoleError('getMapIds', error);
+				throw error;
 			});
 		}
 		#onReload(event) {}
+
+		// The batch ends once every request it started has its outcome: the next batch reads the rows this one drew.
 		#executeQueue(items, handlers) {
-			return new Promise((resolve, reject) => {
-				items.forEach(item => {
-					const {
-						data: {
-							action,
-							actionParams,
-							id
-						}
-					} = item;
-					if (handlers[action]) {
-						handlers[action].apply(this, [actionParams, id]);
+			const operations = items.map(item => {
+				const {
+					data: {
+						action,
+						actionParams,
+						id
 					}
-				});
-				resolve();
+				} = item;
+				return handlers[action]?.apply(this, [actionParams, id]);
 			});
+			return Promise.all(operations).then(() => {});
 		}
 		#commentReadAll() {
-			this.#reload();
+			return this.#reload();
 		}
 		#onFlowAdd(data, flowId) {
 			if (this.#isRowExist(flowId)) {
-				return;
+				return null;
 			}
 			if (this.#isFirstPage()) {
 				this.#addedFlowId = flowId;
-				this.#reload();
+				return this.#reload();
 			}
+			return null;
 		}
 		#onFlowUpdate(data, flowId) {
 			if (!this.#isRowExist(flowId)) {
-				return;
+				return null;
 			}
-			this.#updateRow(flowId, 'update');
+			return this.#updateRow(flowId, 'update');
 		}
 		#onFlowPinned(data, flowId) {
 			if (!this.#isRowExist(flowId)) {
-				return;
+				return null;
 			}
-			this.#updateRow(flowId);
+			return this.#updateRow(flowId);
 		}
 		#onFlowDelete(data, flowId) {
 			if (!this.#isRowExist(flowId)) {
-				return;
+				return null;
 			}
-			this.#removeRow(flowId);
+			return this.#removeRow(flowId);
 		}
 		#afterRowUpdated(id, data, grid, response) {
 			if (this.#rowIdForMyTasksAhaMoment) {
@@ -1733,6 +3268,28 @@ this.BX.Tasks = this.BX.Tasks || {};
 					main_core.Dom.addClass(node, 'tasks-flow_list_row_pinned');
 				} else {
 					main_core.Dom.removeClass(node, 'tasks-flow_list_row_pinned');
+				}
+			});
+		}
+
+		// main.ui.grid names the actions button of a row after the title of its default action. A flow row has none, so
+		// the button would be read by the id of the row; it is named after its flow on every draw instead.
+		#nameRowActions() {
+			if (!main_core.Loc.hasMessage(ROW_ACTIONS_PHRASE)) {
+				return;
+			}
+			const buttonClass = this.#grid.settings.get('classRowActionButton');
+			this.#grid.getRows().getBodyChild().forEach(row => {
+				const button = row.getNode().querySelector(`.${buttonClass}`);
+				const flowName = this.#readFlowName(row);
+				if (!main_core.Type.isElementNode(button) || flowName === '') {
+					return;
+				}
+				const label = main_core.Loc.getMessage(ROW_ACTIONS_PHRASE, {
+					[FLOW_PLACEHOLDER]: flowName
+				});
+				if (button.getAttribute('aria-label') !== label) {
+					main_core.Dom.attr(button, 'aria-label', label);
 				}
 			});
 		}

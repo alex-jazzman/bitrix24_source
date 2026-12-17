@@ -21,6 +21,14 @@ export type RenameRequest = {
 	newName: string,
 };
 
+/** Renaming of an opening which has no session of a document: the object is named by its unified link. */
+export type UnifiedLinkRenameRequest = {
+	uniqueCode: string,
+	newName: string,
+	autoCorrect: boolean,
+	generateUniqueName: boolean,
+};
+
 export type EditorDto = {
 	code: string,
 	name: string,

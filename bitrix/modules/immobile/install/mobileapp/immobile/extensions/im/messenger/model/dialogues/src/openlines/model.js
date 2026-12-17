@@ -11,6 +11,23 @@ jn.define('im/messenger/model/dialogues/openlines/model', (require, exports, mod
 	const { LoggerManager } = require('im/messenger/lib/logger');
 	const logger = LoggerManager.getInstance().getLogger('model--dialogues-openLines');
 
+	/**
+	 * @param {OpenlinesSessionModelState} existingItem
+	 * @param {Partial<OpenlinesSessionModelState>} element
+	 * @return {OpenlinesSessionModelState}
+	 */
+	function mergeSession(existingItem, element)
+	{
+		const fields = mergeImmutable(existingItem, element);
+		// A deep merge would keep links of entities the server has already unbound.
+		if ('crm' in element)
+		{
+			fields.crm = element.crm === null ? null : mergeImmutable(element.crm);
+		}
+
+		return fields;
+	}
+
 	/** @type {OpenlinesModel} */
 	const openlinesModel = {
 		namespaced: true,
@@ -33,6 +50,53 @@ jn.define('im/messenger/model/dialogues/openlines/model', (require, exports, mod
 			getSessionStatus: (state) => (chatId) => {
 				return state.collection[chatId]?.status ?? null;
 			},
+
+			/**
+			 * @function dialoguesModel/openlinesModel/getCrm
+			 * @return {OpenlinesCrm | null}
+			 */
+			getCrm: (state) => (chatId) => {
+				return state.collection[chatId]?.crm ?? null;
+			},
+
+			/**
+			 * @function dialoguesModel/openlinesModel/findLineName
+			 * @return {string} the name stored with any session of the line, empty when none has it
+			 */
+			findLineName: (state) => (lineId) => {
+				if (!Type.isNumber(lineId) || lineId <= 0)
+				{
+					return '';
+				}
+
+				const session = Object.values(state.collection).find((item) => {
+					return item.lineId === lineId && Type.isStringFilled(item.lineName);
+				});
+
+				return session?.lineName ?? '';
+			},
+
+			/**
+			 * @function dialoguesModel/openlinesModel/isBlocked
+			 * @return {boolean}
+			 */
+			isBlocked: (state) => (chatId) => {
+				const session = state.collection[chatId];
+
+				// blockDate is the end of the connector reply window in seconds: the session is blocked once it has passed.
+				// The block reason is not checked, the server fills an empty one with '0'.
+				return Boolean(session && session.blockDate > 0 && session.blockDate * 1000 < Date.now());
+			},
+
+			/**
+			 * @function dialoguesModel/openlinesModel/isOperator
+			 * @return {boolean}
+			 */
+			isOperator: (state) => (chatId, userId) => {
+				const session = state.collection[chatId];
+
+				return Boolean(session && session.operatorId > 0 && session.operatorId === userId);
+			},
 		},
 		actions: {
 			/** @function dialoguesModel/openlinesModel/set */
@@ -54,7 +118,7 @@ jn.define('im/messenger/model/dialogues/openlines/model', (require, exports, mod
 						{
 							updateItems.push({
 								chatId: element.chatId,
-								fields: mergeImmutable(existingItem, element),
+								fields: mergeSession(existingItem, element),
 							});
 						}
 						else
@@ -95,9 +159,27 @@ jn.define('im/messenger/model/dialogues/openlines/model', (require, exports, mod
 					actionName: 'update',
 					data: [{
 						chatId,
-						fields: mergeImmutable(existingItem, validate(fields)),
+						fields: mergeSession(existingItem, validate(fields)),
 					}],
 				});
+			},
+			/**
+			 * @function dialoguesModel/openlinesModel/delete
+			 * @return {boolean}
+			 */
+			delete: (store, payload) => {
+				const { chatId } = payload;
+				if (!store.state.collection[chatId])
+				{
+					return false;
+				}
+
+				store.commit('delete', {
+					actionName: 'delete',
+					data: { chatId },
+				});
+
+				return true;
 			},
 		},
 		mutations: {
@@ -122,6 +204,15 @@ jn.define('im/messenger/model/dialogues/openlines/model', (require, exports, mod
 				payload.data.forEach(({ chatId, fields }) => {
 					state.collection[chatId] = fields;
 				});
+			},
+			/**
+			 * @param state
+			 * @param {MutationPayload<OpenlinesDeleteData, OpenlinesDeleteAction>} payload
+			 */
+			delete: (state, payload) => {
+				logger.log('OpenlinesModel: delete mutation', payload);
+
+				delete state.collection[payload.data.chatId];
 			},
 		},
 	};

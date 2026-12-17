@@ -148,7 +148,6 @@ $MESS["CALL_ADMIN_ALLOWED_SCREENSHARE_FOR_ALL_BY_SETTINGS_F"] = "#INITIATOR_NAME
 $MESS["CALL_RAISE_HAND_NOTIFY_ALLOW"] = "Разрешить";
 $MESS["CALL_ADMIN_TURN_OFF_FOR_ALL_LABEL"] = "Отключить всем сразу";
 $MESS["CALL_RISE_YOU_HAND_IN_HINT"] = "Запросить сейчас";
-$MESS["CALL_ADMIN_PROHIBITED_TURN_ON_PARTICIPANTS_MICROPHONES_HINT"] = "[hint-label]#INITIATOR_NAME# запретил включать микрофоны. Чтобы что-то сказать, нажмите на[/hint-label] #RISE_HAND_ICON# [label-or]или[/label-or] #REQUEST_NOW_BUTTON#";
 $MESS["CALL_YOU_HAVE_BEEN_APPOINTED_AS_ADMIN"] = "Теперь вам доступны права администратора в звонке";
 $MESS["CALL_DEFAULT_NAME_OF_MODERATOR"] = "Администратор";
 $MESS["CALL_ADMIN_ALLOWED_TURN_ON_ALL_FOR_YOU_BY_HANDRAISE_M"] = "#INITIATOR_NAME# разрешил вам включать микрофон, камеру и демонстрацию";
@@ -287,8 +286,14 @@ $MESS["CALL_WEB_BACKGROUND_AHA_MOMENT_TEXT"] = "Размойте фон или �
 // the portal, and the state of a button nobody stands on is never spoken. The microphone is named
 // in the phrase because nothing else in the announcement points at it
 $MESS["CALL_VIEW_MIC_ANNOUNCE_ON"] = "Микрофон включён";
+$MESS['CALL_ADMIN_PROHIBITED_TURN_ON_PARTICIPANTS_MICROPHONES_HINT_F'] = '[hint-label]#INITIATOR_NAME# запретила включать микрофоны. Чтобы что-то сказать, нажмите на[/hint-label] #RISE_HAND_ICON# [label-or]или[/label-or] #REQUEST_NOW_BUTTON#';
+$MESS['CALL_ADMIN_PROHIBITED_TURN_ON_PARTICIPANTS_MICROPHONES_HINT_M'] = '[hint-label]#INITIATOR_NAME# запретил включать микрофоны. Чтобы что-то сказать, нажмите на[/hint-label] #RISE_HAND_ICON# [label-or]или[/label-or] #REQUEST_NOW_BUTTON#';
 $MESS['CALL_CAMERA_RECOVERY_FAILED_HINT'] = 'Не удалось вернуть камеру после сбоя. Вы можете включить её вручную';
 $MESS['CALL_CAMERA_RECOVERY_TURN_ON_CAMERA'] = 'Включить камеру';
+$MESS['CALL_ERROR_JOIN_FAILED'] = 'Не удалось подключиться к звонку. Попробуйте ещё раз или обратитесь в службу поддержки';
+$MESS['CALL_ERROR_JOIN_FAILED_WITH_CODE'] = 'Не удалось подключиться к звонку (код ошибки: #ERROR_CODE#). Попробуйте ещё раз или сообщите код в службу поддержки';
+$MESS['CALL_ERROR_JOIN_ACCESS_DENIED'] = 'Не удалось подключиться к звонку: нет доступа';
+$MESS['CALL_ERROR_CAMERA_NOT_FOUND'] = 'Камера не найдена';
 $MESS['CALL_MICROPHONE_MUTED_BY_SYSTEM'] = 'Микрофон выключен на компьютере или гарнитуре. Проверьте доступ к микрофону и его громкость в настройках компьютера';
 $MESS['CALL_MICROPHONE_NO_SIGNAL'] = 'Микрофон не передаёт звук. Проверьте доступ к микрофону в настройках компьютера и перезапустите браузер';
 $MESS["CALL_VIEW_MIC_ANNOUNCE_OFF"] = "Микрофон выключен";

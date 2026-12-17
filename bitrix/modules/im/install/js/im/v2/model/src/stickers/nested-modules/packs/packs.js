@@ -117,6 +117,11 @@ export class PacksModel extends BuilderModel
 				const keys = payload.map((item) => this.#getPackKey(item));
 				store.commit('addSortOrder', keys);
 			},
+			/** @function stickers/packs/prependSortOrder */
+			prependSortOrder: (store: Store, payload: PackIdentifier[]) => {
+				const keys = payload.map((item) => this.#getPackKey(item));
+				store.commit('prependSortOrder', keys);
+			},
 			/** @function stickers/packs/delete */
 			delete: (store: Store, payload: PackIdentifier) => {
 				const packKey = this.#getPackKey(payload);
@@ -136,10 +141,13 @@ export class PacksModel extends BuilderModel
 				state.collection.delete(payload.key);
 				state.sortedKeys = state.sortedKeys.filter((key) => key !== payload.key);
 			},
+			// pages come in the order of the server, so a page goes after what is already placed
 			addSortOrder: (state: PacksState, keys: string[]) => {
-				const existingKeys = new Set(state.sortedKeys);
-				const newKeys = keys.filter((key) => !existingKeys.has(key));
-				state.sortedKeys = [...state.sortedKeys, ...newKeys];
+				state.sortedKeys = [...state.sortedKeys, ...this.#unplacedKeys(state, keys)];
+			},
+			// the server keeps the newest pack first, and a pack already placed keeps its place
+			prependSortOrder: (state: PacksState, keys: string[]) => {
+				state.sortedKeys = [...this.#unplacedKeys(state, keys), ...state.sortedKeys];
 			},
 			update: (state: PacksState, payload: {key: string, fields: Partial<Pack>}) => {
 				const pack = state.collection.get(payload.key);
@@ -161,5 +169,12 @@ export class PacksModel extends BuilderModel
 	#getPackKey({ id, type }: PackIdentifier): string
 	{
 		return `${id}:${type}`;
+	}
+
+	#unplacedKeys(state: PacksState, keys: string[]): string[]
+	{
+		const placedKeys = new Set(state.sortedKeys);
+
+		return keys.filter((key) => !placedKeys.has(key));
 	}
 }

@@ -5,9 +5,10 @@
 	/* The rule between the columns is the colour of the mockup. The divider of the design system is
 	   a warmer grey and reads as another line entirely next to the one the design asks for. */
 	--call-sync-calls-layout-color-divider: #edeff1;
-	/* The blue of the section: the mark of a chosen filter and the border of the search being typed in
-	   (css/call-list-header.css). It is the blue the list of chats fills its row with; the design system
-	   holds no token of this value, and its accent blue is far harder than the page asks for. */
+	/* The blue of the section: the fill of the selected row (css/call-row.css), the mark of a chosen filter
+	   and the border of the search being typed in (css/call-list-header.css). It is the blue the list of
+	   chats fills its row with; the design system holds no token of this value, and its accent blue is far
+	   harder than the page asks for. */
 	--call-sync-calls-color-accent: #00ace3;
 
 	display: flex;
@@ -16,7 +17,9 @@
 }
 
 /* Text for the screen reader only. ui.a11y ships VisuallyHidden, but this extension does not
-   depend on ui.a11y, so its recipe is repeated here. */
+   depend on ui.a11y, so its recipe is repeated here. A new hidden phrase takes the utility class;
+   the title of the page keeps its own. */
+.call-sync-calls-visually-hidden,
 .call-sync-calls-layout__title {
 	position: absolute;
 	width: 1px;
@@ -81,8 +84,9 @@
 	overflow-anchor: none;
 }
 
-/* The area is the stop of the Tab walk, and a focus nobody can see is a focus nobody can follow. The
-   ring is inset, the one the empty state draws: the page container clips its overflow. */
+/* The area is the stop of the Tab walk while no active row stands in the window (otherwise the button of
+   that row is), and a focus nobody can see is a focus nobody can follow. The ring is inset, the one the
+   empty state draws: the page container clips its overflow. */
 .call-sync-calls-list:focus-visible {
 	outline: 1px solid var(--ui-color-accent-main-link);
 	outline-offset: -2px;
@@ -184,11 +188,13 @@
 }
 
 /* Two strips of one shape: the refusal of an appended page under the rows and the refusal of a reload
-   above the area. Both are as tall as a tile of the skeleton -- the height of a row,
+   above the area. Both are at least as tall as a tile of the skeleton -- the height of a row,
    --call-sync-calls-row-height in css/call-row.css; a strip is no descendant of either node, so the
    value is written out and changed together with both. A strip holds two lines, the message and the
    button under it: in one line the message would have to be cut to two words to stand beside the
-   button in a column this narrow.
+   button in a column this narrow. The height is a floor and not a size: with the spacing of the text
+   raised by the reader (WCAG 1.4.12) the two lines grow, and a strip of a fixed height would let the
+   button run over the rows under it.
 
    A line runs along the edge a strip meets the rows on -- the top one here, the bottom one for the
    strip of a reload below: standing next to the rows with nothing between, a strip would be read as
@@ -204,7 +210,7 @@
 	align-content: safe center;
 	justify-items: center;
 	box-sizing: border-box;
-	height: 75px;
+	min-height: 75px;
 	/* The height centres the two lines; the inset keeps the ring of the focus and a message that
 	   wraps off the edge of the strip. */
 	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-lg);
@@ -233,27 +239,30 @@
 	);
 }
 
-/* The height of the row is fixed, so the title is cut to one line. */
+/* Two heights are told apart by the third line of the text, the stack of participants, and not by the kind of call.
+   Both are fixed, so the title is cut to one line. The window of the list counts every row in them (ROW_HEIGHT and
+   ROW_HEIGHT_TALL of virtual-window.ts): a height changed here is changed there as well. */
 .call-sync-calls-row {
 	--call-sync-calls-row-height: 75px;
+	--call-sync-calls-row-height-tall: 105px;
 	--call-sync-calls-row-avatar-size: 40px;
 	/* The colour of a missed call, told apart from the alert of the palette by a name of its own. */
 	--call-sync-calls-row-color-failure: var(--ui-color-accent-main-alert);
+	/* The fill of the selected row is the blue of the section (css/sync-calls-page.css). */
+	--call-sync-calls-row-color-selected: var(--call-sync-calls-color-accent);
+	/* The circle of an unseen record: the alert accent, the role that asks to be looked at, under a name of its own. */
+	--call-sync-calls-row-color-unseen: var(--ui-color-accent-main-alert);
+	--call-sync-calls-row-unseen-size: var(--ui-size-md2);
 
-	display: flex;
 	position: relative;
 	/* A layer of its own keeps the layers inside the row to the row. CallAvatar lifts its body to a z-index of 1, and
 	   without this context that layer ties with the header and, coming later in the markup, is drawn over the menu
 	   of the filter (css/call-list-header.css). */
 	z-index: 0;
-	align-items: center;
-	gap: var(--ui-space-inline-sm);
-	box-sizing: border-box;
-	height: var(--call-sync-calls-row-height);
-	padding: 0 var(--ui-space-inset-md);
 }
 
-/* The divider is drawn above every row but the first one. */
+/* The divider is drawn above the row and not as its border, which would run along the rounded corner of
+   the fill: put out over a filled row and over the row after it, it leaves the fill standing alone. */
 .call-sync-calls-row::before {
 	content: '';
 	position: absolute;
@@ -261,11 +270,62 @@
 	right: var(--ui-space-inset-2xs);
 	left: var(--ui-space-inset-2xs);
 	height: 1px;
+	transition: opacity 0.15s;
 	background: var(--ui-color-divider-default);
 }
 
-.call-sync-calls-row:first-child::before {
-	content: none;
+.call-sync-calls-row:first-child::before,
+.call-sync-calls-row.--selected::before,
+.call-sync-calls-row.--selected + .call-sync-calls-row::before,
+.call-sync-calls-row:hover::before,
+.call-sync-calls-row:hover + .call-sync-calls-row::before {
+	opacity: 0;
+}
+
+/* The button carries no content and is stretched over the row on the element itself: a pseudo element
+   has neither a mark of its own nor a ring of the focus. */
+.call-sync-calls-row__button {
+	position: absolute;
+	inset: 0;
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: var(--ui-border-radius-sm);
+	transition: background-color 0.1s;
+	background: none;
+	cursor: pointer;
+}
+
+/* The ring is inset: the page container clips its overflow. */
+.call-sync-calls-row__button:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: -2px;
+}
+
+/* The hover of the row and not of the button: the content lies over the button. */
+.call-sync-calls-row:not(.--selected):hover .call-sync-calls-row__button {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.call-sync-calls-row.--selected .call-sync-calls-row__button {
+	background: var(--call-sync-calls-row-color-selected);
+}
+
+/* The content lies over the button and takes no press: the press of the row belongs to the button. It is
+   positioned, or the button, positioned and standing before it, would be painted over it. */
+.call-sync-calls-row__content {
+	display: flex;
+	position: relative;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+	box-sizing: border-box;
+	height: var(--call-sync-calls-row-height);
+	padding: 0 var(--ui-space-inset-md);
+	pointer-events: none;
+}
+
+.call-sync-calls-row.--with-participants .call-sync-calls-row__content {
+	height: var(--call-sync-calls-row-height-tall);
 }
 
 /* min-width holds the trimming of the title: without it a flex item does not let its child shrink,
@@ -288,21 +348,6 @@
 	text-overflow: ellipsis;
 }
 
-/* Text for the screen reader only: ui.a11y ships VisuallyHidden, but the view layer does not depend
-   on it, so its recipe is repeated here. */
-.call-sync-calls-row__follow-up {
-	position: absolute;
-	width: 1px;
-	height: 1px;
-	margin: -1px;
-	padding: 0;
-	border: 0;
-	overflow: hidden;
-	white-space: nowrap;
-	clip: rect(0, 0, 0, 0);
-	clip-path: inset(50%);
-}
-
 .call-sync-calls-row__caption {
 	display: flex;
 	align-items: center;
@@ -323,19 +368,63 @@
 	content: '\2013';
 }
 
-.call-sync-calls-row.--missed .call-sync-calls-row__title,
-.call-sync-calls-row.--missed .call-sync-calls-row__caption {
+.call-sync-calls-row.--missed:not(.--selected) .call-sync-calls-row__title,
+.call-sync-calls-row.--missed:not(.--selected) .call-sync-calls-row__caption {
 	color: var(--call-sync-calls-row-color-failure);
+}
+
+/* The fill is a colour of its own in every context, so the text on it is a fixed white as well. */
+.call-sync-calls-row.--selected .call-sync-calls-row__title,
+.call-sync-calls-row.--selected .call-sync-calls-row__caption,
+.call-sync-calls-row.--selected .call-sync-calls-row__time {
+	color: var(--ui-color-base-white-fixed);
+}
+
+/* The right edge is a column of its own: the label of the time on top, the circle of an unseen record at its foot.
+   It is as tall as the content, so the circle keeps its place whether the label is drawn or not, and it stays
+   inside both fixed heights of the row. */
+.call-sync-calls-row__aside {
+	display: flex;
+	flex: 0 0 auto;
+	flex-direction: column;
+	align-self: stretch;
+	align-items: flex-end;
+	box-sizing: border-box;
+	padding: var(--ui-space-inset-sm) 0;
 }
 
 .call-sync-calls-row__time {
 	flex: 0 0 auto;
-	align-self: flex-start;
-	padding-top: var(--ui-space-inset-sm);
 	color: var(--ui-color-base-3);
 	font-size: var(--ui-font-size-xs);
 	line-height: var(--ui-font-line-height-sm);
 	white-space: nowrap;
+}
+
+/* The digit is the whole content of the circle, a fixed white: the fill is a colour of its own in every context. */
+.call-sync-calls-row__unseen {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: var(--call-sync-calls-row-unseen-size);
+	height: var(--call-sync-calls-row-unseen-size);
+	margin-top: auto;
+	border-radius: var(--ui-border-radius-circle);
+	background: var(--call-sync-calls-row-color-unseen);
+	color: var(--ui-color-base-white-fixed);
+	font-size: var(--ui-font-size-3xs);
+	font-weight: var(--ui-font-weight-medium);
+	line-height: var(--ui-font-line-height-reset);
+}
+
+/* Forced colours paint the fill with the colour of the canvas, and the circle would leave only its digit on the
+   row. A border of the colour of the text draws the circle again, and border-box keeps it inside the size. */
+@media (forced-colors: active) {
+	.call-sync-calls-row__unseen {
+		border: 1px solid CanvasText;
+	}
 }
 
 /* The avatar of the row lives in this file because the row is the only place it is drawn. Two
@@ -394,6 +483,11 @@
 	);
 }
 
+/* The ring is the colour of what lies under the row, and under a selected row that is the fill. */
+.call-sync-calls-row.--selected .call-sync-calls-row-avatar__follow-up {
+	--call-sync-calls-row-follow-up-color-ring: var(--call-sync-calls-row-color-selected);
+}
+
 /* The silhouette puts the mark where the corner slot of CallAvatar puts it on a picture: the same
    formulas off the same properties, so the rows of one list do not jitter between the two. */
 .call-sync-calls-row-avatar__corner {
@@ -404,6 +498,209 @@
 	align-items: center;
 	justify-content: center;
 	transform: translate(-50%, -50%);
+}
+
+/* The content of the layer of participants; the frame around it -- the surface, the border, the shadow -- belongs
+   to main.popup.
+
+   The scrolling is ours: main.popup puts the limit of the height on the frame and the overflow on a node of the
+   content the Vue wrapper takes out of the document. The frame is a column of flexes, so the content scrolls
+   itself, and min-height takes away the least size a flex item gets from its content. */
+.call-sync-calls-participants-popup {
+	--call-sync-calls-participants-popup-avatar-size: 24px;
+
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	min-width: 220px;
+	min-height: 0;
+	overflow-y: auto;
+}
+
+.call-sync-calls-participants-popup__title {
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-xs);
+	font-weight: var(--ui-font-weight-medium);
+	line-height: var(--ui-font-line-height-sm);
+}
+
+.call-sync-calls-participants-popup__list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.call-sync-calls-participants-popup__item {
+	min-width: 0;
+}
+
+/* A link for an employee and a span for a guest, of one shape: the press covers the face, the name and the empty
+   place beside them alike. */
+.call-sync-calls-participants-popup__body {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-width: 0;
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
+	border-radius: var(--ui-border-radius-sm);
+	text-decoration: none;
+}
+
+/* The highlight of a row of the journal: one way of telling where the cursor stands across the section. */
+.call-sync-calls-participants-popup__body:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+/* Inset: the content scrolls and clips whatever leaves it. */
+a.call-sync-calls-participants-popup__body:focus-visible {
+	outline: 1px solid var(--ui-color-accent-main-link);
+	outline-offset: -1px;
+}
+
+/* Two classes: the size of CallAvatar is set by its own single class rule. */
+.call-sync-calls-participants-popup .call-sync-calls-participants-popup__avatar {
+	--call-avatar-size: var(--call-sync-calls-participants-popup-avatar-size);
+
+	flex: 0 0 auto;
+}
+
+/* A name reads alike for an employee and for a guest: the highlight tells where the cursor stands. */
+.call-sync-calls-participants-popup__name {
+	overflow: hidden;
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-sm);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+/* The remainder, the wait and the refusal: a quiet line under the people it speaks of. */
+.call-sync-calls-participants-popup__note {
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-xs);
+	line-height: var(--ui-font-line-height-sm);
+}
+
+.call-sync-calls-participants-popup__note.--error {
+	color: var(--ui-color-accent-main-alert);
+}
+
+/* The stack of participants stands in the text of the row between the title and the caption, the third line that
+   makes the row the tall one (css/call-row.css).
+
+   Eight places of 20 px with a step of 17 px, as the frame of the mock lays them out: seven faces and the circle of
+   the remainder. The insets are the ones of the frame: they hold the stack away from the title above and from the
+   caption below. The ring around a face is the colour of what lies under the row, so that it parts the faces on a
+   selected row as well. */
+.call-sync-calls-participants-stack {
+	--call-sync-calls-participants-stack-size: 20px;
+	--call-sync-calls-participants-stack-step: 17px;
+	--call-sync-calls-participants-stack-ring: 2px;
+	--call-sync-calls-participants-stack-color-ring: var(--ui-color-bg-content-primary);
+
+	/* As wide as the faces: a stretched stack would take the presses meant for the row along the whole width. */
+	align-self: flex-start;
+	margin: 0;
+	padding: var(--ui-space-stack-2xs) 0 var(--ui-space-stack-3xs);
+	border: none;
+	border-radius: var(--ui-border-radius-xs);
+	background: none;
+	color: inherit;
+	font: inherit;
+	/* The content of the row lets no press through (css/call-row.css); the stack takes its own back. */
+	pointer-events: auto;
+	cursor: pointer;
+}
+
+/* The ring of the stack is told apart from the thin ring of the row it stands in: thicker and of the accent. Inset
+   like the ring of the row, since the page clips whatever leaves the column. */
+.call-sync-calls-participants-stack:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-primary);
+	outline-offset: -1px;
+}
+
+.call-sync-calls-row.--selected .call-sync-calls-participants-stack {
+	--call-sync-calls-participants-stack-color-ring: var(--call-sync-calls-row-color-selected);
+}
+
+.call-sync-calls-participants-stack__faces {
+	display: flex;
+	align-items: center;
+}
+
+/* The face on the left lies over its right neighbour, so the ring breaks the circle it runs into. The flow draws the
+   neighbour later, so the eight places are ordered one by one; the z-index of a flex item needs no positioning. */
+.call-sync-calls-participants-stack__faces > :nth-child(1) {
+	z-index: 8;
+}
+
+.call-sync-calls-participants-stack__faces > :nth-child(2) {
+	z-index: 7;
+}
+
+.call-sync-calls-participants-stack__faces > :nth-child(3) {
+	z-index: 6;
+}
+
+.call-sync-calls-participants-stack__faces > :nth-child(4) {
+	z-index: 5;
+}
+
+.call-sync-calls-participants-stack__faces > :nth-child(5) {
+	z-index: 4;
+}
+
+.call-sync-calls-participants-stack__faces > :nth-child(6) {
+	z-index: 3;
+}
+
+.call-sync-calls-participants-stack__faces > :nth-child(7) {
+	z-index: 2;
+}
+
+.call-sync-calls-participants-stack__faces > :nth-child(8) {
+	z-index: 1;
+}
+
+/* An outline and not a border: a border would be counted into the size and shrink the face the step is measured
+   off. */
+.call-sync-calls-participants-stack__face,
+.call-sync-calls-participants-stack__more {
+	flex: 0 0 auto;
+	box-sizing: border-box;
+	outline: var(--call-sync-calls-participants-stack-ring) solid
+		var(--call-sync-calls-participants-stack-color-ring);
+	border-radius: var(--ui-border-radius-circle);
+}
+
+.call-sync-calls-participants-stack__face:not(:first-child),
+.call-sync-calls-participants-stack__more:not(:first-child) {
+	margin-left: calc(
+		var(--call-sync-calls-participants-stack-step) - var(--call-sync-calls-participants-stack-size)
+	);
+}
+
+/* Two classes: the size of CallAvatar is set by its own single class rule. */
+.call-sync-calls-participants-stack .call-sync-calls-participants-stack__face {
+	--call-avatar-size: var(--call-sync-calls-participants-stack-size);
+}
+
+.call-sync-calls-participants-stack__more {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--call-sync-calls-participants-stack-size);
+	height: var(--call-sync-calls-participants-stack-size);
+	background: var(--ui-color-base-7);
+	color: var(--ui-color-base-2);
+	font-size: var(--ui-font-size-4xs);
+	font-weight: var(--ui-font-weight-medium);
+	line-height: var(--ui-font-line-height-reset);
 }
 
 /* The block scrolls with the list around it and not on its own: the scrolling area of the list is
@@ -760,6 +1057,29 @@
 	outline-offset: 1px;
 }
 
+/* Forced colours paint every border and background with a colour of the system. The pill in focus would be
+   told by nothing -- its accent border turns the colour of any other -- and the picture of the filter, a mask
+   painted by its background, would take the colour of the canvas under it and leave the button empty. The
+   focus gets a ring of the colour of the selection, and the picture keeps the colour of the text of a button
+   in every state of the button. */
+@media (forced-colors: active) {
+	.call-sync-calls-list-header__search:focus-within {
+		outline: 2px solid Highlight;
+		outline-offset: 1px;
+	}
+
+	.call-sync-calls-list-header__filter-button:focus-visible {
+		outline: 2px solid Highlight;
+	}
+
+	.call-sync-calls-list-header__filter-icon,
+	.call-sync-calls-list-header__filter-button.--filtered .call-sync-calls-list-header__filter-icon,
+	.call-sync-calls-list-header__filter-button.--open .call-sync-calls-list-header__filter-icon {
+		forced-color-adjust: none;
+		background-color: ButtonText;
+	}
+}
+
 /* The surface of the menu after the mockup of the filter: the fill of a cell is inset by 10 px from the
    edge of the menu and the text by 18 px, so the menu insets by the fill and the cell adds the rest.
 
@@ -832,6 +1152,80 @@
 .call-sync-calls-filter-menu__item:focus-visible {
 	outline: 1px solid var(--ui-color-accent-main-link);
 	outline-offset: 2px;
+}
+
+/* The host owns the height the column gives it and hands it on to what it draws: the promo, the loader or
+   the node the chat is mounted into. */
+.call-sync-calls-chat-panel {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+}
+
+.call-sync-calls-chat-panel__content {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+}
+
+/* The node stays in the document in every state -- taking it away by a condition would leave the chat in a
+   node cut out of the page -- so an empty one is taken out of the layout here instead. */
+.call-sync-calls-chat-panel__content:empty {
+	display: none;
+}
+
+.call-sync-calls-chat-panel-loader {
+	--call-sync-calls-chat-panel-loader-size: 48px;
+	--call-sync-calls-chat-panel-loader-thickness: 3px;
+
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	align-items: center;
+	/* Safe centring: on a low column the content falls back to the top edge instead of sliding out of reach
+	   above it. */
+	justify-content: safe center;
+	box-sizing: border-box;
+	min-height: 0;
+	padding: var(--ui-space-inset-lg);
+}
+
+/* Three sides of the ring are drawn and the fourth is left open: the gap going round is what reads as
+   motion. */
+.call-sync-calls-chat-panel-loader__ring {
+	flex-shrink: 0;
+	width: var(--call-sync-calls-chat-panel-loader-size);
+	height: var(--call-sync-calls-chat-panel-loader-size);
+	box-sizing: border-box;
+	border: var(--call-sync-calls-chat-panel-loader-thickness) solid var(--ui-color-base-5);
+	border-left-color: transparent;
+	border-radius: 50%;
+	animation: call-sync-calls-chat-panel-loader-turn 1s linear infinite;
+}
+
+/* Slowed down rather than stopped: a ring standing still says the page is stuck. */
+@media (prefers-reduced-motion: reduce) {
+	.call-sync-calls-chat-panel-loader__ring {
+		animation-duration: 3s;
+	}
+}
+
+.call-sync-calls-chat-panel-loader__text {
+	margin: var(--ui-space-stack-sm2) 0 0;
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-md);
+	font-weight: var(--ui-font-weight-normal);
+	line-height: var(--ui-font-line-height-md);
+}
+
+@keyframes call-sync-calls-chat-panel-loader-turn {
+	to {
+		transform: rotate(1turn);
+	}
 }
 
 .call-sync-calls-promo {

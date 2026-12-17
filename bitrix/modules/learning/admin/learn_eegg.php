@@ -222,7 +222,7 @@ class CLearnRenderAdminExceptionsList
 		{
 			ob_start();
 
-			$arBacktrace = unserialize(base64_decode($arRes['BACKTRACE']));
+			$arBacktrace = unserialize(base64_decode($arRes['BACKTRACE']), ['allowed_classes' => false]);
 
 			foreach ($arBacktrace as $arItem)
 			{

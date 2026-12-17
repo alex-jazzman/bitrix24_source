@@ -175,6 +175,8 @@ export type MarkdownNode =
 	| MarkdownTableCellNode;
 
 export type MarkdownReferenceDefinition = {
+	// The label as written, without the markers of its containers; the identifier is its normalized form.
+	readonly label: string;
 	readonly identifier: string;
 	readonly destination: string;
 	readonly title: string | null;

@@ -1,12 +1,12 @@
 div#DEAL_form table.bx-edit-table td.bx-heading
 {
-	border-top: 1px solid #fff;
-	background-color: #d8e7fe;
+	border-top: 1px solid var(--ui-color-raw-border-fff, #fff);
+	background-color: var(--ui-color-raw-bg-def, #d8e7fe);
 }
 
 div#DEAL_form
 {
-    background-color: #c9dcfd;
+    background-color: var(--ui-color-raw-bg-cdf, #c9dcfd);
     border-left-width: 20px;
     margin-left: 20px;
     margin-right: 20px;
@@ -16,8 +16,8 @@ div#DEAL_form
 div#DEAL_form table.bx-edit-table td.bx-add-fields-section
 {
 	background-image: none;
-	border: 1px solid #b7b7b7;
-	background-color: #d8e7fe;	
+	border: 1px solid var(--ui-color-raw-border-bbb, #b7b7b7);
+	background-color: var(--ui-color-raw-bg-def, #d8e7fe);	
 }
 
 div#DEAL_form table.bx-edit-table td.bx-add-fields-section a
@@ -26,7 +26,7 @@ div#DEAL_form table.bx-edit-table td.bx-add-fields-section a
 	background-repeat: no-repeat;
 	background-position: 10px 6px;
 	text-decoration: none;
-	color: #2e2e2e;
+	color: var(--ui-color-raw-text-222, #2e2e2e);
 	font-weight: bold;
 	margin-left: 15px;
 	padding-left: 25px; 
@@ -40,17 +40,17 @@ div#DEAL_form table.bx-edit-table td.bx-add-fields-section a.close
 
 div#DEAL_form table.bx-edit-table td.bx-add-name
 {	
-	border-left: 1px solid #b7b7b7;
+	border-left: 1px solid var(--ui-color-raw-border-bbb, #b7b7b7);
 }
 
 div#DEAL_form table.bx-edit-table td.bx-add-value
 {	
-	border-right: 1px solid #b7b7b7;
+	border-right: 1px solid var(--ui-color-raw-border-bbb, #b7b7b7);
 }
 
 div#DEAL_form table.bx-edit-table td.bx-add-bottom
 {	
-	border-bottom: 1px solid #b7b7b7;
+	border-bottom: 1px solid var(--ui-color-raw-border-bbb, #b7b7b7);
 }
 
 body #DEAL_form table.bx-edit-table td.bx-field-name

@@ -1,5 +1,5 @@
 <?php
 $arModuleVersion = [
-	'VERSION' => '26.400.0',
-	'VERSION_DATE' => '2026-10-20 09:32:13'
+	'VERSION' => '26.500.0',
+	'VERSION_DATE' => '2026-11-09 11:50:18'
 ];

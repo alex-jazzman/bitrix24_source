@@ -14,13 +14,6 @@ import {
 	type FolderChatDeleteParams,
 } from './types/folder';
 
-// The rule itself belongs to the folder registry (recent/folders/getVisibleList), and the pushed folder
-// is not in the registry yet: both sides of the comparison below go through one function here, so the
-// two readings cannot drift apart. A folder carrying neither field is visible.
-const isFolderVisible = (folder: ?ImModelFolder): boolean => {
-	return Boolean(folder) && !folder.hiddenBySystem && !folder.hiddenByUser;
-};
-
 export class FolderPullHandler
 {
 	getModuleId(): string
@@ -93,7 +86,7 @@ export class FolderPullHandler
 	#handleVisibilityLoss(folder: ImModelFolder): void
 	{
 		const storedFolder: ?ImModelFolder = Core.getStore().getters['recent/folders/getById'](folder.id);
-		if (!isFolderVisible(storedFolder) || isFolderVisible(folder))
+		if (!FolderManager.isFolderVisible(storedFolder) || FolderManager.isFolderVisible(folder))
 		{
 			return;
 		}

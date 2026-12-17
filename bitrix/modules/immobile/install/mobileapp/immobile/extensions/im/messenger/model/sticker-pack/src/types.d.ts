@@ -2,7 +2,7 @@ import {MessengerModel, PayloadData} from '../../base';
 
 declare type StickerPackId = number | string;
 declare type StickerPackType = 'vendor' | 'custom';
-declare type StickerType = 'image';
+declare type StickerType = 'image' | 'webm';
 export type StickerPackMessengerModel = MessengerModel<StickerPackModelCollection>;
 
 export type StickerPackModelCollection = {
@@ -35,7 +35,8 @@ export type StickerState = {
 	packId: StickerPackId,
 	packType: StickerPackType,
 	type: StickerType,
-	uri: string | null
+	uri: string | null,
+	previewUri: string | null,
 	height: number,
 	width: number,
 	sort: number,

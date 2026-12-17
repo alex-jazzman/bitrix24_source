@@ -1,7 +1,7 @@
 import { confirm } from 'crm.timeline.dialog';
 import { Router } from 'crm.router';
 import { ajax as Ajax, Loc, Tag, Text, Type } from 'main.core';
-import type { BaseEvent } from 'main.core.events';
+import { BaseEvent, EventEmitter } from 'main.core.events';
 import { AirButtonStyle, ApplyButton, ButtonSize, CancelButton, CreateButton } from 'ui.buttons';
 import { Dialog, Item } from 'ui.entity-selector';
 import { UI } from 'ui.notification';
@@ -10,6 +10,8 @@ import 'crm_common';
 
 import ConfigurableItem from '../configurable-item';
 import { type ActionParams, Base } from './base';
+
+export const ORIGIN_ACTIVITY_EVENT = 'crm:timeline:item:showOriginActivity';
 
 const ALLOWED_MOVE_TO_ITEM_TYPES = [
 	'Activity:Call',
@@ -83,6 +85,19 @@ export class Activity extends Base
 	onItemAction(item: ConfigurableItem, actionParams: ActionParams): void
 	{
 		const { action, actionType, actionData, animationCallbacks } = actionParams;
+
+		if (
+			actionType === 'ajaxActionFinished'
+			&& [
+				'crm.timeline.activity.complete',
+				'crm.timeline.activity.setDeadline',
+				'crm.activity.todo.updateDeadline',
+			].includes(action)
+			&& Type.isPlainObject(actionData)
+		)
+		{
+			this.#notifyOwnerUpdate(actionData.ownerTypeId, actionData.ownerId);
+		}
 
 		if (actionType !== 'jsEvent')
 		{
@@ -167,6 +182,50 @@ export class Activity extends Base
 		if (action === 'Activity:FilterRelated' && Type.isPlainObject(actionData))
 		{
 			this.#filterRelated(actionData);
+		}
+
+		if (action === 'Activity:ShowOrigin' && Type.isPlainObject(actionData))
+		{
+			this.#showOriginActivity(item, actionData.activityId);
+		}
+	}
+
+	#showOriginActivity(item: ConfigurableItem, activityId: number | string): void
+	{
+		if (!Type.isNumber(activityId) && !Type.isString(activityId))
+		{
+			return;
+		}
+
+		const id = Number(activityId);
+		if (!Type.isInteger(id) || id <= 0)
+		{
+			return;
+		}
+
+		EventEmitter.emit(ORIGIN_ACTIVITY_EVENT, new BaseEvent({
+			data: {
+				timelineId: item.getTimelineId(),
+				activityId: id,
+			},
+		}));
+	}
+
+	onAfterDeleteAction(recordId: Number, ownerTypeId: Number, ownerId: Number): void
+	{
+		this.#notifyOwnerUpdate(ownerTypeId, ownerId);
+	}
+
+	#notifyOwnerUpdate(ownerTypeId: number, ownerId: number): void
+	{
+		if (
+			Type.isInteger(ownerTypeId) && ownerTypeId > 0
+			&& Type.isInteger(ownerId) && ownerId > 0
+		)
+		{
+			BX.Crm.EntityEvent.fireUpdate(ownerTypeId, ownerId, '', {
+				updateSource: BX.Crm.EntityEvent.updateSources.activity,
+			});
 		}
 	}
 

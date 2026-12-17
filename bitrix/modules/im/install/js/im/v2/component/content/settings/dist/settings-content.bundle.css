@@ -298,8 +298,8 @@
 
 .bx-im-settings-alignment-quick-reaction__preview .bx-im-settings-quick-reaction__selector-container {
 	position: absolute;
-	width: 37px;
-	height: 36px;
+	width: 28px;
+	height: 28px;
 	top: auto;
 	right: 15px;
 	bottom: 38px;
@@ -330,7 +330,8 @@
 }
 
 .bx-im-settings-alignment-quick-reaction__preview .bx-im-settings-quick-reaction__selector .ui-reaction__inner {
-	transform: scale(1.4);
+	display: block;
+	transform: scale(1.2);
 	transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -339,7 +340,7 @@
 }
 
 .bx-im-settings-alignment-quick-reaction__preview .bx-im-settings-quick-reaction__selector:hover .ui-reaction__inner {
-	transform: scale(1.85);
+	transform: scale(1.4);
 }
 
 .bx-im-settings-alignment-quick-reaction__preview .bx-im-settings-quick-reaction__selector-icon {

@@ -15,18 +15,6 @@ type HubFilterChangeHandler = (state: HubFilterState) => void;
 
 const emptyChangeHandler: HubFilterChangeHandler = () => {};
 
-export function composeNavigationSearchText(
-	title: string,
-	optionKey: string | null,
-	note: string | null,
-	why: string | null,
-): string
-{
-	return [title, optionKey, note, why]
-		.filter((value): value is string => value !== null && value !== '')
-		.join(' ');
-}
-
 export class HubFilter
 {
 	#query: string = '';

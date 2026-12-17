@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Booking = this.BX.Booking || {};
-(function (exports, main_core, ui_vue3, booking_core, booking_const, booking_component_mixin_locMixin, booking_lib_sidePanelInstance, booking_model_yandexIntegrationWizard, ui_vue3_vuex, booking_provider_service_mainPageService, booking_provider_service_yandexIntegrationWizardService, booking_component_loader, ui_iconSet_api_vue, booking_component_helpDeskLoc, main_core_events, booking_component_button, booking_component_uiResourceWizardItem, booking_component_avatar, booking_application_skuResourcesEditor, booking_lib_deepToRaw, booking_provider_service_resourceDialogService, booking_component_uiErrorMessage, main_popup, booking_lib_utils, ui_dialogs_messagebox) {
+(function (exports, main_core, ui_vue3, booking_core, booking_const, booking_component_mixin_locMixin, booking_lib_sidePanelInstance, booking_model_yandexIntegrationWizard, ui_vue3_vuex, booking_feature_mainPage, booking_feature_yandexIntegrationWizard, booking_component_loader, ui_iconSet_api_vue, booking_component_helpDeskLoc, main_core_events, booking_component_button, booking_component_uiResourceWizardItem, booking_component_avatar, booking_application_skuResourcesEditor, booking_lib_deepToRaw, booking_feature_resourceDialog, booking_component_uiErrorMessage, main_popup, booking_lib_utils, ui_dialogs_messagebox) {
 	'use strict';
 
 	const {
@@ -235,7 +235,7 @@ this.BX.Booking = this.BX.Booking || {};
 			async updateIntegration() {
 				this.setFetching(true);
 				const wasConnected = this.isConnected;
-				const updateIntegrationResult = await booking_provider_service_yandexIntegrationWizardService.yandexIntegrationWizardService.updateIntegration(this.updatedIntegration);
+				const updateIntegrationResult = await booking_feature_yandexIntegrationWizard.yandexIntegrationWizardFeature.updateIntegration(this.updatedIntegration);
 				if (!updateIntegrationResult.success) {
 					const publicError = updateIntegrationResult.errors.find(errorItem => errorItem.customData.isPublic);
 					const {
@@ -399,7 +399,7 @@ this.BX.Booking = this.BX.Booking || {};
 						skus: booking_lib_deepToRaw.deepToRaw(notConnected && resource.skusYandex.length === 0 ? resource.skus : resource.skusYandex)
 					};
 				});
-				const mainResources = await booking_provider_service_resourceDialogService.resourceDialogService.getMainResources({
+				const mainResources = await booking_feature_resourceDialog.resourceDialogFeature.getMainResources({
 					shortSlotsOnly: true
 				});
 				const mainResourcesWithoutSkus = mainResources.map(resource => {
@@ -654,7 +654,7 @@ this.BX.Booking = this.BX.Booking || {};
 			}
 		},
 		async created() {
-			this.timezones = await booking_provider_service_mainPageService.mainPageService.getTimezones();
+			this.timezones = await booking_feature_mainPage.mainPageFeature.getTimezones();
 		},
 		methods: {
 			openTimezoneSelector() {
@@ -782,7 +782,7 @@ this.BX.Booking = this.BX.Booking || {};
 			async deactivateIntegration() {
 				this.setFetching(true);
 				try {
-					await booking_provider_service_yandexIntegrationWizardService.yandexIntegrationWizardService.deactivateIntegration();
+					await booking_feature_yandexIntegrationWizard.yandexIntegrationWizardFeature.deactivateIntegration();
 					main_core_events.EventEmitter.emit(booking_const.EventName.CloseYandexIntegrationWizard);
 				} catch (error) {
 					console.error('Deactivate integration error', error);
@@ -841,7 +841,7 @@ this.BX.Booking = this.BX.Booking || {};
 				}
 				try {
 					this.setFetching(true);
-					const responseLoadData = await booking_provider_service_yandexIntegrationWizardService.yandexIntegrationWizardService.loadData();
+					const responseLoadData = await booking_feature_yandexIntegrationWizard.yandexIntegrationWizardFeature.loadData();
 					if (responseLoadData?.success === true) {
 						await this.dropCounterIntegration();
 					}
@@ -856,9 +856,9 @@ this.BX.Booking = this.BX.Booking || {};
 				if (!counterMapsYa) {
 					return;
 				}
-				const responseDropCounter = await booking_provider_service_yandexIntegrationWizardService.yandexIntegrationWizardService.dropCounterIntegration();
+				const responseDropCounter = await booking_feature_yandexIntegrationWizard.yandexIntegrationWizardFeature.dropCounterIntegration();
 				if (responseDropCounter?.success === true) {
-					await booking_provider_service_mainPageService.mainPageService.fetchCounters();
+					await booking_feature_mainPage.mainPageFeature.fetchCounters();
 				}
 			}
 		},
@@ -889,6 +889,7 @@ this.BX.Booking = this.BX.Booking || {};
 		#mountContent(container) {
 			const application = ui_vue3.BitrixVue.createApp(App, booking_core.Core.getParams());
 			application.mixin(booking_component_mixin_locMixin.locMixin);
+			// @chef-ignore Vue3 plugin API, not browser .use()
 			application.use(booking_core.Core.getStore());
 			application.mount(container);
 			this.#application = application;
@@ -940,5 +941,5 @@ this.BX.Booking = this.BX.Booking || {};
 
 	exports.YandexIntegrationWizard = YandexIntegrationWizard;
 
-})(this.BX.Booking.Application = this.BX.Booking.Application || {}, BX, BX.Vue3, BX.Booking, BX.Booking.Const, BX.Booking.Component.Mixin, BX.Booking.Lib, BX.Booking.Model, BX.Vue3.Vuex, BX.Booking.Provider.Service, BX.Booking.Provider.Service, BX.Booking.Component, BX.UI.IconSet, BX.Booking.Component, BX.Event, BX.Booking.Component, BX.Booking.Component, BX.Booking.Component, BX.Booking.Application, BX.Booking.Lib, BX.Booking.Provider.Service, BX.Booking.Component, BX.Main, BX.Booking, BX.UI.Dialogs);
+})(this.BX.Booking.Application = this.BX.Booking.Application || {}, BX, BX.Vue3, BX.Booking, BX.Booking.Const, BX.Booking.Component.Mixin, BX.Booking.Lib, BX.Booking.Model, BX.Vue3.Vuex, BX.Booking.Feature, BX.Booking.Feature, BX.Booking.Component, BX.UI.IconSet, BX.Booking.Component, BX.Event, BX.Booking.Component, BX.Booking.Component, BX.Booking.Component, BX.Booking.Application, BX.Booking.Lib, BX.Booking.Feature, BX.Booking.Component, BX.Main, BX.Booking, BX.UI.Dialogs);
 //# sourceMappingURL=yandex-integration-wizard.bundle.js.map

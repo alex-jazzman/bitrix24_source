@@ -1,5 +1,5 @@
 .crm-ai-report-drawer__content-block.crm-ai-report-drawer__assessment-block {
-	background: rgba(255, 255, 255, 0.09);
+	background: var(--ui-color-raw-bg-fff-a1, rgba(255, 255, 255, 0.09));
 	display: flex;
 	flex-direction: column;
 	gap: var(--ui-space-stack-sm, 12px);
@@ -94,7 +94,7 @@
 	height: 45px;
 	width: 45px;
 	border-radius: 50%;
-	background-color: rgba(255, 255, 255, 0.06);
+	background-color: var(--ui-color-raw-bg-fff-a0, rgba(255, 255, 255, 0.06));
 	position: sticky;
 	top: var(--ui-space-stack-xs, 8px);
 }

@@ -116,6 +116,7 @@ $MESS['DISK_AUDIT_LOG_CARD_ACCESS_DENIED'] = 'Нет доступа';
 $MESS['DISK_AUDIT_LOG_CARD_ACCESS_EDIT'] = 'Редактирование';
 $MESS['DISK_AUDIT_LOG_CARD_ACCESS_EDIT_DELETE'] = 'Редактирование и удаление';
 $MESS['DISK_AUDIT_LOG_CARD_ACCESS_FULL'] = 'Полный доступ';
+$MESS['DISK_AUDIT_LOG_CARD_ACCESS_READ_SHARING'] = 'Просмотр и общий доступ';
 $MESS['DISK_AUDIT_LOG_CARD_ACCESS_SCOPE_DEPARTMENT'] = 'Без подотделов';
 $MESS['DISK_AUDIT_LOG_CARD_ACCESS_SCOPE_DEPARTMENT_TREE'] = 'С подотделами';
 $MESS['DISK_AUDIT_LOG_CARD_ACCESS_SHARING'] = 'Просмотр и передача доступа';

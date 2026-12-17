@@ -120,6 +120,16 @@ jn.define('im/messenger/provider/services/sending/files', (require, exports, mod
 	}
 
 	/**
+	 * @desc The outcome of the commit of one message: the point where the files of the message are
+	 * accepted by the server, or refused by it. The upload events above tell about a single file and
+	 * say nothing about the message, so a caller that counts published messages listens here.
+	 */
+	const FilesUploadServiceEvent = Object.freeze({
+		commitDone: 'commitDone',
+		commitError: 'commitError',
+	});
+
+	/**
 	 * @class FilesUploadService
 	 */
 	class FilesUploadService
@@ -136,6 +146,7 @@ jn.define('im/messenger/provider/services/sending/files', (require, exports, mod
 		constructor()
 		{
 			this.isActive = true;
+			this.eventEmitter = new JNEventEmitter();
 			/** @type {MessengerCoreStore} */
 			this.store = serviceLocator.get('core').getStore();
 			/** @type {UploadRegistry} */
@@ -162,6 +173,30 @@ jn.define('im/messenger/provider/services/sending/files', (require, exports, mod
 			this.fileUploadProgressHandler = this.fileUploadProgressHandler.bind(this);
 			this.fileUploadDoneHandler = this.fileUploadDoneHandler.bind(this);
 			this.fileUploadErrorHandler = this.fileUploadErrorHandler.bind(this);
+		}
+
+		/**
+		 * @param {string} eventName
+		 * @param {function} eventHandler
+		 * @return {FilesUploadService}
+		 */
+		on(eventName, eventHandler)
+		{
+			this.eventEmitter.on(eventName, eventHandler);
+
+			return this;
+		}
+
+		/**
+		 * @param {string} eventName
+		 * @param {function} eventHandler
+		 * @return {FilesUploadService}
+		 */
+		off(eventName, eventHandler)
+		{
+			this.eventEmitter.off(eventName, eventHandler);
+
+			return this;
 		}
 
 		subscribeEvents()
@@ -737,7 +772,7 @@ jn.define('im/messenger/provider/services/sending/files', (require, exports, mod
 			);
 
 			return Promise.all(
-				filesData.map((fileData) => this.#addFileToModelByTask(fileData)),
+				filesData.map((fileData, index) => this.#addFileToModelByTask(fileData, files[index].asFile === true)),
 			);
 		}
 
@@ -771,13 +806,14 @@ jn.define('im/messenger/provider/services/sending/files', (require, exports, mod
 
 		/**
 		 * @param {object} taskWithFile
+		 * @param {boolean} [asFile]
 		 */
-		async #addFileToModelByTask(taskWithFile)
+		async #addFileToModelByTask(taskWithFile, asFile = false)
 		{
 			const { taskId, file } = taskWithFile.fileData;
 			const { params, controllerOptions } = taskWithFile.task;
 
-			const fileType = getFileTypeByExtension(file.extension.toLowerCase());
+			const fileType = this.#getDeviceFileType(file.extension.toLowerCase(), asFile);
 			const previewData = {};
 			let urlShow = null;
 			if (fileType === FileType.image)
@@ -823,6 +859,25 @@ jn.define('im/messenger/provider/services/sending/files', (require, exports, mod
 			};
 
 			return this.#setFileModel(fields);
+		}
+
+		/**
+		 * @desc The commit with `as_file` makes the server keep a photo or a video as a plain file, and the
+		 * message is drawn by the type of its files. The optimistic file takes the type the server is going
+		 * to return, otherwise the message shows up as a gallery and turns into a list of files after the commit.
+		 * @param {string} extension
+		 * @param {boolean} asFile
+		 * @return {string}
+		 */
+		#getDeviceFileType(extension, asFile)
+		{
+			const fileType = getFileTypeByExtension(extension);
+			if (asFile && (fileType === FileType.image || fileType === FileType.video))
+			{
+				return FileType.file;
+			}
+
+			return fileType;
 		}
 
 		/**
@@ -983,8 +1038,10 @@ jn.define('im/messenger/provider/services/sending/files', (require, exports, mod
 			});
 
 			const chatId = registerDataArray[0].chatId;
+			// the flag travels on the element of the set, so one message carries one value of it
+			const asFile = registerDataArray[0].asFile === true;
 
-			return this.#commitFiles(chatId, temporaryMessageId, filesIdsCollection);
+			return this.#commitFiles(chatId, temporaryMessageId, filesIdsCollection, { asFile });
 		}
 
 		/**
@@ -995,23 +1052,26 @@ jn.define('im/messenger/provider/services/sending/files', (require, exports, mod
 		 */
 		commitFromDisk(chatId, temporaryMessageId, filesIdsCollection)
 		{
-			return this.#commitFiles(chatId, temporaryMessageId, filesIdsCollection, true);
+			return this.#commitFiles(chatId, temporaryMessageId, filesIdsCollection, { fromDisk: true });
 		}
 
 		/**
 		 * @param {number} chatId
 		 * @param {string} temporaryMessageId
 		 * @param {FilesIdsCollection} filesIdsCollection
-		 * @param {boolean}fromDisk
+		 * @param {{ fromDisk?: boolean, asFile?: boolean }} [options]
 		 * @return {Promise<boolean>}
 		 */
-		#commitFiles(chatId, temporaryMessageId, filesIdsCollection, fromDisk = false)
+		#commitFiles(chatId, temporaryMessageId, filesIdsCollection, options = {})
 		{
+			const { fromDisk = false, asFile = false } = options;
 			const messageModel = this.store.getters['messagesModel/getByTemplateId'](temporaryMessageId);
 			const params = {
 				chat_id: chatId,
 				template_id: temporaryMessageId,
-				as_file: 'N', // Y - "As a picture" – with compression. N - "As a file" – without compression.
+				// Y - attach as a file, without the media preview: that is what "send without compression"
+				// means on the server. N - attach as media, with the preview.
+				as_file: asFile ? 'Y' : 'N',
 				file_params: {},
 				message: messageModel?.text ?? '',
 			};
@@ -1069,6 +1129,8 @@ jn.define('im/messenger/provider/services/sending/files', (require, exports, mod
 
 					await this.#updateRecentUploadingState(chatId, temporaryMessageId);
 
+					this.eventEmitter.emit(FilesUploadServiceEvent.commitDone, [temporaryMessageId]);
+
 					return true;
 				})
 				.catch(async (error) => {
@@ -1092,6 +1154,8 @@ jn.define('im/messenger/provider/services/sending/files', (require, exports, mod
 							: ErrorCode.INTERNAL_SERVER_ERROR,
 						loadText: '',
 					});
+
+					this.eventEmitter.emit(FilesUploadServiceEvent.commitError, [temporaryMessageId]);
 
 					return false;
 				});
@@ -2151,5 +2215,6 @@ jn.define('im/messenger/provider/services/sending/files', (require, exports, mod
 
 	module.exports = {
 		FilesUploadService,
+		FilesUploadServiceEvent,
 	};
 });

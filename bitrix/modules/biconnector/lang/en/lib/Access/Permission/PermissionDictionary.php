@@ -47,6 +47,7 @@ $MESS["HINT_BIC_DASHBOARD_EDIT_MSGVER_2"] = "Applicable to custom dashboards onl
 $MESS["HINT_BIC_DASHBOARD_EXPORT_MSGVER_2"] = "Applicable to custom dashboards only.";
 $MESS['HINT_BIC_EXTERNAL_DATA_ADD'] = 'All role members can manage connections created by any of them: change settings, delete connections and configure access. You can create a separate role for a smaller group of employees.';
 $MESS['HINT_BIC_SETTINGS_EDIT_SOURCE_RIGHTS'] = 'Allows configuring role access to all connections.';
+$MESS['BIC_TABLE_ROW_RULES_MARKER'] = 'Row access rules';
 $MESS['HINT_BIC_SETTINGS_EDIT_ROW_RULES'] = 'Allows users to create, edit and delete rules that restrict employee access to table rows.';
 $MESS['HINT_BIC_SETTINGS_EDIT_TABLE_RIGHTS'] = 'Allows configuring table access permissions and the contents of table groups.';
 $MESS['HINT_BIC_SHARE_CONTROL'] = 'Employee can view all public dashboard links, revoke access through them, and allow or block public link creation in dashboard settings.';

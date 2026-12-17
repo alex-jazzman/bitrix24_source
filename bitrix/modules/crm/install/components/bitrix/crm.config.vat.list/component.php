@@ -6,6 +6,7 @@ use Bitrix\Main;
 use Bitrix\Main\Loader;
 use Bitrix\Catalog;
 use Bitrix\Main\Web\Uri;
+use Bitrix\Crm\Service\Router\Page\Tax\TaxUrlProvider;
 
 if (!Loader::includeModule('crm'))
 {
@@ -28,6 +29,7 @@ if (!$arResult['CAN_EDIT'])
 	return;
 }
 
+$arParams = TaxUrlProvider::withDefaults($arParams, 'VAT');
 $arParams['PATH_TO_VAT_LIST'] = CrmCheckPath('PATH_TO_VAT_LIST', $arParams['PATH_TO_VAT_LIST'], '');
 $arParams['PATH_TO_VAT_SHOW'] = CrmCheckPath('PATH_TO_VAT_SHOW', $arParams['PATH_TO_VAT_SHOW'], '?vat_id=#vat_id#&show');
 $arParams['PATH_TO_VAT_ADD'] = CrmCheckPath('PATH_TO_VAT_ADD', $arParams['PATH_TO_VAT_ADD'], '?add');

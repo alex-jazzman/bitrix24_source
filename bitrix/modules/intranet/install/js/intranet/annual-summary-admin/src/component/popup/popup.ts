@@ -4,6 +4,7 @@ import 'ui.design-tokens';
 import 'ui.design-tokens.air';
 import type { SummaryState } from '../../model/summary/types';
 import { MetricList } from '../metric-list/metric-list';
+import { SavedTexts } from '../saved-texts/saved-texts';
 import './popup.css';
 
 type Callbacks = { onClose: () => void, onRetry: () => void };
@@ -124,6 +125,7 @@ export class SummaryPopup
 				'#USER_ID#': String(state.summary.user.id),
 			}) ?? '');
 			Dom.append(new MetricList().render(state.summary.metrics, state.summary.winnerCodes), this.#content);
+			Dom.append(new SavedTexts().render(state.summary), this.#content);
 		}
 		else
 		{

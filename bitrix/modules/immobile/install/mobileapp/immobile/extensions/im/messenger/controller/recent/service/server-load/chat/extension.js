@@ -12,16 +12,21 @@ jn.define('im/messenger/controller/recent/service/server-load/chat', (require, e
 		RecentFilterId,
 		RefreshMode,
 		ROOT_PARENT_CHAT_ID,
+		ChatsTabExceptDialogTypes,
 	} = require('im/messenger/const');
 	const { Feature } = require('im/messenger/lib/feature');
 	const { ChatPermission } = require('im/messenger/lib/permission-manager');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { DateHelper } = require('im/messenger/lib/helper');
 	const { RecentRest } = require('im/messenger/provider/rest');
+	const { isChatOutsideDraftRow } = require('im/messenger/model/recent');
 	const { ShareDialogCache } = require('im/messenger/cache');
 	const { BaseRecentService } = require('im/messenger/controller/recent/service/base');
 	const { PaginationState } = require('im/messenger/controller/recent/service/pagination/lib/state');
 	const { ServerLoadUtils } = require('im/messenger/controller/recent/service/server-load/lib/utils');
+	const {
+		getTitleRevision, bindPageTitleRevision, getPageTitleRevision, preserveTitlesChangedAfterRequest,
+	} = require('im/messenger/model/dialogues/copilot/title-state');
 
 	// The module default stays off, and that is what bounds the write radius: the forward selector and
 	// the chat selector for an attachment build this service directly, on the section of the main list,
@@ -34,8 +39,8 @@ jn.define('im/messenger/controller/recent/service/server-load/chat', (require, e
 	const IS_CONVERGENCE_ENABLED = false;
 
 	// The tab lists none of these types and the server page carries none of them either, so their
-	// rows are never candidates. Mirrors the database filter of the chats tab config.
-	const CONVERGENCE_EXCEPT_DIALOG_TYPES = [DialogType.lines, DialogType.comment, DialogType.tasksTask];
+	// rows are never candidates. The same list the database load of the tab is cut by.
+	const CONVERGENCE_EXCEPT_DIALOG_TYPES = ChatsTabExceptDialogTypes;
 
 	// With boundary = null the stale set can be the whole section, so the journal keeps only a head
 	// of it; its size travels in the `removed` field of the same record.
@@ -206,6 +211,7 @@ jn.define('im/messenger/controller/recent/service/server-load/chat', (require, e
 			if (Type.isPlainObject(context))
 			{
 				context.isLightRequested = isLightRequested;
+				context.titleRevision = getTitleRevision();
 			}
 		}
 
@@ -477,11 +483,15 @@ jn.define('im/messenger/controller/recent/service/server-load/chat', (require, e
 		{
 			try
 			{
+				const titleRevision = getTitleRevision();
 				this.logger.log('createRequest the remaining rest options are formed, request...', restOptions);
 				const resultRequest = await RecentRest.getList(restOptions);
 				this.logger.log('createRequest result data:', resultRequest.data());
 
-				return resultRequest.data();
+				const page = resultRequest.data();
+				bindPageTitleRevision(page, titleRevision);
+
+				return page;
 			}
 			catch (error)
 			{
@@ -835,6 +845,9 @@ jn.define('im/messenger/controller/recent/service/server-load/chat', (require, e
 			}
 
 			const modelData = this.prepareDataForModels(recentData);
+			const changedTitles = preserveTitlesChangedAfterRequest(
+				modelData, this.store, requestContext?.titleRevision ?? getPageTitleRevision(recentData),
+			);
 
 			try
 			{
@@ -879,6 +892,7 @@ jn.define('im/messenger/controller/recent/service/server-load/chat', (require, e
 				{
 					await this.#convergeLocalStateWithServerPage(recentData, section, requestContext);
 				}
+				ServerLoadUtils.refreshStaleCopilotTitles(this.store, changedTitles);
 			}
 			catch (error)
 			{
@@ -890,6 +904,9 @@ jn.define('im/messenger/controller/recent/service/server-load/chat', (require, e
 		 * Brings the local rows of the responding slice to the state of the first-page response: rows
 		 * the window covers and the response misses are deleted, rows present in the response get its
 		 * pinned flag, and rows the response misses lose theirs. Runs only when the switch is on.
+		 *
+		 * A page asserts nothing about a chat the user is holding with unsent text: such a chat is no
+		 * row of the server feed, and it is never deleted here.
 		 *
 		 * @param {immobileTabChatsLoadResultChatsList|imV2RecentChatsResult} recentData
 		 * @param {string} section
@@ -950,7 +967,12 @@ jn.define('im/messenger/controller/recent/service/server-load/chat', (require, e
 					dialogIds: recentData.items.map((item) => String(item.id)),
 				});
 
-				const { staleIds, pinnedIds, unpinnedIds } = this.#splitSectionRows(rows, recentData.items, boundary);
+				const {
+					staleIds,
+					pinnedIds,
+					unpinnedIds,
+					keptByDraft,
+				} = this.#splitSectionRows(rows, recentData.items, boundary);
 
 				this.logger.info('recent-convergence', {
 					section,
@@ -958,6 +980,7 @@ jn.define('im/messenger/controller/recent/service/server-load/chat', (require, e
 					boundary: boundary?.toISOString() ?? null,
 					rows: rows.length,
 					removed: staleIds.length,
+					keptByDraft,
 					staleIds: staleIds.slice(0, CONVERGENCE_LOG_STALE_IDS_LIMIT),
 					pinned: pinnedIds.length,
 					unpinned: unpinnedIds.length,
@@ -1020,10 +1043,17 @@ jn.define('im/messenger/controller/recent/service/server-load/chat', (require, e
 		}
 
 		/**
-		 * @param {Array<{id: string, pinned: boolean, lastActivityDate: Date|null}>} rows
+		 * @param {Array<{
+		 *   id: string, pinned: boolean, lastActivityDate: Date|null, hasDraft: boolean
+		 * }>} rows
 		 * @param {Array<RecentItemData>} items
 		 * @param {Date|null} boundary
-		 * @return {{staleIds: Array<string>, pinnedIds: Array<string>, unpinnedIds: Array<string>}}
+		 * @return {{
+		 *   staleIds: Array<string>,
+		 *   pinnedIds: Array<string>,
+		 *   unpinnedIds: Array<string>,
+		 *   keptByDraft: number,
+		 * }}
 		 */
 		#splitSectionRows(rows, items, boundary)
 		{
@@ -1042,8 +1072,9 @@ jn.define('im/messenger/controller/recent/service/server-load/chat', (require, e
 			const staleIds = [];
 			const pinnedIds = [];
 			const unpinnedIds = [];
+			let keptByDraft = 0;
 
-			rows.forEach(({ id, pinned, lastActivityDate }) => {
+			rows.forEach(({ id, pinned, lastActivityDate, hasDraft }) => {
 				if (!serverIds.has(id))
 				{
 					// Every pinned chat is in the first page, so absence from the response asserts
@@ -1056,7 +1087,17 @@ jn.define('im/messenger/controller/recent/service/server-load/chat', (require, e
 
 					if (this.#isInsideWindow(lastActivityDate, boundary))
 					{
-						staleIds.push(id);
+						// A chat held by a draft with text is no row of the server feed: the page says
+						// nothing about it, so the window reaches no verdict either. Every such row is
+						// held, not only the ones a draft created.
+						if (hasDraft && this.#isHeldByDraft(id))
+						{
+							keptByDraft += 1;
+						}
+						else
+						{
+							staleIds.push(id);
+						}
 					}
 
 					return;
@@ -1077,7 +1118,25 @@ jn.define('im/messenger/controller/recent/service/server-load/chat', (require, e
 				}
 			});
 
-			return { staleIds, pinnedIds, unpinnedIds };
+			return { staleIds, pinnedIds, unpinnedIds, keptByDraft };
+		}
+
+		/**
+		 * Whether the draft of a row may hold it, asked of a row whose draft has text. The hold is no
+		 * longer than the life of the chat: a chat the model no longer knows is a chat the user has
+		 * lost - access revoked, chat deleted - and its row has to go on the very pass that finds it
+		 * missing from the page. And it is no wider than the feature: the channels are in it, the
+		 * channel of a guest is not, and neither is an open line or a task chat the dialogue takes for
+		 * a plain chat - told by the sections the server put it into. The sections the table keeps are
+		 * not read here. The model of the recent list, the other point of the hold, asks the same
+		 * predicate.
+		 *
+		 * @param {string} dialogId
+		 * @return {boolean}
+		 */
+		#isHeldByDraft(dialogId)
+		{
+			return !isChatOutsideDraftRow(this.store.getters['dialoguesModel/getById'](dialogId));
 		}
 
 		/**

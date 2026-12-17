@@ -18,9 +18,9 @@ const POPUP_ID = 'disk-restrictions-onboarding';
 const TITLE_ID = `${POPUP_ID}-title`;
 const POPUP_WIDTH = 320;
 
-// The width is the one of the layout of the section: the rail of sections stands beside a card
-// wide enough to hold the table of limits, and a narrower slider wraps the card.
-const SECTION_SLIDER_WIDTH = 1120;
+// The width is the one of the layout of the section: the rail of sections stands beside the table of
+// limits, and a narrower slider scrolls the table sideways.
+const SECTION_SLIDER_WIDTH = 1360;
 
 // The settings button of the toolbar. The entry of the menu the hint speaks about reaches the page
 // only once the menu is opened, so the button that opens it is what the hint points at.

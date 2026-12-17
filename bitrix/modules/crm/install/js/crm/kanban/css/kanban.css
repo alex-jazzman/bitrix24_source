@@ -1,5 +1,5 @@
 .crm-kanban-border {
-	border-top: 1px solid #dce2e6;
+	border-top: 1px solid var(--ui-color-raw-border-dee, #dce2e6);
 	padding: 15px 0 0 0;
 }
 
@@ -8,7 +8,7 @@
 	flex-direction: column;
 	padding: 10px 30px 10px 15px;
 	overflow: hidden;
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 	position: relative;
 	min-height: 120px;
 	border-radius: var(--ui-border-radius-md);
@@ -81,7 +81,7 @@
 	left: -3px;
 	right: 0;
 	height: 15px;
-	border-top: 1px solid #e1e7ea;
+	border-top: 1px solid var(--ui-color-raw-border-eee, #e1e7ea);
 	transition: .2s;
 }
 
@@ -133,7 +133,7 @@
 	clear: both;
 	float: left;
 	font-size: 11px;
-	color: #828B95;
+	color: var(--ui-color-raw-text-889, #828B95);
 	font-family: var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular);
 }
@@ -177,7 +177,7 @@
 	overflow: hidden;
 	font-size: 14px;
 	line-height: 26px;
-	color: #535c6a;
+	color: var(--ui-color-raw-text-556, #535c6a);
 	margin: 0 0 1px 0;
 	position: relative;
 	z-index: 9;
@@ -193,7 +193,7 @@
 	overflow: hidden;
 	font-size: 13px;
 	line-height: 17px;
-	color: #2660c0;
+	color: var(--ui-color-raw-text-26c, #2660c0);
 	margin: 0 0 3px 0;
 	position: relative;
 	z-index: 9;
@@ -212,7 +212,7 @@
 	float: left;
 	overflow: hidden;
 	font-size: 12px;
-	color: #8e8e8e;
+	color: var(--ui-color-raw-text-888, #8e8e8e);
 	margin: 0 0 10px 0;
 	position: relative;
 	z-index: 9;
@@ -231,7 +231,7 @@
 	vertical-align: middle;
 	font-size: 13px;
 	text-decoration: none;
-	color: #2660c0;
+	color: var(--ui-color-raw-text-26c, #2660c0);
 	cursor: pointer;
 	height: 19px;
 	position: relative;
@@ -247,8 +247,8 @@
 	padding: 0;
 	width: 4px;
 	height: 4px;
-	border: 2px solid #fff;
-	background: #378ee7;
+	border: 2px solid var(--ui-color-raw-border-fff, #fff);
+	background: var(--ui-color-raw-bg-38e, #378ee7);
 	position: absolute;
 	top: -2px;
 	right: -2px;
@@ -258,7 +258,7 @@
 
 .crm-kanban-item-activity-indicator--grey{
 	//background: #a8adb4;
-	background: #b8c0c9;
+	background: var(--ui-color-raw-bg-bcc, #b8c0c9);
 }
 
 .crm-kanban-item-plan {
@@ -266,7 +266,7 @@
 	/*vertical-align: middle;*/
 	font-size: 13px;
 	text-decoration: none;
-	color: #8e8e8e;
+	color: var(--ui-color-raw-text-888, #8e8e8e);
 	/*height: 19px;*/
 	cursor: pointer;
 	border-bottom: 1px dashed transparent;
@@ -275,12 +275,12 @@
 }
 
 .crm-kanban-item-plan:hover {
-	color: #2660c0;
+	color: var(--ui-color-raw-text-26c, #2660c0);
 }
 
 .crm-kanban-item-hover .crm-kanban-item-plan,
 .crm-kanban-item-hover .crm-kanban-item-activity {
-	color: #2660c0;
+	color: var(--ui-color-raw-text-26c, #2660c0);
 }
 
 .crm-kanban-item-activity-empty {
@@ -290,7 +290,7 @@
 	text-decoration: none;
 	padding: 0 0 0 21px;
 	margin: 0 10px 0 0;
-	color: #8e8e8e;
+	color: var(--ui-color-raw-text-888, #8e8e8e);
 	z-index: 99;
 	cursor: pointer;
 	height: 19px;
@@ -316,7 +316,7 @@
 
 .crm-kanban-without-tooltip-white {
 	pointer-events: auto;
-	color: #535c6a;
+	color: var(--ui-color-raw-text-556, #535c6a);
 	padding: 16px 23px !important;
 	font-size: 14px !important;
 	line-height: 21px !important;
@@ -324,12 +324,12 @@
 
 .crm-kanban-item-activity-link {
 	display: inline;
-	border-bottom: 1px dashed rgba(83,92,106,.5);
+	border-bottom: 1px dashed var(--ui-color-raw-border-556-a8, rgba(83,92,106,.5));
 	cursor: pointer;
 }
 
 .crm-kanban-item-activity-link:hover {
-	border-bottom: 1px dashed rgba(83,92,106,.8);
+	border-bottom: 1px dashed var(--ui-color-raw-border-556-ac, rgba(83,92,106,.8));
 }
 
 .crm-kanban-popup-plan {
@@ -373,7 +373,7 @@
 }
 
 .crm-kanban-path {
-	stroke: #3BC8F5;
+	stroke: var(--ui-color-raw-text-3cf, #3BC8F5);
 	stroke-dasharray: 20, 200;
 	stroke-dashoffset: 0;
 	animation: dash 1.5s ease-in-out infinite;
@@ -487,7 +487,7 @@
 	background: transparent;
 	line-height: 33px;
 	font-size: 13px;
-	color: #777e89;
+	color: var(--ui-color-raw-text-778, #777e89);
 	font-weight: var(--ui-font-weight-bold);
 	cursor: pointer;
 	-webkit-transition: .1s;
@@ -495,8 +495,8 @@
 }
 
 .crm-kanban-popup-convert-list > div:hover {
-	color: #525c69;
-	background: rgba(255,255,255,.5);
+	color: var(--ui-color-raw-text-556, #525c69);
+	background: var(--ui-color-raw-bg-fff-a8, rgba(255,255,255,.5));
 }
 
 .crm-kanban-popup-table {
@@ -510,16 +510,16 @@
 	display: inline-block;
 	margin: 0 10px 10px 0;
 	font-size: 13px;
-	color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
 }
 
 .crm-kanban-popup-input {
 	display: inline-block;
 	width: 100%;
-	background: #fff;
-	border: 1px solid #c6cdd3;
+	background: var(--ui-color-raw-bg-fff, #fff);
+	border: 1px solid var(--ui-color-raw-border-ccd, #c6cdd3);
 	font-family: var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
 	font-size: 14px;
 	border-radius: var(--ui-border-radius-3xs);
 	height: 36px;
@@ -534,11 +534,11 @@
 	width: 100%;
 	resize: none;
 	font-family: var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
 	font-size: 14px;
 	line-height: 20px;
-	background: #fff;
-	border: 1px solid #c6cdd3;
+	background: var(--ui-color-raw-bg-fff, #fff);
+	border: 1px solid var(--ui-color-raw-border-ccd, #c6cdd3);
 	border-radius: var(--ui-border-radius-3xs);
 	min-height: 86px;
 	padding: 12px 17px;
@@ -559,7 +559,7 @@
 	padding-top: 13px;
 	font-family: var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-light);
-	color: #525c68;
+	color: var(--ui-color-raw-text-556, #525c68);
 	text-align: center;
 }
 
@@ -585,7 +585,7 @@
 	cursor: pointer;
 	background: transparent;
 	border-radius: var(--ui-border-radius-sm);
-	color: #6d7984 !important;
+	color: var(--ui-color-raw-text-678, #6d7984) !important;
 	font-family: var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-normal);
 	font-size: var(--ui-font-size-sm);
@@ -598,7 +598,7 @@
 
 .bitrix24-light-theme .crm-kanban-column-add-item-button {
 	/*margin: 5px 7px 0 9px;*/
-	color: #fff !important;
+	color: var(--ui-color-raw-text-fff, #fff) !important;
 }
 
 .main-kanban-column-top-button-shown .crm-kanban-column-add-item-button,
@@ -608,47 +608,47 @@
 
 .main-kanban-column:first-child .crm-kanban-column-add-item-button,
 .main-kanban-column:hover .crm-kanban-column-add-item-button {
-	background: rgba(255,255,255,.5);
+	background: var(--ui-color-raw-bg-fff-a8, rgba(255,255,255,.5));
 	/*border-radius: var(--ui-border-radius-2xs, 2px);*/
-	color: #6d7984;
+	color: var(--ui-color-raw-text-678, #6d7984);
 }
 
 .bitrix24-light-theme .main-kanban-column:first-child .crm-kanban-column-add-item-button,
 .bitrix24-light-theme .main-kanban-column:hover .crm-kanban-column-add-item-button {
-	background: rgba(255,255,255,.15);
+	background: var(--ui-color-raw-bg-fff-a2, rgba(255,255,255,.15));
 }
 
 .bitrix24-default-theme .main-kanban-column:first-child .crm-kanban-column-add-item-button,
 .bitrix24-default-theme .main-kanban-column:hover .crm-kanban-column-add-item-button,
 .bitrix24-dark-theme .main-kanban-column:first-child .crm-kanban-column-add-item-button,
 .bitrix24-dark-theme .main-kanban-column:hover .crm-kanban-column-add-item-button {
-	background: rgba(82,92,105,.08);
+	background: var(--ui-color-raw-bg-556-a1, rgba(82,92,105,.08));
 }
 
 .crm-kanban-column-add-item-button-event {
 	transition: .1s !important;
-	background: rgba(255,255,255,.5);
+	background: var(--ui-color-raw-bg-fff-a8, rgba(255,255,255,.5));
 	/*background: #2fc6f6 !important;*/
 	/*border-color: #2fc6f6 !important;*/
 	/*color: #fff !important;*/
 }
 
 .bitrix24-light-theme .main-kanban-column:hover .crm-kanban-column-add-item-button {
-	background: rgba(255,255,255,.15);
+	background: var(--ui-color-raw-bg-fff-a2, rgba(255,255,255,.15));
 }
 
 .bitrix24-light-theme .main-kanban-column .crm-kanban-column-add-item-button:hover {
-	background: rgba(255,255,255,.5);
+	background: var(--ui-color-raw-bg-fff-a8, rgba(255,255,255,.5));
 }
 
 .bitrix24-default-theme .main-kanban-column:hover .crm-kanban-column-add-item-button,
 .bitrix24-dark-theme .main-kanban-column:hover .crm-kanban-column-add-item-button {
-	background: rgba(82,92,105,.08);
+	background: var(--ui-color-raw-bg-556-a1, rgba(82,92,105,.08));
 }
 
 .bitrix24-default-theme .main-kanban-column .crm-kanban-column-add-item-button:hover,
 .bitrix24-dark-theme .main-kanban-column .crm-kanban-column-add-item-button:hover {
-	background: rgba(82,92,105,.14);
+	background: var(--ui-color-raw-bg-556-a2, rgba(82,92,105,.14));
 }
 
 .main-kanban-column:last-child .crm-kanban-column-add-item-button {
@@ -697,7 +697,7 @@
 	-moz-box-sizing: border-box;
 	box-sizing: border-box;
 	border-radius: 6px;
-	background: #FFFFFF29;
+	background: var(--ui-color-raw-bg-fff-a2, #FFFFFF29);
 }
 
 .crm-kanban-total-price-total__amount {
@@ -793,10 +793,10 @@
 	position: relative;
 	padding: 15px 8px 15px 8px;
 	margin: 0 0 7px 0;
-	background: rgba(255,255,255,.9);
-	border: 1px dashed rgba(195,200,205,.9);
+	background: var(--ui-color-raw-bg-fff-ae, rgba(255,255,255,.9));
+	border: 1px dashed var(--ui-color-raw-border-ccc-ae, rgba(195,200,205,.9));
 	border-radius: var(--ui-border-radius-md);
-	color: rgba(109,121,132,.7);
+	color: var(--ui-color-raw-text-678-ab, rgba(109,121,132,.7));
 	font-size: 13px;
 	font-family: var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-semi-bold);
@@ -813,15 +813,15 @@
 }
 
 .bitrix24-light-theme .crm-kanban-item-contact-center {
-	background: rgba(255,255,255,.15);
-	border: 1px dashed rgba(255,255,255,.4);
-	color: rgba(255,255,255,.7);
+	background: var(--ui-color-raw-bg-fff-a2, rgba(255,255,255,.15));
+	border: 1px dashed var(--ui-color-raw-border-fff-a6, rgba(255,255,255,.4));
+	color: var(--ui-color-raw-text-fff-ab, rgba(255,255,255,.7));
 	transition: .2s;
 }
 
 .bitrix24-light-theme .crm-kanban-item-contact-center:hover {
-	background: rgba(255,255,255,.3);
-	border: 1px dashed rgba(255,255,255,.6);
+	background: var(--ui-color-raw-bg-fff-a4, rgba(255,255,255,.3));
+	border: 1px dashed var(--ui-color-raw-border-fff-a9, rgba(255,255,255,.6));
 }
 
 .crm-kanban-item-contact-center-close {
@@ -853,12 +853,12 @@
 a.crm-kanban-sidepanel,
 a.crm-kanban-sidepanel:hover {
 	display: inline-block;
-	color: rgba(109,121,132,.7);
+	color: var(--ui-color-raw-text-678-ab, rgba(109,121,132,.7));
 	text-decoration: none !important;
 }
 
 a.crm-kanban-sidepanel:hover {
-	color: rgba(109,121,132,1);
+	color: var(--ui-color-raw-text-678, rgba(109,121,132,1));
 }
 
 .crm-kanban-item-contact-center-title a,
@@ -867,11 +867,11 @@ a.crm-kanban-sidepanel:hover {
 }
 
 .bitrix24-light-theme a.crm-kanban-sidepanel {
-	color: rgba(255,255,255,.7);
+	color: var(--ui-color-raw-text-fff-ab, rgba(255,255,255,.7));
 }
 
 .bitrix24-light-theme a.crm-kanban-sidepanel:hover {
-	color: rgba(255,255,255,1);
+	color: var(--ui-color-raw-text-fff, rgba(255,255,255,1));
 }
 
 .crm-kanban-item-contact-center-action {
@@ -1002,7 +1002,7 @@ a.crm-kanban-sidepanel:hover {
 	display: block;
 	overflow: hidden;
 	position: absolute;
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 }
 
 .crm-kanban-item-selected {
@@ -1017,7 +1017,7 @@ a.crm-kanban-sidepanel:hover {
 	left: 0;
 	width: 100%;
 	height: 100%;
-	background: rgba(119,222,255,.35);
+	background: var(--ui-color-raw-bg-7df-a5, rgba(119,222,255,.35));
 	z-index: 9;
 	pointer-events: none;
 }
@@ -1042,8 +1042,8 @@ a.crm-kanban-sidepanel:hover {
 	position: absolute;
 	width: 18px;
 	height: 18px;
-	background: #fff;
-	border: 1px solid rgba(130,139,149,.67);
+	background: var(--ui-color-raw-bg-fff, #fff);
+	border: 1px solid var(--ui-color-raw-border-889-aa, rgba(130,139,149,.67));
 	border-radius: var(--ui-border-radius-3xs);
 	top: 6px;
 	right: 6px;
@@ -1073,8 +1073,8 @@ a.crm-kanban-sidepanel:hover {
 }
 
 .crm-kanban-item-selected .crm-kanban-item-checkbox {
-	border-color: #2687E8;
-	background: #2687E8;
+	border-color: var(--ui-color-raw-border-28e, #2687E8);
+	background: var(--ui-color-raw-bg-28e, #2687E8);
 	transition: .1s;
 }
 
@@ -1082,7 +1082,7 @@ a.crm-kanban-sidepanel:hover {
 	padding: 10px 10px 0 10px;
 	font-size: 14px;
 	line-height: 18px;
-	color: #3b506e;
+	color: var(--ui-color-raw-text-356, #3b506e);
 }
 
 .main-kanban-item-drag-multi {
@@ -1136,18 +1136,18 @@ a.crm-kanban-sidepanel:hover {
 	text-overflow: ellipsis;
 	font-family: var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	font-size: 14px;
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	cursor: pointer;
 	border-radius: var(--ui-border-radius-2xs);
 	transition: .1s;
 }
 
 .crm-kanban-popup-field-item-label:hover {
-	background: rgba(177,234,253,.3);
+	background: var(--ui-color-raw-bg-bef-a4, rgba(177,234,253,.3));
 }
 
 .crm-kanban-popup-field-item-input:checked + .crm-kanban-popup-field-item-label {
-	background: rgba(177,234,253,.7) !important;
+	background: var(--ui-color-raw-bg-bef-ab, rgba(177,234,253,.7)) !important;
 }
 
 .crm-kanban-popup-field-item-input {
@@ -1163,11 +1163,11 @@ a.crm-kanban-sidepanel:hover {
 	display: block;
 	overflow: hidden;
 	padding: 9px 0;
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	font-family: var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	font-size: 13px;
 	line-height: 17px;
-	border-bottom: 1px solid rgba(82,92,105,.1);
+	border-bottom: 1px solid var(--ui-color-raw-border-556-a1, rgba(82,92,105,.1));
 	margin-bottom: 9px;
 }
 
@@ -1180,11 +1180,11 @@ a.crm-kanban-sidepanel:hover {
 }
 
 .crm-kanban-popup-field .popup-window-titlebar-text {
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 }
 
 .crm-kanban-popup-field .popup-window-buttons {
-	border-top: 1px solid rgba(82,92,105,.1);
+	border-top: 1px solid var(--ui-color-raw-border-556-a1, rgba(82,92,105,.1));
 	margin: 0 11px;
 }
 
@@ -1214,7 +1214,7 @@ a.crm-kanban-sidepanel:hover {
 .crm-kanban-quick-form-container-bottom {
 	display: block;
 	overflow: hidden;
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 	padding: 5px 10px 10px 10px;
 }
 
@@ -1339,7 +1339,7 @@ a.crm-kanban-sidepanel:hover {
 .crm-kanban-item-fields-item-title {
 	font-family: var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	font-size: 11px;
-	color: #868d96;
+	color: var(--ui-color-raw-text-889, #868d96);
 }
 
 .crm-kanban-item-fields-item-title-wrapper {
@@ -1388,7 +1388,7 @@ a.crm-kanban-sidepanel:hover {
 .crm-kanban-item-fields-item-value {
 	font-family: var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-medium);
-	color: #525c69;
+	color: var(--ui-color-raw-text-556, #525c69);
 	font-size: var(--ui-font-size-xs);
 	line-height: 15px;
 	white-space: normal;
@@ -1421,6 +1421,69 @@ a.crm-kanban-sidepanel:hover {
 
 .crm-kanban-item-fields-item-value.--normal-weight{
 	font-weight: var(--ui-font-weight-normal);
+}
+
+.crm-kanban-item-fields-item-related-owner {
+	display: inline-flex;
+	flex-shrink: 0;
+}
+
+.crm-kanban-item-fields-item-value.--related {
+	display: flex;
+	align-items: center;
+	flex: 0 1 auto;
+	gap: var(--ui-space-inline-2xs);
+	min-width: 0;
+	width: auto;
+	white-space: nowrap;
+	word-break: normal;
+	-webkit-line-clamp: unset;
+}
+
+.crm-kanban-item-fields-item-related-value {
+	display: block;
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.crm-kanban-item-fields-item-related-value.--link,
+.crm-kanban-item-fields-item-related-more {
+	color: var(--ui-color-accent-main-link);
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.crm-kanban-item-fields-item-related-value.--button,
+.crm-kanban-item-fields-item-related-more {
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	line-height: inherit;
+	text-align: left;
+}
+
+.crm-kanban-item-fields-item-related-value.--link:hover,
+.crm-kanban-item-fields-item-related-more:hover {
+	text-decoration: underline;
+}
+
+.crm-kanban-item-fields-item-related-more {
+	flex-shrink: 0;
+}
+
+/* The rows clip their overflow, so the ring is drawn inside the control. */
+.crm-kanban-item-fields-item-related-value.--link:focus-visible,
+.crm-kanban-item-fields-item-related-more:focus-visible,
+.crm-kanban-item-other-contacts-name:focus-visible,
+.crm-kanban-item-other-contacts-more:focus-visible,
+.crm-kanban-item-other-contacts-over-limit:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link, #0154C8);
+	outline-offset: -2px;
+	border-radius: 2px;
 }
 
 .crm-kanban-quick-form .crm-entity-widget-content-block-field-half-width { width: 100%; }
@@ -1458,7 +1521,7 @@ a.crm-kanban-sidepanel:hover {
 	position: relative;
 	right: -20px;
 	font-size: 13px;
-	color: #959CA4;
+	color: var(--ui-color-raw-text-99a, #959CA4);
 }
 
 .crm-kanban-item-last-activity-by {
@@ -1488,7 +1551,7 @@ a.crm-kanban-sidepanel:hover {
 }
 
 .crm-kanban-item-fields-item-value-name:hover {
-	border-bottom: 1px solid #2067b0;
+	border-bottom: 1px solid var(--ui-color-raw-border-26b, #2067b0);
 }
 
 #workarea-content {
@@ -1499,7 +1562,7 @@ a.crm-kanban-sidepanel:hover {
 	display: block;
 	padding: 17px 18px 20px 18px;
 	text-align: center;
-	background: rgba(255,255,255,.87);
+	background: var(--ui-color-raw-bg-fff-ad, rgba(255,255,255,.87));
 	border-radius: var(--ui-border-radius-md);
 }
 
@@ -1509,7 +1572,7 @@ a.crm-kanban-sidepanel:hover {
 	font-family: var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-semi-bold);
 	font-size: 14px;
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 	text-align: left;
 }
 
@@ -1536,7 +1599,7 @@ a.crm-kanban-sidepanel:hover {
 	font-weight: var(--ui-font-weight-semi-bold);
 	font-size: 13px;
 	line-height: 19px;
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 }
 
 .crm-kanban-item-industry-list-item-img {
@@ -1619,8 +1682,8 @@ a.crm-kanban-sidepanel:hover {
 }
 
 .crm-kanban-item-status-seen {
-	background: #e2f7fe;
-	color: #1097c2;
+	background: var(--ui-color-raw-bg-eff, #e2f7fe);
+	color: var(--ui-color-raw-text-19c, #1097c2);
 }
 
 .crm-kanban-item-status-default,
@@ -1629,14 +1692,14 @@ a.crm-kanban-sidepanel:hover {
 .crm-kanban-item-status-no-shipped,
 .crm-kanban-item-status-cancel,
 .crm-kanban-item-status-refund {
-	background: #e6e7e9;
-	color: #757c86;
+	background: var(--ui-color-raw-bg-eee, #e6e7e9);
+	color: var(--ui-color-raw-text-778, #757c86);
 }
 
 .crm-kanban-item-status-paid,
 .crm-kanban-item-status-shipped {
-	background: #e5f1bf;
-	color: #668d13;
+	background: var(--ui-color-raw-bg-efb, #e5f1bf);
+	color: var(--ui-color-raw-text-681, #668d13);
 }
 
 .crm-kanban-item-fields-item-value .fields {
@@ -1676,12 +1739,12 @@ a.crm-kanban-sidepanel:hover {
 	padding: 10px;
 	transition: background 200ms ease;
 	box-sizing: border-box;
-	border: 2px solid #c6cdd3;
+	border: 2px solid var(--ui-color-raw-border-ccd, #c6cdd3);
 	border-radius: var(--ui-border-radius-2xs);
 }
 
 .crm-kanban-popup-field-search-section-item-icon-active {
-	border-color: #2FC6F6;
+	border-color: var(--ui-color-raw-border-2cf, #2FC6F6);
 }
 
 .crm-kanban-popup-field-search-section-item-icon-active::before{
@@ -1709,7 +1772,7 @@ a.crm-kanban-sidepanel:hover {
 }
 
 .crm-kanban-debug-item-label {
-	color: #FFA900;
+	color: var(--ui-color-raw-text-fa0, #FFA900);
 }
 
 @keyframes hideKanbanPopupSearchSectionItem {
@@ -1771,4 +1834,66 @@ a.crm-kanban-sidepanel:hover {
 .main-kanban-column-title-dark .main-kanban-column-edit {
 	background: var(--ui-color-palette-white-base);
 	background-image: none;
+}
+
+.crm-kanban-item-fields-item-value.crm-kanban-item-other-contacts {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	min-width: 0;
+	width: auto;
+	white-space: nowrap;
+	word-break: normal;
+}
+
+.crm-kanban-item-other-contacts-name {
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--ui-color-accent-main-link);
+	text-decoration: none;
+	border-bottom: 1px solid transparent;
+}
+
+.crm-kanban-item-other-contacts-name:hover {
+	border-bottom-color: var(--ui-color-accent-main-link-underline);
+}
+
+.crm-kanban-item-other-contacts-more,
+.crm-kanban-item-other-contacts-over-limit {
+	flex: 0 0 auto;
+	color: var(--ui-color-accent-main-link);
+	text-decoration: none;
+}
+
+.crm-kanban-item-other-contacts-more:hover {
+	text-decoration: underline;
+	text-decoration-color: var(--ui-color-accent-main-link-underline);
+}
+
+.crm-kanban-item-other-contacts-over-limit {
+	display: inline-flex;
+	line-height: 0;
+}
+
+/* The plus icons are SVG data with a fixed light fill and reduced opacity, which raw tokens cannot recolor. */
+:root.--ui-context-high-contrast .crm-kanban-column-add-item-button:before {
+	background: var(--ui-color-base-1);
+	-webkit-mask: url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2212%22%20height%3D%2212%22%20viewBox%3D%220%200%2012%2012%22%20fill%3D%22none%22%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%3E%3Cpath%20d%3D%22M5.83301%200C6.15507%200%206.41682%200.260991%206.41699%200.583008V5.25H11.083C11.4051%205.25%2011.6669%205.51092%2011.667%205.83301C11.667%206.15517%2011.4052%206.41699%2011.083%206.41699H6.41699V11.083C6.41699%2011.4052%206.15517%2011.667%205.83301%2011.667C5.51092%2011.6669%205.25%2011.4051%205.25%2011.083V6.41699H0.583008C0.260991%206.41682%200%206.15507%200%205.83301C8.80866e-05%205.51103%200.261046%205.25018%200.583008%205.25H5.25V0.583008C5.25018%200.261045%205.51103%208.7829e-05%205.83301%200Z%22%20fill%3D%22white%22/%3E%3C/svg%3E') center / 12px 12px no-repeat;
+	mask: url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2212%22%20height%3D%2212%22%20viewBox%3D%220%200%2012%2012%22%20fill%3D%22none%22%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%3E%3Cpath%20d%3D%22M5.83301%200C6.15507%200%206.41682%200.260991%206.41699%200.583008V5.25H11.083C11.4051%205.25%2011.6669%205.51092%2011.667%205.83301C11.667%206.15517%2011.4052%206.41699%2011.083%206.41699H6.41699V11.083C6.41699%2011.4052%206.15517%2011.667%205.83301%2011.667C5.51092%2011.6669%205.25%2011.4051%205.25%2011.083V6.41699H0.583008C0.260991%206.41682%200%206.15507%200%205.83301C8.80866e-05%205.51103%200.261046%205.25018%200.583008%205.25H5.25V0.583008C5.25018%200.261045%205.51103%208.7829e-05%205.83301%200Z%22%20fill%3D%22white%22/%3E%3C/svg%3E') center / 12px 12px no-repeat;
+}
+
+:root.--ui-context-high-contrast .main-kanban-column:hover .main-kanban-column-title-add-column,
+:root.--ui-context-high-contrast .main-kanban-column:last-of-type .main-kanban-column-title-add-column,
+:root.--ui-context-high-contrast .main-kanban-column .main-kanban-column-title-add-column:focus-visible {
+	opacity: 1;
+}
+
+:root.--ui-context-high-contrast .main-kanban-column-title-add-column .main-kanban-column-title-add-column-after {
+	opacity: 1;
+	background: var(--ui-color-base-1);
+	-webkit-mask: url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2210%22%20height%3D%2210%22%20viewBox%3D%220%200%209.42%209.42%20%22%20fill%3D%22none%22%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%3E%3Cpath%20d%3D%22M4.70801%200C5.00716%206.06316e-08%205.25%200.242838%205.25%200.541992V4.16602H8.875C9.174%204.16619%209.41602%204.40896%209.41602%204.70801C9.41602%205.00705%209.174%205.24982%208.875%205.25H5.25V8.875C5.25%209.17415%205.00716%209.41699%204.70801%209.41699C4.40885%209.41699%204.16602%209.17415%204.16602%208.875V5.25H0.541016C0.242011%205.24982%201.77128e-08%205.00705%200%204.70801C0%204.40896%200.242011%204.16619%200.541016%204.16602H4.16602V0.541992C4.16602%200.242838%204.40885%200%204.70801%200Z%22%20fill%3D%22%23828B95%22/%3E%3C/svg%3E') center / 10px 10px no-repeat;
+	mask: url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2210%22%20height%3D%2210%22%20viewBox%3D%220%200%209.42%209.42%20%22%20fill%3D%22none%22%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%3E%3Cpath%20d%3D%22M4.70801%200C5.00716%206.06316e-08%205.25%200.242838%205.25%200.541992V4.16602H8.875C9.174%204.16619%209.41602%204.40896%209.41602%204.70801C9.41602%205.00705%209.174%205.24982%208.875%205.25H5.25V8.875C5.25%209.17415%205.00716%209.41699%204.70801%209.41699C4.40885%209.41699%204.16602%209.17415%204.16602%208.875V5.25H0.541016C0.242011%205.24982%201.77128e-08%205.00705%200%204.70801C0%204.40896%200.242011%204.16619%200.541016%204.16602H4.16602V0.541992C4.16602%200.242838%204.40885%200%204.70801%200Z%22%20fill%3D%22%23828B95%22/%3E%3C/svg%3E') center / 10px 10px no-repeat;
 }

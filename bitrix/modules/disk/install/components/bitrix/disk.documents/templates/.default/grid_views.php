@@ -3,7 +3,7 @@ if(!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true) die();
 
 /** @var array $arResult */
 
-use Bitrix\Disk\Type\DocumentGridVariant;use Bitrix\Main;
+use Bitrix\Main;
 use Bitrix\Main\UI\Extension;
 
 $gridOptions = new Main\Grid\Options($arResult['GRID_ID']);
@@ -27,7 +27,6 @@ $activeButtonId = match (true) {
 };
 
 $switcherId = 'disk-documents-grid-view-switcher-target';
-$isDocumentsPage = $arResult['VARIANT'] !== DocumentGridVariant::FlipchartList;
 ?>
 <div class="disk-documents-grid-view-switcher" data-testid="disk-documents-view-switcher">
 	<div class="ui-actions-bar">
@@ -46,10 +45,3 @@ $isBitrix24Template && $this->endViewTarget();
 		}).init();
 	});
 </script>
-<?php if ($isDocumentsPage): ?>
-<script>
-	BX.ready(function() {
-		BX.Disk.PromoBoost.Factory.getToolbarSessionBoostButton('.js-disk-promo-boost-button').init();
-	});
-</script>
-<?php endif; ?>

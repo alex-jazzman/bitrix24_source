@@ -4,6 +4,9 @@
 jn.define('im/messenger/provider/services/upload/sticker/task', (require, exports, module) => {
 	const { getUploadFileChunkSize } = require('im/messenger/lib/helper');
 
+	/** The controller of the server every file of a sticker goes through, and is dropped through */
+	const STICKER_UPLOAD_CONTROLLER = 'im.v2.controller.sticker.stickerUploader';
+
 	/**
 	 * @class StickerUploadTask
 	 */
@@ -11,7 +14,6 @@ jn.define('im/messenger/provider/services/upload/sticker/task', (require, export
 	{
 		constructor({
 			taskId,
-			resize,
 			type,
 			mimeType,
 			params,
@@ -22,8 +24,7 @@ jn.define('im/messenger/provider/services/upload/sticker/task', (require, export
 			const chunkSize = getUploadFileChunkSize();
 
 			this.taskId = taskId;
-			this.controller = 'im.v2.controller.sticker.stickerUploader';
-			// this.resize = resize;
+			this.controller = STICKER_UPLOAD_CONTROLLER;
 			this.type = type;
 			this.mimeType = mimeType;
 			this.chunk = chunkSize;
@@ -33,5 +34,5 @@ jn.define('im/messenger/provider/services/upload/sticker/task', (require, export
 		}
 	}
 
-	module.exports = { StickerUploadTask };
+	module.exports = { StickerUploadTask, STICKER_UPLOAD_CONTROLLER };
 });

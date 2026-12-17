@@ -38,9 +38,9 @@
 	display: inline-block;
 	margin: 0 8px 0 0;
 	padding: 0 8px 0 0;
-	border-right: 1px solid rgba(82,92,105,.17);
+	border-right: 1px solid var(--ui-color-raw-border-556-a2, rgba(82,92,105,.17));
 	font: 13px/10px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #364150;
+	color: var(--ui-color-raw-text-345, #364150);
 }
 .crm-report-managersrating-grid-rating-text {
 	font: 10px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
@@ -56,7 +56,7 @@
 }
 
 .crm-report-managersrating-grid-value-clickable:hover {
-	color: #2066B0;
+	color: var(--ui-color-raw-text-26b, #2066B0);
 	/*border-bottom: 1px dashed #2066B0;*/
 }
 
@@ -68,14 +68,14 @@
 .crm-report-managersrating-grid-value-main {
 	display: inline-block;
 	font: 14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #525c69;
+	color: var(--ui-color-raw-text-556, #525c69);
 }
 
 .crm-report-managersrating-grid-value-extra {
 	display: flex;
 	align-items: center;
 	font: 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #a8adb4;
+	color: var(--ui-color-raw-text-aab, #a8adb4);
 }
 
 .crm-report-managersrating-grid-value-main.crm-report-financial-rating-value-up,
@@ -108,7 +108,7 @@
 .crm-report-managersrating-grid-user-name {
 	max-width: 100%;
 	font: var(--ui-font-weight-bold) 14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #2066B0;
+	color: var(--ui-color-raw-text-26b, #2066B0);
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	overflow: hidden;

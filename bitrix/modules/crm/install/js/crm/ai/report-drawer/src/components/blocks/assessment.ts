@@ -1,15 +1,18 @@
-import { defineComponent, PropType } from 'ui.vue3';
+import { type Button as NativeButton } from 'ui.buttons';
+import { defineComponent, PropType, markRaw } from 'ui.vue3';
 import { ProgressRound } from 'ui.progressround';
 import { Type, Dom, Loc, Tag, Text } from 'main.core';
 import { Outline } from 'ui.icon-set.api.core';
 import { AirButtonStyle, Button, ButtonIcon, ButtonSize } from 'ui.vue3.components.button';
 import { hint } from 'ui.vue3.directives.hint';
 
+import { LaunchAvailability, LaunchControl } from 'crm.ai.launch-availability';
+
 import { FailedCriterion } from '../elements/failed-criterion';
 import { Criterion } from '../elements/criterion';
 import { ScriptName } from '../elements/script-name';
 
-import { type AssessmentBlockData, type AssessmentSettingData } from '../../types';
+import { type DrawerLaunchState, type AssessmentBlockData, type AssessmentSettingData } from '../../types';
 import { formatAssessmentDate, formatCreatedAt } from '../../lib/datetime';
 import { buildAssessmentMarkdown } from '../../lib/assessment-markdown';
 import { copyToClipboard } from '../../lib/clipboard';
@@ -30,6 +33,10 @@ export const Assessment = defineComponent({
 	directives: { hint },
 
 	props: {
+		launchState: {
+			type: Object as PropType<DrawerLaunchState>,
+			required: true,
+		},
 		assessmentBlockData: {
 			type: Object as PropType<AssessmentBlockData>,
 			required: true,
@@ -49,6 +56,7 @@ export const Assessment = defineComponent({
 	setup()
 	{
 		return {
+			launchBinding: markRaw({ control: null as LaunchControl | null }),
 			AirButtonStyle,
 			ButtonIcon,
 			ButtonSize,
@@ -216,7 +224,39 @@ export const Assessment = defineComponent({
 		},
 	},
 
+	beforeUpdate(): void
+	{
+		this.launchBinding.control?.dispose();
+		this.launchBinding.control = null;
+	},
+
+	updated(): void
+	{
+		this.updateLaunchControl();
+	},
+
+	beforeUnmount(): void
+	{
+		this.launchBinding.control?.dispose();
+		this.launchBinding.control = null;
+	},
+
 	methods: {
+		updateLaunchControl(): void
+		{
+			this.launchBinding.control?.dispose();
+			this.launchBinding.control = new LaunchControl();
+			const component = this.$refs.reassessmentButton as { button?: NativeButton } | undefined;
+			const element = component?.button?.getContainer();
+			if (Type.isDomNode(element))
+			{
+				const availability = this.launchState.disabled && this.launchState.availability?.allowed
+					? null
+					: this.launchState.availability
+				;
+				this.launchBinding.control.apply(element, availability);
+			}
+		},
 		handleReactionClick(type: ReactionType): void
 		{
 			if (this.selectedReaction === type)
@@ -278,7 +318,11 @@ export const Assessment = defineComponent({
 
 		handleShowReassessmentPopup(): void
 		{
-			if (Type.isNull(this.assessmentSetting))
+			if (
+				Type.isNull(this.assessmentSetting)
+				|| this.launchState.disabled
+				|| (LaunchAvailability.isEnabled() && this.launchState.availability?.allowed !== true)
+			)
 			{
 				return;
 			}
@@ -345,6 +389,7 @@ export const Assessment = defineComponent({
 
 	mounted(): void
 	{
+		this.updateLaunchControl();
 		this.createRoundChart();
 		Dom.append(this.successCriteriaNameElement, this.$refs.successCriteriaNameSection as HTMLElement);
 		Dom.append(this.unusedCriteriaNameElement, this.$refs.unusedCriteriaNameSection as HTMLElement);
@@ -419,6 +464,8 @@ export const Assessment = defineComponent({
 					/>
 					<Button
 						v-if="showScriptUpdatedBadge"
+						ref="reassessmentButton"
+						:disabled="launchState.disabled"
 						:text="loc('CRM_AI_REPORT_DRAWER_ASSESSMENT_SCRIPT_UPDATED_REASSESS')"
 						:style="AirButtonStyle.OUTLINE_NO_ACCENT"
 						:size="ButtonSize.SMALL"

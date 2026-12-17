@@ -16,9 +16,13 @@ return [
 		'im.v2.component.elements.button',
 		'im.v2.component.elements.chat-title',
 		'im.v2.const',
+		'im.v2.lib.desktop',
+		'im.v2.lib.utils',
+		'im.v2.provider.service.chat',
 		'main.core',
 		'main.core.events',
 		'ui.dialogs.messagebox',
+		'ui.vue3',
 	],
 	'skip_core' => false,
 ];

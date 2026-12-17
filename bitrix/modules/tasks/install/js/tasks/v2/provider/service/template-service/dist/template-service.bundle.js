@@ -221,7 +221,8 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 				isForNewUser: template.isForNewUser,
 				replicate: template.replicate,
 				replicateParams: template.replicateParams,
-				requireResult: template.requireResult
+				requireResult: template.requireResult,
+				checklistAutonumbering: template.checklistAutonumbering
 			};
 			fields.permissions = permissionBuilder.getPermissions(fields);
 			if (main_core.Type.isArrayFilled(fields.userFields)) {
@@ -232,12 +233,20 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 		async add(template) {
 			try {
 				const data = await tasks_v2_lib_apiClient.apiClient.post(tasks_v2_const.Endpoint.TemplateAdd, {
-					template: tasks_v2_provider_service_taskService.TaskMappers.mapModelToDto(template)
+					template: tasks_v2_provider_service_taskService.TaskMappers.mapModelToDto(this.#withoutCheckListCopyDraft(template))
 				});
 				data.id = tasks_v2_lib_idUtils.idUtils.boxTemplate(data.id);
-				tasks_v2_provider_service_taskService.taskService.updateStoreTask(template.id, {
-					id: data.id
-				});
+				const hasCopyDraft = this.#hasCheckListCopyDraft(template.id);
+				if (hasCopyDraft) {
+					void tasks_v2_provider_service_taskService.taskService.insertStoreTask({
+						...template,
+						id: data.id
+					});
+				} else {
+					tasks_v2_provider_service_taskService.taskService.updateStoreTask(template.id, {
+						id: data.id
+					});
+				}
 				tasks_v2_provider_service_taskService.taskService.extractTask({
 					...data,
 					rights: mapRights(data.rights)
@@ -249,14 +258,62 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 				if (template.parentId) {
 					tasks_v2_provider_service_relationService.subTasksService.addStore(template.parentId, [data.id]);
 				}
-				if (template.checklist?.length > 0) {
-					tasks_v2_provider_service_checkListService.checkListService.save(data.id, this.$store.getters[`${tasks_v2_const.Model.CheckList}/getByIds`](template.checklist)).catch(() => {});
+				await this.#saveAddedTemplateCheckLists(template, data.id, hasCopyDraft);
+				if (hasCopyDraft) {
+					tasks_v2_provider_service_taskService.taskService.deleteStore(template.id);
 				}
 				return [data.id, null];
 			} catch (error) {
 				console.error(tasks_v2_const.Endpoint.TemplateAdd, error);
 				return [0, new Error(error.errors?.[0]?.message)];
 			}
+		}
+		async #saveAddedTemplateCheckLists(template, templateId, hasCopyDraft) {
+			if (!(template.checklist?.length > 0)) {
+				return;
+			}
+			if (hasCopyDraft) {
+				await this.#copyCheckListDraftToAddedTemplate(template, templateId);
+				return;
+			}
+			tasks_v2_provider_service_checkListService.checkListService.save(templateId, this.$store.getters[`${tasks_v2_const.Model.CheckList}/getByIds`](template.checklist)).catch(() => {});
+		}
+		async #copyCheckListDraftToAddedTemplate(template, templateId) {
+			let result = null;
+			try {
+				await this.$store.dispatch(`${tasks_v2_const.Model.Interface}/moveCheckListCopyDraft`, {
+					fromTaskId: template.id,
+					toTaskId: templateId
+				});
+				tasks_v2_provider_service_taskService.taskService.updateStoreTask(templateId, {
+					checklist: template.checklist
+				});
+				result = await tasks_v2_provider_service_checkListService.checkListService.sendCopyDraft(templateId, true);
+			} catch (error) {
+				console.error(tasks_v2_const.Endpoint.TemplateCheckListCopy, error);
+			}
+			if (result?.status === tasks_v2_provider_service_checkListService.CopyDraftStatus.Success) {
+				return;
+			}
+			main_core_events.EventEmitter.emit(tasks_v2_const.EventName.CheckListCopyFailed, {
+				taskId: templateId,
+				tmpTaskId: template.id,
+				error: result?.error ?? null
+			});
+		}
+		#withoutCheckListCopyDraft(template) {
+			if (!(template.checklist?.length > 0) || !this.#hasCheckListCopyDraft(template.id)) {
+				return template;
+			}
+			const checkLists = this.$store.getters[`${tasks_v2_const.Model.CheckList}/getByIds`](template.checklist);
+			const checklist = tasks_v2_provider_service_checkListService.checkListService.excludeCopyDraft(template.id, checkLists).map(item => item.id);
+			return {
+				...template,
+				checklist
+			};
+		}
+		#hasCheckListCopyDraft(templateId) {
+			return Boolean(this.$store.getters[`${tasks_v2_const.Model.Interface}/checkListCopyDrafts`]?.[templateId]);
 		}
 		async copy(template) {
 			try {
@@ -278,14 +335,21 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 					template: tasks_v2_provider_service_taskService.taskService.getStoreTask(data.id),
 					initialTemplate: template
 				});
-				if (template.checklist?.length > 0) {
-					tasks_v2_provider_service_checkListService.checkListService.save(data.id, this.$store.getters[`${tasks_v2_const.Model.CheckList}/getByIds`](template.checklist)).catch(() => {});
+				const checkLists = this.#getCheckListsToSave(template.id, template.checklist);
+				if (checkLists.length > 0) {
+					tasks_v2_provider_service_checkListService.checkListService.save(data.id, checkLists).catch(() => {});
 				}
 				return [data.id, null];
 			} catch (error) {
 				console.error(tasks_v2_const.Endpoint.TemplateCopy, error);
 				return [0, new Error(error.errors?.[0]?.message)];
 			}
+		}
+		#getCheckListsToSave(cardId, checklist) {
+			if (!(checklist?.length > 0)) {
+				return [];
+			}
+			return tasks_v2_provider_service_checkListService.checkListService.getCopySnapshot(cardId, this.$store.getters[`${tasks_v2_const.Model.CheckList}/getByIds`](checklist)) ?? [];
 		}
 		async getTask(templateId, taskId) {
 			try {
@@ -388,8 +452,11 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 			const [id, error] = await this.#addTemplate(tasks_v2_const.Endpoint.TemplateAddFromTaskEntity, {
 				task: tasks_v2_provider_service_taskService.TaskMappers.mapModelToDto(task)
 			});
-			if (!error && task.checklist?.length > 0) {
-				void tasks_v2_provider_service_checkListService.checkListService.save(id, this.$store.getters[`${tasks_v2_const.Model.CheckList}/getByIds`](task.checklist));
+			if (!error) {
+				const checkLists = this.#getCheckListsToSave(task.id, task.checklist);
+				if (checkLists.length > 0) {
+					void tasks_v2_provider_service_checkListService.checkListService.save(id, checkLists);
+				}
 			}
 			return [id, error];
 		}

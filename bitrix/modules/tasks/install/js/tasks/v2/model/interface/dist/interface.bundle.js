@@ -51,8 +51,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				fullCardWidth: this.getVariable('fullCardWidth', null),
 				deletingCheckListIds: {},
 				disableCheckListAnimations: false,
-				checkListCompletionCallbacks: {},
+				checkListCompletionCallbacks: [],
 				draggedCheckListId: null,
+				checkListCopyDrafts: {},
 				taskUserFieldScheme: this.getVariable('taskUserFieldScheme', []),
 				templateUserFieldScheme: this.getVariable('templateUserFieldScheme', []),
 				taskWithActiveTimer: null,
@@ -90,9 +91,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 						return null;
 					}
 					if (state.deadlineUserOption && state.deadlineUserOption.isExactDeadlineTime) {
-						const worktimeTs = tasks_v2_lib_calendar.calendar.clampWorkDateTime(Date.now());
+						const currentTs = Date.now();
 						const durationTs = state.deadlineUserOption.defaultDeadlineInSeconds * 1000;
-						const deadlineTs = tasks_v2_lib_calendar.calendar.calculateEndTs(worktimeTs, null, durationTs);
+						const deadlineTs = state.stateFlags.matchesWorkTime ? tasks_v2_lib_calendar.calendar.calculateEndTs(tasks_v2_lib_calendar.calendar.clampWorkDateTime(currentTs), null, durationTs) : currentTs + durationTs;
 						const fiveMinutes = 5 * 60 * 1000;
 						return Math.ceil(deadlineTs / fiveMinutes) * fiveMinutes;
 					}
@@ -108,6 +109,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				disableCheckListAnimations: state => state.disableCheckListAnimations,
 				/** @function interface/draggedCheckListId */
 				draggedCheckListId: state => state.draggedCheckListId,
+				checkListCopyDrafts: state => state.checkListCopyDrafts,
 				/** @function interface/taskUserFieldScheme */
 				taskUserFieldScheme: state => state.taskUserFieldScheme,
 				/** @function interface/templateUserFieldScheme */
@@ -174,6 +176,27 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				/** @function interface/setDraggedCheckListId */
 				setDraggedCheckListId: (store, id) => {
 					store.commit('setDraggedCheckListId', id);
+				},
+				setCheckListCopyDraft: (store, {
+					taskId,
+					draft
+				}) => {
+					store.commit('setCheckListCopyDraft', {
+						taskId,
+						draft
+					});
+				},
+				removeCheckListCopyDraft: (store, taskId) => {
+					store.commit('removeCheckListCopyDraft', taskId);
+				},
+				moveCheckListCopyDraft: (store, {
+					fromTaskId,
+					toTaskId
+				}) => {
+					store.commit('moveCheckListCopyDraft', {
+						fromTaskId,
+						toTaskId
+					});
 				},
 				/** @function interface/updateTaskUserFieldScheme */
 				updateTaskUserFieldScheme: (store, taskUserFieldScheme) => {
@@ -247,17 +270,42 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 					id,
 					callback
 				}) => {
-					state.checkListCompletionCallbacks[id] = callback;
+					state.checkListCompletionCallbacks = [...state.checkListCompletionCallbacks.filter(entry => String(entry.id) !== String(id)), {
+						id,
+						callback
+					}];
 				},
 				executeCheckListCompletionCallbacks: state => {
-					Object.values(state.checkListCompletionCallbacks).forEach(cb => cb());
-					state.checkListCompletionCallbacks = {};
+					state.checkListCompletionCallbacks.forEach(({
+						callback
+					}) => callback());
+					state.checkListCompletionCallbacks = [];
 				},
 				setDisableCheckListAnimations: (state, disableCheckListAnimations) => {
 					state.disableCheckListAnimations = disableCheckListAnimations === true;
 				},
 				setDraggedCheckListId: (state, id) => {
 					state.draggedCheckListId = id;
+				},
+				setCheckListCopyDraft: (state, {
+					taskId,
+					draft
+				}) => {
+					state.checkListCopyDrafts[taskId] = draft;
+				},
+				removeCheckListCopyDraft: (state, taskId) => {
+					delete state.checkListCopyDrafts[taskId];
+				},
+				moveCheckListCopyDraft: (state, {
+					fromTaskId,
+					toTaskId
+				}) => {
+					const draft = state.checkListCopyDrafts[fromTaskId];
+					if (!draft) {
+						return;
+					}
+					delete state.checkListCopyDrafts[fromTaskId];
+					state.checkListCopyDrafts[toTaskId] = draft;
 				},
 				setTaskUserFieldScheme: (state, taskUserFieldScheme) => {
 					state.taskUserFieldScheme = taskUserFieldScheme;

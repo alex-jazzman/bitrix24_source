@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
-(function (exports, main_core, im_v2_application_core, im_v2_const, im_v2_lib_copilot, im_v2_lib_layout, im_v2_lib_logger, im_v2_lib_recent, im_v2_lib_utils, im_v2_lib_chat, im_v2_lib_feature, im_v2_lib_rest, im_v2_lib_user) {
+(function (exports, main_core, im_v2_application_core, im_v2_const, im_v2_lib_copilot, im_v2_lib_layout, im_v2_lib_logger, im_v2_provider_service_message, im_v2_lib_recent, im_v2_lib_utils, im_v2_lib_chat, im_v2_lib_feature, im_v2_lib_rest, im_v2_lib_user) {
 	'use strict';
 
 	// The cursor of a list and the conditions it holds under. The cursor is measured in activity dates - the scale
@@ -436,19 +436,27 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		async requestItems({
 			firstPage = false
 		} = {}) {
-			const queryParams = this.getQueryParams(firstPage);
-			const result = await im_v2_application_core.Core.getRestClient().callMethod(im_v2_const.RestMethod.imRecentList, queryParams).catch(errorResult => {
-				console.error('Im.RecentList: page request error', errorResult.error());
-			});
-			this.pagesLoaded++;
-			im_v2_lib_logger.Logger.warn(`Im.RecentList: ${firstPage ? 'First' : this.pagesLoaded} page request result`, result.data());
-			const {
-				hasMore
-			} = result.data();
-			this.#handlePaginationField(result.data());
-			this.hasMoreItems = hasMore;
-			this.isLoading = false;
-			return this.updateModels(result.data());
+			const store = im_v2_application_core.Core.getStore();
+			let loadToken = null;
+			try {
+				loadToken = await store.dispatch('messages/beginRecentGenerationLoad');
+				const queryParams = this.getQueryParams(firstPage);
+				const result = await im_v2_application_core.Core.getRestClient().callMethod(im_v2_const.RestMethod.imRecentList, queryParams).catch(errorResult => {
+					console.error('Im.RecentList: page request error', errorResult.error());
+					throw errorResult;
+				});
+				this.pagesLoaded++;
+				im_v2_lib_logger.Logger.warn(`Im.RecentList: ${firstPage ? 'First' : this.pagesLoaded} page request result`, result.data());
+				const {
+					hasMore
+				} = result.data();
+				this.#handlePaginationField(result.data());
+				this.hasMoreItems = hasMore;
+				return await this.updateModels(result.data(), loadToken);
+			} finally {
+				this.isLoading = false;
+				await store.dispatch('messages/endRecentGenerationLoad', loadToken);
+			}
 		}
 		getQueryParams(firstPage) {
 			return {
@@ -466,7 +474,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				items: recentItems
 			});
 		}
-		updateModels(rawData) {
+		async updateModels(rawData, loadToken) {
 			const extractor = new RecentDataExtractor({
 				rawData,
 				...this.getExtractorOptions()
@@ -486,13 +494,33 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			const usersPromise = im_v2_application_core.Core.getStore().dispatch('users/set', users);
 			const dialoguesPromise = im_v2_application_core.Core.getStore().dispatch('chats/set', chats);
 			const autoDeletePromise = im_v2_application_core.Core.getStore().dispatch('chats/autoDelete/set', messagesAutoDeleteConfigs);
-			const messagesPromise = im_v2_application_core.Core.getStore().dispatch('messages/store', messages);
+			const messagesPromise = Promise.all(messages.map(message => {
+				const current = im_v2_application_core.Core.getStore().getters['messages/getById'](message.id);
+				const preservePreload = !loadToken && current && (current.componentParams?.aiAssistantRecentState || current.componentParams?.copilotProcess || current.copilotSimpleReasoningPlan);
+				if (preservePreload) {
+					return Promise.resolve();
+				}
+				return im_v2_application_core.Core.getStore().dispatch('messages/applyRecentGenerationSnapshot', {
+					message,
+					block: message.block,
+					source: 'rest',
+					loadToken,
+					addToChatCollection: false
+				});
+			}));
 			const filesPromise = im_v2_application_core.Core.getStore().dispatch('files/set', files);
-			const recentPromise = this.saveRecentItems(recentItems);
+			const recentPromise = messagesPromise.then(async () => {
+				const items = await im_v2_application_core.Core.getStore().dispatch('recent/mergeGenerationLoadSnapshot', {
+					items: recentItems,
+					loadToken
+				});
+				return this.saveRecentItems(items);
+			});
 			const stickersPromise = im_v2_application_core.Core.getStore().dispatch('stickers/messages/set', stickerMessages);
 			const copilotManager = new im_v2_lib_copilot.CopilotManager();
 			const copilotPromise = copilotManager.handleRecentListResponse(copilot);
-			return Promise.all([usersPromise, dialoguesPromise, messagesPromise, filesPromise, recentPromise, copilotPromise, autoDeletePromise, stickersPromise]);
+			await Promise.all([usersPromise, dialoguesPromise, messagesPromise, filesPromise, recentPromise, copilotPromise, autoDeletePromise, stickersPromise]);
+			void im_v2_provider_service_message.MessageService.getPreviewLoader().ensure(messages.map(message => message.id));
 		}
 
 		// Every page and the preloaded one pass here. The depth the list has been given only grows: the first page
@@ -676,7 +704,39 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		async #requestItems({
 			firstPage = false
 		} = {}) {
+			const store = im_v2_application_core.Core.getStore();
+			const copilotChats = store.state?.copilot?.chats.collection;
+			const titleSnapshots = new Map();
+			let unsubscribe = () => {};
+			if (copilotChats) {
+				Object.entries(copilotChats).forEach(([dialogId, chat]) => {
+					titleSnapshots.set(dialogId, {
+						title: store.getters['chats/get'](dialogId)?.name,
+						titleIsCustom: chat.titleIsCustom,
+						titleIsDefault: chat.titleIsDefault,
+						canApplyAutomaticTitle: store.getters['copilot/chats/canApplyDefaultTitle'](dialogId)
+					});
+				});
+				unsubscribe = store.subscribe(({
+					type,
+					payload
+				}) => {
+					if (!['copilot/chats/update', 'copilot/chats/add'].includes(type) || !payload?.dialogId) {
+						return;
+					}
+					const snapshot = titleSnapshots.get(payload.dialogId) ?? {
+						canApplyAutomaticTitle: true
+					};
+					if (main_core.Type.isString(payload.confirmedTitle) && (!payload.titleIsAutomatic || snapshot.canApplyAutomaticTitle)) {
+						snapshot.hasTitleTransition = true;
+					}
+					snapshot.canApplyAutomaticTitle = store.getters['copilot/chats/canApplyDefaultTitle'](payload.dialogId);
+					titleSnapshots.set(payload.dialogId, snapshot);
+				});
+			}
+			let loadToken = null;
 			try {
+				loadToken = await store.dispatch('messages/beginRecentGenerationLoad');
 				const queryParams = {
 					data: this.getQueryParams(firstPage)
 				};
@@ -702,12 +762,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					}
 					await this.#storeCollabInfo(result);
 				}
-				return this.#updateModels(result, firstPage);
+				return await this.#updateModels(result, loadToken, titleSnapshots);
 			} finally {
+				unsubscribe();
 				this.#isLoading = false;
+				await store.dispatch('messages/endRecentGenerationLoad', loadToken);
 			}
 		}
-		#updateModels(restResult) {
+		async #updateModels(restResult, loadToken, titleSnapshots) {
 			const {
 				users,
 				chats,
@@ -717,21 +779,66 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				messagesAutoDeleteConfigs,
 				copilot
 			} = restResult;
-			const chatsWithCounters = this.#getChatsWithCounters(chats, recentItems);
+			const store = im_v2_application_core.Core.getStore();
+			const preliminaryTitlesToKeep = new Set();
+			const chatsWithCounters = this.#getChatsWithCounters(chats, recentItems).map(chat => {
+				const snapshot = titleSnapshots.get(chat.dialogId);
+				if (chat.type !== im_v2_const.ChatType.copilot || !snapshot) {
+					return chat;
+				}
+				const current = store.state.copilot?.chats.collection[chat.dialogId];
+				const title = store.getters['chats/get'](chat.dialogId)?.name;
+				const titleChangedDuringLoad = snapshot.hasTitleTransition || current?.titleIsCustom !== snapshot.titleIsCustom || current?.titleIsDefault !== snapshot.titleIsDefault || title !== snapshot.title;
+				const keepPreliminaryTitle = current?.titleIsCustom && current.titleIsDefault && titleChangedDuringLoad && chat.name === snapshot.title;
+				if (keepPreliminaryTitle) {
+					preliminaryTitlesToKeep.add(chat.dialogId);
+				}
+				if (current?.titleIsCustom && (!current.titleIsDefault || keepPreliminaryTitle) && titleChangedDuringLoad && main_core.Type.isString(title)) {
+					return {
+						...chat,
+						name: title
+					};
+				}
+				return chat;
+			});
 
 			// private chats objects are empty, so we should handle chats before users to not overwrite real info
 			const chatsPromise = im_v2_application_core.Core.getStore().dispatch('chats/set', chatsWithCounters);
 			const usersPromise = new im_v2_lib_user.UserManager().setUsersToModel(users);
 			const autoDeletePromise = im_v2_application_core.Core.getStore().dispatch('chats/autoDelete/set', messagesAutoDeleteConfigs);
-			const messagesPromise = im_v2_application_core.Core.getStore().dispatch('messages/store', messages);
+			const messagesPromise = Promise.all(messages.map(message => im_v2_application_core.Core.getStore().dispatch('messages/applyRecentGenerationSnapshot', {
+				message,
+				block: message.block,
+				source: 'rest',
+				loadToken,
+				addToChatCollection: false
+			})));
 			const filesPromise = im_v2_application_core.Core.getStore().dispatch('files/set', files);
-			const recentPromise = this.saveRecentItems(this.#clearGlobalPinnedFlag(restResult));
+			const recentPromise = messagesPromise.then(async () => {
+				const items = await im_v2_application_core.Core.getStore().dispatch('recent/mergeGenerationLoadSnapshot', {
+					items: recentItems,
+					loadToken
+				});
+				return this.saveRecentItems(this.#clearGlobalPinnedFlag({
+					...restResult,
+					recentItems: items
+				}));
+			});
 			// sticker messages have no text, recent preview detects them through the stickers model
 			const stickerMessages = this.#getStickerMessages(messages);
 			const stickersPromise = im_v2_application_core.Core.getStore().dispatch('stickers/messages/set', stickerMessages);
 			const copilotManager = new im_v2_lib_copilot.CopilotManager();
-			const copilotPromise = copilotManager.handleRecentListResponse(copilot);
-			return Promise.all([usersPromise, chatsPromise, messagesPromise, filesPromise, recentPromise, autoDeletePromise, copilotPromise, stickersPromise]);
+			const copilotData = preliminaryTitlesToKeep.size > 0 && copilot?.chats ? {
+				...copilot,
+				chats: copilot.chats.map(chat => preliminaryTitlesToKeep.has(chat.dialogId) ? {
+					...chat,
+					titleIsCustom: true,
+					titleIsDefault: true
+				} : chat)
+			} : copilot;
+			const copilotPromise = copilotManager.handleRecentListResponse(copilotData);
+			await Promise.all([usersPromise, chatsPromise, messagesPromise, filesPromise, recentPromise, autoDeletePromise, copilotPromise, stickersPromise]);
+			void im_v2_provider_service_message.MessageService.getPreviewLoader().ensure(messages.map(message => message.id));
 		}
 
 		// Written from the first page alone: the server collects the pin block of the folder there and
@@ -884,5 +991,5 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	exports.UnreadRecentService = UnreadRecentService;
 	exports.getDeeperCursorDate = getDeeperCursorDate;
 
-})(this.BX.Messenger.v2.Service = this.BX.Messenger.v2.Service || {}, BX, BX.Messenger.v2.Application, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib);
+})(this.BX.Messenger.v2.Service = this.BX.Messenger.v2.Service || {}, BX, BX.Messenger.v2.Application, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib);
 //# sourceMappingURL=registry.bundle.js.map

@@ -1,4 +1,4 @@
-import { Event, Loc, Text, Type } from 'main.core';
+import { Dom, Event, Loc, Text, Type } from 'main.core';
 import { EventEmitter, BaseEvent } from 'main.core.events';
 import type { Popup } from 'main.popup';
 
@@ -7,7 +7,7 @@ import { mapActions, mapGetters } from 'ui.vue3.vuex';
 import { Notifier } from 'ui.notification-manager';
 import { DragOverMixin } from 'ui.uploader.tile-widget';
 import { Button as UiButton, AirButtonStyle, ButtonSize } from 'ui.vue3.components.button';
-import { BIcon, Outline } from 'ui.icon-set.api.vue';
+import { Outline } from 'ui.icon-set.api.vue';
 import 'ui.icon-set.outline';
 
 import { Core } from 'tasks.v2.core';
@@ -30,7 +30,6 @@ import { analytics } from 'tasks.v2.lib.analytics';
 import { interactionSignal } from 'tasks.v2.lib.interaction-signal';
 import { fileService, EntityTypes } from 'tasks.v2.provider.service.file-service';
 import { taskService } from 'tasks.v2.provider.service.task-service';
-import { checkListService } from 'tasks.v2.provider.service.check-list-service';
 import { viewersService } from 'tasks.v2.provider.service.viewers-service';
 import type { TaskModel } from 'tasks.v2.model.tasks';
 import type { GroupModel } from 'tasks.v2.model.groups';
@@ -44,7 +43,6 @@ import './app.css';
 export const App = {
 	name: 'TaskCompactCard',
 	components: {
-		BIcon,
 		FieldTitle,
 		DescriptionInline,
 		Importance,
@@ -63,7 +61,6 @@ export const App = {
 			analytics: this.analytics,
 			focusVisible: this.focusVisible,
 			cardType: CardType.Compact,
-			checkListItemId: this.checkListItemId,
 			/** @type { TaskModel } */
 			task: computed((): TaskModel => taskService.getStoreTask(this.taskId)),
 			/** @type { number | string } */
@@ -85,10 +82,6 @@ export const App = {
 			 */
 			type: Object,
 			required: true,
-		},
-		checkListItemId: {
-			type: Number,
-			default: 0,
 		},
 		analytics: {
 			type: Object,
@@ -257,9 +250,14 @@ export const App = {
 		});
 
 		this.resizeObserver.observe(this.$refs.title);
+		this.syncCloseButtonAria();
 		this.subscribeEvents();
 
 		interactionSignal.start(this.taskId);
+	},
+	updated(): void
+	{
+		this.syncCloseButtonAria();
 	},
 	beforeUnmount(): void
 	{
@@ -289,6 +287,24 @@ export const App = {
 		{
 			EventEmitter.emit(`${EventName.CloseCard}:${this.id}`);
 		},
+		// UiButton renders its <button> through ui.buttons and forwards no aria-*, so ARIA goes on the live nodes.
+		// ui.buttons replaces the icon node when the icon changes, hence the resync after every re-render.
+		syncCloseButtonAria(): void
+		{
+			const button = this.$refs.main?.querySelector('.tasks-compact-card-fields-close');
+			if (!button)
+			{
+				return;
+			}
+
+			Dom.attr(button, 'aria-label', this.loc('TASKS_V2_TCC_CLOSE_BTN'));
+
+			const icon = button.querySelector('.ui-icon-set');
+			if (icon)
+			{
+				Dom.attr(icon, 'aria-hidden', 'true');
+			}
+		},
 		async addTask(): void
 		{
 			const checklists = this.checklist;
@@ -317,63 +333,19 @@ export const App = {
 
 			this.taskId = id;
 
-			this.showTaskAddedNotification();
-
-			this.sendAddTaskAnalytics(true, checklists);
-
-			analytics.sendDescription(this.analytics, {
-				hasDescription: Type.isStringFilled(this.task?.description),
-				hasScroll: this.$refs?.description?.hasScroll(),
-				cardType: CardType.Compact,
-			});
-
-			fileService.replace(this.id, id);
-
-			EventEmitter.emit(EventName.LegacyTasksTaskEvent, new BaseEvent({
-				data: id,
-				compatData: [
-					'ADD',
-					{
-						task: { ID: id },
-						taskUgly: { id },
-						options: {},
-					},
-				],
-			}));
-
-			if (!this.isTemplate)
-			{
-				viewersService.count(this.taskId);
-			}
-
-			this.close();
-		},
-		async createFromCheckListItem(): Promise<void>
-		{
-			const [id, error] = await checkListService.createTaskFromItem(
-				this.checkListItemId,
-				this.task,
-			);
-
-			if (!id)
-			{
-				this.creationError = true;
-
-				Notifier.notifyViaBrowserProvider({
-					id: 'task-notify-add-error',
-					text: error?.message,
-				});
-
-				return;
-			}
-
-			this.taskId = id;
-
-			// The task and the link are the server's already, so nothing below may keep the form open: a form left
-			// open on a created task offers a repeat, and the repeat is refused as an item already linked.
+			// The task is the server's already, so nothing below may keep the form open: a form left open on a
+			// created task offers a repeat, and a repeat of a task born from an item is refused as a taken item.
 			try
 			{
 				this.showTaskAddedNotification();
+
+				this.sendAddTaskAnalytics(true, checklists);
+
+				analytics.sendDescription(this.analytics, {
+					hasDescription: Type.isStringFilled(this.task?.description),
+					hasScroll: this.$refs?.description?.hasScroll(),
+					cardType: CardType.Compact,
+				});
 
 				fileService.replace(this.id, id);
 
@@ -389,14 +361,14 @@ export const App = {
 					],
 				}));
 
-				viewersService.count(this.taskId);
-
-				// Last of the steps: the funnel is the one thing the form itself does not need.
-				analytics.sendLinkTaskCreate(this.analytics, { taskId: id, itemId: this.checkListItemId });
+				if (!this.isTemplate)
+				{
+					viewersService.count(this.taskId);
+				}
 			}
-			catch (error)
+			catch (applyError)
 			{
-				console.error('TaskCompactCard: the created task is applied only in part', error);
+				console.error('TaskCompactCard: the created task is applied only in part', applyError);
 			}
 
 			this.close();
@@ -610,7 +582,6 @@ export const App = {
 								:size="ButtonSize.LARGE"
 								v-model:hasError="creationError"
 								@addTask="addTask"
-								@fromCheckListItem="createFromCheckListItem"
 							/>
 							<UiButton
 								:text="loc('TASKS_V2_TCC_CANCEL_BTN')"
@@ -625,15 +596,14 @@ export const App = {
 						<FullCardButton v-model:isOpening="openingFullCard"/>
 					</div>
 				</div>
-				<button
-					type="button"
+				<UiButton
 					class="tasks-compact-card-fields-close"
-					:aria-label="loc('TASKS_V2_TCC_CLOSE_BTN')"
-					data-task-button-id="close"
+					:size="ButtonSize.LARGE"
+					:style="AirButtonStyle.PLAIN"
+					:leftIcon="Outline.CROSS_L"
+					:dataset="{ taskButtonId: 'close' }"
 					@click="close"
-				>
-					<BIcon :name="Outline.CROSS_L" aria-hidden="true"/>
-				</button>
+				/>
 			</div>
 			<DropZone
 				v-if="isDiskModuleInstalled && !isCheckListPopupShown"

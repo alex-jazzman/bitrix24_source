@@ -155,8 +155,10 @@ if ( ($_SERVER["REQUEST_METHOD"] == "POST") && ($Perm >= "X") && ($_POST["Update
 				$res = $course->Update($COURSE_ID, $arFields);
 			}
 
-			// Process relations, data submitted from CLearnRelationHelper::RenderForm()
-			CLearnRelationHelper::ProccessPOST($oAccess, $linkedLessonId);
+			if (!isset($_POST['SKIP_RELATIONS_SAVING']))
+			{
+				CLearnRelationHelper::ProccessPOST($oAccess, $linkedLessonId);
+			}
 		}
 	}
 	else
@@ -657,7 +659,7 @@ if ($COURSE_ID > 0)
 	echo '<tr><td>';
 	CLearnRelationHelper::RenderForm($oAccess, $linkedLessonId, $arOPathes);
 	echo '</td></tr>';
-	$tabControl->EndCustomField("_RELATIONS");
+	$tabControl->EndCustomField("_RELATIONS", '<input type="hidden" name="SKIP_RELATIONS_SAVING" value="Y">');
 }
 
 

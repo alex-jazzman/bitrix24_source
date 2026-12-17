@@ -1,3 +1,4 @@
 <?php
+$MESS['MARKET_PRICE_POLICY_ALWAYS_AVAILABLE'] = 'Всегда доступно';
 $MESS["MARKET_PRICE_POLICY_FREE"] = "Бесплатно";
 $MESS["MARKET_PRICE_POLICY_SUBSCRIPTION"] = "Подписка";

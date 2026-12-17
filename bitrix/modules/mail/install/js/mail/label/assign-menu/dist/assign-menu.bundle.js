@@ -13,7 +13,11 @@ this.BX.Mail.Label = this.BX.Mail.Label || {};
 			entityId: LABEL_ENTITY_ID,
 			title: label.name,
 			tabs: [LABEL_TAB_ID],
-			selected: selectedLabelIds.has(label.id)
+			selected: selectedLabelIds.has(label.id),
+			avatarOptions: {
+				bgColor: mail_label_core.resolveLabelColor(label.color),
+				bgImage: 'none'
+			}
 		}));
 	}
 
@@ -31,21 +35,24 @@ this.BX.Mail.Label = this.BX.Mail.Label || {};
 		if (cached) {
 			return Promise.resolve(cached);
 		}
-		let promise = sharedPromises.get(key);
-		if (!promise) {
-			const requestedGeneration = cacheGeneration;
-			promise = mail_label_core.apiClient.list(mailboxId).then(labels => {
-				const collection = new mail_label_core.LabelCollection(labels);
-				if (requestedGeneration === cacheGeneration) {
-					sharedCollections.set(key, collection);
-				}
-				return collection;
-			}).finally(() => {
-				sharedPromises.delete(key);
-			});
-			sharedPromises.set(key, promise);
+		const pending = sharedPromises.get(key);
+		if (pending) {
+			return pending;
 		}
-		return promise;
+		const requestedGeneration = cacheGeneration;
+		const request = mail_label_core.apiClient.list(mailboxId).then(labels => {
+			const collection = new mail_label_core.LabelCollection(labels);
+			if (requestedGeneration === cacheGeneration) {
+				sharedCollections.set(key, collection);
+			}
+			return collection;
+		}).finally(() => {
+			if (sharedPromises.get(key) === request) {
+				sharedPromises.delete(key);
+			}
+		});
+		sharedPromises.set(key, request);
+		return request;
 	}
 	function invalidateSharedLabels() {
 		cacheGeneration++;
@@ -64,6 +71,7 @@ this.BX.Mail.Label = this.BX.Mail.Label || {};
 		#dialog = null;
 		#labels = [];
 		#toggleQueue = new Map();
+		#toggleVersions = new Map();
 		constructor(options) {
 			this.#bindElement = options.bindElement;
 			this.#messageIds = options.messageIds;
@@ -77,7 +85,13 @@ this.BX.Mail.Label = this.BX.Mail.Label || {};
 			return new this(options).#open();
 		}
 		#open() {
-			return Promise.all([loadSharedLabels(this.#mailboxId), Promise.resolve(this.#currentLabelIds)]).then(([collection, currentLabelIds]) => {
+			const requestedGeneration = cacheGeneration;
+			return Promise.all([loadSharedLabels(this.#mailboxId), Promise.resolve(this.#currentLabelIds)]).then(async ([collection, currentLabelIds]) => {
+				if (requestedGeneration !== cacheGeneration) {
+					this.#currentLabelIds = currentLabelIds;
+					await this.#open();
+					return;
+				}
 				this.#labels = collection.getAll();
 				this.#selectedLabelIds = new Set(currentLabelIds);
 				this.#dialog = new ui_entitySelector.Dialog({
@@ -120,16 +134,21 @@ this.BX.Mail.Label = this.BX.Mail.Label || {};
 			const labelId = Number(item.getId());
 			const title = this.#labels.find(label => label.id === labelId)?.name ?? '';
 			this.#applyState(labelId, assigned);
+			const version = (this.#toggleVersions.get(labelId) ?? 0) + 1;
+			this.#toggleVersions.set(labelId, version);
 			const pending = this.#toggleQueue.get(labelId) ?? Promise.resolve();
 			const request = pending.then(() => assigned ? mail_label_core.apiClient.assign([labelId], this.#messageIds) : mail_label_core.apiClient.unassign([labelId], this.#messageIds)).then(() => {
 				this.#announceToggle(title, assigned);
 				this.#onChange?.({
 					labelId,
-					assigned
+					assigned,
+					messageIds: this.#messageIds
 				});
 			}).catch(() => {
-				this.#applyState(labelId, !assigned);
-				this.#revertItem(item, !assigned);
+				if (this.#toggleVersions.get(labelId) === version) {
+					this.#applyState(labelId, !assigned);
+					this.#revertItem(item, !assigned);
+				}
 				this.#notifyError();
 			}).finally(() => {
 				if (this.#toggleQueue.get(labelId) === request) {

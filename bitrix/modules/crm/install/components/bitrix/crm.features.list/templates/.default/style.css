@@ -20,7 +20,7 @@
 	padding: 10px 0px 12px 16px;
 	gap: 4px;
 	border-radius: 8px;
-	background-color: #FFFFFFB2;;
+	background-color: var(--ui-color-raw-bg-fff-ab, #FFFFFFB2);;
 	border: 1px solid var(--ui-color-palette-gray-10);
 	display: flex;
 	align-items: center;
@@ -39,6 +39,10 @@
 	color: var(--ui-color-palette-gray-40);
 }
 .crm-features-list-item .crm-features-list-item-description {
+	color: var(--ui-color-palette-gray-70);
+	font-size: var(--ui-font-size-sm);
+}
+.crm-features-list-item .crm-features-list-item-note {
 	color: var(--ui-color-palette-gray-70);
 	font-size: var(--ui-font-size-sm);
 }

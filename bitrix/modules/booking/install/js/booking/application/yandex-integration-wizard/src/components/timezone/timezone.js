@@ -4,7 +4,7 @@ import { BIcon as Icon, Outline } from 'ui.icon-set.api.vue';
 import { Utils } from 'booking.lib.utils';
 import { Model } from 'booking.const';
 import { UiResourceWizardItem } from 'booking.component.ui-resource-wizard-item';
-import { mainPageService } from 'booking.provider.service.main-page-service';
+import { mainPageFeature } from 'booking.feature.main-page';
 
 import './timezone.css';
 
@@ -52,7 +52,7 @@ export const YandexIntegrationWizardTimeZone = {
 	},
 	async created(): Promise<void>
 	{
-		this.timezones = await mainPageService.getTimezones();
+		this.timezones = await mainPageFeature.getTimezones();
 	},
 	methods: {
 		openTimezoneSelector(): void

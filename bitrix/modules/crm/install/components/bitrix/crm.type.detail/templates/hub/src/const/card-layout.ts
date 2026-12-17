@@ -1,12 +1,12 @@
 import { type CardsSectionLayout, type FeatureCardLayout } from './cards-section';
 import { DAYS_RECORD_ID } from './main-layout';
 
-// "Карточка процесса" of the recomposed tree: what an item's card carries. Five rows today —
+// "Карточка процесса" of the recomposed tree: what an item's card carries. Seven rows today —
 // sp-card-view is availableFromStep: 2 and is not on screen at all until SUPPLY_STEP rises.
 //
 // Order (PM, 2026-09-29): what the item is about comes first — where it came from, whose it is, what
-// is overdue on it — and the deadline setting closes the list: Источник, Клиент, Счётчики,
-// Наблюдатели, Сроки. The days field travels with the Сроки tile by record id, not by position.
+// is overdue on it — and the deadline setting closes the list: Источник, Поля коммуникаций, Клиент,
+// Счётчики, Наблюдатели, Сроки. The days field travels with the Сроки tile by record id, not by position.
 //
 // Сроки, Наблюдатели and Источник keep their icons and copy from the old "Основное" (no `description`
 // here on purpose — the descriptor's own UXGEN copy wins, D-17). "Счётчики" arrives from
@@ -17,6 +17,13 @@ export const CARD_SECTION_CARDS: FeatureCardLayout[] = [
 		icon: 'o-cloud-time',
 	},
 	{
+		// The descriptor's title is the production field name; the tile has a short one. The
+		// description is the descriptor's (D-17).
+		recordId: 'sp-multifields',
+		icon: 'o-contact',
+		title: 'CRM_TYPE_DETAIL_HUB_FEATURE_MULTIFIELDS_TITLE',
+	},
+	{
 		// Приехал из «Связей» (?-04): тумблер включает поле «Клиент» в карточке элемента.
 		// У Сроков, Наблюдателей и Источника описание пишет дескриптор (D-17), а у sp-client
 		// в дескрипторе его нет — строка стояла пустой. Поэтому описание задано здесь: раскладка
@@ -24,6 +31,10 @@ export const CARD_SECTION_CARDS: FeatureCardLayout[] = [
 		recordId: 'sp-client',
 		icon: 'o-person',
 		description: 'CRM_TYPE_DETAIL_HUB_FEATURE_CLIENT_DESCRIPTION',
+	},
+	{
+		recordId: 'sp-person',
+		icon: 'o-person-settings',
 	},
 	{
 		recordId: 'sp-counters',
@@ -49,7 +60,7 @@ export const CARD_SECTION_CARDS: FeatureCardLayout[] = [
 ];
 
 // 'o-card' verified in ui/install/js/ui/icon-set/api/core/src/sets/outline.ts. It collides with none
-// of the four tile glyphs of this section.
+// of the seven tile glyphs of this section.
 export const CARD_SECTION_ICON = 'o-card';
 
 export const CARD_SECTION_LAYOUT: CardsSectionLayout = {

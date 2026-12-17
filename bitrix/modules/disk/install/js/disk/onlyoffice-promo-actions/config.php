@@ -24,8 +24,6 @@ return [
 	'rel' => [
 		'disk.onlyoffice-session-restrictions',
 		'disk.popup-limits',
-		'disk.promo-boost',
-		'im.public',
 		'main.core',
 		'ui.analytics',
 		'ui.feedback.form',

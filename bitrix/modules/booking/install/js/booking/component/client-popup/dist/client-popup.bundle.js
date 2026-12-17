@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Booking = this.BX.Booking || {};
-(function (exports, booking_component_popup, ui_notificationManager, booking_provider_service_clientService, booking_const, booking_component_button, main_core_events, ui_iconSet_api_vue, ui_iconSet_main, ui_iconSet_actions, ui_iconSet_crm, ui_dropdown, main_core, ui_vue3, phone_number, crm_entityEditor_field_phoneNumberInput) {
+(function (exports, booking_component_popup, ui_notificationManager, booking_feature_client, booking_const, booking_component_button, main_core_events, ui_iconSet_api_vue, ui_iconSet_main, ui_iconSet_actions, ui_iconSet_crm, ui_dropdown, main_core, ui_vue3, phone_number, crm_entityEditor_field_phoneNumberInput) {
 	'use strict';
 
 	const InputField = {
@@ -149,9 +149,9 @@ this.BX.Booking = this.BX.Booking || {};
 			clientsItems() {
 				switch (this.code) {
 					case booking_const.CrmEntity.Contact:
-						return this.$store.getters[`${booking_const.Model.Clients}/getContacts`].map(it => clientToItem(it));
+						return this.$store.getters[`${booking_const.Model.Clients}/getContacts`].filter(it => !it.isHidden).map(it => clientToItem(it));
 					case booking_const.CrmEntity.Company:
-						return this.$store.getters[`${booking_const.Model.Clients}/getCompanies`].map(it => clientToItem(it));
+						return this.$store.getters[`${booking_const.Model.Clients}/getCompanies`].filter(it => !it.isHidden).map(it => clientToItem(it));
 					default:
 						return [];
 				}
@@ -538,7 +538,7 @@ this.BX.Booking = this.BX.Booking || {};
 				if (!newCompanyId || previousCompanyId === newCompanyId) {
 					return;
 				}
-				const linkedContact = await booking_provider_service_clientService.clientService.getLinkedContactByCompany(this.company);
+				const linkedContact = await booking_feature_client.clientFeature.getLinkedContactByCompany(this.company);
 				if (linkedContact) {
 					this.contact = linkedContact;
 				}
@@ -548,7 +548,7 @@ this.BX.Booking = this.BX.Booking || {};
 				const {
 					clients,
 					error
-				} = await booking_provider_service_clientService.clientService.saveMany(this.filledClients);
+				} = await booking_feature_client.clientFeature.saveMany(this.filledClients);
 				this.isSaving = false;
 				if (error) {
 					ui_notificationManager.Notifier.notify({
@@ -720,5 +720,5 @@ this.BX.Booking = this.BX.Booking || {};
 	exports.CLIENT_POPUP_ID = CLIENT_POPUP_ID;
 	exports.ClientPopup = ClientPopup;
 
-})(this.BX.Booking.Component = this.BX.Booking.Component || {}, BX.Booking.Component, BX.UI.NotificationManager, BX.Booking.Provider.Service, BX.Booking.Const, BX.Booking.Component, BX.Event, BX.UI.IconSet, window, window, window, BX, BX, BX.Vue3, BX, BX.Crm);
+})(this.BX.Booking.Component = this.BX.Booking.Component || {}, BX.Booking.Component, BX.UI.NotificationManager, BX.Booking.Feature, BX.Booking.Const, BX.Booking.Component, BX.Event, BX.UI.IconSet, window, window, window, BX, BX, BX.Vue3, BX, BX.Crm);
 //# sourceMappingURL=client-popup.bundle.js.map

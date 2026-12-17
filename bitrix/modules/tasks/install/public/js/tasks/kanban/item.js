@@ -214,6 +214,30 @@ BX.Tasks.Kanban.Item.prototype = {
 		this.setControlLabel(control, phrase);
 	},
 
+	createAirActionButton: function(className, testId, style, icon, onclick)
+	{
+		const button = new BX.UI.Button({
+			useAirDesign: true,
+			size: BX.UI.ButtonSize.EXTRA_EXTRA_SMALL,
+			text: '',
+			round: true,
+			style: style,
+			icon: icon,
+			className: className,
+			props: { type: 'button', tabindex: '-1' },
+			dataset: { testid: testId },
+			onclick: onclick
+		});
+		return button;
+	},
+
+	setStartIcon: function(icon)
+	{
+		const tabIndex = this.task_start.getAttribute('tabindex');
+		this.taskStartAirButton.setIcon(icon);
+		this.task_start.setAttribute('tabindex', tabIndex);
+	},
+
 	/**
 	 * Set status for current item.
 	 * @param {String} code
@@ -241,11 +265,13 @@ BX.Tasks.Kanban.Item.prototype = {
 		if (this.task_start && data.in_progress && !BX.hasClass(this.task_start, "tasks-kanban-task-pause"))
 		{
 			BX.addClass(this.task_start, "tasks-kanban-task-pause");
+			this.setStartIcon(BX.UI.IconSet.Solid.PAUSE);
 			this.setControlName(this.task_start, "TASKS_KANBAN_TITLE_PAUSE");
 		}
 		else if (this.task_start && !data.in_progress)
 		{
 			BX.removeClass(this.task_start, "tasks-kanban-task-pause");
+			this.setStartIcon(BX.UI.IconSet.Solid.PLAY);
 			this.setControlName(this.task_start, "TASKS_KANBAN_TITLE_START");
 		}
 
@@ -528,6 +554,27 @@ BX.Tasks.Kanban.Item.prototype = {
 		{
 			this.moveButton.setAttribute("tabindex", "-1");
 			this.closeMoveMenu();
+		}
+	},
+
+	updateActionControls: function(data)
+	{
+		this.switchClass(
+			this.container,
+			'tasks-kanban-item-without-control',
+			(data.completed || (!data.allow_complete && !data.allow_start))
+		);
+		if (this.task_start)
+		{
+			this.switchVisible(this.task_start, data.allow_start);
+		}
+		if (this.task_complete)
+		{
+			this.switchVisible(this.task_complete, data.allow_complete);
+			this.task_complete.disabled = (
+				this.getGrid().getData().kanbanType === 'P'
+				&& this.getGrid().isMyPlanCompletionPending(this.getId())
+			);
 		}
 	},
 
@@ -1365,23 +1412,7 @@ BX.Tasks.Kanban.Item.prototype = {
 		// controls block
 		if (!this.getGrid().isScrumGrid())
 		{
-			this.switchClass(
-				this.container,
-				'tasks-kanban-item-without-control',
-				(data.completed || (!data.allow_complete && !data.allow_start))
-			);
-			if (this.task_start)
-			{
-				this.switchVisible(this.task_start, data.allow_start);
-			}
-			if (this.task_complete)
-			{
-				this.switchVisible(this.task_complete, data.allow_complete);
-				if (this.getGrid().getData().kanbanType === 'P')
-				{
-					this.task_complete.disabled = this.getGrid().isMyPlanCompletionPending(this.getId());
-				}
-			}
+			this.updateActionControls(data);
 		}
 
 		// item fields
@@ -2110,24 +2141,23 @@ BX.Tasks.Kanban.Item.prototype = {
 
 		// the move command lives outside the quick actions block: that block is not
 		// created for a scrum card, where story points take its place
-		this.moveButton = BX.create("button", {
-			attrs: {
-				type: "button",
-				tabindex: "-1",
-				"aria-haspopup": "menu",
-				"aria-expanded": "false",
-				"data-testid": "tasks-kanban-card-move-btn"
-			},
-			props: {
-				className: "tasks-kanban-item-move"
-			},
-			events: {
-				click: BX.delegate(function(e) {
-					this.toggleMoveMenu();
-					e.stopPropagation();
-				}, this)
-			}
-		});
+		this.moveButton = this.createAirActionButton(
+			'tasks-kanban-item-move',
+			'tasks-kanban-card-move-btn',
+			BX.UI.AirButtonStyle.TINTED,
+			BX.UI.IconSet.Solid.ARROW_TO_THE_RIGHT,
+			function(button, e) {
+				this.toggleMoveMenu();
+				e.stopPropagation();
+			}.bind(this)
+		).getContainer();
+		if (this.isSprintView)
+		{
+			this.moveButton.classList.add('--ui-context-content-light');
+		}
+		this.moveButton.setAttribute('tabindex', '-1');
+		this.moveButton.setAttribute('aria-haspopup', 'menu');
+		this.moveButton.setAttribute('aria-expanded', 'false');
 		this.setControlName(this.moveButton, "TASKS_KANBAN_A11Y_MOVE_BUTTON");
 		this.user_container.appendChild(this.moveButton);
 
@@ -2172,42 +2202,32 @@ BX.Tasks.Kanban.Item.prototype = {
 			// BX.hide(this.task_mute);
 			this.track_control.appendChild(this.task_mute);
 
-			this.task_start = BX.create("button", {
-				attrs: {
-					type: "button",
-					tabindex: "-1",
-					"data-testid": "tasks-kanban-card-start-btn"
-				},
-				props: {
-					className: "tasks-kanban-task-start"
-				},
-				events: {
-					click: function (e)
-					{
-						this.startTask();
-						e.stopPropagation();
-					}.bind(this)
-				}
-			});
+			this.taskStartAirButton = this.createAirActionButton(
+				'tasks-kanban-task-start',
+				'tasks-kanban-card-start-btn',
+				BX.UI.AirButtonStyle.TINTED,
+				BX.UI.IconSet.Solid.PLAY,
+				function(button, e) {
+					this.startTask();
+					e.stopPropagation();
+				}.bind(this)
+			);
+			this.task_start = this.taskStartAirButton.getContainer();
+			this.task_start.setAttribute('tabindex', '-1');
 			this.track_control.appendChild(this.task_start);
 
-			this.task_complete = BX.create("button", {
-				attrs: {
-					type: "button",
-					tabindex: "-1",
-					"data-testid": "tasks-kanban-card-complete-btn"
-				},
-				props: {
-					className: "tasks-kanban-task-complete"
-				},
-				events: {
-					click: function (e)
-					{
-						this.completeTask();
-						e.stopPropagation();
-					}.bind(this)
-				}
-			});
+			this.taskCompleteAirButton = this.createAirActionButton(
+				'tasks-kanban-task-complete',
+				'tasks-kanban-card-complete-btn',
+				BX.UI.AirButtonStyle.TINTED,
+				BX.UI.IconSet.Solid.CHECK,
+				function(button, e) {
+					this.completeTask();
+					e.stopPropagation();
+				}.bind(this)
+			);
+			this.task_complete = this.taskCompleteAirButton.getContainer();
+			this.task_complete.setAttribute('tabindex', '-1');
 			this.setControlName(this.task_complete, "TASKS_KANBAN_TITLE_COMPLETE");
 			this.track_control.appendChild(this.task_complete);
 		}

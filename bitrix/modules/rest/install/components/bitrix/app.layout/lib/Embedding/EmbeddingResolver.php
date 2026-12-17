@@ -16,7 +16,6 @@ use Bitrix\Rest\Internal\Entity\Application\Embedding\Embedding;
 use Bitrix\Rest\Internal\Repository\EmbeddingRepository;
 use Bitrix\Rest\Internal\Service\Embedding\ApplicationOnlyPlacements;
 use Bitrix\Rest\Internal\Service\Embedding\EmbeddingOwnerResolver;
-use Bitrix\Rest\Internal\Service\Embedding\LegacyNonAppEmbeddingsAvailability;
 use Bitrix\Rest\Internal\Service\Placement\LegacyAppIdPresenter;
 use Bitrix\Rest\Public\Provider\Dto\Embedding\EmbeddingOpenDto;
 use Bitrix\Rest\Public\Provider\Embedding\EmbeddingDtoMapper;
@@ -30,11 +29,6 @@ final class EmbeddingResolver
 		if ($embeddingId === null)
 		{
 			return null;
-		}
-
-		if (!(new LegacyNonAppEmbeddingsAvailability())->isEnabled())
-		{
-			throw new AppLayout\Exception\EmbeddingUnavailableException();
 		}
 
 		if ($placementId <= 0 || $embeddingId !== $placementId)

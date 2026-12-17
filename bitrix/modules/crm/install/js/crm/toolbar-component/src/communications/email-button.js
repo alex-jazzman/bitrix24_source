@@ -1,4 +1,4 @@
-import { type JsonObject, Loc, Type } from 'main.core';
+import { type JsonObject, Loc, Text, Type } from 'main.core';
 import { type MenuItemOptions } from 'main.popup';
 import { type BaseButton } from 'ui.buttons';
 import { CommunicationButton } from './communication-button';
@@ -35,7 +35,9 @@ export class EmailButton extends CommunicationButton
 			const items = this.data[firstKey];
 			if (items.length === 1)
 			{
-				BX.CrmActivityEditor.addEmail(this.getOwnerInfo());
+				// the form itself knows the addresses of the clients only, so the single address is passed explicitly
+				const [entityTypeId, entityId] = firstKey.split('_').map((part) => Text.toInteger(part));
+				this.#addEmailTo(entityTypeId, entityId, items[0]?.VALUE, items[0]?.VALUE_TYPE);
 
 				return;
 			}
@@ -68,18 +70,27 @@ export class EmailButton extends CommunicationButton
 	onClientSelectorSelect({ data: { item } }): void
 	{
 		const { customData } = item;
-		const entityTypeId = customData.get('entityTypeId');
 
+		this.#addEmailTo(
+			customData.get('entityTypeId'),
+			customData.get('entityId'),
+			customData.get('value'),
+			customData.get('valueType'),
+		);
+	}
+
+	#addEmailTo(entityTypeId: ?number, entityId: ?number, value: ?string, valueType: ?string): void
+	{
 		const data = this.getOwnerInfo();
 
 		data.mailDefaultCommunications = [
 			{
-				ENTITY_ID: customData.get('entityId'),
+				ENTITY_ID: entityId,
 				ENTITY_TYPE_ID: entityTypeId,
 				ENTITY_TYPE_NAME: BX.CrmEntityType.resolveName(entityTypeId),
 				TYPE: this.getMultifieldTypeName(),
-				VALUE: customData.get('value'),
-				VALUE_TYPE: customData.get('valueType'),
+				VALUE: value ?? null,
+				VALUE_TYPE: valueType ?? null,
 			},
 		];
 

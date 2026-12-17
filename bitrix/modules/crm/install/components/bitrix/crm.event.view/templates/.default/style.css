@@ -45,7 +45,7 @@ table.bx-interface-grid td { padding: 6px !important; }
 }
 
 .event-detail-file {
-	color: #616161;
+	color: var(--ui-color-raw-text-666, #616161);
 	margin: 0 0 2px 0;
 }
 
@@ -57,23 +57,23 @@ table.bx-interface-grid td { padding: 6px !important; }
 .event-detail-file-info { display: block; }
 
 .event-detail-file .event-detail-file-link {
-	color: #0069c4;
+	color: var(--ui-color-raw-text-06c, #0069c4);
 	text-decoration: underline;
 	vertical-align: top;
 }
 
-.event-detail-file .event-detail-file-link:hover { color: #1c91e7; }
+.event-detail-file .event-detail-file-link:hover { color: var(--ui-color-raw-text-19e, #1c91e7); }
 
 .event-detail-file-size {
-	color: #919191;
+	color: var(--ui-color-raw-text-999, #919191);
 	margin: 0 0 0 6px;
 	vertical-align: top;
 	white-space: nowrap;
 }
 
 .crm_notice_message {
-	background: url(./images/info.webp) no-repeat 10px 7px #fffdc3;
-	border: 1px solid #ffca63;
+	background: url(./images/info.webp) no-repeat 10px 7px var(--ui-color-raw-bg-ffc, #fffdc3);
+	border: 1px solid var(--ui-color-raw-border-fc6, #ffca63);
 	margin: 1.117em 0;
 	padding: 0.4em 1.117em 0.4em 2.4em;
 }
@@ -84,7 +84,7 @@ table.bx-interface-grid td { padding: 6px !important; }
 	align-items: center;
 	overflow: hidden;
 	vertical-align: middle;
-	color: #525c69;
+	color: var(--ui-color-raw-text-556, #525c69);
 	text-decoration: none;
 	white-space: nowrap;
 	padding: 3.5px 13px 3.5px 4px;
@@ -97,7 +97,7 @@ table.bx-interface-grid td { padding: 6px !important; }
 }
 
 .crm-grid-username:hover {
-	background: #C0EDFD;
+	background: var(--ui-color-raw-bg-cef, #C0EDFD);
 	text-decoration: none !important;
 }
 
@@ -113,7 +113,7 @@ table.bx-interface-grid td { padding: 6px !important; }
 	max-width: 155px;
 	height: 20px;
 	line-height: 20px;
-	color: #525C69;
+	color: var(--ui-color-raw-text-556, #525C69);
 	padding-left: 11px;
 	overflow: hidden;
 	text-overflow: ellipsis;

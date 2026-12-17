@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Crm = this.BX.Crm || {};
-(function (exports, main_core, ui_vue3, crm_ai_nameService, crm_ai_slider, crm_ai_textbox, crm_audioPlayer, ui_notification, ui_designTokens, crm_timeline_tools, main_core_events, pull_client, pull_queuemanager, ui_lottie, crm_copilot_callAssessmentSelector, crm_router, ui_bbcode_formatter_htmlFormatter) {
+(function (exports, main_core, ui_vue3, crm_ai_nameService, crm_ai_slider, crm_ai_textbox, crm_audioPlayer, ui_notification, ui_designTokens, crm_ai_launchAvailability, crm_timeline_tools, main_core_events, pull_client, pull_queuemanager, ui_lottie, crm_copilot_callAssessmentSelector, crm_router, ui_bbcode_formatter_htmlFormatter) {
 	'use strict';
 
 	const ActivityProvider = Object.freeze({
@@ -109,7 +109,14 @@ this.BX.Crm = this.BX.Crm || {};
 				id: callRecord.id,
 				src: callRecord.src,
 				title: callRecord.title,
-				context: window.top
+				recordName: callRecord.title,
+				context: window.top,
+				showSeekBar: true,
+				showPlaybackRate: true,
+				showRecordName: true,
+				showAdditionalAction: false,
+				showCurrentTimeBeforeStart: true,
+				showCloseButton: false
 			};
 		}
 		getTextboxAttentions() {
@@ -479,8 +486,54 @@ this.BX.Crm = this.BX.Crm || {};
 	};
 
 	const NotAssessmentScriptBlock = {
+		props: {
+			availability: {
+				/** @type ScenarioAvailability */
+				type: Object,
+				default: null
+			},
+			disabled: {
+				type: Boolean,
+				default: true
+			}
+		},
+		created() {
+			this.launchControl = null;
+			this.isClosed = false;
+		},
+		mounted() {
+			this.applyLaunchControl();
+		},
+		beforeUpdate() {
+			this.releaseLaunchControl();
+		},
+		updated() {
+			this.applyLaunchControl();
+		},
+		beforeUnmount() {
+			this.close();
+		},
 		methods: {
+			applyLaunchControl() {
+				if (this.isClosed) {
+					return;
+				}
+				this.launchControl = new crm_ai_launchAvailability.LaunchControl();
+				const availability = this.disabled && this.availability?.allowed ? null : this.availability;
+				this.launchControl.apply(this.$refs.assessmentButton, availability);
+			},
+			releaseLaunchControl() {
+				this.launchControl?.dispose();
+				this.launchControl = null;
+			},
+			close() {
+				this.isClosed = true;
+				this.releaseLaunchControl();
+			},
 			doAssessment() {
+				if (this.isClosed || this.disabled || this.availability?.allowed !== true) {
+					return;
+				}
 				this.$emit('doAssessment');
 			}
 		},
@@ -507,6 +560,8 @@ this.BX.Crm = this.BX.Crm || {};
 			<div class="call-quality__explanation__buttons-container">
 				<button
 					class="ui-btn ui-btn-md ui-btn-no-caps ui-btn-color-ai ui-btn-round ui-btn-active"
+					ref="assessmentButton"
+					:disabled="disabled || availability?.allowed !== true"
 					@click="doAssessment"
 				>
 					{{ buttonText }}
@@ -517,11 +572,57 @@ this.BX.Crm = this.BX.Crm || {};
 	};
 
 	const OtherScriptBlock = {
+		props: {
+			availability: {
+				/** @type ScenarioAvailability */
+				type: Object,
+				default: null
+			},
+			disabled: {
+				type: Boolean,
+				default: true
+			}
+		},
+		created() {
+			this.launchControl = null;
+			this.isClosed = false;
+		},
+		mounted() {
+			this.applyLaunchControl();
+		},
+		beforeUpdate() {
+			this.releaseLaunchControl();
+		},
+		updated() {
+			this.applyLaunchControl();
+		},
+		beforeUnmount() {
+			this.close();
+		},
 		methods: {
+			applyLaunchControl() {
+				if (this.isClosed) {
+					return;
+				}
+				this.launchControl = new crm_ai_launchAvailability.LaunchControl();
+				const availability = this.disabled && this.availability?.allowed ? null : this.availability;
+				this.launchControl.apply(this.$refs.assessmentButton, availability);
+			},
+			releaseLaunchControl() {
+				this.launchControl?.dispose();
+				this.launchControl = null;
+			},
+			close() {
+				this.isClosed = true;
+				this.releaseLaunchControl();
+			},
 			showAssessment() {
 				this.$emit('showAssessment');
 			},
 			doAssessment() {
+				if (this.isClosed || this.disabled || this.availability?.allowed !== true) {
+					return;
+				}
 				this.$emit('doAssessment');
 			}
 		},
@@ -550,6 +651,8 @@ this.BX.Crm = this.BX.Crm || {};
 			<div class="call-quality__explanation__buttons-container">
 				<button
 					class="ui-btn ui-btn-md ui-btn-no-caps ui-btn-color-ai ui-btn-round ui-btn-active"
+					ref="assessmentButton"
+					:disabled="disabled || availability?.allowed !== true"
 					@click="doAssessment"
 				>
 					{{ buttonDoText }}
@@ -705,6 +808,15 @@ this.BX.Crm = this.BX.Crm || {};
 	const PENDING_STATUS = 'PENDING';
 	const ScriptSelector = {
 		props: {
+			availability: {
+				/** @type ScenarioAvailability */
+				type: Object,
+				default: null
+			},
+			disabled: {
+				type: Boolean,
+				default: true
+			},
 			assessmentSettingsId: {
 				type: Number,
 				required: true
@@ -740,6 +852,8 @@ this.BX.Crm = this.BX.Crm || {};
 			return {};
 		},
 		created() {
+			this.launchControl = null;
+			this.isClosed = false;
 			this.callAssessmentSelector = this.getCallAssessmentSelector();
 			this.htmlFormatter = new ui_bbcode_formatter_htmlFormatter.HtmlFormatter();
 		},
@@ -787,7 +901,14 @@ this.BX.Crm = this.BX.Crm || {};
 				});
 			},
 			close() {
+				if (this.isClosed) {
+					return;
+				}
+				this.isClosed = true;
+				this.releaseLaunchControl();
 				this.callAssessmentSelector?.close();
+				this.callAssessmentSelector?.destroy();
+				this.callAssessmentSelector = null;
 			},
 			disable() {
 				this.callAssessmentSelector?.disable();
@@ -798,6 +919,9 @@ this.BX.Crm = this.BX.Crm || {};
 			doAssessment({
 				target
 			}) {
+				if (this.isClosed || this.isDisabledAssessmentButton()) {
+					return;
+				}
 				if (this.assessmentSettingsStatus === PENDING_STATUS) {
 					this.showDisabledButtonHint(target);
 					return;
@@ -812,11 +936,38 @@ this.BX.Crm = this.BX.Crm || {};
 					events: {}
 				};
 				main_core.Runtime.debounce(() => {
+					if (this.isClosed) {
+						return;
+					}
 					top.BX.UI.Hint.show(target, main_core.Loc.getMessage('CRM_COPILOT_CALL_QUALITY_SCRIPT_DISABLED_DO_ASSESSMENT_HINT', crm_ai_nameService.NameService.copilotNameReplacement()), true);
 				}, 150, this)();
 			},
 			isDisabledAssessmentButton() {
-				return this.assessmentSettingsStatus !== SUCCESS_STATUS;
+				return this.disabled || this.availability?.allowed !== true || this.assessmentSettingsStatus !== SUCCESS_STATUS;
+			},
+			applyLaunchControl() {
+				if (this.isClosed || !this.$refs.assessmentButton) {
+					return;
+				}
+				this.launchControl = new crm_ai_launchAvailability.LaunchControl();
+				let availability = this.availability;
+				if (availability?.allowed && this.assessmentSettingsStatus !== SUCCESS_STATUS) {
+					availability = {
+						allowed: false,
+						missingPermissions: [],
+						reasons: [{
+							code: PENDING_STATUS,
+							message: main_core.Loc.getMessage('CRM_COPILOT_CALL_QUALITY_SCRIPT_DISABLED_DO_ASSESSMENT_HINT', crm_ai_nameService.NameService.copilotNameReplacement())
+						}]
+					};
+				} else if (availability?.allowed && this.disabled) {
+					availability = null;
+				}
+				this.launchControl.apply(this.$refs.assessmentButton, availability);
+			},
+			releaseLaunchControl() {
+				this.launchControl?.dispose();
+				this.launchControl = null;
 			},
 			isDisabledEditButton() {
 				return this.assessmentSettingsStatus === PENDING_STATUS;
@@ -827,6 +978,16 @@ this.BX.Crm = this.BX.Crm || {};
 			if (this.$refs.prompt) {
 				main_core.Dom.append(this.formattedPrompt, this.$refs.prompt);
 			}
+			this.applyLaunchControl();
+		},
+		beforeUpdate() {
+			this.releaseLaunchControl();
+		},
+		updated() {
+			this.applyLaunchControl();
+		},
+		beforeUnmount() {
+			this.close();
 		},
 		computed: {
 			scriptUpdatedAt() {
@@ -908,7 +1069,9 @@ this.BX.Crm = this.BX.Crm || {};
 					class="call-quality__script-footer"
 				>
 					<button 
+						ref="assessmentButton"
 						:class="footerButtonClassList"
+						:disabled="isDisabledAssessmentButton()"
 						@click="doAssessment"
 					>
 						{{ $Bitrix.Loc.getMessage('CRM_COPILOT_CALL_QUALITY_SCRIPT_ASSESSMENT_REPLY') }}
@@ -978,17 +1141,64 @@ this.BX.Crm = this.BX.Crm || {};
 				viewMode,
 				prompt,
 				isShowAudioPlayer: false,
-				direction: this.data.callDirection
+				direction: this.data.callDirection,
+				selectedAssessmentSettingsId: quality.assessmentSettingsId,
+				launchAvailability: null,
+				availabilityContextKey: '',
+				launchPending: false,
+				scriptLoading: false
 			};
+		},
+		created() {
+			this.availabilityClient = null;
+			this.availabilityGeneration = 0;
+			this.availabilityReadId = 0;
+			this.qualityReadId = 0;
+			this.isClosed = false;
 		},
 		mounted() {
 			top.BX.Event.EventEmitter.subscribe('crm:copilot:callAssessment:beforeSave', this.onBeforeAssessmentSettingsChange);
 			top.BX.Event.EventEmitter.subscribe('crm:copilot:callAssessment:save', this.onAssessmentSettingsChange);
 			this.pull = new Pull(this.onPullChangeScript, this.onPullChangeAssessment);
 			this.pull.init();
+			this.refreshLaunchAvailability();
+		},
+		beforeUnmount() {
+			this.close();
 		},
 		methods: {
+			refreshLaunchAvailability() {
+				if (this.isClosed) {
+					return;
+				}
+				const key = this.launchContextKey;
+				if (key !== this.availabilityContextKey) {
+					this.availabilityContextKey = key;
+					this.availabilityGeneration++;
+					this.launchPending = false;
+				}
+				this.availabilityClient?.dispose();
+				this.availabilityClient = new crm_ai_launchAvailability.LaunchAvailability();
+				this.launchAvailability = null;
+				const readId = ++this.availabilityReadId;
+				const generation = this.availabilityGeneration;
+				this.availabilityClient.load(this.launchContext).then(response => {
+					if (this.isCurrentLaunchContext(generation, key) && readId === this.availabilityReadId) {
+						this.launchAvailability = response.scenarios.call_scoring ?? null;
+					}
+				}).catch(() => {
+					if (this.isCurrentLaunchContext(generation, key) && readId === this.availabilityReadId) {
+						this.launchAvailability = null;
+					}
+				});
+			},
+			isCurrentLaunchContext(generation, key) {
+				return !this.isClosed && generation === this.availabilityGeneration && key === this.availabilityContextKey && key === this.launchContextKey;
+			},
 			onBeforeAssessmentSettingsChange(event) {
+				if (this.isClosed) {
+					return;
+				}
 				const {
 					data
 				} = event.getData();
@@ -996,13 +1206,18 @@ this.BX.Crm = this.BX.Crm || {};
 					return;
 				}
 				this.quality.assessmentSettingsStatus = 'PENDING';
+				this.refreshLaunchAvailability();
 			},
 			onAssessmentSettingsChange(event) {
+				if (this.isClosed) {
+					return;
+				}
 				const {
 					id,
 					data
 				} = event.getData();
 				if (!this.isPromptChanged(data.prompt)) {
+					this.refreshLaunchAvailability();
 					return;
 				}
 				this.onChangeScript(id);
@@ -1022,33 +1237,74 @@ this.BX.Crm = this.BX.Crm || {};
 				this.prompt = this.quality.prompt;
 			},
 			onDoAssessment() {
+				if (this.launchDisabled) {
+					return;
+				}
+				const generation = this.availabilityGeneration;
+				const key = this.launchContextKey;
+				const previousViewMode = this.viewMode;
+				this.launchPending = true;
 				this.viewMode = ViewMode.pending;
 				this.$refs.scriptSelector?.disable();
 				const config = {
 					data: {
 						...this.context,
-						assessmentSettingsId: this.quality.assessmentSettingsId
+						assessmentSettingsId: this.selectedAssessmentSettingsId
 					}
 				};
 				main_core.ajax.runAction('crm.copilot.callqualityassessment.doAssessment', config).then(response => {
+					if (!this.isCurrentLaunchContext(generation, key)) {
+						return;
+					}
 					const {
 						status,
 						data
 					} = response;
+					this.launchPending = false;
 					this.$refs.scriptSelector?.enable();
 					if (status !== 'success') {
-						this.showError(response);
+						this.onAssessmentError(response, previousViewMode);
 						return;
 					}
 					main_core_events.EventEmitter.emit('crm.ai.callQuality:doAssessment', {
 						data
 					});
+					this.refreshLaunchAvailability();
 				}).catch(response => {
-					this.showError(response);
+					if (!this.isCurrentLaunchContext(generation, key)) {
+						return;
+					}
+					this.onAssessmentError(response, previousViewMode);
 					this.$refs.scriptSelector?.enable();
 				});
 			},
+			onAssessmentError(response, previousViewMode) {
+				const errors = response?.errors;
+				const isAssessmentError = main_core.Type.isArrayFilled(errors) && errors.every(error => ['call_scoring', 'call_scoring_v2'].includes(error?.customData?.scenario));
+				const denial = isAssessmentError ? this.availabilityClient?.fromErrors(errors) : null;
+				this.launchPending = false;
+				this.scriptLoading = false;
+				this.qualityReadId++;
+				this.availabilityReadId++;
+				this.availabilityClient?.dispose();
+				this.availabilityClient = null;
+				this.launchAvailability = denial ?? null;
+				if (denial) {
+					this.viewMode = previousViewMode;
+					return;
+				}
+				this.showError(response);
+			},
 			onChangeScript(assessmentSettingsId) {
+				if (this.isClosed) {
+					return;
+				}
+				this.selectedAssessmentSettingsId = Number(assessmentSettingsId) || 0;
+				this.scriptLoading = true;
+				this.refreshLaunchAvailability();
+				const readId = ++this.qualityReadId;
+				const generation = this.availabilityGeneration;
+				const key = this.launchContextKey;
 				const config = {
 					data: {
 						...this.context,
@@ -1056,13 +1312,24 @@ this.BX.Crm = this.BX.Crm || {};
 					}
 				};
 				main_core.ajax.runAction('crm.copilot.callqualityassessment.get', config).then(response => {
+					if (!this.isCurrentLaunchContext(generation, key) || readId !== this.qualityReadId) {
+						return;
+					}
+					this.scriptLoading = false;
 					this.$refs.scriptSelector?.enable();
 					const {
 						status,
 						data
 					} = response;
 					if (status !== 'success') {
+						this.launchAvailability = null;
+						this.availabilityReadId++;
 						this.showError(response);
+						return;
+					}
+					if (!main_core.Type.isPlainObject(data)) {
+						this.launchAvailability = null;
+						this.availabilityReadId++;
 						return;
 					}
 					if (main_core.Type.isObject(data)) {
@@ -1073,18 +1340,28 @@ this.BX.Crm = this.BX.Crm || {};
 							this.viewMode = data.viewMode;
 						}
 					}
+					this.refreshLaunchAvailability();
 				}).catch(response => {
+					if (!this.isCurrentLaunchContext(generation, key) || readId !== this.qualityReadId) {
+						return;
+					}
+					this.scriptLoading = false;
+					this.launchAvailability = null;
+					this.availabilityReadId++;
 					this.$refs.scriptSelector?.enable();
 					top.BX.UI.Notification.Center.notify({
-						content: response.errors[0].message,
+						content: main_core.Text.encode(response?.errors?.[0]?.message ?? ''),
 						autoHideDelay: 5000
 					});
 				});
 			},
 			showError(response) {
+				const key = this.launchContextKey;
 				this.viewMode = ViewMode.error;
 				this.$nextTick(() => {
-					this.$refs.errorBlock?.setErrorMessage(response.errors[0]?.message);
+					if (!this.isClosed && key === this.launchContextKey) {
+						this.$refs.errorBlock?.setErrorMessage(main_core.Text.encode(response?.errors?.[0]?.message ?? ''));
+					}
 				});
 			},
 			getPreparedQualityProps({
@@ -1115,17 +1392,30 @@ this.BX.Crm = this.BX.Crm || {};
 				};
 			},
 			close() {
+				if (this.isClosed) {
+					return;
+				}
+				this.isClosed = true;
+				this.availabilityGeneration++;
+				this.availabilityReadId++;
+				this.qualityReadId++;
+				this.availabilityClient?.dispose();
+				this.availabilityClient = null;
+				this.launchAvailability = null;
 				this.$refs.scriptSelector?.close();
-				this.pull.unsubscribe();
+				this.$refs.otherScriptBlock?.close();
+				this.$refs.notAssessmentScriptBlock?.close();
+				this.pull?.unsubscribe();
 				top.BX.Event.EventEmitter.unsubscribe('crm:copilot:callAssessment:beforeSave', this.onBeforeAssessmentSettingsChange);
 				top.BX.Event.EventEmitter.unsubscribe('crm:copilot:callAssessment:save', this.onAssessmentSettingsChange);
 			},
 			onPullChangeScript(params) {
-				if (this.context.activityId !== params.activityId) {
+				if (this.isClosed || this.context.activityId !== params.activityId) {
 					return;
 				}
 				if (params.status === 'error' || !main_core.Type.isNumber(params.assessmentSettingsId)) {
 					this.viewMode = ViewMode.error;
+					this.refreshLaunchAvailability();
 				} else {
 					this.onChangeScript(params.assessmentSettingsId);
 				}
@@ -1133,13 +1423,22 @@ this.BX.Crm = this.BX.Crm || {};
 			onPullChangeAssessment(params) {
 				const assessmentSettingsId = params.assessmentSettingsId ?? null;
 				const currentAssessmentSettingsId = this.quality.assessmentSettingsId;
-				if (assessmentSettingsId !== currentAssessmentSettingsId) {
+				if (this.isClosed || this.context.activityId !== params.activityId || assessmentSettingsId !== currentAssessmentSettingsId) {
 					return;
 				}
 				this.onChangeScript(assessmentSettingsId);
 			}
 		},
 		watch: {
+			launchContextKey() {
+				this.refreshLaunchAvailability();
+			},
+			context: {
+				handler() {
+					this.onChangeScript(this.selectedAssessmentSettingsId);
+				},
+				deep: true
+			},
 			quality: {
 				handler(quality) {
 					this.prompt = quality.prompt;
@@ -1148,6 +1447,41 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 		},
 		computed: {
+			launchContext() {
+				const context = {
+					activityId: this.context.activityId,
+					ownerTypeId: this.context.ownerTypeId,
+					ownerId: this.context.ownerId,
+					mode: this.quality.id > 0 && this.quality.assessmentSettingsId === this.selectedAssessmentSettingsId ? 'reassess' : 'launch'
+				};
+				if (this.selectedAssessmentSettingsId > 0) {
+					context.assessmentSettingsId = this.selectedAssessmentSettingsId;
+				}
+				return context;
+			},
+			launchContextKey() {
+				const {
+					activityId,
+					ownerTypeId,
+					ownerId,
+					assessmentSettingsId,
+					mode
+				} = this.launchContext;
+				return [activityId, ownerTypeId, ownerId, assessmentSettingsId ?? 0, mode, this.context.jobId].join(':');
+			},
+			currentLaunchAvailability() {
+				if (!crm_ai_launchAvailability.LaunchAvailability.isEnabled()) {
+					return {
+						allowed: true,
+						reasons: [],
+						missingPermissions: []
+					};
+				}
+				return this.availabilityContextKey === this.launchContextKey ? this.launchAvailability : null;
+			},
+			launchDisabled() {
+				return this.isClosed || this.scriptLoading || this.launchPending || this.isPendingViewMode || this.quality.assessmentSettingsStatus === 'PENDING' || crm_ai_launchAvailability.LaunchAvailability.isEnabled() && this.currentLaunchAvailability?.allowed !== true;
+			},
 			clientNameClassList() {
 				return {
 					'call-quality__call-client-name': true,
@@ -1222,11 +1556,17 @@ this.BX.Crm = this.BX.Crm || {};
 					:use-in-rating="quality.useInRating"
 				/>
 				<OtherScriptBlock
+					ref="otherScriptBlock"
+					:availability="currentLaunchAvailability"
+					:disabled="launchDisabled"
 					v-if="isUsedOtherVersionOfScriptViewMode"
 					@showAssessment="onShowCurrentAssessment"
 					@doAssessment="onDoAssessment"
 				/>
 				<NotAssessmentScriptBlock
+					ref="notAssessmentScriptBlock"
+					:availability="currentLaunchAvailability"
+					:disabled="launchDisabled"
 					v-if="isUsedNotAssessmentScriptViewMode"
 					@doAssessment="onDoAssessment"
 				/>
@@ -1239,6 +1579,8 @@ this.BX.Crm = this.BX.Crm || {};
 		<div class="call-quality__column --prompt">
 			<ScriptSelectorComponent
 				ref="scriptSelector"
+				:availability="currentLaunchAvailability"
+				:disabled="launchDisabled"
 				:assessmentSettingsId="quality.assessmentSettingsId"
 				:assessmentSettingsStatus="quality.assessmentSettingsStatus"
 				:assessmentSettingsTitle="quality.title"
@@ -1553,5 +1895,5 @@ this.BX.Crm = this.BX.Crm || {};
 	exports.ActivityProvider = ActivityProvider;
 	exports.Call = Call;
 
-})(this.BX.Crm.AI = this.BX.Crm.AI || {}, BX, BX.Vue3, BX.Crm.AI, BX.Crm.AI, BX.Crm.AI, BX.Crm, BX.UI.Notification, window, BX.Crm.Timeline, BX.Event, BX, BX.Pull, BX.UI, BX.Crm.Copilot, BX.Crm, BX.UI.BBCode.Formatter);
+})(this.BX.Crm.AI = this.BX.Crm.AI || {}, BX, BX.Vue3, BX.Crm.AI, BX.Crm.AI, BX.Crm.AI, BX.Crm, BX.UI.Notification, window, BX.Crm.AI, BX.Crm.Timeline, BX.Event, BX, BX.Pull, BX.UI, BX.Crm.Copilot, BX.Crm, BX.UI.BBCode.Formatter);
 //# sourceMappingURL=call.bundle.js.map

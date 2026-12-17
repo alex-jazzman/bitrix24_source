@@ -15,7 +15,7 @@ table#tab_bizproc_edit_table tr:nth-of-type(3) td {
 }
 
 .bx-crm-edit-content-location-description {
-	color: #8F8F8F;
+	color: var(--ui-color-raw-text-888, #8F8F8F);
 	font-size: 11px;
 }
 
@@ -23,8 +23,8 @@ table#tab_bizproc_edit_table tr:nth-of-type(3) td {
 {
 	cursor: pointer;
 	font-size: 11px;
-	border-bottom: 1px dashed #8F8F8F;
-	color: #8F8F8F;
+	border-bottom: 1px dashed var(--ui-color-raw-border-888, #8F8F8F);
+	color: var(--ui-color-raw-text-888, #8F8F8F);
 	display: inline-block;
 	text-decoration: none;
 }

@@ -138,7 +138,7 @@ export const CallButton = defineComponent({
 				return false;
 			}
 
-			// Without Sync, phones and Zoom the menu has nothing to offer, whichever call the button starts
+			// The menu holds only Zoom and the phones of a companion, whichever call the button starts
 			return this.getCallMenu().hasMenuItems(this.dialog);
 		},
 		limitHintText(): string
@@ -276,7 +276,12 @@ export const CallButton = defineComponent({
 				this.onClosePromo();
 			}
 
-			if (this.isSyncPrimaryCall && !this.hasActiveCurrentCall)
+			// A call of the module already going on in the dialog, own or started by others, is joined, not replaced
+			if (
+				this.isSyncPrimaryCall
+				&& !this.hasActiveCurrentCall
+				&& !CallManager.getInstance().hasActiveCallInDialog(this.dialogId)
+			)
 			{
 				SyncCall.start(this.dialog);
 

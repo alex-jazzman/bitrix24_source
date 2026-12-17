@@ -179,6 +179,14 @@ jn.define('im/messenger/controller/folder/sources-settings/settings', (require, 
 									layoutWidget,
 								});
 
+								// The barrier of the network stopped the save and has already named the
+								// connection: nothing was written, so the screen stays and the switchers
+								// keep the choice - the save can be repeated as it is.
+								if (appliedCodes === null)
+								{
+									return;
+								}
+
 								settingsList?.markSaved(appliedCodes);
 								FolderSourcesSettings.#reloadFolderSection(folder);
 

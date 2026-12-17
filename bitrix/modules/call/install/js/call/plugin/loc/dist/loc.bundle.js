@@ -11,7 +11,7 @@ this.BX.Call = this.BX.Call || {};
 			}
 			const $loc = (messageId, replacements) => {
 				try {
-					return options.getMessage(messageId, replacements) ?? messageId;
+					return options.getMessage(messageId, replacements) || messageId;
 				} catch {
 					return messageId;
 				}

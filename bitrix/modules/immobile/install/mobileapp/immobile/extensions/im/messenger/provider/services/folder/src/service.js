@@ -307,12 +307,16 @@ jn.define('im/messenger/provider/services/folder/src/service', (require, exports
 		 * Hides one folder from the navigation. The answer is the whole folder list after the hide,
 		 * applied as a snapshot through the same setList() the screen save goes through: a folder
 		 * missing from it leaves the model, and the new composition of the general list rides inside
-		 * the ordinary object of "All", with no separate field about it. The domain has no optimistic
-		 * update, so the model is only touched after the answer.
+		 * the ordinary object of "All". The domain has no optimistic update, so the model is only
+		 * touched after the answer.
+		 *
+		 * Beside the list the answer names the sources this hide switched on in the general list,
+		 * counted by the server, and the way back switches off exactly those.
 		 *
 		 * @param {object} options
 		 * @param {number} options.folderId
-		 * @return {Promise<Array<object>>} the folders the server answered with
+		 * @return {Promise<{folders: Array<object>, returnedSourceCodes: string[]}>} the answer of the
+		 *   server: the folders and the sources the hide switched on
 		 */
 		async hideFolder(options = {})
 		{
@@ -325,12 +329,14 @@ jn.define('im/messenger/provider/services/folder/src/service', (require, exports
 			}
 
 			let folders = [];
+			let returnedSourceCodes = [];
 			try
 			{
 				const response = await runAction(RestMethod.imV2FolderHide, {
 					data: { folderId },
 				});
 				folders = Type.isArray(response?.folders) ? response.folders : [];
+				returnedSourceCodes = Type.isArray(response?.returnedSourceCodes) ? response.returnedSourceCodes : [];
 			}
 			catch (error)
 			{
@@ -345,6 +351,54 @@ jn.define('im/messenger/provider/services/folder/src/service', (require, exports
 			if (folders.length === 0)
 			{
 				logger.error('hideFolder: the answer carries no folders', folderId);
+
+				return { folders, returnedSourceCodes };
+			}
+
+			await this.dataProvider.setList(folders);
+
+			return { folders, returnedSourceCodes };
+		}
+
+		/**
+		 * Brings one folder back into the navigation, the pair of the hide in every way: the same answer,
+		 * the whole folder list as a snapshot, applied through the same setList(). It carries no order and
+		 * no source - the source of the section stays in the composition of the general list.
+		 *
+		 * @param {object} options
+		 * @param {number} options.folderId
+		 * @return {Promise<Array<object>>} the folders the server answered with
+		 */
+		async showFolder(options = {})
+		{
+			this.#assertCoreReady();
+
+			const folderId = Number(options.folderId);
+			if (!Type.isInteger(folderId) || folderId <= 0)
+			{
+				throw new TypeError(`${this.constructor.name}.showFolder: folderId is required.`);
+			}
+
+			let folders = [];
+			try
+			{
+				const response = await runAction(RestMethod.imV2FolderShow, {
+					data: { folderId },
+				});
+				folders = Type.isArray(response?.folders) ? response.folders : [];
+			}
+			catch (error)
+			{
+				logger.error('showFolder error', error);
+
+				throw error;
+			}
+
+			// An empty set is never a legal answer, for the same reason it is not one in hideFolder():
+			// applying it would empty the model and with it the whole tab bar.
+			if (folders.length === 0)
+			{
+				logger.error('showFolder: the answer carries no folders', folderId);
 
 				return folders;
 			}

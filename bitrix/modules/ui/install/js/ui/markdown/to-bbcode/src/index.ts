@@ -11,4 +11,5 @@ export type {
 	PasteRefusalReason,
 	DiagnosticCode,
 } from './model/result/result';
-export type { ConversionLimits } from './const/limits';
+export type { ConversionLimits, ConversionBudgetName } from './const/limits';
+export { readSplitContainerTags, type SplitContainerTag } from './feature/convert/container-tags';

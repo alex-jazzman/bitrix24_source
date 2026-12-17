@@ -7,6 +7,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 return [
 	'css' => 'dist/tour.bundle.css',
 	'js' => 'dist/tour.bundle.js',
+	'namespace' => 'BX.UI.Tour',
 	'rel' => [
 		'main.core',
 		'main.core.events',

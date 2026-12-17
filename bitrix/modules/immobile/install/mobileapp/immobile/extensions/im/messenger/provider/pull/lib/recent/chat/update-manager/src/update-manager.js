@@ -4,6 +4,7 @@
 jn.define('im/messenger/provider/pull/lib/recent/chat/update-manager/update-manager', (require, exports, module) => {
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { RecentDataConverter } = require('im/messenger/lib/converter/data/recent');
+	const { DialogType } = require('im/messenger/const');
 
 	/**
 	 * @class ChatRecentUpdateManager
@@ -85,11 +86,25 @@ jn.define('im/messenger/provider/pull/lib/recent/chat/update-manager/update-mana
 			// own is not emitted in the realtime RecentUpdate; the client holds it itself, so we leave the key off.
 			return RecentDataConverter.fromPullToModel({
 				id: this.getDialogId(),
-				chat: this.#params.chat,
+				chat: this.#getChatForUpdate(),
 				user: userData,
 				lastActivityDate: this.#params.lastActivityDate,
 				message,
 			});
+		}
+
+		#getChatForUpdate()
+		{
+			const chat = this.#params.chat;
+			const dialogId = this.getDialogId();
+			const dialog = this.#store.getters['dialoguesModel/getById'](dialogId);
+			if (chat.type === DialogType.copilot && dialog
+				&& !this.#store.getters['dialoguesModel/copilotModel/canApplyDefaultTitle'](dialogId))
+			{
+				return { ...chat, name: dialog.name };
+			}
+
+			return chat;
 		}
 
 		#setUsers()
@@ -105,7 +120,7 @@ jn.define('im/messenger/provider/pull/lib/recent/chat/update-manager/update-mana
 		#setMessageChat()
 		{
 			const chat = {
-				...this.#params.chat,
+				...this.#getChatForUpdate(),
 				dialogId: this.getDialogId(),
 			};
 

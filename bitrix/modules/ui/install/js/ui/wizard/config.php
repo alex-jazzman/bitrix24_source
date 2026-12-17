@@ -7,6 +7,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 return [
 	'css' => 'dist/wizard.bundle.css',
 	'js' => 'dist/wizard.bundle.js',
+	'namespace' => 'BX.Ui',
 	'rel' => [
 		'main.core',
 		'ui.hint',

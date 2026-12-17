@@ -242,23 +242,60 @@ $splitExpandLeftSuffix = [
 	$entityEditorInfo = $APPLICATION->IncludeComponent(
 		'bitrix:crm.entity.editor',
 		'',
-		array_merge(
+		\Bitrix\Crm\Component\EntityDetails\CardView\LayoutBuilder::buildEditorParams(
 			$arResult['EDITOR'],
-			array(
-				'ENTITY_TYPE_ID' => $entityTypeID,
-				'ENTITY_ID' => $entityID,
-				'EXTRAS' => $extras,
-				'READ_ONLY' => $readOnly,
-				'INITIAL_MODE' => $arResult['INITIAL_MODE'],
-				'DETAIL_MANAGER_ID' => $guid,
-				'MODULE_ID' => 'crm',
-				'MESSAGES' => $messages,
-				'ENABLE_PAGE_TITLE_CONTROLS_VIA_TOOLBAR' => true,
-			)
+			array_merge($arResult, ['MESSAGES' => $messages]),
 		)
 	);
 	$mainTabHTML = ob_get_clean();
 	//endregion
+	// the card of a deal or a smart process follows the changes of its view without a reload
+	$viewSyncParams = null;
+	$cardView = is_array($entityEditorInfo) ? ($entityEditorInfo['CARD_VIEW'] ?? null) : null;
+	if (is_array($cardView))
+	{
+		\Bitrix\Main\UI\Extension::load('crm.entity-details.view-sync');
+
+		$viewSyncParams = [
+			'entityTypeId' => (int)$entityTypeID,
+			'entityId' => (int)$entityID,
+			'userId' => \Bitrix\Crm\Service\Container::getInstance()->getContext()->getUserId(),
+			'editorGuid' => (string)($entityEditorInfo['GUID'] ?? ''),
+			'tabManagerId' => (string)$guid,
+			// the default order: the view without its own order of the tabs gets it back
+			'tabIds' => array_column($tabs, 'id'),
+			'view' => $cardView['view'],
+			'viewPullTag' => $cardView['pullTag'],
+			// crm.timeline names its menu by its GUID, 'timeline' by default
+			'menuBarId' => (string)($arResult['TIMELINE']['GUID'] ?? 'timeline'),
+			'stagesKind' => $arResult['ENABLE_PROGRESS_BAR'] ? 'progressbar' : 'stageflow',
+			// the funnel selector the details component of the card draws after the title
+			'categoryChangerTarget' => '#crm-details-category-changer-container',
+		];
+		if ($arResult['ENABLE_PROGRESS_BAR'])
+		{
+			// crm.entity.progressbar names its control by its GUID, 'entity_progress' by default
+			$viewSyncParams['progressBarId'] = (string)($arResult['PROGRESS_BAR']['GUID'] ?? 'entity_progress');
+		}
+
+		// the tabs go in the order of the view, the main one first
+		$tabView = \Bitrix\Crm\Component\EntityDetails\CardView\ViewKey::fromConfigId(
+			(string)$cardView['view']['configId'],
+		)?->withScope((string)$cardView['view']['scope'], (int)$cardView['view']['userScopeId']);
+		if ($tabView !== null)
+		{
+			$tabPositions = array_flip(\Bitrix\Crm\Component\EntityDetails\CardView\TabOrder::apply(
+				array_column($tabs, 'id'),
+				$tabView,
+				$viewSyncParams['userId'],
+			));
+			usort(
+				$tabs,
+				static fn(array $a, array $b): int =>
+					($tabPositions[$a['id']] ?? PHP_INT_MAX) <=> ($tabPositions[$b['id']] ?? PHP_INT_MAX)
+			);
+		}
+	}
 	$menuTabs = array_map(function ($tab) use ($guid) {
 		$locked = false;
 		if (!empty($tab['availabilityLock']) && is_string($tab['availabilityLock']))
@@ -519,6 +556,10 @@ $tabs = array_map(static function(array $tab) {
 					analyticParams: <?=CUtil::PhpToJSObject($arResult['ANALYTIC_PARAMS'])?>
 				}
 			);
+
+			<?php if ($viewSyncParams !== null): ?>
+				BX.Crm.EntityDetails.ViewSync.create(<?= Json::encode($viewSyncParams) ?>);
+			<?php endif ?>
 
 			BX.CrmDealCategory.infos = <?=CUtil::PhpToJSObject(
 				Bitrix\Crm\Category\DealCategory::getJavaScriptInfos($arResult['DEAL_CATEGORY_ACCESS']['CREATE'])

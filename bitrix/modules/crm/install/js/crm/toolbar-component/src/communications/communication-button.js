@@ -1,7 +1,7 @@
 import { ClientSelector } from 'crm.client-selector';
 import { type Receiver } from 'crm.messagesender';
 import { type JsonObject, Type } from 'main.core';
-import { EventEmitter } from 'main.core.events';
+import { type BaseEvent, EventEmitter } from 'main.core.events';
 import { Menu, type MenuItemOptions } from 'main.popup';
 import { type BaseButton } from 'ui.buttons';
 
@@ -29,6 +29,7 @@ export class CommunicationButton
 	#menuPopup: ?Menu;
 	#isEnabled: boolean = false;
 	#clientSelector: ?ClientSelector;
+	#isHeaderPinned: boolean = false;
 
 	constructor(settings: JsonObject)
 	{
@@ -45,6 +46,10 @@ export class CommunicationButton
 		this.useClientSelector = BX.prop.getBoolean(this.#settings, 'useClientSelector', false);
 
 		EventEmitter.subscribe('BX.Crm.MessageSender.ReceiverRepository:OnReceiversChanged', this.#onReceiversChange.bind(this));
+		EventEmitter.subscribe(
+			'BX.Crm.MessageSender.ReceiverRepository:OnCommunicationHeaderChanged',
+			this.#onCommunicationHeaderChange.bind(this),
+		);
 	}
 
 	getOwnerInfo(): JsonObject
@@ -203,18 +208,106 @@ export class CommunicationButton
 		this.#clientSelector?.hide();
 	}
 
-	#onReceiversChange(event: BaseEvent): void
+	#resetMenu(): void
 	{
-		const { item, current } = event.getData();
+		this.#closeMenu();
+		this.#clientSelector = null;
+	}
 
-		if (item.entityTypeName !== this.#getOwnerTypeName() || item.entityId !== this.#getOwnerId())
+	#isOwnItem(item: ?JsonObject): boolean
+	{
+		return item?.entityTypeName === this.#getOwnerTypeName() && item?.entityId === this.#getOwnerId();
+	}
+
+	#onCommunicationHeaderChange(event: BaseEvent): void
+	{
+		const { item, header, receivers } = event.getData();
+
+		if (!this.#isOwnItem(item))
 		{
 			return;
 		}
 
+		if (Type.isNil(header))
+		{
+			if (this.#isHeaderPinned)
+			{
+				this.#isHeaderPinned = false;
+				this.#rebuildFromReceivers(receivers);
+			}
+			else
+			{
+				this.#syncOwnGroup(item, receivers);
+			}
+
+			return;
+		}
+
+		// the header is calculated by the server the same way as on page load, it beats the one built from receivers
+		this.#isHeaderPinned = true;
+
+		const data = Type.isPlainObject(header) ? header[this.getMultifieldTypeName()] : null;
+		this.#resetMenu();
+		this.data = Type.isPlainObject(data) ? data : {};
+
+		this.#enable(this.#hasData());
+	}
+
+	#onReceiversChange(event: BaseEvent): void
+	{
+		const { item, current } = event.getData();
+
+		if (!this.#isOwnItem(item) || this.#isHeaderPinned)
+		{
+			return;
+		}
+
+		this.#rebuildFromReceivers(current);
+	}
+
+	#syncOwnGroup(item: JsonObject, receivers: Receiver[]): void
+	{
+		const ownKey = `${item.entityTypeId}_${item.entityId}`;
+		const ownRecords = this.data[ownKey] ?? [];
+		const ownReceivers = (Type.isArray(receivers) ? receivers : []).filter((receiver) => {
+			return receiver.address.typeId === this.getMultifieldTypeName()
+				&& receiver.addressSource.entityTypeId === item.entityTypeId
+				&& receiver.addressSource.entityId === item.entityId;
+		});
+		const previousValues = new Set(ownRecords.map((record) => `${record.VALUE_TYPE}|${record.VALUE}`));
+		const currentValues = new Set(ownReceivers.map((receiver) => {
+			return `${receiver.address.valueType}|${receiver.address.value}`;
+		}));
+		if (previousValues.size === currentValues.size && [...previousValues].every((value) => currentValues.has(value)))
+		{
+			return;
+		}
+
+		const data = {};
+		if (ownReceivers.length > 0)
+		{
+			data[ownKey] = ownReceivers.map((receiver) => this.#recordFromReceiver(receiver));
+		}
+
+		for (const [key, records] of Object.entries(this.data))
+		{
+			if (key !== ownKey)
+			{
+				data[key] = records;
+			}
+		}
+
+		this.#resetMenu();
+		this.data = data;
+		this.#enable(this.#hasData());
+	}
+
+	#rebuildFromReceivers(receivers: Receiver[]): void
+	{
+		this.#resetMenu();
 		this.data = {};
 
-		for (const receiver: Receiver of current)
+		for (const receiver: Receiver of (Type.isArray(receivers) ? receivers : []))
 		{
 			if (receiver.address.typeId !== this.getMultifieldTypeName())
 			{
@@ -225,24 +318,29 @@ export class CommunicationButton
 
 			this.data[key] ??= [];
 
-			this.data[key].push({
-				ID: receiver.address.id,
-				ENTITY_ID: receiver.addressSource.entityId,
-				ENTITY_TYPE_NAME: receiver.addressSource.entityTypeName,
-				TYPE_ID: receiver.address.typeId,
-				VALUE_TYPE: receiver.address.valueType,
-				VALUE: receiver.address.value,
-				VALUE_FORMATTED: receiver.address.valueFormatted,
-				COMPLEX_ID: receiver.address.complexId,
-				COMPLEX_NAME: receiver.address.valueTypeCaption,
-				OWNER: {
-					ID: receiver.addressSource.entityId,
-					TYPE_ID: receiver.addressSource.entityTypeId,
-					TITLE: receiver.addressSourceData.title,
-				},
-			});
+			this.data[key].push(this.#recordFromReceiver(receiver));
 		}
 
 		this.#enable(this.#hasData());
+	}
+
+	#recordFromReceiver(receiver: Receiver): JsonObject
+	{
+		return {
+			ID: receiver.address.id,
+			ENTITY_ID: receiver.addressSource.entityId,
+			ENTITY_TYPE_NAME: receiver.addressSource.entityTypeName,
+			TYPE_ID: receiver.address.typeId,
+			VALUE_TYPE: receiver.address.valueType,
+			VALUE: receiver.address.value,
+			VALUE_FORMATTED: receiver.address.valueFormatted,
+			COMPLEX_ID: receiver.address.complexId,
+			COMPLEX_NAME: receiver.address.valueTypeCaption,
+			OWNER: {
+				ID: receiver.addressSource.entityId,
+				TYPE_ID: receiver.addressSource.entityTypeId,
+				TITLE: receiver.addressSourceData.title,
+			},
+		};
 	}
 }

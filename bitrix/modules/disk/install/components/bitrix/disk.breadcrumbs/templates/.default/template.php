@@ -54,9 +54,6 @@ $phrasesToJs = array(
 		?>
 			<li class="disk-breadcrumbs-item js-disk-breadcrumbs-folder" data-testid="disk-breadcrumbs-item" data-object-id="<?= (int)$crumb['ID'] ?>" data-object-name="<?= htmlspecialcharsbx($crumb['NAME']) ?>" data-is-root="<?= $isRoot ? 1 : '' ?>" data-object-parent-path="<?= htmlspecialcharsbx($component->encodeUrn($crumb['LINK'])) ?>">
 				<a class="disk-breadcrumbs-item-title js-disk-breadcrumbs-folder-link" data-testid="disk-breadcrumbs-link" href="<?= htmlspecialcharsbx($crumb['ENCODED_LINK']) ?>" data-object-id="<?= (int)$crumb['ID'] ?>" data-unique-code="<?= htmlspecialcharsbx($crumb['UNIQUE_CODE'] ?? '') ?>" data-uls="<?= htmlspecialcharsbx($crumb['ULS'] ?? '') ?>"<?= $isCurrent ? ' aria-current="page"' : '' ?>><?= htmlspecialcharsbx($crumb['NAME']) ?></a>
-				<?php if($isRoot): ?>
-					<button type="button" class="disk-breadcrumbs-tree-button js-disk-breadcrumbs-tree" data-testid="disk-breadcrumbs-tree" hidden><?= htmlspecialcharsbx(Loc::getMessage('DISK_BREADCRUMBS_TREE_BUTTON')) ?></button>
-				<?php endif; ?>
 				<?php if($enableDropdown): ?>
 					<button type="button" class="<?= $arrowClass ?>" data-testid="disk-breadcrumbs-arrow" aria-haspopup="menu" aria-expanded="false" aria-label="<?= htmlspecialcharsbx(Loc::getMessage('DISK_BREADCRUMBS_SUBFOLDERS_LABEL', array('#NAME#' => $crumb['NAME']))) ?>"></button>
 				<?php else: ?>

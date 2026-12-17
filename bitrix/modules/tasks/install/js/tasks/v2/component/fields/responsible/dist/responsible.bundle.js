@@ -340,7 +340,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					responsibleIds
 				}).then(result => {
 					const errors = result?.[tasks_v2_const.Endpoint.TaskStakeholderResponsibleDelegate];
-					if (errors?.length > 0) {
+					if (errors?.[0]?.message) {
 						ui_notificationManager.Notifier.notifyViaBrowserProvider({
 							id: 'task-notify-add-error',
 							text: errors[0].message

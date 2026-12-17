@@ -1,5 +1,13 @@
 <?php
 $MESS["MARKET_LIST_APPS_JS_CHOOSE_FROM_MANY_APP_CATEGORIES"] = "Choose your apps from various categories.";
+$MESS["MARKET_LIST_APPS_JS_IMMUNE_GROUP_TITLE"] = "Not counted toward the limit";
+$MESS['MARKET_LIST_APPS_JS_LIMIT_BUY'] = 'Switch to Vibe+';
+$MESS['MARKET_LIST_APPS_JS_LIMIT_EXCEEDED_BADGE'] = '#COUNT# (over limit by #EXCESS#)';
+$MESS['MARKET_LIST_APPS_JS_LIMIT_EXCEEDED_DESCRIPTION'] = 'Applications counted toward your plan: #COUNT#. Plan limit: #LIMIT#. Applications over limit: #EXCESS#.';
+$MESS['MARKET_LIST_APPS_JS_LIMIT_EXCEEDED_TITLE'] = 'Application limit exceeded';
+$MESS['MARKET_LIST_APPS_JS_LIMIT_REACHED_BADGE'] = '#COUNT# (limit reached)';
+$MESS['MARKET_LIST_APPS_JS_LIMIT_REACHED_DESCRIPTION'] = 'Applications counted toward your plan: #COUNT#. Plan limit: #LIMIT#.';
+$MESS['MARKET_LIST_APPS_JS_LIMIT_REACHED_TITLE'] = 'Application limit reached';
 $MESS["MARKET_LIST_APPS_JS_LINK_MAIN"] = "Home";
 $MESS["MARKET_LIST_APPS_JS_MARK_THE_APPS_YOU_LIKE"] = "Pick the apps you like to install at a later time.";
 $MESS["MARKET_LIST_APPS_JS_NO_APPS_INSTALLED"] = "You don't have any apps installed.";
@@ -8,6 +16,7 @@ $MESS["MARKET_LIST_APPS_JS_NO_APPS_MATCHING_YOUR_REQUEST_CATALOG_BUTTON"] = "Bro
 $MESS["MARKET_LIST_APPS_JS_NO_APPS_MATCHING_YOUR_REQUEST_DESCRIPTION"] = "Try browsing Market to find alternative solutions.";
 $MESS["MARKET_LIST_APPS_JS_NO_APPS_MATCHING_YOUR_REQUEST_TITLE"] = "Application was not found.";
 $MESS["MARKET_LIST_APPS_JS_NO_UPDATES"] = "No updates available.";
+$MESS["MARKET_LIST_APPS_JS_RETRY_LOADING"] = "Retry loading";
 $MESS["MARKET_LIST_APPS_JS_SEARCH_APPS_ON_CATEGORIES"] = "Search apps in over 20 categories.";
 $MESS["MARKET_LIST_APPS_JS_SORT"] = "Sort by:";
 $MESS["MARKET_LIST_APPS_JS_THERE_ARE_NO_APPS_THAT_NEED_UPDATING"] = "There are no apps that need updating.";

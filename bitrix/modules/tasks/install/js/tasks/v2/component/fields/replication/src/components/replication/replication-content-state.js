@@ -162,7 +162,7 @@ export const ReplicationContentState = {
 				<BIcon
 					:name="isReplicate ? Outline.PAUSE_L : Outline.PLAY_L"
 					:size="20"
-					color="var(--ui-color-base-4)"
+					color="var(--ui-color-base-2)"
 					hoverable
 					aria-hidden="true"
 				/>
@@ -178,7 +178,7 @@ export const ReplicationContentState = {
 				<BIcon
 					:name="Outline.PAUSE_L"
 					:size="20"
-					color="var(--ui-color-base-4)"
+					color="var(--ui-color-base-2)"
 					aria-hidden="true"
 				/>
 				<TextSm className="tasks-replication-content-element-text">
@@ -195,7 +195,7 @@ export const ReplicationContentState = {
 				<BIcon
 					:name="Outline.GO_TO_L"
 					:size="20"
-					color="var(--ui-color-base-4)"
+					color="var(--ui-color-base-2)"
 					hoverable
 					aria-hidden="true"
 				/>

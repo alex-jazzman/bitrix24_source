@@ -20,7 +20,7 @@ jn.define('im/messenger/lib/chat-search/src/strategy/server/message-server-searc
 	 */
 	const MESSAGE_SEARCH_MIN_SIZE = 3;
 
-	const DEFAULT_SORT = 'relevance';
+	const DEFAULT_SORT = 'date';
 
 	const VALIDATION_ERROR_CODES = new Set(['SEARCH_QUERY_TOO_SHORT', 'SEARCH_WRONG_SORT', 'SEARCH_QUERY_TOO_LONG']);
 

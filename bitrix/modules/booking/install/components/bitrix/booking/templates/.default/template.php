@@ -32,10 +32,12 @@ $APPLICATION->SetPageProperty('BodyClass', $newBodyClass);
 
 $toolbarAfterTitleContainerId = 'booking-toolbar-after-title-container';
 $toolbarCounterPanelContainerId = 'booking-toolbar-counter-panel-container';
+$toolbarActionsContainerId = 'booking-toolbar-actions';
 $toolbarSettingsButtonContainerId = 'booking-toolbar-settings-button';
 $toolbar = new Toolbar(
 	afterTitleContainerId: $toolbarAfterTitleContainerId,
 	counterPanelContainerId: $toolbarCounterPanelContainerId,
+	actionsContainerId: $toolbarActionsContainerId,
 	settingsButtonContainerId: $toolbarSettingsButtonContainerId,
 );
 $toolbar->build();
@@ -66,6 +68,7 @@ if (!$arResult['IS_SLIDER'] && !empty($arResult['MENU_ITEMS']))
 		const container = document.getElementById('booking');
 		const afterTitleContainer = document.getElementById('<?= $toolbarAfterTitleContainerId?>');
 		const counterPanelContainer = document.getElementById('<?= $toolbarCounterPanelContainerId?>');
+		const actionsContainer = document.getElementById('<?= $toolbarActionsContainerId?>');
 		const settingsButtonContainer = document.getElementById('<?= $toolbarSettingsButtonContainerId?>');
 		const isSlider = <?= $arResult['IS_SLIDER'] ? 'true' : 'false'?>;
 		const currentUserId = <?= (int)$arResult['currentUserId'] ?>;
@@ -91,6 +94,7 @@ if (!$arResult['IS_SLIDER'] && !empty($arResult['MENU_ITEMS']))
 			container,
 			afterTitleContainer,
 			counterPanelContainer,
+			actionsContainer,
 			settingsButtonContainer,
 			isSlider,
 			currentUserId,

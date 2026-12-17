@@ -49,10 +49,27 @@ export default class Sharing extends WithEditor
 
 	#bindEvents()
 	{
-		EventEmitter.subscribe('CalendarSharing:LinkCopied', ({ data: { hash } }) => this.onLinkCopied(hash));
-		EventEmitter.subscribe('CalendarSharing:RuleUpdated', () => this.onRuleUpdated());
-		EventEmitter.subscribe('BX.Crm.MessageSender.ReceiverRepository:OnReceiversChanged', this.onContactsChangedHandler.bind(this));
-		Event.bind(window, 'beforeunload', () => this.#settingsModel?.save());
+		EventEmitter.subscribe('CalendarSharing:LinkCopied', this.#onLinkCopied);
+		EventEmitter.subscribe('CalendarSharing:RuleUpdated', this.#onRuleUpdated);
+		EventEmitter.subscribe('BX.Crm.MessageSender.ReceiverRepository:OnReceiversChanged', this.#onContactsChanged);
+		Event.bind(window, 'beforeunload', this.#saveSettings);
+	}
+
+	#onLinkCopied = ({ data: { hash } }) => this.onLinkCopied(hash);
+	#onRuleUpdated = () => this.onRuleUpdated();
+	#onContactsChanged = (event) => this.onContactsChangedHandler(event);
+	#saveSettings = () => this.#settingsModel?.save();
+
+	destroy(): void
+	{
+		super.destroy();
+		EventEmitter.unsubscribe('CalendarSharing:LinkCopied', this.#onLinkCopied);
+		EventEmitter.unsubscribe('CalendarSharing:RuleUpdated', this.#onRuleUpdated);
+		EventEmitter.unsubscribe('BX.Crm.MessageSender.ReceiverRepository:OnReceiversChanged', this.#onContactsChanged);
+		Event.unbind(window, 'beforeunload', this.#saveSettings);
+		// the page is not left: the changed rule is saved now, as it would be on leaving
+		this.#saveSettings();
+		this.#layout.wrap?.destroy();
 	}
 
 	/**

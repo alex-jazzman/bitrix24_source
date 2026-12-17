@@ -4,7 +4,7 @@ import 'ui.fonts.opensans';
 import './css/style.css';
 import { EventEmitter } from 'main.core.events';
 import { Dom, Tag, Loc, Type, Text, Event, Runtime, ajax } from 'main.core';
-import { buildAttachmentMenuItems } from './attachments';
+import { buildAttachmentMenuItems, prepareViewerAttributes } from './attachments';
 import { toggleFavoriteOnServer } from './favorites-toggle';
 import { isFavoritesSectionUrl } from 'mail.favorites-filter-state';
 import { LiveAnnouncer } from 'ui.a11y';
@@ -1041,13 +1041,8 @@ export class MessageGrid
 
 	#applyViewerAttributes(target, attrs)
 	{
-		if (!attrs || typeof attrs !== 'object')
-		{
-			return;
-		}
-
-		Object.entries(attrs).forEach(([name, value]) => {
-			Dom.attr(target, name, value === null ? '' : String(value));
+		Object.entries(prepareViewerAttributes(attrs)).forEach(([name, value]) => {
+			Dom.attr(target, name, value);
 		});
 	}
 

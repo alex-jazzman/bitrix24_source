@@ -10,6 +10,7 @@ $component = $this->getComponent();
 use Bitrix\Intranet\CurrentUser;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\ModuleManager;
+use Bitrix\Main\UI\Extension;
 use Bitrix\UI\Toolbar\Facade\Toolbar;
 use Bitrix\Main\Engine\Router;
 use Bitrix\Main\Engine\UrlManager;
@@ -28,6 +29,10 @@ CUtil::InitJSCore(['popup']);
 	'ui.tooltip',
 ]);
 
+if (Extension::getConfig('intranet.invitation-popup') !== null)
+{
+	Extension::load('intranet.invitation-popup');
+}
 
 $toolbarId = mb_strtolower($arResult['GRID_ID']).'_toolbar';
 

@@ -4,7 +4,7 @@ import { EventEmitter, type BaseEvent } from 'main.core.events';
 import { nextTick } from 'ui.vue3';
 
 import { Core } from 'im.v2.application.core';
-import { ChatType, EventType, Layout, LocalStorageKey, ErrorCode, SystemFolderCode, type ApplicationContext, type LayoutType, type ChatTypeItem } from 'im.v2.const';
+import { ChatType, EventType, Layout, LocalStorageKey, ErrorCode, type ApplicationContext, type LayoutType, type ChatTypeItem } from 'im.v2.const';
 import { MessageAccessManager } from 'im.v2.lib.access';
 import { Analytics } from 'im.v2.lib.analytics';
 import { BulkActionsManager } from 'im.v2.lib.bulk-actions';
@@ -58,25 +58,30 @@ export class LayoutManager
 			}
 		}
 
+		// Asked before anything below reads the section: the memory of the last opened element, the
+		// same-chat check and the analytics of a section change all key off the name, and a section the
+		// person cannot see must not reach any of them.
+		const resolvedLayout = FolderManager.resolveVisibleLayout(config);
+
 		this.#saveOriginLayout();
 
-		if (config.entityId)
+		if (resolvedLayout.entityId)
 		{
-			this.setLastOpenedElement(config.name, config.entityId);
+			this.setLastOpenedElement(resolvedLayout.name, resolvedLayout.entityId);
 		}
 
-		if (this.#isSameChat(config))
+		if (this.#isSameChat(resolvedLayout))
 		{
-			this.#handleSameChatReopen(config);
+			this.#handleSameChatReopen(resolvedLayout);
 		}
 		else
 		{
 			this.#handleLayoutChange();
 		}
 
-		this.#sendAnalytics(config);
+		this.#sendAnalytics(resolvedLayout);
 
-		return Core.getStore().dispatch('application/setLayout', config);
+		return Core.getStore().dispatch('application/setLayout', resolvedLayout);
 	}
 
 	// Hands the panel of comments the post to load and the reply to scroll to. The panel is force-closed
@@ -282,7 +287,7 @@ export class LayoutManager
 	async #onGoToMessageContext(event: BaseEvent<{dialogId: string, messageId: number}>): void
 	{
 		const { dialogId, messageId } = event.getData();
-		this.#uncoverFeedOfMessageContext(dialogId);
+		this.#collapseThreadPanelForMessageContext(dialogId);
 
 		if (this.#isChatOpen(dialogId))
 		{
@@ -309,7 +314,7 @@ export class LayoutManager
 	 * Only the feed the panel covers is freed. A jump inside the thread itself - a quote of one reply
 	 * to another - is shown by the panel and keeps the width it is read at.
 	 */
-	#uncoverFeedOfMessageContext(dialogId: string): void
+	#collapseThreadPanelForMessageContext(dialogId: string): void
 	{
 		const store = Core.getStore();
 		if (!store.getters['messages/comments/isThreadPanelExpandedForParent'](dialogId))
@@ -344,21 +349,11 @@ export class LayoutManager
 			return;
 		}
 
-		const ContextLayoutByChatType: { [ChatTypeItem]: ?LayoutType } = {
-			[ChatType.taskComments]: Layout.taskComments,
-			[ChatType.lines]: FeatureManager.isFeatureAvailable(Feature.openLinesV2) ? Layout.openlinesV2 : Layout.openlines,
-			// A meeting chat has a section of its own only while the meetings folder stands in the strip;
-			// with it gated off the answer is null and the chat goes where every plain chat goes.
-			[ChatType.calendar]: FolderManager.getVisibleSystemFolderLayout(SystemFolderCode.meeting),
-		};
-
-		// A chat of a special type opens in its own section; everything else opens where regular chats
-		// live now - the All folder when folders are on, the chat layout otherwise. The regular layout
-		// is spread as a whole: the folder layout carries params besides the name.
-		const specialLayoutName = ContextLayoutByChatType[chatType];
-
+		// The section is chosen by the folders from the one the person is in. It is spread as a whole: the
+		// folder layout carries params besides the name. A section whose folder the person removed from the
+		// panel is turned back by setLayout, so nothing here asks.
 		void this.setLayout({
-			...(specialLayoutName ? { name: specialLayoutName } : FolderManager.getRegularChatsLayout()),
+			...FolderManager.resolveLayoutByChatType(chatType, this.getLayout()),
 			entityId: dialogId,
 			contextId: messageId,
 		});

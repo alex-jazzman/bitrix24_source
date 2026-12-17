@@ -16,6 +16,11 @@ type StickersState = {
 	collection: Map<string, Sticker>,
 };
 
+// the picture a sticker is drawn as where it is not played: an animation shows its frame
+const getStaticUri = (sticker: Sticker): string => {
+	return sticker.type === StickerType.webm ? sticker.previewUri : sticker.uri;
+};
+
 /* eslint-disable no-param-reassign */
 export class StickersModel extends BuilderModel
 {
@@ -48,6 +53,7 @@ export class StickersModel extends BuilderModel
 			packType: '',
 			type: StickerType.image,
 			uri: '',
+			previewUri: '',
 			width: 0,
 			height: 0,
 			sort: 0,
@@ -69,15 +75,18 @@ export class StickersModel extends BuilderModel
 					return sticker.packId === id && sticker.packType === type;
 				}).sort((sticker1, sticker2) => sticker1.sort - sticker2.sort);
 			},
-			/** @function stickers/getPackCover */
-			getPackCover: (state: StickersState, getters) => ({ id, type }: PackIdentifier): string => {
-				const packsStickers	 = getters.getByPack({ id, type });
-				if (packsStickers.length > 0)
-				{
-					return packsStickers[0].uri;
-				}
+			/**
+			 * The pack is represented wherever it is listed by a picture, so its cover is the
+			 * first sticker of the pack that has one.
+			 *
+			 * @function stickers/getPackCoverSticker
+			 */
+			getPackCoverSticker: (state: StickersState, getters) => ({ id, type }: PackIdentifier): ?Sticker => {
+				const coverSticker = getters.getByPack({ id, type })
+					.find((sticker: Sticker) => getStaticUri(sticker) !== '')
+				;
 
-				return '';
+				return coverSticker ?? null;
 			},
 		};
 	}

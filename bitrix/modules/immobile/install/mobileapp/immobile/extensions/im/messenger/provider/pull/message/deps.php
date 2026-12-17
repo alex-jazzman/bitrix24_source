@@ -5,6 +5,7 @@ return [
 		'debug/prism',
 		'type',
 		'utils/object',
+		'syncconnector-loader',
 		'im:messenger/loc',
 		'im:messenger/const',
 		'im:messenger/lib/element/chat-title',

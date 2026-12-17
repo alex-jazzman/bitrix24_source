@@ -1,5 +1,4 @@
 import { Event, Text } from 'main.core';
-import 'main.polyfill.intersectionobserver';
 import { sendData } from 'ui.analytics';
 
 export type CatalogSource = { section: string, subSection: string };

@@ -167,4 +167,5 @@ $MESS["LEARNING_PREVENT_LANG_REMOVE"] = "Существуют курс(ы) св�
 $MESS["LEARNING_BAD_FILENAME"] = "Имя файла содержало недопустимые символы, которые были удалены.";
 $MESS["LEARNING_DATA_IN_DB_NEEDS_TO_BE_CONVERTED"] = "Вы обновили модуль \"Обучение\", для его корректной работы Вам надо произвести <a href=\"/bitrix/admin/learning_convert.php?lang=#LANG#\">конвертацию данных</a>.";
 $MESS["LEARNING_LESSON_IS_PUBLISH_PROHIBITED"] = "не публикуется";
+$MESS['LEARNING_SCORM_BAD_PACKAGE'] = 'Выбранный файл не является курсом в формате SCORM';
 ?>

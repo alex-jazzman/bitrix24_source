@@ -973,6 +973,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			}
 			return {
 				title: this.#getKickItemText(),
+				dataset: {
+					testid: `im-user-menu-kick-${this.context.user.id}`
+				},
 				onClick: async () => {
 					const userChoice = await im_v2_lib_confirm.showKickUserConfirm(this.context.dialog.dialogId, this.context.user.id);
 					if (userChoice !== true) {
@@ -1535,7 +1538,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			};
 		}
 		getCreateMeetingItem() {
-			if (this.isDeletedMessage() || this.#isStickerMessage()) {
+			if (this.isDeletedMessage() || !this.isRealMessage() || this.#isStickerMessage()) {
 				return null;
 			}
 			if (!im_v2_lib_entityCreator.EntityCreator.canCreateMeetingForChat(this.context.dialogId)) {
@@ -1561,6 +1564,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			return {
 				title: main_core.Loc.getMessage('IM_DIALOG_CHAT_MENU_EDIT'),
 				icon: ui_iconSet_api_core.Outline.EDIT_L,
+				dataset: {
+					testid: 'im-message-menu-edit'
+				},
 				onClick: () => {
 					im_v2_lib_analytics.Analytics.getInstance().messageContextMenu.onEdit(this.context.dialogId);
 					this.emitter.emit(im_v2_const.EventType.textarea.editMessage, {
@@ -2771,9 +2777,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					const {
 						DraftManager
 					} = await main_core.Runtime.loadExtension('im.v2.lib.draft');
-					const draft = DraftManager.getInstance().drafts[this.context.dialogId] ?? {};
 					const isReplyWithMediaAvailable = im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isReplyWithMediaAvailable);
-					const replyId = isReplyWithMediaAvailable && draft.panelType === im_v2_const.TextareaPanelType.reply ? draft.panelContext?.messageId : undefined;
+					const replyId = isReplyWithMediaAvailable ? DraftManager.getInstance().getReplyMessageId(this.context.dialogId) : undefined;
 					void im_v2_provider_service_sending.SendingService.getInstance().sendMessageWithSticker({
 						dialogId: this.context.dialogId,
 						stickerParams: {

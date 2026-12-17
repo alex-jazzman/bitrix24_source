@@ -2,7 +2,14 @@ import { Dom, Event, Type } from 'main.core';
 import { mapGetters } from 'ui.vue3.vuex';
 
 import { BusySlot as BusySlotType, Model } from 'booking.const';
+import {
+	formatUnavailableFrom,
+	formatUnavailableUntil,
+	resourceUnavailability,
+} from 'booking.lib.resource-unavailability';
+import { type ResourceModel } from 'booking.model.resources';
 
+import { UiRestrictionPopup } from '../ui-restriction-popup/ui-restriction-popup';
 import { BusyPopup } from './busy-popup/busy-popup';
 import './ui-busy-slot.css';
 
@@ -13,6 +20,7 @@ export const UiBusySlot = {
 	name: 'UiBusySlot',
 	components: {
 		BusyPopup,
+		UiRestrictionPopup,
 	},
 	props: {
 		busySlot: {
@@ -49,7 +57,39 @@ export const UiBusySlot = {
 	computed: {
 		...mapGetters({
 			isDragMode: `${Model.Interface}/isDragMode`,
+			timezone: `${Model.Interface}/timezone`,
 		}),
+		isUnavailable(): boolean
+		{
+			return this.busySlot.type === BusySlotType.Unavailable;
+		},
+		unavailableMessage(): string
+		{
+			if (this.isDragMode)
+			{
+				return this.loc('BOOKING_BOOKING_RESOURCE_UNAVAILABLE_DRAG_RESTRICTION');
+			}
+
+			const resource: ResourceModel = this.$store.getters[`${Model.Resources}/getById`](
+				this.busySlot.resourceId,
+			);
+
+			if (resourceUnavailability.isUnavailabilityScheduled(resource, Date.now()))
+			{
+				return this.loc('BOOKING_BOOKING_RESOURCE_UNAVAILABLE_SCHEDULED', {
+					'#DATE_FROM#': formatUnavailableFrom(resource, this.timezone),
+					'#DATE_TO#': formatUnavailableUntil(resource, this.timezone),
+				});
+			}
+
+			return this.loc('BOOKING_BOOKING_RESOURCE_UNAVAILABLE_RESTRICTION', {
+				'#DATE_TIME#': formatUnavailableUntil(resource, this.timezone),
+			});
+		},
+		unavailablePopupId(): string
+		{
+			return `booking-booking-unavailable-popup-${this.busySlot.resourceId}`;
+		},
 	},
 	methods: {
 		onClick(): void
@@ -93,7 +133,7 @@ export const UiBusySlot = {
 		{
 			const rect = this.$refs.container?.getBoundingClientRect();
 			if (
-				this.isDragMode
+				(this.isDragMode && !this.isUnavailable)
 				|| !rect
 				|| event.clientY > rect.top + rect.height
 				|| event.clientY < rect.top
@@ -130,6 +170,7 @@ export const UiBusySlot = {
 				'z-index': busySlot.type === BusySlotType.IntersectionOverbooking ? 2 : 1,
 			}"
 			data-element="ui-booking-busy-slot"
+			:data-testid="'booking-busy-slot-' + busySlot.type"
 			:data-id="busySlot.resourceId"
 			:data-from="busySlot.fromTs"
 			:data-to="busySlot.toTs"
@@ -138,8 +179,14 @@ export const UiBusySlot = {
 			@mouseenter.stop="onMouseEnter"
 			@mouseleave.stop="onMouseLeave"
 		></div>
+		<UiRestrictionPopup
+			v-if="isPopupShown && isUnavailable"
+			:message="unavailableMessage"
+			:popupId="unavailablePopupId"
+			@close="closePopup"
+		/>
 		<BusyPopup
-			v-if="isPopupShown"
+			v-else-if="isPopupShown"
 			:busySlot="busySlot"
 			@close="closePopup"
 		/>

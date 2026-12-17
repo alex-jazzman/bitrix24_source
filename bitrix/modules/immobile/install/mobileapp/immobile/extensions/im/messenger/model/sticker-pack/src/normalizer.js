@@ -95,6 +95,12 @@ jn.define('im/messenger/model/sticker-pack/normalizer', (require, exports, modul
 			result.uri = withCurrentDomain(fields.uri);
 		}
 
+		// the static frame of an animated sticker, absent for an image one
+		if (Type.isStringFilled(fields.previewUri))
+		{
+			result.previewUri = withCurrentDomain(fields.previewUri);
+		}
+
 		if (Type.isNumber(fields.height))
 		{
 			result.height = fields.height;

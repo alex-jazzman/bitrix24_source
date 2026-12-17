@@ -60,6 +60,10 @@ type ConfirmationDialog = {
 	hide: () => void,
 };
 
+type ConfirmationButton = {
+	render: () => HTMLElement,
+};
+
 type ConfirmationButtonOptions = {
 	text: string,
 	size: string,
@@ -71,14 +75,14 @@ type ConfirmationButtonOptions = {
 type ConfirmationDialogOptions = {
 	title: string,
 	content: HTMLElement,
-	centerButtons: unknown[],
+	centerButtons: ConfirmationButton[],
 	hasOverlay: boolean,
 	hasCloseButton: boolean,
 	closeByEsc: boolean,
 };
 
 type ConfirmationDialogConstructor = new (options: ConfirmationDialogOptions) => ConfirmationDialog;
-type ConfirmationButtonConstructor = new (options: ConfirmationButtonOptions) => unknown;
+type ConfirmationButtonConstructor = new (options: ConfirmationButtonOptions) => ConfirmationButton;
 
 type RuntimeDependencies = {
 	Dialog: ConfirmationDialogConstructor,

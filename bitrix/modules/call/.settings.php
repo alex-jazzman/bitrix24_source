@@ -47,4 +47,12 @@ return [
 		],
 		'readonly' => true,
 	],
+	'aiassistant.marta' => [
+		'value' => [
+			'toolSets' => [
+				\Bitrix\Call\Integration\AiAssistant\Mcp\ToolSet\FollowUpRestToolSet::class,
+			],
+		],
+		'readonly' => true,
+	],
 ];

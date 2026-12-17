@@ -1,7 +1,7 @@
 import { Runtime } from 'main.core';
-import { LoaderType } from '../type';
+import { LoaderType } from '../types';
 
-import type { BulletLoaderOptions, DefaultLoaderOptions } from '../type';
+import type { BulletLoaderOptions, DefaultLoaderOptions } from '../types';
 
 export class LoaderFactory
 {

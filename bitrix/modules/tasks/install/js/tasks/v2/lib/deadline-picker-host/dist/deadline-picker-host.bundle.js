@@ -173,7 +173,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			}) : await tasks_v2_lib_deadlineRules.deadlineRules.clearDeadline(this.#taskId, {
 				changeReason
 			});
-			if (result.status === tasks_v2_lib_deadlineRules.DeadlineSaveStatus.Failed) {
+			if (result.status === tasks_v2_lib_deadlineRules.DeadlineSaveStatus.Failed && result.errors?.[0]?.message) {
 				ui_notificationManager.Notifier.notifyViaBrowserProvider({
 					id: 'task-notify-deadline-update-error',
 					text: result.errors?.[0]?.message

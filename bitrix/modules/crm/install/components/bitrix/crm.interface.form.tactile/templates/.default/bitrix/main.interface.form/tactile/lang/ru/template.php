@@ -117,4 +117,3 @@ $MESS["CRM_ADRESS_DELETE_CONFIRMATION"] = "Вы действительно хо�
 $MESS["CRM_ADDRESS_ALREADY_EXISTS"] = '#TYPE_NAME# уже существует. Пожалуйста, выберите другой тип адреса.';
 $MESS["CRM_BANK_DETAILS_ADD_BTN_TEXT"] = "Добавить";
 $MESS["CRM_ADDRESS_COPY_CONFIRMATION"] = "Найден уже сохранённый адрес этого типа. Перенести его поля в новый адрес?";
-?>

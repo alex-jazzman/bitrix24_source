@@ -1,4 +1,4 @@
-import DatetimeConverter from './datetime-converter'
+import DatetimeConverter from './datetime-converter';
 
 export {
 	DatetimeConverter,

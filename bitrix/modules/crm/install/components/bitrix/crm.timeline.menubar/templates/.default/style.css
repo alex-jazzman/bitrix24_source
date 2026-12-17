@@ -18,7 +18,7 @@
 .crm-entity-stream-calendar-sharing-main {
 	display: flex;
 	padding: 10px;
-	border: 1px solid #DFE0E3;
+	border: 1px solid var(--ui-color-raw-border-dee, #DFE0E3);
 	border-radius: 10px;
 }
 
@@ -37,7 +37,7 @@
 .crm-entity-stream-calendar-sharing-header {
 	font: 15px/19px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	font-weight: 600;
-	color: #525C69;
+	color: var(--ui-color-raw-text-556, #525C69);
 	margin: 5px 0 13px;
 }
 
@@ -93,7 +93,7 @@
 .crm-entity-stream-calendar-sharing-info-item-text {
 	font: 13px/13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	font-weight: 400;
-	color: #525C69;
+	color: var(--ui-color-raw-text-556, #525C69);
 }
 
 .crm-entity-stream-calendar-sharing-info-btn-settings {
@@ -113,8 +113,8 @@
 .crm-entity-stream-calendar-sharing-info-btn-settings-text {
 	font: 13px/15px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	font-weight: 400;
-	color: #525C69;
-	border-bottom: 1px dashed #cdd1d5;
+	color: var(--ui-color-raw-text-556, #525C69);
+	border-bottom: 1px dashed var(--ui-color-raw-border-cdd, #cdd1d5);
 	cursor: pointer;
 }
 

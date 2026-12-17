@@ -1,5 +1,5 @@
 import { BaseChatContent } from 'im.v2.component.content.elements';
-import { PromoId } from 'im.v2.const';
+import { PromoId, type PromoIdType } from 'im.v2.const';
 import { Notifier } from 'im.v2.lib.notifier';
 import { PromoManager } from 'im.v2.lib.promo';
 
@@ -57,7 +57,7 @@ export const CollabContent = {
 				this.showNotAcceptInvitationPromo(promoId, promoParams);
 			}
 		},
-		showNotAcceptInvitationPromo(promoId: $Values<typeof PromoId>, promoParams: PromoParams): void
+		showNotAcceptInvitationPromo(promoId: PromoIdType, promoParams: PromoParams): void
 		{
 			Notifier.collab.onCollaberNotAcceptInvitation();
 

@@ -16,7 +16,7 @@
 }
 
 .crm-timeline__card.--stream-type-scheduled {
-	--crm-timeline__card-color-background: #FFFEEF;
+	--crm-timeline__card-color-background: var(--ui-color-raw-bg-ffe, #FFFEEF);
 }
 
 .crm-timeline__card.--log-message {
@@ -41,7 +41,7 @@
 }
 
 .crm-entity-stream-section-planned .crm-timeline__card_overlay {
-	background-color: #FFFEEF;
+	background-color: var(--ui-color-raw-bg-ffe, #FFFEEF);
 }
 
 .crm-timeline__card-wrapper {
@@ -54,7 +54,7 @@
 	left: 0;
 	right: 0;
 	bottom: 0;
-	background: rgba(255, 255 ,255, .5);
+	background: var(--ui-color-raw-bg-fff-a8, rgba(255, 255 ,255, .5));
 	border-radius: var(--crm-timeline__card-border-radius);
 	z-index: 2;
 	animation: timeline__card-fade-background 160ms ease forwards;
@@ -348,7 +348,7 @@
 		background: rgba(255, 255 ,255, 0);
 	}
 	100% {
-		background: rgba(255, 255 ,255, .5);
+		background: var(--ui-color-raw-bg-fff-a8, rgba(255, 255 ,255, .5));
 	}
 }
 

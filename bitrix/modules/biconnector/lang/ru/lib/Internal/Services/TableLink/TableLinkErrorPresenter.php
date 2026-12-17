@@ -1,0 +1,27 @@
+<?php
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_ACCESS_DENIED'] = 'Недостаточно прав для настройки связей таблиц';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_ALREADY_EXISTS'] = 'У таблицы «#TABLE#» уже есть связь. Обновите страницу и попробуйте снова';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_CYCLE'] = 'Цепочка связей замыкается по кругу: таблица «#TABLE#» уже стоит в ней выше';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_FEATURE_DISABLED'] = 'Связи таблиц недоступны';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_FIELD_NOT_FOUND'] = 'В таблице «#TABLE#» нет поля #FIELD#';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_FIELD_NOT_SUPPORTED'] = 'Поле #FIELD# таблицы «#TABLE#» не подходит для связи';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_NOT_FOUND'] = 'Связь таблицы «#TABLE#» не найдена. Обновите страницу и попробуйте снова';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_PARENT_NOT_FOUND'] = 'Родительская таблица «#TABLE#» не найдена';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_PAYLOAD_INVALID'] = 'Не удалось обработать связи таблиц. Обновите страницу и попробуйте снова';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_REQUIRED'] = 'Укажите поле таблицы, родительскую таблицу и ключ родителя';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_SAME_TABLE'] = 'Таблицу нельзя связать саму с собой';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_SOURCE_NOT_SUPPORTED'] = 'Источник данных таблицы «#TABLE#» не поддерживает связи';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_SOURCE_NOT_SUPPORTED_PARENT'] = 'Таблица «#TABLE#» не может быть родительской: подходят только системные таблицы и таблицы из файлов CSV';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_TABLE_CODE_MISMATCH'] = 'Связь не относится к таблице «#TABLE#»';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_TABLE_NOT_FOUND'] = 'Таблица «#TABLE#» не найдена';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_TOO_DEEP'] = 'Цепочка связей слишком длинная. Максимум уровней: #LIMIT#';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_TOO_MANY_TABLES'] = 'Связи можно загрузить не больше чем для #LIMIT# таблиц за раз';
+$MESS['BICONNECTOR_TABLE_LINK_ERROR_UNKNOWN'] = 'Не удалось обработать связь таблиц';
+$MESS['BICONNECTOR_TABLE_LINK_REASON_FIELD_TYPE'] = 'Для связи подходит только поле с целыми числами';
+$MESS['BICONNECTOR_TABLE_LINK_REASON_PARENT_HAS_CHILDREN'] = 'К таблице «#TABLE#» уже привязаны другие таблицы, поэтому её нельзя связать с родительской';
+$MESS['BICONNECTOR_TABLE_LINK_TYPE_DATE'] = 'Дата';
+$MESS['BICONNECTOR_TABLE_LINK_TYPE_DATETIME'] = 'Дата и время';
+$MESS['BICONNECTOR_TABLE_LINK_TYPE_DOUBLE'] = 'Дробное число';
+$MESS['BICONNECTOR_TABLE_LINK_TYPE_INT'] = 'Целое число';
+$MESS['BICONNECTOR_TABLE_LINK_TYPE_OTHER'] = 'Другой тип';
+$MESS['BICONNECTOR_TABLE_LINK_TYPE_STRING'] = 'Строка';

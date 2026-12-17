@@ -493,12 +493,15 @@ if(typeof BX.Crm.PartialEditorDialog === "undefined")
 
 					if (this._presetValues)
 					{
+						// preset values go before the form's own inputs in their original order:
+						// the server takes the last of the values with the same name (e.g. hidden "0" and checked "1")
+						var presetValuesAnchor = sender._ajaxForm._elementNode.firstChild;
 						for (var presetFieldName in this._presetValues)
 						{
 							if(BX.Type.isArray(this._fieldNames) && this._fieldNames.indexOf(presetFieldName) === -1)
 							{
 								this._presetValues[presetFieldName].forEach(function(value){
-									this.addHiddenInputToForm(presetFieldName, value);
+									this.addHiddenInputToForm(presetFieldName, value, presetValuesAnchor);
 								}.bind(this));
 							}
 						}
@@ -581,7 +584,7 @@ if(typeof BX.Crm.PartialEditorDialog === "undefined")
 			}
 			delete BX.Crm.PartialEditorDialog.items[this.getId()];
 		},
-		addHiddenInputToForm: function(inputName, inputValue)
+		addHiddenInputToForm: function(inputName, inputValue, beforeNode)
 		{
 			var editor = this.getEditor();
 
@@ -590,13 +593,14 @@ if(typeof BX.Crm.PartialEditorDialog === "undefined")
 				return;
 			}
 
-			var formInput = editor._ajaxForm._elementNode.querySelector('input[name="' + inputName + '"]');
+			var form = editor._ajaxForm._elementNode;
+			var formInput = form.querySelector('input[name="' + inputName + '"]');
 			if (!formInput || formInput.type === 'hidden')
 			{
 				formInput = document.createElement('INPUT');
 				formInput.type = 'hidden';
 				formInput.name = inputName;
-				editor._ajaxForm._elementNode.prepend(formInput);
+				form.insertBefore(formInput, BX.Type.isUndefined(beforeNode) ? form.firstChild : beforeNode);
 			}
 			formInput.value = inputValue;
 		},

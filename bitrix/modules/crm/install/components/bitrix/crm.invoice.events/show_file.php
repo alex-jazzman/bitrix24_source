@@ -11,11 +11,24 @@ if(!defined("B_PROLOG_INCLUDED") || B_PROLOG_INCLUDED!==true)
 $errors = array();
 if(CModule::IncludeModule('crm'))
 {
-	CCrmFileProxy::WriteEventFileToResponse(
-		isset($_REQUEST['eventId']) ? intval($_REQUEST['eventId']) : 0,
-		isset($_REQUEST['fileId']) ? intval($_REQUEST['fileId']) : 0,
-		$errors
-	);
+	if (\Bitrix\Crm\Component\DisableHelpers\OldInvoiceAccess::shouldCloseUi())
+	{
+		if (CCrmSecurityHelper::IsAuthorized() && CCrmInvoice::CheckReadPermission())
+		{
+			LocalRedirect(\Bitrix\Crm\Component\DisableHelpers\OldInvoiceAccess::getExportUrl());
+			return;
+		}
+
+		$errors[] = 'Access denied.';
+	}
+	else
+	{
+		CCrmFileProxy::WriteEventFileToResponse(
+			isset($_REQUEST['eventId']) ? intval($_REQUEST['eventId']) : 0,
+			isset($_REQUEST['fileId']) ? intval($_REQUEST['fileId']) : 0,
+			$errors
+		);
+	}
 }
 require($_SERVER["DOCUMENT_ROOT"].BX_ROOT."/modules/main/include/prolog_after.php");
 if(!empty($errors))

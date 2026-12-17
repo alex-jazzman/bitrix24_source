@@ -3,6 +3,10 @@ import { Button, ButtonSize, ButtonIcon, AirButtonStyle } from "ui.buttons";
 import type {CommonWarningOptions} from "./types";
 import 'ui.icon-set.outline';
 
+type SessionEndedWarningOptions = CommonWarningOptions & {
+	actionButton?: Button,
+};
+
 export default class CustomErrorControl
 {
 	showWhenTooLarge(
@@ -36,7 +40,46 @@ export default class CustomErrorControl
 		});
 	}
 
-	showCommonWarning(options: CommonWarningOptions): void
+	/** The editor is gone and nothing else follows, so the panel has only the way out and holds the focus on it. */
+	showWhenSessionEnded(
+		container: HTMLElement,
+		targetNode: HTMLElement,
+		onReopen: () => void,
+		fileName: string,
+	): void
+	{
+		const reopenButton = this.createReopenButton(
+			Loc.getMessage('DISK_FILE_EDITOR_ONLYOFFICE_SESSION_ENDED_REOPEN'),
+			onReopen,
+		);
+
+		this.showCommonWarning({
+			container,
+			targetNode,
+			title: Loc.getMessage('DISK_FILE_EDITOR_ONLYOFFICE_SESSION_ENDED_TITLE'),
+			description: Loc.getMessage('DISK_FILE_EDITOR_ONLYOFFICE_SESSION_ENDED'),
+			fileName,
+			actionButton: reopenButton,
+		});
+
+		reopenButton.getContainer().focus();
+	}
+
+	/** A method of its own: the test page of the template has no `ui.buttons`, so the unit tests replace it. */
+	createReopenButton(text: string, onClick: () => void): Button
+	{
+		return new Button({
+			text,
+			round: true,
+			noCaps: true,
+			color: AirButtonStyle.FILLED,
+			className: '--air disk-fe-office-warning-btn',
+			size: ButtonSize.LARGE,
+			onclick: () => onClick(),
+		});
+	}
+
+	showCommonWarning(options: SessionEndedWarningOptions): void
 	{
 		const containerClass = 'disk-fe-office-warning--popup';
 
@@ -92,6 +135,7 @@ export default class CustomErrorControl
 					<div class="disk-fe-office-warning-desc">${options.description}</div>
 					${fileNameNode}
 					${downloadButtonNode}
+					${options.actionButton ? options.actionButton.render() : ''}
 				</div>
 			</div>
 		`;

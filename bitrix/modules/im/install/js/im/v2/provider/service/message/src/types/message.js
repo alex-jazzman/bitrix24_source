@@ -21,11 +21,25 @@ export type PaginationRestResult = {
 	users: RawUser[],
 	usersShort: RawShortUser[],
 	reactions: RawReaction[],
-	hasPrevPage?: boolean,
-	hasNextPage?: boolean,
+	hasPrevPage?: ?boolean,
+	hasNextPage?: ?boolean,
 	copilot: RawCopilot,
 	tariffRestrictions: RawTariffRestrictions,
 	stickers: RawSticker[],
+};
+
+// null here carries meaning: the chat model takes a page field only as a boolean, so null means
+// "the verdict is held back, leave the field as it was" and not "no"
+export type PaginationFields = {
+	hasPrevPage?: ?boolean,
+	hasNextPage?: ?boolean,
+};
+
+export type MessageTailQuery = {
+	chatId: number,
+	filter: { lastId: number },
+	order: { id: 'ASC' | 'DESC' },
+	limit: number,
 };
 
 export type EditMessageResult = {

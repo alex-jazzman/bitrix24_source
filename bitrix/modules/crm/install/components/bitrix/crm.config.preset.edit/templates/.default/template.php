@@ -138,9 +138,10 @@ $APPLICATION->IncludeComponent(
 		'FOOTER' => array(array('title' => GetMessage('CRM_ALL'), 'value' => $arResult['ROWS_COUNT'])),
 		'NAV_OBJECT' => $arResult['NAV_OBJECT'],
 		'AJAX_MODE' => $arResult['AJAX_MODE'],
-        'AJAX_ID' => $arResult['AJAX_ID'],
+		'AJAX_ID' => $arResult['AJAX_ID'],
 		'AJAX_OPTION_SHADOW' => $arResult['AJAX_OPTION_SHADOW'],
-		'AJAX_OPTION_JUMP' => $arResult['AJAX_OPTION_JUMP']
+		'AJAX_OPTION_JUMP' => $arResult['AJAX_OPTION_JUMP'],
+		'AJAX_OPTION_HISTORY' => 'N'
 	),
 	$component, array('HIDE_ICONS' => 'Y')
 );?>

@@ -1,4 +1,3 @@
 <?
 $MESS["CRM_DEAL_CATEGORY_PANEL_ADD_CATEGORY"] = "Добавить воронку";
 $MESS["CRM_DEAL_CATEGORY_PANEL_MENU_BUTTON"] = "Ещё";
-?>

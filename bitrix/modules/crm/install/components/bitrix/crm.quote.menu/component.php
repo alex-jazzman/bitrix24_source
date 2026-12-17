@@ -415,7 +415,10 @@ if (
 
 if ($arParams['TYPE'] === 'show' && !empty($arParams['ELEMENT_ID']))
 {
-	if (\Bitrix\Crm\Integration\DocumentGeneratorManager::getInstance()->isDocumentButtonAvailable())
+	if (\Bitrix\Crm\Integration\DocumentGeneratorManager::getInstance()->isDocumentButtonAvailableFor(
+		DocumentGenerator\DataProvider\Quote::class,
+		$arParams['ELEMENT_ID'],
+	))
 	{
 		$arResult['BUTTONS'][] = [
 			'CODE' => 'document',

@@ -64,10 +64,10 @@ declare namespace BX.Messenger.v2.Component.Elements {
 		};
 	}>> & Readonly<{}>, {
 		appearance: EntityLinkAppearanceItem;
+		withEntityName: boolean;
 		compactMode: boolean;
 		withUnreadBadge: boolean;
 		isChatMuted: boolean;
-		withEntityName: boolean;
 	}, {}, {
 		EntityButton: BX.Vue3.DefineComponent<BX.Vue3.ExtractPropTypes<{
 			text: {

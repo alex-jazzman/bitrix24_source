@@ -9,12 +9,13 @@ export type EmbedSliderParams = {
 	loadErrorMessage: string,
 	allowedOrigin?: string | null,
 	initialPrompt?: string,
+	onOpened?: () => void,
 	onClose?: () => void,
 };
 
 export function openEmbedSlider(params: EmbedSliderParams): boolean
 {
-	const { view, sliderId, title, loadErrorMessage, allowedOrigin, initialPrompt, onClose } = params;
+	const { view, sliderId, title, loadErrorMessage, allowedOrigin, initialPrompt, onOpened, onClose } = params;
 
 	if (BX.SidePanel.Instance.getSlider(sliderId) !== null)
 	{
@@ -25,6 +26,7 @@ export function openEmbedSlider(params: EmbedSliderParams): boolean
 	const layoutPromise = loadEmbedLayout(view, initialPrompt);
 	layoutPromise.catch(() => {});
 
+	let hasOpened = false;
 	let isClosed = false;
 	let unlisten = null;
 
@@ -54,6 +56,13 @@ export function openEmbedSlider(params: EmbedSliderParams): boolean
 		allowChangeHistory: false,
 		contentCallback: () => embedView.getContainer(),
 		events: {
+			onOpenComplete: () => {
+				if (!isClosed && !hasOpened)
+				{
+					hasOpened = true;
+					onOpened?.();
+				}
+			},
 			onLoad: () => {
 				layoutPromise
 					.then(({ html }) => embedView.mountLayout(html))

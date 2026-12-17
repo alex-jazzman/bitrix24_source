@@ -1,0 +1,5 @@
+.crm-duplicate-search-result-notes {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+}

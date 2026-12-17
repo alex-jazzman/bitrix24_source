@@ -90,13 +90,29 @@ jn.define('im/messenger/controller/navigation/manager', (require, exports, modul
 		}
 
 		/**
+		 * Which tab a request for the given one actually reaches: the tab asked for, or the one the
+		 * rule of folder visibility sends it to in place of a tab whose folder the user hid.
+		 *
+		 * @param {string} tabId
+		 * @return {string}
+		 */
+		resolveVisibleTabId(tabId)
+		{
+			return this.#folderTabsController?.resolveVisibleTabId(tabId) ?? tabId;
+		}
+
+		/**
+		 * Every programmatic switch of the global tab goes through here, so the requested tab is first
+		 * put through the rule of folder visibility: the bar the server builds keeps the tab of a folder
+		 * the user hid, and the widget answers a selection of a tab it no longer carries with nothing.
+		 *
 		 * @param {string} tabId
 		 * @param {TabOptions} options
 		 * @returns {Promise<SelectionTabResult>}
 		 */
 		async setActiveTab(tabId, options = {})
 		{
-			return this.#globalTabSwitcher.setActiveTab(tabId, options);
+			return this.#globalTabSwitcher.setActiveTab(this.resolveVisibleTabId(tabId), options);
 		}
 
 		async closeAllWidgets()

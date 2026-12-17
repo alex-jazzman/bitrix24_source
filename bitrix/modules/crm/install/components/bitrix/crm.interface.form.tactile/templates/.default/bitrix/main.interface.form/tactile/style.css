@@ -41,8 +41,8 @@ div.bx-crm-edit-form-menu-wrapper
 
 div.bx-crm-view-tab-block a.bx-context-button:hover
 {
-	border:1px solid #AEB6C2;
-	background-color:#DBE3F2;
+	border:1px solid var(--ui-color-raw-border-abc, #AEB6C2);
+	background-color:var(--ui-color-raw-bg-def, #DBE3F2);
 	margin: 8px 0 0 0;
 	width: 27px;
 	height: 19px;
@@ -50,7 +50,7 @@ div.bx-crm-view-tab-block a.bx-context-button:hover
 }
 
 /* settings window */
-option.bx-section {background-color:#E8E8E8 !important;}
+option.bx-section {background-color:var(--ui-color-raw-bg-eee, #E8E8E8) !important;}
 
 div.bx-popup-menu td.popupmenu div.popupitem td.gutter div.form-settings
 {
@@ -91,11 +91,11 @@ div.bx-popup-menu td.popupmenu div.popupitem td.gutter div.form-settings-on
 .replication-panel-weekly .bx-crm-edit-recur-tab.weekly,
 .replication-panel-monthly .bx-crm-edit-recur-tab.monthly,
 .replication-panel-yearly .bx-crm-edit-recur-tab.yearly {
-	background: #bceefc;
+	background: var(--ui-color-raw-bg-bef, #bceefc);
 }
 
 .bx-crm-edit-recur-tab-container {
-	background: #eeeff1;
+	background: var(--ui-color-raw-bg-eef, #eeeff1);
 	border-radius: 2px;
 	font-size: 0;
 	display: inline-block;
@@ -104,11 +104,11 @@ div.bx-popup-menu td.popupmenu div.popupitem td.gutter div.form-settings-on
 .bx-crm-edit-recur-tab {
 	display: inline-block;
 	line-height: 35px;
-	background: #eeeff1;
+	background: var(--ui-color-raw-bg-eef, #eeeff1);
 	padding: 0 17px;
 	border-radius: 2px;
 	font-size: 14px;
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	cursor: pointer;
 
 	-webkit-transition: background 0.3s linear;
@@ -116,7 +116,7 @@ div.bx-popup-menu td.popupmenu div.popupitem td.gutter div.form-settings-on
 }
 
 .interface_form_recur_option-tab-active, .interface_form_recur_option-tab:hover  {
-	background: #bceefc;
+	background: var(--ui-color-raw-bg-bef, #bceefc);
 }
 
 .interface_form_recur_replication-panel {

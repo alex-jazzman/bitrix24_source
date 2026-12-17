@@ -50,7 +50,7 @@ if (
 			}
 		}
 	}
-	if (is_array($arFilter['ID']) && !$arFilter['ID'])
+	if (!$arFilter['ID'])
 	{
 		unset($arFilter['ID']);
 	}

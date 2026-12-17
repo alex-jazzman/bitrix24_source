@@ -1,8 +1,17 @@
-<?
-if(!defined("B_PROLOG_INCLUDED") || B_PROLOG_INCLUDED!==true) die();
+<?php
+if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
+{
+	die();
+}
 
-$STAT_RIGHT = $APPLICATION->GetGroupRight("statistic");
-if($STAT_RIGHT=="D") $APPLICATION->AuthForm(GetMessage("ACCESS_DENIED"));
+/** @var CMain $APPLICATION */
+/** @var CDatabase $DB */
+
+$STAT_RIGHT = $APPLICATION->GetGroupRight('statistic');
+if ($STAT_RIGHT == 'D')
+{
+	$APPLICATION->AuthForm(GetMessage('ACCESS_DENIED'));
+}
 
 /***************************************************************************
 Convertation of the standard Softkey CSV file to the
@@ -14,82 +23,87 @@ CSV file format of the Statistics module.
 	INPUT_CSV_FILE - path to the source file
 	OUTPUT_CSV_FILE - path to the resulting file
 */
-
-$SEPARATOR = ","; // CSV separator
+/** @var string $INPUT_CSV_FILE */
+/** @var string $OUTPUT_CSV_FILE */
+$SEPARATOR = ','; // CSV separator
 
 function CleanUpCsv(&$item)
 {
-	$item = trim($item, "\"");
+	$item = trim($item, '"');
 }
 
 function PrepareQuotes(&$item)
 {
-	$item = "\"".str_replace("\"","\"\"", $item)."\"";
+	$item = '"' . str_replace('"', '""', $item) . '"';
 }
 
-if ($fp_in = fopen($INPUT_CSV_FILE,"rb"))
+if ($fp_in = fopen($INPUT_CSV_FILE, 'rb'))
 {
-	$upload_dir = $_SERVER["DOCUMENT_ROOT"]."/".COption::GetOptionString("main","upload_dir","/upload/"). "/statistic";
-	if (mb_substr($OUTPUT_CSV_FILE, 0, mb_strlen($upload_dir)) == $upload_dir && $fp_out = fopen($OUTPUT_CSV_FILE,"wb"))
+	$upload_dir = $_SERVER['DOCUMENT_ROOT'] . '/' . COption::GetOptionString('main', 'upload_dir', '/upload/') . '/statistic';
+	if (mb_substr($OUTPUT_CSV_FILE, 0, mb_strlen($upload_dir)) == $upload_dir && $fp_out = fopen($OUTPUT_CSV_FILE, 'wb'))
 	{
+		$arrS = [];
 		$i = 0; // counter of the read valuable lines
 		$j = 0; // counter of the written to the resulting  file lines
 		$lang_date_format = FORMAT_DATE; // date format for the current language
-		$event1 = "softkey";
-		$event2 = "buy";
-		$EVENT_ID = CStatEventType::ConditionSet($event1, $event2, $arEventType)." (".$event1." / ".$event2.")";
+		$event1 = 'softkey';
+		$event2 = 'buy';
+		$EVENT_ID = CStatEventType::ConditionSet($event1, $event2, $arEventType) . ' (' . $event1 . ' / ' . $event2 . ')';
 		$SITE_ID = GetEventSiteID(); // short site identifier (ID)
 		while (!feof($fp_in))
 		{
 			$arrCSV = fgetcsv($fp_in, 4096, $SEPARATOR);
-			if (is_array($arrCSV) && count($arrCSV)>1)
+			if (is_array($arrCSV) && count($arrCSV) > 1)
 			{
-				array_walk($arrCSV, "CleanUpCsv");
+				array_walk($arrCSV, 'CleanUpCsv');
 				reset($arrCSV);
 				$i++;
 				// if it is the first line then
-				if ($arrCSV[0]=="AUTHOR_ID")
+				if ($arrCSV[0] == 'AUTHOR_ID')
 				{
 					// get an array with the field numbers
 					$arrS = array_flip($arrCSV);
 				}
-				elseif ($arrCSV[0]!="AUTHOR_ID" && is_array($arrS) && count($arrS)>0) // else form the CSV line in module format and write it to the resulting file
+				elseif ($arrCSV[0] != 'AUTHOR_ID' && $arrS) // else form the CSV line in module format and write it to the resulting file
 				{
-					$arrRes = array();
+					$arrRes = [];
 
 					// ID of an event type;
 					$arrRes[] = $EVENT_ID;
 
 					// event3
-					$arrRes[] = $arrCSV[$arrS["ORDER_ID"]]." / ".$arrCSV[$arrS["PROGRAM_ID"]]." / ".$arrCSV[$arrS["OPTION_ID"]];
+					$arrRes[] = $arrCSV[$arrS['ORDER_ID']] . ' / ' . $arrCSV[$arrS['PROGRAM_ID']] . ' / ' . $arrCSV[$arrS['OPTION_ID']];
 
 					// date
-					$arrRes[] = $DB->FormatDate(trim($arrCSV[$arrS["PAID_DATE"]]), "DD.MM.YYYY", $lang_date_format);
+					$arrRes[] = $DB->FormatDate(trim($arrCSV[$arrS['PAID_DATE']]), 'DD.MM.YYYY', $lang_date_format);
 
 					// additional parameter
-					$ADDITIONAL_PARAMETER = $arrCSV[$arrS["REFERER1"]];
+					$ADDITIONAL_PARAMETER = $arrCSV[$arrS['REFERER1']];
 					if (mb_strpos($ADDITIONAL_PARAMETER, $SITE_ID) === false)
 					{
-						$ADDITIONAL_PARAMETER = $arrCSV[$arrS["REFERER2"]];
+						$ADDITIONAL_PARAMETER = $arrCSV[$arrS['REFERER2']];
 					}
 					$arrRes[] = $ADDITIONAL_PARAMETER;
 
 					// money sum
-					$arrRes[] = $arrCSV[$arrS["AMOUNT"]];
+					$arrRes[] = $arrCSV[$arrS['AMOUNT']];
 
 					// currency
-					$arrRes[] = $arrCSV[$arrS["CURRENCY"]];
+					$arrRes[] = $arrCSV[$arrS['CURRENCY']];
 
-					$PAID_UP = $arrCSV[$arrS["PAID_UP"]];
+					$PAID_UP = $arrCSV[$arrS['PAID_UP']];
 
 					// if short site identifier exists in Additional parameter then
-					if (mb_strpos($ADDITIONAL_PARAMETER, $SITE_ID) !== false && $PAID_UP=="Y")
+					if (mb_strpos($ADDITIONAL_PARAMETER, $SITE_ID) !== false && $PAID_UP == 'Y')
 					{
 						// write the line to the resulting file
 						$j++;
-						array_walk($arrRes, "PrepareQuotes");
-						$str = implode(",",$arrRes);
-						if ($j>1) $str = "\n".$str;
+						array_walk($arrRes, 'PrepareQuotes');
+						$str = implode(',', $arrRes);
+						if ($j > 1)
+						{
+							$str = "\n" . $str;
+						}
 						fputs($fp_out, $str);
 					}
 				}
@@ -102,90 +116,89 @@ if ($fp_in = fopen($INPUT_CSV_FILE,"rb"))
 
 /*
 
-Описание CSV полей:
+CSV field description:
 
-AUTHOR_ID - код компании автора;
-AUTHOR_NAME - название компании автора;
-ORDER_ID - код заказа;
-BASKET_ID - код позиции заказа;
-DATE_INSERT - дата создания заказа;
-PROGRAM_ID - код программы;
-OPTION_ID - код опции программы;
-PROGRAM_NAME - название программы;
-LID - регион продаж;
-BUYER_NAME - полное имя покупателя;
-BUYER_COMPANY_ID - код компании покупателя;
-BUYER_COMPANY - название компании покупателя;
-QUANTITY - количество копий;
-AMOUNT - стоимость заказа;
-CURRENCY - валюта заказа;
-CURRENCY_RATE_USD - курс валюты заказа по отношению к USD;
-AMOUNT_USER_CURRENCY - стоимость в дополнительной валюте;
-CURRENCY_RATE_USER_CURRENCY - курс дополнительной валюты к USD;
-STATUS - текущий статус заказа;
-DATE_STATUS - дата последнего изменения статуса;
-DATE_DISPATCH - дата установления статуса "отгружен";
-CANCEL_REASON - причина отмены заказа;
-CANCEL_REASON_ANOTHER - произвольная причина отмены;
-PAID_UP - оплачен ли заказ (Y/N)
-PAID_DATE - дата оплаты заказа;
-DEALER_AGREEMENT_ID - код дилерского договора;
-DEALER_DISCOUNT - дилерская скидка;
-BUYER_AGREEMENT_ID - код договора покупательской скидки;
-BUYER_DISCOUNT - покупательская скидка;
-COUPON - значение купона для скидки;
-AUTHOR_AMOUNT - авторское вознаграждение;
-AUTHOR_AMOUNT_USER_CURRENCY - авторское вознаграждение в дополнительной валюте;
-COMMISSION_AGREEMENT_ID - код авторского договора;
-COMMISSION_AMOUNT - величина комиссии;
-COMMISSION_CURRENCY - валюта выплаты авторского вознаграждения;
-DELIVERY_LID - представительство, ответственное за отгрузку заказа;
-TRANSFER - переведены ли средства на внутренний счет автора (Y/N);
-AFFILIATE_ID - код компании аффилиата;
-AFFILIATE_NAME - название компании аффилиата;
-AFFILIATE_URL_FROM - с какой страницы аффилиата перешел покупатель;
-AFFILIATE_URL_TO - на какую страницу перешел покупатель от аффилиата;
-AFFILIATE_DATE - дата перехода от аффилиата;
-AFFILIATE_AGREEMENT_ID - код аффилиатского договора;
-AFFILIATE_AMOUNT - комиссия аффилиата;
-IP_ADDRESS - IP адрес покупателя;
-HTTP_HOST - хост покупателя;
-HTTP_REFERER - с какой страницы покупатель оформил заказ;
-HTTP_ACCEPT_LANGUAGE - языки браузера покупателя;
-HTTP_USER_AGENT - название браузера покупателя;
-REG_NAME - имя для регистрации;
-REG_COMPANY - название компании для регистрации;
-REG_EMAIL - email для регистрации;
-REG_ZIPCODE - почтовый индекс для регистрации;
-REG_LOCATION - местоположение для регистрации;
-REG_CITY - город для регистрации;
-REG_ADDRESS - адрес для регистрации;
-REG_PHONE - телефон для регистрации;
-REG_PARAM1 - дополнительное поле 1;
-REG_PARAM2 - дополнительное поле 2;
-REG_PARAM3 - дополнительное поле 3;
-REFERER1 - параметр referer1 из ссылки на заказ (идентификатор рекламной кампании);
-REFERER2 - параметр referer2 из ссылки на заказ;
-REF_URL_FROM - откуда перешел покупатель по рекламной кампании;
-REF_URL_TO - куда перешел покупатель по рекламной кампании;
-REF_DATE - дата перехода по рекламной камапнии;
-SESSION_REFERER - откуда покупатель пришел на сервер;
-ORD_EMAIL - контактный email в заказе;
-ORD_CONTACT_PERSON - контактное лицо в заказе;
-ORD_COMPANY_NAME - название компании в заказе;
-ORD_INN - ИНН в заказе;
-ORD_LOCATION - местоположение в заказе;
-ORD_COUNTRY - страна в заказе;
-ORD_ZIP_CODE - почтовый индекс в заказе;
-ORD_STATE - штат в заказе;
-ORD_CITY - город в заказе;
-ORD_ADDRESS - юридический адрес в заказе;
-ORD_ADDRESS_FACT - фактический адрес в заказе;
-ORD_PHONE - телефон в заказе;
-ORD_FAX - факс в заказе;
-ORD_OKONH - ОКОНХ в заказе;
-ORD_OKPO - ОКПО в заказе;
-ORG_TYPE_NAME - организационная форма плательщика;
-PAYMENT_SYS_NAME - название метода оплаты.
+AUTHOR_ID - author company ID;
+AUTHOR_NAME - author company name;
+ORDER_ID - order ID;
+BASKET_ID - order item ID;
+DATE_INSERT - order creation date;
+PROGRAM_ID - program ID;
+OPTION_ID - program option ID;
+PROGRAM_NAME - program name;
+LID - sales region;
+BUYER_NAME - full name of the buyer;
+BUYER_COMPANY_ID - buyer company ID;
+BUYER_COMPANY - buyer company name;
+QUANTITY - number of copies;
+AMOUNT - order amount;
+CURRENCY - order currency;
+CURRENCY_RATE_USD - order currency rate against USD;
+AMOUNT_USER_CURRENCY - amount in the additional currency;
+CURRENCY_RATE_USER_CURRENCY - additional currency rate against USD;
+STATUS - current order status;
+DATE_STATUS - date of the last status change;
+DATE_DISPATCH - date the "dispatched" status was set;
+CANCEL_REASON - order cancellation reason;
+CANCEL_REASON_ANOTHER - free-form cancellation reason;
+PAID_UP - whether the order is paid (Y/N)
+PAID_DATE - order payment date;
+DEALER_AGREEMENT_ID - dealer agreement ID;
+DEALER_DISCOUNT - dealer discount;
+BUYER_AGREEMENT_ID - buyer discount agreement ID;
+BUYER_DISCOUNT - buyer discount;
+COUPON - discount coupon value;
+AUTHOR_AMOUNT - author royalty;
+AUTHOR_AMOUNT_USER_CURRENCY - author royalty in the additional currency;
+COMMISSION_AGREEMENT_ID - author agreement ID;
+COMMISSION_AMOUNT - commission amount;
+COMMISSION_CURRENCY - currency the author royalty is paid in;
+DELIVERY_LID - office responsible for the order dispatch;
+TRANSFER - whether the funds are transferred to the author internal account (Y/N);
+AFFILIATE_ID - affiliate company ID;
+AFFILIATE_NAME - affiliate company name;
+AFFILIATE_URL_FROM - affiliate page the buyer came from;
+AFFILIATE_URL_TO - page the buyer came to from the affiliate;
+AFFILIATE_DATE - date of the transition from the affiliate;
+AFFILIATE_AGREEMENT_ID - affiliate agreement ID;
+AFFILIATE_AMOUNT - affiliate commission;
+IP_ADDRESS - buyer IP address;
+HTTP_HOST - buyer host;
+HTTP_REFERER - page the buyer placed the order from;
+HTTP_ACCEPT_LANGUAGE - buyer browser languages;
+HTTP_USER_AGENT - buyer browser name;
+REG_NAME - name for the registration;
+REG_COMPANY - company name for the registration;
+REG_EMAIL - email for the registration;
+REG_ZIPCODE - zip code for the registration;
+REG_LOCATION - location for the registration;
+REG_CITY - city for the registration;
+REG_ADDRESS - address for the registration;
+REG_PHONE - phone for the registration;
+REG_PARAM1 - additional field 1;
+REG_PARAM2 - additional field 2;
+REG_PARAM3 - additional field 3;
+REFERER1 - referer1 parameter of the order link (ad campaign ID);
+REFERER2 - referer2 parameter of the order link;
+REF_URL_FROM - page the buyer came from within the ad campaign;
+REF_URL_TO - page the buyer came to within the ad campaign;
+REF_DATE - date of the ad campaign transition;
+SESSION_REFERER - where the buyer came to the server from;
+ORD_EMAIL - contact email of the order;
+ORD_CONTACT_PERSON - contact person of the order;
+ORD_COMPANY_NAME - company name of the order;
+ORD_INN - taxpayer number of the order;
+ORD_LOCATION - location of the order;
+ORD_COUNTRY - country of the order;
+ORD_ZIP_CODE - zip code of the order;
+ORD_STATE - state of the order;
+ORD_CITY - city of the order;
+ORD_ADDRESS - legal address of the order;
+ORD_ADDRESS_FACT - actual address of the order;
+ORD_PHONE - phone of the order;
+ORD_FAX - fax of the order;
+ORD_OKONH - OKONH code of the order;
+ORD_OKPO - OKPO code of the order;
+ORG_TYPE_NAME - legal form of the payer;
+PAYMENT_SYS_NAME - payment method name.
 */
-?>

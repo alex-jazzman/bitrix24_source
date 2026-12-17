@@ -18,5 +18,6 @@ $MESS["TASKS_SCRUM_TASKS_GRID_NAME"] = "Название";
 $MESS['TASKS_SCRUM_EPIC_GRID_NAME_ACTION'] = 'Открыть эпик: #NAME#';
 $MESS['TASKS_SCRUM_EPIC_GRID_TASKS_COMPLETED_ACTION'] = 'Показать выполненные задачи эпика #NAME#: #COUNT#';
 $MESS['TASKS_SCRUM_EPIC_GRID_TASKS_TOTAL_ACTION'] = 'Показать все задачи эпика #NAME#: #COUNT#';
+$MESS['TASKS_SCRUM_EPIC_J4_OPEN_TASK'] = 'Открыть задачу: #NAME#';
 $MESS['TASKS_SCRUM_TASKS_GRID_ASSIGNEE'] = 'Исполнитель';
 $MESS["TASKS_SCRUM_TASKS_GRID_STORY_POINTS"] = "Стори Поинты";

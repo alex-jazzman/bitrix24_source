@@ -287,7 +287,33 @@ if(typeof(BX.Crm.DealCategoryChanger) === "undefined")
 					this.reloadPageWhenCategoryChanged(categoryId);
 				}
 			}
+			else if (this.getEditor()?.hasChangedControls() || this.getEditor()?.hasChangedControllers())
+			{
+				// The move reloads the card and loses an unsaved edit: ask first, with the phrases of
+				// the funnel selector of the card title (crm.item-details-component.pagetitle).
+				// The changer of the deal menu has no editorGuid: the editor is the default one of the card.
+				BX.UI.Dialogs.MessageBox.show({
+					modal: true,
+					title: BX.Loc.getMessage('CRM_ITEM_PAGETITLE_CATEGORY_CHANGER_CONFIRM_DIALOG_TITLE'),
+					message: BX.Loc.getMessage('CRM_ITEM_PAGETITLE_CATEGORY_CHANGER_CONFIRM_DIALOG_MESSAGE_DEAL'),
+					minHeight: 100,
+					buttons: BX.UI.Dialogs.MessageBoxButtons.OK_CANCEL,
+					okCaption: BX.Loc.getMessage('CRM_ITEM_PAGETITLE_CATEGORY_CHANGER_CONFIRM_DIALOG_OK_BTN'),
+					onOk: (messageBox) => {
+						messageBox.close();
+						this.sendMoveRequest(categoryId);
+					},
+					onCancel: (messageBox) => messageBox.close(),
+				});
 
+				return;
+			}
+
+			this.sendMoveRequest(categoryId);
+		},
+
+		sendMoveRequest(categoryId)
+		{
 			BX.ajax({
 				url: this._serviceUrl,
 				method: 'POST',
@@ -297,7 +323,7 @@ if(typeof(BX.Crm.DealCategoryChanger) === "undefined")
 					ACTION_ENTITY_ID: this._entityId,
 					CATEGORY_ID: categoryId,
 				},
-				onsuccess: BX.delegate(this.onRequestSuccess, this),
+				onsuccess: (data) => this.onRequestSuccess(data, categoryId),
 			});
 		},
 
@@ -308,11 +334,39 @@ if(typeof(BX.Crm.DealCategoryChanger) === "undefined")
 			window.location.href = url.toString();
 		},
 
-		onRequestSuccess(data)
+		onRequestSuccess(data, categoryId)
 		{
+			if (BX.prop.getString(data, 'ERROR_CODE', '') === 'CATEGORY_NOT_FOUND')
+			{
+				try
+				{
+					const deletedCategoryId = Number(categoryId);
+					const category = BX.CrmDealCategory.infos.find((info) => Number(info.id) === deletedCategoryId);
+					// The key and record format of crm.item-details-component.pagetitle CategoryChanger,
+					// which shows the notification after the reload.
+					const storageKey = `crm-category-changer-deleted-2-${this.getEntityId()}`;
+					window.sessionStorage.setItem(storageKey, JSON.stringify({
+						id: deletedCategoryId,
+						name: category.name,
+					}));
+				}
+				catch (error)
+				{
+					console.error('Could not store deleted category', error);
+				}
+
+				window.location.reload();
+
+				return;
+			}
+
 			const error = BX.prop.getString(data, 'ERROR', '');
 			if (error === '')
 			{
+				if (this.getEntityId() > 0)
+				{
+					BX.Crm.EntityEvent.fireUpdate(BX.CrmEntityType.enumeration.deal, this.getEntityId(), '');
+				}
 				window.location.reload();
 			}
 			else

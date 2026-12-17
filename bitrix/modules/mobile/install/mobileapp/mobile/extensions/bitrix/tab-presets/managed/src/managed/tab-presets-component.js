@@ -28,7 +28,7 @@ jn.define('tab-presets/managed/src/managed/tab-presets-component', (require, exp
 		PresetBottomMenuAnalyticsEvent,
 		PresetBottomMenuAnalyticsRole,
 		PresetBottomMenuAnalyticsType,
-	} = require('tab-presets');
+	} = require('tab-presets/settings');
 	const { TabPresetsContent } = require('tab-presets/managed/src/managed/tab-presets-content');
 	const {
 		openPresetInfoScreen,

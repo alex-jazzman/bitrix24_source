@@ -15,6 +15,11 @@ export class EntitySelector
 	#target: ?HTMLElement;
 
 	#dialogProp: ?Dialog = null;
+	#isApplied: boolean = false;
+	#resolveResult: (result: Object) => void;
+	#result: Promise<Object> = new Promise((resolve) => {
+		this.#resolveResult = resolve;
+	});
 
 	constructor(converter: Converter, entityId: number, dstEntityTypeIds: number[], target: ?HTMLElement = null)
 	{
@@ -61,6 +66,7 @@ export class EntitySelector
 		const applyButton = new ApplyButton({
 			color: ButtonColor.SUCCESS,
 			onclick: () => {
+				this.#isApplied = true;
 				void this.hide();
 
 				this.#convert();
@@ -106,6 +112,12 @@ export class EntitySelector
 		});
 
 		this.#dialogProp.subscribe('Item:onSelect', this.#handleItemSelect.bind(this));
+		this.#dialogProp.subscribe('onHide', () => {
+			if (!this.#isApplied)
+			{
+				this.#resolveResult({ isCanceled: true, isFinished: true, isFailed: false });
+			}
+		});
 
 		return this.#dialogProp;
 	}
@@ -123,11 +135,16 @@ export class EntitySelector
 		const schemeItem = this.#converter.getConfig().getScheme().getItemForEntityTypeIds([...activeEntityTypeIds]);
 		if (!schemeItem)
 		{
+			this.#resolveResult({ isCanceled: false, isFinished: true, isFailed: true });
+
 			throw new Error(`Could not find a scheme item for destinations ${[...activeEntityTypeIds].join(', ')}`);
 		}
 		this.#converter.getConfig().updateFromSchemeItem(schemeItem);
 
-		this.#converter.convert(this.#entityId, data);
+		this.#converter.convert(this.#entityId, data).then(
+			this.#resolveResult,
+			() => this.#resolveResult({ isCanceled: false, isFinished: true, isFailed: true }),
+		);
 	}
 
 	#handleItemSelect(event: BaseEvent): void
@@ -157,6 +174,15 @@ export class EntitySelector
 
 			this.#dialog.show();
 		});
+	}
+
+	/**
+	 * Resolves once: with the conversion result after the choice is applied,
+	 * canceled when the dialog closes without it.
+	 */
+	getResult(): Promise<Object>
+	{
+		return this.#result;
 	}
 
 	hide(): Promise

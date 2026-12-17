@@ -45,6 +45,9 @@ export class Base
 		if (this.#popup === null)
 		{
 			this.#popup = new Popup(this.getPopupParams(data, { forceShowConfetti, onCloseCallback }));
+			// The widget is drawn on a dark surface: the dark context keeps its light text light in the high
+			// contrast mode. It is set on the content only, so the native close icon keeps the popup context.
+			Dom.addClass(this.#popup.getContentContainer(), '--ui-context-content-dark');
 		}
 
 		this.#popup.show();

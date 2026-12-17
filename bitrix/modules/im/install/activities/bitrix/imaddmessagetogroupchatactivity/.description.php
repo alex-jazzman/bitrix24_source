@@ -31,3 +31,16 @@ $arActivityDescription = (new ActivityDescription(
 	->set('NODE_DESCRIPTION', Loc::getMessage('IM_ACTIVITIES_ADD_MESSAGE_TO_GROUP_CHAT_NODE_DESCRIPTION') ?? '')
 	->toArray()
 ;
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [
+		[
+			'id' => 'chat',
+			'path' => ['ChatId'],
+			'field' => 'ChatId',
+			'emptyValue' => '',
+		],
+	],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

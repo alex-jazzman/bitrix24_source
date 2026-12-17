@@ -5,7 +5,7 @@
 
 
 .bx-crm-ai-merge-fields {
-	background-color: rgba(255, 255, 255, 0.40);
+	background-color: var(--ui-color-raw-bg-fff-a6, rgba(255, 255, 255, 0.40));
 	backdrop-filter: blur(16px);
 	padding: 12px 0 12px 12px;
 	border-radius: var(--layout-border-radius);
@@ -40,7 +40,7 @@
 
 .bx-crm-ai-merge-fields-layout::-webkit-scrollbar-thumb {
 	border-radius: 20px;
-	background: #EDEEF0;
+	background: var(--ui-color-raw-bg-eef, #EDEEF0);
 }
 
 

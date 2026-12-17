@@ -15,6 +15,7 @@ export const EventName = Object.freeze({
 	TaskAfterUpdate: 'tasks:card:taskAfterUpdate',
 	TaskPullUpdated: 'tasks:card:taskPullUpdated',
 	TaskDeleted: 'tasks:card:taskDeleted',
+	TaskAccessRevoked: 'tasks:card:taskAccessRevoked',
 	TemplateAdded: 'tasks:templateAdded',
 	TemplateBeforeUpdate: 'tasks:templateBeforeUpdate',
 	TemplateDeleted: 'tasks:templateDeleted',
@@ -34,6 +35,7 @@ export const EventName = Object.freeze({
 	// Fires after a check list created from text is stored, so the sheet stops counting it as new.
 	CheckListAddFromTextSaved: 'tasks:card:check-list:addFromTextSaved',
 	CloseCheckList: 'tasks:card:check-list:close',
+	CheckListCopyFailed: 'tasks:card:check-list:copyFailed',
 	OpenDeadlinePicker: 'tasks:deadline:openPicker',
 	OpenResultFromChat: 'task:card:open-result-from-chat',
 	RequiredResultsMissing: 'task:card:required-results-missing',
@@ -59,6 +61,7 @@ export const EventName = Object.freeze({
 	ToggleReplicate: 'tasks:template:toggle-replicate',
 	OpenTimeTrackingPopup: 'task:card:open-time-tracking-popup',
 	CloseAllBottomSheets: 'tasks:card:close-all-bottom-sheets',
+	TaskLostAccess: 'tasks:card:taskLostAccess',
 });
 
 /**

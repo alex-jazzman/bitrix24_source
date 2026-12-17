@@ -202,6 +202,36 @@ jn.define('im/messenger/lib/reaction-assets-manager', (require, exports, module)
 		}
 
 		/**
+		 * @desc Returns the reactions of the message menu. Without a restriction the set is the previous one
+		 * and more reactions are available, otherwise only the allowed reactions are offered.
+		 * @param {Array<string>|null} [allowedReactionIds=null]
+		 * @return {Promise<{ reactions: Array<ReactionData|LegacyReactionData>, isMoreAvailable: boolean }>}
+		 */
+		async getMessageMenuReactions(allowedReactionIds = null)
+		{
+			if (!Type.isArray(allowedReactionIds))
+			{
+				const reactions = Feature.isReactionsV2Enabled
+					? await this.getTopReactions()
+					: this.getLegacyReactions()
+				;
+
+				return { reactions, isMoreAvailable: true };
+			}
+
+			const reactions = Feature.isReactionsV2Enabled
+				? this.getPackByType(allowedReactionIds)
+				: this.getLegacyReactions()
+			;
+
+			// getPackByType pins the user's main reaction even when it is not in the requested list
+			return {
+				reactions: reactions.filter(({ id }) => allowedReactionIds.includes(id)),
+				isMoreAvailable: false,
+			};
+		}
+
+		/**
 		 * @return {Promise<Array<ReactionData>>}
 		 */
 		async getTopReactions()

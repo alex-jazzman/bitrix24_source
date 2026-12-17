@@ -7,7 +7,7 @@ import { UiResourceWizardItem } from 'booking.component.ui-resource-wizard-item'
 import { Avatar as UiAvatar } from 'booking.component.avatar';
 import { SkuResourcesEditor } from 'booking.application.sku-resources-editor';
 import { deepToRaw } from 'booking.lib.deep-to-raw';
-import { resourceDialogService } from 'booking.provider.service.resource-dialog-service';
+import { resourceDialogFeature } from 'booking.feature.resource-dialog';
 import type { ResourceModel } from 'booking.model.resources';
 import type { CatalogSkuEntityOptions } from 'booking.model.sku';
 
@@ -155,7 +155,7 @@ export const YandexIntegrationWizardSettingsResource = {
 				};
 			});
 
-			const mainResources = await resourceDialogService.getMainResources({
+			const mainResources = await resourceDialogFeature.getMainResources({
 				shortSlotsOnly: true,
 			});
 

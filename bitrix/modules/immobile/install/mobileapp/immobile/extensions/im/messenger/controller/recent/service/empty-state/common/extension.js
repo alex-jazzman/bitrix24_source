@@ -26,6 +26,13 @@ jn.define('im/messenger/controller/recent/service/empty-state/common', (require,
 		/** @type {Promise<void>} */
 		#updateChain = Promise.resolve();
 		#isSubscribed = false;
+		#geometryToken = 0;
+		#geometryGeneration = -1;
+		#geometryComponent = null;
+		#geometryWelcomeScreen = null;
+		#geometryApi = null;
+		#geometrySnapshot = null;
+		#geometryRequested = false;
 
 		onInit()
 		{
@@ -41,7 +48,15 @@ jn.define('im/messenger/controller/recent/service/empty-state/common', (require,
 		{
 			this.logger.log('onUiReady');
 
+			this.#unsubscribeGeometry();
 			this.ui = ui;
+			ui.on('onViewRemoved', () => {
+				if (this.ui === ui)
+				{
+					this.#unsubscribeGeometry();
+					this.renderedWelcomeScreen = null;
+				}
+			});
 			this.renderedWelcomeScreen = null;
 		}
 
@@ -66,6 +81,7 @@ jn.define('im/messenger/controller/recent/service/empty-state/common', (require,
 
 		unsubscribeEvents()
 		{
+			this.#unsubscribeGeometry();
 			if (!this.#isSubscribed)
 			{
 				return;
@@ -134,6 +150,7 @@ jn.define('im/messenger/controller/recent/service/empty-state/common', (require,
 		async hide()
 		{
 			this.logger.log('hide');
+			this.#unsubscribeGeometry();
 			await this.uiReadyPromise;
 			if (this.isWelcomeScreenShown === false)
 			{
@@ -222,6 +239,7 @@ jn.define('im/messenger/controller/recent/service/empty-state/common', (require,
 			}
 
 			await this.#removeRow();
+			this.#updateGeometry();
 			if (isRebuild || !this.isWelcomeScreenShown)
 			{
 				await this.show();
@@ -323,11 +341,16 @@ jn.define('im/messenger/controller/recent/service/empty-state/common', (require,
 		{
 			const welcomeScreen = this.#getWelcomeScreen();
 
-			if (isEqual(welcomeScreen, this.renderedWelcomeScreen))
+			const geometryRequested = this.#canUseGeometry(welcomeScreen);
+			this.#updateGeometry();
+			if (isEqual(welcomeScreen, this.renderedWelcomeScreen)
+				&& geometryRequested === this.#geometryRequested)
 			{
 				return;
 			}
 
+			this.#unsubscribeGeometry();
+			this.#geometryRequested = geometryRequested;
 			this.ui.welcomeScreen.hide();
 			this.#showWelcomeScreen(welcomeScreen);
 
@@ -342,12 +365,80 @@ jn.define('im/messenger/controller/recent/service/empty-state/common', (require,
 		{
 			if (this.#isLayoutUsed(welcomeScreen))
 			{
-				this.ui.welcomeScreen.showLayout(welcomeScreen.toLayoutComponent());
+				const component = welcomeScreen.toLayoutComponent();
+				const geometryMode = this.#geometryRequested && Type.isFunction(component?.setGeometry);
+				if (geometryMode)
+				{
+					this.#geometryComponent = component;
+					this.#geometryWelcomeScreen = welcomeScreen;
+					this.#updateGeometry();
+				}
+				this.ui.welcomeScreen.showLayout(component);
+				if (geometryMode)
+				{
+					this.#subscribeGeometry();
+				}
 
 				return;
 			}
 
 			this.ui.welcomeScreen.show(welcomeScreen.toChatRecentWidgetItem());
+		}
+
+		#canUseGeometry(welcomeScreen)
+		{
+			return Feature.isWelcomeScreenCreationGeometryEnabled
+				&& Type.isFunction(this.ui.welcomeScreen.setGeometryListener)
+				&& !this.hasSelectedFilter
+				&& this.#isLayoutUsed(welcomeScreen)
+			;
+		}
+
+		#subscribeGeometry()
+		{
+			const token = ++this.#geometryToken;
+			this.#geometryApi = this.ui.welcomeScreen;
+			this.#geometryApi.setGeometryListener((snapshot) => {
+				if (token !== this.#geometryToken || !this.#geometryComponent)
+				{
+					return;
+				}
+				if (!Number.isInteger(snapshot?.generation) || snapshot.generation < this.#geometryGeneration)
+				{
+					return;
+				}
+				this.#geometryGeneration = snapshot.generation;
+				this.#geometrySnapshot = snapshot;
+				this.#updateGeometry();
+			});
+		}
+
+		#updateGeometry()
+		{
+			if (!this.#geometryComponent)
+			{
+				return;
+			}
+
+			const available = !this.hasSelectedFilter
+				&& this.recentLocator.get('floating-button')?.isCreationAvailable?.() === true
+			;
+			const showArrow = this.#geometryWelcomeScreen.getLayoutProps?.()?.showArrow
+				?? this.#geometryComponent.props.showArrow ?? true
+			;
+			this.#geometryComponent.setGeometry(this.#geometrySnapshot, available, showArrow);
+		}
+
+		#unsubscribeGeometry()
+		{
+			++this.#geometryToken;
+			this.#geometryApi?.setGeometryListener(null);
+			this.#geometryApi = null;
+			this.#geometryComponent?.setGeometry(null);
+			this.#geometryComponent = null;
+			this.#geometryWelcomeScreen = null;
+			this.#geometrySnapshot = null;
+			this.#geometryGeneration = -1;
 		}
 
 		/**

@@ -25,6 +25,11 @@ use Bitrix\Tasks\Onboarding\Promo\Repository\InviteToMobileRepositoryInterface;
 use Bitrix\Tasks\Replication\Replicator\RegularTemplateTaskReplicator;
 use Bitrix\Tasks\Scrum\Service\EntityService;
 use Bitrix\Tasks\V2\Infrastructure\Agent\RetryTaskChatAvatar;
+use Bitrix\Tasks\V2\Infrastructure\Agent\RetryForumCommentsMessage;
+use Bitrix\Tasks\V2\Internal\Integration\Im\ForumCommentsMessageReader;
+use Bitrix\Tasks\V2\Internal\Integration\Im\ForumCommentsMessageService;
+use Bitrix\Tasks\V2\Internal\Integration\Im\ForumCommentsMessageRetryLock;
+use Bitrix\Tasks\V2\Internal\Integration\Im\ForumCommentsMessageRetrySchedulerInterface;
 use Bitrix\Tasks\V2\Internal\Access\Factory\ControllerFactory;
 use Bitrix\Tasks\V2\Internal\Access\Factory\ControllerFactoryInterface;
 use Bitrix\Tasks\V2\Internal\DI\Container;
@@ -49,6 +54,8 @@ use Bitrix\Tasks\V2\Internal\Integration\Mail\Repository\EmailRepository;
 use Bitrix\Tasks\V2\Internal\Integration\Mail\Repository\EmailRepositoryInterface;
 use Bitrix\Tasks\V2\Internal\Logger;
 use Bitrix\Tasks\V2\Internal\LoggerInterface;
+use Bitrix\Tasks\V2\Internal\Service\TaskLegacyFeatureService;
+use Bitrix\Tasks\V2\Internal\Repository\ChatRepository;
 use Bitrix\Tasks\V2\Internal\Repository\ChatRepositoryInterface;
 use Bitrix\Tasks\V2\Internal\Repository\CheckListRepository;
 use Bitrix\Tasks\V2\Internal\Repository\CheckListRepositoryInterface;
@@ -242,6 +249,25 @@ return [
 		// region DI
 		TaskMutationRegistry::class => [
 			'className' => TaskMutationRegistry::class,
+		],
+		ForumCommentsMessageReader::class => [
+			'className' => ForumCommentsMessageReader::class,
+		],
+		ForumCommentsMessageService::class => [
+			'className' => ForumCommentsMessageService::class,
+			'constructorParams' => static fn(): array => [
+				Container::getInstance()->get(ForumCommentsMessageReader::class),
+				Container::getInstance()->get(MessageSenderInterface::class),
+				Container::getInstance()->get(ChatRepository::class),
+				Container::getInstance()->get(TaskLegacyFeatureService::class),
+				Container::getInstance()->get(LoggerInterface::class),
+			],
+		],
+		ForumCommentsMessageRetryLock::class => [
+			'className' => ForumCommentsMessageRetryLock::class,
+		],
+		ForumCommentsMessageRetrySchedulerInterface::class => [
+			'className' => RetryForumCommentsMessage::class,
 		],
 		TaskChatAvatarRetrySchedulerInterface::class => [
 			'className' => RetryTaskChatAvatar::class,

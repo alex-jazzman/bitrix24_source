@@ -2,6 +2,7 @@
 
 return [
 	'extensions' => [
+		'apptheme',
 		'tokens',
 		'alert',
 		'utils/string',

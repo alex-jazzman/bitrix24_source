@@ -1,8 +1,15 @@
 import { AjaxErrorHandler } from 'ai.ajax-error-handler';
+import {
+	LaunchAvailability,
+	LaunchControl,
+	type LaunchContext,
+	type ScenarioAvailability,
+} from 'crm.ai.launch-availability';
 import { NameService } from 'crm.ai.name-service';
 import { Router } from 'crm.router';
 import { confirm } from 'crm.timeline.dialog';
 import { ajax as Ajax, Dom, Event, Extension, Loc, Runtime, Tag, Text, Type } from 'main.core';
+import { EventEmitter } from 'main.core.events';
 import { LiveAnnouncer } from 'ui.a11y';
 import { Button as ButtonUI, ButtonState } from 'ui.buttons';
 import { FeaturePromotersRegistry } from 'ui.info-helper';
@@ -44,6 +51,20 @@ export class CopilotBase extends Base
 {
 	#copilotConfig: CopilotConfig;
 	#waitingStickyReleaseList: Set<Function> = new Set();
+	#launchItem: ?ConfigurableItem = null;
+	#launchContextGeneration: number = 0;
+	#launchContexts: Map<string, {
+		generation: number,
+		loading: boolean,
+		client: LaunchAvailability,
+		scenarios: ?{ [scenario: string]: ScenarioAvailability },
+	}> = new Map();
+
+	#launchBindings: Map<HTMLElement, { control: LaunchControl, availability: ?ScenarioAvailability }> = new Map();
+	#launchPopups: Set<HTMLElement> = new Set();
+	#launchObserver: ?MutationObserver = null;
+	#launchInteraction: boolean = false;
+	#restoreTimers: Set<number> = new Set();
 
 	constructor()
 	{
@@ -64,6 +85,291 @@ export class CopilotBase extends Base
 	}
 	// endregion
 
+	onInitialize(item: ConfigurableItem): void
+	{
+		if (this.#isLaunchGuarded())
+		{
+			this.#launchItem = item;
+		}
+	}
+
+	onAfterItemLayout(item: ConfigurableItem): void
+	{
+		if (!this.#isLaunchGuarded())
+		{
+			return;
+		}
+
+		this.#launchItem = item;
+		Event.bind(document, 'click', this.#trackLaunchInteraction, true);
+		Event.bind(document, 'keydown', this.#trackLaunchInteraction, true);
+		Event.bind(document, 'mouseover', this.#trackLaunchInteraction, true);
+		EventEmitter.subscribe('BX.Main.Popup:onShow', this.#onLaunchPopupShow);
+		EventEmitter.subscribe('BX.Main.Popup:onClose', this.#onLaunchPopupClose);
+		EventEmitter.subscribe('BX.Main.Popup:onDestroy', this.#onLaunchPopupClose);
+		this.#launchObserver = new MutationObserver(() => this.#applyLaunchControls());
+		this.#launchObserver.observe(item.getWrapper(), { childList: true, subtree: true });
+		this.#refreshLaunchAvailability();
+	}
+
+	onBeforeItemClearLayout(item: ConfigurableItem): void
+	{
+		this.#launchItem = null;
+		this.#launchObserver?.disconnect();
+		this.#launchObserver = null;
+		Event.unbind(document, 'click', this.#trackLaunchInteraction, true);
+		Event.unbind(document, 'keydown', this.#trackLaunchInteraction, true);
+		Event.unbind(document, 'mouseover', this.#trackLaunchInteraction, true);
+		EventEmitter.unsubscribe('BX.Main.Popup:onShow', this.#onLaunchPopupShow);
+		EventEmitter.unsubscribe('BX.Main.Popup:onClose', this.#onLaunchPopupClose);
+		EventEmitter.unsubscribe('BX.Main.Popup:onDestroy', this.#onLaunchPopupClose);
+		this.#launchPopups.clear();
+		this.#releaseLaunchContexts();
+		for (const timer of this.#restoreTimers)
+		{
+			clearTimeout(timer);
+		}
+		this.#restoreTimers.clear();
+		for (const release of this.#waitingStickyReleaseList)
+		{
+			release();
+		}
+		this.#waitingStickyReleaseList.clear();
+	}
+
+	#isLaunchGuarded(): boolean
+	{
+		return LaunchAvailability.isEnabled()
+			&& this.#copilotConfig.actionEndpoint === 'crm.timeline.ai.launchCopilot';
+	}
+
+	#contextKey(data: LaunchContext): string
+	{
+		return `${data.activityId}:${data.ownerTypeId}:${data.ownerId}`;
+	}
+
+	#getLaunchActions(): { title: string, action: { actionParams: LaunchContext & { scenario: string } } }[]
+	{
+		const actions = [];
+		const visit = (value) => {
+			if (!Type.isPlainObject(value) && !Type.isArray(value))
+			{
+				return;
+			}
+
+			if (value.action?.type === 'jsEvent'
+				&& ['Call:LaunchCopilot', 'Email:LaunchCopilot', 'Openline:LaunchCopilot'].includes(value.action.value))
+			{
+				actions.push(value);
+			}
+			Object.values(value).forEach((child) => visit(child));
+		};
+		visit(this.#launchItem?.getLayout().asPlainObject());
+
+		return actions;
+	}
+
+	#releaseLaunchContexts(): void
+	{
+		for (const entry of this.#launchContexts.values())
+		{
+			entry.client.dispose();
+		}
+		this.#launchContexts.clear();
+		for (const binding of this.#launchBindings.values())
+		{
+			binding.control.dispose();
+		}
+		this.#launchBindings.clear();
+	}
+
+	#refreshLaunchAvailability(): void
+	{
+		if (!this.#launchItem)
+		{
+			return;
+		}
+		const previousContexts = new Map(this.#launchContexts);
+		this.#releaseLaunchContexts();
+		const contexts = this.#getLaunchActions().map((entry) => entry.action.actionParams);
+		contexts.push(this.#launchItem.getDataPayload());
+		for (const data of contexts)
+		{
+			if (!data || !this.#validateCopilotParams(data) || this.#launchContexts.has(this.#contextKey(data)))
+			{
+				continue;
+			}
+			const key = this.#contextKey(data);
+			const entry = {
+				generation: previousContexts.get(key)?.generation ?? ++this.#launchContextGeneration,
+				loading: true,
+				client: new LaunchAvailability(),
+				scenarios: null,
+			};
+			this.#launchContexts.set(key, entry);
+			entry.client.load({ activityId: data.activityId, ownerTypeId: data.ownerTypeId, ownerId: data.ownerId })
+				.then((response) => {
+					if (this.#launchContexts.get(key) === entry && this.#launchItem && entry.loading)
+					{
+						entry.loading = false;
+						entry.scenarios = response.scenarios;
+						this.#applyLaunchControls();
+					}
+				})
+				.catch(() => {
+					if (this.#launchContexts.get(key) === entry && this.#launchItem && entry.loading)
+					{
+						entry.loading = false;
+						entry.scenarios = null;
+						this.#applyLaunchControls();
+					}
+				});
+		}
+		this.#applyLaunchControls();
+	}
+
+	#scenarioAvailability(data: LaunchContext & { scenario: string }): ?ScenarioAvailability
+	{
+		return this.#launchContexts.get(this.#contextKey(data))?.scenarios?.[data.scenario] ?? null;
+	}
+
+	bindLaunchControl(element: ?HTMLElement, data: LaunchContext & { scenario: string }): void
+	{
+		if (!Type.isElementNode(element) || !this.#launchItem)
+		{
+			return;
+		}
+		const availability = this.#scenarioAvailability(data);
+		const previous = this.#launchBindings.get(element);
+		if (previous && previous.availability === availability)
+		{
+			return;
+		}
+		previous?.control.dispose();
+		const control = new LaunchControl();
+		this.#launchBindings.set(element, { control, availability });
+		const target = control.apply(element, availability);
+		if (target !== element && element.matches('[role="menuitem"]'))
+		{
+			target.setAttribute('role', 'menuitem');
+		}
+	}
+
+	releaseLaunchControl(element: ?HTMLElement): void
+	{
+		this.#launchBindings.get(element)?.control.dispose();
+		this.#launchBindings.delete(element);
+	}
+
+	applyAdditionalLaunchControls(): void
+	{}
+
+	#applyLaunchControls(): void
+	{
+		const item = this.#launchItem;
+		if (!item)
+		{
+			return;
+		}
+
+		for (const [element, binding] of this.#launchBindings)
+		{
+			if (!element.isConnected)
+			{
+				binding.control.dispose();
+				this.#launchBindings.delete(element);
+			}
+		}
+		const buttons = item.getLayout().asPlainObject().footer?.buttons ?? {};
+		for (const [id, descriptor] of Object.entries(buttons))
+		{
+			const data = descriptor.action?.actionParams;
+			if (!data || !['Call:LaunchCopilot', 'Email:LaunchCopilot', 'Openline:LaunchCopilot']
+				.includes(descriptor.action.value))
+			{
+				continue;
+			}
+			const button = item.getLayoutFooterButtonById(id)?.getUiButton();
+			this.bindLaunchControl(button?.getMainButton?.().getContainer() ?? button?.getContainer(), data);
+		}
+		this.#applyPopupLaunchControls();
+		this.applyAdditionalLaunchControls(item);
+	}
+
+	#applyPopupLaunchControls(): void
+	{
+		const actions = this.#getLaunchActions();
+		for (const container of this.#launchPopups)
+		{
+			for (const element of container.querySelectorAll('[role="menuitem"], .menu-popup-item'))
+			{
+				const title = element.getAttribute('title')
+					|| element.querySelector('.menu-popup-item-text')?.textContent;
+				const matches = actions.filter((entry) => entry.title === title);
+				if (matches.length > 0)
+				{
+					const data = matches[0].action.actionParams;
+					const sameContext = matches.every((entry) => this.#contextKey(entry.action.actionParams)
+						=== this.#contextKey(data) && entry.action.actionParams.scenario === data.scenario);
+					this.bindLaunchControl(element, sameContext ? data : {
+						activityId: 0, ownerTypeId: 0, ownerId: 0, scenario: '',
+					});
+				}
+			}
+		}
+	}
+
+	#trackLaunchInteraction = (event): void => {
+		const target = event.target;
+		this.#launchInteraction = Boolean(this.#launchItem?.getWrapper()?.contains(target)
+			|| [...this.#launchPopups].some((container) => container.contains(target)));
+		setTimeout(() => {
+			this.#launchInteraction = false;
+		}, 0);
+	};
+
+	#onLaunchPopupShow = (event): void => {
+		const popup = event.getTarget();
+		const container = popup.getContentContainer();
+		const triggerId = popup.getPopupContainer().getAttribute('aria-labelledby');
+		const trigger = triggerId ? document.getElementById(triggerId) : null;
+		const ownedTrigger = trigger && (this.#launchItem?.getWrapper()?.contains(trigger)
+			|| [...this.#launchPopups].some((surface) => surface.contains(trigger)));
+		if ((!this.#launchInteraction && !ownedTrigger)
+			|| !container.querySelector('[role="menuitem"], .menu-popup-item'))
+		{
+			return;
+		}
+		this.#launchPopups.add(container);
+		this.#refreshLaunchAvailability();
+	};
+
+	#onLaunchPopupClose = (event): void => {
+		const container = event.getTarget().getContentContainer();
+		this.#launchPopups.delete(container);
+		for (const [element, binding] of this.#launchBindings)
+		{
+			if (container.contains(element))
+			{
+				binding.control.dispose();
+				this.#launchBindings.delete(element);
+			}
+		}
+	};
+
+	#canLaunch(item: ConfigurableItem, data: Object): boolean
+	{
+		return !this.#isLaunchGuarded()
+			|| (this.#launchItem === item && this.#scenarioAvailability(data)?.allowed === true);
+	}
+
+	#isCurrentLaunch(item: ConfigurableItem, data: Object, generation: ?number): boolean
+	{
+		return !this.#isLaunchGuarded()
+			|| (this.#launchItem === item
+				&& this.#launchContexts.get(this.#contextKey(data))?.generation === generation);
+	}
+
 	onAfterItemRefreshLayout(item: ConfigurableItem): void
 	{
 		for (const release of this.#waitingStickyReleaseList)
@@ -72,10 +378,18 @@ export class CopilotBase extends Base
 		}
 
 		this.#waitingStickyReleaseList.clear();
+		this.#refreshLaunchAvailability();
 	}
 
 	async handleCopilotLaunch(item: ConfigurableItem, actionData: Object): Promise<void>
 	{
+		if (!this.#canLaunch(item, actionData))
+		{
+			this.#applyLaunchControls();
+
+			return;
+		}
+
 		const isCopilotAgreementNeedShow = actionData.isCopilotAgreementNeedShow || false;
 		if (isCopilotAgreementNeedShow)
 		{
@@ -106,7 +420,7 @@ export class CopilotBase extends Base
 
 	getFooterCopilotButton(item: ConfigurableItem, scenario: string = null): ?Button
 	{
-		const buttonId = Type.isStringFilled(scenario) && scenario === 'call_scoring'
+		const buttonId = Type.isStringFilled(scenario) && ['call_scoring', 'call_scoring_v2'].includes(scenario)
 			? 'aiSecondaryScenarioButton'
 			: 'aiPrimaryScenarioButton'
 		;
@@ -152,6 +466,12 @@ export class CopilotBase extends Base
 			throw new Error('Invalid "actionData" parameters');
 		}
 
+		if (!this.#canLaunch(item, actionData))
+		{
+			return;
+		}
+
+		const generation = this.#launchContexts.get(this.#contextKey(actionData))?.generation;
 		const aiCopilotBtn = this.getFooterCopilotButton(item, actionData.scenario);
 		const aiCopilotBtnUI = aiCopilotBtn?.getUiButton();
 		if (aiCopilotBtnUI?.getState() === ButtonState.AI_WAITING)
@@ -172,13 +492,21 @@ export class CopilotBase extends Base
 		try
 		{
 			const response = await this.#executeCopilotRequest(actionData);
+			if (!this.#isCurrentLaunch(item, actionData, generation))
+			{
+				return;
+			}
 			this.#copilotConfig.onPostLaunch?.(item, actionData, response);
+			this.#refreshLaunchAvailability();
 		}
 		catch (response)
 		{
 			releaseSticky?.();
 			this.#waitingStickyReleaseList.delete(releaseSticky);
-			this.#handleCopilotError(item, actionData, response, aiCopilotBtnUI, previousButtonState);
+			if (this.#isCurrentLaunch(item, actionData, generation))
+			{
+				this.#handleCopilotError(item, actionData, response, aiCopilotBtnUI, previousButtonState);
+			}
 		}
 	}
 
@@ -295,6 +623,7 @@ export class CopilotBase extends Base
 				ownerTypeId: actionData.ownerTypeId,
 				ownerId: actionData.ownerId,
 				scenario: isValidScenario ? actionData.scenario : null,
+				...(Object.hasOwn(actionData, 'analyticsSource') ? { analyticsSource: actionData.analyticsSource } : {}),
 			},
 		});
 	}
@@ -307,6 +636,29 @@ export class CopilotBase extends Base
 		previousButtonState: ?string,
 	): void
 	{
+		const entry = this.#launchContexts.get(this.#contextKey(actionData));
+		if (entry)
+		{
+			entry.loading = false;
+		}
+		const denial = response?.errors?.every((error) => error.customData?.scenario === actionData.scenario)
+			? entry?.client.fromErrors(response.errors)
+			: null;
+		if (this.#isLaunchGuarded() && denial)
+		{
+			entry.scenarios = { ...entry.scenarios, [actionData.scenario]: denial };
+			this.#restoreButtonState(btnUI, previousButtonState);
+			this.#copilotConfig.onError?.(item, actionData, response);
+			this.#applyLaunchControls();
+
+			return;
+		}
+
+		if (this.#isLaunchGuarded() && entry)
+		{
+			entry.scenarios = null;
+			this.#applyLaunchControls();
+		}
 		const error = response?.errors?.[0];
 		const customData: ?CoPilotAdditionalInfoData = error?.customData;
 		if (error?.code === 'AI_FILL_FIELDS_ENTITY_DISABLED')
@@ -330,6 +682,7 @@ export class CopilotBase extends Base
 	#restoreButtonState(btnUI: ?ButtonUI, previousButtonState: ?string): void
 	{
 		btnUI?.setState(Type.isStringFilled(previousButtonState) ? previousButtonState : ButtonState.ACTIVE);
+		this.#applyLaunchControls();
 	}
 
 	#showGenericError(response: Object, btnUI: ?ButtonUI, previousButtonState: ?string): void
@@ -341,9 +694,11 @@ export class CopilotBase extends Base
 			autoHideDelay: COPILOT_BUTTON_DISABLE_DELAY,
 		});
 
-		setTimeout(() => {
+		const timer = setTimeout(() => {
+			this.#restoreTimers.delete(timer);
 			this.#restoreButtonState(btnUI, previousButtonState);
 		}, COPILOT_BUTTON_DISABLE_DELAY);
+		this.#restoreTimers.add(timer);
 	}
 
 	#showAdditionalInfo(data: CoPilotAdditionalInfoData, item: ConfigurableItem): void

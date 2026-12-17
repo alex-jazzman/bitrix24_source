@@ -574,6 +574,23 @@ if(typeof BX.Crm.EntityEditor === "undefined")
 		}
 		return this._attributeManager;
 	};
+	BX.Crm.EntityEditor.prototype.applyLayout = function(layout)
+	{
+		if(!BX.type.isPlainObject(layout))
+		{
+			return;
+		}
+
+		if(layout.hasOwnProperty("attributeConfig"))
+		{
+			this._settings["attributeConfig"] = BX.prop.getObject(layout, "attributeConfig", null);
+			// the field attributes depend on the stages of the category, the manager is created anew on demand
+			this._attributeManager = null;
+		}
+
+		// the parent recreates the ajax form with the new context and ajaxData through the overrides of this class
+		BX.Crm.EntityEditor.superclass.applyLayout.apply(this, [ layout ]);
+	};
 	BX.Crm.EntityEditor.prototype.registerActiveControl = function(control)
 	{
 		var index = this.getActiveControlIndex(control);
@@ -960,7 +977,20 @@ if(typeof BX.Crm.EntityEditor === "undefined")
 			validator.addResult(this._userFieldManager.validate(result));
 		}
 
-		return validator.validate();
+		// The UF manager clears field errors when its asynchronous validation finishes.
+		const validateAddresses = (status) => {
+			for (const control of this._activeControls)
+			{
+				if (control instanceof BX.Crm.EntityEditorUserField)
+				{
+					control.validateAddress(result);
+				}
+			}
+			return status;
+		};
+		const status = validator.validate();
+
+		return BX.Type.isFunction(status?.then) ? status.then(validateAddresses) : validateAddresses(status);
 	};
 	BX.Crm.EntityEditor.prototype.getActionEventArguments = function()
 	{
@@ -994,6 +1024,116 @@ if(typeof BX.Crm.EntityEditor === "undefined")
 		// {
 		// 	this._controls[i].processSchemeChange();
 		// }
+	};
+	BX.Crm.EntityEditor.prototype.savePageTitle = function(title)
+	{
+		const parentWindow = window.top;
+		let parentBx = null;
+		let entityEvent = null;
+		let updateEventName = '';
+		try
+		{
+			parentBx = parentWindow.BX;
+			entityEvent = parentBx && parentBx.Crm && parentBx.Crm.EntityEvent;
+			updateEventName = entityEvent && entityEvent.names && entityEvent.names.update;
+			if (
+				!parentBx || !BX.Type.isFunction(parentBx.ajax)
+				|| !entityEvent || !BX.Type.isFunction(entityEvent.fireUpdate)
+				|| !BX.Type.isStringFilled(updateEventName)
+				|| !parentBx.localStorage || !BX.Type.isFunction(parentBx.localStorage.get)
+				|| !BX.Type.isFunction(parentBx.onCustomEvent)
+			)
+			{
+				parentBx = null;
+			}
+		}
+		catch (error)
+		{
+			parentBx = null;
+		}
+		if (
+			window === parentWindow || !parentBx || this._isNew
+			|| !BX.Type.isInteger(this._entityTypeId) || this._entityTypeId <= 0
+			|| !BX.Type.isInteger(this._entityId) || this._entityId <= 0
+		)
+		{
+			BX.Crm.EntityEditor.superclass.savePageTitle.apply(this, [title]);
+			return;
+		}
+
+		title = BX.util.trim(title);
+		if (!this._enablePageTitleControls || title === '')
+		{
+			return;
+		}
+
+		this._model.setCaption(title);
+		let data = {
+			ACTION: 'SAVE',
+			ACTION_ENTITY_ID: this._entityId,
+			ACTION_ENTITY_TYPE: this.getEntityTypeForAction(),
+			PARAMS: BX.prop.getObject(this._context, 'PARAMS', {}),
+		};
+		this._model.prepareCaptionData(data);
+		data = BX.mergeEx(data, this.prepareControllersData(data));
+
+		const entityTypeId = this._entityTypeId;
+		const entityId = this._entityId;
+		const externalContextId = BX.Type.isString(this._externalContextId) ? this._externalContextId : '';
+		const eventParams = this.prepareEventParams({});
+		const frameElement = window.frameElement;
+
+		// Closing a non-cached slider destroys the iframe and aborts its requests.
+		parentBx.ajax({
+			url: this._serviceUrl,
+			method: 'POST',
+			dataType: 'json',
+			data,
+			onsuccess: (result) => {
+				if (frameElement && frameElement.isConnected)
+				{
+					this.onSaveSuccess(result);
+					return;
+				}
+
+				if (
+					!BX.Type.isPlainObject(result)
+					|| !BX.prop.getObject(result, 'ENTITY_DATA', null)
+					|| BX.prop.getObject(result, 'CHECK_ERRORS', null)
+					|| BX.prop.getString(result, 'ERROR', '') !== ''
+					|| BX.prop.getBoolean(result, 'RESTRICTION', false)
+				)
+				{
+					return;
+				}
+
+				const updateParams = BX.mergeEx(BX.prop.getObject(result, 'EVENT_PARAMS', {}), eventParams);
+				updateParams.entityId = entityId;
+				updateParams.entityData = result.ENTITY_DATA;
+				const entityInfo = BX.prop.getObject(result, 'ENTITY_INFO', null);
+				if (entityInfo)
+				{
+					updateParams.entityInfo = entityInfo;
+				}
+				const previousUpdate = parentBx.localStorage.get(updateEventName);
+				const previousNotificationId = BX.prop.getString(previousUpdate, 'notificationId', '');
+				entityEvent.fireUpdate(
+					entityTypeId, entityId, externalContextId, this.makeLocalStorageSafeObject(updateParams),
+				);
+				const currentUpdate = parentBx.localStorage.get(updateEventName);
+				const notificationId = BX.prop.getString(currentUpdate, 'notificationId', '');
+				if (BX.Type.isPlainObject(currentUpdate) && notificationId !== '' && notificationId !== previousNotificationId)
+				{
+					const localUpdate = { ...currentUpdate };
+					delete localUpdate.sliderUrl;
+					parentBx.onCustomEvent(
+						parentWindow,
+						'onLocalStorageSet',
+						[{ key: updateEventName, value: localUpdate, oldValue: previousUpdate }],
+					);
+				}
+			},
+		});
 	};
 	BX.Crm.EntityEditor.prototype.onSaveSuccess = function(result, params)
 	{

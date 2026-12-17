@@ -11,6 +11,7 @@ use Bitrix\Disk\FileLink;
 use Bitrix\Disk\Folder;
 use Bitrix\Disk\FolderLink;
 use Bitrix\Disk\Integration\Bitrix24Manager;
+use Bitrix\Disk\Internal\Service\Rights\RightsRevokeSessionTerminator;
 use Bitrix\Disk\Internal\Service\UnifiedLink\UnifiedLinkAccessService;
 use Bitrix\Disk\Internals\Error\Error;
 use Bitrix\Disk\Internals\ExternalLinkTable;
@@ -243,7 +244,7 @@ class DiskFolderListAjaxController extends \Bitrix\Disk\Internals\Controller
 		$this->sendJsonSuccessResponse(array(
 			'rights' => $rightsByAccessCode,
 			'accessCodeNames' => $names,
-			'tasks' => $rightsManager->getTasks(),
+			'tasks' => $rightsManager->getAssignableTasks(),
 			'destination' => array(
 				'items' => array(
 					'users' => $destination['USERS'],
@@ -460,7 +461,7 @@ class DiskFolderListAjaxController extends \Bitrix\Disk\Internals\Controller
 			'showExtendedRights' => $storage->isEnabledShowExtendedRights(),
 			'rights' => $rightsByAccessCode,
 			'accessCodeNames' => $names,
-			'tasks' => $rightsManager->getTasks(),
+			'tasks' => $rightsManager->getAssignableTasks(),
 		]);
 	}
 
@@ -520,7 +521,7 @@ class DiskFolderListAjaxController extends \Bitrix\Disk\Internals\Controller
 			],
 			'rights' => $rightsByAccessCode,
 			'accessCodeNames' => $names,
-			'tasks' => $rightsManager->getTasks(),
+			'tasks' => $rightsManager->getAssignableTasks(),
 		]);
 	}
 
@@ -868,6 +869,10 @@ class DiskFolderListAjaxController extends \Bitrix\Disk\Internals\Controller
 		if($rightsManager->set($object, array_merge($newRights, $detachedRights, $specificOnlyNegativeRights->toArray())))
 		{
 			$this->updateSharingTasks($changedDomainRights);
+			$this->serviceLocator->get(RightsRevokeSessionTerminator::class)->scheduleFor(
+				$object->getRealObject(),
+				(int)$this->getUser()->getId(),
+			);
 
 			$this->sendJsonSuccessResponse();
 		}
@@ -1243,7 +1248,7 @@ class DiskFolderListAjaxController extends \Bitrix\Disk\Internals\Controller
 			$newExtendedRightsReformat = array();
 			foreach($extendedRights as $entityId => $right)
 			{
-				if ($rightsManager->isValidTaskName($right['right']))
+				if ($rightsManager->isValidSharingTaskName($right['right']))
 				{
 					$newExtendedRightsReformat[$entityId] = $right['right'];
 				}

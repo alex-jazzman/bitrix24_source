@@ -1,0 +1,26 @@
+.crm-system-field-lang-panel__picker
+{
+	display: flex;
+	flex-direction: column;
+}
+
+/* a display of our own beats the one the browser gives a hidden element, so it is named again here */
+.crm-system-field-lang-panel__picker[hidden]
+{
+	display: none;
+}
+
+.crm-system-field-lang-panel__picker-list
+{
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: var(--ui-space-inline-sm);
+	margin-top: var(--ui-space-stack-xs);
+}
+
+.crm-system-field-lang-panel__picker-empty
+{
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-xs);
+}

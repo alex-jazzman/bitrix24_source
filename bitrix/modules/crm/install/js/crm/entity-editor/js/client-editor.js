@@ -27,6 +27,7 @@ if(typeof BX.Crm.EntityEditorClientSearchBox === "undefined")
 		this._clientEntityEditorFields = null;
 		this._clientEntityEditorFieldsParams = null;
 		this._clientEntityEditorChangeHandler =  BX.delegate(this.onClientEntityEditorChange, this);
+		this._titleDuplicateControlConfig = null;
 
 		this._container = null;
 		this._wrapper = null;
@@ -98,6 +99,11 @@ if(typeof BX.Crm.EntityEditorClientSearchBox === "undefined")
 		this.creatingItem = null;
 
 		this._selectEntityExternalHandler = null;
+
+		// The window of contacts of the field: the loader also tells whether the contact is bound to the card.
+		this._checkOwnerBinding = false;
+		this._isEntityAlreadyBound = null;
+		this._isFocusPending = false;
 	};
 	BX.Crm.EntityEditorClientSearchBox.prototype =
 		{
@@ -147,10 +153,15 @@ if(typeof BX.Crm.EntityEditorClientSearchBox === "undefined")
 				this._clientEntityEditorFieldsParams = BX.prop.get(this._settings, "clientEditorFieldsParams", {});
 
 				this._enableRequisiteSelection = BX.prop.getBoolean(this._settings, "enableRequisiteSelection", false);
+				this._checkOwnerBinding = BX.prop.getBoolean(this._settings, "checkOwnerBinding", false);
 			},
 			getMessage: function(name)
 			{
 				return BX.prop.getString(BX.Crm.EntityEditorClientSearchBox.messages, name);
+			},
+			isEntityAlreadyBound: function()
+			{
+				return this._isEntityAlreadyBound;
 			},
 			getEntity: function()
 			{
@@ -473,6 +484,7 @@ if(typeof BX.Crm.EntityEditorClientSearchBox === "undefined")
 
 				this.releaseEntityEditor();
 				this._hasLayout = false;
+				this._isFocusPending = false;
 			},
 			release: function()
 			{
@@ -483,6 +495,8 @@ if(typeof BX.Crm.EntityEditorClientSearchBox === "undefined")
 			{
 				if (this._clientEntityEditor)
 				{
+					this.unregisterTitleDuplicateControlField();
+
 					BX.Event.EventEmitter.unsubscribe(
 						this,
 						'onSelectEntityExternal',
@@ -492,6 +506,53 @@ if(typeof BX.Crm.EntityEditorClientSearchBox === "undefined")
 					this._clientEntityEditor.release();
 					this._clientEntityEditor = null;
 				}
+			},
+			registerTitleDuplicateControlField: function()
+			{
+				if (
+					this._titleDuplicateControlConfig
+					|| !this._clientEntityEditor
+					|| !this._searchInput
+					|| !this.isNewEntity()
+					|| this._entityTypeName !== BX.CrmEntityType.names.contact
+				)
+				{
+					return;
+				}
+
+				var duplicateManager = this._clientEntityEditor.getDuplicateManager();
+				if (
+					!duplicateManager
+					|| !duplicateManager.isEnabled()
+					|| !duplicateManager.getGroupInfo('title')
+				)
+				{
+					return;
+				}
+
+				var config = {
+					groupId: 'title',
+					field: {
+						id: 'TITLE',
+						element: this._searchInput
+					}
+				};
+
+				if (duplicateManager.registerField(config))
+				{
+					this._titleDuplicateControlConfig = config;
+				}
+			},
+			unregisterTitleDuplicateControlField: function()
+			{
+				if (!this._titleDuplicateControlConfig)
+				{
+					return;
+				}
+
+				var duplicateManager = this._clientEntityEditor.getDuplicateManager();
+				duplicateManager.unregisterField(this._titleDuplicateControlConfig);
+				this._titleDuplicateControlConfig = null;
 			},
 			validate: function(result)
 			{
@@ -743,6 +804,19 @@ if(typeof BX.Crm.EntityEditorClientSearchBox === "undefined")
 				{
 					this._searchInput.focus();
 				}
+			},
+			// The input may be attached later, after the recently used items are loaded: then it gets the focus,
+			// unless the focus has gone somewhere in the meantime.
+			focusWhenReady: function()
+			{
+				if (this._searchInput && this._searchInput.isConnected)
+				{
+					this._searchInput.focus();
+
+					return;
+				}
+
+				this._isFocusPending = this._hasLayout;
 			},
 			hasValue: function()
 			{
@@ -1129,6 +1203,16 @@ if(typeof BX.Crm.EntityEditorClientSearchBox === "undefined")
 						'data': BX.prop.get(this._clientEntityEditorFieldsParams, 'REQUISITES', {})
 					});
 
+					// A multifield closed to the user is not offered by the editor at all.
+					var multifields = BX.prop.getArray(this._clientEntityEditorFieldsParams, 'MULTIFIELDS', ['PHONE', 'EMAIL']);
+					var isOffered = function(field)
+					{
+						return ['PHONE', 'EMAIL'].indexOf(field.name) < 0 || multifields.indexOf(field.name) > -1;
+					};
+					visibleFields = visibleFields.filter(isOffered);
+					fields.current = fields.current.filter(isOffered);
+					fields.available = fields.available.filter(isOffered);
+
 					var sectionId = editorId + '_SECTION';
 
 					var config = BX.UI.EntityConfig.create(
@@ -1258,6 +1342,7 @@ if(typeof BX.Crm.EntityEditorClientSearchBox === "undefined")
 						}
 					);
 					this._clientEntityEditor.addControlChangeListener(this._clientEntityEditorChangeHandler);
+					this.registerTitleDuplicateControlField();
 					this._clientEntityEditor._toolPanel = BX.Crm.EntityEditorToolPanelProxy.create(
 						this._clientEntityEditor.getId(),
 						{
@@ -1913,6 +1998,13 @@ if(typeof BX.Crm.EntityEditorClientSearchBox === "undefined")
 			},
 			onEntityInfoLoad: function(sender, result)
 			{
+				if (this._checkOwnerBinding)
+				{
+					// Read before setEntity(): the change listeners of the field ask for it.
+					var isAlreadyBound = BX.prop.get(result, "IS_ALREADY_BOUND", null);
+					this._isEntityAlreadyBound = BX.type.isBoolean(isAlreadyBound) ? isAlreadyBound : null;
+				}
+
 				var entityData = BX.prop.getObject(result, "DATA", null);
 				if(entityData)
 				{
@@ -2012,6 +2104,10 @@ if(typeof BX.Crm.EntityEditorClientSearchBox === "undefined")
 					loaderParams.ownerEntityTypeId = BX.CrmEntityType.resolveId(this._editor.getEntityTypeName());
 					loaderParams.ownerEntityId = this._editor.getEntityId();
 				}
+				if (this._checkOwnerBinding)
+				{
+					loaderParams.CHECK_OWNER_BINDING = 'Y';
+				}
 
 				BX.CrmDataLoader.create(
 					this._id,
@@ -2082,6 +2178,16 @@ if(typeof BX.Crm.EntityEditorClientSearchBox === "undefined")
 				BX.Dom.append(this._editButton, boxWrapper);
 				BX.Dom.append(this._changeButton, boxWrapper);
 				BX.Dom.append(this._loadingIcon, boxWrapper);
+
+				if (this._isFocusPending)
+				{
+					this._isFocusPending = false;
+					var activeElement = document.activeElement;
+					if (!BX.type.isElementNode(activeElement) || activeElement === document.body)
+					{
+						this._searchInput.focus();
+					}
+				}
 			},
 		};
 	if(typeof(BX.Crm.EntityEditorClientSearchBox.messages) === "undefined")
@@ -3416,6 +3522,7 @@ if(typeof BX.Crm.ClientEditorEntityPanel === "undefined")
 
 		this._mode = BX.UI.EntityEditorMode.intermediate;
 		this._communicationButtons = null;
+		this._summaryButton = null;
 		this._deleteButton = null;
 
 		this._container = null;
@@ -3648,6 +3755,8 @@ if(typeof BX.Crm.ClientEditorEntityPanel === "undefined")
 					);
 				}
 
+				this.layoutSummaryButton(buttonWrapper);
+
 				if(this._enableCommunications)
 				{
 					this._communicationButtons = [];
@@ -3757,6 +3866,80 @@ if(typeof BX.Crm.ClientEditorEntityPanel === "undefined")
 
 				this._hasLayout = true;
 			},
+			canLaunchSummary: function()
+			{
+				var ownerTypeId = this._editor ? this._editor.getOwnerTypeId() : 0;
+				var entityTypeId = this._entityInfo ? this._entityInfo.getTypeId() : 0;
+				return BX.prop.getBoolean(this._settings, 'enableClientSummary', false)
+					&& (ownerTypeId === BX.CrmEntityType.enumeration.lead
+						|| ownerTypeId === BX.CrmEntityType.enumeration.deal)
+					&& (entityTypeId === BX.CrmEntityType.enumeration.contact
+						|| entityTypeId === BX.CrmEntityType.enumeration.company)
+					&& this._entityInfo.getId() > 0
+					&& this._entityInfo.getSetting('isSummaryLaunchable', false) === true;
+			},
+			layoutSummaryButton: function(container)
+			{
+				if (!this.canLaunchSummary())
+				{
+					BX.removeClass(container, 'crm-entity-widget-client-actions-container--summary');
+					return;
+				}
+
+				BX.addClass(container, 'crm-entity-widget-client-actions-container--summary');
+				this._summaryButton = new BX.UI.Button({
+					className: 'crm-entity-widget-client-summary',
+					color: BX.UI.Button.Color.LIGHT,
+					size: BX.UI.Button.Size.EXTRA_SMALL,
+					icon: BX.UI.Button.Icon.AI,
+					props: {
+						type: 'button',
+						title: BX.message('CRM_AI_SUMMARY_BUTTON_TITLE'),
+						'aria-label': BX.message('CRM_AI_SUMMARY_BUTTON_TEXT'),
+						'data-testid': 'crm-client-summary-button',
+					},
+					onclick: this.onSummaryButtonClick.bind(this),
+				});
+				this._summaryButton.renderTo(container);
+			},
+			onSummaryButtonClick: function()
+			{
+				var button = this._summaryButton;
+				if (!button || button.isDisabled() || button.isWaiting() || !this.canLaunchSummary())
+				{
+					return Promise.resolve();
+				}
+
+				var entityTypeId = this._entityInfo.getTypeId();
+				var entityId = this._entityInfo.getId();
+				var ownerTypeId = this._editor.getOwnerTypeId();
+				var resetWaiting = function() {
+					button.setWaiting(false);
+				};
+				button.setWaiting(true);
+
+				return Promise.resolve()
+					.then(function() {
+						return BX.Runtime.loadExtension('crm.ai.summary-launch');
+					})
+					.then(function(extension) {
+						if (this._summaryButton !== button || !button.getContainer().isConnected
+							|| !this.canLaunchSummary() || this._entityInfo.getId() !== entityId
+							|| this._entityInfo.getTypeId() !== entityTypeId
+							|| this._editor.getOwnerTypeId() !== ownerTypeId)
+						{
+							return;
+						}
+
+						return extension.SummaryLaunch.launch({
+							entityTypeId: entityTypeId,
+							entityId: entityId,
+							subSection: ownerTypeId === BX.CrmEntityType.enumeration.lead
+								? extension.SubSection.LeadClientField : extension.SubSection.DealClientField,
+						});
+					}.bind(this))
+					.then(resetWaiting, resetWaiting);
+			},
 			release: function()
 			{
 				this.clearLayout();
@@ -3769,6 +3952,7 @@ if(typeof BX.Crm.ClientEditorEntityPanel === "undefined")
 				}
 
 				this._communicationButtons = null;
+				this._summaryButton = null;
 				this._titleIcon = null;
 				this._wrapper = BX.remove(this._wrapper);
 				this._hasLayout = false;

@@ -1,6 +1,7 @@
 import { ConfigProvider } from './providers/config-provider';
 import { EventType } from './providers/event-type';
-import { Loader } from 'main.loader';
+
+const LOADER_SLIDER_URL = 'rest:app-form.loader';
 
 export type FormConfig = {
 	config: string
@@ -29,15 +30,11 @@ export class AppForm
 
 	static sliderLoader()
 	{
-		top.BX.SidePanel.Instance.open('rest:app-form.loader', {
+		top.BX.SidePanel.Instance.open(LOADER_SLIDER_URL, {
 			width: 575,
-			contentCallback: (slider) => {
-				const loader = new Loader({
-					target: slider.getFrameWindow(),
-				});
-
-				return loader.show();
-			},
+			// The slider shows its own loader until the content promise settles; buildByAppWithLoader closes the
+			// slider once the config request is over, so the promise never settles
+			contentCallback: () => new Promise(() => {}),
 			requestMethod: 'post',
 			allowChangeHistory: false,
 		});
@@ -57,10 +54,13 @@ export class AppForm
 		const provider = new ConfigProvider(clientId, eventType);
 		AppForm.sliderLoader();
 
-		return provider.fetch().then((response) => {
-			top.BX.SidePanel.Instance.close(true);
-			top.BX.SidePanel.Instance.destroy('loader');
+		const closeLoader = () => {
+			const slider = top.BX.SidePanel.Instance.getSlider(LOADER_SLIDER_URL);
+			slider?.close(true, () => slider.destroy());
+		};
 
+		// ajax.runAction answers with the legacy BX.Promise, which has no finally
+		return Promise.resolve(provider.fetch()).finally(closeLoader).then((response) => {
 			return (new AppForm(response.data));
 		});
 	}

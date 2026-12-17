@@ -1,0 +1,59 @@
+.intranet-implementation-section-subsection-card {
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	min-width: 0;
+	padding: 16px;
+	border-radius: 12px;
+	gap: 8px;
+	background: var(--ui-color-bg-content-primary);
+	box-shadow: 0 0 8px rgba(0, 0, 0, .08);
+}
+
+.intranet-implementation-section-subsection-card.--disabled {
+	background: var(--ui-color-bg-content-secondary);
+}
+
+.intranet-implementation-section-subsection-card__header {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+	gap: var(--ui-space-inline-xs);
+}
+
+.intranet-implementation-section-subsection-card__title {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.intranet-implementation-section-subsection-card__counter,
+.intranet-implementation-section-subsection-card__reason {
+	color: var(--ui-color-base-3);
+}
+
+.intranet-implementation-section-subsection-card__progress {
+	display: flex;
+	align-items: stretch;
+	width: 63px;
+	height: 6px;
+	border-radius: var(--ui-border-radius-pill);
+	padding: 2px;
+	gap: 2px;
+}
+
+.intranet-implementation-section-subsection-card__progress-segment {
+	flex: 1 1 0;
+	height: 100%;
+	border-radius: var(--ui-border-radius-3xs);
+	background: #deedff;
+}
+
+.intranet-implementation-section-subsection-card__progress-segment.--completed {
+	background: linear-gradient(90deg, #51a1ff, #006ff2);
+}
+
+.intranet-implementation-section-subsection-card__steps {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+}

@@ -64,18 +64,20 @@
 	color: inherit;
 	font: inherit;
 	text-align: inherit;
+	border-radius: var(--ui-border-radius-pill);
+	transition: background-color 150ms ease;
 }
 
 .tasks-field-results-result-author-name {
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 	padding-right: var(--ui-space-inline-sm);
 	padding-left: var(--ui-space-inline-2xs2);
 	transition: .2s all;
 }
 
-.tasks-field-results-result-author-name:hover,
+.tasks-field-results-result-author:hover,
 .tasks-field-results-result-author-border-clickable:hover {
-	color: var(--ui-color-base-2);
+	background: var(--ui-color-accent-soft-blue-3);
 }
 
 .tasks-field-results-result-files {

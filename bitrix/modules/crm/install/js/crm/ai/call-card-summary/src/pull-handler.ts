@@ -1,6 +1,12 @@
 import 'pull.client';
 
-import { getState, SummaryStatus, type SummaryState, type SummaryStatusValue } from './service/summary-api';
+import {
+	getState,
+	SummaryApiError,
+	SummaryStatus,
+	type SummaryState,
+	type SummaryStatusValue,
+} from './service/summary-api';
 
 /**
  * EVENT-01. The signal is addressed to the person who asked for the summary and carries no text of it:
@@ -27,6 +33,7 @@ export type SummaryStateHolder = {
 	callId: string,
 	known: () => SummaryState,
 	apply: (state: SummaryState) => void,
+	refuse?: (error: SummaryApiError) => void,
 
 	/**
 	 * Whether the tab is still in the document. Nothing on the side of the call window tells the tab
@@ -131,10 +138,24 @@ export function createSignalHandler(holder: SummaryStateHolder): (params: Signal
 			return;
 		}
 
-		const state: SummaryState | null = await getState(holder.callId).catch(() => null);
-		if (state !== null)
+		const isCurrent = (): boolean => holder.isAlive?.() !== false
+			&& isAboutOwnClient(known, holder.known())
+		;
+
+		try
 		{
-			holder.apply(state);
+			const state = await getState(holder.callId);
+			if (isCurrent())
+			{
+				holder.apply(state);
+			}
+		}
+		catch (error)
+		{
+			if (isCurrent() && error instanceof SummaryApiError)
+			{
+				holder.refuse?.(error);
+			}
 		}
 	};
 }

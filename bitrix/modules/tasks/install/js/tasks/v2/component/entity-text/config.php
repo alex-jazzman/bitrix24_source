@@ -17,6 +17,7 @@ $config = [
 		'tasks.v2.component.elements.user-field-widget-component',
 		'tasks.v2.const',
 		'tasks.v2.core',
+		'tasks.v2.lib.id-utils',
 		'tasks.v2.provider.service.file-service',
 		'ui.bbcode.formatter.html-formatter',
 		'ui.icon-set.api.vue',

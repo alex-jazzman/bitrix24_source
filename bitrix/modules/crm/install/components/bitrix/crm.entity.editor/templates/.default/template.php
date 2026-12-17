@@ -28,6 +28,12 @@ use Bitrix\Main\Web\Json;
 
 Main\UI\Extension::load("ui.label");
 Main\UI\Extension::load("crm.entity-editor");
+$openUserFieldEditorInSlider = $arParams['OPEN_USER_FIELD_EDITOR_IN_SLIDER'] ?? false;
+if ($openUserFieldEditorInSlider)
+{
+	Main\UI\Extension::load('main.sidepanel');
+	Crm\Service\Container::getInstance()->getRouter()->renderBindAnchors();
+}
 Main\UI\Extension::load('crm.entity-editor.user-field-manager');
 Main\UI\Extension::load("crm.entity-editor.field.requisite");
 Main\UI\Extension::load("ui.icons.b24");
@@ -311,6 +317,9 @@ if (!empty($htmlEditorConfigs))
 	}
 	?></div>
 <?php endif ?>
+<?php
+$systemFieldDescriptionEnabled = $arResult['SYSTEM_FIELD_FEATURE_FLAGS']['crmSystemFieldDescriptionEnabled'];
+?>
 <script>
 	BX.ready(
 		function()
@@ -985,10 +994,49 @@ if (!empty($htmlEditorConfigs))
 						analyticsConfig: <?= CUtil::PhpToJSObject($arResult['ANALYTICS_CONFIG'] ?? []) ?>,
 						personalViewAllowed: <?= $arResult['PERSONAL_VIEW_ALLOWED'] ? 'true' : 'false'?>,
 						mainCanHandleUfTooltips: <?= JSON::encode($arResult['MAIN_CAN_HANDLE_UF_TOOLTIPS']) ?>,
+						crmSystemFieldDescriptionEnabled: <?= JSON::encode($systemFieldDescriptionEnabled) ?>,
 						hostColumnForQuickEditorId: <?= JSON::encode($arResult['HOST_COLUMN_FOR_QUICK_EDITOR_ID']) ?>,
 					}
 				)
 			);
+			<?php if (
+				$openUserFieldEditorInSlider
+				&& $arResult['ENABLE_USER_FIELD_CREATION']
+				&& !empty($arResult['USER_FIELD_CREATE_PAGE_URL'])
+			): ?>
+			BX.Event.EventEmitter.subscribe('BX.UI.EntityConfigurationManager:onCreateClick', function(event) {
+				var data = event.getData();
+				var editor = BX.Crm.EntityEditor.get("<?=CUtil::JSEscape($guid)?>");
+				if (data.isCanceled || BX.Crm.EntityEditor.getDefault() !== editor)
+				{
+					return;
+				}
+
+				event.setData({ ...data, isCanceled: true });
+				BX.SidePanel.Instance.open(<?=Json::encode((string)$arResult['USER_FIELD_CREATE_PAGE_URL'])?>, {
+					allowChangeHistory: false,
+					cacheable: false,
+					events: {
+						onClose: function(sliderEvent) {
+							var userFieldData = sliderEvent.getSlider().getData().get('userFieldData');
+							if (typeof userFieldData !== 'string' || !userFieldData)
+							{
+								return;
+							}
+
+							if (editor.isChanged())
+							{
+								BX.UI.Dialogs.MessageBox.alert(BX.message('CRM_TYPE_ITEM_SAVE_EDITOR_AND_RELOAD'));
+							}
+							else
+							{
+								window.location.reload();
+							}
+						}
+					}
+				});
+			});
+			<?php endif; ?>
 		}
 	);
 </script>

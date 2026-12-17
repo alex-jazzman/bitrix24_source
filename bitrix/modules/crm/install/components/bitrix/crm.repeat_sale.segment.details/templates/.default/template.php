@@ -20,6 +20,7 @@ Extension::load([
 $data = $arResult['data'] ?? [];
 $config = [
 	'readOnly' => $arResult['readOnly'] ?? true,
+	'copilotSettings' => $arResult['copilotSettings'] ?? [],
 ];
 $analytics = [
 	'section' => $arResult['analytics']['section'],

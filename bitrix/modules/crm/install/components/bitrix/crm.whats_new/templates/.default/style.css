@@ -1,6 +1,6 @@
 .crm-whats-new-slides-wrapper {
 	white-space: normal;
-	background-color: #e5f9ff;
+	background-color: var(--ui-color-raw-bg-eff, #e5f9ff);
 }
 
 .crm-whats-new-slide {
@@ -18,11 +18,11 @@
 
 .crm-whats-new-slide .crm-whats-new-slide-inner-title {
 	font-size: 16px;
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 }
 
 .crm-whats-new-slide p {
-	color: #6A737F;
+	color: var(--ui-color-raw-text-677, #6A737F);
 	max-width: 400px;
 }
 
@@ -51,8 +51,8 @@
 	width: 100%;
 	max-width: 400px;
 	border-radius: 10px;
-	border: 0 solid rgba(255, 255, 255, 0.14);
-	background: rgba(255, 255, 255, 0.16);
+	border: 0 solid var(--ui-color-raw-border-fff-a2, rgba(255, 255, 255, 0.14));
+	background: var(--ui-color-raw-bg-fff-a2, rgba(255, 255, 255, 0.16));
 	backdrop-filter: blur(12px);
 	text-transform: none;
 	font-size: var(--ui-font-size-md, 14px);

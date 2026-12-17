@@ -9,6 +9,7 @@ return [
 	'rel' => [
 		'disk.docked-uploader.internal.const.conflict-policy',
 		'disk.docked-uploader.internal.const.status',
+		'disk.docked-uploader.internal.feature.analytics',
 		'disk.docked-uploader.internal.feature.grid-refresh',
 		'disk.docked-uploader.internal.infrastructure.service.queue-service',
 		'disk.docked-uploader.internal.lib.chunk',

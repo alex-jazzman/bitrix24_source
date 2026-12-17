@@ -27,23 +27,32 @@ type CommentEditorConfigDto = {
 	copilot?: Object | null;
 };
 
-type CommentEditorOverrides = {
-	events?: {
-		[eventName: string]: (event: BX.Event.BaseEvent) => void;
-	};
-};
-
-type AttachmentId = number | string;
-
 type CommentEditorConfigError = {
 	code: string;
 	message: string;
 };
 
+type CommentEditorOverrides = {
+	events?: {
+		[eventName: string]: (event: BX.Event.BaseEvent) => void;
+	};
+	layout?: CommentTextAreaLayout;
+};
+
+/**
+ * The look of the comment field: 'message' is the add form of the menu bar and the comment edited in the feed,
+ * laid out as the editor of the message tab; 'default' is the former view of the field, the value by default.
+ */
+type CommentTextAreaLayout = 'default' | 'message';
+
+type AttachmentId = number | string;
+
 declare namespace BX.Crm.Timeline.Editors {
 	function fetchCommentEditorConfig(params: CommentEditorConfigParams): Promise<CommentEditorConfig>;
 
 	function mapConfigDto(dto: CommentEditorConfigDto): CommentEditorConfig;
+
+	function mapConfigError(response: unknown): CommentEditorConfigError;
 
 	const COMMENT_EXTRA_PLUGINS: string[];
 

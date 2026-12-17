@@ -24,10 +24,4 @@ export function resolveStageVisual(color, semantics, options = {})
 	});
 }
 
-export class StageEditorIntegration extends BaseStageEditorIntegration
-{
-	constructor(options)
-	{
-		super(options);
-	}
-}
+export { BaseStageEditorIntegration as StageEditorIntegration };

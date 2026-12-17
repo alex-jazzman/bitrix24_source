@@ -24,6 +24,11 @@ export const ModeButton = {
 			type: Boolean,
 			default: true,
 		},
+		// prototype: the row of the request goes out of reach while the dictation runs
+		isLocked: {
+			type: Boolean,
+			default: false,
+		},
 	},
 	emits: ['clearMode'],
 
@@ -56,6 +61,11 @@ export const ModeButton = {
 		},
 		chipDesign(): ChipDesignItem
 		{
+			if (this.isLocked)
+			{
+				return ChipDesign.OutlineNoAccent;
+			}
+
 			if (this.isTempChat)
 			{
 				return ChipDesign.Outline;
@@ -83,7 +93,7 @@ export const ModeButton = {
 	methods: {
 		toggleMenu()
 		{
-			if (this.isTempChat)
+			if (this.isLocked || this.isTempChat)
 			{
 				return;
 			}
@@ -98,7 +108,7 @@ export const ModeButton = {
 		},
 		clearMode()
 		{
-			if (this.isTempChat)
+			if (this.isLocked || this.isTempChat)
 			{
 				return;
 			}
@@ -113,7 +123,7 @@ export const ModeButton = {
 	template: `
 		<ToolbarHint 
 			:text="loc('IM_CONTENT_COPILOT_MODE_BUTTON_HINT')" 
-			:hintEnabled="!isExpanded && !isMenuOpen"
+			:hintEnabled="!isExpanded && !isMenuOpen && !isLocked"
 		>
 			<Chip
 				ref="button"

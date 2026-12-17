@@ -1,4 +1,4 @@
-import { Core } from 'booking.core';
+import { bookingStore } from 'booking.lib.store';
 import { Grid, Model } from 'booking.const';
 
 import { GridDay } from './grid-day';
@@ -17,7 +17,7 @@ export class GridFactory
 	{
 		if (!params)
 		{
-			const isWeekMode = Core.getStore().getters[`${Model.Interface}/isWeekMode`];
+			const isWeekMode = bookingStore.get().getters[`${Model.Interface}/isWeekMode`];
 
 			return isWeekMode ? gridWeek : gridDay;
 		}

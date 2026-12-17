@@ -1,7 +1,7 @@
 import { Event, Extension, Loc, Runtime, Type } from 'main.core';
 import { sendData } from 'ui.analytics';
 import { Center as NotificationCenter } from 'ui.notification';
-import { openUrl } from 'vibecodeconnector.open-app';
+import { openPlatform } from 'vibecodeconnector.open-platform';
 
 export type AppCreationMode = 'create' | 'fallback';
 
@@ -22,7 +22,6 @@ type Settings = {
 	available: boolean,
 	createInIframe: boolean,
 	vibecodeUrl: string,
-	fallbackUrl: string,
 	cabinetUrl: string,
 };
 
@@ -51,7 +50,6 @@ function getSettings(): Settings
 		available: settings.get('available', false) === true,
 		createInIframe: settings.get('createInIframe', false) === true,
 		vibecodeUrl: settings.get('vibecodeUrl', ''),
-		fallbackUrl: settings.get('fallbackUrl', ''),
 		cabinetUrl: settings.get('cabinetUrl', ''),
 	};
 }
@@ -92,7 +90,7 @@ async function openAppCreationInternal(
 	{
 		sendAnalytics('fallback', options);
 		options.onOpen?.('fallback');
-		openUrl(settings.fallbackUrl);
+		openPlatform();
 
 		return;
 	}
@@ -116,14 +114,14 @@ async function openAppCreationInternal(
 
 		if (!opened)
 		{
-			fallBack(settings.fallbackUrl);
+			fallBack();
 		}
 	}
 	catch
 	{
 		if (isCurrent())
 		{
-			fallBack(settings.fallbackUrl);
+			fallBack();
 		}
 	}
 }
@@ -136,24 +134,16 @@ export function openVibecodeCabinet(): boolean
 		return false;
 	}
 
-	const cabinetWindow = window.open(cabinetUrl, '_blank');
-	if (!cabinetWindow)
-	{
-		return false;
-	}
-
-	cabinetWindow.opener = null;
-
-	return true;
+	return openPlatform();
 }
 
-function fallBack(fallbackUrl: string): void
+function fallBack(): void
 {
 	NotificationCenter.notify({
 		content: Loc.getMessage('VIBECODECONNECTOR_APP_CREATION_UNAVAILABLE') ?? '',
 	});
 
-	openUrl(fallbackUrl);
+	openPlatform();
 }
 
 export function bindAppCreation(node: Element, options: AppCreationOptions = {}): (() => void) | null

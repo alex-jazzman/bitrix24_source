@@ -5,7 +5,7 @@ import 'ui.icon-set.main';
 
 import { Model } from 'booking.const';
 import { Message } from 'booking.component.actions-popup';
-import { bookingActionsService } from 'booking.provider.service.booking-actions-service';
+import { bookingActionsFeature } from 'booking.feature.booking-actions';
 import type { BookingModel } from 'booking.model.bookings';
 import type { ResourceModel } from 'booking.model.resources';
 import type { ClientData, ClientModel } from 'booking.model.clients';
@@ -90,7 +90,7 @@ export const BookingMessage = {
 		{
 			try
 			{
-				await bookingActionsService.sendMessage(this.bookingId, notificationType);
+				await bookingActionsFeature.sendMessage(this.bookingId, notificationType);
 				void this.fetchMessageData();
 			}
 			catch (result)
@@ -108,7 +108,7 @@ export const BookingMessage = {
 		{
 			this.isLoading = true;
 
-			await bookingActionsService.getMessageData(this.bookingId);
+			await bookingActionsFeature.getMessageData(this.bookingId);
 
 			this.isLoading = false;
 		},

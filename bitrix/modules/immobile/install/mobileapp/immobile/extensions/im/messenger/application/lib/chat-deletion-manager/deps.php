@@ -9,6 +9,7 @@ return [
 		'im:messenger/lib/helper',
 		'im:messenger/lib/logger',
 		'im:messenger/provider/data',
+		'im:messenger/provider/services/recent',
 	],
 	'bundle' => [
 		'./src/const',

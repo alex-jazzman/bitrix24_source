@@ -31,6 +31,10 @@
 	color: #333;
 }
 
+.tasks-scrum-epic-form-header-title.--editing {
+	border-bottom-color: var(--ui-color-base-3, #828b95);
+}
+
 .tasks-scrum-epic-form-header-title-control {
 	width: 100%;
 	box-sizing: border-box;
@@ -48,7 +52,7 @@
 }
 
 .tasks-scrum-epic-form-description.--editing {
-	border-bottom: 1px solid rgba(82, 92, 105, 0.2);
+	border-bottom: 1px solid var(--ui-color-base-3, #828b95);
 }
 
 .tasks-scrum-epic-header-color {
@@ -85,7 +89,7 @@ button.tasks-scrum-epic-header-color:focus-visible {
 	height: 8px;
 	border-left: 2px solid;
 	border-bottom: 2px solid;
-	border-color: rgba(87, 96, 110, 0.51);
+	border-color: var(--ui-color-base-2, #525c69);
 	transform: rotate(-45deg);
 	margin-left: 11px;
 	margin-top: -4px;
@@ -202,14 +206,14 @@ button.tasks-scrum-epic-header-color:focus-visible {
 .tasks-scrum-epics-empty-first-title {
 	font: 37px/1.2 var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-light, 300);
-	color: #525c69;
+	color: var(--ui-color-base-1, #333);
 	margin-bottom: 67px;
 }
 
 .tasks-scrum-epics-empty-second-title {
 	font: 20px/32px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-light, 300);
-	color: #a8adb4;
+	color: var(--ui-color-base-2, #525c69);
 	margin-bottom: 47px;
 }
 
@@ -298,14 +302,16 @@ button.tasks-scrum-epic-header-color:focus-visible {
 }
 
 .tasks-scrum-epic-list-loader,
-.tasks-scrum-epic-j4-view-loader {
+.tasks-scrum-epic-j4-view-loader,
+.tasks-scrum-epic-j4-tasks-loader {
 	display: flex;
 	justify-content: center;
 	padding: var(--ui-space-inset-4xl, 36px) 0;
 }
 
 .tasks-scrum-epic-list-loader::before,
-.tasks-scrum-epic-j4-view-loader::before {
+.tasks-scrum-epic-j4-view-loader::before,
+.tasks-scrum-epic-j4-tasks-loader::before {
 	content: '';
 	flex: none;
 	width: 32px;
@@ -325,7 +331,8 @@ button.tasks-scrum-epic-header-color:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
 	.tasks-scrum-epic-list-loader::before,
-	.tasks-scrum-epic-j4-view-loader::before {
+	.tasks-scrum-epic-j4-view-loader::before,
+	.tasks-scrum-epic-j4-tasks-loader::before {
 		animation: none;
 	}
 }
@@ -401,7 +408,54 @@ button.tasks-scrum-epic-header-color:focus-visible {
 	color: var(--ui-color-base-2, #525c69);
 }
 
-.tasks-scrum-epic-j4-view-loader {
+.tasks-scrum-epic-j4-tasks {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.tasks-scrum-epic-j4-tasks-results {
+	min-width: 0;
+	max-width: 100%;
+}
+
+/* The grid draws the ring of a control in its cell inside the control: the padding keeps it off the text,
+   the negative margin and the wider limit keep the text in place and at the full cell width. */
+.tasks-scrum-epic-task-name {
+	box-sizing: border-box;
+	appearance: none;
+	font: inherit;
+	color: inherit;
+	text-align: inherit;
+	background: transparent;
+	border: 0;
+	padding: 4px;
+	margin: -4px;
+	cursor: pointer;
+	max-width: calc(100% + 8px);
+	overflow-wrap: anywhere;
+}
+
+/* The first data column lays its content 3px off the edge of the cell, which clips: the ring stays inside it. */
+.main-grid-cell-action + .main-grid-cell .tasks-scrum-epic-task-name {
+	margin-left: -3px;
+}
+
+.tasks-scrum-epic-task-name:hover {
+	text-decoration: underline;
+}
+
+.tasks-scrum-epic-task-name:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline, #4a9dff);
+	outline-offset: var(--ui-focus-outline-offset-inset, -2px);
+}
+
+.tasks-scrum-epic-j4-tasks-error button:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline, #4a9dff);
+	outline-offset: var(--ui-focus-outline-offset, 2px);
+}
+
+.tasks-scrum-epic-j4-view-loader,
+.tasks-scrum-epic-j4-tasks-loader {
 	align-items: center;
 	gap: var(--ui-space-inline-sm, 12px);
 	padding-inline: var(--ui-space-inset-md, 16px);
@@ -409,7 +463,8 @@ button.tasks-scrum-epic-header-color:focus-visible {
 	color: var(--ui-color-base-2, #525c69);
 }
 
-.tasks-scrum-epic-j4-view-loader::before {
+.tasks-scrum-epic-j4-view-loader::before,
+.tasks-scrum-epic-j4-tasks-loader::before {
 	width: 24px;
 	height: 24px;
 }

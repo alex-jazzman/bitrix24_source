@@ -22,6 +22,16 @@ if (!CModule::IncludeModule('crm') || !CCrmSecurityHelper::IsAuthorized() || !ch
 	die();
 }
 
+if (\Bitrix\Crm\Component\DisableHelpers\OldInvoiceAccess::shouldCloseUi())
+{
+	$response = \Bitrix\Main\Context::getCurrent()->getResponse()->copyHeadersTo(
+		new \Bitrix\Main\Engine\Response\Json(
+			\Bitrix\Crm\Component\DisableHelpers\OldInvoiceAccess::getAjaxError()
+		)
+	);
+	\Bitrix\Main\Application::getInstance()->end(0, $response);
+}
+
 global $APPLICATION;
 Header('Content-Type: text/html; charset='.LANG_CHARSET);
 $APPLICATION->ShowAjaxHead();

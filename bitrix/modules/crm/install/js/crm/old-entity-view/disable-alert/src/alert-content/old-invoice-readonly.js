@@ -10,17 +10,15 @@ export type OldInvoiceReadonlyAlertContentOptions = {
 
 export default class OldInvoiceReadonlyAlertContent
 {
-	#alertContainer: HTMLElement;
 	#isAdmin: boolean;
 
-	constructor(alertContainer: HTMLElement, options: OldInvoiceReadonlyAlertContentOptions)
+	constructor(_alertContainer: HTMLElement, options: OldInvoiceReadonlyAlertContentOptions)
 	{
 		if (!Type.isBoolean(options.isAdmin))
 		{
 			throw new TypeError('OldCardLayout.DisableAlert: \'isAdmin\' must be boolean');
 		}
 
-		this.#alertContainer = alertContainer;
 		this.#isAdmin = options.isAdmin;
 	}
 

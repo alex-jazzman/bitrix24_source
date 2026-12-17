@@ -32,6 +32,8 @@ export type SdkReply = {
 };
 
 export type SdkEditor = {
+	ready?: Promise<unknown>,
+	open?: (path: string) => Promise<SdkReply>,
 	getState?: () => Promise<{ path?: string | null, selection?: { selector: string }[] }>,
 	select?: (selectors: string[]) => Promise<{ ok: boolean, code?: string, found?: number }>,
 	lockEditing?: (options: { mode: 'drain' | 'hold' }) => Promise<SdkReply>,

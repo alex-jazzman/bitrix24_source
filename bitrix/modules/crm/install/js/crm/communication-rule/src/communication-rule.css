@@ -1,8 +1,8 @@
 .communication-rule-block-wrapper {
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 	padding: 10px;
 	border-radius: 4px;
-	border: 1px solid #ddd;
+	border: 1px solid var(--ui-color-raw-border-ddd, #ddd);
 }
 
 .communication-rule-block-wrapper + .communication-rule-block-wrapper
@@ -11,13 +11,13 @@
 }
 
 .communication-rule-title {
-	border-bottom: 1px solid #eeeff0;
+	border-bottom: 1px solid var(--ui-color-raw-border-eef, #eeeff0);
 	margin-bottom: 14px;
 	padding: 10px 20px;
 }
 
 .communication-rule-title-text {
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 	font: 15px/20px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: 700;
 }
@@ -26,7 +26,7 @@
 	cursor: pointer;
 	margin: 10px 0;
 	border-bottom: 1px dashed;
-	color: #0e64ea;
+	color: var(--ui-color-raw-text-06e, #0e64ea);
 }
 
 .communication-rule-rule-value-remove,
@@ -35,7 +35,7 @@
 	cursor: pointer;
 	border-bottom: 1px dashed;
 	font-size: 12px;
-	color: rgb(82, 92, 105);
+	color: var(--ui-color-raw-text-556, rgb(82, 92, 105));
 }
 
 .communication-rule-rule-value-add-wrapper {
@@ -53,7 +53,7 @@
 
 .communication-rule-property-wrapper,
 .communication-rule-action-wrapper {
-	border: 1px solid #eeeff0;
+	border: 1px solid var(--ui-color-raw-border-eef, #eeeff0);
 	border-radius: 10px;
 	padding: 10px;
 	position: relative;
@@ -68,14 +68,14 @@
 	right: 5px;
 	top: 5px;
 	font-size: 12px;
-	color: rgb(82, 92, 105);
+	color: var(--ui-color-raw-text-556, rgb(82, 92, 105));
 	cursor: pointer;
 }
 
 .communication-rule-label-or {
 	margin-right: 5px;
 	font-size: 12px;
-	color: rgb(82, 92, 105);
+	color: var(--ui-color-raw-text-556, rgb(82, 92, 105));
 }
 
 .communication-rule-property-logic-selector-container {
@@ -84,13 +84,13 @@
 
 .communication-rule-property-logic-selector {
 	margin: 0 5px;
-	color: rgb(82, 92, 105);
+	color: var(--ui-color-raw-text-556, rgb(82, 92, 105));
 	cursor: pointer;
 }
 
 .communication-rule-property-logic-selector.--active {
 	font-weight: 700;
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 }
 
 .communication-queue-checkbox-block-wrapper {

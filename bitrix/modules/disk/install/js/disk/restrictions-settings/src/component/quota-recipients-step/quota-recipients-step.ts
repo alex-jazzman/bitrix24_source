@@ -1,8 +1,6 @@
 import { Dom, Loc, Type } from 'main.core';
 import { defineComponent, type PropType } from 'ui.vue3';
 import { LiveAnnouncer } from 'ui.a11y';
-import { AlertDesign } from 'ui.system.alert';
-import { Alert } from 'ui.system.alert.vue';
 import { Text2Xs, TextSm } from 'ui.system.typography.vue';
 
 import { resolveQuotaRecipients } from '../../feature/resolve-quota-recipients/resolve-quota-recipients';
@@ -36,6 +34,7 @@ const SELECTOR_CONTEXT = 'DISK_RESTRICTIONS_QUOTA';
 const INPUT_ID = 'disk-restrictions-quota-recipients-input';
 const COUNT_ID = 'disk-restrictions-quota-recipients-count';
 const NOTICE_ID = 'disk-restrictions-quota-recipients-notice';
+const OVERLAP_ID = 'disk-restrictions-quota-recipients-overlap';
 
 type PickerItem = SelectorItem & {
 	deselect: () => void,
@@ -112,7 +111,6 @@ type PickerExtension = {
 export const QuotaRecipientsStep = defineComponent({
 	name: 'DiskRestrictionsSettingsQuotaRecipientsStep',
 	components: {
-		Alert,
 		Text2Xs,
 		TextSm,
 	},
@@ -134,18 +132,18 @@ export const QuotaRecipientsStep = defineComponent({
 	emits: ['pending'],
 	// The picker reads through private fields of its own and stays out of the reactive state.
 	setup(): {
-		AlertDesign: typeof AlertDesign,
 		inputId: string,
 		countId: string,
+		overlapId: string,
 		noticeId: string,
 		tagSelector: PickerTagSelector | null,
 		dialog: PickerDialog | null,
 	}
 	{
 		return {
-			AlertDesign,
 			inputId: INPUT_ID,
 			countId: COUNT_ID,
+			overlapId: OVERLAP_ID,
 			noticeId: NOTICE_ID,
 			tagSelector: null,
 			dialog: null,
@@ -393,7 +391,12 @@ export const QuotaRecipientsStep = defineComponent({
 			const textBox = this.tagSelector?.getTextBox() ?? null;
 			Dom.attr(textBox, 'id', INPUT_ID);
 			Dom.attr(textBox, 'aria-haspopup', 'dialog');
-			Dom.attr(textBox, 'aria-describedby', this.notice === null ? COUNT_ID : `${NOTICE_ID} ${COUNT_ID}`);
+			const described = [
+				this.notice === null ? null : NOTICE_ID,
+				COUNT_ID,
+				this.selection.hasOverlap ? OVERLAP_ID : null,
+			].filter((id: string | null): boolean => id !== null);
+			Dom.attr(textBox, 'aria-describedby', described.join(' '));
 		},
 	},
 	template: `
@@ -419,14 +422,16 @@ export const QuotaRecipientsStep = defineComponent({
 				>
 					{{ countText }}
 				</Text2Xs>
+				<!-- A repeated choice is a remark on the count, not a warning of its own. -->
+				<Text2Xs
+					v-if="selection.hasOverlap"
+					:id="overlapId"
+					class="disk-restrictions-settings-quota-recipients-step__count"
+					data-testid="disk-restrictions-quota-recipients-overlap"
+				>
+					{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_RECIPIENTS_OVERLAP') }}
+				</Text2Xs>
 			</div>
-			<Alert
-				v-if="selection.hasOverlap"
-				:design="AlertDesign.tintedWarning"
-				data-testid="disk-restrictions-quota-recipients-overlap"
-			>
-				<TextSm>{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_RECIPIENTS_OVERLAP') }}</TextSm>
-			</Alert>
 		</div>
 	`,
 });

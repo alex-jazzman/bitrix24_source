@@ -1,0 +1,108 @@
+.ui-notification-balloon:has(.invite-email-notification) .ui-notification-balloon-actions {
+	display: none;
+}
+
+.ui-notification-balloon:has(.invite-email-notification) .ui-notification-balloon-message {
+	padding: 12px 18px 16px 18px;
+}
+
+.invite-email-notification {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+}
+
+.invite-email-notification__title,
+.invite-email-notification__description {
+	color: var(--ui-color-base-white-fixed);
+}
+
+.invite-email-notification .ui-link {
+	font-size: var(--ui-font-size-md);
+	line-height: var(--ui-font-line-height-sm);
+	text-decoration: none;
+	color: var(--ui-color-base-white-fixed);
+}
+
+.intranet-invitation-popup__footer {
+	display: flex;
+	justify-content: center;
+	align-items: center;
+	padding-top: 24px;
+	gap: 12px;
+}
+
+.intranet-invitation-popup__footer-button-container {
+	display: flex;
+	gap: 12px;
+}
+
+.intranet-invitation-checkbox {
+	height: 16.5px;
+	width: 16.5px;
+	margin: 0;
+	border: 1px solid var(--ui-color-base-6);
+	border-radius: 4px;
+	background-color: var(--ui-color-background-primary);
+	background-position: center;
+	background-repeat: no-repeat;
+}
+
+.intranet-invitation-checkbox:checked {
+	background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='9' fill='none' viewBox='0 0 12 9'%3E%3Cpath fill='%23fff' fill-rule='evenodd' d='M11.716.185a.63.63 0 0 1-.002.891L4.397 8.363a.63.63 0 0 1-.89 0L.186 5.055a.63.63 0 1 1 .89-.893l2.877 2.866L10.825.184a.63.63 0 0 1 .891.001' clip-rule='evenodd'/%3E%3C/svg%3E");
+	background-color: var(--ui-color-accent-main-primary);
+	border: none;
+	background-size: 8.9px 6.4px;
+}
+
+/* endregion */
+
+/* fired-users-popup */
+
+.intranet-invitation-fired-popup-wrapper {
+	border: 1px solid var(--ui-color-base-6);
+	border-radius: 8px;
+	margin: 15px 0 0 0;
+}
+
+.intranet-invitation-fired-popup-wrapper a {
+	text-decoration: none;
+}
+
+.intranet-invitation-fired-popup-user__wrapper {
+	display: flex;
+	align-items: flex-start;
+	margin: 5px;
+	padding-top: 12px;
+	padding-bottom: 5px;
+	gap: var(--ui-space-stack-xs);
+}
+
+.intranet-invitation-fired-popup-user__wrapper.--filled {
+	background-color: var(--ui-color-accent-soft-blue-3);
+	border-radius: 8px;
+}
+
+.intranet-invitation-fired-popup-user__name-block {
+	width: 160px;
+}
+
+.intranet-invitation-fired-popup-user__name-block.--wide {
+	width: 200px;
+}
+
+.intranet-invitation-fired-popup-user__name-role.--extranet {
+	color: var(--ui-color-palette-orange-60);
+}
+
+.intranet-invitation-fired-popup-user__name-role.--collaber {
+	color: var(--ui-color-g-glass-collab-bg-2);
+}
+
+.intranet-invitation-fired-popup-user__avatar-wrapper {
+	margin: 2px 15px 15px 15px;
+}
+
+.intranet-invitation-fired-popup-user__text {
+	color: var(--ui-color-base-3);
+}

@@ -25,6 +25,7 @@ if (\Bitrix\Main\Loader::includeModule('socialnetwork'))
 
 return [
 	'js' => 'dist/html-formatter.bundle.js',
+	'namespace' => 'BX.UI.BBCode.Formatter',
 	'rel' => [
 		'main.core',
 		'ui.bbcode.formatter',

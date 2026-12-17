@@ -8,6 +8,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 return [
 	'js' => './dist/rich-text-disk.bundle.js',
 	'css' => './dist/rich-text-disk.bundle.css',
+	'namespace' => 'BX.UI.UserField',
 	'rel' => [
 		'main.core',
 		'main.core.events',

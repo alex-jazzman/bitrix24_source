@@ -1,117 +1,122 @@
 <?php
-require_once($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/main/include/prolog_admin_before.php");
+require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_before.php';
 /** @var CMain $APPLICATION */
-$STAT_RIGHT = $APPLICATION->GetGroupRight("statistic");
-if($STAT_RIGHT=="D")
+$STAT_RIGHT = $APPLICATION->GetGroupRight('statistic');
+if ($STAT_RIGHT == 'D')
 {
-	if(CModule::IncludeModule("advertising"))
+	if (CModule::IncludeModule('advertising'))
 	{
 		$isDemo = CAdvContract::IsDemo();
 		$isManager = CAdvContract::IsManager();
 		$isAdvertiser = CAdvContract::IsAdvertiser();
 		$isAdmin = CAdvContract::IsAdmin();
-		if(!$isAdmin && !$isDemo && !$isManager && !$isAdvertiser)
-			$APPLICATION->AuthForm(GetMessage("ACCESS_DENIED"));
+		if (!$isAdmin && !$isDemo && !$isManager && !$isAdvertiser)
+		{
+			$APPLICATION->AuthForm(GetMessage('ACCESS_DENIED'));
+		}
 	}
 	else
 	{
-		$APPLICATION->AuthForm(GetMessage("ACCESS_DENIED"));
+		$APPLICATION->AuthForm(GetMessage('ACCESS_DENIED'));
 	}
 }
 
 IncludeModuleLangFile(__FILE__);
 
-$sTableID = "tbl_stat_country_multiselect";
-$oSort = new CAdminSorting($sTableID, "s_id", "asc");
+$sTableID = 'tbl_stat_country_multiselect';
+$oSort = new CAdminSorting($sTableID, 's_id', 'asc');
+/** @var string $by */
+/** @var string $order */
 $lAdmin = new CAdminList($sTableID, $oSort);
 
-$FilterArr = Array(
-	"find",
-	"find_type",
-	"find_id",
-	"find_id_exact_match",
-	"find_short_name",
-	"find_short_name_exact_match",
-	"find_name",
-	"find_name_exact_match",
-);
+$FilterArr = [
+	'find',
+	'find_type',
+	'find_id',
+	'find_id_exact_match',
+	'find_short_name',
+	'find_short_name_exact_match',
+	'find_name',
+	'find_name_exact_match',
+];
 
-$lAdmin->InitFilter($FilterArr);
+$findFilter = $lAdmin->InitFilter($FilterArr);
 
-$arFilter = Array(
-	"ID" => ($find!="" && $find_type == "id"? $find: $find_id),
-	"ID_EXACT_MATCH" => $find_id_exact_match,
-	"SHORT_NAME" => ($find!="" && $find_type == "short_name"? $find: $find_short_name),
-	"SHORT_NAME_EXACT_MATCH" => $find_short_name_exact_match,
-	"NAME" => ($find!="" && $find_type == "name"? $find: $find_name),
-	"NAME_EXACT_MATCH" => $find_name_exact_match,
-);
+$arFilter = [
+	'ID' => ($findFilter['find'] != '' && $findFilter['find_type'] == 'id' ? $findFilter['find'] : $findFilter['find_id']),
+	'ID_EXACT_MATCH' => $findFilter['find_id_exact_match'],
+	'SHORT_NAME' => ($findFilter['find'] != '' && $findFilter['find_type'] == 'short_name' ? $findFilter['find'] : $findFilter['find_short_name']),
+	'SHORT_NAME_EXACT_MATCH' => $findFilter['find_short_name_exact_match'],
+	'NAME' => ($findFilter['find'] != '' && $findFilter['find_type'] == 'name' ? $findFilter['find'] : $findFilter['find_name']),
+	'NAME_EXACT_MATCH' => $findFilter['find_name_exact_match'],
+];
 
 $cData = new CCountry;
 $rsData = $cData->GetList('', '', $arFilter);
 $rsData = new CAdminResult($rsData, $sTableID);
 $rsData->NavStart();
-$lAdmin->NavText($rsData->GetNavPrint(GetMessage("STAT_COUNTRY_MSEL_PAGES")));
+$lAdmin->NavText($rsData->GetNavPrint(GetMessage('STAT_COUNTRY_MSEL_PAGES')));
 
-$arHeaders = array(
-	array(
-		"id" => "ID",
-		"content" => GetMessage("STAT_COUNTRY_MSEL_ID"),
-		"sort" => "s_id",
-		"default" => true,
-	),
-	array(
-		"id" => "SHORT_NAME",
-		"content" => GetMessage("STAT_COUNTRY_MSEL_SHORT_NAME"),
-		"sort" => "s_short_name",
-		"default" => true,
-	),
-	array(
-		"id" => "NAME",
-		"content" => GetMessage("STAT_COUNTRY_MSEL_NAME"),
-		"sort" => "s_name",
-		"default" => true,
-	),
-);
+$arHeaders = [
+	[
+		'id' => 'ID',
+		'content' => GetMessage('STAT_COUNTRY_MSEL_ID'),
+		'sort' => 's_id',
+		'default' => true,
+	],
+	[
+		'id' => 'SHORT_NAME',
+		'content' => GetMessage('STAT_COUNTRY_MSEL_SHORT_NAME'),
+		'sort' => 's_short_name',
+		'default' => true,
+	],
+	[
+		'id' => 'NAME',
+		'content' => GetMessage('STAT_COUNTRY_MSEL_NAME'),
+		'sort' => 's_name',
+		'default' => true,
+	],
+];
 
 $lAdmin->AddHeaders($arHeaders);
 
-while($arRes = $rsData->NavNext(true, "f_")):
-	$row =& $lAdmin->AddRow($f_ID, $arRes);
-	$row->AddViewField("ID", $f_ID.'<input type="hidden" name="NAME['.$f_ID.']" id="NAME['.$f_ID.']" value="['.$f_ID.'] '.$f_NAME.'">');
-endwhile;
+while ($arRes = $rsData->GetNext())
+{
+	$row = & $lAdmin->AddRow($arRes['ID'], $arRes);
+	$row->AddViewField('ID', $arRes['ID'] . '<input type="hidden" name="NAME[' . $arRes['ID'] . ']" id="NAME[' . $arRes['ID'] . ']" value="[' . $arRes['ID'] . '] ' . $arRes['NAME'] . '">');
+}
 
-$arFooter = array();
-$arFooter[] = array(
-	"title"=>GetMessage("MAIN_ADMIN_LIST_SELECTED"),
-	"value"=>$rsData->SelectedRowsCount(),
-	);
-$arFooter[] = array(
-	"counter"=>true,
-	"title"=>GetMessage("MAIN_ADMIN_LIST_CHECKED"),
-	"value"=>"0",
-	);
+$arFooter = [];
+$arFooter[] = [
+	'title' => GetMessage('MAIN_ADMIN_LIST_SELECTED'),
+	'value' => $rsData->SelectedRowsCount(),
+];
+$arFooter[] = [
+	'counter' => true,
+	'title' => GetMessage('MAIN_ADMIN_LIST_CHECKED'),
+	'value' => '0',
+];
 $lAdmin->AddFooter($arFooter);
 
-$lAdmin->AddGroupActionTable(array(
-	array(
-		"action" => "setTargetValue(0, 'form_".$sTableID."', '".CUtil::JSEscape($_REQUEST["field"])."')",
-		"value" => "select",
-		"type" => "button",
-		"title" => GetMessage("STAT_COUNTRY_MSEL_SELECT_TITLE"),
-		"name" => GetMessage("STAT_COUNTRY_MSEL_SELECT"),
-	)
-), array("disable_action_target"=>true));
+$lAdmin->AddGroupActionTable([
+	[
+		'action' => "setTargetValue(0, 'form_" . $sTableID . "', '" . CUtil::JSEscape($_REQUEST['field']) . "')",
+		'value' => 'select',
+		'type' => 'button',
+		'title' => GetMessage('STAT_COUNTRY_MSEL_SELECT_TITLE'),
+		'name' => GetMessage('STAT_COUNTRY_MSEL_SELECT'),
+	]
+], ['disable_action_target' => true]);
 
 $lAdmin->CheckListMode();
 
-$APPLICATION->SetTitle(GetMessage("STAT_COUNTRY_MSEL_TITLE"));
+$APPLICATION->SetTitle(GetMessage('STAT_COUNTRY_MSEL_TITLE'));
 
 /***************************************************************************
 				HTML
 ****************************************************************************/
 
-require($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/main/include/prolog_popup_admin.php");?>
+require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_popup_admin.php';?>
 
 <script>
 <!--
@@ -155,59 +160,59 @@ function setTargetValue(id, form_name, field)
 //-->
 </script>
 
-<?
-$arFilterDropDown = array(
+<?php
+$arFilterDropDown = [
 	GetMessage('STAT_COUNTRY_MSEL_ID'),
 	GetMessage('STAT_COUNTRY_MSEL_SHORT_NAME'),
 	GetMessage('STAT_COUNTRY_MSEL_NAME'),
-);
+];
 
-$oFilter = new CAdminFilter($sTableID."_filter",$arFilterDropDown);
+$oFilter = new CAdminFilter($sTableID . '_filter', $arFilterDropDown);
 ?>
-<form name="find_form" method="get" action="<?echo $APPLICATION->GetCurPage();?>">
-<input type="hidden" name="field" value="<?=htmlspecialcharsbx($_REQUEST["field"])?>">
-<?
+<form name="find_form" method="get" action="<?php echo $APPLICATION->GetCurPage();?>">
+<input type="hidden" name="field" value="<?=htmlspecialcharsbx($_REQUEST['field'])?>">
+<?php
 $oFilter->Begin();
 ?>
 <tr>
-	<td><b><?=GetMessage("STAT_COUNTRY_MSEL_FIND")?>:</b></td>
+	<td><b><?=GetMessage('STAT_COUNTRY_MSEL_FIND')?>:</b></td>
 	<td>
-		<input type="text" size="25" name="find" value="<?echo htmlspecialcharsbx($find)?>">
-		<?
-		$arr = array(
-			"reference" => array(
+		<input type="text" size="25" name="find" value="<?php echo htmlspecialcharsbx($findFilter['find'])?>">
+		<?php
+		$arr = [
+			'reference' => [
 				GetMessage('STAT_COUNTRY_MSEL_ID'),
 				GetMessage('STAT_COUNTRY_MSEL_SHORT_NAME'),
 				GetMessage('STAT_COUNTRY_MSEL_NAME'),
-			),
-			"reference_id" => array(
-				"id",
-				"name",
-				"short_name",
-			)
-		);
-		echo SelectBoxFromArray("find_type", $arr, $find_type, "", "");
+			],
+			'reference_id' => [
+				'id',
+				'name',
+				'short_name',
+			]
+		];
+		echo SelectBoxFromArray('find_type', $arr, $findFilter['find_type'], '', '');
 		?>
 	</td>
 </tr>
 <tr>
-	<td><?echo GetMessage("STAT_COUNTRY_MSEL_ID")?></td>
-	<td><input type="text" name="find_id" size="47" value="<?echo htmlspecialcharsbx($find_id)?>"><?=ShowExactMatchCheckbox("find_id")?>&nbsp;<?=ShowFilterLogicHelp()?></td>
+	<td><?php echo GetMessage('STAT_COUNTRY_MSEL_ID')?></td>
+	<td><input type="text" name="find_id" size="47" value="<?php echo htmlspecialcharsbx($findFilter['find_id'])?>"><?=ShowExactMatchCheckbox('find_id')?>&nbsp;<?=ShowFilterLogicHelp()?></td>
 </tr>
 <tr>
-	<td><?echo GetMessage("STAT_COUNTRY_MSEL_SHORT_NAME")?></td>
-	<td><input type="text" name="find_id" size="47" value="<?echo htmlspecialcharsbx($find_short_name)?>"><?=ShowExactMatchCheckbox("find_short_name")?>&nbsp;<?=ShowFilterLogicHelp()?></td>
+	<td><?php echo GetMessage('STAT_COUNTRY_MSEL_SHORT_NAME')?></td>
+	<td><input type="text" name="find_id" size="47" value="<?php echo htmlspecialcharsbx($findFilter['find_short_name'])?>"><?=ShowExactMatchCheckbox('find_short_name')?>&nbsp;<?=ShowFilterLogicHelp()?></td>
 </tr>
 <tr>
-	<td><?echo GetMessage("STAT_COUNTRY_MSEL_NAME")?></td>
-	<td><input type="text" name="find_id" size="47" value="<?echo htmlspecialcharsbx($find_name)?>"><?=ShowExactMatchCheckbox("find_name")?>&nbsp;<?=ShowFilterLogicHelp()?></td>
+	<td><?php echo GetMessage('STAT_COUNTRY_MSEL_NAME')?></td>
+	<td><input type="text" name="find_id" size="47" value="<?php echo htmlspecialcharsbx($findFilter['find_name'])?>"><?=ShowExactMatchCheckbox('find_name')?>&nbsp;<?=ShowFilterLogicHelp()?></td>
 </tr>
-<?
-$oFilter->Buttons(array("table_id"=>$sTableID,"url"=>$APPLICATION->GetCurPage(), "form" => "find_form"));
+<?php
+$oFilter->Buttons(['table_id' => $sTableID,'url' => $APPLICATION->GetCurPage(), 'form' => 'find_form']);
 $oFilter->End();
 ?>
 </form>
 
-<?$lAdmin->DisplayList();?>
+<?php $lAdmin->DisplayList();?>
 
-<?require($_SERVER["DOCUMENT_ROOT"]."/bitrix/modules/main/include/epilog_popup_admin.php");
+<?php require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/epilog_popup_admin.php';

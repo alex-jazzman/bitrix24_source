@@ -41,6 +41,9 @@
 
 			getContent: function () {
 				return BX.create('div', {
+					attrs: {
+						'data-testid': 'rest-integration-tile-' + (this.integrationCode || this.id)
+					},
 					props: {
 						className: 'rest-integration-tile-item' + ' ' + (this.className ? this.className : '') + ' ' + (this.selected ? this.selected : '')
 					},

@@ -16,7 +16,7 @@
 	position: relative;
 	z-index: 1;
 	border-radius: var(--ui-border-radius-lg, 12px);
-	border: var( --ui-border-width-thin) solid rgba(0, 0, 0, 0.1);
+	border: var( --ui-border-width-thin) solid var(--ui-color-raw-border-000-a1, rgba(0, 0, 0, 0.1));
 	background-color:  var(--crm-timeline__editable-text_bg-color);
 	margin-right: 20px;
 }
@@ -97,11 +97,11 @@
 }
 
 .crm-timeline__editable-text.--bg-color-yellow {
-	--crm-timeline__editable-text_bg-color: #FEFCEE;
+	--crm-timeline__editable-text_bg-color: var(--ui-color-raw-bg-ffe, #FEFCEE);
 }
 
 .crm-timeline__editable-text.--bg-color-white {
-	--crm-timeline__editable-text_bg-color: #FFFFFF;
+	--crm-timeline__editable-text_bg-color: var(--ui-color-raw-bg-fff, #FFFFFF);
 }
 
 .crm-timeline__editable-text.--height-short {
@@ -147,7 +147,7 @@
 	color: var(--ui-color-base-70, #828B95);
 	background-color: var(--crm-timeline__editable-text_bg-color);
 	outline: none;
-	border: 1px solid rgba(0, 0, 0, 0.1);
+	border: 1px solid var(--ui-color-raw-border-000-a1, rgba(0, 0, 0, 0.1));
 	border-radius: 64px;
 	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 	transition: box-shadow 0.2s linear;

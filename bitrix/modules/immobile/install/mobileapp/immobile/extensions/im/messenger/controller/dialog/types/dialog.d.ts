@@ -111,6 +111,7 @@ declare type DialogLocatorServices = Partial<{
 	'audio-player': AudioPanel | AudioMessagePlayer,
 	'text-field-manager': DialogTextFieldManager,
 	'header-buttons': HeaderButtonsController,
+	'openline-header-menu': OpenlineHeaderMenuController,
 	'message-sender': MessageSender,
 	'store': MessengerCoreStore,
 	'view': DialogView,

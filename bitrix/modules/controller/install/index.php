@@ -18,6 +18,7 @@ class controller extends CModule
 
 		include __DIR__ . '/version.php';
 
+		/** @var array{VERSION: string, VERSION_DATE: string} $arModuleVersion */
 		$this->MODULE_VERSION = $arModuleVersion['VERSION'];
 		$this->MODULE_VERSION_DATE = $arModuleVersion['VERSION_DATE'];
 
@@ -30,23 +31,25 @@ class controller extends CModule
 		/** @var CDatabase $DB */
 		/** @var CMain $APPLICATION */
 		global $DB, $APPLICATION;
-		$connection = \Bitrix\Main\Application::getConnection();
 
 		$this->errors = false;
 
-		if (!$DB->TableExists('b_controller_member'))
+		$isFirstInstall = !$DB->TableExists('b_controller_member');
+
+		$migrationResult = $this->installMigrations();
+		if (!$migrationResult->isSuccess())
 		{
-			$this->errors = $DB->RunSQLBatch($_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/controller/install/db/' . $connection->getType() . '/install.sql');
-			if (!$this->errors)
-			{
-				$DB->Query("
-					INSERT INTO b_controller_group (
-						ID, NAME, DATE_CREATE, CREATED_BY, MODIFIED_BY, TIMESTAMP_X
-					) VALUES (
-						1, '(default)', now(), 1, 1, now()
-					)
-				");
-			}
+			$this->errors = $migrationResult->getErrorMessages();
+		}
+		elseif ($isFirstInstall)
+		{
+			$DB->Query("
+				INSERT INTO b_controller_group (
+					ID, NAME, DATE_CREATE, CREATED_BY, MODIFIED_BY, TIMESTAMP_X
+				) VALUES (
+					1, '(default)', now(), 1, 1, now()
+				)
+			");
 		}
 
 		if ($this->errors)
@@ -57,11 +60,6 @@ class controller extends CModule
 
 		RegisterModule('controller');
 
-		CAgent::AddAgent('CControllerMember::UnregisterExpiredAgent();', 'controller', 'Y', 86400);
-		CAgent::AddAgent('CControllerAgent::CleanUp();', 'controller', 'N', 86400);
-
-		RegisterModuleDependences('perfmon', 'OnGetTableSchema', 'controller', 'controller', 'OnGetTableSchema');
-
 		$this->InstallTasks();
 
 		return true;
@@ -69,24 +67,17 @@ class controller extends CModule
 
 	public function UnInstallDB($arParams = [])
 	{
-		/** @var CDatabase $DB */
 		/** @var CMain $APPLICATION */
-		global $DB, $APPLICATION;
-		$connection = \Bitrix\Main\Application::getConnection();
+		global $APPLICATION;
 		$this->errors = false;
 
-		if (!array_key_exists('savedata', $arParams) || ($arParams['savedata'] != 'Y'))
+		$dropTables = !array_key_exists('savedata', $arParams) || ($arParams['savedata'] != 'Y');
+
+		$migrationResult = $this->uninstallMigrations($dropTables);
+		if (!$migrationResult->isSuccess())
 		{
-			if ($DB->Query("SELECT 'x' FROM b_controller_member", true))
-			{
-				$this->errors = $DB->RunSQLBatch($_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/controller/install/db/' . $connection->getType() . '/uninstall.sql');
-			}
+			$this->errors = $migrationResult->getErrorMessages();
 		}
-
-		UnRegisterModuleDependences('perfmon', 'OnGetTableSchema', 'controller', 'controller', 'OnGetTableSchema');
-
-		CAgent::RemoveAgent('CControllerMember::UnregisterExpiredAgent();');
-		CAgent::RemoveAgent('CControllerAgent::CleanUp();');
 
 		$this->UnInstallTasks();
 

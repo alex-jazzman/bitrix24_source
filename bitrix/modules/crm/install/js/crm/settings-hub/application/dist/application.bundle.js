@@ -266,9 +266,6 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 	});
 
 	const emptyChangeHandler = () => {};
-	function composeNavigationSearchText(title, optionKey, note, why) {
-		return [title, optionKey, note, why].filter(value => value !== null && value !== '').join(' ');
-	}
 	class HubFilter {
 		#query = '';
 		#capability = null;
@@ -1073,6 +1070,7 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 					closeByEsc: true,
 					autoHide: true,
 					closeIcon: true,
+					focusTrap: true,
 					cacheable: false,
 					padding: 0,
 					animation: 'fading-slide'
@@ -1455,10 +1453,28 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 			fail(path, `expected fields ${keys.join(', ')}`);
 		}
 	}
+	function parseNavigationMetadata(value, path) {
+		const meta = readRecord(value, path);
+		assertExactKeys(meta, ['title', 'description', 'searchText'], path);
+		if (!main_core.Type.isString(meta.title) || meta.title.trim() === '') {
+			return fail(`${path}.title`, 'non-empty string expected');
+		}
+		if (meta.description !== null && !main_core.Type.isString(meta.description)) {
+			return fail(`${path}.description`, 'null or string expected');
+		}
+		if (!main_core.Type.isString(meta.searchText)) {
+			return fail(`${path}.searchText`, 'string expected');
+		}
+		return {
+			title: meta.title,
+			description: meta.description,
+			searchText: meta.searchText
+		};
+	}
 	function parseNavigationTarget(value, path) {
 		const target = readRecord(value, path);
 		if (target.available === false) {
-			assertExactKeys(target, ['available', 'disabledReason', 'restrictionSliderCode'], path);
+			assertExactKeys(target, ['available', 'disabledReason', 'restrictionSliderCode', 'meta'], path);
 			if (!main_core.Type.isString(target.disabledReason) || target.disabledReason.trim() === '') {
 				return fail(`${path}.disabledReason`, 'non-empty string expected');
 			}
@@ -1468,19 +1484,21 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 			return {
 				available: false,
 				disabledReason: target.disabledReason,
-				restrictionSliderCode: target.restrictionSliderCode
+				restrictionSliderCode: target.restrictionSliderCode,
+				meta: parseNavigationMetadata(target.meta, `${path}.meta`)
 			};
 		}
 		if (target.available !== true) {
 			return fail(`${path}.available`, 'boolean expected');
 		}
-		assertExactKeys(target, ['available', 'url'], path);
+		assertExactKeys(target, ['available', 'url', 'meta'], path);
 		if (!main_core.Type.isString(target.url) || target.url.trim() === '') {
 			return fail(`${path}.url`, 'non-empty string expected');
 		}
 		return {
 			available: true,
-			url: target.url
+			url: target.url,
+			meta: parseNavigationMetadata(target.meta, `${path}.meta`)
 		};
 	}
 	function parseNavigationTargets(value, path) {
@@ -2152,10 +2170,6 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		currencies: {
 			cacheable: false
 		},
-		taxes: {
-			cacheable: false,
-			allowChangeHistory: false
-		},
 		'product-properties': {
 			cacheable: false,
 			allowChangeHistory: false
@@ -2189,10 +2203,6 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 			cacheable: false,
 			allowChangeHistory: false
 		},
-		'requisite-templates': {
-			cacheable: false,
-			allowChangeHistory: false
-		},
 		'external-sale': {
 			cacheable: false,
 			allowChangeHistory: false
@@ -2200,10 +2210,6 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		'exchange-1c': {
 			cacheable: false,
 			allowChangeHistory: false
-		},
-		locations: {
-			cacheable: false,
-			customLeftBoundary: 40
 		},
 		directories: {
 			cacheable: false,
@@ -2214,10 +2220,6 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 			cacheable: false,
 			allowChangeHistory: false,
 			customLeftBoundary: 40
-		},
-		'user-fields': {
-			cacheable: false,
-			allowChangeHistory: false
 		},
 		'analytics-reports': {
 			cacheable: false
@@ -2249,6 +2251,7 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		components: {
 			CrmSettingsHubConfigSettingView
 		},
+		inheritAttrs: false,
 		props: {
 			settingId: {
 				type: String,
@@ -2257,20 +2260,14 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 			navigationId: {
 				type: String,
 				required: true
-			},
-			title: {
-				type: String,
-				required: true
-			},
-			description: {
-				type: String,
-				default: ''
 			}
 		},
 		emits: ['activate'],
 		setup(props) {
 			const navigation = useNavigationContext();
 			const navigationTarget = ui_vue3.computed(() => navigation.get(props.navigationId));
+			const title = ui_vue3.computed(() => navigationTarget.value?.meta.title ?? '');
+			const description = ui_vue3.computed(() => navigationTarget.value?.meta.description ?? '');
 			const normalizedUrl = ui_vue3.computed(() => {
 				return navigationTarget.value?.available === true ? normalizeSafeUrl(navigationTarget.value.url) : null;
 			});
@@ -2316,13 +2313,17 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 			};
 			return {
 				activate,
+				description,
+				disabledReason,
+				navigationTarget,
 				target,
-				unavailable,
-				disabledReason
+				title,
+				unavailable
 			};
 		},
 		template: `
 		<CrmSettingsHubConfigSettingView
+			v-if="navigationTarget !== null"
 			:data-testid="$attrs['data-testid'] ?? ('crm-settings-hub-application-setting-' + settingId)"
 			:setting-id="settingId"
 			:title="title"
@@ -2335,16 +2336,8 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 	`
 	});
 
-	function getMessage$O(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$1Q = 'permissions';
 	const navigationId$z = 'crm-permissions';
-	const title$z = getMessage$O('CRM_SETTINGS_HUB_SETTING_PERMISSIONS_TITLE');
-	const why$z = getMessage$O('CRM_SETTINGS_HUB_SETTING_PERMISSIONS_WHY');
-	const note$h = getMessage$O('CRM_SETTINGS_HUB_SETTING_PERMISSIONS_NOTE');
-	const optionKey$z = '';
-	const description$z = why$z || note$h || optionKey$z;
 	const CrmSettingsHubPermissionsLink = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubPermissionsSetting',
 		components: {
@@ -2352,18 +2345,14 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$z,
 				navigationId: navigationId$z,
-				settingId: settingId$1Q,
-				title: title$z
+				settingId: settingId$1Q
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
@@ -2371,8 +2360,7 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 	const registration$1Q = {
 		id: settingId$1Q,
 		navigationId: navigationId$z,
-		component: CrmSettingsHubPermissionsLink,
-		searchText: composeNavigationSearchText(title$z, optionKey$z, note$h, why$z)
+		component: CrmSettingsHubPermissionsLink
 	};
 
 	const CrmSettingsHubToggleSettingView = ui_vue3.defineComponent({
@@ -2384,10 +2372,6 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		props: {
 			settingId: {
-				type: String,
-				required: true
-			},
-			title: {
 				type: String,
 				required: true
 			},
@@ -2583,21 +2567,21 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		component: CrmSettingsHubQuoteOpenedFlagSetting
 	};
 
-	function getMessage$N(key) {
+	function getMessage$e(key) {
 		return main_core.Loc.getMessage(key) ?? '';
 	}
 	const accessSection = {
 		id: 'access',
-		title: getMessage$N('CRM_SETTINGS_HUB_SECTION_ACCESS_TITLE'),
+		title: getMessage$e('CRM_SETTINGS_HUB_SECTION_ACCESS_TITLE'),
 		type: 'settings-group',
 		blocks: [{
 			id: 'rights',
-			title: getMessage$N('CRM_SETTINGS_HUB_BLOCK_RIGHTS_TITLE'),
+			title: getMessage$e('CRM_SETTINGS_HUB_BLOCK_RIGHTS_TITLE'),
 			icon: 'o-key',
 			settings: [registration$1Q]
 		}, {
 			id: 'default_openness',
-			title: getMessage$N('CRM_SETTINGS_HUB_BLOCK_DEFAULT_OPENNESS_TITLE'),
+			title: getMessage$e('CRM_SETTINGS_HUB_BLOCK_DEFAULT_OPENNESS_TITLE'),
 			icon: 'o-three-persons',
 			settings: [registration$1P, registration$1O, registration$1N, registration$1M, registration$1L]
 		}]
@@ -2614,10 +2598,6 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		mixins: [ui_vue3_mixins_locMixin.locMixin],
 		props: {
 			settingId: {
-				type: String,
-				required: true
-			},
-			title: {
 				type: String,
 				required: true
 			},
@@ -2901,10 +2881,6 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 				type: String,
 				required: true
 			},
-			title: {
-				type: String,
-				required: true
-			},
 			description: {
 				type: String,
 				default: ''
@@ -3120,35 +3096,28 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		component: CrmSettingsHubActivitylessItemsCounterSetting
 	};
 
-	function getMessage$M(key) {
+	function getMessage$d(key) {
 		return main_core.Loc.getMessage(key) ?? '';
 	}
 	const activitiesSection = {
 		id: 'activities',
-		title: getMessage$M('CRM_SETTINGS_HUB_SECTION_ACTIVITIES_TITLE'),
+		title: getMessage$d('CRM_SETTINGS_HUB_SECTION_ACTIVITIES_TITLE'),
 		type: 'settings-group',
 		blocks: [{
 			id: 'activity',
-			title: getMessage$M('CRM_SETTINGS_HUB_BLOCK_ACTIVITY_TITLE'),
+			title: getMessage$d('CRM_SETTINGS_HUB_BLOCK_ACTIVITY_TITLE'),
 			icon: 'o-activity',
 			settings: [registration$1C, registration$1K, registration$1J, registration$1I]
 		}, {
 			id: 'calendar',
-			title: getMessage$M('CRM_SETTINGS_HUB_BLOCK_CALENDAR_TITLE'),
+			title: getMessage$d('CRM_SETTINGS_HUB_BLOCK_CALENDAR_TITLE'),
 			icon: 'o-calendar',
 			settings: [registration$1H, registration$1G, registration$1F, registration$1E, registration$1D]
 		}]
 	};
 
-	function getMessage$L(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$1B = 'lead_automation';
 	const navigationId$y = 'automation-lead';
-	const title$y = getMessage$L('CRM_SETTINGS_HUB_SETTING_LEAD_AUTOMATION_TITLE');
-	const why$y = getMessage$L('CRM_SETTINGS_HUB_SETTING_LEAD_AUTOMATION_WHY');
-	const optionKey$y = '';
-	const description$y = why$y || optionKey$y;
 	const CrmSettingsHubLeadAutomationLink = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubLeadAutomationSetting',
 		components: {
@@ -3156,37 +3125,25 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$y,
 				navigationId: navigationId$y,
-				settingId: settingId$1B,
-				title: title$y
+				settingId: settingId$1B
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$1B = {
 		id: settingId$1B,
 		navigationId: navigationId$y,
-		component: CrmSettingsHubLeadAutomationLink,
-		searchText: composeNavigationSearchText(title$y, optionKey$y, '', why$y)
+		component: CrmSettingsHubLeadAutomationLink
 	};
 
-	function getMessage$K(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$1A = 'deal_automation';
 	const navigationId$x = 'automation-deal';
-	const title$x = getMessage$K('CRM_SETTINGS_HUB_SETTING_DEAL_AUTOMATION_TITLE');
-	const why$x = getMessage$K('CRM_SETTINGS_HUB_SETTING_DEAL_AUTOMATION_WHY');
-	const optionKey$x = '';
-	const description$x = why$x || optionKey$x;
 	const CrmSettingsHubDealAutomationLink = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubDealAutomationSetting',
 		components: {
@@ -3194,37 +3151,25 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$x,
 				navigationId: navigationId$x,
-				settingId: settingId$1A,
-				title: title$x
+				settingId: settingId$1A
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$1A = {
 		id: settingId$1A,
 		navigationId: navigationId$x,
-		component: CrmSettingsHubDealAutomationLink,
-		searchText: composeNavigationSearchText(title$x, optionKey$x, '', why$x)
+		component: CrmSettingsHubDealAutomationLink
 	};
 
-	function getMessage$J(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$1z = 'order_automation';
 	const navigationId$w = 'automation-order';
-	const title$w = getMessage$J('CRM_SETTINGS_HUB_SETTING_ORDER_AUTOMATION_TITLE');
-	const why$w = getMessage$J('CRM_SETTINGS_HUB_SETTING_ORDER_AUTOMATION_WHY');
-	const optionKey$w = '';
-	const description$w = why$w || optionKey$w;
 	const CrmSettingsHubOrderAutomationLink = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubOrderAutomationSetting',
 		components: {
@@ -3232,37 +3177,25 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$w,
 				navigationId: navigationId$w,
-				settingId: settingId$1z,
-				title: title$w
+				settingId: settingId$1z
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$1z = {
 		id: settingId$1z,
 		navigationId: navigationId$w,
-		component: CrmSettingsHubOrderAutomationLink,
-		searchText: composeNavigationSearchText(title$w, optionKey$w, '', why$w)
+		component: CrmSettingsHubOrderAutomationLink
 	};
 
-	function getMessage$I(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$1y = 'bizproc';
 	const navigationId$v = 'business-processes';
-	const title$v = getMessage$I('CRM_SETTINGS_HUB_SETTING_BIZPROC_TITLE');
-	const why$v = getMessage$I('CRM_SETTINGS_HUB_SETTING_BIZPROC_WHY');
-	const optionKey$v = '';
-	const description$v = why$v || optionKey$v;
 	const CrmSettingsHubBusinessProcessesLink = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubBizprocSetting',
 		components: {
@@ -3270,57 +3203,45 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$v,
 				navigationId: navigationId$v,
-				settingId: settingId$1y,
-				title: title$v
+				settingId: settingId$1y
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$1y = {
 		id: settingId$1y,
 		navigationId: navigationId$v,
-		component: CrmSettingsHubBusinessProcessesLink,
-		searchText: composeNavigationSearchText(title$v, optionKey$v, '', why$v)
+		component: CrmSettingsHubBusinessProcessesLink
 	};
 
-	function getMessage$H(key) {
+	function getMessage$c(key) {
 		return main_core.Loc.getMessage(key) ?? '';
 	}
 	const automationSection = {
 		id: 'automation',
-		title: getMessage$H('CRM_SETTINGS_HUB_SECTION_AUTOMATION_TITLE'),
+		title: getMessage$c('CRM_SETTINGS_HUB_SECTION_AUTOMATION_TITLE'),
 		type: 'settings-group',
 		blocks: [{
 			id: 'robots',
-			title: getMessage$H('CRM_SETTINGS_HUB_BLOCK_ROBOTS_TITLE'),
+			title: getMessage$c('CRM_SETTINGS_HUB_BLOCK_ROBOTS_TITLE'),
 			icon: 'o-robot',
 			settings: [registration$1B, registration$1A, registration$1z]
 		}, {
 			id: 'business_processes',
-			title: getMessage$H('CRM_SETTINGS_HUB_BLOCK_BUSINESS_PROCESSES_TITLE'),
+			title: getMessage$c('CRM_SETTINGS_HUB_BLOCK_BUSINESS_PROCESSES_TITLE'),
 			icon: 'o-business-process',
 			settings: [registration$1y]
 		}]
 	};
 
-	function getMessage$G(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$1x = 'currencies';
 	const navigationId$u = 'currencies';
-	const title$u = getMessage$G('CRM_SETTINGS_HUB_SETTING_CURRENCIES_TITLE');
-	const why$u = getMessage$G('CRM_SETTINGS_HUB_SETTING_CURRENCIES_WHY');
-	const optionKey$u = '';
-	const description$u = why$u || optionKey$u;
 	const CrmSettingsHubCurrenciesLink = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubCurrenciesSetting',
 		components: {
@@ -3328,37 +3249,25 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$u,
 				navigationId: navigationId$u,
-				settingId: settingId$1x,
-				title: title$u
+				settingId: settingId$1x
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$1x = {
 		id: settingId$1x,
 		navigationId: navigationId$u,
-		component: CrmSettingsHubCurrenciesLink,
-		searchText: composeNavigationSearchText(title$u, optionKey$u, '', why$u)
+		component: CrmSettingsHubCurrenciesLink
 	};
 
-	function getMessage$F(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$1w = 'taxes';
 	const navigationId$t = 'taxes';
-	const title$t = getMessage$F('CRM_SETTINGS_HUB_SETTING_TAXES_TITLE');
-	const why$t = getMessage$F('CRM_SETTINGS_HUB_SETTING_TAXES_WHY');
-	const optionKey$t = '';
-	const description$t = why$t || optionKey$t;
 	const CrmSettingsHubTaxesLink = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubTaxesSetting',
 		components: {
@@ -3366,37 +3275,25 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$t,
 				navigationId: navigationId$t,
-				settingId: settingId$1w,
-				title: title$t
+				settingId: settingId$1w
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$1w = {
 		id: settingId$1w,
 		navigationId: navigationId$t,
-		component: CrmSettingsHubTaxesLink,
-		searchText: composeNavigationSearchText(title$t, optionKey$t, '', why$t)
+		component: CrmSettingsHubTaxesLink
 	};
 
-	function getMessage$E(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$1v = 'measures';
 	const navigationId$s = 'measures';
-	const title$s = getMessage$E('CRM_SETTINGS_HUB_SETTING_MEASURES_TITLE');
-	const why$s = getMessage$E('CRM_SETTINGS_HUB_SETTING_MEASURES_WHY');
-	const optionKey$s = '';
-	const description$s = why$s || optionKey$s;
 	const CrmSettingsHubMeasuresLink = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubMeasuresSetting',
 		components: {
@@ -3404,37 +3301,25 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$s,
 				navigationId: navigationId$s,
-				settingId: settingId$1v,
-				title: title$s
+				settingId: settingId$1v
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$1v = {
 		id: settingId$1v,
 		navigationId: navigationId$s,
-		component: CrmSettingsHubMeasuresLink,
-		searchText: composeNavigationSearchText(title$s, optionKey$s, '', why$s)
+		component: CrmSettingsHubMeasuresLink
 	};
 
-	function getMessage$D(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$1u = 'product_props';
 	const navigationId$r = 'product-properties';
-	const title$r = getMessage$D('CRM_SETTINGS_HUB_SETTING_PRODUCT_PROPS_TITLE');
-	const why$r = getMessage$D('CRM_SETTINGS_HUB_SETTING_PRODUCT_PROPS_WHY');
-	const optionKey$r = '';
-	const description$r = why$r || optionKey$r;
 	const CrmSettingsHubProductPropsLink = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubProductPropsSetting',
 		components: {
@@ -3442,26 +3327,21 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$r,
 				navigationId: navigationId$r,
-				settingId: settingId$1u,
-				title: title$r
+				settingId: settingId$1u
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$1u = {
 		id: settingId$1u,
 		navigationId: navigationId$r,
-		component: CrmSettingsHubProductPropsLink,
-		searchText: composeNavigationSearchText(title$r, optionKey$r, '', why$r)
+		component: CrmSettingsHubProductPropsLink
 	};
 
 	const settingId$1t = 'full_catalog';
@@ -3548,21 +3428,21 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		component: CrmSettingsHubDealProductRowsExportSetting
 	};
 
-	function getMessage$C(key) {
+	function getMessage$b(key) {
 		return main_core.Loc.getMessage(key) ?? '';
 	}
 	const catalogSection = {
 		id: 'catalog',
-		title: getMessage$C('CRM_SETTINGS_HUB_SECTION_CATALOG_TITLE'),
+		title: getMessage$b('CRM_SETTINGS_HUB_SECTION_CATALOG_TITLE'),
 		type: 'settings-group',
 		blocks: [{
 			id: 'products_work',
-			title: getMessage$C('CRM_SETTINGS_HUB_BLOCK_PRODUCTS_WORK_TITLE'),
+			title: getMessage$b('CRM_SETTINGS_HUB_BLOCK_PRODUCTS_WORK_TITLE'),
 			icon: 'o-product',
 			settings: [registration$1t, registration$1s, registration$1r, registration$1q]
 		}, {
 			id: 'products_and_directories',
-			title: getMessage$C('CRM_SETTINGS_HUB_BLOCK_PRODUCTS_AND_DIRECTORIES_TITLE'),
+			title: getMessage$b('CRM_SETTINGS_HUB_BLOCK_PRODUCTS_AND_DIRECTORIES_TITLE'),
 			icon: 'o-product',
 			settings: [registration$1x, registration$1w, registration$1v, registration$1u]
 		}]
@@ -3678,36 +3558,28 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		component: CrmSettingsHubEntAddrFrmtIdSetting
 	};
 
-	function getMessage$B(key) {
+	function getMessage$a(key) {
 		return main_core.Loc.getMessage(key) ?? '';
 	}
 	const clientsSection = {
 		id: 'clients',
-		title: getMessage$B('CRM_SETTINGS_HUB_SECTION_CLIENTS_TITLE'),
+		title: getMessage$a('CRM_SETTINGS_HUB_SECTION_CLIENTS_TITLE'),
 		type: 'settings-group',
 		blocks: [{
 			id: 'duplicates',
-			title: getMessage$B('CRM_SETTINGS_HUB_BLOCK_DUPLICATES_TITLE'),
+			title: getMessage$a('CRM_SETTINGS_HUB_BLOCK_DUPLICATES_TITLE'),
 			icon: 'o-duplicate',
 			settings: [registration$1p, registration$1o, registration$1n]
 		}, {
 			id: 'data_formats',
-			title: getMessage$B('CRM_SETTINGS_HUB_BLOCK_DATA_FORMATS_TITLE'),
+			title: getMessage$a('CRM_SETTINGS_HUB_BLOCK_DATA_FORMATS_TITLE'),
 			icon: 'o-text',
 			settings: [registration$1m, registration$1l]
 		}]
 	};
 
-	function getMessage$A(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$1k = 'integrations';
 	const navigationId$q = 'contact-center';
-	const title$q = getMessage$A('CRM_SETTINGS_HUB_SETTING_INTEGRATIONS_TITLE');
-	const why$q = getMessage$A('CRM_SETTINGS_HUB_SETTING_INTEGRATIONS_WHY');
-	const note$g = getMessage$A('CRM_SETTINGS_HUB_SETTING_INTEGRATIONS_NOTE');
-	const optionKey$q = '';
-	const description$q = why$q || note$g || optionKey$q;
 	const CrmSettingsHubIntegrationsSetting = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubIntegrationsSetting',
 		components: {
@@ -3715,38 +3587,25 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$q,
 				navigationId: navigationId$q,
-				settingId: settingId$1k,
-				title: title$q
+				settingId: settingId$1k
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$1k = {
 		id: settingId$1k,
 		navigationId: navigationId$q,
-		component: CrmSettingsHubIntegrationsSetting,
-		searchText: composeNavigationSearchText(title$q, optionKey$q, note$g, why$q)
+		component: CrmSettingsHubIntegrationsSetting
 	};
 
-	function getMessage$z(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$1j = 'sms_marketplace';
 	const navigationId$p = 'sms-marketplace';
-	const title$p = getMessage$z('CRM_SETTINGS_HUB_SETTING_SMS_MARKETPLACE_TITLE');
-	const why$p = getMessage$z('CRM_SETTINGS_HUB_SETTING_SMS_MARKETPLACE_WHY');
-	const note$f = getMessage$z('CRM_SETTINGS_HUB_SETTING_SMS_MARKETPLACE_NOTE');
-	const optionKey$p = '';
-	const description$p = why$p || note$f || optionKey$p;
 	const CrmSettingsHubSmsMarketplaceSetting = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubSmsMarketplaceSetting',
 		components: {
@@ -3754,37 +3613,25 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$p,
 				navigationId: navigationId$p,
-				settingId: settingId$1j,
-				title: title$p
+				settingId: settingId$1j
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$1j = {
 		id: settingId$1j,
 		navigationId: navigationId$p,
-		component: CrmSettingsHubSmsMarketplaceSetting,
-		searchText: composeNavigationSearchText(title$p, optionKey$p, note$f, why$p)
+		component: CrmSettingsHubSmsMarketplaceSetting
 	};
 
-	function getMessage$y(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$1i = 'mail_sendsave';
 	const navigationId$o = 'mail-sendsave';
-	const title$o = getMessage$y('CRM_SETTINGS_HUB_SETTING_MAIL_SENDSAVE_TITLE');
-	const why$o = getMessage$y('CRM_SETTINGS_HUB_SETTING_MAIL_SENDSAVE_WHY');
-	const optionKey$o = '';
-	const description$o = why$o || optionKey$o;
 	const CrmSettingsHubMailSendsaveLink = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubMailSendsaveSetting',
 		components: {
@@ -3792,26 +3639,21 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$o,
 				navigationId: navigationId$o,
-				settingId: settingId$1i,
-				title: title$o
+				settingId: settingId$1i
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$1i = {
 		id: settingId$1i,
 		navigationId: navigationId$o,
-		component: CrmSettingsHubMailSendsaveLink,
-		searchText: composeNavigationSearchText(title$o, optionKey$o, '', why$o)
+		component: CrmSettingsHubMailSendsaveLink
 	};
 
 	const settingId$1h = 'act_mark_fwd_emai_outgoing';
@@ -3956,16 +3798,8 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		component: CrmSettingsHubEnableB24EmailSignSetting
 	};
 
-	function getMessage$x(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$1c = 'mail_tracker';
 	const navigationId$n = 'mail-client';
-	const title$n = getMessage$x('CRM_SETTINGS_HUB_SETTING_MAIL_TRACKER_TITLE');
-	const why$n = getMessage$x('CRM_SETTINGS_HUB_SETTING_MAIL_TRACKER_WHY');
-	const note$e = getMessage$x('CRM_SETTINGS_HUB_SETTING_MAIL_TRACKER_NOTE');
-	const optionKey$n = '';
-	const description$n = why$n || note$e || optionKey$n;
 	const CrmSettingsHubMailTrackerSetting = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubMailTrackerSetting',
 		components: {
@@ -3973,37 +3807,25 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$n,
 				navigationId: navigationId$n,
-				settingId: settingId$1c,
-				title: title$n
+				settingId: settingId$1c
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$1c = {
 		id: settingId$1c,
 		navigationId: navigationId$n,
-		component: CrmSettingsHubMailTrackerSetting,
-		searchText: composeNavigationSearchText(title$n, optionKey$n, note$e, why$n)
+		component: CrmSettingsHubMailTrackerSetting
 	};
 
-	function getMessage$w(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$1b = 'mail_templates';
 	const navigationId$m = 'mail-templates';
-	const title$m = getMessage$w('CRM_SETTINGS_HUB_SETTING_MAIL_TEMPLATES_TITLE');
-	const why$m = getMessage$w('CRM_SETTINGS_HUB_SETTING_MAIL_TEMPLATES_WHY');
-	const optionKey$m = '';
-	const description$m = why$m || optionKey$m;
 	const CrmSettingsHubMailTemplatesLink = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubMailTemplatesSetting',
 		components: {
@@ -4011,26 +3833,21 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$m,
 				navigationId: navigationId$m,
-				settingId: settingId$1b,
-				title: title$m
+				settingId: settingId$1b
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$1b = {
 		id: settingId$1b,
 		navigationId: navigationId$m,
-		component: CrmSettingsHubMailTemplatesLink,
-		searchText: composeNavigationSearchText(title$m, optionKey$m, '', why$m)
+		component: CrmSettingsHubMailTemplatesLink
 	};
 
 	const settingId$1a = 'callto_frmt';
@@ -4063,10 +3880,6 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		mixins: [ui_vue3_mixins_locMixin.locMixin],
 		props: {
 			settingId: {
-				type: String,
-				required: true
-			},
-			title: {
 				type: String,
 				required: true
 			},
@@ -4298,16 +4111,8 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		component: CrmSettingsHubCalltoNormalizeNumberSetting
 	};
 
-	function getMessage$v(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$16 = 'sms_limits';
 	const navigationId$l = 'sms-limits';
-	const title$l = getMessage$v('CRM_SETTINGS_HUB_SETTING_SMS_LIMITS_TITLE');
-	const why$l = getMessage$v('CRM_SETTINGS_HUB_SETTING_SMS_LIMITS_WHY');
-	const note$d = getMessage$v('CRM_SETTINGS_HUB_SETTING_SMS_LIMITS_NOTE');
-	const optionKey$l = '';
-	const description$l = why$l || note$d || optionKey$l;
 	const CrmSettingsHubSmsLimitsSetting = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubSmsLimitsSetting',
 		components: {
@@ -4315,26 +4120,21 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$l,
 				navigationId: navigationId$l,
-				settingId: settingId$16,
-				title: title$l
+				settingId: settingId$16
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$16 = {
 		id: settingId$16,
 		navigationId: navigationId$l,
-		component: CrmSettingsHubSmsLimitsSetting,
-		searchText: composeNavigationSearchText(title$l, optionKey$l, note$d, why$l)
+		component: CrmSettingsHubSmsLimitsSetting
 	};
 
 	const settingId$15 = 'crm_sender';
@@ -4358,36 +4158,36 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		component: CrmSettingsHubCrmSenderSetting
 	};
 
-	function getMessage$u(key) {
+	function getMessage$9(key) {
 		return main_core.Loc.getMessage(key) ?? '';
 	}
 	const commsSection = {
 		id: 'comms',
-		title: getMessage$u('CRM_SETTINGS_HUB_SECTION_COMMS_TITLE'),
+		title: getMessage$9('CRM_SETTINGS_HUB_SECTION_COMMS_TITLE'),
 		type: 'settings-group',
 		blocks: [{
 			id: 'mail_and_channels',
-			title: getMessage$u('CRM_SETTINGS_HUB_BLOCK_MAIL_AND_CHANNELS_TITLE'),
+			title: getMessage$9('CRM_SETTINGS_HUB_BLOCK_MAIL_AND_CHANNELS_TITLE'),
 			icon: 'o-open-channels',
 			settings: [registration$1k, registration$1j, registration$1i]
 		}, {
 			id: 'emails',
-			title: getMessage$u('CRM_SETTINGS_HUB_BLOCK_EMAILS_TITLE'),
+			title: getMessage$9('CRM_SETTINGS_HUB_BLOCK_EMAILS_TITLE'),
 			icon: 'o-mail',
 			settings: [registration$1h, registration$1f, registration$1g, registration$1e, registration$1d, registration$1c, registration$1b]
 		}, {
 			id: 'telephony',
-			title: getMessage$u('CRM_SETTINGS_HUB_BLOCK_TELEPHONY_TITLE'),
+			title: getMessage$9('CRM_SETTINGS_HUB_BLOCK_TELEPHONY_TITLE'),
 			icon: 'o-telephony',
 			settings: [registration$1a, registration$19, registration$18, registration$17]
 		}, {
 			id: 'sms',
-			title: getMessage$u('CRM_SETTINGS_HUB_BLOCK_SMS_TITLE'),
+			title: getMessage$9('CRM_SETTINGS_HUB_BLOCK_SMS_TITLE'),
 			icon: 'o-sms',
 			settings: [registration$16]
 		}, {
 			id: 'notifications',
-			title: getMessage$u('CRM_SETTINGS_HUB_BLOCK_NOTIFICATIONS_TITLE'),
+			title: getMessage$9('CRM_SETTINGS_HUB_BLOCK_NOTIFICATIONS_TITLE'),
 			icon: 'o-notification',
 			settings: [registration$15]
 		}]
@@ -4707,36 +4507,28 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		component: CrmSettingsHubCopilotMessageSenderEditorSetting
 	};
 
-	function getMessage$t(key) {
+	function getMessage$8(key) {
 		return main_core.Loc.getMessage(key) ?? '';
 	}
 	const copilotSection = {
 		id: 'copilot',
-		title: getMessage$t('CRM_SETTINGS_HUB_SECTION_COPILOT_TITLE'),
+		title: getMessage$8('CRM_SETTINGS_HUB_SECTION_COPILOT_TITLE'),
 		type: 'settings-group',
 		blocks: [{
 			id: 'copilot_calls',
-			title: getMessage$t('CRM_SETTINGS_HUB_BLOCK_COPILOT_CALLS_TITLE'),
+			title: getMessage$8('CRM_SETTINGS_HUB_BLOCK_COPILOT_CALLS_TITLE'),
 			icon: 'o-telephony',
 			settings: [registration$13, registration$12, registration$11, registration$10, registration$14, registration$$, registration$_, registration$Z, registration$Y]
 		}, {
 			id: 'copilot_assist',
-			title: getMessage$t('CRM_SETTINGS_HUB_BLOCK_COPILOT_ASSIST_TITLE'),
+			title: getMessage$8('CRM_SETTINGS_HUB_BLOCK_COPILOT_ASSIST_TITLE'),
 			icon: 'o-ai-stars',
 			settings: [registration$X, registration$W, registration$V]
 		}]
 	};
 
-	function getMessage$s(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$U = 'payment_systems';
 	const navigationId$k = 'payment-systems';
-	const title$k = getMessage$s('CRM_SETTINGS_HUB_SETTING_PAYMENT_SYSTEMS_TITLE');
-	const why$k = getMessage$s('CRM_SETTINGS_HUB_SETTING_PAYMENT_SYSTEMS_WHY');
-	const note$c = '';
-	const optionKey$k = '';
-	const description$k = why$k || note$c || optionKey$k;
 	const CrmSettingsHubPaymentSystemsLink = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubPaymentSystemsSetting',
 		components: {
@@ -4744,38 +4536,25 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$k,
 				navigationId: navigationId$k,
-				settingId: settingId$U,
-				title: title$k
+				settingId: settingId$U
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$U = {
 		id: settingId$U,
 		navigationId: navigationId$k,
-		component: CrmSettingsHubPaymentSystemsLink,
-		searchText: composeNavigationSearchText(title$k, optionKey$k, note$c, why$k)
+		component: CrmSettingsHubPaymentSystemsLink
 	};
 
-	function getMessage$r(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$T = 'payment_marketplace';
 	const navigationId$j = 'payment-marketplace';
-	const title$j = getMessage$r('CRM_SETTINGS_HUB_SETTING_PAYMENT_MARKETPLACE_TITLE');
-	const why$j = getMessage$r('CRM_SETTINGS_HUB_SETTING_PAYMENT_MARKETPLACE_WHY');
-	const note$b = getMessage$r('CRM_SETTINGS_HUB_SETTING_PAYMENT_MARKETPLACE_NOTE');
-	const optionKey$j = '';
-	const description$j = why$j || note$b || optionKey$j;
 	const CrmSettingsHubPaymentMarketplaceSetting = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubPaymentMarketplaceSetting',
 		components: {
@@ -4783,37 +4562,25 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$j,
 				navigationId: navigationId$j,
-				settingId: settingId$T,
-				title: title$j
+				settingId: settingId$T
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$T = {
 		id: settingId$T,
 		navigationId: navigationId$j,
-		component: CrmSettingsHubPaymentMarketplaceSetting,
-		searchText: composeNavigationSearchText(title$j, optionKey$j, note$b, why$j)
+		component: CrmSettingsHubPaymentMarketplaceSetting
 	};
 
-	function getMessage$q(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$S = 'requisites_templates';
 	const navigationId$i = 'requisite-templates';
-	const title$i = getMessage$q('CRM_SETTINGS_HUB_SETTING_REQUISITES_TEMPLATES_TITLE');
-	const why$i = getMessage$q('CRM_SETTINGS_HUB_SETTING_REQUISITES_TEMPLATES_WHY');
-	const optionKey$i = '';
-	const description$i = why$i || optionKey$i;
 	const CrmSettingsHubRequisitesTemplatesLink = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubRequisitesTemplatesSetting',
 		components: {
@@ -4821,37 +4588,25 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$i,
 				navigationId: navigationId$i,
-				settingId: settingId$S,
-				title: title$i
+				settingId: settingId$S
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$S = {
 		id: settingId$S,
 		navigationId: navigationId$i,
-		component: CrmSettingsHubRequisitesTemplatesLink,
-		searchText: composeNavigationSearchText(title$i, optionKey$i, '', why$i)
+		component: CrmSettingsHubRequisitesTemplatesLink
 	};
 
-	function getMessage$p(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$R = 'my_companies_requisites';
 	const navigationId$h = 'my-companies';
-	const title$h = getMessage$p('CRM_SETTINGS_HUB_SETTING_MY_COMPANIES_REQUISITES_TITLE');
-	const why$h = getMessage$p('CRM_SETTINGS_HUB_SETTING_MY_COMPANIES_REQUISITES_WHY');
-	const optionKey$h = '';
-	const description$h = why$h || optionKey$h;
 	const CrmSettingsHubMyCompaniesRequisitesLink = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubMyCompaniesRequisitesSetting',
 		components: {
@@ -4859,38 +4614,25 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$h,
 				navigationId: navigationId$h,
-				settingId: settingId$R,
-				title: title$h
+				settingId: settingId$R
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$R = {
 		id: settingId$R,
 		navigationId: navigationId$h,
-		component: CrmSettingsHubMyCompaniesRequisitesLink,
-		searchText: composeNavigationSearchText(title$h, optionKey$h, '', why$h)
+		component: CrmSettingsHubMyCompaniesRequisitesLink
 	};
 
-	function getMessage$o(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$Q = 'doc_numerators';
 	const navigationId$g = 'document-numerators';
-	const title$g = getMessage$o('CRM_SETTINGS_HUB_SETTING_DOC_NUMERATORS_TITLE');
-	const why$g = getMessage$o('CRM_SETTINGS_HUB_SETTING_DOC_NUMERATORS_WHY');
-	const note$a = '';
-	const optionKey$g = '';
-	const description$g = why$g || note$a || optionKey$g;
 	const CrmSettingsHubDocNumeratorsLink = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubDocNumeratorsSetting',
 		components: {
@@ -4898,38 +4640,25 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$g,
 				navigationId: navigationId$g,
-				settingId: settingId$Q,
-				title: title$g
+				settingId: settingId$Q
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$Q = {
 		id: settingId$Q,
 		navigationId: navigationId$g,
-		component: CrmSettingsHubDocNumeratorsLink,
-		searchText: composeNavigationSearchText(title$g, optionKey$g, note$a, why$g)
+		component: CrmSettingsHubDocNumeratorsLink
 	};
 
-	function getMessage$n(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$P = 'numerator_invoices';
 	const navigationId$f = 'smart-invoice-numerator';
-	const title$f = getMessage$n('CRM_SETTINGS_HUB_SETTING_NUMERATOR_INVOICES_TITLE');
-	const why$f = getMessage$n('CRM_SETTINGS_HUB_SETTING_NUMERATOR_INVOICES_WHY');
-	const note$9 = '';
-	const optionKey$f = '';
-	const description$f = why$f || note$9 || optionKey$f;
 	const CrmSettingsHubNumeratorInvoicesSetting = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubNumeratorInvoicesSetting',
 		components: {
@@ -4937,38 +4666,25 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$f,
 				navigationId: navigationId$f,
-				settingId: settingId$P,
-				title: title$f
+				settingId: settingId$P
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$P = {
 		id: settingId$P,
 		navigationId: navigationId$f,
-		component: CrmSettingsHubNumeratorInvoicesSetting,
-		searchText: composeNavigationSearchText(title$f, optionKey$f, note$9, why$f)
+		component: CrmSettingsHubNumeratorInvoicesSetting
 	};
 
-	function getMessage$m(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$O = 'numerator_invoices_old';
 	const navigationId$e = 'legacy-invoice-numerator';
-	const title$e = getMessage$m('CRM_SETTINGS_HUB_SETTING_NUMERATOR_INVOICES_OLD_TITLE');
-	const why$e = getMessage$m('CRM_SETTINGS_HUB_SETTING_NUMERATOR_INVOICES_OLD_WHY');
-	const note$8 = getMessage$m('CRM_SETTINGS_HUB_SETTING_NUMERATOR_INVOICES_OLD_NOTE');
-	const optionKey$e = '';
-	const description$e = why$e || note$8 || optionKey$e;
 	const CrmSettingsHubNumeratorInvoicesOldSetting = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubNumeratorInvoicesOldSetting',
 		components: {
@@ -4976,38 +4692,25 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$e,
 				navigationId: navigationId$e,
-				settingId: settingId$O,
-				title: title$e
+				settingId: settingId$O
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$O = {
 		id: settingId$O,
 		navigationId: navigationId$e,
-		component: CrmSettingsHubNumeratorInvoicesOldSetting,
-		searchText: composeNavigationSearchText(title$e, optionKey$e, note$8, why$e)
+		component: CrmSettingsHubNumeratorInvoicesOldSetting
 	};
 
-	function getMessage$l(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$N = 'numerator_quotes';
 	const navigationId$d = 'quote-numerator';
-	const title$d = getMessage$l('CRM_SETTINGS_HUB_SETTING_NUMERATOR_QUOTES_TITLE');
-	const why$d = getMessage$l('CRM_SETTINGS_HUB_SETTING_NUMERATOR_QUOTES_WHY');
-	const note$7 = '';
-	const optionKey$d = '';
-	const description$d = why$d || note$7 || optionKey$d;
 	const CrmSettingsHubNumeratorQuotesSetting = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubNumeratorQuotesSetting',
 		components: {
@@ -5015,26 +4718,21 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$d,
 				navigationId: navigationId$d,
-				settingId: settingId$N,
-				title: title$d
+				settingId: settingId$N
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$N = {
 		id: settingId$N,
 		navigationId: navigationId$d,
-		component: CrmSettingsHubNumeratorQuotesSetting,
-		searchText: composeNavigationSearchText(title$d, optionKey$d, note$7, why$d)
+		component: CrmSettingsHubNumeratorQuotesSetting
 	};
 
 	const settingId$M = 'quote_days_before_close';
@@ -5121,31 +4819,31 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		component: CrmSettingsHubPublicInvoiceSignatureSetting
 	};
 
-	function getMessage$k(key) {
+	function getMessage$7(key) {
 		return main_core.Loc.getMessage(key) ?? '';
 	}
 	const docsSection = {
 		id: 'docs',
-		title: getMessage$k('CRM_SETTINGS_HUB_SECTION_DOCS_TITLE'),
+		title: getMessage$7('CRM_SETTINGS_HUB_SECTION_DOCS_TITLE'),
 		type: 'settings-group',
 		blocks: [{
 			id: 'invoices_and_quotes',
-			title: getMessage$k('CRM_SETTINGS_HUB_BLOCK_INVOICES_AND_QUOTES_TITLE'),
+			title: getMessage$7('CRM_SETTINGS_HUB_BLOCK_INVOICES_AND_QUOTES_TITLE'),
 			icon: 'o-invoice',
 			settings: [registration$M, registration$L, registration$K, registration$J]
 		}, {
 			id: 'payment',
-			title: getMessage$k('CRM_SETTINGS_HUB_BLOCK_PAYMENT_TITLE'),
+			title: getMessage$7('CRM_SETTINGS_HUB_BLOCK_PAYMENT_TITLE'),
 			icon: 'o-payment',
 			settings: [registration$U, registration$T]
 		}, {
 			id: 'requisites',
-			title: getMessage$k('CRM_SETTINGS_HUB_BLOCK_REQUISITES_TITLE'),
+			title: getMessage$7('CRM_SETTINGS_HUB_BLOCK_REQUISITES_TITLE'),
 			icon: 'o-company',
 			settings: [registration$S, registration$R]
 		}, {
 			id: 'numerators',
-			title: getMessage$k('CRM_SETTINGS_HUB_BLOCK_NUMERATORS_TITLE'),
+			title: getMessage$7('CRM_SETTINGS_HUB_BLOCK_NUMERATORS_TITLE'),
 			icon: 'o-numbered-list',
 			settings: [registration$Q, registration$P, registration$O, registration$N]
 		}]
@@ -5424,16 +5122,8 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		component: CrmSettingsHubRecyclebinTtlSetting
 	};
 
-	function getMessage$j(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$v = 'volume';
 	const navigationId$c = 'crm-volume';
-	const title$c = getMessage$j('CRM_SETTINGS_HUB_SETTING_VOLUME_TITLE');
-	const why$c = getMessage$j('CRM_SETTINGS_HUB_SETTING_VOLUME_WHY');
-	const note$6 = getMessage$j('CRM_SETTINGS_HUB_SETTING_VOLUME_NOTE');
-	const optionKey$c = '';
-	const description$c = why$c || note$6 || optionKey$c;
 	const CrmSettingsHubVolumeSetting = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubVolumeSetting',
 		components: {
@@ -5441,62 +5131,50 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$c,
 				navigationId: navigationId$c,
-				settingId: settingId$v,
-				title: title$c
+				settingId: settingId$v
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$v = {
 		id: settingId$v,
 		navigationId: navigationId$c,
-		component: CrmSettingsHubVolumeSetting,
-		searchText: composeNavigationSearchText(title$c, optionKey$c, note$6, why$c)
+		component: CrmSettingsHubVolumeSetting
 	};
 
-	function getMessage$i(key) {
+	function getMessage$6(key) {
 		return main_core.Loc.getMessage(key) ?? '';
 	}
 	const historySection = {
 		id: 'history',
-		title: getMessage$i('CRM_SETTINGS_HUB_SECTION_HISTORY_TITLE'),
+		title: getMessage$6('CRM_SETTINGS_HUB_SECTION_HISTORY_TITLE'),
 		type: 'settings-group',
 		blocks: [{
 			id: 'events',
-			title: getMessage$i('CRM_SETTINGS_HUB_BLOCK_EVENTS_TITLE'),
+			title: getMessage$6('CRM_SETTINGS_HUB_BLOCK_EVENTS_TITLE'),
 			icon: 'o-timeline',
 			settings: [registration$I, registration$H, registration$G, registration$F, registration$E, registration$D, registration$C, registration$B]
 		}, {
 			id: 'recycle_bin',
-			title: getMessage$i('CRM_SETTINGS_HUB_BLOCK_RECYCLE_BIN_TITLE'),
+			title: getMessage$6('CRM_SETTINGS_HUB_BLOCK_RECYCLE_BIN_TITLE'),
 			icon: 'o-trashcan',
 			settings: [registration$A, registration$z, registration$y, registration$x, registration$w]
 		}, {
 			id: 'disk_space',
-			title: getMessage$i('CRM_SETTINGS_HUB_BLOCK_DISK_SPACE_TITLE'),
+			title: getMessage$6('CRM_SETTINGS_HUB_BLOCK_DISK_SPACE_TITLE'),
 			icon: 'o-storage',
 			settings: [registration$v]
 		}]
 	};
 
-	function getMessage$h(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$u = 'external_sale';
 	const navigationId$b = 'external-sale';
-	const title$b = getMessage$h('CRM_SETTINGS_HUB_SETTING_EXTERNAL_SALE_TITLE');
-	const why$b = getMessage$h('CRM_SETTINGS_HUB_SETTING_EXTERNAL_SALE_WHY');
-	const optionKey$b = '';
-	const description$b = why$b || optionKey$b;
 	const CrmSettingsHubExternalSaleLink = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubExternalSaleSetting',
 		components: {
@@ -5504,37 +5182,25 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$b,
 				navigationId: navigationId$b,
-				settingId: settingId$u,
-				title: title$b
+				settingId: settingId$u
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$u = {
 		id: settingId$u,
 		navigationId: navigationId$b,
-		component: CrmSettingsHubExternalSaleLink,
-		searchText: composeNavigationSearchText(title$b, optionKey$b, '', why$b)
+		component: CrmSettingsHubExternalSaleLink
 	};
 
-	function getMessage$g(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$t = 'integrations_sms';
 	const navigationId$a = 'sms-integrations';
-	const title$a = getMessage$g('CRM_SETTINGS_HUB_SETTING_INTEGRATIONS_SMS_TITLE');
-	const why$a = getMessage$g('CRM_SETTINGS_HUB_SETTING_INTEGRATIONS_SMS_WHY');
-	const optionKey$a = '';
-	const description$a = why$a || optionKey$a;
 	const CrmSettingsHubIntegrationsSmsLink = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubIntegrationsSmsSetting',
 		components: {
@@ -5542,37 +5208,25 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$a,
 				navigationId: navigationId$a,
-				settingId: settingId$t,
-				title: title$a
+				settingId: settingId$t
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$t = {
 		id: settingId$t,
 		navigationId: navigationId$a,
-		component: CrmSettingsHubIntegrationsSmsLink,
-		searchText: composeNavigationSearchText(title$a, optionKey$a, '', why$a)
+		component: CrmSettingsHubIntegrationsSmsLink
 	};
 
-	function getMessage$f(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$s = 'integrations_1c';
 	const navigationId$9 = 'exchange-1c';
-	const title$9 = getMessage$f('CRM_SETTINGS_HUB_SETTING_INTEGRATIONS_1C_TITLE');
-	const why$9 = getMessage$f('CRM_SETTINGS_HUB_SETTING_INTEGRATIONS_1C_WHY');
-	const optionKey$9 = '';
-	const description$9 = why$9 || optionKey$9;
 	const CrmSettingsHubIntegrations1cLink = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubIntegrations1cSetting',
 		components: {
@@ -5580,38 +5234,25 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$9,
 				navigationId: navigationId$9,
-				settingId: settingId$s,
-				title: title$9
+				settingId: settingId$s
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$s = {
 		id: settingId$s,
 		navigationId: navigationId$9,
-		component: CrmSettingsHubIntegrations1cLink,
-		searchText: composeNavigationSearchText(title$9, optionKey$9, '', why$9)
+		component: CrmSettingsHubIntegrations1cLink
 	};
 
-	function getMessage$e(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$r = 'crm_migration';
 	const navigationId$8 = 'crm-migration';
-	const title$8 = getMessage$e('CRM_SETTINGS_HUB_SETTING_CRM_MIGRATION_TITLE');
-	const why$8 = getMessage$e('CRM_SETTINGS_HUB_SETTING_CRM_MIGRATION_WHY');
-	const note$5 = getMessage$e('CRM_SETTINGS_HUB_SETTING_CRM_MIGRATION_NOTE');
-	const optionKey$8 = '';
-	const description$8 = why$8 || note$5 || optionKey$8;
 	const CrmSettingsHubCrmMigrationSetting = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubCrmMigrationSetting',
 		components: {
@@ -5619,38 +5260,33 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$8,
 				navigationId: navigationId$8,
-				settingId: settingId$r,
-				title: title$8
+				settingId: settingId$r
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$r = {
 		id: settingId$r,
 		navigationId: navigationId$8,
-		component: CrmSettingsHubCrmMigrationSetting,
-		searchText: composeNavigationSearchText(title$8, optionKey$8, note$5, why$8)
+		component: CrmSettingsHubCrmMigrationSetting
 	};
 
-	function getMessage$d(key) {
+	function getMessage$5(key) {
 		return main_core.Loc.getMessage(key) ?? '';
 	}
 	const integrationsSection = {
 		id: 'integrations',
-		title: getMessage$d('CRM_SETTINGS_HUB_SECTION_INTEGRATIONS_TITLE'),
+		title: getMessage$5('CRM_SETTINGS_HUB_SECTION_INTEGRATIONS_TITLE'),
 		type: 'settings-group',
 		blocks: [{
 			id: 'external_systems',
-			title: getMessage$d('CRM_SETTINGS_HUB_BLOCK_EXTERNAL_SYSTEMS_TITLE'),
+			title: getMessage$5('CRM_SETTINGS_HUB_BLOCK_EXTERNAL_SYSTEMS_TITLE'),
 			icon: 'o-connection',
 			settings: [registration$u, registration$t, registration$s, registration$r]
 		}]
@@ -5866,21 +5502,21 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		component: CrmSettingsHubLivefeedMergeSetting
 	};
 
-	function getMessage$c(key) {
+	function getMessage$4(key) {
 		return main_core.Loc.getMessage(key) ?? '';
 	}
 	const interfaceSection = {
 		id: 'interface',
-		title: getMessage$c('CRM_SETTINGS_HUB_SECTION_INTERFACE_TITLE'),
+		title: getMessage$4('CRM_SETTINGS_HUB_SECTION_INTERFACE_TITLE'),
 		type: 'settings-group',
 		blocks: [{
 			id: 'list_views',
-			title: getMessage$c('CRM_SETTINGS_HUB_BLOCK_LIST_VIEWS_TITLE'),
+			title: getMessage$4('CRM_SETTINGS_HUB_BLOCK_LIST_VIEWS_TITLE'),
 			icon: 'o-list-viewer',
 			settings: [registration$j, registration$q, registration$p, registration$o, registration$n, registration$m]
 		}, {
 			id: 'display',
-			title: getMessage$c('CRM_SETTINGS_HUB_BLOCK_DISPLAY_TITLE'),
+			title: getMessage$4('CRM_SETTINGS_HUB_BLOCK_DISPLAY_TITLE'),
 			icon: 'o-screen',
 			settings: [registration$i, registration$h, registration$l, registration$k]
 		}]
@@ -5949,16 +5585,16 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		component: CrmSettingsHubEnableAutoUsingFinishedLeadSetting
 	};
 
-	function getMessage$b(key) {
+	function getMessage$3(key) {
 		return main_core.Loc.getMessage(key) ?? '';
 	}
 	const legacySection = {
 		id: 'legacy',
-		title: getMessage$b('CRM_SETTINGS_HUB_SECTION_LEGACY_TITLE'),
+		title: getMessage$3('CRM_SETTINGS_HUB_SECTION_LEGACY_TITLE'),
 		type: 'settings-group',
 		blocks: [{
 			id: 'compatibility',
-			title: getMessage$b('CRM_SETTINGS_HUB_BLOCK_COMPATIBILITY_TITLE'),
+			title: getMessage$3('CRM_SETTINGS_HUB_BLOCK_COMPATIBILITY_TITLE'),
 			icon: 'o-alert',
 			settings: [registration$g, registration$f, registration$e]
 		}]
@@ -5985,16 +5621,8 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		component: CrmSettingsHubRestEnableReqUfCheckSetting
 	};
 
-	function getMessage$a(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$c = 'marketplace';
 	const navigationId$7 = 'crm-marketplace';
-	const title$7 = getMessage$a('CRM_SETTINGS_HUB_SETTING_MARKETPLACE_TITLE');
-	const why$7 = getMessage$a('CRM_SETTINGS_HUB_SETTING_MARKETPLACE_WHY');
-	const note$4 = getMessage$a('CRM_SETTINGS_HUB_SETTING_MARKETPLACE_NOTE');
-	const optionKey$7 = '';
-	const description$7 = why$7 || note$4 || optionKey$7;
 	const CrmSettingsHubMarketplaceSetting = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubMarketplaceSetting',
 		components: {
@@ -6002,38 +5630,25 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$7,
 				navigationId: navigationId$7,
-				settingId: settingId$c,
-				title: title$7
+				settingId: settingId$c
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$c = {
 		id: settingId$c,
 		navigationId: navigationId$7,
-		component: CrmSettingsHubMarketplaceSetting,
-		searchText: composeNavigationSearchText(title$7, optionKey$7, note$4, why$7)
+		component: CrmSettingsHubMarketplaceSetting
 	};
 
-	function getMessage$9(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$b = 'app_configuration';
 	const navigationId$6 = 'app-configuration';
-	const title$6 = getMessage$9('CRM_SETTINGS_HUB_SETTING_APP_CONFIGURATION_TITLE');
-	const why$6 = getMessage$9('CRM_SETTINGS_HUB_SETTING_APP_CONFIGURATION_WHY');
-	const note$3 = getMessage$9('CRM_SETTINGS_HUB_SETTING_APP_CONFIGURATION_NOTE');
-	const optionKey$6 = '';
-	const description$6 = why$6 || note$3 || optionKey$6;
 	const CrmSettingsHubAppConfigurationSetting = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubAppConfigurationSetting',
 		components: {
@@ -6041,57 +5656,45 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$6,
 				navigationId: navigationId$6,
-				settingId: settingId$b,
-				title: title$6
+				settingId: settingId$b
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$b = {
 		id: settingId$b,
 		navigationId: navigationId$6,
-		component: CrmSettingsHubAppConfigurationSetting,
-		searchText: composeNavigationSearchText(title$6, optionKey$6, note$3, why$6)
+		component: CrmSettingsHubAppConfigurationSetting
 	};
 
-	function getMessage$8(key) {
+	function getMessage$2(key) {
 		return main_core.Loc.getMessage(key) ?? '';
 	}
 	const restSection = {
 		id: 'rest',
-		title: getMessage$8('CRM_SETTINGS_HUB_SECTION_REST_TITLE'),
+		title: getMessage$2('CRM_SETTINGS_HUB_SECTION_REST_TITLE'),
 		type: 'settings-group',
 		blocks: [{
 			id: 'rest_api',
-			title: getMessage$8('CRM_SETTINGS_HUB_BLOCK_REST_API_TITLE'),
+			title: getMessage$2('CRM_SETTINGS_HUB_BLOCK_REST_API_TITLE'),
 			icon: 'o-developer-resources',
 			settings: [registration$d]
 		}, {
 			id: 'applications',
-			title: getMessage$8('CRM_SETTINGS_HUB_BLOCK_APPLICATIONS_TITLE'),
+			title: getMessage$2('CRM_SETTINGS_HUB_BLOCK_APPLICATIONS_TITLE'),
 			icon: 'o-apps',
 			settings: [registration$c, registration$b]
 		}]
 	};
 
-	function getMessage$7(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$a = 'pipelines';
 	const navigationId$5 = 'pipelines';
-	const title$5 = getMessage$7('CRM_SETTINGS_HUB_SETTING_PIPELINES_TITLE');
-	const why$5 = getMessage$7('CRM_SETTINGS_HUB_SETTING_PIPELINES_WHY');
-	const optionKey$5 = '';
-	const description$5 = why$5 || optionKey$5;
 	const CrmSettingsHubPipelinesLink = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubPipelinesSetting',
 		components: {
@@ -6099,37 +5702,25 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$5,
 				navigationId: navigationId$5,
-				settingId: settingId$a,
-				title: title$5
+				settingId: settingId$a
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$a = {
 		id: settingId$a,
 		navigationId: navigationId$5,
-		component: CrmSettingsHubPipelinesLink,
-		searchText: composeNavigationSearchText(title$5, optionKey$5, '', why$5)
+		component: CrmSettingsHubPipelinesLink
 	};
 
-	function getMessage$6(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$9 = 'user_fields';
-	const navigationId$4 = 'user-fields';
-	const title$4 = getMessage$6('CRM_SETTINGS_HUB_SETTING_USER_FIELDS_TITLE');
-	const why$4 = getMessage$6('CRM_SETTINGS_HUB_SETTING_USER_FIELDS_WHY');
-	const optionKey$4 = '';
-	const description$4 = why$4 || optionKey$4;
+	const navigationId$4 = 'user-fields-overview';
 	const CrmSettingsHubUserFieldsLink = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubUserFieldsSetting',
 		components: {
@@ -6137,38 +5728,25 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$4,
 				navigationId: navigationId$4,
-				settingId: settingId$9,
-				title: title$4
+				settingId: settingId$9
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$9 = {
 		id: settingId$9,
 		navigationId: navigationId$4,
-		component: CrmSettingsHubUserFieldsLink,
-		searchText: composeNavigationSearchText(title$4, optionKey$4, '', why$4)
+		component: CrmSettingsHubUserFieldsLink
 	};
 
-	function getMessage$5(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$8 = 'directories';
 	const navigationId$3 = 'directories';
-	const title$3 = getMessage$5('CRM_SETTINGS_HUB_SETTING_DIRECTORIES_TITLE');
-	const why$3 = getMessage$5('CRM_SETTINGS_HUB_SETTING_DIRECTORIES_WHY');
-	const note$2 = getMessage$5('CRM_SETTINGS_HUB_SETTING_DIRECTORIES_NOTE');
-	const optionKey$3 = '';
-	const description$3 = why$3 || note$2 || optionKey$3;
 	const CrmSettingsHubDirectoriesSetting = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubDirectoriesSetting',
 		components: {
@@ -6176,37 +5754,25 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$3,
 				navigationId: navigationId$3,
-				settingId: settingId$8,
-				title: title$3
+				settingId: settingId$8
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$8 = {
 		id: settingId$8,
 		navigationId: navigationId$3,
-		component: CrmSettingsHubDirectoriesSetting,
-		searchText: composeNavigationSearchText(title$3, optionKey$3, note$2, why$3)
+		component: CrmSettingsHubDirectoriesSetting
 	};
 
-	function getMessage$4(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$7 = 'stop_list';
 	const navigationId$2 = 'stop-list';
-	const title$2 = getMessage$4('CRM_SETTINGS_HUB_SETTING_STOP_LIST_TITLE');
-	const why$2 = getMessage$4('CRM_SETTINGS_HUB_SETTING_STOP_LIST_WHY');
-	const optionKey$2 = '';
-	const description$2 = why$2 || optionKey$2;
 	const CrmSettingsHubStopListLink = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubStopListSetting',
 		components: {
@@ -6214,38 +5780,25 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$2,
 				navigationId: navigationId$2,
-				settingId: settingId$7,
-				title: title$2
+				settingId: settingId$7
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$7 = {
 		id: settingId$7,
 		navigationId: navigationId$2,
-		component: CrmSettingsHubStopListLink,
-		searchText: composeNavigationSearchText(title$2, optionKey$2, '', why$2)
+		component: CrmSettingsHubStopListLink
 	};
 
-	function getMessage$3(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$6 = 'analytics_reports';
 	const navigationId$1 = 'analytics-reports';
-	const title$1 = getMessage$3('CRM_SETTINGS_HUB_SETTING_ANALYTICS_REPORTS_TITLE');
-	const why$1 = getMessage$3('CRM_SETTINGS_HUB_SETTING_ANALYTICS_REPORTS_WHY');
-	const note$1 = getMessage$3('CRM_SETTINGS_HUB_SETTING_ANALYTICS_REPORTS_NOTE');
-	const optionKey$1 = '';
-	const description$1 = why$1 || note$1 || optionKey$1;
 	const CrmSettingsHubAnalyticsReportsSetting = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubAnalyticsReportsSetting',
 		components: {
@@ -6253,38 +5806,25 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description: description$1,
 				navigationId: navigationId$1,
-				settingId: settingId$6,
-				title: title$1
+				settingId: settingId$6
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$6 = {
 		id: settingId$6,
 		navigationId: navigationId$1,
-		component: CrmSettingsHubAnalyticsReportsSetting,
-		searchText: composeNavigationSearchText(title$1, optionKey$1, note$1, why$1)
+		component: CrmSettingsHubAnalyticsReportsSetting
 	};
 
-	function getMessage$2(key) {
-		return main_core.Loc.getMessage(key) ?? '';
-	}
 	const settingId$5 = 'locations';
 	const navigationId = 'locations';
-	const title = getMessage$2('CRM_SETTINGS_HUB_SETTING_LOCATIONS_TITLE');
-	const why = getMessage$2('CRM_SETTINGS_HUB_SETTING_LOCATIONS_WHY');
-	const note = getMessage$2('CRM_SETTINGS_HUB_SETTING_LOCATIONS_NOTE');
-	const optionKey = '';
-	const description = why || note || optionKey;
 	const CrmSettingsHubLocationsSetting = ui_vue3.defineComponent({
 		name: 'CrmSettingsHubLocationsSetting',
 		components: {
@@ -6292,26 +5832,21 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 		},
 		setup() {
 			return {
-				description,
 				navigationId,
-				settingId: settingId$5,
-				title
+				settingId: settingId$5
 			};
 		},
 		template: `
 		<CrmSettingsHubSidePanelLink
 			:setting-id="settingId"
 			:navigation-id="navigationId"
-			:description="description"
-			:title="title"
 		/>
 	`
 	});
 	const registration$5 = {
 		id: settingId$5,
 		navigationId,
-		component: CrmSettingsHubLocationsSetting,
-		searchText: composeNavigationSearchText(title, optionKey, note, why)
+		component: CrmSettingsHubLocationsSetting
 	};
 
 	const settingId$4 = 'conversion_enable_autocreate';
@@ -6579,7 +6114,7 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 			}) => child.parentId === setting.id && relatedIds.has(child.id) && visibleIds.has(child.id));
 		});
 	}
-	function getVisibleSections(nodes, query, settingsStateContext) {
+	function getVisibleSections(nodes, query, settingsStateContext, navigationContext) {
 		const filter = new HubFilter();
 		filter.setQuery(query);
 		return settingsSectionRegistry.flatMap(section => {
@@ -6591,7 +6126,7 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 					location
 				}) => ({
 					...location.setting,
-					searchText: location.setting.navigationId === undefined ? settingsStateContext.getSearchText(location.setting.id) : location.setting.searchText ?? ''
+					searchText: location.setting.navigationId === undefined ? settingsStateContext.getSearchText(location.setting.id) : navigationContext.get(location.setting.navigationId)?.meta.searchText ?? ''
 				}))).map(setting => setting.id));
 				const visibleNodes = blockNodes.filter(({
 					location
@@ -6696,7 +6231,7 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 					onSelect: this.handleSelectCapability
 				});
 			}
-			const visibleSections = getVisibleSections(registeredNodes, this.query, this.settingsStateContext);
+			const visibleSections = getVisibleSections(registeredNodes, this.query, this.settingsStateContext, this.navigationContext);
 			this.scheduleSectionsChange(getContentSections(visibleSections));
 			const selectedSection = visibleSections.find(({
 				registration
@@ -7745,7 +7280,7 @@ this.BX.Crm.SettingsHub = this.BX.Crm.SettingsHub || {};
 			}
 			const scopedSettings = availableSettings.filter(setting => scopedIds.has(setting.id)).filter(setting => setting.parentId === undefined || availableIds.has(setting.parentId) || independentCopilotChildIds.has(setting.id)).map(setting => ({
 				...setting,
-				searchText: setting.navigationId === undefined ? settingsStateContext.getSearchText(setting.id) : setting.searchText ?? ''
+				searchText: setting.navigationId === undefined ? settingsStateContext.getSearchText(setting.id) : navigationContext.get(setting.navigationId)?.meta.searchText ?? ''
 			}));
 			for (const setting of filter.filterBlock(block.title, scopedSettings)) {
 				ids.add(setting.id);

@@ -26,6 +26,7 @@ export class Email extends CopilotBase
 	// region Base overridden methods
 	onInitialize(item: ConfigurableItem): void
 	{
+		super.onInitialize(item);
 		if (item)
 		{
 			this.#showCopilotWelcomeTour(item);

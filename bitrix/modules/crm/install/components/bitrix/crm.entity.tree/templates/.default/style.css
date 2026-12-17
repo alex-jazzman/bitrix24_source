@@ -2,7 +2,7 @@
 	display: block;
 	overflow: hidden;
 	font-family: var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #49515a;
+	color: var(--ui-color-raw-text-455, #49515a);
 }
 
 .crm-doc-head {
@@ -19,9 +19,9 @@
 	font-size: 17px;
 	line-height: 5px;
 	font-weight: var(--ui-font-weight-bold);
-	color: #525c68;
+	color: var(--ui-color-raw-text-556, #525c68);
 	margin: 0 0 15px 0;
-	color: #0069c4;
+	color: var(--ui-color-raw-text-06c, #0069c4);
 	text-decoration: none;
 }
 
@@ -50,7 +50,7 @@
 	display: block;
 	overflow: hidden;
 	height: 6px;
-	background: #eef2f5;
+	background: var(--ui-color-raw-bg-eff, #eef2f5);
 	margin: 3px 0 5px 0;
 	-webkit-border-radius: 10px;
 	-moz-border-radius: 10px;
@@ -60,7 +60,7 @@
 .crm-doc-info-progressbar-indikator {
 	display: block;
 	overflow: hidden;
-	background: #b0d539;
+	background: var(--ui-color-raw-bg-bd3, #b0d539);
 	height: 6px;
 	-webkit-border-radius: 10px;
 	-moz-border-radius: 10px;
@@ -69,14 +69,14 @@
 
 .crm-doc-info-text {
 	font-size: 11px;
-	color: #8e9ca3;
+	color: var(--ui-color-raw-text-89a, #8e9ca3);
 	line-height: normal;
 	margin: 0 0 10px 0;
 }
 
-.crm-doc-title-gray {color: #49515a}
+.crm-doc-title-gray {color: var(--ui-color-raw-text-455, #49515a)}
 .crm-doc-bold {font-weight: var(--ui-font-weight-bold)}
-.crm-doc-gray {color: #49515a}
+.crm-doc-gray {color: var(--ui-color-raw-text-455, #49515a)}
 
 .crm-doc-info-responsible {
 	display: inline-block;
@@ -92,13 +92,13 @@
 
 .crm-doc-table {
 	font-size:12px;
-	color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
 	line-height: 20px;
 	border-spacing: 0;
 }
 
 .crm-doc-table td:first-child {
-	color: #8e9ca3;
+	color: var(--ui-color-raw-text-89a, #8e9ca3);
 	padding: 0 10px 0 0;
 }
 
@@ -106,19 +106,19 @@
 	clear: both;
 	display: flex;
 	overflow: hidden;
-	background: #fff;
-	border: 1px solid #e3e3e3;
+	background: var(--ui-color-raw-bg-fff, #fff);
+	border: 1px solid var(--ui-color-raw-border-eee, #e3e3e3);
 	border-radius: var(--ui-border-radius-md);
 	padding: 17px 145px 17px 20px;
 	position: relative;
 	font-size: 12px;
-	color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
 	margin: 0 0 10px 0;
 	flex-flow: wrap;
 }
 
 .crm-tree-active {
-	background: #f5f8f9;
+	background: var(--ui-color-raw-bg-fff, #f5f8f9);
 	border-radius: var(--ui-border-radius-md);
 }
 
@@ -177,13 +177,18 @@
 	font-weight: var(--ui-font-weight-bold);
 	font-size: 14px;
 	margin: 6px 0;
-	color: #2b7bbc;
+	color: var(--ui-color-raw-text-27b, #2b7bbc);
+}
+
+.crm-doc-cart-user-name.--hidden {
+	color: #525c69;
+	cursor: default;
 }
 
 .crm-doc-three-title {
 	font-weight: var(--ui-font-weight-bold);
 	font-size: 14px;
-	color: #525c68;
+	color: var(--ui-color-raw-text-556, #525c68);
 	line-height: 24px;
 	text-align: left;
 	margin: 0 0 15px 0;
@@ -200,8 +205,8 @@
 	min-height: 35px;
 	max-height: 35px;
 	margin: -3px 0 0 -15px;
-	background: url('/bitrix/components/bitrix/crm.entity.tree/templates/.default/images/sprite.webp') no-repeat #fff;
-	border: 1px solid #80868e;
+	background: url('/bitrix/components/bitrix/crm.entity.tree/templates/.default/images/sprite.webp') no-repeat var(--ui-color-raw-bg-fff, #fff);
+	border: 1px solid var(--ui-color-raw-border-888, #80868e);
 	background-position: center -326px;
 	-webkit-border-radius: 100%;
 	-moz-border-radius: 100%;
@@ -224,7 +229,7 @@
 	display: block;
 	font-weight: var(--ui-font-weight-bold);
 	font-size: 12px;
-	color: #2b7bbc;
+	color: var(--ui-color-raw-text-27b, #2b7bbc);
 	line-height: 18px;
 	margin: 0 0 10px 0;
 	position: relative;
@@ -284,7 +289,7 @@
 	table-layout: fixed;
 	width: 100%;
 	font-size: 12px;
-	color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
 	border-spacing: 0;
 	line-height: 18px;
 	margin: 9px 0 0 -2px;
@@ -306,7 +311,7 @@
 }
 
 .crm-doc-info-table td:first-child {
-	color: #8e9ca3;
+	color: var(--ui-color-raw-text-89a, #8e9ca3);
 }
 
 .crm-doc-drop {
@@ -318,15 +323,15 @@
 .crm-doc-drop-link {
 	display: inline-block;
 	font-size: 13px;
-	color: #8e9ca3;
+	color: var(--ui-color-raw-text-89a, #8e9ca3);
 	line-height: 16px;
 	cursor: pointer;
 }
 
 .crm-doc-drop-link-border {
 	display: inline-block;
-	color: #535c69;
-	border-bottom: 1px dashed #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
+	border-bottom: 1px dashed var(--ui-color-raw-border-556, #535c69);
 }
 
 .crm-doc-drop-open .crm-doc-drop-link-border {
@@ -353,7 +358,7 @@
 }
 
 .crm-doc-drop-open .crm-doc-drop-link-border:hover {
-	border-bottom: 1px dashed #535c69;
+	border-bottom: 1px dashed var(--ui-color-raw-border-556, #535c69);
 }
 
 .crm-doc-droplist {
@@ -401,10 +406,10 @@
 .crm-doc-droplist-item {
 	padding: 7px 7px 7px 15px;
 	position: relative;
-	background: #fff;
-	border: 1px solid #e3e3e3;
+	background: var(--ui-color-raw-bg-fff, #fff);
+	border: 1px solid var(--ui-color-raw-border-eee, #e3e3e3);
 	position: relative;
-	color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
 	line-height: 24px;
 	opacity: 0;
 	margin: -1px 0 0 0;
@@ -440,7 +445,7 @@
 	top: 0;
 	bottom: 0;
 	width: 6px;
-	background: #f5f8f9;
+	background: var(--ui-color-raw-bg-fff, #f5f8f9);
 }
 
 .crm-doc-cart-contact-item-email,
@@ -650,7 +655,7 @@
 
 .crm-tree-link-repeat {
 	font-size: 12px;
-	color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
 	line-height: 20px;
 	font-weight: normal;
 }

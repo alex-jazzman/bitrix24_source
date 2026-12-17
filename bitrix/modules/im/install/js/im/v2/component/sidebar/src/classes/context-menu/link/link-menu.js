@@ -26,13 +26,14 @@ export class LinkMenu extends SidebarMenu
 
 	getDeleteLinkItem(): ?MenuItemOptions
 	{
-		if (this.context.authorId !== this.getCurrentUserId())
+		if (!this.canDeleteOwnItem(this.context.authorId))
 		{
 			return null;
 		}
 
 		return {
 			title: Loc.getMessage('IM_SIDEBAR_MENU_DELETE_FROM_LINKS'),
+			dataset: { testid: 'im-sidebar-menu-delete-link' },
 			onClick: function() {
 				this.linkManager.delete(this.context);
 				this.menuInstance.close();

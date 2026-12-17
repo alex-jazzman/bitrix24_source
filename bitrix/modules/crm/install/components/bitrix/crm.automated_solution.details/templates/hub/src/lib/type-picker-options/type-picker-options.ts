@@ -5,6 +5,7 @@ export type PickerPermissions = {
 
 export type PickerEntityOptions = {
 	showAutomatedSolutionBadge: boolean,
+	showCrmBadge: boolean,
 	isOnlyCrmTypes?: boolean,
 	isOnlyExternalTypes?: boolean,
 };
@@ -32,13 +33,13 @@ export function buildPickerEntityOptions(permissions: PickerPermissions): Picker
 
 	if (canCrm && !canExternal)
 	{
-		return { showAutomatedSolutionBadge: true, isOnlyCrmTypes: true };
+		return { showAutomatedSolutionBadge: true, showCrmBadge: true, isOnlyCrmTypes: true };
 	}
 
 	if (canExternal && !canCrm)
 	{
-		return { showAutomatedSolutionBadge: true, isOnlyExternalTypes: true };
+		return { showAutomatedSolutionBadge: true, showCrmBadge: true, isOnlyExternalTypes: true };
 	}
 
-	return { showAutomatedSolutionBadge: true };
+	return { showAutomatedSolutionBadge: true, showCrmBadge: true };
 }

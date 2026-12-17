@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Booking = this.BX.Booking || {};
-(function (exports, ui_vue3_vuex, booking_provider_service_yandexIntegrationWizardService, booking_const) {
+(function (exports, ui_vue3_vuex, booking_lib_yandexCabinetLink, booking_const) {
 	'use strict';
 
 	function getEmptyIntegration() {
@@ -89,7 +89,7 @@ this.BX.Booking = this.BX.Booking || {};
 				},
 				/** @function yandex-integration-wizard/isCabinetLinkValid */
 				isCabinetLinkValid: state => {
-					const pattern = booking_provider_service_yandexIntegrationWizardService.YandexCabinetIdExtractor.cabinetLinkPattern;
+					const pattern = booking_lib_yandexCabinetLink.cabinetLinkPattern;
 					return pattern.test(state.cabinetLink);
 				},
 				/** @function yandex-integration-wizard/isResourcesValid */
@@ -292,5 +292,5 @@ this.BX.Booking = this.BX.Booking || {};
 
 	exports.YandexIntegrationWizardModel = YandexIntegrationWizardModel;
 
-})(this.BX.Booking.Model = this.BX.Booking.Model || {}, BX.Vue3.Vuex, BX.Booking.Provider.Service, BX.Booking.Const);
+})(this.BX.Booking.Model = this.BX.Booking.Model || {}, BX.Vue3.Vuex, BX.Booking.Lib, BX.Booking.Const);
 //# sourceMappingURL=yandex-integration-wizard.bundle.js.map

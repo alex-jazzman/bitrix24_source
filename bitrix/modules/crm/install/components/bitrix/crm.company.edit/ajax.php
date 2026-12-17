@@ -8,6 +8,7 @@ use Bitrix\Crm\Integrity\DuplicateCommunicationCriterion;
 use Bitrix\Crm\Integrity\DuplicateCriterion;
 use Bitrix\Crm\Integrity\DuplicateEntity;
 use Bitrix\Crm\Integrity\DuplicateSearchParams;
+use Bitrix\Crm\Multifield\OwnerEntityIdConverter;
 use Bitrix\Crm\Service\Container;
 
 define('NO_KEEP_STATISTIC', 'Y');
@@ -384,6 +385,11 @@ elseif($action === 'FIND_DUPLICATES')
 
 		$adapter = EntityAdapterFactory::create($fields, CCrmOwnerType::Company);
 		$dups = $checker->findDuplicates($adapter, new DuplicateSearchParams($fieldNames));
+		$duplicateSearchConcealment = new \Bitrix\Crm\V2\Internal\Service\SystemField\DuplicateSearchConcealment();
+		$closedMultifieldTypes = $duplicateSearchConcealment->conceal(
+			$dups,
+			(int)\Bitrix\Crm\Service\Container::getInstance()->getContext()->getUserId(),
+		);
 
 		$ignoredEntities = (array)($params['IGNORED_ITEMS'] ?? []);
 		$entityInfoByType = [];
@@ -448,11 +454,16 @@ elseif($action === 'FIND_DUPLICATES')
 					'PHOTO_SIZE' => ['WIDTH' => 20, 'HEIGHT' => 20],
 				]
 			);
+			$duplicateSearchConcealment->concealEntityInfos(
+				(int)$entityTypeID,
+				$entityInfos,
+				(int)\Bitrix\Crm\Service\Container::getInstance()->getContext()->getUserId(),
+			);
 
 			$multiFieldResult = CCrmFieldMulti::GetListEx(
 				[],
 				[
-					'=ENTITY_ID' => CCrmOwnerType::ResolveName($entityTypeID),
+					'=ENTITY_ID' => OwnerEntityIdConverter::toEntityId($entityTypeID),
 					'@ELEMENT_ID' => array_keys($entityInfos),
 					'@TYPE_ID' => ['PHONE', 'EMAIL'],
 				],
@@ -479,7 +490,11 @@ elseif($action === 'FIND_DUPLICATES')
 
 					$typeID = $multiFields['TYPE_ID'] ?? '';
 					$value = $multiFields['VALUE'] ?? '';
-					if ($typeID === '' || $value === '')
+					if (
+						$typeID === ''
+						|| $value === ''
+						|| in_array($typeID, $closedMultifieldTypes[$entityTypeID][$entityID] ?? [], true)
+					)
 					{
 						continue;
 					}
@@ -579,7 +594,7 @@ elseif($action === 'FIND_DUPLICATES')
 							$info['TITLE'] = $entityInfo['TITLE'];
 						}
 						$info['CATEGORY_NAME'] = $entityInfo['CATEGORY_NAME'] ?? CCrmOwnerType::GetDescription($entityTypeID);
-						if ($entityTypeID === CCrmOwnerType::Company)
+						if ($entityTypeID === CCrmOwnerType::Company && isset($entityInfo['IS_MY_COMPANY']))
 						{
 							$info['IS_MY_COMPANY'] = $entityInfo['IS_MY_COMPANY'] ? 'Y' : 'N';
 						}

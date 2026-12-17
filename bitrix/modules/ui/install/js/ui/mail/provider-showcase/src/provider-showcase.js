@@ -1,4 +1,4 @@
-import { ajax, Dom, Event, Loc, Tag, Text } from 'main.core';
+import { ajax, Dom, Event, Loc, Tag, Text, Type } from 'main.core';
 import { Layout } from 'ui.sidepanel.layout';
 import { SmtpEditor, AliasEditor } from 'ui.mail.sender-editor';
 import 'ui.info-helper';
@@ -29,12 +29,21 @@ type Provider = {
 	href: string,
 }
 
+type CompanyMailOptions = {
+	title: string,
+	description: string,
+	buttonText: string,
+	tilesTitle?: string,
+	onButtonClick: () => Promise<void> | void,
+};
+
 type Options = {
 	isSender: boolean,
 	addSenderCallback?: Function,
 	setSenderCallback?: Function,
 	updateSenderList: () => void,
 	sliderOptions?: Object,
+	companyMail?: CompanyMailOptions,
 }
 
 const SidePanel = BX.SidePanel;
@@ -47,6 +56,9 @@ const mailboxType = 'mailbox';
 export class ProviderShowcase
 {
 	#wasSenderUpdated: boolean = false;
+	#companyMail: ?CompanyMailOptions = null;
+	#isCompanyMailActionRunning: boolean = false;
+
 	constructor(options: Options = null)
 	{
 		this.isSender = options.isSender ?? false;
@@ -54,6 +66,7 @@ export class ProviderShowcase
 		this.addSenderCallback = options.addSenderCallback ?? null;
 		this.updateSenderList = options.updateSenderList ?? null;
 		this.sliderOptions = options.sliderOptions ?? {};
+		this.#companyMail = this.#prepareCompanyMailOptions(options.companyMail);
 
 		this.container = Tag.render`
 			<div class="showcase-container"></div>
@@ -245,6 +258,7 @@ export class ProviderShowcase
 		this.showcaseNode = Tag.render`
 			<ul class="mail-provider-list" aria-label="${Loc.getMessage('UI_MAIL_PROVIDER_SHOWCASE_TITLE')}"></ul>
 		`;
+		this.#renderCompanyMail();
 		Dom.append(this.showcaseNode, this.container);
 		this.#createProvidersList();
 
@@ -270,6 +284,102 @@ export class ProviderShowcase
 		}
 
 		this.#createPromotionShowcase();
+	}
+
+	#prepareCompanyMailOptions(companyMail: any): ?CompanyMailOptions
+	{
+		if (
+			!Type.isPlainObject(companyMail)
+			|| !Type.isStringFilled(companyMail.title)
+			|| !Type.isStringFilled(companyMail.buttonText)
+			|| !Type.isFunction(companyMail.onButtonClick)
+		)
+		{
+			return null;
+		}
+
+		return companyMail;
+	}
+
+	#renderCompanyMail(): void
+	{
+		if (!this.#companyMail)
+		{
+			return;
+		}
+
+		const { title, description, buttonText, tilesTitle } = this.#companyMail;
+		const descriptionText = Type.isString(description) ? description : '';
+		const { root, button } = Tag.render`
+			<section class="mail-provider-showcase-company-mail" data-testid="mail-provider-showcase-company-mail">
+				<div class="mail-provider-showcase-company-mail-content">
+					<h3 class="mail-provider-showcase-company-mail-title">${Text.encode(title)}</h3>
+					<p class="mail-provider-showcase-company-mail-description">${Text.encode(descriptionText)}</p>
+				</div>
+				<button
+					type="button"
+					class="ui-btn ui-btn-primary ui-btn-round mail-provider-showcase-company-mail-button"
+					data-testid="mail-provider-showcase-company-mail-button"
+					ref="button"
+				>${Text.encode(buttonText)}</button>
+			</section>
+		`;
+		Event.bind(button, 'click', () => this.#handleCompanyMailClick(button));
+		Dom.append(root, this.container);
+
+		if (Type.isStringFilled(tilesTitle))
+		{
+			Dom.append(Tag.render`
+				<h3 class="mail-provider-showcase-tiles-title">${Text.encode(tilesTitle)}</h3>
+			`, this.container);
+		}
+	}
+
+	#handleCompanyMailClick(button: HTMLButtonElement): void
+	{
+		if (this.#isCompanyMailActionRunning)
+		{
+			return;
+		}
+
+		let result = null;
+		try
+		{
+			// Called synchronously: the handler may open a window, which browsers allow only within the click.
+			result = this.#companyMail.onButtonClick();
+		}
+		catch
+		{
+			return;
+		}
+
+		if (!Type.isObjectLike(result) || !Type.isFunction(result.then))
+		{
+			return;
+		}
+
+		this.#setCompanyMailButtonBusy(button, true);
+		Promise.resolve(result)
+			.catch(() => {})
+			.finally(() => {
+				this.#setCompanyMailButtonBusy(button, false);
+			})
+		;
+	}
+
+	#setCompanyMailButtonBusy(button: HTMLButtonElement, isBusy: boolean): void
+	{
+		this.#isCompanyMailActionRunning = isBusy;
+		if (isBusy)
+		{
+			Dom.addClass(button, 'ui-btn-wait');
+			Dom.attr(button, { 'aria-busy': 'true', disabled: 'disabled' });
+		}
+		else
+		{
+			Dom.removeClass(button, 'ui-btn-wait');
+			Dom.attr(button, { 'aria-busy': null, disabled: null });
+		}
 	}
 
 	#createProvidersList(): void

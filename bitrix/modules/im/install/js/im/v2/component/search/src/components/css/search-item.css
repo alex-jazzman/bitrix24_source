@@ -117,3 +117,18 @@
 	border-top-left-radius: 0;
 	border-top-right-radius: 0;
 }
+
+/* The whole end of the row is the target, not the box alone: a miss next to the box must not
+   run the action of the row. The box itself ignores the pointer, so a click is handled once. */
+.bx-im-search-item__checkbox {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	align-self: stretch;
+	padding: 0 var(--ui-space-inline-md) 0 var(--ui-space-inline-xs);
+	cursor: pointer;
+}
+
+.bx-im-search-item__checkbox > * {
+	pointer-events: none;
+}

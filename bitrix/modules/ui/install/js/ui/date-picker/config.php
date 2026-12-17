@@ -64,6 +64,7 @@ if (Loader::includeModule('calendar'))
 return [
 	'js' => 'dist/date-picker.bundle.js',
 	'css' => 'dist/date-picker.bundle.css',
+	'namespace' => 'BX.UI.DatePicker',
 	'rel' => [
 		'main.popup',
 		'main.core.events',

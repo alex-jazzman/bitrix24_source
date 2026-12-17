@@ -979,7 +979,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		[im_v2_const.SidebarMainPanelBlock.chat]: [im_v2_const.SidebarDetailBlock.members, im_v2_const.SidebarDetailBlock.sharedLink],
 		[im_v2_const.SidebarMainPanelBlock.copilot]: [im_v2_const.SidebarDetailBlock.members, im_v2_const.SidebarDetailBlock.sharedLink],
 		[im_v2_const.SidebarMainPanelBlock.task]: [im_v2_const.SidebarDetailBlock.members],
-		[im_v2_const.SidebarMainPanelBlock.copilotInfo]: [im_v2_const.SidebarDetailBlock.favorite],
 		[im_v2_const.SidebarMainPanelBlock.info]: [im_v2_const.SidebarDetailBlock.favorite, im_v2_const.SidebarDetailBlock.link],
 		[im_v2_const.SidebarMainPanelBlock.fileList]: [im_v2_const.SidebarDetailBlock.file],
 		[im_v2_const.SidebarMainPanelBlock.fileUnsortedList]: [im_v2_const.SidebarDetailBlock.fileUnsorted],
@@ -1057,7 +1056,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	const SidebarSkeleton = {
 		name: 'SidebarSkeleton',
 		template: `
-		<div class="bx-im-sidebar-skeleton__container">
+		<div class="bx-im-sidebar-skeleton__container" data-testid="im-sidebar-skeleton">
 			<div class="bx-im-sidebar-skeleton__block">
 				<div class="bx-im-sidebar-skeleton__avatar"></div>
 				<div class="bx-im-sidebar-skeleton__invite-button"></div>
@@ -1303,6 +1302,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			}
 			return {
 				title: main_core.Loc.getMessage('IM_SIDEBAR_MENU_DELETE_CHAT'),
+				dataset: {
+					testid: 'im-sidebar-menu-delete-chat'
+				},
 				design: ui_system_menu.MenuItemDesign.Alert,
 				onClick: async () => {
 					im_v2_lib_analytics.Analytics.getInstance().chatDelete.onClick(this.context.dialogId);
@@ -1695,13 +1697,15 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		},
 		template: `
 		<div 
-			class="bx-im-sidebar-chat-links__container" 
+			class="bx-im-sidebar-chat-links__container"
 			:class="[isLinksAvailable ? '' : '--links-not-active']"
+			data-testid="im-sidebar-chat-links"
 			@click="onLinkClick"
 		>
 			<div 
 				v-if="!isLinksAvailable" 
 				class="bx-im-sidebar-chat-links__hint-not-active" 
+				data-testid="im-sidebar-chat-links-not-available-hint"
 				v-hint="hintDirectiveContent"
 			></div>
 			<div class="bx-im-sidebar-chat-links__title-container">
@@ -1711,7 +1715,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				</div>
 			</div>
 			<div class="bx-im-sidebar-chat-links__counter-container">
-				<span class="bx-im-sidebar-chat-links__counter">{{urlCounter}}</span>
+				<span
+					class="bx-im-sidebar-chat-links__counter"
+					data-testid="im-sidebar-chat-links-counter"
+				>{{urlCounter}}</span>
 			</div>
 		</div>
 	`
@@ -1831,7 +1838,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			},
 			copilotDescription() {
 				if (im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isBitrixGptV2Available)) {
-					return this.$store.getters['copilot/getAgentName'];
+					// An old im.v2.model bundle cached beside this newer sidebar has no model name getter.
+					return this.$store.getters['copilot/getAgentModelName'] || this.$store.getters['copilot/getAgentName'];
 				}
 				return new im_v2_lib_copilot.CopilotManager().getAIModelName(this.dialogId);
 			},
@@ -1876,6 +1884,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				<div class="bx-im-sidebar-chat-description__icon"></div>
 				<div
 					class="bx-im-sidebar-chat-description__text"
+					data-testid="im-sidebar-chat-description"
 					:class="{ '--long-description': isLongDescription }"
 				>
 					{{ descriptionToShow }}
@@ -1884,6 +1893,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			<button
 				v-if="showExpandButton"
 				class="bx-im-sidebar-chat-description__show-more-button"
+				data-testid="im-sidebar-chat-description-expand"
 				@click="expanded = !expanded"
 			>
 				{{ loc('IM_SIDEBAR_CHAT_DESCRIPTION_SHOW') }}
@@ -2337,7 +2347,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			}
 		},
 		template: `
-		<div class="bx-im-sidebar-detail-empty-state__container bx-im-sidebar-detail-empty-state__scope">
+		<div
+			class="bx-im-sidebar-detail-empty-state__container bx-im-sidebar-detail-empty-state__scope"
+			:data-testid="'im-sidebar-detail-empty-state-' + iconType"
+		>
 			<span class="bx-im-sidebar-detail-empty-state__icon" :class="[iconClass]"></span>
 			<span class="bx-im-sidebar-detail-empty-state__text">{{ title }}</span>
 		</div>
@@ -2476,6 +2489,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					this.menuInstance.close();
 				}
 			};
+		}
+		canDeleteOwnItem(authorId) {
+			if (authorId !== this.getCurrentUserId()) {
+				return false;
+			}
+			return im_v2_lib_permission.PermissionManager.getInstance().canPerformActionByRole(im_v2_const.ActionByRole.deleteOwnMessage, this.context.dialogId);
 		}
 	}
 
@@ -3061,28 +3080,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					:iconType="SidebarDetailBlock.meeting"
 				/>
 			</div>
-		</div>
-	`
-	};
-
-	// @vue/component
-	const CopilotInfoPreview = {
-		name: 'CopilotInfoPreview',
-		components: {
-			ChatDescription,
-			ChatLinks,
-			ChatFavourites
-		},
-		props: {
-			dialogId: {
-				type: String,
-				required: true
-			}
-		},
-		template: `
-		<div class="bx-im-sidebar-info-preview__container">
-			<ChatDescription :dialogId="dialogId" />
-			<ChatFavourites :dialogId="dialogId" />
 		</div>
 	`
 	};
@@ -3753,7 +3750,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		template: `
 		<div class="bx-im-sidebar-main-preview__scope">
 			<div class="bx-im-sidebar-main-preview-group-chat__avatar-container">
-				<div class="bx-im-sidebar-main-preview-group-chat__avatar">
+				<div class="bx-im-sidebar-main-preview-group-chat__avatar" data-testid="im-sidebar-chat-avatar">
 					<ChatAvatar 
 						:avatarDialogId="dialogId" 
 						:size="AvatarSize.XXXL" 
@@ -4966,7 +4963,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		[im_v2_const.SidebarMainPanelBlock.marketAppList]: MarketAppListPreview,
 		[im_v2_const.SidebarMainPanelBlock.multidialog]: MultidialogPreview,
 		[im_v2_const.SidebarMainPanelBlock.copilot]: CopilotPreview,
-		[im_v2_const.SidebarMainPanelBlock.copilotInfo]: CopilotInfoPreview,
 		[im_v2_const.SidebarMainPanelBlock.tariffLimit]: TariffLimitPreview,
 		[im_v2_const.SidebarMainPanelBlock.collabHelpdesk]: CollabHelpdeskPreview,
 		[im_v2_const.SidebarMainPanelBlock.vibecodeAppBanner]: VibecodeAppBannerPreview
@@ -4993,8 +4989,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		computed: {
 			blocks() {
 				const sidebarConfig = im_v2_lib_sidebar.SidebarManager.getInstance().getConfig(this.dialogId);
-				const defaultBlocks = sidebarConfig.getBlocks(this.dialogId).map(block => ComponentMap[block]);
-				const customBlocks = sidebarConfig.getCustomBlocks();
+				const defaultBlocks = sidebarConfig.getBlocks(this.dialogId).map(type => ({
+					type,
+					component: ComponentMap[type]
+				}));
+				const customBlocks = sidebarConfig.getCustomBlocks().map(component => ({
+					type: component.name,
+					component
+				}));
 				return [...defaultBlocks, ...customBlocks];
 			},
 			dialog() {
@@ -5048,9 +5050,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			<div v-else class="bx-im-sidebar-main-panel__blocks">
 				<component
 					v-for="block in blocks"
-					:key="block.name"
-					:is="block"
+					:key="block.type"
+					:is="block.component"
 					:dialogId="dialogId"
+					:data-sidebar-block="block.type"
 					class="bx-im-sidebar-main-panel__block"
 				/>
 			</div>
@@ -5292,6 +5295,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 						v-else
 						@click="$emit('toggleSearchPanelOpened', $event)"
 						class="bx-im-sidebar-detail-header__search__icon --search"
+						data-testid="im-sidebar-detail-header-search-icon"
 					></div>
 				</div>
 				<div
@@ -5956,6 +5960,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		template: `
 		<div 
 			class="bx-im-sidebar-file-media-detail-item__container bx-im-sidebar-file-media-detail-item__scope"
+			data-testid="im-sidebar-media-detail-item"
 			@mouseover="showContextButton = true"
 			@mouseleave="showContextButton = false"
 		>
@@ -6079,7 +6084,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			};
 		}
 		getDeleteFileItem() {
-			if (this.getCurrentUserId() !== this.context.sidebarFile.authorId) {
+			if (!this.canDeleteOwnItem(this.context.sidebarFile.authorId)) {
 				return null;
 			}
 			return {
@@ -7202,6 +7207,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			},
 			authorId() {
 				return this.sidebarFileItem.authorId;
+			},
+			isCopilot() {
+				return this.$store.getters['users/bots/isCopilot'](this.authorId);
 			}
 		},
 		methods: {
@@ -7243,7 +7251,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 								:size="AvatarSize.XS"
 								class="bx-im-sidebar-file-detail-item__author-avatar"
 							/>
-							<ChatTitle :dialogId="authorId" :showItsYou="false" />
+							<ChatTitle :dialogId="authorId" :showItsYou="false" :withLeftIcon="!isCopilot" />
 						</template>
 						<span v-else class="bx-im-sidebar-file-detail-item__system-author-text">
 							{{ $Bitrix.Loc.getMessage('IM_SIDEBAR_SYSTEM_USER') }}
@@ -7463,7 +7471,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			},
 			tabs() {
 				const tabTypes = Object.values(im_v2_const.SidebarFileTabGroups);
-				const canShowBriefs = im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.sidebarBriefs);
+				const canShowBriefs = im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.sidebarBriefs) && im_v2_lib_sidebar.SidebarManager.getInstance().getConfig(this.dialogId).areCallsEnabled();
 				if (!canShowBriefs) {
 					return tabTypes.filter(tab => tab !== im_v2_const.SidebarDetailBlock.brief);
 				}
@@ -7580,6 +7588,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				:secondLevel="secondLevel"
 				:isSearchHeaderOpened="isSearchHeaderOpened"
 				:delayForFocusOnStart="0"
+				:searchInputTestId="'im-sidebar-file-search-input'"
 				@changeQuery="onChangeQuery"
 				@toggleSearchPanelOpened="toggleSearchPanelOpened"
 				withSearch
@@ -7790,6 +7799,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			authorDialogId() {
 				return this.linkItem.authorId.toString();
 			},
+			isCopilot() {
+				return this.$store.getters['users/bots/isCopilot'](this.linkItem.authorId);
+			},
 			hasPreview() {
 				return Boolean(this.linkItem.richData?.previewUrl);
 			},
@@ -7829,6 +7841,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		template: `
 		<div 
 			class="bx-im-link-item__container bx-im-link-item__scope"
+			data-testid="im-sidebar-link-item"
 			@mouseover="showContextButton = true"
 			@mouseleave="showContextButton = false"
 		>
@@ -7850,11 +7863,20 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 						:size="AvatarSize.XS"
 						class="bx-im-link-item__author-avatar" 
 					/>
-					<ChatTitle :dialogId="authorDialogId" :showItsYou="false" class="bx-im-link-item__author-text" />
+					<ChatTitle
+						:dialogId="authorDialogId"
+						:showItsYou="false"
+						:withLeftIcon="!isCopilot"
+						class="bx-im-link-item__author-text"
+					/>
 				</div>
 			</div>
 			<div v-if="showContextButton" class="bx-im-link-item__context-menu">
-				<button class="bx-im-messenger__context-menu-icon" @click="onContextMenuClick"></button>
+				<button
+					class="bx-im-messenger__context-menu-icon"
+					data-testid="im-sidebar-link-item-context-menu"
+					@click="onContextMenuClick"
+				></button>
 			</div>
 		</div>
 	`
@@ -7962,11 +7984,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			return [this.getOpenContextMessageItem(), this.getCopyLinkItem(main_core.Loc.getMessage('IM_SIDEBAR_MENU_COPY_LINK')), this.getDeleteLinkItem()];
 		}
 		getDeleteLinkItem() {
-			if (this.context.authorId !== this.getCurrentUserId()) {
+			if (!this.canDeleteOwnItem(this.context.authorId)) {
 				return null;
 			}
 			return {
 				title: main_core.Loc.getMessage('IM_SIDEBAR_MENU_DELETE_FROM_LINKS'),
+				dataset: {
+					testid: 'im-sidebar-menu-delete-link'
+				},
 				onClick: function () {
 					this.linkManager.delete(this.context);
 					this.menuInstance.close();
@@ -8165,6 +8190,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				:secondLevel="secondLevel"
 				:isSearchHeaderOpened="isSearchHeaderOpened"
 				:delayForFocusOnStart="0"
+				:searchInputTestId="'im-sidebar-link-search-input'"
 				@changeQuery="onChangeQuery"
 				@toggleSearchPanelOpened="toggleSearchPanelOpened"
 				withSearch
@@ -8873,6 +8899,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		template: `
 		<div
 			class="bx-im-sidebar-main-detail__user"
+			:data-testid="'im-sidebar-member-' + dialogId"
 			@mouseover="showContextButton = true"
 			@mouseleave="showContextButton = false"
 		>
@@ -8882,8 +8909,16 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					:avatarDialogId="dialogId"
 					:contextDialogId="contextDialogId"
 				/>
-				<span v-if="isOwner" class="bx-im-sidebar-main-detail__avatar-owner-icon"></span>
-				<span v-else-if="isManager" class="bx-im-sidebar-main-detail__avatar-manager-icon"></span>
+				<span
+					v-if="isOwner"
+					class="bx-im-sidebar-main-detail__avatar-owner-icon"
+					:data-testid="'im-sidebar-member-owner-' + dialogId"
+				></span>
+				<span
+					v-else-if="isManager"
+					class="bx-im-sidebar-main-detail__avatar-manager-icon"
+					:data-testid="'im-sidebar-member-manager-' + dialogId"
+				></span>
 			</div>
 			<div class="bx-im-sidebar-main-detail__user-info-container">
 				<div class="bx-im-sidebar-main-detail__user-title-container">
@@ -8896,6 +8931,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					<div
 						v-if="needContextMenu && showContextButton"
 						class="bx-im-sidebar-main-detail__context-menu-icon bx-im-messenger__context-menu-icon"
+						:data-testid="'im-sidebar-member-menu-' + dialogId"
 						@click="onClickContextMenu"
 					></div>
 				</div>
@@ -12948,6 +12984,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			class="bx-im-sidebar__container"
 			:class="{
 				'--opened': sidebarOpened,
+				'--active': isActive,
 				'--thread-panel': threadPanelLaidOut,
 				'--thread-opens-column': threadOpensColumn,
 				'--thread-owns-column': threadOwnsColumn,

@@ -68,6 +68,12 @@ import { RecordingUiService } from './services/recording-ui-service';
 import { TabBlinker } from './services/tab-blinker.js';
 import { CallTabNotifier } from './services/call-tab-notifier.js';
 import Util, { CALL_ALREADY_FINISHED_EVENT } from './util';
+import {
+	CameraBlockCause,
+	CameraRefusalReason,
+	CameraRefusalSource,
+	writeCameraRefusal,
+} from './utils/camera-refusal-log';
 import { CopilotAttemptDirection } from './utils/copilot-attempt-direction';
 import { CopilotAutostartWindow } from './utils/copilot-autostart-window';
 import { CopilotOwnAttempt } from './utils/copilot-own-attempt';
@@ -77,6 +83,12 @@ import { isOwnInvite } from './utils/is-own-invite';
 import { isUserCancellation, UserCancellationCode } from './utils/is-user-cancellation';
 import { resolveCallEngineClass } from './utils/reactions-availability';
 import { ReconnectSeriesReporter } from './utils/reconnect-series-reporter';
+import {
+	classifyServerRefusal,
+	CONFERENCE_ROOM_CLOSED_DESKTOP_EVENT,
+	isLegacyRefusalCode,
+	ServerRefusalKind,
+} from './utils/server-refusal';
 import { shouldMuteMicrophoneOnPermissionChange } from './utils/should-mute-microphone-on-permission-change';
 import { VideoStrategy } from './video_strategy';
 import { type CallView } from 'call.lib.view-contract';
@@ -305,6 +317,19 @@ export class CallController extends EventEmitter
 
 	#alreadyFinishedShownUuids = new Set();
 
+	// A stop code of the balancer comes twice: as ReconnectingFailed, then as the failure or the leave it turns
+	// into. It is kept from the first to be shown at the second, once.
+	#pendingServerRefusal: ?{
+		callId: string | number,
+		callUuid: string | number,
+		kind: string,
+		wasConnected: boolean,
+		isLegacy: boolean,
+	} = null;
+
+	// The call whose window was closed for a closed room; a failure it still raises is not shown.
+	#closedRoomCallUuid: ?string = null;
+
 	#onIncomingCallHandledStorageChange = (event) => {
 		const [storageEvent] = event.getData() ?? [];
 		this.handleIncomingCallHandledStorageEvent(storageEvent);
@@ -324,20 +349,21 @@ export class CallController extends EventEmitter
 		{
 			return;
 		}
-		this.#alreadyFinishedShownUuids.add(callUuid);
-		// Bound the dedup set so it cannot grow unbounded over a long session.
-		if (this.#alreadyFinishedShownUuids.size > 100)
-		{
-			const oldest = this.#alreadyFinishedShownUuids.values().next().value;
-			this.#alreadyFinishedShownUuids.delete(oldest);
-		}
 
-		// If the dead call is the one currently ringing, drop it synchronously:
+		// The call of an open window leaves the regular way: the window closes and the media is released.
+		if (this.currentCall?.uuid === callUuid && this.viewPort)
+		{
+			this.#reconnectSeriesReporter.reportCallLost();
+			this.#storeHandledIncomingCall(this.currentCall);
+			this.#closedRoomCallUuid = callUuid;
+			this.leaveCurrentCall();
+		}
+		// Otherwise, if the dead call is the one currently ringing, drop it synchronously:
 		// mark it answered/declined, close its card, tear down its connection and
 		// clear currentCall. Closing the card alone leaves currentCall set, which
 		// makes prepareIncomingCall reject the next incoming call until a deferred
 		// Pull finish clears it — or forever if the recovery request fails.
-		if (this.currentCall?.uuid === callUuid)
+		else if (this.currentCall?.uuid === callUuid)
 		{
 			// The room the reconnect went after is gone, and this branch folds the call up on its own,
 			// past every other point where an open series would learn its outcome.
@@ -350,13 +376,32 @@ export class CallController extends EventEmitter
 			this.currentCall = null;
 		}
 
+		this.#showCallAlreadyFinishedToast(callUuid);
+	};
+
+	#showCallAlreadyFinishedToast(callUuid): boolean
+	{
+		if (!callUuid || this.#alreadyFinishedShownUuids.has(callUuid))
+		{
+			return false;
+		}
+		this.#alreadyFinishedShownUuids.add(callUuid);
+		// Bound the dedup set so it cannot grow unbounded over a long session.
+		if (this.#alreadyFinishedShownUuids.size > 100)
+		{
+			const oldest = this.#alreadyFinishedShownUuids.values().next().value;
+			this.#alreadyFinishedShownUuids.delete(oldest);
+		}
+
 		NotificationCenter.notify({
 			content: Text.encode(Loc.getMessage('CALL_ALREADY_FINISHED_NOTIFICATION')),
 			position: 'top-right',
 			autoHideDelay: 5000,
 			closeButton: true,
 		});
-	};
+
+		return true;
+	}
 
 	#startingCallLogContext: ?CallLogContext = null;
 
@@ -453,12 +498,14 @@ export class CallController extends EventEmitter
 		this.hideIncomingCallTimeout = 0;
 		this.ignoreDeclinedCallsTimeout = {};
 		this.ignoreIncomingNotificationTimeouts = {};
+		this.callViewFloorRequestTimeout = null;
 
 		this.resizeObserver = new BX.ResizeObserver(this._onResize.bind(this));
 
 		this.loopTimers = {};
 
 		this.lastCalledChangeSettingsUserName = BX.message('CALL_DEFAULT_NAME_OF_MODERATOR');
+		this.lastCalledChangeSettingsUserGender = 'M';
 
 		this.isCallHangupButtonPressed = false;
 
@@ -706,6 +753,11 @@ export class CallController extends EventEmitter
 				{
 					this.notificationService?.showVpnIsActiveNotification();
 				}
+			});
+
+			// The conference window closes together with its notifications, so its closed room is told here.
+			DesktopApi.subscribe(CONFERENCE_ROOM_CLOSED_DESKTOP_EVENT, (callUuid) => {
+				this.#showCallAlreadyFinishedToast(callUuid);
 			});
 		}
 
@@ -1863,6 +1915,8 @@ export class CallController extends EventEmitter
 
 	bindCallEvents()
 	{
+		this.#pendingServerRefusal = null;
+		this.#closedRoomCallUuid = null;
 		this.currentCall.addEventListener(CallEvent.onUserInvited, this._onCallUserInvitedHandler);
 		this.currentCall.addEventListener(CallEvent.onUserJoined, this._onCallUserJoinedHandler);
 		this.currentCall.addEventListener(CallEvent.onDestroy, this._onCallDestroyHandler);
@@ -2196,7 +2250,13 @@ export class CallController extends EventEmitter
 	{
 		this.buttonStateService = new ButtonStateService({
 			viewPort: this.viewPort,
+			logSource: CameraRefusalSource.Core,
+			log: (line) => this.log(line),
 		});
+
+		// The initial blocked set reaches the view through its own configuration (@see getBlockedButtons),
+		// so this call changes nothing there; the journal is what needs to know the button starts blocked.
+		this.buttonStateService.blockCameraButton({ cause: CameraBlockCause.InitialState });
 
 		this.layoutService = new LayoutService({
 			viewPort: this.viewPort,
@@ -3604,6 +3664,7 @@ export class CallController extends EventEmitter
 					this.#onCallFailure({
 						code: errorCode,
 						message: error.message || '',
+						mustCreate: true,
 					});
 
 					this.layoutService?.stopLocalStream();
@@ -4238,6 +4299,11 @@ export class CallController extends EventEmitter
 	hasVisibleCall()
 	{
 		return Boolean(this.viewPort && this.viewPort.visible && this.viewPort.size == ViewSize.Full);
+	}
+
+	hasFoldedCall(): boolean
+	{
+		return Boolean(this.viewPort && this.layoutService?.isFolded);
 	}
 
 	/**
@@ -5865,6 +5931,7 @@ export class CallController extends EventEmitter
 			{
 				this.notificationService?.showRiseYouHandToTalkNotification({
 					initiatorName: this.lastCalledChangeSettingsUserName,
+					initiatorGender: this.lastCalledChangeSettingsUserGender,
 					bindElement: this.layoutService?.isFolded
 						? null
 						: this.viewPort?.buttons?.microphone?.elements?.icon,
@@ -6553,6 +6620,12 @@ export class CallController extends EventEmitter
 		if (!Hardware.initialized)
 		{
 			this.#logCameraToggleRejected(e, MediaReason.NoHardware);
+			// No balloon here: the state is about the hardware report, not about the camera.
+			writeCameraRefusal({
+				reason: CameraRefusalReason.HardwareNotInitialized,
+				source: CameraRefusalSource.Core,
+				log: (line) => this.log(line),
+			});
 
 			return;
 		}
@@ -6564,6 +6637,14 @@ export class CallController extends EventEmitter
 		if (e.video && Object.values(Hardware.cameraList).length === 0)
 		{
 			this.#logCameraToggleRejected(e, MediaReason.NoDevices);
+			// The journal takes every click: the repeats are what tells a single refusal from a dead
+			// button. The balloon lives in one instance, so it replaces itself instead of piling up.
+			writeCameraRefusal({
+				reason: CameraRefusalReason.NoCameraDevices,
+				source: CameraRefusalSource.Core,
+				log: (line) => this.log(line),
+			});
+			this.notificationService?.showCameraNotFound();
 
 			return;
 		}
@@ -7226,6 +7307,15 @@ export class CallController extends EventEmitter
 			return;
 		}
 
+		const serverRefusal = this.#takeServerRefusal(e?.call ?? this.currentCall);
+
+		// The window of a closed room is already gone with its balloon; a late failure must not reopen it.
+		const failedCallUuid = (e?.call ?? this.currentCall)?.uuid;
+		if (failedCallUuid && failedCallUuid === this.#closedRoomCallUuid)
+		{
+			return;
+		}
+
 		this.viewPort?.notifyConnectionLost();
 
 		const errorCode = e.code || e.name || e.error;
@@ -7259,10 +7349,42 @@ export class CallController extends EventEmitter
 			Util.reportConnectionResult(e.call.id, false);
 		}
 
-		this.notificationService?.handleCallFailure({ errorCode, isHttps: this.isHttps, viewPort: this.viewPort });
+		let closedRoomUuid = null;
+		if (serverRefusal)
+		{
+			if (this.#showServerRefusal(serverRefusal) === 'roomClosed')
+			{
+				closedRoomUuid = serverRefusal.callUuid;
+			}
+		}
+		else
+		{
+			this.notificationService?.handleCallFailure({
+				errorCode,
+				isHttps: this.isHttps,
+				viewPort: this.viewPort,
+				mustCreate: e.mustCreate === true,
+			});
+		}
 		this.messengerFacade.stopRepeatSound('dialtone');
 		this.autoCloseCallView = false;
 
+		this.#destroyFailedCall();
+
+		if (closedRoomUuid)
+		{
+			this.viewPort?.close();
+			this.#showCallAlreadyFinishedToast(closedRoomUuid);
+		}
+	}
+
+	/**
+	 * Tears down a call that failed and keeps the window with what it shows about the failure.
+	 * The call is destroyed with its listeners removed, so neither onLeave nor onDestroy runs the
+	 * regular teardown.
+	 */
+	#destroyFailedCall()
+	{
 		if (this.currentCall)
 		{
 			// This branch destroys the call itself, so neither onLeave nor onDestroy reaches the
@@ -7443,6 +7565,8 @@ export class CallController extends EventEmitter
 		{
 			return;
 		}
+
+		this.#pendingServerRefusal = null;
 
 		this.#storeHandledIncomingCall(e?.call ?? this.currentCall);
 
@@ -7714,15 +7838,11 @@ export class CallController extends EventEmitter
 			return;
 		}
 
-		if (e.publishing)
-		{
-			this.viewPort.blockSwitchCamera({ announce: false });
-		}
 		// The view keeps one blocked flag per button, so releasing our hold must not lift a block another
 		// reason still holds: the right to broadcast video and a legacy mobile participant share this button.
-		else if (Util.havePermissionToBroadcast('cam') && !this.cameraBlockedForLegacyMobile)
+		if (e.publishing || (Util.havePermissionToBroadcast('cam') && !this.cameraBlockedForLegacyMobile))
 		{
-			this.viewPort.unblockSwitchCamera({ announce: false });
+			this.buttonStateService?.updatePublishingState('camera', e.publishing, { announce: false });
 		}
 
 		this.viewPort.updateButtons();
@@ -7877,7 +7997,7 @@ export class CallController extends EventEmitter
 
 		if (Util.havePermissionToBroadcast('cam'))
 		{
-			this.buttonStateService?.unblockCameraButton();
+			this.buttonStateService?.unblockCameraButton({ cause: CameraBlockCause.PermissionGranted });
 		}
 		else
 		{
@@ -7973,6 +8093,7 @@ export class CallController extends EventEmitter
 
 			if (newRole === Util.UsersRoles.ADMIN || newRole === Util.UsersRoles.MANAGER)
 			{
+				this.#clearPromotedAdminTimeout();
 				this.promotedToAdminTimeout = setTimeout(
 					() => this.notificationService?.createCallControlNotify(
 						{ content, isAllow: true }
@@ -7983,6 +8104,7 @@ export class CallController extends EventEmitter
 			}
 			else
 			{
+				this.#clearPromotedAdminTimeout();
 				this.notificationService?.createCallControlNotify(
 					{ content }
 				);
@@ -8015,8 +8137,10 @@ export class CallController extends EventEmitter
 		if (e.data.eft === true && e.data.act === 'audio' && !Util.havePermissionToBroadcast('mic'))
 		{
 			this.lastCalledChangeSettingsUserName = result?.initiatorName ?? '';
+			this.lastCalledChangeSettingsUserGender = result?.initiatorGender ?? 'M';
 			this.notificationService?.showRiseYouHandToTalkNotification({
 				initiatorName: this.lastCalledChangeSettingsUserName,
+				initiatorGender: this.lastCalledChangeSettingsUserGender,
 				bindElement: this.layoutService?.isFolded ? null : this.viewPort?.buttons?.microphone?.elements?.icon,
 			});
 		}
@@ -8148,6 +8272,50 @@ export class CallController extends EventEmitter
 	_onReconnectingFailed(e)
 	{
 		this.#reconnectSeriesReporter.reportSeriesFailed(e?.error);
+
+		const code = e?.error?.code;
+		const wasConnected = e?.error?.wasConnected;
+		const kind = classifyServerRefusal(code);
+		const isLegacy = isLegacyRefusalCode(code);
+		// A closed room of the JWT scheme is told by CALL_ALREADY_FINISHED_EVENT of the join helper.
+		if (!kind || !Type.isBoolean(wasConnected) || (kind === ServerRefusalKind.roomClosed && !isLegacy))
+		{
+			return;
+		}
+
+		this.#pendingServerRefusal = {
+			callId: Util.getCallIdentifier(e.call),
+			callUuid: e.call?.uuid || Util.getCallIdentifier(e.call),
+			kind,
+			wasConnected,
+			isLegacy,
+		};
+	}
+
+	#takeServerRefusal(call): ?Object
+	{
+		const refusal = this.#pendingServerRefusal;
+		this.#pendingServerRefusal = null;
+
+		if (!refusal || !call || refusal.callId !== Util.getCallIdentifier(call))
+		{
+			return null;
+		}
+
+		return refusal;
+	}
+
+	/**
+	 * @return {'screen'|'roomClosed'|null}
+	 */
+	#showServerRefusal(refusal): ?string
+	{
+		return this.notificationService?.handleReconnectRefusal({
+			kind: refusal.kind,
+			wasConnected: refusal.wasConnected,
+			isLegacy: refusal.isLegacy,
+			viewPort: this.viewPort,
+		}) ?? null;
 	}
 
 	#onReconnectSeriesOutcome(e)
@@ -8285,18 +8453,17 @@ export class CallController extends EventEmitter
 			}
 		}
 
-		const myInstanceId = this.currentCall?.instanceId;
 		const candidates = command === 'Call::usersAnswered'
 			? (Array.isArray(params?.senders) ? params.senders : [])
 			: [params];
 
-		// Without a local instanceId yet (currentCall not created here), any self-answer
-		// with a non-empty callInstanceId is by definition elsewhere — we just haven't
-		// created our local call object on this device.
+		// Without a local call object (not created here yet), any self-answer with a non-empty
+		// callInstanceId is by definition elsewhere — we just haven't created ours on this
+		// device. With one, the object answers for its own episodes: a past one is still ours.
 		const elsewhere = candidates.some((entry) =>
 			Number(entry?.senderId) === this.userId
 			&& entry?.callInstanceId
-			&& (!myInstanceId || entry.callInstanceId !== myInstanceId),
+			&& (!this.currentCall || !this.currentCall.isOwnInstanceId(entry.callInstanceId)),
 		);
 		if (!elsewhere)
 		{
@@ -8409,6 +8576,22 @@ export class CallController extends EventEmitter
 			return;
 		}
 
+		// Only a local leave is the end of a call the balancer refused; a remote one may be ignored below.
+		const serverRefusal = e.local ? this.#takeServerRefusal(e.call ?? this.currentCall) : null;
+		const serverRefusalOutcome = serverRefusal ? this.#showServerRefusal(serverRefusal) : null;
+		if (serverRefusalOutcome === 'screen')
+		{
+			// The window keeps the screen of the refusal: the call is torn down as a failed one, not left.
+			this.#storeHandledIncomingCall(e.call);
+			this.autoCloseCallView = false;
+			// The destroy below removes the listeners, so the regular teardown of the leave never comes.
+			this.notificationService?.closeReconnectingBalloon();
+			this.#stopRecordOnLeave();
+			this.#destroyFailedCall();
+
+			return;
+		}
+
 		if (e.local)
 		{
 			this.#storeHandledIncomingCall(e.call);
@@ -8445,32 +8628,7 @@ export class CallController extends EventEmitter
 			trace: { source: MediaSource.Leave, reason: MediaReason.Unspecified },
 		});
 
-		// Best-effort record_stop for cloud recording when this leave actually ends the call:
-		// on last-user-left the engine auto-hangups and emits onLeave (onDestroy sees no record state).
-		// viewPort limits reporting to the tab hosting the call UI (mirrors the call_finish guard below).
-		if (
-			this.currentCall
-			&& !this.#isLocalRecordStarted()
-			&& this.#canCloudRecord()
-			&& this.#isCommonRecordStarted()
-			&& Boolean(this.viewPort)
-			&& this.getActiveCallUsers().length === 0
-			&& (
-				this.currentCall.provider !== Provider.Plain
-				|| this.commonRecord.initiatorId === this.userId
-			)
-		)
-		{
-			const { callId, callType } = this.#getAnalyticsCallParams();
-			this.recordingUiService?.trackCloudRecordStopOnDisconnect(
-				callId,
-				callType,
-				this.commonRecord.info,
-				false,
-			);
-		}
-
-		this.#stopCommonRecord();
+		this.#stopRecordOnLeave();
 
 		this.documentEditorService?.resetDocumentCreated();
 		let callDetails;
@@ -8527,6 +8685,44 @@ export class CallController extends EventEmitter
 		this.emit(Events.onCallLeft, {
 			callDetails,
 		});
+
+		if (serverRefusalOutcome === 'roomClosed')
+		{
+			this.#showCallAlreadyFinishedToast(serverRefusal.callUuid);
+		}
+	}
+
+	/**
+	 * @group CommonRecord
+	 */
+	#stopRecordOnLeave()
+	{
+		// Best-effort record_stop for cloud recording when this leave actually ends the call:
+		// on last-user-left the engine auto-hangups and emits onLeave (onDestroy sees no record state).
+		// viewPort limits reporting to the tab hosting the call UI (mirrors the call_finish guard in _onCallLeave).
+		if (
+			this.currentCall
+			&& !this.#isLocalRecordStarted()
+			&& this.#canCloudRecord()
+			&& this.#isCommonRecordStarted()
+			&& Boolean(this.viewPort)
+			&& this.getActiveCallUsers().length === 0
+			&& (
+				this.currentCall.provider !== Provider.Plain
+				|| this.commonRecord.initiatorId === this.userId
+			)
+		)
+		{
+			const { callId, callType } = this.#getAnalyticsCallParams();
+			this.recordingUiService?.trackCloudRecordStopOnDisconnect(
+				callId,
+				callType,
+				this.commonRecord.info,
+				false,
+			);
+		}
+
+		this.#stopCommonRecord();
 	}
 
 	#onGetUserMediaEnded()
@@ -9329,6 +9525,7 @@ export class CallController extends EventEmitter
 		if (this.promotedToAdminTimeout)
 		{
 			clearTimeout(this.promotedToAdminTimeout);
+			this.promotedToAdminTimeout = null;
 		}
 	}
 
@@ -9402,24 +9599,40 @@ export class CallController extends EventEmitter
 		EventEmitter.unsubscribe('onLocalStorageRemove', this.#onIncomingCallHandledStorageChange);
 		document.removeEventListener('visibilitychange', this._onDocumentVisibilityChangeHandler);
 
-		// Both maps hold timers that outlive the controller and still write to window and to its own
-		// state: a destroyed controller must leave nothing pending.
-		this.#clearIncomingCallTimers();
+		this.#clearPendingTimers();
 	}
 
-	#clearIncomingCallTimers()
+	#clearPendingTimers()
 	{
-		for (const timeoutId of Object.values(this.ignoreIncomingNotificationTimeouts))
-		{
-			clearTimeout(timeoutId);
-		}
-		this.ignoreIncomingNotificationTimeouts = {};
+		clearTimeout(this.hideIncomingCallTimeout);
+		this.hideIncomingCallTimeout = 0;
 
-		for (const timeoutId of Object.values(this.ignoreDeclinedCallsTimeout))
+		clearTimeout(this.incomingRingtoneStartTimeout);
+		this.incomingRingtoneStartTimeout = null;
+
+		clearTimeout(this.incomingRingtoneBroadcastReclaimTimeout);
+		this.incomingRingtoneBroadcastReclaimTimeout = null;
+
+		clearTimeout(this.callViewFloorRequestTimeout);
+		this.callViewFloorRequestTimeout = null;
+
+		this.#clearPromotedAdminTimeout();
+
+		for (const timers of [
+			this.ignoreIncomingNotificationTimeouts,
+			this.ignoreDeclinedCallsTimeout,
+			this.loopTimers,
+		])
 		{
-			clearTimeout(timeoutId);
+			for (const timeoutId of Object.values(timers))
+			{
+				clearTimeout(timeoutId);
+			}
 		}
+
+		this.ignoreIncomingNotificationTimeouts = {};
 		this.ignoreDeclinedCallsTimeout = {};
+		this.loopTimers = {};
 	}
 
 	log()

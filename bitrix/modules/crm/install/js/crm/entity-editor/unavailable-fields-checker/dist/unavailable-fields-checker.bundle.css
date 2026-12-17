@@ -28,6 +28,6 @@
 .crm-unavailable-fields-checker-popup button {
 	margin-top: 16px;
 	margin-bottom: 10px;
-	--ui-btn-background: rgba(255, 255, 255, 0.16) !important;
+	--ui-btn-background: var(--ui-color-raw-bg-fff-a2, rgba(255, 255, 255, 0.16)) !important;
 	--ui-btn-color: var(--ui-color-white-base) !important;
 }

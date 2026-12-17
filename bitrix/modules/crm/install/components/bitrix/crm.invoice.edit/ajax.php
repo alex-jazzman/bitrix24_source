@@ -41,6 +41,11 @@ if (!CCrmSecurityHelper::IsAuthorized() || !check_bitrix_sessid() || $_SERVER['R
 	return;
 }
 
+if (\Bitrix\Crm\Component\DisableHelpers\OldInvoiceAccess::shouldCloseUi())
+{
+	__CrmInvoicelEditEndJsonResonse(\Bitrix\Crm\Component\DisableHelpers\OldInvoiceAccess::getAjaxError());
+}
+
 $APPLICATION->RestartBuffer();
 header('Content-Type: application/x-javascript; charset='.LANG_CHARSET);
 

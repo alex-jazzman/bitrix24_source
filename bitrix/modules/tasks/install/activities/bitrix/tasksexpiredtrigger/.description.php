@@ -49,7 +49,7 @@ $taskStatusOptions = class_exists('CBPTasksExpiredTrigger') ? CBPTasksExpiredTri
 $arActivityDescription =
 	(new ActivityDescription(
 		(string)Loc::getMessage('TASKS_EXPIRED_NAME'),
-		(string)Loc::getMessage('TASKS_EXPIRED_DESCR'),
+		(string)Loc::getMessage('TASKS_EXPIRED_DESCR_MSGVER_1'),
 		[ActivityType::TRIGGER->value],
 	))
 		->setClass('TasksExpiredTrigger')
@@ -92,5 +92,6 @@ $arActivityDescription =
 		])
 		->setIcon(Outline::IMPORTANT_TASK->name)
 		->setColorIndex(ActivityColorIndex::BLUE->value)
+		->set('TEST_RUN_DOCUMENT', ['emptyDocumentOutputs' => true])
 		->toArray()
 ;

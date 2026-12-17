@@ -2,7 +2,7 @@ import { ExecuteRestartAutomation } from './event/handlers/batch-manager/execute
 import { createCallList, createCallListAndShowAlertOnErrors } from './event/handlers/call-list/internals/functions';
 import { LoadEnumsAndEditSelected } from './event/handlers/load-enums-and-edit-selected';
 import { Router, type SelectedIdsFilter } from './event/router';
-import { init } from './init';
+import { dispose, init } from './init';
 
 /**
  * @memberof BX.Crm.EntityList.Panel
@@ -25,6 +25,7 @@ function setSelectedIdsFilter(gridId: string, filter: ?SelectedIdsFilter): void
 }
 
 export {
+	dispose,
 	init,
 	setSelectedIdsFilter,
 	loadEnumsGridEditData,

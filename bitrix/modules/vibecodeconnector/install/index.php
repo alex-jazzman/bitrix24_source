@@ -168,6 +168,13 @@ class Vibecodeconnector extends CModule
 	public function InstallFiles(): void
 	{
 		CopyDirFiles(
+			$_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/vibecodeconnector/install/components',
+			$_SERVER['DOCUMENT_ROOT'] . '/bitrix/components',
+			true,
+			true,
+		);
+
+		CopyDirFiles(
 			$_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/vibecodeconnector/install/js',
 			$_SERVER['DOCUMENT_ROOT'] . '/bitrix/js',
 			true,
@@ -198,6 +205,8 @@ class Vibecodeconnector extends CModule
 
 	public function UninstallFiles(): void
 	{
+		DeleteDirFilesEx('/bitrix/components/bitrix/vibecodeconnector.ai.limits.company');
+
 		DeleteDirFilesEx('/bitrix/js/vibecodeconnector/');
 
 		DeleteDirFiles(

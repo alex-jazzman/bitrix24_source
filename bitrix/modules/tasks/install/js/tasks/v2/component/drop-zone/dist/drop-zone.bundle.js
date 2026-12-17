@@ -28,19 +28,29 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				default: 100
 			}
 		},
-		setup(props) {
+		setup() {
 			return {
-				Main: ui_iconSet_api_vue.Main,
-				fileService: tasks_v2_provider_service_fileService.fileService.get(props.entityId, props.entityType)
+				Main: ui_iconSet_api_vue.Main
 			};
 		},
 		data() {
 			return {
-				showDropArea: false,
-				lastDropAreaEnterTarget: null
+				showDropArea: false
 			};
 		},
 		computed: {
+			fileService() {
+				return tasks_v2_provider_service_fileService.fileService.get(this.entityId, this.entityType);
+			},
+			dropTarget() {
+				if (!main_core.Type.isElementNode(this.container)) {
+					return null;
+				}
+				return {
+					container: this.container,
+					uploader: this.fileService.getAdapter().getUploader()
+				};
+			},
 			dropAreaStyles() {
 				return {
 					bottom: `${this.bottom}px`
@@ -51,38 +61,67 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			}
 		},
 		watch: {
-			container: {
+			dropTarget: {
 				immediate: true,
-				handler(newValue) {
-					if (!main_core.Type.isElementNode(newValue)) {
-						return;
+				handler(target, oldTarget, onCleanup) {
+					if (target) {
+						onCleanup(this.bindDropTarget(target));
 					}
-					this.bindEvents();
 				}
 			}
 		},
-		beforeUnmount() {
-			if (!main_core.Type.isElementNode(this.container)) {
-				return;
-			}
-			this.unbindEvents();
+		created() {
+			this.isInternalDrag = false;
+			this.lastDropAreaEnterTarget = null;
 		},
 		methods: {
-			bindEvents() {
-				this.fileService.getAdapter().getUploader().assignDropzone(this.container);
-				main_core.Event.bind(this.container, 'dragenter', this.onDragEnter);
-				main_core.Event.bind(this.container, 'dragleave', this.onDragLeave);
-				main_core.Event.bind(this.container, 'drop', this.onDrop);
+			bindDropTarget({
+				container,
+				uploader
+			}) {
+				const handleBeforeDrop = event => this.handleBeforeDrop(event, container);
+				uploader.subscribe(ui_uploader_core.UploaderEvent.BEFORE_DROP, handleBeforeDrop);
+				uploader.assignDropzone(container);
+				const bindings = [['dragstart', this.handleDragStart, {
+					capture: true
+				}], ['dragend', this.handleDragEnd, {
+					capture: true
+				}], ['dragenter', this.handleDragEnter], ['dragleave', this.handleDragLeave], ['drop', this.handleDrop]];
+				bindings.forEach(([event, handler, options]) => main_core.Event.bind(container, event, handler, options));
+				return () => {
+					bindings.forEach(([event, handler, options]) => main_core.Event.unbind(container, event, handler, options));
+					if (!uploader.isDestroyed()) {
+						uploader.unsubscribe(ui_uploader_core.UploaderEvent.BEFORE_DROP, handleBeforeDrop);
+						uploader.unassignDropzone(container);
+					}
+					this.resetDragState();
+				};
 			},
-			unbindEvents() {
-				this.fileService.getAdapter().getUploader().unassignDropzone(this.container);
-				main_core.Event.unbind(this.container, 'dragenter', this.onDragEnter);
-				main_core.Event.unbind(this.container, 'dragleave', this.onDragLeave);
-				main_core.Event.unbind(this.container, 'drop', this.onDrop);
+			handleDragStart() {
+				this.isInternalDrag = true;
 			},
-			async onDragEnter(event) {
+			handleDragEnd() {
+				this.resetDragState();
+			},
+			resetDragState() {
+				this.isInternalDrag = false;
+				this.showDropArea = false;
+				this.lastDropAreaEnterTarget = null;
+			},
+			handleBeforeDrop(event, container) {
+				const {
+					dragEvent
+				} = event.getData();
+				if (this.isInternalDrag && container.contains(dragEvent.target)) {
+					event.preventDefault();
+				}
+			},
+			async handleDragEnter(event) {
 				event.stopPropagation();
 				event.preventDefault();
+				if (this.isInternalDrag) {
+					return;
+				}
 				const success = await ui_uploader_core.hasDataTransferOnlyFiles(event.dataTransfer, false);
 				if (!success) {
 					return;
@@ -90,7 +129,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				this.lastDropAreaEnterTarget = event.target;
 				this.showDropArea = true;
 			},
-			onDragLeave(event) {
+			handleDragLeave(event) {
 				event.stopPropagation();
 				event.preventDefault();
 				if (this.lastDropAreaEnterTarget !== event.target) {
@@ -98,9 +137,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 				}
 				this.showDropArea = false;
 			},
-			async onDrop(event) {
+			handleDrop(event) {
 				event.preventDefault();
-				this.showDropArea = false;
+				this.resetDragState();
 			}
 		},
 		template: `

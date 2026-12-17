@@ -88,7 +88,10 @@ $arJSParams = [
 				if (isExist)
 				{
 					popupProvider.resumeOtpRequest()
-						.then(() => BX.Intranet.UserOtpConnected.reload());
+						.then(() => BX.Intranet.UserOtpConnected.reload())
+						.catch((response) => {
+							BX.Intranet.UserOtpConnected.showError(response.errors?.[0]?.message ?? '');
+						});
 				}
 				else
 				{

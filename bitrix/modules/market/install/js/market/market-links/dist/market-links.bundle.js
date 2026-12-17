@@ -4,11 +4,31 @@ this.BX = this.BX || {};
 	'use strict';
 
 	const MAIN_DIR = '/market/';
+	const LEGACY_MAIN_DIR = '/marketplace/';
+	const CATALOG_DIRS = ['booklet/', 'collection/', 'category/', 'favorites/', 'reviews/'];
 	class MarketLinks {
 		static siteTemplateUri = '';
 		static siteCurrentType = null;
 		static mainLink() {
 			return MAIN_DIR;
+		}
+		static needsReloadAfterInstall(url) {
+			if (!url) {
+				return true;
+			}
+			let path = null;
+			try {
+				path = new URL(url, window.location.href).pathname;
+			} catch {
+				return true;
+			}
+			if (path.startsWith(LEGACY_MAIN_DIR)) {
+				path = MAIN_DIR + path.slice(LEGACY_MAIN_DIR.length);
+			}
+			if (path === MAIN_DIR) {
+				return false;
+			}
+			return !CATALOG_DIRS.some(dir => path.startsWith(MAIN_DIR + dir));
 		}
 		static favoritesLink() {
 			return MAIN_DIR + 'favorites/';

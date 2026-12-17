@@ -19,6 +19,7 @@ export class Booking
 		const application = BitrixVue.createApp(App, Core.getParams());
 
 		application.mixin(locMixin);
+		// @chef-ignore Vue3 plugin API, not browser .use()
 		application.use(Core.getStore());
 		application.mount(Core.getParams().container);
 	}

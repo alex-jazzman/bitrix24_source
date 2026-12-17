@@ -39,6 +39,11 @@ Extension::load([
 	'crm.grid.field.clickable-user',
 ]);
 
+if (isset($arResult['jsParams']['duplicateSearchOnboarding']))
+{
+	Extension::load('crm.duplicate-search-onboarding');
+}
+
 $isRecurring = (bool)($arParams['isRecurring'] ?? false);
 
 if ($arResult['customSectionId'] > 0)
@@ -193,6 +198,10 @@ $errorTextContainerId = $arResult['jsParams']['gridId'] . '-error-text-container
 			$arResult['grid']['HEADERS_SECTIONS'] = HeaderSections::getInstance()
 				->filterGridSupportedSections($arResult['grid']['HEADERS_SECTIONS'] ?? [])
 			;
+
+			\Bitrix\Crm\Component\EntityList\SystemFieldFilterHint::show(
+				(bool)($arResult['isAnySystemFieldConditionDropped'] ?? false),
+			);
 
 			$APPLICATION->IncludeComponent(
 				'bitrix:main.ui.grid',

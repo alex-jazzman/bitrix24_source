@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
 this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
-(function (exports, ui_vue3_components_popup, ui_vue3_components_richLoc, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_core, tasks_v2_const, tasks_v2_component_elements_hoverPill, tasks_v2_component_elements_fieldHoverButton, tasks_v2_component_elements_fieldAdd, tasks_v2_component_elements_hint, tasks_v2_component_elements_userLabel, tasks_v2_lib_showLimit, tasks_v2_lib_idUtils, tasks_v2_lib_userSelectorDialog, tasks_v2_component_absencePopup, tasks_v2_provider_service_userService, main_core_events, ui_system_menu_vue) {
+(function (exports, main_core, ui_vue3_components_popup, ui_vue3_components_richLoc, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_core, tasks_v2_const, tasks_v2_component_elements_hoverPill, tasks_v2_component_elements_fieldHoverButton, tasks_v2_component_elements_fieldAdd, tasks_v2_component_elements_hint, tasks_v2_component_elements_userLabel, tasks_v2_lib_showLimit, tasks_v2_lib_idUtils, tasks_v2_lib_userSelectorDialog, tasks_v2_component_absencePopup, tasks_v2_provider_service_userService, main_core_events, ui_system_menu_vue) {
 	'use strict';
 
 	const userNamePlaceholder = '#VALUE#';
@@ -415,6 +415,10 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				type: Boolean,
 				default: false
 			},
+			updateOnSelection: {
+				type: Boolean,
+				default: false
+			},
 			warnAboutAbsence: {
 				type: [Boolean, String],
 				default: false
@@ -454,7 +458,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				isHintActionPending: false,
 				isHovered: false,
 				isFocusWithin: false,
-				returnFocusElement: null
+				returnFocusElement: null,
+				dialogUserIds: []
 			};
 		},
 		computed: {
@@ -560,18 +565,26 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					}
 				}
 				this.isDialogShown = true;
+				this.dialogUserIds = [...this.userIds];
 				void tasks_v2_lib_userSelectorDialog.usersDialog.show({
 					targetNode: this.$refs.anchor,
 					ids: this.userIds,
 					selectableIds: this.canRemove ? null : new Set([this.removableUserId]),
 					onClose: this.handleDialogClose,
+					onSelect: this.updateOnSelection ? this.handleDialogSelection : null,
+					onDeselect: this.updateOnSelection ? this.handleDialogSelection : null,
 					isMultiple: !this.single && (!this.multipleOnPlus || plus)
 				});
+			},
+			handleDialogSelection() {
+				const userIds = this.getUserIds(tasks_v2_lib_userSelectorDialog.usersDialog.getDialog().getSelectedItems());
+				void tasks_v2_provider_service_userService.userService.list(userIds);
+				this.updateUsers(userIds, true, this.dialogUserIds);
 			},
 			async handleDialogClose(userIds, items) {
 				this.isDialogShown = false;
 				if (tasks_v2_lib_userSelectorDialog.usersDialog.getDialog().isLoaded()) {
-					this.updateUsers(this.getUserIds(items));
+					this.updateUsers(this.getUserIds(items), false, this.dialogUserIds);
 					if (this.warnAboutAbsence) {
 						void this.loadUsersAbsenceInfo(items);
 					}
@@ -610,8 +623,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 				const ids = itemsSorted.map(({
 					id
 				}) => id);
-				const idsFiltered = ids.filter(id => typeof id === 'number');
-				return idsFiltered;
+				return ids.filter(id => main_core.Type.isNumber(id) || Number.isNaN(id));
 			},
 			async removeUser(userId) {
 				const remover = document.activeElement?.closest?.('.b24-hover-pill-remover') ?? null;
@@ -638,8 +650,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					trigger.focus();
 				}
 			},
-			updateUsers(userIds) {
-				this.$emit('update', userIds);
+			updateUsers(userIds, isIntermediateSelection = false, initialUserIds) {
+				this.$emit('update', userIds, isIntermediateSelection, initialUserIds);
 			},
 			async handleHintClick() {
 				if (this.isHintActionPending) {
@@ -794,5 +806,5 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 
 	exports.Participants = Participants;
 
-})(this.BX.Tasks.V2.Component.Elements = this.BX.Tasks.V2.Component.Elements || {}, BX.UI.Vue3.Components, BX.UI.Vue3.Components, BX.UI.IconSet, window, BX.Tasks.V2, BX.Tasks.V2.Const, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Component, BX.Tasks.V2.Provider.Service, BX.Event, BX.UI.System.Menu);
+})(this.BX.Tasks.V2.Component.Elements = this.BX.Tasks.V2.Component.Elements || {}, BX, BX.UI.Vue3.Components, BX.UI.Vue3.Components, BX.UI.IconSet, window, BX.Tasks.V2, BX.Tasks.V2.Const, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Component, BX.Tasks.V2.Provider.Service, BX.Event, BX.UI.System.Menu);
 //# sourceMappingURL=participants.bundle.js.map

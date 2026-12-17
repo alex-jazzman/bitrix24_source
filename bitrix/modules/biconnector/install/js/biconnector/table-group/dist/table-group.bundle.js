@@ -50,7 +50,7 @@ this.BX = this.BX || {};
 						if (state.group.tableCodes.includes(tableCode)) {
 							return;
 						}
-						state.group.tableCodes.unshift(tableCode);
+						state.group.tableCodes.push(tableCode);
 					},
 					removeTable(state, tableCode) {
 						state.group.tableCodes = state.group.tableCodes.filter(code => code !== tableCode);
@@ -489,6 +489,9 @@ this.BX = this.BX || {};
 			tables() {
 				return this.$store.getters.groupTables;
 			},
+			tableCodes() {
+				return this.tables.map(table => table.code);
+			},
 			isSystemGroup() {
 				return this.$store.getters.isSystemGroup;
 			},
@@ -518,6 +521,12 @@ this.BX = this.BX || {};
 			}
 		},
 		watch: {
+			tableCodes(codes, previousCodes) {
+				const addedCodes = codes.filter(code => !previousCodes.includes(code));
+				if (addedCodes.length > 0) {
+					this.scrollToTable(addedCodes[addedCodes.length - 1]);
+				}
+			},
 			isSaveBlocked() {
 				this.syncSaveButtonState();
 			},
@@ -541,6 +550,15 @@ this.BX = this.BX || {};
 				}
 				main_core.Dom.attr(button, 'aria-disabled', this.isSaving ? 'true' : null);
 				main_core.Dom.attr(button, 'aria-describedby', this.isSaveBlocked ? this.saveBlockedReasonId : null);
+			},
+			scrollToTable(tableCode) {
+				this.$nextTick(() => {
+					const index = this.tables.findIndex(table => table.code === tableCode);
+					const row = this.$refs.tableList?.children[index];
+					row?.scrollIntoView({
+						block: 'nearest'
+					});
+				});
 			},
 			focusSaveButton() {
 				this.$refs.saveButton?.button?.getContainer()?.focus();

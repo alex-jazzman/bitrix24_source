@@ -62,6 +62,8 @@ import Shift from "./animations/shift";
 import AnimationComment from "./animations/comment";
 import Fasten from "./animations/fasten";
 
+import "./style.css";
+
 const Streams = {
 	History,
 	FixedHistory,

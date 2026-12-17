@@ -1,4 +1,5 @@
 import { AudioPlayerComponent } from 'crm.audio-player';
+import { LaunchAvailability, type LaunchContext, type ScenarioAvailability } from 'crm.ai.launch-availability';
 import { DatetimeConverter } from 'crm.timeline.tools';
 import { ajax as Ajax, Loc, Text, Type } from 'main.core';
 import { type BaseEvent, EventEmitter } from 'main.core.events';
@@ -110,7 +111,21 @@ export const CallQuality = {
 			prompt,
 			isShowAudioPlayer: false,
 			direction: this.data.callDirection,
+			selectedAssessmentSettingsId: quality.assessmentSettingsId,
+			launchAvailability: null,
+			availabilityContextKey: '',
+			launchPending: false,
+			scriptLoading: false,
 		};
+	},
+
+	created(): void
+	{
+		this.availabilityClient = null;
+		this.availabilityGeneration = 0;
+		this.availabilityReadId = 0;
+		this.qualityReadId = 0;
+		this.isClosed = false;
 	},
 
 	mounted()
@@ -130,11 +145,64 @@ export const CallQuality = {
 			this.onPullChangeAssessment,
 		);
 		this.pull.init();
+		this.refreshLaunchAvailability();
+	},
+
+	beforeUnmount(): void
+	{
+		this.close();
 	},
 
 	methods: {
+		refreshLaunchAvailability(): void
+		{
+			if (this.isClosed)
+			{
+				return;
+			}
+
+			const key = this.launchContextKey;
+			if (key !== this.availabilityContextKey)
+			{
+				this.availabilityContextKey = key;
+				this.availabilityGeneration++;
+				this.launchPending = false;
+			}
+
+			this.availabilityClient?.dispose();
+			this.availabilityClient = new LaunchAvailability();
+			this.launchAvailability = null;
+			const readId = ++this.availabilityReadId;
+			const generation = this.availabilityGeneration;
+			this.availabilityClient.load(this.launchContext)
+				.then((response) => {
+					if (this.isCurrentLaunchContext(generation, key) && readId === this.availabilityReadId)
+					{
+						this.launchAvailability = response.scenarios.call_scoring ?? null;
+					}
+				})
+				.catch(() => {
+					if (this.isCurrentLaunchContext(generation, key) && readId === this.availabilityReadId)
+					{
+						this.launchAvailability = null;
+					}
+				})
+			;
+		},
+		isCurrentLaunchContext(generation: number, key: string): boolean
+		{
+			return !this.isClosed
+				&& generation === this.availabilityGeneration
+				&& key === this.availabilityContextKey
+				&& key === this.launchContextKey;
+		},
 		onBeforeAssessmentSettingsChange(event: BaseEvent): void
 		{
+			if (this.isClosed)
+			{
+				return;
+			}
+
 			const { data } = event.getData();
 			if (!this.isPromptChanged(data.prompt))
 			{
@@ -142,12 +210,20 @@ export const CallQuality = {
 			}
 
 			this.quality.assessmentSettingsStatus = 'PENDING';
+			this.refreshLaunchAvailability();
 		},
 		onAssessmentSettingsChange(event: BaseEvent): void
 		{
+			if (this.isClosed)
+			{
+				return;
+			}
+
 			const { id, data } = event.getData();
 			if (!this.isPromptChanged(data.prompt))
 			{
+				this.refreshLaunchAvailability();
+
 				return;
 			}
 
@@ -173,39 +249,94 @@ export const CallQuality = {
 		},
 		onDoAssessment(): void
 		{
+			if (this.launchDisabled)
+			{
+				return;
+			}
+
+			const generation = this.availabilityGeneration;
+			const key = this.launchContextKey;
+			const previousViewMode = this.viewMode;
+			this.launchPending = true;
 			this.viewMode = ViewMode.pending;
 			this.$refs.scriptSelector?.disable();
 
 			const config = {
 				data: {
 					...this.context,
-					assessmentSettingsId: this.quality.assessmentSettingsId,
+					assessmentSettingsId: this.selectedAssessmentSettingsId,
 				},
 			};
 
 			Ajax
 				.runAction('crm.copilot.callqualityassessment.doAssessment', config)
 				.then((response) => {
+					if (!this.isCurrentLaunchContext(generation, key))
+					{
+						return;
+					}
+
 					const { status, data } = response;
+					this.launchPending = false;
 					this.$refs.scriptSelector?.enable();
 
 					if (status !== 'success')
 					{
-						this.showError(response);
+						this.onAssessmentError(response, previousViewMode);
 
 						return;
 					}
 
 					EventEmitter.emit('crm.ai.callQuality:doAssessment', { data });
+					this.refreshLaunchAvailability();
 				})
 				.catch((response) => {
-					this.showError(response);
+					if (!this.isCurrentLaunchContext(generation, key))
+					{
+						return;
+					}
+
+					this.onAssessmentError(response, previousViewMode);
 					this.$refs.scriptSelector?.enable();
 				})
 			;
 		},
+		onAssessmentError(response, previousViewMode: ViewModeType): void
+		{
+			const errors = response?.errors;
+			const isAssessmentError = Type.isArrayFilled(errors) && errors.every((error) => (
+				['call_scoring', 'call_scoring_v2'].includes(error?.customData?.scenario)
+			));
+			const denial = isAssessmentError ? this.availabilityClient?.fromErrors(errors) : null;
+			this.launchPending = false;
+			this.scriptLoading = false;
+			this.qualityReadId++;
+			this.availabilityReadId++;
+			this.availabilityClient?.dispose();
+			this.availabilityClient = null;
+			this.launchAvailability = denial ?? null;
+			if (denial)
+			{
+				this.viewMode = previousViewMode;
+
+				return;
+			}
+
+			this.showError(response);
+		},
 		onChangeScript(assessmentSettingsId: number): void
 		{
+			if (this.isClosed)
+			{
+				return;
+			}
+
+			this.selectedAssessmentSettingsId = Number(assessmentSettingsId) || 0;
+			this.scriptLoading = true;
+			this.refreshLaunchAvailability();
+			const readId = ++this.qualityReadId;
+			const generation = this.availabilityGeneration;
+			const key = this.launchContextKey;
 			const config = {
 				data: {
 					...this.context,
@@ -216,13 +347,29 @@ export const CallQuality = {
 			Ajax
 				.runAction('crm.copilot.callqualityassessment.get', config)
 				.then((response) => {
+					if (!this.isCurrentLaunchContext(generation, key) || readId !== this.qualityReadId)
+					{
+						return;
+					}
+
+					this.scriptLoading = false;
 					this.$refs.scriptSelector?.enable();
 
 					const { status, data } = response;
 
 					if (status !== 'success')
 					{
+						this.launchAvailability = null;
+						this.availabilityReadId++;
 						this.showError(response);
+
+						return;
+					}
+
+					if (!Type.isPlainObject(data))
+					{
+						this.launchAvailability = null;
+						this.availabilityReadId++;
 
 						return;
 					}
@@ -240,11 +387,21 @@ export const CallQuality = {
 							this.viewMode = data.viewMode;
 						}
 					}
+
+					this.refreshLaunchAvailability();
 				})
 				.catch((response) => {
+					if (!this.isCurrentLaunchContext(generation, key) || readId !== this.qualityReadId)
+					{
+						return;
+					}
+
+					this.scriptLoading = false;
+					this.launchAvailability = null;
+					this.availabilityReadId++;
 					this.$refs.scriptSelector?.enable();
 					top.BX.UI.Notification.Center.notify({
-						content: response.errors[0].message,
+						content: Text.encode(response?.errors?.[0]?.message ?? ''),
 						autoHideDelay: 5000,
 					});
 				})
@@ -252,9 +409,13 @@ export const CallQuality = {
 		},
 		showError(response)
 		{
+			const key = this.launchContextKey;
 			this.viewMode = ViewMode.error;
 			this.$nextTick(() => {
-				this.$refs.errorBlock?.setErrorMessage(response.errors[0]?.message);
+				if (!this.isClosed && key === this.launchContextKey)
+				{
+					this.$refs.errorBlock?.setErrorMessage(Text.encode(response?.errors?.[0]?.message ?? ''));
+				}
 			});
 		},
 		getPreparedQualityProps({ callQuality: quality }): Quality
@@ -287,8 +448,22 @@ export const CallQuality = {
 		},
 		close(): void
 		{
+			if (this.isClosed)
+			{
+				return;
+			}
+
+			this.isClosed = true;
+			this.availabilityGeneration++;
+			this.availabilityReadId++;
+			this.qualityReadId++;
+			this.availabilityClient?.dispose();
+			this.availabilityClient = null;
+			this.launchAvailability = null;
 			this.$refs.scriptSelector?.close();
-			this.pull.unsubscribe();
+			this.$refs.otherScriptBlock?.close();
+			this.$refs.notAssessmentScriptBlock?.close();
+			this.pull?.unsubscribe();
 			top.BX.Event.EventEmitter.unsubscribe(
 				'crm:copilot:callAssessment:beforeSave',
 				this.onBeforeAssessmentSettingsChange,
@@ -300,7 +475,7 @@ export const CallQuality = {
 		},
 		onPullChangeScript(params: PullData): void
 		{
-			if (this.context.activityId !== params.activityId)
+			if (this.isClosed || this.context.activityId !== params.activityId)
 			{
 				return;
 			}
@@ -308,6 +483,7 @@ export const CallQuality = {
 			if (params.status === 'error' || !Type.isNumber(params.assessmentSettingsId))
 			{
 				this.viewMode = ViewMode.error;
+				this.refreshLaunchAvailability();
 			}
 			else
 			{
@@ -319,7 +495,8 @@ export const CallQuality = {
 			const assessmentSettingsId = params.assessmentSettingsId ?? null;
 			const currentAssessmentSettingsId = this.quality.assessmentSettingsId;
 
-			if (assessmentSettingsId !== currentAssessmentSettingsId)
+			if (this.isClosed || this.context.activityId !== params.activityId
+				|| assessmentSettingsId !== currentAssessmentSettingsId)
 			{
 				return;
 			}
@@ -329,6 +506,17 @@ export const CallQuality = {
 	},
 
 	watch: {
+		launchContextKey(): void
+		{
+			this.refreshLaunchAvailability();
+		},
+		context: {
+			handler(): void
+			{
+				this.onChangeScript(this.selectedAssessmentSettingsId);
+			},
+			deep: true,
+		},
 		quality: {
 			handler(quality) {
 				this.prompt = quality.prompt;
@@ -338,6 +526,43 @@ export const CallQuality = {
 	},
 
 	computed: {
+		launchContext(): LaunchContext
+		{
+			const context = {
+				activityId: this.context.activityId,
+				ownerTypeId: this.context.ownerTypeId,
+				ownerId: this.context.ownerId,
+				mode: this.quality.id > 0 && this.quality.assessmentSettingsId === this.selectedAssessmentSettingsId
+					? 'reassess' : 'launch',
+			};
+			if (this.selectedAssessmentSettingsId > 0)
+			{
+				context.assessmentSettingsId = this.selectedAssessmentSettingsId;
+			}
+
+			return context;
+		},
+		launchContextKey(): string
+		{
+			const { activityId, ownerTypeId, ownerId, assessmentSettingsId, mode } = this.launchContext;
+
+			return [activityId, ownerTypeId, ownerId, assessmentSettingsId ?? 0, mode, this.context.jobId].join(':');
+		},
+		currentLaunchAvailability(): ?ScenarioAvailability
+		{
+			if (!LaunchAvailability.isEnabled())
+			{
+				return { allowed: true, reasons: [], missingPermissions: [] };
+			}
+
+			return this.availabilityContextKey === this.launchContextKey ? this.launchAvailability : null;
+		},
+		launchDisabled(): boolean
+		{
+			return this.isClosed || this.scriptLoading || this.launchPending || this.isPendingViewMode
+				|| this.quality.assessmentSettingsStatus === 'PENDING'
+				|| (LaunchAvailability.isEnabled() && this.currentLaunchAvailability?.allowed !== true);
+		},
 		clientNameClassList(): Object
 		{
 			return {
@@ -424,11 +649,17 @@ export const CallQuality = {
 					:use-in-rating="quality.useInRating"
 				/>
 				<OtherScriptBlock
+					ref="otherScriptBlock"
+					:availability="currentLaunchAvailability"
+					:disabled="launchDisabled"
 					v-if="isUsedOtherVersionOfScriptViewMode"
 					@showAssessment="onShowCurrentAssessment"
 					@doAssessment="onDoAssessment"
 				/>
 				<NotAssessmentScriptBlock
+					ref="notAssessmentScriptBlock"
+					:availability="currentLaunchAvailability"
+					:disabled="launchDisabled"
 					v-if="isUsedNotAssessmentScriptViewMode"
 					@doAssessment="onDoAssessment"
 				/>
@@ -441,6 +672,8 @@ export const CallQuality = {
 		<div class="call-quality__column --prompt">
 			<ScriptSelectorComponent
 				ref="scriptSelector"
+				:availability="currentLaunchAvailability"
+				:disabled="launchDisabled"
 				:assessmentSettingsId="quality.assessmentSettingsId"
 				:assessmentSettingsStatus="quality.assessmentSettingsStatus"
 				:assessmentSettingsTitle="quality.title"

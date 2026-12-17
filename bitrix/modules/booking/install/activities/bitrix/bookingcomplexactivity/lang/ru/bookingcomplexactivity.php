@@ -1,0 +1,4 @@
+<?php
+
+$MESS['BOOKING_BCA_NODE_FILTER_ENTITY_BOOKING'] = 'Онлайн-запись';
+$MESS['BOOKING_BCA_NODE_FILTER_RESULT_DEAL'] = 'Сделка';

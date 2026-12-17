@@ -1,10 +1,13 @@
 <?php
 
 use Bitrix\Intranet\Infrastructure\Agent\CalcAnnualSummary;
+use Bitrix\Intranet\Infrastructure\Service\AnnualSummary\PreparationControl;
 use Bitrix\Intranet\Public\Event\OnInitSummaryProvidersEvent;
 use Bitrix\Intranet\Public\Provider\AnnualSummary\SummaryProviderInterface;
 use Bitrix\Intranet\Public\Provider\AnnualSummary\UserListProvider;
 use Bitrix\Intranet\Public\Service\AnnualSummary\AdminAccess;
+use Bitrix\Intranet\Public\Service\AnnualSummary\ShowControl;
+use Bitrix\Intranet\Public\Service\AnnualSummary\TextPreparationControl;
 use Bitrix\Main\ArgumentException;
 use Bitrix\Main\Config\Option;
 use Bitrix\Main\Context;
@@ -34,6 +37,105 @@ $sessionError = false;
 $gridId = 'intranet_annual_summary_users';
 $filterId = 'intranet_annual_summary_users_filter';
 $isGridRequest = $request->get('grid_id') === $gridId || $request->get('bxajaxid') !== null;
+$showMessage = null;
+$showFailed = false;
+$resetShowMessage = null;
+$resetShowFailed = false;
+$regenerateTextsMessage = null;
+$regenerateTextsFailed = false;
+if (
+	!$isGridRequest
+	&& $request->isPost()
+	&& $request->getPost('annual_summary_user_texts_action') === 'regenerate'
+)
+{
+	if (check_bitrix_sessid())
+	{
+		try
+		{
+			$userId = filter_var(
+				$request->getPost('annual_summary_user_texts_user_id'),
+				FILTER_VALIDATE_INT,
+				['options' => ['min_range' => 1, 'max_range' => 2147483647]],
+			);
+			if ($userId === false)
+			{
+				throw new ArgumentException('User ID must be a positive int32.', 'userId');
+			}
+
+			(new TextPreparationControl())->regenerateForUser($userId);
+			$regenerateTextsMessage = 'INTRANET_AS_ADMIN_REGENERATE_USER_TEXTS_SUCCESS';
+		}
+		catch (\Throwable)
+		{
+			$regenerateTextsMessage = 'INTRANET_AS_ADMIN_REGENERATE_USER_TEXTS_FAILED';
+			$regenerateTextsFailed = true;
+		}
+	}
+	else
+	{
+		$sessionError = true;
+	}
+}
+if (
+	!$isGridRequest
+	&& $request->isPost()
+	&& $request->getPost('annual_summary_show_action') === 'reset_user_show'
+)
+{
+	if (check_bitrix_sessid())
+	{
+		try
+		{
+			$userId = filter_var(
+				$request->getPost('annual_summary_show_user_id'),
+				FILTER_VALIDATE_INT,
+				['options' => ['min_range' => 1, 'max_range' => 2147483647]],
+			);
+			if ($userId === false)
+			{
+				throw new ArgumentException('User ID must be a positive int32.', 'userId');
+			}
+
+			(new ShowControl())->resetUserShow($userId);
+			$resetShowMessage = 'INTRANET_AS_ADMIN_RESET_USER_SHOW_SUCCESS';
+		}
+		catch (\Throwable)
+		{
+			$resetShowMessage = 'INTRANET_AS_ADMIN_RESET_USER_SHOW_FAILED';
+			$resetShowFailed = true;
+		}
+	}
+	else
+	{
+		$sessionError = true;
+	}
+}
+if (
+	!$isGridRequest
+	&& $request->isPost()
+	&& $request->getPost('annual_summary_show_action') === 'show_now'
+)
+{
+	if (check_bitrix_sessid())
+	{
+		try
+		{
+			(new ShowControl())->showNow();
+			$showMessage = 'INTRANET_AS_ADMIN_SHOW_NOW_SUCCESS';
+		}
+		catch (\Throwable)
+		{
+			$showMessage = 'INTRANET_AS_ADMIN_SHOW_NOW_FAILED';
+			$showFailed = true;
+		}
+	}
+	else
+	{
+		$sessionError = true;
+	}
+}
+
 $agentFilter = [
 	'MODULE_ID' => 'intranet',
 	'=NAME' => CalcAnnualSummary::class . '::execAgent();',
@@ -119,6 +221,43 @@ if (
 		{
 			$calculationError = 'INTRANET_AS_ADMIN_START_FAILED';
 		}
+	}
+	else
+	{
+		$sessionError = true;
+	}
+}
+
+$preparationControl = new PreparationControl();
+$preparationAgent = $preparationControl->getAgent();
+$preparationError = null;
+$preparationAction = $request->getPost('annual_summary_preparation_action');
+if (
+	!$isGridRequest
+	&& $request->isPost()
+	&& in_array($preparationAction, ['start', 'stop'], true)
+)
+{
+	if (check_bitrix_sessid())
+	{
+		try
+		{
+			if ($preparationAction === 'stop')
+			{
+				$preparationControl->stop();
+			}
+			else
+			{
+				$preparationControl->start();
+			}
+		}
+		catch (\Throwable)
+		{
+			$preparationError = $preparationAction === 'stop'
+				? 'INTRANET_AS_ADMIN_PREPARATION_STOP_FAILED'
+				: 'INTRANET_AS_ADMIN_PREPARATION_START_FAILED';
+		}
+		$preparationAgent = $preparationControl->getAgent();
 	}
 	else
 	{
@@ -263,6 +402,20 @@ foreach ($page['rows'] as $row)
 				'onclick' => 'BX.Intranet.AnnualSummaryAdmin.open(' . (int)$row['user']['ID'] . ');',
 				'default' => true,
 			],
+			[
+				'text' => Loc::getMessage('INTRANET_AS_ADMIN_EDIT_USER_METRICS'),
+				'onclick' => 'BX.Intranet.AnnualSummaryAdmin.edit(' . (int)$row['user']['ID'] . ');',
+			],
+			[
+				'text' => Loc::getMessage('INTRANET_AS_ADMIN_RESET_USER_SHOW'),
+				'onclick' => "(function(form){form.elements['annual_summary_show_user_id'].value="
+					. (int)$row['user']['ID'] . ";form.submit();})(document.forms['annual_summary_reset_show']);",
+			],
+			[
+				'text' => Loc::getMessage('INTRANET_AS_ADMIN_REGENERATE_USER_TEXTS'),
+				'onclick' => "(function(form){form.elements['annual_summary_user_texts_user_id'].value="
+					. (int)$row['user']['ID'] . ";form.submit();})(document.forms['annual_summary_user_texts']);",
+			],
 		],
 		'columns' => [
 			'ID' => (int)$row['user']['ID'],
@@ -284,6 +437,11 @@ $tabControl = new CAdminTabControl('annualSummaryTabs', [
 		'TAB' => Loc::getMessage('INTRANET_AS_ADMIN_TAB_PROVIDERS'),
 		'TITLE' => Loc::getMessage('INTRANET_AS_ADMIN_PROVIDERS_TITLE'),
 	],
+	[
+		'DIV' => 'annual_summary_generation',
+		'TAB' => Loc::getMessage('INTRANET_AS_ADMIN_TEXTS_TAB'),
+		'TITLE' => Loc::getMessage('INTRANET_AS_ADMIN_TEXTS_TAB'),
+	],
 ], true, true);
 
 require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_admin_after.php';
@@ -293,6 +451,30 @@ if ($sessionError)
 	CAdminMessage::ShowMessage([
 		'MESSAGE' => Loc::getMessage('MAIN_SESSION_EXPIRED'),
 		'TYPE' => 'ERROR',
+		'DETAILS' => '',
+	]);
+}
+if ($showMessage !== null)
+{
+	CAdminMessage::ShowMessage([
+		'MESSAGE' => htmlspecialcharsbx(Loc::getMessage($showMessage)),
+		'TYPE' => $showFailed ? 'ERROR' : 'OK',
+		'DETAILS' => '',
+	]);
+}
+if ($resetShowMessage !== null)
+{
+	CAdminMessage::ShowMessage([
+		'MESSAGE' => htmlspecialcharsbx(Loc::getMessage($resetShowMessage)),
+		'TYPE' => $resetShowFailed ? 'ERROR' : 'OK',
+		'DETAILS' => '',
+	]);
+}
+if ($regenerateTextsMessage !== null)
+{
+	CAdminMessage::ShowMessage([
+		'MESSAGE' => htmlspecialcharsbx(Loc::getMessage($regenerateTextsMessage)),
+		'TYPE' => $regenerateTextsFailed ? 'ERROR' : 'OK',
 		'DETAILS' => '',
 	]);
 }
@@ -308,6 +490,14 @@ if ($calculationError !== null)
 {
 	CAdminMessage::ShowMessage([
 		'MESSAGE' => htmlspecialcharsbx(Loc::getMessage($calculationError)),
+		'TYPE' => 'ERROR',
+		'DETAILS' => '',
+	]);
+}
+if ($preparationError !== null)
+{
+	CAdminMessage::ShowMessage([
+		'MESSAGE' => htmlspecialcharsbx(Loc::getMessage($preparationError)),
 		'TYPE' => 'ERROR',
 		'DETAILS' => '',
 	]);
@@ -363,6 +553,30 @@ if ($calculationError !== null)
 			</button>
 		</p>
 	<?php endif; ?>
+</form>
+<form name="annual_summary_show" method="post" action="<?= htmlspecialcharsbx($APPLICATION->GetCurPage()) ?>">
+	<?= bitrix_sessid_post() ?>
+	<input type="hidden" name="lang" value="<?= htmlspecialcharsbx(LANGUAGE_ID) ?>">
+	<p>
+		<button class="adm-btn" type="submit" name="annual_summary_show_action" value="show_now">
+			<?= htmlspecialcharsbx(Loc::getMessage('INTRANET_AS_ADMIN_SHOW_NOW')) ?>
+		</button>
+	</p>
+	<p>
+		<?= htmlspecialcharsbx(Loc::getMessage('INTRANET_AS_ADMIN_SHOW_NOW_HINT')) ?>
+	</p>
+</form>
+<form name="annual_summary_reset_show" method="post" action="<?= htmlspecialcharsbx($APPLICATION->GetCurPage()) ?>">
+	<?= bitrix_sessid_post() ?>
+	<input type="hidden" name="lang" value="<?= htmlspecialcharsbx(LANGUAGE_ID) ?>">
+	<input type="hidden" name="annual_summary_show_action" value="reset_user_show">
+	<input type="hidden" name="annual_summary_show_user_id" value="">
+</form>
+<form name="annual_summary_user_texts" method="post" action="<?= htmlspecialcharsbx($APPLICATION->GetCurPage()) ?>">
+	<?= bitrix_sessid_post() ?>
+	<input type="hidden" name="lang" value="<?= htmlspecialcharsbx(LANGUAGE_ID) ?>">
+	<input type="hidden" name="annual_summary_user_texts_action" value="regenerate">
+	<input type="hidden" name="annual_summary_user_texts_user_id" value="">
 </form>
 <?php
 $tabControl->Begin();
@@ -478,6 +692,49 @@ $APPLICATION->IncludeComponent('bitrix:main.ui.grid', '', [
 				</tbody>
 			</table>
 			<input type="submit" value="<?= htmlspecialcharsbx(Loc::getMessage('INTRANET_AS_ADMIN_PROVIDERS_SAVE')) ?>">
+		</form>
+	</td>
+</tr>
+<?php
+$tabControl->BeginNextTab();
+?>
+<tr>
+	<td colspan="2">
+		<h2><?= htmlspecialcharsbx(Loc::getMessage('INTRANET_AS_ADMIN_PREPARATION_TITLE')) ?></h2>
+		<form
+			name="annual_summary_preparation"
+			data-testid="intranet-annual-summary-preparation-form"
+			method="post"
+			action="<?= htmlspecialcharsbx($APPLICATION->GetCurPage()) ?>"
+		>
+			<?= bitrix_sessid_post() ?>
+			<input type="hidden" name="lang" value="<?= htmlspecialcharsbx(LANGUAGE_ID) ?>">
+			<input type="hidden" name="annualSummaryTabs_active_tab" value="annual_summary_generation">
+			<?php if ($preparationAgent): ?>
+				<p>
+					<?= htmlspecialcharsbx(Loc::getMessage('INTRANET_AS_ADMIN_PREPARATION_NEXT_EXEC', [
+						'#DATE#' => $preparationAgent['NEXT_EXEC'],
+					])) ?>
+				</p>
+			<?php endif; ?>
+			<p>
+				<button
+					class="adm-btn"
+					type="submit"
+					name="annual_summary_preparation_action"
+					value="start"
+					<?= $preparationAgent ? 'disabled' : '' ?>
+				>
+					<?= htmlspecialcharsbx(Loc::getMessage('INTRANET_AS_ADMIN_PREPARATION_START')) ?>
+				</button>
+			</p>
+			<?php if ($preparationAgent): ?>
+				<p>
+					<button class="adm-btn" type="submit" name="annual_summary_preparation_action" value="stop">
+						<?= htmlspecialcharsbx(Loc::getMessage('INTRANET_AS_ADMIN_PREPARATION_STOP')) ?>
+					</button>
+				</p>
+			<?php endif; ?>
 		</form>
 	</td>
 </tr>

@@ -36,6 +36,26 @@ function perfmon_NumberFormat($num, $dec = 2, $mode = 0)
 	return $str;
 }
 
+/**
+ * Formats the query/cache operation start time (unix timestamp with microseconds) for admin lists.
+ *
+ * @param mixed $value Column value as stored in the database.
+ *
+ * @return string Empty string for missing or invalid values.
+ */
+function perfmon_StartTimeFormat($value)
+{
+	if ($value === null || $value === '' || !is_numeric($value) || (float)$value <= 0)
+	{
+		return '';
+	}
+
+	// The fractional part is taken from the formatted string to avoid float subtraction artifacts
+	[$sec, $frac] = explode('.', sprintf('%.6F', (float)$value));
+
+	return date('Y-m-d H:i:s', (int)$sec) . '.' . $frac;
+}
+
 class CAdminListColumn
 {
 	public $id = '';
@@ -132,6 +152,7 @@ class CAdminListPage
 	protected $list = null;
 	protected $data = null;
 	protected $columns = [];
+	protected $filter = null;
 
 	/**
 	 * @param string $pageTitle
@@ -352,8 +373,8 @@ class CAdminListPage
 			$row = $this->list->AddRow(++$i, $arRes);
 			foreach ($select as $fieldId)
 			{
-				/** @var CAdminListColumn $column */
-				$column = $this->columns[$fieldId] ?? '';
+				/** @var CAdminListColumn|null $column */
+				$column = $this->columns[$fieldId] ?? null;
 				if ($column)
 				{
 					$view = $column->getRowView($arRes);

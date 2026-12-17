@@ -27,6 +27,7 @@ Extension::load([
 	'ui.notification',
 	'dd',
 	'ui.popup',
+	'ui.hint',
 	'crm.restriction.bitrix24',
 	'crm.stage.color',
 	'crm_common',

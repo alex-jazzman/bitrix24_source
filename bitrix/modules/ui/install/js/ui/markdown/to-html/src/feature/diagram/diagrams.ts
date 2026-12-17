@@ -2,6 +2,7 @@ import { Event } from 'main.core';
 import { type DiagramSlot } from './collect';
 import { loadMermaid, drawDiagram, enqueue, isDrawable, BUSY, type MermaidApi } from './engine';
 import { createDiagramBlock, watchTabStop } from './block';
+import { nextTask } from '../schedule/next-task';
 
 // Each layout blocks the main thread, so one document cannot queue an unbounded number of them.
 export const MAX_DIAGRAMS = 50;
@@ -12,12 +13,15 @@ export const MAX_DIAGRAMS = 50;
  * and the blocks left once ui.mermaid has not answered for DRAW_WAIT: those of this document and of the ones
  * rendered until it ends the diagram it did not answer for.
  * An aborted signal leaves the blocks not yet drawn as they are. Never rejects.
+ * Resolves with true once every block is dealt with for good, drawn or left as its source as above;
+ * false when the blocks were left because the signal was aborted, ui.mermaid did not load or did not answer,
+ * so a later render may draw them.
  */
-export function renderDiagrams(slots: DiagramSlot[], signal: AbortSignal | null = null): Promise<void>
+export function renderDiagrams(slots: DiagramSlot[], signal: AbortSignal | null = null): Promise<boolean>
 {
 	if (slots.length === 0)
 	{
-		return Promise.resolve();
+		return Promise.resolve(true);
 	}
 
 	// Read now, while the rendered nodes are still where the formatter put them.
@@ -26,7 +30,7 @@ export function renderDiagrams(slots: DiagramSlot[], signal: AbortSignal | null 
 		return signal?.aborted === true || isOutOfRender(element, rendered);
 	};
 
-	return enqueue(async (): Promise<void> => {
+	return enqueue(async (): Promise<boolean> => {
 		// ui.mermaid is ~4MB: not loaded for blocks it would not draw anyway. A diagram keeps its number
 		// in the document.
 		const drawable = slots.slice(0, MAX_DIAGRAMS)
@@ -34,13 +38,13 @@ export function renderDiagrams(slots: DiagramSlot[], signal: AbortSignal | null 
 			.filter(({ slot }) => isDrawable(slot.source));
 		if (drawable.every(({ slot }) => isDropped(slot.element)))
 		{
-			return;
+			return signal?.aborted !== true;
 		}
 
 		const mermaid = await loadMermaid();
 		if (mermaid === null)
 		{
-			return;
+			return false;
 		}
 
 		for (const { slot, number } of drawable)
@@ -48,7 +52,7 @@ export function renderDiagrams(slots: DiagramSlot[], signal: AbortSignal | null 
 			if (signal?.aborted)
 			{
 				// The whole render is dropped: the blocks left have nothing to wait for.
-				break;
+				return false;
 			}
 
 			// Sequential: mermaid keeps global render state.
@@ -56,10 +60,13 @@ export function renderDiagrams(slots: DiagramSlot[], signal: AbortSignal | null 
 			if (!await drawSlot(mermaid, slot, number, isDropped))
 			{
 				// ui.mermaid is held by a render that does not end: the diagrams left would each wait for it.
-				break;
+				return false;
 			}
 		}
-	}).catch(() => {});
+
+		// The last diagram may have been dropped by the abort.
+		return signal?.aborted !== true;
+	}).catch(() => false);
 }
 
 // Swaps the code block of one diagram for its image. False when ui.mermaid has not answered for DRAW_WAIT
@@ -99,19 +106,6 @@ async function drawSlot(
 	}
 
 	return true;
-}
-
-// Not setTimeout: a hidden tab throttles timer chains down to one per second or even per minute.
-function nextTask(): Promise<void>
-{
-	return new Promise((resolve) => {
-		const channel = new MessageChannel();
-		channel.port1.onmessage = (): void => {
-			channel.port1.close();
-			resolve();
-		};
-		channel.port2.postMessage(null);
-	});
 }
 
 // A data URL the page refuses (CSP img-src, a length limit) or an SVG the image decoder rejects fails here.

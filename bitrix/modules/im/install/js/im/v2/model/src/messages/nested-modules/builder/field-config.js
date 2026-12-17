@@ -67,6 +67,12 @@ export const blocksBuilderFieldsConfig: FieldsConfig = [
 		checkFunction: Type.isString,
 	},
 	{
+		fieldName: 'action',
+		targetFieldName: 'action',
+		checkFunction: Type.isPlainObject,
+		formatFunction: (target) => formatFieldsWithConfig(target, mapActionFieldsConfig),
+	},
+	{
 		fieldName: 'icon',
 		targetFieldName: 'icon',
 		checkFunction: Type.isPlainObject,
@@ -185,6 +191,19 @@ const iconFieldsConfig: FieldsConfig = [
 	{
 		fieldName: 'color',
 		targetFieldName: 'color',
+		checkFunction: Type.isString,
+	},
+];
+
+const mapActionFieldsConfig: FieldsConfig = [
+	{
+		fieldName: 'type',
+		targetFieldName: 'type',
+		checkFunction: Type.isString,
+	},
+	{
+		fieldName: 'url',
+		targetFieldName: 'url',
 		checkFunction: Type.isString,
 	},
 ];

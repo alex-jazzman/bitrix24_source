@@ -21,5 +21,6 @@ $MESS["WDUF_ITEM_MENU_RENAME_CANCEL"] = "Cancel";
 $MESS["WDUF_ITEM_MENU_RENAME_SAVE"] = "Save";
 $MESS["WDUF_ITEM_MENU_RENAME_TITLE"] = "Rename";
 $MESS["WDUF_MY_DISK"] = "My Drive";
+$MESS['WDUF_MY_DISK_FILES'] = 'My files';
 $MESS["WDUF_UPLOAD"] = "Upload";
 $MESS["WDUF_UPLOAD_DOCUMENT"] = "Upload documents";

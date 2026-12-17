@@ -13,6 +13,7 @@ $MESS["TASKS_SCRUM_SPRINT_COMPLETE_ERROR"] = "Error ending sprint.";
 $MESS["TASKS_SCRUM_SPRINT_GET_COMPLETED_ITEMS_ERROR"] = "Error getting completed tasks.";
 $MESS["TASKS_SCRUM_SPRINT_GET_DATA_ERROR"] = "Error getting sprint data.";
 $MESS["TASKS_SCRUM_SPRINT_NAME"] = "Sprint %s";
+$MESS['TASKS_SCRUM_SPRINT_NAME_REQUIRED'] = 'Sprint name is required.';
 $MESS["TASKS_SCRUM_SPRINT_REMOVE_ERROR"] = "Error deleting sprint.";
 $MESS["TASKS_SCRUM_SPRINT_SORT_ERROR"] = "Error updating sprint sorting.";
 $MESS["TASKS_SCRUM_SPRINT_UPDATE_DEADLINE_ERROR"] = "Error changing sprint dates.";

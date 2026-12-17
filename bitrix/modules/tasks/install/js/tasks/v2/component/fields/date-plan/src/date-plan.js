@@ -161,6 +161,10 @@ export const DatePlan = {
 				?? null
 			;
 		},
+		resolveOpener(): ?HTMLElement
+		{
+			return this.$refs.editButton?.$el ?? null;
+		},
 		setSheetShown(isShown: boolean): void
 		{
 			this.$emit('update:isSheetShown', isShown);
@@ -197,6 +201,11 @@ export const DatePlan = {
 				<FieldList :fields/>
 			</div>
 		</div>
-		<DatePlanSheet v-if="isSheetShown" :sheetBindProps @close="setSheetShown(false)"/>
+		<DatePlanSheet
+			v-if="isSheetShown"
+			:sheetBindProps
+			:resolveOpener
+			@close="setSheetShown(false)"
+		/>
 	`,
 };

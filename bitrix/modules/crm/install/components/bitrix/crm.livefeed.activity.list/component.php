@@ -56,7 +56,7 @@ $dbActivity = CCrmActivity::GetList(
 		'ID', 'TYPE_ID', 'DIRECTION',
 		'SUBJECT', 'RESPONSIBLE_ID',
 		'START_TIME', 'END_TIME', 'DEADLINE', 'COMPLETED',
-		'OWNER_TYPE_ID', 'OWNER_ID'
+		'OWNER_TYPE_ID', 'OWNER_ID', 'PROVIDER_ID'
 	)
 );
 
@@ -121,9 +121,19 @@ if(is_object($dbActivity))
 		unset($activityFields);
 	}
 
+	$activityConcealment = \Bitrix\Crm\V2\Internal\Service\Activity\Read\FormActivityConcealment::forHitReader(
+		(int)CCrmSecurityHelper::GetCurrentUserID(),
+	);
+	// The record the block is shown for is named by the reader himself.
+	$namedRecords = array(array('ENTITY_TYPE_ID' => $entityTypeID, 'ENTITY_ID' => $entityID));
+
 	if(!empty($activities))
 	{
-		$clientInfos = CCrmActivity::PrepareClientInfos(array_keys($activities));
+		// The client of an activity closed to the reader in a record the activity is bound to is a hidden one.
+		$clientInfos = CCrmActivity::PrepareClientInfos(
+			array_keys($activities),
+			array('NAMED_RECORDS' => $namedRecords)
+		);
 		foreach($clientInfos as $itemID => &$clientInfo)
 		{
 			$ttl = isset($clientInfo['TITLE']) ? $clientInfo['TITLE'] : '';
@@ -135,6 +145,9 @@ if(is_object($dbActivity))
 		}
 		unset($clientInfo);
 	}
+
+	// An activity of a CRM form names the form of its record in the subject.
+	$activities = $activityConcealment->ofActivities($activities, $namedRecords);
 
 	$arResult['ACTIVITIES'] = array_values($activities);
 

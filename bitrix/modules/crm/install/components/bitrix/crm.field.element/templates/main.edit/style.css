@@ -2,14 +2,14 @@
 	padding-top: 5px;
 }
 .crm-element-button-open span {
-	border-bottom: 1px dashed #0069C4;
+	border-bottom: 1px dashed var(--ui-color-raw-border-06c, #0069C4);
 	outline: medium none;
 	text-decoration: none;
 	margin-right: 5px;
-	color: #2067b0;
+	color: var(--ui-color-raw-text-26b, #2067b0);
 }
 .crm-element-button-open span:hover {
-	border-bottom: 1px dashed #E00000;
+	border-bottom: 1px dashed var(--ui-color-raw-border-e00, #E00000);
 	cursor: pointer;
-	color: #2067b0;
+	color: var(--ui-color-raw-text-26b, #2067b0);
 }

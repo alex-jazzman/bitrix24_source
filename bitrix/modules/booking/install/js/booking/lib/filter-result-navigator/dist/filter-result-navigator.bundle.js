@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Booking = this.BX.Booking || {};
-(function (exports, booking_core, booking_const, booking_lib_utils, booking_lib_duration, booking_provider_service_calendarService, main_core, booking_lib_removeResource) {
+(function (exports, booking_lib_store, booking_const, booking_lib_utils, booking_lib_duration, booking_feature_calendar, main_core, booking_lib_removeResource, booking_lib_disableResource) {
 	'use strict';
 
 	const DayMs = booking_lib_duration.Duration.getUnitDurations().d;
@@ -10,7 +10,7 @@ this.BX.Booking = this.BX.Booking || {};
 		#store = null;
 		get $store() {
 			if (!this.#store) {
-				this.#store = booking_core.Core.getStore();
+				this.#store = booking_lib_store.bookingStore.get();
 			}
 			return this.#store;
 		}
@@ -163,7 +163,7 @@ this.BX.Booking = this.BX.Booking || {};
 		}
 		async #loadNextFilterDates(selectedDateTs, limitDateTs) {
 			const filterFields = this.$store.getters[`${booking_const.Model.Filter}/fields`];
-			await booking_provider_service_calendarService.calendarService.loadNextFilterMarks(filterFields, selectedDateTs, limitDateTs);
+			await booking_feature_calendar.calendarFeature.loadNextFilterMarks(filterFields, selectedDateTs, limitDateTs);
 		}
 		#findPreviousDate(selectedDateTs) {
 			return this.$store.state[booking_const.Model.Filter].filterDates.findLast(dateTs => dateTs < selectedDateTs);
@@ -188,21 +188,82 @@ this.BX.Booking = this.BX.Booking || {};
 	}
 	const filterResultNavigator = new FilterResultNavigator();
 
+	function getResourceBookings(dateTs) {
+		const selectedDateTs = dateTs || booking_lib_store.bookingStore.get().getters[`${booking_const.Model.Interface}/selectedDateTs`];
+		const resourceId = booking_lib_store.bookingStore.get().getters[`${booking_const.Model.Filter}/deletingResource`]?.id;
+		return booking_lib_store.bookingStore.get().getters[`${booking_const.Model.Bookings}/getByDateAndResources`](selectedDateTs, [resourceId]);
+	}
+	async function updateFilterResultCounter() {
+		const $store = booking_lib_store.bookingStore.get();
+		const fields = $store.getters[`${booking_const.Model.Filter}/fields`];
+		booking_feature_calendar.calendarFeature.clearDataCountCache();
+		await booking_feature_calendar.calendarFeature.loadBookingsDateCount(fields, true);
+	}
+	async function updateFilterMarks() {
+		const $store = booking_lib_store.bookingStore.get();
+		const fields = $store.getters[`${booking_const.Model.Filter}/fields`];
+		await $store.dispatch(`${booking_const.Model.Filter}/setFilteredMarks`, []);
+		booking_feature_calendar.calendarFeature.clearFilterCache();
+		await booking_feature_calendar.calendarFeature.loadFilterMarks(fields);
+	}
+
+	// The deletion scenario has no upper bound; a bounded transfer lets a booking leave by moving later.
+	function isBoundedTransfer() {
+		return booking_lib_store.bookingStore.get().getters[`${booking_const.Model.Filter}/transferUntilTs`] !== null;
+	}
+
+	// Both intents are named on purpose: the default branch would offer to delete a resource asked to be disabled.
+	async function tryFinishTransferAgain(resourceId) {
+		if (booking_lib_store.bookingStore.get().getters[`${booking_const.Model.Filter}/datesCount`]?.count > 0) {
+			return;
+		}
+		switch (booking_lib_store.bookingStore.get().getters[`${booking_const.Model.Filter}/transferIntent`]) {
+			case booking_const.TransferIntent.Disable:
+				await new booking_lib_disableResource.DisableResource(resourceId).runAfterMoveBookings();
+				break;
+			case booking_const.TransferIntent.Delete:
+			default:
+				await new booking_lib_removeResource.RemoveResource(resourceId).runAfterMoveBookings();
+				break;
+		}
+	}
+
+	// A batch is answered once, not booking by booking: each answer asks the server for the counter anew.
+	async function applyDeletedBookings(bookings) {
+		const id = booking_lib_store.bookingStore.get().getters[`${booking_const.Model.Filter}/deletingResource`]?.id;
+		const ofResource = bookings.filter(({
+			resourcesIds
+		}) => (resourcesIds || []).includes(id));
+		if (ofResource.length === 0) {
+			return;
+		}
+		await updateFilterResultCounter();
+		const datesTs = new Set(ofResource.map(({
+			dateFromTs
+		}) => dateFromTs));
+		const isAnyDateEmptied = [...datesTs].some(dateFromTs => getResourceBookings(new Date(dateFromTs)).length === 0);
+		if (isAnyDateEmptied) {
+			void updateFilterMarks();
+		}
+		void tryFinishTransferAgain(id);
+	}
 	class DeletingResourceFilterResultCountActualizer {
 		subscribe() {
 			main_core.Event.EventEmitter.subscribe(booking_const.EventName.CreateBookings, this.afterCreateBooking);
 			main_core.Event.EventEmitter.subscribe(booking_const.EventName.DeleteBooking, this.afterDeleteBooking);
+			main_core.Event.EventEmitter.subscribe(booking_const.EventName.DeleteBookings, this.afterDeleteBookings);
 			main_core.Event.EventEmitter.subscribe(booking_const.EventName.UpdateBooking, this.afterUpdateBooking);
 		}
 		unsubscribe() {
 			main_core.Event.EventEmitter.unsubscribe(booking_const.EventName.CreateBookings, this.afterCreateBooking);
 			main_core.Event.EventEmitter.unsubscribe(booking_const.EventName.DeleteBooking, this.afterDeleteBooking);
+			main_core.Event.EventEmitter.unsubscribe(booking_const.EventName.DeleteBookings, this.afterDeleteBookings);
 			main_core.Event.EventEmitter.unsubscribe(booking_const.EventName.UpdateBooking, this.afterUpdateBooking);
 		}
 		afterCreateBooking({
 			data
 		}) {
-			const id = booking_core.Core.getStore().getters[`${booking_const.Model.Filter}/deletingResource`]?.id;
+			const id = booking_lib_store.bookingStore.get().getters[`${booking_const.Model.Filter}/deletingResource`]?.id;
 			const bookings = data.bookings || [];
 			if (!main_core.Type.isArray(bookings) || bookings.every(({
 				resourcesIds
@@ -210,8 +271,8 @@ this.BX.Booking = this.BX.Booking || {};
 				return;
 			}
 			void updateFilterResultCounter();
-			const selectedDateTs = booking_core.Core.getStore().getters[`${booking_const.Model.Interface}/selectedDateTs`];
-			const resourceBookings = booking_core.Core.getStore().getters[`${booking_const.Model.Bookings}/getByDateAndResources`](selectedDateTs, [id]);
+			const selectedDateTs = booking_lib_store.bookingStore.get().getters[`${booking_const.Model.Interface}/selectedDateTs`];
+			const resourceBookings = booking_lib_store.bookingStore.get().getters[`${booking_const.Model.Bookings}/getByDateAndResources`](selectedDateTs, [id]);
 			if (resourceBookings.length === 1) {
 				void updateFilterMarks();
 			}
@@ -219,61 +280,37 @@ this.BX.Booking = this.BX.Booking || {};
 		async afterDeleteBooking({
 			data
 		}) {
-			const id = booking_core.Core.getStore().getters[`${booking_const.Model.Filter}/deletingResource`]?.id;
-			const resourcesIds = data.booking.resourcesIds || [];
-			if (!resourcesIds.includes(id)) {
-				return;
-			}
-			await updateFilterResultCounter();
-			if (getResourceBookings(new Date(data.booking.dateFromTs)).length === 0) {
-				void updateFilterMarks();
-			}
-			void tryRemoveResourceAgain(id);
+			await applyDeletedBookings([data.booking]);
+		}
+		async afterDeleteBookings({
+			data
+		}) {
+			await applyDeletedBookings(main_core.Type.isArray(data.bookings) ? data.bookings : []);
 		}
 		async afterUpdateBooking({
 			data
 		}) {
 			const oldResourcesIds = data.oldBooking.resourcesIds;
 			const newResourcesIds = data.newBooking.resourcesIds;
-			const id = booking_core.Core.getStore().getters[`${booking_const.Model.Filter}/deletingResource`]?.id;
-			if (oldResourcesIds.includes(id) && newResourcesIds.includes(id) || !oldResourcesIds.includes(id) && !newResourcesIds.includes(id)) {
+			const id = booking_lib_store.bookingStore.get().getters[`${booking_const.Model.Filter}/deletingResource`]?.id;
+			const staysOnResource = oldResourcesIds.includes(id) && newResourcesIds.includes(id);
+			const isUnrelated = !oldResourcesIds.includes(id) && !newResourcesIds.includes(id);
+
+			// In a bounded transfer, carrying a booking past the term takes it out of the period too.
+			if (isUnrelated || staysOnResource && !isBoundedTransfer()) {
 				return;
 			}
 			await updateFilterResultCounter();
 			if (getResourceBookings().length < 2) {
 				void updateFilterMarks();
 			}
-			void tryRemoveResourceAgain(id);
+			void tryFinishTransferAgain(id);
 		}
-	}
-	function getResourceBookings(dateTs) {
-		const selectedDateTs = dateTs || booking_core.Core.getStore().getters[`${booking_const.Model.Interface}/selectedDateTs`];
-		const resourceId = booking_core.Core.getStore().getters[`${booking_const.Model.Filter}/deletingResource`]?.id;
-		return booking_core.Core.getStore().getters[`${booking_const.Model.Bookings}/getByDateAndResources`](selectedDateTs, [resourceId]);
-	}
-	async function updateFilterResultCounter() {
-		const $store = booking_core.Core.getStore();
-		const fields = $store.getters[`${booking_const.Model.Filter}/fields`];
-		booking_provider_service_calendarService.calendarService.clearDataCountCache();
-		await booking_provider_service_calendarService.calendarService.loadBookingsDateCount(fields, true);
-	}
-	async function updateFilterMarks() {
-		const $store = booking_core.Core.getStore();
-		const fields = $store.getters[`${booking_const.Model.Filter}/fields`];
-		await $store.dispatch(`${booking_const.Model.Filter}/setFilteredMarks`, []);
-		booking_provider_service_calendarService.calendarService.clearFilterCache();
-		await booking_provider_service_calendarService.calendarService.loadFilterMarks(fields);
-	}
-	async function tryRemoveResourceAgain(resourceId) {
-		if (booking_core.Core.getStore().getters[`${booking_const.Model.Filter}/datesCount`]?.count > 0) {
-			return;
-		}
-		await new booking_lib_removeResource.RemoveResource(resourceId).runAfterMoveBookings();
 	}
 	const deletingResourceFilterResultCountActualizer = new DeletingResourceFilterResultCountActualizer();
 
 	exports.deletingResourceFilterResultCountActualizer = deletingResourceFilterResultCountActualizer;
 	exports.filterResultNavigator = filterResultNavigator;
 
-})(this.BX.Booking.Lib = this.BX.Booking.Lib || {}, BX.Booking, BX.Booking.Const, BX.Booking, BX.Booking.Lib, BX.Booking.Provider.Service, BX, BX.Booking.Lib);
+})(this.BX.Booking.Lib = this.BX.Booking.Lib || {}, BX.Booking.Lib, BX.Booking.Const, BX.Booking, BX.Booking.Lib, BX.Booking.Feature, BX, BX.Booking.Lib, BX.Booking.Lib);
 //# sourceMappingURL=filter-result-navigator.bundle.js.map

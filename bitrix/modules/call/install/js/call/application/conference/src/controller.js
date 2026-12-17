@@ -8,12 +8,12 @@
  */
 
 // call
-import { Loc, Reflection, Type } from 'main.core';
+import { Loc, Reflection, Text, Type } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import 'main.date';
 import 'promise';
 import 'ui.buttons';
-import 'ui.notification';
+import { Center as NotificationCenter } from 'ui.notification';
 import { Notifier } from 'ui.notification-manager';
 import 'ui.progressround';
 import 'ui.viewer';
@@ -64,6 +64,11 @@ import {
 	FeedbackUiService,
 	FloatingWindowService,
 	ReconnectSeriesReporter,
+	CALL_ALREADY_FINISHED_EVENT,
+	CameraBlockCause,
+	CameraRefusalReason,
+	CameraRefusalSource,
+	writeCameraRefusal,
 } from 'call.core';
 import { Analytics, shouldSendToggleMicrophone } from 'call.lib.analytics';
 import { CallTokenManager } from 'call.lib.call-token-manager';
@@ -83,6 +88,11 @@ import './css/view.css';
 const RENAME_REQUEST_TIMEOUT_MS = 15000;
 
 const RENAME_ANSWER_LATE = Symbol('rename answer late');
+
+// The join helper raises CALL_ALREADY_FINISHED_EVENT for a closed room, and the call controller of the page,
+// if there is one, answers it with the balloon about the ended call. Listeners that belong to conferences are
+// kept here, so that the call controller can be told apart from them.
+const conferenceListeners = new WeakSet();
 
 class ConferenceApplication
 {
@@ -150,6 +160,8 @@ class ConferenceApplication
 		this.#initHandlers();
 
 		CallLogContextRegistry.registerProvider(this.#provideCallLogContext);
+		conferenceListeners.add(this.#onCallAlreadyFinished);
+		EventEmitter.subscribe(CALL_ALREADY_FINISHED_EVENT, this.#onCallAlreadyFinished);
 
 		this.waitingForCallStatus = false;
 		this.waitingForCallStatusTimeout = null;
@@ -210,6 +222,30 @@ class ConferenceApplication
 	}
 
 	#startingCallLogContext = null;
+
+	// A refusal of the balancer met by the join of the reconnection, kept until the terminal point of the
+	// call shows it: the failure before Connected or the leave after it.
+	#pendingServerRefusal = null;
+
+	// Rooms the user has already been told are closed, by this window or by the call controller of the page.
+	#closedRoomToldUuids = new Set();
+
+	#onCallAlreadyFinished = (event) => {
+		const { callUuid } = event.getData() || {};
+		if (callUuid && this.#isCallControllerListening())
+		{
+			this.#closedRoomToldUuids.add(callUuid);
+		}
+	};
+
+	// The page of a conference outside the desktop has no call controller, so the balloon is left to it only
+	// when it is there to show it: of everyone listening to the event, only the call controller does.
+	#isCallControllerListening()
+	{
+		const listeners = EventEmitter.getListeners(EventEmitter.GLOBAL_TARGET, CALL_ALREADY_FINISHED_EVENT);
+
+		return [...listeners.keys()].some((listener) => !conferenceListeners.has(listener));
+	}
 
 	// One analytics event per reconnect series on each end of it; the engines limit reconnect events
 	// differently, so the decision belongs here.
@@ -446,11 +482,27 @@ class ConferenceApplication
 
 	#onCallFailure(e)
 	{
+		const refusal = this.#takeServerRefusal(e?.call ?? this.currentCall);
+		if (refusal && this.#showServerRefusal(refusal) === 'roomClosed')
+		{
+			this.#endCallOnClosedRoom();
+
+			return;
+		}
+
 		this.viewPort?.notifyConnectionLost();
 
-		const errorCode = e.code || e.name || e.error;
+		if (!refusal)
+		{
+			const errorCode = e.code || e.name || e.error;
+			this.notificationService?.handleCallFailure({ errorCode, isHttps: true, viewPort: this.viewPort });
+		}
 
-		this.notificationService?.handleCallFailure({ errorCode, isHttps: true, viewPort: this.viewPort });
+		this.#destroyFailedCall();
+	}
+
+	#destroyFailedCall()
+	{
 		this.autoCloseCallView = false;
 
 		if (this.currentCall)
@@ -479,6 +531,89 @@ class ConferenceApplication
 		Call.Hardware.setIsMicrophoneMuted({
 			isMicrophoneMuted: false,
 			trace: { source: MediaSource.System, reason: MediaReason.ConnectionLost },
+		});
+	}
+
+	#rememberServerRefusal(e)
+	{
+		const code = e?.error?.code;
+		const kind = Call.classifyServerRefusal(code);
+		const wasConnected = e?.error?.wasConnected;
+		if (!kind || !Type.isBoolean(wasConnected))
+		{
+			return;
+		}
+
+		this.#pendingServerRefusal = {
+			callId: Util.getCallIdentifier(e.call),
+			kind,
+			wasConnected,
+			isLegacy: Call.isLegacyRefusalCode(code),
+		};
+	}
+
+	#takeServerRefusal(call)
+	{
+		const refusal = this.#pendingServerRefusal;
+		this.#pendingServerRefusal = null;
+
+		return refusal && refusal.callId === Util.getCallIdentifier(call) ? refusal : null;
+	}
+
+	/**
+	 * @returns {'screen'|'roomClosed'}
+	 */
+	#showServerRefusal({ kind, wasConnected, isLegacy })
+	{
+		if (this.notificationService)
+		{
+			return this.notificationService.handleReconnectRefusal({
+				kind,
+				wasConnected,
+				isLegacy,
+				viewPort: this.viewPort,
+			});
+		}
+
+		// No interface to show a screen in; a closed room still ends the call, the same rule as the service.
+		return kind === Call.ServerRefusalKind.roomClosed && (wasConnected || !isLegacy) ? 'roomClosed' : 'screen';
+	}
+
+	/**
+	 * The room is closed: the conference ends the way an ordinary leave ends it. The desktop window closes
+	 * with anything it could show, so the balloon is left to the main window.
+	 */
+	#endCallOnClosedRoom(callUuid = this.currentCall?.uuid)
+	{
+		if (Utils.platform.isBitrixDesktop())
+		{
+			DesktopApi.emitToMainWindow(Call.CONFERENCE_ROOM_CLOSED_DESKTOP_EVENT, [callUuid]);
+		}
+		else
+		{
+			this.#showCallAlreadyFinishedToast(callUuid);
+		}
+
+		this.endCall();
+	}
+
+	#showCallAlreadyFinishedToast(callUuid)
+	{
+		if (callUuid)
+		{
+			if (this.#closedRoomToldUuids.has(callUuid))
+			{
+				return;
+			}
+
+			this.#closedRoomToldUuids.add(callUuid);
+		}
+
+		NotificationCenter.notify({
+			content: Text.encode(Loc.getMessage('CALL_ALREADY_FINISHED_NOTIFICATION')),
+			position: 'top-right',
+			autoHideDelay: 5000,
+			closeButton: true,
 		});
 	}
 
@@ -890,11 +1025,12 @@ class ConferenceApplication
 	{
 		this.buttonStateService = new ButtonStateService({
 			viewPort: this.viewPort,
+			logSource: CameraRefusalSource.Conference,
 		});
 
 		this.layoutService = new LayoutService({
 			viewPort: this.viewPort,
-			container: this.callContainer,
+			container: this.callContainer.parentElement ?? this.callContainer,
 			resizeObserver: this.resizeObserver,
 		});
 
@@ -975,8 +1111,7 @@ class ConferenceApplication
 				callUsersCount,
 				callLength,
 			});
-			this.stopLocalVideoStream();
-			this.endCall(true);
+			this.endCall(true, true);
 		});
 		this.hangupOptionsUiService.subscribe('HangupOptionsUiService::onLeaveCall', ({ data }) => {
 			const { callId, callType } = data;
@@ -1148,6 +1283,10 @@ class ConferenceApplication
 		// the services are built after the panel has been shown, so the first onShow found nobody to
 		// answer it: the button is already rendered and is told its layer here
 		this.#syncRecordButtonPopupKind();
+
+		// the camera starts blocked by the button list of the view config, which leaves no record;
+		// the call is idempotent for the view and exists for the journal
+		this.buttonStateService.blockCameraButton({ cause: CameraBlockCause.InitialState });
 	}
 
 	initUserComplete()
@@ -1629,7 +1768,7 @@ class ConferenceApplication
 		}
 		else
 		{
-			this.buttonStateService?.unblockCameraButton();
+			this.buttonStateService?.unblockCameraButton({ cause: CameraBlockCause.CameraDevicesChecked });
 		}
 
 		this.#setDefaultDeviceIfNeeded('camera');
@@ -1992,7 +2131,11 @@ class ConferenceApplication
 					isVpnActive: this.#isVpnConnected(),
 					isOffline: Util.isOfflineJoinFailure(errorCode, navigator.onLine),
 				});
-				this.notificationService?.handleServerSideStartFailure({ errorCode, viewPort: this.viewPort });
+				this.notificationService?.handleServerSideStartFailure({
+					errorCode,
+					viewPort: this.viewPort,
+					mustCreate: true,
+				});
 
 				this.initCallPromise = null;
 			});
@@ -2166,18 +2309,22 @@ class ConferenceApplication
 					isOffline: Util.isOfflineJoinFailure(errorCode, navigator.onLine),
 				});
 
+				this.initCallPromise = null;
+
 				// a finished conference is refused with a server code too, but it is not a failure on our side
-				if (error?.isRoomClosed !== true)
+				if (error?.isRoomClosed === true)
+				{
+					this.#endCallOnClosedRoom(callUuid);
+				}
+				else
 				{
 					this.notificationService?.handleServerSideStartFailure({ errorCode, viewPort: this.viewPort });
 				}
-
-				this.initCallPromise = null;
 			})
 			.finally(() => this.#endStartingCallLogContext(startingCallLogContext));
 	}
 
-	endCall(finishCall = false)
+	endCall(finishCall = false, stopLocalVideoOnClose = false)
 	{
 		if (this.#isLocalRecordStarted())
 		{
@@ -2238,6 +2385,11 @@ class ConferenceApplication
 
 		if (Utils.platform.isBitrixDesktop())
 		{
+			if (stopLocalVideoOnClose)
+			{
+				this.stopLocalVideoStream();
+			}
+
 			this.floatingWindowService?.destroy();
 			this.floatingWindowService = null;
 
@@ -2245,12 +2397,41 @@ class ConferenceApplication
 		}
 		else
 		{
-			this.viewPort.releaseLocalMedia();
-			this.viewPort.close();
-			this.notificationService?.closeReconnectingBalloon();
-			this.#destroyUiServices();
-			this.setError(ConferenceErrorCode.userLeftCall);
-			this.controller.getStore().commit('conference/endCall');
+			const closeConferenceView = () => {
+				if (stopLocalVideoOnClose)
+				{
+					this.stopLocalVideoStream();
+				}
+
+				this.viewPort.releaseLocalMedia();
+				this.viewPort.close();
+				this.notificationService?.closeReconnectingBalloon();
+			};
+
+			const showWaitingPage = () => {
+				this.setError(ConferenceErrorCode.userLeftCall);
+				this.controller.getStore().commit('conference/endCall');
+			};
+
+			if (this.isFullScreen())
+			{
+				closeConferenceView();
+				showWaitingPage();
+				const destroyAfterFullScreenExit = () => this.#waitForFullScreenExitPaint()
+					.then(() => this.#destroyUiServices());
+
+				// The legacy call view has its own dark background. Remove it before Vue paints the waiting page,
+				// otherwise it stays above the page for a frame while the browser leaves fullscreen.
+				void this.#waitForFullScreenExitPaint()
+					.then(() => this.exitFullScreen())
+					.then(destroyAfterFullScreenExit, destroyAfterFullScreenExit);
+			}
+			else
+			{
+				closeConferenceView();
+				this.#destroyUiServices();
+				showWaitingPage();
+			}
 		}
 
 		this.notificationService?.closeRiseYouHandToTalkPopup();
@@ -3135,6 +3316,7 @@ class ConferenceApplication
 			{
 				this.notificationService?.showRiseYouHandToTalkNotification({
 					initiatorName: this.lastCalledChangeSettingsUserName,
+					initiatorGender: this.lastCalledChangeSettingsUserGender,
 					bindElement: this.viewPort?.buttons?.microphone?.elements?.icon ?? null,
 				});
 			}
@@ -3385,6 +3567,10 @@ class ConferenceApplication
 		if (!Hardware.initialized)
 		{
 			this.#logCameraToggleRejected(trace, MediaReason.NoHardware, Boolean(e.video));
+			writeCameraRefusal({
+				reason: CameraRefusalReason.HardwareNotInitialized,
+				source: CameraRefusalSource.Conference,
+			});
 
 			return;
 		}
@@ -3392,6 +3578,11 @@ class ConferenceApplication
 		if (e.video && Object.values(Hardware.cameraList).length === 0)
 		{
 			this.#logCameraToggleRejected(trace, MediaReason.NoDevices, true);
+			writeCameraRefusal({
+				reason: CameraRefusalReason.NoCameraDevices,
+				source: CameraRefusalSource.Conference,
+			});
+			this.notificationService?.showCameraNotFound();
 
 			return;
 		}
@@ -3492,7 +3683,7 @@ class ConferenceApplication
 
 	isFullScreen()
 	{
-		return this.layoutService.isFullScreen();
+		return this.layoutService?.isFullScreen() ?? false;
 	}
 
 	toggleFullScreen()
@@ -3507,7 +3698,16 @@ class ConferenceApplication
 
 	exitFullScreen()
 	{
-		this.layoutService.exitFullScreen();
+		return this.layoutService.exitFullScreen();
+	}
+
+	#waitForFullScreenExitPaint()
+	{
+		return new Promise((resolve) => {
+			window.requestAnimationFrame(() => {
+				window.requestAnimationFrame(resolve);
+			});
+		});
 	}
 
 	_onCallcontrolButtonClick(e)
@@ -4095,13 +4295,11 @@ class ConferenceApplication
 
 	onCameraPublishing(e)
 	{
-		if (e.publishing)
+		// the view keeps one blocked flag per button, so releasing our hold must not lift a block
+		// another reason still holds: a missing right to broadcast video blocks this button too
+		if (e.publishing || Util.havePermissionToBroadcast('cam'))
 		{
-			this.buttonStateService?.blockCameraButton();
-		}
-		else
-		{
-			this.buttonStateService?.unblockCameraButton();
+			this.buttonStateService?.updatePublishingState('camera', e.publishing);
 		}
 
 		this.viewPort?.updateButtons();
@@ -4162,8 +4360,10 @@ class ConferenceApplication
 		if (e.data?.eft === true && e.data?.act === 'audio' && !Util.havePermissionToBroadcast('mic'))
 		{
 			this.lastCalledChangeSettingsUserName = result?.initiatorName ?? '';
+			this.lastCalledChangeSettingsUserGender = result?.initiatorGender ?? 'M';
 			this.notificationService?.showRiseYouHandToTalkNotification({
 				initiatorName: this.lastCalledChangeSettingsUserName,
+				initiatorGender: this.lastCalledChangeSettingsUserGender,
 				bindElement: this.viewPort?.buttons?.microphone?.elements?.icon,
 			});
 		}
@@ -4215,22 +4415,12 @@ class ConferenceApplication
 
 	#updateCamMicButtonsPermissions()
 	{
-		if (Util.havePermissionToBroadcast('cam'))
-		{
-			this.buttonStateService?.unblockCameraButton();
-		}
-		else
-		{
-			this.buttonStateService?.blockCameraButton();
-		}
+		const canBroadcastMic = Util.havePermissionToBroadcast('mic');
 
-		if (Util.havePermissionToBroadcast('mic'))
+		this.buttonStateService?.updatePermissionButtons(Util.havePermissionToBroadcast('cam'), canBroadcastMic);
+
+		if (!canBroadcastMic)
 		{
-			this.buttonStateService?.unblockMicrophoneButton();
-		}
-		else
-		{
-			this.buttonStateService?.blockMicrophoneButton();
 			// all three ways the right can be revoked - permissions, role, room settings - end up
 			// here, and none of them touches the state of the microphone
 			this.viewPort?.notifyBroadcastRightLost();
@@ -4404,8 +4594,50 @@ class ConferenceApplication
 			return;
 		}
 
+		const refusal = this.#takeServerRefusal(e.call);
+		const outcome = refusal ? this.#showServerRefusal(refusal) : null;
+		if (outcome === 'screen')
+		{
+			// The screen of the refusal stays: the call is taken down without the leave closing the window.
+			// The destroy removes the listeners, so the regular teardown of the leave never comes.
+			this.viewPort?.notifyConnectionLost();
+			this.notificationService?.closeReconnectingBalloon();
+			this.#stopRecordOnLeave();
+			this.#destroyFailedCall();
+
+			return;
+		}
+
 		this.layoutService?.closeWebScreenSharePopup();
 
+		this.#stopRecordOnLeave();
+
+		this.togglePictureInPictureCallWindow({ isForceClose: true });
+
+		if (this.getActiveCallUsers().length === 0)
+		{
+			Analytics.getInstance().onFinishCall({
+				callId: this.currentCall?.uuid,
+				callType: Analytics.AnalyticsType.videoconf,
+				status: Analytics.AnalyticsStatus.lastUserLeft,
+				chatId: this.currentCall?.associatedEntity.id,
+				callUsersCount: this.getCallUsers(true).length,
+				callLength: Util.getTimeInSeconds(this.currentCall.startDate),
+			});
+		}
+
+		if (outcome === 'roomClosed')
+		{
+			this.#endCallOnClosedRoom();
+
+			return;
+		}
+
+		this.endCall();
+	}
+
+	#stopRecordOnLeave()
+	{
 		// Best-effort record_stop for cloud recording when this leave actually ends the call:
 		// on last-user-left the engine auto-hangups and emits onLeave (onDestroy sees no record state).
 		// No Plain branch here: a conference is always a group call (never a Plain 1-on-1).
@@ -4428,22 +4660,6 @@ class ConferenceApplication
 
 		this.commonRecord.state = Call.CallCommonRecordState.Stopped;
 		this.commonRecord.type = Call.CallCommonRecordType.None;
-
-		this.togglePictureInPictureCallWindow({ isForceClose: true });
-
-		if (this.getActiveCallUsers().length === 0)
-		{
-			Analytics.getInstance().onFinishCall({
-				callId: this.currentCall?.uuid,
-				callType: Analytics.AnalyticsType.videoconf,
-				status: Analytics.AnalyticsStatus.lastUserLeft,
-				chatId: this.currentCall?.associatedEntity.id,
-				callUsersCount: this.getCallUsers(true).length,
-				callLength: Util.getTimeInSeconds(this.currentCall.startDate),
-			});
-		}
-
-		this.endCall();
 	}
 
 	onCallDestroy(e)
@@ -4472,6 +4688,7 @@ class ConferenceApplication
 		// restart() below reads the call this line empties.
 		this.#reportScreenShareStopped();
 
+		this.#pendingServerRefusal = null;
 		this.currentCall = null;
 
 		if (this.promotedToAdminTimeout)
@@ -4788,6 +5005,7 @@ class ConferenceApplication
 	onReconnectingFailed(e)
 	{
 		this.#reconnectSeriesReporter.reportSeriesFailed(e?.error);
+		this.#rememberServerRefusal(e);
 	}
 
 	// No provider check, unlike the handlers above: those gate the balloon, and this one has no

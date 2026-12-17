@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Crm = this.BX.Crm || {};
-(function (exports, main_core, crm_tourManager, main_core_events, ui_notification, ui_buttons, ui_uploader_core, ui_iconSet_api_core, ui_system_chip, main_popup, ui_system_skeleton, ui_vue3, ui_sidepanel, crm_clientSelector, crm_integration_analytics, crm_messagesender, main_loader, ui_analytics, ui_entitySelector, ui_system_dialog, ui_iconSet_actions, ui_iconSet_main, ui_iconSet_social, ui_tour, calendar_sharing_interface, calendar_sharing_analytics, crm_activity_todoEditorV2, ui_designTokens, crm_timeline_dialog, crm_zoom) {
+(function (exports, main_core, main_core_events, crm_tourManager, ui_notification, ui_buttons, ui_uploader_core, ui_iconSet_api_core, ui_system_chip, main_popup, ui_vue3, ui_sidepanel, crm_clientSelector, crm_integration_analytics, crm_messagesender, main_loader, ui_analytics, ui_entitySelector, ui_system_dialog, ui_iconSet_actions, ui_iconSet_main, ui_iconSet_social, ui_tour, calendar_sharing_interface, calendar_sharing_analytics, crm_timeline_tools, crm_activity_todoEditorV2, ui_designTokens, crm_timeline_dialog, crm_zoom) {
 	'use strict';
 
 	class Context {
@@ -225,6 +225,9 @@ this.BX.Crm = this.BX.Crm || {};
 		onShow() {}
 		onHide() {}
 		showTour() {}
+
+		// the menu is gone: the item drops its subscriptions and applications outside its own markup
+		destroy() {}
 		showNotify(content) {
 			ui_notification.UI.Notification.Center.notify({
 				content
@@ -337,6 +340,9 @@ this.BX.Crm = this.BX.Crm || {};
 			this.#updateView();
 			return this.#node;
 		}
+		destroy() {
+			main_core_events.EventEmitter.unsubscribe(PINNED_ITEMS_COUNT_CHANGE_EVENT, this.#handlePinnedItemsCountChange);
+		}
 		isActive() {
 			return this.#isActive;
 		}
@@ -447,6 +453,7 @@ this.BX.Crm = this.BX.Crm || {};
 					config,
 					editorEvents,
 					disabled: false,
+					collapsed: params.collapsed === true,
 					instanceKey: 1
 				};
 			},
@@ -458,6 +465,9 @@ this.BX.Crm = this.BX.Crm || {};
 				},
 				setDisabled(value) {
 					this.disabled = value;
+				},
+				setCollapsed(value) {
+					this.collapsed = value;
 				},
 				onUploadStateChange(isUploading) {
 					params.onUploadStateChange(isUploading);
@@ -471,6 +481,8 @@ this.BX.Crm = this.BX.Crm || {};
 				:config="config"
 				:disabled="disabled"
 				:editor-events="editorEvents"
+				:collapsed="collapsed"
+				layout="message"
 				@upload-state-change="onUploadStateChange"
 			/>
 		`
@@ -482,14 +494,25 @@ this.BX.Crm = this.BX.Crm || {};
 		};
 	}
 
-	const TEXT_EDITOR_EXTENSION = 'crm.timeline.editors.comment-text-editor';
 	const NEW_COMMENT_ID = 0;
 	const ADD_ACTION = 'crm.timeline.comment.add';
 	const COMMENT_SAVED_EVENT = 'BX.Crm.Timeline.Comment:onSaved';
 	const NETWORK_ERROR_CODE = 'NETWORK_ERROR';
-	const SKELETON_LINE_RADIUS = 8;
-	// the same delay as WithEditor.onBlur, so that a click on the buttons is not lost
-	const BLUR_DELAY = 200;
+	// the field is not mounted yet: the own row stands for the collapsed form, the buttons of the form come with the field
+	const LOADING_CLASS = '--loading';
+	// the form is one row of the empty text with its hint and without its footer, as the collapsed form of the todo tab
+	const COLLAPSED_CLASS = '--collapsed';
+	// the form goes between the collapsed row and the expanded view by its height, see #resize(); main.css gives the class
+	// the clip of the content and the appearance of the rows of the expanded view
+	const RESIZING_CLASS = '--resizing';
+	// the end of the height transition is waited for by its event; a transition that gives no event (the form is hidden
+	// in the middle, the page has no frames) is ended by the time of the transition and this reserve, in ms
+	const RESIZE_END_RESERVE = 100;
+	// the namespace of crm.timeline.editors.comment-text-editor, shared with crm.timeline.editors.comment-editor
+	const TEXT_EDITOR_NAMESPACE = 'BX.Crm.Timeline.Editors';
+
+	// the exports of crm.timeline.editors.comment-text-editor that the form uses
+
 	/** @memberof BX.Crm.Timeline.MenuBar */
 	class CommentTextEditorForm {
 		#ownerTypeId;
@@ -501,17 +524,26 @@ this.BX.Crm = this.BX.Crm || {};
 		#saveButton = null;
 		#cancelButton = null;
 		#preparePromise = null;
+		// the config of a new comment as the card gives it; the field maps it into #config when the form finds the field
+		#configDto = null;
 		#config = null;
-		#allowEditField = null;
+		#textEditor = null;
 		#app = null;
 		#root = null;
 		#editorEvents;
 		#isSubmitting = false;
+		#isUploading = false;
+		#isCollapsed = true;
+		#isDestroyed = false;
 		#emptyCommentPopup = null;
+		#resizeFrame = null;
+		#resizeTimer = null;
+		#resizeEnd = null;
 		constructor(params) {
 			this.#ownerTypeId = params.ownerTypeId;
 			this.#ownerId = params.ownerId;
 			this.#callbacks = params.callbacks;
+			this.#configDto = main_core.Type.isPlainObject(params.config) ? params.config : null;
 			this.#pinChip = new PinChip({
 				ownerTypeId: this.#ownerTypeId,
 				ownerId: this.#ownerId,
@@ -524,20 +556,21 @@ this.BX.Crm = this.BX.Crm || {};
 				}
 			});
 			this.#pinChip.setUploading(true);
+
+			// as the form of the todo tab, the focus expands the form and its loss does not collapse it
 			this.#editorEvents = {
 				onFocus: () => {
-					this.#callbacks.onFocusChange(true);
-				},
-				onBlur: () => {
-					setTimeout(() => {
-						// the balloon of an empty comment points to the send button, the form stays expanded under it
-						if (this.#isEmpty() && !this.#emptyCommentPopup?.isShown()) {
-							this.#callbacks.onFocusChange(false);
-						}
-					}, BLUR_DELAY);
+					this.#expand();
 				},
 				onMetaEnter: () => {
 					void this.submit();
+				},
+				onChange: () => {
+					this.#syncSaveButton();
+					// a text put in without the focus, e.g. dropped, expands the form as well
+					if (!this.#isTextEmpty()) {
+						this.#expand();
+					}
 				}
 			};
 		}
@@ -547,7 +580,7 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 			this.#host = main_core.Tag.render`
 			<div class="crm-entity-stream-content-new-comment-text-editor-host">
-				${this.#renderSkeleton()}
+				${this.#renderRow()}
 			</div>
 		`;
 			this.#saveButton = new ui_buttons.Button({
@@ -555,6 +588,8 @@ this.BX.Crm = this.BX.Crm || {};
 				size: ui_buttons.ButtonSize.MEDIUM,
 				useAirDesign: true,
 				style: ui_buttons.AirButtonStyle.FILLED,
+				// as in the message form, the button is off until there is a text to send
+				disabled: true,
 				props: {
 					'data-testid': 'crm-timeline-comment-text-editor-send'
 				},
@@ -572,7 +607,7 @@ this.BX.Crm = this.BX.Crm || {};
 			});
 			this.#container = main_core.Tag.render`
 			<div
-				class="crm-entity-stream-content-new-detail crm-entity-stream-content-new-comment-text-editor --hidden"
+				class="crm-entity-stream-content-new-detail crm-entity-stream-content-new-comment-text-editor --hidden ${LOADING_CLASS} ${COLLAPSED_CLASS}"
 				data-testid="crm-timeline-comment-text-editor-form"
 				onkeydown="${event => this.#onKeyDown(event)}"
 			>
@@ -581,18 +616,28 @@ this.BX.Crm = this.BX.Crm || {};
 					${this.#saveButton.render()}
 					${this.#cancelButton.render()}
 					<div class="crm-timeline-menubar-comment__pin">
-						${this.#pinChip.render()}
+						${this.#renderPinChip()}
 					</div>
 				</div>
 			</div>
 		`;
 			return this.#container;
 		}
+
+		/**
+		 * The form is shown. The field and the config of a new comment come with the card, see #isLoaded(), so nothing
+		 * is loaded: the form is ready at once. A form without the config or without the field on the page tells
+		 * the failure after the entry to the tab, so that the menu bar leaves the item it has just selected.
+		 * The form stays the own row until a click in it, the field is mounted by the click.
+		 */
 		prepare() {
-			if (this.#root) {
+			if (this.#isLoaded()) {
 				return Promise.resolve(true);
 			}
-			this.#preparePromise ??= this.#load();
+			this.#preparePromise ??= Promise.resolve().then(() => {
+				this.#failLoading(main_core.Loc.getMessage('CRM_TIMELINE_MENUBAR_COMMENT_EDITOR_LOAD_ERROR'));
+				return false;
+			});
 			return this.#preparePromise;
 		}
 		getTextArea() {
@@ -622,7 +667,7 @@ this.BX.Crm = this.BX.Crm || {};
 				json.pin = 1;
 			}
 			if (Object.keys(allowEditOptions).length > 0) {
-				json[this.#allowEditField] = allowEditOptions;
+				json[this.#textEditor.ALLOW_EDIT_FIELD] = allowEditOptions;
 			}
 			this.#isSubmitting = true;
 			this.#pinChip.setSending(true);
@@ -642,11 +687,14 @@ this.BX.Crm = this.BX.Crm || {};
 			this.#callbacks.onFinish();
 		}
 		destroy() {
+			this.#isDestroyed = true;
+			this.#stopResizing();
 			this.#app?.unmount();
 			this.#app = null;
 			this.#root = null;
 			this.#emptyCommentPopup?.destroy();
 			this.#emptyCommentPopup = null;
+			this.#pinChip?.destroy();
 		}
 		async #onAddSuccess(response) {
 			this.#reset();
@@ -677,12 +725,17 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 		#reset() {
 			this.#isSubmitting = false;
+			this.#isUploading = false;
 			this.#pinChip.reset();
 			this.#pinChip.setSending(false);
 			this.#pinChip.setUploading(false);
 			this.#root?.recreate();
+			// the new text area is empty, the form is one row again
+			this.#setCollapsed(true);
 			this.#callbacks.onLockChange(false);
-			this.#setSaveButtonWaiting(false);
+			// the text area is recreated empty on the next tick, the old one still holds the sent text
+			this.#applySaveButtonState(true);
+			void this.#root?.$nextTick().then(() => this.#syncSaveButton());
 		}
 		#showEmptyCommentMessage() {
 			this.#emptyCommentPopup ??= new main_popup.Popup({
@@ -710,57 +763,193 @@ this.BX.Crm = this.BX.Crm || {};
 				event.stopPropagation();
 			}
 		}
-		async #load() {
-			const textEditorModule = await this.#loadTextEditorModule();
-			if (!textEditorModule) {
-				this.#failLoading(main_core.Loc.getMessage('CRM_TIMELINE_MENUBAR_COMMENT_EDITOR_LOAD_ERROR'));
+
+		/**
+		 * The form has the config of a new comment and the field to mount it in. Both come with the card, as the editor
+		 * of the message tab: the config with the settings of the item, the field from the server, which puts
+		 * crm.timeline.editors.comment-text-editor on the page under the flag only (Item\Comment::loadAssets()).
+		 * The form takes the field from the page, see getTextEditorModule(): an import would make it a dependency
+		 * of the menu bar (rel), loaded on every card with the flag off as well. The field is looked up at the first need,
+		 * when the scripts of the page have run whatever their order, and is kept once found.
+		 */
+		#isLoaded() {
+			if (this.#config !== null) {
+				return true;
+			}
+			const textEditor = this.#configDto === null ? null : getTextEditorModule();
+			if (textEditor === null) {
 				return false;
 			}
-			try {
-				this.#config ??= await textEditorModule.fetchCommentEditorConfig({
-					ownerTypeId: this.#ownerTypeId,
-					ownerId: this.#ownerId,
-					commentId: NEW_COMMENT_ID
-				});
-			} catch (error) {
-				this.#failLoading(main_core.Type.isStringFilled(error?.message) ? main_core.Text.encode(error.message) : main_core.Loc.getMessage('CRM_TIMELINE_MENUBAR_COMMENT_EDITOR_LOAD_ERROR'));
-				return false;
-			}
-			this.#allowEditField = textEditorModule.ALLOW_EDIT_FIELD;
-			this.#mount(textEditorModule.CommentTextArea);
-			this.#pinChip.setUploading(false);
+			this.#textEditor = textEditor;
+			this.#config = textEditor.mapConfigDto(this.#configDto);
 			return true;
 		}
-		async #loadTextEditorModule() {
-			try {
-				const textEditorModule = await main_core.Runtime.loadExtension(TEXT_EDITOR_EXTENSION);
-				return main_core.Type.isFunction(textEditorModule?.fetchCommentEditorConfig) ? textEditorModule : null;
-			} catch {
-				return null;
-			}
-		}
 		#failLoading(message) {
-			// the next activation loads again
+			// the next entry to the tab tells it again
 			this.#preparePromise = null;
 			this.#callbacks.notify(message);
 			this.#callbacks.onLoadFailed();
 		}
-		#mount(CommentTextArea) {
+
+		/**
+		 * A click or a focus in the own row: the field takes its place expanded, with the caret at the end of the text.
+		 * The field and its config are at hand, the field is mounted in the click itself.
+		 */
+		#open() {
+			if (this.#root || this.#isDestroyed) {
+				return;
+			}
+			if (!this.#isLoaded()) {
+				// the menu bar leaves the failed item, the row stays collapsed
+				void this.prepare();
+				return;
+			}
+			this.#expand();
+			this.#mountFocused();
+		}
+
+		// a file dragged over the row goes into the field, as into the collapsed field: the field takes the place of the row
+		// collapsed, its drop expands the form
+		#onRowDragEnter(event) {
+			const types = [...(event.dataTransfer?.types ?? [])];
+			if (!this.#root && this.#isLoaded() && types.includes('Files')) {
+				this.#mount();
+			}
+		}
+		#mountFocused() {
+			this.#mount();
+			this.getTextArea()?.focusEnd();
+		}
+		#mount() {
 			main_core.Dom.clean(this.#host);
+			main_core.Dom.removeClass(this.#container, LOADING_CLASS);
 			const {
 				app,
 				root
-			} = createCommentFormApp(CommentTextArea, {
+			} = createCommentFormApp(this.#textEditor.CommentTextArea, {
 				host: this.#host,
 				config: this.#config,
 				editorEvents: this.#editorEvents,
+				collapsed: this.#isCollapsed,
 				onUploadStateChange: isUploading => {
-					this.#setSaveButtonWaiting(isUploading);
+					this.#isUploading = isUploading;
+					this.#syncSaveButton();
 					this.#pinChip.setUploading(isUploading);
+					// a file dropped on the collapsed row expands the form
+					if (isUploading) {
+						this.#expand();
+					}
 				}
 			});
 			this.#app = app;
 			this.#root = root;
+			this.#pinChip.setUploading(false);
+			this.#syncSaveButton();
+			// a form with a text or attachments is not collapsed
+			if (!this.#isEmpty()) {
+				this.#expand();
+			}
+		}
+
+		/**
+		 * The form is expanded by the focus in the editor and by a text or a file put in it, and stays expanded until it is
+		 * cancelled or sent. Its focus state is the expanded one, as in the todo tab.
+		 */
+		#expand() {
+			if (!this.#isCollapsed) {
+				return;
+			}
+			this.#setCollapsed(false);
+			this.#callbacks.onFocusChange(true);
+		}
+		#setCollapsed(isCollapsed) {
+			this.#resize(() => {
+				this.#isCollapsed = isCollapsed;
+				if (isCollapsed) {
+					main_core.Dom.addClass(this.#container, COLLAPSED_CLASS);
+				} else {
+					main_core.Dom.removeClass(this.#container, COLLAPSED_CLASS);
+				}
+				this.#root?.setCollapsed(isCollapsed);
+			});
+		}
+
+		/**
+		 * The form goes from its height to the height of the change smoothly, as the form of the todo tab expands.
+		 * The form keeps its height while the change is laid out inside it, clipped: the field and the footer
+		 * come in their final places. The new height is measured in the next frame, when the field has rendered, and
+		 * the transition of main.css takes the form to it; at its end the height is the form's own again. A change in the middle
+		 * of a transition starts from the height of the moment. Without the transition (prefers-reduced-motion in main.css),
+		 * with the form hidden or out of the page the change is at once.
+		 */
+		#resize(change) {
+			const container = this.#container;
+			const time = container ? getHeightTransitionTime(container) : 0;
+			if (!container || time === 0 || !container.isConnected || container.getClientRects().length === 0) {
+				this.#stopResizing();
+				change();
+				return;
+			}
+			const startHeight = container.getBoundingClientRect().height;
+			this.#stopResizing();
+			main_core.Dom.addClass(container, RESIZING_CLASS);
+			main_core.Dom.style(container, 'height', `${startHeight}px`);
+			change();
+			this.#resizeFrame = requestAnimationFrame(() => {
+				this.#resizeFrame = null;
+				this.#runResize(startHeight, time);
+			});
+		}
+		#runResize(startHeight, time) {
+			const container = this.#container;
+			if (this.#isDestroyed || !container.isConnected || container.getClientRects().length === 0) {
+				this.#stopResizing();
+				return;
+			}
+
+			// the own height of the form after the change; auto is not animated, both steps are at once
+			main_core.Dom.style(container, 'height', null);
+			const endHeight = container.getBoundingClientRect().height;
+			main_core.Dom.style(container, 'height', `${startHeight}px`);
+			if (Math.abs(endHeight - startHeight) < 0.5) {
+				this.#stopResizing();
+				return;
+			}
+
+			// the start height is laid out before the end one, the transition goes between them
+			void container.offsetHeight;
+			this.#resizeEnd = event => {
+				if (event.target === container && event.propertyName === 'height') {
+					this.#stopResizing();
+				}
+			};
+			main_core.Event.bind(container, 'transitionend', this.#resizeEnd);
+			main_core.Event.bind(container, 'transitioncancel', this.#resizeEnd);
+			this.#resizeTimer = setTimeout(() => this.#stopResizing(), time + RESIZE_END_RESERVE);
+			main_core.Dom.style(container, 'height', `${endHeight}px`);
+		}
+
+		// the form gets its own height back at once
+		#stopResizing() {
+			if (this.#resizeFrame !== null) {
+				cancelAnimationFrame(this.#resizeFrame);
+				this.#resizeFrame = null;
+			}
+			if (this.#resizeTimer !== null) {
+				clearTimeout(this.#resizeTimer);
+				this.#resizeTimer = null;
+			}
+			const container = this.#container;
+			if (!container) {
+				return;
+			}
+			if (this.#resizeEnd !== null) {
+				main_core.Event.unbind(container, 'transitionend', this.#resizeEnd);
+				main_core.Event.unbind(container, 'transitioncancel', this.#resizeEnd);
+				this.#resizeEnd = null;
+			}
+			main_core.Dom.style(container, 'height', null);
+			main_core.Dom.removeClass(container, RESIZING_CLASS);
 		}
 		#isEmpty() {
 			const textArea = this.getTextArea();
@@ -769,28 +958,118 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 			return textArea.getText().trim() === '' && textArea.getAttachmentIds().length === 0;
 		}
-		#setSaveButtonWaiting(isWaiting) {
-			this.#saveButton?.setClocking(isWaiting);
+
+		// the same rule as in submit(): files without a text are not sent
+		#isTextEmpty() {
+			const textArea = this.getTextArea();
+			return !textArea || textArea.getText().trim() === '';
+		}
+		#syncSaveButton() {
+			this.#applySaveButtonState(this.#isTextEmpty());
+		}
+		#applySaveButtonState(isTextEmpty) {
+			const button = this.#saveButton;
+			if (!button) {
+				return;
+			}
+			if (this.#isUploading) {
+				if (!button.isClocking()) {
+					button.setClocking(true);
+				}
+				return;
+			}
+			if (button.isClocking()) {
+				// setClocking(false) of ui.buttons takes the disabled state off as well, so it is set again right after
+				button.setClocking(false);
+				button.setDisabled(isTextEmpty);
+				return;
+			}
+
+			// the editor reports every change, the button is touched only when its state turns
+			if (button.isDisabled() !== isTextEmpty) {
+				button.setDisabled(isTextEmpty);
+			}
 		}
 
-		// the layout of the editor with its toolbar and footer, it stands in the host until the lazy editor is mounted
-		#renderSkeleton() {
+		// the collapsed form until the field is mounted: the frame of the empty field with its hint, drawn by the form
+		// without the field, so that the entry to the tab shows it at once; a click or a focus in it opens the field
+		/**
+		 * The pin chip of the form has the size and the shape of the chips on the cards of the timeline, as "Annual purchases"
+		 * of the repeat sale: the medium chip with the corner radius of the design system instead of the pill. The chip is
+		 * shared with the old comment form, which keeps its own size, so the form sets them on its own chip.
+		 */
+		#renderPinChip() {
+			const node = this.#pinChip.render();
+			const chip = ui_system_chip.Chip.getByNode(node);
+			chip?.setSize(ui_system_chip.ChipSize.Md);
+			chip?.setRounded(false);
+			return node;
+		}
+		#renderRow() {
 			return main_core.Tag.render`
-			<div class="crm-timeline-menubar-comment__skeleton" data-testid="crm-timeline-comment-text-editor-skeleton">
-				<div class="crm-timeline-menubar-comment__skeleton-toolbar">
-					${ui_system_skeleton.Line(126, 16, SKELETON_LINE_RADIUS)}
-					${ui_system_skeleton.Line(58, 16, SKELETON_LINE_RADIUS)}
-					${ui_system_skeleton.Line(24, 16, SKELETON_LINE_RADIUS)}
-				</div>
-				<div class="crm-timeline-menubar-comment__skeleton-body"></div>
-				<div class="crm-timeline-menubar-comment__skeleton-footer">
-					${ui_system_skeleton.Line(56, 10, SKELETON_LINE_RADIUS)}
-					${ui_system_skeleton.Line(126, 10, SKELETON_LINE_RADIUS)}
-					${ui_system_skeleton.Line(84, 10, SKELETON_LINE_RADIUS)}
-				</div>
+			<div
+				class="crm-timeline-menubar-comment__row"
+				tabindex="-1"
+				data-testid="crm-timeline-comment-text-editor-row"
+				onclick="${() => this.#open()}"
+				onfocus="${() => this.#open()}"
+				ondragenter="${event => this.#onRowDragEnter(event)}"
+			>
+				<input
+					type="text"
+					class="crm-timeline-menubar-comment__row-hint"
+					data-testid="crm-timeline-comment-text-editor-proxy"
+					aria-label="${main_core.Text.encode(main_core.Loc.getMessage('CRM_TIMELINE_COMMENT_PLACEHOLDER') ?? '')}"
+					placeholder="${main_core.Text.encode(getRowHint())}"
+					onfocus="${() => this.#open()}"
+				>
 			</div>
 		`;
 		}
+	}
+
+	/**
+	 * The field that the server has put on the page, null without it. It is read from the namespace of the extension
+	 * synchronously, so the click in the row mounts the field in the click itself, and without Runtime.loadExtension:
+	 * the form never asks the server for the field, a page without it gets the failure of the form, as a card without
+	 * the config. The namespace is shared with crm.timeline.editors.comment-editor, the field is told by its own exports.
+	 */
+	function getTextEditorModule() {
+		const namespace = main_core.Reflection.getClass(TEXT_EDITOR_NAMESPACE);
+		if (!namespace || !main_core.Type.isFunction(namespace.mapConfigDto) || !main_core.Type.isObject(namespace.CommentTextArea) || !main_core.Type.isStringFilled(namespace.ALLOW_EDIT_FIELD)) {
+			return null;
+		}
+		return namespace;
+	}
+
+	// the time of the height transition of the element with its delay in ms, 0 when the height is not animated
+	function getHeightTransitionTime(element) {
+		const style = getComputedStyle(element);
+		const properties = style.transitionProperty.split(',').map(value => value.trim());
+		const durations = style.transitionDuration.split(',');
+		const delays = style.transitionDelay.split(',');
+		const index = properties.findIndex(property => property === 'height' || property === 'all');
+		if (index === -1) {
+			return 0;
+		}
+
+		// the lists of durations and delays repeat when they are shorter than the list of properties
+		const toMs = values => {
+			const value = values[index % values.length].trim();
+			return value.endsWith('ms') ? parseFloat(value) : parseFloat(value) * 1000;
+		};
+		const duration = Math.max(0, toMs(durations));
+		return duration === 0 ? 0 : duration + Math.max(0, toMs(delays));
+	}
+
+	// the hint of the field of the add form, see getMessageLayoutPlaceholder() of the extension: a portal without
+	// the translation of the phrase yet keeps the hint of the comment
+	function getRowHint() {
+		const hint = main_core.Loc.getMessage('CRM_TIMELINE_COMMENT_EDITOR_PLACEHOLDER');
+		if (main_core.Type.isStringFilled(hint)) {
+			return hint;
+		}
+		return main_core.Loc.getMessage('CRM_TIMELINE_COMMENT_PLACEHOLDER') ?? '';
 	}
 
 	/** @memberof BX.Crm.Timeline.MenuBar */
@@ -888,6 +1167,10 @@ this.BX.Crm = this.BX.Crm || {};
 		#modernUploader = null;
 		#legacyUploadEventsTarget = null;
 		#isLegacyUploadPending = false;
+		#onContentChange = () => this.#syncReadiness();
+		#onEditorContentChange = () => {
+			setTimeout(() => this.#syncReadiness(), 0);
+		};
 		#onModernUploaderChange = () => this.#syncUploadState();
 		#onLegacyFileIsAppended = () => {
 			this.#isLegacyUploadPending = true;
@@ -933,27 +1216,41 @@ this.BX.Crm = this.BX.Crm || {};
 				text: main_core.Loc.getMessage('CRM_TIMELINE_CANCEL_BTN'),
 				size: ui_buttons.ButtonSize.MEDIUM,
 				useAirDesign: true,
-				style: ui_buttons.AirButtonStyle.OUTLINE,
+				style: ui_buttons.AirButtonStyle.PLAIN,
 				onclick: () => this.onCancelButtonClick()
 			});
 			this._input = main_core.Tag.render`<textarea  rows="1" class="crm-entity-stream-content-new-comment-textarea" placeholder="${main_core.Loc.getMessage('CRM_TIMELINE_COMMENT_PLACEHOLDER')}"></textarea>`;
-			return main_core.Tag.render`<div class="crm-entity-stream-content-new-detail --hidden">
-					${this._input}
-					<div class="crm-entity-stream-content-new-comment-btn-container crm-timeline-menubar-comment__footer">
-						${this._saveButton}
-						${this._cancelButton.render()}
-						${pinChipContainer}
-					</div>
-				</div>`;
+			return main_core.Tag.render`
+			<div class="crm-entity-stream-content-new-detail crm-entity-stream-content-new-detail-comment --hidden">
+				${this._input}
+				<div class="crm-entity-stream-content-new-comment-btn-container crm-timeline-menubar-comment__footer">
+					${this._saveButton}
+					${this._cancelButton.render()}
+					${pinChipContainer}
+				</div>
+			</div>
+		`;
 		}
 		hasCollapsedState() {
 			return true;
 		}
 		initializeLayout() {
 			if (this.#isTextEditorEnabled) {
+				// as the editor of the message tab, the form has what it needs at hand and asks for nothing: the field comes
+				// with the card under the flag (Item\Comment::loadAssets()), the config of a new comment with the settings
+				// of the item. The field is mounted by a click in the row of the shown form, the card does not build
+				// an editor for a tab it may not enter
 				return;
 			}
 			super.initializeLayout();
+			main_core.Event.bind(this._input, 'input', this.#onContentChange);
+			this.#syncReadiness();
+		}
+		setLocked(isLocked) {
+			super.setLocked(isLocked);
+			if (!this.#isTextEditorEnabled) {
+				this.#syncReadiness();
+			}
 		}
 		onShow() {
 			if (this.#isTextEditorEnabled) {
@@ -967,6 +1264,7 @@ this.BX.Crm = this.BX.Crm || {};
 				ownerTypeId: this.getEntityTypeId(),
 				ownerId: this.getEntityId(),
 				pinnedItemsLimit: this.getSetting('pinnedItemsLimit'),
+				config: this.getSetting('textEditorConfig'),
 				callbacks: {
 					onFocusChange: isFocused => this.setFocused(isFocused),
 					onLockChange: isLocked => this.setLocked(isLocked),
@@ -978,8 +1276,7 @@ this.BX.Crm = this.BX.Crm || {};
 			return this.#textEditorForm.render();
 		}
 		doInitialize() {
-			this.#unbindModernUploader();
-			this.#unbindLegacyUploadEvents();
+			this.#unbindEditorEvents();
 			this._postForm = null;
 			this._editor = null;
 			this._isRequestRunning = false;
@@ -987,6 +1284,21 @@ this.BX.Crm = this.BX.Crm || {};
 			this.#isLegacyUploadPending = false;
 			BX.unbind(this._input, "blur", this._blurHandler);
 			BX.unbind(this._input, "keyup", this._keyupHandler);
+		}
+		destroy() {
+			super.destroy();
+			this.#unbindEditorEvents();
+			this.#pinChip?.destroy();
+			this.#textEditorForm?.destroy();
+		}
+		#unbindEditorEvents() {
+			this.#unbindModernUploader();
+			this.#unbindLegacyUploadEvents();
+			if (this._postForm) {
+				main_core_events.EventEmitter.unsubscribe(this._postForm.oEditor, 'oncontentchanged', this.#onEditorContentChange, {
+					useGlobalNaming: true
+				});
+			}
 		}
 		loadEditor() {
 			this._editorName = 'CrmTimeLineComment0';
@@ -1056,19 +1368,55 @@ this.BX.Crm = this.BX.Crm || {};
 		#normalizeUploaderFieldName(fieldName) {
 			return fieldName.trim().replace(/\[]$/, '');
 		}
-		#syncUploadState() {
+		#isUploading() {
 			const hasModernPendingFiles = this.#modernUploader?.getFiles().some(file => file.isInProgress()) ?? false;
-			const isUploading = this.#isLegacyUploadPending || hasModernPendingFiles;
+			return this.#isLegacyUploadPending || hasModernPendingFiles;
+		}
+		#getText() {
+			if (this._postForm && this._postForm.eventNode.style.display !== 'none') {
+				return this._postForm.oEditor.GetContent();
+			}
+			return this._input.value;
+		}
+		#syncReadiness() {
+			const isLocked = this.isLocked() || this._isRequestRunning || this._isLocked;
+			const isUploading = this.#isUploading();
 			this.sendButton.setClocking(isUploading);
+			if (!isUploading) {
+				this.sendButton.setDisabled(isLocked || this.#getText() === '');
+			}
+			this._cancelButton.setDisabled(isLocked);
+		}
+		#syncUploadState() {
+			const isUploading = this.#isUploading();
 			this.#pinChip.setUploading(isUploading);
+			this.#syncReadiness();
 		}
 		showEditor() {
 			if (LHEPostForm) {
-				window.setTimeout(BX.delegate(function () {
+				window.setTimeout(() => {
 					this._postForm = LHEPostForm.getHandler(this._editorName);
 					this._editor = BXHtmlEditor.Get(this._editorName);
 					BX.onCustomEvent(this._postForm.eventNode, 'OnShowLHE', [true]);
-				}, this), 100);
+					main_core_events.EventEmitter.unsubscribe(this._postForm.oEditor, 'oncontentchanged', this.#onEditorContentChange, {
+						useGlobalNaming: true
+					});
+					main_core_events.EventEmitter.subscribe(this._postForm.oEditor, 'oncontentchanged', this.#onEditorContentChange, {
+						compatMode: true,
+						useGlobalNaming: true
+					});
+					const postForm = this._postForm;
+					const editor = postForm.oEditor;
+					postForm.exec(() => {
+						if (this._postForm !== postForm) {
+							return;
+						}
+						if (editor.synchro.lastSavedIframeValue === undefined) {
+							editor.synchro.FullSyncFromIframe();
+						}
+						this.#syncReadiness();
+					});
+				}, 100);
 			}
 		}
 		onFocus(e) {
@@ -1095,16 +1443,25 @@ this.BX.Crm = this.BX.Crm || {};
 				}, this), 100);
 			}
 			this.setFocused(true);
+			this.#syncReadiness();
+		}
+		onSaveButtonClick(event) {
+			if (!this.#isTextEditorEnabled && (this.isLocked() || this._isRequestRunning || this._isLocked || this.#isUploading())) {
+				return;
+			}
+			super.onSaveButtonClick(event);
 		}
 		save() {
 			if (this.#isTextEditorEnabled) {
 				return this.#textEditorForm?.submit() ?? Promise.resolve(null);
 			}
-			let text = '';
+			if (this._isRequestRunning || this._isLocked || this.#isUploading()) {
+				return null;
+			}
+			const text = this.#getText();
 			const attachmentList = [];
 			const attachmentAllowEditOptions = {};
 			if (this._postForm) {
-				text = this._postForm.oEditor.GetContent();
 				this._postForm.eventNode.querySelectorAll('input[name="UF_CRM_COMMENT_FILES[]"]').forEach(input => attachmentList.push(input.value));
 				if (main_core.Type.isArrayFilled(attachmentList)) {
 					attachmentList.forEach(id => {
@@ -1115,8 +1472,6 @@ this.BX.Crm = this.BX.Crm || {};
 						}
 					});
 				}
-			} else {
-				text = this._input.value;
 			}
 			if (text === '') {
 				if (!this.emptyCommentMessage) {
@@ -1138,10 +1493,8 @@ this.BX.Crm = this.BX.Crm || {};
 				this.emptyCommentMessage.show();
 				return null;
 			}
-			if (this._isRequestRunning || this._isLocked) {
-				return null;
-			}
 			this._isRequestRunning = this._isLocked = true;
+			this.#syncReadiness();
 			const addedData = {
 				fields: {
 					ENTITY_ID: this.getEntityId(),
@@ -1186,18 +1539,30 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 			return messages.map(message => main_core.Text.encode(message)).join('<br>');
 		}
+		onCancelButtonClick() {
+			if (this.isLocked() || this._isRequestRunning || this._isLocked) {
+				return;
+			}
+			super.onCancelButtonClick();
+		}
 		cancel() {
 			if (this.#isTextEditorEnabled) {
 				this.#textEditorForm?.cancel();
 				return;
 			}
+			if (this._isRequestRunning || this._isLocked) {
+				return;
+			}
 			this.#pinChip.reset();
 			this._input.value = '';
 			this._input.style.minHeight = '';
-			if (BX.type.isDomNode(this._editorContainer)) this._postForm.eventNode.style.display = 'none';
+			if (this._postForm) {
+				this._postForm.eventNode.style.display = 'none';
+			}
 			this._input.style.display = 'block';
 			this.setFocused(false);
 			this.release();
+			this.#syncReadiness();
 		}
 		onSaveSuccess(data) {
 			this._isRequestRunning = false;
@@ -1211,6 +1576,7 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 		onSaveFailure() {
 			this._isRequestRunning = this._isLocked = false;
+			this.#syncReadiness();
 		}
 	}
 
@@ -1329,6 +1695,7 @@ this.BX.Crm = this.BX.Crm || {};
 	const BUTTONS_CONTAINER_CLASS = 'crm-entity-stream-content-gotochat-buttons-container';
 	const CLIENTS_SELECTOR_TITLE_CLASS = 'crm-entity-stream-content-gotochat-clients-selector-title';
 	const HELP_ARTICLE_CODE = '18114500';
+	const RECEIVERS_CHANGED_EVENT$1 = 'BX.Crm.MessageSender.ReceiverRepository:OnReceiversChanged';
 
 	/** @memberof BX.Crm.Timeline.MenuBar */
 	class GoToChat extends Item {
@@ -1366,17 +1733,22 @@ this.BX.Crm = this.BX.Crm || {};
 			this.#subscribeToReceiversChanges();
 		}
 		#subscribeToReceiversChanges() {
-			main_core_events.EventEmitter.subscribe('BX.Crm.MessageSender.ReceiverRepository:OnReceiversChanged', event => {
-				const {
-					item
-				} = event.getData();
-				if (this.getEntityTypeId() !== item?.entityTypeId || this.getEntityId() !== item?.entityId) {
-					return;
-				}
-				this.#hideContent();
-				this.#removeCurrentClient();
-				this.#fetchConfig(true);
-			});
+			main_core_events.EventEmitter.subscribe(RECEIVERS_CHANGED_EVENT$1, this.#onReceiversChanged);
+		}
+		#onReceiversChanged = event => {
+			const {
+				item
+			} = event.getData();
+			if (this.getEntityTypeId() !== item?.entityTypeId || this.getEntityId() !== item?.entityId) {
+				return;
+			}
+			this.#hideContent();
+			this.#removeCurrentClient();
+			this.#fetchConfig(true);
+		};
+		destroy() {
+			super.destroy();
+			main_core_events.EventEmitter.unsubscribe(RECEIVERS_CHANGED_EVENT$1, this.#onReceiversChanged);
 		}
 		initializeSettings() {
 			this.#region = this.getSetting('region');
@@ -3791,9 +4163,17 @@ this.BX.Crm = this.BX.Crm || {};
 			super();
 			this.#eventEmitter = new main_core_events.EventEmitter();
 			this.#eventEmitter.setEventNamespace('RestPlacement');
-			main_core_events.EventEmitter.subscribe('onCrmEntityUpdate', () => {
-				this.#eventEmitter.emit(ENTITY_UPDATE_EVENT_NAME, {});
-			});
+			main_core_events.EventEmitter.subscribe('onCrmEntityUpdate', this.#onEntityUpdate);
+		}
+		#onEntityUpdate = () => {
+			this.#eventEmitter.emit(ENTITY_UPDATE_EVENT_NAME, {});
+		};
+		destroy() {
+			super.destroy();
+			main_core_events.EventEmitter.unsubscribe('onCrmEntityUpdate', this.#onEntityUpdate);
+			this.#layoutApp?.unmount();
+			this.#layoutApp = null;
+			this.#layoutComponent = null;
 		}
 		createLayout() {
 			return main_core.Tag.render`<div class="crm-entity-stream-content-new-detail --hidden"></div>`;
@@ -4009,14 +4389,28 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 		}
 		#bindEvents() {
-			main_core_events.EventEmitter.subscribe('CalendarSharing:LinkCopied', ({
-				data: {
-					hash
-				}
-			}) => this.onLinkCopied(hash));
-			main_core_events.EventEmitter.subscribe('CalendarSharing:RuleUpdated', () => this.onRuleUpdated());
-			main_core_events.EventEmitter.subscribe('BX.Crm.MessageSender.ReceiverRepository:OnReceiversChanged', this.onContactsChangedHandler.bind(this));
-			main_core.Event.bind(window, 'beforeunload', () => this.#settingsModel?.save());
+			main_core_events.EventEmitter.subscribe('CalendarSharing:LinkCopied', this.#onLinkCopied);
+			main_core_events.EventEmitter.subscribe('CalendarSharing:RuleUpdated', this.#onRuleUpdated);
+			main_core_events.EventEmitter.subscribe('BX.Crm.MessageSender.ReceiverRepository:OnReceiversChanged', this.#onContactsChanged);
+			main_core.Event.bind(window, 'beforeunload', this.#saveSettings);
+		}
+		#onLinkCopied = ({
+			data: {
+				hash
+			}
+		}) => this.onLinkCopied(hash);
+		#onRuleUpdated = () => this.onRuleUpdated();
+		#onContactsChanged = event => this.onContactsChangedHandler(event);
+		#saveSettings = () => this.#settingsModel?.save();
+		destroy() {
+			super.destroy();
+			main_core_events.EventEmitter.unsubscribe('CalendarSharing:LinkCopied', this.#onLinkCopied);
+			main_core_events.EventEmitter.unsubscribe('CalendarSharing:RuleUpdated', this.#onRuleUpdated);
+			main_core_events.EventEmitter.unsubscribe('BX.Crm.MessageSender.ReceiverRepository:OnReceiversChanged', this.#onContactsChanged);
+			main_core.Event.unbind(window, 'beforeunload', this.#saveSettings);
+			// the page is not left: the changed rule is saved now, as it would be on leaving
+			this.#saveSettings();
+			this.#layout.wrap?.destroy();
 		}
 
 		/**
@@ -4631,10 +5025,12 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 	}
 
+	const RECEIVERS_CHANGED_EVENT = 'BX.Crm.MessageSender.ReceiverRepository:OnReceiversChanged';
 	/** @memberof BX.Crm.Timeline.MenuBar */
 	class Message extends Item {
 		#renderPromise = null;
 		#editor = null;
+		#isDestroyed = false;
 		createLayout() {
 			const container = main_core.Tag.render`<div class="crm-entity-stream-content-new-detail --hidden"></div>`;
 			if (!this.#shouldRender()) {
@@ -4661,6 +5057,9 @@ this.BX.Crm = this.BX.Crm || {};
 			const {
 				Editor
 			} = await main_core.Runtime.loadExtension('crm.messagesender.editor');
+			if (this.#isDestroyed) {
+				return;
+			}
 
 			/** @see BX.Crm.MessageSender.Editor */
 			this.#editor = new Editor({
@@ -4668,7 +5067,17 @@ this.BX.Crm = this.BX.Crm || {};
 				renderTo: this.getContainer()
 			});
 			await this.#editor.render();
+			// destroy() has already destroyed the editor
+			if (this.#isDestroyed) {
+				return;
+			}
 			this.#bindEvents();
+		}
+		destroy() {
+			super.destroy();
+			this.#isDestroyed = true;
+			main_core_events.EventEmitter.unsubscribe(RECEIVERS_CHANGED_EVENT, this.#onReceiversChanged);
+			this.#editor?.destroy();
 		}
 		#shouldRender() {
 			return Boolean(this.getSetting('shouldRender'));
@@ -4681,16 +5090,17 @@ this.BX.Crm = this.BX.Crm || {};
 			// if both resolved, the first in the array always wins
 			return Promise.race([this.#renderPromise, 'not yet resolved']).then(promiseResult => promiseResult !== 'not yet resolved');
 		}
+		#onReceiversChanged = event => {
+			const {
+				item
+			} = event.getData();
+			if (this.getEntityTypeId() !== item?.entityTypeId || this.getEntityId() !== item?.entityId) {
+				return;
+			}
+			void this.#editor?.reload();
+		};
 		#bindEvents() {
-			main_core_events.EventEmitter.subscribe('BX.Crm.MessageSender.ReceiverRepository:OnReceiversChanged', event => {
-				const {
-					item
-				} = event.getData();
-				if (this.getEntityTypeId() !== item?.entityTypeId || this.getEntityId() !== item?.entityId) {
-					return;
-				}
-				void this.#editor?.reload();
-			});
+			main_core_events.EventEmitter.subscribe(RECEIVERS_CHANGED_EVENT, this.#onReceiversChanged);
 			const hide = () => {
 				setTimeout(() => this.emitFinishEditEvent(), 50);
 			};
@@ -4786,79 +5196,300 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 	}
 
+	const DEFAULT_EXTENSION = 'stafftrack.delivery-visit';
+	// The common slider of the tariffs: the visits are available from the Professional tariff
+	const TARIFF_SLIDER_CODE = 'limit_why_pay_tariff';
+
+	/**
+	 * The item «Visit» of a deal: the form of a new visit of the module of visits (stafftrack) inside the timeline.
+	 * The new activity comes to the timeline by its pull event.
+	 */
+	class StaffTrackVisit extends Item {
+		#form = null;
+		#isLoading = false;
+		supportsLayout() {
+			return !this.#isTariffRestricted();
+		}
+		showSlider() {
+			main_core.Runtime.loadExtension('ui.info-helper').then(({
+				FeaturePromotersRegistry
+			}) => {
+				FeaturePromotersRegistry.getPromoter({
+					code: TARIFF_SLIDER_CODE
+				}).show();
+			}).catch(error => {
+				console.error(error);
+			});
+		}
+		createLayout() {
+			const container = main_core.Tag.render`<div class="crm-entity-stream-content-new-detail --focus --hidden"></div>`;
+			main_core.Dom.addClass(container, 'crm-entity-stream-content-new-stafftrack-visit');
+			return container;
+		}
+		onShow() {
+			void this.#mountForm();
+		}
+		async #mountForm() {
+			if (this.#form || this.#isLoading) {
+				return;
+			}
+			this.#isLoading = true;
+			const VisitForm = await this.#loadVisitForm();
+			this.#isLoading = false;
+			if (!VisitForm) {
+				this.showNotify(main_core.Loc.getMessage('CRM_TIMELINE_MENUBAR_STAFFTRACK_VISIT_LOAD_ERROR'));
+				this.emitLoadFailedEvent();
+				return;
+			}
+			const container = this.getContainer();
+			if (!container || this.#form) {
+				return;
+			}
+			const formContainer = main_core.Tag.render`<div class="crm-entity-stream-content-new-stafftrack-visit-form"></div>`;
+			main_core.Dom.append(formContainer, container);
+			this.#form = new VisitForm({
+				dealId: this.#getDealId(),
+				onSaved: () => this.#finishEdit(),
+				onCancel: () => this.#finishEdit()
+			});
+			this.#form.mount(formContainer);
+		}
+		async #loadVisitForm() {
+			try {
+				const exports = await main_core.Runtime.loadExtension(this.getSetting('extension', DEFAULT_EXTENSION));
+				return main_core.Type.isFunction(exports?.VisitForm) ? exports.VisitForm : null;
+			} catch (error) {
+				console.error(error);
+				return null;
+			}
+		}
+		#finishEdit() {
+			this.#destroyForm();
+			this.emitFinishEditEvent();
+
+			// the menu bar keeps the item shown when it is the first one, then a new form is opened at once
+			if (this.isVisible()) {
+				void this.#mountForm();
+			}
+		}
+		#destroyForm() {
+			this.#form?.destroy();
+			this.#form = null;
+			const container = this.getContainer();
+			if (container) {
+				main_core.Dom.clean(container);
+			}
+		}
+		#getDealId() {
+			const dealId = Number(this.getSetting('dealId', 0));
+			return dealId > 0 ? dealId : this.getEntityId();
+		}
+		#isTariffRestricted() {
+			return this.getSetting('isTariffRestricted', false) === true;
+		}
+	}
+
 	const CREATE_ACTION = 'crm.activity.sync.create';
 	const MESSENGER_EXTENSION = 'im.public.iframe';
 	const NOTIFY_AUTO_HIDE_DELAY = 5000;
+	// The length of the title of an im chat, which the subject of the activity follows.
+	const TITLE_MAX_LENGTH = 255;
 	/** @memberof BX.Crm.Timeline.MenuBar */
 	class Sync extends Item {
 		#button = null;
+		#cancelButton = null;
+		#titleField = null;
+		#card = null;
+		#footer = null;
+		#title = null;
+		#existsInfo = null;
+		#openSync = null;
+		#isExistingView = false;
 		#isCreating = false;
 		createLayout() {
+			this.#openSync = this.#normalizeOpenSync(this.getSetting('openSync'));
 			this.#button = new ui_buttons.Button({
 				text: main_core.Loc.getMessage('CRM_TIMELINE_SYNC_CREATE_BUTTON'),
-				size: ui_buttons.Button.Size.LARGE,
+				size: ui_buttons.Button.Size.MEDIUM,
 				useAirDesign: true,
-				style: ui_buttons.Button.AirStyle.FILLED_SUCCESS,
-				round: true,
+				style: ui_buttons.Button.AirStyle.FILLED,
 				dataset: {
 					testid: 'crm-timeline-menubar-sync-create'
 				},
 				onclick: () => this.create()
 			});
-			return main_core.Tag.render`
-			<div class="crm-entity-stream-content-new-detail crm-timeline-menubar-sync --hidden">
-				<div class="crm-timeline-menubar-sync__card">
-					<div class="crm-timeline-menubar-sync__illustration"></div>
-					<div class="crm-timeline-menubar-sync__content">
-						<div class="crm-timeline-menubar-sync__title">
-							${main_core.Loc.getMessage('CRM_TIMELINE_SYNC_PANEL_TITLE')}
+			this.#cancelButton = new ui_buttons.Button({
+				text: main_core.Loc.getMessage('CRM_TIMELINE_CANCEL_BTN'),
+				size: ui_buttons.Button.Size.MEDIUM,
+				useAirDesign: true,
+				style: ui_buttons.Button.AirStyle.PLAIN,
+				dataset: {
+					testid: 'crm-timeline-menubar-sync-cancel'
+				},
+				onclick: () => this.#cancel()
+			});
+			const fieldId = `crm-timeline-menubar-sync-title-${main_core.Text.getRandom(8)}`;
+			this.#titleField = main_core.Tag.render`
+			<input
+				type="text"
+				id="${fieldId}"
+				class="ui-ctl-element"
+				maxlength="${TITLE_MAX_LENGTH}"
+				data-testid="crm-timeline-menubar-sync-title-field"
+			>
+		`;
+			this.#resetTitle();
+			main_core.Event.bind(this.#titleField, 'input', () => this.#syncCreateButton());
+			this.#title = main_core.Tag.render`
+			<div class="crm-timeline-menubar-sync__title" data-testid="crm-timeline-menubar-sync-title"></div>
+		`;
+			this.#existsInfo = main_core.Tag.render`
+			<div
+				class="crm-timeline-menubar-sync__exists-info"
+				data-testid="crm-timeline-menubar-sync-exists-info"
+			></div>
+		`;
+			const description = main_core.Tag.render`
+			<div
+				class="crm-timeline-menubar-sync__description"
+				data-testid="crm-timeline-menubar-sync-description"
+			></div>
+		`;
+			description.textContent = main_core.Loc.getMessage(this.#isLead() ? 'CRM_TIMELINE_SYNC_PANEL_DESCRIPTION_LEAD' : 'CRM_TIMELINE_SYNC_PANEL_DESCRIPTION_DEAL', {
+				'#TITLE#': this.getSetting('entityTitle', '')
+			});
+			this.#card = main_core.Tag.render`
+			<div class="crm-timeline-menubar-sync__card">
+				<div class="crm-timeline-menubar-sync__illustration"></div>
+				<div class="crm-timeline-menubar-sync__header">
+					${this.#title}
+					${description}
+					${this.#existsInfo}
+				</div>
+				<div class="crm-timeline-menubar-sync__form">
+					<div class="ui-ctl-container ui-ctl-w100">
+						<div class="ui-ctl-top">
+							<label class="ui-ctl-title" for="${fieldId}">
+								${main_core.Loc.getMessage('CRM_TIMELINE_SYNC_FIELD_TITLE')}
+							</label>
 						</div>
-						<div
-							class="crm-timeline-menubar-sync__description"
-							data-testid="crm-timeline-menubar-sync-description"
-						>
-							${main_core.Loc.getMessage('CRM_TIMELINE_SYNC_PANEL_DESCRIPTION')}
+						<div class="ui-ctl ui-ctl-textbox ui-ctl-w100">
+							${this.#titleField}
 						</div>
-						${this.#button.render()}
 					</div>
 				</div>
 			</div>
 		`;
+			this.#footer = main_core.Tag.render`
+			<div class="crm-entity-stream-content-new-comment-btn-container crm-timeline-menubar-sync__footer">
+				<div class="crm-timeline-menubar-sync__buttons crm-timeline-menubar-sync__form-buttons">
+					${this.#button.render()}
+					${this.#cancelButton.render()}
+				</div>
+				<div class="crm-timeline-menubar-sync__exists">
+					${this.#createExistsButtons()}
+				</div>
+			</div>
+		`;
+			this.#showView(this.#openSync !== null);
+			return main_core.Tag.render`
+			<div class="crm-entity-stream-content-new-detail crm-timeline-menubar-sync --hidden">
+				${this.#card}
+				${this.#footer}
+			</div>
+		`;
 		}
-		async create() {
-			if (this.#isCreating) {
+		onHide() {
+			if (!this.#isCreating) {
+				this.#showView(this.#openSync !== null);
+			}
+		}
+		#createExistsButtons() {
+			const openChatButton = new ui_buttons.Button({
+				text: main_core.Loc.getMessage('CRM_TIMELINE_SYNC_OPEN_CHAT_BUTTON'),
+				size: ui_buttons.Button.Size.MEDIUM,
+				useAirDesign: true,
+				style: ui_buttons.Button.AirStyle.FILLED,
+				dataset: {
+					testid: 'crm-timeline-menubar-sync-open-chat'
+				},
+				onclick: () => this.#openChat()
+			});
+			const createAnotherButton = new ui_buttons.Button({
+				text: main_core.Loc.getMessage('CRM_TIMELINE_SYNC_CREATE_ANOTHER_BUTTON'),
+				size: ui_buttons.Button.Size.MEDIUM,
+				useAirDesign: true,
+				style: ui_buttons.Button.AirStyle.OUTLINE,
+				dataset: {
+					testid: 'crm-timeline-menubar-sync-create-another'
+				},
+				onclick: () => this.#createAnother()
+			});
+			const cancelButton = new ui_buttons.Button({
+				text: main_core.Loc.getMessage('CRM_TIMELINE_CANCEL_BTN'),
+				size: ui_buttons.Button.Size.MEDIUM,
+				useAirDesign: true,
+				style: ui_buttons.Button.AirStyle.PLAIN,
+				dataset: {
+					testid: 'crm-timeline-menubar-sync-exists-cancel'
+				},
+				onclick: () => this.#cancel()
+			});
+			return main_core.Tag.render`
+			<div class="crm-timeline-menubar-sync__buttons">
+				${openChatButton.render()}
+				${createAnotherButton.render()}
+				${cancelButton.render()}
+			</div>
+		`;
+		}
+		#showView(isExisting) {
+			if (!this.#card) {
 				return;
 			}
-			this.#setCreating(true);
-			let dialogId = null;
-			try {
-				const response = await main_core.ajax.runAction(CREATE_ACTION, {
-					data: {
-						ownerTypeId: this.getEntityTypeId(),
-						ownerId: this.getEntityId()
-					}
-				});
-				dialogId = response.data.dialogId;
-			} catch (response) {
-				this.#setCreating(false);
-				this.#notify(this.#getErrorMessage(response));
-				return;
+			this.#isExistingView = isExisting;
+			main_core.Dom.toggleClass(this.#card, '--existing', isExisting);
+			main_core.Dom.toggleClass(this.#footer, '--existing', isExisting);
+			if (isExisting) {
+				this.#title.textContent = main_core.Loc.getMessage(this.#isLead() ? 'CRM_TIMELINE_SYNC_PANEL_EXISTS_TITLE_LEAD' : 'CRM_TIMELINE_SYNC_PANEL_EXISTS_TITLE_DEAL');
+				this.#existsInfo.textContent = this.#getExistsInfo(this.#openSync);
+			} else {
+				this.#title.textContent = main_core.Loc.getMessage(this.#isLead() ? 'CRM_TIMELINE_SYNC_PANEL_TITLE_LEAD' : 'CRM_TIMELINE_SYNC_PANEL_TITLE_DEAL');
 			}
-			this.#setCreating(false);
-			this.emitFinishEditEvent();
-			this.deactivate();
-			await this.#openChat(dialogId);
 		}
-		#getErrorMessage(response) {
-			const message = response?.errors?.[0]?.message;
-			return main_core.Type.isStringFilled(message) ? message : main_core.Loc.getMessage('CRM_TIMELINE_SYNC_CREATE_ERROR');
+		#getExistsInfo(openSync) {
+			const date = crm_timeline_tools.DatetimeConverter.createFromServerTimestamp(openSync.createdAt).toUserTime().toDatetimeString({
+				delimiter: ', '
+			});
+			const parts = [main_core.Loc.getMessage('CRM_TIMELINE_SYNC_PANEL_EXISTS_INFO', {
+				'#SUBJECT#': openSync.subject,
+				'#DATE#': date
+			})];
+			if (openSync.finishedCount !== null) {
+				parts.push(main_core.Loc.getMessage('CRM_TIMELINE_SYNC_PANEL_EXISTS_CALLS', {
+					'#COUNT#': openSync.finishedCount
+				}));
+			}
+			return parts.join(' ');
 		}
-		#setCreating(isCreating) {
-			this.#isCreating = isCreating;
-			this.setLocked(isCreating);
-			this.#button?.setWaiting(isCreating);
+		#normalizeOpenSync(openSync) {
+			if (!main_core.Type.isPlainObject(openSync) || !main_core.Type.isStringFilled(openSync.dialogId)) {
+				return null;
+			}
+			return {
+				activityId: main_core.Text.toInteger(openSync.activityId),
+				dialogId: openSync.dialogId,
+				subject: main_core.Type.isString(openSync.subject) ? openSync.subject : '',
+				createdAt: main_core.Text.toInteger(openSync.createdAt),
+				finishedCount: main_core.Type.isNil(openSync.finishedCount) ? null : main_core.Text.toInteger(openSync.finishedCount)
+			};
 		}
-		async #openChat(dialogId) {
+		#createAnother() {
+			this.#showView(false);
+			this.#titleField?.focus();
+		}
+		async #openChat() {
+			const dialogId = this.#openSync?.dialogId;
 			if (!main_core.Type.isStringFilled(dialogId)) {
 				return;
 			}
@@ -4869,22 +5500,88 @@ this.BX.Crm = this.BX.Crm || {};
 				await Messenger.openChat(dialogId);
 			} catch (error) {
 				console.error('crm.timeline.menubar: failed to open the sync chat', error);
-				this.#notify(main_core.Loc.getMessage('CRM_TIMELINE_SYNC_CHAT_OPEN_ERROR'), [{
-					title: main_core.Loc.getMessage('CRM_TIMELINE_SYNC_OPEN_CHAT_BUTTON'),
-					events: {
-						click: (event, balloon) => {
-							balloon.close();
-							this.#openChat(dialogId);
-						}
-					}
-				}]);
 			}
 		}
-		#notify(content, actions = null) {
+		async create() {
+			const title = this.#getTitle();
+			if (this.#isCreating || this.#isExistingView || title === '') {
+				return;
+			}
+			this.#setCreating(true);
+			let result = null;
+			try {
+				result = await main_core.ajax.runAction(CREATE_ACTION, {
+					data: {
+						ownerTypeId: this.getEntityTypeId(),
+						ownerId: this.getEntityId(),
+						title
+					}
+				});
+			} catch (response) {
+				this.#setCreating(false);
+				this.#notify(this.#getErrorMessage(response));
+				return;
+			}
+			this.#setCreating(false);
+			this.#resetTitle();
+			this.#rememberCreated(result?.data);
+			this.emitFinishEditEvent();
+			this.deactivate();
+		}
+		#rememberCreated(created) {
+			const openSync = this.#normalizeOpenSync({
+				...created,
+				createdAt: Math.floor(Date.now() / 1000),
+				finishedCount: 0
+			});
+			if (openSync) {
+				this.#openSync = openSync;
+			}
+			this.#showView(this.#openSync !== null);
+		}
+		#cancel() {
+			if (this.#isCreating) {
+				return;
+			}
+			this.#resetTitle();
+			this.emitFinishEditEvent();
+			this.deactivate();
+		}
+		#isLead() {
+			return this.getEntityTypeId() === BX.CrmEntityType.enumeration.lead;
+		}
+		#getTitle() {
+			return this.#titleField?.value.trim() ?? '';
+		}
+		#resetTitle() {
+			if (this.#titleField) {
+				this.#titleField.value = this.getSetting('defaultTitle', '');
+			}
+			this.#syncCreateButton();
+		}
+		#syncCreateButton() {
+			if (!this.#isCreating) {
+				this.#button?.setDisabled(this.#getTitle() === '');
+			}
+		}
+		#getErrorMessage(response) {
+			const message = response?.errors?.[0]?.message;
+			return main_core.Type.isStringFilled(message) ? message : main_core.Loc.getMessage('CRM_TIMELINE_SYNC_CREATE_ERROR');
+		}
+		#setCreating(isCreating) {
+			this.#isCreating = isCreating;
+			this.setLocked(isCreating);
+			this.#button?.setWaiting(isCreating);
+			this.#cancelButton?.setDisabled(isCreating);
+			if (this.#titleField) {
+				this.#titleField.disabled = isCreating;
+			}
+			this.#syncCreateButton();
+		}
+		#notify(content) {
 			ui_notification.UI.Notification.Center.notify({
 				content: main_core.Text.encode(content),
-				autoHideDelay: NOTIFY_AUTO_HIDE_DELAY,
-				actions
+				autoHideDelay: NOTIFY_AUTO_HIDE_DELAY
 			});
 		}
 	}
@@ -5134,40 +5831,65 @@ this.BX.Crm = this.BX.Crm || {};
 		#toDoEditor = null;
 		#todoEditorContainer = null;
 		#saveButton = null;
+		#cancelButton = null;
 		#isTourViewed = false;
 		initialize(context, settings) {
 			super.initialize(context, settings);
 		}
 		createLayout() {
 			this.#todoEditorContainer = main_core.Tag.render`<div></div>`;
-			this.#saveButton = main_core.Tag.render`<button onclick="${this.onSaveButtonClick.bind(this)}" class="ui-btn ui-btn-xs ui-btn-primary ui-btn-round ui-btn-disabled" >${main_core.Loc.getMessage('CRM_TIMELINE_SAVE_BUTTON')}</button>`;
+			this.#saveButton = new ui_buttons.Button({
+				text: main_core.Loc.getMessage('CRM_TIMELINE_SAVE_BUTTON'),
+				size: ui_buttons.ButtonSize.MEDIUM,
+				useAirDesign: true,
+				style: ui_buttons.AirButtonStyle.FILLED,
+				onclick: () => this.onSaveButtonClick()
+			});
+			this.#cancelButton = new ui_buttons.Button({
+				text: main_core.Loc.getMessage('CRM_TIMELINE_CANCEL_BTN'),
+				size: ui_buttons.ButtonSize.MEDIUM,
+				useAirDesign: true,
+				style: ui_buttons.AirButtonStyle.PLAIN,
+				onclick: () => this.onCancelButtonClick()
+			});
 			return main_core.Tag.render`
 			<div class="crm-entity-stream-content-new-detail crm-entity-stream-content-new-detail-todo --hidden">
 				${this.#todoEditorContainer}
 				<div class="crm-entity-stream-content-new-comment-btn-container">
-					${this.#saveButton}
-					<span onclick="${this.onCancelButtonClick.bind(this)}"  class="ui-btn ui-btn-xs ui-btn-link">${main_core.Loc.getMessage('CRM_TIMELINE_CANCEL_BTN')}</span>
+					${this.#saveButton.render()}
+					${this.#cancelButton.render()}
 				</div>
 			</div>
 		`;
 		}
 		initializeLayout() {
-			main_core.Dom.removeClass(this.#saveButton, 'ui-btn-disabled');
 			this.#createEditor();
 		}
 		initializeSettings() {
 			this.#isTourViewed = this.getSetting('isTourViewed');
 		}
+		destroy() {
+			super.destroy();
+			this.#toDoEditor?.destroy();
+		}
 		onSaveButtonClick() {
-			if (this.isLocked() || main_core.Dom.hasClass(this.#saveButton, 'ui-btn-disabled')) {
+			if (this.isLocked() || this.#saveButton?.isDisabled()) {
 				return;
 			}
 			this.setLocked(true);
 			this.save().then(() => this.setLocked(false), () => this.setLocked(false)).catch(() => this.setLocked(false));
 		}
 		onCancelButtonClick() {
+			if (this.isLocked() || this.#cancelButton?.isDisabled()) {
+				return;
+			}
 			this.cancel();
 			this.emitFinishEditEvent();
+		}
+		setLocked(isLocked) {
+			super.setLocked(isLocked);
+			this.#saveButton?.setDisabled(isLocked);
+			this.#cancelButton?.setDisabled(isLocked);
 		}
 		#createEditor() {
 			const params = {
@@ -5201,7 +5923,7 @@ this.BX.Crm = this.BX.Crm || {};
 			this.#toDoEditor.show();
 		}
 		save() {
-			if (main_core.Dom.hasClass(this.#saveButton, 'ui-btn-disabled')) {
+			if (this.#saveButton?.isDisabled() && !this.isLocked()) {
 				return false;
 			}
 			return this.#toDoEditor.save().then(response => {
@@ -5998,6 +6720,9 @@ this.BX.Crm = this.BX.Crm || {};
 				case 'sync':
 					item = new Sync();
 					break;
+				case 'stafftrack_visit':
+					item = new StaffTrackVisit();
+					break;
 				default:
 					item = null;
 			}
@@ -6018,6 +6743,9 @@ this.BX.Crm = this.BX.Crm || {};
 	/** @memberof BX.Crm.Timeline.MenuBar */
 
 	class MenuBar {
+		// a form of an item is opened or the last one is closed: { id, hasOpenForm }
+		static ON_OPEN_FORM_CHANGE_EVENT = 'BX.Crm.Timeline.MenuBar:onOpenFormChange';
+		#id = '';
 		#entityTypeId = null;
 		#entityId = null;
 		#entityCategoryId = null;
@@ -6030,7 +6758,9 @@ this.BX.Crm = this.BX.Crm || {};
 		#pauseSourceId = '';
 		#isAnyFormOpen = false;
 		#loadFailedItemIds = new Set();
+		#isDestroyed = false;
 		constructor(id, params) {
+			this.#id = id;
 			this.#pauseSourceId = `crm.timeline.menubar:${id}`;
 			this.#entityTypeId = params.entityTypeId;
 			this.#entityId = params.entityId;
@@ -6079,7 +6809,7 @@ this.BX.Crm = this.BX.Crm || {};
 			this.setActiveItemById(selectedItemId);
 		}
 		setActiveItemById(selectedItemId, options = {}) {
-			if (!selectedItemId) {
+			if (!selectedItemId || this.#isDestroyed) {
 				return false;
 			}
 			const menuBarItem = this.#items[selectedItemId];
@@ -6117,6 +6847,9 @@ this.BX.Crm = this.BX.Crm || {};
 			});
 		}
 		#onItemFinishEdit(item) {
+			if (this.#isDestroyed) {
+				return;
+			}
 			item.resetUserSelected();
 			this.setActiveItemById(this.getFirstItemIdWithLayout({
 				exclude: this.#loadFailedItemIds
@@ -6125,6 +6858,9 @@ this.BX.Crm = this.BX.Crm || {};
 			});
 		}
 		#onItemLoadFailed(itemId) {
+			if (this.#isDestroyed) {
+				return;
+			}
 			this.#loadFailedItemIds.add(itemId);
 			if (this.#selectedItemId !== itemId) {
 				return;
@@ -6137,12 +6873,49 @@ this.BX.Crm = this.BX.Crm || {};
 			});
 		}
 		#syncTourPause() {
+			if (this.#isDestroyed) {
+				return;
+			}
 			const isAnyFormOpen = Object.values(this.#items).some(item => item.isFormOpen());
 			if (isAnyFormOpen === this.#isAnyFormOpen) {
 				return;
 			}
 			this.#isAnyFormOpen = isAnyFormOpen;
 			crm_tourManager.TourManager.getInstance().setPaused(this.#pauseSourceId, isAnyFormOpen);
+			main_core_events.EventEmitter.emit(MenuBar.ON_OPEN_FORM_CHANGE_EVENT, new main_core_events.BaseEvent({
+				data: {
+					id: this.#id,
+					hasOpenForm: isAnyFormOpen
+				}
+			}));
+		}
+		hasOpenForm() {
+			return this.#isAnyFormOpen;
+		}
+
+		// a new menu of the same id may already take the place of this one
+		destroy() {
+			if (this.#isDestroyed) {
+				return;
+			}
+			this.#isDestroyed = true;
+			this.#selectedItemId = null;
+
+			// the hidden items close their forms unreported, and the tours paused by them go on
+			Object.values(this.#items).forEach(item => {
+				item.deactivate();
+				item.destroy();
+			});
+			if (this.#isAnyFormOpen) {
+				this.#isAnyFormOpen = false;
+				crm_tourManager.TourManager.getInstance().setPaused(this.#pauseSourceId, false);
+			}
+			if (MenuBar.instances[this.#id] === this) {
+				delete MenuBar.instances[this.#id];
+			}
+			if (MenuBar.#defaultInstance === this) {
+				MenuBar.#defaultInstance = null;
+			}
 		}
 		getFirstItemIdWithLayout(options = {}) {
 			if (this.#isReadonly || !this.#menu) {
@@ -6223,5 +6996,5 @@ this.BX.Crm = this.BX.Crm || {};
 	exports.Item = Item;
 	exports.MenuBar = MenuBar;
 
-})(this.BX.Crm.Timeline = this.BX.Crm.Timeline || {}, BX, BX.Crm, BX.Event, BX.UI.Notification, BX.UI, BX.UI.Uploader, BX.UI.IconSet, BX.UI.System.Chip, BX.Main, BX.UI.System, BX.Vue3, BX, BX.Crm, BX.Crm.Integration.Analytics, BX.Crm.MessageSender, BX, BX.UI.Analytics, BX.UI.EntitySelector, BX.UI.System, window, window, window, BX.UI.Tour, BX.Calendar.Sharing, BX.Calendar.Sharing, BX.Crm.Activity, window, BX.Crm.Timeline, BX.Crm);
+})(this.BX.Crm.Timeline = this.BX.Crm.Timeline || {}, BX, BX.Event, BX.Crm, BX.UI.Notification, BX.UI, BX.UI.Uploader, BX.UI.IconSet, BX.UI.System.Chip, BX.Main, BX.Vue3, BX, BX.Crm, BX.Crm.Integration.Analytics, BX.Crm.MessageSender, BX, BX.UI.Analytics, BX.UI.EntitySelector, BX.UI.System, window, window, window, BX.UI.Tour, BX.Calendar.Sharing, BX.Calendar.Sharing, BX.Crm.Timeline, BX.Crm.Activity, window, BX.Crm.Timeline, BX.Crm);
 //# sourceMappingURL=toolbar.bundle.js.map

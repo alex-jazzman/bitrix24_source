@@ -42,6 +42,59 @@ export interface UniversalPromoBannerProps {
 	onHide: () => void,
 }
 
+export type UniversalPromoCardKindValue = 'image' | 'text';
+
+/** The state of the card: the campaign, the question before hiding, the transitions between them, the save. */
+export type UniversalPromoCardModeValue =
+	| 'campaign'
+	| 'toConfirmation'
+	| 'confirmation'
+	| 'toCampaign'
+	| 'saving'
+	| 'hidden';
+
+export interface UniversalPromoCardState {
+	mode: UniversalPromoCardModeValue,
+	imageReady: boolean,
+	/** The width of the place of the card; the width of the screen until the place is laid out. */
+	contentWidth: number,
+}
+
+export interface UniversalPromoCardImageContent {
+	imageUrl: string,
+	accessibilityDescription: string,
+}
+
+export interface UniversalPromoCardTextContent {
+	title: string,
+	description?: string,
+	/** Caption of the CTA button. */
+	button: string,
+}
+
+export interface UniversalPromoCardProps {
+	testId: string,
+	kind: UniversalPromoCardKindValue,
+	content: UniversalPromoCardImageContent | UniversalPromoCardTextContent,
+	texts: UniversalPromoBannerTexts,
+	onOpen: () => unknown,
+	/** Keeps the refusal; true hides the card, anything else brings the question back. */
+	onDismiss: () => Promise<boolean>,
+	onViewed?: () => void,
+	/** The campaign the card shows: another key drops the question and reports the new campaign as viewed. */
+	campaignKey?: string,
+	onConfirmationShown?: () => void,
+	onConfirmationCancelled?: () => void,
+	onError?: (category: UniversalPromoBannerErrorCategory) => void,
+	onHidden?: () => void,
+}
+
+declare function UniversalPromoCard(
+	props: UniversalPromoCardProps,
+): LayoutComponent<UniversalPromoCardProps, UniversalPromoCardState>;
+
+declare function getUniversalPromoCardHeight(kind: UniversalPromoCardKindValue): number;
+
 declare class DismissalStorage {
 	getDismissedCampaignIds(): string[];
 	isDismissed(campaignId: string): boolean;
@@ -66,4 +119,11 @@ declare function UniversalPromoBanner(
 	props: UniversalPromoBannerProps,
 ): LayoutComponent<UniversalPromoBannerProps, Record<string, never>>;
 
-export { DismissalStorage, normalizeCampaign, UniversalPromoBanner, UniversalPromoBannerAnalytics };
+export {
+	DismissalStorage,
+	getUniversalPromoCardHeight,
+	normalizeCampaign,
+	UniversalPromoBanner,
+	UniversalPromoBannerAnalytics,
+	UniversalPromoCard,
+};

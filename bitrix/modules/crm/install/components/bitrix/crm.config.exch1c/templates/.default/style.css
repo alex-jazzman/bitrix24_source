@@ -1,4 +1,4 @@
-.crm-exch1c-section-container {border: 1px solid black; padding: 4px 4px 4px 4px; margin-top: 10px; font-size: 12px;}
+.crm-exch1c-section-container {border: 1px solid var(--ui-color-raw-border-000, black); padding: 4px 4px 4px 4px; margin-top: 10px; font-size: 12px;}
 .crm-exch1c-section-title {font-size: 14px; font-weight: bold; padding-bottom: 20px;}
 .crm-exch1c-section-conn-container {white-space: nowrap;}
 .crm-exch1c-section-conn-block {display: inline-block; white-space: normal; vertical-align: middle;}

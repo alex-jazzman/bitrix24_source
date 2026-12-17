@@ -10,6 +10,7 @@ return [
 		'assets/icons',
 		'assets/icons/disk',
 		'in-app-url',
+		'syncconnector-loader',
 		'utils/uuid',
 		'utils/color',
 		'utils/object',

@@ -3,7 +3,8 @@ import { BuilderModel } from 'ui.vue3.vuex';
 
 import { Model, BookingSource } from 'booking.const';
 
-import { dateToTsRange, createOverbookingMap } from './lib';
+import { dateToTsRange } from './lib/date-range';
+import { createOverbookingMap } from './lib/overbooking-map';
 import type { BookingModel, BookingsState } from './types';
 
 export class Bookings extends BuilderModel

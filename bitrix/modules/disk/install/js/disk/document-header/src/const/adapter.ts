@@ -8,8 +8,10 @@ export type SaveState = 'neutral' | 'autosave' | 'saving' | 'saved' | 'failed';
 
 export type SaveStatus = {
 	state: SaveState,
-	// filled only when state === 'failed'; the text is shown to the user
+	// filled only when state === 'failed'; the text is announced to the user
 	errorMessage?: string,
+	// only when state === 'failed': the reason is also shown beside the label, the user has to act upon it
+	isReasonVisible?: boolean,
 };
 
 export interface EditorAdapter {

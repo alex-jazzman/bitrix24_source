@@ -9,4 +9,3 @@ $MESS['FUNNEL_CHART_HIDE'] = "Скрыть диаграмму";
 $MESS['FUNNEL_CHART_SHOW'] = "Показать диаграмму";
 $MESS['FUNNEL_CHART_NO_DATA'] = "Нет данных для построения диаграммы";
 $MESS["CRM_DEAL_CATEGORY_SELECTOR_TITLE"] = "Направление";
-?>

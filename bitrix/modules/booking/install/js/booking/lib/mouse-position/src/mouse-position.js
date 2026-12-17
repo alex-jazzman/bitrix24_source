@@ -1,5 +1,5 @@
 import { Event } from 'main.core';
-import { Core } from 'booking.core';
+import { bookingStore } from 'booking.lib.store';
 import { Model } from 'booking.const';
 
 class MousePosition
@@ -52,7 +52,7 @@ class MousePosition
 
 	#update(event: MouseEvent): void
 	{
-		void Core.getStore().dispatch(`${Model.Interface}/setMousePosition`, {
+		void bookingStore.get().dispatch(`${Model.Interface}/setMousePosition`, {
 			top: event.clientY + window.scrollY,
 			left: event.clientX + window.scrollX,
 		});

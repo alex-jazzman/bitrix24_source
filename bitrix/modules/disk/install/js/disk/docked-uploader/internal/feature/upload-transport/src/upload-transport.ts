@@ -1,4 +1,4 @@
-import { Event, Extension, Loc, Runtime, Type } from 'main.core';
+import { Event, Loc, Runtime, Type } from 'main.core';
 import { type BaseEvent } from 'main.core.events';
 import { Center as NotificationCenter } from 'ui.notification';
 import type { Uploader, UploaderError, UploaderFile, UploaderOptions } from 'ui.uploader.core';
@@ -18,6 +18,7 @@ import { Ownership } from 'disk.docked-uploader.internal.feature.ownership';
 import { FileHandleResume } from 'disk.docked-uploader.internal.feature.file-handle-resume';
 import { BizProcParams } from 'disk.docked-uploader.internal.feature.bizproc-params';
 import { bizProcScenario, bizProcScenarioForItem } from 'disk.docked-uploader.internal.feature.bizproc-gate';
+import { StartUploadAnalytics } from 'disk.docked-uploader.internal.feature.analytics';
 
 // TRANSPORT-01 (NORMATIVE): the ONLY controller whose onUploadComplete does not
 // commit - the one deferred commit runs on. Its name and the empty controllerOptions
@@ -37,6 +38,12 @@ const CORE_UNAVAILABLE_ERROR_CODE = 'transport_core_unavailable';
 // and user abort (driven by the cancel action, not a transport failure to report).
 const NETWORK_ERROR_CODE = 'NETWORK_ERROR';
 const ABORT_ERROR_CODES = new Set(['FILE_UPLOAD_ABORTED', 'FILE_LOAD_ABORTED']);
+const NAME_CHECKED_STATUSES = new Set<string>([
+	DisplayStatus.Success,
+	DisplayStatus.Error,
+	DisplayStatus.ErrorEmpty,
+	DisplayStatus.ErrorFormat,
+]);
 // Server refusals a re-send can never turn into an acceptance: the row is gone, it is
 // already terminal, or the transition asked for is not one a client may make
 // (ItemMutationApplier). Everything the client keeps for re-delivery - the undelivered
@@ -79,6 +86,15 @@ type UploaderCoreExports = {
 		| 'FILE_LOAD_COMPLETE',
 		string
 	>;
+	isSupportedVideo: (file: File | string, mimeType?: string | null) => boolean;
+};
+
+// The part of disk.thumbnail the transport uses. Loaded on demand for the same reason as the
+// core: it is needed only after a video lands, never on the folder page itself.
+type ThumbnailExports = {
+	VideoFrameSender: {
+		send: (file: File | Blob, fileName: string, fileId: number) => Promise<boolean>;
+	};
 };
 
 // The deferred commit of an item whose bytes already reached temp - all the client has
@@ -86,6 +102,7 @@ type UploaderCoreExports = {
 type PendingCommit = {
 	tempToken: string;
 	bizProcParameters?: Record<string, unknown>;
+	trackStart?: boolean;
 };
 
 // A commit sitting in the join window, with every caller awaiting its row's outcome.
@@ -151,6 +168,8 @@ export class UploadTransportManager
 	#coreUnavailable: boolean = false;
 	#itemIdByFileId: Map<string, string> = new Map();
 	#fileIdByItemId: Map<string, string> = new Map();
+	// Elements whose first video frame has already been handed to disk.thumbnail: one try each.
+	#frameItemIds: Set<string> = new Set();
 	#escalationTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
 	#escalationCodes: Map<string, string> = new Map();
 	// The MOMENT each armed escalation is due, on the clock #now reads. The deadline is what a
@@ -456,6 +475,47 @@ export class UploadTransportManager
 	}
 
 	/**
+	 * A committed video this tab still holds the bytes of sends its first frame, so the file
+	 * gets a thumbnail without waiting for the conversion. A restored row has no local file and
+	 * an answer without the disk file id names nothing to attach to - both are left to the
+	 * server. Best effort: any failure is a warning, the commit is never touched.
+	 */
+	#sendVideoFrame(item: ItemView): void
+	{
+		const file = item.localFile;
+		const diskObjectId = item.diskObjectId ?? null;
+		if (
+			item.displayStatus !== DisplayStatus.Success
+			|| file === null
+			|| !Type.isInteger(diskObjectId)
+			|| diskObjectId <= 0
+			|| this.#frameItemIds.has(item.itemId)
+		)
+		{
+			return;
+		}
+
+		this.#frameItemIds.add(item.itemId);
+		this.#loadModule()
+			.then((core: UploaderCoreExports): Promise<ThumbnailExports> | null => {
+				if (!core.isSupportedVideo(item.name, Type.isStringFilled(file.type) ? file.type : null))
+				{
+					return null;
+				}
+
+				return Runtime.loadExtension('disk.thumbnail') as unknown as Promise<ThumbnailExports>;
+			})
+			.then((thumbnail: ThumbnailExports | null): void => {
+				void thumbnail?.VideoFrameSender.send(file, item.name, diskObjectId);
+			})
+			.catch((error: unknown): void => {
+				// eslint-disable-next-line no-console
+				console.warn('DockedUploader: the video frame was not sent', error);
+			})
+		;
+	}
+
+	/**
 	 * Re-runs the scheduling of ui.uploader.core after a cancel batch or a finished file load.
 	 *
 	 * The core moves its queue on only when a file of its own completes or fails, it goes back to
@@ -546,13 +606,12 @@ export class UploadTransportManager
 	async #createUploader(): Promise<Uploader>
 	{
 		const core = await this.#loadModule();
-		const settings = Extension.getSettings('disk.docked-uploader.internal.feature.upload-transport');
 		const uploader = new core.Uploader({
 			autoUpload: false,
 			multiple: true,
 			controller: TRANSPORT_CONTROLLER,
 			controllerOptions: {},
-			...(settings.get('unlimitedFileSize', false) === true ? { maxFileSize: Number.MAX_SAFE_INTEGER } : {}),
+			maxFileSize: Number.MAX_SAFE_INTEGER,
 			// The queue row draws a static icon and reads no client preview, so every
 			// preview the core builds is thrown away - and it builds one per image in its
 			// own Worker (decode, resize, sharpen, JPEG encode), racing the transfer for
@@ -1112,7 +1171,10 @@ export class UploadTransportManager
 		this.#clearEscalation(itemId);
 		// Deferred commit (ALG-F2): the core does NOT commit; Disk fires updateItem, and
 		// the answer already carries a terminal status (committed | failed | duplicate).
-		await this.#deliverCommit(itemId, this.#buildCommit(itemId, String(tempToken)));
+		await this.#deliverCommit(itemId, {
+			...this.#buildCommit(itemId, String(tempToken)),
+			trackStart: true,
+		});
 	}
 
 	/**
@@ -1187,7 +1249,7 @@ export class UploadTransportManager
 			}
 			else
 			{
-				joined.commit = commit;
+				joined.commit = { ...commit, trackStart: joined.commit.trackStart || commit.trackStart };
 				joined.resolvers.push(resolve);
 			}
 		});
@@ -1366,7 +1428,10 @@ export class UploadTransportManager
 		const commitRows = entries.map(([itemId, joined]) => ({
 			itemId,
 			status: 'uploaded_to_temp',
-			...joined.commit,
+			tempToken: joined.commit.tempToken,
+			...(joined.commit.bizProcParameters === undefined
+				? {}
+				: { bizProcParameters: joined.commit.bizProcParameters }),
 		}));
 		const [error, result] = await QueueService.updateItems([...admission.rows, ...commitRows]);
 		const returnedMarkIds = marks.map((item) => item.itemId);
@@ -1420,8 +1485,15 @@ export class UploadTransportManager
 		// FSA handle (the item is committed - it will never be reselected).
 		Ownership.untrack(itemId);
 		void FileHandleResume.forget(itemId);
+		// Read before the release below: it gives the local file back on success.
+		this.#sendVideoFrame(store.getItem(itemId) ?? row.item);
 		this.#releaseTransferredFile(itemId, row.item);
 		GridRefresh.onCommitted(row.item);
+		const queueId = store.queueIdByItem[itemId];
+		if (joined.commit.trackStart && queueId !== undefined && NAME_CHECKED_STATUSES.has(row.item.displayStatus))
+		{
+			StartUploadAnalytics.completeLive(queueId);
+		}
 		joined.resolvers.forEach((resolve) => resolve(row.item));
 	}
 
@@ -1634,6 +1706,12 @@ export class UploadTransportManager
 	async #reportTransportError(itemId: string, error?: UploaderError, precomputedCode?: string): Promise<void>
 	{
 		this.#clearEscalation(itemId);
+		const store = useQueueStore();
+		const queueId = store.queueIdByItem[itemId];
+		if (queueId !== undefined && !this.#pendingCommits.has(itemId) && !this.#cancelled.has(itemId))
+		{
+			StartUploadAnalytics.completeLive(queueId);
+		}
 		// The element is handed over to the server's verdict: a commit this tab was still
 		// trying to place is given up with it, or every later flush would re-send a commit
 		// for a row the server has already ended.
@@ -1643,7 +1721,7 @@ export class UploadTransportManager
 		// be sending for a row whose verdict is already being asked for.
 		this.#stopBytes(itemId);
 		this.#untrack(itemId);
-		useQueueStore().setItemWaitingForNetwork(itemId, false);
+		store.setItemWaitingForNetwork(itemId, false);
 		await this.#deliverTransportError(itemId, precomputedCode ?? this.#errorCode(error));
 		// The row is out of the transport for good - including the escalation route, which
 		// reaches here on a timer with no core event behind it: the slot it held is now the

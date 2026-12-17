@@ -25,7 +25,6 @@ import {
 	type ForwardUuidMap,
 } from 'im.v2.provider.service.sending.forward';
 
-import { emitQuestionPin } from './scroll-emit';
 import { LazyForwardOperation } from './forward/lazy-forward-operation';
 import {
 	type AiRequestTemplate,
@@ -100,7 +99,7 @@ export class SendingService
 		await this.#addMessageToRecent(message);
 		await this.#clearLastMessageViews(message.dialogId);
 
-		this.#emitSendScroll(message.dialogId, message.temporaryId);
+		this.#sendScrollEvent({ force: true, dialogId: message.dialogId });
 
 		return Promise.resolve();
 	}
@@ -194,10 +193,6 @@ export class SendingService
 			return this.#sendForwardRequest({ forwardUuidMap, dialogId });
 		}
 
-		// AC-018: retrying a question re-pins it (applicable chats only); other
-		// chats keep the prior behaviour of not emitting a scroll event on retry.
-		emitQuestionPin({ dialogId, messageId: message.temporaryId });
-
 		return this.#sendAndProcessMessage(message);
 	}
 
@@ -275,13 +270,13 @@ export class SendingService
 		await this.#handlePagination(message.dialogId);
 		await this.#addMessageToModels(message);
 
-		this.#emitSendScroll(message.dialogId, message.temporaryId);
+		this.#sendScrollEvent({ force: true, dialogId: message.dialogId });
 	}
 
 	async #sendAndProcessMessage(message: PreparedMessage): Promise
 	{
-		const mcpAuthId = await this.#resolveConfirmedMcpAuthId(message.dialogId);
-		const sendResult = await this.#sendMessageToServer(message, mcpAuthId)
+		const mcpAuthIds = await this.#resolveConfirmedMcpAuthIds(message.dialogId);
+		const sendResult = await this.#sendMessageToServer(message, mcpAuthIds)
 			.catch((errors) => {
 				this.#updateMessageError(message.temporaryId);
 				this.#logSendErrors(errors, 'sendAndProcessMessage');
@@ -448,7 +443,7 @@ export class SendingService
 		}
 	}
 
-	#sendMessageToServer(message: PreparedMessage, mcpAuthId: ?number = null): Promise
+	#sendMessageToServer(message: PreparedMessage, mcpAuthIds: number[] = []): Promise
 	{
 		const fields = {};
 
@@ -470,7 +465,7 @@ export class SendingService
 
 		if (message.copilot)
 		{
-			fields.copilot = mcpAuthId ? { ...message.copilot, mcpAuthId } : message.copilot;
+			fields.copilot = mcpAuthIds.length > 0 ? { ...message.copilot, mcpAuthIds } : message.copilot;
 		}
 
 		if (message.aiAssistant)
@@ -490,7 +485,30 @@ export class SendingService
 			fields,
 		};
 
-		return runAction(RestMethod.imV2ChatMessageSend, { data: queryData });
+		return runAction(RestMethod.imV2ChatMessageSend, { data: queryData }).then((response) => {
+			this.#applyCopilotTitle(response.copilotTitle, message.dialogId);
+
+			return response;
+		});
+	}
+
+	#applyCopilotTitle(title: ?{ chatId: number, dialogId: string, name: string }, dialogId: string): void
+	{
+		if (!title || title.dialogId !== dialogId || !Type.isStringFilled(title.name))
+		{
+			return;
+		}
+		const dialog = this.#getDialog(dialogId);
+		if (dialog.type !== ChatType.copilot || dialog.chatId !== title.chatId
+			|| !this.#store.getters['copilot/chats/canApplyDefaultTitle'](dialogId))
+		{
+			return;
+		}
+
+		this.#store.dispatch('copilot/chats/setTitleIsDefault', {
+			dialogId, titleIsDefault: true, titleIsCustom: true,
+		});
+		this.#store.dispatch('chats/update', { dialogId, fields: { name: title.name } });
 	}
 
 	#updateModels(params: { oldId: string, newId: number, dialogId: string })
@@ -582,18 +600,6 @@ export class SendingService
 			chatId: this.#getDialog(dialogId).chatId,
 			threshold: force ? DialogScrollThreshold.none : DialogScrollThreshold.halfScreenUp,
 		});
-	}
-
-	// Pin the just-sent question for applicable chats, otherwise fall back to the
-	// legacy force scroll-to-bottom. The question keeps its own scroll behaviour.
-	#emitSendScroll(dialogId: string, messageId: number | string)
-	{
-		if (emitQuestionPin({ dialogId, messageId }))
-		{
-			return;
-		}
-
-		this.#sendScrollEvent({ force: true, dialogId });
 	}
 
 	#getDialog(dialogId: string): ImModelChat
@@ -883,13 +889,21 @@ export class SendingService
 
 	#prepareCopilotMessageParams(dialogId: string): { copilot?: CopilotModeParams }
 	{
-		const isAiAssistantChat = this.#getDialog(dialogId).type === ChatType.copilot;
+		const copilot = SendingService.getCopilotParams(dialogId);
+
+		return copilot ? { copilot } : {};
+	}
+
+	// a message with files leaves through im.disk.file.commit, so the uploading service takes the same params
+	static getCopilotParams(dialogId: string): ?CopilotModeParams
+	{
+		const store = Core.getStore();
+		const isAiAssistantChat = store.getters['chats/get'](dialogId, true).type === ChatType.copilot;
 		if (!isAiAssistantChat)
 		{
-			return {};
+			return null;
 		}
 
-		const store = Core.getStore();
 		const isLegacyCopilot = !FeatureManager.isFeatureAvailable(Feature.isBitrixGptV2Available);
 		const isReasoningEnabled = store.getters['copilot/chats/isReasoningEnabled'](dialogId);
 		const isResearchEnabled = store.getters['copilot/chats/isResearchEnabled'](dialogId);
@@ -901,7 +915,11 @@ export class SendingService
 		{
 			copilot.reasoning = 'Y';
 		}
-		else if (!isLegacyCopilot && FeatureManager.isFeatureAvailable(Feature.isBitrixGptResearchAvailable) && isResearchEnabled)
+		else if (
+			!isLegacyCopilot
+			&& FeatureManager.isFeatureAvailable(Feature.isBitrixGptResearchAvailable)
+			&& isResearchEnabled
+		)
 		{
 			copilot.research = 'Y';
 		}
@@ -918,41 +936,55 @@ export class SendingService
 
 		copilot.pageContext = PageContext.getAll();
 
-		return { copilot };
+		return copilot;
 	}
 
-	#getConfirmedMcpAuthId(dialogId: string): ?number
+	#getConfirmedMcpAuthIds(dialogId: string): number[]
 	{
-		const mcpAuth = this.#store.getters['copilot/chats/getMcpAuth'](dialogId);
-		if (!mcpAuth?.id)
-		{
-			return null;
-		}
+		const mcpAuths = this.#store.getters['copilot/chats/getMcpAuths'](dialogId);
+		// an unavailable connection stays in the set so the selector can show it and the user can
+		// remove it, but it is not sent: a build of aiassistant that does not report availability
+		// marks nothing as unavailable, so the whole set goes out as before
+		const mcpAuthIds = mcpAuths
+			.filter((mcpAuth) => mcpAuth.available !== false)
+			.map((mcpAuth) => mcpAuth.id);
 
 		if (!FeatureManager.isFeatureAvailable(Feature.isAiAssistantMcpSelectionRestoreAvailable))
 		{
-			return mcpAuth.id;
+			return this.#limitMcpAuthIdsToReadable(mcpAuthIds);
 		}
 
-		return this.#isMcpAuthConfirmedByServer(dialogId) ? mcpAuth.id : null;
+		return this.#areMcpAuthsConfirmedByServer(dialogId) ? this.#limitMcpAuthIdsToReadable(mcpAuthIds) : [];
 	}
 
-	#isMcpAuthConfirmedByServer(dialogId: string): boolean
+	// a portal without multi-select has an aiassistant that reads a single connection, so the rest of
+	// the restored set stays at home instead of travelling where nobody reads it
+	#limitMcpAuthIdsToReadable(mcpAuthIds: number[]): number[]
 	{
-		return Boolean(this.#store.getters['copilot/chats/isMcpAuthConfirmed'](dialogId));
+		if (FeatureManager.isFeatureAvailable(Feature.aiAssistantMcpMultiSelectAvailable))
+		{
+			return mcpAuthIds;
+		}
+
+		return mcpAuthIds.slice(0, 1);
+	}
+
+	#areMcpAuthsConfirmedByServer(dialogId: string): boolean
+	{
+		return Boolean(this.#store.getters['copilot/chats/areMcpAuthsConfirmed'](dialogId));
 	}
 
 	// ALG-01: the confirmed selection is an asynchronous value - in a copilot chat under the restore
 	// flag it arrives once the selection has settled and comes back empty if it never does. The
 	// message is therefore prepared and shown without it, and only the request waits for it
-	async #resolveConfirmedMcpAuthId(dialogId: string): Promise<?number>
+	async #resolveConfirmedMcpAuthIds(dialogId: string): Promise<number[]>
 	{
 		if (this.#isMcpSelectionGateActive(dialogId))
 		{
 			await this.#waitForMcpSelectionReady(dialogId);
 		}
 
-		return this.#getConfirmedMcpAuthId(dialogId);
+		return this.#getConfirmedMcpAuthIds(dialogId);
 	}
 
 	#isMcpSelectionGateActive(dialogId: string): boolean
@@ -970,9 +1002,14 @@ export class SendingService
 	#waitForMcpSelectionReady(dialogId: string): Promise<void>
 	{
 		const readStatus = () => this.#store.getters['copilot/chats/getMcpSelectionStatus'](dialogId);
-		// only a selection being written is worth waiting for: a settled one (ready, error or
-		// unavailable) is the answer already, so a failed selection does not delay the next send
-		if (readStatus() !== CopilotMcpSelectionStatus.restoring)
+		// only a selection in flight is worth waiting for — the set of the chat being read or the
+		// choice of the user being written. A settled one (ready, partial, error or unavailable) is
+		// the answer already, so a failed selection does not delay the next send
+		const isInFlight = (status: string) => {
+			return status === CopilotMcpSelectionStatus.restoring || status === CopilotMcpSelectionStatus.saving;
+		};
+
+		if (!isInFlight(readStatus()))
 		{
 			return Promise.resolve();
 		}
@@ -987,7 +1024,7 @@ export class SendingService
 			};
 
 			unwatch = this.#store.watch(readStatus, (status: string) => {
-				if (status !== CopilotMcpSelectionStatus.restoring)
+				if (!isInFlight(status))
 				{
 					settle();
 				}

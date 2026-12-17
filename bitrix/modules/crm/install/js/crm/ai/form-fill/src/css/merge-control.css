@@ -24,14 +24,14 @@
 	height: 24px;
 	min-width: 24px;
 	border-radius: 25px;
-	background-color: rgba(167, 123, 222, 0.80);
+	background-color: var(--ui-color-raw-bg-a7d-ac, rgba(167, 123, 222, 0.80));
 	background-image: url("../images/ai-from-fill_swap-btn.svg");
 	background-position: center;
 	cursor: pointer;
 }
 
 .bx-crm-ai-form-fill-merge-control-icon:hover {
-	background-color: #8E52EC;
+	background-color: var(--ui-color-raw-bg-85e, #8E52EC);
 }
 
 
@@ -43,7 +43,7 @@
 	flex-direction: column;
 	align-items: flex-start;
 	border-radius: 10px;
-	background: #FFF;
+	background: var(--ui-color-raw-bg-fff, #FFF);
 	width: calc(100% - 169px);
 }
 
@@ -52,7 +52,7 @@
 	text-overflow: ellipsis;
 	overflow: hidden;
 	white-space: nowrap;
-	color: #828B95;
+	color: var(--ui-color-raw-text-889, #828B95);
 	font-size: 12px;
 	font-style: normal;
 	font-weight: 400;
@@ -102,7 +102,7 @@
 
 
 .bx-crm-ai-form-fill-merge-control-field-value-container__value.ai-value {
-	color: #8E52EC;
+	color: var(--ui-color-raw-text-85e, #8E52EC);
 }
 
 .bx-crm-ai-form-fill-merge-control-right-column {
@@ -117,11 +117,11 @@
 	flex-direction: column;
 	align-items: center;
 	border-radius: 64px;
-	border: 1px solid #A77BDE;
-	background-color: #A77BDE;
+	border: 1px solid var(--ui-color-raw-border-a7d, #A77BDE);
+	background-color: var(--ui-color-raw-bg-a7d, #A77BDE);
 	padding: 6px 22px 7px 22px;
 	cursor: pointer;
-	color: #FFF;
+	color: var(--ui-color-raw-text-fff, #FFF);
 
 	font-feature-settings: 'clig' off, 'liga' off;
 	font-size: 12px;
@@ -133,6 +133,6 @@
 }
 
 .bx-crm-ai-form-fill-merge-control-button:hover {
-	background-color: #8E52EC;
-	border: 1px solid #8E52EC;
+	background-color: var(--ui-color-raw-bg-85e, #8E52EC);
+	border: 1px solid var(--ui-color-raw-border-85e, #8E52EC);
 }

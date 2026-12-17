@@ -10,6 +10,10 @@
 	gap: var(--ui-space-inline-2xs);
 }
 
+.tasks-replication-content-text-wrapper {
+	border-radius: var(--ui-border-radius-sm);
+}
+
 .tasks-replication-content-text-wrapper .b24-hover-pill-content
 {
 	padding-left: 4px;
@@ -20,7 +24,7 @@
 }
 
 .task-replication-content-text-pause {
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 }
 
 .task-replication-content-control {
@@ -49,11 +53,11 @@
 }
 
 .tasks-replication-content-element-text {
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-2);
 }
 
 .tasks-replication-content-element-text:hover {
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 }
 
 .tasks-replication-content-element.--static {
@@ -62,7 +66,7 @@
 }
 
 .tasks-replication-content-element.--static .tasks-replication-content-element-text:hover {
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-2);
 }
 
 .tasks-field-replication-disabled-add {

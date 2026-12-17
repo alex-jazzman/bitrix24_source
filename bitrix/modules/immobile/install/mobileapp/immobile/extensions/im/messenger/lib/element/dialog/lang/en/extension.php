@@ -31,8 +31,8 @@ $MESS["IMMOBILE_ADMIN_MESSAGE_FIRE_REQUEST_DESCRIPTION"] = "Please confirm your 
 $MESS["IMMOBILE_ADMIN_MESSAGE_FIRE_REQUEST_MORE_BUTTON"] = "Learn more";
 $MESS["IMMOBILE_ADMIN_MESSAGE_FIRE_REQUEST_TITLE"] = "Confirm your dismissal";
 $MESS["IMMOBILE_ADMIN_MESSAGE_FIRE_SUPPORT_BUTTON"] = "Contact Helpdesk";
-$MESS['IMMOBILE_ADMIN_MESSAGE_SELF_DELETE_REQUEST_DESCRIPTION'] = '[URL=#LINK#]#INITIATOR_NAME#[/URL] has requested to delete their profile. Once deleted, the user will lose access to Bitrix24. Discuss the request in the chat and make a decision.';
-$MESS['IMMOBILE_ADMIN_MESSAGE_SELF_DELETE_REQUEST_TITLE'] = 'Profile deletion';
+$MESS['IMMOBILE_ADMIN_MESSAGE_SELF_DELETE_REQUEST_DESCRIPTION'] = '[URL=#LINK#]#INITIATOR_NAME#[/URL] has requested to delete their profile. Once deleted, the user will lose their access to Bitrix24. Discuss the request in the chat.';
+$MESS['IMMOBILE_ADMIN_MESSAGE_SELF_DELETE_REQUEST_TITLE'] = 'Delete profile';
 $MESS["IMMOBILE_BUILDER_MESSAGE_SOURCE_BUTTON_TEXT"] = "Sources";
 $MESS["IMMOBILE_BUILDER_MESSAGE_UNSUPPORTED_BLOCK_STUB_TEXT"] = "Some of the message text is not available.\nPlease update the app.";
 $MESS["IMMOBILE_ELEMENT_DIALOG_MESSAGE_AI_ASSISTANT_FOOT_NOTE_TEXT"] = "Replies provided by Martha AI may not always be factually accurate. Always verify the information you receive. [U]Learn more[/U]";

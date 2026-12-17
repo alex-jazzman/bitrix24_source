@@ -40,6 +40,7 @@ jn.define('call/calls/layout', (require, exports, module) => {
 		describeScreenshareReconciliation,
 	} = require('src/view-mode');
 	const {
+		isDialingParticipant,
 		shouldRegisterDialingParticipant,
 		selectCountedParticipants,
 		selectListedParticipants,
@@ -2282,6 +2283,13 @@ jn.define('call/calls/layout', (require, exports, module) => {
 			{
 				console.error(`User ${userId} is not known`);
 
+				return;
+			}
+
+			// The pin layout renders the pinned user out of displayedUsers, so a participant without a
+			// tile (still being dialed, already gone) cannot be pinned.
+			if (!this.getDisplayedUsers().some((user) => user.id === Number(userId)))
+			{
 				return;
 			}
 
@@ -5288,6 +5296,26 @@ jn.define('call/calls/layout', (require, exports, module) => {
 		renderPinLayout()
 		{
 			const pinnedUser = this.state.displayedUsers.filter((item) => item.id === this.state.pinnedUserId)
+			if (pinnedUser.length === 0)
+			{
+				// The pinned user has no tile (left, or never connected): drop the pin outside of render
+				// instead of throwing on pinnedUser[0] and blanking the call screen. The tile may still
+				// arrive with the next displayedUsers flush, so the pin is kept if it did.
+				const stalePinnedUserId = this.state.pinnedUserId;
+				setTimeout(() => {
+					if (
+						!this.isDestroyed
+						&& this.state.pinnedUserId === stalePinnedUserId
+						&& !this.state.displayedUsers.some((item) => item.id === stalePinnedUserId)
+					)
+					{
+						this.unpinUser();
+					}
+				}, 0);
+
+				return null;
+			}
+
 			const isThisUser = this.state.pinnedUserId === Number(this.userId);
 			const size = this.getIsLandscapeOrientation()
 				? (this.state.gridContainerWidth * 0.22 - 5.0 - device.screen.safeArea.right)
@@ -7531,8 +7559,13 @@ jn.define('call/calls/layout', (require, exports, module) => {
 			// primitive — replaces the former CallMenu backdrop bottomsheet. These base actions stay
 			// available to every role (self-service); moderator actions are added in phase 5.
 			const isPinned = this.state.pinnedUserId == userId;
-			const actions = [
-				{
+			const actions = [];
+
+			// A participant that is still being dialed has no tile to pin: the pin layout would find
+			// nobody among the displayed users. Same gate as the moderator items below.
+			if (isPinned || !isDialingParticipant(userModel.state))
+			{
+				actions.push({
 					// Stable item testId is derived by the primitive: `participantMenu_CONTEXT_MENU_pin`.
 					id: 'pin',
 					sectionCode: 'participant-actions',
@@ -7548,8 +7581,8 @@ jn.define('call/calls/layout', (require, exports, module) => {
 							this.pinUser(userId);
 						}
 					},
-				},
-			];
+				});
+			}
 
 			// Moderator-only actions (P5.T2): turn off mic / camera / screensharing for this
 			// participant. Visible only to an owner/moderator; "turn off screensharing" only when

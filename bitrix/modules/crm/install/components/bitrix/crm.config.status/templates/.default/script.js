@@ -5,6 +5,9 @@ BX.CrmConfigStatusClass = (function ()
 	var CrmConfigStatusClass = function (parameters)
 	{
 		this.randomString = parameters.randomString;
+		this.instanceId = parameters.instanceId || '';
+		this.rendererUrl = parameters.rendererUrl || '';
+		this.sessid = parameters.sessid || '';
 		this.tabs = parameters.tabs;
 		this.ajaxUrl = parameters.ajaxUrl;
 		this.data = parameters.data;
@@ -72,23 +75,44 @@ BX.CrmConfigStatusClass = (function ()
 		this.blockFixed = !!parameters.blockFixed;
 
 		this.dragStartParentElement = null;
+		this.saving = false;
+		this.submitContainer = null;
+		this.seed = parameters.seed ? this.deepFreeze(parameters.seed) : null;
+		if(this.seed && this.seed.entities)
+		{
+			this.seed = {
+				version: this.seed.version,
+				entityOrder: this.seed.entityOrder,
+				entities: Object.assign({}, this.seed.entities)
+			};
+		}
+		this.entityStates = {};
+		this.amChartsReadyPromise = null;
+		this.initLazyController();
 
-		this.initAmCharts();
 		this.showError();
 		this.init();
 		this.initStageEditorIntegration();
+		this.initAmCharts();
 	};
 
 	CrmConfigStatusClass.prototype.selectTab = function(tabId)
 	{
-		var div = BX(this.contentIdPrefix+tabId);
-		if(div.className == this.contentActiveClass)
-			return;
+		var div = this.getEntityContent(tabId);
+		var state = this.entityStates[tabId];
+		if(!div || (this.seed && !state) || this.saving)
+		{
+			return Promise.resolve();
+		}
+		if(div.className == this.contentActiveClass && (!state || state.status !== 'error'))
+		{
+			return state && state.inflight ? state.inflight : Promise.resolve();
+		}
 
 		for (var i = 0, cnt = this.tabs.length; i < cnt; i++)
 		{
-			var content = BX(this.contentIdPrefix+this.tabs[i]);
-			if(content.className == this.contentActiveClass)
+			var content = this.getEntityContent(this.tabs[i]);
+			if(content && content.className == this.contentActiveClass)
 			{
 				this.showTab(this.tabs[i], false);
 				content.className = this.contentClass;
@@ -105,16 +129,352 @@ BX.CrmConfigStatusClass = (function ()
 
 		this.processingFooter();
 
-		if(this.hasSemantics)
+		if(!state)
 		{
-			AmCharts.handleLoad();
+			return Promise.resolve();
 		}
+
+		state.visited = true;
+		if(state.status === 'loaded')
+		{
+			this.bindEntity(tabId);
+			return this.markEntityReady(tabId, state.generation);
+		}
+
+		if(state.status === 'loading')
+		{
+			return state.inflight;
+		}
+
+		return this.loadEntity(tabId);
 	};
 
 	CrmConfigStatusClass.prototype.showTab = function(tabId, on)
 	{
 		var sel = (on? 'status_tab_active':'');
 		BX('status_tab_'+tabId).className = 'status_tab '+sel;
+	};
+
+	CrmConfigStatusClass.prototype.deepFreeze = function(value)
+	{
+		if(!value || typeof value !== 'object' || Object.isFrozen(value))
+		{
+			return value;
+		}
+
+		Object.freeze(value);
+		Object.keys(value).forEach(function(key) {
+			this.deepFreeze(value[key]);
+		}.bind(this));
+
+		return value;
+	};
+
+	CrmConfigStatusClass.prototype.initLazyController = function()
+	{
+		if(!this.seed || !Array.isArray(this.seed.entityOrder) || !this.seed.entities)
+		{
+			return;
+		}
+
+		for(var i = 0; i < this.seed.entityOrder.length; i++)
+		{
+			var entityId = this.seed.entityOrder[i];
+			var active = entityId === this.entityId;
+			// Below the server threshold every entity is rendered with the page; only the active one has legacy data.
+			var loaded = active || !!this.seed.entities[entityId];
+			if(loaded && !active)
+			{
+				this.data[entityId] = this.seedRowsToModel(entityId);
+				this.oldData[entityId] = BX.clone(this.data[entityId]);
+				this.applySeedGroups(entityId);
+			}
+			this.entityStates[entityId] = {
+				status: loaded ? 'loaded' : 'unloaded',
+				visited: active,
+				generation: 0,
+				inflight: null,
+				bound: false,
+				model: loaded ? this.data[entityId] : null,
+				baseline: loaded ? BX.clone(this.data[entityId]) : null,
+				successChart: null,
+				failureChart: null
+			};
+		}
+	};
+
+	CrmConfigStatusClass.prototype.getEntityContent = function(entityId)
+	{
+		return BX(this.contentIdPrefix+entityId);
+	};
+
+	CrmConfigStatusClass.prototype.seedRowsToModel = function(entityId)
+	{
+		var model = {};
+		var entity = this.seed.entities[entityId];
+		for(var i = 0; i < entity.rows.length; i++)
+		{
+			var row = entity.rows[i];
+			model[row.id] = {
+				ID: row.id,
+				NUMBER: row.number,
+				NAME: row.name,
+				NAME_INIT: row.nameInit,
+				SORT: row.sort,
+				SYSTEM: row.system,
+				COLOR: row.color,
+				DESCRIPTION: row.description,
+				STATUS_ID: row.statusId,
+				SEMANTICS: row.semantics,
+				CATEGORY_ID: row.categoryId
+			};
+		}
+
+		return model;
+	};
+
+	CrmConfigStatusClass.prototype.applySeedGroups = function(entityId)
+	{
+		var entity = this.seed.entities[entityId];
+		var groups = entity.groups;
+		var model = this.data[entityId];
+		var byIds = function(ids) {
+			return ids.filter(function(id) {
+				return id !== null && model[id];
+			}).map(function(id) {
+				return model[id];
+			});
+		};
+
+		this.initialFields[entityId] = groups.initial !== null ? model[groups.initial] : {};
+		this.extraFields[entityId] = byIds(groups.extra);
+		this.finalFields[entityId] = {
+			SUCCESSFUL: groups.successful !== null ? model[groups.successful] : {},
+			UNSUCCESSFUL: groups.unsuccessful !== null ? model[groups.unsuccessful] : {}
+		};
+		this.extraFinalFields[entityId] = byIds(groups.extraFinal);
+		this.successFields[entityId] = byIds(
+			[groups.initial].concat(groups.extra, [groups.successful])
+		);
+		this.unSuccessFields[entityId] = byIds(
+			[groups.unsuccessful].concat(groups.extraFinal)
+		);
+	};
+
+	CrmConfigStatusClass.prototype.loadEntity = function(entityId)
+	{
+		var state = this.entityStates[entityId];
+		if(!state || this.saving)
+		{
+			return Promise.resolve();
+		}
+		if(state.status === 'loading')
+		{
+			return state.inflight;
+		}
+
+		if(state.loadErrorNotificationId)
+		{
+			var notification = BX.UI.Notification.Center.getBalloonById(state.loadErrorNotificationId);
+			if(notification)
+			{
+				notification.close();
+			}
+			state.loadErrorNotificationId = null;
+		}
+
+		state.status = 'loading';
+		state.generation++;
+		var generation = state.generation;
+		var slot = this.getEntityContent(entityId);
+		if(slot)
+		{
+			slot.setAttribute('data-load-state', 'loading');
+			slot.setAttribute('aria-busy', 'true');
+		}
+
+		var settled = false;
+		state.inflight = new Promise(function(resolve) {
+			BX.ajax({
+				url: this.rendererUrl,
+				method: 'POST',
+				dataType: 'json',
+				data: {
+					ACTION: 'RENDER_ENTITY',
+					ENTITY_ID: entityId,
+					INSTANCE_ID: this.instanceId,
+					sessid: this.sessid
+				},
+				onsuccess: function(result) {
+					if(settled)
+					{
+						return;
+					}
+					settled = true;
+					if(this.saving || state.generation !== generation)
+					{
+						resolve();
+						return;
+					}
+					try
+					{
+						if(!result || !result.entity || result.entity.entityId !== entityId)
+						{
+							throw new Error('Invalid renderer response.');
+						}
+						this.seed.entities[entityId] = this.deepFreeze(result.entity);
+						this.mountEntity(entityId, result);
+						state.status = 'loaded';
+						state.model = this.seedRowsToModel(entityId);
+						state.baseline = BX.clone(state.model);
+						this.data[entityId] = state.model;
+						this.oldData[entityId] = BX.clone(state.model);
+						this.applySeedGroups(entityId);
+						if(this.entityId === entityId)
+						{
+							this.bindEntity(entityId);
+							this.markEntityReady(entityId, generation).then(resolve);
+							return;
+						}
+						resolve();
+					}
+					catch(error)
+					{
+						this.failEntity(entityId, generation);
+						resolve();
+					}
+				}.bind(this),
+				onfailure: function() {
+					if(settled)
+					{
+						return;
+					}
+					settled = true;
+					this.failEntity(entityId, generation);
+					resolve();
+				}.bind(this)
+			});
+		}.bind(this));
+
+		return state.inflight;
+	};
+
+	CrmConfigStatusClass.prototype.mountEntity = function(entityId, result)
+	{
+		if(!result || result.entityId !== entityId || typeof result.html !== 'string')
+		{
+			throw new Error('Invalid renderer response.');
+		}
+
+		var wrapper = document.createElement('div');
+		wrapper.innerHTML = result.html;
+		var content = wrapper.firstElementChild;
+		var expectedId = this.contentIdPrefix+entityId;
+		if(
+			!content
+			|| content.id !== expectedId
+			|| content.getAttribute('data-entity-id') !== entityId
+		)
+		{
+			throw new Error('Invalid renderer markup.');
+		}
+
+		var slot = this.getEntityContent(entityId);
+		if(!slot || !slot.parentNode)
+		{
+			throw new Error('Entity slot is unavailable.');
+		}
+		content.className = this.entityId === entityId ? this.contentActiveClass : this.contentClass;
+		slot.parentNode.replaceChild(content, slot);
+	};
+
+	CrmConfigStatusClass.prototype.failEntity = function(entityId, generation)
+	{
+		var state = this.entityStates[entityId];
+		if(!state || this.saving || state.generation !== generation)
+		{
+			return;
+		}
+
+		state.status = 'error';
+		state.inflight = null;
+		var slot = this.getEntityContent(entityId);
+		if(slot)
+		{
+			slot.removeAttribute('aria-busy');
+			slot.setAttribute('data-load-state', 'error');
+		}
+		state.loadErrorNotificationId = 'crm-config-status-load-error-'
+			+ this.randomString + '-' + this.instanceId + '-' + entityId;
+		BX.UI.Notification.Center.notify({
+			id: state.loadErrorNotificationId,
+			content: BX.message('CRM_STATUS_LOAD_ERROR')
+		});
+	};
+
+	CrmConfigStatusClass.prototype.bindEntity = function(entityId)
+	{
+		var state = this.entityStates[entityId];
+		if(!state || state.bound || !this.stageEditorIntegration)
+		{
+			return;
+		}
+		if(this.seed && !this.seed.entities[entityId].hasSemantics)
+		{
+			state.bound = true;
+			return;
+		}
+
+		var stages = this.data[entityId] || {};
+		for(var fieldId in stages)
+		{
+			if(stages.hasOwnProperty(fieldId) && this.findStageElement(entityId, fieldId))
+			{
+				this.stageEditorIntegration.registerStage(entityId, fieldId);
+				this.previewStageEditorData(entityId, fieldId, stages[fieldId]);
+			}
+		}
+		state.bound = true;
+	};
+
+	CrmConfigStatusClass.prototype.nextAnimationFrame = function()
+	{
+		return new Promise(function(resolve) {
+			var requestFrame = window.requestAnimationFrame || function(callback) {
+				return window.setTimeout(callback, 0);
+			};
+			requestFrame(resolve);
+		});
+	};
+
+	CrmConfigStatusClass.prototype.markEntityReady = function(entityId, generation)
+	{
+		var state = this.entityStates[entityId];
+		if(!state || state.status !== 'loaded')
+		{
+			return Promise.resolve();
+		}
+
+		return this.ensureEntityCharts(entityId).then(function() {
+			return this.nextAnimationFrame();
+		}.bind(this)).then(function() {
+			return this.nextAnimationFrame();
+		}.bind(this)).then(function() {
+			if(
+				!this.saving
+				&& this.entityId === entityId
+				&& state.status === 'loaded'
+				&& state.generation === generation
+			)
+			{
+				var slot = this.getEntityContent(entityId);
+				if(slot)
+				{
+					slot.removeAttribute('aria-busy');
+					slot.setAttribute('data-load-state', 'ready');
+				}
+			}
+		});
 	};
 
 	CrmConfigStatusClass.prototype.statusReset = function()
@@ -191,7 +551,7 @@ BX.CrmConfigStatusClass = (function ()
 
 		var fieldEditName = this.searchElement('input', this.fieldEditNameIdPrefix+fieldId);
 		fieldEditName.focus();
-		fieldEditName.selectionStart = BX(this.fieldEditNameIdPrefix+fieldId+'').value.length;
+		fieldEditName.selectionStart = fieldEditName.value.length;
 	};
 
 	CrmConfigStatusClass.prototype.openPopupBeforeDeleteField = function(fieldId)
@@ -257,7 +617,7 @@ BX.CrmConfigStatusClass = (function ()
 			}
 		});
 
-		BX(this.contentIdPrefix+this.entityId).appendChild(fieldHidden);
+		this.getEntityContent(this.entityId).appendChild(fieldHidden);
 		parentNode.removeChild(fieldDiv);
 		this.recalculateSort();
 	};
@@ -446,7 +806,7 @@ BX.CrmConfigStatusClass = (function ()
 
 	CrmConfigStatusClass.prototype.searchElement = function(tag, id)
 	{
-		var element = BX.findChildren(BX(this.contentIdPrefix+this.entityId),
+		var element = BX.findChildren(this.getEntityContent(this.entityId),
 			{'tag': tag, 'attribute': {'id': id}}, true);
 		if(element[0])
 		{
@@ -458,7 +818,7 @@ BX.CrmConfigStatusClass = (function ()
 	CrmConfigStatusClass.prototype.findStageElement = function(entityId, fieldId)
 	{
 		var elements = BX.findChildren(
-			BX(this.contentIdPrefix+entityId),
+			this.getEntityContent(entityId),
 			{'tag': 'div', 'attribute': {'id': this.mainDivStorageFieldIdPrefix+fieldId}},
 			true
 		);
@@ -469,7 +829,7 @@ BX.CrmConfigStatusClass = (function ()
 	CrmConfigStatusClass.prototype.findStageControl = function(entityId, tag, id)
 	{
 		var elements = BX.findChildren(
-			BX(this.contentIdPrefix+entityId),
+			this.getEntityContent(entityId),
 			{'tag': tag, 'attribute': {'id': id}},
 			true
 		);
@@ -528,6 +888,12 @@ BX.CrmConfigStatusClass = (function ()
 			deleteStage: this.deleteStageFromEditor.bind(this),
 			removeDraft: this.removeStageEditorDraft.bind(this)
 		});
+
+		if(this.seed)
+		{
+			this.bindEntity(this.entityId);
+			return;
+		}
 
 		for(var i = 0; i < CrmConfigStatusClass.semanticEntityTypes.length; i++)
 		{
@@ -597,18 +963,16 @@ BX.CrmConfigStatusClass = (function ()
 		stageElement.style.background = visual.backgroundColor;
 		stageElement.style.color = visual.textColor;
 
-		var icons = BX.findChildren(stageElement, {
-			'tag': 'span',
-			'attribute': {'id': 'transaction-stage-phase-icon'}
-		}, true) || [];
+		// Server markup has no repeated id markers, so parts are found by their base classes.
+		var icons = stageElement.querySelectorAll('[data-class^="transaction-stage-phase-icon"]');
 		for(var i = 0; i < icons.length; i++)
 		{
 			icons[i].className = visual.iconClass+' '+icons[i].getAttribute('data-class');
 		}
 
-		var phasePanels = BX.findChildren(stageElement, {
-			'attribute': {'id': 'phase-panel'}
-		}, true) || [];
+		var phasePanels = stageElement.querySelectorAll(
+			'[data-class="transaction-stage-phase-panel"], [data-class="transaction-stage-phase-title"]'
+		);
 		for(var j = 0; j < phasePanels.length; j++)
 		{
 			phasePanels[j].className = visual.blockClass+' '+phasePanels[j].getAttribute('data-class');
@@ -799,7 +1163,7 @@ BX.CrmConfigStatusClass = (function ()
 		var semantics = '';
 		var categoryId = CrmConfigStatusClass.getCategoryId(this.entityId);
 
-		if(parentNode.id == 'final-storage-'+this.entityId)
+		if(parentNode.id == this.finalStorageFieldIdPrefix+this.entityId)
 		{
 			color = this.defaultFinalUnSuccessColor;
 			this.addCellFinalScale();
@@ -856,9 +1220,9 @@ BX.CrmConfigStatusClass = (function ()
 
 	CrmConfigStatusClass.prototype.recalculateSort = function()
 	{
-		var fieldId, parentId;
+		var fieldId, parentId, number = 0;
 
-		var structureFields = BX.findChildren(BX(this.contentIdPrefix+this.entityId),
+		var structureFields = BX.findChildren(this.getEntityContent(this.entityId),
 			{'tag': 'div', 'attribute': {'data-calculate': '1'}}, true);
 		if(!structureFields)
 		{
@@ -867,6 +1231,11 @@ BX.CrmConfigStatusClass = (function ()
 
 		for(var i = 0; i < structureFields.length; i++)
 		{
+			fieldId = structureFields[i].getAttribute('id').replace(this.mainDivStorageFieldIdPrefix, '');
+			if(fieldId === '')
+			{
+				continue;
+			}
 			parentId = structureFields[i].parentNode.id;
 
 			if(parentId == this.extraStorageFieldIdPrefix+this.entityId)
@@ -878,9 +1247,8 @@ BX.CrmConfigStatusClass = (function ()
 				structureFields[i].setAttribute('data-success', '0');
 			}
 
-			var number = i+1;
+			number++;
 			var sort = number*10;
-			fieldId = structureFields[i].getAttribute('id').replace(this.mainDivStorageFieldIdPrefix, '');
 
 			var inputFields = BX.findChildren(structureFields[i], {'tag': 'input', 'attribute': {'data-onblur': '1'}}, true);
 			if(inputFields.length)
@@ -904,7 +1272,7 @@ BX.CrmConfigStatusClass = (function ()
 
 		if(this.initAmChart && this.hasSemantics)
 		{
-			var successFields = BX.findChildren(BX(this.contentIdPrefix+this.entityId),
+			var successFields = BX.findChildren(this.getEntityContent(this.entityId),
 				{'tag': 'div', 'attribute': {'data-success': '1'}}, true);
 			if(successFields)
 			{
@@ -912,11 +1280,14 @@ BX.CrmConfigStatusClass = (function ()
 				for(var k = 0; k < successFields.length; k++)
 				{
 					fieldId = successFields[k].getAttribute('id').replace(this.mainDivStorageFieldIdPrefix, '');
-					this.successFields[this.entityId][k] = this.data[this.entityId][fieldId];
+					if(fieldId !== '')
+					{
+						this.successFields[this.entityId].push(this.data[this.entityId][fieldId]);
+					}
 				}
 			}
 
-			var unSuccessFields = BX.findChildren(BX(this.contentIdPrefix+this.entityId),
+			var unSuccessFields = BX.findChildren(this.getEntityContent(this.entityId),
 				{'tag': 'div', 'attribute': {'data-success': '0'}}, true);
 			if(successFields)
 			{
@@ -924,11 +1295,14 @@ BX.CrmConfigStatusClass = (function ()
 				for(var j = 0; j < unSuccessFields.length; j++)
 				{
 					fieldId = unSuccessFields[j].getAttribute('id').replace(this.mainDivStorageFieldIdPrefix, '');
-					this.unSuccessFields[this.entityId][j] = this.data[this.entityId][fieldId];
+					if(fieldId !== '')
+					{
+						this.unSuccessFields[this.entityId].push(this.data[this.entityId][fieldId]);
+					}
 				}
 			}
 
-			AmCharts.handleLoad();
+			this.refreshEntityCharts(this.entityId);
 		}
 
 		this.changeCellScale();
@@ -1160,7 +1534,10 @@ BX.CrmConfigStatusClass = (function ()
 		}
 
 		domElement = BX.create('div', {
-			props: {id: this.mainDivStorageFieldIdPrefix+fieldObject.ID, className: 'transaction-stage-phase draghandle'},
+			props: {
+				id: this.mainDivStorageFieldIdPrefix+fieldObject.ID,
+				className: 'transaction-stage-phase draghandle'
+			},
 			attrs: {
 				ondblclick: 'BX["'+this.jsClass+'"].editField(\''+fieldObject.ID+'\');',
 				'data-sort': fieldObject.SORT,
@@ -1214,12 +1591,15 @@ BX.CrmConfigStatusClass = (function ()
 					children: [
 						BX.create('span', {
 							props: {
-								id: this.spanStoringNameIdPrefix+fieldObject.ID,
+									id: this.spanStoringNameIdPrefix+fieldObject.ID,
 								className: 'transaction-stage-phase-title-inner'
 							},
 							children: [
 								BX.create('span', {
-									props: {id: this.fieldNameIdPrefix+fieldObject.ID, className: 'transaction-stage-phase-name'},
+									props: {
+										id: this.fieldNameIdPrefix+fieldObject.ID,
+										className: 'transaction-stage-phase-name'
+									},
 									html: fieldObject.ID+'. '+BX.util.htmlspecialchars(fieldObject.NAME)
 								}),
 								BX.create('span', {
@@ -1286,7 +1666,7 @@ BX.CrmConfigStatusClass = (function ()
 					}
 				}),
 				BX.create('input', {
-					props: {id: 'stage-categoryId-' + fieldObject.ID},
+					props: {id: 'stage-categoryId-'+fieldObject.ID},
 					attrs: {
 						type: 'hidden',
 						name: 'LIST['+this.entityId+']['+fieldObject.ID+'][CATEGORY_ID]',
@@ -1302,7 +1682,7 @@ BX.CrmConfigStatusClass = (function ()
 	CrmConfigStatusClass.prototype.getNewStatusId = function()
 	{
 		var newStatusId = 0;
-		var listInputStatusId = BX.findChildren(BX(this.contentIdPrefix+this.entityId),
+		var listInputStatusId = BX.findChildren(this.getEntityContent(this.entityId),
 			{'tag': 'input', 'attribute': {'data-status-id': '1'}}, true);
 
 		if(!listInputStatusId)
@@ -1470,47 +1850,216 @@ BX.CrmConfigStatusClass = (function ()
 			return;
 		}
 
+		if(this.seed)
+		{
+			for(var s = 0; s < this.seed.entityOrder.length; s++)
+			{
+				var state = this.entityStates[this.seed.entityOrder[s]];
+				var visitedAndLoaded = state && state.visited && state.status === 'loaded';
+				if(visitedAndLoaded && this.hasEntityChanges(this.seed.entityOrder[s]))
+				{
+					return BX.message('CRM_STATUS_CHECK_CHANGES');
+				}
+			}
+
+			return;
+		}
+
 		var newTotalNumberFields = 0, changes = false;
 		for(var k in this.data)
 		{
 			for(var i in this.data[k])
 			{
 				newTotalNumberFields++;
-
-				if (this.oldData[k] && this.oldData[k][i])
+				if(this.oldData[k] && this.oldData[k][i])
 				{
-					var newSort = parseInt(this.data[k][i].SORT),
-						oldSort = parseInt(this.oldData[k][i].SORT),
-						newName = this.data[k][i].NAME.toLowerCase(),
-						oldName = this.oldData[k][i].NAME.toLowerCase(),
-						newColor = this.data[k][i].COLOR.toLowerCase(),
-						oldColor = this.oldData[k][i].COLOR.toLowerCase(),
-						newDescription = this.data[k][i].DESCRIPTION || '',
-						oldDescription = this.oldData[k][i].DESCRIPTION || '';
-
-					if (
-						(newSort !== oldSort)
-						|| (newName !== oldName)
-						|| (newColor !== oldColor)
-						|| (newDescription !== oldDescription)
-					)
-					{
-						changes = true;
-						break;
-					}
+					changes = changes
+						|| parseInt(this.data[k][i].SORT) !== parseInt(this.oldData[k][i].SORT)
+						|| this.data[k][i].NAME.toLowerCase() !== this.oldData[k][i].NAME.toLowerCase()
+						|| this.data[k][i].COLOR.toLowerCase() !== this.oldData[k][i].COLOR.toLowerCase()
+						|| (this.data[k][i].DESCRIPTION || '') !== (this.oldData[k][i].DESCRIPTION || '');
 				}
 			}
 		}
-
 		if(this.totalNumberFields !== newTotalNumberFields || changes)
 		{
 			return BX.message('CRM_STATUS_CHECK_CHANGES');
 		}
 	};
 
+	CrmConfigStatusClass.prototype.seedPostControls = function(entityId)
+	{
+		var controls = [];
+		var rows = this.seed.entities[entityId].postRows;
+		for(var i = 0; i < rows.length; i++)
+		{
+			var fields = rows[i].fields;
+			for(var field in fields)
+			{
+				if(fields.hasOwnProperty(field))
+				{
+					controls.push({
+						name: 'LIST['+entityId+']['+rows[i].id+']['+field+']',
+						value: fields[field]
+					});
+				}
+			}
+		}
+
+		return controls;
+	};
+
+	CrmConfigStatusClass.prototype.serializeLoadedEntity = function(entityId)
+	{
+		var content = this.getEntityContent(entityId);
+		if(!content)
+		{
+			return this.seedPostControls(entityId);
+		}
+
+		var prefix = 'LIST['+entityId+'][';
+		var controls = content.querySelectorAll('input[name], select[name], textarea[name]');
+		var result = [];
+		var seen = {};
+		for(var i = 0; i < controls.length; i++)
+		{
+			if(controls[i].name.indexOf(prefix) !== 0
+				|| controls[i].name.indexOf(prefix+'][') === 0
+				|| seen[controls[i].name])
+			{
+				continue;
+			}
+			seen[controls[i].name] = true;
+			result.push({name: controls[i].name, value: controls[i].value});
+		}
+
+		return result;
+	};
+
+	CrmConfigStatusClass.prototype.hasEntityChanges = function(entityId)
+	{
+		var original = this.seedPostControls(entityId);
+		var current = this.serializeLoadedEntity(entityId);
+		if(original.length !== current.length)
+		{
+			return true;
+		}
+
+		var originalByName = {};
+		for(var i = 0; i < original.length; i++)
+		{
+			originalByName[original[i].name] = original[i].value;
+		}
+		for(var j = 0; j < current.length; j++)
+		{
+			if(!originalByName.hasOwnProperty(current[j].name))
+			{
+				return true;
+			}
+			var field = current[j].name.substring(current[j].name.lastIndexOf('[') + 1, current[j].name.length - 1);
+			var oldValue = originalByName[current[j].name];
+			var newValue = current[j].value;
+			if(field === 'SORT')
+			{
+				if(parseInt(oldValue) !== parseInt(newValue))
+				{
+					return true;
+				}
+			}
+			else if(field === 'VALUE' || field === 'COLOR')
+			{
+				if(String(oldValue).toLowerCase() !== String(newValue).toLowerCase())
+				{
+					return true;
+				}
+			}
+			else if(field === 'DESCRIPTION'
+				&& String(oldValue).replace(/\r\n?/g, '\n') !== String(newValue).replace(/\r\n?/g, '\n'))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	};
+
+	CrmConfigStatusClass.prototype.freezeListForSubmit = function()
+	{
+		var fragment = document.createDocumentFragment();
+		if(!this.seed)
+		{
+			return fragment;
+		}
+
+		this.saving = true;
+		var frozen = [];
+		for(var i = 0; i < this.seed.entityOrder.length; i++)
+		{
+			var entityId = this.seed.entityOrder[i];
+			var state = this.entityStates[entityId];
+			if(state)
+			{
+				state.generation++;
+			}
+			if(!this.seed.entities[entityId] || !state || !state.visited)
+			{
+				continue;
+			}
+			var controls = state.status === 'loaded'
+				? this.serializeLoadedEntity(entityId)
+				: this.seedPostControls(entityId);
+			for(var controlIndex = 0; controlIndex < controls.length; controlIndex++)
+			{
+				frozen.push(controls[controlIndex]);
+			}
+		}
+
+		var form = document.forms.crmStatusForm;
+		var existing = form ? form.querySelectorAll('input[name], select[name], textarea[name]') : [];
+		for(var j = 0; j < existing.length; j++)
+		{
+			if(existing[j].name.indexOf('LIST[') === 0)
+			{
+				existing[j].disabled = true;
+			}
+		}
+		for(var k = 0; k < frozen.length; k++)
+		{
+			var hidden = document.createElement('input');
+			hidden.type = 'hidden';
+			hidden.name = frozen[k].name;
+			hidden.value = frozen[k].value;
+			fragment.appendChild(hidden);
+		}
+
+		return fragment;
+	};
+
 	CrmConfigStatusClass.prototype.confirmSubmit = function()
 	{
+		// A repeated POST would add new stages twice, so the form stays submitted until the page reloads.
+		if(this.checkSubmit)
+		{
+			return false;
+		}
+
+		if(this.seed && !this.submitContainer)
+		{
+			this.submitContainer = document.createElement('div');
+			this.submitContainer.style.display = 'none';
+			this.submitContainer.setAttribute('data-crm-config-status-submit', this.instanceId);
+			this.submitContainer.appendChild(this.freezeListForSubmit());
+			document.forms.crmStatusForm.appendChild(this.submitContainer);
+		}
 		this.checkSubmit = true;
+
+		var saveButton = document.forms.crmStatusForm.querySelector('input[type="submit"]');
+		if(saveButton)
+		{
+			saveButton.disabled = true;
+		}
+
+		return true;
 	};
 
 	/* For fix statuses */
@@ -1550,8 +2099,10 @@ BX.CrmConfigStatusClass = (function ()
 		}
 
 		var fieldId = objColorPicker.pWnd.getAttribute('data-img');
-		var fields = BX.findChildren(BX(this.contentIdPrefix+this.entityId),
-			{'tag': 'div', 'attribute': {'id': this.mainDivStorageFieldIdPrefix+fieldId}}, true);
+		var fields = BX.findChildren(this.getEntityContent(this.entityId),
+			{'tag': 'div', 'attribute': {
+				'id': this.mainDivStorageFieldIdPrefix+fieldId
+			}}, true);
 
 		if(fields.length)
 		{
@@ -1574,8 +2125,10 @@ BX.CrmConfigStatusClass = (function ()
 			return;
 		}
 
-		var hiddenInputColor = BX.findChildren(BX(this.contentIdPrefix+this.entityId),
-			{'tag': 'input', 'attribute': {'id': 'stage-color-'+fieldId}}, true);
+		var hiddenInputColor = BX.findChildren(this.getEntityContent(this.entityId),
+			{'tag': 'input', 'attribute': {
+				'id': 'stage-color-'+fieldId
+			}}, true);
 		if(hiddenInputColor[0])
 		{
 			hiddenInputColor[0].value = color;
@@ -1588,50 +2141,46 @@ BX.CrmConfigStatusClass = (function ()
 	CrmConfigStatusClass.prototype.initAmCharts = function()
 	{
 		this.initAmChart = true;
-		if (AmCharts.isReady)
+		this.amChartsReadyPromise = new Promise(function(resolve) {
+			if(AmCharts.isReady)
+			{
+				resolve();
+				return;
+			}
+			AmCharts.ready(resolve);
+		});
+
+		if(this.seed && this.entityStates[this.entityId])
 		{
-			this.renderAmCharts();
+			this.bindEntity(this.entityId);
+			this.markEntityReady(this.entityId, this.entityStates[this.entityId].generation);
 		}
 		else
 		{
-			AmCharts.ready(BX.delegate(this.renderAmCharts, this));
-		}
-
-		if(this.hasSemantics)
-		{
-			AmCharts.handleLoad();
+			this.renderAmCharts();
 		}
 	};
 
 	CrmConfigStatusClass.prototype.renderAmCharts = function()
 	{
-		var charts = [];
-		for(var k in this.initialFields)
+		if(this.hasSemantics)
 		{
-			charts.push(BX(this.funnelSuccessIdPrefix+k));
-			charts.push(BX(this.funnelUnSuccessIdPrefix+k));
+			return this.ensureEntityCharts(this.entityId);
 		}
 
-		if(!charts.length)
-		{
-			return;
-		}
+		return Promise.resolve();
+	};
 
-		for(var i = 0; i < charts.length; i++)
-		{
-			if(!charts[i].id)
-				continue;
-
-			this.getDataForAmCharts(charts[i].id);
-
-			var chart = AmCharts.makeChart(charts[i].id, {
-				"type": "funnel",
-				"theme": "none",
-				"titleField": "title",
-				"valueField": "value",
-				"dataProvider": this.dataFunnel,
-				"colors": this.colorFunnel,
-				"labelsEnabled": false,
+	CrmConfigStatusClass.prototype.createChart = function(elementId, data)
+	{
+		return AmCharts.makeChart(elementId, {
+					"type": "funnel",
+					"theme": "none",
+					"titleField": "title",
+					"valueField": "value",
+					"dataProvider": data.dataProvider,
+					"colors": data.colors,
+					"labelsEnabled": false,
 				"marginRight": 35,
 				"marginLeft": 35,
 				"labelPosition": "center",
@@ -1646,45 +2195,106 @@ BX.CrmConfigStatusClass = (function ()
 				"outlineThickness": 1,
 				"neckHeight": "30%",
 				"balloonText": "[[title]]",
-				"export": {
-					"enabled": true
-				}
-			});
-		}
+					"export": {
+						"enabled": true
+					}
+				});
 	};
 
-	CrmConfigStatusClass.prototype.getDataForAmCharts = function(chartId)
+	CrmConfigStatusClass.prototype.getChartData = function(entityId, success)
 	{
-		var fields = [], color = '', success = false;
-		if(chartId == this.funnelSuccessIdPrefix+this.entityId)
-		{
-			fields = this.successFields[this.entityId];
-			color = this.getDefaultColor();
-			success = true;
-		}
-		else if(chartId == this.funnelUnSuccessIdPrefix+this.entityId)
-		{
-			fields = this.unSuccessFields[this.entityId];
-			color = this.defaultFinalUnSuccessColor;
-		}
-
-		this.dataFunnel = [];
-		this.colorFunnel = [];
+		var fields = success ? this.successFields[entityId] : this.unSuccessFields[entityId];
+		var color = success ? this.getDefaultColor(entityId) : this.defaultFinalUnSuccessColor;
+		var dataProvider = [];
+		var colors = [];
+		fields = fields || [];
 		for(var i = 0; i < fields.length; i++)
 		{
 			if(i == (fields.length -1) && success)
 			{
 				color = this.defaultFinalSuccessColor;
 			}
-			this.dataFunnel[i] = {'title': BX.util.htmlspecialchars(fields[i].NAME), 'value': 1};
+			dataProvider[i] = {'title': BX.util.htmlspecialchars(fields[i].NAME), 'value': 1};
 			if(fields[i].COLOR)
 			{
-				this.colorFunnel[i] = fields[i].COLOR;
+				colors[i] = fields[i].COLOR;
 			}
 			else
 			{
-				this.colorFunnel[i] = color;
+				colors[i] = color;
 			}
+		}
+
+		return {dataProvider: dataProvider, colors: colors};
+	};
+
+	CrmConfigStatusClass.prototype.getDataForAmCharts = function(chartId)
+	{
+		var successId = this.funnelSuccessIdPrefix+this.entityId;
+		var data = this.getChartData(this.entityId, chartId === successId);
+		this.dataFunnel = data.dataProvider;
+		this.colorFunnel = data.colors;
+	};
+
+	CrmConfigStatusClass.prototype.ensureEntityCharts = function(entityId)
+	{
+		var state = this.entityStates[entityId];
+		var entity = this.seed && this.seed.entities ? this.seed.entities[entityId] : null;
+		if(!state || !entity || !entity.hasSemantics)
+		{
+			return Promise.resolve();
+		}
+
+		return this.amChartsReadyPromise.then(function() {
+			if(state.status !== 'loaded')
+			{
+				return;
+			}
+			if(state.successChart && state.failureChart)
+			{
+				if(typeof state.successChart.validateSize === 'function')
+				{
+					state.successChart.validateSize();
+				}
+				if(typeof state.failureChart.validateSize === 'function')
+				{
+					state.failureChart.validateSize();
+				}
+				return;
+			}
+
+			var successId = this.funnelSuccessIdPrefix+entityId;
+			var failureId = this.funnelUnSuccessIdPrefix+entityId;
+			if(!BX(successId) || !BX(failureId))
+			{
+				return;
+			}
+			state.successChart = this.createChart(successId, this.getChartData(entityId, true));
+			state.failureChart = this.createChart(failureId, this.getChartData(entityId, false));
+		}.bind(this));
+	};
+
+	CrmConfigStatusClass.prototype.refreshEntityCharts = function(entityId)
+	{
+		var state = this.entityStates[entityId];
+		if(!state || !state.successChart || !state.failureChart)
+		{
+			return;
+		}
+
+		var success = this.getChartData(entityId, true);
+		var failure = this.getChartData(entityId, false);
+		state.successChart.dataProvider = success.dataProvider;
+		state.successChart.colors = success.colors;
+		state.failureChart.dataProvider = failure.dataProvider;
+		state.failureChart.colors = failure.colors;
+		if(typeof state.successChart.validateData === 'function')
+		{
+			state.successChart.validateData();
+		}
+		if(typeof state.failureChart.validateData === 'function')
+		{
+			state.failureChart.validateData();
 		}
 	};
 
@@ -1773,7 +2383,7 @@ BX.CrmConfigStatusClass = (function ()
 
 		this.windowSize = BX.GetWindowInnerSize();
 		this.scrollPosition = BX.GetWindowScrollPos();
-		this.contentPosition = BX.pos(BX(this.contentIdPrefix+this.entityId));
+		this.contentPosition = BX.pos(this.getEntityContent(this.entityId));
 		this.footerPosition = BX.pos(this.footer);
 
 		this.limit = this.contentPosition.top;

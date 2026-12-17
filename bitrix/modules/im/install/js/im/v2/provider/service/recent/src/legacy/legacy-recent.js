@@ -5,6 +5,7 @@ import { RestMethod, RecentType } from 'im.v2.const';
 import { CopilotManager } from 'im.v2.lib.copilot';
 import { LayoutManager } from 'im.v2.lib.layout';
 import { Logger } from 'im.v2.lib.logger';
+import { MessageService } from 'im.v2.provider.service.message';
 import { RecentManager } from 'im.v2.lib.recent';
 import { type ImModelRecentItem } from 'im.v2.model';
 import { type RawLegacyRecentItem } from 'im.v2.provider.service.types';
@@ -142,22 +143,31 @@ export class LegacyRecentService
 
 	async requestItems({ firstPage = false } = {}): Promise
 	{
-		const queryParams = this.getQueryParams(firstPage);
+		const store = Core.getStore();
+		let loadToken = null;
+		try
+		{
+			loadToken = await store.dispatch('messages/beginRecentGenerationLoad');
+			const queryParams = this.getQueryParams(firstPage);
+			const result: RestResult = await Core.getRestClient().callMethod(RestMethod.imRecentList, queryParams)
+				.catch((errorResult: RestResult) => {
+					console.error('Im.RecentList: page request error', errorResult.error());
+					throw errorResult;
+				});
 
-		const result: RestResult = await Core.getRestClient().callMethod(RestMethod.imRecentList, queryParams)
-			.catch((errorResult: RestResult) => {
-				console.error('Im.RecentList: page request error', errorResult.error());
-			});
+			this.pagesLoaded++;
+			Logger.warn(`Im.RecentList: ${firstPage ? 'First' : this.pagesLoaded} page request result`, result.data());
+			const { hasMore } = result.data();
+			this.#handlePaginationField(result.data());
+			this.hasMoreItems = hasMore;
 
-		this.pagesLoaded++;
-		Logger.warn(`Im.RecentList: ${firstPage ? 'First' : this.pagesLoaded} page request result`, result.data());
-		const { hasMore } = result.data();
-		this.#handlePaginationField(result.data());
-		this.hasMoreItems = hasMore;
-
-		this.isLoading = false;
-
-		return this.updateModels(result.data());
+			return await this.updateModels(result.data(), loadToken);
+		}
+		finally
+		{
+			this.isLoading = false;
+			await store.dispatch('messages/endRecentGenerationLoad', loadToken);
+		}
 	}
 
 	getQueryParams(firstPage: boolean): JsonObject
@@ -180,7 +190,7 @@ export class LegacyRecentService
 		});
 	}
 
-	updateModels(rawData): Promise
+	async updateModels(rawData, loadToken?: Object): Promise
 	{
 		const extractor = new RecentDataExtractor({ rawData, ...this.getExtractorOptions() });
 		const extractedItems = extractor.getItems();
@@ -199,14 +209,32 @@ export class LegacyRecentService
 		const usersPromise = Core.getStore().dispatch('users/set', users);
 		const dialoguesPromise = Core.getStore().dispatch('chats/set', chats);
 		const autoDeletePromise = Core.getStore().dispatch('chats/autoDelete/set', messagesAutoDeleteConfigs);
-		const messagesPromise = Core.getStore().dispatch('messages/store', messages);
+		const messagesPromise = Promise.all(messages.map((message) => {
+			const current = Core.getStore().getters['messages/getById'](message.id);
+			const preservePreload = !loadToken && current && (current.componentParams?.aiAssistantRecentState
+				|| current.componentParams?.copilotProcess || current.copilotSimpleReasoningPlan);
+			if (preservePreload)
+			{
+				return Promise.resolve();
+			}
+
+			return Core.getStore().dispatch('messages/applyRecentGenerationSnapshot', {
+				message, block: message.block, source: 'rest', loadToken, addToChatCollection: false,
+			});
+		}));
 		const filesPromise = Core.getStore().dispatch('files/set', files);
-		const recentPromise = this.saveRecentItems(recentItems);
+		const recentPromise = messagesPromise.then(async () => {
+			const items = await Core.getStore().dispatch('recent/mergeGenerationLoadSnapshot', {
+				items: recentItems, loadToken,
+			});
+
+			return this.saveRecentItems(items);
+		});
 		const stickersPromise = Core.getStore().dispatch('stickers/messages/set', stickerMessages);
 		const copilotManager = new CopilotManager();
 		const copilotPromise = copilotManager.handleRecentListResponse(copilot);
 
-		return Promise.all([
+		await Promise.all([
 			usersPromise,
 			dialoguesPromise,
 			messagesPromise,
@@ -216,6 +244,7 @@ export class LegacyRecentService
 			autoDeletePromise,
 			stickersPromise,
 		]);
+		void MessageService.getPreviewLoader().ensure(messages.map((message) => message.id));
 	}
 
 	// Every page and the preloaded one pass here. The depth the list has been given only grows: the first page

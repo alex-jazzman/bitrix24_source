@@ -11,6 +11,8 @@ declare type StickerPackViewerProps = {
 	packType: StickerPackType,
 	close: () => void,
 	canEditPack: boolean,
+	/** The widget the view lives in: a toast is drawn inside it, never under it. */
+	parentWidget?: LayoutWidget,
 };
 
 declare type StickerPackViewerState = {

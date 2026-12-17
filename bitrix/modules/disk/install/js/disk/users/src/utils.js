@@ -1,4 +1,3 @@
-import 'main.polyfill.intersectionobserver';
 import { Type } from 'main.core';
 
 const allowedProtocols = new Set(['http:', 'https:']);

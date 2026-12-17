@@ -1,4 +1,4 @@
-import { Dom, Tag, Type, BaseError, Event, Runtime } from 'main.core';
+import { Dom, Tag, Type, BaseError, Event, Page, Runtime } from 'main.core';
 import { BaseEvent, EventEmitter } from 'main.core.events';
 import 'sidepanel';
 import {
@@ -77,13 +77,14 @@ type PreparedLayoutOptions = LayoutOptions & {
 	design: LayoutDesignOptions;
 };
 
-type TopWindow = Window & {
+type RootWindow = Window & {
 	BX: { Runtime: typeof Runtime };
 };
 
-function getTopRuntime(): typeof Runtime
+// The top window of the portal: top may belong to another site that frames the portal.
+function getRootRuntime(): typeof Runtime
 {
-	return (top as TopWindow).BX.Runtime;
+	return (Page.getRootWindow() as RootWindow).BX.Runtime;
 }
 
 function prepareOptions(sourceOptions: LayoutOptions = {}): PreparedLayoutOptions
@@ -127,7 +128,7 @@ export class Layout
 	{
 		const preparedOptions = prepareOptions(options);
 
-		return getTopRuntime()
+		return getRootRuntime()
 			.loadExtension(preparedOptions.extensions)
 			.then(() => (new Layout(preparedOptions)).render())
 		;
@@ -137,7 +138,7 @@ export class Layout
 	{
 		const preparedOptions = prepareOptions(options);
 
-		return getTopRuntime()
+		return getRootRuntime()
 			.loadExtension(preparedOptions.extensions)
 			.then(() => new Layout(preparedOptions))
 		;
@@ -339,7 +340,7 @@ export class Layout
 
 		const options = prepareOptions(fallbackOptions);
 
-		return getTopRuntime()
+		return getRootRuntime()
 			.loadExtension(options.extensions)
 			.then(() => {
 				this.#setOptions(options);
@@ -659,7 +660,7 @@ export class Layout
 		const slider = openSliders.find((openSlider) => openSlider.getOverlay()?.contains(container));
 
 		// A layout in the frame of a slider lives in another document.
-		return slider ?? (window === top ? null : SidePanel.Instance.getSliderByWindow(window));
+		return slider ?? (window === Page.getRootWindow() ? null : SidePanel.Instance.getSliderByWindow(window));
 	}
 
 	#getScrollWidth(): number

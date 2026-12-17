@@ -1,14 +1,18 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Call = this.BX.Call || {};
-(function (exports, call_lib_syncTabBannerLauncher, im_call_compatible, main_core, main_core_events, im_v2_application_core, im_v2_const, im_v2_lib_guest, im_v2_lib_logger, im_v2_provider_service_chat, call_application_conferenceChannel, call_const, call_mapping, call_engine_registry, call_lib_callSliderManager, im_public, im_v2_lib_promo, im_v2_lib_slider, im_v2_lib_soundNotification, ui_buttons, im_v2_lib_access, ui_notification, im_v2_lib_feature) {
+(function (exports, call_lib_syncTabBannerLauncher, im_call_compatible, main_core, main_core_events, im_v2_application_core, im_v2_const, im_v2_lib_guest, im_v2_lib_logger, im_v2_provider_service_chat, call_application_conferenceChannel, call_const, call_mapping, call_engine_registry, call_lib_callSliderManager, call_lib_embeddedChatHost, im_public, im_v2_lib_promo, im_v2_lib_slider, im_v2_lib_soundNotification, ui_buttons, im_v2_lib_access, ui_notification, im_v2_lib_feature) {
 	'use strict';
 
+	const isRecentCallJoined = (recentCalls, uuid) => (recentCalls ?? []).some(item => item.call?.uuid === uuid && item.state === im_v2_const.RecentCallStatus.joined);
 	const createMessengerFacade = deps => {
 		const {
 			ui
 		} = deps;
 		const openMessenger = (dialogId, force = false) => {
+			if (deps.embeddedChatRouter?.route(dialogId)) {
+				return Promise.resolve();
+			}
 			if (!force) {
 				const dialog = deps.getDialog(dialogId);
 				if (dialog && dialog.type === im_v2_const.ChatType.taskComments) {
@@ -46,7 +50,102 @@ this.BX.Call = this.BX.Call || {};
 			stopRepeatSound: (type, skipBroadcast = false) => ui.stopSound(type, skipBroadcast),
 			showUserSelector: deps.showUserSelector,
 			getCurrentUser: () => deps.getCurrentUser(),
-			isCallJoinedOnDevice: callUuid => (deps.getRecentCalls() ?? []).some(item => item.call?.uuid === callUuid && item.state === im_v2_const.RecentCallStatus.joined)
+			isCallJoinedOnDevice: callUuid => isRecentCallJoined(deps.getRecentCalls(), callUuid)
+		};
+	};
+
+	const CALL_CREATED_EVENT = 'CallEvents::callCreated';
+	const CALL_DESTROYED_EVENT = 'CallEvents::callDestroyed';
+	const CALL_START_FAILED_EVENT = 'CallEvents::callStartFailed';
+	function toLegacyId(rawId) {
+		if (!main_core.Type.isNumber(rawId) && !main_core.Type.isString(rawId)) {
+			return null;
+		}
+		const id = Number(rawId);
+		return Number.isInteger(id) && id > 0 ? id : null;
+	}
+	function keyOf(uuid, rawId) {
+		return {
+			uuid: main_core.Type.isStringFilled(uuid) ? uuid : null,
+			id: toLegacyId(rawId)
+		};
+	}
+	function createdCallOf(baseEvent) {
+		const call = baseEvent.getData()?.[0]?.call;
+		const dialogId = call?.associatedEntity?.id;
+		if (!dialogId) {
+			return null;
+		}
+		return {
+			key: keyOf(call.uuid, call.id),
+			dialogId,
+			instance: call
+		};
+	}
+	function isDestroyedCall(call, callId) {
+		if (call.key.uuid !== null && call.key.uuid === callId) {
+			return true;
+		}
+		return call.key.id !== null && call.key.id === toLegacyId(callId);
+	}
+	const createEmbeddedCallSource = deps => {
+		const createdCalls = new Map();
+		deps.events.subscribe(CALL_CREATED_EVENT, baseEvent => {
+			const call = createdCallOf(baseEvent);
+			if (call) {
+				createdCalls.set(call.dialogId, call);
+			}
+		});
+		deps.events.subscribe(CALL_DESTROYED_EVENT, baseEvent => {
+			const callId = baseEvent.getData()?.[0]?.callId;
+			createdCalls.forEach((call, dialogId) => {
+				if (isDestroyedCall(call, callId)) {
+					createdCalls.delete(dialogId);
+				}
+			});
+		});
+		return {
+			getDialogCall(dialogId) {
+				const active = deps.getActiveCall();
+				if (active && active.dialogId === dialogId) {
+					return {
+						key: keyOf(active.uuid, active.raw?.id),
+						dialogId,
+						instance: active.raw
+					};
+				}
+				return createdCalls.get(dialogId) ?? null;
+			},
+			onCallCreated(listener) {
+				const handler = baseEvent => {
+					const call = createdCallOf(baseEvent);
+					if (call) {
+						listener(call);
+					}
+				};
+				deps.events.subscribe(CALL_CREATED_EVENT, handler);
+				return () => {
+					deps.events.unsubscribe(CALL_CREATED_EVENT, handler);
+				};
+			},
+			onCallStartFailed(listener) {
+				const handler = () => listener();
+				deps.events.subscribe(CALL_START_FAILED_EVENT, handler);
+				return () => {
+					deps.events.unsubscribe(CALL_START_FAILED_EVENT, handler);
+				};
+			},
+			onCallLifecycle(call, handlers) {
+				const source = deps.recentSource();
+				const instance = call.instance;
+				const handleJoin = () => handlers.onJoin();
+				const handleEnd = () => handlers.onEnd();
+				const listeners = [[source.callEvent.onJoin, handleJoin], [source.callEvent.onLeave, handleEnd], [source.callEvent.onDestroy, handleEnd]];
+				listeners.forEach(([event, handler]) => source.addCallListener(instance, event, handler));
+				return () => {
+					listeners.forEach(([event, handler]) => source.removeCallListener(instance, event, handler));
+				};
+			}
 		};
 	};
 
@@ -804,6 +903,176 @@ this.BX.Call = this.BX.Call || {};
 		}
 	}
 
+	const EMBEDDED_CHAT_WAIT_MS = 10000;
+	function runStops(stops) {
+		stops.forEach(stop => stop());
+	}
+	function createWait(dialogId, host) {
+		let key = null;
+		let hasClock = false;
+		let stops = [];
+		let stopsUntilKey = [];
+		return {
+			dialogId,
+			host,
+			getKey: () => key,
+			setKey: callKey => {
+				key = callKey;
+				const current = stopsUntilKey;
+				stopsUntilKey = [];
+				runStops(current);
+			},
+			hasClock: () => hasClock,
+			markClock: () => {
+				hasClock = true;
+			},
+			addStop: stop => {
+				stops.push(stop);
+			},
+			addStopUntilKey: stop => {
+				stopsUntilKey.push(stop);
+			},
+			stop: () => {
+				const current = [...stopsUntilKey, ...stops];
+				stopsUntilKey = [];
+				stops = [];
+				runStops(current);
+			}
+		};
+	}
+	function sameKey(left, right) {
+		if (left.uuid !== null && right.uuid !== null) {
+			return left.uuid === right.uuid;
+		}
+		if (left.id !== null && right.id !== null) {
+			return left.id === right.id;
+		}
+		return false;
+	}
+	class EmbeddedChatRouter {
+		#deps;
+		#wait = null;
+		constructor(deps) {
+			this.#deps = deps;
+		}
+		route(dialogId) {
+			const host = this.#deps.getHost();
+			if (!host) {
+				return false;
+			}
+			const isWindowFull = this.#deps.isCallWindowFull();
+			const isWindowFolded = this.#deps.isCallWindowFolded();
+			if ((isWindowFull || isWindowFolded) && !host.isEmbeddedChatVisible()) {
+				this.#endWaitOfDialogCall(dialogId);
+				return false;
+			}
+			if (host.getEmbeddedDialogId() === dialogId) {
+				return true;
+			}
+			if (isWindowFull) {
+				return this.#showAtOnce(host, dialogId);
+			}
+			this.#startWait(host, dialogId);
+			return true;
+		}
+		#showAtOnce(host, dialogId) {
+			const call = this.#endWaitOfDialogCall(dialogId);
+			return call !== null && host.showCall(call.key);
+		}
+		#endWaitOfDialogCall(dialogId) {
+			const call = this.#deps.calls.getDialogCall(dialogId);
+			if (this.#isWaitOf(dialogId, call)) {
+				this.#endWait(this.#wait);
+			}
+			return call;
+		}
+		#isWaitOf(dialogId, call) {
+			const wait = this.#wait;
+			if (!wait) {
+				return false;
+			}
+			const key = wait.getKey();
+			if (key !== null && call !== null) {
+				return sameKey(key, call.key);
+			}
+			return wait.dialogId === dialogId;
+		}
+		#startWait(host, dialogId) {
+			this.#endWait(this.#wait);
+			const wait = createWait(dialogId, host);
+			this.#wait = wait;
+			this.#keep(wait, this.#deps.calls.onCallStartFailed(() => this.#endWait(wait)));
+			const call = this.#deps.calls.getDialogCall(dialogId);
+			if (call) {
+				this.#watch(wait, call);
+				return;
+			}
+			this.#waitForKey(wait);
+		}
+		#waitForKey(wait) {
+			this.#keepUntilKey(wait, this.#deps.setTimer(EMBEDDED_CHAT_WAIT_MS, () => this.#endWait(wait)));
+			this.#keepUntilKey(wait, wait.host.watchCall({
+				uuid: null,
+				id: null
+			}, () => this.#endWait(wait)));
+			this.#keepUntilKey(wait, this.#deps.calls.onCallCreated(created => {
+				if (this.#wait === wait && wait.getKey() === null && created.dialogId === wait.dialogId) {
+					this.#watch(wait, created);
+				}
+			}));
+		}
+		#watch(wait, call) {
+			if (this.#deps.getHost() !== wait.host) {
+				this.#endWait(wait);
+				return;
+			}
+			wait.setKey(call.key);
+			this.#keep(wait, this.#deps.calls.onCallLifecycle(call, {
+				onJoin: () => this.#startClock(wait),
+				onEnd: () => this.#endWait(wait)
+			}));
+			if (call.key.uuid !== null && this.#deps.isJoined(call.key.uuid)) {
+				this.#startClock(wait);
+			}
+			if (this.#wait !== wait) {
+				return;
+			}
+			if (wait.host.showCall(call.key)) {
+				this.#endWait(wait);
+				return;
+			}
+			this.#keep(wait, wait.host.watchCall(call.key, () => this.#endWait(wait)));
+		}
+		#startClock(wait) {
+			if (this.#wait !== wait || wait.hasClock()) {
+				return;
+			}
+			wait.markClock();
+			this.#keep(wait, this.#deps.setTimer(EMBEDDED_CHAT_WAIT_MS, () => this.#endWait(wait)));
+		}
+		#keep(wait, stop) {
+			if (this.#wait === wait) {
+				wait.addStop(stop);
+				return;
+			}
+			stop();
+		}
+		#keepUntilKey(wait, stop) {
+			if (this.#wait === wait && wait.getKey() === null) {
+				wait.addStopUntilKey(stop);
+				return;
+			}
+			stop();
+		}
+		#endWait(wait) {
+			if (wait === null || this.#wait !== wait) {
+				return;
+			}
+			this.#wait = null;
+			wait.stop();
+		}
+	}
+
 	const RECONCILE_MIN_INTERVAL_MS = 3000;
 	const RECONCILE_FRESH_PRELOAD_MS = 5000;
 	class CallManager {
@@ -1080,7 +1349,8 @@ this.BX.Call = this.BX.Call || {};
 					getMessageCount: () => ImStoreAdapter.getTotalChatCounter(),
 					getDialog: dialogId => this.#getDialog(dialogId),
 					getRecentCalls: () => ImStoreAdapter.getRecentCalls(),
-					showUserSelector: openCallUserSelector
+					showUserSelector: openCallUserSelector,
+					embeddedChatRouter: this.#buildEmbeddedChatRouter()
 				}),
 				events: {
 					[call_mapping.ControllerEvent.onPromoViewed]: event => {
@@ -1100,6 +1370,23 @@ this.BX.Call = this.BX.Call || {};
 					}
 				}
 			};
+		}
+		#buildEmbeddedChatRouter() {
+			return new EmbeddedChatRouter({
+				getHost: () => call_lib_embeddedChatHost.EmbeddedChatHostRegistry.get(),
+				calls: createEmbeddedCallSource({
+					getActiveCall: () => this.#engine?.getActiveCall() ?? null,
+					events: main_core_events.EventEmitter,
+					recentSource: () => call_engine_registry.engineRegistry.getRecentCallsSource()
+				}),
+				isCallWindowFull: () => this.hasVisibleCall(),
+				isCallWindowFolded: () => this.#engine.hasActiveCall() && this.#engine.hasFoldedCall(),
+				isJoined: uuid => isRecentCallJoined(ImStoreAdapter.getRecentCalls(), uuid),
+				setTimer: (ms, callback) => {
+					const timer = setTimeout(callback, ms);
+					return () => clearTimeout(timer);
+				}
+			});
 		}
 		#subscribeToEvents() {
 			main_core_events.EventEmitter.subscribe(im_v2_const.EventType.layout.onLayoutChange, this.#onOpenChat.bind(this));
@@ -1134,5 +1421,5 @@ this.BX.Call = this.BX.Call || {};
 
 	exports.CallManager = CallManager;
 
-})(this.BX.Call.Lib = this.BX.Call.Lib || {}, BX.Call.Lib, BX, BX, BX.Event, BX.Messenger.v2.Application, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.Application, BX.Call.Const, BX.Call.Mapping, BX.Call.EngineProviders.Registry, BX.Call.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.UI, BX.Messenger.v2.Lib, BX.UI.Notification, BX.Messenger.v2.Lib);
+})(this.BX.Call.Lib = this.BX.Call.Lib || {}, BX.Call.Lib, BX, BX, BX.Event, BX.Messenger.v2.Application, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.Application, BX.Call.Const, BX.Call.Mapping, BX.Call.EngineProviders.Registry, BX.Call.Lib, BX.Call.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.UI, BX.Messenger.v2.Lib, BX.UI.Notification, BX.Messenger.v2.Lib);
 //# sourceMappingURL=call-manager.bundle.js.map

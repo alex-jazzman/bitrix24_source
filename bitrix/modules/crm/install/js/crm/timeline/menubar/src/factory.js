@@ -14,6 +14,7 @@ import RestPlacementWithLayout from './items/restplacement/withlayout';
 import RestPlacementWithSlider from './items/restplacement/withslider';
 import Sharing from './items/sharing';
 import Message from './items/sms/message';
+import StaffTrackVisit from './items/stafftrack-visit';
 import Sync from './items/sync/sync';
 import Task from './items/task';
 import ToDo from './items/todo/todo';
@@ -79,6 +80,9 @@ export default class Factory
 				break;
 			case 'sync':
 				item = new Sync();
+				break;
+			case 'stafftrack_visit':
+				item = new StaffTrackVisit();
 				break;
 			default:
 				item = null;

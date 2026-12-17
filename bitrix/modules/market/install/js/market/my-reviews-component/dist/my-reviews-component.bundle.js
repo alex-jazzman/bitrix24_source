@@ -104,7 +104,7 @@ this.BX = this.BX || {};
 				if (this.isSiteTemplate) {
 					return this.review.SITE_PREVIEW;
 				}
-				return "/bitrix/js/market/images/backgrounds/" + this.getIndex + ".png";
+				return `/bitrix/js/market/images/backgrounds/${this.getIndex}.webp`;
 			},
 			getIndex: function () {
 				return parseInt(this.reviewIndex, 10) % 30 + 1;

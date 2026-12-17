@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
 this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
-(function (exports, main_core, tasks_v2_core, tasks_v2_component_elements_participants, tasks_v2_lib_idUtils, tasks_v2_provider_service_taskService, tasks_v2_lib_analytics, tasks_v2_const, ui_system_chip_vue, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_lib_fieldHighlighter, tasks_v2_lib_showLimit, tasks_v2_lib_entitySelectorDialog, tasks_v2_lib_userSelectorDialog) {
+(function (exports, main_core, tasks_v2_core, tasks_v2_const, tasks_v2_component_elements_participants, tasks_v2_lib_idUtils, tasks_v2_provider_service_taskService, tasks_v2_lib_analytics, ui_system_chip_vue, ui_iconSet_api_vue, ui_iconSet_outline, tasks_v2_lib_fieldHighlighter, tasks_v2_lib_showLimit, tasks_v2_lib_entitySelectorDialog, tasks_v2_lib_userSelectorDialog) {
 	'use strict';
 
 	const auditorsMeta = Object.freeze({
@@ -25,6 +25,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		},
 		setup() {
 			return {
+				CardType: tasks_v2_const.CardType,
 				auditorsMeta
 			};
 		},
@@ -39,6 +40,9 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			isEdit() {
 				return tasks_v2_lib_idUtils.idUtils.isReal(this.taskId);
 			},
+			isTemplateTask() {
+				return tasks_v2_lib_idUtils.idUtils.isTemplate(this.taskId);
+			},
 			isLocked() {
 				return !tasks_v2_core.Core.getParams().restrictions.stakeholder.available;
 			},
@@ -50,10 +54,11 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			}
 		},
 		methods: {
-			update(auditorsIds) {
-				const hasChanges = tasks_v2_provider_service_taskService.taskService.hasChanges(this.task, {
+			update(auditorsIds, isIntermediateSelection = false, initialAuditorsIds) {
+				const previousAuditorsIds = initialAuditorsIds ?? this.task.auditorsIds ?? [];
+				const hasChanges = !isIntermediateSelection && (initialAuditorsIds ? auditorsIds.some(id => !initialAuditorsIds.includes(id)) : tasks_v2_provider_service_taskService.taskService.hasChanges(this.task, {
 					auditorsIds
-				}) && auditorsIds.length > 0 && auditorsIds.length >= this.auditorsCount;
+				})) && auditorsIds.length > 0 && auditorsIds.length >= previousAuditorsIds.length;
 				void tasks_v2_provider_service_taskService.taskService.update(this.taskId, {
 					auditorsIds
 				});
@@ -75,6 +80,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			:canAdd="task.rights.addAuditors"
 			:canRemove="task.rights.edit"
 			:forceEdit="!isEdit"
+			:updateOnSelection="!isEdit && !isTemplateTask && cardType === CardType.Full"
 			:dataset
 			:isLocked
 			:featureId
@@ -106,7 +112,8 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 		},
 		data() {
 			return {
-				isDialogShown: false
+				isDialogShown: false,
+				dialogAuditorsIds: []
 			};
 		},
 		computed: {
@@ -151,15 +158,25 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 					return;
 				}
 				this.isDialogShown = true;
+				this.dialogAuditorsIds = [...this.task.auditorsIds];
 				void tasks_v2_lib_userSelectorDialog.usersDialog.show({
 					targetNode: this.$el,
 					ids: this.task.auditorsIds,
-					onClose: this.handleClose
+					onClose: this.handleClose,
+					onSelect: this.cardType === tasks_v2_const.CardType.Full && !tasks_v2_lib_idUtils.idUtils.isReal(this.taskId) && !tasks_v2_lib_idUtils.idUtils.isTemplate(this.taskId) ? this.handleDialogSelection : null,
+					onDeselect: this.cardType === tasks_v2_const.CardType.Full && !tasks_v2_lib_idUtils.idUtils.isReal(this.taskId) && !tasks_v2_lib_idUtils.idUtils.isTemplate(this.taskId) ? this.handleDialogSelection : null
+				});
+			},
+			handleDialogSelection() {
+				const auditorsIds = tasks_v2_lib_userSelectorDialog.usersDialog.getDialog().getSelectedItems().map(item => item.getId());
+				void tasks_v2_provider_service_taskService.taskService.update(this.taskId, {
+					auditorsIds
 				});
 			},
 			handleClose(auditorsIds) {
 				this.isDialogShown = false;
-				if (!this.isSelected && auditorsIds.length > 0) {
+				const hasAddedAuditor = auditorsIds.some(id => !this.dialogAuditorsIds.includes(id));
+				if (hasAddedAuditor) {
 					this.highlightField();
 					tasks_v2_lib_analytics.analytics.sendAddViewer(this.analytics, {
 						cardType: this.cardType,
@@ -206,5 +223,5 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 	exports.AuditorsChip = AuditorsChip;
 	exports.auditorsMeta = auditorsMeta;
 
-})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX, BX.Tasks.V2, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Lib, BX.Tasks.V2.Const, BX.UI.System.Chip.Vue, BX.UI.IconSet, window, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib);
+})(this.BX.Tasks.V2.Component.Fields = this.BX.Tasks.V2.Component.Fields || {}, BX, BX.Tasks.V2, BX.Tasks.V2.Const, BX.Tasks.V2.Component.Elements, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service, BX.Tasks.V2.Lib, BX.UI.System.Chip.Vue, BX.UI.IconSet, window, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib);
 //# sourceMappingURL=auditors.bundle.js.map

@@ -25,6 +25,8 @@ export type AiAgentConnectionParams = {
 	transport?: ConnectionTransport | null,
 	// The popup learned the status of the connection anew: read at the opening, issued, reissued.
 	onStatusChange?: ((status: AgentConnectionStatus) => void) | null,
+	// The popup opens in the middle of the screen, not under the anchor.
+	centered?: boolean,
 };
 
 // States that settle the status of the connection. The waiting states, the refusals and the unknown result
@@ -87,10 +89,12 @@ export class AiAgentConnection
 	#onStatusChange: ((status: AgentConnectionStatus) => void) | null;
 	#lastStatus: AgentConnectionStatus | null = null;
 	#announcedState: PopupState | null = null;
+	#centered: boolean;
 
 	constructor(params: AiAgentConnectionParams)
 	{
 		this.#anchor = params.anchor;
+		this.#centered = params.centered === true;
 		this.#transport = params.transport ?? connectionService;
 		this.#onStatusChange = params.onStatusChange ?? null;
 		this.#connection = new Connection(this.#transport, this.#handleStateChange);
@@ -193,7 +197,9 @@ export class AiAgentConnection
 
 		// The ban on closing follows the unfinished changing request, and the surface reads no sign of the
 		// scenario itself (AC-012).
-		this.#surface.setClosable(state !== PopupState.AwaitIssue && state !== PopupState.AwaitReissue);
+		const closable = state !== PopupState.AwaitIssue && state !== PopupState.AwaitReissue;
+		this.#surface.setClosable(closable);
+		view.setClosable(closable);
 
 		this.#reportStatus(state, connection.getSnapshot());
 	};
@@ -298,6 +304,7 @@ export class AiAgentConnection
 			onIssue: (): void => this.#connection?.issue(),
 			onReissue: (): void => this.#connection?.reissue(),
 			onRetry: (): void => this.#connection?.retry(),
+			onClose: this.#centered ? (): void => this.#surface?.close() : null,
 		});
 
 		return this.#view;
@@ -309,6 +316,7 @@ export class AiAgentConnection
 			anchor: this.#anchor,
 			bubble: view.getBubble(),
 			onClose: (): void => this.#connection?.close(),
+			centered: this.#centered,
 		});
 
 		return this.#surface;

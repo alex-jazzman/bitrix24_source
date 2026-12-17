@@ -3,6 +3,7 @@ type AiAgentConnectionParams = {
 	anchor: HTMLElement;
 	transport?: ConnectionTransport | null;
 	onStatusChange?: ((status: AgentConnectionStatus) => void) | null;
+	centered?: boolean;
 };
 
 type ConnectionTransport = {

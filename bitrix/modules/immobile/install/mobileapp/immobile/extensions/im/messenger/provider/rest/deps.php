@@ -25,5 +25,6 @@ return [
 		'./src/comment',
 		'./src/onboarding',
 		'./src/ai-task',
+		'./src/dictation',
 	],
 ];

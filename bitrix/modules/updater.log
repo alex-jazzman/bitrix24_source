@@ -2109,3 +2109,1103 @@ ADD INDEX `IX_BP_DEBUG_SESSION_END_START` (`END_TIME`, `START_TIME`), b_bp_debug
 2026-12-10 08:47:00 -  - exec CUpdateClient::GetHTTPPage
 2026-12-10 08:47:00 -  - TIME GetUpdatesList(request) 0.305 sec
 2026-12-10 08:47:00 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:34:18 -  - exec CUpdateClient::GetUpdatesList
+2026-12-17 05:34:18 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:34:18 -  - LICENSE_KEY=X&lang=s1&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.400.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1400.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=25.0.0&bitm_listsmobile=25.300.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.900.0&bitm_biconnector=26.1900.100&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1300.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1200.0&bitm_imbot=26.600.0&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=25.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2000.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.600.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1800.400&bitm_calendar=26.350.100&bitm_market=26.500.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.0.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1500.0&bitm_vote=26.500.0&bitm_booking=26.500.100&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1300.0&bitm_controller=26.100.0&bitm_perfmon=26.0.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1300.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:34:18 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:34:19 -  - TIME GetUpdatesList(request) 0.479 sec
+2026-12-17 05:34:19 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:34:38 -  - exec CUpdateClient::GetUpdatesList
+2026-12-17 05:34:38 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:34:38 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.400.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1400.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=25.0.0&bitm_listsmobile=25.300.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.900.0&bitm_biconnector=26.1900.100&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1300.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1200.0&bitm_imbot=26.600.0&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=25.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2000.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.600.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1800.400&bitm_calendar=26.350.100&bitm_market=26.500.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.0.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1500.0&bitm_vote=26.500.0&bitm_booking=26.500.100&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1300.0&bitm_controller=26.100.0&bitm_perfmon=26.0.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1300.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:34:38 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:34:38 -  - TIME GetUpdatesList(request) 0.296 sec
+2026-12-17 05:34:38 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:34:41 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:34:41 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:34:41 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.400.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1400.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=25.0.0&bitm_listsmobile=25.300.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.900.0&bitm_biconnector=26.1900.100&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1300.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1200.0&bitm_imbot=26.600.0&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=25.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2000.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.600.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1800.400&bitm_calendar=26.350.100&bitm_market=26.500.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.0.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1500.0&bitm_vote=26.500.0&bitm_booking=26.500.100&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1300.0&bitm_controller=26.100.0&bitm_perfmon=26.0.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1300.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:34:41 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:34:41 -  - TIME LoadModulesUpdates(request) 0.266 sec
+2026-12-17 05:34:41 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:34:41 - S - STEP
+2026-12-17 05:34:41 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:34:41 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:34:41 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:34:42 -  - loadFile
+2026-12-17 05:34:42 - U - RETURN
+2026-12-17 05:34:42 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:34:42 -  - TIME UnGzipArchive 0.067 sec
+2026-12-17 05:34:42 -  - TIME UpdateStepModules 0.177 sec
+2026-12-17 05:34:42 - UPD_SUCCESS - Updated: statistic (26.100.0)<br><li>Добавлена поддержка работы модуля на СУБД PostgreSQL. 
+2026-12-17 05:34:43 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:34:43 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:34:43 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.400.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1400.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=25.0.0&bitm_listsmobile=25.300.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.900.0&bitm_biconnector=26.1900.100&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1300.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1200.0&bitm_imbot=26.600.0&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=25.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2000.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.600.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1800.400&bitm_calendar=26.350.100&bitm_market=26.500.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1500.0&bitm_vote=26.500.0&bitm_booking=26.500.100&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1300.0&bitm_controller=26.100.0&bitm_perfmon=26.0.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1300.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:34:43 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:34:43 -  - TIME LoadModulesUpdates(request) 0.252 sec
+2026-12-17 05:34:43 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:34:43 - S - STEP
+2026-12-17 05:34:43 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:34:44 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:34:44 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:34:44 -  - loadFile
+2026-12-17 05:34:44 - U - RETURN
+2026-12-17 05:34:44 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:34:44 -  - TIME UnGzipArchive 0.01 sec
+2026-12-17 05:34:44 - CRUPDCF1 - Process module 'subscribe': copyInstallFiles(install/components, components)
+2026-12-17 05:34:44 -  - TIME UpdateStepModules 0.036 sec
+2026-12-17 05:34:44 - UPD_SUCCESS - Updated: subscribe (26.0.0)<br><li>Незначительные изменения. 
+2026-12-17 05:34:45 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:34:45 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:34:45 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.400.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1400.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=25.0.0&bitm_listsmobile=25.300.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.900.0&bitm_biconnector=26.1900.100&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1300.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1200.0&bitm_imbot=26.600.0&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2000.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.600.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1800.400&bitm_calendar=26.350.100&bitm_market=26.500.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1500.0&bitm_vote=26.500.0&bitm_booking=26.500.100&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1300.0&bitm_controller=26.100.0&bitm_perfmon=26.0.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1300.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:34:45 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:34:45 -  - TIME LoadModulesUpdates(request) 0.259 sec
+2026-12-17 05:34:45 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:34:45 - S - STEP
+2026-12-17 05:34:45 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:34:46 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:34:46 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:34:46 -  - loadFile
+2026-12-17 05:34:48 - U - RETURN
+2026-12-17 05:34:48 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:34:48 -  - TIME UnGzipArchive 0.163 sec
+2026-12-17 05:34:48 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485688/mail/updater26.1500.0.php'
+2026-12-17 05:34:48 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485688/mail/updater26.1500.0.php': Query(ALTER TABLE `b_mail_user_label`
+ADD COLUMN `COLOR` VARCHAR(32), b_mail_user_label)
+2026-12-17 05:34:48 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485688/mail/updater26.1500.0.php': Query(ANALYZE TABLE `b_mail_user_label`, b_mail_user_label)
+2026-12-17 05:34:48 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485688/mail/updater26.1500.0.php': Query(CREATE TABLE `b_mail_user_label_rule` (
+	`ID` INT NOT NULL AUTO_INCREMENT,
+	`LABEL_ID` INT NOT NULL,
+	`SORT` INT NOT NULL DEFAULT '100',
+	`DATE_INSERT` DATETIME NOT NULL,
+	`GENERATION` INT NOT NULL DEFAULT '0',
+	PRIMARY KEY (`ID`),
+	INDEX `IX_B_MAIL_USER_LABEL_RULE_LABEL` (`LABEL_ID`)
+), b_mail_user_label_rule)
+2026-12-17 05:34:48 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485688/mail/updater26.1500.0.php': Query(CREATE TABLE `b_mail_user_label_rule_cond` (
+	`ID` INT NOT NULL AUTO_INCREMENT,
+	`RULE_ID` INT NOT NULL,
+	`TYPE` VARCHAR(32) NOT NULL,
+	`VALUE` VARCHAR(255) NOT NULL,
+	PRIMARY KEY (`ID`),
+	INDEX `IX_B_MAIL_USER_LABEL_RULE_COND_RULE` (`RULE_ID`)
+), b_mail_user_label_rule_cond)
+2026-12-17 05:34:48 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485688/mail/updater26.1500.0.php': Query(CREATE TABLE `b_mail_user_label_rule_gen` (
+	`ID` INT NOT NULL,
+	`GENERATION` INT NOT NULL DEFAULT '0',
+	`RULE_COUNT` INT NOT NULL DEFAULT '0',
+	PRIMARY KEY (`ID`)
+), b_mail_user_label_rule_gen)
+2026-12-17 05:34:48 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485688/mail/updater26.1500.0.php': Query(ALTER TABLE `b_mail_mailbox_access`
+ADD INDEX `IX_B_MAIL_MAILBOX_ACCESS_MAILBOX_TASK` (`MAILBOX_ID`, `TASK_ID`), b_mail_mailbox_access)
+2026-12-17 05:34:48 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485688/mail/updater26.1500.0.php': Query(ANALYZE TABLE `b_mail_mailbox_access`, b_mail_mailbox_access)
+2026-12-17 05:34:48 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485688/mail/updater26.1500.0.php': Query(ALTER TABLE `b_mail_mailbox_avatar_resource`
+ADD COLUMN `SOURCE` VARCHAR(16) NOT NULL DEFAULT 'manual',
+ADD COLUMN `SOURCE_ACCOUNT` VARCHAR(255),
+ADD COLUMN `SOURCE_URL` VARCHAR(1000),
+ADD COLUMN `SOURCE_DIGEST` VARCHAR(64),
+ADD COLUMN `SOURCE_CHECKED_AT` DATETIME, b_mail_mailbox_avatar_resource)
+2026-12-17 05:34:49 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485688/mail/updater26.1500.0.php': Query(ALTER TABLE `b_mail_mailbox_avatar_resource`
+ADD INDEX `IX_B_MAIL_MAILBOX_AVATAR_RESOURCE_SOURCE` (`SOURCE`, `STATE`, `SOURCE_CHECKED_AT`, `ID`), b_mail_mailbox_avatar_resource)
+2026-12-17 05:34:49 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485688/mail/updater26.1500.0.php': Query(ANALYZE TABLE `b_mail_mailbox_avatar_resource`, b_mail_mailbox_avatar_resource)
+2026-12-17 05:34:49 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485688/mail/updater26.1500.0.php': Query(CREATE TABLE `b_mail_sender_avatar_message` (
+	`ID` INT NOT NULL AUTO_INCREMENT,
+	`EMAIL_NORMALIZED` VARCHAR(255) NOT NULL,
+	`MAILBOX_ID` INT NOT NULL,
+	`MESSAGE_ID` INT NOT NULL DEFAULT '0',
+	`STATE` VARCHAR(16) NOT NULL DEFAULT 'pending',
+	`SCANNED_TO_ID` INT NOT NULL DEFAULT '0',
+	`SCAN_TOP` INT NOT NULL DEFAULT '0',
+	`SCAN_CURSOR` INT NOT NULL DEFAULT '0',
+	`DATE_REQUEST` DATETIME NOT NULL,
+	`DATE_CHECK` DATETIME,
+	PRIMARY KEY (`ID`),
+	UNIQUE INDEX `UX_B_MAIL_SENDER_AVATAR_MESSAGE_EMAIL_MAILBOX` (`EMAIL_NORMALIZED`, `MAILBOX_ID`),
+	INDEX `IX_B_MAIL_SENDER_AVATAR_MESSAGE_QUEUE` (`STATE`, `DATE_REQUEST`, `ID`),
+	INDEX `IX_B_MAIL_SENDER_AVATAR_MESSAGE_MAILBOX` (`MAILBOX_ID`)
+), b_mail_sender_avatar_message)
+2026-12-17 05:34:49 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485688/mail/updater26.1500.0.php'
+2026-12-17 05:34:49 - CRUPDCF1 - Process module 'mail': copyInstallFiles(install/components, components)
+2026-12-17 05:34:49 - CRUPDCF1 - Process module 'mail': copyInstallFiles(install/js, js)
+2026-12-17 05:34:50 -  - TIME UpdateStepModules 1.635 sec
+2026-12-17 05:34:50 - UPD_SUCCESS - Updated: mail (26.1500.0)<br><li>На PostgreSQL поддерживается удаление писем старше срока хранения: параметр \"Срок хранения писем в днях\" в настройках модуля доступен для изменения. <li>Уточнены переводы интерфейса на английский, немецкий и казахский языки. <li>Исправлены интерфейсные ошибки.
+2026-12-17 05:34:50 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:34:50 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:34:50 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.400.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=25.0.0&bitm_listsmobile=25.300.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.900.0&bitm_biconnector=26.1900.100&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1300.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1200.0&bitm_imbot=26.600.0&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2000.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.600.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1800.400&bitm_calendar=26.350.100&bitm_market=26.500.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1500.0&bitm_vote=26.500.0&bitm_booking=26.500.100&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1300.0&bitm_controller=26.100.0&bitm_perfmon=26.0.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1300.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:34:50 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:34:51 -  - TIME LoadModulesUpdates(request) 0.255 sec
+2026-12-17 05:34:51 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:34:51 - S - STEP
+2026-12-17 05:34:51 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:34:51 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:34:51 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:34:52 -  - loadFile
+2026-12-17 05:34:52 - U - RETURN
+2026-12-17 05:34:52 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:34:52 -  - TIME UnGzipArchive 0.042 sec
+2026-12-17 05:34:52 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485692/learning/updater26.0.0/index.php'
+2026-12-17 05:34:52 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485692/learning/updater26.0.0/index.php'
+2026-12-17 05:34:52 - CRUPDCF1 - Process module 'learning': copyInstallFiles(install/components, components)
+2026-12-17 05:34:52 - CRUPDCF1 - Process module 'learning': copyInstallFiles(install/public/template, templates/learning)
+2026-12-17 05:34:52 -  - TIME UpdateStepModules 0.071 sec
+2026-12-17 05:34:52 - UPD_SUCCESS - Updated: learning (26.0.0)<br><li>Исправлена ошибка, из-за которой при сохранении курса со скрытым полем связей удалялись его связи с курсами и уроками. <li>Исправлены ошибки курсов, тестов и журнала обучения: студент создаётся при регистрации или импорте пользователя; работает запрет доступа к тесту без сдачи другого теста; открываются уроки с файлом по внешней ссылке; сохраняется привязка нового вопроса к уроку; страница \"Результаты обучения\" открывается при большом числе записей; в журнале видны результаты выше максимальной оценки; удаляются пользователи с результатами обучения; исправлены высота окна урока и текст ошибки импорта SCORM. <li>Улучшена совместимость с репликацией базы данных. <li>Улучшен перевод на казахский язык. <li>Усилена безопасность модуля. <li>Разработчикам: событие OnAfterAttemptFinished вызывается после пересчёта результатов попытки; методы модуля, вызванные в агенте без пользователя, проверяют права как для анонимного пользователя.
+2026-12-17 05:34:53 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:34:53 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:34:53 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.400.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.300.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.900.0&bitm_biconnector=26.1900.100&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1300.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1200.0&bitm_imbot=26.600.0&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2000.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.600.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1800.400&bitm_calendar=26.350.100&bitm_market=26.500.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1500.0&bitm_vote=26.500.0&bitm_booking=26.500.100&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1300.0&bitm_controller=26.100.0&bitm_perfmon=26.0.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1300.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:34:53 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:34:53 -  - TIME LoadModulesUpdates(request) 0.292 sec
+2026-12-17 05:34:53 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:34:53 - S - STEP
+2026-12-17 05:34:53 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:34:54 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:34:54 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:34:54 -  - loadFile
+2026-12-17 05:34:54 - U - RETURN
+2026-12-17 05:34:54 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:34:54 -  - TIME UnGzipArchive 0.033 sec
+2026-12-17 05:34:54 - CRUPDCF1 - Process module 'controller': copyInstallFiles(install/activities, activities)
+2026-12-17 05:34:54 - CRUPDCF1 - Process module 'controller': copyInstallFiles(install/components, components)
+2026-12-17 05:34:55 -  - TIME UpdateStepModules 0.147 sec
+2026-12-17 05:34:55 - UPD_SUCCESS - Updated: controller (26.200.0)<br><li>Незначительные изменения.
+2026-12-17 05:34:55 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:34:55 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:34:55 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.400.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.300.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.900.0&bitm_biconnector=26.1900.100&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1300.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1200.0&bitm_imbot=26.600.0&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2000.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.600.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1800.400&bitm_calendar=26.350.100&bitm_market=26.500.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1500.0&bitm_vote=26.500.0&bitm_booking=26.500.100&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1300.0&bitm_controller=26.200.0&bitm_perfmon=26.0.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1300.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:34:55 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:34:56 -  - TIME LoadModulesUpdates(request) 0.259 sec
+2026-12-17 05:34:56 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:34:56 - S - STEP
+2026-12-17 05:34:56 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:34:57 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:34:57 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:34:57 -  - loadFile
+2026-12-17 05:34:57 - U - RETURN
+2026-12-17 05:34:57 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:34:57 -  - TIME UnGzipArchive 0.011 sec
+2026-12-17 05:34:57 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485697/perfmon/updater26.100.0/index.php'
+2026-12-17 05:34:57 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485697/perfmon/updater26.100.0/index.php': Query(ALTER TABLE `b_perf_sql`
+ADD COLUMN `START_TIME` DOUBLE, b_perf_sql)
+2026-12-17 05:34:57 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485697/perfmon/updater26.100.0/index.php': Query(ANALYZE TABLE `b_perf_sql`, b_perf_sql)
+2026-12-17 05:34:57 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485697/perfmon/updater26.100.0/index.php': Query(ALTER TABLE `b_perf_cache`
+ADD COLUMN `START_TIME` DOUBLE, b_perf_cache)
+2026-12-17 05:34:57 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485697/perfmon/updater26.100.0/index.php': Query(ANALYZE TABLE `b_perf_cache`, b_perf_cache)
+2026-12-17 05:34:57 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485697/perfmon/updater26.100.0/index.php'
+2026-12-17 05:34:57 - CRUPDCF1 - Process module 'perfmon': copyInstallFiles(install/wizards, wizards)
+2026-12-17 05:34:57 -  - TIME UpdateStepModules 0.32 sec
+2026-12-17 05:34:57 - UPD_SUCCESS - Updated: perfmon (26.100.0)<br><li>В списки SQL-запросов и операций кеширования монитора производительности добавлена колонка «Время старта».
+2026-12-17 05:34:58 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:34:58 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:34:58 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.400.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.300.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.900.0&bitm_biconnector=26.1900.100&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1300.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1200.0&bitm_imbot=26.600.0&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2000.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.600.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1800.400&bitm_calendar=26.350.100&bitm_market=26.500.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1500.0&bitm_vote=26.500.0&bitm_booking=26.500.100&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1300.0&bitm_controller=26.200.0&bitm_perfmon=26.100.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1300.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:34:58 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:34:58 -  - TIME LoadModulesUpdates(request) 0.256 sec
+2026-12-17 05:34:58 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:34:58 - S - STEP
+2026-12-17 05:34:58 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:34:59 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:34:59 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:34:59 -  - loadFile
+2026-12-17 05:35:00 - U - RETURN
+2026-12-17 05:35:00 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:35:00 -  - TIME UnGzipArchive 0.04 sec
+2026-12-17 05:35:00 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485700/lists/updater26.700.0.php'
+2026-12-17 05:35:00 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485700/lists/updater26.700.0.php'
+2026-12-17 05:35:00 - CRUPDCF1 - Process module 'lists': copyInstallFiles(install/activities, activities)
+2026-12-17 05:35:00 - CRUPDCF1 - Process module 'lists': copyInstallFiles(install/components, components)
+2026-12-17 05:35:00 -  - TIME UpdateStepModules 0.189 sec
+2026-12-17 05:35:00 - UPD_SUCCESS - Updated: lists (26.700.0)<br><li>Страница «Мои процессы» в новом интерфейсе Битрикс24 получила обновлённое оформление: завершённые процессы отмечаются цветной меткой результата, у каждого процесса показывается число комментариев. <li>Исправлены ошибки полей и выгрузки списков: сохраняются настройки полей «Детальное изображение» и «Изображение для анонса», в открытом разделе списка показываются и выгружаются только элементы этого раздела и его подразделов, при выгрузке в Excel значение поля «Привязка к элементам CRM» остаётся в одной ячейке. <li>Исправлены ошибки бизнес-процессов в списках: в формах процессов живой ленты снова отображается загрузка файлов, файлы из полей процессов открываются для просмотра, в заданиях процессов снова отображаются ссылки на файлы Диска, процесс, ожидающий блокировки элемента, продолжает работу после её снятия, в действии «Изменить элемент списка» сохраняется значение поля типа «HTML». <li>Усилена безопасность модуля. <li>Разработчикам: метод REST lists.add выдаёт создателю списка полный доступ, если права не переданы, и игнорирует права в неверном формате, вместо того чтобы завершаться ошибкой. 
+2026-12-17 05:35:01 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:35:01 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:35:01 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.400.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.300.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.900.0&bitm_biconnector=26.1900.100&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1300.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1200.0&bitm_imbot=26.600.0&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2000.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.700.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1800.400&bitm_calendar=26.350.100&bitm_market=26.500.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1500.0&bitm_vote=26.500.0&bitm_booking=26.500.100&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1300.0&bitm_controller=26.200.0&bitm_perfmon=26.100.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1300.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:35:01 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:35:01 -  - TIME LoadModulesUpdates(request) 0.484 sec
+2026-12-17 05:35:01 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:35:01 - S - STEP
+2026-12-17 05:35:01 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:35:02 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:35:02 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:35:02 -  - loadFile
+2026-12-17 05:35:09 - U - RETURN
+2026-12-17 05:35:09 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:35:09 -  - TIME UnGzipArchive 0.627 sec
+2026-12-17 05:35:09 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485709/tasks/updater26.1400.0.php'
+2026-12-17 05:35:09 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485709/tasks/updater26.1400.0.php': Query(ALTER TABLE `b_tasks_role_relation`
+MODIFY COLUMN `RELATION` VARCHAR(100) NOT NULL DEFAULT '', b_tasks_role_relation)
+2026-12-17 05:35:10 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485709/tasks/updater26.1400.0.php': Query(ANALYZE TABLE `b_tasks_role_relation`, b_tasks_role_relation)
+2026-12-17 05:35:10 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485709/tasks/updater26.1400.0.php': Query(ALTER TABLE `b_tasks_result`
+ADD INDEX `ix_b_tasks_result_created_at` (`CREATED_AT`), b_tasks_result)
+2026-12-17 05:35:10 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485709/tasks/updater26.1400.0.php': Query(ANALYZE TABLE `b_tasks_result`, b_tasks_result)
+2026-12-17 05:35:10 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485709/tasks/updater26.1400.0.php': Query(ALTER TABLE `b_tasks_log`
+ADD INDEX `ix_b_tasks_log_created_date` (`CREATED_DATE`), b_tasks_log)
+2026-12-17 05:35:10 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485709/tasks/updater26.1400.0.php': Query(ANALYZE TABLE `b_tasks_log`, b_tasks_log)
+2026-12-17 05:35:10 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485709/tasks/updater26.1400.0.php': Query(ALTER TABLE `b_tasks_template_chl_item`
+ADD INDEX `IX_TASKS_TEMPLATE_CHL_ITEM_TID` (`TEMPLATE_ID`), b_tasks_template_chl_item)
+2026-12-17 05:35:10 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485709/tasks/updater26.1400.0.php': Query(ANALYZE TABLE `b_tasks_template_chl_item`, b_tasks_template_chl_item)
+2026-12-17 05:35:10 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485709/tasks/updater26.1400.0.php': Query(ALTER TABLE `b_tasks_template_dep`
+ADD INDEX `IX_TASKS_TEMPLATE_DEP_PARENT_DIRECT_TEMPLATE` (`PARENT_TEMPLATE_ID`, `DIRECT`, `TEMPLATE_ID`), b_tasks_template_dep)
+2026-12-17 05:35:10 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485709/tasks/updater26.1400.0.php': Query(ANALYZE TABLE `b_tasks_template_dep`, b_tasks_template_dep)
+2026-12-17 05:35:10 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485709/tasks/updater26.1400.0.php': Query(CREATE TABLE `b_tasks_recyclebin_member` (
+	`RECYCLEBIN_ID` INT NOT NULL,
+	`TASK_ID` INT NOT NULL,
+	`USER_ID` INT NOT NULL,
+	PRIMARY KEY (`RECYCLEBIN_ID`, `USER_ID`),
+	INDEX `IX_TASKS_RECYCLEBIN_MEMBER_USER_RB_TASK` (`USER_ID`, `RECYCLEBIN_ID`, `TASK_ID`)
+), b_tasks_recyclebin_member)
+2026-12-17 05:35:10 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485709/tasks/updater26.1400.0.php': Query(CREATE TABLE `b_tasks_recyclebin_member_pending` (
+	`RECYCLEBIN_ID` INT NOT NULL,
+	PRIMARY KEY (`RECYCLEBIN_ID`)
+), b_tasks_recyclebin_member_pending)
+2026-12-17 05:35:10 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485709/tasks/updater26.1400.0.php': Query(ALTER TABLE `b_tasks`
+ADD INDEX `ix_tasks_group_zombie_created` (`GROUP_ID`, `ZOMBIE`, `CREATED_DATE`), b_tasks)
+2026-12-17 05:35:10 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485709/tasks/updater26.1400.0.php': Query(ANALYZE TABLE `b_tasks`, b_tasks)
+2026-12-17 05:35:10 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485709/tasks/updater26.1400.0.php'
+2026-12-17 05:35:10 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485709/tasks/updater26.1400.0.php': Query(ALTER TABLE `b_tasks_role_relation`
+MODIFY COLUMN `RELATION` VARCHAR(100) NOT NULL DEFAULT '', b_tasks_role_relation)
+2026-12-17 05:35:10 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485709/tasks/updater26.1400.0.php': Query(ANALYZE TABLE `b_tasks_role_relation`, b_tasks_role_relation)
+2026-12-17 05:35:10 - CRUPDCF1 - Process module 'tasks': copyInstallFiles(install/activities, activities)
+2026-12-17 05:35:10 - CRUPDCF1 - Process module 'tasks': copyInstallFiles(install/components, components)
+2026-12-17 05:35:10 - CRUPDCF1 - Process module 'tasks': copyInstallFiles(install/js, js)
+2026-12-17 05:35:11 - CRUPDCF1 - Process module 'tasks': copyInstallFiles(install/public/js, js)
+2026-12-17 05:35:13 -  - TIME UpdateStepModules 3.36 sec
+2026-12-17 05:35:13 - UPD_SUCCESS - Updated: tasks (26.1400.0)<br><li>Добавлено копирование чек-листов между задачами и между шаблонами задач. <li>Добавлена возможность назначить тег сразу нескольким задачам. <li>Перед выполнением действия «Прочитать все» запрашивается подтверждение. <li>Улучшена доступность карточки задачи, чек-листов, канбана, Скрама и Потоков: повышена контрастность, улучшены навигация с клавиатуры и работа со скринридером. <li>Улучшена производительность модуля. <li>Усилена безопасность модуля. <li>Разработчикам: в REST API 3.0 добавлено управление шаблонами задач; исправлены выдача наблюдателей и соисполнителей в tasks.task.list, обработка вложенного select и некорректных параметров. 
+2026-12-17 05:35:13 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:35:13 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:35:13 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.400.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.300.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.900.0&bitm_biconnector=26.1900.100&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1400.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1200.0&bitm_imbot=26.600.0&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2000.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.700.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1800.400&bitm_calendar=26.350.100&bitm_market=26.500.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1500.0&bitm_vote=26.500.0&bitm_booking=26.500.100&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1300.0&bitm_controller=26.200.0&bitm_perfmon=26.100.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1300.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:35:13 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:35:14 -  - TIME LoadModulesUpdates(request) 0.26 sec
+2026-12-17 05:35:14 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:35:14 - S - STEP
+2026-12-17 05:35:14 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:35:15 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:35:15 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:35:15 -  - loadFile
+2026-12-17 05:35:16 - U - RETURN
+2026-12-17 05:35:16 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:35:16 -  - TIME UnGzipArchive 0.162 sec
+2026-12-17 05:35:16 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485716/mobile/updater26.1600.0.php'
+2026-12-17 05:35:16 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485716/mobile/updater26.1600.0.php'
+2026-12-17 05:35:16 - CRUPDCF1 - Process module 'mobile': copyInstallFiles(install/components, components)
+2026-12-17 05:35:16 - CRUPDCF1 - Process module 'mobile': copyInstallFiles(install/images, images)
+2026-12-17 05:35:16 - CRUPDCF1 - Process module 'mobile': copyInstallFiles(install/js, js)
+2026-12-17 05:35:16 - CRUPDCF1 - Process module 'mobile': copyInstallFiles(install/mobileapp, mobileapp)
+2026-12-17 05:35:16 - CRUPDCF1 - Process module 'mobile': copyInstallFiles(install/templates, templates)
+2026-12-17 05:35:17 -  - TIME UpdateStepModules 1.025 sec
+2026-12-17 05:35:17 - UPD_SUCCESS - Updated: mobile (26.1600.0)<br><li>В настройках оформления добавлен режим «Системный размер текста»: приложение использует размер шрифта, заданный в настройках устройства. <li>В главном меню появился новый раздел «Ваш Битрикс24». <li>Обновлено окно подтверждения входа в веб-версию по QR-коду. <li>Исправлены ошибки. <li>Улучшена производительность модуля. <li>Усилена безопасность модуля.
+2026-12-17 05:35:18 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:35:18 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:35:18 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.400.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.300.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.900.0&bitm_biconnector=26.1900.100&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1400.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1200.0&bitm_imbot=26.600.0&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2000.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.700.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1800.400&bitm_calendar=26.350.100&bitm_market=26.500.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1600.0&bitm_vote=26.500.0&bitm_booking=26.500.100&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1300.0&bitm_controller=26.200.0&bitm_perfmon=26.100.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1300.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:35:18 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:35:18 -  - TIME LoadModulesUpdates(request) 0.255 sec
+2026-12-17 05:35:18 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:35:18 - S - STEP
+2026-12-17 05:35:18 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:35:19 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:35:19 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:35:19 -  - loadFile
+2026-12-17 05:35:19 - U - RETURN
+2026-12-17 05:35:19 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:35:19 -  - TIME UnGzipArchive 0.005 sec
+2026-12-17 05:35:19 -  - TIME UpdateStepModules 0.017 sec
+2026-12-17 05:35:19 - UPD_SUCCESS - Updated: disk (26.1800.500)<br><li>Исправлено редактирование в VibeOffice документов, прикреплённых к задачам и чатам, когда право редактирования предоставлено по ссылке. <li>Исправлены ошибки, из-за которых передача сохранённых документов из VibeOffice на Диск могла затягиваться или завершаться с потерей части содержимого. 
+2026-12-17 05:35:20 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:35:20 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:35:20 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.400.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.300.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.900.0&bitm_biconnector=26.1900.100&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1400.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1200.0&bitm_imbot=26.600.0&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2000.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.700.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1800.500&bitm_calendar=26.350.100&bitm_market=26.500.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1600.0&bitm_vote=26.500.0&bitm_booking=26.500.100&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1300.0&bitm_controller=26.200.0&bitm_perfmon=26.100.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1300.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:35:20 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:35:20 -  - TIME LoadModulesUpdates(request) 0.26 sec
+2026-12-17 05:35:20 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:35:20 - S - STEP
+2026-12-17 05:35:20 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:35:21 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:35:21 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:35:21 -  - loadFile
+2026-12-17 05:35:26 - U - RETURN
+2026-12-17 05:35:26 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:35:26 -  - TIME UnGzipArchive 0.386 sec
+2026-12-17 05:35:26 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485726/disk/updater26.1900.0.php'
+2026-12-17 05:35:26 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485726/disk/updater26.1900.0.php': Query(CREATE TABLE `b_disk_thumbnail_queue` (
+	`ID` INT NOT NULL AUTO_INCREMENT,
+	`FILE_ID` INT NOT NULL,
+	`OBJECT_ID` INT NOT NULL,
+	`KIND` VARCHAR(16) NOT NULL,
+	`PRIORITY` TINYINT NOT NULL,
+	`STATUS` TINYINT NOT NULL,
+	`ATTEMPTS` TINYINT NOT NULL DEFAULT '0',
+	`NOT_BEFORE` DATETIME NOT NULL,
+	`SENT_AT` DATETIME,
+	`ERROR_CODE` INT,
+	`CREATED_AT` DATETIME NOT NULL,
+	`UPDATED_AT` DATETIME NOT NULL,
+	PRIMARY KEY (`ID`),
+	UNIQUE INDEX `UX_DISK_THUMBNAIL_QUEUE_FILE` (`FILE_ID`),
+	INDEX `IX_DISK_THUMBNAIL_QUEUE_PICK` (`STATUS`, `KIND`, `PRIORITY`, `NOT_BEFORE`, `ID`),
+	INDEX `IX_DISK_THUMBNAIL_QUEUE_DUE` (`STATUS`, `NOT_BEFORE`),
+	INDEX `IX_DISK_THUMBNAIL_QUEUE_SENT` (`STATUS`, `SENT_AT`, `KIND`),
+	INDEX `IX_DISK_THUMBNAIL_QUEUE_OBJ` (`OBJECT_ID`, `STATUS`),
+	INDEX `IX_DISK_THUMBNAIL_QUEUE_UPD` (`STATUS`, `UPDATED_AT`)
+), b_disk_thumbnail_queue)
+2026-12-17 05:35:26 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485726/disk/updater26.1900.0.php'
+2026-12-17 05:35:26 - CRUPDCF1 - Process module 'disk': copyInstallFiles(install/components, components)
+2026-12-17 05:35:27 - CRUPDCF1 - Process module 'disk': copyInstallFiles(install/js, js)
+2026-12-17 05:35:28 -  - TIME UpdateStepModules 1.561 sec
+2026-12-17 05:35:28 - UPD_SUCCESS - Updated: disk (26.1900.0)<br><li>Улучшено восстановление доступа к файлам и папкам по публичным ссылкам после истечения сессии. <li>На страницах публичных ссылок и отдельных страницах ошибок Диска теперь используется единый фон. <li>ИИ-ассистент может работать с файлами и папками Диска по единым ссылкам. <li>В меню «Добавить» на Диске появились разделы «Загрузить» и «Создать». 
+2026-12-17 05:35:28 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:35:28 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:35:29 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.400.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.300.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.900.0&bitm_biconnector=26.1900.100&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1400.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1200.0&bitm_imbot=26.600.0&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2000.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.700.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1900.0&bitm_calendar=26.350.100&bitm_market=26.500.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1600.0&bitm_vote=26.500.0&bitm_booking=26.500.100&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1300.0&bitm_controller=26.200.0&bitm_perfmon=26.100.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1300.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:35:29 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:35:29 -  - TIME LoadModulesUpdates(request) 0.254 sec
+2026-12-17 05:35:29 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:35:29 - S - STEP
+2026-12-17 05:35:29 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:35:30 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:35:30 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:35:30 -  - loadFile
+2026-12-17 05:35:30 - U - RETURN
+2026-12-17 05:35:30 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:35:30 -  - TIME UnGzipArchive 0.002 sec
+2026-12-17 05:35:30 -  - TIME UpdateStepModules 0.004 sec
+2026-12-17 05:35:30 - UPD_SUCCESS - Updated: imbot (26.600.100)<br><li>Улучшена интеграция с AI.
+2026-12-17 05:35:31 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:35:31 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:35:31 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.400.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.300.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.900.0&bitm_biconnector=26.1900.100&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1400.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1200.0&bitm_imbot=26.600.100&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2000.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.700.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1900.0&bitm_calendar=26.350.100&bitm_market=26.500.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1600.0&bitm_vote=26.500.0&bitm_booking=26.500.100&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1300.0&bitm_controller=26.200.0&bitm_perfmon=26.100.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1300.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:35:31 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:35:31 -  - TIME LoadModulesUpdates(request) 0.257 sec
+2026-12-17 05:35:31 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:35:31 - S - STEP
+2026-12-17 05:35:31 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:35:32 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:35:32 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:35:32 -  - loadFile
+2026-12-17 05:35:32 - U - RETURN
+2026-12-17 05:35:32 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:35:32 -  - TIME UnGzipArchive 0.015 sec
+2026-12-17 05:35:32 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485732/rest/updater26.1400.0.php'
+2026-12-17 05:35:32 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485732/rest/updater26.1400.0.php'
+2026-12-17 05:35:32 - CRUPDCF1 - Process module 'rest': copyInstallFiles(install/components, components)
+2026-12-17 05:35:32 - CRUPDCF1 - Process module 'rest': copyInstallFiles(install/js, js)
+2026-12-17 05:35:32 -  - TIME UpdateStepModules 0.092 sec
+2026-12-17 05:35:32 - UPD_SUCCESS - Updated: rest (26.1400.0)<br><li>Разработчикам: в REST API V3 исправлены сохранение загруженных файлов, восстановление схем данных при неполном кеше и формирование документации OpenAPI. <li>Исправлены ошибки в интерфейсе. 
+2026-12-17 05:35:33 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:35:33 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:35:33 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.400.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.300.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.900.0&bitm_biconnector=26.1900.100&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1400.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1200.0&bitm_imbot=26.600.100&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2000.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.700.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1900.0&bitm_calendar=26.350.100&bitm_market=26.500.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1600.0&bitm_vote=26.500.0&bitm_booking=26.500.100&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1300.0&bitm_controller=26.200.0&bitm_perfmon=26.100.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1400.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:35:33 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:35:33 -  - TIME LoadModulesUpdates(request) 0.26 sec
+2026-12-17 05:35:33 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:35:33 - S - STEP
+2026-12-17 05:35:33 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:35:34 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:35:34 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:35:34 -  - loadFile
+2026-12-17 05:35:35 - U - RETURN
+2026-12-17 05:35:35 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:35:35 -  - TIME UnGzipArchive 0.004 sec
+2026-12-17 05:35:35 - CRUPDCF1 - Process module 'rest': copyInstallFiles(install/components, components)
+2026-12-17 05:35:35 -  - TIME UpdateStepModules 0.012 sec
+2026-12-17 05:35:35 - UPD_SUCCESS - Updated: rest (26.1450.0)<br><li>Техническое обновление.
+2026-12-17 05:35:35 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:35:35 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:35:35 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.400.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.300.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.900.0&bitm_biconnector=26.1900.100&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1400.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1200.0&bitm_imbot=26.600.100&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2000.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.700.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1900.0&bitm_calendar=26.350.100&bitm_market=26.500.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1600.0&bitm_vote=26.500.0&bitm_booking=26.500.100&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1300.0&bitm_controller=26.200.0&bitm_perfmon=26.100.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1450.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:35:35 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:35:35 -  - TIME LoadModulesUpdates(request) 0.265 sec
+2026-12-17 05:35:35 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:35:36 - S - STEP
+2026-12-17 05:35:36 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:35:36 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:35:36 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:35:36 -  - loadFile
+2026-12-17 05:35:37 - U - RETURN
+2026-12-17 05:35:37 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:35:37 -  - TIME UnGzipArchive 0.025 sec
+2026-12-17 05:35:37 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485737/rest/updater26.1500.0.php'
+2026-12-17 05:35:37 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485737/rest/updater26.1500.0.php': Query(ALTER TABLE `b_rest_log`
+ADD COLUMN `REQUEST_ID` VARCHAR(50), b_rest_log)
+2026-12-17 05:35:37 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485737/rest/updater26.1500.0.php': Query(ANALYZE TABLE `b_rest_log`, b_rest_log)
+2026-12-17 05:35:37 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485737/rest/updater26.1500.0.php'
+2026-12-17 05:35:37 - CRUPDCF1 - Process module 'rest': copyInstallFiles(install/components, components)
+2026-12-17 05:35:37 - CRUPDCF1 - Process module 'rest': copyInstallFiles(install/js, js)
+2026-12-17 05:35:37 -  - TIME UpdateStepModules 0.434 sec
+2026-12-17 05:35:37 - UPD_SUCCESS - Updated: rest (26.1500.0)<br><li>Добавлены уведомления о включении пробного периода подписки Маркетплейс и о скором его окончании. <li>Исправлены ошибки приложений и интеграций: пользователи без прав администратора могут создавать исходящие вебхуки, устранены ошибки сохранения языковых данных приложений и загрузки формы приложения. <li>Улучшена производительность модуля. <li>Усилена безопасность модуля. <li>Разработчикам: исправлены ошибки методов REST, вызова собственных методов модулей через вебхуки и REST API V3. 
+2026-12-17 05:35:38 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:35:38 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:35:38 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.400.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.300.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.900.0&bitm_biconnector=26.1900.100&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1400.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1200.0&bitm_imbot=26.600.100&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2000.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.700.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1900.0&bitm_calendar=26.350.100&bitm_market=26.500.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1600.0&bitm_vote=26.500.0&bitm_booking=26.500.100&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1300.0&bitm_controller=26.200.0&bitm_perfmon=26.100.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1500.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:35:38 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:35:38 -  - TIME LoadModulesUpdates(request) 0.269 sec
+2026-12-17 05:35:38 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:35:38 - S - STEP
+2026-12-17 05:35:38 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:35:39 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:35:39 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:35:39 -  - loadFile
+2026-12-17 05:35:48 - U - RETURN
+2026-12-17 05:35:48 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:35:48 -  - TIME UnGzipArchive 0.314 sec
+2026-12-17 05:35:48 - CRUPDCF1 - Process module 'ui': copyInstallFiles(install/js, js)
+2026-12-17 05:35:50 -  - TIME UpdateStepModules 1.145 sec
+2026-12-17 05:35:50 - UPD_SUCCESS - Updated: ui (26.1000.0)<br><li>В окне просмотра файлов для файлов с программным кодом добавлена кнопка «Скопировать текст». <li>Исправлены интерфейсные ошибки: в просмотре PDF-документов отображаются изображения печатей, в полях привязки к элементам CRM поиск находит номер, перед которым стоят другие символы, а программы экранного доступа узнают о завершении загрузки окна выбора. <li>Усилена безопасность модуля. <li>Разработчикам: загрузка файлов через общий контроллер ui.fileuploader запрещена неавторизованным пользователям, если контроллер загрузчика не разрешает её методом isGuestAllowed(). <li>Разработчикам: в расширении ui.accessrights.v2 добавлены события BX.UI.AccessRights.V2:addValueMarkerTitles, BX.UI.AccessRights.V2:setValueSubtitles и BX.UI.AccessRights.V2:onRowValueClick: с ними модуль может подписать значения в ячейках прав, показать подсказку со списком значений и сам обработать щелчок по значению. <li>Разработчикам: в расширении ui.system.dialog добавлен метод requestClose(), а в настройке closeConfirmation — функция shouldConfirm: если она возвращает false, диалог закрывается без подтверждения.
+2026-12-17 05:35:50 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:35:50 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:35:50 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.400.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.300.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.1000.0&bitm_biconnector=26.1900.100&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1400.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1200.0&bitm_imbot=26.600.100&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2000.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.700.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1900.0&bitm_calendar=26.350.100&bitm_market=26.500.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1600.0&bitm_vote=26.500.0&bitm_booking=26.500.100&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1300.0&bitm_controller=26.200.0&bitm_perfmon=26.100.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1500.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:35:50 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:35:51 -  - TIME LoadModulesUpdates(request) 0.265 sec
+2026-12-17 05:35:51 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:35:51 - S - STEP
+2026-12-17 05:35:51 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:35:52 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:35:52 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:35:52 -  - loadFile
+2026-12-17 05:35:52 - U - RETURN
+2026-12-17 05:35:52 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:35:53 -  - TIME UnGzipArchive 0.091 sec
+2026-12-17 05:35:53 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485752/biconnector/updater26.2000.0/index.php'
+2026-12-17 05:35:53 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485752/biconnector/updater26.2000.0/index.php': Query(ALTER TABLE `b_biconnector_table_group_binding`
+ADD COLUMN `SORT` INT NOT NULL DEFAULT '0', b_biconnector_table_group_binding)
+2026-12-17 05:35:53 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485752/biconnector/updater26.2000.0/index.php': Query(ANALYZE TABLE `b_biconnector_table_group_binding`, b_biconnector_table_group_binding)
+2026-12-17 05:35:53 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485752/biconnector/updater26.2000.0/index.php': Query(ALTER TABLE `b_biconnector_rls_rule`
+ADD COLUMN `OPERATOR` VARCHAR(32), b_biconnector_rls_rule)
+2026-12-17 05:35:53 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485752/biconnector/updater26.2000.0/index.php': Query(ANALYZE TABLE `b_biconnector_rls_rule`, b_biconnector_rls_rule)
+2026-12-17 05:35:53 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485752/biconnector/updater26.2000.0/index.php'
+2026-12-17 05:35:53 - CRUPDCF1 - Process module 'biconnector': copyInstallFiles(install/activities, activities)
+2026-12-17 05:35:53 - CRUPDCF1 - Process module 'biconnector': copyInstallFiles(install/components, components)
+2026-12-17 05:35:53 - CRUPDCF1 - Process module 'biconnector': copyInstallFiles(install/js, js)
+2026-12-17 05:35:53 - CRUPDCF1 - Process module 'biconnector': copyInstallFiles(install/templates, templates)
+2026-12-17 05:35:53 -  - TIME UpdateStepModules 0.971 sec
+2026-12-17 05:35:53 - UPD_SUCCESS - Updated: biconnector (26.2000.0)<br><li>Добавлен датасет task_history, в котором содержится история изменений задач: кто, когда и какое поле задачи изменил, со значениями до и после изменения. <li>Добавлен датасет task_result, в котором содержатся результаты задач: текст результата, его автор, статус, а также даты создания и изменения. <li>Администраторы портала теперь видят всю структуру компании в фильтрах отчётов BI Конструктора; в публичных ссылках полный доступ не применяется. <li>На страницах отчётов и в списке отчётов BI Конструктора добавлен одноразовый анонс ИИ-агента с кнопками «Попробовать» и «Позже». <li>ИИ-агент BI Конструктора при создании и изменении графика может задавать сортировку, заголовки осей, положение легенды и формат чисел, а перед сохранением проверяет колонки и числовые агрегаты. <li>Исправлены интерфейсные ошибки. <li>Разработчикам: в методы работы с отчётами добавлено описание до 2000 символов, повторное создание отчёта с тем же названием возвращает существующий отчёт, в ответах появилось поле url со ссылкой, а biconnector.builder.catalog.get возвращает схемы параметров и коды ошибок. <li>Разработчикам: метод dataset.update принимает SQL, новое имя датасета и колонки; перед применением SQL проверяются зависимости графиков, а при включённых правах на таблицы — доступ к источникам. <li>Разработчикам: лимит необратимых операций через REST и MCP увеличен с 5 до 10 объектов в минуту; повтор того же объекта лимит не расходует.
+2026-12-17 05:35:54 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:35:54 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:35:54 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.400.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.300.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.1000.0&bitm_biconnector=26.2000.0&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1400.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1200.0&bitm_imbot=26.600.100&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2000.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.700.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1900.0&bitm_calendar=26.350.100&bitm_market=26.500.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1600.0&bitm_vote=26.500.0&bitm_booking=26.500.100&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1300.0&bitm_controller=26.200.0&bitm_perfmon=26.100.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1500.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:35:54 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:35:55 -  - TIME LoadModulesUpdates(request) 0.279 sec
+2026-12-17 05:35:55 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:35:55 - S - STEP
+2026-12-17 05:35:55 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:35:55 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:35:55 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:35:55 -  - loadFile
+2026-12-17 05:35:56 - U - RETURN
+2026-12-17 05:35:56 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:35:56 -  - TIME UnGzipArchive 0.103 sec
+2026-12-17 05:35:56 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485756/biconnector/updater26.2100.0/index.php'
+2026-12-17 05:35:56 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485756/biconnector/updater26.2100.0/index.php': Query(CREATE TABLE `b_biconnector_table_link` (
+	`ID` INT NOT NULL AUTO_INCREMENT,
+	`TABLE_CODE` VARCHAR(250) NOT NULL DEFAULT '',
+	`FIELD_CODE` VARCHAR(250) NOT NULL DEFAULT '',
+	`PARENT_TABLE_CODE` VARCHAR(250) NOT NULL DEFAULT '',
+	`PARENT_FIELD_CODE` VARCHAR(250) NOT NULL DEFAULT '',
+	`CREATED_BY_ID` INT NOT NULL DEFAULT '0',
+	`UPDATED_BY_ID` INT NOT NULL DEFAULT '0',
+	`DATE_CREATE` DATETIME NOT NULL,
+	`DATE_MODIFY` DATETIME NOT NULL,
+	PRIMARY KEY (`ID`),
+	UNIQUE INDEX `UX_BICONNECTOR_TABLE_LINK_TABLE` (`TABLE_CODE`),
+	INDEX `IX_BICONNECTOR_TABLE_LINK_PARENT` (`PARENT_TABLE_CODE`)
+), b_biconnector_table_link)
+2026-12-17 05:35:56 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485756/biconnector/updater26.2100.0/index.php'
+2026-12-17 05:35:56 - CRUPDCF1 - Process module 'biconnector': copyInstallFiles(install/components, components)
+2026-12-17 05:35:56 - CRUPDCF1 - Process module 'biconnector': copyInstallFiles(install/images, images)
+2026-12-17 05:35:56 - CRUPDCF1 - Process module 'biconnector': copyInstallFiles(install/js, js)
+2026-12-17 05:35:56 - CRUPDCF1 - Process module 'biconnector': copyInstallFiles(install/templates, templates)
+2026-12-17 05:35:57 -  - TIME UpdateStepModules 0.359 sec
+2026-12-17 05:35:57 - UPD_SUCCESS - Updated: biconnector (26.2100.0)<br><li>Идентификаторы сделок, лидов, контактов, компаний, элементов смарт-процессов и сотрудников в отчётах BI Конструктора стали ссылками на их карточки. <li>Исправлена ошибка передачи срока лицензии в собственную инсталляцию BI Конструктора.
+2026-12-17 05:35:57 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:35:57 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:35:57 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.400.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.300.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.1000.0&bitm_biconnector=26.2100.0&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1400.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1200.0&bitm_imbot=26.600.100&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2000.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.700.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1900.0&bitm_calendar=26.350.100&bitm_market=26.500.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1600.0&bitm_vote=26.500.0&bitm_booking=26.500.100&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1300.0&bitm_controller=26.200.0&bitm_perfmon=26.100.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1500.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:35:57 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:35:57 -  - TIME LoadModulesUpdates(request) 0.263 sec
+2026-12-17 05:35:57 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:35:57 - S - STEP
+2026-12-17 05:35:57 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:35:58 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:35:58 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:35:58 -  - loadFile
+2026-12-17 05:35:59 - U - RETURN
+2026-12-17 05:35:59 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:35:59 -  - TIME UnGzipArchive 0.013 sec
+2026-12-17 05:35:59 - CRUPDCF1 - Process module 'market': copyInstallFiles(install/components, components)
+2026-12-17 05:35:59 - CRUPDCF1 - Process module 'market': copyInstallFiles(install/js, js)
+2026-12-17 05:35:59 -  - TIME UpdateStepModules 0.058 sec
+2026-12-17 05:35:59 - UPD_SUCCESS - Updated: market (26.600.0)<br><li>В карточке приложения появилась история версий с описаниями изменений и отметкой установленной версии. В окне обновления показываются изменения новых версий. <li>Исправлены интерфейсные ошибки. <li>Улучшена производительность модуля.
+2026-12-17 05:35:59 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:35:59 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:35:59 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.400.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.300.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.1000.0&bitm_biconnector=26.2100.0&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1400.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1200.0&bitm_imbot=26.600.100&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2000.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.700.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1900.0&bitm_calendar=26.350.100&bitm_market=26.600.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1600.0&bitm_vote=26.500.0&bitm_booking=26.500.100&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1300.0&bitm_controller=26.200.0&bitm_perfmon=26.100.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1500.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:35:59 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:35:59 -  - TIME LoadModulesUpdates(request) 0.285 sec
+2026-12-17 05:35:59 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:36:00 - S - STEP
+2026-12-17 05:36:00 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:36:00 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:36:00 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:36:00 -  - loadFile
+2026-12-17 05:36:01 - U - RETURN
+2026-12-17 05:36:01 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:36:01 -  - TIME UnGzipArchive 0.056 sec
+2026-12-17 05:36:01 - CRUPDCF1 - Process module 'market': copyInstallFiles(install/components, components)
+2026-12-17 05:36:01 - CRUPDCF1 - Process module 'market': copyInstallFiles(install/js, js)
+2026-12-17 05:36:01 - CRUPDCF1 - Process module 'market': copyInstallFiles(install/images, images/market)
+2026-12-17 05:36:01 -  - TIME UpdateStepModules 0.297 sec
+2026-12-17 05:36:01 - UPD_SUCCESS - Updated: market (26.700.0)<br><li>Исправлены интерфейсные ошибки. <li>Улучшена производительность модуля. 
+2026-12-17 05:36:02 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:36:02 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:36:02 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.400.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.300.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.1000.0&bitm_biconnector=26.2100.0&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1400.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1200.0&bitm_imbot=26.600.100&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2000.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.700.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1900.0&bitm_calendar=26.350.100&bitm_market=26.700.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1600.0&bitm_vote=26.500.0&bitm_booking=26.500.100&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1300.0&bitm_controller=26.200.0&bitm_perfmon=26.100.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1500.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:36:02 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:36:03 -  - TIME LoadModulesUpdates(request) 0.473 sec
+2026-12-17 05:36:03 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:36:03 - S - STEP
+2026-12-17 05:36:03 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:36:04 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:36:04 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:36:04 -  - loadFile
+2026-12-17 05:36:04 - U - RETURN
+2026-12-17 05:36:04 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:36:04 -  - TIME UnGzipArchive 0.002 sec
+2026-12-17 05:36:04 -  - TIME UpdateStepModules 0.003 sec
+2026-12-17 05:36:04 - UPD_SUCCESS - Updated: sign (26.1350.0)<br><li>Исправлена ошибка при удалении модуля «Подписание документов». 
+2026-12-17 05:36:05 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:36:05 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:36:05 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.400.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.300.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.1000.0&bitm_biconnector=26.2100.0&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1400.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1200.0&bitm_imbot=26.600.100&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2000.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.700.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1900.0&bitm_calendar=26.350.100&bitm_market=26.700.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1600.0&bitm_vote=26.500.0&bitm_booking=26.500.100&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1350.0&bitm_controller=26.200.0&bitm_perfmon=26.100.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1500.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:36:05 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:36:05 -  - TIME LoadModulesUpdates(request) 0.26 sec
+2026-12-17 05:36:05 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:36:05 - S - STEP
+2026-12-17 05:36:05 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:36:06 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:36:06 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:36:06 -  - loadFile
+2026-12-17 05:36:06 - U - RETURN
+2026-12-17 05:36:06 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:36:06 -  - TIME UnGzipArchive 0.003 sec
+2026-12-17 05:36:06 - CRUPDCF1 - Process module 'bizprocmobile': copyInstallFiles(install/mobileapp, mobileapp)
+2026-12-17 05:36:06 -  - TIME UpdateStepModules 0.027 sec
+2026-12-17 05:36:06 - UPD_SUCCESS - Updated: bizprocmobile (26.500.0)<br><li>Исправлено отображение длинных имён сотрудников в протоколе бизнес-процесса.
+2026-12-17 05:36:07 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:36:07 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:36:07 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.500.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.300.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.1000.0&bitm_biconnector=26.2100.0&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1400.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1200.0&bitm_imbot=26.600.100&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2000.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.700.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1900.0&bitm_calendar=26.350.100&bitm_market=26.700.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1600.0&bitm_vote=26.500.0&bitm_booking=26.500.100&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1350.0&bitm_controller=26.200.0&bitm_perfmon=26.100.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1500.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:36:07 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:36:07 -  - TIME LoadModulesUpdates(request) 0.281 sec
+2026-12-17 05:36:07 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:36:07 - S - STEP
+2026-12-17 05:36:07 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:36:08 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:36:08 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:36:08 -  - loadFile
+2026-12-17 05:36:08 - U - RETURN
+2026-12-17 05:36:08 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:36:08 -  - TIME UnGzipArchive 0.002 sec
+2026-12-17 05:36:08 - CRUPDCF1 - Process module 'listsmobile': copyInstallFiles(install/mobileapp, mobileapp)
+2026-12-17 05:36:08 -  - TIME UpdateStepModules 0.013 sec
+2026-12-17 05:36:08 - UPD_SUCCESS - Updated: listsmobile (25.400.0)<br><li>Исправлено отображение неразрывных пробелов в HTML-полях формы процесса. <li>Усилена безопасность модуля.
+2026-12-17 05:36:09 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:36:09 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:36:09 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.500.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.400.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.1000.0&bitm_biconnector=26.2100.0&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1400.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1200.0&bitm_imbot=26.600.100&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2000.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.700.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1900.0&bitm_calendar=26.350.100&bitm_market=26.700.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1600.0&bitm_vote=26.500.0&bitm_booking=26.500.100&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1350.0&bitm_controller=26.200.0&bitm_perfmon=26.100.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1500.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:36:09 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:36:09 -  - TIME LoadModulesUpdates(request) 0.281 sec
+2026-12-17 05:36:09 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:36:09 - S - STEP
+2026-12-17 05:36:09 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:36:10 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:36:10 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:36:11 -  - loadFile
+2026-12-17 05:36:11 - U - RETURN
+2026-12-17 05:36:11 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:36:11 -  - TIME UnGzipArchive 0.014 sec
+2026-12-17 05:36:11 - CRUPDCF1 - Process module 'callmobile': copyInstallFiles(install/mobileapp, mobileapp)
+2026-12-17 05:36:11 -  - TIME UpdateStepModules 0.048 sec
+2026-12-17 05:36:11 - UPD_SUCCESS - Updated: callmobile (26.1250.0)<br><li>Техническое обновление. 
+2026-12-17 05:36:12 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:36:12 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:36:12 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.500.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.400.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.1000.0&bitm_biconnector=26.2100.0&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1400.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1250.0&bitm_imbot=26.600.100&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2000.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.700.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1900.0&bitm_calendar=26.350.100&bitm_market=26.700.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1600.0&bitm_vote=26.500.0&bitm_booking=26.500.100&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1350.0&bitm_controller=26.200.0&bitm_perfmon=26.100.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1500.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:36:12 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:36:12 -  - TIME LoadModulesUpdates(request) 0.269 sec
+2026-12-17 05:36:12 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:36:12 - S - STEP
+2026-12-17 05:36:12 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:36:13 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:36:13 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:36:13 -  - loadFile
+2026-12-17 05:36:15 - U - RETURN
+2026-12-17 05:36:15 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:36:15 -  - TIME UnGzipArchive 0.309 sec
+2026-12-17 05:36:15 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485775/booking/updater26.600.0/index.php'
+2026-12-17 05:36:15 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485775/booking/updater26.600.0/index.php': Query(ALTER TABLE `b_booking_resource`
+ADD COLUMN `IS_OVERBOOKING_ALLOWED` CHAR(1) NOT NULL DEFAULT 'Y',
+ADD COLUMN `IS_DEAL_CREATION_ENABLED` CHAR(1) NOT NULL DEFAULT 'Y',
+ADD COLUMN `DEAL_CATEGORY_ID` INT, b_booking_resource)
+2026-12-17 05:36:15 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485775/booking/updater26.600.0/index.php': Query(ANALYZE TABLE `b_booking_resource`, b_booking_resource)
+2026-12-17 05:36:15 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485775/booking/updater26.600.0/index.php': Query(ALTER TABLE `b_booking_booking_resource`
+ADD INDEX `IX_BOOKING_BOOKING_RESOURCE_RESOURCE_ID_BOOKING_ID` (`RESOURCE_ID`, `BOOKING_ID`), b_booking_booking_resource)
+2026-12-17 05:36:15 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485775/booking/updater26.600.0/index.php': Query(ANALYZE TABLE `b_booking_booking_resource`, b_booking_booking_resource)
+2026-12-17 05:36:15 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485775/booking/updater26.600.0/index.php': Query(ALTER TABLE `b_booking_resource_settings`
+MODIFY COLUMN `WEEKDAYS` VARCHAR(50),
+MODIFY COLUMN `TIME_FROM` INT,
+MODIFY COLUMN `TIME_TO` INT, b_booking_resource_settings)
+2026-12-17 05:36:15 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485775/booking/updater26.600.0/index.php': Query(ANALYZE TABLE `b_booking_resource_settings`, b_booking_resource_settings)
+2026-12-17 05:36:15 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485775/booking/updater26.600.0/index.php': Query(ALTER TABLE `b_booking_resource_data`
+ADD COLUMN `UNAVAILABLE_FROM` DATETIME,
+ADD COLUMN `UNAVAILABLE_UNTIL` DATETIME, b_booking_resource_data)
+2026-12-17 05:36:15 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485775/booking/updater26.600.0/index.php': Query(ANALYZE TABLE `b_booking_resource_data`, b_booking_resource_data)
+2026-12-17 05:36:15 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485775/booking/updater26.600.0/index.php': Query(CREATE TABLE `b_booking_resource_order` (
+	`ID` BIGINT NOT NULL AUTO_INCREMENT,
+	`MANAGER_ID` BIGINT NOT NULL,
+	`RESOURCE_ID` INT NOT NULL,
+	`SORT` INT NOT NULL DEFAULT '0',
+	PRIMARY KEY (`ID`),
+	INDEX `IX_BOOKING_RESOURCE_ORDER_RESOURCE` (`RESOURCE_ID`),
+	UNIQUE INDEX `UX_BOOKING_RESOURCE_ORDER_MANAGER_RESOURCE` (`MANAGER_ID`, `RESOURCE_ID`)
+), b_booking_resource_order)
+2026-12-17 05:36:15 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485775/booking/updater26.600.0/index.php'
+2026-12-17 05:36:15 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485775/booking/updater26.600.0/index.php': Query(ALTER TABLE `b_booking_resource_settings`
+MODIFY COLUMN `WEEKDAYS` VARCHAR(50),
+MODIFY COLUMN `TIME_FROM` INT,
+MODIFY COLUMN `TIME_TO` INT, b_booking_resource_settings)
+2026-12-17 05:36:15 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485775/booking/updater26.600.0/index.php': Query(ANALYZE TABLE `b_booking_resource_settings`, b_booking_resource_settings)
+2026-12-17 05:36:16 - CRUPDCF1 - Process module 'booking': copyInstallFiles(install/activities, activities)
+2026-12-17 05:36:16 - CRUPDCF1 - Process module 'booking': copyInstallFiles(install/components, components)
+2026-12-17 05:36:16 - CRUPDCF1 - Process module 'booking': copyInstallFiles(install/js, js)
+2026-12-17 05:36:18 -  - TIME UpdateStepModules 3.04 sec
+2026-12-17 05:36:18 - UPD_SUCCESS - Updated: booking (26.600.0)<br><li>Добавлена возможность копирования ресурса. <li>Добавлена возможность приостановки ресурса. <li>Добавлена возможность переименования типов ресурса. <li>Добавлена возможность смены порядка ресурсов на сетке. <li>Добавлена возможность настройки овербукинга для ресурса. <li>Добавлена возможность настройки сделок для ресурса — выбор воронки и отключение создания сделки. 
+2026-12-17 05:36:19 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:36:19 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:36:19 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.500.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.400.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.1000.0&bitm_biconnector=26.2100.0&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1400.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1250.0&bitm_imbot=26.600.100&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2000.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.700.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1900.0&bitm_calendar=26.350.100&bitm_market=26.700.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1600.0&bitm_vote=26.500.0&bitm_booking=26.600.0&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1350.0&bitm_controller=26.200.0&bitm_perfmon=26.100.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1500.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:36:19 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:36:19 -  - TIME LoadModulesUpdates(request) 0.278 sec
+2026-12-17 05:36:19 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:36:19 - S - STEP
+2026-12-17 05:36:19 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:36:20 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:36:20 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:36:20 -  - loadFile
+2026-12-17 05:36:25 - U - RETURN
+2026-12-17 05:36:25 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:36:26 -  - TIME UnGzipArchive 0.482 sec
+2026-12-17 05:36:26 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485785/crm/updater26.2100.0.php'
+2026-12-17 05:36:26 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485785/crm/updater26.2100.0.php': Query(ALTER TABLE `b_crm_dynamic_type`
+ADD COLUMN `IS_MULTIFIELDS_ENABLED` CHAR(1) NOT NULL DEFAULT 'N',
+ADD COLUMN `IS_PERSON_ENABLED` CHAR(1) NOT NULL DEFAULT 'N', b_crm_dynamic_type)
+2026-12-17 05:36:26 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485785/crm/updater26.2100.0.php': Query(ANALYZE TABLE `b_crm_dynamic_type`, b_crm_dynamic_type)
+2026-12-17 05:36:26 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485785/crm/updater26.2100.0.php': Query(ALTER TABLE `b_crm_lead`
+MODIFY COLUMN `OPPORTUNITY` DECIMAL(26,8),
+MODIFY COLUMN `OPPORTUNITY_ACCOUNT` DECIMAL(26,8), b_crm_lead)
+2026-12-17 05:36:27 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485785/crm/updater26.2100.0.php': Query(ANALYZE TABLE `b_crm_lead`, b_crm_lead)
+2026-12-17 05:36:27 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485785/crm/updater26.2100.0.php': Query(ALTER TABLE `b_crm_quote`
+MODIFY COLUMN `OPPORTUNITY` DECIMAL(26,8),
+MODIFY COLUMN `TAX_VALUE` DECIMAL(26,8),
+MODIFY COLUMN `OPPORTUNITY_ACCOUNT` DECIMAL(26,8),
+MODIFY COLUMN `TAX_VALUE_ACCOUNT` DECIMAL(26,8), b_crm_quote)
+2026-12-17 05:36:27 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485785/crm/updater26.2100.0.php': Query(ANALYZE TABLE `b_crm_quote`, b_crm_quote)
+2026-12-17 05:36:27 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485785/crm/updater26.2100.0.php': Query(CREATE TABLE `b_crm_automated_solution_additional_type` (
+	`ID` INT NOT NULL AUTO_INCREMENT,
+	`AUTOMATED_SOLUTION_ID` INT NOT NULL,
+	`TYPE_ID` INT NOT NULL,
+	`SORT` INT NOT NULL DEFAULT '0',
+	PRIMARY KEY (`ID`),
+	UNIQUE INDEX `UX_CRM_AUTOMATED_SOLUTION_ADDITIONAL_TYPE_TYPE_AS` (`TYPE_ID`, `AUTOMATED_SOLUTION_ID`),
+	INDEX `IX_CRM_AUTOMATED_SOLUTION_ADDITIONAL_TYPE_AS` (`AUTOMATED_SOLUTION_ID`)
+), b_crm_automated_solution_additional_type)
+2026-12-17 05:36:27 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485785/crm/updater26.2100.0.php'
+2026-12-17 05:36:27 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485785/crm/updater26.2100.0.php': Query(ALTER TABLE `b_crm_dynamic_items_39`
+ADD COLUMN `HAS_PHONE` CHAR(1) NOT NULL DEFAULT 'N',
+ADD COLUMN `HAS_EMAIL` CHAR(1) NOT NULL DEFAULT 'N',
+ADD COLUMN `HAS_IMOL` CHAR(1) NOT NULL DEFAULT 'N',
+ADD COLUMN `LAST_NAME` VARCHAR(50),
+ADD COLUMN `NAME` VARCHAR(50),
+ADD COLUMN `SECOND_NAME` VARCHAR(50),
+ADD COLUMN `HONORIFIC` VARCHAR(128),
+ADD COLUMN `BIRTHDATE` DATE,
+ADD COLUMN `PHOTO` INT,
+ADD COLUMN `BIRTHDAY_SORT` INT NOT NULL DEFAULT '1024',
+MODIFY COLUMN `OPPORTUNITY` DECIMAL(26,8) NOT NULL,
+MODIFY COLUMN `TAX_VALUE` DECIMAL(26,8) NOT NULL,
+MODIFY COLUMN `OPPORTUNITY_ACCOUNT` DECIMAL(26,8) NOT NULL,
+MODIFY COLUMN `TAX_VALUE_ACCOUNT` DECIMAL(26,8) NOT NULL, b_crm_dynamic_items_39)
+2026-12-17 05:36:27 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485785/crm/updater26.2100.0.php': Query(ANALYZE TABLE `b_crm_dynamic_items_39`, b_crm_dynamic_items_39)
+2026-12-17 05:36:27 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485785/crm/updater26.2100.0.php': Query(ALTER TABLE `b_crm_dynamic_items_31`
+ADD COLUMN `HAS_PHONE` CHAR(1) NOT NULL DEFAULT 'N',
+ADD COLUMN `HAS_EMAIL` CHAR(1) NOT NULL DEFAULT 'N',
+ADD COLUMN `HAS_IMOL` CHAR(1) NOT NULL DEFAULT 'N',
+ADD COLUMN `LAST_NAME` VARCHAR(50),
+ADD COLUMN `NAME` VARCHAR(50),
+ADD COLUMN `SECOND_NAME` VARCHAR(50),
+ADD COLUMN `HONORIFIC` VARCHAR(128),
+ADD COLUMN `BIRTHDATE` DATE,
+ADD COLUMN `PHOTO` INT,
+ADD COLUMN `BIRTHDAY_SORT` INT NOT NULL DEFAULT '1024',
+MODIFY COLUMN `OPPORTUNITY` DECIMAL(26,8) NOT NULL,
+MODIFY COLUMN `TAX_VALUE` DECIMAL(26,8) NOT NULL,
+MODIFY COLUMN `OPPORTUNITY_ACCOUNT` DECIMAL(26,8) NOT NULL,
+MODIFY COLUMN `TAX_VALUE_ACCOUNT` DECIMAL(26,8) NOT NULL, b_crm_dynamic_items_31)
+2026-12-17 05:36:27 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485785/crm/updater26.2100.0.php': Query(ANALYZE TABLE `b_crm_dynamic_items_31`, b_crm_dynamic_items_31)
+2026-12-17 05:36:27 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485785/crm/updater26.2100.0.php': Query(ALTER TABLE `b_crm_dynamic_items_36`
+ADD COLUMN `HAS_PHONE` CHAR(1) NOT NULL DEFAULT 'N',
+ADD COLUMN `HAS_EMAIL` CHAR(1) NOT NULL DEFAULT 'N',
+ADD COLUMN `HAS_IMOL` CHAR(1) NOT NULL DEFAULT 'N',
+ADD COLUMN `LAST_NAME` VARCHAR(50),
+ADD COLUMN `NAME` VARCHAR(50),
+ADD COLUMN `SECOND_NAME` VARCHAR(50),
+ADD COLUMN `HONORIFIC` VARCHAR(128),
+ADD COLUMN `BIRTHDATE` DATE,
+ADD COLUMN `PHOTO` INT,
+ADD COLUMN `BIRTHDAY_SORT` INT NOT NULL DEFAULT '1024',
+MODIFY COLUMN `OPPORTUNITY` DECIMAL(26,8) NOT NULL,
+MODIFY COLUMN `TAX_VALUE` DECIMAL(26,8) NOT NULL,
+MODIFY COLUMN `OPPORTUNITY_ACCOUNT` DECIMAL(26,8) NOT NULL,
+MODIFY COLUMN `TAX_VALUE_ACCOUNT` DECIMAL(26,8) NOT NULL, b_crm_dynamic_items_36)
+2026-12-17 05:36:28 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485785/crm/updater26.2100.0.php': Query(ANALYZE TABLE `b_crm_dynamic_items_36`, b_crm_dynamic_items_36)
+2026-12-17 05:36:28 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485785/crm/updater26.2100.0.php': Query(ALTER TABLE `b_crm_dynamic_items_1038`
+ADD COLUMN `HAS_PHONE` CHAR(1) NOT NULL DEFAULT 'N',
+ADD COLUMN `HAS_EMAIL` CHAR(1) NOT NULL DEFAULT 'N',
+ADD COLUMN `HAS_IMOL` CHAR(1) NOT NULL DEFAULT 'N',
+ADD COLUMN `LAST_NAME` VARCHAR(50),
+ADD COLUMN `NAME` VARCHAR(50),
+ADD COLUMN `SECOND_NAME` VARCHAR(50),
+ADD COLUMN `HONORIFIC` VARCHAR(128),
+ADD COLUMN `BIRTHDATE` DATE,
+ADD COLUMN `PHOTO` INT,
+ADD COLUMN `BIRTHDAY_SORT` INT NOT NULL DEFAULT '1024',
+MODIFY COLUMN `OPPORTUNITY` DECIMAL(26,8) NOT NULL,
+MODIFY COLUMN `TAX_VALUE` DECIMAL(26,8) NOT NULL,
+MODIFY COLUMN `OPPORTUNITY_ACCOUNT` DECIMAL(26,8) NOT NULL,
+MODIFY COLUMN `TAX_VALUE_ACCOUNT` DECIMAL(26,8) NOT NULL, b_crm_dynamic_items_1038)
+2026-12-17 05:36:28 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485785/crm/updater26.2100.0.php': Query(ANALYZE TABLE `b_crm_dynamic_items_1038`, b_crm_dynamic_items_1038)
+2026-12-17 05:36:28 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485785/crm/updater26.2100.0.php': Query(ALTER TABLE `b_crm_dynamic_items_1042`
+ADD COLUMN `HAS_PHONE` CHAR(1) NOT NULL DEFAULT 'N',
+ADD COLUMN `HAS_EMAIL` CHAR(1) NOT NULL DEFAULT 'N',
+ADD COLUMN `HAS_IMOL` CHAR(1) NOT NULL DEFAULT 'N',
+ADD COLUMN `LAST_NAME` VARCHAR(50),
+ADD COLUMN `NAME` VARCHAR(50),
+ADD COLUMN `SECOND_NAME` VARCHAR(50),
+ADD COLUMN `HONORIFIC` VARCHAR(128),
+ADD COLUMN `BIRTHDATE` DATE,
+ADD COLUMN `PHOTO` INT,
+ADD COLUMN `BIRTHDAY_SORT` INT NOT NULL DEFAULT '1024',
+MODIFY COLUMN `OPPORTUNITY` DECIMAL(26,8) NOT NULL,
+MODIFY COLUMN `TAX_VALUE` DECIMAL(26,8) NOT NULL,
+MODIFY COLUMN `OPPORTUNITY_ACCOUNT` DECIMAL(26,8) NOT NULL,
+MODIFY COLUMN `TAX_VALUE_ACCOUNT` DECIMAL(26,8) NOT NULL, b_crm_dynamic_items_1042)
+2026-12-17 05:36:28 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485785/crm/updater26.2100.0.php': Query(ANALYZE TABLE `b_crm_dynamic_items_1042`, b_crm_dynamic_items_1042)
+2026-12-17 05:36:28 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485785/crm/updater26.2100.0.php': Query(ALTER TABLE `b_crm_lead`
+MODIFY COLUMN `OPPORTUNITY` DECIMAL(26,8),
+MODIFY COLUMN `OPPORTUNITY_ACCOUNT` DECIMAL(26,8), b_crm_lead)
+2026-12-17 05:36:28 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485785/crm/updater26.2100.0.php': Query(ANALYZE TABLE `b_crm_lead`, b_crm_lead)
+2026-12-17 05:36:28 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485785/crm/updater26.2100.0.php': Query(ALTER TABLE `b_crm_quote`
+MODIFY COLUMN `OPPORTUNITY` DECIMAL(26,8),
+MODIFY COLUMN `TAX_VALUE` DECIMAL(26,8),
+MODIFY COLUMN `OPPORTUNITY_ACCOUNT` DECIMAL(26,8),
+MODIFY COLUMN `TAX_VALUE_ACCOUNT` DECIMAL(26,8), b_crm_quote)
+2026-12-17 05:36:28 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485785/crm/updater26.2100.0.php': Query(ANALYZE TABLE `b_crm_quote`, b_crm_quote)
+2026-12-17 05:36:28 - CRUPDCF1 - Process module 'crm': copyInstallFiles(install/activities, activities)
+2026-12-17 05:36:28 - CRUPDCF1 - Process module 'crm': copyInstallFiles(install/components, components)
+2026-12-17 05:36:29 - CRUPDCF1 - Process module 'crm': copyInstallFiles(install/js, js)
+2026-12-17 05:36:29 -  - TIME UpdateStepModules 3.439 sec
+2026-12-17 05:36:29 - UPD_SUCCESS - Updated: crm (26.2100.0)<br><li>В карточках CRM появились вкладки «Контакты» и «Компании» со всеми связанными клиентами, а блок «Клиент» теперь показывает первые 10 контактов, их общее число и переход к полному списку. <li>В роботах приглашения в чат, в том числе через WhatsApp и MAX, можно выбрать провайдера и открытую линию. <li>Список исключений CRM можно отфильтровать по дате добавления. <li>В списках элементов смарт-процессов можно выводить до 100 строк на странице. <li>У новых компаний поле «Сфера деятельности» по умолчанию имеет значение «Не выбрано». <li>В настройках туннелей продаж появилась подсказка о туннелях со ссылкой на справку. <li>Кнопки над таймлайном CRM приведены к единому виду. <li>Исправлены ошибки карточек и списков CRM: сохраняются значения полей при копировании, многострочный текст при групповом редактировании и скрытые поля при переносе в счёт, при импорте из 1С не теряются повторяющиеся товарные позиции, вручную введённая дата не искажается, из предложения на основании сделки нельзя повторно создать сделку, ссылка на редактирование шаблона документа скрыта от пользователей без прав. <li>Исправлены ошибки канбана и дел CRM: устранены ошибки при настройке карточки создания и повторном нажатии на значки телефона и почты, клавиша Esc снимает выделение карточек, подменю «Стадия» и «Воронка» доступны с клавиатуры, дело не пропадает при переносе в удалённый элемент, исправлены действия с делами без владельца в разделе «Мои дела» и история встречи без привязок. <li>Исправлены ошибки автоматизации и CoPilot в CRM: в новом дизайнере бизнес-процессов срабатывают все действия после «Отследить активность клиента в чате», робот «Изменить реквизиты» учитывает регион, сохраняются условия по полям задачи, файл с Диска из результата действия прикрепляется к письму, CoPilot автоматически обрабатывает записи звонков, а сохранение подсказки к скрипту не перезаписывает его описание. <li>Улучшена производительность модуля. <li>Усилена безопасность модуля. <li>Разработчикам: добавлена новая версия REST API CRM: методы работы с элементами CRM, полями и их обязательностью, воронками и стадиями, товарными позициями, реквизитами и адресами, справочниками, видами карточки, режимом CRM и чтением дел. Все методы нового REST API автоматически будут доступны через MCP. Обратите внимание что предыдущие версии REST API CRM объявлены устаревшими и в будущих версиях будут отключены. 
+2026-12-17 05:36:30 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:36:30 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:36:30 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.500.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.400.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.1000.0&bitm_biconnector=26.2100.0&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1400.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1250.0&bitm_imbot=26.600.100&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2100.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.700.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1900.0&bitm_calendar=26.350.100&bitm_market=26.700.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1600.0&bitm_vote=26.500.0&bitm_booking=26.600.0&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1350.0&bitm_controller=26.200.0&bitm_perfmon=26.100.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1500.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:36:30 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:36:31 -  - TIME LoadModulesUpdates(request) 0.416 sec
+2026-12-17 05:36:31 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:36:31 - S - STEP
+2026-12-17 05:36:31 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:36:31 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:36:31 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:36:31 -  - loadFile
+2026-12-17 05:36:43 - U - RETURN
+2026-12-17 05:36:43 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:36:44 -  - TIME UnGzipArchive 0.794 sec
+2026-12-17 05:36:44 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485803/crm/updater26.2200.0.php'
+2026-12-17 05:36:44 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485803/crm/updater26.2200.0.php': Query(CREATE TABLE `b_crm_system_field_availability` (
+	`ID` INT NOT NULL AUTO_INCREMENT,
+	`ENTITY_TYPE_ID` INT NOT NULL,
+	`CATEGORY_ID` INT NOT NULL DEFAULT '-1',
+	`FIELD_NAME` VARCHAR(64) NOT NULL,
+	`PERMISSION_ID` VARCHAR(20) NOT NULL,
+	`ACCESS_CODE` VARCHAR(100) NOT NULL,
+	`VALUE` INT NOT NULL,
+	`CREATED_TIME` DATETIME NOT NULL,
+	PRIMARY KEY (`ID`),
+	UNIQUE INDEX `UX_B_CRM_SYSTEM_FIELD_AVAILABILITY_RULE` (`ENTITY_TYPE_ID`, `CATEGORY_ID`, `FIELD_NAME`, `PERMISSION_ID`, `ACCESS_CODE`),
+	INDEX `IX_B_CRM_SYSTEM_FIELD_AVAILABILITY_ACCESS_CODE` (`ACCESS_CODE`)
+), b_crm_system_field_availability)
+2026-12-17 05:36:44 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485803/crm/updater26.2200.0.php': Query(CREATE TABLE `b_crm_system_field_description` (
+	`ID` INT NOT NULL AUTO_INCREMENT,
+	`ENTITY_TYPE_ID` INT NOT NULL,
+	`CATEGORY_ID` INT NOT NULL DEFAULT '-1',
+	`FIELD_NAME` VARCHAR(64) NOT NULL,
+	`LANGUAGE_ID` CHAR(2) NOT NULL,
+	`DESCRIPTION` VARCHAR(255),
+	`HELP_ARTICLE_CODE` VARCHAR(50),
+	`UPDATED_TIME` DATETIME NOT NULL,
+	`UPDATED_BY` INT NOT NULL,
+	PRIMARY KEY (`ID`),
+	UNIQUE INDEX `UX_B_CRM_SYSTEM_FIELD_DESCRIPTION_KEY` (`ENTITY_TYPE_ID`, `CATEGORY_ID`, `FIELD_NAME`, `LANGUAGE_ID`)
+), b_crm_system_field_description)
+2026-12-17 05:36:44 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485803/crm/updater26.2200.0.php': Query(CREATE TABLE `b_crm_binding` (
+	`ID` INT NOT NULL AUTO_INCREMENT,
+	`TITLE` VARCHAR(255) NOT NULL,
+	`CREATED_AT` DATETIME NOT NULL,
+	`UPDATED_AT` DATETIME NOT NULL,
+	PRIMARY KEY (`ID`)
+), b_crm_binding)
+2026-12-17 05:36:44 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485803/crm/updater26.2200.0.php': Query(CREATE TABLE `b_crm_binding_object` (
+	`ID` INT NOT NULL AUTO_INCREMENT,
+	`BINDING_ID` INT NOT NULL,
+	`ENTITY_TYPE_ID` INT NOT NULL,
+	`TITLE` VARCHAR(255) NOT NULL,
+	`CODE` VARCHAR(64) NOT NULL,
+	`IS_MULTIPLE` CHAR(1) NOT NULL DEFAULT 'N',
+	`IS_REQUIRED` CHAR(1) NOT NULL DEFAULT 'N',
+	`PARENT_ID` INT,
+	`SORT` INT NOT NULL DEFAULT '0',
+	PRIMARY KEY (`ID`),
+	INDEX `IX_CRM_BINDING_OBJECT_TREE` (`BINDING_ID`, `PARENT_ID`, `SORT`, `ID`),
+	INDEX `IX_CRM_BINDING_OBJECT_EDGE` (`ENTITY_TYPE_ID`, `PARENT_ID`, `BINDING_ID`),
+	INDEX `IX_CRM_BINDING_OBJECT_SOURCE` (`ENTITY_TYPE_ID`, `BINDING_ID`)
+), b_crm_binding_object)
+2026-12-17 05:36:44 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485803/crm/updater26.2200.0.php': Query(CREATE TABLE `b_crm_binding_connection` (
+	`ID` INT NOT NULL AUTO_INCREMENT,
+	`BINDING_ID` INT NOT NULL,
+	`ENTITY_TYPE_ID` INT NOT NULL,
+	PRIMARY KEY (`ID`),
+	UNIQUE INDEX `UX_CRM_BINDING_CONNECTION_PAIR` (`BINDING_ID`, `ENTITY_TYPE_ID`),
+	INDEX `IX_CRM_BINDING_CONNECTION_TYPE` (`ENTITY_TYPE_ID`, `BINDING_ID`)
+), b_crm_binding_connection)
+2026-12-17 05:36:44 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485803/crm/updater26.2200.0.php'
+2026-12-17 05:36:44 - CRUPDCF1 - Process module 'crm': copyInstallFiles(install/activities, activities)
+2026-12-17 05:36:44 - CRUPDCF1 - Process module 'crm': copyInstallFiles(install/components, components)
+2026-12-17 05:36:45 - CRUPDCF1 - Process module 'crm': copyInstallFiles(install/js, js)
+2026-12-17 05:36:48 -  - TIME UpdateStepModules 4.419 sec
+2026-12-17 05:36:48 - UPD_SUCCESS - Updated: crm (26.2200.0)<br><li>В настройках системных полей CRM появились управление видимостью и собственные подсказки. <li>При бронировании через CRM-форму стоимость теперь учитывает цену услуги для выбранного ресурса и продолжительность бронирования. <li>В действии бизнес-процесса «Создать документ» добавлены выбор и заполнение полей документа. <li>В письмах CRM появилась поддержка смайлов. <li>В сценарии оценки звонков появился счётчик знаков. <li>Задачи теперь можно вручную закреплять в таймлайне CRM. <li>Для связанных контактов обеспечивается единственный основной контакт, а его смена записывается в историю CRM. <li>Улучшена настройка автоматизации CRM: в триггерах создания и изменения сделки можно выбирать воронки, а в селекторах полей документов появились динамическое дерево и серверный поиск. <li>Улучшена доступность интерфейсов CRM, складского учёта и приёма оплаты, в том числе в режиме высокой контрастности. <li>Исправлены ошибки карточек, списков и канбана CRM: сохранение полей при быстром создании и копировании, отображение реквизитов и обязательных полей, настройки карточек и сохранение страницы списка. <li>Исправлены ошибки автоматизации, CRM-форм и документов: проверка прав, обработка полей, товарных позиций, дат и результатов заполнения форм. <li>Усилена безопасность модуля. <li>Разработчикам: REST API CRM 3.0 дополнен завершением и удалением дел и управлением их связями. 
+2026-12-17 05:36:49 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:36:49 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:36:49 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.500.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.400.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.1000.0&bitm_biconnector=26.2100.0&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1400.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1250.0&bitm_imbot=26.600.100&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2200.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.700.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1900.0&bitm_calendar=26.350.100&bitm_market=26.700.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1600.0&bitm_vote=26.500.0&bitm_booking=26.600.0&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1350.0&bitm_controller=26.200.0&bitm_perfmon=26.100.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1500.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:36:49 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:36:49 -  - TIME LoadModulesUpdates(request) 0.252 sec
+2026-12-17 05:36:49 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:36:49 - S - STEP
+2026-12-17 05:36:49 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:36:50 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:36:50 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:36:50 -  - loadFile
+2026-12-17 05:37:00 - U - RETURN
+2026-12-17 05:37:00 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:37:00 -  - TIME UnGzipArchive 0.668 sec
+2026-12-17 05:37:00 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485820/crm/updater26.2300.0.php'
+2026-12-17 05:37:00 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485820/crm/updater26.2300.0.php': Query(CREATE TABLE `b_crm_dup_search_run` (
+	`ID` INT NOT NULL AUTO_INCREMENT,
+	`USER_ID` INT NOT NULL,
+	`ENTITY_TYPE_ID` INT NOT NULL,
+	`GRID_ID` VARCHAR(100) NOT NULL,
+	`FILTER` TEXT NOT NULL,
+	`RULE` TEXT NOT NULL,
+	`STATUS` VARCHAR(16) NOT NULL,
+	`PHASE` VARCHAR(16) NOT NULL,
+	`CLEANUP_STATE` VARCHAR(16) NOT NULL DEFAULT 'none',
+	`CURSOR_ID` INT NOT NULL DEFAULT '0',
+	`CURSOR_KEY` VARCHAR(200) NOT NULL DEFAULT '',
+	`BUCKET_STATE` VARCHAR(16) NOT NULL DEFAULT 'pending',
+	`BUCKET_REBUILD_CURSOR` VARCHAR(200) NOT NULL DEFAULT '',
+	`BUCKET_CHECK_CURSOR` VARCHAR(200) NOT NULL DEFAULT '',
+	`PROCESSED_ITEMS` INT NOT NULL DEFAULT '0',
+	`TOTAL_ITEMS` INT NOT NULL DEFAULT '0',
+	`TOTAL_ENTITIES` INT,
+	`FOUND_GROUPS` INT NOT NULL DEFAULT '0',
+	`LAST_GROUP_ID` INT NOT NULL DEFAULT '0',
+	`AUTO_MERGE` CHAR(1) NOT NULL DEFAULT 'N',
+	`AUTO_MERGE_GROUP_CURSOR` INT NOT NULL DEFAULT '0',
+	`AUTO_MERGE_GROUP_ID` INT NOT NULL DEFAULT '0',
+	`AUTO_MERGE_SURVIVOR_ID` INT NOT NULL DEFAULT '0',
+	`AUTO_MERGE_ENTITY_CURSOR` INT NOT NULL DEFAULT '0',
+	`AUTO_MERGE_PICK_STATE` TEXT,
+	`AUTO_MERGE_ENTITY_SCAN_CURSOR` INT NOT NULL DEFAULT '0',
+	`AUTO_MERGE_VERIFY_CURSOR` INT NOT NULL DEFAULT '0',
+	`SKIPPED_BUCKETS` INT NOT NULL DEFAULT '0',
+	`RETRY_COUNT` INT NOT NULL DEFAULT '0',
+	`ERROR_CODE` VARCHAR(50),
+	`DEFERRED_AT` DATETIME,
+	`CREATED_AT` DATETIME NOT NULL,
+	`UPDATED_AT` DATETIME NOT NULL,
+	PRIMARY KEY (`ID`),
+	INDEX `IX_B_CRM_DUP_SEARCH_RUN_1` (`USER_ID`, `ENTITY_TYPE_ID`, `STATUS`),
+	INDEX `IX_B_CRM_DUP_SEARCH_RUN_2` (`STATUS`, `UPDATED_AT`),
+	INDEX `IX_B_CRM_DUP_SEARCH_RUN_3` (`STATUS`, `CREATED_AT`, `ID`),
+	INDEX `IX_B_CRM_DUP_SEARCH_RUN_CLEANUP` (`CLEANUP_STATE`, `UPDATED_AT`, `ID`)
+), b_crm_dup_search_run)
+2026-12-17 05:37:01 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485820/crm/updater26.2300.0.php': Query(CREATE TABLE `b_crm_dup_search_exclusion` (
+	`ID` INT NOT NULL AUTO_INCREMENT,
+	`USER_ID` INT NOT NULL,
+	`ENTITY_TYPE_ID` INT NOT NULL,
+	`ENTITY_ID` INT NOT NULL,
+	`CREATED_AT` DATETIME NOT NULL,
+	PRIMARY KEY (`ID`),
+	UNIQUE INDEX `UX_B_CRM_DUP_SEARCH_EXCLUSION_ENTITY` (`ENTITY_TYPE_ID`, `ENTITY_ID`)
+), b_crm_dup_search_exclusion)
+2026-12-17 05:37:01 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485820/crm/updater26.2300.0.php': Query(CREATE TABLE `b_crm_dup_search_template` (
+	`ID` INT NOT NULL AUTO_INCREMENT,
+	`USER_ID` INT NOT NULL,
+	`ENTITY_TYPE_ID` INT NOT NULL,
+	`TITLE` VARCHAR(255) NOT NULL,
+	`RULE` TEXT NOT NULL,
+	`CREATED_AT` DATETIME NOT NULL,
+	PRIMARY KEY (`ID`),
+	INDEX `IX_B_CRM_DUP_SEARCH_TEMPLATE_1` (`USER_ID`, `ENTITY_TYPE_ID`)
+), b_crm_dup_search_template)
+2026-12-17 05:37:01 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485820/crm/updater26.2300.0.php'
+2026-12-17 05:37:01 - CRUPDCF1 - Process module 'crm': copyInstallFiles(install/activities, activities)
+2026-12-17 05:37:01 - CRUPDCF1 - Process module 'crm': copyInstallFiles(install/components, components)
+2026-12-17 05:37:01 - CRUPDCF1 - Process module 'crm': copyInstallFiles(install/js, js)
+2026-12-17 05:37:04 -  - TIME UpdateStepModules 3.457 sec
+2026-12-17 05:37:04 - UPD_SUCCESS - Updated: crm (26.2300.0)<br><li>В разделе «История» CRM администратор может удалить сразу несколько записей: отмеченные строки или все записи по текущему фильтру, например за выбранный период. <li>В роботах и бизнес-процессах CRM стали доступны данные сквозной аналитики: название источника, путь клиента, посещённые страницы, каналы и UTM-метки. Смена источника может запускать бизнес-процесс, а робот «Копировать сделку» переносит источник в копию. <li>Робот «Реклама Яндекс» снова доступен для лидов и сделок и добавляет контакты в сегменты Яндекс Аудиторий. Настройки ранее добавленных роботов нужно открыть и сохранить заново. <li>Открытая карточка сделки и элемента смарт-процесса получает изменения вида карточки без перезагрузки страницы. <li>В дизайнере бизнес-процессов в блоке «Сделка» появилось действие «Найти товарную позицию», а действие «Добавить товарную позицию» возвращает ID добавленной позиции. <li>В меню настроек списка смарт-процесса, входящего в цифровое рабочее место, появился пункт «Настройки рабочего места». <li>Комментарии в таймлайне CRM теперь создаются в новом редакторе: форма раскрывается по клику, а форматирование доступно во всплывающей панели над выделенным текстом. <li>Пункт «Перенести дело» стал доступен для завершённых входящих звонков, писем и чатов открытых линий. <li>Действие бизнес-процесса «Получить информацию о привязанном элементе» позволяет выбирать элементы, привязанные к смарт-процессу пользовательской связью. <li>Плеер записей звонков в таймлайне и в оценке звонка приведён к новому оформлению. <li>При использовании местоположений CRM обновлён интерфейс их импорта: загрузка с сервера или из файла, отображение хода импорта и очистка списка собраны в одном окне. <li>Исправлены ошибки карточек и списков CRM: пользовательские разделы показываются в карточке повторного лида, обязательные поля проверяются при очистке адреса и при редактировании контакта и компании, при ошибке смены стадии в списке показывается сообщение, после удаления компании очищается её привязка в связанных элементах, в новую сделку не подставляются контакты, отвязанные от компании, копия счёта сохраняет выбранную сделку, не дублируется сделка, созданная по шаблону регулярной. <li>Исправлены ошибки канбана и таймлайна CRM: даты в канбане учитывают настройку формата времени, при смене стадии элемента смарт-процесса не открывается пустая форма обязательных полей, исправлено окно конвертации лида, история таймлайна загружается полностью при часовом поясе с летним временем, файлы закреплённого комментария не дублируются при просмотре, сохраняется клиент встречи, записи удалённой задачи убираются из таймлайна. <li>Исправлены ошибки автоматизации, импорта и CRM-форм: робот «Изменить реквизиты» сохраняет новый адрес, робот переводит счёт на стадию «Сформировать реализацию», в ссылке на сделку используется актуальное название, при импорте сохраняются суммы с десятичной запятой и значение «0» в пользовательских полях, расположение CRM-формы в режиме «Появление по клику» не сбрасывается. <li>Усилена безопасность модуля. <li>Разработчикам: метод crm.address.setzoneid доступен только администратору CRM, методы crm.deal.recurring.list, crm.invoice.recurring.list и crm.deal.recurring.get учитывают право чтения сделки или счёта, метод crm.currency.list возвращает верное значение total. <li>Разработчикам: после перевода старых счетов в режим выгрузки методы crm.invoice.* возвращают ошибку CRM_OLD_INVOICE_DISABLED. 
+2026-12-17 05:37:05 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:37:05 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:37:05 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.500.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.400.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.1000.0&bitm_biconnector=26.2100.0&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1400.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1250.0&bitm_imbot=26.600.100&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2300.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.700.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1900.0&bitm_calendar=26.350.100&bitm_market=26.700.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1600.0&bitm_vote=26.500.0&bitm_booking=26.600.0&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1350.0&bitm_controller=26.200.0&bitm_perfmon=26.100.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1500.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.200.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:37:05 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:37:05 -  - TIME LoadModulesUpdates(request) 0.29 sec
+2026-12-17 05:37:05 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:37:05 - S - STEP
+2026-12-17 05:37:05 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:37:06 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:37:06 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:37:06 -  - loadFile
+2026-12-17 05:37:06 - U - RETURN
+2026-12-17 05:37:06 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:37:06 -  - TIME UnGzipArchive 0.005 sec
+2026-12-17 05:37:06 - CRUPDCF1 - Process module 'visualeditor': copyInstallFiles(install/js, js)
+2026-12-17 05:37:06 -  - TIME UpdateStepModules 0.021 sec
+2026-12-17 05:37:06 - UPD_SUCCESS - Updated: visualeditor (26.300.0)<br><li>Сокращён объём данных, передаваемых при сохранении правок в HTML-редакторе. <li>Разработчикам: при регистрации адаптеров HTML-редактора неверный или повторяющийся идентификатор одного адаптера больше не прерывает регистрацию остальных. 
+2026-12-17 05:37:07 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:37:07 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:37:07 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.500.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.400.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.1000.0&bitm_biconnector=26.2100.0&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1400.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1250.0&bitm_imbot=26.600.100&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2300.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.700.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2300.0&bitm_disk=26.1900.0&bitm_calendar=26.350.100&bitm_market=26.700.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1600.0&bitm_vote=26.500.0&bitm_booking=26.600.0&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1350.0&bitm_controller=26.200.0&bitm_perfmon=26.100.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1500.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1100.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.300.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:37:07 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:37:07 -  - TIME LoadModulesUpdates(request) 0.294 sec
+2026-12-17 05:37:07 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:37:07 - S - STEP
+2026-12-17 05:37:07 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:37:08 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:37:08 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:37:08 -  - loadFile
+2026-12-17 05:37:21 - U - RETURN
+2026-12-17 05:37:21 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:37:22 -  - TIME UnGzipArchive 0.334 sec
+2026-12-17 05:37:22 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485841/vibecodeconnector/updater26.1200.0.php'
+2026-12-17 05:37:22 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485841/vibecodeconnector/updater26.1200.0.php'
+2026-12-17 05:37:22 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485841/intranet/updater26.2400.0.php'
+2026-12-17 05:37:22 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485841/intranet/updater26.2400.0.php': Query(CREATE TABLE `b_intranet_annual_summary_card` (
+	`ID` INT NOT NULL AUTO_INCREMENT,
+	`USER_ID` INT NOT NULL,
+	`CARD_TYPE` VARCHAR(64) NOT NULL,
+	`TITLE` TEXT,
+	`STATISTIC` TEXT,
+	`DESCRIPTION` TEXT,
+	`THEME` TEXT,
+	PRIMARY KEY (`ID`),
+	UNIQUE INDEX `UX_INTRANET_ANNUAL_SUMMARY_CARD_USER_TYPE` (`USER_ID`, `CARD_TYPE`)
+), b_intranet_annual_summary_card)
+2026-12-17 05:37:22 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485841/intranet/updater26.2400.0.php': Query(CREATE TABLE `b_intranet_annual_summary_generation_batch` (
+	`ID` INT NOT NULL AUTO_INCREMENT,
+	`USER_ID` INT NOT NULL,
+	`CARD_TYPE` VARCHAR(64) NOT NULL,
+	`STATUS` VARCHAR(32) NOT NULL,
+	PRIMARY KEY (`ID`),
+	INDEX `IX_INTRANET_ANNUAL_SUMMARY_GENERATION_BATCH_STATUS_ID` (`STATUS`, `ID`)
+), b_intranet_annual_summary_generation_batch)
+2026-12-17 05:37:22 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485841/intranet/updater26.2400.0.php'
+2026-12-17 05:37:22 - CRUPDCF1 - Process module 'intranet': copyInstallFiles(install/components, components)
+2026-12-17 05:37:22 - CRUPDCF1 - Process module 'intranet': copyInstallFiles(install/gadgets, gadgets)
+2026-12-17 05:37:22 - CRUPDCF1 - Process module 'intranet': copyInstallFiles(install/images, images)
+2026-12-17 05:37:22 - CRUPDCF1 - Process module 'intranet': copyInstallFiles(install/js, js)
+2026-12-17 05:37:23 - CRUPDCF1 - Process module 'intranet': copyInstallFiles(install/templates, templates)
+2026-12-17 05:37:24 -  - TIME UpdateStepModules 2.559 sec
+2026-12-17 05:37:24 - UPD_SUCCESS - Updated: intranet (26.2400.0)<br><li>В настройках двухфакторной аутентификации исправлено отображение статуса доверенного устройства. <li>Улучшена совместимость с модулем «Структура компании» при восстановлении сотрудников в прежнем отделе.
+2026-12-17 05:37:24 - UPD_SUCCESS - Updated: vibecodeconnector (26.1200.0)<br><li>Из сообщения бота Вайбкода можно перейти в настольный Коворк под своей учётной записью Битрикс24. <li>Исправлены интерфейсные ошибки. 
+2026-12-17 05:37:25 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:37:25 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:37:25 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.500.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.400.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.1000.0&bitm_biconnector=26.2100.0&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1400.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1250.0&bitm_imbot=26.600.100&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2300.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.700.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2400.0&bitm_disk=26.1900.0&bitm_calendar=26.350.100&bitm_market=26.700.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1600.0&bitm_vote=26.500.0&bitm_booking=26.600.0&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1350.0&bitm_controller=26.200.0&bitm_perfmon=26.100.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1500.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1200.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.300.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:37:25 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:37:25 -  - TIME LoadModulesUpdates(request) 0.279 sec
+2026-12-17 05:37:25 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:37:25 - S - STEP
+2026-12-17 05:37:25 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:37:26 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:37:26 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:37:26 -  - loadFile
+2026-12-17 05:37:40 - U - RETURN
+2026-12-17 05:37:40 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:37:40 -  - TIME UnGzipArchive 0.368 sec
+2026-12-17 05:37:40 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485860/intranet/updater26.2500.0.php'
+2026-12-17 05:37:40 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485860/intranet/updater26.2500.0.php': Query(CREATE TABLE `b_intranet_annual_summary_text_choice` (
+	`ID` INT NOT NULL AUTO_INCREMENT,
+	`USER_ID` INT NOT NULL,
+	`CARD_TYPE` VARCHAR(64) NOT NULL,
+	`VARIANT_CODE` VARCHAR(64) NOT NULL,
+	PRIMARY KEY (`ID`),
+	UNIQUE INDEX `ux_intranet_annual_summary_text_choice_user_type` (`USER_ID`, `CARD_TYPE`)
+), b_intranet_annual_summary_text_choice)
+2026-12-17 05:37:40 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485860/intranet/updater26.2500.0.php'
+2026-12-17 05:37:40 - CRUPDCF1 - Run updater '/bitrix/updates/update_m1797485860/intranet/updater26.2500.0.php': CopyFiles(install/wizards/bitrix/portal, wizards/bitrix/portal)
+2026-12-17 05:37:40 - CRUPDCF1 - Run updater '/bitrix/updates/update_m1797485860/intranet/updater26.2500.0.php': CopyFiles(install/templates/bitrix24, templates/bitrix24)
+2026-12-17 05:37:40 - CRUPDCF1 - Run updater '/bitrix/updates/update_m1797485860/intranet/updater26.2500.0.php': CopyFiles(install/templates/login, templates/login)
+2026-12-17 05:37:40 - CRUPDCF1 - Process module 'intranet': copyInstallFiles(install/components, components)
+2026-12-17 05:37:40 - CRUPDCF1 - Process module 'intranet': copyInstallFiles(install/images, images)
+2026-12-17 05:37:40 - CRUPDCF1 - Process module 'intranet': copyInstallFiles(install/js, js)
+2026-12-17 05:37:41 - CRUPDCF1 - Process module 'intranet': copyInstallFiles(install/routes, routes)
+2026-12-17 05:37:41 - CRUPDCF1 - Process module 'intranet': copyInstallFiles(install/templates, templates)
+2026-12-17 05:37:41 -  - TIME UpdateStepModules 1.267 sec
+2026-12-17 05:37:41 - UPD_SUCCESS - Updated: intranet (26.2500.0)<br><li>В настройках безопасности можно отключить напоминания администраторам о сотрудниках без двухфакторной аутентификации. <li>Если на портале включён учёт рабочего времени, дневной отчёт можно заполнить из меню профиля. <li>При входе с двухфакторной аутентификацией теперь показывается сообщение, если не удалось отправить СМС с кодом. Отправку можно повторить. <li>Исправлена обработка ошибок при отправке и групповом повторном приглашении сотрудников. <li>После смены руководителя обновляется список его подчинённых. В месячном графике отсутствий корректно отображается начало отсутствия во второй половине дня. <li>Исправлены интерфейсные ошибки. <li>Улучшена производительность модуля. <li>Исправлены ошибки безопасности. <li>Разработчикам: расширение intranet.control-button принимает функцию getAdditionalMenuItems для добавления действий в меню. Параметр keep_url_with_menu сохраняет ссылку у пункта верхнего меню с подпунктами. 
+2026-12-17 05:37:41 - UPD_SUCCESS - Updated: vibecodeconnector (26.1300.0)<br><li>При закрытии окна настройки доступа к приложению Вайбкод предупреждает о несохранённых изменениях. <li>В настройках доступа снова видны фотографии выбранных сотрудников. В мобильном чате сообщения со ссылкой на приложение Вайбкода теперь отображаются корректно. 
+2026-12-17 05:37:42 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:37:42 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:37:42 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.500.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1500.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.400.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.1000.0&bitm_biconnector=26.2100.0&bitm_immobile=26.1650.0&bitm_webservice=26.0.0&bitm_tasks=26.1400.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1250.0&bitm_imbot=26.600.100&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2300.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.700.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2500.0&bitm_disk=26.1900.0&bitm_calendar=26.350.100&bitm_market=26.700.0&bitm_location=26.800.0&bitm_call=26.1150.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1600.0&bitm_vote=26.500.0&bitm_booking=26.600.0&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1350.0&bitm_controller=26.200.0&bitm_perfmon=26.100.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1500.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1300.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.300.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:37:42 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:37:42 -  - TIME LoadModulesUpdates(request) 0.26 sec
+2026-12-17 05:37:42 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:37:42 - S - STEP
+2026-12-17 05:37:42 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:37:43 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:37:43 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:37:43 -  - loadFile
+2026-12-17 05:37:56 - U - RETURN
+2026-12-17 05:37:56 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:37:57 -  - TIME UnGzipArchive 1.041 sec
+2026-12-17 05:37:57 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485876/call/updater26.1200.0.php'
+2026-12-17 05:37:57 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485876/call/updater26.1200.0.php'
+2026-12-17 05:37:57 - CRUPDCF1 - Process module 'call': copyInstallFiles(install/components, components)
+2026-12-17 05:37:57 - CRUPDCF1 - Process module 'call': copyInstallFiles(install/js, js)
+2026-12-17 05:37:58 - CRUPDCF1 - Process module 'immobile': copyInstallFiles(install/components, components)
+2026-12-17 05:37:58 - CRUPDCF1 - Process module 'immobile': copyInstallFiles(install/js, js)
+2026-12-17 05:37:58 - CRUPDCF1 - Process module 'immobile': copyInstallFiles(install/mobileapp, mobileapp)
+2026-12-17 05:37:58 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485876/im/updater26.1600.0.php'
+2026-12-17 05:37:59 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485876/im/updater26.1600.0.php': Query(ALTER TABLE `b_im_sticker`
+ADD COLUMN `PREVIEW_FILE_ID` INT, b_im_sticker)
+2026-12-17 05:37:59 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485876/im/updater26.1600.0.php': Query(ALTER TABLE `b_im_sticker`
+ADD INDEX `IX_B_IM_STICKER_2` (`FILE_ID`),
+ADD INDEX `IX_B_IM_STICKER_3` (`PREVIEW_FILE_ID`), b_im_sticker)
+2026-12-17 05:37:59 - CRUPDCDF2 - Run updater '/bitrix/updates/update_m1797485876/im/updater26.1600.0.php': Query(ANALYZE TABLE `b_im_sticker`, b_im_sticker)
+2026-12-17 05:37:59 - CSURUS1 - Run updater '/bitrix/updates/update_m1797485876/im/updater26.1600.0.php'
+2026-12-17 05:37:59 - CRUPDCF1 - Process module 'im': copyInstallFiles(install/components, components)
+2026-12-17 05:37:59 - CRUPDCF1 - Process module 'im': copyInstallFiles(install/js, js)
+2026-12-17 05:38:00 - CRUPDCF1 - Process module 'im': copyInstallFiles(install/activities, activities)
+2026-12-17 05:38:00 - CRUPDCF1 - Process module 'im': copyPersonalFiles(install/public, )
+2026-12-17 05:38:01 -  - TIME UpdateStepModules 4.238 sec
+2026-12-17 05:38:01 - UPD_SUCCESS - Updated: im (26.1600.0)<br><li>Расширен набор реакций на сообщения. <li>В окне отправки файлов добавлена кнопка выбора эмодзи для подписи. <li>Черновик нового сообщения сохраняется при редактировании ранее отправленного сообщения. <li>Элементы управления воспроизведением аудиосообщений стали компактнее. <li>Устранено дублирование звука сообщений и уведомлений при работе в нескольких вкладках браузера. <li>Исправлено открытие конференций из списка недавних чатов. 
+2026-12-17 05:38:01 - UPD_SUCCESS - Updated: immobile (26.1700.0)<br><li>В боковой панели чатов с BitrixGPT добавлены разделы с медиафайлами, файлами, ссылками и аудиосообщениями. <li>Исправлены ошибки формирования черновиков сообщений. <li>Исправлены ошибки синхронизации оценок ответов BitrixGPT, подсчёта непрочитанных чатов в проектах и отображения подсказки на пустом экране мессенджера. 
+2026-12-17 05:38:01 - UPD_SUCCESS - Updated: call (26.1200.0)<br><li>Групповой звонок теперь можно начать в чате с единственным участником, если в этот чат разрешено приглашать по ссылке: такой звонок ждёт подключения приглашённых и завершается сам, если никто не пришёл. <li>Гости чатов могут сами начинать звонки в чатах, куда их пригласили. <li>Звонок в чат, куда приглашён гость, больше не завершается как неотвеченный, пока гость указывает имя перед входом: вызов продолжается ещё до минуты. <li>В «Итогах года» появилось общее число звонков сотрудника за год: оно доступно на порталах Битрикс24 в России. <li>Уведомление о неудачном ответе на входящий звонок сообщает, что подключиться к звонку не удалось, и показывает код ошибки для службы поддержки. <li>Подсказка о запрете включать микрофоны учитывает пол модератора, который ввёл запрет. <li>В разделе «Правообладатели» административной части перечислены дополнительные компоненты, которые используются в видеозвонках. <li>Улучшен перевод на казахский язык. <li>Исправлены интерфейсные ошибки звонков и конференций: уведомление о выключении демонстрации экрана у всех участников получило правильную иконку, уведомление «Хочет сказать» показывает актуальное имя переименованного гостя, у кнопки закрытия списка участников в публичной конференции появилась подсказка, инициалы с эмодзи в аватаре звонка отображаются целиком, уведомление «Вас назначили администратором» больше не появляется после снятия роли, меню «Ещё» на панели звонка не выходит за край узкого окна, щелчок по плитке демонстрации экрана выводит её крупным планом. <li>Исправлены ошибки видеоконференций: снятая галочка «Использовать пароль для входа» снимает пароль, кнопка «Отмена» в карточке конференции возвращает прежний текст приглашения, в скопированном приглашении указывается название конференции, поиск в списке конференций ищет по названию, после завершения конференции в полноэкранном режиме открывается страница ожидания, гость больше не может войти с именем из одних пробелов. <li>При повторном входе в звонок участник больше не выпадает из него. <li>Присоединение к активной конференции из списка «Недавние» снова открывает саму конференцию, а не страницу с ошибкой. <li>Исправлены ошибки звонков: микрофон, выбранный гостем перед входом в звонок, применяется в самом звонке; в мобильном приложении на iOS снова работают приглашение в звонок, его запуск и отметка журнала звонков просмотренным; при отказе сервера во время входа или переподключения звонок сообщает причину; нажатие на кнопку камеры без подключённой камеры сообщает, что камера не найдена; кнопка камеры больше не блокируется после неудачного включения видео; приглашённого в идущий групповой звонок видят все участники; приглашение в звонок доходит до участников предыдущего, уже завершённого звонка; сообщение «Звонок не найден» снова показывается с текстом; в мобильном приложении приглашение от другого участника показывается как входящий звонок. <li>Улучшена производительность модуля. <li>Усилена безопасность модуля.
+2026-12-17 05:38:03 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:38:03 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:38:03 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.500.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1600.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.400.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.1000.0&bitm_biconnector=26.2100.0&bitm_immobile=26.1700.0&bitm_webservice=26.0.0&bitm_tasks=26.1400.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1250.0&bitm_imbot=26.600.100&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2300.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.700.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2500.0&bitm_disk=26.1900.0&bitm_calendar=26.350.100&bitm_market=26.700.0&bitm_location=26.800.0&bitm_call=26.1200.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1600.0&bitm_vote=26.500.0&bitm_booking=26.600.0&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1350.0&bitm_controller=26.200.0&bitm_perfmon=26.100.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1500.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1300.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.300.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:38:03 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:38:03 -  - TIME LoadModulesUpdates(request) 0.328 sec
+2026-12-17 05:38:03 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:38:03 - S - STEP
+2026-12-17 05:38:03 - LMU01 - LoadModulesUpdates-Step
+2026-12-17 05:38:04 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:38:04 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:38:04 -  - loadFile
+2026-12-17 05:38:05 - U - RETURN
+2026-12-17 05:38:05 -  - exec CUpdateClient::UnGzipArchive
+2026-12-17 05:38:05 -  - TIME UnGzipArchive 0.109 sec
+2026-12-17 05:38:05 - CRUPDCF1 - Process module 'immobile': copyInstallFiles(install/js, js)
+2026-12-17 05:38:05 - CRUPDCF1 - Process module 'immobile': copyInstallFiles(install/mobileapp, mobileapp)
+2026-12-17 05:38:05 -  - TIME UpdateStepModules 0.315 sec
+2026-12-17 05:38:05 - UPD_SUCCESS - Updated: immobile (26.1750.0)<br><li>Техническое обновление. 
+2026-12-17 05:38:06 -  - exec CUpdateClient::LoadModulesUpdates
+2026-12-17 05:38:06 -  - exec CUpdateClient::CollectRequestData
+2026-12-17 05:38:06 -  - LICENSE_KEY=X&lang=ru&SUPD_VER=26.800.0&VERSION=26.1200.0&TYPENC=E&SUPD_STS=1&SUPD_URS=4&SUPD_DBS=MYSQL&XE=N&CLIENT_SITE=bx.local&SERVER_NAME=192.168.1.129&CHHB=bx.local%3A443&CSAB=127.0.0.1&SUID=f7vg30ov0a7vr9lgyzcmsjo8apnwonjb&CANGZIP=Y&CLIENT_PHPVER=8.2.30&stable=N&mbfo=0&NGINX=Y&SMD=N&rerere=Y&bitm_main=26.1200.0&bitm_bizprocmobile=26.500.0&bitm_bitrixcloud=26.0.0&bitm_im=26.1600.0&bitm_imconnectormobile=25.100.0&bitm_mail=26.1500.0&bitm_sale=26.800.0&bitm_forum=26.200.0&bitm_support=26.0.0&bitm_learning=26.0.0&bitm_listsmobile=25.400.0&bitm_catalogmobile=26.100.0&bitm_rpa=26.500.0&bitm_abtest=26.0.0&bitm_humanresources=26.700.0&bitm_conversion=25.0.0&bitm_tasksmobile=26.1000.0&bitm_crmmobile=26.700.0&bitm_pull=26.200.0&bitm_ui=26.1000.0&bitm_biconnector=26.2100.0&bitm_immobile=26.1750.0&bitm_webservice=26.0.0&bitm_tasks=26.1400.0&bitm_intranetmobile=26.950.0&bitm_currency=26.100.0&bitm_timeman=26.500.0&bitm_calendarmobile=26.600.0&bitm_seo=26.100.0&bitm_fileman=26.100.0&bitm_callmobile=26.1250.0&bitm_imbot=26.600.100&bitm_socialservices=26.400.0&bitm_highloadblock=25.100.0&bitm_wiki=26.0.0&bitm_search=26.100.0&bitm_subscribe=26.0.0&bitm_workflow=26.0.0&bitm_iblock=26.200.0&bitm_advertising=24.200.0&bitm_crm=26.2300.0&bitm_form=26.0.0&bitm_transformer=26.0.0&bitm_sender=26.400.0&bitm_lists=26.700.0&bitm_clouds=26.200.0&bitm_mobileapp=25.100.0&bitm_storeassist=24.0.0&bitm_xdimport=25.0.0&bitm_intranet=26.2500.0&bitm_disk=26.1900.0&bitm_calendar=26.350.100&bitm_market=26.700.0&bitm_location=26.800.0&bitm_call=26.1200.0&bitm_imopenlines=26.900.0&bitm_photogallery=25.100.0&bitm_extranet=26.300.0&bitm_security=26.300.0&bitm_ai=26.1900.0&bitm_dav=26.200.0&bitm_messageservice=26.200.0&bitm_signmobile=26.300.0&bitm_bizproc=26.2400.0&bitm_statistic=26.100.0&bitm_landing=26.2000.0&bitm_catalog=26.600.0&bitm_mobile=26.1600.0&bitm_vote=26.500.0&bitm_booking=26.600.0&bitm_diskmobile=26.700.0&bitm_voximplant=26.1000.0&bitm_imconnector=26.250.0&bitm_documentgenerator=26.500.0&bitm_bizprocdesigner=26.1900.0&bitm_recyclebin=26.100.0&bitm_socialnetwork=26.600.0&bitm_translate=26.100.100&bitm_mailmobile=26.500.0&bitm_sign=26.1350.0&bitm_controller=26.200.0&bitm_perfmon=26.100.0&bitm_blog=26.700.0&bitm_ldap=26.0.0&bitm_salescenter=26.400.0&bitm_b24connector=26.0.0&bitm_report=26.200.100&bitm_rest=26.1500.0&bitm_baas=26.200.200&bitm_idea=25.0.0&bitm_meeting=26.100.0&bitm_webdav=23.200.0&bitm_xmpp=21.0.0&bitm_cluster=26.0.0&bitm_note=26.800.0&bitm_vibecodeconnector=26.1300.0&bitm_timemanmobile=26.700.0&bitm_biconnectormobile=26.200.0&bitm_visualeditor=26.300.0&bitl_en=&bitl_ru=&SUPD_OFC=Portal%3AF%3A%2CCommunications%3AF%3A%2CEnterprise%3AF%3A&SUPD_SRS=RU&SUPD_CMP=N&SALE_15=Y&LICENSE_SIGNED=%7Enew_license24_400_sign-Y
+2026-12-17 05:38:06 -  - exec CUpdateClient::GetHTTPPage
+2026-12-17 05:38:06 -  - TIME LoadModulesUpdates(request) 0.269 sec
+2026-12-17 05:38:06 -  - exec CUpdateClient::ParseServerData
+2026-12-17 05:38:06 - STEP - Finish - NOUPDATES
+2026-12-17 05:38:06 - STEP - Finish - NOUPDATES

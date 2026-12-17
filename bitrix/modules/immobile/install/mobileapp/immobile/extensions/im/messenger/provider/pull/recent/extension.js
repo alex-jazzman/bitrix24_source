@@ -8,7 +8,7 @@ jn.define('im/messenger/provider/pull/recent', (require, exports, module) => {
 	const { ShareDialogCache } = require('im/messenger/cache/share-dialog');
 	const { MessengerParams } = require('im/messenger/lib/params');
 	const { MessageStatus } = require('im/messenger/const');
-	const { DialogHelper } = require('im/messenger/lib/helper');
+	const { DialogHelper, OpenlineHelper } = require('im/messenger/lib/helper');
 	const { getLoggerWithContext } = require('im/messenger/lib/logger');
 	const { RecentDataProvider } = require('im/messenger/provider/data');
 	const { ChatRecentUpdateManager } = require('im/messenger/provider/pull/lib/recent/chat/update-manager');
@@ -53,6 +53,12 @@ jn.define('im/messenger/provider/pull/recent', (require, exports, module) => {
 		 */
 		async handleMessageChat(params, extra)
 		{
+			// A finalized openline chat must not come back to the list by a late message of its session.
+			if (OpenlineHelper.isLateFinalizedChatEvent(params))
+			{
+				return;
+			}
+
 			await this.#messageAdd(params, extra);
 		}
 

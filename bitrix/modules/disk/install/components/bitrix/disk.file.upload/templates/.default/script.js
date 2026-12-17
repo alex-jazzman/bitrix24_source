@@ -275,6 +275,10 @@
 		},
 		onItemIsAdded : async function()
 		{
+			// Every file of one choice comes here in a row while the starter below is still loading:
+			// the window is made for the first file only, and the next ones get into it as rows.
+			BX.removeCustomEvent(this.agent, "onItemIsAdded", this._onItemIsAdded);
+
 			if (this.popup)
 			{
 				this.popup.show();
@@ -394,8 +398,6 @@
 			}
 
 			this.popup.destroy = BX.DoNothing;
-
-			BX.removeCustomEvent(this.agent, "onItemIsAdded", this._onItemIsAdded);
 		},
 		async loadBPStarter() {
 			const contentNode = BX('divStartBizProc');
@@ -657,6 +659,7 @@
 			item.fileId = result["file"]["fileId"];
 			item.uniqueCode = result["file"]["uniqueCode"];
 			item.uls = result["file"]["uls"];
+			this.__sendVideoFrame(item);
 			var node = this.agent.getItem(item.id).node, file = this._camelToSNAKE(result["file"]);
 			if (BX(node))
 			{
@@ -706,6 +709,21 @@
 			}
 			this.__bindEventsToNode(node, item);
 			this.__checkButton();
+		},
+		__sendVideoFrame : function(item)
+		{
+			var fileId = parseInt(item.fileId, 10);
+			if (
+				!(fileId > 0)
+				|| !(item.file instanceof Blob)
+				|| !BX.getClass('BX.Disk.Thumbnail.VideoFrameSender')
+			)
+			{
+				return;
+			}
+
+			// Fire and forget: a failed frame never affects the upload.
+			BX.Disk.Thumbnail.VideoFrameSender.send(item.file, item.name, fileId);
 		},
 		onUploadError : function(item, result, specify)
 		{

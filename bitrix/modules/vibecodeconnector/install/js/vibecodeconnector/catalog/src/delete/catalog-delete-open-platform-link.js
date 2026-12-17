@@ -2,7 +2,7 @@ import { Event, Loc, Tag } from 'main.core';
 import { Icon, Outline } from 'ui.icon-set.api.core';
 import 'ui.icon-set.outline';
 
-import { openUrl } from '../utils/links';
+import { openPlatformUrl } from 'vibecodeconnector.open-platform';
 
 export class CatalogDeleteOpenPlatformLink
 {
@@ -21,6 +21,7 @@ export class CatalogDeleteOpenPlatformLink
 				href="${this.#editUrl}"
 				target="_blank"
 				rel="noopener noreferrer"
+				data-slider-ignore-autobinding="true"
 				data-testid="vibecode-catalog-delete-confirm-open-platform"
 			>
 				<span>${Loc.getMessage('VIBECODECONNECTOR_CATALOG_DELETE_CONFIRM_OPEN_PLATFORM')}</span>
@@ -29,8 +30,7 @@ export class CatalogDeleteOpenPlatformLink
 		`;
 
 		Event.bind(link, 'click', (event: MouseEvent) => {
-			event.preventDefault();
-			openUrl(this.#editUrl);
+			openPlatformUrl(this.#editUrl, event);
 		});
 
 		return link;

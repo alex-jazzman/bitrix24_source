@@ -13,7 +13,7 @@ if ($POST_RIGHT == 'D')
 
 $MAIN_RIGHT = CMain::GetUserRight('main');
 
-/* @var $request \Bitrix\Main\HttpRequest */
+/** @var \Bitrix\Main\HttpRequest $request */
 $request = \Bitrix\Main\Context::getCurrent()->getRequest();
 
 $aTabs = [
@@ -60,7 +60,7 @@ if (
 	//And this is from the file
 	if (!empty($_FILES['ADDR_FILE']['tmp_name']))
 	{
-		if ((integer)$_FILES['ADDR_FILE']['error'] <> 0)
+		if ((int)$_FILES['ADDR_FILE']['error'] <> 0)
 		{
 			$arError[] = ['id' => 'ADDR_FILE', 'text' => GetMessage('subscr_imp_err1') . ' (' . GetMessage('subscr_imp_err2') . ' ' . $_FILES['ADDR_FILE']['error'] . ')'];
 		}
@@ -74,10 +74,7 @@ if (
 	$addr = strtok($sAddr, ", \r\n\t");
 	while ($addr !== false)
 	{
-		if ($addr <> '')
-		{
-			$aEmail[$addr] = true;
-		}
+		$aEmail[$addr] = true;
 		$addr = strtok(", \r\n\t");
 	}
 

@@ -3,9 +3,9 @@
 	padding: 15px 15px 12px;
 	box-sizing: border-box;
 
-	border: 1px solid #edeef0;
+	border: 1px solid var(--ui-color-raw-border-eef, #edeef0);
 	border-radius: 1px;
-	background-color: #fdfdfd;
+	background-color: var(--ui-color-raw-bg-fff, #fdfdfd);
 }
 
 .crm-analytics-entity-field-row {
@@ -28,12 +28,12 @@
 .crm-analytics-entity-field-title {
 	font-size: 12px;
 	line-height: 20px;
-	color: #a7adbe;
+	color: var(--ui-color-raw-text-aab, #a7adbe);
 	text-transform: lowercase;
 }
 
 .crm-analytics-entity-field-value {
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 	font-size: 15px;
 	line-height: 21px;
 	position: relative;

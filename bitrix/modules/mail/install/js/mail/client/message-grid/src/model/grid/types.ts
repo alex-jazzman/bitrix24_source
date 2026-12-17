@@ -56,7 +56,7 @@ export type AttachmentIcon = {
 	icon: string,
 };
 
-/** `null` while the summary is not ready, `count: 0` once it is and no live file is left. */
+/** `null` while the files of the message are not loaded yet, `count: 0` once they are and no live file is left. */
 export type AttachmentsSummary = {
 	count: number,
 	icons: AttachmentIcon[],
@@ -122,6 +122,14 @@ export type RowAction = {
 	disabled?: boolean,
 };
 
+export type RowLabel = {
+	id: number,
+	name: string,
+	color: string,
+	title: string,
+	filterAria: string,
+};
+
 /** Row of the list of messages, as the server answers with it. */
 export type MessageRow = {
 	/** Composite key of the row, `{uidId}-{mailboxId}`. */
@@ -139,6 +147,7 @@ export type MessageRow = {
 	favoriteAvailable: boolean,
 	sender: RowSender,
 	subject: string,
+	labels: RowLabel[],
 	date: MessageDate,
 	attachments: AttachmentsSummary,
 	hasAttachments: boolean,

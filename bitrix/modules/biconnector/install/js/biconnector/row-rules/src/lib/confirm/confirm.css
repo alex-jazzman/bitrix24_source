@@ -1,0 +1,13 @@
+/* The title of the box is centred on the line of its closer; both sit lower than the box puts its closer. */
+.ui-message-box.--air.biconnector-row-rules-confirm .popup-window-titlebar {
+	min-height: 0;
+	padding-top: var(--ui-space-inset-md);
+}
+
+.ui-message-box.--air.biconnector-row-rules-confirm .popup-window-close-icon {
+	transform: translateY(var(--ui-space-inset-2xs2));
+}
+
+.ui-message-box.--air.biconnector-row-rules-confirm .popup-window-buttons {
+	padding-bottom: var(--ui-space-inset-md);
+}

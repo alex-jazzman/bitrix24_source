@@ -29,6 +29,10 @@ export const AiAssistantWidgetChatOpener = {
 		};
 	},
 	computed: {
+		isAirDesignEnabled(): boolean
+		{
+			return FeatureManager.isFeatureAvailable(Feature.isAirDesignEnabled);
+		},
 		isBitrixGptMode(): boolean
 		{
 			return WidgetChatManager.getInstance().isBitrixGptMode;
@@ -128,7 +132,10 @@ export const AiAssistantWidgetChatOpener = {
 		},
 	},
 	template: `
-		<div class="bx-im-messenger__scope bx-im-ai-assistant-chat-opener__container">
+		<div
+			class="bx-im-messenger__scope bx-im-ai-assistant-chat-opener__container"
+			:class="{ '--air-design': isAirDesignEnabled }"
+		>
 			<CopilotWidgetLayout
 				v-if="isBitrixGptMode"
 				:dialogId="selectedDialogId"

@@ -57,22 +57,6 @@ type NestedListHandoff = {
 
 declare namespace BX.Messenger.v2.Lib {
 	/**
-	 * Creates a FocusZone preconfigured for a vertical list (roving tabindex):
-	 * Up/Down arrows plus Home/End, focus stops at the list bounds (no wrapping).
-	 *
-	 * Callers from a different ARIA context (e.g. a menu) may override any option.
-	 * Lifecycle is the caller's responsibility via `zone.activate()` / `zone.deactivate()`.
-	 */
-	function createListFocusZone(container: HTMLElement, options?: Partial<BX.UI.Accessibility.FocusZoneOptions>): BX.UI.Accessibility.FocusZone;
-
-	/**
-	 * True while a popup/menu is shown. Such surfaces own focus (usually via a focus trap and restore
-	 * it themselves on close), so list components must not pull focus away. Gate programmatic focus
-	 * moves with this - it mirrors the popup ownership check EscManager already relies on.
-	 */
-	function isFocusOwnedByPopup(): boolean;
-
-	/**
 	 * Injection key of the chat detail focus context. `MessengerRoot` provides the main instance,
 	 * `BaseChatContent` provides a fallback one for embedded content mounted without the messenger.
 	 */
@@ -180,8 +164,8 @@ declare namespace BX.Messenger.v2.Lib {
 	}
 
 	const DetailLayer: Readonly<{
-		readonly base: "base";
-		readonly comments: "comments";
+		readonly base: 'base';
+		readonly comments: 'comments';
 	}>;
 
 	/**
@@ -189,12 +173,12 @@ declare namespace BX.Messenger.v2.Lib {
 	 * only: the walk inside an area belongs to the area itself.
 	 */
 	const DetailArea: Readonly<{
-		readonly header: "header";
-		readonly preFeed: "pre-feed";
-		readonly feed: "feed";
-		readonly composerOrReplacement: "composer-or-replacement";
-		readonly postComposer: "post-composer";
-		readonly sidebar: "sidebar";
+		readonly header: 'header';
+		readonly afterHeader: 'after-header';
+		readonly dialog: 'dialog';
+		readonly footer: 'footer';
+		readonly afterTextarea: 'after-textarea';
+		readonly sidebar: 'sidebar';
 	}>;
 
 	function armKeyboardFocusHandoff(handoff: KeyboardFocusHandoff): void;
@@ -224,4 +208,20 @@ declare namespace BX.Messenger.v2.Lib {
 	 * is owed the focus back, or null when there is none to hand it to.
 	 */
 	function releaseKeyboardFocusHandoffFromNestedList(nestedList: NestedListHandoff): string | null;
+
+	/**
+	 * Creates a FocusZone preconfigured for a vertical list (roving tabindex):
+	 * Up/Down arrows plus Home/End, focus stops at the list bounds (no wrapping).
+	 *
+	 * Callers from a different ARIA context (e.g. a menu) may override any option.
+	 * Lifecycle is the caller's responsibility via `zone.activate()` / `zone.deactivate()`.
+	 */
+	function createListFocusZone(container: HTMLElement, options?: Partial<BX.UI.Accessibility.FocusZoneOptions>): BX.UI.Accessibility.FocusZone;
+
+	/**
+	 * True while a popup/menu is shown. Such surfaces own focus (usually via a focus trap and restore
+	 * it themselves on close), so list components must not pull focus away. Gate programmatic focus
+	 * moves with this - it mirrors the popup ownership check EscManager already relies on.
+	 */
+	function isFocusOwnedByPopup(): boolean;
 }

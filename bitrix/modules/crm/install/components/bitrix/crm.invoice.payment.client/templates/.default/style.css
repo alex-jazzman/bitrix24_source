@@ -18,7 +18,7 @@
 	top: 23px;
 	bottom: 40px;
 	right: 290px;
-	background: #eaecee;
+	background: var(--ui-color-raw-bg-eee, #eaecee);
 }
 
 .crm-invoice-payment-client-pp{
@@ -42,11 +42,11 @@
 	transition: all 100ms ease;
 }
 
-.crm-invoice-payment-client-pp-company.bx-selected .crm-invoice-payment-client-pp-company-graf-container { border-color: #159ebb; }
+.crm-invoice-payment-client-pp-company.bx-selected .crm-invoice-payment-client-pp-company-graf-container { border-color: var(--ui-color-raw-border-19b, #159ebb); }
 
-.crm-invoice-payment-client-pp-company.bx-error .crm-invoice-payment-client-pp-company-graf-container { border-color: #db4a29; }
+.crm-invoice-payment-client-pp-company.bx-error .crm-invoice-payment-client-pp-company-graf-container { border-color: var(--ui-color-raw-border-d42, #db4a29); }
 
-.crm-invoice-payment-client-pp-company.bx-warning .crm-invoice-payment-client-pp-company-graf-container { border-color: #ccbe71; }
+.crm-invoice-payment-client-pp-company.bx-warning .crm-invoice-payment-client-pp-company-graf-container { border-color: var(--ui-color-raw-border-cb7, #ccbe71); }
 
 input[type=checkbox].crm-invoice-payment-client-pp-company-checkbox {
 	position: absolute;
@@ -70,7 +70,7 @@ input[type=checkbox].crm-invoice-payment-client-pp-company-checkbox {
 
 .crm-invoice-payment-client-pp-company-smalltitle {
 	padding-top: 9px;
-	color: #a3a3a3;
+	color: var(--ui-color-raw-text-aaa, #a3a3a3);
 	font-size: 11px;
 	text-align: center;
 	padding-bottom: 5px;
@@ -154,11 +154,11 @@ input[type=checkbox].crm-invoice-payment-client-pp-company-checkbox {
 	height: 35px;
 	line-height: 35px;
 	padding: 0 20px 0 15px;
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	font-size: 12px;
 	text-decoration: none;
 	text-transform: uppercase;
-	border: 1px solid #c6cdd3;
+	border: 1px solid var(--ui-color-raw-border-ccd, #c6cdd3);
 	cursor: pointer;
 	-webkit-transition: .2s;
 	-moz-transition: .2s;
@@ -167,7 +167,7 @@ input[type=checkbox].crm-invoice-payment-client-pp-company-checkbox {
 
 .crm-invoice-payment-button-download:hover,
 .crm-invoice-payment-button-print:hover {
-	border: 1px solid #535c69;
+	border: 1px solid var(--ui-color-raw-border-556, #535c69);
 }
 
 .crm-invoice-payment-button-download:before {
@@ -203,13 +203,13 @@ input[type=checkbox].crm-invoice-payment-client-pp-company-checkbox {
 }
 
 .crm-invoice-payment-total-title {
-	color: #7f7f7f;
+	color: var(--ui-color-raw-text-777, #7f7f7f);
 	font-size: 14px;
 	margin: 0 0 5px 0;
 }
 
 .crm-invoice-payment-total-sum {
-	color: #7f7f7f;
+	color: var(--ui-color-raw-text-777, #7f7f7f);
 	font-size: 24px;
 	font-weight: var(--ui-font-weight-bold);
 }
@@ -221,12 +221,12 @@ input[type=checkbox].crm-invoice-payment-client-pp-company-checkbox {
 }
 
 .crm-invoice-payment-system-title {
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	font-size: 16px;
 	font-weight: var(--ui-font-weight-bold);
 	padding: 0 0 10px 0;
 	margin: 0 0 20px 0;
-	border-bottom: 1px solid #eaecee;
+	border-bottom: 1px solid var(--ui-color-raw-border-eee, #eaecee);
 }
 
 .crm-invoice-payment-system-array {
@@ -243,7 +243,7 @@ input[type=checkbox].crm-invoice-payment-client-pp-company-checkbox {
 	margin: 0 5px 12px 5px;
 }
 .crm-invoice-payment-system-name{
-	color: #a3a3a3;
+	color: var(--ui-color-raw-text-aaa, #a3a3a3);
 	font-size: 11px;
 	text-align: center;
 	padding-bottom: 5px;
@@ -259,7 +259,7 @@ input[type=checkbox].crm-invoice-payment-client-pp-company-checkbox {
 	cursor: pointer;
 	width: 94px;
 	height: 52px;
-	border: 1px solid #d8dcdf;
+	border: 1px solid var(--ui-color-raw-border-ddd, #d8dcdf);
 	margin: 0 5px 2px 5px;
 	position: relative;
 	background-repeat: no-repeat;
@@ -273,7 +273,7 @@ input[type=checkbox].crm-invoice-payment-client-pp-company-checkbox {
 }
 
 .crm-invoice-payment-system-image:hover{
-	border-color: #159ebb;
+	border-color: var(--ui-color-raw-border-19b, #159ebb);
 }
 
 .crm-invoice-payment-system-template{
@@ -285,7 +285,7 @@ input[type=checkbox].crm-invoice-payment-client-pp-company-checkbox {
 	font-family: var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-bold, 700);
 	line-height: 35px;
-	color: #ACCEFF;
+	color: var(--ui-color-raw-text-acf, #ACCEFF);
 	font-size: 12px;
 	text-align: center;
 	text-decoration: underline;
@@ -310,23 +310,23 @@ input[type=checkbox].crm-invoice-payment-client-pp-company-checkbox {
 	overflow: hidden;
 	margin-top:35px;
 	padding: 0 20px 3px 20px;
-	background: #fafbfb;
+	background: var(--ui-color-raw-bg-fff, #fafbfb);
 	-webkit-box-sizing: border-box;
 	-moz-box-sizing: border-box;
 	box-sizing: border-box;
 }
 
 .crm-invoice-payment-requisites-title {
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	font-size: 12px;
 	line-height: 40px;
-	border-bottom: 1px solid #edf0f1;
+	border-bottom: 1px solid var(--ui-color-raw-border-eff, #edf0f1);
 	margin: 0 0 7px 0;
 }
 
 .crm-invoice-payment-requisites-table {
 	font-size: 12px;
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 }
 
 .crm-invoice-payment-requisites-table td {
@@ -336,11 +336,11 @@ input[type=checkbox].crm-invoice-payment-client-pp-company-checkbox {
 
 .crm-invoice-payment-requisites-table td:first-child {
 	padding: 9px 12px 9px 0;
-	color: #858b95;
+	color: var(--ui-color-raw-text-889, #858b95);
 }
 
 .crm-invoice-payment-requisites-dark {
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 }
 
 .crm-invoice-payment-copy {
@@ -349,7 +349,7 @@ input[type=checkbox].crm-invoice-payment-client-pp-company-checkbox {
 	line-height: 40px;
 	padding: 0 25px 0 0;
 	font-size: 11px;
-	color: #7f7f7f;
+	color: var(--ui-color-raw-text-777, #7f7f7f);
 }
 
 .crm-invoice-payment-copy-logo, .crm-invoice-payment-copy-logo-en {
@@ -375,7 +375,7 @@ input[type=checkbox].crm-invoice-payment-client-pp-company-checkbox {
 	font-size: 137px;
 	top: 34%;
 	left: 14%;
-	color: #337e96;
+	color: var(--ui-color-raw-text-379, #337e96);
 	opacity: 0.3;
 }
 .crm-invoice-payment-system-template{
@@ -437,8 +437,8 @@ input[type=checkbox].crm-invoice-payment-client-pp-company-checkbox {
 	user-select: none;
 	padding: 0.375rem 0.75rem;
 	font-size: 1rem;
-	color: #fff;
-	background-color: #28a745;
+	color: var(--ui-color-raw-text-fff, #fff);
+	background-color: var(--ui-color-raw-bg-2a4, #28a745);
 	margin: 7px 0 14px;
 	border: none;
 }

@@ -16,6 +16,8 @@ jn.define('qrauth/src/auth', (require, exports, module) => {
 	const { AreaList } = require('ui-system/layout/area-list');
 	const { Text2, Text4, Text6, BBCodeText } = require('ui-system/typography');
 	const { AnalyticsEvent } = require('analytics');
+	const { markGoToWebOpened } = require('qrauth/src/go-to-web-mark');
+	const { CameraAccessDeniedBox } = require('qrauth/src/camera-access-denied-box');
 
 	const CONTENT_SIZE = {
 		height: 144,
@@ -92,6 +94,10 @@ jn.define('qrauth/src/auth', (require, exports, module) => {
 			});
 
 			event.send();
+
+			// The route opens this screen as a named component and never learns whether its script loaded:
+			// only the mounted screen knows the section really opened, and the server keeps the first opening.
+			void markGoToWebOpened(analyticsSection);
 		}
 
 		render()
@@ -400,21 +406,38 @@ jn.define('qrauth/src/auth', (require, exports, module) => {
 			this.parentWidget = parentWidget;
 		}
 
-		onClickScan = () => {
-			this.getParentWidget().openWidget('layout', {
-				navigationBarColor: Color.bgSecondary.toHex(),
-				title: Loc.getMessage('STEP_CAMERA_TITLE'),
-				onReady: (layout) => {
-					const { redirectUrl, analyticsSection } = this.props;
-					const component = new QRCodeScannerComponent({
-						redirectUrl,
-						analyticsSection,
-						ui: layout,
-					});
+		onClickScan = async () => {
+			try
+			{
+				await MediaDevices.requestCameraAccess();
 
-					layout.showComponent(component);
-				},
-			});
+				this.getParentWidget().openWidget('layout', {
+					navigationBarColor: Color.bgSecondary.toHex(),
+					title: Loc.getMessage('STEP_CAMERA_TITLE'),
+					onReady: (layout) => {
+						const { redirectUrl, analyticsSection } = this.props;
+						const component = new QRCodeScannerComponent({
+							redirectUrl,
+							analyticsSection,
+							ui: layout,
+						});
+
+						layout.showComponent(component);
+					},
+				});
+			}
+			catch
+			{
+				void new BottomSheet({
+					component: (layout) => new CameraAccessDeniedBox({
+						parentWidget: layout,
+					}),
+				})
+					.setBackgroundColor(AppTheme.colors.bgNavigation)
+					.setMediumPositionHeight(583, true)
+					.enableOnlyMediumPosition()
+					.open();
+			}
 		};
 
 		/**

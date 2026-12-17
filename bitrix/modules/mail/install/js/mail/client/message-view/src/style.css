@@ -67,7 +67,7 @@
 .mail-message-view-shell .mail-msg-view-read {
 	width: auto;
 	max-width: 100%;
-	margin: var(--ui-space-stack-none) var(--ui-space-inset-lg) var(--ui-space-stack-2xl);
+	margin: var(--ui-space-stack-none) var(--ui-space-inline-none) var(--ui-space-stack-2xl);
 	padding: var(--ui-space-inset-none) var(--ui-space-inset-lg) var(--ui-space-inset-lg);
 	color: var(--ui-color-base-1);
 	background: var(--ui-color-bg-content-primary);
@@ -82,6 +82,194 @@
 	border-bottom: var(--ui-border-width-thin) solid var(--ui-color-divider-default);
 }
 
+/* the place for the bindings of a letter takes no room while the letter has none */
+.mail-message-view-current-card .mail-msg-bind-chips:empty { display: none; }
+
+/* A letter shows its actions in its header, as icons and a menu next to the date */
+.mail-message-view-header-actions {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	align-self: center;
+	margin-block: calc(-1 * var(--ui-space-stack-2xs));
+	margin-inline-start: var(--ui-space-inline-xs);
+	gap: var(--ui-space-inline-3xs);
+}
+
+/* the label picker opens at the element clicked: this point stands at the menu button */
+.mail-message-view-header-labels-anchor {
+	position: absolute;
+	inset-inline-end: var(--ui-space-inline-none);
+	bottom: var(--ui-space-stack-none);
+	width: 1px;
+	height: 1px;
+	pointer-events: none;
+}
+
+.mail-message-view-header-labels-anchor.--floating { position: fixed; }
+
+/* the letters of the thread take the actions to their headers too, and their legacy panels stay hidden */
+.mail-message-view-thread-details .mail-msg-view-control-wrapper { display: none; }
+
+/* An open letter of the thread shows its own header in place of its row; the arrow that folds it stands at the
+   end of that header. */
+.mail-message-view-thread-item { position: relative; }
+
+.mail-message-view-thread-item.--expanded .mail-message-view-thread-heading,
+.mail-message-view-thread-item.--expanded .mail-message-view-thread-row-host {
+	display: none;
+}
+
+.mail-message-view-thread-item.--expanded > .mail-message-view-thread-row {
+	position: absolute;
+	top: calc(var(--ui-space-inset-sm) + var(--ui-space-inset-3xs));
+	inset-inline-end: var(--ui-space-inline-none);
+	z-index: 3;
+	display: block;
+	background: none;
+}
+
+/* there the arrow is one more button of the header: the color and the hover of its neighbours */
+.mail-message-view-thread-item.--expanded .mail-message-view-thread-collapse {
+	color: var(--ui-color-design-plain-na-content);
+}
+
+.mail-message-view-thread-item.--expanded .mail-message-view-thread-collapse:hover,
+.mail-message-view-thread-item.--expanded .mail-message-view-thread-collapse:focus-visible {
+	color: var(--ui-color-design-plain-na-content);
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.mail-message-view-thread-item.--expanded .mail-msg-view-sender-block {
+	padding-inline-end: calc(var(--ui-size-3xl) + var(--ui-space-inline-3xs));
+}
+
+/* A letter on its way is drawn as its row: the avatar, the sender with the date and a line of the text; the end
+   of the row stays free for the arrow. */
+.mail-message-view-thread-skeleton {
+	display: flex;
+	flex: 1 1 auto;
+	align-items: center;
+	min-width: 0;
+	padding: var(--ui-space-inset-sm) calc(var(--ui-space-inset-md2) + var(--ui-size-3xl)) var(--ui-space-inset-sm)
+		var(--ui-space-inset-md2);
+	gap: var(--ui-space-inline-md);
+}
+
+/* an opening letter is drawn as its header instead: the sender, the date, the actions and the recipients */
+.mail-message-view-thread-skeleton.--letter {
+	align-items: flex-start;
+	padding-block: var(--ui-space-inset-md2) var(--ui-space-inset-none);
+	padding-inline-end: calc(var(--ui-space-inset-md2) + var(--ui-size-3xl) + var(--ui-space-inline-3xs));
+}
+
+.mail-message-view-thread-skeleton-lines {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-width: 0;
+	gap: var(--ui-space-stack-xs);
+}
+
+.mail-message-view-thread-skeleton.--letter .mail-message-view-thread-skeleton-lines {
+	gap: var(--ui-space-stack-md);
+}
+
+.mail-message-view-thread-skeleton-line {
+	display: flex;
+	align-items: center;
+	min-height: var(--ui-size-lg);
+	gap: var(--ui-space-inline-xs2);
+}
+
+.mail-message-view-thread-skeleton-spacer { flex: 1 1 auto; }
+
+.mail-message-view-thread-skeleton-actions {
+	display: flex;
+	margin-inline-start: var(--ui-space-inline-xs);
+	gap: var(--ui-space-inline-md);
+}
+
+.mail-message-view-thread-skeleton-body {
+	display: flex;
+	flex-direction: column;
+	padding: var(--ui-space-inset-2xl) var(--ui-space-inset-md2) var(--ui-space-inset-xl);
+	gap: var(--ui-space-stack-md2);
+}
+
+.mail-message-view-thread-skeleton-body > :last-child { width: 70%; }
+
+/* A thread is one card: the earlier letters, the open one and the replies are its sections. */
+.mail-message-view-conversation.--thread {
+	margin-block-start: var(--ui-space-stack-xs2);
+	overflow: clip;
+	border: var(--ui-border-width-thin) solid var(--ui-color-divider-accent);
+	border-radius: var(--ui-border-radius-md);
+	background: var(--ui-color-bg-content-primary);
+}
+
+/* The popup of the sender photo hangs below the avatar and reaches past a short letter: while it is open,
+   the card lets it out instead of cutting off its buttons. */
+.mail-message-view-conversation.--thread.--sender-avatar-open { overflow: visible; }
+
+/* Every section draws the line above itself, and the line of the first visible one goes under the border
+   of the card: which section comes first changes as letters load. */
+.mail-message-view-conversation.--thread .mail-message-view-thread-item,
+.mail-message-view-conversation.--thread > .mail-msg-view-details,
+.mail-message-view-conversation.--thread .mail-message-view-thread-separator {
+	margin-block: calc(-1 * var(--ui-border-width-thin)) var(--ui-space-stack-none);
+	border-block-start: var(--ui-border-width-thin) solid var(--ui-color-divider-default);
+}
+
+/* an open letter is a section of the card, not a card of its own */
+.mail-message-view-conversation.--thread > .mail-msg-view-details {
+	border-inline: 0;
+	border-block-end: 0;
+	border-radius: var(--ui-border-radius-none);
+}
+
+.mail-message-view-conversation.--thread .mail-message-view-thread-details .mail-msg-view-details {
+	margin: var(--ui-space-stack-none);
+	border: 0;
+	border-radius: var(--ui-border-radius-none);
+}
+
+.mail-message-view-conversation.--thread .mail-msg-view-details > .mail-msg-view-border-bottom > .mail-msg-view-header,
+.mail-message-view-conversation.--thread .mail-msg-view-details > .mail-msg-view-border-bottom > .mail-message-view-action-bar-wrapper {
+	padding-inline: var(--ui-space-inset-md2);
+}
+
+.mail-message-view-conversation.--thread .mail-message-view-thread-separator {
+	padding: var(--ui-space-inset-none);
+}
+
+/* the separator of a side with nothing more to load would only repeat the line of the next section:
+   it stays for screen readers alone */
+.mail-message-view-conversation.--thread .mail-message-view-thread-separator.--empty {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	border: 0;
+}
+
+.mail-message-view-conversation.--thread .mail-message-view-thread-separator-line { display: none; }
+
+.mail-message-view-conversation.--thread .mail-message-view-thread-load {
+	width: 100%;
+	min-height: var(--ui-size-4xl);
+	padding: var(--ui-space-inset-xs2) var(--ui-space-inset-md2);
+	border: 0;
+	border-radius: var(--ui-border-radius-none);
+	color: var(--ui-color-base-3);
+	text-align: start;
+}
+
+.mail-message-view-conversation.--thread .mail-message-view-thread-heading { border-radius: var(--ui-border-radius-none); }
+
+.mail-message-view-thread-row:hover { background: var(--ui-color-bg-state-hover-default); }
+
 .mail-message-view-send-error {
 	padding-block-start: var(--ui-space-inset-md);
 }
@@ -90,7 +278,8 @@
 	display: flex;
 	align-items: flex-start;
 	gap: var(--ui-space-inline-sm);
-	padding-block: var(--ui-space-inset-md);
+	/* the same header the letters of the thread have, now that the actions sit in it */
+	padding-block: var(--ui-space-inset-md2) var(--ui-space-inset-xs2);
 }
 
 .mail-message-view-current-card > .mail-sender-avatar-editor {
@@ -107,17 +296,23 @@
 	height: var(--ui-size-3xl);
 	overflow: hidden;
 	border-radius: var(--ui-border-radius-circle);
-	color: var(--ui-color-base-1);
-	background: var(--ui-color-accent-soft-blue-1);
+	color: var(--ui-color-base-white-fixed);
+	background: var(--ui-color-accent-main-success);
 	font-size: var(--ui-font-size-xs);
 	font-weight: var(--ui-font-weight-semi-bold);
 	line-height: var(--ui-font-line-height-3xs);
 }
 
+/* the open letter wears the avatar of the size of the thread rows around it */
+.mail-message-view-shell .mail-msg-view-header-userpic {
+	width: var(--ui-size-5xl);
+	height: var(--ui-size-5xl);
+	font-size: var(--ui-font-size-lg);
+}
+
 .mail-message-view-recipient-avatar {
 	width: var(--ui-size-xl);
 	height: var(--ui-size-xl);
-	background: var(--ui-color-base-7);
 	font-size: var(--ui-font-size-4xs);
 }
 
@@ -189,6 +384,26 @@
 	margin-inline-end: var(--ui-space-inline-xs);
 }
 
+/* A chip of the design system keeps the width of its content; a recipient chip stays within its row instead,
+   so a long name is cut with an ellipsis on a narrow screen rather than pushing the page sideways. */
+.mail-message-view-recipient-group .mail-msg-view-rcpt-block {
+	min-width: 0;
+	max-width: 100%;
+}
+
+.mail-message-view-recipient-chip {
+	max-width: 100%;
+}
+
+/* the name inside the chip is cut by the chip, not laid out past it: the link itself stays within the text slot */
+.mail-message-view-recipient-chip .ui-chip-text > * {
+	display: block;
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .mail-message-view-recipient-hidden {
 	display: inline-flex;
 	flex-wrap: wrap;
@@ -205,7 +420,7 @@
 	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
 	border: 0;
 	color: var(--ui-color-base-2);
-	background: var(--ui-color-background-transparent);
+	background: none;
 	font-size: var(--ui-font-size-xs);
 	font-weight: var(--ui-font-weight-semi-bold);
 	cursor: pointer;
@@ -235,7 +450,6 @@
 
 .mail-message-view-shell .mail-msg-view-file-block,
 .mail-message-view-shell .mail-msg-view-reply-panel,
-.mail-message-view-compose-host,
 .mail-message-view-ical-host {
 	padding-block: var(--ui-space-inset-md);
 }
@@ -272,9 +486,7 @@
 
 .mail-message-view-thread-load,
 .mail-message-view-thread-retry,
-.mail-message-view-thread-collapse,
-.mail-msg-refresh-files-button,
-.mail-msg-view-file-archive-link {
+.mail-msg-refresh-files-button {
 	min-height: var(--ui-size-4xl);
 	padding: var(--ui-space-inset-xs2) var(--ui-space-inset-sm);
 	border: var(--ui-border-width-thin) solid var(--ui-color-divider-accent);
@@ -287,9 +499,7 @@
 
 .mail-message-view-thread-load:hover,
 .mail-message-view-thread-retry:hover,
-.mail-message-view-thread-collapse:hover,
-.mail-msg-refresh-files-button:hover,
-.mail-msg-view-file-archive-link:hover {
+.mail-msg-refresh-files-button:hover {
 	background: var(--ui-color-bg-state-hover-default);
 }
 
@@ -346,12 +556,39 @@
 	pointer-events: none;
 }
 
+/* every arrow of the thread has the size of the buttons of a header, so the folded and the open ones stand in
+   one column */
 .mail-message-view-thread-collapse {
 	position: relative;
 	z-index: 2;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
 	grid-column: 2;
 	grid-row: 1;
-	margin-inline-end: var(--ui-space-inline-xs);
+	width: var(--ui-size-3xl);
+	min-height: var(--ui-size-2xl);
+	margin-inline-end: var(--ui-space-inline-md2);
+	padding: var(--ui-space-inset-none);
+	border: 0;
+	border-radius: var(--ui-border-radius-sm);
+	color: var(--ui-color-base-4);
+	background: none;
+}
+
+.mail-message-view-thread-collapse:hover,
+.mail-message-view-thread-row:hover .mail-message-view-thread-collapse {
+	color: var(--ui-color-base-2);
+	background: none;
+}
+
+.mail-message-view-visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }
 
 .mail-message-view-thread-details {
@@ -426,7 +663,6 @@
 @media (prefers-reduced-motion: reduce) {
 	.mail-message-view-loading-spinner,
 	.mail-msg-view-thread-loading-spinner,
-	.mail-msg-view-control-loading::before,
 	.mail-msg-refresh-files-button-icon-rotate {
 		animation: none;
 		transform: none;

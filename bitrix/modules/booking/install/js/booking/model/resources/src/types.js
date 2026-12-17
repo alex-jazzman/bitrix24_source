@@ -16,13 +16,18 @@ export type ResourceModel = {
 	} | null,
 	slotRanges: SlotRange[],
 	counter: number | null,
-	isMain: false,
-	isPrimary: false,
-	isDeleted: false,
-	createdBy: number,
-	createdAt: number,
+	isMain: boolean,
+	isPrimary: boolean,
+	isDeleted: boolean,
+	isOverbookingAllowed: boolean,
+	isDealCreationEnabled: boolean,
+	dealCategoryId: number | null,
+	createdBy: number | null,
+	createdAt: number | null,
 	updatedAt: number | null,
 	deletedAt: number | null,
+	unavailableFrom: number | null,
+	unavailableUntil: number | null,
 
 	senderCode: $Values<typeof Communication>;
 
@@ -72,6 +77,7 @@ export type SlotRange = {
 	weekDays: string[],
 	slotSize: number,
 	timezone: string,
+	isCompanySchedule: boolean,
 };
 
 export type IntegrationCalendarType = {
@@ -112,7 +118,6 @@ export type ResourceSkuRelationsModel = {
 	avatar: {
 		id: number | null,
 		url: string | null,
-		encodedFile: string | null,
 	} | null,
 	id: number,
 	name: string,

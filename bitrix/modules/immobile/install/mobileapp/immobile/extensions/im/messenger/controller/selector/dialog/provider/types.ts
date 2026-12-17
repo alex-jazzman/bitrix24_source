@@ -12,6 +12,11 @@ type DialogSelectorProviderOptions = {
 	excludeGuests?: boolean;
 
 	/**
+	 * Keeps only employees: drops bots, connector clients, network, extranet and collab users.
+	 */
+	onlyEmployees?: boolean;
+
+	/**
 	 * Limits new candidates to folder-eligible chats.
 	 * Local search additionally requires a recent row for non-private dialogs as a membership hint.
 	 * initialDialogIds are preserved regardless of eligibility.

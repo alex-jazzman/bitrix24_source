@@ -65,4 +65,5 @@ $MESS["CRM_PS_CONTACT_FIELD_EMAIL"] = "E-mail";
 $MESS["CRM_COLUMN_NAME"] = "Title";
 $MESS["CRM_COLUMN_SORT"] = "Sort";
 $MESS["CRM_COLUMN_ACTIVE"] = "Active";
+$MESS["CRM_PS_ERROR_DOCUMENT_TEMPLATE_EMPTY"] = "Document template is not specified.";
 ?>

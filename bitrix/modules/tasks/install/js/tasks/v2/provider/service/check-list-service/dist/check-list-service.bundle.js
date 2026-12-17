@@ -433,6 +433,8 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 		return promise;
 	}
 
+	const COPY_FAILED_CODE = 'COPY_FAILED';
+
 	class SaveQueue
 	{
 		#save;
@@ -455,12 +457,21 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 					const pending = this.#pending.get(taskId);
 					if (pending)
 					{
-						pending.arguments = args;
+						SaveQueue.#refuseDisplacedCopy(taskId, pending, args);
+						pending.arguments = SaveQueue.#absorbCopy(pending.arguments, args);
 						pending.waiters.push(waiter);
+						if (args.copySource)
+						{
+							pending.copyWaiter = waiter;
+						}
 					}
 					else
 					{
-						this.#pending.set(taskId, { arguments: args, waiters: [waiter] });
+						this.#pending.set(taskId, {
+							arguments: args,
+							waiters: [waiter],
+							copyWaiter: args.copySource ? waiter : null,
+						});
 					}
 
 					return;
@@ -469,6 +480,42 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 				this.#drains.set(taskId, this.#createDrain());
 				this.#start(taskId, args, [waiter]);
 			});
+		}
+
+		static #absorbCopy(pending, next)
+		{
+			if (pending.copySource && !next.copySource)
+			{
+				return { ...next, copySource: pending.copySource };
+			}
+
+			return next;
+		}
+
+		static #refuseDisplacedCopy(taskId, queued, next)
+		{
+			if (!queued.arguments.copySource || !next.copySource)
+			{
+				return;
+			}
+
+			const displaced = queued.copyWaiter;
+			queued.copyWaiter = null;
+			if (!displaced)
+			{
+				return;
+			}
+
+			queued.waiters = queued.waiters.filter((it) => it !== displaced);
+			displaced.reject(SaveQueue.#displacedCopyError(taskId));
+		}
+
+		static #displacedCopyError(taskId)
+		{
+			return Object.assign(
+				new Error(`Checklist copy for ${taskId} gave way to a newer copy`),
+				{ errors: [{ code: COPY_FAILED_CODE, message: '' }] },
+			);
 		}
 
 		hasPending(taskId)
@@ -979,6 +1026,192 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 	}
 	const activeFieldRegistry = new ActiveFieldRegistry();
 
+	function selectSubtreeIds(checkLists, rootId) {
+		const childrenByParentId = new Map();
+		checkLists.forEach(item => {
+			const children = childrenByParentId.get(item.parentId) ?? [];
+			children.push(item);
+			childrenByParentId.set(item.parentId, children);
+		});
+		const subtreeIds = new Set([rootId]);
+		const queue = [rootId];
+		for (let index = 0; index < queue.length; index++) {
+			const children = childrenByParentId.get(queue[index]) ?? [];
+			children.forEach(item => {
+				if (!subtreeIds.has(item.id)) {
+					subtreeIds.add(item.id);
+					queue.push(item.id);
+				}
+			});
+		}
+		return subtreeIds;
+	}
+	function selectCopyDraftIds(checkLists, draft) {
+		if (!draft) {
+			return new Set();
+		}
+		return selectSubtreeIds(checkLists, draft.rootId);
+	}
+	function selectCopyDraftItems(checkLists, draft) {
+		const draftIds = selectCopyDraftIds(checkLists, draft);
+		const items = checkLists.filter(item => draftIds.has(item.id));
+		return [...items.filter(item => item.id !== draft?.rootId), ...items.filter(item => item.id === draft?.rootId)];
+	}
+	function excludeCopyDraftItems(checkLists, draft) {
+		if (!draft) {
+			return checkLists;
+		}
+		const draftIds = selectCopyDraftIds(checkLists, draft);
+		return checkLists.filter(item => !draftIds.has(item.id));
+	}
+	function mergeCopyDraftItems(checkLists, draftItems) {
+		if (draftItems.length === 0) {
+			return checkLists;
+		}
+		const draftIds = new Set(draftItems.map(({
+			id
+		}) => id));
+		return [...checkLists.filter(item => !draftIds.has(item.id)), ...draftItems];
+	}
+
+	function buildCopyDraftPayload(checkLists, {
+		sourceEntityId,
+		sourceCheckListId,
+		suffix
+	}) {
+		const subtree = selectServerSubtree(checkLists, sourceCheckListId);
+		const root = subtree.find(item => item.id === sourceCheckListId);
+		if (!root) {
+			return null;
+		}
+		const idsMap = new Map(subtree.map(({
+			id
+		}) => [id, main_core.Text.getRandom()]));
+		const rootId = idsMap.get(sourceCheckListId);
+		const defaultTitle = buildDefaultTitle(root.title, suffix);
+		const items = subtree.map(item => {
+			const copy = copyItem(item, idsMap);
+			return item.id === sourceCheckListId ? {
+				...copy,
+				title: defaultTitle
+			} : copy;
+		});
+		return {
+			sourceEntityId,
+			sourceCheckListId,
+			rootId,
+			defaultTitle,
+			items
+		};
+	}
+	function toCopyDraftRecord(payload) {
+		return {
+			sourceEntityId: payload.sourceEntityId,
+			sourceCheckListId: payload.sourceCheckListId,
+			rootId: payload.rootId,
+			defaultTitle: payload.defaultTitle
+		};
+	}
+	function titleForRequest(root, draft) {
+		return root.title === draft.defaultTitle ? '' : root.title;
+	}
+	function selectServerSubtree(checkLists, rootId) {
+		const serverItems = checkLists.filter(item => main_core.Type.isNumber(item.id));
+		const subtreeIds = selectSubtreeIds(serverItems, rootId);
+		const subtree = serverItems.filter(item => subtreeIds.has(item.id));
+		return [...subtree.filter(item => item.id !== rootId), ...subtree.filter(item => item.id === rootId)];
+	}
+	function copyItem(item, idsMap) {
+		const id = idsMap.get(item.id);
+		const parentId = idsMap.get(item.parentId) ?? 0;
+		return {
+			...item,
+			id,
+			nodeId: id,
+			copiedId: item.id,
+			parentId,
+			parentNodeId: parentId === 0 ? null : parentId,
+			isComplete: false,
+			localCompleteState: null,
+			toggledBy: null,
+			toggledDate: null,
+			link: null,
+			actions: {
+				modify: true,
+				remove: true,
+				toggle: true
+			}
+		};
+	}
+	function buildDefaultTitle(title, suffix) {
+		return title.endsWith(suffix) ? title : `${title} ${suffix}`;
+	}
+
+	const TemplateCopyTransport = Object.freeze({
+		endpoint: tasks_v2_const.Endpoint.TemplateCheckListCopy,
+		targetParam: 'template',
+		sourceParam: 'sourceTemplate',
+		optionalFields: Object.freeze([])
+	});
+
+	const CopyDraftStatus = Object.freeze({
+		Success: 'success',
+		NotSent: 'notSent',
+		Error: 'error'
+	});
+	const COPY_TRANSPORTS = Object.freeze({
+		task: Object.freeze({
+			endpoint: tasks_v2_const.Endpoint.CheckListCopy,
+			targetParam: 'task',
+			sourceParam: 'sourceTask',
+			optionalFields: Object.freeze(['skipNotification', 'baseRevision'])
+		}),
+		template: TemplateCopyTransport
+	});
+	const NETWORK_ERROR_CODE = 'NETWORK_ERROR';
+	function resolveCopyTransport(entityId) {
+		return COPY_TRANSPORTS[copyTransportKey(entityId)] ?? null;
+	}
+	function copyTransportKey(entityId) {
+		return tasks_v2_lib_idUtils.idUtils.isTemplate(entityId) ? 'template' : 'task';
+	}
+	function buildCopyRequest(transport, {
+		targetEntityId,
+		checklist,
+		draft,
+		optional
+	}) {
+		const payload = {
+			[transport.targetParam]: {
+				id: tasks_v2_lib_idUtils.idUtils.unbox(targetEntityId),
+				checklist
+			},
+			[transport.sourceParam]: {
+				id: tasks_v2_lib_idUtils.idUtils.unbox(draft.sourceEntityId)
+			},
+			sourceCheckListId: draft.sourceCheckListId
+		};
+		transport.optionalFields.forEach(field => {
+			if (optional[field] !== undefined) {
+				payload[field] = optional[field];
+			}
+		});
+		return payload;
+	}
+	function applyCopyTitle(checkLists, draft) {
+		return checkLists.map(item => item.id === draft.rootId ? {
+			...item,
+			title: titleForRequest(item, draft)
+		} : item);
+	}
+	function toCopyError(error) {
+		const [firstError] = error?.errors ?? [];
+		return {
+			code: firstError?.code ?? NETWORK_ERROR_CODE,
+			message: firstError?.message ?? error?.message ?? ''
+		};
+	}
+
 	const CONFLICT_MAX_RETRIES = 3;
 	const CONFLICT_RETRY_BASE_DELAY_MS = 300;
 	const SAVE_RETRY_DELAYS_MS = [300, 600, 1200];
@@ -1011,10 +1244,6 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 		#mergeChains = {};
 		#pullConflictsQueue = [];
 		#hideCompletedWriteChains = {};
-
-		// Items whose create form has been given the origin quote. An empty description means "the user wiped it" only
-		// for them: a form that never showed the quote leaves the description to the server, as it did before.
-		#itemsWithDeliveredQuote = new Set();
 		constructor() {
 			main_core.Event.bind(window, 'beforeunload', this.handleBeforeUnload);
 			main_core_events.EventEmitter.subscribe(tasks_v2_const.EventName.CardClosed, this.#handleCardClosed);
@@ -1032,11 +1261,12 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 		clearTask(taskId) {
 			if (!this.#hasPendingOperations(taskId)) {
 				this.#clearTaskState(taskId);
-				return Promise.resolve();
+				return this.discardCopyDraft(taskId);
 			}
 			const stateVersion = this.#getTaskStateVersion(taskId);
 			const serverVersion = this.#getTaskServerVersion(taskId);
-			return this.forceSavePending(taskId).finally(() => {
+			return this.forceSavePending(taskId).finally(async () => {
+				await this.discardCopyDraft(taskId);
 				if (this.#getTaskStateVersion(taskId) !== stateVersion) {
 					return;
 				}
@@ -1150,6 +1380,9 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 		initializeFromStore(taskId, checklist) {
 			this.#touchTaskState(taskId);
 			if (this.hasServerTree(taskId) || !Array.isArray(checklist)) {
+				return;
+			}
+			if (tasks_v2_lib_idUtils.idUtils.isReal(taskId) && this.excludeCopyDraft(taskId, checklist).length !== checklist.length) {
 				return;
 			}
 			this.#storeRevisionAndTree(taskId, undefined, checklist);
@@ -1388,9 +1621,9 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 					if (!CheckListService.#isResponseComparable(appliedRevision, revision) || CheckListService.#isAppliedNewerThanResponse(appliedRevision, revision)) {
 						return;
 					}
-
+					const withDraft = this.#withCopyDraft(toId, checkLists);
 					// Visibility must survive every save/merge path through this single store write point.
-					const withVisibility = this.#applyHideCompleted(checkLists);
+					const withVisibility = this.#applyHideCompleted(withDraft);
 					if (!cloneTo) {
 						this.#invalidateDetachedLinkTokens(rawItems);
 					}
@@ -1567,13 +1800,104 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 			return false;
 		}
 		getCopySnapshot(taskId, checklists) {
-			const snapshot = this.#excludeDeletingItems(checklists);
+			const snapshot = this.excludeCopyDraft(taskId, this.#excludeDeletingItems(checklists));
 
 			// an unknown server tree must not be reported as an empty one: that would drop the checklist
 			if (!this.hasServerTree(taskId) && snapshot.length === 0) {
 				return null;
 			}
 			return snapshot;
+		}
+		async buildCopyDraft(sourceEntityId, sourceCheckListId, suffix) {
+			await this.forceSavePending(sourceEntityId, {
+				rejectOnError: true
+			});
+			return buildCopyDraftPayload(this.#getStoreCheckLists(sourceEntityId), {
+				sourceEntityId,
+				sourceCheckListId,
+				suffix
+			});
+		}
+		async registerCopyDraft(taskId, payload) {
+			if (payload.items.length === 0) {
+				return;
+			}
+			await this.ensureLoaded(taskId);
+			await this.discardCopyDraft(taskId);
+			const checkLists = this.#getStoreCheckLists(taskId);
+			await this.$store.dispatch(`${tasks_v2_const.Model.Interface}/setCheckListCopyDraft`, {
+				taskId,
+				draft: toCopyDraftRecord(payload)
+			});
+			await this.#applyCheckListsToStore(taskId, [...checkLists, ...CheckListService.#placeCopyDraftRoot(checkLists, payload)]);
+		}
+		static #placeCopyDraftRoot(checkLists, {
+			items,
+			rootId
+		}) {
+			const roots = checkLists.filter(item => item.parentId === 0);
+			const sortIndex = roots.reduce((last, item) => Math.max(last, item.sortIndex + 1), roots.length);
+			return items.map(item => item.id === rootId ? {
+				...item,
+				sortIndex
+			} : item);
+		}
+		async discardCopyDraft(taskId) {
+			const draft = this.#getCopyDraft(taskId);
+			if (!draft) {
+				return;
+			}
+			const kept = excludeCopyDraftItems(this.#getStoreCheckLists(taskId), draft);
+			await this.$store.dispatch(`${tasks_v2_const.Model.Interface}/removeCheckListCopyDraft`, taskId);
+			await this.#applyCheckListsToStore(taskId, kept);
+		}
+		#getCopyDraft(taskId) {
+			return this.$store.getters[`${tasks_v2_const.Model.Interface}/checkListCopyDrafts`]?.[taskId] ?? null;
+		}
+		excludeCopyDraft(taskId, checkLists) {
+			return excludeCopyDraftItems(checkLists, this.#getCopyDraft(taskId));
+		}
+		#withCopyDraft(taskId, checkLists) {
+			const draft = this.#getCopyDraft(taskId);
+			if (!draft) {
+				return checkLists;
+			}
+			return mergeCopyDraftItems(checkLists, selectCopyDraftItems(this.#getStoreCheckLists(taskId), draft));
+		}
+		async sendCopyDraft(taskId, skipNotification = false) {
+			const draft = this.#getCopyDraft(taskId);
+			const transport = resolveCopyTransport(taskId);
+			if (!draft || !transport) {
+				return {
+					status: CopyDraftStatus.NotSent,
+					error: null
+				};
+			}
+			this.#touchTaskState(taskId);
+			try {
+				const result = await this.#saveQueue.enqueue(taskId, {
+					checklists: this.#snapshotCheckLists(this.#getStoreCheckLists(taskId)),
+					serverTree: this.#snapshotCheckLists(this.#serverTrees[taskId] ?? []),
+					skipNotification,
+					useStoreTree: false,
+					copySource: {
+						draft,
+						transport
+					}
+				});
+				return {
+					status: result?.copyCreated === true ? CopyDraftStatus.Success : CopyDraftStatus.NotSent,
+					error: null
+				};
+			} catch (error) {
+				return {
+					status: CopyDraftStatus.Error,
+					error: toCopyError(error)
+				};
+			}
+		}
+		async #onCopySuccess(taskId) {
+			await this.$store.dispatch(`${tasks_v2_const.Model.Interface}/removeCheckListCopyDraft`, taskId);
 		}
 		async save(taskId, checklists, skipNotification = false) {
 			this.#touchTaskState(taskId);
@@ -1633,14 +1957,15 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 					hasDeferred: true
 				};
 			}
-			const checklists = this.#excludeDeletingItems(merged);
-			if (!this.#isCheckListDirty(taskId, checklists)) {
+			const isCopy = Boolean(args.copySource);
+			const checklists = isCopy ? this.#excludeDeletingItems(merged) : this.excludeCopyDraft(taskId, this.#excludeDeletingItems(merged));
+			if (!isCopy && !this.#isCheckListDirty(taskId, checklists)) {
 				await this.#applyCheckListsToStoreIfLatest(taskId, merged);
 				return {
 					hasDeferred: false
 				};
 			}
-			return this.#saveWithRetry(taskId, checklists, args.skipNotification, 0);
+			return this.#saveWithRetry(taskId, checklists, args, 0);
 		}
 		#getLatestStoreCheckLists(taskId, tree, preferTree = false) {
 			const getById = this.$store.getters[`${tasks_v2_const.Model.CheckList}/getById`];
@@ -1831,9 +2156,28 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 				}), item);
 			});
 		}
+		static #buildSaveRequest({
+			entity,
+			id,
+			checklist,
+			skipNotification,
+			baseRevision
+		}) {
+			const payload = {
+				[entity]: {
+					id,
+					checklist
+				},
+				skipNotification
+			};
+			if (baseRevision !== undefined) {
+				payload.baseRevision = baseRevision;
+			}
+			return payload;
+		}
 
 		// eslint-disable-next-line max-lines-per-function
-		async #saveWithRetry(taskId, checklists, skipNotification, attempt, transportAttempt = 0) {
+		async #saveWithRetry(taskId, checklists, args, attempt, transportAttempt = 0) {
 			if (this.#pullConflictsQueue.some(conflict => conflict.taskId === taskId)) {
 				main_core_events.EventEmitter.emit('tasks:checkList:manualConflicts', {
 					taskId
@@ -1851,28 +2195,39 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 			// todo remove after features.isV2Enabled === true
 			const task = tasks_v2_provider_service_taskService.taskService.getStoreTask(taskId);
 			const canOpenFullCard = features.isV2Enabled || main_core.Type.isArray(features.allowedGroups) && features.allowedGroups.includes(task.groupId);
+			const copySource = args.copySource ?? null;
 			let listToSend = checklists;
 			if (!canOpenFullCard) {
 				// todo remove after features.isV2Enabled === true
 				listToSend = prepareTitleCheckLists(checklists);
 			}
+			if (copySource) {
+				listToSend = applyCopyTitle(listToSend, copySource.draft);
+			}
 			const baseRevision = this.#revisions[taskId];
 			const baseTree = this.#serverTrees[taskId] ?? [];
-			const requestPayload = {
-				[entity]: {
-					id: idPure,
-					checklist: prepareCheckLists(listToSend)
-				},
-				skipNotification
-			};
-			if (baseRevision !== undefined) {
-				requestPayload.baseRevision = baseRevision;
-			}
+			const checklist = prepareCheckLists(listToSend);
+			const url = copySource ? copySource.transport.endpoint : urlCheckListSave;
+			const requestPayload = copySource ? buildCopyRequest(copySource.transport, {
+				targetEntityId: taskId,
+				checklist,
+				draft: copySource.draft,
+				optional: {
+					skipNotification: args.skipNotification,
+					baseRevision
+				}
+			}) : CheckListService.#buildSaveRequest({
+				entity,
+				id: idPure,
+				checklist,
+				skipNotification: args.skipNotification,
+				baseRevision
+			});
 			let response;
 			try {
-				response = await tasks_v2_lib_apiClient.apiClient.post(urlCheckListSave, requestPayload);
+				response = await tasks_v2_lib_apiClient.apiClient.post(url, requestPayload);
 			} catch (error) {
-				if (!this.#isRetryableSaveError(error)) {
+				if (copySource || !this.#isRetryableSaveError(error)) {
 					throw error;
 				}
 				if (transportAttempt >= SAVE_RETRY_DELAYS_MS.length) {
@@ -1880,10 +2235,14 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 					throw error;
 				}
 				await this.#waitBeforeRetry(SAVE_RETRY_DELAYS_MS[transportAttempt]);
-				return this.#saveWithRetry(taskId, this.#getLatestStoreCheckLists(taskId, checklists), skipNotification, attempt, transportAttempt + 1);
+				return this.#saveWithRetry(taskId, this.#getLatestStoreCheckLists(taskId, checklists), args, attempt, transportAttempt + 1);
+			}
+			const isAccepted = Array.isArray(response) || response.status !== 'conflict';
+			if (isAccepted && copySource) {
+				await this.#onCopySuccess(taskId);
 			}
 			if (this.#revisions[taskId] !== baseRevision) {
-				if (Array.isArray(response) || response.status !== 'conflict') {
+				if (isAccepted) {
 					this.#rememberAcceptedSave(taskId, checklists, response);
 					if (!this.#saveQueue.hasTail(taskId)) {
 						await this.#reconcileAcceptedSave(taskId, baseTree, checklists);
@@ -1892,7 +2251,8 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 						});
 					}
 					return {
-						hasDeferred: false
+						hasDeferred: false,
+						copyCreated: Boolean(copySource)
 					};
 				}
 				if (this.#saveQueue.hasTail(taskId)) {
@@ -1933,10 +2293,14 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 				await new Promise(resolve => {
 					setTimeout(resolve, delay);
 				});
-				return this.#saveWithRetry(taskId, rebased.merged, skipNotification, attempt + 1);
+				return this.#saveWithRetry(taskId, rebased.merged, args, attempt + 1);
 			}
-			if (Array.isArray(response) || response.status !== 'conflict') {
-				return this.#applySaveResponse(taskId, response, checklists);
+			if (isAccepted) {
+				const applied = await this.#applySaveResponse(taskId, response, checklists);
+				return {
+					...applied,
+					copyCreated: Boolean(copySource)
+				};
 			}
 			const {
 				revision,
@@ -1990,7 +2354,7 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 			await new Promise(resolve => {
 				setTimeout(resolve, delay);
 			});
-			return this.#saveWithRetry(taskId, merged, skipNotification, attempt + 1);
+			return this.#saveWithRetry(taskId, merged, args, attempt + 1);
 		}
 		#isRetryableSaveError(error) {
 			const ajaxRejectData = error?.data?.ajaxRejectData;
@@ -2083,8 +2447,9 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 		}
 		async #applyCheckListsToStore(taskId, checkLists) {
 			const task = tasks_v2_provider_service_taskService.taskService.getStoreTask(taskId);
+			const withDraft = this.#withCopyDraft(taskId, checkLists);
 			// Visibility must survive every save/merge path through this single store write point.
-			const withVisibility = this.#applyHideCompleted(checkLists);
+			const withVisibility = this.#applyHideCompleted(withDraft);
 			const nextIdSet = new Set(withVisibility.map(item => item.id));
 			const removedIds = (task?.checklist ?? []).filter(id => !nextIdSet.has(id));
 			const dispatches = [this.$store.dispatch(`${tasks_v2_const.Model.Interface}/setDisableCheckListAnimations`, true), this.$store.dispatch(`${tasks_v2_const.Model.CheckList}/upsertMany`, withVisibility)];
@@ -2266,11 +2631,10 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 		 * The description the task of an item would be created with, the origin quote among it. Composed by the server
 		 * alone, so that the form can show it while the task does not exist yet.
 		 *
-		 * @return null when the draft cannot be read: the form opens without it and the server composes the description
-		 *         at create time as before.
+		 * @return null when the draft cannot be read: the form opens without the quote, and the task is created
+		 *         without it — what the form has shown is what the task carries.
 		 */
 		async getTaskDraftDescription(itemId) {
-			this.#itemsWithDeliveredQuote.delete(itemId);
 			try {
 				const {
 					description
@@ -2280,69 +2644,10 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 				if (!main_core.Type.isStringFilled(description)) {
 					return null;
 				}
-				this.#itemsWithDeliveredQuote.add(itemId);
 				return description;
 			} catch (error) {
 				console.error(tasks_v2_const.Endpoint.CheckListLinkGetTaskDraft, error);
 				return null;
-			}
-		}
-
-		/**
-		 * Creates the derived task of an item and the link to it in one server command.
-		 *
-		 * The draft of the create form travels whole, the empty description of it included: the form has shown the
-		 * origin quote, so an empty field means the user has wiped it. Only a form that never got the quote keeps the
-		 * old caution and leaves the description out, letting the server compose it.
-		 * The task itself is taken from the answer and not from the draft: only the server knows the fields it owns,
-		 * the chat of the task among them.
-		 *
-		 * Only the write of the server decides the answer: everything the client does afterwards is applied apart from
-		 * it, or a failure of ours would offer the user a repeat of a create that has already happened.
-		 *
-		 * @return [taskId, error]
-		 */
-		async createTaskFromItem(itemId, task) {
-			const draft = tasks_v2_provider_service_taskService.TaskMappers.mapModelToDto(task);
-			const quoteWasShown = this.#itemsWithDeliveredQuote.delete(itemId);
-			if (!quoteWasShown && !main_core.Type.isStringFilled(draft.description)) {
-				delete draft.description;
-			}
-			let data;
-			try {
-				data = await tasks_v2_lib_apiClient.apiClient.post(tasks_v2_const.Endpoint.CheckListLinkCreateTask, {
-					itemId,
-					task: draft
-				});
-			} catch (error) {
-				console.error(tasks_v2_const.Endpoint.CheckListLinkCreateTask, error);
-				return [0, this.#mapLinkError(error)];
-			}
-			await this.#applyCreatedTask(task, data);
-			return [data.taskId, null];
-		}
-
-		/**
-		 * The client side of a created task: its own state and the link state of the item. The task and the link belong to
-		 * the server already, so a refusal here is only logged — the form must not hear about a failure.
-		 */
-		async #applyCreatedTask(draft, data) {
-			try {
-				const createdTask = data.task;
-
-				// The shared path of the form save: everything the draft carries beyond the task itself — checklist,
-				// reminders, results, relations, regularity — is written by it and by nothing of our own.
-				await tasks_v2_provider_service_taskService.taskService.onAfterTaskAdded(draft, createdTask ?? {
-					id: data.taskId
-				});
-				if (!createdTask) {
-					// A task counted as fully loaded without the data of the server is trusted as it is: its full
-					// card would never read the task and would mount its parts on the fields of the draft.
-					void this.$store.dispatch(`${tasks_v2_const.Model.Tasks}/addPartiallyLoaded`, data.taskId);
-				}
-				await this.#applyLinkState(data.checkList);
-			} catch (error) {
-				console.error(tasks_v2_const.Endpoint.CheckListLinkCreateTask, 'the created task is applied only in part', error);
 			}
 		}
 		detachLinkOfTask(itemId, taskId) {
@@ -2461,6 +2766,48 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 				return;
 			}
 			this.#linkRefreshBatch.add(taskId, itemIds);
+		}
+
+		/**
+		 * The link of one item, read at once: the chip of a task just created from the item has to stand while the
+		 * user is still looking at the row, so neither the batch of the channel nor the tree the service happens to
+		 * hold is asked about it.
+		 *
+		 * `Link.list` answers for a source task, and the form of creation knows the item alone — the task the item
+		 * belongs to is the one whose checklist holds it. A refusal is only logged: the task is created either way,
+		 * and the chip is brought by the next event of the channel.
+		 */
+		async refreshItemLinkNow(itemId) {
+			const id = Number(itemId) || 0;
+			if (id <= 0) {
+				return;
+			}
+			try {
+				const taskId = this.#getItemSourceTaskId(id);
+				if (taskId === 0) {
+					return;
+				}
+				const {
+					links,
+					actions
+				} = await tasks_v2_lib_apiClient.apiClient.post(tasks_v2_const.Endpoint.CheckListLinkList, {
+					taskId,
+					itemIds: [id]
+				});
+				await this.#applyLinks([id], links, actions);
+			} catch (error) {
+				console.error(tasks_v2_const.Endpoint.CheckListLinkList, error);
+			}
+		}
+		#getItemSourceTaskId(itemId) {
+			const owner = this.$store.getters[`${tasks_v2_const.Model.Tasks}/getAll`].find(task => !tasks_v2_lib_idUtils.idUtils.isTemplate(task.id) && tasks_v2_lib_idUtils.idUtils.isReal(task.id) && task.checklist?.includes(itemId));
+			if (!owner) {
+				// The invariant of the read: the checklist of the source task holds the item. Nobody is left to
+				// ask about the link when it does not hold - the miss is named instead of passing for a success.
+				console.error(tasks_v2_const.Endpoint.CheckListLinkList, `no task of the store holds the checklist item ${itemId}`);
+				return 0;
+			}
+			return Number(owner.id);
 		}
 
 		/**
@@ -2647,6 +2994,10 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 		#getById(checkListId) {
 			return this.$store.getters[`${tasks_v2_const.Model.CheckList}/getById`](checkListId) ?? null;
 		}
+		#getStoreCheckLists(taskId) {
+			const task = tasks_v2_provider_service_taskService.taskService.getStoreTask(taskId);
+			return (task?.checklist ?? []).map(checkListId => this.#getById(checkListId)).filter(Boolean);
+		}
 
 		/**
 		 * An item dropped from the sheet while a request was in flight must not come back: an upsert of an item the
@@ -2662,15 +3013,23 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 			const task = tasks_v2_provider_service_taskService.taskService.getStoreTask(taskId);
 			const accomplicesIdsSet = new Set(task?.accomplicesIds);
 			const auditorsIdsSet = new Set(task?.auditorsIds);
+			const storedIds = new Set(this.excludeCopyDraft(taskId, checkLists).map(({
+				id
+			}) => id));
 			const users = [];
 			checkLists.forEach(item => {
+				const isStored = storedIds.has(item.id);
 				item.accomplices?.forEach(accomplice => {
 					users.push(accomplice);
-					accomplicesIdsSet.add(accomplice.id);
+					if (isStored) {
+						accomplicesIdsSet.add(accomplice.id);
+					}
 				});
 				item.auditors?.forEach(auditor => {
 					users.push(auditor);
-					auditorsIdsSet.add(auditor.id);
+					if (isStored) {
+						auditorsIdsSet.add(auditor.id);
+					}
 				});
 			});
 			const accomplicesIds = [...accomplicesIdsSet];
@@ -2787,10 +3146,12 @@ this.BX.Tasks.V2.Provider = this.BX.Tasks.V2.Provider || {};
 	};
 
 	exports.CheckListMappers = CheckListMappers;
+	exports.CopyDraftStatus = CopyDraftStatus;
 	exports.activeFieldRegistry = activeFieldRegistry;
 	exports.applyHideCompleted = applyHideCompleted;
 	exports.checkListService = checkListService;
 	exports.collectCurrentUserItemIds = collectCurrentUserItemIds;
+	exports.selectCopyDraftIds = selectCopyDraftIds;
 	exports.visibilityChanged = visibilityChanged;
 
 })(this.BX.Tasks.V2.Provider.Service = this.BX.Tasks.V2.Provider.Service || {}, BX.Tasks.V2.Model, BX.Tasks.V2.Provider.Service, BX, BX.Event, BX.Tasks.V2, BX.Tasks.V2.Const, BX.Tasks.V2.Lib, BX.Tasks.V2.Lib, BX.Tasks.V2.Provider.Service);

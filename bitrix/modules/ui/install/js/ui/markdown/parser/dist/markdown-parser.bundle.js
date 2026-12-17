@@ -3362,6 +3362,7 @@ this.BX.UI.Markdown = this.BX.UI.Markdown || {};
 			}
 			const definitionStart = consumed;
 			const definition = context.factory.definition({
+				label: label.label,
 				identifier: label.identifier,
 				destination: destination.value,
 				title: title.value,
@@ -3397,8 +3398,10 @@ this.BX.UI.Markdown = this.BX.UI.Markdown || {};
 		if (length > 999 || text[position] !== ']' || text[position + 1] !== ':') {
 			return null;
 		}
-		const identifier = normalizeReference(text.slice(labelStart, position));
+		const label = text.slice(labelStart, position);
+		const identifier = normalizeReference(label);
 		return identifier ? {
+			label,
 			identifier,
 			end: position + 2
 		} : null;
@@ -5073,6 +5076,7 @@ this.BX.UI.Markdown = this.BX.UI.Markdown || {};
 	exports.MarkdownParser = MarkdownParser;
 	exports.defaultLimits = defaultLimits;
 	exports.mergeLimits = mergeLimits;
+	exports.normalizeReference = normalizeReference;
 	exports.readLimits = readLimits;
 
 })(this.BX.UI.Markdown.Parser = this.BX.UI.Markdown.Parser || {}, BX);

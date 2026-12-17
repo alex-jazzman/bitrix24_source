@@ -246,6 +246,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			} = im_v2_application_core.Core.getApplicationData();
 			void im_v2_application_core.Core.getStore().dispatch('copilot/setName', copilot.botName);
 			void im_v2_application_core.Core.getStore().dispatch('copilot/setAgentName', copilot.agentName);
+			void im_v2_application_core.Core.getStore().dispatch('copilot/setDisplayAgentName', copilot.displayAgentName);
+			void im_v2_application_core.Core.getStore().dispatch('copilot/setAgentModelName', copilot.modelName);
 			void im_v2_application_core.Core.getStore().dispatch('copilot/setSuggests', copilot.suggests ?? []);
 			void im_v2_application_core.Core.getStore().dispatch('copilot/setGreetings', copilot.greetings ?? []);
 			void im_v2_application_core.Core.getStore().dispatch('copilot/setGreetingWeekHolidays', copilot.greetingWeekHolidays ?? []);

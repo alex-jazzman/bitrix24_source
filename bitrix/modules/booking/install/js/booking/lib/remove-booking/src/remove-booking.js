@@ -2,8 +2,8 @@ import { Loc } from 'main.core';
 import 'ui.notification';
 
 import { Model } from 'booking.const';
-import { Core } from 'booking.core';
-import { bookingService } from 'booking.provider.service.booking-service';
+import { bookingStore } from 'booking.lib.store';
+import { bookingFeature } from 'booking.feature.booking';
 
 const secondsToDelete = 5;
 
@@ -56,7 +56,7 @@ export class RemoveBooking
 			}
 		}, 1000);
 
-		void Core.getStore().dispatch(`${Model.Interface}/addDeletingBooking`, this.#bookingId);
+		void bookingStore.get().dispatch(`${Model.Interface}/addDeletingBooking`, this.#bookingId);
 	}
 
 	#getBalloonTitle(): string
@@ -70,7 +70,7 @@ export class RemoveBooking
 		this.#cancelingTheDeletion = true;
 		this.#balloon.close();
 
-		void Core.getStore().dispatch(`${Model.Interface}/removeDeletingBooking`, this.#bookingId);
+		void bookingStore.get().dispatch(`${Model.Interface}/removeDeletingBooking`, this.#bookingId);
 	};
 
 	#onBalloonClose = (): void => {
@@ -83,6 +83,6 @@ export class RemoveBooking
 			return;
 		}
 
-		void bookingService.delete(this.#bookingId);
+		void bookingFeature.delete(this.#bookingId);
 	};
 }

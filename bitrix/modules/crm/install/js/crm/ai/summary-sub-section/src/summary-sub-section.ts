@@ -9,6 +9,9 @@
  * region with it - into the window of every call for the sake of one string.
  */
 export const SubSection = Object.freeze({
+	LeadHeader: 'lead_details',
+	LeadClientField: 'lead_client_field',
+	DealClientField: 'deal_client_field',
 	ContactHeader: 'contact_details',
 	CompanyHeader: 'company_details',
 	CallCard: 'call_card',

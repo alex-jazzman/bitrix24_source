@@ -198,20 +198,19 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			}
 		},
 		emits: ['titleClick', 'edit', 'highlightField'],
-		setup(props) {
-			const fileServiceInstance = tasks_v2_provider_service_fileService.fileService.get(props.resultId, tasks_v2_provider_service_fileService.EntityTypes.Result);
-			const fileServiceRef = ui_vue3.shallowRef(fileServiceInstance);
-			const uploaderAdapterRef = ui_vue3.shallowRef(fileServiceInstance.getAdapter());
+		setup() {
 			return {
 				Outline: ui_iconSet_api_vue.Outline,
 				EntityTypes: tasks_v2_provider_service_fileService.EntityTypes,
 				resultsMeta,
 				UserAvatarSize: tasks_v2_component_elements_userAvatar.UserAvatarSize,
-				fileService: fileServiceRef,
-				uploaderAdapter: uploaderAdapterRef
+				fileService: ui_vue3.shallowRef(null),
+				uploaderAdapter: ui_vue3.shallowRef(null)
 			};
 		},
 		data() {
+			this.fileService = tasks_v2_provider_service_fileService.fileService.get(this.resultId, tasks_v2_provider_service_fileService.EntityTypes.Result);
+			this.uploaderAdapter = this.fileService.getAdapter();
 			return {
 				elementAnchorQuote: null,
 				elementScrollContainerQuote: null,
@@ -637,20 +636,19 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			}
 		},
 		emits: ['titleClick', 'edit', 'resize'],
-		setup(props) {
-			const fileServiceInstance = tasks_v2_provider_service_fileService.fileService.get(props.resultId, tasks_v2_provider_service_fileService.EntityTypes.Result);
-			const fileServiceRef = ui_vue3.shallowRef(fileServiceInstance);
-			const uploaderAdapterRef = ui_vue3.shallowRef(fileServiceInstance.getAdapter());
+		setup() {
 			return {
 				Outline: ui_iconSet_api_vue.Outline,
 				EntityTypes: tasks_v2_provider_service_fileService.EntityTypes,
 				resultsMeta,
 				UserAvatarSize: tasks_v2_component_elements_userAvatar.UserAvatarSize,
-				fileService: fileServiceRef,
-				uploaderAdapter: uploaderAdapterRef
+				fileService: ui_vue3.shallowRef(null),
+				uploaderAdapter: ui_vue3.shallowRef(null)
 			};
 		},
 		data() {
+			this.fileService = tasks_v2_provider_service_fileService.fileService.get(this.resultId, tasks_v2_provider_service_fileService.EntityTypes.Result);
+			this.uploaderAdapter = this.fileService.getAdapter();
 			return {
 				isSticky: false,
 				elementAnchorQuote: null,
@@ -991,21 +989,23 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			}
 		},
 		emits: ['close', 'resize'],
-		setup(props) {
+		setup() {
 			return {
 				ButtonSize: ui_vue3_components_button.ButtonSize,
 				ButtonColor: ui_vue3_components_button.ButtonColor,
 				Outline: ui_iconSet_api_vue.Outline,
 				EntityTypes: tasks_v2_provider_service_fileService.EntityTypes,
 				EntityTextTypes: tasks_v2_component_entityText.EntityTextTypes,
-				fileService: tasks_v2_provider_service_fileService.fileService.get(props.resultId, tasks_v2_provider_service_fileService.EntityTypes.Result),
-				entityTextEditor: tasks_v2_component_entityText.entityTextEditor.get(props.resultId, tasks_v2_component_entityText.EntityTextTypes.Result, {
-					content: props.content,
-					blockSpaceInline: 'var(--ui-space-stack-xl)'
-				})
+				fileService: ui_vue3.shallowRef(null),
+				entityTextEditor: ui_vue3.shallowRef(null)
 			};
 		},
 		data() {
+			this.fileService = tasks_v2_provider_service_fileService.fileService.get(this.resultId, tasks_v2_provider_service_fileService.EntityTypes.Result);
+			this.entityTextEditor = tasks_v2_component_entityText.entityTextEditor.get(this.resultId, tasks_v2_component_entityText.EntityTextTypes.Result, {
+				content: this.content,
+				blockSpaceInline: 'var(--ui-space-stack-xl)'
+			});
 			return {
 				isSaving: false,
 				hasChanges: false,
@@ -1200,7 +1200,7 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 			},
 			getPreparedText(text) {
 				let preparedText = text.replaceAll(/\[p]\n|\[p]\s*\[\/p]|\[\/p]/gi, '');
-				let previousText;
+				let previousText = preparedText;
 				let passes = 0;
 				do {
 					previousText = preparedText;
@@ -2201,7 +2201,6 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 						<BIcon
 							class="tasks-field-results-title-icon --auto-left print-ignore"
 							:name="Outline.CHEVRON_RIGHT_L"
-							hoverable
 							aria-hidden="true"
 						/>
 					</button>
@@ -2216,7 +2215,6 @@ this.BX.Tasks.V2.Component = this.BX.Tasks.V2.Component || {};
 						<BIcon
 							class="tasks-field-results-title-icon --auto-left"
 							:name="Outline.PLUS_L"
-							hoverable
 							aria-hidden="true"
 						/>
 					</button>

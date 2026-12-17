@@ -13,7 +13,7 @@ if ($POST_RIGHT == 'D')
 	$APPLICATION->AuthForm(GetMessage('ACCESS_DENIED'));
 }
 
-/* @var $request \Bitrix\Main\HttpRequest */
+/** @var \Bitrix\Main\HttpRequest  $request */
 $request = \Bitrix\Main\Context::getCurrent()->getRequest();
 
 $aTabs = [
@@ -96,42 +96,73 @@ if (
 }
 
 //Edit/Add part
-ClearVars();
-$str_SORT = 100;
-$str_ACTIVE = 'Y';
-$str_AUTO = 'N';
-$str_DAYS_OF_MONTH = '';
-$str_DAYS_OF_WEEK = '';
-$str_TIMES_OF_DAY = '';
-$str_VISIBLE = 'Y';
-$str_LAST_EXECUTED = ConvertTimeStamp(time() + CTimeZone::GetOffset(), 'FULL');
-$str_FROM_FIELD = COption::GetOptionString('subscribe', 'default_from');
-$str_LID = '';
-$str_NAME = '';
-$str_CODE = '';
-$str_DESCRIPTION = '';
-$str_TEMPLATE = '';
+$requestFields = [];
+$row = [
+	'SORT' => 100,
+	'ACTIVE' => 'Y',
+	'AUTO' => 'N',
+	'DAYS_OF_MONTH' => '',
+	'DAYS_OF_WEEK' => '',
+	'TIMES_OF_DAY' => '',
+	'VISIBLE' => 'Y',
+	'LAST_EXECUTED' => ConvertTimeStamp(time() + CTimeZone::GetOffset(), 'FULL'),
+	'FROM_FIELD' => COption::GetOptionString('subscribe', 'default_from'),
+	'LID' => '',
+	'NAME' => '',
+	'CODE' => '',
+	'DESCRIPTION' => '',
+	'TEMPLATE' => '',
+];
 
 if ($ID > 0)
 {
-	if (!CRubric::GetByID($ID)->ExtractFields('str_'))
+	$rubricRow = CRubric::GetByID($ID)->Fetch();
+	if (!$rubricRow)
 	{
 		$ID = 0;
+	}
+	else
+	{
+		$row = array_merge($row, $rubricRow);
 	}
 }
 
 $DAYS_OF_WEEK = [];
 if ($ID > 0)
 {
-	$DAYS_OF_WEEK = explode(',', $str_DAYS_OF_WEEK);
+	$DAYS_OF_WEEK = explode(',', $row['DAYS_OF_WEEK']);
 }
 
 if ($bVarsFromForm)
 {
-	$DB->InitTableVarsForEdit('b_list_rubric', '', 'str_');
+	foreach ($DB->GetTableFields('b_list_rubric') as $columnName => $field)
+	{
+		if (isset($_REQUEST[$columnName]))
+		{
+			$row[$columnName] = $_REQUEST[$columnName];
+			$requestFields[$columnName] = true;
+		}
+	}
 	if (is_array($request->getPost('DAYS_OF_WEEK')))
 	{
 		$DAYS_OF_WEEK = $request->getPost('DAYS_OF_WEEK');
+	}
+}
+
+$formData = [];
+foreach ($row as $fieldName => $fieldValue)
+{
+	if (is_array($fieldValue))
+	{
+		$formData[$fieldName] = $fieldValue;
+	}
+	elseif (isset($requestFields[$fieldName]))
+	{
+		$formData[$fieldName] = htmlspecialcharsbx($fieldValue);
+	}
+	else
+	{
+		$formData[$fieldName] = htmlspecialcharsEx($fieldValue);
 	}
 }
 
@@ -200,40 +231,49 @@ $tabControl->BeginNextTab();
 ?>
 	<tr>
 		<td width="40%"><?php echo GetMessage('rub_act')?></td>
-		<td width="60%"><input type="checkbox" name="ACTIVE" value="Y" <?php echo ($str_ACTIVE === 'Y') ? 'checked' : '';?>></td>
+		<td width="60%"><input type="checkbox" name="ACTIVE" value="Y" <?php echo ($formData['ACTIVE'] === 'Y') ? 'checked' : '';?>></td>
 	</tr>
 	<tr>
 		<td><?php echo GetMessage('rub_visible')?></td>
-		<td><input type="checkbox" name="VISIBLE" value="Y" <?php echo ($str_VISIBLE === 'Y') ? 'checked' : '';?>></td>
+		<td><input type="checkbox" name="VISIBLE" value="Y" <?php echo ($formData['VISIBLE'] === 'Y') ? 'checked' : '';?>></td>
 	</tr>
 	<tr>
 		<td><?php echo GetMessage('rub_site')?></td>
-		<td><?php echo CLang::SelectBox('LID', $str_LID);?></td>
+		<td><?php echo CLang::SelectBox('LID', $formData['LID']);?></td>
 	</tr>
 	<tr class="adm-detail-required-field">
 		<td><?php echo GetMessage('rub_name')?></td>
-		<td><input type="text" name="NAME" value="<?php echo $str_NAME;?>" size="45" maxlength="100"></td>
+		<td><input type="text" name="NAME" value="<?php echo $formData['NAME'];?>" size="45" maxlength="100"></td>
 	</tr>
 	<tr>
 		<td><?php echo GetMessage('rub_sort')?></td>
-		<td><input type="text" name="SORT" value="<?php echo $str_SORT;?>" size="6"></td>
+		<td><input type="text" name="SORT" value="<?php echo $formData['SORT'];?>" size="6"></td>
 	</tr>
 	<tr>
 		<td><?php echo GetMessage('rub_code')?></td>
-		<td><input type="text" name="CODE" value="<?php echo $str_CODE;?>" size="45"></td>
+		<td><input type="text" name="CODE" value="<?php echo $formData['CODE'];?>" size="45"></td>
 	</tr>
 	<tr>
 		<td class="adm-detail-valign-top"><?php echo GetMessage('rub_desc')?></td>
-		<td><textarea class="typearea" name="DESCRIPTION" cols="45" rows="5" wrap="VIRTUAL" style="width:100%"><?php echo $str_DESCRIPTION; ?></textarea></td>
+		<td><textarea class="typearea" name="DESCRIPTION" cols="45" rows="5" wrap="VIRTUAL" style="width:100%"><?php echo $formData['DESCRIPTION']; ?></textarea></td>
 	</tr>
 	<tr>
 		<td><?php echo GetMessage('rub_auto')?></td>
-		<td><input type="checkbox" name="AUTO" value="Y" <?php echo ($str_AUTO === 'Y') ? 'checked' : '';?> OnClick="if(this.checked) tabControl.EnableTab('edit2'); else tabControl.DisableTab('edit2');"></td>
+		<td><input type="checkbox" name="AUTO" value="Y" <?php echo ($formData['AUTO'] === 'Y') ? 'checked' : '';?> OnClick="if(this.checked) tabControl.EnableTab('edit2'); else tabControl.DisableTab('edit2');"></td>
 	</tr>
 <?php
 //********************
 //Auto params
 //********************
+$arDoW = [
+	'1' => GetMessage('rubric_mon'),
+	'2' => GetMessage('rubric_tue'),
+	'3' => GetMessage('rubric_wed'),
+	'4' => GetMessage('rubric_thu'),
+	'5' => GetMessage('rubric_fri'),
+	'6' => GetMessage('rubric_sat'),
+	'7' => GetMessage('rubric_sun'),
+];
 $tabControl->BeginNextTab();
 ?>
 	<tr class="heading">
@@ -241,26 +281,16 @@ $tabControl->BeginNextTab();
 	</tr>
 	<tr class="adm-detail-required-field">
 		<td width="40%"><?php echo GetMessage('rub_last_executed') . ':'?></td>
-		<td width="60%"><?php echo CalendarDate('LAST_EXECUTED', $str_LAST_EXECUTED, 'post_form', '20')?></td>
+		<td width="60%"><?php echo CalendarDate('LAST_EXECUTED', $formData['LAST_EXECUTED'], 'post_form', '20')?></td>
 	</tr>
 	<tr>
 		<td><?php echo GetMessage('rub_dom')?></td>
-		<td><input class="typeinput" type="text" name="DAYS_OF_MONTH" value="<?php echo $str_DAYS_OF_MONTH;?>" size="30" maxlength="100"></td>
+		<td><input class="typeinput" type="text" name="DAYS_OF_MONTH" value="<?php echo $formData['DAYS_OF_MONTH'];?>" size="30" maxlength="100"></td>
 	</tr>
 	<tr>
 		<td class="adm-detail-valign-top"><?php echo GetMessage('rub_dow')?></td>
 		<td>
 		<table cellspacing=1 cellpadding=0 border=0 class="internal">
-		<?php	$arDoW = [
-			'1' => GetMessage('rubric_mon'),
-			'2' => GetMessage('rubric_tue'),
-			'3' => GetMessage('rubric_wed'),
-			'4' => GetMessage('rubric_thu'),
-			'5' => GetMessage('rubric_fri'),
-			'6' => GetMessage('rubric_sat'),
-			'7' => GetMessage('rubric_sun')
-		];
-		?>
 			<tr class="heading"><?php foreach ($arDoW as $strDoW):?>
 				<td><?=$strDoW?></td>
 				<?php endforeach;?>
@@ -275,7 +305,7 @@ $tabControl->BeginNextTab();
 	</tr>
 	<tr class="adm-detail-required-field">
 		<td><?php echo GetMessage('rub_tod')?></td>
-		<td><input type="text" name="TIMES_OF_DAY" value="<?php echo $str_TIMES_OF_DAY;?>" size="30" maxlength="255"></td>
+		<td><input type="text" name="TIMES_OF_DAY" value="<?php echo $formData['TIMES_OF_DAY'];?>" size="30" maxlength="255"></td>
 	</tr>
 	<tr class="heading">
 		<td colspan="2"><?php echo GetMessage('rub_template')?></td>
@@ -293,7 +323,7 @@ if (count($arTemplates) > 0):
 		$arTemplate = CPostingTemplate::GetByID($strTemplate);
 ?>
 		<tr>
-			<td class="adm-detail-valign-top"><input type="radio" id="TEMPLATE<?=$i?>" name="TEMPLATE" value="<?=$arTemplate['PATH']?>" <?php echo ($str_TEMPLATE === $arTemplate['PATH']) ? 'checked' : '';?>></td>
+			<td class="adm-detail-valign-top"><input type="radio" id="TEMPLATE<?=$i?>" name="TEMPLATE" value="<?=$arTemplate['PATH']?>" <?php echo ($formData['TEMPLATE'] === $arTemplate['PATH']) ? 'checked' : '';?>></td>
 			<td>
 				<label for="TEMPLATE<?=$i?>" title="<?=$arTemplate['DESCRIPTION'] ?? ''?>"><?=($arTemplate['NAME'] ?? GetMessage('rub_no_name'))?></label><br>
 				<?php if (IsModuleInstalled('fileman')):?>
@@ -317,7 +347,7 @@ if (count($arTemplates) > 0):
 	</tr>
 	<tr class="adm-detail-required-field">
 		<td><?php echo GetMessage('rub_post_fields_from')?></td>
-		<td><input type="text" name="FROM_FIELD" value="<?php echo $str_FROM_FIELD;?>" size="30" maxlength="255"></td>
+		<td><input type="text" name="FROM_FIELD" value="<?php echo $formData['FROM_FIELD'];?>" size="30" maxlength="255"></td>
 	</tr>
 <?php
 $tabControl->Buttons(

@@ -7,6 +7,7 @@ use Bitrix\Main\Localization\Loc;
 use Bitrix\Perfmon\Model\CacheHitrateTable;
 use Bitrix\UI\Buttons;
 use Bitrix\UI\Toolbar\Facade\Toolbar;
+use Bitrix\UI\Toolbar\Manager;
 
 const ADMIN_MODULE_NAME = 'perfmon';
 
@@ -42,7 +43,13 @@ $connection = \Bitrix\Main\Application::getConnection();
 $lastCache = $connection->query('SELECT DATE_HIT FROM b_perf_hit ORDER BY ID DESC LIMIT 1')->fetch();
 if ($lastCache && $lastCache['DATE_HIT']->getTimestamp() > $lastCalcTime)
 {
-	Toolbar::addButton($updateButton);
+	// Default toolbar is taken from the manager rather than through Facade\Toolbar:
+	// the facade proxies via __callStatic(), and its @method annotations miss return
+	// types, so static analysis reads such calls as calls to an instance method.
+	$toolbarManager = Manager::getInstance();
+	$toolbar = $toolbarManager->getToolbarById(Toolbar::DEFAULT_ID)
+		?: $toolbarManager->createToolbar(Toolbar::DEFAULT_ID, []);
+	$toolbar->addButton($updateButton);
 }
 
 $adminListTableID = 'tbl_perfmon_cache_hitrate';
@@ -166,11 +173,8 @@ if (!empty($filter))
 {
 	$cacheRateData->setFilter($filter);
 }
-if ($nav instanceof Bitrix\Main\UI\PageNavigation)
-{
-	$cacheRateData->setOffset($nav->getOffset());
-	$cacheRateData->setLimit($nav->getLimit() + 1);
-}
+$cacheRateData->setOffset($nav->getOffset());
+$cacheRateData->setLimit($nav->getLimit() + 1);
 
 $cacheRateData = $cacheRateData->exec();
 

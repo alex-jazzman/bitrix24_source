@@ -142,7 +142,10 @@ if (
 			<div class="intranet-user-profile-rank">
 				<?php
 				$availableMenuActions = $arResult['ACTIONS_AVAILABILITY'];
-				$haveAvailableActions = isset($availableMenuActions['fire']) && $availableMenuActions['fire'] === true;
+				$haveAvailableActions =
+					($availableMenuActions['fire'] ?? false) === true
+					|| ($availableMenuActions['delete'] ?? false) === true
+				;
 
 				if (
 					!empty($arResult["User"]["STATUS"])
@@ -448,7 +451,7 @@ if (
 				<div class="intranet-user-profile-thanks-users">
 					<div class="intranet-user-profile-thanks-users-wrapper" id="intranet-user-profile-thanks-users-wrapper"></div>
 					<div class="intranet-user-profile-thanks-users-loader" id="intranet-user-profile-thanks-users-loader"></div>
-					<div class="intranet-user-profile-load-users-link" style="display: none;" id="intranet-user-profile-load-users-link"><?=Loc::getMessage('INTRANET_USER_PROFILE_MORE', array('#NUM#' => $arParams['GRAT_POST_LIST_PAGE_SIZE']))?></div>
+					<div class="intranet-user-profile-load-users-link" style="display: none;" id="intranet-user-profile-load-users-link"><?= trim(Loc::getMessage('INTRANET_USER_PROFILE_MORE', ['#NUM#' => ''])) ?></div>
 				</div><?php
 
 				if (

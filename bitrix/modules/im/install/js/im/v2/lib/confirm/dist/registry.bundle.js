@@ -110,7 +110,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		return showTwoButtonConfirm({
 			title,
 			text,
-			firstButtonCaption
+			firstButtonCaption,
+			testId: 'im-chat-delete',
+			popupId: 'im-chat-delete-confirmation'
 		});
 	};
 	const getPhrases$3 = dialogId => {
@@ -122,7 +124,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				firstButtonCaption: main_core.Loc.getMessage('IM_LIB_EXIT_DELETE_CHAT_TEXT_CONFIRM')
 			};
 		}
-		if (isCollab$2(dialogId)) {
+		if (isCollab$1(dialogId)) {
 			return {
 				title: im_v2_lib_collab.CollabManager.getDeleteConfirmTitleText(),
 				text: im_v2_lib_collab.CollabManager.getDeleteConfirmText(),
@@ -135,12 +137,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			firstButtonCaption: main_core.Loc.getMessage('IM_LIB_EXIT_DELETE_CHAT_TEXT_CONFIRM')
 		};
 	};
-	const isCollab$2 = dialogId => {
+	const isCollab$1 = dialogId => {
 		const chat = im_v2_application_core.Core.getStore().getters['chats/get'](dialogId, true);
 		return chat.type === im_v2_const.ChatType.collab;
 	};
 
-	const TEST_ID = 'im-confirm-clear-chat-history';
+	const TEST_ID$1 = 'im-confirm-clear-chat-history';
 
 	// Both actions are listed on purpose: an unknown one must not fall through to the text of the
 	// most destructive variant.
@@ -157,10 +159,38 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			title: main_core.Loc.getMessage('IM_LIB_CONFIRM_CLEAR_CHAT_HISTORY_TITLE'),
 			text: main_core.Loc.getMessage(textPhraseCode),
 			firstButtonCaption: main_core.Loc.getMessage('IM_LIB_CONFIRM_CLEAR_CHAT_HISTORY_TITLE_CONFIRM'),
-			testId: TEST_ID
+			testId: TEST_ID$1
 		});
 	};
 
+	const TEST_ID = 'im-confirm-leave-chat';
+	const LeavePhrasesByChatType = {
+		[im_v2_const.ChatType.collab]: () => ({
+			title: im_v2_lib_collab.CollabManager.getLeaveConfirmTitleText(),
+			text: im_v2_lib_collab.CollabManager.getLeaveConfirmText(),
+			firstButtonCaption: main_core.Loc.getMessage('IM_LIB_CONFIRM_LEAVE_CHAT_YES_MSGVER_1')
+		}),
+		[im_v2_const.ChatType.channel]: () => ({
+			text: main_core.Loc.getMessage('IM_LIB_CONFIRM_LEAVE_CHANNEL_TEXT'),
+			firstButtonCaption: main_core.Loc.getMessage('IM_LIB_CONFIRM_LEAVE_CHANNEL_YES')
+		}),
+		[im_v2_const.ChatType.openChannel]: () => ({
+			text: main_core.Loc.getMessage('IM_LIB_CONFIRM_LEAVE_CHANNEL_TEXT'),
+			firstButtonCaption: main_core.Loc.getMessage('IM_LIB_CONFIRM_LEAVE_CHANNEL_YES')
+		}),
+		[im_v2_const.ChatType.generalChannel]: () => ({
+			text: main_core.Loc.getMessage('IM_LIB_CONFIRM_LEAVE_CHANNEL_TEXT'),
+			firstButtonCaption: main_core.Loc.getMessage('IM_LIB_CONFIRM_LEAVE_CHANNEL_YES')
+		}),
+		[im_v2_const.ChatType.vibecodeApp]: () => ({
+			text: main_core.Loc.getMessage('IM_LIB_CONFIRM_LEAVE_VIBECODE_APP_TEXT'),
+			firstButtonCaption: main_core.Loc.getMessage('IM_LIB_CONFIRM_LEAVE_CHAT_YES_MSGVER_1')
+		}),
+		default: () => ({
+			text: main_core.Loc.getMessage('IM_LIB_CONFIRM_LEAVE_CHAT_MSGVER_1'),
+			firstButtonCaption: main_core.Loc.getMessage('IM_LIB_CONFIRM_LEAVE_CHAT_YES_MSGVER_1')
+		})
+	};
 	const showLeaveChatConfirm = dialogId => {
 		const {
 			title,
@@ -170,31 +200,17 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		return showTwoButtonConfirm({
 			text,
 			title,
-			firstButtonCaption
+			firstButtonCaption,
+			testId: TEST_ID
 		});
 	};
 	const getPhrases$2 = dialogId => {
-		if (isCollab$1(dialogId)) {
-			return {
-				title: im_v2_lib_collab.CollabManager.getLeaveConfirmTitleText(),
-				text: im_v2_lib_collab.CollabManager.getLeaveConfirmText(),
-				firstButtonCaption: main_core.Loc.getMessage('IM_LIB_CONFIRM_LEAVE_CHAT_YES_MSGVER_1')
-			};
-		}
-		if (im_v2_lib_channel.ChannelManager.isChannel(dialogId)) {
-			return {
-				text: main_core.Loc.getMessage('IM_LIB_CONFIRM_LEAVE_CHANNEL_TEXT'),
-				firstButtonCaption: main_core.Loc.getMessage('IM_LIB_CONFIRM_LEAVE_CHANNEL_YES')
-			};
-		}
-		return {
-			text: main_core.Loc.getMessage('IM_LIB_CONFIRM_LEAVE_CHAT_MSGVER_1'),
-			firstButtonCaption: main_core.Loc.getMessage('IM_LIB_CONFIRM_LEAVE_CHAT_YES_MSGVER_1')
-		};
+		const getPhrasesByType = LeavePhrasesByChatType[getChatType(dialogId)] ?? LeavePhrasesByChatType.default;
+		return getPhrasesByType();
 	};
-	const isCollab$1 = dialogId => {
+	const getChatType = dialogId => {
 		const chat = im_v2_application_core.Core.getStore().getters['chats/get'](dialogId, true);
-		return chat.type === im_v2_const.ChatType.collab;
+		return chat.type;
 	};
 
 	const showUpdateGuestLinkConfirm = () => {
@@ -14317,7 +14333,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		return showTwoButtonConfirm({
 			title,
 			text,
-			firstButtonCaption
+			firstButtonCaption,
+			testId: 'im-user-kick',
+			popupId: 'im-user-kick-confirmation'
 		});
 	};
 	const getPhrases = (dialogId, userId) => {

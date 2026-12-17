@@ -7,7 +7,7 @@
 jn.define('im/messenger/controller/recent/config/src/lib/item-button', (require, exports, module) => {
 	const {
 		getRecentItemButton,
-		handleRecentItemButtonTap,
+		createRecentItemButtonTapHandler,
 	} = require('im/messenger/lib/integration/mobile/vibecode');
 
 	const ITEM_BUTTON_SERVICE_EXTENSION = 'im/messenger/controller/recent/service/item-button/common';
@@ -23,14 +23,15 @@ jn.define('im/messenger/controller/recent/config/src/lib/item-button', (require,
 
 	/**
 	 * Service descriptor that handles taps on the rendered item button.
+	 * @param {{section: string, subSection: string}} [source]
 	 * @return {{ extension: string, props: ItemButtonServiceProps }}
 	 */
-	function createItemButtonServiceConfig()
+	function createItemButtonServiceConfig(source)
 	{
 		return {
 			extension: ITEM_BUTTON_SERVICE_EXTENSION,
 			props: {
-				onItemButtonTap: handleRecentItemButtonTap,
+				onItemButtonTap: createRecentItemButtonTapHandler(source),
 			},
 		};
 	}

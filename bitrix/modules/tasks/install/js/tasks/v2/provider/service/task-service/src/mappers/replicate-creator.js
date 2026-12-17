@@ -4,13 +4,15 @@ import {
 	ReplicationRepeatTill,
 	ReplicationMonthlyType, ReplicationYearlyType,
 } from 'tasks.v2.const';
-import type {
-	TaskReplicateParams,
-	TaskReplicationDaily,
-	TaskReplicationWeekly,
-	TaskReplicationMonthly,
-	TaskReplicationYearly,
+import {
+	type TaskReplicateParams,
+	type TaskReplicationDaily,
+	type TaskReplicationWeekly,
+	type TaskReplicationMonthly,
+	type TaskReplicationYearly,
 } from 'tasks.v2.model.tasks';
+
+import { type PartialFields as Partial } from './replicate-creator-types';
 
 export class ReplicateCreator
 {

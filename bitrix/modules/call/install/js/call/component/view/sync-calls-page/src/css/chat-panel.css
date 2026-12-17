@@ -1,0 +1,23 @@
+/* The host owns the height the column gives it and hands it on to what it draws: the promo, the loader or
+   the node the chat is mounted into. */
+.call-sync-calls-chat-panel {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+}
+
+.call-sync-calls-chat-panel__content {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+}
+
+/* The node stays in the document in every state -- taking it away by a condition would leave the chat in a
+   node cut out of the page -- so an empty one is taken out of the layout here instead. */
+.call-sync-calls-chat-panel__content:empty {
+	display: none;
+}

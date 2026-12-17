@@ -38,9 +38,25 @@ this.BX.Booking = this.BX.Booking || {};
 			clocking: Boolean,
 			waiting: Boolean,
 			dataset: Object,
-			buttonClass: [String, Array]
+			buttonClass: [String, Array],
+			// The real button is built by ui.buttons and replaces the root of this component, so an
+			// attribute put on the component lands on its wrapper and never reaches the control that
+			// the keyboard and the screen reader work with. These two travel all the way down.
+			ariaLabel: String,
+			ariaHasPopup: String
 		},
-		computed: {},
+		computed: {
+			accessibilityProps() {
+				return {
+					...(this.ariaLabel ? {
+						'aria-label': this.ariaLabel
+					} : {}),
+					...(this.ariaHasPopup ? {
+						'aria-haspopup': this.ariaHasPopup
+					} : {})
+				};
+			}
+		},
 		created() {
 			this.button = new ui_buttons.Button({
 				id: this.id,
@@ -57,6 +73,7 @@ this.BX.Booking = this.BX.Booking || {};
 					this.$emit('click');
 				},
 				dataset: this.dataset,
+				props: this.accessibilityProps,
 				className: main_core.Type.isArray(this.buttonClass) ? this.buttonClass.join(' ') : this.buttonClass
 			});
 			if (this.useAirDesign) {
@@ -136,6 +153,15 @@ this.BX.Booking = this.BX.Booking || {};
 					}
 				},
 				immediate: true
+			},
+			dataset: {
+				handler(dataset, oldDataset) {
+					const removed = Object.keys(oldDataset ?? {}).filter(key => !Object.hasOwn(dataset ?? {}, key));
+					this.button?.setDataSet({
+						...Object.fromEntries(removed.map(key => [key, null])),
+						...dataset
+					});
+				}
 			}
 		},
 		template: `

@@ -1,23 +1,65 @@
 import { Model, Endpoint } from 'tasks.v2.const';
 import { idUtils, type TaskId } from 'tasks.v2.lib.id-utils';
-import type { TaskDto } from 'tasks.v2.provider.service.task-service';
+import { taskService, type TaskDto } from 'tasks.v2.provider.service.task-service';
 import type { GanttLinkModel } from 'tasks.v2.model.gantt-links';
 
 import { mapGanttLinksToModels } from './mappers';
 import { RelationService } from './relation-service';
+import { type RelationListOptions } from './types';
 
 export class GanttService extends RelationService
 {
-	async list(taskId: TaskId, withIds: boolean = false): Promise<TaskDto[]>
+	async list(
+		taskId: TaskId,
+		withIds: boolean = false,
+		options: RelationListOptions = {},
+	): Promise<TaskDto[]>
 	{
-		const tasks = await super.list(taskId, withIds);
+		const read = options.read ?? this.beginListRead(taskId);
+		const tasks = await super.list(taskId, withIds, { ...options, read });
+		if (!read.applied || !this.isListReadCurrent(read, tasks))
+		{
+			return [];
+		}
 
-		tasks.forEach((taskDto: TaskDto) => {
-			const ganttLinks = mapGanttLinksToModels(taskDto.id, taskDto.ganttLinks);
-			void this.$store.dispatch(`${Model.GanttLinks}/upsertMany`, ganttLinks);
-		});
+		read.applied = false;
+		const ids = taskService.getStoreTask(taskId)?.ganttTaskIds ?? [];
+		if (withIds)
+		{
+			const currentIds = new Set(ids.map(String));
+			const links = Object.values(this.$store.state[Model.GanttLinks].collection);
+			const deletions = [];
+			for (const link of links)
+			{
+				if (String(link.taskId) !== String(taskId) || currentIds.has(String(link.dependentId)))
+				{
+					continue;
+				}
 
-		return tasks;
+				if (!this.isListReadCurrent(read, tasks, ids))
+				{
+					return [];
+				}
+
+				deletions.push(this.$store.dispatch(`${Model.GanttLinks}/delete`, `${link.taskId}.${link.dependentId}`));
+			}
+
+			await Promise.all(deletions);
+		}
+
+		if (!this.isListReadCurrent(read, tasks, ids))
+		{
+			return [];
+		}
+
+		const ganttLinks = tasks.flatMap((taskDto) => mapGanttLinksToModels(taskDto.id, taskDto.ganttLinks))
+			.filter((link) => options.source !== 'task' || String(link.taskId) === String(taskId))
+		;
+		await this.$store.dispatch(`${Model.GanttLinks}/upsertMany`, ganttLinks);
+
+		this.endListRead(read);
+
+		return read.applied ? tasks : [];
 	}
 
 	async checkDependence(ganttLink: GanttLinkModel): Promise<?string>

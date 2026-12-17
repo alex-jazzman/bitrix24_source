@@ -42,6 +42,7 @@ export const Column = {
 			fromHour: 'fromHour',
 			toHour: 'toHour',
 			selectedDateTs: 'selectedDateTs',
+			isResourceDragging: 'isResourceDragging',
 		}),
 		resource(): ResourceModel
 		{
@@ -114,7 +115,20 @@ export const Column = {
 		},
 		resourcesIds(): void
 		{
+			// nothing transitions while the gesture reorders the list: recompute once it is over
+			if (this.isResourceDragging)
+			{
+				return;
+			}
+
 			this.updateVisibilityDuringTransition();
+		},
+		isResourceDragging(isDragging: boolean): void
+		{
+			if (!isDragging)
+			{
+				this.updateVisibilityDuringTransition();
+			}
 		},
 	},
 	mounted(): void

@@ -1,5 +1,4 @@
 import { Loc } from 'main.core';
-import 'main.polyfill.intersectionobserver';
 import { Outline } from 'ui.icon-set.api.vue';
 import { defineComponent } from 'ui.vue3';
 import { TextXs } from 'ui.system.typography.vue';

@@ -7,6 +7,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 return [
 	'css' => 'dist/banner-dispatcher.bundle.css',
 	'js' => 'dist/banner-dispatcher.bundle.js',
+	'namespace' => 'BX.UI',
 	'rel' => [
 		'main.core',
 		'ui.auto-launch',

@@ -1,0 +1,11 @@
+/* The element stays in the flow at zero height: the manager keeps asking it where the content ends. */
+.bx-im-copilot-dialog__bottom-space {
+	flex-shrink: 0;
+	width: 100%;
+	height: 0;
+	pointer-events: none;
+}
+
+.bx-im-copilot-dialog__bottom-space.--active {
+	height: 100%;
+}

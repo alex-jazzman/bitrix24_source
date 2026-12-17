@@ -114,10 +114,6 @@
 	margin-bottom: var(--ui-space-stack-2xs);
 }
 
-.crm-ai-report-drawer__transcript-participant {
-	font-weight: var(--ui-font-weight-medium);
-}
-
 .crm-ai-report-drawer__transcript-time,
 .crm-ai-report-drawer__transcript-hint {
 	color: var(--ui-color-base-3);
@@ -137,6 +133,16 @@
 	cursor: pointer;
 }
 
+.crm-ai-report-drawer__transcript-time.--action {
+	padding: 0;
+	border: none;
+	background: transparent;
+	font: inherit;
+	color: var(--ui-color-accent-main-primary);
+	cursor: pointer;
+}
+
+.crm-ai-report-drawer__transcript-time.--action:focus-visible,
 .crm-ai-report-drawer__transcript-help:focus-visible {
 	outline: 2px solid var(--ui-color-accent-main-primary);
 	outline-offset: 2px;

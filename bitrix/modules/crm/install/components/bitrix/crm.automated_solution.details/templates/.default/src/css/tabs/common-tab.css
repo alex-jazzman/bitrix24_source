@@ -13,16 +13,16 @@
 }
 
 .crm-automated-solution-details-form-label-xs .ui-ctl-element::-webkit-input-placeholder {
-	color: rgba(51,51,51,.3);
+	color: var(--ui-color-raw-text-333-a4, rgba(51,51,51,.3));
 }
 .crm-automated-solution-details-form-label-xs .ui-ctl-element::-moz-placeholder {
-	color: rgba(51,51,51,.3);
+	color: var(--ui-color-raw-text-333-a4, rgba(51,51,51,.3));
 }
 .crm-automated-solution-details-form-label-xs .ui-ctl-element:-ms-input-placeholder {
-	color: rgba(51,51,51,.3);
+	color: var(--ui-color-raw-text-333-a4, rgba(51,51,51,.3));
 }
 .crm-automated-solution-details-form-label-xs .ui-ctl-element:-moz-placeholder {
-	color: rgba(51,51,51,.3);
+	color: var(--ui-color-raw-text-333-a4, rgba(51,51,51,.3));
 }
 
 .crm-automated-solution-details .ui-ctl-label-text {

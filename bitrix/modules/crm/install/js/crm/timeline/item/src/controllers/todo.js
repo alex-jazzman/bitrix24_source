@@ -238,6 +238,17 @@ export class ToDo extends Base
 
 		Ajax
 			.runAction('crm.activity.todo.updateResponsibleUser', { data })
+			.then(() => {
+				if (
+					Type.isInteger(ownerTypeId) && ownerTypeId > 0
+					&& Type.isInteger(ownerId) && ownerId > 0
+				)
+				{
+					BX.Crm.EntityEvent.fireUpdate(ownerTypeId, ownerId, '', {
+						updateSource: BX.Crm.EntityEvent.updateSources.activity,
+					});
+				}
+			})
 			.catch(response => {
 				UI.Notification.Center.notify({
 					content: response.errors[0].message,

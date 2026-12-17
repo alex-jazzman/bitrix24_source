@@ -21,7 +21,7 @@
 	max-width: 110px;
 	width: 110px;
 	height: 110px;
-	border: 1px solid #e0e0e0;
+	border: 1px solid var(--ui-color-raw-border-eee, #e0e0e0);
 }
 
 .crm-order-product-info-image {
@@ -53,7 +53,7 @@
 }
 
 .crm-order-product-properties-scu-title-text {
-	color: #525c69;
+	color: var(--ui-color-raw-text-556, #525c69);
 	font: 10px/11px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 }
 
@@ -80,7 +80,7 @@
 
 .crm-order-product-properties-scu-list-item:hover,
 .crm-order-product-properties-scu-list-item.selected {
-	border-color: #359fd0 !important;
+	border-color: var(--ui-color-raw-border-39d, #359fd0) !important;
 	cursor: pointer;
 }
 
@@ -124,7 +124,7 @@
 	padding: 1px 5px;
 	width: auto;
 	height: 20px;
-	border-color: #c1cfda;
+	border-color: var(--ui-color-raw-border-ccd, #c1cfda);
 	border-radius: 2px;
 }
 
@@ -133,7 +133,7 @@
 	min-width: 20px;
 	width: auto;
 	height: 20px;
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 	vertical-align: middle;
 	text-align: center;
 	font: var(--ui-font-weight-bold) 11px/20px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
@@ -149,7 +149,7 @@
 .crm-order-product-info-price-current {
 	margin-bottom: 1px;
 	min-height: 28px;
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 	white-space: nowrap;
 	font: 500 15px/16px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 }
@@ -157,14 +157,14 @@
 .crm-order-product-info-price-old {
 	position: absolute;
 	top: 44px;
-	color: #9b9b9b;
+	color: var(--ui-color-raw-text-999, #9b9b9b);
 	text-decoration: line-through;
 	white-space: nowrap;
 	font: 13px/14px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 }
 
 .crm-order-product-info-price-desc {
-	color: rgba(83, 92, 105, .62);
+	color: var(--ui-color-raw-text-556-a9, rgba(83, 92, 105, .62));
 	font: 11px/13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 }
 
@@ -180,13 +180,13 @@
 	padding: 1px 5px;
 	width: 90px;
 	height: 27px;
-	border: 1px solid #c6cdd3;
+	border: 1px solid var(--ui-color-raw-border-ccd, #c6cdd3);
 	text-align: left;
 	font: 15px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 }
 
 .crm-order-product-control-amount-desc {
-	color: rgba(83, 92, 105, 0.62);
+	color: var(--ui-color-raw-text-556-a9, rgba(83, 92, 105, 0.62));
 	font: 11px/16px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 }
 
@@ -215,7 +215,7 @@
 
 .crm-order-product-control-additional-nds span {
 	border-bottom: 1px dashed;
-	color: #196fba;
+	color: var(--ui-color-raw-text-16b, #196fba);
 	font: 13px/18px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 }
 
@@ -228,7 +228,7 @@
 	display: block;
 	margin-top: -3px;
 	border: 3px solid transparent;
-	border-top-color: #a9adb4;
+	border-top-color: var(--ui-color-raw-border-aab, #a9adb4);
 	content: '';
 }
 
@@ -236,7 +236,7 @@
 
 /*region discounts*/
 .crm-order-product-control-discounts {
-	border-top: 1px solid #eef2f4;
+	border-top: 1px solid var(--ui-color-raw-border-eff, #eef2f4);
 	-webkit-box-flex: 1;
 	-ms-flex: 1;
 	flex: 1
@@ -244,7 +244,7 @@
 
 .crm-order-product-control-discounts-title {
 	margin-bottom: 6px;
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	text-transform: uppercase;
 	font: 11px/12px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-semi-bold, 600);
@@ -278,13 +278,13 @@
 
 .crm-order-product-control-discounts-list-item-desc {
 	padding-left: 25px;
-	color: #76888a;
+	color: var(--ui-color-raw-text-788, #76888a);
 	font: 11px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 }
 
 .crm-order-product-control-discounts-list-add-item-btn {
 	border-bottom: 1px dashed;
-	color: rgba(83, 92, 105, 0.82);
+	color: var(--ui-color-raw-text-556-ad, rgba(83, 92, 105, 0.82));
 	text-decoration: none;
 	font: 12px/16px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	transition: 250ms linear all;
@@ -292,7 +292,7 @@
 
 .crm-order-product-control-discounts-list-add-item-btn:hover {
 	border-bottom: 1px solid;
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 	text-decoration: none !important;
 }
 
@@ -301,7 +301,7 @@
 	padding: 5px 13px 13px;
 	max-width: 450px;
 	border-radius: 3px;
-	background-color: #f4f4f5;
+	background-color: var(--ui-color-raw-bg-fff, #f4f4f5);
 }
 
 .crm-order-product-control-discounts-list-add-item-close {
@@ -311,12 +311,12 @@
 	width: 16px;
 	height: 16px;
 	border-radius: 50%;
-	background-color: rgba(130, 139, 149, 0.31);
+	background-color: var(--ui-color-raw-bg-889-a4, rgba(130, 139, 149, 0.31));
 	transition: 220ms linear all;
 }
 
 .crm-order-product-control-discounts-list-add-item-close:hover {
-	background-color: rgba(130, 139, 149, 1);
+	background-color: var(--ui-color-raw-bg-889, rgba(130, 139, 149, 1));
 	cursor: pointer;
 }
 
@@ -326,7 +326,7 @@
 	top: 50%;
 	left: 50%;
 	display: block;
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 	content: '';
 	transform: translate(-50%, -50%) rotate(45deg);
 }
@@ -342,7 +342,7 @@
 }
 
 .crm-order-product-control-discounts-list-add-item-title {
-	color: #76888a;
+	color: var(--ui-color-raw-text-788, #76888a);
 	font: 11px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 }
 
@@ -362,7 +362,7 @@
 	margin-right: 6px;
 	max-width: 100px;
 	height: 32px;
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 	text-align: right;
 	font-size: 15px;
 }
@@ -370,14 +370,14 @@
 .crm-order-product-control-discounts-list-add-item-type {
 	margin-right: 26px;
 	border-bottom: 1px dashed;
-	color: #196fba;
+	color: var(--ui-color-raw-text-16b, #196fba);
 	font: 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 	cursor: pointer;
 }
 
 .crm-order-product-control-discounts-list-add-item-text {
 	margin-right: 6px;
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 	font: 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 }
 
@@ -386,7 +386,7 @@
 /*region total*/
 .crm-order-total-wrapper {
 	padding: 20px;
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 	border-radius: var(--ui-border-radius-md);
 	margin-top: var(--ui-space-stack-2xs);
 }
@@ -394,7 +394,7 @@
 .crm-order-total-discounts {
 	margin-bottom: 20px;
 	padding-bottom: 7px;
-	border-bottom: 1px solid #eef2f4;
+	border-bottom: 1px solid var(--ui-color-raw-border-eff, #eef2f4);
 }
 
 /*endregion*/
@@ -413,7 +413,7 @@
 	margin-top: 17px;
 	padding: 24px 25px;
 	border-radius: 5px;
-	background-color: #f0f2f4;
+	background-color: var(--ui-color-raw-bg-fff, #f0f2f4);
 }
 
 .crm-order-total-box-row {
@@ -432,7 +432,7 @@
 .crm-order-total-box .crm-order-total-box-row:last-child { margin-bottom: 0; }
 
 .crm-order-total-box-row-column {
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 	font: 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 }
 
@@ -447,7 +447,7 @@
 	margin: 17px -12px 0;
 	padding: 14px 12px;
 	border-radius: 5px;
-	background-color: #e4e8eb;
+	background-color: var(--ui-color-raw-bg-eee, #e4e8eb);
 }
 
 .crm-order-total-box-row-final .crm-order-total-box-row-column { font-weight: var(--ui-font-weight-bold); }
@@ -455,7 +455,7 @@
 /*region promotion*/
 .crm-order-product-control-promotion-title {
 	margin-bottom: 6px;
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	text-transform: uppercase;
 	font: 11px/12px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-semi-bold, 600);
@@ -488,7 +488,7 @@
 
 .crm-order-product-control-discounts-field-description {
 	padding-top: 10px;
-	color: #76888a;
+	color: var(--ui-color-raw-text-788, #76888a);
 	font: 12px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
 }
 

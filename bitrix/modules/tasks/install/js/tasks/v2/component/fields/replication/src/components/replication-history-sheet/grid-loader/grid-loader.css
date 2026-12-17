@@ -9,7 +9,7 @@
 	display: inline-block;
 	width: var(--ui-size-8xl);
 	height: var(--ui-size-8xl);
-	border: 3px solid var(--ui-color-base-5);
+	border: 3px solid var(--ui-color-base-2);
 	border-bottom-color: transparent;
 	border-radius: 50%;
 	box-sizing: border-box;

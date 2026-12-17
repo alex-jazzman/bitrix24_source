@@ -7,6 +7,14 @@ if (!defined("B_PROLOG_INCLUDED") || B_PROLOG_INCLUDED !== true)
 
 $rel = ['sidepanel'];
 
+if (
+	\Bitrix\Main\ModuleManager::isModuleInstalled('timeman')
+	&& \Bitrix\Main\UI\Extension::getConfig('timeman.manual-day-report') !== null
+)
+{
+	$rel[] = 'timeman.manual-day-report';
+}
+
 if (\Bitrix\Main\ModuleManager::isModuleInstalled('crm'))
 {
 	$rel[] = 'crm.sidepanel.bindings';

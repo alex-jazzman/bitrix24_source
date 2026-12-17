@@ -23,7 +23,10 @@ export const DetailEmptyState = {
 			},
 		},
 	template: `
-		<div class="bx-im-sidebar-detail-empty-state__container bx-im-sidebar-detail-empty-state__scope">
+		<div
+			class="bx-im-sidebar-detail-empty-state__container bx-im-sidebar-detail-empty-state__scope"
+			:data-testid="'im-sidebar-detail-empty-state-' + iconType"
+		>
 			<span class="bx-im-sidebar-detail-empty-state__icon" :class="[iconClass]"></span>
 			<span class="bx-im-sidebar-detail-empty-state__text">{{ title }}</span>
 		</div>

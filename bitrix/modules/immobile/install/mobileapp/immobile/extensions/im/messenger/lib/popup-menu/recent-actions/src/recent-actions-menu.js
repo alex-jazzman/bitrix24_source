@@ -535,10 +535,10 @@ jn.define('im/messenger/lib/popup-menu/recent-actions/recent-actions-menu', (req
 					}
 
 					hideFolder({ folderId: folder.id })
-						.then((hidden) => {
-							if (hidden)
+						.then((returnedSourceCodes) => {
+							if (returnedSourceCodes)
 							{
-								showHideSuccessToast();
+								showHideSuccessToast(folder, returnedSourceCodes);
 							}
 						})
 						.catch((error) => {

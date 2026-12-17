@@ -72,6 +72,7 @@ declare type ImFeatures = {
 	isVideoNoteDownloadAvailable: boolean,
 	messageSearchAvailable: boolean,
 	isChatThreadsAvailable: boolean,
+	animatedStickersAvailable: boolean,
 	isFolderMuteAvailable: boolean,
 	isCheckInAvailable: boolean,
 	isFolderScopedPinsAvailable: boolean,

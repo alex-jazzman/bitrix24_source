@@ -16,6 +16,7 @@ return [
 		'socialnetwork.v2.lib.event-sender',
 		'ui.a11y',
 		'ui.design-tokens',
+		'ui.design-tokens.air',
 		'ui.dialogs.messagebox',
 		'ui.fonts.opensans',
 		'ui.icons.b24',

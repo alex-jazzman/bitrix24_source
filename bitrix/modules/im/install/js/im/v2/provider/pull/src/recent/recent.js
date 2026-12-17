@@ -51,7 +51,7 @@ export class RecentPullHandler
 
 	handleMessageAdd(params: MessageAddParams, extra: PullExtraParams)
 	{
-		const { recentConfig } = params;
+		const { recentConfig, dialogId } = params;
 
 		const manager = new NewMessageManager(params, extra);
 
@@ -63,7 +63,7 @@ export class RecentPullHandler
 		Logger.warn('RecentPullHandler: handleMessageAdd', params);
 
 		const isMetadataOnly = params.skipRecentUpdate === true;
-		const hasRecentItem = Boolean(Core.getStore().getters['recent/get'](params.dialogId));
+		const hasRecentItem = Boolean(Core.getStore().getters['recent/get'](dialogId));
 		if (isMetadataOnly && hasRecentItem)
 		{
 			this.#updateRecentMetadata(params);
@@ -79,6 +79,7 @@ export class RecentPullHandler
 				items: [newRecentItem],
 				parentChatId: manager.getParentChatId(),
 			});
+			this.#recordGenerationPointers(dialogId, newRecentItem);
 		});
 	}
 
@@ -283,6 +284,7 @@ export class RecentPullHandler
 			dialogId: params.dialogId,
 			fields,
 		});
+		this.#recordGenerationPointers(params.dialogId, fields);
 	}
 
 	#deleteLastMessage(dialogId: number, newLastMessage: RawMessage)
@@ -316,6 +318,26 @@ export class RecentPullHandler
 			dialogId,
 			fields,
 		});
+		this.#recordGenerationPointers(dialogId, fields);
+	}
+
+	#recordGenerationPointers(dialogId: string, changedFields: Object): void
+	{
+		const store = Core.getStore();
+		const recentItem = store.getters['recent/get'](dialogId);
+		if (!recentItem)
+		{
+			return;
+		}
+
+		const fields = {};
+		Object.keys(changedFields).forEach((field) => {
+			if (field === 'messageId' || field === 'ownMessageId')
+			{
+				fields[field] = recentItem[field];
+			}
+		});
+		void store.dispatch('recent/recordGenerationPointerEvent', { dialogId, fields });
 	}
 
 	#newLastMessageIsOwn(dialogId: string, newLastMessage: RawMessage): boolean

@@ -124,6 +124,7 @@ else
 			userData: <?= \Bitrix\Main\Web\Json::encode($arResult['USER_DATA']) ?>,
 			<?php endif; ?>
 			currentStep: '<?= $currentStep ?>',
+			smsSendState: <?= \Bitrix\Main\Web\Json::encode($arResult['SMS_SEND_STATE'] ?? null) ?>,
 			canUseMessengerConfirm: <?= $arResult['CAN_USE_MESSENGER_CONFIRM'] ? 'true' : 'false' ?>,
 			showPushOtpFailureDetails: <?= $showPushOtpFailureDetails ? 'true' : 'false' ?>,
 			errorMessage: '<?= CUtil::JSescape($errorMessage) ?>',

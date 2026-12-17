@@ -1078,7 +1078,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			return /^(https|http):\/\/(.*)\/video\/([\d.a-z-]+)/i.test(url);
 		},
 		isValidCode(code) {
-			return /^([\d.a-z-]+)$/i.test(code);
+			return main_core.Type.isStringFilled(code) && /^([\d.a-z-]+)$/i.test(code);
 		},
 		isCurrentPortal(url) {
 			if (!main_core.Type.isStringFilled(url)) {

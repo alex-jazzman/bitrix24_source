@@ -1,0 +1,219 @@
+.vibecodeconnector-ai-limits-personal {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+	padding: var(--ui-space-inset-md);
+	background: var(--ui-color-bg-content-primary);
+	color: var(--ui-color-base-1);
+}
+
+.vibecodeconnector-ai-limits-personal__card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+	padding: var(--ui-space-inset-sm);
+	border-radius: var(--ui-border-radius-xl);
+	min-width: 0;
+}
+
+.vibecodeconnector-ai-limits-personal__card.--subscription {
+	position: relative;
+	gap: var(--ui-space-stack-sm);
+	padding: var(--ui-space-inset-lg);
+	background: linear-gradient(130deg, var(--ui-color-base-4), var(--ui-color-base-3));
+}
+
+.vibecodeconnector-ai-limits-personal__card.--subscription[data-tier="Free" i] {
+	background: linear-gradient(130deg, var(--ui-color-accent-main-primary-alt), var(--ui-color-accent-main-primary));
+}
+
+.vibecodeconnector-ai-limits-personal__card.--subscription[data-tier="Pro" i] {
+	background: linear-gradient(
+		120deg,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-1),
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-3) 55%,
+		var(--ui-color-design-filled-bitrix-gpt-bg-gradient-5)
+	);
+}
+
+.vibecodeconnector-ai-limits-personal__card.--subscription[data-tier="Max" i],
+.vibecodeconnector-ai-limits-personal__card.--subscription[data-tier="Ultra" i] {
+	background: radial-gradient(
+		120% 120% at -10% 20%,
+		var(--ui-color-design-filled-boost-bg-gradient-1),
+		var(--ui-color-design-filled-boost-bg-gradient-2) 55%,
+		var(--ui-color-design-filled-boost-bg-gradient-3)
+	);
+}
+
+.vibecodeconnector-ai-limits-personal__refresh {
+	position: absolute;
+	inset-block-start: var(--ui-space-inset-lg);
+	inset-inline-end: var(--ui-space-inset-lg);
+	display: grid;
+	place-items: center;
+	width: 32px;
+	height: 32px;
+	padding: 0;
+	border: 1px solid rgba(255, 255, 255, .16);
+	border-radius: var(--ui-border-radius-md);
+	color: var(--ui-color-base-white-fixed);
+	background: rgba(255, 255, 255, .06);
+	cursor: pointer;
+	--ui-icon-set__icon-color: currentColor;
+}
+
+.vibecodeconnector-ai-limits-personal__refresh:hover,
+.vibecodeconnector-ai-limits-personal__refresh:focus-visible {
+	background: rgba(255, 255, 255, .2);
+}
+
+.vibecodeconnector-ai-limits-personal__refresh:disabled {
+	opacity: .5;
+	cursor: default;
+}
+
+.vibecodeconnector-ai-limits-personal__card.--subscription > h2 {
+	padding-inline-end: 32px;
+	color: var(--ui-color-base-white-fixed);
+}
+
+.vibecodeconnector-ai-limits-personal__subscription-details {
+	display: flex;
+	flex-direction: column;
+}
+
+.vibecodeconnector-ai-limits-personal__subscription-details > p {
+	color: color-mix(in srgb, var(--ui-color-base-white-fixed) 80%, transparent);
+}
+
+.vibecodeconnector-ai-limits-personal__card.--quotas {
+	padding: var(--ui-space-inset-md);
+	gap: var(--ui-space-stack-xs);
+	border: 1px solid var(--ui-color-base-7);
+}
+
+.vibecodeconnector-ai-limits-personal__card.--explanation {
+	gap: 0;
+	padding: var(--ui-space-inset-md);
+	background: var(--ui-color-bg-content-secondary);
+}
+
+.vibecodeconnector-ai-limits-personal__card.--explanation > h2 {
+	margin-bottom: var(--ui-space-stack-2xs);
+}
+
+.vibecodeconnector-ai-limits-personal__card.--explanation > p,
+.vibecodeconnector-ai-limits-personal > p {
+	color: var(--ui-color-base-3);
+}
+
+.vibecodeconnector-ai-limits-personal__more {
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--ui-color-base-white-fixed);
+	--ui-icon-set__icon-color: currentColor;
+	cursor: pointer;
+}
+
+.vibecodeconnector-ai-limits-personal__more:focus-visible {
+	outline: 2px solid currentColor;
+	border-radius: var(--ui-border-radius-xs);
+}
+
+.vibecodeconnector-ai-limits-personal__more:disabled {
+	opacity: .5;
+	cursor: default;
+}
+
+.vibecodeconnector-ai-limits-subscription-menu .ui-popup-menu-container {
+	--pmenu-padding-TB: var(--ui-space-inset-2xs);
+	--pmenu-cell-padding-TB: var(--ui-space-inset-3xs);
+	--pmenu-cell-padding-LR: var(--ui-space-inset-sm);
+}
+
+.vibecodeconnector-ai-limits-subscription-menu .ui-popup-menu-item-action {
+	min-height: 28px;
+}
+
+.vibecodeconnector-ai-limits-subscription-menu .ui-popup-menu-item-title-text {
+	font-size: var(--ui-font-size-sm);
+}
+
+.vibecodeconnector-ai-limits-personal__actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--ui-space-inline-sm);
+}
+
+.vibecodeconnector-ai-limits-personal__actions:empty {
+	display: none;
+}
+
+.vibecodeconnector-ai-limits-personal__notice {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+	padding: var(--ui-space-inset-sm);
+	border: 1px solid var(--ui-color-accent-soft-orange-1);
+	border-radius: var(--ui-border-radius-xl);
+	background: linear-gradient(110deg, var(--ui-color-accent-soft-orange-3),
+		var(--ui-color-bg-content-primary));
+}
+
+.vibecodeconnector-ai-limits-personal__notice.--exhausted {
+	border-color: var(--ui-color-accent-soft-red-1);
+	background: var(--ui-color-accent-soft-red-3);
+}
+
+.vibecodeconnector-ai-limits-personal__notice-icon {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	width: 32px;
+	height: 32px;
+	border-radius: var(--ui-border-radius-md);
+	background: linear-gradient(135deg, var(--ui-color-accent-soft-orange-1),
+		var(--ui-color-accent-soft-red-1));
+	--ui-icon-set__icon-color: var(--ui-color-base-white-fixed);
+}
+
+.vibecodeconnector-ai-limits-personal__notice.--exhausted .vibecodeconnector-ai-limits-personal__notice-icon {
+	background: var(--ui-color-accent-soft-element-red);
+	--ui-icon-set__icon-color: var(--ui-color-base-white-fixed);
+}
+
+.vibecodeconnector-ai-limits-personal__notice-text {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	min-width: 0;
+}
+
+.vibecodeconnector-ai-limits-personal__notice-text > p:last-child {
+	color: var(--ui-color-base-3);
+}
+
+.vibecodeconnector-ai-limits-personal__actual {
+	color: var(--ui-color-base-3);
+}
+
+.vibecodeconnector-ai-limits-personal__quota-heading {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	min-height: var(--ui-size-2xl);
+	margin-bottom: var(--ui-space-stack-xs);
+}
+
+.vibecodeconnector-ai-limits-personal__reset {
+	flex-shrink: 0;
+	margin-left: auto;
+}

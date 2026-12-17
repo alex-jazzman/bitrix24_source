@@ -12,7 +12,7 @@
 }
 
 .crm-activity__file-uploader_content {
-	background-color: #f8f9fa;
+	background-color: var(--ui-color-raw-bg-fff, #f8f9fa);
 	box-shadow: inset 0 1px 1px 0 rgb(0 0 0 / 7%);
 	border-radius: var(--ui-border-radius-xs);
 	padding: var( --ui-space-inset-lg) var(--ui-space-inset-md) var( --ui-space-inset-2xl) var(--ui-space-inset-md);
@@ -43,4 +43,3 @@
 	background-color: var(--ui-color-base-40);
 	transition-duration: unset;
 }
-

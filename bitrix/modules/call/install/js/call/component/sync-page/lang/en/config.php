@@ -18,4 +18,5 @@ $MESS["CALL_SYNC_PAGE_JOIN_POPUP_BUTTON"] = "Join";
 $MESS["CALL_SYNC_PAGE_JOIN_POPUP_INPUT_PLACEHOLDER"] = "Invite link";
 $MESS["CALL_SYNC_PAGE_JOIN_POPUP_TITLE"] = "Use the link you received to join the video call";
 $MESS["CALL_SYNC_PAGE_SCHEDULE_MEETING_ERROR"] = "Could not open event form. Try again.";
+$MESS['CALL_SYNC_PAGE_START_CALL_CLICK_AGAIN'] = 'Click again.';
 $MESS["CALL_SYNC_PAGE_START_CALL_ERROR"] = "Could not start the call. Try again.";

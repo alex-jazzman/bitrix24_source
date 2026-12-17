@@ -43,7 +43,7 @@
 	box-sizing: border-box;
 	padding: 0 1px 0 2px;
 	height: 32px;
-	color: #525c68;
+	color: var(--ui-color-raw-text-556, #525c68);
 	vertical-align: middle;
 }
 
@@ -74,6 +74,10 @@
 	opacity: .6;
 	pointer-events: auto;
 	cursor: not-allowed;
+}
+
+.crm-entity-section-status-step.--disabled[aria-current="step"]{
+	opacity: 1;
 }
 
 .crm-entity-section-status-step.--disabled .crm-entity-section-status-step-item-text{

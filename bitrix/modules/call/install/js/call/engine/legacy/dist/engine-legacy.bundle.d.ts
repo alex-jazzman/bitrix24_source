@@ -13,6 +13,7 @@ declare namespace BX.Call.EngineProviders.Legacy {
 		releaseRingingCallSlot(): void;
 		hasActiveCall(): boolean;
 		hasVisibleCall(): boolean;
+		hasFoldedCall(): boolean;
 		fold(): void;
 		unfold(options?: BX.Call.EngineProviders.Registry.UnfoldOptions): void;
 		getActiveCall(): BX.Call.EngineProviders.Registry.CallHandle | null;

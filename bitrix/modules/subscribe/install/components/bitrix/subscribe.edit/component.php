@@ -219,8 +219,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && !empty($_REQUEST['PostAction']) && c
 		{
 			//remember e-mail in cookies
 			$bVarsFromForm = false;
-			$cookie = new \Bitrix\Main\Web\Cookie('SUBSCR_EMAIL', $_REQUEST['EMAIL'], mktime(0,0,0,12,31,2030));
-			/* @var \Bitrix\Main\HttpResponse $response */
+			$cookie = new \Bitrix\Main\Web\Cookie('SUBSCR_EMAIL', $_REQUEST['EMAIL'], mktime(0, 0, 0, 12, 31, 2030));
+			/** @var \Bitrix\Main\HttpResponse $response */
 			$response = \Bitrix\Main\Context::getCurrent()->getResponse();
 			$response->addCookie($cookie);
 			LocalRedirect($APPLICATION->GetCurPage() . '?ID=' . $ID . ($iMsg !== '' ? '&mess_code=' . urlencode($iMsg) : ''));

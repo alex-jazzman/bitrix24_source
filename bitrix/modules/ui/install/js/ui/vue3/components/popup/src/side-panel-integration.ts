@@ -1,4 +1,4 @@
-import { Reflection } from 'main.core';
+import { Page } from 'main.core';
 import { type Popup as MainPopup } from 'main.popup';
 import { type BaseEvent } from 'main.core.events';
 
@@ -24,14 +24,14 @@ type SliderEvent = {
 
 type SliderEventHandler = (event: BaseEvent) => void;
 
-// Sliders live in the top window: their events are emitted there.
+// Sliders live in the portal window: their events are emitted there. A site may frame it, so it is not always top.
 type TopEventEmitter = {
 	subscribe(eventName: string, handler: SliderEventHandler): void;
 	unsubscribe(eventName: string, handler: SliderEventHandler): void;
 };
 
 const getTopEventEmitter = (): TopEventEmitter | null => {
-	return Reflection.getClass('top.BX.Event.EventEmitter') as unknown as TopEventEmitter | null;
+	return (Page.getRootWindow() as any).BX?.Event?.EventEmitter ?? null;
 };
 
 export class SidePanelIntegration
@@ -137,7 +137,15 @@ export class SidePanelIntegration
 		const frameWindow = slider.getFrameWindow();
 		if (frameWindow)
 		{
-			return frameWindow.document.contains(this.getPopup().getPopupContainer());
+			try
+			{
+				return frameWindow.document.contains(this.getPopup().getPopupContainer());
+			}
+			catch
+			{
+				// The frame of a slider with allowCrossOrigin holds a page of another origin, never this popup.
+				return false;
+			}
 		}
 
 		return slider.getContainer().contains(this.getPopup().getPopupContainer());

@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, ui_vue3, main_core, main_popup, ui_a11y, main_polyfill_intersectionobserver, ui_iconSet_api_vue, ui_system_tooltip_vue, ui_system_tooltip) {
+(function (exports, ui_vue3, main_core, main_popup, ui_a11y, ui_iconSet_api_vue, ui_system_tooltip_vue, ui_system_tooltip) {
 	'use strict';
 
 	const CONNECTION_OFFSET = 30;
@@ -20125,5 +20125,5 @@ this.BX = this.BX || {};
 	exports.useSelectionContainer = useSelectionContainer;
 	exports.useSelectionModifier = useSelectionModifier;
 
-})(this.BX.UI = this.BX.UI || {}, BX.Vue3, BX, BX.Main, BX.UI.Accessibility, BX, BX.UI.IconSet, BX.UI.System.Tooltip.Vue, BX.UI.System.Tooltip);
+})(this.BX.UI = this.BX.UI || {}, BX.Vue3, BX, BX.Main, BX.UI.Accessibility, BX.UI.IconSet, BX.UI.System.Tooltip.Vue, BX.UI.System.Tooltip);
 //# sourceMappingURL=block-diagram.bundle.js.map

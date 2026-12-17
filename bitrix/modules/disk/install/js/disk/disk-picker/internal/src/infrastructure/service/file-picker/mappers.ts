@@ -1,7 +1,12 @@
 import { Type } from 'main.core';
 
-import { FILE_TYPE_ALIASES, STAGE_TYPES, STORAGE_TYPES } from '../../../const/picker';
-import { type EmptyReasonValue, type FileTypeFilterValue, type StageTypeValue } from '../../../const/types';
+import { FILE_TYPE_ALIASES, SOURCE_GROUP_IDS, STAGE_TYPES, STORAGE_TYPES } from '../../../const/picker';
+import {
+	type EmptyReasonValue,
+	type FileTypeFilterValue,
+	type SourceGroupIdValue,
+	type StageTypeValue,
+} from '../../../const/types';
 import { resolveIconType } from '../../../lib/icon-type/icon-type';
 import { type PickerItem } from '../../../model/item/types';
 import {
@@ -21,6 +26,8 @@ import {
 	type ResolvedPickerItem,
 	type ResolveSelectionResult,
 	type SearchResult,
+	type SourceListGroup,
+	type SourceListResult,
 	type ViewerAttributesEntry,
 	type ViewerAttributesResult,
 } from './types';
@@ -62,6 +69,8 @@ const INITIAL_STAGE_RESPONSE_KEYS = Object.freeze([
 const LIST_CHILDREN_RESPONSE_KEYS = Object.freeze(['items', 'pagination', 'context', 'emptyReason']);
 const SEARCH_RESPONSE_KEYS = Object.freeze(['items', 'pagination', 'emptyReason']);
 const RESOLVE_RESPONSE_KEYS = Object.freeze(['items', 'rejectedItems', 'partial']);
+const SOURCE_LIST_RESPONSE_KEYS = Object.freeze(['sourceRevision', 'query', 'groups']);
+const SOURCE_LIST_GROUP_KEYS = Object.freeze(['group', 'sources', 'total', 'hasMore']);
 const VIEWER_ATTRIBUTES_RESPONSE_KEYS = Object.freeze(['items']);
 const VIEWER_ATTRIBUTES_ENTRY_KEYS = Object.freeze(['objectId', 'attributes']);
 // Only a name setAttribute accepts: anything else throws on the detached node the
@@ -627,6 +636,30 @@ export function mapSearch(data: unknown): SearchResult
 		pagination: mapPagination(schema, response.pagination, 'data.pagination'),
 		emptyReason: mapEmptyReason(schema, response.emptyReason, 'data.emptyReason'),
 	};
+}
+
+function mapSourceListGroup(schema: Schema, raw: unknown, path: string): SourceListGroup
+{
+	const group = schema.object(raw, path, SOURCE_LIST_GROUP_KEYS);
+
+	return {
+		group: schema.enumValue(group.group, SOURCE_GROUP_IDS, `${path}.group`) as SourceGroupIdValue,
+		sources: mapSources(schema, group.sources, `${path}.sources`),
+		total: schema.nonNegativeInt(group.total, `${path}.total`),
+		hasMore: schema.boolean(group.hasMore, `${path}.hasMore`),
+	};
+}
+
+export function mapSourceList(data: unknown): SourceListResult
+{
+	const schema = new Schema('listSources');
+	const response = schema.object(data, 'data', SOURCE_LIST_RESPONSE_KEYS);
+	const sourceRevision = schema.nonEmptyString(response.sourceRevision, 'data.sourceRevision');
+	const query = Type.isString(response.query) ? response.query : schema.fail('data.query');
+	const groups = schema.array(response.groups, 'data.groups')
+		.map((entry, index) => mapSourceListGroup(schema, entry, `data.groups[${index}]`));
+
+	return { sourceRevision, query, groups };
 }
 
 export function mapResolveSelection(data: unknown): ResolveSelectionResult

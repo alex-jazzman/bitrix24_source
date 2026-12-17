@@ -705,6 +705,22 @@
 	color: var(--ui-color-base-2);
 }
 
+.mail-config-form__mailbox-avatar-source {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+}
+
+.mail-config-form__mailbox-avatar-source-option {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+}
+
+.mail-config-form__mailbox-avatar-source-label {
+	cursor: pointer;
+}
+
 .mail-config-form__mailbox-avatar-image {
 	width: 120px;
 	height: 120px;

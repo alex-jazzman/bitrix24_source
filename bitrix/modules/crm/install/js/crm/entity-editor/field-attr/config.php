@@ -16,8 +16,11 @@ return [
 		'/bitrix/js/crm/entity-editor/field-attr/field-attr.js',
 		'/bitrix/js/crm/entity-editor/field-attr/field-attr-configurator.js',
 		'/bitrix/js/crm/entity-editor/field-attr/field-attr-phase-group.js',
+		'/bitrix/js/crm/entity-editor/field-attr/field-attr-category-scope.js',
 	],
 	'rel' => [
 		'crm_phase_rel',
+		'ui.dialogs.messagebox',
+		'ui.forms',
 	],
 ];

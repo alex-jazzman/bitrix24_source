@@ -17,10 +17,6 @@ export const App = defineComponent({
 			type: String,
 			default: '',
 		},
-		boostContainerId: {
-			type: String,
-			required: true,
-		},
 		logoUrl: {
 			type: String,
 			default: '',
@@ -29,7 +25,6 @@ export const App = defineComponent({
 	template: `
 		<DocumentHeaderView
 			:documentSessionHash="documentSessionHash"
-			:boostContainerId="boostContainerId"
 			:logoUrl="logoUrl"
 		/>
 	`,

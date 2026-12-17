@@ -9,8 +9,9 @@ import 'ui.icon-set.outline';
 import { Center as Notifications } from 'ui.notification';
 import { AlertDesign } from 'ui.system.alert';
 import { Alert } from 'ui.system.alert.vue';
+import { AvatarRound } from 'ui.avatar';
 import { Text } from 'ui.system.typography';
-import { HeadlineLg, Text2Xs, TextXs } from 'ui.system.typography.vue';
+import { HeadlineXl, Text2Xs, TextXs } from 'ui.system.typography.vue';
 import { AirButtonStyle, Button as UiButton, ButtonIcon, ButtonSize } from 'ui.vue3.components.button';
 
 import {
@@ -35,6 +36,8 @@ import './quota-grid.css';
 
 // The size of a page of the grid, as the server sets it.
 const GRID_PAGE_SIZE = 50;
+// The avatar of a row: the size the server draws a photo at.
+const AVATAR_SIZE = 36;
 
 const ADD_BUTTON_TESTID = 'disk-restrictions-quota-add-btn';
 
@@ -127,7 +130,7 @@ export const QuotaSection = defineComponent({
 	name: 'DiskRestrictionsSettingsQuotaSection',
 	components: {
 		Alert,
-		HeadlineLg,
+		HeadlineXl,
 		QuotaBulkBar,
 		QuotaRemovalDialog,
 		Text2Xs,
@@ -296,6 +299,7 @@ export const QuotaSection = defineComponent({
 			this.list.applyGridPage(this.quotaGrid.rows(), this.quotaGrid.total());
 			this.selectedIds = this.quotaGrid.selectedIds();
 			this.removalError = null;
+			drawInitials(this.$refs.gridSlot);
 		},
 		handleGridReady(): void
 		{
@@ -850,9 +854,9 @@ export const QuotaSection = defineComponent({
 				class="disk-restrictions-settings-quota-section__head"
 				data-testid="disk-restrictions-quota-head-box"
 			>
-				<HeadlineLg tag="h1" data-testid="disk-restrictions-quota-title">
+				<HeadlineXl tag="h1" data-testid="disk-restrictions-quota-title">
 					{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_TITLE') }}
-				</HeadlineLg>
+				</HeadlineXl>
 				<TextXs
 					class="disk-restrictions-settings-quota-section__subtitle"
 					data-testid="disk-restrictions-quota-subtitle"
@@ -917,6 +921,25 @@ export const QuotaSection = defineComponent({
 		</div>
 	`,
 });
+
+// The server prints an empty avatar for an employee without a photo; the initials are drawn into it
+// by the avatar of the design system, the one the selector of employees shows for the same person.
+function drawInitials(slot: unknown): void
+{
+	if (!Type.isElementNode(slot))
+	{
+		return;
+	}
+
+	slot.querySelectorAll<HTMLElement>('[data-quota-avatar-name]').forEach((node: HTMLElement): void => {
+		if (node.childElementCount > 0)
+		{
+			return;
+		}
+
+		new AvatarRound({ size: AVATAR_SIZE, userName: node.dataset.quotaAvatarName ?? '' }).renderTo(node);
+	});
+}
 
 // The filter of the page by its id. main.ui.filter is no extension of the core and lives in the
 // global namespace only.

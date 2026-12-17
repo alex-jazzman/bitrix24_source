@@ -46,9 +46,19 @@ export default {
 	removeTypeId: (store: any, typeId: number): void => {
 		store.commit('removeTypeId', typeId);
 	},
+	addAdditionalTypeId: (store: any, typeId: number): void => {
+		store.commit('addAdditionalTypeId', typeId);
+	},
+	removeAdditionalTypeId: (store: any, typeId: number): void => {
+		store.commit('removeAdditionalTypeId', typeId);
+	},
 
 	setIsVibeEnabled: (store: any, isVibeEnabled: boolean): void => {
 		store.commit('setIsVibeEnabled', isVibeEnabled);
+	},
+
+	setCode: (store: any, code: string): void => {
+		store.commit('setCode', code);
 	},
 
 	save: (store: any, payload: SavePayload = {}): Promise<void> => {
@@ -64,6 +74,10 @@ export default {
 			store.state.automatedSolution,
 			payload.normalizeDescription ?? toDescriptionValue,
 			resolveVibeVisibility(store.state, payload.readOnly),
+			{
+				isSupported: store.state.isAddressEditingSupported,
+				savedCode: store.state.automatedSolutionOrigCode,
+			},
 		);
 
 		if (store.getters.isNew)

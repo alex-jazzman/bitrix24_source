@@ -63,3 +63,4 @@ $MESS["SALE_SLI_EXPAND_LOCATION_SET"] = "Показать вложенные м�
 $MESS["SALE_SLI_COLLAPSE_LOCATION_SET"] = "Скрыть вложенные местоположения";
 $MESS["SALE_SLI_IMPORT_FILE_LABEL"] = "Файл с местоположениями";
 $MESS["SALE_SLI_IMPORT_PROGRESS"] = "Импортируется";
+$MESS['SALE_SLI_STAGE_CHECK_FILE_TYPES'] = 'проверка типов местоположений из CSV';

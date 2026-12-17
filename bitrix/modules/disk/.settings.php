@@ -15,7 +15,6 @@ use Bitrix\Disk\Infrastructure\Rest\V3\Documentation\Sync\SessionCreateMethodPro
 use Bitrix\Disk\Infrastructure\Rest\V3\Documentation\Sync\SnapshotListMethodProvider;
 use Bitrix\Disk\Infrastructure\Rest\V3\Documentation\Sync\StateCheckMethodProvider;
 use Bitrix\Disk\Integration\Bitrix24Manager;
-use Bitrix\Disk\Integration\HumanResources\TeamDirectory;
 use Bitrix\Disk\Integration\Ui\EntitySelector\FileProvider;
 use Bitrix\Disk\Integration\Collab\CollabDocumentCreationService;
 use Bitrix\Disk\Integration\Collab\CollabService;
@@ -27,7 +26,6 @@ use Bitrix\Disk\Internal\Integration\Bizproc\PilotStartFormParameters;
 use Bitrix\Disk\Internal\Integration\Intranet\DepartmentDirectory;
 use Bitrix\Disk\Internal\Interface\CustomServerDataRepositoryInterface;
 use Bitrix\Disk\Internal\Interface\DepartmentDirectoryInterface;
-use Bitrix\Disk\Internal\Interface\TeamDirectoryInterface;
 use Bitrix\Disk\Internal\Messenger\Audit\AuditReceiver;
 use Bitrix\Disk\Internal\Model\AuditMessengerMessageTable;
 use Bitrix\Disk\Internal\Repository\Audit\AuditEventRepository;
@@ -35,7 +33,6 @@ use Bitrix\Disk\Internal\Repository\Mapper\AuditEventMapper;
 use Bitrix\Disk\Internal\Repository\BitrixOrmDocumentRestrictionLogRepository;
 use Bitrix\Disk\Internal\Repository\BitrixOrmDocumentSessionRepository;
 use Bitrix\Disk\Internal\Repository\BitrixOrmUserQuotaRepository;
-use Bitrix\Disk\Internal\Repository\FormatPolicyRuleRepository;
 use Bitrix\Disk\Internal\Repository\CustomServerDataOptionRepository;
 use Bitrix\Disk\Internal\Repository\DockedUpload\DockedUploadQueueRepository;
 use Bitrix\Disk\Internal\Repository\ExternalLinkBitrixOrmRepository;
@@ -66,13 +63,8 @@ use Bitrix\Disk\Internal\Service\CustomServerConfig;
 use Bitrix\Disk\Internal\Service\DockedUpload\QueueRateLimiter;
 use Bitrix\Disk\Internal\Service\MarkdownEditor\PreviewRateLimiter;
 use Bitrix\Disk\Internal\Service\Restrictions\EffectivePolicyResolver;
-use Bitrix\Disk\Internal\Service\Restrictions\ExtensionListNormalizer;
-use Bitrix\Disk\Internal\Service\Restrictions\FormatPolicyRuleCreationLock;
-use Bitrix\Disk\Internal\Service\Restrictions\FormatPolicyRuleIndex;
-use Bitrix\Disk\Internal\Service\Restrictions\FormatPolicyRuleService;
 use Bitrix\Disk\Internal\Service\Restrictions\FormatPolicyService;
 use Bitrix\Disk\Internal\Service\Restrictions\FormatPolicyStorage;
-use Bitrix\Disk\Internal\Service\Restrictions\FormatPresetMap;
 use Bitrix\Disk\Internal\Service\DocumentHeader\HeaderCompositionService;
 use Bitrix\Disk\Internal\Service\DocumentHeader\OpeningContextFactory;
 use Bitrix\Disk\Internal\Service\DocumentHeader\RenameService;
@@ -90,6 +82,7 @@ use Bitrix\Disk\Internal\Service\OnlyOffice\Save\EditedDocumentDownloaderInterfa
 use Bitrix\Disk\Internal\Service\OnlyOffice\Save\InterruptedSessionNotifier;
 use Bitrix\Disk\Internal\Service\OnlyOffice\Save\InterruptedSessionService;
 use Bitrix\Disk\Internal\Service\OnlyOffice\Save\KeptDocumentRecovery;
+use Bitrix\Disk\Internal\Service\OnlyOffice\Save\RevokedOnKeyCheck;
 use Bitrix\Disk\Internal\Service\OnlyOffice\Save\SaveTimingConfig;
 use Bitrix\Disk\Internal\Service\OnlyOffice\Save\SavingMarker;
 use Bitrix\Disk\Internal\Service\Sync\Relation\RelationProviderRegistry;
@@ -116,8 +109,6 @@ use Bitrix\Disk\Search\IndexManager;
 use Bitrix\Disk\Uf\UserFieldManager;
 use Bitrix\Disk\UrlManager;
 use Bitrix\Disk\TrackedObjectManager;
-use Bitrix\Main\Application;
-use Bitrix\Main\Data\ManagedCache;
 use Bitrix\Main\Config;
 use Bitrix\Main\Data\Storage\PersistentStorageInterface;
 use Bitrix\Main\DI\ServiceLocator;
@@ -300,6 +291,11 @@ return [
 					return new SavingMarker(
 						timingConfig: ServiceLocator::getInstance()->get(SaveTimingConfig::class),
 					);
+				},
+			],
+			RevokedOnKeyCheck::class => [
+				'constructor' => static function() {
+					return new RevokedOnKeyCheck();
 				},
 			],
 			DocumentSaveService::class => [
@@ -567,62 +563,15 @@ return [
 			UploadFormatPolicyInterface::class => [
 				'className' => UploadFormatPolicyProvider::class,
 			],
-			// One index per hit: it keeps the rules it has read for the rest of the request.
-			FormatPolicyRuleIndex::class => [
-				'className' => FormatPolicyRuleIndex::class,
-				'constructorParams' => static function () {
-					$locator = ServiceLocator::getInstance();
-
-					return [
-						$locator->get(ManagedCache::class),
-						$locator->get(FormatPolicyRuleRepository::class),
-					];
-				},
-			],
-			// One resolver per hit: it keeps the policy of every user it was asked about.
+			// One resolver per hit: it keeps the policy it built for the hit.
 			EffectivePolicyResolver::class => [
 				'className' => EffectivePolicyResolver::class,
 				'constructorParams' => static function () {
 					$locator = ServiceLocator::getInstance();
 
 					return [
-						$locator->get(FormatPolicyRuleIndex::class),
 						$locator->get(FormatPolicyStorage::class),
-						$locator->get(FormatPolicyRuleRepository::class),
 					];
-				},
-			],
-			// Shares the index of the hit, so a saved or removed rule is seen by the rest of the request.
-			FormatPolicyRuleService::class => [
-				'className' => FormatPolicyRuleService::class,
-				'constructorParams' => static function () {
-					$locator = ServiceLocator::getInstance();
-
-					return [
-						$locator->get(FormatPolicyRuleRepository::class),
-						$locator->get(FormatPolicyRuleIndex::class),
-						$locator->get(ExtensionListNormalizer::class),
-						$locator->get(FormatPresetMap::class),
-						$locator->get(EffectivePolicyResolver::class),
-						$locator->get(FormatPolicyRuleCreationLock::class),
-						$locator->get(TeamDirectory::class),
-					];
-				},
-			],
-			// One directory per hit: it remembers whether humanresources is installed and the default structure.
-			TeamDirectory::class => [
-				'className' => TeamDirectory::class,
-			],
-			// The same directory of the hit, by the abstraction the format rules depend on.
-			TeamDirectoryInterface::class => [
-				'constructor' => static function () {
-					return ServiceLocator::getInstance()->get(TeamDirectory::class);
-				},
-			],
-			FormatPolicyRuleCreationLock::class => [
-				'className' => FormatPolicyRuleCreationLock::class,
-				'constructorParams' => static function () {
-					return [Application::getConnection()];
 				},
 			],
 			AuditEventRepository::class => [

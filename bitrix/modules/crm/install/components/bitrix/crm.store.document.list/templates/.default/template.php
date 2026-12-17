@@ -1,6 +1,7 @@
 <?php
 
 use Bitrix\Main\Localization\Loc;
+use Bitrix\Main\Web\Json;
 
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 {
@@ -13,6 +14,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 	'ui.icons',
 	'ui.notification',
 	'crm.store-document-grid-manager',
+	'catalog.store-a11y',
 ]);
 
 global $APPLICATION;
@@ -72,6 +74,7 @@ if ($arResult['OPEN_INVENTORY_MANAGEMENT_SLIDER'])
 			BX.SidePanel.Instance.open(
 				"<?= $arResult['MASTER_SLIDER_URL'] ?>",
 				{
+					title: <?= Json::encode(Loc::getMessage('CRM_STORE_DOCUMENT_LIST_MASTER_SLIDER_ARIA')) ?>,
 					cacheable: false,
 					data: {
 						openGridOnDone: false,

@@ -1,17 +1,17 @@
 span.required {
-    color: red;
+    color: var(--ui-color-raw-text-f00, red);
 }
 
 .border_red {
-   border: 1px solid red;
+   border: 1px solid var(--ui-color-raw-border-f00, red);
 }
 
 div.crm-errors-calendar-err {
-	border: 1px solid #FFD482; 
+	border: 1px solid var(--ui-color-raw-border-fd8, #FFD482); 
 	margin: 0; 
 	padding: 0;
-	color:red;
-	background-color:#FFFEEB;
+	color:var(--ui-color-raw-text-f00, red);
+	background-color:var(--ui-color-raw-bg-ffe, #FFFEEB);
 	margin-bottom: 10px;	
 }
 

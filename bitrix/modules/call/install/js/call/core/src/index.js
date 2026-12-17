@@ -20,7 +20,7 @@ import {
 } from './engine/engine';
 import { CallEngineLegacy } from './engine/engine_legacy';
 import { Hardware } from './call_hardware';
-import Util from './util';
+import Util, { CALL_ALREADY_FINISHED_EVENT } from './util';
 import { CallAI } from './call_ai';
 import {VideoStrategy} from './video_strategy';
 import { JoinResponseError, MediaStreamsKinds, CloudRecordKind, CloudRecordStatus } from './call_api';
@@ -49,8 +49,21 @@ import { ReactionsUiService } from './services/reactions-ui-service';
 import { isQoSEnabled } from './qos/qos-config';
 import { QoSCollector } from './qos/qos-collector';
 import { CALL_PHONE_SVG } from './icons.js';
+import {
+	CameraBlockCause,
+	CameraRefusalReason,
+	CameraRefusalSource,
+	writeCameraBlockState,
+	writeCameraRefusal,
+} from './utils/camera-refusal-log';
 import { getUnknownErrorType } from './utils/get-unknown-error-type';
 import { ReconnectSeriesReporter } from './utils/reconnect-series-reporter';
+import {
+	ServerRefusalKind,
+	classifyServerRefusal,
+	isLegacyRefusalCode,
+	CONFERENCE_ROOM_CLOSED_DESKTOP_EVENT,
+} from './utils/server-refusal';
 
 import 'loader';
 import 'resize_observer';
@@ -121,6 +134,16 @@ export {
 	CALL_PHONE_SVG,
 	getUnknownErrorType,
 	ReconnectSeriesReporter,
+	ServerRefusalKind,
+	classifyServerRefusal,
+	isLegacyRefusalCode,
+	CONFERENCE_ROOM_CLOSED_DESKTOP_EVENT,
+	CALL_ALREADY_FINISHED_EVENT,
+	CameraBlockCause,
+	CameraRefusalReason,
+	CameraRefusalSource,
+	writeCameraBlockState,
+	writeCameraRefusal,
 };
 
 export type { CallView };

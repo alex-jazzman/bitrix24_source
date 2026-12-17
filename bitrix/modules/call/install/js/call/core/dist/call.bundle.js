@@ -3474,6 +3474,9 @@ this.BX = this.BX || {};
 	const getCallInvitePeriod = () => {
 		return main_core.Extension.getSettings('call.core')?.call?.callInvitePeriod ?? 30000;
 	};
+	const getGuestLobbyWaitPeriod = () => {
+		return main_core.Extension.getSettings('call.core')?.call?.guestLobbyWaitPeriod ?? 60000;
+	};
 	var Util = {
 		MediaKind,
 		updateUserData,
@@ -3593,7 +3596,8 @@ this.BX = this.BX || {};
 		getAnalyticsCallIdentifier,
 		getClickLinkInterceptor,
 		getDisconnectedUsers,
-		getCallInvitePeriod
+		getCallInvitePeriod,
+		getGuestLobbyWaitPeriod
 	};
 
 	// a camera that cannot be re-captured would otherwise be asked again on every pass
@@ -3989,7 +3993,7 @@ this.BX = this.BX || {};
 			if (!automatic) {
 				call_lib_analytics.Analytics.getInstance().onBackgroundEffectChange({
 					mode: Hardware.backgroundBlurMode,
-					callId: this.#getCall() ? Util.getCallIdentifier(this.#getCall()) : undefined
+					callId: this.#getCall() ? Util.getAnalyticsCallIdentifier(this.#getCall()) : undefined
 				});
 			}
 
@@ -4067,7 +4071,7 @@ this.BX = this.BX || {};
 			} = event.getData();
 			call_lib_analytics.Analytics.getInstance().onBackgroundError({
 				errorType: type,
-				callId: this.#getCall() ? Util.getCallIdentifier(this.#getCall()) : undefined
+				callId: this.#getCall() ? Util.getAnalyticsCallIdentifier(this.#getCall()) : undefined
 			});
 			this.#getCall()?.log(`Background effect error: type=${type}, fatal=${fatal}, message=${message}`);
 			call_lib_mediaLog.MediaLog.write({
@@ -14564,6 +14568,7 @@ this.BX = this.BX || {};
 			this.id = params.id;
 			this.uuid = params.uuid;
 			this.instanceId = params.instanceId;
+			this.pastInstanceIds = [];
 			this.inviteGenerationId = '';
 			this.ringingDeviceId = params.ringingDeviceId || '';
 			this.parentId = params.parentId || null;
@@ -14630,6 +14635,50 @@ this.BX = this.BX || {};
 		}
 		addDialogInfo(dialogInfo) {
 			this.associatedEntity = main_core.Type.isPlainObject(dialogInfo) ? dialogInfo : {};
+		}
+
+		/**
+		 * Takes the identifier of a new episode of participation and remembers the previous one.
+		 * Events of a past episode keep arriving after a rejoin, and telling them from events of
+		 * the current one needs both: `instanceId` names the episode we are in, `pastInstanceIds`
+		 * the ones we have been in.
+		 *
+		 * @param {string} instanceId identifier the episode is signed with
+		 */
+		rotateInstanceId(instanceId) {
+			if (!instanceId || instanceId === this.instanceId) {
+				return;
+			}
+			if (this.instanceId) {
+				this.pastInstanceIds.push(this.instanceId);
+				this.pastInstanceIds = this.pastInstanceIds.slice(-10);
+			}
+			this.instanceId = instanceId;
+		}
+
+		/**
+		 * Whether the event is about us at all: our current episode, any episode we have been in,
+		 * or a decision about the user as a whole, which carries no session id.
+		 *
+		 * @param {?string} callInstanceId session id of the event
+		 * @returns {boolean}
+		 */
+		isOwnInstanceId(callInstanceId) {
+			if (!callInstanceId) {
+				return true;
+			}
+			return callInstanceId === this.instanceId || this.pastInstanceIds.includes(callInstanceId);
+		}
+
+		/**
+		 * Whether the event is about the episode we are in right now. An event with no session id
+		 * is such a decision too: it is about the user as a whole.
+		 *
+		 * @param {?string} callInstanceId session id of the event
+		 * @returns {boolean}
+		 */
+		isCurrentInstanceId(callInstanceId) {
+			return !callInstanceId || callInstanceId === this.instanceId;
 		}
 
 		/**
@@ -15796,7 +15845,8 @@ this.BX = this.BX || {};
 						this.#privateProperties.abortController.abort();
 						this.triggerEvents('ReconnectingFailed', [null, {
 							code: Util.getCallConnectionErrorCode(error),
-							message: error?.message
+							message: error?.message,
+							wasConnected: this.wasConnected === true
 						}]);
 						reject({
 							name: 'MEDIASERVER_UNEXPECTED_ANSWER',
@@ -18020,10 +18070,14 @@ this.BX = this.BX || {};
 			this.setLog(`Start enabling video - calledFrom: ${calledFrom}, isReconnecting: ${this.#privateProperties.isReconnecting}, skipUnpause: ${skipUnpause}, mediaMutedBySystem: ${this.#privateProperties.mediaMutedBySystem}, hasQueue: ${hasQueue}, videoQueue: ${this.#privateProperties.videoQueue} `, LOG_LEVEL.INFO);
 			//console.warn(`Start enabling video - calledFrom: ${calledFrom}, isReconnecting: ${this.#privateProperties.isReconnecting}, skipUnpause: ${skipUnpause}, mediaMutedBySystem: ${this.#privateProperties.mediaMutedBySystem}, hasQueue: ${hasQueue}, videoQueue: ${this.#privateProperties.videoQueue} `, LOG_LEVEL.INFO);
 
+			// These two returns leave before any capture or publication, so no publication outcome follows them.
+			// PublishSkipped is that outcome: whoever took a hold on the camera for this attempt is waiting for one.
 			if (this.#privateProperties.isReconnecting) {
+				this.triggerEvents('PublishSkipped', [MediaStreamsKinds.Camera, 'reconnecting']);
 				return;
 			}
 			if (!Util.havePermissionToBroadcast('cam')) {
+				this.triggerEvents('PublishSkipped', [MediaStreamsKinds.Camera, 'noBroadcastPermission']);
 				return;
 			}
 
@@ -20178,7 +20232,7 @@ this.BX = this.BX || {};
 									});
 								} else if (data.track.type === 1 && !participant.videoEnabled) {
 									this.setLog(`Cancel participant video muting - from: ${data?.fromUserId}, to: ${participant?.userId}`, LOG_LEVEL.INFO);
-								} else if (data.track.type === 2) {
+								} else if (data.track.type === 2 && participant.screenSharingEnabled) {
 									// screenshare
 									participant.screenSharingEnabled = false;
 									const track = participant.getTrack(MediaStreamsKinds.Screen);
@@ -21218,7 +21272,6 @@ this.BX = this.BX || {};
 		// The reconnect event is sent by the reconnectionEventCount setter, which sees no reason of its own.
 		#reconnectionReason = null;
 		#reconnectionReasonInfo = null;
-		#cameraOffHeldForRecapture = false;
 
 		// ALG-01 state. It belongs to this connection and dies with it: the counter and the timer are
 		// dropped in destroy(), and every connection point starts a new incident.
@@ -21231,6 +21284,22 @@ this.BX = this.BX || {};
 		// The name of the refusal the last camera capture ended with. The client API reports the error and
 		// the failed publication as two separate events; this carries the first over to the second.
 		#cameraCaptureRefusal = null;
+		// Set while a published camera is captured again and its "off" has not been sent for that capture.
+		#cameraOffHeldForRecapture = false;
+		// Set while this engine keeps the camera button held for its own publishing. The block the hold asks
+		// for is a plain flag in the view, shared with every other reason that blocks the same button - a
+		// missing right to broadcast video, a legacy mobile peer, a camera the browser will not give. An
+		// unconditional release would clear those blocks too, and the outcomes of one publication arrive
+		// more than once: a first capture ends with GetUserMediaEnded and then with PublishSucceed.
+		#cameraPublishingHold = false;
+		// Number of camera captures started by setCameraId() that have not settled yet. A capture owns the
+		// hold for as long as it runs: the client reports the outcomes of the switch itself - a
+		// GetUserMediaEnded, then a PublishSucceed - and one of them arriving mid-switch would unblock the
+		// button while the capture behind it is still going. A second setCameraId() during a running switch
+		// does not start a second capture: the client puts the device aside and hands back the very promise
+		// of the switch in flight, so both callers wake on one settlement, and the count is what makes the
+		// last of them the only one allowed to let the hold go.
+		#cameraCaptureCount = 0;
 		#screenSharedAt = null;
 		constructor(config) {
 			super(config);
@@ -21671,41 +21740,48 @@ this.BX = this.BX || {};
 				if (this.CallApi.isVideoPublished()) {
 					this.#setPublishingState(MediaStreamsKinds.Camera, true);
 				}
+				this.#cameraCaptureCount++;
 				this.CallApi.switchActiveVideoDevice(this.cameraId).then(() => {
-					if (Hardware.isCameraOn) {
-						this.runCallback('onUpdateLastUsedCameraId');
-						if (this.CallApi.isVideoPublished() && this.canChangeMediaDevices()) {
-							const track = CallStreamManager.getLocalStream(MediaStreamsKinds.Camera);
-							const kind = Util.MediaKind[MediaStreamsKinds.Camera];
-							const mediaRenderer = new MediaRenderer({
-								kind,
-								track
-							});
-							this.runCallback(CallEvent.onLocalMediaReceived, {
-								mediaRenderer,
-								tag: 'main',
-								stream: mediaRenderer.stream
-							});
-							if (this.CallApi.isVideoPublished()) {
-								this.#setPublishingState(MediaStreamsKinds.Camera, false);
+					// The capture is over before anything below it runs: the branches that follow are the
+					// ones that give the hold up, and a count still standing would make them no-op.
+					this.#endCameraCapture();
+					try {
+						if (Hardware.isCameraOn) {
+							this.runCallback('onUpdateLastUsedCameraId');
+							if (this.CallApi.isVideoPublished() && this.canChangeMediaDevices()) {
+								const track = CallStreamManager.getLocalStream(MediaStreamsKinds.Camera);
+								const kind = Util.MediaKind[MediaStreamsKinds.Camera];
+								const mediaRenderer = new MediaRenderer({
+									kind,
+									track
+								});
+								this.runCallback(CallEvent.onLocalMediaReceived, {
+									mediaRenderer,
+									tag: 'main',
+									stream: mediaRenderer.stream
+								});
+								if (this.CallApi.isVideoPublished()) {
+									this.#releaseCameraPublishingHold();
+								}
+							} else if (!this.canChangeMediaDevices()) {
+								this.runCallback(CallEvent.onNeedResetMediaDevicesState);
+							} else {
+								this.#setPublishingState(MediaStreamsKinds.Camera, true);
+								this.localVideoShown = true;
+								this.CallApi.enableVideo({
+									calledFrom: 'switchActiveVideoDevice',
+									skipUnpause: true
+								});
 							}
-						} else if (!this.canChangeMediaDevices()) {
-							this.runCallback(CallEvent.onNeedResetMediaDevicesState);
 						} else {
-							this.#setPublishingState(MediaStreamsKinds.Camera, true);
-							this.localVideoShown = true;
-							this.CallApi.enableVideo({
-								calledFrom: 'switchActiveVideoDevice',
-								skipUnpause: true
-							});
+							this.#releaseCameraPublishingHold();
 						}
-					} else {
-						this.#setPublishingState(MediaStreamsKinds.Camera, false);
+					} catch (error) {
+						this.#onCameraSwitchFailed(error);
 					}
-				}).catch(e => {
-					this.log(e);
-					console.error(e);
-					this.#onBeforeLocalMediaRendererRemoved(MediaStreamsKinds.Camera);
+				}, error => {
+					this.#endCameraCapture();
+					this.#onCameraSwitchFailed(error);
 				});
 			}
 		}
@@ -21748,6 +21824,7 @@ this.BX = this.BX || {};
 		}
 		#setPublishingState(deviceType, publishing) {
 			if (deviceType === MediaStreamsKinds.Camera) {
+				this.#cameraPublishingHold = publishing;
 				this.runCallback(CallEvent.onCameraPublishing, {
 					publishing
 				});
@@ -21755,6 +21832,61 @@ this.BX = this.BX || {};
 				this.runCallback(CallEvent.onMicrophonePublishing, {
 					publishing
 				});
+			}
+		}
+
+		/**
+		 * One capture less, and never fewer than none. The guard of the hold asks for a count back at zero,
+		 * so a decrement past it would keep the button blocked for the rest of the call. The count is
+		 * raised once per capture, but the continuations that lower it run on wake-up, where a throw of
+		 * their own can meet the one the client reports - a floor keeps the guard reachable from both.
+		 */
+		#endCameraCapture() {
+			this.#cameraCaptureCount = Math.max(0, this.#cameraCaptureCount - 1);
+		}
+
+		/**
+		 * The one way a camera switch ends badly, wherever the throw comes from: the client refusing the
+		 * switch, or a branch of the continuation reaching for a call that is already gone. Both owe the
+		 * log the error and the view a teardown, and the teardown is what gives the hold up.
+		 */
+		#onCameraSwitchFailed(error) {
+			this.log(error);
+			console.error(error);
+			this.#onBeforeLocalMediaRendererRemoved(MediaStreamsKinds.Camera);
+		}
+
+		/**
+		 * Drops what the previous connection left behind, as the next CallApi is built. Both fields belong
+		 * to the client that is gone: a hold kept here would be given up by the first outcome of the new
+		 * connection, which never took it, and a count kept here would answer the guard forever. No
+		 * continuation of the old client wakes up to lower the count itself: the promise of a client
+		 * that is gone settles for nobody, which is why the count is stuck in the first place. Should one
+		 * ever wake, it would run its whole body against the new client, and the floor in
+		 * #endCameraCapture() is what keeps the count of that from going below zero.
+		 */
+		#resetCameraPublishingState() {
+			this.#cameraPublishingHold = false;
+			this.#cameraCaptureCount = 0;
+		}
+
+		/**
+		 * Ends the camera publishing hold, once. Every outcome of a publication releases it, and a single
+		 * publication brings more than one: the capture of a camera that is not live yet ends with
+		 * GetUserMediaEnded, the publication that follows it with PublishSucceed, and a teardown can arrive
+		 * on top of both. The hold answers which of them is the one that releases - the first, whichever it
+		 * turns out to be - so the button is unblocked once and the outcomes after it cost nothing.
+		 *
+		 * It also keeps the release addressed: the view keeps one blocked flag per button, so a release with
+		 * no hold of this engine behind it would lift a block another reason still holds.
+		 *
+		 * A capture still running holds on to it whatever the outcome says: the events of a device switch
+		 * arrive while the switch is in the middle of it, and the switch gives the hold up itself once it
+		 * is over.
+		 */
+		#releaseCameraPublishingHold() {
+			if (this.#cameraPublishingHold && this.#cameraCaptureCount === 0) {
+				this.#setPublishingState(MediaStreamsKinds.Camera, false);
 			}
 		}
 		setMainStream(users) {
@@ -21867,6 +21999,11 @@ this.BX = this.BX || {};
 		 * Invites users to participate in the call.
 		 */
 		inviteUsers(config = {}) {
+			if (!this.ready) {
+				// The classic scheme has no join preparation, so the episode is signed here, before its
+				// first signal. An invite in the middle of a call opens no episode and keeps the value.
+				this.rotateInstanceId(Util.getUuidv4());
+			}
 			this.beginParticipation();
 			let users = main_core.Type.isArray(config.users) ? config.users : this.users;
 
@@ -21975,6 +22112,9 @@ this.BX = this.BX || {};
 		 * @param {bool?} [config.joinAsViewer]
 		 */
 		answer(config = {}) {
+			if (!this.ready) {
+				this.rotateInstanceId(Util.getUuidv4());
+			}
 			this.beginParticipation();
 			const joinAsViewer = config.joinAsViewer === true;
 			this.videoEnabled = Hardware.isCameraOn;
@@ -22104,6 +22244,7 @@ this.BX = this.BX || {};
 					this.#releaseMediaLogSink();
 					this.#setMediaLogContext();
 					this.CallApi = new CallLegacy(this.userId);
+					this.#resetCameraPublishingState();
 
 					/*if (Hardware.isCameraOn) // transfered to #onCallConnected
 					{
@@ -22244,6 +22385,7 @@ this.BX = this.BX || {};
 			this.CallApi.on('MediaMutedBySystem', this.#onMediaMutedBySystem);
 			this.CallApi.on('PublishFailed', this.#onLocalMediaRendererEnded);
 			this.CallApi.on('PublishEnded', this.#onLocalMediaRendererEnded);
+			this.CallApi.on('PublishSkipped', this.#onLocalMediaPublishSkipped);
 			this.CallApi.on('GetUserMediaStarted', this.#onGetUserMediaStarted.bind(this));
 			this.CallApi.on('GetUserMediaEnded', this.#onGetUserMediaEnded);
 			this.CallApi.on('GetUserMediaSuccess', this.#onGetUserMediaSuccess.bind(this));
@@ -22290,6 +22432,7 @@ this.BX = this.BX || {};
 				this.CallApi.on('PublishSucceed', BX.DoNothing);
 				this.CallApi.on('PublishFailed', BX.DoNothing);
 				this.CallApi.on('PublishEnded', BX.DoNothing);
+				this.CallApi.on('PublishSkipped', BX.DoNothing);
 				this.CallApi.on('GetUserMediaEnded', BX.DoNothing);
 				this.CallApi.on('RemoteMediaAvailable', BX.DoNothing);
 				this.CallApi.on('RemoteMediaUnavailable', BX.DoNothing);
@@ -22443,7 +22586,9 @@ this.BX = this.BX || {};
 			this.peers[senderId].setReady(true);
 		};
 		__onPullEventAnswerSelf(params) {
-			if (params.callInstanceId === this.instanceId) {
+			// The echo of our own answer, from this episode or from one we have already left, is not
+			// an answer from another device.
+			if (this.isOwnInstanceId(params.callInstanceId)) {
 				return;
 			}
 
@@ -22499,7 +22644,7 @@ this.BX = this.BX || {};
 			// Removal from the chat is not such a path: there the hangup is addressed after the user
 			// is dropped from the call, so it never reaches them, and their client is taken out of
 			// the call by `im` instead (ChatUserLeave -> onChatAccessLost -> leaveCurrentCall).
-			const isOwnSession = !callInstanceId || callInstanceId === this.instanceId;
+			const isOwnSession = this.isOwnInstanceId(callInstanceId);
 			if (!this.ready) {
 				if (isOwnSession) {
 					// Echo of our own leave.
@@ -22512,8 +22657,9 @@ this.BX = this.BX || {};
 				});
 				return;
 			}
-			if (!isOwnSession) {
-				// Another device of ours left, this session stays.
+			if (!this.isCurrentInstanceId(callInstanceId)) {
+				// Another device of ours, or an episode of ours that has already ended: either way the
+				// decision is not about the episode we are in now, and this one stays.
 				return;
 			}
 
@@ -22579,7 +22725,10 @@ this.BX = this.BX || {};
 			}
 		};
 		#onPullEventPing = params => {
-			if (params.callInstanceId === this.instanceId) {
+			// An episode of ours that has already ended pings no less than the current one: its echo
+			// is not an entry somewhere else. A ping that names no episode at all is left to the
+			// sender check below, the way it was before.
+			if (params.callInstanceId && this.isOwnInstanceId(params.callInstanceId)) {
 				// ignore self ping
 				return;
 			}
@@ -22640,6 +22789,10 @@ this.BX = this.BX || {};
 				case MediaStreamsKinds.Camera:
 					// The discrepancy the series chases is gone: the camera is published again.
 					this.#resetRecovery();
+
+					// An outcome of the publication ends the hold whatever the intent is by now, so the
+					// release stands before the early return and not after it.
+					this.#releaseCameraPublishingHold();
 					if (!this.videoEnabled) {
 						return;
 					}
@@ -22686,7 +22839,7 @@ this.BX = this.BX || {};
 				this.#setPublishingState(MediaStreamsKinds.Microphone, false);
 				this.signaling.sendMicrophoneState(!muted);
 			} else if (source === MediaStreamsKinds.Camera) {
-				this.#setPublishingState(MediaStreamsKinds.Camera, false);
+				this.#releaseCameraPublishingHold();
 			}
 		};
 		#onMediaMutedBySystem = muted => {
@@ -22717,6 +22870,20 @@ this.BX = this.BX || {};
 					this.#onBeforeLocalMediaRendererRemoved(e, this.#pendingScreenShareEndReason());
 					break;
 			}
+		};
+
+		/**
+		 * The publication never started: the client left enableVideo before any capture or publication, so no
+		 * outcome of a publication follows and the hold taken for that attempt has nothing else to release it.
+		 * The hold is all this handler answers for - the track was never touched, which leaves the teardown,
+		 * the recovery series and the camera intent to the outcomes that do touch it.
+		 */
+		#onLocalMediaPublishSkipped = (mediaStreamsKind, reason) => {
+			if (mediaStreamsKind !== MediaStreamsKinds.Camera) {
+				return;
+			}
+			this.log('__onLocalMediaPublishSkipped', reason);
+			this.#releaseCameraPublishingHold();
 		};
 
 		/**
@@ -22787,6 +22954,7 @@ this.BX = this.BX || {};
 			if (options.video) {
 				this.#cameraCaptureRefusal = null;
 				this.getUserMediaFulfilled.video = false;
+				// A re-capture holds the "off" back until it ends without a camera, see CallLegacy.#getUserMedia.
 				if (options.recapture) {
 					this.#cameraOffHeldForRecapture = true;
 				} else {
@@ -22799,6 +22967,7 @@ this.BX = this.BX || {};
 			}
 		};
 		#onGetUserMediaSuccess = options => {
+			// A camera switched off during the re-capture keeps the "off" held: GetUserMediaEnded reports it.
 			if (options.video && Hardware.isCameraOn) {
 				this.#cameraOffHeldForRecapture = false;
 				this.getUserMediaFulfilled.video = false;
@@ -22813,11 +22982,12 @@ this.BX = this.BX || {};
 		};
 		#onGetUserMediaEnded = options => {
 			if (options.video && this.#cameraOffHeldForRecapture) {
+				// The re-capture ended without a camera on, so nothing is published any more.
 				this.#cameraOffHeldForRecapture = false;
 				this.signaling.sendCameraState(false);
 			}
 			if (options.video) {
-				this.#setPublishingState(MediaStreamsKinds.Camera, false);
+				this.#releaseCameraPublishingHold();
 				this.getUserMediaFulfilled.video = true;
 			}
 			if (options.audio) {
@@ -22906,6 +23076,7 @@ this.BX = this.BX || {};
 						stream: new MediaStream(),
 						removed: true
 					});
+					this.#releaseCameraPublishingHold();
 					break;
 				case MediaStreamsKinds.Microphone:
 					this.#setPublishingState(MediaStreamsKinds.Microphone, false);
@@ -25970,7 +26141,9 @@ this.BX = this.BX || {};
 		}
 		#onPullEventAnswerSelf(params) {
 			this.runCallback('onGetUserMediaEnded', {});
-			if (params.callInstanceId === this.instanceId) {
+			// The echo of our own answer, from this episode or from one we have already left, is not
+			// an answer from another device.
+			if (this.isOwnInstanceId(params.callInstanceId)) {
 				return;
 			}
 			if (this.ready) {
@@ -26024,7 +26197,7 @@ this.BX = this.BX || {};
 			// Removal from the chat is not such a path: there the hangup is addressed after the user
 			// is dropped from the call, so it never reaches them, and their client is taken out of
 			// the call by `im` instead (ChatUserLeave -> onChatAccessLost -> leaveCurrentCall).
-			const isOwnSession = !callInstanceId || callInstanceId === this.instanceId;
+			const isOwnSession = this.isOwnInstanceId(callInstanceId);
 			if (!this.ready) {
 				if (isOwnSession) {
 					// Echo of our own leave.
@@ -26043,8 +26216,9 @@ this.BX = this.BX || {};
 				});
 				return;
 			}
-			if (!isOwnSession) {
-				// Another device of ours left, this session stays.
+			if (!this.isCurrentInstanceId(callInstanceId)) {
+				// Another device of ours, or an episode of ours that has already ended: either way the
+				// decision is not about the episode we are in now, and this one stays.
 				return;
 			}
 			if (this.isOlderThanCurrentParticipation(extra)) {
@@ -28609,7 +28783,19 @@ this.BX = this.BX || {};
 		#recorderStateHasChange;
 		#isFirefox;
 		#pendingUserData = null;
-		#cameraOffHeldForRecapture = false;
+
+		// The invited users that have neither reached the room nor refused the call, each mapped to
+		// whether they are a guest of the chat. Kept apart from the peer registry on purpose: a peer
+		// counts as participating from the state `calling` on, so a peer per invited user would make
+		// isAnyoneParticipating() true for anyone invited and #onNoAnswer() would stop finishing calls
+		// at all. The organizer of a chat call holds no peer for anyone the server invited, so this
+		// ledger is the only thing that tells a dial still in progress from a call nobody is left in.
+		#unresolvedInvitees = new Map();
+
+		// The single rearm of the no-answer timer the wait of the lobby is worth. Never reset, so the
+		// hard boundary of the dial is the invite period plus the lobby wait, no matter how many guests
+		// the roster has and how many times the roster is invited again.
+		#guestLobbyWaitRearmed = false;
 
 		// ALG-01 state. It belongs to this connection and dies with it: the counter and the timer are
 		// dropped in destroy(), and every connection point starts a new incident.
@@ -28623,6 +28809,22 @@ this.BX = this.BX || {};
 		// The name of the refusal the last camera capture ended with. The client API reports the error and
 		// the failed publication as two separate events; this carries the first over to the second.
 		#cameraCaptureRefusal = null;
+		// Set while a published camera is captured again and its "off" has not been sent for that capture.
+		#cameraOffHeldForRecapture = false;
+		// Set while this engine keeps the camera button held for its own publishing. The block the hold asks
+		// for is a plain flag in the view, shared with every other reason that blocks the same button - a
+		// missing right to broadcast video, a legacy mobile peer, a camera the browser will not give. An
+		// unconditional release would clear those blocks too, and the outcomes of one publication arrive
+		// more than once: a first capture ends with GetUserMediaEnded and then with PublishSucceed.
+		#cameraPublishingHold = false;
+		// Number of camera captures started by setCameraId() that have not settled yet. A capture owns the
+		// hold for as long as it runs: the client reports the outcomes of the switch itself - a
+		// GetUserMediaEnded, then a PublishSucceed - and one of them arriving mid-switch would unblock the
+		// button while the capture behind it is still going. A second setCameraId() during a running switch
+		// does not start a second capture: the client puts the device aside and hands back the very promise
+		// of the switch in flight, so both callers wake on one settlement, and the count is what makes the
+		// last of them the only one allowed to let the hold go.
+		#cameraCaptureCount = 0;
 		constructor(config) {
 			super(config);
 			this.invitePeriod = config.invitePeriod > 0 ? config.invitePeriod : Util.getCallInvitePeriod();
@@ -28658,6 +28860,7 @@ this.BX = this.BX || {};
 				'Call::hangup': this.#onPullEventHangup,
 				'Call::usersAnswered': this.#onPullEventUsersAnswered,
 				'Call::usersHangup': this.#onPullEventUsersHangup,
+				'Call::usersInvited': this.#onPullEventUsersInvited,
 				'Call::finish': this.#onPullEventFinish,
 				'Call::switchTrackRecordStatus': this.#onPullEventSwitchTrackRecordStatus
 			};
@@ -29096,40 +29299,48 @@ this.BX = this.BX || {};
 				if (this.CallApi.isVideoPublished()) {
 					this.#setPublishingState(MediaStreamsKinds.Camera, true);
 				}
+				this.#cameraCaptureCount++;
 				this.CallApi.switchActiveVideoDevice(this.cameraId).then(() => {
-					if (Hardware.isCameraOn) {
-						this.runCallback('onUpdateLastUsedCameraId');
-						if (this.CallApi.isVideoPublished() && this.canChangeMediaDevices()) {
-							const track = CallStreamManager.getLocalStream(MediaStreamsKinds.Camera);
-							const kind = Util.MediaKind[MediaStreamsKinds.Camera];
-							const mediaRenderer = new MediaRenderer({
-								kind,
-								track
-							});
-							this.runCallback(CallEvent.onLocalMediaReceived, {
-								mediaRenderer,
-								tag: 'main',
-								stream: mediaRenderer.stream
-							});
-							if (this.CallApi.isVideoPublished()) {
-								this.#setPublishingState(MediaStreamsKinds.Camera, false);
+					// The capture is over before anything below it runs: the branches that follow are the
+					// ones that give the hold up, and a count still standing would make them no-op.
+					this.#endCameraCapture();
+					try {
+						if (Hardware.isCameraOn) {
+							this.runCallback('onUpdateLastUsedCameraId');
+							if (this.CallApi.isVideoPublished() && this.canChangeMediaDevices()) {
+								const track = CallStreamManager.getLocalStream(MediaStreamsKinds.Camera);
+								const kind = Util.MediaKind[MediaStreamsKinds.Camera];
+								const mediaRenderer = new MediaRenderer({
+									kind,
+									track
+								});
+								this.runCallback(CallEvent.onLocalMediaReceived, {
+									mediaRenderer,
+									tag: 'main',
+									stream: mediaRenderer.stream
+								});
+								if (this.CallApi.isVideoPublished()) {
+									this.#releaseCameraPublishingHold();
+								}
+							} else if (!this.canChangeMediaDevices()) {
+								this.runCallback(CallEvent.onNeedResetMediaDevicesState);
+							} else {
+								this.#setPublishingState(MediaStreamsKinds.Camera, true);
+								this.localVideoShown = true;
+								this.CallApi.enableVideo({
+									calledFrom: 'switchActiveVideoDevice',
+									skipUnpause: true
+								});
 							}
-						} else if (!this.canChangeMediaDevices()) {
-							this.runCallback(CallEvent.onNeedResetMediaDevicesState);
 						} else {
-							this.#setPublishingState(MediaStreamsKinds.Camera, true);
-							this.localVideoShown = true;
-							this.CallApi.enableVideo({
-								calledFrom: 'switchActiveVideoDevice',
-								skipUnpause: true
-							});
+							this.#releaseCameraPublishingHold();
 						}
-					} else {
-						this.#setPublishingState(MediaStreamsKinds.Camera, false);
+					} catch (error) {
+						this.#onCameraSwitchFailed(error);
 					}
-				}).catch(e => {
-					this.log(e);
-					this.#onBeforeLocalMediaRendererRemoved(MediaStreamsKinds.Camera);
+				}, error => {
+					this.#endCameraCapture();
+					this.#onCameraSwitchFailed(error);
 				});
 			}
 		}
@@ -29216,6 +29427,7 @@ this.BX = this.BX || {};
 		}
 		#setPublishingState(deviceType, publishing) {
 			if (deviceType === MediaStreamsKinds.Camera) {
+				this.#cameraPublishingHold = publishing;
 				this.runCallback(CallEvent.onCameraPublishing, {
 					publishing
 				});
@@ -29223,6 +29435,60 @@ this.BX = this.BX || {};
 				this.runCallback(CallEvent.onMicrophonePublishing, {
 					publishing
 				});
+			}
+		}
+
+		/**
+		 * One capture less, and never fewer than none. The guard of the hold asks for a count back at zero,
+		 * so a decrement past it would keep the button blocked for the rest of the call. The count is
+		 * raised once per capture, but the continuations that lower it run on wake-up, where a throw of
+		 * their own can meet the one the client reports - a floor keeps the guard reachable from both.
+		 */
+		#endCameraCapture() {
+			this.#cameraCaptureCount = Math.max(0, this.#cameraCaptureCount - 1);
+		}
+
+		/**
+		 * The one way a camera switch ends badly, wherever the throw comes from: the client refusing the
+		 * switch, or a branch of the continuation reaching for a call that is already gone. Both owe the
+		 * log the error and the view a teardown, and the teardown is what gives the hold up.
+		 */
+		#onCameraSwitchFailed(error) {
+			this.log(error);
+			this.#onBeforeLocalMediaRendererRemoved(MediaStreamsKinds.Camera);
+		}
+
+		/**
+		 * Drops what the previous connection left behind, as the next CallApi is built. Both fields belong
+		 * to the client that is gone: a hold kept here would be given up by the first outcome of the new
+		 * connection, which never took it, and a count kept here would answer the guard forever. No
+		 * continuation of the old client wakes up to lower the count itself: the promise of a client
+		 * that is gone settles for nobody, which is why the count is stuck in the first place. Should one
+		 * ever wake, it would run its whole body against the new client, and the floor in
+		 * #endCameraCapture() is what keeps the count of that from going below zero.
+		 */
+		#resetCameraPublishingState() {
+			this.#cameraPublishingHold = false;
+			this.#cameraCaptureCount = 0;
+		}
+
+		/**
+		 * Ends the camera publishing hold, once. Every outcome of a publication releases it, and a single
+		 * publication brings more than one: the capture of a camera that is not live yet ends with
+		 * GetUserMediaEnded, the publication that follows it with PublishSucceed, and a teardown can arrive
+		 * on top of both. The hold answers which of them is the one that releases - the first, whichever it
+		 * turns out to be - so the button is unblocked once and the outcomes after it cost nothing.
+		 *
+		 * It also keeps the release addressed: the view keeps one blocked flag per button, so a release with
+		 * no hold of this engine behind it would lift a block another reason still holds.
+		 *
+		 * A capture still running holds on to it whatever the outcome says: the events of a device switch
+		 * arrive while the switch is in the middle of it, and the switch gives the hold up itself once it
+		 * is over.
+		 */
+		#releaseCameraPublishingHold() {
+			if (this.#cameraPublishingHold && this.#cameraCaptureCount === 0) {
+				this.#setPublishingState(MediaStreamsKinds.Camera, false);
 			}
 		}
 		setMainStream(users) {
@@ -29440,12 +29706,6 @@ this.BX = this.BX || {};
 						this.#onPullEventHangup(hangupParams);
 					});
 				}
-				if (config.userData && config.show) {
-					const inviteParams = {
-						users: config.userData
-					};
-					this.signaling.sendUsersInvited(inviteParams);
-				}
 				return config.show && this.type === call_mapping.CallType.Instant && usersToInvite.length > 0;
 			})
 			// Covers the preparation only: a refused invite request is not a failure of the call,
@@ -29649,6 +29909,7 @@ this.BX = this.BX || {};
 					} else {
 						this.CallApi = new CallLegacy(this.userId);
 					}
+					this.#resetCameraPublishingState();
 
 					/*if (Hardware.isCameraOn) // transfered to #onCallConnected
 					{
@@ -29830,6 +30091,7 @@ this.BX = this.BX || {};
 			this.CallApi.on('MediaMutedBySystem', this.#onMediaMutedBySystem);
 			this.CallApi.on('PublishFailed', this.#onLocalMediaRendererEnded);
 			this.CallApi.on('PublishEnded', this.#onLocalMediaRendererEnded);
+			this.CallApi.on('PublishSkipped', this.#onLocalMediaPublishSkipped);
 			this.CallApi.on('GetUserMediaStarted', this.#onGetUserMediaStarted.bind(this));
 			this.CallApi.on('GetUserMediaEnded', this.#onGetUserMediaEnded);
 			this.CallApi.on('GetUserMediaFailed', this.#onGetUserMediaFailed);
@@ -29882,6 +30144,7 @@ this.BX = this.BX || {};
 				this.CallApi.on('PublishSucceed', BX.DoNothing);
 				this.CallApi.on('PublishFailed', BX.DoNothing);
 				this.CallApi.on('PublishEnded', BX.DoNothing);
+				this.CallApi.on('PublishSkipped', BX.DoNothing);
 				this.CallApi.on('GetUserMediaEnded', BX.DoNothing);
 				this.CallApi.on('RemoteMediaAvailable', BX.DoNothing);
 				this.CallApi.on('RemoteMediaUnavailable', BX.DoNothing);
@@ -29975,6 +30238,47 @@ this.BX = this.BX || {};
 			}
 			return result;
 		}
+		/**
+		 * The chat guests the call is still waiting for. A copy: the ledger is not a handle for callers.
+		 */
+		getUnresolvedGuests() {
+			return [...this.#unresolvedInvitees].filter(([, isGuest]) => isGuest).map(([userId]) => userId);
+		}
+
+		/**
+		 * Whether a guest of the chat is still on the wait. Only a guest is worth the rearm of the
+		 * no-answer timer: the silence of an invited employee has never held a dial, and the wait of
+		 * the lobby must not start holding one.
+		 */
+		#isWaitingForGuest() {
+			return [...this.#unresolvedInvitees.values()].some(isGuest => isGuest);
+		}
+
+		/**
+		 * How long an invite to this user may stay unanswered. A guest the call still waits for keeps
+		 * the invite for the whole lobby wait: otherwise the organizer would call them unavailable
+		 * while the call itself is still waiting for the room to be reached. Public because the rule
+		 * belongs to the call, not to the peer that reads it.
+		 */
+		getPeerInvitePeriod(userId) {
+			if (this.#unresolvedInvitees.get(Number(userId)) === true) {
+				return this.invitePeriod + Util.getGuestLobbyWaitPeriod();
+			}
+			return this.invitePeriod;
+		}
+
+		/**
+		 * Takes an invited user off the wait - they reached the room, refused the call or left it.
+		 *
+		 * @return {boolean} whether a guest of the chat was on the wait until now
+		 */
+		#resolveInvitee(userId) {
+			const id = Number(userId);
+			const wasGuestOnTheWait = this.#unresolvedInvitees.get(id) === true;
+			this.#unresolvedInvitees.delete(id);
+			return wasGuestOnTheWait;
+		}
+
 		// Mirrors backend Call::hasActiveUsers TYPE_PERMANENT/TYPE_LANGE rule:
 		//  - 2+ participating users → conference is alive regardless of roles;
 		//  - exactly 1 → alive only if that user is privileged (initiator,
@@ -30043,9 +30347,21 @@ this.BX = this.BX || {};
 			});
 		};
 		#onNoAnswer() {
-			if (this.ready && !this.isAnyoneParticipating()) {
-				this.destroy(true);
+			if (!this.ready || this.isAnyoneParticipating()) {
+				return;
 			}
+
+			// A guest of the chat may still be in the lobby: the answer never reaches the organizer and
+			// the room is reached only after the person confirms the name. Wait once more instead of
+			// finishing the call - the second firing finishes it by the rule that has always applied.
+			if (this.#isWaitingForGuest() && !this.#guestLobbyWaitRearmed) {
+				this.#guestLobbyWaitRearmed = true;
+				this.waitForAnswerTimeout = setTimeout(() => {
+					this.#onNoAnswer();
+				}, Util.getGuestLobbyWaitPeriod());
+				return;
+			}
+			this.destroy(true);
 		}
 		__onPullEvent(command, params, extra) {
 			if (this.pullEventHandlers[command]) {
@@ -30062,7 +30378,9 @@ this.BX = this.BX || {};
 			}
 		};
 		__onPullEventAnswerSelf(params) {
-			if (params.callInstanceId === this.instanceId) {
+			// The echo of our own answer, from this episode or from one we have already left, is not
+			// an answer from another device.
+			if (this.isOwnInstanceId(params.callInstanceId)) {
 				return;
 			}
 			if (this.ready) {
@@ -30090,6 +30408,11 @@ this.BX = this.BX || {};
 			if (params.code === 603 && (peer?.calculatedState === UserState.Connected || peer?.calculatedState === UserState.Connecting)) {
 				return;
 			}
+
+			// The refusal and the leave are the other two occasions an invited user leaves the wait; the
+			// first one is the join into the room (#onParticipantJoined). After the guard above, so that
+			// a stale decline the call ignores does not take anybody off the wait either.
+			const leftTheGuestWait = this.#resolveInvitee(senderId);
 			if (params.code === 603) {
 				this.runCallback(CallEvent.onUserStateChanged, {
 					userId: senderId,
@@ -30098,6 +30421,22 @@ this.BX = this.BX || {};
 				});
 			}
 			if (!peer) {
+				// A guest of the chat has no peer at the organizer - the roster is invited by the server -
+				// so there is nothing for a later peer to supersede and the event has no reason to wait in
+				// pendingHangups. The dial ends right here, by the same rule a refusal has always ended it,
+				// but only once nobody else is waited for: the rest of the roster has no peer at the
+				// organizer either, so isAnyoneParticipating() says nothing about those still being called.
+				if (leftTheGuestWait) {
+					Util.sendLog({
+						params,
+						description: 'GOT A #onPullEventHangup from user',
+						pullEvent: '#onPullEventHangup'
+					});
+					if (this.ready && this.#unresolvedInvitees.size === 0 && !this.isAnyoneParticipating()) {
+						this.hangup();
+					}
+					return;
+				}
 				if (this.ready) {
 					(this.pendingHangups ??= []).push(params);
 				}
@@ -30151,7 +30490,7 @@ this.BX = this.BX || {};
 			// Removal from the chat is not such a path: there the hangup is addressed after the user
 			// is dropped from the call, so it never reaches them, and their client is taken out of
 			// the call by `im` instead (ChatUserLeave -> onChatAccessLost -> leaveCurrentCall).
-			const isOwnSession = !callInstanceId || callInstanceId === this.instanceId;
+			const isOwnSession = this.isOwnInstanceId(callInstanceId);
 			if (!this.ready) {
 				if (isOwnSession) {
 					// Echo of our own leave.
@@ -30170,8 +30509,9 @@ this.BX = this.BX || {};
 				});
 				return;
 			}
-			if (!isOwnSession) {
-				// Another device of ours left, this session stays.
+			if (!this.isCurrentInstanceId(callInstanceId)) {
+				// Another device of ours, or an episode of ours that has already ended: either way the
+				// decision is not about the episode we are in now, and this one stays.
 				return;
 			}
 			if (this.isOlderThanCurrentParticipation(extra)) {
@@ -30208,6 +30548,35 @@ this.BX = this.BX || {};
 					isLegacyMobile: sender.isLegacyMobile
 				});
 			});
+		};
+
+		// The roster of an instant chat call is invited by the server, so this event is the only place
+		// the organizer learns who was called and which of them is a guest of the chat. For an invite of
+		// its own it creates no peer and does not touch the peer registry - see #unresolvedInvitees.
+		// Neither the call type nor `ready` is checked, and that is not an oversight: everything the
+		// ledger is read for needs a guest on the wait, and a guest of a conference arrives with
+		// isGuest === false, so no kind of call other than a chat call changes behaviour by filling it.
+		#onPullEventUsersInvited = params => {
+			const users = main_core.Type.isArray(params?.users) ? params.users : [];
+			const invitedUserData = {};
+			users.forEach(user => {
+				const userId = Number(user);
+				// The payload carries the flag for every invited user (Call::prepareUserData); the cache
+				// of Util answers for a payload that lost the record on its way.
+				const isGuest = params.userData?.[userId]?.isGuest ?? Util.getUserCached(userId)?.isGuest;
+				if (userId !== this.userId && !this.peers[userId]?.participant) {
+					this.#unresolvedInvitees.set(userId, isGuest === true);
+					invitedUserData[userId] = params.userData?.[userId] ?? {};
+				}
+			});
+
+			// Somebody else invited users into the call this user takes part in. The server lists only the
+			// users it has really called, so their tiles come from here and not from the data channel of
+			// the inviter, who cannot know which of the selected users the server took.
+			const isInvitedByOtherParticipant = Number(params?.senderId) !== this.userId;
+			if (this.type === call_mapping.CallType.Instant && this.ready && isInvitedByOtherParticipant && Object.keys(invitedUserData).length > 0) {
+				this.addInvitedUsers(invitedUserData);
+			}
 		};
 
 		// Aggregated counterpart of Call::hangup for userStatusAction
@@ -30256,6 +30625,10 @@ this.BX = this.BX || {};
 				case MediaStreamsKinds.Camera:
 					// The discrepancy the series chases is gone: the camera is published again.
 					this.#resetRecovery();
+
+					// An outcome of the publication ends the hold whatever the intent is by now, so the
+					// release stands before the early return and not after it.
+					this.#releaseCameraPublishingHold();
 					if (!this.videoEnabled) {
 						return;
 					}
@@ -30315,7 +30688,7 @@ this.BX = this.BX || {};
 				this.#setPublishingState(MediaStreamsKinds.Microphone, false);
 				this.signaling.sendMicrophoneState(!muted);
 			} else if (source === MediaStreamsKinds.Camera) {
-				this.#setPublishingState(MediaStreamsKinds.Camera, false);
+				this.#releaseCameraPublishingHold();
 			}
 		};
 		#onMediaMutedBySystem = muted => {
@@ -30346,6 +30719,20 @@ this.BX = this.BX || {};
 					this.#onBeforeLocalMediaRendererRemoved(e, this.#pendingScreenShareEndReason());
 					break;
 			}
+		};
+
+		/**
+		 * The publication never started: the client left enableVideo before any capture or publication, so no
+		 * outcome of a publication follows and the hold taken for that attempt has nothing else to release it.
+		 * The hold is all this handler answers for - the track was never touched, which leaves the teardown,
+		 * the recovery series and the camera intent to the outcomes that do touch it.
+		 */
+		#onLocalMediaPublishSkipped = (mediaStreamsKind, reason) => {
+			if (mediaStreamsKind !== MediaStreamsKinds.Camera) {
+				return;
+			}
+			this.log('__onLocalMediaPublishSkipped', reason);
+			this.#releaseCameraPublishingHold();
 		};
 
 		/**
@@ -30416,6 +30803,7 @@ this.BX = this.BX || {};
 			if (options.video) {
 				this.#cameraCaptureRefusal = null;
 				this.getUserMediaFulfilled.video = false;
+				// A re-capture holds the "off" back until it ends without a camera, see CallLegacy.#getUserMedia.
 				if (options.recapture) {
 					this.#cameraOffHeldForRecapture = true;
 				} else {
@@ -30428,6 +30816,7 @@ this.BX = this.BX || {};
 			}
 		};
 		#onGetUserMediaSuccess = options => {
+			// A camera switched off during the re-capture keeps the "off" held: GetUserMediaEnded reports it.
 			if (options.video && Hardware.isCameraOn) {
 				this.#cameraOffHeldForRecapture = false;
 				this.getUserMediaFulfilled.video = false;
@@ -30442,11 +30831,12 @@ this.BX = this.BX || {};
 		};
 		#onGetUserMediaEnded = options => {
 			if (options.video && this.#cameraOffHeldForRecapture) {
+				// The re-capture ended without a camera on, so nothing is published any more.
 				this.#cameraOffHeldForRecapture = false;
 				this.signaling.sendCameraState(false);
 			}
 			if (options.video) {
-				this.#setPublishingState(MediaStreamsKinds.Camera, false);
+				this.#releaseCameraPublishingHold();
 				this.getUserMediaFulfilled.video = true;
 			}
 			if (options.audio) {
@@ -30553,6 +30943,7 @@ this.BX = this.BX || {};
 						stream: new MediaStream(),
 						removed: true
 					});
+					this.#releaseCameraPublishingHold();
 					break;
 				case MediaStreamsKinds.Microphone:
 					this.runCallback(CallEvent.onLocalMediaStopped, {
@@ -30805,6 +31196,7 @@ this.BX = this.BX || {};
 			}
 		};
 		#onParticipantJoined = p => {
+			this.#resolveInvitee(p.userId);
 			clearTimeout(this.waitForAnswerTimeout);
 			let peer = this.peers[p.userId];
 			if (!peer) {
@@ -31507,7 +31899,7 @@ this.BX = this.BX || {};
 		}
 		sendUsersInvited(data) {
 			this.#sendMessage(clientEvents$1.usersInvited, {
-				users: data.userData
+				users: data.users
 			});
 		}
 		sendCameraState(cameraState) {
@@ -31751,7 +32143,7 @@ this.BX = this.BX || {};
 			if (this.callingTimeout) {
 				clearTimeout(this.callingTimeout);
 			}
-			this.callingTimeout = setTimeout(() => this.onInviteTimeout(true), this.call.invitePeriod);
+			this.callingTimeout = setTimeout(() => this.onInviteTimeout(true), this.call.getPeerInvitePeriod(this.userId));
 			this.updateCalculatedState();
 		}
 
@@ -31981,8 +32373,6 @@ this.BX = this.BX || {};
 										call,
 										isNew: false
 									});
-								} else {
-									instanceId = call.instanceId;
 								}
 							}
 						}
@@ -32032,6 +32422,10 @@ this.BX = this.BX || {};
 						this.calls[data.result.roomId].destroy();
 					} else {
 						console.warn(`Call ${data.result.roomId} already exists, returning it instead of creating a new one`);
+
+						// The join was signed with instanceId, so the object must carry it: the episode
+						// it names is the one we are entering now.
+						this.calls[data.result.roomId].rotateInstanceId(instanceId);
 						this.calls[data.result.roomId].connectionData = connectionData;
 						return resolve({
 							call: this.calls[data.result.roomId],
@@ -37785,19 +38179,133 @@ this.BX = this.BX || {};
 	};
 
 	/**
+	 * Why a click on the camera button went no further. A closed set: the journal of the call is read by
+	 * selecting these very values, so a reason outside the set has no reader.
+	 */
+	const CameraRefusalReason = Object.freeze({
+		NoCameraDevices: 'no-camera-devices',
+		HardwareNotInitialized: 'hardware-not-initialized',
+		ButtonBlocked: 'button-blocked'
+	});
+
+	/**
+	 * Which path the record comes from: the call controller, the conference controller or the legacy
+	 * view shared by both.
+	 */
+	const CameraRefusalSource = Object.freeze({
+		Core: 'core',
+		Conference: 'conference',
+		View: 'view'
+	});
+
+	/**
+	 * What holds the camera button, down to the single term of the predicate. A blocked button and the
+	 * release of the same block make a pair, so the journal answers "unavailable from T because of X"
+	 * even for a click that never reached the code.
+	 */
+	const CameraBlockCause = Object.freeze({
+		InitialState: 'initial-state',
+		ForceFlag: 'force-flag',
+		NoBroadcastPermission: 'no-broadcast-permission',
+		UserConnecting: 'user-connecting',
+		ParticipantConnected: 'participant-connected',
+		PublishingHold: 'publishing-hold',
+		LegacyMobile: 'legacy-mobile',
+		PermissionGranted: 'permission-granted',
+		PublishingFinished: 'publishing-finished',
+		// The lobby of the conference releases the button either because a camera turned up or because
+		// the call is already running, where the device list no longer holds it. The check is named
+		// instead of one of the two, so that neither release claims the other one's fact.
+		CameraDevicesChecked: 'camera-devices-checked'
+	});
+	const LINE_PREFIX = '[call] camera-button';
+	const REASONS = new Set(Object.values(CameraRefusalReason));
+	const SOURCES = new Set(Object.values(CameraRefusalSource));
+	const CAUSES = new Set(Object.values(CameraBlockCause));
+	function isUnknownCause(cause) {
+		return !main_core.Type.isNil(cause) && !CAUSES.has(cause);
+	}
+	function send(line, log) {
+		Util.sendLog(line);
+
+		// The monitoring journal has a subscriber only while an instance of `Call` is alive. Before it
+		// exists, with the call window open and the media server not connected, the engine journal of
+		// the controller is the only channel left.
+		if (main_core.Type.isFunction(log)) {
+			log(line);
+		}
+		return line;
+	}
+
+	/**
+	 * Writes that a click on the camera button was refused.
+	 *
+	 * @returns {string|null} the composed line, or null when a value outside a dictionary kept it unwritten
+	 */
+	function writeCameraRefusal({
+		reason,
+		source,
+		cause = null,
+		log = null
+	}) {
+		if (!REASONS.has(reason) || !SOURCES.has(source) || isUnknownCause(cause)) {
+			return null;
+		}
+		const causePart = main_core.Type.isNil(cause) ? '' : `; cause=${cause}`;
+		return send(`${LINE_PREFIX} refused: reason=${reason}; source=${source}${causePart}`, log);
+	}
+
+	/**
+	 * Writes that the camera button was blocked or released, naming what held it.
+	 *
+	 * @returns {string|null} the composed line, or null when a value outside a dictionary kept it unwritten
+	 */
+	function writeCameraBlockState({
+		blocked,
+		cause,
+		source,
+		log = null
+	}) {
+		if (!SOURCES.has(source) || isUnknownCause(cause)) {
+			return null;
+		}
+		const state = blocked ? 'blocked' : 'unblocked';
+		const causePart = main_core.Type.isNil(cause) ? '' : `cause=${cause}; `;
+		return send(`${LINE_PREFIX} ${state}: ${causePart}source=${source}`, log);
+	}
+
+	// A call without `announce` must reach the view port exactly as it did before the cause was added.
+	function viewPortOptions({
+		announce
+	}) {
+		return main_core.Type.isUndefined(announce) ? undefined : {
+			announce
+		};
+	}
+
+	/**
 	 * Manages call toolbar button states: active/blocked/counter updates for all call buttons.
+	 *
+	 * Every block and release of the camera button goes through this service, so the journal of the call
+	 * names what held the button even when the click never reached any handler.
 	 */
 	class ButtonStateService extends main_core_events.EventEmitter {
 		/**
 		 * @param {object} config
 		 * @param {*} config.viewPort
+		 * @param {?string} [config.logSource] - a `CameraRefusalSource` value; without it nothing is written
+		 * @param {?Function} [config.log] - duplicates a record into the engine journal
 		 */
 		constructor({
-			viewPort
+			viewPort,
+			logSource = null,
+			log = null
 		}) {
 			super();
 			this.setEventNamespace('BX.Call.ButtonStateService');
 			this.viewPort = viewPort;
+			this.logSource = logSource;
+			this.log = log;
 		}
 
 		/**
@@ -37806,14 +38314,16 @@ this.BX = this.BX || {};
 		 */
 		blockForLegacyMobile() {
 			this.viewPort.blockAddUser();
-			this.viewPort.blockSwitchCamera();
+			this.blockCameraButton({
+				cause: CameraBlockCause.LegacyMobile
+			});
 			this.viewPort.blockScreenSharing();
 			this.viewPort.disableMediaSelection();
 			this.viewPort.updateButtons();
 		}
 
 		/**
-		 * Unblocks buttons when a remote user connects.
+		 * Unblocks buttons when a participant connects, the local one included.
 		 * Determines which buttons to unblock based on call capabilities and user state.
 		 *
 		 * @param {object} options
@@ -37840,6 +38350,9 @@ this.BX = this.BX || {};
 			}
 			if (unblockButtonsList.length > 0) {
 				this.viewPort.unblockButtons(unblockButtonsList);
+				if (unblockButtonsList.includes('camera') && this.#isCameraButtonFree()) {
+					this.#writeCameraBlockState(false, CameraBlockCause.ParticipantConnected);
+				}
 			}
 
 			// todo: add the 'record' button to unblockButtonsList to call unblockButtons 1 time
@@ -37847,6 +38360,15 @@ this.BX = this.BX || {};
 			if (isCommonRecordStateInactive) {
 				this.viewPort.unblockButtons(['record']);
 			}
+		}
+
+		/**
+		 * A removed flag is not a free button: the view keeps the camera blocked while the right to
+		 * broadcast is gone or the local user is still connecting. An unanswered port leaves no record -
+		 * a line claiming a release nobody got is worse than no line at all.
+		 */
+		#isCameraButtonFree() {
+			return this.viewPort?.isButtonBlocked?.('camera') === false;
 		}
 
 		/**
@@ -37940,17 +38462,41 @@ this.BX = this.BX || {};
 		}
 
 		/**
-		 * Blocks the camera switch button (e.g. camera permission denied).
+		 * Blocks the camera switch button (e.g. camera permission denied) and names the cause in the journal.
+		 *
+		 * @param {object} [options]
+		 * @param {?string} [options.cause] - a `CameraBlockCause` value
+		 * @param {boolean} [options.announce] - passed through to the view port as it stands
 		 */
-		blockCameraButton() {
-			this.viewPort?.blockSwitchCamera();
+		blockCameraButton(options = {}) {
+			this.viewPort?.blockSwitchCamera(viewPortOptions(options));
+			this.#writeCameraBlockState(true, options.cause);
 		}
 
 		/**
-		 * Unblocks the camera switch button (e.g. camera permission granted).
+		 * Unblocks the camera switch button (e.g. camera permission granted) and writes the paired record
+		 * once the button has actually come free.
+		 *
+		 * @param {object} [options]
+		 * @param {?string} [options.cause] - a `CameraBlockCause` value
+		 * @param {boolean} [options.announce] - passed through to the view port as it stands
 		 */
-		unblockCameraButton() {
-			this.viewPort?.unblockSwitchCamera();
+		unblockCameraButton(options = {}) {
+			this.viewPort?.unblockSwitchCamera(viewPortOptions(options));
+			if (this.#isCameraButtonFree()) {
+				this.#writeCameraBlockState(false, options.cause);
+			}
+		}
+		#writeCameraBlockState(blocked, cause) {
+			if (!this.logSource) {
+				return;
+			}
+			writeCameraBlockState({
+				blocked,
+				cause,
+				source: this.logSource,
+				log: this.log
+			});
 		}
 
 		/**
@@ -37968,19 +38514,28 @@ this.BX = this.BX || {};
 		}
 
 		/**
-		 * Updates camera and microphone button blocked state based on broadcast permissions.
-		/**
 		 * Blocks or unblocks a device button while the stream is being published.
 		 *
 		 * @param {'camera'|'microphone'} device
 		 * @param {boolean} isPublishing
+		 * @param {object} [options]
+		 * @param {boolean} [options.announce] - passed through to the view port for the camera button
 		 */
-		updatePublishingState(device, isPublishing) {
+		updatePublishingState(device, isPublishing, options = {}) {
 			if (device === 'camera') {
+				const {
+					announce
+				} = options;
 				if (isPublishing) {
-					this.blockCameraButton();
+					this.blockCameraButton({
+						cause: CameraBlockCause.PublishingHold,
+						announce
+					});
 				} else {
-					this.unblockCameraButton();
+					this.unblockCameraButton({
+						cause: CameraBlockCause.PublishingFinished,
+						announce
+					});
 				}
 			} else if (device === 'microphone') {
 				if (isPublishing) {
@@ -37990,11 +38545,22 @@ this.BX = this.BX || {};
 				}
 			}
 		}
+
+		/**
+		 * Updates camera and microphone button blocked state based on broadcast permissions.
+		 *
+		 * @param {boolean} canBroadcastCam
+		 * @param {boolean} canBroadcastMic
+		 */
 		updatePermissionButtons(canBroadcastCam, canBroadcastMic) {
 			if (canBroadcastCam) {
-				this.unblockCameraButton();
+				this.unblockCameraButton({
+					cause: CameraBlockCause.PermissionGranted
+				});
 			} else {
-				this.blockCameraButton();
+				this.blockCameraButton({
+					cause: CameraBlockCause.NoBroadcastPermission
+				});
 			}
 			if (canBroadcastMic) {
 				this.unblockMicrophoneButton();
@@ -38046,6 +38612,7 @@ this.BX = this.BX || {};
 		 */
 		destroy() {
 			this.viewPort = null;
+			this.log = null;
 		}
 	}
 
@@ -39979,10 +40546,11 @@ this.BX = this.BX || {};
 		 */
 		exitFullScreen() {
 			if (document.exitFullscreen) {
-				document.exitFullscreen().catch(() => {});
+				return document.exitFullscreen().catch(() => {});
 			} else if (document.webkitExitFullscreen) {
-				document.webkitExitFullscreen().catch(() => {});
+				return Promise.resolve(document.webkitExitFullscreen()).catch(() => {});
 			}
+			return Promise.resolve();
 		}
 
 		/**
@@ -40765,16 +41333,80 @@ this.BX = this.BX || {};
 		turnOnCamera: 'CALL_CAMERA_RECOVERY_TURN_ON_CAMERA'
 	});
 
+	/**
+	 * What a stop code of the balancer means for the user: the outcome does not depend on the scheme
+	 * that delivered the code.
+	 */
+	const ServerRefusalKind = Object.freeze({
+		serverUnavailable: 'serverUnavailable',
+		accessDenied: 'accessDenied',
+		roomClosed: 'roomClosed'
+	});
+
+	/**
+	 * Sent from the conference window to the main window of the desktop: the call window of the
+	 * conference closes together with its notifications, so the toast is shown by the main window.
+	 */
+	const CONFERENCE_ROOM_CLOSED_DESKTOP_EVENT = 'CallEvents::conferenceRoomClosed';
+	const STOP_CODE_KINDS = Object.freeze({
+		InputError: ServerRefusalKind.serverUnavailable,
+		MalfunctioningSignaling: ServerRefusalKind.serverUnavailable,
+		AccessDenied: ServerRefusalKind.accessDenied,
+		RoomNotFound: ServerRefusalKind.roomClosed,
+		CanNotCreateRoom: ServerRefusalKind.roomClosed
+	});
+
+	// The classic scheme reports the numeric value of the code, the JWT scheme its name.
+	const STOP_CODE_KINDS_BY_NUMBER = new Map(Object.entries(STOP_CODE_KINDS).map(([name, kind]) => [JoinRequestFailedCodes[name], kind]));
+
+	/**
+	 * Classifies a stop code of the balancer that ended a join or a reconnection.
+	 * Transport failures, an aborted request and codes of callcontroller are no stop codes.
+	 *
+	 * @param {string|number} code
+	 * @returns {?string} one of ServerRefusalKind
+	 */
+	function classifyServerRefusal(code) {
+		if (main_core.Type.isNumber(code)) {
+			return STOP_CODE_KINDS_BY_NUMBER.get(code) ?? null;
+		}
+		if (main_core.Type.isString(code) && Object.prototype.hasOwnProperty.call(STOP_CODE_KINDS, code)) {
+			return STOP_CODE_KINDS[code];
+		}
+		return null;
+	}
+
+	/**
+	 * @param {string|number} code
+	 * @returns {boolean} whether the code came from the classic scheme, which reports codes as numbers
+	 */
+	function isLegacyRefusalCode(code) {
+		return main_core.Type.isNumber(code);
+	}
+
 	const BALLOON_OFFSET_CLASS_NAME = 'bx-call-control-notification-right-offset';
 
 	// Client-side fallback of Util.getCallConnectionErrorCode: an internal analytics label,
 	// never a code to show the user.
 	const CLIENT_UNCLASSIFIED_ERROR_CODE$1 = 'CLIENT_UNCLASSIFIED';
 
+	// Codes that name nothing the user could act on or pass to support: the label above and the
+	// catch-all of the engine. The shared mapping keeps them out of its text too.
+	const OPAQUE_ERROR_CODES = new Set([CLIENT_UNCLASSIFIED_ERROR_CODE$1, StartCallErrorCode.UnknownError]);
+
 	// Start failures caused by our infrastructure: a self test would send the user looking for a problem
 	// on their side. Codes of callcontroller (callcontroller/lib/CallError.php) and names of balancer
 	// join failures (sdk/const JoinRequestFailedCodes, as Util.getCallConnectionErrorCode reports them).
-	const SERVER_SIDE_ERROR_CODES = new Set(['MEDIA_SERVER_ERROR', 'WRONG_PARAMETERS', 'CanNotCreateRoom', 'MalfunctioningSignaling']);
+	const SERVER_SIDE_ERROR_CODES = new Set(['MEDIA_SERVER_ERROR', 'WRONG_PARAMETERS', 'CanNotCreateRoom', 'MalfunctioningSignaling', 'InputError']);
+
+	// The name the balancer refuses a join with. Not the code of callcontroller
+	// (StartCallErrorCode.AccessDenied), which keeps its own phrase.
+	const BALANCER_ACCESS_DENIED_CODE = 'AccessDenied';
+
+	// A room the balancer did not find is a failure on our side only for a join that had to create it:
+	// a join by uuid reads it as a finished call.
+	const ROOM_NOT_FOUND_CODE = 'RoomNotFound';
+	const START_FAILURE_SCREEN_CODES = new Set([...SERVER_SIDE_ERROR_CODES, BALANCER_ACCESS_DENIED_CODE]);
 
 	/**
 	 * Manages in-call notification popups and hint overlays (mute, network, VPN, unsupported, etc.).
@@ -40812,6 +41444,7 @@ this.BX = this.BX || {};
 			this.allowMutePopup = true;
 			this.reconnectionBalloon = null;
 			this.localRecordStartFailedBalloon = null;
+			this.cameraNotFoundBalloon = null;
 			this.microphoneMutedBySystemBalloon = null;
 			this.remoteVideoMutedBalloon = null;
 			this.mediaDevicesResetStateHintBalloon = null;
@@ -40864,6 +41497,31 @@ this.BX = this.BX || {};
 			if (this.localRecordStartFailedBalloon) {
 				this.localRecordStartFailedBalloon.close();
 				this.localRecordStartFailedBalloon = null;
+			}
+		}
+
+		/**
+		 * Shows that the click found no camera to turn on. The click repeats while the list of cameras
+		 * stays empty, so a repeated refusal replaces the open balloon instead of stacking one more on
+		 * top of it.
+		 */
+		showCameraNotFound() {
+			this.closeCameraNotFoundBalloon();
+			this.cameraNotFoundBalloon = this.#notify({
+				content: main_core.Text.encode(main_core.Loc.getMessage('CALL_ERROR_CAMERA_NOT_FOUND')),
+				position: 'top-right',
+				autoHideDelay: 5000,
+				closeButton: true
+			});
+		}
+
+		/**
+		 * Closes the camera-not-found balloon if it is open.
+		 */
+		closeCameraNotFoundBalloon() {
+			if (this.cameraNotFoundBalloon) {
+				this.cameraNotFoundBalloon.close();
+				this.cameraNotFoundBalloon = null;
 			}
 		}
 
@@ -40955,6 +41613,7 @@ this.BX = this.BX || {};
 		 * @param {object} params
 		 * @param {HTMLElement|null} params.bindElement - resolved by the controller
 		 * @param {string} params.initiatorName
+		 * @param {string} [params.initiatorGender='M'] - picks the gendered form of the phrase
 		 */
 		showRiseYouHandToTalkNotification(params) {
 			if (!this.viewPort) {
@@ -40967,6 +41626,7 @@ this.BX = this.BX || {};
 				this.mutePopup.close();
 				this.mutePopup = null;
 			}
+			const phraseKey = params.initiatorGender === 'F' ? 'CALL_ADMIN_PROHIBITED_TURN_ON_PARTICIPANTS_MICROPHONES_HINT_F' : 'CALL_ADMIN_PROHIBITED_TURN_ON_PARTICIPANTS_MICROPHONES_HINT_M';
 			const hint = CallHint.notification({
 				scenario: CallHintScenario.FloorRequest,
 				callFolded: !params.bindElement,
@@ -40979,7 +41639,7 @@ this.BX = this.BX || {};
 				customRender() {
 					// the phrase carries layout placeholders, so it becomes markup first and takes the name
 					// only afterwards
-					const markup = main_core.Loc.getMessage('CALL_ADMIN_PROHIBITED_TURN_ON_PARTICIPANTS_MICROPHONES_HINT', {
+					const markup = main_core.Loc.getMessage(phraseKey, {
 						'[hint-label]': '<div class="bx-call-view-popup-call-hint-text" data-testid="call-hint-text">',
 						'[/hint-label]': '</div>',
 						'#RISE_HAND_ICON#': '<div class="ui-btn bx-call-view-popup-call-hint-hand-raise-icon"' + ' data-testid="call-hint-hand-raise-icon"></div>',
@@ -41260,13 +41920,14 @@ this.BX = this.BX || {};
 			});
 
 			// A11y: the red balloon is visual only; announce the state to assistive technology
-			// so screen reader users are informed (WCAG 4.1.3). Lazy-load ui.a11y only when a
-			// critical QoS notification actually fires.
+			// so screen reader users are informed (WCAG 4.1.3). Polite like every announcement of
+			// this layer: a connection notice is a status, not an alert worth cutting the reader
+			// off. Lazy-load ui.a11y only when a critical QoS notification actually fires.
 			if (title) {
 				main_core.Runtime.loadExtension('ui.a11y').then(({
 					LiveAnnouncer
 				}) => {
-					LiveAnnouncer.announce(title, 'assertive');
+					LiveAnnouncer.announce(title, 'polite');
 				});
 			}
 		}
@@ -41392,7 +42053,12 @@ this.BX = this.BX || {};
 			}
 			const userModel = this.#getUserModel(event.userId);
 			const gender = userModel?.data?.gender ? userModel.data.gender.toUpperCase() : 'M';
-			const iconClass = type === 'audio' ? 'mic' : 'cam';
+			const iconMap = {
+				audio: 'mic',
+				video: 'cam',
+				screenshare: 'screenshare'
+			};
+			const iconClass = iconMap[type];
 			const phraseMap = {
 				audio: 'CALL_USER_TURNED_OFF_MIC_FOR_ALL_MSGVER_1',
 				video: 'CALL_USER_TURNED_OFF_CAM_FOR_ALL_MSGVER_1',
@@ -41493,8 +42159,9 @@ this.BX = this.BX || {};
 		 *
 		 * @param {object} data - event.data (eft, act, fromUserId)
 		 * @param {number} currentUserId
-		 * @returns {{ isAllow: boolean, initiatorName: string }|undefined} what both controllers read:
-		 *   whether the change allows and who made it; undefined on the early exit, which shows nothing
+		 * @returns {{ isAllow: boolean, initiatorName: string, initiatorGender: string }|undefined} what both
+		 *   controllers read: whether the change allows and who made it; undefined on the early exit, which
+		 *   shows nothing
 		 */
 		showRoomSettingsChangedNotification(data, currentUserId) {
 			if (!this.viewPort) {
@@ -41541,7 +42208,8 @@ this.BX = this.BX || {};
 			});
 			return {
 				isAllow,
-				initiatorName: initiatorUserModel?.data?.name || ''
+				initiatorName: initiatorUserModel?.data?.name || '',
+				initiatorGender
 			};
 		}
 
@@ -41716,16 +42384,20 @@ this.BX = this.BX || {};
 		 * Handles call failure by showing appropriate UI.
 		 *
 		 * @param {object} params
+		 * @param {boolean} [params.mustCreate] - the failed join had to create the room
 		 */
 		handleCallFailure({
 			errorCode,
 			isHttps,
-			viewPort
+			viewPort,
+			mustCreate = false
 		}) {
 			const {
 				errorMessage,
 				isUnknownError
-			} = this.getCallFailureMessage(errorCode, isHttps);
+			} = this.getCallFailureMessage(errorCode, isHttps, {
+				mustCreate
+			});
 			if (viewPort) {
 				if (isUnknownError) {
 					viewPort.showSelfTest();
@@ -41748,38 +42420,109 @@ this.BX = this.BX || {};
 		 * @param {object} params
 		 * @param {string|number} params.errorCode
 		 * @param {*} params.viewPort
+		 * @param {boolean} [params.mustCreate] - the failed join had to create the room
 		 * @returns {boolean} whether the code was a failure on our side and the error was shown
 		 */
 		handleServerSideStartFailure({
 			errorCode,
-			viewPort
+			viewPort,
+			mustCreate = false
 		}) {
-			if (!SERVER_SIDE_ERROR_CODES.has(errorCode)) {
+			const isScreenCode = START_FAILURE_SCREEN_CODES.has(errorCode) || mustCreate && errorCode === ROOM_NOT_FOUND_CODE;
+			if (!isScreenCode) {
 				return false;
 			}
 			this.handleCallFailure({
 				errorCode,
 				isHttps: true,
-				viewPort
+				viewPort,
+				mustCreate
 			});
 			return true;
+		}
+
+		/**
+		 * Shows the outcome of a reconnection the balancer refused with a stop code, without the self test:
+		 * the user has nothing to check on their side.
+		 *
+		 * A closed room is left to the caller, which leaves the call and tells the user it is finished, except
+		 * for the first entry of the classic scheme: its code does not tell a closed room from a room that could
+		 * not be created.
+		 *
+		 * @param {object} params
+		 * @param {string} params.kind - one of ServerRefusalKind
+		 * @param {boolean} params.wasConnected - the media connection had been established before the refusal
+		 * @param {boolean} params.isLegacy - the code came from the classic scheme
+		 * @param {*} params.viewPort
+		 * @returns {'screen'|'roomClosed'}
+		 */
+		handleReconnectRefusal({
+			kind,
+			wasConnected,
+			isLegacy,
+			viewPort
+		}) {
+			if (kind === ServerRefusalKind.roomClosed && (wasConnected || !isLegacy)) {
+				return 'roomClosed';
+			}
+			const text = this.#getReconnectRefusalMessage(kind, wasConnected);
+			if (viewPort) {
+				viewPort.showFatalError({
+					text
+				});
+			} else {
+				this.showNotification(text);
+			}
+			return 'screen';
+		}
+
+		/**
+		 * @param {string} kind - one of ServerRefusalKind
+		 * @param {boolean} wasConnected
+		 * @returns {string}
+		 */
+		#getReconnectRefusalMessage(kind, wasConnected) {
+			if (kind === ServerRefusalKind.accessDenied) {
+				return main_core.Loc.getMessage('CALL_ERROR_JOIN_ACCESS_DENIED');
+			}
+			if (kind === ServerRefusalKind.serverUnavailable && wasConnected) {
+				return main_core.Loc.getMessage('CALL_ERROR_JOIN_FAILED');
+			}
+			return main_core.Loc.getMessage('CALL_ERROR_SERVER_UNAVAILABLE');
 		}
 
 		/**
 		 * Tells the user that an entry did not go through, as a toast.
 		 *
 		 * Unlike `handleCallFailure` this never addresses the call window: an entry that failed on the
-		 * way in never built one, and the user still has to learn that the call was not joined. The text
-		 * is the same mapping a failure of a running call shows.
+		 * way in never built one, and the user still has to learn that the call was not joined.
+		 *
+		 * A classified failure shares its text with a failure of a running call. The tail of that mapping
+		 * does not: it names a call that could not be created, while the user was answering an incoming
+		 * one, so the entry says it in words of its own.
 		 *
 		 * @param {string|number} errorCode
 		 * @param {boolean} [isHttps]
 		 */
 		showCallFailureNotification(errorCode, isHttps = true) {
 			const {
-				errorMessage
+				errorMessage,
+				isUnknownError
 			} = this.getCallFailureMessage(errorCode, isHttps);
-			this.showNotification(errorMessage);
+			this.showNotification(isUnknownError ? this.#getJoinFailureMessage(errorCode) : errorMessage);
+		}
+
+		/**
+		 * What the user reads when the entry failed for a reason the shared mapping has no branch for.
+		 * The code goes along so support has something to go by — unless it is one that says nothing.
+		 *
+		 * @param {string|number} errorCode
+		 * @returns {string}
+		 */
+		#getJoinFailureMessage(errorCode) {
+			return OPAQUE_ERROR_CODES.has(errorCode) ? main_core.Loc.getMessage('CALL_ERROR_JOIN_FAILED') : main_core.Loc.getMessage('CALL_ERROR_JOIN_FAILED_WITH_CODE', {
+				'#ERROR_CODE#': errorCode
+			});
 		}
 
 		/**
@@ -41815,9 +42558,13 @@ this.BX = this.BX || {};
 		 *
 		 * @param {string|number} errorCode
 		 * @param {boolean} isHttps
+		 * @param {object} [options]
+		 * @param {boolean} [options.mustCreate] - the failed join had to create the room
 		 * @returns {{ errorMessage: string, isUnknownError: boolean }}
 		 */
-		getCallFailureMessage(errorCode, isHttps = true) {
+		getCallFailureMessage(errorCode, isHttps = true, {
+			mustCreate = false
+		} = {}) {
 			let errorMessage = '';
 			let isUnknownError = false;
 			switch (errorCode) {
@@ -41853,6 +42600,9 @@ this.BX = this.BX || {};
 				case StartCallErrorCode.NotReadableError:
 					errorMessage = main_core.Loc.getMessage('IM_CALL_ERROR_HARDWARE');
 					break;
+				case BALANCER_ACCESS_DENIED_CODE:
+					errorMessage = main_core.Loc.getMessage('CALL_ERROR_JOIN_ACCESS_DENIED');
+					break;
 				default:
 					if (errorCode === StartCallErrorCode.AuthorizeError) {
 						errorMessage = main_core.Loc.getMessage('IM_CALL_ERROR_AUTHORIZATION');
@@ -41860,7 +42610,7 @@ this.BX = this.BX || {};
 						errorMessage = main_core.Loc.getMessage('IM_CALL_ERROR_AUTHORIZATION');
 					} else if (Number(errorCode) === 403) {
 						errorMessage = main_core.Loc.getMessage('IM_CALL_ERROR_HARDWARE_ACCESS_DENIED');
-					} else if (SERVER_SIDE_ERROR_CODES.has(errorCode)) {
+					} else if (SERVER_SIDE_ERROR_CODES.has(errorCode) || mustCreate && errorCode === ROOM_NOT_FOUND_CODE) {
 						errorMessage = main_core.Loc.getMessage('CALL_ERROR_SERVER_UNAVAILABLE');
 					} else {
 						isUnknownError = true;
@@ -42166,6 +42916,7 @@ this.BX = this.BX || {};
 			}
 			this.closeReconnectingBalloon();
 			this.closeLocalRecordStartFailedBalloon();
+			this.closeCameraNotFoundBalloon();
 			this.closeMicrophoneMutedBySystem();
 			this.closeRemoteVideoMutedBalloon();
 			this.closeMediaDevicesResetStateHint();
@@ -45516,6 +46267,13 @@ this.BX = this.BX || {};
 			notificationBody: main_core.Loc.getMessage('CALL_MULTI_TAB_NOTIFICATION_BODY')
 		});
 		#alreadyFinishedShownUuids = new Set();
+
+		// A stop code of the balancer comes twice: as ReconnectingFailed, then as the failure or the leave it turns
+		// into. It is kept from the first to be shown at the second, once.
+		#pendingServerRefusal = null;
+
+		// The call whose window was closed for a closed room; a failure it still raises is not shown.
+		#closedRoomCallUuid = null;
 		#onIncomingCallHandledStorageChange = event => {
 			const [storageEvent] = event.getData() ?? [];
 			this.handleIncomingCallHandledStorageEvent(storageEvent);
@@ -45534,19 +46292,20 @@ this.BX = this.BX || {};
 			if (!callUuid || this.#alreadyFinishedShownUuids.has(callUuid)) {
 				return;
 			}
-			this.#alreadyFinishedShownUuids.add(callUuid);
-			// Bound the dedup set so it cannot grow unbounded over a long session.
-			if (this.#alreadyFinishedShownUuids.size > 100) {
-				const oldest = this.#alreadyFinishedShownUuids.values().next().value;
-				this.#alreadyFinishedShownUuids.delete(oldest);
-			}
 
-			// If the dead call is the one currently ringing, drop it synchronously:
+			// The call of an open window leaves the regular way: the window closes and the media is released.
+			if (this.currentCall?.uuid === callUuid && this.viewPort) {
+				this.#reconnectSeriesReporter.reportCallLost();
+				this.#storeHandledIncomingCall(this.currentCall);
+				this.#closedRoomCallUuid = callUuid;
+				this.leaveCurrentCall();
+			}
+			// Otherwise, if the dead call is the one currently ringing, drop it synchronously:
 			// mark it answered/declined, close its card, tear down its connection and
 			// clear currentCall. Closing the card alone leaves currentCall set, which
 			// makes prepareIncomingCall reject the next incoming call until a deferred
 			// Pull finish clears it — or forever if the recovery request fails.
-			if (this.currentCall?.uuid === callUuid) {
+			else if (this.currentCall?.uuid === callUuid) {
 				// The room the reconnect went after is gone, and this branch folds the call up on its own,
 				// past every other point where an open series would learn its outcome.
 				this.#reconnectSeriesReporter.reportCallLost();
@@ -45556,13 +46315,26 @@ this.BX = this.BX || {};
 				this.#teardownCallConnection();
 				this.currentCall = null;
 			}
+			this.#showCallAlreadyFinishedToast(callUuid);
+		};
+		#showCallAlreadyFinishedToast(callUuid) {
+			if (!callUuid || this.#alreadyFinishedShownUuids.has(callUuid)) {
+				return false;
+			}
+			this.#alreadyFinishedShownUuids.add(callUuid);
+			// Bound the dedup set so it cannot grow unbounded over a long session.
+			if (this.#alreadyFinishedShownUuids.size > 100) {
+				const oldest = this.#alreadyFinishedShownUuids.values().next().value;
+				this.#alreadyFinishedShownUuids.delete(oldest);
+			}
 			ui_notification.Center.notify({
 				content: main_core.Text.encode(main_core.Loc.getMessage('CALL_ALREADY_FINISHED_NOTIFICATION')),
 				position: 'top-right',
 				autoHideDelay: 5000,
 				closeButton: true
 			});
-		};
+			return true;
+		}
 		#startingCallLogContext = null;
 
 		// Live snapshot for accident log records; must stay cheap and exception-free
@@ -45633,9 +46405,11 @@ this.BX = this.BX || {};
 			this.hideIncomingCallTimeout = 0;
 			this.ignoreDeclinedCallsTimeout = {};
 			this.ignoreIncomingNotificationTimeouts = {};
+			this.callViewFloorRequestTimeout = null;
 			this.resizeObserver = new BX.ResizeObserver(this._onResize.bind(this));
 			this.loopTimers = {};
 			this.lastCalledChangeSettingsUserName = BX.message('CALL_DEFAULT_NAME_OF_MODERATOR');
+			this.lastCalledChangeSettingsUserGender = 'M';
 			this.isCallHangupButtonPressed = false;
 			this.callMultiBroadcastClient = null;
 			this.savedScreenStream = null;
@@ -45846,6 +46620,11 @@ this.BX = this.BX || {};
 					if (status) {
 						this.notificationService?.showVpnIsActiveNotification();
 					}
+				});
+
+				// The conference window closes together with its notifications, so its closed room is told here.
+				im_v2_lib_desktopApi.DesktopApi.subscribe(CONFERENCE_ROOM_CLOSED_DESKTOP_EVENT, callUuid => {
+					this.#showCallAlreadyFinishedToast(callUuid);
 				});
 			}
 			if (window.VoxImplant) {
@@ -46519,6 +47298,8 @@ this.BX = this.BX || {};
 			}
 		}
 		bindCallEvents() {
+			this.#pendingServerRefusal = null;
+			this.#closedRoomCallUuid = null;
 			this.currentCall.addEventListener(CallEvent.onUserInvited, this._onCallUserInvitedHandler);
 			this.currentCall.addEventListener(CallEvent.onUserJoined, this._onCallUserJoinedHandler);
 			this.currentCall.addEventListener(CallEvent.onDestroy, this._onCallDestroyHandler);
@@ -46812,7 +47593,15 @@ this.BX = this.BX || {};
 		}
 		_initUiServices() {
 			this.buttonStateService = new ButtonStateService({
-				viewPort: this.viewPort
+				viewPort: this.viewPort,
+				logSource: CameraRefusalSource.Core,
+				log: line => this.log(line)
+			});
+
+			// The initial blocked set reaches the view through its own configuration (@see getBlockedButtons),
+			// so this call changes nothing there; the journal is what needs to know the button starts blocked.
+			this.buttonStateService.blockCameraButton({
+				cause: CameraBlockCause.InitialState
 			});
 			this.layoutService = new LayoutService({
 				viewPort: this.viewPort,
@@ -47883,7 +48672,8 @@ this.BX = this.BX || {};
 					}
 					this.#onCallFailure({
 						code: errorCode,
-						message: error.message || ''
+						message: error.message || '',
+						mustCreate: true
 					});
 					this.layoutService?.stopLocalStream();
 				}
@@ -48369,6 +49159,9 @@ this.BX = this.BX || {};
 		}
 		hasVisibleCall() {
 			return Boolean(this.viewPort && this.viewPort.visible && this.viewPort.size == call_mapping.ViewSize.Full);
+		}
+		hasFoldedCall() {
+			return Boolean(this.viewPort && this.layoutService?.isFolded);
 		}
 
 		/**
@@ -49589,6 +50382,7 @@ this.BX = this.BX || {};
 				} else {
 					this.notificationService?.showRiseYouHandToTalkNotification({
 						initiatorName: this.lastCalledChangeSettingsUserName,
+						initiatorGender: this.lastCalledChangeSettingsUserGender,
 						bindElement: this.layoutService?.isFolded ? null : this.viewPort?.buttons?.microphone?.elements?.icon
 					});
 				}
@@ -50165,6 +50959,12 @@ this.BX = this.BX || {};
 		_onCallViewToggleVideoButtonClickHandler(e) {
 			if (!Hardware.initialized) {
 				this.#logCameraToggleRejected(e, call_lib_mediaLog.MediaReason.NoHardware);
+				// No balloon here: the state is about the hardware report, not about the camera.
+				writeCameraRefusal({
+					reason: CameraRefusalReason.HardwareNotInitialized,
+					source: CameraRefusalSource.Core,
+					log: line => this.log(line)
+				});
 				return;
 			}
 
@@ -50173,6 +50973,14 @@ this.BX = this.BX || {};
 			this.#backgroundPublication.forgetCameraTakenByFailure();
 			if (e.video && Object.values(Hardware.cameraList).length === 0) {
 				this.#logCameraToggleRejected(e, call_lib_mediaLog.MediaReason.NoDevices);
+				// The journal takes every click: the repeats are what tells a single refusal from a dead
+				// button. The balloon lives in one instance, so it replaces itself instead of piling up.
+				writeCameraRefusal({
+					reason: CameraRefusalReason.NoCameraDevices,
+					source: CameraRefusalSource.Core,
+					log: line => this.log(line)
+				});
+				this.notificationService?.showCameraNotFound();
 				return;
 			}
 			Hardware.setIsCameraOn({
@@ -50666,6 +51474,13 @@ this.BX = this.BX || {};
 			if (!this.#isEventFromSlotCall(e?.call)) {
 				return;
 			}
+			const serverRefusal = this.#takeServerRefusal(e?.call ?? this.currentCall);
+
+			// The window of a closed room is already gone with its balloon; a late failure must not reopen it.
+			const failedCallUuid = (e?.call ?? this.currentCall)?.uuid;
+			if (failedCallUuid && failedCallUuid === this.#closedRoomCallUuid) {
+				return;
+			}
 			this.viewPort?.notifyConnectionLost();
 			const errorCode = e.code || e.name || e.error;
 			main_core_events.EventEmitter.emit('CallEvents::callStartFailed', {
@@ -50691,13 +51506,34 @@ this.BX = this.BX || {};
 			if (e.name === 'VoxConnectionError' || e.name === 'AuthResult') {
 				Util.reportConnectionResult(e.call.id, false);
 			}
-			this.notificationService?.handleCallFailure({
-				errorCode,
-				isHttps: this.isHttps,
-				viewPort: this.viewPort
-			});
+			let closedRoomUuid = null;
+			if (serverRefusal) {
+				if (this.#showServerRefusal(serverRefusal) === 'roomClosed') {
+					closedRoomUuid = serverRefusal.callUuid;
+				}
+			} else {
+				this.notificationService?.handleCallFailure({
+					errorCode,
+					isHttps: this.isHttps,
+					viewPort: this.viewPort,
+					mustCreate: e.mustCreate === true
+				});
+			}
 			this.messengerFacade.stopRepeatSound('dialtone');
 			this.autoCloseCallView = false;
+			this.#destroyFailedCall();
+			if (closedRoomUuid) {
+				this.viewPort?.close();
+				this.#showCallAlreadyFinishedToast(closedRoomUuid);
+			}
+		}
+
+		/**
+		 * Tears down a call that failed and keeps the window with what it shows about the failure.
+		 * The call is destroyed with its listeners removed, so neither onLeave nor onDestroy runs the
+		 * regular teardown.
+		 */
+		#destroyFailedCall() {
 			if (this.currentCall) {
 				// This branch destroys the call itself, so neither onLeave nor onDestroy reaches the
 				// controller: a series that broke together with the call would lose its outcome here.
@@ -50857,6 +51693,7 @@ this.BX = this.BX || {};
 			if (!this.#isEventFromSlotCall(e?.call)) {
 				return;
 			}
+			this.#pendingServerRefusal = null;
 			this.#storeHandledIncomingCall(e?.call ?? this.currentCall);
 
 			// A classic-scheme call reaches the controller by this event alone, without onLeave.
@@ -51029,15 +51866,11 @@ this.BX = this.BX || {};
 			if (!this.viewPort) {
 				return;
 			}
-			if (e.publishing) {
-				this.viewPort.blockSwitchCamera({
-					announce: false
-				});
-			}
+
 			// The view keeps one blocked flag per button, so releasing our hold must not lift a block another
 			// reason still holds: the right to broadcast video and a legacy mobile participant share this button.
-			else if (Util.havePermissionToBroadcast('cam') && !this.cameraBlockedForLegacyMobile) {
-				this.viewPort.unblockSwitchCamera({
+			if (e.publishing || Util.havePermissionToBroadcast('cam') && !this.cameraBlockedForLegacyMobile) {
+				this.buttonStateService?.updatePublishingState('camera', e.publishing, {
 					announce: false
 				});
 			}
@@ -51159,7 +51992,9 @@ this.BX = this.BX || {};
 		_onBlockUnblockCamMicButtons() {
 			this.#logBroadcastRightLoss();
 			if (Util.havePermissionToBroadcast('cam')) {
-				this.buttonStateService?.unblockCameraButton();
+				this.buttonStateService?.unblockCameraButton({
+					cause: CameraBlockCause.PermissionGranted
+				});
 			} else {
 				this.buttonStateService?.blockCameraButton();
 			}
@@ -51232,12 +52067,14 @@ this.BX = this.BX || {};
 			if (content !== null && content !== undefined) {
 				const newRole = e.data.role.toUpperCase();
 				if (newRole === Util.UsersRoles.ADMIN || newRole === Util.UsersRoles.MANAGER) {
+					this.#clearPromotedAdminTimeout();
 					this.promotedToAdminTimeout = setTimeout(() => this.notificationService?.createCallControlNotify({
 						content,
 						isAllow: true
 					}), this.promotedToAdminTimeoutValue);
 					this.notificationService?.closeRiseYouHandToTalkPopup();
 				} else {
+					this.#clearPromotedAdminTimeout();
 					this.notificationService?.createCallControlNotify({
 						content
 					});
@@ -51259,8 +52096,10 @@ this.BX = this.BX || {};
 			}
 			if (e.data.eft === true && e.data.act === 'audio' && !Util.havePermissionToBroadcast('mic')) {
 				this.lastCalledChangeSettingsUserName = result?.initiatorName ?? '';
+				this.lastCalledChangeSettingsUserGender = result?.initiatorGender ?? 'M';
 				this.notificationService?.showRiseYouHandToTalkNotification({
 					initiatorName: this.lastCalledChangeSettingsUserName,
+					initiatorGender: this.lastCalledChangeSettingsUserGender,
 					bindElement: this.layoutService?.isFolded ? null : this.viewPort?.buttons?.microphone?.elements?.icon
 				});
 			}
@@ -51363,6 +52202,41 @@ this.BX = this.BX || {};
 		}
 		_onReconnectingFailed(e) {
 			this.#reconnectSeriesReporter.reportSeriesFailed(e?.error);
+			const code = e?.error?.code;
+			const wasConnected = e?.error?.wasConnected;
+			const kind = classifyServerRefusal(code);
+			const isLegacy = isLegacyRefusalCode(code);
+			// A closed room of the JWT scheme is told by CALL_ALREADY_FINISHED_EVENT of the join helper.
+			if (!kind || !main_core.Type.isBoolean(wasConnected) || kind === ServerRefusalKind.roomClosed && !isLegacy) {
+				return;
+			}
+			this.#pendingServerRefusal = {
+				callId: Util.getCallIdentifier(e.call),
+				callUuid: e.call?.uuid || Util.getCallIdentifier(e.call),
+				kind,
+				wasConnected,
+				isLegacy
+			};
+		}
+		#takeServerRefusal(call) {
+			const refusal = this.#pendingServerRefusal;
+			this.#pendingServerRefusal = null;
+			if (!refusal || !call || refusal.callId !== Util.getCallIdentifier(call)) {
+				return null;
+			}
+			return refusal;
+		}
+
+		/**
+		 * @return {'screen'|'roomClosed'|null}
+		 */
+		#showServerRefusal(refusal) {
+			return this.notificationService?.handleReconnectRefusal({
+				kind: refusal.kind,
+				wasConnected: refusal.wasConnected,
+				isLegacy: refusal.isLegacy,
+				viewPort: this.viewPort
+			}) ?? null;
 		}
 		#onReconnectSeriesOutcome(e) {
 			this.#reconnectSeriesReporter.reportSeriesOutcome(e);
@@ -51462,13 +52336,12 @@ this.BX = this.BX || {};
 					return;
 				}
 			}
-			const myInstanceId = this.currentCall?.instanceId;
 			const candidates = command === 'Call::usersAnswered' ? Array.isArray(params?.senders) ? params.senders : [] : [params];
 
-			// Without a local instanceId yet (currentCall not created here), any self-answer
-			// with a non-empty callInstanceId is by definition elsewhere — we just haven't
-			// created our local call object on this device.
-			const elsewhere = candidates.some(entry => Number(entry?.senderId) === this.userId && entry?.callInstanceId && (!myInstanceId || entry.callInstanceId !== myInstanceId));
+			// Without a local call object (not created here yet), any self-answer with a non-empty
+			// callInstanceId is by definition elsewhere — we just haven't created ours on this
+			// device. With one, the object answers for its own episodes: a past one is still ours.
+			const elsewhere = candidates.some(entry => Number(entry?.senderId) === this.userId && entry?.callInstanceId && (!this.currentCall || !this.currentCall.isOwnInstanceId(entry.callInstanceId)));
 			if (!elsewhere) {
 				return;
 			}
@@ -51548,6 +52421,20 @@ this.BX = this.BX || {};
 			if (!this.#isEventFromSlotCall(e?.call)) {
 				return;
 			}
+
+			// Only a local leave is the end of a call the balancer refused; a remote one may be ignored below.
+			const serverRefusal = e.local ? this.#takeServerRefusal(e.call ?? this.currentCall) : null;
+			const serverRefusalOutcome = serverRefusal ? this.#showServerRefusal(serverRefusal) : null;
+			if (serverRefusalOutcome === 'screen') {
+				// The window keeps the screen of the refusal: the call is torn down as a failed one, not left.
+				this.#storeHandledIncomingCall(e.call);
+				this.autoCloseCallView = false;
+				// The destroy below removes the listeners, so the regular teardown of the leave never comes.
+				this.notificationService?.closeReconnectingBalloon();
+				this.#stopRecordOnLeave();
+				this.#destroyFailedCall();
+				return;
+			}
 			if (e.local) {
 				this.#storeHandledIncomingCall(e.call);
 			}
@@ -51577,18 +52464,7 @@ this.BX = this.BX || {};
 					reason: call_lib_mediaLog.MediaReason.Unspecified
 				}
 			});
-
-			// Best-effort record_stop for cloud recording when this leave actually ends the call:
-			// on last-user-left the engine auto-hangups and emits onLeave (onDestroy sees no record state).
-			// viewPort limits reporting to the tab hosting the call UI (mirrors the call_finish guard below).
-			if (this.currentCall && !this.#isLocalRecordStarted() && this.#canCloudRecord() && this.#isCommonRecordStarted() && Boolean(this.viewPort) && this.getActiveCallUsers().length === 0 && (this.currentCall.provider !== call_mapping.Provider.Plain || this.commonRecord.initiatorId === this.userId)) {
-				const {
-					callId,
-					callType
-				} = this.#getAnalyticsCallParams();
-				this.recordingUiService?.trackCloudRecordStopOnDisconnect(callId, callType, this.commonRecord.info, false);
-			}
-			this.#stopCommonRecord();
+			this.#stopRecordOnLeave();
 			this.documentEditorService?.resetDocumentCreated();
 			let callDetails;
 			if (this.getActiveCallUsers().length === 0 && Boolean(this.viewPort) && !this.isCallHangupButtonPressed) {
@@ -51627,6 +52503,26 @@ this.BX = this.BX || {};
 			this.emit(Events.onCallLeft, {
 				callDetails
 			});
+			if (serverRefusalOutcome === 'roomClosed') {
+				this.#showCallAlreadyFinishedToast(serverRefusal.callUuid);
+			}
+		}
+
+		/**
+		 * @group CommonRecord
+		 */
+		#stopRecordOnLeave() {
+			// Best-effort record_stop for cloud recording when this leave actually ends the call:
+			// on last-user-left the engine auto-hangups and emits onLeave (onDestroy sees no record state).
+			// viewPort limits reporting to the tab hosting the call UI (mirrors the call_finish guard in _onCallLeave).
+			if (this.currentCall && !this.#isLocalRecordStarted() && this.#canCloudRecord() && this.#isCommonRecordStarted() && Boolean(this.viewPort) && this.getActiveCallUsers().length === 0 && (this.currentCall.provider !== call_mapping.Provider.Plain || this.commonRecord.initiatorId === this.userId)) {
+				const {
+					callId,
+					callType
+				} = this.#getAnalyticsCallParams();
+				this.recordingUiService?.trackCloudRecordStopOnDisconnect(callId, callType, this.commonRecord.info, false);
+			}
+			this.#stopCommonRecord();
 		}
 		#onGetUserMediaEnded() {
 			Hardware.getCurrentDeviceList();
@@ -52245,6 +53141,7 @@ this.BX = this.BX || {};
 		#clearPromotedAdminTimeout() {
 			if (this.promotedToAdminTimeout) {
 				clearTimeout(this.promotedToAdminTimeout);
+				this.promotedToAdminTimeout = null;
 			}
 		}
 		#teardownCallUi() {
@@ -52294,20 +53191,26 @@ this.BX = this.BX || {};
 			main_core_events.EventEmitter.unsubscribe('onLocalStorageSet', this.#onIncomingCallHandledStorageChange);
 			main_core_events.EventEmitter.unsubscribe('onLocalStorageRemove', this.#onIncomingCallHandledStorageChange);
 			document.removeEventListener('visibilitychange', this._onDocumentVisibilityChangeHandler);
-
-			// Both maps hold timers that outlive the controller and still write to window and to its own
-			// state: a destroyed controller must leave nothing pending.
-			this.#clearIncomingCallTimers();
+			this.#clearPendingTimers();
 		}
-		#clearIncomingCallTimers() {
-			for (const timeoutId of Object.values(this.ignoreIncomingNotificationTimeouts)) {
-				clearTimeout(timeoutId);
+		#clearPendingTimers() {
+			clearTimeout(this.hideIncomingCallTimeout);
+			this.hideIncomingCallTimeout = 0;
+			clearTimeout(this.incomingRingtoneStartTimeout);
+			this.incomingRingtoneStartTimeout = null;
+			clearTimeout(this.incomingRingtoneBroadcastReclaimTimeout);
+			this.incomingRingtoneBroadcastReclaimTimeout = null;
+			clearTimeout(this.callViewFloorRequestTimeout);
+			this.callViewFloorRequestTimeout = null;
+			this.#clearPromotedAdminTimeout();
+			for (const timers of [this.ignoreIncomingNotificationTimeouts, this.ignoreDeclinedCallsTimeout, this.loopTimers]) {
+				for (const timeoutId of Object.values(timers)) {
+					clearTimeout(timeoutId);
+				}
 			}
 			this.ignoreIncomingNotificationTimeouts = {};
-			for (const timeoutId of Object.values(this.ignoreDeclinedCallsTimeout)) {
-				clearTimeout(timeoutId);
-			}
 			this.ignoreDeclinedCallsTimeout = {};
+			this.loopTimers = {};
 		}
 		log() {
 			if (this.currentCall) {
@@ -52434,13 +53337,18 @@ this.BX = this.BX || {};
 	exports.UserList = call_legacy_component_userList.UserList;
 	exports.BackgroundPublication = BackgroundPublication;
 	exports.ButtonStateService = ButtonStateService;
+	exports.CALL_ALREADY_FINISHED_EVENT = CALL_ALREADY_FINISHED_EVENT;
 	exports.CALL_PHONE_SVG = CALL_PHONE_SVG;
+	exports.CONFERENCE_ROOM_CLOSED_DESKTOP_EVENT = CONFERENCE_ROOM_CLOSED_DESKTOP_EVENT;
 	exports.CallAI = CallAI;
 	exports.CallCloudRecord = CallCloudRecord;
 	exports.CallCommonRecordState = CallCommonRecordState;
 	exports.CallCommonRecordType = CallCommonRecordType;
 	exports.CallScheme = CallScheme$1;
 	exports.CallStreamManager = CallStreamManager;
+	exports.CameraBlockCause = CameraBlockCause;
+	exports.CameraRefusalReason = CameraRefusalReason;
+	exports.CameraRefusalSource = CameraRefusalSource;
 	exports.CameraTrack = CameraTrack;
 	exports.CloudRecordKind = CloudRecordKind;
 	exports.CloudRecordStatus = CloudRecordStatus;
@@ -52475,6 +53383,7 @@ this.BX = this.BX || {};
 	exports.ReconnectSeriesReporter = ReconnectSeriesReporter;
 	exports.RecordingUiService = RecordingUiService;
 	exports.STREAM_QUALITY = STREAM_QUALITY;
+	exports.ServerRefusalKind = ServerRefusalKind;
 	exports.StartCallErrorCode = StartCallErrorCode;
 	exports.UnsupportedBrowserFeatures = UnsupportedBrowserFeatures;
 	exports.UserState = UserState;
@@ -52483,8 +53392,12 @@ this.BX = this.BX || {};
 	exports.WebScreenSharePopup = WebScreenSharePopup;
 	exports.buildBackgroundRepublishSteps = buildBackgroundRepublishSteps;
 	exports.canPublishProcessedVideo = canPublishProcessedVideo;
+	exports.classifyServerRefusal = classifyServerRefusal;
 	exports.getUnknownErrorType = getUnknownErrorType;
+	exports.isLegacyRefusalCode = isLegacyRefusalCode;
 	exports.isQoSEnabled = isQoSEnabled;
+	exports.writeCameraBlockState = writeCameraBlockState;
+	exports.writeCameraRefusal = writeCameraRefusal;
 
 })(this.BX.Call = this.BX.Call || {}, BX.Call.Lib, BX, BX.Messenger.v2.Lib, BX.Call.Lib, BX.Event, BX.Call.Lib, BX.Call.Lib, BX.Call.Lib, BX.Call.Mapping, BX.Call.Lib, BX.Call.Lib, BX.Call.Lib, BX.Main, BX.UI.Accessibility, BX.UI, BX.UI.Dialogs, BX.UI.Notification, BX.Messenger.Lib, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Call.Lib, BX.Call.Infrastructure, BX.Call.Application, BX.Call.Lib, BX.Messenger.v2.Lib, BX.UI, BX.Call.Lobby, BX.Call.Legacy.Component, BX.Call.Legacy.Component);
 //# sourceMappingURL=call.bundle.js.map

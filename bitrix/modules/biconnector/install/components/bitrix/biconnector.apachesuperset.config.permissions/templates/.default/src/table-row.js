@@ -1,11 +1,13 @@
 import { Runtime } from 'main.core';
 import { getRowValues, toList } from './role-rows';
 
-// Row of a stored group of tables: T<group id>, the recognizer repeats the server one.
-const GROUP_ROW_ID_PATTERN = /^T(0|[1-9]\d*)$/;
+// Row of a group of tables: T<group id> of a stored group, as the server tells it, or new_T<N> of a group
+// drawn before the save.
+export const GROUP_ROW_ID_PATTERN = /^(new_)?T(0|[1-9]\d*)$/;
 
-// Row of a table under the row of its group: T<group id>:<table code>, the recognizer repeats the server one.
-export const TABLE_ROW_ID_PATTERN = /^T(0|[1-9]\d*):(.+)$/s;
+// Row of a table under the row of its group: <row of the group>:<table code>. The rows of a stored group repeat
+// the server recognizer; the save takes the rows of a new group as the cells of the tables too.
+export const TABLE_ROW_ID_PATTERN = /^((?:new_)?T(?:0|[1-9]\d*)):(.+)$/s;
 
 // Value of a table row that follows the rights of its group.
 export const INHERIT_VALUE = '-1';
@@ -24,7 +26,7 @@ export function parseTableRowId(rightId: string): ?TableRowId
 	}
 
 	return {
-		groupRightId: `T${matches[1]}`,
+		groupRightId: matches[1],
 		tableCode: matches[2],
 	};
 }
@@ -59,8 +61,8 @@ export function collectTableRowIds(rightIds: Iterable<string>): { [tableCode: st
 }
 
 /**
- * Rows of the tables of a group, built from the row the server gives as a pattern: ordered by the title of the
- * table and then by its code, the way the server orders them.
+ * Rows of the tables of a group, built from the row the server gives as a pattern: in the order of the composition
+ * of the group, which the server keeps for it. A code given twice keeps its first place.
  */
 export function buildTableRows(
 	pattern: Object,
@@ -70,10 +72,7 @@ export function buildTableRows(
 ): Object[]
 {
 	const titleOf = (tableCode: string): string => String(tableTitles[tableCode] ?? tableCode);
-	const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-	const codes = [...new Set(tableCodes.map(String))].sort(
-		(left, right) => collator.compare(titleOf(left), titleOf(right)) || (left < right ? -1 : Number(left > right)),
-	);
+	const codes = [...new Set(tableCodes.map(String))];
 
 	return codes.map((tableCode: string) => ({
 		...Runtime.clone(pattern),

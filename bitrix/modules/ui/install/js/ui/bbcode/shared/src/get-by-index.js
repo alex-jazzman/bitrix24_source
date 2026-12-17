@@ -1,6 +1,12 @@
 import { Type } from 'main.core';
 
-export function getByIndex<T>(array: Array<T>, index: number): ?T
+/**
+ * @template T
+ * @param {Array<T>} array
+ * @param {number} index
+ * @returns {T | undefined}
+ */
+export function getByIndex(array, index)
 {
 	if (!Type.isArray(array))
 	{

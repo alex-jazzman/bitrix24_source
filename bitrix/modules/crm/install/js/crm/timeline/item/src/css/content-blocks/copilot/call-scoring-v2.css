@@ -1,5 +1,5 @@
 .crm-timeline__call-scoring-v2 {
-	--border-color: rgba(0, 0, 0, 0.1);
+	--border-color: var(--ui-color-raw-border-000-a1, rgba(0, 0, 0, 0.1));
 
 	display: flex;
 	flex-direction: row;

@@ -9,7 +9,6 @@
 
 import 'ui.fonts.opensans';
 import "./audioplayer.css";
-import 'main.polyfill.intersectionobserver';
 
 import {BitrixVue} from 'ui.vue';
 import {BaseEvent} from "main.core.events";

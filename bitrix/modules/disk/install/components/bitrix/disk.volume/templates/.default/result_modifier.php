@@ -13,6 +13,7 @@ if (!defined("B_PROLOG_INCLUDED") || B_PROLOG_INCLUDED !== true) die();
 /** @var string $componentPath */
 /** @var \Bitrix\Disk\Internals\BaseComponent $component */
 
+use Bitrix\Disk\Internal\Ui\FilesTerminology;
 use Bitrix\Disk\Ui\FileAttributes;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Web\Uri;
@@ -28,7 +29,7 @@ Loc::loadMessages(__FILE__);
 $component = $this->getComponent();
 
 
-$APPLICATION->setTitle(Loc::getMessage('DISK_VOLUME_PAGE_TITLE'));
+$APPLICATION->setTitle(FilesTerminology::getMessage('DISK_VOLUME_PAGE_TITLE'));
 
 if($component->hasErrors())
 {

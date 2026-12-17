@@ -106,6 +106,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	}
 
 	const ACTION_BUTTON_PREFIX = 'button_';
+	const SOUND_CLAIM_MESSAGE_PREFIX = 'message:';
+	const SOUND_CLAIM_NOTIFICATION_PREFIX = 'notification:';
 	const ButtonNumber = {
 		first: '1',
 		second: '2'
@@ -131,17 +133,19 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			this.#store = im_v2_application_core.Core.getStore();
 			this.#notificationService = new im_v2_provider_service_notification.NotificationService();
 			this.#subscribeToNotifierEvents();
+			im_v2_lib_soundNotification.SoundNotificationManager.getInstance().registerTab();
 		}
 		async handleIncomingMessage(params) {
 			const {
 				isImportant,
-				dialogId
+				dialogId,
+				messageId
 			} = params;
 			if (await this.#shouldSkipNotification(dialogId)) {
-				this.#playOpenedChatMessageSound(isImportant);
+				this.#playOpenedChatMessageSound(isImportant, messageId);
 				return;
 			}
-			this.#playMessageSound(isImportant);
+			this.#playMessageSound(isImportant, messageId);
 			this.#flashDesktopIcon();
 			MessageNotifierManager.getInstance().showMessage(params);
 		}
@@ -154,7 +158,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			const notification = this.#store.getters['notifications/getById'](notificationId);
 			const user = this.#store.getters['users/get'](userId);
 			if (!isSilent) {
-				im_v2_lib_soundNotification.SoundNotificationManager.getInstance().playOnce(im_v2_const.SoundType.reminder);
+				im_v2_lib_soundNotification.SoundNotificationManager.getInstance().playOnce(im_v2_const.SoundType.reminder, {
+					claimKey: this.#buildNotificationClaimKey(notificationId)
+				});
 			}
 			this.#flashDesktopIcon();
 			MessageNotifierManager.getInstance().showNotification(notification, user);
@@ -309,19 +315,38 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			const isChatOpen = this.#store.getters['application/isChatOpen'](dialogId);
 			return Boolean(document.hasFocus() && isChatOpen);
 		}
-		#playOpenedChatMessageSound(isImportant) {
+		#playOpenedChatMessageSound(isImportant, messageId) {
+			const claimKey = this.#buildMessageClaimKey(messageId);
 			if (isImportant) {
-				im_v2_lib_soundNotification.SoundNotificationManager.getInstance().forcePlayOnce(im_v2_const.SoundType.newMessage2);
+				im_v2_lib_soundNotification.SoundNotificationManager.getInstance().forcePlayOnce(im_v2_const.SoundType.newMessage2, {
+					claimKey
+				});
 				return;
 			}
-			im_v2_lib_soundNotification.SoundNotificationManager.getInstance().playOnce(im_v2_const.SoundType.newMessage2);
+			im_v2_lib_soundNotification.SoundNotificationManager.getInstance().playOnce(im_v2_const.SoundType.newMessage2, {
+				claimKey
+			});
 		}
-		#playMessageSound(isImportant) {
+		#playMessageSound(isImportant, messageId) {
+			const claimKey = this.#buildMessageClaimKey(messageId);
+			const cooldownKey = im_v2_const.SoundCategory.messages;
 			if (isImportant) {
-				im_v2_lib_soundNotification.SoundNotificationManager.getInstance().forcePlayOnce(im_v2_const.SoundType.newMessage1);
+				im_v2_lib_soundNotification.SoundNotificationManager.getInstance().forcePlayOnce(im_v2_const.SoundType.newMessage1, {
+					claimKey,
+					cooldownKey
+				});
 				return;
 			}
-			im_v2_lib_soundNotification.SoundNotificationManager.getInstance().playOnce(im_v2_const.SoundType.newMessage1);
+			im_v2_lib_soundNotification.SoundNotificationManager.getInstance().playOnce(im_v2_const.SoundType.newMessage1, {
+				claimKey,
+				cooldownKey
+			});
+		}
+		#buildMessageClaimKey(messageId) {
+			return `${SOUND_CLAIM_MESSAGE_PREFIX}${messageId}`;
+		}
+		#buildNotificationClaimKey(notificationId) {
+			return `${SOUND_CLAIM_NOTIFICATION_PREFIX}${notificationId}`;
 		}
 		#flashDesktopIcon() {
 			if (!im_v2_lib_desktop.DesktopManager.isDesktop()) {

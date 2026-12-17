@@ -479,7 +479,12 @@ class LiveFeedAjaxController extends Controller
 
 		$userIdFrom = intval($this->getUser()->getID());
 		$userIdTo = intval($this->request->getPost('userId'));
-		$iblockName = $this->request->getPost('iblockName');
+		if (!in_array($userIdTo, $this->getAdminUserIds(), true))
+		{
+			$this->errorCollection->add([new Error(Loc::getMessage('LISTS_SEAC_NOTIFY_ERROR'))]);
+			$this->sendJsonErrorResponse();
+		}
+		$iblockName = htmlspecialcharsbx((string)CIBlock::GetArrayByID($this->iblockId, 'NAME'));
 
 		$urlForAdmin = COption::GetOptionString('socialnetwork', 'user_page', '/company/personal/', $siteId);
 		$urlForAdmin = $urlForAdmin.'log/?bp_setting='.$this->iblockId;
@@ -506,6 +511,35 @@ class LiveFeedAjaxController extends Controller
 			$this->errorCollection->add(array(new Error(Loc::getMessage('LISTS_SEAC_NOTIFY_ERROR'))));
 			$this->sendJsonErrorResponse();
 		}
+	}
+
+	/**
+	 * @return int[]
+	 */
+	private function getAdminUserIds(): array
+	{
+		$rightObject = new CIBlockRights($this->iblockId);
+		$fullRightId = array_search('iblock_full', $rightObject->getRightsList(false), true);
+
+		$ids = [];
+		if ($fullRightId !== false)
+		{
+			foreach ($rightObject->getRights() as $right)
+			{
+				if ((int)$right['TASK_ID'] === (int)$fullRightId && str_starts_with($right['GROUP_CODE'], 'U'))
+				{
+					$ids[] = (int)mb_substr($right['GROUP_CODE'], 1);
+				}
+			}
+		}
+
+		$users = CUser::getList('ID', 'ASC', ['GROUPS_ID' => 1, 'ACTIVE' => 'Y'], ['FIELDS' => ['ID']]);
+		while ($user = $users->fetch())
+		{
+			$ids[] = (int)$user['ID'];
+		}
+
+		return array_values(array_unique($ids));
 	}
 
 	protected function processActionGetBizprocTemplateId()

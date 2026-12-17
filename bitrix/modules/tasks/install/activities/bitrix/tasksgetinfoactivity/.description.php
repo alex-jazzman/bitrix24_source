@@ -17,7 +17,7 @@ use Bitrix\Main\Config\Option;
 
 $arActivityDescription = (new ActivityDescription(
 	name: Loc::getMessage('TASKS_GET_INFO_NAME'),
-	description: Loc::getMessage('TASKS_GET_INFO_DESCR'),
+	description: Loc::getMessage('TASKS_GET_INFO_DESCR_MSGVER_1'),
 	type: [ActivityType::NODE->value],
 ))
 	->setClass('TasksGetInfoActivity')

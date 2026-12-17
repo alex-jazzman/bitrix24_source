@@ -25,6 +25,8 @@ this.BX = this.BX || {};
 		#showDepartmentCreationFooterInSearchTab;
 		#dialogOptions;
 		#id;
+		#allowEmptyDepartmentSelection;
+		#destroyed = false;
 		constructor(options) {
 			super();
 			this.setEventNamespace('BX.Intranet.DepartmentControl');
@@ -40,23 +42,25 @@ this.BX = this.BX || {};
 			this.#showDepartmentCreationFooterInRecentTab = options.showDepartmentCreationFooterInRecentTab === true;
 			this.#showDepartmentCreationFooterInSearchTab = options.showDepartmentCreationFooterInSearchTab === true;
 			this.#dialogOptions = main_core.Type.isObject(options.dialogOptions) ? options.dialogOptions : {};
+			this.#allowEmptyDepartmentSelection = options.allowEmptyDepartmentSelection === true;
 			this.#tagSelector = this.#initTagSelector(options);
 			this.#id = main_core.Type.isStringFilled(options.id) ? options.id : BX.Text.getRandom(5);
 		}
 		#initTagSelector(options) {
-			return new ui_entitySelector.TagSelector({
+			const defaultItems = this.getDefaultItems();
+			const tagSelector = new ui_entitySelector.TagSelector({
 				tagTextColor: '#1E8D36',
 				tagBgColor: '#D4FDB0',
-				items: this.getDefaultItems(),
+				items: [],
 				addButtonCaption: this.#addButtonCaption,
 				addButtonCaptionMore: this.#addButtonCaption,
 				events: {
 					onBeforeTagRemove: event => {
-						const selector = event.getTarget();
+						const eventSelector = event.getTarget();
 						const {
 							tag
 						} = event.getData();
-						if (selector.getTags().length === 1 && this.#isRootItem(tag)) {
+						if (!this.#allowEmptyDepartmentSelection && eventSelector.getTags().length === 1 && this.#isRootItem(tag)) {
 							event.preventDefault();
 						}
 					},
@@ -65,7 +69,7 @@ this.BX = this.BX || {};
 				},
 				dialogOptions: {
 					...this.#dialogOptions,
-					preselectedItems: this.#preselectedItems,
+					preselectedItems: [...defaultItems.map(item => [item.entityId, item.id]), ...this.#preselectedItems],
 					context: 'INVITATION_STRUCTURE',
 					width: 350,
 					enableSearch: true,
@@ -75,16 +79,18 @@ this.BX = this.BX || {};
 						'Item:onBeforeDeselect': event => {
 							const dialog = event.getTarget();
 							const selectedItems = dialog.getSelectedItems();
-							if (selectedItems.length === 1 && this.#isRootItem(selectedItems[0])) {
+							if (!this.#allowEmptyDepartmentSelection && selectedItems.length === 1 && this.#isRootItem(selectedItems[0])) {
 								event.preventDefault();
 							}
 						},
 						'Item:onDeselect': event => {
 							const dialog = event.getTarget();
 							const selectedItems = dialog.getSelectedItems();
-							if (selectedItems.length <= 0) {
+							if (!this.#allowEmptyDepartmentSelection && selectedItems.length <= 0) {
 								const item = dialog.getItem(['structure-node', options?.rootDepartment?.id]);
-								item?.select();
+								if (item) {
+									item.select();
+								}
 							}
 						},
 						onLoad: event => {
@@ -100,6 +106,11 @@ this.BX = this.BX || {};
 					}
 				}
 			});
+			defaultItems.forEach(item => tagSelector.addTag({
+				...item,
+				animate: false
+			}));
+			return tagSelector;
 		}
 		#setDepartmentCreationFooter(tab, dialog) {
 			if (!tab) {
@@ -145,6 +156,9 @@ this.BX = this.BX || {};
 		}
 		getDefaultItems() {
 			let items = [];
+			if (this.#allowEmptyDepartmentSelection && this.#departmentList.length === 0) {
+				return items;
+			}
 			if (main_core.Type.isArray(this.#departmentList) && this.#departmentList.length > 0) {
 				items = this.#departmentList.map(department => {
 					return {
@@ -182,7 +196,7 @@ this.BX = this.BX || {};
 			});
 		}
 		#isRootItem(item) {
-			const itemId = main_core.Type.isNil(item?.id) ? null : parseInt(item?.id, 10);
+			const itemId = parseInt(String(item.getId()), 10);
 			const rootId = main_core.Type.isNil(this.#rootDepartment?.id) ? null : parseInt(this.#rootDepartment?.id, 10);
 			return !main_core.Type.isNil(itemId) && !main_core.Type.isNil(rootId) && itemId === rootId;
 		}
@@ -190,10 +204,13 @@ this.BX = this.BX || {};
 			main_core.Dom.append(this.render(), container);
 		}
 		getValues() {
-			const tagSelectorItems = this.#tagSelector.getDialog().getSelectedItems();
+			if (this.#destroyed) {
+				return [];
+			}
+			const tagSelectorItems = this.#tagSelector.getTags();
 			const collection = [];
-			tagSelectorItems.filter(item => item?.entityId === 'structure-node').forEach(item => {
-				const departmentId = parseInt(item?.id, 10);
+			tagSelectorItems.filter(item => item.getEntityId() === 'structure-node').forEach(item => {
+				const departmentId = parseInt(String(item.getId()), 10);
 				if (departmentId > 0) {
 					collection.push(departmentId);
 				}
@@ -201,10 +218,13 @@ this.BX = this.BX || {};
 			return collection;
 		}
 		getGroupValues() {
-			const tagSelectorItems = this.#tagSelector.getDialog().getSelectedItems();
+			if (this.#destroyed) {
+				return [];
+			}
+			const tagSelectorItems = this.#tagSelector.getTags();
 			const collection = [];
-			tagSelectorItems.filter(item => item?.entityId === 'project').forEach(item => {
-				const groupId = parseInt(item?.id, 10);
+			tagSelectorItems.filter(item => item.getEntityId() === 'project').forEach(item => {
+				const groupId = parseInt(String(item.getId()), 10);
 				if (groupId > 0) {
 					collection.push(groupId);
 				}
@@ -215,12 +235,18 @@ this.BX = this.BX || {};
 			return this.#entitiesType.includes(EntityType.DEPARTMENT);
 		}
 		getSelectedDepartmentId() {
-			const selectedDepartment = this.#tagSelector.getDialog().getSelectedItems().find(item => item.entityId === 'structure-node');
-			const departmentId = parseInt(selectedDepartment?.id, 10);
+			if (this.#destroyed) {
+				return null;
+			}
+			const selectedDepartment = this.#tagSelector.getTags().find(item => item.getEntityId() === 'structure-node') ?? null;
+			if (selectedDepartment === null) {
+				return null;
+			}
+			const departmentId = parseInt(String(selectedDepartment.getId()), 10);
 			return departmentId > 0 ? departmentId : null;
 		}
 		handleDepartmentCreated(node) {
-			if (!this.canSelectDepartments() || !node?.id) {
+			if (this.#destroyed || !this.canSelectDepartments() || !node?.id) {
 				return;
 			}
 			const dialog = this.#tagSelector.getDialog();
@@ -249,10 +275,13 @@ this.BX = this.BX || {};
 			}
 		}
 		getAllValues() {
-			const tagSelectorItems = this.#tagSelector.getDialog().getSelectedItems();
+			if (this.#destroyed) {
+				return {};
+			}
+			const tagSelectorItems = this.#tagSelector.getTags();
 			const entitiesMap = Object.fromEntries(Object.getOwnPropertyNames(EntityType).map(key => EntityType[key]).map(value => [value, []]));
 			tagSelectorItems.forEach(item => {
-				const itemId = parseInt(item?.id, 10);
+				const itemId = parseInt(String(item.getId()), 10);
 				const itemType = this.#getEntityType(item);
 				if (itemId > 0 && itemType) {
 					entitiesMap[itemType].push(itemId);
@@ -261,11 +290,12 @@ this.BX = this.BX || {};
 			return entitiesMap;
 		}
 		#getEntityType(entity) {
-			if (entity.entityId === 'structure-node') {
+			const entityId = entity.getEntityId();
+			if (entityId === 'structure-node') {
 				return EntityType.DEPARTMENT;
 			}
-			if (entity.entityId === 'project') {
-				switch (entity.entityType ?? '') {
+			if (entityId === 'project') {
+				switch (entity.getEntityType()) {
 					case 'collab':
 						return EntityType.COLLAB;
 					case 'extranet':
@@ -280,6 +310,9 @@ this.BX = this.BX || {};
 			return null;
 		}
 		render() {
+			if (this.#destroyed) {
+				return main_core.Tag.render`<div data-test-id="${this.#id}"></div>`;
+			}
 			const title = main_core.Tag.render`<label class="department-control__dialog-title">${this.#title}</label>`;
 			const description = main_core.Tag.render`<div class="department-control__dialog-description">${this.#description}</div>`;
 			const fieldContainer = main_core.Tag.render`<div></div>`;
@@ -287,10 +320,24 @@ this.BX = this.BX || {};
 			return main_core.Tag.render`<div data-test-id="${this.#id}">${title}${description}${fieldContainer}</div>`;
 		}
 		onAfterTagChange(event) {
+			if (this.#destroyed) {
+				return;
+			}
 			const selector = event.getTarget();
 			this.emit('onChange', {
 				tags: selector.getTags()
 			});
+		}
+		destroy() {
+			if (this.#destroyed) {
+				return;
+			}
+			this.#destroyed = true;
+			this.unsubscribeAll();
+			const dialog = this.#tagSelector.getDialog();
+			if (dialog && dialog.destroyed !== true) {
+				dialog.destroy();
+			}
 		}
 	}
 

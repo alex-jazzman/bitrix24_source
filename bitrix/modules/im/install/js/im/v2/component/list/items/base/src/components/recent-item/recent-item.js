@@ -6,6 +6,7 @@ import { EntityLink, EntityLinkAppearance, hasEntityLink } from 'im.v2.component
 import { InputActionIndicator } from 'im.v2.component.list.items.elements.input-action-indicator';
 import { ActionByRole, Settings, Layout, ChatType, ChatEntityLinkType } from 'im.v2.const';
 import 'im.v2.css.classes';
+import { Analytics } from 'im.v2.lib.analytics';
 import { showsNestedPreview } from 'im.v2.lib.collab';
 import { DateFormatter, DateTemplate } from 'im.v2.lib.date-formatter';
 import { Feature, FeatureManager } from 'im.v2.lib.feature';
@@ -245,6 +246,10 @@ export const BaseRecentItem = {
 		},
 	},
 	methods: {
+		onEntityLinkClick(): void
+		{
+			Analytics.getInstance().chatEntities.onRecentEntityLinkClick(this.recentItem.dialogId);
+		},
 		formatDate(date: ?Date): string
 		{
 			// у элемента может не быть даты вовсе (например, канал без сообщений и активности)
@@ -337,6 +342,8 @@ export const BaseRecentItem = {
 									:dialogId="recentItem.dialogId"
 									:appearance="EntityLinkAppearance.button"
 									:withEntityName="false"
+									@click="onEntityLinkClick"
+									@auxclick.middle="onEntityLinkClick"
 								/>
 							</template>
 						</ItemCounters>

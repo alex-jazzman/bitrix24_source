@@ -140,9 +140,14 @@ export class Dialog extends Event.EventEmitter
 		}
 	}
 
+	requestClose(): void
+	{
+		this.#requestClose();
+	}
+
 	#requestClose(): void
 	{
-		if (this.#closeConfirmation === null)
+		if (this.#closeConfirmation === null || this.#closeConfirmation.shouldConfirm?.() === false)
 		{
 			this.hide();
 

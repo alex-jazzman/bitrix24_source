@@ -117,7 +117,14 @@ if(\Bitrix\Main\Loader::includeModule('disk'))
 		}
 	}
 
-	if(ZipNginx\Configuration::isEnabled() && !ZipNginx\Configuration::isModInstalled())
+	$zipNginxStatus = ZipNginx\Configuration::isEnabled() ? ZipNginx\Configuration::getModStatus() : null;
+	if ($zipNginxStatus === ZipNginx\Configuration::MOD_STATUS_INVALID_CRC)
+	{
+		$notices['disk_nginx_mod_zip_enabled'] = Loc::getMessage('DISK_ENABLE_NGINX_MOD_ZIP_INVALID_CRC_NOTICE', [
+			'#LINK#' => 'https://github.com/evanmiller/mod_zip',
+		]);
+	}
+	elseif ($zipNginxStatus === ZipNginx\Configuration::MOD_STATUS_NOT_INSTALLED)
 	{
 		$notices['disk_nginx_mod_zip_enabled'] = Loc::getMessage('DISK_ENABLE_NGINX_MOD_ZIP_SUPPORT_NOTICE', array(
 			'#LINK#' => 'https://github.com/evanmiller/mod_zip',

@@ -50,6 +50,15 @@ this.BX.Call.Component = this.BX.Call.Component || {};
 			color: {
 				type: String,
 				default: null
+			},
+			tag: {
+				type: String,
+				default: 'div',
+				validator: value => value === 'div' || value === 'span'
+			},
+			lazyImage: {
+				type: Boolean,
+				default: false
 			}
 		},
 		data() {
@@ -84,9 +93,9 @@ this.BX.Call.Component = this.BX.Call.Component || {};
 				}
 				const words = this.label.trim().split(/\s+/);
 				if (words.length >= 2) {
-					return (words[0][0] + words[1][0]).toUpperCase();
+					return ([...words[0]][0] + [...words[1]][0]).toUpperCase();
 				}
-				return this.label.slice(0, 2).toUpperCase();
+				return [...this.label].slice(0, 2).join('').toUpperCase();
 			},
 			pulseElements() {
 				return this.speaker ? 3 : 2;
@@ -96,6 +105,9 @@ this.BX.Call.Component = this.BX.Call.Component || {};
 					return null;
 				}
 				return decodeURI(this.image) === this.image ? encodeURI(this.image) : this.image;
+			},
+			imageLoading() {
+				return this.lazyImage ? 'lazy' : null;
 			},
 			additionalClasses() {
 				const classes = [];
@@ -141,18 +153,34 @@ this.BX.Call.Component = this.BX.Call.Component || {};
 			}
 		},
 		template: `
-		<div :data-testid="testId" :data-test-state="computedTestState" :data-test-meta="testMeta" class="call-avatar" :class="additionalClasses" :style="cssVariables">
+		<component
+			:is="tag"
+			:data-testid="testId"
+			:data-test-state="computedTestState"
+			:data-test-meta="testMeta"
+			class="call-avatar"
+			:class="additionalClasses"
+			:style="cssVariables"
+		>
 			<div v-if="$slots.corner" class="call-avatar-corner">
 				<slot name="corner"></slot>
 			</div>
-			<div class="call-avatar__body">
-				<img v-if="encodedImage" :src="encodedImage" alt="" draggable="false" class="call-avatar__image" @error="handleImageError">
+			<component :is="tag" class="call-avatar__body">
+				<img
+					v-if="encodedImage"
+					:src="encodedImage"
+					:loading="imageLoading"
+					alt=""
+					draggable="false"
+					class="call-avatar__image"
+					@error="handleImageError"
+				>
 				<span v-else class="call-avatar__label">{{ abbreviation }}</span>
-			</div>
+			</component>
 			<div v-if="caller || speaker" class="call-avatar-pulse" :style="{ '--call-avatar-pulse-elements': pulseElements }">
 				<div v-for="i in pulseElements" :key="i" :style="{ '--call-avatar-pulse-i' : i }"></div>
 			</div>
-		</div>
+		</component>
 	`
 	});
 

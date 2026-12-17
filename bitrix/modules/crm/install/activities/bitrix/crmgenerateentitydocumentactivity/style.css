@@ -1,0 +1,284 @@
+#form-settings .crm-geda-fields-cell {
+	padding-left: 0 !important;
+	padding-right: 0 !important;
+	background: transparent !important;
+}
+
+#crm_geda_values_container {
+	width: 100%;
+	box-sizing: border-box;
+}
+
+#crm_geda_values_container {
+	border: 1px solid var(--ui-color-base-20, #e0e2e4);
+	border-radius: var(--ui-border-radius-lg, 12px);
+	padding: 12px;
+	background: transparent !important;
+}
+
+#crm_geda_values_container h3 {
+	margin: 0;
+	color: var(--ui-color-base-1);
+	line-height: var(--ui-font-line-height-xl);
+	font-size: var(--ui-font-size-xl, 16px);
+	font-weight: var(--ui-font-weight-medium, 500);
+}
+
+#crm_geda_field_picker[hidden] {
+	display: none !important;
+}
+
+#crm_geda_field_picker,
+.crm-geda-field-picker-panel {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+#crm_geda_field_picker select,
+#crm_geda_field_picker input,
+.crm-geda-field-picker-panel select,
+.crm-geda-field-picker-panel input {
+	width: 100%;
+	min-height: 40px;
+	box-sizing: border-box;
+	border: 1px solid var(--ui-color-base-30, #c6cdd3);
+	border-radius: var(--ui-border-radius-md, 8px);
+	padding: 8px 12px;
+	font-size: 14px;
+}
+
+#crm_geda_values_container .crm-geda-add-field-button {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	min-height: 36px;
+	scroll-margin-bottom: 16px;
+	margin-top: 16px;
+	padding: 5px 0;
+	border: 1px solid rgba(0, 0, 0, 0.08);
+	border-radius: var(--ui-border-radius-md, 8px);
+	background: transparent;
+	color: var(--ui-color-palette-gray-70, #828b95);
+	font: inherit;
+	font-size: 14px;
+	line-height: normal;
+	cursor: pointer;
+}
+
+#crm_geda_values_container .crm-geda-add-field-icon {
+	--ui-icon-set__icon-size: 24px;
+	--ui-icon-set__icon-color: #828b95;
+	margin-right: 2px;
+}
+
+#crm_geda_values_container .crm-geda-add-field-button:focus-visible {
+	outline: 2px solid var(--ui-color-primary, #2fc6f6);
+	outline-offset: 2px;
+}
+
+#crm_geda_values_container .crm-geda-fields-selector {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-bottom: 20px;
+}
+
+#crm_geda_values_container .crm-geda-fields-selector label {
+	font-size: 13px;
+	color: var(--ui-color-base-60, #828b95);
+}
+
+#crm_geda_values_container .crm-geda-fields-selector select,
+#crm_geda_values_container .crm-geda-fields-add input {
+	height: 40px;
+	min-height: 40px;
+	box-sizing: border-box;
+	border-radius: var(--ui-border-radius-md, 8px);
+	font-size: 14px;
+	padding: 8px 12px;
+}
+
+#crm_geda_values_container .crm-geda-fields-selector select {
+	width: 100%;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+
+#crm_geda_values_container .crm-geda-fields-add {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+#crm_geda_values_container .crm-geda-fields-add input {
+	flex: 1;
+	min-width: 0;
+	width: 100%;
+	box-sizing: border-box;
+	margin: 0;
+}
+
+#crm_geda_values_container .crm-geda-fields-add button {
+	height: 40px;
+	flex-shrink: 0;
+	margin: 0;
+}
+
+#crm_geda_selected_values .bizproc-automation-popup-settings {
+	max-width: 100%;
+}
+
+#crm_geda_selected_values .bizproc-automation-popup-input {
+	width: 100%;
+	box-sizing: border-box;
+}
+
+#crm_geda_selected_values .crm-geda-field-label {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+#crm_geda_selected_values .crm-geda-field-caption {
+	font-size: 14px;
+	line-height: 20px;
+}
+
+#crm_geda_selected_values .crm-geda-field-code,
+#crm_geda_selected_values .crm-geda-field-code a {
+	font-size: 12px !important;
+	line-height: 16px !important;
+}
+
+#crm_geda_selected_values .bp-geda-fields-link,
+#crm_geda_selected_values .bizproc-automation-popup-settings-delete {
+	background-image: none !important;
+	padding-left: 0 !important;
+	margin-left: 0 !important;
+}
+
+#crm_geda_selected_values .bp-geda-fields-link::before,
+#crm_geda_selected_values .bizproc-automation-popup-settings-delete::before {
+	content: none;
+	display: none;
+}
+
+#crm_geda_selected_values .bizproc-automation-popup-settings {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 24px 24px;
+	column-gap: 4px;
+}
+
+#crm_geda_selected_values .bizproc-automation-popup-settings > .bizproc-automation-popup-settings-title {
+	grid-column: 1;
+	grid-row: 1;
+}
+
+#crm_geda_selected_values .bizproc-automation-popup-settings > div {
+	grid-column: 1;
+	grid-row: 2;
+}
+
+#crm_geda_selected_values .crm-geda-field-remove {
+	position: static;
+	grid-column: 3;
+	grid-row: 2;
+	align-self: center;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	margin: 0;
+	margin-left: -4px !important;
+	padding: 0 !important;
+	border: 0;
+	background: transparent;
+	cursor: pointer;
+}
+
+#crm_geda_selected_values .crm-geda-field-remove .ui-icon-set {
+	--ui-icon-set__icon-size: 24px;
+	--ui-icon-set__icon-color: #828b95;
+}
+
+#crm_geda_selected_values .crm-geda-field-remove:focus-visible {
+	outline: 2px solid var(--ui-color-primary, #2fc6f6);
+	outline-offset: 2px;
+}
+
+.crm-geda-field-menu .menu-popup-items {
+	max-height: 300px;
+	max-width: min(480px, calc(100vw - 40px));
+	overflow-y: auto;
+}
+
+.crm-geda-field-menu .menu-popup-item-text {
+	white-space: normal;
+}
+
+#crm_geda_selected_values .crm-geda-field-code[hidden] {
+	display: none !important;
+}
+
+#crm_geda_selected_values .crm-geda-field-info {
+	grid-column: 2;
+	grid-row: 2;
+	align-self: center;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	padding: 0 !important;
+	margin: 0;
+}
+
+#crm_geda_selected_values .crm-geda-field-info .ui-icon-set {
+	--ui-icon-set__icon-size: 20px;
+	--ui-icon-set__icon-color: #828b95;
+	pointer-events: none;
+}
+
+#crm_geda_selected_values .crm-geda-field-info:focus-visible {
+	outline: 2px solid var(--ui-color-primary, #2fc6f6);
+	outline-offset: 2px;
+}
+
+#crm_geda_selected_values .crm-geda-field-info:hover .ui-icon-set,
+#crm_geda_selected_values .crm-geda-field-remove:hover .ui-icon-set {
+	--ui-icon-set__icon-color: var(--ui-color-blue-57, #4a9dff);
+}
+
+#crm_geda_values_container .crm-geda-add-field-button:hover {
+	background-color: var(--ui-color-bg-state-hover-default, rgba(0, 0, 0, 0.03));
+	border-color: var(--ui-color-accent-main-primary-alt-2, #4a9dff);
+	color: var(--ui-color-accent-main-primary, #0075ff);
+}
+
+#crm_geda_values_container .crm-geda-add-field-button:hover .crm-geda-add-field-icon {
+	--ui-icon-set__icon-color: var(--ui-color-accent-main-primary, #0075ff);
+}
+
+.crm-geda-field-menu .menu-popup-items::-webkit-scrollbar {
+	width: 5px;
+	background: transparent;
+}
+
+.crm-geda-field-menu .menu-popup-items::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+.crm-geda-field-menu .menu-popup-items::-webkit-scrollbar-thumb {
+	border-radius: 3px;
+	background: rgba(82, 92, 105, 0.2);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+	.crm-geda-field-menu .menu-popup-items {
+		scrollbar-width: thin;
+		scrollbar-color: rgba(82, 92, 105, 0.2) transparent;
+	}
+}

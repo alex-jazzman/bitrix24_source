@@ -8,6 +8,7 @@ export { Image } from './item-image';
 export { PlainText } from './item-plain-text';
 export { Audio } from './item-audio';
 export { HightlightCode } from './item-hightlight-code';
+export { Markdown } from './item-markdown';
 export { Unknown } from './item-unknown';
 export { Video } from './item-video';
 export {

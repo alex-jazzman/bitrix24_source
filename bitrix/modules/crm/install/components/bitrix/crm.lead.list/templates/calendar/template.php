@@ -318,7 +318,7 @@ if(!Bitrix\Main\Grid\Context::isInternalRequest()
 $uri = new \Bitrix\Main\Web\Uri(\Bitrix\Main\HttpApplication::getInstance()->getContext()->getRequest()->getRequestUri());
 $uri->deleteParams(\Bitrix\Main\HttpRequest::getSystemParameters());
 $currentUrl = $uri->getUri();
-$filterSelect = Calendar::getCalendarViewFieldOption(CCrmOwnerType::LeadName, 'DATE_CREATE');
+$filterSelect = Calendar::resolveCalendarViewField(CCrmOwnerType::Lead);
 $filterSelectId = null;
 $filterSelectType = null;
 $filterSelectName = null;
@@ -333,8 +333,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && check_bitrix_sessid())
 	$request = \Bitrix\Main\Context::getCurrent()->getRequest()->toArray();
 	if (isset($request['crm_calendar_action']))
 	{
-		$settingsFilterSelect = CUserOptions::GetOption("calendar", "resourceBooking");
-
 		$entries = [];
 		for ($i = 0, $l = count($arResult['GRID_DATA']); $i < $l; $i++)
 		{

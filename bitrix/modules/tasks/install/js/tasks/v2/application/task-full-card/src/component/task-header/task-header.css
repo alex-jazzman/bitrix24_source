@@ -2,7 +2,7 @@
 	--margin-button: 0 0 0 4px;
 	--padding-button: 2px 2px 2px 2px;
 	--size-icon: 26px;
-	--color-icon: var(--ui-color-base-4);
+	--color-icon: var(--ui-color-base-2);
 	--padding-bottom: 12px;
 	display: flex;
 	align-items: flex-start;

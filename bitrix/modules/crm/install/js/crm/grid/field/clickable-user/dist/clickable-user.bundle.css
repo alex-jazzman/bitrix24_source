@@ -16,7 +16,7 @@
 	max-width: 155px;
 	height: 20px;
 	line-height: 20px;
-	color: #525C69;
+	color: var(--ui-color-raw-text-556, #525C69);
 	padding-left: 11px;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -35,7 +35,7 @@
 	align-items: center;
 	overflow: hidden;
 	vertical-align: middle;
-	color: #525c69;
+	color: var(--ui-color-raw-text-556, #525c69);
 	text-decoration: none;
 	white-space: nowrap;
 	padding: 4px 13px 4px 4px;
@@ -48,7 +48,7 @@
 }
 
 .crm-grid-username:hover {
-	background: rgb(192, 237, 253);
+	background: var(--ui-color-raw-bg-cef, rgb(192, 237, 253));
 	text-decoration: none !important;
 }
 
@@ -71,7 +71,7 @@
 }
 
 .crm-grid-filter-active.crm-grid-username {
-	background: rgb(192, 237, 253);
+	background: var(--ui-color-raw-bg-cef, rgb(192, 237, 253));
 }
 
 .crm-grid-filter-active .crm-grid-filter-remove {
@@ -81,4 +81,3 @@
 .crm-grid-username--disabled {
 	cursor: default;
 }
-

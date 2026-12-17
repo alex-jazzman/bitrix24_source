@@ -10,6 +10,32 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true)die();
  * @global CDatabase $DB
  */
 
+use Bitrix\Crm\Export;
+
+$exportMetadata = Export\ListCellMetadata::forLegacy(CCrmOwnerType::Deal);
+$exportHtmlCell = static function (
+	$value,
+	string $fieldName = '',
+	bool $isHeader = false,
+	?Export\FormattedMoneyContext $money = null,
+	bool $formatAsText = false,
+) use ($exportMetadata): string {
+	$formatAsText = $formatAsText || $exportMetadata->isTextColumn($fieldName);
+	$cell = Export\CellPolicy::prepareHtmlCell(
+		(string)$value,
+		$exportMetadata->getKind($fieldName),
+		$money,
+		$isHeader,
+		$formatAsText,
+		true,
+	);
+	$tag = $isHeader ? 'th' : 'td';
+	$class = $cell['textStyle'] ? ' class="crm-export-text"' : '';
+	$style = $cell['textStyle'] ? ' style="mso-number-format:\@"' : '';
+
+	return '<' . $tag . $class . $style . '>' . $cell['value'] . '</' . $tag . '>';
+};
+
 $isStExport = (isset($arResult['STEXPORT_MODE']) && $arResult['STEXPORT_MODE'] === 'Y');
 $isStExportFirstPage = (isset($arResult['STEXPORT_IS_FIRST_PAGE']) && $arResult['STEXPORT_IS_FIRST_PAGE'] === 'Y');
 $isStExportLastPage = (isset($arResult['STEXPORT_IS_LAST_PAGE']) && $arResult['STEXPORT_IS_LAST_PAGE'] === 'Y');
@@ -40,6 +66,7 @@ else
 	if (!$isStExport || $isStExportFirstPage)
 	{
 		?><meta http-equiv="Content-type" content="text/html;charset=<?=LANG_CHARSET?>" />
+		<style>.crm-export-text { mso-number-format:"\@"; }</style>
 		<table border="1">
 		<thead>
 			<tr><?
@@ -55,11 +82,11 @@ else
 
 			// Special logic for PRODUCT_ROWS headers: expand product in 3 columns
 			if($headerID === 'PRODUCT_ID'):
-				?><th><?=htmlspecialcharsbx(GetMessage('CRM_COLUMN_PRODUCT_NAME'))?></th><?
-				?><th><?=htmlspecialcharsbx(GetMessage('CRM_COLUMN_PRODUCT_PRICE'))?></th><?
-				?><th><?=htmlspecialcharsbx(GetMessage('CRM_COLUMN_PRODUCT_QUANTITY'))?></th><?
+				echo $exportHtmlCell(htmlspecialcharsbx(GetMessage('CRM_COLUMN_PRODUCT_NAME')), '', true);
+				echo $exportHtmlCell(htmlspecialcharsbx(GetMessage('CRM_COLUMN_PRODUCT_PRICE')), '', true);
+				echo $exportHtmlCell(htmlspecialcharsbx(GetMessage('CRM_COLUMN_PRODUCT_QUANTITY')), '', true);
 			else:
-				?><th><?=$arHead['name']?></th><?
+				echo $exportHtmlCell(htmlspecialcharsbx($arHead['name']), '', true);
 			endif;
 		}
 			?></tr>
@@ -69,6 +96,7 @@ else
 
 	foreach ($arResult['DEAL'] as $i => &$arDeal)
 	{
+		$moneyContexts = $exportMetadata->getMoneyContexts($arDeal, $arResult['SELECTED_HEADERS']);
 		// Serialize each product row as deal with single product
 		$productRows = $showProductRows && isset($arDeal['PRODUCT_ROWS']) ? $arDeal['PRODUCT_ROWS'] : array();
 		$hasProducts = !empty($productRows);
@@ -94,16 +122,21 @@ else
 				if ($headerID === 'PRODUCT_ID')
 				{
 					// Special logic for PRODUCT_ROWS: expand product in 3 columns
-					?><td><?=isset($productRow['PRODUCT_NAME']) ? htmlspecialcharsbx($productRow['PRODUCT_NAME']) : ''?></td><?
-					?><td><?=CCrmProductRow::GetPrice($productRow, '')?></td><?
-					?><td><?=CCrmProductRow::GetQuantity($productRow, '')?></td><?
+					echo $exportHtmlCell(
+						isset($productRow['PRODUCT_NAME']) ? htmlspecialcharsbx($productRow['PRODUCT_NAME']) : '',
+					);
+					echo $exportHtmlCell(CCrmProductRow::GetPrice($productRow, ''), 'PRODUCT_PRICE');
+					echo $exportHtmlCell(CCrmProductRow::GetQuantity($productRow, ''), 'PRODUCT_QUANTITY');
 
 					continue;
 				}
 				if ($headerID === 'OPPORTUNITY')
 				{
 					// Special logic for OPPORTUNITY: replace it by product row sum if it specified
-					?><td><?=CCrmProductRow::ResolveExportRowSum($productRow, $arDeal['OPPORTUNITY'] ?? '')?></td><?
+					echo $exportHtmlCell(
+						CCrmProductRow::ResolveExportRowSum($productRow, $arDeal['OPPORTUNITY'] ?? ''),
+						'PRODUCT_PRICE',
+					);
 
 					continue;
 				}
@@ -188,7 +221,7 @@ else
 				}
 				if(isset($dealData[$headerID]))
 				{
-					?><td><?=$dealData[$headerID]?></td><?
+					echo $exportHtmlCell($dealData[$headerID], $headerID, false, $moneyContexts[$headerID] ?? null);
 				}
 			}
 			?></tr><?

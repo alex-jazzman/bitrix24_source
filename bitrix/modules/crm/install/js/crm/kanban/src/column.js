@@ -919,18 +919,15 @@ export class Column extends BX.Kanban.Column
 								return
 							}
 
-							if (!this.editorOpen)
-							{
-								this.layout.subTitleAddButton.classList.remove("crm-kanban-column-add-item-button-wait");
-								return;
-							}
-							if (hidden)
+							clearInterval(interval);
+							this.layout.subTitleAddButton?.classList.remove("crm-kanban-column-add-item-button-wait");
+
+							if (!this.editorOpen || hidden)
 							{
 								return;
 							}
 
 							this.editorNode.style.height = this.editorNodeContainer.offsetHeight + "px";
-							this.layout.subTitleAddButton.classList.remove("crm-kanban-column-add-item-button-wait");
 
 							var autoHideEditor = () => {
 								this.editorNode.style.height = null;
@@ -938,7 +935,6 @@ export class Column extends BX.Kanban.Column
 							};
 
 							Event.bind(this.editorNode, 'transitionend', autoHideEditor);
-							clearInterval(interval);
 						}, 100);
 					});
 				});
@@ -970,14 +966,9 @@ export class Column extends BX.Kanban.Column
 						this.editorNodeContainer.innerHTML = result;
 						this.editorNodeContainer.appendChild(this.editorNodeCreate);
 
-						if (!this.editorOpen)
+						if (!this.editorOpen || hidden)
 						{
-							this.layout.subTitleAddButton.classList.remove("crm-kanban-column-add-item-button-wait");
-							return;
-						}
-
-						if (hidden)
-						{
+							this.layout.subTitleAddButton?.classList.remove("crm-kanban-column-add-item-button-wait");
 							return;
 						}
 

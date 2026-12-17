@@ -27,6 +27,7 @@ export const CheckListItemMixin = {
 		taskId: {},
 		isEdit: {},
 		checkListEditor: { default: null },
+		checkListCopyDraftScope: { default: () => ({ hasItem: () => false, isSending: () => false }) },
 	},
 	provide(): Object
 	{
@@ -120,14 +121,37 @@ export const CheckListItemMixin = {
 		},
 		canModify(): boolean
 		{
+			if (this.isCopyDraftLocked)
+			{
+				return false;
+			}
+
 			return this.item?.actions?.modify === true;
 		},
 		canRemove(): boolean
 		{
+			if (this.isCopyDraftLocked)
+			{
+				return false;
+			}
+
 			return this.item?.actions?.remove === true;
+		},
+		isCopyDraftLocked(): boolean
+		{
+			return this.isCopyDraftItem && this.checkListCopyDraftScope.isSending?.() === true;
+		},
+		isCopyDraftItem(): boolean
+		{
+			return this.checkListCopyDraftScope.hasItem(this.id);
 		},
 		canToggle(): boolean
 		{
+			if (this.isCopyDraftItem)
+			{
+				return false;
+			}
+
 			if (this.readOnly && !this.isItemEdit && this.isEdit)
 			{
 				return false;

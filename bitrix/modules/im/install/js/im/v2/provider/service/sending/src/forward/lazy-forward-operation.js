@@ -23,7 +23,7 @@ type ForwardOperationOptions = {
 
 type ForwardOperationContract = {
 	run: () => Promise<ForwardOperationResult>,
-	retry: () => Promise<ForwardOperationResult>,
+	retry: (dialogIds?: string[]) => Promise<ForwardOperationResult>,
 	canRetry: () => boolean,
 };
 
@@ -47,11 +47,11 @@ export class LazyForwardOperation
 		return operation.run();
 	}
 
-	async retry(): Promise<ForwardOperationResult>
+	async retry(dialogIds?: string[]): Promise<ForwardOperationResult>
 	{
 		const operation = await this.#getOperation();
 
-		return operation.retry();
+		return operation.retry(dialogIds);
 	}
 
 	canRetry(): boolean

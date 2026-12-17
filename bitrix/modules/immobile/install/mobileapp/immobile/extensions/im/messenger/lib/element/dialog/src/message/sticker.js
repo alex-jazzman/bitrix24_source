@@ -2,12 +2,12 @@
  * @module im/messenger/lib/element/dialog/message/sticker
  */
 jn.define('im/messenger/lib/element/dialog/message/sticker', (require, exports, module) => {
+	const { Type } = require('type');
+
 	const { Message } = require('im/messenger/lib/element/dialog/message/base');
 	const { MessageType } = require('im/messenger/const');
 	const { StickerHelper } = require('im/messenger/lib/helper');
 	const { Feature } = require('im/messenger/lib/feature');
-
-	const nativeMessageSupported = Feature.isNativeStickerMessageSupported;
 
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 
@@ -25,9 +25,12 @@ jn.define('im/messenger/lib/element/dialog/message/sticker', (require, exports, 
 			super(modelMessage, options);
 
 			this.sticker = null;
-			const stickerData = serviceLocator.get('core').getStore().getters['stickerPackModel/getStickerData'](modelMessage.stickerParams);
 
-			if (nativeMessageSupported)
+			const stickerData = serviceLocator.get('core').getStore()
+				.getters['stickerPackModel/getStickerData'](modelMessage.stickerParams)
+			;
+
+			if (this.#canNativeDrawSticker(stickerData))
 			{
 				this.#setSticker(stickerData);
 
@@ -41,18 +44,40 @@ jn.define('im/messenger/lib/element/dialog/message/sticker', (require, exports, 
 			}
 			else
 			{
-				const wrappedSticker = this.wrapStickerToBBCode(stickerData);
-				this.setMessage(wrappedSticker);
+				const quote = Feature.isReplyWithMediaAvailable ? (modelMessage.text ?? '') : '';
+				this.setMessage(`${quote}${this.wrapStickerToBBCode(stickerData)}`, { dialogId: options.dialogId });
 			}
+
+			// the base takes the type before the route is known
+			this.type = this.getType();
 		}
 
 		getType()
 		{
-			return nativeMessageSupported ? MessageType.sticker : MessageType.emojiOnly;
+			return Type.isPlainObject(this.sticker) ? MessageType.sticker : MessageType.emojiOnly;
 		}
 
 		/**
-		 * @param {MessagesModelState} stickerData
+		 * Native draws the sticker itself in a build that knows the typed sticker message; an
+		 * animated one needs the WEBM capability on top of that. A saved sticker plays whatever
+		 * the server says about new uploads: the rollout of the server limits the upload alone.
+		 *
+		 * @param {StickerState | null} stickerData
+		 * @return {boolean}
+		 */
+		#canNativeDrawSticker(stickerData)
+		{
+			if (!Type.isPlainObject(stickerData) || !Feature.isNativeStickerMessageSupported)
+			{
+				return false;
+			}
+
+			return !StickerHelper.isAnimated(stickerData) || Feature.isAnimatedStickerPlaybackAvailable;
+		}
+
+		/**
+		 * @param {StickerState | null} stickerData
+		 * @return {string}
 		 */
 		wrapStickerToBBCode(stickerData)
 		{
@@ -79,6 +104,7 @@ jn.define('im/messenger/lib/element/dialog/message/sticker', (require, exports, 
 				id: String(stickerData.id),
 				type: stickerData.type,
 				url: stickerData.uri,
+				previewUrl: stickerData.previewUri,
 				previewParams: {
 					height: stickerData.height,
 					width: stickerData.width,

@@ -1,3 +1,4 @@
+import { Loc } from 'main.core';
 import { BaseEvent, EventEmitter } from 'main.core.events';
 
 export default class Counters

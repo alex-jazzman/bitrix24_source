@@ -53,10 +53,20 @@ export class Base
 		return {};
 	}
 
+	/**
+	 * May change the copy of the item layout the card shows, on the first render and on every refresh.
+	 * The layout of the item itself stays as the server sent it.
+	 */
+	prepareLayout(item: ConfigurableItem, layout: Object): void
+	{}
+
 	onAfterItemRefreshLayout(item: ConfigurableItem): void
 	{}
 
 	onAfterItemLayout(item: ConfigurableItem, options): void
+	{}
+
+	onAfterDeleteAction(recordId: Number, ownerTypeId: Number, ownerId: Number): void
 	{}
 
 	/**
@@ -80,7 +90,7 @@ export class Base
 	 */
 	runDeleteAction(recordId: Number, ownerTypeId: Number, ownerId: Number, animationCallbacks: ?Object): Promise
 	{
-		if (animationCallbacks.onStart)
+		if (animationCallbacks?.onStart)
 		{
 			animationCallbacks.onStart();
 		}
@@ -89,7 +99,9 @@ export class Base
 			this.getDeleteActionMethod(),
 			this.getDeleteActionCfg(recordId, ownerTypeId, ownerId),
 		).then(() => {
-			if (animationCallbacks.onStop)
+			this.onAfterDeleteAction(recordId, ownerTypeId, ownerId);
+
+			if (animationCallbacks?.onStop)
 			{
 				animationCallbacks.onStop();
 			}
@@ -101,7 +113,7 @@ export class Base
 				autoHideDelay: 5000,
 			});
 
-			if (animationCallbacks.onStop)
+			if (animationCallbacks?.onStop)
 			{
 				animationCallbacks.onStop();
 			}

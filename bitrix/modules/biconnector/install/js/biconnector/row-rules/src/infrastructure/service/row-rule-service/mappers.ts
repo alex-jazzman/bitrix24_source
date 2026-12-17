@@ -51,6 +51,10 @@ function mapValue(dto: RuleValueDto): RuleValue
 	}
 
 	const value = toText(dto.value);
+	if (dto.type === 'department')
+	{
+		return { type: 'department', value, subtree: dto.subtree === true, title: toText(dto.title) || value };
+	}
 
 	return { type: 'constant', value, title: toText(dto.title) || value };
 }
@@ -69,7 +73,6 @@ export function mapRule(dto: RuleDto): Rule
 		fieldName: toText(dto.fieldName) || fieldCode,
 		fieldType: dto.fieldType ?? null,
 		fieldKind: dto.fieldKind ?? null,
-		operator: dto.operator ?? (values.length > 1 ? 'in' : 'equal'),
 		values,
 		description: toText(dto.description),
 		isUsed: dto.isUsed === true,
@@ -98,12 +101,15 @@ export function mapPlace(dto: RulePlaceDto): RulePlace
 
 function mapFieldsValue(value: RuleValue): RuleFieldsValue
 {
-	if (value.type === 'token')
+	switch (value.type)
 	{
-		return { type: 'token', code: value.code };
+		case 'token':
+			return { type: 'token', code: value.code };
+		case 'department':
+			return { type: 'department', value: String(value.value), subtree: value.subtree };
+		default:
+			return { type: 'constant', value: String(value.value) };
 	}
-
-	return { type: 'constant', value: String(value.value) };
 }
 
 export function mapRuleFields(draft: RuleDraft): RuleFields
@@ -111,7 +117,6 @@ export function mapRuleFields(draft: RuleDraft): RuleFields
 	return {
 		tableCode: draft.tableCode,
 		fieldCode: draft.fieldCode,
-		operator: draft.operator,
 		values: draft.values.map((value) => mapFieldsValue(value)),
 		description: draft.description,
 	};
@@ -132,5 +137,7 @@ export function mapField(dto: FieldDto): Field
 
 			return { code: tokenCode, title: toText(token.title) || tokenCode };
 		}),
+		isSingleValue: dto.isSingleValue === true,
+		isPerson: dto.isPerson === true,
 	};
 }

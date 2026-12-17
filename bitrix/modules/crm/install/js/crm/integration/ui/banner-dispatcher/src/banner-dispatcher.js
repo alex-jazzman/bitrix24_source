@@ -7,6 +7,8 @@ import { Runtime, Type } from 'main.core';
 
 const UI_BANNER_DISPATCHER_EXTENSION = 'ui.banner-dispatcher';
 
+type BannerDispatcherOptions = Omit<LaunchItemOptions, 'callback' | 'priority'>;
+
 let bannerDispatcherPromise = null;
 let loadedBannerDispatcher = null;
 let pendingItems = [];
@@ -105,7 +107,7 @@ const queueBanner = (
 	bannerDispatcher,
 	callback: LaunchItemCallback,
 	priority: $Values<typeof Priority>,
-	options: LaunchItemOptions,
+	options: BannerDispatcherOptions,
 ): void => {
 	bannerDispatcher[priority].toQueue(callback, options);
 };
@@ -129,7 +131,7 @@ export class BannerDispatcher
 	toQueue(
 		callback: LaunchItemCallback,
 		priority: $Values<typeof Priority> = Priority.NORMAL,
-		options: LaunchItemOptions = {},
+		options: BannerDispatcherOptions = {},
 	): boolean
 	{
 		if (!Object.values(Priority).includes(priority))

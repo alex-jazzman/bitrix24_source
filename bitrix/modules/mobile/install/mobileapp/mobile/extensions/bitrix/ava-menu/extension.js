@@ -9,7 +9,7 @@ jn.define('ava-menu', (require, exports, module) => {
 	const { Sign } = require('ava-menu/sign');
 	const { Calendar } = require('ava-menu/calendar');
 	const { RunActionExecutor } = require('rest/run-action-executor');
-	const { UserProfile } = require('user-profile');
+	const { requireLazy } = require('require-lazy');
 	const { ComponentOpener } = require('whats-new/ui-manager/component-opener');
 	const { throttle } = require('utils/function');
 	const store = require('statemanager/redux/store');
@@ -47,6 +47,8 @@ jn.define('ava-menu', (require, exports, module) => {
 
 	class AvaMenu
 	{
+		#isOpeningProfile = false;
+
 		/**
 		 * @param {string} elemId
 		 * @param {string} value
@@ -232,10 +234,33 @@ jn.define('ava-menu', (require, exports, module) => {
 				case entryTypes.component:
 					if (entryParams.componentCode === 'profile.view')
 					{
-						void UserProfile.open({
-							openInComponent: true,
-							analyticsSection: 'ava_menu',
-						});
+						if (this.#isOpeningProfile)
+						{
+							return;
+						}
+
+						this.#isOpeningProfile = true;
+						try
+						{
+							const profileModule = await requireLazy('user-profile');
+							if (typeof profileModule?.UserProfile?.open !== 'function')
+							{
+								return;
+							}
+
+							await profileModule.UserProfile.open({
+								openInComponent: true,
+								analyticsSection: 'ava_menu',
+							});
+						}
+						catch (error)
+						{
+							console.warn(error);
+						}
+						finally
+						{
+							this.#isOpeningProfile = false;
+						}
 					}
 					else
 					{

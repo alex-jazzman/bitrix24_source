@@ -5,6 +5,25 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 (function (exports, main_core, ui_vue3) {
 	'use strict';
 
+	function createDialogStackLoader(loadExtensions = (...extensions) => {
+		return main_core.Runtime.loadExtension(...extensions);
+	}) {
+		let stackPromise = null;
+		return () => {
+			if (!stackPromise) {
+				const loading = loadExtensions('ui.vue3.components.button', 'ui.system.typography.vue');
+				loading.catch(() => {
+					if (stackPromise === loading) {
+						stackPromise = null;
+					}
+				});
+				stackPromise = loading;
+			}
+			return stackPromise;
+		};
+	}
+	const loadDialogStack = createDialogStackLoader();
+
 	function createUploaderStackLoader(loadExtensions = (...extensions) => {
 		return main_core.Runtime.loadExtension(...extensions);
 	}) {
@@ -44,6 +63,10 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			uploaderLoader: {
 				type: Function,
 				default: loadUploaderStack
+			},
+			dialogLoader: {
+				type: Function,
+				default: loadDialogStack
 			}
 		},
 		emits: {
@@ -52,11 +75,14 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			delete: () => true,
 			cancel: () => true,
 			retry: () => true,
-			'image-error': url => main_core.Type.isStringFilled(url)
+			'image-error': url => main_core.Type.isStringFilled(url),
+			toggle: open => main_core.Type.isBoolean(open)
 		},
 		data() {
 			return {
 				isOpen: false,
+				opening: false,
+				dialogStack: null,
 				uploaderState: 'idle',
 				uploaderStack: null,
 				adapter: null,
@@ -110,15 +136,33 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 				}
 				return operation === 'replace' ? this.labels.replacePending : '';
 			},
+			showsUploadedFile() {
+				return Boolean(this.adapter && this.activeFileId);
+			},
+			showConfirmedImage() {
+				return Boolean(this.avatar.confirmed?.url) && !this.showsUploadedFile && this.avatar.intent?.operation !== 'delete';
+			},
+			showSelectionImage() {
+				return Boolean(this.avatar.selection?.previewUrl) && !this.showsUploadedFile;
+			},
+			showUploaderTile() {
+				return Boolean(this.adapter) && !this.showConfirmedImage && !this.showSelectionImage;
+			},
 			selectLabel() {
 				return this.avatar.confirmed?.hasAvatar ? this.labels.replace : this.labels.select;
 			}
 		},
 		watch: {
+			isOpen(open) {
+				this.$emit('toggle', open);
+			},
+			showsUploadedFile(shows) {
+				this.widgetOptions.hideDropArea = this.controlsDisabled || shows;
+			},
 			controlsDisabled(disabled) {
 				Object.assign(this.widgetOptions, {
 					readonly: disabled,
-					hideDropArea: disabled,
+					hideDropArea: disabled || this.showsUploadedFile,
 					forceDisableSelection: disabled,
 					enableDropzone: !disabled
 				});
@@ -144,11 +188,26 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 			this.disposed = true;
 			this.destroyFocusTrap();
 			this.destroyUploader();
+			if (this.isOpen) {
+				this.$emit('toggle', false);
+			}
 		},
 		methods: {
 			async openEditor() {
-				if (!this.canOpen || this.isOpen) {
+				if (!this.canOpen || this.isOpen || this.opening) {
 					return;
+				}
+				if (!this.dialogStack) {
+					this.opening = true;
+					const stack = await this.dialogLoader().catch(() => null);
+					this.opening = false;
+					if (!stack || this.disposed) {
+						return;
+					}
+					this.dialogStack = ui_vue3.markRaw(stack);
+					if (!this.canOpen || this.isOpen) {
+						return;
+					}
 				}
 				if (this.avatar.status === 'idle' && !this.beginEditing()) {
 					return;
@@ -387,7 +446,7 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 				</slot>
 			</button>
 			<div
-				v-if="isOpen"
+				v-if="isOpen && dialogStack"
 				ref="dialog"
 				class="mail-sender-avatar-editor__dialog"
 				data-testid="mail-sender-avatar-dialog"
@@ -397,9 +456,25 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 				:aria-busy="isBusy ? 'true' : 'false'"
 				@keydown="handleDialogKeydown"
 			>
-				<div class="mail-sender-avatar-editor__preview-row">
+				<component :is="dialogStack.TextSm">{{ labels.title }}</component>
+				<div
+					v-if="statusText"
+					class="mail-sender-avatar-editor__status"
+					data-testid="mail-sender-avatar-status"
+					role="status"
+				><component :is="dialogStack.TextXs">{{ statusText }}</component></div>
+				<div
+					v-if="avatar.error || avatar.selection?.error || uploaderState === 'failed'"
+					class="mail-sender-avatar-editor__error"
+					data-testid="mail-sender-avatar-error"
+					role="alert"
+				>{{ avatar.error || avatar.selection?.error || labels.uploaderError }}</div>
+				<div
+					v-if="showConfirmedImage || showSelectionImage"
+					class="mail-sender-avatar-editor__preview-row"
+				>
 					<img
-						v-if="avatar.confirmed?.url"
+						v-if="showConfirmedImage"
 						class="mail-sender-avatar-editor__confirmed-image"
 						data-testid="mail-sender-avatar-confirmed-image"
 						:src="avatar.confirmed.url"
@@ -407,70 +482,70 @@ this.BX.Mail.Client = this.BX.Mail.Client || {};
 						@error="handleImageError"
 					>
 					<img
-						v-if="avatar.selection?.previewUrl"
+						v-if="showSelectionImage"
 						class="mail-sender-avatar-editor__selection-image"
 						data-testid="mail-sender-avatar-selection-image"
 						:src="avatar.selection.previewUrl"
 						alt=""
 					>
 				</div>
-				<div
-					v-if="statusText"
-					class="mail-sender-avatar-editor__status"
-					data-testid="mail-sender-avatar-status"
-					role="status"
-				>{{ statusText }}</div>
-				<div
-					v-if="avatar.error || avatar.selection?.error || uploaderState === 'failed'"
-					class="mail-sender-avatar-editor__error"
-					data-testid="mail-sender-avatar-error"
-					role="alert"
-				>{{ avatar.error || avatar.selection?.error || labels.uploaderError }}</div>
 				<TileWidgetComponent
-					v-if="adapter"
+					v-if="showUploaderTile"
 					:uploaderAdapter="adapter"
 					:widgetOptions="widgetOptions"
 				/>
-				<div ref="selectButton" class="mail-sender-avatar-editor__select-wrapper">
-					<button
-						type="button"
-						class="mail-sender-avatar-editor__button"
-						data-testid="mail-sender-avatar-select"
-						:disabled="controlsDisabled || uploaderState !== 'ready'"
-					>{{ selectLabel }}</button>
-				</div>
-				<div class="mail-sender-avatar-editor__actions">
-					<button
-						v-if="avatar.confirmed?.hasAvatar"
-						type="button"
-						class="mail-sender-avatar-editor__button"
-						data-testid="mail-sender-avatar-delete"
+				<div class="mail-sender-avatar-editor__links">
+					<div ref="selectButton" class="mail-sender-avatar-editor__select-wrapper">
+						<component
+							:is="dialogStack.Button"
+							:dataset="{ testid: 'mail-sender-avatar-select' }"
+							:text="selectLabel"
+							:style="dialogStack.AirButtonStyle.PLAIN"
+							:size="dialogStack.ButtonSize.SMALL"
+							:disabled="controlsDisabled || uploaderState !== 'ready'"
+						/>
+					</div>
+					<component
+						v-if="avatar.confirmed?.hasAvatar && avatar.intent?.operation !== 'delete'"
+						:is="dialogStack.Button"
+						:dataset="{ testid: 'mail-sender-avatar-delete' }"
+						:text="labels.delete"
+						:style="dialogStack.AirButtonStyle.PLAIN"
+						:size="dialogStack.ButtonSize.SMALL"
 						:disabled="controlsDisabled"
 						@click="handleDelete"
-					>{{ labels.delete }}</button>
-					<button
+					/>
+				</div>
+				<div class="mail-sender-avatar-editor__actions">
+					<component
 						v-if="hasConfirmableChange"
-						type="button"
-						class="mail-sender-avatar-editor__button --primary"
-						data-testid="mail-sender-avatar-confirm"
+						:is="dialogStack.Button"
+						:dataset="{ testid: 'mail-sender-avatar-confirm' }"
+						:text="labels.confirm"
+						:style="dialogStack.AirButtonStyle.FILLED"
+						:size="dialogStack.ButtonSize.SMALL"
 						:disabled="controlsDisabled"
 						@click="handleConfirm"
-					>{{ labels.confirm }}</button>
-					<button
+					/>
+					<component
 						v-if="avatar.error && avatar.status === 'failed'"
-						type="button"
-						class="mail-sender-avatar-editor__button"
-						data-testid="mail-sender-avatar-retry"
+						:is="dialogStack.Button"
+						:dataset="{ testid: 'mail-sender-avatar-retry' }"
+						:text="labels.retry"
+						:style="dialogStack.AirButtonStyle.OUTLINE"
+						:size="dialogStack.ButtonSize.SMALL"
 						:disabled="isBusy"
 						@click="handleRetry"
-					>{{ labels.retry }}</button>
-					<button
-						type="button"
-						class="mail-sender-avatar-editor__button"
-						data-testid="mail-sender-avatar-cancel"
+					/>
+					<component
+						:is="dialogStack.Button"
+						:dataset="{ testid: 'mail-sender-avatar-cancel' }"
+						:text="labels.cancel"
+						:style="dialogStack.AirButtonStyle.OUTLINE"
+						:size="dialogStack.ButtonSize.SMALL"
 						:disabled="isBusy"
 						@click="handleCancel"
-					>{{ labels.cancel }}</button>
+					/>
 				</div>
 			</div>
 		</div>

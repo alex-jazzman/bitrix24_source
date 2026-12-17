@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Bitrix\Crm\Integration\BizProc\Trigger;
 
 use Bitrix\Bizproc\Automation\Helper;
+use Bitrix\Crm\Integration\BizProc\Document\TrackingFields;
 
 /**
  * Single source of truth for the tracked-fields property shared by CRM node-workflow
@@ -28,7 +29,9 @@ final class TrackedFieldsProperty
 			return [];
 		}
 
-		$filter = static function ($field) use ($document)
+		$isSourceChangeTracked = TrackingFields::isSourceChangeTracked(CategoryProperty::resolveEntityTypeId($document));
+
+		$filter = static function ($field) use ($document, $isSourceChangeTracked)
 		{
 			$id = $field['Id'];
 			$type = $field['Type'];
@@ -48,6 +51,7 @@ final class TrackedFieldsProperty
 				|| str_contains($id, 'ASSIGNED_BY')
 				|| str_contains($id, 'RESPONSIBLE')
 				|| str_contains($id, '_PRINTABLE')
+				|| ($id === 'TRACKING_SOURCE_ID' && !$isSourceChangeTracked)
 				|| in_array($id, self::getIgnoredFieldIds(), true)
 				|| in_array($type, self::getIgnoredFieldTypes(), true)
 			)
@@ -117,7 +121,6 @@ final class TrackedFieldsProperty
 			'URL_BB',
 			'TIME_CREATE',
 			'PRODUCT_IDS',
-			'TRACKING_SOURCE_ID',
 
 			// not changed
 			'CREATED_TIME',

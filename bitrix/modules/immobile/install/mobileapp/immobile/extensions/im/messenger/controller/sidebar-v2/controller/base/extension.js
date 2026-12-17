@@ -3,6 +3,7 @@
  */
 jn.define('im/messenger/controller/sidebar-v2/controller/base', (require, exports, module) => {
 	const { Type } = require('type');
+	const { syncEntryLoader } = require('syncconnector-loader');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { LoggerManager } = require('im/messenger/lib/logger');
 	const { EventType, Analytics } = require('im/messenger/const');
@@ -35,6 +36,9 @@ jn.define('im/messenger/controller/sidebar-v2/controller/base', (require, export
 	const { Icon } = require('assets/icons');
 	const { Loc } = require('im/messenger/controller/sidebar-v2/loc');
 	const { DialogTextHelper } = require('im/messenger/controller/dialog/lib/helper/text');
+	// eslint-disable-next-line @bitrix24/bitrix24-janative/deps-external-bundle -- the header keeps its menu private
+	const { DialogHeaderCallMenu } = require('im/messenger/controller/dialog/lib/header/buttons/buttons/call-menu');
+	const { ChatPermission } = require('im/messenger/lib/permission-manager');
 	const { SidebarSearch } = require('im/messenger/controller/sidebar-v2/search');
 	const { isOnline } = require('device/connection');
 	const { Notification } = require('im/messenger/lib/ui/notification');
@@ -757,20 +761,88 @@ jn.define('im/messenger/controller/sidebar-v2/controller/base', (require, export
 			search.open(this.dialogWidget);
 		}
 
+		/**
+		 * The call controller chooses the transport for the existing video call action.
+		 */
 		async handleVideoCallAction()
 		{
 			return this.handleCommonCallAction((callManager) => {
-				callManager.sendAnalyticsEvent(this.dialogId, Analytics.Element.videocall, Analytics.Section.chatSidebar);
+				callManager.sendAnalyticsEvent(
+					this.dialogId,
+					Analytics.Element.videocall,
+					Analytics.Section.chatSidebar,
+				);
 				void callManager.createVideoCall(this.dialogId);
 			});
 		}
 
-		async handleAudioCallAction()
+		/**
+		 * While the portal turns the outgoing calls of the app over to Sync, the previous call is made with no
+		 * menu: the controller of calls makes it a call of Sync.
+		 *
+		 * @protected
+		 * @return {(function(): void)|null} the start of a call of Sync, or null when there is no choice
+		 */
+		getSyncCallStarter()
 		{
-			return this.handleCommonCallAction((callManager) => {
-				callManager.sendAnalyticsEvent(this.dialogId, Analytics.Element.audiocall, Analytics.Section.chatSidebar);
-				void callManager.createAudioCall(this.dialogId);
-			});
+			if (this.isSyncOnly())
+			{
+				return null;
+			}
+
+			if (!DialogHelper.isDialogId(this.dialogId))
+			{
+				return syncEntryLoader.isCallAvailable()
+					? () => syncEntryLoader.startCall(Number(this.dialogId))
+					: null
+				;
+			}
+
+			// A group call of Sync calls the other members, so a chat with nobody else in it has no menu
+			const dialog = this.store.getters['dialoguesModel/getById'](this.dialogId);
+			const verdict = dialog ? ChatPermission.canCall(dialog, true) : false;
+			if (verdict?.canCall === true && dialog.userCounter > 1 && this.isSyncChatCallAvailable())
+			{
+				return () => syncEntryLoader.startChatCall(Number(dialog.chatId));
+			}
+
+			return null;
+		}
+
+		/**
+		 * The loader of an older `mobile` has no such method: the mode counts as off.
+		 *
+		 * @protected
+		 * @return {boolean}
+		 */
+		isSyncOnly()
+		{
+			try
+			{
+				return syncEntryLoader.isSyncOnly() === true;
+			}
+			catch
+			{
+				return false;
+			}
+		}
+
+		/**
+		 * The loader of an older `mobile` has no such method: a call of Sync in a chat counts as unavailable.
+		 *
+		 * @protected
+		 * @return {boolean}
+		 */
+		isSyncChatCallAvailable()
+		{
+			try
+			{
+				return syncEntryLoader.isChatCallAvailable() === true;
+			}
+			catch
+			{
+				return false;
+			}
 		}
 
 		async handleCommonCallAction(callFn)

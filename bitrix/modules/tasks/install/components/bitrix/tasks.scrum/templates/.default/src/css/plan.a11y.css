@@ -36,3 +36,25 @@
 		flex-wrap: wrap;
 	}
 }
+
+:root.--ui-context-high-contrast .tasks-scrum__scope :is(
+	.tasks-scrum__content-header,
+	.tasks-scrum__title,
+	.tasks-scrum__backlog-tasks,
+	.tasks-scrum__content--event-params,
+	.tasks-scrum__sprint--date,
+	.tasks-scrum__sprint--date-separator,
+	.tasks-scrum__sprint--subtitle,
+	.tasks-scrum__sprint--point,
+	.tasks-scrum__content-empty,
+	.tasks-scrum__content-empty--btn-create,
+	.tasks-scrum__backlog-empty--title,
+	.tasks-scrum__backlog-empty--subtitle,
+	.tasks-scrum__backlog-empty--text,
+	.tasks-scrum__sprints--new-sprint,
+	.tasks-scrum__sprints--completed-title,
+	.tasks-scrum__sprints--completed-header,
+	.tasks-scrum__sprints--completed-empty
+) {
+	color: var(--ui-color-base-1);
+}

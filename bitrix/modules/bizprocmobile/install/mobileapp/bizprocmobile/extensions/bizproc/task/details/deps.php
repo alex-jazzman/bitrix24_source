@@ -3,6 +3,7 @@
 return [
 	'bundle' => [
 		'./buttons',
+		'./src/required-fields',
 	],
 	'extensions' => [
 		'alert',

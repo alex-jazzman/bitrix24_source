@@ -21,6 +21,7 @@ if (Loader::includeModule('ai') && class_exists(CopilotNameService::class))
 return [
 	'css' => 'dist/text-editor.bundle.css',
 	'js' => 'dist/text-editor.bundle.js',
+	'namespace' => 'BX.UI.TextEditor',
 	'rel' => [
 		'main.core',
 		'main.popup',

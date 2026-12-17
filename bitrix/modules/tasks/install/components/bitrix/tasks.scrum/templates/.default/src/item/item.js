@@ -65,12 +65,18 @@ export type ItemParams = {
 	pathToTask: string
 };
 
+type BuildItemOptions = {
+	allowSubTasksToggle?: boolean
+};
+
 const FOCUSABLE_CONTROL_SELECTORS = [
 	'.tasks-scrum__item--link',
+	'.tasks-scrum__item--btn-toggle-tasks.--visible',
 	'.tasks-scrum__item--title',
 	'.tasks-scrum__item--comment-counter',
 	'.tasks-scrum__item--attachment-counter',
 	'.tasks-scrum__item--entity-tasks',
+	'.tasks-scrum__item--hashtag',
 ];
 
 export class Item extends EventEmitter
@@ -85,6 +91,7 @@ export class Item extends EventEmitter
 		this.decompositionMode = false;
 
 		this.actionPanelRequestedByKeyboard = false;
+		this.allowSubTasksToggle = true;
 
 		this.node = null;
 
@@ -128,11 +135,12 @@ export class Item extends EventEmitter
 		this.pathToTask = params.pathToTask;
 	}
 
-	static buildItem(params: ItemParams): Item
+	static buildItem(params: ItemParams, options: BuildItemOptions = {}): Item
 	{
 		const item = new Item(params);
 
-		item.setToggle(item.isParentTask());
+		item.setSubTasksToggleAllowed(options.allowSubTasksToggle !== false);
+		item.setToggle(item.shouldRenderSubTasksToggle());
 		item.setName(params.name);
 		item.setChecklist(
 			params.checkListComplete,
@@ -161,20 +169,87 @@ export class Item extends EventEmitter
 
 	setToggle(visible: boolean)
 	{
-		const toggle = new Toggle({ visible });
+		if (!visible)
+		{
+			this.removeSubTasks();
+			this.removeToggle();
+
+			return;
+		}
 
 		if (this.toggle)
 		{
-			Dom.replace(this.toggle.getNode(), toggle.render());
+			return;
 		}
+
+		const toggle = new Toggle({ visible: true });
 
 		this.toggle = toggle;
 
 		this.toggle.subscribe('show', this.onShowToggle.bind(this));
 		this.toggle.subscribe('hide', this.onHideToggle.bind(this));
+
+		if (this.getNode())
+		{
+			this.insertToggleNode(this.toggle.render());
+		}
+
+		this.setSubTasks();
 	}
 
-	getToggle(): Toggle
+	removeToggle()
+	{
+		if (!this.toggle)
+		{
+			return;
+		}
+
+		const toggleNode = this.toggle.getNode();
+		const isToggleFocused = toggleNode && toggleNode === document.activeElement;
+
+		this.toggle.unsubscribeAll();
+
+		if (toggleNode)
+		{
+			Dom.remove(toggleNode);
+		}
+
+		this.toggle = null;
+
+		if (isToggleFocused)
+		{
+			this.focusCard();
+		}
+	}
+
+	insertToggleNode(toggleNode: HTMLElement)
+	{
+		const mainInfoNode = this.getNode()?.querySelector('.tasks-scrum__item--main-info');
+
+		if (mainInfoNode)
+		{
+			Dom.insertBefore(toggleNode, mainInfoNode);
+		}
+	}
+
+	setSubTasksToggleAllowed(allowed: boolean)
+	{
+		this.allowSubTasksToggle = allowed === true;
+
+		this.setToggle(this.shouldRenderSubTasksToggle());
+	}
+
+	isSubTasksToggleAllowed(): boolean
+	{
+		return this.allowSubTasksToggle;
+	}
+
+	shouldRenderSubTasksToggle(isParentTask: boolean = this.isParentTask()): boolean
+	{
+		return this.isSubTasksToggleAllowed() && isParentTask;
+	}
+
+	getToggle(): ?Toggle
 	{
 		return this.toggle;
 	}
@@ -216,6 +291,7 @@ export class Item extends EventEmitter
 		}
 
 		this.updateAriaLabel();
+		this.getSubTasks()?.syncToggle();
 	}
 
 	getName(): Name
@@ -403,6 +479,11 @@ export class Item extends EventEmitter
 
 	setSubTasks()
 	{
+		if (this.subTasks || !this.getToggle())
+		{
+			return;
+		}
+
 		this.subTasks = new SubTasks(this);
 
 		this.subTasks.subscribe('click', () => this.emit('showTask'));
@@ -411,6 +492,25 @@ export class Item extends EventEmitter
 	getSubTasks(): ?SubTasks
 	{
 		return this.subTasks;
+	}
+
+	removeSubTasks()
+	{
+		if (!this.subTasks)
+		{
+			return;
+		}
+
+		const subTasksNode = this.subTasks.getNode();
+
+		if (subTasksNode && subTasksNode.contains(document.activeElement))
+		{
+			this.focusCard();
+		}
+
+		this.subTasks.removeYourself();
+		this.subTasks.unsubscribeAll();
+		this.subTasks = null;
 	}
 
 	setId(id: number | string)
@@ -491,6 +591,8 @@ export class Item extends EventEmitter
 	setSourceId(sourceId: number)
 	{
 		this.sourceId = (Type.isInteger(sourceId) ? parseInt(sourceId, 10) : 0);
+
+		this.getSubTasks()?.syncToggle();
 	}
 
 	getSourceId(): number
@@ -561,7 +663,7 @@ export class Item extends EventEmitter
 
 		if (this.getNode())
 		{
-			this.setToggle(this.isParentTask());
+			this.setToggle(this.shouldRenderSubTasksToggle());
 
 			if (this.isParentTask())
 			{
@@ -808,36 +910,85 @@ export class Item extends EventEmitter
 
 	showSubTasks()
 	{
+		if (!this.getToggle() || !this.getSubTasks())
+		{
+			return Promise.resolve();
+		}
+
 		Dom.addClass(this.getNode(), '--open');
 
-		this.getSubTasks()
-			.show()
+		this.toggle.setShown(true);
+
+		const subTasks = this.getSubTasks();
+		const toggle = this.getToggle();
+
+		return subTasks.show()
 			.then(() => {
-				this.toggle.show();
+				if (this.getSubTasks() === subTasks && this.getToggle() === toggle)
+				{
+					toggle.show();
+				}
 			})
 		;
 	}
 
 	hideSubTasks()
 	{
+		if (!this.getToggle() || !this.getSubTasks())
+		{
+			return Promise.resolve();
+		}
+
 		Dom.removeClass(this.getNode(), '--open');
 
-		this.getSubTasks()
-			.hide()
+		this.toggle.beginHide();
+
+		const subTasks = this.getSubTasks();
+		const toggle = this.getToggle();
+
+		return subTasks.hide()
 			.then(() => {
-				this.toggle.hide();
+				if (this.getSubTasks() === subTasks && this.getToggle() === toggle)
+				{
+					toggle.hide();
+				}
 			})
 		;
 	}
 
+	beginSubTasksLoading()
+	{
+		if (!this.getToggle())
+		{
+			return;
+		}
+
+		Dom.addClass(this.getNode(), '--open');
+
+		this.toggle.beginShow();
+	}
+
+	resetSubTasks()
+	{
+		if (!this.getToggle() || !this.getSubTasks())
+		{
+			return;
+		}
+
+		Dom.removeClass(this.getNode(), '--open');
+
+		this.getSubTasks().reset();
+		this.toggle.hide();
+	}
+
 	cleanSubTasks()
 	{
-		this.getSubTasks().cleanTasks();
+		this.getSubTasks()?.cleanTasks();
 	}
 
 	isShownSubTasks(): boolean
 	{
-		return this.getSubTasks().isShown();
+		return Boolean(this.getSubTasks()?.isShown());
 	}
 
 	activateDecompositionMode()
@@ -879,7 +1030,7 @@ export class Item extends EventEmitter
 	updateYourself(tmpItem: Item)
 	{
 		this.setAllowedActions(tmpItem.allowedActions);
-		this.setToggle(tmpItem.isParentTask());
+		this.setToggle(this.shouldRenderSubTasksToggle(tmpItem.isParentTask()));
 
 		if (this.getName().getValue() !== tmpItem.getName().getValue())
 		{
@@ -906,7 +1057,16 @@ export class Item extends EventEmitter
 		}
 		if (!this.getTags().isEqualTags(tmpItem.getTags()))
 		{
+			const focusedTag = this.getTags().getNode().find((tagNode) => tagNode === document.activeElement);
+			const focusedTagName = focusedTag?.dataset.tagName;
+
 			this.setTags(tmpItem.getTags().getValue());
+
+			if (focusedTag && (!document.activeElement || document.activeElement === document.body))
+			{
+				const focusTarget = this.getTags().getNodeByValue(focusedTagName) ?? this.getNode();
+				focusTarget?.focus({ preventScroll: true });
+			}
 		}
 		if (this.getResponsible().getValue() !== tmpItem.getResponsible().getValue())
 		{
@@ -945,6 +1105,7 @@ export class Item extends EventEmitter
 		if (this.subTasks)
 		{
 			this.subTasks.removeYourself();
+			this.subTasks.unsubscribeAll();
 		}
 
 		Dom.remove(this.node);
@@ -997,7 +1158,67 @@ export class Item extends EventEmitter
 			return;
 		}
 
+		if (this.hasNestedFocus())
+		{
+			this.removeAriaLabel();
+
+			return;
+		}
+
+		this.setAriaLabel();
+	}
+
+	setAriaLabel()
+	{
 		Dom.attr(this.getNode(), 'aria-label', this.getAriaLabel());
+	}
+
+	removeAriaLabel()
+	{
+		this.getNode().removeAttribute('aria-label');
+	}
+
+	hasNestedFocus(target?: ?EventTarget): boolean
+	{
+		const node = this.getNode();
+		const focusedNode = target === undefined ? document.activeElement : target;
+
+		if (!node || !Type.isDomNode(focusedNode))
+		{
+			return false;
+		}
+
+		return focusedNode !== node && node.contains(focusedNode);
+	}
+
+	bindFocusHandlers()
+	{
+		Event.bind(this.node, 'focusin', this.onItemFocusIn.bind(this));
+		Event.bind(this.node, 'focusout', this.onItemFocusOut.bind(this));
+	}
+
+	onItemFocusIn(event: FocusEvent)
+	{
+		if (this.hasNestedFocus(event.target))
+		{
+			this.removeAriaLabel();
+
+			return;
+		}
+
+		this.setAriaLabel();
+	}
+
+	onItemFocusOut(event: FocusEvent)
+	{
+		if (this.hasNestedFocus(event.relatedTarget))
+		{
+			this.removeAriaLabel();
+
+			return;
+		}
+
+		this.setAriaLabel();
 	}
 
 	renderShortView(): HTMLElement
@@ -1054,6 +1275,7 @@ export class Item extends EventEmitter
 
 		Event.bind(this.node, 'click', this.onItemClick.bind(this));
 		Event.bind(this.node, 'keydown', this.onItemKeyDown.bind(this));
+		this.bindFocusHandlers();
 
 		this.updateBorderColor();
 
@@ -1121,6 +1343,7 @@ export class Item extends EventEmitter
 
 		Event.bind(this.node, 'click', this.onItemClick.bind(this));
 		Event.bind(this.node, 'keydown', this.onItemKeyDown.bind(this));
+		this.bindFocusHandlers();
 
 		this.updateBorderColor();
 
@@ -1152,15 +1375,7 @@ export class Item extends EventEmitter
 		tagsNode.forEach((tagNode: HTMLElement) => Dom.remove(tagNode));
 
 		const tagList = tags.render();
-
-		if (Type.isArray(tagList))
-		{
-			tagList.forEach((tagNode: HTMLElement) => Dom.append(tagNode, tagsContainer));
-		}
-		else
-		{
-			Dom.append(tagList, tagsContainer);
-		}
+		tagList.forEach((tagNode: HTMLElement) => Dom.append(tagNode, tagsContainer));
 	}
 
 	onItemClick(event)
@@ -1339,12 +1554,27 @@ export class Item extends EventEmitter
 
 	onShowToggle()
 	{
-		this.emit('showSubTasks', this.getSubTasks());
+		const subTasks = this.getSubTasks();
+
+		if (subTasks)
+		{
+			this.emit('showSubTasks', subTasks);
+		}
 	}
 
 	onHideToggle()
 	{
 		this.hideSubTasks();
+	}
+
+	focusCard()
+	{
+		if (!this.getNode())
+		{
+			return;
+		}
+
+		this.getNode().focus({ preventScroll: true });
 	}
 
 	hasNode(parentNode: HTMLElement | Array<HTMLElement>, searchNode: HTMLElement, skipParent = false): boolean

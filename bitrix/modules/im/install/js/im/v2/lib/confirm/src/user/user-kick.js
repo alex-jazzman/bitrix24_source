@@ -10,7 +10,13 @@ import { showTwoButtonConfirm, type ConfirmParams } from '../base/base';
 export const showKickUserConfirm = (dialogId: string, userId: number): Promise<boolean> => {
 	const { title, text, firstButtonCaption } = getPhrases(dialogId, userId);
 
-	return showTwoButtonConfirm({ title, text, firstButtonCaption });
+	return showTwoButtonConfirm({
+		title,
+		text,
+		firstButtonCaption,
+		testId: 'im-user-kick',
+		popupId: 'im-user-kick-confirmation',
+	});
 };
 
 const getPhrases = (dialogId: string, userId: number): ConfirmParams => {

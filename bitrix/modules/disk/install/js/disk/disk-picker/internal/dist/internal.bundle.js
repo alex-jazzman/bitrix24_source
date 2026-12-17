@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Disk = this.BX.Disk || {};
-(function (exports, main_date, ui_designTokens, ui_designTokens_air, ui_iconSet_outline, ui_iconSet_solid, main_core, ui_vue3, ui_vue3_pinia, ui_iconSet_api_disk, main_core_events, ui_iconSet_api_vue, ui_vue3_components_button, ui_system_typography_vue, main_polyfill_intersectionobserver, ui_system_skeleton, ui_system_skeleton_vue, ui_vue3_components_avatar, ui_a11y, ui_cnt) {
+(function (exports, main_date, ui_designTokens, ui_designTokens_air, ui_iconSet_outline, ui_iconSet_solid, main_core, ui_vue3, ui_vue3_pinia, ui_iconSet_api_disk, main_core_events, ui_iconSet_api_vue, ui_vue3_components_richLoc, ui_system_typography_vue, ui_icons_service, ui_system_skeleton, ui_vue3_components_button, ui_system_skeleton_vue, ui_a11y, ui_vue3_components_avatar, ui_system_menu_vue, ui_system_input_vue, ui_cnt) {
 	'use strict';
 
 	const AUTH_SIGNAL = /external-auth-(\w+)/;
@@ -129,7 +129,21 @@ this.BX.Disk = this.BX.Disk || {};
 		ListChildren: 'disk.api.FilePicker.listChildren',
 		Search: 'disk.api.FilePicker.search',
 		ResolveSelection: 'disk.api.FilePicker.resolveSelection',
-		GetViewerAttributes: 'disk.api.FilePicker.getViewerAttributes'
+		GetViewerAttributes: 'disk.api.FilePicker.getViewerAttributes',
+		ListSources: 'disk.api.FilePicker.listSources'
+	});
+	const SourceGroupId = Object.freeze({
+		Personal: 'personal',
+		Common: 'common',
+		Groups: 'groups',
+		Collabs: 'collabs'
+	});
+	const SourceListLimit = Object.freeze({
+		Head: 5,
+		Step: 20
+	});
+	const SourceQueryLength = Object.freeze({
+		Max: 255
 	});
 	const CloudAction = Object.freeze({
 		GetSources: 'disk.api.FilePicker.getCloudSources',
@@ -172,6 +186,7 @@ this.BX.Disk = this.BX.Disk || {};
 	const OBJECT_TYPE_FILTERS = Object.freeze(Object.values(ObjectTypeFilter));
 	const FILE_TYPE_ALIASES = Object.freeze(Object.values(FileTypeFilter));
 	const STORAGE_TYPES = Object.freeze(Object.values(StorageType));
+	const SOURCE_GROUP_IDS = Object.freeze(Object.values(SourceGroupId));
 
 	const CATEGORY_FALLBACK = Object.freeze({
 		[FileTypeFilter.Image]: ui_iconSet_api_disk.DiskIconType.jpg,
@@ -222,6 +237,8 @@ this.BX.Disk = this.BX.Disk || {};
 	const LIST_CHILDREN_RESPONSE_KEYS = Object.freeze(['items', 'pagination', 'context', 'emptyReason']);
 	const SEARCH_RESPONSE_KEYS = Object.freeze(['items', 'pagination', 'emptyReason']);
 	const RESOLVE_RESPONSE_KEYS = Object.freeze(['items', 'rejectedItems', 'partial']);
+	const SOURCE_LIST_RESPONSE_KEYS = Object.freeze(['sourceRevision', 'query', 'groups']);
+	const SOURCE_LIST_GROUP_KEYS = Object.freeze(['group', 'sources', 'total', 'hasMore']);
 	const VIEWER_ATTRIBUTES_RESPONSE_KEYS = Object.freeze(['items']);
 	const VIEWER_ATTRIBUTES_ENTRY_KEYS = Object.freeze(['objectId', 'attributes']);
 	const VIEWER_ATTRIBUTE_NAME = /^data-[a-z0-9-]+$/;
@@ -619,6 +636,27 @@ this.BX.Disk = this.BX.Disk || {};
 			emptyReason: mapEmptyReason(schema, response.emptyReason, 'data.emptyReason')
 		};
 	}
+	function mapSourceListGroup(schema, raw, path) {
+		const group = schema.object(raw, path, SOURCE_LIST_GROUP_KEYS);
+		return {
+			group: schema.enumValue(group.group, SOURCE_GROUP_IDS, `${path}.group`),
+			sources: mapSources(schema, group.sources, `${path}.sources`),
+			total: schema.nonNegativeInt(group.total, `${path}.total`),
+			hasMore: schema.boolean(group.hasMore, `${path}.hasMore`)
+		};
+	}
+	function mapSourceList(data) {
+		const schema = new Schema('listSources');
+		const response = schema.object(data, 'data', SOURCE_LIST_RESPONSE_KEYS);
+		const sourceRevision = schema.nonEmptyString(response.sourceRevision, 'data.sourceRevision');
+		const query = main_core.Type.isString(response.query) ? response.query : schema.fail('data.query');
+		const groups = schema.array(response.groups, 'data.groups').map((entry, index) => mapSourceListGroup(schema, entry, `data.groups[${index}]`));
+		return {
+			sourceRevision,
+			query,
+			groups
+		};
+	}
 	function mapResolveSelection(data) {
 		const schema = new Schema('resolveSelection');
 		const response = schema.object(data, 'data', RESOLVE_RESPONSE_KEYS);
@@ -779,6 +817,17 @@ this.BX.Disk = this.BX.Disk || {};
 			pageSize: cappedPageSize(request.pageSize)
 		}, request.signedConfig);
 		return callAction$1(FilePickerAction.Search, payload, mapSearch);
+	}
+	function listSources(request) {
+		const payload = withSignedConfig({
+			query: request.query,
+			...(request.group === null ? {} : {
+				group: request.group
+			}),
+			offset: request.offset,
+			limit: request.limit
+		}, request.signedConfig);
+		return callAction$1(FilePickerAction.ListSources, payload, mapSourceList);
 	}
 	function resolveSelection(request) {
 		const payload = withSignedConfig({
@@ -1231,18 +1280,62 @@ this.BX.Disk = this.BX.Disk || {};
 		});
 		return merged;
 	}
-	const useSourceStore = ui_vue3_pinia.defineStore('diskPickerSource', {
-		state: () => ({
+	function emptyGroup() {
+		return {
 			sources: [],
+			total: 0,
+			hasMore: false,
+			loadingMore: false,
+			error: null
+		};
+	}
+	function emptyGroups() {
+		return Object.fromEntries(SOURCE_GROUP_IDS.map(group => [group, emptyGroup()]));
+	}
+	function groupsOf(result) {
+		const groups = emptyGroups();
+		result.groups.forEach(entry => {
+			groups[entry.group] = {
+				...emptyGroup(),
+				sources: mergeSources([], entry.sources),
+				total: entry.total,
+				hasMore: entry.hasMore
+			};
+		});
+		return groups;
+	}
+	function sourcesOf(result) {
+		return result.groups.flatMap(entry => entry.sources);
+	}
+	function groupStateOf(state, mode, group) {
+		if (mode === 'overview') {
+			return state.overview[group];
+		}
+		return state.search?.groups[group] ?? null;
+	}
+	function initialState$1() {
+		return {
+			sources: [],
+			overview: emptyGroups(),
+			search: null,
+			sourcesRevision: null,
 			sourcesLoading: false,
 			sourcesValidating: false,
-			sourcesLoadingMore: false,
 			sourcesError: null,
-			sourcesPageError: null,
-			sourcesHasMore: false,
-			sourcesPage: 1,
-			sourcesRevision: null
-		}),
+			escapeClaimed: false
+		};
+	}
+	const useSourceStore = ui_vue3_pinia.defineStore('diskPickerSource', {
+		state: () => initialState$1(),
+		getters: {
+			searchCount() {
+				if (this.search === null) {
+					return 0;
+				}
+				const disks = Object.values(this.search.groups).reduce((sum, group) => sum + group.total, 0);
+				return disks + this.search.cloudServices.length;
+			}
+		},
 		actions: {
 			setSources(sources) {
 				this.sources = [...sources];
@@ -1253,46 +1346,84 @@ this.BX.Disk = this.BX.Disk || {};
 			setError(code) {
 				this.sourcesError = code;
 			},
-			replacePage(sources, page, hasMore, revision) {
-				this.sources = mergeSources([], sources);
-				this.sourcesPage = page;
-				this.sourcesHasMore = hasMore;
-				this.sourcesRevision = revision;
-				this.sourcesError = null;
-				this.sourcesPageError = null;
-			},
-			appendPage(sources, page, hasMore, revision) {
-				if (revision !== this.sourcesRevision) {
-					return false;
-				}
-				this.sources = mergeSources(this.sources, sources);
-				this.sourcesPage = page;
-				this.sourcesHasMore = hasMore;
-				this.sourcesPageError = null;
-				return true;
-			},
-			hydrate(snapshot) {
-				this.replacePage(snapshot.sources, snapshot.page, snapshot.hasMore, snapshot.revision);
-			},
 			setValidating(validating) {
 				this.sourcesValidating = validating;
 			},
-			setLoadingMore(loading) {
-				this.sourcesLoadingMore = loading;
+			replaceOverview(result) {
+				this.overview = groupsOf(result);
+				this.sources = mergeSources(this.sources, sourcesOf(result));
+				this.sourcesRevision = result.sourceRevision;
+				this.sourcesError = null;
 			},
-			setPageError(code) {
-				this.sourcesPageError = code;
+			appendGroup(mode, group, sources, total, hasMore, revision) {
+				const expected = mode === 'overview' ? this.sourcesRevision : this.search?.revision ?? null;
+				const state = groupStateOf(this, mode, group);
+				if (state === null || revision !== expected) {
+					return false;
+				}
+				state.sources = mergeSources(state.sources, sources);
+				state.total = total;
+				state.hasMore = hasMore;
+				state.loadingMore = false;
+				state.error = null;
+				this.sources = mergeSources(this.sources, sources);
+				return true;
+			},
+			setGroupLoading(mode, group, loading) {
+				const state = groupStateOf(this, mode, group);
+				if (state !== null) {
+					state.loadingMore = loading;
+				}
+			},
+			setGroupError(mode, group, code) {
+				const state = groupStateOf(this, mode, group);
+				if (state !== null) {
+					state.error = code;
+					state.loadingMore = false;
+				}
+			},
+			startSearch(query) {
+				this.search = {
+					query,
+					groups: this.search?.groups ?? emptyGroups(),
+					loading: true,
+					error: null,
+					cloudServices: this.search?.cloudServices ?? [],
+					revision: this.search?.revision ?? null
+				};
+			},
+			applySearch(result, cloudServices) {
+				this.search = {
+					query: this.search?.query ?? result.query,
+					groups: groupsOf(result),
+					loading: false,
+					error: null,
+					cloudServices: cloudServices.map(service => ({
+						...service
+					})),
+					revision: result.sourceRevision
+				};
+				this.sources = mergeSources(this.sources, sourcesOf(result));
+			},
+			setSearchError(code) {
+				if (this.search !== null) {
+					this.search.loading = false;
+					this.search.error = code;
+				}
+			},
+			clearSearch() {
+				this.search = null;
+			},
+			claimEscape() {
+				this.escapeClaimed = true;
+			},
+			releaseEscape() {
+				const claimed = this.escapeClaimed;
+				this.escapeClaimed = false;
+				return claimed;
 			},
 			reset() {
-				this.sources = [];
-				this.sourcesLoading = false;
-				this.sourcesValidating = false;
-				this.sourcesLoadingMore = false;
-				this.sourcesError = null;
-				this.sourcesPageError = null;
-				this.sourcesHasMore = false;
-				this.sourcesPage = 1;
-				this.sourcesRevision = null;
+				Object.assign(this, initialState$1());
 			}
 		}
 	});
@@ -1300,12 +1431,15 @@ this.BX.Disk = this.BX.Disk || {};
 	let snapshot = null;
 	function copy$1(sourceCache) {
 		return {
-			sources: sourceCache.sources.map(source => ({
-				...source
-			})),
-			page: sourceCache.page,
-			hasMore: sourceCache.hasMore,
-			revision: sourceCache.revision
+			revision: sourceCache.revision,
+			groups: sourceCache.groups.map(group => ({
+				group: group.group,
+				sources: group.sources.map(source => ({
+					...source
+				})),
+				total: group.total,
+				hasMore: group.hasMore
+			}))
 		};
 	}
 	function getSourceCache() {
@@ -1313,308 +1447,6 @@ this.BX.Disk = this.BX.Disk || {};
 	}
 	function setSourceCache(next) {
 		snapshot = copy$1(next);
-	}
-
-	const FOLDER_NOT_FOUND_MESSAGE = 'DISK_PICKER_NOTIFY_FOLDER_NOT_FOUND';
-	function isDiskFeed(feed) {
-		return feed.stageType !== CLOUD_STAGE;
-	}
-	function resolveStartFeed(initialStage) {
-		if (initialStage !== null && initialStage.type === StageType.Folder) {
-			return {
-				stageType: StageType.Folder,
-				storageId: initialStage.storageId,
-				folderId: initialStage.folderId
-			};
-		}
-		if (initialStage !== null && initialStage.type === StageType.Sources) {
-			return {
-				stageType: StageType.Sources,
-				storageId: null,
-				folderId: null
-			};
-		}
-		return {
-			stageType: StageType.Recent,
-			storageId: null,
-			folderId: null
-		};
-	}
-	function applyInitialStageResult(session, item, result, recentLocalFilters) {
-		session.setFeed(result.stage);
-		session.setBreadcrumbsFromContext(result.context);
-		if (recentLocalFilters === null) {
-			item.replace(result.items);
-			session.setEmptyReason(result.emptyReason);
-		} else {
-			item.setRecentSnapshot(result.items);
-			const visible = applyLocalFilters(result.items, recentLocalFilters);
-			item.replace(visible);
-			session.setEmptyReason(visible.length === 0 ? 'empty' : null);
-		}
-		const visibleIds = item.items.map(entry => entry.objectId);
-		useSelectionStore().pruneActive(visibleIds);
-		session.setHasMore(result.stage.stageType === StageType.Sources ? false : result.pagination.hasMore);
-		session.setLoading(false);
-		session.markInitialized();
-	}
-	function applySearchResult(session, item, result, query) {
-		session.setBreadcrumbsFromContext(null);
-		const items = session.stageType === StageType.Recent ? withLocalMatches(result.items, item.recentSnapshot, session.filters, query) : result.items;
-		item.replace(items);
-		useSelectionStore().pruneActive(items.map(entry => entry.objectId));
-		session.setHasMore(result.pagination.hasMore);
-		session.setEmptyReason(items.length === 0 ? result.emptyReason : null);
-		session.setLoading(false);
-		session.markInitialized();
-	}
-	function sourceSnapshot(source) {
-		if (source.sourcesRevision === null) {
-			return null;
-		}
-		return {
-			sources: source.sources,
-			page: source.sourcesPage,
-			hasMore: source.sourcesHasMore,
-			revision: source.sourcesRevision
-		};
-	}
-	function persistSources$1(source) {
-		const snapshot = sourceSnapshot(source);
-		if (snapshot !== null) {
-			setSourceCache(snapshot);
-		}
-	}
-	function prepareSourcesLoading(source) {
-		const cached = getSourceCache();
-		source.setError(null);
-		source.setPageError(null);
-		if (cached === null) {
-			source.setLoading(true);
-			source.setValidating(false);
-			return null;
-		}
-		source.hydrate(cached);
-		source.setLoading(false);
-		source.setValidating(true);
-		return cached;
-	}
-	function applySourcesResult(source, result, cached) {
-		const revision = result.sourceRevision;
-		if (revision === null) {
-			throw new Error('DiskPicker: sources response has no catalogue revision');
-		}
-		if (cached === null || cached.revision !== revision) {
-			source.replacePage(result.sources, 1, result.pagination.hasMore, revision);
-			persistSources$1(source);
-		}
-		source.setLoading(false);
-		source.setValidating(false);
-	}
-	function applySourcesError(source, code, cached) {
-		if (cached === null && source.sources.length === 0) {
-			source.setError(code);
-		}
-		source.setLoading(false);
-		source.setValidating(false);
-	}
-	async function loadSources(deps, session) {
-		if (!session.isSessionActive()) {
-			return;
-		}
-		const source = useSourceStore();
-		const cached = prepareSourcesLoading(source);
-		try {
-			const result = await loadInitialStage$1({
-				initialStage: {
-					type: StageType.Sources,
-					storageId: null,
-					folderId: null
-				},
-				filters: {
-					objectTypeFilter: ObjectTypeFilter.All,
-					fileTypeFilters: []
-				},
-				allowedFileTypes: session.constraints.allowedFileTypes,
-				page: 1,
-				pageSize: PageSize.Default,
-				signedConfig: session.constraints.signedConfig
-			});
-			if (!session.isSessionActive()) {
-				return;
-			}
-			applySourcesResult(source, result, cached);
-		} catch (error) {
-			if (pickerErrorCode(error) === ErrorCode.InvalidContext) {
-				session.invalidateRequests();
-				deps.onContextInvalid();
-				return;
-			}
-			if (!session.isSessionActive()) {
-				return;
-			}
-			applySourcesError(source, pickerErrorCode(error), cached);
-		}
-	}
-	async function runRecovery(deps, session, item) {
-		const recentFeed = {
-			stageType: StageType.Recent,
-			storageId: null,
-			folderId: null
-		};
-		session.setFeed(recentFeed);
-		useSelectionStore().setActive(null);
-		session.resetSearchQuery();
-		await runMainStart(deps, session, item, recentFeed, '', false);
-	}
-	function requestSearchPage(session, startFeed, query) {
-		return search({
-			query,
-			storageId: startFeed.stageType === StageType.Folder ? startFeed.storageId : null,
-			filters: session.filters,
-			allowedFileTypes: session.constraints.allowedFileTypes,
-			page: 1,
-			pageSize: PageSize.Default,
-			signedConfig: session.constraints.signedConfig
-		});
-	}
-	function requestStagePage(session, startFeed) {
-		const isRecent = startFeed.stageType === StageType.Recent;
-		return loadInitialStage$1({
-			initialStage: {
-				type: startFeed.stageType,
-				storageId: startFeed.storageId,
-				folderId: startFeed.folderId
-			},
-			filters: isRecent ? {
-				objectTypeFilter: ObjectTypeFilter.All,
-				fileTypeFilters: []
-			} : session.filters,
-			allowedFileTypes: session.constraints.allowedFileTypes,
-			page: 1,
-			pageSize: isRecent ? PageSize.Recent : PageSize.Default,
-			signedConfig: session.constraints.signedConfig
-		});
-	}
-	async function handleMainError(deps, session, item, error, context) {
-		const code = pickerErrorCode(error);
-		if (code === ErrorCode.InvalidContext) {
-			session.invalidateRequests();
-			deps.onContextInvalid();
-			return;
-		}
-		if (!session.isCurrentRequest(context.token)) {
-			return;
-		}
-		const isRecoverable = context.allowRecovery && !context.searchActive && context.startFeed.stageType === StageType.Folder && code === ErrorCode.NotFound;
-		if (isRecoverable) {
-			deps.notify(FOLDER_NOT_FOUND_MESSAGE);
-			await runRecovery(deps, session, item);
-			return;
-		}
-		session.setContentError(code);
-		session.setLoading(false);
-		session.markInitialized();
-	}
-	async function runMainStart(deps, session, item, startFeed, query, allowRecovery) {
-		const token = session.nextRequestToken();
-		session.setLoading(true);
-		session.clearContentError();
-		const searchActive = [...query].length >= SearchQueryLength.Min;
-		const sharesSourcesRequest = !searchActive && startFeed.stageType === StageType.Sources;
-		const source = sharesSourcesRequest ? useSourceStore() : null;
-		let sourceCache = null;
-		if (source !== null) {
-			sourceCache = prepareSourcesLoading(source);
-		}
-		try {
-			if (searchActive) {
-				const recentRequest = startFeed.stageType === StageType.Recent ? requestStagePage(session, startFeed).catch(() => null) : null;
-				const result = await requestSearchPage(session, startFeed, query);
-				const recent = recentRequest === null ? null : await recentRequest;
-				if (session.isCurrentRequest(token)) {
-					if (recent !== null) {
-						item.setRecentSnapshot(recent.items);
-					}
-					applySearchResult(session, item, result, query);
-				}
-				return;
-			}
-			const result = await requestStagePage(session, startFeed);
-			if (source !== null && session.isSessionActive()) {
-				applySourcesResult(source, result, sourceCache);
-			}
-			if (session.isCurrentRequest(token)) {
-				const localFilters = startFeed.stageType === StageType.Recent ? session.filters : null;
-				applyInitialStageResult(session, item, result, localFilters);
-			}
-		} catch (error) {
-			const code = pickerErrorCode(error);
-			if (source !== null && code !== ErrorCode.InvalidContext && session.isSessionActive()) {
-				applySourcesError(source, code, sourceCache);
-			}
-			await handleMainError(deps, session, item, error, {
-				token,
-				searchActive,
-				startFeed,
-				allowRecovery
-			});
-		}
-	}
-	async function loadInitialStage(deps) {
-		const session = useSessionStore();
-		const item = useItemStore();
-		session.setConstraints(deps.constraints);
-		session.setFilters({
-			objectTypeFilter: deps.restoredFilter.objectTypeFilter,
-			fileTypeFilters: deps.restoredFilter.fileTypeFilters
-		});
-		const query = deps.restoredFilter.find.trim();
-		session.setFilterFind(query);
-		session.setSearchQuery(query);
-		const startFeed = resolveStartFeed(deps.constraints.initialStage);
-		session.setFeed(startFeed);
-		if (main_core.Type.isStringFilled(deps.constraints.cloudSources?.initialServiceId)) {
-			void loadSources(deps, session);
-			return;
-		}
-		const searchActive = [...query].length >= SearchQueryLength.Min;
-		if (searchActive || startFeed.stageType !== StageType.Sources) {
-			void loadSources(deps, session);
-		}
-		await runMainStart(deps, session, item, startFeed, query, true);
-	}
-	async function retrySources() {
-		const session = useSessionStore();
-		await loadSources({
-			constraints: session.constraints,
-			restoredFilter: {
-				find: session.searchQuery,
-				objectTypeFilter: session.objectTypeFilter,
-				fileTypeFilters: session.fileTypeFilters
-			},
-			notify: session.callbacks.notify,
-			onContextInvalid: session.callbacks.onContextInvalid
-		}, session);
-	}
-	async function retryInitialStage() {
-		const session = useSessionStore();
-		const item = useItemStore();
-		const feed = session.feed;
-		if (!isDiskFeed(feed)) {
-			return;
-		}
-		const deps = {
-			constraints: session.constraints,
-			restoredFilter: {
-				find: session.searchQuery,
-				objectTypeFilter: session.objectTypeFilter,
-				fileTypeFilters: session.fileTypeFilters
-			},
-			notify: session.callbacks.notify,
-			onContextInvalid: session.callbacks.onContextInvalid
-		};
-		await runMainStart(deps, session, item, feed, '', false);
 	}
 
 	const TRANSPORT_ERROR_CODE = 'transport';
@@ -1686,6 +1518,9 @@ this.BX.Disk = this.BX.Disk || {};
 			title
 		};
 	}
+	function serviceList(data, key) {
+		return listOf(CloudAction.GetSources, data, key).map((raw, index) => mapService(raw, `${key}[${index}]`));
+	}
 	function mapItem(raw, path) {
 		const method = CloudAction.ListFolder;
 		if (!main_core.Type.isPlainObject(raw)) {
@@ -1716,9 +1551,15 @@ this.BX.Disk = this.BX.Disk || {};
 		});
 		return assertEngineSuccess(response);
 	}
-	async function getCloudSources() {
-		const data = await callAction(CloudAction.GetSources, {});
-		return listOf(CloudAction.GetSources, data, 'sources').map((raw, index) => mapService(raw, `sources[${index}]`));
+	async function getCloudSources(query = '') {
+		const data = await callAction(CloudAction.GetSources, query === '' ? {} : {
+			query
+		});
+		return {
+			sources: serviceList(data, 'sources'),
+			connectable: serviceList(data, 'connectable'),
+			allServices: serviceList(data, 'allServices')
+		};
 	}
 	async function listCloudFolder(request) {
 		const data = await callAction(CloudAction.ListFolder, {
@@ -1733,6 +1574,8 @@ this.BX.Disk = this.BX.Disk || {};
 	function initialState() {
 		return {
 			services: [],
+			connectServices: [],
+			knownServices: [],
 			servicesLoaded: false,
 			active: null,
 			status: 'idle',
@@ -1793,9 +1636,22 @@ this.BX.Disk = this.BX.Disk || {};
 	const useCloudStore = ui_vue3_pinia.defineStore('diskPickerCloud', {
 		state: () => initialState(),
 		getters: {
+			serviceTitle() {
+				return serviceId => {
+					const service = [...this.services, ...this.connectServices, ...this.knownServices].find(candidate => candidate.serviceId === serviceId);
+					return service?.title ?? '';
+				};
+			},
 			activeService() {
 				const serviceId = this.active?.serviceId ?? null;
-				return this.services.find(service => service.serviceId === serviceId) ?? null;
+				if (serviceId === null) {
+					return null;
+				}
+				const title = this.serviceTitle(serviceId);
+				return title === '' ? null : {
+					serviceId,
+					title
+				};
 			},
 			fileBySelectionId() {
 				return selectionId => {
@@ -1837,8 +1693,7 @@ this.BX.Disk = this.BX.Disk || {};
 				if (!item.isFolder) {
 					this.files[selectionId] = toSelectionItem(owner, item);
 				}
-				const sourceTitle = this.services.find(service => service.serviceId === owner)?.title ?? '';
-				return mapPickerItem(item, selectionId, sourceTitle);
+				return mapPickerItem(item, selectionId, this.serviceTitle(owner));
 			},
 			rememberSelected(selectionId, item) {
 				const key = this.selectionKeys[selectionId];
@@ -1852,6 +1707,12 @@ this.BX.Disk = this.BX.Disk || {};
 			},
 			setServices(services) {
 				this.services = [...services];
+				this.servicesLoaded = true;
+			},
+			setCatalogue(catalogue) {
+				this.services = [...catalogue.sources];
+				this.connectServices = [...catalogue.connectable];
+				this.knownServices = [...catalogue.allServices];
 				this.servicesLoaded = true;
 			},
 			setActive(active) {
@@ -1894,6 +1755,431 @@ this.BX.Disk = this.BX.Disk || {};
 			}
 		}
 	});
+
+	const guard = new RequestGuard();
+	let debounceTimer = null;
+	function cancelTimer() {
+		if (debounceTimer !== null) {
+			clearTimeout(debounceTimer);
+			debounceTimer = null;
+		}
+	}
+	function normalizeQuery(raw) {
+		return [...raw.trim()].slice(0, SourceQueryLength.Max).join('').trim();
+	}
+	function searchCloud(query) {
+		const cloud = useCloudStore();
+		const hasDrives = cloud.servicesLoaded ? cloud.services.length > 0 : Boolean(useSessionStore().constraints.cloudSources);
+		if (!hasDrives) {
+			return Promise.resolve([]);
+		}
+		return getCloudSources(query).then(catalogue => catalogue.sources).catch(() => []);
+	}
+	async function runSourceSearch(query) {
+		const session = useSessionStore();
+		if (!session.isSessionActive()) {
+			return;
+		}
+		const source = useSourceStore();
+		const token = guard.next();
+		source.startSearch(query);
+		try {
+			const [result, cloudServices] = await Promise.all([listSources({
+				query,
+				group: null,
+				offset: 0,
+				limit: SourceListLimit.Head,
+				signedConfig: session.constraints.signedConfig
+			}), searchCloud(query)]);
+			if (guard.isCurrent(token) && session.isSessionActive()) {
+				source.applySearch(result, cloudServices);
+			}
+		} catch (error) {
+			const code = pickerErrorCode(error);
+			if (code === ErrorCode.InvalidContext) {
+				if (session.isSessionActive()) {
+					session.invalidateRequests();
+					session.callbacks.onContextInvalid();
+				}
+				return;
+			}
+			if (guard.isCurrent(token) && session.isSessionActive()) {
+				source.setSearchError(code);
+			}
+		}
+	}
+	function setSourceQuery(raw) {
+		const query = normalizeQuery(raw);
+		const source = useSourceStore();
+		if (source.search?.query === query && source.search.error === null) {
+			return;
+		}
+		cancelTimer();
+		if (query === '') {
+			guard.next();
+			source.clearSearch();
+			return;
+		}
+		guard.next();
+		source.startSearch(query);
+		debounceTimer = setTimeout(() => {
+			debounceTimer = null;
+			void runSourceSearch(query);
+		}, SEARCH_DEBOUNCE_MS);
+	}
+	function disposeSourceSearch() {
+		cancelTimer();
+		guard.next();
+	}
+
+	function persistOverview(source) {
+		if (source.sourcesRevision === null) {
+			return;
+		}
+		setSourceCache({
+			revision: source.sourcesRevision,
+			groups: SOURCE_GROUP_IDS.map(id => {
+				const group = source.overview[id];
+				return {
+					group: id,
+					sources: group.sources,
+					total: group.total,
+					hasMore: group.hasMore
+				};
+			})
+		});
+	}
+	function handleInvalidContext(session, onContextInvalid) {
+		if (!session.isSessionActive()) {
+			return;
+		}
+		session.invalidateRequests();
+		onContextInvalid();
+	}
+	function prepareOverview(source) {
+		const cached = getSourceCache();
+		source.setError(null);
+		if (cached === null) {
+			source.setLoading(true);
+			source.setValidating(false);
+			return null;
+		}
+		source.replaceOverview({
+			sourceRevision: cached.revision,
+			query: '',
+			groups: cached.groups
+		});
+		source.setLoading(false);
+		source.setValidating(true);
+		return cached;
+	}
+	async function loadSourceOverview(onContextInvalid = null) {
+		const session = useSessionStore();
+		if (!session.isSessionActive()) {
+			return;
+		}
+		const source = useSourceStore();
+		const hadOverview = source.sourcesRevision !== null;
+		const cached = prepareOverview(source);
+		try {
+			const result = await listSources({
+				query: '',
+				group: null,
+				offset: 0,
+				limit: SourceListLimit.Head,
+				signedConfig: session.constraints.signedConfig
+			});
+			if (!session.isSessionActive()) {
+				return;
+			}
+			if (cached === null || cached.revision !== result.sourceRevision) {
+				source.replaceOverview(result);
+				persistOverview(source);
+			}
+		} catch (error) {
+			const code = pickerErrorCode(error);
+			if (code === ErrorCode.InvalidContext) {
+				handleInvalidContext(session, onContextInvalid ?? session.callbacks.onContextInvalid);
+				return;
+			}
+			if (!session.isSessionActive()) {
+				return;
+			}
+			if (cached === null && !hadOverview) {
+				source.setError(code);
+			}
+		} finally {
+			if (session.isSessionActive()) {
+				source.setLoading(false);
+				source.setValidating(false);
+			}
+		}
+	}
+	async function reloadSources() {
+		const search = useSourceStore().search;
+		if (search !== null) {
+			await runSourceSearch(search.query);
+			return;
+		}
+		await loadSourceOverview();
+	}
+	function isModeShown(source, mode, query) {
+		return mode === 'overview' ? source.search === null : source.search?.query === query;
+	}
+	function describeMore(source, group) {
+		const search = source.search;
+		const state = search === null ? source.overview[group] : search.groups[group];
+		const revision = search === null ? source.sourcesRevision : search.revision;
+		if (state.loadingMore || !state.hasMore || revision === null || search?.loading === true) {
+			return null;
+		}
+		return {
+			mode: search === null ? 'overview' : 'search',
+			query: search?.query ?? '',
+			revision,
+			offset: state.sources.length,
+			total: state.total
+		};
+	}
+	async function applyMore(source, group, request, result) {
+		if (result.sourceRevision !== request.revision) {
+			source.setGroupLoading(request.mode, group, false);
+			await reloadSources();
+			return;
+		}
+		const page = result.groups.find(entry => entry.group === group);
+		const appended = source.appendGroup(request.mode, group, page?.sources ?? [], page?.total ?? request.total, page?.hasMore ?? false, result.sourceRevision);
+		if (appended && request.mode === 'overview') {
+			persistOverview(source);
+		}
+	}
+	async function loadMoreSources(group) {
+		const session = useSessionStore();
+		const source = useSourceStore();
+		const request = session.isSessionActive() ? describeMore(source, group) : null;
+		if (request === null) {
+			return;
+		}
+		source.setGroupError(request.mode, group, null);
+		source.setGroupLoading(request.mode, group, true);
+		try {
+			const result = await listSources({
+				query: request.query,
+				group,
+				offset: request.offset,
+				limit: SourceListLimit.Step,
+				signedConfig: session.constraints.signedConfig
+			});
+			if (!session.isSessionActive()) {
+				return;
+			}
+			if (isModeShown(source, request.mode, request.query)) {
+				await applyMore(source, group, request, result);
+			} else if (request.mode === 'overview') {
+				source.setGroupLoading('overview', group, false);
+			}
+		} catch (error) {
+			const code = pickerErrorCode(error);
+			if (code === ErrorCode.InvalidContext) {
+				handleInvalidContext(session, session.callbacks.onContextInvalid);
+				return;
+			}
+			if (session.isSessionActive() && isModeShown(source, request.mode, request.query)) {
+				source.setGroupError(request.mode, group, code);
+			} else if (session.isSessionActive() && request.mode === 'overview') {
+				source.setGroupLoading('overview', group, false);
+			}
+		}
+	}
+
+	const FOLDER_NOT_FOUND_MESSAGE = 'DISK_PICKER_NOTIFY_FOLDER_NOT_FOUND';
+	function isDiskFeed(feed) {
+		return feed.stageType !== CLOUD_STAGE;
+	}
+	function resolveStartFeed(initialStage) {
+		if (initialStage !== null && initialStage.type === StageType.Folder) {
+			return {
+				stageType: StageType.Folder,
+				storageId: initialStage.storageId,
+				folderId: initialStage.folderId
+			};
+		}
+		if (initialStage !== null && initialStage.type === StageType.Sources) {
+			return {
+				stageType: StageType.Sources,
+				storageId: null,
+				folderId: null
+			};
+		}
+		return {
+			stageType: StageType.Recent,
+			storageId: null,
+			folderId: null
+		};
+	}
+	function applyInitialStageResult(session, item, result, recentLocalFilters) {
+		session.setFeed(result.stage);
+		session.setBreadcrumbsFromContext(result.context);
+		if (recentLocalFilters === null) {
+			item.replace(result.items);
+			session.setEmptyReason(result.emptyReason);
+		} else {
+			item.setRecentSnapshot(result.items);
+			const visible = applyLocalFilters(result.items, recentLocalFilters);
+			item.replace(visible);
+			session.setEmptyReason(visible.length === 0 ? 'empty' : null);
+		}
+		const visibleIds = item.items.map(entry => entry.objectId);
+		useSelectionStore().pruneActive(visibleIds);
+		session.setHasMore(result.stage.stageType === StageType.Sources ? false : result.pagination.hasMore);
+		session.setLoading(false);
+		session.markInitialized();
+	}
+	function applySearchResult(session, item, result, query) {
+		session.setBreadcrumbsFromContext(null);
+		const items = session.stageType === StageType.Recent ? withLocalMatches(result.items, item.recentSnapshot, session.filters, query) : result.items;
+		item.replace(items);
+		useSelectionStore().pruneActive(items.map(entry => entry.objectId));
+		session.setHasMore(result.pagination.hasMore);
+		session.setEmptyReason(items.length === 0 ? result.emptyReason : null);
+		session.setLoading(false);
+		session.markInitialized();
+	}
+	async function runRecovery(deps, session, item) {
+		const recentFeed = {
+			stageType: StageType.Recent,
+			storageId: null,
+			folderId: null
+		};
+		session.setFeed(recentFeed);
+		useSelectionStore().setActive(null);
+		session.resetSearchQuery();
+		await runMainStart(deps, session, item, recentFeed, '', false);
+	}
+	function requestSearchPage(session, startFeed, query) {
+		return search({
+			query,
+			storageId: startFeed.stageType === StageType.Folder ? startFeed.storageId : null,
+			filters: session.filters,
+			allowedFileTypes: session.constraints.allowedFileTypes,
+			page: 1,
+			pageSize: PageSize.Default,
+			signedConfig: session.constraints.signedConfig
+		});
+	}
+	function requestStagePage(session, startFeed) {
+		const isRecent = startFeed.stageType === StageType.Recent;
+		return loadInitialStage$1({
+			initialStage: {
+				type: startFeed.stageType,
+				storageId: startFeed.storageId,
+				folderId: startFeed.folderId
+			},
+			filters: isRecent ? {
+				objectTypeFilter: ObjectTypeFilter.All,
+				fileTypeFilters: []
+			} : session.filters,
+			allowedFileTypes: session.constraints.allowedFileTypes,
+			page: 1,
+			pageSize: isRecent ? PageSize.Recent : PageSize.Default,
+			signedConfig: session.constraints.signedConfig
+		});
+	}
+	async function handleMainError(deps, session, item, error, context) {
+		const code = pickerErrorCode(error);
+		if (code === ErrorCode.InvalidContext) {
+			if (session.isSessionActive()) {
+				session.invalidateRequests();
+				deps.onContextInvalid();
+			}
+			return;
+		}
+		if (!session.isCurrentRequest(context.token)) {
+			return;
+		}
+		const isRecoverable = context.allowRecovery && !context.searchActive && context.startFeed.stageType === StageType.Folder && code === ErrorCode.NotFound;
+		if (isRecoverable) {
+			deps.notify(FOLDER_NOT_FOUND_MESSAGE);
+			await runRecovery(deps, session, item);
+			return;
+		}
+		session.setContentError(code);
+		session.setLoading(false);
+		session.markInitialized();
+	}
+	async function runMainStart(deps, session, item, startFeed, query, allowRecovery) {
+		const token = session.nextRequestToken();
+		session.setLoading(true);
+		session.clearContentError();
+		const searchActive = [...query].length >= SearchQueryLength.Min;
+		try {
+			if (searchActive) {
+				const recentRequest = startFeed.stageType === StageType.Recent ? requestStagePage(session, startFeed).catch(() => null) : null;
+				const result = await requestSearchPage(session, startFeed, query);
+				const recent = recentRequest === null ? null : await recentRequest;
+				if (session.isCurrentRequest(token)) {
+					if (recent !== null) {
+						item.setRecentSnapshot(recent.items);
+					}
+					applySearchResult(session, item, result, query);
+				}
+				return;
+			}
+			const result = await requestStagePage(session, startFeed);
+			if (session.isCurrentRequest(token)) {
+				const localFilters = startFeed.stageType === StageType.Recent ? session.filters : null;
+				applyInitialStageResult(session, item, result, localFilters);
+			}
+		} catch (error) {
+			await handleMainError(deps, session, item, error, {
+				token,
+				searchActive,
+				startFeed,
+				allowRecovery
+			});
+		}
+	}
+	async function loadInitialStage(deps) {
+		const session = useSessionStore();
+		const item = useItemStore();
+		session.setConstraints(deps.constraints);
+		session.setFilters({
+			objectTypeFilter: deps.restoredFilter.objectTypeFilter,
+			fileTypeFilters: deps.restoredFilter.fileTypeFilters
+		});
+		const query = deps.restoredFilter.find.trim();
+		session.setFilterFind(query);
+		session.setSearchQuery(query);
+		const startFeed = resolveStartFeed(deps.constraints.initialStage);
+		session.setFeed(startFeed);
+		void loadSourceOverview(deps.onContextInvalid);
+		if (main_core.Type.isStringFilled(deps.constraints.cloudSources?.initialServiceId)) {
+			return;
+		}
+		await runMainStart(deps, session, item, startFeed, query, true);
+	}
+	async function retrySources() {
+		await reloadSources();
+	}
+	async function retryInitialStage() {
+		const session = useSessionStore();
+		const item = useItemStore();
+		const feed = session.feed;
+		if (!isDiskFeed(feed)) {
+			return;
+		}
+		const deps = {
+			constraints: session.constraints,
+			restoredFilter: {
+				find: session.searchQuery,
+				objectTypeFilter: session.objectTypeFilter,
+				fileTypeFilters: session.fileTypeFilters
+			},
+			notify: session.callbacks.notify,
+			onContextInvalid: session.callbacks.onContextInvalid
+		};
+		await runMainStart(deps, session, item, feed, '', false);
+	}
 
 	const MAX_CONCURRENT_PREVIEWS = 2;
 	const pending = [];
@@ -2316,15 +2602,25 @@ this.BX.Disk = this.BX.Disk || {};
 		});
 		return loadActiveLevel();
 	}
-	async function loadCloudSources() {
+	async function requestCatalogue(onFailure) {
 		const session = useSessionStore();
 		if (!session.isSessionActive()) {
 			return;
 		}
-		const services = await getCloudSources().catch(() => []);
-		if (session.isSessionActive()) {
-			useCloudStore().setServices(services);
+		const catalogue = await getCloudSources().catch(() => onFailure);
+		if (catalogue !== null && session.isSessionActive()) {
+			useCloudStore().setCatalogue(catalogue);
 		}
+	}
+	function loadCloudSources() {
+		return requestCatalogue({
+			sources: [],
+			connectable: [],
+			allServices: []
+		});
+	}
+	function refreshCloudSources() {
+		return requestCatalogue(null);
 	}
 	function openCloudService(serviceId) {
 		const session = useSessionStore();
@@ -2344,7 +2640,7 @@ this.BX.Disk = this.BX.Disk || {};
 		session.setEmptyReason(null);
 		session.setLoading(false);
 		session.markInitialized();
-		const title = useCloudStore().services.find(service => service.serviceId === serviceId)?.title ?? '';
+		const title = useCloudStore().serviceTitle(serviceId);
 		return openLevels(serviceId, [{
 			path: ROOT_PATH,
 			folderId: ROOT_FOLDER_ID,
@@ -3611,6 +3907,42 @@ this.BX.Disk = this.BX.Disk || {};
 		};
 	}
 
+	const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+	const LOGO_SIZE = '20';
+	const LOGO_CLASSES = {
+		yandexdisk: 'ui-icon-service-ya',
+		dropbox: 'ui-icon-service-dropbox',
+		box: 'ui-icon-service-box',
+		office365: 'ui-icon-service-office365'
+	};
+	const BITRIX24_LOGO_CLASS = 'ui-icon-service-bitrix24';
+	function cloudServiceLogoClass(serviceId) {
+		return LOGO_CLASSES[serviceId] ?? null;
+	}
+	function cloudServiceLogo(serviceId) {
+		const logoClass = cloudServiceLogoClass(serviceId);
+		if (logoClass === null) {
+			return {
+				icon: ui_iconSet_api_vue.Outline.CLOUD
+			};
+		}
+		const logo = document.createElement('div');
+		logo.className = `ui-icon ${logoClass}`;
+		main_core.Dom.style(logo, '--ui-icon-size', `${LOGO_SIZE}px`);
+		logo.append(document.createElement('i'));
+		const foreignObject = document.createElementNS(SVG_NAMESPACE, 'foreignObject');
+		foreignObject.setAttribute('width', LOGO_SIZE);
+		foreignObject.setAttribute('height', LOGO_SIZE);
+		foreignObject.append(logo);
+		const svg = document.createElementNS(SVG_NAMESPACE, 'svg');
+		svg.setAttribute('width', LOGO_SIZE);
+		svg.setAttribute('height', LOGO_SIZE);
+		svg.append(foreignObject);
+		return {
+			svg
+		};
+	}
+
 	const SORT_HEADER_PREFIX = 'sort:';
 	function isSortHeaderId(id) {
 		return main_core.Type.isString(id) && id.startsWith(SORT_HEADER_PREFIX);
@@ -3918,7 +4250,6 @@ this.BX.Disk = this.BX.Disk || {};
 
 	const VERTICAL_KEYS$2 = ['ArrowDown', 'ArrowUp', 'Home', 'End', 'PageDown', 'PageUp'];
 	const ROW_ID_PREFIX = 'cloud-row-';
-	const AUTH_BUTTON_SELECTOR = '[data-testid="universal-disk-picker-cloud-auth-btn"]';
 	const PATH_SELECTOR = '[data-disk-picker-cloud-path]';
 	const PAGE_ROW_ESTIMATE = 10;
 	const ANNOUNCEMENT_CLEAR_DELAY = 5000;
@@ -4034,15 +4365,15 @@ this.BX.Disk = this.BX.Disk || {};
 			BDiskIcon: DiskIconView,
 			BIcon: ui_iconSet_api_vue.BIcon,
 			EmptyState,
+			HeadlineXs: ui_system_typography_vue.HeadlineXs,
 			ItemRowSkeleton,
+			RichLoc: ui_vue3_components_richLoc.RichLoc,
 			TextMd: ui_system_typography_vue.TextMd,
-			TextSm: ui_system_typography_vue.TextSm,
-			UiButton: ui_vue3_components_button.Button
+			TextSm: ui_system_typography_vue.TextSm
 		},
 		setup() {
 			return {
-				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
-				ButtonSize: ui_vue3_components_button.ButtonSize,
+				bitrix24LogoClass: BITRIX24_LOGO_CLASS,
 				skeletonWidths: [230, 180, 260, 200, 150, 240, 190]
 			};
 		},
@@ -4089,18 +4420,16 @@ this.BX.Disk = this.BX.Disk || {};
 			isEmpty() {
 				return this.status === 'ready' && this.items.length === 0;
 			},
+			authLinkText() {
+				return loc('DISK_PICKER_CLOUD_AUTH_LINK_TEXT', {
+					'#NAME#': this.serviceTitle
+				});
+			},
 			authText() {
-				return loc('DISK_PICKER_CLOUD_AUTH_TEXT', {
-					'#NAME#': this.serviceTitle
-				});
+				return this.authLinkText.replaceAll(/\[\/?link]/gi, '');
 			},
-			authButtonText() {
-				return loc('DISK_PICKER_CLOUD_AUTH_BUTTON');
-			},
-			authButtonLabel() {
-				return loc('DISK_PICKER_CLOUD_AUTH_BUTTON_ARIA', {
-					'#NAME#': this.serviceTitle
-				});
+			serviceLogoClass() {
+				return cloudServiceLogoClass(this.serviceId);
 			},
 			notConfiguredText() {
 				return loc('DISK_PICKER_CLOUD_NOT_CONFIGURED', {
@@ -4167,6 +4496,9 @@ this.BX.Disk = this.BX.Disk || {};
 			},
 			cloudIcon() {
 				return ui_iconSet_api_vue.Outline.CLOUD;
+			},
+			arrowIcon() {
+				return ui_iconSet_api_vue.Outline.ARROW_RIGHT_M;
 			}
 		},
 		watch: {
@@ -4190,14 +4522,8 @@ this.BX.Disk = this.BX.Disk || {};
 				immediate: true
 			}
 		},
-		mounted() {
-			this.syncAuthButton();
-		},
 		beforeUnmount() {
 			this.clearAnnouncementTimer();
-		},
-		updated() {
-			this.syncAuthButton();
 		},
 		methods: {
 			loc(messageCode) {
@@ -4267,6 +4593,7 @@ this.BX.Disk = this.BX.Disk || {};
 				if (authUrl !== null) {
 					startCloudAuth(authUrl, () => {
 						this.reloadLevel();
+						void refreshCloudSources();
 					});
 				}
 			},
@@ -4316,13 +4643,6 @@ this.BX.Disk = this.BX.Disk || {};
 				}
 				(root.querySelector('button:not([disabled])') ?? root).focus();
 				return true;
-			},
-			syncAuthButton() {
-				void this.$nextTick(() => {
-					const root = this.$el;
-					const button = root instanceof HTMLElement ? root.querySelector(AUTH_BUTTON_SELECTOR) : null;
-					button?.setAttribute('aria-label', this.authButtonLabel);
-				});
 			}
 		},
 		template: `
@@ -4354,20 +4674,34 @@ this.BX.Disk = this.BX.Disk || {};
 
 			<div
 				v-else-if="status === 'auth_required'"
-				class="disk-picker-empty-state"
+				class="disk-picker-cloud-auth"
 				data-testid="universal-disk-picker-cloud-auth-state"
 			>
-				<BIcon :name="cloudIcon" :size="48" class="disk-picker-empty-state__icon"/>
-				<TextSm class="disk-picker-empty-state__title">{{ authText }}</TextSm>
-				<UiButton
-					v-if="canSignIn"
-					class="disk-picker-empty-state__action"
-					:size="ButtonSize.MEDIUM"
-					:style="AirButtonStyle.FILLED"
-					:text="authButtonText"
-					:dataset="{ testid: 'universal-disk-picker-cloud-auth-btn' }"
-					@click="handleSignIn"
-				/>
+				<div class="disk-picker-cloud-auth__logos">
+					<div
+						v-if="serviceLogoClass"
+						class="ui-icon disk-picker-cloud-auth__logo"
+						:class="serviceLogoClass"
+					><i></i></div>
+					<BIcon v-else :name="cloudIcon" :size="48" class="disk-picker-cloud-auth__fallback-logo"/>
+					<BIcon :name="arrowIcon" :size="24" class="disk-picker-cloud-auth__arrow" aria-hidden="true"/>
+					<div class="ui-icon disk-picker-cloud-auth__logo" :class="bitrix24LogoClass"><i></i></div>
+				</div>
+				<HeadlineXs class="disk-picker-cloud-auth__text">
+					<RichLoc tag="span" :text="authLinkText" placeholder="[link]">
+						<template #link="{ text }">
+							<button
+								v-if="canSignIn"
+								type="button"
+								class="disk-picker-cloud-auth__link"
+								data-testid="universal-disk-picker-cloud-auth-btn"
+								@click="handleSignIn"
+							>{{ text }}</button>
+							<template v-else>{{ text }}</template>
+						</template>
+					</RichLoc>
+				</HeadlineXs>
+				<TextSm class="disk-picker-cloud-auth__hint">{{ loc('DISK_PICKER_CLOUD_AUTH_SAVE_HINT') }}</TextSm>
 			</div>
 
 			<EmptyState
@@ -4428,6 +4762,7 @@ this.BX.Disk = this.BX.Disk || {};
 	`
 	});
 
+	const CLOUD_STATUSES_WITHOUT_FILES = new Set(['auth_required', 'not_configured']);
 	const PickerLayout = ui_vue3.defineComponent({
 		name: 'DiskPickerLayout',
 		computed: {
@@ -4436,6 +4771,9 @@ this.BX.Disk = this.BX.Disk || {};
 			},
 			hasContent() {
 				const session = useSessionStore();
+				if (session.stageType === CLOUD_STAGE && CLOUD_STATUSES_WITHOUT_FILES.has(useCloudStore().status)) {
+					return false;
+				}
 				return session.contentLoading || session.contentError === null && session.emptyReason === null;
 			}
 		},
@@ -4570,79 +4908,6 @@ this.BX.Disk = this.BX.Disk || {};
 	`
 	};
 
-	function requestRunning() {
-		const source = useSourceStore();
-		return source.sourcesLoading || source.sourcesValidating || source.sourcesLoadingMore;
-	}
-	function persistSources() {
-		const source = useSourceStore();
-		if (source.sourcesRevision === null) {
-			return;
-		}
-		setSourceCache({
-			sources: source.sources,
-			page: source.sourcesPage,
-			hasMore: source.sourcesHasMore,
-			revision: source.sourcesRevision
-		});
-	}
-	async function loadNextSourcePage() {
-		const session = useSessionStore();
-		const source = useSourceStore();
-		if (!session.isSessionActive() || requestRunning() || !source.sourcesHasMore || source.sourcesRevision === null) {
-			return;
-		}
-		const requestedPage = source.sourcesPage + 1;
-		source.setPageError(null);
-		source.setLoadingMore(true);
-		try {
-			const result = await loadInitialStage$1({
-				initialStage: {
-					type: StageType.Sources,
-					storageId: null,
-					folderId: null
-				},
-				filters: {
-					objectTypeFilter: ObjectTypeFilter.All,
-					fileTypeFilters: []
-				},
-				allowedFileTypes: session.constraints.allowedFileTypes,
-				page: requestedPage,
-				pageSize: PageSize.Default,
-				signedConfig: session.constraints.signedConfig
-			});
-			if (!session.isSessionActive()) {
-				return;
-			}
-			if (result.sourceRevision !== source.sourcesRevision) {
-				source.setLoadingMore(false);
-				await retrySources();
-				return;
-			}
-			if (source.appendPage(result.sources, requestedPage, result.pagination.hasMore, result.sourceRevision)) {
-				persistSources();
-			}
-		} catch (error) {
-			const code = pickerErrorCode(error);
-			if (code === ErrorCode.InvalidContext) {
-				session.invalidateRequests();
-				session.callbacks.onContextInvalid();
-				return;
-			}
-			if (session.isSessionActive()) {
-				source.setPageError(code);
-			}
-		} finally {
-			if (session.isSessionActive()) {
-				source.setLoadingMore(false);
-			}
-		}
-	}
-	async function retrySourcePage() {
-		useSourceStore().setPageError(null);
-		await loadNextSourcePage();
-	}
-
 	function switchSource(source, deps) {
 		return changeFeed({
 			stageType: StageType.Folder,
@@ -4765,14 +5030,313 @@ this.BX.Disk = this.BX.Disk || {};
 		return initials.toUpperCase();
 	}
 
+	const SCROLL_CONTAINER_SELECTOR = '.disk-picker-source-sidebar__scroll';
+	const PICKER_WINDOW_SELECTOR = '.disk-picker-popup';
+	const MENU_ITEM_ID_PREFIX = 'universal-disk-picker-cloud-connect-item-';
+	const MENU_REOPEN_GUARD = 150;
+	function isFocusLost() {
+		const active = document.activeElement;
+		return active === null || active === document.body;
+	}
+	function holdsMenuFocus(button) {
+		const menu = document.activeElement?.closest('[role="menu"]') ?? null;
+		return menu !== null && button.id !== '' && menu.getAttribute('aria-labelledby') === button.id;
+	}
+	const ConnectCloud = ui_vue3.defineComponent({
+		name: 'DiskPickerConnectCloud',
+		components: {
+			BIcon: ui_iconSet_api_vue.BIcon,
+			BMenu: ui_system_menu_vue.BMenu,
+			TextSm: ui_system_typography_vue.TextSm
+		},
+		props: {
+			tabindex: {
+				type: Number,
+				required: true
+			},
+			compositeId: {
+				type: String,
+				required: true
+			}
+		},
+		setup() {
+			return {
+				plusIcon: ui_iconSet_api_vue.Outline.PLUS_M
+			};
+		},
+		data() {
+			return {
+				menuTrigger: null,
+				closedAt: 0,
+				scrollContainer: null
+			};
+		},
+		computed: {
+			label() {
+				return main_core.Loc.getMessage('DISK_PICKER_CLOUD_CONNECT') ?? '';
+			},
+			menuOptions() {
+				return {
+					bindElement: this.menuTrigger,
+					bindOptions: {
+						position: 'top'
+					},
+					events: {
+						onBeforeAdjustPosition: this.handleBeforeAdjustPosition
+					},
+					items: useCloudStore().connectServices.map(service => ({
+						id: `${MENU_ITEM_ID_PREFIX}${service.serviceId}`,
+						title: service.title,
+						...cloudServiceLogo(service.serviceId),
+						onClick: () => {
+							this.menuTrigger = null;
+							void openCloudService(service.serviceId);
+						}
+					}))
+				};
+			}
+		},
+		watch: {
+			menuTrigger(trigger) {
+				this.unbindScroll();
+				if (trigger === null) {
+					return;
+				}
+				this.scrollContainer = trigger.closest(SCROLL_CONTAINER_SELECTOR);
+				if (this.scrollContainer !== null) {
+					main_core.Event.bind(this.scrollContainer, 'scroll', this.handleListScroll, {
+						passive: true
+					});
+				}
+			}
+		},
+		beforeUnmount() {
+			this.unbindScroll();
+		},
+		methods: {
+			unbindScroll() {
+				if (this.scrollContainer !== null) {
+					main_core.Event.unbind(this.scrollContainer, 'scroll', this.handleListScroll);
+				}
+				this.scrollContainer = null;
+			},
+			handleListScroll() {
+				this.menuTrigger = null;
+			},
+			handleBeforeAdjustPosition(event) {
+				const trigger = this.menuTrigger;
+				const picker = trigger?.closest(PICKER_WINDOW_SELECTOR) ?? null;
+				if (trigger === null || picker === null) {
+					return;
+				}
+				const pickerBox = main_core.Dom.getPosition(picker);
+				if (event.top >= pickerBox.top) {
+					return;
+				}
+				const triggerBottom = main_core.Dom.getPosition(trigger).bottom;
+				const popupHeight = event.getTarget().getPopupContainer().offsetHeight;
+				if (triggerBottom + popupHeight <= pickerBox.bottom) {
+					event.top = triggerBottom;
+				}
+			},
+			handleMenuClose() {
+				const trigger = this.menuTrigger;
+				this.menuTrigger = null;
+				this.closedAt = Date.now();
+				if (trigger !== null && (isFocusLost() || holdsMenuFocus(trigger))) {
+					trigger.focus();
+				}
+			},
+			handleClick(event) {
+				if (Date.now() - this.closedAt < MENU_REOPEN_GUARD) {
+					return;
+				}
+				this.menuTrigger = this.menuTrigger === null ? event.currentTarget : null;
+			}
+		},
+		template: `
+		<button
+			type="button"
+			class="disk-picker-source-sidebar__item"
+			:title="label"
+			:tabindex="tabindex"
+			:data-composite-id="compositeId"
+			data-testid="universal-disk-picker-cloud-connect"
+			aria-haspopup="menu"
+			aria-expanded="false"
+			@click="handleClick"
+		>
+			<span class="disk-picker-source-sidebar__connect-icon" aria-hidden="true">
+				<BIcon :name="plusIcon" :size="20"/>
+			</span>
+			<TextSm class="disk-picker-source-sidebar__name">{{ label }}</TextSm>
+			<BMenu
+				v-if="menuTrigger"
+				:options="menuOptions"
+				@close="handleMenuClose"
+			/>
+		</button>
+	`
+	});
+
+	const RAIL_MEDIA_QUERY = '(max-width: 999px)';
+	const SourceSearch = ui_vue3.defineComponent({
+		name: 'DiskPickerSourceSearch',
+		components: {
+			BInput: ui_system_input_vue.BInput
+		},
+		emits: ['navigateDown'],
+		expose: ['focus'],
+		data() {
+			return {
+				query: useSourceStore().search?.query ?? '',
+				railQuery: null
+			};
+		},
+		computed: {
+			inputSize() {
+				return ui_system_input_vue.InputSize.Md;
+			},
+			searchShown() {
+				return useSourceStore().search !== null;
+			},
+			placeholder() {
+				return main_core.Loc.getMessage('DISK_PICKER_SOURCE_SEARCH_PLACEHOLDER') ?? '';
+			},
+			ariaLabel() {
+				return main_core.Loc.getMessage('DISK_PICKER_SOURCE_SEARCH_ARIA') ?? '';
+			}
+		},
+		watch: {
+			searchShown(shown) {
+				if (!shown) {
+					this.query = '';
+				}
+			}
+		},
+		mounted() {
+			this.inputElement()?.setAttribute('maxlength', String(SourceQueryLength.Max));
+			const railQuery = window.matchMedia?.(RAIL_MEDIA_QUERY) ?? null;
+			if (railQuery === null) {
+				return;
+			}
+			this.railQuery = ui_vue3.markRaw(railQuery);
+			main_core.Event.bind(railQuery, 'change', this.handleRailChange);
+			if (railQuery.matches) {
+				this.resetHiddenSearch();
+			}
+		},
+		beforeUnmount() {
+			if (this.railQuery !== null) {
+				main_core.Event.unbind(this.railQuery, 'change', this.handleRailChange);
+			}
+			this.railQuery = null;
+		},
+		methods: {
+			inputElement() {
+				return this.$el?.querySelector('input') ?? null;
+			},
+			focus() {
+				const input = this.inputElement();
+				input?.focus({
+					preventScroll: true
+				});
+				return input !== null && document.activeElement === input;
+			},
+			handleInput(value) {
+				this.query = value;
+				setSourceQuery(value);
+			},
+			handleRailChange() {
+				if (this.railQuery?.matches) {
+					this.resetHiddenSearch();
+				}
+			},
+			resetHiddenSearch() {
+				if (useSourceStore().search === null) {
+					return;
+				}
+				this.query = '';
+				setSourceQuery('');
+			},
+			handleClear() {
+				this.query = '';
+				setSourceQuery('');
+				this.focus();
+			},
+			handleKeydown(event) {
+				if (event.key === 'ArrowDown') {
+					event.preventDefault();
+					this.$emit('navigateDown');
+					return;
+				}
+				if (event.key === 'Escape' && event.isComposing) {
+					useSourceStore().claimEscape();
+					return;
+				}
+				if (event.key === 'Escape' && this.query !== '') {
+					this.query = '';
+					setSourceQuery('');
+					useSourceStore().claimEscape();
+				}
+			}
+		},
+		template: `
+		<div
+			class="disk-picker-source-search"
+			data-testid="universal-disk-picker-source-search"
+			@keydown="handleKeydown"
+		>
+			<BInput
+				:modelValue="query"
+				:size="inputSize"
+				:placeholder="placeholder"
+				:ariaLabel="ariaLabel"
+				:withSearch="query === ''"
+				:withClear="query !== ''"
+				stretched
+				@update:modelValue="handleInput"
+				@clear="handleClear"
+			/>
+		</div>
+	`
+	});
+
 	const SOURCE_VIEWPORT_HEIGHT = 640;
 	const SOURCE_OVERSCAN = 200;
-	const SOURCE_PAGINATION_ROOT_MARGIN = '120px 0px';
 	const SOURCE_SKELETON_WIDTHS = Object.freeze([126, 110, 122]);
+	const MORE_SKELETON_WIDTH = 110;
+	const MORE_ERROR_ROWS = 2;
 	const RETRY_KEY = 'retry';
 	const CLOUD_KEY_PREFIX = 'cloud-';
+	const CONNECT_CLOUD_KEY = 'connect-cloud';
+	const MORE_KEY_PREFIX = 'more-';
 	const CLOUD_GROUP_TITLE_KEY = 'DISK_PICKER_SOURCE_GROUP_CLOUD';
 	const VERTICAL_KEYS$1 = ['ArrowDown', 'ArrowUp', 'Home', 'End', 'PageDown', 'PageUp'];
+	const PERSONAL_GROUP = Object.freeze({
+		id: SourceGroupId.Personal,
+		titleKey: '',
+		shortTitleKey: '',
+		moreAriaKey: 'DISK_PICKER_SOURCE_MORE_PERSONAL_ARIA'
+	});
+	const COMPANY_GROUP = Object.freeze({
+		id: SourceGroupId.Common,
+		titleKey: 'DISK_PICKER_SOURCE_GROUP_COMPANY',
+		shortTitleKey: 'DISK_PICKER_SOURCE_GROUP_COMPANY_SHORT',
+		moreAriaKey: 'DISK_PICKER_SOURCE_MORE_COMPANY_ARIA'
+	});
+	const LATER_GROUPS = Object.freeze([{
+		id: SourceGroupId.Groups,
+		titleKey: 'DISK_PICKER_SOURCE_GROUP_GROUPS',
+		shortTitleKey: 'DISK_PICKER_SOURCE_GROUP_GROUPS_SHORT',
+		moreAriaKey: 'DISK_PICKER_SOURCE_MORE_GROUPS_ARIA'
+	}, {
+		id: SourceGroupId.Collabs,
+		titleKey: 'DISK_PICKER_SOURCE_GROUP_COLLABS',
+		shortTitleKey: 'DISK_PICKER_SOURCE_GROUP_COLLABS_SHORT',
+		moreAriaKey: 'DISK_PICKER_SOURCE_MORE_COLLABS_ARIA'
+	}]);
+	const GROUP_DEFINITIONS = Object.freeze([PERSONAL_GROUP, COMPANY_GROUP, ...LATER_GROUPS]);
 	const SourceGroupFrame = ui_vue3.defineComponent({
 		name: 'DiskPickerSourceGroupFrame',
 		props: {
@@ -4817,17 +5381,21 @@ this.BX.Disk = this.BX.Disk || {};
 		components: {
 			Avatar: ui_vue3_components_avatar.Avatar,
 			BIcon: ui_iconSet_api_vue.BIcon,
+			ConnectCloud,
 			Text3Xs: ui_system_typography_vue.Text3Xs,
 			TextSm: ui_system_typography_vue.TextSm,
 			TextXs: ui_system_typography_vue.TextXs,
 			SourceRowSkeleton,
-			SourceGroupFrame
+			SourceGroupFrame,
+			SourceSearch
 		},
 		setup() {
 			return {
 				recentIcon: ui_iconSet_api_vue.Solid.CLOCK,
 				personalIcon: ui_iconSet_api_vue.Solid.STORAGE,
-				cloudIcon: ui_iconSet_api_vue.Solid.CLOUD
+				cloudIcon: ui_iconSet_api_vue.Solid.CLOUD,
+				moreIcon: ui_iconSet_api_vue.Outline.MORE_M,
+				moreSkeletonWidth: MORE_SKELETON_WIDTH
 			};
 		},
 		data() {
@@ -4836,7 +5404,6 @@ this.BX.Disk = this.BX.Disk || {};
 				scrollTop: 0,
 				pendingScrollTop: 0,
 				scrollFrame: null,
-				sourcePaginationObserver: null,
 				metrics: {
 					...DEFAULT_METRICS
 				}
@@ -4844,19 +5411,28 @@ this.BX.Disk = this.BX.Disk || {};
 		},
 		mounted() {
 			this.metrics = readMetrics(this.$el);
-			this.sourcePaginationObserver = new IntersectionObserver(entries => {
-				if (entries.some(entry => entry.isIntersecting)) {
-					void loadNextSourcePage();
-				}
-			}, {
-				root: this.$refs.sourceScroll,
-				rootMargin: SOURCE_PAGINATION_ROOT_MARGIN
-			});
-			this.observeSourceSentinel();
 		},
 		computed: {
 			isRecentActive() {
 				return useSessionStore().stageType === StageType.Recent;
+			},
+			searchState() {
+				return useSourceStore().search;
+			},
+			searching() {
+				return this.searchState !== null;
+			},
+			searchLoading() {
+				return this.searchState?.loading === true;
+			},
+			searchFailed() {
+				return Boolean(this.searchState?.error);
+			},
+			searchEmpty() {
+				return this.searching && !this.searchLoading && !this.searchFailed && useSourceStore().searchCount === 0;
+			},
+			groupStates() {
+				return this.searchState?.groups ?? useSourceStore().overview;
 			},
 			error() {
 				return useSourceStore().sourcesError;
@@ -4864,62 +5440,30 @@ this.BX.Disk = this.BX.Disk || {};
 			loading() {
 				return useSourceStore().sourcesLoading;
 			},
-			loadingMore() {
-				return useSourceStore().sourcesLoadingMore;
-			},
-			pageError() {
-				return useSourceStore().sourcesPageError;
-			},
-			hasMore() {
-				return useSourceStore().sourcesHasMore;
-			},
 			skeletonWidths() {
 				return SOURCE_SKELETON_WIDTHS;
 			},
 			sourceCount() {
-				return useSourceStore().sources.length;
+				return GROUP_DEFINITIONS.reduce((count, group) => count + this.groupStates[group.id].sources.length, 0);
 			},
 			activeStorageId() {
 				return useSessionStore().storageId;
 			},
-			personal() {
-				return useSourceStore().sources.filter(source => source.storageType === StorageType.User);
-			},
-			groups() {
-				const sources = useSourceStore().sources;
-				return [{
-					titleKey: 'DISK_PICKER_SOURCE_GROUP_COMPANY',
-					shortTitleKey: 'DISK_PICKER_SOURCE_GROUP_COMPANY_SHORT',
-					sources: sources.filter(source => source.storageType === StorageType.Common)
-				}, {
-					titleKey: 'DISK_PICKER_SOURCE_GROUP_GROUPS',
-					shortTitleKey: 'DISK_PICKER_SOURCE_GROUP_GROUPS_SHORT',
-					sources: sources.filter(source => source.storageType === StorageType.Group || source.storageType === StorageType.Project)
-				}, {
-					titleKey: 'DISK_PICKER_SOURCE_GROUP_COLLABS',
-					shortTitleKey: 'DISK_PICKER_SOURCE_GROUP_COLLABS_SHORT',
-					sources: sources.filter(source => source.storageType === StorageType.Collab)
-				}].filter(group => group.sources.length > 0);
-			},
 			sourceEntries() {
 				const entries = [];
+				if (this.searchFailed) {
+					return entries;
+				}
 				let top = 0;
-				const addSource = (source, groupTitleKey) => {
+				const push = entry => {
 					entries.push({
-						key: `source-${source.storageId}`,
-						type: 'source',
-						titleKey: '',
-						shortTitleKey: '',
-						groupTitleKey,
-						source,
-						service: null,
-						top,
-						height: this.metrics.sourceRow
+						...entry,
+						top
 					});
-					top += this.metrics.sourceRow;
+					top += entry.height;
 				};
 				const addHeading = (titleKey, shortTitleKey) => {
-					entries.push({
+					push({
 						key: `group-${titleKey}`,
 						type: 'group',
 						titleKey,
@@ -4927,71 +5471,96 @@ this.BX.Disk = this.BX.Disk || {};
 						groupTitleKey: titleKey,
 						source: null,
 						service: null,
-						top,
+						group: null,
 						height: this.metrics.sourceGroup
 					});
-					top += this.metrics.sourceGroup;
 				};
-				let cloudPending = this.cloudPlaced || this.cloudOutsideList || this.cloudServices.length > 0 && this.pageError !== null;
-				const addCloud = () => {
-					if (!cloudPending) {
+				const addGroup = definition => {
+					const state = this.groupStates[definition.id];
+					if (state.sources.length === 0) {
 						return;
 					}
-					cloudPending = false;
+					if (definition.titleKey !== '') {
+						addHeading(definition.titleKey, definition.shortTitleKey);
+					}
+					state.sources.forEach(source => push({
+						key: `source-${source.storageId}`,
+						type: 'source',
+						titleKey: '',
+						shortTitleKey: '',
+						groupTitleKey: definition.titleKey,
+						source,
+						service: null,
+						group: definition.id,
+						height: this.metrics.sourceRow
+					}));
+					if (state.hasMore || state.loadingMore || state.error !== null) {
+						push({
+							key: `${MORE_KEY_PREFIX}${definition.id}`,
+							type: 'more',
+							titleKey: definition.moreAriaKey,
+							shortTitleKey: '',
+							groupTitleKey: definition.titleKey,
+							source: null,
+							service: null,
+							group: definition.id,
+							height: this.metrics.sourceRow * (state.error === null ? 1 : MORE_ERROR_ROWS)
+						});
+					}
+				};
+				const addCloud = () => {
+					if (!this.cloudGroupShown) {
+						return;
+					}
 					addHeading(CLOUD_GROUP_TITLE_KEY, '');
-					this.cloudServices.forEach(service => {
-						entries.push({
-							key: `${CLOUD_KEY_PREFIX}${service.serviceId}`,
-							type: 'cloud',
+					this.cloudServices.forEach(service => push({
+						key: `${CLOUD_KEY_PREFIX}${service.serviceId}`,
+						type: 'cloud',
+						titleKey: '',
+						shortTitleKey: '',
+						groupTitleKey: CLOUD_GROUP_TITLE_KEY,
+						source: null,
+						service,
+						group: null,
+						height: this.metrics.sourceRow
+					}));
+					if (this.connectButtonShown) {
+						push({
+							key: CONNECT_CLOUD_KEY,
+							type: 'connect',
 							titleKey: '',
 							shortTitleKey: '',
 							groupTitleKey: CLOUD_GROUP_TITLE_KEY,
 							source: null,
-							service,
-							top,
+							service: null,
+							group: null,
 							height: this.metrics.sourceRow
 						});
-						top += this.metrics.sourceRow;
-					});
-				};
-				this.personal.forEach(source => addSource(source, ''));
-				this.groups.forEach(group => {
-					if (group.titleKey !== 'DISK_PICKER_SOURCE_GROUP_COMPANY') {
-						addCloud();
 					}
-					addHeading(group.titleKey, group.shortTitleKey);
-					group.sources.forEach(source => addSource(source, group.titleKey));
-				});
+				};
+				addGroup(PERSONAL_GROUP);
+				addGroup(COMPANY_GROUP);
 				addCloud();
+				LATER_GROUPS.forEach(definition => addGroup(definition));
 				return entries;
 			},
-			commonBoundaryKnown() {
-				return !this.hasMore || useSourceStore().sources.some(source => source.storageType !== StorageType.User && source.storageType !== StorageType.Common);
-			},
 			initialLoading() {
+				if (this.searching) {
+					return this.searchLoading && this.sourceCount === 0 && this.cloudServices.length === 0;
+				}
 				return this.loading && this.sourceCount === 0;
 			},
 			showSourcesError() {
-				return !this.initialLoading && Boolean(this.error);
+				return !this.searching && !this.initialLoading && Boolean(this.error);
 			},
 			cloudOutsideList() {
-				return this.cloudServices.length > 0 && (this.initialLoading || this.showSourcesError);
+				return !this.searching && this.cloudGroupShown && (this.initialLoading || this.showSourcesError);
 			},
-			cloudPlaced() {
-				return this.cloudServices.length > 0 && this.commonBoundaryKnown;
-			},
-			awaitingCloudPlace() {
-				return this.cloudServices.length > 0 && !this.commonBoundaryKnown && this.pageError === null && !this.cloudOutsideList;
-			},
-			shouldLoadToCloudPlace() {
-				const sources = useSourceStore();
-				return this.awaitingCloudPlace && !this.loading && !this.loadingMore && !sources.sourcesValidating && sources.sourcesRevision !== null;
-			},
-			showMoreSkeleton() {
-				return this.loadingMore || this.awaitingCloudPlace;
+			listShown() {
+				return !this.initialLoading && !this.showSourcesError && !this.searchFailed && !this.searchEmpty;
 			},
 			visibleSourceEntries() {
-				return sourceWindow(this.sourceEntries, Math.max(0, this.scrollTop - this.metrics.sourceRow));
+				return sourceWindow(this.sourceEntries, Math.max(0, this.scrollTop - this.listOffset()));
 			},
 			sourceBlocks() {
 				const blocks = [];
@@ -5021,7 +5590,19 @@ this.BX.Disk = this.BX.Disk || {};
 				return new Set(this.sourceBlocks.filter(block => block.groupTitleKey !== '').map(block => block.groupTitleKey));
 			},
 			cloudServices() {
-				return useCloudStore().services;
+				return this.searchState?.cloudServices ?? useCloudStore().services;
+			},
+			connectServices() {
+				return useCloudStore().connectServices;
+			},
+			cloudGroupShown() {
+				return this.cloudServices.length > 0 || this.connectButtonShown;
+			},
+			connectButtonShown() {
+				return !this.searching && this.connectServices.length > 0;
+			},
+			connectKey() {
+				return CONNECT_CLOUD_KEY;
 			},
 			activeCloudServiceId() {
 				if (useSessionStore().stageType !== CLOUD_STAGE) {
@@ -5030,8 +5611,9 @@ this.BX.Disk = this.BX.Disk || {};
 				return useCloudStore().active?.serviceId ?? null;
 			},
 			sourceNavigationKeys() {
-				const keys = ['recent', ...this.sourceEntries.filter(entry => entry.type !== 'group').map(entry => entry.key)];
-				if (this.error || this.pageError) {
+				const keys = this.searching ? [] : ['recent'];
+				keys.push(...this.sourceEntries.filter(entry => entry.type !== 'group').map(entry => entry.key));
+				if (this.showSourcesError || this.searchFailed) {
 					keys.push(RETRY_KEY);
 				}
 				return keys;
@@ -5044,22 +5626,15 @@ this.BX.Disk = this.BX.Disk || {};
 				if (this.activeCloudServiceId !== null) {
 					activeKey = `${CLOUD_KEY_PREFIX}${this.activeCloudServiceId}`;
 				}
-				return this.sourceNavigationKeys.includes(activeKey) ? activeKey : 'recent';
+				if (this.sourceNavigationKeys.includes(activeKey)) {
+					return activeKey;
+				}
+				return this.searching ? this.sourceNavigationKeys[0] ?? '' : 'recent';
 			}
 		},
 		watch: {
 			sourceCount() {
 				this.$nextTick(() => this.revealActiveSource());
-				this.$nextTick(() => this.observeSourceSentinel());
-			},
-			hasMore() {
-				this.$nextTick(() => this.observeSourceSentinel());
-			},
-			loadingMore() {
-				this.$nextTick(() => this.observeSourceSentinel());
-			},
-			pageError() {
-				this.$nextTick(() => this.observeSourceSentinel());
 			},
 			activeStorageId() {
 				this.$nextTick(() => this.revealActiveSource());
@@ -5067,16 +5642,13 @@ this.BX.Disk = this.BX.Disk || {};
 			activeCloudServiceId() {
 				this.$nextTick(() => this.revealActiveSource());
 			},
-			cloudPlaced() {
+			cloudServices() {
 				this.$nextTick(() => this.revealActiveSource());
 			},
-			shouldLoadToCloudPlace: {
-				handler(shouldLoad) {
-					if (shouldLoad) {
-						void loadNextSourcePage();
-					}
-				},
-				immediate: true
+			searchLoading(loading, wasLoading) {
+				if (wasLoading && !loading) {
+					this.announceSearch();
+				}
 			},
 			sourceNavigationKeys(keys, previousKeys) {
 				const focusedKey = this.focusedSourceKey;
@@ -5085,22 +5657,27 @@ this.BX.Disk = this.BX.Disk || {};
 				}
 				const root = this.$el;
 				const active = document.activeElement;
-				if (!root || !(active === document.body || root.contains(active))) {
+				if (!root || !(active === document.body || this.listContains(active))) {
 					return;
 				}
 				const fallbackKey = resolveFallbackId(keys, null, previousKeys.indexOf(focusedKey));
-				this.$nextTick(() => this.moveFocusTo(fallbackKey));
+				if (fallbackKey !== null) {
+					this.$nextTick(() => this.moveFocusTo(fallbackKey));
+				}
 			},
 			cloudOutsideList(outside, wasOutside) {
+				this.$nextTick(() => this.revealActiveSource());
 				const focusedKey = this.focusedSourceKey;
-				if (outside || !wasOutside || focusedKey === null || !focusedKey.startsWith(CLOUD_KEY_PREFIX) || !this.sourceNavigationKeys.includes(focusedKey)) {
+				if (outside || !wasOutside || focusedKey === null || !(focusedKey.startsWith(CLOUD_KEY_PREFIX) || focusedKey === CONNECT_CLOUD_KEY) || !this.sourceNavigationKeys.includes(focusedKey)) {
 					return;
 				}
 				const root = this.$el;
 				const active = document.activeElement;
 				const focusedRow = active?.closest('[data-composite-id]') ?? null;
 				const onFocusedRow = Boolean(root?.contains(active)) && focusedRow?.dataset.compositeId === focusedKey;
-				if (!root || !(active === document.body || onFocusedRow)) {
+				const connectButton = focusedKey === CONNECT_CLOUD_KEY ? root?.querySelector(`[data-composite-id="${CONNECT_CLOUD_KEY}"]`) ?? null : null;
+				const inConnectMenu = connectButton !== null && holdsMenuFocus(connectButton);
+				if (!root || !(active === document.body || onFocusedRow || inConnectMenu)) {
 					return;
 				}
 				this.$nextTick(() => this.moveFocusTo(focusedKey));
@@ -5109,6 +5686,14 @@ this.BX.Disk = this.BX.Disk || {};
 		methods: {
 			loc(messageCode) {
 				return main_core.Loc.getMessage(messageCode) ?? '';
+			},
+			listOffset() {
+				const metrics = this.metrics ?? DEFAULT_METRICS;
+				return this.searching === true ? 0 : metrics.sourceRow;
+			},
+			listContains(element) {
+				const scroll = this.$refs.sourceScroll;
+				return Boolean(scroll && element && scroll.contains(element));
 			},
 			avatarType(source) {
 				return source.storageType === StorageType.Collab ? 'hexagon-guest' : 'round';
@@ -5148,7 +5733,9 @@ this.BX.Disk = this.BX.Disk || {};
 				return `${CLOUD_KEY_PREFIX}${service.serviceId}`;
 			},
 			cloudTintClass(service) {
-				return `--tint-${resolveAvatarTint(this.cloudServices.indexOf(service) + 1)}`;
+				const all = useCloudStore().services;
+				const index = all.findIndex(entry => entry.serviceId === service.serviceId);
+				return `--tint-${resolveAvatarTint((index < 0 ? this.cloudServices.indexOf(service) : index) + 1)}`;
 			},
 			isCloudCurrent(service) {
 				return this.activeCloudServiceId === service.serviceId;
@@ -5158,6 +5745,69 @@ this.BX.Disk = this.BX.Disk || {};
 			},
 			handleSelectRecent() {
 				void switchToRecent(useSessionStore().callbacks);
+			},
+			moreState(entry) {
+				return this.groupStates[entry.group];
+			},
+			moreTestId(entry) {
+				return `universal-disk-picker-source-more-${entry.group}`;
+			},
+			async handleMore(group) {
+				if (this.groupStates[group].loadingMore) {
+					return;
+				}
+				const before = this.groupStates[group].sources.length;
+				const query = this.searchState?.query ?? null;
+				const loading = loadMoreSources(group);
+				const moreKey = `${MORE_KEY_PREFIX}${group}`;
+				this.$nextTick(() => {
+					if (document.activeElement === document.body && this.sourceNavigationKeys.includes(moreKey)) {
+						this.moveFocusTo(moreKey);
+					}
+				});
+				await loading;
+				if ((this.searchState?.query ?? null) !== query) {
+					return;
+				}
+				if (this.groupStates[group].error !== null) {
+					ui_a11y.LiveAnnouncer.announce(this.loc('DISK_PICKER_SOURCE_LOAD_FAILED'), 'assertive');
+				}
+				this.focusAfterMore(group, before);
+			},
+			focusAfterMore(group, before) {
+				const root = this.$el;
+				const active = document.activeElement;
+				const moreKey = `${MORE_KEY_PREFIX}${group}`;
+				const focusedRow = active?.closest('[data-composite-id]') ?? null;
+				const onMore = Boolean(root?.contains(active)) && focusedRow?.dataset.compositeId === moreKey;
+				if (!root || !(active === null || active === document.body || onMore)) {
+					return;
+				}
+				const sources = this.groupStates[group].sources;
+				let key = sources.length > before ? `source-${sources[before].storageId}` : moreKey;
+				if (!this.sourceNavigationKeys.includes(key) && sources.length > 0) {
+					key = `source-${sources[sources.length - 1].storageId}`;
+				}
+				if (this.sourceNavigationKeys.includes(key)) {
+					this.moveFocusTo(key);
+				}
+			},
+			announceSearch() {
+				const search = useSourceStore().search;
+				if (search === null) {
+					return;
+				}
+				if (search.error !== null) {
+					ui_a11y.LiveAnnouncer.announce(this.loc('DISK_PICKER_SOURCE_SEARCH_FAILED'), 'assertive');
+					return;
+				}
+				const count = useSourceStore().searchCount;
+				const text = count === 0 ? this.loc('DISK_PICKER_SOURCE_SEARCH_EMPTY') : main_core.Loc.getMessagePlural('DISK_PICKER_SOURCE_SEARCH_COUNT_ARIA', count, {
+					'#COUNT#': String(count)
+				});
+				if (text) {
+					ui_a11y.LiveAnnouncer.announce(text);
+				}
 			},
 			handleScroll(event) {
 				this.pendingScrollTop = event.target.scrollTop;
@@ -5186,25 +5836,66 @@ this.BX.Disk = this.BX.Disk || {};
 					return;
 				}
 				event.preventDefault();
+				if (event.key === 'ArrowUp' && currentIndex === 0 && this.isSearchVisible() && this.focusSearch()) {
+					return;
+				}
 				const scroll = this.$refs.sourceScroll;
 				const metrics = this.metrics ?? DEFAULT_METRICS;
 				const pageSize = Math.max(1, Math.floor((scroll.clientHeight || SOURCE_VIEWPORT_HEIGHT) / metrics.sourceRow));
 				const nextIndex = resolveCompositeNavigationIndex(currentIndex, this.sourceNavigationKeys.length, event.key, pageSize);
 				this.moveFocusTo(this.sourceNavigationKeys[nextIndex]);
 			},
-			focusEntry() {
-				if (!this.$refs.sourceScroll) {
+			handleSearchKeydown(event) {
+				if (event.key !== 'Tab' || event.shiftKey || !this.focusList()) {
+					return;
+				}
+				event.preventDefault();
+			},
+			searchFieldElement() {
+				const root = this.$el;
+				return root?.querySelector('.disk-picker-source-search') ?? null;
+			},
+			isSearchVisible() {
+				const field = this.searchFieldElement();
+				return field !== null && field.getClientRects().length > 0;
+			},
+			focusSearch() {
+				const search = this.$refs.search;
+				return search?.focus?.() === true;
+			},
+			focusList() {
+				if (!this.$refs.sourceScroll || this.sourceNavigationKeys.length === 0) {
 					return false;
 				}
 				this.moveFocusTo(this.sourceFocusKey);
 				return true;
+			},
+			focusEntry(direction = 1) {
+				if (direction > 0 && this.isSearchVisible() && this.focusSearch()) {
+					return true;
+				}
+				if (this.focusList()) {
+					return true;
+				}
+				return this.isSearchVisible() && this.focusSearch();
+			},
+			isAwayFromEdge(active, backwards) {
+				const root = this.$el;
+				if (!root || !(active instanceof Element) || !root.contains(active)) {
+					return false;
+				}
+				if (this.searchFieldElement()?.contains(active)) {
+					return !backwards && this.sourceNavigationKeys.length > 0;
+				}
+				return backwards && this.listContains(active) && this.isSearchVisible();
 			},
 			moveFocusTo(key) {
 				const scroll = this.$refs.sourceScroll;
 				const viewportHeight = scroll.clientHeight || SOURCE_VIEWPORT_HEIGHT;
 				const metrics = this.metrics ?? DEFAULT_METRICS;
 				const entry = this.sourceEntries.find(sourceEntry => sourceEntry.key === key);
-				const entryTop = key === 'recent' ? 0 : metrics.sourceRow + (entry?.top ?? 0);
+				const listOffset = this.listOffset?.() ?? metrics.sourceRow;
+				const entryTop = key === 'recent' ? 0 : listOffset + (entry?.top ?? 0);
 				const nextScrollTop = key === RETRY_KEY ? Math.max(0, scroll.scrollHeight - viewportHeight) : scrollOffsetForEntry(entryTop, metrics.sourceRow, scroll.scrollTop, viewportHeight);
 				this.focusedSourceKey = key;
 				scroll.scrollTop = nextScrollTop;
@@ -5215,14 +5906,12 @@ this.BX.Disk = this.BX.Disk || {};
 			handleRetrySources() {
 				void retrySources();
 			},
-			handleRetrySourcePage() {
-				void retrySourcePage();
-			},
-			observeSourceSentinel() {
-				const sentinel = this.$refs.sourceSentinel;
-				this.sourcePaginationObserver?.disconnect();
-				if (sentinel) {
-					this.sourcePaginationObserver?.observe(sentinel);
+			async handleRetrySearch() {
+				const inField = this.isSearchVisible() && this.focusSearch();
+				await retrySources();
+				const active = document.activeElement;
+				if (!inField && (active === null || active === document.body)) {
+					this.focusList();
 				}
 			},
 			revealActiveSource() {
@@ -5237,12 +5926,12 @@ this.BX.Disk = this.BX.Disk || {};
 					return;
 				}
 				const metrics = this.metrics ?? DEFAULT_METRICS;
-				const activeTop = metrics.sourceRow + active.top;
+				const activeTop = (this.listOffset?.() ?? metrics.sourceRow) + active.top;
 				if (activeTop < scroll.scrollTop || activeTop + active.height > scroll.scrollTop + scroll.clientHeight) {
 					let nextScrollTop = activeTop - metrics.sourceGroup;
 					if (cloudServiceId !== null) {
 						const heading = this.sourceEntries.find(entry => entry.key === `group-${CLOUD_GROUP_TITLE_KEY}`);
-						const headingTop = metrics.sourceRow + (heading?.top ?? active.top);
+						const headingTop = activeTop - active.top + (heading?.top ?? active.top);
 						const bothFit = activeTop + active.height - headingTop <= scroll.clientHeight;
 						nextScrollTop = bothFit ? headingTop : activeTop;
 					}
@@ -5253,8 +5942,6 @@ this.BX.Disk = this.BX.Disk || {};
 			}
 		},
 		beforeUnmount() {
-			this.sourcePaginationObserver?.disconnect();
-			this.sourcePaginationObserver = null;
 			if (this.scrollFrame !== null) {
 				cancelAnimationFrame(this.scrollFrame);
 				this.scrollFrame = null;
@@ -5266,6 +5953,11 @@ this.BX.Disk = this.BX.Disk || {};
 			data-disk-picker-group="storage"
 			data-testid="universal-disk-picker-sidebar"
 		>
+			<SourceSearch
+				ref="search"
+				@navigateDown="focusList"
+				@keydown="handleSearchKeydown"
+			/>
 			<div
 				ref="sourceScroll"
 				class="disk-picker-source-sidebar__scroll"
@@ -5274,6 +5966,7 @@ this.BX.Disk = this.BX.Disk || {};
 				@scroll.passive="handleScroll"
 			>
 				<button
+					v-if="!searching"
 					type="button"
 					class="disk-picker-source-sidebar__item --recent"
 					:class="{ '--active': isRecentActive }"
@@ -5337,6 +6030,11 @@ this.BX.Disk = this.BX.Disk || {};
 							</span>
 							<TextSm class="disk-picker-source-sidebar__name">{{ service.title }}</TextSm>
 						</button>
+						<ConnectCloud
+							v-if="connectButtonShown"
+							:tabindex="sourceFocusKey === connectKey ? 0 : -1"
+							:composite-id="connectKey"
+						/>
 					</SourceGroupFrame>
 				</template>
 				<div v-if="showSourcesError" class="disk-picker-source-sidebar__error">
@@ -5353,7 +6051,32 @@ this.BX.Disk = this.BX.Disk || {};
 						<TextXs>{{ loc('DISK_PICKER_RETRY') }}</TextXs>
 					</button>
 				</div>
-				<template v-else-if="!initialLoading">
+				<div
+					v-else-if="searchFailed"
+					class="disk-picker-source-sidebar__error"
+					data-testid="universal-disk-picker-source-search-error"
+				>
+					<TextXs>{{ loc('DISK_PICKER_SOURCE_SEARCH_FAILED') }}</TextXs>
+					<button
+						type="button"
+						class="disk-picker-source-sidebar__retry"
+						:disabled="searchLoading"
+						:tabindex="sourceFocusKey === 'retry' ? 0 : -1"
+						data-composite-id="retry"
+						data-testid="universal-disk-picker-source-search-retry"
+						@click="handleRetrySearch"
+					>
+						<TextXs>{{ loc('DISK_PICKER_RETRY') }}</TextXs>
+					</button>
+				</div>
+				<div
+					v-else-if="searchEmpty"
+					class="disk-picker-source-sidebar__empty"
+					data-testid="universal-disk-picker-source-search-empty"
+				>
+					<TextXs>{{ loc('DISK_PICKER_SOURCE_SEARCH_EMPTY') }}</TextXs>
+				</div>
+				<template v-else-if="listShown">
 					<div
 						class="disk-picker-source-sidebar__spacer"
 						:style="{ height: visibleSourceEntries.top + 'px' }"
@@ -5372,6 +6095,60 @@ this.BX.Disk = this.BX.Disk || {};
 							v-if="entry.shortTitleKey !== ''"
 							class="disk-picker-source-sidebar__group-title-short"
 						>{{ loc(entry.shortTitleKey) }}</span></TextXs>
+						<div
+							v-else-if="entry.type === 'more' && moreState(entry).error"
+							class="disk-picker-source-sidebar__error --more"
+						>
+							<TextXs>{{ loc('DISK_PICKER_SOURCE_LOAD_FAILED') }}</TextXs>
+							<button
+								type="button"
+								class="disk-picker-source-sidebar__retry"
+								:tabindex="sourceFocusKey === entry.key ? 0 : -1"
+								:data-composite-id="entry.key"
+								:data-testid="moreTestId(entry) + '-retry'"
+								@click="handleMore(entry.group)"
+							>
+								<TextXs>{{ loc('DISK_PICKER_RETRY') }}</TextXs>
+							</button>
+						</div>
+						<div
+							v-else-if="entry.type === 'more'"
+							class="disk-picker-source-sidebar__more"
+						>
+							<button
+								type="button"
+								class="disk-picker-source-sidebar__item --more"
+								:class="{ '--loading': moreState(entry).loadingMore }"
+								:aria-label="loc(entry.titleKey)"
+								:aria-busy="moreState(entry).loadingMore ? 'true' : null"
+								:aria-disabled="moreState(entry).loadingMore ? 'true' : null"
+								:title="loc(entry.titleKey)"
+								:tabindex="sourceFocusKey === entry.key ? 0 : -1"
+								:data-composite-id="entry.key"
+								:data-testid="moreTestId(entry)"
+								@click="handleMore(entry.group)"
+							>
+								<template v-if="!moreState(entry).loadingMore">
+									<span class="disk-picker-source-sidebar__more-icon" aria-hidden="true">
+										<BIcon :name="moreIcon" :size="20"/>
+									</span>
+									<TextSm class="disk-picker-source-sidebar__more-text">{{
+										loc('DISK_PICKER_SOURCE_MORE')
+									}}</TextSm>
+								</template>
+							</button>
+							<SourceRowSkeleton
+								v-if="moreState(entry).loadingMore"
+								class="disk-picker-source-sidebar__more-skeleton"
+								:width="moreSkeletonWidth"
+								:data-testid="moreTestId(entry) + '-skeleton'"
+							/>
+						</div>
+						<ConnectCloud
+							v-else-if="entry.type === 'connect'"
+							:tabindex="sourceFocusKey === entry.key ? 0 : -1"
+							:composite-id="entry.key"
+						/>
 						<button
 							v-else-if="entry.type === 'cloud'"
 							type="button"
@@ -5443,36 +6220,6 @@ this.BX.Disk = this.BX.Disk || {};
 					<div
 						class="disk-picker-source-sidebar__spacer"
 						:style="{ height: visibleSourceEntries.bottom + 'px' }"
-						aria-hidden="true"
-					></div>
-					<div
-						v-if="showMoreSkeleton"
-						class="disk-picker-source-sidebar__skeleton"
-						data-testid="universal-disk-picker-source-more-skeleton"
-					>
-						<SourceRowSkeleton
-							v-for="(width, index) in skeletonWidths"
-							:key="index"
-							:width="width"
-						/>
-					</div>
-					<div v-else-if="pageError" class="disk-picker-source-sidebar__error --page">
-						<button
-							type="button"
-							class="disk-picker-source-sidebar__retry"
-							:tabindex="sourceFocusKey === 'retry' ? 0 : -1"
-							data-composite-id="retry"
-							data-testid="universal-disk-picker-source-page-retry"
-							@click="handleRetrySourcePage"
-						>
-							<TextXs>{{ loc('DISK_PICKER_RETRY') }}</TextXs>
-						</button>
-					</div>
-					<div
-						v-if="hasMore && !pageError"
-						ref="sourceSentinel"
-						class="disk-picker-source-sidebar__sentinel"
-						data-testid="universal-disk-picker-source-sentinel"
 						aria-hidden="true"
 					></div>
 				</template>
@@ -8376,10 +9123,16 @@ this.BX.Disk = this.BX.Disk || {};
 			handleDocumentKeydown(event) {
 				if (event.key === 'Escape' && !event.repeat) {
 					this.viewerEscapeArmed = useViewerStore().open;
+					useSourceStore().releaseEscape();
 				}
 			},
 			handleDocumentEscape(event) {
 				if (event.key !== 'Escape') {
+					return;
+				}
+				if (useSourceStore().releaseEscape()) {
+					this.viewerEscapeArmed = false;
+					event.stopImmediatePropagation();
 					return;
 				}
 				const armed = this.viewerEscapeArmed;
@@ -8449,7 +9202,7 @@ this.BX.Disk = this.BX.Disk || {};
 				if (filterPopup.popup && !modernSearchFocused || document.querySelector(RELATED_POPUP_SELECTOR)) {
 					return;
 				}
-				if (this.isInsideSearchAwayFromEdge(active, event.shiftKey) || this.isInsideActionsAwayFromEdge(active, event.shiftKey)) {
+				if (this.isInsideSearchAwayFromEdge(active, event.shiftKey) || this.isInsideActionsAwayFromEdge(active, event.shiftKey) || this.$refs.storage?.isAwayFromEdge?.(active, event.shiftKey) === true) {
 					return;
 				}
 				closeFilterPopupOnSearchExit(host, active);
@@ -8500,6 +9253,9 @@ this.BX.Disk = this.BX.Disk || {};
 					return this.focusActionsLastControl();
 				}
 				const owners = this.$refs;
+				if (id === 'storage') {
+					return owners.storage?.focusEntry?.(direction) === true;
+				}
 				return owners[id]?.focusEntry?.() === true;
 			},
 			focusFilterLastControl() {
@@ -8597,6 +9353,7 @@ this.BX.Disk = this.BX.Disk || {};
 		return {
 			unmount() {
 				disposeCloudAuth();
+				disposeSourceSearch();
 				clearFolderPages();
 				resetPreviews();
 				resetRowActivation();
@@ -8651,6 +9408,8 @@ this.BX.Disk = this.BX.Disk || {};
 			notifyClosing() {
 				ui_vue3_pinia.setActivePinia(pinia);
 				resetCloud();
+				disposeSourceSearch();
+				useSourceStore().clearSearch();
 				clearFolderPages();
 				resetPreviews();
 				resetRowActivation();
@@ -8674,5 +9433,5 @@ this.BX.Disk = this.BX.Disk || {};
 	exports.readInitialFilterValues = readInitialFilterValues;
 	exports.resetInitialFilterValues = resetInitialFilterValues;
 
-})(this.BX.Disk.DiskPickerInternal = this.BX.Disk.DiskPickerInternal || {}, BX.Main, window, window, window, window, BX, BX.Vue3, BX.Vue3.Pinia, BX.UI.IconSet.Api.Disk, BX.Event, BX.UI.IconSet, BX.Vue3.Components, BX.UI.System.Typography.Vue, BX, BX.UI.System, BX.UI.System.Skeleton.Vue, BX.UI.Vue3.Components, BX.UI.Accessibility, BX.UI);
+})(this.BX.Disk.DiskPickerInternal = this.BX.Disk.DiskPickerInternal || {}, BX.Main, window, window, window, window, BX, BX.Vue3, BX.Vue3.Pinia, BX.UI.IconSet.Api.Disk, BX.Event, BX.UI.IconSet, BX.UI.Vue3.Components, BX.UI.System.Typography.Vue, BX, BX.UI.System, BX.Vue3.Components, BX.UI.System.Skeleton.Vue, BX.UI.Accessibility, BX.UI.Vue3.Components, BX.UI.System.Menu, BX.UI.System.Input.Vue, BX.UI);
 //# sourceMappingURL=internal.bundle.js.map

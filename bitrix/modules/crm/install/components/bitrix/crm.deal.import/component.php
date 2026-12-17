@@ -19,6 +19,9 @@ if (!\Bitrix\Crm\Service\Container::getInstance()->getUserPermissions()->entityT
 }
 
 global $USER_FIELD_MANAGER;
+use Bitrix\Crm\Export\CellKind;
+use Bitrix\Crm\Export\CellPolicy;
+use Bitrix\Crm\Export\ImportCellMetadata;
 use Bitrix\Crm\Category\DealCategory;
 use Bitrix\Crm\Integration\Analytics\Builder\Block\LinkEvent;
 use Bitrix\Crm\Integration\Analytics\Builder\Import\CancelEvent;
@@ -74,6 +77,8 @@ if(isset($_REQUEST['category_id']))
 $userNameFormats = \Bitrix\Crm\Format\PersonNameFormatter::getAllDescriptions();
 if(isset($_REQUEST['getSample']) && $_REQUEST['getSample'] == 'csv')
 {
+	$csvCellMetadata = ImportCellMetadata::forLegacy(CCrmOwnerType::Deal, $CCrmUserType);
+
 	$APPLICATION->RestartBuffer();
 
 	Header("Content-Type: application/force-download");
@@ -110,11 +115,14 @@ if(isset($_REQUEST['getSample']) && $_REQUEST['getSample'] == 'csv')
 	}
 
 	foreach($arResult['HEADERS'] as $arField):
-		echo '"', str_replace('"', '""', $arField['name']),'";';
+		echo '"', str_replace('"', '""', CellPolicy::protectCsvCell($arField['name'], CellKind::Text)),'";';
 	endforeach;
 	echo "\n";
 	foreach($arResult['HEADERS'] as $arField):
-		echo isset($arDemo[$arField['id']])? '"'.str_replace('"', '""', $arDemo[$arField['id']]).'";': '"";';
+		echo isset($arDemo[$arField['id']]) ? '"' . str_replace('"', '""', CellPolicy::protectCsvCell(
+			(string)$arDemo[$arField['id']],
+			$csvCellMetadata->getFieldKind($arField['id']),
+		)) . '";' : '"";';
 	endforeach;
 	echo "\n";
 	die();

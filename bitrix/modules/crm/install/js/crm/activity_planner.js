@@ -908,6 +908,28 @@ BX.namespace('BX.Crm.Activity');
 				me.saveInProgress = false;
 				if (response.SUCCESS)
 				{
+					var ownerType = activityData['ownerType'];
+					var ownerId = activityData['ownerId'];
+					if (activityData['dealId'] || activityData['orderId'])
+					{
+						ownerType = activityData['dealId'] ? 'DEAL' : 'ORDER';
+						ownerId = activityData['dealId'] || activityData['orderId'];
+					}
+					else if ((!ownerType || ownerType === '0')
+						&& (!ownerId || ownerId === '0')
+						&& activityData['communications'][0])
+					{
+						ownerType = activityData['communications'][0]['entityType'];
+						ownerId = activityData['communications'][0]['entityId'];
+					}
+					var entityTypeId = BX.CrmEntityType?.resolveId(typeof(ownerType) === 'string' ? ownerType : '');
+					var entityId = Number(ownerId);
+					if (BX.CrmEntityType?.isDefined(entityTypeId) && Number.isInteger(entityId) && entityId > 0)
+					{
+						BX.Crm?.EntityEvent?.fireUpdate(entityTypeId, entityId, '', {
+							updateSource: BX.Crm.EntityEvent.updateSources.activity
+						});
+					}
 					if (me.getPopup())
 					{
 						me.getPopup().close();

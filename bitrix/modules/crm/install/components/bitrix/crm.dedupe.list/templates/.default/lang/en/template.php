@@ -51,5 +51,6 @@ $MESS["CRM_DEDUPE_LIST_COMPANY_REBUILD_DUP_INDEX_DLG_SUMMARY"] = "Company duplic
 $MESS["CRM_DEDUPE_LIST_LEAD_MERGE_SEED_EXTERNAL_OWNERSHIP_COLLISION"] = "Lead \"#SEED_TITLE#\" [#SEED_ID#] was imported to CRM from an external source. It is possible it will be recreated after merging when performing scheduled data exchange.";
 $MESS["CRM_DEDUPE_LIST_CONTACT_MERGE_SEED_EXTERNAL_OWNERSHIP_COLLISION"] = "Contact \"#SEED_TITLE#\" [#SEED_ID#] was imported to CRM from an external source. It is possible it will be recreated after merging when performing scheduled data exchange.";
 $MESS["CRM_DEDUPE_LIST_COMPANY_MERGE_SEED_EXTERNAL_OWNERSHIP_COLLISION"] = "Company \"#SEED_TITLE#\" [#SEED_ID#] was imported to CRM from an external source. It is possible it will be recreated after merging when performing scheduled data exchange.";
+$MESS['CRM_DEDUPE_LIST_MERGE_SYSTEM_FIELDS_CLOSED'] = 'These records have fields hidden from you by field visibility settings. Merge the records?';
 $MESS["CRM_DEDUPE_LIST_SCOPE_SELECTOR_LABEL"] = "by country";
 ?>

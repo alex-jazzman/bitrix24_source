@@ -60,7 +60,7 @@ div.bx-interface-toolbar .btn-add {
 	background:url(images/sprite.webp) no-repeat -13px -351px;
 }
 .bx-crm-sidebar-section{
-	border-bottom:1px solid #edeef0;
+	border-bottom:1px solid var(--ui-color-raw-border-eef, #edeef0);
 	margin-bottom:30px;
 	padding-bottom:30px;
 	overflow-x: auto;

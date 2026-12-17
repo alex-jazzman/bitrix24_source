@@ -6,6 +6,7 @@ import { sendData } from 'ui.analytics';
 
 import {MessageBox, MessageBoxButtons} from 'ui.dialogs.messagebox';
 
+import {ButtonIcon} from 'ui.buttons';
 import {ShortView} from 'ui.short-view';
 
 import {DiskManager} from '../../service/disk.manager';
@@ -103,6 +104,7 @@ export class Plan extends View
 		this.isExactSearchApplied = params.isExactSearchApplied;
 
 		this.entityStorage = new EntityStorage();
+		this.sprintNameRequests = new Map();
 		this.entityStorage.addBacklog(Backlog.buildBacklog(params.backlog));
 		params.sprints.forEach((sprintData) => {
 			sprintData.defaultSprintDuration = params.defaultSprintDuration;
@@ -281,6 +283,7 @@ export class Plan extends View
 		});
 
 		shortView.renderTo(container);
+		shortView.node.setCollapsedIcon(ButtonIcon.LIST);
 		shortView.subscribe('change', this.onChangeShortView.bind(this));
 	}
 
@@ -900,15 +903,6 @@ export class Plan extends View
 
 			if (this.decomposition && !entity.isBacklog())
 			{
-				const subTasks = parentItem.getSubTasks();
-
-				subTasks.addTask(newItem);
-
-				if (!subTasks.isShown())
-				{
-					entity.appendNodeAfterItem(subTasks.render(), parentItem.getNode());
-				}
-
 				const subTaskInfo = {};
 				subTaskInfo[newItem.getSourceId()] = {
 					sourceId: newItem.getSourceId(),
@@ -918,6 +912,14 @@ export class Plan extends View
 
 				parentItem.setSubTasksInfo({...parentItem.getSubTasksInfo(), ...subTaskInfo})
 				parentItem.setParentTask('Y');
+
+				const subTasks = parentItem.getSubTasks();
+				subTasks.addTask(newItem);
+
+				if (!subTasks.isShown())
+				{
+					entity.appendNodeAfterItem(subTasks.render(), parentItem.getNode());
+				}
 
 				parentItem.showSubTasks();
 			}
@@ -1002,8 +1004,16 @@ export class Plan extends View
 				sprint.setItem(subTaskItem);
 				subTasks.addTask(subTaskItem);
 			});
-			subTasks.getParentItem().showSubTasks();
-			responseApplied = true;
+			if (subTasks.isEmpty())
+			{
+				subTasks.reset();
+				subTasks.getParentItem().resetSubTasks?.();
+			}
+			else
+			{
+				await subTasks.getParentItem().showSubTasks();
+				responseApplied = true;
+			}
 			this.planBuilder.adjustSprintListWidth();
 		}
 		catch (response)
@@ -1121,11 +1131,41 @@ export class Plan extends View
 
 	onChangeSprintName(baseEvent: BaseEvent)
 	{
-		const requestData = baseEvent.getData();
-		this.pullSprint.addIdToSkipUpdating(requestData.sprintId);
-		this.requestSender.changeSprintName(requestData).catch((response) => {
-			this.requestSender.showErrorAlert(response);
-		});
+		const sprint: Sprint = baseEvent.getTarget();
+		const { sprintId, name, previousName } = baseEvent.getData();
+		let state = this.sprintNameRequests.get(sprintId);
+		if (!state)
+		{
+			state = { confirmedName: previousName, promise: null };
+			this.sprintNameRequests.set(sprintId, state);
+		}
+
+		const sendRequest = () => {
+			this.pullSprint.addIdToSkipUpdating(sprintId);
+			return this.requestSender.changeSprintName({ sprintId, name });
+		};
+		const request = (state.promise ? state.promise.then(sendRequest) : sendRequest())
+			.then(() => {
+				state.confirmedName = name;
+			})
+			.catch((response) => {
+				this.pullSprint.cleanSkipUpdate(sprintId);
+				if (state.promise === request && sprint.getName() === name)
+				{
+					sprint.setName(state.confirmedName);
+				}
+				this.requestSender.showErrorAlert(response);
+			})
+			.then(() => {
+				if (state.promise === request)
+				{
+					this.sprintNameRequests.delete(sprintId);
+				}
+			})
+		;
+		state.promise = request;
+
+		return request;
 	}
 
 	onChangeSprintDeadline(baseEvent: BaseEvent)

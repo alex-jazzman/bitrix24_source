@@ -8,6 +8,7 @@ import { fileService } from 'tasks.v2.provider.service.file-service';
 import { DefaultEditorOptions, filterUnavailableToolbarItems } from 'tasks.v2.component.entity-text';
 import type { TaskModel } from 'tasks.v2.model.tasks';
 import { focusVisible } from 'tasks.v2.lib.focus-visible';
+import { idUtils } from 'tasks.v2.lib.id-utils';
 
 import './description.css';
 
@@ -51,6 +52,7 @@ export const DescriptionInline = {
 						moduleId: 'tasks',
 						category: 'tasks',
 						contextId: `tasks_${this.taskId}`,
+						feature: idUtils.isTemplate(this.taskId) ? 'tasks_template_description' : 'tasks_description',
 						menuForceTop: false,
 						responseFormat: 'html',
 					},

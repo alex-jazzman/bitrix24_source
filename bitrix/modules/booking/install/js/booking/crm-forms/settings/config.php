@@ -14,7 +14,7 @@ return [
 	'rel' => [
 		'booking.application.sku-resources-editor',
 		'booking.const',
-		'booking.provider.service.crm-form-service',
+		'booking.feature.crm-form',
 		'main.core',
 		'main.core.events',
 		'main.loader',

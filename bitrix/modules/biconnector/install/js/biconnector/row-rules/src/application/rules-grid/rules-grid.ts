@@ -49,6 +49,11 @@ const CREATE_BUTTON_SELECTOR = 'button[onclick*="RowRulesGrid.Instance.create"]'
 // The grid keeps a hidden template row for the rows it adds itself; it is not a rule.
 const ROW_SELECTOR = '.main-grid-row-body[data-id]:not([hidden])';
 const ROW_ACTION_SELECTOR = '.main-grid-row-action-button';
+// A click on these does its own thing and does not open the rule.
+const ROW_CONTROL_SELECTOR = [
+	'a, button, input, select, textarea, label, [role="button"], [data-bic-focus-role]',
+	ROW_ACTION_SELECTOR,
+].join(', ');
 const AUTHOR_FIELD_ID = 'CREATED_BY_ID';
 const EDITOR_FIELD_ID = 'UPDATED_BY_ID';
 
@@ -81,6 +86,12 @@ export class RowRulesGrid
 	 */
 	bindGridEvents(): void
 	{
+		const container = this.#gridContainer();
+		if (container)
+		{
+			Event.bind(container, 'click', (event: MouseEvent): void => this.#handleRowClick(event));
+		}
+
 		EventEmitter.subscribe('Grid::beforeRequest', (event: BaseEvent): void => {
 			const [data] = event.getCompatData() as [GridData];
 			if (data?.getParent?.()?.getId() === this.#gridId)
@@ -232,6 +243,27 @@ export class RowRulesGrid
 		}
 
 		grid.reload();
+	}
+
+	/**
+	 * A click on a row opens its rule; the menu of the row stays the way to it from the keyboard.
+	 */
+	#handleRowClick(event: MouseEvent): void
+	{
+		if (!(event.target instanceof Element) || event.target.closest(ROW_CONTROL_SELECTOR) !== null)
+		{
+			return;
+		}
+
+		const row = event.target.closest<HTMLElement>(ROW_SELECTOR);
+		const id = Number.parseInt(row?.dataset.id ?? '', 10);
+		const isTextSelected = (window.getSelection()?.toString() ?? '') !== '';
+		if (!(id > 0) || isTextSelected)
+		{
+			return;
+		}
+
+		this.open(id);
 	}
 
 	#gridContainer(): HTMLElement | null

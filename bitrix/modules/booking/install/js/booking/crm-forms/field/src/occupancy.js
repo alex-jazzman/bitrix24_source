@@ -2,21 +2,8 @@ import { DateFormat } from 'booking.const';
 import { Segments } from 'booking.lib.segments';
 import { SlotRanges } from 'booking.lib.slot-ranges';
 
+import { SlotsCreator } from './lib/slots-creator';
 import type { OccupancyItem, SlotRange } from './types';
-
-let occupancyInstance: Occupancy | null = null;
-
-export function createOccupancy(runAction: function): Occupancy
-{
-	if (occupancyInstance instanceof Occupancy)
-	{
-		return occupancyInstance;
-	}
-
-	occupancyInstance = new Occupancy(runAction);
-
-	return occupancyInstance;
-}
 
 export class Occupancy
 {
@@ -46,8 +33,48 @@ export class Occupancy
 		return this;
 	}
 
+	// A free slot starting before midnight may end on the next day, so its resource is asked for the next day too:
+	// along with the day when the slot is on the grid, after the day when only a booking of that day opens it.
 	async getOccupancy(ids: number[], dateTs: number): Promise<OccupancyItem[]>
 	{
+		const nextDateTs = new Date(dateTs).setDate(new Date(dateTs).getDate() + 1);
+		const idsReachingNextDay = this.#getIdsReachingNextDay(ids, dateTs);
+		const [dayOccupancy, nextDayOccupancy] = await Promise.all([
+			this.#getDayOccupancy(ids, dateTs),
+			this.#getDayOccupancy(idsReachingNextDay, nextDateTs),
+		]);
+
+		const idsReachingNextDayByBookings = this.#getIdsReachingNextDay(
+			ids.filter((id: number) => !idsReachingNextDay.includes(id)),
+			dateTs,
+			dayOccupancy,
+		);
+		const nextDayOccupancyByBookings = await this.#getDayOccupancy(idsReachingNextDayByBookings, nextDateTs);
+
+		return [...dayOccupancy, ...nextDayOccupancy, ...nextDayOccupancyByBookings];
+	}
+
+	#getIdsReachingNextDay(ids: number[], dateTs: number, dayOccupancy: OccupancyItem[] = []): number[]
+	{
+		return this.#resources
+			.filter(({ id, slotRanges }) => ids.includes(id) && new SlotsCreator({
+				date: new Date(dateTs),
+				slotRanges,
+				resourceOccupancy: dayOccupancy,
+				resourceId: id,
+				timezone: this.#timezone,
+			}).hasSlotsReachingNextDay())
+			.map(({ id }) => id)
+		;
+	}
+
+	async #getDayOccupancy(ids: number[], dateTs: number): Promise<OccupancyItem[]>
+	{
+		if (ids.length === 0)
+		{
+			return [];
+		}
+
 		const requestedResourcesIds = this.#requestedResourcesIds[dateTs];
 		const unrequestedResourcesIds = ids.filter((id: number) => !requestedResourcesIds?.has(id));
 

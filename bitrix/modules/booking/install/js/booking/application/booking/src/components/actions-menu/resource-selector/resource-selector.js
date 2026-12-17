@@ -5,8 +5,13 @@ import { BIcon as Icon, Outline } from 'ui.icon-set.api.vue';
 import { Dialog, type ItemOptions } from 'ui.entity-selector';
 
 import { AhaMoment, EntitySelectorEntity, EntitySelectorTab, HelpDesk, Limit, Model } from 'booking.const';
-import { resourceDialogService } from 'booking.provider.service.resource-dialog-service';
+import { resourceDialogFeature } from 'booking.feature.resource-dialog';
 import { hideResources } from 'booking.lib.resources';
+import {
+	formatUnavailableFrom,
+	formatUnavailableUntil,
+	resourceUnavailability,
+} from 'booking.lib.resource-unavailability';
 import { resourcesDateCache } from 'booking.lib.resources-date-cache';
 import type { ResourceModel } from 'booking.model.resources';
 import type { ResourceTypeModel } from 'booking.model.resource-types';
@@ -50,6 +55,7 @@ export const ResourceSelector = {
 	computed: {
 		...mapGetters({
 			selectedDateTs: `${Model.Interface}/selectedDateTs`,
+			timezone: `${Model.Interface}/timezone`,
 			favoritesIds: `${Model.Favorites}/get`,
 			resources: `${Model.Resources}/get`,
 			isFilterMode: `${Model.Filter}/isFilterMode`,
@@ -84,7 +90,7 @@ export const ResourceSelector = {
 			handler(resources: ResourceModel[]): void
 			{
 				setTimeout(() => this.addItems(resources));
-				resourceDialogService.clearMainResourcesCache();
+				resourceDialogFeature.clearMainResourcesCache();
 			},
 			deep: true,
 		},
@@ -154,7 +160,7 @@ export const ResourceSelector = {
 
 			this.dialogFilled = true;
 
-			await resourceDialogService.fillDialog(this.selectedDateTs / 1000);
+			await resourceDialogFeature.fillDialog(this.selectedDateTs / 1000);
 		},
 		async loadOnScroll(): Promise<void>
 		{
@@ -172,14 +178,14 @@ export const ResourceSelector = {
 					.slice(0, Limit.ResourcesDialog)
 				;
 
-				await resourceDialogService.loadByIds(idsToLoad, this.selectedDateTs / 1000);
+				await resourceDialogFeature.loadByIds(idsToLoad, this.selectedDateTs / 1000);
 
 				this.updateItems();
 			}
 		},
 		async loadMainResources(): Promise<void>
 		{
-			await resourceDialogService.getMainResources();
+			await resourceDialogFeature.getMainResources();
 		},
 		updateItems(): void
 		{
@@ -198,14 +204,17 @@ export const ResourceSelector = {
 
 				item.setHidden(isHidden);
 
+				// silent: this only mirrors the store into the dialog, and Item:onSelect /
+				// Item:onDeselect mean "the user has just picked", which saveItems answers by
+				// sending the composition of the dialog to the server
 				if (!item.isSelected() && isSelected)
 				{
-					item.select();
+					item.select({ emitEvents: false });
 				}
 
 				if (item.isSelected() && !isSelected)
 				{
-					item.deselect();
+					item.deselect({ emitEvents: false });
 				}
 			});
 		},
@@ -250,7 +259,7 @@ export const ResourceSelector = {
 				id: resource.id,
 				entityId: EntitySelectorEntity.Resource,
 				title: resource.name,
-				subtitle: this.getResourceType(resource.typeId).name,
+				subtitle: this.getResourceSubtitle(resource),
 				avatarOptions: {
 					bgImage: 'none',
 					borderRadius: '0',
@@ -263,6 +272,26 @@ export const ResourceSelector = {
 					'data-element': 'booking-select-resources-dialog-item',
 				},
 			};
+		},
+		getResourceSubtitle(resource: ResourceModel): string
+		{
+			const nowTs = Date.now();
+
+			if (resourceUnavailability.isUnavailableNow(resource, nowTs))
+			{
+				return this.loc('BOOKING_BOOKING_RESOURCE_UNAVAILABLE_UNTIL', {
+					'#DATE_TIME#': formatUnavailableUntil(resource, this.timezone),
+				});
+			}
+
+			if (resourceUnavailability.isUnavailabilityScheduled(resource, nowTs))
+			{
+				return this.loc('BOOKING_BOOKING_RESOURCE_UNAVAILABLE_FROM', {
+					'#DATE_TIME#': formatUnavailableFrom(resource, this.timezone),
+				});
+			}
+
+			return this.getResourceType(resource.typeId).name;
 		},
 		isItemSelected(id: number): boolean
 		{
@@ -298,7 +327,7 @@ export const ResourceSelector = {
 			this.dialog.getSearchTab().getStub().hide();
 			this.dialog.getSearchTab().getSearchLoader().show();
 
-			await resourceDialogService.doSearch(this.query, this.selectedDateTs / 1000, this.visibleResourceTypes);
+			await resourceDialogFeature.doSearch(this.query, this.selectedDateTs / 1000, this.visibleResourceTypes);
 
 			this.dialog.search(this.query);
 			this.updateItems();
@@ -395,7 +424,7 @@ export const ResourceSelector = {
 				return;
 			}
 
-			await resourceDialogService.doSearch(this.query, this.selectedDateTs / 1000, this.getSelectedTypes());
+			await resourceDialogFeature.doSearch(this.query, this.selectedDateTs / 1000, this.getSelectedTypes());
 
 			this.updateItems();
 			this.dialog.getSearchTab().getSearchLoader().hide();

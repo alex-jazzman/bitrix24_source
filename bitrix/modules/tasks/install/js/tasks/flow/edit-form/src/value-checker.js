@@ -95,6 +95,11 @@ export class ValueChecker extends EventEmitter
 
 	render(): HTMLElement
 	{
+		if (this.#layout.wrap)
+		{
+			return this.#layout.wrap;
+		}
+
 		this.#layout.wrap = Tag.render`
 			<div
 				class="tasks-flow__create-value-checker ${this.#params.value ? '' : '--off'}"
@@ -129,6 +134,23 @@ export class ValueChecker extends EventEmitter
 			hideSeparator: true,
 			size: this.#params.size ?? 'small',
 			isFieldDisabled: this.#params.isFieldDisabled ?? false,
+		});
+
+		// Template content is inert: the markup of a hinted title is read for its text without running anything.
+		const title = document.createElement('template');
+		title.innerHTML = this.#params.title;
+		const switcher = this.#layout.checker.switcher;
+		switcher.init({
+			node: switcher.getNode(),
+			id: this.#layout.checker.getId(),
+			inputName: switcher.getInputName(),
+			attributeName: switcher.getAttributeName(),
+			checked: switcher.isChecked(),
+			disabled: switcher.isDisabled(),
+			handlers: switcher.handlers,
+			size: this.#params.size ?? 'small',
+			accessible: true,
+			ariaLabel: title.content.textContent.replaceAll(/\s+/g, ' ').trim(),
 		});
 
 		this.#layout.checker.subscribe('change', (baseEvent: BaseEvent) => {

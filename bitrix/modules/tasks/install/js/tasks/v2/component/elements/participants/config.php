@@ -8,7 +8,7 @@ return [
 	'css' => 'dist/participants.bundle.css',
 	'js' => 'dist/participants.bundle.js',
 	'rel' => [
-		'main.polyfill.core',
+		'main.core',
 		'main.core.events',
 		'tasks.v2.component.absence-popup',
 		'tasks.v2.component.elements.field-add',
@@ -28,5 +28,5 @@ return [
 		'ui.vue3.components.popup',
 		'ui.vue3.components.rich-loc',
 	],
-	'skip_core' => true,
+	'skip_core' => false,
 ];

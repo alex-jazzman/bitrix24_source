@@ -10,5 +10,6 @@ return [
 		'im:messenger/lib/di/service-locator',
 		'im:messenger/lib/converter/ui/recent',
 		'im:messenger/lib/integration/callmobile/call-manager',
+		'im:messenger/lib/integration/syncconnector/active-calls',
 	],
 ];

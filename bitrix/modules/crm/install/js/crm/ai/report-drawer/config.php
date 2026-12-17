@@ -15,6 +15,7 @@ return [
 	'js' => './dist/report-drawer.bundle.js',
 	'css' => './dist/report-drawer.bundle.css',
 	'rel' => [
+		'crm.ai.launch-availability',
 		'crm.audio-player',
 		'crm.integration.analytics',
 		'crm.mini-card',
@@ -22,6 +23,7 @@ return [
 		'crm.timeline.tools',
 		'crm_common',
 		'main.core',
+		'main.core.events',
 		'main.date',
 		'main.popup',
 		'main.sidepanel',

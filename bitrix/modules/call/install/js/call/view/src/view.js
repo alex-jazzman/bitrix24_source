@@ -15,6 +15,8 @@ import {
 	UserState,
 	Util,
 	CallAI,
+	CameraRefusalReason,
+	CameraRefusalSource,
 	CopilotNotify,
 	CopilotNotifyType,
 	MediaRenderer,
@@ -22,6 +24,7 @@ import {
 	CallCommonRecordState,
 	CallCloudRecord,
 	isQoSEnabled,
+	writeCameraRefusal,
 } from 'call.core';
 import { PipCoordinator } from 'call.feature.pip';
 import { WindowFocusScope } from 'call.lib.a11y';
@@ -37,23 +40,34 @@ import {
 	ViewSize,
 	ViewRoomState,
 } from 'call.mapping';
+import { AhaMomentNotify } from 'call.view.internal.component.aha-moment-notify';
+import { ConfirmModal } from 'call.view.internal.component.confirm-modal';
+import { DeviceSelector } from 'call.view.internal.component.device-selector';
+import {
+	CloudRecordInfoPopup,
+	CloudRecordInfoPopupSource,
+	CommonRecordMenuPopup,
+	createDefaultCommonRecordState,
+} from 'call.view.internal.component.record';
 
-import { AhaMomentNotify } from './aha-moment-notify';
 import * as Buttons from './buttons';
+import { cameraButtonBlockCause } from './buttons/camera-button-block-reason';
 import { isBottomCenterMenuVisible } from './buttons/helpers/bottom-center-menu';
+import { escapeCssString } from './buttons/helpers/create-css-tooltip';
 import { getMicrophoneSideIcon } from './buttons/helpers/microphone-side-icon';
 import { CallPopupQueue } from './call-popup-queue';
 import { CallUser } from './call-user';
-import { ConfirmModal } from './confirm-modal';
-import { DeviceSelector } from './device-selector';
 import { FloorRequest } from './floor-request';
 import { isHotKeyTypingTarget } from './hotkey-typing-target';
 import { CallUserMobile, MobileMenu, MobileSlider, UserSelectorMobile } from './mobile';
 import { NotificationManager } from './notifications';
+import {
+	getCenteredPopupPlacement,
+	getOverflownButtonsGrid,
+	OVERFLOWN_BUTTONS_EDGE_GAP,
+	shouldUseOverflownButtonsGrid,
+} from './overflown-buttons-grid';
 import { PictureInPictureWindow } from './picture-in-picture-window';
-import { CloudRecordInfoPopup, CloudRecordInfoPopupSource } from './record/cloud-record-info-popup';
-import { CommonRecordMenuPopup } from './record/common-record-menu-popup';
-import { createDefaultCommonRecordState } from './record/common-record-state';
 import { TalkingService } from './talking-service';
 import {
 	checkAndEncodeURI,
@@ -111,6 +125,11 @@ const SIDE_USER_HEIGHT = 90; // keep in sync with .bx-messenger-videocall-user h
 const MAX_USERS_PER_PAGE = 19;
 const MIN_GRID_USER_WIDTH = 180;
 const MIN_GRID_USER_HEIGHT = 100;
+
+// the arrow of the "more" popup is on the button while the popup starts where main.popup puts it
+const MORE_POPUP_ANGLE_OFFSET = 49;
+const OVERFLOWN_BUTTONS_GRID_CLASS = 'bx-call-buttons-popup--grid';
+const OVERFLOWN_BUTTONS_GRID_WIDTH_PROPERTY = '--call-view__buttons-grid-width';
 
 const CHANGE_VIDEO_RERENDER_DELAY = 3000;
 const WAITING_VIDEO_DELAY = 3000;
@@ -1789,6 +1808,7 @@ export class View
 			userModel,
 			allowPinButton: false,
 			screenSharingUser: true,
+			onClick: this.#onUserClick.bind(this),
 		});
 
 		if (this.elements.root && state !== UserState.Idle)
@@ -3792,11 +3812,16 @@ export class View
 
 	#isCameraButtonBlocked()
 	{
-		const isForceBlock = this.blockedButtons.camera === true;
-		const noCamPermission = !Util.havePermissionToBroadcast('cam');
-		const isUserConnecting = this.localUser.userModel.state === UserState.Connecting;
+		return this.#cameraButtonBlockCause() !== null;
+	}
 
-		return isForceBlock || noCamPermission || isUserConnecting;
+	#cameraButtonBlockCause()
+	{
+		return cameraButtonBlockCause({
+			isForceBlock: this.blockedButtons.camera === true,
+			noCamPermission: !Util.havePermissionToBroadcast('cam'),
+			isUserConnecting: this.localUser.userModel.state === UserState.Connecting,
+		});
 	}
 
 	checkPanelOverflow()
@@ -5912,7 +5937,7 @@ export class View
 						return '';
 					}
 
-					const recordingUserName = Text.encode(userData.name);
+					const recordingUserName = escapeCssString(userData.name);
 					const gender = userData.gender || 'M';
 
 					return Loc.getMessage(`CALL_COMMON_RECORD_INITIATOR_HINT_${gender}`).replace('#USER_NAME#', recordingUserName);
@@ -6236,6 +6261,7 @@ export class View
 		this.ahaMomentNotifyCallcontrol = new AhaMomentNotify({
 			notifyTitle: Loc.getMessage('CALL_CALLCONTROL_AXA_MOMENT_TITLE'),
 			notifyText: Loc.getMessage('CALL_CALLCONTROL_AXA_MOMENT_TEXT'),
+			closeAriaLabel: Loc.getMessage('CALL_HINT_CLOSE_ARIA'),
 			bindElement: this.buttons.callcontrol.elements.root,
 			promoId: CALLCONTROL_PROMO_ID,
 			targetContainer: this.elements.root,
@@ -6504,6 +6530,7 @@ export class View
 		this.ahaMomentNotifyWebBackground = new AhaMomentNotify({
 			notifyTitle: Loc.getMessage('CALL_WEB_BACKGROUND_AHA_MOMENT_TITLE'),
 			notifyText: Loc.getMessage('CALL_WEB_BACKGROUND_AHA_MOMENT_TEXT'),
+			closeAriaLabel: Loc.getMessage('CALL_HINT_CLOSE_ARIA'),
 			// the camera control is a container with a chevron; the spotlight belongs on the button
 			bindElement: this.buttons.camera.elements.button,
 			promoId: WEB_BACKGROUND_PROMO_ID,
@@ -6601,6 +6628,7 @@ export class View
 		this.ahaMomentNotifyReactions = new AhaMomentNotify({
 			notifyTitle: Loc.getMessage('CALL_REACTIONS_AHA_MOMENT_TITLE'),
 			notifyText: Loc.getMessage('CALL_REACTIONS_AHA_MOMENT_TEXT'),
+			closeAriaLabel: Loc.getMessage('CALL_HINT_CLOSE_ARIA'),
 			bindElement: this.buttons.reactions.elements.root,
 			// the button lives on the bottom panel, so the notification stands above it
 			position: 'top',
@@ -7056,6 +7084,7 @@ export class View
 		const bindElement = this.buttons.more && this.buttons.more.elements.root
 			? this.buttons.more.elements.root
 			: this.elements.panel;
+		const panelInner = this.renderButtons(Object.keys(this.overflownButtons), true);
 
 		this.overflownButtonsPopup = new Popup({
 			id: 'bx-call-buttons-popup',
@@ -7063,7 +7092,7 @@ export class View
 			closeByEsc: true,
 			bindElement,
 			targetContainer: this.elements.root,
-			content: this.renderButtons(Object.keys(this.overflownButtons), true),
+			content: panelInner,
 			cacheable: false,
 			closeIcon: false,
 			autoHide: true,
@@ -7071,11 +7100,15 @@ export class View
 			bindOptions: {
 				position: 'top',
 			},
-			angle: { position: 'bottom', offset: 49 },
+			angle: { position: 'bottom', offset: MORE_POPUP_ANGLE_OFFSET },
 			className: 'bx-call-buttons-popup',
 			contentBackground: 'unset',
 			events: {
 				onPopupDestroy: () => {
+					// main.popup takes the menu out of the page after this event, so the focus may still be in it;
+					// without the focus trap of dialogs it would fall to the body then
+					const menu = this.overflownButtonsPopup?.getPopupContainer();
+					const isFocusInMenu = Boolean(menu?.contains(document.activeElement));
 					this.overflownButtonsPopup = null;
 					this.buttons.more.setActive(false);
 
@@ -7083,7 +7116,7 @@ export class View
 					if (moreRoot)
 					{
 						moreRoot.setAttribute('aria-expanded', 'false');
-						if (!document.activeElement || document.activeElement === document.body)
+						if (!document.activeElement || document.activeElement === document.body || isFocusInMenu)
 						{
 							moreRoot.focus();
 						}
@@ -7092,7 +7125,84 @@ export class View
 			},
 		});
 		this.overflownButtonsPopup.show();
+		this.#fitOverflownButtonsPopup(panelInner, bindElement);
 		this.buttons.more?.elements?.root?.setAttribute('aria-expanded', 'true');
+	}
+
+	/**
+	 * A row of buttons that comes closer than 16px to an edge of the call window wraps into an even grid
+	 * in the middle of the window. main.popup moves a popup only when the whole of it fits, so a row wider
+	 * than the window would stay at the "more" button and run past the right edge.
+	 */
+	#fitOverflownButtonsPopup(panelInner, bindElement)
+	{
+		const popup = this.overflownButtonsPopup;
+		const popupContainer = popup.getPopupContainer();
+		const windowWidth = this.elements.root.offsetWidth;
+		if (!shouldUseOverflownButtonsGrid(popupContainer.offsetWidth, windowWidth))
+		{
+			return;
+		}
+
+		const gridItems = this.#getOverflownButtonsGridItems(panelInner);
+		if (gridItems.length === 0)
+		{
+			return;
+		}
+
+		// the row is measured before the grid takes the margins of the buttons away
+		const popupFrameWidth = popupContainer.offsetWidth - panelInner.offsetWidth;
+		const grid = getOverflownButtonsGrid({
+			buttonCount: gridItems.length,
+			buttonWidth: Math.max(...gridItems.map((item) => item.offsetWidth)),
+			availableWidth: windowWidth - 2 * OVERFLOWN_BUTTONS_EDGE_GAP - popupFrameWidth,
+		});
+
+		Dom.addClass(popupContainer, OVERFLOWN_BUTTONS_GRID_CLASS);
+		Dom.style(panelInner, OVERFLOWN_BUTTONS_GRID_WIDTH_PROPERTY, `${grid.width}px`);
+
+		popup.subscribe('onBeforeAdjustPosition', (event) => {
+			this.#centerOverflownButtonsPopup(event, bindElement);
+		});
+		// without forceBindPosition main.popup keeps the old place while the button has not moved
+		popup.adjustPosition({ position: 'top', forceBindPosition: true });
+	}
+
+	// the flex items of the grid: the buttons of the groups, or of the panel itself in the mobile layout
+	#getOverflownButtonsGridItems(panelInner)
+	{
+		const groupSelector = [
+			'.bx-messenger-videocall-panel-inner-left',
+			'.bx-messenger-videocall-panel-inner-center',
+			'.bx-messenger-videocall-panel-inner-right',
+		].join(', ');
+
+		return [...panelInner.children].flatMap((child) => (
+			child.matches(groupSelector) ? [...child.children] : [child]
+		));
+	}
+
+	#centerOverflownButtonsPopup(event, bindElement)
+	{
+		const popup = this.overflownButtonsPopup;
+		if (!popup)
+		{
+			return;
+		}
+
+		const windowRect = this.elements.root.getBoundingClientRect();
+		const bindElementLeft = bindElement.getBoundingClientRect().left - windowRect.left;
+		const { left, angleOffset } = getCenteredPopupPlacement({
+			windowWidth: this.elements.root.offsetWidth,
+			popupWidth: popup.getPopupContainer().offsetWidth,
+			// the left main.popup gives a popup bound to the element, as in its calculatePopupLeft()
+			bindLeft: bindElementLeft - Popup.getOption('angleLeftOffset'),
+			angleOffset: MORE_POPUP_ANGLE_OFFSET,
+		});
+
+		popup.setAngle({ offset: angleOffset });
+		// eslint-disable-next-line no-param-reassign -- main.popup takes the place from the event
+		event.left = left;
 	}
 
 	resumeVideo()
@@ -8304,6 +8414,13 @@ export class View
 	{
 		if (this.isButtonBlocked('camera'))
 		{
+			// No balloon here: the button is already drawn out of reach, the journal keeps the reason.
+			writeCameraRefusal({
+				reason: CameraRefusalReason.ButtonBlocked,
+				source: CameraRefusalSource.View,
+				cause: this.#cameraButtonBlockCause(),
+			});
+
 			return;
 		}
 

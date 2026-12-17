@@ -98,6 +98,7 @@ type MessageRow = {
 	favoriteAvailable: boolean;
 	sender: RowSender;
 	subject: string;
+	labels: RowLabel[];
 	date: MessageDate;
 	attachments: AttachmentsSummary;
 	hasAttachments: boolean;
@@ -134,13 +135,21 @@ type SenderAvatarFallback = {
 	initials?: string;
 };
 
+type RowLabel = {
+	id: number;
+	name: string;
+	color: string;
+	title: string;
+	filterAria: string;
+};
+
 type MessageDate = {
 	short: string;
 	title: string;
 	timestamp: number;
 };
 
-/** `null` while the summary is not ready, `count: 0` once it is and no live file is left. */
+/** `null` while the files of the message are not loaded yet, `count: 0` once they are and no live file is left. */
 type AttachmentsSummary = {
 	count: number;
 	icons: AttachmentIcon[];

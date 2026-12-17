@@ -24,8 +24,14 @@ import { SliderViewObserver, getSliderFromEvent } from './slider-view-observer';
 
 let stageEditorLoadPromise = null;
 
+// The required fields form of a lead conversion: the converter handles its close and the card waits for the result.
+const CONVERTER_EDITOR_ID = 'entity-converter-editor';
 // Kanban::BLOCK_SIZE: the answer of the server never carries more items than this.
 const LOAD_NEW_PORTION_SIZE = 20;
+// Explicit trap, not the default one: the default is only put on when the installation has
+// ui.a11y.useFocusTrapInDialogs turned on, and without it the keyboard never gets into the submenu
+// of the group actions panel. The panel takes submenu options as a JSON string only.
+const PANEL_SUBMENU_OPTIONS = JSON.stringify({ focusTrap: { initialFocus: 'container' } });
 function loadStageEditor()
 {
 	stageEditorLoadPromise ??= Runtime
@@ -149,6 +155,27 @@ export class Grid extends BX.Kanban.Grid
 
 		Grid.Instance = this;
 		this.initCurrentLiveFilterAjaxParams();
+		this.notifySystemFieldFilterHint(this.getData().systemFieldFilterHint);
+	}
+
+	/**
+	 * Tells the reader that the filter went without the conditions over the fields hidden from them.
+	 * The server sends the text only when it dropped such a condition.
+	 *
+	 * @param {?string} text
+	 */
+	notifySystemFieldFilterHint(text)
+	{
+		if (!Type.isStringFilled(text))
+		{
+			return;
+		}
+
+		UI.Notification.Center.notify({
+			id: 'crm-system-field-filter-conditions-dropped',
+			content: Text.encode(text),
+			autoHideDelay: 5000,
+		});
 	}
 
 	initCurrentLiveFilterAjaxParams()
@@ -1060,7 +1087,7 @@ export class Grid extends BX.Kanban.Grid
 			window,
 			'Crm.PartialEditorDialog.Close',
 			(editor, params) => {
-				if (params.isCancelled && this.itemMoving.item)
+				if (params.isCancelled && editor?.getId() !== CONVERTER_EDITOR_ID && this.itemMoving?.item)
 				{
 					this.moveItem(
 						this.itemMoving.item,
@@ -1656,6 +1683,32 @@ export class Grid extends BX.Kanban.Grid
 	}
 
 	/**
+	 * Add item to the column at its place by the current sorting.
+	 * @param {Object} data
+	 * @returns {void}
+	 */
+	addItemBySorting(data)
+	{
+		const column = this.getColumn(data.columnId);
+		const beforeItem = BX.CRM.Kanban.Sort.Sorter
+			.createWithCurrentSortType(column.getItems())
+			.calcBeforeItemByParams(data.data.sort)
+		;
+
+		// The sorter names no item when the place is the top of the column.
+		if (!beforeItem)
+		{
+			this.addItemTop(data);
+
+			return;
+		}
+
+		data.targetId = beforeItem.getId();
+		column.incPrice(data.data.price);
+		this.addItem(data);
+	}
+
+	/**
 	 *
 	 * @param {BX.CRM.Kanban.Item} item
 	 */
@@ -1783,25 +1836,7 @@ export class Grid extends BX.Kanban.Grid
 				&& targetColumnId !== currentColumnId
 			)
 			{
-				// check required fm fields
-				if (itemData.required_fm)
-				{
-					const newRequired = [];
-					const requiredFieldNames = this.getRequiredFieldsForColumnId(targetColumnId, itemData);
-
-					for (let j = 0, cc = requiredFieldNames.length; j < cc; j++)
-					{
-						const requiredName = requiredFieldNames[j];
-						if (items[i].isRequiredFmField(requiredName) || !items[i].isValidFmFieldName(requiredName))
-						{
-							newRequired.push(requiredName);
-						}
-					}
-
-					itemData.required[targetColumnId] = newRequired;
-				}
-
-				if (Type.isArrayFilled(this.getRequiredFieldsForColumnId(targetColumnId, itemData)))
+				if (Type.isArrayFilled(this.getUnfilledRequiredFields(targetColumnId, items[i])))
 				{
 					error = true;
 
@@ -1893,10 +1928,13 @@ export class Grid extends BX.Kanban.Grid
 	 * @param {boolean} forceUpdate Force update entity.
 	 * @param {boolean} onlyItems
 	 * @param {boolean} useAnimation
+	 * @param {int[]} bySortingIds Ids of the items a push announced without drawing them.
 	 * @returns {Promise}
 	 */
-	loadNew(id, force, forceUpdate, onlyItems, useAnimation)
+	loadNew(id, force, forceUpdate, onlyItems, useAnimation, bySortingIds)
 	{
+		const idsBySorting = Array.isArray(bySortingIds) ? bySortingIds.map(Number) : [];
+
 		if (document.hidden)
 		{
 			return Promise.reject(new Error('Tab is not active'));
@@ -2037,6 +2075,10 @@ export class Grid extends BX.Kanban.Grid
 								else if (item.id && this.getColumn(item.columnId) === null)
 								{
 									BX.onCustomEvent(this, "Kanban.Column:render");
+								}
+								else if (item.id && idsBySorting.includes(Number(item.id)))
+								{
+									this.addItemBySorting(item);
 								}
 								else if (item.id)
 								{
@@ -2884,53 +2926,9 @@ export class Grid extends BX.Kanban.Grid
 			&& !item.isChangedInPullRequest()
 		)
 		{
-			// check required fm fields
-			if (itemData.required_fm)
-			{
-				const newRequired = [];
-				const requiredFieldNames = this.getRequiredFieldsForColumnId(columnId, itemData);
+			const requiredFields = this.getUnfilledRequiredFields(columnId, item);
 
-				for (let i = 0, c = requiredFieldNames.length; i < c; i++)
-				{
-					const key = requiredFieldNames[i];
-					if (item.isRequiredFmField(key) || !item.isValidFmFieldName(key))
-					{
-						newRequired.push(requiredFieldNames[i]);
-					}
-				}
-				itemData.required[columnId] = newRequired;
-			}
-
-			// if the item was loaded from a pull request, remove the required fields already set there
-			if (item.rawData && typeof item.rawData === 'object')
-			{
-				const requiredFields = this.getRequiredFieldsForColumnId(columnId, itemData);
-
-				for (var i = 0, c = requiredFields.length; i < c; i++)
-				{
-					var key = requiredFields[i];
-					if (
-						!(
-							typeof item.rawData[key] === 'undefined'
-							|| item.rawData[key] === null
-							|| item.rawData[key] === ''
-							|| (Array.isArray(item.rawData[key]) && !item.rawData[key].length)
-						)
-					)
-					{
-						requiredFields.splice(i, 1);
-					}
-				}
-				itemData.required[columnId] = requiredFields;
-			}
-
-			if (
-				(
-					Type.isArrayFilled(itemData.required?.[columnId])
-					|| Type.isArrayFilled(itemData.required.ALL)
-				)
-				&& this.getTypeInfoParam('isQuickEditorEnabled')
-			)
+			if (Type.isArrayFilled(requiredFields) && this.getTypeInfoParam('isQuickEditorEnabled'))
 			{
 				this.itemMoving.newColumn = targetColumn;
 				this.itemMoving.newNextSibling = beforeItem;
@@ -2948,8 +2946,6 @@ export class Grid extends BX.Kanban.Grid
 				else
 				{
 					// show editor
-					const requiredFields = this.getRequiredFieldsForColumnId(columnId, itemData);
-
 					this.openPartialEditor(item.getId(), columnId, requiredFields);
 					Dom.addClass(
 						item.layout.container,
@@ -3844,6 +3840,11 @@ export class Grid extends BX.Kanban.Grid
 
 				this.removeItems();
 				this.loadData(data);
+				if (Type.isStringFilled(filterId))
+				{
+					// only an apply of the filter, not every reload of the board after an action
+					this.notifySystemFieldFilterHint(data.systemFieldFilterHint);
+				}
 				restoredFromDropZoneStages.forEach((stageId, itemId) => {
 					this.getItem(itemId)?.setRestoredFromDropZoneStage(stageId);
 				});
@@ -4668,6 +4669,11 @@ export class Grid extends BX.Kanban.Grid
 	 */
 	onPartialEditorClose(sender, eventParams)
 	{
+		if (sender?.getId() === CONVERTER_EDITOR_ID)
+		{
+			return;
+		}
+
 		Dom.removeClass(
 			this.itemMoving.item.layout.container,
 			"main-kanban-item-waiting"
@@ -4685,7 +4691,9 @@ export class Grid extends BX.Kanban.Grid
 			var itemData = this.itemMoving.item.getData();
 			var newColumnId = this.itemMoving.newColumn.getId();
 
-			const requiredKeys = this.getRequiredFieldsForColumnId(newColumnId, itemData);
+			// the fields the editor was opened with: a multifield the server has counted
+			// as filled may be absent from the saved data and is not asked for again
+			const requiredKeys = this.getUnfilledRequiredFields(newColumnId, this.itemMoving.item);
 
 			if (Type.isArrayFilled(requiredKeys))
 			{
@@ -4865,6 +4873,34 @@ export class Grid extends BX.Kanban.Grid
 			...(itemData.required?.[columnId] ?? []),
 			...(itemData.required?.ALL ?? []),
 		];
+	}
+
+	/**
+	 * The required fields the item still has to fill to enter the column.
+	 * The server sends the multifields as empty and tells in `required_fm` which
+	 * of them the item has filled, and a pull update brings the filled values in
+	 * `rawData`. The required map of the item is only read: a cancelled move must
+	 * not change what the next move asks for.
+	 *
+	 * @param {string} columnId
+	 * @param {BX.CRM.Kanban.Item} item
+	 * @returns {string[]}
+	 */
+	getUnfilledRequiredFields(columnId, item)
+	{
+		const itemData = item.getData();
+		const fieldNames = new Set(this.getRequiredFieldsForColumnId(columnId, itemData));
+
+		return [...fieldNames].filter((fieldName) => {
+			if (itemData.required_fm && item.isValidFmFieldName(fieldName) && !item.isRequiredFmField(fieldName))
+			{
+				return false;
+			}
+
+			const pullValue = Type.isObject(item.rawData) ? item.rawData[fieldName] : undefined;
+
+			return Type.isNil(pullValue) || pullValue === '' || (Type.isArray(pullValue) && pullValue.length === 0);
+		});
 	}
 
 	/**
@@ -5344,6 +5380,7 @@ export class Grid extends BX.Kanban.Grid
 			id: "kanban_column",
 			text: Loc.getMessage("CRM_KANBAN_PANEL_STAGE"),
 			items: items,
+			submenuOptions: PANEL_SUBMENU_OPTIONS,
 			icon: "/bitrix/js/crm/kanban/images/crm-kanban-actionpanel-status.svg"
 		});
 		/* endregion */
@@ -5434,6 +5471,7 @@ export class Grid extends BX.Kanban.Grid
 			text: Loc.getMessage('CRM_KANBAN_PANEL_CATEGORY2'),
 			icon: '/bitrix/js/crm/kanban/images/crm-kanban-actionpanel-fulling.svg',
 			items,
+			submenuOptions: PANEL_SUBMENU_OPTIONS,
 		});
 	}
 

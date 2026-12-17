@@ -31,12 +31,16 @@ export type PreviewRenderOptions = {
 	maxBytes: number,
 	// the threshold of the preview in the same bytes; absent or above `maxBytes` - `maxBytes` is the threshold
 	previewMaxBytes?: number,
+	// the pause in typing that renders the text
 	delayMs?: number,
+	// the longest a change waits for a render while the typing goes on without a pause
+	maxWaitMs?: number,
 	send: (contentBase64: string) => Promise<ServiceResult<PreviewData>>,
 	onOutcome: (outcome: PreviewOutcome) => void,
 };
 
 const DefaultDelayMs = 400;
+const DefaultMaxWaitMs = 2000;
 const BomBytes = 3;
 
 /** The size of the text as the file would be written: UTF-8, the BOM included. */
@@ -46,10 +50,11 @@ export function sourceBytes(text: string, hasBom: boolean): number
 }
 
 /**
- * Renders the text of the editor for the preview column (AC-002, AC-007, AC-008, AC-012): not more often than
- * once per the delay, the delay after a change at the latest; one request in flight, the changes made during it
- * go with the next one. The same text is not sent twice in a row; a text over the threshold is not sent at all.
- * After `stop()` no request is sent and no answer reaches `onOutcome`.
+ * Renders the text of the editor for the preview column (AC-002, AC-007, AC-008, AC-012): after a pause in typing
+ * of the delay, and while the typing goes on without a pause - once per the max wait; never more often than once
+ * per the delay. One request in flight, the changes made during it go with the next one. The same text is not sent
+ * twice in a row; a text over the threshold is not sent at all. After `stop()` no request is sent and no answer
+ * reaches `onOutcome`.
  */
 export class PreviewRender
 {
@@ -59,6 +64,7 @@ export class PreviewRender
 	#maxBytes: number;
 	#previewMaxBytes: number;
 	#delayMs: number;
+	#maxWaitMs: number;
 	#send: (contentBase64: string) => Promise<ServiceResult<PreviewData>>;
 	#onOutcome: (outcome: PreviewOutcome) => void;
 
@@ -72,6 +78,9 @@ export class PreviewRender
 	// the text the column shows or is about to show; null - nothing of the current run
 	#lastSentText: string | null = null;
 	#lastSentAt: number = 0;
+	#lastChangeAt: number = 0;
+	// the first change not yet sent; null - every change is sent or there is none
+	#pendingSince: number | null = null;
 
 	constructor(options: PreviewRenderOptions)
 	{
@@ -81,6 +90,7 @@ export class PreviewRender
 		this.#maxBytes = options.maxBytes;
 		this.#previewMaxBytes = Math.min(options.previewMaxBytes ?? options.maxBytes, options.maxBytes);
 		this.#delayMs = options.delayMs ?? DefaultDelayMs;
+		this.#maxWaitMs = Math.max(options.maxWaitMs ?? DefaultMaxWaitMs, this.#delayMs);
 		this.#send = options.send;
 		this.#onOutcome = options.onOutcome;
 	}
@@ -94,17 +104,23 @@ export class PreviewRender
 		this.#isInFlight = false;
 		this.#isDue = false;
 		this.#lastSentText = null;
+		this.#pendingSince = null;
 		this.#render();
 	}
 
-	/** The text may have changed: it is rendered the delay later, the changes until then go with it. */
+	/**
+	 * The text may have changed: it is rendered after a pause of the delay or the max wait after the first change
+	 * not yet sent, whichever comes first; the changes until then go with it.
+	 */
 	notifyChange(): void
 	{
-		if (!this.#isRunning || this.#timerId !== null)
+		if (!this.#isRunning)
 		{
 			return;
 		}
 
+		this.#lastChangeAt = this.#scheduler.now();
+		this.#pendingSince ??= this.#lastChangeAt;
 		if (this.#isInFlight)
 		{
 			this.#isDue = true;
@@ -112,7 +128,8 @@ export class PreviewRender
 			return;
 		}
 
-		this.#schedule(this.#delayMs);
+		this.#cancelTimer();
+		this.#renderWhenDue();
 	}
 
 	stop(): void
@@ -122,6 +139,25 @@ export class PreviewRender
 		this.#isRunning = false;
 		this.#isInFlight = false;
 		this.#isDue = false;
+		this.#pendingSince = null;
+	}
+
+	#renderWhenDue(): void
+	{
+		const pendingSince = this.#pendingSince ?? this.#lastChangeAt;
+		const dueAt = Math.max(
+			Math.min(this.#lastChangeAt + this.#delayMs, pendingSince + this.#maxWaitMs),
+			this.#lastSentAt + this.#delayMs,
+		);
+		const wait = dueAt - this.#scheduler.now();
+		if (wait > 0)
+		{
+			this.#schedule(wait);
+		}
+		else
+		{
+			this.#render();
+		}
 	}
 
 	#schedule(delayMs: number): void
@@ -147,6 +183,7 @@ export class PreviewRender
 		}
 
 		const text = this.#getText();
+		this.#pendingSince = null;
 		if (text === this.#lastSentText)
 		{
 			return;
@@ -204,15 +241,7 @@ export class PreviewRender
 		}
 
 		this.#isDue = false;
-		const wait = this.#lastSentAt + this.#delayMs - this.#scheduler.now();
-		if (wait > 0)
-		{
-			this.#schedule(wait);
-		}
-		else
-		{
-			this.#render();
-		}
+		this.#renderWhenDue();
 	}
 
 	#cancelTimer(): void

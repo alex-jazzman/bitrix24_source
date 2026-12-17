@@ -36,7 +36,16 @@ this.BX.Booking = this.BX.Booking || {};
 			},
 			disabled: Boolean,
 			loading: Boolean,
-			hiddenText: Boolean
+			hiddenText: Boolean,
+			accessible: Boolean,
+			ariaLabel: {
+				type: String,
+				default: ''
+			},
+			ariaLabelledBy: {
+				type: String,
+				default: ''
+			}
 		},
 		created() {
 			this.switcher = new ui_switcher.Switcher({
@@ -47,6 +56,9 @@ this.BX.Booking = this.BX.Booking || {};
 				color: this.color,
 				disabled: this.disabled,
 				loading: this.loading,
+				accessible: this.accessible,
+				ariaLabel: this.ariaLabel,
+				ariaLabelledBy: this.ariaLabelledBy,
 				handlers: {
 					toggled: this.toggle,
 					checked: this.checked,

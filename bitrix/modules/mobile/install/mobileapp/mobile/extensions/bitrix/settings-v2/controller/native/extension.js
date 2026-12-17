@@ -13,18 +13,7 @@ jn.define('settings-v2/controller/native', (require, exports, module) => {
 		 */
 		async get()
 		{
-			try
-			{
-				const currentSetting = await this.getCurrentSetting();
-
-				return currentSetting.value ?? this.fallbackValue;
-			}
-			catch (e)
-			{
-				console.warn(e);
-
-				return null;
-			}
+			return this.readSettings((settingsList) => this.getValueOf(settingsList));
 		}
 
 		/**
@@ -79,6 +68,9 @@ jn.define('settings-v2/controller/native', (require, exports, module) => {
 		}
 
 		/**
+		 * The result waits for the onChange subscriber. The value is already written at that point,
+		 * so a failing subscriber does not turn the result into an error.
+		 *
 		 * @param {NativeSetting} currentSetting
 		 * @param {*} value
 		 * @return {Promise<SettingApplyResult>}
@@ -88,16 +80,6 @@ jn.define('settings-v2/controller/native', (require, exports, module) => {
 			try
 			{
 				await currentSetting.set(value);
-
-				if (this.onChange)
-				{
-					this.onChange(value);
-				}
-
-				return {
-					status: SettingApplyStatus.SUCCESS,
-					value,
-				};
 			}
 			catch (e)
 			{
@@ -108,13 +90,77 @@ jn.define('settings-v2/controller/native', (require, exports, module) => {
 					value,
 				};
 			}
+
+			try
+			{
+				await this.onChange?.(value);
+			}
+			catch (e)
+			{
+				console.error(e);
+			}
+
+			return {
+				status: SettingApplyStatus.SUCCESS,
+				value,
+			};
 		}
 
 		async getCurrentSetting()
 		{
-			const settingsList = await appConfig.getSettings() ?? [];
+			return this.findSetting(await this.getSettingsList());
+		}
 
-			return settingsList.find((setting) => setting.id === this.settingId);
+		/**
+		 * @protected
+		 * @template T
+		 * @param {function(Array<NativeSetting>): T} reader reads one snapshot of the native settings
+		 * @return {Promise<?T>} null when the native settings cannot be read
+		 */
+		async readSettings(reader)
+		{
+			try
+			{
+				return reader(await this.getSettingsList());
+			}
+			catch (e)
+			{
+				console.warn(e);
+
+				return null;
+			}
+		}
+
+		/**
+		 * @protected
+		 * @param {Array<NativeSetting>} settingsList
+		 * @return {*} null when the setting is absent
+		 */
+		getValueOf(settingsList)
+		{
+			const setting = this.findSetting(settingsList);
+
+			return setting ? (setting.value ?? this.fallbackValue) : null;
+		}
+
+		/**
+		 * @protected
+		 * @param {Array<NativeSetting>} settingsList
+		 * @param {string} [settingId]
+		 * @return {NativeSetting|undefined}
+		 */
+		findSetting(settingsList, settingId = this.settingId)
+		{
+			return settingsList.find((setting) => setting.id === settingId);
+		}
+
+		/**
+		 * @protected
+		 * @return {Promise<Array<NativeSetting>>}
+		 */
+		async getSettingsList()
+		{
+			return await appConfig.getSettings() ?? [];
 		}
 	}
 

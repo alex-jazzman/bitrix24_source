@@ -1,4 +1,5 @@
 <?php
+$MESS["BP_CRM_ENTITY_CREATE_TRIGGER_CATEGORY_ID"] = "Sales funnel";
 $MESS["BP_CRM_FCT_CHANGED_FIELDS"] = "Changed fields";
 $MESS["BP_CRM_FCT_DOCUMENT"] = "Element";
 $MESS["BP_CRM_FCT_FIELDS_REQUIRED_ERROR"] = "Select at least one field.";

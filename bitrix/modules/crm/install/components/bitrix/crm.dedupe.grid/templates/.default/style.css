@@ -42,7 +42,7 @@
 	overflow: hidden;
 }
 .crm-dedupe-grid-container .main-grid-row[data-parent-id]:not([data-depth^="0"]) .main-grid-cell {
-	background-color: #f6f8f9;
+	background-color: var(--ui-color-raw-bg-fff, #f6f8f9);
 }
 
 .crm-dedupe-grid-container .main-grid-row[data-parent-id]:not([data-depth^="0"]) .crm-dedupe-grid-user:not(.crm-dedupe-grid-user-responsible) {

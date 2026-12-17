@@ -139,6 +139,8 @@ jn.define('more-menu', (require, exports, module) => {
 				appearanceTextColorMode: null,
 				// the extension of the floating promo lands here once it is loaded
 				floatingPromoModule: null,
+				marketingBanner: null,
+				marketingBannerView: null,
 			};
 
 			this.getTestId = createTestIdGenerator({
@@ -146,6 +148,9 @@ jn.define('more-menu', (require, exports, module) => {
 			});
 
 			this.menuLoadGeneration = 0;
+			this.marketingBannerGeneration = 0;
+			this.marketingBannerController = null;
+			this.pendingMarketingBanner = null;
 			this.userCounterUpdates = null;
 			this.handleUserCountersUpdate = this.handleUserCountersUpdate.bind(this);
 			this.handleWhatsNewCounterUpdate = this.handleWhatsNewCounterUpdate.bind(this);
@@ -261,6 +266,10 @@ jn.define('more-menu', (require, exports, module) => {
 		componentDidMount()
 		{
 			this.isComponentMounted = true;
+			if (isMenuOnScreen(PageManager.getNavigator()))
+			{
+				void this.loadMarketingBanner();
+			}
 			this.userCounterUpdates = null;
 			setVoiceButton(this.layout, true, () => ({
 				module: 'mobile',
@@ -307,6 +316,9 @@ jn.define('more-menu', (require, exports, module) => {
 
 		componentWillUnmount()
 		{
+			this.marketingBannerGeneration++;
+			this.marketingBannerController?.destroy();
+			this.marketingBannerController = null;
 			this.isComponentMounted = false;
 			// the instance outlives its unmount, and the promo of the next mount is built expanded anew:
 			// the stub goes back with it, or it would hold the collapsed room under an expanded card
@@ -337,11 +349,22 @@ jn.define('more-menu', (require, exports, module) => {
 		handleMenuOpened()
 		{
 			this.menuAnalytics.startVisit();
+			if (this.isComponentMounted)
+			{
+				void this.loadMarketingBanner();
+			}
 		}
 
 		handleMenuClosed()
 		{
 			this.menuAnalytics.endVisit();
+			this.marketingBannerGeneration++;
+			this.marketingBannerController?.destroy();
+			this.marketingBannerController = null;
+			if (this.isComponentMounted)
+			{
+				this.setState({ marketingBanner: null });
+			}
 		}
 
 		showAhaMoment = (componentName, ahaMoment = this.state.ahaMoment) => {
@@ -611,6 +634,7 @@ jn.define('more-menu', (require, exports, module) => {
 							currentTheme,
 						}),
 						this.renderCompanyPanel(),
+						this.renderMarketingBanner(),
 						this.renderToolsPanel(),
 						this.renderSettingsPanel(),
 						floatingBanner ? this.renderFloatingStub() : null,
@@ -836,6 +860,103 @@ jn.define('more-menu', (require, exports, module) => {
 			});
 		}
 
+		async loadMarketingBanner()
+		{
+			const generation = ++this.marketingBannerGeneration;
+			this.marketingBannerController?.destroy();
+			this.marketingBannerController = null;
+			this.setState({ marketingBanner: null });
+
+			try
+			{
+				const { isBannerSlotEnabled } = await requireLazy('layout/ui/banner-slot/feature', false);
+				if (!(await isBannerSlotEnabled()))
+				{
+					return;
+				}
+
+				const { BannerSlotController } = await requireLazy('layout/ui/banner-slot', false);
+				if (!this.isComponentMounted || generation !== this.marketingBannerGeneration)
+				{
+					return;
+				}
+
+				this.marketingBannerController = new BannerSlotController({
+					placement: 'more.menu',
+					onChange: (banner) => {
+						void this.showMarketingBanner(banner, generation);
+					},
+				});
+				await this.marketingBannerController.load();
+			}
+			catch (error)
+			{
+				console.error(error);
+			}
+		}
+
+		/**
+		 * The view of the card is loaded only once the server answered with a banner: most openings of the menu
+		 * have none. A banner taken away while its view loads is not shown.
+		 *
+		 * @param {BannerSlotBanner|null} banner
+		 * @param {number} generation
+		 * @return {Promise<void>}
+		 */
+		async showMarketingBanner(banner, generation)
+		{
+			const isCurrent = () => this.isComponentMounted && generation === this.marketingBannerGeneration;
+			this.pendingMarketingBanner = banner;
+			if (!isCurrent())
+			{
+				return;
+			}
+
+			if (!banner)
+			{
+				this.setState({ marketingBanner: null });
+
+				return;
+			}
+
+			let BannerSlotView = null;
+			try
+			{
+				({ BannerSlotView = null } = (await requireLazy('layout/ui/banner-slot/view', false)) ?? {});
+			}
+			catch (error)
+			{
+				console.error(error);
+			}
+
+			if (!BannerSlotView || !isCurrent() || this.pendingMarketingBanner !== banner)
+			{
+				return;
+			}
+
+			this.setState({ marketingBanner: banner, marketingBannerView: BannerSlotView });
+		}
+
+		renderMarketingBanner()
+		{
+			const { marketingBanner, marketingBannerView } = this.state;
+			if (!marketingBanner || !marketingBannerView || !this.marketingBannerController)
+			{
+				return null;
+			}
+
+			return View(
+				{ style: { marginTop: Indent.XL3.toNumber() } },
+				marketingBannerView({
+					testId: this.getTestId('marketing'),
+					banner: marketingBanner,
+					controller: this.marketingBannerController,
+					horizontalInset: Indent.XL3.toNumber(),
+					bottomInset: 0,
+				}),
+			);
+		}
+
 		renderToolsPanel()
 		{
 			const { menuList, counters } = this.state;
@@ -926,13 +1047,23 @@ jn.define('more-menu', (require, exports, module) => {
 		}
 
 		onRefresh = () => {
+			void this.loadMarketingBanner();
 			Haptics.impactLight();
 
 			return this.loadMenuList(true, false)
 				.catch((error) => console.error(error));
 		};
 
-		reloadMenu = () => this.loadMenuList(true, false);
+		reloadMenu = () => {
+			// the event comes while another tab is open too; a card mounted off screen would count a showing,
+			// and the next opening of the menu loads the banner anyway
+			if (isMenuOnScreen(PageManager.getNavigator()))
+			{
+				void this.loadMarketingBanner();
+			}
+
+			return this.loadMenuList(true, false);
+		};
 
 		loadMenuList = (forceRefresh = false, useCache = true) => {
 			this.retryFailedFloatingBanners();

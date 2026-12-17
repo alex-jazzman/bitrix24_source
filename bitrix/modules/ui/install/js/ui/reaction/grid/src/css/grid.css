@@ -1,0 +1,30 @@
+.ui-reaction-grid__toggle-row {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	padding-bottom: var(--ui-space-stack-sm);
+}
+
+.ui-reaction-grid__switcher {
+	display: flex;
+	flex-shrink: 0;
+}
+
+.ui-reaction-grid__toggle-title {
+	user-select: none;
+}
+
+.ui-reaction-grid__list {
+	display: flex;
+	flex-wrap: wrap;
+	align-content: flex-start;
+	gap: var(--ui-space-inline-xs);
+}
+
+.ui-reaction-grid__list.--wave-disable .ui-reaction-grid-tile {
+	--reaction-delay: calc(var(--reaction-index) * var(--reaction-wave-step-duration));
+}
+
+.ui-reaction-grid__list.--wave-enable .ui-reaction-grid-tile {
+	--reaction-delay: calc(var(--reaction-reverse-index) * var(--reaction-wave-step-duration));
+}

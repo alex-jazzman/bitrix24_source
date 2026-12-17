@@ -65,6 +65,67 @@ this.BX.Crm = this.BX.Crm || {};
 		};
 	}
 
+	const TUNNEL_HINT_LINK_TEST_ID = 'crm-sales-tunnels-tunnel-hint-link';
+	function getPhrase(code) {
+		const message = main_core.Loc.getMessage(code);
+		return main_core.Type.isStringFilled(message) ? message : '';
+	}
+	function makeTunnelHintContent() {
+		const text = getPhrase('CRM_ST_TUNNEL_BUTTON_HINT');
+		if (text === '') {
+			return '';
+		}
+		const label = getPhrase('CRM_ST_TUNNEL_BUTTON_HINT_LINK');
+		if (label === '') {
+			return main_core.Text.encode(text);
+		}
+		const link = `<a href="#" data-testid="${TUNNEL_HINT_LINK_TEST_ID}">${main_core.Text.encode(label)}</a>`;
+		return `${main_core.Text.encode(text)}<br>${link}`;
+	}
+
+	const HELP_ARTICLE_CODE = '20732764';
+	function getHelpArticleRedirect() {
+		return `redirect=detail&code=${HELP_ARTICLE_CODE}`;
+	}
+	function showHelpArticle() {
+		top.BX.Helper?.show(getHelpArticleRedirect());
+	}
+
+	let isTunnelHintLinkClickBound = false;
+	function bindTunnelHintLinkClickOnce() {
+		if (isTunnelHintLinkClickBound) {
+			return;
+		}
+		isTunnelHintLinkClickBound = true;
+		main_core.Event.bind(document, 'click', event => {
+			const link = event.target?.closest?.(`[data-testid="${TUNNEL_HINT_LINK_TEST_ID}"]`);
+			if (!link) {
+				return;
+			}
+			event.preventDefault();
+			showHelpArticle();
+		});
+	}
+	function applyTunnelButtonHint(button) {
+		const content = makeTunnelHintContent();
+		if (content === '') {
+			return;
+		}
+		main_core.Dom.attr(button, {
+			'data-hint': content,
+			'data-hint-html': '',
+			'data-hint-no-icon': '',
+			'data-hint-interactivity': ''
+		});
+
+		// a clone of an initialised button carries its init mark but none of its listeners
+		button.removeAttribute('data-hint-init');
+
+		// only the shared ui.hint instance tracks the cursor, which data-hint-interactivity relies on
+		ui_hint.Hint.initNode(button);
+		bindTunnelHintLinkClickOnce();
+	}
+
 	/**
 	 * Implements interface for works with marker
 	 */
@@ -524,6 +585,8 @@ this.BX.Crm = this.BX.Crm || {};
 			link.node.remove();
 			link.arrow.remove();
 			if (!this.isLinkedFrom()) {
+				// no anchor argument: with one the popup waits for an isHovered check the removed anchor cannot answer
+				ui_hint.Hint.hide();
 				main_core.Dom.remove(link.from.getTunnelButton());
 				this.getTunnelMenu().destroy();
 				this.deactivateTunnelButton();
@@ -618,6 +681,7 @@ this.BX.Crm = this.BX.Crm || {};
 			return this.cache.remember('tunnelStubButton', () => {
 				const button = main_core.Runtime.clone(this.getTunnelButton());
 				main_core.Dom.addClass(button, 'crm-st-tunnel-button-stub');
+				applyTunnelButtonHint(button);
 				return button;
 			});
 		}
@@ -636,16 +700,25 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 		getTunnelButton() {
 			const canEdit = this.data.column.data.areTunnelsEditable;
-			return this.cache.remember('tunnelButton', () => main_core.Tag.render`
-				<div class="crm-st-tunnel-button" 
+			return this.cache.remember('tunnelButton', () => {
+				const button = main_core.Tag.render`
+				<div class="crm-st-tunnel-button"
 					 onmouseenter="${this.onTunnelButtonMouseEnter.bind(this)}"
 					 onmouseleave="${Marker.onTunnelButtonMouseLeave}"
 					 onclick="${this.onTunnelButtonClick.bind(this)}"
-					 title="${main_core.Loc.getMessage('CRM_ST_TUNNEL_BUTTON_TITLE')}"
-					 style="${!canEdit ? 'pointer-events: none;' : ''}"
 					 data-testid="crm-sales-tunnels-tunnel-btn"
 				>${main_core.Loc.getMessage('CRM_ST_TUNNEL_BUTTON_LABEL')}</div>
-			`);
+			`;
+
+				// the button keeps taking the pointer without the rights to edit, otherwise its hint would be
+				// out of reach exactly for the one who needs the explanation most; the click is turned away in
+				// the handler instead
+				if (!canEdit) {
+					main_core.Dom.addClass(button, 'crm-st-tunnel-button-readonly');
+				}
+				applyTunnelButtonHint(button);
+				return button;
+			});
 		}
 
 		/** @private */
@@ -660,6 +733,11 @@ this.BX.Crm = this.BX.Crm || {};
 
 		/** @private */
 		onTunnelButtonClick() {
+			// the hint lives above the menus of the button, so it has to go before one of them opens
+			ui_hint.Hint.hide();
+			if (!this.data.column.data.areTunnelsEditable) {
+				return;
+			}
 			if (BX.Crm.Restriction.Bitrix24.isRestricted('automation')) {
 				BX.Crm.Restriction.Bitrix24.getHandler('automation').call();
 			} else if (this.links.size > 1) {
@@ -1052,6 +1130,8 @@ this.BX.Crm = this.BX.Crm || {};
 				}
 			});
 			this.marker.subscribe('Marker:dragStart', this.onMarkerDragStart.bind(this)).subscribe('Marker:receiver:dragOver', this.onMarkerDragOver.bind(this)).subscribe('Marker:receiver:dragOut', this.onMarkerDragOut.bind(this)).subscribe('Marker:dragEnd', this.onMarkerDragEnd.bind(this)).subscribe('Marker:linkFrom', this.onMarkerLinkFrom.bind(this)).subscribe('Marker:stubLinkFrom', this.onMarkerStubLinkFrom.bind(this)).subscribe('Marker:linkTo', this.onMarkerLinkTo.bind(this)).subscribe('Marker:stubLinkTo', this.onMarkerStubLinkTo.bind(this)).subscribe('Marker:removeLinkFrom', this.onRemoveLinkFrom.bind(this)).subscribe('Marker:changeRobotAction', this.onChangeRobotAction.bind(this)).subscribe('Marker:editLink', this.onEditLink.bind(this)).subscribe('Marker:unlink', this.onMarkerUnlink.bind(this)).subscribe('Marker:unlinkStub', this.onMarkerUnlinkStub.bind(this)).subscribe('Marker:error', this.onMarkerError.bind(this));
+			this.handleStageMouseEnter = this.handleStageMouseEnter.bind(this);
+			this.handleStageMouseLeave = this.handleStageMouseLeave.bind(this);
 			this.onTransitionStart = this.onTransitionStart.bind(this);
 			this.onTransitionEnd = this.onTransitionEnd.bind(this);
 		}
@@ -1060,14 +1140,26 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 		onTransitionStart(event) {
 			if (event.srcElement === this.getContainer() && this.isAllowedTransitionProperty(event.propertyName)) {
-				clearInterval(this.intervalId);
-				this.intervalId = setInterval(Marker.adjustLinks, 16);
+				cancelAnimationFrame(this.transitionFrameId);
+				const adjustLinks = () => {
+					Marker.adjustLinks();
+					this.transitionFrameId = requestAnimationFrame(adjustLinks);
+				};
+				this.transitionFrameId = requestAnimationFrame(adjustLinks);
 			}
 		}
 		onTransitionEnd(event) {
 			if (event.srcElement === this.getContainer() && this.isAllowedTransitionProperty(event.propertyName)) {
-				clearInterval(this.intervalId);
-				this.intervalId = null;
+				cancelAnimationFrame(this.transitionFrameId);
+				this.transitionFrameId = null;
+				if (this.stageHoverStyles) {
+					this.layout.container.scrollIntoView({
+						block: 'nearest',
+						inline: 'nearest'
+					});
+				}
+				this.releaseStageWidths();
+				Marker.adjustLinks();
 			}
 		}
 		setOptions(options) {
@@ -1209,7 +1301,8 @@ this.BX.Crm = this.BX.Crm || {};
 		getDot() {
 			if (!main_core.Type.isDomNode(this.dot)) {
 				const title = main_core.Loc.getMessage('CRM_ST_DOT_TITLE');
-				this.dot = main_core.Tag.render`<div class="crm-st-kanban-column-dot" title="${title}">
+				this.dot = main_core.Tag.render`<div class="crm-st-kanban-column-dot"
+				data-testid="crm-sales-tunnels-stage-dot" title="${title}">
 				<span class="crm-st-kanban-column-dot-disallow-icon"> </span>
 				<span class="crm-st-kanban-column-dot-pulse"> </span>
 			</div>`;
@@ -1229,16 +1322,10 @@ this.BX.Crm = this.BX.Crm || {};
 			return header;
 		}
 		renderTitle() {
-			return finalizeStageTitleRender(this, super.renderTitle(), crm_stage_color.getStageTextColor(this.getColor()));
-		}
-		getAddColumnButton() {
-			const button = super.getAddColumnButton();
-			button.dataset.testid = `crm-sales-tunnels-stage-add-${this.getId()}`;
-			main_core.Event.unbind(button, 'mouseenter', this.handleAddColumnButtonMouseEnter);
-			main_core.Event.unbind(button, 'mouseleave', this.handleAddColumnButtonMouseLeave);
-			main_core.Event.bind(button, 'mouseenter', this.handleAddColumnButtonMouseEnter);
-			main_core.Event.bind(button, 'mouseleave', this.handleAddColumnButtonMouseLeave);
-			return button;
+			const title = super.renderTitle();
+			main_core.Dom.style(this.layout.titleArrow, 'pointer-events', 'none');
+			main_core.Dom.style(this.layout.editForm, 'pointer-events', 'none');
+			return finalizeStageTitleRender(this, title, crm_stage_color.getStageTextColor(this.getColor()));
 		}
 		bindStageInteractions() {
 			const titleNode = this.layout?.info;
@@ -1367,7 +1454,219 @@ this.BX.Crm = this.BX.Crm || {};
 			main_core.Dom.addClass(container, 'crm-st-kanban-column');
 			main_core.Event.bind(container, 'transitionstart', this.onTransitionStart);
 			main_core.Event.bind(container, 'transitionend', this.onTransitionEnd);
+			main_core.Event.bind(container, 'transitioncancel', this.onTransitionEnd);
+			main_core.Event.bind(container, 'mouseenter', this.handleStageMouseEnter);
+			main_core.Event.bind(container, 'mouseleave', this.handleStageMouseLeave);
 			return container;
+		}
+		onGridRender(event) {
+			super.onGridRender(event);
+			const grid = event.getData()[0];
+			if (grid !== this.getGrid() || grid.getColumns()[0] !== this) {
+				return;
+			}
+			const container = this.getContainer();
+			const group = Object.values(this.getData().stagesGroups).find(stageGroup => stageGroup.contains(container));
+			const content = grid.getGridContainer();
+			if (group && content.scrollWidth > content.clientWidth) {
+				const listStyle = getComputedStyle(group.querySelector('.crm-st-category-stages-list'));
+				const minWidth = content.scrollWidth + parseFloat(listStyle.paddingLeft) + parseFloat(listStyle.paddingRight);
+				const groupMinWidth = getComputedStyle(group).minWidth;
+				main_core.Dom.style(group, 'min-width', `max(${groupMinWidth === 'auto' ? '0px' : groupMinWidth}, ${minWidth}px)`);
+			}
+		}
+		handleStageMouseEnter() {
+			const container = this.getContainer();
+			main_core.Dom.style(this.layout.addColumnButton, 'pointer-events', 'auto');
+			const name = this.layout.nameInner;
+			const info = this.layout.info;
+			if (!this.getData().areStagesEditable || !main_core.Type.isElementNode(name) || !main_core.Type.isElementNode(info) || this.stageHoverStyles) {
+				return;
+			}
+			if (container.closest('.crm-st-category-stages-group-success')) {
+				this.stageHoverMaxWidth = this.getInlineStyle(container, 'max-width');
+				main_core.Dom.style(container, 'max-width', `${container.offsetWidth}px`);
+			}
+			if (this.layout.editButton) {
+				this.stageHoverEditStyle = this.layout.editButton.getAttribute('style');
+				main_core.Dom.style(this.layout.editButton, {
+					width: '19px',
+					flexShrink: 0,
+					opacity: 0.4
+				});
+			}
+			const infoStyle = getComputedStyle(info);
+			let rightMargin = parseFloat(infoStyle.marginRight);
+			const addButton = this.layout.addColumnButton;
+			if (main_core.Type.isElementNode(addButton) && addButton.offsetWidth > 0) {
+				const addStyle = getComputedStyle(addButton);
+				rightMargin = Math.max(rightMargin, parseFloat(addStyle.width) + parseFloat(addStyle.right) + 2);
+			}
+			const nameStyle = getComputedStyle(this.layout.name);
+			const containerStyle = getComputedStyle(container);
+			const titleStyle = getComputedStyle(this.layout.title);
+			const horizontalPadding = parseFloat(containerStyle.paddingLeft) + parseFloat(containerStyle.paddingRight) + parseFloat(titleStyle.paddingLeft) + parseFloat(titleStyle.paddingRight);
+			const minWidth = Math.ceil(parseFloat(infoStyle.marginLeft) + rightMargin + parseFloat(nameStyle.marginRight) + 19 + horizontalPadding + 2);
+			if (minWidth <= container.offsetWidth || container.closest('.crm-st-category-stages-group-success')) {
+				return;
+			}
+			const grid = this.getGrid();
+			const owner = grid.stageHover?.owner;
+			if (owner && owner !== this) {
+				owner.handleStageMouseLeave();
+			}
+			const frozen = grid.stageHover?.columns ?? [];
+			const stale = frozen.length > 0 && (!frozen.some(column => column.node === container) || frozen.some(column => !column.node.isConnected));
+			if (stale) {
+				this.releaseStageWidths();
+			}
+			grid.stageHover ??= this.freezeStageWidths();
+			const {
+				columns,
+				groupWidth
+			} = grid.stageHover;
+			const current = columns.find(column => column.node === container);
+			const room = columns.reduce((sum, column) => column === current ? sum : sum + Math.max(0, column.width - column.floor), 0);
+			grid.stageHover.owner = this;
+			this.stageHoverStyles = {
+				marginRight: this.getInlineStyle(info, 'margin-right')
+			};
+			const shortage = Math.max(0, minWidth - current.width - room);
+			this.resizeStageGroup(groupWidth + shortage);
+			main_core.Dom.style(container, {
+				flex: `0 0 ${current.width}px`,
+				minWidth: `${minWidth}px`
+			});
+			main_core.Dom.style(info, 'margin-right', `${rightMargin}px`);
+			Marker.adjustLinks();
+		}
+		resizeStageGroup(width) {
+			main_core.Dom.style(this.getGrid().stageHover.group, {
+				minWidth: `${width}px`,
+				maxWidth: `${width}px`
+			});
+		}
+
+		// eslint-disable-next-line max-len
+		freezeStageWidths() {
+			const group = Object.values(this.getData().stagesGroups).find(stageGroup => stageGroup.contains(this.getContainer()));
+			const groupStyles = {
+				minWidth: this.getInlineStyle(group, 'min-width'),
+				maxWidth: this.getInlineStyle(group, 'max-width'),
+				transition: this.getInlineStyle(group, 'transition')
+			};
+			const groupWidth = group.offsetWidth;
+			const columns = this.getGrid().getColumns().map(column => {
+				const node = column.getContainer();
+				const width = node.getBoundingClientRect().width;
+				return {
+					node,
+					width,
+					floor: Math.min(width, 30),
+					flex: this.getInlineStyle(node, 'flex'),
+					minWidth: this.getInlineStyle(node, 'min-width'),
+					transition: this.getInlineStyle(node, 'transition')
+				};
+			});
+			main_core.Dom.style(group, {
+				minWidth: `${groupWidth}px`,
+				maxWidth: `${groupWidth}px`
+			});
+			columns.forEach(({
+				node,
+				width,
+				floor
+			}) => {
+				main_core.Dom.style(node, {
+					flex: `0 1 ${width}px`,
+					minWidth: `${floor}px`,
+					transition: 'none'
+				});
+			});
+			group.getBoundingClientRect();
+			columns.forEach(({
+				node,
+				transition
+			}) => main_core.Dom.style(node, 'transition', transition));
+			main_core.Dom.style(group, 'transition', 'min-width 200ms ease, max-width 200ms ease');
+			return {
+				columns,
+				group,
+				groupStyles,
+				groupWidth,
+				owner: null
+			};
+		}
+		releaseStageWidths() {
+			const state = this.getGrid().stageHover;
+			if (!state || state.owner) {
+				return;
+			}
+			state.columns.forEach(({
+				node,
+				flex,
+				minWidth
+			}) => {
+				main_core.Dom.style(node, {
+					flex,
+					minWidth,
+					transition: 'none'
+				});
+			});
+			main_core.Dom.style(state.group, state.groupStyles);
+			state.group.getBoundingClientRect();
+			state.columns.forEach(({
+				node,
+				transition
+			}) => main_core.Dom.style(node, 'transition', transition));
+			clearTimeout(state.releaseTimeoutId);
+			this.getGrid().stageHover = null;
+			Marker.adjustLinks();
+		}
+		handleStageMouseLeave() {
+			main_core.Dom.style(this.layout.addColumnButton, 'pointer-events', 'none');
+			const state = this.getGrid()?.stageHover;
+			if (this.stageHoverStyles) {
+				const current = state.columns.find(column => column.node === this.getContainer());
+				main_core.Dom.style(this.getContainer(), {
+					flex: `0 1 ${current.width}px`,
+					minWidth: `${current.floor}px`
+				});
+				this.resizeStageGroup(state.groupWidth);
+				main_core.Dom.style(this.layout.info, 'margin-right', this.stageHoverStyles.marginRight);
+				this.stageHoverStyles = null;
+				state.owner = null;
+				Marker.adjustLinks();
+				clearTimeout(state.releaseTimeoutId);
+				state.releaseTimeoutId = setTimeout(() => this.releaseStageWidths(), 250);
+			}
+			if (this.stageHoverMaxWidth !== undefined) {
+				main_core.Dom.style(this.getContainer(), 'max-width', this.stageHoverMaxWidth || null);
+				this.stageHoverMaxWidth = undefined;
+			}
+			if (this.layout.editButton && this.stageHoverEditStyle !== undefined) {
+				if (this.stageHoverEditStyle === null) {
+					this.layout.editButton.removeAttribute('style');
+				} else {
+					this.layout.editButton.setAttribute('style', this.stageHoverEditStyle);
+				}
+				this.stageHoverEditStyle = undefined;
+			}
+		}
+		getInlineStyle(element, property) {
+			// eslint-disable-next-line @bitrix24/bitrix24-rules/no-style -- Preserve responsive inline overrides.
+			return element.style.getPropertyValue(property);
+		}
+		destroy() {
+			this.handleStageMouseLeave();
+			cancelAnimationFrame(this.transitionFrameId);
+			main_core.Event.unbind(this.layout.container, 'transitionstart', this.onTransitionStart);
+			main_core.Event.unbind(this.layout.container, 'transitionend', this.onTransitionEnd);
+			main_core.Event.unbind(this.layout.container, 'transitioncancel', this.onTransitionEnd);
+			main_core.Event.unbind(this.layout.container, 'mouseenter', this.handleStageMouseEnter);
+			main_core.Event.unbind(this.layout.container, 'mouseleave', this.handleStageMouseLeave);
+			this.closeStageDescriptionTooltip();
+			super.destroy();
 		}
 		getTotalItem() {
 			this.layout.total = createStub();
@@ -1376,6 +1675,11 @@ this.BX.Crm = this.BX.Crm || {};
 		getAddColumnButton() {
 			const button = super.getAddColumnButton();
 			button.setAttribute('data-testid', 'crm-sales-tunnels-stage-add-btn');
+			main_core.Dom.style(button, 'pointer-events', this.stageHoverStyles ? 'auto' : 'none');
+			main_core.Event.unbind(button, 'mouseenter', this.handleAddColumnButtonMouseEnter);
+			main_core.Event.unbind(button, 'mouseleave', this.handleAddColumnButtonMouseLeave);
+			main_core.Event.bind(button, 'mouseenter', this.handleAddColumnButtonMouseEnter);
+			main_core.Event.bind(button, 'mouseleave', this.handleAddColumnButtonMouseLeave);
 			return button;
 		}
 		getEditButton() {
@@ -1409,6 +1713,7 @@ this.BX.Crm = this.BX.Crm || {};
 				return;
 			}
 			super.switchToEditMode();
+			main_core.Dom.style(this.layout.editForm, 'pointer-events', 'auto');
 		}
 		handleRemoveButtonClick(event) {
 			this.getConfirmDialog().setContent(main_core.Loc.getMessage('CRM_ST_CONFIRM_STAGE_REMOVE_TEXT'));
@@ -1450,6 +1755,7 @@ this.BX.Crm = this.BX.Crm || {};
 				titleChanged = true;
 			}
 			super.applyEditMode();
+			main_core.Dom.style(this.layout.editForm, 'pointer-events', 'none');
 			if (titleChanged || colorChanged) {
 				this.onChangeHandler(this);
 			}
@@ -3076,7 +3382,7 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 		onHelpButtonClick(event) {
 			event.preventDefault();
-			top.BX.Helper?.show('redirect=detail&code=20732764');
+			showHelpArticle();
 		}
 		getCategoryStub() {
 			return this.cache.remember('categoryStub', () => {

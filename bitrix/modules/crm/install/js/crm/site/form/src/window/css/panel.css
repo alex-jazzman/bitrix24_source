@@ -46,7 +46,7 @@
 }
 
 .b24-window-panel .b24-window-scrollable {
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 	background-color: var(--b24-background-color);
 }
 

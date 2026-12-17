@@ -15,6 +15,7 @@ return [
 	'css' => 'dist/call.bundle.css',
 	'js' => 'dist/call.bundle.js',
 	'rel' => [
+		'crm.ai.launch-availability',
 		'crm.ai.name-service',
 		'crm.ai.slider',
 		'crm.ai.textbox',

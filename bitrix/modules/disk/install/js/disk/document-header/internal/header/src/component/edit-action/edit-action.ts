@@ -2,7 +2,7 @@ import { Dom, Loc, Type } from 'main.core';
 import { Outline } from 'ui.icon-set.api.core';
 import 'ui.icon-set.outline';
 import { defineComponent, inject, markRaw } from 'ui.vue3';
-import { AirButtonStyle, Button as UiButton, ButtonSize } from 'ui.vue3.components.button';
+import { AirButtonStyle, Button as UiButton, ButtonSize, ButtonState } from 'ui.vue3.components.button';
 import { mapState } from 'ui.vue3.pinia';
 
 import {
@@ -22,7 +22,6 @@ import {
 } from 'disk.document-header';
 
 import { HeaderTestId } from '../../const/testid';
-import { ButtonSpinner } from '../../lib/button-spinner/button-spinner';
 import { useCompositionStore } from '../../model/composition/composition';
 
 import './edit-action.css';
@@ -50,6 +49,7 @@ type MenuBinding = {
 type EditActionContext = {
 	AirButtonStyle: typeof AirButtonStyle,
 	ButtonSize: typeof ButtonSize,
+	ButtonState: typeof ButtonState,
 	EditControl: string,
 	EditIcon: string,
 	EditorsControl: string,
@@ -69,11 +69,9 @@ type EditActionState = {
 	/** The menu of the design system arrives on the first opening and stays for the next ones. */
 	menuComponent: DeferredComponent | null,
 	isMenuLoading: boolean,
-	spinner: ButtonSpinner | null,
 	/** What the page which edits in place reports; `null` for a page which leads away to an editor. */
 	editModeState: EditModeState | null,
 	unsubscribeFromEditMode: (() => void) | null,
-	modeSpinner: ButtonSpinner | null,
 };
 
 /**
@@ -105,6 +103,7 @@ export const EditAction = defineComponent({
 		return {
 			AirButtonStyle,
 			ButtonSize,
+			ButtonState,
 			EditControl,
 			// the same pencil the name of the object carries, as the mockup draws them alike
 			EditIcon: Outline.EDIT_L,
@@ -126,10 +125,8 @@ export const EditAction = defineComponent({
 			closedAt: 0,
 			menuComponent: null,
 			isMenuLoading: false,
-			spinner: null,
 			editModeState: null,
 			unsubscribeFromEditMode: null,
-			modeSpinner: null,
 		};
 	},
 	computed: {
@@ -181,7 +178,7 @@ export const EditAction = defineComponent({
 		},
 	},
 	watch: {
-		// the wait is not in the render, so the update of the button is no news about it
+		// the wait state goes through the render, the busy mark of the node follows it here
 		isBusy: {
 			flush: 'post',
 			handler(): void
@@ -213,15 +210,13 @@ export const EditAction = defineComponent({
 	updated(): void
 	{
 		this.syncButtonAttributes();
-		this.syncSpinner();
+		this.syncMenuBusy();
 		this.syncModeBusy();
 	},
 	beforeUnmount(): void
 	{
 		this.unsubscribeFromEditMode?.();
 		this.unsubscribeFromEditMode = null;
-		this.destroySpinner();
-		this.destroyModeSpinner();
 	},
 	methods: {
 		/**
@@ -320,7 +315,7 @@ export const EditAction = defineComponent({
 		/**
 		 * The menu of the editors is not a part of the opening: it arrives with the extension of its own
 		 * on the first press. The control it hangs on keeps its place while the extension is on the way,
-		 * so the press does not throw the focus anywhere, and the wait is shown over that same control.
+		 * so the press does not throw the focus anywhere, and the control itself waits in the meantime.
 		 */
 		async toggleMenu(): Promise<void>
 		{
@@ -342,7 +337,7 @@ export const EditAction = defineComponent({
 			if (this.menuComponent === null)
 			{
 				this.isMenuLoading = true;
-				this.syncSpinner();
+				this.syncMenuBusy();
 
 				const component = await loadMenu();
 
@@ -361,32 +356,11 @@ export const EditAction = defineComponent({
 			this.isMenuOpen = false;
 			this.closedAt = performance.now();
 		},
-		syncSpinner(): void
+		syncMenuBusy(): void
 		{
-			const control = this.control(EditorsControl);
-			if (control === null)
-			{
-				return;
-			}
-
-			Dom.attr(control, 'aria-busy', String(this.isMenuLoading));
-
-			if (this.isMenuLoading)
-			{
-				this.spinner ??= markRaw(new ButtonSpinner());
-				this.spinner.showOver(control);
-
-				return;
-			}
-
-			this.destroySpinner();
+			Dom.attr(this.control(EditorsControl), 'aria-busy', String(this.isMenuLoading));
 		},
-		destroySpinner(): void
-		{
-			this.spinner?.destroy();
-			this.spinner = null;
-		},
-		/** The switch of the mode is waited for over the very button which started it. */
+		/** The switch of the mode is waited for by the very button which started it. */
 		syncModeBusy(): void
 		{
 			if (this.editModeState === null)
@@ -394,30 +368,7 @@ export const EditAction = defineComponent({
 				return;
 			}
 
-			const control = this.control(this.isViewOffered ? ViewControl : EditControl);
-			if (control === null)
-			{
-				this.destroyModeSpinner();
-
-				return;
-			}
-
-			Dom.attr(control, 'aria-busy', String(this.isBusy));
-
-			if (this.isBusy)
-			{
-				this.modeSpinner ??= markRaw(new ButtonSpinner());
-				this.modeSpinner.showOver(control);
-
-				return;
-			}
-
-			this.destroyModeSpinner();
-		},
-		destroyModeSpinner(): void
-		{
-			this.modeSpinner?.destroy();
-			this.modeSpinner = null;
+			Dom.attr(this.control(this.isViewOffered ? ViewControl : EditControl), 'aria-busy', String(this.isBusy));
 		},
 		async startEditing(editorCode: string): Promise<void>
 		{
@@ -474,6 +425,7 @@ export const EditAction = defineComponent({
 				:dataset="{ headerAction: ViewControl, testid: HeaderTestId.View }"
 				:size="ButtonSize.MEDIUM"
 				:style="AirButtonStyle.OUTLINE"
+				:state="isBusy ? ButtonState.WAITING : null"
 				@click="handleView"
 			/>
 			<UiButton
@@ -485,6 +437,7 @@ export const EditAction = defineComponent({
 				:size="ButtonSize.MEDIUM"
 				:style="AirButtonStyle.FILLED"
 				:removeRightCorners="hasMenu"
+				:state="isBusy ? ButtonState.WAITING : null"
 				@click="handleEdit"
 			/>
 			<UiButton
@@ -495,6 +448,7 @@ export const EditAction = defineComponent({
 				:style="AirButtonStyle.FILLED"
 				removeLeftCorners
 				dropdown
+				:state="isMenuLoading ? ButtonState.WAITING : null"
 				@click="toggleMenu"
 			/>
 			<component :is="menuComponent" v-if="isMenuOpen" :options="menuOptions" @close="closeMenu"/>

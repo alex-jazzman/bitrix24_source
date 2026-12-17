@@ -74,6 +74,10 @@ export const LinkItem = {
 		{
 			return this.linkItem.authorId.toString();
 		},
+		isCopilot(): boolean
+		{
+			return this.$store.getters['users/bots/isCopilot'](this.linkItem.authorId);
+		},
 		hasPreview(): boolean
 		{
 			return Boolean(this.linkItem.richData?.previewUrl);
@@ -119,6 +123,7 @@ export const LinkItem = {
 	template: `
 		<div 
 			class="bx-im-link-item__container bx-im-link-item__scope"
+			data-testid="im-sidebar-link-item"
 			@mouseover="showContextButton = true"
 			@mouseleave="showContextButton = false"
 		>
@@ -140,11 +145,20 @@ export const LinkItem = {
 						:size="AvatarSize.XS"
 						class="bx-im-link-item__author-avatar" 
 					/>
-					<ChatTitle :dialogId="authorDialogId" :showItsYou="false" class="bx-im-link-item__author-text" />
+					<ChatTitle
+						:dialogId="authorDialogId"
+						:showItsYou="false"
+						:withLeftIcon="!isCopilot"
+						class="bx-im-link-item__author-text"
+					/>
 				</div>
 			</div>
 			<div v-if="showContextButton" class="bx-im-link-item__context-menu">
-				<button class="bx-im-messenger__context-menu-icon" @click="onContextMenuClick"></button>
+				<button
+					class="bx-im-messenger__context-menu-icon"
+					data-testid="im-sidebar-link-item-context-menu"
+					@click="onContextMenuClick"
+				></button>
 			</div>
 		</div>
 	`,

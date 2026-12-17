@@ -85,7 +85,10 @@ export const ChatDescription = {
 		{
 			if (FeatureManager.isFeatureAvailable(Feature.isBitrixGptV2Available))
 			{
-				return this.$store.getters['copilot/getAgentName'];
+				// An old im.v2.model bundle cached beside this newer sidebar has no model name getter.
+				return this.$store.getters['copilot/getAgentModelName']
+					|| this.$store.getters['copilot/getAgentName']
+				;
 			}
 
 			return (new CopilotManager()).getAIModelName(this.dialogId);
@@ -143,6 +146,7 @@ export const ChatDescription = {
 				<div class="bx-im-sidebar-chat-description__icon"></div>
 				<div
 					class="bx-im-sidebar-chat-description__text"
+					data-testid="im-sidebar-chat-description"
 					:class="{ '--long-description': isLongDescription }"
 				>
 					{{ descriptionToShow }}
@@ -151,6 +155,7 @@ export const ChatDescription = {
 			<button
 				v-if="showExpandButton"
 				class="bx-im-sidebar-chat-description__show-more-button"
+				data-testid="im-sidebar-chat-description-expand"
 				@click="expanded = !expanded"
 			>
 				{{ loc('IM_SIDEBAR_CHAT_DESCRIPTION_SHOW') }}

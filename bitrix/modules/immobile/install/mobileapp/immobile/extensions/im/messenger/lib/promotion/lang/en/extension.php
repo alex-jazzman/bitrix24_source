@@ -1,4 +1,5 @@
 <?php
+$MESS['IMMOBILE_MESSENGER_PROMO_COPILOT_DICTATION_DESCRIPTION'] = 'Dictate your request — the text will appear in the input field';
 $MESS["IMMOBILE_MESSENGER_PROMO_FOLDER_ALL_ONBOARDING_STEP_1_BUTTON"] = 'Next';
 $MESS["IMMOBILE_MESSENGER_PROMO_FOLDER_ALL_ONBOARDING_STEP_1_DESCRIPTION"] = 'This folder always shows your private, group and meeting chats. Other items can be shown or hidden in the folder settings.';
 $MESS["IMMOBILE_MESSENGER_PROMO_FOLDER_ALL_ONBOARDING_STEP_1_DESCRIPTION_MSGVER_1"] = 'Private and group chats are always here. You can set up the rest.';

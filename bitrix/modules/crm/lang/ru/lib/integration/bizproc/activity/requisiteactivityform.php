@@ -1,0 +1,3 @@
+<?php
+
+$MESS['CRM_REQUISITE_ACTIVITY_ADDRESS_PROVINCE'] = 'Регион';

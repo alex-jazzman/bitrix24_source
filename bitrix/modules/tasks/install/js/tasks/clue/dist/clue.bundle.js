@@ -158,7 +158,7 @@ this.BX = this.BX || {};
 			});
 		}
 		isShown() {
-			if (this.#guide === null) {
+			if (this.#guide === null || !this.#guide.getCurrentStep()) {
 				return false;
 			}
 			return this.#guide.getPopup().isShown();

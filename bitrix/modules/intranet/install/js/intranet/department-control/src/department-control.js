@@ -1,23 +1,30 @@
 import { Loc, Type, Tag, Dom } from 'main.core';
-import { TagSelector } from 'ui.entity-selector';
+import { TagSelector, type Dialog, type Item, type TagItem } from 'ui.entity-selector';
 import { type BaseEvent, EventEmitter } from 'main.core.events';
 import EntityType from './entity-type';
 import './style.css';
 
+export type DepartmentControlItem = {
+	id: string | number,
+	name: string,
+	accessCode?: string,
+};
+
 export type DepartmentControlType = {
-	rootDepartment: Object,
-	departmentList: any | [],
-	title: string,
-	description: string,
-	entitiesType: ?Array<EntityType>,
-	groupOptions: ?Object,
-	preselectedItems: ?Array,
-	addButtonCaption: ?string,
-	showDepartmentCreationFooter: ?boolean,
-	showDepartmentCreationFooterInRecentTab: ?boolean,
-	showDepartmentCreationFooterInSearchTab: ?boolean,
-	dialogOptions: ?Object,
-	id: ?string,
+	rootDepartment?: ?DepartmentControlItem,
+	departmentList?: DepartmentControlItem[],
+	title?: string,
+	description?: string,
+	entitiesType?: string[],
+	groupOptions?: Object,
+	preselectedItems?: Array<Array<string | number>>,
+	addButtonCaption?: ?string,
+	showDepartmentCreationFooter?: ?boolean,
+	showDepartmentCreationFooterInRecentTab?: ?boolean,
+	showDepartmentCreationFooterInSearchTab?: ?boolean,
+	dialogOptions?: ?Object,
+	id?: ?string,
+	allowEmptyDepartmentSelection?: ?boolean,
 }
 
 export {
@@ -27,19 +34,21 @@ export {
 export class DepartmentControl extends EventEmitter
 {
 	#tagSelector: TagSelector;
-	#rootDepartment: Object;
-	#departmentList: Array;
+	#rootDepartment: ?DepartmentControlItem;
+	#departmentList: DepartmentControlItem[];
 	#title: string;
 	#description: string;
-	#entitiesType: Array<EntityType>;
+	#entitiesType: string[];
 	#groupOptions: Object;
-	#preselectedItems: Array;
+	#preselectedItems: Array<Array<string | number>>;
 	#addButtonCaption: ?string;
 	#showDepartmentCreationFooter: boolean;
 	#showDepartmentCreationFooterInRecentTab: boolean;
 	#showDepartmentCreationFooterInSearchTab: boolean;
 	#dialogOptions: Object;
 	#id: string;
+	#allowEmptyDepartmentSelection: boolean;
+	#destroyed: boolean = false;
 
 	constructor(options: DepartmentControlType)
 	{
@@ -57,23 +66,29 @@ export class DepartmentControl extends EventEmitter
 		this.#showDepartmentCreationFooterInRecentTab = options.showDepartmentCreationFooterInRecentTab === true;
 		this.#showDepartmentCreationFooterInSearchTab = options.showDepartmentCreationFooterInSearchTab === true;
 		this.#dialogOptions = Type.isObject(options.dialogOptions) ? options.dialogOptions : {};
+		this.#allowEmptyDepartmentSelection = options.allowEmptyDepartmentSelection === true;
 		this.#tagSelector = this.#initTagSelector(options);
 		this.#id = Type.isStringFilled(options.id) ? options.id : BX.Text.getRandom(5);
 	}
 
 	#initTagSelector(options: DepartmentControlType): TagSelector
 	{
-		return new TagSelector({
+		const defaultItems = this.getDefaultItems();
+		const tagSelector = new TagSelector({
 			tagTextColor: '#1E8D36',
 			tagBgColor: '#D4FDB0',
-			items: this.getDefaultItems(),
+			items: [],
 			addButtonCaption: this.#addButtonCaption,
 			addButtonCaptionMore: this.#addButtonCaption,
 			events: {
 				onBeforeTagRemove: (event: BaseEvent) => {
-					const selector = event.getTarget();
+					const eventSelector = event.getTarget();
 					const { tag } = event.getData();
-					if (selector.getTags().length === 1 && this.#isRootItem(tag))
+					if (
+						!this.#allowEmptyDepartmentSelection
+						&& eventSelector.getTags().length === 1
+						&& this.#isRootItem(tag)
+					)
 					{
 						event.preventDefault();
 					}
@@ -83,7 +98,10 @@ export class DepartmentControl extends EventEmitter
 			},
 			dialogOptions: {
 				...this.#dialogOptions,
-				preselectedItems: this.#preselectedItems,
+				preselectedItems: [
+					...defaultItems.map((item) => [item.entityId, item.id]),
+					...this.#preselectedItems,
+				],
 				context: 'INVITATION_STRUCTURE',
 				width: 350,
 				enableSearch: true,
@@ -93,7 +111,11 @@ export class DepartmentControl extends EventEmitter
 					'Item:onBeforeDeselect': (event: BaseEvent) => {
 						const dialog: Dialog = event.getTarget();
 						const selectedItems: Item[] = dialog.getSelectedItems();
-						if (selectedItems.length === 1 && this.#isRootItem(selectedItems[0]))
+						if (
+							!this.#allowEmptyDepartmentSelection
+							&& selectedItems.length === 1
+							&& this.#isRootItem(selectedItems[0])
+						)
 						{
 							event.preventDefault();
 						}
@@ -101,10 +123,13 @@ export class DepartmentControl extends EventEmitter
 					'Item:onDeselect': (event: BaseEvent) => {
 						const dialog: Dialog = event.getTarget();
 						const selectedItems: Item[] = dialog.getSelectedItems();
-						if (selectedItems.length <= 0)
+						if (!this.#allowEmptyDepartmentSelection && selectedItems.length <= 0)
 						{
 							const item = dialog.getItem(['structure-node', options?.rootDepartment?.id]);
-							item?.select();
+							if (item)
+							{
+								item.select();
+							}
 						}
 					},
 					onLoad: (event: BaseEvent) => {
@@ -125,6 +150,9 @@ export class DepartmentControl extends EventEmitter
 				},
 			},
 		});
+		defaultItems.forEach((item) => tagSelector.addTag({ ...item, animate: false }));
+
+		return tagSelector;
 	}
 
 	#setDepartmentCreationFooter(tab: ?Object, dialog: Dialog): void
@@ -192,6 +220,11 @@ export class DepartmentControl extends EventEmitter
 	{
 		let items = [];
 
+		if (this.#allowEmptyDepartmentSelection && this.#departmentList.length === 0)
+		{
+			return items;
+		}
+
 		if (
 			Type.isArray(this.#departmentList)
 			&& this.#departmentList.length > 0
@@ -238,9 +271,9 @@ export class DepartmentControl extends EventEmitter
 		});
 	}
 
-	#isRootItem(item: Object): boolean
+	#isRootItem(item: Item | TagItem): boolean
 	{
-		const itemId = Type.isNil(item?.id) ? null : parseInt(item?.id, 10);
+		const itemId = parseInt(String(item.getId()), 10);
 		const rootId = Type.isNil(this.#rootDepartment?.id) ? null : parseInt(this.#rootDepartment?.id, 10);
 
 		return !Type.isNil(itemId) && !Type.isNil(rootId) && itemId === rootId;
@@ -253,12 +286,17 @@ export class DepartmentControl extends EventEmitter
 
 	getValues(): Array
 	{
-		const tagSelectorItems = this.#tagSelector.getDialog().getSelectedItems();
+		if (this.#destroyed)
+		{
+			return [];
+		}
+
+		const tagSelectorItems: TagItem[] = this.#tagSelector.getTags();
 		const collection = [];
 		tagSelectorItems
-			.filter((item) => item?.entityId === 'structure-node')
+			.filter((item: TagItem) => item.getEntityId() === 'structure-node')
 			.forEach((item) => {
-				const departmentId = parseInt(item?.id, 10);
+				const departmentId = parseInt(String(item.getId()), 10);
 				if (departmentId > 0)
 				{
 					collection.push(departmentId);
@@ -270,12 +308,17 @@ export class DepartmentControl extends EventEmitter
 
 	getGroupValues(): Array
 	{
-		const tagSelectorItems = this.#tagSelector.getDialog().getSelectedItems();
+		if (this.#destroyed)
+		{
+			return [];
+		}
+
+		const tagSelectorItems: TagItem[] = this.#tagSelector.getTags();
 		const collection = [];
 		tagSelectorItems
-			.filter((item) => item?.entityId === 'project')
+			.filter((item: TagItem) => item.getEntityId() === 'project')
 			.forEach((item) => {
-				const groupId = parseInt(item?.id, 10);
+				const groupId = parseInt(String(item.getId()), 10);
 
 				if (groupId > 0)
 				{
@@ -293,19 +336,28 @@ export class DepartmentControl extends EventEmitter
 
 	getSelectedDepartmentId(): ?number
 	{
-		const selectedDepartment = this.#tagSelector.getDialog()
-			.getSelectedItems()
-			.find((item) => item.entityId === 'structure-node')
-		;
+		if (this.#destroyed)
+		{
+			return null;
+		}
 
-		const departmentId = parseInt(selectedDepartment?.id, 10);
+		const selectedDepartment: TagItem | null = this.#tagSelector.getTags()
+			.find((item) => item.getEntityId() === 'structure-node')
+			?? null
+			;
+		if (selectedDepartment === null)
+		{
+			return null;
+		}
+
+		const departmentId = parseInt(String(selectedDepartment.getId()), 10);
 
 		return departmentId > 0 ? departmentId : null;
 	}
 
 	handleDepartmentCreated(node: Object): void
 	{
-		if (!this.canSelectDepartments() || !node?.id)
+		if (this.#destroyed || !this.canSelectDepartments() || !node?.id)
 		{
 			return;
 		}
@@ -342,7 +394,12 @@ export class DepartmentControl extends EventEmitter
 
 	getAllValues(): Object
 	{
-		const tagSelectorItems = this.#tagSelector.getDialog().getSelectedItems();
+		if (this.#destroyed)
+		{
+			return {};
+		}
+
+		const tagSelectorItems: TagItem[] = this.#tagSelector.getTags();
 
 		const entitiesMap = Object.fromEntries(
 			Object.getOwnPropertyNames(EntityType)
@@ -350,8 +407,8 @@ export class DepartmentControl extends EventEmitter
 				.map((value) => [value, []]),
 		);
 
-		tagSelectorItems.forEach((item) => {
-			const itemId = parseInt(item?.id, 10);
+		tagSelectorItems.forEach((item: TagItem) => {
+			const itemId = parseInt(String(item.getId()), 10);
 			const itemType = this.#getEntityType(item);
 
 			if (itemId > 0 && itemType)
@@ -363,16 +420,17 @@ export class DepartmentControl extends EventEmitter
 		return entitiesMap;
 	}
 
-	#getEntityType(entity: Object): ?EntityType
+	#getEntityType(entity: TagItem): ?EntityType
 	{
-		if (entity.entityId === 'structure-node')
+		const entityId = entity.getEntityId();
+		if (entityId === 'structure-node')
 		{
 			return EntityType.DEPARTMENT;
 		}
 
-		if (entity.entityId === 'project')
+		if (entityId === 'project')
 		{
-			switch (entity.entityType ?? '')
+			switch (entity.getEntityType())
 			{
 				case 'collab':
 					return EntityType.COLLAB;
@@ -391,6 +449,11 @@ export class DepartmentControl extends EventEmitter
 
 	render(): HTMLElement
 	{
+		if (this.#destroyed)
+		{
+			return Tag.render`<div data-test-id="${this.#id}"></div>`;
+		}
+
 		const title = Tag.render`<label class="department-control__dialog-title">${this.#title}</label>`;
 		const description = Tag.render`<div class="department-control__dialog-description">${this.#description}</div>`;
 		const fieldContainer = Tag.render`<div></div>`;
@@ -401,7 +464,29 @@ export class DepartmentControl extends EventEmitter
 
 	onAfterTagChange(event: BaseEvent): void
 	{
+		if (this.#destroyed)
+		{
+			return;
+		}
+
 		const selector = event.getTarget();
 		this.emit('onChange', { tags: selector.getTags() });
+	}
+
+	destroy(): void
+	{
+		if (this.#destroyed)
+		{
+			return;
+		}
+
+		this.#destroyed = true;
+		this.unsubscribeAll();
+
+		const dialog = this.#tagSelector.getDialog();
+		if (dialog && dialog.destroyed !== true)
+		{
+			dialog.destroy();
+		}
 	}
 }

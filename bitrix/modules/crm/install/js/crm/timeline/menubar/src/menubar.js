@@ -1,6 +1,7 @@
 /** @memberof BX.Crm.Timeline.MenuBar */
 
 import { Dom } from 'main.core';
+import { BaseEvent, EventEmitter } from 'main.core.events';
 import { TourManager } from 'crm.tour-manager';
 import Context from './context';
 import Factory from './factory';
@@ -32,6 +33,10 @@ declare type SetActiveItemOptions = {
 
 export class MenuBar
 {
+	// a form of an item is opened or the last one is closed: { id, hasOpenForm }
+	static ON_OPEN_FORM_CHANGE_EVENT = 'BX.Crm.Timeline.MenuBar:onOpenFormChange';
+
+	#id: String = '';
 	#entityTypeId: Number = null;
 	#entityId: Number = null;
 	#entityCategoryId: Number = null;
@@ -44,9 +49,11 @@ export class MenuBar
 	#pauseSourceId: String = '';
 	#isAnyFormOpen: Boolean = false;
 	#loadFailedItemIds: Set<String> = new Set();
+	#isDestroyed: Boolean = false;
 
 	constructor(id: String, params: MenuBarParams)
 	{
+		this.#id = id;
 		this.#pauseSourceId = `crm.timeline.menubar:${id}`;
 		this.#entityTypeId = params.entityTypeId;
 		this.#entityId = params.entityId;
@@ -105,7 +112,7 @@ export class MenuBar
 
 	setActiveItemById(selectedItemId: String, options: SetActiveItemOptions = {}): Boolean
 	{
-		if (!selectedItemId)
+		if (!selectedItemId || this.#isDestroyed)
 		{
 			return false;
 		}
@@ -159,12 +166,22 @@ export class MenuBar
 
 	#onItemFinishEdit(item: Item): void
 	{
+		if (this.#isDestroyed)
+		{
+			return;
+		}
+
 		item.resetUserSelected();
 		this.setActiveItemById(this.getFirstItemIdWithLayout({ exclude: this.#loadFailedItemIds }), { byUser: false });
 	}
 
 	#onItemLoadFailed(itemId: String): void
 	{
+		if (this.#isDestroyed)
+		{
+			return;
+		}
+
 		this.#loadFailedItemIds.add(itemId);
 		if (this.#selectedItemId !== itemId)
 		{
@@ -177,6 +194,11 @@ export class MenuBar
 
 	#syncTourPause(): void
 	{
+		if (this.#isDestroyed)
+		{
+			return;
+		}
+
 		const isAnyFormOpen = Object.values(this.#items).some((item) => item.isFormOpen());
 		if (isAnyFormOpen === this.#isAnyFormOpen)
 		{
@@ -185,6 +207,48 @@ export class MenuBar
 
 		this.#isAnyFormOpen = isAnyFormOpen;
 		TourManager.getInstance().setPaused(this.#pauseSourceId, isAnyFormOpen);
+		EventEmitter.emit(
+			MenuBar.ON_OPEN_FORM_CHANGE_EVENT,
+			new BaseEvent({ data: { id: this.#id, hasOpenForm: isAnyFormOpen } }),
+		);
+	}
+
+	hasOpenForm(): Boolean
+	{
+		return this.#isAnyFormOpen;
+	}
+
+	// a new menu of the same id may already take the place of this one
+	destroy(): void
+	{
+		if (this.#isDestroyed)
+		{
+			return;
+		}
+
+		this.#isDestroyed = true;
+		this.#selectedItemId = null;
+
+		// the hidden items close their forms unreported, and the tours paused by them go on
+		Object.values(this.#items).forEach((item) => {
+			item.deactivate();
+			item.destroy();
+		});
+		if (this.#isAnyFormOpen)
+		{
+			this.#isAnyFormOpen = false;
+			TourManager.getInstance().setPaused(this.#pauseSourceId, false);
+		}
+
+		if (MenuBar.instances[this.#id] === this)
+		{
+			delete MenuBar.instances[this.#id];
+		}
+
+		if (MenuBar.#defaultInstance === this)
+		{
+			MenuBar.#defaultInstance = null;
+		}
 	}
 
 	getFirstItemIdWithLayout(options: { exclude?: Set<String> } = {}): ?Item

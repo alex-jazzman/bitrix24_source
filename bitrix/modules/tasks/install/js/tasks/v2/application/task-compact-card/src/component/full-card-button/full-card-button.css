@@ -35,7 +35,7 @@
 }
 
 .tasks-compact-card-full-button-auditors-hint-link {
-	color: var(--ui-color-accent-main-link);
+	color: var(--ui-color-base-white-fixed);
 	font-family: inherit;
 	font-size: var(--ui-font-size-xs);
 	font-weight: var(--ui-font-weight-normal);

@@ -1,2 +1,2 @@
 <?php
-$MESS['IM_SEARCH_OPEN_PERM_STEPPER_TITLE'] = 'Updating search permissions for public chats and channels';
+$MESS['IM_SEARCH_OPEN_PERM_STEPPER_TITLE'] = 'Update search permissions for public chats and channels';

@@ -1,5 +1,6 @@
 /* eslint-disable @bitrix24/bitrix24-rules/no-pseudo-private, no-underscore-dangle */
 import { Loc, Type, Uri } from 'main.core';
+import { MessageBox } from 'ui.dialogs.messagebox';
 
 export class BatchMergeManager
 {
@@ -15,10 +16,12 @@ export class BatchMergeManager
 
 		this._errors = null;
 		this._isRunning = false;
+		this._isClosedFieldsConfirmed = false;
 
 		this._documentUnloadHandler = BX.delegate(this.onDocumentUnload, this);
 		this._requestCompleteHandler = BX.delegate(this.onRequestComplete, this);
 		this._externalEventHandler = null;
+		this._mergerCloseHandler = null;
 	}
 
 	initialize(id, settings)
@@ -163,6 +166,10 @@ export class BatchMergeManager
 					{
 						this.startRequest();
 					}
+					else
+					{
+						this.release();
+					}
 				}.bind(this)
 			);
 		}
@@ -171,13 +178,23 @@ export class BatchMergeManager
 	{
 		return this._isRunning;
 	}
-	startRequest()
+	startRequest(isClosedFieldsConfirmed: boolean = false)
 	{
 		if(this._isRunning)
 		{
 			return;
 		}
+		if (Type.isFunction(this._settings.canStartRequest) && !this._settings.canStartRequest())
+		{
+			if (Type.isFunction(this._settings.onRequestBlocked))
+			{
+				this._settings.onRequestBlocked();
+			}
+
+			return;
+		}
 		this._isRunning = true;
+		this._isClosedFieldsConfirmed = isClosedFieldsConfirmed;
 
 		this.disableItemsList();
 		BX.bind(window, "beforeunload", this._documentUnloadHandler);
@@ -185,7 +202,9 @@ export class BatchMergeManager
 		let params =
 			{
 				entityTypeId: this._entityTypeId,
-				extras: BX.prop.getObject(this._settings, "extras", {})
+				extras: BX.prop.getObject(this._settings, "extras", {}),
+				checkClosedFields: 'Y',
+				closedFieldsConfirmed: isClosedFieldsConfirmed ? 'Y' : 'N',
 			};
 
 		if(Type.isArray(this._entityIds) && this._entityIds.length > 0)
@@ -245,15 +264,29 @@ export class BatchMergeManager
 		let status = BX.prop.getString(response, "status", "");
 		let data = BX.prop.getObject(response, "data", {});
 
+		if(status === "success" && BX.prop.getString(data, "STATUS", "") === "CLOSED_FIELDS")
+		{
+			this.confirmClosedFields();
+			return;
+		}
+
 		if(status === "error")
 		{
 			if(BX.prop.getString(data, "STATUS", "") === "CONFLICT")
 			{
 				this.openMerger();
+				this.release(true);
 				return;
 			}
 
 			let errorInfos = BX.prop.getArray(response, "errors", []);
+			const hasStaleError = errorInfos.some((errorInfo) => errorInfo?.code === 'DUPLICATE_SEARCH_RESULT_STALE');
+			if (hasStaleError && Type.isFunction(this._settings.onStaleMerge))
+			{
+				this._settings.onStaleMerge();
+			}
+			this._settings.onStaleMerge = null;
+
 			for(let i = 0, length = errorInfos.length; i < length; i++)
 			{
 				this._errors.push(BX.prop.getString(errorInfos[i], "message"));
@@ -268,6 +301,22 @@ export class BatchMergeManager
 				0
 			);
 		}
+		else
+		{
+			this.release();
+		}
+	}
+	confirmClosedFields()
+	{
+		MessageBox.confirm(
+			Loc.getMessage('CRM_BATCH_MERGER_MANAGER_SYSTEM_FIELDS_CLOSED'),
+			() => {
+				this.startRequest(true);
+
+				return true;
+			},
+			Loc.getMessage('CRM_BATCH_MERGER_MANAGER_SYSTEM_FIELDS_CLOSED_MERGE'),
+		);
 	}
 	displaySummary()
 	{
@@ -305,6 +354,12 @@ export class BatchMergeManager
 			this._externalEventHandler = BX.delegate(this.onExternalEvent, this);
 			BX.addCustomEvent(window, "onLocalStorageSet", this._externalEventHandler);
 		}
+
+		if (!this._mergerCloseHandler)
+		{
+			this._mergerCloseHandler = BX.delegate(this.onMergerClose, this);
+			BX.addCustomEvent(window, "SidePanel.Slider:onCloseComplete", this._mergerCloseHandler);
+		}
 	}
 
 	#getMergerUrl(): string
@@ -316,6 +371,19 @@ export class BatchMergeManager
 			externalContextId: this._contextId,
 			id: this._entityIds,
 		});
+		const duplicateSearch = this._settings?.extras?.duplicateSearch;
+		if (Type.isPlainObject(duplicateSearch))
+		{
+			const { runId, groupId } = duplicateSearch;
+			if (Type.isNumber(runId) && runId > 0 && Type.isNumber(groupId) && groupId > 0)
+			{
+				uri.setQueryParams({ duplicateSearchRunId: runId, duplicateSearchGroupId: groupId });
+			}
+		}
+		if (this._isClosedFieldsConfirmed)
+		{
+			uri.setQueryParam('closedFieldsConfirmed', 'Y');
+		}
 
 		return uri.toString();
 	}
@@ -329,6 +397,7 @@ export class BatchMergeManager
 
 	complete()
 	{
+		this.release();
 		BX.onCustomEvent(
 			window,
 			"BX.Crm.BatchMergeManager:onComplete",
@@ -336,6 +405,43 @@ export class BatchMergeManager
 		);
 
 		this.reloadItemsList();
+	}
+	release(keepMergerListeners = false)
+	{
+		if (!keepMergerListeners)
+		{
+			if (this._externalEventHandler)
+			{
+				BX.removeCustomEvent(window, "onLocalStorageSet", this._externalEventHandler);
+				this._externalEventHandler = null;
+			}
+
+			if (this._mergerCloseHandler)
+			{
+				BX.removeCustomEvent(window, "SidePanel.Slider:onCloseComplete", this._mergerCloseHandler);
+				this._mergerCloseHandler = null;
+			}
+		}
+
+		this._settings.onStaleMerge = null;
+		if (this._settings.isDuplicateSearchGroupManager === true)
+		{
+			delete BatchMergeManager.items[this._id];
+		}
+	}
+	onMergerClose(event)
+	{
+		const slider = event?.getSlider?.();
+		if (!slider)
+		{
+			return;
+		}
+
+		const sliderUrl = new Uri(slider.getUrl());
+		if (sliderUrl.getQueryParam('externalContextId') === this._contextId)
+		{
+			this.release();
+		}
 	}
 	onDocumentUnload(e)
 	{
@@ -370,6 +476,13 @@ export class BatchMergeManager
 	static getItem(id)
 	{
 		return BX.prop.get(this.items, id, null);
+	}
+
+	static isDuplicateSearchRunning(runId)
+	{
+		return Object.values(this.items).some((manager) => (
+			manager._settings?.extras?.duplicateSearch?.runId === runId && manager.isRunning()
+		));
 	}
 
 	static create(id, settings)

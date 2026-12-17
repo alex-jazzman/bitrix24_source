@@ -8,8 +8,8 @@ return [
 	'js' => 'dist/grid.bundle.js',
 	'rel' => [
 		'booking.const',
-		'booking.core',
 		'booking.lib.duration',
+		'booking.lib.store',
 		'main.core',
 	],
 	'skip_core' => false,

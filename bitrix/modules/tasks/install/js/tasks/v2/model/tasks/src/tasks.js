@@ -82,7 +82,6 @@ export class Tasks extends BuilderEntityModel<TasksModelState, TaskModel>
 			maxDeadlineChanges: null,
 			requireDeadlineChangeReason: false,
 		});
-		const currentUserId = this.getVariable('currentUserId', 0);
 
 		return {
 			id: 0,
@@ -93,7 +92,7 @@ export class Tasks extends BuilderEntityModel<TasksModelState, TaskModel>
 			descriptionChecksum: '',
 			forceUpdateDescription: false,
 			creator: {
-				id: currentUserId,
+				id: this.getVariable('currentUserId', 0),
 				isDeleted: false,
 			},
 			createdTs: Date.now(),
@@ -109,6 +108,7 @@ export class Tasks extends BuilderEntityModel<TasksModelState, TaskModel>
 			fileIds: [],
 			checklist: [],
 			containsChecklist: false,
+			checkListItemId: 0,
 			storyPoints: '',
 			epicId: 0,
 			canCreateEpic: false,
@@ -163,6 +163,7 @@ export class Tasks extends BuilderEntityModel<TasksModelState, TaskModel>
 			isFavorite: false,
 			isMuted: false,
 			requireResult: stateFlags.defaultRequireResult,
+			checklistAutonumbering: false,
 			userFields: [],
 			permissions: null,
 			replicateTemplateDeleted: false,

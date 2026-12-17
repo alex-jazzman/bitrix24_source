@@ -1,11 +1,10 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Call = this.BX.Call || {};
-(function (exports, call_widget_activeCall, call_widget_syncActiveCallsSlot) {
+(function (exports, ui_vue3, call_widget_activeCall, call_widget_syncActiveCallsSlot) {
 	'use strict';
 
-	// @vue/component
-	const ActiveCallList = {
+	const ActiveCallList = ui_vue3.defineComponent({
 		name: 'ActiveCallList',
 		components: {
 			ActiveCall: call_widget_activeCall.ActiveCall,
@@ -48,8 +47,6 @@ this.BX.Call = this.BX.Call || {};
 				this.syncCallsCount = count;
 			}
 		},
-		// The list of Sync stays full even while the messenger list shows avatars only: the drawer of a nested list
-		// overlays this list without narrowing it, and the strip left of the drawer shows the avatars of the full rows.
 		template: `
 		<div
 			v-if="syncActiveCallsEnabled"
@@ -76,9 +73,9 @@ this.BX.Call = this.BX.Call || {};
 			</div>
 		</template>
 	`
-	};
+	});
 
 	exports.ActiveCallList = ActiveCallList;
 
-})(this.BX.Call.Widget = this.BX.Call.Widget || {}, BX.Call.Widget, BX.Call.Widget);
+})(this.BX.Call.Widget = this.BX.Call.Widget || {}, BX.Vue3, BX.Call.Widget, BX.Call.Widget);
 //# sourceMappingURL=active-call-list.bundle.js.map

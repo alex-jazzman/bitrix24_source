@@ -1,13 +1,21 @@
-import { Type } from 'main.core';
+import { Type, type JsonObject } from 'main.core';
 
 import { Core } from 'im.v2.application.core';
 import { RestMethod } from 'im.v2.const';
-import { runAction } from 'im.v2.lib.rest';
+import { runAction, runActionWithResponse } from 'im.v2.lib.rest';
 import { Logger } from 'im.v2.lib.logger';
 import { Notifier } from 'im.v2.lib.notifier';
+import { isFileRefusal } from 'im.v2.lib.sticker';
 
+import type { RunActionError, RunActionResult } from 'im.v2.lib.rest';
 import type { ImModelStickerPackIdentifier, ImModelStickerIdentifier, ImModelStickerPack } from 'im.v2.model';
 import type { RawSticker, RawStickerPack } from 'im.v2.provider.service.types';
+
+/** A file to become a sticker; an animated one comes with the frame that represents it. */
+export type StickerItem = {
+	uuid: string,
+	previewUuid: string | null,
+};
 
 type StickerPackLoadResponse = {
 	packs: RawStickerPack[],
@@ -17,7 +25,7 @@ type StickerPackLoadResponse = {
 };
 
 type CreatePackResponse = {
-	pack: RawStickerPack[],
+	pack: RawStickerPack,
 	stickers: RawSticker[],
 	uuids: Array<{
 		id: number,
@@ -27,9 +35,24 @@ type CreatePackResponse = {
 	}>,
 };
 
-type AddStickersResponse = CreatePackResponse;
-
 type LoadPackResponse = { pack: RawStickerPack, stickers: RawSticker[] };
+
+/** What the server saved and the refusals that came along with it. */
+type SavedStickers = {
+	data: CreatePackResponse,
+	refusals: RunActionError[],
+};
+
+/**
+ * What a save of the pack came to. The files the server took are in the pack whatever the rest of the
+ * answer was - a refused name, a refused file beside them - and are named by their uuids, so the form
+ * lets them go: sent a second time they would be refused as files nobody can find any more.
+ */
+export type PackSaveOutcome = {
+	isSaved: boolean,
+	refusals: RunActionError[],
+	acceptedUuids: string[],
+};
 
 const PACKS_REQUEST_LIMIT = 10;
 
@@ -114,65 +137,118 @@ export class StickerService
 		});
 	}
 
-	async createPack({ uuids, type, name }: { uuids: string[], type: string, name: string }): Promise
+	/**
+	 * The server saves the pack before it judges the files, so a pack that got none of them is
+	 * removed instead of shown: an empty pack is not what the user asked to create.
+	 */
+	async createPack(
+		{ items, type, name }: { items: StickerItem[], type: string, name: string },
+	): Promise<PackSaveOutcome>
 	{
-		const rawData: CreatePackResponse = await runAction(RestMethod.imV2StickerPackAdd, {
-			data: { uuids, type, name },
-		}).catch((errors) => {
-			const [firstError] = errors;
-			Notifier.sticker.handleLimits(firstError);
-			Logger.warn('StickerService: pack creation error', errors);
-		});
+		let saved: SavedStickers;
+		try
+		{
+			saved = await this.#sendStickerItems(RestMethod.imV2StickerPackAdd, { items, type, name });
+		}
+		catch (errors)
+		{
+			return this.#refusedOutcome(errors);
+		}
 
-		const { pack, stickers } = rawData;
-		const packsPromise = Core.getStore().dispatch('stickers/packs/set', [pack]);
-		const stickersPromise = Core.getStore().dispatch('stickers/set', stickers);
+		const { data, refusals } = saved;
+		if (!Type.isArrayFilled(data.stickers))
+		{
+			await this.deletePack({ id: data.pack.id, type: data.pack.type });
 
-		return Promise.all([packsPromise, stickersPromise]);
+			return this.#refusedOutcome(refusals);
+		}
+
+		await this.#setPackWithStickers(data);
+		// the newest pack comes first from the server, so a created one takes the head of the list
+		void Core.getStore().dispatch('stickers/packs/prependSortOrder', [data.pack]);
+
+		return { isSaved: true, refusals, acceptedUuids: this.#getAcceptedUuids(data) };
 	}
 
+	/**
+	 * The new name is shown before the server has agreed to it, so a refusal has to take it back:
+	 * left in the store it would outlive the refusal - the pack is read from the store once it is
+	 * there, and the name of a pack is asked of the server again only by a new load of the page.
+	 * The refusal is told here, where the reason is known, and passed on so the form learns the
+	 * save did not go through.
+	 */
 	async renamePack({ id, type, name }: ImModelStickerPackIdentifier & {name: string}): Promise
 	{
+		const previousName = Core.getStore().getters['stickers/packs/getByIdentifier']({ id, type })?.name ?? '';
+
 		void Core.getStore().dispatch('stickers/packs/rename', { id, type, name });
-		await runAction(RestMethod.imV2StickerPackRename, {
-			data: { id, type, name },
-		}).catch((error) => {
+
+		try
+		{
+			await runAction(RestMethod.imV2StickerPackRename, {
+				data: { id, type, name },
+			});
+		}
+		catch (error)
+		{
+			void Core.getStore().dispatch('stickers/packs/rename', { id, type, name: previousName });
+
+			const errors: RunActionError[] = Type.isArray(error) ? error : [];
+			Notifier.sticker.onUploadErrors(errors);
 			Logger.warn('StickerService: rename pack error', error);
-		});
-	}
 
-	async addStickers({ uuids, id, type }: { uuids: string[], id: number, type: string }): Promise
-	{
-		const rawData: AddStickersResponse = await runAction(RestMethod.imV2StickerAdd, {
-			data: { uuids, packId: id, packType: type },
-		}).catch((errors) => {
-			const [firstError] = errors;
-			Notifier.sticker.handleLimits(firstError);
-			Logger.warn('StickerService: add stickers error', errors);
 			throw errors;
-		});
-
-		const { pack, stickers } = rawData;
-		const packsPromise = Core.getStore().dispatch('stickers/packs/set', [pack]);
-		const stickersPromise = Core.getStore().dispatch('stickers/set', stickers);
-
-		return Promise.all([packsPromise, stickersPromise]);
+		}
 	}
 
-	async updatePack({ uuids, id, type, name }: { uuids: string[], id: number, type: string, name: string }): Promise
+	async addStickers({ items, id, type }: { items: StickerItem[], id: number, type: string }): Promise<PackSaveOutcome>
 	{
-		const promises = [];
-		if (Type.isArrayFilled(uuids))
+		let saved: SavedStickers;
+		try
 		{
-			promises.push(this.addStickers({ uuids, id, type }));
+			saved = await this.#sendStickerItems(RestMethod.imV2StickerAdd, { items, packId: id, packType: type });
+		}
+		catch (errors)
+		{
+			return this.#refusedOutcome(errors);
 		}
 
-		if (this.#wasPackRenamed({ id, type, name }))
-		{
-			promises.push(this.renamePack({ uuids, id, type, name }));
-		}
+		await this.#setPackWithStickers(saved.data);
 
-		return Promise.all(promises);
+		return { isSaved: true, refusals: saved.refusals, acceptedUuids: this.#getAcceptedUuids(saved.data) };
+	}
+
+	/**
+	 * The files and the name go their own ways, and the answer is made of both: the files the server
+	 * took are in the pack whatever became of the name, so they are named as accepted even when the
+	 * pack as a whole was not updated - a refused rename must not swallow the outcome of the files,
+	 * as the form shows the refusals at their tiles and lets the accepted ones go.
+	 */
+	async updatePack(
+		{ items, id, type, name }: { items: StickerItem[], id: number, type: string, name: string },
+	): Promise<PackSaveOutcome>
+	{
+		const renaming = this.#wasPackRenamed({ id, type, name })
+			? this.renamePack({ id, type, name })
+			: Promise.resolve();
+
+		const [addition, renamed] = await Promise.allSettled([
+			Type.isArrayFilled(items)
+				? this.addStickers({ items, id, type })
+				: Promise.resolve({ isSaved: true, refusals: [], acceptedUuids: [] }),
+			renaming,
+		]);
+
+		const stickers: PackSaveOutcome = addition.status === 'fulfilled'
+			? addition.value
+			: this.#refusedOutcome(addition.reason);
+		const renameRefusals: RunActionError[] = renamed.status === 'rejected' ? (renamed.reason ?? []) : [];
+
+		return {
+			isSaved: stickers.isSaved && renamed.status === 'fulfilled',
+			refusals: [...stickers.refusals, ...renameRefusals],
+			acceptedUuids: stickers.acceptedUuids,
+		};
 	}
 
 	async deletePack({ id, type }: ImModelStickerPackIdentifier): Promise
@@ -230,6 +306,58 @@ export class StickerService
 		}).catch((error) => {
 			Logger.warn('StickerService: remove sticker from pack error', error);
 		});
+	}
+
+	/**
+	 * Uploads are judged file by file, so the answer can carry the pack and refusals at once:
+	 * the stickers the server took are kept, every refusal is handed to the caller - a refusal
+	 * naming a file belongs at that file, and only the form there knows which file it is, down
+	 * to the limits its kind is held to. What names no file is told about from here.
+	 *
+	 * @throws RunActionError[] when nothing was accepted
+	 */
+	async #sendStickerItems(action: string, requestData: JsonObject): Promise<SavedStickers>
+	{
+		const response: RunActionResult = await runActionWithResponse(action, { data: requestData })
+			.catch((errorResponse: RunActionResult) => errorResponse);
+
+		const errors: RunActionError[] = response.errors ?? [];
+		if (errors.length > 0)
+		{
+			Notifier.sticker.onUploadErrors(errors.filter((error: RunActionError) => !isFileRefusal(error)));
+			Logger.warn('StickerService: sticker upload error', action, errors);
+		}
+
+		const rawData: ?CreatePackResponse = response.data;
+		if (!rawData?.pack)
+		{
+			throw errors;
+		}
+
+		return { data: rawData, refusals: errors };
+	}
+
+	// a refusal the request ended in names no accepted file: a pack that was not saved took none
+	#refusedOutcome(errors: RunActionError[] | mixed): PackSaveOutcome
+	{
+		return { isSaved: false, refusals: Type.isArray(errors) ? errors : [], acceptedUuids: [] };
+	}
+
+	// the server names the upload every sticker it saved was made of
+	#getAcceptedUuids({ uuids }: CreatePackResponse): string[]
+	{
+		return (uuids ?? [])
+			.map(({ uuid }) => uuid)
+			.filter((uuid: ?string) => Type.isStringFilled(uuid))
+		;
+	}
+
+	#setPackWithStickers({ pack, stickers }: CreatePackResponse): Promise
+	{
+		const packsPromise = Core.getStore().dispatch('stickers/packs/set', [pack]);
+		const stickersPromise = Core.getStore().dispatch('stickers/set', stickers);
+
+		return Promise.all([packsPromise, stickersPromise]);
 	}
 
 	#getQueryParams(): { limit: number, id?: number, type?: string }

@@ -3,13 +3,13 @@ import { EventEmitter } from 'main.core.events';
 import { AirButtonStyle, Button, ButtonState } from 'ui.buttons';
 
 import { DepartmentControl } from 'intranet.department-control';
+import { InviteEmailPopup } from 'intranet.invitation-mass-popup';
 
 import { Analytics } from '../analytics';
 import { DepartmentControlBlock } from '../elements/department-control-block';
 import { InputRowsContainer } from '../elements/input-rows-container';
 import { createEmailRulesLink } from '../email-rules-link';
 import { InputRowFactory } from '../input-row-factory';
-import { InviteEmailPopup } from '../popup/invite-email-popup';
 import { RestoreFiredUsersPopup } from '../popup/restore-fired-users-popup';
 import { Transport } from '../transport';
 import InviteType from '../type/invite-type';

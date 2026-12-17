@@ -7,10 +7,13 @@ jn.define('settings-v2/ui/items/src/font-size-switch', (require, exports, module
 	const { Text1, Text3, Text4 } = require('ui-system/typography/text');
 	const { Color, Indent, Component } = require('tokens');
 	const { NativeFontSizeService } = require('settings-v2/services/native');
+	const { ConfirmedValue } = require('settings-v2/ui/items/src/confirmed-value');
 
 	const PREVIEW_TEXT = 'Aa';
 
 	const PREVIEW_HEIGHT = 54;
+
+	const VEIL_OPACITY = 0.6;
 
 	const FontSizeLabel = {
 		'1.0': '×1',
@@ -44,12 +47,7 @@ jn.define('settings-v2/ui/items/src/font-size-switch', (require, exports, module
 			};
 
 			this.options = [];
-
-			props.controller.setOnCancel(() => {
-				this.setState({
-					selectedFontSize: props.value,
-				});
-			});
+			this.confirmedFontSize = new ConfirmedValue(props.value);
 		}
 
 		componentDidMount()
@@ -86,8 +84,34 @@ jn.define('settings-v2/ui/items/src/font-size-switch', (require, exports, module
 						},
 					},
 					...this.options.map((option, index) => this.renderFontSizeCard(option, index)),
+					this.renderVeil(),
 				),
 			);
+		}
+
+		renderVeil()
+		{
+			if (!this.isDisabled())
+			{
+				return null;
+			}
+
+			return View({
+				testId: this.getTestId('veil'),
+				style: {
+					position: 'absolute',
+					top: 0,
+					right: 0,
+					bottom: 0,
+					left: 0,
+					backgroundColor: Color.bgContentPrimary.toHex(VEIL_OPACITY),
+				},
+			});
+		}
+
+		isDisabled()
+		{
+			return this.props.disabled === true;
 		}
 
 		renderFontSizeCard(option, index)
@@ -159,8 +183,8 @@ jn.define('settings-v2/ui/items/src/font-size-switch', (require, exports, module
 			);
 		}
 
-		onChange = (option) => {
-			if (this.state.selectedFontSize === option)
+		onChange = async (option) => {
+			if (this.isDisabled() || this.state.selectedFontSize === option)
 			{
 				return;
 			}
@@ -169,12 +193,19 @@ jn.define('settings-v2/ui/items/src/font-size-switch', (require, exports, module
 
 			this.setState({
 				selectedFontSize: option,
-			}, () => {
-				if (onChange)
-				{
-					onChange(id, controller, option);
-				}
 			});
+
+			const { settled, value } = await this.confirmedFontSize.apply(
+				option,
+				() => onChange?.(id, controller, option),
+			);
+
+			if (settled && value !== this.state.selectedFontSize)
+			{
+				this.setState({
+					selectedFontSize: value,
+				});
+			}
 		};
 	}
 

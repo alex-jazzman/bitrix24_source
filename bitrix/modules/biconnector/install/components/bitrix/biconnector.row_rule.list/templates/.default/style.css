@@ -7,3 +7,8 @@
 	white-space: nowrap;
 	text-overflow: ellipsis;
 }
+
+#biconnector_row_rule_grid .main-grid-row-body[data-id]
+{
+	cursor: pointer;
+}

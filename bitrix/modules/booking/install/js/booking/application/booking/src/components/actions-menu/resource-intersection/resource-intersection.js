@@ -7,7 +7,7 @@ import 'ui.icon-set.main';
 
 import { Counter as UiCounter, CounterSize } from 'booking.component.counter';
 import { HelpDesk, LimitFeatureId, Model, Option, ScrollDirection } from 'booking.const';
-import { optionService } from 'booking.provider.service.option-service';
+import { optionFeature } from 'booking.feature.option';
 import { limit } from 'booking.lib.limit';
 import { helpDesk } from 'booking.lib.help-desk';
 import { busySlots } from 'booking.lib.busy-slots';
@@ -172,7 +172,7 @@ export const ResourceIntersection = {
 					const value = !this.isIntersectionForAll;
 
 					void this.$store.dispatch(`${Model.Interface}/setIntersectionMode`, value);
-					void optionService.setBool(Option.IntersectionForAll, value);
+					void optionFeature.setBool(Option.IntersectionForAll, value);
 				},
 			};
 		},

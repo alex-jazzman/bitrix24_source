@@ -249,8 +249,12 @@ $MESS["CRM_TYPE_CATEGORY_DELETE_ERROR_SYSTEM"] = "Удаление систем�
 
 $MESS["CRM_QUOTE_TITLE_MSGVER_1"] = "Предложение №#QUOTE_NUMBER# от #BEGINDATE#";
 $MESS["CRM_QUOTE_TITLE_PLACEHOLDER_MSGVER_1"] = "Предложение ##ID#";
+$MESS["CRM_QUOTE_TITLE_WITHOUT_DATE"] = "Предложение №#QUOTE_NUMBER#";
+$MESS["CRM_QUOTE_TITLE_WITHOUT_NUMBER"] = "Предложение от #BEGINDATE#";
 $MESS["CRM_SMART_INVOICE_TITLE"] = "Счёт №#NUMBER# от #BEGINDATE#";
 $MESS["CRM_SMART_INVOICE_TITLE_PLACEHOLDER"] = "Счёт ##ID#";
+$MESS["CRM_SMART_INVOICE_TITLE_WITHOUT_DATE"] = "Счёт №#NUMBER#";
+$MESS["CRM_SMART_INVOICE_TITLE_WITHOUT_NUMBER"] = "Счёт от #BEGINDATE#";
 $MESS["CRM_ORDER_TITLE"] = "Заказ №#ORDER_ID# от #ORDER_DATE#";
 
 $MESS["CRM_FEATURE_RESTRICTION_ERROR"] = "Это действие недоступно на вашем тарифе";
@@ -318,6 +322,9 @@ $MESS["CRM_ENTITY_DETAIL_ERROR_NO_CREATE_PERMISSION_TO_SMART_INVOICE"] = "Нед
 $MESS["CRM_RECURRING_LIST_TITLE_DEAL"] = "Регулярные сделки";
 $MESS["CRM_RECURRING_LIST_TITLE_INVOICE"] = "Регулярные счета";
 $MESS["CRM_RECURRING_LIST_TITLE_SMART_INVOICE"] = "Регулярные счета";
+$MESS['CRM_COMMON_ERROR_FILE_NOT_ALLOWED'] = 'Этот файл не получится использовать в поле «#FIELD#». Загрузите изображение в это поле';
 $MESS['CRM_COMMON_ERROR_ORDER_CREATION_ACCESS_DENIED'] = 'Недостаточно прав для создания заказа';
 $MESS['CRM_COMMON_ERROR_ORDER_READ_ACCESS_DENIED'] = 'Недостаточно прав для просмотра заказа';
 $MESS["CRM_RECURRING_LIST_TITLE"] = "Регулярные элементы";
+$MESS['CRM_TYPE_ADDITIONAL_CUSTOM_SECTION_IDS_TITLE'] = 'Дополнительные рабочие места';
+$MESS['CRM_TYPE_TYPE_IS_MULTIFIELDS_ENABLED_TITLE'] = 'Поля коммуникаций';

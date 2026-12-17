@@ -24,6 +24,10 @@ div.bizproc-statuses{width:22px;height:18px;margin-right:6px;float: right;backgr
 	display: none !important;
 }
 
+.disk-add-menu-section {
+	--popup-window-delimiter-text-color: var(--ui-color-base-90);
+}
+
 .disk-folder-list-toolbar {
 	display: flex;
 	overflow: hidden;
@@ -50,6 +54,8 @@ div.bizproc-statuses{width:22px;height:18px;margin-right:6px;float: right;backgr
 	display: block;
 	overflow: hidden;
 	height: 54px;
+	padding-inline-start: 4px;
+	margin-inline-start: -4px;
 	font-size: 0;
 	font-family: var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
@@ -385,6 +391,50 @@ div.bizproc-statuses{width:22px;height:18px;margin-right:6px;float: right;backgr
 	color: var(--ui-color-raw-text-bcc, #bfc3c8);
 }
 
+/* SearchResultsStreaming: the loader below the results, in the flow of the list */
+.bx-disk-interface-filelist-loader--progressive {
+	--disk-folder-list-search-loader-divider: var(--ui-color-divider-vibrant-accent-more, rgba(0,0,0,.15));
+	display: flex;
+	position: relative;
+	inset: auto;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-inline-sm);
+	margin-top: var(--ui-space-stack-lg);
+	padding: var(--ui-space-stack-lg) 0;
+}
+
+/* a short divider fading to the sides keeps the loader apart from the list without looking like one more row */
+.bx-disk-interface-filelist-loader--progressive::before {
+	content: '';
+	position: absolute;
+	top: 0;
+	left: 20%;
+	right: 20%;
+	height: 1px;
+	background: linear-gradient(
+		90deg,
+		transparent,
+		var(--disk-folder-list-search-loader-divider) 30%,
+		var(--disk-folder-list-search-loader-divider) 70%,
+		transparent
+	);
+	pointer-events: none;
+}
+
+.bx-disk-interface-filelist-loader--progressive .bx-disk-interface-filelist-loader-container {
+	height: auto;
+	position: static;
+	flex: none;
+	line-height: 0;
+}
+
+.bx-disk-interface-filelist-loader--progressive .bx-disk-interface-filelist-loader-text {
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-sm);
+	color: var(--ui-color-base-70);
+}
+
 .bitrix24-dark-theme .no-background .bx-disk-interface-filelist-loader-text {
 	color: var(--ui-color-raw-text-000-a3, rgba(0,0,0,.2));
 }
@@ -393,11 +443,21 @@ div.bizproc-statuses{width:22px;height:18px;margin-right:6px;float: right;backgr
 	color: var(--ui-color-raw-text-fff-ac, rgba(255,255,255,.8));
 }
 
-.bitrix24-dark-theme .no-background .bx-disk-interface-filelist-loader-wrapper .main-ui-loader-svg-circle {
+.bitrix24-dark-theme .no-background .bx-disk-interface-filelist-loader--progressive {
+	--disk-folder-list-search-loader-divider: var(--ui-color-raw-text-000-a1, rgba(0,0,0,.1));
+}
+
+.bitrix24-light-theme .no-background .bx-disk-interface-filelist-loader--progressive {
+	--disk-folder-list-search-loader-divider: var(--ui-color-raw-text-fff-a3, rgba(255,255,255,.2));
+}
+
+.bitrix24-dark-theme .no-background .bx-disk-interface-filelist-loader-wrapper .main-ui-loader-svg-circle,
+.bitrix24-dark-theme .no-background .bx-disk-interface-filelist-loader--progressive .main-ui-loader-svg-circle {
 	stroke: var(--ui-color-raw-text-000-a3, rgba(0,0,0,.2));
 }
 
-.bitrix24-light-theme .no-background .bx-disk-interface-filelist-loader-wrapper .main-ui-loader-svg-circle {
+.bitrix24-light-theme .no-background .bx-disk-interface-filelist-loader-wrapper .main-ui-loader-svg-circle,
+.bitrix24-light-theme .no-background .bx-disk-interface-filelist-loader--progressive .main-ui-loader-svg-circle {
 	stroke: var(--ui-color-raw-text-fff-ab, rgba(255,255,255,.7));
 }
 
@@ -573,6 +633,38 @@ div.bizproc-statuses{width:22px;height:18px;margin-right:6px;float: right;backgr
 	max-width: 100%;
 	max-height: 100%;
 	transform: translate(-50%, -50%);
+}
+
+/* A thumbnail is fitted whole in place of the icon; a document is a page on white with a thin border. */
+.disk-folder-list-item-thumbnail-document .disk-folder-list-item-image-img,
+.disk-folder-list-item-thumbnail-svg .disk-folder-list-item-image-img,
+.disk-folder-list-item-thumbnail-video .disk-folder-list-item-image-img {
+	box-sizing: border-box;
+	object-fit: contain;
+}
+
+.disk-folder-list-item-thumbnail-document .disk-folder-list-item-image-img {
+	border: 1px solid var(--ui-color-base-10);
+	background-color: var(--ui-color-background-primary);
+}
+
+/* In the list the thumbnail takes the box of the small icon, so the row keeps its height. */
+.bx-disk-object-name .bx-file-icon-container-small.bx-disk-file-icon.disk-folder-list-icon-has-thumbnail {
+	background: none !important;
+}
+
+.bx-file-icon-container-small > .disk-folder-list-thumbnail {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+	object-position: center;
+}
+
+.bx-file-icon-container-small:not(.disk-folder-list-icon-has-thumbnail) > .disk-folder-list-thumbnail {
+	visibility: hidden;
 }
 
 .disk-folder-list-item-image-folder {
@@ -1419,3 +1511,6 @@ div.disk-folder-list-search-progress {
 	outline: 2px solid var(--ui-color-accent-main-primary, #0075ff);
 	outline-offset: 2px;
 }
+
+/* div.main-stepper of main is flex and outweighs [hidden] of the user agent */
+.main-stepper[data-disk-trash-cleaner][hidden] {display: none;}

@@ -2718,6 +2718,7 @@ if(typeof(BX.CrmDedupeMergeAction) === "undefined")
 	{
 		BX.CrmDedupeMergeAction.superclass.constructor.apply(this);
 		this._warningDlg = null;
+		this._collisionData = null;
 	};
 	BX.extend(BX.CrmDedupeMergeAction, BX.CrmDedupeAction);
 	BX.CrmDedupeMergeAction.prototype.iterate = function()
@@ -2748,10 +2749,11 @@ if(typeof(BX.CrmDedupeMergeAction) === "undefined")
 			BX.type.isArray(data["COLLISION_TYPES"]) ? data["COLLISION_TYPES"] : [],
 			this._manager.getEntityTypeName()
 		);
+		this._collisionData = collisionData;
 
 		if(!collisionData.hasCollisions())
 		{
-			this.merge();
+			this.confirmClosedFields();
 			return;
 		}
 
@@ -2804,8 +2806,52 @@ if(typeof(BX.CrmDedupeMergeAction) === "undefined")
 		this._warningDlg = null;
 		sender.close();
 
-		this.merge();
+		this.confirmClosedFields();
 
+	};
+	BX.CrmDedupeMergeAction.prototype.confirmClosedFields = function()
+	{
+		if(!(this._collisionData && this._collisionData.hasClosedFields()))
+		{
+			this.merge();
+			return;
+		}
+
+		var isDecided = false;
+		var decide = function(toMerge)
+		{
+			if(isDecided)
+			{
+				return true;
+			}
+			isDecided = true;
+			if(toMerge)
+			{
+				this.merge();
+			}
+			else
+			{
+				this.skip();
+			}
+			return true;
+		}.bind(this);
+
+		BX.UI.Dialogs.MessageBox.create(
+			{
+				message: this._collisionData.getClosedFieldsWarning(),
+				buttons: BX.UI.Dialogs.MessageBoxButtons.OK_CANCEL,
+				okCaption: this._collisionData.getMessage("closedFieldsMergeButton"),
+				onOk: function() { return decide(true); },
+				onCancel: function() { return decide(false); },
+				popupOptions:
+				{
+					events:
+					{
+						onPopupClose: function() { decide(false); }
+					}
+				}
+			}
+		).show();
 	};
 	BX.CrmDedupeMergeAction.prototype.merge = function()
 	{
@@ -3084,6 +3130,7 @@ if(typeof(BX.CrmDedupeCollisionData) === "undefined")
 		this.readPermissionLack = false;
 		this.updatePermissionLack = false;
 		this.seedExternalOwnership = false;
+		this.systemFieldsClosed = false;
 
 		this.entityType = "";
 		this.info = {};
@@ -3110,6 +3157,10 @@ if(typeof(BX.CrmDedupeCollisionData) === "undefined")
 					{
 						this.seedExternalOwnership = true;
 					}
+					else if(type === "SYSTEM_FIELDS_CLOSED")
+					{
+						this.systemFieldsClosed = true;
+					}
 					else if(type !== "NONE")
 					{
 						throw "CrmDedupeCollisionData: collision type '" + type +"' is not supported in current context";
@@ -3121,6 +3172,14 @@ if(typeof(BX.CrmDedupeCollisionData) === "undefined")
 		hasCollisions: function()
 		{
 			return this.readPermissionLack || this.updatePermissionLack || this.seedExternalOwnership;
+		},
+		hasClosedFields: function()
+		{
+			return this.systemFieldsClosed;
+		},
+		getClosedFieldsWarning: function()
+		{
+			return this.systemFieldsClosed ? this.getMessage("systemFieldsClosed") : "";
 		},
 		getMessage: function(name)
 		{

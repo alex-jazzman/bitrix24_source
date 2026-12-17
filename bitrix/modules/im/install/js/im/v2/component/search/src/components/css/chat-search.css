@@ -33,3 +33,14 @@
 	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
 	outline-offset: var(--ui-focus-outline-offset-inset);
 }
+
+/* At the recipient limit the rows that cannot be checked any more are dimmed, so the refusal is seen
+   before a click instead of only after it. */
+.bx-im-chat-search__result-list [role="option"][aria-disabled="true"] {
+	opacity: var(--ui-opacity-40);
+	cursor: default;
+}
+
+.bx-im-chat-search__result-list [role="option"][aria-disabled="true"]:hover {
+	background-color: var(--ui-color-palette-white-base);
+}

@@ -5,4 +5,4 @@ export { dragActions } from './actions';
 export type {
 	BookingGridDragPolicyParams,
 	BookingCheckListDragPolicyParams,
-} from './policy';
+} from './types';

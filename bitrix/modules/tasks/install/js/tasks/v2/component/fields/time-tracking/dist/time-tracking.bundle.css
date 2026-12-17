@@ -139,7 +139,7 @@
 }
 
 .tasks-time-tracking-popup-form-label {
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 }
 
 .tasks-time-tracking-popup-form-fields {
@@ -199,7 +199,7 @@
 .tasks-task-time-tracking-sheet-close {
 	display: flex;
 	align-items: center;
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
 }
 
 .tasks-task-time-tracking-sheet-filter:focus-visible,
@@ -373,7 +373,7 @@
 }
 
 .tasks-time-tracking-list-column.--header .ui-text {
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-2);
 }
 
 .tasks-time-tracking-list-column.--header.--author {
@@ -464,7 +464,7 @@
 
 .tasks-time-tracking-list-item-edit-close-icon {
 	--ui-icon-set__icon-size: 20px;
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
 	margin-bottom: 4px;
 }
 .tasks-time-tracking-list-row.--item {
@@ -519,6 +519,7 @@
 }
 
 .tasks-time-tracking-list-column.--action {
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
 	/* room for the focus ring of the buttons; Safari has no overflow-clip-margin and drops the clip instead */
 	overflow: hidden;
 	overflow: clip;
@@ -674,14 +675,22 @@
 .tasks-time-tracking-list-user-icon {
 	margin-right: 6px;
 	--ui-icon-set__icon-size: 18px;
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
 }
 
 .tasks-task-time-tracking-timer {
 	display: flex;
+	flex-wrap: wrap;
+	min-width: 0;
 	justify-content: center;
 	align-items: center;
 	gap: 2px;
+	row-gap: var(--ui-space-stack-2xs2);
+}
+
+.tasks-task-time-tracking-sheet-timer {
+	flex-wrap: wrap;
+	max-width: 100%;
 }
 
 .tasks-task-time-tracking-timer-current {
@@ -692,7 +701,7 @@
 }
 
 .tasks-task-time-tracking-timer-current.--running {
-	color: var(--ui-color-accent-main-primary);
+	color: var(--ui-color-accent-main-link);
 }
 
 .tasks-task-time-tracking-timer-separator,
@@ -700,9 +709,9 @@
 	font-size: var(--ui-font-size-lg);
 	font-weight: var(--ui-font-weight-normal);
 	line-height: var(--ui-font-size-2xl);
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-2);
 }
 
 .tasks-task-time-tracking-timer-total.--exceeded {
-	color: var(--ui-color-accent-main-alert);
+	color: var(--ui-color-accent-soft-element-red);
 }

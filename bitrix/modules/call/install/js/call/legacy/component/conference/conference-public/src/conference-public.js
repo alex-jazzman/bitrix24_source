@@ -243,9 +243,22 @@ BitrixVue.component('bx-im-component-conference-public',
 				{
 					return [this.conference.common.callEnded ? 'with-clouds': ''];
 				},
+				callLeftClasses()
+				{
+					return [
+						'bx-im-component-call-left',
+						this.errorCode === ConferenceErrorCode.userLeftCall
+							? 'bx-im-component-call-left--waiting-page'
+							: '',
+					];
+				},
 				wrapClasses()
 				{
 					const classes = ['bx-im-component-call-wrap'];
+					if (this.errorCode === ConferenceErrorCode.userLeftCall)
+					{
+						classes.push('bx-im-component-call-wrap--waiting-page');
+					}
 
 					if (this.isMobile() && this.isBroadcast && !this.isCurrentUserPresenter && this.isPreparationStep)
 					{
@@ -487,7 +500,7 @@ BitrixVue.component('bx-im-component-conference-public',
 		template: `
 	<div :class="wrapClasses">
 		<div :class="callComponentClasses">
-			<div class="bx-im-component-call-left">
+			<div :class="callLeftClasses">
 				<div id="bx-im-component-call-container" :class="callContainerClasses"></div>
 				<div v-if="isPreparationStep" class="bx-im-component-call-left-preparation" v-show="!hasErrorInCall">
 					<!-- Step 1: Errors page -->

@@ -3,7 +3,7 @@ import { Loc, Type } from 'main.core';
 import { SkuResourcesEditor } from 'booking.application.sku-resources-editor';
 import type { ResourceModel } from 'booking.model.resources';
 import type { CatalogSkuEntityOptions } from 'booking.model.sku';
-import { crmFormService } from 'booking.provider.service.crm-form-service';
+import { crmFormFeature } from 'booking.feature.crm-form';
 
 export class SkusResourcesManager
 {
@@ -37,12 +37,12 @@ export class SkusResourcesManager
 	{
 		await this.#loadResourcesTypes();
 
-		return crmFormService.getResourceSkuRelations(resources);
+		return crmFormFeature.getResourceSkuRelations(resources);
 	}
 
 	async #loadResourcesTypes(): Promise<void>
 	{
-		await crmFormService.getResourceTypeList();
+		await crmFormFeature.getResourceTypeList();
 	}
 
 	async saveResources(data = []): void

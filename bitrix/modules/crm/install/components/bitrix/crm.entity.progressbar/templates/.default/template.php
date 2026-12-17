@@ -12,6 +12,8 @@ use Bitrix\Main\Localization\Loc;
 
 $guid = $arResult['GUID'];
 $containerId = "{$guid}_container";
+// the layout of the card loaded without a reload puts the bar in place of the old one and waits for this id
+$viewSyncFragmentId = (string)($arParams['~VIEW_SYNC_FRAGMENT_ID'] ?? '');
 $items = isset($arResult['ITEMS']) ? $arResult['ITEMS'] : array();
 $entityID = $arResult['ENTITY_ID'];
 $entityTypeID = $arResult['ENTITY_TYPE_ID'];
@@ -115,10 +117,16 @@ $backgroundImageCss = "url('data:image/svg+xml;charset=UTF-8,%3csvg width=%27295
 					"<?=CCrmOwnerType::DealName?>": "<?='/bitrix/components/bitrix/crm.deal.details/ajax.php?'.bitrix_sessid_get()?>",
 					"<?=CCrmOwnerType::LeadName?>": "<?='/bitrix/components/bitrix/crm.lead.details/ajax.php?'.bitrix_sessid_get()?>"
 				};
+			<?php if ($viewSyncFragmentId !== ''): ?>
+			BX.Event.EventEmitter.emit(
+				'BX.Crm.EntityDetails.ViewSync:onFragmentReady',
+				new BX.Event.BaseEvent({ data: { id: '<?= CUtil::JSEscape($viewSyncFragmentId) ?>' } })
+			);
+			<?php endif; ?>
 		}
 	);
 </script>
-<div class="crm-entity-section crm-entity-section-status-wrap">
+<div class="crm-entity-section crm-entity-section-status-wrap" data-role="crm-entity-progressbar">
 	<div class="crm-entity-section-status-container">
 		<div id="<?=htmlspecialcharsbx($containerId)?>" class="crm-entity-section-status-container-flex" role="group" aria-label="<?=htmlspecialcharsbx(Loc::getMessage('CRM_ENTITY_PROGRESSBAR_STAGES_ARIA'))?>">
 			<?foreach($items as $item)

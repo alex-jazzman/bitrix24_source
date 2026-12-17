@@ -149,12 +149,12 @@
    подложка и глиф под ней гасятся. border-radius 0 — иначе радиус плитки кита срежет арт.
 
    Картинка та же, что в паспорте СП с 12.10 (стеклянная стрелка с галочкой, без куба с шестерёнкой;
-   правка PM 12.10): побайтная копия sp-passport-artwork-2.png шаблона СП — своей копией, чужие файлы
+   правка PM 12.10): побайтная копия sp-passport-artwork-2.webp шаблона СП — своей копией, чужие файлы
    шаблона СП переименовывают. Файл 156 × 178 — ровно 2x от 78 × 89, во всю ширину плитки кита 78px;
    плитка растёт только в высоту, до 90px, как в СП. Новое имя у каждой новой картинки: по старому
    адресу браузер держал прежнюю из кэша.
 
-   Путь ровно images/имя.png без ../, файлы в images/ шаблона, а НЕ в src/: chef резолвит путь от
+   Путь ровно images/имя.webp без ../, файлы в images/ шаблона, а НЕ в src/: chef резолвит путь от
    этого файла, не находит src/images и оставляет строку в собранном style.css дословно, а браузер
    считает её от собранного style.css — это и есть images/ шаблона. Найди chef файл, он вклеил бы
    картинку base64-строкой.
@@ -169,7 +169,7 @@
 	align-self: center;
 	height: 90px;
 	margin-top: 0;
-	background: url('images/passport-artwork-2.png') center / contain no-repeat;
+	background: url('images/passport-artwork-2.webp') center / contain no-repeat;
 	border-radius: 0;
 }
 
@@ -216,6 +216,45 @@
 }
 
 .crm-automated-solution-hub-passport__address-label {
+	color: var(--ui-color-base-3);
+}
+
+/* The address field under the saved address: the fixed prefix and the code in one row, the warning under them. It
+   takes the width of the content column, which the placement slot of the kit otherwise shrinks to its content. */
+.crm-automated-solution-hub-passport__address-edit {
+	display: flex;
+	flex-direction: column;
+	align-self: stretch;
+	gap: var(--ui-space-stack-2xs);
+	margin-top: var(--ui-space-stack-2xs);
+}
+
+/* Baseline, not centre: the input shows its error under itself, and the prefix stays level with the typed code. */
+.crm-automated-solution-hub-passport__address-field {
+	display: flex;
+	align-items: baseline;
+	gap: var(--ui-space-inline-xs);
+}
+
+.crm-automated-solution-hub-passport__address-prefix {
+	flex: none;
+	color: var(--ui-color-base-3);
+}
+
+.crm-automated-solution-hub-passport__address-input {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.crm-automated-solution-hub-passport__address-input.--error {
+	margin-bottom: var(--ui-space-stack-xs);
+}
+
+.crm-automated-solution-hub-passport__address-input.--error input {
+	padding-block: var(--ui-space-inset-xs);
+}
+
+.crm-automated-solution-hub-passport__address-warning {
 	color: var(--ui-color-base-3);
 }
 

@@ -1,0 +1,346 @@
+.intranet-invitation-popup-content {
+	box-sizing: border-box;
+	width: 600px;
+	max-width: 100%;
+	background: var(--ui-color-bg-content-primary);
+	color: var(--ui-color-base-1);
+	overflow: hidden;
+}
+
+.intranet-invitation-popup-content__header {
+	position: relative;
+	box-sizing: border-box;
+	min-height: 97px;
+	padding: var(--ui-space-inset-xl) var(--ui-space-inset-xl) 0;
+}
+
+.intranet-invitation-popup-content__header-main {
+	position: relative;
+	z-index: 1;
+	min-width: 0;
+	max-width: 425px;
+}
+
+.intranet-invitation-popup-content__title {
+	display: flex;
+	align-items: center;
+	min-height: 24px;
+	font-size: var(--ui-font-size-2xl);
+	font-weight: var(--ui-font-weight-medium);
+	line-height: 24px;
+}
+
+.intranet-invitation-popup-content__description {
+	margin-top: var(--ui-space-stack-2xs2);
+	color: var(--ui-color-base-2);
+	font-size: var(--ui-font-size-md);
+	line-height: 20px;
+}
+
+.intranet-invitation-popup-content__visual {
+	position: absolute;
+	top: 24px;
+	right: 48px;
+	width: 100px;
+	height: 80px;
+}
+
+.intranet-invitation-popup-content__visual-image {
+	display: block;
+	width: 100px;
+	height: 80px;
+	-webkit-user-select: none;
+	        user-select: none;
+	pointer-events: none;
+}
+
+.intranet-invitation-popup-content.--contact .intranet-invitation-popup-content__visual {
+	/* The envelope illustration is square and has its own margins; sized so it reads as large as the plane. */
+	top: 18px;
+	right: 49px;
+	width: 96px;
+	height: 96px;
+}
+
+.intranet-invitation-popup-content.--contact .intranet-invitation-popup-content__visual-image {
+	width: 96px;
+	height: 96px;
+}
+
+.intranet-invitation-popup-content__department-slot:not(:empty) {
+	padding: var(--ui-space-inset-md) var(--ui-space-inset-xl) 0;
+}
+
+.intranet-invitation-popup-content__body {
+	box-sizing: border-box;
+	padding: var(--ui-space-inset-md) var(--ui-space-inset-xl) var(--ui-space-inset-xl);
+}
+
+.intranet-invitation-popup-content__state {
+	min-height: 68px;
+	display: flex;
+	align-items: center;
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-md);
+}
+
+.intranet-invitation-popup-content__state.--error {
+	color: var(--ui-color-accent-main-alert);
+}
+
+.intranet-invitation-popup-content__link,
+.intranet-invitation-popup-content__contact {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+}
+
+.intranet-invitation-popup-content__card {
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs2);
+	padding: var(--ui-space-inset-sm2) var(--ui-space-inset-md);
+	border-radius: var(--ui-border-radius-xl);
+	background: var(--ui-color-accent-soft-blue-3);
+}
+
+.intranet-invitation-popup-content__card-head {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+}
+
+.intranet-invitation-popup-content__card-title {
+	font-size: var(--ui-font-size-lg);
+	font-weight: var(--ui-font-weight-medium);
+	line-height: 20px;
+}
+
+.intranet-invitation-popup-content__card-description {
+	color: var(--ui-color-base-2);
+	font-size: var(--ui-font-size-sm);
+	line-height: 18px;
+}
+
+.intranet-invitation-popup-content__contact-fields {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xl);
+}
+
+.intranet-invitation-popup-content__contacts {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs2);
+}
+
+.intranet-invitation-popup-content__row {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-inline-xs2);
+	min-width: 0;
+}
+
+.intranet-invitation-popup-content__row-field {
+	display: flex;
+	align-items: flex-end;
+	gap: var(--ui-space-inline-xs2);
+	min-width: 0;
+}
+
+.intranet-invitation-popup-content__row-field > :first-child {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.intranet-invitation-popup-content__row-name {
+	flex: 0 0 120px;
+	min-width: 0;
+}
+
+.intranet-invitation-popup-content__row-remove-slot {
+	display: none;
+	flex: 0 0 24px;
+}
+
+.intranet-invitation-popup-content__contacts.--multiple .intranet-invitation-popup-content__row-remove-slot {
+	display: block;
+}
+
+.intranet-invitation-popup-content__row-remove {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	width: 24px;
+	height: 38px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--ui-border-radius-xs);
+	background: transparent;
+	cursor: pointer;
+	--ui-icon-set__icon-color: var(--ui-color-base-4);
+}
+
+.intranet-invitation-popup-content__row-remove:hover {
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+}
+
+.intranet-invitation-popup-content__row-remove:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+.intranet-invitation-popup-content__row-status {
+	min-height: 20px;
+	display: flex;
+	align-items: center;
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-reset);
+}
+
+.intranet-invitation-popup-content__row-status:empty {
+	display: none;
+}
+
+.intranet-invitation-popup-content__contact-add {
+	display: flex;
+}
+
+.intranet-invitation-popup-content__contact-add .intranet-invitation-popup-content__button.ui-btn.--air {
+	--ui-btn-padding-left: 0;
+	--ui-btn-padding-right: 0;
+}
+
+.intranet-invitation-popup-content__button.--submit {
+	width: 100%;
+	justify-content: center;
+}
+
+.intranet-invitation-popup-content__status {
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-sm);
+}
+
+.intranet-invitation-popup-content__status:not(:empty) {
+	min-height: 20px;
+}
+
+.intranet-invitation-popup-content__status:empty,
+.intranet-invitation-popup-content__contact-error:empty {
+	display: none;
+}
+
+.intranet-invitation-popup-content__contact-error .ui-system-alert.--tinted-alert {
+	--ui-system-alert-bg: var(--ui-color-accent-soft-red-3);
+	--ui-system-alert-stroke: var(--ui-color-accent-soft-red-1);
+}
+
+.intranet-invitation-popup-content__contact-error-text.ui-text {
+	color: var(--ui-color-accent-main-alert);
+	overflow-wrap: anywhere;
+	white-space: pre-line;
+}
+
+.intranet-invitation-popup-content__department-fallback {
+	min-height: 38px;
+	display: flex;
+	align-items: center;
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-sm);
+}
+
+.intranet-invitation-popup-content__department-fallback.--error {
+	color: var(--ui-color-accent-main-alert);
+}
+
+.intranet-invitation-popup-content__input-wrapper {
+	display: flex;
+	width: 100%;
+	min-width: 0;
+}
+
+.intranet-invitation-popup-content__link-row {
+	display: flex;
+	/* The design-system input wrapper reserves space above the field, so align the visible field by its bottom edge. */
+	align-items: flex-end;
+	gap: var(--ui-space-inline-xs);
+}
+
+.intranet-invitation-popup-content__link-input {
+	display: flex;
+	flex: 1 1 0;
+	min-width: 0;
+}
+
+.intranet-invitation-popup-content__button.--copy {
+	flex: 0 0 auto;
+	justify-content: center;
+}
+
+.intranet-invitation-popup-content__link .intranet-invitation-popup-content__button.ui-btn.--air {
+	--ui-btn-font-weight: var(--ui-font-weight-medium);
+}
+
+.intranet-invitation-popup-content__method.ui-btn.--air {
+	width: 100%;
+	justify-content: space-between;
+	height: 48px;
+	--ui-btn-padding-left: var(--ui-space-inset-md);
+	--ui-btn-padding-right: var(--ui-space-inset-md);
+	--ui-btn-radius: var(--ui-border-radius-lg);
+	--ui-btn-font-weight: var(--ui-font-weight-medium);
+}
+
+@media (max-width: 620px) {
+	.intranet-invitation-popup-content {
+		width: 100vw;
+	}
+
+	.intranet-invitation-popup-content__visual {
+		display: none;
+	}
+
+	.intranet-invitation-popup-content__header {
+		min-height: 0;
+		padding: 20px 44px 0 20px;
+	}
+
+	.intranet-invitation-popup-content__header-main {
+		padding-right: 0;
+	}
+
+	.intranet-invitation-popup-content__department-slot:not(:empty) {
+		padding: 16px 20px 0;
+	}
+
+	.intranet-invitation-popup-content__body {
+		padding: 16px 20px 20px;
+	}
+}
+
+@media (max-width: 520px) {
+	.intranet-invitation-popup-content__link-row {
+		flex-direction: column;
+	}
+
+	.intranet-invitation-popup-content__button.--copy {
+		flex-basis: auto;
+		max-width: 100%;
+	}
+
+	.intranet-invitation-popup-content__row-field {
+		flex-wrap: wrap;
+	}
+
+	.intranet-invitation-popup-content__row-field > :first-child {
+		flex-basis: 100%;
+	}
+
+	.intranet-invitation-popup-content__row-name {
+		flex: 1 1 0;
+	}
+}

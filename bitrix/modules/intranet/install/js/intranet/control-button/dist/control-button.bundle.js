@@ -37,6 +37,8 @@ this.BX = this.BX || {};
 				return;
 			}
 			this.items = params.items || [];
+			this.getAdditionalMenuItems = params.getAdditionalMenuItems;
+			this.additionalMenuItemIds = [];
 			this.mainItem = params.mainItem || 'videocall';
 			this.entityData = params.entityData || {};
 			let analyticsLabelParam = params.analyticsLabel || {};
@@ -65,7 +67,7 @@ this.BX = this.BX || {};
 			}
 			this.contextBx = window.top.BX || window.BX;
 			this.sliderId = `controlButton:${this.entityType + this.entityId}${Math.floor(Math.random() * 1000)}`;
-			this.isVideoCallEnabled = main_core.Reflection.getClass(`${this.contextBx}.Call.Util`) ? this.contextBx.Call.Util.isWebRTCSupported() : true;
+			this.isVideoCallEnabled = Boolean(window.RTCPeerConnection || window.webkitRTCPeerConnection || window.mozRTCPeerConnection);
 			this.chatLockCounter = 0;
 			if (!main_core.Type.isPlainObject(analyticsLabelParam)) {
 				analyticsLabelParam = {};
@@ -124,8 +126,11 @@ this.BX = this.BX || {};
 				}
 			}
 		}
+		isMainChatButton() {
+			return !this.isVideoCallEnabled || this.mainItem === 'chat';
+		}
 		renderButton() {
-			const isChatButton = !this.isVideoCallEnabled || this.mainItem === 'chat';
+			const isChatButton = this.isMainChatButton();
 			const onClickValue = isChatButton ? this.openChat.bind(this) : this.startVideoCall.bind(this);
 			const buttonTitle = isChatButton ? main_core.Loc.getMessage('INTRANET_JS_CONTROL_BUTTON_CHAT') : main_core.Loc.getMessage('INTRANET_JS_CONTROL_BUTTON_NAME_MSG_1');
 			let buttonClass = '';
@@ -140,7 +145,7 @@ this.BX = this.BX || {};
 				buttonClass = isChatButton ? 'ui-btn-icon-chat-blue' : 'ui-btn-icon-camera-blue';
 				buttonClass += ` intranet-control-btn ui-btn-light-border ui-btn-icon-inline ${this.buttonClassName}`;
 			}
-			this.button = this.items.length > 1 ? main_core.Tag.render`
+			this.button = this.items.length > 1 || main_core.Type.isFunction(this.getAdditionalMenuItems) ? main_core.Tag.render`
 					<div class="ui-btn-split ${buttonClass}">
 						<button class="ui-btn-main" onclick="${onClickValue}">
 							<span class="ui-btn-text">${buttonTitle}</span>
@@ -178,76 +183,146 @@ this.BX = this.BX || {};
 			});
 		}
 		showMenu() {
-			this.getAvailableItems().then(availableItems => {
-				this.items = this.items.filter(item => {
-					return item && availableItems.includes(item);
-				});
-				const menuItems = [];
-				this.items.forEach(item => {
-					// eslint-disable-next-line default-case
-					switch (item) {
-						case 'videocall':
-							if (this.isVideoCallEnabled) {
-								menuItems.push({
-									text: main_core.Loc.getMessage('INTRANET_JS_CONTROL_BUTTON_VIDEOCALL'),
-									className: 'menu-popup-item-videocall',
-									onclick: () => {
-										this.startVideoCall();
-										this.popupMenu.close();
-									}
-								});
-							}
-							break;
-						case 'chat':
-							menuItems.push({
-								text: main_core.Loc.getMessage('INTRANET_JS_CONTROL_BUTTON_CHAT'),
-								className: 'menu-popup-item-chat',
-								onclick: () => {
-									this.openChat();
-									this.popupMenu.close();
-								}
-							});
-							break;
-						case 'task':
-							menuItems.push({
-								text: main_core.Loc.getMessage('INTRANET_JS_CONTROL_BUTTON_TASK'),
-								className: 'menu-popup-item-task',
-								onclick: () => {
-									this.openTaskSlider();
-									this.popupMenu.close();
-								}
-							});
-							break;
-						case 'calendar_event':
-							menuItems.push({
-								text: main_core.Loc.getMessage('INTRANET_JS_CONTROL_BUTTON_MEETING'),
-								className: 'menu-popup-item-meeting',
-								onclick: () => {
-									this.openCalendarSlider();
-									this.popupMenu.close();
-								}
-							});
-							break;
-						case 'blog_post':
-							menuItems.push({
-								text: main_core.Loc.getMessage('INTRANET_JS_CONTROL_BUTTON_POST'),
-								className: 'menu-popup-item-post',
-								onclick: () => {
-									this.openPostSlider();
-									this.popupMenu.close();
-								}
-							});
-							break;
-					}
-				});
-				this.popupMenu = new main_popup.Menu({
-					bindElement: this.button,
-					items: menuItems,
-					offsetLeft: 80,
-					offsetTop: 5
-				});
-				this.popupMenu.show();
+			if (this.popupMenu && main_core.Type.isFunction(this.getAdditionalMenuItems)) {
+				this.showCachedMenu();
+				return Promise.resolve();
+			}
+			return this.getAvailableItems().then(availableItems => {
+				if (this.popupMenu && main_core.Type.isFunction(this.getAdditionalMenuItems)) {
+					this.showCachedMenu();
+					return;
+				}
+				this.showMenuWithAvailableItems(availableItems);
 			});
+		}
+		showCachedMenu() {
+			this.refreshAdditionalMenuItems();
+			this.popupMenu.show();
+		}
+		showMenuWithAvailableItems(availableItems) {
+			this.items = this.items.filter(item => {
+				return item && availableItems.includes(item);
+			});
+			const menuItems = [];
+			this.items.forEach(item => {
+				// eslint-disable-next-line default-case
+				switch (item) {
+					case 'videocall':
+						if (this.isVideoCallEnabled) {
+							menuItems.push({
+								text: main_core.Loc.getMessage('INTRANET_JS_CONTROL_BUTTON_VIDEOCALL'),
+								className: 'menu-popup-item-videocall',
+								onclick: () => {
+									this.startVideoCall();
+									this.popupMenu.close();
+								}
+							});
+						}
+						break;
+					case 'chat':
+						menuItems.push({
+							text: main_core.Loc.getMessage('INTRANET_JS_CONTROL_BUTTON_CHAT'),
+							className: 'menu-popup-item-chat',
+							onclick: () => {
+								this.openChat();
+								this.popupMenu.close();
+							}
+						});
+						break;
+					case 'task':
+						menuItems.push({
+							text: main_core.Loc.getMessage('INTRANET_JS_CONTROL_BUTTON_TASK'),
+							className: 'menu-popup-item-task',
+							onclick: () => {
+								this.openTaskSlider();
+								this.popupMenu.close();
+							}
+						});
+						break;
+					case 'calendar_event':
+						menuItems.push({
+							text: main_core.Loc.getMessage('INTRANET_JS_CONTROL_BUTTON_MEETING'),
+							className: 'menu-popup-item-meeting',
+							onclick: () => {
+								this.openCalendarSlider();
+								this.popupMenu.close();
+							}
+						});
+						break;
+					case 'blog_post':
+						menuItems.push({
+							text: main_core.Loc.getMessage('INTRANET_JS_CONTROL_BUTTON_POST'),
+							className: 'menu-popup-item-post',
+							onclick: () => {
+								this.openPostSlider();
+								this.popupMenu.close();
+							}
+						});
+						break;
+				}
+			});
+			this.popupMenu = new main_popup.Menu({
+				bindElement: this.button,
+				items: menuItems,
+				...(main_core.Type.isFunction(this.getAdditionalMenuItems) && {
+					focusTrap: {
+						initialFocus: 'container'
+					},
+					closeByEsc: true
+				}),
+				offsetLeft: 80,
+				offsetTop: 5
+			});
+			this.showCachedMenu();
+		}
+		updateAdditionalMenuItems() {
+			if (this.popupMenu?.isShown()) {
+				this.refreshAdditionalMenuItems();
+			}
+		}
+		refreshAdditionalMenuItems() {
+			if (!main_core.Type.isFunction(this.getAdditionalMenuItems)) {
+				return;
+			}
+			const menu = this.popupMenu;
+			const focusedItem = menu.getFocusedItem();
+			const focusedId = focusedItem?.getId();
+			const restoreFocus = focusedItem?.getContainer() === this.button.ownerDocument.activeElement && this.additionalMenuItemIds.includes(focusedId);
+			for (const id of this.additionalMenuItemIds) {
+				menu.removeMenuItem(id, {
+					destroyEmptyPopup: false
+				});
+			}
+			this.additionalMenuItemIds = [];
+			for (const options of this.getAdditionalMenuItems()) {
+				const item = menu.addMenuItem({
+					...options,
+					onclick: main_core.Type.isFunction(options.onclick) ? (event, selectedItem) => {
+						const result = options.onclick.call(menu, event, selectedItem);
+						menu.close();
+						this.button.querySelector('.ui-btn-menu')?.focus();
+						return result;
+					} : options.onclick
+				}, null);
+				if (item) {
+					this.additionalMenuItemIds.push(item.getId());
+				}
+			}
+			if (menu.isShown()) {
+				menu.getPopupWindow().adjustPosition();
+			}
+			if (restoreFocus) {
+				this.restoreMenuItemFocus(focusedId);
+			}
+		}
+		restoreMenuItemFocus(id) {
+			const menu = this.popupMenu;
+			const item = menu.getMenuItem(id);
+			if (item?.isFocusable() && !item.isDisabled()) {
+				item.focus(true);
+			} else if (!menu.getNavigation().focusFirst()) {
+				menu.getMenuContainer().focus();
+			}
 		}
 		async openChat() {
 			this.showLoader();

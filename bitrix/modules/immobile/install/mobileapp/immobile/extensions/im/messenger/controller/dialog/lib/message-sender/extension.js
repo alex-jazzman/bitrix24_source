@@ -3,11 +3,12 @@
  */
 jn.define('im/messenger/controller/dialog/lib/message-sender', (require, exports, module) => {
 	const { Type } = require('type');
+	const { getPreliminaryTitle } = require('im/messenger/controller/dialog/lib/message-sender/copilot-title');
+	const { recordPreliminaryTitle } = require('im/messenger/model/dialogues/copilot/title-state');
 	const { Uuid } = require('utils/uuid');
 	const { PerfPoint } = require('debug/prism');
 
 	const {
-		DraftType,
 		ErrorCode,
 		MessageComponent,
 		OwnMessageStatus,
@@ -439,8 +440,12 @@ jn.define('im/messenger/controller/dialog/lib/message-sender', (require, exports
 
 			if (shouldFinishTextFieldActions)
 			{
-				this.view.clearInput();
-				await this.draftManager.clearDraft();
+				if (!this.replyManager.isEditInProcess)
+				{
+					this.view.clearInput();
+					await this.draftManager.clearDraft({ isSent: this.#isSubmitSendingMessage(text) });
+				}
+
 				this.inputActionManager.cancelInputActionRequest();
 			}
 
@@ -510,14 +515,15 @@ jn.define('im/messenger/controller/dialog/lib/message-sender', (require, exports
 			}
 
 			const { messageId, text, isVideoNote } = attempt;
-			if (!isVideoNote)
+			if (isVideoNote)
+			{
+				this.#recoverEditedText(messageId, text);
+			}
+			else
 			{
 				logger.error('#handleUpdateTextOutcome: updating the text failed', outcome.reason);
-
-				return;
 			}
 
-			this.#recoverEditedText(messageId, text);
 			this.#showUpdateTextFailureToast(outcome.reason);
 		}
 
@@ -540,9 +546,10 @@ jn.define('im/messenger/controller/dialog/lib/message-sender', (require, exports
 			if (this.#isEditModeReturnAllowed(messageModel))
 			{
 				this.replyManager.startEditingMessage(messageModel);
-				// startEditingMessage fills the input and the draft from the model, the typed text goes on top
+				// startEditingMessage fills the input from the model, the typed text goes on top
 				this.view.setInput(text);
-				this.#saveRecoveredTextToEditDraft(text);
+				// leaving the chat from this edit keeps the caption in an empty draft
+				this.draftManager.rememberFailedCaption(messageId, text);
 
 				return;
 			}
@@ -570,15 +577,8 @@ jn.define('im/messenger/controller/dialog/lib/message-sender', (require, exports
 				return true;
 			}
 
-			const inputText = this.view.getInput();
-			if (ObjectUtils.isStringFullSpace(inputText))
-			{
-				return false;
-			}
-
-			// finishEditingMessage returns the text that was in the field before the edit back into it,
-			// synchronously with the send: an untouched field holds that buffer, not new text of the user
-			return inputText !== this.replyManager.inputTextBuffer;
+			// the text finishEditingMessage returned into the field is the draft of the user as well
+			return !ObjectUtils.isStringFullSpace(this.view.getInput());
 		}
 
 		/**
@@ -630,34 +630,12 @@ jn.define('im/messenger/controller/dialog/lib/message-sender', (require, exports
 		}
 
 		/**
-		 * @desc Brings the draft of the chat to the typed text: view.setInput emits textSet, which
-		 *   DraftManager does not listen to, so without this the draft keeps the text before the edit.
-		 * @private
-		 * @param {string} text
-		 */
-		#saveRecoveredTextToEditDraft(text)
-		{
-			// the same queue of DraftManager, so the record lands after the one of startEditingMessage
-			const editMessage = this.replyManager.getEditMessage();
-
-			this.draftManager.setQuotMessageInStore(editMessage, DraftType.edit, text)
-				.catch((error) => logger.error('#saveRecoveredTextToEditDraft error', error))
-			;
-		}
-
-		/**
 		 * @private
 		 * @param {string} text
 		 */
 		#saveEditedTextToDraft(text)
 		{
-			// the field holds nothing of the user's here. DraftManager.saveDraft() is muted until the
-			// next input change, so the record is set directly
-			this.draftManager.setInStore({
-				dialogId: this.dialogId,
-				type: DraftType.text,
-				text,
-			})
+			this.draftManager.saveTextToEmptyDraft(text)
 				.catch((error) => logger.error('#saveEditedTextToDraft error', error))
 			;
 		}
@@ -720,7 +698,7 @@ jn.define('im/messenger/controller/dialog/lib/message-sender', (require, exports
 			this.inputActionManager.startSendingFile();
 			this.replyManager.finishAttachingFiles(false);
 			this.view.clearInput();
-			this.draftManager.clearDraft(this.dialogId);
+			this.draftManager.clearDraft({ isSent: true });
 
 			const point = new PerfPoint('IM Reply With Media', 'sendFilesWithText').start();
 			try
@@ -1240,6 +1218,23 @@ jn.define('im/messenger/controller/dialog/lib/message-sender', (require, exports
 					});
 				}
 
+				const dialogId = sendMessageParams.requestParams.dialogId;
+				const preliminaryTitle = getPreliminaryTitle(
+					response, dialogId, this.store.getters['dialoguesModel/getById'](dialogId),
+					this.store.getters['dialoguesModel/copilotModel/canApplyDefaultTitle'](dialogId),
+				);
+				if (preliminaryTitle !== null)
+				{
+					recordPreliminaryTitle(dialogId);
+					await this.store.dispatch('dialoguesModel/copilotModel/updateTitleFlags', {
+						dialogId, titleIsCustom: true, titleIsDefault: true,
+					});
+					if (this.store.getters['dialoguesModel/copilotModel/canApplyDefaultTitle'](dialogId))
+					{
+						await this.store.dispatch('dialoguesModel/update', { dialogId, fields: { name: preliminaryTitle } });
+					}
+				}
+
 				if (Type.isPlainObject(response.uuidMap))
 				{
 					for await (const [uuid, messageId] of Object.entries(response.uuidMap))
@@ -1537,6 +1532,9 @@ jn.define('im/messenger/controller/dialog/lib/message-sender', (require, exports
 				dialogId: this.dialogId,
 				temporaryMessageId: message.id,
 				fileList,
+				// "send without compression" of the gallery path: the model of the files does not carry it,
+				// so it is kept on the message and travels through the repeat from here
+				asFile: message.params?.asFile === true,
 			});
 		}
 
@@ -1641,6 +1639,23 @@ jn.define('im/messenger/controller/dialog/lib/message-sender', (require, exports
 					errorReason: OwnMessageStatus.sending,
 				},
 			});
+		}
+
+		/**
+		 * @desc Whether the submit of the text field goes out as a message, as the branches of
+		 *   sendTextMessage below the clearing of the draft decide it: an edit changes a message
+		 *   already sent, and a text of whitespace only with nothing to forward sends nothing.
+		 * @param {string} text
+		 * @return {boolean}
+		 */
+		#isSubmitSendingMessage(text)
+		{
+			if (this.replyManager.isEditInProcess)
+			{
+				return false;
+			}
+
+			return this.replyManager.isForwardInProcess || !ObjectUtils.isStringFullSpace(text);
 		}
 
 		/**

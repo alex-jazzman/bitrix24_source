@@ -14,7 +14,7 @@ var { Feature } = jn.require('im/messenger/lib/feature');
 var { getTopMenuNotificationsButton: _getTopMenuNotificationsButton } = jn.require('im/messenger/api/notifications-opener');
 var { requireLazy } = jn.require('require-lazy');
 
-var REVISION = 30; // api revision - sync with im/lib/revision.php
+var REVISION = 31; // api revision - sync with im/lib/revision.php
 
 /* Clean session variables after page restart */
 BX.message.LIMIT_ONLINE = BX.componentParameters.get('LIMIT_ONLINE', 1380);

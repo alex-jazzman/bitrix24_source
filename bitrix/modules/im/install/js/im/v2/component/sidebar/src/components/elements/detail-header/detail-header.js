@@ -151,6 +151,7 @@ export const DetailHeader = {
 						v-else
 						@click="$emit('toggleSearchPanelOpened', $event)"
 						class="bx-im-sidebar-detail-header__search__icon --search"
+						data-testid="im-sidebar-detail-header-search-icon"
 					></div>
 				</div>
 				<div

@@ -1,2 +1,2 @@
 <?php
-$MESS["TASKS_PRESET_COLLAB"] = "Collabs";
+$MESS["TASKS_PRESET_COLLAB"] = "Projects";

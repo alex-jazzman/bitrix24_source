@@ -34,6 +34,17 @@
 	outline-offset: var(--ui-focus-outline-offset-inset);
 }
 
+/* At the recipient limit the rows that cannot be checked any more are dimmed, so the refusal is seen
+   before a click instead of only after it. */
+.bx-im-chat-search__result-list [role="option"][aria-disabled="true"] {
+	opacity: var(--ui-opacity-40);
+	cursor: default;
+}
+
+.bx-im-chat-search__result-list [role="option"][aria-disabled="true"]:hover {
+	background-color: var(--ui-color-palette-white-base);
+}
+
 .bx-im-search-empty-state__scope {
 	--im-search-empty-state__color_title: var(--im-color-palette-gray-70, #828b95);
 	--im-search-empty-state__color_subtitle: var(--ui-color-palette-gray-50, #a8adb4);
@@ -343,4 +354,19 @@
 .bx-im-search-item__container.--selected + .--selected {
 	border-top-left-radius: 0;
 	border-top-right-radius: 0;
+}
+
+/* The whole end of the row is the target, not the box alone: a miss next to the box must not
+   run the action of the row. The box itself ignores the pointer, so a click is handled once. */
+.bx-im-search-item__checkbox {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	align-self: stretch;
+	padding: 0 var(--ui-space-inline-md) 0 var(--ui-space-inline-xs);
+	cursor: pointer;
+}
+
+.bx-im-search-item__checkbox > * {
+	pointer-events: none;
 }

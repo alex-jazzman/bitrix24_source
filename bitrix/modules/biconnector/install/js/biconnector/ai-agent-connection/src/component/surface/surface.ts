@@ -1,4 +1,4 @@
-import { Event, Type, ZIndexManager } from 'main.core';
+import { Dom, Event, Tag, Type, ZIndexManager } from 'main.core';
 import { type BaseEvent } from 'main.core.events';
 import { FocusTrap } from 'ui.a11y';
 import {
@@ -17,6 +17,9 @@ export type SurfaceOptions = {
 	// The popup went off the screen for good, by whichever of the closing routes. The surface reports the
 	// fact and draws no conclusion from it.
 	onClose: () => void,
+	// The bubble stands in the middle of the screen instead of under the anchor: the host opens it from
+	// several places at once. The anchor still takes the focus back at the closing.
+	centered?: boolean,
 };
 
 // The focus reaches the frame element only after the window has lost it, so the sign of a press inside a
@@ -24,6 +27,10 @@ export type SurfaceOptions = {
 const FOCUS_SETTLE_MS = 0;
 
 const FRAME_TAG = 'IFRAME';
+
+// The centred popup stands over the page in the middle of nowhere: the page under it is dimmed, and a press on
+// the dimmed page is a press outside the bubble, so it closes the popup as any other outside press.
+const OVERLAY_CLASS = 'biconnector-agent-connection-overlay';
 
 const isOnScreen = (element: HTMLElement | null): boolean => {
 	return element !== null && element.isConnected && element.getClientRects().length > 0;
@@ -78,11 +85,14 @@ export class Surface
 	#closable: boolean = true;
 	#hostDocument: Document | null = null;
 	#shouldApplyInitialFocus: boolean = false;
+	#centered: boolean;
+	#overlay: HTMLElement | null = null;
 
 	constructor(options: SurfaceOptions)
 	{
 		this.#anchor = options.anchor;
 		this.#bubble = options.bubble;
+		this.#centered = options.centered === true;
 		this.#focusTrap = new FocusTrap(options.bubble, {
 			initialFocus: ['first-tabbable', 'container'],
 			restoreFocus: (): HTMLElement | null => {
@@ -92,9 +102,13 @@ export class Surface
 		});
 		this.#popover = new Popover({
 			content: options.bubble,
-			target: options.anchor,
+			// No target puts the popover in the area mode: placed against the screen, centred by the alignment.
+			target: this.#centered ? null : options.anchor,
 			designContext: PopoverDesignContext.ContentLight,
-			positioning: {
+			positioning: this.#centered ? {
+				alignment: PopoverAlignment.Center,
+				constrainSize: true,
+			} : {
 				position: PopoverPosition.Bottom,
 				alignment: PopoverAlignment.End,
 				// The bubble keeps 8px off the button on either side it lands.
@@ -108,9 +122,13 @@ export class Surface
 				// out a popup holding an unfinished changing request - against AC-012 and AC-014.
 			},
 			events: {
-				onShow: (): void => this.#watchOutside(),
+				onShow: (): void => {
+					this.#showOverlay();
+					this.#watchOutside();
+				},
 				onStateChange: this.#handlePopoverStateChange,
 				onHide: (): void => {
+					this.#hideOverlay();
 					this.#unwatchOutside();
 					options.onClose();
 				},
@@ -138,7 +156,10 @@ export class Surface
 		}
 
 		this.#anchor = anchor;
-		this.#popover.setTarget(anchor);
+		if (!this.#centered)
+		{
+			this.#popover.setTarget(anchor);
+		}
 	}
 
 	// The content of the bubble was redrawn under the focus: the focus goes to the first stop of the new
@@ -158,6 +179,15 @@ export class Surface
 		}
 	}
 
+	// The close button of a popup with no anchor next to it: the same ban as for every other route.
+	close(): void
+	{
+		if (this.#closable && this.#popover.isShown())
+		{
+			this.#popover.hide();
+		}
+	}
+
 	// Both closing routes rebind on a shown popover, so the ban works after the popup is already up. The
 	// watch of the presses the engine cannot see reads the same sign and never outlives it.
 	setClosable(closable: boolean): void
@@ -169,6 +199,7 @@ export class Surface
 
 	destroy(): void
 	{
+		this.#hideOverlay();
 		this.#popover.destroy();
 		this.#focusTrap.destroy();
 	}
@@ -184,6 +215,23 @@ export class Surface
 	 * element, and the blur of the window is read for that. Without it a press into the report leaves the
 	 * popup up, and the Escape that follows goes into the frame along with the focus.
 	 */
+	#showOverlay(): void
+	{
+		if (!this.#centered || this.#overlay !== null)
+		{
+			return;
+		}
+
+		this.#overlay = Tag.render`<div class="${OVERLAY_CLASS}" aria-hidden="true"></div>`;
+		Dom.append(this.#overlay, this.#bubble.ownerDocument.body);
+	}
+
+	#hideOverlay(): void
+	{
+		Dom.remove(this.#overlay);
+		this.#overlay = null;
+	}
+
 	#watchOutside(): void
 	{
 		this.#shouldApplyInitialFocus = true;

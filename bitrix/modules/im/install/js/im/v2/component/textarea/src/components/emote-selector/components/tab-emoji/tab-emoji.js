@@ -1,7 +1,6 @@
 import { Event, Extension, Loc, Text, Type } from 'main.core';
 import { markRaw } from 'ui.vue3';
 
-import { EventType } from 'im.v2.const';
 import { Feature, FeatureManager } from 'im.v2.lib.feature';
 import { EmojiSearchService } from 'im.v2.lib.emoji-search';
 import { SmileManager } from 'im.v2.lib.smile-manager';
@@ -15,7 +14,6 @@ import { normalizeRecentEmoji } from './helpers/helpers';
 import './css/tab-emoji.css';
 
 import type { JsonObject } from 'main.core';
-import type { EventEmitter } from 'main.core.events';
 
 const CELL_SELECTOR = '.bx-im-emoji-content__box_category-emoji';
 const SECTION_SELECTOR = '.bx-im-emoji-content__box_category';
@@ -44,6 +42,8 @@ const MAX_VISIBLE_RESULTS = 100;
 export const TabEmoji = {
 	name: 'TabEmoji',
 	components: { EmojiSearchInput, EmojiSearchResults },
+	// The nearest owner of the field the panel belongs to: the chat field or the caption of the upload window.
+	inject: ['insertText'],
 	props: {
 		dialogId: {
 			type: String,
@@ -430,9 +430,9 @@ export const TabEmoji = {
 			this.onEmojiClick(result.symbol);
 			this.returnFocusToSearch();
 		},
-		// The insert hands focus to the message field (im.v2.lib.textarea does it inside the handler of
-		// the event, synchronously), so the query the next keystroke belongs to would end up in the
-		// draft. The field takes focus back after that move, not before it.
+		// The insert hands focus to the field it writes into (im.v2.lib.textarea does it synchronously), so
+		// the query the next keystroke belongs to would end up in that field. The search takes focus back
+		// after that move, not before it.
 		returnFocusToSearch(): void
 		{
 			void this.$nextTick(() => {
@@ -528,10 +528,7 @@ export const TabEmoji = {
 		},
 		insertInTextarea(emojiText: string)
 		{
-			this.getEmitter().emit(EventType.textarea.insertText, {
-				text: emojiText,
-				dialogId: this.dialogId,
-			});
+			this.insertText(emojiText);
 		},
 		onRecentEmojiClick(emojiText: string)
 		{
@@ -566,10 +563,6 @@ export const TabEmoji = {
 			}
 
 			this.recentEmoji.add(symbol);
-		},
-		getEmitter(): EventEmitter
-		{
-			return this.$Bitrix.eventEmitter;
 		},
 	},
 	template: `

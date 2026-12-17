@@ -184,7 +184,11 @@ export const Messenger = {
 	{
 		onSelectChat({ layoutName, dialogId })
 		{
-			void this.getLayoutManager().setLayout({ name: layoutName, entityId: dialogId });
+			void this.getLayoutManager().setLayout({
+				name: layoutName,
+				entityId: dialogId,
+				params: layoutName === this.layoutName ? this.layout.params : {},
+			});
 		},
 		getLayoutManager(): LayoutManager
 		{

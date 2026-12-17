@@ -9,4 +9,5 @@ $MESS["DISK_OBJECT_MODEL_ERROR_MOVE_ROLLBACK_FAILED"] = "Не удалось у�
 $MESS['DISK_OBJECT_MODEL_ERROR_EXTERNAL_LINK_ON_STORAGE_ROOT'] = 'Публичную ссылку на корневую папку хранилища создать нельзя';
 $MESS["DISK_OBJECT_MODEL_ERROR_MOVE_RIGHTS_TRANSFER_FAILED"] = "Не удалось перенести права доступа";
 $MESS["DISK_OBJECT_MODEL_ERROR_MOVE_INSIDE_EXTERNAL_TRANSACTION"] = "Не удалось переместить объект в другое хранилище. Перемещение запущено внутри открытой транзакции базы данных";
+$MESS["DISK_OBJECT_MODEL_ERROR_RESTORE_LINK_REAL_OBJECT_NOT_FOUND"] = "Не удалось восстановить. Исходный файл или папка больше не существует";
 ?>

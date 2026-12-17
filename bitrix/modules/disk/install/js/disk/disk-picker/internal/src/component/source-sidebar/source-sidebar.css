@@ -267,18 +267,75 @@
 	color: var(--ui-color-base-3);
 }
 
-.disk-picker-source-sidebar__error.--page {
+/* A failed "More" stands in the virtual list: two row advances, the number the scroll counts. */
+.disk-picker-source-sidebar__error.--more {
+	box-sizing: border-box;
+	justify-content: center;
+	height: calc(var(--disk-picker-source-row-advance) * 2 - var(--disk-picker-source-row-gap));
+	margin-bottom: var(--disk-picker-source-row-gap);
+	flex-shrink: 0;
+}
+
+.disk-picker-source-sidebar__empty {
+	padding: var(--ui-space-inset-xs);
+	color: var(--ui-color-base-3);
+}
+
+.disk-picker-source-sidebar__item.--more {
+	color: var(--ui-color-base-3);
+}
+
+/* The pending "More" keeps its button, so the focus stays on it: the skeleton is laid over the
+   empty button from outside, as a button may hold phrasing content only. */
+.disk-picker-source-sidebar__more {
+	position: relative;
+	flex-shrink: 0;
+}
+
+.disk-picker-source-sidebar__item.--more.--loading {
+	cursor: default;
+}
+
+.disk-picker-source-sidebar__item.--more.--loading:hover {
+	background: none;
+}
+
+.disk-picker-source-sidebar__more-skeleton {
+	position: absolute;
+	top: 0;
+	right: 0;
+	left: 0;
+	height: calc(var(--disk-picker-source-row-advance) - var(--disk-picker-source-row-gap));
+	pointer-events: none;
+}
+
+.disk-picker-source-sidebar__more-text {
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+/* The rail has no room for the word: the glyph alone stands for "More". */
+.disk-picker-source-sidebar__more-icon {
+	display: none;
+}
+
+/* The plus takes the column of the avatars, so the name lines up with the drives above it. */
+.disk-picker-source-sidebar__connect-icon {
+	--ui-icon-set__icon-color: var(--ui-color-base-1);
+
+	display: flex;
+	flex: 0 0 var(--ui-size-2xl);
 	align-items: center;
+	justify-content: center;
+	width: var(--ui-size-2xl);
+	height: var(--ui-size-2xl);
 }
 
 .disk-picker-source-sidebar__skeleton {
 	display: flex;
 	flex-direction: column;
-	flex-shrink: 0;
-}
-
-.disk-picker-source-sidebar__sentinel {
-	height: 1px;
 	flex-shrink: 0;
 }
 
@@ -329,6 +386,14 @@
 	}
 
 	.disk-picker-source-sidebar__group-title-full {
+		display: none;
+	}
+
+	.disk-picker-source-sidebar__more-icon {
+		display: flex;
+	}
+
+	.disk-picker-source-sidebar__more-text {
 		display: none;
 	}
 

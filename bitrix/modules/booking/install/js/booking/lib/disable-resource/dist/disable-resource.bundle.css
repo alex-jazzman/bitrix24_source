@@ -1,0 +1,185 @@
+/* Three ways out do not fit one row of a message box: side by side their captions get cut off. */
+.booking-resource-disable-confirm-move .popup-window-buttons,
+.booking-resource-disable-remainder .popup-window-buttons {
+	flex-direction: column;
+}
+
+.booking-replacement-resource-list {
+	/* The width is held here: taken from the rows, it would change with every name the list brings. */
+	width: 384px;
+	max-width: 100%;
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+	font-family: var(--ui-font-family-system);
+}
+
+.booking-replacement-resource-list__search {
+	display: flex;
+}
+
+.booking-replacement-resource-list__items {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	max-height: 288px;
+	overflow-y: auto;
+}
+
+.booking-replacement-resource-list__item {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
+	border: none;
+	border-radius: var(--ui-border-radius-sm);
+	background: transparent;
+	text-align: left;
+	cursor: pointer;
+	transition: background-color 200ms ease;
+}
+
+.booking-replacement-resource-list__item:hover {
+	background: var(--ui-color-bg-state-hover-default);
+}
+
+.booking-replacement-resource-list__item:active {
+	background: var(--ui-color-bg-state-click-default);
+}
+
+.booking-replacement-resource-list__item:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset-inset);
+}
+
+.booking-replacement-resource-list__avatar {
+	flex: none;
+	width: 32px;
+	height: 32px;
+	border-radius: var(--ui-border-radius-circle);
+	object-fit: cover;
+}
+
+.booking-replacement-resource-list__text {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.booking-replacement-resource-list__name,
+.booking-replacement-resource-list__subtitle {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	line-height: var(--ui-font-line-height-md);
+}
+
+.booking-replacement-resource-list__name {
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-md);
+	font-weight: var(--ui-font-weight-normal);
+}
+
+.booking-replacement-resource-list__subtitle {
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-sm);
+	font-weight: var(--ui-font-weight-normal);
+}
+
+.booking-replacement-resource-list__empty {
+	padding: var(--ui-space-inset-md) var(--ui-space-inset-xs);
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-md);
+	line-height: var(--ui-font-line-height-md);
+	text-align: center;
+}
+
+.booking-unavailability-popup {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs);
+	padding: var(--ui-space-inset-md);
+}
+
+.booking-unavailability-popup__title {
+	color: var(--ui-color-base-1);
+	font-family: var(--ui-font-family-system);
+	font-size: var(--ui-font-size-md);
+	font-weight: var(--ui-font-weight-semi-bold);
+	line-height: var(--ui-font-line-height-md);
+}
+
+.booking-unavailability-popup__period {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+}
+
+.booking-unavailability-popup__period-row {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.booking-unavailability-popup__period-label {
+	flex: 0 0 auto;
+	min-width: var(--ui-space-inset-md);
+	color: var(--ui-color-base-3);
+	font-family: var(--ui-font-family-system);
+	font-size: var(--ui-font-size-xs);
+	line-height: var(--ui-font-line-height-2xs);
+}
+
+.booking-unavailability-popup__period-values {
+	display: flex;
+	flex: 1 1 auto;
+	flex-wrap: wrap;
+	gap: var(--ui-space-inline-2xs);
+}
+
+.booking-unavailability-popup__period-value {
+	padding: var(--ui-space-inset-2xs) var(--ui-space-inset-xs);
+	border: var(--ui-design-plain-na-stroke-weight) solid var(--ui-color-design-plain-na-stroke);
+	border-radius: var(--ui-border-radius-xs);
+	background: var(--ui-color-design-plain-na-bg);
+	color: var(--ui-color-design-plain-na-content);
+	font-family: var(--ui-font-family-system);
+	font-size: var(--ui-font-size-sm);
+	line-height: var(--ui-font-line-height-sm);
+	cursor: pointer;
+}
+
+.booking-unavailability-popup__period-value.--active {
+	border-color: var(--ui-color-design-selection-stroke);
+	outline: calc(
+		var(--ui-design-selection-stroke-weight) - var(--ui-design-plain-na-stroke-weight)
+	) solid var(--ui-color-design-selection-stroke);
+	background: var(--ui-color-design-selection-bg);
+	color: var(--ui-color-design-selection-content);
+}
+
+.booking-unavailability-popup__period-value:disabled {
+	border-color: var(--ui-color-design-disabled-stroke);
+	background: var(--ui-color-design-disabled-bg);
+	color: var(--ui-color-design-disabled-content);
+	cursor: default;
+}
+
+.booking-unavailability-popup__period-value:focus-visible {
+	outline: var(--ui-focus-outline-width) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset);
+}
+
+.booking-unavailability-popup__period-error {
+	color: var(--ui-color-accent-main-alert);
+	font-family: var(--ui-font-family-system);
+	font-size: var(--ui-font-size-xs);
+	line-height: var(--ui-font-line-height-2xs);
+}
+
+.booking-unavailability-popup__footer {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-inline-xs);
+}

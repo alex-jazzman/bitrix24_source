@@ -3,7 +3,7 @@ import { Type } from 'main.core';
 import { Core } from 'booking.core';
 import { Model } from 'booking.const';
 import { deepToRaw } from 'booking.lib.deep-to-raw';
-import { resourceDialogService } from 'booking.provider.service.resource-dialog-service';
+import { resourceDialogFeature } from 'booking.feature.resource-dialog';
 import type { ResourceModel } from 'booking.model.resources';
 import { getServicesCollection } from './get-services-collection';
 
@@ -29,7 +29,7 @@ async function loadResourcesByIds(resourceIds: number[]): Promise<void>
 
 		if (idsToLoad.length > 0)
 		{
-			await resourceDialogService.loadByIds(
+			await resourceDialogFeature.loadByIds(
 				idsToLoad,
 				Math.round(Date.now() / 1000),
 			);

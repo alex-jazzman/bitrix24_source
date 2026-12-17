@@ -21,6 +21,15 @@ declare type RecentMessage = {
 	params: object,
 }
 
+export type RecentDraftReturn = {
+	/** The sections whose sets the draft put the id back into. */
+	sections: Array<string>,
+	/** The sections of them the draft wrote to b_im_recent_section; the rest were there before. */
+	storedSections: Array<string>,
+	/** The message the element had at that moment: a newer one gives the row back to the list. */
+	messageId: number | string,
+};
+
 export type RecentModelState = {
 	id: string,
 	message: RecentMessage,
@@ -38,6 +47,13 @@ export type RecentModelState = {
 	options: {
 		defaultUserRecord?: boolean,
 		birthdayPlaceholder?: boolean,
+		/** The row exists because of a draft and is taken off when that draft is cleared. */
+		draftRow?: boolean,
+		/**
+		 * An element of the list a draft put back into the sets of the sections it had fallen out of;
+		 * an emptied draft takes it off those sections alone. null once the note is taken off.
+		 */
+		draftReturn?: RecentDraftReturn | null,
 	},
 	uploadingState?: {
 		message: RecentMessage,
@@ -73,6 +89,7 @@ export type RecentModelActions =
 	| 'recentModel/hideByRecentConfigTabs'
 	| 'recentModel/delete'
 	| 'recentModel/deleteFromModel'
+	| 'recentModel/deleteDraftRow'
 	| 'recentModel/update'
 	| 'recentModel/like'
 	| 'recentModel/updateMessageStatus'
@@ -145,6 +162,7 @@ export type RecentModelActionParams = {
 	};
 	'recentModel/delete': { id: string; actionName?: string };
 	'recentModel/deleteFromModel': { id: string; actionName?: string };
+	'recentModel/deleteDraftRow': { dialogId: string };
 	'recentModel/update': Array<Partial<RecentModelState>>;
 	'recentModel/like': { id: string; messageId: number; liked: boolean };
 	/** Facts of known rows only: a fact matches `message` or `ownMessage` of the row by the id of the message. */

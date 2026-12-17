@@ -13,6 +13,9 @@ declare namespace BX.Crm.AI {
 	 * region with it - into the window of every call for the sake of one string.
 	 */
 	const SubSection: Readonly<{
+		readonly LeadHeader: "lead_details";
+		readonly LeadClientField: "lead_client_field";
+		readonly DealClientField: "deal_client_field";
 		readonly ContactHeader: "contact_details";
 		readonly CompanyHeader: "company_details";
 		readonly CallCard: "call_card";

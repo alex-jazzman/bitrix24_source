@@ -1,3 +1,4 @@
+import { Type } from 'main.core';
 import type { PopupOptions } from 'main.popup';
 
 import { Popup } from 'ui.vue3.components.popup';
@@ -113,6 +114,10 @@ export const Participants = {
 			type: Boolean,
 			default: false,
 		},
+		updateOnSelection: {
+			type: Boolean,
+			default: false,
+		},
 		warnAboutAbsence: {
 			type: [Boolean, String],
 			default: false,
@@ -155,6 +160,7 @@ export const Participants = {
 			isHovered: false,
 			isFocusWithin: false,
 			returnFocusElement: null,
+			dialogUserIds: [],
 		};
 	},
 	computed: {
@@ -297,20 +303,29 @@ export const Participants = {
 			}
 
 			this.isDialogShown = true;
+			this.dialogUserIds = [...this.userIds];
 			void usersDialog.show({
 				targetNode: this.$refs.anchor,
 				ids: this.userIds,
 				selectableIds: this.canRemove ? null : new Set([this.removableUserId]),
 				onClose: this.handleDialogClose,
+				onSelect: this.updateOnSelection ? this.handleDialogSelection : null,
+				onDeselect: this.updateOnSelection ? this.handleDialogSelection : null,
 				isMultiple: !this.single && (!this.multipleOnPlus || plus),
 			});
+		},
+		handleDialogSelection(): void
+		{
+			const userIds = this.getUserIds(usersDialog.getDialog().getSelectedItems());
+			void userService.list(userIds);
+			this.updateUsers(userIds, true, this.dialogUserIds);
 		},
 		async handleDialogClose(userIds: number[], items: UserDialogItem[]): Promise<void>
 		{
 			this.isDialogShown = false;
 			if (usersDialog.getDialog().isLoaded())
 			{
-				this.updateUsers(this.getUserIds(items));
+				this.updateUsers(this.getUserIds(items), false, this.dialogUserIds);
 
 				if (this.warnAboutAbsence)
 				{
@@ -364,9 +379,8 @@ export const Participants = {
 				return isOnVacationA ? 1 : -1;
 			});
 			const ids = itemsSorted.map(({ id }) => id);
-			const idsFiltered = ids.filter((id) => typeof id === 'number');
 
-			return idsFiltered;
+			return ids.filter((id) => Type.isNumber(id) || Number.isNaN(id));
 		},
 		async removeUser(userId: number): Promise<void>
 		{
@@ -405,9 +419,9 @@ export const Participants = {
 				trigger.focus();
 			}
 		},
-		updateUsers(userIds: number[]): void
+		updateUsers(userIds: number[], isIntermediateSelection: boolean = false, initialUserIds?: number[]): void
 		{
-			this.$emit('update', userIds);
+			this.$emit('update', userIds, isIntermediateSelection, initialUserIds);
 		},
 		async handleHintClick(): Promise<void>
 		{

@@ -204,7 +204,7 @@ declare global {
 					default: boolean;
 				};
 			}>, {}, {}, {
-				rings(): number[];
+				ringCount(): number;
 			}, {}, BX.Vue3.ComponentOptionsMixin, BX.Vue3.ComponentOptionsMixin, {}, string, BX.Vue3.PublicProps, Readonly<BX.Vue3.ExtractPropTypes<{
 				showPulse: {
 					type: BooleanConstructor;

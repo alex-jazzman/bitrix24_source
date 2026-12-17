@@ -4,7 +4,7 @@
 	left: 0;
 	bottom: 0;
 	right: 0;
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 	border-radius: var(--ui-border-radius-md);
 }
 
@@ -15,7 +15,7 @@
 	left: 0;
 	bottom: 0;
 	right: 0;
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -39,7 +39,7 @@
 
 /*region b24-form-loader*/
 div.b24-form-loader {
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 	background-color: var(--b24-background-color);
 	padding-bottom: 20px;
 }
@@ -74,7 +74,7 @@ div.b24-form-loader {
 /*endregion*/
 
 /*region b24-form-success*/
-.b24-form-state-container .b24-form-success { background-color: #a0be47; }
+.b24-form-state-container .b24-form-success { background-color: var(--ui-color-raw-bg-ab4, #a0be47); }
 
 .b24-form-state-inner {
 	position: absolute;
@@ -101,7 +101,7 @@ div.b24-form-loader {
 .b24-form-success .b24-form-state-text {
 	display: block;
 	margin: 0 0 27px;
-	color: #000;
+	color: var(--ui-color-raw-text-000, #000);
 	text-align: center;
 	opacity: .8;
 }
@@ -112,7 +112,7 @@ div.b24-form-loader {
 
 /*region b24-form-error*/
 .b24-form-state-container .b24-form-error {
-	background-color: #f25830;
+	background-color: var(--ui-color-raw-bg-f53, #f25830);
 }
 
 .b24-form-error-icon {
@@ -127,19 +127,19 @@ div.b24-form-loader {
 .b24-form-error .b24-form-state-text {
 	display: block;
 	margin: 0 0 30px;
-	color: #fff;
+	color: var(--ui-color-raw-text-fff, #fff);
 }
 
 .b24-form-state-container .b24-form-error .b24-form-btn {
 	margin: 0 0 15px;
-	color: #fff;
-	border-color: #fff;
+	color: var(--ui-color-raw-text-fff, #fff);
+	border-color: var(--ui-color-raw-border-fff, #fff);
 }
 
 /*endregion*/
 
 /*region b24-form-warning*/
-.b24-form-state-container .b24-form-warning { background-color: #fff; }
+.b24-form-state-container .b24-form-warning { background-color: var(--ui-color-raw-bg-fff, #fff); }
 
 .b24-form-warning-icon {
 	display: inline-block;
@@ -152,7 +152,7 @@ div.b24-form-loader {
 
 .b24-form-warning .b24-form-state-text {
 	margin: 0 0 35px;
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 	opacity: .8;
 }
 

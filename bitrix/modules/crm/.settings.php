@@ -12,10 +12,24 @@ use Bitrix\Crm\Integration\UI\EntitySelector\MultiplePlaceholderProvider;
 use Bitrix\Crm\Integration\UI\EntitySelector\PlaceholderProvider;
 use Bitrix\Crm\Integration\UI\EntitySelector\TimelinePingProvider;
 use Bitrix\Crm\Security\Notification\Queue\ReadPermissionAddReceiver;
+use Bitrix\Crm\V2\Internal\Access\Binding\AccessPolicy;
+use Bitrix\Crm\V2\Internal\Repository\Binding\Mapper;
+use Bitrix\Crm\V2\Internal\Repository\Binding\Repository;
+use Bitrix\Crm\V2\Internal\Service\Binding\DeleteHandler;
+use Bitrix\Crm\V2\Internal\Service\Binding\MutationBarrier;
+use Bitrix\Crm\V2\Internal\Service\Binding\MutationService;
+use Bitrix\Crm\V2\Internal\Service\Binding\NullValueUsageProvider;
+use Bitrix\Crm\V2\Internal\Service\Binding\ParentRelationPolicy;
+use Bitrix\Crm\V2\Internal\Service\Binding\SaveHandler;
+use Bitrix\Crm\V2\Internal\Service\Binding\SourceCatalog;
+use Bitrix\Crm\V2\Internal\Service\Binding\StructureValidator;
+use Bitrix\Crm\V2\Internal\Service\Binding\ValueProtection;
+use Bitrix\Crm\V2\Internal\Service\Binding\ValueUsageProvider;
 use Bitrix\Crm\V2\Internal\Service\Settings\SettingFactory;
 use Bitrix\Crm\V2\Internal\Service\Settings\SettingFactoryInterface;
 use Bitrix\Crm\V2\Internal\Service\Settings\SettingRegistry;
 use Bitrix\Crm\V2\Internal\Service\Settings\SettingRegistryInterface;
+use Bitrix\Main\DI\ServiceLocator;
 
 $uiEntitySelectorConfig = [
 	'value' => [
@@ -191,7 +205,7 @@ $uiEntitySelectorConfig = [
 return [
 	'feature-flags' => [
 		'value' => [
-			'defaultNamespace' => '\\Bitrix\\Crm\\Public\\Features',
+			'defaultNamespace' => '\\Bitrix\\Crm\\Feature',
 		],
 		'readonly' => true,
 	],
@@ -255,6 +269,72 @@ return [
 	],
 	'services' => [
 		'value' => [
+			\Bitrix\Crm\Copilot\ManualLaunch\Admission::class => [
+				'className' => \Bitrix\Crm\Copilot\ManualLaunch\Admission::class,
+			],
+			\Bitrix\Crm\Copilot\ManualLaunch\AccessGuard::class => [
+				'className' => \Bitrix\Crm\Copilot\ManualLaunch\AccessGuard::class,
+			],
+			ValueUsageProvider::class => [
+				'className' => NullValueUsageProvider::class,
+			],
+			Mapper::class => [
+				'className' => Mapper::class,
+			],
+			Repository::class => [
+				'className' => Repository::class,
+				'constructorParams' => static fn (): array => [ServiceLocator::getInstance()->get(Mapper::class)],
+			],
+			SourceCatalog::class => [
+				'className' => SourceCatalog::class,
+			],
+			ParentRelationPolicy::class => [
+				'className' => ParentRelationPolicy::class,
+				'constructorParams' => static fn (): array => [ServiceLocator::getInstance()->get(SourceCatalog::class)],
+			],
+			AccessPolicy::class => [
+				'className' => AccessPolicy::class,
+				'constructorParams' => static fn (): array => [ServiceLocator::getInstance()->get(SourceCatalog::class)],
+			],
+			StructureValidator::class => [
+				'className' => StructureValidator::class,
+				'constructorParams' => static fn (): array => [
+					ServiceLocator::getInstance()->get(SourceCatalog::class),
+					ServiceLocator::getInstance()->get(ParentRelationPolicy::class),
+				],
+			],
+			ValueProtection::class => [
+				'className' => ValueProtection::class,
+			],
+			MutationBarrier::class => [
+				'className' => MutationBarrier::class,
+			],
+			MutationService::class => [
+				'className' => MutationService::class,
+				'singleton' => false,
+				'constructorParams' => static fn (): array => [
+					ServiceLocator::getInstance()->get(Repository::class),
+					ServiceLocator::getInstance()->get(ValueUsageProvider::class),
+					ServiceLocator::getInstance()->get(StructureValidator::class),
+					ServiceLocator::getInstance()->get(ValueProtection::class),
+				],
+			],
+			SaveHandler::class => [
+				'className' => SaveHandler::class,
+				'singleton' => false,
+				'constructorParams' => static fn (): array => [
+					ServiceLocator::getInstance()->get(AccessPolicy::class),
+					ServiceLocator::getInstance()->get(MutationService::class),
+				],
+			],
+			DeleteHandler::class => [
+				'className' => DeleteHandler::class,
+				'singleton' => false,
+				'constructorParams' => static fn (): array => [
+					ServiceLocator::getInstance()->get(AccessPolicy::class),
+					ServiceLocator::getInstance()->get(MutationService::class),
+				],
+			],
 			'crm.service.container' => [
 				'className' => '\\Bitrix\\Crm\\Service\\Container',
 			],
@@ -432,6 +512,9 @@ return [
 			'crm.service.pullEventsQueue' => [
 				'className' => '\\Bitrix\\Crm\\Service\\PullEventsQueue',
 			],
+			'crm.service.stagePullEventsQueue' => [
+				'className' => '\\Bitrix\\Crm\\Service\\StagePullEventsQueue',
+			],
 			'crm.service.lastActivity' => [
 				'className' => '\\Bitrix\\Crm\\Service\\LastActivity',
 			],
@@ -600,6 +683,9 @@ return [
 			'crm.timeline.factory.activityItem' => [
 				'className' => '\\Bitrix\\Crm\\Service\\Timeline\\Item\\Factory\\ConfigurableActivity',
 			],
+			'crm.timeline.originActivity.bindingResolver' => [
+				'className' => '\\Bitrix\\Crm\\Service\\Timeline\\OriginActivity\\BindingResolver',
+			],
 			'crm.conversion.mapper' => [
 				'className' => '\\Bitrix\\Crm\\Conversion\\Mapper',
 			],
@@ -702,6 +788,15 @@ return [
 			],
 			'crm.integration.catalog.access.productRowChecker' => [
 				'className' => \Bitrix\Crm\Integration\Catalog\Access\ProductRowChecker::class,
+			],
+			\Bitrix\Crm\V2\Internal\Repository\SystemField\AvailabilityRepositoryInterface::class => [
+				'className' => \Bitrix\Crm\V2\Internal\Repository\SystemField\AvailabilityRepository::class,
+			],
+			\Bitrix\Crm\V2\Internal\Repository\SystemField\DescriptionRepositoryInterface::class => [
+				'className' => \Bitrix\Crm\V2\Internal\Repository\SystemField\DescriptionRepository::class,
+			],
+			\Bitrix\Crm\V2\Internal\Repository\SystemField\DefaultDescriptionPhraseProvider::class => [
+				'className' => \Bitrix\Crm\V2\Internal\Repository\SystemField\DefaultDescriptionPhraseProvider::class,
 			],
 		],
 		'readonly' => true,
@@ -937,6 +1032,16 @@ return [
 					return $logger;
 				}
 				return new \Psr\Log\NullLogger();
+			},
+			'DuplicateSearch' => static function () {
+				$logDirectory = $_SERVER['DOCUMENT_ROOT'] . '/bitrix/logs';
+				\Bitrix\Main\IO\Directory::createDirectory($logDirectory);
+
+				$logger = new \Bitrix\Main\Diag\FileLogger($logDirectory . '/crm-duplicate-search.log');
+				$logger->setLevel(\Psr\Log\LogLevel::INFO);
+				$logger->setFormatter(new \Bitrix\Main\Diag\JsonLinesFormatter());
+
+				return $logger;
 			}
 		],
 	],
@@ -978,7 +1083,8 @@ return [
 				Bitrix\Crm\V2\Internal\Integration\AiAssistant\Mcp\ToolSet\CategoryRestToolSet::class,
 				Bitrix\Crm\V2\Internal\Integration\AiAssistant\Mcp\ToolSet\RequisiteAddressRestToolSet::class,
 				Bitrix\Crm\V2\Internal\Integration\AiAssistant\Mcp\ToolSet\ProductRowRestToolSet::class,
-				Bitrix\Crm\V2\Internal\Integration\AiAssistant\Mcp\ToolSet\ProductRestToolSet::class,
+				// withheld together with its only route, crm.product.list (decision of 2026-10-26)
+				// Bitrix\Crm\V2\Internal\Integration\AiAssistant\Mcp\ToolSet\ProductRestToolSet::class,
 				Bitrix\Crm\V2\Internal\Integration\AiAssistant\Mcp\ToolSet\DictionaryRestToolSet::class,
 				Bitrix\Crm\V2\Internal\Integration\AiAssistant\Mcp\ToolSet\FieldRequirementRestToolSet::class,
 				Bitrix\Crm\V2\Internal\Integration\AiAssistant\Mcp\ToolSet\FormRestToolSet::class,

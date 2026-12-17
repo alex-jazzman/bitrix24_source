@@ -9,6 +9,7 @@ import type { BaseEvent } from 'main.core.events';
 import { Button, ButtonSize, ButtonColor } from 'ui.buttons';
 import type UserFieldControl from './user-field-control';
 import { Icon, Outline } from 'ui.icon-set.api.core';
+import { userFieldSettings } from './user-field-settings';
 
 // ui.viewer and ui.notification are loaded lazily on first click to avoid eager
 // loading heavy extensions for every UF widget. See #loadViewer() / #loadNotification().
@@ -203,7 +204,7 @@ export default class ItemMenu
 		const menuItem: MenuItem = this.#menu.addMenuItem({
 			id: 'copyToMe',
 			className: 'disk-uf-file-menu-item',
-			text: Loc.getMessage('DISK_UF_WIDGET_ITEM_MENU_SAVE_TO_DISK'),
+			text: userFieldSettings.getFilesTerminologyMessage('DISK_UF_WIDGET_ITEM_MENU_SAVE_TO_DISK'),
 			onclick: (event, item: MenuItem): void => {
 				item.getMenuWindow().close();
 				this.#runCopyToMe();
@@ -367,12 +368,39 @@ export default class ItemMenu
 		}
 		else
 		{
-			this.#menu.addMenuItem({
-				id: 'storage',
-				text: Text.encode(this.#item.customData.storage),
-				disabled: true,
-			});
+			const storageFolderUrl: ?string = this.#getStorageFolderUrl();
+			if (storageFolderUrl === null)
+			{
+				this.#menu.addMenuItem({
+					id: 'storage',
+					text: Text.encode(this.#item.customData.storage),
+					disabled: true,
+				});
+			}
+			else
+			{
+				this.#menu.addMenuItem({
+					id: 'storage',
+					text: Text.encode(this.#item.customData.storage),
+					href: storageFolderUrl,
+					target: '_blank',
+					onclick: (event: MouseEvent, item: MenuItem): void => {
+						item.getMenuWindow().close();
+					},
+				});
+			}
 		}
+	}
+
+	#getStorageFolderUrl(): ?string
+	{
+		const url = this.#item.customData.storageFolderUrl;
+		if (Type.isStringFilled(url) && url.startsWith('/') && url[1] !== '/' && url[1] !== '\\')
+		{
+			return url;
+		}
+
+		return null;
 	}
 
 	#canEdit(): boolean

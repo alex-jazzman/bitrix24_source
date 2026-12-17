@@ -20,12 +20,12 @@
 
 .b24-form {
 	--b24-primary-color: #0F58D0;
-	--b24-primary-text-color: #FFF;
+	--b24-primary-text-color: var(--ui-color-raw-text-fff, #FFF);
 	--b24-primary-hover-color: var(--b24-primary-color);
-	--b24-text-color: #000;
-	--b24-background-color: #FFF;
-	--b24-field-border-color: rgba(0, 0, 0, .1);
-	--b24-field-background-color: rgba(0, 0, 0, .08);
+	--b24-text-color: var(--ui-color-raw-text-000, #000);
+	--b24-background-color: var(--ui-color-raw-bg-fff, #FFF);
+	--b24-field-border-color: var(--ui-color-raw-text-000-a1, rgba(0, 0, 0, .1));
+	--b24-field-background-color: var(--ui-color-raw-text-000-a1, rgba(0, 0, 0, .08));
 	--b24-field-focus-background-color: #fff;
 	--b24-popup-background-color: #fff;
 	--b24-font-family-default: "Helvetica Neue", Helvetica, Arial, sans-serif;
@@ -34,12 +34,12 @@
 
 .b24-form-dark {
 	--b24-primary-color: #0F58D0;
-	--b24-primary-text-color: #FFF;
+	--b24-primary-text-color: var(--ui-color-raw-text-fff, #FFF);
 	--b24-primary-hover-color: var(--b24-primary-color);
-	--b24-text-color: #FFF;
-	--b24-background-color: #282D30;
-	--b24-field-border-color: rgba(255, 255, 255, .1);
-	--b24-field-background-color: rgba(255, 255, 255, .08);
+	--b24-text-color: var(--ui-color-raw-text-fff, #FFF);
+	--b24-background-color: var(--ui-color-raw-bg-223, #282D30);
+	--b24-field-border-color: var(--ui-color-raw-text-fff-a1, rgba(255, 255, 255, .1));
+	--b24-field-background-color: var(--ui-color-raw-text-fff-a1, rgba(255, 255, 255, .08));
 	--b24-field-focus-background-color: rgba(0, 0, 0, .17);
 	--b24-popup-background-color: #282D30;
 	--b24-font-family-default: "Open Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
@@ -127,12 +127,12 @@
 @media (prefers-color-scheme: dark) {
 	.b24-form-dark-auto {
 		--b24-primary-color: #0F58D0;
-		--b24-primary-text-color: #fff;
+		--b24-primary-text-color: var(--ui-color-raw-text-fff, #fff);
 		--b24-primary-hover-color: var(--b24-primary-color);
-		--b24-text-color: #FFF;
-		--b24-background-color: #282D30;
-		--b24-field-border-color: rgba(255, 255, 255, .1);
-		--b24-field-background-color: rgba(255, 255, 255, .08);
+		--b24-text-color: var(--ui-color-raw-text-fff, #FFF);
+		--b24-background-color: var(--ui-color-raw-bg-223, #282D30);
+		--b24-field-border-color: var(--ui-color-raw-text-fff-a1, rgba(255, 255, 255, .1));
+		--b24-field-background-color: var(--ui-color-raw-text-fff-a1, rgba(255, 255, 255, .08));
 		--b24-field-focus-background-color: rgba(0, 0, 0, .17);
 		--b24-font-family-default: "Open Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
 		--b24-font-family: var(--b24-font-family-default);

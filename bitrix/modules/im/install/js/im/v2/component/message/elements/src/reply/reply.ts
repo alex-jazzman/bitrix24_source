@@ -4,9 +4,15 @@ import { defineComponent } from 'ui.vue3';
 import { Feature, FeatureManager } from 'im.v2.lib.feature';
 import { Parser } from 'im.v2.lib.parser';
 import { Utils } from 'im.v2.lib.utils';
-import { FileType, EventType, MessageComponent } from 'im.v2.const';
+import { FileType, EventType, StickerType, MessageComponent } from 'im.v2.const';
 import { AvatarSize, BaseUiAvatar } from 'im.v2.component.elements.avatar';
-import { type ImModelChat, type ImModelMessage, type ImModelUser, type ImModelFile } from 'im.v2.model';
+import {
+	type ImModelChat,
+	type ImModelMessage,
+	type ImModelUser,
+	type ImModelFile,
+	type ImModelSticker,
+} from 'im.v2.model';
 
 import './css/reply-preview.css';
 
@@ -146,7 +152,10 @@ export const Reply = defineComponent({
 
 			return this.$store.getters['stickers/messages/isSticker'](this.replyMessage.id);
 		},
-		/** Sticker image URI of the original message (null if not a sticker or sticker data is not in store) */
+		/**
+		 * Static image of the quoted sticker (null if not a sticker or sticker data is not in store).
+		 * An animated sticker is shown by its frame: the thumbnail is tiny and needs no playback.
+		 */
 		stickerImageUri(): string | null
 		{
 			if (!this.replyMessage || !this.isSticker)
@@ -155,9 +164,13 @@ export const Reply = defineComponent({
 			}
 
 			const stickerId = this.$store.getters['stickers/messages/getStickerByMessageId'](this.replyMessage.id);
-			const sticker = this.$store.getters['stickers/get'](stickerId);
+			const sticker: ImModelSticker | null | undefined = this.$store.getters['stickers/get'](stickerId);
+			if (!sticker)
+			{
+				return null;
+			}
 
-			return sticker?.uri ?? null;
+			return sticker.type === StickerType.webm ? sticker.previewUri : sticker.uri;
 		},
 		/** Number of files attached to the original message */
 		galleryCount(): number

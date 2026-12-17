@@ -10,6 +10,7 @@ jn.define('im/messenger/core/messenger/core', (require, exports, module) => {
 	const { recentModel } = require('im/messenger/model');
 
 	const { Feature } = require('im/messenger/lib/feature');
+	const { ResetIntentOutcome, applyResetIntent } = require('im/messenger/lib/cache-reset');
 	const { MessengerParamsWriter } = require('im/messenger/lib/params');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { getLogger } = require('im/messenger/lib/logger');
@@ -28,6 +29,8 @@ jn.define('im/messenger/core/messenger/core', (require, exports, module) => {
 
 		async initDatabase()
 		{
+			this.cacheResetApplied = false;
+
 			if (!this.config.localStorage.enable)
 			{
 				Feature.disableLocalStorage();
@@ -51,6 +54,62 @@ jn.define('im/messenger/core/messenger/core', (require, exports, module) => {
 			if (isClearDatabase)
 			{
 				this.createDatabaseTableInstances();
+			}
+
+			await this.applyResetIntent();
+		}
+
+		async initStoreManager()
+		{
+			await super.initStoreManager();
+			await this.restorePreservedDrafts();
+		}
+
+		async restorePreservedDrafts()
+		{
+			if (!this.cacheResetApplied)
+			{
+				return;
+			}
+
+			try
+			{
+				const drafts = await this.repository.draft.getDraftList();
+				if (drafts?.length > 0)
+				{
+					await this.store.dispatch('draftModel/setFromLocalDatabase', drafts);
+				}
+			}
+			catch (error)
+			{
+				logger.error('MessengerCore.initStoreManager: preserved drafts load failed', error);
+			}
+		}
+
+		/**
+		 * @desc Clears the recoverable cache requested by the sync reset signal before the store is
+		 * loaded from the database. A failure is logged only: the intent stays and is applied on the
+		 * next start.
+		 * @param {object} [params]
+		 * @param {ResetIntentStorage} [params.intentStorage]
+		 * @return {Promise<void>}
+		 */
+		async applyResetIntent({ intentStorage } = {})
+		{
+			if (!Feature.isLocalStorageEnabled || Feature.isLocalStorageReadOnlyModeEnable)
+			{
+				return;
+			}
+
+			try
+			{
+				const outcome = await applyResetIntent({ repository: this.repository, intentStorage });
+				this.cacheResetApplied = outcome === ResetIntentOutcome.applied;
+				logger.log('MessengerCore.applyResetIntent:', outcome);
+			}
+			catch (error)
+			{
+				logger.error('MessengerCore.applyResetIntent error', error);
 			}
 		}
 

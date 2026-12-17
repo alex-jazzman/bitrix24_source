@@ -1,21 +1,12 @@
 import { NotificationTemplateType } from 'booking.const';
 import { Duration } from 'booking.lib.duration';
 import { type TemplateTypePreselectionContext } from 'booking.model.resource-creation-wizard';
+import { type MultidayTemplateAvailability, type TemplateTypeSelection } from './types';
 
 const unitDurations = Duration.getUnitDurations();
 
 export const SlotLengthLimitWithoutMultiday = (unitDurations.H * 12) / unitDurations.i;
 export const MultidaySlotThresholdMinutes = (unitDurations.H * 24) / unitDurations.i;
-
-export type TemplateTypeSelection = {
-	templateTypeInfo: string,
-	templateTypeConfirmation: string,
-};
-
-export type MultidayTemplateAvailability = {
-	templateTypeInfo: boolean,
-	templateTypeConfirmation: boolean,
-};
 
 type NotificationTemplate = {
 	type: string,

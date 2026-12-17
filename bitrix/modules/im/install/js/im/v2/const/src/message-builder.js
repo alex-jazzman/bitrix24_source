@@ -54,10 +54,16 @@ export type UnorderedListBlockType = BaseBlock & {
 	fold?: Fold,
 };
 
+export type MapBlockAction = {
+	type: typeof FooterElementBehavior.linkButton,
+	url: string,
+};
+
 export type MapBlockType = BaseBlock & {
 	imageUrl: string,
 	text?: string,
 	status?: string,
+	action?: MapBlockAction,
 };
 
 export type LineDividerBlockType = BaseBlock;

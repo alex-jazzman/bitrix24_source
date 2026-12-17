@@ -22,6 +22,15 @@ export type MountOptions = {
 	ai?: AiOptions,
 };
 
+async function reopenInitialPage(editor: SdkEditor, entry: unknown, shouldReopen: () => boolean): Promise<void>
+{
+	await editor.ready;
+	if (shouldReopen())
+	{
+		await editor.open?.(Type.isString(entry) && entry !== '' ? entry : 'index.html');
+	}
+}
+
 export function mount(container: HTMLElement, options: MountOptions): unknown
 {
 	validateAiOptions(options.ai);
@@ -29,8 +38,14 @@ export function mount(container: HTMLElement, options: MountOptions): unknown
 	let errorMessage: HTMLElement | null = null;
 	let observer: MutationObserver | null = null;
 	let failedAction: string | null = null;
+	let initialReadBlocked = false;
 	let frame: HTMLIFrameElement | null = null;
 	const onLoadResult = (error: SdkFailure | null, action: string): void => {
+		if (action === 'read')
+		{
+			initialReadBlocked = error?.code === 'initial-admission-failed';
+		}
+
 		if (Type.isNull(frame) || !container.contains(frame))
 		{
 			return;
@@ -83,6 +98,7 @@ export function mount(container: HTMLElement, options: MountOptions): unknown
 		options.features?.uploadMode,
 		options.ai?.initialAdmission,
 	);
+	const entry = options.editorOptions?.entry;
 	const editor = sdkMount(container, {
 		...options.editorOptions,
 		adapter,
@@ -91,11 +107,20 @@ export function mount(container: HTMLElement, options: MountOptions): unknown
 	if (Type.isObjectLike(editor) && Object.isExtensible(editor))
 	{
 		const instance = editor as MountedEditor;
+		const openAdmission = (): void => {
+			const wasPending = adapter.admissionPending;
+			adapter.releaseAdmission();
+			if (wasPending)
+			{
+				void reopenInitialPage(instance, entry, () => initialReadBlocked && frame !== null
+					&& container.contains(frame)).catch(() => {});
+			}
+		};
 		const ai = new AiCycle(
 			instance,
 			options.ai,
 			() => adapter.admissionPending,
-			() => adapter.releaseAdmission(),
+			openAdmission,
 			adapter,
 		);
 		instance.ai = ai;

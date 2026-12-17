@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
-(function (exports, main_core, main_core_events, im_v2_const, im_v2_application_core) {
+(function (exports, main_core, main_core_events, im_v2_application_core, im_v2_const) {
 	'use strict';
 
 	const prepareRequestData = data => {
@@ -50,6 +50,17 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	};
 
 	const runAction = (action, config = {}) => {
+		return runActionWithResponse(action, config).then(response => response.data, response => {
+			throw response.errors;
+		});
+	};
+
+	/**
+	 * Keeps the whole answer instead of its data. An action that refuses a part of the request
+	 * answers with data and errors at once - such an answer arrives here rejected, with the data
+	 * the server did accept.
+	 */
+	const runActionWithResponse = (action, config = {}) => {
 		const preparedConfig = {
 			...config,
 			data: prepareRequestData(config.data)
@@ -59,16 +70,20 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 	const runActionWithRetries = (action, config, retriesLeft = null) => {
 		return new Promise((resolve, reject) => {
 			main_core.ajax.runAction(action, config).then(response => {
-				return resolve(response.data);
+				return resolve(response);
 			}).catch(response => {
 				const errors = main_core.Type.isArray(response?.errors) ? response.errors.filter(error => main_core.Type.isObject(error)) : [];
+				const normalizedResponse = {
+					...(main_core.Type.isObject(response) ? response : {}),
+					errors
+				};
 				if (retriesLeft === 0) {
-					return reject(errors);
+					return reject(normalizedResponse);
 				}
 				if (needRetryRequest(errors)) {
 					return resolve(handleErrors(action, config, errors, retriesLeft));
 				}
-				return reject(errors);
+				return reject(normalizedResponse);
 			});
 		});
 	};
@@ -122,6 +137,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 
 	exports.callBatch = callBatch;
 	exports.runAction = runAction;
+	exports.runActionWithResponse = runActionWithResponse;
 
-})(this.BX.Messenger.v2.Lib = this.BX.Messenger.v2.Lib || {}, BX, BX.Event, BX.Messenger.v2.Const, BX.Messenger.v2.Application);
+})(this.BX.Messenger.v2.Lib = this.BX.Messenger.v2.Lib || {}, BX, BX.Event, BX.Messenger.v2.Application, BX.Messenger.v2.Const);
 //# sourceMappingURL=rest.bundle.js.map

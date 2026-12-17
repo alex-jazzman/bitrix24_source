@@ -14,6 +14,7 @@ use Bitrix\Crm\Search;
 use Bitrix\Crm\Service\Container;
 use Bitrix\Crm\Service\UserPermissions;
 use Bitrix\Crm\UI\EntitySelector;
+use Bitrix\Crm\V2\Internal\Service\SystemField\LegacyRowConcealment;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\ORM\Fields\Relations\Reference;
 use Bitrix\Main\ORM\Query\Join;
@@ -306,6 +307,15 @@ abstract class EntityProvider extends BaseProvider
 		}
 
 		$ids = $this->filterOutNonExistentEntryIds($ids);
+		if (count($ids) > 1)
+		{
+			// Every item is cut by the pipeline of its record: the rules of the pipelines are read at once before them.
+			(new LegacyRowConcealment())->readPipelines(
+				$this->getEntityTypeId(),
+				null,
+				(int)Container::getInstance()->getContext()->getUserId(),
+			);
+		}
 
 		//todo remove queries in cycle!
 		foreach ($ids as $entryId)

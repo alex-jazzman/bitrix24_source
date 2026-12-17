@@ -9,7 +9,7 @@ export const WaitListItemAddClient = {
 		BookingCardAddClient,
 	},
 	props: {
-		/** @type{ WaitListCardDataService } */
+		/** @type{ WaitListCardData } */
 		cardDataService: {
 			type: Object,
 			required: true,

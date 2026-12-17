@@ -134,7 +134,7 @@ export class CopilotManager
 			researchEnabled: false,
 			forceSearchEnabled: false,
 			agentModeEnabled: false,
-			mcpAuth: null,
+			mcpAuths: [],
 		});
 
 		this.#draftFetchPromise = this.#fetchDraftInBackground();
@@ -204,16 +204,30 @@ export class CopilotManager
 		}
 	}
 
+	// nobody awaits the carry-over, so an unexpected failure of it must not leave the method as a
+	// rejection: it would land as an unhandled one on whatever runs at that moment
 	async #transferDraftMcpSelection(fromDialogId: ?string, toDialogId: string): Promise<void>
+	{
+		try
+		{
+			await this.#carryDraftMcpSelectionOver(fromDialogId, toDialogId);
+		}
+		catch (error)
+		{
+			Logger.warn('CopilotManager: draft mcp selection transfer failed', error);
+		}
+	}
+
+	async #carryDraftMcpSelectionOver(fromDialogId: ?string, toDialogId: string): Promise<void>
 	{
 		if (!FeatureManager.isFeatureAvailable(Feature.isAiAssistantMcpSelectionRestoreAvailable) || !fromDialogId)
 		{
 			return;
 		}
 
-		const mcpAuth = this.store.getters['copilot/chats/getMcpAuth'](fromDialogId);
+		const mcpAuths = this.store.getters['copilot/chats/getMcpAuths'](fromDialogId);
 		await this.store.dispatch('copilot/chats/migrate', { fromDialogId, toDialogId });
-		if (!mcpAuth?.id)
+		if (mcpAuths.length === 0)
 		{
 			return;
 		}
@@ -226,7 +240,9 @@ export class CopilotManager
 			return;
 		}
 
-		void new McpSelection().save({ dialogId: toDialogId, mcpAuth });
+		// the set is saved as a whole: if one connection went away the server refuses all of it and
+		// the service rolls the chat back and leaves the refusal status on it
+		await new McpSelection().save({ dialogId: toDialogId, mcpAuths });
 	}
 
 	async handleRecentListResponse(copilotData: JsonObject): Promise

@@ -2,6 +2,8 @@
  * @module im/messenger/controller/sidebar-v2/factory
  */
 jn.define('im/messenger/controller/sidebar-v2/factory', (require, exports, module) => {
+	const { requireLazy } = require('require-lazy');
+	const { Feature } = require('im/messenger/lib/feature');
 	const { DialogHelper } = require('im/messenger/lib/helper');
 
 	const SidebarType = {
@@ -13,6 +15,7 @@ jn.define('im/messenger/controller/sidebar-v2/factory', (require, exports, modul
 		copilot: 'copilot',
 		bot: 'bot',
 		comments: 'comments',
+		openline: 'openline',
 	};
 
 	const SidebarImplementation = {
@@ -24,6 +27,7 @@ jn.define('im/messenger/controller/sidebar-v2/factory', (require, exports, modul
 		[SidebarType.copilot]: 'im:messenger/controller/sidebar-v2/controller/copilot',
 		[SidebarType.bot]: 'im:messenger/controller/sidebar-v2/controller/bot',
 		[SidebarType.comments]: 'im:messenger/controller/sidebar-v2/controller/comment',
+		[SidebarType.openline]: 'im:messenger/controller/sidebar-v2/controller/openline',
 	};
 
 	class SidebarLazyFactory
@@ -100,7 +104,7 @@ jn.define('im/messenger/controller/sidebar-v2/factory', (require, exports, modul
 			this.preloadInProgress = true;
 
 			setTimeout(async () => {
-				const extensions = [...new Set(Object.values(SidebarImplementation))].filter(Boolean);
+				const extensions = this.getPreloadExtensions();
 				for (const ext of extensions)
 				{
 					// eslint-disable-next-line no-await-in-loop
@@ -109,6 +113,22 @@ jn.define('im/messenger/controller/sidebar-v2/factory', (require, exports, modul
 				this.preloadInProgress = false;
 				this.preloadCompleted = true;
 			}, delay);
+		}
+
+		/**
+		 * The sidebar of the openline chat is opened only from the native chat: the legacy WebView chat
+		 * never needs it.
+		 *
+		 * @public
+		 * @return {Array<string>}
+		 */
+		getPreloadExtensions()
+		{
+			const types = Object.keys(SidebarImplementation).filter((type) => {
+				return type !== SidebarType.openline || Feature.isOpenlinesNativeDialogAvailable;
+			});
+
+			return [...new Set(types.map((type) => SidebarImplementation[type]))].filter(Boolean);
 		}
 	}
 
@@ -122,6 +142,12 @@ jn.define('im/messenger/controller/sidebar-v2/factory', (require, exports, modul
 		if (!helper)
 		{
 			return null;
+		}
+
+		// an operator of an unanswered session is a guest of the chat, but still needs the session card
+		if (helper.isOpenlines)
+		{
+			return SidebarType.openline;
 		}
 
 		if (helper.isCurrentUserGuest)

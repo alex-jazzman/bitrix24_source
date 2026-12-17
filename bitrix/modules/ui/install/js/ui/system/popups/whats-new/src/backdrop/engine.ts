@@ -1,5 +1,4 @@
 import { Dom, Event, Tag } from 'main.core';
-import 'main.polyfill.intersectionobserver';
 
 import {
 	type WhatsNewBackdropContext,

@@ -14,6 +14,7 @@ export type LicenseNotificationPopupParams = {
 	expireDate: number,
 	blockDate: number,
 	isExpired: boolean,
+	isBlocked?: boolean,
 	isCIS: boolean,
 	type: 'popup',
 	popupType: string,

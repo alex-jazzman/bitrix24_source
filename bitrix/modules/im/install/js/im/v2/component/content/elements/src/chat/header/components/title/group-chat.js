@@ -2,6 +2,7 @@ import { LineLoader } from 'im.v2.component.elements.loader';
 import { EditableChatTitle } from 'im.v2.component.elements.chat-title';
 import { FadeAnimation } from 'im.v2.component.animation';
 import { PhraseByLinkType, hasEntityLink } from 'im.v2.component.elements.entity-link';
+import { Analytics } from 'im.v2.lib.analytics';
 
 import { EntityControl } from '../entity-control/entity-control';
 import { UserCounter } from './user-counter';
@@ -44,6 +45,13 @@ export const GroupChatTitle = {
 			return this.dialog.entityLink?.url ?? '';
 		},
 	},
+	methods:
+	{
+		onEntityClick(): void
+		{
+			Analytics.getInstance().chatEntities.onHeaderEntityLinkClick(this.dialogId);
+		},
+	},
 	template: `
 		<div class="bx-im-chat-header__info">
 			<EditableChatTitle :dialogId="dialogId" @newTitleSubmit="$emit('newTitle', $event)" />
@@ -57,6 +65,8 @@ export const GroupChatTitle = {
 							:text="entityText"
 							:url="entityUrl"
 							data-testid="im-chat-header-entity-btn"
+							@click="onEntityClick"
+							@auxclick.middle="onEntityClick"
 						/>
 					</slot>
 				</div>

@@ -1,0 +1,19 @@
+<?php
+$MESS['BRCW_TYPE_ERROR_ALREADY_DELETED'] = 'This type has already been deleted.';
+$MESS['BRCW_TYPE_ERROR_REMOVE_FAILED'] = 'Could not delete the type. Please try again.';
+$MESS['BRCW_TYPE_REMOVED_NOTIFY'] = 'Type deleted';
+$MESS['BRCW_TYPE_REMOVE_ADS_WARNING'] = 'The "#NAME#" card will disappear from the first step of resource creation.';
+$MESS['BRCW_TYPE_REMOVE_NO_TARGET'] = 'There are no other types. Create one using the "Create custom type" button to move the resources to it.';
+$MESS['BRCW_TYPE_REMOVE_TEXT'] = 'The "#NAME#" type will be deleted. It cannot be restored.';
+$MESS['BRCW_TYPE_REMOVE_TARGET_TITLE'] = 'Select where to move resources of this type';
+$MESS['BRCW_TYPE_REMOVE_TITLE'] = 'Delete resource type';
+$MESS['BRCW_TYPE_REMOVE_WITH_RESOURCES_TEXT_PLURAL_0'] = 'The "#NAME#" type has #COUNT# resource. The resource will be moved to the selected type, and its bookings, schedule, services and notifications will not change. The type cannot be restored.';
+$MESS['BRCW_TYPE_REMOVE_WITH_RESOURCES_TEXT_PLURAL_1'] = 'The "#NAME#" type has #COUNT# resources. The resources will be moved to the selected type, and their bookings, schedule, services and notifications will not change. The type cannot be restored.';
+$MESS['BRCW_TYPE_REMOVE_WITH_RESOURCES_TEXT_PLURAL_2'] = 'The "#NAME#" type has #COUNT# resources. The resources will be moved to the selected type, and their bookings, schedule, services and notifications will not change. The type cannot be restored.';
+$MESS['BRCW_TYPE_REMOVE_YES'] = 'Yes, delete';
+$MESS['BRCW_TYPE_TARGET_EMPTY'] = 'Not filled';
+$MESS['BRCW_TYPE_TARGET_ERROR_DELETED'] = 'This type has been deleted. Select another one.';
+$MESS['BRCW_TYPE_TARGET_ITEM_RESOURCES_PLURAL_0'] = '#NAME# · #COUNT# resource';
+$MESS['BRCW_TYPE_TARGET_ITEM_RESOURCES_PLURAL_1'] = '#NAME# · #COUNT# resources';
+$MESS['BRCW_TYPE_TARGET_ITEM_RESOURCES_PLURAL_2'] = '#NAME# · #COUNT# resources';
+$MESS['BRCW_TYPE_TARGET_LABEL'] = 'New type for resources';

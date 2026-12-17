@@ -7,7 +7,7 @@ export const ConferenceUtil = {
 
 	isValidCode(code: string): boolean
 	{
-		return /^([\d.a-z-]+)$/i.test(code);
+		return Type.isStringFilled(code) && /^([\d.a-z-]+)$/i.test(code);
 	},
 
 	isCurrentPortal(url: string): boolean

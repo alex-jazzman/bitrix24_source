@@ -55,6 +55,7 @@ function sanitizeOptions(options: SidePanelLinkOptions): SliderOptions
 export const CrmSettingsHubSidePanelLink = defineComponent({
 	name: 'CrmSettingsHubSidePanelLink',
 	components: { CrmSettingsHubConfigSettingView },
+	inheritAttrs: false,
 	props: {
 		settingId: {
 			type: String as PropType<SettingId>,
@@ -64,20 +65,14 @@ export const CrmSettingsHubSidePanelLink = defineComponent({
 			type: String,
 			required: true,
 		},
-		title: {
-			type: String,
-			required: true,
-		},
-		description: {
-			type: String,
-			default: '',
-		},
 	},
 	emits: ['activate'],
 	setup(props): Object
 	{
 		const navigation = useNavigationContext();
 		const navigationTarget = computed(() => navigation.get(props.navigationId));
+		const title = computed(() => navigationTarget.value?.meta.title ?? '');
+		const description = computed(() => navigationTarget.value?.meta.description ?? '');
 		const normalizedUrl = computed((): string | null => {
 			return navigationTarget.value?.available === true
 				? normalizeSafeUrl(navigationTarget.value.url)
@@ -141,10 +136,11 @@ export const CrmSettingsHubSidePanelLink = defineComponent({
 			}
 		};
 
-		return { activate, target, unavailable, disabledReason };
+		return { activate, description, disabledReason, navigationTarget, target, title, unavailable };
 	},
 	template: `
 		<CrmSettingsHubConfigSettingView
+			v-if="navigationTarget !== null"
 			:data-testid="$attrs['data-testid'] ?? ('crm-settings-hub-application-setting-' + settingId)"
 			:setting-id="settingId"
 			:title="title"

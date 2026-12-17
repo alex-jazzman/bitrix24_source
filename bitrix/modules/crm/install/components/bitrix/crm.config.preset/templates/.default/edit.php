@@ -57,7 +57,8 @@ $APPLICATION->IncludeComponent('bitrix:crm.config.preset.edit',	'',	array(
 		'PRESET_UFIELDS_URL' => $arResult['FOLDER'].$arResult['URL_TEMPLATES']['ufields'],
 		'AJAX_MODE' => 'Y',
 		'AJAX_OPTION_SHADOW' => 'N',
-		'AJAX_OPTION_JUMP' => 'N'
+		'AJAX_OPTION_JUMP' => 'N',
+		'AJAX_OPTION_HISTORY' => !empty($arParams['SETTINGS_HUB_URL']) ? 'N' : 'Y'
 	),
 	$component
 );?>

@@ -1,11 +1,11 @@
 .crm-entity-info
 {
-	background-color: #f8fafb;
+	background-color: var(--ui-color-raw-bg-fff, #f8fafb);
 }
 
 .bx-crm-view-fieldset-title
 {
-	background: url("images/crm/mini-sprite.png") repeat-x scroll 0 -200px #F8FAFB
+	background: url("images/crm/mini-sprite.png") repeat-x scroll 0 -200px var(--ui-color-raw-bg-fff, #F8FAFB)
 }
 
 .crm-navigation-prev
@@ -19,5 +19,5 @@
 
 .crm-entity-info-field-person
 {
-	background-color:#EBF1F3;
+	background-color:var(--ui-color-raw-bg-eff, #EBF1F3);
 }

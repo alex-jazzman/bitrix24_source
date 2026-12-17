@@ -434,7 +434,9 @@ export class Sprint extends Entity
 		}
 
 		items.forEach((itemParams: ItemParams) => {
-			const item = Item.buildItem(itemParams);
+			const item = Item.buildItem(itemParams, {
+				allowSubTasksToggle: !this.isCompleted(),
+			});
 			item.setDisableStatus(this.isDisabled());
 			item.setShortView(this.getShortView());
 			this.items.set(item.getId(), item);
@@ -735,7 +737,7 @@ export class Sprint extends Entity
 			{
 				if (this.subTaskLoadingRequest.parentItem !== parentItem)
 				{
-					parentItem.getToggle().unDisable();
+					parentItem.getToggle()?.unDisable();
 				}
 
 				return;
@@ -773,11 +775,13 @@ export class Sprint extends Entity
 
 	onChangeName(baseEvent: BaseEvent)
 	{
+		const previousName = this.getName();
 		this.setName(baseEvent.getData());
 
 		this.emit('changeSprintName', {
 			sprintId: this.getId(),
-			name: this.getName()
+			name: this.getName(),
+			previousName,
 		});
 	}
 
@@ -989,6 +993,9 @@ export class Sprint extends Entity
 	activateSubTaskLoading(subTasks: SubTasks): SubTaskLoadingRequest
 	{
 		const parentItem = subTasks.getParentItem();
+		parentItem.beginSubTasksLoading?.();
+		parentItem.getToggle()?.beginShow();
+		subTasks.showLoading();
 		this.subTaskLoadingRequest = {
 			parentItem,
 			subTasks,
@@ -1029,7 +1036,11 @@ export class Sprint extends Entity
 			&& request.subTasks.isEmpty()
 			&& request.subTasks.getNode() === request.node)
 		{
-			request.subTasks.removeYourself();
+			request.subTasks.reset();
+			if (request.parentItem.getSubTasks() === request.subTasks)
+			{
+				request.parentItem.resetSubTasks?.();
+			}
 		}
 	}
 

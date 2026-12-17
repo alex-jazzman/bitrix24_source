@@ -1,5 +1,5 @@
 .document-view-sms {
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 }
 
 .document-view-sms-slider {
@@ -11,18 +11,18 @@
 }
 
 .document-view-sms-block-title {
-	border-bottom: 1px solid #e1e3e5;
+	border-bottom: 1px solid var(--ui-color-raw-border-eee, #e1e3e5);
 }
 
 .document-view-sms-title {
-	color: #555c6d;
+	color: var(--ui-color-raw-text-556, #555c6d);
 	font-family: var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
 }
 
 .document-view-sms-block-option {
-	background-color: #f8fafb;
-	border-bottom: 1px solid #f3f5f6;
+	background-color: var(--ui-color-raw-bg-fff, #f8fafb);
+	border-bottom: 1px solid var(--ui-color-raw-border-fff, #f3f5f6);
 	padding-top: 7px;
 	padding-bottom: 7px;
 }
@@ -30,24 +30,24 @@
 .document-view-sms-option {
 	font-size: 13px;
 	line-height: 19px;
-	color: #b0b7bd;
+	color: var(--ui-color-raw-text-bbb, #b0b7bd);
 }
 
 .document-view-sms-option:nth-child(2) {
-	color: #525c69;
+	color: var(--ui-color-raw-text-556, #525c69);
 	margin-top: 4px;
 }
 
 .document-view-sms-option-value {
-	color: #0063c6;
+	color: var(--ui-color-raw-text-06c, #0063c6);
 	padding-bottom: 2px;
-	border-bottom: 1px dashed #7baee0;
+	border-bottom: 1px dashed var(--ui-color-raw-border-7ae, #7baee0);
 	transition: all .3s linear;
 	cursor: pointer;
 }
 
 .document-view-sms-option-value:hover {
-	border-color: #0063c6;
+	border-color: var(--ui-color-raw-border-06c, #0063c6);
 }
 
 .document-view-sms-option-value-recipient {
@@ -71,8 +71,8 @@
 	padding: 12px 25px 14px 19px;
 	outline: none;
 	border: none;
-	border-bottom: 1px solid #f3f5f6;
-	color: #000;
+	border-bottom: 1px solid var(--ui-color-raw-border-fff, #f3f5f6);
+	color: var(--ui-color-raw-text-000, #000);
 	line-height: 19px;
 	width: 100%;
 	min-height: 77px;
@@ -84,11 +84,11 @@
 }
 
 .document-view-sms-symbol-text {
-	color: #b0b7bd;
+	color: var(--ui-color-raw-text-bbb, #b0b7bd);
 	font: 12px/20px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
 }
 
 .document-view-sms-symbol-sum {
-	color: #89929e;
+	color: var(--ui-color-raw-text-899, #89929e);
 }

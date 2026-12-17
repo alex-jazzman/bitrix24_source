@@ -9,6 +9,12 @@
 	padding-right: 0.5em;
 	text-decoration: none;
 }
+.modern-page-navigation a:not(.modern-page-current),
+.modern-page-navigation a:not(.modern-page-current):hover,
+.modern-page-navigation a:not(.modern-page-current):focus
+{
+	text-decoration: underline;
+}
 .modern-page-navigation a.modern-page-previous {
 	border-right-width: 1px;
 	border-right-style: solid;

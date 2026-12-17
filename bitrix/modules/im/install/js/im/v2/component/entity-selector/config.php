@@ -54,6 +54,7 @@ return [
 		'main.popup',
 		'ui.a11y',
 		'ui.buttons',
+		'ui.cnt',
 		'ui.entity-selector',
 		'ui.icon-set.api.core',
 		'ui.icon-set.api.vue',

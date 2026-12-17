@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Crm = this.BX.Crm || {};
-(function (exports, crm_ai_nameService, crm_timeline_tools, main_core, main_core_events, main_date, ui_notification, ui_textEditor, ui_vue3, main_popup, ui_infoHelper, ui_analytics, location_core, location_widget, calendar_controls, calendar_planner, calendar_util, ui_designTokens, ui_entitySelector, ui_system_alert, ui_system_alert_vue, calendar_sectionmanager, ui_sidepanel, crm_clientSelector, ui_uploader_tileWidget, crm_field_colorSelector, ui_vue3_directives_hint, crm_field_pingSelector) {
+(function (exports, crm_common, crm_ai_nameService, crm_timeline_tools, main_core, main_core_events, main_date, ui_notification, ui_textEditor, ui_vue3, main_popup, ui_infoHelper, ui_analytics, location_core, location_widget, calendar_controls, calendar_planner, calendar_util, ui_designTokens, ui_entitySelector, ui_system_alert, ui_system_alert_vue, calendar_sectionmanager, ui_sidepanel, crm_clientSelector, ui_uploader_tileWidget, crm_field_colorSelector, ui_vue3_directives_hint, crm_field_pingSelector) {
 	'use strict';
 
 	BX.Location = BX.Location || {};
@@ -3581,6 +3581,15 @@ this.BX.Crm = this.BX.Crm || {};
 			});
 			this.#layoutComponent = this.#layoutApp.mount(this.#container);
 		}
+		destroy() {
+			main_core_events.EventEmitter.unsubscribe(Events.EVENT_UPDATE_CLICK, this.onUpdateHandler);
+			main_core_events.EventEmitter.unsubscribe(Events.EVENT_REPEAT_CLICK, this.onRepeatHandler);
+			this.#layoutApp?.unmount();
+			this.#layoutApp = null;
+			this.#layoutComponent = null;
+			this.#textEditor?.destroy();
+			this.#textEditor = null;
+		}
 		getTextEditor() {
 			if (this.#textEditor !== null) {
 				return this.#textEditor;
@@ -3860,6 +3869,11 @@ this.BX.Crm = this.BX.Crm || {};
 						analytics
 					}).then(response => {
 						this.#currentUser = this.#user;
+						if (main_core.Type.isInteger(this.#ownerTypeId) && this.#ownerTypeId > 0 && main_core.Type.isInteger(this.#ownerId) && this.#ownerId > 0) {
+							BX.Crm.EntityEvent.fireUpdate(this.#ownerTypeId, this.#ownerId, '', {
+								updateSource: BX.Crm.EntityEvent.updateSources.activity
+							});
+						}
 						resolve(response);
 					}).catch(reject);
 				}).catch(reject);
@@ -4172,5 +4186,5 @@ this.BX.Crm = this.BX.Crm || {};
 	exports.TodoEditorMode = TodoEditorMode;
 	exports.TodoEditorV2 = TodoEditorV2;
 
-})(this.BX.Crm.Activity = this.BX.Crm.Activity || {}, BX.Crm.AI, BX.Crm.Timeline, BX, BX.Event, BX.Main, BX.UI.Notification, BX.UI.TextEditor, BX.Vue3, BX.Main, BX.UI, BX.UI.Analytics, BX.Location.Core, BX.Location.Widget, BX.Calendar.Controls, BX.Calendar, BX.Calendar, window, BX.UI.EntitySelector, BX.UI.System.Alert, BX.UI.System.Alert.Vue, BX.Calendar, BX, BX.Crm, BX.UI.Uploader, BX.Crm.Field, BX.Vue3.Directives, BX.Crm.Field);
+})(this.BX.Crm.Activity = this.BX.Crm.Activity || {}, BX, BX.Crm.AI, BX.Crm.Timeline, BX, BX.Event, BX.Main, BX.UI.Notification, BX.UI.TextEditor, BX.Vue3, BX.Main, BX.UI, BX.UI.Analytics, BX.Location.Core, BX.Location.Widget, BX.Calendar.Controls, BX.Calendar, BX.Calendar, window, BX.UI.EntitySelector, BX.UI.System.Alert, BX.UI.System.Alert.Vue, BX.Calendar, BX, BX.Crm, BX.UI.Uploader, BX.Crm.Field, BX.Vue3.Directives, BX.Crm.Field);
 //# sourceMappingURL=todo-editor-v2.bundle.js.map

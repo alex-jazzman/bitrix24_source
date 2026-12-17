@@ -77,6 +77,7 @@ $migration->table('b_perf_sql')->create(function (\Bitrix\Main\UpdateSystem\Migr
 	$columns->int('FETCHED_LENGTH');
 	$columns->char('HAS_BIG_FIELDS', 1)->default('N');
 	$columns->int('AGENT_ID');
+	$columns->double('START_TIME');
 	$table->addPrimaryKey('ID');
 	$table->addUniqueIndex('IX_B_PERF_SQL_0', ['HIT_ID', 'NN']);
 	$table->addIndex('IX_B_PERF_SQL_1', ['COMPONENT_ID']);
@@ -128,6 +129,7 @@ $migration->table('b_perf_cache')->create(function (\Bitrix\Main\UpdateSystem\Mi
 	$columns->text('INIT_DIR');
 	$columns->text('FILE_NAME');
 	$columns->text('FILE_PATH');
+	$columns->double('START_TIME');
 	$table->addPrimaryKey('ID');
 	$table->addUniqueIndex('IX_B_PERF_CACHE_0', ['HIT_ID', 'NN']);
 	$table->addIndex('IX_B_PERF_CACHE_1', ['COMPONENT_ID']);

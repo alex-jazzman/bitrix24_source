@@ -1,2 +1,3 @@
 <?php
 $MESS["BRCW_CHOOSE_CATEGORY_YOUR_TYPE"] = "Other";
+$MESS['BRCW_DEFAULT_RESOURCE_NAME'] = 'New resource';

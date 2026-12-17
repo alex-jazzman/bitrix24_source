@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Disk = this.BX.Disk || {};
-(function (exports, main_core, ui_uploader_vue, main_popup, ui_uploader_tileWidget, main_core_events, ui_uploader_core, ui_buttons, ui_iconSet_api_core, ui_system_menu, ui_infoHelper, disk_document, ui_vue3_components_richLoc, ui_icons_generator, ui_iconSet_api_vue, ui_iconSet_outline, ui_system_alert, ui_system_alert_vue, ui_system_typography_vue) {
+(function (exports, main_core, ui_uploader_vue, main_popup, ui_uploader_tileWidget, main_core_events, ui_uploader_core, disk_thumbnail, ui_buttons, ui_iconSet_api_core, ui_system_menu, ui_infoHelper, disk_document, ui_vue3_components_richLoc, ui_icons_generator, ui_iconSet_api_vue, ui_iconSet_outline, ui_system_alert, ui_system_alert_vue, ui_system_typography_vue) {
 	'use strict';
 
 	class HtmlParser {
@@ -9,13 +9,142 @@ this.BX.Disk = this.BX.Disk || {};
 		#parserId = 'diskfile0';
 		#tag = '[DISK FILE ID=#id#]';
 		#regexp = /\[(?:DOCUMENT ID|DISK FILE ID)=(n?[0-9]+)\]/ig;
+		#insertions = [];
+		#source = '';
+		#inserting = false;
+		#setting = false;
+		#pendingEdit = null;
+		#visualBody = null;
+		#visualInputHandler = null;
 		syncHighlightsDebounced = null;
 		constructor(form) {
 			this.#form = form;
 			this.syncHighlightsDebounced = main_core.Runtime.debounce(this.syncHighlights, 500, this);
+			this.#visualInputHandler = this.#handleVisualInput.bind(this);
 
 			// BBCode Parser Registration ([DISK FILE ID=190])
 			main_core_events.EventEmitter.emit(this.#form.getEventObject(), 'OnParserRegister', this.getParser());
+			this.#bindEditorEvents();
+		}
+		#bindEditorEvents() {
+			main_core_events.EventEmitter.subscribe(this.getHtmlEditor(), 'OnContentChanged', event => {
+				if (!this.#inserting) {
+					this.#syncInsertions(event.getData()[0]);
+					this.#insertions.forEach(insertion => {
+						if (!insertion.left && !insertion.right) {
+							this.#captureDelimiters(insertion);
+						}
+					});
+				}
+			});
+			const editor = this.getHtmlEditor();
+			['OnUndo', 'OnRedo'].forEach(name => {
+				main_core_events.EventEmitter.subscribe(editor, name, () => {
+					this.#insertions = [];
+					this.#pendingEdit = null;
+				});
+			});
+			main_core_events.EventEmitter.subscribe(editor, 'OnSetViewBefore', () => {
+				if (editor.GetViewMode() === 'wysiwyg') {
+					this.#validateDomDelimiters();
+				}
+			});
+			main_core_events.EventEmitter.subscribe(editor, 'OnSetContentAfter', () => {
+				if (!this.#setting && !this.#inserting) {
+					this.#insertions = [];
+					this.#source = '';
+					this.#pendingEdit = null;
+				}
+			});
+			this.#bindSourceEvents(editor);
+			this.#bindVisualEvents();
+			main_core_events.EventEmitter.subscribe(editor, 'OnIframeReInit', () => {
+				if (this.#visualBody === editor.GetIframeDoc().body) {
+					return;
+				}
+				this.#insertions = [];
+				this.#source = '';
+				this.#pendingEdit = null;
+				this.#bindVisualEvents();
+			});
+		}
+		#bindVisualEvents() {
+			const body = this.getHtmlEditor().GetIframeDoc().body;
+			if (this.#visualBody === body) {
+				return;
+			}
+			main_core.Event.unbind(this.#visualBody, 'beforeinput', this.#visualInputHandler);
+			this.#visualBody = body;
+			main_core.Event.bind(body, 'beforeinput', this.#visualInputHandler);
+		}
+		#handleVisualInput(event) {
+			if (event.inputType.startsWith('history')) {
+				this.#insertions = [];
+			}
+			const doc = this.getHtmlEditor().GetIframeDoc();
+			const ranges = event.getTargetRanges?.() ?? [];
+			this.#insertions = this.#insertions.filter(entry => {
+				return !ranges.some(target => {
+					const range = doc.createRange();
+					range.setStart(target.startContainer, target.startOffset);
+					range.setEnd(target.endContainer, target.endOffset);
+					return [entry.left?.node, entry.right?.node].some(node => {
+						return node && doc.body.contains(node) && range.intersectsNode(node);
+					});
+				});
+			});
+		}
+		#bindSourceEvents(editor) {
+			main_core.Event.bind(editor.dom?.textarea, 'beforeinput', event => {
+				this.#pendingEdit = null;
+				this.#syncInsertions(editor.dom.textarea.value);
+				if (event.inputType.startsWith('history')) {
+					this.#insertions = [];
+					return;
+				}
+				let start = editor.dom.textarea.selectionStart;
+				let end = editor.dom.textarea.selectionEnd;
+				if (start === end && event.inputType === 'deleteContentBackward') {
+					start--;
+				} else if (start === end && event.inputType === 'deleteContentForward') {
+					end++;
+				}
+				this.#pendingEdit = {
+					start,
+					end,
+					source: this.#source
+				};
+				this.#insertions = this.#insertions.filter(entry => {
+					return end <= entry.start || start >= entry.start + entry.text.length;
+				});
+			});
+			main_core.Event.bind(editor.dom?.textarea, 'input', () => {
+				const content = editor.dom.textarea.value;
+				if (!this.#pendingEdit && content === this.#source) {
+					return;
+				}
+				if (!this.#applyPendingEdit(content)) {
+					this.#insertions = [];
+					this.#source = content;
+				}
+				this.#pendingEdit = null;
+			});
+		}
+		#applyPendingEdit(content) {
+			const edit = this.#pendingEdit;
+			if (edit?.applied === content && this.#source === content) {
+				return true;
+			}
+			if (edit && edit.source === this.#source) {
+				const length = content.length - edit.source.length + edit.end - edit.start;
+				const inserted = content.slice(edit.start, edit.start + length);
+				if (length >= 0 && edit.source.slice(0, edit.start) + inserted + edit.source.slice(edit.end) === content) {
+					this.#replaceSource(edit.start, edit.end - edit.start, inserted);
+					edit.applied = content;
+					return true;
+				}
+			}
+			return false;
 		}
 		getParser() {
 			return {
@@ -34,33 +163,239 @@ this.BX.Disk = this.BX.Disk || {};
 			return this.#form.getHtmlEditor();
 		}
 		insertFile(file) {
+			const editor = this.getHtmlEditor();
+			const before = editor.GetContent();
+			this.#syncInsertions(before);
+			if (editor.GetViewMode() === 'wysiwyg') {
+				this.#validateDomDelimiters();
+			}
 			const bbDelimiter = file.isImage() ? '\n' : ' ';
 			const htmlDelimiter = file.isImage() ? '<br>' : '&nbsp;';
-			main_core_events.EventEmitter.emit(this.getHtmlEditor(), 'OnInsertContent', [bbDelimiter + this.createItemBBCode(file) + bbDelimiter, htmlDelimiter + this.createItemHtml(file) + htmlDelimiter]);
+			const insertion = {
+				text: bbDelimiter + this.createItemBBCode(file) + bbDelimiter,
+				start: editor.GetViewMode() === 'code' ? editor.dom?.textarea?.selectionStart : -1,
+				tagId: null,
+				node: null,
+				left: null,
+				right: null,
+				leftOwned: true,
+				rightOwned: true
+			};
+			const replacedLength = editor.GetViewMode() === 'code' ? (editor.dom?.textarea?.selectionEnd ?? 0) - insertion.start : 0;
+			let after = '';
+			this.#inserting = true;
+			try {
+				main_core_events.EventEmitter.emit(editor, 'OnInsertContent', [insertion.text, htmlDelimiter + this.createItemHtml(file, null, insertion) + htmlDelimiter]);
+				after = editor.GetContent();
+			} finally {
+				this.#inserting = false;
+			}
+			let removedLength = replacedLength;
+			if (editor.GetViewMode() === 'wysiwyg') {
+				insertion.start = this.#findSourceStart(insertion.tagId, after);
+				removedLength = before.length + insertion.text.length - after.length;
+				this.#captureDelimiters(insertion);
+			}
+			const actualText = after.slice(insertion.start, insertion.start + insertion.text.length);
+			if (insertion.start >= 0 && removedLength >= 0 && this.#normalizeSpaces(actualText) === insertion.text && this.#normalizeSpaces(before.slice(0, insertion.start) + actualText + before.slice(insertion.start + removedLength)) === this.#normalizeSpaces(after)) {
+				insertion.text = actualText;
+				this.#replaceSource(insertion.start, removedLength, actualText);
+				this.#syncInsertions(after);
+				this.#insertions.push(insertion);
+				if (editor.GetViewMode() === 'wysiwyg') {
+					this.#refreshFromDom(after);
+				}
+			} else {
+				this.#syncInsertions(after);
+			}
 			this.syncHighlights();
 		}
 		removeFile(item) {
 			if (this.getHtmlEditor().GetViewMode() === 'wysiwyg') {
 				const doc = this.getHtmlEditor().GetIframeDoc();
-				Object.keys(this.getHtmlEditor().bxTags).forEach(tagId => {
-					const tag = this.getHtmlEditor().bxTags[tagId];
-					if (tag.tag === this.#parserId && tag.serverFileId === item.serverFileId) {
-						const node = doc.getElementById(tagId);
-						if (node) {
-							node.parentNode.removeChild(node);
+				this.#validateDomDelimiters();
+				this.#inserting = true;
+				try {
+					Object.keys(this.getHtmlEditor().bxTags).forEach(tagId => {
+						const tag = this.getHtmlEditor().bxTags[tagId];
+						if (tag.tag === this.#parserId && tag.serverFileId === item.serverFileId) {
+							const node = doc.getElementById(tagId);
+							if (node) {
+								const insertion = this.#insertions.find(entry => entry.tagId === tagId);
+								if (insertion) {
+									this.#removeDelimiter(node.previousSibling, insertion.left, true);
+									this.#removeDelimiter(node.nextSibling, insertion.right, false);
+								}
+								main_core.Dom.remove(node);
+							}
 						}
-					}
-				});
-				this.getHtmlEditor().SaveContent();
+					});
+					this.getHtmlEditor().SaveContent();
+					this.#refreshFromDom(this.getHtmlEditor().GetContent());
+				} finally {
+					this.#inserting = false;
+				}
 			} else {
 				// The item has already left the list of the control, so only the tags of the item itself are cut.
-				const content = this.getHtmlEditor().GetContent().replace(this.#regexp, (str, foundId) => {
-					return this.#isTagOfItem(foundId, item) ? '' : str;
+				let source = this.getHtmlEditor().GetContent();
+				this.#syncInsertions(source);
+				const removals = [...source.matchAll(this.#regexp)].filter(match => this.#isTagOfItem(match[1], item)).reverse();
+				removals.forEach(match => {
+					const insertion = this.#insertions.find(entry => entry.start + 1 === match.index);
+					const left = insertion?.leftOwned ? 1 : 0;
+					const right = insertion?.rightOwned ? 1 : 0;
+					const start = match.index - left;
+					const length = match[0].length + left + right;
+					source = source.slice(0, start) + source.slice(start + length);
+					this.#replaceSource(start, length, '');
 				});
-				this.getHtmlEditor().SetContent(content);
+				this.#setting = true;
+				try {
+					this.getHtmlEditor().SetContent(source);
+				} finally {
+					this.#setting = false;
+				}
 				this.getHtmlEditor().Focus();
 			}
 			this.syncHighlights();
+		}
+		#syncInsertions(content) {
+			if (content === this.#source) {
+				return;
+			}
+			if (this.#pendingEdit) {
+				if (!this.#applyPendingEdit(content)) {
+					this.#insertions = [];
+					this.#source = content;
+				}
+				return;
+			}
+			if (this.getHtmlEditor().GetViewMode() === 'wysiwyg') {
+				this.#validateDomDelimiters();
+				this.#refreshFromDom(content);
+				return;
+			}
+			const normalized = this.#normalizeSpaces(content);
+			const previous = this.#normalizeSpaces(this.#source);
+			let start = 0;
+			while (start < content.length && start < previous.length && normalized[start] === previous[start]) {
+				start++;
+			}
+			let end = this.#source.length;
+			let newEnd = content.length;
+			while (end > start && newEnd > start && previous[end - 1] === normalized[newEnd - 1]) {
+				end--;
+				newEnd--;
+			}
+			this.#replaceSource(start, end - start, content.slice(start, newEnd));
+			this.#source = content;
+			this.#insertions.forEach(entry => {
+				Object.assign(entry, {
+					text: content.slice(entry.start, entry.start + entry.text.length)
+				});
+			});
+		}
+		#normalizeSpaces(content) {
+			return content.replaceAll('\u00A0', ' ');
+		}
+		#replaceSource(start, length, value) {
+			this.#insertions = this.#insertions.filter(entry => {
+				if (entry.start >= start + length) {
+					Object.assign(entry, {
+						start: entry.start + value.length - length
+					});
+				} else if (entry.start + entry.text.length > start) {
+					return false;
+				}
+				return true;
+			});
+			this.#source = this.#source.slice(0, start) + value + this.#source.slice(start + length);
+		}
+		#getInsertionNode(insertion) {
+			const doc = this.getHtmlEditor().GetIframeDoc();
+			if (insertion.node) {
+				return doc.body.contains(insertion.node) ? insertion.node : null;
+			}
+			return doc.getElementById(insertion.tagId);
+		}
+		#captureDelimiters(insertion) {
+			const node = this.#getInsertionNode(insertion);
+			if (node) {
+				Object.assign(insertion, {
+					tagId: node.id,
+					node,
+					left: insertion.leftOwned ? {
+						node: node.previousSibling,
+						value: node.previousSibling?.textContent
+					} : null,
+					right: insertion.rightOwned ? {
+						node: node.nextSibling,
+						value: node.nextSibling?.textContent
+					} : null
+				});
+			}
+		}
+		#findSourceStart(tagId, content, node = null) {
+			const editor = this.getHtmlEditor();
+			const tag = editor.bxTags[node?.id ?? tagId];
+			if (!tag) {
+				return -1;
+			}
+			const nodes = [...editor.GetIframeDoc().querySelectorAll('[id]')].filter(element => {
+				const candidate = editor.bxTags[element.id];
+				return candidate?.tag === this.#parserId && candidate.serverFileId === tag.serverFileId;
+			});
+			const matches = [...content.matchAll(this.#regexp)].filter(match => match[1] === String(tag.serverFileId));
+			if (nodes.length !== matches.length || !node && nodes.filter(candidate => candidate.id === tagId).length !== 1) {
+				return -1;
+			}
+			const index = node ? nodes.indexOf(node) : nodes.findIndex(candidate => candidate.id === tagId);
+			return index >= 0 ? matches[index].index - 1 : -1;
+		}
+		#validateDomDelimiters() {
+			this.#insertions = this.#insertions.filter(entry => {
+				const node = this.#getInsertionNode(entry);
+				if (!node) {
+					return false;
+				}
+				Object.assign(entry, {
+					leftOwned: entry.leftOwned && this.#matchesDelimiter(node.previousSibling, entry.left),
+					rightOwned: entry.rightOwned && this.#matchesDelimiter(node.nextSibling, entry.right)
+				});
+				return true;
+			});
+		}
+		#refreshFromDom(content) {
+			this.#source = content;
+			this.#insertions = this.#insertions.filter(entry => {
+				const start = this.#findSourceStart(entry.tagId, content, this.#getInsertionNode(entry));
+				const text = content.slice(start, start + entry.text.length);
+				if (start < 0 || this.#normalizeSpaces(text) !== this.#normalizeSpaces(entry.text)) {
+					return false;
+				}
+				Object.assign(entry, {
+					start,
+					text
+				});
+				this.#captureDelimiters(entry);
+				return true;
+			});
+		}
+		#matchesDelimiter(node, owned) {
+			return Boolean(node && node === owned?.node && node.textContent === owned.value);
+		}
+		#removeDelimiter(node, owned, left) {
+			if (!this.#matchesDelimiter(node, owned)) {
+				return;
+			}
+			if (node.nodeName === 'BR') {
+				main_core.Dom.remove(node);
+			} else if (node.nodeType === Node.TEXT_NODE) {
+				const offset = left ? node.textContent.length - 1 : 0;
+				if (node.textContent[offset] === '\u00A0' || node.textContent[offset] === ' ') {
+					node.deleteData(offset, 1);
+				}
+			}
 		}
 		selectItem(file) {
 			file.setCustomData('tileSelected', true);
@@ -91,13 +426,21 @@ this.BX.Disk = this.BX.Disk || {};
 				this.#form.getUserFieldControl().setPhotoTemplate(hasInsertedItems ? 'gallery' : 'grid');
 			}
 		}
-		createItemHtml(file, id) {
+		createItemHtml(file, id, insertion = null) {
 			const tagId = this.getHtmlEditor().SetBxTag(false, {
 				tag: this.#parserId,
 				serverFileId: file.getServerFileId(),
 				hideContextMenu: true,
 				fileId: file.getServerFileId()
 			});
+			if (insertion) {
+				Object.assign(insertion, {
+					tagId,
+					node: null,
+					left: null,
+					right: null
+				});
+			}
 			if (file.isImage()) {
 				const imageSrc = this.getHtmlEditor().bbCode ? file.getPreviewUrl() : file.getServerPreviewUrl();
 				const previewWidth = this.getHtmlEditor().bbCode ? file.getPreviewWidth() : file.getServerPreviewWidth();
@@ -111,7 +454,8 @@ this.BX.Disk = this.BX.Disk || {};
 				const width = useOriginalSize ? previewWidth : previewWidth * ratio;
 				const height = useOriginalSize ? previewHeight : previewHeight * ratio;
 				return `<img style="max-width: 90%;" width="${width}" height="${height}" data-bx-file-id="${main_core.Text.encode(file.getServerFileId())}" id="${tagId}" src="${imageSrc}" title="${main_core.Text.encode(file.getName())}" data-bx-paste-check="Y" />`;
-			} else if (file.getCustomData('fileType') === 'player') {
+			}
+			if (file.getCustomData('fileType') === 'player') {
 				return `<img contenteditable="false" class="bxhtmled-player-surrogate" data-bx-file-id="${main_core.Text.encode(file.getServerFileId())}" id="${tagId}" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" data-bx-paste-check="Y" />`;
 			}
 			return `<span contenteditable="false" data-bx-file-id="${main_core.Text.encode(file.getServerFileId())}" id="${tagId}" style="color: #2067B0; border-bottom: 1px dashed #2067B0; margin:0 2px;">${main_core.Text.encode(file.getName())}</span>`;
@@ -123,11 +467,18 @@ this.BX.Disk = this.BX.Disk || {};
 			// stub
 		}
 		#parse(content) {
-			if (!this.#regexp.test(content)) {
+			const source = this.#setting ? this.#source : this.getHtmlEditor().dom?.textarea?.value ?? content;
+			this.#syncInsertions(source);
+			const parsedMatches = [...content.matchAll(this.#regexp)];
+			if (parsedMatches.length === 0) {
 				return content;
 			}
 			this.syncHighlightsDebounced();
+			const sourceMatches = [...source.matchAll(this.#regexp)];
+			const occurrences = new Map();
 			return content.replace(this.#regexp, (str, id) => {
+				const index = occurrences.get(id) ?? 0;
+				occurrences.set(id, index + 1);
 				const {
 					objectId,
 					attachedId
@@ -138,7 +489,11 @@ this.BX.Disk = this.BX.Disk || {};
 				});
 				if (insertedFile) {
 					this.selectItem(insertedFile);
-					return this.createItemHtml(insertedFile, id);
+					const sourceGroup = sourceMatches.filter(match => match[1] === id);
+					const parsedGroup = parsedMatches.filter(match => match[1] === id);
+					const match = sourceGroup.length === parsedGroup.length ? sourceGroup[index] : null;
+					const insertion = match ? this.#insertions.find(entry => entry.start + 1 === match.index) : null;
+					return this.createItemHtml(insertedFile, id, insertion);
 				}
 				return str;
 			});
@@ -744,10 +1099,23 @@ this.BX.Disk = this.BX.Disk || {};
 		#handleItemComplete = event => {
 			const item = event.getData().item;
 			this.setDocumentEdit(item);
+			this.#sendVideoFrame(item);
 			this.emit('Item:onComplete', {
 				item
 			});
 		};
+		#sendVideoFrame(item) {
+			// Only a file uploaded right now ("n{objectId}") has a local binary; files picked from Disk do not.
+			const matches = main_core.Type.isStringFilled(item.serverFileId) ? item.serverFileId.match(/^n(\d+)$/) : null;
+			const file = matches === null ? null : this.getFile(item.id);
+			if (file === null || !file.isVideo()) {
+				return;
+			}
+			const binary = file.getBinary();
+			if (binary instanceof Blob) {
+				disk_thumbnail.VideoFrameSender.send(binary, item.name, Number(matches[1]));
+			}
+		}
 		#handleItemRemove = event => {
 			const item = event.getData().item;
 			this.removeAllowDocumentEditInput(item);
@@ -1199,12 +1567,32 @@ this.BX.Disk = this.BX.Disk || {};
 					disabled: this.#item.customData.tileSelected === true
 				});
 			} else {
-				this.#menu.addMenuItem({
-					id: 'storage',
-					text: main_core.Text.encode(this.#item.customData.storage),
-					disabled: true
-				});
+				const storageFolderUrl = this.#getStorageFolderUrl();
+				if (storageFolderUrl === null) {
+					this.#menu.addMenuItem({
+						id: 'storage',
+						text: main_core.Text.encode(this.#item.customData.storage),
+						disabled: true
+					});
+				} else {
+					this.#menu.addMenuItem({
+						id: 'storage',
+						text: main_core.Text.encode(this.#item.customData.storage),
+						href: storageFolderUrl,
+						target: '_blank',
+						onclick: (event, item) => {
+							item.getMenuWindow().close();
+						}
+					});
+				}
 			}
+		}
+		#getStorageFolderUrl() {
+			const url = this.#item.customData.storageFolderUrl;
+			if (main_core.Type.isStringFilled(url) && url.startsWith('/') && url[1] !== '/' && url[1] !== '\\') {
+				return url;
+			}
+			return null;
 		}
 		#canEdit() {
 			const data = this.#item.customData;
@@ -3004,5 +3392,5 @@ this.BX.Disk = this.BX.Disk || {};
 	exports.openCloudFileDialog = openCloudFileDialog;
 	exports.openDiskFileDialog = openDiskFileDialog;
 
-})(this.BX.Disk.Uploader = this.BX.Disk.Uploader || {}, BX, BX.UI.Uploader, BX.Main, BX.UI.Uploader, BX.Event, BX.UI.Uploader, BX.UI, BX.UI.IconSet, BX.UI.System, BX.UI, BX, BX.UI.Vue3.Components, BX.UI.Icons.Generator, BX.UI.IconSet, window, BX.UI.System.Alert, BX.UI.System.Alert.Vue, BX.UI.System.Typography.Vue);
+})(this.BX.Disk.Uploader = this.BX.Disk.Uploader || {}, BX, BX.UI.Uploader, BX.Main, BX.UI.Uploader, BX.Event, BX.UI.Uploader, BX.Disk.Thumbnail, BX.UI, BX.UI.IconSet, BX.UI.System, BX.UI, BX, BX.UI.Vue3.Components, BX.UI.Icons.Generator, BX.UI.IconSet, window, BX.UI.System.Alert, BX.UI.System.Alert.Vue, BX.UI.System.Typography.Vue);
 //# sourceMappingURL=disk.uploader.uf-file.bundle.js.map

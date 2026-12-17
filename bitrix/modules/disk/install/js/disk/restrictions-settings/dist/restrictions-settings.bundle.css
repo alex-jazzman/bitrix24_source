@@ -28,7 +28,7 @@
 }
 
 .disk-restrictions-settings__subtitle {
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-2);
 }
 
 .disk-restrictions-settings__loading {
@@ -37,297 +37,136 @@
 	gap: var(--ui-space-stack-sm);
 }
 
-.disk-restrictions-settings__panel {
+.disk-restrictions-settings-formats {
 	display: flex;
 	flex-direction: column;
-	gap: var(--ui-space-stack-md2);
-	padding: var(--ui-space-inset-md) var(--ui-space-inset-xl);
-	border: 1px solid var(--ui-color-divider-default);
-	border-radius: var(--ui-border-radius-3xl);
-	background: var(--ui-color-bg-content-primary);
+	gap: var(--ui-space-stack-lg);
 }
 
-.disk-restrictions-settings__panel-head {
-	display: flex;
-	flex-direction: column;
-	gap: var(--ui-space-stack-3xs);
-}
-
-.disk-restrictions-settings__panel-title-row {
-	display: flex;
-	flex-direction: row;
-	align-items: center;
-	gap: var(--ui-space-inline-xs);
-}
-
-.disk-restrictions-settings__panel-hint {
-	color: var(--ui-color-base-4);
-}
-
-.disk-restrictions-settings__option {
-	display: flex;
-	flex-direction: row;
-	align-items: center;
-	gap: var(--ui-space-inline-xs);
-}
-
-.disk-restrictions-settings__option-label {
-	color: var(--ui-color-base-1);
-	cursor: pointer;
-}
-
-.disk-restrictions-settings__summary {
-	color: var(--ui-color-base-4);
-}
-
-.disk-restrictions-settings__actions {
-	display: flex;
-	flex-direction: row;
-	justify-content: flex-end;
-}
-
-.disk-restrictions-settings-format-chips {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--ui-space-inline-xs);
-}
-
-/* An empty list takes no room: the card would otherwise keep a gap under the field. */
-.disk-restrictions-settings-format-chips.--empty {
-	display: none;
-}
-
-.disk-restrictions-settings-rules {
-	display: flex;
-	flex-direction: column;
-	gap: var(--ui-space-stack-md);
-	padding: var(--ui-space-inset-md) var(--ui-space-inset-xl);
-	border: 1px solid var(--ui-color-divider-default);
-	border-radius: var(--ui-border-radius-3xl);
-	background: var(--ui-color-bg-content-primary);
-}
-
-.disk-restrictions-settings-rules__head {
-	display: flex;
-	flex-direction: row;
-	align-items: flex-start;
-	justify-content: space-between;
-	gap: var(--ui-space-inline-lg);
-}
-
-.disk-restrictions-settings-rules__title {
+.disk-restrictions-settings-formats__heading {
 	display: flex;
 	flex-direction: column;
 	gap: var(--ui-space-stack-2xs);
 	min-width: 0;
 }
 
-.disk-restrictions-settings-rules__hint,
-.disk-restrictions-settings-rules__meta {
-	color: var(--ui-color-base-4);
+.disk-restrictions-settings-formats__title {
+	margin: 0;
 }
 
-.disk-restrictions-settings-rules__empty {
-	color: var(--ui-color-base-3);
+.disk-restrictions-settings-formats__subtitle {
+	color: var(--ui-color-base-2);
 }
 
-.disk-restrictions-settings-rules__loading {
+/* The section may stand on a tinted page: the card of the global rule is white. */
+.disk-restrictions-settings-formats__global {
 	display: flex;
 	flex-direction: column;
 	gap: var(--ui-space-stack-sm);
-}
-
-.disk-restrictions-settings-rules__list {
-	display: flex;
-	flex-direction: column;
-	margin: 0;
-	padding: 0;
-	list-style: none;
-}
-
-.disk-restrictions-settings-rules__row {
-	display: flex;
-	flex-direction: row;
-	align-items: center;
-	gap: var(--ui-space-inline-sm);
-	padding: var(--ui-space-inset-sm) 0;
-	border-bottom: 1px solid var(--ui-color-divider-default);
-}
-
-.disk-restrictions-settings-rules__row:last-child {
-	border-bottom: 0;
-}
-
-.disk-restrictions-settings-rules__icon {
-	display: flex;
-	flex-shrink: 0;
-	align-items: center;
-	justify-content: center;
-	width: 32px;
-	height: 32px;
-	border-radius: var(--ui-border-radius-pill);
-	background: var(--ui-color-accent-soft-blue-2);
-	color: var(--ui-color-accent-main-primary);
-}
-
-.disk-restrictions-settings-rules__identity {
-	display: flex;
-	flex: 1;
-	flex-direction: column;
-	gap: var(--ui-space-stack-3xs);
-	min-width: 0;
-}
-
-.disk-restrictions-settings-rules__name-row {
-	display: flex;
-	flex-direction: row;
-	align-items: center;
-	gap: var(--ui-space-inline-xs);
-	min-width: 0;
-}
-
-.disk-restrictions-settings-rules__name {
-	padding: 0;
-	border: 0;
-	background: none;
-	color: var(--ui-color-base-1);
-	text-align: left;
-	cursor: pointer;
-}
-
-.disk-restrictions-settings-rules__name:hover {
-	color: var(--ui-color-accent-main-primary);
-}
-
-.disk-restrictions-settings-rules__head-actions {
-	display: flex;
-	flex-direction: row;
-	flex-shrink: 0;
-	gap: var(--ui-space-inline-xs);
-}
-
-.disk-restrictions-settings-rule-editor__body {
-	display: flex;
-	flex-direction: column;
-	gap: var(--ui-space-stack-md);
-}
-
-.disk-restrictions-settings-rule-editor__field {
-	display: flex;
-	flex-direction: column;
-	gap: var(--ui-space-stack-2xs);
-}
-
-.disk-restrictions-settings-rule-editor__group {
-	display: flex;
-	flex-direction: column;
-	gap: var(--ui-space-stack-2xs);
-	margin: 0;
-	padding: 0;
-	border: 0;
-}
-
-.disk-restrictions-settings-rule-editor__label {
-	color: var(--ui-color-base-1);
-	padding: 0;
-}
-
-.disk-restrictions-settings-rule-editor__hint {
-	color: var(--ui-color-base-4);
-}
-
-.disk-restrictions-settings-rule-editor__error {
-	color: var(--ui-color-accent-main-alert);
-}
-
-.disk-restrictions-settings-rule-editor__option {
-	display: flex;
-	flex-direction: row;
-	align-items: center;
-	gap: var(--ui-space-inline-xs);
-}
-
-.disk-restrictions-settings-rule-editor__option label {
-	cursor: pointer;
-}
-
-.disk-restrictions-settings-rule-editor__notes {
-	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
-	gap: var(--ui-space-stack-2xs);
-}
-
-.disk-restrictions-settings-rule-editor__summary {
-	display: grid;
-	grid-template-columns: max-content 1fr;
-	column-gap: var(--ui-space-inline-sm);
-	row-gap: var(--ui-space-stack-2xs);
-	margin: 0;
-	padding: var(--ui-space-inset-sm) var(--ui-space-inset-md);
+	padding: var(--ui-space-inset-md) var(--ui-space-inset-lg);
+	border: 1px solid var(--ui-color-divider-default);
 	border-radius: var(--ui-border-radius-lg);
-	background: var(--ui-color-bg-state-hover-default);
+	background: var(--ui-color-bg-content-primary);
 }
 
-.disk-restrictions-settings-rule-editor__summary dd {
-	margin: 0;
-	color: var(--ui-color-base-2);
-	overflow-wrap: anywhere;
-}
-
-.disk-restrictions-settings-rule-editor__actions {
+/* The option of the list stands at the left of the row, the clearing and the save at the right. */
+.disk-restrictions-settings-formats__actions {
 	display: flex;
 	flex-direction: row;
-	justify-content: flex-end;
-	gap: var(--ui-space-inline-sm);
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-stack-xs) var(--ui-space-inline-sm);
 }
 
-/* The numbers stand under the card of the list and in the middle of it: a short row of controls
-   rather than a continuation of the table. */
-.disk-restrictions-settings-quota-pagination {
+.disk-restrictions-settings-formats__option {
 	display: flex;
 	flex-direction: row;
 	align-items: center;
-	justify-content: center;
-	gap: var(--ui-space-inline-2xs);
+	gap: var(--ui-space-inline-xs);
 }
 
-/* A number is as wide as the widest of them and no narrower, so the row keeps its step. */
-.disk-restrictions-settings-quota-pagination__item {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	min-width: 32px;
-	height: 32px;
-	padding: 0 var(--ui-space-inset-xs);
-	border: none;
-	border-radius: var(--ui-border-radius-sm);
-	background: transparent;
-	color: var(--ui-color-base-3);
+.disk-restrictions-settings-formats__option label {
 	cursor: pointer;
-	transition: background-color 200ms ease, color 200ms ease;
 }
 
-.disk-restrictions-settings-quota-pagination__item:hover {
-	background: var(--ui-color-bg-state-hover-default);
+.disk-restrictions-settings-formats__buttons {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	margin-left: auto;
 }
 
-.disk-restrictions-settings-quota-pagination__item:focus-visible {
-	outline: 2px solid var(--ui-color-accent-main-primary);
-	outline-offset: -2px;
+.disk-restrictions-settings-formats__save {
+	display: flex;
+	margin-left: var(--ui-space-inline-sm);
 }
 
-/* The page open is filled the way the open section of the rail is, and the fill is not the only
-   mark of it: `aria-current` says the same where the fill is not seen. */
-.disk-restrictions-settings-quota-pagination__item.--current {
-	background: var(--ui-color-accent-soft-blue-2);
-	color: var(--ui-color-base-1);
-	cursor: default;
+.disk-restrictions-settings-format-picker {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
 }
 
-.disk-restrictions-settings-quota-pagination__gap {
-	padding: 0 var(--ui-space-inset-2xs);
-	color: var(--ui-color-base-4);
+.disk-restrictions-settings-format-picker__preview {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+	padding: var(--ui-space-inset-2xs);
+	border: 1px solid var(--ui-color-g-content-blue-3);
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-bg-content-primary);
+}
+
+.disk-restrictions-settings-format-picker__preview:focus-within {
+	border-color: var(--ui-color-accent-main-link);
+}
+
+/* The field keeps the accent frame of the primary input of the design system. */
+.disk-restrictions-settings-format-picker__field .ui-tag-selector-outer-container {
+	border-color: var(--ui-color-g-content-blue-3);
+	transition: border-color 150ms ease;
+}
+
+.disk-restrictions-settings-format-picker__field.--active .ui-tag-selector-outer-container,
+.disk-restrictions-settings-format-picker__field:focus-within .ui-tag-selector-outer-container {
+	border-color: var(--ui-color-accent-main-link);
+}
+
+/* The clearing of the list stands under the field, at its left edge. */
+.disk-restrictions-settings-format-picker__actions {
+	display: flex;
+	justify-content: flex-start;
+}
+
+/* The presets carry a line of composition each: the rows grow with it and stand apart. */
+.disk-restrictions-settings-format-picker-popup .ui-selector-item-box {
+	height: auto;
+	padding-bottom: var(--ui-space-stack-2xs);
+}
+
+.disk-restrictions-settings-format-picker-popup .ui-selector-item {
+	margin-bottom: 0;
+}
+
+/* The empty search fits the list without a scroll. */
+.disk-restrictions-settings-format-picker-popup .ui-selector-tab-default-stub-icon {
+	width: 120px;
+	min-height: 96px;
+}
+
+.disk-restrictions-settings-format-picker-popup .ui-selector-tab-default-stub-titles {
+	margin-top: var(--ui-space-stack-md);
+}
+
+.disk-restrictions-settings-format-picker-popup .ui-selector-tab-default-stub-title {
+	font-size: var(--ui-font-size-lg);
+}
+
+.disk-restrictions-settings-format-picker-popup .ui-selector-tab-default-stub-subtitle {
+	margin-top: var(--ui-space-stack-2xs);
+	font-size: var(--ui-font-size-sm);
 }
 
 .disk-restrictions-settings-quota-section {
@@ -342,9 +181,12 @@
 	gap: var(--ui-space-stack-2xs);
 }
 
-.disk-restrictions-settings-quota-section__subtitle,
+.disk-restrictions-settings-quota-section__subtitle {
+	color: var(--ui-color-base-2);
+}
+
 .disk-restrictions-settings-quota-section__recalc {
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-3);
 }
 
 /* One row over the list: the filter of the page on the left, and on the right the one thing that
@@ -361,6 +203,15 @@
 	min-width: 0;
 }
 
+/* The search field of the filter is drawn at a fixed width of its own; here it fills the row up to
+   the button. */
+.disk-restrictions-settings-quota-section__filter .main-ui-filter-search {
+	float: none;
+	width: 100%;
+	min-width: 0;
+	box-sizing: border-box;
+}
+
 /* The news of the limits that came off is shown away from the section and after the rows are gone,
    so its markup is built by the section and lives on its own. */
 .disk-restrictions-settings-quota-section__removed {
@@ -370,7 +221,7 @@
 }
 
 .disk-restrictions-settings-quota-section__removed-text {
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-3);
 }
 
 /* The cells of the grid are printed by the server: their look is kept here, next to the section. */
@@ -390,9 +241,9 @@
 	object-fit: cover;
 }
 
+/* The initials are drawn into the empty avatar on the client and fill it. */
 .disk-restrictions-settings-quota-cell__avatar.--empty {
 	display: block;
-	background: var(--ui-color-base-6);
 }
 
 /* The name stands over the position, and the two are one column of the row. */
@@ -419,14 +270,14 @@
 /* The position wraps like the name: cut short, the rest of it could not be read at any zoom. */
 .disk-restrictions-settings-quota-cell__position {
 	overflow-wrap: anywhere;
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-3);
 	font-size: var(--ui-text-2xs-font-size);
 	line-height: var(--ui-text-2xs-line-height);
 }
 
 .disk-restrictions-settings-quota-cell__department {
 	overflow-wrap: anywhere;
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 }
 
 .disk-restrictions-settings-quota-cell__limit {
@@ -442,7 +293,7 @@
 	display: flex;
 	align-items: center;
 	gap: var(--ui-space-inline-xs);
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-3);
 }
 
 .disk-restrictions-settings-quota-cell__used.--over {
@@ -566,7 +417,7 @@
 	justify-content: flex-end;
 	gap: var(--ui-space-inline-2xs);
 	width: 185px;
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-3);
 	font-size: var(--ui-text-2xs-font-size);
 	line-height: var(--ui-text-2xs-line-height);
 }
@@ -580,14 +431,6 @@
 
 .disk-restrictions-settings-quota-cell__status.--alert {
 	color: var(--ui-color-accent-main-alert);
-}
-
-/*
- * The employee column is not to be hidden: the row without it is a row of nobody.
- * The window is named after the grid, so the columns of other grids on the page stay as they are.
- */
-#disk_restrictions_quota_filter-grid-settings-window .main-grid-settings-window-list-item[data-name="EMPLOYEE"] {
-	display: none;
 }
 
 /* The bar stands right over the list and is drawn as a card of the same family: it is about the
@@ -667,7 +510,7 @@
 
 .disk-restrictions-settings-quota-removal-dialog__position,
 .disk-restrictions-settings-quota-removal-dialog__reason {
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-3);
 }
 
 .disk-restrictions-settings-quota-removal-dialog__actions {
@@ -677,38 +520,53 @@
 	gap: var(--ui-space-inline-sm);
 }
 
+/* The wizard fills the slider, so that its last step can keep its confirmations at the bottom. */
+.disk-restrictions-settings-quota-wizard-host {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+}
+
 .disk-restrictions-settings-quota-wizard {
 	display: flex;
+	flex: 1;
 	flex-direction: column;
 	gap: var(--ui-space-stack-xl);
 }
 
-/* Both sections stand open at once, each under its numbered title. */
 .disk-restrictions-settings-quota-wizard__section {
 	display: flex;
 	flex-direction: column;
 	gap: var(--ui-space-stack-md);
 }
 
-.disk-restrictions-settings-quota-wizard__section-title {
+.disk-restrictions-settings-quota-wizard__section:last-child {
+	flex: 1;
+}
+
+.disk-restrictions-settings-quota-wizard-layout > .ui-sidepanel-layout-footer {
+	position: sticky;
+	width: auto;
+}
+
+.disk-restrictions-settings-quota-wizard-layout > .ui-sidepanel-layout-footer-anchor {
+	display: none;
+}
+
+/* The bottom panel: a note of the replacement over the buttons. */
+.disk-restrictions-settings-quota-wizard__panel {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+}
+
+.disk-restrictions-settings-quota-wizard__note {
 	display: flex;
 	flex-direction: row;
 	align-items: center;
 	gap: var(--ui-space-inline-xs);
-	margin: 0;
-	color: var(--ui-color-base-1);
-}
-
-.disk-restrictions-settings-quota-wizard__section-number {
-	display: inline-flex;
-	flex-shrink: 0;
-	align-items: center;
-	justify-content: center;
-	width: 24px;
-	height: 24px;
-	border-radius: var(--ui-border-radius-pill);
-	background: var(--ui-color-accent-main-primary);
-	color: var(--ui-color-base-white-fixed);
+	overflow-wrap: anywhere;
+	color: var(--ui-color-base-2);
 }
 
 /* Primary and secondary stand side by side at the left of the bottom panel. */
@@ -716,12 +574,35 @@
 	display: flex;
 	flex-direction: row;
 	gap: var(--ui-space-inline-sm);
+	flex-wrap: wrap;
 }
 
 .disk-restrictions-settings-quota-limit-step {
 	display: flex;
+	flex: 1;
 	flex-direction: column;
 	gap: var(--ui-space-stack-md);
+}
+
+/* The confirmations stand at the bottom of the slider, right over its buttons. */
+.disk-restrictions-settings-quota-limit-step__confirmations {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md);
+	margin-top: auto;
+	/* The bottom panel of the slider overlaps the end of its content. */
+	padding-bottom: var(--ui-space-stack-lg);
+}
+
+/* The employees and the limit stand together in one card on the grey of the slider. */
+.disk-restrictions-settings-quota-limit-step__card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-lg);
+	padding: var(--ui-space-inset-lg);
+	border-radius: var(--ui-border-radius-lg);
+	background: var(--ui-color-bg-content-primary);
+	box-shadow: var(--ui-shadow-bottom-xs);
 }
 
 .disk-restrictions-settings-quota-limit-step__field,
@@ -734,9 +615,76 @@
 	gap: var(--ui-space-stack-2xs);
 }
 
-.disk-restrictions-settings-quota-limit-step__label,
+.disk-restrictions-settings-quota-limit-step__label {
+	color: var(--ui-color-base-1);
+}
+
 .disk-restrictions-settings-quota-limit-step__hint {
+	color: var(--ui-color-base-2);
+}
+
+/* The total is three numbers side by side: who gets the limit, how much each, and how much in all. */
+.disk-restrictions-settings-quota-limit-step__stats {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	border-radius: var(--ui-border-radius-md);
+	background: var(--ui-color-bg-content-primary);
+	box-shadow: var(--ui-shadow-bottom-xs);
+}
+
+.disk-restrictions-settings-quota-limit-step__stat {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-sm);
+	min-width: 0;
+	padding: var(--ui-space-inset-sm) var(--ui-space-inset-md);
+	overflow-wrap: anywhere;
+}
+
+.disk-restrictions-settings-quota-limit-step__stat + .disk-restrictions-settings-quota-limit-step__stat {
+	border-left: 1px solid var(--ui-color-divider-default);
+}
+
+.disk-restrictions-settings-quota-limit-step__stat-icon {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	height: 36px;
+	border-radius: var(--ui-border-radius-md);
+	background: var(--ui-color-accent-soft-blue-2);
+}
+
+.disk-restrictions-settings-quota-limit-step__stat-text {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	min-width: 0;
+}
+
+.disk-restrictions-settings-quota-limit-step__stat-label {
 	color: var(--ui-color-base-3);
+}
+
+.disk-restrictions-settings-quota-limit-step__stat-label-row {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+}
+
+.disk-restrictions-settings-quota-limit-step__label-row {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+}
+
+.disk-restrictions-settings-quota-limit-step__hint-icon {
+	flex-shrink: 0;
+	cursor: help;
 }
 
 .disk-restrictions-settings-quota-limit-step__limit {
@@ -751,7 +699,7 @@
 	bottom: 0;
 	display: flex;
 	align-items: center;
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-3);
 	pointer-events: none;
 }
 
@@ -797,7 +745,7 @@
 }
 
 .disk-restrictions-settings-quota-limit-step__reason {
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 }
 
 .disk-restrictions-settings-quota-limit-step__result:focus {
@@ -829,9 +777,13 @@
 	gap: var(--ui-space-stack-2xs);
 }
 
-.disk-restrictions-settings-quota-recipients-step__label,
+/* The name of the field reads as a title, the count under it as a note. */
+.disk-restrictions-settings-quota-recipients-step__label {
+	color: var(--ui-color-base-1);
+}
+
 .disk-restrictions-settings-quota-recipients-step__count {
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 }
 
 .disk-restrictions-settings-quota-recipients-step__notice {
@@ -843,13 +795,16 @@
 	flex-direction: column;
 	flex-shrink: 0;
 	gap: var(--ui-space-stack-2xs);
-	width: 240px;
+	width: 260px;
 }
 
-/* The title stands over the items and names them, so it keeps their indent. */
+/* The title stands over the items and names them, so it keeps their indent. It is drawn as the
+   title of the settings slider of the portal: large, light and grey, level with the section title. */
 .disk-restrictions-settings-section-rail__title {
-	padding: 0 var(--ui-space-inset-lg);
-	color: var(--ui-color-base-4);
+	margin-bottom: var(--ui-space-stack-sm);
+	padding: 0 0 0 var(--ui-space-inset-lg);
+	color: var(--ui-color-base-3);
+	font-weight: var(--ui-font-weight-light, 300);
 }
 
 .disk-restrictions-settings-section-rail__item {
@@ -859,7 +814,7 @@
 	border: none;
 	border-radius: var(--ui-border-radius-pill);
 	background: transparent;
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 	text-align: left;
 	cursor: pointer;
 	transition: background-color 200ms ease, color 200ms ease;

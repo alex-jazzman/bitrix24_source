@@ -15,6 +15,7 @@ import { SchemeItem } from './scheme-item';
 type ResolveResult = {
 	isCanceled: boolean, // default false
 	isFinished: boolean, // default true
+	isFailed?: boolean, // default false
 };
 
 type CategorySelectResult = ResolveResult & {
@@ -150,19 +151,20 @@ export class Converter
 		return this;
 	}
 
-	convertBySchemeItemId(schemeItemId: string, entityId: number, data?: Object): void
+	convertBySchemeItemId(schemeItemId: string, entityId: number, data?: Object): Promise<ResolveResult>
 	{
+		const failed: ResolveResult = { isCanceled: false, isFinished: true, isFailed: true };
 		const targetSchemeItem = this.#config.getScheme().getItemById(schemeItemId);
 		if (!targetSchemeItem)
 		{
 			console.error('Scheme is not found', schemeItemId, this);
 
-			return;
+			return Promise.resolve(failed);
 		}
 
 		this.#config.updateFromSchemeItem(targetSchemeItem);
 
-		this.convert(entityId, data);
+		return this.convert(entityId, data).catch(() => failed);
 	}
 
 	convert(entityId: number, data?: Object): Promise
@@ -198,16 +200,20 @@ export class Converter
 			{
 				// dont need to register anything in statistics
 
-				return;
+				return { ...result, isFailed: false };
 			}
 
 			const status = result.isCanceled ? Dictionary.STATUS_CANCEL : Dictionary.STATUS_SUCCESS;
+
+			return { ...result, isFailed: false };
 		}).catch((error) => {
 			if (error)
 			{
 				// eslint-disable-next-line no-console
 				console.log('Convert error', error, this);
 			}
+
+			return { isCanceled: false, isFinished: true, isFailed: true };
 		});
 	}
 

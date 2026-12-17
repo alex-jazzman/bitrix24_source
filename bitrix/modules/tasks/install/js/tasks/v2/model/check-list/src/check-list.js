@@ -15,6 +15,7 @@ export class CheckList extends BuilderEntityModel<CheckListModelState, CheckList
 		return {
 			id: 0,
 			nodeId: null,
+			copiedId: null,
 			title: '',
 			creator: null,
 			toggledBy: null,

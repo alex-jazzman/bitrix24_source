@@ -72,6 +72,13 @@ Class disk extends CModule
 					'disk_sharing',
 				),
 			),
+			'disk_access_read_sharing' => array(
+				"LETTER" => "U",
+				"BINDING" => "module",
+				"OPERATIONS" => array(
+					'disk_read', 'disk_sharing',
+				),
+			),
 			'disk_access_full' => array(
 				"LETTER" => "X",
 				"BINDING" => "module",

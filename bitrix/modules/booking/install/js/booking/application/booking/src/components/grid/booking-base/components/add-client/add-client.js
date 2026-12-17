@@ -14,7 +14,7 @@ export const BookingAddClient = {
 		BookingCardAddClient,
 	},
 	props: {
-		/** @type{ BookingCardDataService } */
+		/** @type{ BookingCardData } */
 		cardDataService: {
 			type: Object,
 			required: true,

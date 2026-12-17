@@ -37,6 +37,7 @@ declare global {
 			message?: string;
 			confirmCaption?: string;
 			cancelCaption?: string;
+			shouldConfirm?: () => boolean;
 		};
 
 		const DialogBackground: Readonly<{
@@ -53,6 +54,7 @@ declare global {
 			show(): void;
 			hide(): void;
 			setCloseConfirmation(confirmation: DialogCloseConfirmation | null): void;
+			requestClose(): void;
 			setTitle(title: string): void;
 			setSubtitle(subtitle: string): void;
 			setContent(content: HTMLElement): void;

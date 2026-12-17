@@ -2,7 +2,7 @@
 	--inside-side-step: 24px;
 	--scroll-margin: 8px;
 	--scroll-width: 6px;
-	--fade-height: 25px;
+	--step-fade-height: 25px;
 }
 
 .tasks-wizard__container {
@@ -16,6 +16,7 @@
 
 .tasks-wizard__step_header {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 11px;
 	padding: 18px var(--inside-side-step);
@@ -35,7 +36,21 @@
 }
 
 .tasks-wizard__step_name {
+	appearance: none;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	letter-spacing: inherit;
+	text-align: start;
+	overflow-wrap: anywhere;
 	cursor: pointer;
+}
+
+/* The lightest grey with 4.5:1 to the header: the unavailable steps keep the grey of the container. */
+.tasks-wizard__step_name:not(.--selected):not(.--unavailable) {
+	color: var(--ui-color-base-80);
 }
 
 .tasks-wizard__step_name.--selected {
@@ -61,6 +76,8 @@
 	position: relative;
 	display: flex;
 	align-items: center;
+	flex-wrap: wrap;
+	flex-shrink: 0;
 	gap: 12px;
 	margin: 0 var(--inside-side-step);
 	padding-top: 21px;
@@ -129,7 +146,7 @@
 	top: 0;
 	transform: rotate(180deg);
 	border-bottom: var(--ui-border-width-thin) solid var(--ui-color-base-20);
-	margin-bottom: calc(-1 * var(var(--step-fade-height)));
+	margin-bottom: calc(-1 * var(--step-fade-height));
 }
 
 .tasks-wizard__step_fade.--show {
@@ -137,11 +154,65 @@
 }
 
 .tasks-wizard__article {
+	appearance: none;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	font: inherit;
 	margin-left: auto;
 	display: flex;
 	align-items: center;
-	--ui-icon-set__icon-color: var(--ui-color-base-35);
-	color: var(--ui-color-base-35);
+	/* The "?" is the colour of the hint glyphs of the form; the text is the lightest grey with 4.5:1. */
+	--ui-icon-set__icon-color: var(--ui-color-design-plain-content-icon-secondary);
+	color: var(--ui-color-base-80);
 	user-select: none;
 	cursor: pointer;
+}
+
+.tasks-wizard__step_name:focus-visible,
+.tasks-wizard__article:focus-visible,
+.tasks-wizard__step_heading:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline, #4a9dff);
+	outline-offset: var(--ui-focus-outline-offset, 2px);
+}
+
+.tasks-wizard__step_heading {
+	margin: 4px 4px 16px;
+	font-size: var(--ui-font-size-lg);
+	font-weight: var(--ui-font-weight-semi-bold);
+	line-height: var(--ui-font-line-height-md);
+}
+
+.tasks-wizard__step_name-container {
+	min-width: 0;
+	max-width: 100%;
+}
+
+.tasks-wizard__step_buttons-container .ui-btn {
+	flex-shrink: 0;
+	max-width: 100%;
+	height: auto;
+	min-height: var(--ui-btn-height);
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+/* A narrow or low window leaves a scrolling step almost no height: the form then scrolls as a whole in the
+   slider, and nothing of a step, including the popups placed into it, is cut by the containers. */
+@media (max-width: 599.98px), (max-height: 479.98px) {
+	.tasks-wizard__container,
+	.tasks-wizard__step_container,
+	.tasks-wizard__step {
+		overflow: visible;
+	}
+
+	.tasks-wizard__step_container,
+	.tasks-wizard__step {
+		flex: none;
+	}
+
+	/* A step that does not scroll has no edge to shade; a fade shown before would stick to the slider. */
+	.tasks-wizard__step_fade {
+		display: none;
+	}
 }

@@ -4,6 +4,7 @@
 	font-size: var(--ui-font-size-lg);
 }
 
+
 .tasks-task-absence-popup-content {
 	display: flex;
 	flex-direction: column;

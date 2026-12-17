@@ -22,7 +22,13 @@ Loc::loadMessages(dirname(__DIR__) . '/.default/__body.php');
 	'ui.design-tokens.air',
 	'ui.fonts.opensans',
 	'ui.icons.b24',
+	'ui.icon-set.disk',
 	'ui.alerts',
+	// a thread letter turns its actions into buttons and its recipients into chips on the client
+	'ui.buttons',
+	'ui.icon-set.outline',
+	'ui.system.chip',
+	'ui.system.menu',
 	'ui.sidepanel.page-swapper',
 	'mail.message-body',
 	'mail.migration-state',
@@ -244,6 +250,10 @@ $createAddressViewModel = static function (
 	{
 		$image = (string)($avatarParams['imageUrl'] ?? '');
 	}
+	if ($image === '' && Feature::isSenderAvatarAvailable())
+	{
+		$image = (string)($avatarParams['senderAvatarImageUrl'] ?? '');
+	}
 	if ($image === '' && $fileId > 0)
 	{
 		$avatarSize = max(1, (int)($avatarParams['avatarSize'] ?? 23));
@@ -273,12 +283,28 @@ $createAddressViewModel = static function (
 $createAddressListFromField = static function (
 	$field,
 	bool $containsMailbox
-) use ($createAddressViewModel): array
+) use ($createAddressViewModel, $arResult): array
 {
 	$result = [];
 	foreach (Helper\Message::parseAddressList((string)$field) as $item)
 	{
-		$result[] = $createAddressViewModel($item, [], true, $containsMailbox);
+		$viewModel = $createAddressViewModel($item, [], true, $containsMailbox);
+		// As at the sender, the shared photo of the address covers the employee or the personal contact:
+		// a broken photo falls back to that level rather than to the initials.
+		$avatarParams = (array)($arResult['avatarParams'][$viewModel['email']] ?? []);
+		$sharedImage = Feature::isSenderAvatarAvailable()
+			? (string)($avatarParams['senderAvatarImageUrl'] ?? '')
+			: ''
+		;
+		if ($sharedImage !== '' && $viewModel['avatar']['image'] === $sharedImage)
+		{
+			$coveredAvatarParams = $avatarParams;
+			// Emptied rather than unset: the view model reads the params of the address again when given none.
+			$coveredAvatarParams['senderAvatarImageUrl'] = null;
+			$coveredViewModel = $createAddressViewModel($item, $coveredAvatarParams, true, $containsMailbox);
+			$viewModel['avatar']['fallbackImage'] = $coveredViewModel['avatar']['image'];
+		}
+		$result[] = $viewModel;
 	}
 
 	return $result;
@@ -304,8 +330,13 @@ $senderAvatar = Feature::isSenderAvatarAvailable()
 // The shared photo occupies the single avatar slot, so the level under that slot travels with the model
 // whether or not the photo is there yet: a photo deleted or broken in the browser — including one added
 // in the same session — leaves what the next build would show, not the initials.
+// The shared photo of the address is the same photo, not a level under it: without it a broken photo
+// falls back to the personal contact rather than to the initials.
+$coveredAvatarParams = $senderAvatarParams;
+unset($coveredAvatarParams['senderAvatarImageUrl']);
+$coveredViewModel = $createAddressViewModel($sender, $coveredAvatarParams, false, $senderRepresentsMailbox);
+$coveredImage = $coveredViewModel['avatar']['image'];
 $senderViewModel = $createAddressViewModel($sender, $senderAvatarParams, false, $senderRepresentsMailbox);
-$coveredImage = $senderViewModel['avatar']['image'];
 if (!empty($senderAvatar['IMAGE_URL']))
 {
 	$senderAvatarParams['imageUrl'] = (string)$senderAvatar['IMAGE_URL'];
@@ -317,8 +348,17 @@ if (!empty($senderAvatar['MANAGEMENT']))
 	$senderViewModel['avatar']['management'] = $senderAvatar['MANAGEMENT'];
 }
 $hasAttachments = !empty($message['__files']) || !empty($message['OPTIONS']['attachments']);
+// the reader chooses how files look once, and every letter opens the same way
+$attachmentsView = (string)(
+	\CUserOptions::getOption('mail', 'read_form', ['attachments_view' => 'tile'])['attachments_view'] ?? 'tile'
+);
+if (!in_array($attachmentsView, ['tile', 'list'], true))
+{
+	$attachmentsView = 'tile';
+}
 $logBefore = (array)($arResult['LOG']['B'] ?? []);
 $logAfter = (array)($arResult['LOG']['A'] ?? []);
+
 $threadLabelFallbacks = [
 	'load' => (string)Loc::getMessage('MAIL_MESSAGE_LOG_MORE'),
 	'error' => (string)Loc::getMessage('MAIL_MESSAGE_AJAX_ERROR'),
@@ -447,6 +487,7 @@ $bootstrap = [
 			'ajaxContainerId' => $ajaxAttachmentElementId !== '' ? $ajaxAttachmentElementId : null,
 			'refreshButtonId' => $fileRefreshButtonId,
 			'hasDeferredContent' => $ajaxAttachmentElementId !== '',
+			'view' => $attachmentsView,
 		],
 		'actions' => [
 			'id' => $actionsHostId,

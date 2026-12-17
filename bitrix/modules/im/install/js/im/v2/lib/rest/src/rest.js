@@ -1,8 +1,9 @@
 import { ajax, Type } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 
-import { EventType } from 'im.v2.const';
 import { Core } from 'im.v2.application.core';
+
+import { EventType } from 'im.v2.const';
 
 import { prepareRequestData } from './helpers/prepare-request-data';
 import { needRetryRequest, getErrorConfig, hasInvalidAuthError } from './helpers/handle-errors';
@@ -14,11 +15,28 @@ import {
 } from './types/run-action';
 import { type BatchQuery } from './types/call-batch';
 
-export type { RunActionError } from './types/run-action';
+export type { RunActionError, RunActionResult } from './types/run-action';
 export type { CallBatchError } from './types/call-batch';
 
 export const runAction = (action: string, config: RunActionConfig = {}): Promise<RunActionResponse> => {
-	const preparedConfig = { ...config, data: prepareRequestData(config.data) };
+	return runActionWithResponse(action, config).then(
+		(response: RunActionResult) => response.data,
+		(response: RunActionResult) => {
+			throw response.errors;
+		},
+	);
+};
+
+/**
+ * Keeps the whole answer instead of its data. An action that refuses a part of the request
+ * answers with data and errors at once - such an answer arrives here rejected, with the data
+ * the server did accept.
+ */
+export const runActionWithResponse = (action: string, config: RunActionConfig = {}): Promise<RunActionResult> => {
+	const preparedConfig = {
+		...config,
+		data: prepareRequestData(config.data),
+	};
 
 	return runActionWithRetries(action, preparedConfig);
 };
@@ -27,19 +45,24 @@ const runActionWithRetries = (
 	action: string,
 	config: RunActionConfig,
 	retriesLeft: ?number = null,
-): Promise<RunActionResponse> => {
+): Promise<RunActionResult> => {
 	return new Promise((resolve, reject) => {
 		ajax.runAction(action, config).then((response: RunActionResult) => {
-			return resolve(response.data);
+			return resolve(response);
 		}).catch((response: RunActionResult) => {
 			const errors = Type.isArray(response?.errors)
 				? response.errors.filter((error) => Type.isObject(error))
 				: []
 			;
 
+			const normalizedResponse = {
+				...(Type.isObject(response) ? response : {}),
+				errors,
+			};
+
 			if (retriesLeft === 0)
 			{
-				return reject(errors);
+				return reject(normalizedResponse);
 			}
 
 			if (needRetryRequest(errors))
@@ -47,7 +70,7 @@ const runActionWithRetries = (
 				return resolve(handleErrors(action, config, errors, retriesLeft));
 			}
 
-			return reject(errors);
+			return reject(normalizedResponse);
 		});
 	});
 };
@@ -85,7 +108,7 @@ const handleErrors = async (
 	config: RunActionConfig,
 	errors: RunActionError[],
 	retriesLeft: ?number,
-): Promise<RunActionResponse> => {
+): Promise<RunActionResult> => {
 	const errorConfig = getErrorConfig(errors);
 	const nextRetriesLeft = (retriesLeft ?? errorConfig.retryCount) - 1;
 

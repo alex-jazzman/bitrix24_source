@@ -156,7 +156,6 @@ $MESS["CRM_COLUMN_COMPANY_CURRENCY_ID"] = "Валюта";
 $MESS["CRM_COLUMN_COMPANY_EMPLOYEES"] = "Кол-во сотрудников";
 $MESS["CRM_COLUMN_COMPANY_CREATED_BY"] = "Кем создана";
 $MESS["CRM_COLUMN_COMPANY_MODIFY_BY"] = "Кем изменена";
-$MESS["CRM_COLUMN_COMPANY_ASSIGNED_BY"] = "Ответственный";
 $MESS["CRM_COLUMN_COMPANY_DATE_CREATE"] = "Дата создания";
 $MESS["CRM_COLUMN_COMPANY_DATE_MODIFY"] = "Дата изменения";
 $MESS["CRM_COLUMN_COMPANY_ORIGINATOR_ID"] = "Интернет-магазин";
@@ -173,7 +172,6 @@ $MESS["CRM_COLUMN_QUOTE_ID"] = "ID";
 $MESS["CRM_COLUMN_QUOTE_QUOTE_NUMBER"] = "Номер";
 $MESS["CRM_COLUMN_QUOTE_TITLE"] = "Тема";
 $MESS["CRM_COLUMN_QUOTE_COMMENTS"] = "Комментарий менеджера";
-$MESS["CRM_COLUMN_QUOTE_OPPORTUNITY"] = "Сумма";
 $MESS["CRM_COLUMN_QUOTE_STATUS_ID"] = "Статус";
 $MESS["CRM_COLUMN_QUOTE_CURRENCY_ID"] = "Валюта";
 $MESS["CRM_COLUMN_QUOTE_PRODUCT_ID"] = "Товар";
@@ -226,4 +224,3 @@ $MESS["M_CRM_LIST_TODAY"] = "сегодня";
 $MESS["M_CRM_LIST_YESTERDAY"] = "вчера";
 
 $MESS["M_CRM_NOT_SELECTED"] = "Не выбрано";
-?>

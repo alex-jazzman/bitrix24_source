@@ -1,9 +1,13 @@
 <?php
 
 return [
+	'components' => [
+		'demo-activation-success',
+	],
 	'extensions' => [
 		'asset-manager',
 		'bottom-sheet',
+		'helpers/component',
 		'loc',
 		'tokens',
 		'ui-system/blocks/status-block',

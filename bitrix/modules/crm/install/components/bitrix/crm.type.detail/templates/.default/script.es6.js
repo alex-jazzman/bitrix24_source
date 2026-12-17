@@ -70,6 +70,8 @@ class TypeDetail
 	canEditAutomatedSolution: boolean = false;
 	permissionsUrl: ?string = null;
 	startCatalogBinding: { state: string, formId: number } = { state: 'none', formId: 0 };
+	personSettingAvailable: boolean = false;
+	personSettingBaseline: boolean = false;
 
 	#isCancelEventRegistered: boolean = false;
 	#isStartCatalogFormCreating: boolean = false;
@@ -92,11 +94,18 @@ class TypeDetail
 		canEditAutomatedSolution: boolean,
 		permissionsUrl: ?string,
 		startCatalogBinding?: { state: string, formId: number },
+		isPersonAvailable?: ?boolean,
+		personUnavailableReason?: ?string,
     })
 	{
 		if (Type.isPlainObject(params))
 		{
 			this.type = params.type;
+			this.personSettingAvailable = this.isPersonSettingAvailable(
+				params.isPersonAvailable,
+				params.personUnavailableReason,
+			);
+			this.personSettingBaseline = this.type.getIsPersonEnabled() === true;
 			this.isNew = !this.type.isSaved();
 			this.form = params.form;
 			this.container = params.container;
@@ -140,6 +149,7 @@ class TypeDetail
 		this.bindEvents();
 
 		this.fillTabs();
+		this.updatePersonSettingControlState();
 
 		if (this.type.getId())
 		{
@@ -189,6 +199,11 @@ class TypeDetail
 		if (userFieldOption)
 		{
 			Event.bind(userFieldOption, 'click', this.disableLinkedUserFieldsIfNotAvailable.bind(this));
+		}
+		const personSetting = this.getBooleanFieldNodeByName('isPersonEnabled');
+		if (personSetting && personSetting.nodeName === 'INPUT')
+		{
+			Event.bind(personSetting, 'change', () => this.updatePersonSettingControlState());
 		}
 
 		this.form.querySelectorAll('[data-name*="linkedUserFields"]').forEach((linkedUserFieldNode) => {
@@ -341,6 +356,7 @@ class TypeDetail
 	startProgress(): void
 	{
 		this.isProgress = true;
+		this.updatePersonSettingControlState();
 		if (!this.getLoader().isShown())
 		{
 			this.getLoader().show(this.form);
@@ -351,6 +367,7 @@ class TypeDetail
 	stopProgress()
 	{
 		this.isProgress = false;
+		this.updatePersonSettingControlState();
 		this.getLoader().hide();
 		setTimeout(() => {
 			Dom.removeClass(this.saveButton, 'ui-btn-wait');
@@ -439,6 +456,11 @@ class TypeDetail
 			const customSectionData = this.customSectionController.getData();
 			this.type.setCustomSectionId(customSectionData.customSectionId);
 			this.type.setCustomSections(customSectionData.customSections);
+			// an empty list is dropped by the form encoding, and then the server would see no snapshot at all
+			this.type.data.customSectionsSnapshot = Type.isArrayFilled(customSectionData.customSectionsSnapshot)
+				? customSectionData.customSectionsSnapshot
+				: ''
+			;
 			this.type.setIsExternalDynamicalType(this.isExternal);
 			this.type.setIsSaveFromTypeDetail(this.isSaveFromTypeDetail);
 		}
@@ -464,6 +486,8 @@ class TypeDetail
 			);
 
 			this.#isCancelEventRegistered = true;
+			this.personSettingBaseline = this.type.getIsPersonEnabled() === true;
+			this.updatePersonSettingControlState();
 
 			this.stopProgress();
 			this.afterSave(response);
@@ -529,6 +553,7 @@ class TypeDetail
 	{
 		this.addDataToSlider('response', response);
 
+		// a form that stays open still shows the workplaces of its editor, so it keeps their snapshot as well
 		if (Object.hasOwn(response.data, 'urlTemplates'))
 		{
 			Router.Instance.setUrlTemplates(response.data.urlTemplates);
@@ -775,6 +800,33 @@ class TypeDetail
 		}
 
 		this.disableLinkedUserFieldsIfNotAvailable();
+		this.updatePersonSettingControlState();
+	}
+
+	updatePersonSettingControlState(): void
+	{
+		const node = this.getBooleanFieldNodeByName('isPersonEnabled');
+		if (!node || !(node instanceof HTMLInputElement))
+		{
+			return;
+		}
+
+		node.disabled = this.isPersonSettingDisabled(node.checked);
+	}
+
+	isPersonSettingAvailable(isPersonAvailable: ?boolean, personUnavailableReason: ?string): boolean
+	{
+		return isPersonAvailable === true && Type.isNil(personUnavailableReason);
+	}
+
+	isPersonSettingDisabled(isChecked: boolean): boolean
+	{
+		return this.isProgress
+			|| (
+				this.personSettingAvailable !== true
+				&& this.personSettingBaseline !== true
+				&& !isChecked
+			);
 	}
 
 	toggleBooleanField(fieldName: string): void
@@ -1234,6 +1286,7 @@ class CustomSectionsController
 	container: HTMLDivElement;
 	selectorContainer: HTMLDivElement;
 	customSections: CustomSection[];
+	customSectionsSnapshot: Array<{id: number, title: string}> = [];
 	originallySelectedCustomSection: ?CustomSection;
 	selector: TagSelector;
 	settingsContainer: HTMLDivElement;
@@ -1270,6 +1323,7 @@ class CustomSectionsController
 		{
 			this.customSections = [];
 		}
+		this.setCustomSectionsSnapshot(this.customSections);
 		this.originallySelectedCustomSection = this.customSections.find((section: CustomSection) => section.isSelected)
 			?? null
 		;
@@ -1509,6 +1563,13 @@ class CustomSectionsController
 			});
 		}
 
+		// the title is saved already, so the snapshot takes it; a new workplace stays out of the snapshot
+		const snapshotSection = this.customSectionsSnapshot.find((section) => section.id === id);
+		if (snapshotSection)
+		{
+			snapshotSection.title = title;
+		}
+
 		this.reInitSelector();
 
 		this.selectCustomSectionById(id);
@@ -1697,11 +1758,31 @@ class CustomSectionsController
 		return null;
 	}
 
+	/**
+	 * The workplaces the editor of the form shows when it is opened. The save deletes or renames only these,
+	 * so the workplaces created or renamed in another tab meanwhile are left as they are.
+	 */
+	setCustomSectionsSnapshot(sections: CustomSection[]): void
+	{
+		this.customSectionsSnapshot = [];
+		sections.forEach((section) => {
+			const id = /^\d+$/.test(String(section?.id ?? '')) ? Text.toInteger(section.id) : 0;
+			if (id > 0 && !this.customSectionsSnapshot.some((entry) => entry.id === id))
+			{
+				this.customSectionsSnapshot.push({
+					id,
+					title: String(section.title ?? ''),
+				});
+			}
+		});
+	}
+
 	getData()
 	{
 		const data = {
 			customSectionId: 0,
 			customSections: this.customSections,
+			customSectionsSnapshot: this.customSectionsSnapshot.map((section) => ({ ...section })),
 		};
 
 		if (this.switcher.isChecked())

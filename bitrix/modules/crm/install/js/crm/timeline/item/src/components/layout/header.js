@@ -26,6 +26,7 @@ export const Header = {
 		changeStreamButton: Object | null,
 		tags: Object,
 		user: Object,
+		isUserHidden: Boolean,
 		infoHelper: Object,
 		colorSettings: {
 			type: Object,
@@ -139,7 +140,7 @@ export const Header = {
 					:selectedValueId="colorSettings.selectedValueId"
 					:readOnlyMode="colorSettings.readOnlyMode"
 				/>
-				<User v-bind="user"></User>
+				<User v-bind="user" :is-hidden="isUserHidden"></User>
 			</div>
 		</div>
 	`,

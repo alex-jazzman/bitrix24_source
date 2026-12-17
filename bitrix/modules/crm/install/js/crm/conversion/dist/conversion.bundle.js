@@ -399,13 +399,18 @@ this.BX = this.BX || {};
 			return this;
 		}
 		convertBySchemeItemId(schemeItemId, entityId, data) {
+			const failed = {
+				isCanceled: false,
+				isFinished: true,
+				isFailed: true
+			};
 			const targetSchemeItem = this.#config.getScheme().getItemById(schemeItemId);
 			if (!targetSchemeItem) {
 				console.error('Scheme is not found', schemeItemId, this);
-				return;
+				return Promise.resolve(failed);
 			}
 			this.#config.updateFromSchemeItem(targetSchemeItem);
-			this.convert(entityId, data);
+			return this.convert(entityId, data).catch(() => failed);
 		}
 		convert(entityId, data) {
 			this.#entityId = entityId;
@@ -430,14 +435,26 @@ this.BX = this.BX || {};
 				if (!result.isFinished) {
 					// dont need to register anything in statistics
 
-					return;
+					return {
+						...result,
+						isFailed: false
+					};
 				}
 				result.isCanceled ? crm_integration_analytics.Dictionary.STATUS_CANCEL : crm_integration_analytics.Dictionary.STATUS_SUCCESS;
+				return {
+					...result,
+					isFailed: false
+				};
 			}).catch(error => {
 				if (error) {
 					// eslint-disable-next-line no-console
 					console.log('Convert error', error, this);
 				}
+				return {
+					isCanceled: false,
+					isFinished: true,
+					isFailed: true
+				};
 			});
 		}
 		#request() {
@@ -833,6 +850,11 @@ this.BX = this.BX || {};
 		#dstEntityTypeIds;
 		#target;
 		#dialogProp = null;
+		#isApplied = false;
+		#resolveResult;
+		#result = new Promise(resolve => {
+			this.#resolveResult = resolve;
+		});
 		constructor(converter, entityId, dstEntityTypeIds, target = null) {
 			// this dont work in slider for some reason
 			// if (converter instanceof Converter)
@@ -867,6 +889,7 @@ this.BX = this.BX || {};
 			const applyButton = new ui_buttons.ApplyButton({
 				color: ui_buttons.ButtonColor.SUCCESS,
 				onclick: () => {
+					this.#isApplied = true;
 					void this.hide();
 					this.#convert();
 				}
@@ -907,6 +930,15 @@ this.BX = this.BX || {};
 				}
 			});
 			this.#dialogProp.subscribe('Item:onSelect', this.#handleItemSelect.bind(this));
+			this.#dialogProp.subscribe('onHide', () => {
+				if (!this.#isApplied) {
+					this.#resolveResult({
+						isCanceled: true,
+						isFinished: true,
+						isFailed: false
+					});
+				}
+			});
 			return this.#dialogProp;
 		}
 		#convert() {
@@ -918,10 +950,19 @@ this.BX = this.BX || {};
 			});
 			const schemeItem = this.#converter.getConfig().getScheme().getItemForEntityTypeIds([...activeEntityTypeIds]);
 			if (!schemeItem) {
+				this.#resolveResult({
+					isCanceled: false,
+					isFinished: true,
+					isFailed: true
+				});
 				throw new Error(`Could not find a scheme item for destinations ${[...activeEntityTypeIds].join(', ')}`);
 			}
 			this.#converter.getConfig().updateFromSchemeItem(schemeItem);
-			this.#converter.convert(this.#entityId, data);
+			this.#converter.convert(this.#entityId, data).then(this.#resolveResult, () => this.#resolveResult({
+				isCanceled: false,
+				isFinished: true,
+				isFailed: true
+			}));
 		}
 		#handleItemSelect(event) {
 			const {
@@ -941,6 +982,14 @@ this.BX = this.BX || {};
 				this.#dialog.subscribeOnce('onShow', resolve);
 				this.#dialog.show();
 			});
+		}
+
+		/**
+		 * Resolves once: with the conversion result after the choice is applied,
+		 * canceled when the dialog closes without it.
+		 */
+		getResult() {
+			return this.#result;
 		}
 		hide() {
 			return new Promise(resolve => {

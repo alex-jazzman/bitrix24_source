@@ -77,7 +77,7 @@
 							id,
 							name
 						}) => {
-							const stageName = main_core.Text.encode(`${categoryName} / ${name}`);
+							const stageName = `${categoryName} / ${name}`;
 							const option = new Option(stageName, id, false, this.#chosenStages.has(id));
 							this.#stagesContainer.append(option);
 						});

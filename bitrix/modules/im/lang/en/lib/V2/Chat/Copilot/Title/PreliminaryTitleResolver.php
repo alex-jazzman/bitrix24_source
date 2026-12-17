@@ -1,0 +1,5 @@
+<?php
+$MESS['IM_COPILOT_TITLE_FILE'] = 'File';
+$MESS['IM_COPILOT_TITLE_FILES'] = 'Files';
+$MESS['IM_COPILOT_TITLE_IMAGE'] = 'Image';
+$MESS['IM_COPILOT_TITLE_VOICE'] = 'Voice message';

@@ -1,5 +1,5 @@
 <?php
-$MESS['CRM_COMPLEX_ACTIVITY_LEAD_DESCRIPTION_1'] = 'Lets you choose a lead action in CRM: create a lead or edit its data';
+$MESS['CRM_COMPLEX_ACTIVITY_LEAD_DESCRIPTION_1'] = 'Creates a lead or updates existing lead details.';
 $MESS["CRM_COMPLEX_ACTIVITY_LEAD_DESCRIPTION_NODE_ACTION_ADD_COMMENT"] = "Add a comment";
 $MESS["CRM_COMPLEX_ACTIVITY_LEAD_DESCRIPTION_NODE_ACTION_CHANGE"] = "Change lead";
 $MESS["CRM_COMPLEX_ACTIVITY_LEAD_DESCRIPTION_NODE_ACTION_CREATE"] = "Create lead";

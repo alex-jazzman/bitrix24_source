@@ -10,7 +10,6 @@ import {
 
 export type Message = {
 	id: number | string,
-	temporaryId?: string,
 	chatId: number,
 	authorId: number,
 	date: Date,

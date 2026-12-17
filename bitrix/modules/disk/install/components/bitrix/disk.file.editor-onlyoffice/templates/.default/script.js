@@ -65,14 +65,13 @@ this.BX.Disk = this.BX.Disk || {};
 			// the channel speaks on the end of the session, whatever it ended with, so the message is asked
 			// what became of the document: a save is confirmed only by the write to Disk, and the saves
 			// inside the session are told by the editor itself
+			const isOwnSession = this.isCurrentDocumentSession(data.documentSession?.hash);
+			if (isOwnSession) {
+				this.onlyOffice.noteSessionStatus(data.documentSessionInfo.contentStatus);
+			}
 			if (data.documentSessionInfo.wasFinallySaved) {
 				this.onlyOffice.getSaveAdapter().handleSaveConfirmed();
-
-				// the notification, unlike the status, belongs to the end of the session and never hides itself
-				BX.UI.Notification.Center.notify({
-					autoHide: false,
-					content: main_core.Loc.getMessage('DISK_FILE_EDITOR_ONLYOFFICE_SAVED_AFTER_IDLE')
-				});
+				this.#handleSessionEndedWithSave(isOwnSession);
 				return;
 			}
 
@@ -80,9 +79,30 @@ this.BX.Disk = this.BX.Disk || {};
 			// left as it was opened, and the header has nothing to claim about it. The refusal itself is
 			// narrowed to the session which ended: unlike the confirmation, it is a claim about the work of
 			// this very page, and a viewing tab or a session of somebody else has no save to take back
-			if (data.documentSessionInfo.contentStatus !== CONTENT_STATUS_NO_CHANGES && this.isCurrentDocumentSession(data.documentSession?.hash)) {
+			if (data.documentSessionInfo.contentStatus !== CONTENT_STATUS_NO_CHANGES && isOwnSession) {
 				this.onlyOffice.getSaveAdapter().handleSaveRejected(data.documentSessionInfo.failureCategory ?? null, data.documentSessionInfo.contentStatus ?? null);
 			}
+		}
+
+		/**
+		 * A viewing tab has no work of its own to end, and only the session of this page is over: the channel
+		 * belongs to the object, and the end of another key of the same document (an opening made while this
+		 * one was cut off from the editor server, say) leaves the editor of this page working.
+		 */
+		#handleSessionEndedWithSave(isOwnSession) {
+			if (!this.onlyOffice.isEditMode() || !isOwnSession) {
+				return;
+			}
+			if (this.onlyOffice.isSessionEndLockEnabled()) {
+				this.onlyOffice.lockEndedSession();
+				return;
+			}
+
+			// the notification, unlike the status, belongs to the end of the session and never hides itself
+			BX.UI.Notification.Center.notify({
+				autoHide: false,
+				content: main_core.Loc.getMessage('DISK_FILE_EDITOR_ONLYOFFICE_SAVED_AFTER_IDLE')
+			});
 		}
 
 		/**
@@ -196,6 +216,33 @@ this.BX.Disk = this.BX.Disk || {};
 				description: main_core.Loc.getMessage('DISK_FILE_EDITOR_ONLYOFFICE_CUSTOM_ERROR_RIGHTS_OR_NOT_FOUND_DESCR')
 			});
 		}
+
+		/** The editor is gone and nothing else follows, so the panel has only the way out and holds the focus on it. */
+		showWhenSessionEnded(container, targetNode, onReopen, fileName) {
+			const reopenButton = this.createReopenButton(main_core.Loc.getMessage('DISK_FILE_EDITOR_ONLYOFFICE_SESSION_ENDED_REOPEN'), onReopen);
+			this.showCommonWarning({
+				container,
+				targetNode,
+				title: main_core.Loc.getMessage('DISK_FILE_EDITOR_ONLYOFFICE_SESSION_ENDED_TITLE'),
+				description: main_core.Loc.getMessage('DISK_FILE_EDITOR_ONLYOFFICE_SESSION_ENDED'),
+				fileName,
+				actionButton: reopenButton
+			});
+			reopenButton.getContainer().focus();
+		}
+
+		/** A method of its own: the test page of the template has no `ui.buttons`, so the unit tests replace it. */
+		createReopenButton(text, onClick) {
+			return new ui_buttons.Button({
+				text,
+				round: true,
+				noCaps: true,
+				color: ui_buttons.AirButtonStyle.FILLED,
+				className: '--air disk-fe-office-warning-btn',
+				size: ui_buttons.ButtonSize.LARGE,
+				onclick: () => onClick()
+			});
+		}
 		showCommonWarning(options) {
 			const containerClass = 'disk-fe-office-warning--popup';
 			let fileNameNode = '';
@@ -239,6 +286,7 @@ this.BX.Disk = this.BX.Disk || {};
 					<div class="disk-fe-office-warning-desc">${options.description}</div>
 					${fileNameNode}
 					${downloadButtonNode}
+					${options.actionButton ? options.actionButton.render() : ''}
 				</div>
 			</div>
 		`;
@@ -798,29 +846,6 @@ this.BX.Disk = this.BX.Disk || {};
 		}
 	}
 
-	/** The proof of holding the unified link, under the name the server prints it into the address by. */
-	const UNIFIED_LINK_SIGNATURE_PARAMETER = '_uls';
-
-	/**
-	 * The proof of holding the unified link, taken out of the address of the download the server printed
-	 * into this page: an opening let in by the link carries the proof there, and an opening standing on
-	 * rights of its own carries no such parameter at all.
-	 *
-	 * Absence is `undefined` and never `null`, because the header tells an absent field of the mount
-	 * context from a field carrying something it cannot use, and refuses to mount on the second.
-	 *
-	 * The address is relative, so it is read by the parser of the module, which asks for no origin. An
-	 * address that describes nothing usable is an address without the proof rather than a reason to leave
-	 * the page headerless.
-	 */
-	function readUnifiedLinkSignature(url) {
-		if (!main_core.Type.isStringFilled(url)) {
-			return undefined;
-		}
-		const signature = new main_core.Uri(url).getQueryParam(UNIFIED_LINK_SIGNATURE_PARAMETER);
-		return main_core.Type.isStringFilled(signature) ? signature : undefined;
-	}
-
 	/** What the page tells about the short public address the opening stays on. */
 
 	/**
@@ -898,6 +923,332 @@ this.BX.Disk = this.BX.Disk || {};
 		return true;
 	}
 
+	const State = Object.freeze({
+		LIVE: 'live',
+		LOCKED: 'locked',
+		REPLACED: 'replaced'
+	});
+	const REOPEN_FAILED_NOTIFICATION_ID = 'disk-file-editor-onlyoffice-reopen-failed';
+	/**
+	 * What the page does when its session of the editor is over: a live editor stops taking input and a hung one gives
+	 * way to a panel, and both offer to open the document anew. The new opening goes through the usual entry, where the
+	 * portal finds the session for everyone, so nothing here talks to the network.
+	 */
+	class SessionEndLock {
+		#getEditor;
+		#notify;
+		#showPanel;
+		#shortLink;
+		#linkToReopen;
+		#beforeLeave;
+		#navigate;
+		#submitForm;
+		#state = State.LIVE;
+		#notification = null;
+		#hasLeft = false;
+		constructor(options) {
+			this.#getEditor = options.getEditor;
+			this.#notify = options.notify;
+			this.#showPanel = options.showPanel;
+			this.#shortLink = options.shortLink;
+			this.#linkToReopen = options.linkToReopen;
+			this.#beforeLeave = options.beforeLeave;
+			this.#navigate = options.navigate ?? (url => {
+				document.location.href = url;
+			});
+			this.#submitForm = options.submitForm ?? submitShortLinkContinuation;
+		}
+		isActive() {
+			return this.#state !== State.LIVE;
+		}
+		lockLiveEditor() {
+			if (this.isActive()) {
+				return;
+			}
+			this.#state = State.LOCKED;
+			const editor = this.#getEditor();
+			if (main_core.Type.isFunction(editor?.denyEditingRights)) {
+				editor.denyEditingRights(main_core.Loc.getMessage('DISK_FILE_EDITOR_ONLYOFFICE_SESSION_ENDED_EDITOR'));
+			} else {
+				console.warn('disk.file.editor-onlyoffice: the editor cannot deny the editing rights');
+			}
+			this.#showNotification();
+		}
+		replaceHungEditor() {
+			if (this.#state === State.REPLACED) {
+				return;
+			}
+			this.#state = State.REPLACED;
+			const editor = this.#getEditor();
+			if (main_core.Type.isFunction(editor?.destroyEditor)) {
+				editor.destroyEditor();
+			}
+			this.#notification?.close();
+			this.#notification = null;
+			this.#showPanel(() => this.reopen());
+		}
+		reopen() {
+			if (this.#hasLeft) {
+				return;
+			}
+			const form = this.#readForm();
+			if (!form && !main_core.Type.isStringFilled(this.#linkToReopen)) {
+				this.#notify({
+					id: REOPEN_FAILED_NOTIFICATION_ID,
+					content: main_core.Loc.getMessage('DISK_FILE_EDITOR_ONLYOFFICE_SESSION_ENDED_REOPEN_FAILED')
+				});
+				return;
+			}
+			this.#hasLeft = true;
+			this.#beforeLeave();
+			if (form) {
+				this.#submitForm({
+					url: this.#shortLink.url,
+					fields: form
+				});
+				return;
+			}
+			this.#navigate(this.#linkToReopen);
+		}
+		#readForm() {
+			// the transition, not `shortLinkContinuationOf`: a continuation returns an employee to the mode of the source
+			const form = readShortLinkEditForm(this.#shortLink);
+			return form && main_core.Type.isStringFilled(this.#shortLink.url) ? form : null;
+		}
+		#showNotification() {
+			this.#notification = this.#notify({
+				content: main_core.Loc.getMessage('DISK_FILE_EDITOR_ONLYOFFICE_SESSION_ENDED'),
+				autoHide: false,
+				closeButton: false,
+				actions: [{
+					title: main_core.Loc.getMessage('DISK_FILE_EDITOR_ONLYOFFICE_SESSION_ENDED_REOPEN'),
+					events: {
+						click: () => this.reopen()
+					}
+				}],
+				events: {
+					onClose: () => {
+						// a balloon closes on Escape whatever its options, and the locked page must keep its way out
+						if (this.#state === State.LOCKED) {
+							this.#showNotification();
+						}
+					}
+				}
+			});
+		}
+	}
+
+	const FIRST_READ_DELAY = 2000;
+	const RETRY_DELAY = 5000;
+	const CONFIRMATION_DELAY = 5000;
+	const READ_TIMEOUT = 10000;
+	const ATTEMPT_WINDOW = 60000;
+	const THROTTLE_INTERVAL = 30000;
+
+	/** Clock of the watch: the page leaves it to the timers of the window, a test replaces it. */
+
+	/**
+	 * Asks the portal what became of the session of this page when the page may have missed the message
+	 * of the channel. A report is given only for a status differing from the last one known and only after
+	 * a second read has repeated it: the lock it leads to cannot be taken back. Anything else - an error,
+	 * a timeout, a refusal, no record - means "unknown" and changes nothing.
+	 */
+	class SessionStateWatch {
+		#read;
+		#onReport;
+		#isActive;
+		#timers = {
+			setTimeout: (handler, delay) => window.setTimeout(handler, delay),
+			clearTimeout: timer => window.clearTimeout(timer),
+			now: () => Date.now()
+		};
+		#knownStatus = null;
+		// the status of an ended session one read has seen and the next read has to repeat
+		#candidateStatus = null;
+		#attempt = null;
+		#attemptStartedAt = null;
+		#delayTimer = null;
+		#flight = null;
+		#isReadWaitingForFlight = false;
+		#isStopped = false;
+		constructor(options) {
+			this.#read = options.read;
+			this.#onReport = options.onReport;
+			this.#isActive = options.isActive;
+			this.#knownStatus = options.contentStatusAtOpen ?? null;
+			if (options.timers) {
+				this.#timers = options.timers;
+			}
+		}
+		handleTrigger(kind) {
+			if (this.#isStopped || !this.#isActive()) {
+				return;
+			}
+			const isUrgent = kind === 'online' || kind === 'editorDisconnected';
+			if (!isUrgent && (this.#attempt !== null || this.#isThrottled())) {
+				return;
+			}
+			this.#startAttempt(kind !== 'visible');
+		}
+		noteStatus(status) {
+			if (!main_core.Type.isNumber(status)) {
+				return;
+			}
+			this.#knownStatus = status;
+			this.#candidateStatus = null;
+		}
+		stop() {
+			this.#isStopped = true;
+			this.#finishAttempt();
+			this.#dropFlight();
+		}
+		#isThrottled() {
+			return this.#attemptStartedAt !== null && this.#timers.now() - this.#attemptStartedAt < THROTTLE_INTERVAL;
+		}
+		#startAttempt(retries) {
+			this.#finishAttempt();
+			const now = this.#timers.now();
+			this.#attemptStartedAt = now;
+			this.#attempt = {
+				retries,
+				deadline: now + ATTEMPT_WINDOW
+			};
+			this.#scheduleRead(this.#attempt, FIRST_READ_DELAY);
+		}
+		#finishAttempt() {
+			this.#attempt = null;
+			this.#candidateStatus = null;
+			this.#isReadWaitingForFlight = false;
+			if (this.#delayTimer !== null) {
+				this.#timers.clearTimeout(this.#delayTimer);
+				this.#delayTimer = null;
+			}
+		}
+		#scheduleRead(attempt, delay) {
+			if (this.#timers.now() + delay > attempt.deadline) {
+				this.#finishAttempt();
+				return;
+			}
+			this.#delayTimer = this.#timers.setTimeout(() => {
+				this.#delayTimer = null;
+				this.#startRead(attempt);
+			}, delay);
+		}
+		#startRead(attempt) {
+			if (!this.#isActive()) {
+				this.#finishAttempt();
+				return;
+			}
+
+			// only a read of an abandoned attempt can still be on its way: it is either answered or timed out soon
+			if (this.#flight !== null) {
+				this.#isReadWaitingForFlight = true;
+				return;
+			}
+			const flight = {
+				attempt,
+				timer: null
+			};
+			flight.timer = this.#timers.setTimeout(() => this.#land(flight, null), READ_TIMEOUT);
+			this.#flight = flight;
+			void this.#readInto(flight);
+		}
+		async #readInto(flight) {
+			let answer = null;
+			try {
+				answer = await this.#read();
+			} catch {
+				// a read that failed tells nothing about the session
+			}
+			this.#land(flight, answer);
+		}
+		#land(flight, answer) {
+			// an answer after the timeout: the page has already taken that read for unknown
+			if (flight !== this.#flight) {
+				return;
+			}
+			this.#dropFlight();
+			const attempt = this.#attempt;
+			if (attempt === null) {
+				return;
+			}
+			if (flight.attempt !== attempt) {
+				if (this.#isReadWaitingForFlight) {
+					this.#isReadWaitingForFlight = false;
+					this.#startRead(attempt);
+				}
+				return;
+			}
+			if (this.#isActive()) {
+				this.#handleAnswer(attempt, answer);
+			} else {
+				this.#finishAttempt();
+			}
+		}
+		#dropFlight() {
+			if (this.#flight !== null) {
+				this.#timers.clearTimeout(this.#flight.timer);
+				this.#flight = null;
+			}
+		}
+		#handleAnswer(attempt, answer) {
+			if (!main_core.Type.isPlainObject(answer) || !main_core.Type.isNumber(answer.contentStatus)) {
+				this.#readAgainIfRetrying(attempt);
+				return;
+			}
+			const {
+				report,
+				contentStatus
+			} = answer;
+			if (report && contentStatus !== this.#knownStatus) {
+				if (this.#candidateStatus === contentStatus) {
+					this.#knownStatus = contentStatus;
+					this.#finishAttempt();
+					this.#onReport(report);
+					return;
+				}
+
+				// the status stays unknown until the second read: it would equal the known one otherwise
+				this.#candidateStatus = contentStatus;
+				this.#scheduleRead(attempt, CONFIRMATION_DELAY);
+				return;
+			}
+			this.#candidateStatus = null;
+			this.#knownStatus = contentStatus;
+			this.#readAgainIfRetrying(attempt);
+		}
+		#readAgainIfRetrying(attempt) {
+			if (attempt.retries) {
+				this.#scheduleRead(attempt, RETRY_DELAY);
+			} else {
+				this.#finishAttempt();
+			}
+		}
+	}
+
+	/** The proof of holding the unified link, under the name the server prints it into the address by. */
+	const UNIFIED_LINK_SIGNATURE_PARAMETER = '_uls';
+
+	/**
+	 * The proof of holding the unified link, taken out of the address of the download the server printed
+	 * into this page: an opening let in by the link carries the proof there, and an opening standing on
+	 * rights of its own carries no such parameter at all.
+	 *
+	 * Absence is `undefined` and never `null`, because the header tells an absent field of the mount
+	 * context from a field carrying something it cannot use, and refuses to mount on the second.
+	 *
+	 * The address is relative, so it is read by the parser of the module, which asks for no origin. An
+	 * address that describes nothing usable is an address without the proof rather than a reason to leave
+	 * the page headerless.
+	 */
+	function readUnifiedLinkSignature(url) {
+		if (!main_core.Type.isStringFilled(url)) {
+			return undefined;
+		}
+		const signature = new main_core.Uri(url).getQueryParam(UNIFIED_LINK_SIGNATURE_PARAMETER);
+		return main_core.Type.isStringFilled(signature) ? signature : undefined;
+	}
+
 	const SECONDS_TO_MARK_AS_STILL_WORKING = 60;
 
 	/** The component serving the presence requests of this shell. */
@@ -905,6 +1256,9 @@ this.BX.Disk = this.BX.Disk || {};
 
 	/** The container of the boost button is rendered by the header itself, so its id belongs to the page. */
 	const BOOST_BUTTON_CONTAINER_ID = 'oo-editor-boost-button-container';
+
+	/** The warning of the editor about the lost connection to its server. */
+	const EDITOR_DISCONNECTED_WARNING = -18;
 	const cache = new main_core_cache.LocalStorageCache();
 	class OnlyOffice {
 		editor = null;
@@ -936,6 +1290,11 @@ this.BX.Disk = this.BX.Disk || {};
 		/** The interval of the signal of activity, kept so that a failure of saving can stop it. */
 		trackWorkTimer = null;
 		saveFailureWatch = null;
+		serverCommandHandler = null;
+		sessionEndLockEnabled = false;
+		sessionEndLock = null;
+		sessionStateWatch = null;
+		chatFileEditNoticeShown = false;
 		#beforeStartEditHandler = null;
 		constructor(editorOptions) {
 			const options = main_core.Type.isPlainObject(editorOptions) ? editorOptions : {};
@@ -961,6 +1320,7 @@ this.BX.Disk = this.BX.Disk || {};
 			this.autoForceReloadAfter = options.autoForceReloadAfter || 300_000; // default is 5 minutes in ms
 			this.texts = options.texts || {};
 			this.presenceConfig = options.presenceConfig || null;
+			this.sessionEndLockEnabled = options.sessionEndLockEnabled === true;
 			this.saveAdapter = new SaveAdapter({
 				showHint: (message, isFinal) => this.showSaveHint(message, isFinal)
 			});
@@ -974,6 +1334,7 @@ this.BX.Disk = this.BX.Disk || {};
 			this.initPull();
 			this.bindEvents();
 			this.watchSaveFailures();
+			this.watchSessionEnd(options);
 			if (this.isEditMode()) {
 				this.registerTimerToTrackWork();
 			}
@@ -1048,10 +1409,11 @@ this.BX.Disk = this.BX.Disk || {};
 					}
 				});
 			}
-			pull_client.PULL.subscribe(new ServerCommandHandler({
+			this.serverCommandHandler = new ServerCommandHandler({
 				onlyOffice: this,
 				context: this.context
-			}));
+			});
+			pull_client.PULL.subscribe(this.serverCommandHandler);
 			if (this.userPullClient && this.realtimeForceReloadTag) {
 				this.userPullClient.extendWatch(this.realtimeForceReloadTag);
 				this.userPullClient.subscribe({
@@ -1082,6 +1444,7 @@ this.BX.Disk = this.BX.Disk || {};
 			if (!options) {
 				return;
 			}
+			this.editorJson = options;
 			options.events = {
 				...options.events,
 				onDocumentStateChange: this.handleDocumentStateChange.bind(this),
@@ -1090,12 +1453,14 @@ this.BX.Disk = this.BX.Disk || {};
 				onInfo: this.handleInfo.bind(this),
 				onWarning: this.handleWarning.bind(this),
 				onError: this.handleError.bind(this),
-				onRequestClose: this.handleRequestClose.bind(this)
+				onRequestClose: this.handleRequestClose.bind(this),
+				...(this.isSessionEndWatched() ? {
+					onOutdatedVersion: this.handleOutdatedVersion.bind(this)
+				} : {})
 			};
 			if (options.document?.permissions?.rename) {
 				options.events.onRequestRename = this.handleRequestRename.bind(this);
 			}
-			this.editorJson = options;
 			this.editor = new DocsAPI.DocEditor(this.editorNode.id, options);
 		}
 		loadDiskExtensionInTopWindow() {
@@ -1166,7 +1531,9 @@ this.BX.Disk = this.BX.Disk || {};
 			if (sliderEvent.getSlider().getData().get('uid') !== uid) {
 				return;
 			}
-			if (this.isViewMode() || !this.isDocumentReadyToEdit()) {
+
+			// a locked editor has nothing to ask about, and a destroyed one would never answer
+			if (this.isViewMode() || !this.isDocumentReadyToEdit() || this.sessionEndLock?.isActive()) {
 				this.handleClose();
 				return;
 			}
@@ -1181,6 +1548,7 @@ this.BX.Disk = this.BX.Disk || {};
 			}
 		}
 		handleClose() {
+			this.sessionStateWatch?.stop();
 			this.presenceChannel?.stop();
 			this.presenceChannel = null;
 			this.documentHeader?.unmount();
@@ -1235,6 +1603,9 @@ this.BX.Disk = this.BX.Disk || {};
 		handleWarning(d) {
 			console.log('onlyoffice warning:', d.data);
 			this.saveAdapter.handleEditorWarning(d.data);
+			if (d.data?.warningCode === EDITOR_DISCONNECTED_WARNING) {
+				this.sessionStateWatch?.handleTrigger('editorDisconnected');
+			}
 		}
 		handleError(d) {
 			console.log('onlyoffice error:', d.data);
@@ -1272,11 +1643,104 @@ this.BX.Disk = this.BX.Disk || {};
 				documentSessionHash: this.context.documentSession.hash,
 				onFailure: () => this.stopTimerToTrackWork(),
 				onRecovered: () => {
-					if (this.isEditMode()) {
+					if (this.isEditMode() && !this.sessionEndLock?.isActive()) {
 						this.registerTimerToTrackWork();
 					}
 				}
 			});
+		}
+		isSessionEndLockEnabled() {
+			return this.sessionEndLockEnabled;
+		}
+		isSessionEndWatched() {
+			return this.isSessionEndLockEnabled() && this.isEditMode();
+		}
+
+		/** The page has no other way to know its session is over when the message of the channel is lost. */
+		watchSessionEnd(options) {
+			if (!this.isSessionEndWatched()) {
+				return;
+			}
+			this.sessionEndLock = new SessionEndLock({
+				getEditor: () => this.getEditor(),
+				notify: notification => BX.UI.Notification.Center.notify(notification),
+				showPanel: onReopen => {
+					new CustomErrorControl().showWhenSessionEnded(this.getEditorWrapperNode(), this.getContainer(), onReopen, this.context.object.name);
+				},
+				shortLink: this.shortLink,
+				// the server names the entry even to a visitor of an external link who has no right to edit;
+				// the page of a public link has no link to edit, so the server tells the link lets the visitor edit
+				linkToReopen: main_core.Type.isStringFilled(this.linkToEdit) || options.reopenByExternalLink === true ? options.linkToReopen : '',
+				beforeLeave: () => {
+					this.dontEndCurrentDocumentSession = true;
+				}
+			});
+			this.sessionStateWatch = new SessionStateWatch({
+				read: () => this.readSessionState(),
+				onReport: report => this.serverCommandHandler.handleSavedDocument(report),
+				isActive: () => this.isDocumentReadyToEdit() && !this.sessionEndLock.isActive(),
+				contentStatusAtOpen: options.contentStatusAtOpen
+			});
+			main_core.Event.bind(window, 'online', () => this.sessionStateWatch.handleTrigger('online'));
+			main_core.Event.bind(document, 'visibilitychange', () => {
+				if (document.visibilityState === 'visible') {
+					this.sessionStateWatch.handleTrigger('visible');
+				}
+			});
+			this.subscribeToPullStatus();
+		}
+
+		/** The first connection of the page says nothing about what it could have missed, unlike a return after a loss. */
+		subscribeToPullStatus() {
+			let wasOnline = false;
+			let wasLost = false;
+			pull_client.PULL.subscribe({
+				type: pull_client.PullClient.SubscriptionType.Status,
+				callback: ({
+					status
+				}) => {
+					if (status !== pull_client.PullClient.PullStatus.Online) {
+						wasLost = wasOnline;
+						return;
+					}
+					wasOnline = true;
+					if (wasLost) {
+						wasLost = false;
+						this.sessionStateWatch.handleTrigger('pullOnline');
+					}
+				}
+			});
+		}
+		readSessionState() {
+			return main_core.ajax.runComponentAction(COMPONENT_NAME, 'getSessionState', {
+				mode: 'ajax',
+				json: {
+					documentSessionId: this.context.documentSession.id,
+					documentSessionHash: this.context.documentSession.hash
+				}
+			}).then(response => response.data);
+		}
+		noteSessionStatus(status) {
+			this.sessionStateWatch?.noteStatus(status);
+		}
+
+		/** Stays on the live editor: what the user has typed can still be copied out of it. */
+		lockEndedSession() {
+			if (!this.sessionEndLock) {
+				return;
+			}
+			this.stopWatchingEndedSession();
+			this.sessionEndLock.lockLiveEditor();
+		}
+
+		/** The editor reports its version outdated when it is already out of work, so this is never a live session. */
+		handleOutdatedVersion() {
+			this.stopWatchingEndedSession();
+			this.sessionEndLock?.replaceHungEditor();
+		}
+		stopWatchingEndedSession() {
+			this.stopTimerToTrackWork();
+			this.sessionStateWatch?.stop();
 		}
 		processBrokenDocument() {
 			if (!this.context.documentSession.id || !this.brokenDocumentOpened) {
@@ -1323,6 +1787,24 @@ this.BX.Disk = this.BX.Disk || {};
 		handleDocumentReady() {
 			this.caughtDocumentReady = Date.now();
 			this.startPresence();
+			this.showChatFileEditNotice();
+		}
+
+		/**
+		 * A file of a chat is edited by every member of the chat, so the one who opens it is told that the
+		 * changes go to that file and not to a copy of his own. The server gives the text only for such a file.
+		 */
+		showChatFileEditNotice() {
+			const notice = this.texts?.chatFileEditNotice;
+			if (this.chatFileEditNoticeShown || !main_core.Type.isStringFilled(notice) || !this.isEditMode()) {
+				return;
+			}
+			this.chatFileEditNoticeShown = true;
+			BX.UI.Notification.Center.notify({
+				content: main_core.Text.encode(notice),
+				autoHide: true,
+				autoHideDelay: 8000
+			});
 		}
 
 		/**

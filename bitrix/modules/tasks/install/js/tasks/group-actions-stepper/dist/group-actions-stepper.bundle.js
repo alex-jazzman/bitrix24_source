@@ -330,6 +330,9 @@ this.BX = this.BX || {};
 				case 'setstage':
 					title = main_core.Loc.getMessage('TASKS_GRID_GROUP_ACTION_NAME_SETSTAGE');
 					break;
+				case 'addtag':
+					title = main_core.Loc.getMessage('TASKS_GRID_GROUP_ACTION_NAME_ADDTAG');
+					break;
 				default:
 					title = main_core.Loc.getMessage('TASKS_GRID_GROUP_ACTION_NONE');
 			}

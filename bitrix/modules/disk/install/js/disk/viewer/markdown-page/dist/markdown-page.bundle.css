@@ -96,6 +96,7 @@
 
 /* The host of the field of the editor in the panel: transparent until the editor is ready, then it fades in. */
 .disk-md-viewer-page__editor-field {
+	position: relative;
 	display: flex;
 	flex: 1;
 	flex-direction: column;
@@ -109,6 +110,14 @@
 .disk-md-viewer-page__editor-field > .cm-editor {
 	flex: 1;
 	min-height: 0;
+}
+
+/* The toggle of the theme of the editor: a strip of its own above the field, so it covers no text of it. */
+.disk-md-viewer-page__editor-theme {
+	display: flex;
+	flex: none;
+	justify-content: flex-end;
+	padding: var(--ui-space-inset-xs) var(--ui-space-inset-lg) 0;
 }
 
 .disk-md-viewer-page__notice {

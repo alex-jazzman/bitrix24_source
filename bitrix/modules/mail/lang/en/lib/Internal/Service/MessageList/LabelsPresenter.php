@@ -1,0 +1,3 @@
+<?php
+$MESS['MAIL_MESSAGE_LIST_LABELS_PRESENTER_FILTER_ARIA'] = 'Show emails labeled "#NAME#"';
+$MESS['MAIL_MESSAGE_LIST_LABELS_PRESENTER_OF_MAILBOX'] = 'The "#NAME#" label is for mailbox "#MAILBOX#".';

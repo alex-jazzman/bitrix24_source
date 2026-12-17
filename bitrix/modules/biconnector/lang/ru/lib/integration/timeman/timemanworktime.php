@@ -1,0 +1,27 @@
+<?php
+$MESS['TIMEMAN_WORKTIME_FIELD_ACTIVE_TIME'] = 'Активное рабочее время, в секундах';
+$MESS['TIMEMAN_WORKTIME_FIELD_ACTIVE_TIME_FULL'] = 'Активное рабочее время сотрудника в секундах. Рассчитывается после завершения рабочего дня. До этого значение отсутствует (NULL)';
+$MESS['TIMEMAN_WORKTIME_FIELD_BREAK_COUNTER'] = 'Количество пауз';
+$MESS['TIMEMAN_WORKTIME_FIELD_BREAK_COUNTER_FULL'] = 'Сколько раз сотрудник ставил рабочий день на паузу';
+$MESS['TIMEMAN_WORKTIME_FIELD_BREAK_TIME'] = 'Время пауз, в секундах';
+$MESS['TIMEMAN_WORKTIME_FIELD_BREAK_TIME_FULL'] = 'Общее время пауз сотрудника в секундах. Рассчитывается после завершения рабочего дня. До этого значение отсутствует (NULL)';
+$MESS['TIMEMAN_WORKTIME_FIELD_END_COUNTER'] = 'Количество завершений рабочего дня';
+$MESS['TIMEMAN_WORKTIME_FIELD_END_COUNTER_FULL'] = 'Сколько раз сотрудник завершал рабочий день, включая завершения с изменённым временем';
+$MESS['TIMEMAN_WORKTIME_FIELD_START_COUNTER'] = 'Количество стартов рабочего дня';
+$MESS['TIMEMAN_WORKTIME_FIELD_START_COUNTER_FULL'] = 'Сколько раз сотрудник начинал рабочий день, включая случаи с изменённым временем начала';
+$MESS['TIMEMAN_WORKTIME_FIELD_WORKER_BY'] = 'Сотрудник';
+$MESS['TIMEMAN_WORKTIME_FIELD_WORKER_BY_FULL'] = 'ID, имя и фамилия сотрудника в формате «[ID] Имя Фамилия»';
+$MESS['TIMEMAN_WORKTIME_FIELD_WORKER_BY_FULL_NAME'] = 'Имя и фамилия сотрудника';
+$MESS['TIMEMAN_WORKTIME_FIELD_WORKER_BY_FULL_NAME_FULL'] = 'Имя и фамилия сотрудника без ID';
+$MESS['TIMEMAN_WORKTIME_FIELD_WORKER_BY_ID'] = 'ID сотрудника';
+$MESS['TIMEMAN_WORKTIME_FIELD_WORKER_BY_ID_FULL'] = 'Уникальный идентификатор сотрудника';
+$MESS['TIMEMAN_WORKTIME_FIELD_WORKTIME_DURATION'] = 'Длительность рабочего дня (в секундах)';
+$MESS['TIMEMAN_WORKTIME_FIELD_WORKTIME_DURATION_FULL'] = 'Общая длительность рабочего дня в секундах — сумма активного рабочего времени и времени пауз';
+$MESS['TIMEMAN_WORKTIME_FIELD_WORKTIME_END'] = 'Завершение рабочего дня';
+$MESS['TIMEMAN_WORKTIME_FIELD_WORKTIME_END_FULL'] = 'Дата и время завершения рабочего дня';
+$MESS['TIMEMAN_WORKTIME_FIELD_WORKTIME_ID'] = 'ID записи рабочего времени';
+$MESS['TIMEMAN_WORKTIME_FIELD_WORKTIME_ID_FULL'] = 'Уникальный идентификатор записи рабочего времени';
+$MESS['TIMEMAN_WORKTIME_FIELD_WORKTIME_START'] = 'Начало рабочего дня';
+$MESS['TIMEMAN_WORKTIME_FIELD_WORKTIME_START_FULL'] = 'Дата и время начала рабочего дня';
+$MESS['TIMEMAN_WORKTIME_TABLE'] = "Рабочее время за период";
+$MESS['TIMEMAN_WORKTIME_TABLE_DESCRIPTION_FULL'] = "Данные о рабочем времени сотрудников за период";

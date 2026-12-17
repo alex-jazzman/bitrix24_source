@@ -1,0 +1,5 @@
+<?php
+
+$MESS['INTRANET_INVITE_DIALOG_LOCAL_POPUP_SUCCESS_BUTTON'] = 'Перейти';
+$MESS['INTRANET_INVITE_DIALOG_LOCAL_POPUP_SUCCESS_DESCRIPTION_MSGVER_1'] = 'Следите за статусом приглашений в разделе Сотрудники';
+$MESS['INTRANET_INVITE_DIALOG_LOCAL_POPUP_SUCCESS_TITLE'] = 'Приглашения отправлены';

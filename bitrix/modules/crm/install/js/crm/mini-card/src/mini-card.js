@@ -17,6 +17,9 @@ export type MiniCardOptions = {
 export class MiniCard
 {
 	#appId: string;
+	#destroyed = false;
+	#eventHandlers = [];
+	#globalHandlers = [];
 	#miniCardResolver: MiniCardResolver;
 	#bindElement: HTMLElement;
 
@@ -48,6 +51,40 @@ export class MiniCard
 
 		this.#initializeSipManager();
 		this.#bindEvents();
+	}
+
+	destroy(): void
+	{
+		if (this.#destroyed)
+		{
+			return;
+		}
+
+		this.#destroyed = true;
+		clearTimeout(this.#showPopupTimeout);
+		clearTimeout(this.#hidePopupTimeout);
+		this.#eventHandlers.forEach(([element, eventName, handler]) => Event.unbind(element, eventName, handler));
+		this.#eventHandlers = [];
+		this.#globalHandlers.forEach(([eventName, handler]) => Event.EventEmitter.unsubscribe(eventName, handler));
+		this.#globalHandlers = [];
+		this.#application?.unmount();
+		this.#application = null;
+		this.#popup?.destroy();
+		this.#popup = null;
+		this.#container = null;
+		this.#state.popup = null;
+	}
+
+	#bindEvent(element: HTMLElement, eventName: string, handler: Function): void
+	{
+		Event.bind(element, eventName, handler);
+		this.#eventHandlers.push([element, eventName, handler]);
+	}
+
+	#subscribe(eventName: string, handler: Function): void
+	{
+		Event.EventEmitter.subscribe(eventName, handler);
+		this.#globalHandlers.push([eventName, handler]);
 	}
 
 	#setBindElement(bindElement: HTMLElement): void
@@ -113,6 +150,11 @@ export class MiniCard
 							this.#state.miniCardItem = miniCard;
 						})
 						.catch((response) => {
+							if (this.#destroyed)
+							{
+								return;
+							}
+
 							console.error('BX.Crm.MiniCard: Error while resolve mini card element', response.errors);
 
 							UI.Notification.Center.notify({
@@ -141,17 +183,17 @@ export class MiniCard
 
 		this.#state.popup = this.#popup;
 
-		Event.bind(this.#popup.getPopupContainer(), 'mouseenter', this.#startShowPopup.bind(this));
-		Event.bind(this.#popup.getPopupContainer(), 'mouseleave', this.#startHidePopup.bind(this));
+		this.#bindEvent(this.#popup.getPopupContainer(), 'mouseenter', this.#startShowPopup.bind(this));
+		this.#bindEvent(this.#popup.getPopupContainer(), 'mouseleave', this.#startHidePopup.bind(this));
 
 		return this.#popup;
 	}
 
 	#bindEvents(): void
 	{
-		Event.bind(this.#bindElement, 'mouseenter', this.#startShowPopup.bind(this));
-		Event.bind(this.#bindElement, 'mouseleave', this.#startHidePopup.bind(this));
-		Event.bind(this.#bindElement, 'click', this.#hidePopup.bind(this));
+		this.#bindEvent(this.#bindElement, 'mouseenter', this.#startShowPopup.bind(this));
+		this.#bindEvent(this.#bindElement, 'mouseleave', this.#startHidePopup.bind(this));
+		this.#bindEvent(this.#bindElement, 'click', this.#hidePopup.bind(this));
 	}
 
 	#startHidePopup(): void
@@ -204,7 +246,7 @@ export class MiniCard
 				state: this.#state,
 			});
 
-			Event.EventEmitter.subscribe(EVENTS.GLOBAL_ON_MOUSE_ENTER_CHILD_POPUP, (event: BaseEvent) => {
+			this.#subscribe(EVENTS.GLOBAL_ON_MOUSE_ENTER_CHILD_POPUP, (event: BaseEvent) => {
 				const data = event.getData();
 				if (data.appId !== this.#appId)
 				{
@@ -214,7 +256,7 @@ export class MiniCard
 				this.#startShowPopup();
 			});
 
-			Event.EventEmitter.subscribe(EVENTS.GLOBAL_ON_MOUSE_LEAVE_CHILD_POPUP, (event: BaseEvent) => {
+			this.#subscribe(EVENTS.GLOBAL_ON_MOUSE_LEAVE_CHILD_POPUP, (event: BaseEvent) => {
 				const data = event.getData();
 				if (data.appId !== this.#appId)
 				{

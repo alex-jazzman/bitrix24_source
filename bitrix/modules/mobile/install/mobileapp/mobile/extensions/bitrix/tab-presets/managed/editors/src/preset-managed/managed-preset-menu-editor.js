@@ -24,7 +24,7 @@ jn.define('tab-presets/managed/editors/src/preset-managed/managed-preset-menu-ed
 		ManualBottomMenu,
 		getDraggableMenuItems,
 		moveDraggableMenuItem,
-	} = require('tab-presets');
+	} = require('tab-presets/settings');
 	const {
 		ManagedPresetMenuItemType,
 	} = require('tab-presets/managed/editors/src/preset-managed/managed-preset-menu-item-type');

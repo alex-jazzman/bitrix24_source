@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, ui_system_dialog, main_sidepanel, ui_buttons, ui_analytics, vibecodeconnector_catalogAnalytics, im_public, vibecodeconnector_openApp, main_core_events, main_popup, vibecodeconnector_appCreation, ui_iconSet_api_core, ui_system_typography, ui_system_skeleton, ui_notification, ui_system_menu, ui_cnt, ui_iconSet_outline, ui_iconSet_solid, ui_system_input, clipboard, ui_switcher, ui_dialogs_messagebox, ui_datePicker, ui_entitySelector, ui_system_chip) {
+(function (exports, main_core, ui_system_dialog, main_sidepanel, ui_buttons, ui_analytics, vibecodeconnector_catalogAnalytics, im_public, vibecodeconnector_openApp, vibecodeconnector_openPlatform, main_core_events, main_popup, vibecodeconnector_appCreation, ui_iconSet_api_core, ui_system_typography, ui_system_skeleton, ui_notification, ui_system_menu, ui_cnt, ui_iconSet_outline, ui_iconSet_solid, ui_system_input, clipboard, ui_switcher, ui_dialogs_messagebox, ui_datePicker, ui_entitySelector, ui_system_chip) {
 	'use strict';
 
 	const TOOL = 'intranet';
@@ -21,11 +21,10 @@ this.BX = this.BX || {};
 	function openCatalogAppById(itemId, presentation = {}) {
 		return vibecodeconnector_openApp.openAppSlider(itemId, presentation);
 	}
-	const VIBECODE_URL = main_core.Extension.getSettings('vibecodeconnector.catalog').get('vibecodeUrl', 'https://vibecode.bitrix24.tech');
-	const dashboardUrl = main_core.Extension.getSettings('vibecodeconnector.catalog').get('dashboardUrl', null);
-	const VIBECODE_DASHBOARD_URL = main_core.Type.isStringFilled(dashboardUrl) ? dashboardUrl : `${VIBECODE_URL}/dashboard`;
+	main_core.Extension.getSettings('vibecodeconnector.catalog').get('vibecodeUrl', 'https://vibecode.bitrix24.tech');
+	vibecodeconnector_openPlatform.getPlatformUrl();
 	function openVibecodeDashboard() {
-		vibecodeconnector_openApp.openUrl(VIBECODE_DASHBOARD_URL);
+		vibecodeconnector_openPlatform.openPlatform();
 	}
 	function openCatalogChat(appChatId, appId = 0, source) {
 		if (!main_core.Type.isNumber(appChatId) || appChatId <= 0) {
@@ -750,6 +749,9 @@ this.BX = this.BX || {};
 			if (share.departments.length > 0) {
 				data.departments = share.departments;
 			}
+			if (share.external) {
+				data.external = share.external;
+			}
 			return main_core.ajax.runAction('vibecodeconnector.Catalog.setShare', {
 				data
 			}).then(response => response.data.share);
@@ -852,6 +854,9 @@ this.BX = this.BX || {};
 	function audienceAddsCompanyToChat(audience, portalAutoAddEnabled = false) {
 		return portalAutoAddEnabled === true && isPortalOrWiderAudience(audience);
 	}
+	function externalAccessExpands(before, after) {
+		return after === 'NETWORK' && ['CLOSED', 'LEGACY'].includes(before) || after === 'PUBLIC' && ['CLOSED', 'LEGACY', 'NETWORK'].includes(before);
+	}
 	function isPortalOrWiderAudience(audience) {
 		return audience === Audience.Portal || GLOBAL_AUDIENCES.has(audience);
 	}
@@ -867,6 +872,11 @@ this.BX = this.BX || {};
 			departments: cloneParticipants(share.departments),
 			...(main_core.Type.isBoolean(share.portalAutoAddEnabled) ? {
 				portalAutoAddEnabled: share.portalAutoAddEnabled
+			} : {}),
+			...(share.external ? {
+				external: {
+					...share.external
+				}
 			} : {})
 		};
 	}
@@ -1043,18 +1053,28 @@ this.BX = this.BX || {};
 			return true;
 		}
 		selectAudience(audience) {
-			if (!this.#isAudienceEditable()) {
+			if (!this.#isAudienceEditable() || this.#share.external && GLOBAL_AUDIENCES.has(audience)) {
 				return false;
 			}
 			const revokesLink = GLOBAL_AUDIENCES.has(audience) && this.#hasActiveLink();
 			const addsCompanyToChat = audienceAddsCompanyToChat(audience, this.#share?.portalAutoAddEnabled) && !audienceAddsCompanyToChat(this.#share?.audience, this.#share?.portalAutoAddEnabled);
-			if (revokesLink || addsCompanyToChat) {
+			if ((revokesLink || addsCompanyToChat) && !this.#share.external) {
 				this.#pendingAudience = audience;
 				this.#pendingAudienceAddsCompanyToChat = addsCompanyToChat;
 				this.#pendingAudienceRevokesLink = revokesLink;
 				return false;
 			}
 			this.#applyAudience(audience);
+			return true;
+		}
+		selectExternal(mode) {
+			if (!this.#isAudienceEditable() || !this.#draftShare.external || this.#pendingAudience !== null || this.#ownerOnlyConfirmationRequired || !['CLOSED', 'NETWORK', 'PUBLIC'].includes(mode)) {
+				return false;
+			}
+			this.#draftShare.external = {
+				mode
+			};
+			this.#errorCode = null;
 			return true;
 		}
 		confirmLinkRevoke() {
@@ -1132,7 +1152,11 @@ this.BX = this.BX || {};
 			this.#shareLoading = false;
 			this.#status = CatalogShareViewState.SavingShare;
 			this.#errorCode = null;
-			return cloneShare(this.#draftShare);
+			const payload = cloneShare(this.#draftShare);
+			if (payload.external?.mode === this.#share.external?.mode) {
+				delete payload.external;
+			}
+			return payload;
 		}
 		completeShareSave(share) {
 			if (this.#status !== CatalogShareViewState.SavingShare) {
@@ -1349,7 +1373,7 @@ this.BX = this.BX || {};
 				this.#specificMembersDraft = cloneShare(this.#draftShare);
 			}
 			this.#draftShare = {
-				...cloneShare(this.#share),
+				...cloneShare(this.#draftShare ?? this.#share),
 				audience,
 				users: keepMembers ? cloneParticipants(this.#specificMembersDraft.users) : [],
 				departments: keepMembers ? cloneParticipants(this.#specificMembersDraft.departments) : []
@@ -1396,7 +1420,7 @@ this.BX = this.BX || {};
 			if (this.#share === null || this.#draftShare === null) {
 				return false;
 			}
-			if (this.#share.audience !== this.#draftShare.audience) {
+			if (this.#share.audience !== this.#draftShare.audience || this.#share.external?.mode !== this.#draftShare.external?.mode) {
 				return true;
 			}
 			if (this.#draftShare.audience !== Audience.SpecificMembers) {
@@ -1677,6 +1701,7 @@ this.BX = this.BX || {};
 				href="${this.#editUrl}"
 				target="_blank"
 				rel="noopener noreferrer"
+				data-slider-ignore-autobinding="true"
 				data-testid="vibecode-catalog-delete-confirm-open-platform"
 			>
 				<span>${main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_DELETE_CONFIRM_OPEN_PLATFORM')}</span>
@@ -1687,8 +1712,7 @@ this.BX = this.BX || {};
 			</a>
 		`;
 			main_core.Event.bind(link, 'click', event => {
-				event.preventDefault();
-				vibecodeconnector_openApp.openUrl(this.#editUrl);
+				vibecodeconnector_openPlatform.openPlatformUrl(this.#editUrl, event);
 			});
 			return link;
 		}
@@ -1910,7 +1934,7 @@ this.BX = this.BX || {};
 			events: {
 				click: (event, balloon) => {
 					balloon?.close();
-					vibecodeconnector_openApp.openUrl(editUrl);
+					vibecodeconnector_openPlatform.openPlatformUrl(editUrl);
 				}
 			}
 		}];
@@ -2714,6 +2738,12 @@ this.BX = this.BX || {};
 		[Audience.Authenticated]: 'VIBECODECONNECTOR_CATALOG_SHARE_AUDIENCE_AUTHENTICATED',
 		[Audience.Public]: 'VIBECODECONNECTOR_CATALOG_SHARE_AUDIENCE_PUBLIC'
 	});
+	const EXTERNAL_MESSAGES = Object.freeze({
+		CLOSED: 'VIBECODECONNECTOR_CATALOG_SHARE_EXTERNAL_CLOSED',
+		NETWORK: 'VIBECODECONNECTOR_CATALOG_SHARE_EXTERNAL_NETWORK',
+		PUBLIC: 'VIBECODECONNECTOR_CATALOG_SHARE_EXTERNAL_PUBLIC'
+	});
+	const EXTERNAL_MODES = ['CLOSED', 'NETWORK', 'PUBLIC'];
 	const AUDIENCES = [Audience.OwnerOnly, Audience.SpecificMembers, Audience.Portal, Audience.Authenticated, Audience.Public];
 	function getMessage(code) {
 		return main_core.Loc.getMessage(code) ?? '';
@@ -2729,6 +2759,7 @@ this.BX = this.BX || {};
 		#tagSelector = null;
 		#audienceMenu = null;
 		#audienceMenuOpened = false;
+		#audienceMenuBindNode = null;
 		#snapshot = null;
 		#shareButton = null;
 		#buttons = [];
@@ -2781,6 +2812,9 @@ this.BX = this.BX || {};
 			if (!isDisabled) {
 				this.#shareButton?.removeClass(ui_buttons.ButtonState.DISABLED);
 			}
+		}
+		isShareSaveAvailable(snapshot) {
+			return !this.#isShareButtonDisabled(snapshot);
 		}
 		#renderLoading() {
 			return main_core.Tag.render`
@@ -3094,7 +3128,7 @@ this.BX = this.BX || {};
 			section.dataset.testid = 'vibecode-catalog-share-audience-section';
 			main_core.Dom.append(main_core.Tag.render`
 			<h3 class="vibecode-catalog__share-audience-title ui-text --sm">
-				${getMessage('VIBECODECONNECTOR_CATALOG_SHARE_AUDIENCE_TITLE')}
+				${getMessage(snapshot.share?.external ? 'VIBECODECONNECTOR_CATALOG_SHARE_PORTAL_TITLE' : 'VIBECODECONNECTOR_CATALOG_SHARE_AUDIENCE_TITLE')}
 			</h3>
 		`, section);
 			if (snapshot.isShareLoading) {
@@ -3113,6 +3147,14 @@ this.BX = this.BX || {};
 			main_core.Dom.append(this.#renderAudience(snapshot), section);
 			if (snapshot.status === CatalogShareViewState.MemberDraft) {
 				main_core.Dom.append(this.#renderMembers(snapshot), section);
+			}
+			if (snapshot.draftShare?.external) {
+				main_core.Dom.append(main_core.Tag.render`
+				<h3 class="vibecode-catalog__share-audience-title ui-text --sm">
+					${getMessage('VIBECODECONNECTOR_CATALOG_SHARE_EXTERNAL_TITLE')}
+				</h3>
+			`, section);
+				main_core.Dom.append(this.#renderAudience(snapshot, true), section);
 			}
 			return section;
 		}
@@ -3166,29 +3208,31 @@ this.BX = this.BX || {};
 			main_core.Dom.append(title, application);
 			return application;
 		}
-		#renderAudience(snapshot) {
+		#renderAudience(snapshot, external = false) {
 			const audience = document.createElement('div');
 			audience.className = 'vibecode-catalog__share-audience';
 			const isDisabled = snapshot.status !== CatalogShareViewState.Audience && snapshot.status !== CatalogShareViewState.MemberDraft || snapshot.pendingAudience !== null || snapshot.ownerOnlyConfirmationRequired;
-			const currentAudience = snapshot.draftShare?.audience ?? Audience.OwnerOnly;
+			const currentValue = external ? snapshot.draftShare.external.mode : snapshot.draftShare?.audience ?? Audience.OwnerOnly;
+			const messages = external ? EXTERNAL_MESSAGES : AUDIENCE_MESSAGES;
 			let triggerNode = null;
 			const input = this.#createInput({
-				value: getMessage(AUDIENCE_MESSAGES[currentAudience]),
+				value: currentValue === 'LEGACY' ? '' : getMessage(messages[currentValue]),
 				readonly: true,
 				dropdown: true,
 				clickable: true,
 				stretched: true,
 				design: isDisabled ? ui_system_input.InputDesign.Disabled : ui_system_input.InputDesign.Grey,
-				ariaLabel: getMessage('VIBECODECONNECTOR_CATALOG_SHARE_AUDIENCE_ARIA'),
+				ariaLabel: getMessage(external ? 'VIBECODECONNECTOR_CATALOG_SHARE_EXTERNAL_TITLE' : 'VIBECODECONNECTOR_CATALOG_SHARE_AUDIENCE_ARIA'),
 				onClick: () => {
 					if (triggerNode !== null) {
-						this.#toggleAudienceMenu(triggerNode, isDisabled);
+						this.#toggleAudienceMenu(triggerNode, isDisabled, external);
 					}
 				}
 			});
 			const node = input.render();
 			triggerNode = node;
-			node.dataset.testid = 'vibecode-catalog-share-audience';
+			node.dataset.testid = external ? 'vibecode-catalog-share-external' : 'vibecode-catalog-share-audience';
+			node.setAttribute('aria-label', getMessage(external ? 'VIBECODECONNECTOR_CATALOG_SHARE_EXTERNAL_TITLE' : 'VIBECODECONNECTOR_CATALOG_SHARE_AUDIENCE_ARIA'));
 			node.setAttribute('role', 'combobox');
 			node.setAttribute('aria-haspopup', 'listbox');
 			node.setAttribute('aria-expanded', 'false');
@@ -3197,35 +3241,50 @@ this.BX = this.BX || {};
 			main_core.Event.bind(node, 'keydown', event => {
 				if (!isDisabled && (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown')) {
 					event.preventDefault();
-					this.#toggleAudienceMenu(node, false);
+					this.#toggleAudienceMenu(node, false, external);
 				}
 			});
 			this.#boundNodes.push(node);
 			main_core.Dom.append(node, audience);
 			return audience;
 		}
-		#toggleAudienceMenu(bindNode, isDisabled) {
+		#toggleAudienceMenu(bindNode, isDisabled, external = false) {
 			if (isDisabled) {
 				return;
 			}
 			if (this.#audienceMenuOpened) {
 				this.#audienceMenu?.close();
-				return;
+				if (this.#audienceMenuBindNode === bindNode) {
+					return;
+				}
 			}
-			const currentAudience = this.#snapshot?.draftShare?.audience ?? Audience.OwnerOnly;
-			const items = AUDIENCES.map(audienceValue => ({
+			const share = this.#snapshot?.draftShare;
+			const currentValue = external ? share.external.mode : share?.audience ?? Audience.OwnerOnly;
+			const messages = external ? EXTERNAL_MESSAGES : AUDIENCE_MESSAGES;
+			const values = external ? EXTERNAL_MODES : AUDIENCES.filter(value => !share?.external || value !== Audience.Authenticated && value !== Audience.Public);
+			const field = external ? 'external' : 'audience';
+			const items = values.map(audienceValue => ({
 				id: audienceValue,
 				dataset: {
-					testid: `vibecode-catalog-share-audience-${audienceValue.toLowerCase().replaceAll('_', '-')}`
+					testid: `vibecode-catalog-share-${field}-${audienceValue.toLowerCase().replaceAll('_', '-')}`
 				},
-				title: getMessage(AUDIENCE_MESSAGES[audienceValue]),
-				isSelected: audienceValue === currentAudience,
+				title: getMessage(messages[audienceValue]),
+				isSelected: audienceValue === currentValue,
 				onClick: () => {
 					this.#audienceMenu?.close();
-					this.#callbacks.onSelectAudience(audienceValue);
+					if (external) {
+						this.#callbacks.onSelectExternal(audienceValue);
+					} else {
+						this.#callbacks.onSelectAudience(audienceValue);
+					}
 				}
 			}));
+			if (this.#audienceMenuBindNode !== bindNode) {
+				this.#audienceMenu?.destroy();
+				this.#audienceMenu = null;
+			}
 			if (this.#audienceMenu === null) {
+				this.#audienceMenuBindNode = bindNode;
 				this.#audienceMenu = new ui_system_menu.Menu({
 					closeOnItemClick: false,
 					items,
@@ -3263,21 +3322,6 @@ this.BX = this.BX || {};
 			}) => ['user', id]), ...(snapshot.draftShare?.departments ?? []).map(({
 				id
 			}) => ['department', id])];
-			const items = [...(snapshot.draftShare?.users ?? []).map(({
-				id,
-				name
-			}) => ({
-				id,
-				entityId: 'user',
-				title: name
-			})), ...(snapshot.draftShare?.departments ?? []).map(({
-				id,
-				name
-			}) => ({
-				id,
-				entityId: 'department',
-				title: name
-			}))];
 			let tagSelector = null;
 			let memberSyncScheduled = false;
 			const scheduleMemberSync = () => {
@@ -3294,7 +3338,6 @@ this.BX = this.BX || {};
 			};
 			tagSelector = this.#selectorFactory({
 				id: `vibecode-catalog-share-members-${this.#application.id}`,
-				items,
 				multiple: true,
 				textBoxAutoHide: false,
 				textBoxWidth: 350,
@@ -3402,6 +3445,7 @@ this.BX = this.BX || {};
 		#disposeControls() {
 			this.#audienceMenu?.destroy();
 			this.#audienceMenu = null;
+			this.#audienceMenuBindNode = null;
 			this.#audienceMenuOpened = false;
 			this.#datePicker?.destroy();
 			this.#datePicker = null;
@@ -3492,6 +3536,7 @@ this.BX = this.BX || {};
 					onRetryShare: this.#handleRetryShare,
 					onRetryLink: this.#handleRetryLink,
 					onSelectAudience: this.#handleSelectAudience,
+					onSelectExternal: this.#handleSelectExternal,
 					onSetMembers: this.#handleSetMembers,
 					onSaveShare: this.#handleSaveShare,
 					onCopyApplicationLink: this.#handleCopyApplicationLink,
@@ -3503,7 +3548,8 @@ this.BX = this.BX || {};
 					onCreateLink: this.#handleCreateLink
 				}
 			});
-			const rendering = this.#view.render(this.#machine.getSnapshot());
+			const snapshot = this.#machine.getSnapshot();
+			const rendering = this.#view.render(snapshot);
 			this.#dialog = new ui_system_dialog.Dialog({
 				title: this.#getTitle(),
 				width: CATALOG_SHARE_DIALOG_WIDTH,
@@ -3515,6 +3561,7 @@ this.BX = this.BX || {};
 					onAfterHide: this.#handleAfterHide
 				}
 			});
+			this.#syncCloseConfirmation(snapshot);
 		}
 		static show(options) {
 			const dialog = new CatalogShareDialog(options);
@@ -3677,6 +3724,12 @@ this.BX = this.BX || {};
 			this.#render();
 			this.#showLinkRevokeConfirmation();
 		}
+		#handleSelectExternal = mode => {
+			if (this.#machine.selectExternal(mode)) {
+				this.#syncDraft();
+				this.#render();
+			}
+		};
 		#handleSelectAudience = audience => {
 			if (this.#machine.selectAudience(audience)) {
 				this.#syncDraft();
@@ -3747,6 +3800,7 @@ this.BX = this.BX || {};
 			this.#syncDraft();
 			const snapshot = this.#machine.getSnapshot();
 			this.#view.updateShareButton(snapshot);
+			this.#syncCloseConfirmation(snapshot);
 			if (snapshot.ownerOnlyConfirmationRequired) {
 				this.#showConfirmation({
 					title: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_SHARE_CONFIRM_OWNER_ONLY_TITLE'),
@@ -3772,6 +3826,81 @@ this.BX = this.BX || {};
 			if (this.#saveRequest !== null || this.#destroyed) {
 				return;
 			}
+			const confirmation = this.#getSplitShareConfirmation();
+			if (confirmation !== null) {
+				this.#showConfirmation({
+					...confirmation,
+					onConfirm: () => this.#startShareSave(),
+					onCancel: () => {}
+				});
+				return;
+			}
+			this.#startShareSave();
+		};
+		#getSplitShareConfirmation() {
+			const snapshot = this.#machine.getSnapshot();
+			const before = snapshot.share;
+			const after = snapshot.draftShare;
+			if (!before?.external || !after?.external) {
+				return null;
+			}
+			const expandsExternal = externalAccessExpands(before.external.mode, after.external.mode);
+			const addsCompanyToChat = audienceAddsCompanyToChat(after.audience, before.portalAutoAddEnabled) && !audienceAddsCompanyToChat(before.audience, before.portalAutoAddEnabled);
+			if (!expandsExternal && !addsCompanyToChat) {
+				return null;
+			}
+			const confirmation = {
+				...(addsCompanyToChat ? this.#getPendingAudienceConfirmationTexts({
+					...snapshot,
+					pendingAudience: after.audience
+				}) : {
+					title: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_ACCESS_TITLE'),
+					description: ''
+				}),
+				confirmText: main_core.Loc.getMessage(addsCompanyToChat ? 'VIBECODECONNECTOR_CATALOG_SHARE_CONFIRM_APP_CHAT_BUTTON' : 'VIBECODECONNECTOR_CATALOG_SHARE_CONFIRM_GLOBAL_BUTTON')
+			};
+			if (!expandsExternal) {
+				return confirmation;
+			}
+			const descriptions = [];
+			if (addsCompanyToChat) {
+				descriptions.push(confirmation.description);
+			} else if (this.#portalAccessExpands(before, after)) {
+				descriptions.push(main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_SHARE_CONFIRM_PORTAL_CHANGE', {
+					'#BEFORE#': main_core.Loc.getMessage(AUDIENCE_MESSAGES[before.audience]),
+					'#AFTER#': main_core.Loc.getMessage(AUDIENCE_MESSAGES[after.audience])
+				}));
+			}
+			if (before.external.mode === 'LEGACY') {
+				descriptions.push(main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_SHARE_CONFIRM_EXTERNAL_SET', {
+					'#AFTER#': main_core.Loc.getMessage(EXTERNAL_MESSAGES[after.external.mode])
+				}));
+			} else {
+				descriptions.push(main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_SHARE_CONFIRM_EXTERNAL_CHANGE', {
+					'#BEFORE#': main_core.Loc.getMessage(EXTERNAL_MESSAGES[before.external.mode]),
+					'#AFTER#': main_core.Loc.getMessage(EXTERNAL_MESSAGES[after.external.mode])
+				}));
+			}
+			return {
+				...confirmation,
+				description: descriptions.map(text => main_core.Text.encode(text)).join('<br><br>')
+			};
+		}
+		#portalAccessExpands(before, after) {
+			const audiences = [Audience.OwnerOnly, Audience.SpecificMembers, Audience.Portal];
+			if (before.audience !== after.audience) {
+				return audiences.indexOf(after.audience) > audiences.indexOf(before.audience);
+			}
+			return after.audience === Audience.SpecificMembers && (after.users.some(user => !before.users.some(({
+				id
+			}) => id === user.id)) || after.departments.some(department => !before.departments.some(({
+				id
+			}) => id === department.id)));
+		}
+		#startShareSave() {
+			if (this.#saveRequest !== null || this.#destroyed) {
+				return;
+			}
 			const request = this.#saveShare();
 			this.#saveRequest = request;
 			void request.finally(() => {
@@ -3779,7 +3908,7 @@ this.BX = this.BX || {};
 					this.#saveRequest = null;
 				}
 			});
-		};
+		}
 		#handleCopyApplicationLink = () => {
 			if (this.#applicationLinkCopyRequest !== null || this.#destroyed) {
 				return;
@@ -4144,6 +4273,10 @@ this.BX = this.BX || {};
 			this.#dialog.setContent(rendering.content);
 			this.#dialog.setLeftButtons(rendering.leftButtons);
 			this.#dialog.setRightButtons(rendering.rightButtons);
+			this.#syncCloseConfirmation(snapshot);
+		}
+		#syncCloseConfirmation(snapshot) {
+			this.#dialog?.setCloseConfirmation(this.#view.isShareSaveAvailable(snapshot) ? {} : null);
 		}
 		#getErrorCode(error) {
 			return error instanceof Error && error.message !== '' ? error.message : 'UNKNOWN_ERROR';
@@ -4715,7 +4848,7 @@ this.BX = this.BX || {};
 			}
 			return {
 				title: main_core.Loc.getMessage('VIBECODECONNECTOR_CATALOG_MENU_EDIT_IN_VIBE'),
-				onClick: () => vibecodeconnector_openApp.openUrl(this.#item.editUrl)
+				onClick: () => vibecodeconnector_openPlatform.openPlatformUrl(this.#item.editUrl)
 			};
 		}
 		#getActionMenuItems(trigger) {
@@ -5690,9 +5823,10 @@ this.BX = this.BX || {};
 		<a
 			data-testid="vibecode-catalog-title-link"
 			class="vibecode-catalog__title vibecode-catalog__title--link ui-headline --md --accent"
-			href="${VIBECODE_DASHBOARD_URL}"
+			href="${vibecodeconnector_openPlatform.getPlatformUrl()}"
 			target="_blank"
 			rel="noopener noreferrer"
+			data-slider-ignore-autobinding="true"
 			aria-label="${titleLabel}"
 			title="${titleLabel}"
 		>
@@ -5705,13 +5839,12 @@ this.BX = this.BX || {};
 		</a>
 	`;
 		main_core.Event.bind(titleLinkNode, 'click', event => {
-			event.preventDefault();
 			event.stopPropagation();
 			sendCatalogAnalytics({
 				event: 'click_vibecode',
 				c_section: 'header'
 			});
-			openVibecodeDashboard();
+			vibecodeconnector_openPlatform.openPlatform(event);
 		});
 		return titleLinkNode;
 	}
@@ -7481,5 +7614,5 @@ this.BX = this.BX || {};
 	exports.Catalog = Catalog;
 	exports.openCatalogAppById = openCatalogAppById;
 
-})(this.BX.Vibecodeconnector = this.BX.Vibecodeconnector || {}, BX, BX.UI.System, BX.SidePanel, BX.UI, BX.UI.Analytics, BX.Vibecodeconnector, BX.Messenger.v2.Lib, BX.Vibecodeconnector.OpenApp, BX.Event, BX.Main, BX.Vibecodeconnector, BX.UI.IconSet, BX.UI.System.Typography, BX.UI.System, BX.UI.Notification, BX.UI.System, BX.UI, window, window, BX.UI.System.Input, BX, BX.UI, BX.UI.Dialogs, BX.UI.DatePicker, BX.UI.EntitySelector, BX.UI.System.Chip);
+})(this.BX.Vibecodeconnector = this.BX.Vibecodeconnector || {}, BX, BX.UI.System, BX.SidePanel, BX.UI, BX.UI.Analytics, BX.Vibecodeconnector, BX.Messenger.v2.Lib, BX.Vibecodeconnector.OpenApp, BX.Vibecodeconnector, BX.Event, BX.Main, BX.Vibecodeconnector, BX.UI.IconSet, BX.UI.System.Typography, BX.UI.System, BX.UI.Notification, BX.UI.System, BX.UI, window, window, BX.UI.System.Input, BX, BX.UI, BX.UI.Dialogs, BX.UI.DatePicker, BX.UI.EntitySelector, BX.UI.System.Chip);
 //# sourceMappingURL=catalog.bundle.js.map

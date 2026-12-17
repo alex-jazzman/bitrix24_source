@@ -4,11 +4,14 @@ declare(strict_types=1);
 use Bitrix\Disk\Internal\Enum\ExternalLinkDisableReason;
 use Bitrix\Disk\Internal\Enum\MembersAccessDisableReason;
 use Bitrix\Disk\Internal\Enum\SharingMemberType;
+use Bitrix\Main\Loader;
 
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 {
     die();
 }
+
+Loader::requireModule('disk');
 
 return [
     'js' => './dist/sharing-popup.bundle.js',

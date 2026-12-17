@@ -4,7 +4,7 @@
 	right: 0;
 	bottom: 0;
 	left: 0;
-	background-color: rgba(255, 255, 255, 0.40);
+	background-color: var(--ui-color-raw-bg-fff-a6, rgba(255, 255, 255, 0.40));
 	backdrop-filter: blur(16px);
 	border-radius: var(--layout-border-radius-all);
 	padding-bottom: 12px;

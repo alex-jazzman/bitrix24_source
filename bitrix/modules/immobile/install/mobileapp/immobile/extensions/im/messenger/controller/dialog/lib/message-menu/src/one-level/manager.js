@@ -7,7 +7,9 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/src/one-level/manager
 		MessageMenuActionType,
 	} = require('im/messenger/const');
 
+	const { Type } = require('type');
 	const { Feature } = require('im/messenger/lib/feature');
+	const { ChatPermission } = require('im/messenger/lib/permission-manager');
 	const { ReactionAssetsManager } = require('im/messenger/lib/reaction-assets-manager');
 
 	const { DialogMessageContextMenu } = require('im/messenger/controller/dialog/lib/message-menu/src/context/default');
@@ -190,29 +192,22 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/src/one-level/manager
 		}
 
 		/**
-		 * @return {Promise<Array<ReactionData>>|Array<ReactionData>}
+		 * @return {Promise<{ reactions: Array<ReactionData|LegacyReactionData>, isMoreAvailable: boolean }>}
 		 */
 		async getReactionsAssets()
 		{
-			let reactions = [];
-			if (Feature.isReactionsV2Enabled)
-			{
-				reactions = await ReactionAssetsManager.getInstance().getTopReactions();
-			}
-			else
-			{
-				reactions = ReactionAssetsManager.getInstance().getLegacyReactions();
-			}
+			const dialog = this.getDialog();
+			const allowedReactions = Type.isNil(dialog) ? null : ChatPermission.getAllowedReactions(dialog);
 
-			return reactions;
+			return ReactionAssetsManager.getInstance().getMessageMenuReactions(allowedReactions);
 		}
 
 		/**
 		 * @param {MessageMenuView} menu
 		 * @param {MessageMenuActionHelper} message
-		 * @param {Array<object>} reactions
+		 * @param {{ reactions: Array<object>, isMoreAvailable: boolean }} reactionAssets
 		 */
-		async addReactionAction(menu, message, reactions)
+		async addReactionAction(menu, message, { reactions, isMoreAvailable })
 		{
 			if (!message.isPossibleReact())
 			{
@@ -222,7 +217,10 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/src/one-level/manager
 			if (Feature.isReactionsV2Enabled)
 			{
 				menu.setReactionVersion(2);
-				menu.setMoreReactionsSetting(true);
+				if (isMoreAvailable)
+				{
+					menu.setMoreReactionsSetting(true);
+				}
 			}
 
 			reactions.forEach((reaction) => {

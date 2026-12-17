@@ -1,0 +1,2 @@
+<?php
+$MESS["INTRANET_IMPLEMENTATION_SECTION_ERROR_STEP_NOT_FOUND"] = "Assignment not found.";

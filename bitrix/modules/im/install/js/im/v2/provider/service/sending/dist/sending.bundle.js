@@ -5,42 +5,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 (function (exports, main_core, main_core_events, ui_pageContext, im_v2_application_core, im_v2_const, im_v2_lib_collab, im_v2_lib_feature, im_v2_lib_logger, im_v2_lib_notifier, im_v2_lib_rest, im_v2_lib_utils, im_v2_provider_service_message) {
 	'use strict';
 
-	/**
-	 * Mirrors the canonical scroll-pin policy (im.v2.component.dialog.chat/scroll-pin-policy).
-	 * Kept here inline because the sending service cannot import the dialog.chat extension
-	 * without creating a dependency cycle (dialog.chat -> entity-selector -> sending).
-	 */
-	function isQuestionPinApplicable(dialogId) {
-		if (!im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isBitrixGptScrollPinAvailable) || !im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isBitrixGptV2Available)) {
-			return false;
-		}
-		const dialog = im_v2_application_core.Core.getStore().getters['chats/get'](dialogId, true);
-		return dialog?.type === im_v2_const.ChatType.copilot;
-	}
-
-	/**
-	 * Starts pinning of a just-sent question for applicable chats (EVENT-01).
-	 * Returns whether the pin event was emitted, so callers can fall back to the
-	 * legacy scroll-to-bottom for non-applicable chats.
-	 *
-	 * Contract: only genuine send/retry paths call this. A future answer-regeneration
-	 * method must NOT emit pinQuestion — a regenerated answer is not a question.
-	 */
-	function emitQuestionPin(params) {
-		const {
-			dialogId,
-			messageId
-		} = params;
-		if (!isQuestionPinApplicable(dialogId)) {
-			return false;
-		}
-		main_core_events.EventEmitter.emit(im_v2_const.EventType.dialog.pinQuestion, {
-			dialogId,
-			messageId
-		});
-		return true;
-	}
-
 	const EXTENSION_NAME = 'im.v2.provider.service.sending.forward';
 	class LazyForwardOperation {
 		#options;
@@ -53,9 +17,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			const operation = await this.#getOperation();
 			return operation.run();
 		}
-		async retry() {
+		async retry(dialogIds) {
 			const operation = await this.#getOperation();
-			return operation.retry();
+			return operation.retry(dialogIds);
 		}
 		canRetry() {
 			return this.#operation?.canRetry() ?? false;
@@ -122,7 +86,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			await this.#addLoadingMessage(message);
 			await this.#addMessageToRecent(message);
 			await this.#clearLastMessageViews(message.dialogId);
-			this.#emitSendScroll(message.dialogId, message.temporaryId);
+			this.#sendScrollEvent({
+				force: true,
+				dialogId: message.dialogId
+			});
 			return Promise.resolve();
 		}
 		async sendMessageWithSticker(params) {
@@ -208,13 +175,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					dialogId
 				});
 			}
-
-			// AC-018: retrying a question re-pins it (applicable chats only); other
-			// chats keep the prior behaviour of not emitting a scroll event on retry.
-			emitQuestionPin({
-				dialogId,
-				messageId: message.temporaryId
-			});
 			return this.#sendAndProcessMessage(message);
 		}
 
@@ -280,11 +240,14 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		async #handleAddingMessageToModels(message) {
 			await this.#handlePagination(message.dialogId);
 			await this.#addMessageToModels(message);
-			this.#emitSendScroll(message.dialogId, message.temporaryId);
+			this.#sendScrollEvent({
+				force: true,
+				dialogId: message.dialogId
+			});
 		}
 		async #sendAndProcessMessage(message) {
-			const mcpAuthId = await this.#resolveConfirmedMcpAuthId(message.dialogId);
-			const sendResult = await this.#sendMessageToServer(message, mcpAuthId).catch(errors => {
+			const mcpAuthIds = await this.#resolveConfirmedMcpAuthIds(message.dialogId);
+			const sendResult = await this.#sendMessageToServer(message, mcpAuthIds).catch(errors => {
 				this.#updateMessageError(message.temporaryId);
 				this.#logSendErrors(errors, 'sendAndProcessMessage');
 				this.#notifySendRefusal(errors);
@@ -432,7 +395,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				});
 			}
 		}
-		#sendMessageToServer(message, mcpAuthId = null) {
+		#sendMessageToServer(message, mcpAuthIds = []) {
 			const fields = {};
 			if (message.replyId) {
 				fields.replyId = message.replyId;
@@ -445,9 +408,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				fields.templateId = message.temporaryId;
 			}
 			if (message.copilot) {
-				fields.copilot = mcpAuthId ? {
+				fields.copilot = mcpAuthIds.length > 0 ? {
 					...message.copilot,
-					mcpAuthId
+					mcpAuthIds
 				} : message.copilot;
 			}
 			if (message.aiAssistant) {
@@ -464,6 +427,29 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			};
 			return im_v2_lib_rest.runAction(im_v2_const.RestMethod.imV2ChatMessageSend, {
 				data: queryData
+			}).then(response => {
+				this.#applyCopilotTitle(response.copilotTitle, message.dialogId);
+				return response;
+			});
+		}
+		#applyCopilotTitle(title, dialogId) {
+			if (!title || title.dialogId !== dialogId || !main_core.Type.isStringFilled(title.name)) {
+				return;
+			}
+			const dialog = this.#getDialog(dialogId);
+			if (dialog.type !== im_v2_const.ChatType.copilot || dialog.chatId !== title.chatId || !this.#store.getters['copilot/chats/canApplyDefaultTitle'](dialogId)) {
+				return;
+			}
+			this.#store.dispatch('copilot/chats/setTitleIsDefault', {
+				dialogId,
+				titleIsDefault: true,
+				titleIsCustom: true
+			});
+			this.#store.dispatch('chats/update', {
+				dialogId,
+				fields: {
+					name: title.name
+				}
 			});
 		}
 		#updateModels(params) {
@@ -557,21 +543,6 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			main_core_events.EventEmitter.emit(im_v2_const.EventType.dialog.scrollToBottom, {
 				chatId: this.#getDialog(dialogId).chatId,
 				threshold: force ? im_v2_const.DialogScrollThreshold.none : im_v2_const.DialogScrollThreshold.halfScreenUp
-			});
-		}
-
-		// Pin the just-sent question for applicable chats, otherwise fall back to the
-		// legacy force scroll-to-bottom. The question keeps its own scroll behaviour.
-		#emitSendScroll(dialogId, messageId) {
-			if (emitQuestionPin({
-				dialogId,
-				messageId
-			})) {
-				return;
-			}
-			this.#sendScrollEvent({
-				force: true,
-				dialogId
 			});
 		}
 		#getDialog(dialogId) {
@@ -826,11 +797,19 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			}
 		}
 		#prepareCopilotMessageParams(dialogId) {
-			const isAiAssistantChat = this.#getDialog(dialogId).type === im_v2_const.ChatType.copilot;
-			if (!isAiAssistantChat) {
-				return {};
-			}
+			const copilot = SendingService.getCopilotParams(dialogId);
+			return copilot ? {
+				copilot
+			} : {};
+		}
+
+		// a message with files leaves through im.disk.file.commit, so the uploading service takes the same params
+		static getCopilotParams(dialogId) {
 			const store = im_v2_application_core.Core.getStore();
+			const isAiAssistantChat = store.getters['chats/get'](dialogId, true).type === im_v2_const.ChatType.copilot;
+			if (!isAiAssistantChat) {
+				return null;
+			}
 			const isLegacyCopilot = !im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isBitrixGptV2Available);
 			const isReasoningEnabled = store.getters['copilot/chats/isReasoningEnabled'](dialogId);
 			const isResearchEnabled = store.getters['copilot/chats/isResearchEnabled'](dialogId);
@@ -849,32 +828,40 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				copilot.agentMode = 'Y';
 			}
 			copilot.pageContext = ui_pageContext.PageContext.getAll();
-			return {
-				copilot
-			};
+			return copilot;
 		}
-		#getConfirmedMcpAuthId(dialogId) {
-			const mcpAuth = this.#store.getters['copilot/chats/getMcpAuth'](dialogId);
-			if (!mcpAuth?.id) {
-				return null;
-			}
+		#getConfirmedMcpAuthIds(dialogId) {
+			const mcpAuths = this.#store.getters['copilot/chats/getMcpAuths'](dialogId);
+			// an unavailable connection stays in the set so the selector can show it and the user can
+			// remove it, but it is not sent: a build of aiassistant that does not report availability
+			// marks nothing as unavailable, so the whole set goes out as before
+			const mcpAuthIds = mcpAuths.filter(mcpAuth => mcpAuth.available !== false).map(mcpAuth => mcpAuth.id);
 			if (!im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isAiAssistantMcpSelectionRestoreAvailable)) {
-				return mcpAuth.id;
+				return this.#limitMcpAuthIdsToReadable(mcpAuthIds);
 			}
-			return this.#isMcpAuthConfirmedByServer(dialogId) ? mcpAuth.id : null;
+			return this.#areMcpAuthsConfirmedByServer(dialogId) ? this.#limitMcpAuthIdsToReadable(mcpAuthIds) : [];
 		}
-		#isMcpAuthConfirmedByServer(dialogId) {
-			return Boolean(this.#store.getters['copilot/chats/isMcpAuthConfirmed'](dialogId));
+
+		// a portal without multi-select has an aiassistant that reads a single connection, so the rest of
+		// the restored set stays at home instead of travelling where nobody reads it
+		#limitMcpAuthIdsToReadable(mcpAuthIds) {
+			if (im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.aiAssistantMcpMultiSelectAvailable)) {
+				return mcpAuthIds;
+			}
+			return mcpAuthIds.slice(0, 1);
+		}
+		#areMcpAuthsConfirmedByServer(dialogId) {
+			return Boolean(this.#store.getters['copilot/chats/areMcpAuthsConfirmed'](dialogId));
 		}
 
 		// ALG-01: the confirmed selection is an asynchronous value - in a copilot chat under the restore
 		// flag it arrives once the selection has settled and comes back empty if it never does. The
 		// message is therefore prepared and shown without it, and only the request waits for it
-		async #resolveConfirmedMcpAuthId(dialogId) {
+		async #resolveConfirmedMcpAuthIds(dialogId) {
 			if (this.#isMcpSelectionGateActive(dialogId)) {
 				await this.#waitForMcpSelectionReady(dialogId);
 			}
-			return this.#getConfirmedMcpAuthId(dialogId);
+			return this.#getConfirmedMcpAuthIds(dialogId);
 		}
 		#isMcpSelectionGateActive(dialogId) {
 			if (!im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isAiAssistantMcpSelectionRestoreAvailable)) {
@@ -887,9 +874,13 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		// message leaves without MCP, which the chip reports
 		#waitForMcpSelectionReady(dialogId) {
 			const readStatus = () => this.#store.getters['copilot/chats/getMcpSelectionStatus'](dialogId);
-			// only a selection being written is worth waiting for: a settled one (ready, error or
-			// unavailable) is the answer already, so a failed selection does not delay the next send
-			if (readStatus() !== im_v2_const.CopilotMcpSelectionStatus.restoring) {
+			// only a selection in flight is worth waiting for — the set of the chat being read or the
+			// choice of the user being written. A settled one (ready, partial, error or unavailable) is
+			// the answer already, so a failed selection does not delay the next send
+			const isInFlight = status => {
+				return status === im_v2_const.CopilotMcpSelectionStatus.restoring || status === im_v2_const.CopilotMcpSelectionStatus.saving;
+			};
+			if (!isInFlight(readStatus())) {
 				return Promise.resolve();
 			}
 			return new Promise(resolve => {
@@ -901,7 +892,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 					resolve();
 				};
 				unwatch = this.#store.watch(readStatus, status => {
-					if (status !== im_v2_const.CopilotMcpSelectionStatus.restoring) {
+					if (!isInFlight(status)) {
 						settle();
 					}
 				});

@@ -27,6 +27,11 @@ jn.define('im/messenger/controller/recent/service/active-call/dummy', (require, 
 			this.logger.log('subscribeEvents');
 		}
 
+		requestSyncEntry()
+		{
+			this.logger.log('requestSyncEntry');
+		}
+
 		unsubscribeEvents()
 		{
 			this.logger.log('unsubscribeEvents');

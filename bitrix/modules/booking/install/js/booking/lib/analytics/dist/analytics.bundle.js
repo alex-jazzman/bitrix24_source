@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Booking = this.BX.Booking || {};
-(function (exports, ui_analytics, booking_const, booking_core, main_core) {
+(function (exports, ui_analytics, booking_const, booking_lib_store) {
 	'use strict';
 
 	class AiCallBannerAnalytics {
@@ -68,14 +68,14 @@ this.BX.Booking = this.BX.Booking || {};
 	}
 
 	function getCSection() {
-		const embedItems = booking_core.Core.getStore()?.state?.[booking_const.Model.Interface]?.embedItems || [];
+		const embedItems = booking_lib_store.bookingStore.get()?.state?.[booking_const.Model.Interface]?.embedItems || [];
 		const fromCrm = embedItems.some(item => item.moduleId === booking_const.Module.Crm);
 		return fromCrm ? booking_const.AnalyticsCSection.crm : booking_const.AnalyticsCSection.booking;
 	}
 
 	class BookingAnalytics {
 		static sendAddMultiBookings(bookingIds) {
-			const $store = booking_core.Core.getStore();
+			const $store = booking_lib_store.bookingStore.get();
 			const cSection = getCSection();
 			const overbookingMap = $store.getters[`${booking_const.Model.Bookings}/overbookingMap`];
 			const gridMode = $store.getters[`${booking_const.Model.Interface}/gridMode`];
@@ -98,7 +98,7 @@ this.BX.Booking = this.BX.Booking || {};
 		static sendAddBooking({
 			isOverbooking
 		} = {}) {
-			const $store = booking_core.Core.getStore();
+			const $store = booking_lib_store.bookingStore.get();
 			const options = {
 				tool: booking_const.AnalyticsTool.booking,
 				category: booking_const.AnalyticsCategory.booking,
@@ -113,7 +113,7 @@ this.BX.Booking = this.BX.Booking || {};
 			ui_analytics.sendData(options);
 		}
 		static sendAddWaitListItem() {
-			const $store = booking_core.Core.getStore();
+			const $store = booking_lib_store.bookingStore.get();
 			const options = {
 				tool: booking_const.AnalyticsTool.booking,
 				category: booking_const.AnalyticsCategory.booking,
@@ -129,10 +129,11 @@ this.BX.Booking = this.BX.Booking || {};
 		}
 	}
 
-	function isExistingResource() {
-		const $store = booking_core.Core.getStore();
-		const resourceId = $store.state[booking_const.Model.ResourceCreationWizard].resourceId || null;
-		return main_core.Type.isNumber(resourceId);
+	function wizardGetter(name) {
+		return booking_lib_store.bookingStore.get().getters[`${booking_const.Model.ResourceCreationWizard}/${name}`] === true;
+	}
+	function isCreateMode() {
+		return !wizardGetter('isEditMode') && !wizardGetter('isCopyMode');
 	}
 
 	class RcwAnalytics {
@@ -146,9 +147,19 @@ this.BX.Booking = this.BX.Booking || {};
 			};
 			ui_analytics.sendData(options);
 		}
+		static sendCopyResource() {
+			const options = {
+				tool: booking_const.AnalyticsTool.booking,
+				category: booking_const.AnalyticsCategory.booking,
+				event: 'copy_resource',
+				type: 'booking',
+				c_section: getCSection()
+			};
+			ui_analytics.sendData(options);
+		}
 		static sendAddResourceStep1() {
-			const $store = booking_core.Core.getStore();
-			if (isExistingResource()) {
+			const $store = booking_lib_store.bookingStore.get();
+			if (!isCreateMode()) {
 				return;
 			}
 			const options = {
@@ -169,15 +180,15 @@ this.BX.Booking = this.BX.Booking || {};
 			ui_analytics.sendData(options);
 		}
 		static sendAddResourceStep2() {
-			const $store = booking_core.Core.getStore();
-			if (isExistingResource()) {
+			const $store = booking_lib_store.bookingStore.get();
+			if (!isCreateMode()) {
 				return;
 			}
 			const getP1 = () => {
 				return $store.state[booking_const.Model.ResourceCreationWizard].resource.isMain ? 'renderType_main' : 'renderType_additional';
 			};
 			const getP2 = () => {
-				return $store.state[booking_const.Model.ResourceCreationWizard].globalSchedule ? 'setSchedule_Y' : 'setSchedule_N';
+				return $store.getters[`${booking_const.Model.ResourceCreationWizard}/isCompanySchedule`] ? 'setSchedule_Y' : 'setSchedule_N';
 			};
 			const getP3 = () => {
 				const slotLengthId = $store.state[booking_const.Model.ResourceCreationWizard].slotLengthId;
@@ -206,8 +217,8 @@ this.BX.Booking = this.BX.Booking || {};
 			ui_analytics.sendData(options);
 		}
 		static sendAddResourceFinish() {
-			const $store = booking_core.Core.getStore();
-			if (isExistingResource()) {
+			const $store = booking_lib_store.bookingStore.get();
+			if (!isCreateMode()) {
 				return;
 			}
 			const resource = $store.state[booking_const.Model.ResourceCreationWizard].resource;
@@ -245,7 +256,7 @@ this.BX.Booking = this.BX.Booking || {};
 		static sendAcceptAgreement({
 			accepted
 		}) {
-			if (isExistingResource()) {
+			if (!isCreateMode()) {
 				return;
 			}
 			const getCSubSection = () => {
@@ -307,7 +318,7 @@ this.BX.Booking = this.BX.Booking || {};
 
 	class SectionAnalytics {
 		static sendOpenSection() {
-			const $store = booking_core.Core.getStore();
+			const $store = booking_lib_store.bookingStore.get();
 			const embedItems = $store.getters[`${booking_const.Model.Interface}/embedItems`];
 			const editingBookingId = $store.getters[`${booking_const.Model.Interface}/editingBookingId`] || 0;
 			const options = {
@@ -341,5 +352,5 @@ this.BX.Booking = this.BX.Booking || {};
 	exports.SectionAnalytics = SectionAnalytics;
 	exports.WaitListAnalytics = WaitListAnalytics;
 
-})(this.BX.Booking.Lib = this.BX.Booking.Lib || {}, BX.UI.Analytics, BX.Booking.Const, BX.Booking, BX);
+})(this.BX.Booking.Lib = this.BX.Booking.Lib || {}, BX.UI.Analytics, BX.Booking.Const, BX.Booking.Lib);
 //# sourceMappingURL=analytics.bundle.js.map

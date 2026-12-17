@@ -10,6 +10,7 @@ return [
 	'js' => 'dist/autorun.bundle.js',
 	'rel' => [
 		'crm.integration.analytics',
+		'crm_common',
 		'main.core',
 		'ui.analytics',
 		'ui.design-tokens',

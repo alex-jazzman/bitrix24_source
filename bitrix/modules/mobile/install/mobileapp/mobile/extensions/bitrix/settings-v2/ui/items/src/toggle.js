@@ -4,6 +4,7 @@
 jn.define('settings-v2/ui/items/src/toggle', (require, exports, module) => {
 	const { SettingSelector, SettingMode } = require('ui-system/blocks/setting-selector');
 	const { createTestIdGenerator } = require('utils/test');
+	const { ConfirmedValue } = require('settings-v2/ui/items/src/confirmed-value');
 
 	class ToggleItem extends LayoutComponent
 	{
@@ -15,6 +16,28 @@ jn.define('settings-v2/ui/items/src/toggle', (require, exports, module) => {
 				testId: props.testId || 'settings-toggle-item',
 				context: this,
 			});
+
+			this.confirmedChecked = new ConfirmedValue(props.value);
+
+			this.state = {
+				checked: props.value,
+			};
+		}
+
+		componentWillReceiveProps(props)
+		{
+			// the page passes the proposed value before it is applied, the pending change settles the position
+			if (this.confirmedChecked.hasPending())
+			{
+				return;
+			}
+
+			this.confirmedChecked.reset(props.value);
+
+			this.state = {
+				...this.state,
+				checked: props.value,
+			};
 		}
 
 		render()
@@ -32,11 +55,11 @@ jn.define('settings-v2/ui/items/src/toggle', (require, exports, module) => {
 				mode: SettingMode.TOGGLE,
 				locked: disabled === true || props.locked === true,
 				onClick: this.onChange,
-				checked: value,
+				checked: this.state.checked,
 			});
 		}
 
-		onChange = (checked) => {
+		onChange = async (checked) => {
 			const {
 				id,
 				controller,
@@ -44,9 +67,21 @@ jn.define('settings-v2/ui/items/src/toggle', (require, exports, module) => {
 				onChange,
 			} = this.props;
 
-			if (!disabled && onChange)
+			if (disabled)
 			{
-				onChange(id, controller, checked);
+				return;
+			}
+
+			this.setState({ checked });
+
+			const { settled, value } = await this.confirmedChecked.apply(
+				checked,
+				() => onChange?.(id, controller, checked),
+			);
+
+			if (settled && value !== this.state.checked)
+			{
+				this.setState({ checked: value });
 			}
 		};
 	}

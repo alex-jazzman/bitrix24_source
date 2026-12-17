@@ -529,6 +529,7 @@ export const ChatSidebar = {
 			class="bx-im-sidebar__container"
 			:class="{
 				'--opened': sidebarOpened,
+				'--active': isActive,
 				'--thread-panel': threadPanelLaidOut,
 				'--thread-opens-column': threadOpensColumn,
 				'--thread-owns-column': threadOwnsColumn,

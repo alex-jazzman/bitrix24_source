@@ -1,7 +1,7 @@
 .crm-recur-options-field-fn{
 	font-size: 14px;
-	color: #5e6675;
-	background: #ebf5b5;
+	color: var(--ui-color-raw-text-567, #5e6675);
+	background: var(--ui-color-raw-bg-efb, #ebf5b5);
 	line-height: 17px;
 	padding: 11px 15px;
 	position: relative;
@@ -14,14 +14,14 @@
 }
 
 .crm-recur-options-field-ok {
-	background: #d5f9af;
+	background: var(--ui-color-raw-bg-dfa, #d5f9af);
 	display: inline-block;
 	vertical-align: top;
 	max-width:none;
 }
 
 .crm-recur-options-field-norm{
-	background: #ffeca8;
+	background: var(--ui-color-raw-bg-fea, #ffeca8);
 }
 
 .crm-recur-options-field-ok:before {

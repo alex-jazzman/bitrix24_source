@@ -7,7 +7,7 @@ import {
 	type DiagnosticCode,
 	type UnsupportedReason,
 } from '../../model/result/result';
-import { type ConversionLimits, defaultConversionLimits } from '../../const/limits';
+import { type ConversionBudgetName, type ConversionLimits, conversionBudgets } from '../../const/limits';
 
 export class ConversionRefusal extends Error
 {
@@ -28,7 +28,9 @@ export class ConversionRefusal extends Error
 	}
 }
 
-export function settings(options: MarkdownToBBCodeOptions): { limits: ConversionLimits; rejectLoss: boolean }
+export function settings(
+	options: MarkdownToBBCodeOptions,
+): { limits: ConversionLimits; rejectLoss: boolean; altAttribute: boolean }
 {
 	if (!Type.isPlainObject(options))
 	{
@@ -44,9 +46,38 @@ export function settings(options: MarkdownToBBCodeOptions): { limits: Conversion
 	{
 		throw new RangeError('Unknown loss policy');
 	}
-	const limits = mergeLimits(defaultConversionLimits, options.limits);
+	if (options.imageAlt !== undefined && !Type.isString(options.imageAlt))
+	{
+		throw new TypeError('Expected an image alt string');
+	}
 
-	return { limits, rejectLoss: options.lossPolicy === 'reject' };
+	if (options.imageAlt !== undefined && !['text', 'attribute'].includes(options.imageAlt))
+	{
+		throw new RangeError('Unknown image alt');
+	}
+	const limits = mergeLimits(conversionBudgets[budgetName(options.budget)], options.limits);
+
+	return { limits, rejectLoss: options.lossPolicy === 'reject', altAttribute: options.imageAlt === 'attribute' };
+}
+
+function budgetName(budget: unknown): ConversionBudgetName
+{
+	if (budget === undefined)
+	{
+		return 'default';
+	}
+
+	if (!Type.isString(budget))
+	{
+		throw new TypeError('Expected a budget string');
+	}
+
+	if (budget !== 'default' && budget !== 'document')
+	{
+		throw new RangeError('Unknown budget');
+	}
+
+	return budget;
 }
 
 const blocks = ['paragraph', 'heading', 'blockquote', 'list', 'codeBlock', 'htmlBlock', 'thematicBreak', 'table'];

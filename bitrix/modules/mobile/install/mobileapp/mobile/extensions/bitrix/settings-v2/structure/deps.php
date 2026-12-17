@@ -21,6 +21,7 @@ return [
 		'settings-v2/controller/application-storage',
 		'settings-v2/controller/bitrix-gpt-voice',
 		'settings-v2/controller/cache',
+		'settings-v2/controller/font-size',
 		'settings-v2/controller/native',
 		'settings-v2/controller/notification-counter',
 		'settings-v2/controller/push-config',

@@ -19,6 +19,7 @@
 		this.isCurrentFolderSpam = false;
 		this.isCurrentFolderTrash = false;
 		this.isCurrentFolderOutcome = false;
+		this.favoritesSectionActive = options.favoritesSectionActive === true;
 		if (!this.isDraftMode)
 		{
 			this.setLastDir();
@@ -81,11 +82,11 @@
 					if (row && row.dataset.id
 						&& row.getElementsByClassName('mail-msg-list-cell-unseen').length !== 0)
 					{
-						if(this.getCurrentFolder() !== '')
+						if(this.getActionFolder() !== '')
 						{
 							BX.Mail.Home.Counters.updateCounters([
 								{
-									name: this.getCurrentFolder(),
+									name: this.getActionFolder(),
 									lower: true,
 									count: 1,
 								},
@@ -670,8 +671,35 @@
 			this.setLastDir();
 			BXMailMailbox.sync(BX.Mail.Home.ProgressBar, this.filterId, true, true);
 		},
+		/**
+		 * The favorites section spans the folders of the mailbox, and the server drops the folder of the filter
+		 * there: neither a preset nor the folder field names the folder the actions of the list work in.
+		 */
+		setFavoritesSectionActive: function (active)
+		{
+			this.favoritesSectionActive = active === true;
+			if (this.isDraftMode)
+			{
+				return;
+			}
+
+			this.setCurrentFolderFlags(this.getFilterInstance());
+			if (this.usesLegacyGrid())
+			{
+				this.setDefaultBtnTitles();
+			}
+		},
 		setCurrentFolderFlags: function (filterInstance)
 		{
+			if (this.favoritesSectionActive)
+			{
+				this.isCurrentFolderTrash = false;
+				this.isCurrentFolderSpam = false;
+				this.isCurrentFolderOutcome = false;
+
+				return;
+			}
+
 			var presetName = filterInstance.getPreset().getCurrentPresetId();
 			this.isCurrentFolderTrash = (this.trashDir !== '' && (
 					presetName === 'trash' ||
@@ -702,6 +730,11 @@
 		{
 			var filter = this.getFilterInstance();
 			return filter.getFilterFieldsValues()['DIR'];
+		},
+		/** The folder the actions of the list count and compare with: none in the favorites section. */
+		getActionFolder: function ()
+		{
+			return this.favoritesSectionActive ? '' : this.getCurrentFolder();
 		},
 		updateMessageMailHrefList: function(messageHrefList, currentPage, enableNextPage)
 		{

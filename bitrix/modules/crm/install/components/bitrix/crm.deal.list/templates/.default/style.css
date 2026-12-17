@@ -41,5 +41,5 @@ a.bizproc_status_inprogress {
 }
 
 .crm-debug-item-label {
-	color: #FFA900;
+	color: var(--ui-color-raw-text-fa0, #FFA900);
 }

@@ -73,7 +73,7 @@ export const TemplatePermissionsButton = {
 	},
 	template: `
 		<div class="tasks--template-permissions-button">
-			<HoverPill @click="showPopup">
+			<HoverPill triggerTestId="tasks-template-permissions-open" @click="showPopup">
 				<div class="tasks--template-permissions-button--wrapper">
 					<BIcon
 						:name="Outline.SETTINGS"

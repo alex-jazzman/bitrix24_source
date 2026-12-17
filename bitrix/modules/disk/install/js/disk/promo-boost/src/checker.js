@@ -1,11 +1,8 @@
-import { DocumentEditSessionLimit } from 'disk.onlyoffice-session-restrictions';
-import { Settings } from './settings';
-
 export class Checker
 {
-	static isServiceAvailable(code: string): boolean
+	static isServiceAvailable(_code: string): boolean
 	{
-		return Settings.getAvailableServices().includes(code);
+		return false;
 	}
 
 	/**
@@ -13,15 +10,15 @@ export class Checker
 	 */
 	static isSessionBoostAvailable(): boolean
 	{
-		return Settings.canDisplay() && this.isServiceAvailable(Settings.getSessionBoostServiceCode());
+		return false;
 	}
 
 	/**
 	 * @deprecated
-	 * @returns {false|boolean|*}
+	 * @returns {false}
 	 */
 	static shouldShowPromoSessionBoost(): boolean
 	{
-		return this.isSessionBoostAvailable() && DocumentEditSessionLimit.getInstance().isExceeded();
+		return false;
 	}
 }

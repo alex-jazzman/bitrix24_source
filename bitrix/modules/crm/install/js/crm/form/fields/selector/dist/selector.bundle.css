@@ -5,7 +5,7 @@
 	margin-right: 20px;
 }
 .crm-form-fields-selector-field {
-	border-bottom: 1px solid #EDEEF0;
+	border-bottom: 1px solid var(--ui-color-raw-border-eef, #EDEEF0);
 	-webkit-user-select: none;
 	        user-select: none;
 }

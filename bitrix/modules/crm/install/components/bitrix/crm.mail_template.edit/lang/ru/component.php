@@ -26,5 +26,3 @@ $MESS['CRM_MAIL_TEMPLATE_CANCEL_BTN'] = 'Отменить';
 
 $MESS['CRM_MAIL_TEMPLATE_DELETE_DLG_MESSAGE'] = 'Вы уверены, что хотите удалить этот почтовый шаблон?';
 $MESS['CRM_MAIL_TEMPLATE_DELETE_BTN'] = 'Удалить шаблон';
-
-?>

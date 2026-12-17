@@ -265,7 +265,7 @@ if ($isBitrix24Template)
 					->bindEvent('click', new Buttons\JsCode(
 						"BX.UI.Feedback.Form.open({$feedbackParams});"
 					))
-					->setCollapsedIcon(Buttons\Icon::LIST)
+					->setCollapsedIcon(Buttons\Icon::HELP)
 					->addAttribute('id', 'tasks-feedback-button')
 					->render(false)
 				;

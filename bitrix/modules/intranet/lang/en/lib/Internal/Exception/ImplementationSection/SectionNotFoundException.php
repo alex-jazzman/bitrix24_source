@@ -1,0 +1,2 @@
+<?php
+$MESS["INTRANET_IMPLEMENTATION_SECTION_ERROR_SECTION_NOT_FOUND"] = "Setup block not found.";

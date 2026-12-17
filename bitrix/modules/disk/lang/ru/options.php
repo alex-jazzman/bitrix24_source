@@ -8,6 +8,7 @@ $MESS["DISK_MAX_FILE_SIZE_FOR_INDEX"] = "Максимальный размер �
 $MESS["DISK_DEFAULT_VIEWER_SERVICE"] = "Просматривать документы с помощью";
 $MESS["DISK_DEFAULT_VIEWER_SERVICE_BOARD"] = "Битрикс24 Доски";
 $MESS["DISK_DEFAULT_VIEWER_SERVICE_NOTICE_SOC_SERVICE"] = "Не настроен <a href='/bitrix/admin/settings.php?lang=#LANG#&mid=socialservices' target='_blank'>социальный сервис #NAME#</a>.";
+$MESS["DISK_ENABLE_NGINX_MOD_ZIP_INVALID_CRC_NOTICE"] = "Модуль <a href='#LINK#' target='_blank'>mod_zip</a> записывает в архивы неверную контрольную сумму (CRC) файлов. Архивы открываются с ошибками. Обновите mod_zip до версии с исправленным расчётом CRC или соберите nginx со статически подключённым mod_zip";
 $MESS["DISK_ENABLE_NGINX_MOD_ZIP_SUPPORT"] = "Поддержка скачивания файлов архивом";
 $MESS["DISK_ENABLE_NGINX_MOD_ZIP_SUPPORT_NOTICE"] = "Не установлен модуль <a href='#LINK#' target='_blank'>mod_zip</a>";
 $MESS["DISK_ENABLE_RESTRICTION_STORAGE_SIZE_SUPPORT"] = "Разрешить квотирование хранилищ";

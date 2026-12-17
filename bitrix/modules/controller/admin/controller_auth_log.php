@@ -119,7 +119,7 @@ $adminList->AddHeaders([
 
 while ($authLog = $authLogList->fetch())
 {
-	$row = &$adminList->AddRow(intval($authLog['ID']), $authLog);
+	$row = $adminList->AddRow(intval($authLog['ID']), $authLog);
 
 	$row->AddViewField('ID', htmlspecialcharsEx($authLog['ID']));
 	$row->AddViewField('TIMESTAMP_X', htmlspecialcharsEx($authLog['TIMESTAMP_X']));

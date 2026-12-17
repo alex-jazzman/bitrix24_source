@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
-(function (exports, main_core, main_core_events, ui_buttons, ui_counterpanel, tasks_viewed, ui_analytics) {
+(function (exports, main_core, main_core_events, ui_buttons, ui_counterpanel, tasks_viewed, ui_analytics, ui_system_dialog, ui_a11y) {
 	'use strict';
 
 	class Filter {
@@ -55,11 +55,41 @@ this.BX.Tasks = this.BX.Tasks || {};
 		}
 	}
 
+	function resolveValue(source, payload) {
+		const groupBlock = payload[source.GROUP];
+		if (!main_core.Type.isObjectLike(groupBlock)) {
+			return payload.countersComplete === true ? 0 : null;
+		}
+		const roleBlock = groupBlock[source.ROLE];
+		const value = main_core.Type.isObjectLike(roleBlock) ? roleBlock[source.KEY] : undefined;
+		return main_core.Type.isNumber(value) ? value : null;
+	}
+	function resolvePullValues(counters, payload) {
+		return Object.entries(counters).reduce((values, [code, counter]) => {
+			const source = counter.PULL_SOURCE;
+			if (!source) {
+				return values;
+			}
+			const value = resolveValue(source, payload);
+			return value === null ? values : {
+				...values,
+				[code]: value
+			};
+		}, {});
+	}
+	function hasUnresolvedValues(counters, values) {
+		return Object.entries(counters).some(([code, counter]) => {
+			return Boolean(counter.PULL_SOURCE) && !Object.hasOwn(values, code);
+		});
+	}
+
 	class Counters extends ui_counterpanel.CounterPanel {
 		static READ_ALL_ID = 'read_all';
 		static COLOR_GRAY = 'GRAY';
 		static COLOR_THEME = 'THEME';
 		static COLOR_SUCCESS = 'SUCCESS';
+		#readAllDialog = null;
+		#isReadingAll = false;
 		static get counterTypes() {
 			return {
 				my: ['expired', 'my_expired', 'originator_expired', 'accomplices_expired', 'auditor_expired', 'new_comments', 'my_new_comments', 'originator_new_comments', 'accomplices_new_comments', 'auditor_new_comments', 'projects_total_expired', 'projects_total_comments', 'sonet_total_expired', 'sonet_total_comments', 'groups_total_expired', 'groups_total_comments', 'scrum_total_comments', 'flow_total_expired', 'flow_total_comments'],
@@ -71,12 +101,19 @@ this.BX.Tasks = this.BX.Tasks || {};
 				scrum: ['scrum_total_comments', 'scrum_foreign_comments']
 			};
 		}
-		static updateTimeout = false;
-		static needUpdate = false;
 		static timeoutTTL = 5000;
 		#filterId;
+		#isUpdateThrottled = false;
+		#needUpdate = false;
+		#lastRequestId = 0;
+		#appliedRequestId = 0;
 		#pendingCounterSync = false;
 		#pendingCounterSyncTimeout = null;
+		#pushRevision = 0;
+		#awaitingRoleResponse = false;
+		#deferredPayload = null;
+		#isRoleRequestFailed = false;
+		#isStale = false;
 		constructor(options) {
 			super({
 				target: options.renderTo,
@@ -121,7 +158,15 @@ this.BX.Tasks = this.BX.Tasks || {};
 				moduleId: 'im',
 				callback: data => this.processImPullEvent(data)
 			});
+			main_core.Event.bind(document, 'visibilitychange', () => this.#onVisibilityChange());
 			this.extendWatch();
+		}
+		#onVisibilityChange() {
+			if (document.hidden || !this.#isStale) {
+				return;
+			}
+			this.#isStale = false;
+			this.updateCountersData();
 		}
 		extendWatch() {
 			if (this.isProjectsTaskList() || this.isProjectList()) {
@@ -180,16 +225,87 @@ this.BX.Tasks = this.BX.Tasks || {};
 		}
 		#readAll(event) {
 			const item = event.getData().item;
-			if (item.getId() === Counters.READ_ALL_ID) {
-				if (this.isUserTaskList() || this.isProjectsTaskList() && this.role !== 'view_all') {
-					this.readAllByRole();
-				} else if (this.myCounters.scrum_total_comments || this.otherCounters.scrum_foreign_comments) {
-					this.readAllForScrum();
-				} else {
-					this.readAllForProjects();
-				}
-				item.lock();
+			if (item.getId() !== Counters.READ_ALL_ID || item.isLocked() || this.#readAllDialog || this.#isReadingAll) {
+				return;
 			}
+			const confirmButton = new ui_buttons.Button({
+				text: main_core.Loc.getMessage('TASKS_COUNTER_READ_ALL'),
+				style: ui_buttons.AirButtonStyle.FILLED,
+				size: ui_buttons.ButtonSize.LARGE,
+				useAirDesign: true,
+				onclick: () => {
+					if (this.#isReadingAll) {
+						return;
+					}
+					this.#isReadingAll = true;
+					dialog.hide();
+					item.lock();
+					let reading = null;
+					try {
+						if (this.isUserTaskList() || this.isProjectsTaskList() && this.role !== 'view_all') {
+							reading = this.readAllByRole();
+						} else if (this.myCounters.scrum_total_comments || this.otherCounters.scrum_foreign_comments) {
+							reading = this.readAllForScrum();
+						} else {
+							reading = this.readAllForProjects();
+						}
+					} catch (error) {
+						this.#isReadingAll = false;
+						item.unLock();
+						throw error;
+					}
+					const releaseReading = () => {
+						this.#isReadingAll = false;
+					};
+					reading.then(releaseReading).catch(releaseReading);
+				}
+			});
+			let focusTrap = null;
+			const content = main_core.Tag.render`<div>${main_core.Loc.getMessage('TASKS_COUNTER_READ_ALL_CONFIRM_MESSAGE')}</div>`;
+			const dialog = new ui_system_dialog.Dialog({
+				title: main_core.Loc.getMessage('TASKS_COUNTER_READ_ALL_CONFIRM_TITLE'),
+				content,
+				centerButtons: [confirmButton, new ui_buttons.Button({
+					text: main_core.Loc.getMessage('UI_BUTTONS_CANCEL_BTN_TEXT'),
+					style: ui_buttons.AirButtonStyle.PLAIN,
+					size: ui_buttons.ButtonSize.LARGE,
+					useAirDesign: true,
+					onclick: () => dialog.hide()
+				})],
+				hasOverlay: true,
+				closeByEsc: true,
+				closeByClickOutside: true,
+				events: {
+					onAfterShow: () => {
+						const dialogNode = content.closest('.ui-system-dialog');
+						main_core.Dom.attr(dialogNode, {
+							role: 'dialog',
+							'aria-modal': 'true',
+							'aria-label': main_core.Loc.getMessage('TASKS_COUNTER_READ_ALL_CONFIRM_ARIA_TITLE')
+						});
+						main_core.Dom.attr(dialogNode.querySelector('.ui-system-dialog__header-close-btn'), 'aria-label', main_core.Loc.getMessage('UI_BUTTONS_CLOSE_BTN_TEXT'));
+						focusTrap = new ui_a11y.FocusTrap(dialogNode, {
+							initialFocus: () => confirmButton.getContainer(),
+							restoreFocus: () => item.getContainer()
+						});
+						focusTrap.activate();
+					},
+					onHide: () => {
+						if (this.#readAllDialog !== dialog) {
+							focusTrap?.setRestoreFocus(false);
+						}
+						focusTrap?.destroy();
+						if (this.#readAllDialog === dialog) {
+							this.#readAllDialog = null;
+							if (!focusTrap) {
+								item.getContainer().focus();
+							}
+						}
+					}
+				}
+			});
+			this.#readAllDialog = dialog;
+			dialog.show();
 		}
 		#isBigScreen() {
 			return window.innerWidth > 1520;
@@ -280,6 +396,8 @@ this.BX.Tasks = this.BX.Tasks || {};
 			if (this.isRoleChanged()) {
 				this.getItems().forEach(item => item.deactivate(false));
 				this.updateRole();
+				this.#awaitingRoleResponse = true;
+				this.#isRoleRequestFailed = false;
 				this.updateCountersData();
 			} else {
 				Object.values(this.elements).forEach(element => {
@@ -293,12 +411,23 @@ this.BX.Tasks = this.BX.Tasks || {};
 			}
 		}
 		updateCountersData() {
-			if (Counters.updateTimeout) {
-				Counters.needUpdate = true;
+			if (document.hidden) {
+				this.#isStale = true;
 				return;
 			}
-			Counters.updateTimeout = true;
-			Counters.needUpdate = false;
+			if (this.#isUpdateThrottled) {
+				this.#needUpdate = true;
+				return;
+			}
+			this.#isUpdateThrottled = true;
+			this.#needUpdate = false;
+			this.#lastRequestId++;
+			const request = {
+				id: this.#lastRequestId,
+				role: this.role,
+				revision: this.#pushRevision,
+				isRoleRequest: this.#awaitingRoleResponse
+			};
 			main_core.ajax.runComponentAction('bitrix:tasks.interface.counters', 'getCounters', {
 				mode: 'class',
 				data: {
@@ -307,13 +436,68 @@ this.BX.Tasks = this.BX.Tasks || {};
 					counters: this.initialCounterTypes
 				},
 				signedParameters: this.signedParameters
-			}).then(response => this.rerender(response.data), response => console.log(response));
+			}).then(response => {
+				if (!this.#isResponseActual(request)) {
+					return;
+				}
+
+				// Once a response of the role is applied, later ones of the same role are checked against pushes.
+				if (request.isRoleRequest && this.#awaitingRoleResponse) {
+					this.#applyRoleResponse(response.data, request.id);
+				} else {
+					this.#applyCountersResponse(response.data, request);
+				}
+			}).catch(error => {
+				// The pull sources still belong to the previous role: ask for the role again on a push.
+				if (request.isRoleRequest && this.#awaitingRoleResponse && this.#isResponseActual(request)) {
+					if (this.#deferredPayload) {
+						this.updateCountersData();
+					} else {
+						this.#isRoleRequestFailed = true;
+					}
+				}
+				console.error(error);
+			});
 			setTimeout(() => {
-				Counters.updateTimeout = false;
-				if (Counters.needUpdate) {
+				this.#isUpdateThrottled = false;
+				if (this.#needUpdate) {
 					this.updateCountersData();
 				}
 			}, Counters.timeoutTTL);
+		}
+
+		// A response is outdated once the role has changed or a later request has already been applied.
+		#isResponseActual(request) {
+			return request.role === this.role && request.id > this.#appliedRequestId;
+		}
+		#applyRoleResponse(counters, requestId) {
+			this.#appliedRequestId = requestId;
+			this.#awaitingRoleResponse = false;
+			this.#isRoleRequestFailed = false;
+			this.rerender(counters);
+			const deferred = this.#deferredPayload;
+			this.#deferredPayload = null;
+			// A push that came after the request was sent may be newer than the values the response has read.
+			if (deferred && deferred.lastRequestId >= requestId) {
+				this.#applyUserCounterPayload(deferred.data);
+			}
+		}
+		#applyCountersResponse(counters, request) {
+			if (this.#awaitingRoleResponse) {
+				return;
+			}
+			this.#appliedRequestId = request.id;
+			if (request.revision === this.#pushRevision) {
+				this.rerender(counters);
+				return;
+			}
+			this.counters = Object.fromEntries(Object.entries(this.counters).map(([code, counter]) => {
+				const hasPullSource = Object.hasOwn(counters[code] ?? {}, 'PULL_SOURCE');
+				return [code, hasPullSource ? {
+					...counter,
+					PULL_SOURCE: counters[code].PULL_SOURCE
+				} : counter];
+			}));
 		}
 		isRoleChanged() {
 			return this.role !== (this.filter.isFilteredByField('ROLEID') ? this.filter.fields.ROLEID : 'view_all');
@@ -346,27 +530,68 @@ this.BX.Tasks = this.BX.Tasks || {};
 			}, Counters.timeoutTTL);
 		}
 		onUserCounter(data) {
-			const has = Object.prototype.hasOwnProperty;
 			const matchesUser = this.userId === Number(data.userId);
-			const matchesGroup = has.call(data, this.groupId);
+			const matchesGroup = Object.hasOwn(data, this.groupId);
 			if (this.#pendingCounterSync && matchesUser && matchesGroup) {
 				this.#pendingCounterSync = false;
 				clearTimeout(this.#pendingCounterSyncTimeout);
 				this.#pendingCounterSyncTimeout = null;
+				const isRequested = this.isMyTaskList() && this.#applyUserCounterPayload(data);
+				if (!isRequested) {
+					this.updateCountersData();
+				}
+				return;
+			}
+			if (!this.isMyTaskList()) {
 				this.updateCountersData();
 				return;
 			}
-			if (!this.isUserTaskList() || !this.isMyTaskList() || !matchesGroup || !matchesUser) {
-				// most likely project counters were updated, but due to 'isSonetEnable' flag only user counters are comming
-				this.updateCountersData();
-				return;
-			}
-			if (data.isSonetEnabled !== undefined && data.isSonetEnabled === false) {
-				this.updateCountersData();
+			if (matchesUser) {
+				this.#applyUserCounterPayload(data);
 			}
 		}
+
+		/**
+		 * @returns {boolean} whether a reconciling request was made
+		 */
+		#applyUserCounterPayload(data) {
+			if (this.#awaitingRoleResponse) {
+				// The pull sources of the new role are unknown until the response: keep the latest push for it.
+				this.#deferredPayload = {
+					data,
+					lastRequestId: this.#lastRequestId
+				};
+				if (!this.#isRoleRequestFailed) {
+					return false;
+				}
+				this.#isRoleRequestFailed = false;
+				this.updateCountersData();
+				return true;
+			}
+			const values = resolvePullValues(this.counters, data);
+			// A truncated snapshot omits zeroed blocks, so a missing value may be stale rather than unchanged.
+			// A pending read-all sync reconciles it anyway.
+			const shouldReconcile = !this.#pendingCounterSync && data.countersComplete !== true && hasUnresolvedValues(this.counters, values);
+			if (Object.keys(values).length > 0) {
+				const merged = Object.fromEntries(Object.entries(this.counters).map(([code, counter]) => {
+					return [code, Object.hasOwn(values, code) ? {
+						...counter,
+						VALUE: values[code]
+					} : counter];
+				}));
+				this.rerender(merged);
+				this.#pushRevision++;
+			}
+			if (shouldReconcile) {
+				this.updateCountersData();
+			}
+			return shouldReconcile;
+		}
 		onProjectCounter(data) {
-			if (this.isUserTaskList()) {
+			if (this.isUserTaskList() || data.USER_COUNTER_SENT === true) {
+				return;
+			}
+			if (this.isProjectsTaskList() && Number(data.GROUP_ID) !== Number(this.groupId)) {
 				return;
 			}
 			this.updateCountersData();
@@ -491,6 +716,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 				this.updateChatButtonCounter(0);
 			}
 			reading.catch(() => this.updateCountersData());
+			return reading;
 		}
 		readAllForProjects() {
 			const allCounters = {
@@ -502,7 +728,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 					counter.updateCount(0);
 				}
 			});
-			new tasks_viewed.Controller().projectComments({
+			return new tasks_viewed.Controller().projectComments({
 				groupId: this.groupId
 			});
 		}
@@ -516,7 +742,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 					counter.updateCount(0);
 				}
 			});
-			new tasks_viewed.Controller().scrumComments({
+			return new tasks_viewed.Controller().scrumComments({
 				groupId: this.groupId
 			});
 		}
@@ -532,6 +758,9 @@ this.BX.Tasks = this.BX.Tasks || {};
 					return;
 				}
 				const item = this.getItemById(code);
+				if (!item) {
+					return;
+				}
 				if (item.hasParentId()) {
 					parentId = item.parentId;
 					parentTotal += Number(counter.VALUE);
@@ -626,28 +855,34 @@ this.BX.Tasks = this.BX.Tasks || {};
 				return;
 			}
 			this.restoreVisibleChatButton();
-			if (this.chatButton.getRightCounter()) {
+			if (value <= 0) {
+				this.chatButton.setRightCounter(null);
+			} else if (this.chatButton.getRightCounter()) {
 				this.chatButton.getRightCounter().setValue(value);
-				this.chatButton.getRightCounter().setColor(this.getChatButtonCounterColor(value));
+				this.chatButton.getRightCounter().setStyle(ui_buttons.ButtonCounterStyle.FILLED_ALERT);
 			} else {
 				this.chatButton.setRightCounter({
 					value,
-					color: this.getChatButtonCounterColor(value)
+					style: ui_buttons.ButtonCounterStyle.FILLED_ALERT
 				});
 			}
 			this.updateChatButtonAccessibleName(this.getChatButtonDrawnCount() ?? value);
 		}
 		restoreVisibleChatButton() {
+			const container = document.getElementById('tasks-chat-button');
+			const visibleButton = container?.querySelector('[data-testid="tasks-counters-chat-button"]');
+			const button = this.chatButton.getContainer();
 			const rightCounter = this.chatButton.getRightCounter();
-			if (rightCounter && !this.chatButton.getContainer().contains(rightCounter.render())) {
-				this.chatButton = ui_buttons.ButtonManager.createFromNode(this.chatButton.getContainer());
+			if (visibleButton && (visibleButton !== button || rightCounter && !button.contains(rightCounter.render()))) {
+				this.chatButton = ui_buttons.ButtonManager.createFromNode(visibleButton);
+				this.chatButton.bindEvent('click', () => this.handleChatButtonClick());
 			}
 		}
 
 		// The name is built from the count the button actually shows because the counter clips values at its max.
 		getChatButtonDrawnCount() {
 			const counter = this.chatButton.getContainer().querySelector('.ui-counter');
-			return counter ? counter.textContent.replace(/\s+/g, '') : null;
+			return counter ? counter.textContent.replaceAll(/\s+/g, '') : null;
 		}
 		updateChatButtonAccessibleName(drawnCount) {
 			const count = Number.parseInt(drawnCount, 10);
@@ -734,5 +969,5 @@ this.BX.Tasks = this.BX.Tasks || {};
 
 	exports.Counters = Counters;
 
-})(this.BX.Tasks.Counters = this.BX.Tasks.Counters || {}, BX, BX.Event, BX.UI, BX.UI, BX.Tasks.Viewed, BX.UI.Analytics);
+})(this.BX.Tasks.Counters = this.BX.Tasks.Counters || {}, BX, BX.Event, BX.UI, BX.UI, BX.Tasks.Viewed, BX.UI.Analytics, BX.UI.System, BX.UI.Accessibility);
 //# sourceMappingURL=script.js.map

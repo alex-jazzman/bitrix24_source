@@ -5,14 +5,27 @@ import { Core } from 'im.v2.application.core';
 import { Utils } from 'im.v2.lib.utils';
 import { UserStatusManager } from 'im.v2.lib.user-status';
 import { Color, UserType } from 'im.v2.const';
-import { formatFieldsWithConfig } from 'im.v2.model';
+import { formatFieldsWithConfig, type ImModelBot } from 'im.v2.model';
 
 import { BotsModel } from './nested-modules/bots';
 import { userFieldsConfig } from './format/field-config';
 
 import { type User as ImModelUser } from '../type/user';
 
+type UserWrite = {
+	id?: number | string,
+	fields: JsonObject,
+	typeProvided?: boolean,
+	hasLoadedType?: boolean,
+	hasBotData?: boolean,
+};
+
 type UsersState = {
+	loadedTypeIds: Set<string>,
+	bots: {
+		collection: {[userId: string]: ImModelBot},
+		loadedCodeIds: Set<string>,
+	},
 	collection: {[userId: string]: ImModelUser},
 	absentList: string[],
 	absentCheckInterval: number,
@@ -44,6 +57,7 @@ export class UsersModel extends BuilderModel
 	{
 		return {
 			collection: {},
+			loadedTypeIds: new Set(),
 			absentList: [],
 			absentCheckInterval: null,
 			isCurrentUserAdmin: false,
@@ -97,6 +111,10 @@ export class UsersModel extends BuilderModel
 	getGetters(): GetterTree
 	{
 		return {
+			/** @function users/hasLoadedType */
+			hasLoadedType: (state: UsersState) => (userId: number | string): boolean => {
+				return state.loadedTypeIds.has(String(userId));
+			},
 			/** @function users/get */
 			get: (state: UsersState) => (userId, getTemporary = false) => {
 				const user = state.collection[userId];
@@ -227,13 +245,14 @@ export class UsersModel extends BuilderModel
 					payload = [payload];
 				}
 
-				payload.map((user) => {
-					return this.formatFields(user);
-				}).forEach((user) => {
+				payload.forEach((rawUser) => {
+					const prepared = this.#prepareUser(rawUser);
+					const user = prepared.fields;
 					const existingUser = store.state.collection[user.id];
 					if (existingUser)
 					{
 						store.commit('update', {
+							...prepared,
 							id: user.id,
 							fields: user,
 						});
@@ -241,6 +260,7 @@ export class UsersModel extends BuilderModel
 					else
 					{
 						store.commit('add', {
+							...prepared,
 							id: user.id,
 							fields: { ...this.getElementState(), ...user },
 						});
@@ -255,13 +275,20 @@ export class UsersModel extends BuilderModel
 					payload = [payload];
 				}
 
-				payload.map((user) => {
-					return this.formatFields(user);
-				}).forEach((user) => {
+				payload.forEach((rawUser) => {
+					const id = formatFieldsWithConfig(rawUser, userFieldsConfig).id;
+					if (store.state.collection[id])
+					{
+						return;
+					}
+
+					const prepared = this.#prepareUser(rawUser);
+					const user = prepared.fields;
 					const existingUser = store.state.collection[user.id];
 					if (!existingUser)
 					{
 						store.commit('add', {
+							...prepared,
 							id: user.id,
 							fields: { ...this.getElementState(), ...user },
 						});
@@ -282,13 +309,13 @@ export class UsersModel extends BuilderModel
 				const fields = { ...payload.fields, id: payload.id };
 
 				store.commit('update', {
+					...this.#prepareUser(fields),
 					id: payload.id,
-					fields: this.formatFields(fields),
 				});
 			},
 			/** @function users/delete */
 			delete: (store, payload) => {
-				store.commit('delete', payload.id);
+				store.commit('delete', { id: payload.id });
 			},
 			/** @function users/setStatus */
 			setStatus: (store, payload: {status: string}) => {
@@ -307,19 +334,25 @@ export class UsersModel extends BuilderModel
 	getMutations(): MutationTree
 	{
 		return {
-			add: (state: UsersState, payload) => {
+			add: (state: UsersState, payload: UserWrite) => {
+				this.#applyAuthorEvidence(state, payload);
 				// eslint-disable-next-line no-param-reassign
 				state.collection[payload.id] = payload.fields;
 
 				UserStatusManager.getInstance().onUserUpdate(payload.fields);
 			},
-			update: (state: UsersState, payload) => {
+			update: (state: UsersState, payload: UserWrite) => {
+				this.#applyAuthorEvidence(state, payload);
 				// eslint-disable-next-line no-param-reassign
 				state.collection[payload.id] = { ...state.collection[payload.id], ...payload.fields };
 
 				UserStatusManager.getInstance().onUserUpdate(payload.fields);
 			},
 			delete: (state: UsersState, payload) => {
+				state.loadedTypeIds.delete(String(payload.id));
+				state.bots.loadedCodeIds.delete(String(payload.id));
+				const { collection } = state.bots;
+				delete collection[payload.id];
 				// eslint-disable-next-line no-param-reassign
 				delete state.collection[payload.id];
 			},
@@ -328,6 +361,46 @@ export class UsersModel extends BuilderModel
 				state.isCurrentUserAdmin = isAdmin;
 			},
 		};
+	}
+
+	#prepareUser(rawFields: JsonObject): UserWrite
+	{
+		const fields = this.formatFields(rawFields);
+		const typeProvided = !Type.isUndefined(rawFields.type) || !Type.isUndefined(rawFields.TYPE);
+
+		return {
+			fields,
+			typeProvided,
+			hasLoadedType: Object.values(UserType).includes(fields.type),
+			hasBotData: fields.type === UserType.bot
+				&& Boolean(rawFields.botData || rawFields.bot_data),
+		};
+	}
+
+	#applyAuthorEvidence(state: UsersState, payload: UserWrite): void
+	{
+		if (!payload.typeProvided)
+		{
+			return;
+		}
+
+		const key = String(payload.id);
+		if (payload.hasLoadedType)
+		{
+			state.loadedTypeIds.add(key);
+		}
+		else
+		{
+			state.loadedTypeIds.delete(key);
+		}
+
+		const changedType = state.collection[payload.id]?.type !== payload.fields.type;
+		if (!payload.hasLoadedType || payload.fields.type !== UserType.bot || (changedType && !payload.hasBotData))
+		{
+			state.bots.loadedCodeIds.delete(key);
+			const { collection } = state.bots;
+			delete collection[payload.id];
+		}
 	}
 
 	formatFields(fields: JsonObject): JsonObject

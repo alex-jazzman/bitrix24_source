@@ -1,4 +1,4 @@
-import { Event, Loc, Type } from 'main.core';
+import { Event, Loc } from 'main.core';
 import { EventName, Model } from 'booking.const';
 import { RcwAnalytics } from 'booking.lib.analytics';
 import { Step } from './step';
@@ -27,7 +27,7 @@ export class ResourceSettingsStep extends Step
 
 		if (!store.state[Model.ResourceCreationWizard].resource.name)
 		{
-			if (!Type.isNull(store.state[Model.ResourceCreationWizard].resourceId))
+			if (!store.getters[`${Model.ResourceCreationWizard}/isCreateMode`])
 			{
 				await store.dispatch(`${Model.ResourceCreationWizard}/setInvalidResourceName`, true);
 
@@ -41,6 +41,16 @@ export class ResourceSettingsStep extends Step
 
 		if (!store.state[Model.ResourceCreationWizard].resource.typeId)
 		{
+			await store.dispatch(`${Model.ResourceCreationWizard}/setInvalidResourceType`, true);
+
+			return;
+		}
+
+		// A resource is not saved with a type that no longer exists: the type could have been
+		// removed while the wizard was open (AC-082, ERR-003).
+		if (!this.#isSelectedTypeAlive())
+		{
+			await store.dispatch(`${Model.ResourceCreationWizard}/updateResource`, { typeId: null });
 			await store.dispatch(`${Model.ResourceCreationWizard}/setInvalidResourceType`, true);
 
 			return;
@@ -65,6 +75,13 @@ export class ResourceSettingsStep extends Step
 		{
 			await super.back();
 		}
+	}
+
+	#isSelectedTypeAlive(): boolean
+	{
+		const { typeId } = this.store.state[Model.ResourceCreationWizard].resource;
+
+		return Boolean(this.store.getters[`${Model.ResourceTypes}/getById`](typeId));
 	}
 
 	#validateIntegrationCalendarUser(): boolean

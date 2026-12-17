@@ -12,6 +12,8 @@ import 'ui.hint';
 import 'ui.icon-set.main';
 import 'crm_activity_planner';
 import 'main.kanban';
+import { OtherContacts } from './related-field/other-contacts';
+import { RelatedFieldRow } from './related-field/related-field-row';
 import { ViewMode } from './viewmode';
 
 // One decoder for the whole module: it is only ever written to and read back, so
@@ -67,6 +69,7 @@ export class Item extends BX.Kanban.Item
 	fieldHintPopupCloseTimeout = null;
 	plannerCurrent = null;
 	fieldsWrapper = null;
+	otherContactsFields = [];
 	badgesWrapper = null;
 	footerWrapper = null;
 	clientName = null;
@@ -100,6 +103,7 @@ export class Item extends BX.Kanban.Item
 	dispose()
 	{
 		this.hideFieldHint();
+		this.destroyOtherContactsFields();
 		super['dispose']();
 	}
 
@@ -260,6 +264,7 @@ export class Item extends BX.Kanban.Item
 		if (this.needRenderFields())
 		{
 			this.hideFieldHint();
+			this.destroyOtherContactsFields();
 			this.fieldsWrapper.innerHTML = null;
 			this.layoutFields();
 		}
@@ -996,6 +1001,11 @@ export class Item extends BX.Kanban.Item
 			return;
 		}
 
+		if (this.layoutRelatedEntityField(field))
+		{
+			return;
+		}
+
 		const fieldConfig = this.getFieldConfig(field);
 		if (!fieldConfig)
 		{
@@ -1044,7 +1054,7 @@ export class Item extends BX.Kanban.Item
 
 		const fieldsElement = Dom.create('div', this.getFieldParams(fieldParamsData));
 
-		if (fieldConfig.type === 'text' || fieldConfig.type === 'string')
+		if (['text', 'string', 'rich_text'].includes(fieldConfig.type))
 		{
 			this.addTextExpander(fieldsElement);
 		}
@@ -1073,6 +1083,83 @@ export class Item extends BX.Kanban.Item
 				${fieldsElement}
 			</div>
 		`;
+
+		Dom.append(fieldsItem, this.fieldsWrapper);
+	}
+
+	/**
+	 * Draws a field of a related entity (a related field or "More contacts").
+	 *
+	 * @returns {boolean} whether the field is one of them and has been drawn
+	 */
+	layoutRelatedEntityField(field)
+	{
+		if (Type.isPlainObject(field.related))
+		{
+			this.layoutRelatedField(field);
+
+			return true;
+		}
+
+		if (Type.isPlainObject(field.otherContacts))
+		{
+			this.layoutOtherContactsField(field);
+
+			return true;
+		}
+
+		return false;
+	}
+
+	layoutRelatedField(field)
+	{
+		const row = (new RelatedFieldRow({
+			field,
+			icon: this.getFieldConfig(field)?.icon,
+			onChannelClick: this.clickContactItem.bind(this),
+		})).render();
+
+		Dom.append(row, this.fieldsWrapper);
+	}
+
+	destroyOtherContactsFields()
+	{
+		this.otherContactsFields.forEach((contacts) => contacts.destroy());
+		this.otherContactsFields = [];
+	}
+
+	layoutOtherContactsField(field)
+	{
+		const contacts = new OtherContacts({
+			data: field.otherContacts,
+			showHint: this.showFieldHint.bind(this),
+			hideHint: this.scheduleHideFieldHint.bind(this),
+		});
+		this.otherContactsFields.push(contacts);
+		const fieldsItem = contacts.render();
+
+		const title = Type.isStringFilled(field.title)
+			? field.title
+			: Loc.getMessage('CRM_KANBAN_ITEM_OTHER_CONTACTS_TITLE')
+		;
+		const titleId = `crm-kanban-item-other-contacts-title-${Text.getRandom().toLowerCase()}`;
+		const titleText = Tag.render`<div class="crm-kanban-item-fields-item-title-text" id="${titleId}"></div>`;
+		titleText.textContent = title;
+		Dom.attr(fieldsItem, {
+			role: 'group',
+			'aria-labelledby': titleId,
+		});
+
+		Dom.prepend(
+			Tag.render`
+				<div class="crm-kanban-item-fields-item-title">
+					<div class="crm-kanban-item-fields-item-title-wrapper">
+						${titleText}
+					</div>
+				</div>
+			`,
+			fieldsItem,
+		);
 
 		Dom.append(fieldsItem, this.fieldsWrapper);
 	}
@@ -2226,38 +2313,98 @@ export class Item extends BX.Kanban.Item
 		Event.bind(window, 'scroll', this.adjustPopup.bind(this));
 	}
 
+	getCommunicationRecords(rawValue)
+	{
+		const data = this.getData();
+		const gridData = this.getGridData();
+		const records = [];
+		const appendRecords = (fields, category) => {
+			const values = Type.isArray(fields) ? fields : [fields];
+			values.forEach((field) => {
+				const value = Type.isString(field) ? field : field?.value;
+				if (!Type.isStringFilled(value))
+				{
+					return;
+				}
+
+				let owner = {
+					entityTypeId: Text.toInteger(field.owner?.entityTypeId),
+					id: Text.toInteger(field.owner?.id),
+				};
+				const ownerFromServer = owner.entityTypeId > 0 && owner.id > 0;
+				if (!ownerFromServer)
+				{
+					owner = {
+						entityTypeId: Text.toInteger(gridData.entityTypeInt),
+						id: Text.toInteger(data.id),
+					};
+					if (category === 'contact')
+					{
+						owner = { entityTypeId: 3, id: Text.toInteger(this.getContactId()) };
+					}
+					else if (category === 'company')
+					{
+						owner = { entityTypeId: 4, id: Text.toInteger(this.getCompanyId()) };
+					}
+				}
+
+				if (this.getCommunicationOwnerTypeName(owner) !== '')
+				{
+					records.push({ value, title: field.title ?? '', category, owner, ownerFromServer });
+				}
+			});
+		};
+
+		if (Type.isArray(rawValue) || Type.isString(rawValue))
+		{
+			appendRecords(rawValue, 'own');
+		}
+		else if (Type.isObject(rawValue))
+		{
+			if (Type.isArray(rawValue.own))
+			{
+				appendRecords(rawValue.own, 'own');
+			}
+			Object.keys(rawValue).forEach((key) => {
+				if (/^\d+$/.test(key))
+				{
+					appendRecords(rawValue[key], 'own');
+				}
+			});
+			['contact', 'company'].forEach((category) => {
+				if (Type.isArray(rawValue[category]))
+				{
+					appendRecords(rawValue[category], category);
+				}
+			});
+		}
+
+		return records;
+	}
+
+	getCommunicationOwnerTypeName(owner)
+	{
+		const gridData = this.getGridData();
+		if (owner.entityTypeId === Text.toInteger(gridData.entityTypeInt))
+		{
+			return gridData.entityType;
+		}
+
+		return { 3: 'CONTACT', 4: 'COMPANY' }[owner.entityTypeId] ?? '';
+	}
+
 	clickContact(type, bindElement)
 	{
 		const contactInfo = this.getContactInfo(type);
+		const records = this.getCommunicationRecords(contactInfo);
 
-		let totalContactsCount = 0;
-		if (Type.isObject(contactInfo))
-		{
-			if (Type.isArray(contactInfo))
-			{
-				totalContactsCount = contactInfo.length;
-			}
-			else
-			{
-				totalContactsCount = Object
-					.values(contactInfo)
-					.reduce(
-						(count, item) => {
-							return count + (Type.isArray(item) ? item.length : 0);
-						},
-						0,
-					)
-				;
-			}
-		}
-
-		if (totalContactsCount > 1)
+		if (records.length > 1)
 		{
 			this.showManyContacts(contactInfo, type, bindElement);
 		}
-		else
+		else if (records.length === 1)
 		{
-			this.showSingleContact(contactInfo, type);
+			this.clickContactItem({ ...records[0], type });
 		}
 	}
 
@@ -2272,14 +2419,16 @@ export class Item extends BX.Kanban.Item
 
 	clickContactItem(item)
 	{
-		const data = this.getData();
-
 		// eslint-disable-next-line no-undef
 		if (item.type === 'phone' && !Type.isUndefined(BXIM))
 		{
-			const entity = item.clientType
+			let entity = item.clientType
 				? { type: item.clientType, id: item.clientId }
 				: this.getDefaultCommunicationEntity();
+			if (item.owner)
+			{
+				entity = { type: `CRM_${this.getCommunicationOwnerTypeName(item.owner)}`, id: item.owner.id };
+			}
 
 			// eslint-disable-next-line no-undef
 			BXIM.phoneTo(item.value, {
@@ -2301,17 +2450,11 @@ export class Item extends BX.Kanban.Item
 			{
 				const gridData = this.getGridData();
 
-				// @TODO: fix communication entity
+				// @TODO: fix communication entity for records without a server owner
 				BX.CrmActivityEditor.items.kanban_activity_editor.addEmail({
 					ownerType: gridData.entityType,
-					ownerID: data.id,
-					communications: [{
-						type: 'EMAIL',
-						value: item.value,
-						entityId: data.id,
-						entityType: gridData.entityType,
-						entityTitle: data.name,
-					}],
+					ownerID: this.getData().id,
+					communications: [this.getEmailCommunication(item)],
 					communicationsLoaded: true,
 				});
 			}
@@ -2323,60 +2466,74 @@ export class Item extends BX.Kanban.Item
 		}
 	}
 
-	showManyContacts(contactCategories, type, bindElement)
+	getEmailCommunication(item)
 	{
-		const menuItems = [];
-
-		// converting the entity's own contact data into an object for correct use
-		if (Array.isArray(contactCategories))
+		const data = this.getData();
+		const gridData = this.getGridData();
+		const communication = {
+			type: 'EMAIL',
+			value: item.value,
+			entityId: data.id,
+			entityType: gridData.entityType,
+			entityTitle: data.name,
+		};
+		if (item.owner && item.ownerFromServer)
 		{
-			// eslint-disable-next-line no-param-reassign
-			contactCategories = { 0: contactCategories };
+			communication.entityId = item.owner.id;
+			communication.entityType = this.getCommunicationOwnerTypeName(item.owner);
+			if (item.owner.entityTypeId !== Text.toInteger(gridData.entityTypeInt))
+			{
+				communication.entityTitle = (item.owner.entityTypeId === 3
+					? data.contactName
+					: data.companyName) ?? '';
+			}
 		}
 
-		Object.keys(contactCategories).forEach((category) => {
-			if (category === 'company' || category === 'contact')
+		return communication;
+	}
+
+	prepareContactMenuItems(records, type)
+	{
+		const menuItems = [];
+		const categories = new Set();
+		records.forEach((record) => {
+			if (record.category !== 'own' && !categories.has(record.category))
 			{
-				menuItems.push({
-					delimiter: true,
-					text: this.getMessage(category),
-				});
+				menuItems.push({ delimiter: true, text: this.getMessage(record.category) });
 			}
+			categories.add(record.category);
 
-			const fields = contactCategories[category];
-			fields.forEach((field) => {
-				let clientType = '';
-				let clientId = '';
-
-				if (category === 'company')
-				{
-					clientType = 'CRM_COMPANY';
-					clientId = this.getCompanyId();
-				}
-				else if (category === 'contact')
-				{
-					clientType = 'CRM_CONTACT';
-					clientId = this.getContactId();
-				}
-
-				menuItems.push({
-					value: field.value,
-					type,
-					clientType,
-					clientId,
-					text: `${field.value} (${field.title})`,
-					onclick: this.clickContactItem.bind(this, {
-						value: field.value,
-						type,
-						clientType,
-						clientId,
-					}),
-				});
+			const item = {
+				value: record.value,
+				type,
+				owner: record.owner,
+				ownerFromServer: record.ownerFromServer,
+			};
+			menuItems.push({
+				...item,
+				text: `${record.value} (${record.title})`,
+				onclick: (event, menuItem) => {
+					menuItem?.getMenuWindow()?.close();
+					this.clickContactItem(item);
+				},
 			});
 		});
 
+		return menuItems;
+	}
+
+	showManyContacts(contactCategories, type, bindElement)
+	{
+		const menuItems = this.prepareContactMenuItems(this.getCommunicationRecords(contactCategories), type);
+		const menuId = `kanban_contact_menu_${type}${this.getId()}`;
+		// A closed menu stays cached, and a re-rendered card is a new Item with the same id.
+		// destroy() skips onPopupClose, so close first to unbind the previous Item's scroll handler.
+		const previousPopup = PopupManager.getPopupById(`menu-popup-${menuId}`);
+		previousPopup?.close();
+		previousPopup?.destroy();
+
 		const menu = new Menu(
-			`kanban_contact_menu_${type}${this.getId()}`,
+			menuId,
 			bindElement,
 			menuItems,
 			{
@@ -2401,31 +2558,11 @@ export class Item extends BX.Kanban.Item
 
 	showSingleContact(contactInfo, type)
 	{
-		const category = Type.isObjectLike(contactInfo) ? Object.keys(contactInfo)[0] : '';
-		let fields = Type.isObjectLike(contactInfo) ? contactInfo[category] : contactInfo;
-
-		if (!Array.isArray(fields))
+		const records = this.getCommunicationRecords(contactInfo);
+		if (records.length > 0)
 		{
-			fields = [fields];
+			this.clickContactItem({ ...records[0], type });
 		}
-
-		const item = {
-			value: (Type.isUndefined(fields[0].value)) ? fields[0] : fields[0].value,
-			type,
-		};
-
-		if (category === 'company')
-		{
-			item.clientType = 'CRM_COMPANY';
-			item.clientId = this.getCompanyId();
-		}
-		else if (category === 'contact')
-		{
-			item.clientType = 'CRM_CONTACT';
-			item.clientId = this.getContactId();
-		}
-
-		this.clickContactItem(item);
 	}
 
 	/**
@@ -2573,11 +2710,13 @@ export class Item extends BX.Kanban.Item
 		const pingSettings = data.pingSettings || gridData.itemsConfig?.pingSettings;
 		const colorSettings = data.colorSettings || gridData.itemsConfig?.colorSettings;
 		const calendarSettings = data.calendarSettings || gridData.itemsConfig?.calendarSettings;
+		const actionMenuSettings = data.actionMenuSettings || gridData.itemsConfig?.actionMenuSettings;
 
 		const settings = {
 			pingSettings,
 			colorSettings,
 			calendarSettings,
+			actionMenuSettings,
 		};
 
 		const params = {

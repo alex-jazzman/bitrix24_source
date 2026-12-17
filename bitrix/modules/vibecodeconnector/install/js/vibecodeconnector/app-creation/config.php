@@ -49,7 +49,7 @@ return [
 		'main.core',
 		'ui.analytics',
 		'ui.notification',
-		'vibecodeconnector.open-app',
+		'vibecodeconnector.open-platform',
 	],
 	'skip_core' => false,
 	'settings' => [

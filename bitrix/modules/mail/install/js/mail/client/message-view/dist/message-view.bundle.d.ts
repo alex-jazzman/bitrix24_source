@@ -166,6 +166,7 @@ type AttachmentsHostViewModel = HostViewModel & {
 	readonly ajaxContainerId: string | null;
 	readonly refreshButtonId: string | null;
 	readonly hasDeferredContent: boolean;
+	readonly view?: 'tile' | 'list';
 };
 
 type ComposeHostViewModel = HostViewModel & {

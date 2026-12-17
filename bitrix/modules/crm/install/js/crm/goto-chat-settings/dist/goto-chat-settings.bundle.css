@@ -1,0 +1,8 @@
+.crm-gotochat-select {
+	text-align: left;
+}
+
+.crm-gotochat-select:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link, #0b66c3);
+	outline-offset: -2px;
+}

@@ -20,6 +20,7 @@ define('DisableEventsCheck', true);
 
 use Bitrix\Crm\Integrity;
 use Bitrix\Crm\Merger;
+use Bitrix\Crm\Service\Container;
 global $APPLICATION;
 
 if(!function_exists('__CrmDedupeListEndResponse'))
@@ -49,6 +50,11 @@ if(!function_exists('__CrmDedupeListErrorText'))
 		if($code === Merger\EntityMergerException::GENERAL)
 		{
 			return GetMessage('CRM_DEDUPE_LIST_MERGE_GENERAL_ERROR');
+		}
+		elseif($code === Merger\EntityMergerException::MISMATCH_DENIED)
+		{
+			// an empty answer is taken for a success, so a language without the phrase gets the general one
+			return (string)$e->getLocalizedMessage() ?: GetMessage('CRM_DEDUPE_LIST_MERGE_GENERAL_ERROR');
 		}
 		elseif($code === Merger\EntityMergerException::NOT_FOUND)
 		{
@@ -155,8 +161,10 @@ if ($action === 'GET_DUPLICATE_ENTITIES')
 	}
 
 	$dup = $criterion->createDuplicate($entityTypeID, $rootEntityID, $currentUserID, $enablePermissionCheck, $enableRanking, 50);
+	$duplicateSearchConcealment = new \Bitrix\Crm\V2\Internal\Service\SystemField\DuplicateSearchConcealment();
 	if($dup)
 	{
+		$duplicateSearchConcealment->conceal([$dup], $currentUserID);
 		$entities = $dup->getEntitiesByType($entityTypeID);
 		foreach($entities as $entity)
 		{
@@ -204,8 +212,10 @@ if ($action === 'GET_DUPLICATE_ENTITIES')
 		}
 
 		\CCrmOwnerType::PrepareEntityInfoBatch($entityTypeID, $entityInfos, $enablePermissionCheck, $entityInfoOptions);
+		$duplicateSearchConcealment->concealEntityInfos($entityTypeID, $entityInfos, $currentUserID);
 		\CCrmFieldMulti::PrepareEntityInfoBatch('PHONE', $entityTypeName, $entityInfos, array('ENABLE_NORMALIZATION' => true));
 		\CCrmFieldMulti::PrepareEntityInfoBatch('EMAIL', $entityTypeName, $entityInfos);
+		$duplicateSearchConcealment->concealMultifields($entityTypeID, $entityInfos, $currentUserID);
 		foreach ($columnList as $columnInfo)
 		{
 			if (is_array($columnInfo) && isset($columnInfo['GROUP_NAME']))
@@ -283,6 +293,12 @@ elseif ($action === 'GET_DUPLICATE_ENTITY_MULTI_FIELDS')
 		false,
 		$currentUserID,
 		50
+	);
+	$result = (new \Bitrix\Crm\V2\Internal\Service\SystemField\DuplicateSearchConcealment())->withoutClosedCodes(
+		$entityTypeID,
+		$entityID,
+		$result,
+		$currentUserID,
 	);
 
 	__CrmDedupeListEndResponse(array('MULTI_FIELDS' => $result));
@@ -590,6 +606,18 @@ elseif($action === 'GET_MERGE_COLLISIONS')
 		__CrmDedupeListEndResponse(array('ERROR' => 'Target entity ID is not is not specified.'));
 	}
 
+	$enablePermissionCheck = !CCrmPerms::IsAdmin($currentUserID);
+	$userPermissions = Container::getInstance()->getUserPermissions($currentUserID);
+	// Preload so that canRead() uses the actual category of each item instead of the default one.
+	$userPermissions->item()->preloadPermissionAttributes($entityTypeID, [$seedEntityID, $targEntityID]);
+	if(
+		!$userPermissions->item()->canRead($entityTypeID, $seedEntityID)
+		|| !$userPermissions->item()->canRead($entityTypeID, $targEntityID)
+	)
+	{
+		__CrmDedupeListEndResponse(array('ERROR' => 'Access denied.'));
+	}
+
 	$result = array(
 		'ENTITY_TYPE_NAME' => $entityTypeName,
 		'SEED_ENTITY_ID' => $seedEntityID,
@@ -597,6 +625,7 @@ elseif($action === 'GET_MERGE_COLLISIONS')
 		'COLLISION_TYPES' => array()
 	);
 
+	$enablePermissionCheck = !CCrmPerms::IsAdmin($currentUserID);
 	$merger = Merger\EntityMerger::create($entityTypeID, $currentUserID, $enablePermissionCheck);
 	try
 	{
@@ -606,9 +635,22 @@ elseif($action === 'GET_MERGE_COLLISIONS')
 			/* @var Merger\EntityMergeCollision $collision*/
 			$result['COLLISION_TYPES'][] = $collision->getTypeName();
 		}
+		// Told to the list alone and not kept with the collisions of the merge: the user is asked before it
+		if ($merger->hasFieldsClosedToReader([$seedEntityID], $targEntityID))
+		{
+			$result['COLLISION_TYPES'][] = 'SYSTEM_FIELDS_CLOSED';
+		}
 	}
 	catch(Merger\EntityMergerException $e)
 	{
+		if(
+			$e->getCode() === Merger\EntityMergerException::NOT_FOUND
+			&& !$userPermissions->entityType()->canReadAllItemsOfType($entityTypeID)
+		)
+		{
+			__CrmDedupeListEndResponse(array('ERROR' => 'Access denied.'));
+		}
+
 		__CrmDedupeListEndResponse(array('ERROR' => __CrmDedupeListErrorText($e)));
 	}
 	catch(Exception $e)
@@ -665,7 +707,10 @@ elseif($action === 'MERGE')
 		__CrmDedupeListEndResponse(array('ERROR' => $e->getMessage()));
 	}
 
-	$totalsText = $criterion->getTextTotals(
+	// The number counts every record with the value sent, and for a field closed to the user it would confirm it.
+	$isCountClosed = (new \Bitrix\Crm\V2\Internal\Service\SystemField\DuplicateSearchConcealment())
+		->isTheCountClosed($entityTypeID, $typeID, $currentUserID);
+	$totalsText = $isCountClosed ? '' : $criterion->getTextTotals(
 		$criterion->getActualCount($entityTypeID, $targEntityID, $currentUserID, $enablePermissionCheck, 51),
 		50
 	);
@@ -740,7 +785,10 @@ elseif($action === 'REGISTER_MISMATCH')
 		__CrmDedupeListEndResponse(array('ERROR' => $e->getMessage()));
 	}
 
-	$totalsText = $leftEntityCriterion->getTextTotals(
+	// The number counts every record with the value sent, and for a field closed to the user it would confirm it.
+	$isCountClosed = (new \Bitrix\Crm\V2\Internal\Service\SystemField\DuplicateSearchConcealment())
+		->isTheCountClosed($entityTypeID, $typeID, $currentUserID);
+	$totalsText = $isCountClosed ? '' : $leftEntityCriterion->getTextTotals(
 		$leftEntityCriterion->getActualCount($entityTypeID, $leftEntityID, $currentUserID, $enablePermissionCheck, 51),
 		50
 	);

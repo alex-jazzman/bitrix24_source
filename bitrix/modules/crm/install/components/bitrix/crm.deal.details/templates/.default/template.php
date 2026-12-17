@@ -21,8 +21,6 @@ $guid = $arResult['GUID'];
 $prefix = mb_strtolower($guid);
 $activityEditorID = "{$prefix}_editor";
 $isRecurring = isset($arResult['ENTITY_DATA']['IS_RECURRING']) && $arResult['ENTITY_DATA']['IS_RECURRING'] === 'Y';
-$factory = \Bitrix\Crm\Service\Container::getInstance()->getFactory(\CCrmOwnerType::Deal);
-$userPermissions = \Bitrix\Crm\Service\Container::getInstance()->getUserPermissions();
 
 Extension::load([
 	'crm.scoringbutton',
@@ -291,41 +289,17 @@ endif;
 
 				Toolbar::addAfterTitleHtml('<div id="crm-details-category-changer-container" class="crm-details-pagetitle-container"></div>');
 
-				$currentCategoryId = (int)$arResult['CATEGORY_ID'];
-				$entityId = (int)$arResult['ENTITY_ID'];
-				$canChangeCategory = true;
-				if ($entityId > 0)
-				{
-					$currentItem = $factory?->getItem($entityId);
-					$canChangeCategory = $currentItem
-						&& $userPermissions->item()->canUpdateItem($currentItem)
-					;
-				}
-
-				if ($canChangeCategory)
-				{
-					$changeableCategories = $userPermissions->category()->filterAvailableForAddingCategoriesWithCurrent(
-						$factory?->getCategories() ?? [],
-						$currentCategoryId,
-					);
-				}
-				else
-				{
-					$currentCategory = $factory?->getCategory($currentCategoryId);
-					$changeableCategories = $currentCategory ? [$currentCategory] : [];
-				}
-
 				?>
 				BX.Crm.ItemDetailsComponent.PageTitle.CategoryChanger.renderToTarget(
 					'#crm-details-category-changer-container',
-					<?= \Bitrix\Main\Web\Json::encode([
-						'entityTypeId' => \CCrmOwnerType::Deal,
-						'entityId' => $arResult['ENTITY_ID'],
-						'categoryId' => $arResult['CATEGORY_ID'],
-						'categories' => $changeableCategories,
-						'editorGuid' => $guid . '_editor',
-						'labelTemplate' => $arResult['CATEGORY_LABEL'] ?? null,
-					]) ?>,
+					<?= \Bitrix\Main\Web\Json::encode(
+						[
+							'entityTypeId' => \CCrmOwnerType::Deal,
+							'entityId' => $arResult['ENTITY_ID'],
+							'editorGuid' => $guid . '_editor',
+						]
+						+ $component->getCategoryChangerParams()
+					) ?>,
 				);
 			<?php endif; ?>
 

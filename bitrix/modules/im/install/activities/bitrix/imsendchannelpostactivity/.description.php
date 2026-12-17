@@ -57,3 +57,16 @@ $arActivityDescription = (new ActivityDescription(
 	->setExcluded($isExcluded)
 	->toArray()
 ;
+
+$arActivityDescription['SIDE_EFFECT'] = [
+	'targets' => [
+		[
+			'id' => 'chat',
+			'path' => ['ChannelId'],
+			'field' => 'ChannelId',
+			'emptyValue' => '',
+		],
+	],
+	'safeValues' => [],
+	'defaultMode' => 'skip',
+];

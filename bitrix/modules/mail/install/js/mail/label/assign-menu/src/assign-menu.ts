@@ -13,6 +13,7 @@ const LABELS_SLIDER_URL = '/mail/labels';
 export type AssignMenuChange = {
 	labelId: number,
 	assigned: boolean,
+	messageIds: string[],
 };
 
 export type AssignMenuOptions = {
@@ -45,29 +46,33 @@ function loadSharedLabels(mailboxId: number | null): Promise<LabelCollection>
 		return Promise.resolve(cached);
 	}
 
-	let promise = sharedPromises.get(key);
-	if (!promise)
+	const pending = sharedPromises.get(key);
+	if (pending)
 	{
-		const requestedGeneration = cacheGeneration;
-
-		promise = apiClient.list(mailboxId)
-			.then((labels: LabelDto[]): LabelCollection => {
-				const collection = new LabelCollection(labels);
-				// Stale after an invalidation mid-flight: caching it would resurrect the old list.
-				if (requestedGeneration === cacheGeneration)
-				{
-					sharedCollections.set(key, collection);
-				}
-
-				return collection;
-			})
-			.finally((): void => {
-				sharedPromises.delete(key);
-			});
-		sharedPromises.set(key, promise);
+		return pending;
 	}
 
-	return promise;
+	const requestedGeneration = cacheGeneration;
+	const request = apiClient.list(mailboxId)
+		.then((labels: LabelDto[]): LabelCollection => {
+			const collection = new LabelCollection(labels);
+			// Stale after an invalidation mid-flight: caching it would resurrect the old list.
+			if (requestedGeneration === cacheGeneration)
+			{
+				sharedCollections.set(key, collection);
+			}
+
+			return collection;
+		})
+		.finally((): void => {
+			if (sharedPromises.get(key) === request)
+			{
+				sharedPromises.delete(key);
+			}
+		});
+	sharedPromises.set(key, request);
+
+	return request;
 }
 
 export function invalidateSharedLabels(): void
@@ -91,6 +96,7 @@ export class AssignMenu
 	#dialog: Dialog | null = null;
 	#labels: LabelDto[] = [];
 	#toggleQueue: Map<number, Promise<mixed>> = new Map();
+	#toggleVersions: Map<number, number> = new Map();
 
 	constructor(options: AssignMenuOptions)
 	{
@@ -110,11 +116,20 @@ export class AssignMenu
 
 	#open(): Promise<void>
 	{
+		const requestedGeneration = cacheGeneration;
+
 		return Promise.all([
 			loadSharedLabels(this.#mailboxId),
 			Promise.resolve(this.#currentLabelIds),
 		])
-			.then(([collection, currentLabelIds]: [LabelCollection, number[]]): void => {
+			.then(async ([collection, currentLabelIds]: [LabelCollection, number[]]): Promise<void> => {
+				if (requestedGeneration !== cacheGeneration)
+				{
+					this.#currentLabelIds = currentLabelIds;
+					await this.#open();
+
+					return;
+				}
 				this.#labels = collection.getAll();
 				this.#selectedLabelIds = new Set(currentLabelIds);
 
@@ -165,6 +180,8 @@ export class AssignMenu
 		const title = this.#labels.find((label: LabelDto): boolean => label.id === labelId)?.name ?? '';
 
 		this.#applyState(labelId, assigned);
+		const version = (this.#toggleVersions.get(labelId) ?? 0) + 1;
+		this.#toggleVersions.set(labelId, version);
 
 		// Chained per label: out-of-order answers would leave the server on an earlier click.
 		const pending = this.#toggleQueue.get(labelId) ?? Promise.resolve();
@@ -175,11 +192,14 @@ export class AssignMenu
 			))
 			.then((): void => {
 				this.#announceToggle(title, assigned);
-				this.#onChange?.({ labelId, assigned });
+				this.#onChange?.({ labelId, assigned, messageIds: this.#messageIds });
 			})
 			.catch((): void => {
-				this.#applyState(labelId, !assigned);
-				this.#revertItem(item, !assigned);
+				if (this.#toggleVersions.get(labelId) === version)
+				{
+					this.#applyState(labelId, !assigned);
+					this.#revertItem(item, !assigned);
+				}
 				this.#notifyError();
 			})
 			.finally((): void => {

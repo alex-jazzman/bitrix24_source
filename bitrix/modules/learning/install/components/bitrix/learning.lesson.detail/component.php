@@ -198,11 +198,15 @@ if ($this->StartResultCache(false,  $additionalCacheID))
 	);
 
 	$arLesson["SELF_TEST_EXISTS"] = (bool)($rsQuestion->Fetch());
-	$urlInfo = parse_url($arLesson["LAUNCH"]);
-	$path = $_SERVER["DOCUMENT_ROOT"].$urlInfo["path"];
-	if ($arLesson["DETAIL_TEXT_TYPE"] == "file" && !file_exists($path))
+	if ($arLesson["DETAIL_TEXT_TYPE"] == "file")
 	{
-		$arLesson["LAUNCH"] = "";
+		$urlInfo = parse_url((string)$arLesson["LAUNCH"]) ?: [];
+		$isExternalUrl = !empty($urlInfo["host"])
+			&& in_array(mb_strtolower($urlInfo["scheme"] ?? ""), ["", "http", "https"], true);
+		if (!$isExternalUrl && !file_exists($_SERVER["DOCUMENT_ROOT"].($urlInfo["path"] ?? "")))
+		{
+			$arLesson["LAUNCH"] = "";
+		}
 	}
 
 	if ($delayed === false)

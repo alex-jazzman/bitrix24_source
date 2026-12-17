@@ -54,6 +54,9 @@
 	width: 154px;
 	height: 26px;
 }
+.market-item-ai-title.--agent:before {
+	display: none;
+}
 
 @media (max-width: 1440px) {
 	.market-item-ai-title:before {

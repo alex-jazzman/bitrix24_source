@@ -11,6 +11,7 @@
 .mail-signature-editor-wrapper__macro-action {
 	display: flex;
 	align-items: center;
+	margin-top: var(--ui-space-stack-sm);
 }
 
 .mail-signature-editor-wrapper__editor,

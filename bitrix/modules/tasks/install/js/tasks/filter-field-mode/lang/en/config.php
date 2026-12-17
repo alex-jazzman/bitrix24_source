@@ -9,5 +9,5 @@ $MESS["TASKS_FLT_TAG_EQUAL_ANY"] = "Contains any";
 $MESS["TASKS_FLT_TAG_EXCLUDE"] = "Excludes selected";
 $MESS["TASKS_FLT_TAG_EMPTY"] = "No tags";
 $MESS["TASKS_FLT_MODE_ARIA"] = "Filter mode: #MODE#";
-$MESS['TASKS_FLT_MODE_EQUAL_ALL_MEMBERS'] = 'Match all selected member fields';
-$MESS['TASKS_FLT_MODE_EQUAL_ANY_MEMBER'] = 'Match any selected member field';
+$MESS['TASKS_FLT_MODE_EQUAL_ALL_MEMBERS'] = 'Includes in all roles';
+$MESS['TASKS_FLT_MODE_EQUAL_ANY_MEMBER'] = 'Includes in any role';

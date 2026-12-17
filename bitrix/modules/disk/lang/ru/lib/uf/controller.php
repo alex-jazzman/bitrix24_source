@@ -21,7 +21,10 @@ $MESS["DISK_UF_CONTROLLER_ERROR_COULD_NOT_WORK_WITH_TOKEN_SERVICE_B24"] = "Не 
 $MESS["DISK_UF_CONTROLLER_RECENTLY_USED"] = "Недавние";
 $MESS["DISK_UF_CONTROLLER_FILE_IS_TOO_BIG_FOR_TRANSFORMATION"] = "Размер загруженного видео слишком велик для просмотра в Битрикс24. <a class=\"transformer-upgrade-popup\" href=\"javascript:void(0);\">Подробнее</a>";
 $MESS["DISK_UF_CONTROLLER_TRANSFORMATION_UPGRADE_POPUP_TITLE"] = "Доступно только в расширенном Диске \"Битрикс24\"";
-$MESS['DISK_UF_CONTROLLER_ERROR_GOOGLE_EXPORT_UNAVAILABLE'] = 'Не удалось загрузить документ с Google Диска. Попробуйте ещё раз.';
+$MESS['DISK_UF_CONTROLLER_ERROR_GOOGLE_EXPORT_UNAVAILABLE'] = 'Не удалось загрузить документ с Google Диска. Попробуйте ещё раз';
+$MESS['DISK_UF_CONTROLLER_MY_DOCUMENTS_FILES'] = 'Мои файлы';
+$MESS['DISK_UF_CONTROLLER_MY_GROUPS_FILES'] = 'Файлы проектов';
+$MESS['DISK_UF_CONTROLLER_SHARED_DOCUMENTS_FILES'] = 'Файлы компании';
 $MESS["DISK_UF_CONTROLLER_TRANSFORMATION_UPGRADE_POPUP_CONTENT"] = "
 <b>К сожалению, размер видео превышает максимальный для просмотра прямо в Битрикс24.</b><br />
 Мы обязательно сохраним его, но нужно будет скачать файл, чтобы просмотреть его.<br /><br />

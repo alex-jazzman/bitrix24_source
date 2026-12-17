@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
-(function (exports, main_core, main_core_events, ui_a11y, ui_dialogs_messagebox, ui_sidepanel_layout, ui_label, ui_notification) {
+(function (exports, main_core, main_core_events, ui_a11y, ui_buttons, ui_dialogs_messagebox, ui_sidepanel_layout, ui_label, ui_notification) {
 	'use strict';
 
 	class Filter {
@@ -166,12 +166,20 @@ this.BX.Tasks = this.BX.Tasks || {};
 
 	const LIST_SIDE_PANEL_ID = 'tasks-scrum-epic-list-side-panel';
 	const VIEW_SIDE_PANEL_ID = 'tasks-scrum-epic-view-form-side-panel';
+	const TASKS_OWNER_KEY = 'tasks.scrum.epic.j4.owner';
 	let viewGeneration = 0;
+	let tasksOpenGeneration = 0;
+	let pendingTasksCounterClick = null;
+	const activeTasksLists = new Map();
 
 	// The grid manager of main.ui.grid overwrites its first entry when a grid id repeats and then loses other grids,
 	// so the list keeps the instance of its own grid from Grid::ready, shared with the removal started from a row menu.
 	const listGrids = new Map();
 	const surfaceAnnouncers = new Map();
+
+	// VoiceOver drops a live update that comes together with a focus move, so the result of a task list request
+	// is spoken once the focus restored after it has been announced.
+	const TASKS_RESULT_ANNOUNCE_DELAY = 500;
 	class Epic extends main_core_events.EventEmitter {
 		constructor(params = {}) {
 			super(params);
@@ -181,6 +189,30 @@ this.BX.Tasks = this.BX.Tasks || {};
 			this.epicId = main_core.Type.isUndefined(params.epicId) ? 0 : parseInt(params.epicId, 10);
 			this.gridId = main_core.Type.isUndefined(params.gridId) ? '' : params.gridId;
 			this.pathToTask = main_core.Type.isString(params.pathToTask) ? params.pathToTask : '';
+			this.tasksRoute = params.tasksRoute ?? null;
+			this.tasksSlider = null;
+			this.tasksRoot = null;
+			this.tasksCompleted = false;
+			this.tasksGeneration = 0;
+			this.tasksClickHandler = null;
+			this.tasksRestoreFocusContainer = null;
+			this.tasksRestoreFocusGuard = null;
+			this.tasksOwnerOpenId = null;
+			this.tasksCounterClickContainer = null;
+			this.tasksCounterClickHandler = null;
+			this.tasksSubscriptions = [];
+			this.tasksOwnedGrid = null;
+			this.tasksRequestGeneration = 0;
+			this.tasksPage = 1;
+			this.tasksPendingPageLink = null;
+			this.tasksMount = Promise.resolve();
+			this.tasksCleanup = Promise.resolve();
+			this.tasksReleasePromise = null;
+			this.tasksReleaseResolve = null;
+			this.tasksCloseRequested = false;
+			this.tasksClosing = false;
+			this.tasksCardSlider = null;
+			this.tasksCloseAfterCard = false;
 			this.requestSender = new RequestSender();
 
 			/* eslint-disable */
@@ -272,20 +304,44 @@ this.BX.Tasks = this.BX.Tasks || {};
 			epic.confirmRemoveEpic();
 		}
 		static showTasks(groupId, epicId) {
+			const tasksRoute = Epic.captureTasksRoute(groupId, epicId, 'tasks');
 			const epic = new Epic({
 				view: 'tasks',
-				groupId: groupId,
-				epicId: epicId
+				groupId,
+				epicId,
+				tasksRoute
 			});
 			epic.show();
 		}
 		static showCompletedTasks(groupId, epicId) {
+			const tasksRoute = Epic.captureTasksRoute(groupId, epicId, 'completed-tasks');
 			const epic = new Epic({
 				view: 'completedTasks',
-				groupId: groupId,
-				epicId: epicId
+				groupId,
+				epicId,
+				tasksRoute
 			});
 			epic.show();
+		}
+		static captureTasksRoute(groupId, epicId, action) {
+			const slider = BX.SidePanel.Instance.getTopSlider?.();
+			const owner = slider?.getData?.().get(TASKS_OWNER_KEY);
+			if (!slider?.isOpen?.() || Number(owner?.groupId) !== Number(groupId) || !main_core.Type.isStringFilled(owner?.pathToTask)) {
+				return null;
+			}
+			const region = slider.getContainer().querySelector('.tasks-scrum-epic-list');
+			const click = pendingTasksCounterClick;
+			pendingTasksCounterClick = null;
+			const initiator = click?.slider === slider && click.openId === owner.openId && click.groupId === Number(groupId) && click.epicId === Number(epicId) && click.action === action && click.control.isConnected && region?.contains(click.control) ? click.control : null;
+			return {
+				owner: {
+					...owner
+				},
+				parentSlider: slider,
+				initiator,
+				epicId: String(epicId),
+				action
+			};
 		}
 		static showTask(taskId) {
 			const sidePanelManager = BX.SidePanel.Instance;
@@ -390,15 +446,37 @@ this.BX.Tasks = this.BX.Tasks || {};
 			});
 		}
 		showTasksList(completed = false) {
+			const previous = activeTasksLists.get(this.groupId);
+			if (previous) {
+				if (!previous.closeTasksListForReplacement()) {
+					return Promise.resolve();
+				}
+				return previous.tasksReleasePromise?.then(() => this.showTasksList(completed));
+			}
+			activeTasksLists.set(this.groupId, this);
+			this.tasksPage = 1;
+			this.tasksCloseRequested = false;
+			this.tasksClosing = false;
+			this.tasksReleasePromise = new Promise(resolve => {
+				this.tasksReleaseResolve = resolve;
+			});
 			this.id = main_core.Text.getRandom();
-			this.gridId = 'EpicTasksGrid_' + this.groupId;
-			this.sidePanelManager.open('tasks-scrum-epic-tasks-list-side-panel', {
+			this.tasksCompleted = completed;
+			this.tasksGeneration = ++tasksOpenGeneration;
+			this.gridId = `EpicTasksGrid_${this.groupId}`;
+			const title = completed ? main_core.Loc.getMessage('TASKS_SCRUM_SPRINT_ADD_EPIC_COMPLETED_TASKS_LIST_TITLE') : main_core.Loc.getMessage('TASKS_SCRUM_SPRINT_ADD_EPIC_TASKS_LIST_TITLE');
+			const opened = this.sidePanelManager.open(`tasks-scrum-epic-tasks-list-side-panel-${this.groupId}`, {
 				cacheable: false,
+				title,
+				focusTrap: {
+					initialFocus: () => this.getTasksListInitialFocus(),
+					restoreFocus: () => this.getTasksListReturnTarget()
+				},
 				contentCallback: () => {
 					return ui_sidepanel_layout.Layout.createContent({
 						extensions: ['tasks.scrum.epic'],
-						title: completed ? main_core.Loc.getMessage('TASKS_SCRUM_SPRINT_ADD_EPIC_COMPLETED_TASKS_LIST_TITLE') : main_core.Loc.getMessage('TASKS_SCRUM_SPRINT_ADD_EPIC_TASKS_LIST_TITLE'),
-						content: this.createTasksListContent.bind(this, completed),
+						title,
+						content: () => this.createTasksListContent(),
 						design: {
 							section: false
 						},
@@ -406,9 +484,47 @@ this.BX.Tasks = this.BX.Tasks || {};
 					});
 				},
 				events: {
-					onLoad: this.onLoadTasksList.bind(this)
+					onOpenStart: event => {
+						const slider = event.getSlider();
+						this.tasksSlider = slider;
+						// The Air template opens its sliders with a priority focusTrap option looped: false, which
+						// beats the options of open(), so Tab left the list for the page under the slider.
+						slider.getFocusTrap?.()?.setLooped(true);
+						if (this.tasksCloseRequested) {
+							queueMicrotask(() => {
+								if (this.tasksSlider === slider && slider.isOpen()) {
+									slider.close();
+								}
+							});
+						}
+					},
+					onLoad: event => this.onLoadTasksList(event),
+					onCloseComplete: event => this.releaseTasksList(event)
 				}
 			});
+			if (opened === false) {
+				activeTasksLists.delete(this.groupId);
+				this.tasksReleaseResolve?.();
+			}
+		}
+		closeTasksListForReplacement() {
+			if (this.tasksClosing || this.tasksCloseAfterCard) {
+				return true;
+			}
+			const card = this.tasksCardSlider;
+			if (card?.isOpen()) {
+				this.tasksCloseAfterCard = true;
+				if (this.sidePanelManager.getTopSlider?.() === card && this.sidePanelManager.getPreviousSlider?.(card) === this.tasksSlider && !card.close()) {
+					this.tasksCloseAfterCard = false;
+					return false;
+				}
+				return true;
+			}
+			if (this.tasksSlider?.isOpen()) {
+				return this.tasksSlider.close();
+			}
+			this.tasksCloseRequested = true;
+			return true;
 		}
 		showViewForm() {
 			this.id = main_core.Text.getRandom();
@@ -702,6 +818,12 @@ this.BX.Tasks = this.BX.Tasks || {};
 		}
 		releaseList() {
 			this.unsubscribeListFromEvents();
+			this.unbindTasksCounterClicks();
+			const data = this.filterSlider?.getData?.();
+			if (data?.get(TASKS_OWNER_KEY)?.openId === this.tasksOwnerOpenId) {
+				data.delete(TASKS_OWNER_KEY);
+			}
+			this.tasksOwnerOpenId = null;
 			const grid = listGrids.get(this.gridId);
 			if (grid && this.listContainer?.contains(grid.getContainer?.())) {
 				listGrids.delete(this.gridId);
@@ -713,6 +835,48 @@ this.BX.Tasks = this.BX.Tasks || {};
 			this.pendingListUpdate = null;
 			this.listContainer = null;
 			updates.forEach(update => update?.resolve?.(null));
+		}
+		bindTasksCounterClicks(container, slider) {
+			if (this.tasksCounterClickContainer === container) {
+				return;
+			}
+			this.unbindTasksCounterClicks();
+			this.tasksCounterClickContainer = container;
+			this.tasksCounterClickHandler = event => {
+				const target = main_core.Type.isElementNode(event.target) ? event.target : event.target?.parentElement;
+				const control = target?.closest?.('button[data-epic-id][data-action]');
+				const action = control?.dataset.action;
+				if (!container.contains(control) || !['tasks', 'completed-tasks'].includes(action) || !slider.isOpen()) {
+					return;
+				}
+				const click = {
+					slider,
+					openId: this.tasksOwnerOpenId,
+					groupId: this.groupId,
+					epicId: Number(control.dataset.epicId),
+					action,
+					control
+				};
+				pendingTasksCounterClick = click;
+				// A click of the user runs the microtasks between its listeners, so the click waits for the next task
+				// and the inline handler of the counter still finds it.
+				setTimeout(() => {
+					if (pendingTasksCounterClick === click) {
+						pendingTasksCounterClick = null;
+					}
+				}, 0);
+			};
+			main_core.Event.bind(container, 'click', this.tasksCounterClickHandler, true);
+		}
+		unbindTasksCounterClicks() {
+			if (this.tasksCounterClickContainer && this.tasksCounterClickHandler) {
+				main_core.Event.unbind(this.tasksCounterClickContainer, 'click', this.tasksCounterClickHandler, true);
+			}
+			if (pendingTasksCounterClick?.openId === this.tasksOwnerOpenId) {
+				pendingTasksCounterClick = null;
+			}
+			this.tasksCounterClickContainer = null;
+			this.tasksCounterClickHandler = null;
 		}
 		isListOpen() {
 			return Boolean(this.filterSlider?.isOpen());
@@ -1313,22 +1477,244 @@ this.BX.Tasks = this.BX.Tasks || {};
 				}).catch(reject);
 			});
 		}
-		createTasksListContent(completed) {
-			return new Promise((resolve, reject) => {
-				main_core.ajax.runAction('bitrix:tasks.scrum.epic.getTasksList', {
-					data: {
-						groupId: this.groupId,
-						epicId: this.epicId,
-						gridId: this.gridId,
-						completed: completed ? 'Y' : 'N'
-					}
-				}).then(response => {
-					this.listData = response.data;
-					resolve(this.renderTasksList());
-				}).catch(response => {
-					this.requestSender.showErrorAlert(response);
-				});
+		createTasksListContent() {
+			this.tasksRoot = this.renderTasksList();
+			this.tasksClickHandler = event => this.onTaskNameClick(event);
+			main_core.Event.bind(this.tasksRoot, 'click', this.tasksClickHandler);
+			return this.tasksRoot;
+		}
+
+		// Where a lost focus is restored, a removed page link hands the focus to the last control the user left in the panel,
+		// the busy list or the close button of the panel, before the page is mounted; restoreTasksFocus places it once
+		// the list is ready.
+		bindTasksRestoreFocusGuard(container) {
+			this.releaseTasksRestoreFocusGuard();
+			if (!container) {
+				return;
+			}
+			this.tasksRestoreFocusContainer = container;
+			this.tasksRestoreFocusGuard = event => {
+				if (this.getTasksRegion()?.getAttribute('aria-busy') === 'true') {
+					event.preventDefault();
+				}
+			};
+			main_core.Event.bind(container, ui_a11y.RESTORE_FOCUS_EVENT, this.tasksRestoreFocusGuard);
+		}
+		releaseTasksRestoreFocusGuard() {
+			if (this.tasksRestoreFocusContainer && this.tasksRestoreFocusGuard) {
+				main_core.Event.unbind(this.tasksRestoreFocusContainer, ui_a11y.RESTORE_FOCUS_EVENT, this.tasksRestoreFocusGuard);
+			}
+			this.tasksRestoreFocusContainer = null;
+			this.tasksRestoreFocusGuard = null;
+		}
+
+		// The list shows its loading the way the epic view does, under the old page; the result is announced on its own.
+		setTasksBusy(region, busy) {
+			main_core.Dom.attr(region, 'aria-busy', busy ? 'true' : 'false');
+			if (!busy) {
+				main_core.Dom.remove(this.tasksLoader);
+			} else if (main_core.Type.isElementNode(this.tasksLoader) && !this.tasksLoader.isConnected) {
+				main_core.Dom.insertAfter(this.tasksLoader, region);
+			}
+		}
+		getTasksRegion() {
+			return this.tasksRoot?.querySelector('.tasks-scrum-epic-j4-tasks-results') ?? null;
+		}
+
+		// A screen reader names a busy focus target busy, so the slider keeps the focus until the first page is mounted
+		// and restoreTasksFocus moves it to the region.
+		getTasksListInitialFocus() {
+			const region = this.getTasksRegion();
+			return region?.getAttribute('aria-busy') === 'true' ? null : region;
+		}
+		loadTasksList(initial = true) {
+			const slider = this.tasksSlider;
+			const region = this.getTasksRegion();
+			if (!slider?.isOpen() || !region) {
+				return Promise.resolve();
+			}
+			const generation = ++this.tasksRequestGeneration;
+			const focusToken = this.captureTasksFocus();
+			this.setTasksBusy(region, true);
+			return this.requestTasksPage(this.tasksPage, {}, generation, focusToken, initial);
+		}
+		isTasksRequestCurrent(generation, slider) {
+			const active = activeTasksLists.get(this.groupId);
+			return this.tasksSlider === slider && slider?.isOpen() && this.tasksRequestGeneration === generation && (!active || active === this);
+		}
+		requestTasksPage(page, data, generation, focusToken, initial = false) {
+			const slider = this.tasksSlider;
+			const requestData = {
+				...data
+			};
+			for (const key of ['grid_id', 'internal', 'grid_action', 'action']) {
+				delete requestData[key];
+			}
+			Object.assign(requestData, {
+				groupId: this.groupId,
+				epicId: this.epicId,
+				gridId: this.gridId,
+				completed: this.tasksCompleted ? 'Y' : 'N'
 			});
+			return main_core.ajax.runAction('bitrix:tasks.scrum.epic.getTasksList', {
+				method: 'POST',
+				data: requestData,
+				getParameters: {
+					'tasks-lists-navigation': `page-${page}`
+				}
+			}).then(response => {
+				if (!this.isTasksRequestCurrent(generation, slider)) {
+					return null;
+				}
+				if (response.data === '' && page > 1) {
+					this.tasksPage = 1;
+					return this.requestTasksPage(1, data, generation, focusToken);
+				}
+				if (response.data !== '' && !main_core.Type.isStringFilled(response.data?.html)) {
+					throw new Error('Invalid task list response');
+				}
+				return this.commitTasksResponse(response.data, generation, slider, focusToken, initial);
+			}).catch(() => {
+				if (this.isTasksRequestCurrent(generation, slider)) {
+					this.captureOwnedTasksGrid();
+					this.destroyOwnedTasksGrid();
+					this.showTasksError('TASKS_SCRUM_EPIC_J4_LOAD_ERROR', true);
+					this.restoreTasksFocus(focusToken, slider);
+					this.announceTasksResult(main_core.Loc.getMessage('TASKS_SCRUM_EPIC_J4_LOAD_ERROR'), 'assertive', generation, slider);
+				}
+			});
+		}
+		announceTasksResult(message, politeness, generation, slider) {
+			const container = slider.getContainer();
+			// A live region inserted right before its first update is not heard either, so it is put in place now.
+			this.getSurfaceAnnouncer(container);
+			setTimeout(() => {
+				if (this.isTasksRequestCurrent(generation, slider)) {
+					this.announce(message, politeness, container);
+				}
+			}, TASKS_RESULT_ANNOUNCE_DELAY);
+		}
+		commitTasksResponse(data, generation, slider, focusToken, initial) {
+			const commit = async () => {
+				if (!this.isTasksRequestCurrent(generation, slider)) {
+					return;
+				}
+				const region = this.getTasksRegion();
+				if (!region) {
+					return;
+				}
+				this.destroyOwnedTasksGrid();
+				main_core.Dom.clean(region);
+				if (data === '') {
+					const emptyKey = this.tasksCompleted ? 'TASKS_SCRUM_EPIC_J4_NO_COMPLETED_TASKS' : 'TASKS_SCRUM_EPIC_J4_NO_TASKS';
+					main_core.Dom.append(main_core.Tag.render`<div>${main_core.Text.encode(main_core.Loc.getMessage(emptyKey))}</div>`, region);
+					if (this.isTasksRequestCurrent(generation, slider)) {
+						this.setTasksBusy(region, false);
+						this.restoreTasksFocus(focusToken, slider);
+						this.announceTasksResult(main_core.Loc.getMessage(emptyKey), 'polite', generation, slider);
+					}
+					return;
+				}
+				await main_core.Runtime.html(region, data.html);
+				if (!this.isTasksRequestCurrent(generation, slider)) {
+					this.captureOwnedTasksGrid();
+					this.destroyOwnedTasksGrid();
+					return;
+				}
+				this.captureOwnedTasksGrid();
+				this.setTasksBusy(region, false);
+				this.restoreTasksFocus(focusToken, slider);
+				if (!initial) {
+					const count = this.getListRowsCount(region);
+					this.announceTasksResult(main_core.Loc.getMessage('TASKS_SCRUM_EPIC_J4_TASKS_UPDATED').replace('#COUNT#', count), 'polite', generation, slider);
+				}
+			};
+			const pending = this.tasksMount.then(commit);
+			this.tasksMount = pending.catch(() => {});
+			return pending;
+		}
+		captureOwnedTasksGrid() {
+			const grid = BX.Main?.gridManager?.getInstanceById?.(this.gridId);
+			if (this.getTasksRegion()?.contains(grid?.getContainer?.())) {
+				this.tasksOwnedGrid = grid;
+			}
+		}
+		destroyOwnedTasksGrid() {
+			const grid = this.tasksOwnedGrid;
+			if (!grid) {
+				return;
+			}
+			this.finishOwnedTasksGridLoad();
+			if (BX.Main?.gridManager?.getInstanceById?.(this.gridId) === grid) {
+				BX.Main.gridManager.destroy(this.gridId);
+			}
+			this.tasksOwnedGrid = null;
+		}
+		finishOwnedTasksGridLoad() {
+			const grid = this.tasksOwnedGrid;
+			grid?.tableUnfade?.();
+			const links = grid?.getPagination?.()?.getLinks?.() ?? [];
+			for (const link of links) {
+				if (link.isLoad?.()) {
+					link.unload();
+				}
+			}
+		}
+		captureTasksFocus() {
+			const region = this.getTasksRegion();
+			const active = document.activeElement;
+			return {
+				element: active,
+				taskId: region?.contains(active) ? active?.closest?.('button[data-task-id]')?.dataset.taskId : null,
+				inside: region?.contains(active)
+			};
+		}
+		restoreTasksFocus(token, slider) {
+			const region = this.getTasksRegion();
+			const active = document.activeElement;
+			if (!region || this.sidePanelManager.getTopSlider?.() !== slider || active?.isConnected && active !== document.body && active !== token.element && active !== region && active !== slider.getContainer()) {
+				return;
+			}
+			if (token.taskId) {
+				const replacement = [...region.querySelectorAll('button[data-task-id][data-action="open-task"]')].find(button => button.dataset.taskId === token.taskId);
+				if (replacement) {
+					replacement.focus();
+					return;
+				}
+			}
+			if (!active?.isConnected || active === document.body || token.inside || active === slider.getContainer()) {
+				region.focus();
+			}
+		}
+		showTasksError(messageKey, retry) {
+			const region = this.getTasksRegion();
+			if (!region) {
+				return;
+			}
+			this.setTasksBusy(region, false);
+			main_core.Dom.clean(region);
+			const error = main_core.Tag.render`
+			<div class="tasks-scrum-epic-j4-tasks-error">
+				<div>${main_core.Text.encode(main_core.Loc.getMessage(messageKey))}</div>
+			</div>
+		`;
+			if (retry) {
+				const retryButton = main_core.Tag.render`
+				<button type="button" class="ui-btn ui-btn-primary">
+					${main_core.Text.encode(main_core.Loc.getMessage('TASKS_SCRUM_EPIC_J4_RETRY'))}
+				</button>
+			`;
+				// The error and its button stay in place inside the busy list until the answer, so the retry runs once.
+				let retried = false;
+				main_core.Event.bind(retryButton, 'click', () => {
+					if (!retried) {
+						retried = true;
+						this.loadTasksList(false);
+					}
+				});
+				main_core.Dom.append(retryButton, error);
+			}
+			main_core.Dom.append(error, region);
 		}
 
 		// The view opens busy at once, the epic is read and mounted by onLoadViewForm.
@@ -1500,6 +1886,15 @@ this.BX.Tasks = this.BX.Tasks || {};
 				updates.forEach(update => update.resolve?.(null));
 				return Promise.resolve();
 			}
+			if (main_core.Type.isStringFilled(this.pathToTask) && slider.getData?.()) {
+				this.tasksOwnerOpenId ??= main_core.Text.getRandom();
+				slider.getData().set(TASKS_OWNER_KEY, {
+					groupId: this.groupId,
+					pathToTask: this.pathToTask,
+					openId: this.tasksOwnerOpenId
+				});
+				this.bindTasksCounterClicks(listContainer, slider);
+			}
 			if (main_core.Type.isUndefined(this.listData.html)) {
 				main_core.Dom.clean(listContainer);
 				main_core.Dom.append(this.renderListBlank(), listContainer);
@@ -1517,12 +1912,80 @@ this.BX.Tasks = this.BX.Tasks || {};
 			return Promise.resolve();
 		}
 		onLoadTasksList(event) {
-			this.sidePanel = event.getSlider();
-			const listContainer = this.sidePanel.getContainer().querySelector('.tasks-scrum-epic-tasks-list');
-			if (this.listData) {
-				main_core.Runtime.html(listContainer, this.listData.html).then(() => {
-					main_core_events.EventEmitter.subscribe('Grid::beforeRequest', this.onBeforeGridRequest.bind(this));
-				});
+			this.tasksSlider = event.getSlider();
+			if (this.tasksCloseRequested) {
+				this.tasksSlider.close();
+				return Promise.resolve();
+			}
+			this.bindTasksRestoreFocusGuard(this.tasksSlider.getContainer?.());
+			this.tasksSubscriptions = [['Grid::ready', gridEvent => {
+				const [grid] = gridEvent.getCompatData() ?? [];
+				if (grid?.getContainerId?.() === this.gridId && this.getTasksRegion()?.contains(grid.getContainer?.())) {
+					this.tasksOwnedGrid = grid;
+				}
+			}], ['Grid::beforeRequest', gridEvent => this.onTasksGridBeforeRequest(gridEvent)]];
+			this.tasksSubscriptions.forEach(([name, handler]) => main_core_events.EventEmitter.subscribe(name, handler));
+			return this.loadTasksList();
+		}
+		onTasksGridBeforeRequest(event) {
+			const [data, eventArgs] = event.getCompatData() ?? [];
+			const grid = data?.getParent?.();
+			const region = this.getTasksRegion();
+			if (!grid || grid !== this.tasksOwnedGrid || !this.tasksSlider?.isOpen() || !eventArgs || !region) {
+				return;
+			}
+			eventArgs.cancelRequest = true;
+			this.finishOwnedTasksGridLoad();
+			// The native loading of the link is cleared above, so the link takes the same click again before the answer.
+			// The same press of a page link is not read twice: it joins the request that is already on its way.
+			const linkRequest = this.isTasksPageLink(eventArgs.url) ? JSON.stringify([eventArgs.url, eventArgs.data ?? {}]) : null;
+			const pending = this.tasksPendingPageLink;
+			if (linkRequest && pending?.request === linkRequest && pending.generation === this.tasksRequestGeneration && region.getAttribute('aria-busy') === 'true') {
+				// The answer returns the focus from where the last press left it, as a request of its own would.
+				Object.assign(pending.focusToken, this.captureTasksFocus());
+				return;
+			}
+			const page = this.getTasksRequestPage(eventArgs.url);
+			this.tasksPage = page;
+			const generation = ++this.tasksRequestGeneration;
+			const focusToken = this.captureTasksFocus();
+			this.setTasksBusy(region, true);
+			this.tasksPendingPageLink = linkRequest ? {
+				request: linkRequest,
+				generation,
+				focusToken
+			} : null;
+			this.requestTasksPage(page, eventArgs.data ?? {}, generation, focusToken);
+		}
+
+		// The pagination links lead to the list action. A reload of the grid comes with an empty url or the page address
+		// and may follow a change of the tasks, so it is never held back.
+		isTasksPageLink(url) {
+			if (!main_core.Type.isStringFilled(url)) {
+				return false;
+			}
+			try {
+				return new URL(url, window.location.href).searchParams.get('action') === 'bitrix:tasks.scrum.epic.getTasksList';
+			} catch {
+				return false;
+			}
+		}
+		getTasksRequestPage(url) {
+			if (!main_core.Type.isStringFilled(url)) {
+				return this.tasksPage;
+			}
+			try {
+				const params = new URL(url, window.location.href).searchParams;
+				const navigation = params.get('tasks-lists-navigation');
+				if (navigation === null) {
+					// The pagination links the first page to the list action without the parameter,
+					// while a reload of the grid without it comes with the address of the page and keeps the current one.
+					return params.get('action') === 'bitrix:tasks.scrum.epic.getTasksList' ? 1 : this.tasksPage;
+				}
+				const match = /^page-(\d+)$/.exec(navigation);
+				return match ? Math.max(1, Number(match[1])) : this.tasksPage;
+			} catch {
+				return this.tasksPage;
 			}
 		}
 		onLoadViewForm() {
@@ -1649,7 +2112,126 @@ this.BX.Tasks = this.BX.Tasks || {};
 			return errorNode;
 		}
 		renderTasksList() {
-			return main_core.Tag.render`<div class="tasks-scrum-epic-tasks-list"></div>`;
+			const labelKey = this.tasksCompleted ? 'TASKS_SCRUM_EPIC_J4_COMPLETED_TASKS' : 'TASKS_SCRUM_EPIC_J4_ALL_TASKS';
+			this.tasksLoader = main_core.Tag.render`
+			<div class="tasks-scrum-epic-j4-tasks-loader">
+				${main_core.Text.encode(main_core.Loc.getMessage('TASKS_SCRUM_EPIC_J4_LOADING'))}
+			</div>
+		`;
+			return main_core.Tag.render`
+			<div class="tasks-scrum-epic-j4-tasks tasks-scrum-epic-tasks-list">
+				<section
+					class="tasks-scrum-epic-j4-tasks-results"
+					tabindex="-1"
+					aria-label="${main_core.Text.encode(main_core.Loc.getMessage(labelKey))}"
+					aria-busy="true"
+				></section>
+				${this.tasksLoader}
+			</div>
+		`;
+		}
+		onTaskNameClick(event) {
+			const sourceControl = event.target.closest?.('button[data-task-id][data-action="open-task"]');
+			const region = this.getTasksRegion();
+			if (!sourceControl || !region?.contains(sourceControl) || !this.tasksSlider?.isOpen()) {
+				return;
+			}
+			const taskId = Number(sourceControl.dataset.taskId);
+			const pathToTask = this.tasksRoute?.owner?.pathToTask;
+			if (!Number.isSafeInteger(taskId) || taskId <= 0 || !main_core.Type.isStringFilled(pathToTask) || !pathToTask.includes('#action#') || !pathToTask.includes('#task_id#')) {
+				this.tasksRoot.querySelector('.tasks-scrum-epic-j4-task-open-error')?.remove();
+				main_core.Dom.append(main_core.Tag.render`
+				<div class="tasks-scrum-epic-j4-task-open-error" role="alert">
+					${main_core.Text.encode(main_core.Loc.getMessage('TASKS_SCRUM_EPIC_J4_TASK_OPEN_ERROR'))}
+				</div>
+			`, this.tasksRoot);
+				return;
+			}
+			const url = pathToTask.replace('#action#', 'view').replace('#task_id#', String(taskId));
+			const sourceSlider = this.tasksSlider;
+			const generation = this.tasksGeneration;
+			this.sidePanelManager.open(url, {
+				events: {
+					onOpenStart: openEvent => {
+						if (this.tasksSlider === sourceSlider && generation === this.tasksGeneration) {
+							this.tasksCardSlider = openEvent.getSlider();
+						}
+					},
+					onCloseComplete: closeEvent => {
+						if (this.tasksCardSlider === closeEvent.getSlider()) {
+							this.tasksCardSlider = null;
+							if (this.tasksCloseAfterCard) {
+								this.tasksCloseAfterCard = false;
+								if (this.tasksSlider === sourceSlider && sourceSlider.isOpen()) {
+									sourceSlider.close();
+								}
+								return;
+							}
+						}
+						if (!sourceSlider?.isOpen() || this.tasksSlider !== sourceSlider || generation !== this.tasksGeneration) {
+							return;
+						}
+						setTimeout(() => {
+							if (!sourceSlider.isOpen() || this.tasksSlider !== sourceSlider || generation !== this.tasksGeneration) {
+								return;
+							}
+							const topSlider = this.sidePanelManager.getTopSlider?.();
+							const activeElement = document.activeElement;
+							const cardOverlay = closeEvent.getSlider()?.getOverlay?.();
+							if (topSlider !== sourceSlider || activeElement?.isConnected && activeElement !== document.body && activeElement !== region && !cardOverlay?.contains(activeElement)) {
+								return;
+							}
+							const replacement = [...region.querySelectorAll('button[data-task-id][data-action="open-task"]')].find(button => Number(button.dataset.taskId) === taskId && this.isFocusTarget(button));
+							const target = [replacement, sourceControl, region].find(candidate => this.isFocusTarget(candidate) && region.contains(candidate));
+							target?.focus();
+						}, 0);
+					}
+				}
+			});
+		}
+		getTasksListReturnTarget() {
+			const context = this.tasksRoute;
+			const slider = context?.parentSlider;
+			if (!slider?.isOpen() || this.sidePanelManager.getTopSlider?.() !== slider) {
+				return null;
+			}
+			const region = slider.getContainer().querySelector('.tasks-scrum-epic-list');
+			if (!region || !context.initiator) {
+				return null;
+			}
+			const replacement = this.findEpicControl(region, context.epicId, context.action);
+			return [context.initiator, replacement, region].find(candidate => this.isFocusTarget(candidate) && region.contains(candidate)) ?? null;
+		}
+		releaseTasksList(event) {
+			if (event.getSlider() !== this.tasksSlider) {
+				return;
+			}
+			++this.tasksRequestGeneration;
+			this.tasksClosing = true;
+			this.tasksCardSlider = null;
+			this.tasksCloseAfterCard = false;
+			if (this.tasksRoot && this.tasksClickHandler) {
+				main_core.Event.unbind(this.tasksRoot, 'click', this.tasksClickHandler);
+			}
+			this.releaseTasksRestoreFocusGuard();
+			this.tasksCleanup = this.tasksMount.catch(() => {}).then(() => {
+				try {
+					this.captureOwnedTasksGrid();
+					this.destroyOwnedTasksGrid();
+				} finally {
+					this.tasksSubscriptions.forEach(([name, handler]) => main_core_events.EventEmitter.unsubscribe(name, handler));
+					this.tasksSubscriptions = [];
+					if (activeTasksLists.get(this.groupId) === this) {
+						activeTasksLists.delete(this.groupId);
+					}
+					this.tasksReleaseResolve?.();
+				}
+			});
+			this.tasksSlider = null;
+			this.tasksCleanup.catch(() => {}).then(() => {
+				this.tasksRoot = null;
+			}).catch(() => {});
+			this.tasksGeneration += 1;
 		}
 		renderViewForm(epic, hasDescription, hasFiles) {
 			const descriptionArea = hasDescription ? main_core.Tag.render`
@@ -1737,7 +2319,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 			const inputId = `tasks-scrum-epic-form-name-${this.id}`;
 			const nameField = main_core.Tag.render`
 			<div class="tasks-scrum-epic-form-header">
-				<div class="tasks-scrum-epic-form-header-title">
+				<div class="tasks-scrum-epic-form-header-title --editing">
 					<visually-hidden>
 						<label for="${inputId}">${main_core.Text.encode(main_core.Loc.getMessage('TASKS_SCRUM_EPIC_NAME_LABEL'))}</label>
 					</visually-hidden>
@@ -1841,7 +2423,17 @@ this.BX.Tasks = this.BX.Tasks || {};
 			return activeNode.closest('.tasks-scrum-epic-form-description') !== null;
 		}
 		renderListBlank() {
-			const blank = main_core.Tag.render`
+			const createButton = new ui_buttons.Button({
+				useAirDesign: true,
+				style: ui_buttons.AirButtonStyle.FILLED,
+				size: ui_buttons.ButtonSize.EXTRA_LARGE,
+				text: main_core.Loc.getMessage('TASKS_SCRUM_SPRINT_ADD_EPIC_LIST_TOOLBAR_BUTTON'),
+				props: {
+					type: 'button'
+				},
+				onclick: () => this.showAddForm()
+			});
+			return main_core.Tag.render`
 			<div class="tasks-scrum-epics-empty">
 				<div class="tasks-scrum-epics-empty-first-title" role="heading" aria-level="2">
 					${main_core.Loc.getMessage('TASKS_SCRUM_EPICS_EMPTY_FIRST_TITLE')}
@@ -1857,14 +2449,10 @@ this.BX.Tasks = this.BX.Tasks || {};
 					${main_core.Loc.getMessage('TASKS_SCRUM_EPICS_EMPTY_SECOND_TITLE')}
 				</div>
 				<div class="tasks-scrum-epics-empty-button">
-					<button type="button" class="ui-btn ui-btn-primary ui-btn-lg">
-						${main_core.Loc.getMessage('TASKS_SCRUM_SPRINT_ADD_EPIC_LIST_TOOLBAR_BUTTON')}
-					</button>
+					${createButton.render()}
 				</div>
 			</div>
 		`;
-			main_core.Event.bind(blank.querySelector('.tasks-scrum-epics-empty-button button'), 'click', this.showAddForm.bind(this));
-			return blank;
 		}
 		getGrid() {
 			const grid = listGrids.get(this.gridId);
@@ -2002,5 +2590,5 @@ this.BX.Tasks = this.BX.Tasks || {};
 	exports.Epic = Epic;
 	exports.Filter = Filter;
 
-})(this.BX.Tasks.Scrum = this.BX.Tasks.Scrum || {}, BX, BX.Event, BX.UI.Accessibility, BX.UI.Dialogs, BX.UI.SidePanel, BX.UI, BX.UI.Notification);
+})(this.BX.Tasks.Scrum = this.BX.Tasks.Scrum || {}, BX, BX.Event, BX.UI.Accessibility, BX.UI, BX.UI.Dialogs, BX.UI.SidePanel, BX.UI, BX.UI.Notification);
 //# sourceMappingURL=epic.bundle.js.map

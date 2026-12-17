@@ -34,7 +34,7 @@ type SetupState = {
 };
 
 /**
- * The level of an editable row. The levels are the tasks of the module in the order the server
+ * The level of an editable row. The levels are the tasks the server offers, in the order it
  * sent them, so the menu offers the same set to every row, and closes with the removing of the
  * member: it is there for the members the selector has no item for and for the keyboard.
  * The level is a dashed link, as the level of a member of disk.sharing-access-popup.
@@ -76,7 +76,7 @@ export const RightSelect = defineComponent({
 		},
 		levels(): RightsLevel[]
 		{
-			return this.store.levels;
+			return this.store.assignableLevels;
 		},
 		accessibleName(): string
 		{

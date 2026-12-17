@@ -132,17 +132,42 @@ if ($_REQUEST['MODE'] == 'SEARCH')
 			}
 		}
 		$arContactTypeList = CCrmStatus::GetStatusListEx('CONTACT_TYPE');
-		$arSelect = array('ID', 'HONORIFIC', 'NAME', 'SECOND_NAME', 'LAST_NAME', 'COMPANY_TITLE', 'PHOTO', 'TYPE_ID');
+		$arSelect = array(
+			'ID',
+			'HONORIFIC',
+			'NAME',
+			'SECOND_NAME',
+			'LAST_NAME',
+			'COMPANY_TITLE',
+			'PHOTO',
+			'TYPE_ID',
+			'CATEGORY_ID',
+		);
+		$rowConcealment = new \Bitrix\Crm\V2\Internal\Service\SystemField\LegacyRowConcealment();
+		$readerId = (int)CCrmSecurityHelper::GetCurrentUserID();
+		$categoryIds = [];
 		$arOrder = array('LAST_NAME' => 'ASC', 'NAME' => 'ASC');
 		$obRes = CCrmContact::GetListEx($arOrder, $arFilter, false, array('nTopCount' => $nPageTop), $arSelect);
+		$rows = [];
+		while ($arRes = $obRes->Fetch())
+		{
+			$rows[] = $arRes;
+		}
+		// The rules of the pipelines of the rows are read at once, before any row is cut.
+		$rowConcealment->readPipelines(CCrmOwnerType::Contact, array_column($rows, 'CATEGORY_ID'), $readerId);
 		$arImages = array();
 		$arLargeImages = array();
 
 		$i = 0;
 		$contactIndex = array();
 		$contactTypes = CCrmStatus::GetStatusList('CONTACT_TYPE');
-		while ($arRes = $obRes->Fetch())
+		foreach ($rows as $arRes)
 		{
+			// Nothing of the row is shown before the values closed to the reader are cut out of it.
+			$categoryId = isset($arRes['CATEGORY_ID']) ? (int)$arRes['CATEGORY_ID'] : null;
+			$categoryIds[$arRes['ID']] = $categoryId;
+			$arRes = $rowConcealment->withoutClosedValues($arRes, CCrmOwnerType::Contact, $categoryId, $readerId);
+
 			$photoID = intval($arRes['PHOTO']);
 			if ($photoID > 0 && !isset($arImages[$photoID]))
 			{
@@ -203,11 +228,20 @@ if ($_REQUEST['MODE'] == 'SEARCH')
 				['ID' => 'asc'],
 				['ENTITY_ID' => 'CONTACT', 'ELEMENT_ID' => array_keys($contactIndex)]
 			);
+			$closedTypeIds = [];
 			while ($arRes = $obRes->Fetch())
 			{
+				// The communications of a record go by the pipeline of the record, as its other values do.
+				$categoryId = $categoryIds[$arRes['ELEMENT_ID']] ?? null;
+				$closedTypeIds[$categoryId ?? 'all'] ??= $rowConcealment->closedMultifieldTypeIds(
+					CCrmOwnerType::Contact,
+					$categoryId,
+					$readerId,
+				);
 				if (
 					isset($contactIndex[$arRes['ELEMENT_ID']])
 					&& ($arRes['TYPE_ID'] === 'PHONE' || $arRes['TYPE_ID'] === 'EMAIL')
+					&& !isset($closedTypeIds[$categoryId ?? 'all'][$arRes['TYPE_ID']])
 				)
 				{
 					$item = &$contactIndex[$arRes['ELEMENT_ID']];

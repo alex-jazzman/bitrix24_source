@@ -10,4 +10,5 @@ $MESS["CRM_ENTITY_MERGER_PROCESS"] = "Merge";
 $MESS["CRM_ENTITY_MERGER_PROCESSED_AMOUNT"] = "merged";
 $MESS["CRM_ENTITY_MERGER_REMAINING_AMOUNT"] = "unprocessed";
 $MESS["CRM_ENTITY_MERGER_RESULT_TITLE"] = "Merge result";
+$MESS['CRM_ENTITY_MERGER_SYSTEM_FIELDS_CLOSED'] = 'These records contain fields hidden from you by field visibility settings. Merge records?';
 $MESS["CRM_ENTITY_MERGER_UNRESOLVED_CONFLICTS_FOUND"] = "There were conflicts that could not be resolved. Please select the correct options.";

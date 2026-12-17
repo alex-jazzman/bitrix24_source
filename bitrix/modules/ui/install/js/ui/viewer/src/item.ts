@@ -1,5 +1,6 @@
 import {
 	Loc,
+	Page,
 	Text,
 	Type,
 	Uri,
@@ -68,7 +69,6 @@ export type VideoSource = { src?: string, type?: string };
 export type ItemLayout = { container: HTMLElement | null, actions?: HTMLElement | null };
 
 declare const BX: ViewerGlobal;
-declare const top: ViewerWindow;
 
 export class Item
 {
@@ -207,15 +207,16 @@ export class Item
 
 	isPullConnected(): boolean
 	{
-		if (top.BX.PULL)
+		const pull = (Page.getRootWindow() as ViewerWindow).BX?.PULL;
+		if (pull)
 		{
 			// pull_v2
-			if (Type.isFunction(top.BX.PULL.isConnected))
+			if (Type.isFunction(pull.isConnected))
 			{
-				return top.BX.PULL.isConnected();
+				return pull.isConnected();
 			}
 
-			const debugInfo = top.BX.PULL.getDebugInfoArray();
+			const debugInfo = pull.getDebugInfoArray();
 
 			return debugInfo.connected;
 		}
@@ -439,6 +440,11 @@ export class Item
 		return this.linkUrl;
 	}
 
+	getCopyableText(): string | null
+	{
+		return null;
+	}
+
 	getDownloadUrl(): string | Uri | undefined
 	{
 		return this.downloadUrl === null ? this.src : this.downloadUrl;
@@ -482,6 +488,15 @@ export class Item
 		return Promise.resolve(this);
 	}
 
+	/**
+	 * Runs after load() and before render() while the viewer shows its loader.
+	 * Preloading of neighbouring items does not call it.
+	 */
+	prepareToShow(): Promise<void>
+	{
+		return Promise.resolve();
+	}
+
 	render(options?: ShowOptions): Node | null | void
 	{}
 
@@ -498,6 +513,14 @@ export class Item
 
 	handleKeyPress(event: KeyboardEvent): boolean | void
 	{}
+
+	/**
+	 * Whether a horizontal swipe started at the target is the item's own gesture rather than a move to another file.
+	 */
+	isSwipeTakenByTarget(target: EventTarget | null): boolean
+	{
+		return false;
+	}
 
 	handleClickOnItemContainer(event: MouseEvent): void
 	{}

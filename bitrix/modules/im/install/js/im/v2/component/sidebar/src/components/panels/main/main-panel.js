@@ -12,6 +12,11 @@ import { ComponentMap } from './config/component-map';
 
 import './css/main-panel.css';
 
+type MainPanelBlock = {
+	type: string,
+	component: ComponentOptions,
+};
+
 // @vue/component
 export const MainPanel = {
 	name: 'MainPanel',
@@ -34,12 +39,17 @@ export const MainPanel = {
 	},
 	computed:
 	{
-		blocks(): ComponentOptions[]
+		blocks(): MainPanelBlock[]
 		{
 			const sidebarConfig = SidebarManager.getInstance().getConfig(this.dialogId);
-			const defaultBlocks = sidebarConfig.getBlocks(this.dialogId)
-				.map((block) => ComponentMap[block]);
-			const customBlocks = sidebarConfig.getCustomBlocks();
+			const defaultBlocks = sidebarConfig.getBlocks(this.dialogId).map((type) => ({
+				type,
+				component: ComponentMap[type],
+			}));
+			const customBlocks = sidebarConfig.getCustomBlocks().map((component) => ({
+				type: component.name,
+				component,
+			}));
 
 			return [...defaultBlocks, ...customBlocks];
 		},
@@ -107,9 +117,10 @@ export const MainPanel = {
 			<div v-else class="bx-im-sidebar-main-panel__blocks">
 				<component
 					v-for="block in blocks"
-					:key="block.name"
-					:is="block"
+					:key="block.type"
+					:is="block.component"
 					:dialogId="dialogId"
+					:data-sidebar-block="block.type"
 					class="bx-im-sidebar-main-panel__block"
 				/>
 			</div>

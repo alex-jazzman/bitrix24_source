@@ -4,6 +4,7 @@ import { Ears } from 'ui.ears';
 import { Model } from 'booking.const';
 
 import { DragMixin } from '../../lib/drag-mixin/drag-mixin';
+import { scrollFellShort } from '../../lib/scroll-sync/scroll-sync';
 
 import { NowLine } from '../grid/now-line/now-line';
 import { DaysPanel } from './days-panel/days-panel';
@@ -50,7 +51,14 @@ export const GridWeek = {
 	watch: {
 		scroll(value): void
 		{
-			this.$refs.rowContainer.scrollTop = value;
+			const container = this.$refs.rowContainer;
+
+			container.scrollTop = value;
+
+			if (scrollFellShort(container.scrollTop, value))
+			{
+				this.handleScroll();
+			}
 		},
 		isLoaded(isLoaded): void
 		{
@@ -92,6 +100,10 @@ export const GridWeek = {
 		this.ears = null;
 	},
 	methods: {
+		handleScroll(): void
+		{
+			void this.$store.dispatch(`${Model.Interface}/setScroll`, this.$refs.rowContainer.scrollTop);
+		},
 		async openDayColumnPopup(params: DayColumnPopupParams): Promise<void>
 		{
 			await this.$store.dispatch(`${Model.Interface}/setSelectedDateTs`, params.dateTs);
@@ -115,7 +127,7 @@ export const GridWeek = {
 				id="booking-booking-grid-wrap"
 				class="booking-booking__week-grid-table booking-horizontal-scroll-bar booking-vertical-scroll-bar"
 				ref="rowContainer"
-				@scroll="$store.dispatch('interface/setScroll', $refs.rowContainer.scrollTop)"
+				@scroll="handleScroll"
 			>
 				<NowLine/>
 				<DaysPanel/>

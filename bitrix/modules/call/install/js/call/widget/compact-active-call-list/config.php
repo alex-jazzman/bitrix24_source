@@ -11,6 +11,7 @@ return [
 		'main.polyfill.core',
 		'call.widget.compact-active-call',
 		'call.widget.sync-active-calls-slot',
+		'ui.vue3',
 	],
 	'skip_core' => true,
 ];

@@ -35,7 +35,7 @@
 		#uploadMode;
 		#admitted;
 		#admission;
-		#releaseAdmission = () => {};
+		#settleAdmission = () => {};
 		#destroyed = false;
 		#preparationReads = null;
 		constructor(adapterId, context, runAction = (action, options) => main_core.ajax.runAction(action, options), onLoadResult = () => {}, uploadMode = 'inline', initialAdmission) {
@@ -49,16 +49,20 @@
 			this.#uploadMode = uploadMode;
 			this.#admitted = initialAdmission === undefined;
 			this.#admission = new Promise(resolve => {
-				this.#releaseAdmission = resolve;
+				this.#settleAdmission = resolve;
 			});
 			if (this.#admitted) {
-				this.#releaseAdmission();
+				this.#settleAdmission();
 			} else {
 				void Promise.resolve(initialAdmission).then(state => {
 					if (state === 'idle') {
 						this.releaseAdmission();
 					}
-				}, () => {});
+				}, () => {
+					if (!this.#admitted && !this.#destroyed) {
+						this.#settleAdmission('failed');
+					}
+				});
 			}
 		}
 		get admissionPending() {
@@ -67,7 +71,7 @@
 		releaseAdmission() {
 			if (!this.#destroyed) {
 				this.#admitted = true;
-				this.#releaseAdmission();
+				this.#settleAdmission();
 			}
 		}
 		beginPreparationRead() {
@@ -81,7 +85,7 @@
 		destroy() {
 			this.#destroyed = true;
 			this.endPreparationRead();
-			this.#releaseAdmission();
+			this.#settleAdmission();
 		}
 		async list() {
 			const result = await this.#request('list');
@@ -120,12 +124,10 @@
 		async save(changeSet) {
 			const {
 				content,
-				...rest
+				contentBase64,
+				undo,
+				...transported
 			} = changeSet;
-			const transported = main_core.Type.isUndefined(content) ? rest : {
-				...rest,
-				contentBase64: encodeBase64(content)
-			};
 			return this.#request('save', {
 				changeSet: transported
 			});
@@ -168,7 +170,9 @@
 				if (action !== 'list' && action !== 'read') {
 					return this.#blocked('initial-admission-pending');
 				}
-				await this.#admission;
+				if ((await this.#admission) === 'failed' && !this.#admitted && !this.#destroyed) {
+					return this.#blocked('initial-admission-failed');
+				}
 			}
 			if (this.#destroyed) {
 				return this.#blocked('editor-destroyed');
@@ -274,14 +278,24 @@
 				return Promise.resolve(this.#failure('cycle-active', cycle));
 			}
 			cycle ??= this.#newCycle('drain');
-			return this.#run(() => this.#prepare());
+			return this.#run(async () => {
+				const result = await this.#prepare();
+				if (!result.ok && result.code === 'editing-preparation-stale') {
+					cycle.selection = undefined;
+				}
+				return result;
+			});
 		}
 		resume(options = {}) {
 			const requestTimeoutMs = options.requestTimeoutMs === undefined ? this.#options.requestTimeoutMs : options.requestTimeoutMs;
-			validateAiOptions({
-				...this.#options,
-				requestTimeoutMs
-			});
+			try {
+				validateAiOptions({
+					...this.#options,
+					requestTimeoutMs
+				});
+			} catch (error) {
+				return Promise.reject(error);
+			}
 			const refused = this.#availability();
 			if (refused || this.#cycle) {
 				return Promise.resolve(refused ?? this.#failure('cycle-active', this.#cycle));
@@ -702,14 +716,24 @@
 		}
 	}
 
+	async function reopenInitialPage(editor, entry, shouldReopen) {
+		await editor.ready;
+		if (shouldReopen()) {
+			await editor.open?.(main_core.Type.isString(entry) && entry !== '' ? entry : 'index.html');
+		}
+	}
 	function mount(container, options) {
 		validateAiOptions(options.ai);
 		main_core.Dom.remove(container.querySelector('[data-visualeditor-error]'));
 		let errorMessage = null;
 		let observer = null;
 		let failedAction = null;
+		let initialReadBlocked = false;
 		let frame = null;
 		const onLoadResult = (error, action) => {
+			if (action === 'read') {
+				initialReadBlocked = error?.code === 'initial-admission-failed';
+			}
 			if (main_core.Type.isNull(frame) || !container.contains(frame)) {
 				return;
 			}
@@ -749,6 +773,7 @@
 			errorMessage.textContent = error.message;
 		};
 		const adapter = new EditorAdapter(options.adapterId, options.context, undefined, onLoadResult, options.features?.uploadMode, options.ai?.initialAdmission);
+		const entry = options.editorOptions?.entry;
 		const editor = sdkMount(container, {
 			...options.editorOptions,
 			adapter
@@ -756,7 +781,14 @@
 		frame = container.querySelector('iframe.ve-shell');
 		if (main_core.Type.isObjectLike(editor) && Object.isExtensible(editor)) {
 			const instance = editor;
-			const ai = new AiCycle(instance, options.ai, () => adapter.admissionPending, () => adapter.releaseAdmission(), adapter);
+			const openAdmission = () => {
+				const wasPending = adapter.admissionPending;
+				adapter.releaseAdmission();
+				if (wasPending) {
+					void reopenInitialPage(instance, entry, () => initialReadBlocked && frame !== null && container.contains(frame)).catch(() => {});
+				}
+			};
+			const ai = new AiCycle(instance, options.ai, () => adapter.admissionPending, openAdmission, adapter);
 			instance.ai = ai;
 			const destroy = editor.destroy;
 			instance.destroy = (...args) => {

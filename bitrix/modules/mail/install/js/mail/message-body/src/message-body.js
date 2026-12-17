@@ -4,13 +4,17 @@ export type MessageBodyOptionsType = {
 	container: HTMLElement,
 	messageId: number,
 	prefix?: string,
+	bodyPadding?: string,
 }
+
+const DEFAULT_BODY_PADDING = '10px 20px 33px 20px';
 
 export class MessageBody
 {
 	#container: HTMLElement;
 	#messageId: number;
 	#prefix: string;
+	#bodyPadding: string;
 	#iframeResizeHandler: ?Function = null;
 	#iframe: ?HTMLIFrameElement = null;
 	#activeJob: ?Object = null;
@@ -28,6 +32,9 @@ export class MessageBody
 		}
 
 		this.#prefix = options.prefix || 'mail-msg';
+		// the letter is laid out inside the iframe, so its own padding is the only way to align
+		// the text with the rest of the screen
+		this.#bodyPadding = options.bodyPadding || DEFAULT_BODY_PADDING;
 	}
 
 	getIframeId(): string
@@ -592,7 +599,7 @@ export class MessageBody
 			}
 			.${bodyClass} {
 				position: relative;
-				padding: 10px 20px 33px 20px;
+				padding: ${this.#bodyPadding};
 				color: #535c69;
 				overflow-x: auto;
 				word-wrap: break-word;

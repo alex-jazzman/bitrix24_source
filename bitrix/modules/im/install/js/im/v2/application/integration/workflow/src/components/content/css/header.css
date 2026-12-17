@@ -1,0 +1,43 @@
+.bx-im-workflow-chat-header__left_container {
+	--im-workflow-chat-header__background-color_avatar: var(--im-color-palette-blue-15);
+	--im-workflow-chat-header__font-color_title: var(--im-color-palette-black-base);
+
+	display: flex;
+}
+
+.bx-im-workflow-chat-header__avatar {
+	width: 42px;
+	height: 42px;
+	margin-right: 10px;
+	border-radius: var(--im-border-radius-circle);
+	background-color: var(--im-workflow-chat-header__background-color_avatar);
+	background-image: url('./images/workflow-icon.svg');
+	background-position: center;
+	background-repeat: no-repeat;
+}
+
+.bx-im-workflow-chat-header__info {
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+}
+
+.bx-im-workflow-chat-header__title {
+	display: flex;
+	align-items: center;
+	margin-bottom: 3px;
+	font: var(--im-font-size-lg)/18px var(--im-font-family-system);
+	font-weight: var(--im-font-weight-medium);
+	color: var(--im-workflow-chat-header__font-color_title);
+}
+
+.bx-im-workflow-chat-header__muted-icon {
+	height: 18px;
+	width: 18px;
+	min-width: 18px;
+	margin-left: 2px;
+	background-image: url('./images/mute.svg');
+	background-repeat: no-repeat;
+	background-position: center;
+	background-size: contain;
+}

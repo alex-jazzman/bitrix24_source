@@ -181,12 +181,13 @@ export const CheckListFormattingLayer = {
 	watch: {
 		readonly(value: boolean): void
 		{
-			if (!value || !this.isEditorActive)
+			if (!value)
 			{
 				return;
 			}
 
-			const session = this.checkListEditor?.deactivate?.('readonly');
+			this.checkListEditor?.cancelActivation(this);
+			const session = this.isEditorActive ? this.checkListEditor?.deactivate?.('readonly') : null;
 			this.isEditorActive = false;
 			this.commitEditorSession(session);
 		},
@@ -216,6 +217,9 @@ export const CheckListFormattingLayer = {
 	created(): void
 	{
 		this.activationPoint = null;
+		this.activationPromise = null;
+		this.isActivationFocusNotified = false;
+		this.isEditorUnmounted = false;
 	},
 	mounted(): void
 	{
@@ -225,8 +229,10 @@ export const CheckListFormattingLayer = {
 
 		this.observeReadonlyOverflow();
 	},
-	unmounted(): void
+	beforeUnmount(): void
 	{
+		this.isEditorUnmounted = true;
+		this.checkListEditor?.cancelActivation(this);
 		if (this.checkListEditor?.isActive(this.checkListEditorItem?.getId()))
 		{
 			const session = this.checkListEditor.deactivate?.('layer-unmount');
@@ -282,32 +288,41 @@ export const CheckListFormattingLayer = {
 			this.readonlyResizeObserver?.disconnect();
 			this.readonlyResizeObserver = null;
 		},
-		focusTextarea(): void
+		async focusTextarea(): Promise<boolean>
 		{
 			if (this.readonly || !this.checkListEditor)
 			{
 				this.$refs.growingTextArea?.focusTextarea();
 
-				return;
+				return false;
 			}
 
 			if (this.checkListEditor.isActive(this.checkListEditorItem?.getId()))
 			{
 				this.checkListEditor.focus();
 
-				return;
+				return true;
 			}
 
-			this.activateEditor(true);
+			const display = this.$refs.editableDisplay;
+			if (display && document.activeElement !== display)
+			{
+				display.focus();
+
+				return document.activeElement === display ? this.activationPromise : false;
+			}
+
+			return this.activateEditor(true);
 		},
 		async selectAllText(): Promise<void>
 		{
 			if (this.checkListEditor)
 			{
-				this.focusTextarea();
-				await this.$nextTick();
-				await this.$nextTick();
-				this.checkListEditor.selectAll();
+				if (await this.focusTextarea() && !this.readonly && !this.isEditorUnmounted
+					&& this.checkListEditor.isActive(this.checkListEditorItem?.getId()))
+				{
+					this.checkListEditor.selectAll?.();
+				}
 
 				return;
 			}
@@ -413,37 +428,37 @@ export const CheckListFormattingLayer = {
 			this.setTextareaSelectionRange(selection);
 			this.emitSelectionChange();
 		},
-		activateEditor(focus: boolean = false, point: ?{ x: number, y: number } = null): void
+		async activateEditor(focus: boolean = false, point: ?{ x: number, y: number } = null): Promise<boolean>
 		{
-			if (this.readonly || !this.checkListEditor || !this.checkListEditorItem)
+			if (this.readonly || this.isEditorUnmounted || !this.checkListEditor || !this.checkListEditorItem)
 			{
-				return;
+				return false;
 			}
 
-			this.isEditorActive = true;
-			void this.$nextTick(() => {
-				this.checkListEditor.activate({
-					itemId: this.checkListEditorItem.getId(),
-					source: this.modelValue,
-					container: this.$refs.editorHost,
-					aria: this.editorAria,
-					layer: this,
-					handlers: {
-						onEnter: (event) => {
-							this.$emit('enterBlur', event);
-							event.target?.blur?.();
+			this.checkListEditor.cancelActivation();
+			this.isActivationFocusNotified = true;
+			this.$emit('focus');
 
-							return true;
-						},
-						onEscape: (event) => this.handleEditorEscape(event),
-						onTab: (event) => this.handleEditorTab(event),
+			return this.checkListEditor.activate({
+				itemId: this.checkListEditorItem.getId(),
+				layer: this,
+				focus,
+				point,
+				handlers: {
+					onEnter: (event) => {
+						this.$emit('enterBlur', event);
+						event.target?.blur?.();
+
+						return true;
 					},
-				});
-				if (focus)
-				{
-					this.checkListEditor.focus(point);
-				}
+					onEscape: (event) => this.handleEditorEscape(event),
+					onTab: (event) => this.handleEditorTab(event),
+				},
 			});
+		},
+		prepareEditorHost(): void
+		{
+			this.isEditorActive = true;
 		},
 		activateEditorView(): void
 		{
@@ -452,6 +467,11 @@ export const CheckListFormattingLayer = {
 		deactivateEditorView(): void
 		{
 			this.isEditorActive = false;
+			if (this.isActivationFocusNotified)
+			{
+				this.isActivationFocusNotified = false;
+				this.$emit('blur');
+			}
 		},
 		handleActivationPointerDown(event: PointerEvent): void
 		{
@@ -464,7 +484,7 @@ export const CheckListFormattingLayer = {
 			const point = this.activationPoint;
 			this.activationPoint = null;
 
-			this.activateEditor(true, point);
+			this.activationPromise = this.activateEditor(true, point);
 			if (!this.hasTitle)
 			{
 				this.$emit('emptyFocus');
@@ -474,6 +494,14 @@ export const CheckListFormattingLayer = {
 		{
 			if (event.target !== this.$refs.editorHost && !this.$refs.editorHost?.contains(event.target))
 			{
+				return;
+			}
+
+			if (this.isActivationFocusNotified)
+			{
+				this.isActivationFocusNotified = false;
+				this.emitSelectionChange();
+
 				return;
 			}
 
@@ -525,7 +553,7 @@ export const CheckListFormattingLayer = {
 		},
 		handleTextareaEscapeCapture(event: KeyboardEvent): void
 		{
-			if (event.target !== getTextarea(this.$refs.growingTextArea))
+			if (event.target !== getTextarea(this.$refs.growingTextArea) && event.target !== this.$refs.editableDisplay)
 			{
 				return;
 			}
@@ -545,6 +573,7 @@ export const CheckListFormattingLayer = {
 			const handled = Type.isFunction(route)
 				&& route.call(this.checkListKeyboardRouter, this.checkListEditorItem?.getId(), event) === true
 			;
+			this.checkListEditor?.cancelActivation(this);
 			if (handled)
 			{
 				event.preventDefault();
@@ -564,6 +593,12 @@ export const CheckListFormattingLayer = {
 				this.$emit('linkClick', event);
 
 				return;
+			}
+
+			if (!this.readonly && !this.isEditorActive && this.$refs.editableDisplay?.contains(event.target)
+				&& !this.checkListEditor?.isLoading(this.checkListEditorItem?.getId()))
+			{
+				void this.activateEditor(true, { x: event.clientX, y: event.clientY });
 			}
 
 			this.$emit('click', event);
@@ -611,7 +646,7 @@ export const CheckListFormattingLayer = {
 		{
 			if (
 				event.key !== 'Tab'
-				|| event.target !== getTextarea(this.$refs.growingTextArea)
+				|| (event.target !== getTextarea(this.$refs.growingTextArea) && event.target !== this.$refs.editableDisplay)
 			)
 			{
 				return false;

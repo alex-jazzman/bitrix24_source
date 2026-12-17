@@ -5,7 +5,7 @@ import { type Store } from 'ui.vue3.vuex';
 
 import { Messenger } from 'im.public';
 import { Core } from 'im.v2.application.core';
-import { NotificationTypesCodes, SoundType, EventType, DesktopBroadcastAction } from 'im.v2.const';
+import { NotificationTypesCodes, SoundType, SoundCategory, EventType, DesktopBroadcastAction } from 'im.v2.const';
 import { DesktopManager, DesktopBroadcastManager } from 'im.v2.lib.desktop';
 import { DesktopApi, DesktopFeature } from 'im.v2.lib.desktop-api';
 import { Parser } from 'im.v2.lib.parser';
@@ -38,6 +38,8 @@ type MessageNotificationParams = {
 }
 
 const ACTION_BUTTON_PREFIX = 'button_';
+const SOUND_CLAIM_MESSAGE_PREFIX = 'message:';
+const SOUND_CLAIM_NOTIFICATION_PREFIX = 'notification:';
 const ButtonNumber = {
 	first: '1',
 	second: '2',
@@ -76,20 +78,21 @@ export class MessageNotifierManager
 		this.#notificationService = new NotificationService();
 
 		this.#subscribeToNotifierEvents();
+		SoundNotificationManager.getInstance().registerTab();
 	}
 
 	async handleIncomingMessage(params: MessageNotificationParams)
 	{
-		const { isImportant, dialogId } = params;
+		const { isImportant, dialogId, messageId } = params;
 
 		if (await this.#shouldSkipNotification(dialogId))
 		{
-			this.#playOpenedChatMessageSound(isImportant);
+			this.#playOpenedChatMessageSound(isImportant, messageId);
 
 			return;
 		}
 
-		this.#playMessageSound(isImportant);
+		this.#playMessageSound(isImportant, messageId);
 		this.#flashDesktopIcon();
 
 		MessageNotifierManager.getInstance().showMessage(params);
@@ -104,7 +107,9 @@ export class MessageNotifierManager
 
 		if (!isSilent)
 		{
-			SoundNotificationManager.getInstance().playOnce(SoundType.reminder);
+			SoundNotificationManager.getInstance().playOnce(SoundType.reminder, {
+				claimKey: this.#buildNotificationClaimKey(notificationId),
+			});
 		}
 
 		this.#flashDesktopIcon();
@@ -317,28 +322,43 @@ export class MessageNotifierManager
 		return Boolean(document.hasFocus() && isChatOpen);
 	}
 
-	#playOpenedChatMessageSound(isImportant: boolean)
+	#playOpenedChatMessageSound(isImportant: boolean, messageId: number)
 	{
+		const claimKey = this.#buildMessageClaimKey(messageId);
+
 		if (isImportant)
 		{
-			SoundNotificationManager.getInstance().forcePlayOnce(SoundType.newMessage2);
+			SoundNotificationManager.getInstance().forcePlayOnce(SoundType.newMessage2, { claimKey });
 
 			return;
 		}
 
-		SoundNotificationManager.getInstance().playOnce(SoundType.newMessage2);
+		SoundNotificationManager.getInstance().playOnce(SoundType.newMessage2, { claimKey });
 	}
 
-	#playMessageSound(isImportant: boolean)
+	#playMessageSound(isImportant: boolean, messageId: number)
 	{
+		const claimKey = this.#buildMessageClaimKey(messageId);
+		const cooldownKey = SoundCategory.messages;
+
 		if (isImportant)
 		{
-			SoundNotificationManager.getInstance().forcePlayOnce(SoundType.newMessage1);
+			SoundNotificationManager.getInstance().forcePlayOnce(SoundType.newMessage1, { claimKey, cooldownKey });
 
 			return;
 		}
 
-		SoundNotificationManager.getInstance().playOnce(SoundType.newMessage1);
+		SoundNotificationManager.getInstance().playOnce(SoundType.newMessage1, { claimKey, cooldownKey });
+	}
+
+	#buildMessageClaimKey(messageId: number): string
+	{
+		return `${SOUND_CLAIM_MESSAGE_PREFIX}${messageId}`;
+	}
+
+	#buildNotificationClaimKey(notificationId: number): string
+	{
+		return `${SOUND_CLAIM_NOTIFICATION_PREFIX}${notificationId}`;
 	}
 
 	#flashDesktopIcon()

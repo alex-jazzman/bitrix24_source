@@ -1,0 +1,10 @@
+.booking--rcw--deal-category .ui-ctl-label-text {
+	margin-bottom: var(--ui-space-stack-2xs);
+}
+
+.booking--rcw--deal-hint,
+.booking--rcw--deal-empty {
+	margin-top: var(--ui-space-stack-xs);
+	font-size: var(--ui-font-size-sm);
+	color: var(--ui-color-text-secondary);
+}

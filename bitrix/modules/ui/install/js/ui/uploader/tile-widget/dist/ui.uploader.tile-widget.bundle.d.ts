@@ -27,7 +27,7 @@ declare global {
 		 */
 		class TileWidget extends BX.UI.Uploader.VueUploaderWidget {
 			constructor(uploaderOptions: BX.UI.Uploader.UploaderOptions, tileWidgetOptions?: TileWidgetOptions);
-			defineComponent(): Function | null;
+			defineComponent(): BX.Vue3.Component | null;
 			/**
 			 * Runs a consumer action with files without announcing it to screen readers.
 			 *

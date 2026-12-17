@@ -8,6 +8,7 @@ return [
 	"css" => "dist/ui.switcher.bundle.css",
 	"js" => "dist/ui.switcher.bundle.js",
 	"lang" => "/bitrix/modules/ui/install/ui.switcher.php",
+	'namespace' => 'BX.UI',
 	'rel' => [
 		'main.core',
 		'ui.design-tokens',

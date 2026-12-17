@@ -28,17 +28,23 @@
 }
 
 .air-header {
+	--air-header-profile-reserve: 140px;
+
 	box-sizing: border-box;
 	position: relative;
 	width: 100%;
 	height: var(--air-topbar-height);
 	padding-left: var(--air-content-area-left-shift);
-	padding-right: 140px;
+	padding-right: var(--air-header-profile-reserve);
 	display: flex;
 	flex-direction: row;
 	align-items: center;
 	justify-content: space-between;
 	border-bottom: var(--topbar-bg-stroke-weight) solid var(--topbar-bg-stroke);
+}
+
+.air-header.--12-hour-format {
+	--air-header-profile-reserve: 160px;
 }
 
 .air-header::before {
@@ -303,4 +309,8 @@
 	position: absolute;
 	right: -7px;
 	top: -8px;
+}
+
+body.air-fullscreen-mode .air-header {
+	--air-header-profile-reserve: 140px;
 }

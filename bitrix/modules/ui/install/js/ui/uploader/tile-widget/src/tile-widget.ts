@@ -1,5 +1,6 @@
 import { Type } from 'main.core';
 import { type UploaderOptions } from 'ui.uploader.core';
+import { type Component } from 'ui.vue3';
 import { VueUploaderWidget } from 'ui.uploader.vue';
 
 import { TileWidgetComponent } from './components/tile-widget-component';
@@ -21,10 +22,10 @@ export default class TileWidget extends VueUploaderWidget
 		super(uploaderOptions, widgetOptions);
 	}
 
-	defineComponent(): Function | null
+	defineComponent(): Component | null
 	{
-		// The Flow base class declares a function here, while createApp() actually takes a component object.
-		return TileWidgetComponent as unknown as Function;
+		// createApp() takes a component object.
+		return TileWidgetComponent;
 	}
 
 	/**

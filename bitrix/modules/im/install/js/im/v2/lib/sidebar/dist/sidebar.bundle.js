@@ -88,6 +88,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				getHeaderTitle: () => main_core.Loc.getMessage('IM_SIDEBAR_HEADER_TITLE'),
 				isHeaderMenuEnabled: () => true,
 				areSharedChatsEnabled: () => true,
+				areCallsEnabled: () => true,
 				areChatMembersEnabled: () => true,
 				isAutoDeleteEnabled: () => true,
 				getCustomDescription: () => '',
@@ -106,6 +107,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		#areChatMembersEnabled;
 		#isHeaderMenuEnabled;
 		#areSharedChatsEnabled;
+		#areCallsEnabled;
 		#isAutoDeleteEnabled;
 		#getHeaderMenu;
 		#getMembersMenu;
@@ -118,6 +120,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				isHeaderMenuEnabled,
 				getCustomDescription,
 				areSharedChatsEnabled,
+				areCallsEnabled,
 				areChatMembersEnabled,
 				isAutoDeleteEnabled,
 				getHeaderMenu,
@@ -128,6 +131,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			this.#blocks = blocks;
 			this.#getHeaderTitle = getHeaderTitle;
 			this.#areSharedChatsEnabled = areSharedChatsEnabled;
+			this.#areCallsEnabled = areCallsEnabled;
 			this.#areChatMembersEnabled = areChatMembersEnabled;
 			this.#getCustomDescription = getCustomDescription;
 			this.#isHeaderMenuEnabled = isHeaderMenuEnabled;
@@ -153,6 +157,9 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		}
 		areSharedChatsEnabled() {
 			return this.#areSharedChatsEnabled();
+		}
+		areCallsEnabled() {
+			return this.#areCallsEnabled();
 		}
 		areChatMembersEnabled() {
 			return this.#areChatMembersEnabled(this.#dialogId);
@@ -226,7 +233,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 
 	const isCopilot = chatContext => chatContext.type === im_v2_const.ChatType.copilot;
 	const copilotPreset = new SidebarPreset({
-		blocks: [im_v2_const.SidebarMainPanelBlock.copilot, im_v2_const.SidebarMainPanelBlock.tariffLimit, im_v2_const.SidebarMainPanelBlock.copilotInfo, im_v2_const.SidebarMainPanelBlock.taskList, im_v2_const.SidebarMainPanelBlock.meetingList]
+		blocks: [im_v2_const.SidebarMainPanelBlock.copilot, im_v2_const.SidebarMainPanelBlock.tariffLimit, im_v2_const.SidebarMainPanelBlock.info, im_v2_const.SidebarMainPanelBlock.fileList, im_v2_const.SidebarMainPanelBlock.fileUnsortedList, im_v2_const.SidebarMainPanelBlock.taskList, im_v2_const.SidebarMainPanelBlock.meetingList],
+		areCallsEnabled: () => false
 	});
 
 	const isSelfChat = chatContext => {

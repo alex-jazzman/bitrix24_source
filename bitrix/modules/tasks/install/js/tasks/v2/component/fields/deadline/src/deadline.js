@@ -853,6 +853,11 @@ export const Deadline = {
 		},
 		showError(error): void
 		{
+			if (!error?.message)
+			{
+				return;
+			}
+
 			Notifier.notifyViaBrowserProvider({
 				id: 'task-notify-deadline-update-error',
 				text: error?.message,

@@ -88,7 +88,7 @@ function var_import_r($tokens, &$pos, &$result)
 		}
 		elseif ($tokens[$pos][0] === T_DNUMBER)
 		{
-			$result = (double)$tokens[$pos][1];
+			$result = (float)$tokens[$pos][1];
 			$pos++;
 		}
 		elseif ($tokens[$pos][0] === T_CONSTANT_ENCAPSED_STRING)

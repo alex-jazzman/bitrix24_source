@@ -8,6 +8,21 @@ define('DisableEventsCheck', true);
 
 /** @var array $arResult */
 
+use Bitrix\Crm\Export;
+
+$exportMetadata = Export\ListCellMetadata::forLegacy(CCrmOwnerType::Company);
+$exportCsvCell = static function (
+	$value,
+	string $fieldName = '',
+	?Export\FormattedMoneyContext $money = null,
+) use ($exportMetadata): string {
+	return str_replace(
+		'"',
+		'""',
+		Export\CellPolicy::protectCsvCell((string)$value, $exportMetadata->getKind($fieldName), $money),
+	);
+};
+
 $isStExport = (isset($arResult['STEXPORT_MODE']) && $arResult['STEXPORT_MODE'] === 'Y');
 $isRequisiteMultiline = ($isStExport && isset($arResult['STEXPORT_REQUISITE_MULTILINE'])
 	&& $arResult['STEXPORT_REQUISITE_MULTILINE'] === 'Y');
@@ -43,7 +58,7 @@ else
 			$arHead = isset($arHeaders[$headerID]) ? $arHeaders[$headerID] : null;
 			if($arHead)
 			{
-				echo '"', str_replace('"', '""', $arHead['name']),'";';
+				echo '"', $exportCsvCell($arHead['name']),'";';
 			}
 		}
 		if ($isRequisiteMultiline)
@@ -52,7 +67,7 @@ else
 			{
 				if (isset($rqHeaders[$rqHeaderId]))
 				{
-					echo '"', str_replace('"', '""', $rqHeaders[$rqHeaderId]['name']),'";';
+					echo '"', $exportCsvCell($rqHeaders[$rqHeaderId]['name']),'";';
 				}
 			}
 		}
@@ -62,6 +77,7 @@ else
 	// Display data
 	foreach ($arResult['COMPANY'] as $i => &$arCompany)
 	{
+		$moneyContexts = $exportMetadata->getMoneyContexts($arCompany, $arResult['SELECTED_HEADERS']);
 		foreach($arResult['SELECTED_HEADERS'] as $headerID)
 		{
 			$arHead = isset($arHeaders[$headerID]) ? $arHeaders[$headerID] : null;
@@ -77,17 +93,17 @@ else
 			{
 				case 'COMPANY_TYPE':
 				{
-					$result = $arResult['COMPANY_TYPE_LIST'][$arCompany['COMPANY_TYPE']];
+					$result = $arResult['COMPANY_TYPE_LIST'][$arCompany['COMPANY_TYPE']] ?? '';
 					break;
 				}
 				case 'EMPLOYEES':
 				{
-					$result = $arResult['EMPLOYEES_LIST'][$arCompany['EMPLOYEES']];
+					$result = $arResult['EMPLOYEES_LIST'][$arCompany['EMPLOYEES']] ?? '';
 					break;
 				}
 				case 'INDUSTRY':
 				{
-					$result = $arResult['INDUSTRY_LIST'][$arCompany['INDUSTRY']];
+					$result = $arResult['INDUSTRY_LIST'][$arCompany['INDUSTRY']] ?? '';
 					break;
 				}
 				case 'CURRENCY_ID':
@@ -132,7 +148,11 @@ else
 				}
 			}
 
-			echo '"', str_replace('"', '""', htmlspecialcharsback($result)), '";';
+			echo '"', $exportCsvCell(
+				htmlspecialcharsback($result),
+				$headerID,
+				$moneyContexts[$headerID] ?? null,
+			), '";';
 		}
 		if ($isRequisiteMultiline)
 		{
@@ -177,7 +197,7 @@ else
 				{
 					foreach ($rqRows[$rowIndex] as $rqValue)
 					{
-						echo '"', str_replace('"', '""', $rqValue), '";';
+						echo '"', $exportCsvCell($rqValue), '";';
 					}
 				}
 

@@ -70,7 +70,10 @@ if($arParams['TYPE'] === 'details')
 		);
 	}
 
-	if(\Bitrix\Crm\Integration\DocumentGeneratorManager::getInstance()->isDocumentButtonAvailable())
+	if(\Bitrix\Crm\Integration\DocumentGeneratorManager::getInstance()->isDocumentButtonAvailableFor(
+		\Bitrix\Crm\Integration\DocumentGenerator\DataProvider\Shipment::class,
+		$arParams['ELEMENT_ID'],
+	))
 	{
 		\Bitrix\Crm\Service\Container::getInstance()->getLocalization()->loadMessages();
 		$arResult['BUTTONS'][] = [

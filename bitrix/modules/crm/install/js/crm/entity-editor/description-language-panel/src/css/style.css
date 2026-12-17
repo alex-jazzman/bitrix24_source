@@ -1,0 +1,36 @@
+.crm-system-field-lang-panel
+{
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-lg);
+}
+
+.crm-system-field-lang-panel__rows
+{
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-lg);
+}
+
+.crm-system-field-lang-panel__header
+{
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-sm);
+}
+
+/* while the reset is being confirmed there is nothing to add: the question is answered, not edited */
+.crm-system-field-lang-panel--confirming .crm-system-field-lang-panel__picker
+{
+	display: none;
+}
+
+/*
+ * The reset stands apart from the actions of the form, in a cluster of its own at the end of the footer.
+ * The room between the two clusters is taken by a spacer of its own and never by a margin of the button:
+ * the layout of the slider spaces its buttons by a margin already, and a margin of ours would argue with
+ * that one over which of them the browser takes.
+ */
+.crm-system-field-lang-panel__footer-gap
+{
+	flex: 1 1 auto;
+}

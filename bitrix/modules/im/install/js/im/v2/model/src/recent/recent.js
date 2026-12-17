@@ -2,7 +2,16 @@ import { Type, type JsonObject } from 'main.core';
 import { BuilderModel, type Store, type GetterTree, type ActionTree, type MutationTree } from 'ui.vue3.vuex';
 
 import { Core } from 'im.v2.application.core';
-import { FakeDraftMessagePrefix, RecentType, type RecentTypeItem, ParentChatScope } from 'im.v2.const';
+import {
+	ChatType,
+	CopilotSimpleReasoningPlanField,
+	FakeDraftMessagePrefix,
+	MessageComponent,
+	RecentType,
+	type RecentTypeItem,
+	ParentChatScope,
+} from 'im.v2.const';
+import { prepareRecentGenerationState } from 'im.v2.lib.copilot-simple-status';
 import { RecentManager } from 'im.v2.lib.recent';
 import { MessageManager } from 'im.v2.lib.message';
 import { MuteManager } from 'im.v2.lib.mute';
@@ -265,6 +274,59 @@ export class RecentModel extends BuilderModel
 	getActions(): ActionTree
 	{
 		return {
+			/** @function recent/recordGenerationPointerEvent */
+			recordGenerationPointerEvent: (store: RecentStore, payload: { dialogId: string, fields: JsonObject }) => {
+				const fields = this.#getGenerationPointerFields(payload.fields);
+				if (Object.keys(fields).length > 0)
+				{
+					void this.store.dispatch('messages/recordRecentGenerationPointerEvent', {
+						dialogId: String(payload.dialogId),
+						fields,
+					});
+				}
+			},
+			/** @function recent/mergeGenerationLoadSnapshot */
+			mergeGenerationLoadSnapshot: (
+				store: RecentStore,
+				payload: { items: JsonObject[], loadToken?: Object },
+			): JsonObject[] => {
+				const { items, loadToken } = payload;
+				const events = this.store.getters['messages/getRecentGenerationPointerEvents'](loadToken);
+
+				return items.map((item) => {
+					const dialogId = String(item.dialogId ?? item.id);
+					const hasGenerationEvent = events.some((event) => (
+						event.dialogId === dialogId && this.#hasGenerationPointerState(event.fields)
+					));
+					if (!this.#isGenerationPointerCandidate(item, dialogId) && !hasGenerationEvent)
+					{
+						return item;
+					}
+
+					const merged = { ...item };
+					if (Type.isUndefined(loadToken) || loadToken === null)
+					{
+						const known = this.#getGenerationPointerFields(store.state.collection[dialogId]);
+						Object.keys(this.#getGenerationPointerFields(item)).forEach((field) => {
+							if (Object.hasOwn(known, field))
+							{
+								merged[field] = known[field];
+							}
+						});
+					}
+					else
+					{
+						events.forEach((event) => {
+							if (event.dialogId === dialogId)
+							{
+								Object.assign(merged, event.fields);
+							}
+						});
+					}
+
+					return merged;
+				});
+			},
 			/** @function recent/setCollection */
 			setCollection: async (store: RecentStore, payload: RawSetPayload) => {
 				const { type, items, parentChatId = ParentChatScope.topLevel } = payload;
@@ -667,6 +729,56 @@ export class RecentModel extends BuilderModel
 		const chat: ?ImModelChat = this.store.getters['chats/get'](dialogId);
 
 		return chat?.parentChatId === ParentChatScope.topLevel;
+	}
+
+	#getGenerationPointerFields(raw: JsonObject): JsonObject
+	{
+		const fields = {};
+		if (Type.isPlainObject(raw))
+		{
+			['messageId', 'ownMessageId'].forEach((field) => {
+				if (Object.hasOwn(raw, field) && !Type.isUndefined(raw[field]))
+				{
+					fields[field] = raw[field];
+				}
+			});
+		}
+
+		return fields;
+	}
+
+	#isGenerationPointerCandidate(item: JsonObject, dialogId: string): boolean
+	{
+		return ['messageId', 'ownMessageId'].some((field) => {
+			const id = item[field];
+			if (!id || id === '0')
+			{
+				return false;
+			}
+
+			const message = this.store.getters['messages/getById'](id);
+			if (!message)
+			{
+				return this.store.getters['chats/get'](dialogId)?.type === ChatType.copilot;
+			}
+
+			return message.componentId === MessageComponent.aiAssistantMessage
+				|| message.componentId === MessageComponent.copilotMessage
+				|| Boolean(prepareRecentGenerationState(message.componentParams?.aiAssistantRecentState))
+				|| Boolean(message.componentParams?.copilotProcess || message.componentParams?.copilotStopped
+					|| message[CopilotSimpleReasoningPlanField]);
+		});
+	}
+
+	#hasGenerationPointerState(item: JsonObject): boolean
+	{
+		return ['messageId', 'ownMessageId'].some((field) => {
+			const message = this.store.getters['messages/getById'](item[field]);
+
+			return Boolean(prepareRecentGenerationState(message?.componentParams?.aiAssistantRecentState)
+				|| message?.componentParams?.copilotProcess || message?.componentParams?.copilotStopped
+				|| message?.[CopilotSimpleReasoningPlanField]);
+		});
 	}
 
 	#getMessage(messageId: number | string): ImModelMessage

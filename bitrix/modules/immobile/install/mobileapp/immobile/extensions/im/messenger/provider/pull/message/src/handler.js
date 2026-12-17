@@ -17,7 +17,7 @@ jn.define('im/messenger/provider/pull/message/handler', (require, exports, modul
 	const { ChatAvatar } = require('im/messenger/lib/element/chat-avatar');
 	const { Notifier } = require('im/messenger/lib/notifier');
 	const { MuteManager } = require('im/messenger/lib/mute');
-	const { DialogHelper } = require('im/messenger/lib/helper');
+	const { DialogHelper, OpenlineHelper } = require('im/messenger/lib/helper');
 	const { getLoggerWithContext } = require('im/messenger/lib/logger');
 	const { parser } = require('im/messenger/lib/parser');
 	const { MessengerEmitter } = require('im/messenger/lib/emitter');
@@ -31,8 +31,12 @@ jn.define('im/messenger/provider/pull/message/handler', (require, exports, modul
 	const { NewMessageManager } = require('im/messenger/provider/pull/lib/new-message-manager');
 	const { InputActionListener } = require('im/messenger/provider/pull/lib/input-action-listener');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
+	const { MessageComponent } = require('im/messenger/const');
+	const { syncEntryLoader } = require('syncconnector-loader');
 
 	const AUTO_TASK_STATUS_NOT_FOUND_CLEAR_DELAY = 3000;
+	const SYNC_PROVIDER = 'Sync';
+	const SYNC_CALL_STARTED = 'START';
 
 	// An auto-task status gets a window of its own instead of the 30 seconds every other event of the
 	// messenger is held to (`BasePullHandler.interceptEvent`): the operation regularly runs longer than
@@ -59,6 +63,7 @@ jn.define('im/messenger/provider/pull/message/handler', (require, exports, modul
 		 */
 		async handleMessage(params, extra)
 		{
+			this.#offerSyncAppUpdate(params, extra);
 			if (this.interceptEvent(extra))
 			{
 				return;
@@ -81,6 +86,7 @@ jn.define('im/messenger/provider/pull/message/handler', (require, exports, modul
 		 */
 		async handleMessageChat(params, extra)
 		{
+			this.#offerSyncAppUpdate(params, extra);
 			if (this.interceptEvent(extra))
 			{
 				return;
@@ -89,6 +95,13 @@ jn.define('im/messenger/provider/pull/message/handler', (require, exports, modul
 
 			if (!Feature.isOpenlinesInMessengerAvailable && params.lines)
 			{
+				return;
+			}
+
+			if (OpenlineHelper.isLateFinalizedChatEvent(params))
+			{
+				this.logger.info('handleMessageChat: skip a late event of a finalized openline chat', params.chatId);
+
 				return;
 			}
 
@@ -101,7 +114,7 @@ jn.define('im/messenger/provider/pull/message/handler', (require, exports, modul
 			await this.#setCommentInfo(params);
 			await this.#processMessage(params);
 			await this.#updateCopilot(params);
-			await this.#updateOpenline(params);
+			await this.updateOpenline(params);
 			await this.#checkMessageParams(params.message);
 		}
 
@@ -736,6 +749,42 @@ jn.define('im/messenger/provider/pull/message/handler', (require, exports, modul
 		}
 
 		/**
+		 * The entry of Sync decides by itself whether a fresh card of a call of Sync offers this build an update of
+		 * the application (spec syncconnector 2026-11-12). It goes before the interception: the card is not written to
+		 * the model here, and its freshness is judged by Sync. Only a card "the call started" can offer it, so other
+		 * cards of Sync leave the loader alone. A build that cannot load the entry has no event of its availability,
+		 * so every such card makes a new attempt; failures of the entry never reach the pull.
+		 *
+		 * @param {MessageAddParams} params
+		 * @param {PullExtraParams} extra
+		 * @return {void}
+		 */
+		#offerSyncAppUpdate(params, extra)
+		{
+			const messageParams = params?.message?.params;
+			if (
+				messageParams?.COMPONENT_ID !== MessageComponent.call
+				|| messageParams?.COMPONENT_PARAMS?.provider !== SYNC_PROVIDER
+				|| messageParams?.COMPONENT_PARAMS?.messageType !== SYNC_CALL_STARTED
+			)
+			{
+				return;
+			}
+
+			void syncEntryLoader.requestOnEvent()
+				.then((entry) => {
+					if (typeof entry?.offerAppUpdateByCallCard === 'function')
+					{
+						return entry.offerAppUpdateByCallCard(params, extra);
+					}
+
+					return false;
+				})
+				.catch(() => {})
+			;
+		}
+
+		/**
 		 * @desc Whether the status arrived too late for its outcome to be worth drawing. The window is
 		 * the one of the AI task and not the shared one, so the age is judged here.
 		 * @param {PullExtraParams} extra
@@ -1309,7 +1358,9 @@ jn.define('im/messenger/provider/pull/message/handler', (require, exports, modul
 				dialogFieldsToUpdate.owner = chat.owner;
 			}
 
-			if (Type.isStringFilled(chat?.name) && dialog.name !== chat.name)
+			const canApplyChatName = dialog.type !== DialogType.copilot
+				|| this.store.getters['dialoguesModel/copilotModel/canApplyDefaultTitle'](params.dialogId);
+			if (canApplyChatName && Type.isStringFilled(chat?.name) && dialog.name !== chat.name)
 			{
 				dialogFieldsToUpdate.name = chat.name;
 			}
@@ -1857,13 +1908,12 @@ jn.define('im/messenger/provider/pull/message/handler', (require, exports, modul
 		 */
 		async #updateCopilot(params)
 		{
-			const messageManager = this.getNewMessageManager(params);
-			if (!messageManager.isCopilotChat())
+			const copilot = params.copilot;
+			if (!Type.isArrayFilled(copilot?.messages))
 			{
 				return;
 			}
 
-			const copilot = params.copilot;
 			const copilotModel = {
 				dialogId: params.dialogId,
 				chats: copilot.chats,
@@ -1884,9 +1934,9 @@ jn.define('im/messenger/provider/pull/message/handler', (require, exports, modul
 
 		/**
 		 * @param {MessageAddParams} params
-		 * @return {Promise<any>}
+		 * @return {Promise<void>}
 		 */
-		async #updateOpenline(params)
+		async updateOpenline(params)
 		{
 			const messageManager = this.getNewMessageManager(params);
 			if (!messageManager.isOpenLineChat())
@@ -1894,13 +1944,32 @@ jn.define('im/messenger/provider/pull/message/handler', (require, exports, modul
 				return;
 			}
 
+			// The legacy WebView chat keeps the session as the server sends it.
+			const isNativeDialog = Feature.isOpenlinesNativeDialogAvailable;
+			if (isNativeDialog && Type.isBoolean(params.lines?.pinned))
+			{
+				// The service registers itself when its extension is loaded, so it may be absent here.
+				serviceLocator.get('openline-service')?.markServerConfirmed(Number(params.chatId), ['pinned']);
+			}
+
 			try
 			{
-				await this.store.dispatch('dialoguesModel/openlinesModel/set', [this.#prepareOpenlineModel(params)]);
+				const session = this.#prepareOpenlineModel(params);
+				if (isNativeDialog)
+				{
+					const local = this.store.getters['dialoguesModel/openlinesModel/getSession'](Number(params.chatId));
+					const incoming = {
+						...session,
+						isClosedForOperator: OpenlineHelper.isNumericStatusClosedForOperator(params.lines.status),
+					};
+					session.isClosed = OpenlineHelper.resolveSessionClosed(incoming, local).isClosed;
+				}
+
+				await this.store.dispatch('dialoguesModel/openlinesModel/set', [session]);
 			}
 			catch (error)
 			{
-				this.logger.error('#updateOpenLine:', error);
+				this.logger.error('updateOpenline:', error);
 			}
 		}
 

@@ -1,0 +1,205 @@
+.ui-reaction-grid__toggle-row {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+	padding-bottom: var(--ui-space-stack-sm);
+}
+
+.ui-reaction-grid__switcher {
+	display: flex;
+	flex-shrink: 0;
+}
+
+.ui-reaction-grid__toggle-title {
+	-webkit-user-select: none;
+	        user-select: none;
+}
+
+.ui-reaction-grid__list {
+	display: flex;
+	flex-wrap: wrap;
+	align-content: flex-start;
+	gap: var(--ui-space-inline-xs);
+}
+
+.ui-reaction-grid__list.--wave-disable .ui-reaction-grid-tile {
+	--reaction-delay: calc(var(--reaction-index) * var(--reaction-wave-step-duration));
+}
+
+.ui-reaction-grid__list.--wave-enable .ui-reaction-grid-tile {
+	--reaction-delay: calc(var(--reaction-reverse-index) * var(--reaction-wave-step-duration));
+}
+
+.ui-reaction-grid-tile {
+	--reaction-transition: var(--reaction-transition-duration, 150ms) cubic-bezier(0.4, 0, 1, 1);
+
+	display: grid;
+	position: relative;
+	grid-template-columns: repeat(auto-fill, 102px 0px);
+	justify-content: start;
+	gap: var(--ui-space-inline-xs);
+}
+
+.ui-reaction-grid-tile__item {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs2);
+	min-width: 0;
+	height: 36px;
+	margin-left: 3px;
+
+	background-color: var(--ui-color-bg-content-primary);
+	border: var(--ui-border-width-thick) solid var(--ui-color-base-5);
+	border-radius: var(--ui-border-radius-pill);
+
+	/* the sticker lift has no token of its own; keep it subtle enough to work on any surface */
+	box-shadow: -2px 1px 0 1px rgb(0 0 0 / 6%);
+
+	transition:
+		border-color var(--reaction-transition),
+		background-color var(--reaction-transition);
+	transition-delay: var(--reaction-delay, 0ms);
+}
+
+.ui-reaction-grid-tile__item-icon {
+	--reaction-item-icon-size: 24px;
+
+	display: inline-flex;
+	flex: 0 0 auto;
+	filter: grayscale(100%);
+	transition: filter var(--reaction-transition);
+	transition-delay: var(--reaction-delay, 0ms);
+}
+
+.ui-reaction-grid-tile.--selected .ui-reaction-grid-tile__item {
+	border-color: var(--ui-color-chat-my-primary-1);
+}
+
+.ui-reaction-grid-tile.--selected .ui-reaction-grid-tile__item-icon {
+	filter: grayscale(0%);
+}
+
+/* per-emoji nudges: the glyphs differ in optical size and baseline inside their own box */
+.ui-reaction-grid-tile__item-icon.--clappingHands {
+	--reaction-item-icon-size: 18px;
+	margin-top: 5px;
+}
+
+.ui-reaction-grid-tile__item-icon.--bomb {
+	--reaction-item-icon-size: 22px;
+	margin-top: 3px;
+}
+
+.ui-reaction-grid-tile__item-icon.--partyingFace {
+	--reaction-item-icon-size: 21px;
+	margin-top: 2px;
+	margin-left: 2px;
+}
+
+.ui-reaction-grid-tile__item-icon.--clownFace {
+	--reaction-item-icon-size: 22px;
+	margin-top: 2px;
+	margin-left: 2px;
+}
+
+.ui-reaction-grid-tile__item-icon.--foldedHands {
+	--reaction-item-icon-size: 22px;
+	margin-top: 2px;
+	margin-left: 2px;
+}
+
+.ui-reaction-grid-tile__item-icon.--hundredPoints {
+	--reaction-item-icon-size: 22px;
+	margin-top: 2px;
+	margin-left: 2px;
+}
+
+.ui-reaction-grid-tile__item-icon.--sleepingSymbol {
+	--reaction-item-icon-size: 21px;
+	margin-top: 2px;
+	margin-left: 2px;
+}
+
+.ui-reaction-grid-tile__item-icon.--handshake {
+	--reaction-item-icon-size: 24px;
+	margin-top: 1px;
+	margin-left: 1px;
+}
+
+.ui-reaction-grid-tile__item-icon.--flexedBiceps {
+	--reaction-item-icon-size: 22px;
+	margin-left: 2px;
+}
+
+.ui-reaction-grid-tile__item-icon.--poo {
+	--reaction-item-icon-size: 24px;
+	margin-top: -1px;
+}
+
+.ui-reaction-grid-tile__item-icon.--meltingFace {
+	--reaction-item-icon-size: 20px;
+	margin-left: 2px;
+}
+
+.ui-reaction-grid-tile__item-icon.--nailPolish {
+	--reaction-item-icon-size: 22px;
+	margin-left: 1px;
+}
+
+.ui-reaction-grid-tile__item-title {
+	min-width: 0;
+	overflow: hidden;
+	color: inherit;
+	font-family: var(--ui-font-family-primary);
+	font-weight: var(--ui-font-weight-regular, 400);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ui-reaction-grid-tile__item-indicator {
+	--ui-icon-set__icon-size: 20px;
+
+	position: absolute;
+	top: 0;
+	right: 0;
+	z-index: 1;
+	pointer-events: none;
+
+	display: flex;
+	align-items: center;
+	justify-content: center;
+
+	width: 19px;
+	height: 19px;
+	box-sizing: border-box;
+	border-radius: var(--ui-border-radius-circle);
+	background-color: var(--ui-color-base-5);
+
+	opacity: 0;
+	transform: translate(-28%, -19%) scale(0.7);
+
+	transition:
+		opacity var(--reaction-transition),
+		transform var(--reaction-transition),
+		background-color var(--reaction-transition);
+	transition-delay: var(--reaction-delay, 0ms);
+}
+
+.ui-reaction-grid-tile.--selected .ui-reaction-grid-tile__item-indicator {
+	opacity: 1;
+	transform: translate(-28%, -19%) scale(1);
+	background-color: var(--ui-color-chat-my-primary-1);
+}
+
+/* always-on reaction: keeps the selected look, only the checkmark is muted to show it cannot be toggled */
+.ui-reaction-grid-tile.--locked .ui-reaction-grid-tile__item {
+	cursor: default;
+}
+
+.ui-reaction-grid-tile.--locked .ui-reaction-grid-tile__item-indicator {
+	opacity: var(--ui-opacity-50);
+}
+
+.ui-reaction-grid-tile.--disabled .ui-reaction-grid-tile__item {
+	opacity: var(--ui-opacity-50);
+}

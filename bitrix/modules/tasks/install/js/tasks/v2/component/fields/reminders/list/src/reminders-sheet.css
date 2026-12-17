@@ -24,10 +24,27 @@
 /* button reset end */
 
 .tasks-field-reminders-sheet-close {
+	position: relative;
+	isolation: isolate;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
+}
+
+/* The hover background reaches past the button without taking room in the layout; the isolated
+   button keeps it under the icon and over the background of the sheet. */
+.tasks-field-reminders-sheet-close::before {
+	content: '';
+	position: absolute;
+	inset: calc(-1 * var(--ui-space-inset-2xs));
+	z-index: -1;
+	border-radius: var(--ui-border-radius-sm);
+	pointer-events: none;
+}
+
+.tasks-field-reminders-sheet-close:hover::before {
+	background: var(--ui-color-bg-state-hover-default);
 }
 
 .tasks-field-reminders-sheet-close:focus-visible {

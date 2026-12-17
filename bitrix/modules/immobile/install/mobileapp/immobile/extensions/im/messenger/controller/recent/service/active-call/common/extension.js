@@ -8,10 +8,12 @@ jn.define('im/messenger/controller/recent/service/active-call/common', (require,
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { RecentUiConverter } = require('im/messenger/lib/converter/ui/recent');
 	const { CallManager } = require('im/messenger/lib/integration/callmobile/call-manager');
+	const { SyncActiveCalls } = require('im/messenger/lib/integration/syncconnector/active-calls');
 
 	/**
-	 * @desc Shows the rows of the calls in progress in one tab. The set itself belongs to
-	 * CallManager, so the service only reads it, builds the rows and keeps the list in step with it.
+	 * @desc Shows the rows of the calls in progress in one tab. The set of the old calls belongs to
+	 * CallManager and the set of the calls of Sync to SyncActiveCalls, so the service only reads them,
+	 * builds the rows and keeps the list in step with both.
 	 * @implements {IActiveCallService}
 	 */
 	class CommonActiveCallService extends BaseUiRecentService
@@ -44,7 +46,16 @@ jn.define('im/messenger/controller/recent/service/active-call/common', (require,
 			this.logger.log('subscribeEvents');
 
 			CallManager.getInstance().subscribeCallListChange(this.#onCallListChange);
+			SyncActiveCalls.getInstance().subscribeCallListChange(this.#onSyncCallListChange);
 			this.recentLocator.get('render').registerSelfInjectedRowProvider(this.#provideCallRows);
+		}
+
+		/**
+		 * @desc Called after the first server page: only then the source of Sync loads its entry.
+		 */
+		requestSyncEntry()
+		{
+			SyncActiveCalls.getInstance().requestEntry();
 		}
 
 		unsubscribeEvents()
@@ -53,6 +64,7 @@ jn.define('im/messenger/controller/recent/service/active-call/common', (require,
 
 			// the manager outlives the tab, so a handler left behind would write into a dead widget
 			CallManager.getInstance().unsubscribeCallListChange(this.#onCallListChange);
+			SyncActiveCalls.getInstance().unsubscribeCallListChange(this.#onSyncCallListChange);
 			this.recentLocator.get('render').unregisterSelfInjectedRowProvider(this.#provideCallRows);
 		}
 
@@ -63,13 +75,13 @@ jn.define('im/messenger/controller/recent/service/active-call/common', (require,
 		 * the upsert path skips a row equal to the rendered one.
 		 * No active filter gate here on purpose: unlike the invite banner, the call row stays visible
 		 * under any filter.
-		 * @param {Array<CallItemData>} callList
+		 * @param {Array<CallItemData>} callList the old calls; the calls of Sync are added to them
 		 */
 		redraw(callList)
 		{
-			this.logger.log('redraw', callList);
+			const shownCallList = this.#selectShownCalls(this.#mergeWithSyncCalls(callList));
+			this.logger.log('redraw', shownCallList.length);
 
-			const shownCallList = this.#selectShownCalls(callList);
 			const ids = this.#getRowIds(shownCallList);
 			const removedIds = [...this.#renderedIds].filter((id) => !ids.has(id));
 			const renderService = this.recentLocator.get('render');
@@ -100,6 +112,28 @@ jn.define('im/messenger/controller/recent/service/active-call/common', (require,
 		}
 
 		// endregion public interface
+
+		/**
+		 * @desc A dialog has a single row: when it already has a row of an old call, the call of Sync does
+		 * not draw its own, so the old rows are exactly what they were.
+		 * @param {Array<CallItemData>} callList the old calls
+		 * @return {Array<CallItemData>}
+		 */
+		#mergeWithSyncCalls(callList)
+		{
+			const syncCallList = SyncActiveCalls.getInstance().getActiveCallList();
+			if (!Type.isArrayFilled(syncCallList))
+			{
+				return callList;
+			}
+
+			const takenIds = new Set(callList.map((callItemData) => String(callItemData.id)));
+
+			return [
+				...callList,
+				...syncCallList.filter((callItemData) => !takenIds.has(String(callItemData.id))),
+			];
+		}
 
 		/**
 		 * @param {Array<CallItemData>} shownCallList
@@ -171,9 +205,20 @@ jn.define('im/messenger/controller/recent/service/active-call/common', (require,
 		 * @param {Array<CallItemData>} callList
 		 */
 		#onCallListChange = (callList) => {
-			this.logger.log('#onCallListChange', callList);
+			this.logger.log('#onCallListChange', callList.length);
 
 			this.redraw(callList);
+		};
+
+		/**
+		 * @desc The list of the calls of Sync changed: the old calls are read anew, and the redraw puts the
+		 * new set of Sync beside them.
+		 * @param {Array<CallItemData>} syncCallList
+		 */
+		#onSyncCallListChange = (syncCallList) => {
+			this.logger.log('#onSyncCallListChange', syncCallList.length);
+
+			this.redraw(CallManager.getInstance().getActiveCallList());
 		};
 
 		/**
@@ -184,8 +229,10 @@ jn.define('im/messenger/controller/recent/service/active-call/common', (require,
 		 * @return {Array<CallItem>}
 		 */
 		#provideCallRows = () => {
-			const shownCallList = this.#selectShownCalls(CallManager.getInstance().getActiveCallList());
-			this.logger.log('#provideCallRows', shownCallList);
+			const shownCallList = this.#selectShownCalls(
+				this.#mergeWithSyncCalls(CallManager.getInstance().getActiveCallList()),
+			);
+			this.logger.log('#provideCallRows', shownCallList.length);
 
 			this.#renderedIds = this.#getRowIds(shownCallList);
 

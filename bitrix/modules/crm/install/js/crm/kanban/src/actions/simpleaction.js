@@ -162,7 +162,11 @@ export default class SimpleAction
 		if (this.#isShowNotify && !grid.hasRejectedStatusResults(data))
 		{
 			let code = grid.getData().entityType;
-			if (code.startsWith('DYNAMIC'))
+			if (code === 'SMART_INVOICE')
+			{
+				code = 'INVOICE';
+			}
+			else if (code.startsWith('DYNAMIC') || code.startsWith('SMART_'))
 			{
 				code = 'DYNAMIC';
 			}

@@ -5,6 +5,7 @@ this.BX = this.BX || {};
 
 	// mirrors Bitrix\Mail\Internal\Service\Attachment\FileIcon::FALLBACK for an answer without an icon
 	const FALLBACK_ICON = 'empty';
+	const VIEWER_ATTRIBUTE_PREFIX = 'data-';
 	function buildAttachmentMenuItems(attachments) {
 		if (!Array.isArray(attachments)) {
 			return [];
@@ -23,8 +24,111 @@ this.BX = this.BX || {};
 		});
 	}
 
+	/**
+	 * The server encodes the viewer attributes for markup, while an attribute set from a script keeps its
+	 * value as is: decoded here, a file named with & or " keeps its name in the title of the viewer.
+	 */
+	function prepareViewerAttributes(attrs) {
+		const prepared = {};
+		if (!main_core.Type.isObjectLike(attrs)) {
+			return prepared;
+		}
+		Object.entries(attrs).forEach(([name, value]) => {
+			if (!name.startsWith(VIEWER_ATTRIBUTE_PREFIX)) {
+				return;
+			}
+			if (main_core.Type.isNil(value)) {
+				prepared[name] = '';
+				return;
+			}
+			if (main_core.Type.isString(value) || main_core.Type.isNumber(value) || main_core.Type.isBoolean(value)) {
+				prepared[name] = main_core.Text.decode(String(value));
+			}
+		});
+		return prepared;
+	}
+
+	const rowQueues = new Map();
 	function resolveFavoriteTarget(star) {
 		return star.getAttribute('aria-pressed') !== 'true';
+	}
+
+	/**
+	 * A row keeps a single request on its way, so the server stores the clicks of the row in their
+	 * order. A click only changes the desired state; the next request carries it once the server
+	 * has answered the previous one.
+	 */
+	class RowFavoriteQueue {
+		#id;
+		#confirmed;
+		#desired;
+		#inFlight = false;
+		#context = null;
+		#drained;
+		#release = null;
+		constructor(id, confirmed) {
+			this.#id = id;
+			this.#confirmed = confirmed;
+			this.#desired = confirmed;
+			this.#drained = new Promise(resolve => {
+				this.#release = resolve;
+			});
+		}
+		toggle(target, context) {
+			this.#desired = target;
+			this.#context = context;
+			context.applyToStar(context.star, target);
+			this.#say(target ? context.messages.added : context.messages.removed);
+			if (!this.#inFlight) {
+				this.#send();
+			}
+			return this.#drained;
+		}
+		#send() {
+			const sent = this.#desired;
+			this.#inFlight = true;
+			return this.#context.ajax.runAction('mail.api.message.setFavoriteState', {
+				data: {
+					id: this.#id,
+					isFavorite: sent ? 'Y' : 'N'
+				}
+			}).then(() => this.#onStored(sent), () => this.#onRefused());
+		}
+		#onStored(sent) {
+			this.#inFlight = false;
+			this.#confirmed = sent;
+			try {
+				// announced only once the state is stored, so a listener counting favorites never
+				// counts a state the server has rejected
+				main_core_events.EventEmitter.emit('BX.Mail.Favorites:onChange', {
+					id: this.#id,
+					isFavorite: sent
+				});
+			} finally {
+				if (this.#desired === this.#confirmed) {
+					this.#forget();
+				} else {
+					this.#send();
+				}
+			}
+		}
+		#onRefused() {
+			this.#inFlight = false;
+			this.#forget();
+			this.#context.applyToStar(this.#context.star, this.#confirmed);
+			this.#say(this.#context.messages.error);
+		}
+		#forget() {
+			if (rowQueues.get(this.#id) === this) {
+				rowQueues.delete(this.#id);
+			}
+			this.#release();
+		}
+		#say(text) {
+			if (text) {
+				this.#context.announce(text);
+			}
+		}
 	}
 	function toggleFavoriteOnServer({
 		star,
@@ -38,28 +142,17 @@ this.BX = this.BX || {};
 			return Promise.resolve();
 		}
 		const target = resolveFavoriteTarget(star);
-		const say = text => {
-			if (text) {
-				announce(text);
-			}
-		};
-		applyToStar(star, target);
-		say(target ? messages.added : messages.removed);
-		return ajax.runAction('mail.api.message.setFavoriteState', {
-			data: {
-				id,
-				isFavorite: target ? 'Y' : 'N'
-			}
-		}).then(() => {
-			// announced only once the state is stored, so a listener counting favorites never
-			// counts a state the server has rejected
-			main_core_events.EventEmitter.emit('BX.Mail.Favorites:onChange', {
-				id,
-				isFavorite: target
-			});
-		}, () => {
-			applyToStar(star, !target);
-			say(messages.error);
+		let queue = rowQueues.get(id);
+		if (!queue) {
+			queue = new RowFavoriteQueue(id, !target);
+			rowQueues.set(id, queue);
+		}
+		return queue.toggle(target, {
+			star,
+			ajax,
+			applyToStar,
+			announce,
+			messages
 		});
 	}
 
@@ -796,11 +889,8 @@ this.BX = this.BX || {};
 			main_core.Dom.remove(anchor);
 		}
 		#applyViewerAttributes(target, attrs) {
-			if (!attrs || typeof attrs !== 'object') {
-				return;
-			}
-			Object.entries(attrs).forEach(([name, value]) => {
-				main_core.Dom.attr(target, name, value === null ? '' : String(value));
+			Object.entries(prepareViewerAttributes(attrs)).forEach(([name, value]) => {
+				main_core.Dom.attr(target, name, value);
 			});
 		}
 		#destroyAttachmentsPopup() {

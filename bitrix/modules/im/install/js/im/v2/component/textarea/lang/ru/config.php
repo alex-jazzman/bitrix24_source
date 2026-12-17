@@ -164,5 +164,15 @@ $MESS['IM_TEXTAREA_EMOJI_SEARCH_RESULT_COUNT_LIMITED'] = 'Найдено: #TOTAL
 $MESS["IM_TEXTAREA_VOICE_RECORDER_PROMO_ANNOUNCE"] = 'Подсказка: теперь можно записывать голосовые сообщения. Нажмите кнопку микрофона — запись пойдёт без удержания';
 $MESS["IM_TEXTAREA_VOICE_RECORDER_PROMO_TEXT"] = 'Нажмите микрофон — запись пойдёт без удержания. Если удерживать, голосовое сообщение отправится, как только отпустите кнопку';
 $MESS['IM_TEXTAREA_VOICE_RECORDER_START'] = 'Записать голосовое сообщение';
+$MESS['IM_TEXTAREA_DICTATION_START'] = 'Продиктовать текст';
+$MESS['IM_TEXTAREA_DICTATION_STOP'] = 'Остановить запись';
+$MESS['IM_TEXTAREA_DICTATION_CANCEL'] = 'Отменить запись';
+$MESS['IM_TEXTAREA_DICTATION_RECORDING'] = 'Слушаю';
+$MESS['IM_TEXTAREA_DICTATION_TRANSCRIBING'] = 'Идёт распознавание';
+$MESS['IM_TEXTAREA_DICTATION_PROMO_TEXT'] = 'Продиктуйте запрос — текст появится в поле ввода';
 
+$MESS['IM_TEXTAREA_EMOJI_POPUP_ARIA'] = 'Выбор эмодзи';
+$MESS['IM_TEXTAREA_ICON_EMOJI'] = 'Эмодзи';
+$MESS['IM_TEXTAREA_QUICK_ACTIONS_ARIA'] = 'Быстрые действия';
+$MESS['IM_TEXTAREA_QUICK_ACTIONS_MORE_BUTTON'] = 'Ещё';
 $MESS['IM_TEXTAREA_SELECT_CHECK_IN'] = 'Чекин';

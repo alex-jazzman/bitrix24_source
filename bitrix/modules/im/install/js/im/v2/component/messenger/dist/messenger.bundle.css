@@ -233,7 +233,7 @@
 	padding: var(--ui-space-inset-5xl) var(--ui-space-inset-6xl);
 	border-radius: 24px;
 	/* the base tone of the picture keeps the card opaque while the picture is loading */
-	background: #1a53a8 url("images/components/folder-panel/components/all-settings-banner/css/images/all-settings-banner-background.webp?no-inline") center / cover no-repeat;
+	background: #1a53a8 url("images/components/folder-panel/components/all-settings-banner/css/images/all-settings-banner-background.webp") center / cover no-repeat;
 }
 
 .bx-im-folder-all-settings-banner__title,
@@ -283,7 +283,7 @@
 	right: -85px;
 	width: 400px;
 	height: 525px;
-	background: url("images/components/folder-panel/components/all-settings-banner/css/images/all-settings-banner.webp?no-inline") center / contain no-repeat;
+	background: url("images/components/folder-panel/components/all-settings-banner/css/images/all-settings-banner.webp") center / contain no-repeat;
 	pointer-events: none;
 }
 

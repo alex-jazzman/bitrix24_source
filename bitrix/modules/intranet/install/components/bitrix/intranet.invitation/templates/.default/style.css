@@ -147,62 +147,6 @@
 	right: 3px;
 }
 
-.email-invitation-container {
-	padding: 15px 24px 24px 24px;
-}
-
-.email-popup-container {
-	font-family: 'Inter', var(--ui-font-family-helvetica);
-}
-
-.email-popup-container__input .ui-tag-selector-outer-container {
-	border-radius: 8px;
-}
-
-.email-popup-container__input .ui-tag-selector-container {
-	height: 116px;
-	cursor: text;
-}
-
-.invite-content-container .email-popup-container__input .ui-tag-selector-outer-container {
-	border-radius: 8px;
-}
-
-.invite-content-container .email-popup-container__input .ui-tag-selector-container {
-	height: 82px;
-	cursor: text;
-}
-
-.invite-content-container .email-popup-container__title {
-	margin-bottom: 18px;
-}
-
-.ui-notification-balloon:has(.invite-email-notification) .ui-notification-balloon-actions {
-	display: none;
-}
-
-.ui-notification-balloon:has(.invite-email-notification) .ui-notification-balloon-message {
-	padding: 12px 18px 16px 18px;
-}
-
-.invite-email-notification {
-	display: flex;
-	gap: 12px;
-	align-items: center;
-}
-
-.invite-email-notification__title,
-.invite-email-notification__description {
-	color: var(--ui-color-base-white-fixed);
-}
-
-.invite-email-notification .ui-link {
-	font-size: var(--ui-font-size-md);
-	line-height: var(--ui-font-line-height-sm);
-	text-decoration: none;
-	color: var(--ui-color-base-white-fixed);
-}
-
 .intranet-invitation-dialog-link {
 	text-decoration: underline;
 	cursor: pointer;

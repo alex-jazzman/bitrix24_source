@@ -171,7 +171,7 @@ jn.define('im/messenger/controller/dialog/lib/message-menu/src/saver/base-saver'
 			}
 
 			const file = files[0];
-			if (!file || file.isVideoNote)
+			if (!file)
 			{
 				return SavedFilesKind.default;
 			}

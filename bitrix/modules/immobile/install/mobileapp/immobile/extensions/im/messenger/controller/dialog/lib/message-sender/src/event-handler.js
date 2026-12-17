@@ -132,6 +132,14 @@ jn.define('im/messenger/controller/dialog/lib/message-sender/src/event-handler',
 		};
 
 		#submitHandler = (text) => {
+			const assistantButtonManager = this.dialogLocator.get('assistant-button-manager') ?? null;
+
+			// the text of a dictation still being recorded or recognised has not reached the field yet
+			if (assistantButtonManager?.isDictationBusy === true)
+			{
+				return;
+			}
+
 			// the native send button emits a plain 'submit' in any state (including 'stop'),
 			// so a live predicate decides whether this tap stops the generation or sends text
 			if (this.messageSender.isStopStateActive())

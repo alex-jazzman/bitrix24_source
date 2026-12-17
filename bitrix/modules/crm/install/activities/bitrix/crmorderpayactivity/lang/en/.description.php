@@ -4,4 +4,4 @@ $MESS["CRM_BP_OPAY_DESC_1"] = "Changes status to Paid in the item form.";
 $MESS["CRM_BP_OPAY_DESC_2"] = "Debits funds from the customer's payment card according to the customer's preferences. Used with recurring payments.";
 $MESS["CRM_BP_OPAY_NAME"] = "Process payment";
 $MESS["CRM_BP_OPAY_NAME_1"] = "Process automatic payment";
-$MESS['CRM_BP_OPAY_NODE_DESCRIPTION'] = 'Makes an automatic payment with a saved payment method if the customer has given consent';
+$MESS['CRM_BP_OPAY_NODE_DESCRIPTION'] = 'Makes an automatic payment using a saved payment method if the customer has given their consent.';

@@ -23,4 +23,3 @@ $MESS["CRM_INTEGRATION_SMS_PROVIDER_SMSRU_ERROR_903"] = "В данный мом�
 $MESS["CRM_INTEGRATION_SMS_PROVIDER_SMSRU_ERROR_905"] = "Пользователь не указал имя (или оно меньше 2х символов)";
 $MESS["CRM_INTEGRATION_SMS_PROVIDER_SMSRU_ERROR_906"] = "Пользователь не указал фамилию (или оно меньше 2х символов)";
 $MESS["CRM_INTEGRATION_SMS_PROVIDER_SMSRU_ERROR_OTHER"] = "Системная ошибка. Необходимо повторить запрос еще раз";
-?>

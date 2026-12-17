@@ -317,7 +317,7 @@ export const Responsible = {
 				.then((result) => {
 					const errors = result?.[Endpoint.TaskStakeholderResponsibleDelegate];
 
-					if (errors?.length > 0)
+					if (errors?.[0]?.message)
 					{
 						Notifier.notifyViaBrowserProvider({
 							id: 'task-notify-add-error',

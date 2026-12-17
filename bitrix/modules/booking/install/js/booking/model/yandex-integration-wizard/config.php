@@ -10,7 +10,7 @@ return [
 	'rel' => [
 		'main.polyfill.core',
 		'booking.const',
-		'booking.provider.service.yandex-integration-wizard-service',
+		'booking.lib.yandex-cabinet-link',
 		'ui.vue3.vuex',
 	],
 	'skip_core' => true,

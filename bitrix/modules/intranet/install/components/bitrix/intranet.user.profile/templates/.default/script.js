@@ -844,21 +844,21 @@
 				return;
 			}
 
-			BX.PopupWindowManager.create({
+			const popup = BX.PopupWindowManager.create({
 				id: 'intranet-user-profile-error-popup',
-				content:
-					BX.create('div', {
-						props: {
-							style: 'max-width: 450px',
-						},
-						html: BX.Text.encode(error),
-					}),
 				closeIcon: true,
 				lightShadow: true,
 				offsetLeft: 100,
 				overlay: false,
 				contentPadding: 10,
-			}).show();
+			});
+			popup.setContent(BX.create('div', {
+				props: {
+					style: 'max-width: 450px',
+				},
+				html: BX.Text.encode(error),
+			}));
+			popup.show();
 		},
 
 		loadMoreUsers(button, revealAll = false)
@@ -1290,6 +1290,7 @@
 				}
 			}, (response) => {
 				this.hideLoader({ loader });
+				this.showErrorPopup(response?.errors?.map(({ message }) => message).join(' '));
 			});
 		},
 

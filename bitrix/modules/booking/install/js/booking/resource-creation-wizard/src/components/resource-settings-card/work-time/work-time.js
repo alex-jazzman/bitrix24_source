@@ -8,15 +8,15 @@ export const WorkTime = {
 	name: 'ResourceSettingsCardWorkTime',
 	emits: [
 		'update',
-		'updateGlobalSchedule',
-		'getGlobalSchedule',
+		'updateCompanySchedule',
+		'getCompanySchedule',
 	],
 	props: {
 		initialSlotRanges: {
 			type: Array,
 			required: true,
 		},
-		isGlobalSchedule: {
+		isCompanySchedule: {
 			type: Boolean,
 			required: true,
 		},
@@ -51,13 +51,13 @@ export const WorkTime = {
 		{
 			this.$emit('update', slotRanges);
 		},
-		updateGlobalSchedule(checked: boolean): void
+		updateCompanySchedule(checked: boolean): void
 		{
-			this.$emit('updateGlobalSchedule', checked);
+			this.$emit('updateCompanySchedule', checked);
 		},
-		getGlobalSchedule(): void
+		getCompanySchedule(): void
 		{
-			this.$emit('getGlobalSchedule');
+			this.$emit('getCompanySchedule');
 		},
 	},
 	computed: {
@@ -83,14 +83,14 @@ export const WorkTime = {
 			<WorkTimeSelector
 				:initialSlotRanges="initialSlotRanges"
 				:defaultSlotRange="defaultSlotRange"
-				:isGlobalSchedule="isGlobalSchedule"
+				:isCompanySchedule="isCompanySchedule"
 				:initialTimezone="initialTimezone"
 				:currentTimezone="currentTimezone"
 				:isCompanyScheduleAccess="isCompanyScheduleAccess"
 				:companyScheduleUrl="companyScheduleUrl"
 				@update="update"
-				@updateGlobalSchedule="updateGlobalSchedule"
-				@getGlobalSchedule="getGlobalSchedule"
+				@updateCompanySchedule="updateCompanySchedule"
+				@getCompanySchedule="getCompanySchedule"
 			/>
 		</div>
 	`,

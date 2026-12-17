@@ -15,6 +15,11 @@ jn.define('im/messenger/model/draft/src/model', (require, exports, module) => {
 			return;
 		}
 
+		if (payload.type === DraftType.edit)
+		{
+			return;
+		}
+
 		const validPayload = validate(payload);
 		const dialogId = validPayload.dialogId;
 		const existingItem = store.state.collection[dialogId];
@@ -51,6 +56,39 @@ jn.define('im/messenger/model/draft/src/model', (require, exports, module) => {
 		});
 	};
 
+	/**
+	 * @param store
+	 * @param {DraftModelState} item
+	 * @return {boolean} true when the row may be loaded into the store
+	 */
+	const prepareLocalDatabaseItem = (store, item) => {
+		const dialogId = item?.dialogId;
+		if (Type.isNil(dialogId))
+		{
+			return false;
+		}
+
+		// A delayed database read must never clear a draft already typed in the open chat.
+		if (store.state.collection[dialogId])
+		{
+			return false;
+		}
+
+		if (item.type === DraftType.edit)
+		{
+			store.commit('delete', {
+				actionName: 'setFromLocalDatabase',
+				data: {
+					dialogId,
+				},
+			});
+
+			return false;
+		}
+
+		return true;
+	};
+
 	/** @type {DraftModel} */
 	const draftModel = {
 		namespaced: true,
@@ -79,10 +117,30 @@ jn.define('im/messenger/model/draft/src/model', (require, exports, module) => {
 				});
 			},
 
+			/**
+			 * @function draftModel/setFromLocalDatabase
+			 * @param store
+			 * @param {Array<DraftModelState>} payload
+			 */
 			setFromLocalDatabase: (store, payload) => {
 				payload.forEach((item) => {
-					store.dispatch('set', item);
+					if (prepareLocalDatabaseItem(store, item))
+					{
+						store.dispatch('set', item);
+					}
 				});
+			},
+
+			/**
+			 * @function draftModel/restoreFromLocalDatabase
+			 * @param store
+			 * @param {DraftModelState} payload
+			 */
+			restoreFromLocalDatabase: (store, payload) => {
+				if (prepareLocalDatabaseItem(store, payload))
+				{
+					setDraft(store, payload, false);
+				}
 			},
 
 			/**

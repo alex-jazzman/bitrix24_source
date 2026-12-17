@@ -72,5 +72,6 @@ $arActivityDescription =
 		])
 		->setIcon(Outline::CHECK_LIST->name)
 		->setColorIndex(ActivityColorIndex::BLUE->value)
+		->set('TEST_RUN_DOCUMENT', Task::getTestRunDeclaration())
 		->toArray()
 ;

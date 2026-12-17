@@ -15,6 +15,7 @@ import {
 	Audience,
 	LinkAvailability,
 	type AudienceValue,
+	type ExternalModeValue,
 	type CatalogShareApplication,
 	type CatalogShareParticipant,
 } from './catalog-share-types';
@@ -43,6 +44,7 @@ export type CatalogShareDialogViewCallbacks = {
 	onRetryShare: () => void,
 	onRetryLink: () => void,
 	onSelectAudience: (audience: AudienceValue) => void,
+	onSelectExternal: (mode: ExternalModeValue) => void,
 	onSetMembers: (users: CatalogShareParticipant[], departments: CatalogShareParticipant[]) => void,
 	onSaveShare: () => void,
 	onCopyApplicationLink: () => void,
@@ -67,13 +69,21 @@ export type CatalogShareDialogRendering = {
 	rightButtons: Button[],
 };
 
-const AUDIENCE_MESSAGES = Object.freeze({
+export const AUDIENCE_MESSAGES = Object.freeze({
 	[Audience.OwnerOnly]: 'VIBECODECONNECTOR_CATALOG_SHARE_AUDIENCE_OWNER_ONLY',
 	[Audience.SpecificMembers]: 'VIBECODECONNECTOR_CATALOG_SHARE_AUDIENCE_SPECIFIC_MEMBERS',
 	[Audience.Portal]: 'VIBECODECONNECTOR_CATALOG_SHARE_AUDIENCE_PORTAL',
 	[Audience.Authenticated]: 'VIBECODECONNECTOR_CATALOG_SHARE_AUDIENCE_AUTHENTICATED',
 	[Audience.Public]: 'VIBECODECONNECTOR_CATALOG_SHARE_AUDIENCE_PUBLIC',
 });
+
+export const EXTERNAL_MESSAGES = Object.freeze({
+	CLOSED: 'VIBECODECONNECTOR_CATALOG_SHARE_EXTERNAL_CLOSED',
+	NETWORK: 'VIBECODECONNECTOR_CATALOG_SHARE_EXTERNAL_NETWORK',
+	PUBLIC: 'VIBECODECONNECTOR_CATALOG_SHARE_EXTERNAL_PUBLIC',
+});
+
+const EXTERNAL_MODES: ExternalModeValue[] = ['CLOSED', 'NETWORK', 'PUBLIC'];
 
 const AUDIENCES: AudienceValue[] = [
 	Audience.OwnerOnly,
@@ -102,6 +112,7 @@ export class CatalogShareDialogView
 	#tagSelector: EntityTagSelector | null = null;
 	#audienceMenu: Menu | null = null;
 	#audienceMenuOpened: boolean = false;
+	#audienceMenuBindNode: HTMLElement | null = null;
 	#snapshot: CatalogShareSnapshot | null = null;
 	#shareButton: Button | null = null;
 	#buttons: Button[] = [];
@@ -179,6 +190,11 @@ export class CatalogShareDialogView
 		{
 			this.#shareButton?.removeClass(ButtonState.DISABLED);
 		}
+	}
+
+	isShareSaveAvailable(snapshot: CatalogShareSnapshot): boolean
+	{
+		return !this.#isShareButtonDisabled(snapshot);
 	}
 
 	#renderLoading(): HTMLElement
@@ -556,7 +572,9 @@ export class CatalogShareDialogView
 		section.dataset.testid = 'vibecode-catalog-share-audience-section';
 		Dom.append(Tag.render`
 			<h3 class="vibecode-catalog__share-audience-title ui-text --sm">
-				${getMessage('VIBECODECONNECTOR_CATALOG_SHARE_AUDIENCE_TITLE')}
+				${getMessage(snapshot.share?.external
+					? 'VIBECODECONNECTOR_CATALOG_SHARE_PORTAL_TITLE'
+					: 'VIBECODECONNECTOR_CATALOG_SHARE_AUDIENCE_TITLE')}
 			</h3>
 		`, section);
 
@@ -583,6 +601,16 @@ export class CatalogShareDialogView
 		if (snapshot.status === CatalogShareViewState.MemberDraft)
 		{
 			Dom.append(this.#renderMembers(snapshot), section);
+		}
+
+		if (snapshot.draftShare?.external)
+		{
+			Dom.append(Tag.render`
+				<h3 class="vibecode-catalog__share-audience-title ui-text --sm">
+					${getMessage('VIBECODECONNECTOR_CATALOG_SHARE_EXTERNAL_TITLE')}
+				</h3>
+			`, section);
+			Dom.append(this.#renderAudience(snapshot, true), section);
 		}
 
 		return section;
@@ -658,7 +686,7 @@ export class CatalogShareDialogView
 		return application;
 	}
 
-	#renderAudience(snapshot: CatalogShareSnapshot): HTMLElement
+	#renderAudience(snapshot: CatalogShareSnapshot, external: boolean = false): HTMLElement
 	{
 		const audience = document.createElement('div');
 		audience.className = 'vibecode-catalog__share-audience';
@@ -667,26 +695,34 @@ export class CatalogShareDialogView
 			snapshot.status !== CatalogShareViewState.Audience
 			&& snapshot.status !== CatalogShareViewState.MemberDraft
 		) || snapshot.pendingAudience !== null || snapshot.ownerOnlyConfirmationRequired;
-		const currentAudience = snapshot.draftShare?.audience ?? Audience.OwnerOnly;
+		const currentValue = external
+			? snapshot.draftShare.external.mode
+			: snapshot.draftShare?.audience ?? Audience.OwnerOnly;
+		const messages = external ? EXTERNAL_MESSAGES : AUDIENCE_MESSAGES;
 		let triggerNode: HTMLElement | null = null;
 		const input = this.#createInput({
-			value: getMessage(AUDIENCE_MESSAGES[currentAudience]),
+			value: currentValue === 'LEGACY' ? '' : getMessage(messages[currentValue]),
 			readonly: true,
 			dropdown: true,
 			clickable: true,
 			stretched: true,
 			design: isDisabled ? InputDesign.Disabled : InputDesign.Grey,
-			ariaLabel: getMessage('VIBECODECONNECTOR_CATALOG_SHARE_AUDIENCE_ARIA'),
+			ariaLabel: getMessage(external
+				? 'VIBECODECONNECTOR_CATALOG_SHARE_EXTERNAL_TITLE'
+				: 'VIBECODECONNECTOR_CATALOG_SHARE_AUDIENCE_ARIA'),
 			onClick: () => {
 				if (triggerNode !== null)
 				{
-					this.#toggleAudienceMenu(triggerNode, isDisabled);
+					this.#toggleAudienceMenu(triggerNode, isDisabled, external);
 				}
 			},
 		});
 		const node = input.render();
 		triggerNode = node;
-		node.dataset.testid = 'vibecode-catalog-share-audience';
+		node.dataset.testid = external ? 'vibecode-catalog-share-external' : 'vibecode-catalog-share-audience';
+		node.setAttribute('aria-label', getMessage(external
+			? 'VIBECODECONNECTOR_CATALOG_SHARE_EXTERNAL_TITLE'
+			: 'VIBECODECONNECTOR_CATALOG_SHARE_AUDIENCE_ARIA'));
 		node.setAttribute('role', 'combobox');
 		node.setAttribute('aria-haspopup', 'listbox');
 		node.setAttribute('aria-expanded', 'false');
@@ -696,7 +732,7 @@ export class CatalogShareDialogView
 			if (!isDisabled && (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown'))
 			{
 				event.preventDefault();
-				this.#toggleAudienceMenu(node, false);
+				this.#toggleAudienceMenu(node, false, external);
 			}
 		});
 		this.#boundNodes.push(node);
@@ -705,7 +741,7 @@ export class CatalogShareDialogView
 		return audience;
 	}
 
-	#toggleAudienceMenu(bindNode: HTMLElement, isDisabled: boolean): void
+	#toggleAudienceMenu(bindNode: HTMLElement, isDisabled: boolean, external: boolean = false): void
 	{
 		if (isDisabled)
 		{
@@ -715,25 +751,47 @@ export class CatalogShareDialogView
 		if (this.#audienceMenuOpened)
 		{
 			this.#audienceMenu?.close();
-
-			return;
+			if (this.#audienceMenuBindNode === bindNode)
+			{
+				return;
+			}
 		}
 
-		const currentAudience = this.#snapshot?.draftShare?.audience ?? Audience.OwnerOnly;
-		const items = AUDIENCES.map((audienceValue) => ({
+		const share = this.#snapshot?.draftShare;
+		const currentValue = external ? share.external.mode : share?.audience ?? Audience.OwnerOnly;
+		const messages = external ? EXTERNAL_MESSAGES : AUDIENCE_MESSAGES;
+		const values = external ? EXTERNAL_MODES : AUDIENCES.filter((value) => (
+			!share?.external || (value !== Audience.Authenticated && value !== Audience.Public)
+		));
+		const field = external ? 'external' : 'audience';
+		const items = values.map((audienceValue) => ({
 			id: audienceValue,
 			dataset: {
-				testid: `vibecode-catalog-share-audience-${audienceValue.toLowerCase().replaceAll('_', '-')}`,
+				testid: `vibecode-catalog-share-${field}-${audienceValue.toLowerCase().replaceAll('_', '-')}`,
 			},
-			title: getMessage(AUDIENCE_MESSAGES[audienceValue]),
-			isSelected: audienceValue === currentAudience,
+			title: getMessage(messages[audienceValue]),
+			isSelected: audienceValue === currentValue,
 			onClick: () => {
 				this.#audienceMenu?.close();
-				this.#callbacks.onSelectAudience(audienceValue);
+				if (external)
+				{
+					this.#callbacks.onSelectExternal(audienceValue);
+				}
+				else
+				{
+					this.#callbacks.onSelectAudience(audienceValue);
+				}
 			},
 		}));
+		if (this.#audienceMenuBindNode !== bindNode)
+		{
+			this.#audienceMenu?.destroy();
+			this.#audienceMenu = null;
+		}
+
 		if (this.#audienceMenu === null)
 		{
+			this.#audienceMenuBindNode = bindNode;
 			this.#audienceMenu = new Menu({
 				closeOnItemClick: false,
 				items,
@@ -777,11 +835,6 @@ export class CatalogShareDialogView
 			...(snapshot.draftShare?.users ?? []).map(({ id }) => ['user', id]),
 			...(snapshot.draftShare?.departments ?? []).map(({ id }) => ['department', id]),
 		];
-		const items = [
-			...(snapshot.draftShare?.users ?? []).map(({ id, name }) => ({ id, entityId: 'user', title: name })),
-			...(snapshot.draftShare?.departments ?? [])
-				.map(({ id, name }) => ({ id, entityId: 'department', title: name })),
-		];
 		let tagSelector = null;
 		let memberSyncScheduled = false;
 		const scheduleMemberSync = () => {
@@ -801,7 +854,6 @@ export class CatalogShareDialogView
 		};
 		tagSelector = this.#selectorFactory({
 			id: `vibecode-catalog-share-members-${this.#application.id}`,
-			items,
 			multiple: true,
 			textBoxAutoHide: false,
 			textBoxWidth: 350,
@@ -935,6 +987,7 @@ export class CatalogShareDialogView
 	{
 		this.#audienceMenu?.destroy();
 		this.#audienceMenu = null;
+		this.#audienceMenuBindNode = null;
 		this.#audienceMenuOpened = false;
 		this.#datePicker?.destroy();
 		this.#datePicker = null;

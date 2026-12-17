@@ -8,9 +8,22 @@ jn.define('im/messenger/view/dialog/text-field', (require, exports, module) => {
 		ScheduledMessageEntryPointId,
 	} = require('im/messenger/const');
 
+	const { Type } = require('type');
 	const { Feature } = require('im/messenger/lib/feature');
+	const { LoggerManager } = require('im/messenger/lib/logger');
 	const { StateManager } = require('im/messenger/view/lib/state-manager');
 	const { ProxyView } = require('im/messenger/view/lib/proxy-view');
+
+	const logger = LoggerManager.getInstance().getLogger('view--dialog-text-field');
+
+	/**
+	 * Modes of the native dictation mode of the input panel.
+	 */
+	const DictationMode = Object.freeze({
+		off: 'off',
+		recording: 'recording',
+		transcribing: 'transcribing',
+	});
 
 	/**
 	 * @class DialogTextField
@@ -51,7 +64,13 @@ jn.define('im/messenger/view/dialog/text-field', (require, exports, module) => {
 		getAvailableEvents()
 		{
 			return {
-				[EventFilterType.selectMessagesMode]: [],
+				// the native dictation mode reports its end whatever mode the chat is in:
+				// a filtered stop would leave the record and the panel without an owner
+				[EventFilterType.selectMessagesMode]: [
+					EventType.dialog.textField.dictationStop,
+					EventType.dialog.textField.dictationCancel,
+					EventType.dialog.textField.dictationError,
+				],
 			};
 		}
 
@@ -394,6 +413,22 @@ jn.define('im/messenger/view/dialog/text-field', (require, exports, module) => {
 		}
 
 		/**
+		 * @param {Record<string, string>} ids
+		 * @return {boolean}
+		 */
+		setSpotlightIds(ids)
+		{
+			if (!this.isUiAvailable() || !Type.isFunction(this.ui.setSpotlightIds))
+			{
+				return false;
+			}
+
+			this.ui.setSpotlightIds(ids);
+
+			return true;
+		}
+
+		/**
 		 * @desc Popup menu of the input bar, anchored above the row by the native side. The choice
 		 * comes back as the actionButtonMenuItemTap event with the id of the item, a dismissal as
 		 * actionButtonMenuHidden. No-op on builds without the native contract.
@@ -423,6 +458,36 @@ jn.define('im/messenger/view/dialog/text-field', (require, exports, module) => {
 		}
 
 		/**
+		 * @desc Switches the native dictation mode of the input panel. Builds without the mode
+		 * ignore the call.
+		 * @param {object} state
+		 * @param {DictationMode[keyof DictationMode]} state.mode
+		 * @param {string} [state.caption] shown while the record is being recognised
+		 */
+		setDictationState({ mode, caption })
+		{
+			if (!this.isUiAvailable())
+			{
+				return;
+			}
+
+			if (!Type.isFunction(this.ui.setDictationState))
+			{
+				logger.warn(`${this.constructor.name}.setDictationState: the native dictation mode is missing`, mode);
+
+				return;
+			}
+
+			const state = { mode };
+			if (mode === DictationMode.transcribing && Type.isStringFilled(caption))
+			{
+				state.caption = caption;
+			}
+
+			this.ui.setDictationState(state);
+		}
+
+		/**
 		 * @param {Array<TextAction>} actions
 		 */
 		setTextActions(actions)
@@ -448,5 +513,6 @@ jn.define('im/messenger/view/dialog/text-field', (require, exports, module) => {
 
 	module.exports = {
 		DialogTextField,
+		DictationMode,
 	};
 });

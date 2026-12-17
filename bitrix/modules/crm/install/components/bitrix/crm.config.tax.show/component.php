@@ -1,10 +1,14 @@
 <?if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) die();
 
+use Bitrix\Crm\Service\Router\Page\Tax\TaxUrlProvider;
+
 if (!CModule::IncludeModule('crm'))
 {
 	ShowError(GetMessage('CRM_MODULE_NOT_INSTALLED'));
 	return;
 }
+
+$arParams = TaxUrlProvider::withDefaults($arParams, 'TAX');
 
 global $APPLICATION;
 
@@ -15,8 +19,9 @@ if (!\Bitrix\Crm\Service\Container::getInstance()->getUserPermissions()->entityT
 }
 
 $isSettingsHub = ($arParams['IS_SETTINGS_HUB'] ?? false) === true;
+$useTrustedId = $isSettingsHub || ($arParams['USE_TRUSTED_ID'] ?? false) === true;
 $taxID = isset($arParams['TAX_ID']) ? strval($arParams['TAX_ID']) : '';
-if (!$isSettingsHub && $taxID[0] <= 0)
+if (!$useTrustedId && $taxID[0] <= 0)
 {
 	$taxIDParName = isset($arParams['TAX_ID_PAR_NAME']) ? strval($arParams['TAX_ID_PAR_NAME']) : '';
 	if($taxIDParName == '')
@@ -52,13 +57,9 @@ $arResult['BACK_URL'] = CComponentEngine::MakePathFromTemplate(
 	array()
 );
 
-if ($isSettingsHub)
-{
-	$arResult['PATH_TO_TAXRATE_LIST'] = CComponentEngine::MakePathFromTemplate(
-		$arParams['PATH_TO_TAX_SHOW'],
-		['tax_id' => $arResult['TAX_ID']],
-	);
-}
+$arResult['PATH_TO_TAXRATE_LIST'] = !empty($arParams['PATH_TO_TAXRATE_LIST'])
+	? $arParams['PATH_TO_TAXRATE_LIST']
+	: CComponentEngine::MakePathFromTemplate($arParams['PATH_TO_TAX_SHOW'], ['tax_id' => $arResult['TAX_ID']]);
 
 $arResult['FIELDS'] = array();
 $arResult['FIELDS']['tab_props'][] = array(
@@ -124,6 +125,7 @@ $APPLICATION->IncludeComponent(
 		'PATH_TO_TAXRATE_ADD' => $arResult['PATH_TO_TAXRATE_ADD'],
 		'PATH_TO_TAXRATE_EDIT' => $arResult['PATH_TO_TAXRATE_EDIT'],
 		'IS_SETTINGS_HUB' => $isSettingsHub,
+		'USE_RETURN_URL' => $arResult['PATH_TO_TAXRATE_LIST'] !== '',
 		'TAX_FORM_ID' => $arResult['FORM_ID'],
 		'TAX_ID' => $arResult['TAX_ID'],
 		'EDIT_MODE' => 'N'

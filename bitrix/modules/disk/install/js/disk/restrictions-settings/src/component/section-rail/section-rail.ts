@@ -1,7 +1,7 @@
 import { Loc } from 'main.core';
 import { LiveAnnouncer } from 'ui.a11y';
 import { defineComponent, type PropType } from 'ui.vue3';
-import { HeadlineSm, TextSm } from 'ui.system.typography.vue';
+import { HeadlineXl, TextSm } from 'ui.system.typography.vue';
 
 import { type Sections } from '../../model/sections/sections';
 import { type SectionId } from '../../model/sections/types';
@@ -37,7 +37,7 @@ const TITLE_ID = 'disk-restrictions-settings-rail-title';
 export const SectionRail = defineComponent({
 	name: 'DiskRestrictionsSettingsSectionRail',
 	components: {
-		HeadlineSm,
+		HeadlineXl,
 		TextSm,
 	},
 	// <visually-hidden> is an element of ui.a11y, not a component of the section.
@@ -116,14 +116,14 @@ export const SectionRail = defineComponent({
 			:aria-labelledby="titleId"
 			data-testid="disk-restrictions-rail-box"
 		>
-			<HeadlineSm
+			<HeadlineXl
 				v-if="showTitle"
 				:id="titleId"
 				class="disk-restrictions-settings-section-rail__title"
 				data-testid="disk-restrictions-rail-title"
 			>
 				{{ title }}
-			</HeadlineSm>
+			</HeadlineXl>
 			<visually-hidden v-else :id="titleId" data-testid="disk-restrictions-rail-title">
 				{{ title }}
 			</visually-hidden>

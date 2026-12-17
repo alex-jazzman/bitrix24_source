@@ -2,8 +2,8 @@
 	display: flex;
 	margin: 19px 0 8px;
 	padding: 24px 0 15px;
-	border-top: 1px solid rgba(82,92,105,.08);
-	border-bottom: 1px solid rgba(82,92,105,.08);
+	border-top: 1px solid var(--ui-color-raw-border-556-a1, rgba(82,92,105,.08));
+	border-bottom: 1px solid var(--ui-color-raw-border-556-a1, rgba(82,92,105,.08));
 }
 
 .bizproc-automation-popup-settings__qr_img-block {

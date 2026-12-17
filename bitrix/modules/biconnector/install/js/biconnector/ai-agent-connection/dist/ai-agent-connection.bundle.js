@@ -55,6 +55,7 @@ this.BX = this.BX || {};
 
 	const BLOCK_CLASS = 'biconnector-agent-connection';
 	const TITLE_KEY = 'BICONNECTOR_AGENT_CONNECTION_TITLE';
+	const CLOSE_KEY = 'BICONNECTOR_AGENT_CONNECTION_CLOSE';
 	const TestId = Object.freeze({
 		Popup: 'biconnector-agent-connection-popup',
 		Promo: 'biconnector-agent-connection-promo',
@@ -70,7 +71,8 @@ this.BX = this.BX || {};
 		ExpiresAt: 'biconnector-agent-connection-expires-at',
 		IssueButton: 'biconnector-agent-connection-issue-btn',
 		ReissueButton: 'biconnector-agent-connection-reissue-btn',
-		RetryButton: 'biconnector-agent-connection-retry-btn'
+		RetryButton: 'biconnector-agent-connection-retry-btn',
+		Close: 'biconnector-agent-connection-close'
 	});
 	const READING_BARS = [[240, 12], [300, 12], [180, 12]];
 	const READING_BAR_RADIUS = 4;
@@ -423,12 +425,31 @@ this.BX = this.BX || {};
 		#bubble = main_core.Tag.render`<div class="${BLOCK_CLASS}" data-testid="${TestId.Popup}"></div>`;
 		#handlers;
 		#state = null;
+		#closeButton = null;
 		constructor(handlers) {
 			this.#handlers = handlers;
 			main_core.Dom.attr(this.#bubble, {
 				role: 'dialog',
 				'aria-label': getMessage$1(TITLE_KEY)
 			});
+			const onClose = handlers.onClose;
+			if (main_core.Type.isFunction(onClose)) {
+				this.#closeButton = main_core.Tag.render`
+				<button
+					type="button"
+					class="${BLOCK_CLASS}__close"
+					aria-label="${getMessage$1(CLOSE_KEY)}"
+					data-testid="${TestId.Close}"
+				>${renderIcon(ui_iconSet_api_core.Outline.CROSS_L, 24, 'var(--ui-color-base-4)')}</button>
+			`;
+				main_core.Event.bind(this.#closeButton, 'click', () => onClose());
+				main_core.Dom.addClass(this.#bubble, '--with-close');
+			}
+		}
+		setClosable(closable) {
+			if (this.#closeButton !== null) {
+				this.#closeButton.hidden = !closable;
+			}
 		}
 		getBubble() {
 			return this.#bubble;
@@ -440,6 +461,9 @@ this.BX = this.BX || {};
 			this.#state = view;
 			main_core.Dom.clean(this.#bubble);
 			main_core.Dom.append(renderPopup(view, this.#handlers), this.#bubble);
+			if (this.#closeButton !== null) {
+				main_core.Dom.append(this.#closeButton, this.#bubble);
+			}
 			fitCommandField(this.#bubble);
 		}
 		clear() {
@@ -450,6 +474,7 @@ this.BX = this.BX || {};
 
 	const FOCUS_SETTLE_MS = 0;
 	const FRAME_TAG = 'IFRAME';
+	const OVERLAY_CLASS = 'biconnector-agent-connection-overlay';
 	const isOnScreen = element => {
 		return element !== null && element.isConnected && element.getClientRects().length > 0;
 	};
@@ -481,9 +506,12 @@ this.BX = this.BX || {};
 		#closable = true;
 		#hostDocument = null;
 		#shouldApplyInitialFocus = false;
+		#centered;
+		#overlay = null;
 		constructor(options) {
 			this.#anchor = options.anchor;
 			this.#bubble = options.bubble;
+			this.#centered = options.centered === true;
 			this.#focusTrap = new ui_a11y.FocusTrap(options.bubble, {
 				initialFocus: ['first-tabbable', 'container'],
 				restoreFocus: () => {
@@ -493,18 +521,25 @@ this.BX = this.BX || {};
 			});
 			this.#popover = new ui_system_popover.Popover({
 				content: options.bubble,
-				target: options.anchor,
+				target: this.#centered ? null : options.anchor,
 				designContext: ui_system_popover.PopoverDesignContext.ContentLight,
-				positioning: {
+				positioning: this.#centered ? {
+					alignment: ui_system_popover.PopoverAlignment.Center,
+					constrainSize: true
+				} : {
 					position: ui_system_popover.PopoverPosition.Bottom,
 					alignment: ui_system_popover.PopoverAlignment.End,
 					offset: 8,
 					constrainSize: true
 				},
 				events: {
-					onShow: () => this.#watchOutside(),
+					onShow: () => {
+						this.#showOverlay();
+						this.#watchOutside();
+					},
 					onStateChange: this.#handlePopoverStateChange,
 					onHide: () => {
+						this.#hideOverlay();
 						this.#unwatchOutside();
 						options.onClose();
 					}
@@ -522,7 +557,9 @@ this.BX = this.BX || {};
 				return;
 			}
 			this.#anchor = anchor;
-			this.#popover.setTarget(anchor);
+			if (!this.#centered) {
+				this.#popover.setTarget(anchor);
+			}
 		}
 		focusContent() {
 			const activeElement = document.activeElement;
@@ -533,14 +570,31 @@ this.BX = this.BX || {};
 				this.#focusTrap.focusContainer();
 			}
 		}
+		close() {
+			if (this.#closable && this.#popover.isShown()) {
+				this.#popover.hide();
+			}
+		}
 		setClosable(closable) {
 			this.#closable = closable;
 			this.#popover.setCloseByClickOutside(closable);
 			this.#popover.setCloseByEsc(closable);
 		}
 		destroy() {
+			this.#hideOverlay();
 			this.#popover.destroy();
 			this.#focusTrap.destroy();
+		}
+		#showOverlay() {
+			if (!this.#centered || this.#overlay !== null) {
+				return;
+			}
+			this.#overlay = main_core.Tag.render`<div class="${OVERLAY_CLASS}" aria-hidden="true"></div>`;
+			main_core.Dom.append(this.#overlay, this.#bubble.ownerDocument.body);
+		}
+		#hideOverlay() {
+			main_core.Dom.remove(this.#overlay);
+			this.#overlay = null;
 		}
 		#watchOutside() {
 			this.#shouldApplyInitialFocus = true;
@@ -1038,8 +1092,10 @@ this.BX = this.BX || {};
 		#onStatusChange;
 		#lastStatus = null;
 		#announcedState = null;
+		#centered;
 		constructor(params) {
 			this.#anchor = params.anchor;
+			this.#centered = params.centered === true;
 			this.#transport = params.transport ?? connectionService;
 			this.#onStatusChange = params.onStatusChange ?? null;
 			this.#connection = new Connection(this.#transport, this.#handleStateChange);
@@ -1097,7 +1153,9 @@ this.BX = this.BX || {};
 			if (viewState !== null) {
 				this.#paint(view, this.#surface, viewState);
 			}
-			this.#surface.setClosable(state !== PopupState.AwaitIssue && state !== PopupState.AwaitReissue);
+			const closable = state !== PopupState.AwaitIssue && state !== PopupState.AwaitReissue;
+			this.#surface.setClosable(closable);
+			view.setClosable(closable);
 			this.#reportStatus(state, connection.getSnapshot());
 		};
 		#reportStatus(state, snapshot) {
@@ -1178,7 +1236,8 @@ this.BX = this.BX || {};
 			this.#view ??= new PopupView({
 				onIssue: () => this.#connection?.issue(),
 				onReissue: () => this.#connection?.reissue(),
-				onRetry: () => this.#connection?.retry()
+				onRetry: () => this.#connection?.retry(),
+				onClose: this.#centered ? () => this.#surface?.close() : null
 			});
 			return this.#view;
 		}
@@ -1186,7 +1245,8 @@ this.BX = this.BX || {};
 			this.#surface ??= new Surface({
 				anchor: this.#anchor,
 				bubble: view.getBubble(),
-				onClose: () => this.#connection?.close()
+				onClose: () => this.#connection?.close(),
+				centered: this.#centered
 			});
 			return this.#surface;
 		}

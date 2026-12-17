@@ -159,6 +159,15 @@ export default {
 	},
 
 	methods: {
+		onKeyDown(event: KeyboardEvent): void
+		{
+			if (this.action && event.key === 'Enter')
+			{
+				event.preventDefault();
+				this.executeAction();
+			}
+		},
+
 		executeAction(): void
 		{
 			if (this.action)
@@ -181,6 +190,9 @@ export default {
 		<span
 			v-else
 			@click="executeAction"
+			@keydown="onKeyDown"
+			:role="action ? 'link' : null"
+			:tabindex="action ? 0 : null"
 			:class="className"
 			:title="title"
 			:style="rowLimitStyle"

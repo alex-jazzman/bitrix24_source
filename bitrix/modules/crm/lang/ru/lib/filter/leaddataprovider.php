@@ -19,4 +19,3 @@ $MESS['CRM_LEAD_FILTER_ACTIVITY_RESPONSIBLE_IDS'] = "Ответственный 
 $MESS["CRM_LEAD_FILTER_LAST_ACTIVITY_TIME"] = "Последняя активность";
 $MESS['CRM_LEAD_FILTER_MOVED_BY_ID'] = "Кто изменил стадию";
 $MESS['CRM_LEAD_FILTER_MOVED_TIME'] = "Дата изменения стадии";
-?>

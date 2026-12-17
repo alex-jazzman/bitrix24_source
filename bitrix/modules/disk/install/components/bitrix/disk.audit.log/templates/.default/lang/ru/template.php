@@ -15,3 +15,4 @@ $MESS['DISK_AUDIT_LOG_STATE_ERROR_TITLE'] = 'Не удалось загрузи�
 $MESS['DISK_AUDIT_LOG_STATE_LICENSE_DESCRIPTION'] = 'Выберите тариф, где доступна История Диска, чтобы видеть действия с файлами и папками, изменения доступа и переходы по публичным ссылкам';
 $MESS['DISK_AUDIT_LOG_STATE_LICENSE_TITLE'] = 'История Диска недоступна на вашем тарифе';
 $MESS['DISK_AUDIT_LOG_TITLE'] = 'История Диска';
+$MESS['DISK_AUDIT_LOG_TITLE_FILES'] = 'История действий с файлами';

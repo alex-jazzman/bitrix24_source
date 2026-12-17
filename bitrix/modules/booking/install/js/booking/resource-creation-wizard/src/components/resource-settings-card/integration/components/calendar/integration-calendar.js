@@ -1,3 +1,4 @@
+import { Type } from 'main.core';
 import { createNamespacedHelpers } from 'ui.vue3.vuex';
 import { BIcon, Main } from 'ui.icon-set.api.vue';
 
@@ -11,6 +12,19 @@ import { SettingsSelector } from '../settings-selector';
 import './integration-calendar.css';
 
 const { mapGetters: mapResourceGetters, mapActions } = createNamespacedHelpers(Model.ResourceCreationWizard);
+
+const userErrorId = 'resource-creation-wizard__integration-block-users-error';
+const roomErrorId = 'resource-creation-wizard__integration-block-resource-error';
+
+function prefersReducedMotion(): boolean
+{
+	if (!Type.isFunction(window.matchMedia))
+	{
+		return false;
+	}
+
+	return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
 
 // @vue/component
 export const IntegrationCalendar = {
@@ -30,6 +44,8 @@ export const IntegrationCalendar = {
 		return {
 			entityRoomId,
 			entityUserId,
+			userErrorId,
+			roomErrorId,
 			Main,
 		};
 	},
@@ -44,6 +60,7 @@ export const IntegrationCalendar = {
 			entityCalendar: 'entityCalendar',
 			isIntegrationCalendarEnabled: 'isIntegrationCalendarEnabled',
 			invalidIntegrationCalendarUser: 'invalidIntegrationCalendarUser',
+			invalidIntegrationCalendarRoom: 'invalidIntegrationCalendarRoom',
 		}),
 		featureEnabled(): boolean
 		{
@@ -97,13 +114,29 @@ export const IntegrationCalendar = {
 
 			return this.loc('BRCW_SETTINGS_CARD_INTEGRATION_CALENDAR_SETTING_USER_ERROR_MESSAGE');
 		},
+		roomErrorMessage(): string | null
+		{
+			if (!this.isEnabled || !this.invalidIntegrationCalendarRoom)
+			{
+				return null;
+			}
+
+			return this.loc('BRCW_SETTINGS_CARD_INTEGRATION_CALENDAR_SETTING_ROOM_ERROR_ACCESS');
+		},
 	},
 	watch: {
 		invalidIntegrationCalendarUser(invalid: boolean): void
 		{
 			if (invalid)
 			{
-				this.scrollToUserField();
+				this.revealFieldError('user');
+			}
+		},
+		invalidIntegrationCalendarRoom(invalid: boolean): void
+		{
+			if (invalid)
+			{
+				this.revealFieldError('room');
 			}
 		},
 	},
@@ -111,12 +144,21 @@ export const IntegrationCalendar = {
 	{
 		this.isVisible = this.featureEnabled && this.$store.getters[`${Model.ResourceCreationWizard}/isIntegrationCalendarEnabled`];
 	},
+	mounted(): void
+	{
+		// the card is remounted on the way back from the notification step, so the watcher never fires here
+		if (this.invalidIntegrationCalendarRoom)
+		{
+			this.revealFieldError('room');
+		}
+	},
 	methods: {
 		...mapActions([
 			'updateResource',
 			'updateResourceEntityCalendar',
 			'createResourceEntityCalendar',
 			'setInvalidIntegrationCalendarUser',
+			'setInvalidIntegrationCalendarRoom',
 		]),
 		async toggleEnabled(): void
 		{
@@ -135,6 +177,7 @@ export const IntegrationCalendar = {
 			if (!this.isEnabled)
 			{
 				await this.setInvalidIntegrationCalendarUser(false);
+				await this.setInvalidIntegrationCalendarRoom(false);
 			}
 		},
 		async updateUsers(userIds: number[]): Pormise<void>
@@ -153,12 +196,24 @@ export const IntegrationCalendar = {
 			await this.updateResourceEntityCalendar({
 				locationId: locationIds.length > 0 ? (parseInt(locationIds[0], 10) ?? null) : null,
 			});
+
+			await this.setInvalidIntegrationCalendarRoom(false);
 		},
-		scrollToUserField(): void
+		revealFieldError(fieldRef: string): void
 		{
-			this.$refs.user.$el?.scrollIntoView(true, {
-				behavior: 'smooth',
-				block: 'center',
+			// the error message is rendered in the same tick, so focus it only once the field is complete
+			void this.$nextTick(() => {
+				const field = this.$refs[fieldRef]?.$el;
+				if (!Type.isElementNode(field))
+				{
+					return;
+				}
+
+				field.focus({ preventScroll: true });
+				field.scrollIntoView({
+					behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+					block: 'center',
+				});
 			});
 		},
 		switcherClick(): void
@@ -203,9 +258,13 @@ export const IntegrationCalendar = {
 			>
 				<SettingsItem
 					ref="user"
+					tabindex="-1"
+					data-testid="booking-resource-wizard-calendar-user"
 					:title="loc('BRCW_SETTINGS_CARD_INTEGRATION_CALENDAR_SETTING_USER_TITLE')"
 					:description="loc('BRCW_SETTINGS_CARD_INTEGRATION_CALENDAR_SETTING_USER_TEXT')"
 					:errorMessage="userErrorMessage"
+					:errorId="userErrorId"
+					errorTestId="booking-resource-wizard-calendar-user-error"
 				>
 					<SettingsSelector
 						:class="{ '--warning': entityCalendar?.data?.userIds.length === 0 && entityCalendar?.data?.locationId}"
@@ -214,12 +273,20 @@ export const IntegrationCalendar = {
 						:entitiesId="entityUserId"
 						:values="entityCalendar?.data.userIds ?? []"
 						:disabled="!isEnabled"
+						:describedBy="userErrorMessage ? userErrorId : null"
+						:invalid="Boolean(userErrorMessage)"
 						@change="updateUsers"
 					/>
 				</SettingsItem>
 				<SettingsItem
+					ref="room"
+					tabindex="-1"
+					data-testid="booking-resource-wizard-calendar-room"
 					:title="loc('BRCW_SETTINGS_CARD_INTEGRATION_CALENDAR_SETTING_ROOM_TITLE')"
 					:description="loc('BRCW_SETTINGS_CARD_INTEGRATION_CALENDAR_SETTING_ROOM_TEXT')"
+					:errorMessage="roomErrorMessage"
+					:errorId="roomErrorId"
+					errorTestId="booking-resource-wizard-calendar-room-error"
 				>
 					<SettingsSelector
 						id="resource-creation-wizard__integration-block-resource"
@@ -230,6 +297,8 @@ export const IntegrationCalendar = {
 						:disabled="isDisabled"
 						:emptyTitle="loc('BRCW_SETTINGS_CARD_INTEGRATION_SELECTOR_ROOM_TITLE')"
 						:emptySubtitle="loc('BRCW_SETTINGS_CARD_INTEGRATION_SELECTOR_ROOM_SUBTITLE')"
+						:describedBy="roomErrorMessage ? roomErrorId : null"
+						:invalid="Boolean(roomErrorMessage)"
 						@change="updateLocationId"
 					/>
 				</SettingsItem>

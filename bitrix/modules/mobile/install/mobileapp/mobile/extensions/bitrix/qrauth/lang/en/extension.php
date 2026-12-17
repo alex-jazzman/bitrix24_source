@@ -1,12 +1,18 @@
 <?php
-$MESS["ACCEPT_QR_AUTH"] = "Yes, proceed";
+$MESS['ACCEPT_QR_AUTH'] = 'Yes, sign in';
 $MESS["AUTH_WAIT"] = "Logging you in...";
 $MESS["DECLINE_QR_AUTH"] = "No";
 $MESS["OPEN_BROWSER"] = "Open [SIZE=13][B][COLOR=#4578E7]#DOMAIN#[/COLOR][/B][/SIZE] on your computer";
 $MESS["QRAUTH_AUTH_TITLE"] = "Open web version";
+$MESS['QR_CAMERA_ACCESS_DENIED_BOX_CLOSE_WIDGET_BUTTON'] = 'Close';
+$MESS['QR_CAMERA_ACCESS_DENIED_BOX_DESCRIPTION'] = 'Allow camera access in your device settings to scan the QR code';
+$MESS['QR_CAMERA_ACCESS_DENIED_BOX_OPEN_SETTINGS_BUTTON'] = 'Open settings';
+$MESS['QR_CAMERA_ACCESS_DENIED_BOX_TITLE'] = 'Camera access is disabled';
 $MESS["QR_HOW_TO_AUTH_MSGVER_2"] = "Log in with QR ";
 $MESS["QR_SCANNER_HINT_MSGVER_2"] = "This feature is presently not available in the mobile app. Please open Bitrix24 on your computer.";
-$MESS["QR_WARNING"] = "You are going to log in to [B]#DOMAIN#[/B]'s Bitrix24 using the QR code. Continue?";
+$MESS['QR_WARNING_DESCRIPTION_PART_1'] = 'Do you want to sign in to the Bitrix24 web version?';
+$MESS['QR_WARNING_DESCRIPTION_PART_2'] = 'Continue?';
+$MESS['QR_WARNING_DOMAIN_LINK'] = '#DOMAIN#';
 $MESS["SCAN_QR"] = "Scan the [B]QR code[/B] with your mobile camera";
 $MESS["SCAN_QR_BUTTON_MSGVER_2"] = "Scan QR code";
 $MESS["STEP_CAMERA_TITLE"] = "Scan the QR code";

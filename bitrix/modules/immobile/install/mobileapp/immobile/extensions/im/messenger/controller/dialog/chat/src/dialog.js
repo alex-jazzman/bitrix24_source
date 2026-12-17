@@ -75,6 +75,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 		getAudioRecordFormat,
 		isCopilotMentionByGestureAvailable,
 		isGuestOpeningByLink,
+		OpenlineHelper,
 	} = require('im/messenger/lib/helper');
 	const { MessengerParams } = require('im/messenger/lib/params');
 	const {
@@ -84,6 +85,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 	const { Feature } = require('im/messenger/lib/feature');
 	const { CallManager } = require('im/messenger/lib/integration/callmobile/call-manager');
 	const { ChatPermission } = require('im/messenger/lib/permission-manager');
+	const { OpenlineHeaderMenuController } = require('im/messenger/controller/dialog/lib/openline-menu');
 	const {
 		StatusField,
 		CheckInMessageHandler,
@@ -103,6 +105,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 	const { SendingService } = require('im/messenger/provider/services/sending');
 	const { AnalyticsService } = require('im/messenger/provider/services/analytics');
 	const { AnchorService } = require('im/messenger/provider/services/anchor');
+	require('im/messenger/provider/services/openline');
 
 	const { FileDownloadMenu } = require('im/messenger/controller/file-download-menu');
 	const { UsersReadMessageList } = require('im/messenger/controller/users-read-message-list');
@@ -177,7 +180,10 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 	const { InputActionManager } = require('im/messenger/controller/dialog/lib/input-action');
 	const { MessageSender } = require('im/messenger/controller/dialog/lib/message-sender');
 	const { StickerManager } = require('im/messenger/controller/dialog/lib/sticker');
-	const { AssistantButtonManager } = require('im/messenger/controller/dialog/lib/assistant-button-manager');
+	const {
+		AssistantButtonManager,
+		DICTATION_INPUT_BUTTON_ID,
+	} = require('im/messenger/controller/dialog/lib/assistant-button-manager');
 	const { AiTaskIndicationManager } = require('im/messenger/controller/dialog/lib/ai-task-indication-manager');
 	const { CopilotReasoningManager } = require('im/messenger/controller/dialog/lib/copilot-reasoning-manager');
 	const { InputRecordManager } = require('im/messenger/controller/dialog/lib/input-record');
@@ -201,8 +207,96 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 
 	const logger = getLogger('dialog--dialog');
 
+	const OPENLINE_BLOCK_REBUILD_MARGIN = 500;
+	const OPENLINE_BLOCK_TIMER_MAX_DELAY = 60 * 60 * 1000;
+
 	// the native menu groups its items by sections; the feature has one group and no heading
 	const SCHEDULED_MESSAGE_MENU_SECTION_CODE = 'scheduledMessage';
+
+	/**
+	 * @desc The extensions of the paperclip path: our own sheet, the link to the native attachment preview
+	 * and the publication of its result. They are reached only after the tap on the paperclip and the check
+	 * of the flag, so they are not loaded before that and do not weigh on the opening of a chat. The three
+	 * are requested together, so the first tap waits for one load instead of three in a row. The exports
+	 * are kept for the openings that follow; a load that did not happen is not kept, and the next tap
+	 * tries it again.
+	 */
+	const AttachExtensions = {
+		names: Object.freeze({
+			sheet: 'im:messenger/controller/attach-sheet',
+			preview: 'im:messenger/controller/dialog/lib/attach-preview',
+			previewSend: 'im:messenger/provider/services/sending/preview-send',
+		}),
+		/** @type {{ sheet: ?Object, preview: ?Object, previewSend: ?Object }} */
+		loaded: { sheet: null, preview: null, previewSend: null },
+		requireLazy,
+
+		/**
+		 * @return {Promise<{ sheet: ?Object, preview: ?Object, previewSend: ?Object }>}
+		 */
+		async load()
+		{
+			const keys = Object.keys(this.names);
+			const extensions = await Promise.all(keys.map((key) => this.loadOne(key)));
+			// a concurrent tap may have loaded what this one could not: a success is never overwritten
+			keys.forEach((key, index) => {
+				this.loaded[key] ||= extensions[index];
+			});
+
+			return this.loaded;
+		},
+
+		/**
+		 * @param {string} key
+		 * @return {Promise<?Object>}
+		 */
+		async loadOne(key)
+		{
+			if (this.loaded[key])
+			{
+				return this.loaded[key];
+			}
+
+			try
+			{
+				return await this.requireLazy(this.names[key]) ?? null;
+			}
+			catch (error)
+			{
+				logger.error('AttachExtensions.loadOne:', this.names[key], error);
+
+				return null;
+			}
+		},
+	};
+
+	/**
+	 * @desc Loads the whole path, not only the sheet: the tap on the paperclip makes one load.
+	 * @return {Promise<?Function>}
+	 */
+	const requireAttachSheet = async () => {
+		const { sheet } = await AttachExtensions.load();
+
+		return sheet?.AttachSheet ?? null;
+	};
+
+	/**
+	 * @desc Reads what the tap has already loaded with the sheet and does not load again: an extension
+	 * that did not come is tried on the next tap, not twice within one.
+	 * @return {Promise<?{ AttachPreviewLink: Function, getNativeApi: Function, PreviewSendService: Function }>}
+	 */
+	const requireAttachPreview = async () => {
+		const { preview, previewSend } = AttachExtensions.loaded;
+
+		const { AttachPreviewLink, getNativeApi } = preview ?? {};
+		const { PreviewSendService } = previewSend ?? {};
+		if (!AttachPreviewLink || !getNativeApi || !PreviewSendService)
+		{
+			return null;
+		}
+
+		return { AttachPreviewLink, getNativeApi, PreviewSendService };
+	};
 
 	/**
 	 * DTO-05: the refusals of a discussion are told apart by the code of the server, the only source of
@@ -340,6 +434,17 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			 * @type {DialogTextFieldManager}
 			 */
 			this.textField = null;
+			this.hadDictationInputButton = false;
+			/**
+			 * @private
+			 * @type {number|null}
+			 */
+			this.openlineBlockRebuildTimerId = null;
+			/**
+			 * @private
+			 * @type {number|null}
+			 */
+			this.openlineBlockRebuildDate = null;
 			/**
 			 * @private
 			 * @type {ScrollManager}
@@ -428,6 +533,18 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 
 			/**
 			 * @protected
+			 * @type {?AttachPreviewLink}
+			 */
+			this.attachPreviewLink = null;
+
+			/**
+			 * @protected
+			 * @type {?PreviewSendService}
+			 */
+			this.previewSendService = null;
+
+			/**
+			 * @protected
 			 * @type {CheckInMessageHandler}
 			 */
 			this.checkInMessageHandler = null;
@@ -513,6 +630,18 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			 * @type {boolean}
 			 */
 			this.isChatDeletedByCurrentUserFromMobile = false;
+			/**
+			 * @desc A deleted chat goes back once: a repeated deletion signal must not leave the next screen.
+			 * @private
+			 * @type {boolean}
+			 */
+			this.isDeletionBackRequested = false;
+			/**
+			 * @desc Set by the close of the screen: a lazy load awaited before it must not open anything after it.
+			 * @private
+			 * @type {boolean}
+			 */
+			this.isClosed = false;
 
 			this.isShown = true;
 			this.voiceButtonSuppressed = false;
@@ -618,6 +747,8 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			/** @private */
 			this.changeTextHandler = this.changeTextHandler.bind(this);
 			/** @private */
+			this.textSetHandler = this.textSetHandler.bind(this);
+			/** @private */
 			this.attachTapHandler = this.attachTapHandler.bind(this);
 			/** @private */
 			this.loadTopPageHandler = this.loadTopPage.bind(this);
@@ -654,6 +785,15 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			this.statusFieldTapHandler = this.statusFieldTapHandler.bind(this);
 			/** @private */
 			this.chatJoinButtonTapHandler = this.chatJoinButtonTapHandler.bind(this);
+			/** @private */
+			this.bottomButtonsPanelTapHandler = this.bottomButtonsPanelTapHandler.bind(this);
+			/** @private */
+			this.bottomButtonsPanelDisabledTapHandler = this.bottomButtonsPanelDisabledTapHandler.bind(this);
+			/**
+			 * @private
+			 * @type {string|null}
+			 */
+			this.openlineBottomPanelPendingAction = null;
 			/** @private */
 			this.messageAvatarTapHandler = this.messageAvatarTapHandler.bind(this);
 			/** @private */
@@ -705,6 +845,8 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			/** @private */
 			this.dialogUpdateHandlerRouter = this.dialogUpdateHandlerRouter.bind(this);
 			/** @private */
+			this.openlineStateUpdateHandler = this.openlineStateUpdateHandler.bind(this);
+			/** @private */
 			this.applicationStatusHandler = this.applicationStatusHandler.bind(this);
 			/** @private */
 			this.applicationOpenDialogIdHandler = this.applicationOpenDialogIdHandler.bind(this);
@@ -731,6 +873,8 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			/** @private */
 			this.callViewClosedHandler = this.callViewClosedHandler.bind(this);
 			/** @private */
+			this.appActiveHandler = this.appActiveHandler.bind(this);
+			/** @private */
 			this.syncAvailabilityChangedHandler = this.syncAvailabilityChangedHandler.bind(this);
 			/** @protected */
 			this.messageButtonTapHandler = this.messageButtonTapHandler.bind(this);
@@ -740,6 +884,8 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			this.stickerPackDeleteHandler = this.stickerPackDeleteHandler.bind(this);
 			/** @protected */
 			this.stickerPackDeleteStickersHandler = this.stickerPackDeleteStickersHandler.bind(this);
+			/** @protected */
+			this.stickerPackUpdateHandler = this.stickerPackUpdateHandler.bind(this);
 			/** @private */
 			this.scheduledMessageButtonTapHandler = this.scheduledMessageButtonTapHandler.bind(this);
 			/** @private */
@@ -840,6 +986,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 
 			this.view.textField.on(EventType.dialog.textField.quoteTap, this.quoteTapHandler);
 			this.view.textField.on(EventType.dialog.textField.changeText, this.changeTextHandler);
+			this.view.textField.on(EventType.dialog.textField.textSet, this.textSetHandler);
 			this.view.textField.on(EventType.dialog.textField.cancelQuote, this.cancelReplyHandler);
 			this.view.textField.on(EventType.dialog.textField.buttonTap, this.scheduledMessageButtonTapHandler);
 			this.view.textField.on(
@@ -850,6 +997,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 
 			this.view.statusField.on(EventType.dialog.statusField.tap, this.statusFieldTapHandler);
 			this.view.chatJoinButton.on(EventType.dialog.chatJoinButton.tap, this.chatJoinButtonTapHandler);
+			this.subscribeBottomButtonsPanelEvents();
 
 			this.headerButtonsControllerInitedPromise.then(() => {
 				this.headerButtons.subscribeViewEvents();
@@ -905,6 +1053,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			this.aiTaskIndicationManager?.finish();
 			this.textField?.unsubscribeViewEvents();
 			this.suggestsManager?.unsubscribeViewEvents();
+			this.unsubscribeBottomButtonsPanelEvents();
 			this.aiBizprocMessageHandler?.unsubscribeEvents();
 			this.footerActionManager?.unsubscribeEvents();
 			this.textSelectionManager?.unsubscribeEvents();
@@ -939,6 +1088,9 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				.on('dialoguesModel/update', this.dialogUpdateHandlerRouter)
 				.on('dialoguesModel/clearAllCounters', this.dialogClearAllCountersHandler)
 				.on('usersModel/set', this.dialogUpdateHandlerRouter)
+				.on('dialoguesModel/openlinesModel/add', this.openlineStateUpdateHandler)
+				.on('dialoguesModel/openlinesModel/update', this.openlineStateUpdateHandler)
+				.on('dialoguesModel/update', this.openlineStateUpdateHandler)
 				.on('dialoguesModel/collabModel/setGuestCount', this.collabInfoUpdateHandler)
 				.on('applicationModel/setStatus', this.applicationStatusHandler)
 				.on('applicationModel/openDialogId', this.applicationOpenDialogIdHandler)
@@ -950,6 +1102,9 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				.on('counterModel/delete', this.deleteCounterHandler)
 				.on('stickerPackModel/deletePack', this.stickerPackDeleteHandler)
 				.on('stickerPackModel/deleteStickers', this.stickerPackDeleteStickersHandler)
+				.on('stickerPackModel/addStickers', this.stickerPackUpdateHandler)
+				.on('stickerPackModel/setState', this.stickerPackUpdateHandler)
+				.on('stickerPackModel/setPack', this.stickerPackUpdateHandler)
 			;
 
 			this.footerActionManager?.subscribeStoreEvents();
@@ -961,6 +1116,8 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			this.messagePlaybackManager?.subscribeStoreEvents();
 			this.suggestsManager?.subscribeStoreEvents();
 			this.copilotReasoningManager?.subscribeStoreEvents();
+
+			this.planOpenlineBlockRebuild();
 		}
 
 		/** @protected */
@@ -978,6 +1135,9 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				.off('dialoguesModel/update', this.dialogUpdateHandlerRouter)
 				.off('dialoguesModel/clearAllCounters', this.dialogClearAllCountersHandler)
 				.off('usersModel/set', this.dialogUpdateHandlerRouter)
+				.off('dialoguesModel/openlinesModel/add', this.openlineStateUpdateHandler)
+				.off('dialoguesModel/openlinesModel/update', this.openlineStateUpdateHandler)
+				.off('dialoguesModel/update', this.openlineStateUpdateHandler)
 				.off('applicationModel/setStatus', this.applicationStatusHandler)
 				.off('applicationModel/openDialogId', this.applicationOpenDialogIdHandler)
 				.off('commentModel/setComments', this.updateCommentRouter)
@@ -988,6 +1148,9 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				.off('counterModel/delete', this.deleteCounterHandler)
 				.off('stickerPackModel/deletePack', this.stickerPackDeleteHandler)
 				.off('stickerPackModel/deleteStickers', this.stickerPackDeleteStickersHandler)
+				.off('stickerPackModel/addStickers', this.stickerPackUpdateHandler)
+				.off('stickerPackModel/setState', this.stickerPackUpdateHandler)
+				.off('stickerPackModel/setPack', this.stickerPackUpdateHandler)
 			;
 
 			this.footerActionManager?.unsubscribeStoreEvents();
@@ -1001,6 +1164,8 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			this.messagePlaybackManager?.unsubscribeStoreEvents();
 			this.suggestsManager?.unsubscribeStoreEvents();
 			this.copilotReasoningManager?.unsubscribeStoreEvents();
+
+			this.cancelOpenlineBlockRebuild();
 		}
 
 		/** @private */
@@ -1014,6 +1179,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			BX.addCustomEvent(EventType.dialog.external.close, this.closeDialogHandler);
 			BX.addCustomEvent(EventType.call.viewOpened, this.callViewOpenedHandler);
 			BX.addCustomEvent(EventType.call.viewClosed, this.callViewClosedHandler);
+			BX.addCustomEvent(EventType.app.active, this.appActiveHandler);
 
 			if (this.shouldWatchSyncAvailability() && !this.isSyncAvailabilitySubscribed)
 			{
@@ -1065,6 +1231,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			BX.removeCustomEvent(EventType.dialog.external.close, this.closeDialogHandler);
 			BX.removeCustomEvent(EventType.call.viewOpened, this.callViewOpenedHandler);
 			BX.removeCustomEvent(EventType.call.viewClosed, this.callViewClosedHandler);
+			BX.removeCustomEvent(EventType.app.active, this.appActiveHandler);
 
 			if (this.isSyncAvailabilitySubscribed)
 			{
@@ -1077,15 +1244,38 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			this.scheduledMessagePresenceManager?.unsubscribeExternalEvents();
 		}
 
-		/** @private */
-		syncAvailabilityChangedHandler()
+		/**
+		 * @protected
+		 * @return {Promise<void>}
+		 */
+		async loadDraftFromDb()
 		{
-			void syncEntryLoader.requestOnEvent();
+			const dialogId = this.getDialogId();
+			if (!Feature.isLocalStorageEnabled || this.store.getters['draftModel/getById'](dialogId))
+			{
+				return;
+			}
+
+			try
+			{
+				const draft = await serviceLocator.get('core').getRepository().draft.getByDialogId(dialogId);
+				if (draft)
+				{
+					await this.store.dispatch('draftModel/restoreFromLocalDatabase', draft);
+				}
+			}
+			catch (error)
+			{
+				logger.error(`${this.constructor.name}.loadDraftFromDb error:`, error);
+			}
 		}
 
 		/** @protected */
 		async initManagers()
 		{
+			// DraftManager restores the field from the model: a chat opened bypassing the recent list has no draft there yet
+			await this.loadDraftFromDb();
+
 			/**
 			 * @protected
 			 * @type {AttachManager}
@@ -1236,6 +1426,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				this.assistantButtonManager = new AssistantButtonManager({
 					dialogLocator: this.locator,
 					dialogType: this.getDialogWidgetType(),
+					getInputButtons: () => this.buildInputButtons(),
 				});
 			}
 
@@ -1565,7 +1756,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				if (!isCollabToolEnabled)
 				{
 					void CollabAccessService.openAccessDeniedBox();
-					this.openPerfPoint?.end();
+					this.endOpenPerfPoint();
 
 					return;
 				}
@@ -1596,11 +1787,13 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				liked: false,
 			});
 
-			const isOpenlinesChat = dialogTitleParams && dialogTitleParams.chatType === 'lines';
+			const isOpenlinesChat = OpenlineHelper.shouldUseWebDialog(
+				dialogTitleParams?.chatType === DialogType.lines ? DialogType.lines : this.getDialog()?.type,
+			);
 			if (isOpenlinesChat)
 			{
 				this.openWebDialog(options);
-				this.openPerfPoint?.end();
+				this.endOpenPerfPoint();
 
 				return;
 			}
@@ -2259,11 +2452,19 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 		}
 
 		/**
+		 * @desc Voice messages are not sent to copilot chats (direct and group); the dictation there
+		 *       has its own input button. The widget type covers the optimistic first open, when the
+		 *       dialog model is not in the store yet.
 		 * @returns {boolean}
 		 */
 		checkCanRecordAudio()
 		{
-			return true;
+			if (this.getDialogWidgetType() === DialogWidgetType.copilot)
+			{
+				return false;
+			}
+
+			return !this.getDialogHelper()?.isCopilot;
 		}
 
 		/**
@@ -2438,7 +2639,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				.finally(() => {
 					this.handleMessageNotFoundError();
 					this.view.readDelayedMessageList();
-					this.openPerfPoint?.end();
+					this.endOpenPerfPoint();
 				})
 			;
 
@@ -2679,6 +2880,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			this.pullWatchManager.subscribe();
 			this.scheduledMessagePresenceManager?.load();
 			this.setInternalState();
+			void this.draftManager?.reapplyDraft();
 
 			// the chat reaches the model only now when there is no local database to open it from, and
 			// the plate of the mark is then put into the feed by the update of the chat
@@ -3416,6 +3618,18 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 		 */
 		async closeHandler()
 		{
+			this.isClosed = true;
+			this.disposeAttachPreview();
+
+			try
+			{
+				await this.draftManager?.close();
+			}
+			catch (error)
+			{
+				logger.error(`${this.constructor.name}.closeHandler draftManager.close error:`, error);
+			}
+
 			if (this.optimisticChatManager?.isPending)
 			{
 				await this.optimisticChatManager.cancelWithSave(this.onClose);
@@ -3435,6 +3649,10 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			{
 				logger.error(`${this.constructor.name}.closeHandler onClose error:`, error);
 			}
+
+			// The chat may be closed before its first load has answered.
+			this.endOpenPerfPoint();
+			this.clearOpenlineBottomPanelPendingAction();
 
 			await this.visibilityManager.removeVisibleDialogInfoByDialogCode(this.dialogCode);
 			const dialogId = this.getDialogId();
@@ -3551,7 +3769,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 
 			if (this.isChatDeleted)
 			{
-				this.view.back();
+				this.backOnDeletion();
 
 				if (!this.isChatDeletedByCurrentUserFromMobile)
 				{
@@ -4567,6 +4785,13 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 		 */
 		chatJoinButtonTapHandler()
 		{
+			if (this.getDialogHelper()?.isOpenlines)
+			{
+				void this.handleOpenlineBottomButtonTap();
+
+				return;
+			}
+
 			// the bar of a thread with the switch off carries an explanation, not an action
 			if (this.getDialogHelper()?.threadsTurnedOff)
 			{
@@ -4591,6 +4816,206 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			{
 				this.chatService.muteChat(this.getDialogId());
 			}
+		}
+
+		/**
+		 * @private
+		 */
+		subscribeBottomButtonsPanelEvents()
+		{
+			if (!Feature.isChatBottomButtonsPanelSupported)
+			{
+				return;
+			}
+
+			this.view.bottomButtonsPanel
+				.on(EventType.dialog.bottomButtonsPanel.buttonTap, this.bottomButtonsPanelTapHandler)
+				.on(EventType.dialog.bottomButtonsPanel.disabledButtonTap, this.bottomButtonsPanelDisabledTapHandler)
+			;
+		}
+
+		/**
+		 * @private
+		 */
+		unsubscribeBottomButtonsPanelEvents()
+		{
+			if (!Feature.isChatBottomButtonsPanelSupported)
+			{
+				return;
+			}
+
+			this.view.bottomButtonsPanel
+				.off(EventType.dialog.bottomButtonsPanel.buttonTap, this.bottomButtonsPanelTapHandler)
+				.off(EventType.dialog.bottomButtonsPanel.disabledButtonTap, this.bottomButtonsPanelDisabledTapHandler)
+			;
+		}
+
+		/**
+		 * @private
+		 * @param {string} buttonId
+		 */
+		bottomButtonsPanelTapHandler(buttonId)
+		{
+			void this.handleOpenlineBottomPanelTap(buttonId);
+		}
+
+		/**
+		 * @private
+		 * @param {string} buttonId
+		 */
+		bottomButtonsPanelDisabledTapHandler(buttonId)
+		{
+			logger.log(`${this.constructor.name}.bottomButtonsPanelDisabledTapHandler: the button is disabled`, buttonId);
+		}
+
+		/**
+		 * @desc The button is looked up in the panel of the current model, so a stale tap only rereads the panel.
+		 * A done skip or finish keeps the loader: the finalizer closes the screen, and a reread would flash the input.
+		 * @private
+		 * @param {string} buttonId
+		 * @return {Promise<void>}
+		 */
+		async handleOpenlineBottomPanelTap(buttonId)
+		{
+			if (this.openlineBottomPanelPendingAction)
+			{
+				return;
+			}
+
+			const dialogId = this.getDialogId();
+			const panel = OpenlineHelper.resolveBottomPanel(ChatPermission.getOpenlineActions(dialogId));
+			if (!panel?.buttons.some(({ id }) => id === buttonId))
+			{
+				this.textField?.update();
+
+				return;
+			}
+
+			if (buttonId === 'transfer')
+			{
+				try
+				{
+					await OpenlineHeaderMenuController.getOrCreate({ dialogId, dialogLocator: this.locator })
+						.handleAction('transfer');
+				}
+				catch (error)
+				{
+					logger.error(`${this.constructor.name}.handleOpenlineBottomPanelTap transfer error:`, error);
+				}
+
+				return;
+			}
+
+			this.setOpenlineBottomPanelPendingAction(buttonId);
+
+			const service = serviceLocator.get('openline-service');
+			let isFinalized = false;
+			try
+			{
+				let isDone = false;
+				switch (buttonId)
+				{
+					case 'answer':
+						await service.answer(dialogId);
+						break;
+					case 'skip':
+						isDone = await service.skip(dialogId);
+						break;
+					case 'finish':
+						isDone = await service.finish(dialogId);
+						break;
+					default:
+						break;
+				}
+
+				if (isDone)
+				{
+					isFinalized = await service.finalizeClosedChat(dialogId);
+				}
+			}
+			catch (error)
+			{
+				logger.error(`${this.constructor.name}.handleOpenlineBottomPanelTap error:`, error);
+			}
+
+			// The finalizer reports whether it closed the screen: if it did not, the chat stays on screen,
+			// and the loader is taken off so that its buttons act again.
+			if (isFinalized)
+			{
+				return;
+			}
+
+			this.setOpenlineBottomPanelPendingAction(null);
+		}
+
+		/**
+		 * @private
+		 * @param {string|null} action
+		 */
+		setOpenlineBottomPanelPendingAction(action)
+		{
+			this.openlineBottomPanelPendingAction = action;
+			this.textField?.setOpenlinePendingAction(action);
+			this.textField?.update();
+		}
+
+		/**
+		 * @desc A request still in flight when the screen closes must not leave the panel locked for the next open.
+		 * @private
+		 */
+		clearOpenlineBottomPanelPendingAction()
+		{
+			this.openlineBottomPanelPendingAction = null;
+			this.textField?.setOpenlinePendingAction(null);
+		}
+
+		/**
+		 * @desc The button is resolved from the current model, so a stale tap does nothing,
+		 * and the panel is reread after the service has written or rolled back the model.
+		 * @private
+		 * @return {Promise<void>}
+		 */
+		async handleOpenlineBottomButtonTap()
+		{
+			const dialogId = this.getDialogId();
+			const button = OpenlineHelper.resolveBottomButton(ChatPermission.getOpenlineActions(dialogId));
+			if (!button)
+			{
+				this.textField?.update();
+
+				return;
+			}
+
+			const service = serviceLocator.get('openline-service');
+			let isFinalized = false;
+			try
+			{
+				if (button.action === 'answer')
+				{
+					await service.answer(dialogId);
+				}
+				else
+				{
+					const isDone = await service.finish(dialogId);
+					if (isDone)
+					{
+						isFinalized = true;
+						await service.finalizeClosedChat(dialogId);
+					}
+				}
+			}
+			catch (error)
+			{
+				logger.error(`${this.constructor.name}.handleOpenlineBottomButtonTap error:`, error);
+			}
+
+			// Without the dialog in the store the text field would flash the input for a moment.
+			if (isFinalized)
+			{
+				return;
+			}
+
+			this.textField?.update();
 		}
 
 		messageAvatarTapHandler(index, message)
@@ -4706,6 +5131,15 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 		}
 
 		/**
+		 * @desc Handler of the text set into the input field by the code
+		 * @param {string} text
+		 */
+		textSetHandler(text)
+		{
+			this.draftManager?.textSetHandler(text);
+		}
+
+		/**
 		 * @param {string} text
 		 */
 		updateDraft(text)
@@ -4724,6 +5158,272 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 		 */
 		attachTapHandler()
 		{
+			if (this.checkCanUseAttachSheet())
+			{
+				void this.openAttachSheet();
+
+				return;
+			}
+
+			this.openNativeAttachPicker();
+		}
+
+		/**
+		 * Our own sheet is built for the ordinary chat only. The copilot and the AI assistant keep
+		 * their own attach policy and their own entry point, and the feature does not open them.
+		 *
+		 * @private
+		 * @return {boolean}
+		 */
+		checkCanUseAttachSheet()
+		{
+			return Feature.isAttachSurfaceAvailable
+				&& [DialogWidgetType.chat, DialogWidgetType.collab].includes(this.getDialogWidgetType())
+			;
+		}
+
+		/**
+		 * The extension of the sheet arrives here, on the first opening. An extension that did not load
+		 * leaves the tap on the native picker - the way it works with the feature switched off. The same
+		 * goes for the native methods of the preview: the flag promises them, and their absence is an
+		 * integration error, not a reason for a half of the new path (`AC-043`).
+		 *
+		 * @private
+		 * @return {Promise<void>}
+		 */
+		async openAttachSheet()
+		{
+			const AttachSheet = await requireAttachSheet();
+			// the first tap waits for the load, and the chat may be closed by its end
+			if (this.isClosed)
+			{
+				return;
+			}
+
+			if (!AttachSheet)
+			{
+				logger.error(`${this.constructor.name}.openAttachSheet: attach sheet is unavailable`);
+				this.openNativeAttachPicker();
+
+				return;
+			}
+
+			if (!await this.prepareAttachPreview())
+			{
+				logger.error(`${this.constructor.name}.openAttachSheet: attachment preview is unavailable`);
+				this.openNativeAttachPicker();
+
+				return;
+			}
+
+			AttachSheet.open({
+				dialogId: this.getDialogId(),
+				allowedItems: this.visibleAttachItems(),
+				parentWidget: this.view.ui,
+				onItemSelected: (itemId) => this.attachSheetItemSelectedHandler(itemId),
+			});
+		}
+
+		/**
+		 * The sheet is already closed by the time the handler runs, so an action item starts exactly
+		 * where it starts today: after the picker is gone.
+		 *
+		 * @private
+		 * @param {string} itemId
+		 */
+		attachSheetItemSelectedHandler(itemId)
+		{
+			const action = this.getAttachItemAction(itemId);
+			if (!action)
+			{
+				AnalyticsService.getInstance().sendOpenAttachSource(this.getDialogId(), itemId);
+				void this.openAttachPreviewFromSheet(itemId);
+
+				return;
+			}
+
+			void Promise.resolve()
+				.then(() => action())
+				.catch((error) => logger.error(
+					`${this.constructor.name}.attachSheetItemSelectedHandler.catch:`,
+					error,
+				));
+		}
+
+		/**
+		 * The link is built anew for every opening of the paperclip while no path is open, so the
+		 * background and the type of the chat it passes to the preview are the current ones.
+		 *
+		 * @private
+		 * @return {Promise<boolean>} false when the extensions or the native methods are missing
+		 */
+		async prepareAttachPreview()
+		{
+			const attachPreview = await requireAttachPreview();
+			const nativeApi = attachPreview?.getNativeApi({ chatDialog: this.view.ui }) ?? null;
+			if (!nativeApi)
+			{
+				return false;
+			}
+
+			this.previewSendService ??= new attachPreview.PreviewSendService(this.locator);
+			if (!this.attachPreviewLink?.active)
+			{
+				this.attachPreviewLink = new attachPreview.AttachPreviewLink({
+					dialogId: this.getDialogId(),
+					nativeApi,
+					getText: () => this.view.getInput(),
+					chatContext: this.getAttachPreviewChatContext(),
+					onAttachRequested: (context, onItemSelected) => {
+						this.attachPreviewSheetRequestedHandler(context, onItemSelected);
+					},
+				});
+			}
+
+			return true;
+		}
+
+		/**
+		 * @private
+		 * @return {AttachPreviewChatContext}
+		 */
+		getAttachPreviewChatContext()
+		{
+			const chatContext = { dialogType: this.getDialogWidgetType() };
+			const background = this.backgroundManager?.getConfiguration();
+			if (Type.isPlainObject(background) && Object.keys(background).length > 0)
+			{
+				chatContext.background = background;
+			}
+
+			return chatContext;
+		}
+
+		/**
+		 * A source tile of the sheet opens the path of the link; the result of the preview goes to the
+		 * publication, an opening that ended without a preview gives nothing.
+		 *
+		 * @private
+		 * @param {string} sourceId
+		 * @return {Promise<void>}
+		 */
+		async openAttachPreviewFromSheet(sourceId)
+		{
+			const link = this.attachPreviewLink;
+			if (!link)
+			{
+				logger.error(`${this.constructor.name}.openAttachPreviewFromSheet: no link`, sourceId);
+
+				return;
+			}
+
+			try
+			{
+				const result = await link.openFromSheet(sourceId);
+				// a link disposed together with the dialog has nowhere to put its result
+				if (result && link === this.attachPreviewLink)
+				{
+					await this.previewSendService.handleResult(result);
+				}
+			}
+			catch (error)
+			{
+				logger.error(`${this.constructor.name}.openAttachPreviewFromSheet.catch:`, error);
+			}
+		}
+
+		/**
+		 * The sheet the link asks for. The paperclip event of the sheet is sent only by the tap on the
+		 * paperclip of the chat, so these openings show the sheet without it. The full sheet comes back over
+		 * the chat after a source closed empty (`AC-051`); the device one is raised over the native preview
+		 * and gives its choice back to the link.
+		 *
+		 * @private
+		 * @param {AttachSheetContextId} context
+		 * @param {?function(string): void} onItemSelected
+		 */
+		attachPreviewSheetRequestedHandler(context, onItemSelected)
+		{
+			const { AttachSheet, AttachSheetContext } = AttachExtensions.loaded.sheet ?? {};
+			if (!AttachSheet)
+			{
+				logger.error(`${this.constructor.name}.attachPreviewSheetRequestedHandler: no sheet`, context);
+
+				return;
+			}
+
+			const options = {
+				context,
+				dialogId: this.getDialogId(),
+				allowedItems: this.visibleAttachItems(),
+			};
+
+			if (context === AttachSheetContext.full)
+			{
+				AttachSheet.showSheet({
+					...options,
+					parentWidget: this.view.ui,
+					onItemSelected: (itemId) => this.attachSheetItemSelectedHandler(itemId),
+				});
+
+				return;
+			}
+
+			AttachSheet.showSheet({ ...options, onItemSelected });
+		}
+
+		/**
+		 * @private
+		 */
+		disposeAttachPreview()
+		{
+			this.attachPreviewLink?.dispose();
+			this.attachPreviewLink = null;
+			this.previewSendService?.dispose();
+			this.previewSendService = null;
+		}
+
+		/**
+		 * @private
+		 * @param {string} itemId
+		 * @return {?Function}
+		 */
+		getAttachItemAction(itemId)
+		{
+			const actions = {
+				[AttachPickerId.task]: () => this.entityManager.createTask(),
+				[AttachPickerId.meeting]: () => this.entityManager.createMeeting(),
+				[AttachPickerId.checkIn]: () => openCheckInDrawer(this.getDialogId()),
+				[AttachPickerId.vote]: () => {
+					this.entityManager.createVote((data) => this.voteManager.onVoteCreate(data));
+				},
+				[AttachPickerId.contact]: async () => {
+					const { ContactSender } = await requireLazy(
+						'im:messenger/controller/dialog/lib/contact-sender',
+					) ?? {};
+					if (!ContactSender)
+					{
+						logger.error(`${this.constructor.name}.getAttachItemAction: ContactSender is not available.`);
+
+						return;
+					}
+
+					return new ContactSender({
+						dialogId: this.getDialogId(),
+						messageSender: this.messageSender,
+						parentLayout: this.view.ui,
+					}).open();
+				},
+			};
+
+			return actions[itemId] ?? null;
+		}
+
+		/**
+		 * @private
+		 */
+		openNativeAttachPicker()
+		{
 			let resolveImagePickerPromise = null;
 			const closeImagePickerPromise = new Promise((resolve) => {
 				resolveImagePickerPromise = resolve;
@@ -4736,38 +5436,13 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			const closeCallback = () => resolveImagePickerPromise();
 
 			const itemSelectedCallback = (id) => {
-				const callbacks = {
-					[AttachPickerId.task]: () => this.entityManager.createTask(),
-					[AttachPickerId.meeting]: () => this.entityManager.createMeeting(),
-					[AttachPickerId.checkIn]: () => openCheckInDrawer(this.getDialogId()),
-					[AttachPickerId.vote]: () => {
-						this.entityManager.createVote((data) => this.voteManager.onVoteCreate(data));
-					},
-					[AttachPickerId.contact]: async () => {
-						const { ContactSender } = await requireLazy(
-							'im:messenger/controller/dialog/lib/contact-sender',
-						) ?? {};
-						if (!ContactSender)
-						{
-							logger.error(`${this.constructor.name}.attachTapHandler: ContactSender is not available.`);
-
-							return;
-						}
-
-						return new ContactSender({
-							dialogId: this.getDialogId(),
-							messageSender: this.messageSender,
-							parentLayout: this.view.ui,
-						}).open();
-					},
-				};
-
-				if (callbacks[id])
+				const action = this.getAttachItemAction(id);
+				if (action)
 				{
 					void closeImagePickerPromise
-						.then(() => callbacks[id]())
+						.then(() => action())
 						.catch((error) => logger.error(
-							`${this.constructor.name}.attachTapHandler.closeImagePickerPromise.catch:`,
+							`${this.constructor.name}.openNativeAttachPicker.closeImagePickerPromise.catch:`,
 							error,
 						));
 				}
@@ -5097,6 +5772,9 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 				return;
 			}
 
+			// the chat is gone or the user is out of it (ERR-006): the open preview is asked to close
+			this.attachPreviewLink?.close();
+
 			if (deleteByCurrentUserFromMobile)
 			{
 				this.isChatDeletedByCurrentUserFromMobile = true;
@@ -5113,7 +5791,7 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			// the emitter sets skipViewBack so we don't race it with our own back().
 			if (!skipViewBack)
 			{
-				this.view.back();
+				this.backOnDeletion();
 			}
 
 			if (shouldShowAlert && !this.isChatDeletedByCurrentUserFromMobile)
@@ -5128,6 +5806,30 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 		}
 
 		/* endregion event handlers */
+
+		/**
+		 * @private
+		 */
+		backOnDeletion()
+		{
+			if (this.isDeletionBackRequested)
+			{
+				return;
+			}
+
+			this.isDeletionBackRequested = true;
+			this.view.back();
+		}
+
+		/**
+		 * @desc PerfPoint allows a repeated end; the point is dropped so that every exit ends it once.
+		 * @private
+		 */
+		endOpenPerfPoint()
+		{
+			this.openPerfPoint?.end();
+			this.openPerfPoint = null;
+		}
 
 		showDeletionToast()
 		{
@@ -5345,6 +6047,137 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 		}
 
 		/**
+		 * @desc Rebuilds the text field of an open openline chat when its session or owner changes,
+		 * since the right to post depends on them.
+		 * @param {{ type: string, payload: MutationPayload }} mutation
+		 * @private
+		 */
+		openlineStateUpdateHandler(mutation)
+		{
+			if (!this.getDialogHelper()?.isOpenlines)
+			{
+				return;
+			}
+
+			const { type, payload } = mutation;
+			if (type === 'dialoguesModel/openlinesModel/add' || type === 'dialoguesModel/openlinesModel/update')
+			{
+				const chatId = this.getChatId();
+				const isCurrentChatSession = Type.isArray(payload.data)
+					&& payload.data.some((item) => Number(item.chatId) === chatId);
+				if (isCurrentChatSession)
+				{
+					this.rebuildOpenlinePanel();
+				}
+
+				return;
+			}
+
+			if (
+				type === 'dialoguesModel/update'
+				&& String(payload.data?.dialogId) === String(this.getDialogId())
+				&& !Type.isUndefined(payload.data?.fields?.owner)
+			)
+			{
+				this.rebuildOpenlinePanel();
+			}
+		}
+
+		/**
+		 * @desc The text field, the header and its "more" menu depend on the session and the owner.
+		 * @private
+		 */
+		rebuildOpenlinePanel()
+		{
+			this.textField?.update();
+			void this.redrawHeaderButtons();
+			void this.headerTitle?.renderTitle();
+			this.locator?.get('openline-header-menu')?.refresh();
+			this.planOpenlineBlockRebuild();
+		}
+
+		/**
+		 * @desc The session gets blocked by the clock when its reply window ends, with no mutation to rebuild
+		 * the panel, so the rebuild is planned for that moment. A long wait is split into portions
+		 * that recount the delay, since timers do not run while the app is suspended.
+		 * @private
+		 */
+		planOpenlineBlockRebuild()
+		{
+			this.cancelOpenlineBlockRebuild();
+			if (!this.getDialogHelper()?.isOpenlines)
+			{
+				return;
+			}
+
+			const session = this.store.getters['dialoguesModel/openlinesModel/getSession'](this.getChatId());
+			const blockDate = session?.blockDate ?? 0;
+			const delay = blockDate * 1000 - Date.now();
+			if (blockDate <= 0 || delay < 0)
+			{
+				return;
+			}
+
+			this.openlineBlockRebuildDate = blockDate;
+			if (delay + OPENLINE_BLOCK_REBUILD_MARGIN > OPENLINE_BLOCK_TIMER_MAX_DELAY)
+			{
+				this.openlineBlockRebuildTimerId = setTimeout(() => {
+					this.checkOpenlineBlockEnd();
+				}, OPENLINE_BLOCK_TIMER_MAX_DELAY);
+
+				return;
+			}
+
+			this.openlineBlockRebuildTimerId = setTimeout(() => {
+				this.openlineBlockRebuildTimerId = null;
+				this.openlineBlockRebuildDate = null;
+				this.rebuildOpenlinePanel();
+			}, delay + OPENLINE_BLOCK_REBUILD_MARGIN);
+		}
+
+		/**
+		 * @desc A portion timer or a resumed app can come after the planned reply window end:
+		 * then the panel is reread at once, otherwise the rebuild is planned again from the current clock.
+		 * @private
+		 */
+		checkOpenlineBlockEnd()
+		{
+			const plannedDate = this.openlineBlockRebuildDate;
+			if (plannedDate > 0 && plannedDate * 1000 < Date.now())
+			{
+				this.rebuildOpenlinePanel();
+
+				return;
+			}
+
+			this.planOpenlineBlockRebuild();
+		}
+
+		/** @private */
+		cancelOpenlineBlockRebuild()
+		{
+			if (this.openlineBlockRebuildTimerId)
+			{
+				clearTimeout(this.openlineBlockRebuildTimerId);
+				this.openlineBlockRebuildTimerId = null;
+			}
+
+			this.openlineBlockRebuildDate = null;
+		}
+
+		/** @private */
+		appActiveHandler()
+		{
+			this.checkOpenlineBlockEnd();
+		}
+
+		/** @private */
+		syncAvailabilityChangedHandler()
+		{
+			void syncEntryLoader.requestOnEvent();
+		}
+
+		/**
 		 * @desc The method routes the dialog handlers by the name of the action from the store
 		 * @param {Object} mutation
 		 * @param {MutationPayload<
@@ -5370,6 +6203,8 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 
 					return false;
 				}
+
+				this.assistantButtonManager?.cancelDictationIfUnavailable();
 			}
 
 			if (mutation.payload.data.fields?.type)
@@ -5464,6 +6299,13 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 					this.checkAvailableMention(mutation);
 					this.redrawHeader(mutation);
 					void this.redrawHeaderButtons();
+				if (mutation.payload.actionName !== 'set'
+					|| !Type.isUndefined(mutation.payload.data?.fields?.userCounter)
+					|| !Type.isUndefined(mutation.payload.data?.fields?.type)
+				)
+				{
+					this.textField.update();
+				}
 					break;
 				case 'mute':
 				case 'unmute':
@@ -5834,6 +6676,10 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			}
 		};
 
+		stickerPackUpdateHandler = () => {
+			void this.replyManager.refreshQuoteMediaPreviewIfNeeded();
+		};
+
 		stickerPackDeleteHandler = ({ payload }) => {
 			const { packId, packType } = payload.data;
 
@@ -6178,6 +7024,11 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 		{
 			this.messageMenu.hide();
 			const { id: messageId, messageIdList } = payload.data;
+			if (this.isEditedMessageDeleted(messageId, messageIdList))
+			{
+				this.replyManager.finishEditingMessage();
+			}
+
 			const removedDraft = await this.draftManager.removeDraftByMessageId(messageId);
 
 			if (removedDraft)
@@ -6187,6 +7038,29 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 			}
 
 			await this.messageRenderer.delete(messageIdList);
+		}
+
+		/**
+		 * @param {number|string} messageId
+		 * @param {Array<number|string>} messageIdList
+		 * @return {boolean}
+		 */
+		isEditedMessageDeleted(messageId, messageIdList)
+		{
+			if (!this.replyManager?.isEditInProcess)
+			{
+				return false;
+			}
+
+			const editMessageId = this.replyManager.getEditMessage()?.id;
+			if (!editMessageId)
+			{
+				return false;
+			}
+
+			const deletedIdList = Type.isArray(messageIdList) ? [...messageIdList, messageId] : [messageId];
+
+			return deletedIdList.some((id) => String(id) === String(editMessageId));
 		}
 
 		/**
@@ -6544,27 +7418,60 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 		}
 
 		/**
-		 * @desc Builds the input-buttons model for the native buttons API. The model owns the two
-		 * zones of additional buttons - left of the input and between the input and the send button -
-		 * and replaces whatever the native side draws in them, so a chat that gets a model has to
-		 * carry the built-in buttons itself: attach and sticker are reproduced from the very
-		 * predicates that drive the native defaults.
-		 *
-		 * Two features ask for a button of their own, each behind its own gate: the "/" of the bot
-		 * commands and the scheduling of a message. Gating them together would put out scheduling on
-		 * a portal that turned the bot commands off, so the model is skipped (undefined - the native
-		 * default set is left untouched) only when neither button belongs in this chat.
+		 * @desc Builds the native input buttons for dictation, bot commands and scheduled messages.
+		 * An explicit model replaces the native button set, so it includes attach and sticker.
 		 * @return {{ left: object[], right: object[] } | undefined}
 		 */
 		buildInputButtons()
 		{
+			if (this.assistantButtonManager?.isDictationEnabled === true)
+			{
+				this.hadDictationInputButton = true;
+				// the dictation mode takes the attachments away while it is on (SC-001, step 3)
+				const isDictationOn = this.assistantButtonManager?.isDictationBusy === true;
+				const left = this.checkCanHaveAttachments() && !isDictationOn ? [{ id: 'attach' }] : [];
+				// an explicit model replaces the whole native set, so everything the set used to hold
+				// has to be reproduced here
+				const right = [];
+				if (this.checkCanShowStickerButton())
+				{
+					right.push({ id: 'sticker' });
+				}
+
+				// while the speech is recorded the button leaves the panel: the row of the mode is in charge;
+				// while it is recognised the button comes back disabled
+				const isDictationTranscribing = this.assistantButtonManager?.isDictationTranscribing === true;
+				if (!isDictationOn || isDictationTranscribing)
+				{
+					right.push({
+						id: DICTATION_INPUT_BUTTON_ID,
+						icon: {
+							name: Icon.VOICE_TO_MESSAGE_AI.getIconName(),
+							tintColor: Color.base3.toHex(),
+						},
+						// the native side dims a disabled button and drops its taps
+						enabled: !isDictationTranscribing,
+					});
+				}
+
+				return { left, right };
+			}
+
 			const dialogHelper = this.getDialogHelper();
 			const withSlashCommand = this.checkCanShowSlashCommandButton(dialogHelper);
 			const withScheduledMessage = this.checkCanShowScheduledMessageButton(dialogHelper);
 
 			if (!withSlashCommand && !withScheduledMessage)
 			{
-				return undefined;
+				if (!this.hadDictationInputButton)
+				{
+					return undefined;
+				}
+
+				const left = this.checkCanHaveAttachments() ? [{ id: 'attach' }] : [];
+				const right = this.checkCanShowStickerButton() ? [{ id: 'sticker' }] : [];
+
+				return { left, right };
 			}
 
 			const left = [];
@@ -6864,5 +7771,5 @@ jn.define('im/messenger/controller/dialog/chat/dialog', (require, exports, modul
 		}
 	}
 
-	module.exports = { Dialog };
+	module.exports = { Dialog, AttachExtensions };
 });

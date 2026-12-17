@@ -40,3 +40,5 @@ $MESS["TSM_CHATS_LOADED"] = "Chats loaded";
 $MESS["TSM_CHAT_OPENING"] = "Opening chat \"#CHAT_NAME#\"";
 $MESS["TSM_EVENT_OPENING"] = "Opening meeting";
 $MESS["TSM_EVENT_TEMPLATES_CLOSING"] = "Hiding meeting templates";
+$MESS['TSM_MEETINGS_CHAT_ACCESSIBLE_NAME'] = 'Open chat "#CHAT_NAME#"';
+$MESS['TSM_MEETINGS_EVENT_ACCESSIBLE_NAME'] = 'Open meeting "#EVENT_NAME#", #EVENT_DATE#, #EVENT_TIME#';

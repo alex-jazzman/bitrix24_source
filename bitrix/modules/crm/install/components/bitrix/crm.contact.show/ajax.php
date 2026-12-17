@@ -118,7 +118,16 @@ if($mode === 'GET_CLIENT_INFO')
 		)
 	);
 
-	__CrmContactShowEndJsonResonse(array('DATA' => $data));
+	$response = array('DATA' => $data);
+	$isAlreadyBound = (new \Bitrix\Crm\Component\EntityDetails\ClientContacts\AlreadyBoundContacts())
+		->forClientInfo($params, $entityID)
+	;
+	if ($isAlreadyBound !== null)
+	{
+		$response['IS_ALREADY_BOUND'] = $isAlreadyBound;
+	}
+
+	__CrmContactShowEndJsonResonse($response);
 }
 if($mode === 'GET_CLIENT_INFOS')
 {

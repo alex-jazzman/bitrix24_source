@@ -2,7 +2,7 @@
 	height: 100% !important;
 	overflow: hidden;
 	//background: rgba(0, 117, 255, 0.32) !important;
-	background: #F6F8FA;
+	background: var(--ui-color-raw-bg-fff, #F6F8FA);
 }
 
 .ui-page-slider-wrapper.repeat-sale-segment-details .ui-slider-page {

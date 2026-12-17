@@ -1,8 +1,8 @@
 import { Loc } from 'main.core';
 import { defineComponent, type PropType } from 'ui.vue3';
 
-import { prepareTranscriptSegments } from '../../lib/transcript-segments';
-import type { TranscriptionBlockData, TranscriptTurn } from '../../types';
+import { formatTranscriptTime, prepareTranscriptSegments } from '../../lib/transcript-segments';
+import { type TranscriptionBlockData, type TranscriptTurn } from '../../types';
 
 export const TranscriptContent = defineComponent({
 	name: 'TranscriptContent',
@@ -16,7 +16,13 @@ export const TranscriptContent = defineComponent({
 			type: String,
 			required: true,
 		},
+		canPlayRecord: {
+			type: Boolean,
+			default: false,
+		},
 	},
+
+	emits: ['turnSelected'],
 
 	computed: {
 		turns(): TranscriptTurn[] | null
@@ -32,9 +38,12 @@ export const TranscriptContent = defineComponent({
 	methods: {
 		getTurnHeader(turn: TranscriptTurn): string
 		{
-			return Loc.getMessage('CRM_AI_REPORT_DRAWER_TRANSCRIPT_PARTICIPANT', {
-				'#NUMBER#': String(turn.participantNumber),
-				'#TIMESTAMP#': turn.startTime,
+			return `${formatTranscriptTime(turn.startSeconds)}—${formatTranscriptTime(turn.endSeconds)}`;
+		},
+		getPlayLabel(turn: TranscriptTurn): string
+		{
+			return Loc.getMessage('CRM_AI_REPORT_DRAWER_TRANSCRIPT_TIMECODE_ARIA_PLAY', {
+				'#RANGE#': this.getTurnHeader(turn),
 			}) ?? '';
 		},
 		getCopyText(): string
@@ -49,7 +58,7 @@ export const TranscriptContent = defineComponent({
 		},
 		openHelp(): void
 		{
-			const helpdeskCode = 23240682;
+			const helpdeskCode = 23_240_682;
 			const helper = (window.top as Window & {
 				BX?: { Helper?: { show: (query: string) => void } },
 			}).BX?.Helper;
@@ -67,8 +76,17 @@ export const TranscriptContent = defineComponent({
 					:data-testid="testIdPrefix + '-turn'"
 				>
 					<div class="crm-ai-report-drawer__transcript-turn-header">
+						<button
+							v-if="canPlayRecord"
+							type="button"
+							class="crm-ai-report-drawer__transcript-time --action"
+							:data-testid="testIdPrefix + '-turn-header'"
+							:aria-label="getPlayLabel(turn)"
+							@click="$emit('turnSelected', turn.startSeconds)"
+						>{{ getTurnHeader(turn) }}</button>
 						<span
-							class="crm-ai-report-drawer__transcript-participant"
+							v-else
+							class="crm-ai-report-drawer__transcript-time"
 							:data-testid="testIdPrefix + '-turn-header'"
 						>{{ getTurnHeader(turn) }}</span>
 					</div>

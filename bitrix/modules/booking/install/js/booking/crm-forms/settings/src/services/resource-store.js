@@ -1,4 +1,4 @@
-import { crmFormService } from 'booking.provider.service.crm-form-service';
+import { crmFormFeature } from 'booking.feature.crm-form';
 import type { ResourceModel } from 'booking.model.resources';
 
 class ResourceStore
@@ -18,7 +18,7 @@ class ResourceStore
 			return;
 		}
 
-		const loaded: ResourceModel[] = await crmFormService.getResources(needToLoadIds);
+		const loaded: ResourceModel[] = await crmFormFeature.getResources(needToLoadIds);
 		for (const resource: ResourceModel of loaded)
 		{
 			this.#resourcesById.set(resource.id, resource);

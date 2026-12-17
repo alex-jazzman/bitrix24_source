@@ -40,6 +40,7 @@ export type ItemDetailsComponentParams = {
 };
 
 const BACKGROUND_COLOR = 'd3d7dc';
+const VIEW_SYNC_STAGES_APPLY_EVENT = 'BX.Crm.EntityDetails.ViewSync:onStagesApply';
 const FINAL_STAGE_FIXED_ENTITY_TYPE_NAMES = new Set(['QUOTE', 'SMART_INVOICE']);
 
 class StageTransitionCancelledError extends Error
@@ -154,6 +155,7 @@ export class ItemDetailsComponent
 		this.container = document.querySelector('[data-role="crm-item-detail-container"]');
 		this.handleClosePartialEntityEditor = this.handleClosePartialEntityEditor.bind(this);
 		this.handleErrorPartialEntityEditor = this.handleErrorPartialEntityEditor.bind(this);
+		this.handleViewSyncStagesApply = this.handleViewSyncStagesApply.bind(this);
 	}
 
 	isNew(): boolean
@@ -299,16 +301,36 @@ export class ItemDetailsComponent
 			return;
 		}
 
-		const changer = CategoryChanger.renderToTarget(
-			this.categorySelectorTarget,
-			{
-				entityTypeId: this.entityTypeId,
-				entityId: this.id,
-				categoryId: this.categoryId,
-				categories: this.categories,
-				editorGuid: this.editorGuid,
-			},
+		this.subscribeCategoryChanger(
+			CategoryChanger.renderToTarget(this.categorySelectorTarget, this.getCategoryChangerParams()),
 		);
+	}
+
+	rerenderCategoriesSelector(): void
+	{
+		if (!Type.isStringFilled(this.categorySelectorTarget))
+		{
+			return;
+		}
+
+		this.subscribeCategoryChanger(
+			CategoryChanger.rerenderToTarget(this.categorySelectorTarget, this.getCategoryChangerParams()),
+		);
+	}
+
+	getCategoryChangerParams(): Object
+	{
+		return {
+			entityTypeId: this.entityTypeId,
+			entityId: this.id,
+			categoryId: this.categoryId,
+			categories: this.categories,
+			editorGuid: this.editorGuid,
+		};
+	}
+
+	subscribeCategoryChanger(changer: ?CategoryChanger): void
+	{
 		if (!changer)
 		{
 			return;
@@ -316,6 +338,34 @@ export class ItemDetailsComponent
 
 		changer.subscribe('onProgressStart', this.startProgress.bind(this));
 		changer.subscribe('onProgressStop', this.stopProgress.bind(this));
+	}
+
+	applyStagesLayout({ categoryId, categories, stages, currentStageId, isStageFlowActive }): void
+	{
+		this.categoryId = Text.toInteger(categoryId);
+		this.categories = Type.isArray(categories) ? categories : [];
+		this.stages = (Type.isArray(stages) ? stages : []).map((data) => new StageModel(data));
+		this.permissionChecker = StagePermissionChecker.createFromStageModels(this.stages);
+		this.currentStageId = currentStageId;
+		this.isStageFlowActive = isStageFlowActive;
+
+		this.rerenderStageFlow();
+		this.rerenderCategoriesSelector();
+	}
+
+	rerenderStageFlow(): void
+	{
+		const stageFlowContainer = document.querySelector('[data-role="stageflow-wrap"]');
+		if (!stageFlowContainer)
+		{
+			return;
+		}
+
+		this.stageflowChart?.closeStageDescriptionTooltip();
+		Dom.clean(stageFlowContainer);
+		this.stageflowChart = null;
+
+		this.initLoadedStageFlow(ItemDetailsChart, stageFlowContainer);
 	}
 
 	initStageFlow()
@@ -408,6 +458,7 @@ export class ItemDetailsComponent
 			'BX.Crm.ItemDetailsComponent:onClickRecurringExpose',
 			this.handleRecurringExpose.bind(this),
 		);
+		EventEmitter.subscribe(VIEW_SYNC_STAGES_APPLY_EVENT, this.handleViewSyncStagesApply);
 	}
 
 	getFinalStageName(): string
@@ -578,7 +629,7 @@ export class ItemDetailsComponent
 
 		this.startStageUpdateProgress(stage);
 
-		return Ajax.runAction('crm.controller.item.update', {
+		return Promise.resolve(Ajax.runAction('crm.controller.item.update', {
 			analyticsLabel: 'crmItemDetailsMoveItem',
 			data: {
 				entityTypeId: this.entityTypeId,
@@ -587,7 +638,7 @@ export class ItemDetailsComponent
 					stageId: stage.getStatusId()
 				}
 			}
-		}).then( () => {
+		})).then( () => {
 			this.sendAnalyticsData(Dictionary.STATUS_SUCCESS);
 
 			this.stopStageUpdateProgress();
@@ -1149,6 +1200,21 @@ export class ItemDetailsComponent
 				autoHideDelay: 6000,
 			});
 		});
+	}
+
+	handleViewSyncStagesApply(event: BaseEvent): void
+	{
+		const { entityTypeId, entityId, stages } = event.getData();
+		if (
+			Text.toInteger(entityTypeId) !== this.entityTypeId
+			|| Text.toInteger(entityId) !== this.id
+			|| !Type.isPlainObject(stages)
+		)
+		{
+			return;
+		}
+
+		this.applyStagesLayout(stages);
 	}
 
 	onCreateUserFieldSliderClose(event: BX.SidePanel.Event)

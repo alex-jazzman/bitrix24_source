@@ -27,14 +27,14 @@ $MESS['TASKS_FLOW_LIST_GUIDE_BTN'] = 'Потоки: как автоматизи�
 
 $MESS['TASKS_FLOW_LIST_FLOW_OFF'] = 'Поток выключен';
 
-$MESS['TASKS_FLOW_LIST_ANNOUNCE_LOADING'] = 'Загружаем потоки';
+$MESS['TASKS_FLOW_LIST_ANNOUNCE_LOADING'] = 'Список потоков загружается';
 $MESS['TASKS_FLOW_LIST_ANNOUNCE_FILTER_APPLIED'] = 'Фильтр применён. Найдено потоков: #COUNT#';
-$MESS['TASKS_FLOW_LIST_ANNOUNCE_FILTER_EMPTY'] = 'Фильтр применён. Потоков по вашему запросу не найдено';
+$MESS['TASKS_FLOW_LIST_ANNOUNCE_FILTER_EMPTY'] = 'Фильтр применён. Потоки не найдены';
 $MESS['TASKS_FLOW_LIST_ANNOUNCE_EMPTY'] = 'Потоков пока нет';
-$MESS['TASKS_FLOW_LIST_ANNOUNCE_EMPTY_EXTRANET'] = 'Список потоков пуст';
-$MESS['TASKS_FLOW_LIST_ANNOUNCE_PAGE_EMPTY'] = 'Потоков по вашему запросу не найдено';
+$MESS['TASKS_FLOW_LIST_ANNOUNCE_EMPTY_EXTRANET'] = 'Потоков пока нет';
+$MESS['TASKS_FLOW_LIST_ANNOUNCE_PAGE_EMPTY'] = 'Текущая страница списка пуста';
 
-$MESS['TASKS_FLOW_LIST_LOAD_ERROR'] = 'Не удалось загрузить потоки. Обновите страницу';
+$MESS['TASKS_FLOW_LIST_LOAD_ERROR'] = 'Не удалось загрузить список потоков. Обновите страницу';
 
 $MESS['TASKS_FLOW_LIST_FLOW_PINNED'] = 'Поток закреплён';
 $MESS['TASKS_FLOW_LIST_FLOW_UNPINNED'] = 'Поток откреплён';
@@ -56,5 +56,10 @@ $MESS['TASKS_FLOW_LIST_COPILOT_ADVICE_FETCHING_POPUP_DESCRIPTION'] = 'Реком
 
 $MESS['TASKS_FLOW_LIST_COPILOT_RATE_LIMIT_POPUP_TITLE'] = 'Достигнут лимит запросов к BitrixGPT';
 $MESS['TASKS_FLOW_LIST_COPILOT_RATE_LIMIT_POPUP_TITLE_MSGVER_1'] = 'Достигнут лимит запросов к #COPILOT_NAME#';
+$MESS['TASKS_FLOW_LIST_ANNOUNCE_ROW_UPDATED_ARIA'] = 'Поток #FLOW# обновлён';
+$MESS['TASKS_FLOW_LIST_ROW_ACTIONS_ARIA'] = 'Действия с потоком #FLOW#';
 $MESS['TASKS_FLOW_LIST_COPILOT_RATE_LIMIT_POPUP_DESCRIPTION'] = 'Обратитесь в поддержку, чтобы расширить лимит и продолжить работу';
 $MESS['TASKS_FLOW_LIST_COPILOT_RATE_LIMIT_POPUP_DESCRIPTION_MSGVER_1'] = 'Обратитесь в поддержку, чтобы расширить лимит и продолжить работу';
+$MESS['TASKS_FLOW_LIST_LIMIT_ARIA_TITLE'] = 'Ограничение доступа к Потокам';
+$MESS['TASKS_FLOW_LIST_LIMIT_BUSY_ERROR'] = 'Другое окно ещё открыто или закрывается. Закройте его или дождитесь закрытия и попробуйте ещё раз';
+$MESS['TASKS_FLOW_LIST_LIMIT_OPEN_ERROR'] = 'Не удалось открыть окно ограничения доступа к Потокам. Попробуйте ещё раз';

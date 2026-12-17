@@ -28,7 +28,21 @@ $MESS['BRCW_SETTINGS_CARD_NAME_LABEL'] = 'Название или имя';
 $MESS['BRCW_SETTINGS_CARD_REQUIRED_FIELD'] = 'Заполните обязательное поле';
 $MESS['BRCW_SETTINGS_CARD_TYPE_LABEL'] = 'Тип';
 $MESS['BRCW_SETTINGS_CARD_TYPE_PLACEHOLDER'] = 'Выбрать или создать';
-$MESS['BRCW_SETTINGS_CARD_TYPE_SELECTOR_SUPER_TITLE'] = 'Тип ресурса';
+$MESS['BRCW_SETTINGS_CARD_TYPE_DELETED'] = 'Тип удалён, выберите другой';
+
+$MESS['BRCW_TYPE_ITEM_RESOURCES_PLURAL_0'] = '#COUNT# ресурс';
+$MESS['BRCW_TYPE_ITEM_RESOURCES_PLURAL_1'] = '#COUNT# ресурса';
+$MESS['BRCW_TYPE_ITEM_RESOURCES_PLURAL_2'] = '#COUNT# ресурсов';
+$MESS['BRCW_TYPE_ITEM_ACTION_RENAME'] = 'Переименовать';
+$MESS['BRCW_TYPE_ITEM_ACTION_DELETE'] = 'Удалить';
+$MESS['BRCW_TYPE_ITEM_ACTION_CONFIRM'] = 'Сохранить';
+$MESS['BRCW_TYPE_ITEM_ACTION_CANCEL'] = 'Отмена';
+$MESS['BRCW_TYPE_NAME_HINT'] = 'Название видят клиенты';
+$MESS['BRCW_TYPE_NAME_ERROR_REQUIRED'] = 'Обязательное поле';
+$MESS['BRCW_TYPE_NAME_ERROR_TAKEN'] = 'Такое название уже занято, выберите другое';
+$MESS['BRCW_TYPE_NAME_ERROR_SAVE_FAILED'] = 'Не удалось сохранить название. Попробуйте ещё раз';
+$MESS['BRCW_TYPE_NAME_ERROR_TOO_LONG'] = 'Название слишком длинное, попробуйте его сократить';
+$MESS['BRCW_TYPE_RENAMED_NOTIFY'] = 'Название сохранено';
 
 $MESS['BRCW_SETTINGS_CARD_ADDITIONAL_INFO_TITLE'] = 'Информация для клиентов';
 
@@ -134,6 +148,14 @@ $MESS['BRCW_SETTINGS_CARD_INTEGRATION_SELECTOR_BTN'] = 'Выбрать';
 $MESS['BRCW_SETTINGS_CARD_INTEGRATION_SELECTOR_ROOM_TITLE'] = 'Ничего не найдено';
 $MESS['BRCW_SETTINGS_CARD_INTEGRATION_SELECTOR_ROOM_SUBTITLE'] = 'Попробуйте сформулировать иначе или создайте новую переговорную в разделе Календарь';
 
+$MESS['BRCW_SETTINGS_CARD_INTEGRATION_DEAL_TITLE'] = 'Сделка в CRM';
+$MESS['BRCW_SETTINGS_CARD_INTEGRATION_DEAL_TEXT'] = 'Сделка создаётся по каждой записи ресурса. Если выключить, новые записи сохранятся без сделок. Уже созданные сделки не изменятся — новую сделку можно создать из карточки записи';
+$MESS['BRCW_SETTINGS_CARD_INTEGRATION_DEAL_SETTING_CATEGORY_TITLE'] = 'Воронка для сделок';
+$MESS['BRCW_SETTINGS_CARD_INTEGRATION_DEAL_SETTING_CATEGORY_TEXT'] = 'Сделки по записям ресурса создаются на первой стадии воронки — сработают её роботы и бизнес-процессы';
+$MESS['BRCW_SETTINGS_CARD_INTEGRATION_DEAL_SETTING_CATEGORY_EMPTY'] = 'Нет воронок, в которых можно создавать сделки. Обратитесь к администратору Битрикс24';
+$MESS['BRCW_SETTINGS_CARD_INTEGRATION_DEAL_SETTING_CATEGORY_HIDDEN'] = 'Скрытая воронка';
+$MESS['BRCW_SETTINGS_CARD_INTEGRATION_DEAL_SETTING_CATEGORY_ERROR_MESSAGE'] = 'Воронка удалена, выберите другую';
+
 $MESS['BRCW_SETTINGS_CARD_SERVICES_SKUS_TITLE'] = 'Услуги';
 $MESS['BRCW_SETTINGS_CARD_SERVICES_SKUS_TEXT'] = 'Добавьте услуги, которые можно выбрать вместе с этим ресурсом. Клиенты увидят их, когда будут записываться. [helpdesk]Подробнее[/helpdesk]';
 $MESS['BRCW_SETTINGS_CARD_SERVICES_SKUS_PLACEHOLDER'] = 'Найти или создать услугу';
@@ -141,6 +163,9 @@ $MESS['BRCW_SETTINGS_CARD_SERVICES_SKUS_WARNING'] = 'Недостаточно п
 $MESS['BRCW_SETTINGS_CARD_SERVICES_SKUS_HIDDEN_ITEM'] = 'Услуги скрыты';
 $MESS['BRCW_SETTINGS_CARD_SERVICES_SKUS_RECENT_EMPTY_STATE_TITLE_MSGVER_1'] = 'Здесь будут ваши услуги';
 $MESS['BRCW_SETTINGS_CARD_SERVICES_SKUS_RECENT_EMPTY_STATE_SUBTITLE_MSGVER_1'] = 'Добавьте первую услугу, чтобы клиенты могли записываться самостоятельно';
+
+$MESS['BRCW_SETTINGS_CARD_OVERBOOKING_TITLE'] = 'Овербукинг';
+$MESS['BRCW_SETTINGS_CARD_OVERBOOKING_TEXT'] = 'Помогает снизить риск простоя ресурса из-за отмен записей: на занятое время можно записать ещё одного клиента. Если выключить настройку, для этого ресурса нельзя будет создавать или изменять записи так, чтобы они пересекались по времени';
 
 $MESS['BRCW_NOTIFICATION_CARD_TARIFF_INFO_TITLE'] = 'Уведомления';
 $MESS['BRCW_NOTIFICATION_CARD_TARIFF_INFO_DESCRIPTION'] = 'Настройте, какие уведомления получат клиенты и менеджеры после записи. Автоматические напоминания и подтверждения помогут клиентам не забыть о визите, а уведомления для менеджеров помогут отследить неподтверждённые записи. [helpdesk]Подробнее[/helpdesk]';
@@ -174,3 +199,7 @@ $MESS['BRCW_NOTIFICATION_CARD_LATE_AI_HELPER_TEXT_FIRST'] = 'Автоматич�
 $MESS['BRCW_NOTIFICATION_CARD_LATE_AI_HELPER_TEXT_SECOND'] = 'Позвонить через #time# после начала записи';
 $MESS['BRCW_NOTIFICATION_CARD_CANCELLATION_AI_HELPER_TEXT_FIRST'] = 'AI позвонит клиенту после того, как он сам отменит запись. Помогает вернуть клиента и предложить альтернативное время. [helpdesk]Подробнее[/helpdesk]';
 $MESS['BRCW_NOTIFICATION_CARD_CANCELLATION_AI_HELPER_TEXT_SECOND'] = 'Звонить #time# после отмены записи';
+$MESS['BRCW_SAVE_ERROR_MESSAGE'] = 'Не удалось сохранить ресурс, попробуйте ещё раз';
+$MESS['BRCW_SETTINGS_CARD_INTEGRATION_CALENDAR_SETTING_ROOM_ERROR_ACCESS'] = 'Нет доступа к этой переговорной, выберите другую';
+$MESS['BRCW_SETTINGS_CARD_NAME_COPY_DESCRIPTION'] = 'Настройки перенесены из исходного ресурса — проверьте их перед сохранением.';
+$MESS['BRCW_TITLE_COPY'] = 'Копия ресурса';

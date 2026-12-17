@@ -15,6 +15,7 @@ jn.define('im/messenger/controller/sidebar-v2/utils/file', (require, exports, mo
 	const { ErrorType, RestMethod } = require('im/messenger/const');
 	const { DiskService, getRestErrorCode } = require('im/messenger/provider/services/disk');
 	const { showDeleteFileAlert } = require('im/messenger/lib/ui/alert');
+	const { showGalleryAccessAlert } = require('im/messenger/controller/dialog/lib/message-menu');
 	const {
 		SidebarFileDeleteService,
 	} = require('im/messenger/controller/sidebar-v2/services/file-delete-service');
@@ -51,6 +52,18 @@ jn.define('im/messenger/controller/sidebar-v2/utils/file', (require, exports, mo
 		showToast({
 			icon: Icon.DOWNLOAD,
 			message: Loc.getMessage('IMMOBILE_SIDEBAR_V2_FILE_ACTION_MENU_DOWNLOAD_TO_DEVICE_SUCCESS'),
+		});
+	}
+
+	/**
+	 * A video note goes to the gallery of the device, with the words the menu of a message says after
+	 * the same save.
+	 */
+	function showVideoToGallerySuccessToast()
+	{
+		showToast({
+			icon: Icon.IMAGE,
+			message: Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_MESSAGE_MENU_DOWNLOAD_VIDEO_TO_DEVICE_SUCCESS'),
 		});
 	}
 
@@ -111,11 +124,14 @@ jn.define('im/messenger/controller/sidebar-v2/utils/file', (require, exports, mo
 	 * runs under the loading indicator, and an indicator already hidden must not be asked for its
 	 * error state a second time.
 	 *
+	 * A video note is put into the gallery of the device and every other file into its file storage.
+	 *
 	 * @param {string} fileUrl
+	 * @param {boolean} isVideoNote
 	 * @param {PerfPoint} point the measurement the caller opened at the tap
 	 * @returns {Promise<void>}
 	 */
-	async function saveFileToDevice(fileUrl, point)
+	async function saveFileToDevice(fileUrl, isVideoNote, point)
 	{
 		const fileDownloadUrl = withCurrentDomain(fileUrl);
 
@@ -153,17 +169,31 @@ jn.define('im/messenger/controller/sidebar-v2/utils/file', (require, exports, mo
 			// shown before the person agreed to save would be worse than the silence there was here.
 			// A cancelled dialog leaves the answer unspoken altogether, and then nothing is said to the
 			// person either - which is what a cancelled action deserves.
-			await utils.saveFile(localPath);
+			await (isVideoNote ? utils.saveToLibrary(localPath) : utils.saveFile(localPath));
 		}
 		catch (error)
 		{
 			logger.error('saveFileToDevice: save:', error);
-			showDownloadToDeviceFailureToast();
+			if (isVideoNote && String(error).includes('Authorization denied'))
+			{
+				showGalleryAccessAlert();
+			}
+			else
+			{
+				showDownloadToDeviceFailureToast();
+			}
 
 			return;
 		}
 
-		showDownloadToDeviceSuccessToast();
+		if (isVideoNote)
+		{
+			showVideoToGallerySuccessToast();
+		}
+		else
+		{
+			showDownloadToDeviceSuccessToast();
+		}
 	}
 
 	/**
@@ -208,7 +238,7 @@ jn.define('im/messenger/controller/sidebar-v2/utils/file', (require, exports, mo
 
 		try
 		{
-			await saveFileToDevice(fileUrl, point);
+			await saveFileToDevice(fileUrl, isVideoNote, point);
 		}
 		finally
 		{

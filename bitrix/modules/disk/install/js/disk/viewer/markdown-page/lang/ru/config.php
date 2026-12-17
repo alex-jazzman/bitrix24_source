@@ -14,6 +14,7 @@ $MESS['DISK_MARKDOWN_PAGE_LEAVE_TITLE'] = 'Изменения не сохран�
 $MESS['DISK_MARKDOWN_PAGE_NEW_VERSION'] = 'Появилась новая версия файла';
 $MESS['DISK_MARKDOWN_PAGE_NEW_VERSION_RELOAD'] = 'Обновить';
 $MESS['DISK_MARKDOWN_PAGE_SAVE_NETWORK_ERROR'] = 'Нет связи с сервером. Изменения не сохранены';
+$MESS['DISK_MARKDOWN_PAGE_EDITOR_DARK_THEME_ARIA'] = 'Тёмная тема редактора';
 $MESS['DISK_MARKDOWN_PAGE_PREVIEW_ERROR'] = 'Не удалось показать предпросмотр. На сохранение изменений это не влияет';
 $MESS['DISK_MARKDOWN_PAGE_PREVIEW_LOADING_ARIA'] = 'Предпросмотр загружается';
 $MESS['DISK_MARKDOWN_PAGE_PREVIEW_REGION_ARIA'] = 'Предпросмотр документа';

@@ -606,6 +606,17 @@ jn.define('im/messenger/lib/src/feature', (require, exports, module) => {
 			return Feature.nativeFeature?.isFeatureEnabled('chat_action_panel_more') ?? false;
 		}
 
+		/**
+		 * Native bottom buttons panel of the chat ('chat_bottom_buttons_panel').
+		 * Release builds keep it off until the native side passes QA.
+		 *
+		 * @return {boolean}
+		 */
+		static get isChatBottomButtonsPanelSupported()
+		{
+			return Feature.nativeFeature?.isFeatureEnabled('chat_bottom_buttons_panel') ?? false;
+		}
+
 		static get isTabsWidgetApiV2Supported()
 		{
 			return Feature.nativeFeature.isFeatureEnabled('tabswidget_api_v2');
@@ -738,6 +749,36 @@ jn.define('im/messenger/lib/src/feature', (require, exports, module) => {
 			return Feature.nativeFeature.isFeatureEnabled('chat_stickers');
 		}
 
+		/**
+		 * Playback of animated stickers: the WEBM capability of the native layer and nothing else.
+		 * A sticker already saved plays wherever the client can play it, whatever the server says
+		 * about new uploads - the rollout of the server limits the upload alone. Without the
+		 * capability an animated sticker is drawn by its still frame.
+		 *
+		 * @return {boolean}
+		 */
+		static get isAnimatedStickerPlaybackAvailable()
+		{
+			return Feature.nativeFeature.isFeatureEnabled('chat_animated_stickers_webm');
+		}
+
+		/**
+		 * Upload of animated stickers: the video option of the sticker pack form and the tiles it
+		 * plays. Requires all three sources at once:
+		 *   - server rollout flag animatedStickersAvailable from getImFeatures() (IM_FEATURES snapshot);
+		 *   - native 'chat_animated_stickers_webm': WEBM playback, the form plays the tiles it takes;
+		 *   - native 'media_video_metadata': video metadata and frame extraction.
+		 *
+		 * @return {boolean}
+		 */
+		static get isAnimatedStickerUploadAvailable()
+		{
+			return MessengerParams.getImFeatures().animatedStickersAvailable === true
+				&& this.isAnimatedStickerPlaybackAvailable
+				&& Feature.nativeFeature.isFeatureEnabled('media_video_metadata')
+			;
+		}
+
 		static get isCopilotSelectModelEnabled()
 		{
 			return MessengerParams.getCopilotSelectModelEnabled();
@@ -805,6 +846,18 @@ jn.define('im/messenger/lib/src/feature', (require, exports, module) => {
 			return MessengerParams.isOpenlinesInMessengerAvailable();
 		}
 
+		/**
+		 * Server rollout flag of the native openline chat. Depends on the V2 openlines list:
+		 * without it the recent tab is still the legacy im.recent component.
+		 *
+		 * @return {boolean}
+		 */
+		static get isOpenlinesNativeDialogAvailable()
+		{
+			return Feature.isOpenlinesInMessengerAvailable
+				&& MessengerParams.isOpenlinesNativeDialogAvailable();
+		}
+
 		static get isAiTaskCreationUISupported()
 		{
 			return Feature.nativeFeature.isFeatureEnabled('chat_ai_task_create');
@@ -858,6 +911,19 @@ jn.define('im/messenger/lib/src/feature', (require, exports, module) => {
 			return MessengerParams.getImFeatures().isCopilotFileUploadAvailable;
 		}
 
+		/**
+		 * Entry point of our own attach sheet and of the new gallery screen behind it.
+		 * The native half is not a formality: a build without the capability has no such screen at
+		 * all, so the server rollout alone would open an empty surface.
+		 */
+		static get isAttachSurfaceAvailable()
+		{
+			return (
+				(Feature.nativeFeature?.isFeatureEnabled('chat_attach_surface_v1') ?? false)
+				&& MessengerParams.isAttachSurfaceAvailable()
+			);
+		}
+
 		static get isTasksRecentListAvailable()
 		{
 			return MessengerParams.getTasksRecentListAvailable();
@@ -899,6 +965,28 @@ jn.define('im/messenger/lib/src/feature', (require, exports, module) => {
 		static get isAgentButtonAvailable()
 		{
 			return MessengerParams.getImFeatures().isAiAssistantAgentModeAvailable;
+		}
+
+		/**
+		 * Voice dictation in a one-to-one chat with the copilot.
+		 *
+		 * Triple-gating:
+		 *   - server flag isCopilotDictationAvailable from getImFeatures(), false as well when
+		 *     the recognition is inactive on the portal;
+		 *   - build flag NativeFeatureName.chatDictationPanel — the input panel has the dictation mode;
+		 *   - build flag NativeFeatureName.mediaVoiceRecorder — the build ships the voice recorder.
+		 *
+		 * nativeRequire('media').voiceRecorder is not a signal: iOS exports the key in every build.
+		 *
+		 * @return {boolean}
+		 */
+		static get isDictationAvailable()
+		{
+			return (
+				MessengerParams.getImFeatures().isCopilotDictationAvailable === true
+				&& Feature.nativeFeature.isFeatureEnabled(NativeFeatureName.chatDictationPanel)
+				&& Feature.nativeFeature.isFeatureEnabled(NativeFeatureName.mediaVoiceRecorder)
+			);
 		}
 
 		static get isAiRequestTemplatesAvailable()
@@ -959,6 +1047,11 @@ jn.define('im/messenger/lib/src/feature', (require, exports, module) => {
 			return Feature.nativeFeature?.isFeatureEnabled('ws_empty_filter') ?? false;
 		}
 
+		static get isWelcomeScreenCreationGeometryEnabled()
+		{
+			return Feature.nativeFeature?.isFeatureEnabled('welcome_screen_creation_geometry_v1') === true;
+		}
+
 		static get isWelcomeScreenLayoutComponentSupported()
 		{
 			return Feature.nativeFeature?.isFeatureEnabled('welcome_screen_layout_component') ?? false;
@@ -1001,6 +1094,19 @@ jn.define('im/messenger/lib/src/feature', (require, exports, module) => {
 		static get isMessageBlockFooterSupported()
 		{
 			return Feature.nativeFeature?.isFeatureEnabled('chat_builder_buttons') ?? false;
+		}
+
+		/**
+		 * Native capability for a footer element without a caption ('chat_builder_footer_icon_only'):
+		 * a build that declares it accepts a button or chip with an empty text and draws only its icon.
+		 *
+		 * The key is set at build time and is the same for iOS and Android.
+		 *
+		 * @return {boolean}
+		 */
+		static get isMessageBlockFooterIconOnlySupported()
+		{
+			return Feature.nativeFeature?.isFeatureEnabled('chat_builder_footer_icon_only') ?? false;
 		}
 
 		/**

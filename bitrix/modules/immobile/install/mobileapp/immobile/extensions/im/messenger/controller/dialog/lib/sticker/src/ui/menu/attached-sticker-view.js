@@ -4,6 +4,7 @@
 jn.define('im/messenger/controller/dialog/lib/sticker/src/ui/menu/attached-sticker-view', (require, exports, module) => {
 	const { Type } = require('type');
 	const { SafeImage } = require('layout/ui/safe-image');
+	const { StickerHelper } = require('im/messenger/lib/helper');
 
 	const PREVIEW_SIZE = 272;
 
@@ -12,9 +13,13 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/ui/menu/attached-stick
 	 */
 	class StickerAttachedMenuView extends LayoutComponent
 	{
+		/**
+		 * The view is static on purpose: it lives over the context menu and closes on release,
+		 * so an animated sticker is shown by its frame.
+		 */
 		render()
 		{
-			const { uri } = this.props.stickerData;
+			const uri = StickerHelper.getStillUri(this.props.stickerData);
 			const { width, height } = this.#getPreviewSize();
 
 			return View(
@@ -26,7 +31,7 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/ui/menu/attached-stick
 				},
 				SafeImage({
 					withShimmer: true,
-					uri: Type.isStringFilled(uri) ? uri : '',
+					uri: uri ?? '',
 					style: {
 						width,
 						height,

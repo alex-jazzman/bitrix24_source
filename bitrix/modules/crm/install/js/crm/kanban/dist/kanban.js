@@ -104,7 +104,9 @@ this.BX.CRM = this.BX.CRM || {};
 			// transport, and "the stage is changed" on top of it would contradict it
 			if (this.#isShowNotify && !grid.hasRejectedStatusResults(data)) {
 				let code = grid.getData().entityType;
-				if (code.startsWith('DYNAMIC')) {
+				if (code === 'SMART_INVOICE') {
+					code = 'INVOICE';
+				} else if (code.startsWith('DYNAMIC') || code.startsWith('SMART_')) {
 					code = 'DYNAMIC';
 				}
 
@@ -604,6 +606,24 @@ this.BX.CRM = this.BX.CRM || {};
 			});
 		}
 	}
+
+	/**
+	 * Numbers the stages in the order of the board the way crm.kanban numbers them after it has placed a stage.
+	 */
+	function renumberStageRealSorts(columns) {
+		let realSort = 0;
+		for (const column of columns) {
+			const data = column.getData();
+			if (!main_core.Type.isStringFilled(getStageType(data))) {
+				continue;
+			}
+			realSort += 10;
+			column.setData({
+				...data,
+				real_sort: realSort
+			});
+		}
+	}
 	function getStageTargetColumn(stage, columns, ignoredColumn = null) {
 		if (getStageType(stage) === 'WIN') {
 			return null;
@@ -970,8 +990,18 @@ this.BX.CRM = this.BX.CRM || {};
 
 	let stageEditorLoadPromise = null;
 
+	// The required fields form of a lead conversion: the converter handles its close and the card waits for the result.
+	const CONVERTER_EDITOR_ID = 'entity-converter-editor';
 	// Kanban::BLOCK_SIZE: the answer of the server never carries more items than this.
 	const LOAD_NEW_PORTION_SIZE = 20;
+	// Explicit trap, not the default one: the default is only put on when the installation has
+	// ui.a11y.useFocusTrapInDialogs turned on, and without it the keyboard never gets into the submenu
+	// of the group actions panel. The panel takes submenu options as a JSON string only.
+	const PANEL_SUBMENU_OPTIONS = JSON.stringify({
+		focusTrap: {
+			initialFocus: 'container'
+		}
+	});
 	function loadStageEditor() {
 		stageEditorLoadPromise ??= main_core.Runtime.loadExtension('crm.stage.editor').then(({
 			StageEditor
@@ -1078,6 +1108,24 @@ this.BX.CRM = this.BX.CRM || {};
 			this.stageAnalyticsLabels = new StageLabels(options.stageAnalyticsLabels);
 			Grid.Instance = this;
 			this.initCurrentLiveFilterAjaxParams();
+			this.notifySystemFieldFilterHint(this.getData().systemFieldFilterHint);
+		}
+
+		/**
+		 * Tells the reader that the filter went without the conditions over the fields hidden from them.
+		 * The server sends the text only when it dropped such a condition.
+		 *
+		 * @param {?string} text
+		 */
+		notifySystemFieldFilterHint(text) {
+			if (!main_core.Type.isStringFilled(text)) {
+				return;
+			}
+			ui_notification.UI.Notification.Center.notify({
+				id: 'crm-system-field-filter-conditions-dropped',
+				content: main_core.Text.encode(text),
+				autoHideDelay: 5000
+			});
 		}
 		initCurrentLiveFilterAjaxParams() {
 			const gridId = this.getData().gridId;
@@ -1701,7 +1749,7 @@ this.BX.CRM = this.BX.CRM || {};
 				}
 			});
 			BX.addCustomEvent(window, 'Crm.PartialEditorDialog.Close', (editor, params) => {
-				if (params.isCancelled && this.itemMoving.item) {
+				if (params.isCancelled && editor?.getId() !== CONVERTER_EDITOR_ID && this.itemMoving?.item) {
 					this.moveItem(this.itemMoving.item, this.itemMoving.oldColumn, this.itemMoving.oldNextSiblingId);
 				}
 			});
@@ -2118,6 +2166,25 @@ this.BX.CRM = this.BX.CRM || {};
 		}
 
 		/**
+		 * Add item to the column at its place by the current sorting.
+		 * @param {Object} data
+		 * @returns {void}
+		 */
+		addItemBySorting(data) {
+			const column = this.getColumn(data.columnId);
+			const beforeItem = BX.CRM.Kanban.Sort.Sorter.createWithCurrentSortType(column.getItems()).calcBeforeItemByParams(data.data.sort);
+
+			// The sorter names no item when the place is the top of the column.
+			if (!beforeItem) {
+				this.addItemTop(data);
+				return;
+			}
+			data.targetId = beforeItem.getId();
+			column.incPrice(data.data.price);
+			this.addItem(data);
+		}
+
+		/**
 		 *
 		 * @param {BX.CRM.Kanban.Item} item
 		 */
@@ -2201,19 +2268,7 @@ this.BX.CRM = this.BX.CRM || {};
 				}
 				// first checking if targetColumn require some fields
 				else if (main_core.Type.isArrayFilled(this.getRequiredFieldsForColumnId(targetColumnId, itemData)) && targetColumnId !== currentColumnId) {
-					// check required fm fields
-					if (itemData.required_fm) {
-						const newRequired = [];
-						const requiredFieldNames = this.getRequiredFieldsForColumnId(targetColumnId, itemData);
-						for (let j = 0, cc = requiredFieldNames.length; j < cc; j++) {
-							const requiredName = requiredFieldNames[j];
-							if (items[i].isRequiredFmField(requiredName) || !items[i].isValidFmFieldName(requiredName)) {
-								newRequired.push(requiredName);
-							}
-						}
-						itemData.required[targetColumnId] = newRequired;
-					}
-					if (main_core.Type.isArrayFilled(this.getRequiredFieldsForColumnId(targetColumnId, itemData))) {
+					if (main_core.Type.isArrayFilled(this.getUnfilledRequiredFields(targetColumnId, items[i]))) {
 						error = true;
 						if (itemsCount === i + 1) {
 							this.resetMultiSelectMode();
@@ -2279,9 +2334,11 @@ this.BX.CRM = this.BX.CRM || {};
 		 * @param {boolean} forceUpdate Force update entity.
 		 * @param {boolean} onlyItems
 		 * @param {boolean} useAnimation
+		 * @param {int[]} bySortingIds Ids of the items a push announced without drawing them.
 		 * @returns {Promise}
 		 */
-		loadNew(id, force, forceUpdate, onlyItems, useAnimation) {
+		loadNew(id, force, forceUpdate, onlyItems, useAnimation, bySortingIds) {
+			const idsBySorting = Array.isArray(bySortingIds) ? bySortingIds.map(Number) : [];
 			if (document.hidden) {
 				return Promise.reject(new Error('Tab is not active'));
 			}
@@ -2370,6 +2427,8 @@ this.BX.CRM = this.BX.CRM || {};
 									}
 								} else if (item.id && this.getColumn(item.columnId) === null) {
 									BX.onCustomEvent(this, "Kanban.Column:render");
+								} else if (item.id && idsBySorting.includes(Number(item.id))) {
+									this.addItemBySorting(item);
 								} else if (item.id) {
 									this.addItemTop(item);
 								}
@@ -3036,31 +3095,8 @@ this.BX.CRM = this.BX.CRM || {};
 
 			// first checking if targetColumn require some fields
 			if (main_core.Type.isArrayFilled(this.getRequiredFieldsForColumnId(columnId, itemData)) && this.itemMoving.oldColumn.getId() !== targetColumn.getId() && !item.isChangedInPullRequest()) {
-				// check required fm fields
-				if (itemData.required_fm) {
-					const newRequired = [];
-					const requiredFieldNames = this.getRequiredFieldsForColumnId(columnId, itemData);
-					for (let i = 0, c = requiredFieldNames.length; i < c; i++) {
-						const key = requiredFieldNames[i];
-						if (item.isRequiredFmField(key) || !item.isValidFmFieldName(key)) {
-							newRequired.push(requiredFieldNames[i]);
-						}
-					}
-					itemData.required[columnId] = newRequired;
-				}
-
-				// if the item was loaded from a pull request, remove the required fields already set there
-				if (item.rawData && typeof item.rawData === 'object') {
-					const requiredFields = this.getRequiredFieldsForColumnId(columnId, itemData);
-					for (var i = 0, c = requiredFields.length; i < c; i++) {
-						var key = requiredFields[i];
-						if (!(typeof item.rawData[key] === 'undefined' || item.rawData[key] === null || item.rawData[key] === '' || Array.isArray(item.rawData[key]) && !item.rawData[key].length)) {
-							requiredFields.splice(i, 1);
-						}
-					}
-					itemData.required[columnId] = requiredFields;
-				}
-				if ((main_core.Type.isArrayFilled(itemData.required?.[columnId]) || main_core.Type.isArrayFilled(itemData.required.ALL)) && this.getTypeInfoParam('isQuickEditorEnabled')) {
+				const requiredFields = this.getUnfilledRequiredFields(columnId, item);
+				if (main_core.Type.isArrayFilled(requiredFields) && this.getTypeInfoParam('isQuickEditorEnabled')) {
 					this.itemMoving.newColumn = targetColumn;
 					this.itemMoving.newNextSibling = beforeItem;
 					// back to the prev place
@@ -3072,7 +3108,6 @@ this.BX.CRM = this.BX.CRM || {};
 						this.resetMultiSelectMode();
 					} else {
 						// show editor
-						const requiredFields = this.getRequiredFieldsForColumnId(columnId, itemData);
 						this.openPartialEditor(item.getId(), columnId, requiredFields);
 						main_core.Dom.addClass(item.layout.container, "main-kanban-item-waiting");
 					}
@@ -3669,6 +3704,10 @@ this.BX.CRM = this.BX.CRM || {};
 				}
 				this.removeItems();
 				this.loadData(data);
+				if (main_core.Type.isStringFilled(filterId)) {
+					// only an apply of the filter, not every reload of the board after an action
+					this.notifySystemFieldFilterHint(data.systemFieldFilterHint);
+				}
 				restoredFromDropZoneStages.forEach((stageId, itemId) => {
 					this.getItem(itemId)?.setRestoredFromDropZoneStage(stageId);
 				});
@@ -4237,6 +4276,9 @@ this.BX.CRM = this.BX.CRM || {};
 		 * @return void
 		 */
 		onPartialEditorClose(sender, eventParams) {
+			if (sender?.getId() === CONVERTER_EDITOR_ID) {
+				return;
+			}
 			main_core.Dom.removeClass(this.itemMoving.item.layout.container, "main-kanban-item-waiting");
 			if (eventParams.isCancelled) {
 				return;
@@ -4246,7 +4288,10 @@ this.BX.CRM = this.BX.CRM || {};
 			if (eventParams.entityData) {
 				var itemData = this.itemMoving.item.getData();
 				var newColumnId = this.itemMoving.newColumn.getId();
-				const requiredKeys = this.getRequiredFieldsForColumnId(newColumnId, itemData);
+
+				// the fields the editor was opened with: a multifield the server has counted
+				// as filled may be absent from the saved data and is not asked for again
+				const requiredKeys = this.getUnfilledRequiredFields(newColumnId, this.itemMoving.item);
 				if (main_core.Type.isArrayFilled(requiredKeys)) {
 					let itrError = false;
 					const deletedFM = {};
@@ -4343,6 +4388,29 @@ this.BX.CRM = this.BX.CRM || {};
 				return [];
 			}
 			return [...(itemData.required?.[columnId] ?? []), ...(itemData.required?.ALL ?? [])];
+		}
+
+		/**
+		 * The required fields the item still has to fill to enter the column.
+		 * The server sends the multifields as empty and tells in `required_fm` which
+		 * of them the item has filled, and a pull update brings the filled values in
+		 * `rawData`. The required map of the item is only read: a cancelled move must
+		 * not change what the next move asks for.
+		 *
+		 * @param {string} columnId
+		 * @param {BX.CRM.Kanban.Item} item
+		 * @returns {string[]}
+		 */
+		getUnfilledRequiredFields(columnId, item) {
+			const itemData = item.getData();
+			const fieldNames = new Set(this.getRequiredFieldsForColumnId(columnId, itemData));
+			return [...fieldNames].filter(fieldName => {
+				if (itemData.required_fm && item.isValidFmFieldName(fieldName) && !item.isRequiredFmField(fieldName)) {
+					return false;
+				}
+				const pullValue = main_core.Type.isObject(item.rawData) ? item.rawData[fieldName] : undefined;
+				return main_core.Type.isNil(pullValue) || pullValue === '' || main_core.Type.isArray(pullValue) && pullValue.length === 0;
+			});
 		}
 
 		/**
@@ -4721,6 +4789,7 @@ this.BX.CRM = this.BX.CRM || {};
 				id: "kanban_column",
 				text: main_core.Loc.getMessage("CRM_KANBAN_PANEL_STAGE"),
 				items: items,
+				submenuOptions: PANEL_SUBMENU_OPTIONS,
 				icon: "/bitrix/js/crm/kanban/images/crm-kanban-actionpanel-status.svg"
 			});
 			/* endregion */
@@ -4787,7 +4856,8 @@ this.BX.CRM = this.BX.CRM || {};
 				id: 'kanban_category',
 				text: main_core.Loc.getMessage('CRM_KANBAN_PANEL_CATEGORY2'),
 				icon: '/bitrix/js/crm/kanban/images/crm-kanban-actionpanel-fulling.svg',
-				items
+				items,
+				submenuOptions: PANEL_SUBMENU_OPTIONS
 			});
 		}
 		appendRestartAutomationAction() {
@@ -5315,6 +5385,520 @@ this.BX.CRM = this.BX.CRM || {};
 		}
 	}
 
+	const MAX_NAMES = 3;
+	const CONTACT_DETAILS_URL = '/crm/contact/details/#ID#/';
+	class OtherContacts {
+		#data;
+		#miniCards = [];
+		#hoverHandlers = [];
+		#generation = 0;
+		#showHint;
+		#hideHint;
+		constructor(options) {
+			this.#data = options.data;
+			const noop = () => {};
+			this.#showHint = main_core.Type.isFunction(options.showHint) ? options.showHint : noop;
+			this.#hideHint = main_core.Type.isFunction(options.hideHint) ? options.hideHint : noop;
+		}
+		destroy() {
+			this.#generation++;
+			this.#hoverHandlers.forEach(([element, eventName, handler]) => main_core.Event.unbind(element, eventName, handler));
+			this.#hoverHandlers = [];
+			this.#miniCards.forEach(miniCard => miniCard.destroy());
+			this.#miniCards = [];
+		}
+		render() {
+			this.destroy();
+			const value = main_core.Tag.render`
+			<div class="crm-kanban-item-fields-item-value crm-kanban-item-other-contacts"></div>
+		`;
+			const items = main_core.Type.isArray(this.#data.items) ? this.#data.items.slice(0, MAX_NAMES) : [];
+			items.forEach(item => {
+				main_core.Dom.append(this.#renderName(item), value);
+			});
+			const rest = this.#renderRest();
+			if (rest) {
+				main_core.Dom.append(rest, value);
+			}
+			return main_core.Tag.render`
+			<div class="crm-kanban-item-fields-item --other-contacts" data-testid="crm-kanban-item-other-contacts">
+				${value}
+			</div>
+		`;
+		}
+		#renderName(item) {
+			const id = main_core.Text.toInteger(item.id);
+			const title = main_core.Type.isString(item.title) ? item.title : '';
+			const href = main_core.Type.isStringFilled(item.url) ? item.url : CONTACT_DETAILS_URL.replace('#ID#', String(id));
+			const name = main_core.Tag.render`
+			<a class="crm-kanban-item-other-contacts-name" href="${main_core.Text.encode(href)}">${main_core.Text.encode(title)}</a>
+		`;
+			this.#bindMiniCard(name, id);
+			return name;
+		}
+		#bindMiniCard(element, contactId) {
+			let isHovered = false;
+			let isLoading = false;
+			let isCreated = false;
+			const generation = this.#generation;
+			const onLeave = () => {
+				isHovered = false;
+			};
+			const onEnter = () => {
+				isHovered = true;
+				if (isLoading || isCreated) {
+					return;
+				}
+				isLoading = true;
+				void main_core.Runtime.loadExtension('crm.mini-card').then(({
+					EntityMiniCard
+				}) => {
+					if (generation !== this.#generation) {
+						return;
+					}
+					const miniCard = new EntityMiniCard({
+						entityTypeId: BX.CrmEntityType.enumeration.contact,
+						entityId: contactId,
+						bindElement: element
+					});
+					isCreated = true;
+					this.#miniCards.push(miniCard);
+
+					// The mini card listens to the hover itself; replay the one that loaded it.
+					if (isHovered) {
+						element.dispatchEvent(new MouseEvent('mouseenter'));
+					}
+				}).catch(() => {
+					isLoading = false;
+				});
+			};
+			main_core.Event.bind(element, 'mouseenter', onEnter);
+			main_core.Event.bind(element, 'mouseleave', onLeave);
+			this.#hoverHandlers.push([element, 'mouseenter', onEnter], [element, 'mouseleave', onLeave]);
+		}
+		#renderRest() {
+			const link = main_core.Type.isStringFilled(this.#data.link) ? this.#data.link : null;
+			if (this.#data.isOverLimit === true) {
+				return this.#renderOverLimit(link);
+			}
+			const restCount = main_core.Text.toInteger(this.#data.restCount);
+			if (restCount <= 0) {
+				return null;
+			}
+			const text = main_core.Loc.getMessage('CRM_KANBAN_ITEM_RELATED_FIELD_MORE', {
+				'#COUNT#': restCount
+			});
+			const more = this.#renderRestElement(link, 'crm-kanban-item-other-contacts-more');
+			main_core.Dom.attr(more, 'data-testid', 'crm-kanban-item-other-contacts-more');
+			more.textContent = text;
+			if (link !== null) {
+				main_core.Dom.attr(more, 'aria-label', main_core.Loc.getMessagePlural('CRM_KANBAN_ITEM_OTHER_CONTACTS_MORE_ARIA', restCount, {
+					'#COUNT#': restCount
+				}));
+			}
+			return more;
+		}
+		#renderOverLimit(link) {
+			const hint = main_core.Loc.getMessage('CRM_KANBAN_ITEM_OTHER_CONTACTS_OVER_LIMIT_HINT');
+			const label = new ui_system_label.Label({
+				value: '?',
+				style: ui_system_label.LabelStyle.FILLED_NO_ACCENT
+			}).render();
+			const wrapper = this.#renderRestElement(link, 'crm-kanban-item-other-contacts-over-limit');
+			main_core.Dom.attr(wrapper, 'data-testid', 'crm-kanban-item-other-contacts-over-limit');
+			main_core.Dom.append(label, wrapper);
+			if (link !== null) {
+				main_core.Dom.attr(wrapper, 'aria-label', main_core.Loc.getMessage('CRM_KANBAN_ITEM_OTHER_CONTACTS_OVER_LIMIT_ARIA'));
+			}
+
+			// One hint for the mouse and the keyboard instead of a title that only the mouse gets.
+			main_core.Event.bind(wrapper, 'mouseenter', () => this.#showHint(hint, wrapper));
+			main_core.Event.bind(wrapper, 'mouseleave', () => this.#hideHint());
+			main_core.Event.bind(wrapper, 'focus', () => this.#showHint(hint, wrapper));
+			main_core.Event.bind(wrapper, 'blur', () => this.#hideHint());
+			return wrapper;
+		}
+
+		/**
+		 * Without the link of the deal there is nowhere to go, so the element is plain text, not a link.
+		 */
+		#renderRestElement(link, className) {
+			if (link === null) {
+				return main_core.Dom.create('span', {
+					props: {
+						className
+					}
+				});
+			}
+			return main_core.Dom.create('a', {
+				props: {
+					className
+				},
+				attrs: {
+					href: link
+				}
+			});
+		}
+	}
+
+	const CHANNEL_PHONE = 'phone';
+	const CHANNEL_EMAIL = 'email';
+	const CHANNEL_IM = 'im';
+	const CHANNEL_WEB = 'web';
+	const CLIENT_TYPES = {
+		contact: 'CRM_CONTACT',
+		company: 'CRM_COMPANY'
+	};
+	const CHANNEL_HREF_PREFIXES = {
+		[CHANNEL_PHONE]: 'tel:',
+		[CHANNEL_EMAIL]: 'mailto:'
+	};
+
+	/**
+	 * @typedef {{value: string, title: string, href?: string}} KanbanRelatedFieldValue
+	 * @typedef {{
+	 *     owner: 'contact'|'company'|'parent',
+	 *     ownerEntityTypeId: number,
+	 *     ownerId: number,
+	 *     ownerTitle: string,
+	 *     fieldTitle: string,
+	 *     label: string,
+	 *     channel: 'phone'|'email'|'im'|'web'|null,
+	 *     values: KanbanRelatedFieldValue[],
+	 * }} KanbanRelatedFieldData
+	 */
+
+	/**
+	 * Draws the values of a related field of a kanban card: the first value and "more N" with a menu of the rest.
+	 * Values are plain text and are never put into markup.
+	 *
+	 * @param {KanbanRelatedFieldData} related
+	 * @param {Function} onChannelClick
+	 * @returns {HTMLElement}
+	 */
+	function renderRelatedValues(related, onChannelClick) {
+		const values = main_core.Type.isArray(related?.values) ? related.values : [];
+		const container = main_core.Dom.create('div', {
+			props: {
+				className: 'crm-kanban-item-fields-item-value --related'
+			}
+		});
+		if (values.length === 0) {
+			return container;
+		}
+		main_core.Dom.append(renderValue(related, values[0], onChannelClick), container);
+		const restValues = values.slice(1);
+		if (restValues.length > 0) {
+			main_core.Dom.append(renderMoreButton(related, restValues, onChannelClick), container);
+		}
+		return container;
+	}
+	function renderValue(related, item, onChannelClick) {
+		const value = String(item.value ?? '');
+		const className = 'crm-kanban-item-fields-item-related-value';
+		const itemHref = getItemHref(related, item, value);
+		if (related.channel === CHANNEL_WEB || itemHref !== null) {
+			const href = itemHref;
+			if (href === null) {
+				return createText(value, className);
+			}
+			return main_core.Dom.create('a', {
+				props: {
+					className: `${className} --link`,
+					title: value
+				},
+				attrs: {
+					href,
+					target: '_blank',
+					rel: 'noopener noreferrer'
+				},
+				text: value
+			});
+		}
+		const channelItem = getChannelItem(related, item);
+		if (channelItem === null) {
+			return createText(value, className);
+		}
+		const hrefPrefix = CHANNEL_HREF_PREFIXES[channelItem.type] ?? null;
+		const element = hrefPrefix === null ? main_core.Dom.create('button', {
+			props: {
+				className: `${className} --link --button`,
+				title: value
+			},
+			attrs: {
+				type: 'button'
+			},
+			text: value
+		}) : main_core.Dom.create('a', {
+			props: {
+				className: `${className} --link`,
+				title: value
+			},
+			attrs: {
+				href: `${hrefPrefix}${value}`
+			},
+			text: value
+		});
+		main_core.Event.bind(element, 'click', event => {
+			event.preventDefault();
+			event.stopPropagation();
+			onChannelClick(channelItem);
+		});
+		return element;
+	}
+	function renderMoreButton(related, restValues, onChannelClick) {
+		const button = main_core.Dom.create('button', {
+			props: {
+				className: 'crm-kanban-item-fields-item-related-more'
+			},
+			attrs: {
+				type: 'button',
+				'aria-haspopup': 'menu',
+				'aria-expanded': 'false'
+			},
+			text: main_core.Loc.getMessage('CRM_KANBAN_ITEM_RELATED_FIELD_MORE', {
+				'#COUNT#': restValues.length
+			})
+		});
+		main_core.Event.bind(button, 'click', event => {
+			event.preventDefault();
+			event.stopPropagation();
+			showRestMenu(related, restValues, onChannelClick, button);
+		});
+		return button;
+	}
+	function showRestMenu(related, restValues, onChannelClick, bindElement) {
+		const menu = new main_popup.Menu({
+			id: `crm-kanban-related-values-${main_core.Text.getRandom()}`,
+			bindElement,
+			items: restValues.map(item => getMenuItem(related, item, onChannelClick)),
+			autoHide: true,
+			closeByEsc: true,
+			// Keeps the keyboard inside the menu and returns the focus to "more N" on close.
+			focusTrap: {
+				initialFocus: 'container'
+			},
+			angle: true,
+			offsetLeft: 20,
+			zIndex: 1200,
+			events: {
+				onPopupClose: () => {
+					bindElement.setAttribute('aria-expanded', 'false');
+					menu.destroy();
+				}
+			}
+		});
+		bindElement.setAttribute('aria-expanded', 'true');
+		menu.show();
+		return menu;
+	}
+	function getMenuItem(related, item, onChannelClick) {
+		const value = String(item.value ?? '');
+		const title = String(item.title ?? '');
+		const text = title !== '' && title !== value ? `${value} (${title})` : value;
+		const webHref = getItemHref(related, item, value);
+		if (webHref !== null) {
+			return {
+				text,
+				onclick: (event, menuItem) => {
+					window.open(webHref, '_blank', 'noopener,noreferrer');
+					menuItem.getMenuWindow()?.close();
+				}
+			};
+		}
+		const channelItem = getChannelItem(related, item);
+		if (channelItem === null) {
+			return {
+				text
+			};
+		}
+		return {
+			text,
+			onclick: (event, menuItem) => {
+				onChannelClick(channelItem);
+				menuItem.getMenuWindow()?.close();
+			}
+		};
+	}
+
+	/**
+	 * @returns {{value: string, type: string, clientType: string, clientId: number}|null}
+	 */
+	function getChannelItem(related, item) {
+		const value = String(item.value ?? '');
+		const type = related.channel;
+		const clientType = CLIENT_TYPES[related.owner] ?? null;
+		if (clientType === null || ![CHANNEL_PHONE, CHANNEL_EMAIL, CHANNEL_IM].includes(type) || value === '' || type === CHANNEL_IM && !isInternalMessenger(item, value)) {
+			return null;
+		}
+		return {
+			value,
+			type,
+			clientType,
+			clientId: main_core.Text.toInteger(related.ownerId)
+		};
+	}
+	function isInternalMessenger(item, value) {
+		return value.startsWith('imol|') || ['BITRIX24', 'OPENLINE', 'IMOL'].includes(item.valueType);
+	}
+	function getItemHref(related, item, value) {
+		if (related.channel === CHANNEL_WEB) {
+			return getItemWebHref(item, value);
+		}
+		if (related.channel === CHANNEL_IM && !isInternalMessenger(item, value)) {
+			return /^(https?:\/\/|skype:|viber:\/\/)\S+$/i.test(item.href ?? '') ? item.href : null;
+		}
+		return null;
+	}
+	function createText(value, className) {
+		return main_core.Dom.create('span', {
+			props: {
+				className,
+				title: value
+			},
+			text: value
+		});
+	}
+
+	/**
+	 * The server leads a site by the template of its subtype (VK, Facebook and so on); a value of a former response
+	 * has no href.
+	 *
+	 * @returns {string|null}
+	 */
+	function getItemWebHref(item, value) {
+		const href = main_core.Type.isStringFilled(item.href) ? item.href : '';
+		if (/^https?:\/\/\S+$/i.test(href)) {
+			return href;
+		}
+		return getWebHref(value);
+	}
+
+	/**
+	 * A site is usually typed without a scheme, so such a value leads to https:// like in CCrmFieldMulti.
+	 * Any other scheme (javascript:, data:, ftp: and so on) is not a link.
+	 *
+	 * @returns {string|null}
+	 */
+	function getWebHref(value) {
+		if (/^https?:\/\/\S+$/i.test(value)) {
+			return value;
+		}
+
+		// A host with an optional port and path; a colon not followed by a port means a scheme.
+		// "@" and "\" in the host lead to another host: bank.com@evil.com, \\evil.com.
+		if (/^[^\s#/:?@\\]+(:\d+)?([#/?]\S*)?$/.test(value)) {
+			return `https://${value}`;
+		}
+		return null;
+	}
+
+	const OWNER_ICON_URLS = {
+		contact: '/bitrix/images/crm/grid_icons/contact.svg',
+		company: '/bitrix/images/crm/grid_icons/company.svg'
+	};
+
+	/**
+	 * @typedef {import('./related-field-values').KanbanRelatedFieldData} KanbanRelatedFieldData
+	 * @typedef {{code: string, value: null, html: boolean, related: KanbanRelatedFieldData}} KanbanRelatedField
+	 * @typedef {{value: string, type: string, clientType: string, clientId: number}} KanbanChannelItem
+	 */
+
+	/**
+	 * A related field on a kanban card: the field title with its owner icon and the value below.
+	 */
+	class RelatedFieldRow {
+		/** @type {KanbanRelatedField} */
+		#field;
+		/** @type {{url: string, title: string} | null} */
+		#icon;
+		/** @type {(item: KanbanChannelItem) => void} */
+		#onChannelClick;
+
+		/**
+		 * @param {{
+		 *     field: KanbanRelatedField,
+		 *     icon?: {url: string, title: string},
+		 *     onChannelClick: (item: KanbanChannelItem) => void,
+		 * }} options
+		 */
+		constructor(options) {
+			this.#field = options.field;
+			this.#icon = options.icon;
+			if (!main_core.Type.isStringFilled(this.#icon?.url)) {
+				this.#icon = {
+					url: OWNER_ICON_URLS[this.#field.related.owner],
+					title: this.#field.related.ownerTitle
+				};
+			}
+			const noop = () => {};
+			this.#onChannelClick = main_core.Type.isFunction(options.onChannelClick) ? options.onChannelClick : noop;
+		}
+		render() {
+			const related = this.#field.related;
+			const owner = ['contact', 'company', 'parent'].includes(related.owner) ? related.owner : 'parent';
+			const row = main_core.Dom.create('div', {
+				props: {
+					className: `crm-kanban-item-fields-item --related --owner-${owner}`
+				},
+				attrs: {
+					role: 'group',
+					'aria-label': this.#getAccessibleName(),
+					'data-testid': 'crm-kanban-item-related-field',
+					'data-field-code': String(this.#field.code ?? '')
+				}
+			});
+			const title = main_core.Dom.create('div', {
+				props: {
+					className: 'crm-kanban-item-fields-item-title'
+				}
+			});
+			const titleWrapper = main_core.Dom.create('div', {
+				props: {
+					className: 'crm-kanban-item-fields-item-title-wrapper --related'
+				}
+			});
+			main_core.Dom.append(this.#renderOwnerIcon(), titleWrapper);
+			main_core.Dom.append(main_core.Dom.create('span', {
+				props: {
+					className: 'crm-kanban-item-fields-item-title-text'
+				},
+				text: String(related.fieldTitle ?? '')
+			}), titleWrapper);
+			main_core.Dom.append(titleWrapper, title);
+			main_core.Dom.append(title, row);
+			main_core.Dom.append(renderRelatedValues(related, this.#onChannelClick), row);
+			return row;
+		}
+		#renderOwnerIcon() {
+			if (!main_core.Type.isObject(this.#icon) || !main_core.Type.isStringFilled(this.#icon.url)) {
+				return null;
+			}
+			return main_core.Dom.create('div', {
+				props: {
+					className: 'crm-kanban-item-fields-item-title-icon crm-kanban-item-fields-item-related-owner'
+				},
+				attrs: {
+					'aria-hidden': 'true'
+				},
+				children: [main_core.Dom.create('img', {
+					attrs: {
+						src: encodeURI(this.#icon.url),
+						title: this.#icon.title ?? '',
+						alt: ''
+					}
+				})]
+			});
+		}
+		#getAccessibleName() {
+			const related = this.#field.related;
+			return main_core.Loc.getMessage('CRM_KANBAN_ITEM_RELATED_FIELD_ROW_ARIA', {
+				'#FIELD#': String(related.fieldTitle ?? ''),
+				'#OWNER#': String(related.ownerTitle ?? '')
+			});
+		}
+	}
+
 	// One decoder for the whole module: it is only ever written to and read back, so
 	// a card does not need its own. Creating an element per call was measurable on a
 	// board redraw, where the name of every card is built.
@@ -5363,6 +5947,7 @@ this.BX.CRM = this.BX.CRM || {};
 		fieldHintPopupCloseTimeout = null;
 		plannerCurrent = null;
 		fieldsWrapper = null;
+		otherContactsFields = [];
 		badgesWrapper = null;
 		footerWrapper = null;
 		clientName = null;
@@ -5392,6 +5977,7 @@ this.BX.CRM = this.BX.CRM || {};
 		}
 		dispose() {
 			this.hideFieldHint();
+			this.destroyOtherContactsFields();
 			super['dispose']();
 		}
 
@@ -5503,6 +6089,7 @@ this.BX.CRM = this.BX.CRM || {};
 			this.appendLastActivity(data);
 			if (this.needRenderFields()) {
 				this.hideFieldHint();
+				this.destroyOtherContactsFields();
 				this.fieldsWrapper.innerHTML = null;
 				this.layoutFields();
 			}
@@ -6025,6 +6612,9 @@ this.BX.CRM = this.BX.CRM || {};
 				}
 				return;
 			}
+			if (this.layoutRelatedEntityField(field)) {
+				return;
+			}
 			const fieldConfig = this.getFieldConfig(field);
 			if (!fieldConfig) {
 				return;
@@ -6064,7 +6654,7 @@ this.BX.CRM = this.BX.CRM || {};
 				fieldParamsData.html = field.html;
 			}
 			const fieldsElement = main_core.Dom.create('div', this.getFieldParams(fieldParamsData));
-			if (fieldConfig.type === 'text' || fieldConfig.type === 'string') {
+			if (['text', 'string', 'rich_text'].includes(fieldConfig.type)) {
 				this.addTextExpander(fieldsElement);
 			}
 			if (code === 'COMMENTS' && main_core.Type.isStringFilled(this.getGrid().getData().copilotName)) {
@@ -6084,6 +6674,60 @@ this.BX.CRM = this.BX.CRM || {};
 				${fieldsElement}
 			</div>
 		`;
+			main_core.Dom.append(fieldsItem, this.fieldsWrapper);
+		}
+
+		/**
+		 * Draws a field of a related entity (a related field or "More contacts").
+		 *
+		 * @returns {boolean} whether the field is one of them and has been drawn
+		 */
+		layoutRelatedEntityField(field) {
+			if (main_core.Type.isPlainObject(field.related)) {
+				this.layoutRelatedField(field);
+				return true;
+			}
+			if (main_core.Type.isPlainObject(field.otherContacts)) {
+				this.layoutOtherContactsField(field);
+				return true;
+			}
+			return false;
+		}
+		layoutRelatedField(field) {
+			const row = new RelatedFieldRow({
+				field,
+				icon: this.getFieldConfig(field)?.icon,
+				onChannelClick: this.clickContactItem.bind(this)
+			}).render();
+			main_core.Dom.append(row, this.fieldsWrapper);
+		}
+		destroyOtherContactsFields() {
+			this.otherContactsFields.forEach(contacts => contacts.destroy());
+			this.otherContactsFields = [];
+		}
+		layoutOtherContactsField(field) {
+			const contacts = new OtherContacts({
+				data: field.otherContacts,
+				showHint: this.showFieldHint.bind(this),
+				hideHint: this.scheduleHideFieldHint.bind(this)
+			});
+			this.otherContactsFields.push(contacts);
+			const fieldsItem = contacts.render();
+			const title = main_core.Type.isStringFilled(field.title) ? field.title : main_core.Loc.getMessage('CRM_KANBAN_ITEM_OTHER_CONTACTS_TITLE');
+			const titleId = `crm-kanban-item-other-contacts-title-${main_core.Text.getRandom().toLowerCase()}`;
+			const titleText = main_core.Tag.render`<div class="crm-kanban-item-fields-item-title-text" id="${titleId}"></div>`;
+			titleText.textContent = title;
+			main_core.Dom.attr(fieldsItem, {
+				role: 'group',
+				'aria-labelledby': titleId
+			});
+			main_core.Dom.prepend(main_core.Tag.render`
+				<div class="crm-kanban-item-fields-item-title">
+					<div class="crm-kanban-item-fields-item-title-wrapper">
+						${titleText}
+					</div>
+				</div>
+			`, fieldsItem);
 			main_core.Dom.append(fieldsItem, this.fieldsWrapper);
 		}
 		createFieldHintNode(tooltipText) {
@@ -6895,22 +7539,89 @@ this.BX.CRM = this.BX.CRM || {};
 			this.plannerCurrent.show();
 			main_core.Event.bind(window, 'scroll', this.adjustPopup.bind(this));
 		}
+		getCommunicationRecords(rawValue) {
+			const data = this.getData();
+			const gridData = this.getGridData();
+			const records = [];
+			const appendRecords = (fields, category) => {
+				const values = main_core.Type.isArray(fields) ? fields : [fields];
+				values.forEach(field => {
+					const value = main_core.Type.isString(field) ? field : field?.value;
+					if (!main_core.Type.isStringFilled(value)) {
+						return;
+					}
+					let owner = {
+						entityTypeId: main_core.Text.toInteger(field.owner?.entityTypeId),
+						id: main_core.Text.toInteger(field.owner?.id)
+					};
+					const ownerFromServer = owner.entityTypeId > 0 && owner.id > 0;
+					if (!ownerFromServer) {
+						owner = {
+							entityTypeId: main_core.Text.toInteger(gridData.entityTypeInt),
+							id: main_core.Text.toInteger(data.id)
+						};
+						if (category === 'contact') {
+							owner = {
+								entityTypeId: 3,
+								id: main_core.Text.toInteger(this.getContactId())
+							};
+						} else if (category === 'company') {
+							owner = {
+								entityTypeId: 4,
+								id: main_core.Text.toInteger(this.getCompanyId())
+							};
+						}
+					}
+					if (this.getCommunicationOwnerTypeName(owner) !== '') {
+						records.push({
+							value,
+							title: field.title ?? '',
+							category,
+							owner,
+							ownerFromServer
+						});
+					}
+				});
+			};
+			if (main_core.Type.isArray(rawValue) || main_core.Type.isString(rawValue)) {
+				appendRecords(rawValue, 'own');
+			} else if (main_core.Type.isObject(rawValue)) {
+				if (main_core.Type.isArray(rawValue.own)) {
+					appendRecords(rawValue.own, 'own');
+				}
+				Object.keys(rawValue).forEach(key => {
+					if (/^\d+$/.test(key)) {
+						appendRecords(rawValue[key], 'own');
+					}
+				});
+				['contact', 'company'].forEach(category => {
+					if (main_core.Type.isArray(rawValue[category])) {
+						appendRecords(rawValue[category], category);
+					}
+				});
+			}
+			return records;
+		}
+		getCommunicationOwnerTypeName(owner) {
+			const gridData = this.getGridData();
+			if (owner.entityTypeId === main_core.Text.toInteger(gridData.entityTypeInt)) {
+				return gridData.entityType;
+			}
+			return {
+				3: 'CONTACT',
+				4: 'COMPANY'
+			}[owner.entityTypeId] ?? '';
+		}
 		clickContact(type, bindElement) {
 			const contactInfo = this.getContactInfo(type);
-			let totalContactsCount = 0;
-			if (main_core.Type.isObject(contactInfo)) {
-				if (main_core.Type.isArray(contactInfo)) {
-					totalContactsCount = contactInfo.length;
-				} else {
-					totalContactsCount = Object.values(contactInfo).reduce((count, item) => {
-						return count + (main_core.Type.isArray(item) ? item.length : 0);
-					}, 0);
-				}
-			}
-			if (totalContactsCount > 1) {
+			const records = this.getCommunicationRecords(contactInfo);
+			if (records.length > 1) {
 				this.showManyContacts(contactInfo, type, bindElement);
-			} else {
-				this.showSingleContact(contactInfo, type);
+			} else if (records.length === 1) {
+				this.clickContactItem({
+					...records[0],
+					type
+				});
 			}
 		}
 
@@ -6924,14 +7635,18 @@ this.BX.CRM = this.BX.CRM || {};
 			};
 		}
 		clickContactItem(item) {
-			const data = this.getData();
-
 			// eslint-disable-next-line no-undef
 			if (item.type === 'phone' && !main_core.Type.isUndefined(BXIM)) {
-				const entity = item.clientType ? {
+				let entity = item.clientType ? {
 					type: item.clientType,
 					id: item.clientId
 				} : this.getDefaultCommunicationEntity();
+				if (item.owner) {
+					entity = {
+						type: `CRM_${this.getCommunicationOwnerTypeName(item.owner)}`,
+						id: item.owner.id
+					};
+				}
 
 				// eslint-disable-next-line no-undef
 				BXIM.phoneTo(item.value, {
@@ -6952,17 +7667,11 @@ this.BX.CRM = this.BX.CRM || {};
 				if (hasActivityEditor && BX.CrmActivityProvider && hasSlider) {
 					const gridData = this.getGridData();
 
-					// @TODO: fix communication entity
+					// @TODO: fix communication entity for records without a server owner
 					BX.CrmActivityEditor.items.kanban_activity_editor.addEmail({
 						ownerType: gridData.entityType,
-						ownerID: data.id,
-						communications: [{
-							type: 'EMAIL',
-							value: item.value,
-							entityId: data.id,
-							entityType: gridData.entityType,
-							entityTitle: data.name
-						}],
+						ownerID: this.getData().id,
+						communications: [this.getEmailCommunication(item)],
 						communicationsLoaded: true
 					});
 				} else {
@@ -6971,50 +7680,62 @@ this.BX.CRM = this.BX.CRM || {};
 				}
 			}
 		}
-		showManyContacts(contactCategories, type, bindElement) {
-			const menuItems = [];
-
-			// converting the entity's own contact data into an object for correct use
-			if (Array.isArray(contactCategories)) {
-				// eslint-disable-next-line no-param-reassign
-				contactCategories = {
-					0: contactCategories
-				};
+		getEmailCommunication(item) {
+			const data = this.getData();
+			const gridData = this.getGridData();
+			const communication = {
+				type: 'EMAIL',
+				value: item.value,
+				entityId: data.id,
+				entityType: gridData.entityType,
+				entityTitle: data.name
+			};
+			if (item.owner && item.ownerFromServer) {
+				communication.entityId = item.owner.id;
+				communication.entityType = this.getCommunicationOwnerTypeName(item.owner);
+				if (item.owner.entityTypeId !== main_core.Text.toInteger(gridData.entityTypeInt)) {
+					communication.entityTitle = (item.owner.entityTypeId === 3 ? data.contactName : data.companyName) ?? '';
+				}
 			}
-			Object.keys(contactCategories).forEach(category => {
-				if (category === 'company' || category === 'contact') {
+			return communication;
+		}
+		prepareContactMenuItems(records, type) {
+			const menuItems = [];
+			const categories = new Set();
+			records.forEach(record => {
+				if (record.category !== 'own' && !categories.has(record.category)) {
 					menuItems.push({
 						delimiter: true,
-						text: this.getMessage(category)
+						text: this.getMessage(record.category)
 					});
 				}
-				const fields = contactCategories[category];
-				fields.forEach(field => {
-					let clientType = '';
-					let clientId = '';
-					if (category === 'company') {
-						clientType = 'CRM_COMPANY';
-						clientId = this.getCompanyId();
-					} else if (category === 'contact') {
-						clientType = 'CRM_CONTACT';
-						clientId = this.getContactId();
+				categories.add(record.category);
+				const item = {
+					value: record.value,
+					type,
+					owner: record.owner,
+					ownerFromServer: record.ownerFromServer
+				};
+				menuItems.push({
+					...item,
+					text: `${record.value} (${record.title})`,
+					onclick: (event, menuItem) => {
+						menuItem?.getMenuWindow()?.close();
+						this.clickContactItem(item);
 					}
-					menuItems.push({
-						value: field.value,
-						type,
-						clientType,
-						clientId,
-						text: `${field.value} (${field.title})`,
-						onclick: this.clickContactItem.bind(this, {
-							value: field.value,
-							type,
-							clientType,
-							clientId
-						})
-					});
 				});
 			});
-			const menu = new main_popup.Menu(`kanban_contact_menu_${type}${this.getId()}`, bindElement, menuItems, {
+			return menuItems;
+		}
+		showManyContacts(contactCategories, type, bindElement) {
+			const menuItems = this.prepareContactMenuItems(this.getCommunicationRecords(contactCategories), type);
+			const menuId = `kanban_contact_menu_${type}${this.getId()}`;
+			// A closed menu stays cached, and a re-rendered card is a new Item with the same id.
+			// destroy() skips onPopupClose, so close first to unbind the previous Item's scroll handler.
+			const previousPopup = main_popup.PopupManager.getPopupById(`menu-popup-${menuId}`);
+			previousPopup?.close();
+			previousPopup?.destroy();
+			const menu = new main_popup.Menu(menuId, bindElement, menuItems, {
 				autoHide: true,
 				zIndex: 1200,
 				offsetLeft: 20,
@@ -7031,23 +7752,13 @@ this.BX.CRM = this.BX.CRM || {};
 			BX.bind(window, 'scroll', BX.proxy(this.adjustPopup, this));
 		}
 		showSingleContact(contactInfo, type) {
-			const category = main_core.Type.isObjectLike(contactInfo) ? Object.keys(contactInfo)[0] : '';
-			let fields = main_core.Type.isObjectLike(contactInfo) ? contactInfo[category] : contactInfo;
-			if (!Array.isArray(fields)) {
-				fields = [fields];
+			const records = this.getCommunicationRecords(contactInfo);
+			if (records.length > 0) {
+				this.clickContactItem({
+					...records[0],
+					type
+				});
 			}
-			const item = {
-				value: main_core.Type.isUndefined(fields[0].value) ? fields[0] : fields[0].value,
-				type
-			};
-			if (category === 'company') {
-				item.clientType = 'CRM_COMPANY';
-				item.clientId = this.getCompanyId();
-			} else if (category === 'contact') {
-				item.clientType = 'CRM_CONTACT';
-				item.clientId = this.getContactId();
-			}
-			this.clickContactItem(item);
 		}
 
 		/**
@@ -7156,10 +7867,12 @@ this.BX.CRM = this.BX.CRM || {};
 			const pingSettings = data.pingSettings || gridData.itemsConfig?.pingSettings;
 			const colorSettings = data.colorSettings || gridData.itemsConfig?.colorSettings;
 			const calendarSettings = data.calendarSettings || gridData.itemsConfig?.calendarSettings;
+			const actionMenuSettings = data.actionMenuSettings || gridData.itemsConfig?.actionMenuSettings;
 			const settings = {
 				pingSettings,
 				colorSettings,
-				calendarSettings
+				calendarSettings,
+				actionMenuSettings
 			};
 			const params = {
 				context: this.getToDoEditorContext(),
@@ -8559,21 +9272,17 @@ this.BX.CRM = this.BX.CRM || {};
 								if (this.editorNodeContainer.offsetHeight < 150) {
 									return;
 								}
-								if (!this.editorOpen) {
-									this.layout.subTitleAddButton.classList.remove("crm-kanban-column-add-item-button-wait");
-									return;
-								}
-								if (hidden) {
+								clearInterval(interval);
+								this.layout.subTitleAddButton?.classList.remove("crm-kanban-column-add-item-button-wait");
+								if (!this.editorOpen || hidden) {
 									return;
 								}
 								this.editorNode.style.height = this.editorNodeContainer.offsetHeight + "px";
-								this.layout.subTitleAddButton.classList.remove("crm-kanban-column-add-item-button-wait");
 								var autoHideEditor = () => {
 									this.editorNode.style.height = null;
 									main_core.Event.unbind(this.editorNode, 'transitionend', autoHideEditor);
 								};
 								main_core.Event.bind(this.editorNode, 'transitionend', autoHideEditor);
-								clearInterval(interval);
 							}, 100);
 						});
 					});
@@ -8599,11 +9308,8 @@ this.BX.CRM = this.BX.CRM || {};
 					}, result => {
 						this.editorNodeContainer.innerHTML = result;
 						this.editorNodeContainer.appendChild(this.editorNodeCreate);
-						if (!this.editorOpen) {
-							this.layout.subTitleAddButton.classList.remove("crm-kanban-column-add-item-button-wait");
-							return;
-						}
-						if (hidden) {
+						if (!this.editorOpen || hidden) {
+							this.layout.subTitleAddButton?.classList.remove("crm-kanban-column-add-item-button-wait");
 							return;
 						}
 						this.editorNode.style.height = "0px";
@@ -11125,6 +11831,15 @@ this.BX.CRM = this.BX.CRM || {};
 		static createInstance(data) {
 			return new PullOperation(data.grid).setItemId(data.itemId).setAction(data.action).setActionParams(data.actionParams);
 		}
+
+		/**
+		 * A push may come without the name of the item: such an item is not drawn by the push,
+		 * the load that follows the push adds it.
+		 */
+		static isItemWithoutName(actionParams) {
+			const data = actionParams?.item?.data;
+			return main_core.Type.isPlainObject(data) && !main_core.Type.isString(data.name);
+		}
 		constructor(grid) {
 			this.grid = grid;
 		}
@@ -11274,6 +11989,9 @@ this.BX.CRM = this.BX.CRM || {};
 			if (oldItem) {
 				return;
 			}
+			if (PullOperation.isItemWithoutName(params)) {
+				return;
+			}
 			const column = this.grid.getColumn(params.item.data.columnId);
 			if (!column) {
 				return;
@@ -11296,7 +12014,11 @@ this.BX.CRM = this.BX.CRM || {};
 				...this.#getStageColumnOptions(stage),
 				targetId: targetColumn?.getId()
 			});
-			normalizeStageRealSorts(this.grid.getColumns());
+
+			// Other channels send the stored sort and leave the sorts of the other stages as they are.
+			if (stage.sortNormalized === true) {
+				renumberStageRealSorts(this.grid.getColumns());
+			}
 		}
 		updateStage() {
 			const params = this.getActionParams();
@@ -11320,7 +12042,11 @@ this.BX.CRM = this.BX.CRM || {};
 				description: stageOptions.data.description
 			}]);
 			this.grid.moveColumn(column, getStageTargetColumn(stage, this.grid.getColumns(), column));
-			normalizeStageRealSorts(this.grid.getColumns());
+
+			// The other stages keep their stored sorts unless crm.kanban has renumbered them all.
+			if (stage.sortNormalized === true) {
+				renumberStageRealSorts(this.grid.getColumns());
+			}
 		}
 		#getStageColumnOptions(stage, currentData = {}) {
 			const description = main_core.Type.isString(stage.description) ? stage.description : main_core.Type.isString(currentData.description) ? currentData.description : '';
@@ -11332,7 +12058,8 @@ this.BX.CRM = this.BX.CRM || {};
 					...stage,
 					description,
 					type: stage.type ?? stage.TYPE,
-					sort: parseInt(stage.sort, 10)
+					sort: parseInt(stage.sort, 10),
+					real_sort: getStageRealSort(stage) ?? currentData.real_sort
 				}
 			};
 		}
@@ -11451,21 +12178,28 @@ this.BX.CRM = this.BX.CRM || {};
 		}
 		#onQueueExecute(items) {
 			const ids = [];
+			// The queue repeats a failed load without running the operations again, so the items a push
+			// left undrawn are named for every load anew.
+			const idsBySorting = [];
 			items.forEach(({
 				data: {
 					id,
-					action
+					action,
+					actionParams
 				}
 			}) => {
 				if (action === 'addItem' || action === 'updateItem') {
 					ids.push(parseInt(id, 10));
+				}
+				if (action === 'addItem' && PullOperation.isItemWithoutName(actionParams)) {
+					idsBySorting.push(parseInt(id, 10));
 				}
 			});
 			if (ids.length === 0) {
 				return Promise.resolve();
 			}
 			this.#isQueueLoading = true;
-			return this.grid.loadNew(ids, false, true, true, true).then(result => {
+			return this.grid.loadNew(ids, false, true, true, true, idsBySorting).then(result => {
 				this.#isQueueLoading = false;
 				this.#rememberLoadResult(ids);
 				return result;
@@ -11767,11 +12501,10 @@ this.BX.CRM = this.BX.CRM || {};
 		}
 		#onPullStageChanged(event) {
 			const {
-				pullData: {
-					params
-				},
+				pullData,
 				promises
 			} = event.data;
+			const params = this.#getStageParamsWithBoardColor(pullData.params);
 			if (main_core.Type.isPlainObject(params.stage) && main_core.Type.isFunction(this.grid.markStageEditorExternalConflict)) {
 				this.grid.markStageEditorExternalConflict(params.stage.id, params.stage);
 			}
@@ -11779,6 +12512,24 @@ this.BX.CRM = this.BX.CRM || {};
 			promises.push(Promise.resolve({
 				data: this.#getPullData(action, params)
 			}));
+		}
+
+		/**
+		 * The event carries the stored color, which may start with "#",
+		 * while a column takes the color of the board, the hex digits alone.
+		 */
+		#getStageParamsWithBoardColor(params) {
+			const color = params.stage?.color;
+			if (!main_core.Type.isStringFilled(color) || !color.startsWith('#')) {
+				return params;
+			}
+			return {
+				...params,
+				stage: {
+					...params.stage,
+					color: color.slice(1)
+				}
+			};
 		}
 		#clearPendingStageChanges(stageId) {
 			this.queueManager.deleteFromQueue(`${stageId}_${EventName.stageAdded}`);

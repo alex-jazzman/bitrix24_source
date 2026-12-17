@@ -1,6 +1,12 @@
 import { ajax } from 'main.core';
 
-import type { AvatarChange, GeneralSettingsPatch, InitialOauthUser, MailboxAvatarData } from './types';
+import type {
+	AvatarChange,
+	GeneralSettingsPatch,
+	InitialOauthUser,
+	MailboxAvatarData,
+	MailboxAvatarRefreshData,
+} from './types';
 
 const CONTROLLER = 'mail.api.mailboxconnecting';
 
@@ -247,6 +253,15 @@ export const Api = {
 			method: 'POST',
 			data: { mailboxId },
 		}) as Promise<AjaxResponse<MailboxAvatarData>>;
+	},
+
+	// Asks the account at once and stays outside the save of the form.
+	refreshMailboxAvatar(mailboxId: number, expectedRevision: number): Promise<AjaxResponse<MailboxAvatarRefreshData>>
+	{
+		return ajax.runAction('mail.api.mailboxavatar.refresh', {
+			method: 'POST',
+			data: { mailboxId, expectedRevision },
+		}) as Promise<AjaxResponse<MailboxAvatarRefreshData>>;
 	},
 
 	// Goes to the OAuth provider, so it is a request of its own: the payload of the settings screen

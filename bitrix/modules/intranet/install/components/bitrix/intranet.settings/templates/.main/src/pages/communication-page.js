@@ -190,6 +190,13 @@ export class CommunicationPage extends BaseSettingsPage
 				});
 		}
 
+		if (this.hasValue('general_chat_message_invite'))
+		{
+			let inviteMessageField = new Checker(this.getValue('general_chat_message_invite'));
+			inviteMessageField.switcher.node.dataset.testid = 'intranet-settings-chat-invitation-message-switcher';
+			CommunicationPage.addToSectionHelper(inviteMessageField, settingsSection);
+		}
+
 		if (this.hasValue('general_chat_message_leave'))
 		{
 			let leaveMessageField = new Checker(this.getValue('general_chat_message_leave'));

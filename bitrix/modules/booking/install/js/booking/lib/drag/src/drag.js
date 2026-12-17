@@ -4,7 +4,7 @@ import { DateTimeFormat } from 'main.date';
 import { Draggable, type DragStartEvent, type DragEndEvent, type DragMoveEvent } from 'ui.draganddrop.draggable';
 
 import { Model, DraggedElementKind } from 'booking.const';
-import { Core } from 'booking.core';
+import { bookingStore } from 'booking.lib.store';
 import { busySlots } from 'booking.lib.busy-slots';
 import { NonDraggableBookingPopup } from 'booking.component.non-draggable-booking-popup';
 import { type BookingModel } from 'booking.model.bookings';
@@ -58,7 +58,7 @@ export class Drag
 		this.#draggedKind = dataset.kind;
 		this.#draggedId = parseInt(dataset.id, 10);
 
-		await Core.getStore().dispatch(`${Model.Interface}/setDraggedDataTransfer`, {
+		await bookingStore.get().dispatch(`${Model.Interface}/setDraggedDataTransfer`, {
 			kind: this.#draggedKind,
 			id: this.#draggedId,
 			resourceId: parseInt(dataset.resourceId, 10) ?? 0,
@@ -163,7 +163,7 @@ export class Drag
 		{
 			const bookingId = this.#draggedBooking.id;
 
-			if (Core.getStore().getters[`${Model.Interface}/deletingBookings`][bookingId])
+			if (bookingStore.get().getters[`${Model.Interface}/deletingBookings`][bookingId])
 			{
 				return;
 			}
@@ -173,7 +173,7 @@ export class Drag
 
 		this.#draggedKind = null;
 		this.#draggedId = null;
-		await Core.getStore().dispatch(`${Model.Interface}/clearDraggedDataTransfer`);
+		await bookingStore.get().dispatch(`${Model.Interface}/clearDraggedDataTransfer`);
 
 		void busySlots.loadBusySlots();
 	}
@@ -288,37 +288,37 @@ export class Drag
 
 	#getResourceById(resourceId: number): ResourceModel
 	{
-		return Core.getStore().getters[`${Model.Resources}/getById`](resourceId);
+		return bookingStore.get().getters[`${Model.Resources}/getById`](resourceId);
 	}
 
 	get #draggedBooking(): BookingModel | null
 	{
-		return Core.getStore().getters[`${Model.Bookings}/getById`](this.#draggedBookingId) ?? null;
+		return bookingStore.get().getters[`${Model.Bookings}/getById`](this.#draggedBookingId) ?? null;
 	}
 
 	get #draggedDataTransfer(): DraggedDataTransfer
 	{
-		return Core.getStore().getters[`${Model.Interface}/draggedDataTransfer`];
+		return bookingStore.get().getters[`${Model.Interface}/draggedDataTransfer`];
 	}
 
 	get #draggedBookingId(): number
 	{
-		return Core.getStore().getters[`${Model.Interface}/draggedBookingId`];
+		return bookingStore.get().getters[`${Model.Interface}/draggedBookingId`];
 	}
 
 	get #draggedBookingResourceId(): number
 	{
-		return Core.getStore().getters[`${Model.Interface}/draggedBookingResourceId`];
+		return bookingStore.get().getters[`${Model.Interface}/draggedBookingResourceId`];
 	}
 
 	get #hoveredPlacementSlot(): Cell
 	{
-		return Core.getStore().getters[`${Model.Interface}/hoveredPlacementSlot`];
+		return bookingStore.get().getters[`${Model.Interface}/hoveredPlacementSlot`];
 	}
 
 	get #offset(): number
 	{
-		return Core.getStore().getters[`${Model.Interface}/offset`];
+		return bookingStore.get().getters[`${Model.Interface}/offset`];
 	}
 
 	get #gridWrap(): HTMLElement

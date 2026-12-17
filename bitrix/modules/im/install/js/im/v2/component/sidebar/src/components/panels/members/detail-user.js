@@ -123,6 +123,7 @@ export const DetailUser = {
 	template: `
 		<div
 			class="bx-im-sidebar-main-detail__user"
+			:data-testid="'im-sidebar-member-' + dialogId"
 			@mouseover="showContextButton = true"
 			@mouseleave="showContextButton = false"
 		>
@@ -132,8 +133,16 @@ export const DetailUser = {
 					:avatarDialogId="dialogId"
 					:contextDialogId="contextDialogId"
 				/>
-				<span v-if="isOwner" class="bx-im-sidebar-main-detail__avatar-owner-icon"></span>
-				<span v-else-if="isManager" class="bx-im-sidebar-main-detail__avatar-manager-icon"></span>
+				<span
+					v-if="isOwner"
+					class="bx-im-sidebar-main-detail__avatar-owner-icon"
+					:data-testid="'im-sidebar-member-owner-' + dialogId"
+				></span>
+				<span
+					v-else-if="isManager"
+					class="bx-im-sidebar-main-detail__avatar-manager-icon"
+					:data-testid="'im-sidebar-member-manager-' + dialogId"
+				></span>
 			</div>
 			<div class="bx-im-sidebar-main-detail__user-info-container">
 				<div class="bx-im-sidebar-main-detail__user-title-container">
@@ -146,6 +155,7 @@ export const DetailUser = {
 					<div
 						v-if="needContextMenu && showContextButton"
 						class="bx-im-sidebar-main-detail__context-menu-icon bx-im-messenger__context-menu-icon"
+						:data-testid="'im-sidebar-member-menu-' + dialogId"
 						@click="onClickContextMenu"
 					></div>
 				</div>

@@ -1,6 +1,7 @@
 <?if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) die();
 
 use Bitrix\Main\Loader;
+use Bitrix\Crm\Service\Router\Page\Tax\TaxUrlProvider;
 
 if (!CModule::IncludeModule('crm'))
 {
@@ -30,13 +31,17 @@ if (!\Bitrix\Crm\Service\Container::getInstance()->getUserPermissions()->isCrmAd
  * TAX_ID_PAR_NAME
  */
 
+$arParams = TaxUrlProvider::withDefaults($arParams, 'TAX');
 $arParams['PATH_TO_TAX_LIST'] = CrmCheckPath('PATH_TO_TAX_LIST', $arParams['PATH_TO_TAX_LIST'], '');
 $arParams['PATH_TO_TAX_SHOW'] = CrmCheckPath('PATH_TO_TAX_SHOW', $arParams['PATH_TO_TAX_SHOW'], '?tax_id=#tax_id#&show');
 $arParams['PATH_TO_TAX_EDIT'] = CrmCheckPath('PATH_TO_TAX_EDIT', $arParams['PATH_TO_TAX_EDIT'], '?tax_id=#tax_id#&edit');
 
 $isSettingsHub = ($arParams['IS_SETTINGS_HUB'] ?? false) === true;
+$useTrustedId = $isSettingsHub || ($arParams['USE_TRUSTED_ID'] ?? false) === true;
+$sliderSaveStatusKey = is_string($arParams['SLIDER_SAVE_STATUS_KEY'] ?? null)
+	? $arParams['SLIDER_SAVE_STATUS_KEY'] : '';
 $taxID = isset($arParams['TAX_ID']) ? intval($arParams['TAX_ID']) : 0;
-if (!$isSettingsHub && $taxID <= 0)
+if (!$useTrustedId && $taxID <= 0)
 {
 	$taxIDParName = isset($arParams['TAX_ID_PAR_NAME']) ? strval($arParams['TAX_ID_PAR_NAME']) : '';
 
@@ -91,7 +96,7 @@ if(check_bitrix_sessid())
 	if($_SERVER['REQUEST_METHOD'] == 'POST' && (isset($_POST['save']) || isset($_POST['apply'])))
 	{
 
-		if (!$isSettingsHub)
+		if (!$useTrustedId)
 		{
 			$taxID = isset($_POST['tax_id']) ? intval($_POST['tax_id']) : 0;
 			if ($taxID <= 0 && isset($_POST['ID']))
@@ -117,10 +122,12 @@ if(check_bitrix_sessid())
 			$fields['CODE'] = $_POST['CODE'];
 
 		$tax = CCrmTax::GetByID($taxID);
+		$saveSucceeded = false;
 
 		if(is_array($tax))
 		{
-			if(!CSaleTax::Update($taxID, $fields))
+			$saveSucceeded = (bool)CSaleTax::Update($taxID, $fields);
+			if (!$saveSucceeded)
 				ShowError(GetMessage('CRM_TAX_UPDATE_UNKNOWN_ERROR'));
 
 		}
@@ -128,14 +135,14 @@ if(check_bitrix_sessid())
 		{
 			$fields['TAX'] = $taxID;
 			$taxID = CSaleTax::Add($fields);
+			$saveSucceeded = (int)$taxID > 0;
 
-			if(intval($taxID) <= 0)
+			if (!$saveSucceeded)
 				ShowError(GetMessage('CRM_TAX_ADD_UNKNOWN_ERROR'));
 
 		}
 
-		LocalRedirect(
-			isset($_POST['apply'])
+		$redirectUrl = isset($_POST['apply'])
 				? CComponentEngine::MakePathFromTemplate(
 				$arParams['PATH_TO_TAX_EDIT'],
 				array('tax_id' => $taxID)
@@ -143,8 +150,45 @@ if(check_bitrix_sessid())
 				: CComponentEngine::MakePathFromTemplate(
 				$arParams['PATH_TO_TAX_LIST'],
 				array('tax_id' => $taxID)
-			)
-		);
+			);
+		if ($saveSucceeded && $sliderSaveStatusKey !== '')
+		{
+			$encodedKey = \Bitrix\Main\Web\Json::encode(
+				$sliderSaveStatusKey,
+				JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT,
+			);
+			$encodedUrl = \Bitrix\Main\Web\Json::encode(
+				$redirectUrl,
+				JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT,
+			);
+			$shouldClose = isset($_POST['save']) && !isset($_POST['apply']) ? 'true' : 'false';
+			echo '<script>(function(){'
+				. 'var url=' . $encodedUrl . ',slider=null;'
+				. 'try {'
+				. 'var panel=window.top.BX && window.top.BX.SidePanel && window.top.BX.SidePanel.Instance;'
+				. 'slider=panel && panel.getSliderByWindow(window);'
+				. 'if (slider && slider.isOpen()) { slider.getData().set(' . $encodedKey . ',true); }'
+				. 'else { slider=null; }'
+				. '} catch (error) { slider=null; }'
+				. 'if (slider && ' . $shouldClose . ') { slider.close(); }'
+				. 'else {'
+				. 'if (window !== window.top) {'
+				. 'var current=new URL(window.location.href),next=new URL(url,current);'
+				. 'if (current.pathname === next.pathname) {'
+				. 'current.searchParams.forEach(function(value,key){'
+				. 'if (!next.searchParams.has(key) && !["add","edit","show"].includes(key)) {'
+				. 'next.searchParams.append(key,value);'
+				. '}});url=next.href;'
+				. '}}window.location.replace(url);'
+				. '}'
+				. '})();</script>';
+
+			return;
+		}
+		if ($sliderSaveStatusKey === '')
+		{
+			LocalRedirect($redirectUrl);
+		}
 	}
 	elseif ($_SERVER['REQUEST_METHOD'] == 'GET' &&  isset($_GET['delete']))
 	{
@@ -165,13 +209,9 @@ if(check_bitrix_sessid())
 	}
 }
 
-if ($isSettingsHub)
-{
-	$arResult['PATH_TO_TAXRATE_LIST'] = CComponentEngine::MakePathFromTemplate(
-		$arParams['PATH_TO_TAX_EDIT'],
-		['tax_id' => $arResult['TAX_ID']],
-	);
-}
+$arResult['PATH_TO_TAXRATE_LIST'] = !empty($arParams['PATH_TO_TAXRATE_LIST'])
+	? $arParams['PATH_TO_TAXRATE_LIST']
+	: CComponentEngine::MakePathFromTemplate($arParams['PATH_TO_TAX_EDIT'], ['tax_id' => $arResult['TAX_ID']]);
 
 $arResult['FIELDS'] = array();
 /*
@@ -275,6 +315,7 @@ if(intval($taxID) > 0)
 			'PATH_TO_TAXRATE_ADD' => $arResult['PATH_TO_TAXRATE_ADD'],
 			'PATH_TO_TAXRATE_EDIT' => $arResult['PATH_TO_TAXRATE_EDIT'],
 			'IS_SETTINGS_HUB' => $isSettingsHub,
+			'USE_RETURN_URL' => $arResult['PATH_TO_TAXRATE_LIST'] !== '',
 			'TAX_FORM_ID' => $arResult['FORM_ID'],
 			'TAX_ID' => $arResult['TAX_ID'],
 			'EDIT_MODE' => 'Y'

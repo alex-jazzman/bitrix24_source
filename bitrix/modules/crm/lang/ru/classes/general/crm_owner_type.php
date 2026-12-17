@@ -7,7 +7,6 @@ $MESS["CRM_OWNER_TYPE_INVOICE"] = "Счёт";
 $MESS["CRM_OWNER_TYPE_QUOTE_MSGVER_1"] = "Предложение";
 $MESS["CRM_OWNER_TYPE_REQUISITE"] = "Реквизиты";
 $MESS["CRM_OWNER_TYPE_ACTIVITY"] = "Дело";
-$MESS["CRM_OWNER_TYPE_DEAL_CATEGORY"] = "Воронка сделки";
 $MESS["CRM_OWNER_TYPE_RECURRING_DEAL"] = "Шаблон сделки";
 $MESS["CRM_OWNER_TYPE_CUSTOM_ACTIVITY_TYPE"] = "Пользовательский тип дела";
 $MESS["CRM_OWNER_TYPE_SYSTEM"] = "Система";

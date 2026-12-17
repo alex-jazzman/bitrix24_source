@@ -148,8 +148,11 @@
 		its place, and everything that wraps - the date, the status - lines up under the title. Cards
 		without an activity checkbox have no controller node at all, hence :has() rather than a blanket
 		indent; the pull-back needs no guard for the same reason.
+		The indent goes inside the base max-width: with content-box sizing it widened the row by 21px and
+		ate the 20px the row leaves for the avatar, so the hint at the end of a wrapped title slid under it.
 	*/
 	.crm-timeline__card-top_info:has(.crm-timeline__card-top_controller) {
+		box-sizing: border-box;
 		padding-left: 21px;
 	}
 
@@ -215,8 +218,11 @@
 		its place, and everything that wraps - the date, the status - lines up under the title. Cards
 		without an activity checkbox have no controller node at all, hence :has() rather than a blanket
 		indent; the pull-back needs no guard for the same reason.
+		The indent goes inside the base max-width: with content-box sizing it widened the row by 21px and
+		ate the 20px the row leaves for the avatar, so the hint at the end of a wrapped title slid under it.
 	*/
 	.crm-timeline__card-top_info:has(.crm-timeline__card-top_controller) {
+		box-sizing: border-box;
 		padding-left: 21px;
 	}
 

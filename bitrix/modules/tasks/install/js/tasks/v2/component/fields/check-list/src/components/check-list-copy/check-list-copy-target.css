@@ -1,0 +1,7 @@
+/* The footer of `ui.entity-selector` strips the button down to a bare link and writes no focus ring
+   of its own, so the button is left with the one of the browser. The ring of the module is the same
+   one `tasks.entity-selector` writes for this class in its own footer. */
+.tasks-check-list-copy-target-create:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-primary, #0075ff);
+	outline-offset: var(--ui-focus-outline-offset, 2px);
+}

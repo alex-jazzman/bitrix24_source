@@ -34,7 +34,7 @@ $user = '';
 $password = '';
 $databases = [];
 $table = '';
-
+/** @var array<int, string> $argv */
 for ($i = 1, $c = count($argv); $i < $c; $i++)
 {
 	if (preg_match('/^--file=(.+)$/', $argv[$i], $match))
@@ -353,8 +353,8 @@ function generate_schema_ddl($sql, $tableFilter, $isDump, $source)
 					function($x)
 					{
 						return strtolower(unquote(preg_replace('/\s*(\(\d+\)|asc|desc)(?![a-z0-9_])\s*/i', '', $x)));
-					}, $index->columns))
-				, 0, 63);
+					}, $index->columns)),
+				0, 63);
 			if (array_key_exists($indexName, $indexes))
 			{
 				$i = ++$indexes[$indexName];

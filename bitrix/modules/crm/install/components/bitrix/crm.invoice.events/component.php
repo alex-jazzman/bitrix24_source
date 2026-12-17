@@ -10,6 +10,15 @@ if (!CModule::IncludeModule('crm'))
 	ShowError(GetMessage('CRM_MODULE_NOT_INSTALLED'));
 	return;
 }
+
+if (\Bitrix\Crm\Component\DisableHelpers\OldInvoiceAccess::shouldCloseUi())
+{
+	if (($arParams['INTERNAL'] ?? 'N') !== 'Y' && ($arParams['GADGET'] ?? 'N') !== 'Y')
+	{
+		LocalRedirect(\Bitrix\Crm\Component\DisableHelpers\OldInvoiceAccess::getExportUrl());
+	}
+	return;
+}
 if (!CCrmPerms::IsAccessEnabled())
 {
 	ShowError(GetMessage('CRM_PERMISSION_DENIED'));

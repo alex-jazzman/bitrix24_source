@@ -2,13 +2,15 @@ import { Type } from 'main.core';
 import { mergeLimits, type MarkdownParserOptions } from 'ui.markdown.parser';
 import { type MarkdownToBBCodeOptions } from 'ui.markdown.to-bbcode';
 
-import { type MarkdownToHtmlLimits } from '../../model/result/result';
-import { defaultRenderLimits } from '../../const/limits';
+import { type MarkdownToHtmlBudget, type MarkdownToHtmlLimits } from '../../model/result/result';
+import { renderBudgets } from '../../const/limits';
 
 export type RenderSettings = {
 	readonly limits: MarkdownToHtmlLimits;
+	readonly budget: MarkdownToHtmlBudget;
 	readonly lossPolicy: 'simplify' | 'reject';
 	readonly diagrams: boolean;
+	readonly smileys: boolean;
 };
 
 export function settings(options: unknown): RenderSettings
@@ -28,17 +30,36 @@ export function settings(options: unknown): RenderSettings
 		throw new RangeError('Unknown loss policy');
 	}
 
+	const budget = Type.isUndefined(options.budget) ? 'default' : options.budget;
+	if (!Type.isString(budget))
+	{
+		throw new TypeError('Expected a budget string');
+	}
+
+	if (budget !== 'default' && budget !== 'document')
+	{
+		throw new RangeError('Unknown budget');
+	}
+
 	const diagrams = Type.isUndefined(options.diagrams) ? true : options.diagrams;
 	if (!Type.isBoolean(diagrams))
 	{
 		throw new TypeError('Expected a diagrams boolean');
 	}
 
+	const smileys = Type.isUndefined(options.smileys) ? true : options.smileys;
+	if (!Type.isBoolean(smileys))
+	{
+		throw new TypeError('Expected a smileys boolean');
+	}
+
 	return {
 		// Only an absent value means the defaults: null and other non-objects are refused by mergeLimits.
-		limits: mergeLimits(defaultRenderLimits, options.limits as Partial<MarkdownToHtmlLimits> | undefined),
+		limits: mergeLimits(renderBudgets[budget], options.limits as Partial<MarkdownToHtmlLimits> | undefined),
+		budget,
 		lossPolicy,
 		diagrams,
+		smileys,
 	};
 }
 
@@ -56,10 +77,13 @@ export function parserOptions(limits: MarkdownToHtmlLimits): MarkdownParserOptio
 
 export function converterOptions(renderSettings: RenderSettings): MarkdownToBBCodeOptions
 {
-	const { limits, lossPolicy } = renderSettings;
+	const { limits, budget, lossPolicy } = renderSettings;
 
 	return {
 		lossPolicy,
+		budget,
+		// html-formatter writes the alt of [img] to the picture, so it stays out of the text
+		imageAlt: 'attribute',
 		limits: {
 			maxSourceLength: limits.maxSourceLength,
 			maxMarkdownNodes: limits.maxNodes,

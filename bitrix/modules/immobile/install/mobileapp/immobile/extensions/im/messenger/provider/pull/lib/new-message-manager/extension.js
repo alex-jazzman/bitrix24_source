@@ -7,6 +7,7 @@ jn.define('im/messenger/provider/pull/lib/new-message-manager', (require, export
 	const { DialogType, MessageStatus } = require('im/messenger/const');
 	const { RecentDataConverter } = require('im/messenger/lib/converter/data/recent');
 	const { Feature } = require('im/messenger/lib/feature');
+	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 
 	/**
 	 * @class NewMessageManager
@@ -136,9 +137,17 @@ jn.define('im/messenger/provider/pull/lib/new-message-manager', (require, export
 		{
 			const message = this.getPreparedRecentMessage();
 
+			const store = serviceLocator.get('core').getStore();
+			const dialogId = this.getDialogId();
+			const dialog = store.getters['dialoguesModel/getById'](dialogId);
+			const chat = this.getChat();
+			const name = dialog?.type === DialogType.copilot
+				&& !store.getters['dialoguesModel/copilotModel/canApplyDefaultTitle'](dialogId)
+				? dialog.name
+				: chat?.name;
 			const recentItem = RecentDataConverter.fromPullToModel({
-				id: this.getDialogId(),
-				chat: this.getChat(),
+				id: dialogId,
+				chat: chat ? { ...chat, name } : chat,
 				user: this.getSender(),
 				lines: this.#params.lines,
 				counter: this.#params.counter,

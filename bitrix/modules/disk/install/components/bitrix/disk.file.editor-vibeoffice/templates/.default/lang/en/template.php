@@ -14,6 +14,7 @@ $MESS['DISK_FILE_EDITOR_VIBEOFFICE_FILETYPE_NOT_EDITABLE_TITLE'] = 'Cannot edit 
 $MESS['DISK_FILE_EDITOR_VIBEOFFICE_FILETYPE_VIEW'] = 'View file';
 $MESS['DISK_FILE_EDITOR_VIBEOFFICE_FORMAT_VIEW_ONLY_NOTICE'] = 'This format is view-only';
 $MESS['DISK_FILE_EDITOR_VIBEOFFICE_HEADER_MODE_VIEW'] = 'View';
+$MESS["DISK_FILE_EDITOR_VIBEOFFICE_HISTORICAL_CLOSE_UNPROVEN_DESCR"] = "Could not confirm that the previous editing session ended. Try opening the document again. If the problem persists, contact support.";
 $MESS["DISK_FILE_EDITOR_VIBEOFFICE_HISTORICAL_CONFIRMATION_UNAVAILABLE_DESCR"] = "Open the document in Drive and try again.";
 $MESS["DISK_FILE_EDITOR_VIBEOFFICE_HISTORICAL_CONFIRMATION_UNAVAILABLE_TITLE"] = "Could not continue editing";
 $MESS['DISK_FILE_EDITOR_VIBEOFFICE_LARGE_FILE_DESCR'] = 'This file exceeds the editor\'s size limit.';

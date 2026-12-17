@@ -11,6 +11,9 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/ui/grid/rows/stickers'
 	} = require('im/messenger/controller/dialog/lib/sticker/src/const');
 	const { Feature } = require('im/messenger/lib/feature');
 	const { emitter } = require('im/messenger/controller/dialog/lib/sticker/src/utils/emitter');
+	const {
+		StickerPlaybackRefusals,
+	} = require('im/messenger/controller/dialog/lib/sticker/src/utils/playback-refusals');
 	const { StickerMenu } = require('im/messenger/controller/dialog/lib/sticker/src/ui/menu/sticker');
 	const { StickerAttachedMenu } = require('im/messenger/controller/dialog/lib/sticker/src/ui/menu/attached-sticker');
 
@@ -35,6 +38,23 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/ui/grid/rows/stickers'
 			return this.#currentUserId;
 		}
 
+		#isAnimationAvailable;
+
+		/**
+		 * @param {StickersRowProps} props
+		 */
+		constructor(props)
+		{
+			super(props);
+
+			this.state = {
+				playbackRefusals: StickerPlaybackRefusals.list(),
+			};
+
+			// the gate does not change while the app runs, so the row reads it once for all its cells
+			this.#isAnimationAvailable = Feature.isAnimatedStickerPlaybackAvailable;
+		}
+
 		render()
 		{
 			return View(
@@ -56,8 +76,8 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/ui/grid/rows/stickers'
 
 		#renderStickers()
 		{
-			return this.props.stickers.map((sticker, index) => {
-				return this.#createStickerElement(sticker, index);
+			return this.props.stickers.map((sticker) => {
+				return this.#createStickerElement(sticker);
 			});
 		}
 
@@ -78,7 +98,7 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/ui/grid/rows/stickers'
 				});
 		}
 
-		#createStickerElement(sticker, index)
+		#createStickerElement(sticker)
 		{
 			if (sticker.id === 'create')
 			{
@@ -90,6 +110,10 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/ui/grid/rows/stickers'
 
 			return new StickerView({
 				uri: sticker.uri,
+				previewUri: sticker.previewUri,
+				type: sticker.type,
+				canAnimate: this.#canAnimate(sticker),
+				onAnimationError: this.#animationErrorHandler,
 				width: sticker.width,
 				height: sticker.height,
 				isUploading: sticker.uploading,
@@ -100,6 +124,27 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/ui/grid/rows/stickers'
 				onLongClick: this.#longClickStickerHandler,
 			});
 		}
+
+		/**
+		 * @param {GridStickerState} sticker
+		 * @return {boolean}
+		 */
+		#canAnimate(sticker)
+		{
+			return this.#isAnimationAvailable && !this.state.playbackRefusals.includes(sticker.uri);
+		}
+
+		/**
+		 * @param {string} uri
+		 */
+		#animationErrorHandler = (uri) => {
+			if (!StickerPlaybackRefusals.add(uri))
+			{
+				return;
+			}
+
+			this.setState({ playbackRefusals: StickerPlaybackRefusals.list() });
+		};
 
 		/**
 		 * @return {Array<string>}

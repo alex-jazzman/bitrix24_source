@@ -235,15 +235,22 @@
 }
 
 .tasks-scrum__item--btn-toggle-tasks {
+	appearance: none;
 	display: none;
 	width: 14px;
 	height: 14px;
+	padding: 0;
+	border: none;
 	margin-right: 11px;
+	font: inherit;
+	color: inherit;
+	text-align: inherit;
 	cursor: pointer;
 	flex-shrink: 0;
 	border-radius: var(--ui-border-radius-circle, 50%);
 	opacity: 0.4;
 	transition: .2s;
+	background-color: transparent;
 	background-repeat: no-repeat;
 	background-position: center center;
 	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath fill='%23525C69' fill-rule='evenodd' d='M21.0131359,22.0028525 C24.8848084,22.0028525 28.0234192,25.1414633 28.0234192,29.0131359 C28.0234192,32.8848084 24.8848084,36.0234192 21.0131359,36.0234192 C17.1414633,36.0234192 14.0028525,32.8848084 14.0028525,29.0131359 C14.0028525,25.1414633 17.1414633,22.0028525 21.0131359,22.0028525 Z M21.0131359,23.3939156 C17.9097262,23.3939156 15.3939156,25.9097262 15.3939156,29.0131359 C15.3939156,32.1165455 17.9097262,34.6323562 21.0131359,34.6323562 C24.1165455,34.6323562 26.6323562,32.1165455 26.6323562,29.0131359 C26.6323562,25.9097262 24.1165455,23.3939156 21.0131359,23.3939156 Z M21.9132205,26.0290674 L21.9130449,28.1120674 L23.9897998,28.1130512 L23.9897998,29.9132205 L21.9130449,29.9130674 L21.9132205,32.0081299 L20.1130512,32.0081299 L20.1130449,29.9130674 L18.0510449,29.9132205 L18.0510449,28.1130512 L20.1130449,28.1120674 L20.1130512,26.0290674 L21.9132205,26.0290674 Z' transform='translate(-14 -22)'/%3E%3C/svg%3E");
@@ -255,6 +262,12 @@
 
 .tasks-scrum__item--btn-toggle-tasks:hover {
 	opacity: 0.6;
+}
+
+.tasks-scrum__item--btn-toggle-tasks:focus-visible {
+	opacity: 1;
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-accent-main-primary, var(--tasks_scrum-blue-4));
+	outline-offset: var(--ui-focus-outline-offset, 2px);
 }
 
 .tasks-scrum__item.--open .tasks-scrum__item--btn-toggle-tasks {
@@ -502,9 +515,14 @@
 }
 
 .tasks-scrum__item--hashtag {
+	appearance: none;
 	display: none;
+	padding: 0;
+	border: none;
+	background: none;
 	color: var(--tasks_scrum-blue-4);
 	margin-right: 5px;
+	text-align: inherit;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -516,6 +534,11 @@
 
 .tasks-scrum__item--hashtag:hover {
 	color: var(--tasks_scrum-blue-5);
+}
+
+.tasks-scrum__item--hashtag:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset, 2px);
 }
 
 .tasks-scrum__item--hashtag.--visible {

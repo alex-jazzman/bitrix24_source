@@ -17,6 +17,7 @@ jn.define('im/messenger/controller/dialog/lib/reaction', (require, exports, modu
 	const { ReactionViewerController } = require('im/messenger/controller/reaction-viewer');
 	const { serviceLocator } = require('im/messenger/lib/di/service-locator');
 	const { Feature } = require('im/messenger/lib/feature');
+	const { ChatPermission } = require('im/messenger/lib/permission-manager');
 	const { AnalyticsService } = require('im/messenger/provider/services/analytics');
 	const { getLoggerWithContext } = require('im/messenger/lib/logger');
 	const logger = getLoggerWithContext('dialog--reaction-manager', 'ReactionManager');
@@ -158,9 +159,25 @@ jn.define('im/messenger/controller/dialog/lib/reaction', (require, exports, modu
 		 * When the main-reaction feature is unavailable on the native side, falls back to the
 		 * pre-feature baseline ("like") so behaviour is unchanged for current users and Android.
 		 * Otherwise returns the user's main reaction from the model (falling back to "like").
+		 * A chat that restricts reactions gets its first allowed reaction instead of a forbidden one.
 		 * @return {string}
 		 */
 		getDefaultReaction()
+		{
+			const reaction = this.#getUserDefaultReaction();
+			const allowedReactions = this.#getAllowedReactions();
+			if (Type.isArrayFilled(allowedReactions) && !allowedReactions.includes(reaction))
+			{
+				return allowedReactions[0];
+			}
+
+			return reaction;
+		}
+
+		/**
+		 * @return {string}
+		 */
+		#getUserDefaultReaction()
 		{
 			if (!Feature.isDefaultReactionAvailable)
 			{
@@ -168,6 +185,25 @@ jn.define('im/messenger/controller/dialog/lib/reaction', (require, exports, modu
 			}
 
 			return this.store.getters['applicationModel/getDefaultReaction']() || ReactionType.like;
+		}
+
+		/**
+		 * @return {Array<string>|null}
+		 */
+		#getAllowedReactions()
+		{
+			const dialog = this.getDialog();
+
+			return Type.isNil(dialog) ? null : ChatPermission.getAllowedReactions(dialog);
+		}
+
+		/**
+		 * @param {number} messageId
+		 * @return {Set<string>}
+		 */
+		#getOwnReactions(messageId)
+		{
+			return this.store.getters['messagesModel/reactionsModel/getByMessageId'](messageId)?.ownReactions ?? new Set();
 		}
 
 		/**
@@ -360,11 +396,28 @@ jn.define('im/messenger/controller/dialog/lib/reaction', (require, exports, modu
 			}
 
 			const messageId = Number(message.id);
+			const allowedReactions = this.#getAllowedReactions();
+			const ownReactions = allowedReactions === null ? new Set() : this.#getOwnReactions(messageId);
+			const isAllowed = (reactionId) => {
+				return allowedReactions === null
+					|| allowedReactions.includes(reactionId)
+					|| ownReactions.has(reactionId)
+				;
+			};
+
 			if (Type.isArrayFilled(reaction))
 			{
+				const allowedReactionList = reaction.filter((reactionId) => isAllowed(reactionId));
+				if (!Type.isArrayFilled(allowedReactionList))
+				{
+					logger.warn('setReaction: the reactions are not allowed in this chat', reaction);
+
+					return;
+				}
+
 				try
 				{
-					reaction.forEach((reactionId) => {
+					allowedReactionList.forEach((reactionId) => {
 						this.messageService.setReaction(reactionId, messageId, { shouldAnimated, isUpdateUi });
 					});
 				}
@@ -372,6 +425,13 @@ jn.define('im/messenger/controller/dialog/lib/reaction', (require, exports, modu
 				{
 					logger.error('setReaction catch', error);
 				}
+
+				return;
+			}
+
+			if (!isAllowed(reaction))
+			{
+				logger.warn('setReaction: the reaction is not allowed in this chat', reaction);
 
 				return;
 			}

@@ -11,17 +11,19 @@ jn.define('im/messenger/model/recent/model', (require, exports, module) => {
 		DialogType,
 		RecentTab,
 		RecentSectionCode,
+		ChatsTabExceptDialogTypes,
 		RecentTabByNavigationTab,
 		NavigationTabByRecentTab,
 		NavigationTabId,
 		ROOT_PARENT_CHAT_ID,
 		SUBTREE_MAX_DEPTH,
+		UserRole,
 		MessageStatus,
 	} = require('im/messenger/const');
 	const { DateFormatter } = require('im/messenger/lib/date-formatter');
 	const { Feature } = require('im/messenger/lib/feature');
 	const { DialogHelper } = require('im/messenger/lib/helper');
-	const { ModelUtils } = require('im/messenger/lib/utils');
+	const { ModelUtils, ObjectUtils } = require('im/messenger/lib/utils');
 	const { recentDefaultElement } = require('im/messenger/model/recent/default-element');
 	const { recentFilteredModel } = require('im/messenger/model/recent/filter/model');
 	const { filterResolvers } = require('im/messenger/model/recent/resolvers');
@@ -53,7 +55,43 @@ jn.define('im/messenger/model/recent/model', (require, exports, module) => {
 		RecentTab.tasksTask,
 	]);
 
+	/**
+	 * The types a draft holds no row of: the ones the filters of the chats tab and of convergence
+	 * throw out anyway.
+	 */
+	const TypesOutsideDraftHold = new Set(ChatsTabExceptDialogTypes);
+
+	/**
+	 * The sections the server puts such a chat into whatever type the client holds for it.
+	 */
+	const SectionsOutsideDraftHold = new Set([
+		RecentTab.openlines,
+		RecentTab.tasksTask,
+	]);
+
+	/**
+	 * A channel is in the scope of the feature unless the user is its guest: the guest of an open
+	 * channel left it or never joined, and the channel stays reachable to them.
+	 */
+	const ChannelDialogTypes = new Set([
+		DialogType.channel,
+		DialogType.openChannel,
+		DialogType.generalChannel,
+	]);
+
+	/**
+	 * The sections the server puts a channel into whatever type the client holds for it: every channel
+	 * is given RecentSectionCode.channel, an open one the section of the tab of channels besides.
+	 */
+	const ChannelSections = new Set([
+		RecentSectionCode.channel,
+		RecentTab.openChannel,
+	]);
+
 	// Every recent section the server may send: tab sections plus composition-only sections.
+	// The whole vocabulary of sections the client has, and the gate every write of a section
+	// passes: a name the server composed out of a chat type this build knows nothing about is
+	// not in the set, and a set of that name is never created here.
 	const RecentSectionValues = new Set([
 		...Object.values(RecentTab),
 		...Object.values(RecentSectionCode),
@@ -741,7 +779,10 @@ jn.define('im/messenger/model/recent/model', (require, exports, module) => {
 
 				const actionName = 'setFirstPageByTab';
 				const parentChatId = payload.parentChatId ?? ROOT_PARENT_CHAT_ID;
-				await store.dispatch('set', { itemList, actionName });
+				await store.dispatch('set', {
+					itemList: withDraftReturnReleased(store, itemList, recentSection, parentChatId),
+					actionName,
+				});
 
 				// Resolve the filter key by the actual navigation tab id when provided.
 				// recentSection alone is ambiguous: collabCopilot reuses recentSection='copilot'
@@ -752,16 +793,22 @@ jn.define('im/messenger/model/recent/model', (require, exports, module) => {
 					&& store.rootGetters['recentModel/recentFilteredModel/hasSelectedFilter'](navTab, parentChatId);
 				const commitName = hasActiveFilter ? 'setNestedIdCollection' : 'storeNestedIdCollection';
 
+				// The filtered branch accumulates and loses nothing; the unfiltered one replaces the set
+				// of the section wholesale, so the rows the user holds with unsent text join the page.
+				const idsToCommit = hasActiveFilter
+					? itemIds
+					: withRowsHeldByDraft(store, itemIds, recentSection, parentChatId);
+
 				store.commit(commitName, {
 					actionName,
 					data: {
 						recentSection,
-						itemIds,
+						itemIds: idsToCommit,
 						parentChatId,
 					},
 				});
 
-				propagateToTopLevelIfNeeded(store, recentSection, itemIds, parentChatId, actionName);
+				propagateToTopLevelIfNeeded(store, recentSection, idsToCommit, parentChatId, actionName);
 			},
 
 			/**
@@ -769,6 +816,7 @@ jn.define('im/messenger/model/recent/model', (require, exports, module) => {
 			 * replaces the set of the section and writes nothing into the collection - a row is not
 			 * invented out of an identifier. The set is the intersection with the collection: a row the
 			 * client has never met is brought by the sync, and until then there is nothing to show for it.
+			 * The only write into the collection is the draft notes of the rows the page names.
 			 *
 			 * The filter fork of `setFirstPageByRecentSection` is repeated here. A filter keeps the full page
 			 * in the request, but it can be applied while the short form is in flight: then the set already
@@ -799,16 +847,31 @@ jn.define('im/messenger/model/recent/model', (require, exports, module) => {
 					&& store.rootGetters['recentModel/recentFilteredModel/hasSelectedFilter'](navTab, parentChatId);
 				const commitName = hasActiveFilter ? 'setNestedIdCollection' : 'storeNestedIdCollection';
 
+				// The same hold as on the full page; a held id the collection does not know is no row either.
+				const idsToCommit = hasActiveFilter
+					? knownIds
+					: withRowsHeldByDraft(store, knownIds, recentSection, parentChatId)
+						.filter((itemId) => Object.hasOwn(store.state.collection, itemId))
+				;
+
 				store.commit(commitName, {
 					actionName,
 					data: {
 						recentSection,
-						itemIds: knownIds,
+						itemIds: idsToCommit,
 						parentChatId,
 					},
 				});
 
-				propagateToTopLevelIfNeeded(store, recentSection, knownIds, parentChatId, actionName);
+				propagateToTopLevelIfNeeded(store, recentSection, idsToCommit, parentChatId, actionName);
+
+				const releasedItems = getDraftNotesReleasedByShape(store, knownIds, recentSection, parentChatId);
+				if (releasedItems.length === 0)
+				{
+					return Promise.resolve();
+				}
+
+				return store.dispatch('update', releasedItems);
 			},
 
 			/**
@@ -1186,6 +1249,27 @@ jn.define('im/messenger/model/recent/model', (require, exports, module) => {
 				const actionName = payload.actionName || 'deleteFromModel';
 
 				await store.dispatch('delete', { id: existingItem.id, actionName });
+			},
+
+			/**
+			 * Takes off a row a draft holds, and only such a row: a row that earned a message of its
+			 * own is an ordinary row of the list and an emptied draft says nothing about it.
+			 *
+			 * @function recentModel/deleteDraftRow
+			 * @param {MessengerStore<RecentMessengerModel>} store
+			 * @param {RecentModelActionParams['recentModel/deleteDraftRow']} payload
+			 */
+			deleteDraftRow: async (store, payload) => {
+				const { dialogId } = payload;
+				const existingItem = store.state.collection[dialogId];
+				if (existingItem?.options?.draftRow !== true)
+				{
+					return;
+				}
+
+				// No actionName of its own here: `delete` substitutes 'delete', the only name
+				// RecentWriter.deleteRouter lets through.
+				await store.dispatch('delete', { id: existingItem.id });
 			},
 
 			/**
@@ -1806,6 +1890,246 @@ jn.define('im/messenger/model/recent/model', (require, exports, module) => {
 	}
 
 	/**
+	 * Whether the draft carries text the user typed. A draft of the edit and the quote modes keeps no
+	 * text of its own, and a reply whose text is whitespace only says nothing either: neither creates
+	 * the row nor holds it. The one predicate of the feature - the service of the row asks it, and the
+	 * read of the row states for the convergence repeats it in SQL.
+	 *
+	 * @param {?string} text
+	 * @returns {boolean}
+	 */
+	function isDraftTextFilled(text)
+	{
+		return Type.isStringFilled(text) && !ObjectUtils.isStringFullSpace(text);
+	}
+
+	/**
+	 * Whether a draft may hold the row of this chat at all. The scope is the one the feature was
+	 * given: a chat the model still knows, see isChatOutsideDraftRow. The other point
+	 * of the hold, the convergence of the local state with the server page, asks the same predicate.
+	 *
+	 * The mark options.draftRow is not read: every row with a draft that has text is held, not only
+	 * the rows this feature created.
+	 *
+	 * The getters come from the caller: it asks over the whole set of a section, and a getter of the
+	 * store is no cached value - every read of store.rootGetters runs the getter anew.
+	 *
+	 * @param {function(string): ?DraftModelState} getDraftById
+	 * @param {function(string): ?DialoguesModelState} getDialogById
+	 * @param {string} id
+	 * @returns {boolean}
+	 */
+	function isRowHeldByDraft(getDraftById, getDialogById, id)
+	{
+		if (!isDraftTextFilled(getDraftById(id)?.text))
+		{
+			return false;
+		}
+
+		return !isChatOutsideDraftRow(getDialogById(id));
+	}
+
+	/**
+	 * Whether the chat is out of the scope of the feature: a draft neither creates a row of it nor
+	 * holds one. The one predicate of the scope - the service of the row, the hold of the first page
+	 * and the convergence ask it.
+	 *
+	 * The type alone does not tell the chat: a dialogue the client has met only through the list
+	 * carries the default element, a plain chat with the role of a guest, until the data of the chat
+	 * itself arrives. The server tells an open line, a task chat and a channel by its sections as
+	 * well, so they are read too - the ones of recentConfig and, when the caller has them, the ones
+	 * the table of the sections keeps. The role is read for a channel alone: a plain chat with the
+	 * role of the default element is the chat of the ticket, not a guest.
+	 *
+	 * @param {?DialoguesModelState} dialog
+	 * @param {Array<string>} [storedSections] the sections the table keeps for the chat
+	 * @returns {boolean}
+	 */
+	function isChatOutsideDraftRow(dialog, storedSections = [])
+	{
+		if (!dialog || TypesOutsideDraftHold.has(dialog.type))
+		{
+			return true;
+		}
+
+		const configSections = dialog.recentConfig?.sections;
+		if (
+			hasSectionOf(configSections, SectionsOutsideDraftHold)
+			|| hasSectionOf(storedSections, SectionsOutsideDraftHold)
+		)
+		{
+			return true;
+		}
+
+		const isChannel = ChannelDialogTypes.has(dialog.type)
+			|| hasSectionOf(configSections, ChannelSections)
+			|| hasSectionOf(storedSections, ChannelSections)
+		;
+
+		return isChannel && dialog.role === UserRole.guest;
+	}
+
+	/**
+	 * @param {?Array<string>} sections
+	 * @param {Set<string>} sectionSet
+	 * @returns {boolean}
+	 */
+	function hasSectionOf(sections, sectionSet)
+	{
+		return Type.isArray(sections) && sections.some((section) => sectionSet.has(section));
+	}
+
+	/**
+	 * The ids of the page plus the ids the section already holds for a chat the user keeps unsent text
+	 * in. The first page replaces the set of the section entirely, and a chat held by a draft is no
+	 * row of the server feed: the page says nothing about it.
+	 *
+	 * Only the top level is held: the row the feature creates lives there, and a nested set is the
+	 * composition of a collab, which the draft of a chat says nothing about. The showcase of the open
+	 * channels holds nothing either: it is ordered by the date of the message, and a draft neither
+	 * puts a row there nor keeps one.
+	 *
+	 * @param {MessengerStore<RecentMessengerModel>} store
+	 * @param {Array<string>} itemIds
+	 * @param {string} recentSection
+	 * @param {number} parentChatId
+	 * @returns {Array<string>}
+	 */
+	function withRowsHeldByDraft(store, itemIds, recentSection, parentChatId)
+	{
+		if (parentChatId !== ROOT_PARENT_CHAT_ID || recentSection === RecentTab.openChannel)
+		{
+			return itemIds;
+		}
+
+		const sectionSet = getSectionSet(store.state, recentSection, parentChatId);
+		if (!sectionSet || sectionSet.size === 0)
+		{
+			return itemIds;
+		}
+
+		const pageIds = new Set(itemIds);
+		const heldIds = [];
+		const getDraftById = store.rootGetters['draftModel/getById'];
+		const getDialogById = store.rootGetters['dialoguesModel/getById'];
+		sectionSet.forEach((id) => {
+			if (pageIds.has(id))
+			{
+				return;
+			}
+
+			if (isRowHeldByDraft(getDraftById, getDialogById, id))
+			{
+				heldIds.push(id);
+			}
+		});
+
+		if (heldIds.length === 0)
+		{
+			return itemIds;
+		}
+
+		return [...itemIds, ...heldIds];
+	}
+
+	/**
+	 * The items of a first page, the note options.draftReturn of an element the page brings into the
+	 * top level of its section narrowed by that section: the set of the section and its row in
+	 * b_im_recent_section are the server's now, and an emptied draft may take off neither. A note that
+	 * names no other section is taken off. The narrowed note goes with the item through `set` and
+	 * reaches the database the way the note itself did.
+	 *
+	 * The server never sends the note, the local database brings it back the way it was kept: an item
+	 * that carries a note of its own is a page read from the database, not a word of the server, and
+	 * is left as it is.
+	 *
+	 * @param {MessengerStore<RecentMessengerModel>} store
+	 * @param {Array<object>} itemList
+	 * @param {string} recentSection
+	 * @param {number} parentChatId
+	 * @returns {Array<object>}
+	 */
+	function withDraftReturnReleased(store, itemList, recentSection, parentChatId)
+	{
+		if (parentChatId !== ROOT_PARENT_CHAT_ID && !SectionsWithTopLevelPropagation.has(recentSection))
+		{
+			return itemList;
+		}
+
+		return itemList.map((item) => {
+			if (!Type.isPlainObject(item) || (Type.isPlainObject(item.options) && 'draftReturn' in item.options))
+			{
+				return item;
+			}
+
+			const draftReturn = store.state.collection[String(item.id || item.dialogId)]?.options?.draftReturn;
+			if (!Type.isPlainObject(draftReturn) || !draftReturn.sections.includes(recentSection))
+			{
+				return item;
+			}
+
+			const sections = draftReturn.sections.filter((section) => section !== recentSection);
+			const storedSections = draftReturn.storedSections.filter((section) => section !== recentSection);
+
+			return {
+				...item,
+				options: {
+					...item.options,
+					draftReturn: sections.length > 0 ? { ...draftReturn, sections, storedSections } : null,
+				},
+			};
+		});
+	}
+
+	/**
+	 * The short form writes no item through `set`, so the notes the full page takes off on the way
+	 * stay on its rows. A row the page names is a row of the server feed: its options.draftRow is
+	 * taken off as a message of its own would do it, and its options.draftReturn is narrowed by the
+	 * section the same way `withDraftReturnReleased` does it.
+	 *
+	 * @param {MessengerStore<RecentMessengerModel>} store
+	 * @param {Array<string>} knownIds
+	 * @param {string} recentSection
+	 * @param {number} parentChatId
+	 * @returns {Array<{id: string, options: object}>}
+	 */
+	function getDraftNotesReleasedByShape(store, knownIds, recentSection, parentChatId)
+	{
+		const releasesDraftReturn = parentChatId === ROOT_PARENT_CHAT_ID
+			|| SectionsWithTopLevelPropagation.has(recentSection);
+
+		const releasedItems = [];
+		knownIds.forEach((id) => {
+			const options = store.state.collection[id]?.options;
+			if (!Type.isPlainObject(options))
+			{
+				return;
+			}
+
+			const releasedOptions = {};
+			if (options.draftRow === true)
+			{
+				releasedOptions.draftRow = false;
+			}
+
+			const { draftReturn } = options;
+			if (releasesDraftReturn && Type.isPlainObject(draftReturn) && draftReturn.sections.includes(recentSection))
+			{
+				const sections = draftReturn.sections.filter((section) => section !== recentSection);
+				const storedSections = draftReturn.storedSections.filter((section) => section !== recentSection);
+				releasedOptions.draftReturn = sections.length > 0 ? { ...draftReturn, sections, storedSections } : null;
+			}
+
+			if (Object.keys(releasedOptions).length > 0)
+			{
+				releasedItems.push({ id, options: releasedOptions });
+			}
+		});
+
+		return releasedItems;
+	}
+
+	/**
 	 * If the given section requires top-level propagation and parentChatId is nested,
 	 * commits an additional setNestedIdCollection for ROOT_PARENT_CHAT_ID.
 	 * @param {object} store
@@ -2113,6 +2437,9 @@ jn.define('im/messenger/model/recent/model', (require, exports, module) => {
 
 	module.exports = {
 		recentModel,
+		RecentSectionValues,
+		isDraftTextFilled,
+		isChatOutsideDraftRow,
 		sortByAggregatedActivityDateWithPinned,
 		sortByAggregatedActivityDateWithFolderPin,
 		getLastActivityDate,

@@ -1,6 +1,7 @@
 <?php
 
 $MESS['INTRANET_AS_ADMIN_DETAIL_CHAT_PEAK_MONTH'] = 'Активный месяц общения с ИИ';
+$MESS['INTRANET_AS_ADMIN_DETAIL_CHAT_PEAK_MONTH_TOTAL'] = 'Запросы к ИИ за самый активный месяц';
 $MESS['INTRANET_AS_ADMIN_DETAIL_DEALS_PEAK_MONTH'] = 'Эффективный месяц по закрытым сделкам';
 $MESS['INTRANET_AS_ADMIN_DETAIL_DEALS_PEAK_MONTH_TOTAL'] = 'Закрытые сделки в лучшем месяце';
 $MESS['INTRANET_AS_ADMIN_DETAIL_MESSAGES_PEAK_MONTH'] = 'Активный месяц';
@@ -8,6 +9,7 @@ $MESS['INTRANET_AS_ADMIN_DETAIL_MESSAGES_PEAK_MONTH_TOTAL'] = 'Сообщени�
 $MESS['INTRANET_AS_ADMIN_DETAIL_TASKS_PEAK_MONTH'] = 'Продуктивный месяц';
 $MESS['INTRANET_AS_ADMIN_DETAIL_TASKS_PEAK_MONTH_TOTAL'] = 'Выполненные задачи в продуктивном месяце';
 $MESS['INTRANET_AS_ADMIN_METRIC_ACTIVE_HOURS'] = 'Часы активной работы';
+$MESS['INTRANET_AS_ADMIN_METRIC_ACTIVE_MINUTES'] = 'Активная работа, минуты';
 $MESS['INTRANET_AS_ADMIN_METRIC_AUDIO_TASKS'] = 'Задачи, созданные из голосовых и кружков';
 $MESS['INTRANET_AS_ADMIN_METRIC_CHAT_REQUESTS'] = 'BGPT 5.5';
 $MESS['INTRANET_AS_ADMIN_METRIC_CHECKINS'] = 'Чекины';

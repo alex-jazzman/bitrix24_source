@@ -6,7 +6,7 @@
 
 .crm-rq-popup-item {
 	padding: 12px 20px 13px;
-	border-bottom: 1px solid #f2f2f2;
+	border-bottom: 1px solid var(--ui-color-raw-border-fff, #f2f2f2);
 }
 
 .crm-rq-popup-items-list .crm-rq-popup-item:last-child {
@@ -15,18 +15,18 @@
 
 .crm-rq-popup-item-name {
 	font: 15px/18px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #424956;
+	color: var(--ui-color-raw-text-445, #424956);
 	margin-bottom: 6px;
 }
 
 .crm-rq-popup-item-desc {
 	font: 14px/16px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #a1a5ac;
+	color: var(--ui-color-raw-text-aaa, #a1a5ac);
 }
 
 .crm-rq-popup-item-helper {
 	font: 300 12px/18px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 }
 
 .crm-rq-popup-item-add-new {
@@ -37,7 +37,7 @@
 	border: none;
 	outline: 0;
 	padding: 14px 20px;
-	background-color: #effaff;
+	background-color: var(--ui-color-raw-bg-eff, #effaff);
 	display: block;
 	width: 100%;
 	text-align: left;
@@ -48,7 +48,7 @@
 	border: none;
 	outline: 0;
 	padding: 14px 20px;
-	background-color: #effaff;
+	background-color: var(--ui-color-raw-bg-eff, #effaff);
 	display: block;
 	width: 100%;
 	text-align: left;
@@ -56,7 +56,7 @@
 
 .crm-rq-popup-item-add-new-btn-text {
 	font: 14px/16px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #a1a5ac;
+	color: var(--ui-color-raw-text-aaa, #a1a5ac);
 	margin-left: 10px;
 }
 
@@ -64,7 +64,7 @@
 	cursor: pointer;
 	vertical-align: middle;
 	font: 13px/17px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #80868e;
+	color: var(--ui-color-raw-text-888, #80868e);
 	display: -webkit-box;
 	display: -ms-flexbox;
 	display: flex;
@@ -95,13 +95,13 @@
 }
 
 .crm-rq-popup-item-add-inst-app-btn a {
-	color: #2067b0;
+	color: var(--ui-color-raw-text-26b, #2067b0);
 	text-decoration: none;
 	-webkit-transition: border-bottom-color 0.2s linear;
 	transition: border-bottom-color 0.2s linear;
 }
 
 .crm-rq-popup-item-add-inst-app-btn a:hover {
-	color: #2067b0;
+	color: var(--ui-color-raw-text-26b, #2067b0);
 	text-decoration: none;
 }

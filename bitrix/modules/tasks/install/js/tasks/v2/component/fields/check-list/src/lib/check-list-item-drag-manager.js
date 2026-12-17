@@ -11,6 +11,7 @@ export class CheckListItemDragManager extends CheckListDragManager
 	#store;
 	#checkListManager;
 	#draggable;
+	#ghost: HTMLElement = null;
 	#draggedItem = {
 		item: null,
 		childrenIds: [],
@@ -59,6 +60,7 @@ export class CheckListItemDragManager extends CheckListDragManager
 
 	destroy(): void
 	{
+		this.#ghost = null;
 		this.stopGhostOffsetTracking();
 		this.#draggable?.destroy();
 	}
@@ -101,8 +103,9 @@ export class CheckListItemDragManager extends CheckListDragManager
 		}
 	}
 
-	#handleDragStart(): void
+	#handleDragStart(event): void
 	{
+		this.#ghost = event.getData().draggable;
 		const draggedItem: CheckListModel = this.#draggedItem.item;
 
 		if (this.#checkListManager.hasItemChildren(draggedItem))
@@ -117,6 +120,20 @@ export class CheckListItemDragManager extends CheckListDragManager
 				},
 			);
 		}
+	}
+
+	updateDisplayNumbers(numbers: Map<number | string, string>): void
+	{
+		if (!this.#ghost)
+		{
+			return;
+		}
+
+		const number = numbers.get(this.#draggedItem.item.id);
+		// Draggable clones the row, so Vue cannot update the numbers in its stacked ghost.
+		this.#ghost.querySelectorAll('.check-list-widget-child-item-number').forEach((node) => {
+			Dom.adjust(node, { text: number ? `${number}.` : '' });
+		});
 	}
 
 	#handleDragOver(event: DragOverEvent): void
@@ -175,6 +192,7 @@ export class CheckListItemDragManager extends CheckListDragManager
 
 	#handleDragEnd(event: DragEndEvent): void
 	{
+		this.#ghost = null;
 		const { source, source: { dataset } } = event.getData();
 
 		const draggedItemId = this.#checkListManager.prepareItemId(dataset.id);

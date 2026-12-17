@@ -1,4 +1,9 @@
-<?if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) die();
+<?
+use Bitrix\Main\Localization\Loc;
+
+if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) die();
+
+Loc::loadMessages(__FILE__);
 
 if (!CModule::IncludeModule('crm'))
 {
@@ -6,9 +11,27 @@ if (!CModule::IncludeModule('crm'))
 	return;
 }
 
+if (!CModule::IncludeModule('currency'))
+{
+	ShowError(Loc::getMessage('CRM_MODULE_NOT_INSTALLED_CURRENCY'));
+	return;
+}
+
 if (!CModule::IncludeModule('iblock'))
 {
 	ShowError(GetMessage('CRM_IBLOCK_MODULE_NOT_INSTALLED'));
+	return;
+}
+
+if (!CModule::IncludeModule('catalog'))
+{
+	ShowError(Loc::getMessage('CRM_CATALOG_MODULE_NOT_INSTALLED'));
+	return;
+}
+
+if (!CModule::IncludeModule('sale'))
+{
+	ShowError(Loc::getMessage('CRM_MODULE_NOT_INSTALLED_SALE'));
 	return;
 }
 
@@ -23,10 +46,74 @@ if (!\Bitrix\Crm\Service\Container::getInstance()->getUserPermissions()->isCrmAd
 	return;
 }
 
-$arParams['PATH_TO_PRODUCTPROPS_LIST'] = CrmCheckPath('PATH_TO_PRODUCTPROPS_LIST', $arParams['PATH_TO_PRODUCTPROPS_LIST'], '');
-$arParams['PATH_TO_PRODUCTPROPS_EDIT'] = CrmCheckPath('PATH_TO_PRODUCTPROPS_EDIT', $arParams['PATH_TO_PRODUCTPROPS_EDIT'], '?prop_id=#prop_id#&edit');
+if (!\Bitrix\Catalog\Access\AccessController::getCurrent()->check(
+	\Bitrix\Catalog\Access\ActionDictionary::ACTION_CATALOG_READ
+))
+{
+	ShowError(Loc::getMessage('CRM_PERMISSION_DENIED'));
+	return;
+}
+
+$request = \Bitrix\Main\Context::getCurrent()->getRequest();
+$closeSliderOnSave = $request->getQuery('IFRAME') === 'Y' || !empty($arParams['CLOSE_SLIDER_ON_SAVE']);
+$sidePanelSaveSucceeded = $closeSliderOnSave && $request->getQuery('SIDE_PANEL_SAVE') === 'Y';
+$sidePanelApplySucceeded = $closeSliderOnSave && $request->getQuery('SIDE_PANEL_CHANGED') === 'Y';
+if ($sidePanelSaveSucceeded || $sidePanelApplySucceeded)
+{
+	?>
+	<script>
+		BX.ready(function() {
+			var panel = top.BX && top.BX.SidePanel && top.BX.SidePanel.Instance;
+			var slider = panel && panel.getSliderByWindow(window);
+			if (slider)
+			{
+				slider.getData().set('crmProductPropertySaveSucceeded', true);
+				<?php if ($sidePanelSaveSucceeded): ?>
+				slider.close();
+				<?php endif; ?>
+			}
+		});
+	</script>
+	<?
+	if ($sidePanelSaveSucceeded)
+	{
+		return;
+	}
+}
+
+$router = \Bitrix\Crm\Service\Container::getInstance()->getRouter();
+$listUrl = $router->getProductPropertyListUrl();
+$editUrl = $router->getProductPropertyEditUrl();
+if ($editUrl !== null && $request->getQuery('IFRAME') === 'Y')
+{
+	$editUrl = clone $editUrl;
+	$editUrl->addParams([
+		'IFRAME' => 'Y',
+		'IFRAME_TYPE' => 'SIDE_SLIDER',
+	]);
+}
+$editUrlTemplate = $editUrl?->getUri();
+if ($editUrlTemplate !== null)
+{
+	$editUrlTemplate .= (str_contains($editUrlTemplate, '?') ? '&' : '?') . 'prop_id=#prop_id#';
+}
+$arParams['PATH_TO_PRODUCTPROPS_LIST'] = CrmCheckPath(
+	'PATH_TO_PRODUCTPROPS_LIST',
+	$arParams['PATH_TO_PRODUCTPROPS_LIST'] ?? $listUrl?->getUri(),
+	'',
+);
+$arParams['PATH_TO_PRODUCTPROPS_EDIT'] = CrmCheckPath(
+	'PATH_TO_PRODUCTPROPS_EDIT',
+	$arParams['PATH_TO_PRODUCTPROPS_EDIT'] ?? $editUrlTemplate,
+	'?prop_id=#prop_id#&edit',
+);
 
 $propID = isset($arParams['PROP_ID']) ? intval($arParams['PROP_ID']) : 0;
+if ($propID <= 0 && ($request->getQuery('prop_id') !== null || $request->getQuery('edit') !== null))
+{
+	ShowError(Loc::getMessage('CRM_PRODUCTPROP_NOT_FOUND'));
+	return;
+}
 
 $iblockID = intval(CCrmCatalog::EnsureDefaultExists());
 $iblockTypeID = CCrmCatalog::GetCatalogTypeID();
@@ -63,43 +150,49 @@ $arResult['BACK_URL'] = CComponentEngine::MakePathFromTemplate(
 /*$bSectionPopup = isset($_REQUEST["return_url"]) && ($_REQUEST["return_url"] === "section_edit");*/
 $bReload = isset($_REQUEST["action"]) && $_REQUEST["action"] === "reload";
 
-define('DEF_LIST_VALUE_COUNT',5);
-
-function __AddListValueIDCell($intPropID,$arPropInfo)
+if (!defined('DEF_LIST_VALUE_COUNT'))
 {
-	return (0 < intval($intPropID) ? $intPropID : '&nbsp;');
+	define('DEF_LIST_VALUE_COUNT',5);
 }
 
-function __AddListValueXmlIDCell($intPropID,$arPropInfo)
+if (!function_exists('crmProductPropsAddListValueIDCell'))
 {
-	return '<input type="text" name="PROPERTY_VALUES['.$intPropID.'][XML_ID]" id="PROPERTY_VALUES_XML_'.$intPropID.'" value="'.htmlspecialcharsbx($arPropInfo['XML_ID']).'" size="15" maxlength="200" style="width:90%">';
-}
+	function crmProductPropsAddListValueIDCell($intPropID,$arPropInfo)
+	{
+		return (0 < intval($intPropID) ? $intPropID : '&nbsp;');
+	}
 
-function __AddListValueValueCell($intPropID,$arPropInfo)
-{
-	return '<input type="text" name="PROPERTY_VALUES['.$intPropID.'][VALUE]" id="PROPERTY_VALUES_VALUE_'.$intPropID.'" value="'.htmlspecialcharsbx($arPropInfo['VALUE']).'" size="35" maxlength="255" style="width:90%">';
-}
+	function crmProductPropsAddListValueXmlIDCell($intPropID,$arPropInfo)
+	{
+		return '<input type="text" name="PROPERTY_VALUES['.$intPropID.'][XML_ID]" id="PROPERTY_VALUES_XML_'.$intPropID.'" value="'.htmlspecialcharsbx($arPropInfo['XML_ID']).'" size="15" maxlength="200" style="width:90%">';
+	}
 
-function __AddListValueSortCell($intPropID,$arPropInfo)
-{
-	return '<input type="text" name="PROPERTY_VALUES['.$intPropID.'][SORT]" id="PROPERTY_VALUES_SORT_'.$intPropID.'" value="'.intval($arPropInfo['SORT']).'" size="5" maxlength="11">';
-}
+	function crmProductPropsAddListValueValueCell($intPropID,$arPropInfo)
+	{
+		return '<input type="text" name="PROPERTY_VALUES['.$intPropID.'][VALUE]" id="PROPERTY_VALUES_VALUE_'.$intPropID.'" value="'.htmlspecialcharsbx($arPropInfo['VALUE']).'" size="35" maxlength="255" style="width:90%">';
+	}
 
-function __AddListValueDefCell($intPropID,$arPropInfo)
-{
-	return '<input type="'.('Y' == $arPropInfo['MULTIPLE'] ? 'checkbox' : 'radio').'" name="PROPERTY_VALUES_DEF'.('Y' == $arPropInfo['MULTIPLE'] ? '[]' : '').'" id="PROPERTY_VALUES_DEF_'.$arPropInfo['ID'].'" value="'.$arPropInfo['ID'].'" '.('Y' == $arPropInfo['DEF'] ? 'checked="checked"' : '').'>';
-}
+	function crmProductPropsAddListValueSortCell($intPropID,$arPropInfo)
+	{
+		return '<input type="text" name="PROPERTY_VALUES['.$intPropID.'][SORT]" id="PROPERTY_VALUES_SORT_'.$intPropID.'" value="'.intval($arPropInfo['SORT']).'" size="5" maxlength="11">';
+	}
 
-function __AddListValueRow($intPropID, $arPropInfo)
-{
-	return
-		'<tr>'.PHP_EOL.
-		"\t".'<td class="bx-digit-cell bx-left">'.__AddListValueIDCell($intPropID,$arPropInfo).'</td>'.PHP_EOL.
-		"\t".'<td>'.__AddListValueXmlIDCell($intPropID,$arPropInfo).'</td>'.PHP_EOL.
-		"\t".'<td>'.__AddListValueValueCell($intPropID,$arPropInfo).'</td>'.PHP_EOL.
-		"\t".'<td style="text-align:center">'.__AddListValueSortCell($intPropID,$arPropInfo).'</td>'.PHP_EOL.
-		"\t".'<td class="bx-right" style="text-align:center">'.__AddListValueDefCell($intPropID,$arPropInfo).'</td>'.PHP_EOL.
-		'</tr>'.PHP_EOL;
+	function crmProductPropsAddListValueDefCell($intPropID,$arPropInfo)
+	{
+		return '<input type="'.('Y' == $arPropInfo['MULTIPLE'] ? 'checkbox' : 'radio').'" name="PROPERTY_VALUES_DEF'.('Y' == $arPropInfo['MULTIPLE'] ? '[]' : '').'" id="PROPERTY_VALUES_DEF_'.$arPropInfo['ID'].'" value="'.$arPropInfo['ID'].'" '.('Y' == $arPropInfo['DEF'] ? 'checked="checked"' : '').'>';
+	}
+
+	function crmProductPropsAddListValueRow($intPropID, $arPropInfo)
+	{
+		return
+			'<tr>'.PHP_EOL.
+			"\t".'<td class="bx-digit-cell bx-left">'.crmProductPropsAddListValueIDCell($intPropID,$arPropInfo).'</td>'.PHP_EOL.
+			"\t".'<td>'.crmProductPropsAddListValueXmlIDCell($intPropID,$arPropInfo).'</td>'.PHP_EOL.
+			"\t".'<td>'.crmProductPropsAddListValueValueCell($intPropID,$arPropInfo).'</td>'.PHP_EOL.
+			"\t".'<td style="text-align:center">'.crmProductPropsAddListValueSortCell($intPropID,$arPropInfo).'</td>'.PHP_EOL.
+			"\t".'<td class="bx-right" style="text-align:center">'.crmProductPropsAddListValueDefCell($intPropID,$arPropInfo).'</td>'.PHP_EOL.
+			'</tr>'.PHP_EOL;
+	}
 }
 
 $arDisabledPropFields = array(
@@ -489,16 +582,17 @@ if(check_bitrix_sessid())
 			$arFields['USER_TYPE'] = $arProp['USER_TYPE'];
 			if ($arFields['PROPERTY_TYPE'].':'.$arFields['USER_TYPE'] === 'S:map_yandex')
 				$arFields['MULTIPLE'] = $arProp['MULTIPLE'];
-			$res = $ibp->Update($propID, $arFields, true);
+			$saveSucceeded = $ibp->Update($propID, $arFields, true);
 		}
 		else
 		{
 			if ($arFields['PROPERTY_TYPE'].':'.$arFields['USER_TYPE'] === 'S:map_yandex')
 				$arFields['MULTIPLE'] = 'N';
 			$propID = intval($ibp->Add($arFields));
+			$saveSucceeded = $propID > 0;
 		}
 
-		if($propID <= 0)
+		if (!$saveSucceeded)
 		{
 			$errMsg .= $ibp->LAST_ERROR;
 			$bVarsFromForm = true;
@@ -508,7 +602,28 @@ if(check_bitrix_sessid())
 		else
 		{
 			if (isset($_POST['apply']))
-				LocalRedirect(CComponentEngine::makePathFromTemplate($arParams['PATH_TO_PRODUCTPROPS_EDIT'], array('prop_id' => $propID)));
+			{
+				$applyUrl = CComponentEngine::makePathFromTemplate(
+					$arParams['PATH_TO_PRODUCTPROPS_EDIT'],
+					['prop_id' => $propID],
+				);
+				if ($closeSliderOnSave)
+				{
+					$url = new \Bitrix\Main\Web\Uri($applyUrl);
+					$url->addParams(['SIDE_PANEL_CHANGED' => 'Y']);
+					$applyUrl = $url->getUri();
+				}
+				LocalRedirect($applyUrl);
+			}
+			elseif ($closeSliderOnSave)
+			{
+				$url = new \Bitrix\Main\Web\Uri(CComponentEngine::makePathFromTemplate(
+					$arParams['PATH_TO_PRODUCTPROPS_EDIT'],
+					['prop_id' => $propID],
+				));
+				$url->addParams(['SIDE_PANEL_SAVE' => 'Y']);
+				LocalRedirect($url->getUri());
+			}
 			else
 				LocalRedirect(CComponentEngine::makePathFromTemplate($arParams['PATH_TO_PRODUCTPROPS_LIST']));
 		}
@@ -603,11 +718,11 @@ $arResult['PROPERTY'] = $arProperty;
 if ('L' == $arProperty['PROPERTY_TYPE'])
 	$arDefPropInfo['MULTIPLE'] = $arProperty['MULTIPLE'];
 
-$arResult['LIST_VALUE_ID_CELL'] = __AddListValueIDCell('ntmp_xxx',$arDefPropInfo);
-$arResult['LIST_VALUE_XMLID_CELL'] = __AddListValueXmlIDCell('ntmp_xxx',$arDefPropInfo);
-$arResult['LIST_VALUE_VALUE_CELL'] = __AddListValueValueCell('ntmp_xxx',$arDefPropInfo);
-$arResult['LIST_VALUE_SORT_CELL'] = __AddListValueSortCell('ntmp_xxx',$arDefPropInfo);
-$arResult['LIST_VALUE_DEF_CELL'] = __AddListValueDefCell('ntmp_xxx',$arDefPropInfo);
+$arResult['LIST_VALUE_ID_CELL'] = crmProductPropsAddListValueIDCell('ntmp_xxx',$arDefPropInfo);
+$arResult['LIST_VALUE_XMLID_CELL'] = crmProductPropsAddListValueXmlIDCell('ntmp_xxx',$arDefPropInfo);
+$arResult['LIST_VALUE_VALUE_CELL'] = crmProductPropsAddListValueValueCell('ntmp_xxx',$arDefPropInfo);
+$arResult['LIST_VALUE_SORT_CELL'] = crmProductPropsAddListValueSortCell('ntmp_xxx',$arDefPropInfo);
+$arResult['LIST_VALUE_DEF_CELL'] = crmProductPropsAddListValueDefCell('ntmp_xxx',$arDefPropInfo);
 
 $arTypesList = array(
 	"S" => GetMessage("CRM_PRODUCT_PE_PROP_TYPE_S"),
@@ -1026,7 +1141,7 @@ if ('L' == $arProperty['PROPERTY_TYPE'])
 				'DEF' => ('Y' == $arListValue['DEF'] ? 'Y' : 'N'),
 				'MULTIPLE' => $arProperty['MULTIPLE'],
 			);
-			$customFieldHTML .= __AddListValueRow($intKey,$arPropInfo);
+			$customFieldHTML .= crmProductPropsAddListValueRow($intKey,$arPropInfo);
 		}
 		$MAX_NEW_ID = sizeof($arProperty['VALUES']);
 	}
@@ -1044,7 +1159,7 @@ if ('L' == $arProperty['PROPERTY_TYPE'])
 			'DEF' => 'N',
 			'MULTIPLE' => $arProperty['MULTIPLE'],
 		);
-		$customFieldHTML .= __AddListValueRow($intKey,$arPropInfo);
+		$customFieldHTML .= crmProductPropsAddListValueRow($intKey,$arPropInfo);
 	}
 	$customFieldHTML .=
 		"\t\t".'</tbody>'.PHP_EOL.

@@ -38,6 +38,8 @@ if(typeof BX.Crm.EntityEditorProductRowProxy === "undefined")
 		this._productRemoveHandler = null;
 		this._editorModeChangeHandler = BX.delegate(this.onEditorModeChange, this);
 		this._editorControlChangeHandler = BX.delegate(this.onEditorControlChange, this);
+		this._changeAmountEditModeHandler = this.onchangeAmountEditMode.bind(this);
+		this._opportunityControl = null;
 
 		this._currencyId = "";
 		this._isManualOpportunity = null;
@@ -70,15 +72,33 @@ if(typeof BX.Crm.EntityEditorProductRowProxy === "undefined")
 
 		BX.addCustomEvent(window, "onEntityDetailsTabShow", BX.delegate(this.onTabShow, this));
 
-		setTimeout(BX.delegate(function()
-		{
-			var opportunityControl = this.getOpportunityControl();
-			if (opportunityControl)
-			{
-				opportunityControl.addChangeAmountEditModeListener(this.onchangeAmountEditMode.bind(this));
-			}
-		}, this), 0);
+		setTimeout(BX.delegate(this.bindOpportunityControl, this), 0);
 		this._isManualOpportunity = this._model.getField('IS_MANUAL_OPPORTUNITY');
+	};
+	BX.Crm.EntityEditorProductRowProxy.prototype.onReload = function()
+	{
+		BX.Crm.EntityEditorProductRowProxy.superclass.onReload.apply(this);
+		this.bindOpportunityControl();
+	};
+	BX.Crm.EntityEditorProductRowProxy.prototype.bindOpportunityControl = function()
+	{
+		var opportunityControl = this.getOpportunityControl();
+		if (this._opportunityControl === opportunityControl)
+		{
+			return;
+		}
+
+		if (this._opportunityControl)
+		{
+			this._opportunityControl.removeChangeAmountEditModeListener(this._changeAmountEditModeHandler);
+		}
+
+		this._opportunityControl = opportunityControl;
+		if (this._opportunityControl)
+		{
+			this._opportunityControl.addChangeAmountEditModeListener(this._changeAmountEditModeHandler);
+			this.notifyOpportunityControl();
+		}
 	};
 	BX.Crm.EntityEditorProductRowProxy.prototype.getOpportunityControl = function()
 	{

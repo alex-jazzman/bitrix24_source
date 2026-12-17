@@ -47,6 +47,14 @@
 	overflow-wrap: break-word;
 }
 
+.tasks-flow__list-limit-status:not(:empty) {
+	margin-block: var(--ui-space-stack-sm);
+}
+
+.tasks-flow__list-limit-status-message {
+	overflow-wrap: break-word;
+}
+
 .tasks-flow__grid-column-center .main-grid-head-title {
 	padding-right: 0;
 }
@@ -669,6 +677,22 @@
 
 	100% {
 		background-color: #ffffff;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tasks-flow__list-members-icon_element {
+		transition: none;
+	}
+
+	.tasks-flow__list-members-icon_element.--blink:before {
+		display: none;
+		animation: none;
+	}
+
+	.tasks-flow__list-flow-highlighted,
+	.tasks-flow__list-flow-highlighted td:not([style*="background-color"]) {
+		animation: none;
 	}
 }
 

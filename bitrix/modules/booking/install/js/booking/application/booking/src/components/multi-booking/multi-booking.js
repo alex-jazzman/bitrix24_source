@@ -2,8 +2,8 @@ import { Loc, Text } from 'main.core';
 import { mapGetters } from 'ui.vue3.vuex';
 
 import { Model, CrmEntity } from 'booking.const';
-import { bookingService } from 'booking.provider.service.booking-service';
-import { clientService } from 'booking.provider.service.client-service';
+import { bookingFeature } from 'booking.feature.booking';
+import { clientFeature } from 'booking.feature.client';
 import { BookingAnalytics } from 'booking.lib.analytics';
 import type { BookingModel, DealData } from 'booking.model.bookings';
 import type { ClientModel } from 'booking.model.clients';
@@ -40,7 +40,7 @@ export const MultiBooking = {
 
 		if (embedContact)
 		{
-			const contact = await clientService.getContactById(Number(embedContact.value));
+			const contact = await clientFeature.getContactById(Number(embedContact.value));
 
 			if (contact)
 			{
@@ -50,7 +50,7 @@ export const MultiBooking = {
 
 		if (embedCompany)
 		{
-			const company = await clientService.getCompanyById(Number(embedCompany.value));
+			const company = await clientFeature.getCompanyById(Number(embedCompany.value));
 
 			if (company)
 			{
@@ -88,7 +88,7 @@ export const MultiBooking = {
 			}
 
 			this.fetching = true;
-			const bookingList = await bookingService.addList(bookings);
+			const bookingList = await bookingFeature.addList(bookings);
 			BookingAnalytics.sendAddMultiBookings(bookingList.map(({ id }) => id));
 			this.fetching = false;
 
@@ -134,7 +134,7 @@ export const MultiBooking = {
 		},
 		async reset(bookingList, balloon): Promise<void>
 		{
-			await bookingService.deleteList(bookingList.map(({ id }) => id));
+			await bookingFeature.deleteList(bookingList.map(({ id }) => id));
 			balloon?.close();
 		},
 		async closeMultiBooking()

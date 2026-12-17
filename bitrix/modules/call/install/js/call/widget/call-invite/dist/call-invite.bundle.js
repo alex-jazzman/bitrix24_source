@@ -1,13 +1,11 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Call = this.BX.Call || {};
-(function (exports, call_lib_callManager, im_public, im_v2_const, im_v2_lib_permission, main_core, im_v2_component_elements_button, im_v2_component_message_base, im_v2_component_message_elements, im_v2_lib_utils) {
+(function (exports, main_core, ui_vue3, im_public, im_v2_component_elements_button, im_v2_component_message_base, im_v2_component_message_elements, im_v2_const, im_v2_lib_permission, im_v2_lib_utils, call_lib_callManager) {
 	'use strict';
 
 	const BUTTON_COLOR = '#00ace3';
-
-	// @vue/component
-	const CallInviteMessage = {
+	const CallInviteMessage = ui_vue3.defineComponent({
 		name: 'CallInviteMessage',
 		components: {
 			ChatButton: im_v2_component_elements_button.ChatButton,
@@ -76,7 +74,7 @@ this.BX.Call = this.BX.Call || {};
 				if (im_v2_lib_utils.Utils.key.isAltOrOption($event)) {
 					im_v2_lib_utils.Utils.browser.openLink(this.componentParams.link);
 				} else {
-					im_public.Messenger.startVideoCall(this.dialogId);
+					void im_public.Messenger.startVideoCall(this.dialogId);
 				}
 			}
 		},
@@ -111,9 +109,9 @@ this.BX.Call = this.BX.Call || {};
 			</div>
 		</BaseMessage>
 	`
-	};
+	});
 
 	exports.CallInviteMessage = CallInviteMessage;
 
-})(this.BX.Call.Widget = this.BX.Call.Widget || {}, BX.Call.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.Message, BX.Messenger.v2.Component.Message, BX.Messenger.v2.Lib);
+})(this.BX.Call.Widget = this.BX.Call.Widget || {}, BX, BX.Vue3, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.Message, BX.Messenger.v2.Component.Message, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Call.Lib);
 //# sourceMappingURL=call-invite.bundle.js.map

@@ -1,8 +1,17 @@
 import { Type } from 'main.core';
 
-import { CallOutcome, type CallListRow, type CallOutcomeType } from 'call.component.view.sync-calls-page';
+import {
+	CallDirection,
+	CallKind,
+	CallOutcome,
+	type CallDirectionType,
+	type CallKindType,
+	type CallListRow,
+	type CallOutcomeType,
+	type CallParticipant,
+} from 'call.component.view.sync-calls-page';
 
-import { type CallLogRawItem } from './call-log-response';
+import { type CallLogRawItem, type CallLogRawParticipant } from './call-log-response';
 
 // The only place where the differences between the source and the screen are settled. A pure
 // function, so the phrase of the placeholder arrives as a parameter instead of being read here.
@@ -32,6 +41,12 @@ const AVATAR_PATH_BASE = 'https://portal.invalid';
 // The color reaches the style of the row, so only the shape the server is known to send is let in.
 const COLOR_PATTERN = /^#[\da-f]{6}$/i;
 
+// The only reader of the side: the outcome takes it from here. A type outside the vocabulary is read as incoming.
+function mapDirection(item: CallLogRawItem): CallDirectionType
+{
+	return item.type === OUTGOING ? CallDirection.Outgoing : CallDirection.Incoming;
+}
+
 function rawDuration(item: CallLogRawItem): number
 {
 	// empty callData has no such field at all
@@ -46,9 +61,9 @@ function mapTalkedOutcome(isOutgoing: boolean): CallOutcomeType
 	return isOutgoing ? CallOutcome.Completed : CallOutcome.Answered;
 }
 
-function mapOutcome(item: CallLogRawItem): CallOutcomeType
+function mapOutcome(item: CallLogRawItem, direction: CallDirectionType): CallOutcomeType
 {
-	const isOutgoing = item.type === OUTGOING;
+	const isOutgoing = direction === CallDirection.Outgoing;
 
 	switch (item.status)
 	{
@@ -192,6 +207,13 @@ function mapColor(color: unknown): string | null
 	return COLOR_PATTERN.test(color) ? color : null;
 }
 
+// The journal has sent the id both as a number and as a string, while the rows are told apart by a strict
+// comparison of it. Exported for the ids of the push events, which reach the rows by the same comparison.
+export function mapId(id: unknown): number
+{
+	return Number(id);
+}
+
 function mapStatusTime(statusTime: string): Date | null
 {
 	const parsed = new Date(statusTime);
@@ -199,21 +221,76 @@ function mapStatusTime(statusTime: string): Date | null
 	return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
+// A pushed record is checked only up to callData, so the uuid is read as outside data: an empty string or a value
+// of another type would become a key no call carries.
+function mapCallUuid(item: CallLogRawItem): string | null
+{
+	if (item.sourceType !== 'call')
+	{
+		return null;
+	}
+
+	return Type.isStringFilled(item.callUuid) ? item.callUuid : null;
+}
+
+function mapKind(item: CallLogRawItem): CallKindType
+{
+	if (item.sourceType === 'voximplant')
+	{
+		return CallKind.Telephony;
+	}
+
+	const isConference = 'chatType' in item.callData && item.callData.chatType === 'videoconf';
+
+	return isConference ? CallKind.Conference : CallKind.Chat;
+}
+
+// Exported for the roster the layer reads by an action of its own: a participant passes the same checks
+// whichever answer of the server brought it.
+export function mapParticipants(participants: CallLogRawParticipant[] | undefined): CallParticipant[]
+{
+	if (!participants)
+	{
+		return [];
+	}
+
+	return participants.map((participant: CallLogRawParticipant): CallParticipant => {
+		return {
+			id: participant.id,
+			name: participant.name,
+			avatar: mapAvatar(participant.avatar),
+			color: mapColor(participant.color),
+		};
+	});
+}
+
 export function mapCallLogRow(item: CallLogRawItem, untitledPhrase: string): CallListRow
 {
-	const outcome = mapOutcome(item);
+	const direction = mapDirection(item);
+	const outcome = mapOutcome(item, direction);
 	// An empty callData is a regular state and not a failure: the row becomes a placeholder and
 	// stays in the list, so every field of the chat falls back here.
 	const chatData = item.sourceType === 'call' && 'chatId' in item.callData ? item.callData : null;
+	const telephonyData = item.sourceType === 'voximplant' && 'phoneNumber' in item.callData ? item.callData : null;
 
 	return {
-		id: item.id,
+		id: mapId(item.id),
+		kind: mapKind(item),
+		direction,
 		outcome,
 		title: mapTitle(item, untitledPhrase),
 		statusTime: mapStatusTime(item.statusTime),
 		duration: mapDuration(outcome, rawDuration(item)),
 		avatar: chatData ? mapAvatar(chatData.avatar) : null,
 		color: chatData ? mapColor(chatData.color) : null,
+		participants: mapParticipants(chatData?.participants),
+		participantsTotal: chatData?.participantsTotal ?? 0,
 		hasFollowUp: chatData?.hasFollowUp ?? false,
+		isUnseen: item.isUnseen === true,
+		dialogId: chatData?.dialogId || null,
+		// the server sends an empty string for a hidden or an anonymous number
+		phoneNumber: telephonyData?.phoneNumber || null,
+		sourceCallId: item.sourceCallId,
+		callUuid: mapCallUuid(item),
 	};
 }

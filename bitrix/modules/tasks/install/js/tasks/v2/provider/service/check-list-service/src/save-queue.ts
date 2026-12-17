@@ -1,3 +1,5 @@
+const COPY_FAILED_CODE = 'COPY_FAILED';
+
 export class SaveQueue
 {
 	#save;
@@ -20,12 +22,21 @@ export class SaveQueue
 				const pending = this.#pending.get(taskId);
 				if (pending)
 				{
-					pending.arguments = args;
+					SaveQueue.#refuseDisplacedCopy(taskId, pending, args);
+					pending.arguments = SaveQueue.#absorbCopy(pending.arguments, args);
 					pending.waiters.push(waiter);
+					if (args.copySource)
+					{
+						pending.copyWaiter = waiter;
+					}
 				}
 				else
 				{
-					this.#pending.set(taskId, { arguments: args, waiters: [waiter] });
+					this.#pending.set(taskId, {
+						arguments: args,
+						waiters: [waiter],
+						copyWaiter: args.copySource ? waiter : null,
+					});
 				}
 
 				return;
@@ -34,6 +45,42 @@ export class SaveQueue
 			this.#drains.set(taskId, this.#createDrain());
 			this.#start(taskId, args, [waiter]);
 		});
+	}
+
+	static #absorbCopy(pending, next)
+	{
+		if (pending.copySource && !next.copySource)
+		{
+			return { ...next, copySource: pending.copySource };
+		}
+
+		return next;
+	}
+
+	static #refuseDisplacedCopy(taskId, queued, next)
+	{
+		if (!queued.arguments.copySource || !next.copySource)
+		{
+			return;
+		}
+
+		const displaced = queued.copyWaiter;
+		queued.copyWaiter = null;
+		if (!displaced)
+		{
+			return;
+		}
+
+		queued.waiters = queued.waiters.filter((it) => it !== displaced);
+		displaced.reject(SaveQueue.#displacedCopyError(taskId));
+	}
+
+	static #displacedCopyError(taskId)
+	{
+		return Object.assign(
+			new Error(`Checklist copy for ${taskId} gave way to a newer copy`),
+			{ errors: [{ code: COPY_FAILED_CODE, message: '' }] },
+		);
 	}
 
 	hasPending(taskId)

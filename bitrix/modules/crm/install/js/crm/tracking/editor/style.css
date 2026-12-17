@@ -26,7 +26,7 @@
 }
 
 .b24-tracker-inner {
-	background: rgba(0, 0, 0, .7);
+	background: var(--ui-color-raw-bg-000-ab, rgba(0, 0, 0, .7));
 	padding: 8px 28px 16px 24px;
 	display: flex;
 	align-items: flex-end;
@@ -34,7 +34,7 @@
 }
 
 .b24-tracker-title {
-	color: #fff;
+	color: var(--ui-color-raw-text-fff, #fff);
 	opacity: .8;
 	font-size: 12px;
 	line-height: 20px;
@@ -56,8 +56,8 @@
 	outline: none;
 	border: none;
 	border-radius: 2px;
-	background-color: #3bc8f5;
-	color: #fff;
+	background-color: var(--ui-color-raw-bg-3cf, #3bc8f5);
+	color: var(--ui-color-raw-text-fff, #fff);
 	vertical-align: middle;
 	text-align: center;
 	text-decoration: none;
@@ -69,11 +69,11 @@
 }
 
 .b24-tracker-btn:hover {
-	background-color: #3eddff;
+	background-color: var(--ui-color-raw-bg-3df, #3eddff);
 }
 
 .b24-tracker-btn:active {
-	background-color: #12b1e3;
+	background-color: var(--ui-color-raw-bg-1be, #12b1e3);
 }
 
 .b24-tracker-selector {
@@ -82,7 +82,7 @@
 	height: 32px;
 	outline: none;
 	border: none;
-	background-color: #fff;
+	background-color: var(--ui-color-raw-bg-fff, #fff);
 	background-image: url(data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2212%22%20height%3D%2212%22%20viewBox%3D%220%200%2012%2012%22%20fill%3D%22none%22%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%3E%0A%3Cpath%20fill-rule%3D%22evenodd%22%20clip-rule%3D%22evenodd%22%20d%3D%22M0%205.65674L1.41406%204.24243L5.65625%208.48511L9.89844%204.24268L11.3125%205.65674L7.07031%209.89917L5.65625%2011.3135L4.24219%209.89941L0%205.65674Z%22%20fill%3D%22%235E6675%22/%3E%0A%3C/svg%3E%0A);
 	background-position: right 10px top 8px;
 	background-repeat: no-repeat;
@@ -110,7 +110,7 @@
 }
 
 .b24-tracker-item-name {
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 	font: 14px/20px "Helvetica Neue", Arial, Helvetica, sans-serif;
 	padding-left: 24px;
 	position: relative;
@@ -186,7 +186,7 @@
 	overflow-y: auto;
 	overflow-x: hidden;
 	max-height: 300px;
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 }
 
 .b24-tracker-wrapper-down .b24-tracker-list {
@@ -204,7 +204,7 @@
 }
 
 .b24-tracker-item:hover {
-	background: #f0f0f0;
+	background: var(--ui-color-raw-bg-fff, #f0f0f0);
 }
 
 .b24-tracker-search {
@@ -221,7 +221,7 @@
 }
 
 .b24-tracker-item:hover .b24-tracker-item-name-search {
-	color: #535c69;
+	color: var(--ui-color-raw-text-556, #535c69);
 }
 
 .b24-tracker-item:hover .b24-tracker-item-name-changed:after {
@@ -233,7 +233,7 @@
 }
 
 .b24-tracker-item-name-result {
-	color: #525c69;
+	color: var(--ui-color-raw-text-556, #525c69);
 	padding-left: 0;
 	padding-right: 30px;
 }
@@ -244,8 +244,8 @@
 }
 
 .b24-tracker-switch {
-	background: rgba(255, 255, 255, .15);
-	border: 1px solid rgba(255, 255, 255, .44);
+	background: var(--ui-color-raw-bg-fff-a2, rgba(255, 255, 255, .15));
+	border: 1px solid var(--ui-color-raw-border-fff-a7, rgba(255, 255, 255, .44));
 	border-radius: 2px;
 	width: 39px;
 	height: 37px;
@@ -255,7 +255,7 @@
 }
 
 .b24-tracker-switch:hover {
-	background: rgba(255, 255, 255, .26);
+	background: var(--ui-color-raw-bg-fff-a4, rgba(255, 255, 255, .26));
 }
 
 .b24-tracker-switch:before {
@@ -281,10 +281,10 @@
 .b24-tracker-shadow-highlight {
 	position: relative !important;
 	z-index: 5003 !important;
-	background: white !important;
-	color: blue !important;
+	background: var(--ui-color-raw-bg-fff, white) !important;
+	color: var(--ui-color-raw-text-00f, blue) !important;
 	border-radius: 8px !important;
-	border: 2px solid white !important;
+	border: 2px solid var(--ui-color-raw-border-fff, white) !important;
 	transition: background, color, border-radius, box-shadow 0.15s ease !important;
 	text-decoration: none !important;
 	box-shadow: 0 0 10px 5px rgb(255, 255, 255) !important;
@@ -310,7 +310,7 @@
 
 .b24-tracker-btn-device {
 	padding-right: 15px;
-	border-right: 1px solid rgba(255, 255, 255, .1);
+	border-right: 1px solid var(--ui-color-raw-border-fff-a1, rgba(255, 255, 255, .1));
 	margin-right: 32px;
 	font-size: 0;
 }
@@ -354,7 +354,7 @@
 	left: 0;
 	z-index: 5004;
 	overflow: hidden;
-	background: #eef2f4;
+	background: var(--ui-color-raw-bg-eff, #eef2f4);
 	display: flex;
 	justify-content: center;
 }
@@ -368,7 +368,7 @@
 	height: calc(100vh - 81px);
 	margin: 80px 0 0 0;
 	border: none;
-	background: white;
+	background: var(--ui-color-raw-bg-fff, white);
 }
 
 .b24-tracker-wrapper-down .b24-source-tracker-viewer-iframe{

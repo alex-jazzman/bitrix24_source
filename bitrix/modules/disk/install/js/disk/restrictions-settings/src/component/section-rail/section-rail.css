@@ -3,13 +3,16 @@
 	flex-direction: column;
 	flex-shrink: 0;
 	gap: var(--ui-space-stack-2xs);
-	width: 240px;
+	width: 260px;
 }
 
-/* The title stands over the items and names them, so it keeps their indent. */
+/* The title stands over the items and names them, so it keeps their indent. It is drawn as the
+   title of the settings slider of the portal: large, light and grey, level with the section title. */
 .disk-restrictions-settings-section-rail__title {
-	padding: 0 var(--ui-space-inset-lg);
-	color: var(--ui-color-base-4);
+	margin-bottom: var(--ui-space-stack-sm);
+	padding: 0 0 0 var(--ui-space-inset-lg);
+	color: var(--ui-color-base-3);
+	font-weight: var(--ui-font-weight-light, 300);
 }
 
 .disk-restrictions-settings-section-rail__item {
@@ -19,7 +22,7 @@
 	border: none;
 	border-radius: var(--ui-border-radius-pill);
 	background: transparent;
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 	text-align: left;
 	cursor: pointer;
 	transition: background-color 200ms ease, color 200ms ease;

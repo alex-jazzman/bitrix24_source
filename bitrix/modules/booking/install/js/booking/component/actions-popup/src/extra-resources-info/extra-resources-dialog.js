@@ -2,7 +2,12 @@ import { Dialog, type ItemOptions } from 'ui.entity-selector';
 import { mapGetters } from 'ui.vue3.vuex';
 
 import { EntitySelectorEntity, EntitySelectorTab, Model } from 'booking.const';
-import { resourceDialogService } from 'booking.provider.service.resource-dialog-service';
+import { resourceDialogFeature } from 'booking.feature.resource-dialog';
+import {
+	formatUnavailableFrom,
+	formatUnavailableUntil,
+	resourceUnavailability,
+} from 'booking.lib.resource-unavailability';
 import type { BookingModel } from 'booking.model.bookings';
 import type { ResourceModel } from 'booking.model.resources';
 
@@ -26,7 +31,9 @@ export const ExtraResourcesDialog = {
 	computed: {
 		...mapGetters({
 			resources: `${Model.Resources}/get`,
+			isOverbookingAllowed: `${Model.Resources}/isOverbookingAllowed`,
 			selectedDateTs: `${Model.Interface}/selectedDateTs`,
+			timezone: `${Model.Interface}/timezone`,
 			getByInterval: `${Model.Bookings}/getByInterval`,
 		}),
 		featureOverbookingEnabled(): boolean
@@ -61,10 +68,6 @@ export const ExtraResourcesDialog = {
 		excludedResourceIds(): Set<number>
 		{
 			return new Set([this.resourceId]);
-		},
-		maxBusyBookingsCount(): number
-		{
-			return this.featureOverbookingEnabled ? 2 : 1;
 		},
 	},
 	watch: {
@@ -112,8 +115,7 @@ export const ExtraResourcesDialog = {
 					this.$emit('save', selectedItemIds);
 				},
 				'Item:onBeforeSelect': (event): void => {
-					const item = event.data.item;
-					if ((this.resourceBookingsMap.get(item.id) || []).length > (this.maxBusyBookingsCount - 1))
+					if (this.isItemBusy(event.data.item.id))
 					{
 						// eslint-disable-next-line no-param-reassign
 						event.defaultPrevented = true;
@@ -131,7 +133,7 @@ export const ExtraResourcesDialog = {
 	methods: {
 		async loadResources(): Promise<void>
 		{
-			await resourceDialogService.fillDialog(this.selectedDateTs / 1000);
+			await resourceDialogFeature.fillDialog(this.selectedDateTs / 1000);
 		},
 		getItemOptions(resource: ResourceModel): ItemOptions
 		{
@@ -139,7 +141,7 @@ export const ExtraResourcesDialog = {
 				id: resource.id,
 				entityId: EntitySelectorEntity.Resource,
 				title: resource.name,
-				subtitle: '',
+				subtitle: this.getResourceSubtitle(resource),
 				avatar: '/bitrix/js/booking/component/actions-popup/images/extra-resource-icon.svg',
 				avatarOptions: {
 					bgImage: '/bitrix/js/booking/component/actions-popup/images/extra-resource-icon.svg',
@@ -152,6 +154,8 @@ export const ExtraResourcesDialog = {
 				nodeAttributes: {
 					'data-id': `${this.booking.id}-${resource.id}`,
 					'data-element': 'booking-extra-resources-dialog-item',
+					'data-testid': `booking-extra-resources-dialog-item-${resource.id}`,
+					'aria-disabled': String(this.isItemBusy(resource.id)),
 				},
 				badges: [this.getItemBadge(resource)],
 				badgesOptions: {
@@ -159,15 +163,45 @@ export const ExtraResourcesDialog = {
 				},
 			};
 		},
+		getResourceSubtitle(resource: ResourceModel): string
+		{
+			const nowTs = Date.now();
+
+			if (resourceUnavailability.isUnavailableNow(resource, nowTs))
+			{
+				return this.loc('BOOKING_ACTIONS_POPUP_RESOURCE_UNAVAILABLE_UNTIL', {
+					'#DATE_TIME#': formatUnavailableUntil(resource, this.timezone),
+				});
+			}
+
+			if (resourceUnavailability.isUnavailabilityScheduled(resource, nowTs))
+			{
+				return this.loc('BOOKING_ACTIONS_POPUP_RESOURCE_UNAVAILABLE_FROM', {
+					'#DATE_TIME#': formatUnavailableFrom(resource, this.timezone),
+				});
+			}
+
+			return '';
+		},
 		isItemSelected(id: number): boolean
 		{
 			return this.extraResourcesIds.includes(id);
+		},
+		isItemBusy(resourceId: number): boolean
+		{
+			const bookingsCount = (this.resourceBookingsMap.get(resourceId) || []).length;
+
+			return bookingsCount >= this.getMaxBusyBookingsCount(resourceId);
+		},
+		getMaxBusyBookingsCount(resourceId: number): number
+		{
+			return this.featureOverbookingEnabled && this.isOverbookingAllowed(resourceId) ? 2 : 1;
 		},
 		getItemBadge(resource: ResourceModel): Object
 		{
 			const resourceBookingsCount = (this.resourceBookingsMap.get(resource.id) || []).length;
 
-			if (resourceBookingsCount >= this.maxBusyBookingsCount)
+			if (this.isItemBusy(resource.id))
 			{
 				return {
 					title: this.loc('BOOKING_ACTIONS_POPUP_EXTRA_RESOURCES_INFO_RESOURCE_SELECTOR_BADGE_BUSY'),

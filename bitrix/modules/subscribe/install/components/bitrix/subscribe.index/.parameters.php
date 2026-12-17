@@ -24,7 +24,7 @@ $arComponentParameters = [
 			'PARENT' => 'URL_TEMPLATES',
 			'NAME' => GetMessage('SUBSCR_FORM_PAGE'),
 			'TYPE' => 'STRING',
-			'DEFAULT' => COption::GetOptionString('subscribe', 'subscribe_section').'subscr_edit.php',
+			'DEFAULT' => COption::GetOptionString('subscribe', 'subscribe_section') . 'subscr_edit.php',
 		],
 		'CACHE_TIME' => ['DEFAULT' => 3600],
 		'SET_TITLE' => [],

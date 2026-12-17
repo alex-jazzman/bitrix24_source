@@ -20,6 +20,8 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 Extension::load('crm.timeline.menubar');
 
 $guid = $arResult['guid'];
+// the layout of the card loaded without a reload puts the menu in place of the old one and waits for this id
+$viewSyncFragmentId = (string)($arParams['~VIEW_SYNC_FRAGMENT_ID'] ?? '');
 
 $menuItems = [];
 $items = $arResult['items'];
@@ -94,5 +96,11 @@ foreach ($items as $item)
 <script>
 	BX.ready(() => {
 		BX.Crm.Timeline.MenuBar.setDefault(BX.Crm.Timeline.MenuBar.create('<?=$toolbarId?>', <?=\Bitrix\Main\Web\Json::encode($jsParams)?>));
+		<?php if ($viewSyncFragmentId !== ''): ?>
+		BX.Event.EventEmitter.emit(
+			'BX.Crm.EntityDetails.ViewSync:onFragmentReady',
+			new BX.Event.BaseEvent({ data: { id: '<?= CUtil::JSEscape($viewSyncFragmentId) ?>' } })
+		);
+		<?php endif; ?>
 	});
 </script>

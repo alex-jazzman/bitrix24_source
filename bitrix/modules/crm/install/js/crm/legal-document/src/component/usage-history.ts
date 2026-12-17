@@ -24,6 +24,11 @@ export const UsageHistory = defineComponent({
 	components: { TextSm, HeadlineXs, UiButton },
 	props: {
 		items: { type: Array as PropType<UsageHistoryItem[]>, required: true },
+		cardUrl: { type: String as PropType<string | null>, default: '/crm/webform/?legal_document=card' },
+		openCard: {
+			type: Function as PropType<(options: { documentId: number; versionId: number }) => void>,
+			default: null,
+		},
 		nextCursor: { type: Number as PropType<number | null>, default: null },
 	},
 	emits: ['next-page'],
@@ -56,9 +61,9 @@ export const UsageHistory = defineComponent({
 		},
 	},
 	methods: {
-		loc(key: string): string
+		loc(key: string, replacements?: Record<string, string>): string
 		{
-			return Loc.getMessage(key) || key;
+			return Loc.getMessage(key, replacements) || key;
 		},
 		formatDate(value: string): string
 		{
@@ -69,6 +74,43 @@ export const UsageHistory = defineComponent({
 			}
 
 			return DateTimeFormat.format(DateTimeFormat.getFormat('FORMAT_DATETIME'), Math.floor(timestamp / 1000));
+		},
+		versionUrl(item: UsageHistoryItem): string | null
+		{
+			if (!this.cardUrl
+				|| ![item.documentId, item.versionId].every((id) => Number.isInteger(id) && id > 0 && id <= 2_147_483_647))
+			{
+				return null;
+			}
+
+			try
+			{
+				const url = new URL(this.cardUrl, window.location.origin);
+				if (url.origin !== window.location.origin || !/^https?:$/.test(url.protocol))
+				{
+					return null;
+				}
+				url.searchParams.set('legal_document', 'card');
+				url.searchParams.set('documentId', String(item.documentId));
+				url.searchParams.set('versionId', String(item.versionId));
+
+				return `${url.pathname}${url.search}${url.hash}`;
+			}
+			catch
+			{
+				return null;
+			}
+		},
+		handleVersionClick(event: MouseEvent, item: UsageHistoryItem): void
+		{
+			if (!this.openCard || !this.versionUrl(item)
+				|| event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+			{
+				return;
+			}
+
+			event.preventDefault();
+			this.openCard({ documentId: item.documentId, versionId: item.versionId });
 		},
 		safeSourceUrl(item: UsageHistoryItem): string | null
 		{
@@ -102,15 +144,24 @@ export const UsageHistory = defineComponent({
 					<TextSm v-else>{{ form.current.sourceName }}</TextSm>
 					<TextSm> #{{ form.formId }} </TextSm>
 					<TextSm v-if="form.current.sourceStatus !== 'active'">
-						{{ loc('CRM_LEGAL_DOCUMENT_SOURCE_' + form.current.sourceStatus.toUpperCase()) }}
+						{{ loc('CRM_LEGAL_DOCUMENT_FACT_FORM_' + form.current.sourceStatus.toUpperCase(),
+							{ '#ID#': String(form.formId) }) }}
 					</TextSm>
-					<TextSm :data-testid="'crm-legal-usage-current-version-' + form.formId">
+					<TextSm :data-testid="'crm-legal-usage-current-version-' + form.formId"
+						:tag="versionUrl(form.current) ? 'a' : 'span'" :href="versionUrl(form.current)"
+						@click="handleVersionClick($event, form.current)">
 						{{ loc('CRM_LEGAL_DOCUMENT_FIELD_VERSION_NUMBER') }}:
 						{{ form.current.versionNumber ?? form.current.versionId }}
 					</TextSm>
 					<ul>
 						<li v-for="(item, index) in form.intervals" :key="item.versionId + '-' + index">
-							<TextSm>{{ loc('CRM_LEGAL_DOCUMENT_FIELD_VERSION_ID') }}: {{ item.versionId }}</TextSm>
+							<TextSm>{{ loc(item.endedAt === null
+								? 'CRM_LEGAL_DOCUMENT_HISTORY_CURRENT'
+								: 'CRM_LEGAL_DOCUMENT_HISTORY_HISTORICAL') }}</TextSm>
+							<TextSm :tag="versionUrl(item) ? 'a' : 'span'" :href="versionUrl(item)"
+								@click="handleVersionClick($event, item)">
+								{{ loc('CRM_LEGAL_DOCUMENT_FIELD_VERSION_ID') }}: {{ item.versionId }}
+							</TextSm>
 							<TextSm tag="time" :datetime="item.startedAt">{{ formatDate(item.startedAt) }}</TextSm>
 							<TextSm v-if="item.endedAt" tag="time" :datetime="item.endedAt">
 								{{ formatDate(item.endedAt) }}

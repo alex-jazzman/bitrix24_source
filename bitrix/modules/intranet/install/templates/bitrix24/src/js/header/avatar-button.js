@@ -56,39 +56,66 @@ export class AvatarButton
 	static #setInitialClickHandler(): void
 	{
 		Event.bind(this.#avatarWrapper, 'click', (event: MouseEvent) => {
-			const focusFirst = event.detail === 0;
-			Event.unbindAll(this.#avatarWrapper);
-			this.#getWidgetLoader().getPopup().setFixed(true);
+			this.#ensureWidget()
+				.then(() => this.#showAvatarWidget(event.detail === 0))
+				.catch((error) => console.error(error));
+		});
+	}
+
+	static #ensureWidget(): Promise<AvatarWidget>
+	{
+		if (!this.#options || !this.#avatarWrapper)
+		{
+			return Promise.reject(new Error('Avatar button is not initialized'));
+		}
+
+		return this.#cache.remember('widgetReady', () => {
+			const loaderPopup = this.#getWidgetLoader().getPopup();
+			loaderPopup.setFixed(true);
+			const visible = new Promise((resolve, reject) => {
+				const cleanup = () => {
+					loaderPopup.unsubscribe('onAfterShow', onShow);
+					loaderPopup.unsubscribe('onClose', onUnavailable);
+					loaderPopup.unsubscribe('onDestroy', onUnavailable);
+				};
+				const onShow = () => { cleanup(); resolve(); };
+				const onUnavailable = () => {
+					cleanup();
+					reject(new Error('Avatar loader is unavailable'));
+				};
+				loaderPopup.subscribe('onAfterShow', onShow);
+				loaderPopup.subscribe('onClose', onUnavailable);
+				loaderPopup.subscribe('onDestroy', onUnavailable);
+			});
 			this.#getWidgetLoader()
 				.createSkeletonFromConfig(this.#options.skeleton)
 				.show();
 			this.#setLoadingState(true);
 			this.#setHiddenAvatar();
-			Runtime.loadExtension(['intranet.avatar-widget']).then(() => {
-				this.#showWidget(focusFirst);
-			}).catch(() => {
-				this.#showLoadingError();
-			});
-		});
-	}
 
-	static #showWidget(focusFirst: boolean): void
-	{
-		this.#getContent().then((response) => {
-			this.#getWidgetLoader().clearBeforeInsertContent();
-			this.#setLoadingState(false);
-			AvatarWidget.getInstance().setOptions({
-				buttonWrapper: this.#avatarWrapper,
-				loader: this.#getWidgetLoader().getPopup(),
-				data: response.data,
-			});
-			this.#showAvatarWidget(focusFirst);
-			Event.bind(this.#avatarWrapper, 'click', (event: MouseEvent) => {
-				this.#showAvatarWidget(event.detail === 0);
-			});
-		}).catch((error) => {
-			console.error(error);
-			this.#showLoadingError();
+			const content = Runtime.loadExtension(['intranet.avatar-widget']).then(() => this.#getContent());
+
+			return Promise.all([content, visible])
+				.then(([response]) => {
+					this.#getWidgetLoader().clearBeforeInsertContent();
+					this.#setLoadingState(false);
+					const widget = AvatarWidget.getInstance().setOptions({
+						buttonWrapper: this.#avatarWrapper,
+						loader: this.#getWidgetLoader().getPopup(),
+						data: response.data,
+					});
+					Event.unbindAll(this.#avatarWrapper);
+					Event.bind(this.#avatarWrapper, 'click', (event: MouseEvent) => {
+						this.#showAvatarWidget(event.detail === 0);
+					});
+
+					return widget;
+				})
+				.catch((error) => {
+					this.#cache.delete('widgetReady');
+					this.#showLoadingError();
+					throw error;
+				});
 		});
 	}
 
@@ -212,7 +239,6 @@ export class AvatarButton
 		this.#getWidgetLoader().clearSkeleton();
 		this.#setLoadingState(false);
 		this.#getWidgetLoader().getPopup().close();
-		this.#setInitialClickHandler();
 		LiveAnnouncer.announce(Loc.getMessage('INTRANET_AVATAR_WIDGET_LOAD_ERROR'), 'assertive');
 	}
 

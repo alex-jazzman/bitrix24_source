@@ -19,13 +19,17 @@ return [
 		'ui-system/blocks/link',
 		'ui-system/layout/area',
 		'ui-system/layout/area-list',
-		'layout/ui/buttons/action',
-		'layout/ui/buttons/cancel',
-		'layout/ui/buttons/primary',
 		'ui-system/form/buttons/button',
+		'layout/ui/banner-slot/feature',
+		'rest/run-action-executor',
+		'utils/url',
+		'ui-system/typography/text',
+		'ui-system/typography/heading',
 	],
 	"bundle" => [
 		"./src/auth",
 		"./src/scanner",
+		"./src/go-to-web-mark",
+		'./src/camera-access-denied-box',
 	]
 ];

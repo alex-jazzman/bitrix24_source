@@ -8,6 +8,10 @@ jn.define('im/messenger/controller/recent/service/select/common', (require, expo
 	const { BaseUiRecentService } = require('im/messenger/controller/recent/service/base');
 	const { openDialog } = require('im/messenger/controller/recent/service/select/lib/opener');
 	const { CallManager } = require('im/messenger/lib/integration/callmobile/call-manager');
+	const {
+		SyncActiveCalls,
+		SYNC_CALL_PROVIDER,
+	} = require('im/messenger/lib/integration/syncconnector/active-calls');
 	const { Feature } = require('im/messenger/lib/feature');
 	const { RecentRest } = require('im/messenger/provider/rest');
 	const {
@@ -82,6 +86,14 @@ jn.define('im/messenger/controller/recent/service/select/common', (require, expo
 			const { call, canJoin } = itemData.params;
 			if (canJoin)
 			{
+				if (call.provider === SYNC_CALL_PROVIDER)
+				{
+					// the call of Sync is not an old call: its own card, not CallManager.joinCall
+					void SyncActiveCalls.getInstance().open(call);
+
+					return;
+				}
+
 				CallManager.getInstance().joinCall(
 					call.id,
 					call.uuid,

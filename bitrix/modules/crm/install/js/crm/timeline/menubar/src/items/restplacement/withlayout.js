@@ -28,9 +28,20 @@ export default class WithLayout extends Base
 		super();
 		this.#eventEmitter = new EventEmitter();
 		this.#eventEmitter.setEventNamespace('RestPlacement');
-		EventEmitter.subscribe('onCrmEntityUpdate', () => {
-			this.#eventEmitter.emit(ENTITY_UPDATE_EVENT_NAME, {});
-		});
+		EventEmitter.subscribe('onCrmEntityUpdate', this.#onEntityUpdate);
+	}
+
+	#onEntityUpdate = () => {
+		this.#eventEmitter.emit(ENTITY_UPDATE_EVENT_NAME, {});
+	};
+
+	destroy(): void
+	{
+		super.destroy();
+		EventEmitter.unsubscribe('onCrmEntityUpdate', this.#onEntityUpdate);
+		this.#layoutApp?.unmount();
+		this.#layoutApp = null;
+		this.#layoutComponent = null;
 	}
 
 	createLayout(): HTMLElement

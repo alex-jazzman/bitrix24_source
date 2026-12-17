@@ -1,0 +1,2 @@
+<?php
+$MESS['INTRANET_IMPLEMENTATION_SECTION_ERROR_CHAT_NOT_FOUND'] = 'Чат внедрения не найден';

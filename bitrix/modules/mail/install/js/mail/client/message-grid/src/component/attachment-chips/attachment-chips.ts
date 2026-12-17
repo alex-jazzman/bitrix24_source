@@ -43,7 +43,7 @@ export const AttachmentChips = defineComponent({
 			type: Number,
 			required: true,
 		},
-		/** Up to two files the summary named; empty while the summary is still on its way. */
+		/** Up to two files the summary named. */
 		icons: {
 			type: Array as PropType<AttachmentIcon[]>,
 			default: () => [],
@@ -58,11 +58,6 @@ export const AttachmentChips = defineComponent({
 			type: Number,
 			default: 0,
 		},
-		/** The summary has not arrived, so the row holds its place with a chip that leads nowhere. */
-		loading: {
-			type: Boolean,
-			default: false,
-		},
 	},
 
 	setup()
@@ -70,7 +65,6 @@ export const AttachmentChips = defineComponent({
 		return {
 			blockTestId: TestId.Attachments,
 			chipTestId: TestId.AttachmentChip,
-			chipLoadingTestId: TestId.AttachmentChipLoading,
 			chipTypeTestId: TestId.AttachmentChipType,
 			chipDownloadTestId: TestId.AttachmentChipDownload,
 			stackTestId: TestId.AttachmentsStack,
@@ -80,11 +74,6 @@ export const AttachmentChips = defineComponent({
 	},
 
 	computed: {
-		loadingText(): string
-		{
-			return loc(Phrase.AttachmentLoading);
-		},
-
 		moreText(): string
 		{
 			return loc(Phrase.AttachmentsMore, { '#COUNT#': String(this.restCount) });
@@ -203,55 +192,48 @@ export const AttachmentChips = defineComponent({
 			@click="handleClick"
 		>
 			<span
-				v-if="loading"
-				class="mail-msg-list-attachment-chip --loading"
-				:data-testid="chipLoadingTestId"
-			>{{ loadingText }}</span>
-			<template v-else>
-				<span
-					v-for="(chip, index) in chips"
-					:key="index"
-					class="mail-msg-list-attachment-chip"
-					:data-testid="chipTestId"
+				v-for="(chip, index) in chips"
+				:key="index"
+				class="mail-msg-list-attachment-chip"
+				:data-testid="chipTestId"
+			>
+				<component
+					:is="chip.tag"
+					class="mail-msg-list-attachment-chip__open"
+					v-bind="chip.attributes"
 				>
-					<component
-						:is="chip.tag"
-						class="mail-msg-list-attachment-chip__open"
-						v-bind="chip.attributes"
-					>
-						<span
-							class="mail-msg-list-attachment-chip__type"
-							:class="chip.typeIconClass"
-							:data-testid="chipTypeTestId"
-							aria-hidden="true"
-						><i></i></span>
-						<span class="mail-msg-list-attachment-chip__name" :title="chip.file.name">{{ chip.file.name }}</span>
-						<span v-if="chip.file.size" class="mail-msg-list-attachment-chip__size">{{ chip.file.size }}</span>
-					</component>
-					<a
-						v-if="chip.download"
-						class="mail-msg-list-attachment-chip__download"
-						:data-testid="chipDownloadTestId"
-						v-bind="chip.download"
-						:title="downloadTitle"
-						:aria-label="chip.downloadLabel"
-					><span class="mail-msg-list-attachment-chip__download-icon" aria-hidden="true"></span></a>
-				</span>
-				<button
-					v-if="restCount > 0"
-					type="button"
-					class="mail-msg-list-attachment-chip --more"
-					:data-message-id="messageId"
-					:data-role="stackRole"
-					:data-testid="stackTestId"
-					:title="moreLabel"
-					:aria-label="moreLabel"
-					aria-haspopup="dialog"
-					aria-expanded="false"
-					@click="handleStack"
-					@keydown.space.prevent="handleStack"
-				>{{ moreText }}</button>
-			</template>
+					<span
+						class="mail-msg-list-attachment-chip__type"
+						:class="chip.typeIconClass"
+						:data-testid="chipTypeTestId"
+						aria-hidden="true"
+					><i></i></span>
+					<span class="mail-msg-list-attachment-chip__name" :title="chip.file.name">{{ chip.file.name }}</span>
+					<span v-if="chip.file.size" class="mail-msg-list-attachment-chip__size">{{ chip.file.size }}</span>
+				</component>
+				<a
+					v-if="chip.download"
+					class="mail-msg-list-attachment-chip__download"
+					:data-testid="chipDownloadTestId"
+					v-bind="chip.download"
+					:title="downloadTitle"
+					:aria-label="chip.downloadLabel"
+				><span class="mail-msg-list-attachment-chip__download-icon" aria-hidden="true"></span></a>
+			</span>
+			<button
+				v-if="restCount > 0"
+				type="button"
+				class="mail-msg-list-attachment-chip --more"
+				:data-message-id="messageId"
+				:data-role="stackRole"
+				:data-testid="stackTestId"
+				:title="moreLabel"
+				:aria-label="moreLabel"
+				aria-haspopup="dialog"
+				aria-expanded="false"
+				@click="handleStack"
+				@keydown.space.prevent="handleStack"
+			>{{ moreText }}</button>
 		</div>
 	`,
 });

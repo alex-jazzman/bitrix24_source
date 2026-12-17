@@ -1,0 +1,235 @@
+/* The native look of a multifield value of the card (one class): the separator comma, the cut of a long value.
+   The rules of the view below (under the root) override it, as in the card */
+.crm-related-fields-value-item { display: inline-block; }
+
+.crm-related-fields-value-item:after { content: ','; }
+
+.crm-related-fields-value-item:last-child:after { content: ''; }
+
+.crm-related-fields-value-item-phone,
+.crm-related-fields-value-item-email {
+	margin: 0 3px 0 0;
+	min-width: 0;
+	max-width: 100%;
+}
+
+.crm-related-fields-value-item-phone,
+.crm-related-fields-value-item-email {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	-o-text-overflow: ellipsis;
+}
+
+@media (max-width: 768px) {
+	.crm-related-fields-value-item {
+		flex: 0 0 auto;
+		width: max-content;
+		max-width: 100%;
+		word-break: normal;
+		overflow-wrap: break-word;
+	}
+
+	.crm-related-fields-value-item-email {
+		overflow: visible;
+		text-overflow: clip;
+		-o-text-overflow: clip;
+	}
+}
+
+/* The values are shown in full: the lines under the name wrap instead of the ellipsis. The rule of the
+   participants block pins nowrap and the ellipsis at (0,2,0); this one wins at (0,3,0) whatever the order of CSS */
+.crm-related-fields .crm-related-fields-description.crm-entity-widget-client-box-position {
+	overflow: visible;
+	white-space: normal;
+	text-overflow: clip;
+	-o-text-overflow: clip;
+	overflow-wrap: break-word;
+}
+
+.crm-related-fields .crm-related-fields-value-item {
+	flex: 0 0 auto;
+	max-width: 100%;
+	overflow: visible;
+	text-overflow: clip;
+	-o-text-overflow: clip;
+	overflow-wrap: anywhere;
+}
+
+/* the value type of a multifield value (work, mobile, home...) - a grey icon before the value */
+.crm-related-fields .crm-related-fields-value-type {
+	--ui-icon-set__icon-size: 18px;
+	--ui-icon-set__icon-color: var(--ui-color-base-5, #a8adb4);
+
+	margin: 0 2px 0 0;
+	vertical-align: -4px;
+}
+
+/* a value that acts (a phone to call, an e-mail to write) reacts to the pointer: black instead of the link blue;
+   a descriptive value does nothing and stays plain text */
+.crm-related-fields .crm-related-fields-value-link {
+	color: inherit;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.crm-related-fields .crm-related-fields-value {
+	cursor: default;
+}
+
+.crm-related-fields .crm-related-fields-value-link:hover,
+.crm-related-fields .crm-related-fields-value-link:focus-visible {
+	color: #000;
+	text-decoration: none;
+}
+
+/* "+ Add information" (opens the menu of the empty fields): grey text, the icon "+" apart from the text */
+.crm-related-fields .crm-related-fields-add-line {
+	position: relative;
+	margin: 8px 0 0;
+	color: var(--ui-color-base-3, #828b95);
+	font: 13px/18px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
+}
+
+.crm-related-fields .crm-related-fields-add-trigger {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs, 4px);
+	border-radius: 2px;
+	vertical-align: top;
+}
+
+/* no dashed underline: the pointer and the darker text show it is an action */
+.crm-related-fields .crm-related-fields-add-link {
+	cursor: pointer;
+	transition: color .3s;
+}
+
+.crm-related-fields .crm-related-fields-add-link:hover,
+.crm-related-fields .crm-related-fields-add-link:focus-visible,
+.crm-related-fields .crm-related-fields-add-link[aria-expanded="true"] {
+	color: var(--ui-color-base-1, #333);
+}
+
+/* the icon of the action: the size of the text, the colour of the text */
+.crm-related-fields .crm-related-fields-add-icon {
+	--ui-icon-set__icon-size: 16px;
+	--ui-icon-set__icon-color: currentColor;
+	flex: 0 0 auto;
+	margin: 0;
+}
+
+/* the "+" of the 16px icon is 4.2px in from its box: the button goes out by 4, the "+" stands on the left edge
+   of the lines over it */
+.crm-related-fields .crm-related-fields-add-info .crm-related-fields-add-trigger {
+	margin-left: var(--ui-space-inline-2xs-neg, -4px);
+}
+
+/* "Groups by type": the values are darker than the old one-grey line, the labels lighter; the groups are split
+   by 8px. The lines under the name (head values and marks) carry the native class of the card (it gives the grey
+   13px/16px): 8px under the name and 4px between them; the groups of lines go 8px lower */
+.crm-related-fields .crm-related-fields-layout {
+	margin-top: var(--ui-space-stack-xs, 8px);
+	color: var(--ui-color-base-2, #525c69);
+	font: 13px/18px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
+}
+
+.crm-related-fields .crm-related-fields-layout > .crm-entity-widget-client-box-position {
+	margin: 0;
+}
+
+.crm-related-fields .crm-related-fields-layout
+	> .crm-entity-widget-client-box-position + .crm-entity-widget-client-box-position {
+	margin-top: var(--ui-space-stack-2xs, 4px);
+}
+
+.crm-related-fields .crm-related-fields-layout
+	> .crm-entity-widget-client-box-position + .crm-related-fields-layout-group {
+	margin-top: var(--ui-space-stack-xs, 8px);
+}
+
+.crm-related-fields .crm-related-fields-label {
+	color: var(--ui-color-base-3, #828b95);
+}
+
+.crm-related-fields .crm-related-fields-icon-stack .crm-related-fields-value-item {
+	display: block;
+	margin: 2px 0 0;
+}
+
+/* the native values put "," after a value: one under another it is not needed */
+.crm-related-fields .crm-related-fields-icon-stack .crm-related-fields-value-item:after {
+	content: none;
+}
+
+/* the groups of lines: the values with an icon; the other fields */
+.crm-related-fields .crm-related-fields-layout-group + .crm-related-fields-layout-group {
+	margin-top: 8px;
+}
+
+.crm-related-fields .crm-related-fields-dot {
+	color: var(--ui-color-base-4, #a8adb4);
+}
+
+/* a user value with the icon of a person */
+.crm-related-fields .crm-related-fields-owner {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.crm-related-fields .crm-related-fields-owner-icon {
+	--ui-icon-set__icon-size: 18px;
+	--ui-icon-set__icon-color: var(--ui-color-base-5, #a8adb4);
+
+	flex: 0 0 auto;
+}
+
+/* the label of a number range ("Employees 50-250") is a part of the grey line, not a darker label */
+.crm-related-fields .crm-entity-widget-client-box-position .crm-related-fields-label {
+	color: inherit;
+}
+
+/* the lines, all of them; the name of a user starts where the phones start (the type icon and 2px) */
+.crm-related-fields .crm-related-fields-line-row + .crm-related-fields-line-row {
+	margin-top: var(--ui-space-stack-3xs, 2px);
+}
+
+/* the stack rule above gives every multifield value 2px on top: in a line the line keeps the rhythm */
+.crm-related-fields .crm-related-fields-line-row > .crm-related-fields-value-item {
+	margin: 0;
+}
+
+/* the phones of one type through commas after one icon; a number does not break, the line breaks after a comma,
+   and the next number stands under the first one - past the icon (18) and its 2px */
+.crm-related-fields .crm-related-fields-value-group {
+	padding-left: var(--ui-space-inline-lg, 20px);
+	text-indent: var(--ui-space-inline-lg-neg, -20px);
+}
+
+.crm-related-fields .crm-related-fields-value-group .crm-related-fields-value-link,
+.crm-related-fields .crm-related-fields-value-group .crm-related-fields-value {
+	white-space: nowrap;
+}
+
+.crm-related-fields .crm-related-fields-line-row > .crm-related-fields-owner {
+	gap: var(--ui-space-inline-3xs, 2px);
+}
+
+/* a line or a value under the name that opens its field from the keyboard: the ring of the focus as the other
+   native controls of the card (air tokens with fallback) */
+.crm-related-fields .--editable[tabindex="0"]:focus-visible {
+	outline-style: solid;
+	outline-color: var(--ui-color-focus-outline, #4A9DFF);
+	outline-width: var(--ui-focus-outline-width, 2px);
+	outline-offset: var(--ui-focus-outline-offset, 2px);
+}
+
+.crm-related-fields .crm-related-fields-line-row.--editable,
+.crm-related-fields .crm-entity-widget-client-box-position.--editable {
+	cursor: pointer;
+}
+
+.crm-related-fields .crm-related-fields-line-row.--editable .crm-related-fields-value,
+.crm-related-fields .crm-entity-widget-client-box-position.--editable .crm-related-fields-value {
+	cursor: inherit;
+}

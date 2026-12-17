@@ -50,9 +50,17 @@ export const FolderListSettings = {
 		{
 			return this.$store.getters['recent/folders/getHiddenList'];
 		},
+		sortedIds(): number[]
+		{
+			return this.$store.getters['recent/folders/getList'].map((folder: ImModelFolder) => folder.id);
+		},
 		draft(): FolderListDraft
 		{
-			return new FolderListDraft(this.draftState, { visible: this.folderList, hidden: this.hiddenFolderList });
+			return new FolderListDraft(this.draftState, {
+				visible: this.folderList,
+				hidden: this.hiddenFolderList,
+				sortedIds: this.sortedIds,
+			});
 		},
 		layoutName(): string
 		{

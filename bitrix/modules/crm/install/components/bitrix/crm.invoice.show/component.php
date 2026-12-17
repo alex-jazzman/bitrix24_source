@@ -12,6 +12,12 @@ if (!CModule::IncludeModule('crm'))
 	return;
 }
 
+if (\Bitrix\Crm\Component\DisableHelpers\OldInvoiceAccess::shouldCloseUi())
+{
+	LocalRedirect(\Bitrix\Crm\Component\DisableHelpers\OldInvoiceAccess::getExportUrl());
+	return;
+}
+
 // 'Fileman' module always installed
 CModule::IncludeModule('fileman');
 

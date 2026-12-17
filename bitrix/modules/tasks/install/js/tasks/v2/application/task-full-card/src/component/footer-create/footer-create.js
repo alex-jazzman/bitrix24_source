@@ -47,7 +47,7 @@ export const FooterCreate = {
 			required: true,
 		},
 	},
-	emits: ['addTask', 'copyTask', 'fromTemplate', 'fromCheckListItem', 'update:creationError', 'close'],
+	emits: ['addTask', 'copyTask', 'fromTemplate', 'update:creationError', 'close'],
 	setup(): Object
 	{
 		return {
@@ -87,7 +87,6 @@ export const FooterCreate = {
 						@addTask="$emit('addTask')"
 						@copyTask="$emit('copyTask', $event)"
 						@fromTemplate="$emit('fromTemplate', $event)"
-						@fromCheckListItem="$emit('fromCheckListItem')"
 						ref="addTaskButton"
 					/>
 					<UiButton

@@ -416,14 +416,15 @@ const UserListItem = {
 		},
 		changeName()
 		{
-			if (this.user.name === this.newName.trim() || this.newName === '')
+			const newName = this.newName.trim();
+			if (this.user.name === newName || newName === '')
 			{
 				this.renameMode = false;
 
 				return false;
 			}
 
-			this.$emit('userChangeName', {user: this.user, newName: this.newName});
+			this.$emit('userChangeName', { user: this.user, newName });
 			this.$nextTick(() => {
 				this.renameMode = false;
 			});

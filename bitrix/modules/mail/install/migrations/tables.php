@@ -57,10 +57,19 @@ $migration->table('b_mail_mailbox_avatar_resource')->create(
 		$columns->varchar('STATE', 16)->notNull()->default('pending');
 		$columns->datetime('CREATED_AT')->notNull();
 		$columns->datetime('LAST_ATTEMPT_AT')->notNull();
+		$columns->varchar('SOURCE', 16)->notNull()->default('manual');
+		$columns->varchar('SOURCE_ACCOUNT', 255);
+		$columns->varchar('SOURCE_URL', 1000);
+		$columns->varchar('SOURCE_DIGEST', 64);
+		$columns->datetime('SOURCE_CHECKED_AT');
 		$table->addPrimaryKey('ID');
 		$table->addUniqueIndex('UX_B_MAIL_MAILBOX_AVATAR_RESOURCE_FILE', ['FILE_ID']);
 		$table->addIndex('IX_B_MAIL_MAILBOX_AVATAR_RESOURCE_MAILBOX', ['MAILBOX_ID']);
 		$table->addIndex('IX_B_MAIL_MAILBOX_AVATAR_RESOURCE_CLEANUP', ['STATE', 'LAST_ATTEMPT_AT', 'ID']);
+		$table->addIndex(
+			'IX_B_MAIL_MAILBOX_AVATAR_RESOURCE_SOURCE',
+			['SOURCE', 'STATE', 'SOURCE_CHECKED_AT', 'ID'],
+		);
 	},
 );
 
@@ -93,6 +102,26 @@ $migration->table('b_mail_sender_avatar_resource')->create(
 		$table->addIndex('IX_B_MAIL_SENDER_AVATAR_RESOURCE_EMAIL', ['EMAIL_NORMALIZED']);
 		$table->addIndex('IX_B_MAIL_SENDER_AVATAR_RESOURCE_CREATOR', ['CREATED_BY']);
 		$table->addIndex('IX_B_MAIL_SENDER_AVATAR_RESOURCE_CLEANUP', ['STATE', 'LAST_ATTEMPT_AT', 'ID']);
+	},
+);
+
+$migration->table('b_mail_sender_avatar_message')->create(
+	function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+		$columns = $table->addColumn();
+		$columns->int('ID')->notNull()->autoincrement();
+		$columns->varchar('EMAIL_NORMALIZED', 255)->notNull();
+		$columns->int('MAILBOX_ID')->notNull();
+		$columns->int('MESSAGE_ID')->notNull()->default('0');
+		$columns->varchar('STATE', 16)->notNull()->default('pending');
+		$columns->int('SCANNED_TO_ID')->notNull()->default('0');
+		$columns->int('SCAN_TOP')->notNull()->default('0');
+		$columns->int('SCAN_CURSOR')->notNull()->default('0');
+		$columns->datetime('DATE_REQUEST')->notNull();
+		$columns->datetime('DATE_CHECK');
+		$table->addPrimaryKey('ID');
+		$table->addUniqueIndex('UX_B_MAIL_SENDER_AVATAR_MESSAGE_EMAIL_MAILBOX', ['EMAIL_NORMALIZED', 'MAILBOX_ID']);
+		$table->addIndex('IX_B_MAIL_SENDER_AVATAR_MESSAGE_QUEUE', ['STATE', 'DATE_REQUEST', 'ID']);
+		$table->addIndex('IX_B_MAIL_SENDER_AVATAR_MESSAGE_MAILBOX', ['MAILBOX_ID']);
 	},
 );
 
@@ -383,6 +412,7 @@ $migration->table('b_mail_mailbox_access')->create(function (\Bitrix\Main\Update
 	$columns->varchar('ACCESS_CODE', 50)->notNull();
 	$table->addPrimaryKey('ID');
 	$table->addIndex('IX_B_MAIL_MAILBOX_ACCESS_CODE', ['ACCESS_CODE', 'TASK_ID']);
+	$table->addIndex('IX_B_MAIL_MAILBOX_ACCESS_MAILBOX_TASK', ['MAILBOX_ID', 'TASK_ID']);
 });
 
 $migration->table('b_mail_message_access')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
@@ -693,6 +723,7 @@ $migration->table('b_mail_user_label')->create(function (\Bitrix\Main\UpdateSyst
 	$columns->varchar('NAME', 128)->notNull();
 	$columns->int('SORT')->notNull()->default('100');
 	$columns->datetime('DATE_INSERT')->notNull();
+	$columns->varchar('COLOR', 32);
 	$table->addPrimaryKey('ID');
 	$table->addUniqueIndex('UX_B_MAIL_USER_LABEL_USER_MAILBOX_NAME', ['USER_ID', 'MAILBOX_ID', 'NAME']);
 	$table->addIndex('IX_B_MAIL_USER_LABEL_MAILBOX', ['MAILBOX_ID']);
@@ -705,6 +736,35 @@ $migration->table('b_mail_message_label')->create(function (\Bitrix\Main\UpdateS
 	$columns->int('MAILBOX_ID')->notNull();
 	$table->addPrimaryKeys(['LABEL_ID', 'MESSAGE_ID']);
 	$table->addIndex('IX_B_MAIL_MESSAGE_LABEL_MSG', ['MAILBOX_ID', 'MESSAGE_ID']);
+});
+
+$migration->table('b_mail_user_label_rule')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$columns = $table->addColumn();
+	$columns->int('ID')->notNull()->autoincrement();
+	$columns->int('LABEL_ID')->notNull();
+	$columns->int('SORT')->notNull()->default('100');
+	$columns->datetime('DATE_INSERT')->notNull();
+	$columns->int('GENERATION')->notNull()->default('0');
+	$table->addPrimaryKey('ID');
+	$table->addIndex('IX_B_MAIL_USER_LABEL_RULE_LABEL', ['LABEL_ID']);
+});
+
+$migration->table('b_mail_user_label_rule_cond')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$columns = $table->addColumn();
+	$columns->int('ID')->notNull()->autoincrement();
+	$columns->int('RULE_ID')->notNull();
+	$columns->varchar('TYPE', 32)->notNull();
+	$columns->varchar('VALUE', 255)->notNull();
+	$table->addPrimaryKey('ID');
+	$table->addIndex('IX_B_MAIL_USER_LABEL_RULE_COND_RULE', ['RULE_ID']);
+});
+
+$migration->table('b_mail_user_label_rule_gen')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {
+	$columns = $table->addColumn();
+	$columns->int('ID')->notNull();
+	$columns->int('GENERATION')->notNull()->default('0');
+	$columns->int('RULE_COUNT')->notNull()->default('0');
+	$table->addPrimaryKey('ID');
 });
 
 $migration->table('b_mail_shared_signature')->create(function (\Bitrix\Main\UpdateSystem\Migration\CreateTableBuilder $table) {

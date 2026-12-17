@@ -55,7 +55,9 @@ this.BX.Messenger.v2.Service = this.BX.Messenger.v2.Service || {};
 		#recipientResults = new Map();
 		#attempt = 0;
 		#runPromise = null;
-		#retryPromise = null;
+		// Recipients whose retry is on its way: a second retry, of all or of one, never sends to them twice.
+		#retryingDialogIds = new Set();
+		#retryPromises = new Set();
 		constructor(options) {
 			this.#operationId = options.operationId;
 			this.#deliver = options.deliver;
@@ -75,18 +77,33 @@ this.BX.Messenger.v2.Service = this.BX.Messenger.v2.Service || {};
 			this.#runPromise = this.#execute(requests, false);
 			return this.#runPromise;
 		}
-		retry() {
-			if (this.#retryPromise) {
-				return this.#retryPromise;
+
+		// Without dialogIds retries every recipient worth another attempt, with them - only those of them.
+		retry(dialogIds = null) {
+			const requests = this.#createRetryRequests().filter(({
+				dialogId
+			}) => {
+				return (!dialogIds || dialogIds.includes(dialogId)) && !this.#retryingDialogIds.has(dialogId);
+			});
+			if (requests.length > 0) {
+				requests.forEach(({
+					dialogId
+				}) => this.#retryingDialogIds.add(dialogId));
+				const retryPromise = this.#execute(requests, true).finally(() => {
+					requests.forEach(({
+						dialogId
+					}) => this.#retryingDialogIds.delete(dialogId));
+					this.#retryPromises.delete(retryPromise);
+				});
+				this.#retryPromises.add(retryPromise);
 			}
-			const requests = this.#createRetryRequests();
-			if (requests.length === 0) {
+			return this.#waitForRetryCompletion();
+		}
+		#waitForRetryCompletion() {
+			if (this.#retryPromises.size === 0) {
 				return Promise.resolve(this.#buildOperationResult(true));
 			}
-			this.#retryPromise = this.#execute(requests, true).finally(() => {
-				this.#retryPromise = null;
-			});
-			return this.#retryPromise;
+			return Promise.all(this.#retryPromises).then(() => this.#waitForRetryCompletion());
 		}
 		canRetry() {
 			return this.#createRetryRequests().length > 0;

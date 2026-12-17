@@ -13,6 +13,15 @@
 	border-radius: 12px;
 }
 
+.bx-im-message-block-map__image-container.--clickable {
+	cursor: pointer;
+}
+
+.bx-im-message-block-map__image-container.--clickable:focus-visible {
+	outline: 2px solid var(--ui-color-accent-main-link);
+	outline-offset: 2px;
+}
+
 .bx-im-message-block-map__image {
 	display: block;
 	width: 100%;

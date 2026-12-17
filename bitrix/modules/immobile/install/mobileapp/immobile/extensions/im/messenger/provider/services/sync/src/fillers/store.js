@@ -3,7 +3,6 @@
  */
 jn.define('im/messenger/provider/services/sync/fillers/store', (require, exports, module) => {
 	const { Type } = require('type');
-	const { clone } = require('utils/object');
 
 	const { DialogHelper } = require('im/messenger/lib/helper');
 	const { getLoggerWithContext } = require('im/messenger/lib/logger');
@@ -18,17 +17,6 @@ jn.define('im/messenger/provider/services/sync/fillers/store', (require, exports
 	 */
 	class SyncFillerStore extends SyncFillerBase
 	{
-		/**
-		 * @param {SyncListResult} result
-		 * @return {SyncListResult}
-		 */
-		prepareResult(result)
-		{
-			const cloneResult = clone(result);
-
-			return this.filterUsers(cloneResult);
-		}
-
 		/**
 		 * @param {SyncListResult} result
 		 */

@@ -13,6 +13,7 @@ type SidebarMenuItem = {
 	title: string,
 	icon: object, // @see assets/icons/src/main
 	testId: string,
+	sectionCode?: string,
 	isDestructive?: boolean,
 	// an item that only opens a submenu has no action of its own
 	onItemSelected?: () => {},

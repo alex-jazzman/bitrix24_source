@@ -23,7 +23,7 @@ export class CoreCallEngine implements CallEngine
 		this.#events.setEventNamespace('BX.Call.CoreCallEngine');
 	}
 
-	// Two intentional behaviours below: query methods (hasActiveCall, hasVisibleCall,
+	// Two intentional behaviours below: query methods (hasActiveCall, hasVisibleCall, hasFoldedCall,
 	// getActiveCall, sendBroadcastRequest, setDebug) are SAFE NO-OPs returning empty/false/null
 	// so CallManager's guards keep working while the flag is ON; mutators (prepareCall,
 	// startCall, joinCall, leaveCurrentCall, onAnswerButtonClick, closeCallNotification,
@@ -70,6 +70,11 @@ export class CoreCallEngine implements CallEngine
 	}
 
 	hasVisibleCall(): boolean
+	{
+		return false;
+	}
+
+	hasFoldedCall(): boolean
 	{
 		return false;
 	}

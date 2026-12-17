@@ -11,13 +11,13 @@ return [
 	'css' => [
 		'/bitrix/js/ui/vue/components/socialvideo/dist/socialvideo.bundle.css',
 	],
+	'namespace' => '',
 	'rel' => [
 		'main.polyfill.core',
-		'ui.fonts.opensans',
-		'ui.vue.directives.lazyload',
-		'main.polyfill.intersectionobserver',
-		'ui.vue',
 		'main.core.events',
+		'ui.fonts.opensans',
+		'ui.vue',
+		'ui.vue.directives.lazyload',
 	],
 	'skip_core' => true,
 ];

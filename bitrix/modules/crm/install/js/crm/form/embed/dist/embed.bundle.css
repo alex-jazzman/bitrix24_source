@@ -8,28 +8,28 @@
 	--crm-form-embed__black--alpha_10: rgba(0,0,0,.1);
 	--crm-form-embed__black--alpha_20: rgba(0,0,0,.20);
 
-	--crm-form-embed__white: rgba(255,255,255,1);
+	--crm-form-embed__white: var(--ui-color-raw-bg-fff, rgba(255,255,255,1));
 
-	--crm-form-embed__gray: rgba(51,51,51,1);
-	--crm-form-embed__gray--alpha_08: rgba(51,51,51,.08);
-	--crm-form-embed__gray-2: rgba(84,92,104,1);
-	--crm-form-embed__gray-3: rgba(82,92,105,1);
-	--crm-form-embed__gray-3--alpha_08: rgba(82,92,105,.08);
+	--crm-form-embed__gray: var(--ui-color-raw-text-333, rgba(51,51,51,1));
+	--crm-form-embed__gray--alpha_08: var(--ui-color-raw-border-333-a1, rgba(51,51,51,.08));
+	--crm-form-embed__gray-2: var(--ui-color-raw-text-556, rgba(84,92,104,1));
+	--crm-form-embed__gray-3: var(--ui-color-raw-text-556, rgba(82,92,105,1));
+	--crm-form-embed__gray-3--alpha_08: var(--ui-color-raw-border-556-a1, rgba(82,92,105,.08));
 	--crm-form-embed__gray-3--alpha_10: rgba(82,92,105,.1);
-	--crm-form-embed__gray-3--alpha_20: rgba(82,92,105,.2);
-	--crm-form-embed__gray-3--alpha_30: rgba(82,92,105,.3);
-	--crm-form-embed__gray-4: rgba(106,115,127,1);
-	--crm-form-embed__gray-5: rgba(248,249,250,1);
-	--crm-form-embed__gray-6: rgba(213,215,219,1);
-	--crm-form-embed__gray-7: rgba(168,173,180,1);
+	--crm-form-embed__gray-3--alpha_20: var(--ui-color-raw-border-556-a3, rgba(82,92,105,.2));
+	--crm-form-embed__gray-3--alpha_30: var(--ui-color-raw-border-556-a4, rgba(82,92,105,.3));
+	--crm-form-embed__gray-4: var(--ui-color-raw-text-677, rgba(106,115,127,1));
+	--crm-form-embed__gray-5: var(--ui-color-raw-bg-fff, rgba(248,249,250,1));
+	--crm-form-embed__gray-6: var(--ui-color-raw-border-ddd, rgba(213,215,219,1));
+	--crm-form-embed__gray-7: var(--ui-color-raw-text-aab, rgba(168,173,180,1));
 
 	--crm-form-embed__blue: rgba(31,103,176,1);
 	--crm-form-embed__blue--alpha_40: rgba(31,103,176,.4);
 	--crm-form-embed__blue-2: rgba(47,198,246,1);
-	--crm-form-embed__blue-2--alpha_10: rgba(47,198,246,.1);
-	--crm-form-embed__blue-3: rgba(0,176,232,1);
-	--crm-form-embed__blue-4: rgba(32,102,176,1);
-	--crm-form-embed__blue-4--alpha_40: rgba(32,102,176,.4);
+	--crm-form-embed__blue-2--alpha_10: var(--ui-color-raw-bg-2cf-a1, rgba(47,198,246,.1));
+	--crm-form-embed__blue-3: var(--ui-color-raw-text-0be, rgba(0,176,232,1));
+	--crm-form-embed__blue-4: var(--ui-color-raw-text-26b, rgba(32,102,176,1));
+	--crm-form-embed__blue-4--alpha_40: var(--ui-color-raw-border-26b-a6, rgba(32,102,176,.4));
 	--crm-form-embed__blue-5: rgba(62,221,255,1);
 
 	--crm-form-embed__checkt-size: 20px;
@@ -158,7 +158,7 @@
 }
 
 .crm-form-embed__customization-settings {
-	background: #F8F9FA;
+	background: var(--ui-color-raw-bg-fff, #F8F9FA);
 	border-radius: 8px;
 	padding: 8px 20px 22px;
 	margin-bottom: 4px;
@@ -194,7 +194,7 @@
 	padding-top: 2px;
 	width: 100%;
 	text-align: right;
-	color: lightgray;
+	color: var(--ui-color-raw-text-ddd, lightgray);
 }
 
 .crm-form-embed-widgets-detail {
@@ -222,7 +222,7 @@
 }
 
 .crm-form-embed__customization-info--text {
-	border: 1px solid #2FC6F6;
+	border: 1px solid var(--ui-color-raw-border-2cf, #2FC6F6);
 	border-radius: 24px;
 	padding: 8px 43px 10px 20px;
 	line-height: 29px;
@@ -309,7 +309,7 @@
 }
 
 .crm-form-embed__code {
-	background: #F8F9FA;
+	background: var(--ui-color-raw-bg-fff, #F8F9FA);
 	overflow: hidden;
 	border-radius: 8px;
 	margin-top: 0;
@@ -650,14 +650,14 @@
 }
 
 .crm-form-embed__scope .crm-form-embed__settings-main--option[disabled="true"] {
-	border-color: lightgrey !important;
+	border-color: var(--ui-color-raw-border-ddd, lightgrey) !important;
 	cursor: default !important;
 }
 .crm-form-embed__scope .crm-form-embed__settings-main--option[disabled="true"] > .crm-form-embed__settings--option-font {
-	color: lightgrey !important;
+	color: var(--ui-color-raw-text-ddd, lightgrey) !important;
 }
 .crm-form-embed__scope .crm-form-embed__settings--option[disabled="true"] {
-	border-color: lightgrey !important;
+	border-color: var(--ui-color-raw-border-ddd, lightgrey) !important;
 }
 .crm-form-embed__scope .crm-form-embed__settings--option[disabled="true"],
 .crm-form-embed__scope .crm-form-embed__settings--option[disabled="true"] > .ui-btn,
@@ -665,8 +665,8 @@
 .crm-form-embed__scope .crm-form-embed__settings--option-layout[disabled="true"] {
 	cursor: default !important;
 	background-color: transparent !important;
-	color: lightgrey !important;
-	border-color: lightgrey !important;
+	color: var(--ui-color-raw-text-ddd, lightgrey) !important;
+	border-color: var(--ui-color-raw-border-ddd, lightgrey) !important;
 }
 .crm-form-embed__scope .crm-form-embed__settings-main--option[disabled="true"]::before,
 .crm-form-embed__scope .crm-form-embed__settings--option[disabled="true"]::before,
@@ -674,7 +674,7 @@
 	background-image: none !important;
 }
 .crm-form-embed__scope .crm-form-embed__settings--option-layout[disabled="true"] > .crm-form-embed__settings-main--option-svg {
-	border-color: lightgrey !important;
+	border-color: var(--ui-color-raw-border-ddd, lightgrey) !important;
 	cursor: default !important;
 	background: var(--crm-form-embed__gray-5) !important;
 }

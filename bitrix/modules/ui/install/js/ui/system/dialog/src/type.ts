@@ -10,6 +10,8 @@ export type DialogCloseConfirmation = {
 	message?: string;
 	confirmCaption?: string;
 	cancelCaption?: string;
+	// Checked on each close attempt: false closes the dialog without asking.
+	shouldConfirm?: () => boolean;
 };
 
 export type DialogEventHandler = (event: BaseEvent) => void;

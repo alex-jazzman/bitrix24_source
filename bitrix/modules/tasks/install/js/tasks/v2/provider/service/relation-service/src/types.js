@@ -1,5 +1,19 @@
 import { type UpdateResult } from 'tasks.v2.provider.service.task-service';
 
+export type RelationReadContext = {
+	ownerId: number | string,
+	family: string,
+	readId: number,
+	startedAt: number,
+	applied: boolean,
+	invalidated: boolean,
+};
+
+export type RelationListOptions = {
+	source?: 'task',
+	read?: RelationReadContext,
+};
+
 export type GanttLinksDto = { [ganttParentId: number]: GanttLinkType };
 
 export type GanttLinkType = 'start_start' | 'start_finish' | 'finish_start' | 'finish_finish';

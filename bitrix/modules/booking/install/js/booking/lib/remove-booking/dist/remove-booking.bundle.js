@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Booking = this.BX.Booking || {};
-(function (exports, main_core, ui_notification, booking_const, booking_core, booking_provider_service_bookingService) {
+(function (exports, main_core, ui_notification, booking_const, booking_lib_store, booking_feature_booking) {
 	'use strict';
 
 	const secondsToDelete = 5;
@@ -42,7 +42,7 @@ this.BX.Booking = this.BX.Booking || {};
 					this.#balloon.close();
 				}
 			}, 1000);
-			void booking_core.Core.getStore().dispatch(`${booking_const.Model.Interface}/addDeletingBooking`, this.#bookingId);
+			void booking_lib_store.bookingStore.get().dispatch(`${booking_const.Model.Interface}/addDeletingBooking`, this.#bookingId);
 		}
 		#getBalloonTitle() {
 			return main_core.Loc.getMessage('BB_BOOKING_REMOVE_BALLOON_TEXT', {
@@ -52,7 +52,7 @@ this.BX.Booking = this.BX.Booking || {};
 		#cancelDeletion = () => {
 			this.#cancelingTheDeletion = true;
 			this.#balloon.close();
-			void booking_core.Core.getStore().dispatch(`${booking_const.Model.Interface}/removeDeletingBooking`, this.#bookingId);
+			void booking_lib_store.bookingStore.get().dispatch(`${booking_const.Model.Interface}/removeDeletingBooking`, this.#bookingId);
 		};
 		#onBalloonClose = () => {
 			clearInterval(this.#interval);
@@ -60,11 +60,11 @@ this.BX.Booking = this.BX.Booking || {};
 				this.#cancelingTheDeletion = false;
 				return;
 			}
-			void booking_provider_service_bookingService.bookingService.delete(this.#bookingId);
+			void booking_feature_booking.bookingFeature.delete(this.#bookingId);
 		};
 	}
 
 	exports.RemoveBooking = RemoveBooking;
 
-})(this.BX.Booking.Lib = this.BX.Booking.Lib || {}, BX, BX.UI.Notification, BX.Booking.Const, BX.Booking, BX.Booking.Provider.Service);
+})(this.BX.Booking.Lib = this.BX.Booking.Lib || {}, BX, BX.UI.Notification, BX.Booking.Const, BX.Booking.Lib, BX.Booking.Feature);
 //# sourceMappingURL=remove-booking.bundle.js.map

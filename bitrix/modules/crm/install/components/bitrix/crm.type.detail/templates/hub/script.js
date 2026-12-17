@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Crm = this.BX.Crm || {};
-(function (exports, ui_vue3, ui_vue3_pinia, ui_vue3_mixins_locMixin, main_core_events, main_core, crm_integration_analytics, crm_dialog, crm_router, crm_toolbarComponent, ui_dialogs_messagebox, ui_vue3_components_button, ui_analytics, crm_settingsHub, crm_typeModel, ui_vue3_components_switcher, ui_system_typography_vue, ui_entitySelector, ui_alerts, ui_buttons, ui_system_menu_vue, ui_system_input_vue, ui_a11y, ui_vue3_directives_hint, ui_iconSet_api_vue, ui_iconSet_outline, ui_system_chip, ui_system_skeleton_vue) {
+(function (exports, ui_vue3, ui_vue3_pinia, ui_vue3_mixins_locMixin, main_core_events, main_core, crm_integration_analytics, crm_dialog, crm_router, crm_toolbarComponent, ui_dialogs_messagebox, ui_vue3_components_button, ui_analytics, crm_settingsHub, crm_typeModel, ui_vue3_components_switcher, ui_system_typography_vue, ui_entitySelector, ui_alerts, ui_buttons, ui_a11y, ui_system_menu_vue, ui_system_input_vue, ui_vue3_directives_hint, ui_iconSet_api_vue, ui_iconSet_outline, ui_system_chip, ui_system_skeleton_vue) {
 	'use strict';
 
 	const CATEGORY_LIST_ACTION = 'categoryList';
@@ -21,7 +21,7 @@ this.BX.Crm = this.BX.Crm || {};
 		StartCatalog: 'start-catalog',
 		Checkbox: 'checkbox'
 	});
-	const LIVE_BOOLEAN_FIELD_NAMES = ['isCategoriesEnabled', 'isStagesEnabled', 'isBeginCloseDatesEnabled', 'isClientEnabled', 'isLinkWithProductsEnabled', 'isMycompanyEnabled', 'isDocumentsEnabled', 'isSourceEnabled', 'isUseInUserfieldEnabled', 'isObserversEnabled', 'isRecurringEnabled', 'isRecyclebinEnabled', 'isAutomationEnabled', 'isBizProcEnabled', 'isStartCatalogEnabled', 'isCreateByFormEnabled', 'isSetOpenPermissions', 'isCountersEnabled'];
+	const LIVE_BOOLEAN_FIELD_NAMES = ['isCategoriesEnabled', 'isStagesEnabled', 'isBeginCloseDatesEnabled', 'isClientEnabled', 'isLinkWithProductsEnabled', 'isMycompanyEnabled', 'isDocumentsEnabled', 'isSourceEnabled', 'isUseInUserfieldEnabled', 'isObserversEnabled', 'isRecurringEnabled', 'isRecyclebinEnabled', 'isAutomationEnabled', 'isBizProcEnabled', 'isStartCatalogEnabled', 'isCreateByFormEnabled', 'isSetOpenPermissions', 'isCountersEnabled', 'isMultifieldsEnabled', 'isPersonEnabled'];
 	const DAYS_BEFORE_CLOSE_MIN = 0;
 	const DAYS_BEFORE_CLOSE_MAX = 365;
 	const SpSectionId = Object.freeze({
@@ -98,6 +98,36 @@ this.BX.Crm = this.BX.Crm || {};
 		legacyBinding: {
 			name: 'isSourceEnabled',
 			dataName: 'isSourceEnabled'
+		}
+	}, {
+		id: 'sp-multifields',
+		sectionId: SpSectionId.Main,
+		kind: 'scalar',
+		controlType: 'toggle',
+		title: 'CRM_TYPE_TYPE_IS_MULTIFIELDS_ENABLED_TITLE',
+		description: 'CRM_TYPE_DETAIL_HUB_FEATURE_MULTIFIELDS_DESCRIPTION',
+		availableFromStep: 1,
+		valueKey: 'isMultifieldsEnabled',
+		legacyBinding: {
+			name: 'isMultifieldsEnabled',
+			dataName: 'isMultifieldsEnabled'
+		},
+		disabled: {
+			condition: 'isMultifieldsControlDisabled',
+			reasonSource: 'CRM_TYPE_DETAIL_MULTIFIELDS_DISABLED_HINT'
+		}
+	}, {
+		id: 'sp-person',
+		sectionId: SpSectionId.Main,
+		kind: 'scalar',
+		controlType: 'toggle',
+		title: 'CRM_TYPE_DETAIL_PERSON_SETTING_TITLE',
+		description: 'CRM_TYPE_DETAIL_PERSON_SETTING_DESCRIPTION',
+		availableFromStep: 1,
+		valueKey: 'isPersonEnabled',
+		legacyBinding: {
+			name: 'isPersonEnabled',
+			dataName: 'isPersonEnabled'
 		}
 	}, {
 		id: 'sp-begin-close-dates',
@@ -420,7 +450,7 @@ this.BX.Crm = this.BX.Crm || {};
 		actionKey: PERMISSIONS_ACTION
 	}];
 
-	const HUB_VALUE_KEYS = [...LIVE_BOOLEAN_FIELD_NAMES, 'title', 'description', 'daysBeforeClose', 'linkedUserFields', 'relations', 'customSectionId', 'customSections', 'isExternal', 'startCatalogFormId'];
+	const HUB_VALUE_KEYS = [...LIVE_BOOLEAN_FIELD_NAMES, 'title', 'description', 'daysBeforeClose', 'linkedUserFields', 'relations', 'customSectionId', 'additionalCustomSectionIds', 'customSections', 'isExternal', 'startCatalogFormId'];
 	function defaultHubValues() {
 		const values = {};
 		LIVE_BOOLEAN_FIELD_NAMES.forEach(name => {
@@ -435,6 +465,7 @@ this.BX.Crm = this.BX.Crm || {};
 			child: []
 		};
 		values.customSectionId = 0;
+		values.additionalCustomSectionIds = [];
 		values.customSections = [];
 		values.isExternal = false;
 		values.startCatalogFormId = null;
@@ -506,18 +537,388 @@ this.BX.Crm = this.BX.Crm || {};
 		return !store.isDirty;
 	}
 
+	const IFRAME_PARAMS = [
+	['IFRAME', 'Y'], ['IFRAME_TYPE', 'SIDE_SLIDER']];
+	function readNumber(raw) {
+		if (typeof raw === 'number') {
+			return Number.isFinite(raw) ? raw : null;
+		}
+		if (typeof raw === 'string' && raw.trim() !== '') {
+			const parsed = Number(raw);
+			return Number.isFinite(parsed) ? parsed : null;
+		}
+		return null;
+	}
+	function readRecord$2(raw) {
+		return typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? raw : null;
+	}
+	function readCreatedType(responseData) {
+		const data = readRecord$2(responseData);
+		if (data === null) {
+			return null;
+		}
+		const type = readRecord$2(data.type);
+		if (type === null) {
+			return null;
+		}
+		const id = readNumber(type.id);
+		const entityTypeId = readNumber(type.entityTypeId);
+		if (id === null || entityTypeId === null) {
+			return null;
+		}
+		return {
+			id,
+			entityTypeId
+		};
+	}
+	function shouldReloadAfterSave(input) {
+		if (!input.wasCreationPreview || input.created === null) {
+			return false;
+		}
+		if (input.created.entityTypeId <= 0) {
+			return false;
+		}
+		if (input.reloadUri !== undefined && (input.reloadUri === null || input.reloadUri.trim() === '')) {
+			return false;
+		}
+		return true;
+	}
+	function splitOnce(value, separator) {
+		const at = value.indexOf(separator);
+		return at === -1 ? [value, null] : [value.slice(0, at), value.slice(at + separator.length)];
+	}
+	function decodeQueryPart(value) {
+		try {
+			return decodeURIComponent(value);
+		} catch {
+			return value;
+		}
+	}
+	function parseQuery(query) {
+		if (query === '') {
+			return [];
+		}
+		return query.split('&').filter(pair => pair !== '').map(pair => {
+			const [name, value] = splitOnce(pair, '=');
+			return [name, value ?? ''];
+		});
+	}
+	function setParam(pairs, name, value) {
+		const encodedName = encodeURIComponent(name);
+		const encodedValue = encodeURIComponent(value);
+		const at = pairs.findIndex(pair => pair[0] === encodedName || decodeQueryPart(pair[0]) === name);
+		if (at === -1) {
+			pairs.push([encodedName, encodedValue]);
+			return;
+		}
+		pairs[at] = [encodedName, encodedValue];
+	}
+	function buildTypeDetailReloadUri(input) {
+		if (!input.typeDetailUrl) {
+			return '';
+		}
+		const [withoutHash, hash] = splitOnce(input.typeDetailUrl, '#');
+		const [path, query] = splitOnce(withoutHash, '?');
+		const pairs = parseQuery(query ?? '');
+		const carried = readRecord$2(input.carryQueryParams) ?? {};
+		Object.keys(carried).forEach(name => {
+			const value = carried[name];
+			if (name === '' || typeof value !== 'string' || value.trim() === '') {
+				return;
+			}
+			setParam(pairs, name, value);
+		});
+		const activeTabId = typeof input.activeTabId === 'string' ? input.activeTabId.trim() : '';
+		if (activeTabId !== '') {
+			setParam(pairs, 'activeTabId', activeTabId);
+		}
+		IFRAME_PARAMS.forEach(([name, value]) => {
+			setParam(pairs, name, value);
+		});
+		const built = `${path}?${pairs.map(([name, value]) => `${name}=${value}`).join('&')}`;
+		return hash === null ? built : `${built}#${hash}`;
+	}
+
+	function resolveAfterSaveAction(input) {
+		if (!input.wasCreationPreview) {
+			return 'stay';
+		}
+		if (shouldReloadAfterSave({
+			wasCreationPreview: input.wasCreationPreview,
+			created: input.created,
+			reloadUri: input.reloadUri
+		})) {
+			return 'navigate';
+		}
+		return input.isInSlider ? 'close' : 'stay';
+	}
+	const FRAME_QUERY_PARAM_NAMES = ['IFRAME', 'IFRAME_TYPE'];
+	function decodeQueryName(name) {
+		try {
+			return decodeURIComponent(name);
+		} catch {
+			return name;
+		}
+	}
+	function dropFrameQueryParams(uri) {
+		const hashAt = uri.indexOf('#');
+		const withoutHash = hashAt === -1 ? uri : uri.slice(0, hashAt);
+		const hash = hashAt === -1 ? '' : uri.slice(hashAt);
+		const queryAt = withoutHash.indexOf('?');
+		if (queryAt === -1) {
+			return uri;
+		}
+		const path = withoutHash.slice(0, queryAt);
+		const pairs = withoutHash.slice(queryAt + 1).split('&').filter(pair => pair !== '').filter(pair => {
+			const at = pair.indexOf('=');
+			const name = decodeQueryName(at === -1 ? pair : pair.slice(0, at));
+			return !FRAME_QUERY_PARAM_NAMES.includes(name);
+		});
+		return `${path}${pairs.length > 0 ? `?${pairs.join('&')}` : ''}${hash}`;
+	}
+	function readRecord$1(raw) {
+		return typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? raw : null;
+	}
+	function readCustomSectionId(raw) {
+		if (typeof raw === 'number') {
+			return Number.isFinite(raw) ? raw : 0;
+		}
+		if (typeof raw === 'string' && raw.trim() !== '') {
+			const parsed = Number(raw);
+			return Number.isFinite(parsed) ? parsed : 0;
+		}
+		return 0;
+	}
+	function readSavedCustomSectionState(responseData) {
+		const data = readRecord$1(responseData);
+		if (data === null) {
+			return null;
+		}
+		const type = readRecord$1(data.type);
+		if (type === null || !Array.isArray(type.customSections)) {
+			return null;
+		}
+		return {
+			customSectionId: readCustomSectionId(type.customSectionId),
+			customSections: type.customSections.filter(section => readRecord$1(section) !== null).map(section => ({
+				...section
+			}))
+		};
+	}
+
+	function isObjectLike$2(raw) {
+		return raw !== null && raw !== undefined && Object(raw) === raw;
+	}
+	function readRecord(raw) {
+		return isObjectLike$2(raw) && !Array.isArray(raw) ? raw : null;
+	}
+	function readSavedSectionId(raw) {
+		if (Number.isInteger(raw)) {
+			return raw > 0 ? raw : null;
+		}
+		const text = isObjectLike$2(raw) ? '' : String(raw ?? '').trim();
+		const id = /^\d+$/.test(text) ? Number(text) : 0;
+		return id > 0 ? id : null;
+	}
+	function buildCustomSectionsSnapshot(sections) {
+		if (!Array.isArray(sections)) {
+			return [];
+		}
+		const snapshot = [];
+		sections.forEach(raw => {
+			const section = readRecord(raw);
+			const id = section === null ? null : readSavedSectionId(section.id);
+			if (id === null || snapshot.some(entry => entry.id === id)) {
+				return;
+			}
+			snapshot.push({
+				id,
+				title: String(section?.title ?? '')
+			});
+		});
+		return snapshot;
+	}
+	function renameInCustomSectionsSnapshot(snapshot, id, title) {
+		return snapshot.map(entry => entry.id === id ? {
+			id: entry.id,
+			title
+		} : {
+			...entry
+		});
+	}
+	function encodeCustomSectionsSnapshot(snapshot) {
+		return snapshot.length > 0 ? snapshot.map(entry => ({
+			...entry
+		})) : '';
+	}
+	function takeCustomSectionsSnapshotFromSaveResponse(current, responseData) {
+		const saved = readSavedCustomSectionState(responseData);
+		return saved === null ? current.map(entry => ({
+			...entry
+		})) : buildCustomSectionsSnapshot(saved.customSections);
+	}
+	function resolveSavedInPlaceCustomSections(isClean, responseData) {
+		return isClean ? readSavedCustomSectionState(responseData) : null;
+	}
+	function readWorkspaceUpdate(data) {
+		const record = readRecord(data);
+		if (record === null) {
+			return null;
+		}
+		const id = Number.parseInt(String(record.intranetCustomSectionId ?? ''), 10);
+		const title = String(record.title ?? '');
+		if (!Number.isFinite(id) || id <= 0 || title === '') {
+			return null;
+		}
+		return {
+			id,
+			title
+		};
+	}
+	function applyWorkspaceUpdate(sections, selectedIds, update) {
+		const isUpdated = id => Number.parseInt(String(id), 10) === update.id;
+		const known = sections.some(section => isUpdated(section.id));
+		const customSections = sections.map(section => isUpdated(section.id) ? {
+			...section,
+			title: update.title
+		} : section);
+		if (!known) {
+			customSections.push({
+				id: update.id,
+				title: update.title
+			});
+		}
+		const nextSelectedIds = [...selectedIds];
+		if (!nextSelectedIds.some(id => isUpdated(id))) {
+			nextSelectedIds.push(update.id);
+		}
+		return {
+			customSections,
+			selectedIds: nextSelectedIds
+		};
+	}
+	class CustomSectionsSnapshotState {
+		#entries;
+		constructor(sections) {
+			this.#entries = buildCustomSectionsSnapshot(sections);
+		}
+		get() {
+			return this.#entries.map(entry => ({
+				...entry
+			}));
+		}
+		rename(id, title) {
+			this.#entries = renameInCustomSectionsSnapshot(this.#entries, id, title);
+		}
+		takeFromSaveResponse(responseData) {
+			this.#entries = takeCustomSectionsSnapshotFromSaveResponse(this.#entries, responseData);
+		}
+	}
+
+	function collectTypeFields(seed, values, hasCustomSection, normalizeDescription, customSectionsSnapshot = null) {
+		const fields = {
+			...seed
+		};
+		delete fields.customSectionPageCode;
+		fields.title = values.title;
+		fields.description = normalizeDescription(values.description);
+		fields.daysBeforeClose = normalizeDaysBeforeClose(values.daysBeforeClose);
+		LIVE_BOOLEAN_FIELD_NAMES.forEach(name => {
+			fields[name] = Boolean(values[name]);
+		});
+		fields.startCatalogFormId = normalizeStartCatalogFormId(values.startCatalogFormId);
+		fields.linkedUserFields = values.linkedUserFields;
+		fields.relations = {
+			parent: values.relations.parent,
+			child: values.relations.child
+		};
+		if (hasCustomSection) {
+			fields.customSectionId = values.customSectionId;
+			fields.additionalCustomSectionIds = normalizeAdditionalCustomSectionIds(values.additionalCustomSectionIds);
+			fields.customSections = values.customSections;
+			fields.isExternal = values.isExternal;
+			fields.isSaveFromTypeDetail = true;
+			if (customSectionsSnapshot !== null) {
+				fields.customSectionsSnapshot = encodeCustomSectionsSnapshot(customSectionsSnapshot);
+			}
+			const pageCode = readPageCodeDraft(values.customSectionPageCode);
+			if (pageCode !== null) {
+				fields.customSectionPageCode = pageCode;
+			}
+		}
+		return fields;
+	}
+	function normalizePageCodeDraft(typed, savedPageCode) {
+		return typed === (savedPageCode ?? '') ? null : typed;
+	}
+	function resolveSavedPageState(state, saved, submittedPageCode = readPageCodeDraft(state.snapshot.customSectionPageCode)) {
+		const live = state.customSectionPageCode ?? state.pageCode ?? '';
+		const submitted = submittedPageCode ?? state.pageCode ?? '';
+		return {
+			snapshot: {
+				...state.snapshot,
+				customSectionPageCode: null
+			},
+			customSectionPageCode: live === submitted ? null : normalizePageCodeDraft(live, saved.pageCode)
+		};
+	}
+	function isPageCodeWithoutSection(values) {
+		if (readPageCodeDraft(values.customSectionPageCode) === null) {
+			return false;
+		}
+		return !hasPrimaryCustomSection(values.customSectionId);
+	}
+	function hasPrimaryCustomSection(customSectionId) {
+		return customSectionId !== null && customSectionId !== undefined && !['', '0'].includes(String(customSectionId));
+	}
+	function readSavedPageAddress(responseData) {
+		if (!(responseData instanceof Object) || !('pageCode' in responseData) || !('pageUrl' in responseData)) {
+			return null;
+		}
+		return {
+			pageCode: readFilledString(responseData.pageCode),
+			pageUrl: readFilledString(responseData.pageUrl)
+		};
+	}
+	function readPageCodeDraft(raw) {
+		return isString(raw) ? raw : null;
+	}
+	function readFilledString(raw) {
+		return isString(raw) && raw !== '' ? raw : null;
+	}
+	function isString(raw) {
+		return Object.prototype.toString.call(raw) === '[object String]';
+	}
+	function normalizeStartCatalogFormId(raw) {
+		const formId = Number(raw ?? 0);
+		return Number.isFinite(formId) && formId > 0 ? formId : null;
+	}
+	function normalizeAdditionalCustomSectionIds(raw) {
+		return Array.isArray(raw) && raw.length > 0 ? [...raw] : '';
+	}
+
+	const PAGE_CODE_KEY = 'customSectionPageCode';
+	function pickTypeHubValues(source) {
+		return {
+			...pickHubValues(source),
+			[PAGE_CODE_KEY]: readPageCodeDraft(source[PAGE_CODE_KEY])
+		};
+	}
 	const useTypeHubStore = ui_vue3_pinia.defineStore('crmTypeHub', {
 		state: () => ({
 			...defaultHubValues(),
-			snapshot: defaultHubValues(),
-			activeSectionId: 'main'
+			[PAGE_CODE_KEY]: null,
+			snapshot: pickTypeHubValues(defaultHubValues()),
+			activeSectionId: 'main',
+			pageCode: null,
+			pageUrl: null
 		}),
 		getters: {
 			isDirty(state) {
-				return !areHubValuesEqual(pickHubValues(state), state.snapshot);
+				return !areHubValuesEqual(pickTypeHubValues(state), state.snapshot);
 			},
 			values(state) {
-				return pickHubValues(state);
+				return pickTypeHubValues(state);
 			}
 		},
 		actions: {
@@ -529,8 +930,22 @@ this.BX.Crm = this.BX.Crm || {};
 				HUB_VALUE_KEYS.forEach(key => {
 					this[key] = next[key];
 				});
+				this.customSectionPageCode = null;
 				this.activeSectionId = activeSectionId;
 				this.commitSnapshot();
+			},
+			setSavedPage(saved) {
+				this.pageCode = saved.pageCode;
+				this.pageUrl = saved.pageUrl;
+			},
+			setPageCode(typed) {
+				this.customSectionPageCode = normalizePageCodeDraft(typed, this.pageCode);
+			},
+			applySavedPage(saved, submittedPageCode) {
+				const next = resolveSavedPageState(this, saved, submittedPageCode);
+				this.setSavedPage(saved);
+				this.snapshot = next.snapshot;
+				this.customSectionPageCode = next.customSectionPageCode;
 			},
 			setField(key, value) {
 				this[key] = value;
@@ -554,6 +969,9 @@ this.BX.Crm = this.BX.Crm || {};
 			},
 			setCustomSectionState(state) {
 				this.customSectionId = state.customSectionId;
+				if (Array.isArray(state.additionalCustomSectionIds)) {
+					this.additionalCustomSectionIds = [...state.additionalCustomSectionIds];
+				}
 				this.customSections = [...state.customSections];
 			},
 			setActiveSection(sectionId) {
@@ -568,56 +986,50 @@ this.BX.Crm = this.BX.Crm || {};
 				this.description = next.description;
 			},
 			commitSnapshot(values) {
-				this.snapshot = pickHubValues(values ?? this);
+				this.snapshot = pickTypeHubValues(values ?? this);
 			},
 			revertToSnapshot() {
 				const snapshot = JSON.parse(JSON.stringify(this.snapshot));
 				HUB_VALUE_KEYS.forEach(key => {
 					this[key] = snapshot[key];
 				});
+				this.customSectionPageCode = snapshot.customSectionPageCode ?? null;
 			}
 		}
 	});
 
-	function collectTypeFields(seed, values, hasCustomSection, normalizeDescription) {
-		const fields = {
-			...seed
-		};
-		fields.title = values.title;
-		fields.description = normalizeDescription(values.description);
-		fields.daysBeforeClose = normalizeDaysBeforeClose(values.daysBeforeClose);
-		LIVE_BOOLEAN_FIELD_NAMES.forEach(name => {
-			fields[name] = Boolean(values[name]);
-		});
-		fields.startCatalogFormId = normalizeStartCatalogFormId(values.startCatalogFormId);
-		fields.linkedUserFields = values.linkedUserFields;
-		fields.relations = {
-			parent: values.relations.parent,
-			child: values.relations.child
-		};
-		if (hasCustomSection) {
-			fields.customSectionId = values.customSectionId;
-			fields.customSections = values.customSections;
-			fields.isExternal = values.isExternal;
-			fields.isSaveFromTypeDetail = true;
+	class HubTypeModel extends crm_typeModel.TypeModel {
+		#fieldErrors = [];
+		#savedPage = null;
+		extractErrorMessages(response) {
+			this.#fieldErrors = Array.isArray(response.errors) ? response.errors.map(raw => normalizeFieldError(raw)) : [];
+			this.#savedPage = readSavedPageAddress(response.data);
+			return super.extractErrorMessages(response);
 		}
-		return fields;
+		takeSavedPage() {
+			const savedPage = this.#savedPage;
+			this.#savedPage = null;
+			return savedPage;
+		}
+		takeFieldErrors() {
+			const fieldErrors = this.#fieldErrors;
+			this.#fieldErrors = [];
+			return fieldErrors;
+		}
 	}
-	function normalizeStartCatalogFormId(raw) {
-		const formId = Number(raw ?? 0);
-		return Number.isFinite(formId) && formId > 0 ? formId : null;
-	}
-
 	class TypeFormAdapter {
 		#seed;
 		#hasCustomSection;
 		#normalizeDescription;
 		#model;
+		#customSectionsSnapshot;
+		#isSaving = false;
 		constructor(seed, hasCustomSection, normalizeDescription) {
 			this.#seed = clone(seed);
 			this.#hasCustomSection = hasCustomSection;
 			this.#normalizeDescription = normalizeDescription;
-			this.#model = new crm_typeModel.TypeModel(clone(seed));
+			this.#model = new HubTypeModel(clone(seed));
+			this.#customSectionsSnapshot = new CustomSectionsSnapshotState(this.#seed.customSections);
 		}
 		getModel() {
 			return this.#model;
@@ -626,12 +1038,69 @@ this.BX.Crm = this.BX.Crm || {};
 			return this.#model.isSaved();
 		}
 		save(values) {
-			this.#model.setData(collectTypeFields(this.#seed, values, this.#hasCustomSection, this.#normalizeDescription));
-			return this.#model.save();
+			const submittedPageCode = readPageCodeDraft(values.customSectionPageCode);
+			this.#model.setData(collectTypeFields(this.#seed, values, this.#hasCustomSection, this.#normalizeDescription, this.#customSectionsSnapshot.get()));
+			const ownsBuffer = !this.#isSaving;
+			if (ownsBuffer) {
+				this.#isSaving = true;
+				this.#model.takeFieldErrors();
+				this.#model.takeSavedPage();
+			}
+			return this.#model.save().then(response => {
+				this.#finishSave(ownsBuffer);
+				return response;
+			}, messages => {
+				const savedPage = ownsBuffer ? this.#model.takeSavedPage() : null;
+				const error = {
+					messages,
+					fieldErrors: this.#finishSave(ownsBuffer),
+					...(savedPage === null ? {} : {
+						savedPage,
+						submittedPageCode
+					})
+				};
+				throw error;
+			});
+		}
+		#finishSave(ownsBuffer) {
+			if (!ownsBuffer) {
+				return [];
+			}
+			this.#isSaving = false;
+			this.#model.takeSavedPage();
+			return this.#model.takeFieldErrors();
+		}
+		takeCustomSectionsSnapshotFromSaveResponse(responseData) {
+			this.#customSectionsSnapshot.takeFromSaveResponse(responseData);
+		}
+		renameCustomSectionInSnapshot(id, title) {
+			this.#customSectionsSnapshot.rename(id, title);
 		}
 		delete() {
 			return this.#model.delete();
 		}
+	}
+	function normalizeFieldError(raw) {
+		if (!isRecord(raw)) {
+			return {
+				code: '',
+				message: String(raw ?? '')
+			};
+		}
+		const message = isRecord(raw.message) ? raw.message.text : raw.message;
+		const fieldError = {
+			code: String(raw.code ?? ''),
+			message: String(message ?? '')
+		};
+		if (isRecord(raw.customData) && main_core.Type.isStringFilled(raw.customData.field)) {
+			fieldError.customData = {
+				field: String(raw.customData.field)
+			};
+		}
+		return fieldError;
+	}
+	function isRecord(value) {
+		return main_core.Type.isPlainObject(value);
 	}
 	function clone(value) {
 		return JSON.parse(JSON.stringify(value));
@@ -672,13 +1141,38 @@ this.BX.Crm = this.BX.Crm || {};
 				this.#inProgress = false;
 				deps.setWaiting(false);
 				deps.afterSave(response);
-			}).catch(errors => {
+			}).catch(reason => {
 				deps.sendAnalytics('error', deps.getTypeId());
-				deps.showErrors(errors);
+				deps.showSaveErrors(toTypeFormSaveError(reason));
 				this.#inProgress = false;
 				deps.setWaiting(false);
 			});
 		}
+	}
+	const PAGE_CODE_FIELD = 'CUSTOM_SECTION_PAGE_CODE';
+	const ADDRESS_ERROR_CODES = new Set(['INVALID_ADDRESS', 'ADDRESS_ALREADY_EXISTS', 'ADDRESS_BUSY']);
+	function isPageCodeError(error) {
+		return error.customData?.field === PAGE_CODE_FIELD && ADDRESS_ERROR_CODES.has(error.code);
+	}
+	function routeSaveErrors(error, isPageCodeOffered) {
+		const isAligned = error.fieldErrors.length === error.messages.length;
+		const pageCodeIndexes = isPageCodeOffered && isAligned ? error.fieldErrors.flatMap((fieldError, index) => isPageCodeError(fieldError) ? [index] : []) : [];
+		return {
+			pageCodeError: pageCodeIndexes.length > 0 ? error.messages[pageCodeIndexes[0]] : '',
+			messages: error.messages.filter((message, index) => !pageCodeIndexes.includes(index))
+		};
+	}
+	function toTypeFormSaveError(reason) {
+		if (isTypeFormSaveError(reason)) {
+			return reason;
+		}
+		return {
+			messages: Array.isArray(reason) ? reason.map(String) : [String(reason)],
+			fieldErrors: []
+		};
+	}
+	function isTypeFormSaveError(reason) {
+		return reason instanceof Object && 'messages' in reason && 'fieldErrors' in reason && Array.isArray(reason.messages) && Array.isArray(reason.fieldErrors);
 	}
 	function getCurrentSlider() {
 		return BX.SidePanel?.Instance?.getSliderByWindow(window);
@@ -823,175 +1317,6 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 	}
 
-	const IFRAME_PARAMS = [
-	['IFRAME', 'Y'], ['IFRAME_TYPE', 'SIDE_SLIDER']];
-	function readNumber(raw) {
-		if (typeof raw === 'number') {
-			return Number.isFinite(raw) ? raw : null;
-		}
-		if (typeof raw === 'string' && raw.trim() !== '') {
-			const parsed = Number(raw);
-			return Number.isFinite(parsed) ? parsed : null;
-		}
-		return null;
-	}
-	function readRecord$1(raw) {
-		return typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? raw : null;
-	}
-	function readCreatedType(responseData) {
-		const data = readRecord$1(responseData);
-		if (data === null) {
-			return null;
-		}
-		const type = readRecord$1(data.type);
-		if (type === null) {
-			return null;
-		}
-		const id = readNumber(type.id);
-		const entityTypeId = readNumber(type.entityTypeId);
-		if (id === null || entityTypeId === null) {
-			return null;
-		}
-		return {
-			id,
-			entityTypeId
-		};
-	}
-	function shouldReloadAfterSave(input) {
-		if (!input.wasCreationPreview || input.created === null) {
-			return false;
-		}
-		if (input.created.entityTypeId <= 0) {
-			return false;
-		}
-		if (input.reloadUri !== undefined && (input.reloadUri === null || input.reloadUri.trim() === '')) {
-			return false;
-		}
-		return true;
-	}
-	function splitOnce(value, separator) {
-		const at = value.indexOf(separator);
-		return at === -1 ? [value, null] : [value.slice(0, at), value.slice(at + separator.length)];
-	}
-	function decodeQueryPart(value) {
-		try {
-			return decodeURIComponent(value);
-		} catch {
-			return value;
-		}
-	}
-	function parseQuery(query) {
-		if (query === '') {
-			return [];
-		}
-		return query.split('&').filter(pair => pair !== '').map(pair => {
-			const [name, value] = splitOnce(pair, '=');
-			return [name, value ?? ''];
-		});
-	}
-	function setParam(pairs, name, value) {
-		const encodedName = encodeURIComponent(name);
-		const encodedValue = encodeURIComponent(value);
-		const at = pairs.findIndex(pair => pair[0] === encodedName || decodeQueryPart(pair[0]) === name);
-		if (at === -1) {
-			pairs.push([encodedName, encodedValue]);
-			return;
-		}
-		pairs[at] = [encodedName, encodedValue];
-	}
-	function buildTypeDetailReloadUri(input) {
-		if (!input.typeDetailUrl) {
-			return '';
-		}
-		const [withoutHash, hash] = splitOnce(input.typeDetailUrl, '#');
-		const [path, query] = splitOnce(withoutHash, '?');
-		const pairs = parseQuery(query ?? '');
-		const carried = readRecord$1(input.carryQueryParams) ?? {};
-		Object.keys(carried).forEach(name => {
-			const value = carried[name];
-			if (name === '' || typeof value !== 'string' || value.trim() === '') {
-				return;
-			}
-			setParam(pairs, name, value);
-		});
-		const activeTabId = typeof input.activeTabId === 'string' ? input.activeTabId.trim() : '';
-		if (activeTabId !== '') {
-			setParam(pairs, 'activeTabId', activeTabId);
-		}
-		IFRAME_PARAMS.forEach(([name, value]) => {
-			setParam(pairs, name, value);
-		});
-		const built = `${path}?${pairs.map(([name, value]) => `${name}=${value}`).join('&')}`;
-		return hash === null ? built : `${built}#${hash}`;
-	}
-
-	function resolveAfterSaveAction(input) {
-		if (!input.wasCreationPreview) {
-			return 'stay';
-		}
-		if (shouldReloadAfterSave({
-			wasCreationPreview: input.wasCreationPreview,
-			created: input.created,
-			reloadUri: input.reloadUri
-		})) {
-			return 'navigate';
-		}
-		return input.isInSlider ? 'close' : 'stay';
-	}
-	const FRAME_QUERY_PARAM_NAMES = ['IFRAME', 'IFRAME_TYPE'];
-	function decodeQueryName(name) {
-		try {
-			return decodeURIComponent(name);
-		} catch {
-			return name;
-		}
-	}
-	function dropFrameQueryParams(uri) {
-		const hashAt = uri.indexOf('#');
-		const withoutHash = hashAt === -1 ? uri : uri.slice(0, hashAt);
-		const hash = hashAt === -1 ? '' : uri.slice(hashAt);
-		const queryAt = withoutHash.indexOf('?');
-		if (queryAt === -1) {
-			return uri;
-		}
-		const path = withoutHash.slice(0, queryAt);
-		const pairs = withoutHash.slice(queryAt + 1).split('&').filter(pair => pair !== '').filter(pair => {
-			const at = pair.indexOf('=');
-			const name = decodeQueryName(at === -1 ? pair : pair.slice(0, at));
-			return !FRAME_QUERY_PARAM_NAMES.includes(name);
-		});
-		return `${path}${pairs.length > 0 ? `?${pairs.join('&')}` : ''}${hash}`;
-	}
-	function readRecord(raw) {
-		return typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? raw : null;
-	}
-	function readCustomSectionId(raw) {
-		if (typeof raw === 'number') {
-			return Number.isFinite(raw) ? raw : 0;
-		}
-		if (typeof raw === 'string' && raw.trim() !== '') {
-			const parsed = Number(raw);
-			return Number.isFinite(parsed) ? parsed : 0;
-		}
-		return 0;
-	}
-	function readSavedCustomSectionState(responseData) {
-		const data = readRecord(responseData);
-		if (data === null) {
-			return null;
-		}
-		const type = readRecord(data.type);
-		if (type === null || !Array.isArray(type.customSections)) {
-			return null;
-		}
-		return {
-			customSectionId: readCustomSectionId(type.customSectionId),
-			customSections: type.customSections.filter(section => readRecord(section) !== null).map(section => ({
-				...section
-			}))
-		};
-	}
-
 	function hasAnyChecked(items) {
 		return Object.values(items).some(Boolean);
 	}
@@ -1047,9 +1372,13 @@ this.BX.Crm = this.BX.Crm || {};
 			active,
 			rootModifierClass: active ? CREATION_PREVIEW_ROOT_CLASS : null,
 			contentInert: shouldInertContent(active),
+			allowPersonPreview: active,
 			hideGlobalSavePanel: active,
 			showHeroSaveButton: active
 		};
+	}
+	function shouldInertCreationPreviewFeatureCard(allowPersonPreview, recordId) {
+		return allowPersonPreview && recordId !== 'sp-person';
 	}
 
 	const HubTreeSectionId = Object.freeze({
@@ -1071,6 +1400,8 @@ this.BX.Crm = this.BX.Crm || {};
 		'sp-days-before-close': HubTreeSectionId.Card,
 		'sp-observers': HubTreeSectionId.Card,
 		'sp-source': HubTreeSectionId.Card,
+		'sp-multifields': HubTreeSectionId.Card,
+		'sp-person': HubTreeSectionId.Card,
 		'sp-counters': HubTreeSectionId.Card,
 		'sp-client': HubTreeSectionId.Card,
 		'sp-stages': HubTreeSectionId.Process,
@@ -1089,10 +1420,6 @@ this.BX.Crm = this.BX.Crm || {};
 		title: 'CRM_TYPE_DETAIL_HUB_SECTION_CARD',
 		hideTitle: true
 	}, {
-		id: HubTreeSectionId.StartCatalog,
-		title: 'CRM_TYPE_DETAIL_HUB_SECTION_START_CATALOG',
-		hideTitle: true
-	}, {
 		id: HubTreeSectionId.Process,
 		title: 'CRM_TYPE_DETAIL_HUB_SECTION_PROCESS',
 		hideTitle: true
@@ -1107,6 +1434,10 @@ this.BX.Crm = this.BX.Crm || {};
 	}, {
 		id: HubTreeSectionId.Automation,
 		title: 'CRM_TYPE_DETAIL_HUB_SECTION_AUTOMATION',
+		hideTitle: true
+	}, {
+		id: HubTreeSectionId.StartCatalog,
+		title: 'CRM_TYPE_DETAIL_HUB_SECTION_START_CATALOG',
 		hideTitle: true
 	}, {
 		id: HubTreeSectionId.Permissions,
@@ -1124,8 +1455,12 @@ this.BX.Crm = this.BX.Crm || {};
 	const HUB_TREE_DEFAULT_SECTION_ID = HubTreeSectionId.Card;
 
 	const START_CATALOG_RECORD_IDS = new Set(['sp-start-catalog', 'sp-start-catalog-form', 'sp-create-by-form']);
-	function resolveHubRecords(isCustomSectionsAvailable, isSmartProcessStartFormsEnabled = false) {
+	function resolveHubRecords(isCustomSectionsAvailable, isSmartProcessStartFormsEnabled = false, personUnavailableReason) {
+		const shouldHidePersonRecord = personUnavailableReason === 'featureOff' || personUnavailableReason === 'schemaNotReady';
 		const records = SP_HUB_RECORDS.filter(record => {
+			if (shouldHidePersonRecord && record.id === 'sp-person') {
+				return false;
+			}
 			if (!isCustomSectionsAvailable && record.id === 'sp-custom-section') {
 				return false;
 			}
@@ -1198,9 +1533,16 @@ this.BX.Crm = this.BX.Crm || {};
 		recordId: 'sp-source',
 		icon: 'o-cloud-time'
 	}, {
+		recordId: 'sp-multifields',
+		icon: 'o-contact',
+		title: 'CRM_TYPE_DETAIL_HUB_FEATURE_MULTIFIELDS_TITLE'
+	}, {
 		recordId: 'sp-client',
 		icon: 'o-person',
 		description: 'CRM_TYPE_DETAIL_HUB_FEATURE_CLIENT_DESCRIPTION'
+	}, {
+		recordId: 'sp-person',
+		icon: 'o-person-settings'
 	}, {
 		recordId: 'sp-counters',
 		icon: 'statistics-arrow',
@@ -1322,7 +1664,14 @@ this.BX.Crm = this.BX.Crm || {};
 		cardId: 'start-catalog',
 		title: 'CRM_TYPE_DETAIL_HUB_SECTION_START_CATALOG',
 		icon: START_CATALOG_SECTION_ICON,
-		cards: [],
+		cards: [{
+			recordId: 'sp-start-catalog',
+			icon: 'o-business-process'
+		}, {
+			recordId: 'sp-create-by-form',
+			icon: 'o-circle-plus'
+		}],
+		beforeCardsRecordIds: [START_CATALOG_FORM_RECORD_ID],
 		layoutRecordIds: [START_CATALOG_FORM_RECORD_ID, 'sp-start-catalog', 'sp-create-by-form']
 	};
 
@@ -1344,6 +1693,10 @@ this.BX.Crm = this.BX.Crm || {};
 		return typeof value === 'string' && value.length > 0 ? value : null;
 	}
 
+	function resolveMultifieldsControlDisabled(schemaReady, savedFlag) {
+		return schemaReady === false && !savedFlag;
+	}
+
 	function revertForm(store, controls, readBaseline) {
 		store.revertToSnapshot();
 		const baseline = readBaseline();
@@ -1353,20 +1706,6 @@ this.BX.Crm = this.BX.Crm || {};
 				return;
 			}
 			control.reset?.(baseline);
-		});
-	}
-
-	function isTypeHubPanelFixed(isDirty, isNew, isCreationPreview = false) {
-		if (isCreationPreview) {
-			return false;
-		}
-		return isDirty || !isNew;
-	}
-
-	function destroyTagSelectors(selectors) {
-		selectors.forEach(selector => {
-			selector?.getDialog?.()?.destroy?.();
-			selector?.unsubscribeAll?.();
 		});
 	}
 
@@ -1393,11 +1732,15 @@ this.BX.Crm = this.BX.Crm || {};
 			...section
 		})) : [];
 	}
+	function readAdditionalCustomSectionIds(baseline) {
+		let raw = baseline.additionalCustomSectionIds;
+		if (raw === undefined && isObjectLike$1(baseline.type)) {
+			raw = baseline.type.additionalCustomSectionIds;
+		}
+		return Array.isArray(raw) ? raw.filter(id => id !== null && id !== undefined && !isObjectLike$1(id)) : [];
+	}
 	function hasSelectedCustomSection(sections) {
 		return sections.some(section => section.isSelected);
-	}
-	function isCustomSectionSelected(selectedId, sectionId) {
-		return String(selectedId) === String(sectionId);
 	}
 	function readCustomSectionMeta(baseline) {
 		const raw = baseline.customSectionMeta;
@@ -1411,9 +1754,6 @@ this.BX.Crm = this.BX.Crm || {};
 	function canEditCustomSection(baseline, readOnly = false, disabled = false) {
 		return !readOnly && !disabled && readCustomSectionMeta(baseline).canEditAutomatedSolution;
 	}
-	function canDetachCustomSection(baseline, readOnly = false, disabled = false) {
-		return canEditCustomSection(baseline, readOnly, disabled) && !readCustomSectionMeta(baseline).switcherDisabled;
-	}
 	function readLinkedUserFieldsMeta(baseline) {
 		const raw = baseline.linkedUserFieldsMeta;
 		return Array.isArray(raw) ? raw : [];
@@ -1424,6 +1764,20 @@ this.BX.Crm = this.BX.Crm || {};
 	}
 	function isObjectLike$1(value) {
 		return value !== null && Object(value) === value;
+	}
+
+	function isTypeHubPanelFixed(isDirty, isNew, isCreationPreview = false) {
+		if (isCreationPreview) {
+			return false;
+		}
+		return isDirty || !isNew;
+	}
+
+	function destroyTagSelectors(selectors) {
+		selectors.forEach(selector => {
+			selector?.getDialog?.()?.destroy?.();
+			selector?.unsubscribeAll?.();
+		});
 	}
 
 	const CrmTypeHubRelationControl = ui_vue3.defineComponent({
@@ -1689,7 +2043,132 @@ this.BX.Crm = this.BX.Crm || {};
 	`
 	});
 
-	const DETACH_ITEM_ID = 0;
+	const WORKSPACE_ENTITY_ID = 'custom-section';
+	const PRIMARY_TAG_STYLE = Object.freeze({
+		bgColor: 'var(--ui-color-accent-soft-blue-3)',
+		textColor: 'var(--ui-color-accent-soft-element-blue)'
+	});
+	function orderSelectedWorkspaces(sections, additionalIds) {
+		const ordered = [];
+		const append = section => {
+			if (section && !ordered.includes(section)) {
+				ordered.push(section);
+			}
+		};
+		append(sections.find(section => section.isSelected));
+		additionalIds.forEach(id => {
+			append(sections.find(section => isSameWorkspace(section.id, id)));
+		});
+		sections.filter(section => section.isAdditional).forEach(section => append(section));
+		return ordered;
+	}
+	function splitWorkspaceSelection(selectedIds) {
+		const [primaryId, ...additionalIds] = selectedIds;
+		return {
+			customSectionId: primaryId ?? 0,
+			additionalCustomSectionIds: additionalIds
+		};
+	}
+	function isPrimaryWorkspaceChanged(originalPrimaryId, selectedIds) {
+		return !isSameWorkspace(originalPrimaryId ?? 0, selectedIds[0] ?? 0);
+	}
+	function shouldShowPermissionsResetAlert(meta, originalPrimaryId, selectedIds, enabled) {
+		if (meta.permissionsUrl === null || meta.isNew) {
+			return false;
+		}
+		return isPrimaryWorkspaceChanged(originalPrimaryId, enabled ? selectedIds : []);
+	}
+	function buildWorkspaceControlData(enabled, selectedIds, customSections) {
+		return {
+			...splitWorkspaceSelection(enabled ? selectedIds : []),
+			customSections
+		};
+	}
+	function buildWorkspaceDialogItems(sections, selectedIds, primaryBadge) {
+		const primaryId = selectedIds[0] ?? null;
+		const items = sections.map(section => ({
+			id: section.id,
+			entityId: WORKSPACE_ENTITY_ID,
+			title: section.title,
+			tabs: 'recents',
+			badges: buildPrimaryBadges(primaryId !== null && isSameWorkspace(section.id, primaryId), primaryBadge)
+		}));
+		const selectedItems = [];
+		selectedIds.forEach(id => {
+			const item = items.find(candidate => isSameWorkspace(candidate.id, id));
+			if (item && !selectedItems.includes(item)) {
+				selectedItems.push(item);
+			}
+		});
+		return {
+			items,
+			selectedItems
+		};
+	}
+	function createWorkspaceSelectorOptions(dialogItems, targetNode) {
+		return {
+			multiple: true,
+			dialogOptions: {
+				items: dialogItems.items,
+				selectedItems: dialogItems.selectedItems,
+				dropdownMode: true,
+				height: 200,
+				showAvatars: false,
+				targetNode
+			}
+		};
+	}
+	function revealWorkspaceSearch(selector) {
+		selector?.hideAddButton?.();
+		selector?.showTextBox?.();
+	}
+	function shouldReturnFocusToOpener(activeElement, host) {
+		if (activeElement === null || activeElement.tagName === 'BODY') {
+			return true;
+		}
+		return host !== null && host.contains(activeElement);
+	}
+	function findWorkspaceDialogOpener(targetNode) {
+		if (targetNode === null) {
+			return null;
+		}
+		return targetNode.matches('button') ? targetNode : targetNode.querySelector('button');
+	}
+	function applyPrimaryWorkspaceBadge(selector, primaryBadge) {
+		const dialogItems = (selector?.getDialog?.()?.getItems?.() ?? []).filter(item => item.getEntityId() === WORKSPACE_ENTITY_ID);
+		const tags = (selector?.getTags?.() ?? []).filter(tag => tag.getEntityId() === WORKSPACE_ENTITY_ID);
+		const primaryId = tags.length > 0 ? tags[0].getId() : null;
+		const isPrimary = id => primaryId !== null && isSameWorkspace(id, primaryId);
+		dialogItems.forEach(item => {
+			item.setBadges(buildPrimaryBadges(isPrimary(item.getId()), primaryBadge));
+		});
+		tags.forEach(tag => {
+			const item = dialogItems.find(candidate => isSameWorkspace(candidate.getId(), tag.getId()));
+			const title = item?.getTitle() ?? '';
+			if (isPrimary(tag.getId())) {
+				tag.setTitle(primaryBadge === '' ? title : `${title} (${primaryBadge})`);
+				tag.setBgColor(PRIMARY_TAG_STYLE.bgColor);
+				tag.setTextColor(PRIMARY_TAG_STYLE.textColor);
+			} else {
+				tag.setTitle(title);
+				tag.setBgColor(null);
+				tag.setTextColor(null);
+			}
+			if (tag.isRendered?.()) {
+				tag.render?.();
+			}
+		});
+	}
+	function buildPrimaryBadges(isPrimary, primaryBadge) {
+		return isPrimary && primaryBadge !== '' ? [{
+			title: primaryBadge
+		}] : [];
+	}
+	function isSameWorkspace(a, b) {
+		return String(a) === String(b);
+	}
+
+	const HOST_DIALOG_OPEN_CLASS = '--dialog-open';
 	const CrmTypeHubCustomSectionControl = ui_vue3.defineComponent({
 		name: 'CrmTypeHubCustomSectionControl',
 		components: {
@@ -1698,6 +2177,9 @@ this.BX.Crm = this.BX.Crm || {};
 		},
 		inject: {
 			hubControlRegistry: {
+				default: null
+			},
+			hubCustomSectionRenamed: {
 				default: null
 			}
 		},
@@ -1745,6 +2227,7 @@ this.BX.Crm = this.BX.Crm || {};
 				permissionsResetAlert: null,
 				isPermissionsResetAlertShown: false,
 				customSections: [],
+				additionalCustomSectionIds: [],
 				originallySelectedCustomSection: null
 			};
 		},
@@ -1782,6 +2265,7 @@ this.BX.Crm = this.BX.Crm || {};
 		methods: {
 			loadSections(baseline) {
 				this.customSections = readCustomSections(baseline);
+				this.additionalCustomSectionIds = readAdditionalCustomSectionIds(baseline);
 				this.originallySelectedCustomSection = this.customSections.find(s => s.isSelected) ?? null;
 			},
 			handleSliderDestroy(event) {
@@ -1797,61 +2281,36 @@ this.BX.Crm = this.BX.Crm || {};
 				getTopEventEmitter()?.unsubscribe('SidePanel.Slider:onDestroy', this.handleSliderDestroy);
 			},
 			destroySelector() {
+				this.hideCompactHost();
 				this.selector?.getDialog?.()?.destroy?.();
 				this.selector?.unsubscribeAll?.();
 				this.selector = null;
 			},
-			initSelector() {
-				const items = [];
-				const selectedItems = [];
-				if (this.compact && canDetachCustomSection(this.snapshot, this.readOnly, this.disabled)) {
-					const detachItem = {
-						id: DETACH_ITEM_ID,
-						entityId: 'custom-section',
-						title: main_core.Loc.getMessage('CRM_TYPE_DETAIL_HUB_LOCATION_EMPTY') ?? '',
-						tabs: 'recents'
-					};
-					items.push(detachItem);
-					if (!hasSelectedCustomSection(this.customSections)) {
-						selectedItems.push(detachItem);
-					}
-				}
-				this.customSections.forEach(section => {
-					const item = {
-						id: section.id,
-						entityId: 'custom-section',
-						title: section.title,
-						tabs: 'recents'
-					};
-					items.push(item);
-					if (section.isSelected) {
-						selectedItems.push(item);
-					}
-				});
+			initSelector(selectedIds = null) {
+				const ids = selectedIds ?? orderSelectedWorkspaces(this.customSections, this.additionalCustomSectionIds).map(section => section.id);
+				const dialogItems = buildWorkspaceDialogItems(this.customSections, ids, this.getPrimaryBadgeTitle());
 				const adjustAlert = main_core.Runtime.debounce(this.adjustResetPermissionsAlert.bind(this), 200);
-				const options = {
-					multiple: false,
-					dialogOptions: {
-						items,
-						selectedItems,
-						dropdownMode: true,
-						height: 200,
-						showAvatars: false,
-						targetNode: this.compact ? this.targetNode : null
-					},
-					events: {
-						onAfterTagAdd: () => {
-							this.syncEnabledFromSelection();
-							adjustAlert();
-							this.emitUpdate();
-						},
-						onAfterTagRemove: () => {
-							this.syncEnabledFromSelection();
-							adjustAlert();
-							this.emitUpdate();
-						}
-					}
+				const onSelectionChange = () => {
+					this.syncEnabledFromSelection();
+					this.applyPrimaryBadge();
+					adjustAlert();
+					this.emitUpdate();
 				};
+				const options = createWorkspaceSelectorOptions(dialogItems, this.compact ? this.targetNode : null);
+				options.events = {
+					onAfterTagAdd: onSelectionChange,
+					onAfterTagRemove: onSelectionChange
+				};
+				if (this.compact) {
+					options.dialogOptions.popupOptions = {
+						events: {
+							onClose: this.hideCompactHost.bind(this)
+						}
+					};
+					options.dialogOptions.events = {
+						onHide: this.handleCompactDialogHide.bind(this)
+					};
+				}
 				if (this.meta.isCreateSectionsViaAutomatedSolutionDetails) {
 					options.showCreateButton = false;
 					options.dialogOptions.footer = main_core.Tag.render`
@@ -1870,6 +2329,7 @@ this.BX.Crm = this.BX.Crm || {};
 				}
 				this.selector = ui_vue3.markRaw(new ui_entitySelector.TagSelector(options));
 				this.selector.renderTo(this.$refs.selector);
+				this.applyPrimaryBadge();
 				this.settingsContainer = ui_vue3.markRaw(main_core.Tag.render`
 				<div class="crm-type-hidden crm-type-custom-sections-settings-container">
 					<div class="crm-type-relation-subtitle">${main_core.Loc.getMessage('CRM_TYPE_DETAIL_CUSTOM_SECTION_LIST_MSGVER_1')}</div>
@@ -1877,17 +2337,22 @@ this.BX.Crm = this.BX.Crm || {};
 			`);
 				this.$refs.container.append(this.settingsContainer);
 			},
-			reInitSelector() {
+			reInitSelector(selectedIds = null) {
 				this.destroySelector();
 				main_core.Dom.clean(this.$refs.selector);
-				this.initSelector();
+				this.initSelector(selectedIds);
 			},
 			syncEnabledFromSelection() {
 				if (!this.compact) {
 					return;
 				}
-				const selected = this.getSelectedSection();
-				this.enabled = Boolean(selected) && String(selected?.id) !== String(DETACH_ITEM_ID);
+				this.enabled = this.getSelectedIds().length > 0;
+			},
+			applyPrimaryBadge() {
+				applyPrimaryWorkspaceBadge(this.selector, this.getPrimaryBadgeTitle());
+			},
+			getPrimaryBadgeTitle() {
+				return main_core.Loc.getMessage('CRM_TYPE_DETAIL_HUB_LOCATION_PRIMARY_BADGE') ?? '';
 			},
 			openSelector() {
 				if (!canEditCustomSection(this.snapshot, this.readOnly, this.disabled)) {
@@ -1904,31 +2369,41 @@ this.BX.Crm = this.BX.Crm || {};
 					dialog.hide?.();
 					return;
 				}
+				if (this.compact) {
+					main_core.Dom.addClass(this.$refs.container, HOST_DIALOG_OPEN_CLASS);
+					revealWorkspaceSearch(this.selector);
+				}
 				dialog.show?.();
 			},
-			getSelectedSection() {
-				const selected = this.selector?.getDialog?.()?.getSelectedItems?.() ?? [];
-				if (selected.length > 0) {
-					return {
-						id: selected[0].getId(),
-						title: selected[0].getTitle()
-					};
+			hideCompactHost() {
+				const host = this.$refs.container;
+				if (host) {
+					main_core.Dom.removeClass(host, HOST_DIALOG_OPEN_CLASS);
 				}
-				return null;
+			},
+			handleCompactDialogHide() {
+				this.hideCompactHost();
+				const host = this.$refs.container ?? null;
+				if (shouldReturnFocusToOpener(document.activeElement, host)) {
+					findWorkspaceDialogOpener(this.targetNode)?.focus();
+				}
+			},
+			getSelectedIds() {
+				const selected = this.selector?.getDialog?.()?.getSelectedItems?.() ?? [];
+				return selected.filter(item => item.getEntityId() === WORKSPACE_ENTITY_ID).map(item => item.getId());
 			},
 			adjustResetPermissionsAlert() {
 				if (this.meta.permissionsUrl === null || this.meta.isNew) {
 					return;
 				}
-				const selected = this.getSelectedSection();
 				const alert = this.getPermissionsResetAlert();
-				const isItemChanged = selected?.id !== this.originallySelectedCustomSection?.id && this.enabled;
-				const isDetach = this.originallySelectedCustomSection && !this.enabled;
-				if (isItemChanged || isDetach) {
+				const isPrimaryChanged = shouldShowPermissionsResetAlert(this.meta, this.originallySelectedCustomSection?.id ?? null, this.getSelectedIds(), this.enabled);
+				if (isPrimaryChanged) {
 					if (!this.isPermissionsResetAlertShown) {
 						this.isPermissionsResetAlertShown = true;
 						alert.renderTo(this.$refs.container.parentNode);
 						alert.show();
+						ui_a11y.LiveAnnouncer.announce(alert.getTextContainer().textContent ?? '', 'polite');
 					}
 					return;
 				}
@@ -1957,31 +2432,16 @@ this.BX.Crm = this.BX.Crm || {};
 				this.showSectionsList();
 			},
 			onAutomatedSolutionUpdate(event) {
-				const id = main_core.Text.toInteger(event.getData().intranetCustomSectionId);
-				const title = String(event.getData().title);
-				if (id <= 0 || !main_core.Type.isStringFilled(title)) {
+				const update = readWorkspaceUpdate(event.getData());
+				if (update === null) {
 					return;
 				}
-				const current = this.customSections.find(s => main_core.Text.toInteger(s.id) === id);
-				if (current) {
-					current.title = title;
-				} else {
-					this.customSections.push({
-						id,
-						title
-					});
-				}
-				this.reInitSelector();
-				this.selectCustomSectionById(id);
+				const next = applyWorkspaceUpdate(this.customSections, this.getSelectedIds(), update);
+				this.customSections = next.customSections;
+				this.reInitSelector(next.selectedIds);
+				this.syncEnabledFromSelection();
 				this.emitUpdate();
-			},
-			selectCustomSectionById(id) {
-				const dialog = this.selector?.getDialog?.();
-				dialog?.deselectAll?.();
-				dialog?.getItem?.({
-					entityId: 'custom-section',
-					id
-				})?.select?.();
+				this.hubCustomSectionRenamed?.(update);
 			},
 			showSectionsList() {
 				this.renderSectionsConfig();
@@ -2076,7 +2536,7 @@ this.BX.Crm = this.BX.Crm || {};
 			},
 			onSaveConfig(event) {
 				event.preventDefault();
-				const selected = this.getSelectedSection();
+				const [primaryId, ...additionalIds] = this.getSelectedIds().map(String);
 				const next = [];
 				[...this.sectionsListContainer.children].forEach(node => {
 					const idInput = node.querySelector('[name="id"]');
@@ -2089,12 +2549,15 @@ this.BX.Crm = this.BX.Crm || {};
 						next.push({
 							id: idInput.value,
 							title,
-							isSelected: Boolean(selected && isCustomSectionSelected(selected.id, idInput.value))
+							isSelected: primaryId === String(idInput.value),
+							isAdditional: additionalIds.includes(String(idInput.value))
 						});
 					}
 				});
 				this.customSections = next;
+				this.additionalCustomSectionIds = additionalIds.map(id => next.find(section => String(section.id) === id)?.id).filter(id => id !== undefined);
 				this.reInitSelector();
+				this.syncEnabledFromSelection();
 				main_core.Dom.removeClass(this.$refs.selector, 'crm-type-hidden');
 				this.hideSectionsList();
 				this.emitUpdate();
@@ -2126,17 +2589,7 @@ this.BX.Crm = this.BX.Crm || {};
 				}
 			},
 			getData() {
-				let customSectionId = 0;
-				if (this.enabled) {
-					const selected = this.getSelectedSection();
-					if (selected) {
-						customSectionId = selected.id;
-					}
-				}
-				return {
-					customSectionId,
-					customSections: this.customSections
-				};
+				return buildWorkspaceControlData(this.enabled, this.getSelectedIds(), this.customSections);
 			},
 			emitUpdate() {
 				this.$emit('update', this.getData());
@@ -2502,13 +2955,15 @@ this.BX.Crm = this.BX.Crm || {};
 		},
 		template: `
 		<div class="crm-type-hub-start-catalog" data-testid="crm-type-hub-start-catalog">
-			<TextSm class="crm-type-hub-start-catalog__title">{{ loc(descriptor.title) }}</TextSm>
 			<div
 				v-if="warning"
 				class="ui-alert ui-alert-warning crm-type-hub-start-catalog__warning"
 				data-testid="crm-type-hub-start-catalog-warning"
 			>
 				<span class="ui-alert-message">{{ warning }}</span>
+			</div>
+			<div v-if="!error" class="crm-type-hub-cards-intro">
+				<TextSm class="crm-type-hub-card-intro">{{ note }}</TextSm>
 			</div>
 			<div class="crm-type-hub-start-catalog__controls">
 				<div ref="trigger" class="crm-type-hub-start-catalog__choice">
@@ -2532,7 +2987,6 @@ this.BX.Crm = this.BX.Crm || {};
 				/>
 			</div>
 			<TextSm v-if="error" class="crm-type-hub-start-catalog__error">{{ error }}</TextSm>
-			<TextSm v-else class="crm-type-hub-start-catalog__note">{{ note }}</TextSm>
 			<BMenu
 				v-if="isMenuShown"
 				:options="menuOptions"
@@ -2542,99 +2996,44 @@ this.BX.Crm = this.BX.Crm || {};
 	`
 	});
 
-	const CrmTypeHubStartCatalogCheckboxControl = ui_vue3.defineComponent({
-		name: 'CrmTypeHubStartCatalogCheckboxControl',
-		components: {
-			TextSm: ui_system_typography_vue.TextSm,
-			TextXs: ui_system_typography_vue.TextXs
-		},
-		mixins: [ui_vue3_mixins_locMixin.locMixin],
-		props: {
-			descriptor: {
-				type: Object,
-				required: true
-			},
-			snapshot: {
-				type: Object,
-				required: true
-			},
-			readOnly: {
-				type: Boolean,
-				default: false
-			},
-			disabled: {
-				type: Boolean,
-				default: false
-			},
-			description: {
-				type: String,
-				default: ''
-			}
-		},
-		emits: ['update'],
-		computed: {
-			checked() {
-				return Boolean(this.snapshot[this.descriptor.valueKey]);
-			},
-			isDisabled() {
-				return this.disabled || this.readOnly;
-			},
-			inputId() {
-				return `crm-type-hub-start-catalog-checkbox-${this.descriptor.id}`;
-			},
-			labelId() {
-				return `${this.inputId}-label`;
-			},
-			descriptionId() {
-				return `${this.inputId}-description`;
-			}
-		},
-		methods: {
-			handleChange(event) {
-				this.$emit('update', event.target.checked);
-			}
-		},
-		template: `
-		<div class="crm-type-hub-start-catalog-checkbox-control">
-			<label
-				class="crm-type-hub-start-catalog-checkbox-control__label"
-				:for="inputId"
-			>
-				<input
-					:id="inputId"
-					type="checkbox"
-					:checked="checked"
-					:disabled="isDisabled"
-					:aria-describedby="description ? descriptionId : null"
-					:data-testid="'crm-type-hub-start-catalog-checkbox-' + descriptor.id"
-					@change="handleChange"
-				/>
-				<TextSm :id="labelId" class="crm-type-hub-start-catalog-checkbox-control__title">
-					{{ loc(descriptor.title) }}
-				</TextSm>
-			</label>
-			<TextXs
-				v-if="description"
-				:id="descriptionId"
-				class="crm-type-hub-start-catalog-checkbox-control__description"
-			>
-				{{ loc(description) }}
-			</TextXs>
-		</div>
-	`
-	});
-
 	function resolveFeatureCardCopy(layoutValue, recordValue) {
 		return layoutValue ?? recordValue ?? '';
 	}
 
 	function resolveFeatureCardDisabled(record, snapshot) {
+		if (record.id === 'sp-person') {
+			return resolvePersonFeatureCardDisabled(snapshot);
+		}
 		const gate = record.disabled;
 		const isBackendDisabled = gate ? Boolean(snapshot[gate.condition]) : false;
 		return {
 			disabled: isBackendDisabled,
 			reason: isBackendDisabled && gate ? gate.reasonSource : ''
 		};
+	}
+	function resolvePersonFeatureCardDisabled(snapshot) {
+		const isPersonEnabled = snapshot.isPersonEnabled === true;
+		const savedIsPersonEnabled = snapshot.savedIsPersonEnabled === true;
+		const isWaiting = snapshot.isWaiting === true;
+		const personUnavailableReason = snapshot.personUnavailableReason;
+		const hasPersonUnavailableReason = personUnavailableReason !== null && personUnavailableReason !== undefined;
+		const isPersonAvailable = snapshot.isPersonAvailable === true && !hasPersonUnavailableReason;
+		return {
+			disabled: isWaiting || !isPersonAvailable && !savedIsPersonEnabled && !isPersonEnabled,
+			reason: resolvePersonUnavailableReason(personUnavailableReason, isPersonAvailable)
+		};
+	}
+	function resolvePersonUnavailableReason(reason, isPersonAvailable) {
+		if (isPersonAvailable) {
+			return '';
+		}
+		const reasonKeys = {
+			featureOff: 'CRM_TYPE_DETAIL_PERSON_SETTING_UNAVAILABLE_FEATURE_OFF',
+			typeNotSupported: 'CRM_TYPE_DETAIL_PERSON_SETTING_UNAVAILABLE_TYPE_NOT_SUPPORTED',
+			schemaNotReady: 'CRM_TYPE_DETAIL_PERSON_SETTING_UNAVAILABLE_SCHEMA_NOT_READY'
+		};
+		const reasonKey = Object.keys(reasonKeys).find(key => Object.is(key, reason));
+		return reasonKey ? reasonKeys[reasonKey] : 'CRM_TYPE_DETAIL_PERSON_SETTING_UNAVAILABLE_GENERIC';
 	}
 
 	const CrmTypeHubCardsSection = ui_vue3.defineComponent({
@@ -2662,6 +3061,10 @@ this.BX.Crm = this.BX.Crm || {};
 				required: true
 			},
 			readOnly: {
+				type: Boolean,
+				default: false
+			},
+			allowPersonPreview: {
 				type: Boolean,
 				default: false
 			},
@@ -2706,9 +3109,12 @@ this.BX.Crm = this.BX.Crm || {};
 				const raw = this.daysRecord ? this.snapshot[this.daysRecord.valueKey] : '';
 				return raw === null || raw === undefined ? '' : String(raw);
 			},
+			beforeCardsRecords() {
+				return this.records.filter(record => this.layout.beforeCardsRecordIds?.includes(record.id));
+			},
 			extraRecords() {
 				const tileIds = new Set(this.layout.cards.map(card => card.recordId));
-				return this.records.filter(record => this.layout.layoutRecordIds.includes(record.id) && !tileIds.has(record.id));
+				return this.records.filter(record => this.layout.layoutRecordIds.includes(record.id) && !tileIds.has(record.id) && !this.layout.beforeCardsRecordIds?.includes(record.id));
 			},
 			restRecords() {
 				return this.records.filter(record => !this.layout.layoutRecordIds.includes(record.id));
@@ -2723,6 +3129,9 @@ this.BX.Crm = this.BX.Crm || {};
 			},
 			featureDescription(card) {
 				return resolveFeatureCardCopy(card.description, card.record.description);
+			},
+			shouldInertFeatureCard(card) {
+				return shouldInertCreationPreviewFeatureCard(this.allowPersonPreview, card.record.id);
 			},
 			handleFeatureUpdate(card, value) {
 				this.$emit('update', {
@@ -2763,7 +3172,10 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 		},
 		template: `
-		<div :class="layout.rootClass" :data-testid="'crm-type-hub-cards-' + layout.sectionId">
+		<div
+			:class="[layout.rootClass, { '--person-preview': allowPersonPreview }]"
+			:data-testid="'crm-type-hub-cards-' + layout.sectionId"
+		>
 			<CrmHubCard
 				class="crm-type-hub-cards__card"
 				:card-id="layout.cardId"
@@ -2773,6 +3185,17 @@ this.BX.Crm = this.BX.Crm || {};
 				<div v-if="layout.intro" class="crm-type-hub-cards-intro">
 					<TextSm class="crm-type-hub-card-intro">{{ loc(layout.intro.text) }}</TextSm>
 				</div>
+				<CrmHubControlRenderer
+					v-for="record in beforeCardsRecords"
+					:key="record.id"
+					:descriptor="record"
+					:snapshot="snapshot"
+					:read-only="readOnly"
+					:controls="controls"
+					:inert="allowPersonPreview ? '' : null"
+					@update="$emit('update', $event)"
+					@action="$emit('action', $event)"
+				/>
 				<div class="crm-type-hub-feature-rows">
 					<CrmHubFeatureCard
 						v-for="card in featureCards"
@@ -2784,6 +3207,7 @@ this.BX.Crm = this.BX.Crm || {};
 						:checked="card.checked"
 						:disabled="card.disabled || readOnly"
 						:reason="card.reason"
+						:inert="shouldInertFeatureCard(card) ? '' : null"
 						@update="handleFeatureUpdate(card, $event)"
 					>
 						<template v-if="card.isActionVisible" #action>
@@ -2829,12 +3253,17 @@ this.BX.Crm = this.BX.Crm || {};
 					:snapshot="snapshot"
 					:read-only="readOnly"
 					:controls="controls"
+					:inert="allowPersonPreview ? '' : null"
 					@update="$emit('update', $event)"
 					@action="$emit('action', $event)"
 				/>
 			</CrmHubCard>
 
-			<CrmHubCard v-if="restRecords.length" :card-id="layout.cardId + '-rest'">
+			<CrmHubCard
+				v-if="restRecords.length"
+				:card-id="layout.cardId + '-rest'"
+				:inert="allowPersonPreview ? '' : null"
+			>
 				<CrmHubControlRenderer
 					v-for="record in restRecords"
 					:key="record.id"
@@ -2872,11 +3301,22 @@ this.BX.Crm = this.BX.Crm || {};
 		};
 	}
 
+	const PAGE_ADDRESS_ARIA_PHRASE = 'CRM_TYPE_DETAIL_HUB_PAGE_ADDRESS_CODE_ARIA';
+	const PAGE_ADDRESS_WARNING_PHRASE = 'CRM_TYPE_DETAIL_HUB_PAGE_ADDRESS_WARNING';
+	const PAGE_ADDRESS_PLACEHOLDER_PHRASE = 'CRM_TYPE_DETAIL_HUB_PAGE_ADDRESS_PLACEHOLDER';
+	const UNKNOWN_SECTION_PREFIX = '/page/…/';
+	function resolvePageAddressPrefix(pageUrl) {
+		const path = (pageUrl ?? '').split(/[#?]/)[0].replace(/\/+$/, '');
+		const lastSlash = path.lastIndexOf('/');
+		return lastSlash > 0 ? path.slice(0, lastSlash + 1) : UNKNOWN_SECTION_PREFIX;
+	}
 	const CrmTypeHubPassport = ui_vue3.defineComponent({
 		name: 'CrmTypeHubPassport',
 		components: {
 			CrmHubPassportHero: crm_settingsHub.CrmHubPassportHero,
-			UiButton: ui_vue3_components_button.Button
+			UiButton: ui_vue3_components_button.Button,
+			TextXs: ui_system_typography_vue.TextXs,
+			BInput: ui_system_input_vue.BInput
 		},
 		mixins: [ui_vue3_mixins_locMixin.locMixin],
 		props: {
@@ -2911,9 +3351,33 @@ this.BX.Crm = this.BX.Crm || {};
 			creationMode: {
 				type: Boolean,
 				default: false
+			},
+			pageAddressOffered: {
+				type: Boolean,
+				default: false
+			},
+			pageCode: {
+				type: String,
+				default: ''
+			},
+			pagePrefix: {
+				type: String,
+				default: UNKNOWN_SECTION_PREFIX
+			},
+			hasPageAddress: {
+				type: Boolean,
+				default: false
+			},
+			pageCodeLocked: {
+				type: Boolean,
+				default: false
+			},
+			pageCodeError: {
+				type: String,
+				default: ''
 			}
 		},
-		emits: ['update', 'creation-save', 'creation-cancel'],
+		emits: ['update', 'update:page-code', 'creation-save', 'creation-cancel'],
 		watch: {
 			readOnly(readOnly) {
 				if (!this.creationMode) {
@@ -2929,7 +3393,9 @@ this.BX.Crm = this.BX.Crm || {};
 		setup() {
 			return {
 				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
-				ButtonSize: ui_vue3_components_button.ButtonSize
+				ButtonSize: ui_vue3_components_button.ButtonSize,
+				InputSize: ui_system_input_vue.InputSize,
+				PAGE_ADDRESS_WARNING_PHRASE
 			};
 		},
 		data() {
@@ -2991,6 +3457,20 @@ this.BX.Crm = this.BX.Crm || {};
 			},
 			isPlacementDisabled() {
 				return !canEditCustomSection(this.snapshot, this.readOnly);
+			},
+			isPageCodeReadOnly() {
+				return this.pageCodeLocked || this.readOnly;
+			},
+			pageCodeDesign() {
+				return this.isPageCodeReadOnly && this.pageCodeError === '' ? ui_system_input_vue.InputDesign.Disabled : ui_system_input_vue.InputDesign.Grey;
+			},
+			pageCodePlaceholder() {
+				return this.hasPageAddress ? '' : this.loc(PAGE_ADDRESS_PLACEHOLDER_PHRASE) ?? '';
+			},
+			pageCodeAriaLabel() {
+				return this.loc(PAGE_ADDRESS_ARIA_PHRASE, {
+					'#PREFIX#': this.pagePrefix
+				}) ?? '';
 			}
 		},
 		methods: {
@@ -3053,6 +3533,9 @@ this.BX.Crm = this.BX.Crm || {};
 					});
 				}
 			},
+			handlePageCodeUpdate(value) {
+				this.$emit('update:page-code', value);
+			},
 			openPlacementSelector() {
 				this.$refs.customSectionControl?.openSelector?.();
 			},
@@ -3113,6 +3596,40 @@ this.BX.Crm = this.BX.Crm || {};
 					data-testid="crm-type-hub-main-location-control"
 					@update="handleCustomSectionUpdate"
 				/>
+				<!--
+					The address of the page right under its placement: the fixed prefix of the workplace and the code,
+					the only part the field edits. The warning stands under it while the page has an address to lose.
+				-->
+				<div
+					v-if="pageAddressOffered"
+					class="crm-type-hub-passport__page-address"
+					data-testid="crm-type-hub-page-address"
+				>
+					<div class="crm-type-hub-passport__page-address-field">
+						<TextXs
+							class="crm-type-hub-passport__page-address-prefix"
+							data-testid="crm-type-hub-page-address-prefix"
+						>{{ pagePrefix }}</TextXs>
+						<BInput
+							class="crm-type-hub-passport__page-address-input"
+							:model-value="pageCode"
+							:size="InputSize.Sm"
+							:design="pageCodeDesign"
+							:error="pageCodeError"
+							:placeholder="pageCodePlaceholder"
+							:aria-label="pageCodeAriaLabel"
+							:readonly="isPageCodeReadOnly"
+							data-testid="crm-type-hub-page-address-input"
+							stretched
+							@update:modelValue="handlePageCodeUpdate"
+						/>
+					</div>
+					<TextXs
+						v-if="hasPageAddress"
+						class="crm-type-hub-passport__page-address-warning"
+						data-testid="crm-type-hub-page-address-warning"
+					>{{ loc(PAGE_ADDRESS_WARNING_PHRASE) }}</TextXs>
+				</div>
 			</template>
 			<!--
 				The "action" slot of the kit draws the tinted row under the hero. The v-if sits on the
@@ -4401,6 +4918,7 @@ this.BX.Crm = this.BX.Crm || {};
 			const creationPreview = resolveCreationPreviewState(params);
 			const isWaiting = ui_vue3.ref(false);
 			const errors = ui_vue3.ref([]);
+			const pageCodeError = ui_vue3.ref('');
 			const isCancelEventRegistered = ui_vue3.ref(false);
 			const deferredCancelElement = ui_vue3.ref(null);
 			const currentSliderEvent = ui_vue3.ref(null);
@@ -4424,6 +4942,19 @@ this.BX.Crm = this.BX.Crm || {};
 			const getTypeId = () => Number(adapter.getModel().getId() ?? 0);
 			const showErrors = list => {
 				errors.value = Array.isArray(list) ? list : [String(list)];
+			};
+			store.setSavedPage(readSavedPageAddress(params) ?? {
+				pageCode: null,
+				pageUrl: null
+			});
+			const isPageAddressOffered = Boolean(params.isCustomSectionsAvailable) && Boolean(params.isAddressEditingSupported) && customSectionMeta.canEditAutomatedSolution;
+			const showSaveErrors = error => {
+				if (error.savedPage) {
+					store.applySavedPage(error.savedPage, error.submittedPageCode);
+				}
+				const view = routeSaveErrors(error, isPageAddressOffered);
+				pageCodeError.value = view.pageCodeError;
+				errors.value = view.messages;
 			};
 			const deferredTypeUpdate = ui_vue3.markRaw(new DeferredTypeUpdate(payload => crm_toolbarComponent.ToolbarComponent.Instance.emitTypeUpdatedEvent(payload)));
 			const currentSliderData = getCurrentSlider()?.data;
@@ -4504,6 +5035,7 @@ this.BX.Crm = this.BX.Crm || {};
 						return;
 					}
 					errors.value = [];
+					pageCodeError.value = '';
 					if (slider) {
 						deferredTypeUpdate.defer(data.isUrlChanged === true);
 					} else {
@@ -4518,7 +5050,7 @@ this.BX.Crm = this.BX.Crm || {};
 				setWaiting: waiting => {
 					isWaiting.value = waiting;
 				},
-				showErrors,
+				showSaveErrors,
 				markCancelEventRegistered: () => {
 					isCancelEventRegistered.value = true;
 				},
@@ -4593,15 +5125,17 @@ this.BX.Crm = this.BX.Crm || {};
 				}),
 				closeSlider: () => getCurrentSlider()?.close?.()
 			}));
-			const records = resolveHubRecords(Boolean(params.isCustomSectionsAvailable), isSmartProcessStartFormsEnabled);
+			const records = resolveHubRecords(Boolean(params.isCustomSectionsAvailable), isSmartProcessStartFormsEnabled, params.personUnavailableReason);
 			const controlRegistry = {};
 			ui_vue3.provide('hubControlRegistry', controlRegistry);
+			ui_vue3.provide('hubCustomSectionRenamed', update => {
+				adapter.renameCustomSectionInSnapshot(update.id, update.title);
+			});
 			const formControls = ui_vue3.markRaw({
 				[SpControlType.Relation]: CrmTypeHubRelationControl,
 				[SpControlType.CustomSection]: CrmTypeHubCustomSectionControl,
 				[SpControlType.LinkedUserFields]: CrmTypeHubLinkedUserFieldsControl,
-				[SpControlType.StartCatalog]: CrmTypeHubStartCatalogControl,
-				[SpControlType.Checkbox]: CrmTypeHubStartCatalogCheckboxControl
+				[SpControlType.StartCatalog]: CrmTypeHubStartCatalogControl
 			});
 			return {
 				store,
@@ -4622,6 +5156,8 @@ this.BX.Crm = this.BX.Crm || {};
 				startCatalogMeta,
 				isWaiting,
 				errors,
+				pageCodeError,
+				isPageAddressOffered,
 				isCancelEventRegistered,
 				deferredCancelElement,
 				currentSliderEvent,
@@ -4629,7 +5165,8 @@ this.BX.Crm = this.BX.Crm || {};
 				DESIGNED_SECTION_IDS: resolveDesignedSectionIds(isSmartProcessStartFormsEnabled),
 				cardsSections: resolveCardsLayouts().map(layout => ({
 					slotName: `section-${layout.sectionId}`,
-					layout
+					layout,
+					allowPersonPreview: creationPreview.allowPersonPreview && layout.cards.some(card => card.recordId === 'sp-person')
 				}))
 			};
 		},
@@ -4664,6 +5201,16 @@ this.BX.Crm = this.BX.Crm || {};
 			},
 			isCreationSaveDisabled() {
 				return String(this.store.title ?? '').trim() === '';
+			},
+			pageCode() {
+				return this.store.customSectionPageCode ?? this.store.pageCode ?? '';
+			},
+			pagePrefix() {
+				const isSavedPlacement = String(this.store.customSectionId) === String(this.store.snapshot.customSectionId);
+				return resolvePageAddressPrefix(isSavedPlacement ? this.store.pageUrl : null);
+			},
+			isPageCodeLocked() {
+				return !hasPrimaryCustomSection(this.store.customSectionId) && this.store.customSectionPageCode === null;
 			}
 		},
 		mounted() {
@@ -4691,6 +5238,11 @@ this.BX.Crm = this.BX.Crm || {};
 					isCategoriesControlDisabled: this.params.isCategoriesControlDisabled,
 					categoriesCount: Number(this.params.categoriesCount ?? 0),
 					isRecyclebinControlDisabled: this.params.isRecyclebinControlDisabled,
+					isMultifieldsControlDisabled: resolveMultifieldsControlDisabled(this.params.isMultifieldsSchemaReady, this.store.snapshot.isMultifieldsEnabled === true),
+					isPersonAvailable: this.params.isPersonAvailable === true,
+					savedIsPersonEnabled: this.store.snapshot.isPersonEnabled === true,
+					personUnavailableReason: this.params.personUnavailableReason ?? null,
+					isWaiting: this.isWaiting,
 					hubActionUrls: this.actionUrls,
 					linkedUserFieldsMeta: this.linkedUserFieldsMeta,
 					relationsCatalog: this.params.relationsCatalog,
@@ -4790,20 +5342,37 @@ this.BX.Crm = this.BX.Crm || {};
 				this.deleteType.execute();
 			},
 			handleSave() {
+				if (this.isPageAddressOffered && isPageCodeWithoutSection(this.store.values)) {
+					this.pageCodeError = main_core.Loc.getMessage('CRM_TYPE_DETAIL_HUB_PAGE_ADDRESS_WITHOUT_SECTION') ?? '';
+					return;
+				}
 				this.saveType.execute();
 			},
+			handlePageCodeUpdate(value) {
+				this.store.setPageCode(value);
+			},
 			handleCancel() {
+				this.pageCodeError = '';
 				revertForm(this.store, Object.values(this.controlRegistry), () => this.buildSnapshot());
 			},
 			handleSavedInPlace(event) {
 				const data = event.getData();
-				if (!settleSavedDescription(this.store, data?.responseData)) {
-					return;
+				const savedPage = readSavedPageAddress(data?.responseData);
+				if (savedPage !== null) {
+					this.store.applySavedPage(savedPage);
 				}
-				const saved = readSavedCustomSectionState(data?.responseData);
+				const isClean = settleSavedDescription(this.store, data?.responseData);
+				const saved = resolveSavedInPlaceCustomSections(isClean, data?.responseData);
 				if (saved !== null) {
-					this.store.setCustomSectionState(saved);
+					this.adapter.takeCustomSectionsSnapshotFromSaveResponse(data?.responseData);
+					this.store.setCustomSectionState({
+						...saved,
+						additionalCustomSectionIds: readAdditionalCustomSectionIds(data?.responseData)
+					});
 					this.store.commitSnapshot();
+				}
+				if (!isClean) {
+					return;
 				}
 				revertForm(this.store, Object.values(this.controlRegistry), () => this.buildSnapshot());
 			},
@@ -4959,7 +5528,14 @@ this.BX.Crm = this.BX.Crm || {};
 						:creation-save-in-progress="isWaiting"
 						:creation-save-disabled="isCreationSaveDisabled"
 						:creation-mode="creationPreview.active"
+						:page-address-offered="isPageAddressOffered"
+						:page-code="pageCode"
+						:page-prefix="pagePrefix"
+						:has-page-address="store.pageUrl !== null"
+						:page-code-locked="isPageCodeLocked"
+						:page-code-error="pageCodeError"
 						@update="handleUpdate"
+						@update:page-code="handlePageCodeUpdate"
 						@creation-save="handleSave"
 						@creation-cancel="handleCreationCancel"
 					/>
@@ -4979,7 +5555,8 @@ this.BX.Crm = this.BX.Crm || {};
 						:records="sectionRecords"
 						:snapshot="snapshot"
 						:controls="formControls"
-						:inert="contentInert || null"
+						:inert="contentInert && !entry.allowPersonPreview ? '' : null"
+						:allow-person-preview="entry.allowPersonPreview"
 						@update="handleUpdate"
 						@action="handleAction"
 					/>
@@ -5095,6 +5672,9 @@ this.BX.Crm = this.BX.Crm || {};
 				child: catalogToEntries(catalog.child)
 			},
 			customSectionId: Number(type.customSectionId ?? 0),
+			additionalCustomSectionIds: readAdditionalCustomSectionIds({
+				type
+			}),
 			customSections: Array.isArray(type.customSections) ? type.customSections : [],
 			isExternal: Boolean(params.isExternal),
 			startCatalogFormId: Number(type.startCatalogFormId ?? 0) > 0 ? Number(type.startCatalogFormId) : null
@@ -5159,5 +5739,5 @@ this.BX.Crm = this.BX.Crm || {};
 
 	exports.App = App;
 
-})(this.BX.Crm.TypeDetailHub = this.BX.Crm.TypeDetailHub || {}, BX.Vue3, BX.Vue3.Pinia, BX.Vue3.Mixins, BX.Event, BX, BX.Crm.Integration.Analytics, BX.Crm, BX.Crm, BX.Crm, BX.UI.Dialogs, BX.Vue3.Components, BX.UI.Analytics, BX.Crm.SettingsHub, BX.Crm.Models, BX.UI.Vue3.Components, BX.UI.System.Typography.Vue, BX.UI.EntitySelector, BX.UI, BX.UI, BX.UI.System.Menu, BX.UI.System.Input.Vue, BX.UI.Accessibility, BX.Vue3.Directives, BX.UI.IconSet, window, BX.UI.System.Chip, BX.UI.System.Skeleton.Vue);
+})(this.BX.Crm.TypeDetailHub = this.BX.Crm.TypeDetailHub || {}, BX.Vue3, BX.Vue3.Pinia, BX.Vue3.Mixins, BX.Event, BX, BX.Crm.Integration.Analytics, BX.Crm, BX.Crm, BX.Crm, BX.UI.Dialogs, BX.Vue3.Components, BX.UI.Analytics, BX.Crm.SettingsHub, BX.Crm.Models, BX.UI.Vue3.Components, BX.UI.System.Typography.Vue, BX.UI.EntitySelector, BX.UI, BX.UI, BX.UI.Accessibility, BX.UI.System.Menu, BX.UI.System.Input.Vue, BX.Vue3.Directives, BX.UI.IconSet, window, BX.UI.System.Chip, BX.UI.System.Skeleton.Vue);
 //# sourceMappingURL=script.js.map

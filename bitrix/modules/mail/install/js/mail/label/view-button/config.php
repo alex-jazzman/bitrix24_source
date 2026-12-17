@@ -8,6 +8,7 @@ return [
     'js' => './dist/view-button.bundle.js',
     'css' => './dist/view-button.bundle.css',
     'rel' => [
+		'mail.label.core',
 		'main.core',
 	],
     'skip_core' => false,

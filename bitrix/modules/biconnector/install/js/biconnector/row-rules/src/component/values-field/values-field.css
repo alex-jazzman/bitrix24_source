@@ -1,14 +1,36 @@
 .biconnector-row-rules-values {
 	display: flex;
 	flex-direction: column;
-	gap: var(--ui-space-stack-2xs);
+	gap: var(--ui-space-stack-2xs2);
 	font-family: var(--ui-font-family-system);
 	font-size: var(--ui-font-size-sm);
 	color: var(--ui-color-base-1);
 }
 
+.biconnector-row-rules-values__label-row {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-2xs);
+}
+
+/* The wrapper of the hint is a line box taller than its button: as a flex box it centers the button with the label. */
+.biconnector-row-rules-values__label-row > :last-child {
+	display: flex;
+}
+
 .biconnector-row-rules-values__label {
 	color: var(--ui-color-base-3);
+}
+
+.biconnector-row-rules-values__selector {
+	min-width: 0;
+}
+
+/* The text box takes the rest of the row after the tags instead of its own minimum width; the add button
+   stays next to the tags, as in other selectors, rather than after the stretched box */
+.biconnector-row-rules-values__selector .ui-tag-selector-text-box {
+	flex-grow: 1;
+	order: 1;
 }
 
 .biconnector-row-rules-values.--invalid .ui-tag-selector-outer-container {
@@ -21,4 +43,24 @@
 
 .biconnector-row-rules-values__error {
 	color: var(--ui-color-text-alert);
+}
+
+/* The locked box looks like a locked select of the form: pale, with its line, without the white veil. */
+.biconnector-row-rules-values .ui-tag-selector-outer-container.ui-tag-selector-container-locked {
+	border-color: var(--ui-color-base-6, #dfe0e3);
+	background: var(--ui-color-accent-soft-grey-2, #fcfcfd);
+}
+
+.biconnector-row-rules-values .ui-tag-selector-container-locked::after {
+	display: none;
+}
+
+.biconnector-row-rules-values .ui-tag-selector-container-locked .ui-tag-selector-text-box {
+	background: transparent;
+	color: var(--ui-color-base-5, #bdc1c6);
+}
+
+.biconnector-row-rules-values .ui-tag-selector-container-locked .ui-tag-selector-text-box::placeholder,
+.biconnector-row-rules-values .ui-tag-selector-container-locked .ui-tag-selector-add-button-caption {
+	color: var(--ui-color-base-5, #bdc1c6);
 }

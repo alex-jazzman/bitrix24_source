@@ -61,5 +61,8 @@ $MESS["CRM_PRODUCT_PROP_IBLOCK_PROP_N"] = "Number";
 $MESS["CRM_PRODUCT_PROP_IBLOCK_PROP_L"] = "List";
 $MESS["CRM_PRODUCT_PROP_IBLOCK_PROP_F"] = "File";
 $MESS["CRM_PRODUCT_PROP_IBLOCK_PROP_G"] = "Bind to section";
+$MESS['CRM_CATALOG_MODULE_NOT_INSTALLED'] = 'Could not open the product property form.';
+$MESS['CRM_MODULE_NOT_INSTALLED_CURRENCY'] = 'Could not open the product property form.';
+$MESS['CRM_MODULE_NOT_INSTALLED_SALE'] = 'Could not open the product property form.';
 $MESS["CRM_PRODUCT_PROP_IBLOCK_PROP_E"] = "Bind to element";
 ?>

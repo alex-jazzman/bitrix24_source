@@ -13,6 +13,7 @@ if(!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true) die();
 /** @var \Bitrix\Disk\Internals\BaseComponent $component */
 /** @var \CDiskVolumeComponent $component */
 
+use Bitrix\Disk\Internal\Ui\FilesTerminology;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\UI\Buttons\AirButtonStyle;
 use Bitrix\UI\Buttons\Button;
@@ -66,7 +67,7 @@ if ($arResult['Storage']['FILE_COUNT'] > 0)
 				<h1 class="disk-volume-main-title"><?= Loc::getMessage('DISK_VOLUME_START_TITLE')?></h1>
 				<div id="disk-volume-description" class="disk-volume-text">
 					<div class="disk-volume-item"><?= Loc::getMessage('DISK_VOLUME_START_FILES_NONE'); ?></div>
-					<div class="disk-volume-item"><?= Loc::getMessage('DISK_VOLUME_START_COMMENT_EXPERT'); ?></div>
+					<div class="disk-volume-item"><?= FilesTerminology::getMessage('DISK_VOLUME_START_COMMENT_EXPERT'); ?></div>
 				</div>
 			</div>
 			<div class="disk-volume-right-block">
@@ -83,7 +84,7 @@ if ($arResult['Storage']['FILE_COUNT'] > 0)
 				<h1 class="disk-volume-main-title"><?= Loc::getMessage('DISK_VOLUME_START_TITLE')?></h1>
 				<div id="disk-volume-description" class="disk-volume-text">
 					<div class="disk-volume-item"><?= Loc::getMessage('DISK_VOLUME_START_COMMENT'); ?></div>
-					<div class="disk-volume-item"><?= Loc::getMessage('DISK_VOLUME_START_COMMENT_EXPERT'); ?></div>
+					<div class="disk-volume-item"><?= FilesTerminology::getMessage('DISK_VOLUME_START_COMMENT_EXPERT'); ?></div>
 				</div>
 			</div>
 			<div class="disk-volume-right-block">

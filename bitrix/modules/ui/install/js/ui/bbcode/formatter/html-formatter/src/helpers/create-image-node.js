@@ -4,11 +4,14 @@ export function createImageNode({ src, width, height, alt = null, viewerAttrs = 
 {
 	const image: HTMLImageElement = Dom.create({
 		tag: 'img',
+		// Keep src last. WebKit starts the request as soon as src is set, so loading must already be there:
+		// consumers set request attributes (referrerpolicy) on the finished node and rely on the lazy start.
 		attrs: {
-			src,
 			className: 'ui-typography-image',
-			width,
+			// Dom.create writes null as the text "null"
+			...(width > 0 ? { width } : {}),
 			loading: 'lazy',
+			src,
 		},
 		style: {
 			aspectRatio: width > 0 && height > 0 ? `${width} / ${height}` : 'auto',
@@ -35,6 +38,8 @@ export function createImageNode({ src, width, height, alt = null, viewerAttrs = 
 		},
 		dataset: {
 			decorator: true,
+			// ui.typography shows it as the caption of a broken image: the transparent stub has no alt text to show
+			...(Type.isStringFilled(alt) ? { alt } : {}),
 			...viewerAttrs,
 		},
 		children: [image],

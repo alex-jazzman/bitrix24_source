@@ -92,12 +92,17 @@ this.BX.Booking = this.BX.Booking || {};
 			}
 		},
 		created() {
+			this.instance = null;
+			this.isClosed = false;
 			new SliderIntegration(this);
 		},
 		beforeMount() {
-			this.getPopupInstance().show();
+			this.getPopupInstance()?.show();
 		},
 		mounted() {
+			if (!this.getPopupInstance()) {
+				return;
+			}
 			this.adjustPosition();
 			this.getPopupInstance().getContentContainer().remove();
 			const {
@@ -113,7 +118,7 @@ this.BX.Booking = this.BX.Booking || {};
 				return `#${this.id}`;
 			},
 			container() {
-				return this.getPopupInstance().getPopupContainer();
+				return this.getPopupInstance()?.getPopupContainer() ?? null;
 			},
 			options() {
 				return {
@@ -144,18 +149,21 @@ this.BX.Booking = this.BX.Booking || {};
 		},
 		methods: {
 			contains(element) {
-				return this.container.contains(element) ?? false;
+				return this.container?.contains(element) ?? false;
 			},
 			adjustPosition() {
-				this.getPopupInstance().adjustPosition(this.options.bindOptions);
+				this.getPopupInstance()?.adjustPosition(this.options.bindOptions);
 			},
 			freeze() {
-				this.getPopupInstance().setAutoHide(false);
+				this.getPopupInstance()?.setAutoHide(false);
 			},
 			unfreeze() {
-				this.getPopupInstance().setAutoHide(this.options.autoHide);
+				this.getPopupInstance()?.setAutoHide(this.options.autoHide);
 			},
 			getPopupInstance() {
+				if (this.isClosed) {
+					return null;
+				}
 				if (!this.instance) {
 					main_popup.PopupManager.getPopupById(this.id)?.destroy();
 					this.instance = new main_popup.Popup(this.options);
@@ -163,6 +171,10 @@ this.BX.Booking = this.BX.Booking || {};
 				return this.instance;
 			},
 			closePopup() {
+				if (this.isClosed) {
+					return;
+				}
+				this.isClosed = true;
 				this.instance?.destroy();
 				this.instance = null;
 				this.$emit('close');

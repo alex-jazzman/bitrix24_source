@@ -3,7 +3,7 @@ import { Type } from 'main.core';
 
 import { Anchor } from './elements/anchor';
 import { InfoButton } from './elements/info-button';
-import { Player } from './elements/player';
+import { AiDrawerPlayer, type PlaybackRequest } from './elements/ai-drawer-player';
 
 import {
 	type AnchorData,
@@ -12,14 +12,12 @@ import {
 } from '../types';
 
 export const Toolbar = defineComponent({
-	name: 'Toolbar',
-
-	emits: ['anchorActivated'],
+	name: 'ReportToolbar',
 
 	components: {
 		Anchor,
 		InfoButton,
-		Player,
+		AiDrawerPlayer,
 	},
 
 	props: {
@@ -33,11 +31,19 @@ export const Toolbar = defineComponent({
 		},
 		record: {
 			type: Object as PropType<CallRecordData>,
+			default: undefined,
+		},
+		playbackRequest: {
+			type: Object as PropType<PlaybackRequest>,
+			default: null,
 		},
 		infoPopup: {
 			type: Object as PropType<InfoPopupData>,
+			default: undefined,
 		},
 	},
+
+	emits: ['anchorActivated'],
 
 	computed: {
 		hasRecord(): boolean
@@ -54,13 +60,13 @@ export const Toolbar = defineComponent({
 		handleAnchorActivated(blockId: string): void
 		{
 			this.$emit('anchorActivated', blockId);
-		}
+		},
 	},
 
 	template: `
 		<div class="crm-ai-report-drawer__toolbar" data-testid="crm-ai-report-drawer-toolbar">
 			<div class="crm-ai-report-drawer__toolbar-left">
-				<Player v-if="hasRecord" :recordData="record" />
+				<AiDrawerPlayer v-if="hasRecord" :recordData="record" :playbackRequest="playbackRequest" />
 				<InfoButton v-if="hasInfoPopup" :infoPopupData="infoPopup" />
 			</div>
 			<span class="crm-ai-report-drawer__anchors">

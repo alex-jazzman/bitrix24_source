@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, ui_designTokens, main_core, main_core_events, ui_a11y) {
+(function (exports, ui_designTokens, ui_iconSet_outline, main_core, main_core_events, ui_a11y, ui_iconSet_api_core) {
 	'use strict';
 
 	class TreeItem {
@@ -2900,6 +2900,13 @@ this.BX = this.BX || {};
 			const label = main_core.Loc.getMessage(labelKey) || main_core.Loc.getMessage(options.fallbackLabelKey) || '';
 			button.type = 'button';
 			icon.setAttribute('aria-hidden', 'true');
+			if (action === 'important') {
+				main_core.Dom.append(new ui_iconSet_api_core.Icon({
+					icon: options.pressed === 'true' ? ui_iconSet_api_core.Outline.FIRE_SOLID : ui_iconSet_api_core.Outline.FIRE,
+					size: 20,
+					color: 'var(--tasks-checklist-important-paint)'
+				}).render(), icon);
+			}
 			main_core.Dom.addClass(button, className);
 			button.setAttribute('data-checklist-panel-action', action);
 			button.setAttribute('data-testid', `tasks-checklist-panel-${action}`);
@@ -3482,8 +3489,15 @@ this.BX = this.BX || {};
 			this.toggleUpdateMode(e);
 		}
 		getImportantLayout() {
+			const icon = new ui_iconSet_api_core.Icon({
+				icon: ui_iconSet_api_core.Outline.FIRE_SOLID,
+				size: 17,
+				color: 'var(--tasks-checklist-important-paint)'
+			}).render();
+			icon.setAttribute('aria-hidden', 'true');
+			main_core.Dom.addClass(icon, 'tasks-checklist-item-important-icon');
 			const important = main_core.Tag.render`
-			<div class="tasks-checklist-item-important" onclick="${this.onImportantClick.bind(this)}"></div>
+			<div class="tasks-checklist-item-important" onclick="${this.onImportantClick.bind(this)}">${icon}</div>
 		`;
 			important.setAttribute('data-testid', `tasks-checklist-item-important-${this.getNodeId()}`);
 			return important;
@@ -5711,5 +5725,5 @@ this.BX = this.BX || {};
 	exports.MobileCheckListItem = MobileCheckListItem;
 	exports.getCheckListMovePopupId = getCheckListMovePopupId;
 
-})(this.BX.Tasks = this.BX.Tasks || {}, window, BX, BX.Event, BX.UI.Accessibility);
+})(this.BX.Tasks = this.BX.Tasks || {}, window, window, BX, BX.Event, BX.UI.Accessibility, BX.UI.IconSet);
 //# sourceMappingURL=check-list-item.bundle.js.map

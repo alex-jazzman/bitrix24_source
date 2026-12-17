@@ -41,7 +41,7 @@ if (
 
 $arActivityDescription = (new ActivityDescription(
 	name: Loc::GetMessage('TASKS_COMPLEX_ACTIVITY_NAME'),
-	description: Loc::GetMessage('TASKS_COMPLEX_ACTIVITY_DESCRIPTION'),
+	description: Loc::GetMessage('TASKS_COMPLEX_ACTIVITY_DESCRIPTION_MSGVER_1'),
 	type: [ActivityType::NODE->value],
 ))
 	->setClass('TasksComplexActivity')

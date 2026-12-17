@@ -1,0 +1,5 @@
+/* Three ways out do not fit one row of a message box: side by side their captions get cut off. */
+.booking-resource-disable-confirm-move .popup-window-buttons,
+.booking-resource-disable-remainder .popup-window-buttons {
+	flex-direction: column;
+}

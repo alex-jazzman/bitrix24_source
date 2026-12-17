@@ -124,22 +124,37 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/service/model', (requi
 		}
 
 		/**
+		 * The batch answers with a part of its own for every change it was asked for, and a part
+		 * that came back without an error is applied on the server.
+		 *
+		 * @param {?{error: ?object}} part
+		 * @return {boolean}
+		 */
+		static isChangePartApplied(part)
+		{
+			return !Type.isNil(part) && Type.isNil(part.error);
+		}
+
+		/**
 		 * @param {{rename: {error, data}, addStickers: {error, data}, deleteStickers: {error, data}}} changeData
 		 * @return {Promise<void>}
 		 */
 		async changePack(changeData)
 		{
-			if (!Type.isNil(changeData.rename) && Type.isNil(changeData.rename.error))
+			if (StickerModelService.isChangePartApplied(changeData.rename))
 			{
 				await this.renamePack(changeData.rename.data);
 			}
 
-			if (!Type.isNil(changeData.addStickers) && Type.isNil(changeData.addStickers.error))
+			if (StickerModelService.isChangePartApplied(changeData.addStickers))
 			{
 				await this.#store.dispatch('stickerPackModel/addStickers', changeData.addStickers.data);
 			}
 
-			if (!Type.isNil(changeData.deleteStickers) && Type.isNil(changeData.deleteStickers.error))
+			// the removals are read by the stickers they name rather than by the reason that came
+			// with them: a removal refused halfway still took the ones it names, and a store keeping
+			// them draws tiles of stickers the pack no longer has
+			if (Type.isArrayFilled(changeData.deleteStickers?.data?.ids))
 			{
 				await this.deleteStickers(changeData.deleteStickers.data);
 			}

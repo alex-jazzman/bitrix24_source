@@ -91,13 +91,15 @@ export const ChatLinks = {
 	},
 	template: `
 		<div 
-			class="bx-im-sidebar-chat-links__container" 
+			class="bx-im-sidebar-chat-links__container"
 			:class="[isLinksAvailable ? '' : '--links-not-active']"
+			data-testid="im-sidebar-chat-links"
 			@click="onLinkClick"
 		>
 			<div 
 				v-if="!isLinksAvailable" 
 				class="bx-im-sidebar-chat-links__hint-not-active" 
+				data-testid="im-sidebar-chat-links-not-available-hint"
 				v-hint="hintDirectiveContent"
 			></div>
 			<div class="bx-im-sidebar-chat-links__title-container">
@@ -107,7 +109,10 @@ export const ChatLinks = {
 				</div>
 			</div>
 			<div class="bx-im-sidebar-chat-links__counter-container">
-				<span class="bx-im-sidebar-chat-links__counter">{{urlCounter}}</span>
+				<span
+					class="bx-im-sidebar-chat-links__counter"
+					data-testid="im-sidebar-chat-links-counter"
+				>{{urlCounter}}</span>
 			</div>
 		</div>
 	`,

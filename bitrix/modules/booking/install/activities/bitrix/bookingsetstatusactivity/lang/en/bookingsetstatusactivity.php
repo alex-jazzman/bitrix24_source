@@ -1,0 +1,12 @@
+<?php
+$MESS['BOOKING_BSSA_ERROR_EMPTY_PROPERTY'] = 'Required field #PROPERTY# is not filled in.';
+$MESS['BOOKING_BSSA_ERROR_NOT_FOUND'] = 'Booking not found.';
+$MESS['BOOKING_BSSA_ERROR_UNKNOWN_STATUS'] = 'Unknown booking status selected.';
+$MESS['BOOKING_BSSA_MAP_BOOKING_ID'] = 'Booking';
+$MESS['BOOKING_BSSA_MAP_STATUS'] = 'Status';
+$MESS['BOOKING_BSSA_STATUS_CONFIRMED'] = 'Confirmed';
+$MESS['BOOKING_BSSA_STATUS_NOT_VISITED'] = 'Not visited';
+$MESS['BOOKING_BSSA_STATUS_UNCONFIRMED'] = 'Not confirmed';
+$MESS['BOOKING_BSSA_STATUS_UNKNOWN'] = 'Visit unknown';
+$MESS['BOOKING_BSSA_STATUS_VISITED'] = 'Visited';
+$MESS['BOOKING_BSSA_TRACK_STATUS_SET'] = 'Booking status changed: #STATUS#';

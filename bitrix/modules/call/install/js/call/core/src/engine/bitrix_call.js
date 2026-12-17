@@ -133,7 +133,19 @@ export class BitrixCall extends AbstractCall
 	#isFirefox: Boolean;
 
 	#pendingUserData = null;
-	#cameraOffHeldForRecapture = false;
+
+	// The invited users that have neither reached the room nor refused the call, each mapped to
+	// whether they are a guest of the chat. Kept apart from the peer registry on purpose: a peer
+	// counts as participating from the state `calling` on, so a peer per invited user would make
+	// isAnyoneParticipating() true for anyone invited and #onNoAnswer() would stop finishing calls
+	// at all. The organizer of a chat call holds no peer for anyone the server invited, so this
+	// ledger is the only thing that tells a dial still in progress from a call nobody is left in.
+	#unresolvedInvitees: Map<number, boolean> = new Map();
+
+	// The single rearm of the no-answer timer the wait of the lobby is worth. Never reset, so the
+	// hard boundary of the dial is the invite period plus the lobby wait, no matter how many guests
+	// the roster has and how many times the roster is invited again.
+	#guestLobbyWaitRearmed: boolean = false;
 
 	// ALG-01 state. It belongs to this connection and dies with it: the counter and the timer are
 	// dropped in destroy(), and every connection point starts a new incident.
@@ -147,6 +159,22 @@ export class BitrixCall extends AbstractCall
 	// The name of the refusal the last camera capture ended with. The client API reports the error and
 	// the failed publication as two separate events; this carries the first over to the second.
 	#cameraCaptureRefusal: ?string = null;
+	// Set while a published camera is captured again and its "off" has not been sent for that capture.
+	#cameraOffHeldForRecapture = false;
+	// Set while this engine keeps the camera button held for its own publishing. The block the hold asks
+	// for is a plain flag in the view, shared with every other reason that blocks the same button - a
+	// missing right to broadcast video, a legacy mobile peer, a camera the browser will not give. An
+	// unconditional release would clear those blocks too, and the outcomes of one publication arrive
+	// more than once: a first capture ends with GetUserMediaEnded and then with PublishSucceed.
+	#cameraPublishingHold: boolean = false;
+	// Number of camera captures started by setCameraId() that have not settled yet. A capture owns the
+	// hold for as long as it runs: the client reports the outcomes of the switch itself - a
+	// GetUserMediaEnded, then a PublishSucceed - and one of them arriving mid-switch would unblock the
+	// button while the capture behind it is still going. A second setCameraId() during a running switch
+	// does not start a second capture: the client puts the device aside and hands back the very promise
+	// of the switch in flight, so both callers wake on one settlement, and the count is what makes the
+	// last of them the only one allowed to let the hold go.
+	#cameraCaptureCount: number = 0;
 
 	constructor(config)
 	{
@@ -194,6 +222,7 @@ export class BitrixCall extends AbstractCall
 			'Call::hangup': this.#onPullEventHangup,
 			'Call::usersAnswered': this.#onPullEventUsersAnswered,
 			'Call::usersHangup': this.#onPullEventUsersHangup,
+			'Call::usersInvited': this.#onPullEventUsersInvited,
 			'Call::finish': this.#onPullEventFinish,
 			'Call::switchTrackRecordStatus': this.#onPullEventSwitchTrackRecordStatus,
 		};
@@ -765,49 +794,60 @@ export class BitrixCall extends AbstractCall
 				this.#setPublishingState(MediaStreamsKinds.Camera, true);
 			}
 
+			this.#cameraCaptureCount++;
+
 			this.CallApi.switchActiveVideoDevice(this.cameraId)
 				.then(() => {
-					if (Hardware.isCameraOn)
+					// The capture is over before anything below it runs: the branches that follow are the
+					// ones that give the hold up, and a count still standing would make them no-op.
+					this.#endCameraCapture();
+
+					try
 					{
-						this.runCallback('onUpdateLastUsedCameraId');
-
-						if (this.CallApi.isVideoPublished() && this.canChangeMediaDevices())
+						if (Hardware.isCameraOn)
 						{
-							const track = CallStreamManager.getLocalStream(MediaStreamsKinds.Camera);
-							const kind = Util.MediaKind[MediaStreamsKinds.Camera];
-							const mediaRenderer = new MediaRenderer({ kind, track });
+							this.runCallback('onUpdateLastUsedCameraId');
 
-							this.runCallback(CallEvent.onLocalMediaReceived, {
-								mediaRenderer,
-								tag: 'main',
-								stream: mediaRenderer.stream,
-							});
-
-							if (this.CallApi.isVideoPublished())
+							if (this.CallApi.isVideoPublished() && this.canChangeMediaDevices())
 							{
-								this.#setPublishingState(MediaStreamsKinds.Camera, false);
+								const track = CallStreamManager.getLocalStream(MediaStreamsKinds.Camera);
+								const kind = Util.MediaKind[MediaStreamsKinds.Camera];
+								const mediaRenderer = new MediaRenderer({ kind, track });
+
+								this.runCallback(CallEvent.onLocalMediaReceived, {
+									mediaRenderer,
+									tag: 'main',
+									stream: mediaRenderer.stream,
+								});
+
+								if (this.CallApi.isVideoPublished())
+								{
+									this.#releaseCameraPublishingHold();
+								}
 							}
-						}
-						else if (!this.canChangeMediaDevices())
-						{
-							this.runCallback(CallEvent.onNeedResetMediaDevicesState);
+							else if (!this.canChangeMediaDevices())
+							{
+								this.runCallback(CallEvent.onNeedResetMediaDevicesState);
+							}
+							else
+							{
+								this.#setPublishingState(MediaStreamsKinds.Camera, true);
+								this.localVideoShown = true;
+								this.CallApi.enableVideo({calledFrom: 'switchActiveVideoDevice', skipUnpause: true});
+							}
 						}
 						else
 						{
-							this.#setPublishingState(MediaStreamsKinds.Camera, true);
-							this.localVideoShown = true;
-							this.CallApi.enableVideo({calledFrom: 'switchActiveVideoDevice', skipUnpause: true});
+							this.#releaseCameraPublishingHold();
 						}
 					}
-					else
+					catch (error)
 					{
-						this.#setPublishingState(MediaStreamsKinds.Camera, false);
+						this.#onCameraSwitchFailed(error);
 					}
-				})
-				.catch((e) =>
-				{
-					this.log(e);
-					this.#onBeforeLocalMediaRendererRemoved(MediaStreamsKinds.Camera);
+				}, (error) => {
+					this.#endCameraCapture();
+					this.#onCameraSwitchFailed(error);
 				});
 		}
 	};
@@ -917,6 +957,7 @@ export class BitrixCall extends AbstractCall
 	{
 		if (deviceType === MediaStreamsKinds.Camera)
 		{
+			this.#cameraPublishingHold = publishing;
 			this.runCallback(CallEvent.onCameraPublishing, {
 				publishing
 			});
@@ -926,6 +967,65 @@ export class BitrixCall extends AbstractCall
 			this.runCallback(CallEvent.onMicrophonePublishing, {
 				publishing
 			});
+		}
+	}
+
+	/**
+	 * One capture less, and never fewer than none. The guard of the hold asks for a count back at zero,
+	 * so a decrement past it would keep the button blocked for the rest of the call. The count is
+	 * raised once per capture, but the continuations that lower it run on wake-up, where a throw of
+	 * their own can meet the one the client reports - a floor keeps the guard reachable from both.
+	 */
+	#endCameraCapture(): void
+	{
+		this.#cameraCaptureCount = Math.max(0, this.#cameraCaptureCount - 1);
+	}
+
+	/**
+	 * The one way a camera switch ends badly, wherever the throw comes from: the client refusing the
+	 * switch, or a branch of the continuation reaching for a call that is already gone. Both owe the
+	 * log the error and the view a teardown, and the teardown is what gives the hold up.
+	 */
+	#onCameraSwitchFailed(error): void
+	{
+		this.log(error);
+		this.#onBeforeLocalMediaRendererRemoved(MediaStreamsKinds.Camera);
+	}
+
+	/**
+	 * Drops what the previous connection left behind, as the next CallApi is built. Both fields belong
+	 * to the client that is gone: a hold kept here would be given up by the first outcome of the new
+	 * connection, which never took it, and a count kept here would answer the guard forever. No
+	 * continuation of the old client wakes up to lower the count itself: the promise of a client
+	 * that is gone settles for nobody, which is why the count is stuck in the first place. Should one
+	 * ever wake, it would run its whole body against the new client, and the floor in
+	 * #endCameraCapture() is what keeps the count of that from going below zero.
+	 */
+	#resetCameraPublishingState(): void
+	{
+		this.#cameraPublishingHold = false;
+		this.#cameraCaptureCount = 0;
+	}
+
+	/**
+	 * Ends the camera publishing hold, once. Every outcome of a publication releases it, and a single
+	 * publication brings more than one: the capture of a camera that is not live yet ends with
+	 * GetUserMediaEnded, the publication that follows it with PublishSucceed, and a teardown can arrive
+	 * on top of both. The hold answers which of them is the one that releases - the first, whichever it
+	 * turns out to be - so the button is unblocked once and the outcomes after it cost nothing.
+	 *
+	 * It also keeps the release addressed: the view keeps one blocked flag per button, so a release with
+	 * no hold of this engine behind it would lift a block another reason still holds.
+	 *
+	 * A capture still running holds on to it whatever the outcome says: the events of a device switch
+	 * arrive while the switch is in the middle of it, and the switch gives the hold up itself once it
+	 * is over.
+	 */
+	#releaseCameraPublishingHold(): void
+	{
+		if (this.#cameraPublishingHold && this.#cameraCaptureCount === 0)
+		{
+			this.#setPublishingState(MediaStreamsKinds.Camera, false);
 		}
 	}
 
@@ -1222,14 +1322,6 @@ export class BitrixCall extends AbstractCall
 					});
 				}
 
-				if (config.userData && config.show)
-				{
-					const inviteParams = {
-						users: config.userData,
-					};
-					this.signaling.sendUsersInvited(inviteParams);
-				}
-
 				return config.show && this.type === CallType.Instant && usersToInvite.length > 0;
 			})
 			// Covers the preparation only: a refused invite request is not a failure of the call,
@@ -1517,6 +1609,8 @@ export class BitrixCall extends AbstractCall
 					this.CallApi = new CallLegacy(this.userId);
 				}
 
+				this.#resetCameraPublishingState();
+
 				/*if (Hardware.isCameraOn) // transfered to #onCallConnected
 				{
 					this.localVideoShown = true;
@@ -1722,6 +1816,7 @@ export class BitrixCall extends AbstractCall
 		this.CallApi.on('MediaMutedBySystem', this.#onMediaMutedBySystem);
 		this.CallApi.on('PublishFailed', this.#onLocalMediaRendererEnded);
 		this.CallApi.on('PublishEnded', this.#onLocalMediaRendererEnded);
+		this.CallApi.on('PublishSkipped', this.#onLocalMediaPublishSkipped);
 		this.CallApi.on('GetUserMediaStarted', this.#onGetUserMediaStarted.bind(this));
 		this.CallApi.on('GetUserMediaEnded', this.#onGetUserMediaEnded);
 		this.CallApi.on('GetUserMediaFailed', this.#onGetUserMediaFailed);
@@ -1777,6 +1872,7 @@ export class BitrixCall extends AbstractCall
 			this.CallApi.on('PublishSucceed', BX.DoNothing);
 			this.CallApi.on('PublishFailed', BX.DoNothing);
 			this.CallApi.on('PublishEnded', BX.DoNothing);
+			this.CallApi.on('PublishSkipped', BX.DoNothing);
 			this.CallApi.on('GetUserMediaEnded', BX.DoNothing);
 			this.CallApi.on('RemoteMediaAvailable',  BX.DoNothing);
 			this.CallApi.on('RemoteMediaUnavailable',  BX.DoNothing);
@@ -1893,6 +1989,54 @@ export class BitrixCall extends AbstractCall
 		return result;
 	};
 
+	/**
+	 * The chat guests the call is still waiting for. A copy: the ledger is not a handle for callers.
+	 */
+	getUnresolvedGuests(): number[]
+	{
+		return [...this.#unresolvedInvitees].filter(([, isGuest]) => isGuest).map(([userId]) => userId);
+	}
+
+	/**
+	 * Whether a guest of the chat is still on the wait. Only a guest is worth the rearm of the
+	 * no-answer timer: the silence of an invited employee has never held a dial, and the wait of
+	 * the lobby must not start holding one.
+	 */
+	#isWaitingForGuest(): boolean
+	{
+		return [...this.#unresolvedInvitees.values()].some((isGuest) => isGuest);
+	}
+
+	/**
+	 * How long an invite to this user may stay unanswered. A guest the call still waits for keeps
+	 * the invite for the whole lobby wait: otherwise the organizer would call them unavailable
+	 * while the call itself is still waiting for the room to be reached. Public because the rule
+	 * belongs to the call, not to the peer that reads it.
+	 */
+	getPeerInvitePeriod(userId: number): number
+	{
+		if (this.#unresolvedInvitees.get(Number(userId)) === true)
+		{
+			return this.invitePeriod + Util.getGuestLobbyWaitPeriod();
+		}
+
+		return this.invitePeriod;
+	}
+
+	/**
+	 * Takes an invited user off the wait - they reached the room, refused the call or left it.
+	 *
+	 * @return {boolean} whether a guest of the chat was on the wait until now
+	 */
+	#resolveInvitee(userId: number): boolean
+	{
+		const id = Number(userId);
+		const wasGuestOnTheWait = this.#unresolvedInvitees.get(id) === true;
+		this.#unresolvedInvitees.delete(id);
+
+		return wasGuestOnTheWait;
+	}
+
 	// Mirrors backend Call::hasActiveUsers TYPE_PERMANENT/TYPE_LANGE rule:
 	//  - 2+ participating users → conference is alive regardless of roles;
 	//  - exactly 1 → alive only if that user is privileged (initiator,
@@ -1994,10 +2138,25 @@ export class BitrixCall extends AbstractCall
 
 	#onNoAnswer()
 	{
-		if (this.ready && !this.isAnyoneParticipating())
+		if (!this.ready || this.isAnyoneParticipating())
 		{
-			this.destroy(true);
+			return;
 		}
+
+		// A guest of the chat may still be in the lobby: the answer never reaches the organizer and
+		// the room is reached only after the person confirms the name. Wait once more instead of
+		// finishing the call - the second firing finishes it by the rule that has always applied.
+		if (this.#isWaitingForGuest() && !this.#guestLobbyWaitRearmed)
+		{
+			this.#guestLobbyWaitRearmed = true;
+			this.waitForAnswerTimeout = setTimeout(() => {
+				this.#onNoAnswer();
+			}, Util.getGuestLobbyWaitPeriod());
+
+			return;
+		}
+
+		this.destroy(true);
 	}
 
 	__onPullEvent(command, params, extra)
@@ -2024,7 +2183,9 @@ export class BitrixCall extends AbstractCall
 
 	__onPullEventAnswerSelf(params)
 	{
-		if (params.callInstanceId === this.instanceId)
+		// The echo of our own answer, from this episode or from one we have already left, is not
+		// an answer from another device.
+		if (this.isOwnInstanceId(params.callInstanceId))
 		{
 			return;
 		}
@@ -2060,6 +2221,11 @@ export class BitrixCall extends AbstractCall
 			return;
 		}
 
+		// The refusal and the leave are the other two occasions an invited user leaves the wait; the
+		// first one is the join into the room (#onParticipantJoined). After the guard above, so that
+		// a stale decline the call ignores does not take anybody off the wait either.
+		const leftTheGuestWait = this.#resolveInvitee(senderId);
+
 		if (params.code === 603)
 		{
 			this.runCallback(CallEvent.onUserStateChanged, { userId: senderId, callId: params.callId, state: UserState.Declined });
@@ -2067,6 +2233,27 @@ export class BitrixCall extends AbstractCall
 
 		if (!peer)
 		{
+			// A guest of the chat has no peer at the organizer - the roster is invited by the server -
+			// so there is nothing for a later peer to supersede and the event has no reason to wait in
+			// pendingHangups. The dial ends right here, by the same rule a refusal has always ended it,
+			// but only once nobody else is waited for: the rest of the roster has no peer at the
+			// organizer either, so isAnyoneParticipating() says nothing about those still being called.
+			if (leftTheGuestWait)
+			{
+				Util.sendLog({
+					params,
+					description: 'GOT A #onPullEventHangup from user',
+					pullEvent: '#onPullEventHangup',
+				});
+
+				if (this.ready && this.#unresolvedInvitees.size === 0 && !this.isAnyoneParticipating())
+				{
+					this.hangup();
+				}
+
+				return;
+			}
+
 			if (this.ready)
 			{
 				(this.pendingHangups ??= []).push(params);
@@ -2135,7 +2322,7 @@ export class BitrixCall extends AbstractCall
 		// Removal from the chat is not such a path: there the hangup is addressed after the user
 		// is dropped from the call, so it never reaches them, and their client is taken out of
 		// the call by `im` instead (ChatUserLeave -> onChatAccessLost -> leaveCurrentCall).
-		const isOwnSession = !callInstanceId || callInstanceId === this.instanceId;
+		const isOwnSession = this.isOwnInstanceId(callInstanceId);
 
 		if (!this.ready)
 		{
@@ -2159,9 +2346,10 @@ export class BitrixCall extends AbstractCall
 			return;
 		}
 
-		if (!isOwnSession)
+		if (!this.isCurrentInstanceId(callInstanceId))
 		{
-			// Another device of ours left, this session stays.
+			// Another device of ours, or an episode of ours that has already ended: either way the
+			// decision is not about the episode we are in now, and this one stays.
 			return;
 		}
 
@@ -2201,6 +2389,45 @@ export class BitrixCall extends AbstractCall
 				isLegacyMobile: sender.isLegacyMobile,
 			});
 		});
+	};
+
+	// The roster of an instant chat call is invited by the server, so this event is the only place
+	// the organizer learns who was called and which of them is a guest of the chat. For an invite of
+	// its own it creates no peer and does not touch the peer registry - see #unresolvedInvitees.
+	// Neither the call type nor `ready` is checked, and that is not an oversight: everything the
+	// ledger is read for needs a guest on the wait, and a guest of a conference arrives with
+	// isGuest === false, so no kind of call other than a chat call changes behaviour by filling it.
+	#onPullEventUsersInvited = (params) =>
+	{
+		const users = Type.isArray(params?.users) ? params.users : [];
+		const invitedUserData = {};
+
+		users.forEach((user) => {
+			const userId = Number(user);
+			// The payload carries the flag for every invited user (Call::prepareUserData); the cache
+			// of Util answers for a payload that lost the record on its way.
+			const isGuest = params.userData?.[userId]?.isGuest ?? Util.getUserCached(userId)?.isGuest;
+
+			if (userId !== this.userId && !this.peers[userId]?.participant)
+			{
+				this.#unresolvedInvitees.set(userId, isGuest === true);
+				invitedUserData[userId] = params.userData?.[userId] ?? {};
+			}
+		});
+
+		// Somebody else invited users into the call this user takes part in. The server lists only the
+		// users it has really called, so their tiles come from here and not from the data channel of
+		// the inviter, who cannot know which of the selected users the server took.
+		const isInvitedByOtherParticipant = Number(params?.senderId) !== this.userId;
+		if (
+			this.type === CallType.Instant
+			&& this.ready
+			&& isInvitedByOtherParticipant
+			&& Object.keys(invitedUserData).length > 0
+		)
+		{
+			this.addInvitedUsers(invitedUserData);
+		}
 	};
 
 	// Aggregated counterpart of Call::hangup for userStatusAction
@@ -2266,6 +2493,10 @@ export class BitrixCall extends AbstractCall
 			case MediaStreamsKinds.Camera:
 				// The discrepancy the series chases is gone: the camera is published again.
 				this.#resetRecovery();
+
+				// An outcome of the publication ends the hold whatever the intent is by now, so the
+				// release stands before the early return and not after it.
+				this.#releaseCameraPublishingHold();
 
 				if (!this.videoEnabled)
 				{
@@ -2336,7 +2567,7 @@ export class BitrixCall extends AbstractCall
 		}
 		else if (source === MediaStreamsKinds.Camera)
 		{
-			this.#setPublishingState(MediaStreamsKinds.Camera, false);
+			this.#releaseCameraPublishingHold();
 		}
 	};
 
@@ -2378,6 +2609,23 @@ export class BitrixCall extends AbstractCall
 				break;
 		}
 	}
+
+	/**
+	 * The publication never started: the client left enableVideo before any capture or publication, so no
+	 * outcome of a publication follows and the hold taken for that attempt has nothing else to release it.
+	 * The hold is all this handler answers for - the track was never touched, which leaves the teardown,
+	 * the recovery series and the camera intent to the outcomes that do touch it.
+	 */
+	#onLocalMediaPublishSkipped = (mediaStreamsKind, reason) => {
+		if (mediaStreamsKind !== MediaStreamsKinds.Camera)
+		{
+			return;
+		}
+
+		this.log('__onLocalMediaPublishSkipped', reason);
+
+		this.#releaseCameraPublishingHold();
+	};
 
 	/**
 	 * The camera half of the shared teardown handler: the microphone and the screen keep their behaviour
@@ -2464,6 +2712,7 @@ export class BitrixCall extends AbstractCall
 		{
 			this.#cameraCaptureRefusal = null;
 			this.getUserMediaFulfilled.video = false;
+			// A re-capture holds the "off" back until it ends without a camera, see CallLegacy.#getUserMedia.
 			if (options.recapture)
 			{
 				this.#cameraOffHeldForRecapture = true;
@@ -2482,6 +2731,7 @@ export class BitrixCall extends AbstractCall
 	};
 
 	#onGetUserMediaSuccess = (options) => {
+		// A camera switched off during the re-capture keeps the "off" held: GetUserMediaEnded reports it.
 		if (options.video && Hardware.isCameraOn)
 		{
 			this.#cameraOffHeldForRecapture = false;
@@ -2502,13 +2752,14 @@ export class BitrixCall extends AbstractCall
 	#onGetUserMediaEnded = (options) => {
 		if (options.video && this.#cameraOffHeldForRecapture)
 		{
+			// The re-capture ended without a camera on, so nothing is published any more.
 			this.#cameraOffHeldForRecapture = false;
 			this.signaling.sendCameraState(false);
 		}
 
 		if (options.video)
 		{
-			this.#setPublishingState(MediaStreamsKinds.Camera, false);
+			this.#releaseCameraPublishingHold();
 			this.getUserMediaFulfilled.video = true;
 		}
 
@@ -2654,6 +2905,7 @@ export class BitrixCall extends AbstractCall
 					stream: new MediaStream(),
 					removed: true,
 				});
+				this.#releaseCameraPublishingHold();
 				break;
 			case MediaStreamsKinds.Microphone:
 				this.runCallback(CallEvent.onLocalMediaStopped, { kind });
@@ -2944,6 +3196,7 @@ export class BitrixCall extends AbstractCall
 	};
 
 	#onParticipantJoined = (p) => {
+		this.#resolveInvitee(p.userId);
 		clearTimeout(this.waitForAnswerTimeout);
 		let peer = this.peers[p.userId];
 
@@ -3841,7 +4094,7 @@ class Signaling
 	sendUsersInvited(data)
 	{
 		this.#sendMessage(clientEvents.usersInvited, {
-			users: data.userData,
+			users: data.users,
 		});
 	}
 
@@ -4185,7 +4438,7 @@ class Peer
 		{
 			clearTimeout(this.callingTimeout);
 		}
-		this.callingTimeout = setTimeout(() => this.onInviteTimeout(true), this.call.invitePeriod);
+		this.callingTimeout = setTimeout(() => this.onInviteTimeout(true), this.call.getPeerInvitePeriod(this.userId));
 		this.updateCalculatedState();
 	}
 

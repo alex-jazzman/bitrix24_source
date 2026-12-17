@@ -41,8 +41,15 @@ use Bitrix\Crm\Settings\HistorySettings;
 use Bitrix\Crm\Settings\LayoutSettings;
 use Bitrix\Crm\Tracking;
 use Bitrix\Crm\UtmTable;
+use Bitrix\Crm\V2\Internal\Entity\SystemField\NameDictionary;
+use Bitrix\Crm\V2\Internal\Service\SystemField\LegacyListStateGuard;
+use Bitrix\Crm\V2\Internal\Service\SystemField\LegacySurfaceGuard;
+use Bitrix\Crm\V2\Internal\Service\SystemField\Multifield\MultifieldAvailability;
+use Bitrix\Crm\V2\Internal\Service\SystemField\SavedColumnsCleaner;
+use Bitrix\Crm\V2\Public\EntityType;
 use Bitrix\Crm\WebForm\Manager as WebFormManager;
 use Bitrix\Main;
+use Bitrix\Main\DI\ServiceLocator;
 use Bitrix\Main\Web\Uri;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Grid\Options;
@@ -511,6 +518,18 @@ else
 {
 	$filterOptions = new UiFilterOptions($arResult['GRID_ID'], $arResult['FILTER_PRESETS']);
 }
+// A saved condition over a closed system field is dropped where it is applied, not on the disk (API-61).
+$filterOptions->setSystemFieldContext(EntityType::lead(), null, $userID);
+$legacySurfaceGuard = new LegacySurfaceGuard();
+
+// The columns of a system field closed to the reader leave the set saved for this grid (API-10). Before
+// the options are read: they take a snapshot of the saved state in their constructor.
+ServiceLocator::getInstance()->get(SavedColumnsCleaner::class)->cleanColumns(
+	$arResult['GRID_ID'],
+	EntityType::lead(),
+	null,
+	$userID
+);
 
 $gridOptions = new Options($arResult['GRID_ID'], $arResult['FILTER_PRESETS']);
 //region Navigation Params
@@ -590,6 +609,7 @@ if(!$arResult['IS_EXTERNAL_FILTER'])
 {
 	$arFilter += $filterOptions->getFilter($arResult['FILTER']);
 }
+$arResult['IS_ANY_SYSTEM_FIELD_CONDITION_DROPPED'] = $filterOptions->isAnySystemFieldConditionDropped();
 
 $relatedEntitiesParameters = ['filter' => $arFilter];
 RelatedEntity\GridFilterApplier::getDefault()->apply($relatedEntitiesParameters, CCrmOwnerType::Lead);
@@ -711,10 +731,13 @@ $arResult['HEADERS'] = array_merge(
 	]
 );
 
-$CCrmFieldMulti->PrepareListHeaders($arResult['HEADERS'], ['LINK']);
+// The types of a multifield closed to the reader lose the column, its kinds in the export and the values (API-30).
+$multifieldAvailability = ServiceLocator::getInstance()->get(MultifieldAvailability::class);
+$closedMultifieldTypeIds = $multifieldAvailability->unavailableTypeIds(EntityType::lead(), null, $userID);
+$CCrmFieldMulti->PrepareListHeaders($arResult['HEADERS'], ['LINK', ...$closedMultifieldTypeIds]);
 if ($isInExportMode)
 {
-	$CCrmFieldMulti->ListAddHeaders($arResult['HEADERS']);
+	$CCrmFieldMulti->ListAddHeaders($arResult['HEADERS'], $closedMultifieldTypeIds);
 }
 
 $arResult['HEADERS'] = array_merge($arResult['HEADERS'], array(
@@ -822,6 +845,10 @@ if ($isBizProcInstalled)
 	}
 }
 
+// The columns of the system fields closed to the reader go before anything is built from the headers: the
+// list of all the fields of the export and the white list of the inline editing (API-60).
+$arResult['HEADERS'] = $legacySurfaceGuard->filterGridHeaders($arResult['HEADERS'], EntityType::lead(), null, $userID);
+
 //region Check and fill fields restriction
 $params = [
 	$arResult['GRID_ID'] ?? '',
@@ -840,6 +867,16 @@ if ($isInExportMode && $isStExportAllFields)
 	{
 		$exportAllFieldsList[$arHeader['id']] = true;
 	}
+	$exportAllFieldsList = array_fill_keys(
+		$legacySurfaceGuard->filterNames(
+			array_keys($exportAllFieldsList),
+			EntityType::lead(),
+			null,
+			$userID,
+			NameDictionary::Export
+		),
+		true
+	);
 }
 unset($arHeader);
 
@@ -911,6 +948,11 @@ if($_SERVER['REQUEST_METHOD'] === 'GET')
 $CCrmUserType->PrepareListFilterValues($arResult['FILTER'], $arFilter, $arResult['GRID_ID']);
 
 $USER_FIELD_MANAGER->AdminListAddFilter(CCrmLead::$sUFEntityID, $arFilter);
+
+// A condition over a closed type is dropped before the name of the field is turned into anything else
+// (API-30): the search takes the condition of a phone into the key of the full text index, and the rest
+// of the types become the service key FM - after either step the name of the type is gone.
+$arFilter = $multifieldAvailability->withoutClosedTypeKeys($arFilter, EntityType::lead(), null, $userID);
 
 //region Apply Search Restrictions
 $searchRestriction = \Bitrix\Crm\Restriction\RestrictionManager::getSearchLimitRestriction();
@@ -1037,6 +1079,12 @@ foreach ($arFilter as $k => $v)
 		}
 		foreach($v as $commTypeID)
 		{
+			if (in_array($commTypeID, $closedMultifieldTypeIds, true))
+			{
+				// The flag of a closed type is a derived view of it and narrows nothing (API-30).
+				continue;
+			}
+
 			if($commTypeID === CCrmFieldMulti::PHONE)
 			{
 				$arFilter['=HAS_PHONE'] = 'Y';
@@ -1147,14 +1195,35 @@ if($actionData['ACTIVE'])
 }
 // <-- POST & GET actions processing
 
+$defaultSort = array('id' => 'desc');
 $_arSort = $gridOptions->GetSorting(
 	array(
-		'sort' => array('id' => 'desc'),
+		'sort' => $defaultSort,
 		'vars' => array('by' => 'by', 'order' => 'order')
 	)
 );
 
 $arResult['SORT'] = !empty($arSort) ? $arSort : $_arSort['sort'];
+// A key of the sorting over a closed type is rejected while the parameters are parsed (API-30); a
+// sorting left empty by that falls back to the default one of this list.
+$arResult['SORT'] = $multifieldAvailability->withoutClosedTypeKeys(
+	$arResult['SORT'],
+	EntityType::lead(),
+	null,
+	$userID
+);
+if (empty($arResult['SORT']))
+{
+	$arResult['SORT'] = $defaultSort;
+}
+// A key over a closed system field is dropped, and a sorting left without keys falls back by ALG-61.
+$arResult['SORT'] = ServiceLocator::getInstance()->get(LegacyListStateGuard::class)->applyToOrder(
+	$arResult['SORT'],
+	EntityType::lead(),
+	null,
+	$userID,
+	$defaultSort
+);
 $arResult['SORT_VARS'] = $_arSort['vars'];
 
 $arSelect = $gridOptions->GetVisibleColumns();
@@ -1376,7 +1445,9 @@ if ($isInExportMode)
 				'CURRENCY_ID'
 			),
 			'ACTIVITY_ID' => array()
-		)
+		),
+		true,
+		$closedMultifieldTypeIds
 	);
 
 	if(!in_array('ID', $arSelectedHeaders))
@@ -1893,9 +1964,14 @@ $parentFieldValues = Container::getInstance()->getParentFieldManager()->loadPare
 	$arResult['LEAD']
 );
 
+// The values of a closed system field leave every row; a lead has no pipelines.
+$closedRowKeys = $legacySurfaceGuard->closedRowKeys(EntityType::lead(), null, $userID);
+
 foreach($arResult['LEAD'] as &$arLead)
 {
 	$entityID = $arLead['ID'];
+	// Cut before the row is formatted, so nothing is derived from a closed value, and once more at the end.
+	$arLead = array_diff_key($arLead, $closedRowKeys);
 	if($enableExportEvent)
 	{
 		CCrmEvent::RegisterExportEvent(CCrmOwnerType::Lead, $entityID, $userID);
@@ -2274,6 +2350,8 @@ foreach($arResult['LEAD'] as &$arLead)
 			}
 		}
 	}
+
+	$arLead = array_diff_key($arLead, $closedRowKeys);
 }
 unset($arLead);
 
@@ -2333,6 +2411,13 @@ if (isset($arResult['LEAD_ID']) && !empty($arResult['LEAD_ID']))
 	$res = CCrmFieldMulti::GetList(array('ID' => 'asc'), array('ENTITY_ID' => 'LEAD', 'ELEMENT_ID' => $arResult['LEAD_ID']));
 	while($ar = $res->Fetch())
 	{
+		// The set of the headers serves here too, and a closed type leaves in the stream: an export
+		// without a limit would otherwise hold every row of the storage in memory before cutting.
+		if (in_array($ar['TYPE_ID'], $closedMultifieldTypeIds, true))
+		{
+			continue;
+		}
+
 		if (!$isInExportMode)
 			$arFmList[$ar['ELEMENT_ID']][$ar['COMPLEX_ID']][] = CCrmFieldMulti::GetTemplateByComplex($ar['COMPLEX_ID'], $ar['VALUE']);
 		else
@@ -2385,10 +2470,11 @@ if (!$isInExportMode)
 			'SCHEME_CAPTION' => GetMessage('CRM_LEAD_CREATE_ON_BASIS')
 		);
 	}
+	// the template builds the converter id of the status control for every row, convertible or not
+	$arResult['CONVERTER_ID_PREFIX'] = $arResult['GRID_ID'];
 	if($arResult['CAN_CONVERT'])
 	{
 		$arResult['CONVERSION']['CONFIGS'] = LeadConversionDispatcher::getJavaScriptConfigurations();
-		$arResult['CONVERTER_ID_PREFIX'] = $arResult['GRID_ID'];
 	}
 
 	$arResult['NEED_FOR_REBUILD_DUP_INDEX'] =

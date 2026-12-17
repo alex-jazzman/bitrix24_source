@@ -274,7 +274,7 @@ foreach($arResult['LEAD'] as $sKey => $arLead)
 	{
 		if ($arResult['CAN_CONVERT'])
 		{
-			$isReturnCustomer = $arLead['IS_RETURN_CUSTOMER'] === 'Y';
+			$isReturnCustomer = ($arLead['IS_RETURN_CUSTOMER'] ?? '') === 'Y';
 
 			$config = \Bitrix\Crm\Conversion\LeadConversionDispatcher::getConfiguration(
 				['FIELDS' => $arLead]
@@ -620,7 +620,7 @@ js,
 				: '',
 			'IS_RETURN_CUSTOMER' => isset($arResult['BOOLEAN_VALUES_LIST'], $arLead['IS_RETURN_CUSTOMER'])
 				? $arResult['BOOLEAN_VALUES_LIST'][$arLead['IS_RETURN_CUSTOMER']]
-				: $arLead['IS_RETURN_CUSTOMER'],
+				: ($arLead['IS_RETURN_CUSTOMER'] ?? ''),
 			'OPENED' => ($arLead['OPENED'] ?? null) === 'Y' ? GetMessage('MAIN_YES') : GetMessage('MAIN_NO'),
 			'HONORIFIC' => !empty($arResult['HONORIFIC']) && !empty($arLead['HONORIFIC'])
 				? $arResult['HONORIFIC'][$arLead['HONORIFIC']]
@@ -837,6 +837,10 @@ if ($isInternal && $enableGroupActions)
 {
 	$actionPanelItems = \Bitrix\Crm\Component\EntityList\Grid\Panel\ActionPanelItems::withoutForAllCheckbox($actionPanelItems);
 }
+
+\Bitrix\Crm\Component\EntityList\SystemFieldFilterHint::show(
+	(bool)($arResult['IS_ANY_SYSTEM_FIELD_CONDITION_DROPPED'] ?? false),
+);
 
 $APPLICATION->IncludeComponent(
 	'bitrix:crm.interface.grid',

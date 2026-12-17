@@ -1,4 +1,4 @@
-import { Dom, Event, Loc, Tag, Text, Type, ajax } from 'main.core';
+import { Dom, Event, Loc, Runtime, Tag, Text, Type, ajax } from 'main.core';
 import { Button, ButtonColor, ButtonSize } from 'ui.buttons';
 import { InputSize, PasswordInput } from 'ui.system.input';
 
@@ -10,6 +10,8 @@ const RENDER_FINISHED_EVENT = 'BX.Bizproc.FieldType.onCollectionRenderControlFin
 const ENGINE_PLACEHOLDER_TEXT = '...';
 const DEFAULT_TIMEOUT = 60;
 const MAX_ASYNC_TIMEOUT = 86400;
+const WAIT_RESULT = 'WaitResult';
+const WAIT_RESULT_SELECTOR = `[name="${WAIT_RESULT}"]`;
 
 type InputField = {
 	name: string,
@@ -33,6 +35,11 @@ type TokenInfo = {
 	lastChars: string,
 	savedBy: string,
 	savedAt: string,
+};
+
+type TimeoutProperty = {
+	Default?: mixed,
+	DelayLimits?: { minSeconds?: mixed, info?: mixed },
 };
 
 type Field = {
@@ -62,6 +69,8 @@ export class VibecodeconnectorAppApiActivityRenderer
 	#stopWaitingForNodes: () => void = () => {};
 	#requestSeq: number = 0;
 	#substitutedTimeout: ?number = null;
+	#delayMinLimit: number = 0;
+	#startTimeout: ?number = null;
 
 	#tokenInput: ?PasswordInput = null;
 	#apiKeyIdInput: ?HTMLInputElement = null;
@@ -72,7 +81,6 @@ export class VibecodeconnectorAppApiActivityRenderer
 	#inputList: ?HTMLElement = null;
 	#resultList: ?HTMLElement = null;
 	#form: ?HTMLFormElement = null;
-	#waitResultControls: Array<HTMLElement> = [];
 
 	getControlRenderers(): { [customType: string]: (field: Field) => HTMLElement }
 	{
@@ -89,20 +97,22 @@ export class VibecodeconnectorAppApiActivityRenderer
 		return this.#inputRendered;
 	}
 
-	afterFormRender(form: HTMLFormElement): void
+	afterFormRender(form: HTMLFormElement, fields: { [fieldName: string]: { property?: TimeoutProperty } } = {}): void
 	{
+		const { Default: startTimeout, DelayLimits: delayLimits } = fields.Timeout?.property ?? {};
+		const minSeconds = delayLimits?.minSeconds;
+		this.#delayMinLimit = Number.isInteger(minSeconds) && minSeconds > 0 ? minSeconds : 0;
+		this.#startTimeout = Number.isInteger(startTimeout) && startTimeout > 0 ? startTimeout : null;
+
 		this.#form = form;
 		Event.bind(form, 'change', this.#onFormChange);
-		this.#waitResultControls = [...form.querySelectorAll('[name="WaitResult"]')];
-		this.#waitResultControls.forEach((control) => Event.bind(control, 'change', this.#syncTimeoutRow));
+		this.#showDelayLimits(delayLimits?.info);
 		this.#syncTimeoutRow();
 		this.#syncMethodRows();
 	}
 
 	destroy(): void
 	{
-		this.#waitResultControls.forEach((control) => Event.unbind(control, 'change', this.#syncTimeoutRow));
-		this.#waitResultControls = [];
 		if (this.#form)
 		{
 			Event.unbind(this.#form, 'change', this.#onFormChange);
@@ -126,29 +136,29 @@ export class VibecodeconnectorAppApiActivityRenderer
 		const tokenField = this.#tokenInput.render();
 		Dom.attr(tokenField.querySelector('input'), {
 			autocomplete: 'new-password',
-			'data-test-id': 'vibecode-app-api-activity-token-input',
+			'data-testid': 'vibecode-app-api-activity-token-input',
 		});
 		const saveButton = new Button({
 			text: Loc.getMessage('VIBECODECONNECTOR_APP_API_ACTIVITY_JS_TOKEN_SAVE'),
 			size: ButtonSize.EXTRA_SMALL,
 			color: ButtonColor.LIGHT_BORDER,
 			className: 'vibecode-app-api-activity__token-save',
-			props: { type: 'button', 'data-test-id': 'vibecode-app-api-activity-token-save' },
+			props: { type: 'button', 'data-testid': 'vibecode-app-api-activity-token-save' },
 			onclick: (button: Button) => this.#saveToken(button),
 		}).render();
 		const { root, tokenInfoNode, tokenErrorNode, apiKeyIdInput } = Tag.render`
-			<div class="vibecode-app-api-activity__field" data-test-id="vibecode-app-api-activity-token">
+			<div class="vibecode-app-api-activity__field" data-testid="vibecode-app-api-activity-token">
 				<div
 					ref="tokenInfoNode"
 					class="vibecode-app-api-activity__token-info"
-					data-test-id="vibecode-app-api-activity-token-info"
+					data-testid="vibecode-app-api-activity-token-info"
 				></div>
 				${tokenField}
 				${saveButton}
 				<div
 					ref="tokenErrorNode"
 					class="vibecode-app-api-activity-error"
-					data-test-id="vibecode-app-api-activity-token-error"
+					data-testid="vibecode-app-api-activity-token-error"
 				></div>
 				<input ref="apiKeyIdInput" type="hidden" name="ApiKeyId" value="${apiKeyId || ''}">
 			</div>
@@ -198,7 +208,7 @@ export class VibecodeconnectorAppApiActivityRenderer
 		this.#savedInputFields = field.property.Settings.inputFields;
 		this.#inputValues = field.property.Settings.values;
 		this.#inputList = Tag.render`
-			<div class="vibecode-app-api-activity__field" data-test-id="vibecode-app-api-activity-input"></div>
+			<div class="vibecode-app-api-activity__field" data-testid="vibecode-app-api-activity-input"></div>
 		`;
 
 		return this.#inputList;
@@ -223,7 +233,7 @@ export class VibecodeconnectorAppApiActivityRenderer
 				<div
 					ref="resultList"
 					class="vibecode-app-api-activity__field"
-					data-test-id="vibecode-app-api-activity-result"
+					data-testid="vibecode-app-api-activity-result"
 				></div>
 				<input ref="schemaInput" type="hidden" name="MethodSchema">
 			</div>
@@ -236,6 +246,14 @@ export class VibecodeconnectorAppApiActivityRenderer
 	}
 
 	#onFormChange = (event: Event): void => {
+		// The designer switcher announces a change from the root of its field, not from the hidden input inside it.
+		if (event.target?.name === WAIT_RESULT || event.target?.querySelector?.(WAIT_RESULT_SELECTOR))
+		{
+			this.#syncTimeoutRow();
+
+			return;
+		}
+
 		if (event.target?.name !== 'AppId')
 		{
 			return;
@@ -348,13 +366,16 @@ export class VibecodeconnectorAppApiActivityRenderer
 		}
 
 		const isExpression = Type.isStringFilled(this.#form.querySelector('[name="Timeout_text"]')?.value);
-		const replaceable = [String(DEFAULT_TIMEOUT), String(this.#substitutedTimeout)];
+		const replaceable = [DEFAULT_TIMEOUT, this.#startTimeout, this.#substitutedTimeout]
+			.filter((value) => value !== null)
+			.map(String)
+		;
 		if (isExpression || !replaceable.includes(field.value))
 		{
 			return;
 		}
 
-		this.#substitutedTimeout = Math.min(timeout, MAX_ASYNC_TIMEOUT);
+		this.#substitutedTimeout = Math.max(Math.min(timeout, MAX_ASYNC_TIMEOUT), this.#delayMinLimit);
 		field.value = String(this.#substitutedTimeout);
 		field.dispatchEvent(new window.Event('change'));
 	}
@@ -384,8 +405,8 @@ export class VibecodeconnectorAppApiActivityRenderer
 		);
 		fields.forEach(({ property }) => {
 			Dom.append(Tag.render`
-				<div data-test-id="vibecode-app-api-activity-input-parameter">
-					<div class="vibecode-app-api-activity__caption" data-test-id="vibecode-app-api-activity-input-caption">
+				<div data-testid="vibecode-app-api-activity-input-parameter">
+					<div class="vibecode-app-api-activity__caption" data-testid="vibecode-app-api-activity-input-caption">
 						${Text.encode(property.Name)}
 					</div>
 					<div class="field-row">${controls[property.FieldName]}</div>
@@ -429,12 +450,28 @@ export class VibecodeconnectorAppApiActivityRenderer
 		Dom.append(Tag.render`<div>${Text.encode(text)}</div>`, this.#resultList);
 	}
 
-	#syncTimeoutRow = (): void => {
-		const isWaiting = this.#waitResultControls.some((control) => {
+	#showDelayLimits(info: mixed): void
+	{
+		if (!Type.isStringFilled(info))
+		{
+			return;
+		}
+
+		const wrapper = Tag.render`<div data-testid="vibecode-app-api-activity-delay-limits"></div>`;
+		Dom.adjust(wrapper, { html: info });
+		Dom.append(wrapper, this.#form.querySelector('#row_Timeout'));
+		// The plate markup relies on ui.alerts styles, which the designer page does not always bring.
+		Runtime.loadExtension('ui.alerts').catch(() => {});
+	}
+
+	#syncTimeoutRow(): void
+	{
+		const controls = [...this.#form.querySelectorAll(WAIT_RESULT_SELECTOR)];
+		const isWaiting = controls.some((control) => {
 			return control.type === 'checkbox' ? control.checked : control.value === 'Y';
 		});
-		setRowShown(this.#form?.querySelector('#row_Timeout'), isWaiting);
-	};
+		setRowShown(this.#form.querySelector('#row_Timeout'), isWaiting);
+	}
 
 	#syncMethodRows(): void
 	{

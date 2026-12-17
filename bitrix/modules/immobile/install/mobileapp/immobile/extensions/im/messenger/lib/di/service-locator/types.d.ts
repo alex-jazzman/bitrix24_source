@@ -20,6 +20,7 @@ declare type MessengerLocatorServices = {
 	'promotion'?: Promotion,
 	'subscription-manager': SubscriptionManager,
 	'chat-deletion-manager': ChatDeletionManager,
+	'openline-service'?: OpenlineService,
 }
 
 export interface IServiceLocator<T>

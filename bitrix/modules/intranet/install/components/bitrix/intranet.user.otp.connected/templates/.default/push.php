@@ -28,7 +28,8 @@ Extension::load([
 $this->addExternalCss('/bitrix/components/bitrix/intranet.user.profile.section.security/templates/.default/style.css');
 
 $isOwnProfile = (int)$USER->GetID() === (int)$arParams["USER_ID"];
-$hasConnectedPushDevice = $arResult['OTP']['HAS_CONNECTED_PUSH_DEVICE'] === true;
+$hasTrustedDeviceBinding = $arResult['OTP']['HAS_TRUSTED_DEVICE_BINDING'] === true;
+$hasConnectedPushDevice = $hasTrustedDeviceBinding;
 $isPushDeviceLost = $hasConnectedPushDevice && ($arResult['OTP']['IS_PUSH_DEVICE_LOST'] ?? false) === true;
 $otpSectionId = uniqid('intranet-user-otp-');
 $lostDeviceLabel = Loc::getMessage('INTRANET_USER_OTP_LIST_DEVICE_LOST_ARIA');
@@ -48,7 +49,6 @@ $deviceActionText = Loc::getMessage(
 		: 'INTRANET_USER_OTP_LIST_CONNECT_DEVICE_BTN',
 );
 $canRemoveChannel = $arResult['OTP']['CAN_REMOVE_CHANNEL'] === true;
-$hasTrustedDeviceBinding = $arResult['OTP']['HAS_TRUSTED_DEVICE_BINDING'] === true;
 $showRemovePhone = $canRemoveChannel
 	&& !empty($arResult['OTP']['PHONE_NUMBER'])
 	&& $arResult['OTP']['PHONE_NUMBER_CONFIRMED'] === true
@@ -345,7 +345,10 @@ $arJSParams = [
 		BX.Intranet.UserOtpConnected
 			.getPopupOtpProvider()
 			.resumeOtpRequest()
-			.then(() => BX.Intranet.UserOtpConnected.reload());
+			.then(() => BX.Intranet.UserOtpConnected.reload())
+			.catch((response) => {
+				BX.Intranet.UserOtpConnected.showError(response.errors?.[0]?.message ?? '');
+			});
 	}
 	<?php endif; ?>
 </script>

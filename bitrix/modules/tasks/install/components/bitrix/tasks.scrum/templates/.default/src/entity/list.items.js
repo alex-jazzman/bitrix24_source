@@ -12,6 +12,10 @@ type ItemUpdateFocusSnapshot = {
 	focusedControlSelector: ?string,
 };
 
+type FocusZoneMutationBatchContext = {
+	focusableControls?: WeakMap<HTMLElement, Array<HTMLElement>>,
+};
+
 export class ListItems extends EventEmitter
 {
 	static #firstEntryHintAnnounced = false;
@@ -189,7 +193,8 @@ export class ListItems extends EventEmitter
 			?? (focusZoneCard && this.node?.contains(focusZoneCard) ? focusZoneCard : null)
 		;
 
-		this.node?.querySelectorAll(CARD_SELECTOR).forEach((card: HTMLElement) => {
+		const cards = this.focusZone ? this.cards : this.node?.querySelectorAll(CARD_SELECTOR);
+		cards?.forEach((card: HTMLElement) => {
 			this.setCardTabIndex(card, card === currentTabStopCard ? 0 : -1);
 		});
 
@@ -214,18 +219,61 @@ export class ListItems extends EventEmitter
 
 	handleCardsMutation(mutationRecords: MutationRecord[])
 	{
-		const hasElementChanges = mutationRecords.some((mutationRecord: MutationRecord) => {
-			return [...mutationRecord.addedNodes, ...mutationRecord.removedNodes]
-				.some((node: Node) => node.nodeType === Node.ELEMENT_NODE)
-			;
-		});
-
-		if (!hasElementChanges)
+		const batchContext: FocusZoneMutationBatchContext = {};
+		if (!mutationRecords.some((record: MutationRecord) => this.isFocusZoneMutation(record, batchContext)))
 		{
 			return;
 		}
 
 		this.refreshFocusZone();
+	}
+
+	isFocusZoneMutation(record: MutationRecord, batchContext?: FocusZoneMutationBatchContext): boolean
+	{
+		const addedElements = [...record.addedNodes].filter((node: Node) => node.nodeType === Node.ELEMENT_NODE);
+		const removedElements = [...record.removedNodes].filter((node: Node) => node.nodeType === Node.ELEMENT_NODE);
+		const structureSelector = `${CARD_SELECTOR},${STORY_POINTS_INPUT_SELECTOR}`;
+		if ([...addedElements, ...removedElements].some((node: HTMLElement) => {
+			return node.matches(structureSelector) || node.querySelector(structureSelector);
+		}))
+		{
+			return true;
+		}
+
+		if (removedElements.some((node: HTMLElement) => {
+			return this.focusZoneElements.has(node)
+				|| [...node.querySelectorAll('*')].some((element: HTMLElement) => this.focusZoneElements.has(element))
+			;
+		}))
+		{
+			return true;
+		}
+
+		if (addedElements.length === 0)
+		{
+			return false;
+		}
+
+		const card = record.target.closest?.(CARD_SELECTOR);
+		if (!card)
+		{
+			return false;
+		}
+
+		let focusableControls = batchContext?.focusableControls?.get(card);
+		if (!focusableControls)
+		{
+			focusableControls = Item.getFocusableControls(card);
+			if (batchContext)
+			{
+				batchContext.focusableControls ??= new WeakMap();
+				batchContext.focusableControls.set(card, focusableControls);
+			}
+		}
+
+		return focusableControls.some(
+			(control: HTMLElement) => addedElements.some((node: HTMLElement) => node.contains(control)),
+		);
 	}
 
 	refreshCards()

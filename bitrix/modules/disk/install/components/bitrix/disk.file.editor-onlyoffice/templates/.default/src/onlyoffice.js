@@ -1,4 +1,4 @@
-import { ajax as Ajax, Type } from 'main.core';
+import { ajax as Ajax, Event, Text, Type } from 'main.core';
 import { BaseEvent, EventEmitter } from 'main.core.events';
 import { PULL, PullClient } from 'pull.client';
 import type {
@@ -13,6 +13,8 @@ import { ExternalLink, ExternalLinkForUnifiedLink } from 'disk.external-link';
 import CustomErrorControl from './custom-error-controls';
 import SaveAdapter from './save-adapter';
 import SaveFailureWatch from './save-failure-watch';
+import SessionEndLock from './session-end-lock';
+import SessionStateWatch from './session-state-watch';
 import { readUnifiedLinkSignature } from './unified-link-signature';
 import { readShortLinkEditForm } from './short-link-edit-form';
 import { shortLinkContinuationOf, submitShortLinkContinuation } from './short-link-continuation';
@@ -27,6 +29,9 @@ const COMPONENT_NAME = 'bitrix:disk.file.editor-onlyoffice';
 
 /** The container of the boost button is rendered by the header itself, so its id belongs to the page. */
 const BOOST_BUTTON_CONTAINER_ID = 'oo-editor-boost-button-container';
+
+/** The warning of the editor about the lost connection to its server. */
+const EDITOR_DISCONNECTED_WARNING = -18;
 
 import { LocalStorageCache } from 'main.core.cache';
 const cache = new LocalStorageCache();
@@ -62,6 +67,11 @@ export default class OnlyOffice
 	/** The interval of the signal of activity, kept so that a failure of saving can stop it. */
 	trackWorkTimer: ?number = null;
 	saveFailureWatch: ?SaveFailureWatch = null;
+	serverCommandHandler: ?ServerCommandHandler = null;
+	sessionEndLockEnabled: boolean = false;
+	sessionEndLock: ?SessionEndLock = null;
+	sessionStateWatch: ?SessionStateWatch = null;
+	chatFileEditNoticeShown: boolean = false;
 	#beforeStartEditHandler: ?Function = null;
 
 	constructor(editorOptions: EditorOptions)
@@ -90,6 +100,7 @@ export default class OnlyOffice
 		this.autoForceReloadAfter = options.autoForceReloadAfter || 300_000; // default is 5 minutes in ms
 		this.texts = options.texts || {};
 		this.presenceConfig = options.presenceConfig || null;
+		this.sessionEndLockEnabled = options.sessionEndLockEnabled === true;
 		this.saveAdapter = new SaveAdapter({
 			showHint: (message: string, isFinal: boolean) => this.showSaveHint(message, isFinal),
 		});
@@ -108,6 +119,7 @@ export default class OnlyOffice
 		this.initPull();
 		this.bindEvents();
 		this.watchSaveFailures();
+		this.watchSessionEnd(options);
 		if (this.isEditMode())
 		{
 			this.registerTimerToTrackWork();
@@ -209,10 +221,11 @@ export default class OnlyOffice
 			});
 		}
 
-		PULL.subscribe(new ServerCommandHandler({
+		this.serverCommandHandler = new ServerCommandHandler({
 			onlyOffice: this,
 			context: this.context,
-		}));
+		});
+		PULL.subscribe(this.serverCommandHandler);
 
 		if (this.userPullClient && this.realtimeForceReloadTag)
 		{
@@ -253,6 +266,8 @@ export default class OnlyOffice
 			return;
 		}
 
+		this.editorJson = options;
+
 		options.events = {
 			...options.events,
 			onDocumentStateChange: this.handleDocumentStateChange.bind(this),
@@ -262,6 +277,7 @@ export default class OnlyOffice
 			onWarning: this.handleWarning.bind(this),
 			onError: this.handleError.bind(this),
 			onRequestClose: this.handleRequestClose.bind(this),
+			...(this.isSessionEndWatched() ? { onOutdatedVersion: this.handleOutdatedVersion.bind(this) } : {}),
 		};
 
 		if (options.document?.permissions?.rename)
@@ -269,7 +285,6 @@ export default class OnlyOffice
 			options.events.onRequestRename = this.handleRequestRename.bind(this);
 		}
 
-		this.editorJson = options;
 		this.editor = new DocsAPI.DocEditor(this.editorNode.id, options);
 	}
 
@@ -368,7 +383,8 @@ export default class OnlyOffice
 			return;
 		}
 
-		if (this.isViewMode() || !this.isDocumentReadyToEdit())
+		// a locked editor has nothing to ask about, and a destroyed one would never answer
+		if (this.isViewMode() || !this.isDocumentReadyToEdit() || this.sessionEndLock?.isActive())
 		{
 			this.handleClose();
 
@@ -393,6 +409,8 @@ export default class OnlyOffice
 
 	handleClose(): void
 	{
+		this.sessionStateWatch?.stop();
+
 		this.presenceChannel?.stop();
 		this.presenceChannel = null;
 
@@ -475,6 +493,11 @@ export default class OnlyOffice
 		console.log('onlyoffice warning:', d.data);
 
 		this.saveAdapter.handleEditorWarning(d.data);
+
+		if (d.data?.warningCode === EDITOR_DISCONNECTED_WARNING)
+		{
+			this.sessionStateWatch?.handleTrigger('editorDisconnected');
+		}
 	}
 
 	handleError(d): void
@@ -530,12 +553,137 @@ export default class OnlyOffice
 			documentSessionHash: this.context.documentSession.hash,
 			onFailure: () => this.stopTimerToTrackWork(),
 			onRecovered: () => {
-				if (this.isEditMode())
+				if (this.isEditMode() && !this.sessionEndLock?.isActive())
 				{
 					this.registerTimerToTrackWork();
 				}
 			},
 		});
+	}
+
+	isSessionEndLockEnabled(): boolean
+	{
+		return this.sessionEndLockEnabled;
+	}
+
+	isSessionEndWatched(): boolean
+	{
+		return this.isSessionEndLockEnabled() && this.isEditMode();
+	}
+
+	/** The page has no other way to know its session is over when the message of the channel is lost. */
+	watchSessionEnd(options: EditorOptions): void
+	{
+		if (!this.isSessionEndWatched())
+		{
+			return;
+		}
+
+		this.sessionEndLock = new SessionEndLock({
+			getEditor: () => this.getEditor(),
+			notify: (notification: Object) => BX.UI.Notification.Center.notify(notification),
+			showPanel: (onReopen: () => void) => {
+				(new CustomErrorControl()).showWhenSessionEnded(
+					this.getEditorWrapperNode(),
+					this.getContainer(),
+					onReopen,
+					this.context.object.name,
+				);
+			},
+			shortLink: this.shortLink,
+			// the server names the entry even to a visitor of an external link who has no right to edit;
+			// the page of a public link has no link to edit, so the server tells the link lets the visitor edit
+			linkToReopen: (Type.isStringFilled(this.linkToEdit) || options.reopenByExternalLink === true)
+				? options.linkToReopen
+				: ''
+			,
+			beforeLeave: () => {
+				this.dontEndCurrentDocumentSession = true;
+			},
+		});
+
+		this.sessionStateWatch = new SessionStateWatch({
+			read: () => this.readSessionState(),
+			onReport: (report: Object) => this.serverCommandHandler.handleSavedDocument(report),
+			isActive: () => this.isDocumentReadyToEdit() && !this.sessionEndLock.isActive(),
+			contentStatusAtOpen: options.contentStatusAtOpen,
+		});
+
+		Event.bind(window, 'online', () => this.sessionStateWatch.handleTrigger('online'));
+		Event.bind(document, 'visibilitychange', () => {
+			if (document.visibilityState === 'visible')
+			{
+				this.sessionStateWatch.handleTrigger('visible');
+			}
+		});
+		this.subscribeToPullStatus();
+	}
+
+	/** The first connection of the page says nothing about what it could have missed, unlike a return after a loss. */
+	subscribeToPullStatus(): void
+	{
+		let wasOnline = false;
+		let wasLost = false;
+
+		PULL.subscribe({
+			type: PullClient.SubscriptionType.Status,
+			callback: ({ status }) => {
+				if (status !== PullClient.PullStatus.Online)
+				{
+					wasLost = wasOnline;
+
+					return;
+				}
+
+				wasOnline = true;
+				if (wasLost)
+				{
+					wasLost = false;
+					this.sessionStateWatch.handleTrigger('pullOnline');
+				}
+			},
+		});
+	}
+
+	readSessionState(): Promise
+	{
+		return Ajax.runComponentAction(COMPONENT_NAME, 'getSessionState', {
+			mode: 'ajax',
+			json: {
+				documentSessionId: this.context.documentSession.id,
+				documentSessionHash: this.context.documentSession.hash,
+			},
+		}).then((response) => response.data);
+	}
+
+	noteSessionStatus(status: number): void
+	{
+		this.sessionStateWatch?.noteStatus(status);
+	}
+
+	/** Stays on the live editor: what the user has typed can still be copied out of it. */
+	lockEndedSession(): void
+	{
+		if (!this.sessionEndLock)
+		{
+			return;
+		}
+
+		this.stopWatchingEndedSession();
+		this.sessionEndLock.lockLiveEditor();
+	}
+
+	/** The editor reports its version outdated when it is already out of work, so this is never a live session. */
+	handleOutdatedVersion(): void
+	{
+		this.stopWatchingEndedSession();
+		this.sessionEndLock?.replaceHungEditor();
+	}
+
+	stopWatchingEndedSession(): void
+	{
+		this.stopTimerToTrackWork();
+		this.sessionStateWatch?.stop();
 	}
 
 	processBrokenDocument(): void
@@ -597,6 +745,27 @@ export default class OnlyOffice
 	{
 		this.caughtDocumentReady = Date.now();
 		this.startPresence();
+		this.showChatFileEditNotice();
+	}
+
+	/**
+	 * A file of a chat is edited by every member of the chat, so the one who opens it is told that the
+	 * changes go to that file and not to a copy of his own. The server gives the text only for such a file.
+	 */
+	showChatFileEditNotice(): void
+	{
+		const notice = this.texts?.chatFileEditNotice;
+		if (this.chatFileEditNoticeShown || !Type.isStringFilled(notice) || !this.isEditMode())
+		{
+			return;
+		}
+
+		this.chatFileEditNoticeShown = true;
+		BX.UI.Notification.Center.notify({
+			content: Text.encode(notice),
+			autoHide: true,
+			autoHideDelay: 8000,
+		});
 	}
 
 	/**

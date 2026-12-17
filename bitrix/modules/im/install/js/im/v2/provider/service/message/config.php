@@ -14,6 +14,7 @@ return [
 		'im.v2.lib.analytics',
 		'im.v2.lib.channel',
 		'im.v2.lib.copilot',
+		'im.v2.lib.copilot-simple-status',
 		'im.v2.lib.feature',
 		'im.v2.lib.logger',
 		'im.v2.lib.notifier',

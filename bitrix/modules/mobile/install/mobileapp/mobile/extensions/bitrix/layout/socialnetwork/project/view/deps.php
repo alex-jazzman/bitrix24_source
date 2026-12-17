@@ -10,9 +10,6 @@ return [
 		'layout/socialnetwork/project/fields/*',
 		'layout/socialnetwork/project/fields/tags',
 		'layout/socialnetwork/project-v2/create',
-		'layout/ui/buttons/cancel',
-		'layout/ui/buttons/primary',
-		'layout/ui/buttons/success',
 		'layout/ui/buttons-toolbar',
 		'layout/ui/context-menu',
 		'layout/ui/loading-screen',
@@ -27,6 +24,7 @@ return [
 		'tariff-plan-restriction',
 		'tokens',
 		'ui-system/blocks/icon',
+		'ui-system/form/buttons/button',
 		'utils/url',
 	],
 ];

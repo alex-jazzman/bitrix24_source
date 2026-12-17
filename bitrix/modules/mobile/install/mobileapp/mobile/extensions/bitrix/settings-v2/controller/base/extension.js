@@ -20,7 +20,7 @@ jn.define('settings-v2/controller/base', (require, exports, module) => {
 			this.settingId = props.settingId;
 			this.fallbackValue = props.fallbackValue ?? null;
 
-			/** @type {function} */
+			/** @type {?function(*): (Promise|void)} */
 			this.onChange = null;
 			this.onCancel = null;
 
@@ -59,7 +59,7 @@ jn.define('settings-v2/controller/base', (require, exports, module) => {
 
 		/**
 		 * @public
-		 * @param {function} func
+		 * @param {?function(*): (Promise|void)} func called with the applied value
 		 * @returns {BaseSettingController}
 		 */
 		setOnChange(func)

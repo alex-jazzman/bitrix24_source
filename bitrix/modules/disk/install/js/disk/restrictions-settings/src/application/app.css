@@ -28,60 +28,11 @@
 }
 
 .disk-restrictions-settings__subtitle {
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-2);
 }
 
 .disk-restrictions-settings__loading {
 	display: flex;
 	flex-direction: column;
 	gap: var(--ui-space-stack-sm);
-}
-
-.disk-restrictions-settings__panel {
-	display: flex;
-	flex-direction: column;
-	gap: var(--ui-space-stack-md2);
-	padding: var(--ui-space-inset-md) var(--ui-space-inset-xl);
-	border: 1px solid var(--ui-color-divider-default);
-	border-radius: var(--ui-border-radius-3xl);
-	background: var(--ui-color-bg-content-primary);
-}
-
-.disk-restrictions-settings__panel-head {
-	display: flex;
-	flex-direction: column;
-	gap: var(--ui-space-stack-3xs);
-}
-
-.disk-restrictions-settings__panel-title-row {
-	display: flex;
-	flex-direction: row;
-	align-items: center;
-	gap: var(--ui-space-inline-xs);
-}
-
-.disk-restrictions-settings__panel-hint {
-	color: var(--ui-color-base-4);
-}
-
-.disk-restrictions-settings__option {
-	display: flex;
-	flex-direction: row;
-	align-items: center;
-	gap: var(--ui-space-inline-xs);
-}
-
-.disk-restrictions-settings__option-label {
-	color: var(--ui-color-base-1);
-	cursor: pointer;
-}
-
-.disk-restrictions-settings__summary {
-	color: var(--ui-color-base-4);
-}
-
-.disk-restrictions-settings__actions {
-	display: flex;
-	flex-direction: row;
-	justify-content: flex-end;
 }

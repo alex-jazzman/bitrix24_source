@@ -6,7 +6,7 @@ import { isRealId } from 'booking.lib.is-real-id';
 
 import { WaitListItemActions } from './actions/actions';
 import { WaitListItemAddClient } from './add-client/add-client';
-import { WaitListCardDataService } from './lib/card-data/wait-list-card-data-service';
+import { WaitListCardData } from './lib/card-data/wait-list-card-data';
 
 import './wait-list-item.css';
 
@@ -34,9 +34,9 @@ export const WaitListItem = {
 			isMenuOpenedForWaitListItem: `${Model.Interface}/isMenuOpenedForWaitListItem`,
 			isWeekMode: `${Model.Interface}/isWeekMode`,
 		}),
-		cardDataService(): WaitListCardDataService
+		cardDataService(): WaitListCardData
 		{
-			return new WaitListCardDataService(this.item.id);
+			return new WaitListCardData(this.item.id);
 		},
 		isReal(): boolean
 		{

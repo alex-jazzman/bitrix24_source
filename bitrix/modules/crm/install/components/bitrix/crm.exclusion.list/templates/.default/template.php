@@ -124,6 +124,11 @@ $APPLICATION->IncludeComponent(
 
 ?>
 	<style>
+		.crm-exclusion-filter .main-ui-date .main-ui-control-value-delete
+		{
+			background: transparent;
+		}
+
 		.crm-exclusion-page-size-menu .menu-popup-item
 		{
 			width: 110px;
@@ -146,6 +151,14 @@ $APPLICATION->IncludeComponent(
 	<script>
 		BX.ready(function () {
 			var gridId = <?=Json::encode($arParams['GRID_ID'])?>;
+			var filterId = <?=Json::encode($arParams['FILTER_ID'])?>;
+
+			BX.addCustomEvent('BX.Main.Filter:show', function (filter) {
+				if (filter.getParam('FILTER_ID') === filterId)
+				{
+					BX.addClass(filter.getFilter(), 'crm-exclusion-filter');
+				}
+			});
 
 			var pageSizeSelector = null;
 			var pageSizePopup = null;

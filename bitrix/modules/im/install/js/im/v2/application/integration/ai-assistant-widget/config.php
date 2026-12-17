@@ -12,7 +12,6 @@ return [
 		'im.v2.component.animation',
 		'im.v2.component.content.chat',
 		'im.v2.component.content.elements',
-		'im.v2.component.dialog.chat',
 		'im.v2.component.elements.avatar',
 		'im.v2.component.elements.chat-title',
 		'im.v2.component.list.container.ai-assistant',

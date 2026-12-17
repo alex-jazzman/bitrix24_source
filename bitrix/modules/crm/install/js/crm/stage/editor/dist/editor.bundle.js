@@ -874,7 +874,7 @@ this.BX.Crm = this.BX.Crm || {};
 					style: ui_buttons.AirButtonStyle.PLAIN_NO_ACCENT,
 					disabled: !this.#options.canEdit,
 					onclick: () => {
-						this.#showTextEditor();
+						this.#showTextEditor(true);
 						return {};
 					}
 				});
@@ -953,7 +953,7 @@ this.BX.Crm = this.BX.Crm || {};
 			</div>
 		`;
 		}
-		#showTextEditor = () => {
+		#showTextEditor = (focusDescription = false) => {
 			if (this.#textEditor || !this.#descriptionContainer) {
 				return;
 			}
@@ -989,6 +989,9 @@ this.BX.Crm = this.BX.Crm || {};
 				this.#textFormatToolbar = new TextFormatToolbar({
 					textarea
 				});
+			}
+			if (focusDescription) {
+				textarea?.focus();
 			}
 		};
 		#handleNameInput = () => {

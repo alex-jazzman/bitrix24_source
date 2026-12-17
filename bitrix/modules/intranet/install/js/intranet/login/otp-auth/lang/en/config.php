@@ -65,4 +65,5 @@ $MESS['INTRANET_AUTH_OTP_SMS_CALL'] = 'Confirm via phone call';
 $MESS["INTRANET_AUTH_OTP_SMS_COUNTDOWN"] = "Request a new code in #SEC# seconds.";
 $MESS["INTRANET_AUTH_OTP_SMS_RESEND"] = "Send the code again";
 $MESS["INTRANET_AUTH_OTP_SMS_SENDED"] = "Confirmation code has been sent to #NUMBER#.";
+$MESS["INTRANET_AUTH_OTP_SMS_SEND_ERROR"] = "Could not send the SMS message. Please try again later.";
 $MESS["INTRANET_AUTH_OTP_TITLE"] = "Log in to Bitrix24";

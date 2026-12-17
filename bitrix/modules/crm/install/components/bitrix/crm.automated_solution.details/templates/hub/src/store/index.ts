@@ -8,18 +8,29 @@ import mutations from './mutations';
 
 export type StateShape = {
 	automatedSolutionOrigTypeIds: number[],
+	automatedSolutionOrigAdditionalTypeIds: number[],
 	automatedSolutionOrigIsVibeEnabled: boolean,
+	// The saved address code: the code goes out in a save only when the draft differs from it.
+	automatedSolutionOrigCode: string | null,
 	automatedSolution: {
 		id: number | null,
 		title: string | null,
 		typeIds: number[],
+		// Types whose primary workplace is another one; a type is never in both lists.
+		// Absent after a verified state that has no additional types.
+		additionalTypeIds?: number[],
 		intranetCustomSectionId: number | null,
 		description: string,
 		isVibeEnabled: boolean,
 		vibeId: number,
+		// The last segment of the section address, the draft of the address field. Absent after a verified state of a
+		// solution without a code.
+		code?: string | null,
 	},
 
 	isVibeFeatureEnabled: boolean,
+	// The portal can check and store an explicit address; the right to edit is the hub read-only mode.
+	isAddressEditingSupported: boolean,
 	isVibeAvailable: boolean,
 
 	permissions: {
@@ -39,7 +50,7 @@ export type StateShape = {
 	recovery: RecoveryState,
 };
 
-export type EditableField = 'title' | 'description' | 'typeIds' | 'isVibeEnabled';
+export type EditableField = 'title' | 'description' | 'typeIds' | 'additionalTypeIds' | 'isVibeEnabled' | 'code';
 export type EditRevisions = Record<EditableField, number>;
 
 export type SolutionBaseline = {
@@ -47,16 +58,21 @@ export type SolutionBaseline = {
 	title: string | null,
 	description: string,
 	typeIds: number[],
+	additionalTypeIds?: number[],
 	isVibeEnabled: boolean,
 	vibeId: number,
 	intranetCustomSectionId: number | null,
+	code?: string | null,
+	url?: string | null,
 };
 
 export type SolutionDraft = {
 	title: string | null,
 	description: string,
 	typeIds: number[],
+	additionalTypeIds?: number[],
 	isVibeEnabled: boolean,
+	code?: string | null,
 };
 
 export type VerifiedState = {
@@ -87,18 +103,23 @@ export const store = {
 	{
 		return {
 			automatedSolutionOrigTypeIds: [],
+			automatedSolutionOrigAdditionalTypeIds: [],
 			automatedSolutionOrigIsVibeEnabled: false,
+			automatedSolutionOrigCode: null,
 			automatedSolution: {
 				id: null,
 				title: null,
 				typeIds: [],
+				additionalTypeIds: [],
 				intranetCustomSectionId: null,
 				description: '',
 				isVibeEnabled: false,
 				vibeId: 0,
+				code: null,
 			},
 
 			isVibeFeatureEnabled: false,
+			isAddressEditingSupported: false,
 			isVibeAvailable: false,
 
 			permissions: {
@@ -118,7 +139,9 @@ export const store = {
 				title: 0,
 				description: 0,
 				typeIds: 0,
+				additionalTypeIds: 0,
 				isVibeEnabled: 0,
+				code: 0,
 			},
 			recovery: {
 				token: 0,

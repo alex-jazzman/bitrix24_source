@@ -8,7 +8,6 @@
  */
 
 import 'ui.fonts.opensans';
-import 'main.polyfill.intersectionobserver';
 import { lazyload } from 'ui.vue3.directives.lazyload';
 import { BaseEvent, EventEmitter } from 'main.core.events';
 

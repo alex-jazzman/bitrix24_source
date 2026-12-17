@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Disk = this.BX.Disk || {};
 this.BX.Disk.DockedUploaderInternal = this.BX.Disk.DockedUploaderInternal || {};
-(function (exports, main_core, ui_notification, disk_dockedUploader_internal_const_status, disk_dockedUploader_internal_const_transport, disk_dockedUploader_internal_infrastructure_service_queueService, disk_dockedUploader_internal_model, disk_dockedUploader_internal_feature_uploadTransport, disk_dockedUploader_internal_feature_pickFiles, disk_dockedUploader_internal_feature_fileHandleResume, disk_dockedUploader_internal_feature_ownership, disk_dockedUploader_internal_feature_bizprocGate, disk_dockedUploader_internal_feature_bizprocParams, disk_dockedUploader_internal_feature_a11yAnnouncer, disk_dockedUploader_internal_feature_mountSingleton) {
+(function (exports, main_core, ui_notification, disk_dockedUploader_internal_const_status, disk_dockedUploader_internal_const_transport, disk_dockedUploader_internal_infrastructure_service_queueService, disk_dockedUploader_internal_model, disk_dockedUploader_internal_feature_uploadTransport, disk_dockedUploader_internal_feature_pickFiles, disk_dockedUploader_internal_feature_fileHandleResume, disk_dockedUploader_internal_feature_ownership, disk_dockedUploader_internal_feature_bizprocGate, disk_dockedUploader_internal_feature_bizprocParams, disk_dockedUploader_internal_feature_a11yAnnouncer, disk_dockedUploader_internal_feature_mountSingleton, disk_dockedUploader_internal_feature_analytics) {
 	'use strict';
 
 	const TERMINAL_ITEM_STATUSES = new Set([disk_dockedUploader_internal_const_status.DisplayStatus.Success, disk_dockedUploader_internal_const_status.DisplayStatus.Cancelled]);
@@ -90,6 +90,10 @@ this.BX.Disk.DockedUploaderInternal = this.BX.Disk.DockedUploaderInternal || {};
 			}
 			const [error, result] = await disk_dockedUploader_internal_infrastructure_service_queueService.QueueService.resolveConflict(itemId, action, bizProcParameters);
 			if (error === null && result !== null) {
+				const queueId = store.queueIdByItem[itemId];
+				if (action === 'replace' && queueId !== undefined && result.item.displayStatus !== disk_dockedUploader_internal_const_status.DisplayStatus.DuplicateConflict && result.item.displayStatus !== disk_dockedUploader_internal_const_status.DisplayStatus.Cancelled) {
+					disk_dockedUploader_internal_feature_analytics.StartUploadAnalytics.confirmReplacement(queueId);
+				}
 				store.applyItem(result.item);
 				store.applyQueueChange(result.change);
 			}
@@ -115,6 +119,7 @@ this.BX.Disk.DockedUploaderInternal = this.BX.Disk.DockedUploaderInternal || {};
 			this.#moveFocusOffWidget();
 			queueIds.forEach(queueId => {
 				this.#clearAutoHide(queueId);
+				disk_dockedUploader_internal_feature_analytics.StartUploadAnalytics.forget(queueId);
 				store.removeQueue(queueId);
 			});
 		}
@@ -127,6 +132,7 @@ this.BX.Disk.DockedUploaderInternal = this.BX.Disk.DockedUploaderInternal || {};
 				const store = disk_dockedUploader_internal_model.useQueueStore();
 				const queue = store.getQueue(queueId);
 				if (queue !== undefined && queue.displayStatus === disk_dockedUploader_internal_const_status.QueueDisplayStatus.Completed) {
+					disk_dockedUploader_internal_feature_analytics.StartUploadAnalytics.forget(queueId);
 					store.removeQueue(queueId);
 				}
 			}, disk_dockedUploader_internal_const_transport.Thresholds.autoHideCompletedMs);
@@ -228,5 +234,5 @@ this.BX.Disk.DockedUploaderInternal = this.BX.Disk.DockedUploaderInternal || {};
 
 	exports.QueueActions = QueueActions;
 
-})(this.BX.Disk.DockedUploaderInternal.Feature = this.BX.Disk.DockedUploaderInternal.Feature || {}, BX, BX.UI.Notification, BX.Disk.DockedUploaderInternal.Const, BX.Disk.DockedUploaderInternal.Const, BX.Disk.DockedUploaderInternal.Infrastructure.Service, BX.Disk.DockedUploaderInternal, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature);
+})(this.BX.Disk.DockedUploaderInternal.Feature = this.BX.Disk.DockedUploaderInternal.Feature || {}, BX, BX.UI.Notification, BX.Disk.DockedUploaderInternal.Const, BX.Disk.DockedUploaderInternal.Const, BX.Disk.DockedUploaderInternal.Infrastructure.Service, BX.Disk.DockedUploaderInternal, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature, BX.Disk.DockedUploaderInternal.Feature);
 //# sourceMappingURL=queue-actions.bundle.js.map

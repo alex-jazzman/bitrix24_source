@@ -1,7 +1,124 @@
-import { Dom, Event, Loc, Tag, Text } from 'main.core';
+import { Dom, Event, Loc, Tag, Text, Type } from 'main.core';
 
 import { State } from './queue-animation';
 import { User } from './queue-animation-manager';
+
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+// How long past its declared duration the end event of a motion is waited for.
+const MOTION_END_GRACE = 500;
+
+const MEMBER_SELECTOR = '.tasks-flow__list-members-icon_element';
+const MEMBERS_LIST_SELECTOR = '.tasks-flow__list-members';
+// The members a status draws without motion, as column/users_avatar.php draws them.
+const VISIBLE_MEMBERS = 3;
+const VISIBLE_MEMBERS_BESIDE_COUNTER = 2;
+const MAX_COUNTER = 99;
+const COUNTER_CLASSES = {
+	AT_WORK: '--at-work',
+	COMPLETED: '--completed',
+};
+
+export const MotionEnd = {
+	end: 'end',
+	cancel: 'cancel',
+	detached: 'detached',
+	limit: 'limit',
+	skipped: 'skipped',
+};
+
+function toMilliseconds(times: string): Array<number>
+{
+	return times.split(',').map((time: string) => {
+		const value = time.trim();
+		const amount = Number.parseFloat(value) || 0;
+
+		return value.endsWith('ms') ? amount : amount * 1000;
+	});
+}
+
+function getDeclaredDuration(node: HTMLElement, eventName: string): number
+{
+	const kind = eventName.startsWith('animation') ? 'animation' : 'transition';
+	const nameProperty = kind === 'animation' ? 'animationName' : 'transitionProperty';
+
+	return [null, '::before', '::after'].reduce((longest: number, pseudoElement: ?string) => {
+		const style = getComputedStyle(node, pseudoElement);
+		if (!Type.isStringFilled(style[nameProperty]) || style[nameProperty] === 'none')
+		{
+			return longest;
+		}
+
+		const durations = toMilliseconds(style[`${kind}Duration`] || '0s');
+		const delays = toMilliseconds(style[`${kind}Delay`] || '0s');
+
+		return durations.reduce((result: number, duration: number, index: number) => {
+			return Math.max(result, duration + Math.max(0, delays[index % delays.length]));
+		}, longest);
+	}, 0);
+}
+
+function isMotionReduced(): boolean
+{
+	return window.matchMedia?.(REDUCED_MOTION_QUERY).matches === true;
+}
+
+function isMoving(node: HTMLElement, eventName: string): boolean
+{
+	return (
+		!isMotionReduced()
+		&& node.isConnected
+		&& node.getClientRects().length > 0
+		&& getDeclaredDuration(node, eventName) > 0
+	);
+}
+
+// Settles once, with the first of: the end bound by bindEnd, the node leaving the document or the limit.
+// Whatever comes first releases the end listeners, the observer and the timer.
+function settle(
+	node: HTMLElement,
+	limit: number,
+	bindEnd: (finish: (reason: string) => void) => () => void,
+): Promise<string>
+{
+	return new Promise((resolve) => {
+		let isSettled = false;
+		let unbindEnd: ?Function = null;
+		let observer: ?MutationObserver = null;
+		let timer: ?number = null;
+
+		const finish = (reason: string): void => {
+			if (isSettled)
+			{
+				return;
+			}
+
+			isSettled = true;
+			unbindEnd?.();
+			observer?.disconnect();
+			clearTimeout(timer);
+			resolve(reason);
+		};
+
+		observer = new MutationObserver(() => {
+			if (!node.isConnected)
+			{
+				finish(MotionEnd.detached);
+			}
+		});
+		observer.observe(node.ownerDocument.documentElement, { childList: true, subtree: true });
+		timer = setTimeout(() => finish(MotionEnd.limit), limit);
+
+		unbindEnd = bindEnd(finish);
+		if (isSettled)
+		{
+			unbindEnd();
+		}
+		else if (!node.isConnected)
+		{
+			finish(MotionEnd.detached);
+		}
+	});
+}
 
 export class QueueAnimationHelper
 {
@@ -12,15 +129,90 @@ export class QueueAnimationHelper
 		this.#rowId = rowId;
 	}
 
+	// Without a motion to wait for - reduced motion, nothing declared, a node out of the document or not drawn -
+	// the wait is over at once.
+	static waitForMotionEnd(node: HTMLElement, eventName: 'transitionend' | 'animationend'): Promise<string>
+	{
+		if (!isMoving(node, eventName))
+		{
+			return Promise.resolve(MotionEnd.skipped);
+		}
+
+		const cancelEventName = eventName === 'animationend' ? 'animationcancel' : 'transitioncancel';
+		const limit = getDeclaredDuration(node, eventName) + MOTION_END_GRACE;
+
+		return settle(node, limit, (finish) => {
+			const onEnd = (event: TransitionEvent | AnimationEvent) => {
+				if (event.target === node)
+				{
+					finish(MotionEnd.end);
+				}
+			};
+
+			const onCancel = (event: TransitionEvent | AnimationEvent) => {
+				if (event.target === node)
+				{
+					finish(MotionEnd.cancel);
+				}
+			};
+
+			Event.bind(node, eventName, onEnd);
+			Event.bind(node, cancelEventName, onCancel);
+
+			return () => {
+				Event.unbind(node, eventName, onEnd);
+				Event.unbind(node, cancelEventName, onCancel);
+			};
+		});
+	}
+
+	// A motion made of several steps ends when its promise does; a rejected motion counts as cancelled.
+	static settleMotion(node: HTMLElement, motion: Promise, limit: number): Promise<string>
+	{
+		return settle(node, limit, (finish) => {
+			motion
+				.then(() => finish(MotionEnd.end))
+				.catch(() => finish(MotionEnd.cancel))
+			;
+
+			return () => {};
+		});
+	}
+
+	canMoveMembers(node: HTMLElement): boolean
+	{
+		const member = node.querySelector(MEMBER_SELECTOR);
+
+		return Type.isElementNode(member) && isMoving(member, 'transitionend');
+	}
+
+	// The final members go into a new list: a motion still under way keeps the old list and its live children,
+	// so its late steps touch the old nodes only.
+	applyFinalState(statusId: string, node: HTMLElement, users: Array<User>, state: State): void
+	{
+		const list = node.querySelector(MEMBERS_LIST_SELECTOR);
+		if (Type.isElementNode(list))
+		{
+			const finalList = list.cloneNode(false);
+			this.#renderFinalMembers(statusId, users, state.total).forEach((member: HTMLElement) => {
+				Dom.append(member, finalList);
+			});
+			Dom.replace(list, finalList);
+		}
+
+		this.changeNodeAttributes(statusId, node, state, state.total === 0);
+	}
+
 	changeAvatarsToEmpty(nodes: Array<HTMLElement>): Promise
 	{
 		const promises = nodes.map((node) => {
-			return new Promise((resolve) => {
-				Dom.addClass(node, '--icon');
+			Dom.addClass(node, '--icon');
 
-				Event.bindOnce(node, 'transitionend', () => {
-					Dom.style(node, null);
-					Dom.append(this.#renderPersonNode(), node);
+			return QueueAnimationHelper.waitForMotionEnd(node, 'transitionend').then(() => {
+				Dom.style(node, null);
+				Dom.append(this.#renderPersonNode(), node);
+
+				return new Promise((resolve) => {
 					requestAnimationFrame(() => {
 						resolve();
 					});
@@ -34,13 +226,9 @@ export class QueueAnimationHelper
 	async showAvatars(nodes: Array<HTMLElement>): Promise
 	{
 		const promises = nodes.map((node) => {
-			return new Promise((resolve) => {
-				Dom.removeClass(node, '--hidden');
+			Dom.removeClass(node, '--hidden');
 
-				Event.bindOnce(node, 'transitionend', () => {
-					resolve();
-				});
-			});
+			return QueueAnimationHelper.waitForMotionEnd(node, 'transitionend');
 		});
 
 		return Promise.all(promises);
@@ -49,13 +237,9 @@ export class QueueAnimationHelper
 	async hideAvatars(nodes: Array<HTMLElement>): Promise
 	{
 		const promises = nodes.map((node) => {
-			return new Promise((resolve) => {
-				Dom.addClass(node, '--hidden');
+			Dom.addClass(node, '--hidden');
 
-				Event.bindOnce(node, 'transitionend', () => {
-					resolve(node);
-				});
-			});
+			return QueueAnimationHelper.waitForMotionEnd(node, 'transitionend').then(() => node);
 		});
 
 		return Promise.all(promises);
@@ -172,14 +356,10 @@ export class QueueAnimationHelper
 
 	blinkAvatar(node: HTMLElement): Promise
 	{
-		return new Promise((resolve) => {
-			Event.bindOnce(node, 'animationend', () => {
-				Dom.removeClass(node, ['--blink']);
+		Dom.addClass(node, ['--blink']);
 
-				resolve();
-			});
-
-			Dom.addClass(node, ['--blink']);
+		return QueueAnimationHelper.waitForMotionEnd(node, 'animationend').then(() => {
+			Dom.removeClass(node, ['--blink']);
 		});
 	}
 
@@ -235,6 +415,65 @@ export class QueueAnimationHelper
 		{
 			Dom.addClass(node, '--link');
 		}
+	}
+
+	#renderFinalMembers(statusId: string, users: Array<User>, total: number): Array<HTMLElement>
+	{
+		if (total <= 0)
+		{
+			return Array.from({ length: VISIBLE_MEMBERS }, () => this.#renderEmptyMember());
+		}
+
+		if (total <= VISIBLE_MEMBERS)
+		{
+			return users.slice(0, total).map((user: User) => this.#renderMember(user));
+		}
+
+		const counter = Math.min(total - VISIBLE_MEMBERS_BESIDE_COUNTER, MAX_COUNTER);
+
+		return [
+			...users.slice(0, VISIBLE_MEMBERS_BESIDE_COUNTER).map((user: User) => this.#renderMember(user)),
+			this.#renderCounter(statusId, counter),
+		];
+	}
+
+	#renderMember(user: User): HTMLElement
+	{
+		const photo = user?.photo?.src;
+		if (!Type.isStringFilled(photo))
+		{
+			return Tag.render`
+				<div class="tasks-flow__list-members-icon_element ui-icon ui-icon-common-user ui-icon-xs">
+					<i></i>
+				</div>
+			`;
+		}
+
+		const member = Tag.render`<div class="tasks-flow__list-members-icon_element"></div>`;
+		Dom.style(member, 'background-image', `url('${encodeURI(photo)}')`);
+
+		return member;
+	}
+
+	#renderEmptyMember(): HTMLElement
+	{
+		return Tag.render`
+			<div class="tasks-flow__list-members-icon_element --icon">
+				${this.#renderPersonNode()}
+			</div>
+		`;
+	}
+
+	#renderCounter(statusId: string, counter: number): HTMLElement
+	{
+		const statusClass = Object.hasOwn(COUNTER_CLASSES, statusId) ? COUNTER_CLASSES[statusId] : '';
+
+		return Tag.render`
+			<div class="tasks-flow__list-members-icon_element --count ${statusClass}">
+				<span class="tasks-flow__warning-icon_element-plus">+</span>
+				<span class="tasks-flow__warning-icon_element-number">${counter}</span>
+			</div>
+		`;
 	}
 
 	#renderPersonNode(): HTMLElement

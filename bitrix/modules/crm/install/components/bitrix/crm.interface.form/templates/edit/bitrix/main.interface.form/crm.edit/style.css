@@ -41,8 +41,8 @@ div.bx-crm-edit-form-menu-wrapper
 
 div.bx-crm-view-tab-block a.bx-context-button:hover
 {
-	border:1px solid #AEB6C2;
-	background-color:#DBE3F2;
+	border:1px solid var(--ui-color-raw-border-abc, #AEB6C2);
+	background-color:var(--ui-color-raw-bg-def, #DBE3F2);
 	margin: 8px 0 0 0;
 	width: 27px;
 	height: 19px;
@@ -50,7 +50,7 @@ div.bx-crm-view-tab-block a.bx-context-button:hover
 }
 
 /* settings window */
-option.bx-section {background-color:#E8E8E8 !important;}
+option.bx-section {background-color:var(--ui-color-raw-bg-eee, #E8E8E8) !important;}
 
 div.bx-popup-menu td.popupmenu div.popupitem td.gutter div.form-settings
 {

@@ -48,6 +48,18 @@ export const CallAvatar = defineComponent({
 			type: String,
 			default: null,
 		},
+		// span is for a host that takes phrasing content alone, a native button for one; such a host asks for
+		// neither the corner nor the pulse, which stay blocks
+		tag: {
+			type: String,
+			default: 'div',
+			validator: (value: string): boolean => value === 'div' || value === 'span',
+		},
+		// Off by default: a host drawing its faces in the first screen would see the circles fill in one by one
+		lazyImage: {
+			type: Boolean,
+			default: false,
+		},
 	},
 	data(): { imageError: boolean }
 	{
@@ -98,10 +110,11 @@ export const CallAvatar = defineComponent({
 
 			if (words.length >= 2)
 			{
-				return (words[0][0] + words[1][0]).toUpperCase();
+				// Indexing takes a UTF-16 code unit and cuts an emoji in half, which renders as «�»
+				return ([...words[0]][0] + [...words[1]][0]).toUpperCase();
 			}
 
-			return this.label.slice(0, 2).toUpperCase();
+			return [...this.label].slice(0, 2).join('').toUpperCase();
 		},
 		pulseElements(): number
 		{
@@ -115,6 +128,11 @@ export const CallAvatar = defineComponent({
 			}
 
 			return decodeURI(this.image) === this.image ? encodeURI(this.image) : this.image;
+		},
+		// null and not 'eager': an absent attribute leaves the loading to the browser
+		imageLoading(): 'lazy' | null
+		{
+			return this.lazyImage ? 'lazy' : null;
 		},
 		additionalClasses(): string[]
 		{
@@ -180,17 +198,33 @@ export const CallAvatar = defineComponent({
 		},
 	},
 	template: `
-		<div :data-testid="testId" :data-test-state="computedTestState" :data-test-meta="testMeta" class="call-avatar" :class="additionalClasses" :style="cssVariables">
+		<component
+			:is="tag"
+			:data-testid="testId"
+			:data-test-state="computedTestState"
+			:data-test-meta="testMeta"
+			class="call-avatar"
+			:class="additionalClasses"
+			:style="cssVariables"
+		>
 			<div v-if="$slots.corner" class="call-avatar-corner">
 				<slot name="corner"></slot>
 			</div>
-			<div class="call-avatar__body">
-				<img v-if="encodedImage" :src="encodedImage" alt="" draggable="false" class="call-avatar__image" @error="handleImageError">
+			<component :is="tag" class="call-avatar__body">
+				<img
+					v-if="encodedImage"
+					:src="encodedImage"
+					:loading="imageLoading"
+					alt=""
+					draggable="false"
+					class="call-avatar__image"
+					@error="handleImageError"
+				>
 				<span v-else class="call-avatar__label">{{ abbreviation }}</span>
-			</div>
+			</component>
 			<div v-if="caller || speaker" class="call-avatar-pulse" :style="{ '--call-avatar-pulse-elements': pulseElements }">
 				<div v-for="i in pulseElements" :key="i" :style="{ '--call-avatar-pulse-i' : i }"></div>
 			</div>
-		</div>
+		</component>
 	`,
 });

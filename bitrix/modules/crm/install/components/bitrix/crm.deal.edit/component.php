@@ -965,7 +965,44 @@ else
 					}
 					else
 					{
-						$ID = $CCrmDeal->Add($arFields, true, array('REGISTER_SONET_EVENT' => true));
+						$copyPlan = null;
+						$sourceTypeId = $isCopyMode ? CCrmOwnerType::Deal : CCrmOwnerType::Quote;
+						$sourceId = $isCopyMode ? (int)$arParams['ELEMENT_ID'] : (int)($srcQuoteID ?? 0);
+						if ($isCopyMode || $conversionWizard instanceof \Bitrix\Crm\Conversion\QuoteConversionWizard)
+						{
+							$container = \Bitrix\Crm\Service\Container::getInstance();
+							$source = $container->getFactory($sourceTypeId)?->getItem($sourceId);
+							$targetFactory = $container->getFactory(CCrmOwnerType::Deal);
+							if ($source !== null && $targetFactory !== null)
+							{
+								$copier = new \Bitrix\Crm\Integration\UI\RichTextFile\Disk\DiskCopyFromFields();
+								$copyPlan = $isCopyMode
+									? $copier->prepare($source, $arFields, $targetFactory, \CCrmSecurityHelper::GetCurrentUserID())
+									: $copier->prepareForMappedConversion(
+										$source, $arFields, $targetFactory, \CCrmSecurityHelper::GetCurrentUserID(),
+									);
+							}
+						}
+						$save = static function () use ($CCrmDeal, &$arFields) {
+							return $CCrmDeal->Add($arFields, true, array('REGISTER_SONET_EVENT' => true));
+						};
+						$saveWithCopy = static fn() => $copyPlan === null
+							? $save()
+							: \Bitrix\Crm\Integration\UI\RichTextFile\Disk\DiskCopyIntent::run($copyPlan, $save);
+						$ID = false;
+						try
+						{
+							$ID = $conversionWizard instanceof \Bitrix\Crm\Conversion\LeadConversionWizard
+								? $conversionWizard->runWithPreparedDiskCopy($saveWithCopy)
+								: $saveWithCopy();
+						}
+						finally
+						{
+							if ($copyPlan !== null && !$ID)
+							{
+								$copyPlan->cleanup();
+							}
+						}
 					}
 
 					$bSuccess = $ID !== false;

@@ -116,6 +116,12 @@ return [
 					'biconnector.builder.dashboard.copy' => 'Bitrix\\BIConnector\\'
 						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
 							. 'DashboardCopyMethodProvider',
+					'biconnector.builder.dashboard.publish' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'DashboardPublishMethodProvider',
+					'biconnector.builder.dashboard.unpublish' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'DashboardUnpublishMethodProvider',
 					'biconnector.builder.dashboard.filter.values' => 'Bitrix\\BIConnector\\'
 						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
 							. 'DashboardFilterValuesMethodProvider',
@@ -167,6 +173,9 @@ return [
 					'biconnector.builder.table.schema.get' => 'Bitrix\\BIConnector\\'
 						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
 							. 'TableSchemaGetMethodProvider',
+					'biconnector.builder.sql.execute' => 'Bitrix\\BIConnector\\'
+						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
+							. 'SqlExecuteMethodProvider',
 					'biconnector.builder.dashboard.placement.get' => 'Bitrix\\BIConnector\\'
 						. 'Infrastructure\\Rest\\Documentation\\Builder\\Method\\'
 							. 'DashboardPlacementGetMethodProvider',

@@ -35,15 +35,19 @@ export type AutosaveOptions = {
 	write: (text: string) => Promise<WriteOutcome>,
 	scheduler: Scheduler,
 	delayMs?: number,
+	maxWaitMs?: number,
 	onStatus: (status: SaveStatus) => void,
 };
 
 const DefaultDelayMs = 5000;
+// below the liveness of the session (60 s): a continuous input keeps the session by its writes
+const DefaultMaxWaitMs = 30000;
 
 /**
  * Writes the text of the editor some time after the last change of it (AC-019, 049). The text is dirty
  * only while it differs from the last written one (AC-050); one write at a time, the changes made during
- * it go to the next one (AC-053). A failed write stops the autosave until the user asks to save (AC-026).
+ * it go to the next one (AC-053). A continuous input is written anyway once the first unsaved change of it
+ * has waited the longest time. A failed write stops the autosave until the user asks to save (AC-026).
  */
 export class Autosave
 {
@@ -51,6 +55,7 @@ export class Autosave
 	#write: (text: string) => Promise<WriteOutcome>;
 	#scheduler: Scheduler;
 	#delayMs: number;
+	#maxWaitMs: number;
 	#onStatus: (status: SaveStatus) => void;
 
 	#lastSavedText: string = '';
@@ -59,6 +64,7 @@ export class Autosave
 	#isStopped: boolean = false;
 	#isDisposed: boolean = false;
 	#timerId: number | null = null;
+	#maxWaitTimerId: number | null = null;
 	#inFlight: Promise<boolean> | null = null;
 	#isWriteDue: boolean = false;
 	#status: SaveStatus = { state: 'autosave' };
@@ -69,12 +75,13 @@ export class Autosave
 		this.#write = options.write;
 		this.#scheduler = options.scheduler;
 		this.#delayMs = options.delayMs ?? DefaultDelayMs;
+		this.#maxWaitMs = options.maxWaitMs ?? DefaultMaxWaitMs;
 		this.#onStatus = options.onStatus;
 	}
 
 	start(savedText: string): void
 	{
-		this.#cancelTimer();
+		this.#cancelTimers();
 		this.#lastSavedText = savedText;
 		this.#hasSaved = false;
 		this.#isStarted = true;
@@ -84,7 +91,10 @@ export class Autosave
 		this.#setStatus({ state: 'autosave' });
 	}
 
-	/** The text may have changed: the write waits for the quiet time after the last change. */
+	/**
+	 * The text may have changed: the write waits for the quiet time after the last change, but no longer
+	 * than the longest wait after the first change not written yet.
+	 */
 	notifyChange(): void
 	{
 		if (!this.#isActive() || this.#isStopped)
@@ -97,6 +107,12 @@ export class Autosave
 			this.#timerId = null;
 			this.#onTimer();
 		}, this.#delayMs);
+
+		this.#maxWaitTimerId ??= this.#scheduler.setTimeout(() => {
+			this.#maxWaitTimerId = null;
+			this.#cancelTimer();
+			this.#onTimer();
+		}, this.#maxWaitMs);
 
 		if (this.#inFlight === null && this.#status.state !== 'autosave')
 		{
@@ -112,7 +128,7 @@ export class Autosave
 			return 'clean';
 		}
 
-		this.#cancelTimer();
+		this.#cancelTimers();
 		while (this.#inFlight !== null)
 		{
 			// eslint-disable-next-line no-await-in-loop
@@ -153,7 +169,7 @@ export class Autosave
 
 		this.#isStopped = true;
 		this.#isWriteDue = false;
-		this.#cancelTimer();
+		this.#cancelTimers();
 		this.#setStatus({ state: 'failed', errorMessage: message, errorCode: code });
 	}
 
@@ -179,7 +195,7 @@ export class Autosave
 
 	dispose(): void
 	{
-		this.#cancelTimer();
+		this.#cancelTimers();
 		this.#isDisposed = true;
 		this.#isWriteDue = false;
 	}
@@ -205,6 +221,7 @@ export class Autosave
 
 		if (this.#getText() === this.#lastSavedText)
 		{
+			this.#cancelMaxWaitTimer();
 			this.#setStatus({ state: this.#hasSaved ? 'saved' : 'autosave' });
 
 			return;
@@ -217,6 +234,8 @@ export class Autosave
 	{
 		const text = this.#getText();
 		this.#isWriteDue = false;
+		// the changes made from now on count their longest wait anew
+		this.#cancelMaxWaitTimer();
 		this.#setStatus({ state: 'saving' });
 
 		const inFlight = this.#performWrite(text);
@@ -291,6 +310,21 @@ export class Autosave
 			this.#scheduler.clearTimeout(this.#timerId);
 			this.#timerId = null;
 		}
+	}
+
+	#cancelMaxWaitTimer(): void
+	{
+		if (this.#maxWaitTimerId !== null)
+		{
+			this.#scheduler.clearTimeout(this.#maxWaitTimerId);
+			this.#maxWaitTimerId = null;
+		}
+	}
+
+	#cancelTimers(): void
+	{
+		this.#cancelTimer();
+		this.#cancelMaxWaitTimer();
 	}
 
 	#setStatus(status: SaveStatus): void

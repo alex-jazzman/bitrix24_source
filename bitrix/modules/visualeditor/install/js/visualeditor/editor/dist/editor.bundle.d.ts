@@ -81,6 +81,8 @@ type MountedEditor = SdkEditor & {
 };
 
 type SdkEditor = {
+	ready?: Promise<unknown>;
+	open?: (path: string) => Promise<SdkReply>;
 	getState?: () => Promise<{
 		path?: string | null;
 		selection?: {

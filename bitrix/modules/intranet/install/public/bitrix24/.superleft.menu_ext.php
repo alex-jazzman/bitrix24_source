@@ -401,7 +401,7 @@ if
 )
 {
 	$arMenu[] = [
-		CopilotService::getName(),
+		CopilotService::getAgentName(),
 		'/online/?IM_COPILOT',
 		[
 			'/desktop_app/?IM_COPILOT',
@@ -444,7 +444,11 @@ if (Loader::includeModule('call') && \Bitrix\Call\Settings::isSyncPresetEnabled(
 	// would lose the menu item itself instead of the number on it. The starting number is not declared
 	// alongside: this menu reads it out of the portal counters by this very code, see
 	// templates/bitrix24/components/bitrix/menu/left_vertical/result_modifier.php.
-	if (class_exists(\Bitrix\Call\Integration\Intranet\SyncMenuCounter::class))
+	if (
+		class_exists(\Bitrix\Call\Integration\Intranet\SyncMenuCounter::class)
+		&& method_exists(\Bitrix\Call\Integration\Intranet\SyncMenuCounter::class, 'isAvailable')
+		&& \Bitrix\Call\Integration\Intranet\SyncMenuCounter::isAvailable()
+	)
 	{
 		$syncItemParams['counter_id'] = \Bitrix\Call\Integration\Intranet\SyncMenuCounter::getCounterId();
 	}
@@ -591,6 +595,7 @@ $arMenu[] = [
 			"sonetgroups_panel_menu",
 			"/workgroups/"
 		),
+		\Bitrix\Intranet\UI\LeftMenu\EntryLink::PARAM => ['c_element' => 'left_menu'],
 		"sub_link" => $projectSubLink,
 		"class" => $isNewProjectsOn ? "menu-all-projects" : "",
 		"menu_item_id" => "menu_all_groups",

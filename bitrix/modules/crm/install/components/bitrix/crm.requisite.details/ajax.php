@@ -162,6 +162,11 @@ if ($action === 'FIND_DUPLICATES')
 
 		$adapter = EntityAdapterFactory::create($fields, $entityTypeID);
 		$dups = $checker->findDuplicates($adapter, new DuplicateSearchParams());
+		$duplicateSearchConcealment = new \Bitrix\Crm\V2\Internal\Service\SystemField\DuplicateSearchConcealment();
+		$closedMultifieldTypes = $duplicateSearchConcealment->conceal(
+			$dups,
+			(int)\Bitrix\Crm\Service\Container::getInstance()->getContext()->getUserId(),
+		);
 
 		$entityInfoByType = [];
 		foreach ($dups as $dup)
@@ -209,6 +214,11 @@ if ($action === 'FIND_DUPLICATES')
 					'PHOTO_SIZE' => ['WIDTH' => 20, 'HEIGHT' => 20],
 				]
 			);
+			$duplicateSearchConcealment->concealEntityInfos(
+				(int)$entityTypeID,
+				$entityInfos,
+				(int)\Bitrix\Crm\Service\Container::getInstance()->getContext()->getUserId(),
+			);
 
 			$multiFieldResult = CCrmFieldMulti::GetListEx(
 				[],
@@ -240,7 +250,11 @@ if ($action === 'FIND_DUPLICATES')
 
 					$typeID = $multiFields['TYPE_ID'] ?? '';
 					$value = $multiFields['VALUE'] ?? '';
-					if ($typeID === '' || $value === '')
+					if (
+						$typeID === ''
+						|| $value === ''
+						|| in_array($typeID, $closedMultifieldTypes[$entityTypeID][$entityID] ?? [], true)
+					)
 					{
 						continue;
 					}

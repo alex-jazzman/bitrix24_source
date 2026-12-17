@@ -1,10 +1,42 @@
 import { Event, Type } from 'main.core';
 
-import { Core } from 'booking.core';
+import { bookingStore } from 'booking.lib.store';
 import { EventName, Model } from 'booking.const';
-import { RemoveResource } from 'booking.lib.remove-resource';
-import { calendarService } from 'booking.provider.service.calendar-service';
-import type { BookingModel } from 'booking.model.bookings';
+import { type BookingModel } from 'booking.model.bookings';
+
+import {
+	getResourceBookings,
+	isBoundedTransfer,
+	tryFinishTransferAgain,
+	updateFilterMarks,
+	updateFilterResultCounter,
+} from './lib/deleting-resource-filter-updates';
+
+// A batch is answered once, not booking by booking: each answer asks the server for the counter anew.
+async function applyDeletedBookings(bookings: BookingModel[]): Promise<void>
+{
+	const id = bookingStore.get().getters[`${Model.Filter}/deletingResource`]?.id;
+	const ofResource = bookings.filter(({ resourcesIds }) => (resourcesIds || []).includes(id));
+
+	if (ofResource.length === 0)
+	{
+		return;
+	}
+
+	await updateFilterResultCounter();
+
+	const datesTs = new Set(ofResource.map(({ dateFromTs }) => dateFromTs));
+	const isAnyDateEmptied = [...datesTs].some(
+		(dateFromTs: number) => getResourceBookings(new Date(dateFromTs)).length === 0,
+	);
+
+	if (isAnyDateEmptied)
+	{
+		void updateFilterMarks();
+	}
+
+	void tryFinishTransferAgain(id);
+}
 
 class DeletingResourceFilterResultCountActualizer
 {
@@ -12,6 +44,7 @@ class DeletingResourceFilterResultCountActualizer
 	{
 		Event.EventEmitter.subscribe(EventName.CreateBookings, this.afterCreateBooking);
 		Event.EventEmitter.subscribe(EventName.DeleteBooking, this.afterDeleteBooking);
+		Event.EventEmitter.subscribe(EventName.DeleteBookings, this.afterDeleteBookings);
 		Event.EventEmitter.subscribe(EventName.UpdateBooking, this.afterUpdateBooking);
 	}
 
@@ -19,12 +52,13 @@ class DeletingResourceFilterResultCountActualizer
 	{
 		Event.EventEmitter.unsubscribe(EventName.CreateBookings, this.afterCreateBooking);
 		Event.EventEmitter.unsubscribe(EventName.DeleteBooking, this.afterDeleteBooking);
+		Event.EventEmitter.unsubscribe(EventName.DeleteBookings, this.afterDeleteBookings);
 		Event.EventEmitter.unsubscribe(EventName.UpdateBooking, this.afterUpdateBooking);
 	}
 
 	afterCreateBooking({ data }): void
 	{
-		const id = Core.getStore().getters[`${Model.Filter}/deletingResource`]?.id;
+		const id = bookingStore.get().getters[`${Model.Filter}/deletingResource`]?.id;
 		const bookings = data.bookings || [];
 
 		if (!Type.isArray(bookings) || bookings.every(({ resourcesIds }) => !resourcesIds.includes(id)))
@@ -34,8 +68,8 @@ class DeletingResourceFilterResultCountActualizer
 
 		void updateFilterResultCounter();
 
-		const selectedDateTs = Core.getStore().getters[`${Model.Interface}/selectedDateTs`];
-		const resourceBookings = Core.getStore().getters[`${Model.Bookings}/getByDateAndResources`](
+		const selectedDateTs = bookingStore.get().getters[`${Model.Interface}/selectedDateTs`];
+		const resourceBookings = bookingStore.get().getters[`${Model.Bookings}/getByDateAndResources`](
 			selectedDateTs,
 			[id],
 		);
@@ -47,34 +81,25 @@ class DeletingResourceFilterResultCountActualizer
 
 	async afterDeleteBooking({ data }): void
 	{
-		const id = Core.getStore().getters[`${Model.Filter}/deletingResource`]?.id;
-		const resourcesIds: number[] = data.booking.resourcesIds || [];
+		await applyDeletedBookings([data.booking]);
+	}
 
-		if (!resourcesIds.includes(id))
-		{
-			return;
-		}
-
-		await updateFilterResultCounter();
-
-		if (getResourceBookings(new Date(data.booking.dateFromTs)).length === 0)
-		{
-			void updateFilterMarks();
-		}
-
-		void tryRemoveResourceAgain(id);
+	async afterDeleteBookings({ data }): void
+	{
+		await applyDeletedBookings(Type.isArray(data.bookings) ? data.bookings : []);
 	}
 
 	async afterUpdateBooking({ data }): void
 	{
 		const oldResourcesIds = data.oldBooking.resourcesIds;
 		const newResourcesIds = data.newBooking.resourcesIds;
-		const id = Core.getStore().getters[`${Model.Filter}/deletingResource`]?.id;
+		const id = bookingStore.get().getters[`${Model.Filter}/deletingResource`]?.id;
 
-		if (
-			(oldResourcesIds.includes(id) && newResourcesIds.includes(id))
-			|| (!oldResourcesIds.includes(id) && !newResourcesIds.includes(id))
-		)
+		const staysOnResource = oldResourcesIds.includes(id) && newResourcesIds.includes(id);
+		const isUnrelated = !oldResourcesIds.includes(id) && !newResourcesIds.includes(id);
+
+		// In a bounded transfer, carrying a booking past the term takes it out of the period too.
+		if (isUnrelated || (staysOnResource && !isBoundedTransfer()))
 		{
 			return;
 		}
@@ -86,46 +111,8 @@ class DeletingResourceFilterResultCountActualizer
 			void updateFilterMarks();
 		}
 
-		void tryRemoveResourceAgain(id);
+		void tryFinishTransferAgain(id);
 	}
-}
-
-function getResourceBookings(dateTs: ?number): BookingModel[]
-{
-	const selectedDateTs = dateTs || Core.getStore().getters[`${Model.Interface}/selectedDateTs`];
-	const resourceId = Core.getStore().getters[`${Model.Filter}/deletingResource`]?.id;
-
-	return Core.getStore().getters[`${Model.Bookings}/getByDateAndResources`](selectedDateTs, [resourceId]);
-}
-
-async function updateFilterResultCounter(): Promise<void>
-{
-	const $store = Core.getStore();
-	const fields = $store.getters[`${Model.Filter}/fields`];
-
-	calendarService.clearDataCountCache();
-	await calendarService.loadBookingsDateCount(fields, true);
-}
-
-async function updateFilterMarks(): void
-{
-	const $store = Core.getStore();
-	const fields = $store.getters[`${Model.Filter}/fields`];
-
-	await $store.dispatch(`${Model.Filter}/setFilteredMarks`, []);
-
-	calendarService.clearFilterCache();
-	await calendarService.loadFilterMarks(fields);
-}
-
-async function tryRemoveResourceAgain(resourceId: number): Promise<void>
-{
-	if (Core.getStore().getters[`${Model.Filter}/datesCount`]?.count > 0)
-	{
-		return;
-	}
-
-	await (new RemoveResource(resourceId)).runAfterMoveBookings();
 }
 
 export const deletingResourceFilterResultCountActualizer = new DeletingResourceFilterResultCountActualizer();

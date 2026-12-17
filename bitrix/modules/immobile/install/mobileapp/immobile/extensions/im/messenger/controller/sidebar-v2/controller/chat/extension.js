@@ -28,7 +28,6 @@ jn.define('im/messenger/controller/sidebar-v2/controller/chat', (require, export
 		createSearchButton,
 		createMuteButton,
 		createVideoCallButton,
-		createAudioCallButton,
 		createAutoDeleteButton,
 	} = require('im/messenger/controller/sidebar-v2/ui/primary-button/factory');
 
@@ -164,10 +163,6 @@ jn.define('im/messenger/controller/sidebar-v2/controller/chat', (require, export
 			return [
 				createVideoCallButton({
 					onClick: () => this.handleVideoCallAction(),
-					disabled: !this.permissionManager.canCall(),
-				}),
-				createAudioCallButton({
-					onClick: () => this.handleAudioCallAction(),
 					disabled: !this.permissionManager.canCall(),
 				}),
 				createSearchButton({

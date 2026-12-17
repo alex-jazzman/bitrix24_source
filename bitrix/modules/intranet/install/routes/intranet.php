@@ -253,7 +253,6 @@ return static function (RoutingConfigurator $routes) {
 				$routes->any('bp/{any}', new PublicPageController($siteDir . 'crm/configs/bp/index.php'));
 				$routes->any('exclusion/{any}', new PublicPageController($siteDir . 'crm/configs/exclusion/index.php'));
 				$routes->any('document_numerators/{any}', new PublicPageController($siteDir . 'crm/configs/document_numerators/index.php'));
-				$routes->any('communication_channel_routes/{any}', new PublicPageController($siteDir . 'crm/configs/communication_channel_routes/index.php'));
 			});
 			$routes->any('{any}', new PublicPageController($siteDir . 'crm/index.php'));
 		})

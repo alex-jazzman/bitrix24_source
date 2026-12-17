@@ -14,7 +14,7 @@ jn.define('bbcode/parser', (require, exports, module) => {
 	const Model = jn.require('bbcode/model');
 	const {BBCodeEncoder} = jn.require('bbcode/encoder');
 	const {AstProcessor} = jn.require('bbcode/ast-processor');
-	const {Linkify} = jn.require('linkify');
+	const {LinkParser} = jn.require('link-parser');
 
 	function getByIndex(array, index) {
 		if (!Type.isArray(array)) {
@@ -45,14 +45,6 @@ jn.define('bbcode/parser', (require, exports, module) => {
 
 	// The reader leaves the text inside these as it is.
 	const UNLINKED_TAGS = new Set(['url', 'img', 'video', 'code', 'icode']);
-
-	// The href of the link the reader makes of a ui.linkify token, or null when the token stays text.
-	function linkifyHref(token) {
-		if (token.t === 'url') {
-			return token.toHref().replace(/^http:\/\//, 'https://');
-		}
-		return token.t === 'email' ? token.toHref() : null;
-	}
 
 	// Tag values both conversion directions agree on.
 	const CODE_LANGUAGE_REGEX = /^[\w#+.-]{1,32}$/;
@@ -346,6 +338,11 @@ jn.define('bbcode/parser', (require, exports, module) => {
 	const RECIPIENT_FIELDS = new Set(['to', 'cc', 'bcc']);
 	const WEB_AUTHORITY = /^https?:\/\/[^#/?]+/i;
 	const ROOT_RELATIVE = /^\/(?!\/)/;
+	// A link of these schemes names a host after '//': without one an application reads the rest its own way.
+	const HOST_SCHEMES = new Set(['ftp', 'bitrix24']);
+	// The one list of link schemes: what the converters link, the parser links and the editor imports and shows.
+	const LINK_SCHEMES = new Set(['http', 'https', 'mailto', 'tel', 'sms', ...HOST_SCHEMES, 'skype', 'callto', 'magnet']);
+	const HOST_AFTER_SLASHES = /^\/\/[^#/?]/;
 	function isWebAddress(value) {
 		if (!WEB_AUTHORITY.test(value)) {
 			return false;
@@ -379,10 +376,36 @@ jn.define('bbcode/parser', (require, exports, module) => {
 		return value.length > scheme.length + 1;
 	}
 
+	/**
+	 * The scheme of the address, lowercased, when the address starts with one.
+	 */
+	function getScheme(value) {
+		return SCHEME.exec(value)?.[1]?.toLowerCase() ?? null;
+	}
+	function isLinkScheme(scheme) {
+		return LINK_SCHEMES.has(scheme);
+	}
+
+	/**
+	 * The address starts with a scheme of a link and has something after it, after '//' when the scheme takes one.
+	 * A scheme of a host link needs '//' and a host after it.
+	 */
+	function hasLinkScheme(value) {
+		const scheme = getScheme(value);
+		if (Type.isNull(scheme) || !isLinkScheme(scheme)) {
+			return false;
+		}
+		const tail = value.slice(scheme.length + 1);
+		if (HOST_SCHEMES.has(scheme)) {
+			return HOST_AFTER_SLASHES.test(tail);
+		}
+		return (tail.startsWith('//') ? tail.slice(2) : tail).length > 0;
+	}
+
 	// Neither the import of the editor nor the html formatter keeps a link to an anchor.
 	function isAllowedScheme(value, image) {
-		const scheme = SCHEME.exec(value)?.[1]?.toLowerCase();
-		if (Type.isUndefined(scheme)) {
+		const scheme = getScheme(value);
+		if (Type.isNull(scheme)) {
 			return ROOT_RELATIVE.test(value);
 		}
 		if (scheme === 'http' || scheme === 'https') {
@@ -396,7 +419,7 @@ jn.define('bbcode/parser', (require, exports, module) => {
 		if (scheme === 'mailto') {
 			return isSingleRecipientMail(value);
 		}
-		return (scheme === 'tel' || scheme === 'sms') && hasTail(value, scheme);
+		return hasLinkScheme(value);
 	}
 
 	/**
@@ -431,20 +454,28 @@ jn.define('bbcode/parser', (require, exports, module) => {
 
 	// eslint-disable-next-line no-control-regex
 	const ATTRIBUTE_WHITESPACES = /[\u0000-\u0020\u00A0\u1680\u180E\u2000-\u2029\u205F\u3000]/g;
-	const SAFE_URL = /^(?:(?:https?|ftps?|mailto|tel|sms):|[^a-z]|[+.a-z-]+(?:[^+.:a-z-]|$))/i;
+	// A scheme of a link is checked against the list of the url policy, the rest of the schemes here as before.
+	const SAFE_URL = /^(?:ftps:|[^a-z]|[+.a-z-]+(?:[^+.:a-z-]|$))/i;
 	function sanitizeUrl(url) {
 		if (!Type.isStringFilled(url)) {
 			return '';
 		}
 		const normalizedUrl = url.replaceAll(ATTRIBUTE_WHITESPACES, '');
+		const scheme = getScheme(normalizedUrl);
+		if (!Type.isNull(scheme) && isLinkScheme(scheme)) {
+			return hasLinkScheme(normalizedUrl) ? normalizedUrl : '';
+		}
 		return SAFE_URL.test(normalizedUrl) ? normalizedUrl : '';
 	}
 
 	function validateUrl(url, allowDomainRelativeUrl = true) {
-		if (allowDomainRelativeUrl) {
-			return /^(http:|https:|mailto:|tel:|sms:|\/)/i.test(url);
+		if (!Type.isString(url)) {
+			return false;
 		}
-		return /^(http:|https:|mailto:|tel:|sms:)/i.test(url);
+		if (allowDomainRelativeUrl && url.startsWith('/')) {
+			return true;
+		}
+		return hasLinkScheme(url);
 	}
 
 	// No lookbehind: JavaScriptCore before iOS 16.4 fails to parse it in the mobile copy.
@@ -497,6 +528,152 @@ jn.define('bbcode/parser', (require, exports, module) => {
 	};
 
 	const parserScheme = new ParserScheme();
+	const linkParser = new LinkParser();
+	function getLastListTokenIndex(stack) {
+		for (let i = stack.length - 1; i >= 0; i--) {
+			if (stack[i].name.toLowerCase() === 'list') {
+				return stack[i].tokenIndex;
+			}
+		}
+		return -1;
+	}
+	function popAndClose(stack, result) {
+		const entry = stack.pop();
+		if (!entry) {
+			return;
+		}
+		const token = result[entry.tokenIndex];
+		if (token?.type === 'OPEN_TAG') {
+			token.unclosed = false;
+		}
+		result.push({
+			type: 'CLOSE_TAG',
+			name: entry.name,
+			autoClosed: true
+		});
+	}
+	function closeUnclosedBeforeBlock(stack, result) {
+		while (stack.length > 0) {
+			const topOfStack = stack[stack.length - 1];
+			const tokenInResult = result[topOfStack.tokenIndex];
+			if (tokenInResult?.type === 'OPEN_TAG' && tokenInResult.unclosed === true) {
+				if (topOfStack.name === '*' && topOfStack.nearestListTokenIndex !== -1) {
+					break;
+				}
+				popAndClose(stack, result);
+			} else {
+				break;
+			}
+		}
+	}
+	function closePreviousListItem(stack, result, lastListIdx) {
+		let prevStarIndex = -1;
+		for (let i = stack.length - 1; i >= 0; i--) {
+			if (stack[i].name === '*' && stack[i].nearestListTokenIndex === lastListIdx) {
+				prevStarIndex = i;
+				break;
+			}
+		}
+		if (prevStarIndex !== -1) {
+			while (stack.length - 1 >= prevStarIndex) {
+				popAndClose(stack, result);
+			}
+		}
+	}
+	function appendTokens(parser, result, tokens) {
+		const stack = [result];
+		const wasOpened = [];
+		let level = 0;
+		tokens.forEach(token => {
+			const parent = stack[level];
+			switch (token.type) {
+				case 'OPEN_TAG':
+					{
+						const tagScheme = parser.getScheme().getTagScheme(token.name);
+						const isVoidTag = tagScheme && tagScheme.isVoid();
+						if (isVoidTag) {
+							const voidNode = parserScheme.createElement({
+								name: token.name,
+								value: parser.getEncoder().decodeAttribute(token.value),
+								attributes: parser.decodeAttributes(token.attributes)
+							});
+							voidNode.setScheme(parser.getScheme());
+							// eslint-disable-next-line @bitrix24/bitrix24-rules/no-native-dom-methods -- a BBCode node, not a DOM one
+							parent.appendChild(voidNode);
+						} else if (token.unclosed) {
+							// eslint-disable-next-line @bitrix24/bitrix24-rules/no-native-dom-methods -- a BBCode node, not a DOM one
+							parent.appendChild(parserScheme.createText(`[${token.name}]`));
+						} else {
+							const currentNode = parserScheme.createElement({
+								name: token.name,
+								value: parser.getEncoder().decodeAttribute(token.value),
+								attributes: parser.decodeAttributes(token.attributes)
+							});
+
+							// eslint-disable-next-line @bitrix24/bitrix24-rules/no-native-dom-methods -- a BBCode node, not a DOM one
+							parent.appendChild(currentNode);
+							wasOpened.push(token.name);
+							stack.push(currentNode);
+							level++;
+						}
+						break;
+					}
+				case 'CLOSE_TAG':
+					{
+						if (wasOpened.includes(token.name)) {
+							const openedTagIndex = wasOpened.indexOf(token.name);
+							wasOpened.splice(openedTagIndex, 1);
+							stack.pop();
+							level--;
+						} else {
+							// eslint-disable-next-line @bitrix24/bitrix24-rules/no-native-dom-methods -- a BBCode node, not a DOM one
+							parent.appendChild(parserScheme.createText(`[/${token.name}]`));
+						}
+						break;
+					}
+				case 'TEXT':
+					{
+						// eslint-disable-next-line @bitrix24/bitrix24-rules/no-native-dom-methods -- a BBCode node, not a DOM one
+						parent.appendChild(parserScheme.createText({
+							content: parser.getEncoder().decodeText(token.content)
+						}));
+						break;
+					}
+				case 'LINEBREAK':
+					{
+						// eslint-disable-next-line @bitrix24/bitrix24-rules/no-native-dom-methods -- a BBCode node, not a DOM one
+						parent.appendChild(parserScheme.createNewLine());
+						break;
+					}
+				case 'TAB':
+					{
+						// eslint-disable-next-line @bitrix24/bitrix24-rules/no-native-dom-methods -- a BBCode node, not a DOM one
+						parent.appendChild(parserScheme.createTab());
+						break;
+					}
+			}
+		});
+	}
+
+	/**
+	 * Puts the linked nodes in place of the text nodes they come from, one rebuild of the child list per parent:
+	 * replacing the text nodes one by one walks the whole child list of the parent every time, which costs a square
+	 * of the number of lines in a text. The nodes are still parser scheme nodes here, which allows every child and
+	 * converts none, so a rebuilt list holds the same nodes as a list replaced node by node.
+	 */
+	function replaceLinkedNodes(linkedNodes) {
+		const parents = new Set();
+		linkedNodes.forEach((nodes, node) => {
+			if (node.hasParent()) {
+				parents.add(node.getParent());
+			}
+		});
+		parents.forEach(parent => {
+			parent.setChildren(parent.getChildren().flatMap(child => {
+				return linkedNodes.get(child) ?? child;
+			}));
+		});
+	}
 	class BBCodeParser {
 		allowedLinkify = true;
 		allowedNormalize = true;
@@ -607,29 +784,6 @@ jn.define('bbcode/parser', (require, exports, module) => {
 		normalizeTokens(tokens) {
 			const result = [];
 			const stack = [];
-			const getLastListTokenIndex = () => {
-				for (let i = stack.length - 1; i >= 0; i--) {
-					if (stack[i].name.toLowerCase() === 'list') {
-						return stack[i].tokenIndex;
-					}
-				}
-				return -1;
-			};
-			const popAndClose = () => {
-				const entry = stack.pop();
-				if (!entry) {
-					return;
-				}
-				const token = result[entry.tokenIndex];
-				if (token?.type === 'OPEN_TAG') {
-					token.unclosed = false;
-				}
-				result.push({
-					type: 'CLOSE_TAG',
-					name: entry.name,
-					autoClosed: true
-				});
-			};
 			for (const token of tokens) {
 				if (token.type === 'OPEN_TAG') {
 					const {
@@ -642,40 +796,15 @@ jn.define('bbcode/parser', (require, exports, module) => {
 					const isVoid = tagScheme && tagScheme.isVoid();
 					const isBlock = tagScheme && tagScheme.hasGroup('#block');
 					if (isBlock) {
-						while (stack.length > 0) {
-							const topOfStack = stack[stack.length - 1];
-							const tokenInResult = result[topOfStack.tokenIndex];
-							if (tokenInResult?.type === 'OPEN_TAG' && tokenInResult.unclosed === true) {
-								// eslint-disable-next-line max-depth
-								if (topOfStack.name === '*' && topOfStack.nearestListTokenIndex !== -1) {
-									break;
-								}
-								popAndClose();
-							} else {
-								break;
-							}
-						}
+						closeUnclosedBeforeBlock(stack, result);
 					}
 					let shouldAddToStack = !isVoid;
 					if (name === '*') {
-						const lastListIdx = getLastListTokenIndex();
+						const lastListIdx = getLastListTokenIndex(stack);
 						if (lastListIdx === -1) {
 							shouldAddToStack = false;
 						} else {
-							let prevStarIndex = -1;
-							for (let i = stack.length - 1; i >= 0; i--) {
-								// eslint-disable-next-line max-depth
-								if (stack[i].name === '*' && stack[i].nearestListTokenIndex === lastListIdx) {
-									prevStarIndex = i;
-									break;
-								}
-							}
-							if (prevStarIndex !== -1) {
-								// eslint-disable-next-line max-depth
-								while (stack.length - 1 >= prevStarIndex) {
-									popAndClose();
-								}
-							}
+							closePreviousListItem(stack, result, lastListIdx);
 						}
 					}
 					result.push({
@@ -691,7 +820,7 @@ jn.define('bbcode/parser', (require, exports, module) => {
 						stack.push({
 							name,
 							tokenIndex: result.length - 1,
-							nearestListTokenIndex: getLastListTokenIndex()
+							nearestListTokenIndex: getLastListTokenIndex(stack)
 						});
 					}
 				} else if (token.type === 'CLOSE_TAG') {
@@ -713,7 +842,7 @@ jn.define('bbcode/parser', (require, exports, module) => {
 						});
 					} else {
 						while (stack.length - 1 > matchIdx) {
-							popAndClose();
+							popAndClose(stack, result);
 						}
 						stack.pop();
 						result.push({
@@ -726,81 +855,18 @@ jn.define('bbcode/parser', (require, exports, module) => {
 				}
 			}
 			while (stack.length > 0) {
-				popAndClose();
+				popAndClose(stack, result);
 			}
 			return result;
 		}
 		parse(bbcode) {
 			const result = parserScheme.createRoot();
-			const stack = [result];
-			const wasOpened = [];
-			let level = 0;
 			const tokenizer = new BBCodeTokenizer();
 			let tokens = tokenizer.tokenize(bbcode);
 			if (this.isAllowedNormalize()) {
 				tokens = this.normalizeTokens(tokens);
 			}
-			tokens.forEach(token => {
-				const parent = stack[level];
-				switch (token.type) {
-					case 'OPEN_TAG':
-						{
-							const tagScheme = this.getScheme().getTagScheme(token.name);
-							const isVoidTag = tagScheme && tagScheme.isVoid();
-							if (isVoidTag) {
-								const voidNode = parserScheme.createElement({
-									name: token.name,
-									value: this.getEncoder().decodeAttribute(token.value),
-									attributes: this.decodeAttributes(token.attributes)
-								});
-								voidNode.setScheme(this.getScheme());
-								parent.appendChild(voidNode);
-							} else if (token.unclosed) {
-								parent.appendChild(parserScheme.createText(`[${token.name}]`));
-							} else {
-								const currentNode = parserScheme.createElement({
-									name: token.name,
-									value: this.getEncoder().decodeAttribute(token.value),
-									attributes: this.decodeAttributes(token.attributes)
-								});
-								parent.appendChild(currentNode);
-								wasOpened.push(token.name);
-								stack.push(currentNode);
-								level++;
-							}
-							break;
-						}
-					case 'CLOSE_TAG':
-						{
-							if (wasOpened.includes(token.name)) {
-								const openedTagIndex = wasOpened.indexOf(token.name);
-								wasOpened.splice(openedTagIndex, 1);
-								stack.pop();
-								level--;
-							} else {
-								parent.appendChild(parserScheme.createText(`[/${token.name}]`));
-							}
-							break;
-						}
-					case 'TEXT':
-						{
-							parent.appendChild(parserScheme.createText({
-								content: this.getEncoder().decodeText(token.content)
-							}));
-							break;
-						}
-					case 'LINEBREAK':
-						{
-							parent.appendChild(parserScheme.createNewLine());
-							break;
-						}
-					case 'TAB':
-						{
-							parent.appendChild(parserScheme.createTab());
-							break;
-						}
-				}
-			});
+			appendTokens(this, result, tokens);
 			const getFinalLineBreaksIndexes = node => {
 				let skip = false;
 				return node.getChildren().reduceRight((acc, child, index) => {
@@ -812,6 +878,7 @@ jn.define('bbcode/parser', (require, exports, module) => {
 					return acc;
 				}, []);
 			};
+			const linkedNodes = new Map();
 			Model.BBCodeNode.flattenAst(result).forEach(node => {
 				if (node.getName() === '*') {
 					const finalLinebreaksIndexes = getFinalLineBreaksIndexes(node);
@@ -826,21 +893,21 @@ jn.define('bbcode/parser', (require, exports, module) => {
 					const content = node.toString({
 						encode: false
 					});
-					const MultiTokens = Linkify.tokenize(content);
-					const nodes = MultiTokens.map(token => {
-						const href = linkifyHref(token);
-						if (Type.isNull(href)) {
-							return parserScheme.createText(token.toString());
+					const linkTokens = linkParser.parse(content);
+					const nodes = linkTokens.map(token => {
+						if (token.type === 'text') {
+							return parserScheme.createText(token.value);
 						}
 						return parserScheme.createElement({
 							name: 'url',
-							value: href,
-							children: [parserScheme.createText(token.toString())]
+							value: token.href,
+							children: [parserScheme.createText(token.value)]
 						});
 					});
-					node.replace(...nodes);
+					linkedNodes.set(node, nodes);
 				}
 			});
+			replaceLinkedNodes(linkedNodes);
 			Model.BBCodeNode.flattenAst(result).forEach(node => {
 				const tagScheme = this.getScheme().getTagScheme(node);
 				if (tagScheme) {
@@ -866,7 +933,6 @@ jn.define('bbcode/parser', (require, exports, module) => {
 	exports.isAllowedUrl = isAllowedUrl;
 	exports.isConversionLossCode = isConversionLossCode;
 	exports.isUrl = isUrl;
-	exports.linkifyHref = linkifyHref;
 	exports.sanitizeUrl = sanitizeUrl;
 	exports.validateImageUrl = validateImageUrl;
 	exports.validateUrl = validateUrl;

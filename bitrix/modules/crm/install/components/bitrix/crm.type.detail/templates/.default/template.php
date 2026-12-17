@@ -88,6 +88,18 @@ if ($isSmartProcessStartFormsEnabled)
 	}
 }
 $activeTabId = $arResult['activeTabId'] ?? null;
+$personUnavailableReason = $arResult['personUnavailableReason'] ?? null;
+$isPersonAvailable = ($arResult['isPersonAvailable'] ?? null) === true
+	&& $personUnavailableReason === null;
+$personUnavailableHintCode = match ($personUnavailableReason)
+{
+	'featureOff' => 'CRM_TYPE_DETAIL_PERSON_SETTING_UNAVAILABLE_FEATURE_OFF',
+	'typeNotSupported' => 'CRM_TYPE_DETAIL_PERSON_SETTING_UNAVAILABLE_TYPE_NOT_SUPPORTED',
+	'schemaNotReady' => 'CRM_TYPE_DETAIL_PERSON_SETTING_UNAVAILABLE_SCHEMA_NOT_READY',
+	default => 'CRM_TYPE_DETAIL_PERSON_SETTING_UNAVAILABLE_GENERIC',
+};
+$isPersonEnabled = $type->getIsPersonEnabled() === true;
+$personUnavailableHint = $isPersonAvailable ? '' : Loc::getMessage($personUnavailableHintCode);
 if (!$isSmartProcessStartFormsEnabled && $activeTabId === 'start-catalog')
 {
 	$activeTabId = 'common';
@@ -172,19 +184,26 @@ $renderCheckbox = static function (
 		?string $name,
 		bool $isChecked,
 		bool $isDisabled = false,
-		?string $hint = null
+		?string $hint = null,
+		?string $id = null,
+		?string $ariaDescribedBy = null,
+		?string $rowRole = null
 	): string {
 	return '
-	<div class="ui-form-row">
+	<div class="ui-form-row"' . ($rowRole ? ' data-role="' . htmlspecialcharsbx($rowRole) . '"' : '') . '>
 		<label class="ui-ctl ui-ctl-checkbox ui-ctl-w100">
 			<input
 				type="checkbox"
-				class="ui-ctl-element"
+				class="ui-ctl-element"'
+				. ($id ? '
+				id="' . htmlspecialcharsbx($id) . '"' : '') . '
 				name="' . htmlspecialcharsbx($name) . '" '
 				. ($isChecked ? 'checked="checked"' : '')
 				. ($isDisabled ? 'disabled="disabled"' : '')
 				. ' value="Y"
-				data-name="' . htmlspecialcharsbx($name) . '"
+				data-name="' . htmlspecialcharsbx($name) . '"'
+				. ($ariaDescribedBy ? '
+				aria-describedby="' . htmlspecialcharsbx($ariaDescribedBy) . '"' : '') . '
 			 />
 			<div class="ui-ctl-label-text">'
 				. htmlspecialcharsbx($title)
@@ -228,7 +247,12 @@ $renderCheckbox = static function (
 //	';
 //};
 
-$renderCardMessage = static function(?string $title, ?string $description, string $icon = null): string
+$renderCardMessage = static function(
+	?string $title,
+	?string $description,
+	string $icon = null,
+	?string $descriptionId = null
+): string
 {
 	return '
 		<div class="crm-type-ui-card crm-type-ui-card-message">
@@ -237,7 +261,9 @@ $renderCardMessage = static function(?string $title, ?string $description, strin
 				<div class="crm-type-ui-card-message-title">' . htmlspecialcharsbx($title) . '</div>
 			</div>
 			<div class="crm-type-ui-card-body">
-				<div class="crm-type-ui-card-message-description">' . htmlspecialcharsbx($description) . '</div>
+				<div'
+				. ($descriptionId ? ' id="' . htmlspecialcharsbx($descriptionId) . '"' : '')
+				. ' class="crm-type-ui-card-message-description">' . htmlspecialcharsbx($description) . '</div>
 			</div>
 			<div 
 				class="crm-type-ui-card-message-close-button" 
@@ -383,6 +409,44 @@ $renderFieldSelector = static function (?string $title, bool $isActive, string $
 					</div>
 				</div>
 			</div>
+			<?php if ($personUnavailableReason !== 'schemaNotReady' && $personUnavailableReason !== 'featureOff'): ?>
+			<?php
+			$personDescriptionId = 'crm-type-person-setting-description';
+			$personHintId = 'crm-type-person-setting-hint';
+			$personAriaDescribedBy = $personDescriptionId
+				. ($personUnavailableHint ? ' ' . $personHintId : '');
+
+			echo $renderCheckbox(
+				Loc::getMessage('CRM_TYPE_DETAIL_PERSON_SETTING_CHECKBOX_LABEL'),
+				'isPersonEnabled',
+				$isPersonEnabled,
+				!$isPersonAvailable && !$isPersonEnabled,
+				null,
+				'crm-type-person-setting',
+				$personAriaDescribedBy,
+				'crm-type-person-setting'
+			);
+
+			echo $renderCardMessage(
+				Loc::getMessage('CRM_TYPE_DETAIL_PERSON_SETTING_TITLE'),
+				Loc::getMessage('CRM_TYPE_DETAIL_PERSON_SETTING_DESCRIPTION'),
+				null,
+				$personDescriptionId
+			);
+
+			if ($personUnavailableHint):
+			?>
+				<div class="ui-form-row">
+					<div class="ui-form-content">
+						<div
+							id="<?= htmlspecialcharsbx($personHintId) ?>"
+							class="ui-ctl-label-text"
+							data-role="crm-type-person-setting-hint"
+						><?= htmlspecialcharsbx($personUnavailableHint) ?></div>
+					</div>
+				</div>
+			<?php endif; ?>
+			<?php endif; ?>
 			<?php
 			echo $renderCheckbox(
 				Loc::getMessage('CRM_TYPE_TYPE_IS_CATEGORIES_ENABLED_TITLE'),
@@ -795,6 +859,8 @@ BX.ready(function()
 			'state' => $startCatalogBindingState->value,
 			'formId' => (int)$type->getStartCatalogFormId(),
 		]) ?>,
+		isPersonAvailable: <?= $isPersonAvailable ? 'true' : 'false' ?>,
+		personUnavailableReason: <?= Json::encode($personUnavailableReason) ?>,
 	});
 	component.init();
 	BX.UI.Hint.init(form);

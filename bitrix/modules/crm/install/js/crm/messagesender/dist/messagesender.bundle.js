@@ -742,6 +742,32 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 	}
 
+	const ACTION = 'crm.api.clienttab.communications.get';
+	function loadCommunications(item) {
+		return main_core.ajax.runAction(ACTION, {
+			data: {
+				ownerEntityTypeId: item.entityTypeId,
+				ownerEntityId: item.entityId
+			}
+		}).then(response => {
+			const data = response?.data;
+			if (!main_core.Type.isPlainObject(data) || !main_core.Type.isArray(data.receivers)) {
+				throw new TypeError(`Unexpected response of ${ACTION}`);
+			}
+			const receivers = [];
+			for (const receiverJSON of data.receivers) {
+				const receiver = Receiver.fromJSON(receiverJSON);
+				if (!main_core.Type.isNil(receiver)) {
+					receivers.push(receiver);
+				}
+			}
+			return {
+				receivers,
+				header: main_core.Type.isPlainObject(data.header) ? data.header : {}
+			};
+		});
+	}
+
 	function extractReceivers(item, entityData) {
 		const receivers = [];
 		if (entityData?.hasOwnProperty('MULTIFIELD_DATA')) {
@@ -832,7 +858,9 @@ this.BX.Crm = this.BX.Crm || {};
 							typeId: stringOrUndefined(singleMultifield.TYPE_ID),
 							valueType: stringOrUndefined(singleMultifield.VALUE_TYPE),
 							value: stringOrUndefined(singleMultifield.VALUE),
-							valueFormatted: stringOrUndefined(singleMultifield.VALUE_FORMATTED)
+							valueFormatted: stringOrUndefined(singleMultifield.VALUE_FORMATTED),
+							complexId: stringOrUndefined(singleMultifield.COMPLEX_ID),
+							valueTypeCaption: stringOrUndefined(singleMultifield.COMPLEX_NAME)
 						}, {
 							title: stringOrUndefined(singleClient.title)
 						}));
@@ -859,6 +887,7 @@ this.BX.Crm = this.BX.Crm || {};
 	 * @mixes EventEmitter
 	 *
 	 * @emits BX.Crm.MessageSender.ReceiverRepository:OnReceiversChanged
+	 * @emits BX.Crm.MessageSender.ReceiverRepository:OnCommunicationHeaderChanged
 	 * @emits BX.Crm.MessageSender.ReceiverRepository:OnItemDeleted
 	 *
 	 * Currently, this class is supposed to work only in the context of entity details tab.
@@ -869,6 +898,9 @@ this.BX.Crm = this.BX.Crm || {};
 		#onDetailsTabChangeEventHandler;
 		#storage = {};
 		#observedItems = {};
+		#lastRequestToken = 0;
+		#requestTokens = {};
+		#pinnedHeaderItems = new Set();
 		static get Instance() {
 			if (!ReceiverRepository.#instance) {
 				ReceiverRepository.#instance = new ReceiverRepository();
@@ -923,26 +955,39 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 			const item = new crm_dataStructures.ItemIdentifier(entityTypeId, entityId);
 			if (eventType.toLowerCase() === 'onCrmEntityCreate'.toLowerCase() || eventType.toLowerCase() === 'onCrmEntityUpdate'.toLowerCase()) {
+				// any next change of the item makes the response of a previously sent request obsolete
+				this.#lastRequestToken++;
+				const requestToken = this.#lastRequestToken;
+				this.#requestTokens[item.hash] = requestToken;
+				if (hasInvisibleContacts(entityData)) {
+					// the response contains only a part of the contacts, keep current receivers until the server answers
+					void this.#requestCommunications(item, requestToken);
+					return;
+				}
 				const oldReceivers = this.#storage[item.hash] ?? [];
 				const newReceivers = extractReceivers(item, entityData);
 				this.#storage[item.hash] = newReceivers;
-				const added = newReceivers.filter(newReceiver => {
-					return main_core.Type.isNil(oldReceivers.find(oldReceiver => oldReceiver.isEqualTo(newReceiver)));
-				});
-				const deleted = oldReceivers.filter(oldReceiver => {
-					return main_core.Type.isNil(newReceivers.find(newReceiver => newReceiver.isEqualTo(oldReceiver)));
-				});
-				if (added.length > 0 || deleted.length > 0) {
-					this.emit('OnReceiversChanged', {
+				const wasHeaderPinned = this.#pinnedHeaderItems.has(item.hash);
+				if (wasHeaderPinned) {
+					this.#pinnedHeaderItems.delete(item.hash);
+					this.emit('OnCommunicationHeaderChanged', {
 						item,
-						previous: oldReceivers,
-						current: newReceivers,
-						added,
-						deleted
+						header: null,
+						receivers: newReceivers
+					});
+				}
+				const receiversChanged = this.#emitReceiversChangedIfNeeded(item, oldReceivers, newReceivers);
+				if (!wasHeaderPinned && !receiversChanged) {
+					this.emit('OnCommunicationHeaderChanged', {
+						item,
+						header: null,
+						receivers: newReceivers
 					});
 				}
 			} else if (eventType.toLowerCase() === 'onCrmEntityDelete'.toLowerCase()) {
 				delete this.#storage[item.hash];
+				delete this.#requestTokens[item.hash];
+				this.#pinnedHeaderItems.delete(item.hash);
 				this.#observedItems[item.entityTypeId].delete(item.entityId);
 				this.emit('OnItemDeleted', {
 					item
@@ -950,6 +995,50 @@ this.BX.Crm = this.BX.Crm || {};
 			} else {
 				console.error('unknown event type', eventType);
 			}
+		}
+		async #requestCommunications(item, requestToken) {
+			let communications = null;
+			try {
+				communications = await loadCommunications(item);
+			} catch {
+				// current receivers and header stay as they are, no retry
+				return;
+			}
+			if (this.#requestTokens[item.hash] !== requestToken) {
+				return;
+			}
+			const {
+				receivers,
+				header
+			} = communications;
+			const oldReceivers = this.#storage[item.hash] ?? [];
+			this.#storage[item.hash] = receivers;
+			this.#pinnedHeaderItems.add(item.hash);
+			this.emit('OnCommunicationHeaderChanged', {
+				item,
+				header,
+				receivers
+			});
+			this.#emitReceiversChangedIfNeeded(item, oldReceivers, receivers);
+		}
+		#emitReceiversChangedIfNeeded(item, oldReceivers, newReceivers) {
+			const added = newReceivers.filter(newReceiver => {
+				return main_core.Type.isNil(oldReceivers.find(oldReceiver => oldReceiver.isEqualTo(newReceiver)));
+			});
+			const deleted = oldReceivers.filter(oldReceiver => {
+				return main_core.Type.isNil(newReceivers.find(newReceiver => newReceiver.isEqualTo(oldReceiver)));
+			});
+			if (added.length > 0 || deleted.length > 0) {
+				this.emit('OnReceiversChanged', {
+					item,
+					previous: oldReceivers,
+					current: newReceivers,
+					added,
+					deleted
+				});
+				return true;
+			}
+			return false;
 		}
 
 		/**
@@ -1006,6 +1095,14 @@ this.BX.Crm = this.BX.Crm || {};
 			ensureIsItemIdentifier(item);
 			return this.#storage[item.hash] ?? [];
 		}
+	}
+	function hasInvisibleContacts(entityData) {
+		const contactsWindow = entityData?.CLIENT_INFO?.CONTACTS_WINDOW;
+		if (!main_core.Type.isPlainObject(contactsWindow) || contactsWindow.ENABLED !== true) {
+			return false;
+		}
+		const windowIds = main_core.Type.isArray(contactsWindow.IDS) ? contactsWindow.IDS : [];
+		return main_core.Text.toInteger(contactsWindow.TOTAL) > windowIds.length;
 	}
 
 	exports.ConditionChecker = ConditionChecker;

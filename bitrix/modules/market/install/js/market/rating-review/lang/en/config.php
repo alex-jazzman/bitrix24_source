@@ -9,4 +9,4 @@ $MESS["MARKET_RATING_JS_ADD_REVIEW_POSTING_GUIDELINES"] = "By submitting your re
 $MESS["MARKET_RATING_JS_ADD_REVIEW_TITLE"] = "Rate the app <br /><span>#APP_NAME#</span>";
 $MESS["MARKET_RATING_JS_ADD_REVIEW_FEEDBACK_TEXT"] = "Tell us what you think about this app. This will help us make it better.";
 $MESS['MARKET_RATING_JS_ADD_REVIEW_STARS_ARIA'] = 'Rating';
-$MESS['MARKET_RATING_JS_ADD_REVIEW_STAR_ARIA'] = '#VALUE# of #TOTAL#';
+$MESS['MARKET_RATING_JS_ADD_REVIEW_STAR_ARIA'] = '#VALUE# out of #TOTAL#';

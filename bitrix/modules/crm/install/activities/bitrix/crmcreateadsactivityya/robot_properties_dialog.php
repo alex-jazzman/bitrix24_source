@@ -41,6 +41,9 @@ $APPLICATION->IncludeComponent(
 	'bitrix:seo.ads.retargeting',
 	'',
 	array(
+		'HAS_ACCESS' => true,
+		'CAN_CREATE_LOOKALIKE' => true,
+		'AUDIENCE_APPEND_STRUCTURE' => true,
 		'CONTAINER_NODE_ID' => $containerNodeId,
 		'PROVIDER' => $provider,
 		'CLIENT_ID' => $clientId,

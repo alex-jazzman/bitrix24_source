@@ -2,6 +2,8 @@
 
 use Bitrix\Main\Config\Option;
 use Bitrix\Main\Localization\Loc;
+use Bitrix\Main\Loader;
+use Bitrix\Crm\V2\Internal\Access\Duplicate\DuplicateSearchAvailability;
 
 if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 {
@@ -46,6 +48,18 @@ else
 	$sender = [];
 }
 
+$duplicateSearchAvailable = false;
+$legacyDuplicateSearchEntityTypeIds = [];
+if (Loader::includeModule('crm'))
+{
+	$duplicateSearchAvailable = (new DuplicateSearchAvailability())->isEnabled();
+	$legacyDuplicateSearchEntityTypeIds = [
+		\CCrmOwnerType::Lead,
+		\CCrmOwnerType::Contact,
+		\CCrmOwnerType::Company,
+	];
+}
+
 return [
 	'css' => 'dist/panel.bundle.css',
 	'js' => 'dist/panel.bundle.js',
@@ -65,5 +79,7 @@ return [
 		'taskCreateUrl' => $createTaskUri?->getUri(),
 		'sender' => $sender,
 		'maxBindingsCount' => $maxBindingsCount ?? null,
+		'duplicateSearchAvailable' => $duplicateSearchAvailable,
+		'legacyDuplicateSearchEntityTypeIds' => $legacyDuplicateSearchEntityTypeIds,
 	],
 ];

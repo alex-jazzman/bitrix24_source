@@ -245,7 +245,7 @@ this.BX = this.BX || {};
 			},
 			title() {
 				const suffix = this.presentation.variant === 'transition' ? 'TRANSITION' : 'ACTIVE';
-				return main_core.Loc.getMessage(`MARKET_VIBE_PLUS_APPLICATION_LIMIT_POPUP_TITLE_${suffix}`) ?? '';
+				return main_core.Loc.getMessage(`MARKET_VIBE_PLUS_APPLICATION_LIMIT_POPUP_TITLE_${suffix}_MSGVER_1`) ?? '';
 			},
 			contentParagraphs() {
 				const replacements = {
@@ -253,15 +253,14 @@ this.BX = this.BX || {};
 					'#LIMIT#': String(this.presentation.limit),
 					'#DATE#': this.transitionEndDate
 				};
-				const codes = this.presentation.variant === 'transition' ? ['MARKET_VIBE_PLUS_APPLICATION_LIMIT_POPUP_SUMMARY_TRANSITION', 'MARKET_VIBE_PLUS_APPLICATION_LIMIT_POPUP_ACTION_TRANSITION'] : ['MARKET_VIBE_PLUS_APPLICATION_LIMIT_POPUP_SUMMARY_ACTIVE', 'MARKET_VIBE_PLUS_APPLICATION_LIMIT_POPUP_WARNING_ACTIVE', 'MARKET_VIBE_PLUS_APPLICATION_LIMIT_POPUP_ACTION_ACTIVE'];
+				const codes = this.presentation.variant === 'transition' ? ['MARKET_VIBE_PLUS_APPLICATION_LIMIT_POPUP_SUMMARY_TRANSITION_MSGVER_1', 'MARKET_VIBE_PLUS_APPLICATION_LIMIT_POPUP_ACTION_TRANSITION_MSGVER_1'] : ['MARKET_VIBE_PLUS_APPLICATION_LIMIT_POPUP_SUMMARY_ACTIVE_MSGVER_1', 'MARKET_VIBE_PLUS_APPLICATION_LIMIT_POPUP_WARNING_ACTIVE_MSGVER_1', 'MARKET_VIBE_PLUS_APPLICATION_LIMIT_POPUP_ACTION_ACTIVE_MSGVER_1'];
 				return codes.map(code => main_core.Loc.getMessage(code, replacements) ?? '').filter(text => text !== '');
 			},
 			transitionEndDate() {
 				if (this.presentation.transitionEndAt === null) {
 					return '';
 				}
-				const dateFormat = main_core.Loc.getMessage('MARKET_VIBE_PLUS_APPLICATION_LIMIT_POPUP_DATE_FORMAT') ?? 'j F';
-				return main_date.DateTimeFormat.format(`${dateFormat} Y`, this.presentation.transitionEndAt);
+				return main_date.DateTimeFormat.format(main_date.DateTimeFormat.getFormat('LONG_DATE_FORMAT') ?? 'j F Y', this.presentation.transitionEndAt);
 			},
 			ringLabel() {
 				return main_core.Loc.getMessage('MARKET_VIBE_PLUS_APPLICATION_LIMIT_POPUP_RING_LABEL', {
@@ -293,7 +292,7 @@ this.BX = this.BX || {};
 				};
 			},
 			showChangesInfo() {
-				BX.Helper.show('redirect=detail&code=26027119');
+				top.BX.Helper.show('redirect=detail&code=26027119');
 			}
 		},
 		template: `

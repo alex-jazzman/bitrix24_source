@@ -222,6 +222,7 @@ this.BX = this.BX || {};
 				application: {},
 				needInstallBeforeAdd: true,
 				ratingClickState: false,
+				addingReview: false,
 				feedbackBlock: null,
 				reviewPopup: null
 			};
@@ -238,7 +239,7 @@ this.BX = this.BX || {};
 				return this.application.WAS_INSTALLED && this.application.WAS_INSTALLED === 'Y';
 			},
 			showInstallState: function () {
-				return this.needInstallBeforeAdd && !this.appWasInstalled && !this.countReviews;
+				return this.needInstallBeforeAdd && !this.appWasInstalled && (!this.countReviews || this.addingReview);
 			},
 			canRatingClick: function () {
 				return this.canReview && !this.sendingReview;
@@ -281,6 +282,10 @@ this.BX = this.BX || {};
 				return currentStar <= parseInt(rating, 10);
 			},
 			addingReviewClick() {
+				if (this.needInstallBeforeAdd && !this.appWasInstalled) {
+					this.addingReview = true;
+					return;
+				}
 				if (this.reviewPopup) {
 					return;
 				}
@@ -298,10 +303,15 @@ this.BX = this.BX || {};
 				this.reviewPopup.mount(popupContainer);
 			},
 			cancelAddingReviewClick() {
+				this.addingReview = false;
 				if (this.reviewPopup) {
 					this.reviewPopup.unmount();
 					this.reviewPopup = null;
+					this.$refs.addReviewButton?.focus();
 				}
+			},
+			backToReviews() {
+				this.addingReview = false;
 			},
 			showNotify(text) {
 				BX.UI.Notification.Center.notify({
@@ -472,7 +482,9 @@ this.BX = this.BX || {};
 						</div>
 	
 						<div class="market-detail__app-rating_feedback-info"
+							 :class="{'market-detail__app-rating_feedback-info__back': addingReview}"
 							 v-if="countReviews"
+							 @click="backToReviews"
 						>{{ $Bitrix.Loc.getMessage('MARKET_RATING_JS_REVIEWS_TOTAL', { '#NUMBER#': countReviews }) }}
 						</div>
 					</div>
@@ -508,8 +520,11 @@ this.BX = this.BX || {};
 							<div class="market-detail__app-rating_feedback-ready"
 								 ref="marketFeedback"
 							>
-								<div class="market-detail__feedback-item market-detail__app-rating_add-feedback-btn"
+								<button type="button"
+									 ref="addReviewButton"
+									 class="market-detail__feedback-item market-detail__app-rating_add-feedback-btn"
 									 v-if="canReview"
+									 aria-haspopup="dialog"
 									 @click="addingReviewClick"
 								>
 										<span class="market-detail__app-rating_add-feedback-btn-icon">
@@ -523,7 +538,7 @@ this.BX = this.BX || {};
 									<span class="market-detail__app-rating_add-feedback-btn-text"
 											v-html="$Bitrix.Loc.getMessage('MARKET_RATING_JS_ADD_REVIEW')"
 									></span>
-								</div>
+								</button>
 
 								<RatingItem
 									v-for="review in application.REVIEWS.ITEMS"

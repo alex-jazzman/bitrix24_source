@@ -90,6 +90,7 @@ export const WeekBusySlot = {
 			if (
 				this.isFilterMode
 				|| this.isEditingBookingMode
+				|| this.busySlot.type === BusySlotType.Unavailable
 				|| this.busySlot.type === BusySlotType.IntersectionOverbooking
 				|| (!this.enabledOverbookingFeature && this.busySlot.type === BusySlotType.Intersection)
 			)

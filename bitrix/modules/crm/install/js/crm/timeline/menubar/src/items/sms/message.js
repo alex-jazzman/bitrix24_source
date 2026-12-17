@@ -5,6 +5,8 @@ import { type Backend, type Channel, type Editor as EditorType } from 'crm.messa
 
 import Item from '../../item';
 
+const RECEIVERS_CHANGED_EVENT = 'BX.Crm.MessageSender.ReceiverRepository:OnReceiversChanged';
+
 export type ResendParams = {
 	backend: Backend,
 	fromId: string,
@@ -22,6 +24,7 @@ export default class Message extends Item
 {
 	#renderPromise: ?Promise = null;
 	#editor: EditorType = null;
+	#isDestroyed: boolean = false;
 
 	createLayout(): HTMLElement
 	{
@@ -61,6 +64,10 @@ export default class Message extends Item
 		}
 
 		const { Editor } = await Runtime.loadExtension('crm.messagesender.editor');
+		if (this.#isDestroyed)
+		{
+			return;
+		}
 
 		/** @see BX.Crm.MessageSender.Editor */
 		this.#editor = new Editor({
@@ -69,8 +76,21 @@ export default class Message extends Item
 		});
 
 		await this.#editor.render();
+		// destroy() has already destroyed the editor
+		if (this.#isDestroyed)
+		{
+			return;
+		}
 
 		this.#bindEvents();
+	}
+
+	destroy(): void
+	{
+		super.destroy();
+		this.#isDestroyed = true;
+		EventEmitter.unsubscribe(RECEIVERS_CHANGED_EVENT, this.#onReceiversChanged);
+		this.#editor?.destroy();
 	}
 
 	#shouldRender(): boolean
@@ -91,18 +111,20 @@ export default class Message extends Item
 		;
 	}
 
+	#onReceiversChanged = (event: BaseEvent): void => {
+		const { item } = event.getData();
+
+		if (this.getEntityTypeId() !== item?.entityTypeId || this.getEntityId() !== item?.entityId)
+		{
+			return;
+		}
+
+		void this.#editor?.reload();
+	};
+
 	#bindEvents(): void
 	{
-		EventEmitter.subscribe('BX.Crm.MessageSender.ReceiverRepository:OnReceiversChanged', (event: BaseEvent) => {
-			const { item } = event.getData();
-
-			if (this.getEntityTypeId() !== item?.entityTypeId || this.getEntityId() !== item?.entityId)
-			{
-				return;
-			}
-
-			void this.#editor?.reload();
-		});
+		EventEmitter.subscribe(RECEIVERS_CHANGED_EVENT, this.#onReceiversChanged);
 
 		const hide = () => {
 			setTimeout(() => this.emitFinishEditEvent(), 50);

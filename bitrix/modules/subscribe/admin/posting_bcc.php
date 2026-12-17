@@ -98,7 +98,7 @@ $rsData->NavStart();
 $lAdmin->NavText($rsData->GetNavPrint(''));
 while ($arRes = $rsData->GetNext())
 {
-	$row =& $lAdmin->AddRow($arRes['EMAIL'], $arRes);
+	$row = $lAdmin->AddRow($arRes['EMAIL'], $arRes);
 	if ($arRes['SUBSCRIPTION_ID'] > 0)
 	{
 		$rs = CSubscription::GetByID($arRes['SUBSCRIPTION_ID']);

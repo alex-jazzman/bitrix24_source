@@ -1,4 +1,4 @@
-import { Loc } from 'main.core';
+import { Loc, Text } from 'main.core';
 import { AirButtonStyle } from 'ui.buttons';
 import { MessageBox, MessageBoxButtons } from 'ui.dialogs.messagebox';
 import { Center as NotificationCenter, Position } from 'ui.notification';
@@ -6,10 +6,14 @@ import { Dialog } from 'ui.system.dialog';
 
 import { catalogShareApi } from './catalog-share-api';
 import {
+	AUDIENCE_MESSAGES,
+	EXTERNAL_MESSAGES,
 	CatalogShareDialogView,
 	type EntitySelectorFactory,
 } from './catalog-share-dialog-view';
 import {
+	audienceAddsCompanyToChat,
+	externalAccessExpands,
 	CatalogShareStateMachine,
 	CatalogShareViewState,
 	type CatalogShareSnapshot,
@@ -17,6 +21,7 @@ import {
 } from './catalog-share-state';
 import {
 	Audience,
+	type ExternalModeValue,
 	type AudienceValue,
 	type CatalogLinkState,
 	type CatalogShareApplication,
@@ -121,6 +126,7 @@ export class CatalogShareDialog
 				onRetryShare: this.#handleRetryShare,
 				onRetryLink: this.#handleRetryLink,
 				onSelectAudience: this.#handleSelectAudience,
+				onSelectExternal: this.#handleSelectExternal,
 				onSetMembers: this.#handleSetMembers,
 				onSaveShare: this.#handleSaveShare,
 				onCopyApplicationLink: this.#handleCopyApplicationLink,
@@ -133,7 +139,8 @@ export class CatalogShareDialog
 			},
 		});
 
-		const rendering = this.#view.render(this.#machine.getSnapshot());
+		const snapshot = this.#machine.getSnapshot();
+		const rendering = this.#view.render(snapshot);
 		this.#dialog = new Dialog({
 			title: this.#getTitle(),
 			width: CATALOG_SHARE_DIALOG_WIDTH,
@@ -145,6 +152,7 @@ export class CatalogShareDialog
 				onAfterHide: this.#handleAfterHide,
 			},
 		});
+		this.#syncCloseConfirmation(snapshot);
 	}
 
 	static show(options: CatalogShareDialogOptions): CatalogShareDialog
@@ -381,6 +389,14 @@ export class CatalogShareDialog
 		this.#showLinkRevokeConfirmation();
 	}
 
+	#handleSelectExternal = (mode: ExternalModeValue): void => {
+		if (this.#machine.selectExternal(mode))
+		{
+			this.#syncDraft();
+			this.#render();
+		}
+	};
+
 	#handleSelectAudience = (audience: AudienceValue): void => {
 		if (this.#machine.selectAudience(audience))
 		{
@@ -483,6 +499,7 @@ export class CatalogShareDialog
 		this.#syncDraft();
 		const snapshot = this.#machine.getSnapshot();
 		this.#view.updateShareButton(snapshot);
+		this.#syncCloseConfirmation(snapshot);
 		if (snapshot.ownerOnlyConfirmationRequired)
 		{
 			this.#showConfirmation({
@@ -516,6 +533,104 @@ export class CatalogShareDialog
 			return;
 		}
 
+		const confirmation = this.#getSplitShareConfirmation();
+		if (confirmation !== null)
+		{
+			this.#showConfirmation({
+				...confirmation,
+				onConfirm: () => this.#startShareSave(),
+				onCancel: () => {},
+			});
+
+			return;
+		}
+
+		this.#startShareSave();
+	};
+
+	#getSplitShareConfirmation(): { title: string, description: string, confirmText: string } | null
+	{
+		const snapshot = this.#machine.getSnapshot();
+		const before = snapshot.share;
+		const after = snapshot.draftShare;
+		if (!before?.external || !after?.external)
+		{
+			return null;
+		}
+
+		const expandsExternal = externalAccessExpands(before.external.mode, after.external.mode);
+		const addsCompanyToChat = audienceAddsCompanyToChat(after.audience, before.portalAutoAddEnabled)
+			&& !audienceAddsCompanyToChat(before.audience, before.portalAutoAddEnabled);
+		if (!expandsExternal && !addsCompanyToChat)
+		{
+			return null;
+		}
+
+		const confirmation = {
+			...(addsCompanyToChat
+				? this.#getPendingAudienceConfirmationTexts({ ...snapshot, pendingAudience: after.audience })
+				: { title: Loc.getMessage('VIBECODECONNECTOR_CATALOG_ACCESS_TITLE'), description: '' }
+			),
+			confirmText: Loc.getMessage(addsCompanyToChat
+				? 'VIBECODECONNECTOR_CATALOG_SHARE_CONFIRM_APP_CHAT_BUTTON'
+				: 'VIBECODECONNECTOR_CATALOG_SHARE_CONFIRM_GLOBAL_BUTTON'),
+		};
+		if (!expandsExternal)
+		{
+			return confirmation;
+		}
+
+		const descriptions = [];
+		if (addsCompanyToChat)
+		{
+			descriptions.push(confirmation.description);
+		}
+		else if (this.#portalAccessExpands(before, after))
+		{
+			descriptions.push(Loc.getMessage('VIBECODECONNECTOR_CATALOG_SHARE_CONFIRM_PORTAL_CHANGE', {
+				'#BEFORE#': Loc.getMessage(AUDIENCE_MESSAGES[before.audience]),
+				'#AFTER#': Loc.getMessage(AUDIENCE_MESSAGES[after.audience]),
+			}));
+		}
+
+		if (before.external.mode === 'LEGACY')
+		{
+			descriptions.push(Loc.getMessage('VIBECODECONNECTOR_CATALOG_SHARE_CONFIRM_EXTERNAL_SET', {
+				'#AFTER#': Loc.getMessage(EXTERNAL_MESSAGES[after.external.mode]),
+			}));
+		}
+		else
+		{
+			descriptions.push(Loc.getMessage('VIBECODECONNECTOR_CATALOG_SHARE_CONFIRM_EXTERNAL_CHANGE', {
+				'#BEFORE#': Loc.getMessage(EXTERNAL_MESSAGES[before.external.mode]),
+				'#AFTER#': Loc.getMessage(EXTERNAL_MESSAGES[after.external.mode]),
+			}));
+		}
+
+		return { ...confirmation, description: descriptions.map((text) => Text.encode(text)).join('<br><br>') };
+	}
+
+	#portalAccessExpands(before: CatalogShareState, after: CatalogShareState): boolean
+	{
+		const audiences = [Audience.OwnerOnly, Audience.SpecificMembers, Audience.Portal];
+		if (before.audience !== after.audience)
+		{
+			return audiences.indexOf(after.audience) > audiences.indexOf(before.audience);
+		}
+
+		return after.audience === Audience.SpecificMembers && (
+			after.users.some((user) => !before.users.some(({ id }) => id === user.id))
+			|| after.departments.some((department) => !before.departments.some(({ id }) => id === department.id))
+		);
+	}
+
+	#startShareSave(): void
+	{
+		if (this.#saveRequest !== null || this.#destroyed)
+		{
+			return;
+		}
+
 		const request = this.#saveShare();
 		this.#saveRequest = request;
 		void request.finally(() => {
@@ -524,7 +639,7 @@ export class CatalogShareDialog
 				this.#saveRequest = null;
 			}
 		});
-	};
+	}
 
 	#handleCopyApplicationLink = (): void => {
 		if (this.#applicationLinkCopyRequest !== null || this.#destroyed)
@@ -1050,6 +1165,12 @@ export class CatalogShareDialog
 		this.#dialog.setContent(rendering.content);
 		this.#dialog.setLeftButtons(rendering.leftButtons);
 		this.#dialog.setRightButtons(rendering.rightButtons);
+		this.#syncCloseConfirmation(snapshot);
+	}
+
+	#syncCloseConfirmation(snapshot: CatalogShareSnapshot): void
+	{
+		this.#dialog?.setCloseConfirmation(this.#view.isShareSaveAvailable(snapshot) ? {} : null);
 	}
 
 	#getErrorCode(error: mixed): string

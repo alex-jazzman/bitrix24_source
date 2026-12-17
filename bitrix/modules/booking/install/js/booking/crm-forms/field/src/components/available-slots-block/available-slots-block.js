@@ -2,8 +2,9 @@ import { Loader } from 'main.loader';
 
 import { locMixin } from 'booking.component.mixin.loc-mixin';
 
+import { createOccupancy } from '../../lib/create-occupancy';
 import { SlotsCreator } from '../../lib/slots-creator';
-import { Occupancy, createOccupancy } from '../../occupancy';
+import { Occupancy } from '../../occupancy';
 import { ResourceSlotsUiBlock } from '../resource-slots-ui-block/resource-slots-ui-block';
 import type { ResourceSlotsUiBlockSelectEventPayload } from '../resource-slots-ui-block/resource-slots-ui-block';
 import './available-slots-block.css';
@@ -191,6 +192,7 @@ export const AvailableSlotsBlock = {
 					v-for="resource in visibleResources"
 					:key="resource.resourceId"
 					:date="date"
+					:timezone="timezone"
 					:resource="resource.resource"
 					:resourceSlots="resource.slots"
 					:class="{

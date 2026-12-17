@@ -47,10 +47,47 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		[im_v2_const.SystemFolderCode.vibecodeApp]: im_v2_const.Layout.vibecodeApp
 	};
 
-	// Layouts that belong to folders as such and open straight as a folder layout. The remaining system
-	// folders (copilot, channels, task chats, collabs) are navigation menu items with a section layout of
-	// their own. The list is closed and manual: a new folder layout is added here on purpose.
+	// (im/.ai/knowledge-base/notes/hidden-folder-sections.md)
+	const FolderCodeByChatType = {
+		[im_v2_const.ChatType.taskComments]: im_v2_const.SystemFolderCode.tasksTask,
+		[im_v2_const.ChatType.lines]: im_v2_const.SystemFolderCode.openlines,
+		[im_v2_const.ChatType.calendar]: im_v2_const.SystemFolderCode.meeting
+	};
+
+	// The list is closed and manual: a new folder layout is added here on purpose.
 	const FolderLayouts = new Set([im_v2_const.Layout.folder, im_v2_const.Layout.folderAll]);
+
+	// Folders whose section stays under the person even when the folder is hidden, because the place of
+	// regular chats has nothing to draw their screen with: the open lines are drawn by the open-lines
+	// module, and an operator moved to the regular chats loses the header of the line, the panels of
+	// taking, transferring and closing the dialog and the textarea of an operator.
+	//
+	// Not the same question as FOLDER_CODES_WITHOUT_OWN_SOURCE_IN_ALL below, and the two sets are not
+	// meant to converge: this one asks what the regular chats cannot draw, that one asks what the
+	// composition of "All" carries. The open lines answer yes to both, and that is a coincidence of two
+	// reasons, not one reason twice (im/.ai/knowledge-base/notes/hidden-folder-sections.md)
+	const FOLDER_CODES_KEEPING_SECTION_WHEN_HIDDEN = Object.freeze([im_v2_const.SystemFolderCode.openlines]);
+
+	// Folders that give "All" no source of their own, so the notice of a hide must not promise their
+	// chats there. The sources "All" knows are written on the server once, at bootstrap
+	// ({@see AllFolder::getDefaultDefinition}), and the showcase of channels is not among them: hiding it
+	// leaves the person the channels they are in - those arrive through the source of channels - and
+	// takes away the rest of the open chats of the company, which the showcase alone carried.
+	//
+	// A hand-written list and not an answer read from data: the hide is what switches the source on, so
+	// the question is what the folder could contribute at all, and that definition stays on the server.
+	// Carrying the flag in the data of every folder was declined twice, 14 and 16 October 2026. The twin
+	// of this list lives in the mobile client, in controller/recent/service/lib/folder-composition.
+	//
+	// Not the same question as FOLDER_CODES_KEEPING_SECTION_WHEN_HIDDEN above: the showcase of channels
+	// belongs here and not there, because the regular chats draw a channel chat perfectly well.
+	const FOLDER_CODES_WITHOUT_OWN_SOURCE_IN_ALL = Object.freeze([im_v2_const.SystemFolderCode.openlines, im_v2_const.SystemFolderCode.openChannel]);
+
+	// The code is found by inverting the forward resolver, never by matching the two strings
+	// (im/.ai/knowledge-base/notes/hidden-folder-sections.md)
+	const findFolderCodeByLayoutName = layoutName => {
+		return Object.values(im_v2_const.SystemFolderCode).find(code => FolderManager.getLayoutByFolderCode(code) === layoutName) ?? null;
+	};
 	const FolderManager = {
 		getMaxFolders() {
 			return getFolderLimits().maxFolders;
@@ -64,23 +101,37 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		getMaxPinnedChats() {
 			return getFolderLimits().maxPinnedChats;
 		},
-		// Snapshot of the server rule, already in web chat type values: the client neither copies nor
-		// extends it. An empty snapshot closes everything instead of opening everything - the check here is
-		// a hint of the interface, and the server refuses a forbidden composition on its own anyway.
 		getAllowedChatTypes() {
 			const {
 				folders
 			} = im_v2_application_core.Core.getApplicationData();
 			return main_core.Type.isArrayFilled(folders.allowedTypes) ? folders.allowedTypes : [];
 		},
-		// Compare only with chat.type of the chats model: the raw REST type of a one-to-one dialog is
-		// 'private', which the web ChatType enum does not have. ChatTypeItem names the meaning of the value
-		// and does not close the set: the extended chat type comes from the pair "literal + ENTITY_TYPE",
-		// and an unregistered pair makes the ENTITY_TYPE itself the extended type
-		// (TypeRegistry::getFallback), so chats of applications, bots and external integrations carry a
-		// type outside the enum and simply find no match here.
+		// Compared with chat.type of the chats model, which holds a narrower set of values than the server
+		// (im/.ai/knowledge-base/notes/hidden-folder-sections.md)
 		canChatBeInFolder(chatType) {
 			return this.getAllowedChatTypes().includes(chatType);
+		},
+		// A property of the folder itself, not of the stored composition.
+		hasOwnSourceInAll(folderCode) {
+			// An unknown code gets the old notice instead of a promise of chats: the set above is the only
+			// thing that could answer for a folder of a newer server, and it does not list it.
+			if (!Object.values(im_v2_const.SystemFolderCode).includes(folderCode)) {
+				return false;
+			}
+			return !FOLDER_CODES_WITHOUT_OWN_SOURCE_IN_ALL.includes(folderCode);
+		},
+		// The stored composition, the pair of `hasOwnSourceInAll` above. The folder and its source in "All"
+		// carry different codes and show one recent section (see SystemFolderCode), so the source is found by
+		// that section - among the sections the list of "All" itself is built from.
+		hasEnabledSourceInAll(folderCode) {
+			const folder = im_v2_application_core.Core.getStore().getters['recent/folders/getByCode'](folderCode);
+			const allFolder = im_v2_application_core.Core.getStore().getters['recent/folders/getByCode'](im_v2_const.SystemFolderCode.all);
+			if (!folder || !allFolder) {
+				return false;
+			}
+			const sectionsOfAll = im_v2_application_core.Core.getStore().getters['recent/folders/getSourceSections'](allFolder.id);
+			return sectionsOfAll.includes(folder.definition.recentSection);
 		},
 		isFolderLimitReached() {
 			const personalFolderCount = im_v2_application_core.Core.getStore().getters['recent/folders/getPersonalCount'];
@@ -96,10 +147,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				name: im_v2_const.Layout.createFolder
 			});
 		},
-		// One entry for a folder about to leave the navigation, deleted or hidden alike, called while the
-		// folder is still in the registry: its layout is resolved from the folder itself, so a system folder
-		// and the composite one are recognized the same way a personal folder is. A folder with no layout of
-		// its own cannot be open, and a folder already gone from the registry has nothing left to resolve.
+		// Called while the folder is still in the registry: its layout is resolved from the folder itself.
 		handleOpenedFolder(folderId) {
 			const folder = im_v2_application_core.Core.getStore().getters['recent/folders/getById'](folderId);
 			const folderLayout = folder ? this.getFolderLayout(folder) : null;
@@ -128,21 +176,82 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			}
 			return LayoutBySystemFolderCode[folderCode] ?? null;
 		},
-		// The layout of a system folder that the strip actually shows, asked by the entries that route a
-		// chat by its type instead of by a click on a folder. Unlike `getLayoutByFolderCode`, which names
-		// the layout a code stands for, this one first asks whether that folder exists here: the portal
-		// switch of a system folder reaches the client only as the presence of the folder in the registry
-		// - no feature option carries it - and a layout named for a folder outside the strip would open a
-		// tab with no tile behind it. A folder absent or hidden - by the system or by the person - means null,
-		// and the caller falls back to its own rule.
-		getVisibleSystemFolderLayout(folderCode) {
-			const isInStrip = im_v2_application_core.Core.getStore().getters['recent/folders/getVisibleList'].some(folder => {
-				return folder.code === folderCode;
-			});
-			if (!isInStrip) {
-				return null;
+		// The only home of the rule: the visible and hidden lists of the folders model ask it too, so a new
+		// reason for a folder to be out of sight is added here and nowhere else.
+		isFolderVisible(folder) {
+			return Boolean(folder) && !folder.hiddenBySystem && !folder.hiddenByUser;
+		},
+		// The one question answered here: in which list the chat of this layout is shown. The folder of
+		// its section while that folder is on the panel, the place of regular chats while it is not, and
+		// the section as asked when the chat would be shown nowhere there. A layout carrying no chat has
+		// nothing to place and comes back untouched - the section asked for is opened as named, and that
+		// is the entry of a person into the section and not a chat taking them there
+		// (im/.ai/knowledge-base/notes/hidden-folder-sections.md)
+		resolveVisibleLayout(layout) {
+			if (!im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isChatFoldersWebAvailable)) {
+				return layout;
 			}
-			return this.getLayoutByFolderCode(folderCode);
+			if (!main_core.Type.isStringFilled(layout.entityId)) {
+				return layout;
+			}
+
+			// An empty registry is the window before the folders arrive just as much as a portal that
+			// publishes none, and neither may throw the person out of the section asked for.
+			const folders = im_v2_application_core.Core.getStore().getters['recent/folders/getList'];
+			if (folders.length === 0) {
+				return layout;
+			}
+			let folder = null;
+			if (layout.name === im_v2_const.Layout.folder) {
+				// A personal folder is told apart by the section name, not by the id in the params
+				// (im/.ai/knowledge-base/notes/hidden-folder-sections.md)
+				folder = im_v2_application_core.Core.getStore().getters['recent/folders/getById'](layout.params?.folderId);
+			} else {
+				const folderCode = findFolderCodeByLayoutName(layout.name);
+				if (!folderCode) {
+					return layout;
+				}
+				folder = im_v2_application_core.Core.getStore().getters['recent/folders/getByCode'](folderCode);
+			}
+			if (this.isFolderVisible(folder)) {
+				return layout;
+			}
+			if (folder && FOLDER_CODES_KEEPING_SECTION_WHEN_HIDDEN.includes(folder.code)) {
+				return layout;
+			}
+
+			// (im/.ai/knowledge-base/notes/hidden-folder-sections.md)
+			return {
+				...this.getRegularChatsLayout(),
+				entityId: layout.entityId,
+				contextId: layout.contextId ?? 0
+			};
+		},
+		// The section a chat of such a type is shown in. Whether the person can reach that section is a
+		// different question, answered by `resolveVisibleLayout` when the layout is written.
+		getLayoutByChatType(chatType) {
+			const folderCode = FolderCodeByChatType[chatType];
+			return folderCode ? this.getLayoutByFolderCode(folderCode) : null;
+		},
+		// The section a chat opened by its type goes to from the section the person is in. A chat of a type with
+		// a folder goes to the section of that folder, everything else where regular chats live now. The one
+		// exception keeps a person in "All" while "All" shows chats of that folder: only the chat changes.
+		// Not a rule of `resolveVisibleLayout` - it cannot tell this opening from the tile of Meetings, which
+		// opens its section together with the chat opened there last.
+		resolveLayoutByChatType(chatType, currentLayout) {
+			const layoutName = this.getLayoutByChatType(chatType);
+			if (!layoutName) {
+				return this.getRegularChatsLayout();
+			}
+			const isAllOpen = currentLayout.name === im_v2_const.Layout.folderAll;
+			if (isAllOpen && this.hasEnabledSourceInAll(FolderCodeByChatType[chatType])) {
+				return {
+					name: im_v2_const.Layout.folderAll
+				};
+			}
+			return {
+				name: layoutName
+			};
 		},
 		getPersonalFolderLayout(folderId) {
 			return {
@@ -152,10 +261,8 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				}
 			};
 		},
-		// Single resolver for any folder. Layout params carry the folder id only for personal folders:
-		// there are many of them under one layout name, and the id is what tells them apart. Every other
-		// folder owns its layout name alone and needs no discriminator.
-		// No layout for the folder code means the folder has no section of its own - nothing to open.
+		// Layout params carry the folder id only for personal folders: there are many of them under one
+		// layout name, and the id is what tells them apart.
 		getFolderLayout(folder) {
 			if (folder.type === im_v2_const.FolderType.personal) {
 				return this.getPersonalFolderLayout(folder.id);
@@ -176,9 +283,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 		openPersonalFolder(folderId) {
 			void im_v2_lib_layout.LayoutManager.getInstance().setLayout(this.getPersonalFolderLayout(folderId));
 		},
-		// The layout of the user's main place, asked by every entry that sends the user back and not only
-		// by the start of the session. No rule (folders feature off or nothing visible) means null, and the
-		// caller keeps today's behavior.
+		// No rule - folders off or nothing visible - means null, and the caller keeps its own fallback.
 		getDefaultLayout() {
 			if (!im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isChatFoldersWebAvailable)) {
 				return null;
@@ -192,10 +297,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 			}
 			return this.getFolderLayout(firstFolder);
 		},
-		// The place where a plain chat lives now, asked by every entry that opens one. Unlike the default
-		// layout above, this one always answers: the result goes straight into setLayout and the call sites
-		// keep no fallback of their own. It never looks at the current layout - the only question it
-		// answers is where a plain chat is shown.
+		// Never looks at the current layout: the only question it answers is where a plain chat is shown.
 		getRegularChatsLayout() {
 			const allFolder = im_v2_application_core.Core.getStore().getters['recent/folders/getByCode'](im_v2_const.SystemFolderCode.all);
 			// The composition of the All folder belongs to the server, so a folder left without one
@@ -205,15 +307,10 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				name: im_v2_const.Layout.chat
 			};
 		},
-		// The glyph of a folder, drawn by the source rows of the composition screen; the tile of the folder bar
-		// paints its own by a CSS modifier. The table binding a code to a glyph is large enough to live in a
-		// file of its own, and the manager keeps it behind one entry.
 		getFolderIcon(folderCode) {
 			return getIconByFolderCode(folderCode);
 		},
-		// The only entry to the composition screen of the composite folder, so the layout name stays here and
-		// not in the surfaces that open it. The screen finds the folder by its code on its own - the caller has
-		// nothing to pass, and the right to open is decided by the caller, not here.
+		// The right to open the screen is decided by the caller, not here.
 		openAllFolderSettings() {
 			void im_v2_lib_layout.LayoutManager.getInstance().setLayout({
 				name: im_v2_const.Layout.folderAllSettings

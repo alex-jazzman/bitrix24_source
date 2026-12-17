@@ -1,227 +1,122 @@
-import { Event, Loc, Tag, Type, Reflection } from 'main.core';
+import { Event } from 'main.core';
 import { EventEmitter } from 'main.core.events';
-import { Popup, type PopupOptions } from 'main.popup';
-import { Headline, Text } from 'ui.system.typography';
+import { type PopupOptions } from 'main.popup';
+import { defineComponent, type PropType } from 'ui.vue3';
+import { HeadlineSm, TextMd } from 'ui.system.typography.vue';
 
-import { Core } from 'im.v2.application.core';
-import { PromoId } from 'im.v2.const';
+import { MessengerPopup } from 'im.v2.component.elements.popup';
+import { EventType, PromoId } from 'im.v2.const';
 import { Analytics } from 'im.v2.lib.analytics';
 import { PromoManager } from 'im.v2.lib.promo';
 
 import './css/bitrix-gpt-agent-promo.css';
 
-const COPILOT_ITEM_ID = 'copilot';
-const MORE_MENU_SHOW_EVENT = 'BX.Main.InterfaceButtons:onMoreMenuShow';
-const ARROW_HALF_WIDTH = 18;
+const POPUP_ID = 'im-bitrix-gpt-agent-promo';
+const POPUP_WIDTH = 440;
+const POPUP_BORDER_RADIUS = '16px';
+// The core popup places the arrow 41px from its edge and the popup 40px left of the folder.
+const POPUP_OFFSET_LEFT = 30;
 
-export type BitrixGptAgentPromoOptions = {
-	onClose?: () => void;
-};
-
-export class BitrixGptAgentPromo
-{
-	static #current: BitrixGptAgentPromo | null = null;
-
-	static show(options: BitrixGptAgentPromoOptions = {}): void
+// @vue/component
+export const BitrixGptAgentPromo = defineComponent({
+	name: 'BitrixGptAgentPromo',
+	components: { MessengerPopup, HeadlineSm, TextMd } as {
+		MessengerPopup: typeof MessengerPopup;
+		HeadlineSm: typeof HeadlineSm;
+		TextMd: typeof TextMd;
+	},
+	props: {
+		/** @type HTMLElement */
+		bindElement: {
+			type: Object as PropType<HTMLElement>,
+			required: true,
+		},
+	},
+	emits: ['close'],
+	data(): { isClosing: boolean }
 	{
-		BitrixGptAgentPromo.#current = new BitrixGptAgentPromo(options);
-		BitrixGptAgentPromo.#current.#show();
-	}
-
-	static close(): void
+		return { isClosing: false };
+	},
+	computed: {
+		POPUP_ID: () => POPUP_ID,
+		popupConfig(): PopupOptions
+		{
+			return {
+				bindElement: this.bindElement,
+				bindOptions: { position: 'bottom' },
+				width: POPUP_WIDTH,
+				offsetLeft: POPUP_OFFSET_LEFT,
+				offsetTop: -12,
+				angle: true,
+				autoHide: false,
+				closeByEsc: true,
+				closeIcon: { top: '4px', right: '4px' },
+				padding: 0,
+				background: 'var(--ui-color-accent-soft-element-blue)',
+				borderRadius: POPUP_BORDER_RADIUS,
+				contentBorderRadius: POPUP_BORDER_RADIUS,
+				designSystemContext: '--ui-context-content-dark',
+				className: 'bx-im-bitrix-gpt-agent-promo__scope',
+			};
+		},
+		title(): string
+		{
+			return this.loc('IM_ELEMENTS_BITRIX_GPT_AGENT_PROMO_TITLE', {
+				'#COPILOT_AGENT_NAME#': this.$store.getters['copilot/getAgentName'],
+			});
+		},
+	},
+	mounted()
 	{
-		BitrixGptAgentPromo.#current?.close();
-	}
-
-	#options: BitrixGptAgentPromoOptions;
-	#menu: any | null;
-	#bindElement: HTMLElement | null;
-	#interactionHandler: () => void;
-	#popup: Popup;
-	#moreMenuShowHandler: (() => void) | null = null;
-
-	constructor(options: BitrixGptAgentPromoOptions)
+		Event.bind(this.bindElement, 'click', this.onBindElementClick);
+		EventEmitter.subscribe(EventType.messenger.onClose, this.onMessengerClose);
+		Analytics.getInstance().bitrixGptAgentPromo.onPopupView();
+		void PromoManager.getInstance().markAsWatched(PromoId.bitrixGptAgent);
+	},
+	beforeUnmount()
 	{
-		this.#options = options;
-		this.#menu = BitrixGptAgentPromo.#resolveTopMenu();
-		this.#bindElement = BitrixGptAgentPromo.#resolveBindElement();
-		this.#interactionHandler = () => {
+		this.isClosing = true;
+		Event.unbind(this.bindElement, 'click', this.onBindElementClick);
+		EventEmitter.unsubscribe(EventType.messenger.onClose, this.onMessengerClose);
+	},
+	methods: {
+		onMessengerClose(): void
+		{
+			this.$emit('close');
+		},
+		onBindElementClick(): void
+		{
 			Analytics.getInstance().bitrixGptAgentPromo.onButtonClick();
-			this.close();
-		};
-		this.#popup = new Popup(this.#getPopupConfig());
-	}
+			this.$emit('close');
+		},
+		onClose(): void
+		{
+			if (this.isClosing)
+			{
+				return;
+			}
 
-	close(): void
-	{
-		this.#popup.destroy();
-	}
-
-	#show(): void
-	{
-		this.#popup.show();
-		this.#alignAngleToBindElement();
-	}
-
-	#getPopupConfig(): PopupOptions
-	{
-		const bindElement = this.#bindElement;
-
-		return {
-			id: 'im-bitrix-gpt-agent-promo',
-			className: 'bx-im-bitrix-gpt-agent-promo__scope',
-			content: BitrixGptAgentPromo.#getContent(),
-			designSystemContext: '--ui-context-content-dark',
-			width: 440,
-			closeIcon: { top: '4px', right: '4px' },
-			autoHide: false,
-			closeByEsc: true,
-			animation: 'fading',
-			overlay: false,
-			padding: 0,
-			background: 'var(--ui-color-accent-soft-element-blue)',
-			borderRadius: '16px',
-			bindElement,
-			cacheable: false,
-			bindOptions: { position: 'top' },
-			angle: bindElement ? { offset: 0 } : undefined,
-			offsetTop: -12,
-			events: {
-				onAfterPopupShow: () => {
-					this.#trackInteractions();
-					Analytics.getInstance().bitrixGptAgentPromo.onPopupView();
-					void PromoManager.getInstance().markAsWatched(PromoId.bitrixGptAgent);
-				},
-				onPopupClose: () => {
-					Analytics.getInstance().bitrixGptAgentPromo.onPopupClose();
-				},
-				onPopupDestroy: () => {
-					this.#untrackInteractions();
-					if (BitrixGptAgentPromo.#current === this)
-					{
-						BitrixGptAgentPromo.#current = null;
-					}
-
-					if (Type.isFunction(this.#options.onClose))
-					{
-						this.#options.onClose();
-					}
-				},
-			},
-		};
-	}
-
-	static #getContent(): HTMLElement
-	{
-		const titleText = Loc.getMessage('IM_ELEMENTS_BITRIX_GPT_AGENT_PROMO_TITLE', {
-			'#COPILOT_AGENT_NAME#': Core.getStore().getters['copilot/getAgentName'],
-		});
-
-		const title = Headline.render(titleText ?? '', {
-			size: 'sm',
-			className: 'bx-im-bitrix-gpt-agent-promo__title',
-		});
-
-		const text = Text.render(Loc.getMessage('IM_ELEMENTS_BITRIX_GPT_AGENT_PROMO_TEXT') ?? '', {
-			size: 'md',
-			className: 'bx-im-bitrix-gpt-agent-promo__text',
-		});
-
-		return Tag.render`
+			// MessengerPopup reports both close and destroy for a user dismissal.
+			this.isClosing = true;
+			Analytics.getInstance().bitrixGptAgentPromo.onPopupClose();
+			this.$emit('close');
+		},
+		loc(phraseCode: string, replacements: Record<string, string> = {}): string
+		{
+			return this.$Bitrix.Loc.getMessage(phraseCode, replacements);
+		},
+	},
+	template: `
+		<MessengerPopup :id="POPUP_ID" :config="popupConfig" @close="onClose">
 			<div class="bx-im-bitrix-gpt-agent-promo__container">
 				<div class="bx-im-bitrix-gpt-agent-promo__image"></div>
 				<div class="bx-im-bitrix-gpt-agent-promo__content">
-					${title}
-					${text}
+					<HeadlineSm className="bx-im-bitrix-gpt-agent-promo__title">{{ title }}</HeadlineSm>
+					<TextMd className="bx-im-bitrix-gpt-agent-promo__text">
+						{{ loc('IM_ELEMENTS_BITRIX_GPT_AGENT_PROMO_TEXT') }}
+					</TextMd>
 				</div>
 			</div>
-		`;
-	}
-
-	#alignAngleToBindElement(): void
-	{
-		if (!this.#bindElement)
-		{
-			return;
-		}
-
-		const bindRect = this.#bindElement.getBoundingClientRect();
-		const popupRect = this.#popup.getPopupContainer().getBoundingClientRect();
-		const offset = Math.round(bindRect.left + bindRect.width / 2 - popupRect.left - ARROW_HALF_WIDTH);
-
-		this.#popup.setAngle({ offset });
-	}
-
-	#trackInteractions(): void
-	{
-		if (!this.#menu || !this.#bindElement)
-		{
-			return;
-		}
-
-		if (this.#isBoundToMoreButton())
-		{
-			this.#moreMenuShowHandler = () => {
-				Analytics.getInstance().bitrixGptAgentPromo.onButtonClick();
-				this.close();
-			};
-			EventEmitter.subscribe(this.#menu, MORE_MENU_SHOW_EVENT, this.#moreMenuShowHandler);
-
-			return;
-		}
-
-		Event.bind(this.#bindElement, 'click', this.#interactionHandler);
-	}
-
-	#untrackInteractions(): void
-	{
-		if (this.#isBoundToMoreButton())
-		{
-			if (this.#menu && this.#moreMenuShowHandler)
-			{
-				EventEmitter.unsubscribe(this.#menu, MORE_MENU_SHOW_EVENT, this.#moreMenuShowHandler);
-			}
-
-			return;
-		}
-
-		if (this.#bindElement)
-		{
-			Event.unbind(this.#bindElement, 'click', this.#interactionHandler);
-		}
-	}
-
-	#isBoundToMoreButton(): boolean
-	{
-		return this.#bindElement !== null
-			&& this.#menu !== null
-			&& this.#bindElement === (this.#menu.getMoreButton?.() ?? null);
-	}
-
-	static #resolveTopMenu(): any
-	{
-		const menuManager: any = Reflection.getClass('BX.Main.interfaceButtonsManager');
-
-		return menuManager?.getById('chat-menu') ?? menuManager?.getById('top_menu_id_collaboration') ?? null;
-	}
-
-	static #resolveBindElement(): HTMLElement | null
-	{
-		const menu = BitrixGptAgentPromo.#resolveTopMenu();
-		if (!menu)
-		{
-			return null;
-		}
-
-		const moreButton = menu.getMoreButton() ?? null;
-		const copilotItem = menu.getItemById(COPILOT_ITEM_ID);
-		if (!copilotItem)
-		{
-			return moreButton;
-		}
-
-		const isUsable = menu.isVisibleItem(copilotItem) && copilotItem.offsetParent !== null;
-
-		return isUsable ? copilotItem : moreButton;
-	}
-}
+		</MessengerPopup>
+	`,
+});

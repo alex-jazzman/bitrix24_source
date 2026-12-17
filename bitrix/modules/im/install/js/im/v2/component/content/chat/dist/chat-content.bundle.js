@@ -207,7 +207,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					:placeholder="loc('IM_CONTENT_AIASSISTANT_TEXTAREA_PLACEHOLDER_MSGVER_1')"
 					:withMarket="false"
 					:withEdit="false"
-					:withUploadMenu="false"
+					:withFileUpload="false"
+					:withQuickActions="false"
 					:withSmileSelector="false"
 					:withKeyboardNavigation="withKeyboardNavigation"
 				>
@@ -372,11 +373,11 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	// порог «пользователь ушёл от низа ленты» — как в макете GenuiBoard (kanaly/page-subscribe-blur)
 	const SCROLL_BOTTOM_THRESHOLD = 8;
 	// зазор между последним постом и верхом бара в состоянии покоя
-	const FEED_RESERVE_GAP = 12;
+	const SCROLL_RESERVE_GAP = 12;
 	// резерв ленты в компактном состоянии (бар навсегда поджат после подписки и первого скролла)
-	const COMPACT_FEED_RESERVE = 64;
+	const COMPACT_SCROLL_RESERVE = 64;
 	const CONTENT_WITH_BAR_CLASS = '--with-channel-subscribe-bar';
-	const FEED_RESERVE_PROPERTY = '--im-channel-subscribe-bar-reserve';
+	const SCROLL_RESERVE_PROPERTY = '--im-channel-subscribe-bar-reserve';
 
 	// @vue/component
 	const ChannelSubscribeBar = {
@@ -482,18 +483,18 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				this.checkTextDismissal();
 			},
 			compactReserveActive() {
-				this.updateFeedReserve();
+				this.updateScrollReserve();
 			}
 		},
 		mounted() {
 			void this.$nextTick(() => {
-				this.attachFeedListener();
-				this.initFeedReserve();
+				this.attachScrollListener();
+				this.initScrollReserve();
 			});
 		},
 		beforeUnmount() {
-			this.detachFeedListener();
-			this.clearFeedReserve();
+			this.detachScrollListener();
+			this.clearScrollReserve();
 		},
 		methods: {
 			async onSubscribeClick() {
@@ -536,45 +537,45 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					this.textDismissed = true;
 				}
 			},
-			attachFeedListener() {
-				this.detachFeedListener();
-				this.feedElement = this.getContentElement()?.querySelector('.bx-im-dialog-chat__scroll-container');
-				if (!this.feedElement) {
+			attachScrollListener() {
+				this.detachScrollListener();
+				this.scrollContainer = this.getContentElement()?.querySelector('.bx-im-dialog-chat__scroll-container');
+				if (!this.scrollContainer) {
 					return;
 				}
-				this.feedElement.addEventListener('scroll', this.onFeedScroll, {
+				this.scrollContainer.addEventListener('scroll', this.onScroll, {
 					passive: true
 				});
-				this.onFeedScroll();
+				this.onScroll();
 			},
-			detachFeedListener() {
-				this.feedElement?.removeEventListener('scroll', this.onFeedScroll);
-				this.feedElement = null;
+			detachScrollListener() {
+				this.scrollContainer?.removeEventListener('scroll', this.onScroll);
+				this.scrollContainer = null;
 			},
-			onFeedScroll() {
-				const feed = this.feedElement;
-				if (!feed) {
+			onScroll() {
+				const scrollContainer = this.scrollContainer;
+				if (!scrollContainer) {
 					return;
 				}
-				const distanceToBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight;
+				const distanceToBottom = scrollContainer.scrollHeight - scrollContainer.scrollTop - scrollContainer.clientHeight;
 				this.scrolled = distanceToBottom > SCROLL_BOTTOM_THRESHOLD;
 			},
-			initFeedReserve() {
+			initScrollReserve() {
 				this.getContentElement()?.classList.add(CONTENT_WITH_BAR_CLASS);
 				// высота бара оседает асинхронно (шрифты, стили кнопки) — держим резерв в синхроне
-				this.resizeObserver = new ResizeObserver(() => this.updateFeedReserve());
+				this.resizeObserver = new ResizeObserver(() => this.updateScrollReserve());
 				this.resizeObserver.observe(this.$el);
-				this.updateFeedReserve();
+				this.updateScrollReserve();
 			},
-			updateFeedReserve() {
+			updateScrollReserve() {
 				const contentElement = this.getContentElement();
 				if (!contentElement) {
 					return;
 				}
-				const reserve = this.compactReserveActive ? COMPACT_FEED_RESERVE : this.$el.offsetHeight + FEED_RESERVE_GAP;
-				contentElement.style.setProperty(FEED_RESERVE_PROPERTY, `${reserve}px`);
+				const reserve = this.compactReserveActive ? COMPACT_SCROLL_RESERVE : this.$el.offsetHeight + SCROLL_RESERVE_GAP;
+				contentElement.style.setProperty(SCROLL_RESERVE_PROPERTY, `${reserve}px`);
 			},
-			clearFeedReserve() {
+			clearScrollReserve() {
 				this.resizeObserver?.disconnect();
 				this.resizeObserver = null;
 				const contentElement = this.getContentElement();
@@ -582,7 +583,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					return;
 				}
 				contentElement.classList.remove(CONTENT_WITH_BAR_CLASS);
-				contentElement.style.removeProperty(FEED_RESERVE_PROPERTY);
+				contentElement.style.removeProperty(SCROLL_RESERVE_PROPERTY);
 			},
 			getContentElement() {
 				return this.$el?.closest?.('.bx-im-content-chat__content');
@@ -1403,6 +1404,369 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	`
 	};
 
+	// at page zoom the scroll comes back fractional: a pixel either way is rounding, not a move of the person
+	const SCROLL_ROUNDING_PX = 1;
+
+	/**
+	 * A BitrixGPT chat holds its question at the top: markup appearing or growing above the question carries it
+	 * down, and this manager gives every such shift back by moving the scroll the same way.
+	 * Mechanic and the seams it uses: im/.ai/knowledge-base/architecture/web-frontend/architecture.md
+	 */
+	class CopilotScrollManager extends im_v2_component_dialog_chat.ScrollManager {
+		static events = {
+			...im_v2_component_dialog_chat.ScrollManager.events,
+			onQuestionRelease: 'onQuestionRelease'
+		};
+		#bottomSpace = null;
+		#questionId = null;
+		// looked up once and kept: a lookup walks the whole list of messages
+		#questionElement = null;
+		#lastQuestionTop = null;
+		#messageListResizeObserver = null;
+		#availableScrollHeight = null;
+		#handlingScrollEvent = false;
+		setBottomSpace(element) {
+			this.#bottomSpace = element;
+		}
+
+		// called before the scroll to the question: with the hold already in place, a scroll to its own
+		// number keeps the question instead of letting it go the way a jump to another one does
+		holdQuestion(messageId) {
+			this.#questionId = messageId;
+			this.#questionElement = null;
+			this.#lastQuestionTop = this.#readQuestionTop();
+			this.#watchMessageList();
+		}
+
+		/**
+		 * The place is kept rather than read again: under the new number the question is not drawn yet, and a
+		 * place read here would come out empty.
+		 */
+		updateQuestionId(messageId) {
+			if (!this.#holdsQuestion()) {
+				return;
+			}
+			this.#questionId = messageId;
+			this.#questionElement = null;
+		}
+
+		/**
+		 * Every ask measures the place of the bottom space and the height of the window - a layout read of the
+		 * whole feed - while inside one scroll event nothing but the scroll itself has moved.
+		 */
+		getAvailableScrollHeight() {
+			if (!this.#handlingScrollEvent) {
+				return super.getAvailableScrollHeight();
+			}
+			this.#availableScrollHeight ??= super.getAvailableScrollHeight();
+			return this.#availableScrollHeight;
+		}
+		onRawScroll() {
+			this.#handlingScrollEvent = true;
+			try {
+				super.onRawScroll();
+			} finally {
+				this.#handlingScrollEvent = false;
+				this.#availableScrollHeight = null;
+			}
+		}
+		getContentScrollHeight() {
+			if (!this.#bottomSpace) {
+				return super.getContentScrollHeight();
+			}
+			return this.#bottomSpace.offsetTop;
+		}
+		keepsItsPosition() {
+			return this.#holdsQuestion() || super.keepsItsPosition();
+		}
+		keepsContentAtBottom() {
+			return false;
+		}
+		onMovedByUser() {
+			if (!this.#holdsQuestion()) {
+				return;
+			}
+			const questionScroll = this.#readQuestionScroll();
+			const questionLeftTheMarkup = questionScroll === null;
+			if (questionLeftTheMarkup) {
+				this.#releaseQuestion();
+				return;
+			}
+			const shift = this.container.scrollTop - questionScroll;
+			const isRounding = Math.abs(shift) <= SCROLL_ROUNDING_PX;
+			if (isRounding) {
+				return;
+			}
+			const movedUp = shift < 0;
+			const contentGoesOnBelow = !this.#showsContentEnd(questionScroll);
+			if (movedUp || contentGoesOnBelow) {
+				this.#releaseQuestion();
+				return;
+			}
+			this.adjustScrollBy(-shift);
+		}
+		scrollToBottom() {
+			this.#releaseQuestion();
+			super.scrollToBottom();
+		}
+		animatedScrollToBottom() {
+			this.#releaseQuestion();
+			super.animatedScrollToBottom();
+		}
+
+		// a question put at the top comes here with its hold already set, so its own number keeps it
+		scrollToMessage(messageId, params = {}) {
+			if (!this.#holdsThisQuestion(messageId)) {
+				this.#releaseQuestion();
+			}
+			super.scrollToMessage(messageId, params);
+		}
+		animatedScrollToMessage(messageId, params = {}) {
+			if (!this.#holdsThisQuestion(messageId)) {
+				this.#releaseQuestion();
+			}
+			return super.animatedScrollToMessage(messageId, params);
+		}
+		destroy() {
+			this.#forgetQuestion();
+			super.destroy();
+			this.#bottomSpace = null;
+		}
+		#holdsQuestion() {
+			return this.#questionId !== null;
+		}
+		#holdsThisQuestion(messageId) {
+			return this.#holdsQuestion() && messageId === this.#questionId;
+		}
+		#releaseQuestion() {
+			if (!this.#holdsQuestion()) {
+				return;
+			}
+			this.#forgetQuestion();
+			this.emit(CopilotScrollManager.events.onQuestionRelease);
+		}
+
+		// letting the state go is separate from telling the chat about it, so a closed chat is let go without
+		// a word and nothing depends on who is still listening by then
+		#forgetQuestion() {
+			this.#unwatchMessageList();
+			this.#questionId = null;
+			this.#questionElement = null;
+			this.#lastQuestionTop = null;
+		}
+		#keepQuestionInPlace() {
+			const previousTop = this.#lastQuestionTop;
+			if (!this.#holdsQuestion() || previousTop === null) {
+				return;
+			}
+			const currentTop = this.#readQuestionTop();
+			// Doing nothing here is deliberate: the gap covers the frames where the question is missing between
+			// its two numbers and comes back by itself, and switching the watch off would forget a live question
+			if (currentTop === null) {
+				return;
+			}
+			const shift = currentTop - previousTop;
+			const questionDidNotMove = shift === 0;
+			if (questionDidNotMove) {
+				return;
+			}
+			this.adjustScrollBy(shift);
+			this.#lastQuestionTop = currentTop;
+		}
+		#readQuestionScroll() {
+			const question = this.#getQuestionElement();
+			return question ? this.getScrollPosition(question) : null;
+		}
+
+		// Exact, with no allowance of the kind a question about where the scroll stands would make: an allowance
+		// would give back a move down that did show the last lines
+		#showsContentEnd(scrollTop) {
+			return scrollTop >= this.getAvailableScrollHeight();
+		}
+		#readQuestionTop() {
+			return this.#getQuestionElement()?.offsetTop ?? null;
+		}
+		#getQuestionElement() {
+			// A node taken out of the document answers `offsetTop` with a zero instead of nothing, so a kept
+			// element has to be dropped the moment it leaves
+			// (im/.ai/knowledge-base/notes/detached-node-layout-reading.md)
+			if (this.#questionElement && !this.#questionElement.isConnected) {
+				this.#questionElement = null;
+			}
+			this.#questionElement ??= this.getDomElementById(this.#questionId);
+			return this.#questionElement;
+		}
+		#watchMessageList() {
+			this.#unwatchMessageList();
+			const messageList = this.messageListElement;
+			if (!messageList) {
+				im_v2_lib_logger.Logger.warn('CopilotScrollManager: no message list from the chat, the question is not kept in place');
+				return;
+			}
+			this.#messageListResizeObserver = new ResizeObserver(() => this.#keepQuestionInPlace());
+			this.#messageListResizeObserver.observe(messageList);
+		}
+		#unwatchMessageList() {
+			this.#messageListResizeObserver?.disconnect();
+			this.#messageListResizeObserver = null;
+		}
+	}
+
+	// @vue/component
+	const CopilotDialog = {
+		name: 'CopilotDialog',
+		components: {
+			ChatDialog: im_v2_component_dialog_chat.ChatDialog
+		},
+		props: {
+			dialogId: {
+				type: String,
+				default: ''
+			}
+		},
+		data() {
+			return {
+				questionId: null,
+				isStartScrollEnded: false,
+				pendingQuestionId: null
+			};
+		},
+		computed: {
+			dialog() {
+				return this.$store.getters['chats/get'](this.dialogId, true);
+			},
+			// the question is the last own message: it is there while the message is still being sent
+			lastOwnMessageId() {
+				const message = this.$store.getters['messages/getLastOwnMessage'](this.dialog?.chatId);
+				return message?.id ?? null;
+			},
+			needsBottomSpace() {
+				return this.questionId !== null && !this.dialog?.hasNextPage;
+			},
+			isQuestionAtTopAvailable() {
+				return im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isBitrixGptScrollPinAvailable) && im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isBitrixGptV2Available);
+			}
+		},
+		watch: {
+			lastOwnMessageId(messageId, previousMessageId) {
+				this.onLastOwnMessageIdChange(messageId, previousMessageId);
+			}
+		},
+		created() {
+			if (!this.isQuestionAtTopAvailable) {
+				return;
+			}
+
+			// kept out of the reactive state: the manager is handed over as it was built
+			this.copilotScrollManager = new CopilotScrollManager();
+			// read while the dialog is born: the main window drops the mark of a send as soon as the swap of
+			// the start screen has rendered, long before the start scroll ends
+			// (im/.ai/knowledge-base/notes/chat-open-scroll-position.md)
+			this.isOpenedBySend = this.$store.getters['copilot/isChatOpenedBySend'](this.dialogId) || this.$store.getters['copilot/isWidgetChatOpenedBySend'](this.dialogId);
+		},
+		mounted() {
+			if (!this.isQuestionAtTopAvailable) {
+				return;
+			}
+			this.copilotScrollManager.setBottomSpace(this.$refs.bottomSpace);
+			this.copilotScrollManager.subscribe(CopilotScrollManager.events.onQuestionRelease, this.onQuestionRelease);
+		},
+		beforeUnmount() {
+			if (!this.isQuestionAtTopAvailable) {
+				return;
+			}
+
+			// the manager itself is not destroyed here: it was handed over to the dialog, which destroys it
+			this.copilotScrollManager.unsubscribe(CopilotScrollManager.events.onQuestionRelease, this.onQuestionRelease);
+		},
+		methods: {
+			onLastOwnMessageIdChange(messageId, previousMessageId) {
+				if (!this.isQuestionAtTopAvailable) {
+					return;
+				}
+				if (!this.isNewQuestion(messageId, previousMessageId)) {
+					// With nothing to rename to, the manager keeps the number it has: it finds nothing in the markup
+					// under it and lets the question go at the first move of the person
+					const holdsQuestion = this.questionId !== null;
+					const questionIsStillInTheChat = messageId !== null;
+					if (holdsQuestion && questionIsStillInTheChat) {
+						this.copilotScrollManager.updateQuestionId(messageId);
+						this.questionId = messageId;
+					}
+					return;
+				}
+				if (!this.isStartScrollEnded) {
+					this.pendingQuestionId = messageId;
+					return;
+				}
+				void this.holdQuestionAtTop(messageId);
+			},
+			onQuestionRelease() {
+				this.questionId = null;
+			},
+			onStartScrollEnd() {
+				this.isStartScrollEnded = true;
+				const questionFromStartScreen = this.isOpenedBySend ? this.lastOwnMessageId : null;
+				const questionId = this.pendingQuestionId ?? questionFromStartScreen;
+				this.pendingQuestionId = null;
+				if (!questionId) {
+					return;
+				}
+				void this.holdQuestionAtTop(questionId, {
+					animated: !this.isOpenedBySend
+				});
+			},
+			isNewQuestion(messageId, previousMessageId) {
+				if (!messageId) {
+					return false;
+				}
+				const isRealIdOfTheSameQuestion = Boolean(previousMessageId) && !this.$store.getters['messages/isRealMessage'](previousMessageId) && this.$store.getters['messages/isRealMessage'](messageId);
+				if (isRealIdOfTheSameQuestion) {
+					return false;
+				}
+				const isFirstOwnMessage = !previousMessageId;
+				const isPreviousStillInChat = Boolean(this.$store.getters['messages/getById'](previousMessageId)?.id);
+				const isAnotherOwnMessage = isFirstOwnMessage || isPreviousStillInChat;
+				const isSentFromHere = !this.$store.getters['messages/isRealMessage'](messageId);
+				const isLastInChat = messageId === this.dialog?.lastMessageId;
+				return isAnotherOwnMessage && (isSentFromHere || isLastInChat);
+			},
+			async holdQuestionAtTop(messageId, {
+				animated = true
+			} = {}) {
+				this.questionId = messageId;
+				// the bottom space below the content appears in this render: only after it does the scroll have
+				// somewhere to go
+				await this.$nextTick();
+				this.copilotScrollManager.holdQuestion(messageId);
+				if (animated) {
+					void this.copilotScrollManager.animatedScrollToMessage(messageId);
+					return;
+				}
+				this.copilotScrollManager.scrollToMessage(messageId);
+			}
+		},
+		template: `
+		<ChatDialog
+			v-if="isQuestionAtTopAvailable"
+			:dialogId="dialogId"
+			:scrollManager="copilotScrollManager"
+			@startScrollEnd="onStartScrollEnd"
+		>
+			<template #after-message-list>
+				<div
+					ref="bottomSpace"
+					class="bx-im-copilot-dialog__bottom-space"
+					:class="{ '--active': needsBottomSpace }"
+					data-testid="im-copilot-dialog-bottom-space"
+					aria-hidden="true"
+				></div>
+			</template>
+		</ChatDialog>
+		<ChatDialog v-else :dialogId="dialogId"/>
+	`
+	};
+
 	const POPUP_ID$1 = 'im-add-to-chat-hint-popup';
 
 	// @vue/component
@@ -2006,6 +2370,11 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			isExpanded: {
 				type: Boolean,
 				default: true
+			},
+			// prototype: the row of the request goes out of reach while the dictation runs
+			isLocked: {
+				type: Boolean,
+				default: false
 			}
 		},
 		emits: ['clearMode'],
@@ -2031,6 +2400,9 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				return ui_iconSet_api_core.Outline.AI_STARS;
 			},
 			chipDesign() {
+				if (this.isLocked) {
+					return ui_system_chip_vue.ChipDesign.OutlineNoAccent;
+				}
 				if (this.isTempChat) {
 					return ui_system_chip_vue.ChipDesign.Outline;
 				}
@@ -2051,7 +2423,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		},
 		methods: {
 			toggleMenu() {
-				if (this.isTempChat) {
+				if (this.isLocked || this.isTempChat) {
 					return;
 				}
 				const menuChipElement = this.$refs.button?.$el;
@@ -2061,7 +2433,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				this.isMenuOpen = true;
 			},
 			clearMode() {
-				if (this.isTempChat) {
+				if (this.isLocked || this.isTempChat) {
 					return;
 				}
 				this.$emit('clearMode');
@@ -2073,7 +2445,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		template: `
 		<ToolbarHint 
 			:text="loc('IM_CONTENT_COPILOT_MODE_BUTTON_HINT')" 
-			:hintEnabled="!isExpanded && !isMenuOpen"
+			:hintEnabled="!isExpanded && !isMenuOpen && !isLocked"
 		>
 			<Chip
 				ref="button"
@@ -2093,6 +2465,17 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	};
 
 	const COPILOT_ANALYTICS_CONTEXT = 'copilot_chat';
+
+	// mirrors IMAGE_STACK_LIMIT of ui.system.chip: the chip trims the stack on its own, the component
+	// only counts the connections that did not fit into it
+	const ICON_STACK_LIMIT = 3;
+
+	// what the save of McpSelection reports back: the status of the set it settled on and, for a
+	// refusal, which refusal it was
+
+	// the selector describes a connection of the set while the loaded list holds it; a connection
+	// outside that list arrives with its id alone
+
 	const AriaLive = {
 		polite: 'polite',
 		assertive: 'assertive'
@@ -2113,6 +2496,11 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			isExpanded: {
 				type: Boolean,
 				default: true
+			},
+			// prototype: the row of the request goes out of reach while the dictation runs
+			isLocked: {
+				type: Boolean,
+				default: false
 			}
 		},
 		data() {
@@ -2130,64 +2518,152 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			isRestoreAvailable() {
 				return im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isAiAssistantMcpSelectionRestoreAvailable);
 			},
-			mcpAuth() {
-				return this.$store.getters['copilot/chats/getMcpAuth'](this.dialogId);
+			// the rollout flag checks the server and answers yes next to an older build of aiassistant as
+			// well, so the selector itself has to say that it understands a set
+			isMultiSelectAvailable() {
+				return im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.aiAssistantMcpMultiSelectAvailable) && aiassistant_mcpSelector.McpSelector.SUPPORTS_MULTIPLE_SELECTION === true;
+			},
+			storedMcpAuths() {
+				return this.$store.getters['copilot/chats/getMcpAuths'](this.dialogId);
+			},
+			// without multi select the client shows and sends the first connection of the restored set alone
+			displayedMcpAuths() {
+				return this.isMultiSelectAvailable ? this.storedMcpAuths : this.storedMcpAuths.slice(0, 1);
 			},
 			selectionStatus() {
 				return this.$store.getters['copilot/chats/getMcpSelectionStatus'](this.dialogId);
 			},
-			hasSelectedMcpAuth() {
-				return Boolean(this.mcpAuth?.id);
+			selectedCount() {
+				return this.displayedMcpAuths.length;
 			},
-			isMcpAuthConfirmedByServer() {
-				return this.$store.getters['copilot/chats/isMcpAuthConfirmed'](this.dialogId);
+			hasSelectedMcpAuths() {
+				return this.selectedCount > 0;
 			},
-			awaitsMcpAuthConfirmation() {
-				return this.isRestoreAvailable && !this.isMcpAuthConfirmedByServer;
+			areMcpAuthsConfirmedByServer() {
+				return this.$store.getters['copilot/chats/areMcpAuthsConfirmed'](this.dialogId);
+			},
+			awaitsMcpAuthsConfirmation() {
+				return this.isRestoreAvailable && !this.areMcpAuthsConfirmedByServer;
+			},
+			// an unavailable connection drops out of the chip set, while the selector keeps it: a build
+			// of aiassistant that does not report availability marks nothing as unavailable
+			outgoingMcpAuths() {
+				if (this.awaitsMcpAuthsConfirmation) {
+					return [];
+				}
+				return this.displayedMcpAuths.filter(mcpAuth => mcpAuth.available !== false);
+			},
+			hasOutgoingMcpAuths() {
+				return this.outgoingMcpAuths.length > 0;
 			},
 			outgoingMcpAuthId() {
-				if (this.awaitsMcpAuthConfirmation) {
-					return null;
-				}
-				return this.mcpAuth?.id ?? null;
+				return this.outgoingMcpAuths[0]?.id ?? null;
 			},
-			hasOutgoingMcpAuth() {
-				return this.outgoingMcpAuthId !== null;
+			// the selector gets the stored set as it is, connections marked unavailable included:
+			// otherwise there is no way to remove them, and the first pick would replace the whole set
+			selectorAuthIds() {
+				if (!this.isRestoreAvailable) {
+					return [];
+				}
+				if (this.isMultiSelectAvailable) {
+					return this.storedMcpAuths.map(mcpAuth => mcpAuth.id);
+				}
+				return this.outgoingMcpAuthId === null ? [] : [this.outgoingMcpAuthId];
+			},
+			// only the first read of the chat leaves the user with nothing to edit; a save of a choice
+			// already made keeps the chip as it was
+			isRestoring() {
+				return this.isRestoreAvailable && this.selectionStatus === im_v2_const.CopilotMcpSelectionStatus.restoring;
+			},
+			// the chat is being read or a choice is being written: either way the server has not answered
+			isSelectionInFlight() {
+				return [im_v2_const.CopilotMcpSelectionStatus.restoring, im_v2_const.CopilotMcpSelectionStatus.saving].includes(this.selectionStatus);
 			},
 			chipDesign() {
+				if (this.isLocked) {
+					return ui_system_chip_vue.ChipDesign.OutlineNoAccent;
+				}
+				if (this.isRestoring) {
+					return ui_system_chip_vue.ChipDesign.Disabled;
+				}
 				if (this.isRestoreAvailable && this.hasFailedSelection) {
 					return ui_system_chip_vue.ChipDesign.OutlineAlert;
 				}
-				return this.hasOutgoingMcpAuth ? ui_system_chip_vue.ChipDesign.OutlineAccent2 : ui_system_chip_vue.ChipDesign.Outline;
+				if (this.hasPartialSelection) {
+					return ui_system_chip_vue.ChipDesign.OutlineWarning;
+				}
+				return this.hasOutgoingMcpAuths ? ui_system_chip_vue.ChipDesign.OutlineAccent2 : ui_system_chip_vue.ChipDesign.Outline;
 			},
 			hasFailedSelection() {
 				return [im_v2_const.CopilotMcpSelectionStatus.error, im_v2_const.CopilotMcpSelectionStatus.unavailable].includes(this.selectionStatus);
 			},
+			// a part of the set is unavailable: the chip warns about it but keeps working, so this is
+			// neither a refusal nor a reason to change the clear button
+			hasPartialSelection() {
+				return this.isRestoreAvailable && this.selectionStatus === im_v2_const.CopilotMcpSelectionStatus.partial;
+			},
+			// the set is edited in the selector, so clearing stays with a single choice and with a refusal
 			withClear() {
 				if (!this.isRestoreAvailable) {
-					return this.hasSelectedMcpAuth;
+					return this.hasSelectedMcpAuths;
 				}
-				return this.hasOutgoingMcpAuth || this.hasFailedSelection;
+				if (this.isRestoring) {
+					return false;
+				}
+				if (this.hasFailedSelection) {
+					return true;
+				}
+				return this.hasOutgoingMcpAuths && this.selectedCount === 1;
+			},
+			// the stack is drawn by ui.system.chip itself; until its images prop arrives the chip names
+			// the connections instead, and nothing but this check has to change
+			isImageStackSupported() {
+				return Object.hasOwn(ui_system_chip_vue.Chip.props, 'images');
+			},
+			// a connection without an icon has nothing to put into the stack
+			stackImages() {
+				if (this.selectedCount < 2) {
+					return [];
+				}
+				return this.displayedMcpAuths.filter(mcpAuth => Boolean(mcpAuth.icon)).map(mcpAuth => ({
+					src: mcpAuth.icon,
+					alt: ''
+				}));
+			},
+			isStacked() {
+				return this.isImageStackSupported && this.stackImages.length > 0;
+			},
+			overflowCount() {
+				if (!this.isStacked) {
+					return 0;
+				}
+				return this.selectedCount - Math.min(this.stackImages.length, ICON_STACK_LIMIT);
+			},
+			singleMcpAuth() {
+				return this.selectedCount === 1 ? this.displayedMcpAuths[0] : null;
 			},
 			defaultIcon() {
-				if (this.mcpIcon) {
+				if (this.mcpIcon || this.isStacked) {
 					return null;
 				}
 				return ui_iconSet_api_core.Outline.MCP;
 			},
+			// without the stack the chip wears the icon of the connection it names — the first of the set
+			leadMcpAuth() {
+				return this.isStacked ? null : this.displayedMcpAuths[0] ?? null;
+			},
 			mcpIcon() {
-				if (!this.mcpAuth?.icon) {
+				if (!this.leadMcpAuth?.icon) {
 					return null;
 				}
 				return {
-					src: this.mcpAuth.icon,
+					src: this.leadMcpAuth.icon,
 					alt: ''
 				};
 			},
+			// the restoring set says nothing: the chip is simply inactive until the server answers
 			statusLabel() {
 				switch (this.selectionStatus) {
-					case im_v2_const.CopilotMcpSelectionStatus.restoring:
-						return this.loc('IM_CONTENT_COPILOT_MCP_STATUS_RESTORING');
 					case im_v2_const.CopilotMcpSelectionStatus.error:
 						return this.loc('IM_CONTENT_COPILOT_MCP_STATUS_ERROR');
 					case im_v2_const.CopilotMcpSelectionStatus.unavailable:
@@ -2196,32 +2672,81 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 						return null;
 				}
 			},
+			selectedNames() {
+				return this.displayedMcpAuths.map(mcpAuth => mcpAuth.name).join(', ');
+			},
 			selectionLabel() {
-				if (this.isRestoreAvailable && this.statusLabel && !this.hasOutgoingMcpAuth) {
+				if (this.isRestoreAvailable && this.statusLabel) {
 					return this.statusLabel;
 				}
-				return this.mcpAuth?.name ?? this.loc('IM_CONTENT_COPILOT_MCP_INTEGRATIONS');
+				if (this.selectedCount === 0) {
+					return this.loc('IM_CONTENT_COPILOT_MCP_INTEGRATIONS');
+				}
+				if (this.selectedCount === 1) {
+					return this.singleMcpAuth.name;
+				}
+
+				// without the stack the chip names the first connection and counts the rest: a list of
+				// names fills the whole composer and is trimmed to nothing readable anyway
+				if (!this.isStacked) {
+					return this.loc('IM_CONTENT_COPILOT_MCP_NAME_WITH_MORE_COUNT', {
+						'#NAME#': this.displayedMcpAuths[0].name,
+						'#COUNT#': String(this.selectedCount - 1)
+					});
+				}
+				if (this.overflowCount === 0) {
+					return '';
+				}
+				return this.loc('IM_CONTENT_COPILOT_MCP_MORE_COUNT', {
+					'#COUNT#': String(this.overflowCount)
+				});
 			},
-			isStatusLabelMovedToHint() {
-				return this.isRestoreAvailable && Boolean(this.statusLabel) && this.hasOutgoingMcpAuth;
+			// a status takes the chip over, so the names it covers are only left in the hint
+			areNamesMovedToHint() {
+				return this.isRestoreAvailable && Boolean(this.statusLabel) && this.hasSelectedMcpAuths;
+			},
+			partialLabel() {
+				return this.hasPartialSelection ? this.loc('IM_CONTENT_COPILOT_MCP_STATUS_PARTIAL') : null;
+			},
+			// the partial status leaves the chip text alone, unlike the statuses that take the chip over,
+			// so it only goes in front of the names in the hint
+			hintStatusLabel() {
+				if (this.areNamesMovedToHint) {
+					return this.statusLabel;
+				}
+				return this.hasSelectedMcpAuths ? this.partialLabel : null;
 			},
 			chipText() {
 				return this.selectionLabel;
 			},
 			hintText() {
-				return this.isStatusLabelMovedToHint ? this.statusLabel : this.selectionLabel;
+				if (this.hintStatusLabel) {
+					return `${this.hintStatusLabel}: ${this.selectedNames}`;
+				}
+				return this.hasSelectedMcpAuths ? this.selectedNames : this.selectionLabel;
+			},
+			// the chip is read out in full even when it shows a stack or a counter instead of the names
+			chipAriaLabel() {
+				return this.chipText === this.hintText ? null : this.hintText;
+			},
+			selectedCountText() {
+				return this.locPlural('IM_CONTENT_COPILOT_MCP_SELECTED_COUNT', this.selectedCount);
+			},
+			announcedText() {
+				return this.statusLabel ?? this.partialLabel ?? this.selectedCountText;
 			},
 			announcedSelection() {
 				return {
 					dialogId: this.dialogId,
-					status: this.selectionStatus
+					status: this.selectionStatus,
+					authIds: this.outgoingMcpAuths.map(mcpAuth => mcpAuth.id).join(',')
 				};
 			},
 			isHintEnabled() {
 				if (this.isSelectorOpened) {
 					return false;
 				}
-				return this.isStatusLabelMovedToHint || !this.isExpanded;
+				return this.isStacked || Boolean(this.hintStatusLabel) || !this.isExpanded;
 			}
 		},
 		watch: {
@@ -2236,27 +2761,62 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					this.awaitsSettledStatus = false;
 					return;
 				}
-				this.announceStatus();
+				this.announceSelection();
 			}
 		},
 		created() {
 			this.awaitsSettledStatus = this.selectionStatus === im_v2_const.CopilotMcpSelectionStatus.restoring;
+			this.builtSelectorAuthIds = [];
 		},
 		beforeUnmount() {
 			this.selector?.destroy();
 		},
 		methods: {
-			announceStatus() {
-				if (!this.isRestoreAvailable || !this.statusLabel) {
+			// a connection the selector could not describe is completed from the stored set: the set got
+			// into the selector out of it. A connection missing on both sides is left out — an empty name
+			// on the chip is worse than a missing connection
+			toMcpAuth({
+				authId,
+				mcp,
+				auth
+			}) {
+				const id = auth?.id ?? authId ?? null;
+				if (id === null) {
+					return null;
+				}
+				if (auth) {
+					return {
+						id,
+						name: auth.name,
+						icon: mcp?.iconUrl ?? null
+					};
+				}
+				const storedMcpAuth = this.storedMcpAuths.find(mcpAuth => mcpAuth.id === id);
+				if (!storedMcpAuth) {
+					return null;
+				}
+				return {
+					id,
+					name: storedMcpAuth.name,
+					icon: storedMcpAuth.icon
+				};
+			},
+			announceSelection() {
+				if (!this.isRestoreAvailable) {
 					return;
 				}
 				const politeness = this.selectionStatus === im_v2_const.CopilotMcpSelectionStatus.error ? AriaLive.assertive : AriaLive.polite;
-				ui_a11y.LiveAnnouncer.announce(this.statusLabel, politeness);
+				ui_a11y.LiveAnnouncer.announce(this.announcedText, politeness);
 			},
 			toggle() {
 				im_v2_lib_analytics.Analytics.getInstance().copilot.onMcpIntegrationClick(this.dialogId);
 				if (this.isSelectorOpened) {
 					this.selector?.hide();
+					return;
+				}
+
+				// a selector opened over a set still being restored would edit an empty one
+				if (this.isRestoring) {
 					return;
 				}
 				if (this.isRestoreAvailable && this.hasFailedSelection) {
@@ -2269,15 +2829,24 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					this.clear();
 					return;
 				}
-				this.setMcpAuth(mcpAuth);
+				this.saveMcpAuths([mcpAuth]);
 			},
-			// the selector takes its selected auth id only at construction, so it is rebuilt, not reused,
-			// once the store moved on
+			// the selection of the whole set arrives at once and replaces it as a whole
+			onMcpSelectionChange(mcpAuths) {
+				this.builtSelectorAuthIds = mcpAuths.map(mcpAuth => mcpAuth.id);
+				if (mcpAuths.length === 0) {
+					this.clear();
+					return;
+				}
+				this.saveMcpAuths(mcpAuths);
+			},
+			// the selector takes its selected auth ids only at construction, so it is rebuilt, not reused,
+			// once the store moved on. A selection still in flight is not a set the store settled on.
 			isSelectorOutdated() {
-				if (!this.isRestoreAvailable || this.selectionStatus === im_v2_const.CopilotMcpSelectionStatus.restoring) {
+				if (!this.isRestoreAvailable || this.isSelectionInFlight) {
 					return false;
 				}
-				return this.selectorAuthId !== this.outgoingMcpAuthId;
+				return this.builtSelectorAuthIds.join(',') !== this.selectorAuthIds.join(',');
 			},
 			getSelector() {
 				if (this.selector && !this.isSelectorOutdated()) {
@@ -2298,19 +2867,6 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 						agentMode: false
 					},
 					events: {
-						onSelect: event => {
-							const {
-								auth,
-								mcp
-							} = event.getData();
-							const selectedMcpAuth = auth ? {
-								id: auth.id,
-								name: auth.name,
-								icon: mcp.iconUrl
-							} : null;
-							this.selectorAuthId = selectedMcpAuth?.id ?? null;
-							this.onMcpAuthChange(selectedMcpAuth);
-						},
 						onHide: () => {
 							this.isSelectorOpened = false;
 						},
@@ -2319,12 +2875,45 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 						}
 					}
 				};
-				if (this.isRestoreAvailable) {
-					selectorOptions.selectedAuthId = this.outgoingMcpAuthId;
+
+				// onSelect fires per added connection and serves the hints of the assistant, so the set
+				// is taken from onChange alone
+				if (this.isMultiSelectAvailable) {
+					selectorOptions.multiple = true;
+					selectorOptions.events.onChange = event => {
+						const {
+							selection
+						} = event.getData();
+						const mcpAuths = selection.map(entity => this.toMcpAuth(entity)).filter(mcpAuth => mcpAuth !== null);
+						this.onMcpSelectionChange(mcpAuths);
+					};
+				} else {
+					selectorOptions.events.onSelect = event => {
+						const {
+							auth,
+							mcp
+						} = event.getData();
+						const selectedMcpAuth = auth ? this.toMcpAuth({
+							auth,
+							mcp
+						}) : null;
+						this.builtSelectorAuthIds = selectedMcpAuth ? [selectedMcpAuth.id] : [];
+						this.onMcpAuthChange(selectedMcpAuth);
+					};
 				}
-				this.selectorAuthId = this.isRestoreAvailable ? this.outgoingMcpAuthId : null;
-				this.selector = new aiassistant_mcpSelector.McpSelector(selectorOptions);
+				if (this.isRestoreAvailable) {
+					if (this.isMultiSelectAvailable) {
+						selectorOptions.selectedAuthIds = this.selectorAuthIds;
+					} else {
+						selectorOptions.selectedAuthId = this.outgoingMcpAuthId;
+					}
+				}
+				this.builtSelectorAuthIds = this.selectorAuthIds;
+				this.selector = this.createSelector(selectorOptions);
 				return this.selector;
+			},
+			createSelector(selectorOptions) {
+				return new aiassistant_mcpSelector.McpSelector(selectorOptions);
 			},
 			getMcpSelectionService() {
 				if (!this.mcpSelectionService) {
@@ -2332,20 +2921,64 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				}
 				return this.mcpSelectionService;
 			},
-			setMcpAuth(mcpAuth) {
+			saveMcpAuths(mcpAuths) {
 				if (this.isRestoreAvailable) {
-					void this.getMcpSelectionService().save({
-						dialogId: this.dialogId,
-						mcpAuth
-					});
+					void this.saveSelection(mcpAuths);
 				} else {
-					this.$store.dispatch('copilot/chats/setMcpAuth', {
+					this.$store.dispatch('copilot/chats/setMcpAuths', {
 						dialogId: this.dialogId,
-						mcpAuth,
+						mcpAuths,
 						confirmed: true
 					});
 				}
 				im_v2_lib_analytics.Analytics.getInstance().copilot.onChangeMCP(this.dialogId);
+			},
+			// the service rolls the set back to the last confirmed one by itself, so the only thing left
+			// here is to tell the user which refusal it was
+			async saveSelection(mcpAuths) {
+				const result = await this.getMcpSelectionService().save({
+					dialogId: this.dialogId,
+					mcpAuths
+				});
+				this.syncSelectorWithConfirmedSet(result);
+				this.showSaveRefusal(result, mcpAuths);
+			},
+			// the open selector holds the set the user edits, so it follows the answer of the server, a
+			// refusal included; a superseded save reports a selection still in flight, and the save that
+			// overtook it answers for the set instead. A closed selector is rebuilt on the next opening.
+			syncSelectorWithConfirmedSet(result) {
+				if (!this.isMultiSelectAvailable || !this.isSelectorOpened) {
+					return;
+				}
+				if ([im_v2_const.CopilotMcpSelectionStatus.restoring, im_v2_const.CopilotMcpSelectionStatus.saving].includes(result.status)) {
+					return;
+				}
+				this.builtSelectorAuthIds = this.selectorAuthIds;
+				this.selector?.setSelectedAuthIds(this.selectorAuthIds);
+			},
+			// a refusal the user cannot act on stays the error state of the chip and says nothing more
+			showSaveRefusal(result, mcpAuths) {
+				const {
+					errorCode,
+					failedAuthId
+				} = result;
+				if (errorCode === im_v2_const.CopilotMcpSelectionError.authIdsInvalid) {
+					im_v2_lib_notifier.Notifier.copilot.onMcpLimitExceeded();
+					return;
+				}
+				if (errorCode !== im_v2_const.CopilotMcpSelectionError.authNotAvailable) {
+					return;
+				}
+
+				// the store already holds the confirmed set again, so the name is taken from the set the
+				// user has just picked
+				const failedMcpAuth = mcpAuths.find(mcpAuth => mcpAuth.id === failedAuthId);
+				if (!failedMcpAuth) {
+					return;
+				}
+				im_v2_lib_notifier.Notifier.copilot.onMcpAuthUnavailable({
+					name: failedMcpAuth.name
+				});
 			},
 			// the way back from the error state must not depend on a call that can fail the same way
 			dismissFailedSelectionLocally() {
@@ -2355,30 +2988,44 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				});
 			},
 			clear() {
-				if (this.isRestoreAvailable && this.hasFailedSelection && !this.hasSelectedMcpAuth) {
+				if (this.isRestoreAvailable && this.hasFailedSelection && !this.hasSelectedMcpAuths) {
 					this.dismissFailedSelectionLocally();
 					return;
 				}
-				const hadSelectedMcpAuth = this.hasSelectedMcpAuth;
+				const hadSelectedMcpAuths = this.hasSelectedMcpAuths;
 				if (this.isRestoreAvailable) {
 					void this.getMcpSelectionService().clear(this.dialogId);
 				} else {
-					this.$store.dispatch('copilot/chats/clearMcpAuth', this.dialogId);
+					this.$store.dispatch('copilot/chats/clearMcpAuths', this.dialogId);
 				}
-				if (hadSelectedMcpAuth) {
+				if (hadSelectedMcpAuths) {
 					im_v2_lib_analytics.Analytics.getInstance().copilot.onChangeMCP(this.dialogId);
 				}
 			},
-			// the selector re-emits the cleared selection through onSelect, which runs clear() itself
+			// the set is cleared here instead of waiting for an event back from the selector: which event
+			// it re-emits on clear is its own business, the selector is only told to stay in step
 			onChipClearClick() {
+				if (this.isMultiSelectAvailable) {
+					this.clear();
+					this.selector?.clear();
+					return;
+				}
+
+				// the selector re-emits the cleared selection through onSelect, which runs clear() itself
 				if (this.selector) {
 					this.selector.clear();
 					return;
 				}
 				this.clear();
 			},
-			loc(phraseCode) {
-				return this.$Bitrix.Loc.getMessage(phraseCode);
+			loc(phraseCode, replacements = null) {
+				return this.$Bitrix.Loc.getMessage(phraseCode, replacements);
+			},
+			// plural forms live on the Loc of main.core: $Bitrix.Loc has no getMessagePlural at all
+			locPlural(phraseCode, count) {
+				return main_core.Loc.getMessagePlural(phraseCode, count, {
+					'#COUNT#': String(count)
+				});
 			}
 		},
 		template: `
@@ -2391,11 +3038,13 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				ref="chip"
 				data-testid="copilot-mcp-chip"
 				:text="chipText"
+				:aria-label="chipAriaLabel"
 				:trimmable="true"
 				:rounded="true"
 				:size="ChipSize.Sm"
 				:icon="defaultIcon"
 				:image="mcpIcon"
+				:images="isStacked ? stackImages : []"
 				:design="chipDesign"
 				:withClear="withClear"
 				:collapsed="!isExpanded"
@@ -2421,6 +3070,11 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			isExpanded: {
 				type: Boolean,
 				default: true
+			},
+			// prototype: the row of the request goes out of reach while the dictation runs
+			isLocked: {
+				type: Boolean,
+				default: false
 			}
 		},
 		computed: {
@@ -2449,9 +3103,12 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				return this.loc('IM_CONTENT_COPILOT_SEARCH_BUTTON');
 			},
 			isHintEnabled() {
-				return this.isDisabledByAdmin || !this.isExpanded;
+				return !this.isLocked && (this.isDisabledByAdmin || !this.isExpanded);
 			},
 			design() {
+				if (this.isLocked) {
+					return ui_system_chip_vue.ChipDesign.OutlineNoAccent;
+				}
 				if (this.isDisabled) {
 					return ui_system_chip_vue.ChipDesign.Disabled;
 				}
@@ -2463,7 +3120,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		},
 		methods: {
 			onClick() {
-				if (this.isDisabledByAdmin) {
+				if (this.isLocked || this.isDisabledByAdmin) {
 					return;
 				}
 				this.$store.dispatch('copilot/chats/toggleForceSearch', this.dialogId);
@@ -2649,6 +3306,12 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			dialogId: {
 				type: String,
 				required: true
+			},
+			// prototype: while the dictation runs the button shrinks to its glyph - the caption moves into
+			// the tooltip of a collapsed air button - and goes out of reach with the rest of the row
+			isLocked: {
+				type: Boolean,
+				default: false
 			}
 		},
 		computed: {
@@ -2658,11 +3321,19 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				return this.$store.getters['copilot/chats/isAgentModeEnabled'](this.dialogId);
 			},
 			buttonStyle() {
+				// the air counterpart of the `OutlineNoAccent` the chips of the row take while the
+				// dictation runs: the same shape, the content a step quieter
+				if (this.isLocked) {
+					return ui_vue3_components_button.AirButtonStyle.PLAIN_NO_ACCENT;
+				}
 				return this.isActive ? ui_vue3_components_button.AirButtonStyle.PLAIN_ACCENT : ui_vue3_components_button.AirButtonStyle.PLAIN;
 			}
 		},
 		methods: {
 			toggleAgentMode() {
+				if (this.isLocked) {
+					return;
+				}
 				this.$store.dispatch('copilot/chats/toggleAgentMode', this.dialogId);
 				im_v2_lib_analytics.Analytics.getInstance().copilot.onChangeAgentMode(this.dialogId);
 			},
@@ -2677,6 +3348,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				:leftIcon="OutlineIcons.LIST_AI_2"
 				:size="ButtonSize.SMALL"
 				:style="buttonStyle"
+				:collapsed="isLocked"
 				@click="toggleAgentMode"
 			/>
 		</div>
@@ -2705,6 +3377,10 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			dialogId: {
 				type: String,
 				required: true
+			},
+			isLocked: {
+				type: Boolean,
+				default: false
 			}
 		},
 		data() {
@@ -2727,13 +3403,19 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				return DEFAULT_EXPANDED;
 			},
 			isModeExpanded() {
+				if (this.isLocked) {
+					return false;
+				}
 				return !this.isCompact || this.expandedKey === ButtonKey.mode;
 			},
 			isSearchExpanded() {
+				if (this.isLocked) {
+					return false;
+				}
 				return !this.isCompact || this.expandedKey === ButtonKey.search;
 			},
 			isMcpExpanded() {
-				return !this.isCompact;
+				return !this.isCompact && !this.isLocked;
 			},
 			isRequestTemplateExpanded() {
 				return !this.isCompact;
@@ -2788,22 +3470,29 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			}
 		},
 		template: `
-		<div ref="container" class="bx-im-copilot-textarea__left-buttons"
+		<div
+			ref="container"
+			class="bx-im-copilot-textarea__left-buttons"
+			:class="{ '--locked': isLocked }"
+			:inert="isLocked || null"
 		>
 			<ModeButton
 				:dialogId="dialogId"
 				:isActive="isResearchEnabled"
 				:isExpanded="isModeExpanded"
+				:isLocked="isLocked"
 				@clearMode="onClearMode"
 			/>
 			<CopilotMcpIntegration
 				:dialogId="dialogId"
 				:isExpanded="isMcpExpanded"
+				:isLocked="isLocked"
 			/>
 			<SearchButton
 				v-if="isSearchAvailable"
 				:dialogId="dialogId"
 				:isExpanded="isSearchExpanded"
+				:isLocked="isLocked"
 			/>
 			<RequestTemplateButton
 				v-if="isRequestTemplateAvailable"
@@ -2813,10 +3502,14 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			<AgentModeButton
 				v-if="isAgentModeAvailable"
 				:dialogId="dialogId"
+				:isLocked="isLocked"
 			/>
 		</div>
 	`
 	};
+
+	// the user and the bot, @see \Bitrix\Im\V2\Integration\AI\Dictation\DictationAvailability
+	const ONE_TO_ONE_USER_COUNT = 2;
 
 	// @vue/component
 	const CopilotTextarea = {
@@ -2861,6 +3554,12 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				/** @type {{ storageKey?: string, minHeight?: number }} */
 				type: Object,
 				default: undefined
+			},
+			// the dictation of the agent chat: on wherever the chat one to one with the copilot is open -
+			// the messenger, the empty state of a new chat and the embeddable widget
+			withDictation: {
+				type: Boolean,
+				default: false
 			}
 		},
 		computed: {
@@ -2870,11 +3569,38 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			isTempChat() {
 				return this.$store.getters['copilot/chats/isTempChat'](this.dialogId);
 			},
-			hasUploadMenu() {
+			hasFileUpload() {
 				return this.isFileUploadEnabled;
 			},
 			hasWithMention() {
 				return !this.isTempChat;
+			},
+			hasChatForRecord() {
+				if (this.deferredDialogPromise) {
+					return true;
+				}
+				return this.dialogId !== '' && !im_v2_lib_utils.Utils.dialog.isTempAiAssistantDialogId(this.dialogId);
+			},
+			hasDictation() {
+				if (!this.withDictation || !im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isCopilotDictationAvailable)) {
+					return false;
+				}
+
+				// there has to be a chat to send the record to. The empty state and the widget open on a
+				// temp dialogId and hold the promise of the real one, and the record goes to the chat that
+				// promise names; where no draft chat was created in advance there is no promise either, and
+				// then the dictation is not offered at all
+				if (!this.hasChatForRecord) {
+					return false;
+				}
+
+				// a copilot chat holds more than the user and the bot once somebody else is invited, and
+				// the dictation belongs to the one-to-one chat alone. The count is read the way the server
+				// reads it: a chat whose participants have not arrived yet is left for the server to refuse
+				const {
+					userCounter
+				} = this.$store.getters['chats/get'](this.dialogId, true);
+				return userCounter <= ONE_TO_ONE_USER_COUNT;
 			}
 		},
 		methods: {
@@ -2888,9 +3614,10 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			:placeholder="loc('IM_CONTENT_COPILOT_TEXTAREA_PLACEHOLDER')"
 			:withMarket="false"
 			:withEdit="false"
-			:withUploadMenu="hasUploadMenu"
+			:withFileUpload="hasFileUpload"
 			:withMention="hasWithMention"
 			:withSmileSelector="false"
+			:withDictation="hasDictation"
 			:disabled="disabled"
 			:withDraft="withDraft"
 			:withKeyboardNavigation="withKeyboardNavigation"
@@ -2898,10 +3625,11 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			:allowBeforeSendOnUninitedTemp="allowBeforeSendOnUninitedTemp"
 			:heightConfig="heightConfig"
 		>
-			<template #bottom-panel-buttons>
+			<template #bottom-panel-buttons="{ isLocked }">
 				<ToolbarButtons
 					v-if="isToolbarButtonsEnabled"
 					:dialogId="dialogId"
+					:isLocked="Boolean(isLocked)"
 				/>
 				<ReasoningButton
 					v-else
@@ -2918,6 +3646,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		components: {
 			BaseChatContent: im_v2_component_content_elements.BaseChatContent,
 			CopilotChatHeader,
+			CopilotDialog,
 			CopilotTextarea
 		},
 		props: {
@@ -2936,6 +3665,11 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			},
 			// pass-through only: this content serves both the messenger copilot chat and the embeddable widget
 			withKeyboardNavigation: {
+				type: Boolean,
+				default: false
+			},
+			// pass-through only: the dictation belongs to the copilot chat of the messenger alone
+			withDictation: {
 				type: Boolean,
 				default: false
 			}
@@ -2958,8 +3692,10 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					<CopilotChatHeader :dialogId="dialogId" :key="dialogId"/>
 				</slot>
 			</template>
-			<template v-if="$slots.dialog" #dialog>
-				<slot name="dialog"></slot>
+			<template #dialog>
+				<slot name="dialog">
+					<CopilotDialog :dialogId="dialogId" :key="dialogId"/>
+				</slot>
 			</template>
 			<template #textarea>
 				<CopilotTextarea
@@ -2967,6 +3703,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					:isFileUploadEnabled="isFileUploadEnabled"
 					:heightConfig="heightConfig"
 					:withKeyboardNavigation="withKeyboardNavigation"
+					:withDictation="withDictation"
 					:key="dialogId"
 				/>
 			</template>
@@ -3274,10 +4011,10 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			}
 		},
 		created() {
-			// Not in data(): neither the nodes of somebody else's popup nor the spent close reach the template.
+			// Not in data(): neither the nodes of somebody else's popup nor the teardown reach the template.
 			this.promoSurface = null;
 			this.closeButton = null;
-			this.isClosed = false;
+			this.isUnmounting = false;
 		},
 		mounted() {
 			this.registerCloseButton();
@@ -3285,7 +4022,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 		beforeUnmount() {
 			// A promo taken away by its owner - the chat changing under it - is no close by the user: the
 			// popup tears itself down together with this component, and that teardown reports nothing.
-			this.isClosed = true;
+			this.isUnmounting = true;
 			this.unregisterCloseButton();
 		},
 		methods: {
@@ -3326,15 +4063,11 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			 * close icon is a native button, and `main.popup` owns Escape for the surface it draws. That
 			 * ownership is also what counts the key as handled - the shared `EscManager` stops before its own
 			 * chain while a popup is shown - so the chat behind the promo does not close along with it.
-			 *
-			 * The popup reports its close twice, on the close and on the destroy that follows it, so the
-			 * gesture is spent the first time: one activation takes the promo away exactly once.
 			 */
 			onPopupClose() {
-				if (this.isClosed) {
+				if (this.isUnmounting) {
 					return;
 				}
-				this.isClosed = true;
 				this.returnFocusToOpener();
 				this.$emit('close');
 			},
@@ -3346,7 +4079,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			 * activation of the close included.
 			 */
 			onCloseButtonKeydown(event) {
-				if (event.key !== TAB_KEY$1 || this.isClosed) {
+				if (event.key !== TAB_KEY$1) {
 					return;
 				}
 				const target = this.findWalkStop(event.shiftKey);
@@ -4614,6 +5347,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					:isFileUploadEnabled="isFileUploadEnabled"
 					:heightConfig="heightConfig"
 					:withKeyboardNavigation="withKeyboardNavigation"
+					:withDictation="true"
 				/>
 			</div>
 			<div
@@ -5052,7 +5786,8 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					condition: this.isCopilot,
 					component: CopilotContent,
 					props: {
-						withKeyboardNavigation: true
+						withKeyboardNavigation: true,
+						withDictation: true
 					}
 				}, {
 					condition: this.isAiAssistantBot,
@@ -5877,6 +6612,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	exports.AiAssistantSuggestionDesign = AiAssistantSuggestionDesign;
 	exports.ChatContent = ChatContent;
 	exports.CopilotContent = CopilotContent;
+	exports.CopilotDialog = CopilotDialog;
 	exports.CopilotTextarea = CopilotTextarea;
 
 })(this.BX.Messenger.v2.Component.Content = this.BX.Messenger.v2.Component.Content || {}, BX, BX.Event, BX.Messenger.v2.Const, BX.UI.Notification, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Service, BX.Messenger.v2.Component.Content, BX.Messenger.v2.Component, BX.UI.IconSet, BX.UI.System.Chip.Vue, BX.AiAssistant, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Dialog, BX.Messenger.v2.Service, BX.Vue3.Components, BX.UI.IconSet, window, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.EntitySelector, BX.Main, BX.UI.Dialogs, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component.Animation, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Elements, BX.Vue3.Directives, BX.Messenger.v2.Application, BX.UI.System, BX.AI, BX.Messenger.v2.Lib, BX.UI.Accessibility, BX.Messenger.v2.Service, BX.Messenger.v2.Service, BX.SidePanel, BX.Tasks.V2.Lib, BX.Messenger.v2.Lib, BX.IM.V2.Lib, BX.Tasks.V2.Application, BX.Messenger.v2.Lib, BX, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.UI.Vue3.Components, BX.Messenger.v2.Component.Elements, BX.Messenger.v2.Component, BX.Messenger.v2.Lib);

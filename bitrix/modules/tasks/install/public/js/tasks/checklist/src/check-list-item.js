@@ -1,9 +1,11 @@
 import 'ui.design-tokens';
+import 'ui.icon-set.outline';
 import './css/check-list-item.css';
 
 import { Dom, Event, Loc, Runtime, Tag, Text } from 'main.core';
 import { BaseEvent, EventEmitter } from 'main.core.events';
 import { FocusKeys, FocusNavigator, FocusZone, InteractivityChecker } from 'ui.a11y';
+import { Icon, Outline } from 'ui.icon-set.api.core';
 
 import { CompositeTreeItem } from './composite-tree-item';
 import { CheckListEditorPanel } from './check-list-editor-panel';
@@ -2244,6 +2246,15 @@ class CheckListItem extends CompositeTreeItem
 
 		button.type = 'button';
 		icon.setAttribute('aria-hidden', 'true');
+		if (action === 'important')
+		{
+			Dom.append(new Icon({
+				icon: options.pressed === 'true' ? Outline.FIRE_SOLID : Outline.FIRE,
+				size: 20,
+				color: 'var(--tasks-checklist-important-paint)',
+			}).render(), icon);
+		}
+
 		Dom.addClass(button, className);
 		button.setAttribute('data-checklist-panel-action', action);
 		button.setAttribute('data-testid', `tasks-checklist-panel-${action}`);
@@ -3149,8 +3160,15 @@ class CheckListItem extends CompositeTreeItem
 
 	getImportantLayout()
 	{
+		const icon = new Icon({
+			icon: Outline.FIRE_SOLID,
+			size: 17,
+			color: 'var(--tasks-checklist-important-paint)',
+		}).render();
+		icon.setAttribute('aria-hidden', 'true');
+		Dom.addClass(icon, 'tasks-checklist-item-important-icon');
 		const important = Tag.render`
-			<div class="tasks-checklist-item-important" onclick="${this.onImportantClick.bind(this)}"></div>
+			<div class="tasks-checklist-item-important" onclick="${this.onImportantClick.bind(this)}">${icon}</div>
 		`;
 		important.setAttribute('data-testid', `tasks-checklist-item-important-${this.getNodeId()}`);
 

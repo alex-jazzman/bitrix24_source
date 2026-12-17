@@ -8,7 +8,7 @@
 .crm-details-pagetitle-legend-container {
 	display: inline-block;
 	vertical-align: middle;
-	color: #525c69;
+	color: var(--ui-color-raw-text-556, #525c69);
 	font: 13px var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-regular, 400);
 }
@@ -25,9 +25,9 @@
 	-webkit-text-decoration: underline dashed;
 	        text-decoration: underline dashed;
 	text-decoration-thickness: 1px;
-	text-decoration-color: #ccd0d4;
+	text-decoration-color: var(--ui-color-raw-text-cdd, #ccd0d4);
 	text-underline-offset: 3px;
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 	display: inline-block;
 }
 
@@ -38,7 +38,7 @@
 	right: -12px;
 	margin-top: -1px;
 	border: 4px solid transparent;
-	border-top-color: #bfc4ca;
+	border-top-color: var(--ui-color-raw-border-bcc, #bfc4ca);
 	content: '';
 }
 
@@ -46,12 +46,12 @@
 	-webkit-text-decoration: underline dashed;
 	        text-decoration: underline dashed;
 	text-decoration-thickness: 1px;
-	text-decoration-color: #333;
-	color: #000;
+	text-decoration-color: var(--ui-color-raw-text-333, #333);
+	color: var(--ui-color-raw-text-000, #000);
 }
 
 .bitrix24-light-theme .crm-details-pagetitle-legend-container a {
-	color: #fff;
+	color: var(--ui-color-raw-text-fff, #fff);
 }
 
 .crm-details-pagetitle-prefix {

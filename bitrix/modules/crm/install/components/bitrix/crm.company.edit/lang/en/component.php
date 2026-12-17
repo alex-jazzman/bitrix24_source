@@ -61,5 +61,6 @@ $MESS["CRM_COMPANY_EDIT_FIELD_DATE_MODIFY"] = "Last modified on";
 $MESS["CRM_SECTION_REQUISITE"] = "Company details";
 $MESS["CRM_MYCOMPANY_NAV_TITLE_LIST"] = "Company details";
 $MESS["CRM_MYCOMPANY_NAV_TITLE_LIST1"] = "My company details";
+$MESS['CRM_COMPANY_EDIT_INDUSTRY_NOT_SELECTED'] = 'Not selected';
 $MESS["CRM_COMPANY_NAV_TITLE_LIST_SHORT"] = "Companies";
 ?>

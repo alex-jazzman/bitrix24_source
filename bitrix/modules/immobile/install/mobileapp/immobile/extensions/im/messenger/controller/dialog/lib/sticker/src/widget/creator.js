@@ -4,9 +4,10 @@
 jn.define('im/messenger/controller/dialog/lib/sticker/src/widget/creator', (require, exports, module) => {
 	const { Type } = require('type');
 	const { Color, Component, Indent } = require('tokens');
+	const { Text5 } = require('ui-system/typography/text');
 
 	const { Loc } = require('im/messenger/loc');
-	const { ErrorType } = require('im/messenger/const');
+	const { getLoggerWithContext } = require('im/messenger/lib/logger');
 	const { Feature } = require('im/messenger/lib/feature');
 
 	const {
@@ -19,9 +20,12 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/widget/creator', (requ
 	} = require('im/messenger/controller/dialog/lib/sticker/src/const');
 	const { GridUtils } = require('im/messenger/controller/dialog/lib/sticker/src/utils/grid');
 	const { emitter } = require('im/messenger/controller/dialog/lib/sticker/src/utils/emitter');
+	const {
+		StickerPlaybackRefusals,
+	} = require('im/messenger/controller/dialog/lib/sticker/src/utils/playback-refusals');
+	const { StickerRefusalText } = require('im/messenger/controller/dialog/lib/sticker/src/utils/refusal');
 
 	const { StickerService } = require('im/messenger/controller/dialog/lib/sticker/src/service/service');
-	const { StickerFactory } = require('im/messenger/controller/dialog/lib/sticker/src/service/factory');
 	const { StickerUploadQueue } = require('im/messenger/controller/dialog/lib/sticker/src/service/upload-queue');
 
 	const { StickerWidgetHeader } = require('im/messenger/controller/dialog/lib/sticker/src/ui/header');
@@ -34,12 +38,22 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/widget/creator', (requ
 	const { StickerDialogs } = require('im/messenger/controller/dialog/lib/sticker/src/dialogs');
 	const { StickerNotifier } = require('im/messenger/controller/dialog/lib/sticker/src/notifier');
 
+	const logger = getLoggerWithContext('dialog--sticker', 'StickerPackCreator');
+
+	/** The grid tells its rows apart by key, and the button of the form outlives every tile. */
+	const CREATION_ROW_KEY = 'creation';
+
 	/**
 	 * @class StickerPackCreator
 	 * @typedef {LayoutComponent<StickerPackCreatorProps, StickerPackCreatorState>} StickerPackCreator
 	 */
 	class StickerPackCreator extends LayoutComponent
 	{
+		#isAnimationAvailable;
+		#isMounted = false;
+		/** Reasons of failed uploads told since the files were last sent: one reason, one toast. */
+		#toldUploadFailures = new Set();
+
 		/**
 		 * @param {StickerPackCreatorProps} props
 		 */
@@ -48,14 +62,18 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/widget/creator', (requ
 			super(props);
 			this.state = {
 				title: this.props.title.trim(),
-				stickers: this.prepareFiles(this.props.files),
-				rows: [],
+				stickers: [],
+				// files the server did not take: they have no tile left, only a line naming them
+				refusals: [],
+				isContentReady: false,
 				isEnabledCreationButton: false,
 			};
-			/** @type {GridViewMethods} */
-			this.gridRef = null;
+			// the gate does not change while the app runs, so the widget reads it once for all its tiles
+			this.#isAnimationAvailable = Feature.isAnimatedStickerUploadAvailable;
+
 			this.service = new StickerService({
 				dialogLocator: props.dialogLocator,
+				isAnimationAvailable: this.#isAnimationAvailable,
 			});
 			/** @type {PackButton} */
 			this.buttonRef = null;
@@ -65,18 +83,25 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/widget/creator', (requ
 
 			this.uploadQueue = new StickerUploadQueue({
 				onUploadProgress: (stickerId, percent) => {
-					const stickerData = this.state.stickers
-						.find((sticker) => sticker.stickerId === stickerId)
-					;
+					// a tile removed while its file was going up has nothing left to report to
+					const stickerData = this.#getSticker(stickerId);
+					if (Type.isNil(stickerData))
+					{
+						return;
+					}
+
 					stickerData.status = UploadStatus.progress;
 					stickerData.progress = percent;
 
 					emitter.emit(StickerEventType.uploader.setProgress, [stickerId, percent]);
 				},
 				onUploadComplete: (stickerId, serverFileId) => {
-					const stickerData = this.state.stickers
-						.find((sticker) => sticker.stickerId === stickerId)
-					;
+					const stickerData = this.#getSticker(stickerId);
+					if (Type.isNil(stickerData))
+					{
+						return;
+					}
+
 					stickerData.status = UploadStatus.complete;
 					stickerData.serverFileId = serverFileId;
 
@@ -84,14 +109,18 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/widget/creator', (requ
 					this.updateCreationButton();
 				},
 				onUploadError: (stickerId, error) => {
-					const stickerData = this.state.stickers
-						.find((sticker) => sticker.stickerId === stickerId)
-					;
+					const stickerData = this.#getSticker(stickerId);
+					if (Type.isNil(stickerData))
+					{
+						return;
+					}
+
 					stickerData.status = UploadStatus.error;
 					stickerData.progress = 100;
-					if (this.errorCollection[stickerId])
+					// the reason is told once for a file: a second failure of it adds nothing
+					if (!this.errorCollection[stickerId])
 					{
-						this.#showUploadingError(error);
+						this.#tellUploadFailure(error);
 					}
 					this.errorCollection[stickerId] = error;
 
@@ -104,24 +133,24 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/widget/creator', (requ
 		componentDidMount()
 		{
 			super.componentDidMount();
+			this.#isMounted = true;
 			this.subscribeEvents();
 			this.uploadQueue.subscribeUploaderEvents();
 
-			this.uploadQueue.uploadStickers(this.state.stickers);
+			this.addStickers(this.props.files).catch(this.#addStickersFailureHandler);
 		}
 
 		componentWillUnmount()
 		{
 			super.componentWillUnmount();
+			this.#isMounted = false;
 			this.unsubscribeEvents();
 
-			this.uploadQueue.unsubscribeUploaderEvents();
+			this.uploadQueue.destroy();
 		}
 
 		render()
 		{
-			this.state.rows = this.getData(this.state.stickers);
-
 			return View(
 				{
 					style: {
@@ -131,6 +160,7 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/widget/creator', (requ
 				},
 				this.renderHeader(),
 				this.renderGrid(),
+				this.#renderRefusalNotice(),
 				this.renderFooter(),
 			);
 		}
@@ -168,8 +198,21 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/widget/creator', (requ
 			});
 		}
 
+		/**
+		 * The grid is born with its content. Its first batch is prepared asynchronously, and a
+		 * grid created earlier than the batch would have to take it as an update - an update of
+		 * a collection the native layer has not laid out yet aborts the application.
+		 */
 		renderGrid()
 		{
+			if (!this.state.isContentReady)
+			{
+				return View({
+					style: { flex: 1 },
+					testId: 'sticker-pack-creator-grid-placeholder',
+				});
+			}
+
 			return GridView({
 				style: {
 					flex: 1,
@@ -180,11 +223,8 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/widget/creator', (requ
 					orientation: 'vertical',
 					rows: GridUtils.calculateRowSize(DEVICE_WIDTH),
 				},
-				data: [{ items: this.state.rows }],
+				data: [{ items: StickerPackCreator.getRows(this.state.stickers) }],
 				showsVerticalScrollIndicator: false,
-				ref: (ref) => {
-					this.gridRef = ref;
-				},
 				renderItem: (item) => {
 					if (item.type === EditableElementType.create)
 					{
@@ -195,16 +235,23 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/widget/creator', (requ
 
 					return new UploadingStickerView({
 						...item,
+						canAnimate: this.#canAnimate(item.animatedUri),
+						onAnimationError: this.#animationErrorHandler,
 						onClick: (id, ref) => {},
 						onUploadCancelClick: this.deleteUploadingSticker,
-						onRetryUpload: (id) => {
-							this.uploadQueue.uploadErrorSticker(id);
-						},
+						onRetryUpload: this.retryUploadHandler,
+						onShowRefusal: this.#showRefusalOf,
 						onLongClick: this.showUploadMenu,
 						getUploadProgress: (id) => {
-							const stickerData = this.state.stickers
-								.find((uploadingSticker) => uploadingSticker.stickerId === id)
-							;
+							// a tile removed while the grid was laying it out reads as the tile it was born as
+							const stickerData = this.#getSticker(id);
+							if (Type.isNil(stickerData))
+							{
+								return {
+									uploadStatus: UploadStatus.progress,
+									progress: 0,
+								};
+							}
 
 							return {
 								uploadStatus: stickerData.status,
@@ -215,6 +262,28 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/widget/creator', (requ
 				},
 			});
 		}
+
+		/**
+		 * @param {?string} uri address the tile would play
+		 * @return {boolean}
+		 */
+		#canAnimate(uri)
+		{
+			return this.#isAnimationAvailable && !StickerPlaybackRefusals.has(uri);
+		}
+
+		/**
+		 * Rebuild the tile without the playing layer so its still frame appears immediately.
+		 *
+		 * @param {string} uri
+		 */
+		#animationErrorHandler = (uri) => {
+			StickerPlaybackRefusals.add(uri);
+			if (this.#isMounted)
+			{
+				this.#redrawGrid();
+			}
+		};
 
 		renderFooter()
 		{
@@ -237,15 +306,37 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/widget/creator', (requ
 						this.buttonRef = ref;
 					},
 					onClick: () => {
-						const fileIds = this.state.stickers.map((sticker) => sticker.serverFileId);
+						const sentStickers = this.#getAcceptedStickers();
+						const sentIds = sentStickers.map((sticker) => sticker.stickerId);
+						const items = sentStickers.map((sticker) => ({
+							uuid: sticker.serverFileId,
+							previewUuid: sticker.previewServerFileId,
+						}));
 
-						this.service.createPack(this.state.title, fileIds)
-							.then(() => {
+						// the server answers for the files from here on: nothing on this side drops them until it does
+						this.uploadQueue.lendStickers(sentIds);
+						this.service.createPack(this.state.title, items)
+							.then(({ isSaved, refusals }) => {
+								if (!isSaved)
+								{
+									// the pack took no file: they are the form's again, waiting for the next press
+									this.uploadQueue.takeBackStickers(sentIds);
+									this.refuseStickers(refusals);
+									// the form can be gone by the time the answer comes: its button with it
+									this.buttonRef?.setLoading(false);
+
+									return;
+								}
+
+								// the pack answered for every file sent: the form has nothing left to drop
+								this.uploadQueue.releaseStickers(sentIds);
 								emitter.emit(StickerEventType.widget.reload, []);
-								this.props.onClose();
+								this.#closeNamingRefusedFiles(refusals);
 							}).catch((error) => {
-								StickerNotifier.showUnknownError();
-								this.buttonRef.setLoading(false);
+								this.uploadQueue.takeBackStickers(sentIds);
+								logger.error('createPack error', error);
+								StickerNotifier.showUnknownError(this.props.parentWidget);
+								this.buttonRef?.setLoading(false);
 							});
 					},
 				}),
@@ -253,38 +344,32 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/widget/creator', (requ
 		}
 
 		/**
-		 * @param {Array<DeviceFile>} files
-		 * @return {Array<UploadingStickerData>}
-		 */
-		prepareFiles(files)
-		{
-			return files.map((file) => StickerFactory.createUploadData(file));
-		}
-
-		/**
+		 * The rows of the grid are a reading of the stickers of the form and of nothing else.
 		 *
-		 * @param {Array<UploadingStickerData>} stickerFiles
-		 * @param shouldRenderCreationElement
+		 * @param {Array<UploadingStickerData>} stickers
+		 * @return {Array<object>}
 		 */
-		getData(stickerFiles, shouldRenderCreationElement = true)
+		static getRows(stickers)
 		{
-			const data = stickerFiles.map((sticker) => ({
+			const rows = stickers.map((sticker) => ({
 				key: String(sticker.stickerId),
 				type: EditableElementType.uploadingSticker,
-				uri: sticker.localUrl,
+				// the still picture of the file: the frame of an animated one, the picture itself of a plain one
+				uri: sticker.isAnimated ? sticker.previewLocalUrl : sticker.localUrl,
+				// a refused file plays too, as long as the native layer could read it to the end
+				animatedUri: sticker.isPlayable ? sticker.localUrl : null,
+				refusalCode: sticker.errorCode,
 				id: sticker.stickerId,
 				progress: sticker.progress,
 				status: sticker.status,
 			}));
 
-			if (shouldRenderCreationElement)
-			{
-				data.push({
-					type: EditableElementType.create,
-				});
-			}
+			rows.push({
+				key: CREATION_ROW_KEY,
+				type: EditableElementType.create,
+			});
 
-			return data;
+			return rows;
 		}
 
 		subscribeEvents()
@@ -309,44 +394,139 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/widget/creator', (requ
 			this.deleteUploadingSticker(id);
 		};
 
+		/**
+		 * A failed upload holds no place in the pack, so by the time it is sent again the pack may
+		 * be full of the files picked meanwhile: the file is then refused the way a pick past the
+		 * limit is, and the tile stays as it was.
+		 *
+		 * @param {string} id
+		 */
+		retryUploadHandler = (id) => {
+			if (this.getCurrentPackSize() >= MAX_STICKER_PACK_SIZE)
+			{
+				StickerNotifier.showMaxPackSizeToast(this.props.parentWidget);
+
+				return;
+			}
+
+			// the file is sent anew, and a reason told about its last attempt does not stand for
+			// this one: told once and never again, a second failure of the very same file would
+			// pass in silence, and the form no longer waits for that file in a way the user could see
+			delete this.errorCollection[id];
+			this.#toldUploadFailures.clear();
+
+			this.uploadQueue.uploadErrorSticker(id);
+			// the file is waited for again, so the pack is not ready while it is on its way
+			this.updateCreationButton();
+		};
+
 		creationClickHandler = async () => {
 			const currentPackSize = this.getCurrentPackSize();
 			if (currentPackSize >= MAX_STICKER_PACK_SIZE)
 			{
-				StickerNotifier.showMaxPackSizeToast();
+				StickerNotifier.showMaxPackSizeToast(this.props.parentWidget);
 
 				return;
 			}
 
 			const maxSelectedItems = MAX_STICKER_PACK_SIZE - currentPackSize;
 
-			this.dialogs.createStickers(maxSelectedItems, async (stickerParams) => {
+			this.dialogs.createStickers(maxSelectedItems, (stickerParams) => {
 				if (Type.isNil(stickerParams))
 				{
 					return;
 				}
 
-				const { files } = stickerParams;
-
-				const stickerList = this.prepareFiles(files);
-				const rows = this.getData(stickerList, false);
-
-				const index = this.state.rows.length - 1;
-				this.state.stickers.push(...stickerList);
-				await this.gridRef.insertRows(rows, 0, index);
-				this.state.rows.splice(index, 0, ...rows);
-
-				this.updateCreationButton();
-
-				this.uploadQueue.uploadStickers(stickerList);
+				this.addStickers(stickerParams.files).catch(this.#addStickersFailureHandler);
 			});
 		};
+
+		/**
+		 * Preparing the picked files is the only road to the tiles, so a failure on it would leave
+		 * the form an empty placeholder: the user is told about it and the form is drawn with what
+		 * it has - the button to pick files again among it.
+		 *
+		 * @param {Error} error
+		 */
+		#addStickersFailureHandler = (error) => {
+			logger.error('addStickers error', error);
+			if (!this.#isMounted)
+			{
+				return;
+			}
+
+			StickerNotifier.showUnknownError(this.props.parentWidget);
+
+			this.#redrawGrid();
+		};
+
+		/**
+		 * Every picked file takes a tile, refused as well as accepted: a tile is the only place
+		 * the user can see which file was not taken and the only one that can be removed.
+		 *
+		 * @param {Array<DeviceFile>} files
+		 * @return {Promise<void>}
+		 */
+		async addStickers(files)
+		{
+			const stickers = await this.service.prepareStickers(files);
+			if (!this.#isMounted)
+			{
+				return;
+			}
+
+			this.state.stickers.push(...stickers);
+			this.updateCreationButton();
+			this.#redrawGrid();
+
+			StickerNotifier.showRefusals(StickerPackCreator.#collectRefusals(stickers), this.props.parentWidget);
+
+			const accepted = stickers.filter((sticker) => sticker.status !== UploadStatus.error);
+			if (Type.isArrayFilled(accepted))
+			{
+				// the files sent now answer for themselves: a reason told before does not stand for them
+				this.#toldUploadFailures.clear();
+				this.uploadQueue.uploadStickers(accepted);
+			}
+		}
+
+		/**
+		 * @param {Array<UploadingStickerData>} stickers
+		 * @return {Array<StickerRefusal>}
+		 */
+		static #collectRefusals(stickers)
+		{
+			return stickers
+				.filter((sticker) => !Type.isNil(sticker.errorCode))
+				.map((sticker) => ({ code: sticker.errorCode }))
+			;
+		}
+
+		/**
+		 * The reason of a failed upload is told on the very first failure: a tile with an arrow
+		 * says that the file did not make it, never why. The files sent together fail together and
+		 * by one reason, so a reason repeated over them is told once.
+		 *
+		 * @param {{code?: string, message?: string}} error
+		 */
+		#tellUploadFailure(error)
+		{
+			const reason = error?.code ?? error?.message ?? '';
+			if (this.#toldUploadFailures.has(reason))
+			{
+				return;
+			}
+
+			this.#toldUploadFailures.add(reason);
+			StickerNotifier.showUploadError(error, this.props.parentWidget);
+		}
 
 		showUploadMenu = (id, ref) => {
 			const stickerData = this.#getStickerData(id);
 
 			let menu = null;
-			if (Feature.isMultilevelMessageMenuSupported)
+			// the enlarged view draws a still picture: a file that has none is left to the plain menu
+			if (Feature.isMultilevelMessageMenuSupported && Type.isStringFilled(stickerData.uri))
 			{
 				menu = new StickerAttachedMenu({
 					actions: [MenuActionType.delete],
@@ -368,44 +548,83 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/widget/creator', (requ
 		};
 
 		/**
+		 * Tapping a tile that cannot be retried is the only way left to ask what is wrong
+		 * with that very file, so the reason is told again for it alone.
+		 *
+		 * @param {string} id
+		 */
+		#showRefusalOf = (id) => {
+			// a tile removed while its reason was being asked for has nothing left to tell
+			const sticker = this.#getSticker(id);
+			if (Type.isNil(sticker))
+			{
+				return;
+			}
+
+			StickerNotifier.showRefusals([{ code: sticker.errorCode }], this.props.parentWidget);
+		};
+
+		/**
+		 * @param {string} id
+		 * @return {?UploadingStickerData}
+		 */
+		#getSticker(id)
+		{
+			return this.state.stickers.find((sticker) => sticker.stickerId === id);
+		}
+
+		/**
 		 * @param {string} id
 		 * @return {StickerViewClickData}
 		 */
 		#getStickerData(id)
 		{
-			const sticker = this.state.stickers.find((s) => s.stickerId === id);
+			const sticker = this.#getSticker(id);
 
 			return {
 				id,
-				uri: sticker?.localUrl ?? '',
+				// an animated file shows its frame: the menu cannot play the video itself
+				uri: StickerService.getStillUrl(sticker) ?? '',
 				width: sticker?.width ?? 0,
 				height: sticker?.height ?? 0,
 			};
 		}
 
 		deleteUploadingSticker = (id) => {
-			this.state.stickers = this.state.stickers.filter((sticker) => sticker.stickerId !== id);
-
-			const index = this.state.rows.findIndex((row) => row.id === id);
-
-			if (index === -1)
+			const remaining = this.state.stickers.filter((sticker) => sticker.stickerId !== id);
+			if (remaining.length === this.state.stickers.length)
 			{
 				return;
 			}
 
-			this.updateCreationButton();
+			// the tile is gone, so is the reason to keep uploading its file
+			this.uploadQueue.cancelSticker(id);
 
-			this.gridRef.deleteRow(0, index, 'fade', () => {
-				this.state.rows.splice(index, 1);
-			});
+			this.state.stickers = remaining;
+			this.updateCreationButton();
+			this.#redrawGrid();
 		};
 
+		/**
+		 * The grid is redrawn from the stickers of the form, never patched row by row: a row
+		 * index counted aside from the data goes stale as soon as two changes meet, and a series
+		 * of removals leaves tiles the form no longer knows about.
+		 */
+		#redrawGrid()
+		{
+			this.setState({ isContentReady: true });
+		}
+
+		/**
+		 * The flag is counted before the grid is redrawn, never after: the footer is built from the
+		 * state, and a button built anew reads `enabled` once, at its own construction.
+		 */
 		updateCreationButton()
 		{
 			if (this.getCurrentPackSize() > MAX_STICKER_PACK_SIZE || this.#checkTitleLength())
 			{
 				this.state.isEnabledCreationButton = false;
-				this.buttonRef.setEnabled(false);
+				this.buttonRef?.setEnabled(false);
 
 				return;
 			}
@@ -415,24 +634,115 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/widget/creator', (requ
 			{
 				this.state.isEnabledCreationButton = isEveryFilesUploadComplete;
 
-				this.buttonRef.setEnabled(isEveryFilesUploadComplete);
+				this.buttonRef?.setEnabled(isEveryFilesUploadComplete);
 			}
 		}
 
+		/**
+		 * The pack is measured by the files that can still join it. A file refused on this side
+		 * never joins it, and a file whose upload failed is not in it either: the tile of the
+		 * latter offers to send the file again, but the place is given away meanwhile rather than
+		 * held for a retry that may never come - the retry is measured against the pack anew.
+		 */
 		getCurrentPackSize()
 		{
-			return this.state.stickers.length;
+			return this.#getAcceptedStickers().length;
 		}
 
-		#showUploadingError(error)
+		/**
+		 * A file the server refused leaves the form: it was taken here, uploaded and turned down
+		 * for what it is, so sending it a second time would earn the same answer and its tile has
+		 * nothing left to offer. The file is named by a line under the tiles instead - that is the
+		 * only place left that can say which of the picked files did not make it and why. A refusal
+		 * about the pack as a whole names no file and stays in the notification alone.
+		 *
+		 * @param {Array<StickerRefusal>} refusals
+		 */
+		refuseStickers(refusals)
 		{
-			if (error.code === ErrorType.networkError)
+			if (!Type.isArrayFilled(refusals))
 			{
-				StickerNotifier.showNetworkError();
+				return;
+			}
+
+			const matched = StickerService.matchRefusals(refusals, this.state.stickers);
+			const refusedIds = new Set(matched.map(({ sticker }) => sticker.stickerId));
+			// the files are read while the form still holds them: a refusal names the limits of its own kind
+			const readRefusals = StickerService.readRefusals(refusals, this.state.stickers);
+
+			this.state.refusals.push(...matched.map(({ sticker, code }) => ({
+				name: sticker.name,
+				reason: StickerRefusalText.getMessage(code),
+			})));
+			this.state.stickers = this.state.stickers
+				.filter((sticker) => !refusedIds.has(sticker.stickerId))
+			;
+
+			this.updateCreationButton();
+			this.#redrawGrid();
+
+			StickerNotifier.showRefusals(readRefusals, this.props.parentWidget);
+		}
+
+		/**
+		 * The pack is created, and the form closes on it - but the files the server did not take
+		 * have no tile left to carry the reason, and the toast names reasons, never files. So
+		 * before the form goes, the files are named by an alert, and the form waits for the user
+		 * to read it: nowhere else is left to say which of the picked files did not make it. A
+		 * refusal about the pack as a whole names no file and is told the way it always is.
+		 *
+		 * @param {Array<StickerRefusal>} refusals
+		 */
+		#closeNamingRefusedFiles(refusals)
+		{
+			const packRefusals = refusals.filter((refusal) => Type.isNil(refusal?.customData?.uuid));
+			if (Type.isArrayFilled(packRefusals))
+			{
+				StickerNotifier.showRefusals(StickerService.readRefusals(packRefusals, this.state.stickers), this.props.parentWidget);
+			}
+
+			const matched = StickerService.matchRefusals(refusals, this.state.stickers);
+			if (!Type.isArrayFilled(matched))
+			{
+				this.props.onClose();
 
 				return;
 			}
-			StickerNotifier.showUploaderError(error.message);
+
+			const lines = StickerRefusalText.getNoticeLines(matched.map(({ sticker, code }) => ({
+				name: sticker.name,
+				reason: StickerRefusalText.getMessage(code),
+			})));
+			this.dialogs.showRefusedFiles(lines, () => this.props.onClose());
+		}
+
+		/**
+		 * @return {?BaseMethods}
+		 */
+		#renderRefusalNotice()
+		{
+			const lines = StickerRefusalText.getNoticeLines(this.state.refusals);
+			if (!Type.isArrayFilled(lines))
+			{
+				return null;
+			}
+
+			return View(
+				{
+					testId: 'sticker-pack-creator-refusals',
+					style: {
+						paddingHorizontal: Component.paddingLrMore.toNumber(),
+						paddingBottom: Indent.M.toNumber(),
+					},
+				},
+				...lines.map((line) => Text5({
+					text: line,
+					color: Color.accentMainAlert,
+					style: {
+						marginTop: Indent.XS.toNumber(),
+					},
+				})),
+			);
 		}
 
 		#checkTitleLength()
@@ -440,14 +750,32 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/widget/creator', (requ
 			return this.state.title.length > 255;
 		}
 
+		/**
+		 * A file refused on this side never reaches the uploader and never joins the pack, so it
+		 * is neither waited for nor sent: the pack is made of the files that were accepted. A file
+		 * the upload itself failed on stands beside it: the pack cannot carry a file the server
+		 * never got, and a tile waited for forever would hold the button of the form down for good.
+		 * Its own tile keeps the arrow that sends the file again, and a file sent again leaves this
+		 * state on its own.
+		 *
+		 * @return {Array<UploadingStickerData>}
+		 */
+		#getAcceptedStickers()
+		{
+			return this.state.stickers.filter(
+				(sticker) => Type.isNil(sticker.errorCode) && sticker.status !== UploadStatus.error,
+			);
+		}
+
 		#isEveryFilesUploadComplete()
 		{
-			if (!Type.isArrayFilled(this.state.stickers))
+			const accepted = this.#getAcceptedStickers();
+			if (!Type.isArrayFilled(accepted))
 			{
 				return false;
 			}
 
-			return this.state.stickers.every((sticker) => sticker.status === 'complete');
+			return accepted.every((sticker) => sticker.status === UploadStatus.complete);
 		}
 	}
 

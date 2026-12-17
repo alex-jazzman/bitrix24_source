@@ -41,6 +41,7 @@ BX.Tasks.GridActions = {
 		this.groupSelector = null;
 		this.flowSelectorDialog = null;
 		this.crmSelectorDialog = null;
+		this.tagSelectorDialog = null;
 
 		BX.bind(BX(searchField + '_control'), 'click', BX.delegate(function() {
 				if (mode === 'crm')
@@ -71,6 +72,48 @@ BX.Tasks.GridActions = {
 					}
 
 					this.crmSelectorDialog.show();
+				}
+				else if (mode === 'tag')
+				{
+					if (!this.tagSelectorDialog)
+					{
+						const groupId = Number(this.groupId) || 0;
+						this.tagSelectorDialog = new BX.UI.EntitySelector.Dialog({
+							targetNode: BX(searchField + '_control'),
+							multiple: false,
+							dropdownMode: true,
+							enableSearch: true,
+							searchOptions: { allowCreateItem: true },
+							entities: [{ id: 'task-tag', options: { groupId } }],
+							footer: BX.Tasks.EntitySelector.Footer,
+							footerOptions: {
+								userId: BX.Tasks.GridInstance.userId,
+								groupId,
+								canCreateTag: true,
+							},
+							events: {
+								'Search:onItemCreateAsync': (event) => {
+									const query = event.getData().searchQuery.getQuery().trim();
+									if (!query)
+									{
+										return;
+									}
+									event.getTarget().addItem({
+										id: query,
+										entityId: 'task-tag',
+										title: query,
+										tabs: 'all',
+									}).select();
+								},
+								'Item:onBeforeSelect': (event) => {
+									const title = event.getData().item.getTitle();
+									BX(searchField + '_control').value = BX.util.htmlspecialcharsback(title);
+									BX(groupIdField + '_control').value = title;
+								},
+							},
+						});
+					}
+					this.tagSelectorDialog.show();
 				}
 				else if (mode === 'flow')
 				{
@@ -1605,6 +1648,7 @@ BX.Tasks.GridActions = {
 				ownerId: this.ownerId,
 				forAll: data.forAll,
 				parameters: data.parameters,
+				...(action === 'addtag' && data.forAll === 'N' ? { selectedIdsChunkSize: 20 } : {}),
 				onFinish() {
 					BX.Tasks.GridActions.processBeforeGroupActionSent();
 					BX.Tasks.GridActions.reloadGrid();
@@ -1626,6 +1670,11 @@ BX.Tasks.GridActions = {
 		if (action === 'setdeadline')
 		{
 			data.parameters.setDeadline = gridActions.ACTION_SET_DEADLINE_from;
+		}
+
+		if (action === 'addtag')
+		{
+			data.parameters.tagName = gridActions.ACTION_ADD_TAG_NAME;
 		}
 
 		if (action === 'adjustdeadline' || action === 'substractdeadline')

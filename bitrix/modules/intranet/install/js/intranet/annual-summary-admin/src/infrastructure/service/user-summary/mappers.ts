@@ -1,5 +1,5 @@
 import { Type } from 'main.core';
-import type { Metric, UserSummary } from '../../../model/summary/types';
+import { type Metric, type SavedCard, type UserSummary } from '../../../model/summary/types';
 
 export function mapDtoToModel(data: unknown): UserSummary
 {
@@ -36,7 +36,51 @@ export function mapDtoToModel(data: unknown): UserSummary
 		region: dto.region,
 		metrics,
 		winnerCodes: [...dto.winnerCodes],
+		cards: mapCards(dto.cards),
 	};
+}
+
+function mapCards(data: unknown): SavedCard[]
+{
+	if (Type.isNil(data))
+	{
+		return [];
+	}
+
+	if (!Type.isArray(data))
+	{
+		throw new TypeError('Invalid annual summary cards.');
+	}
+
+	return data.map((item: unknown) => {
+		if (!Type.isPlainObject(item) || !Type.isStringFilled(item.type))
+		{
+			throw new Error('Invalid annual summary card.');
+		}
+
+		return {
+			type: item.type,
+			title: mapText(item.title),
+			statistic: mapText(item.statistic),
+			description: mapText(item.description),
+			theme: mapText(item.theme),
+		};
+	});
+}
+
+function mapText(data: unknown): string | null
+{
+	if (Type.isNil(data))
+	{
+		return null;
+	}
+
+	if (!Type.isString(data))
+	{
+		throw new TypeError('Invalid annual summary card text.');
+	}
+
+	return data.trim().length > 0 ? data : null;
 }
 
 function mapMetric(data: unknown): Metric

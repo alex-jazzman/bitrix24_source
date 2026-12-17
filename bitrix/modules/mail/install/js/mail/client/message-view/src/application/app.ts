@@ -34,13 +34,19 @@ import {
 import {
 	Thread,
 	type ThreadPair,
+	type ThreadSide,
 	type ThreadState,
 } from '../feature/thread/thread';
 import {
 	LegacyIsland,
 	type LegacyThreadPair,
 } from '../infrastructure/adapter/legacy-island/legacy-island';
+import {
+	hasUnsavedLegacyReply,
+	type LegacyReplyForm,
+} from '../infrastructure/adapter/legacy-reply-form/legacy-reply-form';
 import { LegacyViewRegistry } from '../infrastructure/adapter/legacy-view-registry/legacy-view-registry';
+import { askMessageListReload } from '../infrastructure/adapter/message-list/message-list';
 import {
 	PlatformIntegrationRegistry,
 	type SliderEventEmitterIntegration,
@@ -120,13 +126,18 @@ type LegacyWindow = Window & typeof globalThis & {
 		Event?: {
 			EventEmitter?: SliderEventEmitterIntegration,
 		},
+		SidePanel?: {
+			Instance?: {
+				getSliderByWindow?(window: Window): { reload?(): void } | null,
+			},
+		},
 	},
 	BXMailView?: {
 		getView?(messageId?: number | string): LegacyView | undefined,
 		subscribeViewReady?(handler: (view: LegacyView) => void): () => void,
 	},
 	BXMainMailForm?: {
-		getForm?(formId: string): { destroy?(): void } | null,
+		getForm?(formId: string): ({ destroy?(): void } & LegacyReplyForm) | null,
 	},
 };
 
@@ -454,6 +465,10 @@ export const App = defineComponent({
 			type: Function as PropType<(intent: AttachmentsIntent) => void>,
 			required: true,
 		},
+		onSenderAvatarChange: {
+			type: Function as PropType<() => void>,
+			required: true,
+		},
 		onLoadSide: {
 			type: Function as PropType<(intent: ThreadLoadSideIntent) => void>,
 			required: true,
@@ -481,6 +496,7 @@ export const App = defineComponent({
 			@action-menu="onActionMenu"
 			@mailto="onMailto"
 			@attachments-refresh="onAttachmentsRefresh"
+			@sender-avatar-change="onSenderAvatarChange"
 			@attachments-intent="onAttachmentsIntent"
 			@load-side="onLoadSide"
 			@toggle-item="onToggleItem"
@@ -610,6 +626,7 @@ export class MessageViewScreenApplication implements ScreenApplication
 		);
 		this.#registerMenuListeners(integrations);
 		this.#subscribeLegacyViews();
+		void this.#loadWholeThread();
 	}
 
 	#createThread(screen: Screen): Thread
@@ -728,8 +745,13 @@ export class MessageViewScreenApplication implements ScreenApplication
 			onAttachmentsIntent: (intent: AttachmentsIntent) => {
 				this.#handleAttachmentsIntent(intent);
 			},
+			onSenderAvatarChange: () => {
+				// the list behind the slider shows the photo too, even when a typed reply holds the view
+				askMessageListReload();
+				this.#reloadView();
+			},
 			onLoadSide: (intent: ThreadLoadSideIntent) => {
-				void this.#loadSide(intent);
+				void this.#loadWholeSide(intent.side);
 			},
 			onToggleItem: (intent: ThreadToggleItemIntent) => {
 				void this.#toggleItem(intent);
@@ -870,6 +892,28 @@ export class MessageViewScreenApplication implements ScreenApplication
 		}
 
 		await attachments.refresh();
+	}
+
+	// The same reload the read template performs after a binding is created.
+	#reloadView(): void
+	{
+		// The header already shows the saved photo; the rest of the view waits rather than drop a typed reply.
+		const legacyWindow = window as LegacyWindow;
+		if (hasUnsavedLegacyReply(document, (formId) => legacyWindow.BXMainMailForm?.getForm?.(formId)))
+		{
+			return;
+		}
+
+		const topWindow = (window.top ?? window) as LegacyWindow;
+		const slider = topWindow.BX?.SidePanel?.Instance?.getSliderByWindow?.(window);
+		if (slider?.reload)
+		{
+			slider.reload();
+
+			return;
+		}
+
+		window.location.reload();
 	}
 
 	#handleAttachmentsIntent(intent: AttachmentsIntent): void
@@ -1150,7 +1194,25 @@ export class MessageViewScreenApplication implements ScreenApplication
 		}
 	}
 
-	async #loadSide(intent: ThreadLoadSideIntent): Promise<void>
+	// The thread opens whole: the letters the first page left out follow on their own, older ones first, so the
+	// reader never asks for them. A failed page stops its side and leaves the retry.
+	async #loadWholeThread(): Promise<void>
+	{
+		await this.#loadWholeSide('before');
+		await this.#loadWholeSide('after');
+	}
+
+	async #loadWholeSide(side: ThreadSide): Promise<void>
+	{
+		let loaded = await this.#loadSide({ side });
+		while (loaded)
+		{
+			// eslint-disable-next-line no-await-in-loop
+			loaded = await this.#loadSide({ side });
+		}
+	}
+
+	async #loadSide(intent: ThreadLoadSideIntent): Promise<boolean>
 	{
 		const thread = this.#thread;
 		const island = this.#island;
@@ -1158,14 +1220,14 @@ export class MessageViewScreenApplication implements ScreenApplication
 		const screen = this.#screen;
 		if (!thread || !island || !container || !screen)
 		{
-			return;
+			return false;
 		}
 
 		const generation = screen.captureGeneration();
 		const result = await thread.loadSide(intent.side);
 		if (result.status !== 'success')
 		{
-			return;
+			return false;
 		}
 
 		const pairs = island.createThreadPairsFromTrustedComponentResponse(result.content, intent.side);
@@ -1189,6 +1251,8 @@ export class MessageViewScreenApplication implements ScreenApplication
 			const anchorAfter = anchor.getBoundingClientRect().top;
 			scrollable.scrollTop += anchorAfter - anchorBefore;
 		}
+
+		return true;
 	}
 
 	async #toggleItem(intent: ThreadToggleItemIntent): Promise<void>

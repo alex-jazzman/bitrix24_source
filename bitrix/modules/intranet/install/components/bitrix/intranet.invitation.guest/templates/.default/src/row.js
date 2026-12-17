@@ -117,6 +117,7 @@ export default class Row
 			return Tag.render`
 				<input 
 					type="email"
+					data-testid="intranet-invitation-guest-email"
 					class="ui-ctl-element" 
 					placeholder="${Loc.getMessage('INTRANET_INVITATION_GUEST_ENTER_EMAIL')}"
 				>

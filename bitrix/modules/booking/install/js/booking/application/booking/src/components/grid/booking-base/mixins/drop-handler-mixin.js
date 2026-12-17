@@ -8,16 +8,17 @@ import { isRealId } from 'booking.lib.is-real-id';
 import { limit } from 'booking.lib.limit';
 import { type BookingModel } from 'booking.model.bookings';
 import { type Occupancy } from 'booking.model.interface';
-import { bookingService } from 'booking.provider.service.booking-service';
+import { bookingFeature } from 'booking.feature.booking';
 
 import { OverbookingTimeCalculator } from '../lib/overbooking-time-calculator';
 
 export const dropHandlerMixin = {
-	data(): { dropArea: boolean, freeSpace: ?Occupancy }
+	data(): { dropArea: boolean, freeSpace: ?Occupancy, overbookingRestrictionShown: boolean }
 	{
 		return {
 			dropArea: false,
 			freeSpace: null,
+			overbookingRestrictionShown: false,
 		};
 	},
 	computed: {
@@ -26,6 +27,8 @@ export const dropHandlerMixin = {
 			draggedBookingId: `${Model.Interface}/draggedBookingId`,
 			getWaitListItemById: `${Model.WaitList}/getById`,
 			getBookingById: `${Model.Bookings}/getById`,
+			getBookingsByIntervalAndResources: `${Model.Bookings}/getByIntervalAndResources`,
+			isOverbookingAllowedForResources: `${Model.Resources}/isOverbookingAllowedForResources`,
 		}),
 	},
 	watch: {
@@ -69,6 +72,14 @@ export const dropHandlerMixin = {
 
 						return;
 					}
+				}
+
+				if (!this.isOverbookingAllowed(this.resourceId))
+				{
+					this.stopDropHandler();
+					this.startOverbookingRestrictionHandler();
+
+					return;
 				}
 
 				this.startDropHandler();
@@ -149,7 +160,7 @@ export const dropHandlerMixin = {
 					toTs: this.booking.dateToTs,
 					resourcesIds: this.booking.resourcesIds,
 				};
-				this.dropArea = true;
+				this.dropArea = this.canPlaceOnExtraResources(draggedBooking);
 
 				return;
 			}
@@ -161,7 +172,10 @@ export const dropHandlerMixin = {
 				draggedBookingResourcesIds: draggedBooking.resourcesIds,
 			});
 			this.freeSpace = freeSpace;
-			this.dropArea = freeSpace && (freeSpace.toTs - freeSpace.fromTs) >= draggedBookingDuration;
+			this.dropArea = freeSpace
+				&& (freeSpace.toTs - freeSpace.fromTs) >= draggedBookingDuration
+				&& this.canPlaceOnExtraResources(draggedBooking)
+			;
 		},
 		dragMouseLeave(): void
 		{
@@ -187,6 +201,16 @@ export const dropHandlerMixin = {
 		},
 		async dropBooking(id: number | string): Promise<void>
 		{
+			const droppedBooking = this.getBookingById(id);
+
+			if (
+				!this.isOverbookingAllowed(this.resourceId)
+				|| !this.canPlaceOnExtraResources(droppedBooking)
+			)
+			{
+				return;
+			}
+
 			if (!this.enabledFeature.bookingOverbooking)
 			{
 				Event.EventEmitter.emit(
@@ -200,7 +224,6 @@ export const dropHandlerMixin = {
 				return;
 			}
 
-			const droppedBooking = this.getBookingById(id);
 			const { fromTs, toTs } = OverbookingTimeCalculator.calcTimeForDroppedBooking({
 				freeSpace: this.freeSpace,
 				booking: this.booking,
@@ -213,12 +236,7 @@ export const dropHandlerMixin = {
 				dateToTs: toTs,
 				timezoneFrom: droppedBooking.timezoneFrom,
 				timezoneTo: droppedBooking.timezoneTo,
-				resourcesIds: [
-					...new Set([
-						this.resourceId,
-						...droppedBooking.resourcesIds.slice(1, droppedBooking.resourcesIds.length),
-					]),
-				],
+				resourcesIds: this.getDroppedResourcesIds(droppedBooking),
 			};
 
 			if (!isRealId(id))
@@ -228,13 +246,18 @@ export const dropHandlerMixin = {
 				return;
 			}
 
-			await bookingService.update({
+			await bookingFeature.update({
 				id,
 				...overbooking,
 			});
 		},
 		async dropWaitListItem(id: number): Promise<void>
 		{
+			if (!this.isOverbookingAllowed(this.resourceId))
+			{
+				return;
+			}
+
 			if (!this.enabledFeature.bookingOverbooking)
 			{
 				void limit.show(LimitFeatureId.Overbooking);
@@ -260,12 +283,46 @@ export const dropHandlerMixin = {
 				timezoneFrom: timezone,
 				timezoneTo: timezone,
 			};
-			const result = await bookingService.createFromWaitListItem(id, overbooking);
+			const result = await bookingFeature.createFromWaitListItem(id, overbooking);
 
 			if (result.success && result.booking)
 			{
 				BookingAnalytics.sendAddBooking({ isOverbooking: true });
 			}
+		},
+		canPlaceOnExtraResources(droppedBooking: BookingModel): boolean
+		{
+			const extraResourcesIds = this.getDroppedResourcesIds(droppedBooking)
+				.filter((resourceId: number) => resourceId !== this.resourceId)
+			;
+
+			return this.isOverbookingAllowedForResources(extraResourcesIds)
+				|| this.areStrictResourcesFreeOnDrop(extraResourcesIds, droppedBooking)
+			;
+		},
+		areStrictResourcesFreeOnDrop(resourcesIds: number[], droppedBooking: BookingModel): boolean
+		{
+			const strictResourcesIds = resourcesIds.filter(
+				(resourceId: number) => !this.isOverbookingAllowed(resourceId),
+			);
+			const { fromTs, toTs } = OverbookingTimeCalculator.calcTimeForDroppedBooking({
+				freeSpace: this.freeSpace,
+				booking: this.booking,
+				droppedBooking,
+			});
+
+			return this.getBookingsByIntervalAndResources(fromTs, toTs, strictResourcesIds)
+				.every((booking: BookingModel) => booking.id === droppedBooking.id)
+			;
+		},
+		getDroppedResourcesIds(droppedBooking: BookingModel): number[]
+		{
+			return [
+				...new Set([
+					this.resourceId,
+					...droppedBooking.resourcesIds.slice(1, droppedBooking.resourcesIds.length),
+				]),
+			];
 		},
 		startDropHandler(): void
 		{
@@ -280,6 +337,31 @@ export const dropHandlerMixin = {
 			Event.unbind(this.$el, 'mousemove', this.dragMouseEnter, { capture: true });
 			Event.unbind(this.$el, 'mouseleave', this.dragMouseLeave, { capture: true });
 			Event.unbind(this.$el, 'mouseup', this.dropElement, { capture: true });
+			this.stopOverbookingRestrictionHandler();
+		},
+		startOverbookingRestrictionHandler(): void
+		{
+			if (this.isDeletedResource)
+			{
+				return;
+			}
+
+			Event.bind(this.$el, 'mousemove', this.showOverbookingRestriction);
+			Event.bind(this.$el, 'mouseleave', this.hideOverbookingRestriction);
+		},
+		stopOverbookingRestrictionHandler(): void
+		{
+			this.overbookingRestrictionShown = false;
+			Event.unbind(this.$el, 'mousemove', this.showOverbookingRestriction);
+			Event.unbind(this.$el, 'mouseleave', this.hideOverbookingRestriction);
+		},
+		showOverbookingRestriction(): void
+		{
+			this.overbookingRestrictionShown = true;
+		},
+		hideOverbookingRestriction(): void
+		{
+			this.overbookingRestrictionShown = false;
 		},
 	},
 };

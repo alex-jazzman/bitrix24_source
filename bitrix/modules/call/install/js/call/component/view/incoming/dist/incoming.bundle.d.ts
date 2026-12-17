@@ -326,6 +326,15 @@ declare namespace BX.Call.Component.View {
 				type: StringConstructor;
 				default: null;
 			};
+			tag: {
+				type: StringConstructor;
+				default: string;
+				validator: (value: string) => boolean;
+			};
+			lazyImage: {
+				type: BooleanConstructor;
+				default: boolean;
+			};
 		}>, {}, {
 			imageError: boolean;
 		}, {
@@ -333,6 +342,7 @@ declare namespace BX.Call.Component.View {
 			abbreviation(): string;
 			pulseElements(): number;
 			encodedImage(): string | null;
+			imageLoading(): 'lazy' | null;
 			additionalClasses(): string[];
 			cssVariables(): Record<string, string>;
 			computedTestState(): string | null;
@@ -380,6 +390,15 @@ declare namespace BX.Call.Component.View {
 				type: StringConstructor;
 				default: null;
 			};
+			tag: {
+				type: StringConstructor;
+				default: string;
+				validator: (value: string) => boolean;
+			};
+			lazyImage: {
+				type: BooleanConstructor;
+				default: boolean;
+			};
 		}>> & Readonly<{}>, {
 			testId: string;
 			testState: string;
@@ -391,6 +410,8 @@ declare namespace BX.Call.Component.View {
 			caller: boolean;
 			speaker: boolean;
 			color: string;
+			tag: string;
+			lazyImage: boolean;
 		}, {}, {}, {}, string, BX.Vue3.ComponentProvideOptions, true, {}, any>;
 	}, {}, string, BX.Vue3.ComponentProvideOptions, true, {}, any>;
 }

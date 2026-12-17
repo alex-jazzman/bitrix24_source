@@ -1,0 +1,69 @@
+.crm-duplicate-search-field-picker {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-height: 0;
+}
+
+.crm-duplicate-search-field-picker__search {
+	flex: 0 0 auto;
+	margin-bottom: 4px;
+}
+
+/* The list fills whatever height the column got from the conditions next to it, instead of a fixed
+   window with dead space under it. It is absolutely positioned inside the viewport so its own
+   content height never feeds back into the grid row that sizes this column. */
+.crm-duplicate-search-field-picker__viewport {
+	position: relative;
+	flex: 1 1 auto;
+	min-height: 240px;
+}
+
+.crm-duplicate-search-field-picker__list {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	overflow-y: auto;
+}
+
+.crm-duplicate-search-field-picker__skeleton-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 4px;
+}
+
+.crm-duplicate-search-field-picker__row {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 6px 4px;
+	cursor: pointer;
+	border-radius: 6px;
+}
+
+.crm-duplicate-search-field-picker__row:hover {
+	background-color: var(--ui-color-bg-content-secondary);
+}
+
+.crm-duplicate-search-field-picker__row-text {
+	display: flex;
+	flex-direction: column;
+}
+
+.crm-duplicate-search-field-picker__multi-hint {
+	opacity: 0.7;
+}
+
+.crm-duplicate-search-field-picker__empty {
+	padding: 8px 4px;
+}
+
+.crm-duplicate-search-field-picker__error {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 8px;
+}

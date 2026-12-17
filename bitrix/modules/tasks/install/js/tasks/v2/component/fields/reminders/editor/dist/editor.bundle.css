@@ -82,11 +82,13 @@
 }
 
 .tasks-field-reminder-sheet-header .ui-icon-set {
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
 	cursor: pointer;
 }
 
 .tasks-field-reminder-sheet-close {
+	position: relative;
+	isolation: isolate;
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -95,6 +97,21 @@
 	border-radius: var(--ui-border-radius-sm);
 	background: transparent;
 	cursor: pointer;
+}
+
+/* The hover background reaches past the button without taking room in the layout; the isolated
+   button keeps it under the icon and over the background of the sheet. */
+.tasks-field-reminder-sheet-close::before {
+	content: '';
+	position: absolute;
+	inset: calc(-1 * var(--ui-space-inset-2xs));
+	z-index: -1;
+	border-radius: var(--ui-border-radius-sm);
+	pointer-events: none;
+}
+
+.tasks-field-reminder-sheet-close:hover::before {
+	background: var(--ui-color-bg-state-hover-default);
 }
 
 .tasks-field-reminder-sheet-close:focus-visible {
@@ -254,6 +271,8 @@
 }
 
 .tasks-field-reminder-deadline-interval-remove {
+	position: relative;
+	isolation: isolate;
 	display: flex;
 	flex: 0 0 auto;
 	align-items: center;
@@ -265,6 +284,21 @@
 	border-radius: var(--ui-border-radius-sm);
 	background: transparent;
 	cursor: pointer;
+}
+
+/* The button already leaves room around the icon, so the hover background keeps to its box; the
+   isolated button keeps it under the icon. */
+.tasks-field-reminder-deadline-interval-remove::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	border-radius: var(--ui-border-radius-sm);
+	pointer-events: none;
+}
+
+.tasks-field-reminder-deadline-interval-remove:not(:disabled):hover::before {
+	background: var(--ui-color-bg-state-hover-default);
 }
 
 .tasks-field-reminder-deadline-interval-remove:disabled {
@@ -315,12 +349,12 @@
 
 .tasks-field-reminder-recurrence-link {
 	padding: var(--ui-space-inline-3xs) 0;
-	color: var(--ui-color-accent-main-primary);
+	color: var(--ui-color-accent-main-link);
 	cursor: pointer;
 }
 
 .tasks-field-reminder-error {
-	color: var(--ui-color-text-alert);
+	color: var(--ui-color-accent-soft-element-red);
 }
 
 .tasks-field-reminder-row {
@@ -365,7 +399,7 @@
 .tasks-field-reminder-action-row:not(.--active) .tasks-field-reminder-row.--text,
 .tasks-field-reminder-action-row:not(.--active) .tasks-field-reminder-action-row__text,
 .tasks-field-reminder-action-row:not(.--active) {
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 }
 
 .tasks-field-reminder-action-row .tasks-card-checkbox {
@@ -429,7 +463,7 @@
 }
 
 .tasks-field-reminder-week-title {
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-2);
 	text-transform: uppercase;
 }
 
@@ -457,7 +491,7 @@
 }
 
 .tasks-field-reminder-period-settings .tasks-field-reminder-action-row:not(.--active) {
-	color: var(--ui-color-base-5);
+	color: var(--ui-color-base-2);
 }
 
 .tasks-field-reminder-period-settings .tasks-field-reminder-action-row.--active {

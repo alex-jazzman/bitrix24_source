@@ -16,6 +16,10 @@ import { ReconnectHistory as ReconnectHistoryClass } from 'call.lib.reconnect-hi
 // as small as that error allows.
 const CLOCK_SKEW_MARGIN_SECONDS = 2.5;
 
+// Enough to cover a burst of rejoins while keeping the list bounded: pull delivers events of
+// an episode for up to an hour, so an identifier stays useful well after its episode ended.
+export const PAST_INSTANCE_IDS_LIMIT = 10;
+
 /**
  * Abstract call class
  * Public methods:
@@ -44,6 +48,7 @@ export class AbstractCall
 		this.id = params.id;
 		this.uuid = params.uuid;
 		this.instanceId = params.instanceId;
+		this.pastInstanceIds = [];
 		this.inviteGenerationId = '';
 		this.ringingDeviceId = params.ringingDeviceId || '';
 		this.parentId = params.parentId || null;
@@ -132,6 +137,59 @@ export class AbstractCall
 	addDialogInfo(dialogInfo)
 	{
 		this.associatedEntity = Type.isPlainObject(dialogInfo) ? dialogInfo : {};
+	}
+
+	/**
+	 * Takes the identifier of a new episode of participation and remembers the previous one.
+	 * Events of a past episode keep arriving after a rejoin, and telling them from events of
+	 * the current one needs both: `instanceId` names the episode we are in, `pastInstanceIds`
+	 * the ones we have been in.
+	 *
+	 * @param {string} instanceId identifier the episode is signed with
+	 */
+	rotateInstanceId(instanceId: string): void
+	{
+		if (!instanceId || instanceId === this.instanceId)
+		{
+			return;
+		}
+
+		if (this.instanceId)
+		{
+			this.pastInstanceIds.push(this.instanceId);
+			this.pastInstanceIds = this.pastInstanceIds.slice(-PAST_INSTANCE_IDS_LIMIT);
+		}
+
+		this.instanceId = instanceId;
+	}
+
+	/**
+	 * Whether the event is about us at all: our current episode, any episode we have been in,
+	 * or a decision about the user as a whole, which carries no session id.
+	 *
+	 * @param {?string} callInstanceId session id of the event
+	 * @returns {boolean}
+	 */
+	isOwnInstanceId(callInstanceId: ?string): boolean
+	{
+		if (!callInstanceId)
+		{
+			return true;
+		}
+
+		return callInstanceId === this.instanceId || this.pastInstanceIds.includes(callInstanceId);
+	}
+
+	/**
+	 * Whether the event is about the episode we are in right now. An event with no session id
+	 * is such a decision too: it is about the user as a whole.
+	 *
+	 * @param {?string} callInstanceId session id of the event
+	 * @returns {boolean}
+	 */
+	isCurrentInstanceId(callInstanceId: ?string): boolean
+	{
+		return !callInstanceId || callInstanceId === this.instanceId;
 	}
 
 	/**

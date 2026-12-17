@@ -1,0 +1,377 @@
+.mail-label-color-select {
+	display: flex;
+	flex-direction: column;
+}
+
+.mail-label-color-select__label {
+	margin-bottom: var(--ui-space-stack-2xs2, 6px);
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-sm, 13px);
+	line-height: var(--ui-font-line-height-2xs);
+}
+
+/* Geometry follows the input fields of the same form, which the design system draws from its own tokens. */
+.mail-label-color-select__trigger {
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs, 8px);
+	width: 100%;
+	min-height: 38px;
+	margin: 0;
+	padding: 0 var(--ui-space-inline-sm, 12px);
+	border: 1px solid var(--ui-color-base-5);
+	border-radius: var(--ui-border-radius-sm, 8px);
+	background: var(--ui-color-bg-content-primary);
+	color: var(--ui-color-base-1);
+	font-family: inherit;
+	font-size: var(--ui-font-size-lg, 15px);
+	line-height: var(--ui-font-line-height-sm);
+	text-align: left;
+	cursor: pointer;
+	transition: border-color 200ms ease;
+}
+
+.mail-label-color-select__trigger:hover,
+.mail-label-color-select__trigger[aria-expanded="true"] {
+	border-color: var(--ui-color-accent-main-link);
+}
+
+.mail-label-color-select__value {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.mail-label-color-select__swatch {
+	flex-shrink: 0;
+	width: 16px;
+	height: 16px;
+	border-radius: var(--ui-border-radius-circle, 50%);
+	/* Keeps a light sample apart from the light field it sits on. */
+	box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+
+/* The palette is a field of colors, four to a row: the eye picks a color by position, not by reading a list. */
+.mail-label-color-palette {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	gap: var(--ui-space-inline-xs, 8px);
+	padding: var(--ui-space-inset-xs, 8px);
+}
+
+.mail-label-color-palette__item {
+	box-sizing: border-box;
+	width: 36px;
+	height: 36px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--ui-border-radius-circle, 50%);
+	background: none;
+	cursor: pointer;
+	/* The ring of the selection lives outside the color, so the color itself stays the full circle. */
+	box-shadow: inset 0 0 0 2px transparent;
+	transition: box-shadow 150ms ease;
+}
+
+.mail-label-color-palette__item::before {
+	content: "";
+	display: block;
+	width: 24px;
+	height: 24px;
+	margin: auto;
+	border-radius: var(--ui-border-radius-circle, 50%);
+	background: var(--mail-label-swatch, var(--ui-color-base-3));
+	/* Keeps a light sample apart from the light surface of the popup. */
+	box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+
+.mail-label-color-palette__item:hover {
+	box-shadow: inset 0 0 0 2px var(--ui-color-base-6);
+}
+
+.mail-label-color-palette__item.--selected {
+	box-shadow: inset 0 0 0 2px var(--ui-color-accent-main-primary);
+}
+
+.mail-label-color-palette__item:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline);
+	outline-offset: var(--ui-focus-outline-offset, 2px);
+}
+
+.mail-label-color-select__arrow {
+	flex-shrink: 0;
+	width: 7px;
+	height: 7px;
+	margin-bottom: 3px;
+	border-right: 1.5px solid var(--ui-color-base-3);
+	border-bottom: 1.5px solid var(--ui-color-base-3);
+	transform: rotate(45deg);
+}
+
+.mail-label-rule-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm, 12px);
+}
+
+.mail-label-rule-list__title {
+	margin: 0;
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-lg, 15px);
+	font-weight: var(--ui-font-weight-medium);
+	line-height: var(--ui-font-line-height-sm);
+}
+
+.mail-label-rule-list__state {
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-md, 14px);
+	line-height: var(--ui-font-line-height-md);
+}
+
+.mail-label-rule-list__state:empty,
+.mail-label-rule-list__error:empty,
+.mail-label-rule-list__retry:empty,
+.mail-label-rule__error:empty,
+.mail-label-rule-condition__hint:empty,
+.mail-label-rule-condition__error:empty,
+.mail-label-rule__dirty:empty {
+	display: none;
+}
+
+.mail-label-rule-list__items {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-md, 16px);
+}
+
+.mail-label-rule-list__items:empty {
+	display: none;
+}
+
+.mail-label-rule-list__error,
+.mail-label-rule__error,
+.mail-label-rule-condition__error {
+	color: var(--ui-color-accent-main-alert);
+	font-size: var(--ui-font-size-sm, 13px);
+	line-height: var(--ui-font-line-height-2xs);
+}
+
+/* The way back into a load that did not go through, right under the reason it failed. */
+.mail-label-rule-list__retry {
+	display: flex;
+}
+
+/* Adding a rule belongs to the block, not to the card above it, and keeps its distance from it. */
+.mail-label-rule-list__footer {
+	display: flex;
+	margin-top: var(--ui-space-stack-sm, 12px);
+}
+
+/*
+ * A rule is not a card of its own: the form it lives in is already one, and a card inside a card
+ * reads as a second surface. Rules are told apart by the space between them, and the line under the
+ * block says in words that any one of them is enough.
+ */
+.mail-label-rule {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-xs, 8px);
+}
+
+/*
+ * Without a card there is no border to mark, so the heading of the rule takes the mark: it is what
+ * ties the message under the conditions to the rule the message is about.
+ */
+.mail-label-rule.--error .mail-label-rule__title {
+	color: var(--ui-color-accent-main-alert);
+}
+
+.mail-label-rule__header {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs, 8px);
+}
+
+.mail-label-rule__title {
+	margin: 0;
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-md, 14px);
+	font-weight: var(--ui-font-weight-medium);
+	line-height: var(--ui-font-line-height-sm);
+}
+
+.mail-label-rule__dirty {
+	color: var(--ui-color-base-4);
+	font-size: var(--ui-font-size-sm, 13px);
+	line-height: var(--ui-font-line-height-2xs);
+}
+
+.mail-label-rule__conditions {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs, 4px);
+}
+
+/*
+ * The connector of two conditions sits in the same column as the controls it joins, so it reads as
+ * a word between them and not as a line of text that lost its place.
+ */
+.mail-label-rule__separator {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs, 8px);
+	padding: var(--ui-space-stack-3xs, 2px) 0;
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-sm, 13px);
+	line-height: var(--ui-font-line-height-2xs);
+}
+
+.mail-label-rule__separator::after {
+	content: '';
+	flex: 1;
+	height: 1px;
+	background: var(--ui-color-base-6);
+}
+
+/*
+ * Adding a condition acts inside the rule, saving acts on the rule itself: opposite edges say that
+ * they are not two of a kind.
+ */
+.mail-label-rule__footer {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs, 8px);
+}
+
+/* Removing the rule is the last resort of the card and keeps away from what is used often. */
+.mail-label-rule__footer > *:last-child {
+	margin-left: auto;
+}
+
+.mail-label-rule-condition {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs, 2px);
+}
+
+.mail-label-rule-condition__controls {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs, 8px);
+}
+
+/* Geometry follows the input fields of the same form, which the design system draws from its own tokens. */
+.mail-label-rule-condition__trigger {
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs, 8px);
+	flex: 0 0 200px;
+	min-height: 38px;
+	margin: 0;
+	padding: 0 var(--ui-space-inline-sm, 12px);
+	border: 1px solid var(--ui-color-base-5);
+	border-radius: var(--ui-border-radius-sm, 8px);
+	background: var(--ui-color-bg-content-primary);
+	color: var(--ui-color-base-1);
+	font-family: inherit;
+	font-size: var(--ui-font-size-md, 14px);
+	line-height: var(--ui-font-line-height-sm);
+	text-align: left;
+	cursor: pointer;
+	transition: border-color 200ms ease;
+}
+
+.mail-label-rule-condition__trigger:hover,
+.mail-label-rule-condition__trigger[aria-expanded="true"] {
+	border-color: var(--ui-color-accent-main-link);
+}
+
+.mail-label-rule-condition.--error .mail-label-rule-condition__trigger {
+	border-color: var(--ui-color-accent-main-alert);
+}
+
+.mail-label-rule-condition__trigger-value {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.mail-label-rule-condition__arrow {
+	flex-shrink: 0;
+	width: 7px;
+	height: 7px;
+	margin-bottom: 3px;
+	border-right: 1.5px solid var(--ui-color-base-3);
+	border-bottom: 1.5px solid var(--ui-color-base-3);
+	transform: rotate(45deg);
+}
+
+.mail-label-rule-condition__value {
+	flex: 1;
+	min-width: 0;
+}
+
+/*
+ * Said about the value of the condition, so it keeps the place of the error line: one line under the
+ * row, in the colour that stays readable on the card of the rule.
+ */
+.mail-label-rule-condition__hint {
+	color: var(--ui-color-base-2);
+	font-size: var(--ui-font-size-sm, 13px);
+	line-height: var(--ui-font-line-height-2xs);
+}
+
+/*
+ * A boolean carries a checkbox where the other conditions carry an input, and without a field of
+ * its own the row loses the right-hand column the rest of them keep.
+ */
+.mail-label-rule-condition__bool {
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs, 8px);
+	min-height: 38px;
+	padding: 0 var(--ui-space-inline-sm, 12px);
+	border: 1px solid var(--ui-color-base-5);
+	border-radius: var(--ui-border-radius-sm, 8px);
+	background: var(--ui-color-bg-content-primary);
+}
+
+.mail-label-rule-condition__bool-state {
+	color: var(--ui-color-base-1);
+	font-size: var(--ui-font-size-md, 14px);
+	line-height: var(--ui-font-line-height-sm);
+}
+
+/* Said once above the rules instead of being repeated inside every one of them. */
+.mail-label-rule-list__logic {
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-sm, 13px);
+	line-height: var(--ui-font-line-height-2xs);
+}
+
+.mail-label-rule-list__logic:empty {
+	display: none;
+}
+
+/*
+ * Rules are joined by OR. The separator is the only place that says so, so it is drawn across the
+ * whole width instead of being tucked into a corner.
+ */
+
+/* A slot with nothing in it keeps no height: the logic line, the state line and the error slot are
+   filled only when there is something to say, and an empty one used to open a gap in the form. */
+.mail-label-rule-list__logic:empty,
+.mail-label-rule-list__state:empty,
+.mail-label-rule-list__error:empty,
+.mail-label-rule-list__retry:empty,
+.mail-label-rule__error:empty {
+	display: none;
+}

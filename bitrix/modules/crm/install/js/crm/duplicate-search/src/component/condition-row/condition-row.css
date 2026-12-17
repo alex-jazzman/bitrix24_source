@@ -1,0 +1,34 @@
+.crm-duplicate-search-condition-row {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 10px 12px;
+	border: 1px solid var(--ui-color-divider-accent);
+	border-radius: 8px;
+	background: var(--ui-color-bg-content-primary);
+}
+
+/* Name, level and the move onto one line: the level is a chip now, not a stack of four paragraphs,
+   so a condition is a row again. */
+.crm-duplicate-search-condition-row__line {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+.crm-duplicate-search-condition-row__title {
+	min-width: 0;
+}
+
+/* Pushed away from the level so the two are not read as one control. */
+.crm-duplicate-search-condition-row__move {
+	margin-left: auto;
+}
+
+.crm-duplicate-search-condition-row__remove {
+	margin-left: auto;
+}
+
+.crm-duplicate-search-condition-row__missing {
+	align-self: flex-start;
+}

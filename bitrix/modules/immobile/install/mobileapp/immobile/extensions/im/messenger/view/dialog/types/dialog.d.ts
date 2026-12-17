@@ -6,6 +6,7 @@ import {
 	MessageContextMenuReactionItem, MessageContextMenuSectionItem, MessageContextMultiLevelMenuActionItem,
 	MessageContextMultiLevelNextMenuActionItem,
 } from "../../../controller/dialog/lib/message-menu/types";
+import {JNChatBottomButtonsPanel} from "./bottom-buttons-panel";
 
 declare type MessagesContextOptions = {
 	targetMessageId: string | number,
@@ -93,6 +94,8 @@ export interface ChatWidgetViewInterface extends JNBaseClassInterface {
 	getLocalPathListForMessage(messageId: string): Promise<string[]>;
 	downloadFilesForMessage(messageId: string): Promise<boolean>;
 	isAllContentCache(messageId: string): Promise<boolean>;
+	// Present only when the native feature 'chat_bottom_buttons_panel' is enabled.
+	bottomButtonsPanel?: JNChatBottomButtonsPanel;
 }
 
 export type DialogWidgetMessageMenu = {

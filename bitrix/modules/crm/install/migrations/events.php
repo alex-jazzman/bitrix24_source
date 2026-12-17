@@ -50,6 +50,7 @@ $event
 	->registerCompatible('imconnector', 'OnUpdateStatusConnector', '\Bitrix\Crm\SiteButton\Manager', 'onImConnectorChange')
 	->registerCompatible('imconnector', 'OnDeleteStatusConnector', '\Bitrix\Crm\SiteButton\Manager', 'onImConnectorChange')
 	->registerCompatible('disk', 'onAfterDeleteFile', '\Bitrix\Crm\Integration\DiskManager', 'OnDiskFileDelete')
+	->register('disk', 'onAfterDeleteAttachedObject', \Bitrix\Crm\Integration\DiskManager::class, 'onAfterDeleteAttachedObject')
 	->registerCompatible('im', 'OnGetNotifySchema', 'CCrmNotifierSchemeType', 'PrepareNotificationSchemes')
 	->registerCompatible('disk', 'onBuildAdditionalConnectorList', '\Bitrix\Crm\Integration\DiskManager', 'onBuildConnectorList')
 	->registerCompatible('intranet', 'OnTransferEMailUser', '\Bitrix\Crm\Integration\Intranet\InviteDialog', 'onTransferEMailUser')
@@ -125,6 +126,9 @@ $event
 	->register('im', 'OnRegisterExternalChatTypes', \Bitrix\Crm\V2\Internal\Integration\Im\SyncChatType::class, 'onRegisterType')
 	->register('im', 'OnFilterUsersByAccessExternalChatCrmSync', \Bitrix\Crm\V2\Internal\Integration\Im\SyncChatType::class, 'onFilterUsersByAccess')
 	->register('im', 'OnBeforeUsersAddExternalChatCrmSync', \Bitrix\Crm\V2\Internal\Integration\Im\SyncChatType::class, 'onBeforeUsersAdd')
+	->register('im', 'OnBeforeCreateExternalChatCrmSync', \Bitrix\Crm\V2\Internal\Integration\Im\SyncChatType::class, 'onBeforeCreate')
+	->register('call', 'onCallFinished', \Bitrix\Crm\V2\Internal\Integration\Call\SyncCallFinishedHandler::class, 'onCallFinished')
+	->registerCompatible('im', 'OnChatRename', \Bitrix\Crm\V2\Internal\Integration\Im\SyncChatRenameHandler::class, 'onChatRename')
 	->register('main', 'OnUISelectorGetProviderByEntityType', '\Bitrix\Crm\Integration\Main\UISelector\Handler', 'OnUISelectorGetProviderByEntityType')
 	->register('main', 'OnUISelectorBeforeSave', '\Bitrix\Crm\Integration\Main\UISelector\Handler', 'OnUISelectorBeforeSave')
 	->register('main', 'OnUISelectorFillLastDestination', '\Bitrix\Crm\Integration\Main\UISelector\Handler', 'OnUISelectorFillLastDestination')
@@ -229,6 +233,12 @@ $event
 	->register('ai', '\Bitrix\AI\Model\History::OnBeforeAdd', '\Bitrix\Crm\Integration\AI\EventHandler', 'onBeforeAiHistoryAdd')
 	->register('ui', 'onUIFormResetScope', '\Bitrix\Crm\Component\EntityDetails\Config\Scope', 'onUIFormResetScope')
 	->register('ui', 'onUIFormSetScope', '\Bitrix\Crm\Component\EntityDetails\Config\Scope', 'onUIFormSetScope')
+	->register(
+		'ui',
+		'onUIFormConfigurationChange',
+		\Bitrix\Crm\Component\EntityDetails\CardView\ConfigurationChangeHandler::class,
+		'onChange',
+	)
 	->register('sale', 'onSalePsBeforeInitiatePay', '\Bitrix\Crm\Terminal\EventsHandler\OnSalePsBeforeInitiatePay', 'handle')
 	->register('main', 'OnAfterSetOption_def_mycompany_id', '\Bitrix\Crm\Requisite\EntityLink', 'clearMyCompanyCache')
 	->register('biconnector', 'onBIConnectorDataSources', '\Bitrix\Crm\Integration\BiConnector\EventHandler', 'onBIConnectorDataSources')
@@ -287,6 +297,42 @@ $event
 		'OnAfterUserTypeDelete',
 		\Bitrix\Crm\V2\Infrastructure\EventHandler\Ai\UserFieldLifecycleHandler::class,
 		'onAfterUserTypeDelete',
+	)
+	->registerCompatible(
+		'main',
+		'OnAfterUserUpdate',
+		\Bitrix\Crm\V2\Infrastructure\EventHandler\SystemField\AddresseeLifecycleHandler::class,
+		'onAfterUserUpdate',
+	)
+	->registerCompatible(
+		'main',
+		'OnAfterUserDelete',
+		\Bitrix\Crm\V2\Infrastructure\EventHandler\SystemField\AddresseeLifecycleHandler::class,
+		'onAfterUserDelete',
+	)
+	->register(
+		'humanresources',
+		'OnNodeDeleted',
+		\Bitrix\Crm\V2\Infrastructure\EventHandler\SystemField\AddresseeLifecycleHandler::class,
+		'onNodeDeleted',
+	)
+	->register(
+		'main',
+		'Bitrix\DocumentGenerator\Controller\Document::onAfterAction',
+		\Bitrix\Crm\V2\Infrastructure\EventHandler\DocumentGenerator\DocumentListHandler::class,
+		'onAfterAction',
+	)
+	->register(
+		'main',
+		'Bitrix\DocumentGenerator\Controller\Document::onBeforeAction',
+		\Bitrix\Crm\V2\Infrastructure\EventHandler\DocumentGenerator\DocumentListHandler::class,
+		'onBeforeAction',
+	)
+	->register(
+		'main',
+		'Bitrix\DocumentGenerator\Controller\DataProvider::onAfterAction',
+		\Bitrix\Crm\V2\Infrastructure\EventHandler\DocumentGenerator\ProviderFieldsHandler::class,
+		'onAfterAction',
 	)
 ;
 

@@ -5,7 +5,6 @@ $MESS["CRM_TRACKING_SOURCE_EDIT_AUTH"] = "Авторизируйтесь в %nam
 $MESS["CRM_TRACKING_SOURCE_EDIT_AUTH_DESC"] = "Используйте для авторизации аккаунт %name%";
 $MESS["CRM_TRACKING_SOURCE_EDIT_UNAVAILABLE"] = "Настройка рекламного кабинета и получение расходов будет доступно в ближайшее время.";
 $MESS["CRM_TRACKING_SOURCE_EDIT_INSTALL_SEO"] = "Для подключения рекламного кабинета установите модуль SEO.";
-$MESS["CRM_TRACKING_SOURCE_EDIT_CONNECTED"] = "%name% подключен";
 $MESS["CRM_TRACKING_SOURCE_EDIT_CONNECT"] = "Подключить";
 $MESS["CRM_TRACKING_SOURCE_EDIT_CONNECT_GOOGLE"] = "Войти с Google";
 $MESS["CRM_TRACKING_SOURCE_EDIT_DISCONNECT"] = "Отключить";

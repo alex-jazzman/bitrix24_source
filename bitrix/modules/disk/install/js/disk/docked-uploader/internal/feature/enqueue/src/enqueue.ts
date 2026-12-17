@@ -11,6 +11,7 @@ import {
 	QueueService,
 } from 'disk.docked-uploader.internal.infrastructure.service.queue-service';
 import { GridRefresh } from 'disk.docked-uploader.internal.feature.grid-refresh';
+import { StartUploadAnalytics } from 'disk.docked-uploader.internal.feature.analytics';
 
 // Contract sync/stepper threshold of API-04 (DockedFolderTreeStepper::PORTION): a
 // createFolderTree request with <= 200 unique tree nodes always answers synchronously
@@ -456,6 +457,8 @@ export class Enqueue
 		const draft = buildDraft(picks, context.folderId, context.storageId);
 		const tempQueueId = `temp-${Date.now()}-${Text.getRandom(6)}`;
 		const hasFolder = draft.folders.length > 0;
+		const hasFile = picks.some((pick) => pick.kind === 'file');
+		const selectionType = hasFolder ? (hasFile ? 'mixed' : 'folders') : 'files';
 
 		store.upsertQueue(optimisticQueue(tempQueueId, draft.optimisticItems, draft.totalSize));
 
@@ -468,6 +471,16 @@ export class Enqueue
 			store.removeQueue(tempQueueId);
 
 			return [error ?? { code: 'DISK_DOCKED_UNKNOWN', message: '' }, null];
+		}
+
+		const acceptedItems = mappedQueue.items.filter((item) => item.status === 'pending');
+		if (acceptedItems.length > 0)
+		{
+			StartUploadAnalytics.remember(mappedQueue.queueId, selectionType);
+			if (acceptedItems.some((item) => item.type === ItemType.Folder))
+			{
+				StartUploadAnalytics.completeLive(mappedQueue.queueId);
+			}
 		}
 
 		store.removeQueue(tempQueueId);

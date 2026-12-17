@@ -9,10 +9,10 @@ $MESS["CRM_PROCESS_ENTITY_DEAL_BECOME_RESPONSIBLE"] = "You are now responsible f
 $MESS["CRM_PROCESS_ENTITY_DEAL_BECOME_RESPONSIBLE_SUBJECT"] = "#AUTHOR# made you a responsible person for this deal.";
 $MESS["CRM_PROCESS_ENTITY_DEAL_NO_LONGER_RESPONSIBLE"] = "You are no longer responsible for the deal \"<a href=\"#URL#\" class=\"bx-notifier-item-action\">#TITLE#</a>\".";
 $MESS["CRM_PROCESS_ENTITY_DEFAULT_BECOME_RESPONSIBLE"] = "You are now responsible for #ENTITY_TYPE_CAPTION# item \"<a href=\"#URL#\" class=\"bx-notifier-item-action\">#TITLE#</a>\".";
-$MESS["CRM_PROCESS_ENTITY_DEFAULT_BECOME_RESPONSIBLE_SUBJECT"] = "#AUTHOR# made you a responsible person for \"#ENTITY_TYPE_CAPTION#\":";
+$MESS["CRM_PROCESS_ENTITY_DEFAULT_BECOME_RESPONSIBLE_SUBJECT"] = "#AUTHOR# made you a responsible person for the item of type \"#ENTITY_TYPE_CAPTION#\".";
 $MESS["CRM_PROCESS_ENTITY_DEFAULT_NO_LONGER_RESPONSIBLE"] = "You are no longer responsible for #ENTITY_TYPE_CAPTION# item \"<a href=\"#URL#\" class=\"bx-notifier-item-action\">#TITLE#</a>\".";
 $MESS["CRM_PROCESS_ENTITY_DYNAMIC_BECOME_RESPONSIBLE"] = "You are now responsible for the SPA item \"#ENTITY_TYPE_CAPTION#\" \"<a href=\"#URL#\" class=\"bx-notifier-item-action\">#TITLE#</a>\".";
-$MESS["CRM_PROCESS_ENTITY_DYNAMIC_BECOME_RESPONSIBLE_SUBJECT"] = "#AUTHOR# made you a responsible person for the SPA item \"#ENTITY_TYPE_CAPTION#\":";
+$MESS["CRM_PROCESS_ENTITY_DYNAMIC_BECOME_RESPONSIBLE_SUBJECT"] = "#AUTHOR# made you a responsible person for the SPA item \"#ENTITY_TYPE_CAPTION#\".";
 $MESS["CRM_PROCESS_ENTITY_DYNAMIC_NO_LONGER_RESPONSIBLE"] = "You are no longer responsible for the SPA item \"#ENTITY_TYPE_CAPTION#\" \"<a href=\"#URL#\" class=\"bx-notifier-item-action\">#TITLE#</a>\".";
 $MESS["CRM_PROCESS_ENTITY_LEAD_BECOME_RESPONSIBLE"] = "You are now responsible for the lead \"<a href=\"#URL#\" class=\"bx-notifier-item-action\">#TITLE#</a>\".";
 $MESS["CRM_PROCESS_ENTITY_LEAD_BECOME_RESPONSIBLE_SUBJECT"] = "#AUTHOR# made you a responsible person for this lead.";

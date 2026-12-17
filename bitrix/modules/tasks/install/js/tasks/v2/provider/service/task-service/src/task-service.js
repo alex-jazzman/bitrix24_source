@@ -13,7 +13,7 @@ import { templateService } from 'tasks.v2.provider.service.template-service';
 import { replicationService } from 'tasks.v2.provider.service.replication-service';
 import { fileService } from 'tasks.v2.provider.service.file-service';
 import { subTasksService, relatedTasksService, ganttService } from 'tasks.v2.provider.service.relation-service';
-import { checkListService } from 'tasks.v2.provider.service.check-list-service';
+import { checkListService, CopyDraftStatus } from 'tasks.v2.provider.service.check-list-service';
 import { remindersService } from 'tasks.v2.provider.service.reminders-service';
 import { resultService } from 'tasks.v2.provider.service.result-service';
 import { userFieldsManager } from 'tasks.v2.component.fields.user-fields';
@@ -48,6 +48,25 @@ type TaskRead = {
 	stageChanged: boolean,
 };
 
+type ChecklistAutonumberingReconcile = {
+	generation: number,
+	expected: boolean,
+	requiresRead: boolean,
+	promise: Promise<void>,
+	cancel: Resolvable,
+};
+
+type RelationRestorePair = {
+	ownerId: TaskId,
+	family: string,
+};
+
+type RelationRestoreState = {
+	triggers: Map<number, number>,
+	ownerTriggers: Set<number>,
+	promise: Promise<void>,
+};
+
 const separateFields: SeparateFieldsMeta[] = [
 	{
 		fields: new Set(['storyPoints', 'epicId']),
@@ -56,6 +75,10 @@ const separateFields: SeparateFieldsMeta[] = [
 	{
 		fields: new Set(['requireResult']),
 		endpoint: 'Task.Result.require',
+	},
+	{
+		fields: new Set(['checklistAutonumbering']),
+		endpoint: Endpoint.CheckListSetAutonumbering,
 	},
 	{
 		fields: new Set(['deadlineTs', 'deadlineChangeReason']),
@@ -107,6 +130,7 @@ export const taskService = new class
 		id: number | string,
 		taskSelect: TaskSelect,
 		ignoreContains: boolean = false,
+		isChecklistAutonumberingActual: () => boolean = () => true,
 	): Promise<{ task: ?TaskModel, error: ?Error }>
 	{
 		if (idUtils.isTemplate(id))
@@ -136,6 +160,8 @@ export const taskService = new class
 			}
 		}
 
+		const checklistVersion = this.getChecklistAutonumberingVersion(id);
+		const checklistWasPending = this.#pendingChecklistAutonumberingUpdates[id] > 0;
 		const reads = this.#taskReads.get(id) ?? new Set();
 		const read = { invalidated: false, stageChanged: this.#stageMoves.has(id) };
 		reads.add(read);
@@ -149,15 +175,23 @@ export const taskService = new class
 				return { task: null, error: null };
 			}
 
-			const taskData = data && read.stageChanged ? { ...data, stage: undefined } : data;
-			if (!Type.isNil(taskData?.stage?.id))
-			{
-				this.extractTask(taskData, ignoreContains, read);
-			}
-			else
+			const currentData = this.#preserveChecklistAutonumbering(
+				data,
+				id,
+				checklistVersion,
+				checklistWasPending,
+				isChecklistAutonumberingActual(),
+			);
+			const taskData = currentData && read.stageChanged ? { ...currentData, stage: undefined } : currentData;
+			if (Type.isNil(taskData?.stage?.id))
 			{
 				this.extractTask(taskData, ignoreContains);
 			}
+			else
+			{
+				this.extractTask(taskData, ignoreContains, read);
+			}
+
 			if (!read.invalidated && !Type.isNil(taskData?.stage?.id))
 			{
 				this.noteStagePulled(id);
@@ -167,6 +201,8 @@ export const taskService = new class
 			{
 				await this.$store.dispatch(`${Model.Tasks}/removePartiallyLoaded`, id);
 			}
+
+			this.#confirmTaskRead(id, taskData, read);
 		}
 		catch (error)
 		{
@@ -239,6 +275,7 @@ export const taskService = new class
 			tags: task.tags,
 			crmItemIds: task.crmItemIds,
 			requireResult: task.requireResult,
+			checklistAutonumbering: task.checklistAutonumbering,
 			containsRelatedTasks: task.containsRelatedTasks,
 			relatedTaskIds: task.relatedTaskIds,
 			reminders: task.reminders,
@@ -293,7 +330,7 @@ export const taskService = new class
 		try
 		{
 			const data = await apiClient.post(Endpoint.TaskAdd, {
-				task: mapModelToDto(task),
+				task: this.#withCheckListLink(task, mapModelToDto(this.#withoutCheckListCopyDraft(task))),
 				view: Boolean(view),
 				// SC-003 (AC-013): explicit client marker that the user set the deadline
 				// themselves in the create form. The controller prefers it over the
@@ -303,6 +340,14 @@ export const taskService = new class
 			});
 
 			await this.onAfterTaskAdded(task, data);
+
+			if (task.checkListItemId > 0)
+			{
+				// Started and not awaited, like every other reread of the tail above: the draft is gone
+				// from the store by now, so a card still mounted on it would sit on screen with nothing
+				// in it for the whole round trip. The chip comes with the answer, not with the close.
+				void checkListService.refreshItemLinkNow(task.checkListItemId);
+			}
 
 			return [data.id, null];
 		}
@@ -316,18 +361,13 @@ export const taskService = new class
 
 	async onAfterTaskAdded(initialTask: TaskModel, data: TaskDto): void
 	{
-		void this.insertStoreTask({ ...initialTask, id: data.id });
+		// The item is context of the form, not of the task it created: carried into the store it would keep
+		// the created task reading as one born from an item for the rest of the life of the page.
+		void this.insertStoreTask({ ...initialTask, id: data.id, checkListItemId: 0 });
 
 		this.extractTask(data, false);
 
-		if (initialTask.checklist?.length > 0)
-		{
-			await checkListService.save(
-				data.id,
-				this.$store.getters[`${Model.CheckList}/getByIds`](initialTask.checklist),
-				true,
-			);
-		}
+		await this.#saveAddedTaskCheckLists(initialTask, data.id);
 
 		const remindersIds = this.$store.getters[`${Model.Reminders}/getIds`](
 			initialTask.id,
@@ -367,10 +407,10 @@ export const taskService = new class
 			initialTask,
 		});
 
-		initialTask = this.getStoreTask(initialTask.id);
-		const subTaskIds = initialTask.subTaskIds;
-		const relatedTaskIds = initialTask.relatedTaskIds;
-		const ganttTaskIds = initialTask.ganttTaskIds;
+		const taskSnapshot = this.getStoreTask(initialTask.id);
+		const subTaskIds = taskSnapshot.subTaskIds;
+		const relatedTaskIds = taskSnapshot.relatedTaskIds;
+		const ganttTaskIds = taskSnapshot.ganttTaskIds;
 
 		subTaskIds.forEach((id) => {
 			if (/^tmp\..+/.test(id))
@@ -379,35 +419,122 @@ export const taskService = new class
 			}
 		});
 
-		if (initialTask.containsSubTasks)
+		if (taskSnapshot.containsSubTasks)
 		{
 			subTasksService.addStore(data.id, subTaskIds);
 			void subTasksService.list(data.id, true);
 		}
 
-		if (initialTask.containsRelatedTasks)
+		if (taskSnapshot.containsRelatedTasks)
 		{
 			relatedTasksService.addStore(data.id, relatedTaskIds);
 			void relatedTasksService.list(data.id, true);
 		}
 
-		if (initialTask.containsGanttLinks)
+		if (taskSnapshot.containsGanttLinks)
 		{
 			ganttService.addStore(data.id, ganttTaskIds);
 			void ganttService.list(data.id, true);
 		}
 
-		if (initialTask.parentId)
+		if (taskSnapshot.parentId)
 		{
-			subTasksService.addStore(initialTask.parentId, [data.id]);
+			subTasksService.addStore(taskSnapshot.parentId, [data.id]);
 		}
 
-		if (initialTask.replicate && Type.isObject(initialTask.replicateParams))
+		if (taskSnapshot.replicate && Type.isObject(taskSnapshot.replicateParams))
 		{
-			void replicationService.add(data.id, initialTask);
+			void replicationService.add(data.id, taskSnapshot);
 		}
 
-		this.deleteStore(initialTask.id);
+		this.deleteStore(taskSnapshot.id);
+	}
+
+	#withoutCheckListCopyDraft(task: TaskModel): TaskModel
+	{
+		if (!(task.checklist?.length > 0) || !this.#hasCheckListCopyDraft(task.id))
+		{
+			return task;
+		}
+
+		const checkLists = this.$store.getters[`${Model.CheckList}/getByIds`](task.checklist);
+		const checklist = checkListService
+			.excludeCopyDraft(task.id, checkLists)
+			.map((item) => item.id)
+		;
+
+		return { ...task, checklist };
+	}
+
+	// The item the form was opened from is context of the creation, not a field of the task: the mapper knows
+	// nothing of it, and the link travels as a door of its own beside the fields the mapper builds.
+	#withCheckListLink(task: TaskModel, taskDto: TaskDto): TaskDto
+	{
+		const itemId = Number(task.checkListItemId) || 0;
+		if (itemId <= 0)
+		{
+			return taskDto;
+		}
+
+		return { ...taskDto, checkListLink: { itemId } };
+	}
+
+	#hasCheckListCopyDraft(taskId: number | string): boolean
+	{
+		return Boolean(this.$store.getters[`${Model.Interface}/checkListCopyDrafts`]?.[taskId]);
+	}
+
+	async #saveAddedTaskCheckLists(initialTask: TaskModel, taskId: number): Promise<void>
+	{
+		if (!(initialTask.checklist?.length > 0))
+		{
+			return;
+		}
+
+		if (this.#hasCheckListCopyDraft(initialTask.id))
+		{
+			await this.#copyCheckListDraftToAddedTask(initialTask, taskId);
+
+			return;
+		}
+
+		await checkListService.save(
+			taskId,
+			this.$store.getters[`${Model.CheckList}/getByIds`](initialTask.checklist),
+			true,
+		);
+	}
+
+	async #copyCheckListDraftToAddedTask(initialTask: TaskModel, taskId: number): Promise<void>
+	{
+		let result = null;
+
+		try
+		{
+			await this.$store.dispatch(`${Model.Interface}/moveCheckListCopyDraft`, {
+				fromTaskId: initialTask.id,
+				toTaskId: taskId,
+			});
+
+			this.updateStoreTask(taskId, { checklist: initialTask.checklist });
+
+			result = await checkListService.sendCopyDraft(taskId, true);
+		}
+		catch (error)
+		{
+			console.error(Endpoint.CheckListCopy, error);
+		}
+
+		if (result?.status === CopyDraftStatus.Success)
+		{
+			return;
+		}
+
+		EventEmitter.emit(EventName.CheckListCopyFailed, {
+			taskId,
+			tmpTaskId: initialTask.id,
+			error: result?.error ?? null,
+		});
 	}
 
 	async copy(props: propsTaskServiceCopy): Promise<[number, ?Error]>
@@ -522,6 +649,13 @@ export const taskService = new class
 			return {};
 		}
 
+		const hasChecklistAutonumbering = 'checklistAutonumbering' in fields;
+		if (hasChecklistAutonumbering)
+		{
+			this.#pendingChecklistAutonumberingUpdates[id] = (this.#pendingChecklistAutonumberingUpdates[id] ?? 0) + 1;
+			this.#checklistAutonumberingDrains[id] ??= new Resolvable();
+		}
+
 		if (this.hasChanges(taskBeforeUpdate, fields))
 		{
 			EventEmitter.emit(EventName.TaskBeforeUpdate, {
@@ -534,8 +668,11 @@ export const taskService = new class
 		{
 			const result = await this.#updateTaskDebounced(id, fields, taskBeforeUpdate);
 
+			const isAccessLost = this.#accessLostTaskIds.has(id);
+			this.#accessLostTaskIds.delete(id);
+
 			const storeTask = this.getStoreTask(id);
-			if (storeTask)
+			if (!isAccessLost && storeTask)
 			{
 				EventEmitter.emit(EventName.TaskAfterUpdate, { task: storeTask });
 			}
@@ -544,6 +681,19 @@ export const taskService = new class
 		}
 		finally
 		{
+			if (hasChecklistAutonumbering)
+			{
+				this.#pendingChecklistAutonumberingUpdates[id] -= 1;
+				if (this.#pendingChecklistAutonumberingUpdates[id] === 0)
+				{
+					delete this.#pendingChecklistAutonumberingUpdates[id];
+					delete this.#checklistAutonumberingUpdates[id];
+					const drain = this.#checklistAutonumberingDrains[id];
+					delete this.#checklistAutonumberingDrains[id];
+					drain?.resolve();
+				}
+			}
+
 			if (groupUpdate)
 			{
 				this.#pendingGroupUpdates[id] -= 1;
@@ -949,7 +1099,12 @@ export const taskService = new class
 		}
 	}
 
-	extractTask(data: TaskDto, ignoreContains: boolean = true, sourceRead: ?TaskRead = null): void
+	extractTask(
+		data: TaskDto,
+		ignoreContains: boolean = true,
+		sourceRead: ?TaskRead = null,
+		acceptDeadlineFields: boolean = false,
+	): void
 	{
 		if (!data)
 		{
@@ -968,7 +1123,7 @@ export const taskService = new class
 		let task = extractor.getTask();
 		const currentTask = this.getStoreTask(task.id);
 
-		task = this.#mergeExtractedTaskWithStoreTask(task, currentTask);
+		task = this.#mergeExtractedTaskWithStoreTask(task, currentTask, acceptDeadlineFields);
 
 		if (ignoreContains)
 		{
@@ -1001,7 +1156,11 @@ export const taskService = new class
 		void fileService.get(data.id).list(data.fileIds);
 	}
 
-	#mergeExtractedTaskWithStoreTask(task: TaskModel, currentTask: ?TaskModel): TaskModel
+	#mergeExtractedTaskWithStoreTask(
+		task: TaskModel,
+		currentTask: ?TaskModel,
+		acceptDeadlineFields: boolean,
+	): TaskModel
 	{
 		const mergedTask = { ...task };
 
@@ -1017,6 +1176,11 @@ export const taskService = new class
 
 		const deadlineFields = ['maxDeadlineChanges', 'deadlineChangeCount'];
 		deadlineFields.forEach((field: string) => {
+			if (acceptDeadlineFields && field in mergedTask)
+			{
+				return;
+			}
+
 			if (!Type.isUndefined(currentTask?.[field]))
 			{
 				mergedTask[field] = currentTask[field];
@@ -1049,10 +1213,12 @@ export const taskService = new class
 			fields.matchesWorkTime,
 		);
 
-		fields.replicateParams = {
-			...replicateParams,
-			deadlineOffset: Math.round(recalculatedOffsetMs / 1000),
-		};
+		Object.assign(fields, {
+			replicateParams: {
+				...replicateParams,
+				deadlineOffset: Math.round(recalculatedOffsetMs / 1000),
+			},
+		});
 	}
 
 	#taskReads: Map<number, Set<TaskRead>> = new Map();
@@ -1073,7 +1239,12 @@ export const taskService = new class
 
 	deleteStore(id: number): void
 	{
-		this.#taskReads.get(id)?.forEach((read) => { read.invalidated = true; });
+		this.#cancelChecklistAutonumberingReconcile(id);
+		for (const read of this.#taskReads.get(id) ?? [])
+		{
+			read.invalidated = true;
+		}
+
 		subTasksService.unlinkStore(id);
 		relatedTasksService.unlinkStore(id);
 		ganttService.unlinkStore(id);
@@ -1081,6 +1252,12 @@ export const taskService = new class
 	}
 
 	#silentErrorMode: boolean = false;
+	#accessLostTaskIds: Set<number> = new Set();
+	#accessRevision: number = 0;
+	#taskAccessRevisions: Map<TaskId, number> = new Map();
+	#pendingRelationRestores: Map<number, Map<string, RelationRestorePair>> = new Map();
+	#relationRestoreStates: Map<string, RelationRestoreState> = new Map();
+	#activeRelationRestores: Set<string> = new Set();
 	#updateFields: { [taskId: number]: TaskModel } = {};
 	#updateTaskBefore: { [taskId: number]: TaskModel } = {};
 	#updatePromises: { [taskId: number]: Resolvable } = {};
@@ -1091,10 +1268,11 @@ export const taskService = new class
 		this.#updateFields[id] = { ...this.#updateFields[id], ...fields };
 		this.#updateTaskBefore[id] ??= taskBeforeUpdate;
 		this.#updatePromises[id] ??= new Resolvable();
+		const promise = this.#updatePromises[id];
 		this.#updateServerTaskDebounced[id] ??= Runtime.debounce(this.#updateTask, 500, this);
 		this.#updateServerTaskDebounced[id](id);
 
-		return this.#updatePromises[id];
+		return promise;
 	}
 
 	async #updateTask(id: number): Promise<void>
@@ -1114,17 +1292,361 @@ export const taskService = new class
 		delete this.#updateTaskBefore[id];
 
 		const task = { id, ...fields };
+		const fieldVersions = { ...this.#updateFieldVersions[id] };
 
-		const result = await this.#updateTaskFields(task, taskBefore);
+		const startedAt = this.getAccessRevision();
+		const update = this.#updateTaskFields(task, taskBefore);
+		const checklistFields = { checklistAutonumbering: task.checklistAutonumbering };
+		const hasChecklistUpdate = !Type.isUndefined(task.checklistAutonumbering)
+			&& (this.hasChanges(taskBefore, checklistFields) || this.#checklistAutonumberingUpdates[id]);
+		const checklistUpdate = hasChecklistUpdate
+			? this.#requestChecklistAutonumberingUpdate(
+				taskBefore,
+				checklistFields,
+				fieldVersions.checklistAutonumbering,
+				update,
+			)
+			: Promise.resolve({});
+		const result = await update;
 
+		if (this.#accessLostTaskIds.has(id) || !this.canApplyTaskRead(id, startedAt))
+		{
+			await checklistUpdate;
+			const skippedResult = this.#getSkippedSeparateResult(task, taskBefore);
 
-		const results = await Promise.all(separateFields.map((meta) => this.#updateSeparateFields(
-			task,
-			taskBefore,
-			meta,
-		)));
+			promise.resolve({ ...result, ...skippedResult });
+
+			return;
+		}
+
+		const results = await Promise.all([
+			checklistUpdate,
+			...separateFields
+				.filter((meta) => meta.endpoint !== Endpoint.CheckListSetAutonumbering)
+				.map((meta) => this.#updateSeparateFields(task, taskBefore, meta)),
+		]);
 
 		promise.resolve({ ...result, ...Object.assign({}, ...results) });
+	}
+
+	#handleTaskAccessLost(id: number): void
+	{
+		this.#cancelChecklistAutonumberingReconcile(id);
+		this.#accessLostTaskIds.add(id);
+		this.#taskAccessRevisions.set(id, ++this.#accessRevision);
+
+		this.#taskReads.get(id)?.forEach((read) => {
+			read.invalidated = true;
+		});
+
+		this.#rememberAffectedRelations(id);
+		this.#removeTaskFromStoreRelations(id);
+
+		void this.$store.dispatch(`${Model.Tasks}/delete`, id);
+
+		EventEmitter.emit(EventName.TaskLostAccess, { taskId: id });
+	}
+
+	getAccessRevision(): number
+	{
+		return this.#accessRevision;
+	}
+
+	#confirmTaskRead(id: TaskId, data: ?TaskDto, read: TaskRead): void
+	{
+		if (!read.invalidated && data && this.getStoreTask(id)?.rights?.read)
+		{
+			void this.#restoreTaskRelations(id);
+		}
+	}
+
+	canApplyTaskRead(id: TaskId, startedAt: number): boolean
+	{
+		return (this.#taskAccessRevisions.get(id) ?? 0) <= startedAt;
+	}
+
+	async #restoreTaskRelations(id: number): Promise<void>
+	{
+		const promises = [];
+		for (const [key, pair] of this.#pendingRelationRestores.get(id) ?? [])
+		{
+			promises.push(this.#queueRelationRestore(id, key, pair));
+		}
+
+		await Promise.allSettled(promises);
+	}
+
+	async restorePendingRelationsForOwner(ownerId: TaskId): Promise<void>
+	{
+		if (!idUtils.isReal(ownerId) || !this.hasStoreTask(ownerId, false))
+		{
+			return;
+		}
+
+		const promises = new Set();
+		for (const [id, pairs] of this.#pendingRelationRestores)
+		{
+			for (const [key, pair] of pairs)
+			{
+				if (pair.ownerId === ownerId)
+				{
+					promises.add(this.#queueRelationRestore(id, key, pair, true));
+				}
+			}
+		}
+
+		await Promise.allSettled(promises);
+	}
+
+	#queueRelationRestore(id: number, key: string, pair: RelationRestorePair, ownerTriggered = false): Promise<void>
+	{
+		const generation = this.#taskAccessRevisions.get(id) ?? 0;
+		let state = this.#relationRestoreStates.get(key);
+		if (state)
+		{
+			if (ownerTriggered && (this.#activeRelationRestores.has(key) || state.triggers.has(id)))
+			{
+				return state.promise;
+			}
+
+			state.triggers.set(id, generation);
+			if (ownerTriggered)
+			{
+				state.ownerTriggers.add(id);
+			}
+			else
+			{
+				state.ownerTriggers.delete(id);
+			}
+		}
+		else
+		{
+			state = {
+				triggers: new Map([[id, generation]]),
+				ownerTriggers: new Set(ownerTriggered ? [id] : []),
+				promise: Promise.resolve(),
+			};
+			this.#relationRestoreStates.set(key, state);
+			state.promise = Promise.resolve().then(() => this.#drainRelationRestore(key, pair, state));
+		}
+
+		return state.promise;
+	}
+
+	async #drainRelationRestore(key: string, pair: RelationRestorePair, state: RelationRestoreState): Promise<void>
+	{
+		try
+		{
+			await this.#processRelationRestore(key, pair, state);
+		}
+		catch
+		{
+			this.#relationRestoreStates.delete(key);
+
+			return;
+		}
+
+		if (state.triggers.size > 0)
+		{
+			await this.#drainRelationRestore(key, pair, state);
+
+			return;
+		}
+
+		this.#relationRestoreStates.delete(key);
+	}
+
+	async #processRelationRestore(key: string, pair: RelationRestorePair, state: RelationRestoreState): Promise<void>
+	{
+		const services = {
+			subTaskIds: subTasksService,
+			relatedTaskIds: relatedTasksService,
+			ganttTaskIds: ganttService,
+		};
+		const triggers = new Map(state.triggers);
+		const ownerTriggers = new Set(state.ownerTriggers);
+		state.triggers.clear();
+		state.ownerTriggers.clear();
+		const hasCurrentTrigger = [...triggers].some(([id, generation]) => {
+			return this.#pendingRelationRestores.get(id)?.has(key)
+				&& this.canApplyTaskRead(id, generation)
+				&& (
+					this.getStoreTask(id)?.rights?.read
+					|| (ownerTriggers.has(id) && this.getStoreTask(pair.ownerId)?.rights?.read)
+				)
+			;
+		});
+		if (hasCurrentTrigger && this.hasStoreTask(pair.ownerId, true))
+		{
+			const startedAt = this.getAccessRevision();
+			let applied = false;
+			this.#activeRelationRestores.add(key);
+			try
+			{
+				applied = await services[pair.family].refresh(pair.ownerId);
+			}
+			catch
+			{
+				applied = false;
+			}
+			this.#activeRelationRestores.delete(key);
+
+			if (applied)
+			{
+				this.#completeRelationRestore(key, pair, triggers, ownerTriggers, startedAt);
+			}
+		}
+	}
+
+	#completeRelationRestore(
+		key: string,
+		pair: RelationRestorePair,
+		triggers: Map<number, number>,
+		ownerTriggers: Set<number>,
+		startedAt: number,
+	): void
+	{
+		for (const [id, generation] of triggers)
+		{
+			if (
+				generation > startedAt
+				|| !this.canApplyTaskRead(id, generation)
+				|| !this.canApplyTaskRead(pair.ownerId, startedAt)
+				|| (
+					(ownerTriggers.has(id) || !this.getStoreTask(id)?.rights?.read)
+					&& !this.getStoreTask(pair.ownerId)?.[pair.family]?.includes(id)
+				)
+			)
+			{
+				continue;
+			}
+
+			const pending = this.#pendingRelationRestores.get(id);
+			pending?.delete(key);
+			if (pending?.size === 0)
+			{
+				this.#pendingRelationRestores.delete(id);
+			}
+		}
+	}
+
+	#rememberAffectedRelations(id: number): void
+	{
+		const services = {
+			subTaskIds: subTasksService,
+			relatedTaskIds: relatedTasksService,
+			ganttTaskIds: ganttService,
+		};
+		const pairs = this.#pendingRelationRestores.get(id) ?? new Map();
+		for (const task: TaskModel of this.$store.getters[`${Model.Tasks}/getAll`])
+		{
+			for (const family of Object.keys(services))
+			{
+				if (task[family]?.includes(id))
+				{
+					pairs.set(`${task.id}:${family}`, { ownerId: task.id, family });
+				}
+			}
+		}
+
+		this.#pendingRelationRestores.set(id, pairs);
+		for (const { ownerId, family } of pairs.values())
+		{
+			services[family].invalidateList(ownerId);
+		}
+	}
+
+	#removeTaskFromStoreRelations(id: number): void
+	{
+		const relations = [
+			['subTaskIds', 'subTaskStatuses', 'containsSubTasks'],
+			['relatedTaskIds', 'relatedTaskStatuses', 'containsRelatedTasks'],
+			['ganttTaskIds', 'ganttTaskStatuses', 'containsGanttLinks'],
+		];
+
+		for (const task: TaskModel of this.$store.getters[`${Model.Tasks}/getAll`])
+		{
+			const fields: TaskModel = {};
+			for (const [idsField, statusesField, containsField] of relations)
+			{
+				if (!task[idsField]?.includes(id))
+				{
+					continue;
+				}
+
+				const remainingIds = task[idsField].filter((taskId: number) => taskId !== id);
+				fields[idsField] = remainingIds;
+				fields[containsField] = remainingIds.length > 0;
+				if (task[statusesField] && id in task[statusesField])
+				{
+					fields[statusesField] = { ...task[statusesField] };
+					delete fields[statusesField][id];
+				}
+			}
+
+			if (Object.keys(fields).length > 0)
+			{
+				this.updateStoreTask(task.id, fields);
+			}
+		}
+
+		this.#removeTaskGanttLinks(id);
+	}
+
+	#removeTaskGanttLinks(id: number): void
+	{
+		for (const link of Object.values(this.$store.state[Model.GanttLinks]?.collection ?? {}))
+		{
+			if (String(link.taskId) === String(id) || String(link.dependentId) === String(id))
+			{
+				void this.$store.dispatch(`${Model.GanttLinks}/delete`, `${link.taskId}.${link.dependentId}`);
+			}
+		}
+	}
+
+	#getSkippedSeparateResult(task: TaskModel, taskBefore: TaskModel): UpdateResult
+	{
+		// The card shows NoRights instead, so the error carries no message to notify about.
+		const error = [{ code: 'access_lost' }];
+		const result: UpdateResult = {};
+
+		separateFields.forEach((meta) => {
+			const fields = this.#getFilteredFields(task, meta.fields);
+			if (!this.hasChanges(taskBefore, fields))
+			{
+				return;
+			}
+
+			if (meta.endpoint)
+			{
+				result[meta.endpoint] = error;
+			}
+
+			if (meta.fields.has('description'))
+			{
+				result[Endpoint.TaskDescriptionUpdate] = error;
+				result[Endpoint.TaskDescriptionForceUpdate] = error;
+			}
+			else if (meta.fields.has('auditorsIds'))
+			{
+				result['Task.Stakeholder.Auditor.add'] = error;
+				result['Task.Stakeholder.Auditor.delete'] = error;
+				result['Task.Audit.watch'] = error;
+				result['Task.Audit.unwatch'] = error;
+			}
+			else if (meta.fields.has('creator'))
+			{
+				result['Task.Stakeholder.Creator.update'] = error;
+			}
+			else if (meta.fields.has('crmItemIds'))
+			{
+				result[Endpoint.TaskCrmItemSet] = error;
+				result[Endpoint.TaskCrmItemAdd] = error;
+				result[Endpoint.TaskCrmItemDelete] = error;
+			}
+		});
+
+		return result;
 	}
 
 	#updateTaskFields(task: TaskModel, taskBefore: TaskModel): Promise<UpdateResult>
@@ -1156,10 +1678,241 @@ export const taskService = new class
 	}
 
 	#updateFieldVersions: { [taskId: number]: { [field: string]: number } } = {};
+	#pendingChecklistAutonumberingUpdates: { [taskId: number]: number } = {};
+
+	#checklistAutonumberingUpdates: {
+		[taskId: number]: { confirmed: boolean, tail: ?Promise<void> },
+	} = {};
+
+	#checklistAutonumberingDrains: { [taskId: number]: Resolvable } = {};
+	#checklistAutonumberingReconciles: Map<TaskId, ChecklistAutonumberingReconcile> = new Map();
+
 	#pendingGroupUpdates: { [taskId: number]: number } = {};
 	#groupUpdateVersions: { [taskId: number]: number } = {};
 	#groupUpdateTails: { [taskId: number]: Promise<void> } = {};
 	#confirmedGroupFields: { [taskId: number]: TaskModel } = {};
+
+	getChecklistAutonumberingVersion(id: TaskId): number
+	{
+		return this.#updateFieldVersions[id]?.checklistAutonumbering ?? 0;
+	}
+
+	reconcileChecklistAutonumbering(id: TaskId, enabled: boolean, isOwnUpdate: boolean = true): Promise<void>
+	{
+		if (!isOwnUpdate)
+		{
+			this.#cancelChecklistAutonumberingReconcile(id);
+
+			return Promise.resolve();
+		}
+
+		const task = this.getStoreTask(id);
+		if (!task)
+		{
+			return Promise.resolve();
+		}
+
+		let state = this.#checklistAutonumberingReconciles.get(id);
+		if (state)
+		{
+			state.generation++;
+			state.expected = enabled;
+			state.requiresRead ||= task.checklistAutonumbering !== enabled;
+
+			return state.promise;
+		}
+
+		if (task.checklistAutonumbering === enabled && !this.#checklistAutonumberingDrains[id])
+		{
+			return Promise.resolve();
+		}
+
+		state = {
+			generation: 1,
+			expected: enabled,
+			requiresRead: task.checklistAutonumbering !== enabled,
+			promise: Promise.resolve(),
+			cancel: new Resolvable(),
+		};
+		this.#checklistAutonumberingReconciles.set(id, state);
+		state.promise = Promise.resolve().then(() => this.#reconcileChecklistAutonumbering(id, state));
+
+		return state.promise;
+	}
+
+	async #reconcileChecklistAutonumbering(id: TaskId, state: ChecklistAutonumberingReconcile): Promise<void>
+	{
+		const startedAt = this.getAccessRevision();
+		const isActual = (): boolean => this.#checklistAutonumberingReconciles.get(id) === state
+			&& this.canApplyTaskRead(id, startedAt)
+			&& this.hasStoreTask(id);
+
+		try
+		{
+			while (isActual())
+			{
+				while (this.#checklistAutonumberingDrains[id] && isActual())
+				{
+					// eslint-disable-next-line no-await-in-loop -- include writes still waiting in debounce
+					await Promise.race([this.#checklistAutonumberingDrains[id], state.cancel]);
+				}
+
+				if (!isActual())
+				{
+					return;
+				}
+
+				if (!state.requiresRead && this.getStoreTask(id)?.checklistAutonumbering === state.expected)
+				{
+					return;
+				}
+				Object.assign(state, { requiresRead: true });
+
+				const generation = state.generation;
+				const version = this.getChecklistAutonumberingVersion(id);
+				const isReadActual = (): boolean => isActual()
+					&& state.generation === generation
+					&& this.getChecklistAutonumberingVersion(id) === version;
+				// eslint-disable-next-line no-await-in-loop -- a new pull or local generation needs a fresh snapshot
+				await this.#readChecklistAutonumbering(id, isReadActual);
+				if (state.generation === generation && this.getChecklistAutonumberingVersion(id) === version)
+				{
+					return;
+				}
+			}
+		}
+		catch (error)
+		{
+			if (!this.#silentErrorMode)
+			{
+				console.error(Endpoint.TaskGet, error);
+			}
+		}
+		finally
+		{
+			if (this.#checklistAutonumberingReconciles.get(id) === state)
+			{
+				this.#checklistAutonumberingReconciles.delete(id);
+			}
+		}
+	}
+
+	async #readChecklistAutonumbering(id: TaskId, isActual: () => boolean): Promise<void>
+	{
+		try
+		{
+			const data = await apiClient.post(Endpoint.TaskGet, { task: { id } });
+			if (!isActual())
+			{
+				return;
+			}
+
+			if (data?.rights?.read === false)
+			{
+				this.deleteStore(id);
+			}
+			else if (!Type.isUndefined(data?.checklistAutonumbering))
+			{
+				this.updateStoreTask(id, { checklistAutonumbering: data.checklistAutonumbering });
+			}
+		}
+		catch (error)
+		{
+			if (!this.#silentErrorMode)
+			{
+				console.error(Endpoint.TaskGet, error);
+			}
+		}
+	}
+
+	#cancelChecklistAutonumberingReconcile(id: TaskId): void
+	{
+		const state = this.#checklistAutonumberingReconciles.get(id);
+		this.#checklistAutonumberingReconciles.delete(id);
+		state?.cancel.resolve();
+	}
+
+	#preserveChecklistAutonumbering(
+		data: TaskDto,
+		id: TaskId,
+		version: number,
+		wasPending: boolean,
+		isActual: boolean = true,
+	): TaskDto
+	{
+		if (
+			!Type.isUndefined(data?.checklistAutonumbering)
+			&& (
+				version !== this.getChecklistAutonumberingVersion(id)
+				|| wasPending
+				|| !isActual
+				|| this.#pendingChecklistAutonumberingUpdates[id] > 0
+			)
+		)
+		{
+			return { ...data, checklistAutonumbering: this.getStoreTask(id)?.checklistAutonumbering };
+		}
+
+		return data;
+	}
+
+	async #requestChecklistAutonumberingUpdate(
+		taskBefore: TaskModel,
+		fields: TaskModel,
+		version: number,
+		update: Promise<UpdateResult>,
+	): Promise<UpdateResult>
+	{
+		const id = taskBefore.id;
+		this.#checklistAutonumberingUpdates[id] ??= {
+			confirmed: taskBefore.checklistAutonumbering === true,
+			tail: null,
+		};
+		const state = this.#checklistAutonumberingUpdates[id];
+		const previous = state.tail;
+		const completed = new Resolvable();
+		state.tail = completed;
+		const startedAt = this.getAccessRevision();
+
+		try
+		{
+			if (previous)
+			{
+				await previous;
+			}
+			await update;
+
+			if (!this.canApplyTaskRead(id, startedAt))
+			{
+				return {};
+			}
+
+			await apiClient.post(Endpoint.CheckListSetAutonumbering, {
+				task: { id, checklistAutonumbering: fields.checklistAutonumbering },
+			});
+			state.confirmed = fields.checklistAutonumbering;
+
+			return {};
+		}
+		catch (error)
+		{
+			if (this.canApplyTaskRead(id, startedAt) && version === this.getChecklistAutonumberingVersion(id))
+			{
+				this.updateStoreTask(id, { checklistAutonumbering: state.confirmed });
+			}
+
+			if (!this.#silentErrorMode)
+			{
+				console.error(Endpoint.CheckListSetAutonumbering, error);
+			}
+
+			return { [Endpoint.CheckListSetAutonumbering]: error.errors ?? [error] };
+		}
+		finally
+		{
+			completed.resolve();
+		}
+	}
 
 	#getGroupFields(task: TaskModel): TaskModel
 	{
@@ -1192,17 +1945,49 @@ export const taskService = new class
 			return this.#requestGroupUpdate(task, fields, taskBefore);
 		}
 
+		const startedAt = this.getAccessRevision();
+		const checklistVersion = this.getChecklistAutonumberingVersion(id);
+		const checklistWasPending = this.#pendingChecklistAutonumberingUpdates[id] > 0;
 		try
 		{
-			const data = await apiClient.post(endpoint, { task });
+			let data = await apiClient.post(endpoint, { task });
+			if (!this.canApplyTaskRead(id, startedAt))
+			{
+				return {};
+			}
 
-			this.extractTask(data);
+			if (endpoint === 'Task.Audit.unwatch' && !data)
+			{
+				this.deleteStore(id);
+				EventEmitter.emit(EventName.TaskAccessRevoked, { id });
+
+				return {};
+			}
+
+			if (endpoint === Endpoint.TaskUpdate && data === null)
+			{
+				this.#handleTaskAccessLost(id);
+
+				return {};
+			}
+
+			const hasDeadlineLimit = 'maxDeadlineChanges' in fields || 'maxDeadlineChangeDate' in fields;
+			data = this.#preserveChecklistAutonumbering(data, id, checklistVersion, checklistWasPending);
+			this.extractTask(data, true, null, endpoint === Endpoint.TaskUpdate && hasDeadlineLimit);
 
 			return {};
 		}
 		catch (error)
 		{
-			this.updateStoreTask(id, taskBefore);
+			if (this.canApplyTaskRead(id, startedAt))
+			{
+				const rollback = { ...taskBefore };
+				if (Type.isUndefined(fields.checklistAutonumbering))
+				{
+					delete rollback.checklistAutonumbering;
+				}
+				this.updateStoreTask(id, rollback);
+			}
 
 			if (!this.#silentErrorMode)
 			{
@@ -1218,7 +2003,9 @@ export const taskService = new class
 	async #requestGroupUpdate(task: TaskDto, fields: TaskModel, taskBefore: TaskModel): Promise<UpdateResult>
 	{
 		const id = task.id;
+		const startedAt = this.getAccessRevision();
 		const fieldVersions = { ...this.#updateFieldVersions[id] };
+		const checklistWasPending = this.#pendingChecklistAutonumberingUpdates[id] > 0;
 		const version = this.#groupUpdateVersions[id];
 		const previous = this.#groupUpdateTails[id];
 		const completed = new Resolvable();
@@ -1231,12 +2018,22 @@ export const taskService = new class
 				await previous;
 			}
 
+			if (!this.canApplyTaskRead(id, startedAt))
+			{
+				return {};
+			}
 
 			const data = await apiClient.post(Endpoint.TaskUpdate, { task });
 
+			if (!this.canApplyTaskRead(id, startedAt))
+			{
+				return {};
+			}
 
 			if (data === null)
 			{
+				this.#handleTaskAccessLost(id);
+
 				return {};
 			}
 
@@ -1254,13 +2051,23 @@ export const taskService = new class
 			if (version === this.#groupUpdateVersions[id])
 			{
 				const hasDeadlineLimit = 'maxDeadlineChanges' in fields || 'maxDeadlineChangeDate' in fields;
-				this.extractTask(data, true, null, hasDeadlineLimit);
+				const currentData = this.#preserveChecklistAutonumbering(
+					data,
+					id,
+					fieldVersions.checklistAutonumbering ?? 0,
+					checklistWasPending,
+				);
+				this.extractTask(currentData, true, null, hasDeadlineLimit);
 			}
 
 			return {};
 		}
 		catch (error)
 		{
+			if (!this.canApplyTaskRead(id, startedAt))
+			{
+				return { [Endpoint.TaskUpdate]: error.errors };
+			}
 
 			const currentTask = this.getStoreTask(id);
 			const groupFields = this.#confirmedGroupFields[id];

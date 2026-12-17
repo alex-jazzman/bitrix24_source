@@ -8,6 +8,7 @@ return [
     'js' => './dist/menu.bundle.js',
     'css' => './dist/menu.bundle.css',
     'rel' => [
+		'mail.label.core',
 		'main.core',
 		'main.core.events',
 		'ui.buttons',

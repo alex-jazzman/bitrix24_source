@@ -64,6 +64,7 @@ use Bitrix\Crm\Integration\Analytics\ConvertEventsContainer;
 use Bitrix\Crm\Integration\Analytics\Dictionary;
 use Bitrix\Crm\Integrity\Volatile;
 use Bitrix\Crm\Synchronization\UserFieldSynchronizer;
+use Bitrix\Crm\V2\Internal\Service\SystemField\HiddenRequiredFieldGuard;
 use Bitrix\Main\Localization\Loc;
 
 $userPerms = CCrmPerms::GetCurrentUserPermissions();
@@ -375,6 +376,10 @@ elseif ($action === 'SAVE_PROGRESS' && check_bitrix_sessid())
 		if ($CCrmLead->LAST_ERROR)
 		{
 			$responseData['ERROR'] = $CCrmLead->LAST_ERROR;
+			if (HiddenRequiredFieldGuard::isRefusalIn((string)$CCrmLead->LAST_ERROR))
+			{
+				$responseData['ERROR_CODE'] = HiddenRequiredFieldGuard::ERROR_CODE;
+			}
 		}
 
 		__CrmLeadListEndResponse($responseData);
@@ -1003,7 +1008,37 @@ elseif ($action === 'PREPARE_BATCH_CONVERSION' && check_bitrix_sessid())
 	{
 		if (isset($params['FILTER']) && is_array($params['FILTER']))
 		{
+			// A condition over a field closed to the reader is dropped at every level, as the list drops it.
+			$filterSanitizer = \Bitrix\Main\DI\ServiceLocator::getInstance()->get(
+				\Bitrix\Crm\V2\Internal\Service\SystemField\ListRequestSanitizer::class
+			);
+			$filterReaderId = (int)CCrmSecurityHelper::GetCurrentUserID();
+			$withoutClosedConditions = static function (array $conditions) use (
+				&$withoutClosedConditions,
+				$filterSanitizer,
+				$filterReaderId
+			): array {
+				$conditions = $filterSanitizer->sanitizeFilter(
+					$conditions,
+					\Bitrix\Crm\V2\Public\EntityType::lead(),
+					null,
+					$filterReaderId
+				);
+				foreach ($conditions as $key => $value)
+				{
+					if (is_array($value) && (is_int($key) || str_starts_with((string)$key, '__INNER_FILTER')))
+					{
+						$conditions[$key] = $withoutClosedConditions($value);
+					}
+				}
+
+				return $conditions;
+			};
+			$params['FILTER'] = $withoutClosedConditions($params['FILTER']);
 			CCrmLead::PrepareFilter($params['FILTER']);
+			// The quick search (`FIND_list` and `FIND`) becomes a condition only there: it is cleaned as well.
+			$params['FILTER'] = $withoutClosedConditions($params['FILTER']);
+			unset($withoutClosedConditions);
 		}
 		$filter = isset($params['FILTER']) && is_array($params['FILTER'])
 			? $params['FILTER']

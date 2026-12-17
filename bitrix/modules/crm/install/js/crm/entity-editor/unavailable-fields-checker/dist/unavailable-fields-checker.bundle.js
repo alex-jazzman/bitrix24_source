@@ -5,6 +5,7 @@ this.BX = this.BX || {};
 
 	const ARTICLE_CODE = '23240636'; // @todo set correct
 	const POPUP_ID = 'crm-unavailable-fields-checker-popup';
+	const TOOL_PANEL_CLASS = 'ui-entity-section-control';
 	class UnavailableFieldsChecker {
 		#fields;
 		#popup = null;
@@ -43,7 +44,7 @@ this.BX = this.BX || {};
 			main_popup.PopupManager.getPopupById(POPUP_ID)?.destroy();
 			const popup = this.#getPopup(targetNode, stageId);
 			this.#popup = popup;
-			await this.#afterTransition(targetNode);
+			await this.#afterTransition(this.#getTransitionElement(targetNode));
 			if (this.#popup !== popup) {
 				return;
 			}
@@ -115,6 +116,19 @@ this.BX = this.BX || {};
 				}
 			});
 		}
+		#getTransitionElement(targetNode) {
+			// Air buttons have no transition of their own, so wait for the sliding tool panel instead:
+			// a fixed popup bound while the panel is still moving would be positioned below the button.
+			return targetNode.closest(`.${TOOL_PANEL_CLASS}`) ?? targetNode;
+		}
+		#getTransitionTime(element) {
+			const style = getComputedStyle(element);
+			const toMs = value => {
+				const times = value.split(',').map(time => (parseFloat(time) || 0) * 1000);
+				return Math.max(0, ...times);
+			};
+			return toMs(style.transitionDuration) + toMs(style.transitionDelay);
+		}
 		#afterTransition(element) {
 			return new Promise(resolve => {
 				const done = () => {
@@ -128,8 +142,7 @@ this.BX = this.BX || {};
 					}
 					done();
 				};
-				const duration = parseFloat(getComputedStyle(element).transitionDuration) * 1000;
-				const timer = setTimeout(done, duration || 0);
+				const timer = setTimeout(done, this.#getTransitionTime(element));
 				main_core.Event.bind(element, 'transitionend', handler);
 			});
 		}

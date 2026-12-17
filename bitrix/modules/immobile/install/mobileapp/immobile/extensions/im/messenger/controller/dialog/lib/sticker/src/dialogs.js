@@ -5,9 +5,18 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/dialogs', (require, ex
 	const { Type } = require('type');
 	const { Loc } = require('im/messenger/loc');
 	const { createPromiseWithResolvers } = require('im/messenger/lib/utils');
-	const { ButtonType, ConfirmNavigator } = require('alert');
+	const { Feature } = require('im/messenger/lib/feature');
+	const { Alert, ButtonType, ConfirmNavigator } = require('alert');
 
 	const { MAX_STICKER_PACK_SIZE } = require('im/messenger/controller/dialog/lib/sticker/src/const');
+
+	/**
+	 * Values of the undocumented native picker setting resize.mediaType.
+	 */
+	const PickerMediaType = {
+		image: 0,
+		imageAndVideo: 2,
+	};
 
 	/**
 	 * @class StickerDialogs
@@ -59,6 +68,24 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/dialogs', (require, ex
 			return {
 				title,
 			};
+		}
+
+		/**
+		 * Names the files a created pack was left without. The form is about to close, so a tile
+		 * has nowhere to carry the reason, and a toast tells reasons, never files: the alert is the
+		 * only place left to say which of the picked files did not make it, and the form waits for
+		 * the user to read it.
+		 *
+		 * @param {Array<string>} lines a line per reason, naming the files refused by it
+		 * @param {() => void} onClose
+		 */
+		showRefusedFiles(lines, onClose)
+		{
+			Alert.alert(
+				Loc.getMessage('IMMOBILE_MESSENGER_DIALOG_STICKER_PACK_CREATED_WITHOUT_FILES_TITLE'),
+				lines.join('\n'),
+				onClose,
+			);
 		}
 
 		closeCreationWidget(onClose)
@@ -207,7 +234,7 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/dialogs', (require, ex
 					targetHeight: 512,
 					sourceType: 1,
 					encodingType: 1,
-					mediaType: 0,
+					mediaType: this.#resolvePickerMediaType(),
 					allowsEdit: true,
 					saveToPhotoAlbum: 0,
 					cameraDirection: 0,
@@ -221,6 +248,23 @@ jn.define('im/messenger/controller/dialog/lib/sticker/src/dialogs', (require, ex
 			};
 
 			dialogs.showImagePicker({ settings }, onFilesSelected, () => {});
+		}
+
+		/**
+		 * The resize block itself is left as is: the native picker skips it for video, so the
+		 * only setting that separates the animated form from the existing photo one is mediaType.
+		 *
+		 * A pack holds stickers of both kinds, so the choice is open to both as long as this
+		 * build can make an animated sticker at all.
+		 *
+		 * @return {number}
+		 */
+		#resolvePickerMediaType()
+		{
+			return Feature.isAnimatedStickerUploadAvailable
+				? PickerMediaType.imageAndVideo
+				: PickerMediaType.image
+			;
 		}
 	}
 

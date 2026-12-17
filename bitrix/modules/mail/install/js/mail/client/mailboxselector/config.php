@@ -9,6 +9,7 @@ return [
 	'js' => 'dist/mailboxselector.bundle.js',
 	'rel' => [
 		'main.core',
+		'main.core.events',
 	],
 	'skip_core' => false,
 ];

@@ -1,5 +1,6 @@
 import { Type } from 'main.core';
 import { Core } from 'tasks.v2.core';
+import { CardType } from 'tasks.v2.const';
 import { Participants } from 'tasks.v2.component.elements.participants';
 import { idUtils } from 'tasks.v2.lib.id-utils';
 import { taskService } from 'tasks.v2.provider.service.task-service';
@@ -23,6 +24,7 @@ export const Auditors = {
 	setup(): { task: TaskModel }
 	{
 		return {
+			CardType,
 			auditorsMeta,
 		};
 	},
@@ -39,6 +41,10 @@ export const Auditors = {
 		{
 			return idUtils.isReal(this.taskId);
 		},
+		isTemplateTask(): boolean
+		{
+			return idUtils.isTemplate(this.taskId);
+		},
 		isLocked(): boolean
 		{
 			return !Core.getParams().restrictions.stakeholder.available;
@@ -53,11 +59,15 @@ export const Auditors = {
 		},
 	},
 	methods: {
-		update(auditorsIds: number[]): void
+		update(auditorsIds: number[], isIntermediateSelection: boolean = false, initialAuditorsIds?: number[]): void
 		{
-			const hasChanges = taskService.hasChanges(this.task, { auditorsIds })
+			const previousAuditorsIds = initialAuditorsIds ?? this.task.auditorsIds ?? [];
+			const hasChanges = !isIntermediateSelection
+				&& (initialAuditorsIds
+					? auditorsIds.some((id) => !initialAuditorsIds.includes(id))
+					: taskService.hasChanges(this.task, { auditorsIds }))
 				&& auditorsIds.length > 0
-				&& auditorsIds.length >= this.auditorsCount
+				&& auditorsIds.length >= previousAuditorsIds.length
 			;
 
 			void taskService.update(this.taskId, { auditorsIds });
@@ -81,6 +91,7 @@ export const Auditors = {
 			:canAdd="task.rights.addAuditors"
 			:canRemove="task.rights.edit"
 			:forceEdit="!isEdit"
+			:updateOnSelection="!isEdit && !isTemplateTask && cardType === CardType.Full"
 			:dataset
 			:isLocked
 			:featureId

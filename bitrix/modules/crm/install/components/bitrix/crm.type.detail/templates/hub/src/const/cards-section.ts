@@ -58,6 +58,7 @@ export type CardsSectionLayout = {
 	icon: string;
 	intro?: CardsSectionIntro;
 	cards: FeatureCardLayout[];
+	beforeCardsRecordIds?: string[];
 	// Record ids the layout draws itself. Everything else that belongs to the section is rendered by
 	// the generic CrmHubControlRenderer fallback, so raising SUPPLY_STEP can never drop a record off
 	// the screen silently.

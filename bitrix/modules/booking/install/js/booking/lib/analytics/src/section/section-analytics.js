@@ -1,6 +1,6 @@
 import { sendData } from 'ui.analytics';
 
-import { Core } from 'booking.core';
+import { bookingStore } from 'booking.lib.store';
 import {
 	AnalyticsTool,
 	AnalyticsCategory,
@@ -15,7 +15,7 @@ export class SectionAnalytics
 {
 	static sendOpenSection(): void
 	{
-		const $store = Core.getStore();
+		const $store = bookingStore.get();
 		const embedItems: DealData[] = $store.getters[`${Model.Interface}/embedItems`];
 		const editingBookingId: number = $store.getters[`${Model.Interface}/editingBookingId`] || 0;
 

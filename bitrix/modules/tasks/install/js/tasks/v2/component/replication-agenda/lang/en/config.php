@@ -51,4 +51,4 @@ $MESS['TASKS_V2_REPLICATION_AGENDA_WD_THU'] = 'Thu';
 $MESS['TASKS_V2_REPLICATION_AGENDA_WD_FRI'] = 'Fri';
 $MESS['TASKS_V2_REPLICATION_AGENDA_WD_SAT'] = 'Sat';
 $MESS['TASKS_V2_REPLICATION_AGENDA_PANEL_EMPTY_DESCRIPTION'] = 'It will appear once you create a recurring task and set up its recurrence.';
-$MESS['TASKS_V2_REPLICATION_AGENDA_PANEL_EMPTY_TITLE'] = 'No recurring task schedule yet';
+$MESS['TASKS_V2_REPLICATION_AGENDA_PANEL_EMPTY_TITLE'] = 'No recurring task schedule yet.';

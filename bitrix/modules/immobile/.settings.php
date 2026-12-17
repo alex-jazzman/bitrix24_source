@@ -1,6 +1,12 @@
 <?php
 
 return [
+	'feature-flags' => [
+		'value' => [
+			'defaultNamespace' => '\\Bitrix\\ImMobile\\Public\\Feature',
+		],
+		'readonly' => true,
+	],
 	'controllers' => [
 		'value' => [
 			'namespaces' => [

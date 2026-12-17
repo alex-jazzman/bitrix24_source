@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
-(function (exports, main_core, main_core_events, main_sidepanel, main_popup, ui_buttons, tasks_wizard, ui_formElements_view, tasks_intervalSelector, ui_entitySelector, main_polyfill_intersectionobserver, pull_client, ui_lottie, ui_dialogs_messagebox) {
+(function (exports, main_core, main_core_events, main_sidepanel, main_popup, ui_buttons, tasks_wizard, ui_formElements_view, ui_system_tooltip, ui_system_hint, tasks_intervalSelector, ui_entitySelector, main_polyfill_intersectionobserver, pull_client, ui_a11y, ui_lottie, ui_dialogs_messagebox) {
 	'use strict';
 
 	class FormPage {
@@ -17,6 +17,13 @@ this.BX.Tasks = this.BX.Tasks || {};
 		update() {
 			this.cleanErrors();
 		}
+		getInitialFocusTarget() {
+			return null;
+		}
+		getErrorFocusTarget(field) {
+			return null;
+		}
+		destroy() {}
 		cleanErrors() {}
 		showErrors(incorrectData) {}
 		onContinueClick(flowData = {}) {
@@ -34,6 +41,72 @@ this.BX.Tasks = this.BX.Tasks || {};
 					item.render();
 				}
 			});
+		}
+	}
+
+	class FieldA11y
+	{
+		static createSessionName()
+		{
+			return `tasks-flow-${main_core.Text.getRandom(12)}`;
+		}
+
+		#node;
+		#errorId;
+		#invalid;
+		#hasError = false;
+
+		/** @param {HTMLElement} node @param {string} name @param {HTMLElement} error */
+		constructor(node, name, error)
+		{
+			this.#node = node;
+			this.#errorId = `${name}-error`;
+			node.setAttribute('id', name);
+			error.setAttribute('id', this.#errorId);
+		}
+
+		setError()
+		{
+			if (!this.#hasError)
+			{
+				this.#invalid = this.#node.getAttribute('aria-invalid');
+			}
+			this.#hasError = true;
+			this.#node.setAttribute('aria-invalid', 'true');
+			const tokens = new Set((this.#node.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean));
+			tokens.add(this.#errorId);
+			this.#node.setAttribute('aria-describedby', [...tokens].join(' '));
+		}
+
+		clearError()
+		{
+			if (!this.#hasError)
+			{
+				return;
+			}
+			this.#hasError = false;
+			const tokens = (this.#node.getAttribute('aria-describedby') ?? '').split(/\s+/)
+				.filter((token) => token && token !== this.#errorId);
+			if (tokens.length > 0)
+			{
+				this.#node.setAttribute('aria-describedby', tokens.join(' '));
+			}
+			else
+			{
+				this.#node.removeAttribute('aria-describedby');
+			}
+
+			if (this.#node.getAttribute('aria-invalid') === 'true')
+			{
+				if (this.#invalid === null)
+				{
+					this.#node.removeAttribute('aria-invalid');
+				}
+				else
+				{
+					this.#node.setAttribute('aria-invalid', this.#invalid);
+				}
+			}
 		}
 	}
 
@@ -78,6 +151,9 @@ this.BX.Tasks = this.BX.Tasks || {};
 			this.#layout.checker.switcher.disable(disabled);
 		}
 		render() {
+			if (this.#layout.wrap) {
+				return this.#layout.wrap;
+			}
 			this.#layout.wrap = main_core.Tag.render`
 			<div
 				class="tasks-flow__create-value-checker ${this.#params.value ? '' : '--off'}"
@@ -105,6 +181,23 @@ this.BX.Tasks = this.BX.Tasks || {};
 				hideSeparator: true,
 				size: this.#params.size ?? 'small',
 				isFieldDisabled: this.#params.isFieldDisabled ?? false
+			});
+
+			// Template content is inert: the markup of a hinted title is read for its text without running anything.
+			const title = document.createElement('template');
+			title.innerHTML = this.#params.title;
+			const switcher = this.#layout.checker.switcher;
+			switcher.init({
+				node: switcher.getNode(),
+				id: this.#layout.checker.getId(),
+				inputName: switcher.getInputName(),
+				attributeName: switcher.getAttributeName(),
+				checked: switcher.isChecked(),
+				disabled: switcher.isDisabled(),
+				handlers: switcher.handlers,
+				size: this.#params.size ?? 'small',
+				accessible: true,
+				ariaLabel: title.content.textContent.replaceAll(/\s+/g, ' ').trim()
 			});
 			this.#layout.checker.subscribe('change', baseEvent => {
 				const isChecked = baseEvent.getData();
@@ -277,6 +370,15 @@ this.BX.Tasks = this.BX.Tasks || {};
 		#params;
 		#layout;
 		#flow;
+		#fieldPrefix = FieldA11y.createSessionName();
+		#fields = {};
+		#errors = {};
+		#destroyed = false;
+		#tooltips = [];
+		#intervalChanged;
+		#unlock;
+		#hint;
+		#submit = event => event.preventDefault();
 		constructor(params) {
 			super();
 			this.#params = params;
@@ -298,23 +400,79 @@ this.BX.Tasks = this.BX.Tasks || {};
 		getRequiredData() {
 			return ['name', 'plannedCompletionTime', 'taskCreators'];
 		}
+		getInitialFocusTarget() {
+			return !this.#destroyed && !this.#flow.id && this.#layout.flowName?.getValue().trim() === '' ? this.#layout.flowName.getInputNode() : null;
+		}
+		getErrorFocusTarget(field) {
+			if (this.#destroyed || !Object.hasOwn(this.#errors, field)) {
+				return null;
+			}
+			return this.#getField(field)?.getInputNode() ?? null;
+		}
+		#getField(field) {
+			return {
+				name: this.#layout.flowName,
+				plannedCompletionTime: this.#layout.plannedCompletionTime
+			}[field];
+		}
+		#setError(field, message) {
+			const control = this.#getField(field) ?? this.#layout.taskCreatorsSelector;
+			control.setErrors([message]);
+			this.#fields[field]?.setError();
+			this.#errors[field] = this.getFields()[field];
+		}
 		showErrors(incorrectData) {
-			if (incorrectData.includes('name')) {
-				this.#layout.flowName.setErrors([main_core.Loc.getMessage('TASKS_FLOW_EDIT_FORM_FLOW_NAME_ERROR')]);
-			}
-			if (incorrectData.includes('plannedCompletionTime')) {
-				this.#layout.plannedCompletionTime.setErrors([main_core.Loc.getMessage('TASKS_FLOW_EDIT_FORM_PLANNED_COMPLETION_TIME_ERROR')]);
-				this.#layout.plannedCompletionTime.emit('onSetErrors');
-			}
-			if (incorrectData.includes('taskCreators')) {
-				this.#layout.taskCreatorsSelector.setErrors([main_core.Loc.getMessage('TASKS_FLOW_EDIT_FORM_TASKS_CREATORS_ERROR')]);
-			}
+			const messages = {
+				name: 'TASKS_FLOW_EDIT_FORM_FLOW_NAME_ERROR',
+				plannedCompletionTime: 'TASKS_FLOW_EDIT_FORM_PLANNED_COMPLETION_TIME_ERROR',
+				taskCreators: 'TASKS_FLOW_EDIT_FORM_TASKS_CREATORS_ERROR'
+			};
+			this.getRequiredData().forEach(field => {
+				if (incorrectData.includes(field)) {
+					this.#setError(field, main_core.Loc.getMessage(messages[field]));
+				}
+			});
+		}
+		#clearError(field) {
+			(this.#getField(field) ?? this.#layout.taskCreatorsSelector)?.cleanError();
+			this.#fields[field]?.clearError();
+			delete this.#errors[field];
 		}
 		cleanErrors() {
-			this.#layout.flowName.cleanError();
-			this.#layout.plannedCompletionTime.cleanError();
-			this.#layout.taskCreatorsSelector.cleanError();
-			this.#layout.plannedCompletionTime.emit('onCleanErrors');
+			Object.keys(this.#errors).forEach(field => this.#clearError(field));
+		}
+		update() {
+			const fields = this.getFields();
+			Object.keys(this.#errors).forEach(field => {
+				const value = fields[field];
+				if (this.#isFilled(field, value) && JSON.stringify(value) !== JSON.stringify(this.#errors[field])) {
+					this.#clearError(field);
+				}
+			});
+		}
+		#isFilled(field, value) {
+			if (field === 'plannedCompletionTime') {
+				return value > 0;
+			}
+			return value?.length > 0;
+		}
+		destroy() {
+			if (this.#destroyed) {
+				return;
+			}
+			this.#destroyed = true;
+			if (this.#layout.aboutPageForm) {
+				main_core.Event.unbind(this.#layout.aboutPageForm, 'change', this.#params.onChangeHandler);
+				main_core.Event.unbind(this.#layout.aboutPageForm, 'submit', this.#submit);
+			}
+			this.#layout.plannedCompletionTimeIntervalSelector?.unsubscribe('intervalChanged', this.#intervalChanged);
+			this.#layout.plannedCompletionTimeIntervalSelector?.destroy?.();
+			this.#layout.skipWeekends?.unsubscribe('unlock', this.#unlock);
+			this.#tooltips.forEach(tooltip => tooltip.destroy());
+			this.#tooltips = [];
+			this.#hint?.destroy();
+			this.#layout.taskCreatorsSelector?.getSelector().getDialog().destroy();
+			this.cleanErrors();
 		}
 		getFields(flowData = {}) {
 			const plannedCompletionTimeValue = parseInt(this.#layout.plannedCompletionTime?.getValue(), 10);
@@ -341,14 +499,19 @@ this.BX.Tasks = this.BX.Tasks || {};
 			return shortIntervals.includes(interval);
 		}
 		render() {
+			if (this.#layout.aboutPageForm || this.#destroyed) {
+				return this.#layout.aboutPageForm;
+			}
 			this.#layout.flowName = new ui_formElements_view.TextInput({
 				id: 'tasks-flow-edit-form-field-name',
+				inputName: `${this.#fieldPrefix}-name`,
 				label: main_core.Loc.getMessage('TASKS_FLOW_EDIT_FORM_FLOW_NAME'),
 				placeholder: main_core.Loc.getMessage('TASKS_FLOW_EDIT_FORM_FLOW_NAME_PLACEHOLDER'),
 				value: this.#flow.name
 			});
 			this.#layout.flowDescription = new ui_formElements_view.TextArea({
 				id: 'tasks-flow-edit-form-field-description',
+				inputName: `${this.#fieldPrefix}-description`,
 				label: main_core.Loc.getMessage('TASKS_FLOW_EDIT_FORM_DESCRIPTION'),
 				placeholder: main_core.Loc.getMessage('TASKS_FLOW_EDIT_FORM_DESCRIPTION_PLACEHOLDER'),
 				value: this.#flow.description,
@@ -373,45 +536,41 @@ this.BX.Tasks = this.BX.Tasks || {};
 				${this.#renderPlannedCompletionTime()}
 			</form>
 		`;
+			this.#bindField('name', this.#layout.flowName, this.#layout.flowName.getInputNode());
+			// TextArea exposes its control through getNode(), its getInputNode() is the base null.
+			this.#bindField('description', this.#layout.flowDescription, this.#layout.flowDescription.getNode());
+			main_core.Event.bind(this.#layout.aboutPageForm, 'submit', this.#submit);
 			main_core.Event.bind(this.#layout.aboutPageForm, 'change', this.#params.onChangeHandler);
 			return this.#layout.aboutPageForm;
 		}
 		focusToEmptyName() {
-			const isEmpty = this.#layout.flowName.getValue().trim().length === 0;
-			if (isEmpty) {
-				this.#layout.flowName.getInputNode().focus();
-			}
+			this.getInitialFocusTarget()?.focus();
+		}
+		#bindField(field, control, node) {
+			this.#fields[field] = new FieldA11y(node, control.getName(), control.renderErrors());
 		}
 		#renderPlannedCompletionTime() {
 			const value = this.#flow.plannedCompletionTime;
 			this.#layout.plannedCompletionTimeIntervalSelector = new tasks_intervalSelector.IntervalSelector({
 				value
 			});
-			this.#layout.plannedCompletionTimeIntervalSelector.subscribe('intervalChanged', event => {
-				const interval = event.getData().interval;
-				const isSkipWeekendsDisabled = this.#isShortInterval(interval);
-				this.#layout.skipWeekends.disable(isSkipWeekendsDisabled);
-			});
+			this.#intervalChanged = event => {
+				if (!this.#destroyed) {
+					this.#layout.skipWeekends.disable(this.#isShortInterval(event.getData().interval));
+				}
+			};
+			this.#layout.plannedCompletionTimeIntervalSelector.subscribe('intervalChanged', this.#intervalChanged);
 			const duration = this.#layout.plannedCompletionTimeIntervalSelector.getDuration();
-			const plannedCompletionTimeLabel = `
-			<div class="tasks-flow__create-title-with-hint">
-				${main_core.Loc.getMessage('TASKS_FLOW_EDIT_FORM_PLANNED_COMPLETION_TIME')}
-				<span
-					data-id="plannedCompletionTimeHint"
-					class="ui-hint"
-					data-hint="${main_core.Loc.getMessage('TASKS_FLOW_EDIT_FORM_PLANNED_COMPLETION_TIME_HINT')}" 
-					data-hint-no-icon
-				>
-					<span class="ui-hint-icon"></span>
-				</span>
-			</div>
-		`;
+			const plannedCompletionTimeLabel = main_core.Loc.getMessage('TASKS_FLOW_EDIT_FORM_PLANNED_COMPLETION_TIME');
+			const hintAction = this.#renderHint();
 			this.#layout.plannedCompletionTime = new ui_formElements_view.TextInput({
+				id: `${this.#fieldPrefix}-time-wrap`,
+				inputName: `${this.#fieldPrefix}-time`,
 				label: plannedCompletionTimeLabel,
 				placeholder: '5',
-				inputDefaultWidth: true,
 				value: String(value / duration || '')
 			});
+			this.#bindField('plannedCompletionTime', this.#layout.plannedCompletionTime, this.#layout.plannedCompletionTime.getInputNode());
 			const maxInt = 2 ** 32 / 2 - 1;
 			const monthDuration = 60 * 60 * 24 * 31;
 			bindFilterNumberInput({
@@ -425,26 +584,13 @@ this.BX.Tasks = this.BX.Tasks || {};
 				title: main_core.Loc.getMessage('TASKS_FLOW_EDIT_FORM_SKIP_WEEKENDS'),
 				value: isSkipWeekendsDisabled ? true : this.#flow.id === 0 || this.#flow.matchWorkTime,
 				size: 'extra-small',
-				isFieldDisabled: isSkipWeekendsDisabled,
-				hintText: main_core.Loc.getMessage('TASKS_FLOW_EDIT_FORM_DISABLED_SKIP_WEEKENDS_HINT'),
-				hintOnDisabled: true
+				isFieldDisabled: isSkipWeekendsDisabled
 			});
-			this.#layout.skipWeekends.subscribe('lock', baseEvent => {
-				requestAnimationFrame(() => {
-					const hintManager = top.BX.UI.Hint.createInstance({
-						id: `tasks-flow-edit-form-about-page-${main_core.Text.getRandom()}`,
-						className: 'skipInitByClassName',
-						popupParameters: {
-							targetContainer: this.#layout.aboutPageForm.closest('.tasks-wizard__step')
-						}
-					});
-					hintManager.initNode(baseEvent.getData());
-				});
-			});
+			const timeField = this.#layout.plannedCompletionTime.render();
 			const root = main_core.Tag.render`
 			<div data-id="tasks-flow-edit-form-field-planned-time">
 				<div class="tasks-flow__create-planned_completion-time">
-					${this.#layout.plannedCompletionTime.render()}
+					${timeField}
 					<div class="tasks-flow__create-planned_completion-time-interval">
 						${this.#layout.plannedCompletionTimeIntervalSelector.render()}
 					</div>
@@ -452,9 +598,51 @@ this.BX.Tasks = this.BX.Tasks || {};
 				${this.#layout.skipWeekends.render()}
 			</div>
 		`;
+
+			// Next to the visible label, not inside it: a button within the label would join the field name.
+			const timeLabel = timeField.querySelector(`label[for="${this.#layout.plannedCompletionTime.getName()}"]`);
+			if (timeLabel) {
+				timeLabel.after(hintAction);
+			} else {
+				root.prepend(hintAction);
+			}
+			this.#bindSkipWeekendsReason();
 			return root;
 		}
+		#renderHint() {
+			this.#hint = new ui_system_hint.Hint({
+				// The filled glyph keeps the size of the former ui.hint and the look of the "?" of Help below the form.
+				filled: true,
+				ariaLabel: main_core.Loc.getMessage('TASKS_FLOW_EDIT_FORM_PLANNED_COMPLETION_TIME_HINT_ARIA'),
+				tooltipOptions: {
+					content: main_core.Loc.getMessage('TASKS_FLOW_EDIT_FORM_PLANNED_COMPLETION_TIME_HINT'),
+					maxWidth: 320
+				}
+			});
+			return this.#hint.render();
+		}
+		#bindSkipWeekendsReason() {
+			const switcher = this.#layout.skipWeekends.getChecker().switcher;
+			const tooltip = new ui_system_tooltip.Tooltip({
+				target: switcher.getNode(),
+				content: main_core.Loc.getMessage('TASKS_FLOW_EDIT_FORM_DISABLED_SKIP_WEEKENDS_HINT'),
+				trigger: [ui_system_tooltip.TooltipTrigger.Hover, ui_system_tooltip.TooltipTrigger.Focus],
+				events: {
+					onShow: event => {
+						if (this.#destroyed || !switcher.isDisabled()) {
+							event.getTarget().hide();
+						}
+					}
+				}
+			});
+			this.#unlock = () => tooltip.hide();
+			this.#layout.skipWeekends.subscribe('unlock', this.#unlock);
+			this.#tooltips.push(tooltip);
+		}
 		async onContinueClick(flowData = {}) {
+			// The field, not the sent data, tells whether the reply is stale: a loaded name keeps the spaces at its
+			// edges that the value of the field drops.
+			const name = this.getFields().name;
 			const {
 				data: response
 			} = await main_core.ajax.runAction('tasks.flow.Flow.isExists', {
@@ -462,8 +650,11 @@ this.BX.Tasks = this.BX.Tasks || {};
 					flowData: flowData
 				}
 			});
+			if (this.#destroyed || name !== this.getFields().name) {
+				return false;
+			}
 			if (response.exists) {
-				this.#layout.flowName.setErrors([main_core.Loc.getMessage('TASKS_FLOW_EDIT_FORM_FLOW_DUPLICATE_ERROR')]);
+				this.#setError('name', main_core.Loc.getMessage('TASKS_FLOW_EDIT_FORM_FLOW_DUPLICATE_ERROR'));
 				return false;
 			}
 			return true;
@@ -1160,6 +1351,198 @@ this.BX.Tasks = this.BX.Tasks || {};
 			</div>
 		`;
 		}
+	}
+
+	/**
+	 * @typedef {'closed' | 'origin-destroyed' | 'open-failed'} TerminalReason
+	 * @typedef {'saved' | 'not-saved' | 'unknown'} TerminalOutcome
+	 * @typedef {{isOriginAlive: () => boolean, resolveReturnTarget: () => HTMLElement | null,
+	 * onTerminal: (result: {reason: TerminalReason, outcome: TerminalOutcome}) => void}} OpeningContext
+	 */
+
+	class FormSession
+	{
+		/** @type {OpeningContext | null} */
+		#context;
+		/** @type {Array<{node: HTMLElement, isOpen: () => boolean}>} */
+		#surfaces = [];
+		/** @type {TerminalReason | null} */
+		#reason = null;
+		/** @type {TerminalOutcome} */
+		#outcome = 'not-saved';
+		/** @type {TerminalOutcome} */
+		#outcomeBeforeSaving = 'not-saved';
+		#active = true;
+		#generation = 0;
+		#scheduled = false;
+		#returnConsumed = false;
+		#userNavigated = false;
+		#openingTarget;
+		#onComplete;
+
+		/**
+		 * @param {OpeningContext | null} context
+		 * @param {(outcome: TerminalOutcome) => void} onComplete
+		 */
+		constructor(context, onComplete)
+		{
+			this.#context = context;
+			this.#onComplete = onComplete;
+			this.#openingTarget = document.activeElement;
+			main_core.Event.bind(document, 'pointerdown', this.#onUserNavigation, true);
+			main_core.Event.bind(document, 'keydown', this.#onUserNavigation, true);
+		}
+
+		getGeneration()
+		{
+			return this.#generation;
+		}
+
+		isCurrent(generation = this.#generation)
+		{
+			return this.#active && this.#reason === null && generation === this.#generation;
+		}
+
+		isOriginAlive()
+		{
+			return !this.#context || this.#context.isOriginAlive();
+		}
+
+		hasOpeningContext()
+		{
+			return !main_core.Type.isNil(this.#context);
+		}
+
+		getOpeningTarget()
+		{
+			return this.#openingTarget;
+		}
+
+		getOutcome()
+		{
+			return this.#outcome;
+		}
+
+		markSaving()
+		{
+			this.#outcomeBeforeSaving = this.#outcome;
+			this.#outcome = 'unknown';
+		}
+
+		// A refusal of the server leaves the outcome of the earlier attempts, an unconfirmed one included.
+		markRefused()
+		{
+			this.#outcome = this.#outcomeBeforeSaving;
+		}
+
+		markSaved()
+		{
+			this.#outcome = 'saved';
+		}
+
+		addSurface(node, isOpen)
+		{
+			this.#surfaces.push({ node, isOpen });
+		}
+
+		finish(reason = 'closed')
+		{
+			if (!this.#active)
+			{
+				return;
+			}
+
+			if (this.#reason === null || reason === 'origin-destroyed')
+			{
+				this.#reason = reason;
+				this.#generation++;
+			}
+
+			if (this.#scheduled)
+			{
+				return;
+			}
+
+			this.#scheduled = true;
+			queueMicrotask(() => {
+				this.#scheduled = false;
+				if (!this.#active || this.#surfaces.some((surface) => surface.isOpen()))
+				{
+					return;
+				}
+
+				this.#finalize();
+			});
+		}
+
+		#finalize()
+		{
+			main_core.Event.unbind(document, 'pointerdown', this.#onUserNavigation, true);
+			main_core.Event.unbind(document, 'keydown', this.#onUserNavigation, true);
+			this.#onComplete(this.#outcome);
+			this.#active = false;
+			const reason = this.isOriginAlive() ? this.#reason : 'origin-destroyed';
+			this.#context?.onTerminal({ reason, outcome: this.#outcome });
+
+			if (!this.#context || this.#returnConsumed)
+			{
+				return;
+			}
+
+			this.#returnConsumed = true;
+			if (reason === 'origin-destroyed' || !this.#canReturn())
+			{
+				return;
+			}
+
+			const target = this.#context.resolveReturnTarget();
+			if (!this.#canReturn() || !main_core.Type.isElementNode(target) || !ui_a11y.InteractivityChecker.isFocusable(target))
+			{
+				return;
+			}
+
+			ui_a11y.FocusNavigator.restoreFocus(target, { preventScroll: true });
+		}
+
+		#canReturn()
+		{
+			if (!this.isOriginAlive() || this.#userNavigated)
+			{
+				return false;
+			}
+
+			const active = document.activeElement;
+			if (
+				active !== document.body && active !== this.#openingTarget
+				&& !this.#surfaces.some((surface) => surface.node.contains(active))
+			)
+			{
+				return false;
+			}
+
+			const topSlider = main_sidepanel.SidePanel.Instance.getTopSlider();
+			if (topSlider?.isOpen() && !this.#owns(topSlider.getContainer()))
+			{
+				return false;
+			}
+
+			return !main_popup.PopupManager.getPopups().some((popup) => (
+				popup.isShown() && !this.#owns(popup.getPopupContainer())
+			));
+		}
+
+		#owns(node)
+		{
+			return this.#surfaces.some((surface) => surface.node === node || surface.node.contains(node));
+		}
+
+		// Only the latest press or key counts: a user back in the form, a cancelled close included, has not left it.
+		#onUserNavigation = (event) => {
+			if (main_core.Type.isElementNode(event.target))
+			{
+				this.#userNavigated = !this.#owns(event.target);
+			}
+		};
 	}
 
 	var nm = "Atom/Torrent animation 6";
@@ -5804,9 +6187,74 @@ this.BX.Tasks = this.BX.Tasks || {};
 
 	const SLIDER_WIDTH = 692;
 	const HELPDESK_ARTICLE = 21272066;
+	// The widths MessageBox gives a box with a title, and the side gutter a narrow window keeps around it.
+	const CONFIRMATION_MIN_WIDTH = 400;
+	const CONFIRMATION_MAX_WIDTH = 420;
+	const NARROW_WINDOW_GUTTER = 16;
+
+	// The same availability Wizard.openStep() requires from a field target of another step; keep both identical.
+	function isFocusTarget(target, step) {
+		return main_core.Type.isDomNode(target) && target.isConnected && Boolean(step?.contains(target)) && !target.closest('[inert], [hidden]') && !target.matches(':disabled, [aria-disabled="true"]') && (target.tabIndex >= 0 || target.hasAttribute('tabindex')) && target.getClientRects().length > 0;
+	}
+
+	// The bubbles of ui.system.tooltip give way to the escape key on its release, the slider closes on its press:
+	// while a bubble is shown, the press is left to the bubble and the form stays open.
+	function isBubbleShown() {
+		return [...document.querySelectorAll('.ui-system-popover')].some(node => node.getClientRects().length > 0 && getComputedStyle(node).visibility === 'visible');
+	}
+
+	// A screen reader learns of a live region only from an update of the accessibility tree, and browsers send
+	// those updates in batches, not on every DOM change or frame. A region emptied and refilled within one batch
+	// keeps the same text there, so the repeated message is not spoken again. The refill waits longer than such
+	// a batch and still short of a noticeable delay of the visible text.
+	const STATUS_REFILL_DELAY = 250;
+
+	// A transfer inside the open form has to reach a target scrolled out of the step, as Wizard.openStep() does,
+	// together with the label of the field: the visible name tells what has to be fixed.
+	function focusInView(node) {
+		node.focus({
+			preventScroll: true
+		});
+		node.labels?.[0]?.scrollIntoView({
+			block: 'nearest',
+			inline: 'nearest'
+		});
+		node.scrollIntoView({
+			block: 'nearest',
+			inline: 'nearest'
+		});
+	}
+
+	// The checks the controller engine runs before the action itself: their refusal leaves the flow unwritten.
+	const PRE_ACTION_ERROR_CODES = new Set(['invalid_authentication', 'invalid_csrf', 'invalid_http_method']);
+
+	// ajax.runAction rejects with the envelope of the server when the server has answered, and with its own
+	// NETWORK_ERROR envelope when no readable answer came. An error of the action itself confirms no refusal:
+	// the action reports in the same way what fails after the flow is already written.
+	function readServerFailure(failure) {
+		if (!main_core.Type.isPlainObject(failure) || !['error', 'denied'].includes(failure.status) || !main_core.Type.isArray(failure.errors) || failure.errors.some(error => error?.code === 'NETWORK_ERROR')) {
+			return null;
+		}
+		return {
+			reasons: failure.errors.map(error => error?.message).filter(message => main_core.Type.isStringFilled(message)),
+			refused: main_core.Type.isArrayFilled(failure.errors) && failure.errors.every(error => PRE_ACTION_ERROR_CODES.has(error?.code))
+		};
+	}
 	class EditForm extends main_core_events.EventEmitter {
 		static #isOpen = false;
 		#params;
+		#session;
+		#contentState = 'loading';
+		#saving = false;
+		#trialPopup = null;
+		#confirmation = null;
+		#failure = null;
+		#status = null;
+		#statusKey = null;
+		#statusCause = null;
+		#statusText = null;
+		#statusTimer = null;
+		#hintsFrame = null;
 		#layout;
 		#wizard;
 		#pages;
@@ -5822,6 +6270,14 @@ this.BX.Tasks = this.BX.Tasks || {};
 			super(params);
 			this.setEventNamespace('BX.Tasks.Flow.EditForm');
 			this.#params = params;
+			this.#session = new FormSession(params.openingContext ?? null, outcome => {
+				EditForm.#isOpen = false;
+				this.#dispose();
+				if (outcome !== 'saved') {
+					this.emit('afterClose');
+				}
+				this.unsubscribeAll();
+			});
 			this.#layout = {};
 			this.#flowLottieAnimation = null;
 			this.#lottieIconContainer = null;
@@ -5871,58 +6327,164 @@ this.BX.Tasks = this.BX.Tasks || {};
 		openInSlider() {
 			const sidePanelId = `tasks-flow-create-slider-${main_core.Text.getRandom()}`;
 			BX.SidePanel.Instance.open(sidePanelId, {
-				cacheable: true,
-				contentCallback: async slider => {
+				cacheable: false,
+				title: this.#getTitle(),
+				focusTrap: this.#session.hasOpeningContext() ? {
+					restoreFocus: false
+				} : {},
+				contentCallback: slider => {
 					this.slider = slider;
-					const {
-						data: noAccess
-					} = await main_core.ajax.runAction('tasks.flow.View.Access.check', {
-						data: {
-							flowId: this.#flow.id > 0 ? this.#flow.id : 0,
-							context: this.#params.context ?? 'flows_grid',
-							demoFlow: this.#params.demoFlow,
-							guideFlow: this.#params.guideFlow
-						}
-					});
-					if (noAccess !== null) {
-						return main_core.Tag.render`${noAccess.html}`;
-					}
-					if (this.#flow.id > 0) {
-						const {
-							data: flowData
-						} = await main_core.ajax.runAction('tasks.flow.Flow.get', {
-							data: {
-								flowId: this.#flow.id
-							}
-						});
-						this.#flow = this.#getFlow(flowData);
-					}
-					this.#pages.forEach(page => page.setFlow(this.#flow));
-					this.#flowInitial = structuredClone(this.#flow);
-					return this.#render();
+					// Air priority options disable looping before this slider creates its content.
+					slider.getFocusTrap().setLooped(true);
+					main_core.Dom.attr(slider.getContainer(), 'aria-modal', 'true');
+					// The overlay wraps the container, and a press on it closes this slider rather than leaving it.
+					this.#session.addSurface(slider.getOverlay(), () => !slider.isDestroyed() && slider.isOpen());
+					this.#suppressNativeReturn(slider);
+					return this.#loadContent();
 				},
 				width: SLIDER_WIDTH,
 				events: {
-					onLoad: event => {
-						const aboutPage = this.#pages.find(page => page.getId() === 'about-flow');
-						aboutPage.focusToEmptyName();
-						requestAnimationFrame(() => {
-							this.#wizard.initHints();
+					onLoad: () => {
+						if (this.#contentState !== 'form' || !this.#session.isCurrent()) {
+							return;
+						}
+						const page = this.#pages.find(item => item.getId() === this.#wizard.getCurrentStep().id);
+						const target = page.getInitialFocusTarget() ?? this.#wizard.getStepHeading(page.getId());
+						target?.focus({
+							preventScroll: true
+						});
+						this.#hintsFrame = requestAnimationFrame(() => {
+							if (this.#session.isCurrent()) {
+								this.#wizard.initHints();
+							}
 						});
 					},
-					onClose: event => {
-						this.#onCloseHandler(event);
-						if (event.isActionAllowed()) {
-							EditForm.#isOpen = false;
+					onCloseByEsc: event => {
+						if (isBubbleShown()) {
+							event.denyAction();
 						}
+					},
+					onClose: event => this.#onCloseHandler(event),
+					onCloseComplete: () => this.#onSurfaceClosed(),
+					onDestroy: () => {
+						this.#suppressNativeReturn(this.#confirmation?.getPopupWindow());
+						this.#confirmation?.getPopupWindow().destroy();
+						this.#suppressNativeReturn(this.#failure?.getPopupWindow());
+						this.#failure?.getPopupWindow().destroy();
+						this.#onSurfaceClosed();
 					}
 				}
 			});
+		}
+		destroy({
+			reason = 'origin-destroyed'
+		} = {}) {
+			this.#session.finish(reason);
+			this.#isCloseConfirmed = true;
+			this.#trialPopup?.destroy();
+			this.#suppressNativeReturn(this.slider);
+			this.slider?.destroy();
+		}
+		#suppressNativeReturn(surface) {
+			if (surface && !surface.isDestroyed() && this.#session.hasOpeningContext()) {
+				surface.getFocusTrap()?.setRestoreFocus(false);
+			}
+		}
+		#onSurfaceClosed() {
+			this.#suppressNativeReturn(this.slider);
+			const reason = ['form', 'denied'].includes(this.#contentState) ? 'closed' : 'open-failed';
+			this.#session.finish(reason);
+		}
+		async #loadContent() {
+			const generation = this.#session.getGeneration();
+			this.#contentState = 'loading';
+			try {
+				const {
+					data: noAccess
+				} = await main_core.ajax.runAction('tasks.flow.View.Access.check', {
+					data: {
+						flowId: this.#flow.id > 0 ? this.#flow.id : 0,
+						context: this.#params.context ?? 'flows_grid',
+						demoFlow: this.#params.demoFlow,
+						guideFlow: this.#params.guideFlow
+					}
+				});
+				if (!this.#isCurrent(generation)) {
+					return main_core.Tag.render`<div></div>`;
+				}
+				if (noAccess !== null) {
+					this.#contentState = 'denied';
+					return main_core.Tag.render`${noAccess.html}`;
+				}
+				if (this.#flow.id > 0) {
+					const {
+						data: flowData
+					} = await main_core.ajax.runAction('tasks.flow.Flow.get', {
+						data: {
+							flowId: this.#flow.id
+						}
+					});
+					if (!this.#isCurrent(generation)) {
+						return main_core.Tag.render`<div></div>`;
+					}
+					this.#flow = this.#getFlow(flowData);
+				}
+				this.#pages.forEach(page => page.setFlow(this.#flow));
+				this.#flowInitial = structuredClone(this.#flow);
+				this.#contentState = 'form';
+				return this.#render();
+			} catch {
+				if (!this.#isCurrent(generation)) {
+					return main_core.Tag.render`<div></div>`;
+				}
+				this.#contentState = 'error';
+				const retry = new ui_buttons.Button({
+					text: main_core.Loc.getMessage('TASKS_FLOW_EDIT_FORM_RETRY'),
+					onclick: () => {
+						if (this.#session.isCurrent() && this.#contentState === 'error') {
+							this.slider.reload();
+						}
+					}
+				});
+				return main_core.Tag.render`
+				<div class="tasks-flow__create">
+					${this.#renderHeader()}
+					<p role="alert">${main_core.Loc.getMessage('TASKS_FLOW_EDIT_FORM_LOAD_ERROR')}</p>
+					${retry.render()}
+				</div>
+			`;
+			}
+		}
+		#isCurrent(generation) {
+			if (!this.#session.isCurrent(generation)) {
+				return false;
+			}
+			if (!this.#session.isOriginAlive()) {
+				this.destroy({
+					reason: 'origin-destroyed'
+				});
+				return false;
+			}
+			return true;
+		}
+		#dispose() {
+			cancelAnimationFrame(this.#hintsFrame);
+			clearTimeout(this.#statusTimer);
+			this.#wizard?.destroy();
+			this.#confirmation?.getPopupWindow().destroy();
+			this.#failure?.getPopupWindow().destroy();
+			this.#trialPopup?.destroy();
+			this.#flowLottieAnimation?.destroy();
+			this.#pages.forEach(page => page.destroy());
+		}
+		#getTitle() {
+			return main_core.Loc.getMessage(this.#flow.id ? 'TASKS_FLOW_EDIT_FORM_HEADER_TITLE_EDIT' : 'TASKS_FLOW_EDIT_FORM_HEADER_TITLE');
 		}
 		#render() {
 			return main_core.Tag.render`
 			<div class="tasks-flow__create">
 				${this.#renderHeader()}
+				${this.#renderStatus()}
 				${this.#renderWizard()}
 			</div>
 		`;
@@ -5934,7 +6496,7 @@ this.BX.Tasks = this.BX.Tasks || {};
 			<div class="ui-slider-section ui-slider-section-icon-center --rounding --icon-sm">
 				<span class="tasks-flow__create-header_icon ui-icon ui-slider-icon"></span>
 				<div class="ui-slider-content-box">
-					<div class="ui-slider-heading-2">${title}</div>
+					<h1 class="ui-slider-heading-2">${title}</h1>
 					<div class="ui-slider-inner-box">
 						<p class="ui-slider-paragraph-2">
 							${subTitle}
@@ -5959,7 +6521,21 @@ this.BX.Tasks = this.BX.Tasks || {};
 				saveChangesButton: this.#getSaveChangesButton(),
 				article: HELPDESK_ARTICLE
 			});
-			return this.#wizard.render();
+			const container = this.#wizard.render();
+			// Opening a step always moves focus into it, so leaving the step of a validation cause is seen here.
+			main_core.Event.bind(container, 'focusin', this.#onWizardFocus.bind(this));
+			return container;
+		}
+
+		// A validation message belongs to the step of its cause: Back or an earlier step makes it stale.
+		#onWizardFocus() {
+			if (this.#statusCause === null || !this.#session.isCurrent()) {
+				return;
+			}
+			const causePage = this.#pages.find(page => page.getRequiredData().includes(this.#statusCause));
+			if (causePage?.getId() !== this.#wizard.getCurrentStep()?.id) {
+				this.#setValidationStatus(null);
+			}
 		}
 		#saveChangesAction() {
 			const isEdit = this.#flow.id > 0;
@@ -5992,29 +6568,120 @@ this.BX.Tasks = this.BX.Tasks || {};
 			return this.#saveChangesButton;
 		}
 		#onChangeHandler() {
+			if (!this.#session.isCurrent()) {
+				return;
+			}
 			this.#flow = this.#getFlow();
 			this.#pages.forEach(page => page.update());
 			this.#wizard.update();
+			if (this.#statusCause !== null && !this.#getIncorrectData().includes(this.#statusCause)) {
+				this.#setValidationStatus(null);
+			}
+		}
+		#renderStatus() {
+			this.#status ??= main_core.Tag.render`<div class="tasks-flow__create-status" role="status" aria-live="polite"></div>`;
+			return this.#status;
+		}
+		#setStatus(key, details = []) {
+			clearTimeout(this.#statusTimer);
+			this.#statusKey = key;
+			this.#statusCause = null;
+			// The reasons of the server tell more than the phrase of the form and replace it, as the alert did before.
+			this.#statusText = (main_core.Type.isArrayFilled(details) ? details : [main_core.Loc.getMessage(key)]).join('\n');
+			// innerText keeps each line apart and, unlike innerHTML, never parses the text of the server as markup.
+			this.#renderStatus().innerText = this.#statusText;
+		}
+		#clearStatus(key) {
+			if (this.#statusKey === key) {
+				this.#statusKey = null;
+				this.#renderStatus().textContent = '';
+			}
+		}
+
+		// A validation message owns the region only until its cause is fixed or the step of the cause is left.
+		#setValidationStatus(field, key = null) {
+			clearTimeout(this.#statusTimer);
+			const status = this.#renderStatus();
+			if (field === null) {
+				if (this.#statusCause !== null) {
+					status.textContent = '';
+				}
+				this.#statusCause = null;
+				return;
+			}
+			const text = main_core.Loc.getMessage(key);
+			this.#statusKey = null;
+			this.#statusCause = field;
+			if (text !== this.#statusText) {
+				this.#statusText = text;
+				status.textContent = text;
+				return;
+			}
+
+			// The text shown last, whether still there or emptied on any path just before, is spoken again only
+			// after the region has stayed empty longer than one update of the accessibility tree.
+			status.textContent = '';
+			this.#statusTimer = setTimeout(() => {
+				if (this.#session.isCurrent() && this.#statusCause === field) {
+					status.textContent = text;
+				}
+			}, STATUS_REFILL_DELAY);
 		}
 		#onCloseHandler(event) {
+			if (this.#saving && !this.#isCloseConfirmed) {
+				event.denyAction();
+				this.#setStatus('TASKS_FLOW_EDIT_FORM_SAVING');
+				return;
+			}
 			if (this.#isCloseConfirmed || !this.#isDataChanged()) {
 				return;
 			}
 			event.denyAction();
-			ui_dialogs_messagebox.MessageBox.show({
+			if (this.#confirmation?.getPopupWindow().isShown()) {
+				return;
+			}
+			const unknown = this.#session.getOutcome() === 'unknown';
+			// The default widths do not fit a narrow window and would cut the actions of the box.
+			const fitWidth = document.documentElement.clientWidth - 2 * NARROW_WINDOW_GUTTER;
+			this.#confirmation = new ui_dialogs_messagebox.MessageBox({
 				useAirDesign: true,
-				title: main_core.Loc.getMessage('TASKS_FLOW_EDIT_FORM_ONCLOSE_POPUP_TITLE'),
-				message: main_core.Loc.getMessage('TASKS_FLOW_EDIT_FORM_ONCLOSE_POPUP_MESSAGE'),
+				minWidth: Math.min(CONFIRMATION_MIN_WIDTH, fitWidth),
+				maxWidth: Math.min(CONFIRMATION_MAX_WIDTH, fitWidth),
+				popupOptions: {
+					// Explicit: the portal default traps focus only where ui.a11y turns it on, and never from a text field.
+					focusTrap: {},
+					// The cross would be one more "Close" that, unlike the action of the same name, keeps the form.
+					closeIcon: false
+				},
+				title: main_core.Loc.getMessage(unknown ? 'TASKS_FLOW_EDIT_FORM_ONCLOSE_UNKNOWN_TITLE' : 'TASKS_FLOW_EDIT_FORM_ONCLOSE_POPUP_TITLE'),
+				message: main_core.Loc.getMessage(unknown ? 'TASKS_FLOW_EDIT_FORM_SAVE_OUTCOME_UNKNOWN' : 'TASKS_FLOW_EDIT_FORM_ONCLOSE_POPUP_MESSAGE'),
 				buttons: ui_dialogs_messagebox.MessageBoxButtons.OK_CANCEL,
 				okCaption: main_core.Loc.getMessage('TASKS_FLOW_EDIT_FORM_ONCLOSE_POPUP_OK_CAPTION'),
 				onOk: dialog => {
 					dialog.close();
-					this.#wizard?.hideHints();
-					this.emit('afterClose');
 					this.#isCloseConfirmed = true;
 					this.slider.close();
 				}
 			});
+			this.#confirmation.show();
+			const popup = this.#confirmation.getPopupWindow();
+			this.#session.addSurface(popup.getPopupContainer(), () => !popup.isDestroyed() && popup.isShown());
+			this.#closeByEscPressedInside(popup);
+		}
+
+		// The Esc that asks to close the form is still held when the confirmation shows, and its release would close
+		// the confirmation at once: only an Esc pressed while the confirmation is shown refuses the close.
+		#closeByEscPressedInside(popup) {
+			const onKeyDown = event => {
+				if (event.key === 'Escape') {
+					release();
+					popup.setClosingByEsc(true);
+				}
+			};
+			const release = () => main_core.Event.unbind(document, 'keydown', onKeyDown, true);
+			main_core.Event.bind(document, 'keydown', onKeyDown, true);
+			popup.subscribeOnce('onClose', release);
+			popup.subscribeOnce('onDestroy', release);
 		}
 
 		// The initial data appears once the content of the slider is built. A form closed before that has nothing
@@ -6026,6 +6693,9 @@ this.BX.Tasks = this.BX.Tasks || {};
 			return JSON.stringify(this.#getFlow()) !== JSON.stringify(this.#flowInitial);
 		}
 		#saveFlowAction() {
+			if (!this.#session.isCurrent() || this.#saving) {
+				return;
+			}
 			if (this.#hasIncorrectData()) {
 				this.#showErrors();
 				return;
@@ -6033,11 +6703,16 @@ this.BX.Tasks = this.BX.Tasks || {};
 			if (this.#saveChangesButton?.isDisabled() || this.#finishButton?.isDisabled()) {
 				return;
 			}
+			this.#saving = true;
+			this.#session.markSaving();
+			this.#setStatus('TASKS_FLOW_EDIT_FORM_SAVING');
+			const generation = this.#session.getGeneration();
 			this.#saveChangesButton?.setState(ui_buttons.ButtonState.DISABLED);
 			this.#finishButton?.setState(ui_buttons.ButtonState.DISABLED);
 			const flowData = Object.fromEntries(Object.entries(this.#getFlow()).map(([key, value]) => [key, main_core.Type.isBoolean(value) ? value ? 1 : 0 : value]));
 			const action = flowData.id ? 'update' : 'create';
 			const textNotification = flowData.id ? 'TASKS_FLOW_EDIT_FORM_FLOW_UPDATE' : 'TASKS_FLOW_EDIT_FORM_FLOW_CREATE';
+			let isSaved = false;
 			main_core.ajax.runAction(`tasks.flow.Flow.${flowData.demo ? 'activateDemo' : action}`, {
 				data: {
 					flowData,
@@ -6047,46 +6722,136 @@ this.BX.Tasks = this.BX.Tasks || {};
 					}
 				}
 			}).then(response => {
-				if (response.status === 'success') {
-					const flowData = response.data;
-					this.emit('afterSave', flowData);
-					this.#isCloseConfirmed = true;
-					this.slider.close(false, () => {
-						if (flowData.trialFeatureEnabled) {
-							this.#showDemoInfo();
-						}
-						this.slider.destroy();
-					});
-					BX.UI.Notification.Center.notify({
-						content: main_core.Loc.getMessage(textNotification),
-						width: 'auto'
-					});
+				if (!this.#isCurrent(generation)) {
+					return;
 				}
-			}, error => {
-				this.#saveChangesButton?.setState(null);
-				this.#finishButton?.setState(null);
-				alert(error.errors.map(e => e.message).join('\n'));
+				const flowData = response.data;
+				this.#session.markSaved();
+				isSaved = true;
+				this.#saving = false;
+				this.emit('afterSave', flowData);
+				if (!this.#isCurrent(generation)) {
+					return;
+				}
+				this.#isCloseConfirmed = true;
+				this.slider.close(false, () => {
+					if (flowData.trialFeatureEnabled && this.#session.isOriginAlive()) {
+						this.#showDemoInfo();
+					}
+					this.slider.destroy();
+				});
+				BX.UI.Notification.Center.notify({
+					content: main_core.Loc.getMessage(textNotification),
+					width: 'auto'
+				});
+			}).catch(failure => {
+				// What fails after the confirmed save, a listener of afterSave included, is no failure of the save.
+				if (!isSaved && this.#isCurrent(generation)) {
+					this.#onSaveError(failure);
+				}
 			});
+		}
+		#onSaveError(failure) {
+			this.#saving = false;
+			this.#saveChangesButton?.setState(null);
+			this.#finishButton?.setState(null);
+			const answer = readServerFailure(failure);
+			if (answer?.refused) {
+				this.#session.markRefused();
+				this.#setStatus('TASKS_FLOW_EDIT_FORM_SAVE_ERROR', answer.reasons);
+			} else {
+				this.#setStatus('TASKS_FLOW_EDIT_FORM_SAVE_OUTCOME_UNKNOWN', answer?.reasons ?? []);
+			}
+			this.#showFailure();
+		}
+
+		// The status region is heard, not seen: a failure that stops the user is shown in a box, as the alert did.
+		#showFailure() {
+			this.#failure?.getPopupWindow().destroy();
+			const fitWidth = document.documentElement.clientWidth - 2 * NARROW_WINDOW_GUTTER;
+			const lines = this.#statusText.split('\n');
+			this.#failure = new ui_dialogs_messagebox.MessageBox({
+				useAirDesign: true,
+				minWidth: Math.min(CONFIRMATION_MIN_WIDTH, fitWidth),
+				maxWidth: Math.min(CONFIRMATION_MAX_WIDTH, fitWidth),
+				message: lines.map(line => main_core.Text.encode(line)).join('<br>'),
+				buttons: ui_dialogs_messagebox.MessageBoxButtons.OK,
+				popupOptions: {
+					// The box has no title, as the alert had none: the message names the dialog.
+					ariaLabel: lines[0],
+					// Explicit: the portal default traps focus only where ui.a11y turns it on. Like the alert of the
+					// browser, the box takes the focus to its only action, so Enter closes it.
+					focusTrap: {
+						initialFocus: true
+					},
+					closeByEsc: true
+				}
+			});
+			this.#failure.show();
+			const popup = this.#failure.getPopupWindow();
+			this.#session.addSurface(popup.getPopupContainer(), () => !popup.isDestroyed() && popup.isShown());
 		}
 		#showErrors() {
 			const incorrectData = this.#getIncorrectData();
 			this.#pages.forEach(page => page.showErrors(incorrectData));
+			for (const page of this.#pages) {
+				const field = page.getRequiredData().find(name => incorrectData.includes(name));
+				if (field) {
+					this.#focusError(page, field);
+					break;
+				}
+			}
+		}
+		#focusError(page, field) {
+			const target = page.getErrorFocusTarget(field);
+			if (this.#wizard.getCurrentStep().id === page.getId()) {
+				const heading = this.#wizard.getStepHeading(page.getId());
+				const node = isFocusTarget(target, heading?.parentElement) ? target : heading;
+				if (node) {
+					focusInView(node);
+				}
+			} else {
+				this.#wizard.openStep(page.getId(), target);
+			}
+
+			// Whichever check rejected the field, the heading fallback has to carry the message.
+			if (target && target.ownerDocument.activeElement === target) {
+				this.#setValidationStatus(null);
+			} else {
+				this.#setValidationStatus(field, field === 'taskCreators' ? 'TASKS_FLOW_EDIT_FORM_TASKS_CREATORS_ERROR' : 'TASKS_FLOW_EDIT_FORM_VALUE_ERROR');
+			}
 		}
 		#showDemoInfo() {
+			const content = this.#renderDemoInfoContent();
+			// The title phrase carries markup for its accent: the name of the dialog is its rendered text.
+			const title = content.querySelector('.tasks-flow__task-demo-info_title').textContent.trim();
 			const popup = new main_popup.Popup({
 				id: 'tasks-flow-task-demo-info',
 				className: 'tasks-flow__task-demo-info',
 				width: 620,
 				overlay: true,
-				padding: 48,
+				// A fixed width makes the content scroll box clip at its edge: the inner part of the same 48px
+				// leaves room for the focus ring of the action.
+				padding: 44,
+				contentPadding: 4,
+				ariaLabel: title,
+				focusTrap: {
+					restoreFocus: this.#session.hasOpeningContext() ? false : () => this.#session.getOpeningTarget()
+				},
 				closeIcon: true,
-				content: this.#renderDemoInfoContent(),
+				closeByEsc: true,
+				content,
 				events: {
+					onAfterClose: () => this.#onSurfaceClosed(),
+					onDestroy: () => this.#onSurfaceClosed(),
 					onFirstShow: baseEvent => {
 						this.#bindStartWorkBtn(baseEvent.getTarget());
 					}
 				}
 			});
+			this.#trialPopup = popup;
+			this.#session.addSurface(popup.getPopupContainer(), () => !popup.isDestroyed() && popup.isShown());
+			this.#suppressNativeReturn(popup);
 			popup.show();
 		}
 		#renderDemoInfoContent() {
@@ -6102,9 +6867,9 @@ this.BX.Tasks = this.BX.Tasks || {};
 					<div class="tasks-flow__task-demo-info_text-trial">
 						${main_core.Loc.getMessage('TASKS_FLOW_EDIT_FORM_DEMO_INFO_TEXT_TRIAL_1')}
 					</div>
-					<div class="ui-btn ui-btn-sm ui-btn-primary ui-btn-round ui-btn-no-caps">
+					<button type="button" class="ui-btn ui-btn-sm ui-btn-primary ui-btn-round ui-btn-no-caps">
 						${main_core.Loc.getMessage('TASKS_FLOW_EDIT_FORM_DEMO_INFO_BTN_1')}
-					</div>
+					</button>
 				</div>
 				${this.#getLottieIconContainer()}
 			</div>
@@ -6187,19 +6952,47 @@ this.BX.Tasks = this.BX.Tasks || {};
 				}), {})
 			};
 		}
-		async #onContinueHandler() {
+		async #onContinueHandler({
+			byContinueButton = true
+		} = {}) {
 			if (this.#pageChanging === true) {
 				return Promise.resolve(false);
 			}
 			this.#pageChanging = true;
 			const stepId = this.#wizard.getCurrentStep().id;
 			const currentPage = this.#pages.find(page => page.getId() === stepId);
-			const canContinue = await currentPage?.onContinueClick(this.#flow).then(result => {
+			let canContinue = false;
+			let failed = false;
+			const generation = this.#session.getGeneration();
+			try {
+				canContinue = await currentPage.onContinueClick(this.#flow);
+			} catch {
+				failed = true;
+				if (this.#isCurrent(generation)) {
+					this.#setStatus('TASKS_FLOW_EDIT_FORM_NAME_CHECK_ERROR');
+					this.#showFailure();
+				}
+			} finally {
 				this.#pageChanging = false;
-				return result;
-			});
+			}
+			if (!this.#isCurrent(generation)) {
+				return false;
+			}
+			if (!failed) {
+				this.#clearStatus('TASKS_FLOW_EDIT_FORM_NAME_CHECK_ERROR');
+			}
+
+			// A refusal moves focus only to a field the page has marked as erroneous: a stale reply or a failed
+			// request leaves focus where the user is.
+			const errorField = canContinue || failed ? null : currentPage.getRequiredData().find(field => currentPage.getErrorFocusTarget(field) !== null);
+			if (errorField) {
+				this.#focusError(currentPage, errorField);
+			}
+			if (canContinue) {
+				this.#setValidationStatus(null);
+			}
 			const isNewFlow = main_core.Type.isNil(currentPage.getFlowId());
-			const isNeedSendAnalytics = isNewFlow && canContinue;
+			const isNeedSendAnalytics = isNewFlow && canContinue && byContinueButton;
 			if (isNeedSendAnalytics) {
 				await this.#sendStepAnalytics();
 			}
@@ -6234,5 +7027,5 @@ this.BX.Tasks = this.BX.Tasks || {};
 
 	exports.EditForm = EditForm;
 
-})(this.BX.Tasks.Flow = this.BX.Tasks.Flow || {}, BX, BX.Event, BX.SidePanel, BX.Main, BX.UI, BX.Tasks, BX.UI.FormElements, BX.Tasks, BX.UI.EntitySelector, BX, BX, BX.UI, BX.UI.Dialogs);
+})(this.BX.Tasks.Flow = this.BX.Tasks.Flow || {}, BX, BX.Event, BX.SidePanel, BX.Main, BX.UI, BX.Tasks, BX.UI.FormElements, BX.UI.System.Tooltip, BX.UI.System.Hint, BX.Tasks, BX.UI.EntitySelector, BX, BX, BX.UI.Accessibility, BX.UI, BX.UI.Dialogs);
 //# sourceMappingURL=edit-form.bundle.js.map

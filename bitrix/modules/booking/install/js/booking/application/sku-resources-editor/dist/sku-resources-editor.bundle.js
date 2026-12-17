@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Booking = this.BX.Booking || {};
-(function (exports, main_core, ui_vue3, booking_core, booking_const, booking_component_mixin_locMixin, booking_lib_sidePanelInstance, booking_model_resources, booking_model_resourceTypes, booking_model_skuResourcesEditor, main_core_events, booking_lib_deepToRaw, booking_component_button, booking_component_uiTabs, ui_vue3_vuex, ui_iconSet_api_vue, booking_lib_currencyFormat, booking_component_avatar, ui_entitySelector, booking_provider_service_catalogServiceSkuService, booking_provider_service_resourceDialogService, ui_vue3_components_counter, ui_cnt) {
+(function (exports, main_core, ui_vue3, booking_core, booking_const, booking_component_mixin_locMixin, booking_lib_sidePanelInstance, booking_model_resources, booking_model_resourceTypes, booking_model_skuResourcesEditor, main_core_events, booking_lib_deepToRaw, booking_component_button, booking_component_uiTabs, ui_vue3_vuex, ui_iconSet_api_vue, booking_lib_currencyFormat, booking_component_avatar, ui_entitySelector, booking_feature_catalogServiceSku, booking_feature_resourceDialog, ui_vue3_components_counter, ui_cnt) {
 	'use strict';
 
 	// @vue/component
@@ -637,7 +637,7 @@ this.BX.Booking = this.BX.Booking || {};
 	async function loadResourcesBySkuIds(skuIds) {
 		const $store = booking_core.Core.getStore();
 		try {
-			await booking_provider_service_resourceDialogService.resourceDialogService.loadBySkuIds(skuIds, Math.round(Date.now() / 1000));
+			await booking_feature_resourceDialog.resourceDialogFeature.loadBySkuIds(skuIds, Math.round(Date.now() / 1000));
 			const resources = booking_lib_deepToRaw.deepToRaw($store.getters[`${booking_const.Model.Resources}/getBySkuIds`](skuIds));
 			await $store.dispatch(`${booking_const.Model.SkuResourcesEditor}/addResources`, resources);
 			return getServicesCollection(resources);
@@ -767,7 +767,7 @@ this.BX.Booking = this.BX.Booking || {};
 			async createService(event) {
 				const serviceName = event.getData().searchQuery.getQuery();
 				const iblockId = this.catalogSkuEntityOptions?.iblockId;
-				const serviceId = await booking_provider_service_catalogServiceSkuService.catalogServiceSkuService.create(iblockId, serviceName);
+				const serviceId = await booking_feature_catalogServiceSku.catalogServiceSkuFeature.create(iblockId, serviceName);
 				const dialog = event.getTarget();
 				if (!main_core.Type.isNumber(serviceId)) {
 					return;
@@ -1639,7 +1639,7 @@ this.BX.Booking = this.BX.Booking || {};
 			const existingIds = new Set(existingResources.filter(resource => main_core.Type.isObject(resource) && 'id' in resource).map(resource => resource.id));
 			const idsToLoad = resourceIds.filter(id => !existingIds.has(id));
 			if (idsToLoad.length > 0) {
-				await booking_provider_service_resourceDialogService.resourceDialogService.loadByIds(idsToLoad, Math.round(Date.now() / 1000));
+				await booking_feature_resourceDialog.resourceDialogFeature.loadByIds(idsToLoad, Math.round(Date.now() / 1000));
 			}
 			const allResources = booking_lib_deepToRaw.deepToRaw($store.getters[`${booking_const.Model.Resources}/getByIds`](resourceIds));
 			await $store.dispatch(`${booking_const.Model.SkuResourcesEditor}/addResources`, allResources);
@@ -2471,6 +2471,7 @@ this.BX.Booking = this.BX.Booking || {};
 				params: this.#params
 			});
 			application.mixin(booking_component_mixin_locMixin.locMixin);
+			// @chef-ignore Vue3 plugin API, not browser .use()
 			application.use(booking_core.Core.getStore());
 			application.mount(container);
 			this.#application = application;
@@ -2531,5 +2532,5 @@ this.BX.Booking = this.BX.Booking || {};
 
 	exports.SkuResourcesEditor = SkuResourcesEditor;
 
-})(this.BX.Booking.Application = this.BX.Booking.Application || {}, BX, BX.Vue3, BX.Booking, BX.Booking.Const, BX.Booking.Component.Mixin, BX.Booking.Lib, BX.Booking.Model, BX.Booking.Model, BX.Booking.Model, BX.Event, BX.Booking.Lib, BX.Booking.Component, BX.Booking.Component, BX.Vue3.Vuex, BX.UI.IconSet, BX.Booking.Lib, BX.Booking.Component, BX.UI.EntitySelector, BX.Booking.Provider.Service, BX.Booking.Provider.Service, BX.UI.Vue3.Components, BX.UI);
+})(this.BX.Booking.Application = this.BX.Booking.Application || {}, BX, BX.Vue3, BX.Booking, BX.Booking.Const, BX.Booking.Component.Mixin, BX.Booking.Lib, BX.Booking.Model, BX.Booking.Model, BX.Booking.Model, BX.Event, BX.Booking.Lib, BX.Booking.Component, BX.Booking.Component, BX.Vue3.Vuex, BX.UI.IconSet, BX.Booking.Lib, BX.Booking.Component, BX.UI.EntitySelector, BX.Booking.Feature, BX.Booking.Feature, BX.UI.Vue3.Components, BX.UI);
 //# sourceMappingURL=sku-resources-editor.bundle.js.map

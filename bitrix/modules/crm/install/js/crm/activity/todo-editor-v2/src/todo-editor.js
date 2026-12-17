@@ -1,4 +1,5 @@
 import './location-guard';
+import 'crm_common';
 
 import { NameService } from 'crm.ai.name-service';
 import { DatetimeConverter } from 'crm.timeline.tools';
@@ -279,6 +280,17 @@ export class TodoEditorV2
 		});
 
 		this.#layoutComponent = this.#layoutApp.mount(this.#container);
+	}
+
+	destroy(): void
+	{
+		EventEmitter.unsubscribe(Events.EVENT_UPDATE_CLICK, this.onUpdateHandler);
+		EventEmitter.unsubscribe(Events.EVENT_REPEAT_CLICK, this.onRepeatHandler);
+		this.#layoutApp?.unmount();
+		this.#layoutApp = null;
+		this.#layoutComponent = null;
+		this.#textEditor?.destroy();
+		this.#textEditor = null;
 	}
 
 	getTextEditor(): BasicEditor
@@ -626,6 +638,16 @@ export class TodoEditorV2
 					.runAction(this.#getSaveActionPath(), analytics === null ? { data } : { data, analytics })
 					.then((response) => {
 						this.#currentUser = this.#user;
+						if (
+							Type.isInteger(this.#ownerTypeId) && this.#ownerTypeId > 0
+							&& Type.isInteger(this.#ownerId) && this.#ownerId > 0
+						)
+						{
+							BX.Crm.EntityEvent.fireUpdate(this.#ownerTypeId, this.#ownerId, '', {
+								updateSource: BX.Crm.EntityEvent.updateSources.activity,
+							});
+						}
+
 						resolve(response);
 					})
 					.catch(reject)

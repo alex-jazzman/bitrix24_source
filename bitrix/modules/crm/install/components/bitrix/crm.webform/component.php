@@ -30,7 +30,7 @@ if (!CModule::IncludeModule('sale'))
 
 if (!\Bitrix\Crm\Service\Container::getInstance()->getUserPermissions()->webForm()->canRead())
 {
-	if (($_GET['legal_document'] ?? null) === 'catalog')
+	if (in_array($_GET['legal_document'] ?? null, ['catalog', 'registry', 'fact'], true))
 	{
 		echo '<div data-testid="crm-legal-access-denied">';
 		ShowError(GetMessage('CRM_PERMISSION_DENIED'));
@@ -140,7 +140,7 @@ else
 
 if ($componentPage === 'list' && isset($_GET['legal_document'])
 	&& is_string($_GET['legal_document'])
-	&& in_array($_GET['legal_document'], ['catalog', 'card', 'usage'], true))
+	&& in_array($_GET['legal_document'], ['catalog', 'card', 'usage', 'registry', 'fact'], true))
 {
 	$arResult['LEGAL_DOCUMENT_PAGE'] = $_GET['legal_document'];
 	$componentPage = 'legal_document';

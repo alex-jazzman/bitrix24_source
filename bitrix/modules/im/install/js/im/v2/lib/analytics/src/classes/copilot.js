@@ -242,8 +242,8 @@ export class Copilot
 		}
 
 		const chat = Core.getStore().getters['chats/get'](dialogId);
-		const mcpAuth: ?ImModelCopilotMcpAuth = Core.getStore().getters['copilot/chats/getMcpAuth'](dialogId);
-		const isEnabled = Boolean(mcpAuth);
+		const mcpAuths: ImModelCopilotMcpAuth[] = Core.getStore().getters['copilot/chats/getMcpAuths'](dialogId);
+		const isEnabled = mcpAuths.length > 0;
 
 		const params = {
 			event: AnalyticsEvent.modeChange,

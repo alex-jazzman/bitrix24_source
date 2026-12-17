@@ -34,11 +34,32 @@ export const EmoteSelector = {
 			type: String,
 			required: true,
 		},
+		// A function and not the element: the container of a modal window appears after the first
+		// render of the button, so it is asked for at open time.
+		getTargetContainer: {
+			type: Function,
+			default: null,
+		},
+		isOnlyEmoji: {
+			type: Boolean,
+			default: false,
+		},
+		isDisabled: {
+			type: Boolean,
+			default: false,
+		},
+		// The component has two roots, so attributes do not fall through to the button.
+		testId: {
+			type: String,
+			default: 'im-textarea-emote-btn',
+		},
 	},
+	emits: ['popupToggle'],
 	data(): JsonObject
 	{
 		return {
 			showPopup: false,
+			targetContainer: null,
 			openedByKeyboard: false,
 			// Set by the emoji panel while the search is the surface a keyboard open belongs in. It is the
 			// panel that knows it: the feature flag, the tab it is rendered for and the fate of the search
@@ -52,6 +73,10 @@ export const EmoteSelector = {
 		iconColor(): string
 		{
 			return Color.gray40;
+		},
+		label(): string
+		{
+			return this.isOnlyEmoji ? this.loc('IM_TEXTAREA_ICON_EMOJI') : this.loc('IM_TEXTAREA_ICON_EMOTE');
 		},
 	},
 	created(): void
@@ -77,7 +102,17 @@ export const EmoteSelector = {
 		},
 		openSelector(event: MouseEvent): void
 		{
-			this.showPopup = true;
+			if (this.isDisabled)
+			{
+				return;
+			}
+
+			if (!this.showPopup)
+			{
+				this.targetContainer = this.getTargetContainer?.() ?? null;
+				this.showPopup = true;
+				this.$emit('popupToggle', true);
+			}
 			Analytics.getInstance().stickers.onOpenEmoteSelector(this.dialogId);
 
 			// A click without pointer data means the button was activated from the keyboard. Opening with
@@ -177,6 +212,12 @@ export const EmoteSelector = {
 		},
 		onPopupClose(): void
 		{
+			// The panel reports its close once more from its own unmount, after it is already down.
+			if (!this.showPopup)
+			{
+				return;
+			}
+
 			// Closing while the popup is still fading leaves the wait for the grid entry alive, and out of
 			// frames it moves focus anyway - into a container that is already gone, off the trigger.
 			this.cancelPopupFocus?.();
@@ -185,6 +226,27 @@ export const EmoteSelector = {
 			// The next opening asks the panel again: the tab, the flag and the state of the asset may all
 			// have changed by then.
 			this.searchOwnsInitialFocus = false;
+			this.$emit('popupToggle', false);
+		},
+		closePopup(): void
+		{
+			if (!this.showPopup)
+			{
+				return;
+			}
+
+			this.onPopupClose();
+		},
+		adjustPopupPosition(): void
+		{
+			// Without an open panel there is nothing to place: reaching for the popup instance here would
+			// create a new one.
+			if (!this.showPopup)
+			{
+				return;
+			}
+
+			this.$refs.popup?.adjustPosition();
 		},
 		returnFocusToTrigger(): void
 		{
@@ -216,12 +278,13 @@ export const EmoteSelector = {
 			<IconButton
 				ref="trigger"
 				:iconName="OutlineIcons.SMILE"
-				:label="loc('IM_TEXTAREA_ICON_EMOTE')"
+				:label="label"
 				:iconSize="ICON_SIZE"
 				:iconColor="iconColor"
+				:disabled="isDisabled"
 				aria-haspopup="dialog"
 				class="bx-im-textarea__icon"
-				data-testid="im-textarea-emote-btn"
+				:data-testid="testId"
 				@pointerdown="onOpenerPointerDown"
 				@keydown="onOpenerKeyDown"
 				@click="openSelector"
@@ -233,6 +296,8 @@ export const EmoteSelector = {
 			:bindElement="$refs.stickerSelectorIcon"
 			:dialogId="dialogId"
 			:autofocusSearch="openedByKeyboard"
+			:isOnlyEmoji="isOnlyEmoji"
+			:targetContainer="targetContainer"
 			@searchFocusOwner="onSearchFocusOwner"
 			@close="onPopupClose"
 		/>

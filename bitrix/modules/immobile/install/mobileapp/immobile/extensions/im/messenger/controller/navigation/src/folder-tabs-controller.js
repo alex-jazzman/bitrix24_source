@@ -51,13 +51,18 @@ jn.define('im/messenger/controller/navigation/folder-tabs-controller', (require,
 		 * @type {Set<string>}
 		 */
 		#tabsTakenOffBar = new Set();
+		/** @type {?RecentManager} */
+		#recentManager = null;
 
 		/**
 		 * @param {TabSwitcher} tabSwitcher  global TabSwitcher from NavigationManager
+		 * @param {RecentManager} [recentManager]  registry of the chat lists. Left out in the app and
+		 *   asked of the locator at the call: it is registered after this controller is built.
 		 */
-		constructor(tabSwitcher)
+		constructor(tabSwitcher, recentManager = null)
 		{
 			this.#tabSwitcher = tabSwitcher;
+			this.#recentManager = recentManager;
 		}
 
 		/**
@@ -80,6 +85,24 @@ jn.define('im/messenger/controller/navigation/folder-tabs-controller', (require,
 			{
 				AnalyticsService.getInstance().sendOpenFolderList(Analytics.SubSection.folderList);
 			}
+		}
+
+		/**
+		 * The bar the server builds keeps the tab of a folder the user hid, and the widget answers a
+		 * selection of a tab it no longer carries with nothing - availability alone cannot see that.
+		 *
+		 * @param {string} tabId
+		 * @return {string}
+		 */
+		resolveVisibleTabId(tabId)
+		{
+			if (!this.#isTabOfHiddenFolder(tabId))
+			{
+				return tabId;
+			}
+
+			// Nothing left visible to offer: the request stands as it came.
+			return this.#resolveTabToLeaveFor() ?? tabId;
 		}
 
 		/**
@@ -371,6 +394,26 @@ jn.define('im/messenger/controller/navigation/folder-tabs-controller', (require,
 			await this.#switchAwayIfRemovingActiveTab(tabId);
 
 			await this.#tabSwitcher.removeItems([tabId]);
+			this.#destroyRecentListsOfTabs([tabId]);
+		}
+
+		/**
+		 * One record of a tab leaving the bar: the two paths that take one off both go through it, so
+		 * a later edit of either cannot leave a list behind under the id of a tab whose widget is
+		 * gone. Such a list is what a tab returning under the same id gets woken up on instead of a
+		 * new one being built.
+		 *
+		 * Asked only after the widget has let the items go: a removal that failed leaves the bar
+		 * carrying the tabs, and the lists they draw into are still the right ones.
+		 *
+		 * @param {string[]} tabIds
+		 * @return {void}
+		 */
+		#destroyRecentListsOfTabs(tabIds)
+		{
+			const recentManager = this.#recentManager ?? serviceLocator.get('recent-manager');
+
+			recentManager?.destroyGlobalControllers(tabIds);
 		}
 
 		/**
@@ -538,6 +581,7 @@ jn.define('im/messenger/controller/navigation/folder-tabs-controller', (require,
 					this.#tabsTakenOffBar.add(id);
 				});
 				await this.#tabSwitcher.removeItems(idsToRemove);
+				this.#destroyRecentListsOfTabs(idsToRemove);
 			}
 
 			for (const folder of folders)
@@ -881,9 +925,11 @@ jn.define('im/messenger/controller/navigation/folder-tabs-controller', (require,
 		}
 
 		/**
-		 * Where the user is taken when the tab under them leaves the bar: the general list, which keeps
-		 * the chats of every hidden section reachable, and on a portal without such a tab - the first
-		 * section they left visible.
+		 * Where the user is taken when the tab under them leaves the bar: the general list, and on a
+		 * portal without such a tab - the first section they left visible.
+		 *
+		 * The general list keeps the chats of a hidden section only while a source of its own feeds
+		 * them in: the server lets open lines go together with their chats, and that is expected.
 		 *
 		 * @return {?string}
 		 */
@@ -908,13 +954,32 @@ jn.define('im/messenger/controller/navigation/folder-tabs-controller', (require,
 		 */
 		#resolveVisibleInitialTabId()
 		{
-			const hiddenTabIds = new Set(
+			const hiddenTabIds = this.#getHiddenTabIds();
+
+			return NavigationHelper.resolveInitialTabId((tabId) => !hiddenTabIds.has(tabId));
+		}
+
+		/**
+		 * @param {string} tabId
+		 * @return {boolean}
+		 */
+		#isTabOfHiddenFolder(tabId)
+		{
+			return this.#getHiddenTabIds().has(tabId);
+		}
+
+		/**
+		 * The tabs of the folders the user hid, by the id each of those folders resolves to.
+		 *
+		 * @return {Set<string>}
+		 */
+		#getHiddenTabIds()
+		{
+			return new Set(
 				this.#getHiddenTabFolders()
 					.map((folder) => NavigationHelper.resolveTabIdForFolder(folder))
 					.filter(Boolean),
 			);
-
-			return NavigationHelper.resolveInitialTabId((tabId) => !hiddenTabIds.has(tabId));
 		}
 
 		/**

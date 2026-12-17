@@ -1135,6 +1135,7 @@ export class CallLegacy
 						this.triggerEvents('ReconnectingFailed', [null, {
 							code: Util.getCallConnectionErrorCode(error),
 							message: error?.message,
+							wasConnected: this.wasConnected === true,
 						}]);
 
 						reject({
@@ -4133,13 +4134,19 @@ export class CallLegacy
 		this.setLog(`Start enabling video - calledFrom: ${calledFrom}, isReconnecting: ${this.#privateProperties.isReconnecting}, skipUnpause: ${skipUnpause}, mediaMutedBySystem: ${this.#privateProperties.mediaMutedBySystem}, hasQueue: ${hasQueue}, videoQueue: ${this.#privateProperties.videoQueue} `, LOG_LEVEL.INFO);
 		//console.warn(`Start enabling video - calledFrom: ${calledFrom}, isReconnecting: ${this.#privateProperties.isReconnecting}, skipUnpause: ${skipUnpause}, mediaMutedBySystem: ${this.#privateProperties.mediaMutedBySystem}, hasQueue: ${hasQueue}, videoQueue: ${this.#privateProperties.videoQueue} `, LOG_LEVEL.INFO);
 
+		// These two returns leave before any capture or publication, so no publication outcome follows them.
+		// PublishSkipped is that outcome: whoever took a hold on the camera for this attempt is waiting for one.
 		if (this.#privateProperties.isReconnecting)
 		{
+			this.triggerEvents('PublishSkipped', [MediaStreamsKinds.Camera, 'reconnecting']);
+
 			return;
 		}
 
 		if (!Util.havePermissionToBroadcast('cam'))
 		{
+			this.triggerEvents('PublishSkipped', [MediaStreamsKinds.Camera, 'noBroadcastPermission']);
+
 			return;
 		}
 
@@ -7006,7 +7013,7 @@ export class CallLegacy
 						{
 							this.setLog(`Cancel participant video muting - from: ${data?.fromUserId}, to: ${participant?.userId}`, LOG_LEVEL.INFO);
 						}
-						else if(data.track.type === 2)
+						else if (data.track.type === 2 && participant.screenSharingEnabled)
 						{ // screenshare
 							participant.screenSharingEnabled = false;
 

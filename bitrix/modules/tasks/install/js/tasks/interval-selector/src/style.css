@@ -1,8 +1,15 @@
 .tasks-interval-selector {
 	position: relative;
 	height: max-content;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-bottom: var(--ui-border-width-thin) var(--ui-text-decoration-style-dashed) rgba(var(--ui-color-link-primary-base-rgb), .7);
+	background: none;
 	color: var(--ui-color-link-primary-base);
-	border-bottom: var(--ui-border-width-thin) var(--ui-text-decoration-style-dashed) rgba(var(--ui-color-link-primary-base-rgb), .4);
+	font: inherit;
+	text-align: inherit;
+	appearance: none;
 	transition: .1s;
 	cursor: pointer;
 	user-select: none;
@@ -10,6 +17,11 @@
 
 .tasks-interval-selector:hover {
 	border-bottom-color: rgba(var(--ui-color-link-primary-base-rgb), 1);
+}
+
+.tasks-interval-selector:focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline, #4a9dff);
+	outline-offset: var(--ui-focus-outline-offset, 2px);
 }
 
 .tasks-interval-selector-dropdown::before {

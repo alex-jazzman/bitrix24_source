@@ -1,4 +1,4 @@
-import { Core } from 'booking.core';
+import { bookingStore } from 'booking.lib.store';
 import { Model } from 'booking.const';
 
 import { type GridRenderParams } from '../types';
@@ -14,6 +14,6 @@ export class GridParamsProvider
 
 	get(key: $Keys<GridRenderParams>): any
 	{
-		return this.#params?.[key] ?? Core.getStore().getters[`${Model.Interface}/${key}`];
+		return this.#params?.[key] ?? bookingStore.get().getters[`${Model.Interface}/${key}`];
 	}
 }

@@ -1,0 +1,127 @@
+.crm-duplicate-search-field-compare {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+	padding-top: var(--ui-space-inset-sm);
+	border-top: 1px solid var(--ui-color-divider-less);
+}
+
+.crm-duplicate-search-field-compare__skeleton {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+}
+
+.crm-duplicate-search-field-compare__error,
+.crm-duplicate-search-field-compare__limit {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-sm);
+}
+
+.crm-duplicate-search-field-compare__empty,
+.crm-duplicate-search-field-compare__no-diff {
+	color: var(--ui-color-base-3);
+}
+
+.crm-duplicate-search-field-compare__toolbar {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-inline-xs);
+}
+
+/* The DS switcher wrapper renders an inline <a>, so its box picks up the line box's descender
+   space and centring the wrapper leaves the track sitting above the labels' optical centre. A flex
+   box around it takes the switcher off the baseline and the three centres line up. */
+.crm-duplicate-search-field-compare__toggle {
+	display: flex;
+	align-items: center;
+}
+
+.crm-duplicate-search-field-compare__filter-label {
+	color: var(--ui-color-base-3);
+	cursor: pointer;
+}
+
+.crm-duplicate-search-field-compare__filter-label.--active {
+	color: var(--ui-color-accent-main-primary);
+}
+
+/* Fixed-width columns, always scrollable: card width never depends on how many records are compared. */
+.crm-duplicate-search-field-compare__scroller {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--ui-space-inline-md);
+	overflow-x: auto;
+	padding-bottom: var(--ui-space-inset-2xs);
+}
+
+.crm-duplicate-search-field-compare__card {
+	flex: 0 0 220px;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-2xs);
+	padding: var(--ui-space-inset-sm);
+	border-radius: var(--ui-border-radius-sm);
+	background: var(--ui-color-bg-content-secondary);
+}
+
+.crm-duplicate-search-field-compare__card-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-2xs);
+}
+
+.crm-duplicate-search-field-compare__card-title {
+	color: var(--ui-color-base-3);
+	min-width: 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* The record's identifier, moved out of the compared fields. Quieter than the title: it is here to
+   tell two same-named records apart and to be quoted in a support thread, not to be read first. */
+.crm-duplicate-search-field-compare__card-id {
+	flex: 0 0 auto;
+	color: var(--ui-color-base-4);
+}
+
+.crm-duplicate-search-field-compare__row {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-stack-3xs);
+	padding: var(--ui-space-inset-3xs) var(--ui-space-inset-2xs);
+	margin: 0 calc(var(--ui-space-inset-2xs) * -1);
+	border-radius: var(--ui-border-radius-xs);
+	transition: background-color 150ms ease;
+}
+
+/* Full-row fill on a differing field, rather than a left bar or a label.
+   Step 1, not 3: the owner accepted the *form* of the highlight but called
+   the shipped fill "очень бледная" on a real group. Within `accent-soft-*` step 1 is the most
+   saturated and 3 the lightest, and 2 (#FFF4D6) is barely distinguishable from 3 (#FFF9E3) — only
+   1 (#FFEBA6) actually reads as a highlight. Staying inside the family keeps the fill themed and
+   context-aware; a hand-picked colour would not be. */
+.crm-duplicate-search-field-compare__row.--differs {
+	background: var(--ui-color-accent-soft-orange-1);
+}
+
+.crm-duplicate-search-field-compare__row-title {
+	color: var(--ui-color-base-3);
+}
+
+/* Paired with the fill, not chosen by eye: `accent-soft-element-*` is the token the design system
+   defines for text on the matching `accent-soft-*` background. Tertiary grey survived on the old
+   near-white fill by accident; on a fill strong enough to be seen it stops reading. */
+.crm-duplicate-search-field-compare__row.--differs .crm-duplicate-search-field-compare__row-title {
+	color: var(--ui-color-accent-soft-element-orange);
+}
+
+/* Both stand in for a value rather than being one, and read as placeholders, not as data. */
+.crm-duplicate-search-field-compare__row-value.--hidden,
+.crm-duplicate-search-field-compare__row-value.--empty {
+	color: var(--ui-color-base-4);
+}

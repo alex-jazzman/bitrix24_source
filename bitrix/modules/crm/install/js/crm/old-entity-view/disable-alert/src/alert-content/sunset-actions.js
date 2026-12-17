@@ -12,13 +12,15 @@ export function bindHelpdeskLink(root: HTMLElement, onClick?: () => void): void
 	{
 		return;
 	}
+	link.setAttribute('href', '#');
 
 	Event.bind(link, 'click', (event) => {
+		event.preventDefault();
 		if (top.BX.Helper)
 		{
 			top.BX.Helper.show(`redirect=detail&code=${SUNSET_HELPDESK_CODE}`);
-			event.preventDefault();
 		}
+
 		if (Type.isFunction(onClick))
 		{
 			onClick();

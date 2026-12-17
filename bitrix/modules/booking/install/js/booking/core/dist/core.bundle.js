@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, main_core, ui_vue3_vuex, booking_model_bookings, booking_model_messageStatus, booking_model_clients, booking_model_counters, booking_model_interface, booking_model_resourceTypes, booking_model_resources, booking_model_favorites, booking_model_dictionary, booking_model_notifications, booking_model_mainResources, booking_model_waitList, booking_provider_pull_bookingPullManager, booking_model_filter, booking_model_saleChannels, booking_model_sku) {
+(function (exports, main_core, ui_vue3_vuex, booking_model_bookings, booking_model_messageStatus, booking_model_clients, booking_model_counters, booking_model_interface, booking_model_resourceTypes, booking_model_resources, booking_model_favorites, booking_model_dictionary, booking_model_notifications, booking_model_mainResources, booking_model_waitList, booking_infrastructure_pull_bookingPullManager, booking_model_filter, booking_model_saleChannels, booking_model_sku, booking_lib_store) {
 	'use strict';
 
 	const featuresMap = Object.freeze({
@@ -39,7 +39,6 @@ this.BX = this.BX || {};
 
 	class CoreApplication {
 		#params;
-		#store;
 		#builder;
 		#initPromise;
 		#pullManager = null;
@@ -50,11 +49,11 @@ this.BX = this.BX || {};
 			return this.#params;
 		}
 		getStore() {
-			return this.#store;
+			return booking_lib_store.bookingStore.get();
 		}
 		async init(options = {}) {
 			this.#initPromise ??= new Promise(async resolve => {
-				this.#store = await this.#initStore(options);
+				booking_lib_store.bookingStore.set(await this.#initStore(options));
 				if (!options.skipPull) {
 					this.#initPull();
 				}
@@ -100,7 +99,7 @@ this.BX = this.BX || {};
 			return builderResult.store;
 		}
 		#initPull() {
-			this.#pullManager = new booking_provider_pull_bookingPullManager.BookingPullManager({
+			this.#pullManager = new booking_infrastructure_pull_bookingPullManager.BookingPullManager({
 				currentUserId: this.#params.currentUserId
 			});
 			this.#pullManager.initQueueManager();
@@ -109,13 +108,13 @@ this.BX = this.BX || {};
 			if (!(this.#builder instanceof ui_vue3_vuex.Builder)) {
 				throw new TypeError('Builder has not been init');
 			}
-			if (this.#store.hasModule(vuexBuilderModel.getName())) {
+			if (booking_lib_store.bookingStore.get().hasModule(vuexBuilderModel.getName())) {
 				return;
 			}
 			await this.#builder.addDynamicModel(vuexBuilderModel);
 		}
 		removeDynamicModule(vuexModelName) {
-			if (this.#builder instanceof ui_vue3_vuex.Builder && this.#store.hasModule(vuexModelName)) {
+			if (this.#builder instanceof ui_vue3_vuex.Builder && booking_lib_store.bookingStore.get().hasModule(vuexModelName)) {
 				this.#builder.removeDynamicModel(vuexModelName);
 			}
 		}
@@ -124,5 +123,5 @@ this.BX = this.BX || {};
 
 	exports.Core = Core;
 
-})(this.BX.Booking = this.BX.Booking || {}, BX, BX.Vue3.Vuex, BX.Booking.Model, BX.Booking.Model, BX.Booking.Model, BX.Booking.Model, BX.Booking.Model, BX.Booking.Model, BX.Booking.Model, BX.Booking.Model, BX.Booking.Model, BX.Booking.Model, BX.Booking.Model, BX.Booking.Model, BX.Booking.Provider.Pull, BX.Booking.Model, BX.Booking.Model, BX.Booking.Model);
+})(this.BX.Booking = this.BX.Booking || {}, BX, BX.Vue3.Vuex, BX.Booking.Model, BX.Booking.Model, BX.Booking.Model, BX.Booking.Model, BX.Booking.Model, BX.Booking.Model, BX.Booking.Model, BX.Booking.Model, BX.Booking.Model, BX.Booking.Model, BX.Booking.Model, BX.Booking.Model, BX.Booking.Infrastructure.Pull, BX.Booking.Model, BX.Booking.Model, BX.Booking.Model, BX.Booking.Lib);
 //# sourceMappingURL=core.bundle.js.map

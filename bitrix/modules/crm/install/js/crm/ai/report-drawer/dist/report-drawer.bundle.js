@@ -1,7 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Crm = this.BX.Crm || {};
-(function (exports, main_core, main_date, main_popup, main_sidepanel, crm_router, crm_integration_analytics, crm_timeline_tools, ui_analytics, ui_buttons, ui_entitySelector, ui_system_typography_vue, crm_common, ui_vue3, ui_vue3_mixins_locMixin, crm_miniCard, ui_progressround, ui_vue3_components_button, ui_iconSet_api_core, crm_audioPlayer, ui_vue3_directives_hint, ui_a11y, ui_system_tooltip, pull_queuemanager) {
+(function (exports, main_core, main_core_events, crm_ai_launchAvailability, main_date, main_popup, main_sidepanel, crm_router, crm_integration_analytics, crm_timeline_tools, ui_analytics, ui_buttons, ui_entitySelector, ui_system_typography_vue, crm_common, ui_vue3, ui_vue3_mixins_locMixin, crm_miniCard, ui_progressround, ui_vue3_components_button, ui_iconSet_api_core, ui_a11y, crm_audioPlayer, ui_vue3_directives_hint, ui_system_tooltip, pull_queuemanager) {
 	'use strict';
 
 	const ManagerPopupContent = ui_vue3.defineComponent({
@@ -768,6 +768,10 @@ this.BX.Crm = this.BX.Crm || {};
 			Button: ui_vue3_components_button.Button
 		},
 		props: {
+			launchState: {
+				type: Object,
+				required: true
+			},
 			buttons: {
 				type: Array,
 				required: true
@@ -777,9 +781,12 @@ this.BX.Crm = this.BX.Crm || {};
 				default: null
 			}
 		},
-		emits: ['chooseNewScript'],
+		emits: ['chooseNewScript', 'refreshLaunchAvailability'],
 		setup() {
 			return {
+				launchBinding: ui_vue3.markRaw({
+					control: null
+				}),
 				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
 				ButtonIcon: ui_vue3_components_button.ButtonIcon,
 				ButtonSize: ui_vue3_components_button.ButtonSize
@@ -790,7 +797,29 @@ this.BX.Crm = this.BX.Crm || {};
 				settingsMenuId: `crm-ai-report-drawer-settings-menu-${main_core.Text.getRandom()}`
 			};
 		},
+		watch: {
+			launchState: {
+				deep: true,
+				handler() {
+					this.updateLaunchControl();
+				}
+			}
+		},
 		methods: {
+			updateLaunchControl() {
+				this.launchBinding.control?.dispose();
+				this.launchBinding.control = new crm_ai_launchAvailability.LaunchControl();
+				const item = main_popup.MenuManager.getMenuById(this.settingsMenuId)?.getMenuItem(SETTING_BUTTON_ID.CHOOSE_NEW_SCRIPT);
+				if (item) {
+					if (this.launchState.disabled || crm_ai_launchAvailability.LaunchAvailability.isEnabled() && this.launchState.availability?.allowed !== true) {
+						item.disable();
+					} else {
+						item.enable();
+					}
+					const availability = this.launchState.disabled && this.launchState.availability?.allowed ? null : this.launchState.availability;
+					this.launchBinding.control.apply(item.getContainer(), availability);
+				}
+			},
 			closeSettingsMenu() {
 				main_popup.MenuManager.getMenuById(this.settingsMenuId)?.close();
 			},
@@ -801,7 +830,9 @@ this.BX.Crm = this.BX.Crm || {};
 					if (popupWindow?.isShown()) {
 						existingMenu.close();
 					} else {
+						this.$emit('refreshLaunchAvailability');
 						existingMenu.show();
+						this.updateLaunchControl();
 					}
 					return {};
 				}
@@ -818,12 +849,16 @@ this.BX.Crm = this.BX.Crm || {};
 					},
 					events: {
 						onClose: () => {
+							this.launchBinding.control?.dispose();
+							this.launchBinding.control = null;
 							this.resetShareSliderText();
 						}
 					},
 					items: this.getSettingsMenuItems()
 				});
+				this.$emit('refreshLaunchAvailability');
 				menu.show();
+				this.updateLaunchControl();
 				return {};
 			},
 			getSettingsMenuItems() {
@@ -917,6 +952,9 @@ this.BX.Crm = this.BX.Crm || {};
 				}
 				if (button.id === SETTING_BUTTON_ID.CHOOSE_NEW_SCRIPT) {
 					return this.createSettingMenuItem(button, () => {
+						if (this.launchState.disabled || crm_ai_launchAvailability.LaunchAvailability.isEnabled() && this.launchState.availability?.allowed !== true) {
+							return {};
+						}
 						this.closeSettingsMenu();
 						this.$emit('chooseNewScript', this.$refs.container);
 						return {};
@@ -935,6 +973,8 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 		},
 		beforeUnmount() {
+			this.launchBinding.control?.dispose();
+			this.launchBinding.control = null;
 			main_popup.MenuManager.destroy(this.settingsMenuId);
 		},
 		template: `
@@ -955,8 +995,12 @@ this.BX.Crm = this.BX.Crm || {};
 			Subtitle,
 			Settings
 		},
-		emits: ['chooseNewScript'],
+		emits: ['chooseNewScript', 'refreshLaunchAvailability'],
 		props: {
+			launchState: {
+				type: Object,
+				required: true
+			},
 			title: {
 				type: String,
 				required: true
@@ -990,8 +1034,10 @@ this.BX.Crm = this.BX.Crm || {};
 			<Settings
 				v-if="hasSettings"
 				:buttons="settings"
+				:launchState="launchState"
 				:shareLink="shareLink"
 				@chooseNewScript="$emit('chooseNewScript', $event)"
+				@refreshLaunchAvailability="$emit('refreshLaunchAvailability')"
 			/>
 		</div>
 	`
@@ -1621,13 +1667,17 @@ this.BX.Crm = this.BX.Crm || {};
 	`
 	});
 
-	const Player = ui_vue3.defineComponent({
-		name: 'Player',
+	const AiDrawerPlayer = ui_vue3.defineComponent({
+		name: 'AiDrawerPlayer',
 		components: {
 			AudioPlayerComponent: crm_audioPlayer.AudioPlayerComponent,
-			Button: ui_vue3_components_button.Button
+			PlayerButton: ui_vue3_components_button.Button
 		},
 		props: {
+			playbackRequest: {
+				type: Object,
+				default: null
+			},
 			recordData: {
 				type: Object,
 				required: true
@@ -1644,36 +1694,130 @@ this.BX.Crm = this.BX.Crm || {};
 			return {
 				isPlayerVisible: false,
 				isPlaying: false,
-				playerButtonText: '00:00 / --:--'
+				playerButtonText: '00:00 / --:--',
+				playbackOperationId: 0,
+				isPlaybackPending: false,
+				isUnmounted: false
 			};
 		},
 		computed: {
+			recordKey() {
+				return JSON.stringify([this.recordData.recordId, this.recordData.recordSrc]);
+			},
 			playerIcon() {
 				return this.isPlaying ? ui_iconSet_api_core.Outline.PAUSE_L : ui_iconSet_api_core.Outline.PLAY_L;
 			}
 		},
+		watch: {
+			recordKey: {
+				flush: 'sync',
+				handler() {
+					this.hidePlayer();
+					this.isPlaying = false;
+					this.playerButtonText = '00:00 / --:--';
+				}
+			},
+			playbackRequest: {
+				flush: 'sync',
+				immediate: true,
+				handler(request) {
+					if (!request) {
+						this.pause();
+						return;
+					}
+					void this.playSelectedRange(request);
+				}
+			}
+		},
+		mounted() {
+			void this.$nextTick(() => {
+				if (this.isUnmounted) {
+					return;
+				}
+				const audioPlayer = this.getAudioPlayer();
+				audioPlayer?.loadFile?.(false);
+				this.syncTimes();
+				this.$watch(() => {
+					const recordKey = this.recordKey;
+					const player = this.getAudioPlayer();
+					if (!player) {
+						return '';
+					}
+					return `${recordKey}:${player.state}:${player.timeCurrent}:${player.timeTotal}`;
+				}, () => this.syncTimes(), {
+					flush: 'post'
+				});
+			});
+		},
+		beforeUnmount() {
+			this.isUnmounted = true;
+			this.pause();
+		},
 		methods: {
-			togglePlayback() {
+			handleClose() {
+				ui_a11y.FocusNavigator.focusFirst(this.$refs.playerButtonContainer, {
+					preventScroll: true
+				});
+				this.hidePlayer();
+			},
+			async playSelectedRange(request) {
+				if (!this.matchesRecord(request)) {
+					return;
+				}
+				this.pause();
+				const operationId = this.playbackOperationId;
+				this.isPlaybackPending = true;
 				this.isPlayerVisible = true;
+				await this.$nextTick();
+				if (!this.isCurrentPlaybackOperation(operationId) || !this.matchesRecord(request)) {
+					return;
+				}
+				try {
+					await this.getAudioPlayer()?.playFrom(request.seconds);
+				} finally {
+					if (this.isCurrentPlaybackOperation(operationId)) {
+						this.isPlaybackPending = false;
+						this.syncTimes();
+					}
+				}
+			},
+			matchesRecord(request) {
+				return request.recordId === this.recordData.recordId && request.recordSrc === this.recordData.recordSrc;
+			},
+			isCurrentPlaybackOperation(operationId) {
+				return !this.isUnmounted && this.isPlayerVisible && operationId === this.playbackOperationId;
+			},
+			togglePlayback() {
+				if (this.isPlaybackPending) {
+					this.pause();
+					return;
+				}
+				this.isPlayerVisible = true;
+				this.playbackOperationId += 1;
+				const operationId = this.playbackOperationId;
 				void this.$nextTick(() => {
+					if (!this.isCurrentPlaybackOperation(operationId)) {
+						return;
+					}
 					const player = this.getAudioPlayer();
 					if (!player) {
 						return;
 					}
 					if (String(player.state) === 'play') {
-						player.pause();
+						this.pause();
 					} else {
 						player.play();
 					}
 				});
 			},
+			pause() {
+				this.playbackOperationId += 1;
+				this.isPlaybackPending = false;
+				this.getAudioPlayer()?.pause();
+			},
 			hidePlayer() {
 				this.isPlayerVisible = false;
-				const player = this.getAudioPlayer();
-				if (!player) {
-					return;
-				}
-				player.pause();
+				this.pause();
 			},
 			getAudioPlayer() {
 				return this.$refs.audioPlayer;
@@ -1695,35 +1839,25 @@ this.BX.Crm = this.BX.Crm || {};
 				return this.formatTime(seconds);
 			},
 			formatTime(seconds) {
-				seconds = Math.floor(seconds);
-				const hour = Math.floor(seconds / 60 / 60);
+				let remainingSeconds = Math.floor(seconds);
+				const hour = Math.floor(remainingSeconds / 60 / 60);
 				if (hour > 0) {
-					seconds -= hour * 60 * 60;
+					remainingSeconds -= hour * 60 * 60;
 				}
-				const minute = Math.floor(seconds / 60);
+				const minute = Math.floor(remainingSeconds / 60);
 				if (minute > 0) {
-					seconds -= minute * 60;
+					remainingSeconds -= minute * 60;
 				}
-				return (hour > 0 ? `${hour}:` : '') + (hour > 0 ? `${minute.toString().padStart(2, '0')}:` : `${minute}:`) + seconds.toString().padStart(2, '0');
+				return (hour > 0 ? `${hour}:` : '') + (hour > 0 ? `${minute.toString().padStart(2, '0')}:` : `${minute}:`) + remainingSeconds.toString().padStart(2, '0');
 			}
 		},
-		mounted() {
-			void this.$nextTick(() => {
-				const audioPlayer = this.getAudioPlayer();
-				audioPlayer?.loadFile?.(false);
-				this.syncTimes();
-				this.$watch(() => {
-					const player = this.getAudioPlayer();
-					if (!player) {
-						return '';
-					}
-					return `${player.state}:${player.timeCurrent}:${player.timeTotal}`;
-				}, () => this.syncTimes());
-			});
-		},
 		template: `
-		<div class="crm-ai-report-drawer__toolbar-player-button">
-			<Button
+		<div
+			ref="playerButtonContainer"
+			class="crm-ai-report-drawer__toolbar-player-button"
+			data-testid="crm-ai-report-drawer-player-toggle"
+		>
+			<PlayerButton
 				:text="playerButtonText"
 				:style="AirButtonStyle.OUTLINE"
 				:size="ButtonSize.SMALL"
@@ -1732,24 +1866,29 @@ this.BX.Crm = this.BX.Crm || {};
 				@click="togglePlayback"
 			/>
 		</div>
-		<div class="crm-ai-report-drawer__bottom-player" v-show="isPlayerVisible">
-			<AudioPlayerComponent :id="recordData.recordId" :src="recordData.recordSrc" ref="audioPlayer" />
-			<span
-				class="crm-ai-report-drawer__bottom-player-close"
-				role="button"
-				@click="hidePlayer"
+		<div
+			class="crm-ai-report-drawer__bottom-player"
+			data-testid="crm-ai-report-drawer-bottom-player"
+			v-show="isPlayerVisible"
+		>
+			<AudioPlayerComponent
+				:key="recordKey"
+				:id="recordData.recordId"
+				:src="recordData.recordSrc"
+				showCloseButton
+				ref="audioPlayer"
+				@close="handleClose"
 			/>
 		</div>
 	`
 	});
 
 	const Toolbar = ui_vue3.defineComponent({
-		name: 'Toolbar',
-		emits: ['anchorActivated'],
+		name: 'ReportToolbar',
 		components: {
 			Anchor,
 			InfoButton,
-			Player
+			AiDrawerPlayer
 		},
 		props: {
 			anchors: {
@@ -1761,12 +1900,19 @@ this.BX.Crm = this.BX.Crm || {};
 				default: null
 			},
 			record: {
-				type: Object
+				type: Object,
+				default: undefined
+			},
+			playbackRequest: {
+				type: Object,
+				default: null
 			},
 			infoPopup: {
-				type: Object
+				type: Object,
+				default: undefined
 			}
 		},
+		emits: ['anchorActivated'],
 		computed: {
 			hasRecord() {
 				return !main_core.Type.isNil(this.record);
@@ -1783,7 +1929,7 @@ this.BX.Crm = this.BX.Crm || {};
 		template: `
 		<div class="crm-ai-report-drawer__toolbar" data-testid="crm-ai-report-drawer-toolbar">
 			<div class="crm-ai-report-drawer__toolbar-left">
-				<Player v-if="hasRecord" :recordData="record" />
+				<AiDrawerPlayer v-if="hasRecord" :recordData="record" :playbackRequest="playbackRequest" />
 				<InfoButton v-if="hasInfoPopup" :infoPopupData="infoPopup" />
 			</div>
 			<span class="crm-ai-report-drawer__anchors">
@@ -2190,6 +2336,10 @@ this.BX.Crm = this.BX.Crm || {};
 			hint: ui_vue3_directives_hint.hint
 		},
 		props: {
+			launchState: {
+				type: Object,
+				required: true
+			},
 			assessmentBlockData: {
 				type: Object,
 				required: true
@@ -2206,6 +2356,9 @@ this.BX.Crm = this.BX.Crm || {};
 		emits: ['showReassessmentPopup'],
 		setup() {
 			return {
+				launchBinding: ui_vue3.markRaw({
+					control: null
+				}),
 				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
 				ButtonIcon: ui_vue3_components_button.ButtonIcon,
 				ButtonSize: ui_vue3_components_button.ButtonSize,
@@ -2309,7 +2462,28 @@ this.BX.Crm = this.BX.Crm || {};
 				this.selectedReaction = null;
 			}
 		},
+		beforeUpdate() {
+			this.launchBinding.control?.dispose();
+			this.launchBinding.control = null;
+		},
+		updated() {
+			this.updateLaunchControl();
+		},
+		beforeUnmount() {
+			this.launchBinding.control?.dispose();
+			this.launchBinding.control = null;
+		},
 		methods: {
+			updateLaunchControl() {
+				this.launchBinding.control?.dispose();
+				this.launchBinding.control = new crm_ai_launchAvailability.LaunchControl();
+				const component = this.$refs.reassessmentButton;
+				const element = component?.button?.getContainer();
+				if (main_core.Type.isDomNode(element)) {
+					const availability = this.launchState.disabled && this.launchState.availability?.allowed ? null : this.launchState.availability;
+					this.launchBinding.control.apply(element, availability);
+				}
+			},
 			handleReactionClick(type) {
 				if (this.selectedReaction === type) {
 					return;
@@ -2347,7 +2521,7 @@ this.BX.Crm = this.BX.Crm || {};
 				this.isUnusedCriteriaHidden = !this.isUnusedCriteriaHidden;
 			},
 			handleShowReassessmentPopup() {
-				if (main_core.Type.isNull(this.assessmentSetting)) {
+				if (main_core.Type.isNull(this.assessmentSetting) || this.launchState.disabled || crm_ai_launchAvailability.LaunchAvailability.isEnabled() && this.launchState.availability?.allowed !== true) {
 					return;
 				}
 				this.$emit('showReassessmentPopup', this.assessmentSetting);
@@ -2401,6 +2575,7 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 		},
 		mounted() {
+			this.updateLaunchControl();
 			this.createRoundChart();
 			main_core.Dom.append(this.successCriteriaNameElement, this.$refs.successCriteriaNameSection);
 			main_core.Dom.append(this.unusedCriteriaNameElement, this.$refs.unusedCriteriaNameSection);
@@ -2474,6 +2649,8 @@ this.BX.Crm = this.BX.Crm || {};
 					/>
 					<Button
 						v-if="showScriptUpdatedBadge"
+						ref="reassessmentButton"
+						:disabled="launchState.disabled"
 						:text="loc('CRM_AI_REPORT_DRAWER_ASSESSMENT_SCRIPT_UPDATED_REASSESS')"
 						:style="AirButtonStyle.OUTLINE_NO_ACCENT"
 						:size="ButtonSize.SMALL"
@@ -2985,7 +3162,7 @@ this.BX.Crm = this.BX.Crm || {};
 	`
 	});
 
-	function normalizeTranscriptTime(value) {
+	function parseTranscriptTime(value) {
 		if (!main_core.Type.isString(value)) {
 			return null;
 		}
@@ -2993,60 +3170,44 @@ this.BX.Crm = this.BX.Crm || {};
 		if (match === null || match[0] !== value) {
 			return null;
 		}
-		const firstPart = Number(match[1]);
-		const hasHours = match[3] !== undefined;
-		const minutes = hasHours ? firstPart * 60 + Number(match[2]) : firstPart;
-		if (!Number.isSafeInteger(minutes)) {
-			return null;
+		const seconds = match[3] === undefined ? Number(match[1]) * 60 + Number(match[2]) : Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+		return Number.isSafeInteger(seconds) ? seconds : null;
+	}
+	function formatTranscriptTime(seconds) {
+		const minutes = Math.floor(seconds / 60);
+		const remainder = String(seconds % 60).padStart(2, '0');
+		if (seconds < 3600) {
+			return `${String(minutes).padStart(2, '0')}:${remainder}`;
 		}
-		const seconds = hasHours ? match[3] : match[2];
-		return `${String(minutes).padStart(2, '0')}:${seconds}`;
+		return `${Math.floor(seconds / 3600)}:${String(minutes % 60).padStart(2, '0')}:${remainder}`;
 	}
 	function prepareTranscriptSegments(segments) {
 		if (!main_core.Type.isArrayFilled(segments)) {
 			return null;
 		}
-		const participants = new Map();
 		const turns = [];
-		let participantCount = 0;
 		for (const segment of segments) {
 			if (!main_core.Type.isObjectLike(segment) || main_core.Type.isArray(segment)) {
 				return null;
 			}
 			const {
-				speaker,
 				text,
 				startTime,
-				trackId = null
+				endTime
 			} = segment;
-			if (!main_core.Type.isString(speaker) || speaker.trim() === '' || !main_core.Type.isString(text) || text.trim() === '' || trackId !== null && !main_core.Type.isString(trackId)) {
+			if (!main_core.Type.isString(text) || text.trim() === '') {
 				return null;
 			}
-			const normalizedTime = normalizeTranscriptTime(startTime);
-			if (normalizedTime === null) {
+			const startSeconds = parseTranscriptTime(startTime);
+			const endSeconds = parseTranscriptTime(endTime);
+			if (startSeconds === null || endSeconds === null) {
 				return null;
 			}
-			let trackParticipants = participants.get(trackId);
-			if (trackParticipants === undefined) {
-				trackParticipants = new Map();
-				participants.set(trackId, trackParticipants);
-			}
-			let participantNumber = trackParticipants.get(speaker);
-			if (participantNumber === undefined) {
-				participantCount++;
-				participantNumber = participantCount;
-				trackParticipants.set(speaker, participantNumber);
-			}
-			const previousTurn = turns[turns.length - 1];
-			if (previousTurn?.participantNumber === participantNumber) {
-				previousTurn.text += ` ${text}`;
-			} else {
-				turns.push({
-					participantNumber,
-					startTime: normalizedTime,
-					text
-				});
-			}
+			turns.push({
+				startSeconds,
+				endSeconds,
+				text
+			});
 		}
 		return turns;
 	}
@@ -3061,8 +3222,13 @@ this.BX.Crm = this.BX.Crm || {};
 			testIdPrefix: {
 				type: String,
 				required: true
+			},
+			canPlayRecord: {
+				type: Boolean,
+				default: false
 			}
 		},
+		emits: ['turnSelected'],
 		computed: {
 			turns() {
 				return prepareTranscriptSegments(this.blockData.segments);
@@ -3073,9 +3239,11 @@ this.BX.Crm = this.BX.Crm || {};
 		},
 		methods: {
 			getTurnHeader(turn) {
-				return main_core.Loc.getMessage('CRM_AI_REPORT_DRAWER_TRANSCRIPT_PARTICIPANT', {
-					'#NUMBER#': String(turn.participantNumber),
-					'#TIMESTAMP#': turn.startTime
+				return `${formatTranscriptTime(turn.startSeconds)}—${formatTranscriptTime(turn.endSeconds)}`;
+			},
+			getPlayLabel(turn) {
+				return main_core.Loc.getMessage('CRM_AI_REPORT_DRAWER_TRANSCRIPT_TIMECODE_ARIA_PLAY', {
+					'#RANGE#': this.getTurnHeader(turn)
 				}) ?? '';
 			},
 			getCopyText() {
@@ -3085,7 +3253,7 @@ this.BX.Crm = this.BX.Crm || {};
 				return this.$refs.textContainer;
 			},
 			openHelp() {
-				const helpdeskCode = 23240682;
+				const helpdeskCode = 23_240_682;
 				const helper = window.top.BX?.Helper;
 				helper?.show(`redirect=detail&code=${helpdeskCode}`);
 			}
@@ -3100,8 +3268,17 @@ this.BX.Crm = this.BX.Crm || {};
 					:data-testid="testIdPrefix + '-turn'"
 				>
 					<div class="crm-ai-report-drawer__transcript-turn-header">
+						<button
+							v-if="canPlayRecord"
+							type="button"
+							class="crm-ai-report-drawer__transcript-time --action"
+							:data-testid="testIdPrefix + '-turn-header'"
+							:aria-label="getPlayLabel(turn)"
+							@click="$emit('turnSelected', turn.startSeconds)"
+						>{{ getTurnHeader(turn) }}</button>
 						<span
-							class="crm-ai-report-drawer__transcript-participant"
+							v-else
+							class="crm-ai-report-drawer__transcript-time"
 							:data-testid="testIdPrefix + '-turn-header'"
 						>{{ getTurnHeader(turn) }}</span>
 					</div>
@@ -3146,7 +3323,18 @@ this.BX.Crm = this.BX.Crm || {};
 			ownerTypeId: {
 				type: Number,
 				required: true
+			},
+			canPlayRecord: {
+				type: Boolean,
+				default: false
 			}
+		},
+		emits: ['turnSelected'],
+		data() {
+			return {
+				searchArea: null,
+				selectedReaction: null
+			};
 		},
 		computed: {
 			testIdPrefix() {
@@ -3185,6 +3373,25 @@ this.BX.Crm = this.BX.Crm || {};
 				this.selectedReaction = null;
 			}
 		},
+		mounted() {
+			this.updateSearchArea();
+		},
+		beforeUpdate() {
+			if (this.searchArea) {
+				clearHighlightsForRoot(this.searchArea);
+			}
+		},
+		updated() {
+			this.updateSearchArea();
+			if (this.searchArea) {
+				refreshHighlightsForRoot(this.searchArea);
+			}
+		},
+		beforeUnmount() {
+			if (this.searchArea) {
+				clearHighlightsForRoot(this.searchArea);
+			}
+		},
 		methods: {
 			updateSearchArea() {
 				const transcript = this.$refs.transcriptContent;
@@ -3210,31 +3417,6 @@ this.BX.Crm = this.BX.Crm || {};
 				}
 			}
 		},
-		data() {
-			return {
-				searchArea: null,
-				selectedReaction: null
-			};
-		},
-		mounted() {
-			this.updateSearchArea();
-		},
-		beforeUpdate() {
-			if (this.searchArea) {
-				clearHighlightsForRoot(this.searchArea);
-			}
-		},
-		updated() {
-			this.updateSearchArea();
-			if (this.searchArea) {
-				refreshHighlightsForRoot(this.searchArea);
-			}
-		},
-		beforeUnmount() {
-			if (this.searchArea) {
-				clearHighlightsForRoot(this.searchArea);
-			}
-		},
 		template: `
 		<BlockShell
 			:title="blockData.title"
@@ -3257,6 +3439,8 @@ this.BX.Crm = this.BX.Crm || {};
 				v-if="blockData.blockType === 'transcription'"
 				:blockData="blockData"
 				:testIdPrefix="testIdPrefix"
+				:canPlayRecord="canPlayRecord"
+				@turnSelected="$emit('turnSelected', $event)"
 				ref="transcriptContent"
 			/>
 			<p
@@ -3395,13 +3579,17 @@ this.BX.Crm = this.BX.Crm || {};
 	const App = ui_vue3.defineComponent({
 		name: 'App',
 		components: {
-			Header,
+			ReportHeader: Header,
 			Toolbar,
 			Assessment,
 			TextBlock,
 			TrailingSpacerBlock
 		},
 		props: {
+			launchState: {
+				type: Object,
+				required: true
+			},
 			viewData: {
 				type: Object,
 				required: true
@@ -3419,21 +3607,39 @@ this.BX.Crm = this.BX.Crm || {};
 				default: null
 			}
 		},
-		data() {
-			const activeAnchor = this.viewData.anchors.find(anchor => anchor.isActive);
-			return {
-				activeAnchorBlockId: activeAnchor?.blockId ?? null,
-				isProgrammaticScrollInProgress: false,
-				programmaticScrollTargetTop: null
-			};
-		},
+		emits: ['showReassessmentPopup', 'chooseNewScript', 'refreshLaunchAvailability'],
 		setup() {
 			return {
 				anchoredBlockElements: {},
 				isUnmounted: false
 			};
 		},
-		emits: ['showReassessmentPopup', 'chooseNewScript'],
+		data() {
+			const activeAnchor = this.viewData.anchors.find(anchor => anchor.isActive);
+			return {
+				activeAnchorBlockId: activeAnchor?.blockId ?? null,
+				isProgrammaticScrollInProgress: false,
+				programmaticScrollTargetTop: null,
+				playbackRequest: null,
+				playbackRequestId: 0
+			};
+		},
+		computed: {
+			canPlayRecord() {
+				return main_core.Type.isStringFilled(this.viewData.record?.recordId) && main_core.Type.isStringFilled(this.viewData.record?.recordSrc);
+			},
+			recordKey() {
+				return JSON.stringify([this.viewData.record?.recordId, this.viewData.record?.recordSrc]);
+			}
+		},
+		watch: {
+			recordKey: {
+				flush: 'sync',
+				handler() {
+					this.playbackRequest = null;
+				}
+			}
+		},
 		async mounted() {
 			await this.$nextTick();
 			if (!this.isUnmounted) {
@@ -3444,6 +3650,20 @@ this.BX.Crm = this.BX.Crm || {};
 			this.isUnmounted = true;
 		},
 		methods: {
+			handleTurnSelected(blockId, seconds) {
+				const block = this.viewData.blocks.find(item => item.blockId === blockId);
+				const record = this.viewData.record;
+				if (!record || !this.canPlayRecord || block?.blockType !== 'transcription' || !Number.isSafeInteger(seconds) || seconds < 0) {
+					return;
+				}
+				this.playbackRequestId += 1;
+				this.playbackRequest = {
+					requestId: this.playbackRequestId,
+					recordId: record.recordId,
+					recordSrc: record.recordSrc,
+					seconds
+				};
+			},
 			scrollToInitialBlock() {
 				if (this.targetBlock !== 'summary' && this.targetBlock !== 'transcription') {
 					return;
@@ -3464,10 +3684,14 @@ this.BX.Crm = this.BX.Crm || {};
 				this.finishProgrammaticScroll();
 			},
 			handleShowReassessmentPopup(assessmentSetting) {
-				this.$emit('showReassessmentPopup', assessmentSetting);
+				if (!this.launchState.disabled && (!crm_ai_launchAvailability.LaunchAvailability.isEnabled() || this.launchState.availability?.allowed)) {
+					this.$emit('showReassessmentPopup', assessmentSetting);
+				}
 			},
 			handleChooseNewScript(bindElement) {
-				this.$emit('chooseNewScript', bindElement);
+				if (!this.launchState.disabled && (!crm_ai_launchAvailability.LaunchAvailability.isEnabled() || this.launchState.availability?.allowed)) {
+					this.$emit('chooseNewScript', bindElement);
+				}
 			},
 			setAnchoredBlockElement(blockId, anchoredBlockRef) {
 				if (anchoredBlockRef === null) {
@@ -3569,15 +3793,18 @@ this.BX.Crm = this.BX.Crm || {};
 		},
 		template: `
 		<div class="crm-ai-report-drawer --ui-context-edge-dark ui-icon-set__scope">
-			<Header
+			<ReportHeader
 				:title="viewData.title"
 				:subtitle="viewData.subtitle"
 				:settings="viewData.settings"
+				:launchState="launchState"
 				:shareLink="shareLink"
 				@chooseNewScript="handleChooseNewScript"
+				@refreshLaunchAvailability="$emit('refreshLaunchAvailability')"
 			/>
 			<Toolbar
 				:record="viewData.record"
+				:playbackRequest="playbackRequest"
 				:infoPopup="viewData.infoPopup"
 				:anchors="viewData.anchors"
 				:activeAnchorBlockId="activeAnchorBlockId"
@@ -3589,6 +3816,7 @@ this.BX.Crm = this.BX.Crm || {};
 					:id="assessmentBlock.blockId"
 					:ref="(element) => setAnchoredBlockElement(assessmentBlock.blockId, element)"
 					:assessmentBlockData="assessmentBlock"
+					:launchState="launchState"
 					:assessmentSetting="viewData.assessmentSetting"
 					:ownerTypeId="ownerTypeId"
 					@showReassessmentPopup="handleShowReassessmentPopup"
@@ -3598,6 +3826,8 @@ this.BX.Crm = this.BX.Crm || {};
 					:id="block.blockId"
 					:ref="(element) => setAnchoredBlockElement(block.blockId, element)"
 					:blockData="block"
+					:canPlayRecord="canPlayRecord"
+					@turnSelected="handleTurnSelected(block.blockId, $event)"
 					:ownerTypeId="ownerTypeId"
 				/>
 				<TrailingSpacerBlock />
@@ -3662,6 +3892,32 @@ this.BX.Crm = this.BX.Crm || {};
 		isAssessmentInProgress = false;
 		pendingAssessmentSettingsId = null;
 		sliderId;
+		#availabilityClient = new crm_ai_launchAvailability.LaunchAvailability();
+		#confirmationControl = null;
+		#confirmationButton = null;
+		#launchState = ui_vue3.reactive({
+			availability: null,
+			disabled: true
+		});
+		#contextKey = '';
+		#contextGeneration = 0;
+		#availabilityReadId = 0;
+		#reloadReadId = 0;
+		#confirmationIntentId = 0;
+		#selectedScriptId = null;
+		#priorDrawerRequest = null;
+		#settingsSubscribed = false;
+		#settingsEvents = window.top?.BX?.Event?.EventEmitter ?? main_core_events.EventEmitter;
+		#onSettingsChange = () => {
+			if (!this.isDestroyed) {
+				this.destroyConfirmationPopup();
+				this.destroyScriptSelectorDialog();
+				if (!this.isAssessmentInProgress) {
+					this.#selectedScriptId = null;
+				}
+				void this.refreshLaunchAvailability();
+			}
+		};
 		constructor(params) {
 			this.params = params;
 			this.sliderId = `crm-ai-report-drawer-slider-${main_core.Text.getRandom()}`;
@@ -3707,6 +3963,17 @@ this.BX.Crm = this.BX.Crm || {};
 				return;
 			}
 			this.isDestroyed = true;
+			this.#contextGeneration++;
+			this.#availabilityReadId++;
+			this.#reloadReadId++;
+			this.#availabilityClient.dispose();
+			this.#launchState.availability = null;
+			this.#launchState.disabled = true;
+			if (this.#settingsSubscribed) {
+				this.#settingsEvents.unsubscribe('crm:copilot:callAssessment:save', this.#onSettingsChange);
+				this.#settingsEvents.unsubscribe('crm:copilot:callAssessment:beforeSave', this.#onSettingsChange);
+				this.#settingsSubscribed = false;
+			}
 			this.destroyScriptSelectorDialog();
 			this.destroyConfirmationPopup();
 			this.pull?.unsubscribe();
@@ -3750,32 +4017,34 @@ this.BX.Crm = this.BX.Crm || {};
 			}
 		}
 		mountApp(data) {
-			if (main_core.Type.isNull(this.container)) {
+			if (this.isDestroyed || main_core.Type.isNull(this.container)) {
 				return;
 			}
 			this.app?.unmount();
 			this.app = ui_vue3.BitrixVue.createApp(App, {
 				viewData: data,
+				launchState: this.#launchState,
 				ownerTypeId: Number(this.params.drawerRequest.ownerTypeId),
 				shareLink: this.getSliderLink(),
 				targetBlock: this.hasHandledInitialNavigation ? null : this.params.drawerRequest.targetBlock ?? null,
 				onShowReassessmentPopup: this.onShowReassessmentPopup.bind(this),
-				onChooseNewScript: this.onChooseNewScript.bind(this)
+				onChooseNewScript: this.onChooseNewScript.bind(this),
+				onRefreshLaunchAvailability: this.refreshLaunchAvailability.bind(this)
 			});
 			this.app.mixin(ui_vue3_mixins_locMixin.locMixin);
 			this.app.mount(this.container);
 			this.hasHandledInitialNavigation = true;
 		}
 		onShowReassessmentPopup(assessmentSetting) {
-			if (this.isDestroyed || this.isAssessmentInProgress || this.isReloading || !main_core.Type.isInteger(assessmentSetting?.id)) {
+			if (this.isDestroyed || this.isAssessmentInProgress || this.isReloading || !this.canLaunch() || !main_core.Type.isInteger(assessmentSetting?.id)) {
 				return;
 			}
 			this.destroyConfirmationPopup();
 			this.destroyScriptSelectorDialog();
-			this.showConfirmationPopup(assessmentSetting, crm_integration_analytics.Dictionary.ELEMENT_UPDATED_SCRIPT);
+			void this.prepareConfirmation(assessmentSetting, crm_integration_analytics.Dictionary.ELEMENT_UPDATED_SCRIPT);
 		}
 		onChooseNewScript(bindElement) {
-			if (this.isDestroyed || this.isAssessmentInProgress || this.isReloading || !main_core.Type.isDomNode(bindElement)) {
+			if (this.isDestroyed || this.isAssessmentInProgress || this.isReloading || !this.canLaunch() || !main_core.Type.isDomNode(bindElement)) {
 				return;
 			}
 			this.destroyConfirmationPopup();
@@ -3786,7 +4055,8 @@ this.BX.Crm = this.BX.Crm || {};
 			if (main_core.Type.isInteger(currentAssessmentSettingsId)) {
 				preselectedItems.push([scriptSelectorEntityId, currentAssessmentSettingsId]);
 			}
-			this.scriptSelectorDialog = new ui_entitySelector.Dialog({
+			void this.refreshLaunchAvailability();
+			const dialog = new ui_entitySelector.Dialog({
 				targetNode: bindElement,
 				context: 'CRM_AI_REPORT_DRAWER_CALL_SCRIPT_SELECTOR',
 				multiple: false,
@@ -3801,26 +4071,28 @@ this.BX.Crm = this.BX.Crm || {};
 				}],
 				events: {
 					'Item:onSelect': event => {
-						void this.onScriptSelected(event);
-					},
-					'Item:onDeselect': event => {
-						void this.onScriptSelected(event);
+						void this.onScriptSelected(event, dialog);
 					},
 					onHide: () => {
-						this.destroyScriptSelectorDialog();
+						if (this.scriptSelectorDialog === dialog) {
+							this.destroyScriptSelectorDialog();
+						}
 					}
 				}
 			});
-			this.scriptSelectorDialog.show();
+			this.scriptSelectorDialog = dialog;
+			dialog.show();
 		}
-		async onScriptSelected(event) {
+		async onScriptSelected(event, dialog) {
+			if (this.scriptSelectorDialog !== dialog || !this.canLaunch()) {
+				return;
+			}
 			const {
 				item
 			} = event.getData();
 			if (!main_core.Type.isFunction(item?.getId) || !main_core.Type.isFunction(item?.getTitle)) {
 				return;
 			}
-			this.scriptSelectorDialog?.hide();
 			const assessmentSettingsId = item.getId();
 			if (!main_core.Type.isInteger(assessmentSettingsId)) {
 				return;
@@ -3829,7 +4101,13 @@ this.BX.Crm = this.BX.Crm || {};
 			if (assessmentSetting === null || this.isDestroyed) {
 				return;
 			}
-			this.showConfirmationPopup(assessmentSetting, crm_integration_analytics.Dictionary.ELEMENT_OTHER_SCRIPT);
+			const generation = this.#contextGeneration;
+			await Promise.resolve();
+			if (this.scriptSelectorDialog !== dialog || !this.isCurrentContext(generation)) {
+				return;
+			}
+			this.destroyScriptSelectorDialog();
+			await this.prepareConfirmation(assessmentSetting, crm_integration_analytics.Dictionary.ELEMENT_OTHER_SCRIPT);
 		}
 		prepareAssessmentSettingFromItem(item) {
 			const assessmentSettingsId = item.getId();
@@ -3848,16 +4126,35 @@ this.BX.Crm = this.BX.Crm || {};
 				shouldShowReassessmentBadge: currentAssessmentSetting.id === assessmentSettingsId ? currentAssessmentSetting.shouldShowReassessmentBadge : false
 			};
 		}
+		async prepareConfirmation(assessmentSetting, source) {
+			if (!this.canLaunch()) {
+				return;
+			}
+			this.#selectedScriptId = assessmentSetting.id;
+			const generation = this.synchronizeLaunchContext();
+			const intentId = ++this.#confirmationIntentId;
+			await this.refreshLaunchAvailability();
+			if (intentId === this.#confirmationIntentId && this.isCurrentContext(generation) && this.canLaunch(assessmentSetting.id)) {
+				this.showConfirmationPopup(assessmentSetting, source);
+			}
+		}
 		showConfirmationPopup(assessmentSetting, source) {
+			if (!this.canLaunch(assessmentSetting.id)) {
+				return;
+			}
 			this.destroyConfirmationPopup();
+			const generation = this.#contextGeneration;
 			const buttons = [new ui_buttons.Button({
 				text: main_core.Loc.getMessage('CRM_AI_REPORT_DRAWER_CONFIRM_SCRIPT_BUTTON_CONFIRM') ?? '',
 				size: ui_buttons.ButtonSize.MEDIUM,
 				useAirDesign: true,
 				style: ui_buttons.AirButtonStyle.FILLED,
 				onclick: () => {
-					popup.close();
+					if (this.confirmationPopup !== popup || !this.isCurrentContext(generation) || !this.canLaunch(assessmentSetting.id)) {
+						return {};
+					}
 					void this.doAssessment(assessmentSetting.id, source);
+					popup.close();
 					return {};
 				}
 			}), new ui_buttons.Button({
@@ -3883,18 +4180,26 @@ this.BX.Crm = this.BX.Crm || {};
 				className: 'crm-ai-report-drawer__confirm-popup-wrapper',
 				contentBackground: 'none',
 				titleBar: main_core.Loc.getMessage('CRM_AI_REPORT_DRAWER_CONFIRM_SCRIPT_TITLE', {
-					'#SCRIPT_NAME#': assessmentSetting.title
+					'#SCRIPT_NAME#': main_core.Text.encode(assessmentSetting.title)
 				}) ?? '',
 				content: this.renderConfirmationPopupContent(assessmentSetting),
 				events: {
 					onClose: () => {
 						if (this.confirmationPopup === popup) {
 							this.confirmationPopup = null;
+							this.releaseConfirmationControl();
+							if (!this.isAssessmentInProgress && !this.isDestroyed) {
+								this.#selectedScriptId = null;
+								void this.refreshLaunchAvailability();
+							}
 						}
 					},
 					onDestroy: () => {
 						if (this.confirmationPopup === popup) {
 							this.confirmationPopup = null;
+							this.releaseConfirmationControl();
+							this.#selectedScriptId = null;
+							void this.refreshLaunchAvailability();
 						}
 					}
 				}
@@ -3902,6 +4207,8 @@ this.BX.Crm = this.BX.Crm || {};
 			popup.setButtons(buttons);
 			this.confirmationPopup = popup;
 			popup.show();
+			this.#confirmationButton = buttons[0];
+			this.updateConfirmationControl();
 		}
 		renderConfirmationPopupContent(assessmentSetting) {
 			const lastUpdatedMsg = main_core.Loc.getMessage('CRM_AI_REPORT_DRAWER_CONFIRM_SCRIPT_LAST_UPDATED', {
@@ -3926,15 +4233,20 @@ this.BX.Crm = this.BX.Crm || {};
 			return main_date.DateTimeFormat.format(crm_timeline_tools.DatetimeConverter.getSiteDateTimeFormat(), date);
 		}
 		async doAssessment(assessmentSettingsId, source) {
-			if (this.isDestroyed || this.isAssessmentInProgress) {
+			if (!this.canLaunch(assessmentSettingsId)) {
 				return;
 			}
+			const generation = this.#contextGeneration;
 			const {
 				activityId,
 				ownerTypeId,
 				ownerId
 			} = this.params.drawerRequest;
+			this.#priorDrawerRequest = {
+				...this.params.drawerRequest
+			};
 			this.isAssessmentInProgress = true;
+			this.updateLaunchDisabled();
 			this.pendingAssessmentSettingsId = assessmentSettingsId;
 			this.params.drawerRequest.jobId = null;
 			this.syncContentVisibility();
@@ -3949,6 +4261,9 @@ this.BX.Crm = this.BX.Crm || {};
 						assessmentSettingsId
 					}
 				});
+				if (!this.isCurrentContext(generation)) {
+					return;
+				}
 				if (response?.status !== 'success') {
 					this.finishAssessmentWithError(response, 'ReportDrawer doAssessment failed');
 					return;
@@ -3956,7 +4271,9 @@ this.BX.Crm = this.BX.Crm || {};
 				this.sendReassessmentAnalytics(activityId, assessmentSettingsId, source);
 				this.params.drawerRequest.jobId = main_core.Type.isInteger(response?.data?.jobId) ? response.data.jobId : null;
 			} catch (error) {
-				this.finishAssessmentWithError(error, 'ReportDrawer doAssessment error');
+				if (this.isCurrentContext(generation)) {
+					this.finishAssessmentWithError(error, 'ReportDrawer doAssessment error');
+				}
 			}
 		}
 		sendReassessmentAnalytics(activityId, assessmentSettingsId, source) {
@@ -3973,12 +4290,15 @@ this.BX.Crm = this.BX.Crm || {};
 			if (this.isDestroyed || this.params.drawerRequest.activityId !== params.activityId) {
 				return;
 			}
-			if (params.status === 'error') {
-				this.finishAssessmentWithError(null, 'ReportDrawer pull returned error');
+			if (this.isAssessmentInProgress && main_core.Type.isInteger(params.jobId) && (params.jobId === this.#priorDrawerRequest?.jobId || main_core.Type.isInteger(this.params.drawerRequest.jobId) && params.jobId !== this.params.drawerRequest.jobId)) {
 				return;
 			}
 			const expectedAssessmentSettingsId = this.pendingAssessmentSettingsId ?? this.params.drawerRequest.assessmentSettingsId;
 			if (main_core.Type.isInteger(expectedAssessmentSettingsId) && main_core.Type.isInteger(params.assessmentSettingsId) && expectedAssessmentSettingsId !== params.assessmentSettingsId) {
+				return;
+			}
+			if (params.status === 'error') {
+				this.finishAssessmentWithError(null, 'ReportDrawer pull returned error');
 				return;
 			}
 			this.params.drawerRequest.jobId = main_core.Type.isInteger(params.jobId) ? params.jobId : null;
@@ -3986,17 +4306,32 @@ this.BX.Crm = this.BX.Crm || {};
 				this.params.drawerRequest.assessmentSettingsId = params.assessmentSettingsId;
 			}
 			this.pendingAssessmentSettingsId = null;
+			this.isReloading = false;
+			this.#selectedScriptId = null;
+			this.#priorDrawerRequest = null;
+			this.synchronizeLaunchContext();
+			void this.refreshLaunchAvailability();
 			void this.reloadData();
 		}
 		async reloadData() {
 			if (this.isDestroyed || this.isReloading || main_core.Type.isNull(this.container)) {
 				return;
 			}
+			const generation = this.synchronizeLaunchContext();
+			const readId = ++this.#reloadReadId;
+			let loaded = false;
 			const drawer = main_sidepanel.SidePanel.Instance.getSlider(this.sliderId);
 			drawer?.showLoader();
 			this.isReloading = true;
+			this.updateLaunchDisabled();
+			void this.refreshLaunchAvailability();
 			try {
-				const response = await this.loadData(this.params.drawerRequest);
+				const response = await this.loadData({
+					...this.params.drawerRequest
+				});
+				if (!this.isCurrentContext(generation) || readId !== this.#reloadReadId) {
+					return;
+				}
 				const errors = main_core.Type.isArray(response.errors) ? response.errors : [];
 				if (errors.length !== 0) {
 					if (this.mountNotFoundPlaceholder(response)) {
@@ -4006,25 +4341,47 @@ this.BX.Crm = this.BX.Crm || {};
 					this.closeSliderOnInitialLoadError();
 					return;
 				}
+				loaded = true;
 				this.viewData = this.parseData(response);
 				this.initializePull();
 				this.mountApp(this.viewData);
 			} catch (error) {
+				if (!this.isCurrentContext(generation) || readId !== this.#reloadReadId) {
+					return;
+				}
 				if (this.mountNotFoundPlaceholder(error)) {
 					return;
 				}
 				this.showRequestError(error, 'ReportDrawer reload error');
 				this.closeSliderOnInitialLoadError();
 			} finally {
-				this.isReloading = false;
-				if (this.isAssessmentInProgress) {
-					this.isAssessmentInProgress = false;
-					this.syncContentVisibility();
-				}
-				drawer?.closeLoader();
+				this.finishReload(readId, loaded);
+			}
+		}
+		finishReload(readId, loaded) {
+			if (this.isDestroyed || readId !== this.#reloadReadId) {
+				return;
+			}
+			this.isReloading = false;
+			this.isAssessmentInProgress = false;
+			this.syncContentVisibility();
+			this.#priorDrawerRequest = null;
+			this.updateLaunchDisabled();
+			main_sidepanel.SidePanel.Instance.getSlider(this.sliderId)?.closeLoader();
+			if (loaded) {
+				void this.refreshLaunchAvailability();
+			} else {
+				this.#availabilityReadId++;
+				this.#launchState.availability = null;
+				this.updateLaunchDisabled();
 			}
 		}
 		initializePull() {
+			if (!this.#settingsSubscribed) {
+				this.#settingsEvents.subscribe('crm:copilot:callAssessment:save', this.#onSettingsChange);
+				this.#settingsEvents.subscribe('crm:copilot:callAssessment:beforeSave', this.#onSettingsChange);
+				this.#settingsSubscribed = true;
+			}
 			if (this.pull === null && this.params.ajaxAction === 'crm.timeline.aireportdrawer.loadCallAssessmentDrawer') {
 				this.pull = new Pull(this.onCallScoringPull.bind(this));
 			}
@@ -4069,17 +4426,30 @@ this.BX.Crm = this.BX.Crm || {};
 		}
 		getCurrentAssessmentSettingsId() {
 			const currentId = this.viewData?.assessmentSetting?.id ?? this.params.drawerRequest.assessmentSettingsId;
-			if (main_core.Type.isInteger(currentId)) {
+			if (main_core.Type.isInteger(currentId) && currentId > 0) {
 				return currentId;
 			}
 			return null;
 		}
 		finishAssessmentWithError(error, logMessage) {
+			this.#availabilityReadId++;
+			this.#reloadReadId++;
+			this.#availabilityClient.dispose();
+			this.#availabilityClient = new crm_ai_launchAvailability.LaunchAvailability();
+			this.#launchState.availability = this.getLaunchDenial(error);
+			if (this.#priorDrawerRequest) {
+				Object.assign(this.params.drawerRequest, this.#priorDrawerRequest);
+			}
+			this.#priorDrawerRequest = null;
 			this.pendingAssessmentSettingsId = null;
+			this.isReloading = false;
 			this.isAssessmentInProgress = false;
+			this.updateLaunchDisabled();
 			this.syncContentVisibility();
 			main_sidepanel.SidePanel.Instance.getSlider(this.sliderId)?.closeLoader();
-			this.showRequestError(error, logMessage);
+			if (this.#launchState.availability === null) {
+				this.showRequestError(error, logMessage);
+			}
 		}
 		syncContentVisibility() {
 			if (main_core.Type.isNull(this.container)) {
@@ -4101,7 +4471,7 @@ this.BX.Crm = this.BX.Crm || {};
 			if (main_core.Type.isStringFilled(message)) {
 				const topWindow = window.top ?? window;
 				topWindow.BX?.UI?.Notification?.Center?.notify?.({
-					content: message,
+					content: main_core.Text.encode(message),
 					autoHideDelay: 5000
 				});
 			}
@@ -4109,12 +4479,103 @@ this.BX.Crm = this.BX.Crm || {};
 		destroyScriptSelectorDialog() {
 			const dialog = this.scriptSelectorDialog;
 			this.scriptSelectorDialog = null;
-			dialog?.hide();
+			dialog?.destroy();
 		}
 		destroyConfirmationPopup() {
+			this.#confirmationIntentId++;
 			const popup = this.confirmationPopup;
 			this.confirmationPopup = null;
+			this.releaseConfirmationControl();
 			popup?.destroy();
+		}
+		getLaunchContext() {
+			const {
+				activityId,
+				ownerTypeId,
+				ownerId
+			} = this.params.drawerRequest;
+			const assessmentSettingsId = this.#selectedScriptId ?? this.getCurrentAssessmentSettingsId();
+			const mode = this.viewData?.assessmentBlocks.length ? 'reassess' : 'launch';
+			return {
+				activityId,
+				ownerTypeId,
+				ownerId,
+				mode,
+				...(main_core.Type.isInteger(assessmentSettingsId) && assessmentSettingsId > 0 ? {
+					assessmentSettingsId
+				} : {})
+			};
+		}
+		getLaunchContextKey() {
+			const jobId = this.#priorDrawerRequest === null ? this.params.drawerRequest.jobId : this.#priorDrawerRequest.jobId;
+			return JSON.stringify([this.getLaunchContext(), jobId]);
+		}
+		synchronizeLaunchContext() {
+			const key = this.getLaunchContextKey();
+			if (key !== this.#contextKey) {
+				this.#contextKey = key;
+				this.#contextGeneration++;
+				this.#availabilityReadId++;
+				this.#reloadReadId++;
+				this.#launchState.availability = null;
+				this.destroyConfirmationPopup();
+			}
+			return this.#contextGeneration;
+		}
+		isCurrentContext(generation) {
+			return !this.isDestroyed && generation === this.#contextGeneration && this.#contextKey === this.getLaunchContextKey();
+		}
+		canLaunch(assessmentSettingsId = null) {
+			this.synchronizeLaunchContext();
+			return !this.isDestroyed && !this.isReloading && !this.isAssessmentInProgress && (!crm_ai_launchAvailability.LaunchAvailability.isEnabled() || this.#launchState.availability?.allowed === true) && (assessmentSettingsId === null || this.getLaunchContext().assessmentSettingsId === assessmentSettingsId);
+		}
+		async refreshLaunchAvailability() {
+			if (this.isDestroyed) {
+				return;
+			}
+			const generation = this.synchronizeLaunchContext();
+			const readId = ++this.#availabilityReadId;
+			this.#launchState.availability = null;
+			this.updateLaunchDisabled();
+			try {
+				const response = await this.#availabilityClient.load(this.getLaunchContext());
+				if (this.isCurrentContext(generation) && readId === this.#availabilityReadId) {
+					this.#launchState.availability = response.scenarios.call_scoring ?? response.scenarios.call_scoring_v2 ?? null;
+				}
+			} catch {
+				if (this.isCurrentContext(generation) && readId === this.#availabilityReadId) {
+					this.#launchState.availability = null;
+				}
+			}
+			if (this.isCurrentContext(generation) && readId === this.#availabilityReadId) {
+				this.updateLaunchDisabled();
+			}
+		}
+		getLaunchDenial(error) {
+			const errors = error?.errors;
+			if (!main_core.Type.isArrayFilled(errors) || !errors.every(entry => ['call_scoring', 'call_scoring_v2'].includes(entry?.customData?.scenario ?? ''))) {
+				return null;
+			}
+			return this.#availabilityClient.fromErrors(errors);
+		}
+		updateLaunchDisabled() {
+			this.#launchState.disabled = this.isDestroyed || this.isReloading || this.isAssessmentInProgress;
+			this.updateConfirmationControl();
+		}
+		updateConfirmationControl() {
+			if (!this.#confirmationButton) {
+				return;
+			}
+			this.#confirmationControl?.dispose();
+			this.#confirmationControl = new crm_ai_launchAvailability.LaunchControl();
+			this.#confirmationButton.setDisabled(this.#launchState.disabled);
+			const availability = this.#launchState.disabled && this.#launchState.availability?.allowed ? null : this.#launchState.availability;
+			this.#confirmationControl.apply(this.#confirmationButton.getContainer(), availability);
+		}
+		releaseConfirmationControl() {
+			this.#confirmationControl?.dispose();
+			this.#confirmationControl = null;
+			this.#confirmationButton = null;
 		}
 		loadData(params) {
 			const data = {
@@ -4157,5 +4618,5 @@ this.BX.Crm = this.BX.Crm || {};
 
 	exports.ReportDrawer = ReportDrawer;
 
-})(this.BX.Crm.AI = this.BX.Crm.AI || {}, BX, BX.Main, BX.Main, BX.SidePanel, BX.Crm, BX.Crm.Integration.Analytics, BX.Crm.Timeline, BX.UI.Analytics, BX.UI, BX.UI.EntitySelector, BX.UI.System.Typography.Vue, BX, BX.Vue3, BX.Vue3.Mixins, BX.Crm, BX.UI, BX.Vue3.Components, BX.UI.IconSet, BX.Crm, BX.Vue3.Directives, BX.UI.Accessibility, BX.UI.System.Tooltip, BX.Pull);
+})(this.BX.Crm.AI = this.BX.Crm.AI || {}, BX, BX.Event, BX.Crm.AI, BX.Main, BX.Main, BX.SidePanel, BX.Crm, BX.Crm.Integration.Analytics, BX.Crm.Timeline, BX.UI.Analytics, BX.UI, BX.UI.EntitySelector, BX.UI.System.Typography.Vue, BX, BX.Vue3, BX.Vue3.Mixins, BX.Crm, BX.UI, BX.Vue3.Components, BX.UI.IconSet, BX.UI.Accessibility, BX.Crm, BX.Vue3.Directives, BX.UI.System.Tooltip, BX.Pull);
 //# sourceMappingURL=report-drawer.bundle.js.map

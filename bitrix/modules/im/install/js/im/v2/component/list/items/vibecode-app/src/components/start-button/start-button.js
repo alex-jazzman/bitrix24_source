@@ -2,6 +2,7 @@ import { type JsonObject } from 'main.core';
 import { BLine } from 'ui.system.skeleton.vue';
 import { Button as UiButton, AirButtonStyle, ButtonSize } from 'ui.vue3.components.button';
 
+import { Analytics } from 'im.v2.lib.analytics';
 import { Logger } from 'im.v2.lib.logger';
 import { loadAppCreationFunctions } from 'im.v2.lib.vibecode-catalog';
 
@@ -49,8 +50,11 @@ export const VibecodeAppStartButton = {
 		},
 		handleStartClick(): void
 		{
+			Analytics.getInstance().vibecodeApp.onCreateFromEmptyState();
+
 			try
 			{
+				// without the analytics option: click_create is already sent above
 				this.openAppCreation();
 			}
 			catch (error)

@@ -6,6 +6,7 @@ jn.define('vibecode/app-opener/src/open-in-app', (require, exports, module) => {
 	const { AppPage } = require('vibecode/app-opener/src/app-page');
 
 	const APP_PAGE_PATH = '/mobile/vibecode/open-app/';
+	const APP_PAGE_COMPONENT = 'vibecode-app-page';
 
 	/**
 	 * @param {*} value
@@ -101,6 +102,23 @@ jn.define('vibecode/app-opener/src/open-in-app', (require, exports, module) => {
 		}
 
 		const url = normalizeAbsoluteUrl(`${APP_PAGE_PATH}?catalogItemId=${itemId}`);
+		// eslint-disable-next-line no-undef
+		const scriptPath = availableComponents?.[APP_PAGE_COMPONENT]?.publicUrl;
+
+		if (scriptPath && Feature.isPersistentScreenSupported() && typeof PersistentScreen !== 'undefined')
+		{
+			// eslint-disable-next-line no-undef
+			PersistentScreen.open({
+				name: 'JSStackComponent',
+				componentCode: `vibecode-app-${itemId}`,
+				scriptPath,
+				title: options.title,
+				params: { url },
+				rootWidget: { name: 'layout', settings: { objectName: 'layout' } },
+			});
+
+			return true;
+		}
 
 		PageManager.openWidget('layout', {
 			backdrop: { showOnTop: true },

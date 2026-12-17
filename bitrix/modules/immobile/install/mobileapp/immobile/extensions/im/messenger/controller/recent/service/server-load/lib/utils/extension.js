@@ -4,8 +4,12 @@
 jn.define('im/messenger/controller/recent/service/server-load/lib/utils', (require, exports, module) => {
 	/* global ChatMessengerCommon */
 	const { Type } = require('type');
-	const { DialogType, MessageStatus } = require('im/messenger/const');
+	const { DialogType, MessageStatus, RestMethod } = require('im/messenger/const');
 	const { ChatPermission } = require('im/messenger/lib/permission-manager');
+	const { runAction } = require('im/messenger/lib/rest');
+	const { ChatDataExtractor } = require('im/messenger/provider/services/lib/chat-data-extractor');
+	const { getLocalTitleRevision } = require('im/messenger/model/dialogues/copilot/title-state');
+	const refreshingTitles = new Map();
 
 	// Array fields of a fragment whose sizes are worth a record: the rows and the profiles themselves
 	// carry chat titles, user names and avatar urls, so only their counts go to the log.
@@ -30,6 +34,103 @@ jn.define('im/messenger/controller/recent/service/server-load/lib/utils', (requi
 
 	class ServerLoadUtils
 	{
+		static refreshStaleCopilotTitles(store, changedTitles)
+		{
+			for (const guarded of changedTitles)
+			{
+				const active = refreshingTitles.get(guarded.dialogId);
+				if (active)
+				{
+					if (guarded.revision > (active.pending?.revision ?? active.revision))
+					{
+						active.pending = guarded;
+					}
+					continue;
+				}
+				const entry = { revision: guarded.revision, pending: null };
+				refreshingTitles.set(guarded.dialogId, entry);
+				(async () => {
+					let next = guarded;
+					while (next)
+					{
+						entry.revision = next.revision;
+						await ServerLoadUtils.refreshStaleCopilotTitle(store, next);
+						const pending = entry.pending;
+						entry.pending = null;
+						if (!pending || pending.revision === next.revision)
+						{
+							if (refreshingTitles.get(guarded.dialogId) === entry)
+							{
+								refreshingTitles.delete(guarded.dialogId);
+							}
+							return;
+						}
+						next = pending;
+					}
+				})().catch(() => {
+				if (refreshingTitles.get(guarded.dialogId) === entry)
+				{
+					refreshingTitles.delete(guarded.dialogId);
+				}
+			});
+			}
+		}
+
+		static async refreshStaleCopilotTitle(store, guarded)
+		{
+			try
+			{
+				const response = await runAction(RestMethod.imV2ChatGet, {
+					data: { dialogId: guarded.dialogId },
+				});
+				const extractor = new ChatDataExtractor(response);
+				const chat = extractor.getMainChat();
+				const flags = extractor.getCopilot()?.chats
+					?.find((item) => item.dialogId === guarded.dialogId);
+				if (chat?.dialogId !== guarded.dialogId || !Type.isStringFilled(chat.name)
+					|| !Type.isBoolean(flags?.titleIsCustom) || !Type.isBoolean(flags?.titleIsDefault))
+				{
+					return;
+				}
+
+				const currentName = store.getters['dialoguesModel/getById'](guarded.dialogId)?.name;
+				const currentFlags = store.getters['dialoguesModel/copilotModel/getByDialogId'](guarded.dialogId)
+					?.chats?.find((item) => item.dialogId === guarded.dialogId);
+				if (getLocalTitleRevision(guarded.dialogId) !== guarded.revision
+					|| currentName !== guarded.name
+					|| currentFlags?.titleIsCustom !== guarded.titleIsCustom
+					|| currentFlags?.titleIsDefault !== guarded.titleIsDefault)
+				{
+					return;
+				}
+
+				if (chat.name === currentName && flags.titleIsCustom === currentFlags.titleIsCustom
+					&& flags.titleIsDefault === currentFlags.titleIsDefault)
+				{
+					return;
+				}
+				const recent = store.getters['recentModel/getById'](guarded.dialogId);
+				await Promise.all([
+					store.dispatch('dialoguesModel/copilotModel/updateTitleFlags', {
+						dialogId: guarded.dialogId,
+						titleIsCustom: flags.titleIsCustom,
+						titleIsDefault: flags.titleIsDefault,
+					}),
+					store.dispatch('dialoguesModel/update', {
+						dialogId: guarded.dialogId, fields: { name: chat.name },
+					}),
+					...(recent ? [store.dispatch('recentModel/update', [{
+						id: guarded.dialogId, name: chat.name,
+						...(recent.chat ? { chat: { ...recent.chat, name: chat.name } } : {}),
+					}])] : []),
+				]);
+			}
+			catch
+			{
+				// Keep the local tuple when the authenticated read fails.
+			}
+		}
+
 		/**
 		 * @param {object} recentItem
 		 * @param {Array<object>} allMessages

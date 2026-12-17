@@ -20,12 +20,12 @@ export const SubscribeStatus = Object.freeze({
 // порог «пользователь ушёл от низа ленты» — как в макете GenuiBoard (kanaly/page-subscribe-blur)
 const SCROLL_BOTTOM_THRESHOLD = 8;
 // зазор между последним постом и верхом бара в состоянии покоя
-const FEED_RESERVE_GAP = 12;
+const SCROLL_RESERVE_GAP = 12;
 // резерв ленты в компактном состоянии (бар навсегда поджат после подписки и первого скролла)
-const COMPACT_FEED_RESERVE = 64;
+const COMPACT_SCROLL_RESERVE = 64;
 
 const CONTENT_WITH_BAR_CLASS = '--with-channel-subscribe-bar';
-const FEED_RESERVE_PROPERTY = '--im-channel-subscribe-bar-reserve';
+const SCROLL_RESERVE_PROPERTY = '--im-channel-subscribe-bar-reserve';
 
 // @vue/component
 export const ChannelSubscribeBar = {
@@ -158,20 +158,20 @@ export const ChannelSubscribeBar = {
 		},
 		compactReserveActive()
 		{
-			this.updateFeedReserve();
+			this.updateScrollReserve();
 		},
 	},
 	mounted()
 	{
 		void this.$nextTick(() => {
-			this.attachFeedListener();
-			this.initFeedReserve();
+			this.attachScrollListener();
+			this.initScrollReserve();
 		});
 	},
 	beforeUnmount()
 	{
-		this.detachFeedListener();
-		this.clearFeedReserve();
+		this.detachScrollListener();
+		this.clearScrollReserve();
 	},
 	methods:
 	{
@@ -230,43 +230,43 @@ export const ChannelSubscribeBar = {
 				this.textDismissed = true;
 			}
 		},
-		attachFeedListener()
+		attachScrollListener()
 		{
-			this.detachFeedListener();
-			this.feedElement = this.getContentElement()?.querySelector('.bx-im-dialog-chat__scroll-container');
-			if (!this.feedElement)
+			this.detachScrollListener();
+			this.scrollContainer = this.getContentElement()?.querySelector('.bx-im-dialog-chat__scroll-container');
+			if (!this.scrollContainer)
 			{
 				return;
 			}
 
-			this.feedElement.addEventListener('scroll', this.onFeedScroll, { passive: true });
-			this.onFeedScroll();
+			this.scrollContainer.addEventListener('scroll', this.onScroll, { passive: true });
+			this.onScroll();
 		},
-		detachFeedListener()
+		detachScrollListener()
 		{
-			this.feedElement?.removeEventListener('scroll', this.onFeedScroll);
-			this.feedElement = null;
+			this.scrollContainer?.removeEventListener('scroll', this.onScroll);
+			this.scrollContainer = null;
 		},
-		onFeedScroll()
+		onScroll()
 		{
-			const feed = this.feedElement;
-			if (!feed)
+			const scrollContainer = this.scrollContainer;
+			if (!scrollContainer)
 			{
 				return;
 			}
 
-			const distanceToBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight;
+			const distanceToBottom = scrollContainer.scrollHeight - scrollContainer.scrollTop - scrollContainer.clientHeight;
 			this.scrolled = distanceToBottom > SCROLL_BOTTOM_THRESHOLD;
 		},
-		initFeedReserve()
+		initScrollReserve()
 		{
 			this.getContentElement()?.classList.add(CONTENT_WITH_BAR_CLASS);
 			// высота бара оседает асинхронно (шрифты, стили кнопки) — держим резерв в синхроне
-			this.resizeObserver = new ResizeObserver(() => this.updateFeedReserve());
+			this.resizeObserver = new ResizeObserver(() => this.updateScrollReserve());
 			this.resizeObserver.observe(this.$el);
-			this.updateFeedReserve();
+			this.updateScrollReserve();
 		},
-		updateFeedReserve()
+		updateScrollReserve()
 		{
 			const contentElement = this.getContentElement();
 			if (!contentElement)
@@ -275,12 +275,12 @@ export const ChannelSubscribeBar = {
 			}
 
 			const reserve = this.compactReserveActive
-				? COMPACT_FEED_RESERVE
-				: this.$el.offsetHeight + FEED_RESERVE_GAP
+				? COMPACT_SCROLL_RESERVE
+				: this.$el.offsetHeight + SCROLL_RESERVE_GAP
 			;
-			contentElement.style.setProperty(FEED_RESERVE_PROPERTY, `${reserve}px`);
+			contentElement.style.setProperty(SCROLL_RESERVE_PROPERTY, `${reserve}px`);
 		},
-		clearFeedReserve()
+		clearScrollReserve()
 		{
 			this.resizeObserver?.disconnect();
 			this.resizeObserver = null;
@@ -292,7 +292,7 @@ export const ChannelSubscribeBar = {
 			}
 
 			contentElement.classList.remove(CONTENT_WITH_BAR_CLASS);
-			contentElement.style.removeProperty(FEED_RESERVE_PROPERTY);
+			contentElement.style.removeProperty(SCROLL_RESERVE_PROPERTY);
 		},
 		getContentElement(): ?HTMLElement
 		{

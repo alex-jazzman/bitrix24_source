@@ -16,7 +16,7 @@ return new class extends NodesInstaller
 
 	public function getModifiedTime(): int
 	{
-		return /*mtime*/1786613711/*mtime*/;
+		return /*mtime*/1792706400/*mtime*/;
 	}
 
 	public function onInstall(int $templateId): void

@@ -1,7 +1,13 @@
 function Import(STEP, arTmpData)
 {
-	if (STEP == null) STEP = 1;
-	if (typeof(STEP) == 'object') STEP = 1;
+	if (STEP == null)
+	{
+STEP = 1;
+	}
+	if (typeof(STEP) == 'object')
+	{
+STEP = 1;
+	}
 
 	function __refreshLog(data)
 	{
@@ -22,11 +28,11 @@ function Import(STEP, arTmpData)
 	{
 		if (arTmpData != null)
 		{
-			var percent = Math.round((arTmpData.POS/arTmpData.AMOUNT) * 100);
+			var percent = Math.round((arTmpData.POS / arTmpData.AMOUNT) * 100);
 			jsPB.Update(percent);
 
 			var obWaitMessage = document.getElementById('wait_message');
-			obWaitMessage.appendChild(document.createTextNode(' '+ percent + '%(' + STEP + '/2)'));
+			obWaitMessage.appendChild(document.createTextNode(' ' + percent + '%(' + STEP + '/2)'));
 		}
 		else
 		{
@@ -46,7 +52,7 @@ function Import(STEP, arTmpData)
 			import_type:import_type,
 			file_name:file_name,
 			STEP:STEP,
-			file_position:arTmpData? arTmpData.file_position: 0,
+			file_position:arTmpData ? arTmpData.file_position : 0,
 			lang:LANG
 		},
 		__refreshLog
@@ -56,7 +62,10 @@ function Import(STEP, arTmpData)
 function RunError()
 {
 	var obErrorMessage = document.getElementById('error_message');
-	if (obErrorMessage) obErrorMessage.style.display = 'inline';
+	if (obErrorMessage)
+	{
+obErrorMessage.style.display = 'inline';
+	}
 }
 
 function RunAgain()
@@ -96,7 +105,10 @@ var jsPB = {
 		}
 
 		var obContainer = document.getElementById(cont_id);
-		if (!obContainer) return false;
+		if (!obContainer)
+		{
+return false;
+		}
 
 		this.width = obContainer.offsetWidth;
 
@@ -129,15 +141,22 @@ var jsPB = {
 
 	Remove: function(bRemoveParent)
 	{
-		if (bRemoveParent == null) bRemoveParent = false;
+		if (bRemoveParent == null)
+		{
+bRemoveParent = false;
+		}
 		var obPb = document.getElementById('pb');
 
 		if (obPb)
 		{
 			if (!bRemoveParent)
+			{
 				obPb.parentNode.removeChild(obPb);
+			}
 			else
+			{
 				obPb.parentNode.parentNode.removeChild(obPb.parentNode);
+			}
 		}
 	}
 };

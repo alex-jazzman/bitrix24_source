@@ -22,6 +22,7 @@ return [
 		'im:messenger/lib/permission-manager',
 		'im:messenger/lib/ui/notification',
 		'im:messenger/loc',
+		'im:messenger/controller/dialog/lib/openline-menu',
 		'im:messenger/provider/rest',
 		'im:messenger/provider/services/analytics',
 	],

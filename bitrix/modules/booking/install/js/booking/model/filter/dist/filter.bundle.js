@@ -94,6 +94,14 @@ this.BX.Booking = this.BX.Booking || {};
 					}
 					return null;
 				},
+				/** @function filter/transferFromTs */
+				transferFromTs: state => state.deletingResourceFilter?.fromTs ?? null,
+				/** @function filter/transferUntilTs */
+				transferUntilTs: state => state.deletingResourceFilter?.untilTs ?? null,
+				/** @function filter/transferIntent */
+				transferIntent: state => {
+					return state.deletingResourceFilter?.intent ?? booking_const.TransferIntent.Delete;
+				},
 				/** @function interface/quickFilter */
 				quickFilter: state => state.quickFilter
 			};
@@ -183,7 +191,12 @@ this.BX.Booking = this.BX.Booking || {};
 				setDeletingResourceFilter: ({
 					commit
 				}, deletingResourceFilter) => {
-					commit('setDeletingResourceFilter', deletingResourceFilter);
+					commit('setDeletingResourceFilter', deletingResourceFilter === null ? null : {
+						fromTs: null,
+						untilTs: null,
+						intent: booking_const.TransferIntent.Delete,
+						...deletingResourceFilter
+					});
 				},
 				/** @function filter/setDeletionResourceFIlterFields */
 				setDeletionResourceFilterFields: ({

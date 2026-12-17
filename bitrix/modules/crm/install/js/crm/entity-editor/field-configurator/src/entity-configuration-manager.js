@@ -1,17 +1,80 @@
 /* eslint-disable no-underscore-dangle, @bitrix24/bitrix24-rules/no-pseudo-private */
 
-import { Type } from 'main.core';
+import { Runtime, Type } from 'main.core';
+import 'ui.entity-editor';
 
-import { PhoneNumberInputFieldConfigurator } from './field-configurators/phone-number-input';
-import RequisiteAddressFieldConfigurator from './field-configurators/requisite-address';
+// the form of the settings of a system field is needed only once the settings are opened, so it is not
+// a part of what every card of the module downloads
+const SYSTEM_FIELD_EXTENSION = 'crm.entity-editor.system-field-configurator';
+
+let systemFieldExtension: ?Object = null;
+let systemFieldExtensionLoading: ?Promise = null;
 
 /**
  * @memberOf BX.Crm
  */
 export default class EntityConfigurationManager extends BX.UI.EntityConfigurationManager
 {
-	static PHONE_NUMBER_FIELDS = ['PHONE', 'CLIENT', 'COMPANY', 'CONTACT', 'MYCOMPANY_ID'];
-	static REQUISITE_ADDRESS_FIELDS = ['ADDRESS'];
+	/**
+	 * Returns a promise when the form of the field is not ready yet and null when it may be built right away.
+	 * The promise is always fulfilled: a failed load leaves the base form of the module ui to the field.
+	 *
+	 * @param {Object} params
+	 *
+	 * @returns {?Promise}
+	 */
+	loadFieldConfigurator(params: Object): ?Promise
+	{
+		if (systemFieldExtension || !this.isSystemFieldConfiguration(params))
+		{
+			return null;
+		}
+
+		if (!systemFieldExtensionLoading)
+		{
+			systemFieldExtensionLoading = Runtime.loadExtension(SYSTEM_FIELD_EXTENSION)
+				.then((exports) => {
+					if (!Type.isFunction(exports?.createSystemFieldConfigurator))
+					{
+						throw new TypeError(`EntityConfigurationManager: The extension "${SYSTEM_FIELD_EXTENSION}" is not loaded.`);
+					}
+
+					systemFieldExtension = exports;
+				})
+				.catch((error) => {
+					console.error(error);
+				})
+				.finally(() => {
+					systemFieldExtensionLoading = null;
+				});
+		}
+
+		return systemFieldExtensionLoading;
+	}
+
+	/**
+	 * Whether the field gets the form of the settings of a system field (getSimpleFieldConfigurator):
+	 * the choice of createFieldConfigurator of the base class repeated.
+	 *
+	 * @param {Object} params
+	 *
+	 * @returns {boolean}
+	 */
+	isSystemFieldConfiguration(params: Object): boolean
+	{
+		const child = BX.prop.get(params, 'field', null);
+		if (!child)
+		{
+			return false;
+		}
+
+		const userFieldManager = this._editor.getUserFieldManager();
+
+		return !(
+			child.getType() === 'userField'
+			&& (userFieldManager ? userFieldManager.isModificationEnabled() : false)
+		);
+	}
 
 	/**
 	 * @param {Object} params
@@ -29,7 +92,7 @@ export default class EntityConfigurationManager extends BX.UI.EntityConfiguratio
 		}
 
 		let typeId = '';
-		const { field: child, mandatoryConfigurator } = params;
+		const { field: child, mandatoryConfigurator, visibilityConfigurator } = params;
 		if (child)
 		{
 			typeId = child.getType();
@@ -50,23 +113,18 @@ export default class EntityConfigurationManager extends BX.UI.EntityConfiguratio
 			typeId,
 			field: child,
 			mandatoryConfigurator,
+			visibilityConfigurator,
 		};
 
-		// override for 'PHONE', 'CLIENT', 'COMPANY', 'CONTACT' fields:
-		// add additional option to set up default country phone code
-		if (EntityConfigurationManager.PHONE_NUMBER_FIELDS.includes(child.getId()))
+		if (systemFieldExtension)
 		{
-			this._fieldConfigurator = PhoneNumberInputFieldConfigurator.create('', fieldConfiguratorOptions);
-		}
-		else if (
-			EntityConfigurationManager.REQUISITE_ADDRESS_FIELDS.includes(child.getId())
-			&& typeId === 'requisite_address'
-		)
-		{
-			this._fieldConfigurator = RequisiteAddressFieldConfigurator.create('', fieldConfiguratorOptions);
+			this._fieldConfigurator = systemFieldExtension.createSystemFieldConfigurator(fieldConfiguratorOptions);
 		}
 		else
 		{
+			// the form was requested before its extension is loaded (a section that does not wait for
+			// loadFieldConfigurator) or the extension failed to load: the field keeps the base form
+			this.loadFieldConfigurator(params);
 			this._fieldConfigurator = BX.UI.EntityEditorFieldConfigurator.create('', fieldConfiguratorOptions);
 		}
 

@@ -29,7 +29,7 @@
 .crm-report-tracking-panel-body {
 	position: relative;
 	/*min-height: 400px;*/
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 }
 .crm-report-tracking-panel-loader {
 	position: absolute;
@@ -48,15 +48,15 @@
 	width: 500px;
 	margin: 140px 0 0 0;
 	padding: 20px;
-	background: rgba(255, 255, 255, 0.77);
+	background: var(--ui-color-raw-bg-fff-ac, rgba(255, 255, 255, 0.77));
 }
 .crm-report-tracking-panel-loader-text {
 	padding: 20px;
-	color: #bfbfbf;
+	color: var(--ui-color-raw-text-bbb, #bfbfbf);
 }
 
 .crm-report-tracking-panel-roi-text {
-	color: #f10000;
+	color: var(--ui-color-raw-text-f00, #f10000);
 }
 
 .crm-report-tracking-panel-hint {

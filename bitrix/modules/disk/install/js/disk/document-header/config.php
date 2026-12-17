@@ -7,6 +7,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 return [
     'js' => './dist/document-header.bundle.js',
     'css' => './dist/document-header.bundle.css',
+    'namespace' => 'BX.Disk',
     'rel' => [
 		'main.core',
 		'main.core.events',

@@ -9,11 +9,11 @@
 .crm-recyclebin-list-config{
     display: flex;
     padding: 17px 1px;
-    color: #535c69;
+    color: var(--ui-color-raw-text-556, #535c69);
 }
 
 .bitrix24-light-theme .crm-recyclebin-list-info-text {
-    color: #fff;
+    color: var(--ui-color-raw-text-fff, #fff);
 }
 
 .crm-recyclebin-list-error {

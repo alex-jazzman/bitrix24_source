@@ -224,6 +224,30 @@ if (!empty($arResult['LABELS_ENABLED']))
 		'mail.label.core',
 		'mail.label.menu',
 	]);
+
+	// An extension brings its scripts to the page but not its phrases, so the controls it draws would
+	// come out with empty captions. The phrases of the label extensions are handed over explicitly.
+	$labelExtensionMessages = [];
+	foreach (['mail/label/core', 'mail/label/quick-create'] as $labelExtensionPath)
+	{
+		$labelLanguageFile = $_SERVER['DOCUMENT_ROOT']
+			. '/bitrix/js/' . $labelExtensionPath . '/lang/' . LANGUAGE_ID . '/config.php';
+		if (!file_exists($labelLanguageFile))
+		{
+			continue;
+		}
+
+		$MESS = [];
+		include $labelLanguageFile;
+		$labelExtensionMessages += $MESS;
+	}
+
+	if ($labelExtensionMessages !== [])
+	{
+		\Bitrix\Main\Page\Asset::getInstance()->addString(
+			'<script>BX.message(' . \CUtil::PhpToJSObject($labelExtensionMessages) . ');</script>'
+		);
+	}
 }
 
 if (!empty($arResult['NEED_SHOW_LABELS_ONBOARDING']))
@@ -1526,6 +1550,7 @@ $renderGrid(
 			labels: <?= Main\Web\Json::encode($arResult['LABELS'] ?? []) ?>,
 			labelActiveId: <?= (int)($arResult['currentLabelId'] ?? 0) ?>,
 			labelScopeMailboxId: <?= $isAllMailMode ? 'null' : (int)$arResult['MAILBOX']['ID'] ?>,
+			labelMailboxes: <?= Main\Web\Json::encode(array_map(static fn (array $mailbox): array => ['id' => (int)$mailbox['id'], 'name' => (string)$mailbox['name']], $mailboxesData)) ?>,
 			systemDirs :
 				{
 					spam: '<?= CUtil::JSEscape($arResult['spamDir']) ?>',
@@ -1637,6 +1662,7 @@ $renderGrid(
 			migrationMailboxIds: <?= Json::encode($migrationMailboxIds) ?>,
 			labels: <?= Main\Web\Json::encode($arResult['LABELS'] ?? []) ?>,
 			labelScopeMailboxId: <?= $isAllMailMode ? 'null' : (int)$arResult['MAILBOX']['ID'] ?>,
+			labelMailboxes: <?= Main\Web\Json::encode(array_map(static fn (array $mailbox): array => ['id' => (int)$mailbox['id'], 'name' => (string)$mailbox['name']], $mailboxesData)) ?>,
 			settingsMenu: settingsMenu,
 			canDelete: <?= CUtil::PhpToJSObject((bool)$arResult['trashDir']); ?>,
 			canMarkSpam: <?= CUtil::PhpToJSObject((bool)$arResult['spamDir']); ?>,
@@ -1657,7 +1683,6 @@ $renderGrid(
 			trashDir: '<?= CUtil::JSEscape($arResult['trashDir']) ?>',
 			isDraftMode: <?= CUtil::PhpToJSObject($isDraftMode) ?>,
 			favoritesSectionActive: <?= $favoritesSectionActive ? 'true' : 'false' ?>,
-			favoritesUnread: <?= (int)($arResult['favoritesUnread'] ?? 0) ?>,
 			composePath: '<?= CUtil::JSEscape($createPath->getUri()) ?>',
 			composeSliderOptions: <?= Json::encode($composeSliderOptions) ?>,
 			draftsPath: '<?= CUtil::JSEscape($draftsHref ?? '') ?>',

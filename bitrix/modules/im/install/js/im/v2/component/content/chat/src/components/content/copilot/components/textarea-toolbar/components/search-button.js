@@ -21,6 +21,11 @@ export const SearchButton = {
 			type: Boolean,
 			default: true,
 		},
+		// prototype: the row of the request goes out of reach while the dictation runs
+		isLocked: {
+			type: Boolean,
+			default: false,
+		},
 	},
 	computed: {
 		OutlineIcons: () => OutlineIcons,
@@ -57,10 +62,15 @@ export const SearchButton = {
 		},
 		isHintEnabled(): boolean
 		{
-			return this.isDisabledByAdmin || !this.isExpanded;
+			return !this.isLocked && (this.isDisabledByAdmin || !this.isExpanded);
 		},
 		design(): string
 		{
+			if (this.isLocked)
+			{
+				return ChipDesign.OutlineNoAccent;
+			}
+
 			if (this.isDisabled)
 			{
 				return ChipDesign.Disabled;
@@ -77,7 +87,7 @@ export const SearchButton = {
 	methods: {
 		onClick()
 		{
-			if (this.isDisabledByAdmin)
+			if (this.isLocked || this.isDisabledByAdmin)
 			{
 				return;
 			}

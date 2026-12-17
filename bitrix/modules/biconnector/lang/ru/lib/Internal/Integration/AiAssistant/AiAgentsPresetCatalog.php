@@ -1,0 +1,23 @@
+<?php
+$MESS['BICONNECTOR_AI_AGENTS_PRESET_ASK_DATA_DESCRIPTION'] = 'Спросите, например: «Какие клиенты принесли больше всего выручки за квартал?» — агент найдёт данные и подготовит ответ';
+$MESS['BICONNECTOR_AI_AGENTS_PRESET_ASK_DATA_PROMPT'] = 'Ответь на мой вопрос по данным BI Конструктора: найди подходящие отчёты и датасеты и подготовь ответ с цифрами. Если нужно, уточни вопрос и период.';
+$MESS['BICONNECTOR_AI_AGENTS_PRESET_ASK_DATA_TITLE'] = 'Получите ответ без поиска по отчётам';
+$MESS['BICONNECTOR_AI_AGENTS_PRESET_CONNECT_SOURCES_DESCRIPTION'] = 'Попросите агента подключить нужный источник через коннектор — он поможет объединить внешние данные с данными Битрикс24 и увидеть общую картину бизнеса';
+$MESS['BICONNECTOR_AI_AGENTS_PRESET_CONNECT_SOURCES_PROMPT'] = 'Помоги подключить внешний источник данных через коннектор BI Конструктора и объединить его с данными Битрикс24 в одном отчёте. Если нужно, уточни сервис и данные.';
+$MESS['BICONNECTOR_AI_AGENTS_PRESET_CONNECT_SOURCES_TITLE'] = 'Соберите данные из разных сервисов в одном отчёте';
+$MESS['BICONNECTOR_AI_AGENTS_PRESET_DASHBOARD_DIGEST_DESCRIPTION'] = 'Выберите отчёт — агент подготовит краткую сводку: что выросло, что снизилось и на что обратить внимание';
+$MESS['BICONNECTOR_AI_AGENTS_PRESET_DASHBOARD_DIGEST_PROMPT'] = 'Сделай краткую сводку по отчёту за неделю: что выросло, что снизилось и на что стоит обратить внимание. Если нужно, уточни отчёт.';
+$MESS['BICONNECTOR_AI_AGENTS_PRESET_DASHBOARD_DIGEST_TITLE'] = 'Узнайте, как идут дела за неделю';
+$MESS['BICONNECTOR_AI_AGENTS_PRESET_MONDAY_DIGEST_DESCRIPTION'] = 'Выберите отчёт, время и чат — агент будет присылать сводку к началу рабочей недели';
+$MESS['BICONNECTOR_AI_AGENTS_PRESET_MONDAY_DIGEST_PROMPT'] = 'Присылай каждый понедельник к началу рабочей недели сводку по отчёту в чат. Если нужно, уточни отчёт, время и чат.';
+$MESS['BICONNECTOR_AI_AGENTS_PRESET_MONDAY_DIGEST_TITLE'] = 'Получайте итоги по понедельникам в чат';
+$MESS['BICONNECTOR_AI_AGENTS_PRESET_NEW_CHAT_TITLE'] = 'Новый чат';
+$MESS['BICONNECTOR_AI_AGENTS_PRESET_SALES_DROP_DESCRIPTION'] = 'Спросите об изменении в отчёте — агент сравнит периоды и поможет найти, какие товары, направления или команды повлияли на результат';
+$MESS['BICONNECTOR_AI_AGENTS_PRESET_SALES_DROP_PROMPT'] = 'Разберись, почему падают продажи: сравни периоды в отчёте и найди, какие товары, направления или команды повлияли на результат. Если нужно, уточни отчёт и периоды.';
+$MESS['BICONNECTOR_AI_AGENTS_PRESET_SALES_DROP_TITLE'] = 'Разберитесь, почему падают продажи';
+$MESS['BICONNECTOR_AI_AGENTS_PRESET_TEAM_MEETING_REPORT_DESCRIPTION'] = 'Опишите, что нужно обсудить, — агент создаст отчёт с нужными показателями, например по выполнению плана и результатам менеджеров';
+$MESS['BICONNECTOR_AI_AGENTS_PRESET_TEAM_MEETING_REPORT_PROMPT'] = 'Собери отчёт для встречи с командой с нужными показателями, например по выполнению плана и результатам менеджеров. Если нужно, уточни, что будем обсуждать и за какой период.';
+$MESS['BICONNECTOR_AI_AGENTS_PRESET_TEAM_MEETING_REPORT_TITLE'] = 'Соберите отчёт для встречи с командой';
+$MESS['BICONNECTOR_AI_AGENTS_PRESET_VIBECODE_APP_DESCRIPTION'] = 'Попросите агента подключить приложение, созданное на Вайбкод-платформе, — он подключит его к BI Конструктору и поможет объединить данные приложения с данными портала Битрикс24 в одном отчёте';
+$MESS['BICONNECTOR_AI_AGENTS_PRESET_VIBECODE_APP_PROMPT'] = 'Подключи приложение, созданное на Вайбкод-платформе, к BI Конструктору и помоги объединить его данные с данными портала Битрикс24 в одном отчёте. Если нужно, уточни приложение и показатели.';
+$MESS['BICONNECTOR_AI_AGENTS_PRESET_VIBECODE_APP_TITLE'] = 'Следите за результатами своего приложения';

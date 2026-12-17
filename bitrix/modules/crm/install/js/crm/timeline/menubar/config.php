@@ -36,9 +36,9 @@ return [
 		'ui.tour',
 		'ui.forms',
 		'crm.timeline.dialog',
+		'crm.timeline.tools',
 		'ui.system.dialog',
 		'ui.system.chip',
-		'ui.system.skeleton',
 		'ui.vue3',
 	],
 	'oninit' => function() {

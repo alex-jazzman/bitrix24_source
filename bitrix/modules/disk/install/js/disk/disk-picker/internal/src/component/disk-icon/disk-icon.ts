@@ -1,4 +1,3 @@
-import 'main.polyfill.intersectionobserver';
 import { Dom } from 'main.core';
 import { DiskIcon } from 'ui.icon-set.api.disk';
 import { Line as SkeletonLine } from 'ui.system.skeleton';

@@ -1,6 +1,6 @@
 import { Notifier } from 'ui.notification-manager';
 
-import { clientService } from 'booking.provider.service.client-service';
+import { clientFeature } from 'booking.feature.client';
 import { CrmEntity } from 'booking.const';
 import { Button, ButtonSize, ButtonColor } from 'booking.component.button';
 import { type ClientModel } from 'booking.model.clients';
@@ -133,7 +133,7 @@ export const ClientPopupContent = {
 				return;
 			}
 
-			const linkedContact = await clientService.getLinkedContactByCompany(this.company);
+			const linkedContact = await clientFeature.getLinkedContactByCompany(this.company);
 			if (linkedContact)
 			{
 				this.contact = linkedContact;
@@ -143,7 +143,7 @@ export const ClientPopupContent = {
 		{
 			this.isSaving = true;
 
-			const { clients, error } = await clientService.saveMany(this.filledClients);
+			const { clients, error } = await clientFeature.saveMany(this.filledClients);
 
 			this.isSaving = false;
 

@@ -603,7 +603,9 @@
 			this.destroySelectorDialog();
 			const revision = this.popupRevision;
 
-			return BX.Runtime.loadExtension('ui.entity-selector')
+			return BX.Runtime.loadExtension(
+				type === 'tag' ? 'tasks.entity-selector' : 'ui.entity-selector',
+			)
 				.then(function() {
 					if (this.isDestroyed || this.popupRevision !== revision)
 					{
@@ -615,8 +617,33 @@
 						enableSearch: true,
 						multiple: false,
 						dropdownMode: true,
+						...(type === 'tag' ? {
+							searchOptions: { allowCreateItem: true },
+							footer: BX.Tasks.EntitySelector.Footer,
+							footerOptions: {
+								groupId: Number(this.grid.groupId) || 0,
+								canCreateTag: true,
+							},
+						} : {}),
 						entities: this.getSelectorEntities(type),
 						events: {
+							'Search:onItemCreateAsync': function(event) {
+								if (type !== 'tag')
+								{
+									return;
+								}
+								const query = event.getData().searchQuery.getQuery().trim();
+								if (!query)
+								{
+									return;
+								}
+								event.getTarget().addItem({
+									id: query,
+									entityId: 'task-tag',
+									title: query,
+									tabs: 'all',
+								}).select();
+							},
 							'onShow': function(event) {
 								this.markPopup(event.getTarget().getPopup().getPopupContainer());
 							}.bind(this),
@@ -640,6 +667,11 @@
 
 		getSelectorEntities: function(type)
 		{
+			if (type === 'tag')
+			{
+				return [{ id: 'task-tag', options: { groupId: Number(this.grid.groupId) || 0 } }];
+			}
+
 			if (type === 'user')
 			{
 				return [
@@ -698,6 +730,11 @@
 
 		getSelectorValue: function(type, item)
 		{
+			if (type === 'tag')
+			{
+				return String(item.getTitle());
+			}
+
 			if (type !== 'crm')
 			{
 				return Number(item.getId());
@@ -719,7 +756,7 @@
 
 		isEntityParameter: function(parameter)
 		{
-			return ['user', 'group', 'flow', 'crm'].indexOf(parameter.type) !== -1;
+			return ['user', 'group', 'flow', 'crm', 'tag'].indexOf(parameter.type) !== -1;
 		},
 
 		closeMenu: function(menuItem)
@@ -1153,8 +1190,8 @@
 					ownerId: this.grid.ownerId,
 					forAll: 'N',
 					...(
-						actionId === 'setstage' && !isStageSelection
-							? { selectedIdsChunkSize: TASKS_REFRESH_CHUNK_SIZE }
+						(actionId === 'setstage' && !isStageSelection) || actionId === 'addtag'
+							? { selectedIdsChunkSize: actionId === 'addtag' ? 20 : TASKS_REFRESH_CHUNK_SIZE }
 							: {}
 					),
 					parameters: {

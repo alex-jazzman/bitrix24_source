@@ -60,5 +60,6 @@ return [
 		'./src/version/44',
 		'./src/version/45',
 		'./src/version/46',
+		'./src/version/47',
 	],
 ];

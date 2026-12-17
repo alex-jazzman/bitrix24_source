@@ -10,6 +10,23 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED!==true)die();
  * @global \CDatabase $DB
  */
 
+use Bitrix\Crm\Export;
+use Bitrix\Crm\Service\ParentFieldManager;
+
+$exportMetadata = Export\ListCellMetadata::forLegacy(CCrmOwnerType::Quote);
+$exportHtmlCell = static function (
+	$value,
+	string $fieldName = '',
+	bool $isHeader = false,
+	?Export\FormattedMoneyContext $money = null,
+) use ($exportMetadata): string {
+	$cell = Export\CellPolicy::prepareHtmlCell((string)$value, $exportMetadata->getKind($fieldName), $money, $isHeader);
+	$tag = $isHeader ? 'th' : 'td';
+	$style = $cell['textStyle'] ? ' style="mso-number-format:\@"' : '';
+
+	return '<' . $tag . $style . '>' . $cell['value'] . '</' . $tag . '>';
+};
+
 $isStExport = (isset($arResult['STEXPORT_MODE']) && $arResult['STEXPORT_MODE'] === 'Y');
 $isStExportFirstPage = (isset($arResult['STEXPORT_IS_FIRST_PAGE']) && $arResult['STEXPORT_IS_FIRST_PAGE'] === 'Y');
 $isStExportLastPage = (isset($arResult['STEXPORT_IS_LAST_PAGE']) && $arResult['STEXPORT_IS_LAST_PAGE'] === 'Y');
@@ -53,16 +70,20 @@ else
 
 			// Special logic for PRODUCT_ROWS and ENTITIES_LINKS headers: expand product in 3 columns
 			if ($headerID === 'PRODUCT_ID'):
-				?><th><?=htmlspecialcharsbx(GetMessage('CRM_COLUMN_PRODUCT_NAME'))?></th><?
-				?><th><?=htmlspecialcharsbx(GetMessage('CRM_COLUMN_PRODUCT_PRICE'))?></th><?
-				?><th><?=htmlspecialcharsbx(GetMessage('CRM_COLUMN_PRODUCT_QUANTITY'))?></th><?
+				echo $exportHtmlCell(htmlspecialcharsbx(GetMessage('CRM_COLUMN_PRODUCT_NAME')), '', true);
+				echo $exportHtmlCell(htmlspecialcharsbx(GetMessage('CRM_COLUMN_PRODUCT_PRICE')), '', true);
+				echo $exportHtmlCell(htmlspecialcharsbx(GetMessage('CRM_COLUMN_PRODUCT_QUANTITY')), '', true);
 			elseif ($headerID === 'ENTITIES_LINKS'):
-				?><th><?=htmlspecialcharsbx(GetMessage('CRM_COLUMN_LEAD_ID'))?></th><?
-				?><th><?=htmlspecialcharsbx(GetMessage('CRM_COLUMN_DEAL_ID'))?></th><?
-				?><th><?=htmlspecialcharsbx(GetMessage('CRM_COLUMN_COMPANY_ID'))?></th><?
-				?><th><?=htmlspecialcharsbx(GetMessage('CRM_COLUMN_CONTACT_ID'))?></th><?
+				echo $exportHtmlCell(htmlspecialcharsbx(GetMessage('CRM_COLUMN_LEAD_ID')), '', true);
+				echo $exportHtmlCell(htmlspecialcharsbx(GetMessage('CRM_COLUMN_DEAL_ID')), '', true);
+				echo $exportHtmlCell(htmlspecialcharsbx(GetMessage('CRM_COLUMN_COMPANY_ID')), '', true);
+				echo $exportHtmlCell(htmlspecialcharsbx(GetMessage('CRM_COLUMN_CONTACT_ID')), '', true);
 			else:
-				?><th><?=$arHead['name']?></th><?
+				// User-field names are already escaped by ListAddHeaders; parent-entity names are raw.
+				$headerName = ParentFieldManager::isParentFieldName($headerID)
+					? htmlspecialcharsbx($arHead['name'])
+					: $arHead['name'];
+				echo $exportHtmlCell($headerName, '', true);
 			endif;
 		}
 			?></tr>
@@ -72,6 +93,7 @@ else
 
 	foreach ($arResult['QUOTE'] as $i => &$arQuote)
 	{
+		$moneyContexts = $exportMetadata->getMoneyContexts($arQuote, $arResult['SELECTED_HEADERS']);
 		// Serialize each product row as quote with single product
 		$productRows = $showProductRows && isset($arQuote['PRODUCT_ROWS']) ? $arQuote['PRODUCT_ROWS'] : array();
 		if(count($productRows) == 0)
@@ -90,27 +112,42 @@ else
 					continue;
 
 				$headerID = $arHead['id'];
-				if($headerID === 'PRODUCT_ID'):
+				if ($headerID === 'PRODUCT_ID')
+				{
 					// Special logic for PRODUCT_ROWS: expand product in 3 columns
-					?><td><?=isset($productRow['PRODUCT_NAME']) ? htmlspecialcharsbx($productRow['PRODUCT_NAME']) : ''?></td><?
-					?><td><?=CCrmProductRow::GetPrice($productRow, '')?></td><?
-					?><td><?=CCrmProductRow::GetQuantity($productRow, '')?></td><?
+					echo $exportHtmlCell(
+						isset($productRow['PRODUCT_NAME']) ? htmlspecialcharsbx($productRow['PRODUCT_NAME']) : '',
+					);
+					echo $exportHtmlCell(CCrmProductRow::GetPrice($productRow, ''), 'PRODUCT_PRICE');
+					echo $exportHtmlCell(CCrmProductRow::GetQuantity($productRow, ''), 'PRODUCT_QUANTITY');
+
 					continue;
-				elseif($headerID === 'ENTITIES_LINKS'):
-					?><td><?= $arQuote['LEAD_TITLE'] ?></td><?
-					?><td><?= $arQuote['DEAL_TITLE'] ?></td><?
-					?><td><?= $arQuote['COMPANY_TITLE'] ?></td><?
-					?><td><?= $arQuote['CONTACT_FORMATTED_NAME'] ?></td><?
+				}
+				if ($headerID === 'ENTITIES_LINKS')
+				{
+					echo $exportHtmlCell($arQuote['LEAD_TITLE']);
+					echo $exportHtmlCell($arQuote['DEAL_TITLE']);
+					echo $exportHtmlCell($arQuote['COMPANY_TITLE']);
+					echo $exportHtmlCell($arQuote['CONTACT_FORMATTED_NAME']);
+
 					continue;
-				elseif($headerID === 'OPPORTUNITY'):
+				}
+				if ($headerID === 'OPPORTUNITY')
+				{
 					// Special logic for OPPORTUNITY: replace it by product row sum if it specified
 					if(isset($productRow['ID']) && intval($productRow['ID']) > 0):
-						?><td><?=round(CCrmProductRow::GetPrice($productRow) * CCrmProductRow::GetQuantity($productRow), 2)?></td><?
+						echo $exportHtmlCell(
+							round(CCrmProductRow::GetPrice($productRow) * CCrmProductRow::GetQuantity($productRow), 2),
+							'PRODUCT_PRICE',
+						);
 					else:
-						?><td><?=isset($arQuote['OPPORTUNITY']) ? strval($arQuote['OPPORTUNITY']) : ''?></td><?
+						echo $exportHtmlCell(
+							isset($arQuote['OPPORTUNITY']) ? strval($arQuote['OPPORTUNITY']) : '',
+							'PRODUCT_PRICE',
+						);
 					endif;
 					continue;
-				endif;
+				}
 
 				if(!isset($quoteData[$headerID])):
 					switch($arHead['id']):
@@ -170,7 +207,7 @@ else
 					endswitch;
 				endif;
 				if(isset($quoteData[$headerID])):
-					?><td><?=$quoteData[$headerID]?></td><?
+					echo $exportHtmlCell($quoteData[$headerID], $headerID, false, $moneyContexts[$headerID] ?? null);
 				endif;
 			}
 			?></tr><?

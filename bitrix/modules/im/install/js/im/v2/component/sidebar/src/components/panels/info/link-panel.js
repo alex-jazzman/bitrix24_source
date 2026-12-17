@@ -253,6 +253,7 @@ export const LinkPanel = {
 				:secondLevel="secondLevel"
 				:isSearchHeaderOpened="isSearchHeaderOpened"
 				:delayForFocusOnStart="0"
+				:searchInputTestId="'im-sidebar-link-search-input'"
 				@changeQuery="onChangeQuery"
 				@toggleSearchPanelOpened="toggleSearchPanelOpened"
 				withSearch

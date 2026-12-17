@@ -1,29 +1,20 @@
 import { Button } from './button/button';
 import { Widget } from './widget';
-import { Settings } from './settings';
 
 export class Factory
 {
-	static getSessionBoostButton(containerId: string): Button
+	static getSessionBoostButton(_containerId: string): Button
 	{
-		return new Button({
-			containerId,
-			service: Settings.getSessionBoostServiceCode(),
-			widget: this.getSessionBoostWidget(),
-		});
+		return new Button();
 	}
 
-	static getToolbarSessionBoostButton(selector: string): Button
+	static getToolbarSessionBoostButton(_selector: string): Button
 	{
-		return new Button({
-			selector,
-			service: Settings.getSessionBoostServiceCode(),
-			widget: this.getSessionBoostWidget(),
-		});
+		return new Button();
 	}
 
 	static getSessionBoostWidget(): Widget
 	{
-		return Widget.getInstance(Settings.getSessionBoostServiceCode());
+		return Widget.getInstance();
 	}
 }

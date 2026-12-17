@@ -51,6 +51,10 @@
 	border-radius: 22px;
 }
 
+.ui-popupcomponentmaker__content--section-item:has(> .intranet-avatar-widget-annual-summary-tool__wrapper) {
+	z-index: 1;
+}
+
 .intranet-avatar-widget-item__info-wrapper {
 	display: flex;
 	flex-direction: column;
@@ -478,29 +482,118 @@ html[data-input-modality="keyboard"]
 	margin-top: 20px;
 }
 
+.intranet-avatar-widget-cowork-tool__icon,
+.intranet-avatar-widget-cowork .intranet-avatar-widget-item-subsection__header::after {
+	flex-shrink: 0;
+	background: url(../images/cowork-platform-light.webp?no-inline) center / contain no-repeat;
+}
+
+.intranet-avatar-widget-cowork-tool__icon {
+	width: 24px;
+	height: 24px;
+	margin-right: var(--ui-space-stack-xs2);
+}
+
+.intranet-avatar-widget-cowork {
+	padding: calc(var(--ui-space-stack-lg) - 1px) var(--ui-space-inline-md2) var(--ui-space-stack-md);
+	font-family: var(--ui-font-family-system);
+}
+
+.intranet-avatar-widget-cowork .intranet-avatar-widget-item-subsection__header {
+	margin: 0;
+	gap: calc(var(--ui-space-inline-sm) - 1px);
+}
+
+.intranet-avatar-widget-cowork .intranet-avatar-widget-item-subsection__title {
+	margin: 0;
+	font-size: calc(var(--ui-font-size-2xl) + 1px);
+	font-weight: var(--ui-font-weight-bold);
+	line-height: var(--ui-font-line-height-3xs);
+	color: var(--ui-color-base-1);
+	overflow-wrap: anywhere;
+}
+
+.intranet-avatar-widget-cowork .intranet-avatar-widget-item-subsection__header::after {
+	content: '';
+	width: 32px;
+	height: 32px;
+	margin-left: auto;
+	border-radius: var(--ui-border-radius-md);
+}
+
+.intranet-avatar-widget-cowork__content {
+	width: 100%;
+}
+
+.intranet-avatar-widget-cowork__introduction {
+	margin: var(--ui-space-stack-sm2) 0 var(--ui-space-stack-md);
+	font-size: var(--ui-font-size-md);
+	line-height: var(--ui-size-lg);
+	color: var(--ui-color-base-2);
+	overflow-wrap: anywhere;
+}
+
+.intranet-avatar-widget-cowork__actions {
+	padding: 0 calc(var(--ui-space-inline-sm) + 1px);
+	border-radius: var(--ui-border-radius-lg);
+	background: var(--ui-color-bg-content-secondary);
+}
+
+.intranet-avatar-widget-cowork__action {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-inline-md);
+	padding: calc(var(--ui-space-stack-md) - 1px) 0;
+}
+
+.intranet-avatar-widget-cowork__action + .intranet-avatar-widget-cowork__action {
+	border-top: var(--ui-border-width-thin) solid var(--ui-color-divider-vibrant-accent);
+}
+
+.intranet-avatar-widget-cowork__description {
+	min-width: 0;
+	font-size: var(--ui-font-size-md);
+	line-height: var(--ui-size-lg);
+	color: var(--ui-color-base-2);
+	overflow-wrap: anywhere;
+}
+
+.intranet-avatar-widget-cowork .ui-btn.intranet-avatar-widget-cowork__button {
+	--ui-btn-height: var(--ui-size-3xl);
+	--ui-btn-font-weight: var(--ui-font-weight-semi-bold);
+	flex-shrink: 0;
+	box-sizing: border-box;
+	min-width: 78px;
+	font-family: inherit;
+}
+
 .intranet-avatar-widget-main-tool__counter-wrapper {
 	position: absolute;
 	left: 70px;
 	top: -5px;
 }
 
+@font-face {
+	font-family: 'IntranetAvatarWidgetTTTravels';
+	src: url(../images/tt-travels-text-extrabold.ttf) format('truetype');
+	font-weight: 800;
+	font-display: swap;
+}
+
 .intranet-avatar-widget-annual-summary-tool__wrapper {
-	border: 0;
-	padding: 0;
-	font: inherit;
-	cursor: pointer;
-	border-radius: 16px;
 	display: flex;
 	flex-direction: row;
-	align-items: center;
-	justify-content: center;
-	background-image: linear-gradient(
-			281deg,
-			#A5E4FF -36.79%,
-			#08A6FF 34.01%,
-			#143AFF 79.28%
-	);
 	position: relative;
+	align-items: flex-end;
+	justify-content: flex-start;
+	height: 74px;
+	padding: 25px 8px 8px;
+	border: 0;
+	border-radius: 16px;
+	font: inherit;
+	background: none;
+	cursor: pointer;
 	overflow: visible;
 	z-index: 1;
 }
@@ -538,82 +631,126 @@ html[data-input-modality="keyboard"]
 
 .intranet-avatar-widget-annual-summary-tool__background {
 	position: absolute;
-	right: 0;
-	top: 0;
-	height: 100%;
-	width: 100%;
-	border-radius: inherit;
+	inset: 25px 0 0;
+	border-radius: 16px;
+	background: #12112f;
 	overflow: hidden;
+	pointer-events: none;
 }
 
 .intranet-avatar-widget-annual-summary-tool__background:after {
 	content: '';
 	position: absolute;
-	height: 50px;
-	width: 155px;
-	right: 0;
-	top: 0;
-	background-image:  image-set(
-			url(../images/annual-summary-spiral.webp) 1x,
-			url(../images/annual-summary-spiral@2x.webp) 2x
-	);
-	transition: transform 0.7s;
-	transform-origin: top right;
+	left: -6.79%;
+	top: -415px;
+	width: 114.1%;
+	height: 663.7px;
+	background-image: var(--intranet-annual-summary-background,
+		url(../images/intranet-avatar-widget-annual-summary-background.webp));
+	background-position: center;
+	background-size: cover;
+	filter: blur(6px);
 }
 
-.intranet-avatar-widget-annual-summary-tool__wrapper:hover .intranet-avatar-widget-annual-summary-tool__background:after {
-	transform: scale(1.08);
-}
-
-.intranet-avatar-widget-annual-summary-tool__wrapper:before {
-	content: '';
-	position: absolute;
-	height: 49px;
-	width: 43px;
-	left: -5px;
-	bottom: -19px;
-	background-image: image-set(
-			url(../images/annual-summary-arrow.webp) 1x,
-			url(../images/annual-summary-arrow@2x.webp) 2x
-	);
-	transition: transform 0.7s;
-}
-
-.intranet-avatar-widget-annual-summary-tool__wrapper:hover:before {
-	transform: translate(4px, -8px);
-}
-
-.intranet-avatar-widget-annual-summary-tool__wrapper:after {
-	content: '';
-	position: absolute;
-	height: 43px;
-	width: 43px;
-	right: 12px;
-	top: -25px;
-	background-image: image-set(
-			url(../images/annual-summary-check.webp) 1x,
-			url(../images/annual-summary-check@2x.webp) 2x
-	);
-	transition: transform 0.7s;
-}
-
-.intranet-avatar-widget-annual-summary-tool__wrapper:hover:after {
-	transform: translate(-6px, 6px);
+.intranet-avatar-widget-annual-summary-tool__pill {
+	display: flex;
+	position: relative;
+	align-items: center;
+	width: 100%;
+	height: 33px;
+	padding: 6px 8px;
+	border-radius: 12px;
+	box-sizing: border-box;
+	background: var(--ui-color-bg-content-primary);
 }
 
 .intranet-avatar-widget-annual-summary-tool__title {
-	font-size: var(--ui-font-size-2xl);
-	font-weight: var(--ui-font-weight-semi-bold);
-	color: #FFFFFF;
-	position: relative;
+	color: #12112f;
+	font-family: 'IntranetAvatarWidgetTTTravels', var(--ui-font-family-system);
+	font-size: 21px;
+	font-weight: var(--ui-font-weight-extra-bold);
+	line-height: 21px;
+	letter-spacing: -0.42px;
 }
 
-.intranet-avatar-widget-annual-summary-tool__title:after {
-	content: '';
-	width: 9px;
-	height: 9px;
+.intranet-avatar-widget-annual-summary-tool__illustration {
 	position: absolute;
-	top: 4px;
-	right: -10px;
-	background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg width='9' height='9' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M3.998 5.002h2.5v-1h-1.5v-1.75h-1v2.75z' fill='%23fff'/%3E%3Cpath fill-rule='evenodd' clip-rule='evenodd' d='M4.5 0a4.5 4.5 0 100 9 4.5 4.5 0 000-9zm0 8a3.5 3.5 0 110-7 3.5 3.5 0 010 7z' fill='%23fff'/%3E%3C/svg%3E");
+	right: var(--intranet-annual-summary-right, 3.74%);
+	top: var(--intranet-annual-summary-top, 0);
+	width: var(--intranet-annual-summary-width, 118.2px);
+	height: var(--intranet-annual-summary-height, 84px);
+	background-image: var(--intranet-annual-summary-art,
+		url(../images/intranet-avatar-widget-annual-summary-crown.webp));
+	background-position: center;
+	background-size: contain;
+	background-repeat: no-repeat;
+	pointer-events: none;
+	animation: intranet-avatar-widget-annual-summary-float 5s ease-in-out infinite;
+	transition: scale 200ms ease;
+}
+
+.intranet-avatar-widget-annual-summary-tool__wrapper:hover .intranet-avatar-widget-annual-summary-tool__illustration {
+	scale: 1.06;
+}
+
+.intranet-avatar-widget-annual-summary-tool__wrapper--polaroid {
+	--intranet-annual-summary-background:
+		url(../images/intranet-avatar-widget-annual-summary-background-polaroid.webp);
+	--intranet-annual-summary-art: url(../images/intranet-avatar-widget-annual-summary-polaroid.webp);
+	--intranet-annual-summary-right: 6.8715%;
+	--intranet-annual-summary-top: -9.5px;
+	--intranet-annual-summary-width: 89.7px;
+	--intranet-annual-summary-height: 119.6px;
+}
+
+.intranet-avatar-widget-annual-summary-tool__wrapper--headphones {
+	--intranet-annual-summary-background:
+		url(../images/intranet-avatar-widget-annual-summary-background-headphones.webp);
+	--intranet-annual-summary-art: url(../images/intranet-avatar-widget-annual-summary-headphones.webp);
+	--intranet-annual-summary-right: 6.8715%;
+	--intranet-annual-summary-top: -9.5px;
+	--intranet-annual-summary-width: 89.7px;
+	--intranet-annual-summary-height: 119.6px;
+}
+
+.intranet-avatar-widget-annual-summary-tool__wrapper--boot {
+	--intranet-annual-summary-background:
+		url(../images/intranet-avatar-widget-annual-summary-background-boot.webp);
+	--intranet-annual-summary-art: url(../images/intranet-avatar-widget-annual-summary-boot.webp);
+	--intranet-annual-summary-right: 5.1676%;
+	--intranet-annual-summary-top: -7.2px;
+	--intranet-annual-summary-width: 101.9px;
+	--intranet-annual-summary-height: 115.1px;
+}
+
+.intranet-avatar-widget-annual-summary-tool__wrapper--horn {
+	--intranet-annual-summary-background:
+		url(../images/intranet-avatar-widget-annual-summary-background-horn.webp);
+	--intranet-annual-summary-art: url(../images/intranet-avatar-widget-annual-summary-horn.webp);
+	--intranet-annual-summary-right: 6.6760%;
+	--intranet-annual-summary-top: -11.6px;
+	--intranet-annual-summary-width: 97.3px;
+	--intranet-annual-summary-height: 122.8px;
+}
+
+.intranet-avatar-widget-annual-summary-tool__wrapper--vinyl {
+	--intranet-annual-summary-background:
+		url(../images/intranet-avatar-widget-annual-summary-background-vinyl.webp);
+	--intranet-annual-summary-art: url(../images/intranet-avatar-widget-annual-summary-vinyl.webp);
+	--intranet-annual-summary-right: 7.3464%;
+	--intranet-annual-summary-top: -5.5px;
+	--intranet-annual-summary-width: 101.5px;
+	--intranet-annual-summary-height: 104.5px;
+}
+
+@keyframes intranet-avatar-widget-annual-summary-float {
+	0%, 100% { transform: translateY(0) rotate(-2.5deg); }
+	50% { transform: translateY(-8px) rotate(2.5deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.intranet-avatar-widget-annual-summary-tool__illustration {
+		animation: none;
+		transition: none;
+	}
 }

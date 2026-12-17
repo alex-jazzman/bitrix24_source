@@ -51,5 +51,6 @@ $MESS["IM_ENTITY_SELECTOR_ATTACH_TO_COLLAB_V2_CONFIRM_TEXT"] = "Все учас�
 $MESS["IM_ENTITY_SELECTOR_ATTACH_TO_COLLAB_V2_CONFIRM_BUTTON"] = "Да, добавить";
 $MESS["IM_ENTITY_SELECTOR_ATTACH_TO_COLLAB_V2_CANCEL_BUTTON"] = "Отмена";
 $MESS['IM_ENTITY_SELECTOR_FORWARD_RECIPIENT_LIMIT_REACHED'] = 'Выбрано 20 получателей — это максимум';
-$MESS['IM_ENTITY_SELECTOR_FORWARD_SELECTED_COUNT'] = 'Выбрано: #COUNT#';
 $MESS['IM_ENTITY_SELECTOR_FORWARD_SUBMIT'] = 'Переслать';
+$MESS['IM_ENTITY_SELECTOR_FORWARD_PICKING_MODE_ON'] = 'Выбор нескольких получателей. Нажатие на строку отмечает получателя';
+$MESS['IM_ENTITY_SELECTOR_FORWARD_PICKING_MODE_OFF'] = 'Все отметки сняты. Нажатие на строку открывает чат';

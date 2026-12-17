@@ -1,33 +1,24 @@
-import { Text } from 'main.core';
+import { Event, Text } from 'main.core';
 import { type Store } from 'ui.vue3.vuex';
 
-import { LimitFeatureId, Model } from 'booking.const';
-import { Core } from 'booking.core';
+import { EventName, LimitFeatureId, Model } from 'booking.const';
+import { bookingStore } from 'booking.lib.store';
 import { BookingAnalytics } from 'booking.lib.analytics';
+import { deepToRaw } from 'booking.lib.deep-to-raw';
 import { limit } from 'booking.lib.limit';
 import { type BookingModel } from 'booking.model.bookings';
 import { type ClientData } from 'booking.model.clients';
-import { type Cell, type Intersections } from 'booking.model.interface';
+import { type Intersections } from 'booking.model.interface';
 import { type ResourceModel } from 'booking.model.resources';
 import { type WaitListItemModel } from 'booking.model.wait-list';
-import { bookingService } from 'booking.provider.service.booking-service';
-import { waitListService } from 'booking.provider.service.wait-list-service';
+import { bookingFeature } from 'booking.feature.booking';
+import { waitListFeature } from 'booking.feature.wait-list';
 
-type MoveBookingOnGridParams = {
-	bookingId: number | string,
-	resourceId: number,
-	cell: Cell,
-};
-
-type CreateBookingFromWaitListItemParams = {
-	waitListItemId: number,
-	cell: Cell,
-};
-
-type EditingState = {
-	editingBookingId: number | string,
-	editingWaitListItemId: number | string,
-};
+import {
+	type CreateBookingFromWaitListItemParams,
+	type EditingState,
+	type MoveBookingOnGridParams,
+} from './types';
 
 class DragActions
 {
@@ -61,7 +52,7 @@ class DragActions
 			return;
 		}
 
-		await bookingService.update({
+		await bookingFeature.update({
 			id: booking.id,
 			dateFromTs: cell.fromTs,
 			dateToTs: cell.toTs,
@@ -79,6 +70,9 @@ class DragActions
 			return;
 		}
 
+		// Taken before the conversion runs: the event tells what left the resource, not what is left of it.
+		const bookingBeforeConversion: BookingModel = deepToRaw(booking);
+
 		const editingState: EditingState = {
 			editingBookingId: this.#editingBookingId,
 			editingWaitListItemId: this.#editingWaitListItemId,
@@ -90,7 +84,7 @@ class DragActions
 			await this.#setEditingWaitListItemId(bookingId);
 		}
 
-		const result = await waitListService.createFromBooking(
+		const result = await waitListFeature.createFromBooking(
 			bookingId,
 			{
 				id: this.#getTemporaryItemId(),
@@ -111,6 +105,9 @@ class DragActions
 
 			return;
 		}
+
+		// On the server the conversion deletes the booking, so listeners of deletions must hear about it.
+		Event.EventEmitter.emit(EventName.DeleteBooking, { booking: bookingBeforeConversion });
 
 		BookingAnalytics.sendAddWaitListItem();
 
@@ -142,7 +139,7 @@ class DragActions
 			await this.#setEditingBookingId(waitListItemId);
 		}
 
-		const result = await bookingService.createFromWaitListItem(waitListItemId, {
+		const result = await bookingFeature.createFromWaitListItem(waitListItemId, {
 			id: `wl${waitListItemId}`,
 			clients,
 			primaryClient: clients.length > 0 ? clients[0] : undefined,
@@ -219,7 +216,7 @@ class DragActions
 
 	get #store(): Store
 	{
-		return Core.getStore();
+		return bookingStore.get();
 	}
 
 	get #editingBookingId(): number | string

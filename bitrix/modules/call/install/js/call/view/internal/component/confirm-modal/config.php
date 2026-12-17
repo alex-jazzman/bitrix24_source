@@ -1,0 +1,15 @@
+<?php
+if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
+{
+    die();
+}
+
+return [
+    'js' => './dist/confirm-modal.bundle.js',
+    'css' => './dist/confirm-modal.bundle.css',
+    'rel' => [
+		'main.core',
+		'ui.dialogs.messagebox',
+	],
+    'skip_core' => false,
+];

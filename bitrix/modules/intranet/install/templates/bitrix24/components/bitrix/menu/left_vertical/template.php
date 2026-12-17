@@ -1,11 +1,13 @@
 <?php
 
 use Bitrix\Intranet\Integration\Templates\Air\AirTemplate;
+use Bitrix\Intranet\UI\LeftMenu\EntryLink;
 use Bitrix\Intranet\UI\LeftMenu\Menu;
 use Bitrix\Intranet\UI\LeftMenu\MenuItem\ItemUserFavorites;
 use Bitrix\Main\Config\Option;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\ModuleManager;
+use Bitrix\Main\UI\Extension;
 use Bitrix\UI\Counter\Counter;
 use Bitrix\UI\Counter\CounterSize;
 
@@ -21,6 +23,12 @@ CJSCore::Init([
 	'ui.system.skeleton',
 	'main.loader',
 ]);
+
+if (Extension::getConfig('intranet.invitation-popup') !== null)
+{
+	Extension::load('intranet.invitation-popup');
+}
+
 $isCompositeMode = defined("USE_HTML_STATIC_CACHE") ? true : false;
 $this->setFrameMode(true);
 
@@ -316,6 +324,11 @@ $showAiAssistantWidget = ModuleManager::isModuleInstalled('aiassistant')
 							</button><?
 						endif;
 
+						if ($item['ID'] === 'menu_vibecode')
+						{
+							Extension::load('vibecodeconnector.open-platform');
+						}
+
 						if ($isGroup):
 						?><button type="button"
 							class="menu-item-link"
@@ -325,7 +338,7 @@ $showAiAssistantWidget = ModuleManager::isModuleInstalled('aiassistant')
 						else:
 						?><a
 							class="menu-item-link"
-							href="<?=(isset($item["PARAMS"]["onclick"])) ? "javascript:void(0)" : htmlspecialcharsbx($curLink)?>"
+							href="<?=(isset($item["PARAMS"]["onclick"])) ? "javascript:void(0)" : htmlspecialcharsbx(EntryLink::build($curLink, $item["PARAMS"]))?>"
 							aria-label="<?=$itemAriaLabel?>"
 							<?if (isset($item["OPEN_IN_NEW_PAGE"]) && ($item["OPEN_IN_NEW_PAGE"] === "Y")):?>
 								target="_blank"
@@ -338,6 +351,8 @@ $showAiAssistantWidget = ModuleManager::isModuleInstalled('aiassistant')
 							<?endif?>
 							onclick="<?if (isset($item["PARAMS"]["onclick"])):?>
 								<?=htmlspecialcharsbx($item["PARAMS"]["onclick"])?>
+							<?elseif ($item['ID'] === 'menu_vibecode'):?>
+								BX.Vibecodeconnector.openPlatform(event);
 							<?endif?>"><?
 						endif;
 							?><span class="menu-item-icon-box"><span class="menu-item-icon ui-icon-set__scope" aria-hidden="true"></span></span><?

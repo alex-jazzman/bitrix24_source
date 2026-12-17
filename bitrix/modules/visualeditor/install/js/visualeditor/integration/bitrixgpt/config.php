@@ -6,7 +6,6 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 
 return [
     'js' => './dist/bitrixgpt.bundle.js',
-    'css' => './dist/bitrixgpt.bundle.css',
     'rel' => [
 		'im.public',
 		'im.v2.application.core',

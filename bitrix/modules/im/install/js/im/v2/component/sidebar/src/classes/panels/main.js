@@ -36,7 +36,6 @@ const BlockToServices = Object.freeze({
 	[SidebarMainPanelBlock.chat]: [SidebarDetailBlock.members, SidebarDetailBlock.sharedLink],
 	[SidebarMainPanelBlock.copilot]: [SidebarDetailBlock.members, SidebarDetailBlock.sharedLink],
 	[SidebarMainPanelBlock.task]: [SidebarDetailBlock.members],
-	[SidebarMainPanelBlock.copilotInfo]: [SidebarDetailBlock.favorite],
 	[SidebarMainPanelBlock.info]: [SidebarDetailBlock.favorite, SidebarDetailBlock.link],
 	[SidebarMainPanelBlock.fileList]: [SidebarDetailBlock.file],
 	[SidebarMainPanelBlock.fileUnsortedList]: [SidebarDetailBlock.fileUnsorted],

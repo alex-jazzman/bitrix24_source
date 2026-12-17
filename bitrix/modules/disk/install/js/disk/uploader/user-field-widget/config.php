@@ -5,6 +5,7 @@ use Bitrix\Disk\Document\Flipchart\Configuration;
 use Bitrix\Disk\Document\LocalDocumentController;
 use Bitrix\Disk\Driver;
 use Bitrix\Disk\Integration\Bitrix24Manager;
+use Bitrix\Disk\Public\Features\FilesTerminologyFlag;
 use Bitrix\Main\Config\Feature;
 use Bitrix\Main\Loader;
 
@@ -58,6 +59,7 @@ return [
 	'css' => 'dist/disk.uploader.uf-file.bundle.css',
 	'rel' => [
 		'disk.document',
+		'disk.thumbnail',
 		'main.core',
 		'main.core.events',
 		'main.popup',
@@ -85,5 +87,7 @@ return [
 		'importFeatureId' => 'disk_import_cloud_files',
 		'isBoardsEnabled' => $isBoardsEnabled,
 		'isPickerCloudSourcesEnabled' => $isPickerCloudSourcesEnabled,
+		'filesTerminologyEnabled' => class_exists(FilesTerminologyFlag::class)
+			&& Feature::isEnabled(FilesTerminologyFlag::class),
 	],
 ];

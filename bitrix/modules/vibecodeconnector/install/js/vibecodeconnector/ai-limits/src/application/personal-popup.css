@@ -1,0 +1,28 @@
+.vibecodeconnector-ai-limits-personal-popup {
+	max-width: calc(100vw - 32px);
+}
+
+.vibecodeconnector-ai-limits-personal-popup__content {
+	position: relative;
+	max-height: calc(100dvh - 96px);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	border-radius: var(--ui-border-radius-2xl);
+}
+
+.vibecodeconnector-ai-limits-personal-popup .vibecodeconnector-ai-limits-personal > h1 {
+	padding-right: var(--ui-space-inset-xl);
+}
+
+.vibecodeconnector-ai-limits-personal-popup.--widget-subsection
+	.vibecodeconnector-ai-limits-personal > h1 {
+	padding-left: var(--ui-space-inset-3xl);
+	padding-right: 0;
+}
+
+
+.vibecodeconnector-ai-limits-personal-popup__back {
+	position: absolute;
+	top: var(--ui-space-stack-md);
+	left: var(--ui-space-inline-md);
+}

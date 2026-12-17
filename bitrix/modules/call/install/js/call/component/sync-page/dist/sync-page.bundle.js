@@ -101,9 +101,91 @@ this.BX.Call = this.BX.Call || {};
 	`
 	};
 
+	// The outcome of ajax.runAction for a failure without an answer of the controller
+	function createNetworkError(reason) {
+		return {
+			status: 'error',
+			data: {
+				ajaxRejectData: reason
+			},
+			errors: [{
+				code: 'NETWORK_ERROR',
+				message: 'Network error'
+			}]
+		};
+	}
+
+	/**
+	 * Repeats ajax.runAction for a controller action over fetch: the same URL, headers and form body,
+	 * the same outcome objects, one repeat with the new token after invalid_csrf, onAjaxFailure on auth and status.
+	 * WebKit does not carry the click's user activation through an XMLHttpRequest callback, a fetch promise keeps it.
+	 */
+	function fetchControllerAction(action, data, isCsrfRetry = false) {
+		const url = `/bitrix/services/main/ajax.php?action=${encodeURIComponent(action)}`;
+		const headers = {
+			'Bx-ajax': 'true',
+			'Content-Type': 'application/x-www-form-urlencoded',
+			'X-Bitrix-Csrf-Token': main_core.Loc.getMessage('bitrix_sessid') ?? ''
+		};
+		if (main_core.Loc.hasMessage('SITE_ID')) {
+			headers['X-Bitrix-Site-Id'] = main_core.Loc.getMessage('SITE_ID');
+		}
+		const body = main_core.ajax.prepareData(data);
+		const reportFailure = (reason, httpStatus) => {
+			main_core.Event.EventEmitter.emit('onAjaxFailure', new main_core.Event.BaseEvent({
+				compatData: [reason, httpStatus, {
+					url,
+					method: 'POST',
+					data: body
+				}]
+			}));
+		};
+		return window.fetch(url, {
+			method: 'POST',
+			credentials: 'same-origin',
+			headers,
+			body
+		}).then(response => {
+			let failed = true;
+			if (!response.ok) {
+				reportFailure('status', response.status);
+			} else if (response.headers?.get('X-Bitrix-Ajax-Status') === 'Authorize') {
+				reportFailure('auth', response.status);
+			} else {
+				failed = false;
+			}
+			return response.json().then(answer => {
+				if (failed) {
+					throw answer;
+				}
+				return answer;
+			});
+		}).then(answer => {
+			const csrfError = main_core.Type.isPlainObject(answer) && main_core.Type.isArray(answer.errors) ? answer.errors.find(error => error?.code === 'invalid_csrf' && error.customData?.csrf) : null;
+			if (csrfError && !isCsrfRetry) {
+				main_core.Loc.setMessage('bitrix_sessid', csrfError.customData.csrf);
+				return fetchControllerAction(action, data, true);
+			}
+			if (!main_core.Type.isPlainObject(answer) || answer.status !== 'success') {
+				throw answer;
+			}
+			return answer;
+		}).catch(reason => {
+			if (main_core.Type.isPlainObject(reason) && reason.status && Object.hasOwn(reason, 'data')) {
+				throw reason;
+			}
+			throw createNetworkError(reason);
+		});
+	}
+
+	const CREATE_CHAT_ACTION = 'call.Call.createChatForCall';
+	// A repeated click within this time after a started Sync call goes to the same chat instead of a new empty one
+	const SYNC_CHAT_KEEP_TIMEOUT_MS = 30000;
 	class SyncPageService {
 		#actionMap;
 		#isStarting = false;
+		#syncChat = null;
+		#syncChatForgetTimeoutId = null;
 		#isOpeningMeetingForm = false;
 		#isOpeningFreeSlots = false;
 		#meetingFormLauncher = null;
@@ -125,6 +207,109 @@ this.BX.Call = this.BX.Call || {};
 			if (this.#isStarting) {
 				return;
 			}
+
+			// Decided in the click, before any request: the tab of Sync opens only while the click is in effect
+			if (!this.#isSyncCallChosen()) {
+				// A legacy call of the user elsewhere is seen only by this check, not by startSyncCall in the kept chat
+				this.#forgetSyncChat();
+				await this.#startLegacyCall();
+				return;
+			}
+			if (this.#syncChat) {
+				try {
+					this.#startSyncCallInChat(this.#syncChat);
+				} catch (error) {
+					call_adapter_logger.Logger.error('SyncPage: failed to start Sync call', error);
+					this.#notifyStartCallError();
+				}
+				return;
+			}
+			await this.#startSyncCallInNewChat();
+		}
+		#isSyncCallChosen() {
+			return main_core.Type.isFunction(im_public.Messenger?.isSyncPrimaryCall) && main_core.Type.isFunction(im_public.Messenger?.startSyncCall) && im_public.Messenger.isSyncPrimaryCall('chat', {
+				beforeRequest: true
+			}) === true;
+		}
+		async #startSyncCallInNewChat() {
+			this.#isStarting = true;
+			try {
+				const chatPromise = this.#requestSyncChat();
+				// Started before any await, as on the legacy path: the clipboard write needs the click's activation
+				const copyResultPromise = this.#copyGuestLink(chatPromise.then(chat => chat?.guestLink));
+				const chat = await chatPromise;
+				const chatId = Number(chat?.chatId);
+				if (!Number.isInteger(chatId) || chatId <= 0 || chat.dialogId !== `chat${chatId}`) {
+					this.#notifyStartCallError();
+					return;
+				}
+
+				// Nothing is awaited between the response and the start: the click's activation must still be in effect
+				this.#startSyncCallInChat({
+					chatId,
+					dialogId: chat.dialogId,
+					copyResultPromise,
+					isCopyResultNotified: false
+				});
+			} catch (error) {
+				call_adapter_logger.Logger.error('SyncPage: failed to start Sync call', error);
+				this.#notifyStartCallError();
+			} finally {
+				this.#isStarting = false;
+			}
+		}
+		#requestSyncChat() {
+			// WebKit does not carry the click's activation through an XMLHttpRequest callback, so the tab of Sync
+			// would be blocked as a popup; Safari and any browser on iOS ask the chat over fetch
+			if (main_core.Browser.isSafari() || main_core.Browser.isIOS()) {
+				return fetchControllerAction(CREATE_CHAT_ACTION, {}).then(answer => answer.data);
+			}
+
+			// The rest client returns BX.Promise, its result is taken over by a native promise
+			return Promise.resolve(new rest_client.RestClient().callMethod(CREATE_CHAT_ACTION, {})).then(response => response.data());
+		}
+		#startSyncCallInChat(syncChat) {
+			if (!im_public.Messenger.startSyncCall(syncChat.chatId)) {
+				// The click is no longer in effect: the chat is kept until a started call, without a new request
+				this.#keepSyncChat(syncChat, false);
+				this.#notifyClickAgain();
+				return;
+			}
+
+			// The copy result is reported once per chat: a repeated start within the kept time does not repeat it
+			this.#keepSyncChat({
+				...syncChat,
+				isCopyResultNotified: true
+			}, true);
+			this.#openSyncChat(syncChat.dialogId);
+			if (!syncChat.isCopyResultNotified) {
+				void syncChat.copyResultPromise.then(result => this.#notifyGuestLinkCopyResult(result));
+			}
+		}
+		#keepSyncChat(syncChat, isStarted) {
+			this.#forgetSyncChat();
+			this.#syncChat = syncChat;
+			if (isStarted) {
+				this.#syncChatForgetTimeoutId = setTimeout(() => this.#forgetSyncChat(), SYNC_CHAT_KEEP_TIMEOUT_MS);
+			}
+		}
+		#forgetSyncChat() {
+			clearTimeout(this.#syncChatForgetTimeoutId);
+			this.#syncChatForgetTimeoutId = null;
+			this.#syncChat = null;
+		}
+		#openSyncChat(dialogId) {
+			// Sync has already started: a failure to open the chat is not a failure to start the call
+			const logError = error => {
+				call_adapter_logger.Logger.error('SyncPage: failed to open the chat of Sync call', error);
+			};
+			try {
+				im_public.Messenger.openChat(dialogId).catch(logError);
+			} catch (error) {
+				logError(error);
+			}
+		}
+		async #startLegacyCall() {
 			this.#isStarting = true;
 			try {
 				const restClient = new rest_client.RestClient();
@@ -200,6 +385,12 @@ this.BX.Call = this.BX.Call || {};
 				content: main_core.Loc.getMessage('CALL_SYNC_PAGE_GUEST_LINK_COPIED'),
 				autoHideDelay: 5000,
 				useAirDesign: true
+			});
+		}
+		#notifyClickAgain() {
+			BX.UI.Notification.Center.notify({
+				content: main_core.Loc.getMessage('CALL_SYNC_PAGE_START_CALL_CLICK_AGAIN'),
+				autoHideDelay: 5000
 			});
 		}
 		#notifyStartCallError() {

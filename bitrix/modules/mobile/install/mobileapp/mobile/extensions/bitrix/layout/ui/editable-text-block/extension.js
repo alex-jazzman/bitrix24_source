@@ -99,6 +99,7 @@ jn.define('layout/ui/editable-text-block', (require, exports, module) => {
 				useBBCodeEditor,
 				onClick: () => this.openEditor(),
 				onLongClick: () => this.openEditor(),
+				onLinkClick: ({ url }) => inAppUrl.open(url),
 			};
 
 			if (useBBCodeEditor)

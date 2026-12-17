@@ -210,6 +210,31 @@
 	cursor: pointer;
 }
 
+/* a value with values of the host behind it: the sign of the right stands after the value, in one line */
+.ui-access-rights-v2-column-item-marked {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-inline-xs, 8px);
+	min-width: 0;
+	max-width: 100%;
+}
+
+/* the value keeps one line beside the sign and takes the room the sign leaves, not a share of the line */
+.ui-access-rights-v2-column-item .ui-access-rights-v2-column-item-marked > :first-child {
+	min-width: 0;
+	max-width: none;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.ui-access-rights-v2-value-marker {
+	display: inline-flex;
+	flex-shrink: 0;
+	--ui-icon-set__icon-color: var(--ui-color-base-3);
+}
+
 .ui-access-rights-v2-section-head .ui-access-rights-v2-column-item {
 	align-items: center;
 	flex-direction: row;

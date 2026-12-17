@@ -1,18 +1,18 @@
 /* Fields */
 .crm-webform-script-tab-body-container {
 	padding: 15px;
-	border: 1px solid #c8cfd5;
+	border: 1px solid var(--ui-color-raw-border-ccd, #c8cfd5);
 	border-top: 0;
 }
 
 .popup-window-content .crm-webform-script-tab-body-container {
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 }
 
 .crm-webform-script-tab-container {
 	position: relative;
 	min-height: 40px;
-	border-bottom: 1px solid #c8cfd5;
+	border-bottom: 1px solid var(--ui-color-raw-border-ccd, #c8cfd5);
 	-webkit-box-sizing: border-box;
 	-moz-box-sizing: border-box;
 	box-sizing: border-box;
@@ -24,7 +24,7 @@
 
 .crm-webform-script-tab-body-item-container {
 	padding: 20px;
-	background: #eef2f4;
+	background: var(--ui-color-raw-bg-eff, #eef2f4);
 	overflow: hidden;
 	border-radius: 2px;
 }
@@ -43,7 +43,7 @@
 	-moz-border-radius: 2px 2px 0 0;
 	border-radius: 2px 2px 0 0;
 	font: var(--ui-font-weight-bold) 13px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	background: rgba(83,92,105, .09);
+	background: var(--ui-color-raw-bg-556-a1, rgba(83,92,105, .09));
 	text-align: center;
 	cursor: pointer;
 	-webkit-box-sizing: border-box;
@@ -57,21 +57,21 @@
 }
 
 .popup-window-content .crm-webform-script-tab-item {
-	border-bottom: 1px solid #c8cfd5;
-	background: #EEF2F4;
+	border-bottom: 1px solid var(--ui-color-raw-border-ccd, #c8cfd5);
+	background: var(--ui-color-raw-bg-eff, #EEF2F4);
 }
 
 .crm-webform-script-tab-item-active {
-	background: #f8f9fa;
-	border: 1px solid #c8cfd5;
-	border-bottom: 1px solid #f8f9fa;
+	background: var(--ui-color-raw-bg-fff, #f8f9fa);
+	border: 1px solid var(--ui-color-raw-border-ccd, #c8cfd5);
+	border-bottom: 1px solid var(--ui-color-raw-border-fff, #f8f9fa);
 	-webkit-border-radius: 2px 2px 0 0;
 	-moz-border-radius: 2px 2px 0 0;
 	border-radius: 2px 2px 0 0;
 }
 
 .popup-window-content .crm-webform-script-tab-item-active {
-	background: #fff;
+	background: var(--ui-color-raw-bg-fff, #fff);
 	border-bottom: none;
 }
 
@@ -81,7 +81,7 @@
 
 .popup-window-content .crm-webform-script-tab-body-item-subtitle {
 	font: 14px/16px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #80868E;
+	color: var(--ui-color-raw-text-888, #80868E);
 }
 
 .crm-webform-script-tab-body-item-subtitle:first-child {
@@ -98,10 +98,10 @@
 	height: 100%;
 	padding: 12px 17px;
 	border-radius: 2px;
-	border: 1px solid #caced7;
-	background: #fff;
+	border: 1px solid var(--ui-color-raw-border-ccd, #caced7);
+	background: var(--ui-color-raw-bg-fff, #fff);
 	font: 13px/18px var(--ui-font-family-primary, var(--ui-font-family-helvetica));
-	color: #2a2a2a;
+	color: var(--ui-color-raw-text-222, #2a2a2a);
 	-webkit-box-sizing: border-box;
 	-moz-box-sizing: border-box;
 	box-sizing: border-box;
@@ -143,7 +143,7 @@
 	width: 232px;
 	height: 187px;
 	border-radius: 2px;
-	background-color: rgba(59,200,245,.4);
+	background-color: var(--ui-color-raw-bg-3cf-a6, rgba(59,200,245,.4));
 	background-repeat: no-repeat;
 	background-position: cover;
 	overflow: hidden;
@@ -152,7 +152,7 @@
 .crm-webform-script-code-settings {
 	padding: 10px;
 	margin: 10px 0 0 0;
-	background: #eef2f4;
+	background: var(--ui-color-raw-bg-eff, #eef2f4);
 }
 
 .crm-webform-script-code-setting {

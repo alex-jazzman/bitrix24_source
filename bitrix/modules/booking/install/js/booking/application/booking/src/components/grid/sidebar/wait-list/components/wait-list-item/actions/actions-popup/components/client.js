@@ -1,6 +1,6 @@
 import { Client } from 'booking.component.actions-popup';
 import { Model } from 'booking.const';
-import { waitListService } from 'booking.provider.service.wait-list-service';
+import { waitListFeature } from 'booking.feature.wait-list';
 import type { WaitListItemModel } from 'booking.model.wait-list';
 import type {
 	AddClientsPayload,
@@ -30,21 +30,21 @@ export const WaitListItemClient = {
 	methods: {
 		async addClients({ clients }: AddClientsPayload): Promise<void>
 		{
-			await waitListService.update({
+			await waitListFeature.update({
 				id: this.waitListItem.id,
 				clients,
 			});
 		},
 		async updateClients({ clients }: UpdateClientsPayload): Promise<void>
 		{
-			await waitListService.update({
+			await waitListFeature.update({
 				id: this.waitListItem.id,
 				clients,
 			});
 		},
 		async updateNote({ note }: UpdateNotePayload): Promise<void>
 		{
-			await waitListService.update({
+			await waitListFeature.update({
 				id: this.waitListItem.id,
 				note,
 			});

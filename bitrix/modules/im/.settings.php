@@ -52,6 +52,9 @@ return [
 			'Im.GuestInviteEmailTransport' => [
 				'className' => \Bitrix\Im\V2\SharingLink\Transport\DefaultGuestInviteEmailTransport::class,
 			],
+			'Im.Search.EntitySelectorAllowlist' => [
+				'className' => \Bitrix\Im\V2\Integration\UI\EntitySelector\EntitySelectorAllowlist::class,
+			],
 		],
 		'readonly' => true,
 	],

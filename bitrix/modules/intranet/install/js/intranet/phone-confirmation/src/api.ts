@@ -124,7 +124,7 @@ const isFilledObject = (value: unknown): value is Record<string, unknown> => (
 const isNetworkSocketConfig = (value: unknown): value is NetworkSocketConfig => (
 	isFilledObject(value)
 	&& Type.isStringFilled(value.url)
-	&& typeof value.jsonRpc === 'boolean'
+	&& Type.isBoolean(value.jsonRpc)
 );
 
 const CAPTCHA_REQUIRED_CODE = 'captcha_required';

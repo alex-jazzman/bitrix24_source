@@ -1,0 +1,26 @@
+<?php
+$MESS['CRM_RELATED_FIELDS_ADD_INFO'] = 'Add details';
+$MESS['CRM_RELATED_FIELDS_ADD_MORE'] = 'Add more';
+$MESS['CRM_RELATED_FIELDS_CANCEL'] = 'Cancel';
+$MESS['CRM_RELATED_FIELDS_CHANGE'] = 'Change';
+$MESS['CRM_RELATED_FIELDS_CURRENCY_ARIA'] = '#TITLE#: currency';
+$MESS['CRM_RELATED_FIELDS_LOADING_ARIA'] = 'Loading field';
+$MESS['CRM_RELATED_FIELDS_LOAD_ERROR'] = 'Could not load field.';
+$MESS['CRM_RELATED_FIELDS_NO'] = 'No';
+$MESS['CRM_RELATED_FIELDS_NOT_SELECTED'] = 'Not selected';
+$MESS['CRM_RELATED_FIELDS_SAVE'] = 'Save';
+$MESS['CRM_RELATED_FIELDS_SAVE_ERROR'] = 'Could not save changes. Please try again.';
+$MESS['CRM_RELATED_FIELDS_SCOPE_COMMON'] = 'This field set will be saved to the common form view. All employees will see it.';
+$MESS['CRM_RELATED_FIELDS_SCOPE_CUSTOM'] = 'This field set will be saved to the form view for an employee group.';
+$MESS['CRM_RELATED_FIELDS_SCOPE_PERSONAL'] = 'This field set will be saved to your personal form view. Other employees will not see it.';
+$MESS['CRM_RELATED_FIELDS_SELECT'] = 'Select';
+$MESS['CRM_RELATED_FIELDS_SET_ALL_HIDDEN'] = 'All sections are hidden.';
+$MESS['CRM_RELATED_FIELDS_SET_CANCEL'] = 'Cancel';
+$MESS['CRM_RELATED_FIELDS_SET_DEFAULT'] = 'Reset to default';
+$MESS['CRM_RELATED_FIELDS_SET_EMPTY_TEXT'] = 'Try a different search. Fields are searched by name.';
+$MESS['CRM_RELATED_FIELDS_SET_EMPTY_TITLE'] = 'No fields found';
+$MESS['CRM_RELATED_FIELDS_SET_SEARCH'] = 'Search fields';
+$MESS['CRM_RELATED_FIELDS_SET_TITLE'] = 'Select fields to show';
+$MESS['CRM_RELATED_FIELDS_VALUE_TYPE_ARIA'] = '#TITLE#: type';
+$MESS['CRM_RELATED_FIELDS_WINDOW_CLOSE_ARIA'] = 'Close';
+$MESS['CRM_RELATED_FIELDS_YES'] = 'Yes';

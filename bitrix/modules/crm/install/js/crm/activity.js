@@ -842,6 +842,11 @@ if(typeof(BX.CrmActivityEditor) == 'undefined')
 							var eventParams = item ? item.getSettings() : { ID: id, completed: completed };
 							self._notifyActivityChange('UPDATE', eventParams, true);
 							BX.Crm.Activity.Planner.Manager.fireGlobalEvent('onAfterActivitySave', eventParams);
+							var activityId = Number(id);
+							if(!data['ERROR'] && Number.isInteger(activityId) && activityId > 0)
+							{
+								self._notifyOwnerUpdate(item ? item.getSettings() : null, self.getOwnerType(), self.getOwnerId());
+							}
 						}
 					}
 					else if (data['ERROR'])
@@ -1027,6 +1032,10 @@ if(typeof(BX.CrmActivityEditor) == 'undefined')
 								this.openActivityDialog(BX.CrmDialogMode.view, id, options, null);
 							}
 						}
+						else
+						{
+							BX.CrmActivityEditor.showClosedLetterError(data);
+						}
 					},
 					this
 				),
@@ -1075,6 +1084,10 @@ if(typeof(BX.CrmActivityEditor) == 'undefined')
 						{
 							this._handleActivityChange(data['ACTIVITY']);
 							this.openActivityDialog(BX.CrmDialogMode.edit, id, options, null);
+						}
+						else
+						{
+							BX.CrmActivityEditor.showClosedLetterError(data);
 						}
 					},
 					this
@@ -1728,6 +1741,33 @@ if(typeof(BX.CrmActivityEditor) == 'undefined')
 
 			this._handleActivityChange(settings);
 			this._notifyActivityChange((source && parseInt(source.getId()) > 0) ? 'UPDATE' : 'CREATE',  settings, true);
+			var activityId = Number(settings['ID']);
+			if(source && !params['ERROR'] && Number.isInteger(activityId) && activityId > 0)
+			{
+				this._notifyOwnerUpdate(settings, source.getOwnerType(), source.getOwnerId());
+			}
+		},
+		_notifyOwnerUpdate: function(settings, fallbackOwnerType, fallbackOwnerId)
+		{
+			var hasOwner = settings && typeof(settings['ownerType']) !== 'undefined'
+				&& typeof(settings['ownerID']) !== 'undefined';
+			var ownerType = hasOwner ? settings['ownerType'] : fallbackOwnerType;
+			var ownerId = hasOwner ? settings['ownerID'] : fallbackOwnerId;
+			if(typeof(ownerType) !== 'string')
+			{
+				return;
+			}
+
+			var entityTypeId = BX.CrmEntityType.resolveId(ownerType);
+			var entityId = Number(ownerId);
+			if(!BX.CrmEntityType.isDefined(entityTypeId) || !Number.isInteger(entityId) || entityId <= 0)
+			{
+				return;
+			}
+
+			BX.Crm.EntityEvent.fireUpdate(entityTypeId, entityId, '', {
+				updateSource: BX.Crm.EntityEvent.updateSources.activity
+			});
 		},
 		_handleActivityDialogClose: function(source)
 		{
@@ -1973,6 +2013,21 @@ if(typeof(BX.CrmActivityEditor) == 'undefined')
 
 			return null;
 		},
+		_notifyTaskOwnerUpdate: function(taskId, data)
+		{
+			var settings = data && !data['ERROR'] ? data['ACTIVITY'] : null;
+			var activityId = settings ? Number(settings['ID']) : 0;
+			var requestedTaskId = Number(taskId);
+			if(!Number.isInteger(activityId) || activityId <= 0
+				|| !Number.isInteger(requestedTaskId) || requestedTaskId <= 0
+				|| Number(settings['typeID']) !== BX.CrmActivityType.task
+				|| Number(settings['associatedEntityID']) !== requestedTaskId)
+			{
+				return;
+			}
+
+			this._notifyOwnerUpdate(null, this.getOwnerType(), this.getOwnerId());
+		},
 		_handleTaskAdd: function(taskId)
 		{
 			if(this.getType() === BX.CrmActivityEditorType.history || !this.isTaskTracingEnabled())
@@ -2004,6 +2059,7 @@ if(typeof(BX.CrmActivityEditor) == 'undefined')
 					onsuccess: function(data)
 					{
 						self._handleActivitySave(null, data);
+						self._notifyTaskOwnerUpdate(taskId, data);
 					},
 					onfailure: function(data)
 					{
@@ -2053,6 +2109,7 @@ if(typeof(BX.CrmActivityEditor) == 'undefined')
 							onsuccess: function(data)
 							{
 								self._handleActivitySave(null, data);
+								self._notifyTaskOwnerUpdate(taskId, data);
 							},
 							onfailure: function(data)
 							{
@@ -2068,8 +2125,10 @@ if(typeof(BX.CrmActivityEditor) == 'undefined')
 			var taskItem = this._findTaskItem(taskId);
 			if(taskItem)
 			{
+				var settings = taskItem.getSettings();
 				taskItem.remove(true);
-				this._notifyActivityChange('DELETE',  taskItem.getSettings(), true);
+				this._notifyActivityChange('DELETE', settings, true);
+				this._notifyTaskOwnerUpdate(taskId, { ACTIVITY: settings });
 			}
 		},
 		_notifyActivityChange: function(action, settings, push, editor)
@@ -2713,6 +2772,17 @@ if(typeof(BX.CrmActivityEditor) == 'undefined')
 
 			curEditor.handleExternalActivityChange(editor, action, this._copyObject(settings));
 		}
+	};
+	BX.CrmActivityEditor.showClosedLetterError = function(data)
+	{
+		if (!data || !data['IS_CLOSED_LETTER'] || !BX.type.isNotEmptyString(data['ERROR']))
+		{
+			return;
+		}
+
+		BX.loadExt('ui.dialogs.messagebox').then(function(exports) {
+			exports.MessageBox.alert(data['ERROR']);
+		});
 	};
 	BX.CrmActivityEditor.addTask = function()
 	{

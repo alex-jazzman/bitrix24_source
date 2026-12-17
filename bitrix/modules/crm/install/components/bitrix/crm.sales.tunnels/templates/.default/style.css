@@ -21,7 +21,7 @@
 }
 
 .crm-st-svg-marker {
-	stroke: #2FC6F6;
+	stroke: var(--ui-color-raw-text-2cf, #2FC6F6);
 	stroke-width: 2px;
 	stroke-linecap: round;
 	stroke-dasharray: 3;
@@ -29,14 +29,14 @@
 
 .crm-st-svg-link {
 	fill: none;
-	stroke: #2FC6F6;
+	stroke: var(--ui-color-raw-text-2cf, #2FC6F6);
 	stroke-width: 2px;
 	stroke-linecap: round;
 	transition: 600ms all ease;
 }
 
 .crm-st-svg-link-stub {
-	stroke: #E0E5E8;
+	stroke: var(--ui-color-raw-text-eee, #E0E5E8);
 	stroke-width: 2px;
 	stroke-linecap: round;
 	stroke-dasharray: 3;
@@ -51,20 +51,20 @@
 }
 
 .crm-st-svg-link-arrow {
-	fill: #2FC6F6;
+	fill: var(--ui-color-raw-text-2cf, #2FC6F6);
 	transition: all 600ms ease;
 }
 
 .crm-st-svg-link-arrow-stub {
-	fill: #E0E5E8;
+	fill: var(--ui-color-raw-text-eee, #E0E5E8);
 }
 
 .crm-st-svg-link.crm-st-fade {
-	stroke: #D7F4FE;
+	stroke: var(--ui-color-raw-text-dff, #D7F4FE);
 }
 
 .crm-st-svg-link-arrow.crm-st-fade {
-	fill: #D7F4FE;
+	fill: var(--ui-color-raw-text-dff, #D7F4FE);
 }
 
 .crm-st-categories {
@@ -80,10 +80,10 @@
 .crm-st-category {
 	display: flex;
 	flex-direction: row;
-	background: #ffffff;
+	background: var(--ui-color-raw-bg-fff, #ffffff);
 	position: relative;
 	padding-top: 30px;
-	border-bottom: 1px rgba(82, 92, 105, .1) solid;
+	border-bottom: 1px var(--ui-color-raw-border-556-a1, rgba(82, 92, 105, .1)) solid;
 	min-height: 107px;
 }
 
@@ -114,7 +114,7 @@
 	font-family: var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-semi-bold, 600);
 	font-size: 16px;
-	color: #333333;
+	color: var(--ui-color-raw-text-333, #333333);
 	letter-spacing: 0;
 	margin-top: 1px;
 	margin-bottom: 2px;
@@ -133,7 +133,7 @@
 	border-left: none;
 	border-right: none;
 	border-top: none;
-	border-bottom: 1px solid rgba(130, 139, 149, .5);
+	border-bottom: 1px solid var(--ui-color-raw-border-889-a8, rgba(130, 139, 149, .5));
 	display: none;
 	position: relative;
 	top: -1px;
@@ -219,17 +219,17 @@
 .crm-st-category-info-links-link {
 	font-family: var(--ui-font-family-primary, var(--ui-font-family-helvetica));;
 	font-size: 13px;
-	color: #80868E;
+	color: var(--ui-color-raw-text-888, #80868E);
 	line-height: 21px;
 	text-decoration: none;
-	border-bottom: 1px rgba(168, 173, 180, .4) dashed;
+	border-bottom: 1px var(--ui-color-raw-border-aab-a6, rgba(168, 173, 180, .4)) dashed;
 	transition: all 200ms ease;
 	cursor: pointer;
 }
 
 .crm-st-category-info-links-link:hover {
-	color: #2067b0;
-	border-bottom: 1px #2067b0 dashed;
+	color: var(--ui-color-raw-text-26b, #2067b0);
+	border-bottom: 1px var(--ui-color-raw-border-26b, #2067b0) dashed;
 }
 
 .crm-st-category-info-links-help {
@@ -342,7 +342,7 @@
 	width: 1px;
 	height: 32px;
 	opacity: 0.1;
-	background: #525C69;
+	background: var(--ui-color-raw-bg-556, #525C69);
 	position: absolute;
 	top: 0;
 	left: 0;
@@ -369,7 +369,7 @@
 	font-family: var(--ui-font-family-secondary, var(--ui-font-family-open-sans));
 	font-weight: var(--ui-font-weight-bold, 700);
 	font-size: 9px;
-	color: #A8ADB4;
+	color: var(--ui-color-raw-text-aab, #A8ADB4);
 	text-transform: uppercase;
 }
 .crm-st-kanban-column-dot {
@@ -396,7 +396,7 @@
 	-moz-box-sizing: border-box;
 	box-sizing: border-box;
 	border-radius: 50%;
-	border: 1px solid rgba(168, 173, 180, .74);
+	border: 1px solid var(--ui-color-raw-border-aab-ab, rgba(168, 173, 180, .74));
 	transition: border 400ms ease;
 	z-index: 2;
 }
@@ -404,7 +404,7 @@
 	display: none;
 }
 .crm-st-kanban-column-dot-pulse {
-	border: 3px solid #2FC6F6;
+	border: 3px solid var(--ui-color-raw-border-2cf, #2FC6F6);
 	-webkit-border-radius: 30px;
 	height: 8px;
 	width: 8px;
@@ -426,13 +426,13 @@
 
 .crm-st-kanban-column-dot-highlight .crm-st-kanban-column-dot-pulse {
 	opacity: 1;
-	border: 3px solid #F7A700;
+	border: 3px solid var(--ui-color-raw-border-fa0, #F7A700);
 	animation: pulsate 1s ease-out;
 	animation-iteration-count: infinite;
 }
 
 .main-kanban-column-header:hover .crm-st-kanban-column-dot::before {
-	border: 1px solid #2FC6F6;
+	border: 1px solid var(--ui-color-raw-border-2cf, #2FC6F6);
 }
 
 .crm-st-kanban-column-dot::after {
@@ -448,13 +448,13 @@
 	-moz-box-sizing: border-box;
 	box-sizing: border-box;
 	border-radius: 50%;
-	background: #ffffff;
+	background: var(--ui-color-raw-bg-fff, #ffffff);
 	z-index: 1;
 }
 
 .crm-st-kanban-column-dot-active::before {
-	background: #2FC6F6;
-	border: 1px solid #2FC6F6;
+	background: var(--ui-color-raw-bg-2cf, #2FC6F6);
+	border: 1px solid var(--ui-color-raw-border-2cf, #2FC6F6);
 	transition: all 600ms ease;
 }
 
@@ -463,13 +463,13 @@
 }
 
 .crm-st-kanban-column-dot-active.crm-st-fade::before {
-	background: #D7F4FE;
-	border: 1px solid #D7F4FE;
+	background: var(--ui-color-raw-bg-dff, #D7F4FE);
+	border: 1px solid var(--ui-color-raw-border-dff, #D7F4FE);
 }
 
 .crm-st-kanban-column-dot-active-stub::before {
-	background: #E0E5E8;
-	border: 1px solid #E0E5E8;
+	background: var(--ui-color-raw-bg-eee, #E0E5E8);
+	border: 1px solid var(--ui-color-raw-border-eee, #E0E5E8);
 	transition: all 600ms ease;
 }
 
@@ -496,7 +496,7 @@
 	height: 2px;
 	top: 44%;
 	content: '';
-	background: red;
+	background: var(--ui-color-raw-bg-f00, red);
 	transform: rotate(-45deg);
 }
 
@@ -505,8 +505,8 @@
 }
 
 .crm-st-kanban-column-dot-highlight::before {
-	background: #F7A700;
-	border: 1px solid #F7A700;
+	background: var(--ui-color-raw-bg-fa0, #F7A700);
+	border: 1px solid var(--ui-color-raw-border-fa0, #F7A700);
 }
 
 .crm-st-kanban .main-kanban-column:last-child .main-kanban-column-title-bg {
@@ -525,8 +525,8 @@
 	font-size: 11px;
 	text-transform: uppercase;
 	position: absolute;
-	background: #FFFFFF;
-	border: 1px dashed rgba(47, 198, 246, .59);
+	background: var(--ui-color-raw-bg-fff, #FFFFFF);
+	border: 1px dashed var(--ui-color-raw-border-2cf-a9, rgba(47, 198, 246, .59));
 	box-shadow: 0 1px 3px 0 rgba(0, 0, 0, .08);
 	border-radius: 19.5px;
 	padding-left: 12px;
@@ -540,8 +540,8 @@
 }
 
 .crm-st-tunnel-button.crm-st-fade {
-	border: 1px dashed rgba(47, 198, 246, .2);
-	color: rgba(0, 0, 0, .2);
+	border: 1px dashed var(--ui-color-raw-border-2cf-a3, rgba(47, 198, 246, .2));
+	color: var(--ui-color-raw-text-000-a3, rgba(0, 0, 0, .2));
 	box-shadow: 0 1px 3px 0 rgba(0, 0, 0, .02);
 }
 
@@ -552,8 +552,8 @@
 	position: absolute;
 	top: 0;
 	right: 0;
-	background: #2FC6F6;
-	color: #ffffff;
+	background: var(--ui-color-raw-bg-2cf, #2FC6F6);
+	color: var(--ui-color-raw-text-fff, #ffffff);
 	padding: 0 6px;
 	border-radius: 20px;
 	line-height: 16px;
@@ -566,20 +566,37 @@
 }
 
 .crm-st-tunnel-button:hover {
-	background: #E2F8FF;
-	border: 1px solid #7EE0FF;
+	background: var(--ui-color-raw-bg-eff, #E2F8FF);
+	border: 1px solid var(--ui-color-raw-border-7ef, #7EE0FF);
 }
 
 .crm-st-tunnel-button:active,
 .crm-st-tunnel-button-active {
-	background: #B7EEFF;
-	border: 1px solid #7EE0FF;
+	background: var(--ui-color-raw-bg-bef, #B7EEFF);
+	border: 1px solid var(--ui-color-raw-border-7ef, #7EE0FF);
 }
 
 .crm-st-tunnel-button-stub {
-	border-color: #E0E5E8;
-	pointer-events: none;
-	color: rgba(0, 0, 0, .6);
+	border-color: var(--ui-color-raw-border-eee, #E0E5E8);
+	color: var(--ui-color-raw-text-000-a9, rgba(0, 0, 0, .6));
+}
+
+/* a button that takes no clicks still has to catch the pointer, otherwise its hint is unreachable */
+.crm-st-tunnel-button-stub,
+.crm-st-tunnel-button-readonly {
+	cursor: default;
+}
+
+.crm-st-tunnel-button-stub:hover,
+.crm-st-tunnel-button-stub:active {
+	background: var(--ui-color-raw-bg-fff, #FFFFFF);
+	border: 1px dashed var(--ui-color-raw-border-eee, #E0E5E8);
+}
+
+.crm-st-tunnel-button-readonly:hover,
+.crm-st-tunnel-button-readonly:active {
+	background: var(--ui-color-raw-bg-fff, #FFFFFF);
+	border: 1px dashed var(--ui-color-raw-border-2cf-a9, rgba(47, 198, 246, .59));
 }
 
 .crm-st-kanban-grid {
@@ -693,7 +710,7 @@
 	position: absolute;
 	content: '';
 	display: inline-block;
-	background: rgba(158, 166, 173, .2);
+	background: var(--ui-color-raw-bg-9aa-a3, rgba(158, 166, 173, .2));
 	width: 84px;
 	height: 6px;
 	border-radius: 2px;
@@ -730,13 +747,13 @@
 .crm-st-generator-link-icon {
 	position: relative;
 	top: 1px;
-	background: #2FC6F6;
+	background: var(--ui-color-raw-bg-2cf, #2FC6F6);
 	display: inline-block;
 	min-width: 32px;
 	height: 16px;
 	font-weight: var(--ui-font-weight-bold);
 	font-size: 11px;
-	color: #FFFFFF;
+	color: var(--ui-color-raw-text-fff, #FFFFFF);
 	padding-left: 7px;
 	padding-right: 18px;
 	margin-left: 2px;

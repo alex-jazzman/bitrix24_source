@@ -4,8 +4,11 @@ export type GeneralOptions = {
 	buttonWrapper: HTMLElement,
 	'main-button': MainButtonOptions,
 	license: LicenseParams,
+	implementationSection?: ImplementationSectionParams,
 	'purchase-history': PurchaseHistoryParams,
 	vibeBalance?: VibeBalanceOptions,
+	aiLimits?: Object,
+	cowork?: { personalAiLimits?: Object, isAdminAvailable: boolean },
 }
 
 export type ConfigOptions = {
@@ -58,3 +61,14 @@ export type PurchaseHistoryParams = {
 
 export type LicenseContentOptions = LicenseParams;
 export type PurchaseHistoryContentOptions = PurchaseHistoryParams;
+
+export type ProgressParams = {
+	completed: number,
+	total: number,
+	percent: number,
+};
+
+export type ImplementationSectionParams = {
+	isAvailable: boolean,
+	progress: ProgressParams,
+};

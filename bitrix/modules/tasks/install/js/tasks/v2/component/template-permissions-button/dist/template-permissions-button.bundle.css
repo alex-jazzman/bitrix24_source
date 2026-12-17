@@ -4,6 +4,7 @@
 	gap: var(--ui-space-inline-2xs);
 }
 
+
 .tasks--template-permissions-button--text {
 	color: var(--ui-color-base-3);
 }

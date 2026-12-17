@@ -1,7 +1,13 @@
 import { Dom, Event, Loc, Tag, Text, Type } from 'main.core';
 import { BaseEvent } from 'main.core.events';
 
-import { AirButtonStyle, Button, ButtonSize } from 'ui.buttons';
+import {
+	AirButtonStyle,
+	Button,
+	ButtonSize,
+	type AirButtonStyleValue,
+	type ButtonOptions,
+} from 'ui.buttons';
 import { Icon, Outline } from 'ui.icon-set.api.core';
 import {
 	Popover,
@@ -114,19 +120,6 @@ const sameRegions = (left: Set<CalloutRegion>, right: Set<CalloutRegion>): boole
 // Puts the content of the options into the tracked subcontainer of a region; null means the region carries
 // no content of the options at all.
 type RegionFill = ((owned: HTMLElement) => void) | null;
-
-// What a CalloutButton turns into. The size and the design of the card are settled here, so the options of
-// ui.buttons a callout ever writes are these and no others.
-type ButtonRenderOptions = {
-	text: string;
-	useAirDesign: boolean;
-	size: string;
-	style: string;
-	// Required by the options of ui.buttons; blank keeps the collapsed icon out.
-	collapsedIcon: string;
-	icon?: string;
-	iconPosition?: 'left' | 'right';
-};
 
 // A button standing in the region right now: the instance and a copy of the item it was built from. A copy
 // because the item belongs to the consumer, who changes it in place - the item itself is no record of what
@@ -386,7 +379,7 @@ const AIR_STYLES: ReadonlySet<string> = new Set(Object.values(AirButtonStyle));
 
 const DESIGN_PREFIX = 'design-';
 
-const airStyleOf = (design: string | null): string => {
+const airStyleOf = (design: string | null): AirButtonStyleValue => {
 	if (design === null || !design.startsWith(DESIGN_PREFIX))
 	{
 		return AirButtonStyle.PLAIN;
@@ -394,7 +387,7 @@ const airStyleOf = (design: string | null): string => {
 
 	const style = `--style-${design.slice(DESIGN_PREFIX.length)}`;
 
-	return AIR_STYLES.has(style) ? style : AirButtonStyle.PLAIN;
+	return AIR_STYLES.has(style) ? (style as AirButtonStyleValue) : AirButtonStyle.PLAIN;
 };
 
 // What the markup of a button is built from. Everything else an item carries - loading and disabled - is a
@@ -1161,7 +1154,7 @@ export class Callout
 
 		// A button without text is an icon-only one and a legitimate case; the name it takes then is the
 		// ariaLabel.
-		const options: ButtonRenderOptions = {
+		const options: ButtonOptions = {
 			text: label ?? '',
 			useAirDesign: true,
 			size: ButtonSize.MEDIUM,
@@ -1171,7 +1164,7 @@ export class Callout
 
 		if (icon !== null)
 		{
-			options.icon = icon;
+			options.icon = icon as ButtonOptions['icon'];
 			options.iconPosition = left === null ? 'right' : 'left';
 		}
 

@@ -51,7 +51,7 @@ return [
 				],
 			],
 		],
-		'readonly' => true
+		'readonly' => true,
 	],
 	'services' => [
 		'value' => [
@@ -76,7 +76,7 @@ return [
 			'rest.service.app' => [
 				'constructor' => function () {
 					return new Rest\Service\AppService(
-						new Rest\Internal\Repository\Application\AppRepository()
+						new Rest\Internal\Repository\Application\AppRepository(),
 					);
 				},
 			],
@@ -84,8 +84,8 @@ return [
 				'constructor' => function () {
 					return new \Bitrix\Rest\Service\IntegrationService(
 						new \Bitrix\Rest\Repository\IntegrationRepository(
-							new Bitrix\Rest\Model\Mapper\Integration()
-						)
+							new Bitrix\Rest\Model\Mapper\Integration(),
+						),
 					);
 				},
 			],
@@ -104,7 +104,7 @@ return [
 			'rest.repository.integration' => [
 				'constructor' => static function () {
 					return new \Bitrix\Rest\Repository\IntegrationRepository(
-						new \Bitrix\Rest\Model\Mapper\Integration()
+						new \Bitrix\Rest\Model\Mapper\Integration(),
 					);
 				},
 			],

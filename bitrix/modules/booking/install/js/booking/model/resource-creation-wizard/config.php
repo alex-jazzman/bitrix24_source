@@ -9,6 +9,7 @@ return [
 	'rel' => [
 		'booking.const',
 		'booking.core',
+		'booking.lib.timezone',
 		'main.core',
 		'ui.vue3',
 		'ui.vue3.vuex',

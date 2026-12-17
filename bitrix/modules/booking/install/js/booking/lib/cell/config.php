@@ -5,8 +5,8 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 }
 
 return [
-	'css' => 'dist/cell-service.bundle.css',
-	'js' => 'dist/cell-service.bundle.js',
+	'css' => 'dist/cell.bundle.css',
+	'js' => 'dist/cell.bundle.js',
 	'rel' => [
 		'main.polyfill.core',
 	],

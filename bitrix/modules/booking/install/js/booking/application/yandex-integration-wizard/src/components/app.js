@@ -2,8 +2,8 @@ import { createNamespacedHelpers } from 'ui.vue3.vuex';
 
 import { Model } from 'booking.const';
 import { Core } from 'booking.core';
-import { mainPageService } from 'booking.provider.service.main-page-service';
-import { yandexIntegrationWizardService } from 'booking.provider.service.yandex-integration-wizard-service';
+import { mainPageFeature } from 'booking.feature.main-page';
+import { yandexIntegrationWizardFeature } from 'booking.feature.yandex-integration-wizard';
 
 import { YandexIntegrationWizardLayout } from './layout/layout';
 import { YandexIntegrationWizardLayoutHeader } from './header/yandex-header';
@@ -47,7 +47,7 @@ export const App = {
 			{
 				this.setFetching(true);
 
-				const responseLoadData = await yandexIntegrationWizardService.loadData();
+				const responseLoadData = await yandexIntegrationWizardFeature.loadData();
 
 				if (responseLoadData?.success === true)
 				{
@@ -71,11 +71,11 @@ export const App = {
 				return;
 			}
 
-			const responseDropCounter = await yandexIntegrationWizardService.dropCounterIntegration();
+			const responseDropCounter = await yandexIntegrationWizardFeature.dropCounterIntegration();
 
 			if (responseDropCounter?.success === true)
 			{
-				await mainPageService.fetchCounters();
+				await mainPageFeature.fetchCounters();
 			}
 		},
 	},

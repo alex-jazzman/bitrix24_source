@@ -1,0 +1,3 @@
+<?php
+$MESS["CRM_COMMUNICATION_ROUTE_SETTINGS_ERM_EXIST"] = "Find existing CRM items";
+$MESS["CRM_COMMUNICATION_ROUTE_SETTINGS_ERM_NEW"] = "Always create new CRM items";

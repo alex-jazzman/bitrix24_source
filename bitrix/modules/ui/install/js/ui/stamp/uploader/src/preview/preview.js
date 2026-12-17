@@ -1,5 +1,5 @@
 import {BaseEvent, EventEmitter} from 'main.core.events';
-import {Dom, Tag, Cache, Loc, Type, Event, Text} from 'main.core';
+import {Dom, Tag, Cache, Loc, Type, Event, Text, Page} from 'main.core';
 import {DragEndEvent, Draggable, DragMoveEvent} from 'ui.draganddrop.draggable';
 
 import './css/style.css';
@@ -37,7 +37,7 @@ export default class Preview extends EventEmitter
 				container: this.getLayout(),
 				draggable: '.ui-stamp-uploader-preview-crop > div',
 				type: Draggable.HEADLESS,
-				context: window.top,
+				context: Page.getRootWindow(),
 			});
 		});
 
@@ -294,6 +294,18 @@ export default class Preview extends EventEmitter
 		this.cache.set('isCropEnabled', value);
 	}
 
+	// The preview is shown either in a slider of the portal window or right in the document of a frame:
+	// the handles are dragged with the mouse events of the window they are shown in.
+	#bindDragToLayoutWindow()
+	{
+		const context = this.getLayout().ownerDocument.defaultView;
+		const draggable = this.getDraggable();
+		if (context && draggable.getOptions().context !== context)
+		{
+			draggable.setOptions({ ...draggable.getOptions(), context });
+		}
+	}
+
 	isCropEnabled(): boolean
 	{
 		return this.cache.get('isCropEnabled', false);
@@ -301,6 +313,7 @@ export default class Preview extends EventEmitter
 
 	enableCrop()
 	{
+		this.#bindDragToLayoutWindow();
 		this.renderImage(this.getSourceImage())
 			.then(() => {
 				const control = this.getCropControl();

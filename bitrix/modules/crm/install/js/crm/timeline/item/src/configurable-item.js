@@ -29,6 +29,7 @@ declare type ConfigurableItemData = {
 	layout: ?Object,
 	payload: ?Object,
 	color: ?Object,
+	activityId: ?number,
 }
 
 export default class ConfigurableItem extends TimelineItem
@@ -52,6 +53,7 @@ export default class ConfigurableItem extends TimelineItem
 	#streamType: number = null;
 	#color: ?Object = null;
 	#isCommentTextEditorEnabled: boolean = false;
+	#activityId: ?number = null;
 
 	initialize(id, settings: ConfigurableItemParams): void
 	{
@@ -85,6 +87,29 @@ export default class ConfigurableItem extends TimelineItem
 		this.#layout = new Layout(data.layout || {});
 		this.#dataPayload = data.payload || {};
 		this.#color = data.color ?? null;
+		this.#activityId = this.#normalizeActivityId(data.activityId);
+	}
+
+	#normalizeActivityId(activityId: number | string): ?number
+	{
+		if (!Type.isNumber(activityId) && !Type.isString(activityId))
+		{
+			return null;
+		}
+
+		const id = Number(activityId);
+
+		return (Type.isInteger(id) && id > 0) ? id : null;
+	}
+
+	getActivityId(): ?number
+	{
+		return this.#activityId;
+	}
+
+	getTimelineId(): string
+	{
+		return this.#timelineId;
 	}
 
 	getColor(): ?Object
@@ -183,7 +208,7 @@ export default class ConfigurableItem extends TimelineItem
 		if (this.#layoutComponent)
 		{
 			this.#layoutComponent.setColor(this.getColor());
-			this.#layoutComponent.setLayout(this.getLayout().asPlainObject());
+			this.#layoutComponent.setLayout(this.#getLayoutForApp());
 
 			for (const controller of this.#controllers)
 			{
@@ -289,7 +314,7 @@ export default class ConfigurableItem extends TimelineItem
 	#getLayoutAppProps(): Object
 	{
 		return {
-			initialLayout: this.getLayout().asPlainObject(),
+			initialLayout: this.#getLayoutForApp(),
 			initialColor: this.#streamType === StreamType.scheduled ? this.#color : null,
 			id: String(this.getId()),
 			useShortTimeFormat: this.#useShortTimeFormat,
@@ -299,6 +324,17 @@ export default class ConfigurableItem extends TimelineItem
 			isCommentTextEditorEnabled: this.#isCommentTextEditorEnabled,
 			onAction: this.#onLayoutAppAction.bind(this),
 		};
+	}
+
+	#getLayoutForApp(): Object
+	{
+		const layout = this.getLayout().asPlainObject();
+		for (const controller of this.#controllers)
+		{
+			controller.prepareLayout(this, layout);
+		}
+
+		return layout;
 	}
 
 	#onLayoutAppAction(eventData: ?Object)
@@ -360,6 +396,16 @@ export default class ConfigurableItem extends TimelineItem
 		return this.#ownerTypeId;
 	}
 
+	getOwnerId(): number
+	{
+		return this.#ownerId;
+	}
+
+	isScheduled(): boolean
+	{
+		return this.#streamType === StreamType.scheduled;
+	}
+
 	isCommentTextEditorEnabled(): boolean
 	{
 		return this.#isCommentTextEditorEnabled;
@@ -381,6 +427,7 @@ export default class ConfigurableItem extends TimelineItem
 				timestamp: this.#timestamp,
 				sort: this.#sort,
 				layout: this.getLayout().asPlainObject(),
+				activityId: this.#activityId,
 			},
 		});
 	}

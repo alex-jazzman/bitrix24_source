@@ -118,11 +118,17 @@ export class BitrixGptIntegration
 
 		try
 		{
+			const activeCycleId = editor.activeCycleId;
 			const result = await editor.prepare();
 			if (!result.ok || !Type.isStringFilled(result.cycleId)
 				|| this.#destroyed || this.#editor !== editor || !editor.isActive(result.cycleId))
 			{
 				context.delete();
+				if (!result.ok && activeCycleId === null && result.code !== 'cycle-active'
+					&& Type.isStringFilled(result.cycleId) && editor.isActive(result.cycleId!))
+				{
+					void editor.cancel(result.cycleId!)?.catch(() => {});
+				}
 
 				return this.#messenger.cancelKeepText();
 			}

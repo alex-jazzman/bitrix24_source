@@ -35,6 +35,26 @@ jn.define('im/messenger/controller/dialog/lib/audio-panel/audio-helper', (requir
 
 		const point = new PerfPoint('IM Audio Panel Return', `dialog ${dialogId}`).start();
 
+		const navigator = PageManager.getNavigator();
+		let navigationContext = null;
+		try
+		{
+			navigationContext = await navigator.getNavigationContext();
+		}
+		catch (error)
+		{
+			logger.warn('returnToAudioMessage: the navigation context is out of reach', error);
+		}
+
+		const isTabActive = Type.isBoolean(navigationContext?.isTabActive)
+			? navigationContext.isTabActive
+			: navigator.isActiveTab()
+		;
+		if (!isTabActive)
+		{
+			await navigator.makeTabActive();
+		}
+
 		point.startPoint('Visibility Check');
 		const visibilityManager = VisibilityManager.getInstance();
 		const isVisible = await visibilityManager.checkIsDialogVisible({

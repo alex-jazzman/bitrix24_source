@@ -14,6 +14,7 @@ export {
 	CopilotRole,
 	CopilotGenerationStatus,
 	CopilotMcpSelectionStatus,
+	CopilotMcpSelectionError,
 	AiAssistantSearchBlockName,
 	CopilotSimpleReasoningPlanField,
 	CopilotSimpleReasoningStalePlanLimit,
@@ -71,7 +72,7 @@ export { AnchorType } from './anchor';
 export { TranscriptionStatus } from './transcription';
 export { SpecialMentionDialogId } from './mention';
 export { DataAttribute } from './data-attributе';
-export { StickerPackType, StickerType } from './sticker';
+export { StickerPackType, StickerType, StickerFileLimit, PlaybackSurface } from './sticker';
 export { TabId } from './tab';
 export { SelectorEntity } from './entity-selector';
 export {
@@ -119,6 +120,7 @@ export type { RawSettings, RawNotificationSettingsBlock, NotificationSettingsBlo
 
 export type { SidebarMainPanelBlockType } from './sidebar';
 export type { LayoutType, CommentsLayoutType } from './layout';
+export type { PromoIdType } from './promo';
 export type { NavigationMenuItemType } from './navigation';
 export type { RecentTypeItem } from './recent';
 export type { ApplicationContext } from './application';
@@ -131,6 +133,7 @@ export type {
 	OrderedListBlockType,
 	UnorderedListBlockType,
 	MapBlockType,
+	MapBlockAction,
 	LineDividerBlockType,
 	SpaceDividerBlockType,
 	TableBlockType,
@@ -160,3 +163,4 @@ export type { SelectorEntityItem } from './entity-selector';
 export type { FolderTypeItem, SystemFolderCodeItem } from './folder';
 export type { ParentChatIdType } from './parent-chat-scope';
 export type { OpenCollabOptions } from './collab';
+export type { PlaybackSurfaceValue } from './sticker';

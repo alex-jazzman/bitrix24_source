@@ -20,7 +20,13 @@ type ShowResultParams = {
 	retry?: () => Promise<ForwardOperationResult>,
 };
 
+type ShowProgressParams = {
+	operationId: string,
+	recipientCount: number,
+};
+
 type ForwardNotifierContract = {
+	showProgress: (params: ShowProgressParams) => Balloon,
 	showResult: (params: ShowResultParams) => Balloon,
 	onComplete: (operationId: string, recipientCount: number) => Balloon,
 };
@@ -45,6 +51,13 @@ const loadForwardNotifier = async (): Promise<ForwardNotifierContract> => {
 };
 
 export const ForwardNotifier = {
+	async showProgress(params: ShowProgressParams): Promise<Balloon>
+	{
+		const notifier = await loadForwardNotifier();
+
+		return notifier.showProgress(params);
+	},
+
 	async showResult(params: ShowResultParams): Promise<Balloon>
 	{
 		const notifier = await loadForwardNotifier();

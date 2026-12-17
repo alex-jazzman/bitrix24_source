@@ -83,4 +83,3 @@ $MESS["CRM_TAB_TREE"] = "Связи";
 $MESS["CRM_TAB_TREE_TITLE"] = "Связи с другими сущностями и документами";
 $MESS["CRM_TAB_AUTOMATION"] = "Роботы";
 $MESS["CRM_TAB_AUTOMATION_TITLE"] = "Роботы и триггеры";
-?>

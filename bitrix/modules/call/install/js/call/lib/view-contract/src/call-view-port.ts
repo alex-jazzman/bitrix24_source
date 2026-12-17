@@ -271,7 +271,6 @@ export interface CallView
 	subscribe(eventName: string, listener: Function): any;
 	unsubscribe(eventName: string, listener: Function): any;
 	setCallback(name: string, cb: Function): void;
-	removeCallback(name: string, cb: Function): void;
 
 	// endregion
 }

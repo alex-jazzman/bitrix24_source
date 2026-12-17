@@ -597,6 +597,7 @@ export const AttachmentsComponent = {
 			:id="state.host.id"
 			class="mail-msg-view-file-block mail-msg-view-border-bottom mail-message-view-host"
 			:class="'mail-message-view-host-' + state.status"
+			:data-attachments-view="state.host.view ?? 'tile'"
 			:data-testid="TestId.root"
 			:data-status="state.status"
 			:aria-busy="state.status === 'loading' ? 'true' : 'false'"

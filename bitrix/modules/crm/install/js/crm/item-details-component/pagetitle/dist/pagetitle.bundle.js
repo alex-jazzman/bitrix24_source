@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.Crm = this.BX.Crm || {};
 this.BX.Crm.ItemDetailsComponent = this.BX.Crm.ItemDetailsComponent || {};
-(function (exports, crm_categoryModel, main_core, main_core_events, main_popup, ui_notification, ui_dialogs_messagebox) {
+(function (exports, crm_categoryModel, crm_common, main_core, main_core_events, main_popup, ui_notification, ui_dialogs_messagebox) {
 	'use strict';
 
 	class Logger {
@@ -24,6 +24,9 @@ this.BX.Crm.ItemDetailsComponent = this.BX.Crm.ItemDetailsComponent || {};
 	}
 	const logger = new Logger('crm.item-details-component.pagetitle');
 
+	const pageReloader = {
+		reload: () => window.location.reload()
+	};
 	/**
 	 * Renders category change control, typically in the details card header near title.
 	 * WARNING! On successful change, the page is reloaded with window.location.reload or window.location.href.
@@ -77,12 +80,25 @@ this.BX.Crm.ItemDetailsComponent = this.BX.Crm.ItemDetailsComponent || {};
 			main_core.Dom.append(changer.render(), realTarget);
 			return changer;
 		}
+		static rerenderToTarget(target, params) {
+			const realTarget = main_core.Type.isDomNode(target) ? target : document.querySelector(target);
+			if (!realTarget) {
+				logger.warn('target not found, skip rerendering');
+				return null;
+			}
+			main_core.Dom.clean(realTarget);
+			const changer = CategoryChanger.renderToTarget(realTarget, params);
+			// the menu of the previous control is cached by its id and holds the previous categories
+			main_popup.MenuManager.destroy(changer.#menuId);
+			return changer;
+		}
 		render() {
 			const current = this.#getCurrentCategory();
 			if (!current) {
 				this.#logger.warn('current category not found, skip rendering');
 				return null;
 			}
+			this.#showDeletedCategoryMoveError();
 			const label = this.#labelTemplate.replace('#CATEGORY#', current.getName());
 			const element = main_core.Tag.render`
 			<div class="crm-details-pagetitle-legend-container">
@@ -154,12 +170,20 @@ this.BX.Crm.ItemDetailsComponent = this.BX.Crm.ItemDetailsComponent || {};
 					}
 				}
 			}).then(() => {
+				if (main_core.Type.isInteger(this.#entityTypeId) && this.#entityTypeId > 0 && main_core.Type.isInteger(this.#id) && this.#id > 0) {
+					BX.Crm.EntityEvent.fireUpdate(this.#entityTypeId, this.#id, '');
+				}
 				setTimeout(() => {
-					window.location.reload();
+					pageReloader.reload();
 					this.#stopProgress();
 				});
 			}).catch(response => {
 				this.#logger.warn('error changing category via ajax', response);
+				if (response?.errors?.some(error => error.code === 'CRM_FIELD_ERROR_VALUE_NOT_VALID' && error.customData?.fieldName === 'CATEGORY_ID')) {
+					this.#rememberDeletedCategory(wantCategoryId);
+					pageReloader.reload();
+					return;
+				}
 				const message = response?.errors?.[0]?.message || 'Something went wrong';
 				BX.UI.Notification.Center.notify({
 					content: message,
@@ -167,6 +191,46 @@ this.BX.Crm.ItemDetailsComponent = this.BX.Crm.ItemDetailsComponent || {};
 					autoHideDelay: 3000
 				});
 				this.#stopProgress();
+			});
+		}
+		#getDeletedCategoryStorageKey() {
+			return `crm-category-changer-deleted-${this.#entityTypeId}-${this.#id}`;
+		}
+		#rememberDeletedCategory(categoryId) {
+			try {
+				const category = this.#categories.find(item => item.getId() === categoryId);
+				window.sessionStorage.setItem(this.#getDeletedCategoryStorageKey(), JSON.stringify({
+					id: categoryId,
+					name: category.getName()
+				}));
+			} catch (error) {
+				this.#logger.warn('could not store deleted category', error);
+			}
+		}
+		#showDeletedCategoryMoveError() {
+			let category = null;
+			try {
+				const key = this.#getDeletedCategoryStorageKey();
+				const record = window.sessionStorage.getItem(key);
+				window.sessionStorage.removeItem(key);
+				category = JSON.parse(record);
+			} catch (error) {
+				this.#logger.warn('could not read deleted category', error);
+				return;
+			}
+			if (!main_core.Type.isPlainObject(category) || !main_core.Type.isNumber(category.id) || !main_core.Type.isString(category.name) || this.#categories.some(item => item.getId() === category.id)) {
+				return;
+			}
+			const entityTypeName = BX.CrmEntityType?.resolveName(this.#entityTypeId);
+			const key = 'CRM_ITEM_PAGETITLE_CATEGORY_CHANGER_DELETED_CATEGORY_MOVE_ERROR';
+			const dynamicKey = `${key}_${entityTypeName}`;
+			const message = main_core.Loc.getMessage(main_core.Loc.hasMessage(dynamicKey) ? dynamicKey : key, {
+				'#CATEGORY_NAME#': main_core.Text.encode(category.name)
+			});
+			BX.UI.Notification.Center.notify({
+				content: message,
+				position: 'top-right',
+				autoHideDelay: 6000
 			});
 		}
 		#showUnsavedChangesDialog(onOk) {
@@ -221,5 +285,5 @@ this.BX.Crm.ItemDetailsComponent = this.BX.Crm.ItemDetailsComponent || {};
 
 	exports.CategoryChanger = CategoryChanger;
 
-})(this.BX.Crm.ItemDetailsComponent.PageTitle = this.BX.Crm.ItemDetailsComponent.PageTitle || {}, BX.Crm.Models, BX, BX.Event, BX.Main, BX.UI.Notification, BX.UI.Dialogs);
+})(this.BX.Crm.ItemDetailsComponent.PageTitle = this.BX.Crm.ItemDetailsComponent.PageTitle || {}, BX.Crm.Models, BX, BX, BX.Event, BX.Main, BX.UI.Notification, BX.UI.Dialogs);
 //# sourceMappingURL=pagetitle.bundle.js.map

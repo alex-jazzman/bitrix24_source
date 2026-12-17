@@ -9,9 +9,15 @@ use Bitrix\Crm\Integration\BizProc\Starter\Dto\DocumentDto;
 use Bitrix\Crm\Integration\Mail\LargeAttachment\SendPreparation;
 use Bitrix\Crm\Integration\StorageManager;
 use Bitrix\Crm\Integration\StorageType;
+use Bitrix\Crm\MessageSender\Channel\Correspondents\ToRepository;
 use Bitrix\Crm\Service\Container;
 use Bitrix\Crm\Activity\Mail\MailEntitiesDiskHelper;
+use Bitrix\Crm\Activity\Mail\Message as MailMessage;
 use Bitrix\Crm\Settings\ActivitySettings;
+use Bitrix\Crm\V2\Internal\Service\Activity\Read\FormActivityConcealment;
+use Bitrix\Crm\V2\Internal\Service\Activity\Read\LegacyEditorCommunications;
+use Bitrix\Crm\V2\Internal\Service\SystemField\LegacyHistoryGuard;
+use Bitrix\Crm\V2\Internal\Service\SystemField\LegacyRowConcealment;
 use Bitrix\Disk\Folder;
 use Bitrix\Disk\Internals\FolderTable;
 use Bitrix\Disk\Uf\FileUserType;
@@ -123,30 +129,21 @@ function GetCrmActivityCommunications($ID)
 	$communicationData = array();
 	if(is_array($communications))
 	{
-		$userPermissions = CCrmPerms::GetCurrentUserPermissions();
-		foreach($communications as &$comm)
+		// A client closed to the reader in a record of the activity is told by none of the keys.
+		$communicationData = (new LegacyEditorCommunications((int)CCrmSecurityHelper::GetCurrentUserID()))->ofActivity(
+			$ID,
+			$communications,
+			LegacyEditorCommunications::VIEW_KEYS,
+			true
+		);
+		foreach($communicationData as &$datum)
 		{
-			CCrmActivity::PrepareCommunicationInfo($comm);
-			CCrmActivity::MaskCommunicationForUser($comm, $userPermissions);
-			$datum = array(
-				'id' => $comm['ID'],
-				'type' => $comm['TYPE'],
-				'value' => $comm['VALUE'],
-				'entityId' => $comm['ENTITY_ID'],
-				'entityType' => CCrmOwnerType::ResolveName($comm['ENTITY_TYPE_ID']),
-				'entityTitle' => $comm['TITLE'],
-				'entityUrl' => CCrmOwnerType::GetEntityShowPath($comm['ENTITY_TYPE_ID'], $comm['ENTITY_ID'])
-			);
-
 			if($datum['type'] === 'PHONE' && CCrmSipHelper::checkPhoneNumber($datum['value']))
 			{
 				$datum['enableSip'] = true;
 			}
-
-			$communicationData[] = &$datum;
-			unset($datum);
 		}
-		unset($comm);
+		unset($datum);
 	}
 
 	return array('DATA' => array(
@@ -211,23 +208,19 @@ function GetCrmActivityCommunicationsPage($ID, $pageSize, $pageNumber)
 		array('bShowAll' => false, 'nPageSize' => $pageSize, 'iNumPage' => $pageNumber)
 	);
 
-	$communicationData = array();
-	$userPermissions = CCrmPerms::GetCurrentUserPermissions();
+	$communications = array();
 	while($result = $dbRes->Fetch())
 	{
 		$result['ENTITY_SETTINGS'] = isset($result['ENTITY_SETTINGS']) && $result['ENTITY_SETTINGS'] !== '' ? unserialize($result['ENTITY_SETTINGS'], ['allowed_classes' => false]) : array();
-		CCrmActivity::PrepareCommunicationInfo($result);
-		CCrmActivity::MaskCommunicationForUser($result, $userPermissions);
-		$communicationData[] = array(
-			'id' => $result['ID'],
-			'type' => $result['TYPE'],
-			'value' => $result['VALUE'],
-			'entityId' => $result['ENTITY_ID'],
-			'entityType' => CCrmOwnerType::ResolveName($result['ENTITY_TYPE_ID']),
-			'entityTitle' => $result['TITLE'],
-			'entityUrl' => CCrmOwnerType::GetEntityShowPath($result['ENTITY_TYPE_ID'], $result['ENTITY_ID'])
-		);
+		$communications[] = $result;
 	}
+	// The page is cut the way the whole list is.
+	$communicationData = (new LegacyEditorCommunications((int)CCrmSecurityHelper::GetCurrentUserID()))->ofActivity(
+		$ID,
+		$communications,
+		LegacyEditorCommunications::VIEW_KEYS,
+		true
+	);
 
 	return array(
 		'DATA' => array(
@@ -240,6 +233,23 @@ function GetCrmActivityCommunicationsPage($ID, $pageSize, $pageNumber)
 	);
 }
 function GetCrmEntityCommunications($entityType, $entityID, $communicationType)
+{
+	$answer = GetCrmEntityCommunicationsOfRecord($entityType, $entityID, $communicationType);
+	// The company of a contact is a value of the contact: closed to the reader in it, it describes nobody.
+	foreach (($answer['DATA']['TABS'] ?? []) as $index => $tab)
+	{
+		if (is_array($tab['items'] ?? null))
+		{
+			$answer['DATA']['TABS'][$index]['items'] = (new LegacyHistoryGuard())->withoutClosedCompaniesOfContacts(
+				$tab['items'],
+				(int)CCrmSecurityHelper::GetCurrentUserID(),
+			);
+		}
+	}
+
+	return $answer;
+}
+function GetCrmEntityCommunicationsOfRecord($entityType, $entityID, $communicationType)
 {
 	if($entityType === 'LEAD')
 	{
@@ -478,8 +488,16 @@ function GetCrmEntityCommunications($entityType, $entityID, $communicationType)
 		unset($entityComm);
 
 		$companyData = array();
-		// Try to get contacts of company
-		if($entityCompany > 0)
+		// Try to get contacts of company: not the ones closed to the reader in the company
+		if(
+			$entityCompany > 0
+			&& !(new LegacyHistoryGuard())->isClientClosedThrough(
+				CCrmOwnerType::Company,
+				$entityCompanyID,
+				CCrmOwnerType::Contact,
+				(int)CCrmSecurityHelper::GetCurrentUserID(),
+			)
+		)
 		{
 			$entityComms = CCrmActivity::GetCompanyCommunications($entityCompanyID, $communicationType);
 			foreach($entityComms as &$entityComm)
@@ -852,8 +870,16 @@ function GetCrmEntityCommunications($entityType, $entityID, $communicationType)
 			unset($entityComm);
 
 			$companyData = [];
-			// Try to get contacts of company
-			if($company)
+			// Try to get contacts of company: not the ones closed to the reader in the company
+			if(
+				$company
+				&& !(new LegacyHistoryGuard())->isClientClosedThrough(
+					CCrmOwnerType::Company,
+					(int)$company->getId(),
+					CCrmOwnerType::Contact,
+					(int)CCrmSecurityHelper::GetCurrentUserID(),
+				)
+			)
 			{
 				$entityComms = CCrmActivity::GetCompanyCommunications($company->getId(), $communicationType);
 				foreach($entityComms as &$entityComm)
@@ -1355,6 +1381,21 @@ elseif($action == 'SAVE_ACTIVITY')
 	$commType = isset($commData['type'])? mb_strtoupper(strval($commData['type'])) : '';
 	$commValue = isset($commData['value']) ? strval($commData['value']) : '';
 
+	// A client closed to the writer in the record of the activity is no one he may write to from it.
+	$editorCommunications = new LegacyEditorCommunications($curUserId);
+	$acceptedCommData = $editorCommunications->accepted(
+		array($commData),
+		array(array('ENTITY_TYPE_ID' => $ownerTypeID, 'ENTITY_ID' => $ownerID))
+	);
+	if(empty($acceptedCommData))
+	{
+		$commID = 0;
+		$commEntityType = '';
+		$commEntityID = 0;
+		$commType = '';
+		$commValue = '';
+	}
+
 	$subject = isset($data['subject']) ? strval($data['subject']) : '';
 	if($subject === '')
 	{
@@ -1625,30 +1666,34 @@ elseif($action == 'SAVE_ACTIVITY')
 		}
 		unset($binding);
 		$arFields['BINDINGS'] = array_values($arBindings);
+		// What names the form or the client of a record is not rewritten by who may not read it: the fields,
+		// the bindings and the communications go through one entry, and what it leaves out stays as stored.
+		$arFields['COMMUNICATIONS'] = $arComms;
+		$arFields = (new FormActivityConcealment($curUserId))->withoutClosedInput($arFields, $ID, $arActivity);
+		$arComms = isset($arFields['COMMUNICATIONS']) && is_array($arFields['COMMUNICATIONS'])
+			? $arFields['COMMUNICATIONS'] : null;
+		unset($arFields['COMMUNICATIONS']);
 		if(!CCrmActivity::Update($ID, $arFields, false, true, array('REGISTER_SONET_EVENT' => true)))
 		{
 			__CrmActivityEditorEndResponse(array('ERROR' => CCrmActivity::GetLastErrorMessage()));
 		}
-		CCrmActivity::SaveCommunications($ID, $arComms, $arFields, true, false);
+		if($arComms !== null)
+		{
+			CCrmActivity::SaveCommunications($ID, $arComms, $arFields, true, false);
+		}
 	}
 
-	$commData = array();
-	$communications = CCrmActivity::GetCommunications($ID);
-	foreach($communications as &$arComm)
-	{
-		CCrmActivity::PrepareCommunicationInfo($arComm);
-		$commData[] = array(
-			'type' => $arComm['TYPE'],
-			'value' => $arComm['VALUE'],
-			'entityId' => $arComm['ENTITY_ID'],
-			'entityType' => CCrmOwnerType::ResolveName($arComm['ENTITY_TYPE_ID']),
-			'entityTitle' => $arComm['TITLE'],
-			'entityUrl' => CCrmOwnerType::GetEntityShowPath($arComm['ENTITY_TYPE_ID'], $arComm['ENTITY_ID'])
-		);
-	}
-	unset($arComm);
+	$commData = $editorCommunications->ofActivity(
+		$ID,
+		(array)CCrmActivity::GetCommunications($ID),
+		LegacyEditorCommunications::SAVED_KEYS
+	);
 
 	$arFields = CCrmActivity::GetByID($ID);
+	if (is_array($arFields))
+	{
+		$arFields = (new FormActivityConcealment($curUserId))->ofActivity($arFields);
+	}
 
 	$responsibleID = isset($arFields['RESPONSIBLE_ID']) ? intval($arFields['RESPONSIBLE_ID']) : 0;
 	$responsibleName = $responsibleID > 0 ? CCrmViewHelper::GetFormattedUserName($responsibleID) : '';
@@ -1861,6 +1906,15 @@ elseif($action == 'SAVE_EMAIL')
 	{
 		$contactType = 'OTHER';
 	}
+
+	// A client closed to the sender in a record the letter is written from is no one he may write to from it:
+	// neither the address nor the binding is taken. An address without a record stays.
+	$editorCommunications = new LegacyEditorCommunications($curUserId);
+	$commData = $editorCommunications->acceptedOfLetter(
+		is_array($commData) ? $commData : [],
+		$data,
+		isset($rawData['docs']) && is_array($rawData['docs']) ? $rawData['docs'] : []
+	);
 
 	foreach ($commData as &$commDatum)
 	{
@@ -2417,7 +2471,11 @@ elseif($action == 'SAVE_EMAIL')
 	if ($parentId > 0)
 	{
 		$parentActivity = CCrmActivity::GetByID($parentId, false);
-		if (!$parentActivity || !CheckCrmActivityItemReadPermission($parentActivity))
+		if (
+			!$parentActivity
+			|| !CheckCrmActivityItemReadPermission($parentActivity)
+			|| MailMessage::isClosedLetter($parentId, $curUserId)
+		)
 		{
 			__CrmActivityEditorEndResponse(array('ERROR' => GetMessage('CRM_PERMISSION_DENIED')));
 		}
@@ -2521,7 +2579,11 @@ elseif($action == 'SAVE_EMAIL')
 			if($forwardedID > 0)
 			{
 				$arForwardedFields = CCrmActivity::GetByID($forwardedID, false);
-				if(!$arForwardedFields || !CheckCrmActivityItemReadPermission($arForwardedFields))
+				if(
+					!$arForwardedFields
+					|| !CheckCrmActivityItemReadPermission($arForwardedFields)
+					|| MailMessage::isClosedLetter($forwardedID, $curUserId)
+				)
 				{
 					__CrmActivityEditorEndResponse(array('ERROR' => GetMessage('CRM_PERMISSION_DENIED')));
 				}
@@ -2603,7 +2665,11 @@ elseif($action == 'SAVE_EMAIL')
 						? $parentActivity
 						: CCrmActivity::GetByID($storageElementsActivityId, false)
 					;
-					if(!$storageElementsActivity || !CheckCrmActivityItemReadPermission($storageElementsActivity))
+					if(
+						!$storageElementsActivity
+						|| !CheckCrmActivityItemReadPermission($storageElementsActivity)
+						|| MailMessage::isClosedLetter($storageElementsActivityId, $curUserId)
+					)
 					{
 						__CrmActivityEditorEndResponse(array('ERROR' => GetMessage('CRM_PERMISSION_DENIED')));
 					}
@@ -2755,9 +2821,15 @@ elseif($action == 'SAVE_EMAIL')
 			__CrmActivityEditorEndResponse(['ERROR' => CCrmActivity::GetLastErrorMessage()]);
 		}
 	}
-	else if(!CCrmActivity::Update($ID, $arFields, false, false))
+	else
 	{
-		__CrmActivityEditorEndResponse(array('ERROR' => CCrmActivity::GetLastErrorMessage()));
+		// The entry of a write: what names the form or the client of a record stays as stored for who may not
+		// read it.
+		$arFields = (new FormActivityConcealment($curUserId))->withoutClosedInput($arFields, $ID, $arActivity);
+		if(!CCrmActivity::Update($ID, $arFields, false, false))
+		{
+			__CrmActivityEditorEndResponse(array('ERROR' => CCrmActivity::GetLastErrorMessage()));
+		}
 	}
 
 	if (
@@ -3017,21 +3089,11 @@ elseif($action == 'SAVE_EMAIL')
 	);
 	// <-- Sending Email
 
-	$commData = [];
-	$communications = CCrmActivity::GetCommunications($ID);
-	foreach($communications as &$arComm)
-	{
-		CCrmActivity::PrepareCommunicationInfo($arComm);
-		$commData[] = [
-			'type' => $arComm['TYPE'],
-			'value' => $arComm['VALUE'],
-			'entityId' => $arComm['ENTITY_ID'],
-			'entityType' => CCrmOwnerType::ResolveName($arComm['ENTITY_TYPE_ID']),
-			'entityTitle' => $arComm['TITLE'],
-			'entityUrl' => CCrmOwnerType::GetEntityShowPath($arComm['ENTITY_TYPE_ID'], $arComm['ENTITY_ID'])
-		];
-	}
-	unset($arComm);
+	$commData = $editorCommunications->ofActivity(
+		$ID,
+		(array)CCrmActivity::GetCommunications($ID),
+		LegacyEditorCommunications::SAVED_KEYS
+	);
 
 	$userName = '';
 	if($userID > 0)
@@ -3085,28 +3147,34 @@ elseif($action == 'GET_ACTIVITY')
 	$ID = isset($_POST['ID']) ? (int)$_POST['ID'] : 0;
 
 	$arFields = CCrmActivity::GetByID($ID);
-	if(!is_array($arFields))
+	if (!is_array($arFields))
 	{
 		__CrmActivityEditorEndResponse(array('ERROR' => 'NOT FOUND'));
 	}
+	// A letter or a call of a record whose client is closed to the reader is answered with the reason only; the
+	// script of the editor shows the reason by the mark of a closed letter.
+	if (FormActivityConcealment::forHitReader($curUserId)->closedContentIdsAmong([$arFields]) !== [])
+	{
+		__CrmActivityEditorEndResponse(array(
+			'ERROR' => GetMessage(
+				FormActivityConcealment::isLetter($arFields)
+					? 'CRM_ACTIVITY_EDITOR_CLOSED_LETTER'
+					: 'CRM_ACTIVITY_EDITOR_CLOSED_CALL'
+			) ?: 'NOT FOUND',
+			'IS_CLOSED_LETTER' => true,
+		));
+	}
+	// An activity of a CRM form names the form of its record.
+	$arFields = (new FormActivityConcealment($curUserId))->ofActivity($arFields);
 	$provider = CCrmActivity::getActivityProvider($arFields);
 
-	$commData = array();
-	$communications = CCrmActivity::GetCommunications($ID);
-	$userPermissions = CCrmPerms::GetCurrentUserPermissions();
-	foreach($communications as &$arComm)
-	{
-		CCrmActivity::PrepareCommunicationInfo($arComm);
-		CCrmActivity::MaskCommunicationForUser($arComm, $userPermissions);
-		$commData[] = array(
-			'type' => $arComm['TYPE'],
-			'value' => $arComm['VALUE'],
-			'entityId' => $arComm['ENTITY_ID'],
-			'entityType' => CCrmOwnerType::ResolveName($arComm['ENTITY_TYPE_ID']),
-			'entityTitle' => $arComm['TITLE'],
-		);
-	}
-	unset($arComm);
+	// A client closed to the reader in a record of the activity is told by none of the keys.
+	$commData = (new LegacyEditorCommunications($curUserId))->ofActivity(
+		$ID,
+		(array)CCrmActivity::GetCommunications($ID),
+		LegacyEditorCommunications::ITEM_KEYS,
+		true
+	);
 
 	$storageTypeID = isset($arFields['STORAGE_TYPE_ID'])
 		? intval($arFields['STORAGE_TYPE_ID']) : CCrmActivityStorageType::Undefined;
@@ -3171,7 +3239,12 @@ elseif($action == 'GET_ENTITY_COMMUNICATIONS')
 		__CrmActivityEditorEndResponse(array('ERROR' => 'Invalid data'));
 	}
 
-	__CrmActivityEditorEndResponse(GetCrmEntityCommunications($entityType, $entityID, $communicationType));
+	// A client of the record closed to the reader is not offered as a recipient.
+	__CrmActivityEditorEndResponse((new LegacyEditorCommunications($curUserId))->recipientsOfRecord(
+		(array)GetCrmEntityCommunications($entityType, $entityID, $communicationType),
+		CCrmOwnerType::ResolveID($entityType),
+		$entityID
+	));
 }
 elseif($action == 'SEARCH_COMMUNICATIONS')
 {
@@ -3238,6 +3311,21 @@ elseif($action == 'SEARCH_COMMUNICATIONS')
 		}
 	}
 	unset($result);
+
+	// An address of a type closed to the reader in the record that holds it is not found.
+	$data = (new LegacyEditorCommunications($curUserId))->found($data);
+	// The company and the photo of a found contact are its values: closed to the reader, they are not shown.
+	$data = (new LegacyHistoryGuard())->withoutClosedCompaniesOfContacts($data, (int)$curUserId);
+	if (isset((new LegacyRowConcealment())->closedRowKeys(CCrmOwnerType::Contact, null, (int)$curUserId)['PHOTO']))
+	{
+		foreach ($data as $key => $item)
+		{
+			if (($item['entityType'] ?? '') === CCrmOwnerType::ContactName)
+			{
+				$images[$key] = 0;
+			}
+		}
+	}
 
 	if ($_REQUEST['soc_net_log_dest'] == 'search_email_comms')
 	{
@@ -3452,6 +3540,8 @@ elseif($action == 'GET_TASK')
 	{
 		__CrmActivityEditorEndResponse(array('ERROR' => 'Not found'));
 	}
+	// An item asked by its identifier is any activity, the one of a CRM form among them.
+	$arActivity = (new FormActivityConcealment($curUserId))->ofActivity($arActivity);
 
 	$userName = '';
 	if($arActivity['RESPONSIBLE_ID'] > 0)
@@ -3507,7 +3597,28 @@ elseif($action == 'GET_ACTIVITIES')
 	);
 
 	$arItems = array();
+	$arRows = array();
 	while($arRes = $dbRes->GetNext())
+	{
+		$arRows[] = $arRes;
+	}
+	// The form goes when it is closed in any record the activity is bound to, not in the listed one only.
+	// One cut serves the action: the rows and their communications, the bindings of the page read once.
+	$editorCommunications = new LegacyEditorCommunications($curUserId);
+	$arRows = $editorCommunications->rowsOfActivities($arRows);
+	// The clients of the page are cut at once: a client closed in a record of an activity is not answered.
+	$arCommRows = array();
+	foreach($arRows as $arRes)
+	{
+		$arCommRows[(int)$arRes['~ID']] = CCrmActivity::GetCommunications($arRes['~ID']);
+	}
+	$arCommData = $editorCommunications->ofActivities(
+		$arCommRows,
+		LegacyEditorCommunications::LIST_KEYS,
+		false,
+		array(array('ENTITY_TYPE_ID' => CCrmOwnerType::ResolveID($ownerTypeName), 'ENTITY_ID' => $ownerID))
+	);
+	foreach($arRows as $arRes)
 	{
 		$responsibleID = isset($arRes['~RESPONSIBLE_ID'])
 			? intval($arRes['~RESPONSIBLE_ID']) : 0;
@@ -3546,25 +3657,7 @@ elseif($action == 'GET_ACTIVITIES')
 		}
 
 		$arRes['SETTINGS'] = isset($arRes['~SETTINGS']) ? unserialize($arRes['~SETTINGS'], ['allowed_classes' => false]) : array();
-		$arRes['COMMUNICATIONS'] = CCrmActivity::GetCommunications($arRes['~ID']);
-
-		$commData = array();
-		if(is_array($arRes['COMMUNICATIONS']))
-		{
-			foreach($arRes['COMMUNICATIONS'] as &$arComm)
-			{
-				CCrmActivity::PrepareCommunicationInfo($arComm);
-				$commData[] = array(
-					'id' => $arComm['ID'],
-					'type' => $arComm['TYPE'],
-					'value' => $arComm['VALUE'],
-					'entityId' => $arComm['ENTITY_ID'],
-					'entityType' => CCrmOwnerType::ResolveName($arComm['ENTITY_TYPE_ID']),
-					'entityTitle' => $arComm['TITLE'],
-				);
-			}
-			unset($arComm);
-		}
+		$commData = isset($arCommData[(int)$arRes['~ID']]) ? $arCommData[(int)$arRes['~ID']] : array();
 
 		$item = array(
 			'ID' => $arRes['~ID'],
@@ -3645,6 +3738,26 @@ elseif($action == 'GET_ENTITIES_DEFAULT_COMMUNICATIONS')
 			unset($gridFilter['GRID_FILTER_ID']);
 		}
 
+		// A condition over a field closed to the reader is dropped: the addresses offered would tell its value. The
+		// pipeline of the grid is not known here, so a field closed in any pipeline of the type is cut.
+		$gridEntityTypeId = (int)CCrmOwnerType::ResolveID($entityType);
+		if (
+			is_array($gridFilter)
+			&& !empty($gridFilter)
+			&& \Bitrix\Crm\V2\Public\EntityType::isValid($gridEntityTypeId)
+		)
+		{
+			$gridFilter = Main\DI\ServiceLocator::getInstance()
+				->get(\Bitrix\Crm\V2\Internal\Service\SystemField\LegacyListStateGuard::class)
+				->applyToFilterValues(
+					$gridFilter,
+					\Bitrix\Crm\V2\Public\EntityType::fromId($gridEntityTypeId),
+					null,
+					(int)CCrmSecurityHelper::GetCurrentUserID(),
+				)
+			;
+		}
+
 		if(is_array($gridFilter) && !empty($gridFilter))
 		{
 			$dbEntities = null;
@@ -3715,6 +3828,14 @@ elseif($action == 'GET_ENTITIES_DEFAULT_COMMUNICATIONS')
 
 		$data[$entityID][$valueType] = $value;
 	}
+
+	// An address of a type closed to the reader in the record that holds it is not offered.
+	$data = array_diff_key($data, ToRepository::holderIdsOfClosedAddressType(
+		CCrmOwnerType::ResolveID($entityType),
+		array_keys($data),
+		$communicationType,
+		$curUserId
+	));
 
 	$result = array();
 	foreach($data as $entityID => &$values)
@@ -3843,23 +3964,24 @@ elseif($action == 'PREPARE_MAIL_TEMPLATE')
 			$body = $bbCodeParser->convertText($body);
 		}
 
-		$body = \CCrmTemplateManager::prepareTemplate(
+		// The text comes back to the one who asked: what is closed to him in the record is not substituted.
+		$body = \CCrmTemplateMapper::forReader($curUserId, static fn () => \CCrmTemplateManager::prepareTemplate(
 			$body,
 			$ownerTypeId, $ownerID,
 			$contentTypeID,
-			(int) $curUser->getId()
-		);
+			$curUserId
+		));
 	}
 
 	$subject = isset($fields['SUBJECT']) ? $fields['SUBJECT'] : '';
 	if ($subject != '')
 	{
-		$subject = \CCrmTemplateManager::prepareTemplate(
+		$subject = \CCrmTemplateMapper::forReader($curUserId, static fn () => \CCrmTemplateManager::prepareTemplate(
 			$subject,
 			$ownerTypeId, $ownerID,
 			\CCrmContentType::PlainText,
-			(int) $curUser->getId()
-		);
+			$curUserId
+		));
 	}
 
 	$files = $USER_FIELD_MANAGER->getUserFieldValue('CRM_MAIL_TEMPLATE', 'UF_ATTACHMENT', $templateID);
@@ -3937,7 +4059,11 @@ elseif($action == 'GET_ACTIVITY_VIEW_DATA')
 		}
 		else
 		{
-			$result['ENTITY_COMMUNICATIONS'] = GetCrmEntityCommunications($entityType, $entityID, $communicationType);
+			$result['ENTITY_COMMUNICATIONS'] = (new LegacyEditorCommunications($curUserId))->recipientsOfRecord(
+				(array)GetCrmEntityCommunications($entityType, $entityID, $communicationType),
+				CCrmOwnerType::ResolveID($entityType),
+				$entityID
+			);
 		}
 	}
 
@@ -4041,16 +4167,17 @@ elseif($action == 'UPDATE_DOCS')
 
 	if ($activity['OWNER_TYPE_ID'] > 0 && $activity['OWNER_ID'] > 0)
 	{
-		$result = CCrmActivity::update(
-			$ID,
+		// The owner and the bindings are what an activity is cut by: who may not read what they close does
+		// not move them.
+		$docsFields = (new FormActivityConcealment($curUserId))->withoutClosedInput(
 			array(
 				'OWNER_TYPE_ID' => $activity['OWNER_TYPE_ID'],
 				'OWNER_ID' => $activity['OWNER_ID'],
 				'BINDINGS' => $activity['BINDINGS'],
 			),
-			false,
-			false
+			$ID
 		);
+		$result = empty($docsFields) ? true : CCrmActivity::update($ID, $docsFields, false, false);
 
 		if (!$result)
 		{

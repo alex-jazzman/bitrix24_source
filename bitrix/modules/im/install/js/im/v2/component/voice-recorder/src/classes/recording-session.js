@@ -83,6 +83,13 @@ export class RecordingSession extends EventEmitter
 		return this.#state;
 	}
 
+	// the dictation of the agent chat draws the level of what it is recording, and the level is read
+	// off this very stream: a second getUserMedia would take the microphone twice over
+	getStream(): ?MediaStream
+	{
+		return this.#stream;
+	}
+
 	// every interval here is measured with the monotonic clock: a system clock moved by the user, by NTP
 	// or by the laptop waking up would jump the shown duration and trip the stop by the limit at once
 	getDurationMs(): number

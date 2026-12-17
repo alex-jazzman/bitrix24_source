@@ -7,10 +7,10 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 return [
 	'js' => './dist/whats-new.bundle.js',
 	'css' => './dist/whats-new.bundle.css',
+	'namespace' => 'BX.UI.System.WhatsNew',
 	'rel' => [
 		'main.core',
 		'main.core.events',
-		'main.polyfill.intersectionobserver',
 		'main.popup',
 		'ui.buttons',
 		'ui.buttons.icons',

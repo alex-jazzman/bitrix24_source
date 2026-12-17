@@ -610,7 +610,7 @@ foreach($arResult['CONTACT'] as $sKey =>  $arContact)
 				->withTitle((string)$arContact['CONTACT_FORMATTED_NAME'])
 				->withDescription((string)$arContact['CONTACT_TYPE_NAME'])
 				->withTracking(true)
-				->withPhoto((int)$arContact['~PHOTO'])
+				->withPhoto((int)($arContact['~PHOTO'] ?? 0))
 				->withInfoAppendix($clientTabPrimaryLabel)
 				->render()
 			,
@@ -629,7 +629,7 @@ foreach($arResult['CONTACT'] as $sKey =>  $arContact)
 			'DATE_CREATE' => FormatDate($arResult['TIME_FORMAT'], MakeTimeStamp($dateCreate), $now),
 			'DATE_MODIFY' => FormatDate($arResult['TIME_FORMAT'], MakeTimeStamp($dateModify), $now),
 			'HONORIFIC' => $arResult['HONORIFIC'][$arContact['HONORIFIC']] ?? '',
-			'TYPE_ID' => $arResult['TYPE_LIST'][$arContact['TYPE_ID']] ?? $arContact['TYPE_ID'],
+			'TYPE_ID' => $arResult['TYPE_LIST'][$arContact['TYPE_ID'] ?? ''] ?? ($arContact['TYPE_ID'] ?? ''),
 			'OPENED' => ($arContact['OPENED'] ?? null) === 'Y' ? GetMessage('MAIN_YES') : GetMessage('MAIN_NO'),
 			'SOURCE_ID' => $sourceId,
 			'WEBFORM_ID' => $webformId,
@@ -672,7 +672,7 @@ foreach($arResult['CONTACT'] as $sKey =>  $arContact)
 
 	if ($arResult['ENABLE_OUTMODED_FIELDS'])
 	{
-		$resultItem['columns']['ADDRESS'] = nl2br($arContact['ADDRESS']);
+		$resultItem['columns']['ADDRESS'] = nl2br($arContact['ADDRESS'] ?? '');
 	}
 
 	if (isset($arContact['~BIRTHDATE']))
@@ -879,6 +879,10 @@ if ($isInternal && $enableGroupActions)
 	$actionPanelItems = \Bitrix\Crm\Component\EntityList\Grid\Panel\ActionPanelItems::withoutForAllCheckbox($actionPanelItems);
 }
 
+\Bitrix\Crm\Component\EntityList\SystemFieldFilterHint::show(
+	(bool)($arResult['IS_ANY_SYSTEM_FIELD_CONDITION_DROPPED'] ?? false),
+);
+
 $APPLICATION->IncludeComponent(
 	'bitrix:crm.interface.grid',
 	'titleflex',
@@ -955,7 +959,8 @@ $APPLICATION->IncludeComponent(
 				'activityServiceUrl' => '/bitrix/components/bitrix/crm.activity.editor/ajax.php?siteID='.SITE_ID.'&'.bitrix_sessid_get(),
 				'taskCreateUrl'=> isset($arResult['TASK_CREATE_URL']) ? $arResult['TASK_CREATE_URL'] : '',
 				'serviceUrl' => '/bitrix/components/bitrix/crm.contact.list/list.ajax.php?siteID='.SITE_ID.'&'.bitrix_sessid_get(),
-				'loaderData' => isset($arParams['AJAX_LOADER']) ? $arParams['AJAX_LOADER'] : null
+				'loaderData' => isset($arParams['AJAX_LOADER']) ? $arParams['AJAX_LOADER'] : null,
+				'reloadOnEntityCreate' => !$isClientTab,
 			),
 			'MESSAGES' => array(
 				'deletionDialogTitle' => GetMessage('CRM_CONTACT_DELETE_TITLE'),

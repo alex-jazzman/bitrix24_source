@@ -93,4 +93,3 @@ $MESS["CONTACT_DEDUPE_HELP"] = "Как работать с дубликатам�
 $MESS["CONTACT_DETACH_OPEN_LINE"] = "Открепить контакт от всех чатов";
 $MESS['CRM_AI_SUMMARY_BUTTON_TEXT'] = 'Сводка по клиенту';
 $MESS['CRM_AI_SUMMARY_BUTTON_TITLE'] = 'Открыть чат со сводкой по клиенту';
-?>

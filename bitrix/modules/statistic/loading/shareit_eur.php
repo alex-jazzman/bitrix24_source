@@ -1,8 +1,17 @@
-<?
-if(!defined("B_PROLOG_INCLUDED") || B_PROLOG_INCLUDED!==true) die();
+<?php
+if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
+{
+	die();
+}
 
-$STAT_RIGHT = $APPLICATION->GetGroupRight("statistic");
-if($STAT_RIGHT=="D") $APPLICATION->AuthForm(GetMessage("ACCESS_DENIED"));
+/** @var CMain $APPLICATION */
+/** @var CDatabase $DB */
+
+$STAT_RIGHT = $APPLICATION->GetGroupRight('statistic');
+if ($STAT_RIGHT == 'D')
+{
+	$APPLICATION->AuthForm(GetMessage('ACCESS_DENIED'));
+}
 
 /***************************************************************************
 Convertation of the standard ShareIt CSV file to the
@@ -14,65 +23,67 @@ CSV file format of the Statistics module.
 	INPUT_CSV_FILE - path to the source file
 	OUTPUT_CSV_FILE - path to the resulting file
 */
-
-$SEPARATOR = ","; // CSV separator
-$CURRENCY = "EUR"; // Currency
+/** @var string $INPUT_CSV_FILE */
+/** @var string $OUTPUT_CSV_FILE */
+$SEPARATOR = ','; // CSV separator
+$CURRENCY = 'EUR'; // Currency
 
 function CleanUpCsv(&$item)
 {
-	$item = trim($item, "\"");
+	$item = trim($item, '"');
 }
 
 function PrepareQuotes(&$item)
 {
-	$item = "\"".str_replace("\"","\"\"", $item)."\"";
+	$item = '"' . str_replace('"', '""', $item) . '"';
 }
 
-if ($fp_in = fopen($INPUT_CSV_FILE,"rb"))
+if ($fp_in = fopen($INPUT_CSV_FILE, 'rb'))
 {
-	$upload_dir = rtrim($_SERVER["DOCUMENT_ROOT"], "/")."/".COption::GetOptionString("main","upload_dir","/upload/"). "/statistic";
-	if (mb_substr($OUTPUT_CSV_FILE, 0, mb_strlen($upload_dir)) == $upload_dir && $fp_out = fopen($OUTPUT_CSV_FILE,"wb"))
+	$upload_dir = rtrim($_SERVER['DOCUMENT_ROOT'], '/') . '/' . COption::GetOptionString('main', 'upload_dir', '/upload/') . '/statistic';
+	if (mb_substr($OUTPUT_CSV_FILE, 0, mb_strlen($upload_dir)) == $upload_dir && $fp_out = fopen($OUTPUT_CSV_FILE, 'wb'))
 	{
+		$arrS = [];
 		$i = 0; // counter of the read valuable lines
 		$j = 0; // counter of the written to the resulting  file lines
 		$lang_date_format = FORMAT_DATETIME; // date format for the current language
-		$event1 = "shareit";
-		$event2 = "buy";
-		$EVENT_ID = CStatEventType::ConditionSet($event1, $event2, $arEventType)." (".$event1." / ".$event2.")";
+		$event1 = 'shareit';
+		$event2 = 'buy';
+		$EVENT_ID = CStatEventType::ConditionSet($event1, $event2, $arEventType) . ' (' . $event1 . ' / ' . $event2 . ')';
 		$SITE_ID = GetEventSiteID(); // short site identifier (ID)
 		while (!feof($fp_in))
 		{
 			$arrCSV = fgetcsv($fp_in, 4096, $SEPARATOR);
-			if (is_array($arrCSV) && count($arrCSV)>1)
+			if (is_array($arrCSV) && count($arrCSV) > 1)
 			{
-				array_walk($arrCSV, "CleanUpCsv");
+				array_walk($arrCSV, 'CleanUpCsv');
 				reset($arrCSV);
 				$i++;
 				// if it is the first line then
-				if ($arrCSV[0]=="PADATE")
+				if ($arrCSV[0] == 'PADATE')
 				{
 					// get an array with the field numbers
 					$arrS = array_flip($arrCSV);
 				}
-				elseif ($arrCSV[0]!="PADATE" && is_array($arrS) && count($arrS)>0) // else form the CSV line in module format and write it to the resulting file
+				elseif ($arrCSV[0] != 'PADATE' && $arrS) // else form the CSV line in module format and write it to the resulting file
 				{
-					$arrRes = array();
+					$arrRes = [];
 
 					// ID of an event type;
 					$arrRes[] = $EVENT_ID;
 
 					// event3
-					$arrRes[] = $arrCSV[$arrS["PURCHASEID"]]." / ".$arrCSV[$arrS["PRODUCTID"]];
+					$arrRes[] = $arrCSV[$arrS['PURCHASEID']] . ' / ' . $arrCSV[$arrS['PRODUCTID']];
 
 					// date
-					$arrRes[] = $DB->FormatDate(trim($arrCSV[$arrS["TDATE"]]), "MM/DD/YYYY HH:MI:SS", $lang_date_format);
+					$arrRes[] = $DB->FormatDate(trim($arrCSV[$arrS['TDATE']]), 'MM/DD/YYYY HH:MI:SS', $lang_date_format);
 
 					// additional parameter
-					$ADDITIONAL_PARAMETER = $arrCSV[$arrS["ADDITIONAL1"]];
+					$ADDITIONAL_PARAMETER = $arrCSV[$arrS['ADDITIONAL1']];
 					$arrRes[] = $ADDITIONAL_PARAMETER;
 
 					// money sum
-					$arrRes[] = $arrCSV[$arrS["TOTAL"]];
+					$arrRes[] = $arrCSV[$arrS['TOTAL']];
 
 					// currency
 					//$arrRes[] = $arrCSV[$arrS["CURRENCY"]];
@@ -83,9 +94,12 @@ if ($fp_in = fopen($INPUT_CSV_FILE,"rb"))
 					{
 						// write the line to the resulting CSV file
 						$j++;
-						array_walk($arrRes, "PrepareQuotes");
-						$str = implode(",",$arrRes);
-						if ($j>1) $str = "\n".$str;
+						array_walk($arrRes, 'PrepareQuotes');
+						$str = implode(',', $arrRes);
+						if ($j > 1)
+						{
+							$str = "\n" . $str;
+						}
 						fputs($fp_out, $str);
 					}
 				}
@@ -105,16 +119,16 @@ TDATE Date on which the order was paid (including time)
 DESCRIPTION Description of the order, for example 'Order', 'Refund', etc.
 SETTLED Dummy field (for compatibility reasons)
 PAYMENTTYPE Type of payment
-  Payment methods available:
-  CAS Cash
-  CHK Check
-  WTR Bank transfer
-  CCA Credit card
-  DBC Debit Card
-  INV Purchase order
-  INH Purchase order requiring approval
-  SBX Online wire transfer (in Germany only)
-  NPN No payment required
+	Payment methods available:
+	CAS Cash
+	CHK Check
+	WTR Bank transfer
+	CCA Credit card
+	DBC Debit Card
+	INV Purchase order
+	INH Purchase order requiring approval
+	SBX Online wire transfer (in Germany only)
+	NPN No payment required
 REFNUM Your reference number
 LASTNAME Customer's last name
 FIRSTNAME Customer's first name
@@ -153,4 +167,3 @@ RUNNING_NO Position of this item in the shopping cart.
 LANGUAGE Language of the customer
 
 */
-?>

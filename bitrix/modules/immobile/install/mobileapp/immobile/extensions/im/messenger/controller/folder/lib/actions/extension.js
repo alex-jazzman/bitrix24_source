@@ -6,9 +6,13 @@ jn.define('im/messenger/controller/folder/lib/actions', (require, exports, modul
 	const { confirmDestructiveAction } = require('alert');
 	const { isOnline } = require('device/connection');
 	const { Loc } = require('im/messenger/loc');
-	const { getMaxPersonalFolders, getMaxChatsPerFolder } = require('im/messenger/const');
+	const { getMaxPersonalFolders, getMaxChatsPerFolder, NavigationTabId } = require('im/messenger/const');
 	const { getLogger } = require('im/messenger/lib/logger');
 	const { Notification, ToastType } = require('im/messenger/lib/ui/notification');
+	const {
+		FolderComposition,
+		hasOwnSourceInAll,
+	} = require('im/messenger/controller/recent/service/lib/folder-composition');
 	const { FolderService } = require('im/messenger/provider/services/folder');
 
 	const logger = getLogger('folder--actions');
@@ -82,7 +86,8 @@ jn.define('im/messenger/controller/folder/lib/actions', (require, exports, modul
 		Notification.showErrorToast({ message: Loc.getMessage(messageId, replacements) }, layoutWidget);
 	};
 
-	// For a refusal raised before the request: no REST error to map, so the generic message is used.
+	// For a refusal with no code to map, and for the undo of a hide: the readings of the folder list
+	// screen speak of a list the person reading a toast never opened.
 	const showFolderGenericErrorToast = (layoutWidget) => showFolderActionErrorToast(null, layoutWidget);
 
 	// The composition routes name the operation instead of the code: FOLDER_OPERATION_NOT_SUPPORTED is
@@ -215,15 +220,60 @@ jn.define('im/messenger/controller/folder/lib/actions', (require, exports, modul
 	};
 
 	/**
+	 * The folder of the general list, the one object that carries the composition of that list.
+	 *
+	 * @return {?FolderModelState}
+	 */
+	const getAllFolder = () => FolderComposition.getFolderByTabId(NavigationTabId.all);
+
+	/**
+	 * @return {string[]} the source codes the general list carries now
+	 */
+	const getAllSourceCodes = () => getAllFolder()?.sourceFolders ?? [];
+
+	/**
 	 * Hides one folder from the navigation. The barrier of the network stands here and not in the
 	 * menu: the screen save goes through a wrapper of its own, and a rule written twice is a rule
-	 * that drifts apart. Resolves false when the barrier stopped the action, so the caller knows
-	 * there is nothing to confirm.
+	 * that drifts apart.
 	 *
 	 * @param {{ folderId: number, layoutWidget?: object }} options
-	 * @return {Promise<boolean>}
+	 * @return {Promise<?string[]>} the sources this hide switched on in the general list, as the
+	 *   server counted them, or null when the barrier stopped the action - the caller then has
+	 *   nothing to confirm
 	 */
 	const hideFolder = async ({ folderId, layoutWidget }) => {
+		if (!isOnline())
+		{
+			Notification.showOfflineToast({}, layoutWidget);
+
+			return null;
+		}
+
+		try
+		{
+			// Counted by the server, not by comparing the composition before and after: a stored one
+			// lagging behind a late pull event would make the way back switch off somebody else's source.
+			const { returnedSourceCodes } = await FolderService.hideFolder({ folderId });
+
+			return returnedSourceCodes;
+		}
+		catch (error)
+		{
+			logger.error('hideFolder.error', error);
+			showFolderActionErrorToast(error, layoutWidget);
+			throw error;
+		}
+	};
+
+	/**
+	 * Brings one folder back into the navigation. The barrier of the network stands here, next to the
+	 * one of the hide and for the same reason: a rule written twice is a rule that drifts apart.
+	 *
+	 * @param {{ folderId: number, layoutWidget?: object }} options
+	 * @return {Promise<boolean>} false when the barrier stopped the action - the caller then has
+	 *   nothing to follow it with
+	 */
+	const showFolder = async ({ folderId, layoutWidget }) => {
 		if (!isOnline())
 		{
 			Notification.showOfflineToast({}, layoutWidget);
@@ -233,14 +283,14 @@ jn.define('im/messenger/controller/folder/lib/actions', (require, exports, modul
 
 		try
 		{
-			await FolderService.hideFolder({ folderId });
+			await FolderService.showFolder({ folderId });
 
 			return true;
 		}
 		catch (error)
 		{
-			logger.error('hideFolder.error', error);
-			showFolderActionErrorToast(error, layoutWidget);
+			logger.error('showFolder.error', error);
+			showFolderGenericErrorToast(layoutWidget);
 			throw error;
 		}
 	};
@@ -327,10 +377,22 @@ jn.define('im/messenger/controller/folder/lib/actions', (require, exports, modul
 	};
 
 	/**
+	 * Saves the composition of the general list. The barrier of the network stands here, next to the
+	 * one of the hide and for the same reason: two callers write this composition - the setup screen
+	 * and the way back of a hide - and a rule written twice is a rule that drifts apart.
+	 *
 	 * @param {{ folderId: number, sourceCodes: string[], layoutWidget?: object }} options
-	 * @return {Promise<string[]>} the composition the server saved
+	 * @return {Promise<?string[]>} the composition the server saved, or null when the barrier stopped
+	 *   the action - nothing was written and the caller has nothing to confirm
 	 */
 	const updateFolderSources = async ({ folderId, sourceCodes, layoutWidget }) => {
+		if (!isOnline())
+		{
+			Notification.showOfflineToast({}, layoutWidget);
+
+			return null;
+		}
+
 		try
 		{
 			return await FolderService.updateSources({ folderId, sourceCodes });
@@ -347,7 +409,66 @@ jn.define('im/messenger/controller/folder/lib/actions', (require, exports, modul
 	const showCreateSuccessToast = (layoutWidget) => Notification.showToast(ToastType.folderCreated, layoutWidget);
 	const showDeleteSuccessToast = (layoutWidget) => Notification.showToast(ToastType.folderDeleted, layoutWidget);
 	const showSetChatFoldersSuccessToast = (layoutWidget) => Notification.showToast(ToastType.folderSetChat, layoutWidget);
-	const showHideSuccessToast = (layoutWidget) => Notification.showToast(ToastType.folderHidden, layoutWidget);
+
+	/**
+	 * The way back of a hide: the folder returns to the navigation and the chats it brought into the
+	 * general list leave again.
+	 *
+	 * The two steps go in this order and no other: while the folder stays hidden the server keeps
+	 * the source of its section in the composition, so switching it off any earlier writes nothing.
+	 *
+	 * @param {{ folderId: number, returnedSourceCodes: ?string[], layoutWidget?: object }} options
+	 * @return {Promise<void>}
+	 */
+	const undoHide = async ({ folderId, returnedSourceCodes, layoutWidget }) => {
+		// A first step the barrier stopped wrote nothing: the folder stays hidden, the server keeps the
+		// source of its section in the composition, and the second step would only refuse a second time.
+		const shown = await showFolder({ folderId, layoutWidget });
+		if (!shown)
+		{
+			return;
+		}
+
+		if (!Type.isArrayFilled(returnedSourceCodes))
+		{
+			return;
+		}
+
+		const allFolder = getAllFolder();
+		if (!allFolder)
+		{
+			return;
+		}
+
+		// Read again and never taken from before the hide: a set from back then would overwrite
+		// whatever the person or another device switched meanwhile.
+		const remainingSources = getAllSourceCodes().filter((code) => !returnedSourceCodes.includes(code));
+
+		await updateFolderSources({ folderId: allFolder.id, sourceCodes: remainingSources, layoutWidget });
+	};
+
+	/**
+	 * The promise of the chats follows a property of the folder and not the change this hide made: a
+	 * folder whose chats were in the general list already reads the very same phrase. The way back
+	 * rides with that promise alone - the other message says nothing about the general list.
+	 *
+	 * @param {?FolderModelState} folder
+	 * @param {?string[]} [returnedSourceCodes] the sources the hide switched on, as hideFolder() got
+	 *   them from the server
+	 * @param {object} [layoutWidget]
+	 */
+	const showHideSuccessToast = (folder, returnedSourceCodes, layoutWidget) => {
+		if (!hasOwnSourceInAll(folder))
+		{
+			Notification.showToast(ToastType.folderHidden, layoutWidget);
+
+			return;
+		}
+
+		Notification.showToast(ToastType.folderHiddenChatsInAll, layoutWidget, {
+			onButtonTap: () => undoHide({ folderId: folder.id, returnedSourceCodes, layoutWidget }).catch(() => {}),
+		});
+	};
 
 	module.exports = {
 		updateFolder,
@@ -356,6 +477,7 @@ jn.define('im/messenger/controller/folder/lib/actions', (require, exports, modul
 		saveFolderList,
 		setChatFolders,
 		hideFolder,
+		showFolder,
 		setFolderMute,
 		reloadFolderList,
 		getFolderSources,

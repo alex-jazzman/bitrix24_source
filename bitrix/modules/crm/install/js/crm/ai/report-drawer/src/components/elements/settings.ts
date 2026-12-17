@@ -1,9 +1,11 @@
-import { defineComponent, PropType } from 'ui.vue3';
+import { defineComponent, PropType, markRaw } from 'ui.vue3';
 import { AirButtonStyle, Button, ButtonIcon, ButtonSize } from 'ui.vue3.components.button';
 import { Text, Loc, Type } from 'main.core';
 import { type MenuItemOptions, MenuManager } from 'main.popup';
 
-import { type SettingButton, type SettingButtonId } from '../../types';
+import { LaunchAvailability, LaunchControl } from 'crm.ai.launch-availability';
+
+import { type DrawerLaunchState, type SettingButton, type SettingButtonId } from '../../types';
 import { copyToClipboard } from '../../lib/clipboard';
 
 type SettingsMenuOnclick = (
@@ -27,6 +29,10 @@ export const Settings = defineComponent({
 	},
 
 	props: {
+		launchState: {
+			type: Object as PropType<DrawerLaunchState>,
+			required: true,
+		},
 		buttons: {
 			type: Array as PropType<SettingButton[]>,
 			required: true,
@@ -37,11 +43,12 @@ export const Settings = defineComponent({
 		},
 	},
 
-	emits: ['chooseNewScript'],
+	emits: ['chooseNewScript', 'refreshLaunchAvailability'],
 
-	setup(): Object
+	setup()
 	{
 		return {
+			launchBinding: markRaw({ control: null as LaunchControl | null }),
 			AirButtonStyle,
 			ButtonIcon,
 			ButtonSize,
@@ -55,7 +62,40 @@ export const Settings = defineComponent({
 		};
 	},
 
+	watch: {
+		launchState: {
+			deep: true,
+			handler(): void
+			{
+				this.updateLaunchControl();
+			},
+		},
+	},
+
 	methods: {
+		updateLaunchControl(): void
+		{
+			this.launchBinding.control?.dispose();
+			this.launchBinding.control = new LaunchControl();
+			const item = MenuManager.getMenuById(this.settingsMenuId)
+				?.getMenuItem(SETTING_BUTTON_ID.CHOOSE_NEW_SCRIPT);
+			if (item)
+			{
+				if (this.launchState.disabled || (LaunchAvailability.isEnabled() && this.launchState.availability?.allowed !== true))
+				{
+					item.disable();
+				}
+				else
+				{
+					item.enable();
+				}
+				const availability = this.launchState.disabled && this.launchState.availability?.allowed
+					? null
+					: this.launchState.availability
+				;
+				this.launchBinding.control.apply(item.getContainer(), availability);
+			}
+		},
 		closeSettingsMenu(): void
 		{
 			MenuManager.getMenuById(this.settingsMenuId)?.close();
@@ -73,7 +113,9 @@ export const Settings = defineComponent({
 				}
 				else
 				{
+					this.$emit('refreshLaunchAvailability');
 					existingMenu.show();
+					this.updateLaunchControl();
 				}
 
 				return {};
@@ -92,13 +134,17 @@ export const Settings = defineComponent({
 				},
 				events: {
 					onClose: () => {
+						this.launchBinding.control?.dispose();
+						this.launchBinding.control = null;
 						this.resetShareSliderText();
 					},
 				},
 				items: this.getSettingsMenuItems(),
 			});
 
+			this.$emit('refreshLaunchAvailability');
 			menu.show();
+			this.updateLaunchControl();
 
 			return {};
 		},
@@ -238,6 +284,11 @@ export const Settings = defineComponent({
 			if (button.id === SETTING_BUTTON_ID.CHOOSE_NEW_SCRIPT)
 			{
 				return this.createSettingMenuItem(button, () => {
+					if (this.launchState.disabled || (LaunchAvailability.isEnabled() && this.launchState.availability?.allowed !== true))
+					{
+						return {};
+					}
+
 					this.closeSettingsMenu();
 					this.$emit('chooseNewScript', this.$refs.container as HTMLElement);
 
@@ -268,6 +319,8 @@ export const Settings = defineComponent({
 
 	beforeUnmount(): void
 	{
+		this.launchBinding.control?.dispose();
+		this.launchBinding.control = null;
 		MenuManager.destroy(this.settingsMenuId);
 	},
 

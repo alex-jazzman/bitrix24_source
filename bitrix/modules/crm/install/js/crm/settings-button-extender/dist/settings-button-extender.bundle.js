@@ -1,6 +1,6 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, crm_activity_todoNotificationSkipMenu, crm_activity_todoPingSettingsMenu, crm_ai_nameService, crm_kanban_restriction, crm_kanban_sort, crm_toolbarComponent, main_core, main_core_events, main_popup) {
+(function (exports, crm_activity_todoNotificationSkipMenu, crm_activity_todoPingSettingsMenu, crm_ai_nameService, crm_kanban_restriction, crm_kanban_sort, crm_toolbarComponent, main_core, main_popup) {
 	'use strict';
 
 	/**
@@ -8,6 +8,14 @@ this.BX = this.BX || {};
 	 */
 	const CHECKED_CLASS = 'menu-popup-item-accept';
 	const NOT_CHECKED_CLASS = 'menu-popup-item-none';
+
+	const LEGACY_DUPLICATE_SEARCH_ENTITY_TYPE_IDS = new Set([1, 3, 4]);
+	function isDuplicateSearchMenuItemAvailable(entityTypeId, duplicateSearchAvailable) {
+		if (LEGACY_DUPLICATE_SEARCH_ENTITY_TYPE_IDS.has(entityTypeId)) {
+			return false;
+		}
+		return duplicateSearchAvailable;
+	}
 
 	function requireClassOrNull(param, constructor, paramName) {
 		if (main_core.Type.isNil(param)) {
@@ -143,6 +151,10 @@ this.BX = this.BX || {};
 	 * @memberOf BX.Crm
 	 */
 	class SettingsButtonExtender {
+		static #instances = new Map();
+		static destroyInstance(gridId) {
+			this.#instances.get(gridId)?.destroy();
+		}
 		#entityTypeId;
 		#categoryId;
 		#pingSettings;
@@ -152,18 +164,62 @@ this.BX = this.BX || {};
 		#kanbanController;
 		#restriction;
 		#gridController = null;
+		#gridId;
+		#onboardingTarget = null;
+		#duplicateSearchOnboarding = null;
+		#createdMenuItemIds = [];
+		#onRootMenuShow = () => {
+			if (this.#gridId) {
+				this.#duplicateSearchOnboarding?.onMenuOpen(this.#gridId);
+			}
+			const items = this.#getItems();
+			if (items.length <= 0) {
+				return;
+			}
+			while (this.#createdMenuItemIds.length > 0) {
+				this.#rootMenu.removeMenuItem(this.#createdMenuItemIds.pop());
+			}
+			let targetItemId = this.#resolveEarlyTargetId();
+			for (const item of items.reverse())
+			// new item is *prepended* on top of target item, therefore reverse
+			{
+				const newItem = this.#rootMenu.addMenuItem(item, targetItemId);
+				if (newItem) {
+					targetItemId = newItem.getId();
+					this.#createdMenuItemIds.push(newItem.getId());
+				}
+			}
+		};
 		#todoSkipMenu;
 		#todoPingSettingsMenu;
 		#isSetSortRequestRunning = false;
 		#smartActivityNotificationSupported = false;
+		#isDestroyed = false;
 		#isAutomationSliderAvailable = false;
+		#duplicateSearchAvailable = false;
+		#duplicateSearchTool = null;
 		constructor(params) {
 			this.#initializeProperties(params);
+			if (this.#gridId) {
+				SettingsButtonExtender.destroyInstance(this.#gridId);
+				SettingsButtonExtender.#instances.set(this.#gridId, this);
+			}
 			this.#initializeMenus(params);
 			this.#bindEvents();
+			this.#registerOnboardingAha();
 		}
 		destroy() {
-			main_core_events.EventEmitter.unsubscribeAll(main_core_events.EventEmitter.GLOBAL_TARGET, 'onPopupShow');
+			if (this.#isDestroyed) {
+				return;
+			}
+			this.#isDestroyed = true;
+			this.#rootMenu.unsubscribe('onShow', this.#onRootMenuShow);
+			while (this.#createdMenuItemIds.length > 0) {
+				this.#rootMenu.removeMenuItem(this.#createdMenuItemIds.pop());
+			}
+			if (this.#gridId && SettingsButtonExtender.#instances.get(this.#gridId) === this) {
+				SettingsButtonExtender.#instances.delete(this.#gridId);
+			}
 		}
 		#initializeProperties(params) {
 			this.#entityTypeId = main_core.Text.toInteger(params.entityTypeId);
@@ -181,7 +237,12 @@ this.BX = this.BX || {};
 			if (main_core.Reflection.getClass('BX.Main.grid') && params.grid) {
 				this.#gridController = new SortController(this.#entityTypeId, params.grid);
 			}
+			this.#gridId = requireStringOrNull(params.gridId, 'params.gridId');
+			if (main_core.Type.isElementNode(params.onboardingTarget)) {
+				this.#onboardingTarget = params.onboardingTarget;
+			}
 			this.#isAutomationSliderAvailable = params.isAutomationSliderAvailable === true;
+			this.#duplicateSearchAvailable = params.duplicateSearchAvailable === true;
 		}
 		#initializeMenus(params) {
 			this.#todoSkipMenu = new crm_activity_todoNotificationSkipMenu.TodoNotificationSkipMenu({
@@ -196,29 +257,23 @@ this.BX = this.BX || {};
 			}
 		}
 		#bindEvents() {
-			const createdMenuItemIds = [];
-			main_core_events.EventEmitter.subscribe(main_core_events.EventEmitter.GLOBAL_TARGET, 'onPopupShow', event => {
-				const popup = event.getTarget();
-				if (popup.getId() !== this.#rootMenu.getId()) {
-					return;
-				}
-				const items = this.#getItems();
-				if (items.length <= 0) {
-					return;
-				}
-				while (createdMenuItemIds.length > 0) {
-					this.#rootMenu.removeMenuItem(createdMenuItemIds.pop());
-				}
-				let targetItemId = this.#resolveEarlyTargetId();
-				for (const item of items.reverse())
-				// new item is *prepended* on top of target item, therefore reverse
-				{
-					const newItem = this.#rootMenu.addMenuItem(item, targetItemId);
-					if (newItem) {
-						targetItemId = newItem.getId();
-						createdMenuItemIds.push(newItem.getId());
-					}
-				}
+			this.#rootMenu.subscribe('onShow', this.#onRootMenuShow);
+		}
+		#registerOnboardingAha() {
+			if (!this.#onboardingTarget || !main_core.Type.isStringFilled(this.#gridId) || !isDuplicateSearchMenuItemAvailable(this.#entityTypeId, this.#duplicateSearchAvailable)) {
+				return;
+			}
+			const onboardingClass = main_core.Reflection.getClass('BX.Crm.DuplicateSearchOnboarding');
+			if (!onboardingClass?.getInstance) {
+				return;
+			}
+			this.#duplicateSearchOnboarding = onboardingClass.getInstance();
+			this.#duplicateSearchOnboarding.registerAha({
+				gridId: this.#gridId,
+				target: this.#onboardingTarget,
+				isAvailable: () => isDuplicateSearchMenuItemAvailable(this.#entityTypeId, this.#duplicateSearchAvailable),
+				isMenuOpen: () => this.#rootMenu.isShown(),
+				openSearch: this.#openDuplicateControl.bind(this)
 			});
 		}
 		#getItems() {
@@ -230,6 +285,10 @@ this.BX = this.BX || {};
 			const coPilotSettings = this.#getCoPilotSettings();
 			if (coPilotSettings) {
 				items.push(coPilotSettings);
+			}
+			const duplicateControlSettings = this.#getDuplicateControlSettings();
+			if (duplicateControlSettings) {
+				items.push(duplicateControlSettings);
 			}
 			return items;
 		}
@@ -330,9 +389,37 @@ this.BX = this.BX || {};
 				console.error(error);
 			}
 		}
+		#getDuplicateControlSettings() {
+			if (!isDuplicateSearchMenuItemAvailable(this.#entityTypeId, this.#duplicateSearchAvailable) || !main_core.Type.isStringFilled(this.#gridId)) {
+				return null;
+			}
+			return {
+				id: 'crm-duplicate-search',
+				html: `<span title="${main_core.Text.encode(main_core.Loc.getMessage('CRM_SETTINGS_BUTTON_EXTENDER_DUPLICATE_CONTROL_HINT'))}">${main_core.Text.encode(main_core.Loc.getMessage('CRM_SETTINGS_BUTTON_EXTENDER_DUPLICATE_CONTROL'))}</span>`,
+				onclick: this.#openDuplicateControl.bind(this)
+			};
+		}
+		async #openDuplicateControl() {
+			this.#rootMenu.close();
+			try {
+				const {
+					DuplicateSearch: DuplicateSearchTool
+				} = await main_core.Runtime.loadExtension('crm.duplicate-search');
+				this.#duplicateSearchTool = DuplicateSearchTool.getOrCreate({
+					entityTypeId: this.#entityTypeId,
+					gridId: this.#gridId,
+					progressContainer: null
+				});
+				await this.#duplicateSearchTool.openRuleEditor({
+					entityIds: null
+				});
+			} catch (error) {
+				console.error(error);
+			}
+		}
 	}
 
 	exports.SettingsButtonExtender = SettingsButtonExtender;
 
-})(this.BX.Crm = this.BX.Crm || {}, BX.Crm.Activity, BX.Crm.Activity, BX.Crm.AI, BX.CRM.Kanban, BX.CRM.Kanban, BX.Crm, BX, BX.Event, BX.Main);
+})(this.BX.Crm = this.BX.Crm || {}, BX.Crm.Activity, BX.Crm.Activity, BX.Crm.AI, BX.CRM.Kanban, BX.CRM.Kanban, BX.Crm, BX, BX.Main);
 //# sourceMappingURL=settings-button-extender.bundle.js.map

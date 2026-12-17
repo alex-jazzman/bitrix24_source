@@ -42,14 +42,6 @@ type CopilotNotifyShowParams = BaseCallParams & {
 	isCopilotActive: boolean;
 };
 
-type BaseCallTypeParams = BaseCallParams & {
-	callType: string;
-};
-
-type BaseCallParams = {
-	callId: string;
-};
-
 type ScreenShareStoppedParams = BaseCallTypeParams & {
 	status: string;
 	screenShareLength: number;
@@ -217,11 +209,6 @@ type ConferenceClickParams = {
 	chatId: string;
 };
 
-type RecentStartCallClickParams = {
-	chatId: string;
-	isGroupChat: boolean;
-};
-
 type ChatMessageCallClickParams = {
 	dialog: DialogData;
 };
@@ -363,9 +350,9 @@ declare namespace BX.Call.Lib {
 		syncTabBanner: SyncTabBanner;
 		static getInstance(): Analytics;
 		safeDecode(str: string): string;
-		onScreenShareBtnClick({ callId, callType }: BaseCallTypeParams): void;
-		onScreenShareStarted({ callId, callType }: BaseCallTypeParams): void;
-		onScreenShareStopped({ callId, callType, status, screenShareLength }: ScreenShareStoppedParams): void;
+		onScreenShareBtnClick(params: BaseCallTypeParams): void;
+		onScreenShareStarted(params: BaseCallTypeParams): void;
+		onScreenShareStopped(params: ScreenShareStoppedParams): void;
 		onAnswerConference(params: BaseCallParams): void;
 		onDeclineConference(params: BaseCallParams): void;
 		onStartVideoconf(params: StartVideoconfParams): void;
@@ -411,13 +398,11 @@ declare namespace BX.Call.Lib {
 		onContextMenuStartCallClick(params: ContextMenuCallClickParams): void;
 		onStartConferenceClick(params: ConferenceClickParams): void;
 		onChatCreationMessageStartCallClick(params: ConferenceClickParams): void;
-		onRecentStartCallClick(params: RecentStartCallClickParams): void;
 		onChatStartConferenceClick(params: ConferenceClickParams): void;
 		onJoinConferenceClick(params: BaseCallParams): void;
 		onStartCallMessageClick(params: ChatMessageCallClickParams): void;
 		onFinishCallMessageClick(params: ChatMessageCallClickParams): void;
 		onOpenCallSettings(params: BaseCallTypeParams): void;
-		onDeleteUser(params: BaseCallTypeParams): void;
 		onCallSettingsChanged(params: SettingTypeParams): void;
 		onTurnOffAllParticipansStream(params: StreamTypeParams): void;
 		onTurnOffParticipantStream(params: SettingTypeParams): void;

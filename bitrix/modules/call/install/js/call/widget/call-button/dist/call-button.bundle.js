@@ -1,56 +1,8 @@
 /* eslint-disable */
 this.BX = this.BX || {};
 this.BX.Call = this.BX.Call || {};
-(function (exports, main_core, main_core_events, ui_vue3, ui_vue3_directives_hint, im_public, im_v2_const, im_v2_lib_promo, im_v2_lib_feature, call_const, call_core, call_lib_analytics, call_lib_callManager, ui_infoHelper, ui_notification, ui_system_menu, im_v2_application_core, im_v2_lib_menu, im_v2_lib_permission, im_v2_lib_rest, call_legacy_component_elements) {
+(function (exports, main_core, main_core_events, ui_vue3, ui_vue3_directives_hint, im_public, im_v2_const, im_v2_lib_promo, im_v2_lib_feature, call_const, call_core, call_lib_analytics, call_lib_callManager, ui_infoHelper, ui_notification, ui_system_menu, im_v2_application_core, im_v2_lib_menu, im_v2_lib_rest, call_legacy_component_elements) {
 	'use strict';
-
-	const EXTENSION_NAME = 'call.widget.call-button';
-	const SYNC_CALL_STARTER = 'BX.SyncConnector.startCall';
-	class SyncCall {
-		static isMenuItemEnabled() {
-			return SyncCall.#isSettingEnabled('syncCallEnabled') && SyncCall.#getStarter() !== null;
-		}
-		static isPrimary(chat) {
-			return chat.type !== im_v2_const.ChatType.user && SyncCall.#isSettingEnabled('syncPrimaryCallEnabled') && SyncCall.#getStarter() !== null;
-		}
-		static start(chat) {
-			const startCall = SyncCall.#getStarter();
-			if (startCall === null) {
-				SyncCall.#notifyStartError();
-				return;
-			}
-			void startCall(SyncCall.#getTarget(chat)).catch(error => {
-				if (error?.reasonSentToTab === true) {
-					return;
-				}
-				SyncCall.#notifyStartError();
-			});
-		}
-		static #isSettingEnabled(name) {
-			return main_core.Extension.getSettings(EXTENSION_NAME).get(name, false) === true;
-		}
-		static #getStarter() {
-			const starter = main_core.Reflection.getClass(SYNC_CALL_STARTER);
-			return main_core.Type.isFunction(starter) ? starter : null;
-		}
-		static #getTarget(chat) {
-			if (chat.type === im_v2_const.ChatType.user) {
-				return {
-					type: 'user',
-					userId: chat.dialogId
-				};
-			}
-			return {
-				type: 'chat',
-				chatId: chat.chatId
-			};
-		}
-		static #notifyStartError() {
-			ui_notification.Center.notify({
-				content: main_core.Loc.getMessage('CALL_CONTENT_CHAT_HEADER_CALL_MENU_SYNC_START_ERROR') ?? ''
-			});
-		}
-	}
 
 	const MenuSectionCode = Object.freeze({
 		main: 'main',
@@ -91,27 +43,7 @@ this.BX.Call = this.BX.Call || {};
 			}];
 		}
 		#getCallItems() {
-			if (SyncCall.isPrimary(this.context)) {
-				return [this.#getZoomItem()];
-			}
-			return [this.#getSyncCallItem(), this.#getZoomItem()];
-		}
-		#getSyncCallItem() {
-			if (!SyncCall.isMenuItemEnabled()) {
-				return null;
-			}
-			const isAvailable = this.#isCallAvailable(this.context.dialogId);
-			return {
-				title: main_core.Loc.getMessage('CALL_CONTENT_CHAT_HEADER_CALL_MENU_SYNC_MSGVER_1') ?? '',
-				design: isAvailable ? ui_system_menu.MenuItemDesign.Default : ui_system_menu.MenuItemDesign.Disabled,
-				onClick: () => {
-					if (!isAvailable) {
-						return;
-					}
-					SyncCall.start(this.context);
-					this.menuInstance.close();
-				}
-			};
+			return [this.#getZoomItem()];
 		}
 		#getPersonalPhoneItem() {
 			const user = this.#getUser();
@@ -193,17 +125,6 @@ this.BX.Call = this.BX.Call || {};
 				}
 			};
 		}
-		#isCallAvailable(dialogId) {
-			if (call_lib_callManager.CallManager.getInstance().hasActiveCurrentCall(dialogId)) {
-				return true;
-			}
-			if (call_lib_callManager.CallManager.getInstance().hasActiveAnotherCall(dialogId)) {
-				return false;
-			}
-			const chatCanBeCalled = call_lib_callManager.CallManager.getInstance().chatCanBeCalled(dialogId);
-			const chatIsAllowedToCall = im_v2_lib_permission.PermissionManager.getInstance().canPerformActionByRole(im_v2_const.ActionByRole.call, dialogId);
-			return chatCanBeCalled && chatIsAllowedToCall;
-		}
 		#getUser() {
 			if (!this.#isUser()) {
 				return null;
@@ -228,6 +149,50 @@ this.BX.Call = this.BX.Call || {};
 				ui_notification.Center.notify({
 					content: errorText
 				});
+			});
+		}
+	}
+
+	const SYNC_CALL_STARTER = 'BX.SyncConnector.startCall';
+	class SyncCall {
+		static #startInFlight = false;
+		static isPrimary(chat) {
+			return main_core.Type.isFunction(im_public.Messenger.isSyncPrimaryCall) ? im_public.Messenger.isSyncPrimaryCall(chat.type) : false;
+		}
+		static start(chat) {
+			if (chat.type === im_v2_const.ChatType.user) {
+				im_public.Messenger.startSyncUserCall(chat.dialogId);
+				return;
+			}
+			if (SyncCall.#startInFlight) {
+				return;
+			}
+			const startCall = SyncCall.#getStarter();
+			if (startCall === null) {
+				SyncCall.#notifyStartError();
+				return;
+			}
+			const target = {
+				type: 'chat',
+				chatId: chat.chatId
+			};
+			SyncCall.#startInFlight = true;
+			void startCall(target).catch(error => {
+				if (error?.reasonSentToTab === true) {
+					return;
+				}
+				SyncCall.#notifyStartError();
+			}).finally(() => {
+				SyncCall.#startInFlight = false;
+			});
+		}
+		static #getStarter() {
+			const starter = main_core.Reflection.getClass(SYNC_CALL_STARTER);
+			return main_core.Type.isFunction(starter) ? starter : null;
+		}
+		static #notifyStartError() {
+			ui_notification.Center.notify({
+				content: main_core.Loc.getMessage('CALL_CONTENT_CHAT_HEADER_CALL_MENU_SYNC_START_ERROR') ?? ''
 			});
 		}
 	}
@@ -343,19 +308,17 @@ this.BX.Call = this.BX.Call || {};
 			}
 		},
 		computed: {
-			rings() {
+			ringCount() {
 				if (!this.showPulse) {
-					return [];
+					return 0;
 				}
-				return Array.from({
-					length: RING_COUNT
-				});
+				return RING_COUNT;
 			}
 		},
 		template: `
 		<div class="bx-call-pulse-animation__container">
 			<slot />
-			<div v-for="ring in rings" class="bx-call-pulse-animation__ring" :class="{'--conference': isConference}"></div>
+			<div v-for="ring in ringCount" :key="ring" class="bx-call-pulse-animation__ring" :class="{'--conference': isConference}"></div>
 		</div>
 	`
 	});
@@ -533,7 +496,7 @@ this.BX.Call = this.BX.Call || {};
 				if (this.isCopilotCall) {
 					this.onClosePromo();
 				}
-				if (this.isSyncPrimaryCall && !this.hasActiveCurrentCall) {
+				if (this.isSyncPrimaryCall && !this.hasActiveCurrentCall && !call_lib_callManager.CallManager.getInstance().hasActiveCallInDialog(this.dialogId)) {
 					SyncCall.start(this.dialog);
 					return;
 				}
@@ -656,5 +619,5 @@ this.BX.Call = this.BX.Call || {};
 
 	exports.CallButton = CallButton;
 
-})(this.BX.Call.Widget = this.BX.Call.Widget || {}, BX, BX.Event, BX.Vue3, BX.Vue3.Directives, BX.Messenger.v2.Lib, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Call.Const, BX.Call, BX.Call.Lib, BX.Call.Lib, BX.UI, BX.UI.Notification, BX.UI.System, BX.Messenger.v2.Application, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Call.Legacy.Component.Elements);
+})(this.BX.Call.Widget = this.BX.Call.Widget || {}, BX, BX.Event, BX.Vue3, BX.Vue3.Directives, BX.Messenger.v2.Lib, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Call.Const, BX.Call, BX.Call.Lib, BX.Call.Lib, BX.UI, BX.UI.Notification, BX.UI.System, BX.Messenger.v2.Application, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Call.Legacy.Component.Elements);
 //# sourceMappingURL=call-button.bundle.js.map

@@ -2,8 +2,73 @@
 this.BX = this.BX || {};
 this.BX.Tasks = this.BX.Tasks || {};
 this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
-(function (exports, ui_vue3, ui_vue3_mixins_locMixin, tasks_v2_lib_apiClient, tasks_v2_const, main_core, main_core_events, ui_iconSet_api_core, ui_system_chip_vue, ui_notification) {
+(function (exports, ui_vue3, ui_vue3_mixins_locMixin, main_core, tasks_v2_lib_apiClient, tasks_v2_const, main_core_events, ui_iconSet_api_core, ui_system_chip_vue, ui_notification) {
 	'use strict';
+
+	const requests = new Map();
+	let isPullSubscribed = false;
+	const resultAccess = {
+		canAddResult(taskId) {
+			const storeRight = getStoreRight(taskId);
+			if (main_core.Type.isBoolean(storeRight)) {
+				return Promise.resolve(storeRight);
+			}
+			subscribeToPull();
+			if (!requests.has(taskId)) {
+				requests.set(taskId, requestRight(taskId));
+			}
+			return requests.get(taskId);
+		}
+	};
+
+	// The task card has already loaded full rights with Task.get. tasks.v2.core is not a dependency here,
+	// so the messenger does not load the tasks store just for this check.
+	function getStoreRight(taskId) {
+		const getters = BX.Tasks?.V2?.Core?.getStore?.()?.getters;
+		if (!getters || getters[`${tasks_v2_const.Model.Tasks}/isPartiallyLoaded`]?.(taskId) !== false) {
+			return null;
+		}
+		const createResult = getters[`${tasks_v2_const.Model.Tasks}/getById`]?.(taskId)?.rights?.createResult;
+		return main_core.Type.isBoolean(createResult) ? createResult : null;
+	}
+	function requestRight(taskId) {
+		const request = (async () => {
+			try {
+				const response = await tasks_v2_lib_apiClient.apiClient.post(tasks_v2_const.Endpoint.TaskAccessGet, {
+					task: {
+						id: taskId
+					}
+				});
+				return Boolean(response?.rights?.createResult);
+			} catch (error) {
+				if (requests.get(taskId) === request) {
+					requests.delete(taskId);
+				}
+				console.error('TaskResultButton: access check failed', error);
+				return false;
+			}
+		})();
+		return request;
+	}
+	function subscribeToPull() {
+		if (isPullSubscribed || !main_core.Type.isFunction(BX.PULL?.subscribe)) {
+			return;
+		}
+		isPullSubscribed = true;
+		const forget = params => {
+			requests.delete(Number(params?.TASK_ID));
+		};
+		BX.PULL.subscribe({
+			moduleId: tasks_v2_const.Module.Tasks,
+			command: 'task_update',
+			callback: forget
+		});
+		BX.PULL.subscribe({
+			moduleId: tasks_v2_const.Module.Tasks,
+			command: 'task_remove',
+			callback: forget
+		});
+	}
 
 	// @vue/component
 	const TaskResultButtonContent = {
@@ -159,7 +224,7 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			if (!Number.isInteger(context.taskId) || context.taskId <= 0) {
 				return;
 			}
-			const canAddResult = await this.#canAddResult(context.taskId);
+			const canAddResult = await resultAccess.canAddResult(context.taskId);
 			if (!canAddResult || this.#unmounted) {
 				return;
 			}
@@ -185,22 +250,9 @@ this.BX.Tasks.V2 = this.BX.Tasks.V2 || {};
 			this.#application = null;
 			this.#instance = null;
 		}
-		async #canAddResult(taskId) {
-			try {
-				const response = await tasks_v2_lib_apiClient.apiClient.post(tasks_v2_const.Endpoint.TaskAccessGet, {
-					task: {
-						id: taskId
-					}
-				});
-				return Boolean(response?.rights?.createResult);
-			} catch (error) {
-				console.error('TaskResultButton: access check failed', error);
-				return false;
-			}
-		}
 	}
 
 	exports.TaskResultButton = TaskResultButton;
 
-})(this.BX.Tasks.V2.Application = this.BX.Tasks.V2.Application || {}, BX.Vue3, BX.Vue3.Mixins, BX.Tasks.V2.Lib, BX.Tasks.V2.Const, BX, BX.Event, BX.UI.IconSet, BX.UI.System.Chip.Vue, BX.UI.Notification);
+})(this.BX.Tasks.V2.Application = this.BX.Tasks.V2.Application || {}, BX.Vue3, BX.Vue3.Mixins, BX, BX.Tasks.V2.Lib, BX.Tasks.V2.Const, BX.Event, BX.UI.IconSet, BX.UI.System.Chip.Vue, BX.UI.Notification);
 //# sourceMappingURL=task-result-button.bundle.js.map

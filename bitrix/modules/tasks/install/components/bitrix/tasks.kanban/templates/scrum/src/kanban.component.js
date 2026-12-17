@@ -1,4 +1,4 @@
-import { Dom } from 'main.core';
+import { Dom, onCustomEvent } from 'main.core';
 
 export type AjaxComponentParams = {
 	USER_ID: number,
@@ -39,23 +39,23 @@ export class KanbanComponent
 	{
 		item.parentElement.childNodes.forEach((element) => {
 			Dom.removeClass(element, 'menu-popup-item-accept');
-		})
+		});
 
 		Dom.addClass(item, 'menu-popup-item-accept');
 	}
 
 	saveSelection(order?: string)
 	{
-		BX.ajax.runComponentAction('bitrix:tasks.kanban', 'setNewTaskOrder', {
+		void BX.ajax.runComponentAction('bitrix:tasks.kanban', 'setNewTaskOrder', {
 			mode: 'class',
 			data: {
-				order: (order ? order : 'desc'),
+				order: (order || 'desc'),
 				params: this.ajaxComponentParams,
 			},
 		}).then(
 			(response) => {
 				const data = response.data;
-				BX.onCustomEvent(this, 'onTaskSortChanged', [data]);
+				onCustomEvent(this, 'onTaskSortChanged', [data]);
 			},
 		);
 	}

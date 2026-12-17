@@ -21,7 +21,7 @@ export const CheckListSheet = {
 			required: true,
 		},
 	},
-	emits: ['show', 'close', 'isShown', 'addFastCheckList', 'resize'],
+	emits: ['show', 'close', 'isShown', 'afterShow', 'addFastCheckList', 'resize'],
 	watch: {
 		async isShown(value): void
 		{
@@ -30,6 +30,7 @@ export const CheckListSheet = {
 			if (value)
 			{
 				this.syncSheetModality();
+				this.subscribeToAfterShow();
 			}
 
 			this.$emit('isShown', value);
@@ -47,6 +48,12 @@ export const CheckListSheet = {
 		syncSheetModality(): void
 		{
 			syncBottomSheetModality(this.$refs.bottomSheet);
+		},
+		subscribeToAfterShow(): void
+		{
+			this.$refs.bottomSheet?.$refs.popup?.getPopupInstance()?.subscribeOnce('onAfterShow', () => {
+				this.$emit('afterShow');
+			});
 		},
 	},
 	template: `

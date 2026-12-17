@@ -4,7 +4,7 @@ import { BIcon as UiIcon, Outline } from 'ui.icon-set.api.vue';
 
 import { Model } from 'booking.const';
 import { Button as UiButton, AirButtonStyle, ButtonColor, ButtonSize, ButtonStyle } from 'booking.component.button';
-import { bookingService } from 'booking.provider.service.booking-service';
+import { bookingFeature } from 'booking.feature.booking';
 
 import { SkusInfoPopup } from './skus-info-popup';
 import { SkusInfoSelector } from './skus-info-selector/skus-info-selector';
@@ -106,7 +106,7 @@ export const SkusInfo = {
 
 			if (this.hasDiffsWithBookingSkus(new Set(selectSkus)))
 			{
-				void bookingService.update({
+				void bookingFeature.update({
 					id: this.id,
 					skus: [...(new Set(selectSkus.map((id) => ({ id }))))],
 				});

@@ -131,6 +131,13 @@ export class FormatPolicy
 		this.extensions = this.extensions.filter((extension) => !removed.has(extension));
 	}
 
+	clearExtensions(): void
+	{
+		this.extensions = [];
+		this.presets = [];
+		this.manualExtensions = [];
+	}
+
 	isDirty(): boolean
 	{
 		if (this.snapshot === null)
@@ -199,7 +206,7 @@ function mergeUnique(list: string[], added: string[]): string[]
 }
 
 // The policy is a set: the order the items were typed in carries no meaning and leaves nothing unsaved.
-function holdsSameItems(left: string[], right: string[]): boolean
+export function holdsSameItems(left: string[], right: string[]): boolean
 {
 	if (left.length !== right.length)
 	{

@@ -6,6 +6,7 @@ jn.define('notify-manager', (require, exports, module) => {
 
 	let loadingIndicatorIsShown = false;
 	let loadingTimeout = null;
+	let loadingGeneration = 0;
 
 	/**
 	 * @class NotifyManager
@@ -74,8 +75,16 @@ jn.define('notify-manager', (require, exports, module) => {
 
 					return;
 				}
+				const generation = ++loadingGeneration;
 				loadingIndicatorIsShown = true;
 				const showIndicator = () => {
+					if (generation !== loadingGeneration)
+					{
+						resolve(true);
+
+						return;
+					}
+
 					if (loadingTimeout !== null)
 					{
 						clearTimeout(loadingTimeout);
@@ -101,6 +110,7 @@ jn.define('notify-manager', (require, exports, module) => {
 
 		static hideLoadingIndicatorWithoutFallback()
 		{
+			loadingGeneration++;
 			if (loadingTimeout !== null)
 			{
 				clearTimeout(loadingTimeout);
@@ -118,6 +128,7 @@ jn.define('notify-manager', (require, exports, module) => {
 		 */
 		static hideLoadingIndicator(success, text = '', hideAfter = 300)
 		{
+			loadingGeneration++;
 			if (loadingTimeout !== null)
 			{
 				clearTimeout(loadingTimeout);

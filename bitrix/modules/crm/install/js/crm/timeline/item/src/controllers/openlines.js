@@ -2,7 +2,7 @@ import { ActivityProvider } from 'crm.ai.call';
 import { Router } from 'crm.router';
 import { confirm } from 'crm.timeline.dialog';
 import { DatetimeConverter } from 'crm.timeline.tools';
-import { ajax as Ajax, Event, Loc, Runtime, Tag, Text } from 'main.core';
+import { ajax as Ajax, Event, Loc, Runtime, Tag, Text, Type } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 import { ButtonState } from 'ui.buttons';
 import { Outline } from 'ui.icon-set.api.vue';
@@ -24,6 +24,7 @@ export class OpenLines extends CopilotBase
 	// region Base overridden methods
 	onInitialize(item: ConfigurableItem): void
 	{
+		super.onInitialize(item);
 		if (item)
 		{
 			this.#showCopilotWelcomeTour(item);
@@ -206,6 +207,16 @@ export class OpenLines extends CopilotBase
 				},
 			},
 		).then(() => {
+			if (
+				Type.isInteger(ownerTypeId) && ownerTypeId > 0
+				&& Type.isInteger(ownerId) && ownerId > 0
+			)
+			{
+				BX.Crm.EntityEvent.fireUpdate(ownerTypeId, ownerId, '', {
+					updateSource: BX.Crm.EntityEvent.updateSources.activity,
+				});
+			}
+
 			if (animationCallbacks.onStop)
 			{
 				animationCallbacks.onStop();

@@ -102,6 +102,7 @@ export const TemplatePermissionsPopup = {
 				<div class="tasks-template-permissions-popup-title">
 					<HeadlineSm>{{ loc('TASKS_V2_TEMPLATE_PERMISSIONS_POPUP_HEADER') }}</HeadlineSm>
 					<BIcon
+						data-testid="tasks-template-permissions-close"
 						class="tasks-template-permissions-popup-close"
 						:name="Outline.CROSS_L"
 						hoverable

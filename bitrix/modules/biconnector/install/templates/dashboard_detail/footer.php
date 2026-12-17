@@ -59,6 +59,7 @@ if ($bitrixGptIsAvailable)
 				panelNode: document.getElementById('app__right-panel'),
 				initiallyOpen: <?= $bitrixGptInitiallyOpen ? 'true' : 'false' ?>,
 				bitrixGptName: '<?= CUtil::JSEscape($bitrixGptName) ?>',
+				isAgentRenamed: <?= BitrixGptChat::isAgentRenamed() ? 'true' : 'false' ?>,
 			});
 		});
 	</script>

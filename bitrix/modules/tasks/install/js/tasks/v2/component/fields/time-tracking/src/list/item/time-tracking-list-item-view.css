@@ -50,6 +50,7 @@
 }
 
 .tasks-time-tracking-list-column.--action {
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
 	/* room for the focus ring of the buttons; Safari has no overflow-clip-margin and drops the clip instead */
 	overflow: hidden;
 	overflow: clip;

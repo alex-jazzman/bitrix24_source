@@ -1,0 +1,3 @@
+<?php
+
+$MESS['BICONNECTOR_ROW_RULE_DEPARTMENT_EMPLOYEES_ONLY'] = '#DEPARTMENT# (только сотрудники)';

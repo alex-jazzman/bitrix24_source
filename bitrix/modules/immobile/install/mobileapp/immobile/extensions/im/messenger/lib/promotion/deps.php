@@ -28,6 +28,7 @@ return [
 		'./src/promotion',
 		'./src/trigger-manager',
 		'./src/entities/copilot',
+		'./src/entities/dictation',
 		'./src/entities/folder-all',
 		'./src/entities/tasks',
 		'./src/entities/scheduled-message',

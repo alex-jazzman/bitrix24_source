@@ -249,7 +249,16 @@ if (isset($_REQUEST['clear_filter']) && $_REQUEST['clear_filter'] == 'Y')
 	LocalRedirect($APPLICATION->GetCurPageParam('', $urlParams));
 }
 
-$arFilter += $CGridOptions->GetFilter($arResult['FILTER']);
+// A condition over a field closed to the reader is dropped: the counts of the stages would tell its value.
+$arFilter += \Bitrix\Main\DI\ServiceLocator::getInstance()
+	->get(\Bitrix\Crm\V2\Internal\Service\SystemField\LegacyListStateGuard::class)
+	->applyToFilterValues(
+		$CGridOptions->GetFilter($arResult['FILTER']),
+		\Bitrix\Crm\V2\Public\EntityType::deal(),
+		[(int)$arResult['CATEGORY_ID']],
+		(int)$arResult['CURRENT_USER_ID'],
+	)
+;
 
 $USER_FIELD_MANAGER->AdminListAddFilter(CCrmDeal::$sUFEntityID, $arFilter);
 

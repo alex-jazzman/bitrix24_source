@@ -1,103 +1,76 @@
-(() => {
-	const require = (ext) => jn.require(ext);
-	const AppTheme = require('apptheme');
+/**
+ * @module layout/ui/buttons
+ */
+jn.define('layout/ui/buttons', (require, exports, module) => {
+	const { Button, ButtonDesign, ButtonSize } = require('ui-system/form/buttons/button');
+	const { Color } = require('tokens');
 
+	/**
+	 * Legacy button rendered by the design-system Button.
+	 *
+	 * @extends {LayoutComponent<BaseButtonProps, void>}
+	 */
 	class BaseButton extends LayoutComponent
 	{
-		animate(options)
-		{
-			if (this.buttonRef)
-			{
-				this.buttonRef.animate(options);
-			}
-		}
-
 		render()
 		{
-			const { icon, text, onClick } = this.props;
-			const rounded = this.isRounded();
+			const { text, onClick, icon } = this.props;
+			const style = this.props.style || {};
+			const testId = this.props.testId || this.constructor.name.toUpperCase();
 
-			let { style, testId } = this.props;
-			style = style || {};
-			testId = testId || this.constructor.name.toUpperCase();
-
-			return View(
-				{
-					style: {
-						flexDirection: 'row',
-						justifyContent: 'center',
-						height: rounded ? 48 : 52,
-						borderRadius: rounded ? 24 : 0,
-						...this.getStyle().button,
-						...style.button,
-					},
-					testId,
-					ref: (ref) => {
-						this.buttonRef = ref;
-					},
-					onClick,
-				},
-				this.renderIcon(),
-				Text({
-					style: {
-						fontWeight: 'bold',
-						fontSize: 15,
-						ellipsize: 'end',
-						numberOfLines: 1,
-						...this.getStyle().text,
-						...style.text,
-					},
-					text,
-				}),
-			);
-		}
-
-		renderIcon()
-		{
-			const { icon, style } = this.props;
-
-			if (!icon)
-			{
-				return null;
-			}
-
-			const iconStyle = style.icon || {};
-			const { tintColor, ...restStyle } = iconStyle;
-			const imageProps = {
-				style: {
-					width: 28,
-					height: 28,
-					alignSelf: 'center',
-					...this.getStyle().icon,
-					...restStyle,
-				},
-				svg: {
-					content: icon,
-				},
+			const props = {
+				testId,
+				text,
+				onClick,
+				rounded: this.isRounded(),
+				size: ButtonSize.L,
+				stretched: true,
+				...this.getDesignProps({ ButtonDesign, Color }),
 			};
 
-			if (tintColor)
+			if (style.button)
 			{
-				imageProps.tintColor = tintColor;
+				props.style = style.button;
 			}
 
-			return Image(imageProps);
+			if (typeof icon === 'string')
+			{
+				console.warn('BaseButton: string icon is not supported, pass Icon');
+			}
+			else if (icon)
+			{
+				props.leftIcon = icon;
+			}
+
+			return Button(props);
 		}
 
+		/**
+		 * @returns {boolean}
+		 */
 		isRounded()
 		{
 			return BX.prop.getBoolean(this.props, 'rounded', false);
 		}
 
-		getStyle()
+		/**
+		 * Design of the DS Button; inheritors override it and get the DS enums as the argument.
+		 *
+		 * @param {{ ButtonDesign: typeof ButtonDesign, Color: typeof Color }} enums
+		 * @returns {{ design: ButtonDesign, color?: Color, backgroundColor?: Color }}
+		 */
+		getDesignProps(enums)
 		{
 			return {
-				button: {},
-				icon: {},
-				text: {},
+				design: this.isRounded() ? enums.ButtonDesign.OUTLINE : enums.ButtonDesign.PLAIN,
 			};
 		}
 	}
 
-	this.BaseButton = BaseButton;
+	module.exports = { BaseButton };
+});
+
+// todo remove after all global usages in other modules will be cleaned
+(() => {
+	jnexport(jn.require('layout/ui/buttons').BaseButton);
 })();

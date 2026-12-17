@@ -84,6 +84,10 @@ export const FileDetailItem = {
 		{
 			return this.sidebarFileItem.authorId;
 		},
+		isCopilot(): boolean
+		{
+			return this.$store.getters['users/bots/isCopilot'](this.authorId);
+		},
 	},
 	methods:
 	{
@@ -129,7 +133,7 @@ export const FileDetailItem = {
 								:size="AvatarSize.XS"
 								class="bx-im-sidebar-file-detail-item__author-avatar"
 							/>
-							<ChatTitle :dialogId="authorId" :showItsYou="false" />
+							<ChatTitle :dialogId="authorId" :showItsYou="false" :withLeftIcon="!isCopilot" />
 						</template>
 						<span v-else class="bx-im-sidebar-file-detail-item__system-author-text">
 							{{ $Bitrix.Loc.getMessage('IM_SIDEBAR_SYSTEM_USER') }}

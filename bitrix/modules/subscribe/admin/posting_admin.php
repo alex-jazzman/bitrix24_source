@@ -188,8 +188,8 @@ function PostingAdminCheckDateFilter(CAdminList $lAdmin, $date_from, $date_to)
 	if ($date_from !== '' || $date_to !== '')
 	{
 		$date_1_ok = false;
-		$date1_stm = MkDateTime(FmtDate($date_from,'D.M.Y'),'d.m.Y');
-		$date2_stm = MkDateTime(FmtDate($date_to,'D.M.Y') . ' 23:59','d.m.Y H:i');
+		$date1_stm = MkDateTime(FmtDate($date_from, 'D.M.Y'), 'd.m.Y');
+		$date2_stm = MkDateTime(FmtDate($date_to, 'D.M.Y') . ' 23:59', 'd.m.Y H:i');
 		if (!$date1_stm && $date_from !== '')
 		{
 			$lAdmin->AddFilterError(GetMessage('POST_WRONG_TIMESTAMP_FROM'));
@@ -264,10 +264,16 @@ if (
 	];
 }
 
-if ($lAdmin->EditAction() && $POST_RIGHT == 'W')
+// EditAction() strips tilde-prefixed keys from $_POST only, not from the request object: read FIELDS after it.
+if ($lAdmin->EditAction() && $POST_RIGHT == 'W' && is_array($_POST['FIELDS'] ?? null))
 {
-	foreach ($request['FIELDS'] as $ID => $arFields)
+	foreach ($_POST['FIELDS'] as $ID => $arFields)
 	{
+		if (!is_array($arFields))
+		{
+			continue;
+		}
+
 		if (!$lAdmin->IsUpdated($ID))
 		{
 			continue;
@@ -415,10 +421,10 @@ $lAdmin->NavText($rsData->GetNavPrint(GetMessage('post_nav')));
 
 while ($arRes = $rsData->GetNext())
 {
-	$row =& $lAdmin->AddRow($arRes['ID'], $arRes);
+	$row = $lAdmin->AddRow($arRes['ID'], $arRes);
 	$row->AddViewField('SUBJECT', '<a href="posting_edit.php?ID=' . $arRes['ID'] . '&amp;lang=' . LANGUAGE_ID . '" title="' . GetMessage('post_act_edit') . '">' . $arRes['SUBJECT'] . '</a>');
 	$row->AddInputField('SUBJECT', ['size' => 20]);
-	$row->AddSelectField('BODY_TYPE',['text' => GetMessage('POST_TEXT'),'html' => GetMessage('POST_HTML')]);
+	$row->AddSelectField('BODY_TYPE', ['text' => GetMessage('POST_TEXT'),'html' => GetMessage('POST_HTML')]);
 	$strStatus = '';
 	switch ($arRes['STATUS']) :
 		case 'S': $strStatus = '[S] ' . GetMessage('POST_STATUS_SENT'); break;
@@ -594,15 +600,15 @@ $oFilter->Begin();
 </tr>
 <tr>
 	<td><?php echo GetMessage('POST_F_TIMESTAMP') . ' (' . FORMAT_DATE . '):'?></td>
-	<td><?php echo CalendarPeriod('find_timestamp_1', $currentFilter['find_timestamp_1'], 'find_timestamp_2', $currentFilter['find_timestamp_2'], 'find_form','Y')?></td>
+	<td><?php echo CalendarPeriod('find_timestamp_1', $currentFilter['find_timestamp_1'], 'find_timestamp_2', $currentFilter['find_timestamp_2'], 'find_form', 'Y')?></td>
 </tr>
 <tr>
 	<td><?php echo GetMessage('POST_F_DATE_SENT') . ' (' . FORMAT_DATE . '):'?></td>
-	<td><?php echo CalendarPeriod('find_date_sent_1', $currentFilter['find_date_sent_1'], 'find_date_sent_2', $currentFilter['find_date_sent_2'], 'find_form','Y')?></td>
+	<td><?php echo CalendarPeriod('find_date_sent_1', $currentFilter['find_date_sent_1'], 'find_date_sent_2', $currentFilter['find_date_sent_2'], 'find_form', 'Y')?></td>
 </tr>
 <tr>
 	<td><?php echo GetMessage('POST_F_AUTO_SEND_TIME') . ' (' . FORMAT_DATE . '):'?></td>
-	<td><?php echo CalendarPeriod('find_auto_send_time_1', $currentFilter['find_auto_send_time_1'], 'find_auto_send_time_2', $currentFilter['find_auto_send_time_2'], 'find_form','Y')?></td>
+	<td><?php echo CalendarPeriod('find_auto_send_time_1', $currentFilter['find_auto_send_time_1'], 'find_auto_send_time_2', $currentFilter['find_auto_send_time_2'], 'find_form', 'Y')?></td>
 </tr>
 <tr>
 	<td><?=GetMessage('POST_F_STATUS')?>:</td>

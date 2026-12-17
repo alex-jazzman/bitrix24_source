@@ -19,7 +19,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 /** @var \Bitrix\Disk\Folder $arParams["FOLDER"] */
 include_once(__DIR__."/message.php");
 
-\Bitrix\Main\UI\Extension::load(['uploader', 'ui.design-tokens', 'ui.buttons', 'sidepanel']);
+\Bitrix\Main\UI\Extension::load(['uploader', 'ui.design-tokens', 'ui.buttons', 'sidepanel', 'disk.thumbnail']);
 
 //$arParams["INPUT_CONTAINER"];
 //$arParams["CID"];

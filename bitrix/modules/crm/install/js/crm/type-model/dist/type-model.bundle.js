@@ -161,6 +161,18 @@ this.BX.Crm = this.BX.Crm || {};
 		setIsCreateByFormEnabled(isCreateByFormEnabled) {
 			this.data.isCreateByFormEnabled = isCreateByFormEnabled === true;
 		}
+		getIsMultifieldsEnabled() {
+			return this.data.isMultifieldsEnabled === true;
+		}
+		setIsMultifieldsEnabled(isMultifieldsEnabled) {
+			this.data.isMultifieldsEnabled = isMultifieldsEnabled === true;
+		}
+		getIsPersonEnabled() {
+			return this.data.isPersonEnabled === true;
+		}
+		setIsPersonEnabled(isPersonEnabled) {
+			this.data.isPersonEnabled = isPersonEnabled === true;
+		}
 		getIsSetOpenPermissions() {
 			return this.data.isSetOpenPermissions;
 		}
@@ -260,7 +272,7 @@ this.BX.Crm = this.BX.Crm || {};
 			});
 		}
 		static getBooleanFieldNames() {
-			return ['isCategoriesEnabled', 'isStagesEnabled', 'isBeginCloseDatesEnabled', 'isClientEnabled', 'isLinkWithProductsEnabled', 'isCrmTrackingEnabled', 'isMycompanyEnabled', 'isDocumentsEnabled', 'isSourceEnabled', 'isUseInUserfieldEnabled', 'isObserversEnabled', 'isRecurringEnabled', 'isRecyclebinEnabled', 'isAutomationEnabled', 'isBizProcEnabled', 'isStartCatalogEnabled', 'isCreateByFormEnabled', 'isSetOpenPermissions', 'isCountersEnabled'];
+			return ['isCategoriesEnabled', 'isStagesEnabled', 'isBeginCloseDatesEnabled', 'isClientEnabled', 'isLinkWithProductsEnabled', 'isCrmTrackingEnabled', 'isMycompanyEnabled', 'isDocumentsEnabled', 'isSourceEnabled', 'isUseInUserfieldEnabled', 'isObserversEnabled', 'isRecurringEnabled', 'isRecyclebinEnabled', 'isAutomationEnabled', 'isBizProcEnabled', 'isStartCatalogEnabled', 'isCreateByFormEnabled', 'isSetOpenPermissions', 'isCountersEnabled', 'isMultifieldsEnabled', 'isPersonEnabled'];
 		}
 	}
 

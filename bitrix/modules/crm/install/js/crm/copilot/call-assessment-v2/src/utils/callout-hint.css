@@ -61,7 +61,7 @@
 }
 
 .crm-call-assessment-v2-callout-hint__desc {
-	color: rgba(255, 255, 255, 0.8);
+	color: var(--ui-color-raw-text-fff-ac, rgba(255, 255, 255, 0.8));
 	font-size: var(--ui-font-size-lg);
 	font-weight: var(--ui-font-weight-regular);
 	line-height: 20px;

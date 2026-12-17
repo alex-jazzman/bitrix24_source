@@ -1,6 +1,6 @@
 import { ajax, Loc, Type, type AjaxError, type AjaxResponse } from 'main.core';
 
-import { encodeBase64, inlineImage, type UploadFile } from './inline-image';
+import { inlineImage, type UploadFile } from './inline-image';
 
 export type SdkFailure = { ok: false, code: string, message: string };
 type LoadResultObserver = (error: SdkFailure | null, action: 'list' | 'read') => void;
@@ -21,8 +21,8 @@ export class EditorAdapter
 	#onLoadResult: LoadResultObserver;
 	#uploadMode: 'inline' | 'file';
 	#admitted: boolean;
-	#admission: Promise<void>;
-	#releaseAdmission: () => void = () => {};
+	#admission: Promise<'failed' | undefined>;
+	#settleAdmission: (state?: 'failed') => void = () => {};
 	#destroyed = false;
 	#preparationReads: Map<string, PreparationRead> | null = null;
 
@@ -47,11 +47,11 @@ export class EditorAdapter
 		this.#uploadMode = uploadMode;
 		this.#admitted = initialAdmission === undefined;
 		this.#admission = new Promise((resolve) => {
-			this.#releaseAdmission = resolve;
+			this.#settleAdmission = resolve;
 		});
 		if (this.#admitted)
 		{
-			this.#releaseAdmission();
+			this.#settleAdmission();
 		}
 		else
 		{
@@ -60,7 +60,12 @@ export class EditorAdapter
 				{
 					this.releaseAdmission();
 				}
-			}, () => {});
+			}, () => {
+				if (!this.#admitted && !this.#destroyed)
+				{
+					this.#settleAdmission('failed');
+				}
+			});
 		}
 	}
 
@@ -74,7 +79,7 @@ export class EditorAdapter
 		if (!this.#destroyed)
 		{
 			this.#admitted = true;
-			this.#releaseAdmission();
+			this.#settleAdmission();
 		}
 	}
 
@@ -95,7 +100,7 @@ export class EditorAdapter
 	{
 		this.#destroyed = true;
 		this.endPreparationRead();
-		this.#releaseAdmission();
+		this.#settleAdmission();
 	}
 
 	async list(): Promise<Payload | SdkFailure>
@@ -137,8 +142,7 @@ export class EditorAdapter
 
 	async save(changeSet: ChangeSet): Promise<Payload | SdkFailure>
 	{
-		const { content, ...rest } = changeSet;
-		const transported = Type.isUndefined(content) ? rest : { ...rest, contentBase64: encodeBase64(content) };
+		const { content, contentBase64, undo, ...transported } = changeSet;
 
 		return this.#request('save', { changeSet: transported });
 	}
@@ -195,7 +199,11 @@ export class EditorAdapter
 			{
 				return this.#blocked('initial-admission-pending');
 			}
-			await this.#admission;
+
+			if (await this.#admission === 'failed' && !this.#admitted && !this.#destroyed)
+			{
+				return this.#blocked('initial-admission-failed');
+			}
 		}
 
 		if (this.#destroyed)

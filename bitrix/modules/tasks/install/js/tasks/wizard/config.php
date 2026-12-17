@@ -13,6 +13,7 @@ return [
 		'main.polyfill.intersectionobserver',
 		'ui.buttons',
 		'ui.icon-set.main',
+		'ui.system.tooltip',
 	],
 	'skip_core' => false,
 ];

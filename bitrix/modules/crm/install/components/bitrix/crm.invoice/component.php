@@ -6,6 +6,7 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 }
 
 use Bitrix\Crm;
+use Bitrix\Crm\Component\DisableHelpers\OldInvoiceAccess;
 use Bitrix\Crm\Restriction\AvailabilityManager;
 use Bitrix\Main\Web\Uri;
 
@@ -52,6 +53,7 @@ global $APPLICATION;
 $arDefaultUrlTemplates404 = array(
 	'index' => 'index.php',
 	'list' => 'list/',
+	'export' => 'export/',
 	'recur' => 'recur/',
 	'edit' => 'edit/#invoice_id#/',
 	'recur_edit' => 'recur/edit/#invoice_id#/',
@@ -147,9 +149,14 @@ else
 		if ($showRecurring)
 			$arResult['IS_RECURRING'] = 'Y';
 	}
+	else if (($_REQUEST['page'] ?? null) === 'export')
+	{
+		$componentPage = 'export';
+	}
 
 	$curPage = $APPLICATION->GetCurPage();
 	$arResult['PATH_TO_INVOICE_LIST'] = $curPage;
+	$arResult['PATH_TO_INVOICE_EXPORT'] = $curPage . '?page=export';
 	$arResult['PATH_TO_INVOICE_SHOW'] = $curPage."?$arVariableAliases[invoice_id]=#invoice_id#&show";
 	$arResult['PATH_TO_INVOICE_EDIT'] = $curPage."?$arVariableAliases[invoice_id]=#invoice_id#&edit";
 	$arResult['PATH_TO_INVOICE_RECUR_EDIT'] = $curPage."?$arVariableAliases[invoice_id]=#invoice_id#&edit&recur";
@@ -184,23 +191,6 @@ $arResult = array_merge(
 	$arResult
 );
 
-if(isset($_GET['redirect_to']))
-{
-	$viewName = mb_strtoupper(trim($_GET['redirect_to']));
-	if($viewName === '')
-	{
-		$viewName = Crm\Settings\EntityViewSettings::resolveName(
-			Crm\Settings\InvoiceSettings::getCurrent()->getCurrentListViewID()
-		);
-	}
-	$pathKey = "PATH_TO_INVOICE_{$viewName}";
-	if(isset($arResult[$pathKey]))
-	{
-		$redirectUrl = (string)(new Uri($arResult[$pathKey]))->addParams(array_diff_key($_GET, array_flip(array('redirect_to'))));
-		LocalRedirect($redirectUrl);
-	}
-}
-
 $arResult['NAVIGATION_CONTEXT_ID'] = 'INVOICE';
 if($componentPage === 'index')
 {
@@ -218,6 +208,47 @@ $isAvailable = $toolsManager->checkEntityTypeAvailability(\CCrmOwnerType::Invoic
 if (!$isAvailable)
 {
 	$componentPage = 'disabled';
+}
+
+$isExportPageAvailable = $hasPermissions
+	&& $isAvailable
+	&& OldInvoiceAccess::shouldCloseUi()
+	&& OldInvoiceAccess::hasInvoices()
+;
+if ($isExportPageAvailable)
+{
+	if (!Crm\Service\Container::getInstance()->getUserPermissions()->entityType()->canReadItems(\CCrmOwnerType::Invoice))
+	{
+		ShowError(GetMessage('CRM_PERMISSION_DENIED'));
+		return;
+	}
+
+	if ($componentPage !== 'export')
+	{
+		LocalRedirect($arResult['PATH_TO_INVOICE_EXPORT']);
+		return;
+	}
+}
+elseif ($componentPage === 'export')
+{
+	$componentPage = 'list';
+}
+
+if (!$isExportPageAvailable && isset($_GET['redirect_to']))
+{
+	$viewName = mb_strtoupper(trim($_GET['redirect_to']));
+	if ($viewName === '')
+	{
+		$viewName = Crm\Settings\EntityViewSettings::resolveName(
+			Crm\Settings\InvoiceSettings::getCurrent()->getCurrentListViewID()
+		);
+	}
+	$pathKey = "PATH_TO_INVOICE_{$viewName}";
+	if (isset($arResult[$pathKey]))
+	{
+		$redirectUrl = (string)(new Uri($arResult[$pathKey]))->addParams(array_diff_key($_GET, array_flip(['redirect_to'])));
+		LocalRedirect($redirectUrl);
+	}
 }
 
 $this->IncludeComponentTemplate($componentPage);

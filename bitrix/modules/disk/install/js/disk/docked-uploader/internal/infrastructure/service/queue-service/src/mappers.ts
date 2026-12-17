@@ -33,6 +33,7 @@ export function mapItemDtoToModel(dto: ItemDto): ItemView
 		skippedCount: dto.skippedCount ?? null,
 		targetFolderId: dto.targetFolderId ?? null,
 		targetFileId: dto.targetFileId ?? null,
+		diskObjectId: dto.diskObjectId ?? null,
 		errorCode: dto.errorCode ?? null,
 		tempToken: dto.tempToken ?? null,
 		ownerClientId: dto.ownerClientId ?? null,

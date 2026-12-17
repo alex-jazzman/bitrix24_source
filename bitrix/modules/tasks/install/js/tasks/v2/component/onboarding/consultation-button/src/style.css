@@ -18,7 +18,7 @@
 	height: 124px;
 	/* bigger icon on top, larger soft radial glow behind it */
 	background:
-		url('./question-light.png') no-repeat center center / 92px 92px,
+		url('./question-light.webp') no-repeat center center / 92px 92px,
 		radial-gradient(circle at 50% 55%, rgba(202, 230, 255, 0.75) 0%, rgba(202, 230, 255, 0.18) 42%, rgba(202, 230, 255, 0) 72%);
 }
 

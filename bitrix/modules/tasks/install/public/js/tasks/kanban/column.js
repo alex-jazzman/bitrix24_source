@@ -537,6 +537,11 @@
 				titleBody = document.createElement('div');
 			}
 
+			if (!this.isScrumGrid())
+			{
+				this.applyTitleContrast();
+			}
+
 			// without a known total getTotal() answers with the number of loaded tasks, and the label
 			// would announce it as the total of the column; the stage name alone is the honest answer
 			var label = this.autoPagination
@@ -548,6 +553,77 @@
 			this.getTitleContainer().setAttribute("aria-label", label);
 
 			return titleBody;
+		},
+
+		applyTitleContrast: function()
+		{
+			var wrapper = this.layout.titleBody;
+			var name = this.layout.nameInner;
+			var total = this.layout.total;
+
+			if (!wrapper || !name || !total)
+			{
+				return;
+			}
+
+			name.classList.add("tasks-kanban-column-title-text");
+			total.classList.add("tasks-kanban-column-total");
+
+			var isBlack = this.isBlackTitleColor(this.getColor());
+
+			wrapper.classList[isBlack ? "add" : "remove"]("tasks-kanban-column-title--contrast-black");
+			wrapper.classList[isBlack ? "remove" : "add"]("tasks-kanban-column-title--contrast-white");
+		},
+
+		/**
+		 * @param {string} color
+		 * @returns {boolean}
+		 */
+		isBlackTitleColor: function(color)
+		{
+			var luminance = this.getColorLuminance(color);
+
+			if (luminance === null)
+			{
+				return true;
+			}
+
+			var onBlack = (luminance + 0.05) / 0.05;
+			var onWhite = 1.05 / (luminance + 0.05);
+
+			return onBlack >= onWhite;
+		},
+
+		/**
+		 * @param {string} color
+		 * @returns {?number}
+		 */
+		getColorLuminance: function(color)
+		{
+			if (!BX.Kanban.Utils.isValidColor(color))
+			{
+				return null;
+			}
+
+			var hex = color.toLowerCase();
+			if (hex.length === 3)
+			{
+				hex = hex.replace(/([a-f0-9])/g, "$1$1");
+			}
+
+			var value = parseInt(hex, 16);
+			var channels = [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+			var weights = [0.2126, 0.7152, 0.0722];
+			var luminance = 0;
+
+			for (var i = 0; i < channels.length; i++)
+			{
+				var part = channels[i] / 255;
+
+				luminance += weights[i] * (part <= 0.03928 ? part / 12.92 : Math.pow((part + 0.055) / 1.055, 2.4));
+			}
+
+			return luminance;
 		},
 
 		getBody: function()

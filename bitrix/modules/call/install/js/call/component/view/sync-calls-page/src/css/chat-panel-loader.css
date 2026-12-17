@@ -1,0 +1,49 @@
+.call-sync-calls-chat-panel-loader {
+	--call-sync-calls-chat-panel-loader-size: 48px;
+	--call-sync-calls-chat-panel-loader-thickness: 3px;
+
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	align-items: center;
+	/* Safe centring: on a low column the content falls back to the top edge instead of sliding out of reach
+	   above it. */
+	justify-content: safe center;
+	box-sizing: border-box;
+	min-height: 0;
+	padding: var(--ui-space-inset-lg);
+}
+
+/* Three sides of the ring are drawn and the fourth is left open: the gap going round is what reads as
+   motion. */
+.call-sync-calls-chat-panel-loader__ring {
+	flex-shrink: 0;
+	width: var(--call-sync-calls-chat-panel-loader-size);
+	height: var(--call-sync-calls-chat-panel-loader-size);
+	box-sizing: border-box;
+	border: var(--call-sync-calls-chat-panel-loader-thickness) solid var(--ui-color-base-5);
+	border-left-color: transparent;
+	border-radius: 50%;
+	animation: call-sync-calls-chat-panel-loader-turn 1s linear infinite;
+}
+
+/* Slowed down rather than stopped: a ring standing still says the page is stuck. */
+@media (prefers-reduced-motion: reduce) {
+	.call-sync-calls-chat-panel-loader__ring {
+		animation-duration: 3s;
+	}
+}
+
+.call-sync-calls-chat-panel-loader__text {
+	margin: var(--ui-space-stack-sm2) 0 0;
+	color: var(--ui-color-base-3);
+	font-size: var(--ui-font-size-md);
+	font-weight: var(--ui-font-weight-normal);
+	line-height: var(--ui-font-line-height-md);
+}
+
+@keyframes call-sync-calls-chat-panel-loader-turn {
+	to {
+		transform: rotate(1turn);
+	}
+}

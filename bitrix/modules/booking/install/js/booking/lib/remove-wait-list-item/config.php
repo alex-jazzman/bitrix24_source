@@ -9,8 +9,8 @@ return [
 	'js' => 'dist/remove-wait-list-item.bundle.js',
 	'rel' => [
 		'booking.const',
-		'booking.core',
-		'booking.provider.service.wait-list-service',
+		'booking.feature.wait-list',
+		'booking.lib.store',
 		'main.core',
 		'ui.notification',
 	],

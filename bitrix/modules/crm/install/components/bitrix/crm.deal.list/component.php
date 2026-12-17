@@ -29,9 +29,15 @@ use Bitrix\Crm\Service\Container;
 use Bitrix\Crm\Service\Display\Field;
 use Bitrix\Crm\Settings\HistorySettings;
 use Bitrix\Crm\Tracking;
+use Bitrix\Crm\V2\Internal\Entity\SystemField\NameDictionary;
+use Bitrix\Crm\V2\Internal\Service\SystemField\LegacyListStateGuard;
+use Bitrix\Crm\V2\Internal\Service\SystemField\LegacySurfaceGuard;
+use Bitrix\Crm\V2\Internal\Service\SystemField\SavedColumnsCleaner;
+use Bitrix\Crm\V2\Public\EntityType;
 use Bitrix\Crm\WebForm\Manager as WebFormManager;
 use Bitrix\Main;
 use Bitrix\Main\Context;
+use Bitrix\Main\DI\ServiceLocator;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Web\Uri;
 
@@ -324,6 +330,9 @@ $arResult['CATEGORY_ACCESS'] = [
 	'UPDATE' =>  $userPermissionsService->category()->getAvailableForUpdatingCategoriesIds(CCrmOwnerType::Deal)
 ];
 $arResult['CATEGORY_ID'] = isset($arParams['CATEGORY_ID']) ? (int)$arParams['CATEGORY_ID'] : -1;
+// The system fields closed to the reader: the view of all the pipelines is ruled by the union of them.
+$systemFieldCategoryIds = $arResult['CATEGORY_ID'] >= 0 ? [$arResult['CATEGORY_ID']] : null;
+$legacySurfaceGuard = new LegacySurfaceGuard();
 $arResult['ENABLE_SLIDER'] = \Bitrix\Crm\Settings\LayoutSettings::getCurrent()->isSliderEnabled();
 
 $arResult['ENTITY_CREATE_URLS'] = [
@@ -674,6 +683,17 @@ else
 {
 	$filterOptions = new \Bitrix\Crm\Filter\UiFilterOptions($arResult['GRID_ID'], $arResult['FILTER_PRESETS']);
 }
+// A saved condition over a closed system field is dropped where it is applied, not on the disk (API-61).
+$filterOptions->setSystemFieldContext(EntityType::deal(), $systemFieldCategoryIds, $userID);
+
+// The columns of a closed system field leave the set saved for this grid (API-10). Before the options are
+// read: they take a snapshot of the saved state in their constructor.
+ServiceLocator::getInstance()->get(SavedColumnsCleaner::class)->cleanColumns(
+	$arResult['GRID_ID'],
+	EntityType::deal(),
+	$systemFieldCategoryIds,
+	$userID
+);
 
 $gridOptions = new \Bitrix\Main\Grid\Options($arResult['GRID_ID'], $arResult['FILTER_PRESETS']);
 //region Navigation Params
@@ -1387,12 +1407,15 @@ $userDataProvider = new Bitrix\Crm\Component\EntityList\UserDataProvider\Related
 $contactDataProvider = new \Bitrix\Crm\Component\EntityList\ClientDataProvider\GridDataProvider(CCrmOwnerType::Contact);
 $contactDataProvider
 	->setExportMode($isInExportMode)
-	->setGridId($arResult['GRID_ID']);
+	->setGridId($arResult['GRID_ID'])
+	// A binding to the client closed to the reader takes every column of that client with it.
+	->setOwner(EntityType::deal(), $systemFieldCategoryIds, $userID);
 
 $companyDataProvider = new \Bitrix\Crm\Component\EntityList\ClientDataProvider\GridDataProvider(CCrmOwnerType::Company);
 $companyDataProvider
 	->setExportMode($isInExportMode)
-	->setGridId($arResult['GRID_ID']);
+	->setGridId($arResult['GRID_ID'])
+	->setOwner(EntityType::deal(), $systemFieldCategoryIds, $userID);
 
 $clientFieldsPreparer = new \Bitrix\Crm\Component\EntityList\ClientField\ClientFieldsPreparer(
 	$contactDataProvider,
@@ -1402,6 +1425,17 @@ $clientFieldsPreparer = new \Bitrix\Crm\Component\EntityList\ClientField\ClientF
 
 $observersDataProvider = new \Bitrix\Crm\Component\EntityList\UserDataProvider\Observers(CCrmOwnerType::Deal);
 
+$isParentFieldsEnabled = Crm\Feature::enabled(Crm\Feature\DealListParentFields::class)
+	&& (!$bInternal || $isExtendedInternal === true);
+$parentFieldsPreparer = $isParentFieldsEnabled
+	? new Crm\Component\EntityList\ParentField\ParentFieldsPreparer(
+		CCrmOwnerType::Deal,
+		$isInExportMode,
+		!$isInExportMode && Crm\Component\EntityList\ParentField\GridHeaderCategoriesSupport::isSupported(),
+		childCategoryIds: $systemFieldCategoryIds,
+	)
+	: null;
+
 $arResult['HEADERS'] = array_values($arResult['HEADERS']);
 
 if (!$bInternal || $isExtendedInternal === true)
@@ -1409,6 +1443,23 @@ if (!$bInternal || $isExtendedInternal === true)
 	$arResult['HEADERS'] = array_merge(
 		$arResult['HEADERS'],
 		$clientFieldsPreparer->getHeaders(),
+	);
+}
+
+// the filter keeps the sections of the list only
+$arResult['FILTER_HEADERS_SECTIONS'] = $arResult['HEADERS_SECTIONS'];
+if ($parentFieldsPreparer)
+{
+	$arResult['HEADERS'] = array_merge(
+		$arResult['HEADERS'],
+		$parentFieldsPreparer->getHeaders(),
+	);
+	$parentFieldsPreparer->assignBindingSections($arResult['HEADERS']);
+
+	$arResult['HEADERS_CATEGORIES'] = $parentFieldsPreparer->getHeaderCategories($arResult['HEADERS_SECTIONS']);
+	$arResult['HEADERS_SECTIONS'] = array_merge(
+		$arResult['HEADERS_SECTIONS'],
+		$parentFieldsPreparer->getSections(),
 	);
 }
 
@@ -1434,6 +1485,22 @@ if (!empty($arParams['COLUMNS_ORDER']) && is_array($arParams['COLUMNS_ORDER']))
 	});
 }
 
+// The columns of the system fields closed to the reader go before anything is built from the headers: the
+// list of all the fields of the export and the white list of the inline editing (API-60).
+$arResult['HEADERS'] = $legacySurfaceGuard->filterGridHeaders(
+	$arResult['HEADERS'],
+	EntityType::deal(),
+	$systemFieldCategoryIds,
+	$userID
+);
+// The same groups are shown by the settings of the columns and by the settings of the fields of the filter.
+$arResult['HEADERS_SECTIONS'] = $legacySurfaceGuard->filterHeaderSections(
+	$arResult['HEADERS_SECTIONS'],
+	EntityType::deal(),
+	$systemFieldCategoryIds,
+	$userID
+);
+
 //region Check and fill fields restriction
 $params = [
 	$arResult['GRID_ID'],
@@ -1450,6 +1517,16 @@ if ($isInExportMode && $isStExportAllFields)
 {
 	foreach ($arResult['HEADERS'] as $arHeader)
 	{
+		if ($parentFieldsPreparer?->isFieldExists($arHeader['id']))
+		{
+			if ($parentFieldsPreparer->isExportAllField($arHeader['id'], $needExportClientFields))
+			{
+				$exportAllFieldsList[] = $arHeader['id'];
+			}
+
+			continue;
+		}
+
 		if (
 			$needExportClientFields
 			|| (
@@ -1461,6 +1538,13 @@ if ($isInExportMode && $isStExportAllFields)
 			$exportAllFieldsList[] = $arHeader['id'];
 		}
 	}
+	$exportAllFieldsList = $legacySurfaceGuard->filterNames(
+		$exportAllFieldsList,
+		EntityType::deal(),
+		$systemFieldCategoryIds,
+		$userID,
+		NameDictionary::Export
+	);
 }
 unset($arHeader);
 
@@ -1540,6 +1624,7 @@ if (!$arResult['IS_EXTERNAL_FILTER'])
 {
 	$arFilter += $filterOptions->getFilter($arResult['FILTER']);
 }
+$arResult['IS_ANY_SYSTEM_FIELD_CONDITION_DROPPED'] = $filterOptions->isAnySystemFieldConditionDropped();
 
 $relatedEntitiesParameters = ['filter' => $arFilter];
 RelatedEntity\GridFilterApplier::getDefault()->apply($relatedEntitiesParameters, CCrmOwnerType::Deal);
@@ -1763,11 +1848,20 @@ if ($actionData['ACTIVE'] && $actionData['METHOD'] == 'GET')
 }
 //endregion POST & GET actions processing
 
+$defaultSort = ['date_create' => 'desc'];
 $_arSort = $gridOptions->GetSorting(array(
-	'sort' => array('date_create' => 'desc'),
+	'sort' => $defaultSort,
 	'vars' => array('by' => 'by', 'order' => 'order')
 ));
 $arResult['SORT'] = !empty($arSort) ? $arSort : $_arSort['sort'];
+// A key over a closed system field is dropped, and a sorting left without keys falls back by ALG-61.
+$arResult['SORT'] = ServiceLocator::getInstance()->get(LegacyListStateGuard::class)->applyToOrder(
+	$arResult['SORT'],
+	EntityType::deal(),
+	$systemFieldCategoryIds,
+	$userID,
+	$defaultSort
+);
 $arResult['SORT_VARS'] = $_arSort['vars'];
 
 // Remove column for deleted UF
@@ -1992,6 +2086,7 @@ if (!$bInternal || $isExtendedInternal === true)
 {
 	$clientFieldsPreparer->prepareSelect($arSelect);
 }
+$parentFieldsPreparer?->prepareSelect($arSelect);
 
 if ($isInExportMode)
 {
@@ -2496,6 +2591,7 @@ if (!$bInternal || $isExtendedInternal === true)
 {
 	$clientFieldsPreparer->appendResult($arResult['DEAL']);
 }
+$parentFieldsPreparer?->appendResult($arResult['DEAL']);
 $userDataProvider->appendResult($arResult['DEAL']);
 $observersDataProvider->appendResult($arResult['DEAL']);
 
@@ -2528,6 +2624,15 @@ $myCompanies =
 ;
 unset($myCompanyIds);
 
+// The values of a closed system field leave a row by the pipeline of that row: in the view of all the
+// pipelines the column goes by the union, while the value stays where the pipeline of its row shows it.
+$closedRowKeys = $legacySurfaceGuard->closedRowKeys(EntityType::deal(), $systemFieldCategoryIds, $userID);
+$closedRowKeysByCategory = $legacySurfaceGuard->closedRowKeysByCategory(
+	EntityType::deal(),
+	$systemFieldCategoryIds,
+	$userID
+);
+
 $allDocumentStates = [];
 if ($arResult['ENABLE_BIZPROC'] && !empty($arResult['DEAL']))
 {
@@ -2547,6 +2652,9 @@ if ($arResult['ENABLE_BIZPROC'] && !empty($arResult['DEAL']))
 foreach($arResult['DEAL'] as &$arDeal)
 {
 	$entityID = $arDeal['ID'];
+	// Cut before the row is formatted, so nothing is derived from a closed value, and once more at the end.
+	$closedKeysOfTheRow = $closedRowKeysByCategory[(int)($arDeal['CATEGORY_ID'] ?? 0)] ?? $closedRowKeys;
+	$arDeal = array_diff_key($arDeal, $closedKeysOfTheRow);
 	if ($enableExportEvent)
 	{
 		CCrmEvent::RegisterExportEvent(CCrmOwnerType::Deal, $entityID, $userID);
@@ -3034,7 +3142,7 @@ foreach($arResult['DEAL'] as &$arDeal)
 		}
 	}
 
-	$arResult['DEAL'][$entityID] = $arDeal;
+	$arResult['DEAL'][$entityID] = array_diff_key($arDeal, $closedKeysOfTheRow);
 }
 unset($arDeal);
 

@@ -100,6 +100,7 @@ jn.define('layout/ui/fields/textarea', (require, exports, module) => {
 					useBBCodeEditor: true,
 					onClick: this.openBBCodeTextEditor.bind(this),
 					onLongClick: this.openBBCodeTextEditor.bind(this),
+					onLinkClick: this.getOnLinkClick(),
 				}),
 			);
 		}

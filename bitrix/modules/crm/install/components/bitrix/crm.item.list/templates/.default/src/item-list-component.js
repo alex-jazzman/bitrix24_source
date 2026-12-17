@@ -15,9 +15,13 @@ import { BaseEvent, EventEmitter } from 'main.core.events';
 import { MessageBox, MessageBoxButtons } from 'ui.dialogs.messagebox';
 import 'ui.notification';
 
-import { init as initGridPanel } from 'crm.entity-list.panel';
+import { dispose as disposeGridPanel, init as initGridPanel } from 'crm.entity-list.panel';
 import { Router } from 'crm.router';
 import { SettingsButtonExtender, type SettingsButtonExtenderParams } from 'crm.settings-button-extender';
+import {
+	DuplicateSearchOnboarding,
+	type OnboardingConfig,
+} from 'crm.duplicate-search-onboarding';
 
 import { ItemListInstances } from './item-list-instances';
 
@@ -41,6 +45,9 @@ class ItemListComponent
 	// is the list is embedded in another entity detail tab
 	#isEmbedded: boolean = false;
 	#settingsButtonExtenderParams: ?SettingsButtonExtenderParams;
+	#duplicateSearchOnboardingConfig: ?OnboardingConfig = null;
+	#duplicateSearchOnboarding: ?DuplicateSearchOnboarding = null;
+	#settingsButtonExtender: ?SettingsButtonExtender = null;
 	analytics: ?Object;
 	#unsubscribers: Array<() => void> = [];
 	#isDestroyed: boolean = false;
@@ -111,6 +118,10 @@ class ItemListComponent
 			{
 				this.#settingsButtonExtenderParams = params.settingsButtonExtenderParams;
 			}
+			if (Type.isPlainObject(params.duplicateSearchOnboarding))
+			{
+				this.#duplicateSearchOnboardingConfig = params.duplicateSearchOnboarding;
+			}
 			this.isLinkWithProductsEnabled = params.isLinkWithProductsEnabled === true;
 		}
 
@@ -121,6 +132,7 @@ class ItemListComponent
 	{
 		// releases the previous instance of the same grid, so it stops reacting to global events
 		instances.register(this);
+		this.#configureDuplicateSearchOnboarding();
 
 		this.bindEvents();
 
@@ -135,6 +147,17 @@ class ItemListComponent
 			return;
 		}
 		this.#isDestroyed = true;
+		this.#settingsButtonExtender?.destroy();
+		this.#settingsButtonExtender = null;
+		if (this.gridId)
+		{
+			disposeGridPanel(this.gridId);
+		}
+		if (this.#duplicateSearchOnboarding && this.gridId)
+		{
+			this.#duplicateSearchOnboarding.disposeGrid(this.gridId);
+			this.#duplicateSearchOnboarding = null;
+		}
 
 		this.#unsubscribers.forEach((unsubscribe) => unsubscribe());
 		this.#unsubscribers = [];
@@ -271,15 +294,29 @@ class ItemListComponent
 			return;
 		}
 
-		const settingsMenu = toolbar.getSettingsButton()?.getMenuWindow();
+		const settingsButton = toolbar.getSettingsButton();
+		const settingsMenu = settingsButton?.getMenuWindow();
 		if (settingsMenu)
 		{
 			this.#settingsButtonExtenderParams.grid = this.grid;
 			this.#settingsButtonExtenderParams.rootMenu = settingsMenu;
+			this.#settingsButtonExtenderParams.onboardingTarget = settingsButton?.getContainer() ?? null;
 
 			/** @see BX.Crm.SettingsButtonExtender */
-			new SettingsButtonExtender(this.#settingsButtonExtenderParams);
+			this.#settingsButtonExtender = new SettingsButtonExtender(this.#settingsButtonExtenderParams);
 		}
+	}
+
+	#configureDuplicateSearchOnboarding(): void
+	{
+		if (!this.gridId || !this.#duplicateSearchOnboardingConfig)
+		{
+			return;
+		}
+
+		SettingsButtonExtender.destroyInstance(this.gridId);
+		this.#duplicateSearchOnboarding = DuplicateSearchOnboarding.getInstance();
+		this.#duplicateSearchOnboarding.configure(this.gridId, this.#duplicateSearchOnboardingConfig);
 	}
 
 	#initGridPanel(): void
@@ -287,6 +324,7 @@ class ItemListComponent
 		initGridPanel({
 			gridId: this.gridId,
 			progressBarContainerId: this.progressBarContainerId,
+			entityTypeId: this.entityTypeId,
 		});
 	}
 
@@ -304,6 +342,24 @@ class ItemListComponent
 		}
 
 		this.reloadGridTimeoutId = setTimeout(() => {
+			if (BX.CrmEntityType.isDynamicTypeByTypeId(this.entityTypeId))
+			{
+				const currentPage = this.grid.getCurrentPage();
+				this.grid.reloadTable('POST', { page: currentPage }, () => {
+					if (
+						!this.#isDestroyed
+						&& currentPage > 1
+						&& this.grid.getCurrentPage() === currentPage
+						&& this.grid.getRows().getCountDisplayed() === 0
+					)
+					{
+						this.grid.reload();
+					}
+				});
+
+				return;
+			}
+
 			this.grid.reload();
 		}, 1000);
 	}

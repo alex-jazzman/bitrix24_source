@@ -304,7 +304,7 @@ export const epicDialog = new class
 					return;
 				}
 
-				epic = new Epic({ view: 'list', groupId });
+				epic = new Epic({ view: 'list', groupId, pathToTask: this.#getTaskPathTemplate(groupId) });
 			}
 			catch
 			{
@@ -323,6 +323,15 @@ export const epicDialog = new class
 			}
 		}
 	};
+
+	// The epic list fills in #action# and #task_id# itself. Without a route of the card it reports that a task
+	// cannot be opened instead of guessing an address.
+	#getTaskPathTemplate(groupId: number): string
+	{
+		const template = Core.getParams().paths?.groupTaskPathTemplate;
+
+		return Type.isStringFilled(template) ? template.replace('#group_id#', String(groupId)) : '';
+	}
 
 	#notifyEpicListError(): void
 	{
@@ -514,17 +523,6 @@ export const epicDialog = new class
 			return;
 		}
 
-		// The bound epic is preselected in show(), but the preselect reaches the server only on the
-		// first open: the dialog is cached per group and Dialog.load() is a no-op once it has loaded.
-		// So a later task of the same group gets its epic as an item only if the first page of the
-		// provider happens to carry it; an epic of another group never becomes an item at all. In
-		// both cases nothing is selected, and such a close means "nothing was chosen" — it must not
-		// be written back as "the epic was removed".
-		if (epicId === 0 && !this.#isBoundEpicSelectable(taskId, dialog))
-		{
-			return;
-		}
-
 		// The inline-created epic was already bound in #applyCreatedEpic; skip the
 		// redundant re-bind only when the closing selection is still that same epic.
 		// Programmatic selectItemsByIds does not emit onClose, so suppression must be
@@ -543,20 +541,6 @@ export const epicDialog = new class
 
 		await taskService.update(taskId, { epicId });
 	};
-
-	#isBoundEpicSelectable(taskId: number | string, dialog: EntitySelectorDialog): boolean
-	{
-		const boundEpicId = taskService.getStoreTask(taskId)?.epicId ?? 0;
-		if (boundEpicId <= 0)
-		{
-			return true;
-		}
-
-		return dialog.getItems().some(
-			(item) => item.getEntityId() === EntitySelectorEntity.Epic
-				&& String(item.getId()) === String(boundEpicId),
-		);
-	}
 
 	#canUpdateScrumFields(taskId: number | string): boolean
 	{

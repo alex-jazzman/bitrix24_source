@@ -3,7 +3,7 @@ this.BX = this.BX || {};
 this.BX.Messenger = this.BX.Messenger || {};
 this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
-(function (exports, main_core, im_public, im_v2_application_core, im_v2_const, im_v2_lib_access, im_v2_lib_analytics, im_v2_lib_entitySelectorConfig, im_v2_lib_guest, im_v2_lib_permission, im_v2_provider_service_chat, im_v2_lib_localStorage, ui_entitySelector, im_v2_lib_recent, im_v2_lib_search, ui_vue3_components_button, im_v2_lib_feature, im_v2_lib_notifier, im_v2_lib_utils, im_v2_provider_service_guestInvitation, main_core_events, im_v2_lib_helpdesk, im_v2_component_elements_scrollWithGradient, main_popup, ui_vue3_directives_hint, intranet_languages, ui_iconSet_api_core, ui_iconSet_api_vue, im_v2_lib_confirm, ui_system_checkbox, im_v2_lib_channel, im_v2_component_elements_button, ui_infoHelper, intranet_invitationInput, im_v2_lib_collab, im_v2_provider_service_collabInvitation, ui_vue3, im_v2_component_elements_popup, ui_a11y, im_v2_component_search, im_v2_lib_soundNotification, im_v2_provider_service_sending, im_v2_component_list_container_elements_navigationSection, im_v2_lib_a11y, im_v2_lib_copilot, ui_buttons, ui_system_dialog, im_v2_lib_folder, im_v2_lib_layout) {
+(function (exports, main_core, im_public, im_v2_application_core, im_v2_const, im_v2_lib_access, im_v2_lib_analytics, im_v2_lib_entitySelectorConfig, im_v2_lib_guest, im_v2_lib_permission, im_v2_provider_service_chat, im_v2_lib_localStorage, ui_entitySelector, im_v2_lib_recent, im_v2_lib_search, ui_vue3_components_button, im_v2_lib_feature, im_v2_lib_notifier, im_v2_lib_utils, im_v2_provider_service_guestInvitation, main_core_events, im_v2_lib_helpdesk, im_v2_component_elements_scrollWithGradient, main_popup, ui_vue3_directives_hint, intranet_languages, ui_iconSet_api_core, ui_iconSet_api_vue, im_v2_lib_confirm, ui_system_checkbox, im_v2_lib_channel, im_v2_component_elements_button, ui_infoHelper, intranet_invitationInput, im_v2_lib_collab, im_v2_provider_service_collabInvitation, ui_vue3, im_v2_component_elements_popup, ui_a11y, ui_cnt, im_v2_component_search, im_v2_lib_soundNotification, im_v2_provider_service_sending, im_v2_component_list_container_elements_navigationSection, im_v2_lib_a11y, im_v2_lib_copilot, ui_buttons, ui_system_dialog, im_v2_lib_folder, im_v2_lib_layout) {
 	'use strict';
 
 	function getRememberedTabId(canInviteGuests) {
@@ -2373,8 +2373,15 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 			selectionLimitReached() {
 				return this.selectedCount >= MAX_SELECTED_RECIPIENTS;
 			},
+			// The window opens in the quick mode, where a click on a row takes the user to the chat. The first
+			// checked recipient switches it to the picking mode with the counter and the button, and unchecking
+			// the last one switches it back.
+			isPickingMode() {
+				return this.isMultipleRecipientsAvailable && this.selectedCount > 0;
+			},
 			ButtonSize: () => ui_vue3_components_button.ButtonSize,
 			ButtonStyle: () => ui_vue3_components_button.AirButtonStyle,
+			CounterStyle: () => ui_cnt.CounterStyle,
 			// Only a rendered tab can name the panel, so the results become a panel together with the tab set
 			// and stay a standalone listbox without it - as they do for a guest, who gets no tabs at all. No
 			// tabindex here: Tab from the search field has to reach the list itself.
@@ -2387,6 +2394,14 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					role: 'tabpanel',
 					'aria-labelledby': this.activeTabId
 				};
+			}
+		},
+		watch: {
+			isPickingMode(isPickingMode) {
+				// The meaning of a click on a row changes together with the mode, so it is said out loud: the
+				// appearing footer alone tells nothing to a screen reader user.
+				const phraseCode = isPickingMode ? 'IM_ENTITY_SELECTOR_FORWARD_PICKING_MODE_ON' : 'IM_ENTITY_SELECTOR_FORWARD_PICKING_MODE_OFF';
+				ui_a11y.LiveAnnouncer.announce(this.loc(phraseCode), 'polite');
 			}
 		},
 		created() {
@@ -2450,21 +2465,28 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 				const {
 					dialogId: forwardDialogId
 				} = event;
-				this.getEmitter().emit(im_v2_const.EventType.dialog.closeBulkActionsMode, {
-					dialogId: this.dialogId
-				});
+				this.closeBulkActionsMode();
 				const isSelfChatForward = this.isSelfChat(forwardDialogId);
 				const isSelfChatOpen = this.isSelfChat(this.dialogId);
 				if (this.directForward || isSelfChatForward && !isSelfChatOpen) {
 					void this.forwardDirectly(forwardDialogId);
-				} else {
-					await openForwardChat(forwardDialogId);
-					this.getEmitter().emit(im_v2_const.EventType.textarea.insertForward, {
-						messagesIds: this.messagesIds,
-						dialogId: forwardDialogId
-					});
+					this.$emit('close');
+					return;
 				}
+				await openForwardChat(forwardDialogId);
+				this.getEmitter().emit(im_v2_const.EventType.textarea.insertForward, {
+					messagesIds: this.messagesIds,
+					dialogId: forwardDialogId
+				});
 				this.$emit('close');
+			},
+			closeBulkActionsMode() {
+				this.getEmitter().emit(im_v2_const.EventType.dialog.closeBulkActionsMode, {
+					dialogId: this.dialogId
+				});
+			},
+			onSelectionLimit() {
+				im_v2_lib_notifier.Notifier.message.onForwardRecipientsLimit(MAX_SELECTED_RECIPIENTS);
 			},
 			onToggleItem(event) {
 				const {
@@ -2496,9 +2518,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					});
 					return;
 				}
-				this.getEmitter().emit(im_v2_const.EventType.dialog.closeBulkActionsMode, {
-					dialogId: this.dialogId
-				});
+				this.closeBulkActionsMode();
 				const operation = im_v2_provider_service_sending.SendingService.getInstance().createForwardOperation({
 					forwardIds: [...this.messagesIds],
 					recipientDialogIds: [...this.selectedDialogIds]
@@ -2525,18 +2545,27 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 						isRetry: result.isRetry
 					});
 				};
-				const retry = async () => {
-					const result = await operation.retry();
+				const retry = async dialogIds => {
+					const result = await operation.retry(dialogIds);
 					reportResult(result);
 					return result;
 				};
+
+				// The progress and the result share one balloon, keyed before the operation reports its own id.
+				const notificationId = im_v2_lib_utils.Utils.text.getUuidV4();
+				const recipientCount = this.selectedCount;
 				const runOperation = async () => {
+					const progress = im_v2_lib_notifier.Notifier.forward.showProgress({
+						operationId: notificationId,
+						recipientCount
+					}).catch(() => null);
 					try {
 						const result = await operation.run();
 						reportResult(result);
+						await progress;
 						try {
 							await im_v2_lib_notifier.Notifier.forward.showResult({
-								operationId: result.operationId,
+								operationId: notificationId,
 								result,
 								retry: operation.canRetry() ? retry : undefined
 							});
@@ -2547,6 +2576,7 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 							im_v2_lib_soundNotification.SoundNotificationManager.getInstance().playOnce(im_v2_const.SoundType.send);
 						}
 					} catch {
+						(await progress)?.close();
 						im_v2_lib_notifier.Notifier.onDefaultError();
 					}
 				};
@@ -2598,18 +2628,17 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 					:selectionLimitReached="selectionLimitReached"
 					@clickItem="onSelectItem"
 					@toggleItem="onToggleItem"
+					@selectionLimit="onSelectionLimit"
 					@loading="onLoading"
 					@returnFocusToSearch="onReturnFocusToSearch"
 				/>
 			</div>
-			<div v-if="isMultipleRecipientsAvailable" class="bx-im-entity-selector-forward__footer">
-				<span class="bx-im-entity-selector-forward__selected-count">
-					{{ loc('IM_ENTITY_SELECTOR_FORWARD_SELECTED_COUNT').replace('#COUNT#', selectedCount) }}
-				</span>
+			<div v-if="isPickingMode" class="bx-im-entity-selector-forward__footer">
 				<UiButton
 					:size="ButtonSize.LARGE"
 					:text="loc('IM_ENTITY_SELECTOR_FORWARD_SUBMIT')"
-					:disabled="selectedCount === 0"
+					:rightCounterValue="selectedCount"
+					:rightCounterColor="CounterStyle.FILLED_INVERTED"
 					:style="ButtonStyle.FILLED"
 					:dataset="{ testid: 'im-forward-submit' }"
 					@click="onSubmit"
@@ -2965,5 +2994,5 @@ this.BX.Messenger.v2.Component = this.BX.Messenger.v2.Component || {};
 	exports.AttachToCollabV2 = AttachToCollabV2;
 	exports.ForwardPopup = ForwardPopup;
 
-})(this.BX.Messenger.v2.Component.EntitySelector = this.BX.Messenger.v2.Component.EntitySelector || {}, BX, BX.Messenger.v2.Lib, BX.Messenger.v2.Application, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Lib, BX.UI.EntitySelector, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Vue3.Components, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Event, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Elements, BX.Main, BX.Vue3.Directives, BX.Intranet, BX.UI.IconSet, BX.UI.IconSet, BX.Messenger.v2.Lib, BX.UI.System.Checkbox, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Elements, BX.UI, BX.Intranet, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Vue3, BX.Messenger.v2.Component.Elements, BX.UI.Accessibility, BX.Messenger.v2.Component, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Component.List, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.UI, BX.UI.System, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib);
+})(this.BX.Messenger.v2.Component.EntitySelector = this.BX.Messenger.v2.Component.EntitySelector || {}, BX, BX.Messenger.v2.Lib, BX.Messenger.v2.Application, BX.Messenger.v2.Const, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Lib, BX.UI.EntitySelector, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Vue3.Components, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Event, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Elements, BX.Main, BX.Vue3.Directives, BX.Intranet, BX.UI.IconSet, BX.UI.IconSet, BX.Messenger.v2.Lib, BX.UI.System.Checkbox, BX.Messenger.v2.Lib, BX.Messenger.v2.Component.Elements, BX.UI, BX.Intranet, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Vue3, BX.Messenger.v2.Component.Elements, BX.UI.Accessibility, BX.UI, BX.Messenger.v2.Component, BX.Messenger.v2.Lib, BX.Messenger.v2.Service, BX.Messenger.v2.Component.List, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib, BX.UI, BX.UI.System, BX.Messenger.v2.Lib, BX.Messenger.v2.Lib);
 //# sourceMappingURL=registry.bundle.js.map

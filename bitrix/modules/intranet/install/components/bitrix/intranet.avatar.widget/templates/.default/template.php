@@ -50,20 +50,23 @@ $this->setFrameMode(true);
 	aria-expanded="false"
 	aria-label="<?= Loc::getMessage('AVATAR_WIDGET_ARIA'); ?>"
 >
-	<div class="air-user-profile__wrapper">
+	<div class="air-user-profile__wrapper" data-testid="intranet-avatar-worktime">
 		<div class="air-user-profile-avatar__work-time-state">
 			<i class="ui-icon-set air-user-profile-avatar__work-time-icon"></i>
 		</div>
-		<div class="air-user-profile-avatar__time">
+		<div class="air-user-profile-avatar__time" data-testid="intranet-avatar-time">
 			<?php if ($hasMeridiem): ?>
 				<span class="air-user-profile-avatar__time-meridiem"></span>
 			<?php endif; ?>
 		</div>
 	</div>
-	<div class="air-user-profile__avatar --ui-hoverable-alt ui-icon-common-user <?= '--' . $arResult['userRole'] ?>">
+	<div
+		class="air-user-profile__avatar --ui-hoverable-alt ui-icon-common-user <?= '--' . $arResult['userRole'] ?>"
+		data-testid="intranet-avatar-image"
+	>
 		<i style="<?= htmlspecialcharsbx($style) ?>"></i>
 		<div class="air-user-profile-avatar__counter"></div>
-		<div class="air-user-profile-avatar__work-time-state-short"></div>
+		<div class="air-user-profile-avatar__work-time-state-short" data-testid="intranet-avatar-worktime-state"></div>
 	</div>
 </button>
 <script>

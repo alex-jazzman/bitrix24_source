@@ -12,6 +12,10 @@ export const TitleLayout = {
 			type: String,
 			required: true,
 		},
+		iconColor: {
+			type: String,
+			default: 'var(--ui-color-primary)',
+		},
 	},
 	components: {
 		Icon,
@@ -20,7 +24,7 @@ export const TitleLayout = {
 		<div class="resource-creation-wizard__form-settings-title-row">
 			<Icon
 				:name="iconType"
-				:color="'var(--ui-color-primary)'"
+				:color="iconColor"
 				:size="24"
 			/>
 			<div class="resource-creation-wizard__form-settings-title">

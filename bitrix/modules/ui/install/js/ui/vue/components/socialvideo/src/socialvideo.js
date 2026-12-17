@@ -10,7 +10,6 @@
 import 'ui.fonts.opensans';
 import "./socialvideo.css";
 import 'ui.vue.directives.lazyload';
-import 'main.polyfill.intersectionobserver';
 
 import {BitrixVue} from 'ui.vue';
 import {BaseEvent} from "main.core.events";

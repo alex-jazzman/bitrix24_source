@@ -118,7 +118,7 @@
 .tasks-replication-sheet-action-row:not(.--active) .tasks-field-replication-row.--text,
 .tasks-replication-sheet-action-row:not(.--active) .tasks-replication-sheet-action-row__text,
 .tasks-replication-sheet-action-row:not(.--active) {
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 }
 
 .tasks-replication-sheet-action-row .tasks-card-checkbox {
@@ -187,7 +187,7 @@
 }
 
 .tasks-field-replication-sheet-close {
-	--ui-icon-set__icon-color: var(--ui-color-base-4);
+	--ui-icon-set__icon-color: var(--ui-color-base-2);
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -211,7 +211,7 @@
 }
 
 .tasks-field-replication-sheet-subtitle {
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 }
 
 /* Setting rows (general settings) — icon + label left, value right, dividers */
@@ -246,7 +246,7 @@
 }
 
 .tasks-field-replication-setting-row-label-text {
-	color: var(--ui-color-base-3);
+	color: var(--ui-color-base-2);
 }
 
 .tasks-field-replication-setting-row-value {
@@ -271,7 +271,7 @@
 }
 
 .tasks-field-replication-work-time-control:focus-visible {
-	outline: 2px solid var(--ui-color-design-outline-a1-content-divider);
+	outline: 2px solid var(--ui-color-accent-main-link);
 	outline-offset: 2px;
 }
 

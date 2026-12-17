@@ -1,10 +1,60 @@
 import {Dom, Event, Loc, Tag, Type, Cache, Runtime, Text} from 'main.core';
 import {PopupMenuWindow} from 'main.popup';
 import * as d3 from 'main.d3js';
+import {Hint} from 'ui.hint';
 import isOverlap from './internal/is-overlap';
 import makeRelativeRect from './internal/make-relative-rect';
 import getMiddlePoint from './internal/get-middle-point';
+import {makeTunnelHintContent, TUNNEL_HINT_LINK_TEST_ID} from './internal/make-tunnel-hint-content';
+import {showHelpArticle} from '../internal/help-article';
 import type Link from '../type/link';
+
+let isTunnelHintLinkClickBound = false;
+
+function bindTunnelHintLinkClickOnce(): void
+{
+	if (isTunnelHintLinkClickBound)
+	{
+		return;
+	}
+
+	isTunnelHintLinkClickBound = true;
+
+	Event.bind(document, 'click', (event) => {
+		const link = event.target?.closest?.(`[data-testid="${TUNNEL_HINT_LINK_TEST_ID}"]`);
+		if (!link)
+		{
+			return;
+		}
+
+		event.preventDefault();
+		showHelpArticle();
+	});
+}
+
+function applyTunnelButtonHint(button: HTMLElement): void
+{
+	const content = makeTunnelHintContent();
+	if (content === '')
+	{
+		return;
+	}
+
+	Dom.attr(button, {
+		'data-hint': content,
+		'data-hint-html': '',
+		'data-hint-no-icon': '',
+		'data-hint-interactivity': '',
+	});
+
+	// a clone of an initialised button carries its init mark but none of its listeners
+	button.removeAttribute('data-hint-init');
+
+	// only the shared ui.hint instance tracks the cursor, which data-hint-interactivity relies on
+	Hint.initNode(button);
+
+	bindTunnelHintLinkClickOnce();
+}
 
 /**
  * Implements interface for works with marker
@@ -705,6 +755,8 @@ export default class Marker extends Event.EventEmitter
 
 		if (!this.isLinkedFrom())
 		{
+			// no anchor argument: with one the popup waits for an isHovered check the removed anchor cannot answer
+			Hint.hide();
 			Dom.remove(link.from.getTunnelButton());
 			this.getTunnelMenu().destroy();
 			this.deactivateTunnelButton();
@@ -830,6 +882,8 @@ export default class Marker extends Event.EventEmitter
 		return this.cache.remember('tunnelStubButton', () => {
 			const button = Runtime.clone(this.getTunnelButton());
 			Dom.addClass(button, 'crm-st-tunnel-button-stub');
+			applyTunnelButtonHint(button);
+
 			return button;
 		});
 	}
@@ -855,18 +909,28 @@ export default class Marker extends Event.EventEmitter
 	getTunnelButton()
 	{
 		const canEdit = this.data.column.data.areTunnelsEditable;
-		return this.cache.remember('tunnelButton', () => (
-			Tag.render`
-				<div class="crm-st-tunnel-button" 
+		return this.cache.remember('tunnelButton', () => {
+			const button = Tag.render`
+				<div class="crm-st-tunnel-button"
 					 onmouseenter="${this.onTunnelButtonMouseEnter.bind(this)}"
 					 onmouseleave="${Marker.onTunnelButtonMouseLeave}"
 					 onclick="${this.onTunnelButtonClick.bind(this)}"
-					 title="${Loc.getMessage('CRM_ST_TUNNEL_BUTTON_TITLE')}"
-					 style="${!canEdit ? 'pointer-events: none;' : ''}"
 					 data-testid="crm-sales-tunnels-tunnel-btn"
 				>${Loc.getMessage('CRM_ST_TUNNEL_BUTTON_LABEL')}</div>
-			`
-		));
+			`;
+
+			// the button keeps taking the pointer without the rights to edit, otherwise its hint would be
+			// out of reach exactly for the one who needs the explanation most; the click is turned away in
+			// the handler instead
+			if (!canEdit)
+			{
+				Dom.addClass(button, 'crm-st-tunnel-button-readonly');
+			}
+
+			applyTunnelButtonHint(button);
+
+			return button;
+		});
 	}
 
 	/** @private */
@@ -884,6 +948,14 @@ export default class Marker extends Event.EventEmitter
 	/** @private */
 	onTunnelButtonClick()
 	{
+		// the hint lives above the menus of the button, so it has to go before one of them opens
+		Hint.hide();
+
+		if (!this.data.column.data.areTunnelsEditable)
+		{
+			return;
+		}
+
 		if (BX.Crm.Restriction.Bitrix24.isRestricted('automation'))
 		{
 			BX.Crm.Restriction.Bitrix24.getHandler('automation').call();

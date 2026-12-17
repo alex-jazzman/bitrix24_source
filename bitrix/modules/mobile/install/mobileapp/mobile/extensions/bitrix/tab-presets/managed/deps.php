@@ -12,7 +12,7 @@ return [
 		'notify',
 		'require-lazy',
 		'rest/run-action-executor',
-		'tab-presets',
+		'tab-presets/settings',
 		'toast',
 		'tokens',
 		'tourist',

@@ -1,0 +1,10 @@
+{
+    "defaultTableName": "b_controller_group",
+    "installDirectoriesMapping": {
+        "install/activities": "activities",
+        "install/admin": "admin",
+        "install/components": "components",
+        "install/images": "images/controller",
+        "install/themes": "themes"
+    }
+}

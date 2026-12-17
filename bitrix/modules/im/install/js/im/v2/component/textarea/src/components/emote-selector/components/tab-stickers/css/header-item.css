@@ -28,3 +28,8 @@
 	height: 100%;
 	object-fit: cover;
 }
+
+/* the animated cover is framed exactly like the static one */
+.bx-im-stickers-header__item .bx-im-animated-sticker {
+	object-fit: cover;
+}

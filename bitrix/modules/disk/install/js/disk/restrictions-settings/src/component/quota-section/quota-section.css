@@ -10,9 +10,12 @@
 	gap: var(--ui-space-stack-2xs);
 }
 
-.disk-restrictions-settings-quota-section__subtitle,
+.disk-restrictions-settings-quota-section__subtitle {
+	color: var(--ui-color-base-2);
+}
+
 .disk-restrictions-settings-quota-section__recalc {
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-3);
 }
 
 /* One row over the list: the filter of the page on the left, and on the right the one thing that
@@ -29,6 +32,15 @@
 	min-width: 0;
 }
 
+/* The search field of the filter is drawn at a fixed width of its own; here it fills the row up to
+   the button. */
+.disk-restrictions-settings-quota-section__filter .main-ui-filter-search {
+	float: none;
+	width: 100%;
+	min-width: 0;
+	box-sizing: border-box;
+}
+
 /* The news of the limits that came off is shown away from the section and after the rows are gone,
    so its markup is built by the section and lives on its own. */
 .disk-restrictions-settings-quota-section__removed {
@@ -38,5 +50,5 @@
 }
 
 .disk-restrictions-settings-quota-section__removed-text {
-	color: var(--ui-color-base-4);
+	color: var(--ui-color-base-3);
 }

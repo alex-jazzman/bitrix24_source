@@ -321,6 +321,11 @@ export class BasePullHandler
 		this.#aiPullHandler.handleFileTranscription(params);
 	}
 
+	handleDictation(params)
+	{
+		this.#aiPullHandler.handleDictation(params);
+	}
+
 	handleChatCopilotRoleUpdate(params)
 	{
 		this.#aiPullHandler.handleChatCopilotRoleUpdate(params);

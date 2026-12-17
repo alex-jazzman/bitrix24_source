@@ -1,5 +1,5 @@
-import type { ClientData } from 'booking.model.bookings';
-import type { DealData } from 'booking.model.clients';
+import type { ClientData } from 'booking.model.clients';
+import type { DealData } from 'booking.model.bookings';
 
 export type { DealData };
 

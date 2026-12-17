@@ -1,0 +1,2 @@
+<?php
+$MESS['MAIL_SIDEPANEL_BINDINGS_MESSAGE'] = 'Email';

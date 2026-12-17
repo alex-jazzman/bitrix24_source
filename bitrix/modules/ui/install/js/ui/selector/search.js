@@ -301,7 +301,8 @@ BX.UI.Selector.Search.prototype.runSearch = function(params)
 		var
 			arTmp = [],
 			tmpVal = false,
-			tmpString = null;
+			tmpString = null,
+			unsignedString = null;
 
 		var key = null;
 		var i = null;
@@ -530,11 +531,19 @@ BX.UI.Selector.Search.prototype.runSearch = function(params)
 							if (partsItem.hasOwnProperty(k))
 							{
 								partsItem[k] = BX.util.htmlspecialcharsback(partsItem[k]);
-								tmpString = partsItem[k].replace(/(["\(\)\xAB\xBB\u201C\u201D])/g, ''); // strip quotes and brackets
+								tmpString = partsItem[k].replace(/(["\(\)\xAB\xBB\u201C\u201D])/g, '');
 
 								if (tmpString.length != partsItem[k].length)
 								{
 									partsItem.push(tmpString);
+								}
+
+								// a separate variant without leading signs: "#888" and "(#888)" are found by "888",
+								// "(#888)" is still found by "#888"
+								unsignedString = tmpString.replace(/^[^\p{L}\p{N}]+/u, '');
+								if (unsignedString.length !== tmpString.length)
+								{
+									partsItem.push(unsignedString);
 								}
 							}
 						}

@@ -355,6 +355,10 @@
                         "Transcription": "{=A7233_7048_4760_5401:Transcription}",
                         "ActivityId": "{=A7233_7048_4760_5401:ActivityId}",
                         "UserId": "{=A7233_7048_4760_5401:UserId}",
+                        "CrmAiLaunch": "{=A7233_7048_4760_5401:CrmAiLaunch}",
+                        "CrmAiLaunchVersion": "{=A7233_7048_4760_5401:CrmAiLaunchVersion}",
+                        "CrmAiLaunchState": "{=A7233_7048_4760_5401:CrmAiLaunchState}",
+                        "CrmAiLaunchTransportVersion": 1,
                         "LowBorder": "{=Constant:lowBorder}",
                         "HighBorder": "{=Constant:highBorder}",
                         "Title": "###BIZPROC_NODES_BITRIX_CRM_CALL_ASSESSMENT_TITLE_3###",
@@ -410,6 +414,10 @@
                         "Transcription": "{=A7233_7048_4760_5401:Transcription}",
                         "ActivityId": "{=A7233_7048_4760_5401:ActivityId}",
                         "UserId": "{=A7233_7048_4760_5401:UserId}",
+                        "CrmAiLaunch": "{=A7233_7048_4760_5401:CrmAiLaunch}",
+                        "CrmAiLaunchVersion": "{=A7233_7048_4760_5401:CrmAiLaunchVersion}",
+                        "CrmAiLaunchState": "{=A7233_7048_4760_5401:CrmAiLaunchState}",
+                        "CrmAiLaunchTransportVersion": 1,
                         "LowBorder": "{=Constant:lowBorder}",
                         "HighBorder": "{=Constant:highBorder}",
                         "Title": "###BIZPROC_NODES_BITRIX_CRM_CALL_ASSESSMENT_TITLE_4###",
@@ -461,7 +469,8 @@
                     "Type": "CrmCallAssessmentTrigger",
                     "PresetId": null,
                     "Properties": {
-                        "Title": "###BIZPROC_NODES_BITRIX_CRM_CALL_ASSESSMENT_NAME_1###"
+                        "Title": "###BIZPROC_NODES_BITRIX_CRM_CALL_ASSESSMENT_NAME_1###",
+                        "CrmAiLaunchTransportVersion": 1
                     },
                     "Activated": "Y",
                     "Node": {

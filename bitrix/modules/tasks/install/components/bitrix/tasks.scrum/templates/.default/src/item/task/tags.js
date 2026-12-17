@@ -1,4 +1,4 @@
-import {Event, Tag, Text, Type} from 'main.core';
+import {Event, Loc, Tag, Text, Type} from 'main.core';
 import {EventEmitter} from 'main.core.events';
 
 export class Tags extends EventEmitter
@@ -11,51 +11,54 @@ export class Tags extends EventEmitter
 
 		this.tags = (Type.isArray(tags) ? tags : []);
 
-		this.node = null;
+		this.node = [];
 	}
 
-	render(): HTMLElement|Array<HTMLElement>
+	render(): Array<HTMLElement>
 	{
-		if (this.tags.length)
-		{
-			this.node = Tag.render`
-				${this.tags.map((tag) => {
-					return Tag.render`<div class="tasks-scrum__item--hashtag --visible">#${Text.encode(tag)}</div>`;
-				})}
+		this.node = this.tags.map((tag: string) => {
+			const ariaLabel = Loc.getMessage('TASKS_SCRUM_A11Y_TAG_FILTER', { '#tag#': tag });
+			const node = Tag.render`
+				<button
+					type="button"
+					class="tasks-scrum__item--hashtag --visible"
+					tabindex="-1"
+					aria-label="${Text.encode(ariaLabel)}"
+				>#${Text.encode(tag)}</button>
 			`;
-		}
-		else
-		{
-			this.node = Tag.render`<div class="tasks-scrum__item--hashtag"></div>`
-		}
 
-		if (Type.isArray(this.node))
-		{
-			this.node.forEach((node: HTMLElement) => {
-				Event.bind(node, 'click', this.onClick.bind(this));
+			node.dataset.tagName = tag;
+
+			Event.bind(node, 'click', (event: MouseEvent) => {
+				const button = event.currentTarget;
+
+				if (!Type.isElementNode(button))
+				{
+					return;
+				}
+
+				this.emit('click', button.dataset.tagName);
 			});
-		}
-		else
-		{
-			Event.bind(this.node, 'click', this.onClick.bind(this));
-		}
+
+			return node;
+		});
 
 		return this.node;
 	}
 
-	getNode(): ?HTMLElement|?Array
+	getNode(): Array<HTMLElement>
 	{
 		return this.node;
+	}
+
+	getNodeByValue(value: string): ?HTMLElement
+	{
+		return this.node[this.tags.indexOf(value)] ?? null;
 	}
 
 	getValue(): Array<string>
 	{
 		return this.tags;
-	}
-
-	onClick(event)
-	{
-		this.emit('click', event.target.textContent.substring(1));
 	}
 
 	isEqualTags(tags: Tags): boolean

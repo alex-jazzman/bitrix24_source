@@ -9,6 +9,8 @@ import type { GanttLinksDto } from 'tasks.v2.provider.service.relation-service';
 import type { UserDto } from 'tasks.v2.provider.service.user-service';
 import type { Source, TaskRights } from 'tasks.v2.model.tasks';
 
+import { type EnumValues } from './enum-values';
+
 export type TaskDto = {
 	id: number,
 	title: string,
@@ -41,6 +43,7 @@ export type TaskDto = {
 	containsPlacements: boolean,
 	containsCommentFiles: boolean,
 	requireResult: boolean,
+	checklistAutonumbering: boolean,
 	containsResults: boolean,
 	numberOfReminders: number,
 	group: GroupDto,
@@ -87,11 +90,11 @@ export type TaskDto = {
 	replicateTemplateDeleted: ?boolean,
 	replicateTemplate: ?TaskModel,
 	forkedByTemplate: ?TaskModel,
-	mark: ?$Values<typeof Mark>,
+	mark: ?EnumValues<typeof Mark>,
 	/** @description Template only props */
 	responsibleCollection?: ?UserDto[],
 	subTemplateIds: number[],
-	type: ?$Values<typeof TemplateType>,
+	type: ?EnumValues<typeof TemplateType>,
 	permissions: ?TemplatePermissionDto[],
 };
 
@@ -198,7 +201,7 @@ export type TemplatePermissionDto = {
 		},
 		name: string,
 	},
-	permissionId: $Values<typeof PermissionType>,
+	permissionId: EnumValues<typeof PermissionType>,
 };
 
 export type ReplicateParamsDto = {

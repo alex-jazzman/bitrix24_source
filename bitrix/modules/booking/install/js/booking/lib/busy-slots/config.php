@@ -9,12 +9,13 @@ return [
 	'rel' => [
 		'main.polyfill.core',
 		'booking.const',
-		'booking.core',
+		'booking.feature.resource-dialog',
 		'booking.lib.cell',
 		'booking.lib.duration',
+		'booking.lib.resource-unavailability',
 		'booking.lib.resources-date-cache',
 		'booking.lib.slot-ranges',
-		'booking.provider.service.resource-dialog-service',
+		'booking.lib.store',
 	],
 	'skip_core' => true,
 ];

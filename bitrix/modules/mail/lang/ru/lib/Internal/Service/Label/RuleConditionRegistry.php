@@ -1,0 +1,8 @@
+<?php
+
+$MESS['MAIL_LABEL_RULE_CONDITION_SENDER'] = 'Отправитель';
+$MESS['MAIL_LABEL_RULE_CONDITION_SENDER_DOMAIN'] = 'Домен отправителя';
+$MESS['MAIL_LABEL_RULE_CONDITION_SUBJECT_CONTAINS'] = 'Тема содержит';
+$MESS['MAIL_LABEL_RULE_CONDITION_RECIPIENT'] = 'Получатель';
+$MESS['MAIL_LABEL_RULE_CONDITION_HAS_ATTACHMENTS'] = 'Есть вложения';
+$MESS['MAIL_LABEL_RULE_CONDITION_HINT_SENDER_DOMAIN'] = 'Учитываются и поддомены указанного домена';

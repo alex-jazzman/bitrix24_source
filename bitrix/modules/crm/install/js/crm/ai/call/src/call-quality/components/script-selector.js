@@ -1,4 +1,5 @@
 import { NameService } from 'crm.ai.name-service';
+import { LaunchControl, type ScenarioAvailability } from 'crm.ai.launch-availability';
 import { CallAssessmentSelector } from 'crm.copilot.call-assessment-selector';
 import { Router } from 'crm.router';
 import { DatetimeConverter } from 'crm.timeline.tools';
@@ -14,6 +15,15 @@ const PENDING_STATUS = 'PENDING';
 
 export const ScriptSelector = {
 	props: {
+		availability: {
+			/** @type ScenarioAvailability */
+			type: Object,
+			default: null,
+		},
+		disabled: {
+			type: Boolean,
+			default: true,
+		},
 		assessmentSettingsId: {
 			type: Number,
 			required: true,
@@ -53,6 +63,8 @@ export const ScriptSelector = {
 
 	created(): void
 	{
+		this.launchControl = null;
+		this.isClosed = false;
 		this.callAssessmentSelector = this.getCallAssessmentSelector();
 		this.htmlFormatter = new HtmlFormatter();
 	},
@@ -109,7 +121,16 @@ export const ScriptSelector = {
 		},
 		close(): void
 		{
+			if (this.isClosed)
+			{
+				return;
+			}
+
+			this.isClosed = true;
+			this.releaseLaunchControl();
 			this.callAssessmentSelector?.close();
+			this.callAssessmentSelector?.destroy();
+			this.callAssessmentSelector = null;
 		},
 		disable(): void
 		{
@@ -121,6 +142,11 @@ export const ScriptSelector = {
 		},
 		doAssessment({ target }): void
 		{
+			if (this.isClosed || this.isDisabledAssessmentButton())
+			{
+				return;
+			}
+
 			if (this.assessmentSettingsStatus === PENDING_STATUS)
 			{
 				this.showDisabledButtonHint(target);
@@ -141,6 +167,11 @@ export const ScriptSelector = {
 
 			Runtime.debounce(
 				() => {
+					if (this.isClosed)
+					{
+						return;
+					}
+
 					top.BX.UI.Hint.show(
 						target,
 						Loc.getMessage('CRM_COPILOT_CALL_QUALITY_SCRIPT_DISABLED_DO_ASSESSMENT_HINT', NameService.copilotNameReplacement()),
@@ -153,7 +184,43 @@ export const ScriptSelector = {
 		},
 		isDisabledAssessmentButton(): boolean
 		{
-			return (this.assessmentSettingsStatus !== SUCCESS_STATUS);
+			return this.disabled || this.availability?.allowed !== true
+				|| this.assessmentSettingsStatus !== SUCCESS_STATUS;
+		},
+		applyLaunchControl(): void
+		{
+			if (this.isClosed || !this.$refs.assessmentButton)
+			{
+				return;
+			}
+
+			this.launchControl = new LaunchControl();
+			let availability: ?ScenarioAvailability = this.availability;
+			if (availability?.allowed && this.assessmentSettingsStatus !== SUCCESS_STATUS)
+			{
+				availability = {
+					allowed: false,
+					missingPermissions: [],
+					reasons: [{
+						code: PENDING_STATUS,
+						message: Loc.getMessage(
+							'CRM_COPILOT_CALL_QUALITY_SCRIPT_DISABLED_DO_ASSESSMENT_HINT',
+							NameService.copilotNameReplacement(),
+						),
+					}],
+				};
+			}
+			else if (availability?.allowed && this.disabled)
+			{
+				availability = null;
+			}
+
+			this.launchControl.apply(this.$refs.assessmentButton, availability);
+		},
+		releaseLaunchControl(): void
+		{
+			this.launchControl?.dispose();
+			this.launchControl = null;
 		},
 		isDisabledEditButton(): boolean
 		{
@@ -169,6 +236,23 @@ export const ScriptSelector = {
 		{
 			Dom.append(this.formattedPrompt, this.$refs.prompt);
 		}
+
+		this.applyLaunchControl();
+	},
+
+	beforeUpdate(): void
+	{
+		this.releaseLaunchControl();
+	},
+
+	updated(): void
+	{
+		this.applyLaunchControl();
+	},
+
+	beforeUnmount(): void
+	{
+		this.close();
 	},
 
 	computed: {
@@ -281,7 +365,9 @@ export const ScriptSelector = {
 					class="call-quality__script-footer"
 				>
 					<button 
+						ref="assessmentButton"
 						:class="footerButtonClassList"
+						:disabled="isDisabledAssessmentButton()"
 						@click="doAssessment"
 					>
 						{{ $Bitrix.Loc.getMessage('CRM_COPILOT_CALL_QUALITY_SCRIPT_ASSESSMENT_REPLY') }}

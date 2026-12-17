@@ -1917,6 +1917,10 @@ const getCallInvitePeriod = () => {
 	return Extension.getSettings('call.core')?.call?.callInvitePeriod ?? 30000;
 };
 
+const getGuestLobbyWaitPeriod = () => {
+	return Extension.getSettings('call.core')?.call?.guestLobbyWaitPeriod ?? 60000;
+};
+
 export default {
 	MediaKind,
 	updateUserData,
@@ -2037,4 +2041,5 @@ export default {
 	getClickLinkInterceptor,
 	getDisconnectedUsers,
 	getCallInvitePeriod,
+	getGuestLobbyWaitPeriod,
 };

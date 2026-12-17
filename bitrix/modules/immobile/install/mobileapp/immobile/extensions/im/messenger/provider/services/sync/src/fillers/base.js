@@ -19,6 +19,60 @@ jn.define('im/messenger/provider/services/sync/fillers/base', (require, exports,
 	// chats of one sync page cleared at once: each holds its rows, its model state and a native call
 	const CLEAR_HISTORY_GROUP_SIZE = 10;
 
+	const SYNC_LIST_ARRAY_SECTIONS = [
+		'chats',
+		'dialogIds',
+		'files',
+		'reactions',
+		'messages',
+		'additionalMessages',
+		'messagesAutoDeleteConfigs',
+		'pins',
+		'recentItems',
+		'users',
+		'usersShort',
+		'stickers',
+		'recentConfigs',
+	];
+
+	/**
+	 * An empty log, a gap answer or a page carrying navigationData alone may come without sections:
+	 * a missing section is read as an empty one, a present section is kept as it came.
+	 *
+	 * @param {SyncListResult|Array|null} result
+	 * @return {SyncListResult}
+	 */
+	function normalizeSyncListResult(result)
+	{
+		const source = Type.isPlainObject(result) ? result : {};
+		const normalized = { ...source };
+
+		SYNC_LIST_ARRAY_SECTIONS.forEach((section) => {
+			normalized[section] = source[section] ?? [];
+		});
+
+		normalized.chatSync = source.chatSync ?? {
+			addedChats: [],
+			addedRecent: [],
+			completeDeletedChats: [],
+			deletedChats: [],
+		};
+		normalized.messageSync = source.messageSync ?? {
+			addedMessages: [],
+			completeDeletedMessages: [],
+			updatedMessages: [],
+		};
+		normalized.pinSync = source.pinSync ?? {
+			addedPins: [],
+			deletedPins: [],
+		};
+		normalized.userSync = source.userSync ?? null;
+		normalized.copilot = source.copilot ?? null;
+		normalized.navigationData = source.navigationData ?? null;
+
+		return normalized;
+	}
+
 	/**
 	 * @class SyncFillerBase
 	 */
@@ -121,12 +175,12 @@ jn.define('im/messenger/provider/services/sync/fillers/base', (require, exports,
 		}
 
 		/**
-		 * @param {SyncListResult} result
+		 * @param {SyncListResult|Array|null} result
 		 * @return {SyncListResult}
 		 */
 		prepareResult(result)
 		{
-			const cloneResult = clone(result);
+			const cloneResult = clone(normalizeSyncListResult(result));
 
 			return this.filterUsers(cloneResult);
 		}
@@ -222,6 +276,10 @@ jn.define('im/messenger/provider/services/sync/fillers/base', (require, exports,
 				preparedAddedDialogsData,
 				messagesAutoDeleteConfigs,
 			);
+			if (!Type.isArrayFilled(preparedDialogsData))
+			{
+				return;
+			}
 
 			await this.store.dispatch('dialoguesModel/setFromSync', preparedDialogsData);
 		}
@@ -1067,5 +1125,6 @@ jn.define('im/messenger/provider/services/sync/fillers/base', (require, exports,
 
 	module.exports = {
 		SyncFillerBase,
+		normalizeSyncListResult,
 	};
 });

@@ -93,7 +93,6 @@ jn.define('im/messenger/lib/counters/tab-counters/src/global', (require, exports
 					counterState,
 					helper,
 					RecentTab.chat,
-					helper.tabCounter,
 					muteRuleSet,
 				),
 				openlines: (counterState, helper) => this.#calculateTopLevelTabCounter(helper, RecentTab.openlines),
@@ -102,7 +101,6 @@ jn.define('im/messenger/lib/counters/tab-counters/src/global', (require, exports
 					counterState,
 					helper,
 					RecentTab.collab,
-					counterState.counter,
 					muteRuleSet,
 				),
 				tasksTask: (counterState, helper) => this.#calculateDirectTabCounter(helper, RecentTab.tasksTask),
@@ -155,6 +153,9 @@ jn.define('im/messenger/lib/counters/tab-counters/src/global', (require, exports
 				chats: counters.chats - counters.copilot, // for legacy
 				notifications: this.notificationCounters,
 			};
+			// The application owns 'calendar' for the Calendar tab badge and its user counter. Meeting
+			// chats already reach the application through 'chats', as they sit in the default section.
+			delete communicationCounters.calendar;
 
 			BX.postComponentEvent('ImRecent::counter::messages', [counters.chats], 'calls');
 			BX.postComponentEvent('ImRecent::counter::list', [communicationCounters], 'communication');
@@ -337,11 +338,10 @@ jn.define('im/messenger/lib/counters/tab-counters/src/global', (require, exports
 		 * @param {CounterModelState} counterState
 		 * @param {CounterHelper} helper
 		 * @param {string} tabName
-		 * @param {number} childCounter
 		 * @param {?MuteRuleSet} ruleSet
 		 * @return {number}
 		 */
-		#calculateInheritableTabCounter(counterState, helper, tabName, childCounter, ruleSet)
+		#calculateInheritableTabCounter(counterState, helper, tabName, ruleSet)
 		{
 			// Backend puts the inherited section into recentSections of every nested chat,
 			// so hasTab alone cannot see that the chat lives under a muted parent chain.
@@ -373,7 +373,7 @@ jn.define('im/messenger/lib/counters/tab-counters/src/global', (require, exports
 				return 0;
 			}
 
-			return parentHelper.hasTab(tabName) ? childCounter : 0;
+			return parentHelper.hasTab(tabName) ? helper.tabCounter : 0;
 		}
 
 		/**

@@ -5,7 +5,6 @@ import { FileListPreview } from '../blocks/file-list';
 import { TaskListPreview } from '../blocks/task-list';
 import { MarketAppListPreview } from '../blocks/market-app-list';
 import { MeetingListPreview } from '../blocks/meeting-list';
-import { CopilotInfoPreview } from '../blocks/copilot-info';
 import { ChatPreview } from '../blocks/chat';
 import { PostPreview } from '../blocks/post';
 import { UserPreview } from '../blocks/user';
@@ -36,7 +35,6 @@ export const ComponentMap = {
 	[SidebarMainPanelBlock.marketAppList]: MarketAppListPreview,
 	[SidebarMainPanelBlock.multidialog]: MultidialogPreview,
 	[SidebarMainPanelBlock.copilot]: CopilotPreview,
-	[SidebarMainPanelBlock.copilotInfo]: CopilotInfoPreview,
 	[SidebarMainPanelBlock.tariffLimit]: TariffLimitPreview,
 	[SidebarMainPanelBlock.collabHelpdesk]: CollabHelpdeskPreview,
 	[SidebarMainPanelBlock.vibecodeAppBanner]: VibecodeAppBannerPreview,

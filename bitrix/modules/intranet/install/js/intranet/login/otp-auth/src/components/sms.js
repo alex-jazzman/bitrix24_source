@@ -1,4 +1,4 @@
-import { Type } from 'main.core';
+import { Text, Type } from 'main.core';
 import { Headline } from 'ui.system.typography.vue';
 import { getRemainingSecondsFromNow, resolveResendAt } from 'intranet.phone-confirmation';
 import { VerificationCode } from './verification-code';
@@ -6,6 +6,8 @@ import { Ajax } from '../api/ajax';
 import { Captcha } from './captcha';
 import { sendOtpAnalytics } from '../analytics';
 import { useOtpCaptchaFlow } from '../composables/use-otp-captcha-flow';
+
+const pendingSmsRequests = new WeakMap();
 
 // @vue/component
 export const Sms = {
@@ -48,6 +50,11 @@ export const Sms = {
 	{
 		return {
 			isWaiting: false,
+			isSmsSending: false,
+			isViewMounted: false,
+			wasSmsSent: false,
+			smsSendError: null,
+			smsResendAt: null,
 			code: '',
 			isSmsBlockVisible: true,
 			isCaptchaBlockVisible: false,
@@ -59,12 +66,12 @@ export const Sms = {
 		phoneMessage(): String
 		{
 			return this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_SMS_SENDED', {
-				'#NUMBER#': `<strong>${this.maskedUserAuthPhoneNumber}</strong>`,
+				'#NUMBER#': `<strong>${Text.encode(this.maskedUserAuthPhoneNumber)}</strong>`,
 			});
 		},
 		isResendSmsAvailable(): boolean
 		{
-			return (Type.isNumber(this.countdown) && this.countdown <= 0);
+			return !this.isSmsSending && Type.isNumber(this.countdown) && this.countdown <= 0;
 		},
 		isCountdownVisible(): boolean
 		{
@@ -77,8 +84,18 @@ export const Sms = {
 	},
 	mounted()
 	{
-		if (this.confirmationState?.wasSmsSent())
+		this.isViewMounted = true;
+		const state = this.confirmationState;
+		const pendingRequest = state === null ? null : pendingSmsRequests.get(state);
+
+		if (pendingRequest?.phoneRevision === state?.getPhoneRevision())
 		{
+			this.sendSmsCode();
+		}
+		else if (state !== null && (state.wasSmsSent() || state.getSmsSendError() !== null))
+		{
+			this.wasSmsSent = state.wasSmsSent();
+			this.smsSendError = state.getSmsSendError();
 			this.restoreResendDeadline();
 		}
 		else
@@ -90,6 +107,7 @@ export const Sms = {
 	},
 	beforeUnmount()
 	{
+		this.isViewMounted = false;
 		clearInterval(this.countdownInterval);
 	},
 	methods: {
@@ -102,42 +120,102 @@ export const Sms = {
 		},
 		async sendSmsCode()
 		{
-			const sendSms = this.smsSender ?? (() => Ajax.sendAuthSms());
-
-			await sendSms().then((response) => {
-				this.applyResendDeadline(response.data);
-			}, (response) => {
-				this.applyResendDeadline(response.data);
-			}).catch((error) => console.error(error));
-		},
-		applyResendDeadline(data: ?Object)
-		{
-			if (this.confirmationState === null)
+			const state = this.confirmationState;
+			if (this.isSmsSending || state?.isCompleted())
 			{
-				this.countdown = Type.isNumber(data?.timeLeft) ? data.timeLeft : 0;
-				this.startCountdownTimer();
-
 				return;
 			}
 
-			const resendAt = resolveResendAt(data?.smsResendAt, data?.timeLeft);
-			this.confirmationState.markSmsSent(resendAt);
-			this.countdown = resendAt === null ? 0 : getRemainingSecondsFromNow(resendAt);
-			this.startCountdownTimer();
+			this.isSmsSending = true;
+			this.wasSmsSent = false;
+			this.smsSendError = null;
+			const phoneRevision = state?.getPhoneRevision();
+			let request = state === null ? null : pendingSmsRequests.get(state);
+
+			if (!request || request.phoneRevision !== phoneRevision)
+			{
+				const sendSms = this.smsSender ?? (() => Ajax.sendAuthSms());
+				request = { phoneRevision, promise: null };
+				request.promise = Promise.resolve().then(sendSms).then(
+					(response) => this.resolveSmsSend(state, phoneRevision, response, null),
+					(response) => this.resolveSmsSend(state, phoneRevision, response, this.getSendError()),
+				).finally(() => {
+					if (state !== null && pendingSmsRequests.get(state) === request)
+					{
+						pendingSmsRequests.delete(state);
+					}
+				});
+
+				if (state !== null)
+				{
+					pendingSmsRequests.set(state, request);
+				}
+			}
+
+			const result = await request.promise;
+			if (!this.isViewMounted)
+			{
+				return;
+			}
+
+			this.isSmsSending = false;
+			if (result === null)
+			{
+				return;
+			}
+
+			this.wasSmsSent = result.error === null;
+			this.smsSendError = result.error;
+			this.smsResendAt = result.resendAt;
+			this.restoreResendDeadline();
 		},
-		/**
-		 * Continues the deadline of a code sent before this view was mounted, so a return from the
-		 * call channel neither sends a new code nor restarts the server side interval.
-		 */
+		getSendError(): string
+		{
+			return this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_SMS_SEND_ERROR');
+		},
+		resolveSmsSend(state: ?Object, phoneRevision: ?number, response: ?Object, error: ?string): ?Object
+		{
+			if (state !== null && (state.isCompleted() || state.getPhoneRevision() !== phoneRevision))
+			{
+				return null;
+			}
+			const preserveSent = error !== null
+				&& Type.isArrayFilled(response?.errors)
+				&& response.errors.every((responseError) => responseError?.code === 'SMS_TIMEOUT')
+				&& state?.wasSmsSent()
+			;
+
+			const data = response?.data;
+			const suppliedDeadline = state === null && !Type.isNumber(data?.smsResendAt) && Type.isNumber(data?.timeLeft)
+				? Date.now() / 1000 + data.timeLeft
+				: resolveResendAt(data?.smsResendAt, data?.timeLeft)
+			;
+			const resendAt = error === null
+				? suppliedDeadline
+				: suppliedDeadline ?? state?.getSmsResendAt() ?? this.smsResendAt
+			;
+
+			if (error === null)
+			{
+				state?.markSmsSent(resendAt);
+			}
+			else if (preserveSent)
+			{
+				state.setSmsResendAt(resendAt);
+			}
+			else
+			{
+				state?.setSmsResendAt(resendAt);
+				state?.markSmsSendFailed(error);
+			}
+
+			return { error: preserveSent ? null : error, resendAt };
+		},
 		restoreResendDeadline()
 		{
-			const resendAt = this.confirmationState.getSmsResendAt();
+			const resendAt = this.confirmationState?.getSmsResendAt() ?? this.smsResendAt;
 			this.countdown = Type.isNumber(resendAt) ? getRemainingSecondsFromNow(resendAt) : 0;
-
-			if (this.countdown > 0)
-			{
-				this.startCountdownTimer();
-			}
+			this.startCountdownTimer();
 		},
 		async resendSendSmsCode()
 		{
@@ -147,6 +225,11 @@ export const Sms = {
 		startCountdownTimer()
 		{
 			clearInterval(this.countdownInterval);
+
+			if (this.countdown <= 0)
+			{
+				return;
+			}
 
 			this.countdownInterval = setInterval(() => {
 				this.countdown--;
@@ -209,9 +292,20 @@ export const Sms = {
 					<Headline size='lg' class="intranet-form-title --padding">
 						{{ this.$Bitrix.Loc.getMessage('INTRANET_AUTH_OTP_CONFIRM_LOGIN') }}
 					</Headline>
-					<span class="intranet-island-otp-push-sms__description">
-						<div v-html="phoneMessage"></div>
+					<span
+						:class="{ 'intranet-island-otp-push-sms__description': wasSmsSent }"
+						role="status"
+						aria-live="polite"
+						aria-atomic="true"
+					>
+						<div v-if="wasSmsSent" data-testid="intranet-2fa-sms-sent" v-html="phoneMessage"></div>
 					</span>
+					<div
+						v-if="smsSendError !== null"
+						class="intranet-otp-error-block"
+						role="alert"
+						data-testid="intranet-2fa-sms-send-error"
+					>{{ smsSendError }}</div>
 					<VerificationCode
 						data-testid="bx-intranet-2fa-sms-code"
 						:code="code"

@@ -23,6 +23,7 @@ this.BX.UI.BBCode = this.BX.UI.BBCode || {};
 		const result = [];
 		let currentParagraph = null;
 		let lineBreaks = 0;
+		const dropsTabs = paragraphDropsTabs(scheme);
 		for (const node of nodes) {
 			if (scheme.isNewLine(node)) {
 				lineBreaks++;
@@ -38,7 +39,12 @@ this.BX.UI.BBCode = this.BX.UI.BBCode || {};
 				} else if (lineBreaks === 1) {
 					currentParagraph.appendChild(scheme.createNewLine());
 				}
-				currentParagraph.appendChild(node);
+
+				// A paragraph that takes no tab drops it once it is in the tree. Handed over one by one, the tabs
+				// are copied into its list of refused children anew each time: a square of their number
+				if (!dropsTabs || !scheme.isTab(node)) {
+					currentParagraph.appendChild(node);
+				}
 			} else {
 				if (lineBreaks > 2) {
 					result.push(...createEmptyParagraphs(scheme, lineBreaks - 2));
@@ -58,10 +64,25 @@ this.BX.UI.BBCode = this.BX.UI.BBCode || {};
 		return result;
 	}
 
+	// The paragraph drops a tab on its own when it neither takes it, nor converts its children, nor decides on refused ones
+	function paragraphDropsTabs(scheme) {
+		const paragraph = scheme.getTagScheme('p');
+		return Boolean(paragraph) && !scheme.isChildAllowed('p', '#tab') && !main_core.Type.isFunction(paragraph.getChildConverter()) && !paragraph.hasNotAllowedChildrenCallback();
+	}
+
 	function normalizeTextNodes(node) {
 		const scheme = node.getScheme();
-		const children = wrapTextNodes(node.getChildren(), scheme);
-		node.setChildren(children);
+		const children = node.getChildren();
+		let wrapped = children;
+		// The children leave the node in one go: taken into a paragraph one by one, each of them walks
+		// the whole child list of the node to leave it, and the time grows as a square of their number
+		node.setChildren([]);
+		try {
+			wrapped = wrapTextNodes(children, scheme);
+		} finally {
+			// a failure gives the node back the children it had
+			node.setChildren(wrapped);
+		}
 		return node;
 	}
 
@@ -501,14 +522,22 @@ this.BX.UI.BBCode = this.BX.UI.BBCode || {};
 		}
 	}
 
+	function isListOrBlank(node) {
+		const name = node.getName();
+		return name === 'list' || name === '#linebreak' || name === '#text' && node.getContent().trim() === '';
+	}
 	class ListItemNodeFormatter extends ui_bbcode_formatter.NodeFormatter {
 		constructor(options) {
 			super({
 				name: '*',
 				convert({
-					node
+					node,
+					formatter
 				}) {
-					const nested = node.getChildren().some(child => child.getName() === 'list');
+					// BBCode nests a list by an item of its own, which needs no marker; an item with its own content,
+					// as Markdown nests a list, keeps it
+					const children = node.getChildren();
+					const nested = formatter.isMarkingEveryListItem?.() !== true && children.some(child => child.getName() === 'list') && children.every(child => isListOrBlank(child));
 					return main_core.Dom.create({
 						tag: 'li',
 						attrs: {
@@ -545,6 +574,7 @@ this.BX.UI.BBCode = this.BX.UI.BBCode || {};
 
 	class CodeNodeFormatter extends ui_bbcode_formatter.NodeFormatter {
 		#codeParser = new ui_codeParser.CodeParser();
+		#highlightFilter = null;
 		constructor(options = {}) {
 			super({
 				name: 'code',
@@ -569,7 +599,7 @@ this.BX.UI.BBCode = this.BX.UI.BBCode || {};
 						dataset: {
 							decorator: true
 						},
-						children: [...getCodeTokenNodes(this.#codeParser.parse(content)), layoutLineBreak]
+						children: [...this.#getContentNodes(content), layoutLineBreak]
 					});
 					const button = main_core.Tag.render`
 					<button type="button"
@@ -611,6 +641,22 @@ this.BX.UI.BBCode = this.BX.UI.BBCode || {};
 				},
 				...options
 			});
+		}
+
+		/**
+		 * Decides for every code block whether it is highlighted. A refused block is written as its text:
+		 * no parsing and no element per token. null highlights every block.
+		 */
+		setHighlightFilter(filter) {
+			this.#highlightFilter = main_core.Type.isFunction(filter) ? filter : null;
+		}
+		#getContentNodes(content) {
+			if (this.#highlightFilter === null || this.#highlightFilter(content) === true) {
+				return getCodeTokenNodes(this.#codeParser.parse(content));
+			}
+
+			// The code element keeps line breaks of its text (white-space: pre-wrap)
+			return [document.createTextNode(content)];
 		}
 		#handleCopyButtonClick(code, layoutLineBreak, event) {
 			const button = event.currentTarget;
@@ -941,11 +987,16 @@ this.BX.UI.BBCode = this.BX.UI.BBCode || {};
 	}) {
 		const image = main_core.Dom.create({
 			tag: 'img',
+			// Keep src last. WebKit starts the request as soon as src is set, so loading must already be there:
+			// consumers set request attributes (referrerpolicy) on the finished node and rely on the lazy start.
 			attrs: {
-				src,
 				className: 'ui-typography-image',
-				width,
-				loading: 'lazy'
+				// Dom.create writes null as the text "null"
+				...(width > 0 ? {
+					width
+				} : {}),
+				loading: 'lazy',
+				src
 			},
 			style: {
 				aspectRatio: width > 0 && height > 0 ? `${width} / ${height}` : 'auto'
@@ -970,6 +1021,10 @@ this.BX.UI.BBCode = this.BX.UI.BBCode || {};
 			},
 			dataset: {
 				decorator: true,
+				// ui.typography shows it as the caption of a broken image: the transparent stub has no alt text to show
+				...(main_core.Type.isStringFilled(alt) ? {
+					alt
+				} : {}),
 				...viewerAttrs
 			},
 			children: [image]
@@ -1244,6 +1299,7 @@ this.BX.UI.BBCode = this.BX.UI.BBCode || {};
 		#mentionSettings;
 		#fileMode;
 		#containerMode;
+		#markEveryListItem;
 		constructor(options = {}) {
 			super();
 			this.setLinkSettings({
@@ -1255,6 +1311,7 @@ this.BX.UI.BBCode = this.BX.UI.BBCode || {};
 				...options.mention
 			});
 			this.#fileMode = ['file', 'disk'].includes(options.fileMode) ? options.fileMode : null;
+			this.#markEveryListItem = options.markEveryListItem === true;
 			const defaultFormatters = Object.values(NodeFormatters).map(FormatterClass => {
 				return new FormatterClass({
 					formatter: this
@@ -1280,6 +1337,9 @@ this.BX.UI.BBCode = this.BX.UI.BBCode || {};
 		}
 		getFileMode() {
 			return this.#fileMode;
+		}
+		isMarkingEveryListItem() {
+			return this.#markEveryListItem;
 		}
 		setMentionSettings(settings) {
 			this.#mentionSettings = {

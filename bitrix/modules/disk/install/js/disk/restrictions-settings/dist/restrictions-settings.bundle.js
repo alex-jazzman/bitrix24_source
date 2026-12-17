@@ -1,125 +1,7 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports, ui_vue3, ui_vue3_mixins_locMixin, main_core, ui_a11y, ui_system_alert, ui_system_alert_vue, ui_system_checkbox_vue, ui_system_label, ui_system_label_vue, ui_system_skeleton_vue, ui_system_typography_vue, ui_vue3_components_button, ui_buttons_icons, ui_system_chip_vue, ui_system_input_vue, ui_system_menu_vue, ui_iconSet_api_vue, ui_iconSet_outline, ui_vue3_components_avatar, ui_buttons, ui_system_dialog, ui_system_typography, ui_system_radiobutton_vue, ui_system_checkbox, ui_system_radiobutton, main_core_events, main_sidepanel, ui_notification) {
+(function (exports, ui_vue3, ui_vue3_mixins_locMixin, main_core, ui_analytics, ui_notification, ui_system_alert, ui_system_alert_vue, ui_system_skeleton_vue, ui_system_typography_vue, ui_buttons_icons, ui_system_checkbox_vue, ui_system_checkbox, ui_vue3_components_button, ui_a11y, ui_iconSet_api_vue, ui_system_chip_vue, ui_system_illustration, ui_iconSet_outline, main_core_events, main_sidepanel, ui_avatar, ui_system_typography, ui_buttons, ui_system_dialog, ui_vue3_components_avatar, ui_system_input_vue, ui_vue3_directives_hint) {
 	'use strict';
-
-	const GLOBAL_PREFIX$1 = 'global';
-	const FormatChips = ui_vue3.defineComponent({
-		name: 'DiskRestrictionsSettingsFormatChips',
-		components: {
-			Chip: ui_system_chip_vue.Chip
-		},
-		props: {
-			policy: {
-				type: Object,
-				required: true
-			},
-			testIdPrefix: {
-				type: String,
-				default: GLOBAL_PREFIX$1
-			},
-			idPrefix: {
-				type: String,
-				default: GLOBAL_PREFIX$1
-			},
-			disabled: {
-				type: Boolean,
-				default: false
-			}
-		},
-		setup() {
-			return {
-				ChipDesign: ui_system_chip_vue.ChipDesign,
-				ChipSize: ui_system_chip_vue.ChipSize
-			};
-		},
-		data() {
-			return {
-				chipElements: ui_vue3.markRaw(new Map())
-			};
-		},
-		computed: {
-			listId() {
-				return `disk-restrictions-settings-formats-${this.idPrefix}-chips`;
-			}
-		},
-		methods: {
-			testId(name) {
-				return this.testIdPrefix === GLOBAL_PREFIX$1 ? `disk-restrictions-formats-${name}` : `disk-restrictions-formats-${this.testIdPrefix}-${name}`;
-			},
-			chipLabel(extension) {
-				return main_core.Loc.getMessage('DISK_RESTRICTIONS_SETTINGS_FORMATS_CHIP_ARIA', {
-					'#EXTENSION#': extension
-				}) ?? '';
-			},
-			handleKeydown(extension, event) {
-				if (this.disabled || event.key !== 'Delete' && event.key !== 'Backspace') {
-					return;
-				}
-				event.preventDefault();
-				this.handleClear(extension);
-			},
-			handleClear(extension) {
-				const heldFocus = this.holdsFocus(extension);
-				const successor = this.successorOf(extension);
-				this.policy.removeExtension(extension);
-				ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('DISK_RESTRICTIONS_SETTINGS_FORMATS_REMOVED_ANNOUNCE', {
-					'#ITEM#': extension
-				}) ?? '');
-				if (heldFocus && successor !== null) {
-					this.moveFocusTo(successor);
-				}
-			},
-			rememberChip(extension, chip) {
-				const element = chip?.$el;
-				if (element instanceof HTMLElement) {
-					this.chipElements.set(extension, element);
-					return;
-				}
-				this.chipElements.delete(extension);
-			},
-			holdsFocus(extension) {
-				const chip = this.chipElements.get(extension);
-				return chip !== undefined && chip.contains(document.activeElement);
-			},
-			successorOf(extension) {
-				const index = this.policy.extensions.indexOf(extension);
-				if (index < 0) {
-					return null;
-				}
-				return this.policy.extensions[index + 1] ?? this.policy.extensions[index - 1] ?? null;
-			},
-			moveFocusTo(extension) {
-				void this.$nextTick(() => {
-					this.chipElements.get(extension)?.focus();
-				});
-			}
-		},
-		template: `
-		<div
-			class="disk-restrictions-settings-format-chips"
-			:class="{ '--empty': policy.extensions.length === 0 }"
-			:id="listId"
-			role="list"
-			:data-testid="testId('chips-box')"
-		>
-			<Chip
-				v-for="extension in policy.extensions"
-				:key="extension"
-				:ref="(chip) => rememberChip(extension, chip)"
-				:text="extension"
-				:design="disabled ? ChipDesign.Disabled : ChipDesign.Tinted"
-				:size="ChipSize.Md"
-				:withClear="!disabled"
-				role="listitem"
-				:aria-label="chipLabel(extension)"
-				:data-testid="testId('chip-' + extension)"
-				@clear="handleClear(extension)"
-				@keydown="handleKeydown(extension, $event)"
-			/>
-		</div>
-	`
-	});
 
 	class FormatPolicy {
 		snapshot = null;
@@ -179,11 +61,16 @@ this.BX = this.BX || {};
 			const removed = new Set(getPresetExtensions(this.presetMap, presetId).filter(extension => !kept.has(extension)));
 			this.extensions = this.extensions.filter(extension => !removed.has(extension));
 		}
+		clearExtensions() {
+			this.extensions = [];
+			this.presets = [];
+			this.manualExtensions = [];
+		}
 		isDirty() {
 			if (this.snapshot === null) {
 				return false;
 			}
-			return !holdsSameItems$1(this.extensions, this.snapshot.extensions) || !holdsSameItems$1(this.presets, this.snapshot.presets) || this.blockNoExtension !== this.snapshot.blockNoExtension;
+			return !holdsSameItems(this.extensions, this.snapshot.extensions) || !holdsSameItems(this.presets, this.snapshot.presets) || this.blockNoExtension !== this.snapshot.blockNoExtension;
 		}
 		isEmpty() {
 			return this.extensions.length === 0 && !this.blockNoExtension;
@@ -212,7 +99,7 @@ this.BX = this.BX || {};
 		});
 		return merged.length === list.length ? list : merged;
 	}
-	function holdsSameItems$1(left, right) {
+	function holdsSameItems(left, right) {
 		if (left.length !== right.length) {
 			return false;
 		}
@@ -224,126 +111,534 @@ this.BX = this.BX || {};
 		return rawExtensions.split(',').map(rawExtension => normalizeExtension(rawExtension)).filter(extension => extension !== '');
 	}
 
-	const PRESET_PREVIEW_LIMIT = 5;
-	const PRESET_SEPARATOR = ' \u00B7 ';
 	const GLOBAL_PREFIX = 'global';
-	const FormatInput = ui_vue3.defineComponent({
-		name: 'DiskRestrictionsSettingsFormatInput',
+	const FORMAT_ENTITY = 'disk-format';
+	const PRESET_ENTITY = 'disk-format-preset';
+	const PRESET_TAB_PREFIX = 'preset-';
+	const PRESET_PREVIEW_LIMIT = 5;
+	const SEARCH_DELAY = 200;
+	const SELECTOR_EXTENSION$1 = 'ui.entity-selector';
+	const PRESET_SEPARATOR = ' · ';
+	const AVATAR_ICON_COLOR = 'var(--ui-color-base-white-fixed)';
+	const ITEM_AVATAR = {
+		icon: ui_iconSet_api_vue.Outline.FILE,
+		iconColor: AVATAR_ICON_COLOR,
+		bgColor: 'var(--ui-color-accent-main-warning)'
+	};
+	const PRESET_AVATARS = {
+		executables: {
+			icon: ui_iconSet_api_vue.Outline.APPS,
+			iconColor: AVATAR_ICON_COLOR,
+			bgColor: 'var(--ui-color-accent-main-primary)'
+		},
+		video: {
+			icon: ui_iconSet_api_vue.Outline.VIDEO_RECORD,
+			iconColor: AVATAR_ICON_COLOR,
+			bgColor: 'var(--ui-color-accent-soft-element-violet)'
+		},
+		archive: {
+			icon: ui_iconSet_api_vue.Outline.BOX_WITH_LID,
+			iconColor: AVATAR_ICON_COLOR,
+			bgColor: 'var(--ui-color-base-3)'
+		}
+	};
+	const FormatPicker = ui_vue3.defineComponent({
+		name: 'DiskRestrictionsSettingsFormatPicker',
 		components: {
-			BInput: ui_system_input_vue.BInput,
-			BMenu: ui_system_menu_vue.BMenu
+			Chip: ui_system_chip_vue.Chip,
+			UiButton: ui_vue3_components_button.Button
 		},
 		props: {
 			policy: {
 				type: Object,
 				required: true
 			},
-			hintId: {
-				type: String,
-				default: ''
+			selectorClass: {
+				type: Function,
+				default: null
 			},
 			testIdPrefix: {
 				type: String,
 				default: GLOBAL_PREFIX
 			},
-			idPrefix: {
-				type: String,
-				default: GLOBAL_PREFIX
+			withClear: {
+				type: Boolean,
+				default: true
 			},
 			disabled: {
+				type: Boolean,
+				default: false
+			},
+			busy: {
 				type: Boolean,
 				default: false
 			}
 		},
 		setup() {
 			return {
-				InputDesign: ui_system_input_vue.InputDesign
+				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
+				ButtonSize: ui_vue3_components_button.ButtonSize,
+				ChipDesign: ui_system_chip_vue.ChipDesign,
+				ChipSize: ui_system_chip_vue.ChipSize,
+				searchTimer: undefined,
+				selector: null,
+				picker: null,
+				isSyncing: false,
+				isPointerInPicker: false,
+				isNavigatingResults: false
 			};
 		},
 		data() {
 			return {
-				value: '',
-				isMenuShown: false,
-				isMenuOpenedByKeyboard: false,
-				isMenuPointerDown: false,
-				menuId: newMenuId(this.idPrefix)
+				hasSelector: this.selectorClass !== null,
+				isLoadingSelector: false,
+				hasSelectorError: false,
+				isPickerShown: false
 			};
 		},
 		computed: {
-			menuOptions() {
-				this.getField();
-				const inputWrapper = this.getInputWrapper();
-				return {
-					bindElement: inputWrapper ?? undefined,
-					width: this.isMenuShown ? inputWrapper?.offsetWidth : undefined,
-					ariaLabel: main_core.Loc.getMessage('DISK_RESTRICTIONS_SETTINGS_FORMATS_PRESETS_ARIA') ?? '',
-					focusTrap: this.isMenuOpenedByKeyboard ? undefined : false,
-					items: this.presetItems
-				};
+			isLocked() {
+				return this.disabled || this.busy;
 			},
-			presetItems() {
-				return this.policy.presetMap.map(preset => {
-					const composition = this.describeComposition(preset);
-					const title = preset.title === '' ? composition : preset.title;
-					return {
-						id: preset.id,
-						dataset: {
-							testid: this.testId(`preset-${preset.id}`)
-						},
-						title,
-						subtitle: title === composition ? '' : composition,
-						isSelected: this.policy.presets.includes(preset.id),
-						onClick: () => this.togglePreset(preset.id)
-					};
-				});
+			isEmpty() {
+				return this.policy.extensions.length === 0;
+			},
+			previewTags() {
+				return this.policy.extensions.map(extension => ({
+					extension,
+					avatar: this.avatarOf(extension)
+				}));
 			}
 		},
 		watch: {
-			isMenuShown() {
-				this.syncListState();
+			disabled(isDisabled) {
+				this.selector?.setLocked(isDisabled);
+			},
+			busy(isBusy) {
+				const input = this.textBox();
+				if (input) {
+					input.readOnly = isBusy;
+				}
+			},
+			'policy.snapshot'() {
+				this.syncPicker(false);
 			}
 		},
 		mounted() {
-			const field = this.getField();
-			if (field !== null && this.hintId !== '') {
-				field.setAttribute('aria-describedby', this.hintId);
+			if (this.selectorClass) {
+				this.buildSelector(this.selectorClass);
 			}
-			this.syncListState();
-			main_core.Event.bind(document, 'pointerdown', this.handleDocumentPointerDown);
 		},
-		unmounted() {
-			main_core.Event.unbind(document, 'pointerdown', this.handleDocumentPointerDown);
-		},
-		updated() {
-			this.syncListState();
+		beforeUnmount() {
+			this.destroySelector();
 		},
 		methods: {
 			testId(name) {
-				return formatsTestId(this.testIdPrefix, name);
+				return this.testIdPrefix === GLOBAL_PREFIX ? `disk-restrictions-formats-${name}` : `disk-restrictions-formats-${this.testIdPrefix}-${name}`;
 			},
-			getInputWrapper() {
-				return this.$refs.input?.$el ?? null;
+			textBox() {
+				return this.selector?.getTextBox() ?? null;
 			},
-			getField() {
-				return this.getInputWrapper()?.querySelector('input') ?? null;
+			typed() {
+				return this.textBox()?.value ?? '';
 			},
-			syncListState() {
-				const field = this.getField();
-				if (field === null) {
+			setTyped(value) {
+				const textBox = this.textBox();
+				if (textBox && textBox.value !== value) {
+					textBox.value = value;
+				}
+			},
+			async openEditor() {
+				if (this.isLocked || this.isLoadingSelector) {
 					return;
 				}
-				const inputWrapper = this.getInputWrapper();
-				inputWrapper?.removeAttribute('aria-haspopup');
-				inputWrapper?.removeAttribute('aria-expanded');
-				inputWrapper?.removeAttribute('aria-controls');
-				field.setAttribute('role', 'combobox');
-				field.setAttribute('aria-haspopup', 'menu');
-				field.setAttribute('aria-expanded', this.isMenuShown ? 'true' : 'false');
-				if (this.isMenuShown) {
-					field.setAttribute('aria-controls', this.menuId);
+				this.isLoadingSelector = true;
+				this.hasSelectorError = false;
+				const host = this.$refs.selectorHost;
+				const doc = host.ownerDocument;
+				const focusAtStart = doc.activeElement;
+				const loading = main_core.Runtime.loadExtension(SELECTOR_EXTENSION$1);
+				const extension = await loading.catch(() => null);
+				this.isLoadingSelector = false;
+				if (extension === null) {
+					this.hasSelectorError = true;
 					return;
 				}
-				field.removeAttribute('aria-controls');
+				if (this.$refs.selectorHost !== host) {
+					return;
+				}
+				const preview = this.$refs.preview;
+				const shouldOpen = doc.activeElement === focusAtStart || preview.contains(doc.activeElement);
+				const selector = this.buildSelector(extension.TagSelector);
+				this.hasSelector = true;
+				await this.$nextTick();
+				if (shouldOpen && this.selector === selector && !this.isLocked) {
+					selector.getAddButtonLink().click();
+				}
+			},
+			buildSelector(Selector) {
+				const add = phrase$5('DISK_RESTRICTIONS_SETTINGS_FORMATS_ADD');
+				const selector = new Selector({
+					id: `disk-restrictions-settings-formats-${this.testIdPrefix}-${main_core.Text.getRandom(8).toLowerCase()}`,
+					multiple: true,
+					locked: this.disabled,
+					addButtonCaption: add,
+					addButtonCaptionMore: add,
+					placeholder: phrase$5('DISK_RESTRICTIONS_SETTINGS_FORMATS_INPUT_PLACEHOLDER'),
+					textBoxAutoHide: false,
+					events: {
+						onBeforeTagAdd: event => this.handleBeforeTagAdd(event),
+						onTagAdd: event => this.markTag(event.getData().tag),
+						onBeforeTagRemove: event => {
+							if (this.isLocked) {
+								event.preventDefault();
+							}
+						},
+						onKeyDown: event => this.handleKeydown(event),
+						onMetaEnter: () => {
+							const picker = this.picker;
+							if (picker && picker.getActiveTab() === picker.getSearchTab()) {
+								this.addTypedFormat();
+							}
+						}
+					},
+					dialogOptions: this.dialogOptions()
+				});
+				this.selector = selector;
+				this.picker = selector.getDialog();
+				this.syncPicker(false);
+				selector.renderTo(this.$refs.selectorHost);
+				const input = selector.getTextBox();
+				input.setAttribute('aria-label', phrase$5('DISK_RESTRICTIONS_SETTINGS_FORMATS_INPUT_LABEL'));
+				input.readOnly = this.busy;
+				main_core.Event.bind(input, 'input', this.handleInput, {
+					capture: true
+				});
+				main_core.Event.bind(input, 'paste', this.handlePaste);
+				main_core.Event.bind(document, 'pointerdown', this.handleDocumentPointerDown, {
+					capture: true
+				});
+				main_core.Event.bind(document, 'focusout', this.handleFocusOut, {
+					capture: true
+				});
+				main_core.Event.bind(document, 'click', this.handleTabClick, {
+					capture: true
+				});
+				return selector;
+			},
+			destroySelector() {
+				const selector = this.selector;
+				if (selector === null) {
+					return;
+				}
+				clearTimeout(this.searchTimer);
+				main_core.Event.unbind(document, 'pointerdown', this.handleDocumentPointerDown, {
+					capture: true
+				});
+				main_core.Event.unbind(document, 'focusout', this.handleFocusOut, {
+					capture: true
+				});
+				main_core.Event.unbind(document, 'click', this.handleTabClick, {
+					capture: true
+				});
+				const input = selector.getTextBox();
+				main_core.Event.unbind(input, 'input', this.handleInput, {
+					capture: true
+				});
+				main_core.Event.unbind(input, 'paste', this.handlePaste);
+				selector.clearTextBox();
+				selector.lock();
+				this.picker?.destroy();
+				this.picker = null;
+				this.selector = null;
+				this.isPickerShown = false;
+				this.isPointerInPicker = false;
+				this.isNavigatingResults = false;
+				main_core.Dom.remove(selector.getOuterContainer());
+			},
+			dialogOptions() {
+				const field = this.$refs.field;
+				const shortcut = main_core.Browser.isMac() ? '⌘+Enter' : 'Ctrl+Enter';
+				const label = main_core.Tag.render`<span class="ui-selector-search-footer-label"></span>`;
+				const footer = main_core.Tag.render`
+				<button type="button" class="ui-selector-search-footer" onclick="${this.addTypedFormat}">
+					<span class="ui-selector-search-footer-box">${label}</span>
+					<span class="ui-selector-search-footer-cmd">${shortcut}</span>
+				</button>
+			`;
+				return {
+					id: `disk-restrictions-settings-formats-${this.testIdPrefix}-${main_core.Text.getRandom(8).toLowerCase()}`,
+					targetNode: field,
+					width: Math.min(Math.max(field.offsetWidth, 360), 560),
+					height: 280,
+					offsetAnimation: false,
+					dropdownMode: true,
+					hideOnSelect: false,
+					popupOptions: {
+						className: 'disk-restrictions-settings-format-picker-popup',
+						animation: false,
+						focusTrap: {
+							initialFocus: false,
+							restoreFocus: false,
+							startBoundary: () => this.leavePickerByTab(true),
+							endBoundary: () => this.leavePickerByTab(false)
+						}
+					},
+					entities: [{
+						id: PRESET_ENTITY,
+						itemOptions: {
+							default: {
+								avatarOptions: ITEM_AVATAR
+							}
+						}
+					}, {
+						id: FORMAT_ENTITY,
+						itemOptions: {
+							default: {
+								avatarOptions: ITEM_AVATAR
+							}
+						}
+					}],
+					tabs: this.buildTabs(),
+					items: this.buildItems(),
+					searchTabOptions: {
+						footer,
+						footerOptions: {
+							containerClass: 'disk-restrictions-settings-format-picker-footer'
+						},
+						stubOptions: {
+							title: phrase$5('DISK_RESTRICTIONS_SETTINGS_FORMATS_PICKER_EMPTY_TITLE'),
+							subtitle: phrase$5('DISK_RESTRICTIONS_SETTINGS_FORMATS_PICKER_EMPTY_TEXT'),
+							icon: emptySearchPicture(),
+							iconOpacity: 100
+						}
+					},
+					events: {
+						'Item:onBeforeSelect': event => this.guardChoice(event),
+						'Item:onBeforeDeselect': event => this.guardChoice(event),
+						'Item:onSelect': event => this.handleSelect(event.getData().item),
+						'Item:onDeselect': event => this.handleDeselect(event.getData().item),
+						'Tab:onSelect': event => {
+							if (event.getData().tab.getId().startsWith(PRESET_TAB_PREFIX)) {
+								clearTimeout(this.searchTimer);
+							}
+						},
+						onSearch: event => {
+							label.textContent = main_core.Loc.getMessage('DISK_RESTRICTIONS_SETTINGS_FORMATS_PICKER_CREATE', {
+								'#EXTENSION#': event.getData().query
+							}) ?? '';
+						},
+						onShow: () => {
+							this.isPickerShown = true;
+						},
+						onHide: () => {
+							clearTimeout(this.searchTimer);
+							this.isPickerShown = false;
+							this.isPointerInPicker = false;
+							this.isNavigatingResults = false;
+						}
+					}
+				};
+			},
+			addTypedFormat() {
+				if (this.isLocked) {
+					return;
+				}
+				this.commitQuery();
+				this.selector?.focusTextBox();
+			},
+			handleBeforeTagAdd(event) {
+				if (event.getData().tag.getEntityId() === PRESET_ENTITY) {
+					event.preventDefault();
+				}
+			},
+			markTag(tag) {
+				const extension = String(tag.getId());
+				const container = tag.getContainer();
+				main_core.Dom.attr(container, 'data-testid', this.testId(`chip-${extension}`));
+				main_core.Dom.attr(tag.getContentContainer(), 'aria-label', this.removeLabel(extension));
+			},
+			guardChoice(event) {
+				if (this.isLocked && !this.isSyncing) {
+					event.preventDefault();
+				}
+			},
+			handleInput(event) {
+				event.stopImmediatePropagation();
+				clearTimeout(this.searchTimer);
+				this.isNavigatingResults = false;
+				if (this.isLocked) {
+					this.clearQuery();
+					return;
+				}
+				const value = this.typed();
+				const lastSeparator = value.lastIndexOf(',');
+				if (lastSeparator >= 0) {
+					this.addExtensions(parseExtensionList(value.slice(0, lastSeparator + 1)));
+				}
+				this.setTyped(value.slice(lastSeparator + 1).trimStart());
+				this.searchTimer = setTimeout(() => {
+					if (this.picker?.isOpen()) {
+						this.picker.search(this.typed());
+						this.picker.adjustPosition();
+					}
+				}, SEARCH_DELAY);
+			},
+			handlePaste(event) {
+				const pasted = event.clipboardData?.getData('text/plain') ?? '';
+				if (this.isLocked || !pasted.includes(',')) {
+					return;
+				}
+				event.preventDefault();
+				const input = this.textBox();
+				const typed = this.typed();
+				const before = typed.slice(0, input?.selectionStart ?? typed.length);
+				const after = typed.slice(input?.selectionEnd ?? typed.length);
+				this.addExtensions(parseExtensionList(before + pasted + after));
+				this.clearQuery();
+			},
+			handleKeydown(event) {
+				const {
+					key
+				} = event.getData().event;
+				if (this.isLocked) {
+					return;
+				}
+				const picker = this.picker;
+				const isSearching = picker !== null && picker.getActiveTab() === picker.getSearchTab();
+				if (isSearching && (key === 'ArrowDown' || key === 'ArrowUp')) {
+					this.isNavigatingResults = true;
+				}
+				const query = this.typed().trim();
+				if (key === 'Enter' && query !== '') {
+					if (isSearching && this.isNavigatingResults && picker.getFocusedNode() !== null && picker.getSearchTab().getLastSearchQuery()?.getQuery() === query.replaceAll(/\s\s+/g, ' ')) {
+						return;
+					}
+					event.stopImmediatePropagation();
+					this.commitQuery();
+					return;
+				}
+				if (key === 'Backspace' && this.typed() === '' && !this.isEmpty) {
+					this.remove(this.policy.extensions[this.policy.extensions.length - 1]);
+				}
+			},
+			commitQuery(keepPickerOpen = true) {
+				const query = this.typed();
+				if (this.isLocked || query.trim() === '') {
+					return;
+				}
+				this.addExtensions(parseExtensionList(query), keepPickerOpen);
+				this.clearQuery(keepPickerOpen);
+			},
+			isInPopup(target) {
+				const picker = this.picker;
+				return target instanceof Node && picker?.isOpen() === true && (picker.getPopup().getPopupContainer().contains(target) || target instanceof Element && target.getAttribute('data-focus-trap') === picker.getFocusTrap()?.getId());
+			},
+			isInField(target) {
+				return target instanceof Node && this.$refs.field.contains(target);
+			},
+			handleDocumentPointerDown(event) {
+				this.isPointerInPicker = this.isInPopup(event.target);
+				if (!this.isPointerInPicker && !this.isInField(event.target)) {
+					this.commitQuery(false);
+				}
+			},
+			handleFocusOut(event) {
+				const {
+					target,
+					relatedTarget
+				} = event;
+				if (!this.isInField(target) && !this.isInPopup(target) || this.isInField(relatedTarget) || this.isInPopup(relatedTarget) || relatedTarget === null && this.isPointerInPicker) {
+					return;
+				}
+				this.commitQuery(false);
+			},
+			leavePickerByTab(backwards) {
+				const input = this.textBox();
+				if (input === null) {
+					return null;
+				}
+				const options = {
+					from: input,
+					accept: element => element === input || !this.isInField(element) && !this.isInPopup(element)
+				};
+				const {
+					body
+				} = input.ownerDocument;
+				const next = backwards ? ui_a11y.FocusNavigator.getPrevious(body, options) : ui_a11y.FocusNavigator.getNext(body, options);
+				if (next === null) {
+					return input;
+				}
+				this.commitQuery(false);
+				if (this.picker?.isOpen()) {
+					this.picker.hide();
+				}
+				return next;
+			},
+			handleTabClick(event) {
+				const {
+					target
+				} = event;
+				if (target instanceof Element && target.closest('[role="tab"]') && this.isInPopup(target)) {
+					clearTimeout(this.searchTimer);
+				}
+			},
+			clearQuery(resetSearch = true) {
+				clearTimeout(this.searchTimer);
+				this.isNavigatingResults = false;
+				this.selector?.clearTextBox();
+				if (resetSearch && this.picker?.isOpen()) {
+					this.picker.search('');
+				}
+			},
+			buildTabs() {
+				return this.policy.presetMap.map(preset => ({
+					id: presetTabId(preset.id),
+					title: preset.title === '' ? this.describeComposition(preset) : preset.title,
+					icon: (PRESET_AVATARS[preset.id] ?? ITEM_AVATAR).icon
+				}));
+			},
+			buildItems() {
+				const presets = this.policy.presetMap.map(preset => {
+					const composition = this.describeComposition(preset);
+					const title = preset.title === '' ? composition : preset.title;
+					const avatar = PRESET_AVATARS[preset.id];
+					return {
+						id: preset.id,
+						entityId: PRESET_ENTITY,
+						title,
+						subtitle: title === composition ? '' : composition,
+						...(avatar ? {
+							avatarOptions: avatar
+						} : {}),
+						tabs: [presetTabId(preset.id)],
+						selected: false
+					};
+				});
+				const known = new Set();
+				this.policy.presetMap.forEach(preset => {
+					preset.extensions.forEach(extension => known.add(normalizeExtension(extension)));
+				});
+				this.policy.extensions.forEach(extension => known.add(extension));
+				return [...presets, ...[...known].map(extension => ({
+					...this.formatItem(extension),
+					selected: false
+				}))];
+			},
+			avatarOf(extension) {
+				const preset = this.policy.presetMap.find(item => PRESET_AVATARS[item.id] !== undefined && item.extensions.some(raw => normalizeExtension(raw) === extension));
+				return preset ? PRESET_AVATARS[preset.id] : ITEM_AVATAR;
+			},
+			formatItem(extension) {
+				const holders = this.policy.presetMap.filter(item => item.extensions.some(raw => normalizeExtension(raw) === extension));
+				return {
+					id: extension,
+					entityId: FORMAT_ENTITY,
+					title: extension,
+					tabs: holders.map(item => presetTabId(item.id)),
+					selected: this.policy.extensions.includes(extension),
+					avatarOptions: this.avatarOf(extension)
+				};
 			},
 			describeComposition(preset) {
 				const shown = preset.extensions.slice(0, PRESET_PREVIEW_LIMIT).join(PRESET_SEPARATOR);
@@ -356,29 +651,65 @@ this.BX = this.BX || {};
 					'#COUNT#': String(rest)
 				}) ?? '';
 			},
-			togglePreset(presetId) {
-				if (this.policy.presets.includes(presetId)) {
-					this.policy.deselectPreset(presetId);
+			handleSelect(item) {
+				if (this.isSyncing) {
+					return;
+				}
+				const wasSearching = this.typed() !== '';
+				if (item.getEntityId() === PRESET_ENTITY) {
+					const previousCount = this.policy.extensions.length;
+					this.policy.selectPreset(String(item.getId()));
+					this.syncPresetChange(previousCount);
 				} else {
-					this.policy.selectPreset(presetId);
+					this.addExtensions([String(item.getId())]);
 				}
-				this.hideMenu();
-			},
-			handleValueChange(value) {
-				const lastSeparator = value.lastIndexOf(',');
-				this.addExtensions(parseExtensionList(value.slice(0, lastSeparator + 1)));
-				this.value = normalizeExtension(value.slice(lastSeparator + 1));
-				if (value.trim() !== '') {
-					this.hideMenu();
+				if (wasSearching) {
+					this.clearQuery();
 				}
 			},
-			addExtensions(rawExtensions) {
-				if (rawExtensions.length === 0) {
+			handleDeselect(item) {
+				if (this.isSyncing) {
+					return;
+				}
+				const id = String(item.getId());
+				if (item.getEntityId() === PRESET_ENTITY) {
+					const previousCount = this.policy.extensions.length;
+					this.policy.deselectPreset(id);
+					this.syncPresetChange(previousCount);
+					return;
+				}
+				this.policy.removeExtension(id);
+				ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('DISK_RESTRICTIONS_SETTINGS_FORMATS_REMOVED_ANNOUNCE', {
+					'#ITEM#': id
+				}) ?? '');
+				this.syncPicker();
+			},
+			syncPresetChange(previousCount) {
+				const selector = this.selector;
+				if (selector === null || Math.abs(this.policy.extensions.length - previousCount) <= 1) {
+					this.syncPicker();
+					return;
+				}
+				void this.$nextTick(() => {
+					if (this.selector === selector) {
+						const picker = this.picker;
+						const query = picker && picker.getActiveTab() === picker.getSearchTab() ? this.typed() : '';
+						this.rebuildSelector(selector, true, query);
+					}
+				});
+			},
+			addExtensions(rawExtensions, keepPickerOpen = true) {
+				if (this.isLocked) {
 					return;
 				}
 				const known = new Set(this.policy.extensions);
 				this.policy.addExtensions(rawExtensions);
 				const added = this.policy.extensions.filter(extension => !known.has(extension));
+				if (added.length > 1 && this.selector !== null) {
+					this.rebuildSelector(this.selector, keepPickerOpen);
+				} else {
+					this.syncPicker();
+				}
 				if (added.length === 0) {
 					return;
 				}
@@ -386,2238 +717,325 @@ this.BX = this.BX || {};
 					'#ITEMS#': added.join(', ')
 				}) ?? '');
 			},
-			handleInput(event) {
-				const field = event.target;
-				if (field.value !== this.value) {
-					field.value = this.value;
-				}
-			},
-			handleKeydown(event) {
-				if (this.disabled) {
+			rebuildSelector(previousSelector, keepPickerOpen, query = '') {
+				const Selector = previousSelector.constructor;
+				const wasOpen = keepPickerOpen && !this.isLocked && this.picker?.isOpen();
+				const tabId = this.picker?.getActiveTab()?.getId();
+				const focusedItem = query !== '' && this.isNavigatingResults ? this.picker?.getFocusedNode()?.getItem() : null;
+				this.destroySelector();
+				const selector = this.buildSelector(Selector);
+				const container = selector.getContainer();
+				container.scrollTop = container.scrollHeight;
+				const picker = this.picker;
+				if (!wasOpen || picker === null) {
 					return;
 				}
-				if (event.key === 'Enter') {
-					this.commitValue();
-					return;
-				}
-				if (event.key !== 'ArrowDown') {
-					return;
-				}
-				event.preventDefault();
-				if (this.isMenuShown && !this.isMenuOpenedByKeyboard) {
-					this.reopenMenuForKeyboard();
-					return;
-				}
-				this.isMenuOpenedByKeyboard = true;
-				this.isMenuShown = true;
-			},
-			reopenMenuForKeyboard() {
-				this.isMenuShown = false;
-				void this.$nextTick(() => {
-					this.menuId = newMenuId(this.idPrefix);
-					this.isMenuOpenedByKeyboard = true;
-					this.isMenuShown = true;
-				});
-			},
-			handlePaste(event) {
-				const pasted = event.clipboardData?.getData('text') ?? '';
-				if (!pasted.includes(',')) {
-					return;
-				}
-				event.preventDefault();
-				this.addExtensions(parseExtensionList(this.value + pasted));
-				this.value = '';
-				this.hideMenu();
-			},
-			handleClick() {
-				if (this.disabled) {
-					return;
-				}
-				this.isMenuOpenedByKeyboard = false;
-				this.isMenuShown = true;
-			},
-			handleMenuClose() {
-				this.hideMenu();
-			},
-			handleDocumentPointerDown(event) {
-				const menu = document.getElementById(this.menuId);
-				this.isMenuPointerDown = this.isMenuShown && menu !== null && main_core.Type.isDomNode(event.target) && menu.contains(event.target);
-			},
-			hideMenu() {
-				this.isMenuShown = false;
-				this.isMenuOpenedByKeyboard = false;
-				this.isMenuPointerDown = false;
-			},
-			handleBlur() {
-				if (this.isMenuOpenedByKeyboard) {
-					return;
-				}
-				const shouldHideMenu = !this.isMenuPointerDown;
-				this.isMenuPointerDown = false;
-				this.commitValue(shouldHideMenu);
-			},
-			commitValue(shouldHideMenu = true) {
-				const hasValue = this.value.trim() !== '';
-				this.addExtensions(parseExtensionList(this.value));
-				this.value = '';
-				if (hasValue && shouldHideMenu) {
-					this.hideMenu();
-				}
-			}
-		},
-		template: `
-		<BInput
-			ref="input"
-			:modelValue="value"
-			:ariaLabel="loc('DISK_RESTRICTIONS_SETTINGS_FORMATS_INPUT_LABEL')"
-			:placeholder="loc('DISK_RESTRICTIONS_SETTINGS_FORMATS_INPUT_PLACEHOLDER')"
-			:active="isMenuShown"
-			:design="disabled ? InputDesign.Disabled : InputDesign.Grey"
-			dropdown
-			stretched
-			:data-testid="testId('input-field')"
-			@update:modelValue="handleValueChange"
-			@input="handleInput"
-			@click="handleClick"
-			@keydown="handleKeydown"
-			@paste="handlePaste"
-			@blur="handleBlur"
-		/>
-		<BMenu v-if="isMenuShown" :id="menuId" :options="menuOptions" @close="handleMenuClose"/>
-	`
-	});
-	function newMenuId(idPrefix) {
-		return `disk-restrictions-settings-formats-${idPrefix}-menu-${main_core.Text.getRandom(8).toLowerCase()}`;
-	}
-	function formatsTestId(prefix, name) {
-		return prefix === GLOBAL_PREFIX ? `disk-restrictions-formats-${name}` : `disk-restrictions-formats-${prefix}-${name}`;
-	}
-
-	class FormatRule {
-		id = null;
-		addressee = null;
-		mode = 'append';
-		includeNested = false;
-		extensions = [];
-		presets = [];
-		blockNoExtension = false;
-		savedAt = 0;
-		stored = null;
-		static fromData(data) {
-			const rule = new FormatRule();
-			rule.id = data.id;
-			rule.addressee = data.addressee === null ? null : {
-				...data.addressee
-			};
-			rule.mode = data.mode;
-			rule.includeNested = data.includeNested;
-			rule.extensions = [...data.extensions];
-			rule.presets = [...data.presets];
-			rule.blockNoExtension = data.blockNoExtension;
-			rule.savedAt = data.savedAt;
-			rule.stored = rule.toData();
-			return rule;
-		}
-		setAddressee(addressee) {
-			this.addressee = addressee;
-		}
-		setMode(mode) {
-			this.mode = mode;
-		}
-		setIncludeNested(value) {
-			this.includeNested = value;
-		}
-		setBlockNoExtension(value) {
-			this.blockNoExtension = value;
-		}
-		isEmpty() {
-			return this.extensions.length === 0 && !this.blockNoExtension;
-		}
-		isEmptyReplace() {
-			return this.mode === 'replace' && this.isEmpty();
-		}
-		canSave() {
-			if (this.addressee === null) {
-				return {
-					ok: false,
-					reason: 'no-addressee'
-				};
-			}
-			if (this.mode === 'append' && this.isEmpty()) {
-				return {
-					ok: false,
-					reason: 'empty-append'
-				};
-			}
-			return {
-				ok: true
-			};
-		}
-		breakdown(global) {
-			const usesGlobal = this.mode === 'append';
-			const fromGlobal = usesGlobal ? [...global.extensions] : [];
-			const own = [...this.extensions];
-			const noExtensionFromGlobal = usesGlobal && global.blockNoExtension;
-			return {
-				fromGlobal,
-				own,
-				total: [...new Set([...fromGlobal, ...own])],
-				noExtension: {
-					fromGlobal: noExtensionFromGlobal,
-					own: this.blockNoExtension,
-					total: noExtensionFromGlobal || this.blockNoExtension
-				}
-			};
-		}
-		isDirty() {
-			const current = this.toData();
-			if (this.stored === null) {
-				return current.addressee !== null || current.mode !== 'append' || current.includeNested || current.presets.length > 0 || !this.isEmpty();
-			}
-			return current.mode !== this.stored.mode || current.includeNested !== this.stored.includeNested || current.blockNoExtension !== this.stored.blockNoExtension || !holdsSameItems(current.extensions, this.stored.extensions) || !holdsSameItems(current.presets, this.stored.presets);
-		}
-		toDraft(confirmEmptyReplace = false) {
-			if (this.addressee === null) {
-				throw new Error('A rule without an addressee cannot be saved');
-			}
-			return {
-				id: this.id,
-				addressee: {
-					type: this.addressee.type,
-					id: this.addressee.id
-				},
-				includeNested: this.includeNested,
-				mode: this.mode,
-				extensions: [...this.extensions],
-				presets: [...this.presets],
-				blockNoExtension: this.blockNoExtension,
-				confirmEmptyReplace
-			};
-		}
-		toData() {
-			return {
-				id: this.id,
-				addressee: this.addressee === null ? null : {
-					...this.addressee
-				},
-				mode: this.mode,
-				includeNested: this.includeNested,
-				extensions: [...this.extensions],
-				presets: [...this.presets],
-				blockNoExtension: this.blockNoExtension,
-				savedAt: this.savedAt
-			};
-		}
-	}
-	function holdsSameItems(left, right) {
-		if (left.length !== right.length) {
-			return false;
-		}
-		const known = new Set(right);
-		return left.every(item => known.has(item));
-	}
-
-	const ADDRESSEE_TYPES = ['user', 'department', 'team'];
-	const LEVELS = ['user', 'team', 'department', 'global'];
-	const UNKNOWN_ADDRESSEE_TYPE = 'department';
-	function mapRuleToModel(dto) {
-		return FormatRule.fromData({
-			id: dto.id,
-			addressee: mapAddresseeToModel(dto.addressee),
-			mode: mapModeToModel(dto.mode),
-			includeNested: dto.addressee.includeNested === true,
-			extensions: [...dto.extensions],
-			presets: [...dto.presets],
-			blockNoExtension: dto.blockNoExtension === true,
-			savedAt: dto.savedAt
-		});
-	}
-	function mapDraftToDto$1(draft) {
-		const dto = {
-			addressee: {
-				type: draft.addressee.type,
-				id: draft.addressee.id,
-				includeNested: draft.includeNested
-			},
-			mode: draft.mode,
-			extensions: [...draft.extensions],
-			presets: [...draft.presets],
-			blockNoExtension: draft.blockNoExtension,
-			confirmEmptyReplace: draft.confirmEmptyReplace
-		};
-		if (draft.id !== null) {
-			dto.id = draft.id;
-		}
-		return dto;
-	}
-	function mapEffectivePolicyToModel(dto) {
-		return {
-			extensions: [...dto.extensions],
-			blockNoExtension: dto.blockNoExtension === true,
-			level: LEVELS.find(level => level === dto.level) ?? 'global',
-			usesGlobal: dto.usesGlobal === true,
-			sources: dto.sources.map(source => mapSourceToModel(source)).filter(source => source !== null)
-		};
-	}
-	function mapFailureToModel(code, message, dto) {
-		const failure = {
-			code,
-			message,
-			rejectedExtensions: [...(dto.extensions ?? [])],
-			rejectedPresets: [...(dto.presets ?? [])]
-		};
-		if (main_core.Type.isInteger(dto.ruleId)) {
-			failure.ruleId = dto.ruleId;
-		}
-		if (main_core.Type.isStringFilled(dto.reason)) {
-			failure.reason = dto.reason;
-		}
-		if (main_core.Type.isInteger(dto.limit)) {
-			failure.limit = dto.limit;
-		}
-		return failure;
-	}
-	function mapAddresseeToModel(dto) {
-		const type = ADDRESSEE_TYPES.find(known => known === dto.type) ?? null;
-		return {
-			type: type ?? UNKNOWN_ADDRESSEE_TYPE,
-			id: dto.id,
-			title: dto.title,
-			avatar: main_core.Type.isStringFilled(dto.avatar) ? dto.avatar : null,
-			isAvailable: type !== null && dto.isAvailable === true
-		};
-	}
-	function mapModeToModel(dto) {
-		return dto === 'replace' ? 'replace' : 'append';
-	}
-	function mapSourceToModel(dto) {
-		if (dto.kind === 'global') {
-			return {
-				kind: 'global'
-			};
-		}
-		if (dto.kind !== 'rule' || !main_core.Type.isInteger(dto.ruleId) || !main_core.Type.isPlainObject(dto.addressee)) {
-			return null;
-		}
-		return {
-			kind: 'rule',
-			ruleId: dto.ruleId,
-			addressee: mapAddresseeToModel(dto.addressee),
-			includeNested: dto.addressee.includeNested === true,
-			mode: mapModeToModel(dto.mode)
-		};
-	}
-
-	const ACTION_PREFIX = 'disk.api.restrictions.formatRule';
-	const FormatRuleErrorCode = Object.freeze({
-		Transport: 'transport',
-		AlreadyExists: 'FORMAT_RULE_ALREADY_EXISTS',
-		EmptyAppend: 'FORMAT_RULE_EMPTY_APPEND',
-		EmptyReplaceUnconfirmed: 'FORMAT_RULE_EMPTY_REPLACE_UNCONFIRMED',
-		LimitExceeded: 'FORMAT_RULE_LIMIT_EXCEEDED',
-		AddresseeInvalid: 'FORMAT_RULE_ADDRESSEE_INVALID',
-		NotFound: 'FORMAT_RULE_NOT_FOUND',
-		ModeInvalid: 'FORMAT_RULE_MODE_INVALID',
-		UserNotFound: 'FORMAT_RULE_USER_NOT_FOUND',
-		InvalidPage: 'INVALID_PAGE',
-		InvalidExtensions: 'INVALID_EXTENSIONS',
-		PolicyTooLarge: 'POLICY_TOO_LARGE',
-		InvalidPresets: 'INVALID_PRESETS',
-		Unavailable: 'RESTRICTIONS_UNAVAILABLE',
-		AccessDenied: 'ACCESS_DENIED'
-	});
-	class FormatRuleRequestError extends Error {
-		failure;
-		constructor(failure) {
-			super(failure.message);
-			this.name = 'FormatRuleRequestError';
-			this.failure = failure;
-		}
-		get code() {
-			return this.failure.code;
-		}
-	}
-	function toRequestError$2(failure) {
-		const errors = main_core.Type.isPlainObject(failure) ? failure.errors : null;
-		if (main_core.Type.isArray(errors) && errors.length > 0) {
-			const error = errors[0];
-			if (main_core.Type.isStringFilled(error.code)) {
-				return new FormatRuleRequestError(mapFailureToModel(error.code, main_core.Type.isStringFilled(error.message) ? error.message : '', main_core.Type.isPlainObject(error.customData) ? error.customData : {}));
-			}
-		}
-		return createTransportError();
-	}
-	function createTransportError() {
-		return new FormatRuleRequestError(mapFailureToModel(FormatRuleErrorCode.Transport, '', {}));
-	}
-	function assertSucceeded(response) {
-		if (!main_core.Type.isPlainObject(response) || response.status !== 'success') {
-			throw createTransportError();
-		}
-	}
-	function assertSuccess$2(response) {
-		assertSucceeded(response);
-		if (!main_core.Type.isPlainObject(response.data)) {
-			throw createTransportError();
-		}
-		return response.data;
-	}
-	async function read(action, parameters) {
-		const response = await main_core.ajax.runAction(`${ACTION_PREFIX}.${action}`, {
-			method: 'GET',
-			getParameters: parameters
-		}).catch(failure => {
-			throw toRequestError$2(failure);
-		});
-		return assertSuccess$2(response);
-	}
-	async function write(action, data) {
-		return main_core.ajax.runAction(`${ACTION_PREFIX}.${action}`, {
-			data
-		}).catch(failure => {
-			throw toRequestError$2(failure);
-		});
-	}
-	const formatRulesService = Object.freeze({
-		async list(offset, limit) {
-			const answer = await read('list', {
-				offset,
-				limit
-			});
-			return {
-				items: answer.items.map(rule => mapRuleToModel(rule)),
-				total: answer.total
-			};
-		},
-		async get(id) {
-			const answer = await read('get', {
-				id
-			});
-			return mapRuleToModel(answer.rule);
-		},
-		async save(draft) {
-			const response = await write('save', {
-				rule: mapDraftToDto$1(draft)
-			});
-			return mapRuleToModel(assertSuccess$2(response).rule);
-		},
-		async remove(id) {
-			assertSucceeded(await write('delete', {
-				id
-			}));
-		},
-		async getEffectivePolicy(userId) {
-			const answer = await read('getEffectivePolicy', {
-				userId
-			});
-			return mapEffectivePolicyToModel(answer);
-		}
-	});
-
-	async function loadFormatRulePage(page, pageSize, service = formatRulesService) {
-		try {
-			return [null, await service.list((page - 1) * pageSize, pageSize)];
-		} catch (error) {
-			return [resolveMessage(error, 'DISK_RESTRICTIONS_SETTINGS_RULES_LOAD_ERROR'), null];
-		}
-	}
-	async function loadFormatRule(ruleId, service = formatRulesService) {
-		try {
-			return [null, await service.get(ruleId)];
-		} catch (error) {
-			return [resolveMessage(error, 'DISK_RESTRICTIONS_SETTINGS_RULES_LOAD_ERROR'), null];
-		}
-	}
-	function resolveMessage(error, fallback) {
-		if (error instanceof FormatRuleRequestError && error.message !== '') {
-			return error.message;
-		}
-		return main_core.Loc.getMessage(fallback) ?? '';
-	}
-
-	async function removeFormatRule(ruleId, service = formatRulesService) {
-		try {
-			await service.remove(ruleId);
-			return null;
-		} catch (error) {
-			if (!(error instanceof FormatRuleRequestError)) {
-				return localMessage$2();
-			}
-			if (error.code === FormatRuleErrorCode.NotFound) {
-				return null;
-			}
-			return error.message === '' ? localMessage$2() : error.message;
-		}
-	}
-	function localMessage$2() {
-		return main_core.Loc.getMessage('DISK_RESTRICTIONS_SETTINGS_RULE_DELETE_ERROR') ?? '';
-	}
-
-	const CONFIRM_DIALOG_WIDTH = 420;
-	class ConfirmDialog {
-		#dialog = null;
-		ask(question) {
-			if (this.#dialog !== null) {
-				return Promise.resolve(false);
-			}
-			return new Promise(resolve => {
-				let isConfirmed = false;
-				const opener = document.activeElement;
-				const confirm = this.#button(question.confirm, ui_buttons.AirButtonStyle.FILLED_ALERT, ui_buttons.ButtonIcon.CHECK, () => {
-					isConfirmed = true;
-					this.#dialog?.hide();
-				});
-				const cancel = this.#button(question.cancel, ui_buttons.AirButtonStyle.OUTLINE, ui_buttons.ButtonIcon.CANCEL, () => {
-					this.#dialog?.hide();
-				});
-				const dialogOptions = {
-					title: question.title,
-					width: CONFIRM_DIALOG_WIDTH,
-					content: main_core.Dom.create('div', {
-						attrs: {
-							'data-testid': question.box
-						},
-						children: [ui_system_typography.Text.render(question.message, {
-							size: 'md'
-						})]
-					}),
-					hasOverlay: true,
-					closeByClickOutside: false,
-					centerButtons: [confirm, cancel]
-				};
-				const dialog = new ui_system_dialog.Dialog(dialogOptions);
-				dialog.subscribe('onHide', () => {
-					this.#dialog = null;
-					returnFocus(question.focusBack?.(isConfirmed) ?? opener);
-					resolve(isConfirmed);
-				});
-				this.#dialog = dialog;
-				dialog.show();
-				cancel.getContainer().focus();
-			});
-		}
-		destroy() {
-			this.#dialog?.hide();
-			this.#dialog = null;
-		}
-		#button(action, style, icon, onPress) {
-			const button = new ui_buttons.Button({
-				text: action.text,
-				useAirDesign: true,
-				style,
-				collapsedIcon: icon,
-				onclick: () => {
-					onPress();
-					return {};
-				}
-			});
-			main_core.Dom.attr(button.getContainer(), 'data-testid', action.testId);
-			return button;
-		}
-	}
-	function returnFocus(target) {
-		if (target instanceof HTMLElement && document.contains(target)) {
-			target.focus();
-		}
-	}
-
-	class FormatRuleList {
-		items = [];
-		total = 0;
-		limit = 0;
-		applyPage(page) {
-			this.items = [...page.items];
-			this.total = page.total;
-		}
-		setLimit(limit) {
-			this.limit = limit;
-		}
-		isLimitReached() {
-			return this.total >= this.limit;
-		}
-		findByAddressee(type, id) {
-			return this.items.find(rule => rule.addressee?.type === type && rule.addressee?.id === id) ?? null;
-		}
-		replace(rule) {
-			const index = this.items.findIndex(item => item.id === rule.id);
-			if (index === -1) {
-				return;
-			}
-			this.items = this.items.map((item, position) => position === index ? rule : item);
-		}
-		remove(id) {
-			const items = this.items.filter(rule => rule.id !== id);
-			if (items.length === this.items.length) {
-				return;
-			}
-			this.items = items;
-			this.total = Math.max(0, this.total - 1);
-		}
-	}
-
-	async function loadEffectivePolicy(userId, service = formatRulesService) {
-		try {
-			return [null, await service.getEffectivePolicy(userId)];
-		} catch (error) {
-			if (error instanceof FormatRuleRequestError && error.message !== '') {
-				return [error.message, null];
-			}
-			return [main_core.Loc.getMessage('DISK_RESTRICTIONS_SETTINGS_EFFECTIVE_LOAD_ERROR') ?? '', null];
-		}
-	}
-
-	const QUOTA_SNAPSHOT_ENTITY = 'disk-quota-department-snapshot';
-	const USER_ENTITY = 'user';
-	const DEPARTMENT_ENTITY = 'department';
-	const NODE_ENTITY = 'structure-node';
-	const TEAM_NODE_TYPE = 'team';
-	const FLAT_POSTFIX = ':F';
-	function selectorEntities(availability) {
-		const entities = [{
-			id: USER_ENTITY,
-			options: {
-				intranetUsersOnly: false,
-				emailUsers: false,
-				inviteEmployeeLink: false,
-				inviteGuestLink: false
-			}
-		}];
-		if (availability.departmentsAvailable) {
-			entities.push({
-				id: DEPARTMENT_ENTITY,
-				options: {
-					selectMode: 'departmentsOnly',
-					allowFlatDepartments: true,
-					allowSelectRootDepartment: true
-				}
-			});
-		}
-		if (availability.teamsAvailable) {
-			entities.push({
-				id: NODE_ENTITY,
-				options: {
-					selectMode: 'departmentsOnly',
-					includedNodeEntityTypes: [TEAM_NODE_TYPE],
-					useMultipleTabs: true
-				}
-			});
-		}
-		return entities;
-	}
-	function quotaSelectorEntities(departmentsAvailable) {
-		const [userEntity] = selectorEntities({
-			departmentsAvailable: false,
-			teamsAvailable: false
-		});
-		if (!departmentsAvailable) {
-			return [userEntity];
-		}
-		return [userEntity, {
-			id: DEPARTMENT_ENTITY,
-			options: {
-				selectMode: 'usersAndDepartments',
-				allowFlatDepartments: true,
-				allowSelectRootDepartment: true
-			}
-		}];
-	}
-	function toQuotaAddressee(item) {
-		const entityId = item.getEntityId();
-		if (entityId === QUOTA_SNAPSHOT_ENTITY) {
-			return {
-				type: 'department-snapshot',
-				id: String(item.getId()),
-				includeNested: Boolean(item.getCustomData().get('includeNested')),
-				title: item.getTitle(),
-				avatar: null,
-				isAvailable: true
-			};
-		}
-		if (entityId !== USER_ENTITY && entityId !== DEPARTMENT_ENTITY) {
-			return null;
-		}
-		return toAddressee(item);
-	}
-	function toQuotaPreselected(addressee) {
-		return addressee.type === 'department-snapshot' ? [QUOTA_SNAPSHOT_ENTITY, addressee.id] : toPreselected(addressee);
-	}
-	function toAddressee(item) {
-		const entityId = item.getEntityId();
-		if (entityId === USER_ENTITY) {
-			const id = toWholeId(item.getId());
-			const avatar = item.getAvatar();
-			return id === null ? null : {
-				type: 'user',
-				id,
-				includeNested: false,
-				title: item.getTitle(),
-				avatar: main_core.Type.isStringFilled(avatar) ? avatar : null,
-				isAvailable: true
-			};
-		}
-		if (entityId === DEPARTMENT_ENTITY) {
-			return toScopedAddressee(item, 'department');
-		}
-		if (entityId === NODE_ENTITY && item.getCustomData().get('nodeEntityType') === TEAM_NODE_TYPE) {
-			return toScopedAddressee(item, 'team');
-		}
-		return null;
-	}
-	function toPreselected(addressee) {
-		if (addressee.type === 'user') {
-			return [USER_ENTITY, addressee.id];
-		}
-		const entityId = addressee.type === 'team' ? NODE_ENTITY : DEPARTMENT_ENTITY;
-		return addressee.includeNested === false ? [entityId, `${addressee.id}${FLAT_POSTFIX}`] : [entityId, addressee.id];
-	}
-	function toScopedAddressee(item, type) {
-		const rawId = String(item.getId());
-		const isFlat = rawId.endsWith(FLAT_POSTFIX);
-		const id = toWholeId(isFlat ? rawId.slice(0, -FLAT_POSTFIX.length) : item.getId());
-		return id === null ? null : {
-			type,
-			id,
-			includeNested: !isFlat,
-			title: item.getTitle(),
-			avatar: null,
-			isAvailable: true
-		};
-	}
-	function toWholeId(id) {
-		const value = main_core.Type.isNumber(id) ? id : /^\d+$/.test(String(id)) ? Number(id) : Number.NaN;
-		return Number.isInteger(value) && value > 0 ? value : null;
-	}
-
-	const SELECTOR_EXTENSION$1 = 'ui.entity-selector';
-	const SELECTOR_CONTEXT$1 = 'DISK_RESTRICTIONS_FORMAT_RULE';
-	const AddresseeSelector = ui_vue3.defineComponent({
-		name: 'DiskRestrictionsSettingsAddresseeSelector',
-		components: {
-			BInput: ui_system_input_vue.BInput
-		},
-		props: {
-			modelValue: {
-				type: Object,
-				default: null
-			},
-			departmentsAvailable: {
-				type: Boolean,
-				required: true
-			},
-			teamsAvailable: {
-				type: Boolean,
-				default: false
-			},
-			disabled: {
-				type: Boolean,
-				default: false
-			},
-			inputId: {
-				type: String,
-				default: ''
-			},
-			describedBy: {
-				type: String,
-				default: ''
-			},
-			invalid: {
-				type: Boolean,
-				default: false
-			}
-		},
-		emits: ['update:modelValue'],
-		setup() {
-			return {
-				InputSize: ui_system_input_vue.InputSize,
-				selector: null,
-				selectorLoading: null,
-				selectorId: `disk-restrictions-format-rule-addressee-${main_core.Text.getRandom(8).toLowerCase()}`
-			};
-		},
-		computed: {
-			title() {
-				return this.modelValue?.title ?? '';
-			}
-		},
-		mounted() {
-			this.syncFieldState();
-		},
-		updated() {
-			this.syncFieldState();
-		},
-		beforeUnmount() {
-			this.selector?.destroy();
-			this.selector = null;
-		},
-		methods: {
-			async handlePick() {
-				if (this.disabled) {
-					return;
-				}
-				const field = this.fieldNode();
-				if (field === null) {
-					return;
-				}
-				if (this.selector === null) {
-					await this.buildSelector(field);
-				}
-				this.selector?.show();
-			},
-			async buildSelector(field) {
-				try {
-					this.selectorLoading ??= main_core.Runtime.loadExtension(SELECTOR_EXTENSION$1);
-					const {
-						Dialog
-					} = await this.selectorLoading;
-					if (!document.contains(field)) {
-						return;
+				selector.getAddButtonLink().click();
+				if (query !== '') {
+					this.setTyped(query);
+					picker.search(query);
+					const nodes = picker.getItem(focusedItem)?.getNodes();
+					const result = nodes && [...nodes].find(node => node.getTab() === picker.getSearchTab());
+					if (result) {
+						result.focus();
+						result.scrollIntoView();
+						this.isNavigatingResults = true;
 					}
-					this.selector ??= new Dialog({
-						id: this.selectorId,
-						context: SELECTOR_CONTEXT$1,
-						targetNode: field,
-						entities: selectorEntities({
-							departmentsAvailable: this.departmentsAvailable,
-							teamsAvailable: this.teamsAvailable
-						}),
-						preselectedItems: this.modelValue === null ? [] : [toPreselected(this.modelValue)],
-						multiple: false,
-						dropdownMode: !this.departmentsAvailable && !this.teamsAvailable,
-						hideOnSelect: true,
-						enableSearch: true,
-						showAvatars: true,
-						events: {
-							'Item:onSelect': event => {
-								this.applyItem(event.getData().item);
-							},
-							onHide: () => {
-								this.focus();
-							}
-						}
-					});
-				} catch {
-					this.selectorLoading = null;
+				} else if (tabId?.startsWith(PRESET_TAB_PREFIX)) {
+					picker.selectTab(tabId);
 				}
 			},
-			applyItem(item) {
-				const selected = toAddressee(item);
-				if (selected === null) {
+			syncPicker(animate = true) {
+				const picker = this.picker;
+				if (picker === null) {
 					return;
 				}
-				this.$emit('update:modelValue', {
-					type: selected.type,
-					id: selected.id,
-					title: selected.title,
-					avatar: selected.avatar,
-					isAvailable: selected.isAvailable
+				this.isSyncing = true;
+				const quiet = {
+					emitEvents: false,
+					animate
+				};
+				picker.getItems().forEach(item => {
+					const id = String(item.getId());
+					const isOn = item.getEntityId() === PRESET_ENTITY ? this.policy.presets.includes(id) : this.policy.extensions.includes(id);
+					if (!isOn && item.isSelected()) {
+						item.deselect(quiet);
+					}
 				});
+				this.policy.extensions.forEach(extension => {
+					const item = picker.getItem([FORMAT_ENTITY, extension]) ?? picker.addItem({
+						...this.formatItem(extension),
+						selected: false
+					});
+					if (!item.isSelected()) {
+						item.select(quiet);
+					}
+				});
+				this.policy.presets.forEach(presetId => {
+					const item = picker.getItem([PRESET_ENTITY, presetId]);
+					if (item && !item.isSelected()) {
+						item.select(quiet);
+					}
+				});
+				this.isSyncing = false;
 			},
-			focus() {
-				this.fieldInput()?.focus();
+			remove(extension) {
+				if (this.isLocked) {
+					return;
+				}
+				this.policy.removeExtension(extension);
+				this.syncPicker();
+				ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('DISK_RESTRICTIONS_SETTINGS_FORMATS_REMOVED_ANNOUNCE', {
+					'#ITEM#': extension
+				}) ?? '');
+				this.textBox()?.focus();
 			},
-			fieldNode() {
-				const field = this.$refs.field;
-				return main_core.Type.isElementNode(field) ? field : null;
+			removePreviewTag(extension) {
+				if (this.isLocked) {
+					return;
+				}
+				const preview = this.$refs.preview;
+				const hadFocus = preview.contains(preview.ownerDocument.activeElement);
+				const index = this.policy.extensions.indexOf(extension);
+				this.remove(extension);
+				if (hadFocus) {
+					void this.$nextTick(() => {
+						const tags = preview.querySelectorAll('[role="button"]');
+						(tags[index] ?? tags[index - 1] ?? preview.querySelector('button'))?.focus();
+					});
+				}
 			},
-			fieldInput() {
-				return this.fieldNode()?.querySelector('input') ?? null;
+			removeLabel(extension) {
+				return main_core.Loc.getMessage('DISK_RESTRICTIONS_SETTINGS_FORMATS_REMOVE_ARIA', {
+					'#EXTENSION#': extension
+				}) ?? '';
 			},
-			syncFieldState() {
-				const input = this.fieldInput();
-				main_core.Dom.attr(input, 'id', this.inputId === '' ? null : this.inputId);
-				main_core.Dom.attr(input, 'aria-haspopup', this.disabled ? null : 'dialog');
-				main_core.Dom.attr(input, 'aria-invalid', this.invalid ? 'true' : null);
-				main_core.Dom.attr(input, 'aria-describedby', this.describedBy === '' ? null : this.describedBy);
+			clearAll() {
+				if (this.isLocked || this.isEmpty) {
+					return;
+				}
+				this.policy.clearExtensions();
+				this.destroySelector();
+				this.hasSelector = false;
+				void this.$nextTick(() => {
+					const preview = this.$refs.preview;
+					preview?.querySelector('button')?.focus();
+				});
+				ui_a11y.LiveAnnouncer.announce(main_core.Loc.getMessage('DISK_RESTRICTIONS_SETTINGS_FORMATS_CLEARED_ANNOUNCE') ?? '');
 			}
 		},
 		template: `
-		<div ref="field" class="disk-restrictions-settings-addressee-selector">
-			<BInput
-				:modelValue="title"
-				:size="InputSize.Md"
-				:placeholder="loc('DISK_RESTRICTIONS_SETTINGS_RULE_ADDRESSEE_PLACEHOLDER')"
-				:disabled="disabled"
-				readonly
-				:dropdown="!disabled"
-				stretched
-				data-testid="disk-restrictions-rule-addressee-field"
-				@click="handlePick"
-				@keydown.enter="handlePick"
-				@keydown.space.prevent="handlePick"
-			/>
+		<div
+			class="disk-restrictions-settings-format-picker"
+			:class="{ '--empty': isEmpty, '--disabled': disabled }"
+			:data-testid="testId('chips-box')"
+		>
+			<div
+				ref="field"
+				class="disk-restrictions-settings-format-picker__field"
+				:class="{ '--active': isPickerShown }"
+				:data-testid="testId('input-field')"
+				:aria-busy="isLoadingSelector"
+			>
+				<div v-if="!hasSelector" ref="preview" class="disk-restrictions-settings-format-picker__preview">
+					<Chip
+						v-for="{ extension, avatar } in previewTags"
+						:key="extension"
+						:text="extension"
+						:icon="avatar.icon"
+						:icon-color="avatar.iconColor"
+						:icon-background="avatar.bgColor"
+						:design="ChipDesign.Tinted"
+						:size="ChipSize.Md"
+						:with-clear="!disabled"
+						:tabindex="isLocked ? -1 : 0"
+						:aria-label="isLocked ? extension : removeLabel(extension)"
+						:role="isLocked ? null : 'button'"
+						:data-testid="testId('chip-' + extension)"
+						@clear="removePreviewTag(extension)"
+						@keydown.enter.prevent="removePreviewTag(extension)"
+						@keydown.space.prevent="removePreviewTag(extension)"
+						@keydown.delete.prevent="removePreviewTag(extension)"
+						@keydown.backspace.prevent="removePreviewTag(extension)"
+					/>
+					<UiButton
+						:text="loc('DISK_RESTRICTIONS_SETTINGS_FORMATS_ADD')"
+						:style="AirButtonStyle.PLAIN"
+						:size="ButtonSize.SMALL"
+						:disabled="isLocked"
+						:dataset="{ testid: 'ui-tag-selector-add-item-button' }"
+						@click="openEditor"
+					/>
+				</div>
+				<div ref="selectorHost"></div>
+			</div>
+			<div v-if="hasSelectorError" role="alert">
+				{{ loc('DISK_RESTRICTIONS_SETTINGS_LOAD_ERROR') }}
+			</div>
+			<div v-if="withClear && !isEmpty && !disabled" class="disk-restrictions-settings-format-picker__actions">
+				<UiButton
+					:text="loc('DISK_RESTRICTIONS_SETTINGS_FORMATS_CLEAR')"
+					:style="AirButtonStyle.PLAIN_NO_ACCENT"
+					:size="ButtonSize.SMALL"
+					:dataset="{ testid: testId('clear-btn') }"
+					@click="clearAll"
+				/>
+			</div>
 		</div>
 	`
 	});
-
-	const DIALOG_WIDTH$1 = 560;
-	const USER_INPUT_ID = 'disk-restrictions-effective-user-input';
-	const LEVEL_PHRASES = {
-		user: 'DISK_RESTRICTIONS_SETTINGS_EFFECTIVE_LEVEL_USER',
-		team: 'DISK_RESTRICTIONS_SETTINGS_EFFECTIVE_LEVEL_TEAM',
-		department: 'DISK_RESTRICTIONS_SETTINGS_EFFECTIVE_LEVEL_DEPARTMENT',
-		global: 'DISK_RESTRICTIONS_SETTINGS_EFFECTIVE_LEVEL_GLOBAL'
-	};
-	const TYPE_PHRASES$1 = {
-		user: 'DISK_RESTRICTIONS_SETTINGS_RULE_TYPE_USER',
-		department: 'DISK_RESTRICTIONS_SETTINGS_RULE_TYPE_DEPARTMENT',
-		team: 'DISK_RESTRICTIONS_SETTINGS_RULE_TYPE_TEAM'
-	};
-	const EffectivePolicyDialog = ui_vue3.defineComponent({
-		name: 'DiskRestrictionsSettingsEffectivePolicyDialog',
-		components: {
-			AddresseeSelector,
-			Alert: ui_system_alert_vue.Alert,
-			BLine: ui_system_skeleton_vue.BLine,
-			Text2Xs: ui_system_typography_vue.Text2Xs,
-			TextSm: ui_system_typography_vue.TextSm,
-			TextXs: ui_system_typography_vue.TextXs,
-			UiButton: ui_vue3_components_button.Button
-		},
-		emits: ['close', 'openRule'],
-		setup() {
-			return {
-				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
-				AlertDesign: ui_system_alert.AlertDesign,
-				ButtonSize: ui_vue3_components_button.ButtonSize,
-				userInputId: USER_INPUT_ID,
-				content: main_core.Dom.create('div', {
-					props: {
-						className: 'disk-restrictions-settings-effective'
-					},
-					attrs: {
-						'data-testid': 'disk-restrictions-effective-box'
-					}
-				}),
-				shell: null
-			};
-		},
-		data() {
-			return {
-				user: null,
-				policy: null,
-				errorMessage: null,
-				isLoading: false,
-				requestCount: 0
-			};
-		},
-		computed: {
-			totalText() {
-				const items = [...(this.policy?.extensions ?? [])];
-				if (this.policy?.blockNoExtension) {
-					items.push(phrase$8('DISK_RESTRICTIONS_SETTINGS_RULE_SUMMARY_NO_EXTENSION_ITEM'));
-				}
-				return items.length === 0 ? phrase$8('DISK_RESTRICTIONS_SETTINGS_RULE_SUMMARY_NOTHING') : items.join(', ');
-			},
-			levelText() {
-				return this.policy === null ? '' : phrase$8(LEVEL_PHRASES[this.policy.level]);
-			},
-			globalText() {
-				return phrase$8(this.policy?.usesGlobal ? 'DISK_RESTRICTIONS_SETTINGS_EFFECTIVE_GLOBAL_USED' : 'DISK_RESTRICTIONS_SETTINGS_EFFECTIVE_GLOBAL_NOT_USED');
-			},
-			sources() {
-				return (this.policy?.sources ?? []).map(source => {
-					if (source.kind === 'global') {
-						return {
-							key: 'global',
-							text: phrase$8('DISK_RESTRICTIONS_SETTINGS_EFFECTIVE_SOURCE_GLOBAL'),
-							ruleId: null
-						};
-					}
-					return {
-						key: `rule-${source.ruleId}`,
-						text: main_core.Loc.getMessage('DISK_RESTRICTIONS_SETTINGS_EFFECTIVE_SOURCE_RULE', {
-							'#TYPE#': phrase$8(TYPE_PHRASES$1[source.addressee.type]),
-							'#TITLE#': source.addressee.title,
-							'#MODE#': phrase$8(source.mode === 'replace' ? 'DISK_RESTRICTIONS_SETTINGS_RULE_MODE_REPLACE_SHORT' : 'DISK_RESTRICTIONS_SETTINGS_RULE_MODE_APPEND_SHORT')
-						}) ?? '',
-						ruleId: source.ruleId
-					};
-				});
-			}
-		},
-		mounted() {
-			const options = {
-				title: phrase$8('DISK_RESTRICTIONS_SETTINGS_EFFECTIVE_TITLE'),
-				content: this.content,
-				width: DIALOG_WIDTH$1,
-				hasOverlay: true,
-				closeByClickOutside: false
-			};
-			const shell = new ui_system_dialog.Dialog(options);
-			shell.subscribe('onHide', () => {
-				this.$emit('close');
-			});
-			this.shell = shell;
-			shell.show();
-			this.$refs.user?.focus?.();
-		},
-		beforeUnmount() {
-			this.shell?.unsubscribeAll('onHide');
-			this.shell?.hide();
-			this.shell = null;
-		},
-		methods: {
-			async handleUser(user) {
-				this.user = user;
-				this.policy = null;
-				this.errorMessage = null;
-				this.isLoading = true;
-				this.requestCount += 1;
-				const request = this.requestCount;
-				const [message, policy] = await loadEffectivePolicy(user.id);
-				if (request !== this.requestCount) {
-					return;
-				}
-				this.isLoading = false;
-				this.policy = policy;
-				this.errorMessage = message;
-				if (message !== null) {
-					ui_a11y.LiveAnnouncer.announce(message);
-				}
-			},
-			handleOpenRule(ruleId) {
-				this.$emit('openRule', ruleId);
-			}
-		},
-		template: `
-		<Teleport :to="content">
-			<div class="disk-restrictions-settings-rule-editor__body">
-				<div class="disk-restrictions-settings-rule-editor__field">
-					<TextSm tag="label" class="disk-restrictions-settings-rule-editor__label" :for="userInputId">
-						{{ loc('DISK_RESTRICTIONS_SETTINGS_RULE_ADDRESSEE_USER_LABEL') }}
-					</TextSm>
-					<AddresseeSelector
-						ref="user"
-						:modelValue="user"
-						:departmentsAvailable="false"
-						:inputId="userInputId"
-						@update:modelValue="handleUser"
-					/>
-					<Text2Xs v-if="user === null" class="disk-restrictions-settings-rule-editor__hint">
-						{{ loc('DISK_RESTRICTIONS_SETTINGS_EFFECTIVE_HINT') }}
-					</Text2Xs>
-				</div>
-				<div v-if="isLoading" class="disk-restrictions-settings-rules__loading">
-					<BLine :width="320" :height="14"/>
-					<BLine :width="220" :height="14"/>
-				</div>
-				<Alert
-					v-else-if="errorMessage !== null"
-					:design="AlertDesign.tintedAlert"
-					role="alert"
-					data-testid="disk-restrictions-effective-error"
-				>
-					{{ errorMessage }}
-				</Alert>
-				<template v-else-if="policy !== null">
-					<dl class="disk-restrictions-settings-rule-editor__summary" aria-live="polite">
-						<TextXs tag="dt" accent>{{ loc('DISK_RESTRICTIONS_SETTINGS_EFFECTIVE_TOTAL') }}</TextXs>
-						<TextXs tag="dd" data-testid="disk-restrictions-effective-total">{{ totalText }}</TextXs>
-						<TextXs tag="dt" accent>{{ loc('DISK_RESTRICTIONS_SETTINGS_EFFECTIVE_LEVEL') }}</TextXs>
-						<TextXs tag="dd" data-testid="disk-restrictions-effective-level">{{ levelText }}</TextXs>
-						<TextXs tag="dt" accent>{{ loc('DISK_RESTRICTIONS_SETTINGS_EFFECTIVE_GLOBAL') }}</TextXs>
-						<TextXs tag="dd" data-testid="disk-restrictions-effective-global">{{ globalText }}</TextXs>
-					</dl>
-					<div class="disk-restrictions-settings-rule-editor__field">
-						<TextSm class="disk-restrictions-settings-rule-editor__label">
-							{{ loc('DISK_RESTRICTIONS_SETTINGS_EFFECTIVE_SOURCES') }}
-						</TextSm>
-						<ul class="disk-restrictions-settings-rules__list" data-testid="disk-restrictions-effective-sources">
-							<li v-for="source in sources" :key="source.key" class="disk-restrictions-settings-rules__row">
-								<TextXs class="disk-restrictions-settings-rules__identity">{{ source.text }}</TextXs>
-								<UiButton
-									v-if="source.ruleId !== null"
-									:text="loc('DISK_RESTRICTIONS_SETTINGS_RULE_OPEN_EXISTING')"
-									:style="AirButtonStyle.OUTLINE"
-									:size="ButtonSize.EXTRA_SMALL"
-									:dataset="{ testid: 'disk-restrictions-effective-open-rule-btn' }"
-									@click="handleOpenRule(source.ruleId)"
-								/>
-							</li>
-						</ul>
-					</div>
-				</template>
-			</div>
-		</Teleport>
-	`
-	});
-	function phrase$8(code) {
+	function emptySearchPicture() {
+		const probe = main_core.Tag.render`<div class="ui-illustration --${ui_system_illustration.IllustrationName.EMPTY_SEARCH}"></div>`;
+		main_core.Dom.style(probe, {
+			position: 'absolute',
+			visibility: 'hidden'
+		});
+		main_core.Dom.append(probe, document.body);
+		const image = getComputedStyle(probe).backgroundImage;
+		main_core.Dom.remove(probe);
+		return /url\(["']?([^"')]+)["']?\)/.exec(image)?.[1] ?? '';
+	}
+	function phrase$5(code) {
 		return main_core.Loc.getMessage(code) ?? '';
 	}
-
-	const INVALID_MESSAGES = {
-		'no-addressee': 'DISK_RESTRICTIONS_SETTINGS_RULE_ADDRESSEE_REQUIRED',
-		'empty-append': 'DISK_RESTRICTIONS_SETTINGS_RULE_EMPTY_APPEND'
-	};
-	async function saveFormatRule(rule, askEmptyReplace, service = formatRulesService) {
-		const verdict = rule.canSave();
-		if (!verdict.ok) {
-			const reason = verdict.reason ?? 'no-addressee';
-			return {
-				status: 'invalid',
-				reason,
-				message: phrase$7(INVALID_MESSAGES[reason])
-			};
-		}
-		const isEmptyReplace = rule.isEmptyReplace();
-		if (isEmptyReplace && !(await askEmptyReplace(rule))) {
-			return {
-				status: 'cancelled'
-			};
-		}
-		try {
-			return {
-				status: 'saved',
-				rule: await service.save(rule.toDraft(isEmptyReplace))
-			};
-		} catch (error) {
-			return resolveFailure$1(error);
-		}
-	}
-	function resolveFailure$1(error) {
-		if (!(error instanceof FormatRuleRequestError)) {
-			return failed(localMessage$1(), [], []);
-		}
-		const {
-			failure
-		} = error;
-		const message = failure.message === '' ? localMessage$1() : failure.message;
-		if (failure.code === FormatRuleErrorCode.AlreadyExists && failure.ruleId !== undefined) {
-			return {
-				status: 'duplicate',
-				ruleId: failure.ruleId,
-				message
-			};
-		}
-		if (failure.code === FormatRuleErrorCode.AddresseeInvalid) {
-			return {
-				status: 'refused-addressee',
-				message
-			};
-		}
-		return failed(message, failure.rejectedExtensions, failure.rejectedPresets);
-	}
-	function failed(message, rejectedExtensions, rejectedPresets) {
-		return {
-			status: 'failed',
-			message,
-			rejectedExtensions: [...rejectedExtensions],
-			rejectedPresets: [...rejectedPresets]
-		};
-	}
-	function localMessage$1() {
-		return phrase$7('DISK_RESTRICTIONS_SETTINGS_RULE_SAVE_ERROR');
-	}
-	function phrase$7(code) {
-		return main_core.Loc.getMessage(code) ?? '';
+	function presetTabId(presetId) {
+		return `${PRESET_TAB_PREFIX}${presetId}`;
 	}
 
-	function returnFocusIfLost(target) {
-		if (document.activeElement !== document.body) {
-			return;
-		}
-		if (main_core.Type.isElementNode(target) && document.contains(target)) {
-			target.focus();
-		}
-	}
-
-	const DIALOG_WIDTH = 640;
-	const RULE_PREFIX = 'rule';
-	const ADDRESSEE_INPUT_ID = 'disk-restrictions-rule-addressee-input';
-	const ADDRESSEE_ERROR_ID = 'disk-restrictions-rule-addressee-error';
-	const SCOPE_ERROR_ID = 'disk-restrictions-rule-scope-error';
-	const FORMATS_HINT_ID = 'disk-restrictions-rule-formats-hint';
-	const NO_EXTENSION_ID$1 = 'disk-restrictions-rule-no-extension';
-	const SCOPE_GROUP = 'disk-restrictions-rule-scope';
-	const MODE_GROUP = 'disk-restrictions-rule-mode';
-	const REPLACE_HINT_PHRASES = {
-		user: 'DISK_RESTRICTIONS_SETTINGS_RULE_REPLACE_HINT_USER',
-		department: 'DISK_RESTRICTIONS_SETTINGS_RULE_REPLACE_HINT_DEPARTMENT',
-		team: 'DISK_RESTRICTIONS_SETTINGS_RULE_REPLACE_HINT_TEAM'
-	};
-	const REPLACE_EMPTY_PHRASES = {
-		user: 'DISK_RESTRICTIONS_SETTINGS_RULE_REPLACE_EMPTY_USER',
-		department: 'DISK_RESTRICTIONS_SETTINGS_RULE_REPLACE_EMPTY_DEPARTMENT',
-		team: 'DISK_RESTRICTIONS_SETTINGS_RULE_REPLACE_EMPTY_TEAM'
-	};
-	const REPLACE_WARNING_PHRASES = {
-		department: 'DISK_RESTRICTIONS_SETTINGS_RULE_REPLACE_WARNING_DEPARTMENT',
-		team: 'DISK_RESTRICTIONS_SETTINGS_RULE_REPLACE_WARNING_TEAM'
-	};
-	const SCOPE_PHRASES = {
-		department: {
-			only: 'DISK_RESTRICTIONS_SETTINGS_RULE_SCOPE_ONLY_DEPARTMENT',
-			nested: 'DISK_RESTRICTIONS_SETTINGS_RULE_SCOPE_NESTED_DEPARTMENT'
-		},
-		team: {
-			only: 'DISK_RESTRICTIONS_SETTINGS_RULE_SCOPE_ONLY_TEAM',
-			nested: 'DISK_RESTRICTIONS_SETTINGS_RULE_SCOPE_NESTED_TEAM'
-		}
-	};
-	const FormatRuleEditor = ui_vue3.defineComponent({
-		name: 'DiskRestrictionsSettingsFormatRuleEditor',
+	const NO_EXTENSION_ID = 'disk-restrictions-settings-formats-global-no-extension';
+	const FormatsSection = ui_vue3.defineComponent({
+		name: 'DiskRestrictionsSettingsFormatsSection',
 		components: {
-			AddresseeSelector,
 			Alert: ui_system_alert_vue.Alert,
 			Checkbox: ui_system_checkbox_vue.Checkbox,
-			FormatChips,
-			FormatInput,
-			RadioButton: ui_system_radiobutton_vue.RadioButton,
-			Text2Xs: ui_system_typography_vue.Text2Xs,
+			FormatPicker,
+			HeadlineXl: ui_system_typography_vue.HeadlineXl,
 			TextSm: ui_system_typography_vue.TextSm,
 			TextXs: ui_system_typography_vue.TextXs,
 			UiButton: ui_vue3_components_button.Button
 		},
 		props: {
-			rule: {
-				type: Object,
-				default: null
-			},
-			global: {
+			policy: {
 				type: Object,
 				required: true
 			},
-			presetMap: {
-				type: Array,
-				default: () => []
-			},
-			departmentsAvailable: {
+			isSaving: {
 				type: Boolean,
-				required: true
+				default: false
 			},
-			teamsAvailable: {
+			canSave: {
 				type: Boolean,
-				required: true
+				default: false
+			},
+			failureText: {
+				type: String,
+				default: ''
 			}
 		},
-		emits: ['saved', 'close', 'openRule', 'unsavedChange'],
+		emits: ['saveGlobal'],
 		setup() {
 			return {
 				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
 				AlertDesign: ui_system_alert.AlertDesign,
 				ButtonSize: ui_vue3_components_button.ButtonSize,
 				CheckboxSize: ui_system_checkbox_vue.CheckboxSize,
-				RadioButtonSize: ui_system_radiobutton_vue.RadioButtonSize,
-				rulePrefix: RULE_PREFIX,
-				addresseeInputId: ADDRESSEE_INPUT_ID,
-				addresseeErrorId: ADDRESSEE_ERROR_ID,
-				scopeErrorId: SCOPE_ERROR_ID,
-				formatsHintId: FORMATS_HINT_ID,
-				noExtensionId: NO_EXTENSION_ID$1,
-				scopeGroup: SCOPE_GROUP,
-				modeGroup: MODE_GROUP,
-				content: main_core.Dom.create('div', {
-					props: {
-						className: 'disk-restrictions-settings-rule-editor'
-					},
-					attrs: {
-						'data-testid': 'disk-restrictions-rule-editor-box'
-					}
-				}),
-				shell: null,
-				confirmation: new ConfirmDialog()
+				noExtensionId: NO_EXTENSION_ID
 			};
 		},
 		data() {
-			const draft = this.rule === null ? new FormatRule() : FormatRule.fromData(this.rule.toData());
-			const lists = new FormatPolicy();
-			lists.setPresetMap(this.presetMap);
-			lists.applySnapshot({
-				version: 0,
-				extensions: [...draft.extensions],
-				presets: [...draft.presets],
-				blockNoExtension: draft.blockNoExtension,
-				savedAt: 0
-			});
 			return {
-				draft,
-				lists,
-				addresseeError: null,
-				isScopeChosen: draft.id !== null,
-				scopeError: null,
-				formError: null,
-				duplicate: null,
-				isSaving: false
+				cardHeldFocus: false
 			};
-		},
-		computed: {
-			isEditing() {
-				return this.draft.id !== null;
-			},
-			composed() {
-				return FormatRule.fromData({
-					...this.draft.toData(),
-					extensions: [...this.lists.extensions],
-					presets: [...this.lists.presets],
-					blockNoExtension: this.lists.blockNoExtension
-				});
-			},
-			hasUnsavedChanges() {
-				return this.draft.isDirty() || this.lists.isDirty();
-			},
-			composedSnapshot() {
-				return JSON.stringify(this.composed.toData());
-			},
-			addresseeType() {
-				return this.draft.addressee?.type ?? null;
-			},
-			scopePhrases() {
-				return this.addresseeType === null ? null : SCOPE_PHRASES[this.addresseeType] ?? null;
-			},
-			hasScope() {
-				return this.scopePhrases !== null;
-			},
-			addresseeLabel() {
-				return phrase$6(this.departmentsAvailable ? 'DISK_RESTRICTIONS_SETTINGS_RULE_ADDRESSEE_LABEL' : 'DISK_RESTRICTIONS_SETTINGS_RULE_ADDRESSEE_USER_LABEL');
-			},
-			scopeOptions() {
-				if (this.scopePhrases === null) {
-					return [];
-				}
-				return [{
-					value: false,
-					text: phrase$6(this.scopePhrases.only),
-					testId: 'disk-restrictions-rule-scope-only'
-				}, {
-					value: true,
-					text: phrase$6(this.scopePhrases.nested),
-					testId: 'disk-restrictions-rule-scope-nested'
-				}];
-			},
-			modeOptions() {
-				return [{
-					value: 'append',
-					text: phrase$6('DISK_RESTRICTIONS_SETTINGS_RULE_MODE_APPEND'),
-					testId: 'disk-restrictions-rule-mode-append'
-				}, {
-					value: 'replace',
-					text: phrase$6('DISK_RESTRICTIONS_SETTINGS_RULE_MODE_REPLACE'),
-					testId: 'disk-restrictions-rule-mode-replace'
-				}];
-			},
-			breakdown() {
-				return this.composed.breakdown(this.global);
-			},
-			summaryFromGlobal() {
-				if (this.draft.mode === 'replace') {
-					return phrase$6('DISK_RESTRICTIONS_SETTINGS_RULE_SUMMARY_GLOBAL_OFF');
-				}
-				return describeList(this.breakdown.fromGlobal, this.breakdown.noExtension.fromGlobal);
-			},
-			summaryOwn() {
-				return describeList(this.breakdown.own, this.breakdown.noExtension.own);
-			},
-			summaryTotal() {
-				return describeList(this.breakdown.total, this.breakdown.noExtension.total);
-			},
-			replaceHint() {
-				if (this.draft.mode !== 'replace' || this.addresseeType === null) {
-					return null;
-				}
-				return phrase$6(this.composed.isEmpty() ? REPLACE_EMPTY_PHRASES[this.addresseeType] : REPLACE_HINT_PHRASES[this.addresseeType]);
-			},
-			replaceWarning() {
-				const code = this.addresseeType === null ? undefined : REPLACE_WARNING_PHRASES[this.addresseeType];
-				return this.draft.mode === 'replace' && code !== undefined ? phrase$6(code) : null;
-			},
-			title() {
-				return phrase$6(this.isEditing ? 'DISK_RESTRICTIONS_SETTINGS_RULE_EDIT_TITLE' : 'DISK_RESTRICTIONS_SETTINGS_RULE_ADD_TITLE');
-			}
 		},
 		watch: {
-			hasUnsavedChanges(isUnsaved) {
-				this.$emit('unsavedChange', isUnsaved);
-			},
-			composedSnapshot() {
-				this.formError = null;
+			isSaving(isSaving) {
+				const card = this.$refs.globalCard;
+				if (isSaving) {
+					this.cardHeldFocus = card?.contains(document.activeElement) ?? false;
+					return;
+				}
+				if (this.cardHeldFocus) {
+					this.cardHeldFocus = false;
+					void this.$nextTick(() => {
+						card?.querySelector('input')?.focus();
+					});
+				}
 			}
-		},
-		mounted() {
-			const options = {
-				title: this.title,
-				content: this.content,
-				width: DIALOG_WIDTH,
-				hasOverlay: true,
-				hasCloseButton: false,
-				closeByEsc: false,
-				closeByClickOutside: false
-			};
-			const shell = new ui_system_dialog.Dialog(options);
-			shell.subscribe('onHide', () => {
-				this.$emit('close');
-			});
-			this.shell = shell;
-			shell.show();
-			this.focusFirstField();
-		},
-		beforeUnmount() {
-			if (this.hasUnsavedChanges) {
-				this.$emit('unsavedChange', false);
-			}
-			this.confirmation.destroy();
-			this.shell?.unsubscribeAll('onHide');
-			this.shell?.hide();
-			this.shell = null;
 		},
 		methods: {
-			handleAddressee(addressee) {
-				this.draft.setAddressee(addressee);
-				this.draft.setIncludeNested(false);
-				this.isScopeChosen = false;
-				this.scopeError = null;
-				this.addresseeError = null;
-				this.duplicate = null;
-			},
-			handleScope(includeNested) {
-				this.draft.setIncludeNested(includeNested);
-				this.isScopeChosen = true;
-				this.scopeError = null;
-			},
-			handleMode(mode) {
-				this.draft.setMode(mode);
-			},
-			handleNoExtension(value) {
-				this.lists.setBlockNoExtension(value);
-			},
-			handleKeydown(event) {
-				if (event.key !== 'Escape') {
-					return;
-				}
-				event.preventDefault();
-				void this.requestClose();
-			},
-			async requestClose() {
-				if (this.isSaving) {
-					return;
-				}
-				if (this.hasUnsavedChanges) {
-					const isConfirmed = await this.confirmation.ask({
-						title: phrase$6('DISK_RESTRICTIONS_SETTINGS_UNSAVED_TITLE'),
-						message: phrase$6('DISK_RESTRICTIONS_SETTINGS_UNSAVED_TEXT'),
-						box: 'disk-restrictions-rule-unsaved-confirm-box',
-						confirm: {
-							text: phrase$6('DISK_RESTRICTIONS_SETTINGS_UNSAVED_CONFIRM'),
-							testId: 'disk-restrictions-rule-unsaved-confirm-btn'
-						},
-						cancel: {
-							text: phrase$6('DISK_RESTRICTIONS_SETTINGS_UNSAVED_CANCEL'),
-							testId: 'disk-restrictions-rule-unsaved-cancel-btn'
-						}
-					});
-					if (!isConfirmed) {
-						return;
-					}
-				}
-				this.$emit('close');
-			},
-			async handleSubmit() {
-				if (this.isSaving) {
-					return;
-				}
-				this.formError = null;
-				this.duplicate = null;
-				if (this.hasScope && !this.isScopeChosen) {
-					this.scopeError = phrase$6('DISK_RESTRICTIONS_SETTINGS_RULE_SCOPE_REQUIRED');
-					ui_a11y.LiveAnnouncer.announce(this.scopeError);
-					return;
-				}
-				const pressed = document.activeElement;
-				this.isSaving = true;
-				const result = await saveFormatRule(this.composed, this.confirmEmptyReplace);
-				this.isSaving = false;
-				if (result.status === 'saved') {
-					ui_a11y.LiveAnnouncer.announce(phrase$6('DISK_RESTRICTIONS_SETTINGS_RULE_SAVED_ANNOUNCE'));
-					this.$emit('saved', result.rule);
-					return;
-				}
-				switch (result.status) {
-					case 'invalid':
-						this.showFault(result.reason === 'no-addressee', result.message);
-						break;
-					case 'refused-addressee':
-						this.showFault(true, result.message);
-						break;
-					case 'duplicate':
-						this.duplicate = {
-							ruleId: result.ruleId,
-							message: result.message
-						};
-						ui_a11y.LiveAnnouncer.announce(result.message);
-						break;
-					case 'failed':
-						this.formError = describeFailure(result.message, [...result.rejectedExtensions, ...result.rejectedPresets]);
-						ui_a11y.LiveAnnouncer.announce(this.formError);
-						break;
-				}
-				void this.$nextTick(() => {
-					returnFocusIfLost(pressed);
-				});
-			},
-			showFault(isAddressee, message) {
-				if (isAddressee) {
-					this.addresseeError = message;
-				} else {
-					this.formError = message;
-				}
-				ui_a11y.LiveAnnouncer.announce(message);
-			},
-			confirmEmptyReplace() {
-				return this.confirmation.ask({
-					title: phrase$6('DISK_RESTRICTIONS_SETTINGS_RULE_EMPTY_REPLACE_TITLE'),
-					message: this.replaceHint ?? phrase$6('DISK_RESTRICTIONS_SETTINGS_RULE_REPLACE_EMPTY_USER'),
-					box: 'disk-restrictions-rule-empty-replace-confirm-box',
-					confirm: {
-						text: phrase$6('DISK_RESTRICTIONS_SETTINGS_RULE_EMPTY_REPLACE_OK'),
-						testId: 'disk-restrictions-rule-empty-replace-confirm-btn'
-					},
-					cancel: {
-						text: phrase$6('DISK_RESTRICTIONS_SETTINGS_RULE_CANCEL'),
-						testId: 'disk-restrictions-rule-empty-replace-cancel-btn'
-					}
-				});
-			},
-			handleOpenExisting() {
-				if (this.duplicate !== null) {
-					this.$emit('openRule', this.duplicate.ruleId);
-				}
-			},
-			focusFirstField() {
-				const selector = this.$refs.addressee;
-				if (!this.isEditing && selector?.focus) {
-					selector.focus();
-					return;
-				}
-				this.content.querySelector('input[type="radio"]:checked')?.focus();
+			clearList() {
+				this.$refs.globalPicker?.clearAll();
 			}
 		},
 		template: `
-		<Teleport :to="content">
-			<div class="disk-restrictions-settings-rule-editor__body" @keydown="handleKeydown">
-				<div class="disk-restrictions-settings-rule-editor__field" data-testid="disk-restrictions-rule-addressee-box">
-					<TextSm tag="label" class="disk-restrictions-settings-rule-editor__label" :for="addresseeInputId">
-						{{ addresseeLabel }}
-					</TextSm>
-					<AddresseeSelector
-						ref="addressee"
-						:modelValue="draft.addressee"
-						:departmentsAvailable="departmentsAvailable"
-						:teamsAvailable="teamsAvailable"
-						:disabled="isEditing || isSaving"
-						:inputId="addresseeInputId"
-						:invalid="addresseeError !== null"
-						:describedBy="addresseeError === null ? '' : addresseeErrorId"
-						@update:modelValue="handleAddressee"
-					/>
-					<Text2Xs
-						v-if="addresseeError !== null"
-						:id="addresseeErrorId"
-						class="disk-restrictions-settings-rule-editor__error"
-						data-testid="disk-restrictions-rule-addressee-error"
-					>
-						{{ addresseeError }}
-					</Text2Xs>
-				</div>
-				<fieldset
-					v-if="hasScope"
-					class="disk-restrictions-settings-rule-editor__group"
-					data-testid="disk-restrictions-rule-scope-box"
-				>
-					<TextSm tag="legend" class="disk-restrictions-settings-rule-editor__label">
-						{{ loc('DISK_RESTRICTIONS_SETTINGS_RULE_SCOPE_LEGEND') }}
-					</TextSm>
-					<div v-for="option in scopeOptions" :key="option.testId" class="disk-restrictions-settings-rule-editor__option">
-						<RadioButton
-							:id="option.testId"
-							:group="scopeGroup"
-							:modelValue="isScopeChosen && draft.includeNested === option.value"
-							:disabled="isSaving"
-							:aria-invalid="scopeError === null ? null : 'true'"
-							:aria-describedby="scopeError === null ? null : scopeErrorId"
-							:size="RadioButtonSize.Md"
-							:data-testid="option.testId"
-							@update:modelValue="handleScope(option.value)"
-						/>
-						<TextXs tag="label" :for="option.testId">{{ option.text }}</TextXs>
-					</div>
-					<Text2Xs
-						v-if="scopeError !== null"
-						:id="scopeErrorId"
-						class="disk-restrictions-settings-rule-editor__error"
-						data-testid="disk-restrictions-rule-scope-error"
-					>
-						{{ scopeError }}
-					</Text2Xs>
-				</fieldset>
-				<fieldset class="disk-restrictions-settings-rule-editor__group" data-testid="disk-restrictions-rule-mode-box">
-					<TextSm tag="legend" class="disk-restrictions-settings-rule-editor__label">
-						{{ loc('DISK_RESTRICTIONS_SETTINGS_RULE_MODE_LEGEND') }}
-					</TextSm>
-					<div v-for="option in modeOptions" :key="option.testId" class="disk-restrictions-settings-rule-editor__option">
-						<RadioButton
-							:id="option.testId"
-							:group="modeGroup"
-							:modelValue="draft.mode === option.value"
-							:disabled="isSaving"
-							:size="RadioButtonSize.Md"
-							:data-testid="option.testId"
-							@update:modelValue="handleMode(option.value)"
-						/>
-						<TextXs tag="label" :for="option.testId">{{ option.text }}</TextXs>
-					</div>
-				</fieldset>
-				<Alert
-					v-if="replaceHint !== null"
-					:design="replaceWarning === null ? AlertDesign.tinted : AlertDesign.tintedWarning"
-					data-testid="disk-restrictions-rule-replace-hint"
-				>
-					<div class="disk-restrictions-settings-rule-editor__notes">
-						<TextSm>{{ replaceHint }}</TextSm>
-						<TextSm v-if="replaceWarning !== null" data-testid="disk-restrictions-rule-replace-warning">
-							{{ replaceWarning }}
-						</TextSm>
-					</div>
-				</Alert>
-				<div class="disk-restrictions-settings-rule-editor__field" data-testid="disk-restrictions-rule-formats-box">
-					<TextSm class="disk-restrictions-settings-rule-editor__label">
-						{{ loc('DISK_RESTRICTIONS_SETTINGS_RULE_FORMATS_LABEL') }}
-					</TextSm>
-					<Text2Xs :id="formatsHintId" class="disk-restrictions-settings-rule-editor__hint">
-						{{ loc('DISK_RESTRICTIONS_SETTINGS_FORMATS_LIST_HINT') }}
-					</Text2Xs>
-					<FormatInput
-						:policy="lists"
-						:hintId="formatsHintId"
-						:testIdPrefix="rulePrefix"
-						:idPrefix="rulePrefix"
-						:disabled="isSaving"
-					/>
-					<FormatChips :policy="lists" :testIdPrefix="rulePrefix" :idPrefix="rulePrefix" :disabled="isSaving"/>
-					<div class="disk-restrictions-settings-rule-editor__option">
+		<section class="disk-restrictions-settings-formats" data-testid="disk-restrictions-formats-section">
+			<div class="disk-restrictions-settings-formats__heading" data-testid="disk-restrictions-formats-head-box">
+				<HeadlineXl tag="h1" class="disk-restrictions-settings-formats__title" data-testid="disk-restrictions-formats-title">
+					{{ loc('DISK_RESTRICTIONS_SETTINGS_FORMATS_TITLE') }}
+				</HeadlineXl>
+				<TextXs class="disk-restrictions-settings-formats__subtitle" data-testid="disk-restrictions-formats-subtitle">
+					{{ loc('DISK_RESTRICTIONS_SETTINGS_FORMATS_SECTION_SUBTITLE') }}
+				</TextXs>
+			</div>
+			<div
+				ref="globalCard"
+				class="disk-restrictions-settings-formats__global"
+				data-testid="disk-restrictions-formats-global-card"
+			>
+				<FormatPicker
+					ref="globalPicker"
+					:policy="policy"
+					:withClear="false"
+					:busy="isSaving"
+				/>
+				<div class="disk-restrictions-settings-formats__actions">
+					<div class="disk-restrictions-settings-formats__option">
 						<Checkbox
 							:id="noExtensionId"
-							:modelValue="lists.blockNoExtension"
+							:modelValue="policy.blockNoExtension"
 							:disabled="isSaving"
 							:size="CheckboxSize.Md"
-							data-testid="disk-restrictions-rule-no-extension-checkbox"
-							@update:modelValue="handleNoExtension"
+							data-testid="disk-restrictions-formats-global-no-extension-checkbox"
+							@update:modelValue="policy.setBlockNoExtension($event)"
 						/>
-						<TextXs tag="label" :for="noExtensionId">
+						<TextSm tag="label" :for="noExtensionId" data-testid="disk-restrictions-formats-global-no-extension-label">
 							{{ loc('DISK_RESTRICTIONS_SETTINGS_FORMATS_NO_EXTENSION') }}
-						</TextXs>
+						</TextSm>
 					</div>
-				</div>
-				<dl class="disk-restrictions-settings-rule-editor__summary" data-testid="disk-restrictions-rule-summary-box">
-					<TextXs tag="dt" accent>{{ loc('DISK_RESTRICTIONS_SETTINGS_RULE_SUMMARY_GLOBAL') }}</TextXs>
-					<TextXs tag="dd" data-testid="disk-restrictions-rule-summary-global">{{ summaryFromGlobal }}</TextXs>
-					<TextXs tag="dt" accent>{{ loc('DISK_RESTRICTIONS_SETTINGS_RULE_SUMMARY_OWN') }}</TextXs>
-					<TextXs tag="dd" data-testid="disk-restrictions-rule-summary-own">{{ summaryOwn }}</TextXs>
-					<TextXs tag="dt" accent>{{ loc('DISK_RESTRICTIONS_SETTINGS_RULE_SUMMARY_TOTAL') }}</TextXs>
-					<TextXs tag="dd" data-testid="disk-restrictions-rule-summary-total">{{ summaryTotal }}</TextXs>
-				</dl>
-				<Alert
-					v-if="duplicate !== null"
-					:design="AlertDesign.tintedAlert"
-					role="alert"
-					data-testid="disk-restrictions-rule-duplicate"
-				>
-					<div class="disk-restrictions-settings-rule-editor__notes">
-						<TextSm>{{ duplicate.message }}</TextSm>
+					<div class="disk-restrictions-settings-formats__buttons">
 						<UiButton
-							:text="loc('DISK_RESTRICTIONS_SETTINGS_RULE_OPEN_EXISTING')"
-							:style="AirButtonStyle.OUTLINE"
-							:size="ButtonSize.SMALL"
-							:dataset="{ testid: 'disk-restrictions-rule-open-existing-btn' }"
-							@click="handleOpenExisting"
+							v-if="policy.extensions.length > 0"
+							:text="loc('DISK_RESTRICTIONS_SETTINGS_FORMATS_CLEAR')"
+							:style="AirButtonStyle.PLAIN_NO_ACCENT"
+							:size="ButtonSize.MEDIUM"
+							:dataset="{ testid: 'disk-restrictions-formats-clear-btn' }"
+							@click="clearList"
 						/>
-					</div>
-				</Alert>
-				<Alert
-					v-if="formError !== null"
-					:design="AlertDesign.tintedAlert"
-					role="alert"
-					data-testid="disk-restrictions-rule-error"
-				>
-					{{ formError }}
-				</Alert>
-				<div class="disk-restrictions-settings-rule-editor__actions" data-testid="disk-restrictions-rule-actions-box">
-					<UiButton
-						:text="loc('DISK_RESTRICTIONS_SETTINGS_RULE_CANCEL')"
-						:style="AirButtonStyle.OUTLINE"
-						:size="ButtonSize.LARGE"
-						:disabled="isSaving"
-						:dataset="{ testid: 'disk-restrictions-rule-cancel-btn' }"
-						@click="requestClose"
-					/>
-					<UiButton
-						:text="loc('DISK_RESTRICTIONS_SETTINGS_SAVE')"
-						:style="AirButtonStyle.FILLED"
-						:size="ButtonSize.LARGE"
-						:loading="isSaving"
-						:dataset="{ testid: 'disk-restrictions-rule-save-btn' }"
-						@click="handleSubmit"
-					/>
-				</div>
-			</div>
-		</Teleport>
-	`
-	});
-	function describeList(extensions, noExtension) {
-		const items = [...extensions];
-		if (noExtension) {
-			items.push(phrase$6('DISK_RESTRICTIONS_SETTINGS_RULE_SUMMARY_NO_EXTENSION_ITEM'));
-		}
-		return items.length === 0 ? phrase$6('DISK_RESTRICTIONS_SETTINGS_RULE_SUMMARY_NOTHING') : items.join(', ');
-	}
-	function describeFailure(message, rejected) {
-		if (rejected.length === 0) {
-			return message;
-		}
-		return main_core.Loc.getMessage('DISK_RESTRICTIONS_SETTINGS_SAVE_REJECTED', {
-			'#MESSAGE#': message,
-			'#ITEMS#': rejected.join(', ')
-		}) ?? '';
-	}
-	function phrase$6(code) {
-		return main_core.Loc.getMessage(code) ?? '';
-	}
-
-	const NEIGHBOURS = 1;
-	const GAP_MARK = '\u2026';
-	const FIRST_PAGE$1 = 1;
-	const QuotaPagination = ui_vue3.defineComponent({
-		name: 'DiskRestrictionsSettingsQuotaPagination',
-		components: {
-			TextSm: ui_system_typography_vue.TextSm
-		},
-		props: {
-			page: {
-				type: Number,
-				required: true
-			},
-			pageCount: {
-				type: Number,
-				required: true
-			},
-			label: {
-				type: String,
-				default: ''
-			},
-			testIdPrefix: {
-				type: String,
-				default: 'disk-restrictions-quota'
-			}
-		},
-		emits: ['pageChange'],
-		setup() {
-			return {
-				gapMark: GAP_MARK
-			};
-		},
-		computed: {
-			items() {
-				const items = [];
-				let previous = 0;
-				for (let page = FIRST_PAGE$1; page <= this.pageCount; page++) {
-					if (!this.isShown(page)) {
-						continue;
-					}
-					if (page - previous === 2) {
-						items.push(numberItem(page - 1));
-					} else if (page - previous > 2) {
-						items.push({
-							key: `gap-${page}`,
-							page: null
-						});
-					}
-					items.push(numberItem(page));
-					previous = page;
-				}
-				return items;
-			}
-		},
-		methods: {
-			navigationLabel() {
-				return this.label === '' ? main_core.Loc.getMessage('DISK_RESTRICTIONS_SETTINGS_QUOTA_PAGES_ARIA') ?? '' : this.label;
-			},
-			isShown(page) {
-				return page === FIRST_PAGE$1 || page === this.pageCount || Math.abs(page - this.page) <= NEIGHBOURS;
-			},
-			pageName(page) {
-				return main_core.Loc.getMessage('DISK_RESTRICTIONS_SETTINGS_QUOTA_PAGE_ARIA', {
-					'#PAGE#': String(page)
-				}) ?? '';
-			},
-			handleSelect(page) {
-				if (page === this.page) {
-					return;
-				}
-				this.$emit('pageChange', page);
-			}
-		},
-		template: `
-		<nav
-			class="disk-restrictions-settings-quota-pagination"
-			:aria-label="navigationLabel()"
-			:data-testid="testIdPrefix + '-pagination-box'"
-		>
-			<template v-for="item in items" :key="item.key">
-				<TextSm
-					v-if="item.page === null"
-					class="disk-restrictions-settings-quota-pagination__gap"
-					aria-hidden="true"
-				>
-					{{ gapMark }}
-				</TextSm>
-				<TextSm
-					v-else
-					tag="button"
-					type="button"
-					class="disk-restrictions-settings-quota-pagination__item"
-					:class="{ '--current': item.page === page }"
-					:accent="item.page === page"
-					:aria-label="pageName(item.page)"
-					:aria-current="item.page === page ? 'page' : null"
-					:data-testid="testIdPrefix + '-page-' + item.page"
-					@click="handleSelect(item.page)"
-				>
-					{{ item.page }}
-				</TextSm>
-			</template>
-		</nav>
-	`
-	});
-	function numberItem(page) {
-		return {
-			key: `page-${page}`,
-			page
-		};
-	}
-
-	const FORMAT_RULES_PAGE_SIZE = 50;
-	const FIRST_PAGE = 1;
-	const AVATAR_SIZE$1 = 32;
-	const ICON_SIZE = 20;
-	const META_SEPARATOR = ' \u00B7 ';
-	const TYPE_PHRASES = {
-		user: 'DISK_RESTRICTIONS_SETTINGS_RULE_TYPE_USER',
-		department: 'DISK_RESTRICTIONS_SETTINGS_RULE_TYPE_DEPARTMENT',
-		team: 'DISK_RESTRICTIONS_SETTINGS_RULE_TYPE_TEAM'
-	};
-	const FormatRulesSection = ui_vue3.defineComponent({
-		name: 'DiskRestrictionsSettingsFormatRulesSection',
-		components: {
-			Alert: ui_system_alert_vue.Alert,
-			Avatar: ui_vue3_components_avatar.Avatar,
-			BIcon: ui_iconSet_api_vue.BIcon,
-			BLine: ui_system_skeleton_vue.BLine,
-			EffectivePolicyDialog,
-			FormatRuleEditor,
-			HeadlineXs: ui_system_typography_vue.HeadlineXs,
-			QuotaPagination,
-			Text2Xs: ui_system_typography_vue.Text2Xs,
-			TextSm: ui_system_typography_vue.TextSm,
-			TextXs: ui_system_typography_vue.TextXs,
-			UiButton: ui_vue3_components_button.Button,
-			UiLabel: ui_system_label_vue.Label
-		},
-		props: {
-			global: {
-				type: Object,
-				required: true
-			},
-			presetMap: {
-				type: Array,
-				default: () => []
-			},
-			departmentsAvailable: {
-				type: Boolean,
-				required: true
-			},
-			teamsAvailable: {
-				type: Boolean,
-				required: true
-			},
-			rulesLimit: {
-				type: Number,
-				required: true
-			},
-			initialPage: {
-				type: Object,
-				default: null
-			}
-		},
-		emits: ['unsavedRuleChange'],
-		setup() {
-			return {
-				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
-				AlertDesign: ui_system_alert.AlertDesign,
-				ButtonIcon: ui_vue3_components_button.ButtonIcon,
-				ButtonSize: ui_vue3_components_button.ButtonSize,
-				LabelSize: ui_system_label.LabelSize,
-				LabelStyle: ui_system_label.LabelStyle,
-				avatarSize: AVATAR_SIZE$1,
-				iconSize: ICON_SIZE,
-				confirmation: new ConfirmDialog()
-			};
-		},
-		data() {
-			const list = new FormatRuleList();
-			list.setLimit(this.rulesLimit);
-			return {
-				list,
-				page: FIRST_PAGE,
-				isLoaded: false,
-				loadError: null,
-				actionError: null,
-				isEditorOpen: false,
-				isEffectiveOpen: false,
-				editedRule: null,
-				opener: null,
-				readCount: 0
-			};
-		},
-		computed: {
-			pageCount() {
-				return pageOf(this.list.total);
-			},
-			isAddDisabled() {
-				return !this.isLoaded || this.list.isLimitReached();
-			},
-			limitText() {
-				return main_core.Loc.getMessage('DISK_RESTRICTIONS_SETTINGS_RULES_LIMIT', {
-					'#LIMIT#': String(this.rulesLimit)
-				}) ?? '';
-			}
-		},
-		async created() {
-			await this.readPage(FIRST_PAGE, this.initialPage);
-		},
-		beforeUnmount() {
-			this.confirmation.destroy();
-		},
-		methods: {
-			async readPage(page, pending = null) {
-				this.readCount += 1;
-				const read = this.readCount;
-				const [message, loaded] = await (pending ?? loadFormatRulePage(page, FORMAT_RULES_PAGE_SIZE));
-				if (read !== this.readCount) {
-					return;
-				}
-				if (loaded === null) {
-					this.loadError = message;
-					return;
-				}
-				if (loaded.items.length === 0 && page > FIRST_PAGE && loaded.total > 0) {
-					await this.readPage(pageOf(loaded.total));
-					return;
-				}
-				this.list.applyPage(loaded);
-				this.page = page;
-				this.isLoaded = true;
-				this.loadError = null;
-			},
-			async handlePageChange(page) {
-				await this.readPage(page);
-			},
-			typeText(rule) {
-				return phrase$5(TYPE_PHRASES[rule.addressee?.type ?? 'user']);
-			},
-			metaText(rule) {
-				const parts = [this.typeText(rule)];
-				if (rule.addressee !== null && rule.addressee.type !== 'user') {
-					parts.push(phrase$5(rule.includeNested ? 'DISK_RESTRICTIONS_SETTINGS_RULE_SCOPE_NESTED_SHORT' : 'DISK_RESTRICTIONS_SETTINGS_RULE_SCOPE_ONLY_SHORT'));
-				}
-				parts.push(phrase$5(rule.mode === 'replace' ? 'DISK_RESTRICTIONS_SETTINGS_RULE_MODE_REPLACE_SHORT' : 'DISK_RESTRICTIONS_SETTINGS_RULE_MODE_APPEND_SHORT'));
-				return parts.join(META_SEPARATOR);
-			},
-			totalText(rule) {
-				const breakdown = rule.breakdown(this.global);
-				const count = breakdown.total.length;
-				const noExtension = breakdown.noExtension.total;
-				if (count === 0) {
-					return phrase$5(noExtension ? 'DISK_RESTRICTIONS_SETTINGS_FORMATS_SUMMARY_NO_EXTENSION' : 'DISK_RESTRICTIONS_SETTINGS_FORMATS_SUMMARY_EMPTY');
-				}
-				return main_core.Loc.getMessage(noExtension ? 'DISK_RESTRICTIONS_SETTINGS_FORMATS_SUMMARY_EXTENSIONS_AND_NO_EXTENSION' : 'DISK_RESTRICTIONS_SETTINGS_FORMATS_SUMMARY_EXTENSIONS', {
-					'#COUNT#': String(count)
-				}) ?? '';
-			},
-			iconName(rule) {
-				return rule.addressee?.type === 'team' ? ui_iconSet_api_vue.Outline.TEAMS : ui_iconSet_api_vue.Outline.DEPARTMENT;
-			},
-			isUser(rule) {
-				return rule.addressee?.type === 'user';
-			},
-			avatarOptions(rule) {
-				return {
-					size: AVATAR_SIZE$1,
-					userName: rule.addressee?.title ?? '',
-					userpicPath: rule.addressee?.avatar ?? ''
-				};
-			},
-			editLabel(rule) {
-				return main_core.Loc.getMessage('DISK_RESTRICTIONS_SETTINGS_RULE_EDIT_ARIA', {
-					'#TITLE#': rule.addressee?.title ?? ''
-				}) ?? '';
-			},
-			removeLabel(rule) {
-				return main_core.Loc.getMessage('DISK_RESTRICTIONS_SETTINGS_RULE_DELETE_ARIA', {
-					'#TITLE#': rule.addressee?.title ?? ''
-				}) ?? '';
-			},
-			handleAdd() {
-				this.openEditor(null);
-			},
-			handleEdit(rule) {
-				this.openEditor(rule);
-			},
-			openEditor(rule) {
-				const opener = document.activeElement;
-				this.actionError = null;
-				this.editedRule = rule;
-				this.opener = opener instanceof HTMLElement ? opener : null;
-				this.isEditorOpen = true;
-			},
-			closeEditor() {
-				this.isEditorOpen = false;
-				this.editedRule = null;
-				this.returnFocus();
-			},
-			async handleSaved(rule) {
-				const isCreated = this.editedRule === null;
-				if (rule !== null) {
-					this.list.replace(rule);
-				}
-				this.closeEditor();
-				await this.readPage(isCreated ? pageOf(this.list.total + 1) : this.page);
-			},
-			handleCheckEmployee() {
-				const opener = document.activeElement;
-				this.actionError = null;
-				this.opener = opener instanceof HTMLElement ? opener : null;
-				this.isEffectiveOpen = true;
-			},
-			closeEffective() {
-				this.isEffectiveOpen = false;
-				this.returnFocus();
-			},
-			async handleEffectiveRule(ruleId) {
-				this.isEffectiveOpen = false;
-				await this.handleOpenRule(ruleId);
-			},
-			returnFocus() {
-				const opener = this.opener;
-				this.opener = null;
-				void this.$nextTick(() => {
-					if (opener !== null && document.contains(opener)) {
-						opener.focus();
-					}
-				});
-			},
-			async handleOpenRule(ruleId) {
-				const [message, rule] = await loadFormatRule(ruleId);
-				if (rule === null) {
-					this.actionError = message;
-					return;
-				}
-				this.isEditorOpen = false;
-				await this.$nextTick();
-				this.editedRule = rule;
-				this.isEditorOpen = true;
-			},
-			async handleRemove(rule) {
-				if (rule.id === null) {
-					return;
-				}
-				this.actionError = null;
-				const isConfirmed = await this.confirmation.ask({
-					title: phrase$5('DISK_RESTRICTIONS_SETTINGS_RULE_DELETE_CONFIRM_TITLE'),
-					message: main_core.Loc.getMessage('DISK_RESTRICTIONS_SETTINGS_RULE_DELETE_CONFIRM_TEXT', {
-						'#TITLE#': rule.addressee?.title ?? ''
-					}) ?? '',
-					box: 'disk-restrictions-rules-delete-confirm-box',
-					confirm: {
-						text: phrase$5('DISK_RESTRICTIONS_SETTINGS_RULE_DELETE_CONFIRM_OK'),
-						testId: 'disk-restrictions-rules-delete-confirm-btn'
-					},
-					cancel: {
-						text: phrase$5('DISK_RESTRICTIONS_SETTINGS_RULE_CANCEL'),
-						testId: 'disk-restrictions-rules-delete-cancel-btn'
-					},
-					focusBack: isRemoved => isRemoved ? this.addButton() : null
-				});
-				if (!isConfirmed) {
-					return;
-				}
-				const message = await removeFormatRule(rule.id);
-				if (message !== null) {
-					this.actionError = message;
-					ui_a11y.LiveAnnouncer.announce(message);
-					return;
-				}
-				this.list.remove(rule.id);
-				ui_a11y.LiveAnnouncer.announce(phrase$5('DISK_RESTRICTIONS_SETTINGS_RULE_DELETED_ANNOUNCE'));
-				await this.readPage(this.page);
-			},
-			addButton() {
-				return this.$el?.querySelector?.('[data-testid="disk-restrictions-rules-add-btn"]') ?? null;
-			}
-		},
-		template: `
-		<section class="disk-restrictions-settings-rules" data-testid="disk-restrictions-rules-section-box">
-			<div class="disk-restrictions-settings-rules__head">
-				<div class="disk-restrictions-settings-rules__title">
-					<HeadlineXs tag="h2" data-testid="disk-restrictions-rules-title">
-						{{ loc('DISK_RESTRICTIONS_SETTINGS_RULES_TITLE') }}
-					</HeadlineXs>
-					<Text2Xs class="disk-restrictions-settings-rules__hint" data-testid="disk-restrictions-rules-hint">
-						{{ loc('DISK_RESTRICTIONS_SETTINGS_RULES_HINT') }}
-					</Text2Xs>
-				</div>
-				<div class="disk-restrictions-settings-rules__head-actions">
-				<UiButton
-					:text="loc('DISK_RESTRICTIONS_SETTINGS_RULES_CHECK_USER')"
-					:style="AirButtonStyle.PLAIN"
-					:size="ButtonSize.MEDIUM"
-					:dataset="{ testid: 'disk-restrictions-rules-check-user-btn' }"
-					@click="handleCheckEmployee"
-				/>
-				<UiButton
-					:text="loc('DISK_RESTRICTIONS_SETTINGS_RULES_ADD')"
-					:style="AirButtonStyle.OUTLINE"
-					:size="ButtonSize.MEDIUM"
-					:leftIcon="ButtonIcon.ADD_M"
-					:disabled="isAddDisabled"
-					:dataset="{ testid: 'disk-restrictions-rules-add-btn' }"
-					@click="handleAdd"
-				/>
-				</div>
-			</div>
-			<Text2Xs
-				v-if="isLoaded && list.isLimitReached() && rulesLimit > 0"
-				class="disk-restrictions-settings-rules__hint"
-				data-testid="disk-restrictions-rules-limit"
-			>
-				{{ limitText }}
-			</Text2Xs>
-			<div v-if="!isLoaded && loadError === null" class="disk-restrictions-settings-rules__loading">
-				<BLine :width="320" :height="14"/>
-				<BLine :width="220" :height="14"/>
-			</div>
-			<Alert
-				v-else-if="loadError !== null"
-				:design="AlertDesign.tintedAlert"
-				data-testid="disk-restrictions-rules-load-error"
-			>
-				{{ loadError }}
-			</Alert>
-			<TextSm
-				v-else-if="list.items.length === 0"
-				class="disk-restrictions-settings-rules__empty"
-				data-testid="disk-restrictions-rules-empty"
-			>
-				{{ loc('DISK_RESTRICTIONS_SETTINGS_RULES_EMPTY') }}
-			</TextSm>
-			<ul v-else class="disk-restrictions-settings-rules__list" data-testid="disk-restrictions-rules-list">
-				<li
-					v-for="rule in list.items"
-					:key="rule.id"
-					class="disk-restrictions-settings-rules__row"
-					:data-testid="'disk-restrictions-rules-row-' + rule.id"
-				>
-					<Avatar
-						v-if="isUser(rule)"
-						:options="avatarOptions(rule)"
-						aria-hidden="true"
-					/>
-					<span
-						v-else
-						class="disk-restrictions-settings-rules__icon"
-						aria-hidden="true"
-						data-testid="disk-restrictions-rules-row-icon"
-					>
-						<BIcon :name="iconName(rule)" :size="iconSize"/>
-					</span>
-					<div class="disk-restrictions-settings-rules__identity">
-						<div class="disk-restrictions-settings-rules__name-row">
-							<TextSm
-								tag="button"
-								type="button"
-								class="disk-restrictions-settings-rules__name"
-								wrap="truncate"
-								:aria-label="editLabel(rule)"
-								data-testid="disk-restrictions-rules-row-name"
-								@click="handleEdit(rule)"
-							>
-								{{ rule.addressee?.title ?? '' }}
-							</TextSm>
-							<UiLabel
-								v-if="rule.addressee !== null && !rule.addressee.isAvailable"
-								:value="loc('DISK_RESTRICTIONS_SETTINGS_RULE_UNAVAILABLE')"
-								:style="LabelStyle.FILLED"
-								:size="LabelSize.SM"
-								data-testid="disk-restrictions-rules-row-unavailable"
+						<div class="disk-restrictions-settings-formats__save">
+							<UiButton
+								:text="loc('DISK_RESTRICTIONS_SETTINGS_SAVE')"
+								:style="AirButtonStyle.FILLED"
+								:size="ButtonSize.MEDIUM"
+								:disabled="!canSave || isSaving"
+								:loading="isSaving"
+								:dataset="{ testid: 'disk-restrictions-formats-global-save-btn' }"
+								@click="$emit('saveGlobal')"
 							/>
 						</div>
-						<Text2Xs class="disk-restrictions-settings-rules__meta" data-testid="disk-restrictions-rules-row-meta">
-							{{ metaText(rule) }}
-						</Text2Xs>
-						<Text2Xs class="disk-restrictions-settings-rules__meta" data-testid="disk-restrictions-rules-row-total">
-							{{ totalText(rule) }}
-						</Text2Xs>
 					</div>
-					<UiButton
-						:text="removeLabel(rule)"
-						:style="AirButtonStyle.PLAIN_NO_ACCENT"
-						:size="ButtonSize.EXTRA_SMALL"
-						:leftIcon="ButtonIcon.REMOVE"
-						:dataset="{ testid: 'disk-restrictions-rules-row-delete-btn' }"
-						collapsed
-						@click="handleRemove(rule)"
-					/>
-				</li>
-			</ul>
-			<Alert
-				v-if="actionError !== null"
-				:design="AlertDesign.tintedAlert"
-				role="alert"
-				data-testid="disk-restrictions-rules-action-error"
-			>
-				{{ actionError }}
-			</Alert>
-			<QuotaPagination
-				v-if="pageCount > 1"
-				:page="page"
-				:pageCount="pageCount"
-				:label="loc('DISK_RESTRICTIONS_SETTINGS_RULES_PAGES_ARIA')"
-				testIdPrefix="disk-restrictions-rules"
-				@pageChange="handlePageChange"
-			/>
-			<EffectivePolicyDialog
-				v-if="isEffectiveOpen"
-				@close="closeEffective"
-				@openRule="handleEffectiveRule"
-			/>
-			<FormatRuleEditor
-				v-if="isEditorOpen"
-				:rule="editedRule"
-				:global="global"
-				:presetMap="presetMap"
-				:departmentsAvailable="departmentsAvailable"
-				:teamsAvailable="teamsAvailable"
-				@saved="handleSaved"
-				@close="closeEditor"
-				@openRule="handleOpenRule"
-				@unsavedChange="$emit('unsavedRuleChange', $event)"
-			/>
+				</div>
+				<Alert
+					v-if="failureText !== ''"
+					:design="AlertDesign.tintedAlert"
+					role="alert"
+					data-testid="disk-restrictions-formats-save-error"
+				>
+					{{ failureText }}
+				</Alert>
+			</div>
 		</section>
 	`
 	});
-	function pageOf(position) {
-		return Math.max(FIRST_PAGE, Math.ceil(position / FORMAT_RULES_PAGE_SIZE));
-	}
-	function phrase$5(code) {
-		return main_core.Loc.getMessage(code) ?? '';
-	}
 
 	const MIN_QUOTA_GB = 1;
 	const MAX_QUOTA_GB = 1_048_576;
@@ -2666,6 +1084,7 @@ this.BX = this.BX || {};
 	function mapBatchOutcomeToModel(dto) {
 		return {
 			assigned: [...dto.assigned],
+			changedCount: dto.changedCount ?? 0,
 			failed: dto.failed.map(failure => ({
 				userId: failure.userId,
 				name: failure.name,
@@ -2823,7 +1242,9 @@ this.BX = this.BX || {};
 
 	async function removeQuota(employee) {
 		try {
-			await removeQuota$1(employee.userId);
+			if (await removeQuota$1(employee.userId)) {
+				reportQuotaRemoval();
+			}
 			return [null, {
 				removed: [employee.userId],
 				failed: []
@@ -2835,10 +1256,23 @@ this.BX = this.BX || {};
 	async function removeQuotaBatch(employees) {
 		try {
 			const removal = await removeQuotaBatch$1(employees.map(employee => employee.userId));
+			if (removal.removed.length > 0) {
+				reportQuotaRemoval();
+			}
 			return [null, toOutcome(removal, employees)];
 		} catch (error) {
 			return [resolveErrorMessage$1(error), null];
 		}
+	}
+	function reportQuotaRemoval() {
+		ui_analytics.sendData({
+			tool: 'files',
+			category: 'restrictions',
+			event: 'save_restriction',
+			type: 'personal_quota',
+			status: 'success',
+			p1: 'action_remove'
+		});
 	}
 	function toOutcome(removal, employees) {
 		const asked = new Map(employees.map(employee => [employee.userId, employee]));
@@ -2858,6 +1292,74 @@ this.BX = this.BX || {};
 			return error.message;
 		}
 		return main_core.Loc.getMessage('DISK_RESTRICTIONS_SETTINGS_QUOTA_REMOVE_ERROR') ?? '';
+	}
+
+	const CONFIRM_DIALOG_WIDTH = 420;
+	class ConfirmDialog {
+		#dialog = null;
+		ask(question) {
+			if (this.#dialog !== null) {
+				return Promise.resolve(false);
+			}
+			return new Promise(resolve => {
+				let isConfirmed = false;
+				const opener = document.activeElement;
+				const confirm = this.#button(question.confirm, ui_buttons.AirButtonStyle.FILLED_ALERT, ui_buttons.ButtonIcon.CHECK, () => {
+					isConfirmed = true;
+					this.#dialog?.hide();
+				});
+				const cancel = this.#button(question.cancel, ui_buttons.AirButtonStyle.OUTLINE, ui_buttons.ButtonIcon.CANCEL, () => {
+					this.#dialog?.hide();
+				});
+				const dialogOptions = {
+					title: question.title,
+					width: CONFIRM_DIALOG_WIDTH,
+					content: main_core.Dom.create('div', {
+						attrs: {
+							'data-testid': question.box
+						},
+						children: [ui_system_typography.Text.render(question.message, {
+							size: 'md'
+						})]
+					}),
+					hasOverlay: true,
+					closeByClickOutside: false,
+					centerButtons: [confirm, cancel]
+				};
+				const dialog = new ui_system_dialog.Dialog(dialogOptions);
+				dialog.subscribe('onHide', () => {
+					this.#dialog = null;
+					returnFocus(question.focusBack?.(isConfirmed) ?? opener);
+					resolve(isConfirmed);
+				});
+				this.#dialog = dialog;
+				dialog.show();
+				cancel.getContainer().focus();
+			});
+		}
+		destroy() {
+			this.#dialog?.hide();
+			this.#dialog = null;
+		}
+		#button(action, style, icon, onPress) {
+			const button = new ui_buttons.Button({
+				text: action.text,
+				useAirDesign: true,
+				style,
+				collapsedIcon: icon,
+				onclick: () => {
+					onPress();
+					return {};
+				}
+			});
+			main_core.Dom.attr(button.getContainer(), 'data-testid', action.testId);
+			return button;
+		}
+	}
+	function returnFocus(target) {
+		if (target instanceof HTMLElement && document.contains(target)) {
+			target.focus();
+		}
 	}
 
 	const READY_EVENT = 'Grid::ready';
@@ -2974,6 +1476,15 @@ this.BX = this.BX || {};
 		};
 	}
 
+	function returnFocusIfLost(target) {
+		if (document.activeElement !== document.body) {
+			return;
+		}
+		if (main_core.Type.isElementNode(target) && document.contains(target)) {
+			target.focus();
+		}
+	}
+
 	class QuotaList {
 		items = [];
 		total = 0;
@@ -3085,7 +1596,7 @@ this.BX = this.BX || {};
 	`
 	});
 
-	const AVATAR_SIZE = 36;
+	const AVATAR_SIZE$1 = 36;
 	const CLOSE_BUTTON_CLASS = 'disk-restrictions-settings-quota-removal-dialog__close';
 	const SUMMARY_PHRASE = 'DISK_RESTRICTIONS_SETTINGS_QUOTA_REMOVAL_SUMMARY';
 	const FINAL_SUMMARY_PHRASE = 'DISK_RESTRICTIONS_SETTINGS_QUOTA_REMOVAL_SUMMARY_FINAL';
@@ -3190,7 +1701,7 @@ this.BX = this.BX || {};
 			},
 			avatarOptions(failure) {
 				return {
-					size: AVATAR_SIZE,
+					size: AVATAR_SIZE$1,
 					userName: this.nameOf(failure),
 					userpicPath: failure.userAvatar ?? ''
 				};
@@ -3433,6 +1944,7 @@ this.BX = this.BX || {};
 		};
 		const total = request.userIds.length;
 		let done = 0;
+		let changedCount = 0;
 		for (const chunk of toChunks(request.userIds, MAX_BATCH_SIZE)) {
 			try {
 				const part = await assignBatch({
@@ -3441,6 +1953,7 @@ this.BX = this.BX || {};
 				});
 				outcome.assigned.push(...part.assigned);
 				outcome.failed.push(...part.failed);
+				changedCount += part.changedCount;
 			} catch (error) {
 				outcome.failed.push(...chunk.map(userId => ({
 					userId,
@@ -3452,6 +1965,16 @@ this.BX = this.BX || {};
 			done += chunk.length;
 			onProgress?.(done, total);
 		}
+		if (changedCount > 0) {
+			ui_analytics.sendData({
+				tool: 'files',
+				category: 'restrictions',
+				event: 'save_restriction',
+				type: 'personal_quota',
+				status: 'success',
+				p1: 'action_apply'
+			});
+		}
 		return outcome;
 	}
 
@@ -3460,7 +1983,9 @@ this.BX = this.BX || {};
 	const LIMIT_INPUT_ID = 'disk-restrictions-quota-limit-input';
 	const LIMIT_ERROR_ID = 'disk-restrictions-quota-limit-fault';
 	const LIMIT_HINT_ID = 'disk-restrictions-quota-limit-hint';
-	const CONFIRM_REPLACE_ID = 'disk-restrictions-quota-confirm-replace';
+	const REPLACE_NOTE_ID = 'disk-restrictions-quota-replace-note';
+	const APPLY_TEST_ID = 'disk-restrictions-quota-limit-apply-btn';
+	const SLIDER_CONTAINER_SELECTOR = '.side-panel-content-container';
 	const CONFIRM_BELOW_USAGE_ID = 'disk-restrictions-quota-confirm-below-usage';
 	const CONFIRM_UNKNOWN_USAGE_ID = 'disk-restrictions-quota-confirm-unknown-usage';
 	const RETRY_TEST_ID = 'disk-restrictions-quota-limit-retry-btn';
@@ -3468,8 +1993,10 @@ this.BX = this.BX || {};
 		name: 'DiskRestrictionsSettingsQuotaLimitStep',
 		components: {
 			Alert: ui_system_alert_vue.Alert,
+			BIcon: ui_iconSet_api_vue.BIcon,
 			BInput: ui_system_input_vue.BInput,
 			Checkbox: ui_system_checkbox_vue.Checkbox,
+			HeadlineSm: ui_system_typography_vue.HeadlineSm,
 			Text2Xs: ui_system_typography_vue.Text2Xs,
 			TextSm: ui_system_typography_vue.TextSm,
 			TextXs: ui_system_typography_vue.TextXs,
@@ -3502,8 +2029,12 @@ this.BX = this.BX || {};
 			}
 		},
 		emits: ['applied', 'close', 'busy'],
+		directives: {
+			hint: ui_vue3_directives_hint.hint
+		},
 		setup() {
 			return {
+				Outline: ui_iconSet_api_vue.Outline,
 				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
 				AlertDesign: ui_system_alert.AlertDesign,
 				ButtonSize: ui_vue3_components_button.ButtonSize,
@@ -3513,7 +2044,6 @@ this.BX = this.BX || {};
 				limitInputId: LIMIT_INPUT_ID,
 				limitErrorId: LIMIT_ERROR_ID,
 				limitHintId: LIMIT_HINT_ID,
-				confirmReplaceId: CONFIRM_REPLACE_ID,
 				confirmBelowUsageId: CONFIRM_BELOW_USAGE_ID,
 				confirmUnknownUsageId: CONFIRM_UNKNOWN_USAGE_ID,
 				previewTimer: null,
@@ -3530,7 +2060,6 @@ this.BX = this.BX || {};
 				hasPreviewError: false,
 				excluded: [],
 				confirmations: {
-					replace: false,
 					belowUsage: false,
 					unknownUsage: false
 				},
@@ -3545,8 +2074,34 @@ this.BX = this.BX || {};
 			};
 		},
 		computed: {
+			totalNoteHint() {
+				return () => ({
+					text: phrase$3('DISK_RESTRICTIONS_SETTINGS_QUOTA_LIMIT_TOTAL_NOTE'),
+					popupOptions: {
+						maxWidth: 280,
+						targetContainer: this.$el.closest(SLIDER_CONTAINER_SELECTOR) ?? document.body
+					}
+				});
+			},
+			limitHint() {
+				return () => ({
+					text: phrase$3('DISK_RESTRICTIONS_SETTINGS_QUOTA_LIMIT_HINT'),
+					popupOptions: {
+						maxWidth: 280,
+						targetContainer: this.$el.closest(SLIDER_CONTAINER_SELECTOR) ?? document.body
+					}
+				});
+			},
 			applyText() {
-				return phrase$3(this.replaceImplied ? 'DISK_RESTRICTIONS_SETTINGS_QUOTA_EDIT_SUBMIT' : 'DISK_RESTRICTIONS_SETTINGS_QUOTA_ADD_SUBMIT');
+				if (this.replaceImplied) {
+					return phrase$3('DISK_RESTRICTIONS_SETTINGS_QUOTA_EDIT_SUBMIT');
+				}
+				if (this.needsReplace) {
+					return main_core.Loc.getMessage('DISK_RESTRICTIONS_SETTINGS_QUOTA_ADD_SUBMIT_REPLACE', {
+						'#COUNT#': formatInteger(this.currentPreview?.existingCount ?? 0)
+					}) ?? '';
+				}
+				return phrase$3('DISK_RESTRICTIONS_SETTINGS_QUOTA_ADD_SUBMIT');
 			},
 			limitFault() {
 				const typed = this.limit.trim();
@@ -3615,7 +2170,7 @@ this.BX = this.BX || {};
 				return (this.currentPreview?.unknownUsageCount ?? 0) > 0;
 			},
 			isConfirmed() {
-				return (!this.needsReplace || this.confirmations.replace) && (!this.needsBelowUsage || this.confirmations.belowUsage) && (!this.needsUnknownUsage || this.confirmations.unknownUsage);
+				return (!this.needsBelowUsage || this.confirmations.belowUsage) && (!this.needsUnknownUsage || this.confirmations.unknownUsage);
 			},
 			shownExcluded() {
 				const named = new Set(this.selection.entries.flatMap(entry => entry.userIds));
@@ -3683,6 +2238,10 @@ this.BX = this.BX || {};
 			this.previewRequest++;
 		},
 		methods: {
+			formatInteger,
+			sizeText(gigabytes) {
+				return phrase$3('DISK_RESTRICTIONS_SETTINGS_QUOTA_LIMIT_STAT_SIZE').replace('#SIZE#', formatInteger(gigabytes ?? 0));
+			},
 			handleLimitChange(limit) {
 				this.limit = limit;
 			},
@@ -3716,7 +2275,6 @@ this.BX = this.BX || {};
 					}
 					this.preview = preview;
 					this.confirmations = {
-						replace: false,
 						belowUsage: false,
 						unknownUsage: false
 					};
@@ -3746,7 +2304,7 @@ this.BX = this.BX || {};
 				await this.send({
 					userIds: this.selection.userIds,
 					quotaGb: this.quotaGb,
-					confirmReplace: this.replaceImplied || this.confirmations.replace,
+					confirmReplace: this.replaceImplied || this.needsReplace,
 					confirmBelowUsage: this.confirmations.belowUsage || this.confirmations.unknownUsage
 				});
 			},
@@ -3814,6 +2372,7 @@ this.BX = this.BX || {};
 				const input = main_core.Type.isElementNode(box) ? box.querySelector('input') : null;
 				main_core.Dom.attr(input, 'id', LIMIT_INPUT_ID);
 				main_core.Dom.attr(input, 'inputmode', 'numeric');
+				main_core.Dom.attr(input, 'autocomplete', 'off');
 				main_core.Dom.attr(input, 'aria-invalid', this.limitError === null ? null : 'true');
 				main_core.Dom.attr(input, 'aria-describedby', this.limitError === null ? LIMIT_HINT_ID : `${LIMIT_ERROR_ID} ${LIMIT_HINT_ID}`);
 				const footer = this.footer ?? this.$el;
@@ -3821,6 +2380,8 @@ this.BX = this.BX || {};
 				main_core.Dom.attr(retry, 'aria-label', this.hasResult ? main_core.Loc.getMessage('DISK_RESTRICTIONS_SETTINGS_QUOTA_RETRY_FAILED_ARIA', {
 					'#COUNT#': formatInteger(this.failures.length)
 				}) : null);
+				const apply = main_core.Type.isElementNode(footer) ? footer.querySelector(`[data-testid="${APPLY_TEST_ID}"]`) : null;
+				main_core.Dom.attr(apply, 'aria-describedby', this.needsReplace ? REPLACE_NOTE_ID : null);
 			}
 		},
 		template: `
@@ -3852,14 +2413,30 @@ this.BX = this.BX || {};
 				</div>
 			</template>
 			<template v-else>
+				<!-- The wizard puts the choice of employees here: both fields stand in one card. -->
+				<div class="disk-restrictions-settings-quota-limit-step__card" data-testid="disk-restrictions-quota-limit-card">
+				<slot name="recipients"/>
 				<div
 					ref="limitField"
 					class="disk-restrictions-settings-quota-limit-step__field"
 					data-testid="disk-restrictions-quota-limit-field"
 				>
-					<TextSm tag="label" class="disk-restrictions-settings-quota-limit-step__label" :for="limitInputId">
-						{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_ADD_LIMIT_LABEL') }}
-					</TextSm>
+					<div class="disk-restrictions-settings-quota-limit-step__label-row">
+						<TextSm tag="label" class="disk-restrictions-settings-quota-limit-step__label" :for="limitInputId">
+							{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_ADD_LIMIT_LABEL') }}
+						</TextSm>
+						<BIcon
+							v-hint="limitHint"
+							class="disk-restrictions-settings-quota-limit-step__hint-icon"
+							:name="Outline.QUESTION"
+							:size="18"
+							color="var(--ui-color-base-4)"
+							tabindex="0"
+							role="img"
+							:aria-label="loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_LIMIT_HINT')"
+							data-testid="disk-restrictions-quota-limit-hint-icon"
+						/>
+					</div>
 					<div class="disk-restrictions-settings-quota-limit-step__limit">
 						<BInput
 							ref="limitInput"
@@ -3885,23 +2462,72 @@ this.BX = this.BX || {};
 					>
 						{{ limitError }}
 					</Text2Xs>
-					<Text2Xs
-						:id="limitHintId"
-						class="disk-restrictions-settings-quota-limit-step__hint"
-						data-testid="disk-restrictions-quota-limit-hint"
-					>
+					<visually-hidden :id="limitHintId" data-testid="disk-restrictions-quota-limit-hint">
 						{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_LIMIT_HINT') }}
-					</Text2Xs>
+					</visually-hidden>
+				</div>
 				</div>
 				<div
 					v-if="totalText !== ''"
 					class="disk-restrictions-settings-quota-limit-step__total"
 					data-testid="disk-restrictions-quota-limit-total"
 				>
-					<TextSm accent>{{ totalText }}</TextSm>
-					<Text2Xs class="disk-restrictions-settings-quota-limit-step__hint">
-						{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_LIMIT_TOTAL_NOTE') }}
-					</Text2Xs>
+					<div class="disk-restrictions-settings-quota-limit-step__stats" aria-hidden="true">
+						<div class="disk-restrictions-settings-quota-limit-step__stat">
+							<span class="disk-restrictions-settings-quota-limit-step__stat-icon">
+								<BIcon :name="Outline.GROUP" :size="20" color="var(--ui-color-accent-main-primary)"/>
+							</span>
+							<div class="disk-restrictions-settings-quota-limit-step__stat-text">
+								<TextXs class="disk-restrictions-settings-quota-limit-step__stat-label">
+									{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_LIMIT_STAT_EMPLOYEES') }}
+								</TextXs>
+								<HeadlineSm data-testid="disk-restrictions-quota-limit-stat-employees">
+									{{ formatInteger(count) }}
+								</HeadlineSm>
+							</div>
+						</div>
+						<div class="disk-restrictions-settings-quota-limit-step__stat">
+							<span class="disk-restrictions-settings-quota-limit-step__stat-icon">
+								<BIcon :name="Outline.STORAGE" :size="20" color="var(--ui-color-accent-main-primary)"/>
+							</span>
+							<div class="disk-restrictions-settings-quota-limit-step__stat-text">
+								<TextXs class="disk-restrictions-settings-quota-limit-step__stat-label">
+									{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_LIMIT_STAT_EACH') }}
+								</TextXs>
+								<HeadlineSm data-testid="disk-restrictions-quota-limit-stat-each">
+									{{ sizeText(quotaGb) }}
+								</HeadlineSm>
+							</div>
+						</div>
+						<div class="disk-restrictions-settings-quota-limit-step__stat">
+							<span class="disk-restrictions-settings-quota-limit-step__stat-icon">
+								<BIcon :name="Outline.DATABASE" :size="20" color="var(--ui-color-accent-main-primary)"/>
+							</span>
+							<div class="disk-restrictions-settings-quota-limit-step__stat-text">
+								<div class="disk-restrictions-settings-quota-limit-step__stat-label-row">
+									<TextXs class="disk-restrictions-settings-quota-limit-step__stat-label">
+										{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_LIMIT_STAT_TOTAL') }}
+									</TextXs>
+									<BIcon
+										v-hint="totalNoteHint"
+										class="disk-restrictions-settings-quota-limit-step__hint-icon"
+										:name="Outline.INFO_CIRCLE"
+										:size="16"
+										color="var(--ui-color-base-4)"
+										tabindex="0"
+										role="img"
+										:aria-label="loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_LIMIT_TOTAL_NOTE')"
+										data-testid="disk-restrictions-quota-limit-total-note-icon"
+									/>
+							</div>
+							<HeadlineSm data-testid="disk-restrictions-quota-limit-stat-total">
+								{{ sizeText(count * quotaGb) }}
+							</HeadlineSm>
+							</div>
+						</div>
+					</div>
+					<visually-hidden>{{ totalText }}</visually-hidden>
+					<visually-hidden>{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_LIMIT_TOTAL_NOTE') }}</visually-hidden>
 				</div>
 				<Alert
 					v-if="shownExcluded.length > 0"
@@ -3948,72 +2574,55 @@ this.BX = this.BX || {};
 						</div>
 					</div>
 				</Alert>
-				<Alert
-					v-if="needsReplace"
-					:design="AlertDesign.tintedWarning"
-					data-testid="disk-restrictions-quota-limit-replace"
+				<div
+					v-if="needsBelowUsage || needsUnknownUsage"
+					class="disk-restrictions-settings-quota-limit-step__confirmations"
 				>
-					<div class="disk-restrictions-settings-quota-limit-step__warning">
-						<TextSm>{{ replaceText }}</TextSm>
-						<div class="disk-restrictions-settings-quota-limit-step__confirm">
-							<Checkbox
-								:id="confirmReplaceId"
-								:modelValue="confirmations.replace"
-								:disabled="isApplying"
-								:size="CheckboxSize.Md"
-								data-testid="disk-restrictions-quota-limit-confirm-replace"
-								@update:modelValue="handleConfirm('replace', $event)"
-							/>
-							<TextXs tag="label" :for="confirmReplaceId">
-								{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_REPLACE_CONFIRM') }}
-							</TextXs>
+					<Alert
+						v-if="needsBelowUsage"
+						:design="AlertDesign.tintedWarning"
+						data-testid="disk-restrictions-quota-limit-below-usage"
+					>
+						<div class="disk-restrictions-settings-quota-limit-step__warning">
+							<TextSm>{{ belowUsageText }}</TextSm>
+							<div class="disk-restrictions-settings-quota-limit-step__confirm">
+								<Checkbox
+									:id="confirmBelowUsageId"
+									:modelValue="confirmations.belowUsage"
+									:disabled="isApplying"
+									:size="CheckboxSize.Md"
+									data-testid="disk-restrictions-quota-limit-confirm-below-usage"
+									@update:modelValue="handleConfirm('belowUsage', $event)"
+								/>
+								<TextXs tag="label" :for="confirmBelowUsageId">
+									{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_BELOW_USAGE_CONFIRM') }}
+								</TextXs>
+							</div>
 						</div>
-					</div>
-				</Alert>
-				<Alert
-					v-if="needsBelowUsage"
-					:design="AlertDesign.tintedWarning"
-					data-testid="disk-restrictions-quota-limit-below-usage"
-				>
-					<div class="disk-restrictions-settings-quota-limit-step__warning">
-						<TextSm>{{ belowUsageText }}</TextSm>
-						<div class="disk-restrictions-settings-quota-limit-step__confirm">
-							<Checkbox
-								:id="confirmBelowUsageId"
-								:modelValue="confirmations.belowUsage"
-								:disabled="isApplying"
-								:size="CheckboxSize.Md"
-								data-testid="disk-restrictions-quota-limit-confirm-below-usage"
-								@update:modelValue="handleConfirm('belowUsage', $event)"
-							/>
-							<TextXs tag="label" :for="confirmBelowUsageId">
-								{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_BELOW_USAGE_CONFIRM') }}
-							</TextXs>
+					</Alert>
+					<Alert
+						v-if="needsUnknownUsage"
+						:design="AlertDesign.tintedWarning"
+						data-testid="disk-restrictions-quota-limit-unknown-usage"
+					>
+						<div class="disk-restrictions-settings-quota-limit-step__warning">
+							<TextSm>{{ unknownUsageText }}</TextSm>
+							<div class="disk-restrictions-settings-quota-limit-step__confirm">
+								<Checkbox
+									:id="confirmUnknownUsageId"
+									:modelValue="confirmations.unknownUsage"
+									:disabled="isApplying"
+									:size="CheckboxSize.Md"
+									data-testid="disk-restrictions-quota-limit-confirm-unknown-usage"
+									@update:modelValue="handleConfirm('unknownUsage', $event)"
+								/>
+								<TextXs tag="label" :for="confirmUnknownUsageId">
+									{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_UNKNOWN_USAGE_CONFIRM') }}
+								</TextXs>
+							</div>
 						</div>
-					</div>
-				</Alert>
-				<Alert
-					v-if="needsUnknownUsage"
-					:design="AlertDesign.tintedWarning"
-					data-testid="disk-restrictions-quota-limit-unknown-usage"
-				>
-					<div class="disk-restrictions-settings-quota-limit-step__warning">
-						<TextSm>{{ unknownUsageText }}</TextSm>
-						<div class="disk-restrictions-settings-quota-limit-step__confirm">
-							<Checkbox
-								:id="confirmUnknownUsageId"
-								:modelValue="confirmations.unknownUsage"
-								:disabled="isApplying"
-								:size="CheckboxSize.Md"
-								data-testid="disk-restrictions-quota-limit-confirm-unknown-usage"
-								@update:modelValue="handleConfirm('unknownUsage', $event)"
-							/>
-							<TextXs tag="label" :for="confirmUnknownUsageId">
-								{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_UNKNOWN_USAGE_CONFIRM') }}
-							</TextXs>
-						</div>
-					</div>
-				</Alert>
+					</Alert>
+				</div>
 			</template>
 			<div
 				v-if="progress !== null"
@@ -4063,7 +2672,18 @@ this.BX = this.BX || {};
 						@click="$emit('close')"
 					/>
 				</div>
-				<div v-else class="disk-restrictions-settings-quota-wizard__actions">
+				<div v-else class="disk-restrictions-settings-quota-wizard__panel">
+				<!-- The replacement is told beside the button that does it, not in the body of the slider. -->
+				<div
+					v-if="needsReplace"
+					id="disk-restrictions-quota-replace-note"
+					class="disk-restrictions-settings-quota-wizard__note"
+					data-testid="disk-restrictions-quota-limit-replace"
+				>
+					<BIcon :name="Outline.INFO_CIRCLE" :size="18" color="var(--ui-color-base-3)" aria-hidden="true"/>
+					<TextSm>{{ replaceText }}</TextSm>
+				</div>
+				<div class="disk-restrictions-settings-quota-wizard__actions">
 					<UiButton
 						:text="applyText"
 						:style="AirButtonStyle.FILLED"
@@ -4081,6 +2701,7 @@ this.BX = this.BX || {};
 						:dataset="{ testid: 'disk-restrictions-quota-wizard-cancel-btn' }"
 						@click="$emit('close')"
 					/>
+				</div>
 				</div>
 			</Teleport>
 		</div>
@@ -4106,16 +2727,98 @@ this.BX = this.BX || {};
 		});
 	}
 
+	const QUOTA_SNAPSHOT_ENTITY = 'disk-quota-department-snapshot';
+	const USER_ENTITY = 'user';
+	const DEPARTMENT_ENTITY = 'department';
+	const FLAT_POSTFIX = ':F';
+	function quotaSelectorEntities(departmentsAvailable) {
+		const userEntity = {
+			id: USER_ENTITY,
+			options: {
+				intranetUsersOnly: false,
+				emailUsers: false,
+				inviteEmployeeLink: false,
+				inviteGuestLink: false
+			}
+		};
+		if (!departmentsAvailable) {
+			return [userEntity];
+		}
+		return [userEntity, {
+			id: DEPARTMENT_ENTITY,
+			options: {
+				selectMode: 'usersAndDepartments',
+				allowFlatDepartments: true,
+				allowSelectRootDepartment: true
+			}
+		}];
+	}
+	function toQuotaAddressee(item) {
+		const entityId = item.getEntityId();
+		if (entityId === QUOTA_SNAPSHOT_ENTITY) {
+			return {
+				type: 'department-snapshot',
+				id: String(item.getId()),
+				includeNested: Boolean(item.getCustomData().get('includeNested')),
+				title: item.getTitle(),
+				avatar: null,
+				isAvailable: true
+			};
+		}
+		if (entityId === USER_ENTITY) {
+			const id = toWholeId(item.getId());
+			const avatar = item.getAvatar();
+			return id === null ? null : {
+				type: 'user',
+				id,
+				includeNested: false,
+				title: item.getTitle(),
+				avatar: main_core.Type.isStringFilled(avatar) ? avatar : null,
+				isAvailable: true
+			};
+		}
+		if (entityId === DEPARTMENT_ENTITY) {
+			return toDepartmentAddressee(item);
+		}
+		return null;
+	}
+	function toQuotaPreselected(addressee) {
+		if (addressee.type === 'department-snapshot') {
+			return [QUOTA_SNAPSHOT_ENTITY, addressee.id];
+		}
+		if (addressee.type === 'user') {
+			return [USER_ENTITY, addressee.id];
+		}
+		return addressee.includeNested ? [DEPARTMENT_ENTITY, addressee.id] : [DEPARTMENT_ENTITY, `${addressee.id}${FLAT_POSTFIX}`];
+	}
+	function toDepartmentAddressee(item) {
+		const rawId = String(item.getId());
+		const isFlat = rawId.endsWith(FLAT_POSTFIX);
+		const id = toWholeId(isFlat ? rawId.slice(0, -FLAT_POSTFIX.length) : item.getId());
+		return id === null ? null : {
+			type: 'department',
+			id,
+			includeNested: !isFlat,
+			title: item.getTitle(),
+			avatar: null,
+			isAvailable: true
+		};
+	}
+	function toWholeId(id) {
+		const value = main_core.Type.isNumber(id) ? id : /^\d+$/.test(String(id)) ? Number(id) : Number.NaN;
+		return Number.isInteger(value) && value > 0 ? value : null;
+	}
+
 	const SELECTOR_EXTENSION = 'ui.entity-selector';
 	const SELECTOR_ID = 'disk-restrictions-quota-recipients-selector';
 	const SELECTOR_CONTEXT = 'DISK_RESTRICTIONS_QUOTA';
 	const INPUT_ID = 'disk-restrictions-quota-recipients-input';
 	const COUNT_ID = 'disk-restrictions-quota-recipients-count';
 	const NOTICE_ID = 'disk-restrictions-quota-recipients-notice';
+	const OVERLAP_ID = 'disk-restrictions-quota-recipients-overlap';
 	const QuotaRecipientsStep = ui_vue3.defineComponent({
 		name: 'DiskRestrictionsSettingsQuotaRecipientsStep',
 		components: {
-			Alert: ui_system_alert_vue.Alert,
 			Text2Xs: ui_system_typography_vue.Text2Xs,
 			TextSm: ui_system_typography_vue.TextSm
 		},
@@ -4136,9 +2839,9 @@ this.BX = this.BX || {};
 		emits: ['pending'],
 		setup() {
 			return {
-				AlertDesign: ui_system_alert.AlertDesign,
 				inputId: INPUT_ID,
 				countId: COUNT_ID,
+				overlapId: OVERLAP_ID,
 				noticeId: NOTICE_ID,
 				tagSelector: null,
 				dialog: null
@@ -4325,7 +3028,8 @@ this.BX = this.BX || {};
 				const textBox = this.tagSelector?.getTextBox() ?? null;
 				main_core.Dom.attr(textBox, 'id', INPUT_ID);
 				main_core.Dom.attr(textBox, 'aria-haspopup', 'dialog');
-				main_core.Dom.attr(textBox, 'aria-describedby', this.notice === null ? COUNT_ID : `${NOTICE_ID} ${COUNT_ID}`);
+				const described = [this.notice === null ? null : NOTICE_ID, COUNT_ID, this.selection.hasOverlap ? OVERLAP_ID : null].filter(id => id !== null);
+				main_core.Dom.attr(textBox, 'aria-describedby', described.join(' '));
 			}
 		},
 		template: `
@@ -4351,14 +3055,16 @@ this.BX = this.BX || {};
 				>
 					{{ countText }}
 				</Text2Xs>
+				<!-- A repeated choice is a remark on the count, not a warning of its own. -->
+				<Text2Xs
+					v-if="selection.hasOverlap"
+					:id="overlapId"
+					class="disk-restrictions-settings-quota-recipients-step__count"
+					data-testid="disk-restrictions-quota-recipients-overlap"
+				>
+					{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_RECIPIENTS_OVERLAP') }}
+				</Text2Xs>
 			</div>
-			<Alert
-				v-if="selection.hasOverlap"
-				:design="AlertDesign.tintedWarning"
-				data-testid="disk-restrictions-quota-recipients-overlap"
-			>
-				<TextSm>{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_RECIPIENTS_OVERLAP') }}</TextSm>
-			</Alert>
 		</div>
 	`
 	});
@@ -4406,8 +3112,6 @@ this.BX = this.BX || {};
 	const SLIDER_ID = 'disk-restrictions-quota-wizard';
 	const SLIDER_WIDTH = 640;
 	const LAYOUT_EXTENSION = 'ui.sidepanel.layout';
-	const RECIPIENTS_TITLE_ID = 'disk-restrictions-quota-wizard-recipients-title';
-	const LIMIT_TITLE_ID = 'disk-restrictions-quota-wizard-limit-title';
 	function openQuotaWizard(options) {
 		const sliderDocument = getRootDocument();
 		const content = main_core.Dom.create('div', {
@@ -4447,11 +3151,11 @@ this.BX = this.BX || {};
 				app = ui_vue3.BitrixVue.createApp(QuotaWizard, props);
 				app.mixin(ui_vue3_mixins_locMixin.locMixin);
 				wizard = app.mount(content);
-				return getRootRuntime().loadExtension(LAYOUT_EXTENSION).then(extension => {
+				return getRootRuntime().loadExtension(LAYOUT_EXTENSION).then(async extension => {
 					const {
 						Layout
 					} = extension;
-					return Layout.createContent({
+					const layout = await Layout.createContent({
 						extensions: ['disk.restrictions-settings'],
 						title,
 						content: () => content,
@@ -4461,6 +3165,8 @@ this.BX = this.BX || {};
 							alignButtonsLeft: true
 						}
 					});
+					main_core.Dom.addClass(layout, 'disk-restrictions-settings-quota-wizard-layout');
+					return layout;
 				});
 			},
 			events: {
@@ -4484,8 +3190,7 @@ this.BX = this.BX || {};
 		name: 'DiskRestrictionsSettingsQuotaWizard',
 		components: {
 			QuotaLimitStep,
-			QuotaRecipientsStep,
-			TextSm: ui_system_typography_vue.TextSm
+			QuotaRecipientsStep
 		},
 		props: {
 			mode: {
@@ -4533,12 +3238,6 @@ this.BX = this.BX || {};
 			},
 			isEdit() {
 				return this.mode === 'edit';
-			},
-			recipientsTitleId() {
-				return RECIPIENTS_TITLE_ID;
-			},
-			limitTitleId() {
-				return LIMIT_TITLE_ID;
 			}
 		},
 		created() {
@@ -4604,44 +3303,10 @@ this.BX = this.BX || {};
 			data-testid="disk-restrictions-quota-wizard"
 		>
 			<template v-if="!isLoading">
-				<section
-					v-if="!hasFailures"
+				<div
 					class="disk-restrictions-settings-quota-wizard__section"
-					:aria-labelledby="recipientsTitleId"
-					data-testid="disk-restrictions-quota-wizard-section-1"
-				>
-					<TextSm
-						:id="recipientsTitleId"
-						tag="h3"
-						accent
-						class="disk-restrictions-settings-quota-wizard__section-title"
-					>
-						<span class="disk-restrictions-settings-quota-wizard__section-number" aria-hidden="true">1</span>
-						{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_WIZARD_STEP_RECIPIENTS') }}
-					</TextSm>
-					<QuotaRecipientsStep
-						ref="recipients"
-						:selection="selection"
-						:departmentsAvailable="departmentsAvailable"
-						:locked="isApplying"
-						@pending="isResolving = $event"
-					/>
-				</section>
-				<section
-					class="disk-restrictions-settings-quota-wizard__section"
-					:aria-labelledby="hasFailures ? null : limitTitleId"
 					data-testid="disk-restrictions-quota-wizard-section-2"
 				>
-					<TextSm
-						v-if="!hasFailures"
-						:id="limitTitleId"
-						tag="h3"
-						accent
-						class="disk-restrictions-settings-quota-wizard__section-title"
-					>
-						<span class="disk-restrictions-settings-quota-wizard__section-number" aria-hidden="true">2</span>
-						{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_WIZARD_STEP_LIMIT') }}
-					</TextSm>
 					<QuotaLimitStep
 						ref="limit"
 						:selection="selection"
@@ -4653,8 +3318,24 @@ this.BX = this.BX || {};
 						@applied="handleApplied"
 						@close="$emit('close')"
 						@busy="handleBusy"
-					/>
-				</section>
+					>
+						<template #recipients>
+							<div
+								v-if="!hasFailures"
+								class="disk-restrictions-settings-quota-wizard__section"
+								data-testid="disk-restrictions-quota-wizard-section-1"
+							>
+								<QuotaRecipientsStep
+									ref="recipients"
+									:selection="selection"
+									:departmentsAvailable="departmentsAvailable"
+									:locked="isApplying"
+									@pending="isResolving = $event"
+								/>
+							</div>
+						</template>
+					</QuotaLimitStep>
+				</div>
 			</template>
 		</div>
 	`
@@ -4664,6 +3345,7 @@ this.BX = this.BX || {};
 	}
 
 	const GRID_PAGE_SIZE = 50;
+	const AVATAR_SIZE = 36;
 	const ADD_BUTTON_TESTID = 'disk-restrictions-quota-add-btn';
 	const ADD_BUTTON_CLASS = 'disk-restrictions-settings-quota-section__add';
 	const REMOVE_CONFIRM_BOX_TESTID = 'disk-restrictions-quota-remove-confirm-box';
@@ -4689,7 +3371,7 @@ this.BX = this.BX || {};
 		name: 'DiskRestrictionsSettingsQuotaSection',
 		components: {
 			Alert: ui_system_alert_vue.Alert,
-			HeadlineLg: ui_system_typography_vue.HeadlineLg,
+			HeadlineXl: ui_system_typography_vue.HeadlineXl,
 			QuotaBulkBar,
 			QuotaRemovalDialog,
 			Text2Xs: ui_system_typography_vue.Text2Xs,
@@ -4798,6 +3480,7 @@ this.BX = this.BX || {};
 				this.list.applyGridPage(this.quotaGrid.rows(), this.quotaGrid.total());
 				this.selectedIds = this.quotaGrid.selectedIds();
 				this.removalError = null;
+				drawInitials(this.$refs.gridSlot);
 			},
 			handleGridReady() {
 				this.syncFromGrid();
@@ -5095,9 +3778,9 @@ this.BX = this.BX || {};
 				class="disk-restrictions-settings-quota-section__head"
 				data-testid="disk-restrictions-quota-head-box"
 			>
-				<HeadlineLg tag="h1" data-testid="disk-restrictions-quota-title">
+				<HeadlineXl tag="h1" data-testid="disk-restrictions-quota-title">
 					{{ loc('DISK_RESTRICTIONS_SETTINGS_QUOTA_TITLE') }}
-				</HeadlineLg>
+				</HeadlineXl>
 				<TextXs
 					class="disk-restrictions-settings-quota-section__subtitle"
 					data-testid="disk-restrictions-quota-subtitle"
@@ -5162,6 +3845,20 @@ this.BX = this.BX || {};
 		</div>
 	`
 	});
+	function drawInitials(slot) {
+		if (!main_core.Type.isElementNode(slot)) {
+			return;
+		}
+		slot.querySelectorAll('[data-quota-avatar-name]').forEach(node => {
+			if (node.childElementCount > 0) {
+				return;
+			}
+			new ui_avatar.AvatarRound({
+				size: AVATAR_SIZE,
+				userName: node.dataset.quotaAvatarName ?? ''
+			}).renderTo(node);
+		});
+	}
 	function findFilter(id) {
 		const manager = globalThis.BX?.Main?.filterManager;
 		return manager?.getById(id) ?? null;
@@ -5224,7 +3921,7 @@ this.BX = this.BX || {};
 	const SectionRail = ui_vue3.defineComponent({
 		name: 'DiskRestrictionsSettingsSectionRail',
 		components: {
-			HeadlineSm: ui_system_typography_vue.HeadlineSm,
+			HeadlineXl: ui_system_typography_vue.HeadlineXl,
 			TextSm: ui_system_typography_vue.TextSm
 		},
 		compilerOptions: {
@@ -5282,14 +3979,14 @@ this.BX = this.BX || {};
 			:aria-labelledby="titleId"
 			data-testid="disk-restrictions-rail-box"
 		>
-			<HeadlineSm
+			<HeadlineXl
 				v-if="showTitle"
 				:id="titleId"
 				class="disk-restrictions-settings-section-rail__title"
 				data-testid="disk-restrictions-rail-title"
 			>
 				{{ title }}
-			</HeadlineSm>
+			</HeadlineXl>
 			<visually-hidden v-else :id="titleId" data-testid="disk-restrictions-rail-title">
 				{{ title }}
 			</visually-hidden>
@@ -5318,15 +4015,6 @@ this.BX = this.BX || {};
 			blockNoExtension: dto.blockNoExtension === true,
 			savedAt: dto.savedAt
 		};
-	}
-	function mapDepartmentsAvailableToModel(dto) {
-		return dto === true;
-	}
-	function mapTeamsAvailableToModel(dto) {
-		return dto === true;
-	}
-	function mapRulesLimitToModel(dto) {
-		return main_core.Type.isInteger(dto) && dto > 0 ? dto : 0;
 	}
 	function mapPresetMapToModel(dto) {
 		return dto.map(preset => ({
@@ -5390,10 +4078,7 @@ this.BX = this.BX || {};
 		const answer = assertSuccess(response);
 		return {
 			policy: mapSnapshotToModel(answer.policy),
-			presetMap: mapPresetMapToModel(answer.presetMap),
-			departmentsAvailable: mapDepartmentsAvailableToModel(answer.departmentsAvailable),
-			teamsAvailable: mapTeamsAvailableToModel(answer.teamsAvailable),
-			rulesLimit: mapRulesLimitToModel(answer.rulesLimit)
+			presetMap: mapPresetMapToModel(answer.presetMap)
 		};
 	}
 	async function saveFormatPolicy$1(draft) {
@@ -5538,26 +4223,16 @@ this.BX = this.BX || {};
 		}
 	}
 
-	const HINT_ID = 'disk-restrictions-settings-formats-hint';
-	const NO_EXTENSION_ID = 'disk-restrictions-settings-formats-global-no-extension';
-	const FIRST_RULES_PAGE = 1;
 	const App = ui_vue3.defineComponent({
 		name: 'DiskRestrictionsSettingsApp',
 		components: {
 			Alert: ui_system_alert_vue.Alert,
 			BLine: ui_system_skeleton_vue.BLine,
-			Checkbox: ui_system_checkbox_vue.Checkbox,
-			FormatChips,
-			FormatInput,
-			FormatRulesSection,
-			HeadlineLg: ui_system_typography_vue.HeadlineLg,
-			HeadlineXs: ui_system_typography_vue.HeadlineXs,
-			Label: ui_system_label_vue.Label,
+			FormatsSection,
+			HeadlineXl: ui_system_typography_vue.HeadlineXl,
 			QuotaSection,
 			SectionRail,
-			Text2Xs: ui_system_typography_vue.Text2Xs,
-			TextXs: ui_system_typography_vue.TextXs,
-			UiButton: ui_vue3_components_button.Button
+			TextXs: ui_system_typography_vue.TextXs
 		},
 		compilerOptions: {
 			isCustomElement: tag => tag === 'visually-hidden'
@@ -5586,29 +4261,17 @@ this.BX = this.BX || {};
 		},
 		setup() {
 			return {
-				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
-				AlertDesign: ui_system_alert.AlertDesign,
-				ButtonSize: ui_vue3_components_button.ButtonSize,
-				CheckboxSize: ui_system_checkbox_vue.CheckboxSize,
-				LabelSize: ui_system_label.LabelSize,
-				LabelStyle: ui_system_label.LabelStyle,
-				hintId: HINT_ID,
-				noExtensionId: NO_EXTENSION_ID
+				AlertDesign: ui_system_alert.AlertDesign
 			};
 		},
 		data() {
 			return {
 				sections: new Sections(this.availableSections, this.initialSection),
 				policy: new FormatPolicy(),
-				departmentsAvailable: false,
-				teamsAvailable: false,
-				rulesLimit: 0,
 				errorMessage: null,
 				saveFailure: null,
 				isSaving: false,
 				isPolicyRequested: false,
-				rulesPrefetch: null,
-				hasUnsavedRule: false,
 				guard: null
 			};
 		},
@@ -5622,33 +4285,8 @@ this.BX = this.BX || {};
 			isLoading() {
 				return this.policy.snapshot === null && this.errorMessage === null;
 			},
-			forbiddenCount() {
-				return String(this.policy.extensions.length);
-			},
-			forbiddenCountText() {
-				return main_core.Loc.getMessage('DISK_RESTRICTIONS_SETTINGS_FORMATS_COUNT_ARIA', {
-					'#COUNT#': this.forbiddenCount
-				}) ?? '';
-			},
-			globalSummary() {
-				const count = this.policy.extensions.length;
-				const blocksNoExtension = this.policy.blockNoExtension;
-				if (count === 0) {
-					return phrase(blocksNoExtension ? 'DISK_RESTRICTIONS_SETTINGS_FORMATS_SUMMARY_NO_EXTENSION' : 'DISK_RESTRICTIONS_SETTINGS_FORMATS_SUMMARY_EMPTY');
-				}
-				const code = blocksNoExtension ? 'DISK_RESTRICTIONS_SETTINGS_FORMATS_SUMMARY_EXTENSIONS_AND_NO_EXTENSION' : 'DISK_RESTRICTIONS_SETTINGS_FORMATS_SUMMARY_EXTENSIONS';
-				return main_core.Loc.getMessage(code, {
-					'#COUNT#': String(count)
-				}) ?? '';
-			},
 			hasUnsavedChanges() {
 				return this.policy.isDirty();
-			},
-			hasUnsavedEdits() {
-				return this.hasUnsavedChanges || this.hasUnsavedRule;
-			},
-			isSaveDisabled() {
-				return this.isSaving || !this.hasUnsavedChanges;
 			},
 			saveFailureText() {
 				if (this.saveFailure === null) {
@@ -5683,7 +4321,7 @@ this.BX = this.BX || {};
 		},
 		mounted() {
 			this.guard = ui_vue3.markRaw(new UnsavedChangesGuard({
-				hasUnsavedChanges: () => this.hasUnsavedEdits,
+				hasUnsavedChanges: () => this.hasUnsavedChanges,
 				texts: {
 					title: phrase('DISK_RESTRICTIONS_SETTINGS_UNSAVED_TITLE'),
 					message: phrase('DISK_RESTRICTIONS_SETTINGS_UNSAVED_TEXT'),
@@ -5703,25 +4341,21 @@ this.BX = this.BX || {};
 					return;
 				}
 				this.isPolicyRequested = true;
-				const policyRead = loadFormatPolicy();
-				this.rulesPrefetch = ui_vue3.markRaw(loadFormatRulePage(FIRST_RULES_PAGE, FORMAT_RULES_PAGE_SIZE));
-				const [errorMessage, loaded] = await policyRead;
-				this.errorMessage = errorMessage;
-				if (loaded === null) {
-					return;
+				try {
+					const [errorMessage, loaded] = await loadFormatPolicy();
+					this.errorMessage = errorMessage;
+					if (loaded === null) {
+						return;
+					}
+					this.policy.setPresetMap(loaded.presetMap);
+					this.policy.applySnapshot(loaded.policy);
+				} catch {
+					this.errorMessage = phrase('DISK_RESTRICTIONS_SETTINGS_LOAD_ERROR');
 				}
-				this.departmentsAvailable = loaded.departmentsAvailable;
-				this.teamsAvailable = loaded.teamsAvailable;
-				this.rulesLimit = loaded.rulesLimit;
-				this.policy.setPresetMap(loaded.presetMap);
-				this.policy.applySnapshot(loaded.policy);
 			},
 			presetTitle(id) {
 				const preset = this.policy.presetMap.find(candidate => candidate.id === id);
 				return preset === undefined || preset.title === '' ? id : preset.title;
-			},
-			dropRulesPrefetch() {
-				this.rulesPrefetch = null;
 			},
 			holdLeavingWhileUnsaved(isHeld) {
 				if (isHeld) {
@@ -5747,8 +4381,21 @@ this.BX = this.BX || {};
 				if (snapshot === null) {
 					return;
 				}
+				const previous = this.policy.snapshot;
 				this.policy.applySnapshot(snapshot);
-				ui_a11y.LiveAnnouncer.announce(phrase('DISK_RESTRICTIONS_SETTINGS_SAVE_SUCCESS'));
+				if (previous !== null && (previous.blockNoExtension !== snapshot.blockNoExtension || !holdsSameItems(previous.extensions, snapshot.extensions))) {
+					ui_analytics.sendData({
+						tool: 'files',
+						category: 'restrictions',
+						event: 'save_restriction',
+						type: 'upload_format',
+						status: 'success',
+						p1: this.policy.isEmpty() ? 'action_clear' : 'action_apply'
+					});
+				}
+				ui_notification.Center.notify({
+					content: phrase('DISK_RESTRICTIONS_SETTINGS_SAVE_SUCCESS')
+				});
 			}
 		},
 		template: `
@@ -5760,18 +4407,20 @@ this.BX = this.BX || {};
 					class="disk-restrictions-settings__section"
 					data-testid="disk-restrictions-formats-section-box"
 				>
+					<!-- Once the policy is read, the section draws the head itself, with the card under it. -->
 					<div
+						v-if="isLoading || errorMessage !== null"
 						class="disk-restrictions-settings__head"
 						data-testid="disk-restrictions-formats-head-box"
 					>
-						<HeadlineLg tag="h1" data-testid="disk-restrictions-formats-title">
+						<HeadlineXl tag="h1" data-testid="disk-restrictions-formats-title">
 							{{ loc('DISK_RESTRICTIONS_SETTINGS_FORMATS_TITLE') }}
-						</HeadlineLg>
+						</HeadlineXl>
 						<TextXs
 							class="disk-restrictions-settings__subtitle"
 							data-testid="disk-restrictions-formats-subtitle"
 						>
-							{{ loc('DISK_RESTRICTIONS_SETTINGS_FORMATS_SUBTITLE') }}
+							{{ loc('DISK_RESTRICTIONS_SETTINGS_FORMATS_SECTION_SUBTITLE') }}
 						</TextXs>
 					</div>
 					<div
@@ -5790,100 +4439,12 @@ this.BX = this.BX || {};
 						{{ errorMessage }}
 					</Alert>
 					<template v-else>
-						<div
-							class="disk-restrictions-settings__panel"
-							data-testid="disk-restrictions-formats-panel-box"
-						>
-							<div
-								class="disk-restrictions-settings__panel-head"
-								data-testid="disk-restrictions-formats-panel-head-box"
-							>
-								<div
-									class="disk-restrictions-settings__panel-title-row"
-									data-testid="disk-restrictions-formats-panel-title-row"
-								>
-									<HeadlineXs tag="h2" data-testid="disk-restrictions-formats-panel-title">
-										{{ loc('DISK_RESTRICTIONS_SETTINGS_FORMATS_LIST_TITLE') }}
-									</HeadlineXs>
-									<Label
-										:value="forbiddenCount"
-										:style="LabelStyle.FILLED"
-										:size="LabelSize.SM"
-										aria-hidden="true"
-										data-testid="disk-restrictions-formats-count-badge"
-									/>
-									<visually-hidden data-testid="disk-restrictions-formats-count-text">
-										{{ forbiddenCountText }}
-									</visually-hidden>
-								</div>
-								<Text2Xs
-									:id="hintId"
-									class="disk-restrictions-settings__panel-hint"
-									data-testid="disk-restrictions-formats-panel-hint"
-								>
-									{{ loc('DISK_RESTRICTIONS_SETTINGS_FORMATS_LIST_HINT') }}
-								</Text2Xs>
-							</div>
-							<FormatInput :policy="policy" :hintId="hintId"/>
-							<FormatChips :policy="policy"/>
-							<div
-								class="disk-restrictions-settings__option"
-								data-testid="disk-restrictions-formats-global-no-extension-box"
-							>
-								<Checkbox
-									:id="noExtensionId"
-									:modelValue="policy.blockNoExtension"
-									:size="CheckboxSize.Md"
-									data-testid="disk-restrictions-formats-global-no-extension-checkbox"
-									@update:modelValue="policy.setBlockNoExtension($event)"
-								/>
-								<TextXs
-									tag="label"
-									:for="noExtensionId"
-									class="disk-restrictions-settings__option-label"
-									data-testid="disk-restrictions-formats-global-no-extension-label"
-								>
-									{{ loc('DISK_RESTRICTIONS_SETTINGS_FORMATS_NO_EXTENSION') }}
-								</TextXs>
-							</div>
-							<Text2Xs
-								class="disk-restrictions-settings__summary"
-								data-testid="disk-restrictions-formats-global-summary"
-							>
-								{{ globalSummary }}
-							</Text2Xs>
-						</div>
-						<Alert
-							v-if="saveFailure !== null"
-							:design="AlertDesign.tintedAlert"
-							role="alert"
-							data-testid="disk-restrictions-formats-save-error"
-						>
-							{{ saveFailureText }}
-						</Alert>
-						<div
-							class="disk-restrictions-settings__actions"
-							data-testid="disk-restrictions-formats-actions-box"
-						>
-							<UiButton
-								:text="loc('DISK_RESTRICTIONS_SETTINGS_SAVE')"
-								:style="AirButtonStyle.FILLED"
-								:size="ButtonSize.MEDIUM"
-								:disabled="isSaveDisabled"
-								:loading="isSaving"
-								:dataset="{ testid: 'disk-restrictions-formats-save-btn' }"
-								@click="handleSave"
-							/>
-						</div>
-						<FormatRulesSection
-							:global="policy.snapshot"
-							:presetMap="policy.presetMap"
-							:departmentsAvailable="departmentsAvailable"
-							:teamsAvailable="teamsAvailable"
-							:rulesLimit="rulesLimit"
-							:initialPage="rulesPrefetch"
-							@unsavedRuleChange="hasUnsavedRule = $event"
-							@vue:mounted="dropRulesPrefetch"
+						<FormatsSection
+							:policy="policy"
+							:isSaving="isSaving"
+							:canSave="hasUnsavedChanges"
+							:failureText="saveFailureText"
+							@saveGlobal="handleSave"
 						/>
 					</template>
 				</div>
@@ -5922,5 +4483,5 @@ this.BX = this.BX || {};
 
 	exports.RestrictionsSettings = RestrictionsSettings;
 
-})(this.BX.Disk = this.BX.Disk || {}, BX.Vue3, BX.Vue3.Mixins, BX, BX.UI.Accessibility, BX.UI.System.Alert, BX.UI.System.Alert.Vue, BX.UI.System.Checkbox.Vue, BX.UI.System.Label, BX.UI.System.Label.Vue, BX.UI.System.Skeleton.Vue, BX.UI.System.Typography.Vue, BX.Vue3.Components, BX, BX.UI.System.Chip.Vue, BX.UI.System.Input.Vue, BX.UI.System.Menu, BX.UI.IconSet, window, BX.UI.Vue3.Components, BX.UI, BX.UI.System, BX.UI.System.Typography, BX.UI.System.RadioButton.Vue, BX.UI.System.Checkbox, BX.UI.System.RadioButton, BX.Event, BX.SidePanel, BX.UI.Notification);
+})(this.BX.Disk = this.BX.Disk || {}, BX.Vue3, BX.Vue3.Mixins, BX, BX.UI.Analytics, BX.UI.Notification, BX.UI.System.Alert, BX.UI.System.Alert.Vue, BX.UI.System.Skeleton.Vue, BX.UI.System.Typography.Vue, BX, BX.UI.System.Checkbox.Vue, BX.UI.System.Checkbox, BX.Vue3.Components, BX.UI.Accessibility, BX.UI.IconSet, BX.UI.System.Chip.Vue, BX.UI.System.Illustration, window, BX.Event, BX.SidePanel, BX.UI, BX.UI.System.Typography, BX.UI, BX.UI.System, BX.UI.Vue3.Components, BX.UI.System.Input.Vue, BX.Vue3.Directives);
 //# sourceMappingURL=restrictions-settings.bundle.js.map

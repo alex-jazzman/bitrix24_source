@@ -1,7 +1,8 @@
 import { Event, Loc } from 'main.core';
 import { Popup } from 'main.popup';
-import { marketInstallState } from 'market.install-store';
+import { marketInstallState, getPricePolicyDisplay, isSubscriptionPricePolicy, isFreePricePolicy } from 'market.install-store';
 import { MarketLinks } from 'market.market-links';
+import { VersionHistory } from 'market.version-history';
 import { FocusNavigator, LiveAnnouncer } from 'ui.a11y';
 import { BIcon, Outline } from 'ui.icon-set.api.vue';
 import 'ui.icon-set.outline';
@@ -28,6 +29,7 @@ export const PopupInstall = {
 		TextSm,
 		TextXs,
 		UiButton,
+		VersionHistory,
 	},
 	props: [
 		'appInfo', 'licenseInfo'
@@ -50,6 +52,15 @@ export const PopupInstall = {
 		};
 	},
 	computed: {
+		pricePolicyDisplay() {
+			return getPricePolicyDisplay(this.appInfo, () => this.isSubscriptionApp());
+		},
+		isSubscriptionPricePolicy() {
+			return isSubscriptionPricePolicy(this.pricePolicyDisplay);
+		},
+		isFreePricePolicy() {
+			return isFreePricePolicy(this.pricePolicyDisplay);
+		},
 		isInstall: function () {
 			return this.appInfo.BUTTONS.hasOwnProperty('INSTALL') && this.appInfo.BUTTONS.INSTALL === 'Y'
 		},
@@ -140,9 +151,6 @@ export const PopupInstall = {
 				},
 			);
 		},
-		currentVersion() {
-			return this.appInfo.VERSIONS_FORMAT?.[this.versionSlider.currentItem] ?? {};
-		},
 		systemUserFooterText() {
 			return Loc.getMessage(
 				'MARKET_POPUP_INSTALL_JS_SYSTEM_USER',
@@ -171,9 +179,6 @@ export const PopupInstall = {
 				},
 			);
 		},
-		hasMultipleVersions() {
-			return (this.appInfo.VERSIONS_FORMAT?.length ?? 0) > 1;
-		},
 		appCodeForId() {
 			return String(this.appInfo?.CODE ?? 'app').replaceAll(/[^\w-]/g, '-');
 		},
@@ -187,7 +192,7 @@ export const PopupInstall = {
 			return `${this.systemUserCheckboxId}-label`;
 		},
 		...mapState(marketInstallState, [
-			'installPopup', 'installStep', 'slider', 'versionSlider', 'isOpeningApplication', 'shouldCreateSystemUser',
+			'installPopup', 'installStep', 'slider', 'isOpeningApplication', 'shouldCreateSystemUser',
 		]),
 	},
 	watch: {
@@ -244,7 +249,7 @@ export const PopupInstall = {
 	methods: {
 		...mapActions(marketInstallState, [
 			'cleanLicenseError', 'willOpenAppAfterInstall', 'openSliderWithContent', 'reloadSlider', 'isSubscriptionApp',
-			'isHiddenBuy', 'prevVersion', 'nextVersion', 'setPopupNode', 'openApplication', 'buildAppForm',
+			'isHiddenBuy', 'setPopupNode', 'openApplication', 'buildAppForm',
 			'canShowAppForm', 'closeInstallPopup', 'setLicenseInfo', 'setLicenseAgreement', 'submitInstallStep',
 			'setShouldCreateSystemUser',
 		]),
@@ -270,27 +275,6 @@ export const PopupInstall = {
 			;
 
 			LiveAnnouncer.announce(this.$Bitrix.Loc.getMessage(messageCode));
-		},
-		announceCurrentVersion() {
-			if (!this.currentVersion.VERSION)
-			{
-				return;
-			}
-
-			LiveAnnouncer.announce(
-				this.$Bitrix.Loc.getMessage(
-					'MARKET_POPUP_INSTALL_JS_VERSION_SELECTED',
-					{ '#VERSION#': this.currentVersion.VERSION },
-				),
-			);
-		},
-		handlePreviousVersion() {
-			this.prevVersion();
-			this.announceCurrentVersion();
-		},
-		handleNextVersion() {
-			this.nextVersion();
-			this.announceCurrentVersion();
 		},
 		showSystemUserHelp() {
 			top.BX.Helper.show('redirect=detail&HD_ID=28659338');
@@ -449,13 +433,13 @@ export const PopupInstall = {
 									{{ $Bitrix.Loc.getMessage('MARKET_POPUP_INSTALL_JS_VERSION', {'#APP_VERSION#': appInfo.VER}) }}
 								</TextSm>
 								<Label
-									v-if="isSubscriptionApp()"
+									v-if="isSubscriptionPricePolicy"
 									:icon="LabelIcon.CHECK"
 									:style="LabelStyle.TINTED_SUCCESS"
 									:value="$Bitrix.Loc.getMessage('MARKET_POPUP_INSTALL_JS_AVAILABLE_IN_SUBSCRIPTION')"
 								/>
 								<Label
-									v-else
+									v-else-if="isFreePricePolicy"
 									:style="LabelStyle.FILLED_NO_ACCENT"
 									:value="$Bitrix.Loc.getMessage('MARKET_POPUP_INSTALL_JS_IS_FREE')"
 								/>
@@ -594,53 +578,19 @@ export const PopupInstall = {
 					</div>
 
 					<div class="market-popup__update-body">
-						<div class="market-popup__update-card">
-							<div class="market-popup__update-card-header">
+						<VersionHistory
+							view="slider"
+							:key="installPopup"
+							:versions="appInfo.VERSIONS_FORMAT ?? []"
+							:installedVersion="appInfo.VERSION ?? null"
+							:active="appInfo.ACTIVE ?? null"
+						>
+							<template #title>
 								<HeadlineXs tag="h3">
 									{{ $Bitrix.Loc.getMessage('MARKET_POPUP_INSTALL_JS_WHATS_NEW') }}
 								</HeadlineXs>
-								<div class="market-popup__update-version">
-									<button
-										v-if="hasMultipleVersions"
-										type="button"
-										class="market-popup__update-version-button"
-										data-testid="market-popup-install-version-previous-button"
-										:aria-label="$Bitrix.Loc.getMessage('MARKET_POPUP_INSTALL_JS_PREVIOUS_VERSION')"
-										@click="handlePreviousVersion"
-									>
-										<BIcon
-											:name="Outline.CHEVRON_LEFT_M"
-											:size="20"
-											color="var(--ui-color-base-3)"
-										/>
-									</button>
-									<TextSm className="market-popup__update-version-text">
-										{{ $Bitrix.Loc.getMessage(
-											'MARKET_POPUP_INSTALL_JS_UPDATE_VERSION',
-											{'#VERSION#': currentVersion.VERSION},
-										) }}
-									</TextSm>
-									<button
-										v-if="hasMultipleVersions"
-										type="button"
-										class="market-popup__update-version-button"
-										data-testid="market-popup-install-version-next-button"
-										:aria-label="$Bitrix.Loc.getMessage('MARKET_POPUP_INSTALL_JS_NEW_VERSION')"
-										@click="handleNextVersion"
-									>
-										<BIcon
-											:name="Outline.CHEVRON_RIGHT_M"
-											:size="20"
-											color="var(--ui-color-base-3)"
-										/>
-									</button>
-								</div>
-							</div>
-							<div
-								class="market-popup__update-card-content"
-								v-html="currentVersion.TEXT"
-							></div>
-						</div>
+							</template>
+						</VersionHistory>
 						<div v-if="updateAgreementText" class="market-popup__update-agreement">
 							<TextSm
 								tag="div"

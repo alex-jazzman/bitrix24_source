@@ -2,7 +2,7 @@
 this.BX = this.BX || {};
 this.BX.UI = this.BX.UI || {};
 this.BX.UI.AccessRights = this.BX.UI.AccessRights || {};
-(function (exports, main_core, main_core_events, ui_buttons, ui_dialogs_messagebox, ui_vue3, ui_vue3_vuex, ui_entitySelector, ui_vue3_components_popup, main_popup, ui_vue3_components_richMenu, ui_switcher, ui_accessrights_v2_itemListSelector, ui_vue3_directives_hint, ui_system_chip_vue, ui_icon, ui_iconSet_actions, ui_iconSet_api_vue, ui_vue3_components_switcher, ui_system_label_vue, ui_system_label, ui_iconSet_api_core, ui_vue3_components_button, ui_system_checkbox_vue, ui_system_checkbox, ui_system_radiobutton, ui_system_radiobutton_vue, ui_ears, ui_hint, ui_notification, ui_analytics, main_loader) {
+(function (exports, main_core, main_core_events, ui_buttons, ui_dialogs_messagebox, ui_vue3, ui_vue3_vuex, ui_iconSet_api_core, ui_entitySelector, ui_switcher, ui_vue3_components_popup, main_popup, ui_vue3_components_richMenu, ui_accessrights_v2_itemListSelector, ui_vue3_directives_hint, ui_system_chip_vue, ui_iconSet_api_vue, ui_icon, ui_iconSet_actions, ui_vue3_components_switcher, ui_system_label_vue, ui_system_label, ui_vue3_components_button, ui_system_checkbox_vue, ui_system_checkbox, ui_system_radiobutton, ui_system_radiobutton_vue, ui_ears, ui_hint, ui_notification, ui_analytics, main_loader) {
 	'use strict';
 
 	/**
@@ -375,6 +375,8 @@ this.BX.UI.AccessRights = this.BX.UI.AccessRights || {};
 				return BX.UI.Hint.createInstance({
 					id: `ui-access-rights-v2-hint-${appGuid}`,
 					classNameIcon: 'ui-icon-set --o-question',
+					// The air sign of a hint: the outlined question mark, not the filled circle of ui.hint.
+					icon: ui_iconSet_api_core.Outline.QUESTION,
 					popupParameters: {
 						className: 'ui-access-rights-v2-popup-pointer-events ui-hint-popup',
 						autoHide: true,
@@ -415,6 +417,388 @@ this.BX.UI.AccessRights = this.BX.UI.AccessRights || {};
 		}
 		static getSelectorService(memberOptions) {
 			return new SelectorService(memberOptions);
+		}
+	}
+
+	function shouldRowBeRendered(accessRightItem) {
+		if (!accessRightItem.isShown) {
+			return false;
+		}
+		return !accessRightItem.group || accessRightItem.isGroupExpanded;
+	}
+	function getSelectedVariables(variables, selected, isAllSelected) {
+		if (isAllSelected) {
+			return variables;
+		}
+		const selectedVariables = new Map();
+		for (const [variableId, variable] of variables) {
+			if (selected.has(variableId)) {
+				selectedVariables.set(variableId, variable);
+			}
+		}
+		return selectedVariables;
+	}
+	function isUseGroupHeadValuesInHintByVariables(selectedVariables) {
+		return [...selectedVariables].some(([, value]) => value.isUseGroupHeadValuesInHint === true);
+	}
+	function getMultipleSelectedVariablesTitle(selectedVariables) {
+		const lastVariable = [...selectedVariables.values()].pop();
+		if (selectedVariables.size === 1) {
+			return lastVariable.title;
+		}
+		return main_core.Loc.getMessage('JS_UI_ACCESSRIGHTS_V2_HAS_SELECTED_ITEMS', {
+			'#FIRST_ITEM_NAME#': cutLongTitle(lastVariable.title),
+			'#COUNT_REST_ITEMS#': selectedVariables.size - 1
+		});
+	}
+	function cutLongTitle(title) {
+		const VARIABLE_TITLE_MAX_LENGTH = 15;
+		if (title.length > VARIABLE_TITLE_MAX_LENGTH) {
+			return `${title.slice(0, VARIABLE_TITLE_MAX_LENGTH)}...`;
+		}
+		return title;
+	}
+	function getMultipleSelectedVariablesHintHtml(selectedVariables, hintTitle, allVariables, isInherit = false, restItemsCount = 0) {
+		if (!isInherit && !isHintWorthShowing(selectedVariables.size, restItemsCount)) {
+			return '';
+		}
+		let listItems = '';
+		for (const value of makeSortedVariablesArray(selectedVariables, allVariables)) {
+			listItems += `<li>${main_core.Text.encode(value.title)}</li>`;
+		}
+		if (restItemsCount > 0) {
+			const restItems = main_core.Loc.getMessage('JS_UI_ACCESSRIGHTS_V2_HINT_REST_ITEMS', {
+				'#COUNT#': restItemsCount
+			});
+			listItems += `<li>${main_core.Text.encode(restItems)}</li>`;
+		}
+		return `
+		<p>${main_core.Text.encode(hintTitle)}</p>
+		<ul>${listItems}</ul>
+	`;
+	}
+
+	// the phrase of the host, or the phrase of ui when the host gives none
+	function getReadOnlySectionHint(readOnlyHint) {
+		return main_core.Type.isStringFilled(readOnlyHint) ? readOnlyHint : main_core.Loc.getMessage('JS_UI_ACCESSRIGHTS_V2_SECTION_READ_ONLY_HINT');
+	}
+
+	// without a list of values the hint starts with the full name of the value: the cell may cut it,
+	// and a read only cell opens no selector to read it there
+	function appendReadOnlyHintHtml(valuesHintHtml, readOnlyHint, valueTitle = '') {
+		const phrase = main_core.Text.encode(getReadOnlySectionHint(readOnlyHint));
+		let html = valuesHintHtml ?? '';
+		if (!main_core.Type.isStringFilled(html.trim()) && main_core.Type.isStringFilled(valueTitle)) {
+			html = `<p>${main_core.Text.encode(valueTitle)}</p>`;
+		}
+		return `${html}<div class="ui-access-rights-v2-read-only-section-hint-text">${phrase}</div>`;
+	}
+
+	// a single name is already shown in the cell itself, so the list pays off from the second one
+	// or when the cell hides values whose names never arrived
+	function isHintWorthShowing(shownCount, restItemsCount) {
+		if (shownCount === 0) {
+			return false;
+		}
+		return shownCount > 1 || restItemsCount > 0;
+	}
+	function makeSortedVariablesArray(toSort, example) {
+		const orderMap = new Map();
+		let index = 0;
+		for (const [variableId] of example) {
+			orderMap.set(variableId, index);
+			index++;
+		}
+		return [...toSort.values()].sort((a, b) => {
+			const indexA = orderMap.get(a.id);
+			const indexB = orderMap.get(b.id);
+			if (main_core.Type.isNil(indexA)) {
+				return 1;
+			}
+			if (main_core.Type.isNil(indexB)) {
+				return -1;
+			}
+			return indexA - indexB;
+		});
+	}
+	const DEFAULT_ALIAS_SEPARATOR = '|';
+	function parseAliasKey(key, separator = DEFAULT_ALIAS_SEPARATOR) {
+		const parts = key.split(separator);
+		return new Set(parts);
+	}
+	function compileAliasKey(parts, separator = DEFAULT_ALIAS_SEPARATOR) {
+		const sortedParts = [...parts].sort();
+		return sortedParts.join(separator);
+	}
+	function normalizeAliasKey(key, separator = DEFAULT_ALIAS_SEPARATOR) {
+		const parsed = parseAliasKey(key, separator);
+		return compileAliasKey(parsed, separator);
+	}
+	function saveSortConfigForAllUserGroups(categoryName, sortConfig) {
+		return main_core.ajax.runAction('ui.accessrights.setUserSortConfig', {
+			data: {
+				name: categoryName,
+				userSortConfig: sortConfig
+			}
+		});
+	}
+
+	// Shared Air-design switcher options (see #8). Pass a size to override the default 'extra-small'.
+	function createAirSwitcherOptions(size = 'extra-small') {
+		return {
+			size,
+			useAirDesign: true,
+			style: ui_switcher.AirSwitcherStyle.SOLID
+		};
+	}
+
+	// Shared hint popup options for the dependent-variables popup (see #7).
+	function createHintOptions(text) {
+		return {
+			text,
+			popupOptions: {
+				bindOptions: {
+					position: 'bottom'
+				},
+				width: 262,
+				angle: {
+					position: 'top',
+					offset: 33
+				}
+			}
+		};
+	}
+
+	class AccessRightsInternalizer {
+		transform(externalSource) {
+			const result = new Map();
+			for (const external of externalSource) {
+				const internalized = this.#internalizeExternalSection(external);
+				result.set(internalized.sectionCode, internalized);
+			}
+			return result;
+		}
+		#internalizeExternalSection(externalSection) {
+			const internalizedSection = {
+				sectionCode: main_core.Type.isStringFilled(externalSection.sectionCode) ? externalSection.sectionCode : main_core.Text.getRandom(),
+				sectionTitle: String(externalSection.sectionTitle),
+				sectionSubTitle: main_core.Type.isStringFilled(externalSection.sectionSubTitle) ? externalSection.sectionSubTitle : null,
+				sectionHint: main_core.Type.isStringFilled(externalSection.sectionHint) ? externalSection.sectionHint : null,
+				sectionIcon: this.#internalizeExternalIcon(externalSection.sectionIcon),
+				rights: new Map(),
+				isExpanded: true,
+				isShown: true,
+				action: this.#internalizeExternalSectionAction(externalSection.action),
+				isReadOnly: main_core.Type.isBoolean(externalSection.isReadOnly) ? externalSection.isReadOnly : false,
+				readOnlyHint: main_core.Type.isStringFilled(externalSection.readOnlyHint) ? externalSection.readOnlyHint : null
+			};
+			for (const externalItem of externalSection.rights) {
+				const internalizedItem = this.internalizeExternalItem(externalItem);
+				internalizedSection.rights.set(internalizedItem.id, internalizedItem);
+			}
+			return internalizedSection;
+		}
+		#internalizeExternalIcon(externalIcon) {
+			if (main_core.Type.isStringFilled(externalIcon?.type) && main_core.Type.isStringFilled(externalIcon?.bgColor)) {
+				return {
+					type: externalIcon.type,
+					bgColor: externalIcon.bgColor
+				};
+			}
+			return null;
+		}
+
+		// A dictionary of the titles: the strings of it are kept, anything else of it is dropped.
+		internalizeValueMarkerTitles(externalTitles) {
+			const titles = {};
+			if (!main_core.Type.isPlainObject(externalTitles)) {
+				return titles;
+			}
+			for (const [value, title] of Object.entries(externalTitles)) {
+				if (main_core.Type.isStringFilled(title)) {
+					titles[value] = title;
+				}
+			}
+			return titles;
+		}
+		#internalizeValueMarker(externalMarker) {
+			if (!main_core.Type.isPlainObject(externalMarker) || !main_core.Type.isStringFilled(externalMarker.pattern) || !main_core.Type.isStringFilled(externalMarker.icon) || !main_core.Type.isStringFilled(externalMarker.title)) {
+				return null;
+			}
+			try {
+				// eslint-disable-next-line no-new
+				new RegExp(externalMarker.pattern);
+			} catch {
+				// a pattern the browser does not read marks nothing rather than breaking the whole matrix
+				return null;
+			}
+			return {
+				pattern: externalMarker.pattern,
+				icon: externalMarker.icon,
+				color: main_core.Type.isStringFilled(externalMarker.color) ? externalMarker.color : null,
+				title: externalMarker.title,
+				valueTitles: this.internalizeValueMarkerTitles(externalMarker.valueTitles)
+			};
+		}
+		#internalizeExternalSectionAction(externalSectionAction) {
+			if (main_core.Type.isStringFilled(externalSectionAction?.buttonText)) {
+				return {
+					buttonText: externalSectionAction.buttonText
+				};
+			}
+			return null;
+		}
+		internalizeExternalItem(externalItem) {
+			const [aliases, separator] = this.#internalizeSelectedVariablesAliases(externalItem.selectedVariablesAliases);
+			const normalizedItem = {
+				id: String(externalItem.id),
+				type: String(externalItem.type),
+				title: String(externalItem.title),
+				subtitle: main_core.Type.isStringFilled(externalItem.subtitle) ? externalItem.subtitle : null,
+				hint: main_core.Type.isStringFilled(externalItem.hint) ? externalItem.hint : null,
+				group: main_core.Type.isNil(externalItem.group) ? null : String(externalItem.group),
+				groupHead: main_core.Type.isBoolean(externalItem.groupHead) ? externalItem.groupHead : false,
+				isShown: true,
+				minValue: this.#internalizeValueSet(externalItem.minValue),
+				maxValue: this.#internalizeValueSet(externalItem.maxValue),
+				defaultValue: this.#internalizeValueSet(externalItem.defaultValue),
+				emptyValue: this.#internalizeValueSet(externalItem.emptyValue),
+				nothingSelectedValue: this.#internalizeValueSet(externalItem.nothingSelectedValue),
+				setEmptyOnSetMinMaxValueInColumn: this.#internalizeSetEmptyOnSetMinMaxValueInColumn(externalItem),
+				variables: main_core.Type.isArray(externalItem.variables) || main_core.Type.isMap(externalItem.variables) ? new Map() : null,
+				presets: new Map(),
+				allSelectedCode: main_core.Type.isStringFilled(externalItem.allSelectedCode) ? externalItem.allSelectedCode : null,
+				allSelectedTitle: main_core.Type.isStringFilled(externalItem.allSelectedTitle) ? externalItem.allSelectedTitle : null,
+				variablesSource: this.#internalizeVariablesSource(externalItem.variablesSource),
+				unloadedVariableTitlePattern: main_core.Type.isStringFilled(externalItem.unloadedVariableTitlePattern) ? externalItem.unloadedVariableTitlePattern : null,
+				selectedVariablesAliases: aliases,
+				selectedVariablesAliasesSeparator: separator,
+				enableSearch: main_core.Type.isBoolean(externalItem.enableSearch) ? externalItem.enableSearch : null,
+				showAvatars: main_core.Type.isBoolean(externalItem.showAvatars) ? externalItem.showAvatars : null,
+				compactView: main_core.Type.isBoolean(externalItem.compactView) ? externalItem.compactView : null,
+				hintTitle: main_core.Type.isStringFilled(externalItem.hintTitle) ? externalItem.hintTitle : null,
+				dependentVariablesPopupHint: main_core.Type.isStringFilled(externalItem.dependentVariablesPopupHint) ? externalItem.dependentVariablesPopupHint : null,
+				iconClass: main_core.Type.isStringFilled(externalItem.iconClass) ? externalItem.iconClass : null,
+				isClickable: main_core.Type.isBoolean(externalItem.isClickable) ? externalItem.isClickable : false,
+				isValueClickable: main_core.Type.isBoolean(externalItem.isValueClickable) ? externalItem.isValueClickable : false,
+				valueMarker: this.#internalizeValueMarker(externalItem.valueMarker),
+				isDeletable: main_core.Type.isBoolean(externalItem.isDeletable) ? externalItem.isDeletable : false,
+				isNew: main_core.Type.isBoolean(externalItem.isNew) ? externalItem.isNew : false,
+				isModified: main_core.Type.isBoolean(externalItem.isModified) ? externalItem.isModified : false,
+				isLocked: externalItem.isLocked === true,
+				lockHint: main_core.Type.isStringFilled(externalItem.lockHint) ? externalItem.lockHint : null
+			};
+			if (normalizedItem.groupHead || normalizedItem.group) {
+				normalizedItem.isGroupExpanded = false;
+			}
+			if (main_core.Type.isArray(externalItem.variables)) {
+				for (const variable of externalItem.variables) {
+					const normalizedVariable = this.#internalizeExternalVariable(variable);
+					normalizedItem.variables.set(normalizedVariable.id, normalizedVariable);
+				}
+			} else if (main_core.Type.isMap(externalItem.variables)) {
+				for (const variable of externalItem.variables.values()) {
+					const normalizedVariable = this.#internalizeExternalVariable(variable);
+					normalizedItem.variables.set(normalizedVariable.id, normalizedVariable);
+				}
+			}
+			const knownVariableIds = new Set(normalizedItem.variables ? normalizedItem.variables.keys() : []);
+			const externalPresets = main_core.Type.isMap(externalItem.presets) ? [...externalItem.presets.values()] : main_core.Type.isArray(externalItem.presets) ? externalItem.presets : [];
+			for (const preset of externalPresets) {
+				const normalizedPreset = this.#internalizePreset(preset, knownVariableIds);
+				if (normalizedPreset) {
+					normalizedItem.presets.set(normalizedPreset.id, normalizedPreset);
+				}
+			}
+			return normalizedItem;
+		}
+		#internalizeSelectedVariablesAliases(externalAliases) {
+			if (!main_core.Type.isPlainObject(externalAliases)) {
+				return [new Map(), DEFAULT_ALIAS_SEPARATOR];
+			}
+			const separator = main_core.Type.isString(externalAliases.separator) ? externalAliases.separator : DEFAULT_ALIAS_SEPARATOR;
+			const result = new Map();
+			for (const [key, value] of Object.entries(externalAliases)) {
+				if (key === 'separator') {
+					continue;
+				}
+				result.set(normalizeAliasKey(key, separator), String(value));
+			}
+			return [result, separator];
+		}
+		#internalizeValueSet(value) {
+			if (main_core.Type.isNil(value)) {
+				return null;
+			}
+			if (main_core.Type.isArray(value)) {
+				return new Set(value.map(item => String(item)));
+			}
+			if (main_core.Type.isSet(value)) {
+				return new Set(Array.from(value, item => String(item)));
+			}
+			return new Set([String(value)]);
+		}
+		#internalizeSetEmptyOnSetMinMaxValueInColumn(externalItem) {
+			const boolOrNull = x => main_core.Type.isBoolean(x) ? x : null;
+			if (!main_core.Type.isUndefined(externalItem.setEmptyOnSetMinMaxValueInColumn)) {
+				return boolOrNull(externalItem.setEmptyOnSetMinMaxValueInColumn);
+			}
+
+			// todo compatibility, can be removed when crm update is out
+			return boolOrNull(externalItem.setEmptyOnGroupActions);
+		}
+		#internalizePreset(externalPreset, knownVariableIds) {
+			if (!main_core.Type.isPlainObject(externalPreset) || main_core.Type.isNil(externalPreset.id)) {
+				return null;
+			}
+			const variableIds = (main_core.Type.isArray(externalPreset.variableIds) ? externalPreset.variableIds : []).map(x => String(x)).filter(id => knownVariableIds.has(id));
+			if (variableIds.length === 0) {
+				return null;
+			}
+			return {
+				id: String(externalPreset.id),
+				title: main_core.Type.isStringFilled(externalPreset.title) ? String(externalPreset.title) : '',
+				icon: main_core.Type.isStringFilled(externalPreset.icon) ? externalPreset.icon : null,
+				description: main_core.Type.isStringFilled(externalPreset.description) ? externalPreset.description : null,
+				showGroupHeadItems: main_core.Type.isBoolean(externalPreset.showGroupHeadItems) ? externalPreset.showGroupHeadItems : false,
+				variableIds
+			};
+		}
+		#internalizeExternalVariable(externalVariable) {
+			return {
+				id: String(externalVariable.id),
+				title: String(externalVariable.title),
+				entityId: main_core.Type.isStringFilled(externalVariable.entityId) ? externalVariable.entityId : null,
+				supertitle: main_core.Type.isStringFilled(externalVariable.supertitle) ? externalVariable.supertitle : null,
+				avatar: main_core.Type.isStringFilled(externalVariable.avatar) ? externalVariable.avatar : null,
+				avatarOptions: main_core.Type.isPlainObject(externalVariable.avatarOptions) ? externalVariable.avatarOptions : null,
+				conflictsWith: main_core.Type.isArray(externalVariable.conflictsWith) ? new Set(externalVariable.conflictsWith.map(x => String(x))) : null,
+				requires: main_core.Type.isArray(externalVariable.requires) ? new Set(externalVariable.requires.map(x => String(x))) : null,
+				dependant: main_core.Type.isArray(externalVariable.dependant) ? new Set(externalVariable.dependant.map(x => String(x))) : null,
+				secondary: main_core.Type.isBoolean(externalVariable.secondary) ? externalVariable.secondary : null,
+				hint: main_core.Type.isStringFilled(externalVariable.hint) ? externalVariable.hint : null,
+				isUseGroupHeadValuesInHint: main_core.Type.isBoolean(externalVariable.isUseGroupHeadValuesInHint) ? externalVariable.isUseGroupHeadValuesInHint : false
+			};
+		}
+		#internalizeVariablesSource(externalSource) {
+			if (!main_core.Type.isPlainObject(externalSource) || !main_core.Type.isStringFilled(externalSource.entityId)) {
+				return null;
+			}
+			if (externalSource.dynamicLoad === false) {
+				// nothing else fills such a dialog, so the host module gets an empty list instead of its source
+				console.warn('ui.accessrights.v2: variablesSource with dynamicLoad disabled leaves the dialog without items', {
+					entityId: externalSource.entityId
+				});
+			}
+			return {
+				entityId: externalSource.entityId,
+				dynamicLoad: main_core.Type.isBoolean(externalSource.dynamicLoad) ? externalSource.dynamicLoad : true,
+				dynamicSearch: main_core.Type.isBoolean(externalSource.dynamicSearch) ? externalSource.dynamicSearch : true,
+				dynamicSearchMatchMode: main_core.Type.isStringFilled(externalSource.dynamicSearchMatchMode) ? externalSource.dynamicSearchMatchMode : null,
+				providerOptions: main_core.Type.isPlainObject(externalSource.providerOptions) ? externalSource.providerOptions : {},
+				fillRecentItems: main_core.Type.isBoolean(externalSource.fillRecentItems) ? externalSource.fillRecentItems : false,
+				itemEntityId: main_core.Type.isStringFilled(externalSource.itemEntityId) ? externalSource.itemEntityId : externalSource.entityId
+			};
 		}
 	}
 
@@ -2068,155 +2452,6 @@ this.BX.UI.AccessRights = this.BX.UI.AccessRights || {};
 		}
 	}
 
-	function shouldRowBeRendered(accessRightItem) {
-		if (!accessRightItem.isShown) {
-			return false;
-		}
-		return !accessRightItem.group || accessRightItem.isGroupExpanded;
-	}
-	function getSelectedVariables(variables, selected, isAllSelected) {
-		if (isAllSelected) {
-			return variables;
-		}
-		const selectedVariables = new Map();
-		for (const [variableId, variable] of variables) {
-			if (selected.has(variableId)) {
-				selectedVariables.set(variableId, variable);
-			}
-		}
-		return selectedVariables;
-	}
-	function isUseGroupHeadValuesInHintByVariables(selectedVariables) {
-		return [...selectedVariables].some(([, value]) => value.isUseGroupHeadValuesInHint === true);
-	}
-	function getMultipleSelectedVariablesTitle(selectedVariables) {
-		const lastVariable = [...selectedVariables.values()].pop();
-		if (selectedVariables.size === 1) {
-			return lastVariable.title;
-		}
-		return main_core.Loc.getMessage('JS_UI_ACCESSRIGHTS_V2_HAS_SELECTED_ITEMS', {
-			'#FIRST_ITEM_NAME#': cutLongTitle(lastVariable.title),
-			'#COUNT_REST_ITEMS#': selectedVariables.size - 1
-		});
-	}
-	function cutLongTitle(title) {
-		const VARIABLE_TITLE_MAX_LENGTH = 15;
-		if (title.length > VARIABLE_TITLE_MAX_LENGTH) {
-			return `${title.slice(0, VARIABLE_TITLE_MAX_LENGTH)}...`;
-		}
-		return title;
-	}
-	function getMultipleSelectedVariablesHintHtml(selectedVariables, hintTitle, allVariables, isInherit = false, restItemsCount = 0) {
-		if (!isInherit && !isHintWorthShowing(selectedVariables.size, restItemsCount)) {
-			return '';
-		}
-		let listItems = '';
-		for (const value of makeSortedVariablesArray(selectedVariables, allVariables)) {
-			listItems += `<li>${main_core.Text.encode(value.title)}</li>`;
-		}
-		if (restItemsCount > 0) {
-			const restItems = main_core.Loc.getMessage('JS_UI_ACCESSRIGHTS_V2_HINT_REST_ITEMS', {
-				'#COUNT#': restItemsCount
-			});
-			listItems += `<li>${main_core.Text.encode(restItems)}</li>`;
-		}
-		return `
-		<p>${main_core.Text.encode(hintTitle)}</p>
-		<ul>${listItems}</ul>
-	`;
-	}
-
-	// the phrase of the host, or the phrase of ui when the host gives none
-	function getReadOnlySectionHint(readOnlyHint) {
-		return main_core.Type.isStringFilled(readOnlyHint) ? readOnlyHint : main_core.Loc.getMessage('JS_UI_ACCESSRIGHTS_V2_SECTION_READ_ONLY_HINT');
-	}
-
-	// without a list of values the hint starts with the full name of the value: the cell may cut it,
-	// and a read only cell opens no selector to read it there
-	function appendReadOnlyHintHtml(valuesHintHtml, readOnlyHint, valueTitle = '') {
-		const phrase = main_core.Text.encode(getReadOnlySectionHint(readOnlyHint));
-		let html = valuesHintHtml ?? '';
-		if (!main_core.Type.isStringFilled(html.trim()) && main_core.Type.isStringFilled(valueTitle)) {
-			html = `<p>${main_core.Text.encode(valueTitle)}</p>`;
-		}
-		return `${html}<div class="ui-access-rights-v2-read-only-section-hint-text">${phrase}</div>`;
-	}
-
-	// a single name is already shown in the cell itself, so the list pays off from the second one
-	// or when the cell hides values whose names never arrived
-	function isHintWorthShowing(shownCount, restItemsCount) {
-		if (shownCount === 0) {
-			return false;
-		}
-		return shownCount > 1 || restItemsCount > 0;
-	}
-	function makeSortedVariablesArray(toSort, example) {
-		const orderMap = new Map();
-		let index = 0;
-		for (const [variableId] of example) {
-			orderMap.set(variableId, index);
-			index++;
-		}
-		return [...toSort.values()].sort((a, b) => {
-			const indexA = orderMap.get(a.id);
-			const indexB = orderMap.get(b.id);
-			if (main_core.Type.isNil(indexA)) {
-				return 1;
-			}
-			if (main_core.Type.isNil(indexB)) {
-				return -1;
-			}
-			return indexA - indexB;
-		});
-	}
-	const DEFAULT_ALIAS_SEPARATOR = '|';
-	function parseAliasKey(key, separator = DEFAULT_ALIAS_SEPARATOR) {
-		const parts = key.split(separator);
-		return new Set(parts);
-	}
-	function compileAliasKey(parts, separator = DEFAULT_ALIAS_SEPARATOR) {
-		const sortedParts = [...parts].sort();
-		return sortedParts.join(separator);
-	}
-	function normalizeAliasKey(key, separator = DEFAULT_ALIAS_SEPARATOR) {
-		const parsed = parseAliasKey(key, separator);
-		return compileAliasKey(parsed, separator);
-	}
-	function saveSortConfigForAllUserGroups(categoryName, sortConfig) {
-		return main_core.ajax.runAction('ui.accessrights.setUserSortConfig', {
-			data: {
-				name: categoryName,
-				userSortConfig: sortConfig
-			}
-		});
-	}
-
-	// Shared Air-design switcher options (see #8). Pass a size to override the default 'extra-small'.
-	function createAirSwitcherOptions(size = 'extra-small') {
-		return {
-			size,
-			useAirDesign: true,
-			style: ui_switcher.AirSwitcherStyle.SOLID
-		};
-	}
-
-	// Shared hint popup options for the dependent-variables popup (see #7).
-	function createHintOptions(text) {
-		return {
-			text,
-			popupOptions: {
-				bindOptions: {
-					position: 'bottom'
-				},
-				width: 262,
-				angle: {
-					position: 'top',
-					offset: 33
-				}
-			}
-		};
-	}
-
 	const CellLayout = {
 		template: `
 		<div class='ui-access-rights-v2-column-item'>
@@ -3013,6 +3248,48 @@ this.BX.UI.AccessRights = this.BX.UI.AccessRights || {};
 				</RichMenuPopup>
 			</div>
 		</CellLayout>
+	`
+	};
+
+	/**
+	 * A special case of Hint. We don't need interactivity here, but we do need to wrap slot with a hint.
+	 * Combine these properties in a single vue hint wrapper is impossible.
+	 */
+	const SelectedHint = {
+		name: 'SelectedHint',
+		props: {
+			html: {
+				type: String,
+				required: true
+			}
+		},
+		data() {
+			return {
+				isRendered: true
+			};
+		},
+		watch: {
+			html() {
+				// force hint directive to re-render
+				this.isRendered = false;
+				void this.$nextTick(() => {
+					this.isRendered = true;
+				});
+			}
+		},
+		directives: {
+			hint: ui_vue3_directives_hint.hint
+		},
+		// offsetTop is needed to fix infinite mouseenter/mouseleave loop in chromium. issue 204272
+		template: `
+		<div v-if="isRendered" v-hint="{
+			html,
+			popupOptions: {
+				offsetTop: 3,
+			},
+		}" data-hint-init="vue">
+			<slot/>
+		</div>
 	`
 	};
 
@@ -4421,48 +4698,6 @@ this.BX.UI.AccessRights = this.BX.UI.AccessRights || {};
 	`
 	};
 
-	/**
-	 * A special case of Hint. We don't need interactivity here, but we do need to wrap slot with a hint.
-	 * Combine these properties in a single vue hint wrapper is impossible.
-	 */
-	const SelectedHint = {
-		name: 'SelectedHint',
-		props: {
-			html: {
-				type: String,
-				required: true
-			}
-		},
-		data() {
-			return {
-				isRendered: true
-			};
-		},
-		watch: {
-			html() {
-				// force hint directive to re-render
-				this.isRendered = false;
-				void this.$nextTick(() => {
-					this.isRendered = true;
-				});
-			}
-		},
-		directives: {
-			hint: ui_vue3_directives_hint.hint
-		},
-		// offsetTop is needed to fix infinite mouseenter/mouseleave loop in chromium. issue 204272
-		template: `
-		<div v-if="isRendered" v-hint="{
-			html,
-			popupOptions: {
-				offsetTop: 3,
-			},
-		}" data-hint-init="vue">
-			<slot/>
-		</div>
-	`
-	};
-
 	const DependentVariables = {
 		name: 'DependentVariables',
 		components: {
@@ -4965,6 +5200,8 @@ this.BX.UI.AccessRights = this.BX.UI.AccessRights || {};
 		name: 'ValueCell',
 		components: {
 			CellLayout,
+			BIcon: ui_iconSet_api_vue.BIcon,
+			SelectedHint,
 			...Cells
 		},
 		props: {
@@ -5015,6 +5252,34 @@ this.BX.UI.AccessRights = this.BX.UI.AccessRights || {};
 			// never changes: the count is what invalidates the memoized cells when a picked value brings its title
 			variablesCount() {
 				return this.right.variables?.size ?? 0;
+			},
+			markedValues() {
+				const marker = this.right.valueMarker;
+				if (!marker) {
+					return [];
+				}
+				const pattern = new RegExp(marker.pattern);
+				return [...this.value.values].map(String).filter(value => pattern.test(value));
+			},
+			markedValuesCount() {
+				return this.markedValues.length;
+			},
+			valueMarkerHead() {
+				return this.right.valueMarker?.title ?? '';
+			},
+			// a value the host has not named yet is left out of the list, the head still counts it
+			markedValueTitles() {
+				const titles = this.right.valueMarker?.valueTitles ?? {};
+				return this.markedValues.map(value => titles[value]).filter(Boolean);
+			},
+			// titles the host adds or changes later do not change the values: the memo of the cell watches this text
+			valueMarkerTitle() {
+				return this.markedValueTitles.length > 0 ? `${this.valueMarkerHead}: ${this.markedValueTitles.join('; ')}` : this.valueMarkerHead;
+			},
+			// the hint of the sign is laid out as the one of the values of the matrix, so both look alike
+			valueMarkerHintHtml() {
+				const items = this.markedValueTitles.map(title => `<li>${main_core.Text.encode(title)}</li>`).join('');
+				return `<p>${main_core.Text.encode(this.valueMarkerHead)}</p>${items ? `<ul>${items}</ul>` : ''}`;
 			},
 			isValueClickable() {
 				// the host editor must not open from a section the user may not change
@@ -5099,11 +5364,42 @@ this.BX.UI.AccessRights = this.BX.UI.AccessRights || {};
 				'--locked': isLocked,
 			}"
 			v-bind="valueClickableBindings"
-			v-memo="[userGroup.id, value.values, value.isModified, isReadOnly, section.isReadOnly, variablesCount, isValueClickable, isLocked, lockHint, subtitle]"
+			v-memo="[
+				userGroup.id,
+				value.values,
+				value.isModified,
+				isReadOnly,
+				section.isReadOnly,
+				variablesCount,
+				isValueClickable,
+				valueMarkerTitle,
+				isLocked,
+				lockHint,
+				subtitle,
+			]"
 			@mouseenter="showLockHint"
 			@mouseleave="hideLockHint"
 		>
+			<div v-if="markedValuesCount > 0" class="ui-access-rights-v2-column-item-marked">
+				<Component
+					:is="cellComponent"
+					:value="value"
+					:data-accessrights-right-id="right.id"
+				/>
+				<div
+					class="ui-access-rights-v2-value-marker"
+					role="img"
+					:aria-label="valueMarkerTitle"
+					:style="right.valueMarker.color ? { '--ui-icon-set__icon-color': right.valueMarker.color } : null"
+					data-accessrights-value-marker
+				>
+					<SelectedHint :html="valueMarkerHintHtml">
+						<BIcon :name="right.valueMarker.icon" :size="16"/>
+					</SelectedHint>
+				</div>
+			</div>
 			<Component
+				v-else
 				:is="cellComponent"
 				:value="value"
 				:data-accessrights-right-id="right.id"
@@ -5393,9 +5689,16 @@ this.BX.UI.AccessRights = this.BX.UI.AccessRights || {};
 		name: 'Header',
 		components: {
 			Hint,
-			Icon
+			Icon,
+			UiButton: ui_vue3_components_button.Button
 		},
 		inject: ['section'],
+		setup() {
+			return {
+				AirButtonStyle: ui_vue3_components_button.AirButtonStyle,
+				ButtonSize: ui_vue3_components_button.ButtonSize
+			};
+		},
 		computed: {
 			readOnlyCaption() {
 				return getReadOnlySectionHint(this.section.readOnlyHint);
@@ -5452,11 +5755,14 @@ this.BX.UI.AccessRights = this.BX.UI.AccessRights || {};
 					class="ui-access-rights-v2-section-read-only"
 				>{{ readOnlyCaption }}</span>
 			</template>
-			<span
-				v-else-if="section.action"
-				class="ui-btn ui-btn-light-border ui-btn-xs ui-access-rights-v2-section-action"
-				@click.stop="onSectionEventButtonClick"
-			>{{ section.action.buttonText }}</span>
+			<span v-else-if="section.action" class="ui-access-rights-v2-section-action" @click.stop>
+				<UiButton
+					:text="section.action.buttonText"
+					:size="ButtonSize.EXTRA_SMALL"
+					:style="AirButtonStyle.OUTLINE"
+					@click="onSectionEventButtonClick"
+				/>
+			</span>
 		</div>
 	`
 	};
@@ -5908,6 +6214,7 @@ this.BX.UI.AccessRights = this.BX.UI.AccessRights || {};
 			main_core_events.EventEmitter.subscribe('BX.UI.AccessRights.V2:updateRightSubtitle', this.updateRightSubtitle);
 			main_core_events.EventEmitter.subscribe('BX.UI.AccessRights.V2:markRightAsModified', this.markRightAsModified);
 			main_core_events.EventEmitter.subscribe('BX.UI.AccessRights.V2:setAccessRightValues', this.setAccessRightValues);
+			main_core_events.EventEmitter.subscribe('BX.UI.AccessRights.V2:addValueMarkerTitles', this.addValueMarkerTitles);
 			main_core_events.EventEmitter.subscribe('BX.UI.AccessRights.V2:setValueSubtitles', this.setValueSubtitles);
 		},
 		beforeUnmount() {
@@ -5917,6 +6224,7 @@ this.BX.UI.AccessRights = this.BX.UI.AccessRights || {};
 			main_core_events.EventEmitter.unsubscribe('BX.UI.AccessRights.V2:updateRightSubtitle', this.updateRightSubtitle);
 			main_core_events.EventEmitter.unsubscribe('BX.UI.AccessRights.V2:markRightAsModified', this.markRightAsModified);
 			main_core_events.EventEmitter.unsubscribe('BX.UI.AccessRights.V2:setAccessRightValues', this.setAccessRightValues);
+			main_core_events.EventEmitter.unsubscribe('BX.UI.AccessRights.V2:addValueMarkerTitles', this.addValueMarkerTitles);
 			main_core_events.EventEmitter.unsubscribe('BX.UI.AccessRights.V2:setValueSubtitles', this.setValueSubtitles);
 		},
 		methods: {
@@ -5970,6 +6278,24 @@ this.BX.UI.AccessRights = this.BX.UI.AccessRights || {};
 					groupId: String(groupId),
 					rows,
 					valuesFrom
+				});
+			},
+			// The host names the values it adds to the cells, so the hint of the value marker can list them.
+			addValueMarkerTitles(event) {
+				const {
+					guid,
+					sectionCode,
+					rightId,
+					titles
+				} = event.data;
+				if (guid !== this.$store.getters['application/guid']) {
+					return;
+				}
+				const normalized = new AccessRightsInternalizer().internalizeValueMarkerTitles(titles);
+				this.$store.dispatch('accessRights/addValueMarkerTitles', {
+					sectionCode,
+					rightId,
+					titles: normalized
 				});
 			},
 			updateRightTitle(event) {
@@ -6257,205 +6583,6 @@ this.BX.UI.AccessRights = this.BX.UI.AccessRights || {};
 					return;
 				}
 			}
-		}
-	}
-
-	class AccessRightsInternalizer {
-		transform(externalSource) {
-			const result = new Map();
-			for (const external of externalSource) {
-				const internalized = this.#internalizeExternalSection(external);
-				result.set(internalized.sectionCode, internalized);
-			}
-			return result;
-		}
-		#internalizeExternalSection(externalSection) {
-			const internalizedSection = {
-				sectionCode: main_core.Type.isStringFilled(externalSection.sectionCode) ? externalSection.sectionCode : main_core.Text.getRandom(),
-				sectionTitle: String(externalSection.sectionTitle),
-				sectionSubTitle: main_core.Type.isStringFilled(externalSection.sectionSubTitle) ? externalSection.sectionSubTitle : null,
-				sectionHint: main_core.Type.isStringFilled(externalSection.sectionHint) ? externalSection.sectionHint : null,
-				sectionIcon: this.#internalizeExternalIcon(externalSection.sectionIcon),
-				rights: new Map(),
-				isExpanded: true,
-				isShown: true,
-				action: this.#internalizeExternalSectionAction(externalSection.action),
-				isReadOnly: main_core.Type.isBoolean(externalSection.isReadOnly) ? externalSection.isReadOnly : false,
-				readOnlyHint: main_core.Type.isStringFilled(externalSection.readOnlyHint) ? externalSection.readOnlyHint : null
-			};
-			for (const externalItem of externalSection.rights) {
-				const internalizedItem = this.internalizeExternalItem(externalItem);
-				internalizedSection.rights.set(internalizedItem.id, internalizedItem);
-			}
-			return internalizedSection;
-		}
-		#internalizeExternalIcon(externalIcon) {
-			if (main_core.Type.isStringFilled(externalIcon?.type) && main_core.Type.isStringFilled(externalIcon?.bgColor)) {
-				return {
-					type: externalIcon.type,
-					bgColor: externalIcon.bgColor
-				};
-			}
-			return null;
-		}
-		#internalizeExternalSectionAction(externalSectionAction) {
-			if (main_core.Type.isStringFilled(externalSectionAction?.buttonText)) {
-				return {
-					buttonText: externalSectionAction.buttonText
-				};
-			}
-			return null;
-		}
-		internalizeExternalItem(externalItem) {
-			const [aliases, separator] = this.#internalizeSelectedVariablesAliases(externalItem.selectedVariablesAliases);
-			const normalizedItem = {
-				id: String(externalItem.id),
-				type: String(externalItem.type),
-				title: String(externalItem.title),
-				subtitle: main_core.Type.isStringFilled(externalItem.subtitle) ? externalItem.subtitle : null,
-				hint: main_core.Type.isStringFilled(externalItem.hint) ? externalItem.hint : null,
-				group: main_core.Type.isNil(externalItem.group) ? null : String(externalItem.group),
-				groupHead: main_core.Type.isBoolean(externalItem.groupHead) ? externalItem.groupHead : false,
-				isShown: true,
-				minValue: this.#internalizeValueSet(externalItem.minValue),
-				maxValue: this.#internalizeValueSet(externalItem.maxValue),
-				defaultValue: this.#internalizeValueSet(externalItem.defaultValue),
-				emptyValue: this.#internalizeValueSet(externalItem.emptyValue),
-				nothingSelectedValue: this.#internalizeValueSet(externalItem.nothingSelectedValue),
-				setEmptyOnSetMinMaxValueInColumn: this.#internalizeSetEmptyOnSetMinMaxValueInColumn(externalItem),
-				variables: main_core.Type.isArray(externalItem.variables) || main_core.Type.isMap(externalItem.variables) ? new Map() : null,
-				presets: new Map(),
-				allSelectedCode: main_core.Type.isStringFilled(externalItem.allSelectedCode) ? externalItem.allSelectedCode : null,
-				allSelectedTitle: main_core.Type.isStringFilled(externalItem.allSelectedTitle) ? externalItem.allSelectedTitle : null,
-				variablesSource: this.#internalizeVariablesSource(externalItem.variablesSource),
-				unloadedVariableTitlePattern: main_core.Type.isStringFilled(externalItem.unloadedVariableTitlePattern) ? externalItem.unloadedVariableTitlePattern : null,
-				selectedVariablesAliases: aliases,
-				selectedVariablesAliasesSeparator: separator,
-				enableSearch: main_core.Type.isBoolean(externalItem.enableSearch) ? externalItem.enableSearch : null,
-				showAvatars: main_core.Type.isBoolean(externalItem.showAvatars) ? externalItem.showAvatars : null,
-				compactView: main_core.Type.isBoolean(externalItem.compactView) ? externalItem.compactView : null,
-				hintTitle: main_core.Type.isStringFilled(externalItem.hintTitle) ? externalItem.hintTitle : null,
-				dependentVariablesPopupHint: main_core.Type.isStringFilled(externalItem.dependentVariablesPopupHint) ? externalItem.dependentVariablesPopupHint : null,
-				iconClass: main_core.Type.isStringFilled(externalItem.iconClass) ? externalItem.iconClass : null,
-				isClickable: main_core.Type.isBoolean(externalItem.isClickable) ? externalItem.isClickable : false,
-				isValueClickable: main_core.Type.isBoolean(externalItem.isValueClickable) ? externalItem.isValueClickable : false,
-				isDeletable: main_core.Type.isBoolean(externalItem.isDeletable) ? externalItem.isDeletable : false,
-				isNew: main_core.Type.isBoolean(externalItem.isNew) ? externalItem.isNew : false,
-				isModified: main_core.Type.isBoolean(externalItem.isModified) ? externalItem.isModified : false,
-				isLocked: externalItem.isLocked === true,
-				lockHint: main_core.Type.isStringFilled(externalItem.lockHint) ? externalItem.lockHint : null
-			};
-			if (normalizedItem.groupHead || normalizedItem.group) {
-				normalizedItem.isGroupExpanded = false;
-			}
-			if (main_core.Type.isArray(externalItem.variables)) {
-				for (const variable of externalItem.variables) {
-					const normalizedVariable = this.#internalizeExternalVariable(variable);
-					normalizedItem.variables.set(normalizedVariable.id, normalizedVariable);
-				}
-			} else if (main_core.Type.isMap(externalItem.variables)) {
-				for (const variable of externalItem.variables.values()) {
-					const normalizedVariable = this.#internalizeExternalVariable(variable);
-					normalizedItem.variables.set(normalizedVariable.id, normalizedVariable);
-				}
-			}
-			const knownVariableIds = new Set(normalizedItem.variables ? normalizedItem.variables.keys() : []);
-			const externalPresets = main_core.Type.isMap(externalItem.presets) ? [...externalItem.presets.values()] : main_core.Type.isArray(externalItem.presets) ? externalItem.presets : [];
-			for (const preset of externalPresets) {
-				const normalizedPreset = this.#internalizePreset(preset, knownVariableIds);
-				if (normalizedPreset) {
-					normalizedItem.presets.set(normalizedPreset.id, normalizedPreset);
-				}
-			}
-			return normalizedItem;
-		}
-		#internalizeSelectedVariablesAliases(externalAliases) {
-			if (!main_core.Type.isPlainObject(externalAliases)) {
-				return [new Map(), DEFAULT_ALIAS_SEPARATOR];
-			}
-			const separator = main_core.Type.isString(externalAliases.separator) ? externalAliases.separator : DEFAULT_ALIAS_SEPARATOR;
-			const result = new Map();
-			for (const [key, value] of Object.entries(externalAliases)) {
-				if (key === 'separator') {
-					continue;
-				}
-				result.set(normalizeAliasKey(key, separator), String(value));
-			}
-			return [result, separator];
-		}
-		#internalizeValueSet(value) {
-			if (main_core.Type.isNil(value)) {
-				return null;
-			}
-			if (main_core.Type.isArray(value)) {
-				return new Set(value.map(item => String(item)));
-			}
-			if (main_core.Type.isSet(value)) {
-				return new Set(Array.from(value, item => String(item)));
-			}
-			return new Set([String(value)]);
-		}
-		#internalizeSetEmptyOnSetMinMaxValueInColumn(externalItem) {
-			const boolOrNull = x => main_core.Type.isBoolean(x) ? x : null;
-			if (!main_core.Type.isUndefined(externalItem.setEmptyOnSetMinMaxValueInColumn)) {
-				return boolOrNull(externalItem.setEmptyOnSetMinMaxValueInColumn);
-			}
-
-			// todo compatibility, can be removed when crm update is out
-			return boolOrNull(externalItem.setEmptyOnGroupActions);
-		}
-		#internalizePreset(externalPreset, knownVariableIds) {
-			if (!main_core.Type.isPlainObject(externalPreset) || main_core.Type.isNil(externalPreset.id)) {
-				return null;
-			}
-			const variableIds = (main_core.Type.isArray(externalPreset.variableIds) ? externalPreset.variableIds : []).map(x => String(x)).filter(id => knownVariableIds.has(id));
-			if (variableIds.length === 0) {
-				return null;
-			}
-			return {
-				id: String(externalPreset.id),
-				title: main_core.Type.isStringFilled(externalPreset.title) ? String(externalPreset.title) : '',
-				icon: main_core.Type.isStringFilled(externalPreset.icon) ? externalPreset.icon : null,
-				description: main_core.Type.isStringFilled(externalPreset.description) ? externalPreset.description : null,
-				showGroupHeadItems: main_core.Type.isBoolean(externalPreset.showGroupHeadItems) ? externalPreset.showGroupHeadItems : false,
-				variableIds
-			};
-		}
-		#internalizeExternalVariable(externalVariable) {
-			return {
-				id: String(externalVariable.id),
-				title: String(externalVariable.title),
-				entityId: main_core.Type.isStringFilled(externalVariable.entityId) ? externalVariable.entityId : null,
-				supertitle: main_core.Type.isStringFilled(externalVariable.supertitle) ? externalVariable.supertitle : null,
-				avatar: main_core.Type.isStringFilled(externalVariable.avatar) ? externalVariable.avatar : null,
-				avatarOptions: main_core.Type.isPlainObject(externalVariable.avatarOptions) ? externalVariable.avatarOptions : null,
-				conflictsWith: main_core.Type.isArray(externalVariable.conflictsWith) ? new Set(externalVariable.conflictsWith.map(x => String(x))) : null,
-				requires: main_core.Type.isArray(externalVariable.requires) ? new Set(externalVariable.requires.map(x => String(x))) : null,
-				dependant: main_core.Type.isArray(externalVariable.dependant) ? new Set(externalVariable.dependant.map(x => String(x))) : null,
-				secondary: main_core.Type.isBoolean(externalVariable.secondary) ? externalVariable.secondary : null,
-				hint: main_core.Type.isStringFilled(externalVariable.hint) ? externalVariable.hint : null,
-				isUseGroupHeadValuesInHint: main_core.Type.isBoolean(externalVariable.isUseGroupHeadValuesInHint) ? externalVariable.isUseGroupHeadValuesInHint : false
-			};
-		}
-		#internalizeVariablesSource(externalSource) {
-			if (!main_core.Type.isPlainObject(externalSource) || !main_core.Type.isStringFilled(externalSource.entityId)) {
-				return null;
-			}
-			if (externalSource.dynamicLoad === false) {
-				// nothing else fills such a dialog, so the host module gets an empty list instead of its source
-				console.warn('ui.accessrights.v2: variablesSource with dynamicLoad disabled leaves the dialog without items', {
-					entityId: externalSource.entityId
-				});
-			}
-			return {
-				entityId: externalSource.entityId,
-				dynamicLoad: main_core.Type.isBoolean(externalSource.dynamicLoad) ? externalSource.dynamicLoad : true,
-				dynamicSearch: main_core.Type.isBoolean(externalSource.dynamicSearch) ? externalSource.dynamicSearch : true,
-				dynamicSearchMatchMode: main_core.Type.isStringFilled(externalSource.dynamicSearchMatchMode) ? externalSource.dynamicSearchMatchMode : null,
-				providerOptions: main_core.Type.isPlainObject(externalSource.providerOptions) ? externalSource.providerOptions : {},
-				fillRecentItems: main_core.Type.isBoolean(externalSource.fillRecentItems) ? externalSource.fillRecentItems : false,
-				itemEntityId: main_core.Type.isStringFilled(externalSource.itemEntityId) ? externalSource.itemEntityId : externalSource.entityId
-			};
 		}
 	}
 
@@ -6755,6 +6882,24 @@ this.BX.UI.AccessRights = this.BX.UI.AccessRights || {};
 						title: rightTitle
 					});
 				},
+				addValueMarkerTitles: (store, {
+					sectionCode,
+					rightId,
+					titles
+				}) => {
+					const right = store.state.collection.get(sectionCode)?.rights.get(rightId);
+					if (!right?.valueMarker) {
+						console.warn('ui.accessrights.v2: Adding value titles to a right without a value marker', {
+							rightId
+						});
+						return;
+					}
+					store.commit('addValueMarkerTitles', {
+						sectionCode,
+						rightId,
+						titles
+					});
+				},
 				updateRightSubtitle: (store, {
 					sectionCode,
 					rightId,
@@ -6911,6 +7056,7 @@ this.BX.UI.AccessRights = this.BX.UI.AccessRights || {};
 				}
 				item.group = groupId;
 				item.groupHead = false;
+				this.#keepValueMarkerTitles(item, [previousRowIds.has(item.id) ? section.rights.get(item.id) : null, section.rights.get(String(valuesFrom?.[item.id] ?? ''))]);
 				items.push(item);
 				rowIds.add(item.id);
 			}
@@ -6950,6 +7096,24 @@ this.BX.UI.AccessRights = this.BX.UI.AccessRights || {};
 					query: store.state.searchQuery
 				});
 			}
+		}
+
+		/**
+		 * A row the host builds anew knows no titles the host has added to the marker since the load: the row it replaces
+		 * and the row its values come from still know them. The titles of the new row win.
+		 */
+		#keepValueMarkerTitles(item, sources) {
+			if (!item.valueMarker) {
+				return;
+			}
+			const titles = {};
+			for (const source of sources) {
+				Object.assign(titles, source?.valueMarker?.valueTitles ?? {});
+			}
+			item.valueMarker.valueTitles = {
+				...titles,
+				...item.valueMarker.valueTitles
+			};
 		}
 		#searchAction(store, {
 			query
@@ -7054,6 +7218,17 @@ this.BX.UI.AccessRights = this.BX.UI.AccessRights || {};
 						}
 					}
 					section.rights = rights;
+				},
+				addValueMarkerTitles: (state, {
+					sectionCode,
+					rightId,
+					titles
+				}) => {
+					const marker = state.collection.get(sectionCode).rights.get(rightId).valueMarker;
+					marker.valueTitles = {
+						...marker.valueTitles,
+						...titles
+					};
 				},
 				setRightTitle: (state, {
 					sectionCode,
@@ -7895,5 +8070,5 @@ this.BX.UI.AccessRights = this.BX.UI.AccessRights || {};
 
 	exports.App = App;
 
-})(this.BX.UI.AccessRights.V2 = this.BX.UI.AccessRights.V2 || {}, BX, BX.Event, BX.UI, BX.UI.Dialogs, BX.Vue3, BX.Vue3.Vuex, BX.UI.EntitySelector, BX.UI.Vue3.Components, BX.Main, BX.UI.Vue3.Components, BX.UI, BX.UI.AccessRights.V2, BX.Vue3.Directives, BX.UI.System.Chip.Vue, BX, window, BX.UI.IconSet, BX.UI.Vue3.Components, BX.UI.System.Label.Vue, BX.UI.System.Label, BX.UI.IconSet, BX.Vue3.Components, BX.UI.System.Checkbox.Vue, BX.UI.System.Checkbox, BX.UI.System.RadioButton, BX.UI.System.RadioButton.Vue, BX.UI, BX.UI, BX.UI.Notification, BX.UI.Analytics, BX);
+})(this.BX.UI.AccessRights.V2 = this.BX.UI.AccessRights.V2 || {}, BX, BX.Event, BX.UI, BX.UI.Dialogs, BX.Vue3, BX.Vue3.Vuex, BX.UI.IconSet, BX.UI.EntitySelector, BX.UI, BX.UI.Vue3.Components, BX.Main, BX.UI.Vue3.Components, BX.UI.AccessRights.V2, BX.Vue3.Directives, BX.UI.System.Chip.Vue, BX.UI.IconSet, BX, window, BX.UI.Vue3.Components, BX.UI.System.Label.Vue, BX.UI.System.Label, BX.Vue3.Components, BX.UI.System.Checkbox.Vue, BX.UI.System.Checkbox, BX.UI.System.RadioButton, BX.UI.System.RadioButton.Vue, BX.UI, BX.UI, BX.UI.Notification, BX.UI.Analytics, BX);
 //# sourceMappingURL=v2.bundle.js.map

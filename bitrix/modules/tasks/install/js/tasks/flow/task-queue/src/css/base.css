@@ -1,31 +1,37 @@
-.tasks-flow__task-queue-popup_content {
-	/*padding: 12px 18px 6px;*/
+.tasks-flow__task-queue-popup_container {
+	box-sizing: content-box;
+	/* main.popup keeps a window inside the screen only if it leaves 20 px of its border allowance free. */
+	width: min(320px, calc(100vw - 66px));
+	padding: 12px 0 6px 18px;
+	user-select: none;
 }
 
-.tasks-flow__task-queue-popup_container {
-	padding: 12px 0px 6px 18px;
-	user-select: none;
-	width: 320px;
-	max-height: 280px;
+.tasks-flow__task-queue-popup_container [hidden] {
+	display: none;
+}
+
+.tasks-flow__task-queue-popup_container :is(a, button, [tabindex="-1"]):focus-visible {
+	outline: var(--ui-focus-outline-width, 2px) solid var(--ui-color-focus-outline, #4a9dff);
+	outline-offset: var(--ui-focus-outline-offset, 2px);
 }
 
 .tasks-flow__task-queue-line-container {
-	padding-bottom: 4px;
 	padding-top: 4px;
+	padding-bottom: 4px;
 }
 
 .tasks-flow__task-queue-popup_label {
-	display: flex;
-	margin-bottom: 4px;
+	margin: 0 36px 4px 0;
 	font-size: var(--ui-font-size-xl);
 	font-weight: var(--ui-font-weight-normal);
-	align-items: center;
 	color: #525C69;
 	line-height: normal;
+	letter-spacing: var(--ui-text-letter-spacing-neg-1);
+	overflow-wrap: anywhere;
 }
 
 .tasks-flow__task-queue-popup_status {
-	color: #828B95;
+	color: var(--ui-color-base-2);
 	font-size: var(--ui-font-size-sm);
 	font-weight: var(--ui-font-weight-normal);
 	font-style: normal;
@@ -34,9 +40,22 @@
 
 .tasks-flow__task-queue-popup_status-counter-box {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: flex-end;
 	gap: 4px;
-	align-self: stretch;
+	padding-right: 18px;
+}
+
+.tasks-flow__task-queue-popup_hidden-text {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
 }
 
 .tasks-flow__task-queue-popup_delimiter {
@@ -46,18 +65,12 @@
 	margin: 8px 18px 10px 0;
 }
 
-.tasks-flow__task-queue-popup_label-text {
-	text-overflow: ellipsis;
-	letter-spacing: var(--ui-text-letter-spacing-neg-1);
-	white-space: nowrap;
-	overflow: hidden;
-}
-
 .tasks-flow__task-queue-popup_inner {
 	display: block;
 	min-height: 26px;
-	max-height: 184px;
-	padding-right: 18px;
+	max-height: min(184px, 40vh);
+	padding: 4px 18px 4px 0;
+	scroll-padding-block: 4px;
 	scrollbar-track-color: var(--ui-color-base-10);
 	scrollbar-base-color: var(--ui-color-base-40);
 	scrollbar-shadow-color: var(--ui-color-base-40);
@@ -71,13 +84,33 @@
 
 .tasks-flow__task-queue-popup_inner::-webkit-scrollbar-thumb {
 	border-radius: var(--ui-border-radius-2xs);
-	background: var(--ui-color-base-40);
+	background: var(--ui-color-base-3);
 }
 
 .tasks-flow__task-queue-popup_inner::-webkit-scrollbar-track {
 	margin-bottom: 12px;
 	border-radius: var(--ui-border-radius-2xs);
-	background: var(--ui-color-base-10);
+	background: transparent;
+}
+
+.tasks-flow__task-queue-popup_message {
+	padding-right: 18px;
+	color: #828B95;
+	font-size: var(--ui-font-size-sm);
+	line-height: 18px;
+	overflow-wrap: anywhere;
+}
+
+.tasks-flow__task-queue-popup_action.popup-window-button {
+	margin: 6px 0 4px;
+	font-size: var(--ui-font-size-sm);
+	font-weight: var(--ui-font-weight-normal);
+	text-transform: none;
+}
+
+.tasks-flow__task-queue-popup_action[aria-disabled="true"] {
+	cursor: default;
+	opacity: 0.5;
 }
 
 .tasks-flow__total-task-counter.ui-counter-inner {
@@ -86,6 +119,6 @@
 }
 
 .tasks-flow__total-task-counter-container {
-	--ui-counter-current-bg-color: rgba(var( --ui-color-palette-gray-90-rgb), var(--ui-opacity-10));
+	--ui-counter-current-bg-color: rgba(var(--ui-color-palette-gray-90-rgb), var(--ui-opacity-10));
 	margin-left: 4px;
 }

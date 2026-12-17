@@ -1,465 +1,528 @@
 /* eslint-disable */
 this.BX = this.BX || {};
-(function (exports,main_core,main_core_events) {
+(function (exports, main_core, main_core_events) {
 	'use strict';
 
 	class TouchController {
-	  constructor({
-	    target
-	  }) {
-	    this.target = target ? target : null;
-	    this.pos = {
-	      top: 0,
-	      left: 0,
-	      x: 0,
-	      y: 0
-	    };
-	    this.touchInit = false;
-	    this.init();
-	  }
-	  init() {
-	    if (!this.target) {
-	      console.warn('BX.UI.Ears: TouchController not initialized');
-	      return;
-	    }
-	    this.mouseDownHandler = this.mouseDownHandler.bind(this);
-	    this.mouseMoveHandler = this.mouseMoveHandler.bind(this);
-	    this.mouseUpHandler = this.mouseUpHandler.bind(this);
-	    this.target.addEventListener('mousedown', this.mouseDownHandler);
-	    this.target.addEventListener('mousemove', this.mouseMoveHandler);
-	    this.target.addEventListener('mouseup', this.mouseUpHandler);
-	    this.target.addEventListener('mouseleave', this.mouseUpHandler);
-	  }
-	  destroy() {
-	    this.target.removeEventListener('mousedown', this.mouseDownHandler);
-	    this.target.removeEventListener('mousemove', this.mouseMoveHandler);
-	    this.target.removeEventListener('mouseup', this.mouseUpHandler);
-	    this.target.removeEventListener('mouseleave', this.mouseUpHandler);
-	  }
-	  mouseDownHandler(ev) {
-	    this.touchInit = true;
-	    this.target.style.cursor = 'grabbing';
-	    this.target.style.userSelect = 'none';
-	    this.target.parentNode.classList.add('--grabbing');
-	    this.pos = {
-	      left: this.target.scrollLeft,
-	      top: this.target.scrollTop,
-	      x: ev.clientX,
-	      y: ev.clientY
-	    };
-	  }
-	  mouseMoveHandler(ev) {
-	    if (!this.touchInit) {
-	      return;
-	    }
-	    const dx = ev.clientX - this.pos.x;
-	    const dy = ev.clientY - this.pos.y;
-	    this.target.scrollLeft = this.pos.left - dx;
-	    this.target.scrollTop = this.pos.top - dy;
-	  }
-	  mouseUpHandler() {
-	    this.touchInit = false;
-	    this.target.style.cursor = 'grab';
-	    this.target.style.removeProperty('user-select');
-	    this.target.parentNode.classList.remove('--grabbing');
-	  }
+		target;
+		pos;
+		touchInit;
+		constructor({
+			target
+		}) {
+			this.target = target || null;
+			this.pos = {
+				top: 0,
+				left: 0,
+				x: 0,
+				y: 0
+			};
+			this.touchInit = false;
+			this.init();
+		}
+		init() {
+			if (!this.target) {
+				console.warn('BX.UI.Ears: TouchController not initialized');
+				return;
+			}
+			this.mouseDownHandler = this.mouseDownHandler.bind(this);
+			this.mouseMoveHandler = this.mouseMoveHandler.bind(this);
+			this.mouseUpHandler = this.mouseUpHandler.bind(this);
+			main_core.Event.bind(this.target, 'mousedown', this.mouseDownHandler);
+			main_core.Event.bind(this.target, 'mousemove', this.mouseMoveHandler);
+			main_core.Event.bind(this.target, 'mouseup', this.mouseUpHandler);
+			main_core.Event.bind(this.target, 'mouseleave', this.mouseUpHandler);
+		}
+		destroy() {
+			const target = this.target;
+			if (!target) {
+				return;
+			}
+			main_core.Event.unbind(target, 'mousedown', this.mouseDownHandler);
+			main_core.Event.unbind(target, 'mousemove', this.mouseMoveHandler);
+			main_core.Event.unbind(target, 'mouseup', this.mouseUpHandler);
+			main_core.Event.unbind(target, 'mouseleave', this.mouseUpHandler);
+			this.touchInit = false;
+			main_core.Dom.style(target, 'cursor', null);
+			main_core.Dom.style(target, 'userSelect', null);
+			main_core.Dom.removeClass(target.parentNode, '--grabbing');
+		}
+		mouseDownHandler(ev) {
+			const target = this.target;
+			this.touchInit = true;
+			main_core.Dom.style(target, 'cursor', 'grabbing');
+			main_core.Dom.style(target, 'userSelect', 'none');
+			main_core.Dom.addClass(target.parentNode, '--grabbing');
+			this.pos = {
+				left: target.scrollLeft,
+				top: target.scrollTop,
+				x: ev.clientX,
+				y: ev.clientY
+			};
+		}
+		mouseMoveHandler(ev) {
+			if (!this.touchInit) {
+				return;
+			}
+			const dx = ev.clientX - this.pos.x;
+			const dy = ev.clientY - this.pos.y;
+			this.target.scrollLeft = this.pos.left - dx;
+			this.target.scrollTop = this.pos.top - dy;
+		}
+		mouseUpHandler() {
+			const target = this.target;
+			this.touchInit = false;
+			main_core.Dom.style(target, 'cursor', 'grab');
+			main_core.Dom.style(target, 'userSelect', null);
+			main_core.Dom.removeClass(target.parentNode, '--grabbing');
+		}
 	}
 
-	let _ = t => t,
-	  _t,
-	  _t2,
-	  _t3,
-	  _t4,
-	  _t5;
-	var _unbindEvents = /*#__PURE__*/babelHelpers.classPrivateFieldLooseKey("unbindEvents");
 	class Ears extends main_core_events.EventEmitter {
-	  constructor(options) {
-	    super(...arguments);
-	    Object.defineProperty(this, _unbindEvents, {
-	      value: _unbindEvents2
-	    });
-	    this.setEventNamespace('BX.UI.Ears');
-	    this.container = options.container || null;
-	    this.smallSize = options.smallSize || null;
-	    this.noScrollbar = options.noScrollbar ? options.noScrollbar : false;
-	    this.className = options.className ? options.className : null;
-	    this.mousewheel = options.mousewheel || null;
-	    this.touchScroll = options.touchScroll || null;
-	    this.vertical = options.vertical || null;
-	    this.itemsInShow = options.itemsInShow || null;
-	    if (this.itemsInShow) {
-	      this.noScrollbar = true;
-	    }
-	    this.immediateInit = main_core.Type.isBoolean(options.immediateInit) ? options.immediateInit : false;
-	    this.itemSize = null;
-
-	    // layouts
-	    this.wrapper = null;
-	    this.leftEar = null;
-	    this.rightEar = null;
-	    this.topEar = null;
-	    this.bottomEar = null;
-	    this.parentContainer = main_core.Type.isDomNode(this.container) ? this.container.parentNode : null;
-	    this.delay = 12;
-	    this.scrollTimeout = null;
-	    this.cache = new main_core.Cache.MemoryCache();
-	    this.touchController = null;
-	  }
-	  bindEvents() {
-	    this.toggleEars = this.toggleEars.bind(this);
-	    this.onWheel = this.onWheel.bind(this);
-	    this.scrollToNext = this.scrollToNext.bind(this);
-	    this.scrollToPrev = this.scrollToPrev.bind(this);
-	    this.scrollBottom = this.scrollBottom.bind(this);
-	    this.stopScroll = this.stopScroll.bind(this);
-	    this.scrollTop = this.scrollTop.bind(this);
-	    this.scrollLeft = this.scrollLeft.bind(this);
-	    this.scrollRight = this.scrollRight.bind(this);
-	    this.container.addEventListener('scroll', this.toggleEars);
-	    if (this.mousewheel) {
-	      this.container.addEventListener('wheel', this.onWheel);
-	    }
-	    if (this.vertical) {
-	      if (this.itemsInShow) {
-	        this.getBottomEar().addEventListener('click', this.scrollToNext);
-	        this.getTopEar().addEventListener('click', this.scrollToPrev);
-	      } else {
-	        this.getBottomEar().addEventListener('mouseenter', this.scrollBottom);
-	        this.getBottomEar().addEventListener('mouseleave', this.stopScroll);
-	        this.getBottomEar().addEventListener('mousedown', this.stopScroll);
-	        this.getBottomEar().addEventListener('mouseup', this.scrollBottom);
-	        this.getTopEar().addEventListener('mouseenter', this.scrollTop);
-	        this.getTopEar().addEventListener('mouseleave', this.stopScroll);
-	        this.getTopEar().addEventListener('mousedown', this.stopScroll);
-	        this.getTopEar().addEventListener('mouseup', this.scrollTop);
-	      }
-	    }
-	    if (!this.vertical) {
-	      if (this.itemsInShow) {
-	        this.getRightEar().addEventListener('click', this.scrollToNext);
-	        this.getLeftEar().addEventListener('click', this.scrollToPrev);
-	      } else {
-	        this.getLeftEar().addEventListener('mouseenter', this.scrollLeft);
-	        this.getLeftEar().addEventListener('mouseleave', this.stopScroll);
-	        this.getLeftEar().addEventListener('mousedown', this.stopScroll);
-	        this.getLeftEar().addEventListener('mouseup', this.scrollLeft);
-	        this.getRightEar().addEventListener('mouseenter', this.scrollRight);
-	        this.getRightEar().addEventListener('mouseleave', this.stopScroll);
-	        this.getRightEar().addEventListener('mousedown', this.stopScroll);
-	        this.getRightEar().addEventListener('mouseup', this.scrollRight);
-	      }
-	    }
-	  }
-	  init() {
-	    if (!this.container) {
-	      console.warn('BX.UI.Ears.Preview: \'container\' is not defined');
-	      return;
-	    }
-	    this.setWrapper();
-	    this.bindEvents();
-	    if (this.touchScroll) {
-	      this.initTouchScroll();
-	    }
-	    const init = () => {
-	      if (this.container.scrollWidth > this.container.offsetWidth) {
-	        this.toggleRightEar();
-	        let activeItem = this.container.querySelector('[data-role="ui-ears-active"]');
-	        activeItem ? this.scrollToActiveItem(activeItem) : null;
-	      }
-	      this.toggleEars();
-	    };
-	    if (this.immediateInit) {
-	      init();
-	    } else {
-	      setTimeout(init, 600);
-	    }
-	    return this;
-	  }
-	  destroy() {
-	    var _this$touchController;
-	    clearTimeout(this.scrollTimeout);
-	    clearInterval(this.scrollInterval);
-	    this.unsubscribeAll();
-	    babelHelpers.classPrivateFieldLooseBase(this, _unbindEvents)[_unbindEvents]();
-	    (_this$touchController = this.touchController) == null ? void 0 : _this$touchController.destroy();
-	    this.touchController = null;
-	    this.container.classList.remove('ui-ear-container');
-	    this.container.classList.remove('--vertical');
-	    this.container.classList.remove('--horizontal');
-	    this.container.classList.remove('ui-ear-container-no-scrollbar');
-	    main_core.Dom.replace(this.getWrapper(), this.container);
-	    this.cache = null;
-	    this.container = null;
-	    this.parentContainer = null;
-	  }
-	  scrollToPrev() {
-	    if (this.vertical) {
-	      this.container.scrollTo({
-	        top: this.container.scrollTop - this.getItemSize(),
-	        behavior: 'smooth'
-	      });
-	    } else {
-	      this.container.scrollTo({
-	        left: this.container.scrollLeft - this.getItemSize(),
-	        behavior: 'smooth'
-	      });
-	    }
-	  }
-	  scrollToNext() {
-	    if (this.vertical) {
-	      this.container.scrollTo({
-	        top: this.container.scrollTop + this.getItemSize(),
-	        behavior: 'smooth'
-	      });
-	    } else {
-	      this.container.scrollTo({
-	        left: this.container.scrollLeft + this.getItemSize(),
-	        behavior: 'smooth'
-	      });
-	    }
-	  }
-	  scrollToActiveItem(activeItem) {
-	    let scrollToPoint = activeItem.offsetLeft - (this.container.offsetWidth / 2 - activeItem.offsetWidth / 2);
-	    let scrollWidth = 0;
-	    let interval = setInterval(() => {
-	      if (scrollWidth >= scrollToPoint || scrollWidth + this.container.offsetWidth >= this.container.scrollWidth) {
-	        clearInterval(interval);
-	      }
-	      this.container.scrollLeft = scrollWidth += 10;
-	    }, 10);
-	  }
-	  onWheel(event) {
-	    if (event.deltaY < 0 || event.deltaX > 0) {
-	      this.scrollRight();
-	    } else {
-	      this.scrollLeft();
-	    }
-	    clearTimeout(this.scrollTimeout);
-	    this.scrollTimeout = setTimeout(() => this.stopScroll(), 150);
-	    event.preventDefault();
-	  }
-	  getItemSize() {
-	    if (!this.itemSize) {
-	      const itemNode = this.container.firstElementChild;
-	      this.itemSize = this.vertical ? this.container.firstElementChild.offsetHeight : this.container.firstElementChild.offsetWidth;
-	      let spaceInt = 0;
-	      if (this.vertical) {
-	        spaceInt = parseInt(window.getComputedStyle(itemNode).marginTop) > parseInt(window.getComputedStyle(itemNode).marginTop) ? parseInt(window.getComputedStyle(itemNode).marginTop) : parseInt(window.getComputedStyle(itemNode).marginBottom);
-	      } else {
-	        spaceInt = parseInt(window.getComputedStyle(itemNode).marginLeft) + parseInt(window.getComputedStyle(itemNode).marginRight);
-	      }
-	      if (spaceInt > 0) {
-	        this.itemSize = this.itemSize + spaceInt;
-	      }
-	    }
-	    return this.itemSize;
-	  }
-	  setWrapper() {
-	    this.container.classList.add('ui-ear-container');
-	    this.container.classList.add(this.vertical ? '--vertical' : '--horizontal');
-	    if (this.noScrollbar) {
-	      this.container.classList.add('ui-ear-container-no-scrollbar');
-	    }
-	    main_core.Dom.append(this.getWrapper(), this.parentContainer);
-	    if (this.itemsInShow) {
-	      this.container.style.setProperty(this.vertical ? 'height' : 'width', this.getItemSize() * this.itemsInShow + 'px');
-	    }
-	  }
-	  getWrapper() {
-	    return this.cache.remember('wrapper', () => {
-	      return main_core.Tag.render(_t || (_t = _`
-					<div class='ui-ears-wrapper ${0} ${0}'>
-						${0}
-						${0}
-						${0}
-					</div>
-				`), this.smallSize ? ' ui-ears-wrapper-sm' : '', this.className ? this.className : '', this.vertical ? this.getTopEar() : this.getLeftEar(), this.vertical ? this.getBottomEar() : this.getRightEar(), this.container);
-	    });
-	  }
-	  getTopEar() {
-	    return this.cache.remember('topEar', () => {
-	      return main_core.Tag.render(_t2 || (_t2 = _`
-					<div class='ui-ear ui-ear-top'></div>
-				`));
-	    });
-	  }
-	  getBottomEar() {
-	    return this.cache.remember('bottomEar', () => {
-	      return main_core.Tag.render(_t3 || (_t3 = _`
-					<div class='ui-ear ui-ear-bottom'></div>
-				`));
-	    });
-	  }
-	  getLeftEar() {
-	    return this.cache.remember('leftEar', () => {
-	      return main_core.Tag.render(_t4 || (_t4 = _`
-					<div class='ui-ear ui-ear-left'></div>
-				`));
-	    });
-	  }
-	  getRightEar() {
-	    return this.cache.remember('rightEar', () => {
-	      return main_core.Tag.render(_t5 || (_t5 = _`
-					<div class='ui-ear ui-ear-right'></div>
-				`));
-	    });
-	  }
-	  toggleEars() {
-	    if (this.vertical) {
-	      this.toggleTopEar();
-	      this.toggleBottomEar();
-	    } else {
-	      this.toggleRightEar();
-	      this.toggleLeftEar();
-	    }
-	  }
-	  toggleTopEar() {
-	    if (this.container.scrollTop > 0) {
-	      this.getTopEar().classList.add('ui-ear-show');
-	    } else {
-	      this.getTopEar().classList.remove('ui-ear-show');
-	    }
-	  }
-	  toggleBottomEar() {
-	    if (this.container.scrollHeight > this.container.offsetHeight && Math.ceil(this.container.offsetHeight + this.container.scrollTop) < this.container.scrollHeight) {
-	      this.getBottomEar().classList.add('ui-ear-show');
-	    } else {
-	      this.getBottomEar().classList.remove('ui-ear-show');
-	    }
-	  }
-	  toggleRightEar() {
-	    if (this.container.scrollWidth > this.container.offsetWidth && Math.ceil(this.container.offsetWidth + this.container.scrollLeft) < this.container.scrollWidth) {
-	      this.getRightEar().classList.add('ui-ear-show');
-	    } else {
-	      this.getRightEar().classList.remove('ui-ear-show');
-	    }
-	  }
-	  toggleLeftEar() {
-	    if (this.container.scrollLeft > 0) {
-	      this.getLeftEar().classList.add('ui-ear-show');
-	    } else {
-	      this.getLeftEar().classList.remove('ui-ear-show');
-	    }
-	  }
-	  scrollTop() {
-	    this.stopScroll('bottom');
-	    this.container.scrollTop -= 10;
-	    this.emit('onEarsAreMoved');
-	    if (this.container.scrollTop <= 10) {
-	      this.emit('onEarsAreHidden');
-	    }
-	    this.setDelay();
-	    this.scrollInterval = setInterval(this.scrollTop.bind(this), this.delay);
-	    this.top = true;
-	  }
-	  scrollBottom() {
-	    this.stopScroll('top');
-	    let previous = this.container.scrollTop;
-	    this.container.scrollTop += 10;
-	    this.emit('onEarsAreMoved');
-	    if (this.container.scrollTop >= 0 && previous < 0) {
-	      this.emit('onEarsAreHidden');
-	    }
-	    this.setDelay();
-	    this.scrollInterval = setInterval(this.scrollBottom.bind(this), this.delay);
-	    this.bottom = true;
-	  }
-	  scrollLeft() {
-	    this.stopScroll('right');
-	    let previous = this.container.scrollLeft;
-	    this.container.scrollLeft -= 10;
-	    this.emit('onEarsAreMoved');
-	    if (this.container.scrollLeft <= 0 && previous > 0) {
-	      this.emit('onEarsAreHidden');
-	    }
-	    this.setDelay();
-	    this.scrollInterval = setInterval(this.scrollLeft.bind(this), this.delay);
-	    this.left = true;
-	  }
-	  scrollRight() {
-	    this.stopScroll('left');
-	    this.container.scrollLeft += 10;
-	    this.emit('onEarsAreMoved');
-	    if (this.container.scrollLeft <= 10) {
-	      this.emit('onEarsAreShown');
-	    }
-	    this.setDelay();
-	    this.scrollInterval = setInterval(this.scrollRight.bind(this), this.delay);
-	    this.right = true;
-	  }
-	  setDelay() {
-	    if (this.container.scrollWidth < this.container.offsetWidth * 1.6) {
-	      this.delay = 20;
-	      return;
-	    }
-	    const fullScrollLeft = this.container.scrollWidth - this.container.offsetWidth;
-	    const conditionRight = this.container.scrollLeft > fullScrollLeft / 1.3;
-	    const conditionLeft = this.container.scrollLeft < fullScrollLeft / 4;
-	    if (this.container.scrollLeft === fullScrollLeft) {
-	      this.delay = 12;
-	    }
-	    if (this.left) {
-	      if (conditionLeft) {
-	        this.delay = 25;
-	      } else {
-	        this.delay = 12;
-	      }
-	    }
-	    if (this.right) {
-	      if (conditionRight) {
-	        this.delay = 25;
-	      } else {
-	        this.delay = 12;
-	      }
-	    }
-	  }
-	  stopScroll(direction) {
-	    if (this.scrollInterval) {
-	      clearInterval(this.scrollInterval);
-	      this.scrollInterval = 0;
-	    }
-	    if (direction === 'right') {
-	      this.right = false;
-	    } else if (direction === 'left') {
-	      this.left = false;
-	    } else if (direction === 'bottom') {
-	      this.bottom = false;
-	    } else if (direction === 'top') {
-	      this.top = false;
-	    }
-	  }
-	  initTouchScroll() {
-	    this.touchController = new TouchController({
-	      target: this.container
-	    });
-	  }
-	}
-	function _unbindEvents2() {
-	  this.container.removeEventListener('scroll', this.toggleEars);
-	  this.container.removeEventListener('wheel', this.onWheel);
-	  this.getBottomEar().removeEventListener('click', this.scrollToNext);
-	  this.getTopEar().removeEventListener('click', this.scrollToPrev);
-	  this.getBottomEar().removeEventListener('mouseenter', this.scrollBottom);
-	  this.getBottomEar().removeEventListener('mouseleave', this.stopScroll);
-	  this.getBottomEar().removeEventListener('mousedown', this.stopScroll);
-	  this.getBottomEar().removeEventListener('mouseup', this.scrollBottom);
-	  this.getTopEar().removeEventListener('mouseenter', this.scrollTop);
-	  this.getTopEar().removeEventListener('mouseleave', this.stopScroll);
-	  this.getTopEar().removeEventListener('mousedown', this.stopScroll);
-	  this.getTopEar().removeEventListener('mouseup', this.scrollTop);
-	  this.getRightEar().removeEventListener('click', this.scrollToNext);
-	  this.getLeftEar().removeEventListener('click', this.scrollToPrev);
-	  this.getLeftEar().removeEventListener('mouseenter', this.scrollLeft);
-	  this.getLeftEar().removeEventListener('mouseleave', this.stopScroll);
-	  this.getLeftEar().removeEventListener('mousedown', this.stopScroll);
-	  this.getLeftEar().removeEventListener('mouseup', this.scrollLeft);
-	  this.getRightEar().removeEventListener('mouseenter', this.scrollRight);
-	  this.getRightEar().removeEventListener('mouseleave', this.stopScroll);
-	  this.getRightEar().removeEventListener('mousedown', this.stopScroll);
-	  this.getRightEar().removeEventListener('mouseup', this.scrollRight);
+		container;
+		smallSize;
+		noScrollbar;
+		className;
+		mousewheel;
+		touchScroll;
+		vertical;
+		itemsInShow;
+		immediateInit;
+		itemSize;
+		wrapper;
+		leftEar;
+		rightEar;
+		topEar;
+		bottomEar;
+		parentContainer;
+		delay;
+		scrollTimeout;
+		scrollInterval;
+		initTimeout;
+		activeItemInterval;
+		cache;
+		touchController;
+		left;
+		right;
+		top;
+		bottom;
+		constructor(options) {
+			super();
+			this.setEventNamespace('BX.UI.Ears');
+			this.container = options.container || null;
+			this.smallSize = options.smallSize || null;
+			this.noScrollbar = options.noScrollbar || false;
+			this.className = options.className || null;
+			this.mousewheel = options.mousewheel || null;
+			this.touchScroll = options.touchScroll || null;
+			this.vertical = options.vertical || null;
+			this.itemsInShow = options.itemsInShow || null;
+			if (this.itemsInShow) {
+				this.noScrollbar = true;
+			}
+			this.immediateInit = main_core.Type.isBoolean(options.immediateInit) ? options.immediateInit : false;
+			this.itemSize = null;
+			this.wrapper = null;
+			this.leftEar = null;
+			this.rightEar = null;
+			this.topEar = null;
+			this.bottomEar = null;
+			this.parentContainer = main_core.Type.isDomNode(this.container) ? this.container.parentNode : null;
+			this.delay = 12;
+			this.scrollTimeout = null;
+			this.cache = new main_core.Cache.MemoryCache();
+			this.touchController = null;
+		}
+		bindEvents() {
+			this.toggleEars = this.toggleEars.bind(this);
+			this.onWheel = this.onWheel.bind(this);
+			this.scrollToNext = this.scrollToNext.bind(this);
+			this.scrollToPrev = this.scrollToPrev.bind(this);
+			this.scrollBottom = this.scrollBottom.bind(this);
+			this.stopScroll = this.stopScroll.bind(this);
+			this.scrollTop = this.scrollTop.bind(this);
+			this.scrollLeft = this.scrollLeft.bind(this);
+			this.scrollRight = this.scrollRight.bind(this);
+			main_core.Event.bind(this.container, 'scroll', this.toggleEars);
+			if (this.mousewheel) {
+				main_core.Event.bind(this.container, 'wheel', this.onWheel);
+			}
+			if (this.vertical) {
+				if (this.itemsInShow) {
+					main_core.Event.bind(this.getBottomEar(), 'click', this.scrollToNext);
+					main_core.Event.bind(this.getTopEar(), 'click', this.scrollToPrev);
+				} else {
+					main_core.Event.bind(this.getBottomEar(), 'mouseenter', this.scrollBottom);
+					main_core.Event.bind(this.getBottomEar(), 'mouseleave', this.stopScroll);
+					main_core.Event.bind(this.getBottomEar(), 'mousedown', this.stopScroll);
+					main_core.Event.bind(this.getBottomEar(), 'mouseup', this.scrollBottom);
+					main_core.Event.bind(this.getTopEar(), 'mouseenter', this.scrollTop);
+					main_core.Event.bind(this.getTopEar(), 'mouseleave', this.stopScroll);
+					main_core.Event.bind(this.getTopEar(), 'mousedown', this.stopScroll);
+					main_core.Event.bind(this.getTopEar(), 'mouseup', this.scrollTop);
+				}
+			}
+			if (!this.vertical) {
+				if (this.itemsInShow) {
+					main_core.Event.bind(this.getRightEar(), 'click', this.scrollToNext);
+					main_core.Event.bind(this.getLeftEar(), 'click', this.scrollToPrev);
+				} else {
+					main_core.Event.bind(this.getLeftEar(), 'mouseenter', this.scrollLeft);
+					main_core.Event.bind(this.getLeftEar(), 'mouseleave', this.stopScroll);
+					main_core.Event.bind(this.getLeftEar(), 'mousedown', this.stopScroll);
+					main_core.Event.bind(this.getLeftEar(), 'mouseup', this.scrollLeft);
+					main_core.Event.bind(this.getRightEar(), 'mouseenter', this.scrollRight);
+					main_core.Event.bind(this.getRightEar(), 'mouseleave', this.stopScroll);
+					main_core.Event.bind(this.getRightEar(), 'mousedown', this.stopScroll);
+					main_core.Event.bind(this.getRightEar(), 'mouseup', this.scrollRight);
+				}
+			}
+		}
+		#unbindEvents() {
+			main_core.Event.unbind(this.container, 'scroll', this.toggleEars);
+			main_core.Event.unbind(this.container, 'wheel', this.onWheel);
+			const startEar = this.vertical ? this.getTopEar() : this.getLeftEar();
+			const endEar = this.vertical ? this.getBottomEar() : this.getRightEar();
+			const scrollToStart = this.vertical ? this.scrollTop : this.scrollLeft;
+			const scrollToEnd = this.vertical ? this.scrollBottom : this.scrollRight;
+			main_core.Event.unbind(endEar, 'click', this.scrollToNext);
+			main_core.Event.unbind(startEar, 'click', this.scrollToPrev);
+			main_core.Event.unbind(startEar, 'mouseenter', scrollToStart);
+			main_core.Event.unbind(startEar, 'mouseleave', this.stopScroll);
+			main_core.Event.unbind(startEar, 'mousedown', this.stopScroll);
+			main_core.Event.unbind(startEar, 'mouseup', scrollToStart);
+			main_core.Event.unbind(endEar, 'mouseenter', scrollToEnd);
+			main_core.Event.unbind(endEar, 'mouseleave', this.stopScroll);
+			main_core.Event.unbind(endEar, 'mousedown', this.stopScroll);
+			main_core.Event.unbind(endEar, 'mouseup', scrollToEnd);
+		}
+		init() {
+			if (!this.container) {
+				console.warn("BX.UI.Ears.Preview: 'container' is not defined");
+				return undefined;
+			}
+			this.setWrapper();
+			this.bindEvents();
+			if (this.touchScroll) {
+				this.initTouchScroll();
+			}
+			const init = () => {
+				const container = this.container;
+				if (container.scrollWidth > container.offsetWidth) {
+					this.toggleRightEar();
+					const activeItem = container.querySelector('[data-role="ui-ears-active"]');
+					if (activeItem) {
+						this.scrollToActiveItem(activeItem);
+					}
+				}
+				this.toggleEars();
+			};
+			if (this.immediateInit) {
+				init();
+			} else {
+				this.initTimeout = setTimeout(init, 600);
+			}
+			return this;
+		}
+		destroy() {
+			clearTimeout(this.scrollTimeout ?? undefined);
+			clearInterval(this.scrollInterval || undefined);
+			clearTimeout(this.initTimeout);
+			clearInterval(this.activeItemInterval);
+			this.unsubscribeAll();
+			const container = this.container;
+			if (!container || !this.cache) {
+				return;
+			}
+			if (this.cache.has('wrapper')) {
+				this.#unbindEvents();
+				this.touchController?.destroy();
+				this.touchController = null;
+				main_core.Dom.removeClass(container, ['ui-ear-container', '--vertical', '--horizontal', 'ui-ear-container-no-scrollbar']);
+				if (this.itemsInShow) {
+					main_core.Dom.style(container, this.vertical ? 'height' : 'width', null);
+				}
+				main_core.Dom.replace(this.getWrapper(), container);
+			}
+			this.cache = null;
+			this.container = null;
+			this.parentContainer = null;
+		}
+		scrollToPrev() {
+			const container = this.container;
+			if (this.vertical) {
+				container.scrollTo({
+					top: container.scrollTop - this.getItemSize(),
+					behavior: 'smooth'
+				});
+			} else {
+				container.scrollTo({
+					left: container.scrollLeft - this.getItemSize(),
+					behavior: 'smooth'
+				});
+			}
+		}
+		scrollToNext() {
+			const container = this.container;
+			if (this.vertical) {
+				container.scrollTo({
+					top: container.scrollTop + this.getItemSize(),
+					behavior: 'smooth'
+				});
+			} else {
+				container.scrollTo({
+					left: container.scrollLeft + this.getItemSize(),
+					behavior: 'smooth'
+				});
+			}
+		}
+		scrollToActiveItem(activeItem) {
+			clearInterval(this.activeItemInterval);
+			const container = this.container;
+			const scrollToPoint = activeItem.offsetLeft - (container.offsetWidth / 2 - activeItem.offsetWidth / 2);
+			const target = Math.min(scrollToPoint, container.scrollWidth - container.offsetWidth);
+			if (target <= 0) {
+				return;
+			}
+			let position = 0;
+			const interval = setInterval(() => {
+				position = Math.min(position + 10, target);
+				container.scrollLeft = position;
+				if (position >= target) {
+					clearInterval(interval);
+				}
+			}, 10);
+			this.activeItemInterval = interval;
+		}
+		onWheel(event) {
+			if (event.deltaY < 0 || event.deltaX > 0) {
+				this.scrollRight();
+			} else {
+				this.scrollLeft();
+			}
+			clearTimeout(this.scrollTimeout ?? undefined);
+			this.scrollTimeout = setTimeout(() => this.stopScroll(), 150);
+			event.preventDefault();
+		}
+		getItemSize() {
+			if (!this.itemSize) {
+				const itemNode = this.container.firstElementChild;
+				this.itemSize = this.vertical ? itemNode.offsetHeight : itemNode.offsetWidth;
+				let spaceInt = 0;
+				if (this.vertical) {
+					spaceInt = Math.max(parseInt(window.getComputedStyle(itemNode).marginTop, 10), parseInt(window.getComputedStyle(itemNode).marginBottom, 10));
+				} else {
+					spaceInt = parseInt(window.getComputedStyle(itemNode).marginLeft, 10) + parseInt(window.getComputedStyle(itemNode).marginRight, 10);
+				}
+				if (spaceInt > 0) {
+					this.itemSize += spaceInt;
+				}
+			}
+			return this.itemSize;
+		}
+		setWrapper() {
+			const container = this.container;
+			main_core.Dom.addClass(container, ['ui-ear-container', this.vertical ? '--vertical' : '--horizontal']);
+			if (this.noScrollbar) {
+				main_core.Dom.addClass(container, 'ui-ear-container-no-scrollbar');
+			}
+			main_core.Dom.append(this.getWrapper(), this.parentContainer);
+			if (this.itemsInShow) {
+				main_core.Dom.style(container, this.vertical ? 'height' : 'width', `${this.getItemSize() * this.itemsInShow}px`);
+			}
+		}
+		getWrapper() {
+			return this.cache.remember('wrapper', () => {
+				return main_core.Tag.render`
+				<div class='ui-ears-wrapper ${this.smallSize ? ' ui-ears-wrapper-sm' : ''} ${this.className || ''}'>
+					${this.vertical ? this.getTopEar() : this.getLeftEar()}
+					${this.vertical ? this.getBottomEar() : this.getRightEar()}
+					${this.container}
+				</div>
+			`;
+			});
+		}
+		getTopEar() {
+			return this.cache.remember('topEar', () => {
+				return main_core.Tag.render`
+				<div class='ui-ear ui-ear-top'></div>
+			`;
+			});
+		}
+		getBottomEar() {
+			return this.cache.remember('bottomEar', () => {
+				return main_core.Tag.render`
+				<div class='ui-ear ui-ear-bottom'></div>
+			`;
+			});
+		}
+		getLeftEar() {
+			return this.cache.remember('leftEar', () => {
+				return main_core.Tag.render`
+				<div class='ui-ear ui-ear-left'></div>
+			`;
+			});
+		}
+		getRightEar() {
+			return this.cache.remember('rightEar', () => {
+				return main_core.Tag.render`
+				<div class='ui-ear ui-ear-right'></div>
+			`;
+			});
+		}
+		toggleEars() {
+			if (this.vertical) {
+				this.toggleTopEar();
+				this.toggleBottomEar();
+			} else {
+				this.toggleRightEar();
+				this.toggleLeftEar();
+			}
+		}
+		toggleTopEar() {
+			if (this.container.scrollTop > 0) {
+				main_core.Dom.addClass(this.getTopEar(), 'ui-ear-show');
+			} else {
+				main_core.Dom.removeClass(this.getTopEar(), 'ui-ear-show');
+			}
+		}
+		toggleBottomEar() {
+			const container = this.container;
+			if (container.scrollHeight > container.offsetHeight && Math.ceil(container.offsetHeight + container.scrollTop) < container.scrollHeight) {
+				main_core.Dom.addClass(this.getBottomEar(), 'ui-ear-show');
+			} else {
+				main_core.Dom.removeClass(this.getBottomEar(), 'ui-ear-show');
+			}
+		}
+		toggleRightEar() {
+			const container = this.container;
+			if (container.scrollWidth > container.offsetWidth && Math.ceil(container.offsetWidth + container.scrollLeft) < container.scrollWidth) {
+				main_core.Dom.addClass(this.getRightEar(), 'ui-ear-show');
+			} else {
+				main_core.Dom.removeClass(this.getRightEar(), 'ui-ear-show');
+			}
+		}
+		toggleLeftEar() {
+			if (this.container.scrollLeft > 0) {
+				main_core.Dom.addClass(this.getLeftEar(), 'ui-ear-show');
+			} else {
+				main_core.Dom.removeClass(this.getLeftEar(), 'ui-ear-show');
+			}
+		}
+		scrollTop() {
+			const container = this.container;
+			this.stopScroll('bottom');
+			const previous = container.scrollTop;
+			container.scrollTop -= 10;
+			this.emit('onEarsAreMoved');
+			if (container.scrollTop <= 0 && previous > 0) {
+				this.emit('onEarsAreHidden');
+			}
+			this.setDelay();
+			this.scrollInterval = setInterval(this.scrollTop.bind(this), this.delay);
+			this.top = true;
+		}
+		scrollBottom() {
+			const container = this.container;
+			this.stopScroll('top');
+			const previous = container.scrollTop;
+			container.scrollTop += 10;
+			this.emit('onEarsAreMoved');
+			if (container.scrollTop > 0 && previous <= 0) {
+				this.emit('onEarsAreShown');
+			}
+			this.setDelay();
+			this.scrollInterval = setInterval(this.scrollBottom.bind(this), this.delay);
+			this.bottom = true;
+		}
+		scrollLeft() {
+			const container = this.container;
+			this.stopScroll('right');
+			const previous = container.scrollLeft;
+			container.scrollLeft -= 10;
+			this.emit('onEarsAreMoved');
+			if (container.scrollLeft <= 0 && previous > 0) {
+				this.emit('onEarsAreHidden');
+			}
+			this.setDelay();
+			this.scrollInterval = setInterval(this.scrollLeft.bind(this), this.delay);
+			this.left = true;
+		}
+		scrollRight() {
+			const container = this.container;
+			this.stopScroll('left');
+			container.scrollLeft += 10;
+			this.emit('onEarsAreMoved');
+			if (container.scrollLeft <= 10) {
+				this.emit('onEarsAreShown');
+			}
+			this.setDelay();
+			this.scrollInterval = setInterval(this.scrollRight.bind(this), this.delay);
+			this.right = true;
+		}
+		setDelay() {
+			const container = this.container;
+			if (container.scrollWidth < container.offsetWidth * 1.6) {
+				this.delay = 20;
+				return;
+			}
+			const fullScrollLeft = container.scrollWidth - container.offsetWidth;
+			const conditionRight = container.scrollLeft > fullScrollLeft / 1.3;
+			const conditionLeft = container.scrollLeft < fullScrollLeft / 4;
+			if (container.scrollLeft === fullScrollLeft) {
+				this.delay = 12;
+			}
+			if (this.left) {
+				if (conditionLeft) {
+					this.delay = 25;
+				} else {
+					this.delay = 12;
+				}
+			}
+			if (this.right) {
+				if (conditionRight) {
+					this.delay = 25;
+				} else {
+					this.delay = 12;
+				}
+			}
+		}
+		stopScroll(direction) {
+			if (this.scrollInterval) {
+				clearInterval(this.scrollInterval);
+				this.scrollInterval = 0;
+			}
+			switch (direction) {
+				case 'right':
+					{
+						this.right = false;
+						break;
+					}
+				case 'left':
+					{
+						this.left = false;
+						break;
+					}
+				case 'bottom':
+					{
+						this.bottom = false;
+						break;
+					}
+				case 'top':
+					{
+						this.top = false;
+						break;
+					}
+			}
+		}
+		initTouchScroll() {
+			this.touchController = new TouchController({
+				target: this.container
+			});
+		}
 	}
 
 	exports.Ears = Ears;
 
-}((this.BX.UI = this.BX.UI || {}),BX,BX.Event));
+})(this.BX.UI = this.BX.UI || {}, BX, BX.Event);
 //# sourceMappingURL=ears.bundle.js.map

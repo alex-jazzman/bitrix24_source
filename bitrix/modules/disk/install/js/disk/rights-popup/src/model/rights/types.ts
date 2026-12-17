@@ -12,9 +12,14 @@ export type RightsMember = {
 	isHidden: boolean,
 };
 
+/**
+ * A level the server no longer offers comes from a right already granted: it names the row
+ * but is not offered in the menu.
+ */
 export type RightsLevel = {
 	id: string,
 	title: string,
+	isAssignable: boolean,
 };
 
 export type RightsSnapshot = {
@@ -22,7 +27,8 @@ export type RightsSnapshot = {
 	title: string,
 	objectName: string,
 	isFolder: boolean,
-	// in the order of the `tasks` keys of the response: the first one is the level of a new member
+	// the levels of `tasks` in the order of their keys, then the ones of the granted rights only;
+	// the first assignable level is the level of a new member
 	levels: RightsLevel[],
 	members: RightsMember[],
 	showExtendedRights: boolean,

@@ -1,5 +1,5 @@
 import { Core } from 'im.v2.application.core';
-import { type PromoId } from 'im.v2.const';
+import { type PromoIdType } from 'im.v2.const';
 import { Logger } from 'im.v2.lib.logger';
 import { type PromotionUpdatedParams, type PromoParams, type RawPromoData } from 'im.v2.provider.pull';
 
@@ -11,7 +11,7 @@ export class PromoManager
 	static #instance: PromoManager;
 
 	#promoList: Promo[];
-	#claimedPromos: Promo[] = [];
+	#watchedPromos: Promo[] = [];
 
 	static getInstance(): PromoManager
 	{
@@ -35,58 +35,45 @@ export class PromoManager
 		this.#init(promoList);
 	}
 
-	needToShow(promoId: $Values<typeof PromoId>, promoParams: PromoParams = {}): boolean
+	needToShow(promoId: PromoIdType, promoParams: PromoParams = {}): boolean
 	{
 		const promo = new Promo(promoId, promoParams);
 
-		return Boolean(this.#get(promo)) && !this.#hasClaimed(promo);
+		return Boolean(this.#get(promo));
 	}
 
-	confirmShown(promoId: $Values<typeof PromoId>, promoParams: PromoParams = {}): boolean
+	async markAsWatched(promoId: PromoIdType, promoParams: PromoParams = {}): Promise<void>
 	{
 		const promo = new Promo(promoId, promoParams);
-		if (!this.#get(promo) || this.#hasClaimed(promo))
+		if (!this.#get(promo))
 		{
-			return false;
+			return;
 		}
 
-		this.#claimedPromos.push(promo);
 		this.#remove(promo);
+		this.#watchedPromos.push(promo);
 		void PromoService.markAsWatched(promo);
-
-		return true;
-	}
-
-	async markAsWatched(promoId: $Values<typeof PromoId>, promoParams: PromoParams = {}): Promise<void>
-	{
-		const promo = new Promo(promoId, promoParams);
-
-		if (this.#get(promo))
-		{
-			await PromoService.markAsWatched(promo);
-			this.#remove(promo);
-		}
 	}
 
 	onPromotionUpdated(params: PromotionUpdatedParams): void
 	{
-		const deletedPromotions: Promo[] = params.deletedPromotions.map(
-			(promoData: RawPromoData) => Promo.createFromRawPromoData(promoData),
-		);
+		const deletedPromotions: Promo[] = this.#createPromoList(params.deletedPromotions);
+		const addedPromotions: Promo[] = this.#createPromoList(params.addedPromotions);
 
-		this.#removeByPromotionList(deletedPromotions);
-
-		const addedPromotions: Promo[] = params.addedPromotions
-			.map((promoData: RawPromoData) => Promo.createFromRawPromoData(promoData))
-			.filter((promo: Promo) => !this.#hasClaimed(promo))
-		;
-
-		this.#promoList = [...this.#promoList, ...addedPromotions];
+		this.#promoList = [
+			...this.#promoList.filter((promo: Promo) => !this.#isDeleted(promo, deletedPromotions)),
+			...addedPromotions.filter((promo: Promo) => !this.#hasWatched(promo)),
+		];
 	}
 
 	#init(promoList: RawPromoData[]): void
 	{
-		this.#promoList = promoList.map((promoData: RawPromoData) => Promo.createFromRawPromoData(promoData));
+		this.#promoList = this.#createPromoList(promoList);
+	}
+
+	#createPromoList(promoList: RawPromoData[]): Promo[]
+	{
+		return promoList.map((promoData: RawPromoData) => Promo.createFromRawPromoData(promoData));
 	}
 
 	#get(promo: Promo): ?Promo
@@ -94,9 +81,9 @@ export class PromoManager
 		return this.#promoList.find((item: Promo) => item.isEqual(promo));
 	}
 
-	#hasClaimed(promo: Promo): boolean
+	#hasWatched(promo: Promo): boolean
 	{
-		return this.#claimedPromos.some((claimedPromo: Promo) => claimedPromo.isEqual(promo));
+		return this.#watchedPromos.some((watchedPromo: Promo) => watchedPromo.isEqual(promo));
 	}
 
 	#remove(promo: Promo): void
@@ -104,21 +91,8 @@ export class PromoManager
 		this.#promoList = this.#promoList.filter((item: Promo) => !item.isEqual(promo));
 	}
 
-	#removeByPromotionList(promoList: Promo[]): void
+	#isDeleted(promo: Promo, deletedPromotions: Promo[]): boolean
 	{
-		this.#promoList = this.#promoList.filter((promo: Promo) => {
-			const deletedPromo = promoList.find((deleted: Promo) => deleted.id === promo.id);
-			if (!deletedPromo)
-			{
-				return true;
-			}
-
-			if (deletedPromo.isEmptyParams())
-			{
-				return false;
-			}
-
-			return !promo.isEqual(deletedPromo);
-		});
+		return deletedPromotions.some((deleted: Promo) => deleted.isEqual(promo));
 	}
 }

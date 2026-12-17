@@ -16,7 +16,7 @@
 	align-items: center;
 	gap: 32px;
 	border-radius: 10px;
-	background: #FFF;
+	background: var(--ui-color-raw-bg-fff, #FFF);
 }
 
 .crm-copilot-wrapper-slider-done__message-icon {
@@ -29,7 +29,7 @@
 }
 
 .crm-copilot-wrapper-slider-done__message-text {
-	color: #333;
+	color: var(--ui-color-raw-text-333, #333);
 	text-align: center;
 	font-feature-settings: 'clig' off, 'liga' off;
 	font-size: 32px;

@@ -2,7 +2,7 @@ import { createNamespacedHelpers } from 'ui.vue3.vuex';
 
 import { Model } from 'booking.const';
 import { busySlots } from 'booking.lib.busy-slots';
-import { bookingService } from 'booking.lib.booking';
+import { bookingGeometry } from 'booking.lib.booking';
 import { type BookingModel } from 'booking.model.bookings';
 import { type Cell } from 'booking.model.interface';
 
@@ -65,10 +65,17 @@ export const Bookings = {
 			isFilterMode: 'isFilterMode',
 			quickFilter: 'quickFilter',
 		}),
+		// Both boundaries belong in the hash: a beginning can move while the end stays put.
 		resourcesHash(): string
 		{
 			const resources = this.$store.getters[`${Model.Resources}/getByIds`](this.resourcesIds)
-				.map(({ id, slotRanges }) => ({ id, slotRanges }))
+				.map(({ id, slotRanges, unavailableFrom, unavailableUntil }) => ({
+					id,
+					slotRanges,
+					unavailableFrom,
+					unavailableUntil,
+				}))
+				.sort((a, b) => a.id - b.id)
 			;
 
 			return JSON.stringify(resources);
@@ -220,7 +227,7 @@ export const Bookings = {
 	methods: {
 		generateBookingKey(booking: BookingModel): string
 		{
-			return bookingService.generateKey(booking);
+			return bookingGeometry.generateKey(booking);
 		},
 		getBookingUiGroupsByResourceId(resourceId: number): BookingUiDuration[]
 		{

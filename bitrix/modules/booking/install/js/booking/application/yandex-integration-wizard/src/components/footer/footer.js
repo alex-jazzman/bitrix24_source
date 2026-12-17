@@ -4,7 +4,7 @@ import { Runtime } from 'main.core';
 import { EventEmitter } from 'main.core.events';
 
 import { EventName, Model } from 'booking.const';
-import { yandexIntegrationWizardService } from 'booking.provider.service.yandex-integration-wizard-service';
+import { yandexIntegrationWizardFeature } from 'booking.feature.yandex-integration-wizard';
 
 import { ConfirmButton } from './confirm-button';
 import { CancelButton } from './cancel-button';
@@ -54,7 +54,7 @@ export const YandexIntegrationWizardLayoutFooter = {
 			this.setFetching(true);
 
 			const wasConnected = this.isConnected;
-			const updateIntegrationResult = await yandexIntegrationWizardService.updateIntegration(
+			const updateIntegrationResult = await yandexIntegrationWizardFeature.updateIntegration(
 				this.updatedIntegration
 			);
 

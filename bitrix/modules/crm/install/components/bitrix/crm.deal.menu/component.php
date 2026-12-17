@@ -425,7 +425,10 @@ if ($arParams['TYPE'] === 'details')
 		);
 	}
 
-	if(\Bitrix\Crm\Integration\DocumentGeneratorManager::getInstance()->isDocumentButtonAvailable())
+	if(\Bitrix\Crm\Integration\DocumentGeneratorManager::getInstance()->isDocumentButtonAvailableFor(
+		\Bitrix\Crm\Integration\DocumentGenerator\DataProvider\Deal::class,
+		$arParams['ELEMENT_ID'],
+	))
 	{
 		$arResult['BUTTONS'][] = [
 			'TEXT' => GetMessage('DOCUMENT_BUTTON_TEXT'),
@@ -754,7 +757,9 @@ if($arParams['TYPE'] === 'list')
 				'EXPORT_ALL_CLIENT_FIELDS' => array(
 					'name' => 'EXPORT_ALL_CLIENT_FIELDS',
 					'type' => 'checkbox',
-					'title' => Loc::getMessage('DEAL_STEXPORT_OPTION_EXPORT_ALL_CLIENT_FIELDS'),
+					'title' => \Bitrix\Crm\Feature::enabled(\Bitrix\Crm\Feature\DealListParentFields::class)
+						? Loc::getMessage('DEAL_STEXPORT_OPTION_EXPORT_ALL_CLIENT_AND_RELATED_FIELDS')
+						: Loc::getMessage('DEAL_STEXPORT_OPTION_EXPORT_ALL_CLIENT_FIELDS'),
 					'value' => 'N'
 				),
 				'EXPORT_PRODUCT_FIELDS' => array(

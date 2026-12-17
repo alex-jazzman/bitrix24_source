@@ -91,7 +91,7 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				researchEnabled: false,
 				forceSearchEnabled: false,
 				agentModeEnabled: false,
-				mcpAuth: null
+				mcpAuths: []
 			});
 			this.#draftFetchPromise = this.#fetchDraftInBackground();
 			return draftChatId;
@@ -139,16 +139,26 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				return null;
 			}
 		}
+
+		// nobody awaits the carry-over, so an unexpected failure of it must not leave the method as a
+		// rejection: it would land as an unhandled one on whatever runs at that moment
 		async #transferDraftMcpSelection(fromDialogId, toDialogId) {
+			try {
+				await this.#carryDraftMcpSelectionOver(fromDialogId, toDialogId);
+			} catch (error) {
+				im_v2_lib_logger.Logger.warn('CopilotManager: draft mcp selection transfer failed', error);
+			}
+		}
+		async #carryDraftMcpSelectionOver(fromDialogId, toDialogId) {
 			if (!im_v2_lib_feature.FeatureManager.isFeatureAvailable(im_v2_lib_feature.Feature.isAiAssistantMcpSelectionRestoreAvailable) || !fromDialogId) {
 				return;
 			}
-			const mcpAuth = this.store.getters['copilot/chats/getMcpAuth'](fromDialogId);
+			const mcpAuths = this.store.getters['copilot/chats/getMcpAuths'](fromDialogId);
 			await this.store.dispatch('copilot/chats/migrate', {
 				fromDialogId,
 				toDialogId
 			});
-			if (!mcpAuth?.id) {
+			if (mcpAuths.length === 0) {
 				return;
 			}
 
@@ -157,9 +167,12 @@ this.BX.Messenger.v2 = this.BX.Messenger.v2 || {};
 				im_v2_lib_logger.Logger.warn('CopilotManager: created chat is not in the store, mcp selection is kept locally');
 				return;
 			}
-			void new im_v2_provider_service_copilot.McpSelection().save({
+
+			// the set is saved as a whole: if one connection went away the server refuses all of it and
+			// the service rolls the chat back and leaves the refusal status on it
+			await new im_v2_provider_service_copilot.McpSelection().save({
 				dialogId: toDialogId,
-				mcpAuth
+				mcpAuths
 			});
 		}
 		async handleRecentListResponse(copilotData) {
